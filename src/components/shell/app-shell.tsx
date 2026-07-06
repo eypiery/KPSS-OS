@@ -148,8 +148,11 @@ function DesktopSidebar() {
 
 /**
  * Bölüm 14.2 — Global FAB menüsü: Soru Girişi / Yanlış Ekle / Deneme Ekle.
- * S1'de yalnızca "Soru Girişi" aktifleşir (Implementation Plan); diğer ikisi
- * S2/S3'e aittir ve burada devre dışı placeholder olarak kalır.
+ * S1'de "Soru Girişi", S2-B'de "Yanlış Ekle" aktifleşir (Implementation
+ * Plan); "Deneme Ekle" S3'e aittir ve burada devre dışı placeholder olarak
+ * kalır. "Yanlış Ekle" `?ekle=1` ile `/yanlislar`'a gider — sayfa bu
+ * parametreyi okuyup ekleme dialog'unu otomatik açar (Bölüm 17: FAB'dan
+ * her yerden 2 tık).
  */
 function FabMenuContent() {
   return (
@@ -160,9 +163,12 @@ function FabMenuContent() {
       >
         Soru Girişi
       </Link>
-      <span className="cursor-not-allowed rounded-md px-2.5 py-2 text-sm text-muted-foreground">
-        Yanlış Ekle (yakında)
-      </span>
+      <Link
+        href="/yanlislar?ekle=1"
+        className="rounded-md px-2.5 py-2 text-sm font-medium hover:bg-accent hover:text-accent-foreground"
+      >
+        Yanlış Ekle
+      </Link>
       <span className="cursor-not-allowed rounded-md px-2.5 py-2 text-sm text-muted-foreground">
         Deneme Ekle (yakında)
       </span>

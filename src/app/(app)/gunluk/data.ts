@@ -97,10 +97,13 @@ export async function getGunlukData(): Promise<GunlukData> {
       `);
 
       const srPreview = await tx.execute<SrPreviewItem>(sql`
-        select si.id as "id", coalesce(s.name || ' · ' || t.name, 'Tekrar maddesi') as "label"
+        select
+          si.id as "id",
+          coalesce(s.name || ' · ' || t.name, wa.correct_reasoning, 'Tekrar maddesi') as "label"
         from sr_items si
         left join topics t on t.id = si.topic_id
         left join subjects s on s.id = t.subject_id
+        left join wrong_answers wa on wa.id = si.wrong_answer_id
         where si.user_id = ${userId} and si.status = 'aktif' and si.next_review_date <= app_today()
         order by si.next_review_date asc
         limit 3
