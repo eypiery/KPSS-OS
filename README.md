@@ -1,36 +1,40 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# KPSS OS
 
-## Getting Started
+Kişisel KPSS Hazırlık İşletim Sistemi — tek kullanıcı için karar destek sistemi. Mimari ve yol haritası: [`docs/architecture/KPSS_OS_Architecture_Final_v1.0.md`](docs/architecture/KPSS_OS_Architecture_Final_v1.0.md) ve [`docs/planning/KPSS_OS_Implementation_Plan_v1_0.md`](docs/planning/KPSS_OS_Implementation_Plan_v1_0.md).
 
-First, run the development server:
+## Yığın
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+Next.js 15 (App Router) · Drizzle ORM · Supabase (Postgres + Auth) · Tailwind v4 + shadcn/ui · Zustand · Vitest + Playwright.
+
+## Kurulum
+
+1. `.env.example` dosyasını `.env.local` olarak kopyalayın ve gerçek Supabase proje bilgilerinizi girin (Project Settings → API / Database → Connection string).
+2. Bağımlılıkları kurun: `npm install`
+3. Migration'ları uygulayın: `npm run db:migrate`
+4. Asgari seed'i (dersler + ayarlar) yükleyin: `npm run db:seed`
+5. Supabase Dashboard → Authentication → Users üzerinden **tek** hesabı elle oluşturun (kayıt akışı kasıtlı olarak kapalıdır — bkz. Mimari Bölüm 12.1) ve kullanıcının UID'sini `.env.local`'deki `OWNER_USER_ID`'ye yazın.
+6. `npm run dev`
+
+## Script'ler
+
+| Komut | Açıklama |
+|---|---|
+| `npm run dev` / `build` / `start` | Next.js geliştirme/derleme/çalıştırma |
+| `npm run lint` / `typecheck` | ESLint / `tsc --noEmit` |
+| `npm run db:generate` | Drizzle şemasından migration üretir |
+| `npm run db:migrate` | Bekleyen migration'ları uygular |
+| `npm run db:seed` | Dersler + ayarlar asgari seed'ini yükler |
+| `npm run test` / `test:watch` | Vitest (birim + entegrasyon) |
+| `npm run test:e2e` | Playwright uçtan uca testleri |
+
+## Yapı
+
 ```
-
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
-
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
-
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+src/app/(auth)/giris/   Giriş ekranı + signIn/signOut server action'ları
+src/app/(app)/          Korumalı uygulama kabuğu (middleware ile korunur)
+src/components/shell/   Üst çubuk, sidebar, mobil tab bar, FAB
+src/components/ui/      shadcn/ui taban bileşenleri
+src/db/schema/          Drizzle tablo/enum tanımları (tek doğruluk kaynağı)
+src/db/migrations/      Uygulanacak SQL migration'ları (sırayla)
+src/lib/                env doğrulama, Supabase server client'ları
+```
