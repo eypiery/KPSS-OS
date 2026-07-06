@@ -39,15 +39,27 @@ export type SubjectOption = { id: string; name: string; color: string };
 export type TopicOption = { id: string; subjectId: string; name: string };
 export type DailyGoal = { subjectId: string; subjectName: string; target: number; actual: number };
 
+export type SrPreviewItem = { id: string; label: string };
+
 export type GunlukData = {
   day: TodayProgramDay;
   tasks: TodayTask[];
   subjects: SubjectOption[];
   topics: TopicOption[];
   dailyGoals: DailyGoal[];
+  srPreview: SrPreviewItem[];
+  srTotalDue: number;
 };
 
-const EMPTY: GunlukData = { day: null, tasks: [], subjects: [], topics: [], dailyGoals: [] };
+const EMPTY: GunlukData = {
+  day: null,
+  tasks: [],
+  subjects: [],
+  topics: [],
+  dailyGoals: [],
+  srPreview: [],
+  srTotalDue: 0,
+};
 
 /** Bölüm 6.2 — Günlük Çalışma: bugünün (app_today()) görevleri + Quick Log seçenekleri + günlük hedef çubukları. */
 export async function getGunlukData(): Promise<GunlukData> {
@@ -79,8 +91,23 @@ export async function getGunlukData(): Promise<GunlukData> {
         where user_id = ${userId} order by sort_order
       `);
 
+      const [{ srTotalDue }] = await tx.execute<{ srTotalDue: number }>(sql`
+        select count(*)::int as "srTotalDue" from sr_items
+        where user_id = ${userId} and status = 'aktif' and next_review_date <= app_today()
+      `);
+
+      const srPreview = await tx.execute<SrPreviewItem>(sql`
+        select si.id as "id", coalesce(s.name || ' · ' || t.name, 'Tekrar maddesi') as "label"
+        from sr_items si
+        left join topics t on t.id = si.topic_id
+        left join subjects s on s.id = t.subject_id
+        where si.user_id = ${userId} and si.status = 'aktif' and si.next_review_date <= app_today()
+        order by si.next_review_date asc
+        limit 3
+      `);
+
       if (!day) {
-        return { day: null, tasks: [], subjects, topics, dailyGoals: [] };
+        return { day: null, tasks: [], subjects, topics, dailyGoals: [], srPreview, srTotalDue };
       }
 
       const tasks = await tx.execute<TodayTask>(sql`
@@ -118,7 +145,7 @@ export async function getGunlukData(): Promise<GunlukData> {
         order by s.sort_order
       `);
 
-      return { day, tasks, subjects, topics, dailyGoals };
+      return { day, tasks, subjects, topics, dailyGoals, srPreview, srTotalDue };
     });
   } catch {
     return EMPTY;

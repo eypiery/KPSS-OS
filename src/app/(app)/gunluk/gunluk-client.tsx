@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
+import { Button } from "@/components/ui/button";
 import type { StudySessionSummary } from "@/actions/study-sessions";
 import { DailyGoalBars } from "./daily-goal-bars";
 import type { GunlukData } from "./data";
@@ -70,8 +72,33 @@ export function GunlukClient({ initialData }: { initialData: GunlukData }) {
       <div className="flex flex-col gap-3">
         <h2 className="text-sm font-medium text-muted-foreground">Günlük Hedef</h2>
         <DailyGoalBars goals={dailyGoals} />
-        <h2 className="mt-4 text-sm font-medium text-muted-foreground">Bugünün Tekrarları</h2>
-        <p className="text-sm text-muted-foreground">Tam ekran tekrar akışı S2&apos;de eklenecek.</p>
+
+        <div className="mt-4 flex items-center justify-between">
+          <h2 className="text-sm font-medium text-muted-foreground">Bugünün Tekrarları</h2>
+          {initialData.srTotalDue > 0 && (
+            <Link href="/tekrarlar" className="text-xs text-primary underline">
+              Tümünü Gör ({initialData.srTotalDue})
+            </Link>
+          )}
+        </div>
+        {initialData.srPreview.length === 0 ? (
+          <p className="text-sm text-muted-foreground">Bugün için vadesi gelen tekrar yok.</p>
+        ) : (
+          <ul className="flex flex-col gap-1.5">
+            {initialData.srPreview.map((item) => (
+              <li key={item.id} className="truncate rounded-md border border-border px-2.5 py-1.5 text-sm">
+                {item.label}
+              </li>
+            ))}
+          </ul>
+        )}
+        {initialData.srPreview.length > 0 && (
+          <Link href="/tekrarlar" className="w-fit">
+            <Button type="button" size="sm">
+              Tekrarı Başlat
+            </Button>
+          </Link>
+        )}
       </div>
     </div>
   );
