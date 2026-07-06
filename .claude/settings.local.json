@@ -1,0 +1,15 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npx --yes shadcn@latest add input label -y)",
+      "Bash(npx tsc *)",
+      "Bash(node -e \"const icons = require\\('lucide-react'\\); console.log\\(Object.keys\\(icons\\).filter\\(k => /book/i.test\\(k\\)\\)\\)\")",
+      "Bash(npm run *)",
+      "Bash(npx playwright *)",
+      "Bash(ls .claude)",
+      "Bash(cat .claude/launch.json)",
+      "Bash(supabase --version)",
+      "Bash(node -e ' *)"
+    ]
+  }
+}
