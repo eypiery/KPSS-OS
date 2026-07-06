@@ -33,7 +33,7 @@ import * as schema from "./schema";
 const client = postgres(env.DATABASE_URL, { prepare: false });
 const db = drizzle(client, { schema });
 
-type RlsTx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+export type RlsTx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 export async function withRlsDb<T>(
   authenticatedUserId: string,

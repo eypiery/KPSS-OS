@@ -7,6 +7,7 @@ import { ChevronDown, Menu, Plus } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { useUiStore } from "@/stores/ui-store";
 import { signOut } from "@/app/(auth)/giris/actions";
@@ -145,19 +146,49 @@ function DesktopSidebar() {
   );
 }
 
-function DesktopFab() {
-  // Bölüm 14.2: "Global FAB (+) yerleşimi (menüsü boş)" — S0'da yalnızca
-  // yerleşim; Soru Girişi/Yanlış Ekle/Deneme Ekle menüsü S1–S3'te dolar.
+/**
+ * Bölüm 14.2 — Global FAB menüsü: Soru Girişi / Yanlış Ekle / Deneme Ekle.
+ * S1'de yalnızca "Soru Girişi" aktifleşir (Implementation Plan); diğer ikisi
+ * S2/S3'e aittir ve burada devre dışı placeholder olarak kalır.
+ */
+function FabMenuContent() {
   return (
-    <Button
-      type="button"
-      disabled
-      size="icon-lg"
-      className="fixed right-6 bottom-6 hidden rounded-full shadow-lg md:flex"
-      aria-label="Hızlı giriş (yakında)"
-    >
-      <Plus className="size-5" />
-    </Button>
+    <div className="flex w-48 flex-col gap-1">
+      <Link
+        href="/gunluk"
+        className="rounded-md px-2.5 py-2 text-sm font-medium hover:bg-accent hover:text-accent-foreground"
+      >
+        Soru Girişi
+      </Link>
+      <span className="cursor-not-allowed rounded-md px-2.5 py-2 text-sm text-muted-foreground">
+        Yanlış Ekle (yakında)
+      </span>
+      <span className="cursor-not-allowed rounded-md px-2.5 py-2 text-sm text-muted-foreground">
+        Deneme Ekle (yakında)
+      </span>
+    </div>
+  );
+}
+
+function DesktopFab() {
+  return (
+    <Popover>
+      <PopoverTrigger
+        render={
+          <Button
+            type="button"
+            size="icon-lg"
+            className="fixed right-6 bottom-6 hidden rounded-full shadow-lg md:flex"
+            aria-label="Hızlı giriş"
+          >
+            <Plus className="size-5" />
+          </Button>
+        }
+      />
+      <PopoverContent align="end" side="top">
+        <FabMenuContent />
+      </PopoverContent>
+    </Popover>
   );
 }
 
@@ -175,15 +206,18 @@ function MobileTabBar() {
       ))}
 
       <div className="flex flex-1 items-center justify-center">
-        <Button
-          type="button"
-          disabled
-          size="icon-lg"
-          className="rounded-full shadow-lg"
-          aria-label="Hızlı giriş (yakında)"
-        >
-          <Plus className="size-5" />
-        </Button>
+        <Popover>
+          <PopoverTrigger
+            render={
+              <Button type="button" size="icon-lg" className="rounded-full shadow-lg" aria-label="Hızlı giriş">
+                <Plus className="size-5" />
+              </Button>
+            }
+          />
+          <PopoverContent align="center" side="top">
+            <FabMenuContent />
+          </PopoverContent>
+        </Popover>
       </div>
 
       <MobileNavLink item={tekrarlar} />

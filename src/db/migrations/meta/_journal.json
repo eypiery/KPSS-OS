@@ -29,6 +29,13 @@
       "when": 1783278509463,
       "tag": "0003_trg_updated_at",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1783361697428,
+      "tag": "0004_trg_task_completed_at",
+      "breakpoints": true
     }
   ]
 }
