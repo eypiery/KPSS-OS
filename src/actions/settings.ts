@@ -83,7 +83,10 @@ export async function updateSettings(input: UpdateSettingsInput): Promise<Action
     await withRlsDb(userId, (tx) => updateSettingsCore(tx, userId, parsed.data));
 
     revalidatePath("/ayarlar");
-    revalidatePath("/");
+    // `theme` artık kök `layout.tsx`te okunuyor — tüm route'larda güncel
+    // sınıfın yansıması için "page" değil "layout" tipiyle geçersiz kılınır
+    // (bkz. `data-import.ts`teki aynı desen).
+    revalidatePath("/", "layout");
     return { ok: true, data: null };
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : "Güncelleme başarısız." };

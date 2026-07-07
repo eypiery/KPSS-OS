@@ -1,6 +1,9 @@
+import { sql } from "drizzle-orm";
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { Providers } from "@/components/providers";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { withRlsDb } from "@/db/rls-client";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -18,15 +21,37 @@ export const metadata: Metadata = {
   description: "Kişisel KPSS Hazırlık İşletim Sistemi",
 };
 
-export default function RootLayout({
+/**
+ * Bölüm 6.13/13.1 — `settings.theme`e göre dark/light class'ı uygulanır.
+ * Oturum yoksa (ör. `/giris`) veya okuma başarısızsa dark-first varsayılana
+ * düşülür (Bölüm 13.1: "dark varsayılan"; 10.1: DB default 'dark') — sayfa
+ * yüklemesini asla engellemez (Bölüm 23.3 desenine uygun, bkz. `(app)/layout.tsx`).
+ */
+async function getThemeClassName(): Promise<string> {
+  try {
+    const supabase = await createSupabaseServerClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (!user) return "dark";
+
+    return await withRlsDb(user.id, async (tx) => {
+      const rows = await tx.execute<{ theme: string }>(sql`select theme from settings limit 1`);
+      return rows[0]?.theme === "light" ? "" : "dark";
+    });
+  } catch {
+    return "dark";
+  }
+}
+
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  // Dark-first: settings.theme varsayılanı 'dark'dır (Bölüm 13.1, 10.1).
-  // Tema geçiş arayüzü Could/S5 kapsamındadır; S0 sabit dark render eder.
+  const themeClassName = await getThemeClassName();
   return (
-    <html lang="tr" className="dark">
+    <html lang="tr" className={themeClassName}>
       <body
         className={`${geistSans.variable} ${geistMono.variable} antialiased`}
       >
