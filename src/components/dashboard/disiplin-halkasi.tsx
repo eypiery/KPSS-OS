@@ -1,0 +1,45 @@
+import { cn } from "@/lib/utils";
+
+/**
+ * Bölüm 13.2 — özel bileşen: Disiplin Halkası. Saf SVG, sunucu bileşeni
+ * (istemci JS gerekmez). `score` `daily_metrics.discipline_score`'dan
+ * doğrudan okunur — burada hiçbir hesaplama yapılmaz (RT2-13: nötr günde
+ * `null` olabilir, halka boş/nötr görünür). Dolum animasyonu Bölüm 16'da
+ * tanımlı: "SVG stroke-dashoffset dolum, 600ms" — yalnızca CSS `@keyframes`
+ * (`globals.css`), JS kütüphanesi yok (RT2-19).
+ */
+export function DisiplinHalkasi({ score, className }: { score: number | null; className?: string }) {
+  const radius = 40;
+  const circumference = 2 * Math.PI * radius;
+  const clamped = score !== null ? Math.max(0, Math.min(100, score)) : 0;
+  const offset = circumference * (1 - clamped / 100);
+
+  return (
+    <div className={cn("relative flex size-24 items-center justify-center", className)}>
+      <svg viewBox="0 0 100 100" className="size-24 -rotate-90">
+        <circle cx="50" cy="50" r={radius} strokeWidth="8" className="fill-none stroke-border" />
+        {score !== null && (
+          <circle
+            cx="50"
+            cy="50"
+            r={radius}
+            strokeWidth="8"
+            strokeLinecap="round"
+            className="animate-[disiplin-fill_600ms_ease-out_forwards] fill-none stroke-primary"
+            style={
+              {
+                strokeDasharray: circumference,
+                strokeDashoffset: offset,
+                "--disiplin-from": circumference,
+                "--disiplin-to": offset,
+              } as React.CSSProperties
+            }
+          />
+        )}
+      </svg>
+      <span className="absolute text-lg font-semibold tabular-nums">
+        {score !== null ? score : "—"}
+      </span>
+    </div>
+  );
+}

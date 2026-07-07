@@ -53,6 +53,16 @@
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
+/* Bölüm 16 — Disiplin Halkası: SVG stroke-dashoffset dolum, 600ms (yalnızca CSS, RT2-19). */
+@keyframes disiplin-fill {
+  from {
+    stroke-dashoffset: var(--disiplin-from);
+  }
+  to {
+    stroke-dashoffset: var(--disiplin-to);
+  }
+}
+
 /*
  * Bölüm 13.1 — Renk Sistemi (Dark-First). Light tema aynı token setinin
  * terslenmiş hâlidir; tema geçiş arayüzü Could/S5 kapsamındadır (Bölüm 24),
