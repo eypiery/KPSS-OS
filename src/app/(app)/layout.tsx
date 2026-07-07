@@ -3,6 +3,7 @@ import { AppShell } from "@/components/shell/app-shell";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { withRlsDb } from "@/db/rls-client";
 import { closeYesterdayIfNeeded } from "@/actions/cron";
+import { getActiveInsight } from "./dashboard-data";
 
 /**
  * Bölüm 1.4 / 14.2: "Sınava N gün" = settings.exam_date − app_today().
@@ -52,7 +53,15 @@ async function runTelafiIfNeeded(): Promise<void> {
 }
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
-  const [examDaysLeft] = await Promise.all([getExamDaysLeft(), runTelafiIfNeeded()]);
+  const [examDaysLeft, activeInsight] = await Promise.all([
+    getExamDaysLeft(),
+    getActiveInsight(),
+    runTelafiIfNeeded(),
+  ]);
 
-  return <AppShell examDaysLeft={examDaysLeft}>{children}</AppShell>;
+  return (
+    <AppShell examDaysLeft={examDaysLeft} activeInsight={activeInsight}>
+      {children}
+    </AppShell>
+  );
 }

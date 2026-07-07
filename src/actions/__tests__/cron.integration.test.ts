@@ -121,7 +121,10 @@ describe("runFullNightlyClosing — devir (adım 1)", () => {
       .from(tasks)
       .where(eq(tasks.carriedFromTaskId, task.id));
     expect(copies).toHaveLength(1);
-  });
+    // İki tam `runFullNightlyClosing` koşusu; S4-A'dan beri adım 5 (içgörü)
+    // de her koşuya ek round-trip'ler ekliyor — global testTimeout'un
+    // üzerinde ekstra pay bırakılır.
+  }, 45_000);
 
   it("carry_count=2 olan görevi taşımaz (carry_blocked), bekliyor kalır", async () => {
     if (!dbAvailable) {
@@ -174,7 +177,7 @@ describe("runFullNightlyClosing — snapshot + mühür (adım 2/6)", () => {
     await runFullNightlyClosing(userId);
     const [dayAgain] = await db.select({ closedAt: programDays.closedAt }).from(programDays).where(eq(programDays.id, yesterdayDayId));
     expect(dayAgain.closedAt).not.toBeNull();
-  });
+  }, 45_000);
 });
 
 describe("runFullNightlyClosing — hakimiyet (adım 3)", () => {
@@ -274,7 +277,10 @@ describe("runFullNightlyClosing / closeYesterdayIfNeeded — SR borcu + buffer b
         and(eq(tasks.programDayId, bufferDay.id), eq(tasks.type, "tekrar"), eq(tasks.title, "Tekrar Temizleme Bloğu")),
       );
     expect(blocks).toHaveLength(1);
-  });
+    // İki tam `runFullNightlyClosing` koşusu (S4-A'dan beri adım 5 — içgörü —
+    // de her konu için ayrı sorgular çalıştırır) gerçek Supabase üzerinde
+    // gözlemlenen ağ gecikmesi değişkenliğiyle global eşiği aşabilir.
+  }, 45_000);
 });
 
 describe("closeYesterdayIfNeeded — telafi yalnızca hafif adımları çalıştırır", () => {

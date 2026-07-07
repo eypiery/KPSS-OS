@@ -31,6 +31,13 @@ export type WeekSummary = {
   reviewsDue: number;
 };
 
+export type ActiveInsight = {
+  id: string;
+  title: string;
+  body: string;
+  severity: "bilgi" | "uyari" | "kritik";
+};
+
 export type DashboardData = {
   todayTasks: DashboardTask[];
   reviewQueueCount: number;
@@ -38,6 +45,7 @@ export type DashboardData = {
   weekSummary: WeekSummary | null;
   disciplineScore: number | null;
   streak: number | null;
+  activeInsight: ActiveInsight | null;
 };
 
 const EMPTY: DashboardData = {
@@ -47,7 +55,37 @@ const EMPTY: DashboardData = {
   weekSummary: null,
   disciplineScore: null,
   streak: null,
+  activeInsight: null,
 };
+
+/**
+ * Bölüm 22 yaşam döngüsü — "Dashboard şeridi yalnızca en yüksek şiddetli
+ * aktif içgörüyü gösterir": kritik > uyari > bilgi, eşitlikte en yeni.
+ * Üst çubuk rozeti (`app-shell.tsx`) ve Dashboard şeridi (`page.tsx`) aynı
+ * sorguyu ayrı ayrı çağırır (layout ile page farklı RSC ağaçlarıdır — S1'in
+ * `getExamDaysLeft` deseniyle tutarlı).
+ */
+export async function getActiveInsight(): Promise<ActiveInsight | null> {
+  const userId = await getOwnerUserId();
+  if (!userId) return null;
+
+  try {
+    return await withRlsDb(userId, async (tx) => {
+      const [row] = await tx.execute<ActiveInsight>(sql`
+        select id as "id", title as "title", body as "body", severity::text as "severity"
+        from insights
+        where user_id = ${userId} and status = 'aktif'
+        order by
+          case severity when 'kritik' then 3 when 'uyari' then 2 else 1 end desc,
+          created_at desc
+        limit 1
+      `);
+      return row ?? null;
+    });
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Bölüm 6.1/15.1 — Dashboard: yalnızca Nightly Cron'un ürettiği (S2-C)
@@ -61,7 +99,7 @@ export async function getDashboardData(): Promise<DashboardData> {
   if (!userId) return EMPTY;
 
   try {
-    const [core, tekrarlar] = await Promise.all([
+    const [core, tekrarlar, activeInsight] = await Promise.all([
       withRlsDb(userId, async (tx) => {
         const todayTasks = await tx.execute<DashboardTask>(sql`
           select t.id as "id", t.title as "title", t.type::text as "type", t.status::text as "status"
@@ -134,6 +172,7 @@ export async function getDashboardData(): Promise<DashboardData> {
         return { todayTasks, atRiskTopics: [...overdue, ...lowMastery], weekTotals, weekTarget, latestMetric };
       }),
       getTekrarlarData(),
+      getActiveInsight(),
     ]);
 
     const hasWeekData =
@@ -158,6 +197,7 @@ export async function getDashboardData(): Promise<DashboardData> {
         : null,
       disciplineScore: core.latestMetric?.disciplineScore ?? null,
       streak: core.latestMetric?.streak ?? null,
+      activeInsight,
     };
   } catch {
     return EMPTY;

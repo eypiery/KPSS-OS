@@ -17,7 +17,12 @@ export default defineConfig({
     setupFiles: ["./src/test/vitest-setup.ts"],
     // DB'ye bağlanan entegrasyon testleri gerçek bir Supabase projesi
     // gerektirir; tek tek dosyalar DATABASE_URL erişilemezse zarifçe atlar.
-    testTimeout: 15_000,
-    hookTimeout: 15_000,
+    // S4-A ile cron'un adım 5'i (içgörü) her `runFullNightlyClosing`
+    // koşusuna konu/ders başına ek round-trip'ler ekledi; gerçek ağ üzerinde
+    // gözlemlenen süre değişkenliği (bazı koşularda tek çağrı bile 15 sn'yi
+    // aşabiliyor) nedeniyle varsayılan eşik 30 sn'ye yükseltildi — birim
+    // testleri neredeyse anlık olduğundan bu, onları etkilemez.
+    testTimeout: 30_000,
+    hookTimeout: 20_000,
   },
 });

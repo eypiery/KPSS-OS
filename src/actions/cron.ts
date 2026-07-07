@@ -2,8 +2,28 @@ import "server-only";
 import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { db } from "@/db/client";
 import type { RlsTx } from "@/db/rls-client";
-import { programDays, settings, srItems, studySessions, tasks, topics } from "@/db/schema";
+import {
+  insights,
+  programDays,
+  settings,
+  srItems,
+  studySessions,
+  subjects,
+  tasks,
+  topics,
+} from "@/db/schema";
 import { decideTaskCarry, type TaskStatus, type TaskType } from "@/domain/carryover";
+import {
+  evaluateBehavioralRule,
+  evaluateCarryBlockedRule,
+  evaluateExamTrendRule,
+  evaluateReviewBacklogRule,
+  evaluateWeakTopicRule,
+  evaluateWeightDeviationRule,
+  getIsoWeekString,
+  type InsightSignal,
+  type ProgramPhase,
+} from "@/domain/insight-rules";
 import { calculateMasteryScore } from "@/domain/mastery";
 import { srStepToLevelScore, type SrItemStatus, type SrStep } from "@/domain/sr";
 import { resnapshotDay } from "./daily-metrics";
@@ -41,6 +61,28 @@ async function runStepSafely(stepName: string, run: () => Promise<void>): Promis
   } catch (err) {
     console.error(`[cron:nightly] "${stepName}" adımı başarısız oldu:`, err);
   }
+}
+
+async function runStepSafelyWithResult<T>(
+  stepName: string,
+  run: () => Promise<T>,
+  fallback: T,
+): Promise<T> {
+  try {
+    return await run();
+  } catch (err) {
+    console.error(`[cron:nightly] "${stepName}" adımı başarısız oldu:`, err);
+    return fallback;
+  }
+}
+
+/** Ders adı sözlüğü — içgörü metinleri için (adım 3 ve 5 arasında paylaşılan salt-okunur veri). */
+async function getSubjectNameMap(ownerId: string): Promise<Map<string, string>> {
+  const rows = await db
+    .select({ id: subjects.id, name: subjects.name })
+    .from(subjects)
+    .where(eq(subjects.userId, ownerId));
+  return new Map(rows.map((s) => [s.id, s.name]));
 }
 
 /**
@@ -123,31 +165,67 @@ async function stepSnapshot(tx: CronTx, ownerId: string, closingDate: string): P
 }
 
 /**
- * Adım 3 — Hakimiyet (Bölüm 3.3, ağır adım): her konu için son-50-soru
- * doğruluğu (tam-satır birikimi — en yeni `study_sessions` kayıtları
- * eklenir, toplam `question_count` ≥ 50 olunca durulur), SR seviye puanı
- * (`sr.ts`) ve (henüz veri doğmadığı için hep `null` olan, S3'te
- * beslenecek) deneme bileşeniyle `mastery.ts` (S2-A) çağrılır.
+ * Son-50-soru doğruluğu (tam-satır birikimi — en yeni `study_sessions`
+ * kayıtları eklenir, toplam `question_count` ≥ 50 olunca durulur). Hem
+ * hakimiyet adımı (3) hem de içgörü adımının R1 kuralı (5) tarafından
+ * paylaşılır — aynı biriktirme mantığı iki kez yazılmaz (DRY).
  */
-async function stepMastery(tx: CronTx, ownerId: string): Promise<void> {
-  const userTopics = await tx.select({ id: topics.id }).from(topics).where(eq(topics.userId, ownerId));
+async function computeLast50Accuracy(
+  tx: CronTx,
+  ownerId: string,
+  topicId: string,
+): Promise<{ accumulatedQuestions: number; last50AccuracyPct: number }> {
+  const sessions = await tx
+    .select({ questionCount: studySessions.questionCount, correct: studySessions.correct })
+    .from(studySessions)
+    .where(and(eq(studySessions.topicId, topicId), eq(studySessions.userId, ownerId)))
+    .orderBy(desc(studySessions.date), desc(studySessions.createdAt));
+
+  let accumulatedQuestions = 0;
+  let accumulatedCorrect = 0;
+  for (const row of sessions) {
+    if (accumulatedQuestions >= 50) break;
+    accumulatedQuestions += row.questionCount;
+    accumulatedCorrect += row.correct ?? 0;
+  }
+  const last50AccuracyPct =
+    accumulatedQuestions > 0 ? (100 * accumulatedCorrect) / accumulatedQuestions : 0;
+
+  return { accumulatedQuestions, last50AccuracyPct };
+}
+
+/**
+ * Adım 3 — Hakimiyet (Bölüm 3.3, ağır adım): her konu için son-50-soru
+ * doğruluğu, SR seviye puanı (`sr.ts`) ve (henüz veri doğmadığı için hep
+ * `null` olan, S3'te beslenecek) deneme bileşeniyle `mastery.ts` (S2-A)
+ * çağrılır.
+ *
+ * R1 (zayıf konu) sinyali **aynı döngüde** hesaplanıp döndürülür (adım 5'e
+ * aktarılır) — `computeLast50Accuracy` konu başına zaten bir ağ round-trip'i
+ * gerektirdiğinden, adım 5'in aynı veriyi ikinci bir konu döngüsüyle yeniden
+ * sorgulaması performans açısından gereksizdir (S4-A). Bu, adımların DB'ye
+ * yazma izolasyonunu bozmaz — her adım hâlâ kendi transaction'ında yazar;
+ * yalnızca zaten okunmuş salt-okunur bir değer bellek içinde taşınır.
+ */
+async function stepMastery(
+  tx: CronTx,
+  ownerId: string,
+  isoWeek: string,
+  subjectNameById: Map<string, string>,
+): Promise<InsightSignal[]> {
+  const userTopics = await tx
+    .select({ id: topics.id, name: topics.name, subjectId: topics.subjectId })
+    .from(topics)
+    .where(eq(topics.userId, ownerId));
+
+  const r1Signals: InsightSignal[] = [];
 
   for (const topic of userTopics) {
-    const sessions = await tx
-      .select({ questionCount: studySessions.questionCount, correct: studySessions.correct })
-      .from(studySessions)
-      .where(and(eq(studySessions.topicId, topic.id), eq(studySessions.userId, ownerId)))
-      .orderBy(desc(studySessions.date), desc(studySessions.createdAt));
-
-    let accumulatedQuestions = 0;
-    let accumulatedCorrect = 0;
-    for (const row of sessions) {
-      if (accumulatedQuestions >= 50) break;
-      accumulatedQuestions += row.questionCount;
-      accumulatedCorrect += row.correct ?? 0;
-    }
-    const last50AccuracyPct =
-      accumulatedQuestions > 0 ? (100 * accumulatedCorrect) / accumulatedQuestions : 0;
+    const { accumulatedQuestions, last50AccuracyPct } = await computeLast50Accuracy(
+      tx,
+      ownerId,
+      topic.id,
+    );
 
     const [srItem] = await tx
       .select({ currentStep: srItems.currentStep, status: srItems.status })
@@ -173,7 +251,20 @@ async function stepMastery(tx: CronTx, ownerId: string): Promise<void> {
       .update(topics)
       .set({ masteryScore: score, masteryComponents: components })
       .where(eq(topics.id, topic.id));
+
+    const r1Signal = evaluateWeakTopicRule({
+      subjectId: topic.subjectId,
+      subjectName: subjectNameById.get(topic.subjectId) ?? "Ders",
+      topicId: topic.id,
+      topicName: topic.name,
+      accumulatedQuestions,
+      last50AccuracyPct,
+      isoWeek,
+    });
+    if (r1Signal) r1Signals.push(r1Signal);
   }
+
+  return r1Signals;
 }
 
 /**
@@ -226,6 +317,206 @@ async function stepSrDebtBuffer(tx: CronTx, ownerId: string): Promise<void> {
   });
 }
 
+/**
+ * Adım 5 — İçgörü (Bölüm 22, R1–R8; R6 hariç — bkz. `domain/insight-rules.ts`
+ * dosya başı notu; R7 asla 'kritik' üretmez — aynı yerde gerekçeli). Her
+ * kural saf bir değerlendiricidir (`domain/insight-rules.ts`); bu fonksiyon
+ * yalnızca veriyi toplar, kuralları çağırır ve sonucu `insights` tablosuyla
+ * uzlaştırır (orkestrasyon):
+ *   1) O anki tetiklenen sinyal kümesini hesapla (R1 adım 3'ten hazır gelir;
+ *      R2,R3,R4,R5,R7,R8 burada hesaplanır).
+ *   2) Aktif (`status='aktif'`) içgörülerden, artık tetiklenen kümede
+ *      `dedupe_key`'i olmayanları `cozuldu` yap ("koşul kalkınca çözülür").
+ *   3) Tetiklenen her sinyal için, aynı `dedupe_key`'e sahip herhangi bir
+ *      satır (hangi durumda olursa olsun) yoksa yeni `insights` satırı ekle
+ *      (`unique(user_id, dedupe_key)` — RT2 tekrar-üretim engeli).
+ */
+async function stepInsights(
+  tx: CronTx,
+  ownerId: string,
+  todayStr: string,
+  subjectNameById: Map<string, string>,
+  r1Signals: InsightSignal[],
+): Promise<void> {
+  const isoWeek = getIsoWeekString(new Date(`${todayStr}T00:00:00Z`));
+  const signals: InsightSignal[] = [...r1Signals];
+
+  // R2/R3 — derste son 3 genel_deneme neti ardışık düşüş/yükseliş.
+  const examNetRows = await tx.execute<{ subjectId: string; net: number; examId: string }>(sql`
+    select esr.subject_id as "subjectId", esr.net::float as "net", e.id as "examId"
+    from exam_subject_results esr
+    join exams e on e.id = esr.exam_id
+    where esr.user_id = ${ownerId} and e.type = 'genel_deneme'
+    order by e.date desc, e.created_at desc
+  `);
+  const examNetsBySubject = new Map<string, { net: number; examId: string }[]>();
+  for (const row of examNetRows) {
+    const list = examNetsBySubject.get(row.subjectId) ?? [];
+    list.push({ net: row.net, examId: row.examId });
+    examNetsBySubject.set(row.subjectId, list);
+  }
+  for (const [subjectId, rows] of examNetsBySubject) {
+    if (rows.length < 3) continue;
+    const latestThree = rows.slice(0, 3); // en yeniden en eskiye
+    const chronological = [...latestThree].reverse().map((r) => r.net); // eskiden yeniye
+    const signal = evaluateExamTrendRule({
+      subjectId,
+      subjectName: subjectNameById.get(subjectId) ?? "Ders",
+      lastThreeNetsChronological: chronological,
+      latestExamId: latestThree[0].examId,
+    });
+    if (signal) signals.push(signal);
+  }
+
+  // R4 — tekrar birikimi (vadesi geçmiş aktif SR maddesi > 10, Bölüm 22 sabit eşiği).
+  const [{ overdue }] = await tx.execute<{ overdue: number }>(
+    sql`select count(*)::int as overdue from sr_items where user_id = ${ownerId} and status = 'aktif' and next_review_date < app_today()`,
+  );
+  const r4Signal = evaluateReviewBacklogRule({ overdueCount: overdue, isoWeek });
+  if (r4Signal) signals.push(r4Signal);
+
+  // R5 — davranışsal (son 14 gün yanlışlarında tek neden ≥ %50, min 8).
+  const reasonRows = await tx.execute<{ subjectId: string; reason: string; count: number }>(sql`
+    select subject_id as "subjectId", mistake_reason as "reason", count(*)::int as "count"
+    from wrong_answers
+    where user_id = ${ownerId} and created_at >= (app_today() - 14)::timestamptz
+    group by subject_id, mistake_reason
+  `);
+  const reasonCountsBySubject = new Map<string, Record<string, number>>();
+  for (const row of reasonRows) {
+    const counts = reasonCountsBySubject.get(row.subjectId) ?? {};
+    counts[row.reason] = row.count;
+    reasonCountsBySubject.set(row.subjectId, counts);
+  }
+  for (const [subjectId, reasonCounts] of reasonCountsBySubject) {
+    const signal = evaluateBehavioralRule({
+      subjectId,
+      subjectName: subjectNameById.get(subjectId) ?? "Ders",
+      reasonCounts,
+      isoWeek,
+    });
+    if (signal) signals.push(signal);
+  }
+
+  // R7 — ağırlık sapması (kümülatif plan hedefi vs çalışma payı, faz-farkında; Bölüm 3.1/6.4/RT2-08).
+  const [todayDay] = await tx
+    .select({ phase: programDays.phase })
+    .from(programDays)
+    .where(and(eq(programDays.userId, ownerId), eq(programDays.date, todayStr)));
+  if (todayDay) {
+    const cumulativeTargetRows = await tx.execute<{ subjectId: string; target: number }>(sql`
+      select t.subject_id as "subjectId", coalesce(sum(t.target_questions), 0)::int as "target"
+      from tasks t
+      join program_days p on p.id = t.program_day_id
+      where t.user_id = ${ownerId} and t.type = 'soru_cozumu' and p.date <= ${todayStr}
+      group by t.subject_id
+    `);
+    const actualRows = await tx.execute<{ subjectId: string; total: number }>(sql`
+      select subject_id as "subjectId", coalesce(sum(question_count), 0)::int as "total"
+      from study_sessions where user_id = ${ownerId} group by subject_id
+    `);
+    const totalTarget = cumulativeTargetRows.reduce((sum, r) => sum + r.target, 0);
+    const totalActual = actualRows.reduce((sum, r) => sum + r.total, 0);
+
+    if (totalTarget > 0 && totalActual > 0) {
+      const targetBySubject = new Map(cumulativeTargetRows.map((r) => [r.subjectId, r.target]));
+      const actualBySubject = new Map(actualRows.map((r) => [r.subjectId, r.total]));
+      const subjectIds = new Set([...targetBySubject.keys(), ...actualBySubject.keys()]);
+
+      for (const subjectId of subjectIds) {
+        const target = targetBySubject.get(subjectId) ?? 0;
+        const actual = actualBySubject.get(subjectId) ?? 0;
+        const signal = evaluateWeightDeviationRule({
+          subjectId,
+          subjectName: subjectNameById.get(subjectId) ?? "Ders",
+          cumulativeTargetSharePct: (100 * target) / totalTarget,
+          actualSharePct: (100 * actual) / totalActual,
+          phase: todayDay.phase as ProgramPhase,
+          isoWeek,
+        });
+        if (signal) signals.push(signal);
+      }
+    }
+  }
+
+  // R8 — devir tıkanması (görev carry_count>=2 iken hâlâ bekliyor — decideTaskCarry'nin 'carry_blocked' kararı).
+  const blockedCandidates = await tx
+    .select({
+      id: tasks.id,
+      title: tasks.title,
+      subjectId: tasks.subjectId,
+      topicId: tasks.topicId,
+      type: tasks.type,
+      targetQuestions: tasks.targetQuestions,
+      carryCount: tasks.carryCount,
+    })
+    .from(tasks)
+    .where(and(eq(tasks.userId, ownerId), eq(tasks.status, "bekliyor"), sql`${tasks.carryCount} >= 2`));
+
+  for (const task of blockedCandidates) {
+    let completedQuestions = 0;
+    if (task.type === "soru_cozumu" && task.targetQuestions !== null) {
+      const [{ sum }] = await tx.execute<{ sum: number }>(
+        sql`select coalesce(sum(question_count), 0)::int as sum from study_sessions where task_id = ${task.id} and user_id = ${ownerId}`,
+      );
+      completedQuestions = sum;
+    }
+
+    const decision = decideTaskCarry({
+      status: "bekliyor",
+      type: task.type as TaskType,
+      carryCount: task.carryCount,
+      targetQuestions: task.targetQuestions,
+      completedQuestions,
+    });
+
+    if (decision.action === "carry_blocked") {
+      signals.push(
+        evaluateCarryBlockedRule({
+          taskId: task.id,
+          taskTitle: task.title,
+          subjectId: task.subjectId,
+          topicId: task.topicId,
+        }),
+      );
+    }
+  }
+
+  // Uzlaştırma: koşul kalkınca çözülür, yeni sinyal için (dedupe ile) ekle.
+  const activeInsights = await tx
+    .select({ id: insights.id, dedupeKey: insights.dedupeKey })
+    .from(insights)
+    .where(and(eq(insights.userId, ownerId), eq(insights.status, "aktif")));
+  const triggeredDedupeKeys = new Set(signals.map((s) => s.dedupeKey));
+
+  for (const active of activeInsights) {
+    if (!triggeredDedupeKeys.has(active.dedupeKey)) {
+      await tx.update(insights).set({ status: "cozuldu" }).where(eq(insights.id, active.id));
+    }
+  }
+
+  // `onConflictDoNothing` (unique(user_id, dedupe_key)) tek sorguda hem
+  // varlık kontrolü hem ekleme yapar: check-then-insert'teki TOCTOU
+  // penceresini (iki eşzamanlı cron koşusu aynı anda tetiklenirse) ortadan
+  // kaldırır ve gereksiz ikinci round-trip'i düşürür.
+  for (const signal of signals) {
+    await tx
+      .insert(insights)
+      .values({
+        userId: ownerId,
+        type: signal.type,
+        severity: signal.severity,
+        title: signal.title,
+        body: signal.body,
+        subjectId: signal.subjectId,
+        topicId: signal.topicId,
+        ruleKey: signal.ruleKey,
+        dedupeKey: signal.dedupeKey,
+      })
+      .onConflictDoNothing({ target: [insights.userId, insights.dedupeKey] });
+  }
+}
+
 /** Adım 6 — Gün mühürleme; `closed_at is null` koşuluyla idempotent. */
 async function stepSealDay(tx: CronTx, ownerId: string, closingDate: string): Promise<void> {
   await tx
@@ -242,18 +533,27 @@ async function stepSealDay(tx: CronTx, ownerId: string, closingDate: string): Pr
 
 /**
  * Gerçek cron rotasının çağırdığı tam koşu: dünü (app_today()-1) kapatan
- * 6 adımın tamamı (adım 5 — içgörü — Implementation Plan'a göre S4'e kadar
- * iskelet olarak bilinçli biçimde boş bırakılır).
+ * 6 adımın tamamı. Adım 5 (içgörü) S4-A'da doldurulmuştur ve "bugün"
+ * (`today`) bağlamında çalışır (R7'nin kümülatif plan hedefi ve tüm
+ * `isoWeek` dedupe anahtarları "bugüne kadar" ölçülür — Bölüm 3.1/6.4).
  */
 export async function runFullNightlyClosing(ownerId: string): Promise<void> {
   const today = await getAppTodayStr();
   const yesterday = addDaysToDateString(today, -1);
+  const isoWeek = getIsoWeekString(new Date(`${today}T00:00:00Z`));
+  const subjectNameById = await getSubjectNameMap(ownerId);
 
   await runStepSafely("devir", () => db.transaction((tx) => stepCarryOver(tx, ownerId, yesterday)));
   await runStepSafely("snapshot", () => db.transaction((tx) => stepSnapshot(tx, ownerId, yesterday)));
-  await runStepSafely("hakimiyet", () => db.transaction((tx) => stepMastery(tx, ownerId)));
+  const r1Signals = await runStepSafelyWithResult(
+    "hakimiyet",
+    () => db.transaction((tx) => stepMastery(tx, ownerId, isoWeek, subjectNameById)),
+    [] as InsightSignal[],
+  );
   await runStepSafely("sr-borcu", () => db.transaction((tx) => stepSrDebtBuffer(tx, ownerId)));
-  // 5) İçgörü — iskelet (Implementation Plan: "S4'te doldurulur"). Bilinçli olarak boş.
+  await runStepSafely("icgoru", () =>
+    db.transaction((tx) => stepInsights(tx, ownerId, today, subjectNameById, r1Signals)),
+  );
   await runStepSafely("mühür", () => db.transaction((tx) => stepSealDay(tx, ownerId, yesterday)));
 }
 

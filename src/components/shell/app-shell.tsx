@@ -11,11 +11,20 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { useUiStore } from "@/stores/ui-store";
 import { signOut } from "@/app/(auth)/giris/actions";
+import type { ActiveInsight } from "@/app/(app)/dashboard-data";
 import { ANALIZ_ITEMS, NAV_ITEMS, SETTINGS_ITEM, type NavItem } from "./nav-items";
 
 type AppShellProps = {
   examDaysLeft: number | null;
+  activeInsight: ActiveInsight | null;
   children: React.ReactNode;
+};
+
+/** Bölüm 22 — şiddete göre rozet rengi (kritik=rose, uyari=amber, bilgi=varsayılan). */
+const INSIGHT_BADGE_CLASS: Record<ActiveInsight["severity"], string> = {
+  kritik: "border-destructive/40 bg-destructive/10 text-destructive",
+  uyari: "border-warning/40 bg-warning/10 text-warning",
+  bilgi: "text-muted-foreground",
 };
 
 function NavLink({ item, collapsed }: { item: NavItem; collapsed?: boolean }) {
@@ -61,7 +70,13 @@ function MobileNavLink({ item }: { item: NavItem }) {
   );
 }
 
-function TopBar({ examDaysLeft }: { examDaysLeft: number | null }) {
+function TopBar({
+  examDaysLeft,
+  activeInsight,
+}: {
+  examDaysLeft: number | null;
+  activeInsight: ActiveInsight | null;
+}) {
   return (
     <header className="flex h-14 shrink-0 items-center justify-between border-b border-border px-4">
       <div className="flex items-center gap-3 text-sm">
@@ -80,9 +95,13 @@ function TopBar({ examDaysLeft }: { examDaysLeft: number | null }) {
         >
           —
         </div>
-        {/* Aktif içgörü rozeti placeholder — gerçek veri S4'te (insights). */}
-        <Badge variant="outline" className="text-muted-foreground">
-          İçgörü yok
+        {/* Bölüm 14.2/22 — en yüksek şiddetli aktif içgörü (S4-A). */}
+        <Badge
+          variant="outline"
+          className={cn("max-w-48 truncate", activeInsight && INSIGHT_BADGE_CLASS[activeInsight.severity])}
+          title={activeInsight?.title}
+        >
+          {activeInsight ? activeInsight.title : "İçgörü yok"}
         </Badge>
         <form action={signOut}>
           <Button type="submit" variant="ghost" size="sm">
@@ -250,10 +269,10 @@ function MobileTabBar() {
   );
 }
 
-export function AppShell({ examDaysLeft, children }: AppShellProps) {
+export function AppShell({ examDaysLeft, activeInsight, children }: AppShellProps) {
   return (
     <div className="flex min-h-screen flex-col">
-      <TopBar examDaysLeft={examDaysLeft} />
+      <TopBar examDaysLeft={examDaysLeft} activeInsight={activeInsight} />
       <div className="flex flex-1">
         <DesktopSidebar />
         <main className="flex-1 pb-16 md:pb-0">{children}</main>
