@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import { AppShell } from "@/components/shell/app-shell";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { withRlsDb } from "@/db/rls-client";
+import { closeYesterdayIfNeeded } from "@/actions/cron";
 
 /**
  * Bölüm 1.4 / 14.2: "Sınava N gün" = settings.exam_date − app_today().
@@ -31,8 +32,27 @@ async function getExamDaysLeft(): Promise<number | null> {
   }
 }
 
+/**
+ * Bölüm 6.2/21.1 (RT2-02) — telafi: her sabah ilk sayfa yüklemesinde "dün
+ * kapandı mı?" kontrolü. Hata durumunda sayfa yüklemesini asla engellemez
+ * (Bölüm 23.3).
+ */
+async function runTelafiIfNeeded(): Promise<void> {
+  try {
+    const supabase = await createSupabaseServerClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (!user) return;
+
+    await closeYesterdayIfNeeded(user.id);
+  } catch {
+    // Sessizce yut.
+  }
+}
+
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
-  const examDaysLeft = await getExamDaysLeft();
+  const [examDaysLeft] = await Promise.all([getExamDaysLeft(), runTelafiIfNeeded()]);
 
   return <AppShell examDaysLeft={examDaysLeft}>{children}</AppShell>;
 }

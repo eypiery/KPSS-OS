@@ -8,6 +8,13 @@ import { NextResponse, type NextRequest } from "next/server";
  * geçen `lib/env.ts` yerine `process.env`'e doğrudan erişilir.
  */
 export async function updateSession(request: NextRequest) {
+  // Cron rotası (Bölüm 21.1) kullanıcı oturumuyla değil `CRON_SECRET`
+  // header'ıyla çağrılır; kendi doğrulamasını route içinde yapar — burada
+  // oturumsuz-kullanıcı yönlendirmesine tabi tutulmaz.
+  if (request.nextUrl.pathname.startsWith("/api/cron")) {
+    return NextResponse.next({ request });
+  }
+
   let supabaseResponse = NextResponse.next({ request });
 
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
