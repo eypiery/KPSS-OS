@@ -57,6 +57,13 @@
       "when": 1783785601000,
       "tag": "0007_trg_wa_resolve",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1783785602000,
+      "tag": "0008_storage_wrong_answer_photos",
+      "breakpoints": true
     }
   ]
 }

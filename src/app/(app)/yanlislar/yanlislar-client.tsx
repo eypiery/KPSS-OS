@@ -22,6 +22,7 @@ import {
   deleteWrongAnswer,
   updateWrongAnswer,
 } from "@/actions/wrong-answers";
+import { PhotoField } from "./photo-field";
 import type { SubjectOption, TopicOption, WrongAnswerListItem } from "./data";
 import { DIFFICULTY_LABELS, MISTAKE_REASON_LABELS, MISTAKE_REASON_LIST, STATUS_LABELS } from "./labels";
 
@@ -66,6 +67,7 @@ function WrongAnswerDialog({
   topics,
   editingId,
   initialForm,
+  initialPhotoPath,
   onSaved,
 }: {
   open: boolean;
@@ -74,10 +76,15 @@ function WrongAnswerDialog({
   topics: TopicOption[];
   editingId: string | null;
   initialForm: FormState;
+  initialPhotoPath: string | null;
   onSaved: () => void;
 }) {
   const [form, setForm] = useState<FormState>(initialForm);
   const [error, setError] = useState<string | null>(null);
+  // Bölüm 6.8 (Should, RT2-14): foto yalnızca kayıt zaten varken eklenebilir
+  // (Storage yolu `{userId}/{wrongAnswerId}.jpg`). Yeni kayıtta ilk "Kaydet"
+  // sonrası dönen id ile foto alanı açılır; dialog hemen kapanmaz.
+  const [savedId, setSavedId] = useState<string | null>(editingId);
 
   const createMutation = useMutation({ mutationFn: createWrongAnswer });
   const updateMutation = useMutation({ mutationFn: updateWrongAnswer });
@@ -86,7 +93,10 @@ function WrongAnswerDialog({
   const topicsForSubject = topics.filter((t) => t.subjectId === form.subjectId);
 
   function handleOpenChange(next: boolean) {
-    if (next) setForm(initialForm);
+    if (next) {
+      setForm(initialForm);
+      setSavedId(editingId);
+    }
     onOpenChange(next);
   }
 
@@ -112,15 +122,26 @@ function WrongAnswerDialog({
       tags,
     };
 
-    const result = editingId
-      ? await updateMutation.mutateAsync({ id: editingId, ...payload })
-      : await createMutation.mutateAsync(payload);
-
-    if (!result.ok) {
-      setError(result.error);
-      return;
+    if (editingId) {
+      const result = await updateMutation.mutateAsync({ id: editingId, ...payload });
+      if (!result.ok) {
+        setError(result.error);
+        return;
+      }
+      onOpenChange(false);
+      onSaved();
+    } else {
+      const result = await createMutation.mutateAsync(payload);
+      if (!result.ok) {
+        setError(result.error);
+        return;
+      }
+      // Yeni kayıt: dialog açık kalır, foto alanı yeni id ile devreye girer.
+      setSavedId(result.data.id);
     }
+  }
 
+  function handleDone() {
     onOpenChange(false);
     onSaved();
   }
@@ -234,6 +255,8 @@ function WrongAnswerDialog({
             />
           </div>
 
+          {savedId && <PhotoField wrongAnswerId={savedId} initialPhotoPath={initialPhotoPath} />}
+
           {error ? (
             <p role="alert" className="text-sm text-danger">
               {error}
@@ -242,9 +265,15 @@ function WrongAnswerDialog({
         </div>
 
         <DialogFooter>
-          <Button type="button" disabled={isPending} onClick={handleSave}>
-            {isPending ? "Kaydediliyor…" : "Kaydet"}
-          </Button>
+          {savedId && !editingId ? (
+            <Button type="button" onClick={handleDone}>
+              Bitti
+            </Button>
+          ) : (
+            <Button type="button" disabled={isPending} onClick={handleSave}>
+              {isPending ? "Kaydediliyor…" : "Kaydet"}
+            </Button>
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -440,6 +469,7 @@ export function YanlislarClient({
         topics={topics}
         editingId={editingItem?.id ?? null}
         initialForm={editingItem ? itemToForm(editingItem) : EMPTY_FORM}
+        initialPhotoPath={editingItem?.photoPath ?? null}
         onSaved={refreshAfterSave}
       />
     </div>

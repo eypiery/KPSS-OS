@@ -27,6 +27,7 @@ export type WrongAnswerListItem = {
   tags: string[];
   status: "acik" | "cozuldu";
   consecutiveCorrect: number;
+  photoPath: string | null;
 };
 
 export type YanlislarData = {
@@ -65,7 +66,8 @@ export async function getYanlislarData(): Promise<YanlislarData> {
           wa.correct_reasoning as "correctReasoning",
           wa.tags as "tags",
           wa.status::text as "status",
-          wa.consecutive_correct as "consecutiveCorrect"
+          wa.consecutive_correct as "consecutiveCorrect",
+          wa.photo_path as "photoPath"
         from wrong_answers wa
         join subjects s on s.id = wa.subject_id
         join topics t on t.id = wa.topic_id

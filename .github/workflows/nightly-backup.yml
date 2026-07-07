@@ -2,7 +2,7 @@ name: Nightly backup + ping
 
 # Bölüm 21.2 (RT2-01): Vercel Hobby'nin garanti etmediği şeyleri (otomatik
 # yedek, 7-gün inaktivite duraklaması) kendi kontrolümüzdeki bir mekanizmayla
-# üstleniyoruz. Storage foto senkronu S4'e aittir (Ek B) — burada YOKTUR.
+# üstleniyoruz. Storage foto senkronu S4-C'de eklendi (Ek B).
 #
 # 01:00 Europe/Istanbul (UTC+3, DST yok) = 22:00 UTC önceki gün.
 on:
@@ -37,3 +37,34 @@ jobs:
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
         run: psql "$DATABASE_URL" -c "select 1;"
+
+  sync-photos:
+    # Bölüm 12 madde 4 / Implementation Plan S4 "GitHub Actions workflow'una
+    # Storage foto senkronu eklenir". pg_dump veritabanını yedekler ama
+    # Storage dosyalarını içermez; bu job `wrong-answer-photos` bucket'ının
+    # tamamını ayrı bir artifact olarak indirir. postgres container'ında
+    # Node.js olmadığından ayrı, container'sız bir job'tur.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Bağımlılıkları yükle (yalnızca @supabase/supabase-js gerekir)
+        run: npm install @supabase/supabase-js --no-save
+
+      - name: Storage foto senkronu
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE: ${{ secrets.SUPABASE_SERVICE_ROLE }}
+        run: node scripts/sync-storage-photos.mjs
+
+      - name: Foto yedeğini artifact olarak yükle
+        uses: actions/upload-artifact@v4
+        with:
+          name: kpss-os-photos-${{ github.run_id }}
+          path: photos-backup/
+          retention-days: 30
+          if-no-files-found: ignore
