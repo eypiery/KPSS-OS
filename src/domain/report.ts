@@ -92,3 +92,37 @@ export function deriveDailyMetrics(input: DailyRawData): DailyMetricsSnapshot {
     streak,
   };
 }
+
+/**
+ * Bölüm 6.12/S4 "Servisler" — "rapor türetim sorguları (report.ts üzerinden
+ * haftalık/deneme/faz)". Haftalık rapor rotası (`/analiz/rapor/hafta/[isoHafta]`)
+ * bir ISO 8601 hafta string'i (ör. "2026-W28", `insight-rules.ts`teki
+ * `getIsoWeekString`in ürettiği aynı format) alır; bu fonksiyon o haftanın
+ * Pazartesi–Pazar tarih aralığını üretir ki çağıran taraf `daily_metrics`/
+ * `exams`i bu aralıkla sorgulayabilsin. Standart ISO 8601 hafta-tarih
+ * dönüşümüdür (yeni bir iş kuralı değil, `getIsoWeekString`in ters yönü).
+ */
+export function getIsoWeekDateRange(isoWeek: string): { startDate: string; endDate: string } {
+  const match = /^(\d{4})-W(\d{2})$/.exec(isoWeek);
+  if (!match) {
+    throw new Error(`Geçersiz ISO hafta formatı: ${isoWeek}`);
+  }
+  const year = Number(match[1]);
+  const week = Number(match[2]);
+
+  // ISO 8601: yılın 4 Ocak'ı her zaman o yılın 1. haftasındadır.
+  const jan4 = new Date(Date.UTC(year, 0, 4));
+  const jan4DayNumber = jan4.getUTCDay() || 7; // Pazartesi=1 .. Pazar=7
+  const week1Monday = new Date(jan4);
+  week1Monday.setUTCDate(jan4.getUTCDate() - jan4DayNumber + 1);
+
+  const monday = new Date(week1Monday);
+  monday.setUTCDate(week1Monday.getUTCDate() + (week - 1) * 7);
+  const sunday = new Date(monday);
+  sunday.setUTCDate(monday.getUTCDate() + 6);
+
+  return {
+    startDate: monday.toISOString().slice(0, 10),
+    endDate: sunday.toISOString().slice(0, 10),
+  };
+}

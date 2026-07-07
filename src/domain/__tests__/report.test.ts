@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { deriveDailyMetrics, type DailyRawData } from "../report";
+import { deriveDailyMetrics, getIsoWeekDateRange, type DailyRawData } from "../report";
 
 function baseInput(overrides: Partial<DailyRawData> = {}): DailyRawData {
   return {
@@ -56,5 +56,27 @@ describe("deriveDailyMetrics", () => {
     const active = deriveDailyMetrics(baseInput({ isNeutralDay: false }));
     expect(neutral.isNeutralDay).toBe(true);
     expect(active.isNeutralDay).toBe(false);
+  });
+});
+
+describe("getIsoWeekDateRange", () => {
+  it("bilinen bir ISO hafta için Pazartesi–Pazar aralığını üretir", () => {
+    expect(getIsoWeekDateRange("2026-W28")).toEqual({ startDate: "2026-07-06", endDate: "2026-07-12" });
+  });
+
+  it("insight-rules.ts'teki getIsoWeekString ile ters yönde tutarlıdır (round-trip)", () => {
+    // 2026-07-07 -> "2026-W28" (insight-rules.test.ts'te doğrulandı); bu tarih
+    // o haftanın aralığı içinde olmalı.
+    const range = getIsoWeekDateRange("2026-W28");
+    expect("2026-07-07" >= range.startDate && "2026-07-07" <= range.endDate).toBe(true);
+  });
+
+  it("yıl sınırındaki haftada (2026-W53) doğru aralığı üretir", () => {
+    expect(getIsoWeekDateRange("2026-W53")).toEqual({ startDate: "2026-12-28", endDate: "2027-01-03" });
+  });
+
+  it("geçersiz formatta hata fırlatır", () => {
+    expect(() => getIsoWeekDateRange("2026-28")).toThrow();
+    expect(() => getIsoWeekDateRange("not-a-week")).toThrow();
   });
 });

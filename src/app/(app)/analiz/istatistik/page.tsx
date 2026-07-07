@@ -1,0 +1,145 @@
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  AccuracyComparisonChart,
+  DailyVolumeChart,
+  ExamNetTrendChart,
+  MistakeReasonPieChart,
+  StudyHeatmap,
+  WeightComplianceChart,
+} from "./dynamic-charts";
+import { getIstatistikData } from "./data";
+
+/** Sunum-katmanı yardımcıları — Bölüm 6.11 "her grafiğin altında tek satır otomatik yorum". Hiçbir iş kuralı/eşik içermez, yalnızca zaten hesaplanmış veriden basit betimleyici istatistik (toplam/ortalama/en yüksek) üretir. */
+function examNetTrendComment(count: number): string {
+  return count === 0 ? "Henüz deneme kaydı yok." : `Toplam ${count} deneme ders-sonucu kaydedildi.`;
+}
+
+function dailyVolumeComment(rows: { date: string; [k: string]: string | number }[]): string {
+  if (rows.length === 0) return "Henüz çalışma kaydı yok.";
+  const total = rows.reduce(
+    (sum, row) =>
+      sum + Object.entries(row).reduce((s, [k, v]) => (k === "date" ? s : s + Number(v)), 0),
+    0,
+  );
+  const avg = total / rows.length;
+  return `Programın başından bugüne günlük ortalama ${avg.toFixed(1)} soru çözüldü.`;
+}
+
+function accuracyComparisonComment(
+  data: { subjectId: string; last14Pct: number | null; previous14Pct: number | null }[],
+  nameById: Map<string, string>,
+): string {
+  const deltas = data
+    .filter((d) => d.last14Pct !== null && d.previous14Pct !== null)
+    .map((d) => ({ id: d.subjectId, delta: d.last14Pct! - d.previous14Pct! }));
+  if (deltas.length === 0) return "Karşılaştırma için yeterli veri yok (son 28 gün gerekir).";
+  const top = deltas.reduce((a, b) => (Math.abs(b.delta) > Math.abs(a.delta) ? b : a));
+  const sign = top.delta > 0 ? "+" : "";
+  return `En çok değişen ders: ${nameById.get(top.id) ?? "Ders"} (${sign}${top.delta.toFixed(1)} puan).`;
+}
+
+function heatmapComment(data: { date: string; questionCount: number }[]): string {
+  if (data.length === 0) return "Henüz program günü yok.";
+  const emptyDays = data.filter((d) => d.questionCount === 0).length;
+  return `${data.length} günün ${emptyDays}'inde hiç soru çözülmedi.`;
+}
+
+function mistakeReasonComment(data: { reason: string; count: number }[]): string {
+  if (data.length === 0) return "Henüz yanlış kaydı yok.";
+  const top = data.reduce((a, b) => (b.count > a.count ? b : a));
+  return `En sık hata nedeni: ${top.reason} (${top.count} kayıt).`;
+}
+
+function weightComplianceComment(
+  data: { subjectId: string; targetSharePct: number | null; actualSharePct: number | null }[],
+  nameById: Map<string, string>,
+): string {
+  const deviations = data
+    .filter((d) => d.targetSharePct !== null && d.actualSharePct !== null)
+    .map((d) => ({ id: d.subjectId, deviation: d.actualSharePct! - d.targetSharePct! }));
+  if (deviations.length === 0) return "Henüz yeterli plan/çalışma verisi yok.";
+  const top = deviations.reduce((a, b) => (Math.abs(b.deviation) > Math.abs(a.deviation) ? b : a));
+  const sign = top.deviation > 0 ? "+" : "";
+  return `En çok sapan ders: ${nameById.get(top.id) ?? "Ders"} (${sign}${top.deviation.toFixed(1)} puan).`;
+}
+
+/** Bölüm 6.11/15.6 — İstatistik: 6 grafik, ikili kolon; her grafiğin altında tek satır otomatik yorum. */
+export default async function IstatistikPage() {
+  const data = await getIstatistikData();
+  const nameById = new Map(data.subjects.map((s) => [s.id, s.name]));
+
+  return (
+    <div className="flex flex-col gap-4 p-6">
+      <h1 className="text-lg font-medium">İstatistik</h1>
+      {data.subjects.length === 0 ? (
+        <p className="text-sm text-muted-foreground">Henüz veri yok.</p>
+      ) : (
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <Card>
+            <CardHeader>
+              <CardTitle>Deneme Net Trendi</CardTitle>
+            </CardHeader>
+            <CardContent className="flex flex-col gap-2">
+              <ExamNetTrendChart data={data.examNetTrend} subjects={data.subjects} />
+              <p className="text-xs text-muted-foreground">{examNetTrendComment(data.examNetTrend.length)}</p>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Günlük Soru Hacmi</CardTitle>
+            </CardHeader>
+            <CardContent className="flex flex-col gap-2">
+              <DailyVolumeChart data={data.dailyVolume} subjects={data.subjects} />
+              <p className="text-xs text-muted-foreground">{dailyVolumeComment(data.dailyVolume)}</p>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Ders Doğruluk Karşılaştırma (son 14 vs önceki 14)</CardTitle>
+            </CardHeader>
+            <CardContent className="flex flex-col gap-2">
+              <AccuracyComparisonChart data={data.accuracyComparison} subjects={data.subjects} />
+              <p className="text-xs text-muted-foreground">
+                {accuracyComparisonComment(data.accuracyComparison, nameById)}
+              </p>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Çalışma Isı Takvimi</CardTitle>
+            </CardHeader>
+            <CardContent className="flex flex-col gap-2">
+              <StudyHeatmap data={data.heatmap} />
+              <p className="text-xs text-muted-foreground">{heatmapComment(data.heatmap)}</p>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Hata Nedeni Dağılımı</CardTitle>
+            </CardHeader>
+            <CardContent className="flex flex-col gap-2">
+              <MistakeReasonPieChart data={data.mistakeReasons} />
+              <p className="text-xs text-muted-foreground">{mistakeReasonComment(data.mistakeReasons)}</p>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Ağırlık Uyumu (plan-kümülatife karşı)</CardTitle>
+            </CardHeader>
+            <CardContent className="flex flex-col gap-2">
+              <WeightComplianceChart data={data.weightCompliance} subjects={data.subjects} />
+              <p className="text-xs text-muted-foreground">
+                {weightComplianceComment(data.weightCompliance, nameById)}
+              </p>
+            </CardContent>
+          </Card>
+        </div>
+      )}
+    </div>
+  );
+}
