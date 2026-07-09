@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import { env } from "@/lib/env";
@@ -29,3 +30,26 @@ export async function createSupabaseServerClient() {
     },
   });
 }
+
+export type AuthenticatedUser = { id: string; email: string | null };
+
+/**
+ * `auth.getUser()` her çağrıda Supabase Auth sunucusuna gerçek bir ağ isteği
+ * atardı (JWT'ye körü körüne güvenmemek için kasıtlı bir seçimdi). Bu proje
+ * asimetrik (ES256) imzalama anahtarı kullandığından `auth.getClaims()` aynı
+ * kriptografik doğrulamayı WebCrypto ile YEREL yapar — JWKS bir kez indirilip
+ * önbelleğe alındıktan sonra ağ isteği atmaz (proje simetrik/HS256 anahtara
+ * geçerse otomatik olarak `getUser()` ile aynı sunucu-doğrulamalı davranışa
+ * düşer — güvenlik asla zayıflamaz, yalnızca hızlanma fırsatı kaçar).
+ * Önceden yalnızca RSC render'ları içindi; artık Server Action'lar da
+ * (`actions/*.ts`) aynı fonksiyonu kullanıyor — her tıklamada ayrı bir
+ * `auth.getUser()` ağ turu yapılmasının önüne geçmek için (bkz. Bölüm 23.2).
+ * `cache()` yalnızca tek bir istek içindeki tekrar çağrıları tekilleştirir;
+ * Server Action'lar kendi isteklerinde zaten tek çağrı yapar.
+ */
+export const getAuthenticatedUser = cache(async (): Promise<AuthenticatedUser | null> => {
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase.auth.getClaims();
+  if (error || !data) return null;
+  return { id: data.claims.sub, email: data.claims.email ?? null };
+});

@@ -83,12 +83,7 @@ export function AyarlarForm({ data }: { data: AyarlarData }) {
         </div>
         <div className="flex flex-col gap-2">
           <Label htmlFor="theme">Tema</Label>
-          <select
-            id="theme"
-            value={theme}
-            onChange={(e) => setTheme(e.target.value)}
-            className="h-9 rounded-md border border-input bg-transparent px-3 text-sm"
-          >
+          <select id="theme" value={theme} onChange={(e) => setTheme(e.target.value)} className="select-native">
             <option value="dark">Koyu</option>
             <option value="light">Açık</option>
           </select>

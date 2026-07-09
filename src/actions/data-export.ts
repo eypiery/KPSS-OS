@@ -1,7 +1,7 @@
 "use server";
 
 import { asc, eq } from "drizzle-orm";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { getAuthenticatedUser } from "@/lib/supabase/server";
 import { withRlsDb, type RlsTx } from "@/db/rls-client";
 import {
   dailyMetrics,
@@ -22,10 +22,7 @@ import {
 import type { ActionResult } from "./study-sessions";
 
 async function getAuthenticatedUserId(): Promise<string> {
-  const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getAuthenticatedUser();
   if (!user) throw new Error("Oturum bulunamadı.");
   return user.id;
 }

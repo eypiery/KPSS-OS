@@ -56,7 +56,9 @@ export function GunlukClient({ initialData }: { initialData: GunlukData }) {
           <TaskList tasks={tasks} />
         ) : (
           <p className="text-sm text-muted-foreground">
-            Bugün için programda tanımlı bir gün yok. Soru girişi yine de yapılabilir.
+            {initialData.programStartInfo
+              ? `Programınız ${initialData.programStartInfo.startsInDays} gün sonra (${initialData.programStartInfo.startDate}) başlıyor. O zamana kadar buradan soru girişi yapabilirsiniz.`
+              : "Bugün için programda tanımlı bir gün yok. Soru girişi yine de yapılabilir."}
           </p>
         )}
       </div>

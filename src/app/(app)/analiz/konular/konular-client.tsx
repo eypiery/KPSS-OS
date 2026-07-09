@@ -47,7 +47,7 @@ export function KonularClient({ initialItems }: { initialItems: KonuListItem[] }
         <select
           value={masteryFilter}
           onChange={(e) => setMasteryFilter(e.target.value as MasteryFilter)}
-          className="h-9 rounded-md border border-input bg-transparent px-2 text-sm"
+          className="select-native"
         >
           <option value="">Tüm hakimiyet seviyeleri</option>
           {(Object.keys(MASTERY_LABELS) as Exclude<MasteryFilter, "">[]).map((k) => (
@@ -58,7 +58,12 @@ export function KonularClient({ initialItems }: { initialItems: KonuListItem[] }
         </select>
 
         <label className="flex items-center gap-1.5 text-sm">
-          <input type="checkbox" checked={staleOnly} onChange={(e) => setStaleOnly(e.target.checked)} />
+          <input
+            type="checkbox"
+            checked={staleOnly}
+            onChange={(e) => setStaleOnly(e.target.checked)}
+            className="accent-primary"
+          />
           {">"}14 gün dokunulmamış
         </label>
 
@@ -67,6 +72,7 @@ export function KonularClient({ initialItems }: { initialItems: KonuListItem[] }
             type="checkbox"
             checked={openWrongOnly}
             onChange={(e) => setOpenWrongOnly(e.target.checked)}
+            className="accent-primary"
           />
           Açık yanlışı olanlar
         </label>

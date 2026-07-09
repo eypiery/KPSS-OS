@@ -6,6 +6,7 @@ import { useMutation } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Stepper } from "@/components/ui/stepper";
 import { Textarea } from "@/components/ui/textarea";
 import { calculateNet } from "@/domain/net";
 import { createExam, updateExam } from "@/actions/exams";
@@ -28,41 +29,6 @@ export type ExistingExam = {
   subjectResults: { subjectId: string; correct: number; wrong: number; blank: number }[];
   topicResults: { topicId: string; correctCount: number; wrongCount: number }[];
 };
-
-function Stepper({
-  label,
-  value,
-  onChange,
-}: {
-  label: string;
-  value: number;
-  onChange: (next: number) => void;
-}) {
-  return (
-    <div className="flex flex-col items-center gap-1">
-      <span className="text-xs font-medium text-muted-foreground">{label}</span>
-      <div className="flex items-center gap-1">
-        <button
-          type="button"
-          aria-label={`${label} azalt`}
-          onClick={() => onChange(Math.max(0, value - 1))}
-          className="flex size-9 items-center justify-center rounded-md border border-border hover:bg-accent"
-        >
-          −
-        </button>
-        <span className="w-8 text-center text-base font-semibold tabular-nums">{value}</span>
-        <button
-          type="button"
-          aria-label={`${label} artır`}
-          onClick={() => onChange(value + 1)}
-          className="flex size-9 items-center justify-center rounded-md border border-border hover:bg-accent"
-        >
-          +
-        </button>
-      </div>
-    </div>
-  );
-}
 
 function buildInitialSubjectRows(
   subjects: SubjectOption[],
@@ -220,7 +186,7 @@ export function ExamFormClient({
             id="exam-type"
             value={type}
             onChange={(e) => setType(e.target.value as ExamType)}
-            className="h-9 rounded-md border border-input bg-transparent px-3 text-sm"
+            className="select-native"
           >
             {(Object.keys(EXAM_TYPE_LABELS) as ExamType[]).map((t) => (
               <option key={t} value={t}>
@@ -253,9 +219,9 @@ export function ExamFormClient({
               <div key={s.id} className="flex flex-col gap-2 rounded-md border border-border p-3">
                 <span className="text-sm font-medium">{s.name}</span>
                 <div className="flex justify-between gap-1">
-                  <Stepper label="D" value={row.correct} onChange={(v) => updateSubjectRow(s.id, "correct", v)} />
-                  <Stepper label="Y" value={row.wrong} onChange={(v) => updateSubjectRow(s.id, "wrong", v)} />
-                  <Stepper label="B" value={row.blank} onChange={(v) => updateSubjectRow(s.id, "blank", v)} />
+                  <Stepper size="sm" label="D" value={row.correct} onChange={(v) => updateSubjectRow(s.id, "correct", v)} />
+                  <Stepper size="sm" label="Y" value={row.wrong} onChange={(v) => updateSubjectRow(s.id, "wrong", v)} />
+                  <Stepper size="sm" label="B" value={row.blank} onChange={(v) => updateSubjectRow(s.id, "blank", v)} />
                 </div>
                 <span className="text-xs text-muted-foreground">
                   Net: {calculateNet(row.correct, row.wrong).toFixed(2)}

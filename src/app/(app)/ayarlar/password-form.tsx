@@ -17,6 +17,13 @@ export function PasswordForm() {
 
   async function handleSubmit() {
     setMessage(null);
+    // Bölüm 26.2 "çift-taraflı Zod" — sunucu (`changePasswordSchema`) zaten
+    // 8 karakter alt sınırını uyguluyor; burada aynı kontrol client-side'da
+    // erken tekrarlanır ki kullanıcı round-trip beklemeden anında görsün.
+    if (newPassword.length < 8) {
+      setMessage("Parola en az 8 karakter olmalı.");
+      return;
+    }
     if (newPassword !== confirmPassword) {
       setMessage("Parolalar eşleşmiyor.");
       return;

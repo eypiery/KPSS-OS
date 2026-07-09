@@ -1,6 +1,6 @@
 import "server-only";
 import { sql } from "drizzle-orm";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { getAuthenticatedUser } from "@/lib/supabase/server";
 import { withRlsDb } from "@/db/rls-client";
 
 export type ProgramDayOverview = {
@@ -17,10 +17,7 @@ export type ProgramDayOverview = {
 };
 
 async function getOwnerUserId(): Promise<string | null> {
-  const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getAuthenticatedUser();
   return user?.id ?? null;
 }
 

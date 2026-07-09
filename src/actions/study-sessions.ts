@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { getAuthenticatedUser } from "@/lib/supabase/server";
 import { withRlsDb, type RlsTx } from "@/db/rls-client";
 import { studySessions, subjects, tasks, topics } from "@/db/schema";
 import { resnapshotDay } from "./daily-metrics";
@@ -15,15 +15,20 @@ import { resnapshotDay } from "./daily-metrics";
  * ve daha iyi bir hata mesajıyla doğrulanır.
  */
 const quickLogFields = {
-  subjectId: z.string().uuid(),
-  topicId: z.string().uuid(),
-  taskId: z.string().uuid().nullable().optional(),
-  questionCount: z.number().int().min(0),
-  correct: z.number().int().min(0),
-  wrong: z.number().int().min(0),
-  blank: z.number().int().min(0),
-  durationMin: z.number().int().min(0).nullable().optional(),
-  source: z.string().trim().max(200).nullable().optional(),
+  subjectId: z.string().uuid("Geçersiz ders kimliği."),
+  topicId: z.string().uuid("Geçersiz konu kimliği."),
+  taskId: z.string().uuid("Geçersiz görev kimliği.").nullable().optional(),
+  questionCount: z.number("Soru sayısı sayı olmalı.").int("Soru sayısı tam sayı olmalı.").min(0, "Soru sayısı 0'dan küçük olamaz."),
+  correct: z.number("Doğru sayısı sayı olmalı.").int("Doğru sayısı tam sayı olmalı.").min(0, "Doğru sayısı 0'dan küçük olamaz."),
+  wrong: z.number("Yanlış sayısı sayı olmalı.").int("Yanlış sayısı tam sayı olmalı.").min(0, "Yanlış sayısı 0'dan küçük olamaz."),
+  blank: z.number("Boş sayısı sayı olmalı.").int("Boş sayısı tam sayı olmalı.").min(0, "Boş sayısı 0'dan küçük olamaz."),
+  durationMin: z
+    .number("Süre sayı olmalı.")
+    .int("Süre tam sayı olmalı.")
+    .min(0, "Süre 0'dan küçük olamaz.")
+    .nullable()
+    .optional(),
+  source: z.string().trim().max(200, "Kaynak en fazla 200 karakter olabilir.").nullable().optional(),
 };
 
 const sumMatchesQuestionCount = (data: { correct: number; wrong: number; blank: number; questionCount: number }) =>
@@ -40,10 +45,7 @@ export type QuickLogInput = z.infer<typeof quickLogSchema>;
 export type ActionResult<T> = { ok: true; data: T } | { ok: false; error: string };
 
 async function getAuthenticatedUserId(): Promise<string> {
-  const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getAuthenticatedUser();
   if (!user) throw new Error("Oturum bulunamadı.");
   return user.id;
 }
@@ -142,7 +144,7 @@ export async function createStudySession(
 }
 
 const updateQuickLogSchema = z
-  .object({ ...quickLogFields, id: z.string().uuid() })
+  .object({ ...quickLogFields, id: z.string().uuid("Geçersiz kayıt kimliği.") })
   .refine(sumMatchesQuestionCount, sumMismatchIssue);
 
 export type UpdateQuickLogInput = z.infer<typeof updateQuickLogSchema>;

@@ -43,13 +43,23 @@ export function ExamListClient({ initialExams }: { initialExams: ExamListItem[] 
               ))}
             </div>
             <div className="flex justify-end gap-2 text-xs">
-              <Link href={`/denemeler/${exam.id}/analiz`} className="underline">
+              <Link
+                href={`/denemeler/${exam.id}/analiz`}
+                className="link-action"
+              >
                 Analiz
               </Link>
-              <Link href={`/denemeler/${exam.id}/duzenle`} className="underline">
+              <Link
+                href={`/denemeler/${exam.id}/duzenle`}
+                className="link-action"
+              >
                 Düzenle
               </Link>
-              <button type="button" onClick={() => handleDelete(exam.id)} className="underline">
+              <button
+                type="button"
+                onClick={() => handleDelete(exam.id)}
+                className="link-action"
+              >
                 Sil
               </button>
             </div>

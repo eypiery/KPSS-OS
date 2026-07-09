@@ -1,11 +1,12 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useMutation } from "@tanstack/react-query";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { ChipToggle } from "@/components/ui/chip-toggle";
 import {
   Dialog,
   DialogContent,
@@ -16,7 +17,6 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { cn } from "@/lib/utils";
 import {
   createWrongAnswer,
   deleteWrongAnswer,
@@ -64,21 +64,22 @@ function WrongAnswerDialog({
   open,
   onOpenChange,
   subjects,
+  subjectIndexById,
   topics,
-  editingId,
+  editingItem,
   initialForm,
-  initialPhotoPath,
   onSaved,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   subjects: SubjectOption[];
+  subjectIndexById: Map<string, number>;
   topics: TopicOption[];
-  editingId: string | null;
+  editingItem: WrongAnswerListItem | null;
   initialForm: FormState;
-  initialPhotoPath: string | null;
-  onSaved: () => void;
+  onSaved: (item: WrongAnswerListItem) => void;
 }) {
+  const editingId = editingItem?.id ?? null;
   const [form, setForm] = useState<FormState>(initialForm);
   const [error, setError] = useState<string | null>(null);
   // Bölüm 6.8 (Should, RT2-14): foto yalnızca kayıt zaten varken eklenebilir
@@ -90,7 +91,8 @@ function WrongAnswerDialog({
   const updateMutation = useMutation({ mutationFn: updateWrongAnswer });
   const isPending = createMutation.isPending || updateMutation.isPending;
 
-  const topicsForSubject = topics.filter((t) => t.subjectId === form.subjectId);
+  const formSubjectIndex = subjectIndexById.get(form.subjectId);
+  const topicsForSubject = topics.filter((t) => t.subjectIndex === formSubjectIndex);
 
   function handleOpenChange(next: boolean) {
     if (next) {
@@ -122,14 +124,28 @@ function WrongAnswerDialog({
       tags,
     };
 
-    if (editingId) {
+    const subjectName = subjects.find((s) => s.id === form.subjectId)?.name ?? "";
+    const topicName = topicsForSubject.find((t) => t.id === form.topicId)?.name ?? "";
+
+    if (editingId && editingItem) {
       const result = await updateMutation.mutateAsync({ id: editingId, ...payload });
       if (!result.ok) {
         setError(result.error);
         return;
       }
       onOpenChange(false);
-      onSaved();
+      onSaved({
+        ...editingItem,
+        subjectId: form.subjectId,
+        subjectName,
+        topicId: form.topicId,
+        topicName,
+        source: payload.source,
+        difficulty: payload.difficulty,
+        mistakeReason: payload.mistakeReason,
+        correctReasoning: payload.correctReasoning,
+        tags,
+      });
     } else {
       const result = await createMutation.mutateAsync(payload);
       if (!result.ok) {
@@ -138,12 +154,26 @@ function WrongAnswerDialog({
       }
       // Yeni kayıt: dialog açık kalır, foto alanı yeni id ile devreye girer.
       setSavedId(result.data.id);
+      onSaved({
+        id: result.data.id,
+        subjectId: form.subjectId,
+        subjectName,
+        topicId: form.topicId,
+        topicName,
+        source: payload.source,
+        difficulty: payload.difficulty,
+        mistakeReason: payload.mistakeReason,
+        correctReasoning: payload.correctReasoning,
+        tags,
+        status: "acik",
+        consecutiveCorrect: 0,
+        photoPath: null,
+      });
     }
   }
 
   function handleDone() {
     onOpenChange(false);
-    onSaved();
   }
 
   return (
@@ -158,17 +188,13 @@ function WrongAnswerDialog({
             <Label>Ders</Label>
             <div className="flex flex-wrap gap-1.5">
               {subjects.map((s) => (
-                <button
+                <ChipToggle
                   key={s.id}
-                  type="button"
+                  selected={form.subjectId === s.id}
                   onClick={() => setForm((f) => ({ ...f, subjectId: s.id, topicId: "" }))}
-                  className={cn(
-                    "rounded-full border border-border px-3 py-1 text-sm",
-                    form.subjectId === s.id ? "bg-accent text-accent-foreground" : "text-muted-foreground",
-                  )}
                 >
                   {s.name}
-                </button>
+                </ChipToggle>
               ))}
             </div>
           </div>
@@ -180,7 +206,7 @@ function WrongAnswerDialog({
               value={form.topicId}
               onChange={(e) => setForm((f) => ({ ...f, topicId: e.target.value }))}
               disabled={!form.subjectId}
-              className="h-9 rounded-md border border-input bg-transparent px-3 text-sm"
+              className="select-native"
             >
               <option value="">Konu seçin</option>
               {topicsForSubject.map((t) => (
@@ -195,19 +221,14 @@ function WrongAnswerDialog({
             <Label>Hata Nedeni</Label>
             <div className="grid grid-cols-2 gap-1.5">
               {MISTAKE_REASON_LIST.map((reason) => (
-                <button
+                <ChipToggle
                   key={reason}
-                  type="button"
+                  variant="block"
+                  selected={form.mistakeReason === reason}
                   onClick={() => setForm((f) => ({ ...f, mistakeReason: reason }))}
-                  className={cn(
-                    "rounded-md border border-border px-2 py-2 text-sm",
-                    form.mistakeReason === reason
-                      ? "bg-accent text-accent-foreground"
-                      : "text-muted-foreground",
-                  )}
                 >
                   {MISTAKE_REASON_LABELS[reason]}
-                </button>
+                </ChipToggle>
               ))}
             </div>
           </div>
@@ -236,7 +257,7 @@ function WrongAnswerDialog({
               id="wa-difficulty"
               value={form.difficulty}
               onChange={(e) => setForm((f) => ({ ...f, difficulty: e.target.value as DifficultyValue }))}
-              className="h-9 rounded-md border border-input bg-transparent px-3 text-sm"
+              className="select-native"
             >
               {(Object.keys(DIFFICULTY_LABELS) as DifficultyValue[]).map((d) => (
                 <option key={d} value={d}>
@@ -255,7 +276,9 @@ function WrongAnswerDialog({
             />
           </div>
 
-          {savedId && <PhotoField wrongAnswerId={savedId} initialPhotoPath={initialPhotoPath} />}
+          {savedId && (
+            <PhotoField wrongAnswerId={savedId} initialPhotoPath={editingItem?.photoPath ?? null} />
+          )}
 
           {error ? (
             <p role="alert" className="text-sm text-danger">
@@ -303,7 +326,14 @@ export function YanlislarClient({
 
   const deleteMutation = useMutation({ mutationFn: deleteWrongAnswer });
 
-  const topicsForFilter = topics.filter((t) => !filterSubject || t.subjectId === filterSubject);
+  // Perf: `topics` artık her satırda 36 baytlık `subjectId` yerine `subjects[]`
+  // içindeki konuma işaret eden küçük bir `subjectIndex` taşıyor (bkz. `data.ts`
+  // perf notu) — bu harita, filtre/dialog'un eskisiyle birebir aynı sonucu
+  // üretmesi için `subjectId` (form/filtre state'i) ile `subjectIndex` arasında
+  // çeviri yapar.
+  const subjectIndexById = useMemo(() => new Map(subjects.map((s, i) => [s.id, i])), [subjects]);
+  const filterSubjectIndex = subjectIndexById.get(filterSubject);
+  const topicsForFilter = topics.filter((t) => !filterSubject || t.subjectIndex === filterSubjectIndex);
 
   const filtered = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -332,19 +362,31 @@ export function YanlislarClient({
     setDialogOpen(true);
   }
 
+  const router = useRouter();
+
+  // Optimistic silme: satır tıklanır tıklanmaz listeden kalkar; sunucu
+  // reddederse (nadir — RLS/FK) geri eklenir. Önceki davranış (await sonrası
+  // filtrele) kullanıcıya round-trip süresince "sildim mi silmedim mi"
+  // belirsizliği yaşatıyordu.
   async function handleDelete(id: string) {
+    const removed = items.find((i) => i.id === id);
+    setItems((prev) => prev.filter((i) => i.id !== id));
     const result = await deleteMutation.mutateAsync(id);
-    if (result.ok) {
-      setItems((prev) => prev.filter((i) => i.id !== id));
+    if (!result.ok && removed) {
+      setItems((prev) => [removed, ...prev]);
     }
   }
 
-  function refreshAfterSave() {
-    // Sunucu tarafında `revalidatePath` yapıldı; bu ekranda tam listeyi RSC'den
-    // yeniden almak için basitçe sayfayı yeniden yükletmek yerine, yeni kayıt
-    // dialog kapanınca kullanıcı listeyi manuel yenileyebilir (Bölüm 20'de bu
-    // ekran için optimistic-update zorunluluğu yok — yalnızca Quick Log'da var).
-    window.location.reload();
+  // Kayıt/güncelleme sonrası tam sayfa reload yerine (eski davranış tüm
+  // JS/CSS'i yeniden indirip backend'de kazanılan hızı boşa çıkarıyordu):
+  // yeni/güncellenmiş satır anında local state'e yazılır, RSC verisi ise
+  // `router.refresh()` ile arka planda (bloklamadan) tazelenir.
+  function handleSaved(item: WrongAnswerListItem) {
+    setItems((prev) => {
+      const exists = prev.some((i) => i.id === item.id);
+      return exists ? prev.map((i) => (i.id === item.id ? item : i)) : [item, ...prev];
+    });
+    router.refresh();
   }
 
   return (
@@ -363,7 +405,7 @@ export function YanlislarClient({
             setFilterSubject(e.target.value);
             setFilterTopic("");
           }}
-          className="h-9 rounded-md border border-input bg-transparent px-2 text-sm"
+          className="select-native"
         >
           <option value="">Tüm dersler</option>
           {subjects.map((s) => (
@@ -373,11 +415,7 @@ export function YanlislarClient({
           ))}
         </select>
 
-        <select
-          value={filterTopic}
-          onChange={(e) => setFilterTopic(e.target.value)}
-          className="h-9 rounded-md border border-input bg-transparent px-2 text-sm"
-        >
+        <select value={filterTopic} onChange={(e) => setFilterTopic(e.target.value)} className="select-native">
           <option value="">Tüm konular</option>
           {topicsForFilter.map((t) => (
             <option key={t.id} value={t.id}>
@@ -386,11 +424,7 @@ export function YanlislarClient({
           ))}
         </select>
 
-        <select
-          value={filterReason}
-          onChange={(e) => setFilterReason(e.target.value)}
-          className="h-9 rounded-md border border-input bg-transparent px-2 text-sm"
-        >
+        <select value={filterReason} onChange={(e) => setFilterReason(e.target.value)} className="select-native">
           <option value="">Tüm nedenler</option>
           {MISTAKE_REASON_LIST.map((r) => (
             <option key={r} value={r}>
@@ -399,11 +433,7 @@ export function YanlislarClient({
           ))}
         </select>
 
-        <select
-          value={filterStatus}
-          onChange={(e) => setFilterStatus(e.target.value)}
-          className="h-9 rounded-md border border-input bg-transparent px-2 text-sm"
-        >
+        <select value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)} className="select-native">
           <option value="">Tüm durumlar</option>
           {(Object.keys(STATUS_LABELS) as ("acik" | "cozuldu")[]).map((s) => (
             <option key={s} value={s}>
@@ -416,14 +446,14 @@ export function YanlislarClient({
           placeholder="Etiket ara…"
           value={filterTag}
           onChange={(e) => setFilterTag(e.target.value)}
-          className="h-9 w-32"
+          className="w-32"
         />
 
         <Input
           placeholder="Ara…"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          className="h-9 w-48"
+          className="w-48"
         />
       </div>
 
@@ -448,10 +478,18 @@ export function YanlislarClient({
                 </Badge>
                 <p className="text-sm text-muted-foreground">{item.correctReasoning}</p>
                 <div className="flex justify-end gap-2 text-xs">
-                  <button type="button" onClick={() => openEditDialog(item)} className="underline">
+                  <button
+                    type="button"
+                    onClick={() => openEditDialog(item)}
+                    className="link-action"
+                  >
                     Düzenle
                   </button>
-                  <button type="button" onClick={() => handleDelete(item.id)} className="underline">
+                  <button
+                    type="button"
+                    onClick={() => handleDelete(item.id)}
+                    className="link-action"
+                  >
                     Sil
                   </button>
                 </div>
@@ -466,11 +504,11 @@ export function YanlislarClient({
         open={dialogOpen}
         onOpenChange={setDialogOpen}
         subjects={subjects}
+        subjectIndexById={subjectIndexById}
         topics={topics}
-        editingId={editingItem?.id ?? null}
+        editingItem={editingItem}
         initialForm={editingItem ? itemToForm(editingItem) : EMPTY_FORM}
-        initialPhotoPath={editingItem?.photoPath ?? null}
-        onSaved={refreshAfterSave}
+        onSaved={handleSaved}
       />
     </div>
   );

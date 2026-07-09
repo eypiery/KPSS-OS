@@ -1,15 +1,7 @@
 import "server-only";
 import { sql } from "drizzle-orm";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { getAuthenticatedUser } from "@/lib/supabase/server";
 import { withRlsDb } from "@/db/rls-client";
-
-async function getOwnerUserId(): Promise<string | null> {
-  const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  return user?.id ?? null;
-}
 
 export type SubjectWeightRow = { id: string; name: string; examQuestionCount: number };
 
@@ -26,15 +18,11 @@ export type AyarlarData = {
 
 /** Bölüm 6.13 — Ayarlar: tüm ayarlanabilir parametrelerin okunması. */
 export async function getAyarlarData(): Promise<AyarlarData | null> {
-  const userId = await getOwnerUserId();
-  if (!userId) return null;
+  const user = await getAuthenticatedUser();
+  if (!user) return null;
+  const userId = user.id;
 
   try {
-    const supabase = await createSupabaseServerClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-
     return await withRlsDb(userId, async (tx) => {
       const [settingsRow] = await tx.execute<{
         examDate: string;

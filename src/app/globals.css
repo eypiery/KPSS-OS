@@ -63,19 +63,49 @@
   }
 }
 
+/* Yükleme iskeletleri — düz "pulse" yerine soldan sağa kayan ince bir ışık
+   şeridi (Notion/Linear tarzı shimmer): bir şeyin "hazırlanıyor" olduğunu,
+   yanıp sönen belirsiz bir blok yerine daha kasıtlı/işlenmiş hissettirir. */
+@keyframes shimmer {
+  from {
+    background-position: 150% 0;
+  }
+  to {
+    background-position: -50% 0;
+  }
+}
+
+.skeleton {
+  background-image: linear-gradient(
+    100deg,
+    var(--muted) 40%,
+    color-mix(in oklch, var(--muted), var(--foreground) 8%) 50%,
+    var(--muted) 60%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1.8s ease-in-out infinite;
+}
+
 /*
  * Bölüm 13.1 — Renk Sistemi (Dark-First). Light tema aynı token setinin
  * terslenmiş hâlidir; tema geçiş arayüzü Could/S5 kapsamındadır (Bölüm 24),
  * ancak token'lar burada baştan tanımlanır.
  */
 :root {
+  /* "Expo-out" — Apple/Linear panel-açılış eğrisi; varsayılan `ease`den
+     belirgin şekilde daha yumuşak/kasıtlı hisseder (hızlı başlar, yumuşak biter). */
+  --ease-premium: cubic-bezier(0.16, 1, 0.3, 1);
   --background: #ffffff;
   --foreground: #18181b; /* zinc-900 */
   --card: #ffffff;
   --card-foreground: #18181b;
   --popover: #ffffff;
   --popover-foreground: #18181b;
-  --primary: #6366f1; /* indigo-500 — tek vurgu rengi */
+  /* indigo-600 (indigo-500 değil) — WCAG AA denetiminde ortaya çıktı:
+     #6366f1 üzerinde beyaz buton metni yalnızca 4.28:1 (eşik 4.5:1), en sık
+     kullanılan butonun (varsayılan variant) metni teknik olarak başarısız
+     oluyordu. #4f46e5, aynı "indigo" ailesinde kalıp 6.29:1'e çıkarır. */
+  --primary: #4f46e5;
   --primary-foreground: #fafafa;
   --secondary: #f4f4f5; /* zinc-100 */
   --secondary-foreground: #18181b;
@@ -83,27 +113,36 @@
   --muted-foreground: #71717a; /* zinc-500 */
   --accent: #f4f4f5;
   --accent-foreground: #18181b;
-  --destructive: #f43f5e; /* rose-500 */
-  --success: #10b981; /* emerald-500 */
-  --warning: #f59e0b; /* amber-500 */
-  --danger: #f43f5e; /* rose-500 */
-  --border: #e4e4e7; /* zinc-200 */
-  --input: #e4e4e7;
-  --ring: #6366f1;
-  --chart-1: #6366f1;
-  --chart-2: #10b981;
-  --chart-3: #f59e0b;
-  --chart-4: #f43f5e;
+  /* success/warning/danger: light modda METİN olarak kullanıldıklarında
+     (ör. Dashboard net farkı, form hataları) beyaz üzerinde 4.5:1'i
+     geçmiyorlardı (emerald/amber/rose-500 sırasıyla 2.54/2.15/3.67:1) —
+     700 tonlarına çekildi (dark mod zaten 5.4-9.3:1 ile rahat geçiyordu,
+     orada değişmedi; bkz. `.dark` bloğu). */
+  --destructive: #e11d48; /* rose-600 */
+  --success: #047857; /* emerald-700 */
+  --warning: #b45309; /* amber-700 */
+  --danger: #e11d48; /* rose-600 */
+  /* border/input: hairline'lar hiçbir referans üründe (Linear/Notion/Vercel)
+     literal 3:1'i geçmez (gölge/boşlukla telafi edilir) — zorlamak arayüzü
+     kabalaştırır. Yine de dinlenme durumundaki form sınırlarının biraz daha
+     belirgin olması için ölçülü bir adım koyulaştırıldı. */
+  --border: #e4e4e7; /* zinc-200 — kart/bölüm ayırıcıları (pasif) */
+  --input: #d8d8dd; /* zinc-200/300 arası — form kontrolü sınırı (aktif/işlevsel) */
+  --ring: #4f46e5;
+  --chart-1: #4f46e5;
+  --chart-2: #047857;
+  --chart-3: #b45309;
+  --chart-4: #e11d48;
   --chart-5: #06b6d4;
   --radius: 0.5rem; /* 8px — buton/girdi köşe yarıçapı (kart: rounded-xl ≈ 12px) */
   --sidebar: #fafafa;
   --sidebar-foreground: #18181b;
-  --sidebar-primary: #6366f1;
+  --sidebar-primary: #4f46e5;
   --sidebar-primary-foreground: #fafafa;
   --sidebar-accent: #f4f4f5;
   --sidebar-accent-foreground: #18181b;
   --sidebar-border: #e4e4e7;
-  --sidebar-ring: #6366f1;
+  --sidebar-ring: #4f46e5;
 }
 
 .dark {
@@ -113,7 +152,9 @@
   --card-foreground: #fafafa;
   --popover: #18181b;
   --popover-foreground: #fafafa;
-  --primary: #6366f1; /* indigo-500 — tek vurgu rengi */
+  /* Aynı WCAG düzeltmesi light modla aynı sebepten — dark modda da beyaz
+     buton metni #6366f1 üzerinde 4.28:1'de kalıyordu. */
+  --primary: #4f46e5;
   --primary-foreground: #fafafa;
   --secondary: #27272a; /* zinc-800 */
   --secondary-foreground: #fafafa;
@@ -121,26 +162,29 @@
   --muted-foreground: #a1a1aa; /* zinc-400 */
   --accent: #27272a;
   --accent-foreground: #fafafa;
+  /* success/warning/danger dark modda zaten 5.4-9.3:1 ile rahat geçiyor
+     (koyu arka plan üzerinde aynı 500 tonları yeterince parlak kalıyor) —
+     yalnızca light mod tonları değişti (bkz. `:root`). */
   --destructive: #f43f5e; /* rose-500 */
   --success: #10b981; /* emerald-500 */
   --warning: #f59e0b; /* amber-500 */
   --danger: #f43f5e; /* rose-500 */
   --border: #27272a; /* zinc-800 — gölge yerine 1px border (Bölüm 13.1) */
   --input: #27272a;
-  --ring: #6366f1;
-  --chart-1: #6366f1;
+  --ring: #4f46e5;
+  --chart-1: #4f46e5;
   --chart-2: #10b981;
   --chart-3: #f59e0b;
   --chart-4: #f43f5e;
   --chart-5: #06b6d4;
   --sidebar: #09090b;
   --sidebar-foreground: #fafafa;
-  --sidebar-primary: #6366f1;
+  --sidebar-primary: #4f46e5;
   --sidebar-primary-foreground: #fafafa;
   --sidebar-accent: #18181b;
   --sidebar-accent-foreground: #fafafa;
   --sidebar-border: #27272a;
-  --sidebar-ring: #6366f1;
+  --sidebar-ring: #4f46e5;
 }
 
 @layer base {
@@ -152,5 +196,60 @@
        (layout.tsx); <html>'e uygulanırsa CSS custom property yukarı doğru
        görünmediğinden serif fallback'e düşer — bu yüzden burada, body'de. */
     @apply bg-background text-foreground font-sans;
+    font-feature-settings: "cv11", "ss01";
+    -webkit-font-smoothing: antialiased;
+  }
+  /* Vurgu rengiyle seçim — varsayılan mavi seçim tüm renk sistemini bozar. */
+  ::selection {
+    background-color: color-mix(in oklch, var(--primary), transparent 70%);
+  }
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
+/* İnce, tema-uyumlu scrollbar — varsayılan kalın sistem scrollbar'ı premium
+   hissi kıran ilk şeydir (Notion/Linear/Raycast hepsi ince scrollbar kullanır). */
+@layer utilities {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) transparent;
+  }
+  *::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  *::-webkit-scrollbar-thumb {
+    background-color: var(--border);
+    border-radius: 999px;
+    border: 2px solid transparent;
+    background-clip: padding-box;
+  }
+  *::-webkit-scrollbar-thumb:hover {
+    background-color: var(--muted-foreground);
+    background-clip: padding-box;
+  }
+
+  /* "Düzenle/Sil/Geri Al" gibi satır-içi metin eylemleri — önceden 6 farklı
+     dosyada aynı sınıf dizisi tekrar tekrar el yazımıyla yazılıyordu, hiçbirinde
+     odak halkası yoktu (Bölüm 13 tasarım sistemi denetimi). `<Link>` ve
+     `<button>` ikisinde de kullanılabilir. */
+  .link-action {
+    @apply rounded underline underline-offset-2 outline-none focus-visible:ring-2 focus-visible:ring-ring/50;
+  }
+
+  /* Native `<select>` — özel bir listbox bileşeni (ör. base-ui Select) yerine
+     BİLEREK burada kalır: performans sprintinde ölçülen gerçek maliyeti var
+     (her kullanıldığı sayfada +45-52kB bundle, floating-ui/portal içerdiğinden)
+     ve native `<select>` zaten kendi erişilebilirliğini/mobil seçici UX'ini
+     ücretsiz sağlıyor. Asıl sorun hiç JS'e değil, `<Input>`/`<Button>`'dan
+     sapan yükseklik+radius+odaksızlıktı (Bölüm 13 denetimi) — o burada,
+     sıfır JS maliyetiyle düzeltiliyor. 10 farklı dosyada tekrar yazılmasın
+     diye tek class. */
+  .select-native {
+    @apply h-8 rounded-lg border border-input bg-transparent px-2.5 text-sm outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 dark:bg-input/30;
   }
 }

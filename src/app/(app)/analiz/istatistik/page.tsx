@@ -15,7 +15,12 @@ function examNetTrendComment(count: number): string {
 }
 
 function dailyVolumeComment(rows: { date: string; [k: string]: string | number }[]): string {
-  if (rows.length === 0) return "Henüz çalışma kaydı yok.";
+  // Bu grafik `program_days` tarih omurgasına oturur (Bölüm 6.3 "82 günlük
+  // ısı haritası" ile tutarlı, boş günler de sıfır olarak görünsün diye) —
+  // `rows.length === 0` gerçekte "henüz program günü yok" demektir, "hiç
+  // soru çözülmedi" değil (QA #6: program başlamadan önce bu ikisi
+  // birbirinden ayrı şeylerdi, aynı yanlışa `heatmapComment` düşmüyordu).
+  if (rows.length === 0) return "Henüz program günü yok.";
   const total = rows.reduce(
     (sum, row) =>
       sum + Object.entries(row).reduce((s, [k, v]) => (k === "date" ? s : s + Number(v)), 0),
@@ -32,10 +37,19 @@ function accuracyComparisonComment(
   const deltas = data
     .filter((d) => d.last14Pct !== null && d.previous14Pct !== null)
     .map((d) => ({ id: d.subjectId, delta: d.last14Pct! - d.previous14Pct! }));
-  if (deltas.length === 0) return "Karşılaştırma için yeterli veri yok (son 28 gün gerekir).";
-  const top = deltas.reduce((a, b) => (Math.abs(b.delta) > Math.abs(a.delta) ? b : a));
-  const sign = top.delta > 0 ? "+" : "";
-  return `En çok değişen ders: ${nameById.get(top.id) ?? "Ders"} (${sign}${top.delta.toFixed(1)} puan).`;
+  if (deltas.length > 0) {
+    const top = deltas.reduce((a, b) => (Math.abs(b.delta) > Math.abs(a.delta) ? b : a));
+    const sign = top.delta > 0 ? "+" : "";
+    return `En çok değişen ders: ${nameById.get(top.id) ?? "Ders"} (${sign}${top.delta.toFixed(1)} puan).`;
+  }
+  // QA #6: grafik "Son 14 gün" verisi olan her dersi çizer (karşılaştırma
+  // çifti aranmaz) — alttaki metin önceden bunu görmezden gelip her zaman
+  // "hiçbir veri yok" diyordu, görünen çubukla çelişiyordu. `some(...)` ile
+  // grafiğin ZATEN gösterdiği durumu (tek pencerelik kısmi veri) doğru anlat.
+  const hasPartialData = data.some((d) => d.last14Pct !== null);
+  return hasPartialData
+    ? "Son 14 gün verisi var; karşılaştırma için önceki 14 günün de dolması gerekiyor."
+    : "Karşılaştırma için yeterli veri yok (son 28 gün gerekir).";
 }
 
 function heatmapComment(data: { date: string; questionCount: number }[]): string {

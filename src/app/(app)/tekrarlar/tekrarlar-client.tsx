@@ -23,13 +23,11 @@ function ReviewCard({
   index,
   total,
   onResult,
-  isPending,
 }: {
   item: TekrarQueueItem;
   index: number;
   total: number;
   onResult: (result: ReviewResult) => void;
-  isPending: boolean;
 }) {
   const [revealed, setRevealed] = useState(false);
 
@@ -44,14 +42,14 @@ function ReviewCard({
         setRevealed(true);
         return;
       }
-      if (revealed && !isPending) {
+      if (revealed) {
         const result = RESULT_KEYS[e.key];
         if (result) onResult(result);
       }
     }
     window.addEventListener("keydown", handleKeydown);
     return () => window.removeEventListener("keydown", handleKeydown);
-  }, [revealed, isPending, onResult]);
+  }, [revealed, onResult]);
 
   return (
     <div key={item.id} className="flex w-full max-w-md animate-in flex-col items-center gap-6 fade-in slide-in-from-right-8 duration-150">
@@ -81,7 +79,7 @@ function ReviewCard({
             key={result}
             type="button"
             variant={result === "hatirladim" ? "default" : "outline"}
-            disabled={!revealed || isPending}
+            disabled={!revealed}
             onClick={() => onResult(result)}
             className="h-11"
           >
@@ -110,21 +108,37 @@ export function TekrarlarClient({
   });
 
   const mutation = useMutation({ mutationFn: submitReview });
+  // Başarısız (nadir — ağ/oturum) kayıtların etiketleri: kart akışını
+  // kesmeden, oturum sonunda kullanıcıyı bilgilendirmek için.
+  const [failedLabels, setFailedLabels] = useState<string[]>([]);
 
   function startReview() {
     setIndex(0);
     setTally({ unuttum: 0, kismen: 0, hatirladim: 0 });
+    setFailedLabels([]);
     setMode("review");
   }
 
-  async function handleResult(result: ReviewResult) {
+  // Kart, sunucu yanıtı beklenmeden ANINDA ilerler (Discord/Linear tarzı
+  // optimistic ilerleme — fiziksel kart destesi çevirir gibi); `submitReview`
+  // arka planda gönderilir. Bir tekrar oturumu 10-40 kart olabildiğinden,
+  // öncekindeki "her kartta round-trip bekle" deseni oturumu round-trip
+  // sayısı kadar yavaşlatıyordu. Nadir bir yazma hatası olursa kart pozisyonu
+  // geri alınmaz (kafa karıştırır) — yalnızca oturum özetinde bildirilir.
+  function handleResult(result: ReviewResult) {
     const item = queue[index];
     if (!item) return;
 
-    const outcome = await mutation.mutateAsync({ srItemId: item.id, result });
-    if (!outcome.ok) return;
-
     setTally((prev) => ({ ...prev, [result]: prev[result] + 1 }));
+    mutation.mutate(
+      { srItemId: item.id, result },
+      {
+        onSuccess: (outcome) => {
+          if (!outcome.ok) setFailedLabels((prev) => [...prev, item.label]);
+        },
+        onError: () => setFailedLabels((prev) => [...prev, item.label]),
+      },
+    );
 
     if (index + 1 >= queue.length) {
       setQueue([]);
@@ -143,7 +157,6 @@ export function TekrarlarClient({
           index={index}
           total={queue.length}
           onResult={handleResult}
-          isPending={mutation.isPending}
         />
       </div>
     );
@@ -158,6 +171,11 @@ export function TekrarlarClient({
           <span>Kısmen: {tally.kismen}</span>
           <span>Hatırladım: {tally.hatirladim}</span>
         </div>
+        {failedLabels.length > 0 && (
+          <p role="alert" className="max-w-sm text-sm text-danger">
+            {failedLabels.length} kart kaydedilemedi: {failedLabels.join(", ")}. Lütfen tekrar deneyin.
+          </p>
+        )}
         <Link href="/gunluk">
           <Button type="button">Günlük Çalışma&apos;ya Dön</Button>
         </Link>

@@ -11,17 +11,17 @@ import { z } from "zod";
  * buradan doğrudan export edilemez.
  */
 const examSubjectResultSchema = z.object({
-  subjectId: z.string().uuid(),
-  correct: z.number().int().min(0),
-  wrong: z.number().int().min(0),
-  blank: z.number().int().min(0),
+  subjectId: z.string().uuid("Geçersiz ders kimliği."),
+  correct: z.number().int().min(0, "Doğru sayısı 0'dan küçük olamaz."),
+  wrong: z.number().int().min(0, "Yanlış sayısı 0'dan küçük olamaz."),
+  blank: z.number().int().min(0, "Boş sayısı 0'dan küçük olamaz."),
 });
 
 const examTopicResultSchema = z.object({
-  topicId: z.string().uuid(),
-  correctCount: z.number().int().min(0),
-  wrongCount: z.number().int().min(0),
-  blankCount: z.number().int().min(0),
+  topicId: z.string().uuid("Geçersiz konu kimliği."),
+  correctCount: z.number().int().min(0, "Doğru sayısı 0'dan küçük olamaz."),
+  wrongCount: z.number().int().min(0, "Yanlış sayısı 0'dan küçük olamaz."),
+  blankCount: z.number().int().min(0, "Boş sayısı 0'dan küçük olamaz."),
 });
 
 const examFields = {
@@ -29,18 +29,20 @@ const examFields = {
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/, "Geçersiz tarih.")
     .optional(),
-  name: z.string().trim().min(1),
-  publisher: z.string().trim().max(200).nullable().optional(),
-  type: z.enum(["genel_deneme", "gy_brans", "gk_brans", "konu_denemesi"]),
-  durationMin: z.number().int().positive().nullable().optional(),
-  totalQuestions: z.number().int().positive(),
+  name: z.string().trim().min(1, "Deneme adı zorunlu."),
+  publisher: z.string().trim().max(200, "Yayınevi en fazla 200 karakter olabilir.").nullable().optional(),
+  type: z.enum(["genel_deneme", "gy_brans", "gk_brans", "konu_denemesi"], {
+    error: "Geçersiz deneme tipi.",
+  }),
+  durationMin: z.number().int().positive("Süre pozitif bir sayı olmalı.").nullable().optional(),
+  totalQuestions: z.number().int().positive("Toplam soru sayısı pozitif bir sayı olmalı."),
   note: z.string().trim().nullable().optional(),
-  subjectResults: z.array(examSubjectResultSchema).min(1),
+  subjectResults: z.array(examSubjectResultSchema).min(1, "En az bir ders için sonuç girilmeli."),
   topicResults: z.array(examTopicResultSchema).default([]),
 };
 
 export const createExamSchema = z.object(examFields);
 export type CreateExamInput = z.infer<typeof createExamSchema>;
 
-export const updateExamSchema = z.object({ ...examFields, id: z.string().uuid() });
+export const updateExamSchema = z.object({ ...examFields, id: z.string().uuid("Geçersiz deneme kimliği.") });
 export type UpdateExamInput = z.infer<typeof updateExamSchema>;

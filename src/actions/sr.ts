@@ -3,15 +3,15 @@
 import { revalidatePath } from "next/cache";
 import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { getAuthenticatedUser } from "@/lib/supabase/server";
 import { withRlsDb, type RlsTx } from "@/db/rls-client";
 import { srItems, srReviews } from "@/db/schema";
 import { transitionSrItem, type ReviewResult, type SrStep } from "@/domain/sr";
 import type { ActionResult } from "./study-sessions";
 
 const submitReviewSchema = z.object({
-  srItemId: z.string().uuid(),
-  result: z.enum(["unuttum", "kismen", "hatirladim"]),
+  srItemId: z.string().uuid("Geçersiz tekrar maddesi kimliği."),
+  result: z.enum(["unuttum", "kismen", "hatirladim"], { error: "Geçersiz sonuç." }),
 });
 
 export type SubmitReviewSummary = {
@@ -80,10 +80,7 @@ export async function submitReview(
   }
 
   try {
-    const supabase = await createSupabaseServerClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
+    const user = await getAuthenticatedUser();
     if (!user) throw new Error("Oturum bulunamadı.");
 
     const summary = await withRlsDb(user.id, (tx) =>

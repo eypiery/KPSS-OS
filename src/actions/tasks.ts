@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { getAuthenticatedUser } from "@/lib/supabase/server";
 import { withRlsDb } from "@/db/rls-client";
 import { tasks } from "@/db/schema";
 import type { ActionResult } from "./study-sessions";
@@ -16,10 +16,10 @@ import type { ActionResult } from "./study-sessions";
  * null'lanır; bu action onu elle set etmez.
  */
 const setTaskStatusSchema = z.discriminatedUnion("status", [
-  z.object({ taskId: z.string().uuid(), status: z.literal("tamamlandi") }),
-  z.object({ taskId: z.string().uuid(), status: z.literal("bekliyor") }),
+  z.object({ taskId: z.string().uuid("Geçersiz görev kimliği."), status: z.literal("tamamlandi") }),
+  z.object({ taskId: z.string().uuid("Geçersiz görev kimliği."), status: z.literal("bekliyor") }),
   z.object({
-    taskId: z.string().uuid(),
+    taskId: z.string().uuid("Geçersiz görev kimliği."),
     status: z.literal("iptal"),
     cancelNote: z.string().trim().min(1, "İptal gerekçesi zorunlu."),
   }),
@@ -35,10 +35,7 @@ export async function setTaskStatus(input: SetTaskStatusInput): Promise<ActionRe
   const data = parsed.data;
 
   try {
-    const supabase = await createSupabaseServerClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
+    const user = await getAuthenticatedUser();
     if (!user) throw new Error("Oturum bulunamadı.");
 
     await withRlsDb(user.id, async (tx) => {

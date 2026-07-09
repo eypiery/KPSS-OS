@@ -3,18 +3,15 @@
 import { revalidatePath } from "next/cache";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { getAuthenticatedUser } from "@/lib/supabase/server";
 import { withRlsDb, type RlsTx } from "@/db/rls-client";
 import { insights } from "@/db/schema";
 import type { ActionResult } from "./study-sessions";
 
-const insightIdSchema = z.object({ id: z.string().uuid() });
+const insightIdSchema = z.object({ id: z.string().uuid("Geçersiz içgörü kimliği.") });
 
 async function getAuthenticatedUserId(): Promise<string> {
-  const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getAuthenticatedUser();
   if (!user) throw new Error("Oturum bulunamadı.");
   return user.id;
 }

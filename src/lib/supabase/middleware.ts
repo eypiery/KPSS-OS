@@ -37,19 +37,25 @@ export async function updateSession(request: NextRequest) {
     },
   });
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // Perf: `auth.getUser()` her istekte Supabase Auth sunucusuna gerçek bir ağ
+  // isteği atıyordu (middleware `matcher`'ı neredeyse her navigasyonu
+  // kapsadığından bu, HER sayfa yüklemesinde bir round-trip demekti). Proje
+  // asimetrik (ES256) imzalama anahtarı kullandığından `auth.getClaims()`
+  // aynı doğrulamayı WebCrypto ile YEREL yapar (Edge Runtime'da desteklenen
+  // standart bir Web API) — RSC katmanında zaten bu nedenle tercih ediliyor
+  // (bkz. `lib/supabase/server.ts`); middleware bu geçişi hiç yapmamıştı.
+  const { data, error } = await supabase.auth.getClaims();
+  const isAuthenticated = !error && !!data;
 
   const isAuthRoute = request.nextUrl.pathname.startsWith("/giris");
 
-  if (!user && !isAuthRoute) {
+  if (!isAuthenticated && !isAuthRoute) {
     const url = request.nextUrl.clone();
     url.pathname = "/giris";
     return NextResponse.redirect(url);
   }
 
-  if (user && isAuthRoute) {
+  if (isAuthenticated && isAuthRoute) {
     const url = request.nextUrl.clone();
     url.pathname = "/";
     return NextResponse.redirect(url);

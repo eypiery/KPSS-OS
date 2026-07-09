@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import { Target } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -14,9 +15,20 @@ export default function GirisPage() {
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-background p-4">
-      <Card className="w-full max-w-sm">
-        <CardHeader>
-          <CardTitle className="text-2xl">KPSS OS</CardTitle>
+      {/*
+       * Bu kart bir backdrop/dialog'un arkasında durmuyor — düz sayfa
+       * arka planı üzerinde tek başına yüzen bir panel. Sistemdeki diğer
+       * "yüzen panel"ler (Popover/Select/Combobox) de tam bu yüzden shadow
+       * taşıyor (Card/Dialog taşımaz — onlar zaten bir backdrop'un arkasında
+       * durur, bkz. Bölüm 13.1); ağırlık Sheet'inkiyle (shadow-lg) aynı —
+       * ayrı bir "giriş ekranı" ölçüsü icat edilmedi.
+       */}
+      <Card className="w-full max-w-sm animate-in fade-in-0 zoom-in-95 shadow-lg duration-300 ease-[var(--ease-premium)]">
+        <CardHeader className="items-center text-center">
+          <div className="mb-1 flex size-11 items-center justify-center rounded-2xl bg-primary text-primary-foreground">
+            <Target className="size-5" />
+          </div>
+          <CardTitle className="text-2xl tracking-tight">KPSS OS</CardTitle>
           <CardDescription>Kişisel KPSS Hazırlık İşletim Sistemi</CardDescription>
         </CardHeader>
         <CardContent>

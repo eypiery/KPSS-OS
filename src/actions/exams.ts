@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { and, eq, sql } from "drizzle-orm";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { getAuthenticatedUser } from "@/lib/supabase/server";
 import { withRlsDb, type RlsTx } from "@/db/rls-client";
 import { examSubjectResults, examTopicResults, exams, tasks } from "@/db/schema";
 import {
@@ -16,10 +16,7 @@ import type { ActionResult } from "./study-sessions";
 export type { CreateExamInput, UpdateExamInput };
 
 async function getAuthenticatedUserId(): Promise<string> {
-  const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getAuthenticatedUser();
   if (!user) throw new Error("Oturum bulunamadı.");
   return user.id;
 }

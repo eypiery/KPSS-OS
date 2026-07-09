@@ -3,20 +3,27 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ChevronDown, Menu, Plus } from "lucide-react";
+import { ChevronDown, Menu, Plus, Search } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { CommandPalette, openCommandPalette } from "@/components/command-palette";
 import { useUiStore } from "@/stores/ui-store";
 import { signOut } from "@/app/(auth)/giris/actions";
-import type { ActiveInsight } from "@/app/(app)/dashboard-data";
+import type { ActiveInsight, ProgramStartInfo } from "@/app/(app)/dashboard-data";
+import { PHASE_LABELS } from "@/app/(app)/program/labels";
+import type { ExamConfig } from "@/lib/exam-countdown";
+import { ExamCountdown } from "./exam-countdown";
 import { ANALIZ_ITEMS, NAV_ITEMS, SETTINGS_ITEM, type NavItem } from "./nav-items";
 
 type AppShellProps = {
-  examDaysLeft: number | null;
+  examConfig: ExamConfig | null;
+  phase: string | null;
+  disciplineScore: number | null;
   activeInsight: ActiveInsight | null;
+  programStartInfo: ProgramStartInfo;
   children: React.ReactNode;
 };
 
@@ -37,13 +44,21 @@ function NavLink({ item, collapsed }: { item: NavItem; collapsed?: boolean }) {
       href={item.href}
       aria-current={isActive ? "page" : undefined}
       className={cn(
-        "flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors",
+        "relative flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors duration-150",
         isActive
           ? "bg-accent text-accent-foreground"
-          : "text-muted-foreground hover:bg-accent hover:text-accent-foreground",
+          : "text-muted-foreground hover:bg-accent/60 hover:text-foreground",
       )}
     >
-      <Icon className="size-4 shrink-0" />
+      {/* Linear tarzı sol vurgu çubuğu — aktif sayfayı arka plan dolgusundan
+          daha kesin, tek bakışta ayırt edilir kılar. */}
+      <span
+        className={cn(
+          "absolute inset-y-1.5 left-0 w-0.5 origin-center rounded-full bg-primary transition-transform duration-150",
+          isActive ? "scale-y-100" : "scale-y-0",
+        )}
+      />
+      <Icon className={cn("size-4 shrink-0 transition-colors duration-150", isActive && "text-primary")} />
       {!collapsed && <span className="truncate">{item.label}</span>}
     </Link>
   );
@@ -60,45 +75,71 @@ function MobileNavLink({ item }: { item: NavItem }) {
       href={item.href}
       aria-current={isActive ? "page" : undefined}
       className={cn(
-        "flex min-w-0 flex-1 flex-col items-center gap-0.5 px-1 py-2 text-[10px] font-medium",
+        "flex min-w-0 flex-1 flex-col items-center gap-0.5 px-1 py-2 text-[10px] font-medium transition-colors duration-150",
         isActive ? "text-foreground" : "text-muted-foreground",
       )}
     >
-      <Icon className="size-4 shrink-0" />
+      <Icon className={cn("size-4 shrink-0 transition-colors duration-150", isActive && "text-primary")} />
       <span className="w-full truncate text-center">{item.mobileLabel ?? item.label}</span>
     </Link>
   );
 }
 
 function TopBar({
-  examDaysLeft,
+  examConfig,
+  phase,
+  disciplineScore,
   activeInsight,
+  programStartInfo,
 }: {
-  examDaysLeft: number | null;
+  examConfig: ExamConfig | null;
+  phase: string | null;
+  disciplineScore: number | null;
   activeInsight: ActiveInsight | null;
+  programStartInfo: ProgramStartInfo;
 }) {
+  const phaseLabel = phase ? (PHASE_LABELS[phase] ?? phase) : "—";
+
   return (
     <header className="flex h-14 shrink-0 items-center justify-between border-b border-border px-4">
       <div className="flex items-center gap-3 text-sm">
-        <span className="font-medium tabular-nums">
-          {examDaysLeft !== null ? `Sınava ${examDaysLeft} gün` : "Sınava — gün"}
-        </span>
-        <span className="text-muted-foreground">·</span>
-        {/* Faz etiketi: program_days S1'de seed edilir; o zamana kadar nötr. */}
-        <span className="text-muted-foreground">Faz: —</span>
+        <ExamCountdown examConfig={examConfig} />
+        <span className="hidden text-muted-foreground sm:inline">·</span>
+        {/* QA #3 — program henüz başlamadıysa "Faz: —" belirsizliği yerine
+            ne zaman başlayacağını açıkça söyle. */}
+        {!phase && programStartInfo ? (
+          <span className="hidden text-muted-foreground tabular-nums sm:inline">
+            Program {programStartInfo.startsInDays} gün sonra başlıyor
+          </span>
+        ) : (
+          <span className="hidden text-muted-foreground sm:inline">Faz: {phaseLabel}</span>
+        )}
       </div>
       <div className="flex items-center gap-3">
-        {/* Disiplin mini-halkası placeholder — gerçek veri S2'de (daily_metrics). */}
-        <div
-          aria-label="Disiplin skoru — henüz hesaplanmadı"
-          className="flex size-7 items-center justify-center rounded-full border border-border text-[11px] text-muted-foreground"
+        <button
+          type="button"
+          onClick={openCommandPalette}
+          className="flex h-7 items-center gap-2 rounded-lg border border-border px-2 text-xs text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
         >
-          —
+          <Search className="size-3.5" />
+          <span className="hidden sm:inline">Ara</span>
+          <kbd className="hidden rounded border border-border bg-muted px-1 py-0.5 font-sans text-[10px] sm:inline">
+            ⌘K
+          </kbd>
+        </button>
+        <div
+          aria-label={disciplineScore !== null ? `Disiplin skoru ${disciplineScore}` : "Disiplin skoru — henüz hesaplanmadı"}
+          className="flex size-7 items-center justify-center rounded-full border border-border text-[11px] text-muted-foreground tabular-nums"
+        >
+          {disciplineScore !== null ? disciplineScore : "—"}
         </div>
         {/* Bölüm 14.2/22 — en yüksek şiddetli aktif içgörü (S4-A). */}
         <Badge
           variant="outline"
-          className={cn("max-w-48 truncate", activeInsight && INSIGHT_BADGE_CLASS[activeInsight.severity])}
+          className={cn(
+            "hidden max-w-48 truncate sm:inline-flex",
+            activeInsight && INSIGHT_BADGE_CLASS[activeInsight.severity],
+          )}
           title={activeInsight?.title}
         >
           {activeInsight ? activeInsight.title : "İçgörü yok"}
@@ -120,7 +161,7 @@ function DesktopSidebar() {
   return (
     <aside
       className={cn(
-        "hidden shrink-0 flex-col border-r border-border p-3 transition-[width] md:flex",
+        "hidden shrink-0 flex-col border-r border-border p-3 transition-[width] duration-200 ease-[var(--ease-premium)] md:flex",
         isSidebarCollapsed ? "w-16" : "w-56",
       )}
     >
@@ -132,7 +173,7 @@ function DesktopSidebar() {
         <button
           type="button"
           onClick={() => setIsAnalizOpen((open) => !open)}
-          className="flex items-center justify-between rounded-lg px-2.5 py-2 text-sm font-medium text-muted-foreground hover:bg-accent hover:text-accent-foreground"
+          className="flex items-center justify-between rounded-lg px-2.5 py-2 text-sm font-medium text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
         >
           <span className={cn(!isSidebarCollapsed && "truncate")}>
             {isSidebarCollapsed ? "..." : "Analiz"}
@@ -157,7 +198,7 @@ function DesktopSidebar() {
       <button
         type="button"
         onClick={toggleSidebar}
-        className="mt-2 self-start rounded-lg px-2.5 py-1.5 text-xs text-muted-foreground hover:bg-accent"
+        className="mt-2 self-start rounded-lg px-2.5 py-1.5 text-xs text-muted-foreground outline-none transition-colors hover:bg-accent focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
       >
         {isSidebarCollapsed ? "»" : "« Daralt"}
       </button>
@@ -269,10 +310,24 @@ function MobileTabBar() {
   );
 }
 
-export function AppShell({ examDaysLeft, activeInsight, children }: AppShellProps) {
+export function AppShell({
+  examConfig,
+  phase,
+  disciplineScore,
+  activeInsight,
+  programStartInfo,
+  children,
+}: AppShellProps) {
   return (
     <div className="flex min-h-screen flex-col">
-      <TopBar examDaysLeft={examDaysLeft} activeInsight={activeInsight} />
+      <CommandPalette />
+      <TopBar
+        examConfig={examConfig}
+        phase={phase}
+        disciplineScore={disciplineScore}
+        activeInsight={activeInsight}
+        programStartInfo={programStartInfo}
+      />
       <div className="flex flex-1">
         <DesktopSidebar />
         <main className="flex-1 pb-16 md:pb-0">{children}</main>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useTransition } from "react";
+import { useOptimistic, useState, useTransition } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
@@ -19,11 +19,28 @@ const TASK_TYPE_LABELS: Record<string, string> = {
 export function TaskList({ tasks }: { tasks: TodayTask[] }) {
   const mutation = useMutation({ mutationFn: setTaskStatus });
   const [, startTransition] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+
+  // Checkbox önceden doğrudan sunucudan gelen `task.status`'a bağlıydı —
+  // tıklama, `revalidatePath` sonrası RSC yeniden render olana kadar (tam bir
+  // ağ round-trip'i) görsel olarak hiç değişmiyordu ("anında" hissinin tam
+  // tersi). `useOptimistic`, transition içindeki tıklamayı anında yansıtır;
+  // action başarılı olduğunda Next.js otomatik router-refresh ile gelen taze
+  // `tasks` prop'u bu optimistic değeri sorunsuzca devralır, başarısız
+  // olduğunda ise transition bitince taban duruma (değişmemiş) geri döner.
+  const [optimisticTasks, setOptimisticStatus] = useOptimistic(
+    tasks,
+    (state, { taskId, status }: { taskId: string; status: TodayTask["status"] }) =>
+      state.map((t) => (t.id === taskId ? { ...t, status } : t)),
+  );
 
   function toggle(task: TodayTask) {
     const nextStatus = task.status === "tamamlandi" ? "bekliyor" : "tamamlandi";
-    startTransition(() => {
-      mutation.mutate({ taskId: task.id, status: nextStatus });
+    setError(null);
+    startTransition(async () => {
+      setOptimisticStatus({ taskId: task.id, status: nextStatus });
+      const result = await mutation.mutateAsync({ taskId: task.id, status: nextStatus });
+      if (!result.ok) setError(result.error);
     });
   }
 
@@ -33,7 +50,12 @@ export function TaskList({ tasks }: { tasks: TodayTask[] }) {
 
   return (
     <div className="flex flex-col gap-2">
-      {tasks.map((task) => {
+      {error ? (
+        <p role="alert" className="text-sm text-danger">
+          {error}
+        </p>
+      ) : null}
+      {optimisticTasks.map((task) => {
         const isDone = task.status === "tamamlandi";
         const isSoruCozumu = task.type === "soru_cozumu" && task.targetQuestions !== null;
         return (

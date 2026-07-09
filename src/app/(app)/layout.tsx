@@ -1,35 +1,66 @@
 import { sql } from "drizzle-orm";
 import { AppShell } from "@/components/shell/app-shell";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { getAuthenticatedUser } from "@/lib/supabase/server";
 import { withRlsDb } from "@/db/rls-client";
 import { closeYesterdayIfNeeded } from "@/actions/cron";
-import { getActiveInsight } from "./dashboard-data";
+import { buildExamConfig, type ExamConfig } from "@/lib/exam-countdown";
+import { getActiveInsight, getProgramStartInfo } from "./dashboard-data";
+
+export type TopBarContext = {
+  examConfig: ExamConfig | null;
+  phase: string | null;
+  disciplineScore: number | null;
+};
+
+const EMPTY_TOP_BAR_CONTEXT: TopBarContext = { examConfig: null, phase: null, disciplineScore: null };
 
 /**
- * Bölüm 1.4 / 14.2: "Sınava N gün" = settings.exam_date − app_today().
- * `settings` S1'den önce (S0 seed) zaten var; bu yüzden gerçek veriyle
- * hesaplanır. Kullanıcı oturumuna bağlı RLS'li okuma (Bölüm 8 ilke 3, 12.5).
- * DB/seed henüz hazır değilse (ör. ilk kurulum) sessizce null'a düşer —
- * üst çubuk bu durumda "—" gösterir (boş/hata durumu, Bölüm 26.2).
+ * Bölüm 1.4 / 14.2: sınav yapılandırması = settings.exam_date (ham tarih;
+ * ad/saat/dilim şemada henüz yok, `buildExamConfig` varsayılanlarla tamamlar
+ * — bkz. `exam-countdown.ts`). Kalan süre artık TopBar'da istemci tarafında
+ * saniyelik canlı geri sayım olarak hesaplanıyor, çünkü `exam_date -
+ * app_today()` salt takvim-günü farkı üretiyordu ve sınavın saatini hiç
+ * hesaba katmadan TRT gece yarısına kadar bir gün fazla gösteriyordu. Şemaya
+ * `exam_name`/`exam_time`/`exam_time_zone` eklendiğinde tek değişiklik yeri:
+ * aşağıdaki select'e bu kolonları eklemek ve `buildExamConfig`'e 2. argüman
+ * olarak geçmek (bkz. `buildExamConfig` doc'u) — `ExamCountdown` ve
+ * `AppShell`/`TopBar` tipleri hiç değişmez. Bugünün fazı = program_days.phase
+ * (S1'den beri dolu); disiplin skoru = en güncel daily_metrics.discipline_score
+ * (S2'den beri dolu; ana Dashboard'daki büyük halkayla aynı kaynak — bkz.
+ * `dashboard-data.ts`). Kullanıcı oturumuna bağlı RLS'li okuma (Bölüm 8 ilke
+ * 3, 12.5). DB/seed henüz hazır değilse (ör. ilk kurulum) sessizce null'a
+ * düşer — üst çubuk bu durumda "—" gösterir (boş/hata durumu, Bölüm 26.2).
  */
-async function getExamDaysLeft(): Promise<number | null> {
+async function getTopBarContext(): Promise<TopBarContext> {
   try {
-    const supabase = await createSupabaseServerClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-
-    if (!user) return null;
+    const user = await getAuthenticatedUser();
+    if (!user) return EMPTY_TOP_BAR_CONTEXT;
 
     return await withRlsDb(user.id, async (tx) => {
-      const rows = await tx.execute<{ days_left: number }>(
-        sql`select (exam_date - app_today())::int as days_left from settings limit 1`,
-      );
-      const row = rows[0];
-      return row ? Number(row.days_left) : null;
+      // Perf: 3 ayrı sıralı `tx.execute()` yerine TEK sorguda 3 skaler alt
+      // sorgu — her `tx.execute()` uzak DB'ye ayrı bir round-trip olduğundan
+      // (ölçüldü: ~75-90ms/round-trip), bunları birleştirmek transaction
+      // başına round-trip sayısını 7'den 5'e indirir (BEGIN + set_config +
+      // set role + 1 sorgu + COMMIT).
+      const [row] = await tx.execute<{
+        examDate: string | null;
+        phase: string | null;
+        disciplineScore: number | null;
+      }>(sql`
+        select
+          (select exam_date::text from settings limit 1) as "examDate",
+          (select phase::text from program_days where user_id = ${user.id} and date = app_today()) as "phase",
+          (select discipline_score from daily_metrics where user_id = ${user.id} order by date desc limit 1) as "disciplineScore"
+      `);
+
+      return {
+        examConfig: buildExamConfig(row?.examDate ?? null),
+        phase: row?.phase ?? null,
+        disciplineScore: row?.disciplineScore ?? null,
+      };
     });
   } catch {
-    return null;
+    return EMPTY_TOP_BAR_CONTEXT;
   }
 }
 
@@ -40,10 +71,7 @@ async function getExamDaysLeft(): Promise<number | null> {
  */
 async function runTelafiIfNeeded(): Promise<void> {
   try {
-    const supabase = await createSupabaseServerClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
+    const user = await getAuthenticatedUser();
     if (!user) return;
 
     await closeYesterdayIfNeeded(user.id);
@@ -53,14 +81,21 @@ async function runTelafiIfNeeded(): Promise<void> {
 }
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
-  const [examDaysLeft, activeInsight] = await Promise.all([
-    getExamDaysLeft(),
+  const [topBar, activeInsight, programStartInfo] = await Promise.all([
+    getTopBarContext(),
     getActiveInsight(),
+    getProgramStartInfo(),
     runTelafiIfNeeded(),
   ]);
 
   return (
-    <AppShell examDaysLeft={examDaysLeft} activeInsight={activeInsight}>
+    <AppShell
+      examConfig={topBar.examConfig}
+      phase={topBar.phase}
+      disciplineScore={topBar.disciplineScore}
+      activeInsight={activeInsight}
+      programStartInfo={programStartInfo}
+    >
       {children}
     </AppShell>
   );

@@ -1,13 +1,10 @@
 import "server-only";
 import { sql } from "drizzle-orm";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { getAuthenticatedUser } from "@/lib/supabase/server";
 import { withRlsDb } from "@/db/rls-client";
 
 async function getOwnerUserId(): Promise<string | null> {
-  const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getAuthenticatedUser();
   return user?.id ?? null;
 }
 
@@ -40,7 +37,7 @@ export async function getKonularData(): Promise<KonuListItem[]> {
           t.id as "id", t.name as "name", t.subject_id as "subjectId", s.name as "subjectName",
           t.mastery_score as "masteryScore",
           coalesce(ss.total_questions, 0)::int as "questionsSolved",
-          case when coalesce(ss.total_questions, 0) > 0 then (100.0 * ss.total_correct / ss.total_questions) else null end as "accuracyPct",
+          case when coalesce(ss.total_questions, 0) > 0 then (100.0 * ss.total_correct / ss.total_questions)::float else null end as "accuracyPct",
           coalesce(wa.open_count, 0)::int as "openWrongCount",
           si.current_step as "srStep",
           ss.last_date::text as "lastStudiedDate"

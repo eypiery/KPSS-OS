@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { getActiveInsight } from "../../../dashboard-data";
 import { EXAM_TYPE_LABELS } from "../../labels";
 import { getExamAnalysis } from "./data";
 
@@ -29,7 +30,7 @@ function questionBalance(correct: number, wrong: number, blank: number) {
  */
 export default async function DenemeAnaliziPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const analysis = await getExamAnalysis(id);
+  const [analysis, activeInsight] = await Promise.all([getExamAnalysis(id), getActiveInsight()]);
   if (!analysis) notFound();
 
   const netGap = analysis.targetNetTotal !== null ? analysis.totalNet - analysis.targetNetTotal : null;
@@ -142,7 +143,14 @@ export default async function DenemeAnaliziPage({ params }: { params: Promise<{ 
           <CardTitle>Aksiyon Bloğu</CardTitle>
         </CardHeader>
         <CardContent>
-          <p className="text-sm text-muted-foreground">İçgörü sistemi S4&apos;te aktif olacak.</p>
+          {activeInsight ? (
+            <div className="flex flex-col gap-1">
+              <p className="text-sm font-medium">{activeInsight.title}</p>
+              <p className="text-sm text-muted-foreground">{activeInsight.body}</p>
+            </div>
+          ) : (
+            <p className="text-sm text-muted-foreground">Şu anda aktif bir içgörü yok.</p>
+          )}
         </CardContent>
       </Card>
     </div>

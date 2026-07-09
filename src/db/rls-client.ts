@@ -1,8 +1,7 @@
 import "server-only";
 import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
-import postgres from "postgres";
-import { env } from "@/lib/env";
+import { pgClient } from "./pg-client";
 import * as schema from "./schema";
 
 /**
@@ -29,9 +28,13 @@ import * as schema from "./schema";
  * `client.options.parsers` erişiminde çalışma zamanı hatası üretir.
  * `db.transaction()` ise session'ı yeniden `drizzle()` ile sarmalamadan,
  * zaten kurulmuş dialect/options'ı yeniden kullanarak transaction'ı yönetir.
+ *
+ * `pgClient` (`db/client.ts` ile paylaşılan tek postgres.js havuzu, bkz.
+ * `pg-client.ts`) burada ayrı bir `drizzle()` sarmalayıcısıyla kullanılır —
+ * `set local role`/`set_config(..., true)` transaction-scope olduğundan
+ * havuzu paylaşmak güvenlidir, her transaction kendi ayarını taşır.
  */
-const client = postgres(env.DATABASE_URL, { prepare: false });
-const db = drizzle(client, { schema });
+const db = drizzle(pgClient, { schema });
 
 export type RlsTx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 

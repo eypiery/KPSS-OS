@@ -1,14 +1,11 @@
 import "server-only";
 import { sql } from "drizzle-orm";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { getAuthenticatedUser } from "@/lib/supabase/server";
 import { withRlsDb } from "@/db/rls-client";
 import { getIsoWeekString } from "@/domain/insight-rules";
 
 async function getOwnerUserId(): Promise<string | null> {
-  const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getAuthenticatedUser();
   return user?.id ?? null;
 }
 
@@ -40,7 +37,9 @@ export async function getRaporlarIndexData(): Promise<RaporlarIndexData> {
   try {
     return await withRlsDb(userId, async (tx) => {
       const dateRows = await tx.execute<{ date: string }>(sql`
-        select distinct date::text as "date" from daily_metrics where user_id = ${userId} order by date desc
+        select distinct date::text as "date" from daily_metrics
+        where user_id = ${userId} and date <= app_today()
+        order by date desc
       `);
       const isoWeeks = [...new Set(dateRows.map((r) => getIsoWeekString(new Date(`${r.date}T00:00:00Z`))))];
       isoWeeks.sort().reverse();

@@ -1,9 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { Minus, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ChipToggle } from "@/components/ui/chip-toggle";
 import {
   Combobox,
   ComboboxContent,
@@ -14,7 +14,7 @@ import {
 } from "@/components/ui/combobox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { cn } from "@/lib/utils";
+import { Stepper } from "@/components/ui/stepper";
 import {
   createStudySession,
   deleteStudySession,
@@ -22,41 +22,6 @@ import {
   type StudySessionSummary,
 } from "@/actions/study-sessions";
 import type { SubjectOption, TopicOption } from "./data";
-
-function Stepper({
-  label,
-  value,
-  onChange,
-}: {
-  label: string;
-  value: number;
-  onChange: (next: number) => void;
-}) {
-  return (
-    <div className="flex flex-col items-center gap-1">
-      <span className="text-xs font-medium text-muted-foreground">{label}</span>
-      <div className="flex items-center gap-1">
-        <button
-          type="button"
-          aria-label={`${label} azalt`}
-          onClick={() => onChange(Math.max(0, value - 1))}
-          className="flex size-11 items-center justify-center rounded-md border border-border hover:bg-accent"
-        >
-          <Minus className="size-4" />
-        </button>
-        <span className="w-10 text-center text-lg font-semibold tabular-nums">{value}</span>
-        <button
-          type="button"
-          aria-label={`${label} artır`}
-          onClick={() => onChange(value + 1)}
-          className="flex size-11 items-center justify-center rounded-md border border-border hover:bg-accent"
-        >
-          <Plus className="size-4" />
-        </button>
-      </div>
-    </div>
-  );
-}
 
 function TopicAutocomplete({
   topics,
@@ -126,6 +91,11 @@ export function QuickLogForm({
   const deleteMutation = useMutation({ mutationFn: deleteStudySession });
 
   const [error, setError] = useState<string | null>(null);
+  // QA Medium #7: `mutation.isPending` React state'i senkron click event'lerine
+  // göre bir render gecikmeyle güncellenir — art arda hızlı çift tıklamada her
+  // iki click de `disabled` güncellenmeden ÖNCE ateşlenip iki kayıt açabiliyordu
+  // (DB'de doğrulandı). Ref senkron olduğu için bu yarış koşulunu kapatır.
+  const isSubmittingRef = useRef(false);
 
   function resetSteppers() {
     setCorrect(0);
@@ -135,15 +105,51 @@ export function QuickLogForm({
   }
 
   async function handleSubmit() {
-    setError(null);
-    if (!subjectId || !topicId) {
-      setError("Ders ve konu seçimi zorunlu.");
-      return;
-    }
+    if (isSubmittingRef.current) return;
+    isSubmittingRef.current = true;
+    try {
+      setError(null);
+      if (!subjectId || !topicId) {
+        setError("Ders ve konu seçimi zorunlu.");
+        return;
+      }
 
-    if (isEditing && lastEntry) {
-      const result = await updateMutation.mutateAsync({
-        id: lastEntry.id,
+      if (isEditing && lastEntry) {
+        const result = await updateMutation.mutateAsync({
+          id: lastEntry.id,
+          subjectId,
+          topicId,
+          taskId: defaultTaskId,
+          questionCount,
+          correct,
+          wrong,
+          blank,
+          source: source || null,
+        });
+        if (!result.ok) {
+          setError(result.error);
+          return;
+        }
+        const summary: StudySessionSummary = {
+          id: lastEntry.id,
+          subjectId,
+          subjectName: subjects.find((s) => s.id === subjectId)?.name ?? "",
+          topicId,
+          topicName: topicsForSubject.find((t) => t.id === topicId)?.name ?? "",
+          taskId: defaultTaskId,
+          questionCount,
+          correct,
+          wrong,
+          blank,
+        };
+        setLastEntry(summary);
+        setIsEditing(false);
+        onLogged(summary);
+        resetSteppers();
+        return;
+      }
+
+      const result = await createMutation.mutateAsync({
         subjectId,
         topicId,
         taskId: defaultTaskId,
@@ -157,42 +163,12 @@ export function QuickLogForm({
         setError(result.error);
         return;
       }
-      const summary: StudySessionSummary = {
-        id: lastEntry.id,
-        subjectId,
-        subjectName: subjects.find((s) => s.id === subjectId)?.name ?? "",
-        topicId,
-        topicName: topicsForSubject.find((t) => t.id === topicId)?.name ?? "",
-        taskId: defaultTaskId,
-        questionCount,
-        correct,
-        wrong,
-        blank,
-      };
-      setLastEntry(summary);
-      setIsEditing(false);
-      onLogged(summary);
+      setLastEntry(result.data);
+      onLogged(result.data);
       resetSteppers();
-      return;
+    } finally {
+      isSubmittingRef.current = false;
     }
-
-    const result = await createMutation.mutateAsync({
-      subjectId,
-      topicId,
-      taskId: defaultTaskId,
-      questionCount,
-      correct,
-      wrong,
-      blank,
-      source: source || null,
-    });
-    if (!result.ok) {
-      setError(result.error);
-      return;
-    }
-    setLastEntry(result.data);
-    onLogged(result.data);
-    resetSteppers();
   }
 
   async function handleUndo() {
@@ -223,20 +199,16 @@ export function QuickLogForm({
         <Label>Ders</Label>
         <div className="flex flex-wrap gap-1.5">
           {subjects.map((s) => (
-            <button
+            <ChipToggle
               key={s.id}
-              type="button"
+              selected={subjectId === s.id}
               onClick={() => {
                 setSubjectId(s.id);
                 setTopicId(null);
               }}
-              className={cn(
-                "rounded-full border border-border px-3 py-1 text-sm",
-                subjectId === s.id ? "bg-accent text-accent-foreground" : "text-muted-foreground",
-              )}
             >
               {s.name}
-            </button>
+            </ChipToggle>
           ))}
         </div>
       </div>
@@ -273,10 +245,18 @@ export function QuickLogForm({
             Son giriş: {lastEntry.subjectName}/{lastEntry.topicName} · {lastEntry.questionCount} soru
           </span>
           <span className="flex gap-2">
-            <button type="button" onClick={handleUndo} className="underline">
+            <button
+              type="button"
+              onClick={handleUndo}
+              className="link-action"
+            >
               Geri Al
             </button>
-            <button type="button" onClick={handleEdit} className="underline">
+            <button
+              type="button"
+              onClick={handleEdit}
+              className="link-action"
+            >
               Düzenle
             </button>
           </span>

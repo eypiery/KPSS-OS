@@ -1,15 +1,15 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { getAuthenticatedUser } from "@/lib/supabase/server";
 import { withRlsDb, type RlsTx } from "@/db/rls-client";
 import { programDays, tasks } from "@/db/schema";
 import { shouldMoveForRestDay } from "@/domain/carryover";
 import type { ActionResult } from "./study-sessions";
 
-const declareRestDaySchema = z.object({ programDayId: z.string().uuid() });
+const declareRestDaySchema = z.object({ programDayId: z.string().uuid("Geçersiz gün kimliği.") });
 
 /**
  * Çekirdek mantık — auth çözümlemesinden ayrı (bkz. study-sessions.ts'teki
@@ -72,9 +72,17 @@ export async function declareRestDayCore(
       })),
     );
 
-    for (const t of toMove) {
-      await tx.update(tasks).set({ status: "devredildi" }).where(eq(tasks.id, t.id));
-    }
+    // N ayrı UPDATE yerine tek toplu UPDATE (Bölüm 23.2) — her ayrı sorgu bir
+    // ağ round-trip'i demek; taşınan görev sayısı ne olursa olsun tek turda biter.
+    await tx
+      .update(tasks)
+      .set({ status: "devredildi" })
+      .where(
+        inArray(
+          tasks.id,
+          toMove.map((t) => t.id),
+        ),
+      );
   }
 }
 
@@ -95,10 +103,7 @@ export async function declareRestDay(
   }
 
   try {
-    const supabase = await createSupabaseServerClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
+    const user = await getAuthenticatedUser();
     if (!user) throw new Error("Oturum bulunamadı.");
 
     await withRlsDb(user.id, (tx) => declareRestDayCore(tx, user.id, parsed.data.programDayId));

@@ -28,13 +28,35 @@ async function getAuthenticatedUserId(): Promise<string> {
  */
 const updateSettingsSchema = z.object({
   examDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Geçerli bir tarih girin."),
-  targetNetTotal: z.coerce.number().min(0).max(120),
-  targetNets: z.record(z.string().uuid(), z.coerce.number().min(0).max(120)),
-  dailyReviewCap: z.coerce.number().int().min(10).max(100),
-  srDebtThreshold: z.coerce.number().int().min(0),
-  theme: z.enum(["dark", "light"]),
+  targetNetTotal: z.coerce
+    .number("Hedef net sayı olmalı.")
+    .min(0, "Hedef net 0'dan küçük olamaz.")
+    .max(120, "Hedef net 120'den büyük olamaz."),
+  targetNets: z.record(
+    z.string().uuid("Geçersiz ders kimliği."),
+    z.coerce
+      .number("Hedef net sayı olmalı.")
+      .min(0, "Hedef net 0'dan küçük olamaz.")
+      .max(120, "Hedef net 120'den büyük olamaz."),
+  ),
+  dailyReviewCap: z.coerce
+    .number("SR günlük tavanı sayı olmalı.")
+    .int("SR günlük tavanı tam sayı olmalı.")
+    .min(10, "SR günlük tavanı en az 10 olmalı.")
+    .max(100, "SR günlük tavanı en fazla 100 olabilir."),
+  srDebtThreshold: z.coerce
+    .number("SR borç eşiği sayı olmalı.")
+    .int("SR borç eşiği tam sayı olmalı.")
+    .min(0, "SR borç eşiği 0'dan küçük olamaz."),
+  theme: z.enum(["dark", "light"], { error: "Geçersiz tema." }),
   subjectWeights: z.array(
-    z.object({ subjectId: z.string().uuid(), examQuestionCount: z.coerce.number().int().min(1) }),
+    z.object({
+      subjectId: z.string().uuid("Geçersiz ders kimliği."),
+      examQuestionCount: z.coerce
+        .number("Sınav soru sayısı sayı olmalı.")
+        .int("Sınav soru sayısı tam sayı olmalı.")
+        .min(1, "Sınav soru sayısı en az 1 olmalı."),
+    }),
   ),
 });
 

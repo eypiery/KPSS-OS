@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm";
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { Providers } from "@/components/providers";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { getAuthenticatedUser } from "@/lib/supabase/server";
 import { withRlsDb } from "@/db/rls-client";
 import "./globals.css";
 
@@ -29,10 +29,7 @@ export const metadata: Metadata = {
  */
 async function getThemeClassName(): Promise<string> {
   try {
-    const supabase = await createSupabaseServerClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
+    const user = await getAuthenticatedUser();
     if (!user) return "dark";
 
     return await withRlsDb(user.id, async (tx) => {
