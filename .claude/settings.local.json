@@ -9,7 +9,8 @@
       "Bash(ls .claude)",
       "Bash(cat .claude/launch.json)",
       "Bash(supabase --version)",
-      "Bash(node -e ' *)"
+      "Bash(node -e ' *)",
+      "Bash(xargs -I{} echo {})"
     ]
   }
 }
