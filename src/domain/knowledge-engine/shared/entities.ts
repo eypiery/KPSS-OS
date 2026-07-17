@@ -48,16 +48,6 @@ import type { ValidationCategory, ValidationLevel } from "./validation-report";
 export type SemanticVersion = string;
 export type IsoTimestamp = Date;
 
-/**
- * IMPLEMENTATION BLOCKED (B-2, Technical Architecture "Implementation-Blocked
- * & Deferred Register"): bir Fact Node'un kanonik kaynağının somut yapısı
- * (bir `reference` bloğu mu, harici bir atıf kaydı mı, başka bir yapı mı)
- * dondurulmuş belge setinde tanımlı DEĞİLDİR (Content Spec §4.4/§4.5;
- * Block Types §6.7). Bu tip kasıtlı olarak opak bırakılmıştır; somut alanlar
- * B-2, Content Specification üzerinde bir RFC ile çözülmeden eklenemez.
- */
-export type CanonicalSourceRef = { readonly __blockedBy: "B-2" };
-
 /** Content Spec §18.5 — sahiplenilen içerik agregatlarının ortak sahiplik alanları */
 export interface OwnedContent {
   readonly unitOwnerId: UserId;
@@ -116,10 +106,18 @@ export interface GlossaryEntry {
 // Knowledge Graph — Fact Node — Content Spec §4.5, §6.4
 // ---------------------------------------------------------------------------
 
+/**
+ * Kanonik kaynak — `FactNode` üzerinde ALAN DEĞİLDİR (B-2 çözümü, Technical
+ * Architecture §2.1, §3.3 güncellemesi). Bir Fact Node'un kanonik kaynağı,
+ * o olguyu `cited_fact_nodes` ile atıf yapan bir `reference` bloğu
+ * (`source_identity` = ad + otorite + tarih, REF-01/REF-02; Block Types
+ * §6.7) ile temsil edilir; varlığı/geçerliliği `M-05` doğrulama kuralıyla
+ * güvence altına alınır. Yön kaynak→olgu'dur (reference bloğu tarafında),
+ * bu yüzden `FactNode` şeklinde saklı bir işaretçi gerekmez.
+ */
 export interface FactNode extends OwnedContent {
   readonly id: FactNodeId;
   readonly conceptId: ConceptId;
-  readonly canonicalSourceRef: CanonicalSourceRef;
   readonly volatilityTier: VolatilityTier;
   /** Türetilmiş işaretçi — gerçek kaynak `factNodeVersion` satırlarıdır (Architecture §3.4) */
   readonly latestPublishedVersion: SemanticVersion | null;
@@ -177,7 +175,16 @@ export interface BlockFactRef {
 // Learning Objective — Content Spec §5
 // ---------------------------------------------------------------------------
 
-export interface LearningObjective {
+/**
+ * Full Red Team Finding 8: Architecture §3.1'in kendi metni sahiplenilen
+ * içerik agregatlarını "Fact Node, Concept, Block, Page, Learning
+ * Objective" olarak beşli sayar (bkz. `db/schema/knowledge-engine/
+ * common.ts` ve `learning-objective.ts`nin aynı metni birebir alıntılayan
+ * yorumları) — DB şeması bunu doğru uygular (`keOwnedColumns()`), ama bu
+ * domain tipi `OwnedContent`'i EKSİK transcribe etmişti (`Concept`/`Block`/
+ * `Page` hepsi `extends OwnedContent`, bu tek başınaydı). Düzeltildi.
+ */
+export interface LearningObjective extends OwnedContent {
   readonly id: LearningObjectiveId;
   readonly actionVerb: string;
   readonly conceptId: ConceptId;

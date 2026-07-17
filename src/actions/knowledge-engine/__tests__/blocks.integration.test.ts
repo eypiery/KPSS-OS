@@ -1,0 +1,109 @@
+import { randomUUID } from "node:crypto";
+import { inArray } from "drizzle-orm";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { db } from "@/db/client";
+import { block, blockVersion } from "@/db/schema";
+import { keDbAvailable, skipMessage } from "@/repositories/knowledge-engine/drizzle/__tests__/ke-test-db";
+import { createBlockCore, createBlockVersionCore, submitBlockForReviewCore } from "../blocks.core";
+
+describe("actions/knowledge-engine/blocks (Architecture §7 'blocks.*')", () => {
+  let dbAvailable = false;
+  const createdBlockIds: string[] = [];
+
+  beforeEach(async () => {
+    dbAvailable = await keDbAvailable();
+  });
+
+  afterEach(async () => {
+    if (!dbAvailable || createdBlockIds.length === 0) return;
+    // Full Red Team Finding 7: `block_version.block_id` artık `restrict`
+    // (önceden `cascade`) — sürüm önce silinmezse üst satırın silinmesi reddedilir.
+    await db.delete(blockVersion).where(inArray(blockVersion.blockId, createdBlockIds));
+    await db.delete(block).where(inArray(block.id, createdBlockIds));
+    createdBlockIds.length = 0;
+  });
+
+  it("Zod: geçersiz plane reddedilir", async () => {
+    await expect(
+      createBlockCore({
+        type: "definition",
+        plane: "invalid" as never,
+        subject: "matematik",
+        status: "draft",
+        scope: "tr-9",
+        supportsRef: null,
+        unitOwnerId: randomUUID(),
+        domainOwnerId: randomUUID(),
+        actingAs: "author",
+      }),
+    ).rejects.toThrow();
+  });
+
+  it("Zod: geçersiz rol reddedilir", async () => {
+    await expect(
+      createBlockCore({
+        type: "definition",
+        plane: "knowledge",
+        subject: "matematik",
+        status: "draft",
+        scope: "tr-9",
+        supportsRef: null,
+        unitOwnerId: randomUUID(),
+        domainOwnerId: randomUUID(),
+        actingAs: "hacker_role" as never,
+      }),
+    ).rejects.toThrow();
+  });
+
+  it("gerçek DB: yeni Block oluşturur (dedup kapısı NoopDuplicateChecker ile geçer)", async () => {
+    if (!dbAvailable) return skipMessage("blocks action — DB yok");
+    const result = await createBlockCore({
+      type: "definition",
+      plane: "knowledge",
+      subject: "matematik",
+      status: "draft",
+      scope: "tr-9",
+      supportsRef: null,
+      unitOwnerId: randomUUID(),
+      domainOwnerId: randomUUID(),
+      actingAs: "author",
+    });
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      createdBlockIds.push(result.value.id);
+      expect(result.value.type).toBe("definition");
+    }
+  });
+
+  it("gerçek DB: Block sürümü oluşturur", async () => {
+    if (!dbAvailable) return skipMessage("blocks action — DB yok");
+    const created = await createBlockCore({
+      type: "definition",
+      plane: "knowledge",
+      subject: "matematik",
+      status: "draft",
+      scope: "tr-9",
+      supportsRef: null,
+      unitOwnerId: randomUUID(),
+      domainOwnerId: randomUUID(),
+      actingAs: "author",
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    createdBlockIds.push(created.value.id);
+
+    const version = await createBlockVersionCore({
+      blockId: created.value.id,
+      version: "1.0.0",
+      body: { text: "Test tanım." },
+      actingAs: "author",
+    });
+    expect(version.version).toBe("1.0.0");
+  });
+
+  it("submit-for-review: geçiş geçerli ama kalıcılık IMPLEMENTATION BLOCKED (Sprint 3 boşluğu, gizlenmez)", async () => {
+    await expect(submitBlockForReviewCore({ blockId: randomUUID(), actingAs: "author" })).rejects.toThrow(
+      /IMPLEMENTATION BLOCKED/,
+    );
+  });
+});

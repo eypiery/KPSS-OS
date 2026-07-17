@@ -1,0 +1,1 @@
+ALTER TABLE "page_block" DROP CONSTRAINT IF EXISTS "page_block_page_id_position_key";

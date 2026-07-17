@@ -1,0 +1,201 @@
+import { BlockId, ConceptId, FactNodeId, PageId } from "@/domain/knowledge-engine/shared/ids";
+import type { ValidationEngine, ValidationPhase, ValidationRegistry } from "@/domain/knowledge-engine/validation/types";
+import type { ValidationRunResult } from "@/domain/knowledge-engine/shared/validation-report";
+import type { BlockSnapshot, PageSnapshot, ValidationSnapshot } from "@/domain/knowledge-engine/validation/snapshot";
+import type { ValidationService } from "../validation.service";
+import type { ConceptRepository } from "@/repositories/knowledge-engine/concept.repository";
+import type { FactNodeRepository } from "@/repositories/knowledge-engine/fact-node.repository";
+import type { BlockRepository } from "@/repositories/knowledge-engine/block.repository";
+import type { PageRepository } from "@/repositories/knowledge-engine/page.repository";
+import type { EdgeRepository } from "@/repositories/knowledge-engine/edge.repository";
+import type { ValidationResultRepository } from "@/repositories/knowledge-engine/validation-result.repository";
+import type { Logger } from "@/lib/knowledge-engine/logger";
+import { parseEntityRef } from "./entity-ref";
+
+/**
+ * `DrizzleValidationService` — `ValidationService`in (Sprint 0, frozen)
+ * gerçeklemesi. Çağrı noktasını kurar: entity'yi `ValidationSnapshot`
+ * biçiminde TOPLAR (assemble), saf `ValidationEngine.run`ı çağırır, sonucu
+ * kalıcı kılar. `engine`/`registry` constructor'dan enjekte edilir.
+ */
+export class DrizzleValidationService implements ValidationService {
+  constructor(
+    private readonly engine: ValidationEngine,
+    private readonly registry: ValidationRegistry,
+    private readonly conceptRepo: ConceptRepository,
+    private readonly factNodeRepo: FactNodeRepository,
+    private readonly blockRepo: BlockRepository,
+    private readonly pageRepo: PageRepository,
+    private readonly edgeRepo: EdgeRepository,
+    private readonly validationResultRepo: ValidationResultRepository,
+    private readonly logger: Logger,
+  ) {}
+
+  async runForPhase(entityRef: string, phase: ValidationPhase): Promise<ValidationRunResult> {
+    const parsed = parseEntityRef(entityRef);
+    const entityData = await this.loadSnapshot(parsed.table, parsed.id);
+    if (entityData === null) {
+      throw new Error(`ValidationService.runForPhase: "${entityRef}" bulunamadı.`);
+    }
+
+    // Full Red Team Finding 3: `engine.run` (ör. eksik RuleFn — IMPLEMENTATION
+    // BLOCKED, bkz. `RuleExecutor.runLevel`) reddettiğinde önceden HİÇBİR log
+    // kaydı üretilmiyordu — hata sessizce üst katmana sızıyordu. Motor
+    // kasıtlı olarak fırlatmaya devam eder (uydurma bir "geçti" sonucu asla
+    // üretilmez — bu motorun temel tasarımıdır); burada değişen yalnızca
+    // ÜRETİM GÖZLEMLENEBİLİRLİĞİ'dir, davranış/sözleşme AYNI kalır.
+    let result: ValidationRunResult;
+    try {
+      result = this.engine.run({ entityRef, entityData }, phase, this.registry);
+    } catch (error) {
+      this.logger.error("validation motoru reddetti (engine.run fırlattı)", {
+        entityRef,
+        phase,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      throw error;
+    }
+    this.logger.info("validation çalıştırıldı", { entityRef, phase, kind: result.kind });
+
+    // `persist` artık GERÇEKTEN yazar — eski Sprint 2 blocker'ı (`version`
+    // NOT NULL) migration 0012 ile kök nedenden çözüldü (bkz.
+    // `DrizzleValidationResultRepository.persist`). Finding 3'ün gözlemlenebilirlik
+    // sarmalayıcısı korunur: persist BAŞKA bir nedenle reddederse loglanıp
+    // aynen fırlatılır.
+    try {
+      await this.validationResultRepo.persist(entityRef, result);
+    } catch (error) {
+      this.logger.error("validation sonucu kalıcı kılınamadı (persist fırlattı)", {
+        entityRef,
+        phase,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      throw error;
+    }
+    return result;
+  }
+
+  /**
+   * Full Red Team / Final Audit Finding 2 — snapshot assembly.
+   *
+   * Önceden bu metot HAM entity (`Block`/`Concept`/... — `kind` alanı YOK)
+   * döndürüyordu; kural fonksiyonları ise `ValidationSnapshot` (ayırt edici
+   * `kind` + join'lerle zenginleştirilmiş) bekler, `asSnapshot()` ham entity
+   * için `null` dönüyor ve TÜM snapshot-bağımlı kurallar yapısal/vacuous
+   * PASS veriyordu. Bu metot artık gerçek snapshot'ı MEVCUT frozen repository
+   * metotlarıyla TOPLAR (yeni repository/arayüz YOK); yalnızca genuine
+   * biçimde erişilemeyen alanlar dürüstçe boş/türetilmiş bırakılır (aşağıda
+   * her biri gerekçelendirilir — uydurma değer YAZILMAZ).
+   *
+   * Kaynak sözleşmesi (snapshot.ts): "Snapshot'ı DOLDURMAK... çağıranın
+   * işidir" — bu metot tam olarak o çağırandır.
+   */
+  private async loadSnapshot(table: string, id: string): Promise<ValidationSnapshot | null> {
+    switch (table) {
+      case "concept": {
+        const concept = await this.conceptRepo.findById(ConceptId(id));
+        return concept === null ? null : { kind: "concept", concept };
+      }
+      case "fact_node": {
+        const factNodeId = FactNodeId(id);
+        const factNode = await this.factNodeRepo.findById(factNodeId);
+        if (factNode === null) return null;
+        const versions = await this.factNodeRepo.listVersions(factNodeId);
+        return { kind: "fact_node", factNode, version: versions.at(-1) ?? null };
+      }
+      case "block":
+        return this.assembleBlockSnapshot(id);
+      case "page":
+        return this.assemblePageSnapshot(id);
+      case "learning_objective":
+        // Sprint 0'ın 10 frozen repository'si arasında LearningObjectiveRepository YOKTUR.
+        throw new Error(
+          "ValidationService.runForPhase: learning_objective doğrulaması IMPLEMENTATION BLOCKED — " +
+            "frozen repository setinde LearningObjectiveRepository yok (bkz. Sprint 3 teslim raporu §7).",
+        );
+      default:
+        throw new Error(`ValidationService.runForPhase: tanınmayan tablo "${table}".`);
+    }
+  }
+
+  private async assembleBlockSnapshot(id: string): Promise<BlockSnapshot | null> {
+    const blockId = BlockId(id);
+    const block = await this.blockRepo.findById(blockId);
+    if (block === null) return null;
+
+    const [learningObjectives, concepts, factRefs, outgoingEdges, incomingEdges, version, supportsRefTarget] =
+      await Promise.all([
+        this.blockRepo.listLearningObjectives(blockId),
+        this.blockRepo.listConcepts(blockId),
+        this.blockRepo.listFactRefs(blockId),
+        this.edgeRepo.outgoing(id),
+        this.edgeRepo.incoming(id),
+        block.latestPublishedVersion === null
+          ? Promise.resolve(null)
+          : this.blockRepo.findVersion(blockId, block.latestPublishedVersion),
+        block.supportsRef === null ? Promise.resolve(null) : this.blockRepo.findById(block.supportsRef),
+      ]);
+
+    return {
+      kind: "block",
+      block,
+      version,
+      // `bodyText`/`stepCount`: `block_version.body` SERBEST JSON'dur (Content
+      // Spec §1.4 — biçim implementasyona bırakılmıştır) ve kod tabanında
+      // hiçbir metin-çıkarım konvansiyonu TANIMLI DEĞİLDİR (grep ile
+      // doğrulandı). Bir alan (ör. `body.text`) seçmek, hiçbir frozen belgenin
+      // tanımlamadığı bir konvansiyon UYDURMAK olurdu; bu yüzden metin çıkarımı
+      // bilinçli olarak yapılmaz. `null` = "metin çıkarılmadı" — metin-bağımlı
+      // editoryal kurallar (P-02/04, EG·F1-9) bu durumda passthrough eder
+      // (fixtures da varsayılan olarak `null` taşır). AYRI, açık, veri-modeli
+      // kararı gerektiren bir kalem; burada uydurulmaz.
+      bodyText: null,
+      stepCount: null,
+      learningObjectiveIds: learningObjectives.map((l) => String(l.learningObjectiveId)),
+      conceptIds: concepts.map((c) => String(c.conceptId)),
+      factRefs: factRefs.map((f) => ({ factNodeId: String(f.factNodeId), resolutionMode: f.resolutionMode })),
+      supportsRefTargetStatus: supportsRefTarget?.status ?? null,
+      outgoingEdges,
+      incomingEdges,
+      // `isAiGenerated`: sistemde AI-ÜRETİM YOLU YOKTUR — `AiAuthoringService`
+      // wiring'e KASITLI olarak bağlanmamıştır, `ConstrainedTransformer`ın
+      // somut implementasyonu yoktur (Sprint 6/7). Dolayısıyla hiçbir Block bu
+      // sistem üzerinden AI-üretimi OLAMAZ; `false` uydurma bir değer DEĞİL,
+      // sistemin mimarisinden TÜRETİLEN kesin bir olgudur (S-04'ün PK garantisi,
+      // M-04/M-05'in FK garantisiyle AYNI ilke — "türetilmiş doğru", tahmin
+      // değil). AI yolu açıldığı gün bir provenance kolonu zorunlu olur (ayrı
+      // karar; o güne dek `false` değişmez biçimde doğrudur).
+      isAiGenerated: false,
+    };
+  }
+
+  private async assemblePageSnapshot(id: string): Promise<PageSnapshot | null> {
+    const pageId = PageId(id);
+    const page = await this.pageRepo.findById(pageId);
+    if (page === null) return null;
+
+    const blocks = await this.pageRepo.listBlocks(pageId);
+
+    const [blockRows, contradictsEdgeLists] = await Promise.all([
+      Promise.all(blocks.map((b) => this.blockRepo.findById(b.blockId))),
+      // Her page bloğunun `contradicts` çıkan kenarları — iki ucu da bu
+      // page'de olan bir çift M-03 çakışmasıdır (mRule03 bunu `blockIds`e
+      // karşı denetler). Kenarlar ham blok-uuid saklar; PageBlock.blockId de
+      // aynı biçimdedir (`String(...)`), bu yüzden eşleşir.
+      Promise.all(blocks.map((b) => this.edgeRepo.outgoing(String(b.blockId), "contradicts"))),
+    ]);
+
+    const blockStatuses = new Map<string, string>();
+    blocks.forEach((b, i) => {
+      const row = blockRows[i];
+      if (row !== null) blockStatuses.set(String(b.blockId), row.status);
+    });
+
+    const contradictsPairs = new Set<string>();
+    for (const edges of contradictsEdgeLists) {
+      for (const e of edges) contradictsPairs.add(`${e.fromId}::${e.toId}`);
+    }
+
+    return { kind: "page", page, blocks, blockStatuses, contradictsPairs };
+  }
+}

@@ -128,7 +128,7 @@ Every business concept below is mapped to technical entities **without changing 
 | Repository | `FactNodeRepository` — persistence only |
 | Service | `FactNodeService` — create/version, owner assignment, volatility-tier assignment (§19.5) |
 | Validation | Domain rules `M-06` (fact → node, no inline copy), `M-07` (PINNED refs), §5.9 Canonical-Fact-vs-Contextual-Data classification |
-| Meaning preserved | A Fact Node remains the single canonical record of one verifiable fact (SSoT). It carries exactly one Concept binding, one canonical source, its own identity + version + owner. Blocks **reference** it; they never rewrite it. |
+| Meaning preserved | A Fact Node remains the single canonical record of one verifiable fact (SSoT). It carries exactly one Concept binding, its own identity + version + owner. Its **canonical source is not a `fact_node` column**: it is represented by a `reference` block (`source_identity` = name + authority + date, `REF-01`) that cites the fact via `cited_fact_nodes` (`REF-02`, Block Types §6.7), and its presence/validity is enforced by validation rule `M-05` — not by a stored pointer on the Fact Node. Blocks **reference** it; they never rewrite it. |
 
 ### 2.2 Concept + Concept Registry — `Content Spec §7, §7.5`
 
@@ -266,7 +266,7 @@ Primary keys are `uuid`. Foreign keys use `references(...)` with explicit `onDel
 | Table | Key columns | Constraints / indexes | Frozen source |
 |-------|-------------|------------------------|---------------|
 | `concept` | `id` (= immutable concept_id), `canonical_name`, `short_definition` (≤2 sentences), `subject`, `lifecycle_status`, owner cols (no `scope` — locale-neutral) | unique(`canonical_name`, `subject`); index(`subject`) | Content Spec §7.3; locale-neutral §21.4 |
-| `concept_alias` | `concept_id`→concept, `alias` (registry search alias — the scoped surface form lives in `glossary_entry`) | unique(`alias`, `subject`); alias ≠ canonical (§7.5 A6) | Content Spec §7.4, §7.5 |
+| `concept_alias` | `concept_id`→concept, `alias` (registry search alias — the scoped surface form lives in `glossary_entry`) | unique(`concept_id`, `alias`); subject-scoped surface-form uniqueness is enforced by `glossary_entry` (`unique(surface_term, scope, subject_context)`), per this row's note; alias ≠ canonical (§7.5 A6, validation-layer) | Content Spec §7.4, §7.5 |
 | `concept_lifecycle_event` | `concept_id`, `op`, `payload`, `actor`, `reason`, `created_at` | append-only; index(`concept_id`) | Content Spec §7.5, §13.2 |
 | `concept_redirect` | `from_concept_id`, `to_concept_id` | check acyclic + single-hop (`M-09`); unique(`from_concept_id`) | Content Spec §7.5 |
 
@@ -274,7 +274,7 @@ Primary keys are `uuid`. Foreign keys use `references(...)` with explicit `onDel
 
 | Table | Key columns | Constraints / indexes | Frozen source |
 |-------|-------------|------------------------|---------------|
-| `fact_node` | `id`, `concept_id`→concept, `canonical_source_ref`, `volatility_tier`, `latest_published_version` (derived pointer, §3.4), owner cols (no `scope` — locale-neutral) | index(`concept_id`); index(`volatility_tier`) | Content Spec §4.5, §19.5, §21.4 |
+| `fact_node` | `id`, `concept_id`→concept, `volatility_tier`, `latest_published_version` (derived pointer, §3.4), owner cols (no `scope` — locale-neutral) | index(`concept_id`); index(`volatility_tier`) | Content Spec §4.5, §19.5, §21.4 |
 | `fact_node_version` | `fact_node_id`, `version` (semver), `canonical_value`, `created_at` | unique(`fact_node_id`,`version`); immutable | Content Spec §9.3, §19.2 |
 | `block` | `id`, `type`, `plane`, `subject`, `status`, `scope`, `latest_published_version` (derived pointer), `supports_ref` (nullable), owner cols | check(`type` in registry) `S-02`; index(`type`), index(`status`), index(`subject`,`status`) | Content Spec §8.4, §21.4; Block Types §3, §5.10 |
 | `block_version` | `block_id`, `version` (semver), `body`, `created_at` | unique(`block_id`,`version`); immutable | Content Spec §9.3, §19.2 |

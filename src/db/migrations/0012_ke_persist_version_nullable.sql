@@ -1,0 +1,1 @@
+ALTER TABLE "validation_result" ALTER COLUMN "version" DROP NOT NULL;

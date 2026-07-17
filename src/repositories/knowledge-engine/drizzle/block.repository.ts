@@ -1,0 +1,167 @@
+import { and, eq } from "drizzle-orm";
+import { block, blockConcept, blockFactRef, blockLearningObjective, blockVersion } from "@/db/schema";
+import { BlockId, ConceptId, FactNodeId, LearningObjectiveId, UserId } from "@/domain/knowledge-engine/shared/ids";
+import type {
+  Block,
+  BlockConcept,
+  BlockFactRef,
+  BlockLearningObjective,
+  BlockVersion,
+  SemanticVersion,
+} from "@/domain/knowledge-engine/shared/entities";
+import type { KeStatus, KeSubject } from "@/domain/knowledge-engine/shared/enums";
+import type { BlockRepository } from "../block.repository";
+import type { KeTransaction } from "../transaction";
+import { resolveExecutor } from "./executor";
+
+type BlockRow = typeof block.$inferSelect;
+type BlockVersionRow = typeof blockVersion.$inferSelect;
+type BlockLearningObjectiveRow = typeof blockLearningObjective.$inferSelect;
+type BlockConceptRow = typeof blockConcept.$inferSelect;
+type BlockFactRefRow = typeof blockFactRef.$inferSelect;
+
+function toDomain(row: BlockRow): Block {
+  return {
+    id: BlockId(row.id),
+    type: row.type,
+    plane: row.plane,
+    subject: row.subject,
+    status: row.status,
+    scope: row.scope,
+    latestPublishedVersion: row.latestPublishedVersion,
+    supportsRef: row.supportsRef ? BlockId(row.supportsRef) : null,
+    unitOwnerId: UserId(row.unitOwnerId),
+    domainOwnerId: UserId(row.domainOwnerId),
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  };
+}
+
+function toVersionDomain(row: BlockVersionRow): BlockVersion {
+  return { blockId: BlockId(row.blockId), version: row.version, body: row.body, createdAt: row.createdAt };
+}
+
+function toLearningObjectiveLinkDomain(row: BlockLearningObjectiveRow): BlockLearningObjective {
+  return { blockId: BlockId(row.blockId), learningObjectiveId: LearningObjectiveId(row.learningObjectiveId) };
+}
+
+function toConceptLinkDomain(row: BlockConceptRow): BlockConcept {
+  return { blockId: BlockId(row.blockId), conceptId: ConceptId(row.conceptId) };
+}
+
+function toFactRefLinkDomain(row: BlockFactRefRow): BlockFactRef {
+  return { blockId: BlockId(row.blockId), factNodeId: FactNodeId(row.factNodeId), resolutionMode: row.resolutionMode };
+}
+
+/**
+ * `DrizzleBlockRepository` — `BlockRepository`in (Sprint 0, frozen)
+ * Drizzle/PostgreSQL gerçeklemesi. Bloğu doğrulamaz (Validation Engine'in
+ * işidir, §8); yalnızca persistence.
+ */
+export class DrizzleBlockRepository implements BlockRepository {
+  async findById(id: BlockId, tx?: KeTransaction): Promise<Block | null> {
+    const executor = resolveExecutor(tx);
+    const rows = await executor.select().from(block).where(eq(block.id, id)).limit(1);
+    return rows[0] ? toDomain(rows[0]) : null;
+  }
+
+  /** `block_type_idx` + `block_status_idx` (Sprint 1) tarafından desteklenir. */
+  async findByTypeAndStatus(type: string, status: KeStatus, tx?: KeTransaction): Promise<readonly Block[]> {
+    const executor = resolveExecutor(tx);
+    const rows = await executor
+      .select()
+      .from(block)
+      .where(and(eq(block.type, type), eq(block.status, status)));
+    return rows.map(toDomain);
+  }
+
+  /** Bileşik `block_subject_status_idx(subject, status)` (Sprint 1) tarafından desteklenir. */
+  async findBySubjectAndStatus(subject: KeSubject, status: KeStatus, tx?: KeTransaction): Promise<readonly Block[]> {
+    const executor = resolveExecutor(tx);
+    const rows = await executor
+      .select()
+      .from(block)
+      .where(and(eq(block.subject, subject), eq(block.status, status)));
+    return rows.map(toDomain);
+  }
+
+  async findVersion(id: BlockId, version: SemanticVersion, tx?: KeTransaction): Promise<BlockVersion | null> {
+    const executor = resolveExecutor(tx);
+    const rows = await executor
+      .select()
+      .from(blockVersion)
+      .where(and(eq(blockVersion.blockId, id), eq(blockVersion.version, version)))
+      .limit(1);
+    return rows[0] ? toVersionDomain(rows[0]) : null;
+  }
+
+  async listLearningObjectives(id: BlockId, tx?: KeTransaction): Promise<readonly BlockLearningObjective[]> {
+    const executor = resolveExecutor(tx);
+    const rows = await executor
+      .select()
+      .from(blockLearningObjective)
+      .where(eq(blockLearningObjective.blockId, id));
+    return rows.map(toLearningObjectiveLinkDomain);
+  }
+
+  async listConcepts(id: BlockId, tx?: KeTransaction): Promise<readonly BlockConcept[]> {
+    const executor = resolveExecutor(tx);
+    const rows = await executor.select().from(blockConcept).where(eq(blockConcept.blockId, id));
+    return rows.map(toConceptLinkDomain);
+  }
+
+  /** `block_fact_ref_fact_node_id_idx` yalnızca fan-out yönünde (fact_node_id) yardımcı olur; burada `block_id` ile sorgulanır (PK'nin ilk kolonu). */
+  async listFactRefs(id: BlockId, tx?: KeTransaction): Promise<readonly BlockFactRef[]> {
+    const executor = resolveExecutor(tx);
+    const rows = await executor.select().from(blockFactRef).where(eq(blockFactRef.blockId, id));
+    return rows.map(toFactRefLinkDomain);
+  }
+
+  async insert(entity: Block, tx?: KeTransaction): Promise<void> {
+    const executor = resolveExecutor(tx);
+    await executor.insert(block).values({
+      id: entity.id,
+      unitOwnerId: entity.unitOwnerId,
+      domainOwnerId: entity.domainOwnerId,
+      createdAt: entity.createdAt,
+      updatedAt: entity.updatedAt,
+      type: entity.type,
+      plane: entity.plane,
+      subject: entity.subject,
+      status: entity.status,
+      scope: entity.scope,
+      latestPublishedVersion: entity.latestPublishedVersion,
+      supportsRef: entity.supportsRef,
+    });
+  }
+
+  /** Immutable — `block_version` satırları asla güncellenmez/silinmez (Content Spec §9.3, §19.2); yalnızca INSERT. */
+  async insertVersion(version: BlockVersion, tx?: KeTransaction): Promise<void> {
+    const executor = resolveExecutor(tx);
+    await executor.insert(blockVersion).values({
+      blockId: version.blockId,
+      version: version.version,
+      body: version.body,
+      createdAt: version.createdAt,
+    });
+  }
+
+  async linkLearningObjective(link: BlockLearningObjective, tx?: KeTransaction): Promise<void> {
+    const executor = resolveExecutor(tx);
+    await executor
+      .insert(blockLearningObjective)
+      .values({ blockId: link.blockId, learningObjectiveId: link.learningObjectiveId });
+  }
+
+  async linkConcept(link: BlockConcept, tx?: KeTransaction): Promise<void> {
+    const executor = resolveExecutor(tx);
+    await executor.insert(blockConcept).values({ blockId: link.blockId, conceptId: link.conceptId });
+  }
+
+  async linkFactRef(link: BlockFactRef, tx?: KeTransaction): Promise<void> {
+    const executor = resolveExecutor(tx);
+    await executor
+      .insert(blockFactRef)
+      .values({ blockId: link.blockId, factNodeId: link.factNodeId, resolutionMode: link.resolutionMode });
+  }
+}

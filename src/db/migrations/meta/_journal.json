@@ -64,6 +64,41 @@
       "when": 1783785602000,
       "tag": "0008_storage_wrong_answer_photos",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1783785603000,
+      "tag": "0009_knowledge_engine_schema",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1784038318921,
+      "tag": "0010_ke_finding7_version_fk_restrict",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1784040789216,
+      "tag": "0011_ke_finding14_drop_redundant_page_block_unique",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1784214082914,
+      "tag": "0012_ke_persist_version_nullable",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1784233350971,
+      "tag": "0013_ke_finding1_validation_result_seq",
+      "breakpoints": true
     }
   ]
 }

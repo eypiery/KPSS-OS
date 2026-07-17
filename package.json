@@ -13,6 +13,7 @@
     "db:seed": "tsx src/db/seed/index.ts",
     "db:build-program": "tsx src/db/seed/build-master-program.ts",
     "db:seed:program": "tsx src/db/seed/program.ts",
+    "db:seed:validation-registry": "tsx src/db/seed/knowledge-engine/validation-registry.seed.ts",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test"
