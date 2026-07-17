@@ -14,3 +14,5 @@ export * from "./exam-subject-results";
 export * from "./exam-topic-results";
 export * from "./insights";
 export * from "./daily-metrics";
+export * from "./workbook-cards";
+export * from "./knowledge-engine";
