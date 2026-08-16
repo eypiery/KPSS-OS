@@ -57,14 +57,16 @@ export async function getDerslerData(): Promise<DersCard[]> {
       withRlsDb(userId, (tx) =>
         tx.execute<{ id: string; name: string; color: string }>(sql`
           select id as "id", name as "name", color as "color" from subjects
-          where user_id = ${userId} order by sort_order
+          order by sort_order
         `),
       ),
       withRlsDb(userId, (tx) =>
         tx.execute<{ subjectId: string; total: number; completed: number }>(sql`
-          select subject_id as "subjectId", count(*)::int as "total",
-                 count(*) filter (where is_completed)::int as "completed"
-          from topics where user_id = ${userId} group by subject_id
+          select t.subject_id as "subjectId", count(*)::int as "total",
+                 count(*) filter (where coalesce(utp.is_completed, false))::int as "completed"
+          from topics t
+          left join user_topic_progress utp on utp.topic_id = t.id and utp.user_id = ${userId}
+          group by t.subject_id
         `),
       ),
       withRlsDb(userId, (tx) =>
@@ -91,8 +93,11 @@ export async function getDerslerData(): Promise<DersCard[]> {
       ),
       withRlsDb(userId, (tx) =>
         tx.execute<{ subjectId: string; name: string; masteryScore: number }>(sql`
-          select subject_id as "subjectId", name as "name", mastery_score as "masteryScore"
-          from topics where user_id = ${userId} order by mastery_score asc
+          select t.subject_id as "subjectId", t.name as "name",
+                 coalesce(utp.mastery_score, 0) as "masteryScore"
+          from topics t
+          left join user_topic_progress utp on utp.topic_id = t.id and utp.user_id = ${userId}
+          order by coalesce(utp.mastery_score, 0) asc
         `),
       ),
       withRlsDb(userId, (tx) =>

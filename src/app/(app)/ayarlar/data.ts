@@ -38,9 +38,13 @@ export async function getAyarlarData(): Promise<AyarlarData | null> {
         from settings where user_id = ${userId}
       `);
 
+      // P1-B: `subjects` global katalog — `exam_question_count` artık
+      // gerçek KPSS sınav yapısının canonical metadata'sıdır, kullanıcı
+      // başına düzenlenemez (Phase1_Multiuser_Migration_Plan.md §6, "Subject
+      // Settings" kararı). Burada yalnızca bilgi amaçlı okunur.
       const subjectRows = await tx.execute<SubjectWeightRow>(sql`
         select id as "id", name as "name", exam_question_count as "examQuestionCount"
-        from subjects where user_id = ${userId} order by sort_order
+        from subjects order by sort_order
       `);
 
       const targetNets: Record<string, number> = {};

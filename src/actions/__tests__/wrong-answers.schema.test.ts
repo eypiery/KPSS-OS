@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { createWrongAnswerSchema, updateWrongAnswerSchema } from "../wrong-answers.schema";
+import { createWrongAnswerSchema, updateWrongAnswerSchema } from "@/application/wrong-answers.schema";
 
 /**
  * Bölüm 6.8 (S2-B birim testleri, DB'siz): Yanlış Defteri giriş doğrulaması.

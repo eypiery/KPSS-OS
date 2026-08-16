@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/db/client";
 import { withRlsDb } from "@/db/rls-client";
-import { subjects, topics, workbookCards } from "@/db/schema";
-import { skipMessage, tryConnect } from "./test-db";
+import { workbookCards } from "@/db/schema";
+import { pickTopicFixtures, skipMessage, tryConnect } from "./test-db";
 
 /**
  * Implementation Plan S1 (Kalıcılık Temeli): `workbook_cards` şeması,
@@ -16,38 +16,18 @@ import { skipMessage, tryConnect } from "./test-db";
 const ownerId = randomUUID();
 const strangerId = randomUUID();
 let dbAvailable = false;
-let subjectId: string;
 let topicId: string;
 
 beforeEach(async () => {
   dbAvailable = (await tryConnect()) !== null;
   if (!dbAvailable) return;
 
-  const [subject] = await db
-    .insert(subjects)
-    .values({
-      userId: ownerId,
-      name: `Test Ders ${randomUUID()}`,
-      category: "gy",
-      examQuestionCount: 30,
-      color: "blue",
-      sortOrder: 1,
-    })
-    .returning({ id: subjects.id });
-  subjectId = subject.id;
-
-  const [topic] = await db
-    .insert(topics)
-    .values({ userId: ownerId, subjectId, name: `Test Konu ${randomUUID()}`, sortOrder: 1 })
-    .returning({ id: topics.id });
-  topicId = topic.id;
+  [{ id: topicId }] = await pickTopicFixtures(1);
 });
 
 afterEach(async () => {
   if (!dbAvailable) return;
   await db.delete(workbookCards).where(eq(workbookCards.userId, ownerId));
-  await db.delete(topics).where(eq(topics.userId, ownerId));
-  await db.delete(subjects).where(eq(subjects.userId, ownerId));
 });
 
 describe("workbook_cards — temel yazma/okuma", () => {
@@ -76,7 +56,12 @@ describe("workbook_cards — temel yazma/okuma", () => {
     await db.insert(workbookCards).values({ userId: ownerId, topicId, questionFace: "S1", answerFace: "C1" });
     await db.insert(workbookCards).values({ userId: ownerId, topicId, questionFace: "S2", answerFace: "C2" });
 
-    const rows = await db.select().from(workbookCards).where(eq(workbookCards.topicId, topicId));
+    // P1-B: topics artık global katalog — `topicId` başka test dosyalarıyla
+    // paylaşılabilir; sayım her zaman `userId` ile birlikte daraltılmalı.
+    const rows = await db
+      .select()
+      .from(workbookCards)
+      .where(and(eq(workbookCards.topicId, topicId), eq(workbookCards.userId, ownerId)));
     expect(rows).toHaveLength(2);
   });
 });
@@ -194,7 +179,12 @@ describe("workbook_cards — RLS owner_all politikası", () => {
       ),
     ).rejects.toThrow();
 
-    const rows = await db.select().from(workbookCards).where(eq(workbookCards.topicId, topicId));
+    // P1-B: topics artık global katalog — `topicId` başka test dosyalarıyla
+    // paylaşılabilir; sayım her zaman `userId` ile birlikte daraltılmalı.
+    const rows = await db
+      .select()
+      .from(workbookCards)
+      .where(and(eq(workbookCards.topicId, topicId), eq(workbookCards.userId, ownerId)));
     expect(rows).toHaveLength(0);
   });
 
@@ -208,7 +198,12 @@ describe("workbook_cards — RLS owner_all politikası", () => {
       tx.insert(workbookCards).values({ userId: ownerId, topicId, questionFace: "Soru", answerFace: "Cevap" }),
     );
 
-    const rows = await db.select().from(workbookCards).where(eq(workbookCards.topicId, topicId));
+    // P1-B: topics artık global katalog — `topicId` başka test dosyalarıyla
+    // paylaşılabilir; sayım her zaman `userId` ile birlikte daraltılmalı.
+    const rows = await db
+      .select()
+      .from(workbookCards)
+      .where(and(eq(workbookCards.topicId, topicId), eq(workbookCards.userId, ownerId)));
     expect(rows).toHaveLength(1);
   });
 
@@ -268,19 +263,12 @@ describe("workbook_cards — AP-1 performans (Tech Arch §15 — indeks kullanı
       return;
     }
 
-    // Planlayıcının seq scan yerine indeksi seçmesi için gerçekçi bir hacim tohumla.
-    const extraTopics = await db
-      .insert(topics)
-      .values(
-        Array.from({ length: 60 }, (_, i) => ({
-          userId: ownerId,
-          subjectId,
-          name: `AP-1 Konu ${i} ${randomUUID()}`,
-          sortOrder: i + 2,
-        })),
-      )
-      .returning({ id: topics.id });
-    const allTopicIds = [topicId, ...extraTopics.map((t) => t.id)];
+    // Planlayıcının seq scan yerine indeksi seçmesi için gerçekçi bir hacim
+    // tohumla. P1-B: `topics` global katalog — 60 sahte konu INSERT ETMEK
+    // yerine (bu paylaşılan kataloğu kirletirdi), global kataloğun kendi
+    // gerçek konularından 61 tanesi kullanılır (104 konu mevcut, yeterli).
+    const realTopics = await pickTopicFixtures(61);
+    const allTopicIds = realTopics.map((t) => t.id);
 
     await db.insert(workbookCards).values(
       allTopicIds.flatMap((tId) =>

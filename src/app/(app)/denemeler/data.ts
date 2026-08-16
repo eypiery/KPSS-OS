@@ -48,7 +48,7 @@ export async function getDenemelerData(): Promise<{ exams: ExamListItem[]; subje
 
       const subjects = await tx.execute<SubjectOption>(sql`
         select id as "id", name as "name", color as "color" from subjects
-        where user_id = ${userId} order by sort_order
+        order by sort_order
       `);
 
       const byExam = new Map<string, ExamListItem>();
@@ -82,11 +82,11 @@ export async function getExamFormOptions(): Promise<{
     return await withRlsDb(userId, async (tx) => {
       const subjects = await tx.execute<SubjectOption>(sql`
         select id as "id", name as "name", color as "color" from subjects
-        where user_id = ${userId} order by sort_order
+        order by sort_order
       `);
       const topics = await tx.execute<TopicOption>(sql`
         select id as "id", subject_id as "subjectId", name as "name" from topics
-        where user_id = ${userId} order by sort_order
+        order by sort_order
       `);
       const [{ today }] = await tx.execute<{ today: string }>(sql`select app_today()::text as today`);
       return { subjects, topics, today };

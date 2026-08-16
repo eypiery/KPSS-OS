@@ -4,9 +4,10 @@ import { z } from "zod";
  * Workbook Data Model FINAL §5 (E-1 F-3..F-5) — CN-3..CN-5. Uzunluk/format
  * kısıtı Data Model'de tanımlanmamıştır, burada icat edilmez.
  *
- * Ayrı dosyada tutulur: `workbook.ts` bir `"use server"` modülüdür ve
- * Next.js yalnızca async fonksiyon export'una izin verir (bkz. aynı desen
- * `wrong-answers.schema.ts`'te).
+ * P1-A: application katmanında yaşar — `createWorkbookCardCore`/
+ * `updateWorkbookCardCore` (aynı katman) bu tiplerin sahibidir;
+ * `actions/workbook.ts` (adapter) bu şemayı yalnızca istemciden gelen
+ * isteği doğrulamak için import eder.
  */
 export const createWorkbookCardSchema = z.object({
   topicId: z.string().uuid("Geçersiz konu kimliği."),

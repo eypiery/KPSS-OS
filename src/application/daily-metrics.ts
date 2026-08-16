@@ -1,4 +1,3 @@
-import "server-only";
 import { sql } from "drizzle-orm";
 import type { RlsTx } from "@/db/rls-client";
 import { deriveDailyMetrics, type PerSubjectMetric } from "@/domain/report";
@@ -10,6 +9,17 @@ import { dailyMetrics } from "@/db/schema";
  * `on conflict (user_id, date)` ile upsert edilir. `createStudySession`
  * bunu ÇAĞIRMAZ (Bölüm 20 akışı yalnızca düzeltme/silme akışında snapshot
  * yeniden-türetimi ister; taze kayıtlar S2'nin nightly cron'unda snapshot'lanır).
+ *
+ * P1-A.1: `import "server-only"` buradan kaldırıldı — `server-only`
+ * Next.js/bundler'a özgü bir framework marker'ıdır, application katmanı
+ * bunu bilemez (mimari sınır). Gerçek server/client boundary koruması
+ * zaten daha uygun katmanlarda vardır: bu fonksiyonu çağıran her adapter
+ * ya `"use server"` dosyasıdır (`actions/study-sessions.ts`), ya Route
+ * Handler'dır (`app/api/cron/nightly/route.ts` üzerinden `application/
+ * cron.ts`), ya da Server Component'tir (`app/(app)/layout.tsx`) —
+ * üçü de Next.js'in kendi derleyici garantisiyle zaten sunucu-yalnız.
+ * Gerçek DB bağlantı modülleri (`db/client.ts`, `db/rls-client.ts`,
+ * `db/pg-client.ts`) kendi `server-only` işaretlerini korur.
  */
 export async function resnapshotDay(
   tx: RlsTx,

@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm";
 import { AppShell } from "@/components/shell/app-shell";
 import { getAuthenticatedUser } from "@/lib/supabase/server";
 import { withRlsDb } from "@/db/rls-client";
-import { closeYesterdayIfNeeded } from "@/actions/cron";
+import { closeYesterdayIfNeeded } from "@/application/cron";
 import { buildExamConfig, type ExamConfig } from "@/lib/exam-countdown";
 import { getActiveInsight, getProgramStartInfo } from "./dashboard-data";
 

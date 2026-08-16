@@ -195,8 +195,9 @@ export const getDashboardCore = cache(async (): Promise<DashboardCore> => {
           select tp.id as "id", s.name || ' · ' || tp.name as "label"
           from topics tp
           join subjects s on s.id = tp.subject_id
-          where tp.user_id = ${userId} and tp.mastery_score < 40
-          order by tp.mastery_score asc
+          left join user_topic_progress utp on utp.topic_id = tp.id and utp.user_id = ${userId}
+          where coalesce(utp.mastery_score, 0) < 40
+          order by coalesce(utp.mastery_score, 0) asc
           limit ${3 - overdue.length}
         `);
         return [...overdue, ...lowMastery];

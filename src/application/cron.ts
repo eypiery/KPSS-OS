@@ -1,4 +1,3 @@
-import "server-only";
 import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { db } from "@/db/client";
 import type { RlsTx } from "@/db/rls-client";
@@ -11,6 +10,7 @@ import {
   subjects,
   tasks,
   topics,
+  userTopicProgress,
 } from "@/db/schema";
 import { decideTaskCarry, type TaskStatus, type TaskType } from "@/domain/carryover";
 import {
@@ -37,6 +37,12 @@ import { resnapshotDay } from "./daily-metrics";
  * başına idempotent" — bir adımın zaman aşımına uğraması diğer adımların
  * commit edilmiş sonuçlarını geri almaz) ve `runStepSafely` ile sarmalanır
  * (Bölüm 23.3: "bir adımın hatası diğerlerini durdurmaz").
+ *
+ * P1-A: `actions/cron.ts`'ten taşındı — davranış değişmedi. Route handler
+ * (`app/api/cron/nightly/route.ts`) ve `app/(app)/layout.tsx` artık
+ * doğrudan bu dosyayı import eder; `actions/cron.ts` adapter'ı kalkmıştır
+ * (bu dosyanın kendisi zaten "use server"/Next.js içermiyordu — yalnızca
+ * fiziksel konumu, katman kuralını netleştirmek için değişti).
  */
 
 // resnapshotDay `RlsTx` bekler; `db/client.ts`'in `db.transaction()` ürettiği
@@ -76,12 +82,13 @@ async function runStepSafelyWithResult<T>(
   }
 }
 
-/** Ders adı sözlüğü — içgörü metinleri için (adım 3 ve 5 arasında paylaşılan salt-okunur veri). */
-async function getSubjectNameMap(ownerId: string): Promise<Map<string, string>> {
-  const rows = await db
-    .select({ id: subjects.id, name: subjects.name })
-    .from(subjects)
-    .where(eq(subjects.userId, ownerId));
+/**
+ * Ders adı sözlüğü — içgörü metinleri için (adım 3 ve 5 arasında paylaşılan
+ * salt-okunur veri). P1-B: `subjects` global katalog — kullanıcı filtresi
+ * YOK, tüm dersler herkes için aynı.
+ */
+async function getSubjectNameMap(): Promise<Map<string, string>> {
+  const rows = await db.select({ id: subjects.id, name: subjects.name }).from(subjects);
   return new Map(rows.map((s) => [s.id, s.name]));
 }
 
@@ -169,29 +176,51 @@ async function stepSnapshot(tx: CronTx, ownerId: string, closingDate: string): P
  * kayıtları eklenir, toplam `question_count` ≥ 50 olunca durulur). Hem
  * hakimiyet adımı (3) hem de içgörü adımının R1 kuralı (5) tarafından
  * paylaşılır — aynı biriktirme mantığı iki kez yazılmaz (DRY).
+ *
+ * P1-B: `topics` global katalog olduğundan `stepMastery` artık kataloğun
+ * TAMAMI (bugün 104 konu) için bu hesabı yapıyor — konu başına ayrı sorgu
+ * (N+1) her kullanıcı için ~104 ekstra round-trip demek olurdu. Bunun
+ * yerine kullanıcının TÜM `study_sessions`'ı TEK sorguda çekilir ve
+ * `topic_id`ye göre bellekte gruplanır; her konunun birikim mantığı
+ * (sıra/durma koşulu) BİREBİR AYNI kalır — yalnızca ağ round-trip'i
+ * batch'lenir (Bölüm 15 "N+1 query üretme" kısıtı).
  */
-async function computeLast50Accuracy(
+async function computeLast50AccuracyBatch(
   tx: CronTx,
   ownerId: string,
-  topicId: string,
-): Promise<{ accumulatedQuestions: number; last50AccuracyPct: number }> {
+): Promise<Map<string, { accumulatedQuestions: number; last50AccuracyPct: number }>> {
   const sessions = await tx
-    .select({ questionCount: studySessions.questionCount, correct: studySessions.correct })
+    .select({
+      topicId: studySessions.topicId,
+      questionCount: studySessions.questionCount,
+      correct: studySessions.correct,
+    })
     .from(studySessions)
-    .where(and(eq(studySessions.topicId, topicId), eq(studySessions.userId, ownerId)))
+    .where(eq(studySessions.userId, ownerId))
     .orderBy(desc(studySessions.date), desc(studySessions.createdAt));
 
-  let accumulatedQuestions = 0;
-  let accumulatedCorrect = 0;
+  const sessionsByTopic = new Map<string, { questionCount: number; correct: number }[]>();
   for (const row of sessions) {
-    if (accumulatedQuestions >= 50) break;
-    accumulatedQuestions += row.questionCount;
-    accumulatedCorrect += row.correct ?? 0;
+    if (!row.topicId) continue;
+    const list = sessionsByTopic.get(row.topicId) ?? [];
+    list.push({ questionCount: row.questionCount, correct: row.correct ?? 0 });
+    sessionsByTopic.set(row.topicId, list);
   }
-  const last50AccuracyPct =
-    accumulatedQuestions > 0 ? (100 * accumulatedCorrect) / accumulatedQuestions : 0;
 
-  return { accumulatedQuestions, last50AccuracyPct };
+  const result = new Map<string, { accumulatedQuestions: number; last50AccuracyPct: number }>();
+  for (const [topicId, rows] of sessionsByTopic) {
+    let accumulatedQuestions = 0;
+    let accumulatedCorrect = 0;
+    for (const row of rows) {
+      if (accumulatedQuestions >= 50) break;
+      accumulatedQuestions += row.questionCount;
+      accumulatedCorrect += row.correct;
+    }
+    const last50AccuracyPct =
+      accumulatedQuestions > 0 ? (100 * accumulatedCorrect) / accumulatedQuestions : 0;
+    result.set(topicId, { accumulatedQuestions, last50AccuracyPct });
+  }
+  return result;
 }
 
 /**
@@ -213,30 +242,31 @@ async function stepMastery(
   isoWeek: string,
   subjectNameById: Map<string, string>,
 ): Promise<InsightSignal[]> {
-  const userTopics = await tx
-    .select({ id: topics.id, name: topics.name, subjectId: topics.subjectId })
-    .from(topics)
-    .where(eq(topics.userId, ownerId));
+  // P1-B: `topics` global katalog — kullanıcı filtresi YOK, her kullanıcı
+  // kataloğun TAMAMI için hakimiyet hesaplar (çoğu konu için henüz veri
+  // yoksa last50AccuracyPct=0/srLevelScore=0 üretir, bu da mastery=0 —
+  // Bölüm 3.3 formülünün zaten doğal olarak ele aldığı "veri yok" durumu).
+  const allTopics = await tx.select({ id: topics.id, name: topics.name, subjectId: topics.subjectId }).from(topics);
+
+  // Konu-başına sorgu yerine (N+1) iki toplu sorgu: tüm study_sessions
+  // (yukarıda) ve tüm aktif "konu" sr_items'lar (aşağıda) — Bölüm 15.
+  const activeKonuSrItems = await tx
+    .select({ topicId: srItems.topicId, currentStep: srItems.currentStep, status: srItems.status })
+    .from(srItems)
+    .where(and(eq(srItems.userId, ownerId), eq(srItems.refType, "konu")));
+  const srItemByTopic = new Map(activeKonuSrItems.map((s) => [s.topicId as string, s]));
+
+  const accuracyByTopic = await computeLast50AccuracyBatch(tx, ownerId);
 
   const r1Signals: InsightSignal[] = [];
 
-  for (const topic of userTopics) {
-    const { accumulatedQuestions, last50AccuracyPct } = await computeLast50Accuracy(
-      tx,
-      ownerId,
-      topic.id,
-    );
+  for (const topic of allTopics) {
+    const { accumulatedQuestions, last50AccuracyPct } = accuracyByTopic.get(topic.id) ?? {
+      accumulatedQuestions: 0,
+      last50AccuracyPct: 0,
+    };
 
-    const [srItem] = await tx
-      .select({ currentStep: srItems.currentStep, status: srItems.status })
-      .from(srItems)
-      .where(
-        and(
-          eq(srItems.topicId, topic.id),
-          eq(srItems.userId, ownerId),
-          eq(srItems.refType, "konu"),
-        ),
-      );
+    const srItem = srItemByTopic.get(topic.id);
     const srLevelScore = srItem
       ? srStepToLevelScore(srItem.currentStep as SrStep, srItem.status as SrItemStatus)
       : 0;
@@ -247,10 +277,18 @@ async function stepMastery(
       examNormPerf: null,
     });
 
+    // `isCompleted` BİLEREK `set`e dahil edilmez — bu upsert yalnızca
+    // hakimiyet alanlarının sahibidir; tamamlanma durumu yalnızca
+    // `setTopicCompletedCore`'un (application/topics.ts) sorumluluğundadır.
+    // Satır yoksa (lazy-create) INSERT edilir, `isCompleted` şema
+    // varsayılanı (false) ile kalır.
     await tx
-      .update(topics)
-      .set({ masteryScore: score, masteryComponents: components })
-      .where(eq(topics.id, topic.id));
+      .insert(userTopicProgress)
+      .values({ userId: ownerId, topicId: topic.id, masteryScore: score, masteryComponents: components })
+      .onConflictDoUpdate({
+        target: [userTopicProgress.userId, userTopicProgress.topicId],
+        set: { masteryScore: score, masteryComponents: components },
+      });
 
     const r1Signal = evaluateWeakTopicRule({
       subjectId: topic.subjectId,
@@ -541,7 +579,7 @@ export async function runFullNightlyClosing(ownerId: string): Promise<void> {
   const today = await getAppTodayStr();
   const yesterday = addDaysToDateString(today, -1);
   const isoWeek = getIsoWeekString(new Date(`${today}T00:00:00Z`));
-  const subjectNameById = await getSubjectNameMap(ownerId);
+  const subjectNameById = await getSubjectNameMap();
 
   await runStepSafely("devir", () => db.transaction((tx) => stepCarryOver(tx, ownerId, yesterday)));
   await runStepSafely("snapshot", () => db.transaction((tx) => stepSnapshot(tx, ownerId, yesterday)));

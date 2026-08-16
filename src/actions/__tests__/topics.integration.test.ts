@@ -1,55 +1,42 @@
 import { randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/db/client";
 import { withRlsDb } from "@/db/rls-client";
-import { srItems, subjects, topics } from "@/db/schema";
-import { setTopicCompletedCore } from "../topics";
-import { skipMessage, tryConnect } from "@/db/__tests__/test-db";
+import { srItems, userTopicProgress } from "@/db/schema";
+import { setTopicCompletedCore } from "@/application/topics";
+import { pickTopicFixtures, skipMessage, tryConnect } from "@/db/__tests__/test-db";
 
 /**
  * Implementation Plan S3 (Entegrasyon): `setTopicCompleted` → gerçek
- * `trg_topic_create_sr` trigger'ı (S2-A) üzerinden bir "konu" SR maddesi
- * açar; ikinci çağrıda (zaten tamamlanmış konu) yinelenmez (idempotent).
+ * `trg_topic_create_sr` trigger'ı üzerinden bir "konu" SR maddesi açar;
+ * ikinci çağrıda (zaten tamamlanmış konu) yinelenmez (idempotent).
+ *
+ * P1-B: `setTopicCompletedCore` artık global `topics`'i değil, kullanıcının
+ * kendi `user_topic_progress` satırını upsert eder (application/topics.ts).
+ * İlk çağrı satırı olmayan bir konu için doğrudan `is_completed=true` ile
+ * INSERT eder (lazy-create) — trigger'ın `after insert or update`
+ * olmasının kritik olduğu tam senaryo (migration 0018 yorumu).
  */
 const userId = randomUUID();
 let dbAvailable = false;
-let subjectId: string;
 let topicId: string;
 
 beforeEach(async () => {
   dbAvailable = (await tryConnect()) !== null;
   if (!dbAvailable) return;
 
-  const [subject] = await db
-    .insert(subjects)
-    .values({
-      userId,
-      name: `Test Ders ${randomUUID()}`,
-      category: "gy",
-      examQuestionCount: 30,
-      color: "blue",
-      sortOrder: 1,
-    })
-    .returning({ id: subjects.id });
-  subjectId = subject.id;
-
-  const [topic] = await db
-    .insert(topics)
-    .values({ userId, subjectId, name: `Test Konu ${randomUUID()}`, sortOrder: 1 })
-    .returning({ id: topics.id });
-  topicId = topic.id;
+  [{ id: topicId }] = await pickTopicFixtures(1);
 });
 
 afterEach(async () => {
   if (!dbAvailable) return;
   await db.delete(srItems).where(eq(srItems.userId, userId));
-  await db.delete(topics).where(eq(topics.userId, userId));
-  await db.delete(subjects).where(eq(subjects.userId, userId));
+  await db.delete(userTopicProgress).where(eq(userTopicProgress.userId, userId));
 });
 
 describe("setTopicCompletedCore", () => {
-  it("konuyu tamamlar ve trg_topic_create_sr ile aktif bir sr_items maddesi açar", async () => {
+  it("konuyu tamamlar (lazy-create INSERT) ve trg_topic_create_sr ile aktif bir sr_items maddesi açar", async () => {
     if (!dbAvailable) {
       skipMessage("setTopicCompletedCore");
       return;
@@ -57,10 +44,18 @@ describe("setTopicCompletedCore", () => {
 
     await withRlsDb(userId, (tx) => setTopicCompletedCore(tx, userId, topicId));
 
-    const [topic] = await db.select({ isCompleted: topics.isCompleted }).from(topics).where(eq(topics.id, topicId));
-    expect(topic.isCompleted).toBe(true);
+    const [progress] = await db
+      .select({ isCompleted: userTopicProgress.isCompleted })
+      .from(userTopicProgress)
+      .where(and(eq(userTopicProgress.userId, userId), eq(userTopicProgress.topicId, topicId)));
+    expect(progress.isCompleted).toBe(true);
 
-    const srRows = await db.select().from(srItems).where(eq(srItems.topicId, topicId));
+    // P1-B: topics artık global katalog — `topicId` başka test dosyalarıyla
+    // paylaşılabilir; sayım her zaman `userId` ile birlikte daraltılmalı.
+    const srRows = await db
+      .select()
+      .from(srItems)
+      .where(and(eq(srItems.topicId, topicId), eq(srItems.userId, userId)));
     expect(srRows).toHaveLength(1);
     expect(srRows[0]).toMatchObject({ refType: "konu", currentStep: 1, status: "aktif" });
   });
@@ -74,11 +69,16 @@ describe("setTopicCompletedCore", () => {
     await withRlsDb(userId, (tx) => setTopicCompletedCore(tx, userId, topicId));
     await withRlsDb(userId, (tx) => setTopicCompletedCore(tx, userId, topicId));
 
-    const srRows = await db.select().from(srItems).where(eq(srItems.topicId, topicId));
+    // P1-B: topics artık global katalog — `topicId` başka test dosyalarıyla
+    // paylaşılabilir; sayım her zaman `userId` ile birlikte daraltılmalı.
+    const srRows = await db
+      .select()
+      .from(srItems)
+      .where(and(eq(srItems.topicId, topicId), eq(srItems.userId, userId)));
     expect(srRows).toHaveLength(1);
   });
 
-  it("var olmayan/başkasına ait bir konu için hata fırlatır", async () => {
+  it("var olmayan bir konu için hata fırlatır", async () => {
     if (!dbAvailable) {
       skipMessage("setTopicCompletedCore not found");
       return;

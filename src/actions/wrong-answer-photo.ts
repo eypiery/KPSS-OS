@@ -1,10 +1,9 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { and, eq } from "drizzle-orm";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { withRlsDb, type RlsTx } from "@/db/rls-client";
-import { wrongAnswers } from "@/db/schema";
+import { withRlsDb } from "@/db/rls-client";
+import { setWrongAnswerPhotoPathCore } from "@/application/wrong-answer-photo";
 import { isOwnedPhotoPath } from "@/domain/photo-path";
 import type { ActionResult } from "./study-sessions";
 
@@ -14,6 +13,13 @@ import type { ActionResult } from "./study-sessions";
  * (`yanlislar-client.tsx`), burada yalnızca sunucu-taraflı son savunma
  * hattı (aynı sınırlar) doğrulanır. Dosya yolu `{user_id}/{wrong_answer_id}.jpg`
  * konvansiyonu — Storage RLS politikası (migration 0008) bununla eşleşir.
+ *
+ * P1-A: yalnızca DB use-case'i (`setWrongAnswerPhotoPathCore`) `@/application/
+ * wrong-answer-photo`'ya taşındı. Bu dosyadaki Storage yükleme/silme/signed-URL
+ * çağrıları kalıcı olarak burada kalır — bunlar Next.js'in cookie-bağlamlı
+ * Supabase client'ına bağımlı, gerçek adapter/dış-sistem entegrasyon kodudur
+ * (application katmanına taşınamaz, çünkü application katmanı Supabase
+ * client'a bağımlı olamaz — mimari sınır, bkz. Boundary Rules).
  */
 const MAX_SIZE_BYTES = 5 * 1024 * 1024;
 const ALLOWED_MIME_PREFIX = "image/";
@@ -26,24 +32,6 @@ async function getAuthenticatedUserId(): Promise<string> {
   } = await supabase.auth.getUser();
   if (!user) throw new Error("Oturum bulunamadı.");
   return user.id;
-}
-
-export async function setWrongAnswerPhotoPathCore(
-  tx: RlsTx,
-  userId: string,
-  wrongAnswerId: string,
-  photoPath: string | null,
-): Promise<void> {
-  const [existing] = await tx
-    .select({ id: wrongAnswers.id })
-    .from(wrongAnswers)
-    .where(and(eq(wrongAnswers.id, wrongAnswerId), eq(wrongAnswers.userId, userId)));
-  if (!existing) throw new Error("Kayıt bulunamadı.");
-
-  await tx
-    .update(wrongAnswers)
-    .set({ photoPath })
-    .where(and(eq(wrongAnswers.id, wrongAnswerId), eq(wrongAnswers.userId, userId)));
 }
 
 export async function uploadWrongAnswerPhoto(

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { withRlsDb } from "@/db/rls-client";
-import { resnapshotDay } from "../daily-metrics";
+import { resnapshotDay } from "@/application/daily-metrics";
 import { tryConnect, skipMessage } from "@/db/__tests__/test-db";
 
 describe("resnapshotDay (smoke)", () => {

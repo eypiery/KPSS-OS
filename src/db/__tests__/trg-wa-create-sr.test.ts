@@ -2,8 +2,8 @@ import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/db/client";
-import { srItems, subjects, topics, wrongAnswers } from "@/db/schema";
-import { skipMessage, tryConnect } from "./test-db";
+import { srItems, wrongAnswers } from "@/db/schema";
+import { pickTopicFixtures, skipMessage, tryConnect } from "./test-db";
 
 /**
  * Implementation Plan S2 / Bölüm 11.3: `trg_wa_create_sr` — `wrong_answers`
@@ -19,32 +19,13 @@ beforeEach(async () => {
   dbAvailable = (await tryConnect()) !== null;
   if (!dbAvailable) return;
 
-  const [subject] = await db
-    .insert(subjects)
-    .values({
-      userId,
-      name: `Test Ders ${randomUUID()}`,
-      category: "gy",
-      examQuestionCount: 30,
-      color: "blue",
-      sortOrder: 1,
-    })
-    .returning({ id: subjects.id });
-  subjectId = subject.id;
-
-  const [topic] = await db
-    .insert(topics)
-    .values({ userId, subjectId, name: `Test Konu ${randomUUID()}`, sortOrder: 1 })
-    .returning({ id: topics.id });
-  topicId = topic.id;
+  [{ id: topicId, subjectId }] = await pickTopicFixtures(1);
 });
 
 afterEach(async () => {
   if (!dbAvailable) return;
   await db.delete(srItems).where(eq(srItems.userId, userId));
   await db.delete(wrongAnswers).where(eq(wrongAnswers.userId, userId));
-  await db.delete(topics).where(eq(topics.userId, userId));
-  await db.delete(subjects).where(eq(subjects.userId, userId));
 });
 
 describe("trg_wa_create_sr", () => {

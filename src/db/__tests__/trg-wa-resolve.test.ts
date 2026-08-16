@@ -2,8 +2,8 @@ import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/db/client";
-import { srItems, srReviews, subjects, topics, wrongAnswers } from "@/db/schema";
-import { skipMessage, tryConnect } from "./test-db";
+import { srItems, srReviews, wrongAnswers } from "@/db/schema";
+import { pickTopicFixtures, skipMessage, tryConnect } from "./test-db";
 
 /**
  * Implementation Plan S2 / Bölüm 11.3, RT2-10: `trg_wa_resolve` —
@@ -24,24 +24,7 @@ beforeEach(async () => {
   dbAvailable = (await tryConnect()) !== null;
   if (!dbAvailable) return;
 
-  const [subject] = await db
-    .insert(subjects)
-    .values({
-      userId,
-      name: `Test Ders ${randomUUID()}`,
-      category: "gy",
-      examQuestionCount: 30,
-      color: "blue",
-      sortOrder: 1,
-    })
-    .returning({ id: subjects.id });
-  subjectId = subject.id;
-
-  const [topic] = await db
-    .insert(topics)
-    .values({ userId, subjectId, name: `Test Konu ${randomUUID()}`, sortOrder: 1 })
-    .returning({ id: topics.id });
-  topicId = topic.id;
+  [{ id: topicId, subjectId }] = await pickTopicFixtures(1);
 
   const [wa] = await db
     .insert(wrongAnswers)
@@ -67,8 +50,6 @@ afterEach(async () => {
   await db.delete(srReviews).where(eq(srReviews.userId, userId));
   await db.delete(srItems).where(eq(srItems.userId, userId));
   await db.delete(wrongAnswers).where(eq(wrongAnswers.userId, userId));
-  await db.delete(topics).where(eq(topics.userId, userId));
-  await db.delete(subjects).where(eq(subjects.userId, userId));
 });
 
 async function insertReview(result: "unuttum" | "kismen" | "hatirladim") {

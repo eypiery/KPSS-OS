@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/db/client";
 import { withRlsDb } from "@/db/rls-client";
@@ -14,14 +14,13 @@ import {
   srItems,
   srReviews,
   studySessions,
-  subjects,
   tasks,
-  topics,
+  userTopicProgress,
   wrongAnswers,
 } from "@/db/schema";
-import { exportDataJsonCore } from "../data-export";
-import { importDataJsonCore } from "../data-import";
-import { skipMessage, tryConnect } from "@/db/__tests__/test-db";
+import { exportDataJsonCore } from "@/application/data-export";
+import { importDataJsonCore } from "@/application/data-import";
+import { pickTopicFixtures, skipMessage, tryConnect } from "@/db/__tests__/test-db";
 
 /**
  * S4-C — Implementation Plan S4 "JSON export→import round-trip veri
@@ -42,8 +41,7 @@ async function deleteAllForUser(uid: string) {
   await db.delete(studySessions).where(eq(studySessions.userId, uid));
   await db.delete(tasks).where(eq(tasks.userId, uid));
   await db.delete(programDays).where(eq(programDays.userId, uid));
-  await db.delete(topics).where(eq(topics.userId, uid));
-  await db.delete(subjects).where(eq(subjects.userId, uid));
+  await db.delete(userTopicProgress).where(eq(userTopicProgress.userId, uid));
   await db.delete(settings).where(eq(settings.userId, uid));
   await db.delete(dailyMetrics).where(eq(dailyMetrics.userId, uid));
 }
@@ -77,22 +75,21 @@ describe("exportDataJsonCore / importDataJsonCore — round-trip", () => {
       targetNets: {},
     });
 
-    const [subject] = await db
-      .insert(subjects)
-      .values({
-        userId: sourceUserId,
-        name: `Round-trip Ders ${randomUUID()}`,
-        category: "gy",
-        examQuestionCount: 30,
-        color: "blue",
-        sortOrder: 1,
-      })
-      .returning({ id: subjects.id });
+    // P1-B: subjects/topics global katalog — round-trip testi gerçek bir
+    // konu kullanır ve KASITLI olarak bir user_topic_progress satırı da
+    // kurar (tamamlanmış + hakimiyet skoru), export/import'un bu YENİ
+    // tabloyu doğru taşıdığını kanıtlamak için.
+    const [{ id: topicId, subjectId }] = await pickTopicFixtures(1);
+    const subject = { id: subjectId };
+    const topic = { id: topicId };
 
-    const [topic] = await db
-      .insert(topics)
-      .values({ userId: sourceUserId, subjectId: subject.id, name: `Konu ${randomUUID()}`, sortOrder: 1 })
-      .returning({ id: topics.id });
+    await db.insert(userTopicProgress).values({
+      userId: sourceUserId,
+      topicId,
+      isCompleted: true,
+      masteryScore: 72,
+      masteryComponents: { accuracy: 80, srLevel: 60, exam: null },
+    });
 
     const [day1] = await db
       .insert(programDays)
@@ -171,17 +168,14 @@ describe("exportDataJsonCore / importDataJsonCore — round-trip", () => {
       })
       .returning({ id: wrongAnswers.id });
 
+    // `trg_topic_create_sr` (migration 0018) yukarıdaki `userTopicProgress`
+    // INSERT'inde (isCompleted=true) zaten otomatik bir "konu" sr_item
+    // satırı açtı — elle ikinci bir tane eklemek unique(user_id, topic_id)
+    // where ref_type='konu' and status='aktif' kısıtını ihlal ederdi.
     const [srItemTopic] = await db
-      .insert(srItems)
-      .values({
-        userId: sourceUserId,
-        refType: "konu",
-        topicId: topic.id,
-        currentStep: 1,
-        nextReviewDate: "2026-07-16",
-        status: "aktif",
-      })
-      .returning({ id: srItems.id });
+      .select({ id: srItems.id, currentStep: srItems.currentStep })
+      .from(srItems)
+      .where(and(eq(srItems.userId, sourceUserId), eq(srItems.topicId, topic.id), eq(srItems.refType, "konu")));
     await db.insert(srReviews).values({
       userId: sourceUserId,
       srItemId: srItemTopic.id,
@@ -231,7 +225,13 @@ describe("exportDataJsonCore / importDataJsonCore — round-trip", () => {
 
     // --- Dışa aktar ---
     const exported = await withRlsDb(sourceUserId, (tx) => exportDataJsonCore(tx, sourceUserId));
-    expect(exported.subjects).toHaveLength(1);
+    expect(exported.version).toBe(2);
+    expect(exported.userTopicProgress).toHaveLength(1);
+    expect(exported.userTopicProgress[0]).toMatchObject({
+      topicId: topic.id,
+      isCompleted: true,
+      masteryScore: 72,
+    });
     expect(exported.tasks).toHaveLength(2);
     expect(exported.examSubjectResults).toHaveLength(1);
     // Generated `net` dışa aktarıma dahil (okuma amaçlı tam sadakat) ama sayısal olarak doğru.
@@ -251,10 +251,15 @@ describe("exportDataJsonCore / importDataJsonCore — round-trip", () => {
     // --- Boş hedef hesaba içe aktar ---
     await withRlsDb(targetUserId, (tx) => importDataJsonCore(tx, targetUserId, exported));
 
-    const importedSubjects = await db.select().from(subjects).where(eq(subjects.userId, targetUserId));
-    expect(importedSubjects).toHaveLength(1);
-    expect(importedSubjects[0].id).toBe(subject.id); // ID sadakati (FK bütünlüğü için)
-    expect(importedSubjects[0].userId).toBe(targetUserId); // user_id oturuma zorlanmış
+    // P1-B: subjects/topics artık import ETMEZ (global katalog); yalnızca
+    // kullanıcının kendi user_topic_progress'i taşınır.
+    const importedProgress = await db
+      .select()
+      .from(userTopicProgress)
+      .where(eq(userTopicProgress.userId, targetUserId));
+    expect(importedProgress).toHaveLength(1);
+    expect(importedProgress[0]).toMatchObject({ topicId: topic.id, isCompleted: true, masteryScore: 72 });
+    expect(importedProgress[0].userId).toBe(targetUserId); // user_id oturuma zorlanmış
 
     const importedTasks = await db.select().from(tasks).where(eq(tasks.userId, targetUserId));
     expect(importedTasks).toHaveLength(2);
@@ -271,10 +276,14 @@ describe("exportDataJsonCore / importDataJsonCore — round-trip", () => {
 
     const importedSrItems = await db.select().from(srItems).where(eq(srItems.userId, targetUserId));
     expect(importedSrItems).toHaveLength(2);
-    // `trg_wa_create_sr`nin taze açtığı "yanlis" öğe silinip gerçek dışa
-    // aktarılan öğeyle değiştirildiğini doğrula (adım/gecikme geçmişi korunur).
+    // `trg_wa_create_sr`/`trg_topic_create_sr`nin taze açtığı öğeler silinip
+    // gerçek dışa aktarılan öğelerle değiştirildiğini doğrula (adım/gecikme
+    // geçmişi korunur — P1-B'de "konu" tarafı artık user_topic_progress
+    // INSERT'inin tetiklediği trigger üzerinden geçiyor, aynı sadakat riski).
     const importedYanlisSrItem = importedSrItems.find((i) => i.refType === "yanlis");
     expect(importedYanlisSrItem?.currentStep).toBe(yanlisSrItem.currentStep);
+    const importedKonuSrItem = importedSrItems.find((i) => i.refType === "konu");
+    expect(importedKonuSrItem?.currentStep).toBe(srItemTopic.currentStep);
 
     const importedSrReviews = await db.select().from(srReviews).where(eq(srReviews.userId, targetUserId));
     expect(importedSrReviews).toHaveLength(3);
@@ -302,23 +311,19 @@ describe("exportDataJsonCore / importDataJsonCore — round-trip", () => {
       return;
     }
 
-    const [existingSubject] = await db
-      .insert(subjects)
-      .values({
-        userId: targetUserId,
-        name: `Mevcut Ders ${randomUUID()}`,
-        category: "gy",
-        examQuestionCount: 30,
-        color: "blue",
-        sortOrder: 1,
-      })
-      .returning({ id: subjects.id });
+    // P1-B: subjects global katalog olduğundan "hesapta zaten veri var"
+    // sinyali artık gerçekten kullanıcıya özel bir tablodan (settings)
+    // gelmeli — subjects her zaman dolu olduğundan boşluk sinyali veremez.
+    const [existingSettings] = await db
+      .insert(settings)
+      .values({ userId: targetUserId, targetNetTotal: "90.00", targetNets: {} })
+      .returning({ id: settings.id });
 
     const fakeExport = {
+      version: 2 as const,
       exportedAt: new Date().toISOString(),
       settings: [],
-      subjects: [],
-      topics: [],
+      userTopicProgress: [],
       programDays: [],
       tasks: [],
       studySessions: [],
@@ -337,8 +342,84 @@ describe("exportDataJsonCore / importDataJsonCore — round-trip", () => {
     ).rejects.toThrow(/boş bir hesapta/);
 
     // Mevcut veri dokunulmadan duruyor.
-    const stillThere = await db.select().from(subjects).where(eq(subjects.userId, targetUserId));
+    const stillThere = await db.select().from(settings).where(eq(settings.userId, targetUserId));
     expect(stillThere).toHaveLength(1);
-    expect(stillThere[0].id).toBe(existingSubject.id);
+    expect(stillThere[0].id).toBe(existingSettings.id);
+  });
+
+  it("P1-B §13 — eski (v1, `version` alanı yok) export'taki `topics` satırlarından user_topic_progress türetir, subjects/topics'i asla import etmez", async () => {
+    if (!dbAvailable) {
+      skipMessage("import — legacy (v1) backward compatibility");
+      return;
+    }
+
+    const [{ id: topicId }] = await pickTopicFixtures(1);
+    const [otherTopic] = await pickTopicFixtures(1);
+
+    // v1 export şekli: `topics` satırları completion/mastery taşır, `version`/
+    // `userTopicProgress` alanları hiç yok (bkz. application/data-import.ts
+    // `deriveLegacyUserTopicProgress`). Gerçek bir v1 hesabında tamamlanmış
+    // bir konu için `srItems` içinde bu konuya ait gerçek (ve muhtemelen
+    // adım-ilerlemiş) bir "konu" maddesi de bulunurdu — bu test onu da taşır,
+    // çünkü `importDataJsonCore` "konu" tarafında `wrongAnswers`/"yanlis" ile
+    // BİREBİR AYNI deseni izler: `user_topic_progress` INSERT'i
+    // `trg_topic_create_sr`'ı tetikleyip TAZE (adım=1) bir sr_item açar, bu
+    // taze madde hemen silinir ve yerine `data.srItems`'taki OTORİTER
+    // (gerçek adım geçmişini taşıyan) satır eklenir — sadakat garantisi
+    // (bkz. data-import.ts satır ~191-197 yorumu). `currentStep: 3` bilerek
+    // trigger'ın varsayılanından (1) FARKLI seçildi: testin gerçekten
+    // OTORİTER satırı doğruladığını, trigger'ın taze varsayılanını değil.
+    const legacyExport = {
+      exportedAt: new Date().toISOString(),
+      settings: [],
+      // Sinyal taşımayan (is_completed=false, mastery=0) legacy satır
+      // BİLEREK atlanmalı (lazy-create felsefesiyle tutarlı — Phase1 plan §14).
+      topics: [
+        { id: topicId, isCompleted: true, masteryScore: 65, masteryComponents: { accuracy: 70, srLevel: 60, exam: null } },
+        { id: otherTopic.id, isCompleted: false, masteryScore: 0, masteryComponents: null },
+      ],
+      programDays: [],
+      tasks: [],
+      studySessions: [],
+      exams: [],
+      examSubjectResults: [],
+      examTopicResults: [],
+      wrongAnswers: [],
+      srItems: [
+        {
+          id: randomUUID(),
+          userId: targetUserId,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+          refType: "konu" as const,
+          topicId,
+          wrongAnswerId: null,
+          currentStep: 3,
+          nextReviewDate: "2026-08-01",
+          status: "aktif" as const,
+          lapseCount: 0,
+        },
+      ],
+      srReviews: [],
+      insights: [],
+      dailyMetrics: [],
+    };
+
+    await withRlsDb(targetUserId, (tx) => importDataJsonCore(tx, targetUserId, legacyExport));
+
+    const progress = await db
+      .select()
+      .from(userTopicProgress)
+      .where(eq(userTopicProgress.userId, targetUserId));
+    // Yalnızca gerçek sinyal taşıyan satır (topicId) türetildi; sinyalsiz
+    // olan (otherTopic, is_completed=false + mastery=0) atlandı.
+    expect(progress).toHaveLength(1);
+    expect(progress[0]).toMatchObject({ topicId, isCompleted: true, masteryScore: 65 });
+
+    // `trg_topic_create_sr`nin türetilmiş satır için açtığı TAZE (adım=1)
+    // madde silinip yerine yukarıdaki OTORİTER (adım=3) satır geldi.
+    const srRows = await db.select().from(srItems).where(eq(srItems.userId, targetUserId));
+    expect(srRows).toHaveLength(1);
+    expect(srRows[0]).toMatchObject({ refType: "konu", topicId, status: "aktif", currentStep: 3 });
   });
 });

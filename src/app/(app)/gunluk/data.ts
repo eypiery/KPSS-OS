@@ -108,13 +108,13 @@ export async function getGunlukData(): Promise<GunlukData> {
       withRlsDb(userId, (tx) =>
         tx.execute<SubjectOption>(sql`
           select id as "id", name as "name", color as "color" from subjects
-          where user_id = ${userId} order by sort_order
+          order by sort_order
         `),
       ),
       withRlsDb(userId, (tx) =>
         tx.execute<TopicOption>(sql`
           select id as "id", subject_id as "subjectId", name as "name" from topics
-          where user_id = ${userId} order by sort_order
+          order by sort_order
         `),
       ),
       withRlsDb(userId, (tx) =>
@@ -178,7 +178,7 @@ export async function getGunlukData(): Promise<GunlukData> {
             where date = app_today() and user_id = ${userId}
             group by subject_id
           ) actual on actual.subject_id = s.id
-          where s.user_id = ${userId} and (target.sum is not null or actual.sum is not null)
+          where target.sum is not null or actual.sum is not null
           order by s.sort_order
         `),
       ),

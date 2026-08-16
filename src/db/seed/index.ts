@@ -1,6 +1,5 @@
 import { config } from "dotenv";
 import { drizzle } from "drizzle-orm/postgres-js";
-import { eq } from "drizzle-orm";
 import postgres from "postgres";
 import { settings, subjects } from "../schema";
 
@@ -9,9 +8,10 @@ import { settings, subjects } from "../schema";
  * + tek satır `settings` (varsayılanlar). v3 program seed'i (program_days,
  * topics, tasks) S1'e aittir; burada YAZILMAZ.
  *
- * Service-role ile çalışır: bu bir istek-bağlamlı (auth.uid() dolu) çağrı
- * değildir, bu yüzden `user_id` her satırda açıkça `OWNER_USER_ID` ile
- * verilir — cron'daki aynı kural (RT2-07, Bölüm 8 ilke 3).
+ * P1-B: `subjects` artık GLOBAL KATALOG (Phase1_Multiuser_Migration_Plan.md
+ * §6, §14) — `user_id` YOK, bu seed tek seferlik ve tüm platform içindir
+ * (herhangi bir kullanıcıya özel değil). `settings` hâlâ user-owned
+ * olduğundan `OWNER_USER_ID` yalnızca O kısım için gereklidir.
  */
 
 const SUBJECTS_SEED = [
@@ -45,13 +45,14 @@ async function main() {
   const client = postgres(databaseUrl, { max: 1, prepare: false });
   const db = drizzle(client);
 
-  console.log("Seed başlıyor: subjects + settings...");
+  console.log("Seed başlıyor: subjects (global katalog) + settings...");
 
+  // P1-B: subjects global — kullanıcı parametresi yok, tek seferlik platform
+  // seed'i. `unique(name)` (Phase1 plan §6) hedeflenir.
   await db
     .insert(subjects)
     .values(
       SUBJECTS_SEED.map((s) => ({
-        userId: ownerUserId,
         name: s.name,
         category: s.category,
         examQuestionCount: s.examQuestionCount,
@@ -59,14 +60,13 @@ async function main() {
         sortOrder: s.sortOrder,
       })),
     )
-    .onConflictDoNothing({ target: [subjects.userId, subjects.name] });
+    .onConflictDoNothing({ target: subjects.name });
 
   // Az önce eklendi ya da zaten mevcuttu — target_nets hesabı için her iki
   // durumda da güncel satırları tekrar okuruz (idempotent re-run güvenliği).
   const currentSubjects = await db
     .select({ id: subjects.id, examQuestionCount: subjects.examQuestionCount })
-    .from(subjects)
-    .where(eq(subjects.userId, ownerUserId));
+    .from(subjects);
 
   console.log(`  subjects: ${currentSubjects.length} satır mevcut.`);
 

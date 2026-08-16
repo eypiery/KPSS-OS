@@ -113,23 +113,28 @@ export async function getHaftalikRaporData(isoHafta: string): Promise<HaftalikRa
           from subjects s
           left join study_sessions ss on ss.subject_id = s.id and ss.user_id = ${userId}
             and ss.date >= ${startDate} and ss.date <= ${endDate}
-          where s.user_id = ${userId}
           group by s.id, s.name, s.sort_order
           order by s.sort_order
         `),
       ),
       withRlsDb(userId, (tx) =>
         tx.execute<TopicMasteryItem>(sql`
-          select tp.id as "id", tp.name as "name", s.name as "subjectName", tp.mastery_score as "masteryScore"
-          from topics tp join subjects s on s.id = tp.subject_id
-          where tp.user_id = ${userId} order by tp.mastery_score desc limit 3
+          select tp.id as "id", tp.name as "name", s.name as "subjectName",
+                 coalesce(utp.mastery_score, 0) as "masteryScore"
+          from topics tp
+          join subjects s on s.id = tp.subject_id
+          left join user_topic_progress utp on utp.topic_id = tp.id and utp.user_id = ${userId}
+          order by coalesce(utp.mastery_score, 0) desc limit 3
         `),
       ),
       withRlsDb(userId, (tx) =>
         tx.execute<TopicMasteryItem>(sql`
-          select tp.id as "id", tp.name as "name", s.name as "subjectName", tp.mastery_score as "masteryScore"
-          from topics tp join subjects s on s.id = tp.subject_id
-          where tp.user_id = ${userId} order by tp.mastery_score asc limit 3
+          select tp.id as "id", tp.name as "name", s.name as "subjectName",
+                 coalesce(utp.mastery_score, 0) as "masteryScore"
+          from topics tp
+          join subjects s on s.id = tp.subject_id
+          left join user_topic_progress utp on utp.topic_id = tp.id and utp.user_id = ${userId}
+          order by coalesce(utp.mastery_score, 0) asc limit 3
         `),
       ),
       withRlsDb(userId, (tx) =>

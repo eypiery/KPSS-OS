@@ -13,9 +13,6 @@ export function AyarlarForm({ data }: { data: AyarlarData }) {
   const [examDate, setExamDate] = useState(data.examDate);
   const [targetNetTotal, setTargetNetTotal] = useState(data.targetNetTotal);
   const [targetNets, setTargetNets] = useState<Record<string, number>>(data.targetNets);
-  const [subjectWeights, setSubjectWeights] = useState<Record<string, number>>(
-    Object.fromEntries(data.subjects.map((s) => [s.id, s.examQuestionCount])),
-  );
   const [dailyReviewCap, setDailyReviewCap] = useState(data.dailyReviewCap);
   const [srDebtThreshold, setSrDebtThreshold] = useState(data.srDebtThreshold);
   const [theme, setTheme] = useState(data.theme);
@@ -32,10 +29,6 @@ export function AyarlarForm({ data }: { data: AyarlarData }) {
       dailyReviewCap,
       srDebtThreshold,
       theme: theme as "dark" | "light",
-      subjectWeights: data.subjects.map((s) => ({
-        subjectId: s.id,
-        examQuestionCount: subjectWeights[s.id] ?? s.examQuestionCount,
-      })),
     };
     const result = await mutation.mutateAsync(payload);
     setMessage(result.ok ? "Kaydedildi." : result.error);
@@ -91,7 +84,10 @@ export function AyarlarForm({ data }: { data: AyarlarData }) {
       </div>
 
       <div>
-        <h2 className="mb-2 text-sm font-medium">Ders Bazlı Hedef Net ve Sınav Ağırlığı</h2>
+        <h2 className="mb-2 text-sm font-medium">Ders Bazlı Hedef Net</h2>
+        {/* P1-B: "sınav soru sayısı" artık salt-okunur — subjects global
+            katalog olduğundan kullanıcı başına düzenlenemez (bkz.
+            application/settings.ts dosya başı notu). */}
         <div className="flex flex-col gap-2">
           {data.subjects.map((s) => (
             <div key={s.id} className="grid grid-cols-3 items-center gap-2 text-sm">
@@ -104,15 +100,9 @@ export function AyarlarForm({ data }: { data: AyarlarData }) {
                 value={targetNets[s.id] ?? 0}
                 onChange={(e) => setTargetNets((prev) => ({ ...prev, [s.id]: Number(e.target.value) }))}
               />
-              <Input
-                type="number"
-                min={1}
-                aria-label={`${s.name} sınav soru sayısı`}
-                value={subjectWeights[s.id] ?? s.examQuestionCount}
-                onChange={(e) =>
-                  setSubjectWeights((prev) => ({ ...prev, [s.id]: Number(e.target.value) }))
-                }
-              />
+              <span className="text-muted-foreground" aria-label={`${s.name} sınav soru sayısı`}>
+                {s.examQuestionCount} soru
+              </span>
             </div>
           ))}
         </div>

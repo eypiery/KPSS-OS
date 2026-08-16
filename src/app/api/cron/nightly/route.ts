@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { env } from "@/lib/env";
-import { runFullNightlyClosing } from "@/actions/cron";
+import { runFullNightlyClosing } from "@/application/cron";
 
 /**
  * Bölüm 21.1 — tek cron rotası: gece kapanışı. `CRON_SECRET` header

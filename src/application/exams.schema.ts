@@ -6,9 +6,9 @@ import { z } from "zod";
  * kırılımı opsiyoneldir (RT2-11: yalnızca doğru+yanlış sayısı girilen
  * konular gönderilir).
  *
- * Ayrı dosyada tutulur: `exams.ts` bir `"use server"` modülüdür ve Next.js
- * yalnızca async fonksiyon export'una izin verir — şema (bir değer)
- * buradan doğrudan export edilemez.
+ * P1-A: application katmanında yaşar — `createExamCore`/`updateExamCore`
+ * (aynı katman) bu tiplerin sahibidir; `actions/exams.ts` (adapter) bu
+ * şemayı yalnızca istemciden gelen isteği doğrulamak için import eder.
  */
 const examSubjectResultSchema = z.object({
   subjectId: z.string().uuid("Geçersiz ders kimliği."),

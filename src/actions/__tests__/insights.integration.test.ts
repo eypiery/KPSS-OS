@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/db/client";
 import { withRlsDb } from "@/db/rls-client";
 import { insights } from "@/db/schema";
-import { archiveInsightCore, markInsightReadCore } from "../insights";
+import { archiveInsightCore, markInsightReadCore } from "@/application/insights";
 import { skipMessage, tryConnect } from "@/db/__tests__/test-db";
 
 /** Bölüm 22 yaşam döngüsü: aktif→okundu, herhangi bir durumdan→arsiv. */

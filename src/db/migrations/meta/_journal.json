@@ -113,6 +113,48 @@
       "when": 1784298017784,
       "tag": "0015_workbook_cards_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1786894783926,
+      "tag": "0016_user_topic_progress_schema",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1786894783927,
+      "tag": "0017_backfill_user_topic_progress",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1786894783928,
+      "tag": "0018_trg_topic_create_sr_move",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1786894783929,
+      "tag": "0019_topics_catalog_cleanup",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1786894783930,
+      "tag": "0020_subjects_catalog_cleanup",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1786894783931,
+      "tag": "0021_user_topic_progress_updated_at_trigger",
+      "breakpoints": true
     }
   ]
 }

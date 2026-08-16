@@ -35,10 +35,13 @@ export async function getKonuDetay(topicId: string): Promise<KonuDetay | null> {
         masteryComponents: { accuracy: number; srLevel: number; exam: number | null } | null;
       }>(sql`
         select t.id as "id", t.name as "name", s.name as "subjectName",
-               t.is_completed as "isCompleted", t.mastery_score as "masteryScore",
-               t.mastery_components as "masteryComponents"
-        from topics t join subjects s on s.id = t.subject_id
-        where t.id = ${topicId} and t.user_id = ${userId}
+               coalesce(utp.is_completed, false) as "isCompleted",
+               coalesce(utp.mastery_score, 0) as "masteryScore",
+               utp.mastery_components as "masteryComponents"
+        from topics t
+        join subjects s on s.id = t.subject_id
+        left join user_topic_progress utp on utp.topic_id = t.id and utp.user_id = ${userId}
+        where t.id = ${topicId}
       `);
       if (!topic) return null;
 

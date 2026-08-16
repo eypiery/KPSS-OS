@@ -61,13 +61,13 @@ export async function getYanlislarData(): Promise<YanlislarData> {
       withRlsDb(userId, (tx) =>
         tx.execute<SubjectOption>(sql`
           select id as "id", name as "name", color as "color" from subjects
-          where user_id = ${userId} order by sort_order
+          order by sort_order
         `),
       ),
       withRlsDb(userId, (tx) =>
         tx.execute<{ id: string; subjectId: string; name: string }>(sql`
           select id as "id", subject_id as "subjectId", name as "name" from topics
-          where user_id = ${userId} order by sort_order
+          order by sort_order
         `),
       ),
       withRlsDb(userId, (tx) =>

@@ -1,11 +1,10 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { getAuthenticatedUser } from "@/lib/supabase/server";
-import { withRlsDb, type RlsTx } from "@/db/rls-client";
-import { insights } from "@/db/schema";
+import { withRlsDb } from "@/db/rls-client";
+import { archiveInsightCore, markInsightReadCore } from "@/application/insights";
 import type { ActionResult } from "./study-sessions";
 
 const insightIdSchema = z.object({ id: z.string().uuid("Geçersiz içgörü kimliği.") });
@@ -16,20 +15,10 @@ async function getAuthenticatedUserId(): Promise<string> {
   return user.id;
 }
 
-/** Bölüm 22 yaşam döngüsü: `aktif → okundu`. Yalnızca kullanıcının kendi içgörüsünde çalışır (RLS ikinci hat). */
-export async function markInsightReadCore(tx: RlsTx, userId: string, id: string): Promise<void> {
-  const [existing] = await tx
-    .select({ id: insights.id })
-    .from(insights)
-    .where(and(eq(insights.id, id), eq(insights.userId, userId)));
-  if (!existing) throw new Error("İçgörü bulunamadı.");
-
-  await tx
-    .update(insights)
-    .set({ status: "okundu" })
-    .where(and(eq(insights.id, id), eq(insights.userId, userId)));
-}
-
+/**
+ * P1-A: iş mantığı `@/application/insights`'a taşındı — bu dosya artık
+ * yalnızca adapter'dır.
+ */
 export async function markInsightRead(
   input: z.infer<typeof insightIdSchema>,
 ): Promise<ActionResult<null>> {
@@ -47,20 +36,6 @@ export async function markInsightRead(
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : "İşlem başarısız." };
   }
-}
-
-/** Bölüm 22 yaşam döngüsü: herhangi bir durumdan `arsiv`e. */
-export async function archiveInsightCore(tx: RlsTx, userId: string, id: string): Promise<void> {
-  const [existing] = await tx
-    .select({ id: insights.id })
-    .from(insights)
-    .where(and(eq(insights.id, id), eq(insights.userId, userId)));
-  if (!existing) throw new Error("İçgörü bulunamadı.");
-
-  await tx
-    .update(insights)
-    .set({ status: "arsiv" })
-    .where(and(eq(insights.id, id), eq(insights.userId, userId)));
 }
 
 export async function archiveInsight(

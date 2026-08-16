@@ -3,8 +3,8 @@ import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/db/client";
 import { withRlsDb } from "@/db/rls-client";
-import { examSubjectResults, exams, settings, subjects } from "@/db/schema";
-import { skipMessage, tryConnect } from "./test-db";
+import { examSubjectResults, exams, settings } from "@/db/schema";
+import { pickTopicFixtures, skipMessage, tryConnect } from "./test-db";
 
 /**
  * Bölüm 26.1 (S0 Entegrasyon):
@@ -85,17 +85,7 @@ describe("exam_subject_results — generated net kolonu", () => {
       return;
     }
 
-    const [subject] = await db
-      .insert(subjects)
-      .values({
-        userId: ownerId,
-        name: `Test Ders ${randomUUID()}`,
-        category: "gy",
-        examQuestionCount: 30,
-        color: "blue",
-        sortOrder: 1,
-      })
-      .returning({ id: subjects.id });
+    const [{ subjectId }] = await pickTopicFixtures(1);
 
     const [exam] = await db
       .insert(exams)
@@ -112,7 +102,7 @@ describe("exam_subject_results — generated net kolonu", () => {
       .values({
         userId: ownerId,
         examId: exam.id,
-        subjectId: subject.id,
+        subjectId,
         correct: 20,
         wrong: 8,
         blank: 2,
@@ -122,7 +112,7 @@ describe("exam_subject_results — generated net kolonu", () => {
     expect(Number(result.net)).toBeCloseTo(20 - 8 / 4.0, 2);
 
     // Temizlik — exams cascade ile exam_subject_results'ı da siler.
+    // `subjects` P1-B'den beri global katalog, silinmez.
     await db.delete(exams).where(eq(exams.id, exam.id));
-    await db.delete(subjects).where(eq(subjects.id, subject.id));
   });
 });

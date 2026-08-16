@@ -3,20 +3,13 @@ import { and, eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/db/client";
 import { withRlsDb } from "@/db/rls-client";
-import {
-  dailyMetrics,
-  programDays,
-  studySessions,
-  subjects,
-  tasks,
-  topics,
-} from "@/db/schema";
+import { dailyMetrics, programDays, studySessions, tasks } from "@/db/schema";
 import {
   createStudySessionCore,
   deleteStudySessionCore,
   updateStudySessionCore,
-} from "../study-sessions";
-import { skipMessage, tryConnect } from "@/db/__tests__/test-db";
+} from "@/application/study-sessions";
+import { pickTopicFixtures, skipMessage, tryConnect } from "@/db/__tests__/test-db";
 
 /**
  * Implementation Plan Bölüm 26.1 (S1 Entegrasyon):
@@ -39,24 +32,7 @@ beforeEach(async () => {
   dbAvailable = (await tryConnect()) !== null;
   if (!dbAvailable) return;
 
-  const [subject] = await db
-    .insert(subjects)
-    .values({
-      userId,
-      name: `Test Ders ${randomUUID()}`,
-      category: "gy",
-      examQuestionCount: 30,
-      color: "blue",
-      sortOrder: 1,
-    })
-    .returning({ id: subjects.id });
-  subjectId = subject.id;
-
-  const [topic] = await db
-    .insert(topics)
-    .values({ userId, subjectId, name: `Test Konu ${randomUUID()}`, sortOrder: 1 })
-    .returning({ id: topics.id });
-  topicId = topic.id;
+  [{ id: topicId, subjectId }] = await pickTopicFixtures(1);
 
   const [day] = await db
     .insert(programDays)
@@ -86,8 +62,6 @@ afterEach(async () => {
   await db.delete(studySessions).where(eq(studySessions.userId, userId));
   await db.delete(tasks).where(eq(tasks.userId, userId));
   await db.delete(programDays).where(eq(programDays.userId, userId));
-  await db.delete(topics).where(eq(topics.userId, userId));
-  await db.delete(subjects).where(eq(subjects.userId, userId));
 });
 
 describe("createStudySessionCore — SUM türevi (RT2-05)", () => {

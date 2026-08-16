@@ -80,7 +80,7 @@ export async function getIstatistikData(): Promise<IstatistikData> {
       withRlsDb(userId, (tx) =>
         tx.execute<SubjectMeta>(sql`
           select id as "id", name as "name", color as "color"
-          from subjects where user_id = ${userId} order by sort_order
+          from subjects order by sort_order
         `),
       ),
       withRlsDb(userId, (tx) =>

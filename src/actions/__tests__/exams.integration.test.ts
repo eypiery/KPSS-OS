@@ -3,17 +3,9 @@ import { and, eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/db/client";
 import { withRlsDb } from "@/db/rls-client";
-import {
-  examSubjectResults,
-  examTopicResults,
-  exams,
-  programDays,
-  subjects,
-  tasks,
-  topics,
-} from "@/db/schema";
-import { createExamCore, deleteExamCore, updateExamCore } from "../exams";
-import { skipMessage, tryConnect } from "@/db/__tests__/test-db";
+import { examSubjectResults, examTopicResults, exams, programDays, tasks } from "@/db/schema";
+import { createExamCore, deleteExamCore, updateExamCore } from "@/application/exams";
+import { pickTopicFixtures, skipMessage, tryConnect } from "@/db/__tests__/test-db";
 
 /**
  * Implementation Plan S3 (Entegrasyon): deneme kaydı (ders sonuçları +
@@ -36,37 +28,13 @@ beforeEach(async () => {
   const [{ today }] = await db.execute<{ today: string }>(sql`select app_today()::text as today`);
   todayStr = today;
 
-  const [subject] = await db
-    .insert(subjects)
-    .values({
-      userId,
-      name: `Test Ders ${randomUUID()}`,
-      category: "gy",
-      examQuestionCount: 30,
-      color: "blue",
-      sortOrder: 1,
-    })
-    .returning({ id: subjects.id });
-  subjectId = subject.id;
-
-  const [subject2] = await db
-    .insert(subjects)
-    .values({
-      userId,
-      name: `Test Ders 2 ${randomUUID()}`,
-      category: "gk",
-      examQuestionCount: 20,
-      color: "amber",
-      sortOrder: 2,
-    })
-    .returning({ id: subjects.id });
-  subjectId2 = subject2.id;
-
-  const [topic] = await db
-    .insert(topics)
-    .values({ userId, subjectId, name: `Test Konu ${randomUUID()}`, sortOrder: 1 })
-    .returning({ id: topics.id });
-  topicId = topic.id;
+  // P1-B: subjects/topics global katalog — iki farklı ders için gerçek
+  // konulardan yeterince geniş bir örnek çekilip programatik olarak iki
+  // farklı subjectId türetilir (yeni ders INSERT edilmez).
+  const seedTopics = await pickTopicFixtures(40);
+  topicId = seedTopics[0].id;
+  subjectId = seedTopics[0].subjectId;
+  subjectId2 = seedTopics.find((t) => t.subjectId !== subjectId)!.subjectId;
 
   const [day] = await db
     .insert(programDays)
@@ -80,8 +48,6 @@ afterEach(async () => {
   await db.delete(tasks).where(eq(tasks.userId, userId));
   await db.delete(exams).where(eq(exams.userId, userId));
   await db.delete(programDays).where(eq(programDays.userId, userId));
-  await db.delete(topics).where(eq(topics.userId, userId));
-  await db.delete(subjects).where(eq(subjects.userId, userId));
 });
 
 describe("createExamCore", () => {
@@ -153,26 +119,17 @@ describe("createExamCore", () => {
       return;
     }
 
-    // Bu testin kendi kullanıcısı yok — bugünün program günü olmayan ayrı bir kullanıcı kullan.
+    // Bu testin kendi kullanıcısı yok — bugünün program günü olmayan ayrı bir
+    // kullanıcı kullan. subjects global katalog olduğundan yeni ders
+    // eklenmesi gerekmez, aynı `subjectId` herhangi bir kullanıcı için geçerli.
     const isolatedUserId = randomUUID();
-    const [subject] = await db
-      .insert(subjects)
-      .values({
-        userId: isolatedUserId,
-        name: `Izole Ders ${randomUUID()}`,
-        category: "gy",
-        examQuestionCount: 30,
-        color: "blue",
-        sortOrder: 1,
-      })
-      .returning({ id: subjects.id });
 
     const result = await withRlsDb(isolatedUserId, (tx) =>
       createExamCore(tx, isolatedUserId, {
         name: "Program Günü Yok Denemesi",
         type: "konu_denemesi",
         totalQuestions: 10,
-        subjectResults: [{ subjectId: subject.id, correct: 5, wrong: 0, blank: 0 }],
+        subjectResults: [{ subjectId, correct: 5, wrong: 0, blank: 0 }],
         topicResults: [],
       }),
     );
@@ -180,7 +137,6 @@ describe("createExamCore", () => {
     expect(result.id).toBeDefined();
 
     await db.delete(exams).where(eq(exams.userId, isolatedUserId));
-    await db.delete(subjects).where(eq(subjects.userId, isolatedUserId));
   });
 });
 

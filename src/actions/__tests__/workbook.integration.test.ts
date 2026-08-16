@@ -1,13 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { config } from "dotenv";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/db/client";
 import { withRlsDb, type RlsTx } from "@/db/rls-client";
 import * as schema from "@/db/schema";
-import { srItems, subjects, topics, workbookCards, wrongAnswers } from "@/db/schema";
+import { srItems, userTopicProgress, workbookCards, wrongAnswers } from "@/db/schema";
 import type { TekrarQueueItem } from "@/app/(app)/tekrarlar/data";
 import {
   assembleRetrievalSessionCore,
@@ -15,11 +15,11 @@ import {
   createWorkbookCardCore,
   deleteWorkbookCardCore,
   updateWorkbookCardCore,
-} from "../workbook";
-import { setTopicCompletedCore } from "../topics";
-import { createWrongAnswerCore } from "../wrong-answers";
-import { submitReviewCore } from "../sr";
-import { skipMessage, tryConnect } from "@/db/__tests__/test-db";
+} from "@/application/workbook";
+import { setTopicCompletedCore } from "@/application/topics";
+import { createWrongAnswerCore } from "@/application/wrong-answers";
+import { submitReviewCore } from "@/application/sr";
+import { pickTopicFixtures, skipMessage, tryConnect } from "@/db/__tests__/test-db";
 
 config({ path: ".env.local" });
 
@@ -114,24 +114,7 @@ beforeEach(async () => {
   dbAvailable = (await tryConnect()) !== null;
   if (!dbAvailable) return;
 
-  const [subject] = await db
-    .insert(subjects)
-    .values({
-      userId,
-      name: `Test Ders ${randomUUID()}`,
-      category: "gy",
-      examQuestionCount: 30,
-      color: "blue",
-      sortOrder: 1,
-    })
-    .returning({ id: subjects.id });
-  subjectId = subject.id;
-
-  const [topic] = await db
-    .insert(topics)
-    .values({ userId, subjectId, name: `Test Konu ${randomUUID()}`, sortOrder: 1 })
-    .returning({ id: topics.id });
-  topicId = topic.id;
+  [{ id: topicId, subjectId }] = await pickTopicFixtures(1);
 });
 
 afterEach(async () => {
@@ -139,8 +122,7 @@ afterEach(async () => {
   await db.delete(srItems).where(eq(srItems.userId, userId));
   await db.delete(workbookCards).where(eq(workbookCards.userId, userId));
   await db.delete(wrongAnswers).where(eq(wrongAnswers.userId, userId));
-  await db.delete(topics).where(eq(topics.userId, userId));
-  await db.delete(subjects).where(eq(subjects.userId, userId));
+  await db.delete(userTopicProgress).where(eq(userTopicProgress.userId, userId));
 });
 
 describe("createWorkbookCardCore", () => {
@@ -159,8 +141,13 @@ describe("createWorkbookCardCore", () => {
     expect(card.questionFace).toBe("Soru");
     expect(card.answerFace).toBe("Cevap");
 
-    const [topic] = await db.select({ isCompleted: topics.isCompleted }).from(topics).where(eq(topics.id, topicId));
-    expect(topic.isCompleted).toBe(false);
+    // P1-B: tamamlanma artık user_topic_progress'te — henüz satır yok
+    // (lazy-create), yani "tamamlanmamış" demektir.
+    const progressRows = await db
+      .select()
+      .from(userTopicProgress)
+      .where(and(eq(userTopicProgress.userId, userId), eq(userTopicProgress.topicId, topicId)));
+    expect(progressRows).toHaveLength(0);
   });
 
   it("hiçbir sr_items satırı üretmez (RF-1 SR'den bağımsızdır)", async () => {
@@ -173,7 +160,12 @@ describe("createWorkbookCardCore", () => {
       createWorkbookCardCore(tx, userId, { topicId, questionFace: "Soru", answerFace: "Cevap" }),
     );
 
-    const srRows = await db.select().from(srItems).where(eq(srItems.topicId, topicId));
+    // P1-B: topics artık global katalog — `topicId` başka test dosyalarıyla
+    // paylaşılabilir; sayım her zaman `userId` ile birlikte daraltılmalı.
+    const srRows = await db
+      .select()
+      .from(srItems)
+      .where(and(eq(srItems.topicId, topicId), eq(srItems.userId, userId)));
     expect(srRows).toHaveLength(0);
   });
 
@@ -189,16 +181,27 @@ describe("createWorkbookCardCore", () => {
     );
     await withRlsDb(userId, (tx) => setTopicCompletedCore(tx, userId, topicId));
 
-    const [topic] = await db.select({ isCompleted: topics.isCompleted }).from(topics).where(eq(topics.id, topicId));
-    expect(topic.isCompleted).toBe(true);
+    const [progress] = await db
+      .select({ isCompleted: userTopicProgress.isCompleted })
+      .from(userTopicProgress)
+      .where(and(eq(userTopicProgress.userId, userId), eq(userTopicProgress.topicId, topicId)));
+    expect(progress.isCompleted).toBe(true);
 
     // trg_topic_create_sr her zamanki gibi tetiklenmiş olmalı — kart varlığı bunu etkilemedi.
-    const srRows = await db.select().from(srItems).where(eq(srItems.topicId, topicId));
+    // P1-B: topics artık global katalog — `topicId` başka test dosyalarıyla
+    // paylaşılabilir; sayım her zaman `userId` ile birlikte daraltılmalı.
+    const srRows = await db
+      .select()
+      .from(srItems)
+      .where(and(eq(srItems.topicId, topicId), eq(srItems.userId, userId)));
     expect(srRows).toHaveLength(1);
     expect(srRows[0]).toMatchObject({ refType: "konu", currentStep: 1, status: "aktif" });
 
     // Kart hâlâ olduğu gibi duruyor — konu tamamlama kartı değiştirmedi/silmedi.
-    const cards = await db.select().from(workbookCards).where(eq(workbookCards.topicId, topicId));
+    const cards = await db
+      .select()
+      .from(workbookCards)
+      .where(and(eq(workbookCards.topicId, topicId), eq(workbookCards.userId, userId)));
     expect(cards).toHaveLength(1);
   });
 
@@ -215,7 +218,12 @@ describe("createWorkbookCardCore", () => {
       createWorkbookCardCore(tx, userId, { topicId, questionFace: "S2", answerFace: "C2" }),
     );
 
-    const cards = await db.select().from(workbookCards).where(eq(workbookCards.topicId, topicId));
+    // P1-B: topics artık global katalog — `topicId` başka test dosyalarıyla
+    // paylaşılabilir; sayım her zaman `userId` ile birlikte daraltılmalı.
+    const cards = await db
+      .select()
+      .from(workbookCards)
+      .where(and(eq(workbookCards.topicId, topicId), eq(workbookCards.userId, userId)));
     expect(cards).toHaveLength(2);
   });
 });
@@ -298,7 +306,12 @@ describe("updateWorkbookCardCore / deleteWorkbookCardCore — Bakım (C5)", () =
     const [unchanged] = await db.select().from(wrongAnswers).where(eq(wrongAnswers.id, wa.id));
     expect(unchanged.correctReasoning).toBe("Orijinal doğru düşünce");
 
-    const cards = await db.select().from(workbookCards).where(eq(workbookCards.topicId, topicId));
+    // P1-B: topics artık global katalog — `topicId` başka test dosyalarıyla
+    // paylaşılabilir; sayım her zaman `userId` ile birlikte daraltılmalı.
+    const cards = await db
+      .select()
+      .from(workbookCards)
+      .where(and(eq(workbookCards.topicId, topicId), eq(workbookCards.userId, userId)));
     expect(cards).toHaveLength(0);
   });
 
@@ -395,19 +408,10 @@ describe("computeWorkbookCoverageGapCore — Kapsam (C4)", () => {
       return;
     }
 
-    // topicId zaten var; 9 tane daha ekleyip 10 aktif konu maddesi üret.
-    const extraTopics = await db
-      .insert(topics)
-      .values(
-        Array.from({ length: 9 }, (_, i) => ({
-          userId,
-          subjectId,
-          name: `Kapsam Konu ${i} ${randomUUID()}`,
-          sortOrder: i + 2,
-        })),
-      )
-      .returning({ id: topics.id });
-    const allTopicIds = [topicId, ...extraTopics.map((t) => t.id)];
+    // 10 aktif konu maddesi üret — P1-B: topics global katalog, gerçek
+    // kataloğun 10 farklı konusu kullanılır (yeni konu INSERT edilmez).
+    const tenTopics = await pickTopicFixtures(10);
+    const allTopicIds = tenTopics.map((t) => t.id);
 
     for (const tId of allTopicIds) {
       await withRlsDb(userId, (tx) => setTopicCompletedCore(tx, userId, tId));
@@ -453,7 +457,12 @@ describe("assembleRetrievalSessionCore — Geri Getirme Derlemesi (C2)", () => {
     await withRlsDb(userId, (tx) =>
       createWorkbookCardCore(tx, userId, { topicId, questionFace: "Soru", answerFace: "Cevap" }),
     );
-    const [srItem] = await db.select({ id: srItems.id }).from(srItems).where(eq(srItems.topicId, topicId));
+    // P1-B: topics artık global katalog — `topicId` başka test dosyalarıyla
+    // paylaşılabilir; arama her zaman `userId` ile birlikte daraltılmalı.
+    const [srItem] = await db
+      .select({ id: srItems.id })
+      .from(srItems)
+      .where(and(eq(srItems.topicId, topicId), eq(srItems.userId, userId)));
 
     const [assembled] = await withRlsDb(userId, (tx) =>
       assembleRetrievalSessionCore(tx, userId, [queueItemFor(srItem.id, "konu")]),
@@ -476,7 +485,12 @@ describe("assembleRetrievalSessionCore — Geri Getirme Derlemesi (C2)", () => {
     await withRlsDb(userId, (tx) =>
       createWorkbookCardCore(tx, userId, { topicId, questionFace: "S2", answerFace: "C2" }),
     );
-    const [srItem] = await db.select({ id: srItems.id }).from(srItems).where(eq(srItems.topicId, topicId));
+    // P1-B: topics artık global katalog — `topicId` başka test dosyalarıyla
+    // paylaşılabilir; arama her zaman `userId` ile birlikte daraltılmalı.
+    const [srItem] = await db
+      .select({ id: srItems.id })
+      .from(srItems)
+      .where(and(eq(srItems.topicId, topicId), eq(srItems.userId, userId)));
 
     const [assembled] = await withRlsDb(userId, (tx) =>
       assembleRetrievalSessionCore(tx, userId, [queueItemFor(srItem.id, "konu")]),
@@ -492,7 +506,12 @@ describe("assembleRetrievalSessionCore — Geri Getirme Derlemesi (C2)", () => {
     }
 
     await withRlsDb(userId, (tx) => setTopicCompletedCore(tx, userId, topicId));
-    const [srItem] = await db.select({ id: srItems.id }).from(srItems).where(eq(srItems.topicId, topicId));
+    // P1-B: topics artık global katalog — `topicId` başka test dosyalarıyla
+    // paylaşılabilir; arama her zaman `userId` ile birlikte daraltılmalı.
+    const [srItem] = await db
+      .select({ id: srItems.id })
+      .from(srItems)
+      .where(and(eq(srItems.topicId, topicId), eq(srItems.userId, userId)));
 
     const [assembled] = await withRlsDb(userId, (tx) =>
       assembleRetrievalSessionCore(tx, userId, [queueItemFor(srItem.id, "konu")]),
@@ -570,7 +589,12 @@ describe("assembleRetrievalSessionCore — Geri Getirme Derlemesi (C2)", () => {
     }
 
     await withRlsDb(userId, (tx) => setTopicCompletedCore(tx, userId, topicId));
-    const [srItem] = await db.select({ id: srItems.id }).from(srItems).where(eq(srItems.topicId, topicId));
+    // P1-B: topics artık global katalog — `topicId` başka test dosyalarıyla
+    // paylaşılabilir; arama her zaman `userId` ile birlikte daraltılmalı.
+    const [srItem] = await db
+      .select({ id: srItems.id })
+      .from(srItems)
+      .where(and(eq(srItems.topicId, topicId), eq(srItems.userId, userId)));
 
     await withRlsDb(userId, (tx) => assembleRetrievalSessionCore(tx, userId, [queueItemFor(srItem.id, "konu")]));
 
@@ -589,18 +613,9 @@ describe("assembleRetrievalSessionCore — Geri Getirme Derlemesi (C2)", () => {
       return;
     }
 
-    const extraTopics = await db
-      .insert(topics)
-      .values(
-        Array.from({ length: 6 }, (_, i) => ({
-          userId,
-          subjectId,
-          name: `C2 Konu ${i} ${randomUUID()}`,
-          sortOrder: i + 2,
-        })),
-      )
-      .returning({ id: topics.id });
-    const allTopicIds = [topicId, ...extraTopics.map((t) => t.id)];
+    // P1-B: topics global katalog — gerçek kataloğun 7 farklı konusu kullanılır.
+    const sevenTopics = await pickTopicFixtures(7);
+    const allTopicIds = sevenTopics.map((t) => t.id);
 
     const topicQueueItems: TekrarQueueItem[] = [];
     for (const tId of allTopicIds) {
@@ -608,7 +623,12 @@ describe("assembleRetrievalSessionCore — Geri Getirme Derlemesi (C2)", () => {
       await withRlsDb(userId, (tx) =>
         createWorkbookCardCore(tx, userId, { topicId: tId, questionFace: "S", answerFace: "C" }),
       );
-      const [srItem] = await db.select({ id: srItems.id }).from(srItems).where(eq(srItems.topicId, tId));
+      // P1-B: topics artık global katalog — `tId` başka test dosyalarıyla
+      // paylaşılabilir; arama her zaman `userId` ile birlikte daraltılmalı.
+      const [srItem] = await db
+        .select({ id: srItems.id })
+        .from(srItems)
+        .where(and(eq(srItems.topicId, tId), eq(srItems.userId, userId)));
       topicQueueItems.push(queueItemFor(srItem.id, "konu"));
     }
 
@@ -645,7 +665,12 @@ describe("FL-5 arıza enjeksiyonu — TP-3 (Implementation Plan Sprint 7)", () =
     }
 
     await withRlsDb(userId, (tx) => setTopicCompletedCore(tx, userId, topicId));
-    const [srItem] = await db.select({ id: srItems.id }).from(srItems).where(eq(srItems.topicId, topicId));
+    // P1-B: topics artık global katalog — `topicId` başka test dosyalarıyla
+    // paylaşılabilir; arama her zaman `userId` ile birlikte daraltılmalı.
+    const [srItem] = await db
+      .select({ id: srItems.id })
+      .from(srItems)
+      .where(and(eq(srItems.topicId, topicId), eq(srItems.userId, userId)));
 
     // 1) Kasıtlı arıza: workbook_cards'a erişim bu transaction içinde geri
     // alınır (asla commit edilmez — bkz. runWithRevokedCardAccess). C2'nin

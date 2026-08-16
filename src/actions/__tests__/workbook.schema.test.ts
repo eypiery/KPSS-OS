@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { createWorkbookCardSchema, updateWorkbookCardSchema } from "../workbook.schema";
+import { createWorkbookCardSchema, updateWorkbookCardSchema } from "@/application/workbook.schema";
 
 /**
  * Implementation Plan S2 (birim testleri, DB'siz): FL-1/FL-2 — boş soru/cevap

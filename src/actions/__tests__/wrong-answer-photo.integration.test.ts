@@ -4,10 +4,10 @@ import { createClient } from "@supabase/supabase-js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/db/client";
 import { withRlsDb } from "@/db/rls-client";
-import { srItems, subjects, topics, wrongAnswers } from "@/db/schema";
+import { srItems, wrongAnswers } from "@/db/schema";
 import { isOwnedPhotoPath } from "@/domain/photo-path";
-import { setWrongAnswerPhotoPathCore } from "../wrong-answer-photo";
-import { skipMessage, tryConnect } from "@/db/__tests__/test-db";
+import { setWrongAnswerPhotoPathCore } from "@/application/wrong-answer-photo";
+import { pickTopicFixtures, skipMessage, tryConnect } from "@/db/__tests__/test-db";
 
 /**
  * S4-C — Bölüm 12 madde 4 / RT2-14. İki katman test edilir:
@@ -28,29 +28,14 @@ beforeEach(async () => {
   dbAvailable = (await tryConnect()) !== null;
   if (!dbAvailable) return;
 
-  const [subject] = await db
-    .insert(subjects)
-    .values({
-      userId,
-      name: `Foto Ders ${randomUUID()}`,
-      category: "gy",
-      examQuestionCount: 30,
-      color: "blue",
-      sortOrder: 1,
-    })
-    .returning({ id: subjects.id });
-
-  const [topic] = await db
-    .insert(topics)
-    .values({ userId, subjectId: subject.id, name: `Foto Konu ${randomUUID()}`, sortOrder: 1 })
-    .returning({ id: topics.id });
+  const [{ id: topicId, subjectId }] = await pickTopicFixtures(1);
 
   const [wa] = await db
     .insert(wrongAnswers)
     .values({
       userId,
-      subjectId: subject.id,
-      topicId: topic.id,
+      subjectId,
+      topicId,
       difficulty: "orta",
       mistakeReason: "dikkat_hatasi",
       correctReasoning: "Test",
@@ -65,8 +50,6 @@ afterEach(async () => {
   // sr_items satırı açar; FK cascade olmadığından önce o silinmelidir.
   await db.delete(srItems).where(eq(srItems.userId, userId));
   await db.delete(wrongAnswers).where(eq(wrongAnswers.userId, userId));
-  await db.delete(topics).where(eq(topics.userId, userId));
-  await db.delete(subjects).where(eq(subjects.userId, userId));
 });
 
 describe("isOwnedPhotoPath", () => {

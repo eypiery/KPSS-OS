@@ -3,6 +3,7 @@ export * from "./taxonomies";
 export * from "./settings";
 export * from "./subjects";
 export * from "./topics";
+export * from "./user-topic-progress";
 export * from "./program-days";
 export * from "./tasks";
 export * from "./study-sessions";

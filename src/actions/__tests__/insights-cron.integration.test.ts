@@ -9,13 +9,12 @@ import {
   programDays,
   srItems,
   studySessions,
-  subjects,
   tasks,
-  topics,
+  userTopicProgress,
   wrongAnswers,
 } from "@/db/schema";
-import { closeYesterdayIfNeeded, runFullNightlyClosing } from "../cron";
-import { skipMessage, tryConnect } from "@/db/__tests__/test-db";
+import { closeYesterdayIfNeeded, runFullNightlyClosing } from "@/application/cron";
+import { pickTopicFixtures, skipMessage, tryConnect, type TopicFixture } from "@/db/__tests__/test-db";
 
 /**
  * S4-A (Insight Engine): cron adım 5'in R1,R2,R3,R4,R5,R7,R8'i doğru
@@ -31,6 +30,8 @@ let yesterday: string;
 let subjectAId: string;
 let subjectBId: string;
 let todayDayId: string;
+/** subjectAId'a ait, en az 12 elemanlı gerçek konu havuzu (R1/R4/R5/telafi testleri için). */
+let subjectATopics: TopicFixture[];
 
 beforeEach(async () => {
   dbAvailable = (await tryConnect()) !== null;
@@ -44,31 +45,22 @@ beforeEach(async () => {
   d.setUTCDate(d.getUTCDate() - 1);
   yesterday = d.toISOString().slice(0, 10);
 
-  const [subjectA] = await db
-    .insert(subjects)
-    .values({
-      userId,
-      name: `Test Ders A ${randomUUID()}`,
-      category: "gy",
-      examQuestionCount: 30,
-      color: "blue",
-      sortOrder: 1,
-    })
-    .returning({ id: subjects.id });
-  subjectAId = subjectA.id;
-
-  const [subjectB] = await db
-    .insert(subjects)
-    .values({
-      userId,
-      name: `Test Ders B ${randomUUID()}`,
-      category: "gk",
-      examQuestionCount: 20,
-      color: "amber",
-      sortOrder: 2,
-    })
-    .returning({ id: subjects.id });
-  subjectBId = subjectB.id;
+  // P1-B: subjects/topics global katalog — 12+ konusu olan bir dersi
+  // (subjectA) ve ondan farklı ikinci bir dersi (subjectB) gerçek
+  // kataloğun tamamından (104 konu) türet.
+  const allTopics = await pickTopicFixtures(104);
+  const bySubject = new Map<string, TopicFixture[]>();
+  for (const t of allTopics) {
+    const list = bySubject.get(t.subjectId) ?? [];
+    list.push(t);
+    bySubject.set(t.subjectId, list);
+  }
+  const [biggestSubjectId, biggestTopics] = [...bySubject.entries()].sort(
+    (a, b) => b[1].length - a[1].length,
+  )[0];
+  subjectAId = biggestSubjectId;
+  subjectATopics = biggestTopics;
+  subjectBId = [...bySubject.keys()].find((id) => id !== subjectAId)!;
 
   await db.insert(programDays).values({ userId, date: yesterday, dayNumber: 1, phase: "temel" });
   const [tDay] = await db
@@ -90,8 +82,7 @@ afterEach(async () => {
   await db.delete(studySessions).where(eq(studySessions.userId, userId));
   await db.delete(tasks).where(eq(tasks.userId, userId));
   await db.delete(programDays).where(eq(programDays.userId, userId));
-  await db.delete(topics).where(eq(topics.userId, userId));
-  await db.delete(subjects).where(eq(subjects.userId, userId));
+  await db.delete(userTopicProgress).where(eq(userTopicProgress.userId, userId));
 });
 
 describe("runFullNightlyClosing — içgörü R1 (zayıf konu)", () => {
@@ -101,10 +92,7 @@ describe("runFullNightlyClosing — içgörü R1 (zayıf konu)", () => {
       return;
     }
 
-    const [topic] = await db
-      .insert(topics)
-      .values({ userId, subjectId: subjectAId, name: `R1 Konu ${randomUUID()}`, sortOrder: 1 })
-      .returning({ id: topics.id });
+    const topic = subjectATopics[0];
 
     await db.insert(studySessions).values({
       userId,
@@ -186,17 +174,12 @@ describe("runFullNightlyClosing — içgörü R4 (tekrar birikimi)", () => {
     // konu başına gerçek ağ round-trip'i yapar) — gerçek Supabase üzerinde
     // varsayılan 15 sn testTimeout'unu aşabilir.
 
-    const topicIds: string[] = [];
-    for (let i = 0; i < 11; i++) {
-      const [topic] = await db
-        .insert(topics)
-        .values({ userId, subjectId: subjectAId, name: `R4 Konu ${i} ${randomUUID()}`, sortOrder: i + 1 })
-        .returning({ id: topics.id });
-      topicIds.push(topic.id);
+    const topicIds = subjectATopics.slice(0, 11).map((t) => t.id);
+    for (const topicId of topicIds) {
       await db.insert(srItems).values({
         userId,
         refType: "konu",
-        topicId: topic.id,
+        topicId,
         currentStep: 1,
         nextReviewDate: yesterday,
         status: "aktif",
@@ -236,10 +219,7 @@ describe("runFullNightlyClosing — içgörü R5 (davranışsal)", () => {
       return;
     }
 
-    const [topic] = await db
-      .insert(topics)
-      .values({ userId, subjectId: subjectAId, name: `R5 Konu ${randomUUID()}`, sortOrder: 1 })
-      .returning({ id: topics.id });
+    const topic = subjectATopics[0];
 
     for (let i = 0; i < 6; i++) {
       await db.insert(wrongAnswers).values({
@@ -367,11 +347,7 @@ describe("closeYesterdayIfNeeded — telafi içgörü adımını çalıştırmaz
       return;
     }
 
-    for (let i = 0; i < 11; i++) {
-      const [topic] = await db
-        .insert(topics)
-        .values({ userId, subjectId: subjectAId, name: `Telafi Konu ${i} ${randomUUID()}`, sortOrder: i + 1 })
-        .returning({ id: topics.id });
+    for (const topic of subjectATopics.slice(0, 11)) {
       await db.insert(srItems).values({
         userId,
         refType: "konu",

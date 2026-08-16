@@ -90,7 +90,7 @@ export async function getFazRaporData(faz: string): Promise<FazRaporData> {
         group by subject_id
       `);
       const subjects = await tx.execute<{ id: string; name: string }>(sql`
-        select id as "id", name as "name" from subjects where user_id = ${userId} order by sort_order
+        select id as "id", name as "name" from subjects order by sort_order
       `);
       const totalTarget = cumulativeTargetRows.reduce((sum, r) => sum + r.target, 0);
       const totalActual = actualRows.reduce((sum, r) => sum + r.total, 0);

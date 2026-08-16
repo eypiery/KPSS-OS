@@ -8,14 +8,21 @@ import { programDays, subjects, tasks, topics } from "../schema";
 
 /**
  * S1 kritik seed: `docs/master-program/KPSS_OS_topics_v1_0.json` (104 konu,
- * kilitli) + `src/db/seed/master-program-v3.json` (82 gün, `npm run
- * db:build-program` ile üretilir/doğrulanır) → `topics` + `program_days` +
- * `tasks`. S0'ın `subjects`/`settings` seed'ini (index.ts) DEĞİŞTİRMEZ.
+ * kilitli) → `topics` (GLOBAL — P1-B) + `src/db/seed/master-program-v3.json`
+ * (82 gün, `npm run db:build-program` ile üretilir/doğrulanır) →
+ * `program_days` + `tasks` (kullanıcıya özel, OWNER_USER_ID). S0'ın
+ * `subjects`/`settings` seed'ini (index.ts) DEĞİŞTİRMEZ.
  *
- * Service-role ile çalışır — user_id her satırda açıkça OWNER_USER_ID ile
- * verilir (RT2-07). Tek seferlik seed olduğundan idempotency, "program_days
- * zaten doluysa atla" koruması ile sağlanır (tasks'ın doğal bir tekillik
- * kısıtı yoktur; kısmi çift-seed riskini böyle önleriz).
+ * P1-B: `topics` artık GLOBAL KATALOG (Phase1_Multiuser_Migration_Plan.md
+ * §6, §14) — kullanıcı parametresi almaz, tek seferlik platform seed'i.
+ * `program_days`/`tasks` HÂLÂ kullanıcıya özeldir (gerçek "plan" verisi);
+ * bu script bugün yalnızca mevcut tek sahip (OWNER_USER_ID) için program
+ * üretir — yeni kullanıcı provisioning'i (Phase1 plan P1-F) bu scripti
+ * genelleştirecek, kapsam dışı.
+ *
+ * Tek seferlik seed olduğundan idempotency, "program_days zaten doluysa
+ * atla" koruması ile sağlanır (tasks'ın doğal bir tekillik kısıtı yoktur;
+ * kısmi çift-seed riskini böyle önleriz).
  */
 
 type TopicsJson = {
@@ -73,10 +80,7 @@ async function main() {
     return;
   }
 
-  const subjectRows = await db
-    .select({ id: subjects.id, name: subjects.name })
-    .from(subjects)
-    .where(eq(subjects.userId, ownerUserId));
+  const subjectRows = await db.select({ id: subjects.id, name: subjects.name }).from(subjects);
   const subjectIdByName = new Map(subjectRows.map((s) => [s.name, s.id]));
   if (subjectIdByName.size !== 6) {
     throw new Error(
@@ -98,7 +102,6 @@ async function main() {
     const [row] = await db
       .insert(topics)
       .values({
-        userId: ownerUserId,
         subjectId,
         name: t.name,
         sortOrder: t.sort_order,

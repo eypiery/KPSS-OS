@@ -9,9 +9,9 @@ import { MISTAKE_REASONS } from "@/db/schema/taxonomies";
  * `status`/`consecutive_correct` yalnızca `trg_wa_resolve` ile değişir
  * (RT2-10) — kullanıcı girdisinden asla kabul edilmez.
  *
- * Ayrı dosyada tutulur: `wrong-answers.ts` bir `"use server"` modülüdür ve
- * Next.js yalnızca async fonksiyon export'una izin verir — şema (bir değer)
- * buradan doğrudan export edilemez, birim testler de bu dosyayı kullanır.
+ * P1-A: application katmanında yaşar — `createWrongAnswerCore` (aynı
+ * katman) bu tiplerin sahibidir; `actions/wrong-answers.ts` (adapter) bu
+ * şemayı yalnızca istemciden gelen isteği doğrulamak için import eder.
  */
 export const wrongAnswerFields = {
   subjectId: z.string().uuid("Geçersiz ders kimliği."),

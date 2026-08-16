@@ -4,14 +4,19 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/db/client";
 import { withRlsDb } from "@/db/rls-client";
 import { settings, subjects } from "@/db/schema";
-import { updateSettingsCore } from "../settings";
-import { skipMessage, tryConnect } from "@/db/__tests__/test-db";
+import { updateSettingsCore } from "@/application/settings";
+import { pickTopicFixtures, skipMessage, tryConnect } from "@/db/__tests__/test-db";
 
 /**
- * S4-C — Bölüm 6.13: updateSettingsCore, `settings` tablosunun tüm
- * parametrelerini ve `subjects.exam_question_count` (ders ağırlığı, V3)
- * satırlarını aynı transaction'da günceller. DB check kısıtlarıyla uyumlu
- * değerler kullanılır (daily_review_cap 10–100, sr_debt_threshold ≥ 0).
+ * S4-C — Bölüm 6.13: `updateSettingsCore`, `settings` tablosunun tüm
+ * parametrelerini günceller. DB check kısıtlarıyla uyumlu değerler
+ * kullanılır (daily_review_cap 10–100, sr_debt_threshold ≥ 0).
+ *
+ * P1-B: `subjects.exam_question_count` (eski "ders ağırlığı" alanı) ARTIK
+ * BURADAN YAZILAMAZ — `subjects` global katalog olduğundan (Phase1_
+ * Multiuser_Migration_Plan.md §6) `subjectWeights` şemadan tamamen
+ * kaldırıldı (application/settings.ts dosya başı notu). Bu test artık
+ * `subjects`'in DEĞİŞMEDİĞİNİ doğrular — bilinçli davranış değişikliği.
  */
 const userId = randomUUID();
 let dbAvailable = false;
@@ -21,18 +26,7 @@ beforeEach(async () => {
   dbAvailable = (await tryConnect()) !== null;
   if (!dbAvailable) return;
 
-  const [subject] = await db
-    .insert(subjects)
-    .values({
-      userId,
-      name: `Test Ders ${randomUUID()}`,
-      category: "gy",
-      examQuestionCount: 30,
-      color: "blue",
-      sortOrder: 1,
-    })
-    .returning({ id: subjects.id });
-  subjectId = subject.id;
+  [{ subjectId }] = await pickTopicFixtures(1);
 
   await db.insert(settings).values({
     userId,
@@ -48,15 +42,16 @@ beforeEach(async () => {
 afterEach(async () => {
   if (!dbAvailable) return;
   await db.delete(settings).where(eq(settings.userId, userId));
-  await db.delete(subjects).where(eq(subjects.userId, userId));
 });
 
 describe("updateSettingsCore", () => {
-  it("settings alanlarını ve ders ağırlığını (subjects.exam_question_count) aynı anda günceller", async () => {
+  it("settings alanlarını günceller, global subjects'e dokunmaz", async () => {
     if (!dbAvailable) {
       skipMessage("updateSettingsCore");
       return;
     }
+
+    const [beforeSubject] = await db.select().from(subjects).where(eq(subjects.id, subjectId));
 
     await withRlsDb(userId, (tx) =>
       updateSettingsCore(tx, userId, {
@@ -66,7 +61,6 @@ describe("updateSettingsCore", () => {
         dailyReviewCap: 50,
         srDebtThreshold: 20,
         theme: "light",
-        subjectWeights: [{ subjectId, examQuestionCount: 35 }],
       }),
     );
 
@@ -78,7 +72,9 @@ describe("updateSettingsCore", () => {
     expect(row.srDebtThreshold).toBe(20);
     expect(row.theme).toBe("light");
 
-    const [updatedSubject] = await db.select().from(subjects).where(eq(subjects.id, subjectId));
-    expect(updatedSubject.examQuestionCount).toBe(35);
+    // P1-B invariant — global katalog kullanıcı ayarları güncellemesinden
+    // hiç etkilenmez (Phase1_Multiuser_Migration_Plan.md §6/§7).
+    const [afterSubject] = await db.select().from(subjects).where(eq(subjects.id, subjectId));
+    expect(afterSubject.examQuestionCount).toBe(beforeSubject.examQuestionCount);
   });
 });

@@ -1,11 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/db/client";
 import { withRlsDb } from "@/db/rls-client";
-import { srItems, srReviews, subjects, topics } from "@/db/schema";
-import { submitReviewCore } from "../sr";
-import { skipMessage, tryConnect } from "@/db/__tests__/test-db";
+import { srItems, srReviews, userTopicProgress } from "@/db/schema";
+import { submitReviewCore } from "@/application/sr";
+import { pickTopicFixtures, skipMessage, tryConnect } from "@/db/__tests__/test-db";
 
 /**
  * Implementation Plan S2 (S2-A Entegrasyon): `submitReview` tekrar akışında
@@ -15,7 +15,6 @@ import { skipMessage, tryConnect } from "@/db/__tests__/test-db";
  */
 const userId = randomUUID();
 let dbAvailable = false;
-let subjectId: string;
 let topicId: string;
 let srItemId: string;
 
@@ -23,27 +22,18 @@ beforeEach(async () => {
   dbAvailable = (await tryConnect()) !== null;
   if (!dbAvailable) return;
 
-  const [subject] = await db
-    .insert(subjects)
-    .values({
-      userId,
-      name: `Test Ders ${randomUUID()}`,
-      category: "gy",
-      examQuestionCount: 30,
-      color: "blue",
-      sortOrder: 1,
-    })
-    .returning({ id: subjects.id });
-  subjectId = subject.id;
+  [{ id: topicId }] = await pickTopicFixtures(1);
 
-  const [topic] = await db
-    .insert(topics)
-    .values({ userId, subjectId, name: `Test Konu ${randomUUID()}`, sortOrder: 1 })
-    .returning({ id: topics.id });
-  topicId = topic.id;
-
-  await db.update(topics).set({ isCompleted: true }).where(eq(topics.id, topicId));
-  const [item] = await db.select({ id: srItems.id }).from(srItems).where(eq(srItems.topicId, topicId));
+  // Lazy-create INSERT ile doğrudan tamamla — trg_topic_create_sr (after
+  // insert or update, migration 0018) bir "konu" SR maddesi açar.
+  await db.insert(userTopicProgress).values({ userId, topicId, isCompleted: true });
+  // P1-B: topics artık global katalog — `topicId` başka test dosyalarıyla
+  // paylaşılabilir; yalnızca topicId ile arama BAŞKA bir dosyanın aynı
+  // paylaşılan konudaki maddesini yanlışlıkla seçebilir. `userId` şart.
+  const [item] = await db
+    .select({ id: srItems.id })
+    .from(srItems)
+    .where(and(eq(srItems.topicId, topicId), eq(srItems.userId, userId)));
   srItemId = item.id;
 });
 
@@ -51,8 +41,7 @@ afterEach(async () => {
   if (!dbAvailable) return;
   await db.delete(srReviews).where(eq(srReviews.userId, userId));
   await db.delete(srItems).where(eq(srItems.userId, userId));
-  await db.delete(topics).where(eq(topics.userId, userId));
-  await db.delete(subjects).where(eq(subjects.userId, userId));
+  await db.delete(userTopicProgress).where(eq(userTopicProgress.userId, userId));
 });
 
 describe("submitReviewCore", () => {
