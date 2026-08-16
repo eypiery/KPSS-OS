@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/db/client";
 import { withRlsDb } from "@/db/rls-client";
 import { programDays, tasks } from "@/db/schema";
-import { declareRestDayCore } from "../program";
+import { declareRestDayCore } from "@/application/program";
 import { skipMessage, tryConnect } from "@/db/__tests__/test-db";
 
 /**
@@ -14,6 +14,7 @@ import { skipMessage, tryConnect } from "@/db/__tests__/test-db";
  * tamamlanmış bir görev YERİNDE kalır.
  */
 const userId = randomUUID();
+const otherUserId = randomUUID();
 let dbAvailable = false;
 let dayOneId: string;
 let dayTwoId: string;
@@ -62,6 +63,8 @@ afterEach(async () => {
   if (!dbAvailable) return;
   await db.delete(tasks).where(eq(tasks.userId, userId));
   await db.delete(programDays).where(eq(programDays.userId, userId));
+  await db.delete(tasks).where(eq(tasks.userId, otherUserId));
+  await db.delete(programDays).where(eq(programDays.userId, otherUserId));
 });
 
 describe("declareRestDayCore", () => {
@@ -109,5 +112,35 @@ describe("declareRestDayCore", () => {
     await withRlsDb(userId, (tx) => declareRestDayCore(tx, userId, dayOneId));
 
     await expect(withRlsDb(userId, (tx) => declareRestDayCore(tx, userId, dayOneId))).rejects.toThrow();
+  });
+});
+
+describe("cross-user izolasyon — Phase1_Multiuser_Migration_Plan.md §10", () => {
+  it("B, A'nın program_day'ini dinlenme günü ilan edemez (RLS + userId filtresi); A'nın günü/görevleri değişmez", async () => {
+    if (!dbAvailable) {
+      skipMessage("declareRestDayCore — cross-user reddi");
+      return;
+    }
+
+    await expect(withRlsDb(otherUserId, (tx) => declareRestDayCore(tx, otherUserId, dayOneId))).rejects.toThrow();
+
+    const [day] = await db.select({ isRestDay: programDays.isRestDay }).from(programDays).where(eq(programDays.id, dayOneId));
+    expect(day.isRestDay).toBe(false);
+
+    const [a] = await db.select({ status: tasks.status }).from(tasks).where(eq(tasks.id, pendingTaskA));
+    expect(a.status).toBe("bekliyor");
+  });
+
+  it("B, A'nın program_days/tasks satırlarını RLS altında hiç göremez", async () => {
+    if (!dbAvailable) {
+      skipMessage("program_days/tasks — cross-user SELECT izolasyonu");
+      return;
+    }
+
+    const bDays = await withRlsDb(otherUserId, (tx) => tx.select().from(programDays).where(eq(programDays.userId, userId)));
+    expect(bDays).toHaveLength(0);
+
+    const bTasks = await withRlsDb(otherUserId, (tx) => tx.select().from(tasks).where(eq(tasks.userId, userId)));
+    expect(bTasks).toHaveLength(0);
   });
 });

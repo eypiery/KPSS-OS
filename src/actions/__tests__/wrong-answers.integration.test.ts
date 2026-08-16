@@ -3,13 +3,13 @@ import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/db/client";
 import { withRlsDb } from "@/db/rls-client";
-import { srItems, subjects, topics, wrongAnswers } from "@/db/schema";
+import { srItems, wrongAnswers } from "@/db/schema";
 import {
   createWrongAnswerCore,
   deleteWrongAnswerCore,
   updateWrongAnswerCore,
-} from "../wrong-answers";
-import { skipMessage, tryConnect } from "@/db/__tests__/test-db";
+} from "@/application/wrong-answers";
+import { pickTopicFixtures, skipMessage, tryConnect } from "@/db/__tests__/test-db";
 
 /**
  * Implementation Plan S2 (S2-B Entegrasyon): `wrong_answers` CRUD +
@@ -19,6 +19,7 @@ import { skipMessage, tryConnect } from "@/db/__tests__/test-db";
  * kayıt siler (RT2-04).
  */
 const userId = randomUUID();
+const otherUserId = randomUUID();
 let dbAvailable = false;
 let subjectId: string;
 let topicId: string;
@@ -28,38 +29,18 @@ beforeEach(async () => {
   dbAvailable = (await tryConnect()) !== null;
   if (!dbAvailable) return;
 
-  const [subject] = await db
-    .insert(subjects)
-    .values({
-      userId,
-      name: `Test Ders ${randomUUID()}`,
-      category: "gy",
-      examQuestionCount: 30,
-      color: "blue",
-      sortOrder: 1,
-    })
-    .returning({ id: subjects.id });
-  subjectId = subject.id;
-
-  const [topic] = await db
-    .insert(topics)
-    .values({ userId, subjectId, name: `Test Konu ${randomUUID()}`, sortOrder: 1 })
-    .returning({ id: topics.id });
-  topicId = topic.id;
-
-  const [otherTopic] = await db
-    .insert(topics)
-    .values({ userId, subjectId, name: `Test Konu 2 ${randomUUID()}`, sortOrder: 2 })
-    .returning({ id: topics.id });
-  otherTopicId = otherTopic.id;
+  const [first, second] = await pickTopicFixtures(2);
+  subjectId = first.subjectId;
+  topicId = first.id;
+  otherTopicId = second.id;
 });
 
 afterEach(async () => {
   if (!dbAvailable) return;
   await db.delete(srItems).where(eq(srItems.userId, userId));
   await db.delete(wrongAnswers).where(eq(wrongAnswers.userId, userId));
-  await db.delete(topics).where(eq(topics.userId, userId));
-  await db.delete(subjects).where(eq(subjects.userId, userId));
+  await db.delete(srItems).where(eq(srItems.userId, otherUserId));
+  await db.delete(wrongAnswers).where(eq(wrongAnswers.userId, otherUserId));
 });
 
 describe("createWrongAnswerCore", () => {
@@ -154,6 +135,92 @@ describe("updateWrongAnswerCore", () => {
         }),
       ),
     ).rejects.toThrow();
+  });
+});
+
+describe("cross-user izolasyon — Phase1_Multiuser_Migration_Plan.md §10", () => {
+  it("B, A'nın yanlış kaydını güncelleyemez (RLS + userId filtresi çift savunma); A'nın verisi değişmez", async () => {
+    if (!dbAvailable) {
+      skipMessage("wrong_answers — cross-user update reddi");
+      return;
+    }
+
+    const created = await withRlsDb(userId, (tx) =>
+      createWrongAnswerCore(tx, userId, {
+        subjectId,
+        topicId,
+        difficulty: "orta",
+        mistakeReason: "dikkat_hatasi",
+        correctReasoning: "A'nın orijinal düşüncesi",
+        tags: [],
+      }),
+    );
+
+    await expect(
+      withRlsDb(otherUserId, (tx) =>
+        updateWrongAnswerCore(tx, otherUserId, {
+          id: created.id,
+          subjectId,
+          topicId: otherTopicId,
+          difficulty: "zor",
+          mistakeReason: "sure_baskisi",
+          correctReasoning: "Ele geçirildi",
+          tags: [],
+        }),
+      ),
+    ).rejects.toThrow();
+
+    const [unchanged] = await db.select().from(wrongAnswers).where(eq(wrongAnswers.id, created.id));
+    expect(unchanged.correctReasoning).toBe("A'nın orijinal düşüncesi");
+    expect(unchanged.topicId).toBe(topicId);
+  });
+
+  it("B, A'nın yanlış kaydını silemez; kayıt ve bağlı sr_items A için yerinde kalır", async () => {
+    if (!dbAvailable) {
+      skipMessage("wrong_answers — cross-user delete reddi");
+      return;
+    }
+
+    const created = await withRlsDb(userId, (tx) =>
+      createWrongAnswerCore(tx, userId, {
+        subjectId,
+        topicId,
+        difficulty: "kolay",
+        mistakeReason: "bilgi_eksigi",
+        correctReasoning: "Silinmemeli",
+        tags: [],
+      }),
+    );
+
+    await expect(withRlsDb(otherUserId, (tx) => deleteWrongAnswerCore(tx, otherUserId, created.id))).rejects.toThrow();
+
+    const [stillThere] = await db.select().from(wrongAnswers).where(eq(wrongAnswers.id, created.id));
+    expect(stillThere).toBeTruthy();
+    const srRows = await db.select().from(srItems).where(eq(srItems.wrongAnswerId, created.id));
+    expect(srRows).toHaveLength(1);
+  });
+
+  it("B, A'nın yanlış kayıtlarını RLS altında hiç göremez (SELECT 0 satır)", async () => {
+    if (!dbAvailable) {
+      skipMessage("wrong_answers — cross-user SELECT izolasyonu");
+      return;
+    }
+
+    await withRlsDb(userId, (tx) =>
+      createWrongAnswerCore(tx, userId, {
+        subjectId,
+        topicId,
+        difficulty: "orta",
+        mistakeReason: "islem_hatasi",
+        correctReasoning: "Yalnızca A görmeli",
+        tags: [],
+      }),
+    );
+
+    const bView = await withRlsDb(otherUserId, (tx) =>
+      tx.select().from(wrongAnswers).where(eq(wrongAnswers.userId, userId)),
+    );
+    expect(bView).toHaveLength(0);
   });
 });
 
