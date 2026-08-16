@@ -155,6 +155,13 @@
       "when": 1786894783931,
       "tag": "0021_user_topic_progress_updated_at_trigger",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1786915924466,
+      "tag": "0022_profiles_schema",
+      "breakpoints": true
     }
   ]
 }

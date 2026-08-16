@@ -1,6 +1,7 @@
 export * from "./enums";
 export * from "./taxonomies";
 export * from "./settings";
+export { profiles } from "./profiles";
 export * from "./subjects";
 export * from "./topics";
 export * from "./user-topic-progress";
