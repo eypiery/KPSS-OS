@@ -162,6 +162,13 @@
       "when": 1786915924466,
       "tag": "0022_profiles_schema",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1786923000000,
+      "tag": "0023_knowledge_engine_rls_stage1",
+      "breakpoints": true
     }
   ]
 }
