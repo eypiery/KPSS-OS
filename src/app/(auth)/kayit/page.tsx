@@ -8,7 +8,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { PASSWORD_MIN_LENGTH } from "@/lib/auth/password-policy";
-import { signUp, initialSignUpState } from "./actions";
+import { signUp } from "./actions";
+import { initialSignUpState } from "./state";
 
 export default function KayitPage() {
   const [state, formAction, isPending] = useActionState(signUp, initialSignUpState);

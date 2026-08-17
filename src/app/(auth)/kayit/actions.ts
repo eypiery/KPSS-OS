@@ -3,6 +3,7 @@
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { signUpSchema } from "@/lib/auth/password-policy";
 import { classifySignUpError } from "@/lib/auth/signup-errors";
+import type { SignUpState } from "./state";
 
 /**
  * P1-Eb — public signup HÂLÂ KAPALI (Supabase Dashboard'da "Enable sign ups"
@@ -10,15 +11,11 @@ import { classifySignUpError } from "@/lib/auth/signup-errors";
  * bu, `classifySignUpError`'ın ele aldığı gerçek bir operasyonel hata
  * kodudur (jenerik "e-postanızı kontrol edin" ekranına DÜŞMEZ), kullanıcıya
  * "Kayıt şu anda kapalı." olarak gösterilir.
+ *
+ * `"use server"` modülü — Next.js yalnızca async fonksiyon export edilmesine
+ * izin verir; `SignUpState`/`initialSignUpState` bu yüzden `./state.ts`'e
+ * taşındı (bkz. o dosyanın üst yorumu).
  */
-
-export type SignUpState = {
-  status: "idle" | "check-email" | "error";
-  error?: string;
-  fieldErrors?: Partial<Record<"email" | "password" | "passwordConfirm", string>>;
-};
-
-export const initialSignUpState: SignUpState = { status: "idle" };
 
 export async function signUp(_prevState: SignUpState, formData: FormData): Promise<SignUpState> {
   const parsed = signUpSchema.safeParse({
