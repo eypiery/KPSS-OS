@@ -1,10 +1,9 @@
 import { config } from "dotenv";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { and, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { programDays, subjects, tasks, topics } from "../schema";
+import { readMasterProgramJson, readTopicsJson } from "../../application/program-provisioning";
 
 /**
  * S1 kritik seed: `docs/master-program/KPSS_OS_topics_v1_0.json` (104 konu,
@@ -25,30 +24,6 @@ import { programDays, subjects, tasks, topics } from "../schema";
  * kısmi çift-seed riskini böyle önleriz).
  */
 
-type TopicsJson = {
-  subjects: Array<{ key: string; name: string }>;
-  topics: Array<{ subject: string; key: string; name: string; sort_order: number }>;
-};
-
-type MasterProgramJson = {
-  days: Array<{
-    dayNumber: number;
-    date: string;
-    phase: "temel" | "gelisim" | "deneme" | "taper" | "sinav";
-    isBuffer: boolean;
-    isExamDay: boolean;
-    note: string | null;
-    tasks: Array<{
-      sortOrder: number;
-      type: "konu_calisma" | "soru_cozumu" | "tekrar" | "deneme" | "deneme_analizi" | "yanlis_analizi";
-      subjectName: string | null;
-      topicKey: string | null;
-      title: string;
-      targetQuestions: number | null;
-    }>;
-  }>;
-};
-
 async function main() {
   config({ path: ".env.local" });
   config({ path: ".env" });
@@ -58,12 +33,8 @@ async function main() {
   if (!ownerUserId) throw new Error("OWNER_USER_ID tanımlı değil (.env.local kontrol edin).");
   if (!databaseUrl) throw new Error("DATABASE_URL tanımlı değil (.env.local kontrol edin).");
 
-  const topicsData = JSON.parse(
-    readFileSync(join(process.cwd(), "docs/master-program/KPSS_OS_topics_v1_0.json"), "utf-8"),
-  ) as TopicsJson;
-  const programData = JSON.parse(
-    readFileSync(join(process.cwd(), "src/db/seed/master-program-v3.json"), "utf-8"),
-  ) as MasterProgramJson;
+  const topicsData = readTopicsJson();
+  const programData = readMasterProgramJson();
 
   const client = postgres(databaseUrl, { max: 1, prepare: false });
   const db = drizzle(client);

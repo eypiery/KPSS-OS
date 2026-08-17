@@ -3,6 +3,7 @@ import { AppShell } from "@/components/shell/app-shell";
 import { getAuthenticatedUser } from "@/lib/supabase/server";
 import { withRlsDb } from "@/db/rls-client";
 import { closeYesterdayIfNeeded } from "@/application/cron";
+import { ensureProgramProvisioned } from "@/application/program-provisioning";
 import { buildExamConfig, type ExamConfig } from "@/lib/exam-countdown";
 import { getActiveInsight, getProgramStartInfo } from "./dashboard-data";
 
@@ -80,7 +81,35 @@ async function runTelafiIfNeeded(): Promise<void> {
   }
 }
 
+/**
+ * P1-F — RECOVERY/self-healing path. PRIMARY path (P1-Eb'de eklenecek
+ * email-confirm/authenticated akışı) henüz yok; bu, `ensureProgramProvisioned`
+ * çekirdeğinin şu an tek çağrı noktasıdır. `runTelafiIfNeeded` ile aynı
+ * desen: fırsatçı, hataya toleranslı, sayfa yüklemesini asla engellemez.
+ * PRIMARY path eklendiğinde bu çağrı KALDIRILMAZ — çekirdek idempotent
+ * olduğundan iki çağrı noktası çakışmaz (bkz. program-provisioning.ts).
+ */
+async function ensureProgramProvisionedIfNeeded(): Promise<void> {
+  try {
+    const user = await getAuthenticatedUser();
+    if (!user) return;
+
+    await withRlsDb(user.id, (tx) => ensureProgramProvisioned(tx, user.id));
+  } catch {
+    // Sessizce yut — recovery path, sayfa yüklemesini engellemez.
+  }
+}
+
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
+  // P1-F recovery invariant: aynı render içindeki downstream sorgular
+  // (TopBar/insight/programStart burada; nested page.tsx'in kendi sorguları
+  // Next'in bu async layout fonksiyonunun tamamlanmasını bekleyen ağaç
+  // yapısı sayesinde) provisioning SONRASI state'i görmeli. Bu yüzden
+  // `Promise.all` İÇİNDE değil, ondan ÖNCE, tek başına await edilir —
+  // aksi halde fresh/recovery kullanıcıda TopBar/insight/programStart'ın
+  // provisioning'le YARIŞMASI (ve boş dönmesi) mümkündü.
+  await ensureProgramProvisionedIfNeeded();
+
   const [topBar, activeInsight, programStartInfo] = await Promise.all([
     getTopBarContext(),
     getActiveInsight(),
