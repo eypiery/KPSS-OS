@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "tasks_initial_uniqueness" ON "tasks" USING btree ("user_id","program_day_id","sort_order") WHERE "tasks"."carried_from_task_id" is null;

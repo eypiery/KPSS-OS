@@ -43,6 +43,12 @@ export const tasks = pgTable(
     uniqueIndex("tasks_carry_uniqueness")
       .on(table.userId, table.carriedFromTaskId, table.programDayId)
       .where(sql`${table.carriedFromTaskId} is not null`),
+    // P1-F — ilk-oluşturma (devir olmayan) görevleri için tekillik garantisi;
+    // yukarıdakinin aynası (carried_from_task_id IS NULL). Provisioning'in
+    // concurrency güvenliğinde advisory lock'a ek savunma katmanı.
+    uniqueIndex("tasks_initial_uniqueness")
+      .on(table.userId, table.programDayId, table.sortOrder)
+      .where(sql`${table.carriedFromTaskId} is null`),
     check("tasks_target_questions_check", sql`${table.targetQuestions} >= 0`),
     check("tasks_carry_count_check", sql`${table.carryCount} <= 2`),
     check(
