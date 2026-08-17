@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { check, jsonb, pgTable, smallint, boolean, unique, uuid } from "drizzle-orm/pg-core";
+import { check, jsonb, pgTable, smallint, boolean, timestamp, unique, uuid } from "drizzle-orm/pg-core";
 import { ownerColumns } from "./common";
 import { topics } from "./topics";
 
@@ -29,6 +29,13 @@ export const userTopicProgress = pgTable(
     isCompleted: boolean("is_completed").notNull().default(false),
     masteryScore: smallint("mastery_score").notNull().default(0),
     masteryComponents: jsonb("mastery_components"),
+    // P1-G (R9) — yalnızca cron'un stepMastery upsert'i tarafından set edilir;
+    // `updated_at` (setTopicCompletedCore gibi mastery-ilgisiz yazımlarca da
+    // bump edilebiliyor) dirty-detection watermark'ı olarak GÜVENİLİR DEĞİL —
+    // bu izole kolon o karışmayı yapısal olarak imkânsız kılar. NULL = "hiç
+    // hesaplanmadı" (yeni satır veya trg_ss_invalidate_mastery ile geçersiz
+    // kılınmış) — dirty-set sorgusunun kendisi bu semantiği kullanır.
+    masteryCalculatedAt: timestamp("mastery_calculated_at", { withTimezone: true }),
   },
   (table) => [
     unique("user_topic_progress_user_id_topic_id_key").on(table.userId, table.topicId),

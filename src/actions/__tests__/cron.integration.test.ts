@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/db/client";
+import { withRlsDb } from "@/db/rls-client";
 import {
   dailyMetrics,
   programDays,
@@ -11,7 +12,16 @@ import {
   tasks,
   userTopicProgress,
 } from "@/db/schema";
-import { closeYesterdayIfNeeded, runFullNightlyClosing } from "@/application/cron";
+import {
+  closeYesterdayIfNeeded,
+  getActiveUserIds,
+  getPendingWorkItems,
+  PER_USER_CATCHUP_LIMIT,
+  processWorkItems,
+  refreshUserState,
+  runFullNightlyClosing,
+} from "@/application/cron";
+import { setTopicCompletedCore } from "@/application/topics";
 import { pickTopicFixtures, skipMessage, tryConnect } from "@/db/__tests__/test-db";
 
 /**
@@ -88,6 +98,17 @@ afterEach(async () => {
   await db.delete(userTopicProgress).where(eq(userTopicProgress.userId, otherUserId));
   await db.delete(settings).where(eq(settings.userId, otherUserId));
 });
+
+/** P1-G yeni testleri — paylaşılan userId/otherUserId dışında kendi kullanıcılarını kuran testler için self-cleanup. */
+async function cleanupUser(id: string) {
+  await db.delete(dailyMetrics).where(eq(dailyMetrics.userId, id));
+  await db.delete(studySessions).where(eq(studySessions.userId, id));
+  await db.delete(srItems).where(eq(srItems.userId, id));
+  await db.delete(tasks).where(eq(tasks.userId, id));
+  await db.delete(programDays).where(eq(programDays.userId, id));
+  await db.delete(userTopicProgress).where(eq(userTopicProgress.userId, id));
+  await db.delete(settings).where(eq(settings.userId, id));
+}
 
 describe("runFullNightlyClosing — devir (adım 1)", () => {
   it("bekleyen görevi bugüne taşır (devredildi + carry_count+1) ve iki koşuda da tekil kalır", async () => {
@@ -406,21 +427,22 @@ describe("cross-user izolasyon — Phase1_Multiuser_Migration_Plan.md §10 (eşz
     expect(aMastery.masteryScore).toBe(50); // 0.625*80
     expect(bMastery.masteryScore).toBe(25); // 0.625*40
 
-    // `stepMastery` global kataloğun TAMAMI için satır yazar (tasarım gereği,
-    // bkz. application/cron.ts stepMastery yorumu) — yani A da B'nin
-    // konusu için bir satır alır. İzolasyon kanıtı satırın YOKLUĞU değil,
-    // B'nin çalışma verisinin A'nın satırına SIZMAMASI: A hiç çalışmadığı
-    // B'nin konusunda mastery=0 almalı, B'nin gerçek skoru (25) değil.
-    const [aOnBTopic] = await db
+    // P1-G (R9 — dirty-topic mastery): `stepMastery` artık global kataloğun
+    // TAMAMI için değil, yalnızca gerçekten dirty (girdisi olan) konular
+    // için satır yazar. İzolasyon kanıtı artık DAHA GÜÇLÜ: A hiç
+    // çalışmadığı B'nin konusu için HİÇ satır ALMAMALI (mastery=0 bir satır
+    // değil, satırın YOKLUĞU) — B'nin çalışma verisi A'nın progress'ine
+    // hiçbir şekilde sızmaz.
+    const aOnBTopic = await db
       .select({ masteryScore: userTopicProgress.masteryScore })
       .from(userTopicProgress)
       .where(and(eq(userTopicProgress.userId, userId), eq(userTopicProgress.topicId, topicForB.id)));
-    expect(aOnBTopic.masteryScore).toBe(0);
-    const [bOnATopic] = await db
+    expect(aOnBTopic).toHaveLength(0);
+    const bOnATopic = await db
       .select({ masteryScore: userTopicProgress.masteryScore })
       .from(userTopicProgress)
       .where(and(eq(userTopicProgress.userId, otherUserId), eq(userTopicProgress.topicId, topicForA.id)));
-    expect(bOnATopic.masteryScore).toBe(0);
+    expect(bOnATopic).toHaveLength(0);
 
     const [aTaskAfter] = await db.select({ status: tasks.status }).from(tasks).where(eq(tasks.id, taskA.id));
     const [bTaskAfter] = await db.select({ status: tasks.status }).from(tasks).where(eq(tasks.id, taskB.id));
@@ -439,4 +461,406 @@ describe("cross-user izolasyon — Phase1_Multiuser_Migration_Plan.md §10 (eşz
     expect(aDay.closedAt).not.toBeNull();
     expect(bDay.closedAt).not.toBeNull();
   }, 45_000);
+});
+
+describe("getPendingWorkItems + processWorkItems — backlog yakınsaması (Faz 8, PER_USER_CATCHUP_LIMIT=2)", () => {
+  it("5 günlük backlog, ardışık invocation'larda 2'şer 2'şer (sonda 1) kapanır", async () => {
+    if (!dbAvailable) {
+      skipMessage("backlog yakınsaması");
+      return;
+    }
+
+    const backlogUserId = randomUUID();
+    const dates: string[] = [];
+    for (let i = 5; i >= 1; i--) {
+      const d = new Date(`${today}T00:00:00Z`);
+      d.setUTCDate(d.getUTCDate() - i);
+      dates.push(d.toISOString().slice(0, 10));
+    }
+    for (let i = 0; i < dates.length; i++) {
+      await db.insert(programDays).values({ userId: backlogUserId, date: dates[i], dayNumber: i + 1, phase: "temel" });
+    }
+
+    try {
+      let items = await getPendingWorkItems(PER_USER_CATCHUP_LIMIT, 50);
+      let mine = items.filter((i) => i.userId === backlogUserId);
+      expect(mine.map((i) => i.closingDate)).toEqual([dates[0], dates[1]]);
+      await processWorkItems(mine);
+
+      let open = await db
+        .select({ id: programDays.id })
+        .from(programDays)
+        .where(and(eq(programDays.userId, backlogUserId), isNull(programDays.closedAt)));
+      expect(open).toHaveLength(3);
+
+      items = await getPendingWorkItems(PER_USER_CATCHUP_LIMIT, 50);
+      mine = items.filter((i) => i.userId === backlogUserId);
+      expect(mine.map((i) => i.closingDate)).toEqual([dates[2], dates[3]]);
+      await processWorkItems(mine);
+
+      open = await db
+        .select({ id: programDays.id })
+        .from(programDays)
+        .where(and(eq(programDays.userId, backlogUserId), isNull(programDays.closedAt)));
+      expect(open).toHaveLength(1);
+
+      items = await getPendingWorkItems(PER_USER_CATCHUP_LIMIT, 50);
+      mine = items.filter((i) => i.userId === backlogUserId);
+      expect(mine.map((i) => i.closingDate)).toEqual([dates[4]]);
+      await processWorkItems(mine);
+
+      open = await db
+        .select({ id: programDays.id })
+        .from(programDays)
+        .where(and(eq(programDays.userId, backlogUserId), isNull(programDays.closedAt)));
+      expect(open).toHaveLength(0);
+    } finally {
+      await cleanupUser(backlogUserId);
+    }
+  }, 45_000);
+});
+
+describe("getPendingWorkItems — fairness (Faz 8, rn-first ordering)", () => {
+  it("ağır backlog kullanıcı toplam batch bütçesini tüketip normal kullanıcıları aç bırakmaz", async () => {
+    if (!dbAvailable) {
+      skipMessage("fairness");
+      return;
+    }
+
+    const heavyUserId = randomUUID();
+    const normal1Id = randomUUID();
+    const normal2Id = randomUUID();
+
+    const heavyDates: string[] = [];
+    for (let i = 5; i >= 1; i--) {
+      const d = new Date(`${today}T00:00:00Z`);
+      d.setUTCDate(d.getUTCDate() - i);
+      heavyDates.push(d.toISOString().slice(0, 10));
+    }
+    for (let i = 0; i < heavyDates.length; i++) {
+      await db.insert(programDays).values({ userId: heavyUserId, date: heavyDates[i], dayNumber: i + 1, phase: "temel" });
+    }
+    await db.insert(programDays).values({ userId: normal1Id, date: yesterday, dayNumber: 1, phase: "temel" });
+    await db.insert(programDays).values({ userId: normal2Id, date: yesterday, dayNumber: 1, phase: "temel" });
+
+    try {
+      // Önce sınırsıza yakın bir sorguyla kaç FARKLI kullanıcının rn=1 (en
+      // az bir bekleyen günü) olduğunu belirle — bu tam olarak rn=1 satır
+      // sayısına eşittir. totalLimit'i BUNA eşitlemek, aynı closing_date'e
+      // sahip satırlar arası tie-break sırasından bağımsız olarak TÜM
+      // rn=1 satırlarının sığıp hiçbir rn=2 satırının sığmamasını garanti
+      // eder (deterministik test).
+      const discovery = await getPendingWorkItems(PER_USER_CATCHUP_LIMIT, 1000);
+      const rn1UserCount = new Set(discovery.map((i) => i.userId)).size;
+
+      const items = await getPendingWorkItems(PER_USER_CATCHUP_LIMIT, rn1UserCount);
+      const testUserIds: string[] = [heavyUserId, normal1Id, normal2Id];
+      const mine = items.filter((i) => testUserIds.includes(i.userId));
+
+      const heavyItems = mine.filter((i) => i.userId === heavyUserId);
+      const normal1Items = mine.filter((i) => i.userId === normal1Id);
+      const normal2Items = mine.filter((i) => i.userId === normal2Id);
+
+      expect(normal1Items).toHaveLength(1);
+      expect(normal2Items).toHaveLength(1);
+      expect(heavyItems).toHaveLength(1);
+      expect(heavyItems[0].closingDate).toBe(heavyDates[0]);
+    } finally {
+      await cleanupUser(heavyUserId);
+      await cleanupUser(normal1Id);
+      await cleanupUser(normal2Id);
+    }
+  }, 30_000);
+});
+
+describe("refreshUserState — R9 dirty-topic hakimiyet (Acceptance Test A/B/C)", () => {
+  it("A — Fresh user (progress=0, activity=0): nightly sonrası progress=0 kalır", async () => {
+    if (!dbAvailable) {
+      skipMessage("R9 fresh user");
+      return;
+    }
+
+    await refreshUserState(userId);
+
+    const rows = await db.select().from(userTopicProgress).where(eq(userTopicProgress.userId, userId));
+    expect(rows).toHaveLength(0);
+  });
+
+  it("B — Historical ama değişmemiş: mastery_calculated_at sonrası girdi değişmemiş konular candidate=0 (yeniden yazılmaz)", async () => {
+    if (!dbAvailable) {
+      skipMessage("R9 historical unchanged");
+      return;
+    }
+
+    const historicalTopics = await pickTopicFixtures(5);
+    for (const topic of historicalTopics) {
+      await db.insert(studySessions).values({
+        userId,
+        subjectId: topic.subjectId,
+        topicId: topic.id,
+        questionCount: 10,
+        correct: 8,
+        wrong: 2,
+        blank: 0,
+      });
+    }
+    await refreshUserState(userId);
+
+    const before = await db
+      .select({
+        topicId: userTopicProgress.topicId,
+        masteryCalculatedAt: userTopicProgress.masteryCalculatedAt,
+        masteryScore: userTopicProgress.masteryScore,
+      })
+      .from(userTopicProgress)
+      .where(eq(userTopicProgress.userId, userId));
+    expect(before).toHaveLength(5);
+    for (const row of before) expect(row.masteryCalculatedAt).not.toBeNull();
+
+    // İkinci refresh — HİÇBİR yeni aktivite yok.
+    await refreshUserState(userId);
+
+    const after = await db
+      .select({
+        topicId: userTopicProgress.topicId,
+        masteryCalculatedAt: userTopicProgress.masteryCalculatedAt,
+        masteryScore: userTopicProgress.masteryScore,
+      })
+      .from(userTopicProgress)
+      .where(eq(userTopicProgress.userId, userId));
+    expect(after).toHaveLength(5); // yeni satır YOK — 100 (ya da burada 5) row rewrite yok
+
+    const beforeByTopic = new Map(before.map((r) => [r.topicId, r]));
+    for (const row of after) {
+      const prev = beforeByTopic.get(row.topicId)!;
+      expect(row.masteryCalculatedAt?.getTime()).toBe(prev.masteryCalculatedAt?.getTime());
+      expect(row.masteryScore).toBe(prev.masteryScore);
+    }
+  }, 30_000);
+
+  it("C — İki dirty konu: yalnız 2 yeni aktiviteli konu candidate olur, geri kalan 5 konuya dokunulmaz", async () => {
+    if (!dbAvailable) {
+      skipMessage("R9 two dirty");
+      return;
+    }
+
+    const allTopics = await pickTopicFixtures(7);
+    const cleanTopics = allTopics.slice(0, 5);
+    const dirtyTopics = allTopics.slice(5, 7);
+
+    for (const topic of cleanTopics) {
+      await db.insert(studySessions).values({
+        userId,
+        subjectId: topic.subjectId,
+        topicId: topic.id,
+        questionCount: 10,
+        correct: 8,
+        wrong: 2,
+        blank: 0,
+      });
+    }
+    await refreshUserState(userId);
+
+    const beforeClean = await db
+      .select({ topicId: userTopicProgress.topicId, masteryCalculatedAt: userTopicProgress.masteryCalculatedAt })
+      .from(userTopicProgress)
+      .where(eq(userTopicProgress.userId, userId));
+    expect(beforeClean).toHaveLength(5);
+
+    for (const topic of dirtyTopics) {
+      await db.insert(studySessions).values({
+        userId,
+        subjectId: topic.subjectId,
+        topicId: topic.id,
+        questionCount: 10,
+        correct: 6,
+        wrong: 4,
+        blank: 0,
+      });
+    }
+
+    await refreshUserState(userId);
+
+    const after = await db
+      .select({ topicId: userTopicProgress.topicId, masteryCalculatedAt: userTopicProgress.masteryCalculatedAt })
+      .from(userTopicProgress)
+      .where(eq(userTopicProgress.userId, userId));
+    expect(after).toHaveLength(7); // 5 eski + 2 yeni; 104'ün tamamı DEĞİL
+
+    const afterByTopic = new Map(after.map((r) => [r.topicId, r]));
+    const beforeByTopic = new Map(beforeClean.map((r) => [r.topicId, r]));
+
+    for (const topic of cleanTopics) {
+      expect(afterByTopic.get(topic.id)?.masteryCalculatedAt?.getTime()).toBe(
+        beforeByTopic.get(topic.id)?.masteryCalculatedAt?.getTime(),
+      );
+    }
+    for (const topic of dirtyTopics) {
+      expect(afterByTopic.get(topic.id)?.masteryCalculatedAt).not.toBeNull();
+      expect(beforeByTopic.has(topic.id)).toBe(false);
+    }
+  }, 30_000);
+});
+
+describe("study_sessions DELETE → trg_ss_invalidate_mastery (silme boşluğu kapatma, migration 0025)", () => {
+  it("bir konunun TEK study_sessions'ı silinince mastery_calculated_at NULL olur; bir sonraki refresh 0'a yeniden hesaplar", async () => {
+    if (!dbAvailable) {
+      skipMessage("study-session delete invalidation");
+      return;
+    }
+
+    const [topic] = await pickTopicFixtures(1);
+    const [session] = await db
+      .insert(studySessions)
+      .values({ userId, subjectId: topic.subjectId, topicId: topic.id, questionCount: 20, correct: 16, wrong: 4, blank: 0 })
+      .returning({ id: studySessions.id });
+
+    await refreshUserState(userId);
+
+    let [row] = await db
+      .select({ masteryCalculatedAt: userTopicProgress.masteryCalculatedAt, masteryScore: userTopicProgress.masteryScore })
+      .from(userTopicProgress)
+      .where(and(eq(userTopicProgress.userId, userId), eq(userTopicProgress.topicId, topic.id)));
+    expect(row.masteryCalculatedAt).not.toBeNull();
+    expect(row.masteryScore).toBe(50); // 0.625*80
+
+    await db.delete(studySessions).where(eq(studySessions.id, session.id));
+
+    [row] = await db
+      .select({ masteryCalculatedAt: userTopicProgress.masteryCalculatedAt, masteryScore: userTopicProgress.masteryScore })
+      .from(userTopicProgress)
+      .where(and(eq(userTopicProgress.userId, userId), eq(userTopicProgress.topicId, topic.id)));
+    expect(row.masteryCalculatedAt).toBeNull();
+
+    await refreshUserState(userId);
+
+    [row] = await db
+      .select({ masteryCalculatedAt: userTopicProgress.masteryCalculatedAt, masteryScore: userTopicProgress.masteryScore })
+      .from(userTopicProgress)
+      .where(and(eq(userTopicProgress.userId, userId), eq(userTopicProgress.topicId, topic.id)));
+    expect(row.masteryCalculatedAt).not.toBeNull();
+    expect(row.masteryScore).toBe(0);
+  }, 30_000);
+});
+
+describe("setTopicCompletedCore — mastery_calculated_at'a dokunmaz (Faz 7)", () => {
+  it("isCompleted güncellemesi mastery watermark'ını bozmaz", async () => {
+    if (!dbAvailable) {
+      skipMessage("setTopicCompletedCore mastery watermark");
+      return;
+    }
+
+    const [topic] = await pickTopicFixtures(1);
+    await db.insert(studySessions).values({
+      userId,
+      subjectId: topic.subjectId,
+      topicId: topic.id,
+      questionCount: 10,
+      correct: 8,
+      wrong: 2,
+      blank: 0,
+    });
+    await refreshUserState(userId);
+
+    const [before] = await db
+      .select({ masteryCalculatedAt: userTopicProgress.masteryCalculatedAt })
+      .from(userTopicProgress)
+      .where(and(eq(userTopicProgress.userId, userId), eq(userTopicProgress.topicId, topic.id)));
+    expect(before.masteryCalculatedAt).not.toBeNull();
+
+    await withRlsDb(userId, (tx) => setTopicCompletedCore(tx, userId, topic.id));
+
+    const [after] = await db
+      .select({ masteryCalculatedAt: userTopicProgress.masteryCalculatedAt, isCompleted: userTopicProgress.isCompleted })
+      .from(userTopicProgress)
+      .where(and(eq(userTopicProgress.userId, userId), eq(userTopicProgress.topicId, topic.id)));
+    expect(after.isCompleted).toBe(true);
+    expect(after.masteryCalculatedAt?.getTime()).toBe(before.masteryCalculatedAt?.getTime());
+  });
+});
+
+describe("konu SR transition → dirty detection (status-bağımsız, Faz 5 'KRİTİK SR DETAYI')", () => {
+  it("aktif→kalici geçişi (yeni girdi eklenmeden, yalnız updated_at değişimiyle) mastery'yi dirty yapar", async () => {
+    if (!dbAvailable) {
+      skipMessage("SR transition dirty detection");
+      return;
+    }
+
+    const [topic] = await pickTopicFixtures(1);
+    await db.insert(studySessions).values({
+      userId,
+      subjectId: topic.subjectId,
+      topicId: topic.id,
+      questionCount: 10,
+      correct: 8,
+      wrong: 2,
+      blank: 0,
+    });
+    const [srItem] = await db
+      .insert(srItems)
+      .values({ userId, refType: "konu", topicId: topic.id, currentStep: 1, nextReviewDate: today, status: "aktif" })
+      .returning({ id: srItems.id });
+
+    await refreshUserState(userId);
+
+    const [before] = await db
+      .select({ masteryScore: userTopicProgress.masteryScore, masteryCalculatedAt: userTopicProgress.masteryCalculatedAt })
+      .from(userTopicProgress)
+      .where(and(eq(userTopicProgress.userId, userId), eq(userTopicProgress.topicId, topic.id)));
+    // srLevelScore(step=1, aktif) = 20 → 0.625*80 + 0.375*20 = 57.5 → 58
+    expect(before.masteryScore).toBe(58);
+
+    await db.update(srItems).set({ status: "kalici" }).where(eq(srItems.id, srItem.id));
+
+    await refreshUserState(userId);
+
+    const [after] = await db
+      .select({ masteryScore: userTopicProgress.masteryScore, masteryCalculatedAt: userTopicProgress.masteryCalculatedAt })
+      .from(userTopicProgress)
+      .where(and(eq(userTopicProgress.userId, userId), eq(userTopicProgress.topicId, topic.id)));
+    // srLevelScore(kalici) = 100 → 0.625*80 + 0.375*100 = 87.5 → 88
+    expect(after.masteryScore).toBe(88);
+    expect(after.masteryCalculatedAt!.getTime()).toBeGreaterThan(before.masteryCalculatedAt!.getTime());
+  }, 30_000);
+});
+
+describe("refreshUserState — programı bitmiş kullanıcı (Faz 4 regresyon)", () => {
+  it("pending closeSingleDay work item'ı olmayan kullanıcı yine getActiveUserIds'te görünür ve refresh alır", async () => {
+    if (!dbAvailable) {
+      skipMessage("refresh program sonrası");
+      return;
+    }
+
+    const endedUserId = randomUUID();
+    // `settings` satırı = "provizyon tamamlanmış kullanıcı" SSoT'si — pending
+    // program_day YOK (program bitmiş/hiç kurulmamış senaryosu).
+    await db.insert(settings).values({ userId: endedUserId, targetNetTotal: "80.00", targetNets: {} });
+
+    try {
+      const activeIds = await getActiveUserIds();
+      expect(activeIds).toContain(endedUserId);
+
+      const pending = await getPendingWorkItems(PER_USER_CATCHUP_LIMIT, 1000);
+      expect(pending.some((i) => i.userId === endedUserId)).toBe(false);
+
+      const [topic] = await pickTopicFixtures(1);
+      await db.insert(studySessions).values({
+        userId: endedUserId,
+        subjectId: topic.subjectId,
+        topicId: topic.id,
+        questionCount: 10,
+        correct: 9,
+        wrong: 1,
+        blank: 0,
+      });
+
+      const { ok } = await refreshUserState(endedUserId);
+      expect(ok).toBe(true);
+
+      const progress = await db.select().from(userTopicProgress).where(eq(userTopicProgress.userId, endedUserId));
+      expect(progress).toHaveLength(1);
+    } finally {
+      await cleanupUser(endedUserId);
+    }
+  }, 30_000);
 });

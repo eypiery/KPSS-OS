@@ -1,4 +1,4 @@
-import { and, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db } from "@/db/client";
 import type { RlsTx } from "@/db/rls-client";
 import {
@@ -35,8 +35,19 @@ import { resnapshotDay } from "./daily-metrics";
  *
  * Her adım kendi `db.transaction()`'ında çalışır (RT2-06: "her adım kendi
  * başına idempotent" — bir adımın zaman aşımına uğraması diğer adımların
- * commit edilmiş sonuçlarını geri almaz) ve `runStepSafely` ile sarmalanır
- * (Bölüm 23.3: "bir adımın hatası diğerlerini durdurmaz").
+ * commit edilmiş sonuçlarını geri almaz) ve `runStepSafely`/`runStepSafely-
+ * WithStatus`/`runStepSafelyCapture` ile sarmalanır (Bölüm 23.3: "bir
+ * adımın hatası diğerlerini durdurmaz").
+ *
+ * P1-G — çok-kullanıcılı bounded/fair nightly closing. İki bağımsız akış:
+ *   1) `closeSingleDay(ownerId, closingDate)` — devir/snapshot/mühür,
+ *      GATED seal (carryoverOk && snapshotOk → seal; aksi halde
+ *      `closed_at` NULL kalır ve iş kalemi doğal olarak yeniden seçilir).
+ *      `getPendingWorkItems` ile fair/bounded şekilde backlog'tan seçilir.
+ *   2) `refreshUserState(ownerId)` — hakimiyet (R9: yalnız dirty konular)
+ *      + SR-borcu + içgörü; backlog'tan BAĞIMSIZ, `settings.user_id`
+ *      SSoT'sinden TÜM aktif kullanıcılar için her invocation'da bir kez
+ *      çağrılır (programı bitmiş kullanıcı da refresh almaya devam eder).
  *
  * P1-A: `actions/cron.ts`'ten taşındı — davranış değişmedi. Route handler
  * (`app/api/cron/nightly/route.ts`) ve `app/(app)/layout.tsx` artık
@@ -61,24 +72,34 @@ async function getAppTodayStr(): Promise<string> {
   return today;
 }
 
-async function runStepSafely(stepName: string, run: () => Promise<void>): Promise<void> {
+/**
+ * P1-G — eski `runStepSafely`'nin (void/swallow) yerini aldı: critical
+ * seal-gating bir adımın GERÇEKTEN başarılı olup olmadığını bilmek
+ * zorundadır (`closed_at` bu bilgi olmadan mühürlenemez). Aynı yutma/
+ * loglama davranışını korur, ek olarak başarı/başarısızlığı boolean olarak
+ * yüzeye çıkarır.
+ */
+async function runStepSafelyWithStatus(stepName: string, run: () => Promise<void>): Promise<boolean> {
   try {
     await run();
+    return true;
   } catch (err) {
     console.error(`[cron:nightly] "${stepName}" adımı başarısız oldu:`, err);
+    return false;
   }
 }
 
-async function runStepSafelyWithResult<T>(
+/** `runStepSafelyWithStatus` + değer — `refreshUserState`'in `stepMastery` sonucunu (signals/evaluatedTopicIds) hem güvenli hem gözlemlenebilir almak için. */
+async function runStepSafelyCapture<T>(
   stepName: string,
   run: () => Promise<T>,
   fallback: T,
-): Promise<T> {
+): Promise<{ ok: boolean; value: T }> {
   try {
-    return await run();
+    return { ok: true, value: await run() };
   } catch (err) {
     console.error(`[cron:nightly] "${stepName}" adımı başarısız oldu:`, err);
-    return fallback;
+    return { ok: false, value: fallback };
   }
 }
 
@@ -177,18 +198,18 @@ async function stepSnapshot(tx: CronTx, ownerId: string, closingDate: string): P
  * hakimiyet adımı (3) hem de içgörü adımının R1 kuralı (5) tarafından
  * paylaşılır — aynı biriktirme mantığı iki kez yazılmaz (DRY).
  *
- * P1-B: `topics` global katalog olduğundan `stepMastery` artık kataloğun
- * TAMAMI (bugün 104 konu) için bu hesabı yapıyor — konu başına ayrı sorgu
- * (N+1) her kullanıcı için ~104 ekstra round-trip demek olurdu. Bunun
- * yerine kullanıcının TÜM `study_sessions`'ı TEK sorguda çekilir ve
- * `topic_id`ye göre bellekte gruplanır; her konunun birikim mantığı
- * (sıra/durma koşulu) BİREBİR AYNI kalır — yalnızca ağ round-trip'i
- * batch'lenir (Bölüm 15 "N+1 query üretme" kısıtı).
+ * P1-G (R9): kullanıcının TÜM `study_sessions` geçmişi artık ÇEKİLMEZ —
+ * yalnızca `topicIds` (bu gecenin dirty-topic adayları) ile sınırlanır.
+ * Birikim algoritmasının kendisi (sıra/durma koşulu, per-topic last-50)
+ * DEĞİŞMEDİ — yalnızca ağ round-trip'i candidate kümesine daraltıldı.
  */
 async function computeLast50AccuracyBatch(
   tx: CronTx,
   ownerId: string,
+  topicIds: string[],
 ): Promise<Map<string, { accumulatedQuestions: number; last50AccuracyPct: number }>> {
+  if (topicIds.length === 0) return new Map();
+
   const sessions = await tx
     .select({
       topicId: studySessions.topicId,
@@ -196,7 +217,7 @@ async function computeLast50AccuracyBatch(
       correct: studySessions.correct,
     })
     .from(studySessions)
-    .where(eq(studySessions.userId, ownerId))
+    .where(and(eq(studySessions.userId, ownerId), inArray(studySessions.topicId, topicIds)))
     .orderBy(desc(studySessions.date), desc(studySessions.createdAt));
 
   const sessionsByTopic = new Map<string, { questionCount: number; correct: number }[]>();
@@ -224,43 +245,127 @@ async function computeLast50AccuracyBatch(
 }
 
 /**
- * Adım 3 — Hakimiyet (Bölüm 3.3, ağır adım): her konu için son-50-soru
- * doğruluğu, SR seviye puanı (`sr.ts`) ve (henüz veri doğmadığı için hep
- * `null` olan, S3'te beslenecek) deneme bileşeniyle `mastery.ts` (S2-A)
- * çağrılır.
+ * P1-G (R9) — "dirty topic" tespiti: `topics` kataloğunun TAMAMI yerine
+ * yalnızca gerçekten mastery-girdisi DEĞİŞMİŞ konuların id'lerini döndürür.
+ * Dirty semantics (P1-G correctness audit'te kanıtlandı):
+ *   A) `user_topic_progress` satırı yok ama mastery girdisi (study_sessions
+ *      veya aktif "konu" sr_items) varsa → dirty (hiç hesaplanmamış).
+ *   B) satır var ama `mastery_calculated_at IS NULL` → dirty (hiç
+ *      hesaplanmamış YA DA `trg_ss_invalidate_mastery` ile geçersiz
+ *      kılınmış — study_sessions silme boşluğu, migration 0025).
+ *   C) `study_sessions.updated_at > mastery_calculated_at` → dirty.
+ *   D) "konu" `sr_items.updated_at > mastery_calculated_at` → dirty.
+ *      Status'ten BAĞIMSIZ (aktif→kalici/donduruldu geçişi de mastery
+ *      girdisini değiştirir — audit'in "KRİTİK SR DETAYI" bulgusu). Bu,
+ *      mastery HESAPLAMASININ kendisinden (aşağıda, tüm statüleri okuyan
+ *      `activeKonuSrItems`) farklı bir sorgu — yalnızca "değişti mi?"
+ *      sinyali için status filtresi YOK.
  *
- * R1 (zayıf konu) sinyali **aynı döngüde** hesaplanıp döndürülür (adım 5'e
- * aktarılır) — `computeLast50Accuracy` konu başına zaten bir ağ round-trip'i
- * gerektirdiğinden, adım 5'in aynı veriyi ikinci bir konu döngüsüyle yeniden
- * sorgulaması performans açısından gereksizdir (S4-A). Bu, adımların DB'ye
- * yazma izolasyonunu bozmaz — her adım hâlâ kendi transaction'ında yazar;
- * yalnızca zaten okunmuş salt-okunur bir değer bellek içinde taşınır.
+ * `topics`/`study_sessions`/`sr_items` üzerinde `topic_id`ye göre ağır bir
+ * okuma YAPILMAZ — yalnızca kullanıcının kendi (küçük, index'li) girdi
+ * kümesi taranır; maliyet kullanıcının GÜNLÜK aktivite genişliğiyle
+ * sınırlıdır, 104'lük kataloğun boyutuyla DEĞİL.
+ */
+async function getDirtyTopicIds(tx: CronTx, ownerId: string): Promise<Set<string>> {
+  const rows = await tx.execute<{ topicId: string }>(sql`
+    select distinct topic_id as "topicId" from (
+      -- Kaynak 1: ŞU AN bir girdisi (study_sessions veya "konu" sr_items)
+      -- olan konular arasında yeni/değişmiş olanlar (Rule A/B/C/D).
+      select t.topic_id
+      from (
+        select topic_id from study_sessions where user_id = ${ownerId} and topic_id is not null
+        union
+        select topic_id from sr_items where user_id = ${ownerId} and ref_type = 'konu' and topic_id is not null
+      ) t
+      left join user_topic_progress utp
+        on utp.user_id = ${ownerId} and utp.topic_id = t.topic_id
+      where
+        utp.topic_id is null
+        or utp.mastery_calculated_at is null
+        or exists (
+          select 1 from study_sessions ss
+          where ss.user_id = ${ownerId} and ss.topic_id = t.topic_id
+            and ss.updated_at > utp.mastery_calculated_at
+        )
+        or exists (
+          select 1 from sr_items si
+          where si.user_id = ${ownerId} and si.topic_id = t.topic_id and si.ref_type = 'konu'
+            and si.updated_at > utp.mastery_calculated_at
+        )
+
+      union
+
+      -- Kaynak 2: mastery_calculated_at IS NULL olarak İŞARETLENMİŞ
+      -- (trg_ss_invalidate_mastery, migration 0025) ama ARTIK HİÇBİR
+      -- girdisi kalmamış konular — Kaynak 1'in taban kümesi (t) yalnızca
+      -- ŞU AN girdisi olan konuları tarar, bu yüzden "tek girdisi silinmiş"
+      -- konu Kaynak 1'den tamamen düşer. Bu ikinci dal onu bağımsız
+      -- yakalar (progress = 0 skora doğru yeniden hesaplanır — audit'in
+      -- "silme boşluğu" bulgusu, P1-G).
+      select topic_id from user_topic_progress
+      where user_id = ${ownerId} and mastery_calculated_at is null
+    ) dirty
+  `);
+  return new Set(rows.map((r) => r.topicId));
+}
+
+/**
+ * Adım 3 — Hakimiyet (Bölüm 3.3, P1-G'de artık "dirty-first" — bkz.
+ * `getDirtyTopicIds`): önce HANGİ konuların gerçekten yeniden hesaplanması
+ * gerektiği belirlenir, ancak SONRA (Bölüm 15 "N+1 query üretme" kısıtı
+ * korunarak) o adaylar için son-50-soru doğruluğu, SR seviye puanı
+ * (`sr.ts`) ve (henüz veri doğmadığı için hep `null` olan, S3'te
+ * beslenecek) deneme bileşeniyle `mastery.ts` (S2-A) çağrılır. Dirty aday
+ * yoksa (fresh/durgun kullanıcı) fonksiyon hiçbir `topics`/`study_sessions`/
+ * `sr_items` satırı okumadan hızlı no-op döner.
+ *
+ * R1 (zayıf konu) sinyali yalnız BU GECE değerlendirilen (dirty) konular
+ * için üretilir — `evaluatedTopicIds` `stepInsights`'a aktarılır ki
+ * reconcile adımı, değerlendirilmemiş bir konunun hâlâ geçerli olabilecek
+ * aktif R1 içgörüsünü yanlışlıkla "cozuldu" yapmasın (audit bulgusu).
+ *
+ * Sonuçlar TEK bir batch upsert ile yazılır (R9 — konu başına ayrı
+ * round-trip yerine); her satır kendi `mastery_calculated_at`ını (bu
+ * koşunun `now()`'ı) alır.
  */
 async function stepMastery(
   tx: CronTx,
   ownerId: string,
   isoWeek: string,
   subjectNameById: Map<string, string>,
-): Promise<InsightSignal[]> {
-  // P1-B: `topics` global katalog — kullanıcı filtresi YOK, her kullanıcı
-  // kataloğun TAMAMI için hakimiyet hesaplar (çoğu konu için henüz veri
-  // yoksa last50AccuracyPct=0/srLevelScore=0 üretir, bu da mastery=0 —
-  // Bölüm 3.3 formülünün zaten doğal olarak ele aldığı "veri yok" durumu).
-  const allTopics = await tx.select({ id: topics.id, name: topics.name, subjectId: topics.subjectId }).from(topics);
+): Promise<{ signals: InsightSignal[]; evaluatedTopicIds: Set<string> }> {
+  const dirtyTopicIds = await getDirtyTopicIds(tx, ownerId);
+  if (dirtyTopicIds.size === 0) {
+    return { signals: [], evaluatedTopicIds: dirtyTopicIds };
+  }
+  const topicIdList = [...dirtyTopicIds];
 
-  // Konu-başına sorgu yerine (N+1) iki toplu sorgu: tüm study_sessions
-  // (yukarıda) ve tüm aktif "konu" sr_items'lar (aşağıda) — Bölüm 15.
+  const candidateTopics = await tx
+    .select({ id: topics.id, name: topics.name, subjectId: topics.subjectId })
+    .from(topics)
+    .where(inArray(topics.id, topicIdList));
+
+  // Konu-başına sorgu yerine (N+1) iki toplu sorgu, candidate kümesine
+  // daraltılmış: tüm ilgili study_sessions (yukarıda) ve tüm ilgili "konu"
+  // sr_items'lar (aşağıda) — Bölüm 15. Mastery HESAPLAMASI mevcut
+  // semantiğini korur: TÜM statüler okunur (yalnız dirty-SIGNAL sorgusu,
+  // getDirtyTopicIds, status-bağımsızdır — ayrı kaygı, bkz. o fonksiyonun
+  // dosya başı notu).
   const activeKonuSrItems = await tx
     .select({ topicId: srItems.topicId, currentStep: srItems.currentStep, status: srItems.status })
     .from(srItems)
-    .where(and(eq(srItems.userId, ownerId), eq(srItems.refType, "konu")));
+    .where(
+      and(eq(srItems.userId, ownerId), eq(srItems.refType, "konu"), inArray(srItems.topicId, topicIdList)),
+    );
   const srItemByTopic = new Map(activeKonuSrItems.map((s) => [s.topicId as string, s]));
 
-  const accuracyByTopic = await computeLast50AccuracyBatch(tx, ownerId);
+  const accuracyByTopic = await computeLast50AccuracyBatch(tx, ownerId, topicIdList);
 
+  const calculatedAt = new Date();
   const r1Signals: InsightSignal[] = [];
+  const rows: (typeof userTopicProgress.$inferInsert)[] = [];
 
-  for (const topic of allTopics) {
+  for (const topic of candidateTopics) {
     const { accumulatedQuestions, last50AccuracyPct } = accuracyByTopic.get(topic.id) ?? {
       accumulatedQuestions: 0,
       last50AccuracyPct: 0,
@@ -277,18 +382,17 @@ async function stepMastery(
       examNormPerf: null,
     });
 
-    // `isCompleted` BİLEREK `set`e dahil edilmez — bu upsert yalnızca
-    // hakimiyet alanlarının sahibidir; tamamlanma durumu yalnızca
-    // `setTopicCompletedCore`'un (application/topics.ts) sorumluluğundadır.
-    // Satır yoksa (lazy-create) INSERT edilir, `isCompleted` şema
-    // varsayılanı (false) ile kalır.
-    await tx
-      .insert(userTopicProgress)
-      .values({ userId: ownerId, topicId: topic.id, masteryScore: score, masteryComponents: components })
-      .onConflictDoUpdate({
-        target: [userTopicProgress.userId, userTopicProgress.topicId],
-        set: { masteryScore: score, masteryComponents: components },
-      });
+    // `isCompleted` BİLEREK `values`/`set`e dahil edilmez — bu upsert
+    // yalnızca hakimiyet alanlarının sahibidir; tamamlanma durumu yalnızca
+    // `setTopicCompletedCore`'un (application/topics.ts) sorumluluğundadır
+    // (o da simetrik olarak `masteryCalculatedAt`'a hiç dokunmaz).
+    rows.push({
+      userId: ownerId,
+      topicId: topic.id,
+      masteryScore: score,
+      masteryComponents: components,
+      masteryCalculatedAt: calculatedAt,
+    });
 
     const r1Signal = evaluateWeakTopicRule({
       subjectId: topic.subjectId,
@@ -302,7 +406,19 @@ async function stepMastery(
     if (r1Signal) r1Signals.push(r1Signal);
   }
 
-  return r1Signals;
+  await tx
+    .insert(userTopicProgress)
+    .values(rows)
+    .onConflictDoUpdate({
+      target: [userTopicProgress.userId, userTopicProgress.topicId],
+      set: {
+        masteryScore: sql`excluded.mastery_score`,
+        masteryComponents: sql`excluded.mastery_components`,
+        masteryCalculatedAt: sql`excluded.mastery_calculated_at`,
+      },
+    });
+
+  return { signals: r1Signals, evaluatedTopicIds: dirtyTopicIds };
 }
 
 /**
@@ -364,7 +480,12 @@ async function stepSrDebtBuffer(tx: CronTx, ownerId: string): Promise<void> {
  *   1) O anki tetiklenen sinyal kümesini hesapla (R1 adım 3'ten hazır gelir;
  *      R2,R3,R4,R5,R7,R8 burada hesaplanır).
  *   2) Aktif (`status='aktif'`) içgörülerden, artık tetiklenen kümede
- *      `dedupe_key`'i olmayanları `cozuldu` yap ("koşul kalkınca çözülür").
+ *      `dedupe_key`'i olmayanları `cozuldu` yap ("koşul kalkınca çözülür")
+ *      — R9 İSTİSNASI: R1 yalnızca `evaluatedTopicIds` (bu gece dirty
+ *      sayılıp gerçekten değerlendirilen konular) içinse bu kurala tabidir;
+ *      değerlendirilmeyen bir konunun aktif R1'i "artık tetiklenmiyor"
+ *      sayılıp yanlışlıkla çözülmez — geçen değerlendirmesi hâlâ geçerli
+ *      kabul edilir (audit bulgusu, P1-G).
  *   3) Tetiklenen her sinyal için, aynı `dedupe_key`'e sahip herhangi bir
  *      satır (hangi durumda olursa olsun) yoksa yeni `insights` satırı ekle
  *      (`unique(user_id, dedupe_key)` — RT2 tekrar-üretim engeli).
@@ -375,6 +496,7 @@ async function stepInsights(
   todayStr: string,
   subjectNameById: Map<string, string>,
   r1Signals: InsightSignal[],
+  evaluatedTopicIds: Set<string>,
 ): Promise<void> {
   const isoWeek = getIsoWeekString(new Date(`${todayStr}T00:00:00Z`));
   const signals: InsightSignal[] = [...r1Signals];
@@ -522,12 +644,16 @@ async function stepInsights(
 
   // Uzlaştırma: koşul kalkınca çözülür, yeni sinyal için (dedupe ile) ekle.
   const activeInsights = await tx
-    .select({ id: insights.id, dedupeKey: insights.dedupeKey })
+    .select({ id: insights.id, dedupeKey: insights.dedupeKey, ruleKey: insights.ruleKey, topicId: insights.topicId })
     .from(insights)
     .where(and(eq(insights.userId, ownerId), eq(insights.status, "aktif")));
   const triggeredDedupeKeys = new Set(signals.map((s) => s.dedupeKey));
 
   for (const active of activeInsights) {
+    // R9 istisnası (yukarıdaki dosya başı notu) — R1 yalnızca bu gece
+    // gerçekten değerlendirilen (dirty) bir konuya aitse reconcile'a tabi.
+    if (active.ruleKey === "R1" && active.topicId && !evaluatedTopicIds.has(active.topicId)) continue;
+
     if (!triggeredDedupeKeys.has(active.dedupeKey)) {
       await tx.update(insights).set({ status: "cozuldu" }).where(eq(insights.id, active.id));
     }
@@ -569,37 +695,212 @@ async function stepSealDay(tx: CronTx, ownerId: string, closingDate: string): Pr
     );
 }
 
+export type CloseDayResult = { status: "closed" | "not_closed" };
+
 /**
- * Gerçek cron rotasının çağırdığı tam koşu: dünü (app_today()-1) kapatan
- * 6 adımın tamamı. Adım 5 (içgörü) S4-A'da doldurulmuştur ve "bugün"
- * (`today`) bağlamında çalışır (R7'nin kümülatif plan hedefi ve tüm
- * `isoWeek` dedupe anahtarları "bugüne kadar" ölçülür — Bölüm 3.1/6.4).
+ * P1-G — tek bir kapanış gününün TÜM "critical" adımları (devir, snapshot,
+ * mühür), GATED seal ile. Correctness audit'in kanıtladığı gibi: `resnapshot
+ * Day` (snapshot) `closingDate`'in kendi devir çıkışından (carryover-out)
+ * BAĞIMSIZDIR (tasks_total/tasks_completed/tasks_carried hiçbiri closingDate'in
+ * KENDİ devrinden etkilenmez — `tasks_carried` yalnız İÇERİ giren devirleri
+ * sayar) — bu yüzden carryover FAIL olsa bile snapshot yine denenir. Ama
+ * SADECE ikisi de (`carryoverOk && snapshotOk`) başarılıysa mühür basılır;
+ * aksi halde `closed_at` NULL kalır ve `getPendingWorkItems` bu work item'ı
+ * bir sonraki invocation'da doğal olarak yeniden seçer.
+ *
+ * Her adım kendi `db.transaction()`'ında kalır (RT2-06 step-izolasyonu
+ * korunur — outer transaction YOK). Her adımın kendi idempotency guard'ı
+ * (status filtresi / `closed_at is null` / `onConflictDoUpdate`) retry'ı
+ * güvenli kılar: daha önce başarıyla commit olmuş bir adım ikinci
+ * çağrıldığında no-op'tur.
  */
-export async function runFullNightlyClosing(ownerId: string): Promise<void> {
+/**
+ * Saf gating kararı (izole, DB'siz unit-test edilebilir) — `closeSingleDay`
+ * bunu kullanır. Carryover/snapshot ikisi de OK değilse seal hiç
+ * DENENMEZ (`sealOk` bu durumda anlamsızdır, `false` verilebilir).
+ */
+export function decideCloseDayStatus(
+  carryOverOk: boolean,
+  snapshotOk: boolean,
+  sealOk: boolean,
+): CloseDayResult["status"] {
+  if (!carryOverOk || !snapshotOk) return "not_closed";
+  return sealOk ? "closed" : "not_closed";
+}
+
+export async function closeSingleDay(ownerId: string, closingDate: string): Promise<CloseDayResult> {
+  const carryOverOk = await runStepSafelyWithStatus("devir", () =>
+    db.transaction((tx) => stepCarryOver(tx, ownerId, closingDate)),
+  );
+  const snapshotOk = await runStepSafelyWithStatus("snapshot", () =>
+    db.transaction((tx) => stepSnapshot(tx, ownerId, closingDate)),
+  );
+
+  if (!carryOverOk || !snapshotOk) {
+    return { status: decideCloseDayStatus(carryOverOk, snapshotOk, false) };
+  }
+
+  const sealOk = await runStepSafelyWithStatus("mühür", () =>
+    db.transaction((tx) => stepSealDay(tx, ownerId, closingDate)),
+  );
+  return { status: decideCloseDayStatus(carryOverOk, snapshotOk, sealOk) };
+}
+
+/**
+ * P1-G — hakimiyet (R9 dirty-set) + SR-borcu + içgörü. Backlog/work-item
+ * durumundan BAĞIMSIZ: `today`/`isoWeek` bağlamında çalışır, `closingDate`
+ * almaz. Kullanıcı başına invocation'da YALNIZCA BİR KEZ çağrılmalıdır
+ * (backlog günü başına değil) — hem maliyeti sınırlar hem de
+ * `stepSnapshot`'ın aksine bu 3 adımın `closingDate`'e değil `today`'e
+ * bağlı olması nedeniyle günü tekrarlamanın hiçbir anlamı yoktur.
+ *
+ * Çağıran (route/`runFullNightlyClosing`) bu fonksiyonu backlog'tan
+ * BAĞIMSIZ, `getActiveUserIds()`'in döndürdüğü TÜM kullanıcılar için
+ * çağırmalıdır — programı bitmiş (artık pending closeSingleDay work item'ı
+ * kalmamış) bir kullanıcı da refresh almaya devam etmelidir (audit
+ * bulgusu — orijinal tek-kullanıcı cron bunu backlog'tan bağımsız her gece
+ * koşulsuz yapıyordu).
+ */
+export async function refreshUserState(ownerId: string): Promise<{ ok: boolean }> {
   const today = await getAppTodayStr();
-  const yesterday = addDaysToDateString(today, -1);
   const isoWeek = getIsoWeekString(new Date(`${today}T00:00:00Z`));
   const subjectNameById = await getSubjectNameMap();
 
-  await runStepSafely("devir", () => db.transaction((tx) => stepCarryOver(tx, ownerId, yesterday)));
-  await runStepSafely("snapshot", () => db.transaction((tx) => stepSnapshot(tx, ownerId, yesterday)));
-  const r1Signals = await runStepSafelyWithResult(
+  const masteryResult = await runStepSafelyCapture(
     "hakimiyet",
     () => db.transaction((tx) => stepMastery(tx, ownerId, isoWeek, subjectNameById)),
-    [] as InsightSignal[],
+    { signals: [] as InsightSignal[], evaluatedTopicIds: new Set<string>() },
   );
-  await runStepSafely("sr-borcu", () => db.transaction((tx) => stepSrDebtBuffer(tx, ownerId)));
-  await runStepSafely("icgoru", () =>
-    db.transaction((tx) => stepInsights(tx, ownerId, today, subjectNameById, r1Signals)),
+
+  const srDebtOk = await runStepSafelyWithStatus("sr-borcu", () =>
+    db.transaction((tx) => stepSrDebtBuffer(tx, ownerId)),
   );
-  await runStepSafely("mühür", () => db.transaction((tx) => stepSealDay(tx, ownerId, yesterday)));
+
+  const insightsOk = await runStepSafelyWithStatus("icgoru", () =>
+    db.transaction((tx) =>
+      stepInsights(
+        tx,
+        ownerId,
+        today,
+        subjectNameById,
+        masteryResult.value.signals,
+        masteryResult.value.evaluatedTopicIds,
+      ),
+    ),
+  );
+
+  return { ok: masteryResult.ok && srDebtOk && insightsOk };
+}
+
+/**
+ * P1-G — backlog fair/bounded scheduler. Work item = (user_id, closing
+ * date). `rn <= perUserLimit` + `order by rn asc, closing_date asc`:
+ * ÖNCE her kullanıcının EN ESKİ (rn=1) günü, SONRA ikinci günler — tek bir
+ * ağır-backlog kullanıcı toplam batch bütçesini tüketip diğer kullanıcıları
+ * aç bırakamaz (fairness). `perUserLimit=2` ile backlog yakınsaması: gecede
+ * +1 yeni overdue gün, -2 kapanan gün → net -1/gece (P1-G correctness
+ * audit'te kanıtlanan matematik).
+ */
+export type PendingWorkItem = { userId: string; closingDate: string };
+
+export const PER_USER_CATCHUP_LIMIT = 2;
+
+export async function getPendingWorkItems(
+  perUserLimit: number,
+  totalLimit: number,
+): Promise<PendingWorkItem[]> {
+  const rows = await db.execute<{ userId: string; closingDate: string }>(sql`
+    with pending as (
+      select user_id, date::text as closing_date,
+        row_number() over (partition by user_id order by date asc) as rn
+      from program_days
+      where date < app_today() and closed_at is null
+    )
+    select user_id as "userId", closing_date as "closingDate"
+    from pending
+    where rn <= ${perUserLimit}
+    order by rn asc, closing_date asc
+    limit ${totalLimit}
+  `);
+  return rows;
+}
+
+export type WorkItemBatchResult = { closed: number; failed: number; skippedDependency: number };
+
+/**
+ * P1-G Faz 9 — work-item batch'ini sıralı işler; aynı kullanıcının bir
+ * work item'ı `"not_closed"` dönerse (ör. carryover/snapshot fail), o
+ * kullanıcının SONRAKİ (daha ileri tarihli) work item'ları bu invocation'da
+ * ÇALIŞTIRILMAZ (`skippedDependency` — hiç denenmediği için `failed`
+ * SAYILMAZ; audit'in kanıtladığı gibi D kapanmadan D+1'i işlemek D+1'in
+ * devir muhasebesini kalıcı olarak bozabilir). Diğer kullanıcılar
+ * etkilenmeden işlenmeye devam eder.
+ *
+ * `closeFn` parametresi test edilebilirlik için — varsayılan gerçek
+ * `closeSingleDay`; testler saf, DB'siz bir stub enjekte edebilir.
+ */
+export async function processWorkItems(
+  workItems: PendingWorkItem[],
+  closeFn: (userId: string, closingDate: string) => Promise<CloseDayResult> = closeSingleDay,
+): Promise<WorkItemBatchResult> {
+  let closed = 0;
+  let failed = 0;
+  let skippedDependency = 0;
+  const blockedUsers = new Set<string>();
+
+  for (const item of workItems) {
+    if (blockedUsers.has(item.userId)) {
+      skippedDependency++;
+      continue;
+    }
+
+    const result = await closeFn(item.userId, item.closingDate);
+    if (result.status === "closed") {
+      closed++;
+    } else {
+      failed++;
+      blockedUsers.add(item.userId);
+    }
+  }
+
+  return { closed, failed, skippedDependency };
+}
+
+/**
+ * P1-G — refresh için "aktif kullanıcı" SSoT'si: `settings.user_id`
+ * (unique, provisioning sırasında eager yaratılır). `profiles` KULLANILMAZ
+ * — signup trigger'ı (`handle_new_user`, migration 0022) email-confirm
+ * ÖNCESİNDE bile bir `profiles` satırı oluşturabilir; `settings` yalnızca
+ * gerçekten provizyon tamamlanmış (confirmed) kullanıcıyı temsil eder.
+ */
+export async function getActiveUserIds(): Promise<string[]> {
+  const rows = await db.selectDistinct({ userId: settings.userId }).from(settings);
+  return rows.map((r) => r.userId);
+}
+
+/**
+ * Geriye uyumlu tam koşu: tek bir `closingDate`'i (varsayılan: dün,
+ * `app_today()-1`) kapatır + kullanıcının refresh'ini çalıştırır. Tek-
+ * kullanıcılı/tek-work-item çağıranlar (mevcut testler, eski davranış)
+ * için birebir aynı dış görünüm — `closeSingleDay` artık GATED seal
+ * kullanır (P1-G correctness fix), ama normal (backlog'suz) durumda bu
+ * gözlemlenebilir farka yol açmaz.
+ */
+export async function runFullNightlyClosing(ownerId: string, closingDate?: string): Promise<void> {
+  const today = await getAppTodayStr();
+  const targetClosingDate = closingDate ?? addDaysToDateString(today, -1);
+
+  await closeSingleDay(ownerId, targetClosingDate);
+  await refreshUserState(ownerId);
 }
 
 /**
  * Telafi (Bölüm 6.2/21.1, RT2-02): her sabah ilk sayfa yüklemesinde "dün
  * kapandı mı?" kontrolü yapar; yalnızca hafif adımları (devir, snapshot,
- * mühür) çalıştırır — ağır hakimiyet/SR-borcu adımları telafi kritik-
- * yolunda değildir (Implementation Plan S2, "yalnızca hafif adımları").
+ * mühür — `closeSingleDay` reuse edilir, aynı GATED seal fix'i geçerlidir)
+ * çalıştırır; ağır hakimiyet/SR-borcu/içgörü adımları (`refreshUserState`)
+ * telafi kritik-yolunda DEĞİLDİR (Implementation Plan S2, "yalnızca hafif
+ * adımları").
  */
 export async function closeYesterdayIfNeeded(ownerId: string): Promise<void> {
   const today = await getAppTodayStr();
@@ -611,9 +912,5 @@ export async function closeYesterdayIfNeeded(ownerId: string): Promise<void> {
     .where(and(eq(programDays.userId, ownerId), eq(programDays.date, yesterday)));
   if (!day || day.closedAt !== null) return;
 
-  await runStepSafely("telafi-devir", () => db.transaction((tx) => stepCarryOver(tx, ownerId, yesterday)));
-  await runStepSafely("telafi-snapshot", () =>
-    db.transaction((tx) => stepSnapshot(tx, ownerId, yesterday)),
-  );
-  await runStepSafely("telafi-mühür", () => db.transaction((tx) => stepSealDay(tx, ownerId, yesterday)));
+  await closeSingleDay(ownerId, yesterday);
 }

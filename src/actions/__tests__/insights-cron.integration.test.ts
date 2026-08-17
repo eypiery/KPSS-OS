@@ -119,7 +119,95 @@ describe("runFullNightlyClosing — içgörü R1 (zayıf konu)", () => {
       .from(insights)
       .where(and(eq(insights.userId, userId), eq(insights.ruleKey, "R1"), eq(insights.topicId, topic.id)));
     expect(rows).toHaveLength(1);
+    // P1-G (R9): ikinci koşuda konuda YENİ aktivite yok → dirty değil →
+    // stepMastery bu konuyu hiç değerlendirmedi. Reconcile bu durumda
+    // "tetiklenmedi" ≠ "artık geçerli değil" ayrımını yapmalı — hâlâ
+    // 'aktif' kalmalı (yanlışlıkla 'cozuldu' YAPILMAMALI, bkz. cron.ts
+    // stepInsights'ın R1 reconcile istisnası).
+    expect(rows[0].status).toBe("aktif");
     // İki tam `runFullNightlyClosing` koşusu — global eşiğin üzerinde ekstra pay bırakılır.
+  }, 45_000);
+
+  it("P1-G — konuda yeni aktivite OLMADAN ikinci koşu R1'i yanlışlıkla 'cozuldu' yapmaz (dirty-set reconcile istisnası)", async () => {
+    if (!dbAvailable) {
+      skipMessage("içgörü R1 — dirty-set reconcile istisnası");
+      return;
+    }
+
+    const topic = subjectATopics[1];
+
+    await db.insert(studySessions).values({
+      userId,
+      subjectId: subjectAId,
+      topicId: topic.id,
+      questionCount: 25,
+      correct: 5,
+      wrong: 20,
+      blank: 0,
+    });
+
+    await runFullNightlyClosing(userId);
+    const [afterFirst] = await db
+      .select({ status: insights.status, dedupeKey: insights.dedupeKey })
+      .from(insights)
+      .where(and(eq(insights.userId, userId), eq(insights.ruleKey, "R1"), eq(insights.topicId, topic.id)));
+    expect(afterFirst.status).toBe("aktif");
+
+    // Konuda HİÇBİR yeni girdi yok (aynı çalışma kalıyor) — üç kez daha
+    // koş; R1 her seferinde dirty-set dışında kalmalı ama 'aktif' kalmaya
+    // devam etmeli (naif reconcile bunu ilk ekstra koşuda 'cozuldu' yapardı).
+    await runFullNightlyClosing(userId);
+    await runFullNightlyClosing(userId);
+
+    const [afterMore] = await db
+      .select({ status: insights.status })
+      .from(insights)
+      .where(and(eq(insights.userId, userId), eq(insights.dedupeKey, afterFirst.dedupeKey)));
+    expect(afterMore.status).toBe("aktif");
+  }, 45_000);
+
+  it("konu gerçekten iyileşirse (yeni aktivite, doğruluk eşiğin üstüne çıkar) R1 'cozuldu' olur", async () => {
+    if (!dbAvailable) {
+      skipMessage("içgörü R1 — gerçek iyileşme");
+      return;
+    }
+
+    const topic = subjectATopics[2];
+
+    await db.insert(studySessions).values({
+      userId,
+      subjectId: subjectAId,
+      topicId: topic.id,
+      questionCount: 25,
+      correct: 5,
+      wrong: 20,
+      blank: 0,
+    });
+    await runFullNightlyClosing(userId);
+    const [afterFirst] = await db
+      .select({ status: insights.status, dedupeKey: insights.dedupeKey })
+      .from(insights)
+      .where(and(eq(insights.userId, userId), eq(insights.ruleKey, "R1"), eq(insights.topicId, topic.id)));
+    expect(afterFirst.status).toBe("aktif");
+
+    // YENİ aktivite — last-50 birikimi artık %60 eşiğinin üstüne çıkacak
+    // kadar güçlü (konu tekrar dirty → gerçekten yeniden değerlendirilir).
+    await db.insert(studySessions).values({
+      userId,
+      subjectId: subjectAId,
+      topicId: topic.id,
+      questionCount: 25,
+      correct: 25,
+      wrong: 0,
+      blank: 0,
+    });
+    await runFullNightlyClosing(userId);
+
+    const [afterImprove] = await db
+      .select({ status: insights.status })
+      .from(insights)
+      .where(and(eq(insights.userId, userId), eq(insights.dedupeKey, afterFirst.dedupeKey)));
+    expect(afterImprove.status).toBe("cozuldu");
   }, 45_000);
 });
 

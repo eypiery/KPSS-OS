@@ -176,6 +176,13 @@
       "when": 1786925641158,
       "tag": "0024_tasks_initial_uniqueness",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1786991878277,
+      "tag": "0025_user_topic_progress_mastery_calculated_at",
+      "breakpoints": true
     }
   ]
 }
