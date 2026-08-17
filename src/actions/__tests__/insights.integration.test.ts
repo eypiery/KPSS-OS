@@ -1,19 +1,29 @@
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/db/client";
 import { withRlsDb } from "@/db/rls-client";
 import { insights } from "@/db/schema";
 import { archiveInsightCore, markInsightReadCore } from "@/application/insights";
-import { skipMessage, tryConnect } from "@/db/__tests__/test-db";
+import { createTestAuthUser, deleteTestAuthUser, skipMessage, tryConnect } from "@/db/__tests__/test-db";
 
 /** Bölüm 22 yaşam döngüsü: aktif→okundu, herhangi bir durumdan→arsiv. */
-const userId = randomUUID();
+let userId: string;
 let dbAvailable = false;
 let insightId: string;
 
-beforeEach(async () => {
+beforeAll(async () => {
   dbAvailable = (await tryConnect()) !== null;
+  if (!dbAvailable) return;
+  userId = await createTestAuthUser();
+});
+
+afterAll(async () => {
+  if (!dbAvailable) return;
+  await deleteTestAuthUser(userId).catch(() => {});
+});
+
+beforeEach(async () => {
   if (!dbAvailable) return;
 
   const [row] = await db

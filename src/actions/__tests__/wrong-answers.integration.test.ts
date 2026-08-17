@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/db/client";
 import { withRlsDb } from "@/db/rls-client";
 import { srItems, wrongAnswers } from "@/db/schema";
@@ -9,7 +9,7 @@ import {
   deleteWrongAnswerCore,
   updateWrongAnswerCore,
 } from "@/application/wrong-answers";
-import { pickTopicFixtures, skipMessage, tryConnect } from "@/db/__tests__/test-db";
+import { createTestAuthUser, deleteTestAuthUser, pickTopicFixtures, skipMessage, tryConnect } from "@/db/__tests__/test-db";
 
 /**
  * Implementation Plan S2 (S2-B Entegrasyon): `wrong_answers` CRUD +
@@ -18,15 +18,28 @@ import { pickTopicFixtures, skipMessage, tryConnect } from "@/db/__tests__/test-
  * FK'sini (on delete cascade yok — Bölüm 10.8) önce temizleyip sonra
  * kayıt siler (RT2-04).
  */
-const userId = randomUUID();
+let userId: string;
+// `otherUserId` hiçbir tabloya yazılmaz — yalnızca RLS-actor olarak
+// (reddedilmesi beklenen update/delete/select denemelerinde) kullanılır;
+// gerçek auth.users satırı gerekmez.
 const otherUserId = randomUUID();
 let dbAvailable = false;
 let subjectId: string;
 let topicId: string;
 let otherTopicId: string;
 
-beforeEach(async () => {
+beforeAll(async () => {
   dbAvailable = (await tryConnect()) !== null;
+  if (!dbAvailable) return;
+  userId = await createTestAuthUser();
+});
+
+afterAll(async () => {
+  if (!dbAvailable) return;
+  await deleteTestAuthUser(userId).catch(() => {});
+});
+
+beforeEach(async () => {
   if (!dbAvailable) return;
 
   const [first, second] = await pickTopicFixtures(2);

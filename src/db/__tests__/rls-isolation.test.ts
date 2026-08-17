@@ -1,12 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/db/client";
 import { withRlsDb } from "@/db/rls-client";
 import { srItems, subjects, topics, userTopicProgress } from "@/db/schema";
 import { setTopicCompletedCore } from "@/application/topics";
 import { submitReviewCore } from "@/application/sr";
-import { pickTopicFixtures, skipMessage, tryConnect, type TopicFixture } from "./test-db";
+import { createTestAuthUser, deleteTestAuthUser, pickTopicFixtures, skipMessage, tryConnect, type TopicFixture } from "./test-db";
 
 /**
  * Phase1_Multiuser_Migration_Plan.md §10 — dedicated cross-user RLS
@@ -20,13 +20,25 @@ import { pickTopicFixtures, skipMessage, tryConnect, type TopicFixture } from ".
  * ayırt etmeye yetmez (P1-B testlerinde bulunan sınıf hata) — her senaryo
  * bilerek `(user_id, topic_id)` ile scope eder.
  */
-const userA = randomUUID();
-const userB = randomUUID();
+let userA: string;
+let userB: string;
 let dbAvailable = false;
 let topic: TopicFixture;
 
-beforeEach(async () => {
+beforeAll(async () => {
   dbAvailable = (await tryConnect()) !== null;
+  if (!dbAvailable) return;
+  userA = await createTestAuthUser();
+  userB = await createTestAuthUser();
+});
+
+afterAll(async () => {
+  if (!dbAvailable) return;
+  await deleteTestAuthUser(userA).catch(() => {});
+  await deleteTestAuthUser(userB).catch(() => {});
+});
+
+beforeEach(async () => {
   if (!dbAvailable) return;
 
   [topic] = await pickTopicFixtures(1);

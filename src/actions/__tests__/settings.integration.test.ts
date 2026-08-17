@@ -1,11 +1,10 @@
-import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/db/client";
 import { withRlsDb } from "@/db/rls-client";
 import { settings, subjects } from "@/db/schema";
 import { updateSettingsCore } from "@/application/settings";
-import { pickTopicFixtures, skipMessage, tryConnect } from "@/db/__tests__/test-db";
+import { createTestAuthUser, deleteTestAuthUser, pickTopicFixtures, skipMessage, tryConnect } from "@/db/__tests__/test-db";
 
 /**
  * S4-C — Bölüm 6.13: `updateSettingsCore`, `settings` tablosunun tüm
@@ -18,12 +17,22 @@ import { pickTopicFixtures, skipMessage, tryConnect } from "@/db/__tests__/test-
  * kaldırıldı (application/settings.ts dosya başı notu). Bu test artık
  * `subjects`'in DEĞİŞMEDİĞİNİ doğrular — bilinçli davranış değişikliği.
  */
-const userId = randomUUID();
+let userId: string;
 let dbAvailable = false;
 let subjectId: string;
 
-beforeEach(async () => {
+beforeAll(async () => {
   dbAvailable = (await tryConnect()) !== null;
+  if (!dbAvailable) return;
+  userId = await createTestAuthUser();
+});
+
+afterAll(async () => {
+  if (!dbAvailable) return;
+  await deleteTestAuthUser(userId).catch(() => {});
+});
+
+beforeEach(async () => {
   if (!dbAvailable) return;
 
   [{ subjectId }] = await pickTopicFixtures(1);

@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/db/client";
 import { withRlsDb } from "@/db/rls-client";
 import { workbookCards } from "@/db/schema";
-import { pickTopicFixtures, skipMessage, tryConnect } from "./test-db";
+import { createTestAuthUser, deleteTestAuthUser, pickTopicFixtures, skipMessage, tryConnect } from "./test-db";
 
 /**
  * Implementation Plan S1 (Kalıcılık Temeli): `workbook_cards` şeması,
@@ -13,13 +13,27 @@ import { pickTopicFixtures, skipMessage, tryConnect } from "./test-db";
  * FINAL §11 (CN-1..CN-6) kısıt reddi ve §12 (DI-1) referans bütünlüğü burada
  * doğrulanır.
  */
-const ownerId = randomUUID();
+let ownerId: string;
+// `strangerId` yalnızca RLS-actor olarak kullanılır (SELECT/UPDATE/DELETE/
+// INSERT — hepsi reddedilmesi beklenen denemeler); hiçbir zaman
+// `workbookCards.userId` olarak GERÇEKTEN yazılmaz — gerçek auth.users
+// satırı gerekmez.
 const strangerId = randomUUID();
 let dbAvailable = false;
 let topicId: string;
 
-beforeEach(async () => {
+beforeAll(async () => {
   dbAvailable = (await tryConnect()) !== null;
+  if (!dbAvailable) return;
+  ownerId = await createTestAuthUser();
+});
+
+afterAll(async () => {
+  if (!dbAvailable) return;
+  await deleteTestAuthUser(ownerId).catch(() => {});
+});
+
+beforeEach(async () => {
   if (!dbAvailable) return;
 
   [{ id: topicId }] = await pickTopicFixtures(1);

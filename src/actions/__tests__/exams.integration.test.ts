@@ -1,11 +1,10 @@
-import { randomUUID } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/db/client";
 import { withRlsDb } from "@/db/rls-client";
 import { examSubjectResults, examTopicResults, exams, programDays, tasks } from "@/db/schema";
 import { createExamCore, deleteExamCore, updateExamCore } from "@/application/exams";
-import { pickTopicFixtures, skipMessage, tryConnect } from "@/db/__tests__/test-db";
+import { createTestAuthUser, deleteTestAuthUser, pickTopicFixtures, skipMessage, tryConnect } from "@/db/__tests__/test-db";
 
 /**
  * Implementation Plan S3 (Entegrasyon): deneme kaydı (ders sonuçları +
@@ -13,7 +12,8 @@ import { pickTopicFixtures, skipMessage, tryConnect } from "@/db/__tests__/test-
  * bugüne `deneme_analizi` görevinin otomatik eklenmesi; düzenlemenin alt
  * satırları doğru değiştirmesi; silmenin cascade ile temiz gitmesi.
  */
-const userId = randomUUID();
+let userId: string;
+let isolatedUserId: string;
 let dbAvailable = false;
 let subjectId: string;
 let subjectId2: string;
@@ -21,8 +21,20 @@ let topicId: string;
 let todayStr: string;
 let todayDayId: string;
 
-beforeEach(async () => {
+beforeAll(async () => {
   dbAvailable = (await tryConnect()) !== null;
+  if (!dbAvailable) return;
+  userId = await createTestAuthUser();
+  isolatedUserId = await createTestAuthUser();
+});
+
+afterAll(async () => {
+  if (!dbAvailable) return;
+  await deleteTestAuthUser(userId).catch(() => {});
+  await deleteTestAuthUser(isolatedUserId).catch(() => {});
+});
+
+beforeEach(async () => {
   if (!dbAvailable) return;
 
   const [{ today }] = await db.execute<{ today: string }>(sql`select app_today()::text as today`);
@@ -120,10 +132,9 @@ describe("createExamCore", () => {
     }
 
     // Bu testin kendi kullanıcısı yok — bugünün program günü olmayan ayrı bir
-    // kullanıcı kullan. subjects global katalog olduğundan yeni ders
-    // eklenmesi gerekmez, aynı `subjectId` herhangi bir kullanıcı için geçerli.
-    const isolatedUserId = randomUUID();
-
+    // (dosya-scope, beforeAll'da oluşturulan) kullanıcı kullan. subjects
+    // global katalog olduğundan yeni ders eklenmesi gerekmez, aynı
+    // `subjectId` herhangi bir kullanıcı için geçerli.
     const result = await withRlsDb(isolatedUserId, (tx) =>
       createExamCore(tx, isolatedUserId, {
         name: "Program Günü Yok Denemesi",

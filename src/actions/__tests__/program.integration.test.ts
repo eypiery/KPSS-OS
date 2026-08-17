@@ -1,11 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/db/client";
 import { withRlsDb } from "@/db/rls-client";
 import { programDays, tasks } from "@/db/schema";
 import { declareRestDayCore } from "@/application/program";
-import { skipMessage, tryConnect } from "@/db/__tests__/test-db";
+import { createTestAuthUser, deleteTestAuthUser, skipMessage, tryConnect } from "@/db/__tests__/test-db";
 
 /**
  * Bölüm 6.3/6.6, RT2-13/21 — "Dinlenme günü ilan edilebiliyor ve nötr gün
@@ -13,7 +13,10 @@ import { skipMessage, tryConnect } from "@/db/__tests__/test-db";
  * tavan-muaf (carry_count'a bakılmaksızın) ertesi güne taşınır; zaten
  * tamamlanmış bir görev YERİNDE kalır.
  */
-const userId = randomUUID();
+let userId: string;
+// `otherUserId` hiçbir tabloya yazılmaz — yalnızca RLS-actor olarak
+// (reddedilmesi beklenen denemelerde) kullanılır; gerçek auth.users
+// satırı gerekmez.
 const otherUserId = randomUUID();
 let dbAvailable = false;
 let dayOneId: string;
@@ -22,8 +25,18 @@ let pendingTaskA: string;
 let pendingTaskB: string;
 let completedTaskId: string;
 
-beforeEach(async () => {
+beforeAll(async () => {
   dbAvailable = (await tryConnect()) !== null;
+  if (!dbAvailable) return;
+  userId = await createTestAuthUser();
+});
+
+afterAll(async () => {
+  if (!dbAvailable) return;
+  await deleteTestAuthUser(userId).catch(() => {});
+});
+
+beforeEach(async () => {
   if (!dbAvailable) return;
 
   const [dayOne] = await db

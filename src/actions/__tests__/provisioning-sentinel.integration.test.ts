@@ -1,6 +1,5 @@
-import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { db } from "@/db/client";
 import { withRlsDb } from "@/db/rls-client";
 import { profiles, programDays, settings, tasks } from "@/db/schema";
@@ -9,7 +8,7 @@ import {
   ensureProgramProvisioned,
   isProvisioningComplete,
 } from "@/application/program-provisioning";
-import { skipMessage, tryConnect } from "@/db/__tests__/test-db";
+import { createTestAuthUser, deleteTestAuthUser, skipMessage, tryConnect } from "@/db/__tests__/test-db";
 
 /**
  * P1-Eb — bu dosya P1-F'in `program-provisioning.integration.test.ts`'ini
@@ -22,6 +21,11 @@ import { skipMessage, tryConnect } from "@/db/__tests__/test-db";
  *  2. Provisioning başarısız olduğunda (`ProvisioningIntegrityError`)
  *     `auth.users`/`profiles`'ın DOKUNULMADAN kaldığının kanıtı — confirm
  *     route'un "kullanıcıyı asla silme" sözleşmesinin DB-seviyesi temeli.
+ *
+ * P1-G Exit Gate #1 — bu dosyanın ESKİ ham-SQL `createTestAuthUser`/
+ * `deleteTestAuthUser` deseni (bkz. git geçmişi) `@/db/__tests__/test-db`'nin
+ * canonical Admin-API helper'ına konsolide edildi — repo genelinde TEK
+ * strateji (ham `INSERT/DELETE INTO auth.users` artık hiçbir dosyada yok).
  */
 
 async function cleanup(userId: string) {
@@ -30,20 +34,24 @@ async function cleanup(userId: string) {
   await db.delete(settings).where(eq(settings.userId, userId));
 }
 
-async function createTestAuthUser(): Promise<string> {
-  const id = randomUUID();
-  await db.execute(sql`insert into auth.users (id) values (${id}::uuid)`);
-  return id;
-}
-
-async function deleteTestAuthUser(id: string): Promise<void> {
-  await db.execute(sql`delete from auth.users where id = ${id}::uuid`);
-}
-
 let dbAvailable = false;
 
 describe("isProvisioningComplete — ensureProgramProvisionedCore'un tek no-op dalıyla eşdeğerliği", () => {
+  // Dosya-scope GERÇEK auth kullanıcısı — eskiden her `it()` kendi
+  // `randomUUID()` kimliğini üretiyordu; testler arası izolasyon zaten
+  // `afterEach`in VERİ temizliğiyle sağlanıyordu, tek gerçek kimlik yeterli.
   let userId: string;
+
+  beforeAll(async () => {
+    dbAvailable = (await tryConnect()) !== null;
+    if (!dbAvailable) return;
+    userId = await createTestAuthUser();
+  });
+
+  afterAll(async () => {
+    if (!dbAvailable) return;
+    await deleteTestAuthUser(userId).catch(() => {});
+  });
 
   afterEach(async () => {
     if (!dbAvailable) return;
@@ -51,18 +59,14 @@ describe("isProvisioningComplete — ensureProgramProvisionedCore'un tek no-op d
   });
 
   it("hiçbir şey yoksa false döner", async () => {
-    dbAvailable = (await tryConnect()) !== null;
     if (!dbAvailable) return skipMessage("sentinel — boş hesap");
-    userId = randomUUID();
 
     const complete = await withRlsDb(userId, (tx) => isProvisioningComplete(tx, userId));
     expect(complete).toBe(false);
   });
 
   it("yalnızca settings varsa (program_days yok) false döner — çekirdek yine de generateProgramSlice çağırırdı", async () => {
-    dbAvailable = (await tryConnect()) !== null;
     if (!dbAvailable) return skipMessage("sentinel — yalnızca settings");
-    userId = randomUUID();
     await db.insert(settings).values({
       userId,
       examDate: "2026-10-04",
@@ -78,9 +82,7 @@ describe("isProvisioningComplete — ensureProgramProvisionedCore'un tek no-op d
   });
 
   it("yalnızca program_days varsa (settings yok) false döner — çekirdek yine de createDefaultSettings çağırırdı", async () => {
-    dbAvailable = (await tryConnect()) !== null;
     if (!dbAvailable) return skipMessage("sentinel — yalnızca program_days");
-    userId = randomUUID();
     await db.insert(programDays).values({ userId, date: "2026-08-01", dayNumber: 1, phase: "temel" });
 
     const complete = await withRlsDb(userId, (tx) => isProvisioningComplete(tx, userId));
@@ -88,9 +90,7 @@ describe("isProvisioningComplete — ensureProgramProvisionedCore'un tek no-op d
   });
 
   it("hem settings hem program_days varsa true döner — çekirdeğin GERÇEK tek no-op koşulu", async () => {
-    dbAvailable = (await tryConnect()) !== null;
     if (!dbAvailable) return skipMessage("sentinel — tam provizyonlu");
-    userId = randomUUID();
     await db.insert(programDays).values({ userId, date: "2026-08-01", dayNumber: 1, phase: "temel" });
     await db.insert(settings).values({
       userId,
@@ -123,7 +123,10 @@ describe("Provisioning başarısızlığı — auth.users/profiles dokunulmadan 
       await db.delete(tasks).where(eq(tasks.userId, userId));
       await deleteTestAuthUser(userId).catch(() => {});
     }
-    if (otherOwnerId) await db.delete(programDays).where(eq(programDays.userId, otherOwnerId));
+    if (otherOwnerId) {
+      await db.delete(programDays).where(eq(programDays.userId, otherOwnerId));
+      await deleteTestAuthUser(otherOwnerId).catch(() => {});
+    }
     userId = null;
     otherOwnerId = null;
   });
@@ -133,7 +136,9 @@ describe("Provisioning başarısızlığı — auth.users/profiles dokunulmadan 
     if (!dbAvailable) return skipMessage("provisioning failure — user/profile safety");
 
     userId = await createTestAuthUser();
-    otherOwnerId = randomUUID();
+    // Gerçek bir program_days sahibi gerekiyor (FK) — bu da gerçek bir auth
+    // kullanıcısı olmalı (P1-G Exit Gate #1 sonrası fake UUID FK'yi ihlal eder).
+    otherOwnerId = await createTestAuthUser();
 
     // P1-F'in kendi invalid_existing_state deseniyle birebir aynı anomali
     // kurulumu: tasks.user_id ≠ kendi program_day'inin user_id'si.

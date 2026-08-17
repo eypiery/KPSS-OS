@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { db } from "@/db/client";
 import { withRlsDb } from "@/db/rls-client";
 import {
@@ -20,7 +20,7 @@ import {
 } from "@/db/schema";
 import { exportDataJsonCore } from "@/application/data-export";
 import { importDataJsonCore } from "@/application/data-import";
-import { pickTopicFixtures, skipMessage, tryConnect } from "@/db/__tests__/test-db";
+import { createTestAuthUser, deleteTestAuthUser, pickTopicFixtures, skipMessage, tryConnect } from "@/db/__tests__/test-db";
 
 /**
  * S4-C — Implementation Plan S4 "JSON export→import round-trip veri
@@ -46,12 +46,21 @@ async function deleteAllForUser(uid: string) {
   await db.delete(dailyMetrics).where(eq(dailyMetrics.userId, uid));
 }
 
-const sourceUserId = randomUUID();
-const targetUserId = randomUUID();
+let sourceUserId: string;
+let targetUserId: string;
 let dbAvailable = false;
 
-beforeEach(async () => {
+beforeAll(async () => {
   dbAvailable = (await tryConnect()) !== null;
+  if (!dbAvailable) return;
+  sourceUserId = await createTestAuthUser();
+  targetUserId = await createTestAuthUser();
+});
+
+afterAll(async () => {
+  if (!dbAvailable) return;
+  await deleteTestAuthUser(sourceUserId).catch(() => {});
+  await deleteTestAuthUser(targetUserId).catch(() => {});
 });
 
 afterEach(async () => {

@@ -3,7 +3,7 @@ import { config } from "dotenv";
 import { and, eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/db/client";
 import { withRlsDb, type RlsTx } from "@/db/rls-client";
 import * as schema from "@/db/schema";
@@ -19,7 +19,7 @@ import {
 import { setTopicCompletedCore } from "@/application/topics";
 import { createWrongAnswerCore } from "@/application/wrong-answers";
 import { submitReviewCore } from "@/application/sr";
-import { pickTopicFixtures, skipMessage, tryConnect } from "@/db/__tests__/test-db";
+import { createTestAuthUser, deleteTestAuthUser, pickTopicFixtures, skipMessage, tryConnect } from "@/db/__tests__/test-db";
 
 config({ path: ".env.local" });
 
@@ -105,13 +105,23 @@ async function runWithRevokedCardAccess<T>(
   return captured!;
 }
 
-const userId = randomUUID();
+let userId: string;
 let dbAvailable = false;
 let subjectId: string;
 let topicId: string;
 
-beforeEach(async () => {
+beforeAll(async () => {
   dbAvailable = (await tryConnect()) !== null;
+  if (!dbAvailable) return;
+  userId = await createTestAuthUser();
+});
+
+afterAll(async () => {
+  if (!dbAvailable) return;
+  await deleteTestAuthUser(userId).catch(() => {});
+});
+
+beforeEach(async () => {
   if (!dbAvailable) return;
 
   [{ id: topicId, subjectId }] = await pickTopicFixtures(1);

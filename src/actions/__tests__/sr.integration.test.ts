@@ -1,11 +1,10 @@
-import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/db/client";
 import { withRlsDb } from "@/db/rls-client";
 import { srItems, srReviews, userTopicProgress } from "@/db/schema";
 import { submitReviewCore } from "@/application/sr";
-import { pickTopicFixtures, skipMessage, tryConnect } from "@/db/__tests__/test-db";
+import { createTestAuthUser, deleteTestAuthUser, pickTopicFixtures, skipMessage, tryConnect } from "@/db/__tests__/test-db";
 
 /**
  * Implementation Plan S2 (S2-A Entegrasyon): `submitReview` tekrar akışında
@@ -13,13 +12,23 @@ import { pickTopicFixtures, skipMessage, tryConnect } from "@/db/__tests__/test-
  * Bölüm 6.7/20). Madde, gerçek `trg_topic_create_sr` trigger'ı üzerinden
  * üretilir (konu tamamlama → aktif "konu" SR maddesi).
  */
-const userId = randomUUID();
+let userId: string;
 let dbAvailable = false;
 let topicId: string;
 let srItemId: string;
 
-beforeEach(async () => {
+beforeAll(async () => {
   dbAvailable = (await tryConnect()) !== null;
+  if (!dbAvailable) return;
+  userId = await createTestAuthUser();
+});
+
+afterAll(async () => {
+  if (!dbAvailable) return;
+  await deleteTestAuthUser(userId).catch(() => {});
+});
+
+beforeEach(async () => {
   if (!dbAvailable) return;
 
   [{ id: topicId }] = await pickTopicFixtures(1);

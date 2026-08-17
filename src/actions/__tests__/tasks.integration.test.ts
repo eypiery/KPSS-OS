@@ -1,11 +1,10 @@
-import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/db/client";
 import { withRlsDb } from "@/db/rls-client";
 import { programDays, tasks } from "@/db/schema";
 import { setTaskStatusCore } from "@/application/tasks";
-import { skipMessage, tryConnect } from "@/db/__tests__/test-db";
+import { createTestAuthUser, deleteTestAuthUser, skipMessage, tryConnect } from "@/db/__tests__/test-db";
 
 /**
  * P1-A — `setTaskStatusCore` (application/tasks.ts) daha önce ayrı bir
@@ -16,12 +15,25 @@ import { skipMessage, tryConnect } from "@/db/__tests__/test-db";
  * doğrular — repodaki diğer tüm `*Core` fonksiyonları için zaten var olan
  * entegrasyon testi desenine uygun (bkz. program.integration.test.ts).
  */
-const userId = randomUUID();
+let userId: string;
+let otherUserId: string;
 let dbAvailable = false;
 let dayId: string;
 
-beforeEach(async () => {
+beforeAll(async () => {
   dbAvailable = (await tryConnect()) !== null;
+  if (!dbAvailable) return;
+  userId = await createTestAuthUser();
+  otherUserId = await createTestAuthUser();
+});
+
+afterAll(async () => {
+  if (!dbAvailable) return;
+  await deleteTestAuthUser(userId).catch(() => {});
+  await deleteTestAuthUser(otherUserId).catch(() => {});
+});
+
+beforeEach(async () => {
   if (!dbAvailable) return;
 
   const [day] = await db
@@ -141,7 +153,6 @@ describe("setTaskStatusCore", () => {
       return;
     }
 
-    const otherUserId = randomUUID();
     const [otherDay] = await db
       .insert(programDays)
       .values({ userId: otherUserId, date: "2031-03-01", dayNumber: 1, phase: "temel" })

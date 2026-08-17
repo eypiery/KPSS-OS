@@ -1,9 +1,8 @@
-import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/db/client";
 import { srItems, srReviews, wrongAnswers } from "@/db/schema";
-import { pickTopicFixtures, skipMessage, tryConnect } from "./test-db";
+import { createTestAuthUser, deleteTestAuthUser, pickTopicFixtures, skipMessage, tryConnect } from "./test-db";
 
 /**
  * Implementation Plan S2 / Bölüm 11.3, RT2-10: `trg_wa_resolve` —
@@ -13,15 +12,25 @@ import { pickTopicFixtures, skipMessage, tryConnect } from "./test-db";
  * kısmen→hatırladım yanlışlıkla çözüldü saymaz); `unuttum` ayrıca
  * wa'yı `acik`'a döndürür (zaten `cozuldu` olsa bile).
  */
-const userId = randomUUID();
+let userId: string;
 let dbAvailable = false;
 let subjectId: string;
 let topicId: string;
 let wrongAnswerId: string;
 let srItemId: string;
 
-beforeEach(async () => {
+beforeAll(async () => {
   dbAvailable = (await tryConnect()) !== null;
+  if (!dbAvailable) return;
+  userId = await createTestAuthUser();
+});
+
+afterAll(async () => {
+  if (!dbAvailable) return;
+  await deleteTestAuthUser(userId).catch(() => {});
+});
+
+beforeEach(async () => {
   if (!dbAvailable) return;
 
   [{ id: topicId, subjectId }] = await pickTopicFixtures(1);

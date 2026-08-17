@@ -1,5 +1,7 @@
+import { randomUUID } from "node:crypto";
 import postgres from "postgres";
 import { asc } from "drizzle-orm";
+import { createClient } from "@supabase/supabase-js";
 import { db } from "@/db/client";
 import { topics } from "@/db/schema";
 
@@ -62,4 +64,84 @@ export function skipMessage(testName: string) {
     `[skip] "${testName}" atlandı — DATABASE_URL gerçek bir Supabase projesine bağlanamadı. ` +
       "Bu testin çalışması için migration'ların uygulandığı gerçek bir proje gerekir.",
   );
+}
+
+/**
+ * P1-G Exit Gate #1 pre-migration hazırlığı — canonical test-auth-user
+ * helper'ı. Gelecek `auth.users` FK migration'ından SONRA, entegrasyon
+ * testlerinin `user_id` olarak kullandığı kimlik GERÇEK bir `auth.users`
+ * satırına karşılık gelmek ZORUNDA (aksi halde her INSERT FK ihlaliyle
+ * reddedilir). Bu yüzden testler artık `randomUUID()` DEĞİL, bu helper'ı
+ * kullanır.
+ *
+ * BİLEREK Admin API (`auth.admin.createUser`/`deleteUser`) — ham
+ * `INSERT/DELETE INTO auth.users` YOK (`profiles-lifecycle.test.ts` ve
+ * `provisioning-sentinel.integration.test.ts`'in eski deseni buraya
+ * konsolide edildi, tek canonical strateji). `email_confirm: true` —
+ * gerçek e-posta GÖNDERİLMEZ (SMTP/Mailtrap rate-limit'e hiç girilmez).
+ * Service-role istemcisi yalnızca BU dosyada, test fixture bağlamında
+ * kullanılır (üretim kodu asla bunu import etmez).
+ *
+ * Lifecycle DOSYA-SCOPE'tur (`beforeAll`/`afterAll`) — TEST-scope DEĞİL:
+ * mevcut dosyaların büyük çoğunluğu zaten TEK kimliği modül/describe
+ * scope'ta üretip `afterEach`in VERİ temizliğiyle testler arası izolasyonu
+ * sağlıyordu (kimliğin kendisiyle değil) — bu davranış korunuyor, yalnızca
+ * "kimlik" artık ucuz bir `randomUUID()` değil, dosya başına bir kez
+ * oluşturulup sonunda silinen gerçek bir Supabase Auth kullanıcısı.
+ */
+let cachedAdminClient: ReturnType<typeof createClient> | null = null;
+
+function getAdminClient() {
+  if (cachedAdminClient) return cachedAdminClient;
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const serviceRole = process.env.SUPABASE_SERVICE_ROLE;
+  if (!url || !serviceRole) {
+    throw new Error(
+      "createTestAuthUser: NEXT_PUBLIC_SUPABASE_URL/SUPABASE_SERVICE_ROLE tanımlı değil — " +
+        "önce tryConnect() ile dbAvailable kontrolü yapılmalı.",
+    );
+  }
+  cachedAdminClient = createClient(url, serviceRole, { auth: { autoRefreshToken: false, persistSession: false } });
+  return cachedAdminClient;
+}
+
+/** Rastgele, policy-uyumlu (min 10, büyük/küçük/rakam/sembol) tek-kullanımlık test parolası — asla loglanmaz/gerçekte kullanılmaz. */
+function randomTestPassword(): string {
+  return `Aa1!${randomUUID()}`;
+}
+
+/**
+ * Gerçek bir `auth.users` satırı oluşturur (Admin API, e-posta gönderilmez)
+ * ve `id`'sini döndürür — mevcut `randomUUID()` çağrı yerlerinin doğrudan
+ * yerine geçer (`const userId = await createTestAuthUser();`). E-posta
+ * `.test` TLD'de (IANA ayrılmış, gerçek bir alan adına asla çözülmez).
+ */
+export async function createTestAuthUser(): Promise<string> {
+  const admin = getAdminClient();
+  const email = `test-${randomUUID()}@kpss-os.test`;
+  const { data, error } = await admin.auth.admin.createUser({
+    email,
+    password: randomTestPassword(),
+    email_confirm: true,
+  });
+  if (error || !data.user) {
+    throw new Error(`createTestAuthUser başarısız: ${error?.message ?? "bilinmeyen hata"}`);
+  }
+  return data.user.id;
+}
+
+/**
+ * Test kullanıcısını siler (Admin API). Çağıran, uygulama-verisi temizliğini
+ * (`afterEach`) BUNDAN ÖNCE tamamlamış olmalı (Bölüm 6 — auth.users → app
+ * tabloları FK'leri henüz yokken bile, ileride kurulacak disiplinle
+ * tutarlı sıra: önce veri, sonra kimlik). Best-effort — çağıran isterse
+ * `.catch(() => {})` ile sarmalayabilir (`provisioning-sentinel`'deki
+ * mevcut desenle aynı).
+ */
+export async function deleteTestAuthUser(userId: string): Promise<void> {
+  const admin = getAdminClient();
+  const { error } = await admin.auth.admin.deleteUser(userId);
+  if (error) {
+    throw new Error(`deleteTestAuthUser(${userId}) başarısız: ${error.message}`);
+  }
 }

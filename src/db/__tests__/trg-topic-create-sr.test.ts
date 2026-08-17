@@ -1,9 +1,8 @@
-import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/db/client";
 import { srItems, userTopicProgress } from "@/db/schema";
-import { pickTopicFixtures, skipMessage, tryConnect, type TopicFixture } from "./test-db";
+import { createTestAuthUser, deleteTestAuthUser, pickTopicFixtures, skipMessage, tryConnect, type TopicFixture } from "./test-db";
 
 /**
  * P1-B — `trg_topic_create_sr` artık global `topics` değil, kullanıcıya
@@ -13,14 +12,26 @@ import { pickTopicFixtures, skipMessage, tryConnect, type TopicFixture } from ".
  * (user, topic) için zaten aktif madde varsa yinelenmez; başka kullanıcının
  * SR'ını etkilemez; global `topics` satırına dokunmaz.
  */
-const userId = randomUUID();
-const otherUserId = randomUUID();
+let userId: string;
+let otherUserId: string;
 let dbAvailable = false;
 let topic: TopicFixture;
 let lazyTopic: TopicFixture;
 
-beforeEach(async () => {
+beforeAll(async () => {
   dbAvailable = (await tryConnect()) !== null;
+  if (!dbAvailable) return;
+  userId = await createTestAuthUser();
+  otherUserId = await createTestAuthUser();
+});
+
+afterAll(async () => {
+  if (!dbAvailable) return;
+  await deleteTestAuthUser(userId).catch(() => {});
+  await deleteTestAuthUser(otherUserId).catch(() => {});
+});
+
+beforeEach(async () => {
   if (!dbAvailable) return;
 
   [topic, lazyTopic] = await pickTopicFixtures(2);

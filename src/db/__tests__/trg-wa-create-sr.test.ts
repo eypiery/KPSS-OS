@@ -1,22 +1,31 @@
-import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/db/client";
 import { srItems, wrongAnswers } from "@/db/schema";
-import { pickTopicFixtures, skipMessage, tryConnect } from "./test-db";
+import { createTestAuthUser, deleteTestAuthUser, pickTopicFixtures, skipMessage, tryConnect } from "./test-db";
 
 /**
  * Implementation Plan S2 / Bölüm 11.3: `trg_wa_create_sr` — `wrong_answers`
  * AFTER INSERT olduğunda otomatik bir "yanlis" SR maddesi açar (step 1,
  * aktif). Yanlış→tekrar zinciri elle kurulmaz.
  */
-const userId = randomUUID();
+let userId: string;
 let dbAvailable = false;
 let subjectId: string;
 let topicId: string;
 
-beforeEach(async () => {
+beforeAll(async () => {
   dbAvailable = (await tryConnect()) !== null;
+  if (!dbAvailable) return;
+  userId = await createTestAuthUser();
+});
+
+afterAll(async () => {
+  if (!dbAvailable) return;
+  await deleteTestAuthUser(userId).catch(() => {});
+});
+
+beforeEach(async () => {
   if (!dbAvailable) return;
 
   [{ id: topicId, subjectId }] = await pickTopicFixtures(1);

@@ -1,6 +1,5 @@
-import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/db/client";
 import { withRlsDb } from "@/db/rls-client";
 import { dailyMetrics, programDays, studySessions, tasks } from "@/db/schema";
@@ -9,7 +8,7 @@ import {
   deleteStudySessionCore,
   updateStudySessionCore,
 } from "@/application/study-sessions";
-import { pickTopicFixtures, skipMessage, tryConnect } from "@/db/__tests__/test-db";
+import { createTestAuthUser, deleteTestAuthUser, pickTopicFixtures, skipMessage, tryConnect } from "@/db/__tests__/test-db";
 
 /**
  * Implementation Plan Bölüm 26.1 (S1 Entegrasyon):
@@ -19,7 +18,7 @@ import { pickTopicFixtures, skipMessage, tryConnect } from "@/db/__tests__/test-
  * Tek kullanıcı, tek program günü + tek soru_cozumu görevi kurulur; her
  * testten sonra tüm disposable veriler temizlenir.
  */
-const userId = randomUUID();
+let userId: string;
 const testDate = "2030-01-15"; // gerçek 82 günlük programla çakışmaz (farklı user_id zaten yeterli)
 let dbAvailable = false;
 
@@ -28,8 +27,18 @@ let topicId: string;
 let programDayId: string;
 let taskId: string; // target_questions = 30
 
-beforeEach(async () => {
+beforeAll(async () => {
   dbAvailable = (await tryConnect()) !== null;
+  if (!dbAvailable) return;
+  userId = await createTestAuthUser();
+});
+
+afterAll(async () => {
+  if (!dbAvailable) return;
+  await deleteTestAuthUser(userId).catch(() => {});
+});
+
+beforeEach(async () => {
   if (!dbAvailable) return;
 
   [{ id: topicId, subjectId }] = await pickTopicFixtures(1);

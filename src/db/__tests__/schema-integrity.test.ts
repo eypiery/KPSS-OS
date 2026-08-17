@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { db } from "@/db/client";
 import { withRlsDb } from "@/db/rls-client";
 import { examSubjectResults, exams, settings } from "@/db/schema";
-import { pickTopicFixtures, skipMessage, tryConnect } from "./test-db";
+import { createTestAuthUser, deleteTestAuthUser, pickTopicFixtures, skipMessage, tryConnect } from "./test-db";
 
 /**
  * Bölüm 26.1 (S0 Entegrasyon):
@@ -18,11 +18,21 @@ import { pickTopicFixtures, skipMessage, tryConnect } from "./test-db";
  */
 
 let dbAvailable = false;
-const ownerId = randomUUID();
+let ownerId: string;
+// `strangerId` HİÇBİR tabloya yazılmaz — yalnızca RLS-actor olarak
+// (`withRlsDb(strangerId, ...)`) reddedilmesi beklenen okuma/yazma
+// denemelerinde kullanılır; gerçek auth.users satırı GEREKMEZ.
 const strangerId = randomUUID();
 
-beforeEach(async () => {
+beforeAll(async () => {
   dbAvailable = (await tryConnect()) !== null;
+  if (!dbAvailable) return;
+  ownerId = await createTestAuthUser();
+});
+
+afterAll(async () => {
+  if (!dbAvailable) return;
+  await deleteTestAuthUser(ownerId).catch(() => {});
 });
 
 afterEach(async () => {

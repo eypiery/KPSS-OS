@@ -1,6 +1,5 @@
-import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { db } from "@/db/client";
 import { withRlsDb } from "@/db/rls-client";
 import { programDays, settings, subjects, tasks, topics, userTopicProgress } from "@/db/schema";
@@ -11,7 +10,7 @@ import {
   ensureProgramProvisionedCore,
   readMasterProgramJson,
 } from "@/application/program-provisioning";
-import { skipMessage, tryConnect } from "@/db/__tests__/test-db";
+import { createTestAuthUser, deleteTestAuthUser, skipMessage, tryConnect } from "@/db/__tests__/test-db";
 
 /**
  * P1-F — Seçenek C (fixed exam date + calendar slice). Sabit 82/399
@@ -37,17 +36,37 @@ async function cleanup(userId: string) {
 let dbAvailable = false;
 
 describe("ensureProgramProvisionedCore — Seçenek C slice (dinamik beklenti)", () => {
+  // P1-G Exit Gate #1 — dosya-scope GERÇEK auth kullanıcıları (Admin API,
+  // beforeAll'da bir kez oluşturulur). Eskiden her `it()` kendi `randomUUID()`
+  // kimliğini üretiyordu; bu artık gereksizdi — testler arası izolasyon
+  // ZATEN `afterEach`'in VERİ temizliğiyle sağlanıyordu (kimliğin kendisiyle
+  // değil), bu yüzden tek gerçek kimliği güvenle yeniden kullanabiliriz.
+  // `otherUserId` yalnızca "two-user isolation" ve "invalid_existing_state"
+  // testlerinde ikinci bağımsız kimlik olarak kullanılır.
   let userId: string;
+  let otherUserId: string;
+
+  beforeAll(async () => {
+    dbAvailable = (await tryConnect()) !== null;
+    if (!dbAvailable) return;
+    userId = await createTestAuthUser();
+    otherUserId = await createTestAuthUser();
+  });
+
+  afterAll(async () => {
+    if (!dbAvailable) return;
+    await deleteTestAuthUser(userId).catch(() => {});
+    await deleteTestAuthUser(otherUserId).catch(() => {});
+  });
 
   afterEach(async () => {
     if (!dbAvailable) return;
     await cleanup(userId);
+    await cleanup(otherUserId);
   });
 
   it("provisioningDate < ilk gün (2026-06-01) → tam program (82 gün, ilk gün 2026-07-15'e kenetlenir)", async () => {
-    dbAvailable = (await tryConnect()) !== null;
     if (!dbAvailable) return skipMessage("provisioning — 2026-06-01");
-    userId = randomUUID();
     const expected = expectedSlice("2026-06-01");
 
     const status = await withRlsDb(userId, (tx) => ensureProgramProvisionedCore(tx, userId, "2026-06-01"));
@@ -61,9 +80,7 @@ describe("ensureProgramProvisionedCore — Seçenek C slice (dinamik beklenti)",
   });
 
   it("provisioningDate = ilk gün (2026-07-15) → tam program", async () => {
-    dbAvailable = (await tryConnect()) !== null;
     if (!dbAvailable) return skipMessage("provisioning — 2026-07-15");
-    userId = randomUUID();
     const expected = expectedSlice("2026-07-15");
 
     const status = await withRlsDb(userId, (tx) => ensureProgramProvisionedCore(tx, userId, "2026-07-15"));
@@ -74,9 +91,7 @@ describe("ensureProgramProvisionedCore — Seçenek C slice (dinamik beklenti)",
   });
 
   it("provisioningDate = bugün (2026-08-17) → dinamik slice, geçmiş gün YOK", async () => {
-    dbAvailable = (await tryConnect()) !== null;
     if (!dbAvailable) return skipMessage("provisioning — 2026-08-17");
-    userId = randomUUID();
     const expected = expectedSlice("2026-08-17");
 
     const status = await withRlsDb(userId, (tx) => ensureProgramProvisionedCore(tx, userId, "2026-08-17"));
@@ -89,9 +104,7 @@ describe("ensureProgramProvisionedCore — Seçenek C slice (dinamik beklenti)",
   });
 
   it("provisioningDate = sınav günü (2026-10-04) → yalnızca sınav günü, 0 görev", async () => {
-    dbAvailable = (await tryConnect()) !== null;
     if (!dbAvailable) return skipMessage("provisioning — 2026-10-04");
-    userId = randomUUID();
     const expected = expectedSlice("2026-10-04");
 
     const status = await withRlsDb(userId, (tx) => ensureProgramProvisionedCore(tx, userId, "2026-10-04"));
@@ -104,9 +117,7 @@ describe("ensureProgramProvisionedCore — Seçenek C slice (dinamik beklenti)",
   });
 
   it("idempotency — ikinci çağrı satır sayısını değiştirmez, 'already_provisioned' döner", async () => {
-    dbAvailable = (await tryConnect()) !== null;
     if (!dbAvailable) return skipMessage("provisioning — idempotency");
-    userId = randomUUID();
 
     const first = await withRlsDb(userId, (tx) => ensureProgramProvisionedCore(tx, userId, "2026-08-17"));
     expect(first).toBe("provisioned");
@@ -119,9 +130,7 @@ describe("ensureProgramProvisionedCore — Seçenek C slice (dinamik beklenti)",
   });
 
   it("concurrent same-user provisioning — Promise.all ile iki eşzamanlı çağrı, tek tutarlı sonuç", async () => {
-    dbAvailable = (await tryConnect()) !== null;
     if (!dbAvailable) return skipMessage("provisioning — concurrency");
-    userId = randomUUID();
     const expected = expectedSlice("2026-08-17");
 
     const [statusA, statusB] = await Promise.all([
@@ -135,28 +144,19 @@ describe("ensureProgramProvisionedCore — Seçenek C slice (dinamik beklenti)",
   });
 
   it("two-user isolation — iki kullanıcı bağımsız provision edilir, çapraz veri yok", async () => {
-    dbAvailable = (await tryConnect()) !== null;
     if (!dbAvailable) return skipMessage("provisioning — two-user isolation");
-    const userA = randomUUID();
-    const userB = randomUUID();
-    try {
-      await withRlsDb(userA, (tx) => ensureProgramProvisionedCore(tx, userA, "2026-07-15"));
-      await withRlsDb(userB, (tx) => ensureProgramProvisionedCore(tx, userB, "2026-08-17"));
 
-      const daysA = await db.select().from(programDays).where(eq(programDays.userId, userA));
-      const daysB = await db.select().from(programDays).where(eq(programDays.userId, userB));
-      expect(daysA).toHaveLength(expectedSlice("2026-07-15").dayCount);
-      expect(daysB).toHaveLength(expectedSlice("2026-08-17").dayCount);
-    } finally {
-      await cleanup(userA);
-      await cleanup(userB);
-    }
+    await withRlsDb(userId, (tx) => ensureProgramProvisionedCore(tx, userId, "2026-07-15"));
+    await withRlsDb(otherUserId, (tx) => ensureProgramProvisionedCore(tx, otherUserId, "2026-08-17"));
+
+    const daysA = await db.select().from(programDays).where(eq(programDays.userId, userId));
+    const daysB = await db.select().from(programDays).where(eq(programDays.userId, otherUserId));
+    expect(daysA).toHaveLength(expectedSlice("2026-07-15").dayCount);
+    expect(daysB).toHaveLength(expectedSlice("2026-08-17").dayCount);
   });
 
   it("settings var, program_days yok → settings KORUNUR (ezilmez), program yine de üretilir", async () => {
-    dbAvailable = (await tryConnect()) !== null;
     if (!dbAvailable) return skipMessage("provisioning — existing settings preserved");
-    userId = randomUUID();
     await db.insert(settings).values({
       userId,
       examDate: "2027-01-01", // BİLEREK farklı — provisioning bunu asla değiştirmemeli
@@ -177,9 +177,7 @@ describe("ensureProgramProvisionedCore — Seçenek C slice (dinamik beklenti)",
   });
 
   it("mevcut program_days var (kullanıcı/import sahipli) → hiçbir master gün/görev EKLENMEZ", async () => {
-    dbAvailable = (await tryConnect()) !== null;
     if (!dbAvailable) return skipMessage("provisioning — existing program preserved");
-    userId = randomUUID();
     const [customDay] = await db
       .insert(programDays)
       .values({ userId, date: "2030-01-01", dayNumber: 1, phase: "temel" })
@@ -198,9 +196,7 @@ describe("ensureProgramProvisionedCore — Seçenek C slice (dinamik beklenti)",
   });
 
   it("mevcut custom/imported tasks var → dokunulmaz (program_days de var olduğu sürece)", async () => {
-    dbAvailable = (await tryConnect()) !== null;
     if (!dbAvailable) return skipMessage("provisioning — existing tasks untouched");
-    userId = randomUUID();
     const [customDay] = await db
       .insert(programDays)
       .values({ userId, date: "2030-01-01", dayNumber: 1, phase: "temel" })
@@ -219,38 +215,29 @@ describe("ensureProgramProvisionedCore — Seçenek C slice (dinamik beklenti)",
   });
 
   it("invalid_existing_state — tasks.user_id'nin program_days.user_id ile tutarsız olduğu anomali → rollback, hiçbir yazma kalıcı olmaz", async () => {
-    dbAvailable = (await tryConnect()) !== null;
     if (!dbAvailable) return skipMessage("provisioning — invalid existing state");
-    userId = randomUUID();
-    const otherOwnerId = randomUUID();
     // tasks.program_day_id → program_days.id FK'si gerçek bir satırı
     // ZORUNLU kılar (program_days yok satıra referans imkansız); anomaliyi
     // yalnızca "task.user_id ≠ kendi program_day'inin user_id'si" ile
     // (uygulama-seviyesi bir veri bütünlüğü hatası, DB constraint'i bunu
-    // engellemez) gerçekçi şekilde kurabiliriz.
+    // engellemez) gerçekçi şekilde kurabiliriz. `otherUserId` (dosya-scope,
+    // gerçek auth user) ikinci bağımsız sahip olarak kullanılır.
     const [otherDay] = await db
       .insert(programDays)
-      .values({ userId: otherOwnerId, date: "2030-06-01", dayNumber: 1, phase: "temel" })
+      .values({ userId: otherUserId, date: "2030-06-01", dayNumber: 1, phase: "temel" })
       .returning({ id: programDays.id });
     await db.insert(tasks).values({ userId, programDayId: otherDay.id, type: "tekrar", title: "orphan", sortOrder: 1 });
 
-    try {
-      await expect(
-        withRlsDb(userId, (tx) => ensureProgramProvisionedCore(tx, userId, "2026-08-17")),
-      ).rejects.toThrow(ProvisioningIntegrityError);
+    await expect(
+      withRlsDb(userId, (tx) => ensureProgramProvisionedCore(tx, userId, "2026-08-17")),
+    ).rejects.toThrow(ProvisioningIntegrityError);
 
-      const [row] = await db.select().from(settings).where(eq(settings.userId, userId));
-      expect(row).toBeUndefined(); // rollback — settings de yazılmadı
-    } finally {
-      await db.delete(tasks).where(eq(tasks.userId, userId));
-      await db.delete(programDays).where(eq(programDays.userId, otherOwnerId));
-    }
+    const [row] = await db.select().from(settings).where(eq(settings.userId, userId));
+    expect(row).toBeUndefined(); // rollback — settings de yazılmadı
   });
 
   it("global subjects/topics değişmez", async () => {
-    dbAvailable = (await tryConnect()) !== null;
     if (!dbAvailable) return skipMessage("provisioning — global catalog untouched");
-    userId = randomUUID();
     const subjectCountBefore = (await db.select().from(subjects)).length;
     const topicCountBefore = (await db.select().from(topics)).length;
 
@@ -261,9 +248,7 @@ describe("ensureProgramProvisionedCore — Seçenek C slice (dinamik beklenti)",
   });
 
   it("user_topic_progress hâlâ lazy — provisioning 0 satır oluşturur", async () => {
-    dbAvailable = (await tryConnect()) !== null;
     if (!dbAvailable) return skipMessage("provisioning — user_topic_progress lazy");
-    userId = randomUUID();
 
     await withRlsDb(userId, (tx) => ensureProgramProvisionedCore(tx, userId, "2026-08-17"));
 

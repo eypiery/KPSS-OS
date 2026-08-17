@@ -1,8 +1,8 @@
-import { randomUUID } from "node:crypto";
 import { and, eq, inArray, sql } from "drizzle-orm";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/db/client";
 import {
+  dailyMetrics,
   examSubjectResults,
   exams,
   insights,
@@ -14,7 +14,14 @@ import {
   wrongAnswers,
 } from "@/db/schema";
 import { closeYesterdayIfNeeded, runFullNightlyClosing } from "@/application/cron";
-import { pickTopicFixtures, skipMessage, tryConnect, type TopicFixture } from "@/db/__tests__/test-db";
+import {
+  createTestAuthUser,
+  deleteTestAuthUser,
+  pickTopicFixtures,
+  skipMessage,
+  tryConnect,
+  type TopicFixture,
+} from "@/db/__tests__/test-db";
 
 /**
  * S4-A (Insight Engine): cron adım 5'in R1,R2,R3,R4,R5,R7,R8'i doğru
@@ -23,7 +30,7 @@ import { pickTopicFixtures, skipMessage, tryConnect, type TopicFixture } from "@
  * Plan S4 Bölüm 26.1). R6 kullanıcı onayıyla kapsam dışı bırakıldığı için
  * burada test edilmez (bkz. `domain/insight-rules.ts` dosya başı notu).
  */
-const userId = randomUUID();
+let userId: string;
 let dbAvailable = false;
 let today: string;
 let yesterday: string;
@@ -33,8 +40,18 @@ let todayDayId: string;
 /** subjectAId'a ait, en az 12 elemanlı gerçek konu havuzu (R1/R4/R5/telafi testleri için). */
 let subjectATopics: TopicFixture[];
 
-beforeEach(async () => {
+beforeAll(async () => {
   dbAvailable = (await tryConnect()) !== null;
+  if (!dbAvailable) return;
+  userId = await createTestAuthUser();
+});
+
+afterAll(async () => {
+  if (!dbAvailable) return;
+  await deleteTestAuthUser(userId).catch(() => {});
+});
+
+beforeEach(async () => {
   if (!dbAvailable) return;
 
   const [{ todayStr }] = await db.execute<{ todayStr: string }>(
@@ -81,6 +98,12 @@ afterEach(async () => {
   await db.delete(wrongAnswers).where(eq(wrongAnswers.userId, userId));
   await db.delete(studySessions).where(eq(studySessions.userId, userId));
   await db.delete(tasks).where(eq(tasks.userId, userId));
+  // P1-G Exit Gate #1 hijyen düzeltmesi — `dailyMetrics` daha önce burada
+  // TEMİZLENMİYORDU: bu dosyanın testleri `runFullNightlyClosing` (→
+  // stepSnapshot) çağırdığından her koşu bir `daily_metrics` satırı
+  // bırakıyordu; canlı DB'de bulunan 21 orphan `daily_metrics` satırının
+  // kanıtlanan kök nedeniydi.
+  await db.delete(dailyMetrics).where(eq(dailyMetrics.userId, userId));
   await db.delete(programDays).where(eq(programDays.userId, userId));
   await db.delete(userTopicProgress).where(eq(userTopicProgress.userId, userId));
 });

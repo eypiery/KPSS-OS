@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { db } from "@/db/client";
 import { withRlsDb } from "@/db/rls-client";
 import { profiles } from "@/db/schema";
-import { skipMessage, tryConnect } from "./test-db";
+import { createTestAuthUser, deleteTestAuthUser, skipMessage, tryConnect } from "./test-db";
 
 /**
  * P1-Ea (migration 0022) — profiles kimlik/lifecycle temeli:
@@ -14,23 +14,14 @@ import { skipMessage, tryConnect } from "./test-db";
  *  - handle_new_user(): SECURITY DEFINER, boş search_path, anon/authenticated
  *    EXECUTE yetkisi yok (0022'nin manuel REVOKE bölümü)
  *
- * `auth.users` bu projede Drizzle şemasında yönetilmiyor (yalnızca FK hedefi
- * olarak salt-okunur referanslanıyor, bkz. profiles.ts) — bu yüzden test
- * fixture'ları burada doğrudan ham SQL ile auth.users'a INSERT/DELETE yapar
- * (Supabase Admin API değil — diğer tüm DB entegrasyon testleriyle aynı
- * doğrudan-Postgres deseni, RT2 ölçeğinde ağ round-trip'i olmadan).
+ * P1-G Exit Gate #1 — `createTestAuthUser`/`deleteTestAuthUser` artık BU
+ * dosyanın kendi ham-SQL (`insert/delete into auth.users`) tanımı DEĞİL,
+ * `./test-db`'nin canonical Admin-API helper'ı (repo genelinde tek strateji
+ * — ham SQL hiçbir dosyada kalmadı). Davranış bu testler için AYNI: hâlâ
+ * gerçek bir `auth.users` satırı oluşturup `handle_new_user()` trigger'ını
+ * gerçekten tetikliyor.
  */
 let dbAvailable = false;
-
-async function createTestAuthUser(): Promise<string> {
-  const id = randomUUID();
-  await db.execute(sql`insert into auth.users (id) values (${id}::uuid)`);
-  return id;
-}
-
-async function deleteTestAuthUser(id: string): Promise<void> {
-  await db.execute(sql`delete from auth.users where id = ${id}::uuid`);
-}
 
 async function profileCountFor(userId: string): Promise<number> {
   const rows = await db.select({ userId: profiles.userId }).from(profiles).where(eq(profiles.userId, userId));

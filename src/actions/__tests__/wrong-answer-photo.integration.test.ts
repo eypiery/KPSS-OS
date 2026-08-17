@@ -1,13 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { createClient } from "@supabase/supabase-js";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/db/client";
 import { withRlsDb } from "@/db/rls-client";
 import { srItems, wrongAnswers } from "@/db/schema";
 import { isOwnedPhotoPath } from "@/domain/photo-path";
 import { setWrongAnswerPhotoPathCore } from "@/application/wrong-answer-photo";
-import { pickTopicFixtures, skipMessage, tryConnect } from "@/db/__tests__/test-db";
+import { createTestAuthUser, deleteTestAuthUser, pickTopicFixtures, skipMessage, tryConnect } from "@/db/__tests__/test-db";
 
 /**
  * S4-C — Bölüm 12 madde 4 / RT2-14. İki katman test edilir:
@@ -20,12 +20,22 @@ import { pickTopicFixtures, skipMessage, tryConnect } from "@/db/__tests__/test-
  *    wrapper'larıyla aynı kısıt) burada değil, yalnızca gerçek tarayıcıda
  *    test edilir (bkz. S4-C Completion Report doğrulama bölümü).
  */
-const userId = randomUUID();
+let userId: string;
 let dbAvailable = false;
 let wrongAnswerId: string;
 
-beforeEach(async () => {
+beforeAll(async () => {
   dbAvailable = (await tryConnect()) !== null;
+  if (!dbAvailable) return;
+  userId = await createTestAuthUser();
+});
+
+afterAll(async () => {
+  if (!dbAvailable) return;
+  await deleteTestAuthUser(userId).catch(() => {});
+});
+
+beforeEach(async () => {
   if (!dbAvailable) return;
 
   const [{ id: topicId, subjectId }] = await pickTopicFixtures(1);

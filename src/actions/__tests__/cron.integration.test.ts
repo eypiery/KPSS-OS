@@ -1,10 +1,10 @@
-import { randomUUID } from "node:crypto";
 import { and, eq, isNull, sql } from "drizzle-orm";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/db/client";
 import { withRlsDb } from "@/db/rls-client";
 import {
   dailyMetrics,
+  insights,
   programDays,
   settings,
   srItems,
@@ -22,7 +22,7 @@ import {
   runFullNightlyClosing,
 } from "@/application/cron";
 import { setTopicCompletedCore } from "@/application/topics";
-import { pickTopicFixtures, skipMessage, tryConnect } from "@/db/__tests__/test-db";
+import { createTestAuthUser, deleteTestAuthUser, pickTopicFixtures, skipMessage, tryConnect } from "@/db/__tests__/test-db";
 
 /**
  * Implementation Plan S2 (S2-C Entegrasyon, RT2-06): nightly cron adımları
@@ -34,8 +34,8 @@ import { pickTopicFixtures, skipMessage, tryConnect } from "@/db/__tests__/test-
  * `app_today()`'i kullandığından, disposable `program_days` gerçek
  * bugün/dün tarihlerinde kurulur (farklı `user_id` zaten izolasyon sağlar).
  */
-const userId = randomUUID();
-const otherUserId = randomUUID();
+let userId: string;
+let otherUserId: string;
 let dbAvailable = false;
 let today: string;
 let yesterday: string;
@@ -44,8 +44,20 @@ let todayDayId: string;
 let otherYesterdayDayId: string;
 let otherTodayDayId: string;
 
-beforeEach(async () => {
+beforeAll(async () => {
   dbAvailable = (await tryConnect()) !== null;
+  if (!dbAvailable) return;
+  userId = await createTestAuthUser();
+  otherUserId = await createTestAuthUser();
+});
+
+afterAll(async () => {
+  if (!dbAvailable) return;
+  await deleteTestAuthUser(userId).catch(() => {});
+  await deleteTestAuthUser(otherUserId).catch(() => {});
+});
+
+beforeEach(async () => {
   if (!dbAvailable) return;
 
   const [{ todayStr }] = await db.execute<{ todayStr: string }>(
@@ -83,6 +95,12 @@ beforeEach(async () => {
 
 afterEach(async () => {
   if (!dbAvailable) return;
+  // P1-G Exit Gate #1 hijyen düzeltmesi — `insights` daha önce burada
+  // TEMİZLENMİYORDU: bu dosyanın testleri `runFullNightlyClosing`/
+  // `refreshUserState` (→ stepInsights) çağırdığından, R2-R8 kuralları
+  // sessizce `insights` satırı üretebiliyordu; bu, canlı DB'de bulunan
+  // 22 orphan `insights` satırının kanıtlanan kök nedeniydi.
+  await db.delete(insights).where(eq(insights.userId, userId));
   await db.delete(dailyMetrics).where(eq(dailyMetrics.userId, userId));
   await db.delete(studySessions).where(eq(studySessions.userId, userId));
   await db.delete(srItems).where(eq(srItems.userId, userId));
@@ -90,6 +108,7 @@ afterEach(async () => {
   await db.delete(programDays).where(eq(programDays.userId, userId));
   await db.delete(userTopicProgress).where(eq(userTopicProgress.userId, userId));
   await db.delete(settings).where(eq(settings.userId, userId));
+  await db.delete(insights).where(eq(insights.userId, otherUserId));
   await db.delete(dailyMetrics).where(eq(dailyMetrics.userId, otherUserId));
   await db.delete(studySessions).where(eq(studySessions.userId, otherUserId));
   await db.delete(srItems).where(eq(srItems.userId, otherUserId));
@@ -101,6 +120,7 @@ afterEach(async () => {
 
 /** P1-G yeni testleri — paylaşılan userId/otherUserId dışında kendi kullanıcılarını kuran testler için self-cleanup. */
 async function cleanupUser(id: string) {
+  await db.delete(insights).where(eq(insights.userId, id));
   await db.delete(dailyMetrics).where(eq(dailyMetrics.userId, id));
   await db.delete(studySessions).where(eq(studySessions.userId, id));
   await db.delete(srItems).where(eq(srItems.userId, id));
@@ -470,7 +490,7 @@ describe("getPendingWorkItems + processWorkItems — backlog yakınsaması (Faz 
       return;
     }
 
-    const backlogUserId = randomUUID();
+    const backlogUserId = await createTestAuthUser();
     const dates: string[] = [];
     for (let i = 5; i >= 1; i--) {
       const d = new Date(`${today}T00:00:00Z`);
@@ -516,6 +536,7 @@ describe("getPendingWorkItems + processWorkItems — backlog yakınsaması (Faz 
       expect(open).toHaveLength(0);
     } finally {
       await cleanupUser(backlogUserId);
+      await deleteTestAuthUser(backlogUserId).catch(() => {});
     }
   }, 45_000);
 });
@@ -527,9 +548,9 @@ describe("getPendingWorkItems — fairness (Faz 8, rn-first ordering)", () => {
       return;
     }
 
-    const heavyUserId = randomUUID();
-    const normal1Id = randomUUID();
-    const normal2Id = randomUUID();
+    const heavyUserId = await createTestAuthUser();
+    const normal1Id = await createTestAuthUser();
+    const normal2Id = await createTestAuthUser();
 
     const heavyDates: string[] = [];
     for (let i = 5; i >= 1; i--) {
@@ -569,6 +590,9 @@ describe("getPendingWorkItems — fairness (Faz 8, rn-first ordering)", () => {
       await cleanupUser(heavyUserId);
       await cleanupUser(normal1Id);
       await cleanupUser(normal2Id);
+      await deleteTestAuthUser(heavyUserId).catch(() => {});
+      await deleteTestAuthUser(normal1Id).catch(() => {});
+      await deleteTestAuthUser(normal2Id).catch(() => {});
     }
   }, 30_000);
 });
@@ -831,7 +855,7 @@ describe("refreshUserState — programı bitmiş kullanıcı (Faz 4 regresyon)",
       return;
     }
 
-    const endedUserId = randomUUID();
+    const endedUserId = await createTestAuthUser();
     // `settings` satırı = "provizyon tamamlanmış kullanıcı" SSoT'si — pending
     // program_day YOK (program bitmiş/hiç kurulmamış senaryosu).
     await db.insert(settings).values({ userId: endedUserId, targetNetTotal: "80.00", targetNets: {} });
@@ -861,6 +885,7 @@ describe("refreshUserState — programı bitmiş kullanıcı (Faz 4 regresyon)",
       expect(progress).toHaveLength(1);
     } finally {
       await cleanupUser(endedUserId);
+      await deleteTestAuthUser(endedUserId).catch(() => {});
     }
   }, 30_000);
 });

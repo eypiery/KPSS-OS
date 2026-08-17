@@ -1,11 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/db/client";
 import { withRlsDb } from "@/db/rls-client";
 import { srItems, userTopicProgress } from "@/db/schema";
 import { setTopicCompletedCore } from "@/application/topics";
-import { pickTopicFixtures, skipMessage, tryConnect } from "@/db/__tests__/test-db";
+import { createTestAuthUser, deleteTestAuthUser, pickTopicFixtures, skipMessage, tryConnect } from "@/db/__tests__/test-db";
 
 /**
  * Implementation Plan S3 (Entegrasyon): `setTopicCompleted` → gerçek
@@ -18,12 +18,22 @@ import { pickTopicFixtures, skipMessage, tryConnect } from "@/db/__tests__/test-
  * INSERT eder (lazy-create) — trigger'ın `after insert or update`
  * olmasının kritik olduğu tam senaryo (migration 0018 yorumu).
  */
-const userId = randomUUID();
+let userId: string;
 let dbAvailable = false;
 let topicId: string;
 
-beforeEach(async () => {
+beforeAll(async () => {
   dbAvailable = (await tryConnect()) !== null;
+  if (!dbAvailable) return;
+  userId = await createTestAuthUser();
+});
+
+afterAll(async () => {
+  if (!dbAvailable) return;
+  await deleteTestAuthUser(userId).catch(() => {});
+});
+
+beforeEach(async () => {
   if (!dbAvailable) return;
 
   [{ id: topicId }] = await pickTopicFixtures(1);
