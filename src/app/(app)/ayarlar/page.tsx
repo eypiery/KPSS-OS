@@ -2,6 +2,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { AyarlarForm } from "./ayarlar-form";
 import { ExportImportForm } from "./export-import-form";
 import { PasswordForm } from "./password-form";
+import { DeleteAccountSection } from "./delete-account-section";
 import { getAyarlarData } from "./data";
 
 /** Bölüm 6.13 — Ayarlar: sistemin tüm ayarlanabilir parametreleri tek yerde. */
@@ -43,6 +44,8 @@ export default async function AyarlarPage() {
               <ExportImportForm />
             </CardContent>
           </Card>
+
+          <DeleteAccountSection email={data.email} />
         </>
       )}
     </div>
