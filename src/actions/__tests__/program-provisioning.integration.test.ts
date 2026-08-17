@@ -6,7 +6,6 @@ import { programDays, settings, subjects, tasks, topics, userTopicProgress } fro
 import {
   EXAM_DATE,
   PROGRAM_FIRST_DATE,
-  ProvisioningIntegrityError,
   ensureProgramProvisionedCore,
   readMasterProgramJson,
 } from "@/application/program-provisioning";
@@ -41,8 +40,8 @@ describe("ensureProgramProvisionedCore — Seçenek C slice (dinamik beklenti)",
   // kimliğini üretiyordu; bu artık gereksizdi — testler arası izolasyon
   // ZATEN `afterEach`'in VERİ temizliğiyle sağlanıyordu (kimliğin kendisiyle
   // değil), bu yüzden tek gerçek kimliği güvenle yeniden kullanabiliriz.
-  // `otherUserId` yalnızca "two-user isolation" ve "invalid_existing_state"
-  // testlerinde ikinci bağımsız kimlik olarak kullanılır.
+  // `otherUserId` yalnızca "two-user isolation" testinde ikinci bağımsız
+  // kimlik olarak kullanılır.
   let userId: string;
   let otherUserId: string;
 
@@ -214,27 +213,24 @@ describe("ensureProgramProvisionedCore — Seçenek C slice (dinamik beklenti)",
     expect(taskRows[0].id).toBe(customTask.id);
   });
 
-  it("invalid_existing_state — tasks.user_id'nin program_days.user_id ile tutarsız olduğu anomali → rollback, hiçbir yazma kalıcı olmaz", async () => {
-    if (!dbAvailable) return skipMessage("provisioning — invalid existing state");
-    // tasks.program_day_id → program_days.id FK'si gerçek bir satırı
-    // ZORUNLU kılar (program_days yok satıra referans imkansız); anomaliyi
-    // yalnızca "task.user_id ≠ kendi program_day'inin user_id'si" ile
-    // (uygulama-seviyesi bir veri bütünlüğü hatası, DB constraint'i bunu
-    // engellemez) gerçekçi şekilde kurabiliriz. `otherUserId` (dosya-scope,
-    // gerçek auth user) ikinci bağımsız sahip olarak kullanılır.
-    const [otherDay] = await db
-      .insert(programDays)
-      .values({ userId: otherUserId, date: "2030-06-01", dayNumber: 1, phase: "temel" })
-      .returning({ id: programDays.id });
-    await db.insert(tasks).values({ userId, programDayId: otherDay.id, type: "tekrar", title: "orphan", sortOrder: 1 });
-
-    await expect(
-      withRlsDb(userId, (tx) => ensureProgramProvisionedCore(tx, userId, "2026-08-17")),
-    ).rejects.toThrow(ProvisioningIntegrityError);
-
-    const [row] = await db.select().from(settings).where(eq(settings.userId, userId));
-    expect(row).toBeUndefined(); // rollback — settings de yazılmadı
-  });
+  // P1-G Exit Gate #1 (migration 0026) sonrası kaldırıldı: bu test
+  // "tasks.user_id ≠ kendi program_day'inin user_id'si" anomalisini
+  // `db.insert(tasks).values({ userId, programDayId: otherDay.id, ... })`
+  // ile kurup ProvisioningIntegrityError'ın rollback ettiğini doğruluyordu.
+  // 0026'nın composite `tasks_program_day_id_user_id_fk`'si
+  // (program_day_id, user_id) → program_days(id, user_id), MATCH SIMPLE +
+  // program_day_id NOT NULL — bu anomaliyi artık INSERT ANINDA reddediyor;
+  // kurulum adımının kendisi FK ihlaliyle patlıyor, `ensureProgramProvisionedCore`
+  // hiç çağrılamıyor. Genel olarak: bir userId için ≥1 task varsa, composite
+  // FK + parent-side NO ACTION nedeniyle o userId için ≥1 program_days'in
+  // var olması artık matematiksel garanti — yani `programDaysCount===0 &&
+  // initialTasksCount>0` (ProvisioningIntegrityError'ın TEK throw koşulu,
+  // program-provisioning.ts) DB seviyesinde yapısal olarak imkânsız hale
+  // geldi. Aynı yapısal garanti composite FK reddi olarak zaten
+  // `src/db/__tests__/referential-integrity.test.ts`'de test ediliyor —
+  // burada suni bir bypass ile tekrarlamıyoruz. `ProvisioningIntegrityError`
+  // kodu KALDIRILMADI (artık ulaşılamaz bir dal olsa da production'da
+  // duruyor) — ayrı bir dead-code cleanup borcu olarak not edildi.
 
   it("global subjects/topics değişmez", async () => {
     if (!dbAvailable) return skipMessage("provisioning — global catalog untouched");

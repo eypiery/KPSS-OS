@@ -1,26 +1,44 @@
 import { sql } from "drizzle-orm";
-import { check, date, index, pgTable, smallint, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { check, date, foreignKey, index, pgTable, smallint, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { ownerColumns } from "./common";
 import { srRefTypeEnum, srStatusEnum } from "./enums";
+import { authUsers } from "./profiles";
 import { topics } from "./topics";
 import { wrongAnswers } from "./wrong-answers";
 
-/** 10.8 `sr_items` — Aralıklı Tekrar Maddeleri. Sabit merdiven: 1/3/7/14/30. */
+/**
+ * 10.8 `sr_items` — Aralıklı Tekrar Maddeleri. Sabit merdiven: 1/3/7/14/30.
+ *
+ * P1-G Exit Gate #1 — `user_id` doğrudan `auth.users(id)` ON DELETE CASCADE
+ * (ROOT — `wrong_answer_id` nullable olduğundan `wrong_answers`'a
+ * güvenilemez). `unique(id, user_id)` — `sr_reviews`'ın composite ownership
+ * FK'sinin hedefi. `wrong_answer_id` artık composite ownership FK
+ * (`(wrong_answer_id, user_id) → wrong_answers(id, user_id)`) — kendi
+ * tek-kolonlu `.unique()` kardinalite kısıtı (1:1) AYRI, korunur.
+ */
 export const srItems = pgTable(
   "sr_items",
   {
     ...ownerColumns(),
+    userId: uuid("user_id")
+      .notNull()
+      .default(sql`auth.uid()`)
+      .references(() => authUsers.id, { onDelete: "cascade" }),
     refType: srRefTypeEnum("ref_type").notNull(),
     topicId: uuid("topic_id").references(() => topics.id),
-    wrongAnswerId: uuid("wrong_answer_id")
-      .references(() => wrongAnswers.id)
-      .unique(),
+    wrongAnswerId: uuid("wrong_answer_id").unique(),
     currentStep: smallint("current_step").notNull().default(1),
     nextReviewDate: date("next_review_date").notNull(),
     status: srStatusEnum("status").notNull().default("aktif"),
     lapseCount: smallint("lapse_count").notNull().default(0),
   },
   (table) => [
+    unique("sr_items_id_user_id_key").on(table.id, table.userId),
+    foreignKey({
+      columns: [table.wrongAnswerId, table.userId],
+      foreignColumns: [wrongAnswers.id, wrongAnswers.userId],
+      name: "sr_items_wrong_answer_id_user_id_fk",
+    }),
     check("sr_items_current_step_check", sql`${table.currentStep} in (1, 3, 7, 14, 30)`),
     // Referans bütünlüğü — XOR: konu XOR yanlış (Bölüm 10.8, Kısıt 1).
     check(

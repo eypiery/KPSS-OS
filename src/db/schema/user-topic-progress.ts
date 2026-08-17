@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import { check, jsonb, pgTable, smallint, boolean, timestamp, unique, uuid } from "drizzle-orm/pg-core";
 import { ownerColumns } from "./common";
+import { authUsers } from "./profiles";
 import { topics } from "./topics";
 
 /**
@@ -23,6 +24,10 @@ export const userTopicProgress = pgTable(
   "user_topic_progress",
   {
     ...ownerColumns(),
+    userId: uuid("user_id")
+      .notNull()
+      .default(sql`auth.uid()`)
+      .references(() => authUsers.id, { onDelete: "cascade" }),
     topicId: uuid("topic_id")
       .notNull()
       .references(() => topics.id, { onDelete: "cascade" }),

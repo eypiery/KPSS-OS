@@ -183,6 +183,20 @@
       "when": 1786991878277,
       "tag": "0025_user_topic_progress_mastery_calculated_at",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1786998124272,
+      "tag": "0026_referential_integrity_hardening",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1786999982742,
+      "tag": "0027_harden_mastery_invalidation_trigger",
+      "breakpoints": true
     }
   ]
 }

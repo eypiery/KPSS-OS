@@ -1,31 +1,35 @@
-import { eq, sql } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { db } from "@/db/client";
 import { withRlsDb } from "@/db/rls-client";
-import { profiles, programDays, settings, tasks } from "@/db/schema";
-import {
-  ProvisioningIntegrityError,
-  ensureProgramProvisioned,
-  isProvisioningComplete,
-} from "@/application/program-provisioning";
+import { programDays, settings, tasks } from "@/db/schema";
+import { ensureProgramProvisioned, isProvisioningComplete } from "@/application/program-provisioning";
 import { createTestAuthUser, deleteTestAuthUser, skipMessage, tryConnect } from "@/db/__tests__/test-db";
 
 /**
  * P1-Eb — bu dosya P1-F'in `program-provisioning.integration.test.ts`'ini
- * DEĞİŞTİRMEZ (kullanıcı talimatı), yalnızca P1-Eb'de eklenen iki YENİ
- * yüzeyi kapsar:
- *  1. `isProvisioningComplete` sentinel'i — `ensureProgramProvisionedCore`'un
- *     KENDİ "already_provisioned" (tek gerçek no-op) dalıyla birebir
- *     eşleştiğinin kanıtı (AppLayout recovery perf optimizasyonunun
- *     doğruluk temeli).
- *  2. Provisioning başarısız olduğunda (`ProvisioningIntegrityError`)
- *     `auth.users`/`profiles`'ın DOKUNULMADAN kaldığının kanıtı — confirm
- *     route'un "kullanıcıyı asla silme" sözleşmesinin DB-seviyesi temeli.
+ * DEĞİŞTİRMEZ (kullanıcı talimatı), yalnızca P1-Eb'de eklenen `isProvisioningComplete`
+ * sentinel'ini kapsar — `ensureProgramProvisionedCore`'un KENDİ
+ * "already_provisioned" (tek gerçek no-op) dalıyla birebir eşleştiğinin
+ * kanıtı (AppLayout recovery perf optimizasyonunun doğruluk temeli).
  *
  * P1-G Exit Gate #1 — bu dosyanın ESKİ ham-SQL `createTestAuthUser`/
  * `deleteTestAuthUser` deseni (bkz. git geçmişi) `@/db/__tests__/test-db`'nin
  * canonical Admin-API helper'ına konsolide edildi — repo genelinde TEK
  * strateji (ham `INSERT/DELETE INTO auth.users` artık hiçbir dosyada yok).
+ *
+ * P1-G Exit Gate #1 (migration 0026) — "Provisioning başarısızlığı —
+ * auth.users/profiles dokunulmadan kalır" describe bloğu KALDIRILDI: o test
+ * `ProvisioningIntegrityError`'ı (program-provisioning.ts'in TEK throw
+ * koşulu: bir userId için program_days=0 iken tasks>0) "task.user_id ≠ kendi
+ * program_day'inin user_id'si" ile kuruyordu. 0026'nın composite
+ * `tasks_program_day_id_user_id_fk`'si (MATCH SIMPLE + program_day_id NOT
+ * NULL + parent-side NO ACTION) bu anomaliyi artık INSERT/DELETE
+ * seviyesinde yapısal olarak imkânsız kılıyor — bkz.
+ * `src/db/__tests__/referential-integrity.test.ts` (composite FK reddi zaten
+ * orada test ediliyor, burada suni bypass ile tekrarlanmıyor).
+ * `ProvisioningIntegrityError` kodu KALDIRILMADI — ayrı bir dead-code
+ * cleanup borcu olarak not edildi.
  */
 
 async function cleanup(userId: string) {
@@ -110,74 +114,5 @@ describe("isProvisioningComplete — ensureProgramProvisionedCore'un tek no-op d
     // aynı sonuca varır.
     const status = await withRlsDb(userId, (tx) => ensureProgramProvisioned(tx, userId));
     expect(status).toBe("already_provisioned");
-  });
-});
-
-describe("Provisioning başarısızlığı — auth.users/profiles dokunulmadan kalır (confirm route sözleşmesi)", () => {
-  let userId: string | null = null;
-  let otherOwnerId: string | null = null;
-
-  afterEach(async () => {
-    if (!dbAvailable) return;
-    if (userId) {
-      await db.delete(tasks).where(eq(tasks.userId, userId));
-      await deleteTestAuthUser(userId).catch(() => {});
-    }
-    if (otherOwnerId) {
-      await db.delete(programDays).where(eq(programDays.userId, otherOwnerId));
-      await deleteTestAuthUser(otherOwnerId).catch(() => {});
-    }
-    userId = null;
-    otherOwnerId = null;
-  });
-
-  it("ProvisioningIntegrityError fırlatıldığında auth.users VE profiles satırı silinmez/bozulmaz; tekrar çağrı da güvenli biçimde aynı şekilde başarısız olur", async () => {
-    dbAvailable = (await tryConnect()) !== null;
-    if (!dbAvailable) return skipMessage("provisioning failure — user/profile safety");
-
-    userId = await createTestAuthUser();
-    // Gerçek bir program_days sahibi gerekiyor (FK) — bu da gerçek bir auth
-    // kullanıcısı olmalı (P1-G Exit Gate #1 sonrası fake UUID FK'yi ihlal eder).
-    otherOwnerId = await createTestAuthUser();
-
-    // P1-F'in kendi invalid_existing_state deseniyle birebir aynı anomali
-    // kurulumu: tasks.user_id ≠ kendi program_day'inin user_id'si.
-    const [otherDay] = await db
-      .insert(programDays)
-      .values({ userId: otherOwnerId, date: "2030-06-01", dayNumber: 1, phase: "temel" })
-      .returning({ id: programDays.id });
-    await db.insert(tasks).values({ userId, programDayId: otherDay.id, type: "tekrar", title: "orphan", sortOrder: 1 });
-
-    // Trigger'ın gerçekten profil oluşturduğunu doğrula (confirm route'un
-    // varsaydığı ön-koşul).
-    const [profileBefore] = await db.select().from(profiles).where(eq(profiles.userId, userId));
-    expect(profileBefore).toBeDefined();
-
-    // 1. çağrı — throw beklenir (route'un try/catch'inin gördüğü hata).
-    await expect(withRlsDb(userId, (tx) => ensureProgramProvisioned(tx, userId!))).rejects.toThrow(
-      ProvisioningIntegrityError,
-    );
-
-    const [userRow1] = await db.execute<{ id: string }>(sql`select id from auth.users where id = ${userId}::uuid`);
-    expect(userRow1).toBeDefined();
-    const [profileAfter1] = await db.select().from(profiles).where(eq(profiles.userId, userId));
-    expect(profileAfter1).toEqual(profileBefore);
-
-    // 2. çağrı (RECOVERY'nin bir sonraki render'daki denemesi) — anomali
-    // kalıcı olduğundan yine güvenli biçimde aynı şekilde başarısız olur;
-    // kullanıcı/profil YİNE dokunulmadan kalır (sessiz onarım YOK — bilinçli
-    // tasarım, bkz. program-provisioning.ts).
-    await expect(withRlsDb(userId, (tx) => ensureProgramProvisioned(tx, userId!))).rejects.toThrow(
-      ProvisioningIntegrityError,
-    );
-
-    const [userRow2] = await db.execute<{ id: string }>(sql`select id from auth.users where id = ${userId}::uuid`);
-    expect(userRow2).toBeDefined();
-    const [profileAfter2] = await db.select().from(profiles).where(eq(profiles.userId, userId));
-    expect(profileAfter2).toEqual(profileBefore);
-
-    // settings de asla yazılmamış olmalı (rollback — P1-F'in kendi assertion'ıyla tutarlı).
-    const [settingsRow] = await db.select().from(settings).where(eq(settings.userId, userId));
-    expect(settingsRow).toBeUndefined();
   });
 });

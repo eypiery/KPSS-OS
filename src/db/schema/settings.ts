@@ -1,12 +1,21 @@
 import { sql } from "drizzle-orm";
-import { check, date, jsonb, numeric, pgTable, smallint, text, unique } from "drizzle-orm/pg-core";
+import { check, date, jsonb, numeric, pgTable, smallint, text, unique, uuid } from "drizzle-orm/pg-core";
 import { ownerColumns } from "./common";
+import { authUsers } from "./profiles";
 
-/** 10.1 `settings` — Sistem Ayarları (tek satır, kullanıcı başına). */
+/**
+ * 10.1 `settings` — Sistem Ayarları (tek satır, kullanıcı başına).
+ * P1-G Exit Gate #1 — ROOT user-owned tablo: `user_id` doğrudan
+ * `auth.users(id)` ON DELETE CASCADE (Referential Integrity Hardening).
+ */
 export const settings = pgTable(
   "settings",
   {
     ...ownerColumns(),
+    userId: uuid("user_id")
+      .notNull()
+      .default(sql`auth.uid()`)
+      .references(() => authUsers.id, { onDelete: "cascade" }),
     examDate: date("exam_date").notNull().default("2026-10-04"),
     targetNetTotal: numeric("target_net_total", { precision: 5, scale: 2 }).notNull(),
     targetNets: jsonb("target_nets").notNull(),

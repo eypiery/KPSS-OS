@@ -1,13 +1,24 @@
 import { sql } from "drizzle-orm";
-import { boolean, check, date, pgTable, smallint, text, timestamp, unique } from "drizzle-orm/pg-core";
+import { boolean, check, date, pgTable, smallint, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
 import { APP_TODAY_DEFAULT, ownerColumns } from "./common";
 import { programPhaseEnum } from "./enums";
+import { authUsers } from "./profiles";
 
-/** 10.4 `program_days` — Program Günleri (82 satır seed, S1). */
+/**
+ * 10.4 `program_days` — Program Günleri (82 satır seed, S1).
+ * P1-G Exit Gate #1 — ROOT user-owned tablo: `user_id` doğrudan
+ * `auth.users(id)` ON DELETE CASCADE. `unique(id, user_id)` — `tasks`'ın
+ * composite ownership FK'sinin (Referential Integrity Hardening) hedefi;
+ * `id` zaten PK ile tekil, bu yalnız çift-kolonlu FK referansı için gerekir.
+ */
 export const programDays = pgTable(
   "program_days",
   {
     ...ownerColumns(),
+    userId: uuid("user_id")
+      .notNull()
+      .default(sql`auth.uid()`)
+      .references(() => authUsers.id, { onDelete: "cascade" }),
     date: date("date").notNull().default(APP_TODAY_DEFAULT),
     dayNumber: smallint("day_number").notNull(),
     phase: programPhaseEnum("phase").notNull(),
@@ -23,6 +34,7 @@ export const programDays = pgTable(
   },
   (table) => [
     unique("program_days_user_id_date_key").on(table.userId, table.date),
+    unique("program_days_id_user_id_key").on(table.id, table.userId),
     check("program_days_day_number_check", sql`${table.dayNumber} between 1 and 82`),
   ],
 );

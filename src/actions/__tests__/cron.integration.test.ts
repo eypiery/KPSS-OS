@@ -765,6 +765,60 @@ describe("study_sessions DELETE → trg_ss_invalidate_mastery (silme boşluğu k
     expect(row.masteryCalculatedAt).not.toBeNull();
     expect(row.masteryScore).toBe(0);
   }, 30_000);
+
+  // P1-G Exit Gate #1 (migration 0027) — trg_ss_invalidate_mastery()
+  // SECURITY DEFINER oldu (owner postgres). Bu test, elevated privilege'in
+  // cross-user escalation ÜRETMEDİĞİNİN kanıtı: silme RLS-scoped
+  // `withRlsDb` (gerçek `authenticated` bağlamı, supabase_auth_admin DEĞİL)
+  // altında yapılıyor; yalnızca silen kullanıcının KENDİ
+  // mastery_calculated_at'i sıfırlanmalı, AYNI konudaki başka kullanıcının
+  // satırı bit bile değişmemeli.
+  it("cross-user izolasyon: A'nın study_session silmesi yalnız A'nın mastery_calculated_at'ini sıfırlar, B'nin aynı konudaki progress'i değişmez (SECURITY DEFINER escalation kanıtı)", async () => {
+    if (!dbAvailable) {
+      skipMessage("study-session delete invalidation — cross-user izolasyon");
+      return;
+    }
+
+    const [topic] = await pickTopicFixtures(1);
+    const [sessionA] = await db
+      .insert(studySessions)
+      .values({ userId, subjectId: topic.subjectId, topicId: topic.id, questionCount: 20, correct: 16, wrong: 4, blank: 0 })
+      .returning({ id: studySessions.id });
+    await db
+      .insert(studySessions)
+      .values({
+        userId: otherUserId,
+        subjectId: topic.subjectId,
+        topicId: topic.id,
+        questionCount: 20,
+        correct: 16,
+        wrong: 4,
+        blank: 0,
+      });
+
+    await refreshUserState(userId);
+    await refreshUserState(otherUserId);
+
+    const [beforeB] = await db
+      .select({ masteryCalculatedAt: userTopicProgress.masteryCalculatedAt })
+      .from(userTopicProgress)
+      .where(and(eq(userTopicProgress.userId, otherUserId), eq(userTopicProgress.topicId, topic.id)));
+    expect(beforeB.masteryCalculatedAt).not.toBeNull();
+
+    await withRlsDb(userId, (tx) => tx.delete(studySessions).where(eq(studySessions.id, sessionA.id)));
+
+    const [afterA] = await db
+      .select({ masteryCalculatedAt: userTopicProgress.masteryCalculatedAt })
+      .from(userTopicProgress)
+      .where(and(eq(userTopicProgress.userId, userId), eq(userTopicProgress.topicId, topic.id)));
+    expect(afterA.masteryCalculatedAt).toBeNull();
+
+    const [afterB] = await db
+      .select({ masteryCalculatedAt: userTopicProgress.masteryCalculatedAt })
+      .from(userTopicProgress)
+      .where(and(eq(userTopicProgress.userId, otherUserId), eq(userTopicProgress.topicId, topic.id)));
+    expect(afterB.masteryCalculatedAt?.getTime()).toBe(beforeB.masteryCalculatedAt?.getTime());
+  }, 30_000);
 });
 
 describe("setTopicCompletedCore — mastery_calculated_at'a dokunmaz (Faz 7)", () => {

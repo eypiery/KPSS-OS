@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
-import { boolean, check, date, jsonb, smallint, pgTable, unique } from "drizzle-orm/pg-core";
+import { boolean, check, date, jsonb, smallint, pgTable, unique, uuid } from "drizzle-orm/pg-core";
 import { ownerColumns } from "./common";
+import { authUsers } from "./profiles";
 
 /**
  * 10.14 `daily_metrics` — Günlük Metrik Snapshot'ları.
@@ -13,6 +14,10 @@ export const dailyMetrics = pgTable(
   "daily_metrics",
   {
     ...ownerColumns(),
+    userId: uuid("user_id")
+      .notNull()
+      .default(sql`auth.uid()`)
+      .references(() => authUsers.id, { onDelete: "cascade" }),
     date: date("date").notNull(),
     totalQuestions: smallint("total_questions").notNull().default(0),
     totalCorrect: smallint("total_correct").notNull().default(0),

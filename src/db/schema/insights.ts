@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import { check, index, pgTable, text, unique, uuid } from "drizzle-orm/pg-core";
 import { ownerColumns } from "./common";
 import { insightSeverityEnum, insightStatusEnum } from "./enums";
+import { authUsers } from "./profiles";
 import { subjects } from "./subjects";
 import { INSIGHT_TYPES } from "./taxonomies";
 import { topics } from "./topics";
@@ -13,6 +14,10 @@ export const insights = pgTable(
   "insights",
   {
     ...ownerColumns(),
+    userId: uuid("user_id")
+      .notNull()
+      .default(sql`auth.uid()`)
+      .references(() => authUsers.id, { onDelete: "cascade" }),
     type: text("type").notNull(),
     severity: insightSeverityEnum("severity").notNull(),
     title: text("title").notNull(),

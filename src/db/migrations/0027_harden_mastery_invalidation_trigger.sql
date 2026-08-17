@@ -1,0 +1,35 @@
+-- P1-G Exit Gate #1 — trg_ss_invalidate_mastery() execution-privilege düzeltmesi.
+--
+-- 0025'te bu fonksiyon BİLİNÇLİ olarak SECURITY INVOKER bırakılmıştı (bkz.
+-- 0025'in kendi yorumu): o an geçerli TÜM çağıranlar (authenticated kendi
+-- study_sessions'ını RLS altında siler, cron service_role) zaten
+-- user_topic_progress üzerinde doğrudan UPDATE yetkisine sahipti. 0026,
+-- study_sessions'a doğrudan `auth.users(id) ON DELETE CASCADE` ekleyerek
+-- YENİ bir çağıran ekledi: Supabase Auth Admin API'nin `deleteUser()`'ı
+-- (rol: supabase_auth_admin). Bu rolün `public.user_topic_progress`
+-- üzerinde hiçbir grant'i yok (has_table_privilege → false) — invoker
+-- bağlamında AFTER DELETE trigger'ın UPDATE'i "permission denied for
+-- table user_topic_progress" ile başarısız olup TÜM cascade'i (dolayısıyla
+-- hesap silmeyi) iptal ediyordu. Canlı Postgres loglarıyla doğrulandı.
+--
+-- Düzeltme: fonksiyonu `handle_new_user()`'ın (0022) zaten kullandığı aynı
+-- desenle SECURITY DEFINER yap — owner postgres, boş search_path (zaten
+-- mevcut) + tam şema-nitelikli tek nesne referansı (zaten mevcut) search-path
+-- hijack yüzeyini kapatıyor. `RETURNS trigger` fonksiyonlar Postgres
+-- tarafından yalnızca gerçek bir trigger olayıyla çağrılabilir (doğrudan
+-- `SELECT trg_ss_invalidate_mastery()` denemesi bile "trigger functions can
+-- only be called as triggers" ile reddedilir — canlıda `postgres` rolüyle
+-- doğrulandı) — yani SECURITY DEFINER burada keyfi parametreyle çağrılabilen
+-- bir yetki yükseltme yüzeyi AÇMIYOR; yalnızca `study_sessions AFTER DELETE`
+-- olayının kendi `OLD.user_id`/`OLD.topic_id`'siyle sınırlı kalıyor.
+--
+-- Fonksiyon gövdesi/mantığı DEĞİŞMİYOR — yalnızca execution-privilege
+-- semantiği. Trigger attachment (study_sessions AFTER DELETE) aynı kalıyor.
+ALTER FUNCTION public.trg_ss_invalidate_mastery() SECURITY DEFINER;
+--> statement-breakpoint
+-- Savunma derinliği: handle_new_user() ile tutarlı olacak şekilde
+-- PUBLIC/anon/authenticated'dan EXECUTE'u açıkça kaldır. Yukarıdaki
+-- "yalnızca trigger olayıyla çağrılabilir" garantisi zaten yeterli olsa da,
+-- bu REVOKE davranışı değiştirmeden ek bir katman ekliyor (var olan
+-- trigger attachment'ı veya postgres/service_role EXECUTE'unu etkilemiyor).
+REVOKE EXECUTE ON FUNCTION public.trg_ss_invalidate_mastery() FROM PUBLIC, anon, authenticated;
