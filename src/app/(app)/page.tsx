@@ -208,9 +208,26 @@ async function DisciplineCard() {
  * `cache()`'li olduğundan dört farklı bileşenden çağrılsa da sorgu seti bir
  * kez çalışır (bkz. `dashboard-data.ts`).
  */
-export default function DashboardPage() {
+export default async function DashboardPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
+}) {
+  // P1-Eb — PRIMARY provisioning (`auth/confirm/route.ts`) nadiren
+  // başarısız olursa kullanıcı buraya `?onboarding=pending` ile düşer;
+  // RECOVERY (`(app)/layout.tsx`) sessizce tekrar dener, burası yalnızca
+  // nötr bir durum mesajı gösterir (Bölüm 26.2 — boş/hata durumu paniğe
+  // yol açmamalı).
+  const params = await searchParams;
+  const onboardingPending = params.onboarding === "pending";
+
   return (
     <div className="flex flex-col gap-4 p-6">
+      {onboardingPending ? (
+        <div className="rounded-lg border border-border bg-muted/50 px-4 py-3 text-sm text-muted-foreground">
+          Programınız hazırlanıyor, kısa süre içinde tekrar denenecek.
+        </div>
+      ) : null}
       <Suspense fallback={null}>
         <InsightSection />
       </Suspense>

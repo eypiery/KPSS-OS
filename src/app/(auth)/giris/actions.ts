@@ -5,9 +5,10 @@ import { z } from "zod";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 /**
- * Bölüm 12.1: "Kayıt kapalı: Supabase Auth'ta signup devre dışı; tek hesap
- * elle oluşturulur." Bu yüzden burada yalnızca signIn/signOut vardır —
- * signUp kasıtlı olarak yoktur.
+ * signIn/signOut. `signUp` burada DEĞİL — kayıt akışı `(auth)/kayit/actions.ts`'te
+ * ayrı bir dosyada yaşar (P1-Eb). Supabase Dashboard'da "Enable sign ups"
+ * hâlâ kapalı (public signup henüz açılmadı) — bu, kod tarafında bir
+ * kısıtlama değil, ayrı bir ops adımıdır.
  */
 
 const signInSchema = z.object({

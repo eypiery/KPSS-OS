@@ -2,6 +2,35 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
 /**
+ * P1-Eb — `/giris`/`/kayit` ("zaten oturumluysa `/`'ye sek") ile
+ * `/auth/confirm` (callback — HER ZAMAN çalışabilmeli, oturum durumundan
+ * bağımsız) davranışı BİLEREK iki ayrı saf fonksiyona ayrılmıştır. Aksi
+ * halde `/auth/confirm`'ü `isPublicAuthPage`'e lump etmek, zaten oturumlu
+ * bir kullanıcının (ör. iki cihazdan aynı hesap, veya link'e tekrar tıklama)
+ * `verifyOtp`'yi HİÇ çalıştırmadan `/`'ye sekilmesine yol açar — bugün
+ * zararsız (yalnızca signup type='email' var), ama email-change gibi başka
+ * `verifyOtp` type'ları eklenirse davranışı sessizce kırar. Saf fonksiyonlar
+ * (yalnızca `pathname` alır) — DB/network bağımlılığı yok, unit test edilebilir.
+ */
+/**
+ * Boundary-safe eşleştirme: `startsWith("/giris")` gibi çıplak bir prefix
+ * kontrolü `/giris-test` veya `/kayit-foo` gibi TAMAMEN alakasız (ve
+ * teorik olarak var olabilecek) yolları da yanlışlıkla eşleştirirdi —
+ * bu fonksiyon ya TAM eşleşme ya da `/` ile devam eden gerçek bir alt yol arar.
+ */
+function matchesRoute(pathname: string, route: string): boolean {
+  return pathname === route || pathname.startsWith(`${route}/`);
+}
+
+export function isPublicAuthPage(pathname: string): boolean {
+  return matchesRoute(pathname, "/giris") || matchesRoute(pathname, "/kayit");
+}
+
+export function isAuthCallback(pathname: string): boolean {
+  return matchesRoute(pathname, "/auth/confirm");
+}
+
+/**
  * Middleware içinde Supabase oturumunu tazeler ve `(app)` grubunu korur
  * (Bölüm 23.1: "Middleware ile (app) korunur; RLS ikinci hat").
  * Not: middleware Edge runtime'da çalışır; burada `server-only` üzerinden
@@ -12,6 +41,13 @@ export async function updateSession(request: NextRequest) {
   // header'ıyla çağrılır; kendi doğrulamasını route içinde yapar — burada
   // oturumsuz-kullanıcı yönlendirmesine tabi tutulmaz.
   if (request.nextUrl.pathname.startsWith("/api/cron")) {
+    return NextResponse.next({ request });
+  }
+
+  // Callback her zaman çalışabilsin — oturum durumundan bağımsız (bkz.
+  // dosya-üstü yorum). `getClaims()`'e hiç gerek yok — cron'la aynı erken-
+  // dönüş deseni.
+  if (isAuthCallback(request.nextUrl.pathname)) {
     return NextResponse.next({ request });
   }
 
@@ -47,15 +83,15 @@ export async function updateSession(request: NextRequest) {
   const { data, error } = await supabase.auth.getClaims();
   const isAuthenticated = !error && !!data;
 
-  const isAuthRoute = request.nextUrl.pathname.startsWith("/giris");
+  const { pathname } = request.nextUrl;
 
-  if (!isAuthenticated && !isAuthRoute) {
+  if (!isAuthenticated && !isPublicAuthPage(pathname)) {
     const url = request.nextUrl.clone();
     url.pathname = "/giris";
     return NextResponse.redirect(url);
   }
 
-  if (isAuthenticated && isAuthRoute) {
+  if (isAuthenticated && isPublicAuthPage(pathname)) {
     const url = request.nextUrl.clone();
     url.pathname = "/";
     return NextResponse.redirect(url);

@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState } from "react";
+import { Suspense, useActionState } from "react";
+import { useSearchParams } from "next/navigation";
 import { Target } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -10,8 +11,24 @@ import { signIn, type SignInState } from "./actions";
 
 const initialState: SignInState = { ok: true };
 
+/**
+ * P1-Eb — `/auth/confirm`'ün geçersiz/süresi dolmuş token dalı buraya
+ * `?hata=dogrulama` ile yönlendirir (bkz. `auth/confirm/route.ts`).
+ * `useSearchParams()` bir Suspense sınırı gerektirir (Next.js static-shell
+ * kuralı) — bu yüzden asıl form ayrı bir alt bileşene taşındı.
+ */
 export default function GirisPage() {
+  return (
+    <Suspense fallback={null}>
+      <GirisForm />
+    </Suspense>
+  );
+}
+
+function GirisForm() {
   const [state, formAction, isPending] = useActionState(signIn, initialState);
+  const searchParams = useSearchParams();
+  const dogrulamaHatasi = searchParams.get("hata") === "dogrulama";
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-background p-4">
@@ -32,6 +49,12 @@ export default function GirisPage() {
           <CardDescription>Kişisel KPSS Hazırlık İşletim Sistemi</CardDescription>
         </CardHeader>
         <CardContent>
+          {dogrulamaHatasi ? (
+            <p role="alert" className="mb-4 text-sm text-danger">
+              Doğrulama linki geçersiz veya süresi dolmuş. Lütfen tekrar kayıt olun ya da yeni bir doğrulama e-postası
+              isteyin.
+            </p>
+          ) : null}
           <form action={formAction} className="flex flex-col gap-4">
             <div className="flex flex-col gap-2">
               <Label htmlFor="email">E-posta</Label>

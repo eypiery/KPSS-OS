@@ -3,7 +3,7 @@ import { AppShell } from "@/components/shell/app-shell";
 import { getAuthenticatedUser } from "@/lib/supabase/server";
 import { withRlsDb } from "@/db/rls-client";
 import { closeYesterdayIfNeeded } from "@/application/cron";
-import { ensureProgramProvisioned } from "@/application/program-provisioning";
+import { ensureProgramProvisioned, isProvisioningComplete } from "@/application/program-provisioning";
 import { buildExamConfig, type ExamConfig } from "@/lib/exam-countdown";
 import { getActiveInsight, getProgramStartInfo } from "./dashboard-data";
 
@@ -82,19 +82,32 @@ async function runTelafiIfNeeded(): Promise<void> {
 }
 
 /**
- * P1-F — RECOVERY/self-healing path. PRIMARY path (P1-Eb'de eklenecek
- * email-confirm/authenticated akışı) henüz yok; bu, `ensureProgramProvisioned`
- * çekirdeğinin şu an tek çağrı noktasıdır. `runTelafiIfNeeded` ile aynı
- * desen: fırsatçı, hataya toleranslı, sayfa yüklemesini asla engellemez.
- * PRIMARY path eklendiğinde bu çağrı KALDIRILMAZ — çekirdek idempotent
- * olduğundan iki çağrı noktası çakışmaz (bkz. program-provisioning.ts).
+ * P1-F/P1-Eb — RECOVERY/self-healing path. PRIMARY (`auth/confirm/route.ts`,
+ * P1-Eb) artık var ve normal akışta provisioning'i BURAYA hiç bırakmadan
+ * kendi içinde tamamlar; bu fonksiyon yalnızca güvenlik ağı olarak kalır
+ * (PRIMARY'nin sessizce yuttuğu nadir hatalar, bu akıştan önce var olmuş
+ * hesaplar). `runTelafiIfNeeded` ile aynı desen: fırsatçı, hataya toleranslı,
+ * sayfa yüklemesini asla engellemez. Çekirdek idempotent olduğundan iki
+ * çağrı noktası (burası + confirm route) asla çakışmaz.
+ *
+ * Perf (P1-Eb) — `isProvisioningComplete` ile hafif bir ön-kontrol: PRIMARY
+ * artık NORMAL yolda zaten tamamlamış olduğundan, aynı-oturumdaki HER
+ * render'da tam çekirdeği (advisory lock + yazma-yeteneği olan check)
+ * çağırmak gereksiz. Ön-kontrol `false` dönerse (gerçekten eksik/bozuk
+ * hesap) çekirdek normal şekilde çağrılır — hiçbir garanti zayıflamaz,
+ * yalnızca zaten-tamam olan çoğunluk render'da maliyet düşer (bkz. final
+ * rapor "Recovery Performance Result" — ölçülmüş sonuç).
  */
 async function ensureProgramProvisionedIfNeeded(): Promise<void> {
   try {
     const user = await getAuthenticatedUser();
     if (!user) return;
 
-    await withRlsDb(user.id, (tx) => ensureProgramProvisioned(tx, user.id));
+    await withRlsDb(user.id, async (tx) => {
+      const complete = await isProvisioningComplete(tx, user.id);
+      if (complete) return;
+      await ensureProgramProvisioned(tx, user.id);
+    });
   } catch {
     // Sessizce yut — recovery path, sayfa yüklemesini engellemez.
   }

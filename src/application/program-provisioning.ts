@@ -179,6 +179,33 @@ export async function ensureProgramProvisioned(tx: RlsTx, userId: string): Promi
   return ensureProgramProvisionedCore(tx, userId, today);
 }
 
+/**
+ * P1-Eb — RECOVERY yol için hafif ön-kontrol (AppLayout). `ensureProgramProvisionedCore`'un
+ * KENDİSİYLE kanıtlanabilir şekilde eşdeğerdir: çekirdek yalnızca
+ * `programDaysCount > 0 && existingSettings` durumunda hiçbir yazma
+ * yapmadan "already_provisioned" döner (kodun tüm dallarına bakılarak
+ * doğrulandı — diğer HER dal ya settings ya da program/tasks'a yazar ya da
+ * throw eder). Bu fonksiyon TAM OLARAK bu iki koşulu (varlık kontrolü,
+ * `count` değil `exists` — daha ucuz) kontrol eder; `true` dönerse çekirdeği
+ * çağırmak kesin olarak no-op olurdu.
+ *
+ * BİLEREK advisory lock YOK: yalnızca OKUMA yapar, hiçbir zaman yazmaz —
+ * serileştirme gereksinimi yok. Concurrency güvenliği bozulmaz: bu fonksiyon
+ * `false` döndürüp çekirdek çağrılırsa, çekirdek KENDİ lock'unu kendi içinde
+ * alır (aynı P1-F concurrency garantisi) — bu fonksiyon yalnızca "hiç
+ * çağırmaya gerek var mı" sorusuna hızlı bir ön-cevap verir, asla lock'un
+ * yerini almaz.
+ */
+export async function isProvisioningComplete(tx: RlsTx, userId: string): Promise<boolean> {
+  const [row] = await tx.execute<{ complete: boolean }>(sql`
+    select
+      exists(select 1 from settings where user_id = ${userId})
+      and exists(select 1 from program_days where user_id = ${userId})
+      as "complete"
+  `);
+  return row?.complete ?? false;
+}
+
 async function createDefaultSettings(tx: RlsTx, userId: string): Promise<void> {
   const subjectRows = await tx.select({ id: subjects.id, examQuestionCount: subjects.examQuestionCount }).from(subjects);
   const targetNets = computeTargetNets(subjectRows, TARGET_NET_TOTAL);
