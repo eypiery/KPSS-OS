@@ -6,6 +6,7 @@ import { getAuthenticatedUser } from "@/lib/supabase/server";
 import { withRlsDb } from "@/db/rls-client";
 import { declareRestDayCore } from "@/application/program";
 import type { ActionResult } from "./study-sessions";
+import { toSafeError } from "@/application/safe-error";
 
 const declareRestDaySchema = z.object({ programDayId: z.string().uuid("Geçersiz gün kimliği.") });
 
@@ -34,6 +35,6 @@ export async function declareRestDay(
     revalidatePath("/");
     return { ok: true, data: null };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : "Dinlenme günü ilan edilemedi." };
+    return { ok: false, error: toSafeError(err, "Dinlenme günü ilan edilemedi.", "declareRestDay") };
   }
 }

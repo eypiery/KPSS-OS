@@ -16,6 +16,7 @@ import {
 import { createWorkbookCardSchema, updateWorkbookCardSchema } from "@/application/workbook.schema";
 import { getTekrarlarData } from "@/app/(app)/tekrarlar/data";
 import type { ActionResult } from "./study-sessions";
+import { toSafeError } from "@/application/safe-error";
 
 export type { CreateWorkbookCardInput, UpdateWorkbookCardInput };
 
@@ -44,7 +45,7 @@ export async function createWorkbookCard(
     const result = await withRlsDb(userId, (tx) => createWorkbookCardCore(tx, userId, parsed.data));
     return { ok: true, data: result };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : "Kayıt başarısız." };
+    return { ok: false, error: toSafeError(err, "Kayıt başarısız.", "createWorkbookCard") };
   }
 }
 
@@ -61,7 +62,7 @@ export async function updateWorkbookCard(
     const result = await withRlsDb(userId, (tx) => updateWorkbookCardCore(tx, userId, parsed.data));
     return { ok: true, data: result };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : "Güncelleme başarısız." };
+    return { ok: false, error: toSafeError(err, "Güncelleme başarısız.", "updateWorkbookCard") };
   }
 }
 
@@ -71,7 +72,7 @@ export async function deleteWorkbookCard(id: string): Promise<ActionResult<Workb
     const result = await withRlsDb(userId, (tx) => deleteWorkbookCardCore(tx, userId, id));
     return { ok: true, data: result };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : "Silme başarısız." };
+    return { ok: false, error: toSafeError(err, "Silme başarısız.", "deleteWorkbookCard") };
   }
 }
 
@@ -81,7 +82,7 @@ export async function getWorkbookCoverageGap(): Promise<ActionResult<string[]>> 
     const result = await withRlsDb(userId, (tx) => computeWorkbookCoverageGapCore(tx, userId));
     return { ok: true, data: result };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : "Hesaplama başarısız." };
+    return { ok: false, error: toSafeError(err, "Hesaplama başarısız.", "getWorkbookCoverageGap") };
   }
 }
 
@@ -92,6 +93,6 @@ export async function assembleRetrievalSession(): Promise<ActionResult<Assembled
     const result = await withRlsDb(userId, (tx) => assembleRetrievalSessionCore(tx, userId, queue));
     return { ok: true, data: result };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : "Oturum hazırlanamadı." };
+    return { ok: false, error: toSafeError(err, "Oturum hazırlanamadı.", "assembleRetrievalSession") };
   }
 }

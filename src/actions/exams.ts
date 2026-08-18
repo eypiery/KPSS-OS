@@ -11,6 +11,7 @@ import {
   type UpdateExamInput,
 } from "@/application/exams.schema";
 import type { ActionResult } from "./study-sessions";
+import { toSafeError } from "@/application/safe-error";
 
 export type { CreateExamInput, UpdateExamInput };
 
@@ -37,7 +38,7 @@ export async function createExam(input: CreateExamInput): Promise<ActionResult<{
     revalidatePath("/denemeler");
     return { ok: true, data: result };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : "Kayıt başarısız." };
+    return { ok: false, error: toSafeError(err, "Kayıt başarısız.", "createExam") };
   }
 }
 
@@ -55,7 +56,7 @@ export async function updateExam(input: UpdateExamInput): Promise<ActionResult<n
     revalidatePath(`/denemeler/${parsed.data.id}/analiz`);
     return { ok: true, data: null };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : "Güncelleme başarısız." };
+    return { ok: false, error: toSafeError(err, "Güncelleme başarısız.", "updateExam") };
   }
 }
 
@@ -67,6 +68,6 @@ export async function deleteExam(id: string): Promise<ActionResult<null>> {
     revalidatePath("/denemeler");
     return { ok: true, data: null };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : "Silme başarısız." };
+    return { ok: false, error: toSafeError(err, "Silme başarısız.", "deleteExam") };
   }
 }

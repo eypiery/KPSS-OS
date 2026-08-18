@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { getAuthenticatedUser } from "@/lib/supabase/server";
 import { withRlsDb } from "@/db/rls-client";
+import { toSafeError } from "@/application/safe-error";
 import {
   createStudySessionCore,
   deleteStudySessionCore,
@@ -51,7 +52,7 @@ export async function createStudySession(
     revalidatePath("/");
     return { ok: true, data: summary };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : "Kayıt başarısız." };
+    return { ok: false, error: toSafeError(err, "Kayıt başarısız.", "createStudySession") };
   }
 }
 
@@ -76,7 +77,7 @@ export async function updateStudySession(
     revalidatePath("/");
     return { ok: true, data: null };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : "Güncelleme başarısız." };
+    return { ok: false, error: toSafeError(err, "Güncelleme başarısız.", "updateStudySession") };
   }
 }
 
@@ -93,6 +94,6 @@ export async function deleteStudySession(id: string): Promise<ActionResult<null>
     revalidatePath("/");
     return { ok: true, data: null };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : "Silme başarısız." };
+    return { ok: false, error: toSafeError(err, "Silme başarısız.", "deleteStudySession") };
   }
 }

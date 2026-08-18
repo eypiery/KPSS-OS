@@ -6,6 +6,7 @@ import { getAuthenticatedUser } from "@/lib/supabase/server";
 import { withRlsDb } from "@/db/rls-client";
 import { setTopicCompletedCore } from "@/application/topics";
 import type { ActionResult } from "./study-sessions";
+import { toSafeError } from "@/application/safe-error";
 
 const setTopicCompletedSchema = z.object({ topicId: z.string().uuid("Geçersiz konu kimliği.") });
 
@@ -35,6 +36,6 @@ export async function setTopicCompleted(
     revalidatePath(`/analiz/konular/${parsed.data.topicId}`);
     return { ok: true, data: null };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : "İşlem başarısız." };
+    return { ok: false, error: toSafeError(err, "İşlem başarısız.", "setTopicCompleted") };
   }
 }

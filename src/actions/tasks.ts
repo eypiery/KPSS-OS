@@ -5,6 +5,7 @@ import { getAuthenticatedUser } from "@/lib/supabase/server";
 import { withRlsDb } from "@/db/rls-client";
 import { setTaskStatusCore, setTaskStatusSchema, type SetTaskStatusInput } from "@/application/tasks";
 import type { ActionResult } from "./study-sessions";
+import { toSafeError } from "@/application/safe-error";
 
 export type { SetTaskStatusInput };
 
@@ -30,6 +31,6 @@ export async function setTaskStatus(input: SetTaskStatusInput): Promise<ActionRe
     revalidatePath("/");
     return { ok: true, data: null };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : "Durum güncellenemedi." };
+    return { ok: false, error: toSafeError(err, "Durum güncellenemedi.", "setTaskStatus") };
   }
 }

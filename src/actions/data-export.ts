@@ -4,6 +4,7 @@ import { getAuthenticatedUser } from "@/lib/supabase/server";
 import { withRlsDb } from "@/db/rls-client";
 import { exportDataJsonCore, type ExportedData } from "@/application/data-export";
 import type { ActionResult } from "./study-sessions";
+import { toSafeError } from "@/application/safe-error";
 
 export type { ExportedData };
 
@@ -23,6 +24,6 @@ export async function exportDataJson(): Promise<ActionResult<ExportedData>> {
     const data = await withRlsDb(userId, (tx) => exportDataJsonCore(tx, userId));
     return { ok: true, data };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : "Dışa aktarım başarısız." };
+    return { ok: false, error: toSafeError(err, "Dışa aktarım başarısız.", "exportDataJson") };
   }
 }

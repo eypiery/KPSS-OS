@@ -6,6 +6,7 @@ import { getAuthenticatedUser } from "@/lib/supabase/server";
 import { withRlsDb } from "@/db/rls-client";
 import { submitReviewCore, type SubmitReviewSummary } from "@/application/sr";
 import type { ActionResult } from "./study-sessions";
+import { toSafeError } from "@/application/safe-error";
 
 const submitReviewSchema = z.object({
   srItemId: z.string().uuid("Geçersiz tekrar maddesi kimliği."),
@@ -42,6 +43,6 @@ export async function submitReview(
     revalidatePath("/gunluk");
     return { ok: true, data: summary };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : "Tekrar kaydedilemedi." };
+    return { ok: false, error: toSafeError(err, "Tekrar kaydedilemedi.", "submitReview") };
   }
 }

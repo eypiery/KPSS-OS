@@ -6,6 +6,7 @@ import { getAuthenticatedUser } from "@/lib/supabase/server";
 import { withRlsDb } from "@/db/rls-client";
 import { archiveInsightCore, markInsightReadCore } from "@/application/insights";
 import type { ActionResult } from "./study-sessions";
+import { toSafeError } from "@/application/safe-error";
 
 const insightIdSchema = z.object({ id: z.string().uuid("Geçersiz içgörü kimliği.") });
 
@@ -34,7 +35,7 @@ export async function markInsightRead(
     revalidatePath("/");
     return { ok: true, data: null };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : "İşlem başarısız." };
+    return { ok: false, error: toSafeError(err, "İşlem başarısız.", "markInsightRead") };
   }
 }
 
@@ -53,6 +54,6 @@ export async function archiveInsight(
     revalidatePath("/");
     return { ok: true, data: null };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : "İşlem başarısız." };
+    return { ok: false, error: toSafeError(err, "İşlem başarısız.", "archiveInsight") };
   }
 }

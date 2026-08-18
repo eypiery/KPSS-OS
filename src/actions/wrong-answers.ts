@@ -15,6 +15,7 @@ import {
   type UpdateWrongAnswerInput,
 } from "@/application/wrong-answers.schema";
 import type { ActionResult } from "./study-sessions";
+import { toSafeError } from "@/application/safe-error";
 
 export type { CreateWrongAnswerInput, UpdateWrongAnswerInput };
 
@@ -43,7 +44,7 @@ export async function createWrongAnswer(
     revalidatePath("/yanlislar");
     return { ok: true, data: result };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : "Kayıt başarısız." };
+    return { ok: false, error: toSafeError(err, "Kayıt başarısız.", "createWrongAnswer") };
   }
 }
 
@@ -62,7 +63,7 @@ export async function updateWrongAnswer(
     revalidatePath("/yanlislar");
     return { ok: true, data: null };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : "Güncelleme başarısız." };
+    return { ok: false, error: toSafeError(err, "Güncelleme başarısız.", "updateWrongAnswer") };
   }
 }
 
@@ -74,6 +75,6 @@ export async function deleteWrongAnswer(id: string): Promise<ActionResult<null>>
     revalidatePath("/yanlislar");
     return { ok: true, data: null };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : "Silme başarısız." };
+    return { ok: false, error: toSafeError(err, "Silme başarısız.", "deleteWrongAnswer") };
   }
 }

@@ -7,6 +7,7 @@ import { withRlsDb } from "@/db/rls-client";
 import { assertWrongAnswerOwnership, setWrongAnswerPhotoPathCore } from "@/application/wrong-answer-photo";
 import { isOwnedPhotoPath } from "@/domain/photo-path";
 import type { ActionResult } from "./study-sessions";
+import { toSafeError } from "@/application/safe-error";
 
 /**
  * Bölüm 12 madde 4 / RT2-14 — foto pipeline (Should). Boyut ≤ 5 MB, MIME
@@ -123,7 +124,7 @@ export async function uploadWrongAnswerPhoto(
     revalidatePath("/yanlislar");
     return { ok: true, data: { photoPath: path } };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : "Foto yükleme başarısız." };
+    return { ok: false, error: toSafeError(err, "Foto yükleme başarısız.", "uploadWrongAnswerPhoto") };
   }
 }
 
@@ -139,7 +140,7 @@ export async function deleteWrongAnswerPhoto(wrongAnswerId: string): Promise<Act
     revalidatePath("/yanlislar");
     return { ok: true, data: null };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : "Foto silme başarısız." };
+    return { ok: false, error: toSafeError(err, "Foto silme başarısız.", "deleteWrongAnswerPhoto") };
   }
 }
 
@@ -156,6 +157,6 @@ export async function getWrongAnswerPhotoSignedUrl(photoPath: string): Promise<A
     if (error || !data) throw new Error(error?.message ?? "Signed URL üretilemedi.");
     return { ok: true, data: data.signedUrl };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : "Signed URL üretilemedi." };
+    return { ok: false, error: toSafeError(err, "Signed URL üretilemedi.", "getWrongAnswerPhotoSignedUrl") };
   }
 }

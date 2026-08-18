@@ -3,6 +3,7 @@
 import { createSupabaseServerClient, getAuthenticatedUser } from "@/lib/supabase/server";
 import { deleteAccountCore } from "@/application/account";
 import type { ActionResult } from "./study-sessions";
+import { toSafeError } from "@/application/safe-error";
 
 async function getAuthenticatedUserId(): Promise<string> {
   const user = await getAuthenticatedUser();
@@ -38,6 +39,6 @@ export async function deleteAccount(): Promise<ActionResult<null>> {
 
     return { ok: true, data: null };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : "Hesap silinemedi." };
+    return { ok: false, error: toSafeError(err, "Hesap silinemedi.", "deleteAccount") };
   }
 }

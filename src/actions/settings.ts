@@ -6,6 +6,7 @@ import { withRlsDb } from "@/db/rls-client";
 import { changePasswordSchema, type ChangePasswordFormValues } from "@/lib/auth/password-policy";
 import { updateSettingsCore, updateSettingsSchema, type UpdateSettingsInput } from "@/application/settings";
 import type { ActionResult } from "./study-sessions";
+import { toSafeError } from "@/application/safe-error";
 
 export type { UpdateSettingsInput };
 
@@ -39,7 +40,7 @@ export async function updateSettings(input: UpdateSettingsInput): Promise<Action
     revalidatePath("/", "layout");
     return { ok: true, data: null };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : "Güncelleme başarısız." };
+    return { ok: false, error: toSafeError(err, "Güncelleme başarısız.", "updateSettings") };
   }
 }
 
@@ -74,7 +75,7 @@ export async function updateSettings(input: UpdateSettingsInput): Promise<Action
  */
 export type { ChangePasswordFormValues };
 
-/** `updateUser`in dönebileceği hata kodlarını ham metin sızdırmadan güvenli, sabit mesajlara eşler (C-08'in tam temizliği bu turun kapsamı dışında — yalnızca burada YENİ bir ham-hata sızıntısı eklenmez). */
+/** `updateUser`in dönebileceği hata kodlarını ham metin sızdırmadan güvenli, sabit mesajlara eşler (Wave 2 C-08 ile repo genelinde `toSafeError` deseni kuruldu; bu fonksiyon Auth'a ÖZGÜ kod→mesaj eşlemesi olduğu için korunur). */
 function safeChangePasswordErrorMessage(code: string | null | undefined): string {
   switch (code) {
     case "weak_password":
