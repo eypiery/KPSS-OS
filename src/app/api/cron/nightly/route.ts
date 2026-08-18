@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { env } from "@/lib/env";
 import {
+  decideNightlyRunStatus,
   getPendingWorkItems,
   PER_USER_CATCHUP_LIMIT,
   processRefreshCandidates,
@@ -81,12 +82,13 @@ export async function GET(request: Request) {
     await processRefreshCandidates(routeStartMs);
 
   const selected = workItems.length;
-  const status =
-    selected === 0 && attempted === 0
-      ? "empty"
-      : failed > 0 || refreshFailed > 0
-        ? "partial"
-        : "complete";
+  const status = decideNightlyRunStatus({
+    selected,
+    closeFailed: failed,
+    attempted,
+    refreshFailed,
+    skippedDeadline,
+  });
 
   return NextResponse.json({
     status,

@@ -1,5 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
-import { decideCloseDayStatus, processWorkItems, type CloseDayResult, type PendingWorkItem } from "@/application/cron";
+import {
+  decideCloseDayStatus,
+  decideNightlyRunStatus,
+  processWorkItems,
+  type CloseDayResult,
+  type PendingWorkItem,
+} from "@/application/cron";
 
 /**
  * P1-G correctness audit — bu iki fonksiyon BİLEREK saf/DB'siz test
@@ -78,5 +84,51 @@ describe("processWorkItems — aynı-kullanıcı bağımlılık izolasyonu (Faz 
     const result = await processWorkItems([], closeFn);
     expect(result).toEqual({ closed: 0, failed: 0, skippedDependency: 0 });
     expect(closeFn).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * P1-G Exit Gate #3 (final hardening turu) — `decideNightlyRunStatus`
+ * `decideCloseDayStatus` ile AYNI ilke gereği saf/DB'siz test edilir.
+ * Yakalanan gerçek regresyon (final rapor "Deadline Status Fix"): eski
+ * `selected===0 && attempted===0` koşulu, soft-deadline'ın adayları hiç
+ * BAŞLATAMADAN atladığı (`skippedDeadline>0`) durumu yanlışlıkla "empty"
+ * sayıyordu — gerçek refresh işi VARDI, yalnızca zaman bütçesi yetmedi.
+ */
+describe("decideNightlyRunStatus — route yanıt durumu karar tablosu", () => {
+  it("hiçbir iş yok (close=0, refresh attempt=0, skippedDeadline=0) → empty", () => {
+    expect(
+      decideNightlyRunStatus({ selected: 0, closeFailed: 0, attempted: 0, refreshFailed: 0, skippedDeadline: 0 }),
+    ).toBe("empty");
+  });
+
+  it("close work var, refresh yok → complete (empty DEĞİL)", () => {
+    expect(
+      decideNightlyRunStatus({ selected: 3, closeFailed: 0, attempted: 0, refreshFailed: 0, skippedDeadline: 0 }),
+    ).toBe("complete");
+  });
+
+  it("REGRESYON: close=0, refresh attempt=0 AMA skippedDeadline>0 → partial, ASLA empty DEĞİL", () => {
+    expect(
+      decideNightlyRunStatus({ selected: 0, closeFailed: 0, attempted: 0, refreshFailed: 0, skippedDeadline: 2 }),
+    ).toBe("partial");
+  });
+
+  it("close FAIL > 0 → partial", () => {
+    expect(
+      decideNightlyRunStatus({ selected: 1, closeFailed: 1, attempted: 0, refreshFailed: 0, skippedDeadline: 0 }),
+    ).toBe("partial");
+  });
+
+  it("refresh FAIL > 0 → partial", () => {
+    expect(
+      decideNightlyRunStatus({ selected: 0, closeFailed: 0, attempted: 2, refreshFailed: 1, skippedDeadline: 0 }),
+    ).toBe("partial");
+  });
+
+  it("her şey başarılı, hiç skip/fail yok → complete", () => {
+    expect(
+      decideNightlyRunStatus({ selected: 2, closeFailed: 0, attempted: 3, refreshFailed: 0, skippedDeadline: 0 }),
+    ).toBe("complete");
   });
 });

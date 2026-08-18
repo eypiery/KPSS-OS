@@ -1044,40 +1044,55 @@ export const REFRESH_SOFT_DEADLINE_MS = 45_000;
 export type RefreshBatchResult = { attempted: number; succeeded: number; failed: number; skippedDeadline: number };
 
 /** Yalnızca testler için — `processWorkItems`'ın `closeFn` enjeksiyonuyla aynı desen. Production'da `route.ts` HİÇBİRİNİ geçmez, gerçek sabitler kullanılır. */
-export type ProcessRefreshCandidatesOptions = {
-  limits?: RefreshCandidateLimits;
+export type ProcessRefreshUserIdsOptions = {
   softDeadlineMs?: number;
   hooks?: StepMasteryHooks;
 };
 
 /**
- * P1-G Exit Gate #3 — route'un çağırdığı TEK giriş noktası; route SQL
- * içermez (audit "Implementation Structure"). Soft-deadline kontrolü HER
- * YENİ kullanıcıya başlamadan ÖNCE yapılır — aşılmışsa o kullanıcının
- * (ve varsa geri kalanların) `attempt_at`'ına HİÇ DOKUNULMAZ (final audit
- * "Selected But Not Attempted" — bir sonraki invocation'da hâlâ en eski/
- * en öncelikli aday olarak kalırlar).
+ * P1-G Exit Gate #3 (final hardening turu) — bounded/fair refresh batch'inin
+ * asıl işleyicisi, VERİLEN `userIds` listesi üzerinde çalışır — global
+ * kullanıcı keşfi (`getRefreshCandidates`) içermez. Bu ayrım BİLİNÇLİ bir
+ * testability sınırıdır (final rapor "Structural Isolation Fix"): önceki
+ * turda, yazan (attempt/refresh/success) testler global, scope'suz
+ * `getRefreshCandidates`'i limit boyutlandırma/timing numaralarıyla
+ * "güvenli" kılmaya çalıştı — canlı DB'de GERÇEK kullanıcı sayısı arttıkça
+ * bu YAPISAL olarak kırılgan bir yaklaşımdı (kanıtlanan incident, final
+ * rapor "Test Isolation Root Cause"). Artık: yazan testler SADECE bu
+ * fonksiyonu, isimlendirilmiş disposable fixture id'leriyle çağırır —
+ * `getRefreshCandidates`'e HİÇ dokunmadıklarından gerçek/rastgele bir
+ * kullanıcıyı seçmeleri YAPISAL olarak İMKANSIZDIR (bir DI/allowlist
+ * parametresine güvenmek yerine).
+ *
+ * Soft-deadline kontrolü HER YENİ kullanıcıya başlamadan ÖNCE yapılır —
+ * aşılmışsa o kullanıcının (ve varsa geri kalanların) `attempt_at`'ına HİÇ
+ * DOKUNULMAZ (final audit "Selected But Not Attempted" — bir sonraki
+ * invocation'da hâlâ en eski/en öncelikli aday olarak kalırlar). Zaman
+ * monoton olduğundan (final hardening turu "Process Loop Cleanup") deadline
+ * bir kez aşıldığında SONRAKİ hiçbir aday başlayamaz — döngü erken kırılır,
+ * kalan hepsi tek seferde `skippedDeadline`'a eklenir (gereksiz iterasyon/
+ * `Date.now()` çağrısı yok, sonuç ÖNCEKİ per-iteration `continue` deseniyle
+ * birebir aynı).
  */
-export async function processRefreshCandidates(
+export async function processRefreshUserIds(
+  userIds: string[],
   routeStartMs: number,
-  options?: ProcessRefreshCandidatesOptions,
+  options?: ProcessRefreshUserIdsOptions,
 ): Promise<RefreshBatchResult> {
-  const limits = options?.limits ?? { priorityLimit: REFRESH_PRIORITY_LIMIT, totalLimit: REFRESH_BATCH_LIMIT };
   const softDeadlineMs = options?.softDeadlineMs ?? REFRESH_SOFT_DEADLINE_MS;
-
-  const candidates = await getRefreshCandidates(limits);
 
   let attempted = 0;
   let succeeded = 0;
   let failed = 0;
   let skippedDeadline = 0;
 
-  for (const userId of candidates) {
+  for (let i = 0; i < userIds.length; i++) {
     if (Date.now() - routeStartMs >= softDeadlineMs) {
-      skippedDeadline++;
-      continue;
+      skippedDeadline += userIds.length - i;
+      break;
     }
 
+    const userId = userIds[i];
     await markRefreshAttempt(userId);
     attempted++;
 
@@ -1091,6 +1106,53 @@ export async function processRefreshCandidates(
   }
 
   return { attempted, succeeded, failed, skippedDeadline };
+}
+
+export type ProcessRefreshCandidatesOptions = ProcessRefreshUserIdsOptions & {
+  limits?: RefreshCandidateLimits;
+};
+
+/**
+ * P1-G Exit Gate #3 — route'un çağırdığı TEK production giriş noktası;
+ * route SQL içermez (audit "Implementation Structure"). İnce bir sarmalayıcı:
+ * global adayları keşfeder, gerçek işi `processRefreshUserIds`'e devreder.
+ * Testler bu fonksiyonu DEĞİL, `processRefreshUserIds`'i doğrudan
+ * çağırmalıdır (bkz. yukarıdaki yorum) — bu fonksiyon yalnızca route.ts'in
+ * gerçek production davranışını (ve `getRefreshCandidates`'in KENDİSİNİN
+ * doğru çalıştığını, READ-ONLY testlerle) doğrulamak için var.
+ */
+export async function processRefreshCandidates(
+  routeStartMs: number,
+  options?: ProcessRefreshCandidatesOptions,
+): Promise<RefreshBatchResult> {
+  const limits = options?.limits ?? { priorityLimit: REFRESH_PRIORITY_LIMIT, totalLimit: REFRESH_BATCH_LIMIT };
+  const candidates = await getRefreshCandidates(limits);
+  return processRefreshUserIds(candidates, routeStartMs, options);
+}
+
+export type NightlyRunStatus = "empty" | "partial" | "complete";
+
+/**
+ * P1-G Exit Gate #3 (final hardening turu) — `route.ts`'in yanıt `status`
+ * kararı, `decideCloseDayStatus` ile AYNI ilke gereği saf/DB'siz tutulur
+ * (izole, deterministik unit-test edilebilir — bkz. `cron-work-items.test.ts`
+ * emsali). Önceki hata (final rapor "Deadline Status Fix"): `selected===0 &&
+ * attempted===0` TEK BAŞINA "empty" saymak, soft-deadline'ın adayları hiç
+ * BAŞLATAMADAN atladığı (`skippedDeadline>0`) durumu yanlışlıkla "empty"
+ * (hiç iş yok) olarak raporluyordu — oysa GERÇEK refresh işi vardı, yalnızca
+ * zaman bütçesi yetmedi. "empty" artık yalnızca ÜÇÜ birden sıfırsa doğrudur.
+ */
+export function decideNightlyRunStatus(input: {
+  selected: number;
+  closeFailed: number;
+  attempted: number;
+  refreshFailed: number;
+  skippedDeadline: number;
+}): NightlyRunStatus {
+  const { selected, closeFailed, attempted, refreshFailed, skippedDeadline } = input;
+  if (selected === 0 && attempted === 0 && skippedDeadline === 0) return "empty";
+  if (closeFailed > 0 || refreshFailed > 0 || skippedDeadline > 0) return "partial";
+  return "complete";
 }
 
 /**
