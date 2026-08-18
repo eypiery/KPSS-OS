@@ -1,5 +1,6 @@
-import { asc, eq } from "drizzle-orm";
+import { asc, eq, sql } from "drizzle-orm";
 import type { RlsTx } from "@/db/rls-client";
+import { MAX_IMPORT_TOTAL_ROWS } from "./data-import";
 import {
   dailyMetrics,
   examSubjectResults,
@@ -51,7 +52,50 @@ export type ExportedData = {
   dailyMetrics: (typeof dailyMetrics.$inferSelect)[];
 };
 
+/**
+ * Red Team Wave 2 — C-14 (EXPORT-01). Senkron dışa aktarım sınırı.
+ *
+ * Export O(kullanıcının satırları)dır (O(tüm kullanıcılar) DEĞİL), bu yüzden
+ * kuyruk/async altyapısı GEREKMEZ — ama 13 tabloyu tamamen belleğe alıp tek
+ * bir Server Action yanıtında serialize etmek sınırsız bırakılamaz.
+ *
+ * Seçilen yaklaşım (A): ÖNCE satır sayıları sayılır, sınır aşılırsa AÇIK bir
+ * hatayla reddedilir. `LIMIT`li kısmi export BİLİNÇLİ OLARAK REDDEDİLDİ —
+ * sessizce eksik bir "yedek" üretmek, yedeğin tek işlevini (eksiksiz geri
+ * yükleme) sessizce yok ederdi. Sözleşme: ya EKSİKSİZ export ya açık ret.
+ *
+ * Sınır, import'un toplam tavanıyla (`MAX_IMPORT_TOTAL_ROWS`) BİLEREK
+ * AYNIDIR — böylece "export edilebilen her şey import edilebilir" round-trip
+ * garantisi yapısal olarak korunur. İkisinden biri değişirse diğeri de
+ * değişmelidir (bu nedenle tek sabitten türetilir).
+ */
+export const MAX_EXPORT_TOTAL_ROWS = MAX_IMPORT_TOTAL_ROWS;
+
 export async function exportDataJsonCore(tx: RlsTx, userId: string): Promise<ExportedData> {
+  // C-14 preflight — tek round-trip, yalnızca COUNT (satır gövdesi çekilmez).
+  const [counts] = await tx.execute<{ total: number }>(sql`
+    select (
+      (select count(*) from settings where user_id = ${userId}) +
+      (select count(*) from user_topic_progress where user_id = ${userId}) +
+      (select count(*) from program_days where user_id = ${userId}) +
+      (select count(*) from tasks where user_id = ${userId}) +
+      (select count(*) from study_sessions where user_id = ${userId}) +
+      (select count(*) from exams where user_id = ${userId}) +
+      (select count(*) from exam_subject_results where user_id = ${userId}) +
+      (select count(*) from exam_topic_results where user_id = ${userId}) +
+      (select count(*) from wrong_answers where user_id = ${userId}) +
+      (select count(*) from sr_items where user_id = ${userId}) +
+      (select count(*) from sr_reviews where user_id = ${userId}) +
+      (select count(*) from insights where user_id = ${userId}) +
+      (select count(*) from daily_metrics where user_id = ${userId})
+    )::int as total
+  `);
+  if (counts && counts.total > MAX_EXPORT_TOTAL_ROWS) {
+    throw new Error(
+      `Dışa aktarım çok büyük: ${counts.total} satır, üst sınır ${MAX_EXPORT_TOTAL_ROWS}. Senkron dışa aktarım bu boyutu desteklemiyor.`,
+    );
+  }
+
   const [
     settingsRows,
     userTopicProgressRows,
