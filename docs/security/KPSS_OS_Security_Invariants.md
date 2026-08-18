@@ -160,6 +160,24 @@ foreign id'yi doğrulamayı unutması" ihtimaline karşı yapısal garanti.
 **Kanıt:** migration 0026 — 8 ilişki composite FK'ye geçirildi; Red Team
 Wave 0'da 4 ayrı "child-to-victim-parent" denemesi (23503/23502) bloklandı.
 
+### CRON-01 — Cron kimlik bilgisi sabit-zamanlı karşılaştırılır ve asla loglanmaz
+Cron endpoint'inin kimlik doğrulaması, secret'a bağlı gözlemlenebilir bir
+string karşılaştırması KULLANMAZ. Her iki taraf önce sabit uzunluklu bir
+hash'e indirgenir, sonra `crypto.timingSafeEqual` ile karşılaştırılır —
+`timingSafeEqual` eşit olmayan uzunluklarda throw ettiği için hash adımı
+uzunluğun kendisinin yan kanal olmasını da engeller.
+
+Ne beklenen ne sağlanan kimlik bilgisi, ne de türetilen hash HİÇBİR ZAMAN
+loglanmaz. Yetkisiz denemeler minimal, güvenli, yapılandırılmış tek satırla
+kaydedilir (olay adı + route + zaman) — saldırgan-kontrollü header'lar
+saklanmaz. Bu bir rate-limit/SIEM DEĞİLDİR; o katman ölçüm gerektirdiğinde
+ayrıca değerlendirilir.
+
+**Kanıt (Wave 2, C-09):** `app/api/cron/nightly/route.ts`
+(`isAuthorizedCronRequest`) + `__tests__/cron-auth.test.ts` (geçerli/
+geçersiz/eksik kimlik, farklı uzunluklarda throw etmeme, log'da secret
+bulunmaması). Scheduler mantığına DOKUNULMADI.
+
 ### FN-01 — SECURITY DEFINER fonksiyonlarda search_path='' + şema-nitelikli referans + EXECUTE revoke
 Yükseltilmiş bağlamda çalışan HER fonksiyon: `SET search_path = ''`,
 gövdesindeki tüm nesne referansları tam şema-nitelikli, ve `PUBLIC`/
@@ -173,6 +191,25 @@ eklenen ikinci bir katmandır).
 hepsi bu deseni taşıyor (migration 0022/0027/0028/0029). Red Team Wave 0'da
 `invalidate_topic_mastery(kurban, topic)` doğrudan RPC denemesi 42501 ile
 bloklandı.
+
+**Wave 2 (C-12) genişletmesi — SECURITY INVOKER fonksiyonlar da dahil:**
+`search_path` sertleştirmesi artık yalnızca DEFINER fonksiyonlar için
+değil, `public` şemasındaki TÜM özel fonksiyonlar için geçerlidir.
+Migration 0033 kalan 6 INVOKER fonksiyonu (`app_today`,
+`trg_set_updated_at`, `trg_task_completed_at`, `trg_topic_create_sr`,
+`trg_wa_create_sr`, `trg_wa_resolve`) `SET search_path = ''` + tam şema
+nitelemesiyle güncelledi; 5 trigger fonksiyonundan `anon`/`authenticated`
+EXECUTE'u kaldırıldı. Sonuç: 6 `function_search_path_mutable` advisor
+uyarısının tamamı kapandı.
+
+**ÖNEMLİ İSTİSNA — `app_today()` grant'ları KORUNUR:** `exams.date`,
+`program_days.date` ve `study_sessions.date` kolonlarının DEFAULT'u
+`app_today()`tir ve kolon DEFAULT'ları INSERT'i yapan rolün bağlamında
+değerlendirilir. `authenticated`ten EXECUTE alınırsa `withRlsDb` üzerinden
+yapılan her INSERT kırılır. Bu nedenle bu fonksiyonun EXECUTE grant'ı
+bilinçli olarak dokunulmadan bırakılmıştır (yalnızca bugünün tarihini
+döndürür — hassas veri yok). Bu, "her fonksiyondan EXECUTE'u kaldır"
+kuralının ölçümle bulunmuş meşru istisnasıdır.
 
 ---
 
@@ -251,6 +288,38 @@ Zod `.safeParse()` yalnızca ŞEKLİ değil, ÜST SINIRI da doğrulamalıdır
 `importSchema`sı dizi başına `.max()` taşımıyor — bkz. Backlog (Red Team
 C-04, bu turun kapsamı dışında bırakıldı).
 
+### BOUND-01 — Kullanıcı-kontrollü her koleksiyon ve metnin AÇIK kaynak sınırı vardır
+Her dizi `.max()`, her serbest metin uzunluk sınırı taşır; sınırlar
+**adlandırılmış sabitlerdir** ve değerleri gerçek ürün ölçümlerinden
+türetilir (uydurulmaz). Aşan girdi **sessizce kırpılmaz** — açık, güvenli
+bir doğrulama mesajıyla reddedilir.
+
+Ayrıca: bir çekirdek (`application/*`) fonksiyonu, kendi çağıranının şema
+doğrulamasından geçtiğini VARSAYMAZ — kritik sınırlar çekirdekte de
+tekrar uygulanır (ileride şemayı atlayan bir adapter eklenirse koruma
+düşmesin).
+
+**Kanıt (Wave 2, C-04/C-13):** `application/input-limits.ts` (girdi
+alanları) ve `application/data-import.ts` (import dizileri + toplam satır
+tavanı + `resnapshotDay` distinct-tarih tavanı). Sınır ve sınır+1 vakaları
+`__tests__/input-bounds.test.ts`te ayrı ayrı test edilir. Türev tabanı:
+canonical program 82 gün / 399 görev, canlı max 20 görev/gün, katalog 104
+konu / 6 ders.
+
+### EXPORT-01 — Senkron dışa aktarım sınırlıdır ve ASLA sessizce kısmi değildir
+Kişisel veri dışa aktarımı ya **eksiksizdir** ya da **açıkça reddedilir**.
+`LIMIT`li "kısmi yedek" üretmek yasaktır — bir yedeğin tek işlevi eksiksiz
+geri yüklemedir; sessizce eksik bir dosya o işlevi kullanıcıya
+hissettirmeden yok eder.
+
+Export tavanı, import'un toplam tavanıyla **aynı sabitten türetilir** —
+"export edilebilen her şey import edilebilir" round-trip garantisi böylece
+yapısal olarak korunur.
+
+**Kanıt (Wave 2, C-14):** `application/data-export.ts` — satır sayıları
+tek COUNT round-trip'iyle önceden ölçülür, aşımda `Dışa aktarım çok
+büyük: …` hatası atılır; `MAX_EXPORT_TOTAL_ROWS = MAX_IMPORT_TOTAL_ROWS`.
+
 ### IN-02 — Hiçbir kullanıcı-tetikli iş O(all users)/O(all rows) değildir
 Nightly cron'un fair/bounded scheduler'ı (migration 0030,
 `getPendingWorkItems`/`getRefreshCandidates`) bu ilkenin canlı örneğidir:
@@ -263,16 +332,27 @@ kullanıcılar>` yasaktır.
 
 ## Çıktı
 
-### OUT-01 — Ham DB/provider hata metni client'a dönmez
-Constraint adları, SQL sözdizimi hataları, Supabase/Postgres iç mesajları
-kullanıcıya asla gösterilmez — sabit, güvenli bir mesaja eşlenir.
+### ERR-01 / OUT-01 — Altyapı hataları ASLA istemciye olduğu gibi dönmez
+Constraint adları, SQL metni, SQLSTATE, tablo/kolon adları, sağlayıcı
+(Supabase/Storage/Auth) iç mesajları ve stack trace'ler kullanıcıya asla
+gösterilmez. Ayrım nettir:
 
-**Bilinen açık madde (Wave 1'de kapsamlı DOKUNULMADI — Red Team C-08):**
-`src/actions/*.ts`teki çoğu action hâlâ `err instanceof Error ?
-err.message : ...` deseniyle ham hatayı döndürüyor. Wave 1 yalnızca
-DOKUNULAN dosyalarda (settings.ts `changePassword`) bu deseni YENİ
-eklemedi (`safeChangePasswordErrorMessage` ile sabit mesajlara eşlendi) —
-repo-wide temizlik AYRI bir tur gerektirir.
+- **Beklenen domain/validation hatası** → mesaj korunur (UX bozulmaz).
+- **Beklenmeyen altyapı hatası** → operasyona uygun sabit bir mesaja
+  indirgenir; teşhis için sunucuda yapılandırılmış olarak loglanır
+  (secret/token/parola/kullanıcı payload'ı ASLA loglanmaz).
+
+Mekanizma bir **allowlist**tir, blocklist değil: yalnızca uygulamanın
+kendi yazdığı bilinen-güvenli mesajlar geçer. Blocklist ("SQLSTATE
+içeriyorsa maskele") gelecekteki bilinmeyen sağlayıcı metinlerinde
+sessizce başarısız olurdu; allowlist fail-closed'dır.
+
+**Kanıt (Wave 2, C-08):** `application/safe-error.ts` (`toSafeError`,
+`DomainError`) — repo genelindeki 27 ham-hata dönüş noktasının tamamı bu
+tek karar noktasına bağlandı. `__tests__/safe-error.test.ts` hem
+maskelemeyi (Postgres constraint/uuid/Storage metinleri) hem anlamlı
+mesajların korunduğunu hem de allowlist'in substring eşleşmesi OLMADIĞINI
+test eder.
 
 ### OUT-02 — Kullanıcı içeriği HTML olarak render edilmez
 `react-markdown` `rehype-raw` OLMADAN kullanılır — ham HTML her zaman
@@ -378,7 +458,31 @@ Uygulama katmanı bunu zaten `signInWithPassword` re-auth'u ile yapıyor
 (AUTH-04); bu ayar yalnızca ek bir savunma katmanı olur. Etkinleştirilirse
 `changePassword`'ün mevcut akışının hâlâ çalıştığı doğrulanmalıdır.
 
-### Sonraki dalgaya bırakılanlar (kod, Wave 1 kapsamı dışı)
+### Sonraki dalgaya bırakılanlar (kod)
+
+**Wave 2'de KAPATILDI:** C-04, C-08, C-09, C-10, C-12, C-13, C-14 — bkz.
+BOUND-01 / ERR-01 / CRON-01 / EXPORT-01 / AUTHZ-03 / FN-01. C-11 kısmi
+(aşağıdaki CSP notu). Aşağıdaki tablonun C-04/C-08/C-09/C-13 satırları
+tarihsel kayıt olarak bırakılmıştır.
+
+#### Pre-launch: tam Content-Security-Policy (C-11 kalanı)
+
+Wave 2 temel header'ları ekledi (`X-Content-Type-Options`,
+`Referrer-Policy`, `Permissions-Policy`, `X-Frame-Options` ve
+`Content-Security-Policy: frame-ancestors 'none'` — bu sonuncusu eksiksiz
+ve enforced bir clickjacking politikasıdır, "kısmi" değil).
+
+**Bilinçli olarak ERTELENEN:** `script-src`/`style-src`/`connect-src`
+içeren tam CSP. Gerekçe ölçüldü: Next.js App Router nonce altyapısı
+olmadan inline bootstrap script'i yayar (`'unsafe-inline'` gerektirir —
+politikanın XSS değerini yok eder) ve `maplibre-gl` blob Worker + WASM
+kullanır. Gerçek dış origin envanteri: Supabase (Auth/Storage),
+`api.maptiler.com`, `tiles.openfreemap.org`. (Google Fonts DEĞİL —
+`next/font/google` fontları build'de indirip kendi origin'imizden servis
+eder.) Tam CSP nonce/hash altyapısı + sabit production domain gerektirir;
+"çalışsın diye" `'unsafe-inline'` eklemek güvenlik tiyatrosu olurdu.
+
+#### Tarihsel tablo
 
 | Bulgu | Özet |
 |---|---|
@@ -400,3 +504,12 @@ Uygulama katmanı bunu zaten `signInWithPassword` re-auth'u ile yapıyor
   geri kalanı zaten ona atıf yapıyordu). C-03'ün orphan-compensation
   davranışı, veri kaybı regresyonu nedeniyle kaldırıldı — ilgili gerekçe
   `actions/wrong-answer-photo.ts` dosya-üstü yorumunda.
+- **2026-08-19 (Wave 2)** — Çekirdek uygulama sertleştirmesi. Yeni
+  invariant'lar: **BOUND-01** (girdi/koleksiyon sınırları), **ERR-01**
+  (altyapı hatası maskeleme), **CRON-01** (sabit-zamanlı cron kimlik
+  doğrulaması + gözlemlenebilirlik), **EXPORT-01** (sınırlı, asla kısmi
+  olmayan export). **AUTHZ-03** ve **FN-01** genişletildi (import'ta açık
+  sahiplik predikatları; SECURITY INVOKER fonksiyonlarda `search_path`
+  sertleştirmesi, migration 0033). Kapatılan Red Team bulguları: C-04,
+  C-08, C-09, C-10, C-12, C-13, C-14; C-11 temel header'larla kısmi
+  (tam CSP pre-launch'a ertelendi, gerekçesi yukarıda).
