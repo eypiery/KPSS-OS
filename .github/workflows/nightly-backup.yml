@@ -23,8 +23,37 @@ jobs:
           set -euo pipefail
           timestamp=$(date -u +%Y%m%dT%H%M%SZ)
           echo "DUMP_FILENAME=kpss-os-backup-${timestamp}.sql.gz" >> "$GITHUB_ENV"
-          pg_dump --no-owner --no-privileges --format=plain "$DATABASE_URL" \
+          # C-01 (Red Team) — yalnızca `public` (uygulama verisi: settings,
+          # program_days, tasks, study_sessions, wrong_answers, sr_items,
+          # exams, insights, daily_metrics, workbook_cards, user_topic_
+          # progress, profiles, subjects/topics + Knowledge Engine tabloları)
+          # dump'lanır. `auth` (users/sessions/refresh_tokens) ve `storage`
+          # (nesne kataloğu — gerçek dosyalar zaten ayrı `sync-photos` job'unda
+          # yedekleniyor) BİLİNÇLİ olarak DIŞLANIR: bu yedeğin "restore-
+          # edilebilir" sözleşmesi hiçbir zaman auth session/token materyalini
+          # kapsamadı (bkz. docs/architecture — "restore-edilebilir SQL" her
+          # yerde uygulama verisiyle eş anlamlı kullanılıyor), ve session/
+          # refresh-token'ları bir GitHub artifact'ında 30 gün saklamanın
+          # hiçbir meşru restore senaryosu yok — yalnızca gereksiz sızıntı
+          # yüzeyi. Storage geri yüklemesi: `public.wrong_answers.photo_path`
+          # dize değerleri bu dump'ta korunur; gerçek dosyalar photos-backup
+          # artifact'ından Storage API'sine yeniden yüklenir (Storage kendi
+          # `storage.objects` kataloğunu upload sırasında otomatik yeniden
+          # üretir — ayrı bir DB restore'una ihtiyaç yoktur).
+          pg_dump --no-owner --no-privileges --format=plain --schema=public "$DATABASE_URL" \
             | gzip -9 > "kpss-os-backup-${timestamp}.sql.gz"
+
+      - name: Yedek şema kapsamını doğrula (auth/storage session materyali İÇERMEMELİ)
+        run: |
+          set -euo pipefail
+          # C-01 — `--schema=public` yukarıda zaten yapısal garanti; bu adım
+          # ikinci savunma hattı (ör. flag'in gelecekte yanlışlıkla
+          # kaldırılmasına karşı). Yalnızca ŞEMA/TABLO adı desenlerini arar —
+          # hiçbir satır verisi/eşleşen içerik yazdırılmaz.
+          if zcat "${{ env.DUMP_FILENAME }}" | grep -qE '^(CREATE TABLE|ALTER TABLE ONLY|COPY) "?(auth|storage)"?\.'; then
+            echo "::error::Backup unexpectedly contains auth/storage session material."
+            exit 1
+          fi
 
       - name: Yedeği artifact olarak yükle
         uses: actions/upload-artifact@v4
