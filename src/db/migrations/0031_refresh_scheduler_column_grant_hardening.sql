@@ -1,0 +1,50 @@
+-- Red Team Wave 1 — C-02 defense-in-depth. Bu, C-02'nin KÖK NEDENİNİN
+-- düzeltmesi DEĞİLDİR — kök neden Supabase Data API'nin (PostgREST,
+-- `/rest/v1/*`) `public` şemasını expose etmesidir ve yalnızca Dashboard
+-- (Settings → API → Exposed schemas) üzerinden kapatılabilir (MANUAL
+-- REQUIRED, final rapora bkz.). Bu migration, o config değişikliği
+-- yapılana kadar geçen süre için küçük, kanıtlanmış-güvenli bir ikinci
+-- savunma katmanıdır.
+--
+-- NEDEN GENİŞ BİR REVOKE DEĞİL: `withRlsDb` (src/db/rls-client.ts) HER
+-- kullanıcı-bağlamlı yazma/okumada `SET LOCAL ROLE authenticated` çalıştırır.
+-- Postgres SET ROLE sonrası yetki kontrollerini YENİ role'e göre yapar —
+-- `authenticated`, tabloların sahibi `postgres` rolünün ÜYESİ DEĞİLDİR
+-- (tersi doğru: `postgres`, `authenticated`'in üyesi — canlıda `pg_roles`/
+-- `pg_auth_members` ile doğrulandı). Yani `authenticated`'in kendi açık
+-- GRANT'ları OLMADAN `withRlsDb` üzerinden geçen HER server action
+-- "permission denied" ile patlar. `REVOKE ALL ... FROM authenticated`
+-- production'ı kırar — bu yüzden UYGULANMADI.
+--
+-- Bunun yerine yalnızca `settings.last_refresh_date` / `last_refresh_
+-- attempt_at` (P1-G Exit Gate #3 fair/bounded scheduler state) için
+-- KOLON-seviyeli UPDATE revoke edilir. Kanıtlanan güvenlik (repo-wide grep,
+-- Red Team + bu turun preflight'ı):
+--   - Bu iki kolonu YAZAN TEK kod yolu `application/cron.ts` `markRefreshAttempt`/
+--     `markRefreshSuccess` — ikisi de `db.execute(...)` (service-role, `db/
+--     client.ts`, RLS/grant kontrolünün DIŞINDA — service_role bypassrls).
+--   - `updateSettingsCore` (withRlsDb, authenticated) yalnızca examDate/
+--     targetNetTotal/targetNets/dailyReviewCap/srDebtThreshold/theme yazar —
+--     bu iki kolona hiç dokunmaz.
+--   - `importDataJsonCore` (withRlsDb, authenticated) `settings`e yalnızca
+--     INSERT yapar (asla UPDATE) — INSERT ayrıcalığı burada REVOKE
+--     EDİLMİYOR, böylece dışa/içe aktarım round-trip sadakati (bu iki
+--     kolon dahil) bozulmaz.
+-- DÜZELTME (bu migration canlıya uygulandıktan HEMEN sonra, aynı Wave 1
+-- turunda ampirik olarak keşfedildi): kolon-seviyeli bir REVOKE, `authenticated`
+-- rolünün `settings` üzerinde ZATEN VAR OLAN tablo-seviyeli `UPDATE` grant'ı
+-- karşısında TEK BAŞINA ETKİSİZDİR — Postgres'te tablo-seviyeli bir UPDATE
+-- grant'ı TÜM kolonları (mevcut kolon-seviyeli revoke'lardan bağımsız olarak)
+-- güncellenebilir kılar; kolon-seviyeli revoke yalnızca kolon-seviyeli bir
+-- grant'ı daraltır, tablo-seviyeli bir grant'ı DEĞİL. Canlıda `information_
+-- schema.column_privileges` ile doğrulandı: bu REVOKE'tan SONRA bile
+-- `authenticated` her iki kolonda da UPDATE listeleniyordu.
+--
+-- Bu satır yine de ZARARSIZ ve kalıcı bırakılır (idempotent, gelecekte
+-- tablo-seviyeli grant kaldırılırsa otomatik olarak anlamlı hale gelir) —
+-- ama gerçek/etkili düzeltme migration 0032'dedir (tablo-seviyeli UPDATE
+-- grant'ının kendisi kaldırılıp yerine yalnızca uygulamanın gerçekten
+-- yazdığı kolonlar için GRANT verilir). Bu dosya "Never modify old
+-- migrations" ilkesi gereği SONRADAN silinmedi/taşınmadı — yalnızca bu not
+-- eklendi (DDL statement'ı değişmedi, yalnızca yorum).
+REVOKE UPDATE (last_refresh_date, last_refresh_attempt_at) ON TABLE "public"."settings" FROM "authenticated";
