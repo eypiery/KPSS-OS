@@ -36,3 +36,27 @@ export const signUpSchema = z
   });
 
 export type SignUpFormValues = z.infer<typeof signUpSchema>;
+
+/**
+ * Red Team Wave 1 — C-05: Parola değiştirme (`actions/settings.ts`
+ * `changePassword`) `passwordSchema`ı `signUpSchema` ile AYNI kaynaktan
+ * kullanır — eskiden ayrı, daha zayıf bir `min(8)` şeması vardı. Bu şema
+ * BURADA (isomorfik `password-policy.ts`, "use server" DEĞİL) yaşar çünkü:
+ * (a) `actions/settings.ts`'in `"use server"` direktifi yalnızca async
+ * fonksiyon export edilmesine izin verir — bir Zod şeması export etmek
+ * build hatası üretir (bkz. `kayit/state.ts`'in aynı gerekçesi); (b) client
+ * form (`password-form.tsx`) da AYNI şemayı çift-taraflı doğrulama için
+ * import eder (Bölüm 26.2).
+ */
+export const changePasswordSchema = z
+  .object({
+    currentPassword: z.string().min(1, "Mevcut parola gerekli."),
+    newPassword: passwordSchema,
+    confirmNewPassword: z.string().min(1, "Yeni parola tekrarı gerekli."),
+  })
+  .refine((data) => data.newPassword === data.confirmNewPassword, {
+    message: "Yeni parolalar eşleşmiyor.",
+    path: ["confirmNewPassword"],
+  });
+
+export type ChangePasswordFormValues = z.infer<typeof changePasswordSchema>;
