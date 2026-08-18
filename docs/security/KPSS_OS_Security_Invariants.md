@@ -176,6 +176,41 @@ bloklandı.
 
 ---
 
+## Süreç (Process)
+
+### MIG-01 — Uygulanmış migration dosyaları byte-immutable'dır
+Bir migration HERHANGİ bir paylaşılan/canlı veritabanına uygulandıktan
+sonra dosyası **değiştirilemez** — SQL'i de, yorumları da. Her düzeltme
+YENİ bir forward migration ile yapılır.
+
+Yalnızca "DDL değişmedi, sadece yorum düzelttim" gerekçesi bu kuralı
+gevşetmez: migration dosyasının içeriği `drizzle.__drizzle_migrations`
+tablosundaki `hash` sütununa girer, dolayısıyla dosyayı düzenlemek
+repo ile canlı DB'nin kaydı arasında sessiz bir sapma yaratır.
+
+**Süreç olayı (2026-08-18, Wave 1):** `0031_refresh_scheduler_column_grant_
+hardening.sql` canlıya uygulandıktan SONRA, aynı turda yorumları düzenlendi
+(DDL statement'ı değişmedi). Bu, MIG-01'in ihlaliydi ve bu invariant'ın
+yazılmasına sebep oldu. Ölçülen etki:
+
+- Dosyanın güncel sha256'sı ile `drizzle.__drizzle_migrations`'daki kayıtlı
+  hash ARTIK FARKLI (ikisi de ölçülerek doğrulandı).
+- Bu sapma gelecekteki migration'ları KIRMAZ: `drizzle-orm`'un migrator'ı
+  (`node_modules/drizzle-orm/pg-core/dialect.js`) hangi migration'ın
+  uygulanacağına yalnızca `created_at`/`folderMillis` KARŞILAŞTIRMASIYLA
+  karar verir, hash'i doğrulama amacıyla KULLANMAZ (kaynak okunarak +
+  temiz bir no-op `npm run db:migrate` koşusuyla ampirik olarak
+  doğrulandı).
+- Bu nedenle rollback GEREKMEZ. 0031 bir daha DÜZENLENMEZ — kalıcı kayıt
+  olarak olduğu gibi bırakılır.
+
+**Bu olaydan çıkan kural:** 0031'in yorumundaki "bu düzeltme etkisizdi,
+gerçek düzeltme 0032'de" notu, doğru düzeltmenin yapılış ŞEKLİNİN de örneği
+olmalıydı: yeni bir migration (0032) yazıldı — ama eski dosyaya da
+dokunuldu. Bundan sonra yalnızca ilki yapılır.
+
+---
+
 ## Servis Rolü ve Sırlar
 
 ### SEC-01 — Service-role yalnızca sunucuda; her kullanımında açık yetkilendirme
@@ -321,8 +356,47 @@ kurulmadan HİÇBİR route/page'e bağlanmamalıdır. Bu turda KE'ye dokunulmad�
 
 ---
 
+## Backlog — Açık Maddeler
+
+Wave 1 kapanışı itibarıyla kalan işler. Kod tarafında bloklayıcı YOKTUR;
+aşağıdakiler ya control-plane (Dashboard/GitHub) adımlarıdır ya da bilinçli
+olarak sonraki dalgaya bırakılmıştır.
+
+### Control-plane (kod ile kapatılamaz)
+
+| Madde | Durum | Konum / Not |
+|---|---|---|
+| **C-01 — Eski backup artifact'ları** | MANUAL REQUIRED | `a7b10a1` commit'inden ÖNCE üretilmiş `kpss-os-backup-*.sql.gz` artifact'ları hâlâ eski (şema-kapsamsız) formatta olabilir. GitHub Actions → nightly-backup workflow çalıştırmaları → ilgili artifact'ları sil. Bu ortamda `gh` CLI / GitHub API kimlik doğrulaması YOK, otomatikleştirilemedi. Artifact içeriği İNCELENMEMELİDİR — yalnızca silinir. |
+| **C-02 — Data API exposed schema** | MANUAL REQUIRED | Dashboard → **Project Settings → API** (`/dashboard/project/_/settings/api`) → **"Exposed schemas"** alanından `public` kaldırılır. C-02'nin KÖK kapanışı budur; 0032 yalnızca ikinci savunma katmanıdır. Sonrasında doğrulanmalı: Auth çalışıyor, Storage çalışıyor, server action'lar çalışıyor, `/rest/v1/<public-tablo>` artık erişilemiyor. |
+| **C-05 — Leaked password protection** | MANUAL REQUIRED — **plan ile bloklu** | Dashboard → **Authentication → Providers → Email** (`/dashboard/project/_/auth/providers?provider=Email`) → "Prevent the use of leaked passwords". **Supabase dokümantasyonu bu özelliğin Pro Plan ve üzeri gerektirdiğini belirtiyor; bu projenin organizasyonu şu an `free` planda** (canlıda doğrulandı) — yani basit bir toggle değil, önce plan yükseltmesi gerekir. Kod tarafı politika (AUTH-04) bundan BAĞIMSIZ olarak zaten uygulanmış durumdadır. |
+
+**İlgili opsiyonel sertleştirme (bu turda YAPILMADI, gerekli değil):** aynı
+Email provider sayfasında **"Require current password when changing
+password"** ayarı var — etkinleştirilirse Supabase, `updateUser`
+çağrılarında `current_password` doğrulamasını PROVIDER seviyesinde zorlar.
+Uygulama katmanı bunu zaten `signInWithPassword` re-auth'u ile yapıyor
+(AUTH-04); bu ayar yalnızca ek bir savunma katmanı olur. Etkinleştirilirse
+`changePassword`'ün mevcut akışının hâlâ çalıştığı doğrulanmalıdır.
+
+### Sonraki dalgaya bırakılanlar (kod, Wave 1 kapsamı dışı)
+
+| Bulgu | Özet |
+|---|---|
+| C-04 | `data-import.ts` `importSchema` dizi başına `.max()` taşımıyor (IN-01 ihlali); ayrıca `delete/update`'lerde açık `user_id` predicate'i eksik (AUTHZ-03). |
+| C-06 | `getClaims()` yerel doğrulaması + uzun JWT expiry (AUTH-03'te belgelenmiş kabul edilmiş tradeoff). |
+| C-07 | Ayrı staging/test Supabase projesi yok — entegrasyon testleri canlı projeye karşı koşuyor. |
+| C-08 | Repo genelinde ham `err.message` client'a dönüyor (OUT-01). Wave 1 yalnızca dokunduğu dosyada YENİ sızıntı eklemedi. |
+| C-09 / C-11 / C-13 / C-15 | Cron secret sabit-zamanlı karşılaştırma + 401 sayacı; güvenlik header'ları (CSP vb.); girdi üst sınırları; `/auth/confirm` rate limit. |
+
+---
+
 ## Değişiklik Günlüğü
 
 - **2026-08-18** — İlk sürüm. Comprehensive Red Team (Wave 0, salt-okunur
   denetim) + Wave 1 Remediation (C-01/C-02/C-03/C-05 kod-tarafı düzeltmeleri
   + bu belge) sonrası oluşturuldu.
+- **2026-08-18 (Wave 1 kapanışı)** — MIG-01 (migration immutability) süreç
+  invariant'ı ve süreç olayı kaydı eklendi. Backlog bölümü eklendi (belgenin
+  geri kalanı zaten ona atıf yapıyordu). C-03'ün orphan-compensation
+  davranışı, veri kaybı regresyonu nedeniyle kaldırıldı — ilgili gerekçe
+  `actions/wrong-answer-photo.ts` dosya-üstü yorumunda.
