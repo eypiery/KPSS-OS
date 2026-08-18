@@ -162,10 +162,20 @@ Wave 0'da 4 ayrı "child-to-victim-parent" denemesi (23503/23502) bloklandı.
 
 ### CRON-01 — Cron kimlik bilgisi sabit-zamanlı karşılaştırılır ve asla loglanmaz
 Cron endpoint'inin kimlik doğrulaması, secret'a bağlı gözlemlenebilir bir
-string karşılaştırması KULLANMAZ. Her iki taraf önce sabit uzunluklu bir
-hash'e indirgenir, sonra `crypto.timingSafeEqual` ile karşılaştırılır —
-`timingSafeEqual` eşit olmayan uzunluklarda throw ettiği için hash adımı
-uzunluğun kendisinin yan kanal olmasını da engeller.
+string karşılaştırması KULLANMAZ. Her iki taraf önce sabit boyutlu bir
+digest'e indirgenir, sonra `crypto.timingSafeEqual` ile karşılaştırılır.
+
+**Garanti edilen (kesin kapsam):** karşılaştırmanın kendisi, secret'ın
+ön-eki eşleştikçe erken çıkmaz — "ilk N byte doğru" bilgisi zamanlamayla
+sızmaz; ve digest'ler her zaman eşit boyutlu olduğu için `timingSafeEqual`
+uzunluk farkından throw edemez.
+
+**Garanti EDİLMEYEN (bilinçli olarak abartılmıyor):** hash'leme süresi
+saldırgan-kontrollü girdinin uzunluğuna bağlı kalır; operasyonun TAMAMI
+"girdi uzunluğundan bağımsız" değildir. Bu, secret'ın kendisi/ön-eki veya
+eşitlik hakkında bilgi vermez — yalnızca saldırganın zaten bildiği istek
+boyutunu yansıtır. Genel kaynak sınırı HTTP/runtime header boyut
+limitlerinden gelir; bu bir rate-limiter değildir.
 
 Ne beklenen ne sağlanan kimlik bilgisi, ne de türetilen hash HİÇBİR ZAMAN
 loglanmaz. Yetkisiz denemeler minimal, güvenli, yapılandırılmış tek satırla
@@ -284,9 +294,9 @@ GEREĞİ client'a giden değerler için kullanılır.
 Zod `.safeParse()` yalnızca ŞEKLİ değil, ÜST SINIRI da doğrulamalıdır
 (dizi uzunluğu, string uzunluğu). "Şema var ama `.max()` yok" IN-01 ihlalidir.
 
-**Bilinen açık madde (Wave 1'de DOKUNULMADI):** `data-import.ts`'in
-`importSchema`sı dizi başına `.max()` taşımıyor — bkz. Backlog (Red Team
-C-04, bu turun kapsamı dışında bırakıldı).
+Bu invariant'ın somut uygulaması ve sınır türetimi için bkz. **BOUND-01**
+(aşağıda) — `data-import.ts` dahil tüm kullanıcı-kontrollü girdiler Wave
+2'de sınırlandırılmıştır.
 
 ### BOUND-01 — Kullanıcı-kontrollü her koleksiyon ve metnin AÇIK kaynak sınırı vardır
 Her dizi `.max()`, her serbest metin uzunluk sınırı taşır; sınırlar
@@ -436,11 +446,30 @@ kurulmadan HİÇBİR route/page'e bağlanmamalıdır. Bu turda KE'ye dokunulmad�
 
 ---
 
-## Backlog — Açık Maddeler
+## Red Team Bulgu Durumu — TEK OTORİTER TABLO
 
-Wave 1 kapanışı itibarıyla kalan işler. Kod tarafında bloklayıcı YOKTUR;
-aşağıdakiler ya control-plane (Dashboard/GitHub) adımlarıdır ya da bilinçli
-olarak sonraki dalgaya bırakılmıştır.
+Wave 2 kapanışı itibarıyla geçerli durum. **Bu tablo tek doğruluk
+kaynağıdır** — belgenin başka hiçbir yerinde çelişen bir durum ifadesi
+bulunmamalıdır. Kod tarafında bloklayıcı YOKTUR.
+
+| Bulgu | Durum | Not |
+|---|---|---|
+| C-01 | **CODE CLOSED** + MANUAL | Yedek kapsamı düzeltildi; eski artifact temizliği manuel (aşağıda) |
+| C-02 | **DB savunması CLOSED** + MANUAL | Kök kapanış = Data API exposed schema (aşağıda) — **gelecek özellik kapısı**, bkz. aşağıdaki bölüm |
+| C-03 | **CLOSED** | Upload öncesi sahiplik + UUID doğrulaması (AUTHZ-01) |
+| C-04 | **CLOSED** | Import sınırları + açık sahiplik predikatları (BOUND-01, AUTHZ-03) |
+| C-05 | **CODE CLOSED** + control-plane | Parola politikası/re-auth/session revocation (AUTH-04); leaked-password Pro plan gerektiriyor (aşağıda) |
+| C-06 | **DEFERRED** | `getClaims()` yerel doğrulaması + JWT expiry — AUTH-03'te belgelenmiş kabul edilmiş tradeoff |
+| C-07 | **OPEN** | İzole test/staging Supabase projesi yok — entegrasyon testleri canlı projeye karşı koşuyor |
+| C-08 | **CLOSED** | `toSafeError`/`DomainError`; 27 çağrı yeri migrate edildi (ERR-01) |
+| C-09 | **CLOSED** | Sabit-zamanlı cron kimlik karşılaştırması + gözlemlenebilirlik (CRON-01) |
+| C-10 | **CLOSED** | Sahip-kapsamlı okumalar (AUTHZ-03) |
+| C-11 | **PARTIAL** | Temel header'lar CLOSED; **tam CSP PRE-LAUNCH** (aşağıda) |
+| C-12 | **CLOSED** | INVOKER fonksiyon `search_path` sertleştirmesi, migration 0033 (FN-01) |
+| C-13 | **CLOSED** | Girdi üst sınırları (BOUND-01) |
+| C-14 | **CLOSED** | Sınırlı, asla kısmi olmayan export (EXPORT-01) |
+| C-15 | **PRE-LAUNCH** | `/auth/confirm`, login, signup için kötüye kullanım/rate-limit koruması |
+| C-16 | **GUARDRAIL** | Knowledge Engine bugün ulaşılamaz; bağlanmadan önce rol-kimlik modeli şart (aşağıda) |
 
 ### Control-plane (kod ile kapatılamaz)
 
@@ -458,14 +487,34 @@ Uygulama katmanı bunu zaten `signInWithPassword` re-auth'u ile yapıyor
 (AUTH-04); bu ayar yalnızca ek bir savunma katmanı olur. Etkinleştirilirse
 `changePassword`'ün mevcut akışının hâlâ çalıştığı doğrulanmalıdır.
 
-### Sonraki dalgaya bırakılanlar (kod)
+### ÖZELLİK KAPISI — C-02 kök kapanışı, yeni yazılabilir tablolardan ÖNCE
 
-**Wave 2'de KAPATILDI:** C-04, C-08, C-09, C-10, C-12, C-13, C-14 — bkz.
-BOUND-01 / ERR-01 / CRON-01 / EXPORT-01 / AUTHZ-03 / FN-01. C-11 kısmi
-(aşağıdaki CSP notu). Aşağıdaki tablonun C-04/C-08/C-09/C-13 satırları
-tarihsel kayıt olarak bırakılmıştır.
+**Kural:** Yukarıdaki C-02 kök kapanışı (Data API'den `public` şemasının
+kaldırılması) tamamlanmadan, kullanıcı tarafından yazılabilir HİÇBİR yeni
+tablo eklenmemelidir — özellikle:
 
-#### Pre-launch: tam Content-Security-Policy (C-11 kalanı)
+- oyun / oyun oturumu tabloları
+- XP / ödül / gamification tabloları
+- leaderboard tabloları
+- sosyal tablolar (post, comment, like, follow)
+- AI-memory / AI-conversation tabloları
+- notification tabloları
+
+**Gerekçe:** Bu özelliklerin tamamı **sunucu-otoriter** olmak zorundadır
+(GAME-01, SOCIAL-01, PAY-01). Ancak `public` şeması Data API üzerinden
+expose edildiği sürece, eklenen her yeni tablo Supabase'in proje-seviyesi
+default-privilege kurulumu nedeniyle otomatik olarak `anon`/`authenticated`
+CRUD grant'ı miras alır ve `/rest/v1/<tablo>` üzerinden **doğrudan
+yazılabilir** hale gelir. Bu durumda "skoru sunucu hesaplar" gibi her
+invariant, uygulama katmanı hiç çalıştırılmadan atlanabilir — yani özellik
+daha doğduğu anda kırılmış olur.
+
+Bu bir özellik implementasyonu DEĞİL, bir **kapıdır**: C-02 kök kapanışı
+yapılana kadar bu tablolar açılmaz.
+
+### Pre-launch
+
+#### Tam Content-Security-Policy (C-11 kalanı)
 
 Wave 2 temel header'ları ekledi (`X-Content-Type-Options`,
 `Referrer-Policy`, `Permissions-Policy`, `X-Frame-Options` ve
@@ -482,15 +531,17 @@ kullanır. Gerçek dış origin envanteri: Supabase (Auth/Storage),
 eder.) Tam CSP nonce/hash altyapısı + sabit production domain gerektirir;
 "çalışsın diye" `'unsafe-inline'` eklemek güvenlik tiyatrosu olurdu.
 
-#### Tarihsel tablo
+#### C-15 — public-auth kötüye kullanım koruması
 
-| Bulgu | Özet |
-|---|---|
-| C-04 | `data-import.ts` `importSchema` dizi başına `.max()` taşımıyor (IN-01 ihlali); ayrıca `delete/update`'lerde açık `user_id` predicate'i eksik (AUTHZ-03). |
-| C-06 | `getClaims()` yerel doğrulaması + uzun JWT expiry (AUTH-03'te belgelenmiş kabul edilmiş tradeoff). |
-| C-07 | Ayrı staging/test Supabase projesi yok — entegrasyon testleri canlı projeye karşı koşuyor. |
-| C-08 | Repo genelinde ham `err.message` client'a dönüyor (OUT-01). Wave 1 yalnızca dokunduğu dosyada YENİ sızıntı eklemedi. |
-| C-09 / C-11 / C-13 / C-15 | Cron secret sabit-zamanlı karşılaştırma + 401 sayacı; güvenlik header'ları (CSP vb.); girdi üst sınırları; `/auth/confirm` rate limit. |
+`/auth/confirm`, login ve signup için rate-limit/abuse koruması. Public
+signup açılmadan önce gereklidir. Bugün yalnızca Supabase provider
+limitlerine dayanılıyor.
+
+#### C-07 — izole test ortamı
+
+Entegrasyon testleri tek (production) Supabase projesine karşı, service-role
+ile gerçek `auth.users` satırları oluşturarak koşuyor. Ayrı bir Supabase
+branch/proje bu riski ortadan kaldırır.
 
 ---
 

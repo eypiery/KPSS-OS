@@ -65,10 +65,24 @@ const TOTAL_BATCH_LIMIT = 10;
  *
  * `crypto.timingSafeEqual` YALNIZCA eşit uzunluklu Buffer'lar kabul eder ve
  * uzunluk farkında kendisi throw eder — bu da uzunluğu bir yan kanal haline
- * getirir. Bu yüzden her iki taraf ÖNCE SHA-256'dan geçirilir: hash çıktısı
- * her zaman 32 byte olduğundan karşılaştırma girdi uzunluğundan tamamen
- * bağımsız, gerçekten sabit uzunlukta olur (standart, yaygın kabul gören
- * desen). Node'un yerleşik `node:crypto`su kullanılır — yeni bağımlılık YOK.
+ * getirir. Bu yüzden her iki taraf ÖNCE SHA-256'dan geçirilir; digest her
+ * zaman 32 byte olduğundan karşılaştırma sabit boyutlu iki digest üzerinde
+ * çalışır. Node'un yerleşik `node:crypto`su kullanılır — yeni bağımlılık YOK.
+ *
+ * NE GARANTİ EDİLİR (kesin kapsam):
+ *   - Karşılaştırmanın KENDİSİ, secret'ın ön-eki eşleştikçe erken çıkmaz —
+ *     yani "ilk N byte doğru" bilgisi zamanlamayla sızmaz.
+ *   - Digest uzunlukları her zaman eşit olduğundan `timingSafeEqual`
+ *     uzunluk farkı nedeniyle throw edemez.
+ *
+ * NE GARANTİ EDİLMEZ (bilinçli olarak abartılmıyor):
+ *   - Hash'leme süresi saldırgan-kontrollü girdinin UZUNLUĞUNA bağlı
+ *     kalmaya devam eder; yani operasyonun TAMAMI "girdi uzunluğundan
+ *     bağımsız" DEĞİLDİR. Bu, secret'ın kendisi/ön-eki veya eşitlik
+ *     hakkında bilgi vermez (yalnızca isteğin boyutunu yansıtır, ki o
+ *     zaten saldırganın bildiği bir şeydir).
+ *   - Genel kaynak sınırı burada değil, HTTP/runtime header boyut
+ *     limitlerindedir; bu fonksiyon bir rate-limiter DEĞİLDİR.
  *
  * Ne beklenen ne sağlanan kimlik bilgisi (ne de türetilen hash) HİÇBİR
  * ZAMAN loglanmaz.

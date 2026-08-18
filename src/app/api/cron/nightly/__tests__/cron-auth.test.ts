@@ -9,10 +9,16 @@ import { describe, expect, it, vi } from "vitest";
  * doğrular (aynı `node:crypto` primitifleri, aynı sıra).
  *
  * Kritik özellik: `timingSafeEqual` yalnızca EŞİT UZUNLUKLU buffer kabul
- * eder ve aksi halde THROW eder — bu da uzunluğu bir yan kanala çevirir.
- * Her iki tarafın SHA-256'dan geçirilmesi çıktıyı her zaman 32 byte yapar,
- * böylece karşılaştırma girdi uzunluğundan bağımsızlaşır. Testler bunu
- * farklı uzunluktaki girdilerle açıkça kanıtlar.
+ * eder ve aksi halde THROW eder. Her iki tarafın SHA-256'dan geçirilmesi
+ * digest'i her zaman 32 byte yaptığından karşılaştırma sabit boyutlu iki
+ * digest üzerinde çalışır: secret ön-eki eşleştikçe erken çıkış OLMAZ ve
+ * uzunluk farkı nedeniyle throw EDİLEMEZ.
+ *
+ * Kapsam notu (abartma yok): hash'leme süresi saldırgan-kontrollü girdinin
+ * uzunluğuna bağlı kalmaya devam eder — yani operasyonun TAMAMI "girdi
+ * uzunluğundan bağımsız" değildir. Bu, secret hakkında bilgi vermez;
+ * yalnızca isteğin boyutunu yansıtır. Aşağıdaki farklı-uzunluk testleri
+ * throw ETMEME davranışını doğrular, sabit süre iddiasını DEĞİL.
  */
 const CRON_SECRET = "test-secret-at-least-16-chars";
 
@@ -44,9 +50,9 @@ describe("cron kimlik doğrulaması", () => {
     expect(isAuthorizedCronRequest(CRON_SECRET)).toBe(false);
   });
 
-  it("FARKLI UZUNLUKTAKİ girdilerde throw etmez — hash sabit uzunluk sağlar", () => {
+  it("FARKLI UZUNLUKTAKİ girdilerde throw etmez — digest'ler sabit boyutlu", () => {
     // `timingSafeEqual` ham (hash'lenmemiş) farklı uzunluklu buffer'larda
-    // throw ederdi; bu testler hash adımının o yan kanalı kapattığını gösterir.
+    // throw ederdi; hash adımı digest boyutunu sabitleyerek bunu önler.
     expect(() => isAuthorizedCronRequest("x")).not.toThrow();
     expect(() => isAuthorizedCronRequest("y".repeat(5_000))).not.toThrow();
     expect(isAuthorizedCronRequest("x")).toBe(false);
