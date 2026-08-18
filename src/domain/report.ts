@@ -54,6 +54,38 @@ export type DailyMetricsSnapshot = {
   streak: number;
 };
 
+/**
+ * P1-G Exit Gate #2 — `deriveDailyMetrics`'in streak alanı `previousStreak`
+ * girdisine (yani başka bir günün ÖNCEDEN türetilmiş `daily_metrics`
+ * satırına) bağımlıydı — bu, çapraz-gün bir "derived→derived" bağımlılığı
+ * yaratıyordu: D-1'in streak'i SONRADAN değişirse (edit/delete), D'nin
+ * ZATEN yazılmış streak'i otomatik olarak yeniden hesaplanmıyordu (audit
+ * bulgusu, final rapor "Streak Root Cause").
+ *
+ * Bu fonksiyon AYNI streak tanımını ("nötr gün seriyi kırmaz, aktif
+ * olmayan nötr-olmayan gün kırar, aksi halde +1") HİÇBİR `daily_metrics`
+ * satırı OKUMADAN, doğrudan ham `program_days` + aktivite durumundan
+ * (bugüne kadarki TÜM günler, ASCENDING sırada) türetir — derived→derived
+ * bağımlılığı TAMAMEN ortadan kalkar. `deriveDailyMetrics`'in KENDİSİ
+ * (ve onun mevcut testleri) DEĞİŞTİRİLMEDİ — `resnapshotDay` artık onun
+ * `streak` alanını KULLANMIYOR, bunun yerine bu fonksiyonu çağırıyor.
+ *
+ * `days` programın başlangıcından hedef tarihe kadar (dahil), boşluksuz,
+ * ASCENDING sırada beklenir — dönüş değeri son (en yeni) günün streak'idir.
+ */
+export type DayActivityState = { isNeutralDay: boolean; isActive: boolean };
+
+export function computeStreakEndingAt(days: DayActivityState[]): number {
+  let streak = 0;
+  for (let i = days.length - 1; i >= 0; i--) {
+    const day = days[i];
+    if (day.isNeutralDay) continue; // nötr gün seriyi ne kırar ne uzatır — şeffaf geçilir.
+    if (!day.isActive) break; // nötr olmayan, aktivitesiz gün — seri burada kırılır.
+    streak++;
+  }
+  return streak;
+}
+
 export function deriveDailyMetrics(input: DailyRawData): DailyMetricsSnapshot {
   const disciplineScore = input.isNeutralDay
     ? null

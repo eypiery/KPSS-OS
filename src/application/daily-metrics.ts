@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import type { RlsTx } from "@/db/rls-client";
-import { deriveDailyMetrics, type PerSubjectMetric } from "@/domain/report";
+import { computeStreakEndingAt, deriveDailyMetrics, type PerSubjectMetric } from "@/domain/report";
 import { dailyMetrics } from "@/db/schema";
 
 /**
@@ -108,12 +108,39 @@ export async function resnapshotDay(
     where t.user_id = ${ownerUserId} and p.date = ${date}
   `);
 
-  const yesterday = new Date(`${date}T00:00:00Z`);
-  yesterday.setUTCDate(yesterday.getUTCDate() - 1);
-  const yesterdayStr = yesterday.toISOString().slice(0, 10);
-  const [previousDay] = await tx.execute<{ streak: number }>(sql`
-    select streak from daily_metrics where user_id = ${ownerUserId} and date = ${yesterdayStr}
+  // P1-G Exit Gate #2 — streak artık `daily_metrics[D-1].streak`
+  // OKUNMADAN, ham `program_days` + aktivite geçmişinden (programın
+  // başlangıcından D'ye kadar, tek bounded sorgu) türetilir — çapraz-gün
+  // derived→derived bağımlılığı kalkar (bkz. `computeStreakEndingAt`
+  // yorumu, domain/report.ts). `deriveDailyMetrics`'e hâlâ bir
+  // `previousStreak` geçilir (tip zorunluluğu) ama onun ÜRETTİĞİ `streak`
+  // alanı KULLANILMAZ — `values.streak` aşağıda `computeStreakEndingAt`
+  // sonucuyla değiştirilir.
+  const historyRows = await tx.execute<{ date: string; isNeutral: boolean; isActive: boolean }>(sql`
+    select
+      p.date::text as date,
+      (p.is_buffer or p.is_rest_day or p.phase = 'sinav') as "isNeutral",
+      (coalesce(ss.total_questions, 0) > 0 or coalesce(tc.tasks_completed, 0) > 0) as "isActive"
+    from program_days p
+    left join (
+      select date, sum(question_count)::int as total_questions
+      from study_sessions
+      where user_id = ${ownerUserId}
+      group by date
+    ) ss on ss.date = p.date
+    left join (
+      select p2.date, count(*)::int as tasks_completed
+      from tasks t2
+      join program_days p2 on p2.id = t2.program_day_id
+      where t2.user_id = ${ownerUserId} and t2.status = 'tamamlandi'
+      group by p2.date
+    ) tc on tc.date = p.date
+    where p.user_id = ${ownerUserId} and p.date <= ${date}
+    order by p.date asc
   `);
+  const streak = computeStreakEndingAt(
+    historyRows.map((r) => ({ isNeutralDay: r.isNeutral, isActive: r.isActive })),
+  );
 
   const snapshot = deriveDailyMetrics({
     totalQuestions: dayTotals?.total_questions ?? 0,
@@ -129,7 +156,7 @@ export async function resnapshotDay(
     reviewsDue: 0,
     reviewsDone: 0,
     isNeutralDay,
-    previousStreak: previousDay?.streak ?? 0,
+    previousStreak: 0,
   });
 
   const values = {
@@ -148,8 +175,18 @@ export async function resnapshotDay(
     reviewsDone: snapshot.reviewsDone,
     isNeutralDay: snapshot.isNeutralDay,
     disciplineScore: snapshot.disciplineScore,
-    streak: snapshot.streak,
+    streak,
   };
+
+  // Propagasyon kararı için, ÜZERİNE YAZMADAN ÖNCE bu günün ÖNCEKİ
+  // streak'ini oku (satır hiç yoksa "değişti" sayılmaz — ileri günlerin
+  // zaten kendi ilk hesaplamasını normal akışta alacağı varsayılır, geriye
+  // dönük öngörülü hesaplama YAPILMAZ, yalnız MEVCUT bir satırın değeri
+  // değiştiğinde ileri yayılır).
+  const [existingRow] = await tx.execute<{ streak: number }>(
+    sql`select streak from daily_metrics where user_id = ${ownerUserId} and date = ${date}`,
+  );
+  const previousStoredStreak = existingRow?.streak ?? null;
 
   await tx
     .insert(dailyMetrics)
@@ -158,4 +195,28 @@ export async function resnapshotDay(
       target: [dailyMetrics.userId, dailyMetrics.date],
       set: values,
     });
+
+  // P1-G Exit Gate #2 — bounded downstream propagation. Raw-source türetimi
+  // (yukarıda) HER `resnapshotDay` çağrısını kendi başına doğru kılıyor,
+  // ama bu günün STORED satırı SONRADAN değişirse (ör. D-1'in bir session'ı
+  // silinip yalnızca D-1 resnapshot edildiğinde) D'nin ZATEN yazılmış
+  // satırı kendiliğinden güncellenmiyordu — bu, "otomatik" düzelme
+  // gerektiren senaryoyu (final rapor "Streak Root Cause") kapatmak için
+  // gerekli. Yalnızca bu günün streak'i GERÇEKTEN değiştiyse VE zaten
+  // hesaplanmış bir "sonraki gün" (`daily_metrics`'te satırı olan) varsa
+  // ona ilerler — zincir kendiliğinden sonlanır (değişiklik yayılmayı
+  // durdurduğunda VEYA hesaplanmış bir sonraki gün kalmadığında). Aynı
+  // `tx`/advisory-lock protokolü (ascending date order) korunur — xact-scope
+  // kilitler aynı transaction içinde yığılabilir, deadlock riski yok
+  // (farklı key'ler, hep ileri yönde).
+  if (previousStoredStreak !== null && previousStoredStreak !== streak) {
+    const [nextDay] = await tx.execute<{ date: string }>(sql`
+      select date::text as date from daily_metrics
+      where user_id = ${ownerUserId} and date > ${date}
+      order by date asc limit 1
+    `);
+    if (nextDay) {
+      await resnapshotDay(tx, ownerUserId, nextDay.date, hooks);
+    }
+  }
 }
