@@ -219,61 +219,102 @@ describe("uploadWrongAnswerPhoto — sahiplik + orphan temizliği (C-03)", () =>
     }
   }, 30_000);
 
-  it("DB yazımı yükleme sonrası başarısız olursa, yüklenen nesne temizlenir (orphan compensation)", async () => {
+  /**
+   * Wave 1 KAPANIŞ REGRESYONU — ilk Wave 1 implementasyonu, DB yazımı
+   * başarısız olduğunda `storage.remove([path])` ile "orphan temizliği"
+   * yapıyordu. Bu bir VERİ KAYBI regresyonuydu: yol deterministik ve upload
+   * `upsert: true` olduğundan, kaydın ZATEN geçerli bir fotoğrafı varsa
+   * yeni yükleme eski nesnenin üzerine yazar; ardından temizlik çalışırsa
+   * DB satırı hâlâ o yolu işaret ederken nesne silinmiş olur (kırık
+   * referans). Bu test o senaryoyu birebir kurar ve nesnenin HAYATTA
+   * KALMASINI şart koşar.
+   */
+  it("önceden fotoğrafı olan kayıtta DB yazımı başarısız olsa bile mevcut nesne SİLİNMEZ", async () => {
     if (!dbAvailable) {
-      skipMessage("orphan compensation");
+      skipMessage("pre-existing photo preservation");
       return;
     }
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
     const serviceRole = process.env.SUPABASE_SERVICE_ROLE;
     if (!supabaseUrl || !serviceRole) {
-      skipMessage("orphan compensation — SUPABASE_SERVICE_ROLE tanımlı değil");
+      skipMessage("pre-existing photo preservation — SUPABASE_SERVICE_ROLE tanımlı değil");
       return;
     }
     const supabase = createClient(supabaseUrl, serviceRole);
     const path = `${userId}/${wrongAnswerId}.jpg`;
-    const tinyJpeg = Buffer.from(
+    const originalJpeg = Buffer.from(
       "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAMCAgICAgMCAgIDAwMDBAYEBAQEBAgGBgUGCQgKCgkICQkKDA8MCgsOCwkJDRENDg8QEBEQCgwSExIQEw8QEBD/wAALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/EABQBAQAAAAAAAAAAAAAAAAAAAAX/xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIRAxEAPwCdABmX/9k=",
       "base64",
     );
+    // Yerine geçecek dosya BİLEREK farklı boyutta — `upsert`in gerçekten
+    // ÜZERİNE YAZDIĞINI (regresyonun ön koşulu) boyutla kanıtlayabilmek için.
+    const replacementJpeg = Buffer.concat([originalJpeg, Buffer.alloc(32, 0)]);
 
-    // Action'ın 1) sahiplik geçtikten sonra 2) upload ettiği ANI simüle
-    // ediyoruz — ownership burada halen geçerli.
-    await withRlsDb(userId, (tx) => assertWrongAnswerOwnership(tx, userId, wrongAnswerId));
-    const { error: uploadError } = await supabase.storage
-      .from("wrong-answer-photos")
-      .upload(path, tinyJpeg, { contentType: "image/jpeg", upsert: true });
-    expect(uploadError).toBeNull();
+    try {
+      // 1) BAŞLANGIÇ DURUMU — kaydın zaten geçerli bir fotoğrafı var:
+      //    hem Storage nesnesi hem `photo_path` bu yolu gösteriyor.
+      const { error: originalUploadError } = await supabase.storage
+        .from("wrong-answer-photos")
+        .upload(path, originalJpeg, { contentType: "image/jpeg", upsert: true });
+      expect(originalUploadError).toBeNull();
+      await withRlsDb(userId, (tx) => setWrongAnswerPhotoPathCore(tx, userId, wrongAnswerId, path));
 
-    // Nesnenin GERÇEKTEN yüklendiğini doğrula (temizlik iddiasının anlamlı
-    // olması için önce "var" olduğunu kanıtlamak gerekir).
-    const beforeCleanup = await supabase.storage.from("wrong-answer-photos").list(userId, {
-      search: `${wrongAnswerId}.jpg`,
-    });
-    expect(beforeCleanup.data?.length ?? 0).toBe(1);
+      const [rowBefore] = await db
+        .select({ photoPath: wrongAnswers.photoPath })
+        .from(wrongAnswers)
+        .where(eq(wrongAnswers.id, wrongAnswerId));
+      expect(rowBefore.photoPath).toBe(path);
 
-    // "DB yazımı başarısız oldu" — kaydı silerek zorlanmış bir race/failure
-    // (setWrongAnswerPhotoPathCore artık "Kayıt bulunamadı." ile atacaktır,
-    // production'daki try/catch + storage.remove() dalıyla BİREBİR aynı yol).
-    // `trg_wa_create_sr` (S2) INSERT'te otomatik bir sr_items satırı açtığı
-    // için composite ownership FK (0026) önce onun silinmesini gerektirir.
-    await db.delete(srItems).where(eq(srItems.wrongAnswerId, wrongAnswerId));
-    await db.delete(wrongAnswers).where(eq(wrongAnswers.id, wrongAnswerId));
+      const listedOriginal = await supabase.storage
+        .from("wrong-answer-photos")
+        .list(userId, { search: `${wrongAnswerId}.jpg` });
+      expect(listedOriginal.data?.[0]?.metadata?.size).toBe(originalJpeg.length);
 
-    await expect(
-      withRlsDb(userId, (tx) => setWrongAnswerPhotoPathCore(tx, userId, wrongAnswerId, path)),
-    ).rejects.toThrow();
+      // 2) DEĞİŞTİRME YÜKLEMESİ — action'ın sahiplik (geçer) + upload adımları.
+      await withRlsDb(userId, (tx) => assertWrongAnswerOwnership(tx, userId, wrongAnswerId));
+      const { error: replaceError } = await supabase.storage
+        .from("wrong-answer-photos")
+        .upload(path, replacementJpeg, { contentType: "image/jpeg", upsert: true });
+      expect(replaceError).toBeNull();
 
-    // Action'ın compensation adımıyla BİREBİR aynı çağrı.
-    await supabase.storage.from("wrong-answer-photos").remove([path]);
+      // `upsert` eski nesnenin ÜZERİNE yazdı — bu, silmenin neden yıkıcı
+      // olacağının kanıtı (orijinal içerik zaten geri getirilemez).
+      const listedReplaced = await supabase.storage
+        .from("wrong-answer-photos")
+        .list(userId, { search: `${wrongAnswerId}.jpg` });
+      expect(listedReplaced.data?.[0]?.metadata?.size).toBe(replacementJpeg.length);
 
-    const afterCleanup = await supabase.storage.from("wrong-answer-photos").list(userId, {
-      search: `${wrongAnswerId}.jpg`,
-    });
-    expect(afterCleanup.data?.length ?? 0).toBe(0);
+      // 3) DB YAZIMI BAŞARISIZ — ama SATIR HAYATTA KALIR. Gerçekçi failure
+      //    modu: transaction update'ten SONRA patlar, Postgres rollback eder,
+      //    `photo_path` eski (aynı) değerinde kalır. Tehlikeli senaryo tam
+      //    olarak budur: satır hâlâ `path`i işaret ediyor.
+      await expect(
+        withRlsDb(userId, async (tx) => {
+          await setWrongAnswerPhotoPathCore(tx, userId, wrongAnswerId, path);
+          throw new Error("simüle edilmiş: photo_path yazımı sonrası transaction hatası");
+        }),
+      ).rejects.toThrow();
 
-    // Bu testte satır bilerek erken silindi — afterEach'in ikinci silmesi
-    // 0 satır etkiler, zararsız.
+      // 4) Production'ın hata dalı Storage'a DOKUNMAZ (yalnızca loglar ve
+      //    orijinal hatayı yeniden fırlatır) — bu yüzden burada da HİÇBİR
+      //    temizlik çağrısı yapılmaz. Beklenen: nesne YERİNDE.
+      const listedAfterFailure = await supabase.storage
+        .from("wrong-answer-photos")
+        .list(userId, { search: `${wrongAnswerId}.jpg` });
+      expect(listedAfterFailure.data?.length ?? 0).toBe(1);
+      expect(listedAfterFailure.data?.[0]?.metadata?.size).toBe(replacementJpeg.length);
+
+      // Satır hâlâ var ve hâlâ aynı yolu işaret ediyor — yani nesne silinmiş
+      // olsaydı KIRIK REFERANS oluşurdu. Bu assertion, testin gerçekten
+      // tehlikeli senaryoyu kurduğunun kanıtıdır.
+      const [rowAfter] = await db
+        .select({ photoPath: wrongAnswers.photoPath })
+        .from(wrongAnswers)
+        .where(eq(wrongAnswers.id, wrongAnswerId));
+      expect(rowAfter.photoPath).toBe(path);
+    } finally {
+      await supabase.storage.from("wrong-answer-photos").remove([path]);
+    }
   }, 30_000);
 });
 
