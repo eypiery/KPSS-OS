@@ -1,9 +1,10 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { z } from "zod";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { withRlsDb } from "@/db/rls-client";
-import { setWrongAnswerPhotoPathCore } from "@/application/wrong-answer-photo";
+import { assertWrongAnswerOwnership, setWrongAnswerPhotoPathCore } from "@/application/wrong-answer-photo";
 import { isOwnedPhotoPath } from "@/domain/photo-path";
 import type { ActionResult } from "./study-sessions";
 
@@ -25,6 +26,9 @@ const MAX_SIZE_BYTES = 5 * 1024 * 1024;
 const ALLOWED_MIME_PREFIX = "image/";
 const BUCKET = "wrong-answer-photos";
 
+/** Red Team Wave 1 — C-03: geçersiz formatlı bir id Storage'a hiç ulaşmamalı. */
+const wrongAnswerIdSchema = z.string().uuid("Geçersiz kayıt kimliği.");
+
 async function getAuthenticatedUserId(): Promise<string> {
   const supabase = await createSupabaseServerClient();
   const {
@@ -34,14 +38,32 @@ async function getAuthenticatedUserId(): Promise<string> {
   return user.id;
 }
 
+/**
+ * Red Team Wave 1 — C-03: sıra artık kesin olarak
+ *   1) UUID format doğrulaması (I/O yok)
+ *   2) sahiplik doğrulaması (`assertWrongAnswerOwnership`, DB-only, Storage
+ *      henüz DEVREDE DEĞİL)
+ *   3) yalnızca 1 ve 2 geçerse Storage upload
+ *   4) DB `photo_path` yazımı; bu adım (TOCTOU/race gibi bir nedenle)
+ *      başarısız olursa bu operasyonda YENİ yüklenen nesne temizlenmeye
+ *      çalışılır (best-effort, orijinal hatayı gizlemeden) — orphan
+ *      Storage nesnesi bırakma riskini azaltır.
+ * Eskiden (2) ve (4) aynı sorguydu ve upload'tan SONRA çalışıyordu —
+ * geçersiz/başkasına-ait/var-olmayan id'ler her zaman en az bir Storage
+ * yazımına neden oluyordu (sınırsız orphan nesne / depolama DoS yüzeyi).
+ */
 export async function uploadWrongAnswerPhoto(
   formData: FormData,
 ): Promise<ActionResult<{ photoPath: string }>> {
   try {
-    const wrongAnswerId = formData.get("wrongAnswerId");
+    const rawWrongAnswerId = formData.get("wrongAnswerId");
     const file = formData.get("file");
-    if (typeof wrongAnswerId !== "string" || !(file instanceof File)) {
+    if (typeof rawWrongAnswerId !== "string" || !(file instanceof File)) {
       return { ok: false, error: "Geçersiz istek." };
+    }
+    const parsedId = wrongAnswerIdSchema.safeParse(rawWrongAnswerId);
+    if (!parsedId.success) {
+      return { ok: false, error: parsedId.error.issues[0]?.message ?? "Geçersiz kayıt kimliği." };
     }
     if (!file.type.startsWith(ALLOWED_MIME_PREFIX)) {
       return { ok: false, error: "Yalnızca resim dosyaları kabul edilir." };
@@ -49,6 +71,7 @@ export async function uploadWrongAnswerPhoto(
     if (file.size > MAX_SIZE_BYTES) {
       return { ok: false, error: "Dosya boyutu 5 MB'ı aşamaz." };
     }
+    const wrongAnswerId = parsedId.data;
 
     const supabase = await createSupabaseServerClient();
     const {
@@ -56,13 +79,33 @@ export async function uploadWrongAnswerPhoto(
     } = await supabase.auth.getUser();
     if (!user) throw new Error("Oturum bulunamadı.");
 
+    // C-03 — sahiplik, Storage'a hiçbir bayt yazılmadan ÖNCE doğrulanır.
+    await withRlsDb(user.id, (tx) => assertWrongAnswerOwnership(tx, user.id, wrongAnswerId));
+
     const path = `${user.id}/${wrongAnswerId}.jpg`;
     const { error: uploadError } = await supabase.storage
       .from(BUCKET)
       .upload(path, file, { upsert: true, contentType: file.type });
     if (uploadError) throw new Error(uploadError.message);
 
-    await withRlsDb(user.id, (tx) => setWrongAnswerPhotoPathCore(tx, user.id, wrongAnswerId, path));
+    try {
+      await withRlsDb(user.id, (tx) => setWrongAnswerPhotoPathCore(tx, user.id, wrongAnswerId, path));
+    } catch (dbErr) {
+      // Orphan temizliği (best-effort) — bu operasyonda YENİ yüklenen
+      // nesneyi geri almayı dener; temizlik başarısız olsa bile orijinal
+      // hata GİZLENMEZ, olduğu gibi yeniden fırlatılır.
+      await supabase
+        .storage
+        .from(BUCKET)
+        .remove([path])
+        .catch((cleanupErr) => {
+          console.error(
+            "[wrong-answer-photo] yükleme sonrası DB yazımı başarısız oldu; orphan nesne temizliği de başarısız",
+            { path, cleanupError: cleanupErr instanceof Error ? cleanupErr.message : String(cleanupErr) },
+          );
+        });
+      throw dbErr;
+    }
 
     revalidatePath("/yanlislar");
     return { ok: true, data: { photoPath: path } };

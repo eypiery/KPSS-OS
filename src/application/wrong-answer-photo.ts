@@ -10,18 +10,34 @@ import { wrongAnswers } from "@/db/schema";
  *
  * P1-A: `actions/wrong-answer-photo.ts`'teki `"use server"` adaptöründen
  * taşındı — davranış değişmedi.
+ *
+ * Red Team Wave 1 — C-03: sahiplik kontrolü `setWrongAnswerPhotoPathCore`nun
+ * bir yan etkisi olmaktan çıkarılıp ayrı, tekrar kullanılabilir bir
+ * fonksiyona (`assertWrongAnswerOwnership`) taşındı — çağıran (action
+ * wrapper), Storage'a HİÇBİR bayt yazmadan ÖNCE bunu çağırabilsin diye
+ * (eskiden sahiplik yalnızca upload SONRASI, DB yazımı sırasında
+ * doğrulanıyordu — geçersiz/başkasına-ait/var-olmayan id'ler orphan Storage
+ * nesnesi üretiyordu).
  */
-export async function setWrongAnswerPhotoPathCore(
+export async function assertWrongAnswerOwnership(
   tx: RlsTx,
   userId: string,
   wrongAnswerId: string,
-  photoPath: string | null,
 ): Promise<void> {
   const [existing] = await tx
     .select({ id: wrongAnswers.id })
     .from(wrongAnswers)
     .where(and(eq(wrongAnswers.id, wrongAnswerId), eq(wrongAnswers.userId, userId)));
   if (!existing) throw new Error("Kayıt bulunamadı.");
+}
+
+export async function setWrongAnswerPhotoPathCore(
+  tx: RlsTx,
+  userId: string,
+  wrongAnswerId: string,
+  photoPath: string | null,
+): Promise<void> {
+  await assertWrongAnswerOwnership(tx, userId, wrongAnswerId);
 
   await tx
     .update(wrongAnswers)
