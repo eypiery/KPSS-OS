@@ -14,8 +14,8 @@ import {
 } from "@/db/schema";
 import {
   closeYesterdayIfNeeded,
-  getActiveUserIds,
   getPendingWorkItems,
+  getRefreshCandidates,
   PER_USER_CATCHUP_LIMIT,
   processWorkItems,
   refreshUserState,
@@ -921,7 +921,7 @@ describe("konu SR transition → dirty detection (status-bağımsız, Faz 5 'KR�
 });
 
 describe("refreshUserState — programı bitmiş kullanıcı (Faz 4 regresyon)", () => {
-  it("pending closeSingleDay work item'ı olmayan kullanıcı yine getActiveUserIds'te görünür ve refresh alır", async () => {
+  it("pending closeSingleDay work item'ı olmayan kullanıcı yine refresh scheduler adayı olur ve refresh alır", async () => {
     if (!dbAvailable) {
       skipMessage("refresh program sonrası");
       return;
@@ -933,8 +933,12 @@ describe("refreshUserState — programı bitmiş kullanıcı (Faz 4 regresyon)",
     await db.insert(settings).values({ userId: endedUserId, targetNetTotal: "80.00", targetNets: {} });
 
     try {
-      const activeIds = await getActiveUserIds();
-      expect(activeIds).toContain(endedUserId);
+      // P1-G Exit Gate #3 — taze `settings` satırı `last_refresh_date IS
+      // NULL` olduğundan daily-floor eligibility ile aday listesine girer
+      // (eski koşulsuz `getActiveUserIds()`'in yerini alan bounded/fair
+      // scheduler — `getRefreshCandidates` yeterince yüksek limitlerle).
+      const candidates = await getRefreshCandidates({ priorityLimit: 1000, totalLimit: 1000 });
+      expect(candidates).toContain(endedUserId);
 
       const pending = await getPendingWorkItems(PER_USER_CATCHUP_LIMIT, 1000);
       expect(pending.some((i) => i.userId === endedUserId)).toBe(false);

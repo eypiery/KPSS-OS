@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { bigint, check, jsonb, pgTable, smallint, boolean, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+import { bigint, check, index, jsonb, pgTable, smallint, boolean, timestamp, unique, uuid } from "drizzle-orm/pg-core";
 import { ownerColumns } from "./common";
 import { authUsers } from "./profiles";
 import { topics } from "./topics";
@@ -58,5 +58,13 @@ export const userTopicProgress = pgTable(
   (table) => [
     unique("user_topic_progress_user_id_topic_id_key").on(table.userId, table.topicId),
     check("user_topic_progress_mastery_score_check", sql`${table.masteryScore} between 0 and 100`),
+    // P1-G Exit Gate #3 (Refresh Fan-Out Scaling) — nightly scheduler'ın
+    // GLOBAL "hangi kullanıcılar dirty" keşfi için (`SELECT DISTINCT user_id
+    // ... WHERE mastery_calculated_at IS NULL`, user_id eşitliği YOK) —
+    // mevcut `(user_id, topic_id)` unique index'i bu şekle uymaz (yalnızca
+    // correlated per-user sorgular için yeterliydi).
+    index("user_topic_progress_dirty_idx")
+      .on(table.userId)
+      .where(sql`${table.masteryCalculatedAt} is null`),
   ],
 );

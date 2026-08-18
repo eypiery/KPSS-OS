@@ -805,17 +805,25 @@ export async function closeSingleDay(ownerId: string, closingDate: string): Prom
  * `stepSnapshot`'ın aksine bu 3 adımın `closingDate`'e değil `today`'e
  * bağlı olması nedeniyle günü tekrarlamanın hiçbir anlamı yoktur.
  *
- * Çağıran (route/`runFullNightlyClosing`) bu fonksiyonu backlog'tan
- * BAĞIMSIZ, `getActiveUserIds()`'in döndürdüğü TÜM kullanıcılar için
- * çağırmalıdır — programı bitmiş (artık pending closeSingleDay work item'ı
- * kalmamış) bir kullanıcı da refresh almaya devam etmelidir (audit
- * bulgusu — orijinal tek-kullanıcı cron bunu backlog'tan bağımsız her gece
- * koşulsuz yapıyordu).
+ * Çağıran (`processRefreshCandidates`/`runFullNightlyClosing`) bu
+ * fonksiyonu backlog'tan BAĞIMSIZ, bounded/fair scheduler'ın seçtiği
+ * kullanıcılar için çağırır — programı bitmiş (artık pending closeSingleDay
+ * work item'ı kalmamış) bir kullanıcı da refresh almaya devam etmelidir
+ * (audit bulgusu — orijinal tek-kullanıcı cron bunu backlog'tan bağımsız
+ * her gece koşulsuz yapıyordu).
+ *
+ * P1-G Exit Gate #3 — dönüş tipine `refreshDate` eklendi: bu, fonksiyonun
+ * EN BAŞINDA okuduğu `app_today()` değeridir. Çağıran, başarı işaretini
+ * (`settings.last_refresh_date`) YAZARKEN kendi ayrı bir `app_today()`
+ * çağrısı YAPMAMALI — hesaplama D gününe aitken, yazım anında Europe/
+ * Istanbul gece yarısı geçmişse (`app_today()` artık D+1) success marker'ın
+ * yanlışlıkla D+1 olarak damgalanması riskini yapısal olarak eler (final
+ * audit "Date-Boundary Preflight").
  */
 export async function refreshUserState(
   ownerId: string,
   hooks?: StepMasteryHooks,
-): Promise<{ ok: boolean }> {
+): Promise<{ ok: boolean; refreshDate: string }> {
   const today = await getAppTodayStr();
   const isoWeek = getIsoWeekString(new Date(`${today}T00:00:00Z`));
   const subjectNameById = await getSubjectNameMap();
@@ -843,7 +851,7 @@ export async function refreshUserState(
     ),
   );
 
-  return { ok: masteryResult.ok && srDebtOk && insightsOk };
+  return { ok: masteryResult.ok && srDebtOk && insightsOk, refreshDate: today };
 }
 
 /**
@@ -921,15 +929,168 @@ export async function processWorkItems(
 }
 
 /**
- * P1-G — refresh için "aktif kullanıcı" SSoT'si: `settings.user_id`
- * (unique, provisioning sırasında eager yaratılır). `profiles` KULLANILMAZ
- * — signup trigger'ı (`handle_new_user`, migration 0022) email-confirm
- * ÖNCESİNDE bile bir `profiles` satırı oluşturabilir; `settings` yalnızca
- * gerçekten provizyon tamamlanmış (confirmed) kullanıcıyı temsil eder.
+ * P1-G Exit Gate #3 — "Refresh Fan-Out Scaling". İki turluk read-only
+ * design/correction audit'in sonucu (bkz. memory). Eski `getActiveUserIds()`
+ * (`SELECT DISTINCT user_id FROM settings`, WHERE/LIMIT/ORDER YOK) N
+ * arttıkça `maxDuration=60`'ı aşma riski taşıyordu (Phase1_Multiuser_
+ * Migration_Plan.md Risk Register R3 — zaten "Orta, gecikme değil veri
+ * kaybı" olarak kabul edilmiş bir risk) VE fairness'i olmayan bir sırayla
+ * (Postgres'in DISTINCT için seçtiği index-scan sırası) çalışıyordu — bir
+ * gün bounded hale getirilirse starvation üretirdi.
+ *
+ * Eligibility (WHERE — audit "Dirty User Must Be Eligible Same Day"):
+ *   mastery_dirty (user_topic_progress.mastery_calculated_at IS NULL)
+ *   OR sr_due (sr_items.status='aktif' AND next_review_date < app_today() —
+ *     STRICT `<`, `stepSrDebtBuffer`/R4 ile birebir aynı operatör)
+ *   OR daily_floor_due (last_refresh_date IS NULL OR < app_today())
+ * Dirty/due, günlük floor'dan BAĞIMSIZDIR — bugün başarıyla refresh edilmiş
+ * bir kullanıcı AYNI GÜN yeniden dirty olursa yine eligible'dır.
+ *
+ * Priority (reserved quota — audit "Priority-vs-Floor Starvation"):
+ *   `priority_selected` (mastery_dirty OR sr_due) EN FAZLA `priorityLimit`
+ *   satır alır — M kronik-dirty/failing kullanıcı `totalLimit`'i (hatta
+ *   `priorityLimit`'i) aşsa bile, `remaining` (TÜM eligible − priority_
+ *   selected, yalnız floor-only DEĞİL) HER ZAMAN en az `totalLimit −
+ *   priorityLimit` kapasite alır — floor-only kullanıcıların sonsuza kadar
+ *   aç kalması matematiksel olarak İMKANSIZ hale gelir.
+ *
+ * Fairness: `last_refresh_attempt_at ASC NULLS FIRST, user_id ASC` — HER
+ * seçim sonrası (başarı/başarısızlık FARK ETMEKSİZİN) ilerler, bu yüzden
+ * kronik-failing bir kullanıcı bir kez attempt edildikten sonra rotasyonun
+ * arkasına geçer (bkz. `markRefreshAttempt`) — ayrı bir backoff/attempt-
+ * count kolonu gerekmez (final audit "Failure Retry Without Backoff Column").
+ *
+ * Tek CTE, tek round-trip — N+1 YOK.
  */
-export async function getActiveUserIds(): Promise<string[]> {
-  const rows = await db.selectDistinct({ userId: settings.userId }).from(settings);
+export type RefreshCandidateLimits = { priorityLimit: number; totalLimit: number };
+
+export async function getRefreshCandidates(limits: RefreshCandidateLimits): Promise<string[]> {
+  const rows = await db.execute<{ userId: string }>(sql`
+    with priority as (
+      select user_id from user_topic_progress where mastery_calculated_at is null
+      union
+      select user_id from sr_items where status = 'aktif' and next_review_date < app_today()
+    ),
+    priority_selected as (
+      select s.user_id, s.last_refresh_attempt_at
+      from settings s
+      join priority p on p.user_id = s.user_id
+      order by s.last_refresh_attempt_at asc nulls first, s.user_id asc
+      -- LEAST(priorityLimit, totalLimit): self-defending kontrat — çağıran
+      -- priorityLimit > totalLimit geçse bile (ör. testlerde priority
+      -- havuzunu bilerek geniş tutmak için) tek başına toplam sonucu
+      -- totalLimit'in üzerine çıkaramaz (final implementation turu, canlı
+      -- test'te yakalanan gerçek bug — bkz. final rapor).
+      limit least(${limits.priorityLimit}::int, ${limits.totalLimit}::int)
+    ),
+    remaining as (
+      select s.user_id
+      from settings s
+      where s.user_id not in (select user_id from priority_selected)
+        and (
+          exists (select 1 from priority p2 where p2.user_id = s.user_id)
+          or s.last_refresh_date is null
+          or s.last_refresh_date < app_today()
+        )
+      order by s.last_refresh_attempt_at asc nulls first, s.user_id asc
+      limit greatest(${limits.totalLimit} - (select count(*)::int from priority_selected), 0)
+    )
+    select user_id as "userId" from priority_selected
+    union all
+    select user_id as "userId" from remaining
+  `);
   return rows.map((r) => r.userId);
+}
+
+/**
+ * Seçim SONRASI, `refreshUserState` BAŞLAMADAN ÖNCE, kendi ayrı/durable
+ * statement'ı olarak yazılır (final audit "Attempt Write") — `refreshUserState`
+ * sürerken process çökerse (serverless timeout) bu satır zaten commit
+ * edilmiş olur: kullanıcı fairness rotasyonunda arkaya geçer (tekrar
+ * tekelleşemez) ama `last_refresh_date` ilerlemediğinden eligible kalır —
+ * kasıtlı, veri kaybı değil sınırlı gecikme (Risk Register R3 ile tutarlı).
+ */
+export async function markRefreshAttempt(userId: string): Promise<void> {
+  await db.execute(sql`update settings set last_refresh_attempt_at = now() where user_id = ${userId}`);
+}
+
+/**
+ * YALNIZCA `refreshUserState(...).ok === true` olduğunda çağrılır — `date`,
+ * `refreshUserState`'in KENDİ döndürdüğü `refreshDate`'dir (route/cron'un
+ * ayrı bir `app_today()` çağrısı DEĞİL — final audit "Date-Boundary
+ * Preflight"). Failure yolunda bu fonksiyona HİÇ çağrı yapılmaz — başarı
+ * state'i bir failure tarafından asla silinmez/gerilemez (write-path
+ * izolasyonuyla kanıtlanır, CAS gerekmez — final audit "Concurrent
+ * Invocation Safety").
+ */
+export async function markRefreshSuccess(userId: string, date: string): Promise<void> {
+  await db.execute(sql`update settings set last_refresh_date = ${date} where user_id = ${userId}`);
+}
+
+/** Operasyonel ayar sabitleri — correctness'a bağlı DEĞİL (bkz. `TOTAL_BATCH_LIMIT` emsali). Canlı, non-destructive mikro-benchmark'tan (disposable Auth users, final audit "Benchmark Preflight" — clean/mastery-dirty/SR-due p50 1.2-1.9sn, p95 1.9sn, n=6) türetildi; muhafazakâr başlangıç, canlı trafikten gözlemlenip ayarlanmalı. */
+export const REFRESH_BATCH_LIMIT = 25;
+/** `REFRESH_BATCH_LIMIT`'in küçük bir alt kümesi (< toplam) — reserved quota, floor-only kullanıcıların starvation'ını YAPISAL olarak imkânsız kılar (final audit "Priority-vs-Floor Starvation"). */
+export const REFRESH_PRIORITY_LIMIT = 15;
+/**
+ * `vitest.config.ts`'in kendi yorumunda zaten belgelenen gözlemlenen en
+ * kötü tekil round-trip sıçraması (~15sn) + güvenlik payı — `maxDuration=60`
+ * saniyenin TAMAMI tüketilmez (final audit "Time Budget"). Route'un EN
+ * BAŞINDAN (`routeStartMs`) itibaren ölçülür, refresh loop'unun kendi
+ * başlangıcından DEĞİL — close-backlog işleminin (workItems) ne kadar
+ * bütçe tükettiği otomatik olarak hesaba katılır.
+ */
+export const REFRESH_SOFT_DEADLINE_MS = 45_000;
+
+export type RefreshBatchResult = { attempted: number; succeeded: number; failed: number; skippedDeadline: number };
+
+/** Yalnızca testler için — `processWorkItems`'ın `closeFn` enjeksiyonuyla aynı desen. Production'da `route.ts` HİÇBİRİNİ geçmez, gerçek sabitler kullanılır. */
+export type ProcessRefreshCandidatesOptions = {
+  limits?: RefreshCandidateLimits;
+  softDeadlineMs?: number;
+  hooks?: StepMasteryHooks;
+};
+
+/**
+ * P1-G Exit Gate #3 — route'un çağırdığı TEK giriş noktası; route SQL
+ * içermez (audit "Implementation Structure"). Soft-deadline kontrolü HER
+ * YENİ kullanıcıya başlamadan ÖNCE yapılır — aşılmışsa o kullanıcının
+ * (ve varsa geri kalanların) `attempt_at`'ına HİÇ DOKUNULMAZ (final audit
+ * "Selected But Not Attempted" — bir sonraki invocation'da hâlâ en eski/
+ * en öncelikli aday olarak kalırlar).
+ */
+export async function processRefreshCandidates(
+  routeStartMs: number,
+  options?: ProcessRefreshCandidatesOptions,
+): Promise<RefreshBatchResult> {
+  const limits = options?.limits ?? { priorityLimit: REFRESH_PRIORITY_LIMIT, totalLimit: REFRESH_BATCH_LIMIT };
+  const softDeadlineMs = options?.softDeadlineMs ?? REFRESH_SOFT_DEADLINE_MS;
+
+  const candidates = await getRefreshCandidates(limits);
+
+  let attempted = 0;
+  let succeeded = 0;
+  let failed = 0;
+  let skippedDeadline = 0;
+
+  for (const userId of candidates) {
+    if (Date.now() - routeStartMs >= softDeadlineMs) {
+      skippedDeadline++;
+      continue;
+    }
+
+    await markRefreshAttempt(userId);
+    attempted++;
+
+    const { ok, refreshDate } = await refreshUserState(userId, options?.hooks);
+    if (ok) {
+      await markRefreshSuccess(userId, refreshDate);
+      succeeded++;
+    } else {
+      failed++;
+    }
+  }
+
+  return { attempted, succeeded, failed, skippedDeadline };
 }
 
 /**

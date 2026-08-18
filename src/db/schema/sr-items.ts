@@ -54,5 +54,17 @@ export const srItems = pgTable(
     index("sr_items_user_next_review_idx")
       .on(table.userId, table.nextReviewDate)
       .where(sql`${table.status} = 'aktif'`),
+    // P1-G Exit Gate #3 (Refresh Fan-Out Scaling) — nightly scheduler'ın
+    // GLOBAL "hangi kullanıcılar SR-due" keşfi için (`SELECT DISTINCT
+    // user_id ... WHERE status='aktif' AND next_review_date < app_today()`,
+    // user_id eşitliği YOK). Yukarıdaki `sr_items_user_next_review_idx`
+    // (user_id leading) bu şekle uymaz — next_review_date LEADING olması,
+    // yalnızca gerçekten vadesi geçmiş satırları ziyaret eden bir range scan
+    // sağlar (B-tree leading-column semantics). Mevcut correlated per-user
+    // sorgular (stepSrDebtBuffer/R4) yukarıdaki index'i kullanmaya devam
+    // eder — İKİSİ de gerekli, birbirinin yerine geçmez.
+    index("sr_items_due_date_idx")
+      .on(table.nextReviewDate, table.userId)
+      .where(sql`${table.status} = 'aktif'`),
   ],
 );

@@ -1,11 +1,10 @@
 import { NextResponse } from "next/server";
 import { env } from "@/lib/env";
 import {
-  getActiveUserIds,
   getPendingWorkItems,
   PER_USER_CATCHUP_LIMIT,
+  processRefreshCandidates,
   processWorkItems,
-  refreshUserState,
 } from "@/application/cron";
 
 /**
@@ -15,13 +14,23 @@ import {
  *
  * P1-G — çok-kullanıcılı, bounded/fair invocation. `env.OWNER_USER_ID`'in
  * TEK ÇAĞRISI kaldırıldı (RT2-07'nin "user_id her zaman açıkça verilir"
- * ilkesi artık `getPendingWorkItems`/`getActiveUserIds`'ten gelen gerçek
+ * ilkesi artık `getPendingWorkItems`/`getRefreshCandidates`'ten gelen gerçek
  * kullanıcı kimlikleriyle karşılanıyor — `env.OWNER_USER_ID` hâlâ seed
  * script'leri için `lib/env.ts`'te zorunlu, ama bu route artık onu
  * KULLANMIYOR, bkz. P1-G final rapor "Exact Commit").
  *
+ * P1-G Exit Gate #3 — eski koşulsuz/sınırsız `getActiveUserIds()` refresh
+ * döngüsü kaldırıldı (`processRefreshCandidates` yerine geçti, bkz.
+ * cron.ts). Route artık iki bounded/fair akışı SIRALI çalıştırır: önce
+ * close-backlog (`processWorkItems`), sonra refresh (`processRefreshCandidates`)
+ * — `routeStartMs` her ikisinin PAYLAŞTIĞI tek referans noktasıdır, close
+ * fazının ne kadar bütçe tükettiği refresh'in soft-deadline kontrolüne
+ * otomatik yansır (final audit "Time Budget" — "Soft deadline route
+ * başlangıcından itibaren ölçülmeli, refresh loop başlangıcından değil").
+ *
  * `maxDuration`: `TOTAL_BATCH_LIMIT` bu bütçeye göre muhafazakâr seçilmiştir
  * (bkz. cron.ts `getPendingWorkItems` yorumu + final rapor "Batch Limit").
+ * `REFRESH_SOFT_DEADLINE_MS` (cron.ts) aynı 60sn'lik bütçeyi paylaşır.
  */
 export const maxDuration = 60;
 
@@ -47,18 +56,15 @@ export const maxDuration = 60;
 const TOTAL_BATCH_LIMIT = 10;
 
 export async function GET(request: Request) {
+  const routeStartMs = Date.now();
   const authHeader = request.headers.get("authorization");
   if (authHeader !== `Bearer ${env.CRON_SECRET}`) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
   let workItems: Awaited<ReturnType<typeof getPendingWorkItems>>;
-  let activeUserIds: string[];
   try {
-    [workItems, activeUserIds] = await Promise.all([
-      getPendingWorkItems(PER_USER_CATCHUP_LIMIT, TOTAL_BATCH_LIMIT),
-      getActiveUserIds(),
-    ]);
+    workItems = await getPendingWorkItems(PER_USER_CATCHUP_LIMIT, TOTAL_BATCH_LIMIT);
   } catch (err) {
     console.error("[cron:nightly] orchestration setup başarısız:", err);
     return NextResponse.json({ error: "Setup failed" }, { status: 500 });
@@ -69,17 +75,14 @@ export async function GET(request: Request) {
   // yorumu, cron.ts) — DİĞER kullanıcılar etkilenmeden işlenmeye devam eder.
   const { closed, failed, skippedDependency } = await processWorkItems(workItems);
 
-  let refreshed = 0;
-  let refreshFailed = 0;
-  for (const userId of activeUserIds) {
-    const { ok } = await refreshUserState(userId);
-    if (ok) refreshed++;
-    else refreshFailed++;
-  }
+  // P1-G Exit Gate #3 — bounded/fair, `routeStartMs`'e göre soft-deadline
+  // korumalı refresh (bkz. cron.ts `processRefreshCandidates`).
+  const { attempted, succeeded, failed: refreshFailed, skippedDeadline } =
+    await processRefreshCandidates(routeStartMs);
 
   const selected = workItems.length;
   const status =
-    selected === 0 && activeUserIds.length === 0
+    selected === 0 && attempted === 0
       ? "empty"
       : failed > 0 || refreshFailed > 0
         ? "partial"
@@ -91,7 +94,9 @@ export async function GET(request: Request) {
     closed,
     failed,
     skippedDependency,
-    refreshed,
+    refreshAttempted: attempted,
+    refreshed: succeeded,
     refreshFailed,
+    refreshSkippedDeadline: skippedDeadline,
   });
 }
