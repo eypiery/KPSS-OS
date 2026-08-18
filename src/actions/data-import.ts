@@ -5,6 +5,7 @@ import { getAuthenticatedUser } from "@/lib/supabase/server";
 import { withRlsDb } from "@/db/rls-client";
 import { importDataJsonCore, importSchema, type LegacyExportedData } from "@/application/data-import";
 import type { ActionResult } from "./study-sessions";
+import { toSafeError } from "@/application/safe-error";
 
 async function getAuthenticatedUserId(): Promise<string> {
   const user = await getAuthenticatedUser();
@@ -21,7 +22,14 @@ async function getAuthenticatedUserId(): Promise<string> {
 export async function importDataJson(input: unknown): Promise<ActionResult<null>> {
   const parsed = importSchema.safeParse(input);
   if (!parsed.success) {
-    return { ok: false, error: "Geçersiz JSON yapısı." };
+    // C-04/C-08 — sınır aşımı mesajları (`boundedRows`, ör. "İçe aktarım çok
+    // büyük: görevler en fazla 20000 satır içerebilir.") kullanıcı için
+    // GERÇEKTEN yararlı ve tamamen uygulama tarafından yazılmıştır; jenerik
+    // "Geçersiz JSON yapısı." bunu gizliyordu. `too_big` dışındaki şema
+    // hataları (beklenmeyen/bozuk yapı) jenerik kalır — Zod'un yol/tip
+    // ayrıntıları girdi şeklini açığa çıkarabilir.
+    const tooBig = parsed.error.issues.find((issue) => issue.code === "too_big");
+    return { ok: false, error: tooBig?.message ?? "Geçersiz JSON yapısı." };
   }
 
   try {
@@ -31,6 +39,6 @@ export async function importDataJson(input: unknown): Promise<ActionResult<null>
     revalidatePath("/", "layout");
     return { ok: true, data: null };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : "İçe aktarım başarısız." };
+    return { ok: false, error: toSafeError(err, "İçe aktarım başarısız.", "importDataJson") };
   }
 }

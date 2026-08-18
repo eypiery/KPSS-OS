@@ -1,4 +1,4 @@
-import { eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { RlsTx } from "@/db/rls-client";
 import {
@@ -30,23 +30,80 @@ import { resnapshotDay, type ResnapshotDayHooks } from "./daily-metrics";
  * bulunur, `deriveLegacyUserTopicProgress` için okunur) ama ASLA insert
  * edilmez — global kataloğun üzerine hiçbir zaman yazılmaz.
  */
+/**
+ * Red Team Wave 2 — C-04 (BOUND-01). İçe aktarım dizilerinin üst sınırları.
+ *
+ * TÜREV TABANI (uydurma değil — canlı/seed ölçümleri, 2026-08-18):
+ *   - canonical program (`db/seed/master-program-v3.json`): 82 gün, 399 görev
+ *   - canlı sahip hesabı: 82 program günü, 580 görev (devir dahil),
+ *     gözlenen en yüksek gün başına görev = 20
+ *   - global katalog: 104 konu, 6 ders
+ *   - `settings`: `unique(user_id)` → kullanıcı başına TAM 1 satır
+ *
+ * ÖLÇEKLEME: program ufkuna 10× hareket payı (82 → ~1000 gün ≈ 2,7 yıl)
+ * verilir; gün-bazlı tablolar buna gün başına gözlenen en yüksek hacimle
+ * çarpılır. Bu değerler gerçekçi bir yedeği ASLA reddetmeyecek kadar
+ * yüksek, tek bir transaction'ı patolojik hale getirmeyecek kadar
+ * düşüktür. Pratikte ilk bağlayıcı kısıt zaten Next.js Server Action
+ * gövde limitidir (varsayılan ~1 MB) — bu sabitler onun ARKASINDAKİ
+ * açık, belgelenmiş ikinci savunma hattıdır.
+ */
+const IMPORT_HORIZON_DAYS = 1_000;
+const MAX_TASKS_PER_DAY = 20;
+
+export const MAX_IMPORT_SETTINGS = 1;
+export const MAX_IMPORT_PROGRAM_DAYS = IMPORT_HORIZON_DAYS;
+/** Katalog bugün 104 konu; `unique(user_id, topic_id)` zaten tekilliği garanti eder — 10× katalog büyüme payı. */
+export const MAX_IMPORT_PROGRESS_ROWS = 1_000;
+export const MAX_IMPORT_TASKS = IMPORT_HORIZON_DAYS * MAX_TASKS_PER_DAY;
+export const MAX_IMPORT_SESSIONS = IMPORT_HORIZON_DAYS * MAX_TASKS_PER_DAY;
+export const MAX_IMPORT_WRONG_ANSWERS = IMPORT_HORIZON_DAYS * MAX_TASKS_PER_DAY;
+/** ≤ (yanlış başına 1) + (konu başına 1) + tekrar açılan lapse maddeleri. */
+export const MAX_IMPORT_SR_ITEMS = 25_000;
+/** SR merdiveni 5 basamak (1/3/7/14/30) → 10.000 tam gözden geçirilmiş madde. */
+export const MAX_IMPORT_SR_REVIEWS = 50_000;
+export const MAX_IMPORT_EXAMS = 1_000;
+/** 6 ders × deneme sayısı. */
+export const MAX_IMPORT_EXAM_SUBJECT_RESULTS = MAX_IMPORT_EXAMS * 6;
+/** Deneme başına gerçekçi konu kırılımı bir avuçtur; 20× hareket payı. */
+export const MAX_IMPORT_EXAM_TOPIC_RESULTS = 20_000;
+export const MAX_IMPORT_INSIGHTS = 20_000;
+/** Gün başına tam 1 snapshot. */
+export const MAX_IMPORT_DAILY_METRICS = IMPORT_HORIZON_DAYS;
+/**
+ * `resnapshotDay` importta SIRAYLA (advisory lock + streak zinciri) çalışan
+ * TEK O(n) döngüsüdür — bu yüzden dizi uzunluğundan BAĞIMSIZ olarak ayrıca
+ * DISTINCT tarih sayısı üzerinden sınırlanır.
+ */
+export const MAX_IMPORT_RESNAPSHOT_DATES = IMPORT_HORIZON_DAYS;
+/**
+ * Toplam satır tavanı — her tablo kendi sınırının altında kalsa bile
+ * toplam işin sınırlı olmasını garanti eden tek, kaba guard.
+ */
+export const MAX_IMPORT_TOTAL_ROWS = 100_000;
+
+const boundedRows = (max: number, label: string) =>
+  z
+    .array(z.record(z.string(), z.unknown()))
+    .max(max, `İçe aktarım çok büyük: ${label} en fazla ${max} satır içerebilir.`);
+
 export const importSchema = z.object({
   version: z.number().optional(),
-  settings: z.array(z.record(z.string(), z.unknown())),
-  subjects: z.array(z.record(z.string(), z.unknown())).optional(),
-  topics: z.array(z.record(z.string(), z.unknown())).optional(),
-  userTopicProgress: z.array(z.record(z.string(), z.unknown())).optional(),
-  programDays: z.array(z.record(z.string(), z.unknown())),
-  tasks: z.array(z.record(z.string(), z.unknown())),
-  studySessions: z.array(z.record(z.string(), z.unknown())),
-  exams: z.array(z.record(z.string(), z.unknown())),
-  examSubjectResults: z.array(z.record(z.string(), z.unknown())),
-  examTopicResults: z.array(z.record(z.string(), z.unknown())),
-  wrongAnswers: z.array(z.record(z.string(), z.unknown())),
-  srItems: z.array(z.record(z.string(), z.unknown())),
-  srReviews: z.array(z.record(z.string(), z.unknown())),
-  insights: z.array(z.record(z.string(), z.unknown())),
-  dailyMetrics: z.array(z.record(z.string(), z.unknown())),
+  settings: boundedRows(MAX_IMPORT_SETTINGS, "ayarlar"),
+  subjects: boundedRows(100, "dersler").optional(),
+  topics: boundedRows(MAX_IMPORT_PROGRESS_ROWS, "konular").optional(),
+  userTopicProgress: boundedRows(MAX_IMPORT_PROGRESS_ROWS, "konu ilerlemesi").optional(),
+  programDays: boundedRows(MAX_IMPORT_PROGRAM_DAYS, "program günleri"),
+  tasks: boundedRows(MAX_IMPORT_TASKS, "görevler"),
+  studySessions: boundedRows(MAX_IMPORT_SESSIONS, "çalışma kayıtları"),
+  exams: boundedRows(MAX_IMPORT_EXAMS, "denemeler"),
+  examSubjectResults: boundedRows(MAX_IMPORT_EXAM_SUBJECT_RESULTS, "deneme ders sonuçları"),
+  examTopicResults: boundedRows(MAX_IMPORT_EXAM_TOPIC_RESULTS, "deneme konu sonuçları"),
+  wrongAnswers: boundedRows(MAX_IMPORT_WRONG_ANSWERS, "yanlışlar"),
+  srItems: boundedRows(MAX_IMPORT_SR_ITEMS, "tekrar maddeleri"),
+  srReviews: boundedRows(MAX_IMPORT_SR_REVIEWS, "tekrar kayıtları"),
+  insights: boundedRows(MAX_IMPORT_INSIGHTS, "içgörüler"),
+  dailyMetrics: boundedRows(MAX_IMPORT_DAILY_METRICS, "günlük metrikler"),
 });
 
 /**
@@ -137,6 +194,42 @@ export async function importDataJsonCore(
   /** Yalnızca testler için — diğer `resnapshotDay` çağıranlarıyla AYNI enjeksiyon deseni. Production'da hiç geçilmez. */
   resnapshotHooks?: ResnapshotDayHooks,
 ): Promise<void> {
+  // C-04 (BOUND-01) — toplam iş tavanı. Her dizi kendi `.max()`ının altında
+  // olsa bile toplamın sınırlı kalmasını garanti eder. Şema doğrulaması
+  // adapter'da (`actions/data-import.ts`) çalışır; burası çekirdeğin KENDİ
+  // savunmasıdır — çekirdek ileride başka bir çağıran tarafından
+  // (şemadan geçmeden) kullanılsa bile sınırlar korunur.
+  const totalRows =
+    data.settings.length +
+    (data.userTopicProgress?.length ?? 0) +
+    (data.topics?.length ?? 0) +
+    data.programDays.length +
+    data.tasks.length +
+    data.studySessions.length +
+    data.exams.length +
+    data.examSubjectResults.length +
+    data.examTopicResults.length +
+    data.wrongAnswers.length +
+    data.srItems.length +
+    data.srReviews.length +
+    data.insights.length +
+    data.dailyMetrics.length;
+  if (totalRows > MAX_IMPORT_TOTAL_ROWS) {
+    throw new Error(
+      `İçe aktarım çok büyük: toplam ${totalRows} satır, üst sınır ${MAX_IMPORT_TOTAL_ROWS}. Senkron içe aktarım bu boyutu desteklemiyor.`,
+    );
+  }
+
+  // `resnapshotDay` importta SIRAYLA çalışan tek O(n) döngüsüdür (aşağıya
+  // bkz.) — dizi uzunluğundan bağımsız olarak DISTINCT tarih sayısıyla
+  // sınırlanır.
+  const affectedDates = [...new Set(data.studySessions.map((s) => s.date as string))].sort();
+  if (affectedDates.length > MAX_IMPORT_RESNAPSHOT_DATES) {
+    throw new Error(
+      `İçe aktarım çok büyük: ${affectedDates.length} farklı çalışma günü, üst sınır ${MAX_IMPORT_RESNAPSHOT_DATES}.`,
+    );
+  }
+
   const empty = await isAccountEmpty(tx, userId);
   if (!empty) {
     throw new Error(
@@ -156,13 +249,21 @@ export async function importDataJsonCore(
     const tasksWithoutSelfRef = withOwner(data.tasks).map((t) => ({ ...t, carriedFromTaskId: null }));
     await tx.insert(tasks).values(tasksWithoutSelfRef);
 
-    for (const original of data.tasks) {
-      if (original.carriedFromTaskId) {
-        await tx
-          .update(tasks)
-          .set({ carriedFromTaskId: original.carriedFromTaskId as string })
-          .where(eq(tasks.id, original.id as string));
-      }
+    // C-04: eskiden görev BAŞINA bir UPDATE round-trip'i vardı ve WHERE
+    // yalnızca `tasks.id` ile eşleşiyordu (sahiplik SADECE RLS'e bırakılmıştı).
+    // Artık tek bir batch statement + AÇIK `user_id` predikatı.
+    const carried = data.tasks.filter((t) => t.carriedFromTaskId);
+    if (carried.length > 0) {
+      const pairs = sql.join(
+        carried.map((t) => sql`(${t.id as string}::uuid, ${t.carriedFromTaskId as string}::uuid)`),
+        sql`, `,
+      );
+      await tx.execute(sql`
+        update tasks as t
+        set carried_from_task_id = v.carried
+        from (values ${pairs}) as v(id, carried)
+        where t.id = v.id and t.user_id = ${userId}
+      `);
     }
   }
 
@@ -185,10 +286,13 @@ export async function importDataJsonCore(
     // otomatik TAZE bir "yanlis" sr_items satırı açtı. Bunlar, birazdan
     // eklenecek gerçek dışa-aktarılmış sr_items ile `unique(wrong_answer_
     // id)` kısıtında çakışır; sadakat için önce silinir.
+    // C-04: eskiden yanlış BAŞINA bir DELETE round-trip'i vardı ve WHERE
+    // yalnızca `wrong_answer_id` ile eşleşiyordu. Artık tek batch DELETE +
+    // AÇIK `user_id` predikatı.
     const importedWrongAnswerIds = data.wrongAnswers.map((r) => r.id as string);
-    for (const waId of importedWrongAnswerIds) {
-      await tx.delete(srItems).where(eq(srItems.wrongAnswerId, waId));
-    }
+    await tx
+      .delete(srItems)
+      .where(and(eq(srItems.userId, userId), inArray(srItems.wrongAnswerId, importedWrongAnswerIds)));
   }
 
   // P1-B: user_topic_progress — v2'de doğrudan, v1 (legacy) export'ta
@@ -227,10 +331,16 @@ export async function importDataJsonCore(
           masteryCalculatedAt: sql`excluded.mastery_calculated_at`,
         },
       });
+    // C-04 — EN KRİTİK sahiplik düzeltmesi. `topic_id` GLOBAL katalog
+    // kimliğidir (tüm kullanıcılarda ortaktır), bu yüzden tek başına ASLA
+    // yeterli bir predikat değildir: `user_id` olmadan bu DELETE, elevated
+    // (service-role) bir executor altında o konuya ait TÜM kullanıcıların
+    // sr_items satırlarını silerdi. Eskiden bunu yalnızca RLS engelliyordu.
+    // Artık uygulama katmanı da açıkça kısıtlar + tek batch DELETE.
     const importedTopicIds = userTopicProgressRows.map((r) => r.topicId as string);
-    for (const topicId of importedTopicIds) {
-      await tx.delete(srItems).where(eq(srItems.topicId, topicId));
-    }
+    await tx
+      .delete(srItems)
+      .where(and(eq(srItems.userId, userId), inArray(srItems.topicId, importedTopicIds)));
   }
 
   if (data.srItems.length > 0) await tx.insert(srItems).values(withOwner(data.srItems));
@@ -242,14 +352,23 @@ export async function importDataJsonCore(
     // Orijinal sıralama/yarış koşulları tam olarak yeniden üretilemeyeceğinden
     // (bkz. export sorgusundaki `orderBy(reviewedAt)`), dışa aktarılan kesin
     // değerler burada otoriter olarak geri yazılır (sadakat garantisi).
-    for (const wa of data.wrongAnswers) {
-      await tx
-        .update(wrongAnswers)
-        .set({
-          status: wa.status as "acik" | "cozuldu",
-          consecutiveCorrect: wa.consecutiveCorrect as number,
-        })
-        .where(eq(wrongAnswers.id, wa.id as string));
+    // C-04: eskiden yanlış BAŞINA bir UPDATE round-trip'i vardı ve WHERE
+    // yalnızca `wrong_answers.id` ile eşleşiyordu. Artık tek batch statement +
+    // AÇIK `user_id` predikatı.
+    if (data.wrongAnswers.length > 0) {
+      const rows = sql.join(
+        data.wrongAnswers.map(
+          (wa) =>
+            sql`(${wa.id as string}::uuid, ${wa.status as string}::wa_status, ${wa.consecutiveCorrect as number}::smallint)`,
+        ),
+        sql`, `,
+      );
+      await tx.execute(sql`
+        update wrong_answers as w
+        set status = v.status, consecutive_correct = v.consecutive_correct
+        from (values ${rows}) as v(id, status, consecutive_correct)
+        where w.id = v.id and w.user_id = ${userId}
+      `);
     }
   }
 
@@ -271,7 +390,8 @@ export async function importDataJsonCore(
   // veri yok, sadakat korunur. Artan sırada işlenir (advisory-lock sırasını
   // deterministik tutar, `streak` zincirinin bir önceki günün TAZE
   // türetilmiş değerini doğru okumasını sağlar).
-  const affectedDates = [...new Set(data.studySessions.map((s) => s.date as string))].sort();
+  // `affectedDates` fonksiyonun BAŞINDA hesaplanır (C-04 sınır kontrolü
+  // orada yapılır) — burada yeniden türetilmez.
   for (const date of affectedDates) {
     await resnapshotDay(tx, userId, date, resnapshotHooks);
   }
