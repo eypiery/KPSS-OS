@@ -21,16 +21,37 @@ import { dailyMetrics } from "@/db/schema";
  * Gerçek DB bağlantı modülleri (`db/client.ts`, `db/rls-client.ts`,
  * `db/pg-client.ts`) kendi `server-only` işaretlerini korur.
  */
+/** Yalnızca testler için — `cron.ts`'in `StepMasteryHooks`/`processWorkItems` `closeFn` enjeksiyonuyla aynı desen. Production'da her zaman `undefined`. */
+export type ResnapshotDayHooks = { afterLock?: () => Promise<void> };
+
 export async function resnapshotDay(
   tx: RlsTx,
   ownerUserId: string,
   dateInput: string | Date,
+  hooks?: ResnapshotDayHooks,
 ): Promise<void> {
   // `date` sütunları sürücüye göre JS `Date` ya da "YYYY-MM-DD" string olarak
   // gelebilir (postgres.js varsayılan olarak Date döndürür) — burada tek,
   // öngörülebilir bir string biçimine normalize edilir.
   const date =
     dateInput instanceof Date ? dateInput.toISOString().slice(0, 10) : dateInput;
+
+  // P1-G Exit Gate #2 — bu fonksiyon 3 bağımsız yerden (stepSnapshot/cron,
+  // updateStudySessionCore, deleteStudySessionCore — ve artık
+  // createStudySessionCore/data-import) AYNI (userId, date) için eşzamanlı
+  // çağrılabilir. Xact-scope kilit (bu TEK transaction'ı kapsar — her çağıran
+  // kendi transaction'ında bu fonksiyonu bir kez çağırır, closeSingleDay'in
+  // 6-transaction'a yayılan advisory-lock sorunundan FARKLI, burada güvenli).
+  // `resnapshotDay` saf bir "ham veriden yeniden türet" fonksiyonu olduğundan
+  // (final rapor "Snapshot Correctness Proof") kilit veri bütünlüğünü değil,
+  // her iki taraflı sıralamada da FRESH sonucun yazılmasını garanti eder.
+  await tx.execute(
+    sql`select pg_advisory_xact_lock(hashtextextended(${"daily-metrics:" + ownerUserId + ":" + date}, 0))`,
+  );
+
+  // Testler için deterministik race-zorlama noktası — kilit ALINDI, henüz
+  // hiçbir ham veri okunmadı. Production'da `hooks` hiç geçilmez.
+  await hooks?.afterLock?.();
 
   const [dayTotals] = await tx.execute<{
     total_questions: number;

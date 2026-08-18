@@ -383,7 +383,17 @@ describe("auth.users CASCADE — gerçek Admin API deleteUser() entegrasyon kan�
       wrong: 2,
       blank: 0,
     });
-    await db.insert(userTopicProgress).values({ userId: userC, topicId: topic.id, isCompleted: true, masteryScore: 50 });
+    // P1-G Exit Gate #2 — yukarıdaki studySessions INSERT'i artık (0028'in
+    // invalidation trigger'ı sayesinde) bu (user,topic) için zaten bir
+    // user_topic_progress stub satırı yaratmış olabilir; düz insert yerine
+    // upsert (production'daki setTopicCompletedCore ile aynı desen).
+    await db
+      .insert(userTopicProgress)
+      .values({ userId: userC, topicId: topic.id, isCompleted: true, masteryScore: 50 })
+      .onConflictDoUpdate({
+        target: [userTopicProgress.userId, userTopicProgress.topicId],
+        set: { isCompleted: true, masteryScore: 50 },
+      });
     await db.insert(dailyMetrics).values({ userId: userC, date: "2031-06-01", perSubject: {}, streak: 1 });
 
     const [examC] = await db

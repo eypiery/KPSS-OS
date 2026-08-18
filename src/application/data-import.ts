@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { RlsTx } from "@/db/rls-client";
 import {
@@ -17,6 +17,7 @@ import {
   wrongAnswers,
 } from "@/db/schema";
 import type { ExportedData } from "./data-export";
+import { resnapshotDay } from "./daily-metrics";
 
 /**
  * `exportDataJson`'ın ürettiği zarfın gevşek şekil doğrulaması — her alanın
@@ -195,6 +196,15 @@ export async function importDataJsonCore(
   // eklenecek gerçek dışa-aktarılmış sr_items ile `unique(user_id, topic_
   // id) where ref_type='konu' and status='aktif'` kısıtında çakışmaması
   // için önce temizlenir.
+  //
+  // P1-G Exit Gate #2 — YUKARIDAKİ `studySessions`/`srItems` insert'leri
+  // artık (0028'in invalidation trigger'ları sayesinde) BU noktaya
+  // gelmeden önce aynı (user, topic) için zaten bir `user_topic_progress`
+  // stub satırı (dirty, `mastery_calculated_at=NULL`) yaratmış olabilir —
+  // düz `.insert()` bu durumda `unique(user_id, topic_id)` ihlaliyle
+  // patlar. Dışa aktarılan (otoriter) değerler bu stub'ın ÜZERİNE yazılır
+  // (`mastery_input_version`'a DOKUNULMAZ — trigger'ın bıraktığı değer
+  // korunur, import bir "input mutasyonu" değildir).
   const userTopicProgressRows =
     data.userTopicProgress && data.userTopicProgress.length > 0
       ? withOwner(data.userTopicProgress)
@@ -205,7 +215,16 @@ export async function importDataJsonCore(
   if (userTopicProgressRows.length > 0) {
     await tx
       .insert(userTopicProgress)
-      .values(userTopicProgressRows as (typeof userTopicProgress.$inferInsert)[]);
+      .values(userTopicProgressRows as (typeof userTopicProgress.$inferInsert)[])
+      .onConflictDoUpdate({
+        target: [userTopicProgress.userId, userTopicProgress.topicId],
+        set: {
+          isCompleted: sql`excluded.is_completed`,
+          masteryScore: sql`excluded.mastery_score`,
+          masteryComponents: sql`excluded.mastery_components`,
+          masteryCalculatedAt: sql`excluded.mastery_calculated_at`,
+        },
+      });
     const importedTopicIds = userTopicProgressRows.map((r) => r.topicId as string);
     for (const topicId of importedTopicIds) {
       await tx.delete(srItems).where(eq(srItems.topicId, topicId));
@@ -234,4 +253,24 @@ export async function importDataJsonCore(
 
   if (data.insights.length > 0) await tx.insert(insights).values(withOwner(data.insights));
   if (data.dailyMetrics.length > 0) await tx.insert(dailyMetrics).values(withOwner(data.dailyMetrics));
+
+  // P1-G Exit Gate #2 — yukarıdaki ham `dailyMetrics` INSERT'i dışa
+  // aktarılan değerleri OLDUĞU GİBİ geri yazar (sadakat) ama bu değerler
+  // `resnapshotDay`'in canonical türetme mantığından GEÇMEMİŞTİR (final
+  // rapor "Import Snapshot Compatibility") — bu turda `study_sessions`'ın
+  // TEK diğer doğrudan yazarı (create/update/delete dışında). Şimdi, TÜM
+  // ilgili tablolar (özellikle `study_sessions`/`tasks`) zaten aynı
+  // transaction içinde yazıldıktan SONRA, içe aktarılan her study_sessions
+  // tarihi için `resnapshotDay` çağrılır — bu tarihlerdeki `dailyMetrics`
+  // değerini ham import'un ÜZERİNE, güncel canonical türetmeyle YENİDEN
+  // yazar (aynı `ON CONFLICT DO UPDATE`). Yalnızca `dailyMetrics`'te olup
+  // hiç `study_sessions`'ı olmayan tarihler (ör. sıfır-aktiviteli dinlenme
+  // günü snapshot'ı) ham import değerinde KALIR — re-derive edilecek kaynak
+  // veri yok, sadakat korunur. Artan sırada işlenir (advisory-lock sırasını
+  // deterministik tutar, `streak` zincirinin bir önceki günün TAZE
+  // türetilmiş değerini doğru okumasını sağlar).
+  const affectedDates = [...new Set(data.studySessions.map((s) => s.date as string))].sort();
+  for (const date of affectedDates) {
+    await resnapshotDay(tx, userId, date);
+  }
 }

@@ -366,14 +366,20 @@ describe("closeYesterdayIfNeeded — telafi yalnızca hafif adımları çalışt
     const [day] = await db.select({ closedAt: programDays.closedAt }).from(programDays).where(eq(programDays.id, yesterdayDayId));
     expect(day.closedAt).not.toBeNull();
 
-    // Ağır adım (hakimiyet) çalışmadı: user_topic_progress satırı hiç
-    // oluşmadı (P1-B — lazy-create; yalnızca stepMastery veya
-    // setTopicCompletedCore bir satır yazar, ikisi de telafi yolunda değil).
-    const progressRows = await db
-      .select()
+    // Ağır adım (hakimiyet) çalışmadı: `closeYesterdayIfNeeded` (telafi)
+    // `refreshUserState`/`stepMastery`'yi hiç çağırmaz. P1-G Exit Gate #2 —
+    // yukarıdaki `studySessions` INSERT'i artık (0028'in invalidation
+    // trigger'ı sayesinde) KENDİ BAŞINA bir `user_topic_progress` stub
+    // satırı yaratır (dirty, `mastery_calculated_at=NULL`) — bu telafi'nin
+    // DEĞİL, trigger'ın etkisi. Asıl kanıtlanması gereken: bu satır bir
+    // GERÇEK hesaplama DEĞİL, boş bir stub (`mastery_score` varsayılan 0,
+    // `mastery_calculated_at` hâlâ NULL).
+    const [progressRow] = await db
+      .select({ masteryCalculatedAt: userTopicProgress.masteryCalculatedAt, masteryScore: userTopicProgress.masteryScore })
       .from(userTopicProgress)
       .where(and(eq(userTopicProgress.userId, userId), eq(userTopicProgress.topicId, topic.id)));
-    expect(progressRows).toHaveLength(0);
+    expect(progressRow.masteryCalculatedAt).toBeNull();
+    expect(progressRow.masteryScore).toBe(0);
 
     // Zaten kapanmış bir günde tekrar çağrılırsa no-op'tur (ikinci kez devretmez).
     await closeYesterdayIfNeeded(userId);
@@ -838,6 +844,18 @@ describe("setTopicCompletedCore — mastery_calculated_at'a dokunmaz (Faz 7)", (
       wrong: 2,
       blank: 0,
     });
+    // P1-G Exit Gate #2 — bu topic için ÖNCEDEN aktif bir "konu" sr_item'ı
+    // kur: `setTopicCompletedCore`nin isCompleted false→true UPDATE'i
+    // `trg_topic_create_sr`i tetikler, o da (yalnızca aktif bir "konu"
+    // sr_item'ı HENÜZ yoksa) TAZE bir tane açar — 0028'in yeni
+    // invalidation trigger'ı bu TAZE sr_item INSERT'ini gerçek bir mastery
+    // input'u sayıp (doğru şekilde) mastery'yi dirty yapardı. Bu testin
+    // amacı setTopicCompletedCore'un KENDİ UPDATE'ini izole etmek olduğundan,
+    // `trg_topic_create_sr`'nin "not exists" guard'ını burada BİLEREK
+    // önceden dolduruyoruz.
+    await db
+      .insert(srItems)
+      .values({ userId, refType: "konu", topicId: topic.id, currentStep: 1, nextReviewDate: today, status: "aktif" });
     await refreshUserState(userId);
 
     const [before] = await db

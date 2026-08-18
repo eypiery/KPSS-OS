@@ -78,11 +78,20 @@ export async function createStudySessionCore(
       durationMin: data.durationMin ?? null,
       source: data.source ?? null,
     })
-    .returning({ id: studySessions.id });
+    .returning({ id: studySessions.id, date: studySessions.date });
 
   if (data.taskId) {
     await reconcileTaskCompletion(tx, userId, data.taskId);
   }
+
+  // P1-G Exit Gate #2 — önceden yalnızca düzeltme/silme akışı resnapshot
+  // ediyordu (bkz. dosya-üstü yorum); bu, gece yarısı/`app_today()` geçiş
+  // penceresinde cron'un stepSnapshot'ıyla yarışırsa, yeni kaydın günün
+  // `daily_metrics` toplamına hiç girmeden kalıcı olarak eksik kalabildiği
+  // kanıtlanmış bir açıktı (final rapor "Snapshot Stale-Writer Timeline").
+  // `resnapshotDay` kendi per-user/date xact advisory lock'unu alır — bu
+  // artık üçüncü katılımcı (create/update/delete hepsi) aynı protokole dahil.
+  await resnapshotDay(tx, userId, inserted.date);
 
   const [subject] = await tx
     .select({ name: subjects.name })

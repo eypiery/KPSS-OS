@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { check, jsonb, pgTable, smallint, boolean, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+import { bigint, check, jsonb, pgTable, smallint, boolean, timestamp, unique, uuid } from "drizzle-orm/pg-core";
 import { ownerColumns } from "./common";
 import { authUsers } from "./profiles";
 import { topics } from "./topics";
@@ -34,13 +34,26 @@ export const userTopicProgress = pgTable(
     isCompleted: boolean("is_completed").notNull().default(false),
     masteryScore: smallint("mastery_score").notNull().default(0),
     masteryComponents: jsonb("mastery_components"),
-    // P1-G (R9) — yalnızca cron'un stepMastery upsert'i tarafından set edilir;
-    // `updated_at` (setTopicCompletedCore gibi mastery-ilgisiz yazımlarca da
-    // bump edilebiliyor) dirty-detection watermark'ı olarak GÜVENİLİR DEĞİL —
-    // bu izole kolon o karışmayı yapısal olarak imkânsız kılar. NULL = "hiç
-    // hesaplanmadı" (yeni satır veya trg_ss_invalidate_mastery ile geçersiz
-    // kılınmış) — dirty-set sorgusunun kendisi bu semantiği kullanır.
+    // P1-G Exit Gate #2 (concurrency hardening) — bu kolonun rolü ARTIK
+    // yalnızca metadata/observability'dir ("bu başarılı hesaplama hangi DB
+    // anında üretildi"), correctness/dirty-detection watermark'ı DEĞİLDİR
+    // (bkz. `mastery_input_version`'ın dosya-üstü notu — timestamp
+    // karşılaştırması iki farklı transaction'ın saatini karşılaştırmak
+    // zorunda kaldığından tek başına kanıtlanamaz bir garantiydi). NULL =
+    // "dirty" (hiç hesaplanmadı veya bir input mutation'ı geçersiz kıldı) —
+    // dirty-set sorgusu artık YALNIZCA bu NULL/NOT-NULL durumuna bakar.
     masteryCalculatedAt: timestamp("mastery_calculated_at", { withTimezone: true }),
+    // P1-G Exit Gate #2 — mastery hesaplamasını etkileyen INPUT state'in kaç
+    // kez değiştiğinin monoton sayacı (compute-generation DEĞİL). Yalnızca
+    // input-invalidation trigger'ları (study_sessions/sr_items INSERT/UPDATE/
+    // DELETE, `invalidate_topic_mastery()`) artırır; mastery writer'ın
+    // KENDİSİ ASLA artırmaz. Optimistic-concurrency (CAS) versiyonu: mastery
+    // writer `WHERE mastery_input_version = <okunan değer>` ile yazar — arada
+    // bir invalidation olduysa (NULL→NULL dahil, çünkü versiyon her zaman
+    // artar) stale yazım 0-satır olur. Value-based CAS'in (yalnız
+    // `mastery_calculated_at`'a dayanan) NULL→NULL ayırt edememe açığını
+    // kapatır — bkz. final rapor "NULL-to-NULL CAS Gap".
+    masteryInputVersion: bigint("mastery_input_version", { mode: "number" }).notNull().default(0),
   },
   (table) => [
     unique("user_topic_progress_user_id_topic_id_key").on(table.userId, table.topicId),

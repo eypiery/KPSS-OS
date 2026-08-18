@@ -78,7 +78,17 @@ describe("deleteAccountCore — gerçek üretim silme mekaniği", () => {
       wrong: 2,
       blank: 0,
     });
-    await db.insert(userTopicProgress).values({ userId: userA, topicId: topic.id, isCompleted: true, masteryScore: 50 });
+    // P1-G Exit Gate #2 — yukarıdaki studySessions INSERT'i artık (0028'in
+    // invalidation trigger'ı sayesinde) bu (user,topic) için zaten bir
+    // user_topic_progress stub satırı yaratmış olabilir; düz insert yerine
+    // upsert.
+    await db
+      .insert(userTopicProgress)
+      .values({ userId: userA, topicId: topic.id, isCompleted: true, masteryScore: 50 })
+      .onConflictDoUpdate({
+        target: [userTopicProgress.userId, userTopicProgress.topicId],
+        set: { isCompleted: true, masteryScore: 50 },
+      });
 
     await db.insert(settings).values({ userId: userB, targetNetTotal: "80.00", targetNets: {} });
     const [dayB] = await db

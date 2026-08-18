@@ -244,73 +244,55 @@ async function computeLast50AccuracyBatch(
   return result;
 }
 
+/** `getDirtyTopicIds`'in döndürdüğü, her dirty konu için CAS yazımına yetecek gözlem. */
+type DirtyTopicCandidate = { rowExists: boolean; observedVersion: number | null };
+
 /**
- * P1-G (R9) — "dirty topic" tespiti: `topics` kataloğunun TAMAMI yerine
- * yalnızca gerçekten mastery-girdisi DEĞİŞMİŞ konuların id'lerini döndürür.
- * Dirty semantics (P1-G correctness audit'te kanıtlandı):
- *   A) `user_topic_progress` satırı yok ama mastery girdisi (study_sessions
- *      veya aktif "konu" sr_items) varsa → dirty (hiç hesaplanmamış).
- *   B) satır var ama `mastery_calculated_at IS NULL` → dirty (hiç
- *      hesaplanmamış YA DA `trg_ss_invalidate_mastery` ile geçersiz
- *      kılınmış — study_sessions silme boşluğu, migration 0025).
- *   C) `study_sessions.updated_at > mastery_calculated_at` → dirty.
- *   D) "konu" `sr_items.updated_at > mastery_calculated_at` → dirty.
- *      Status'ten BAĞIMSIZ (aktif→kalici/donduruldu geçişi de mastery
- *      girdisini değiştirir — audit'in "KRİTİK SR DETAYI" bulgusu). Bu,
- *      mastery HESAPLAMASININ kendisinden (aşağıda, tüm statüleri okuyan
- *      `activeKonuSrItems`) farklı bir sorgu — yalnızca "değişti mi?"
- *      sinyali için status filtresi YOK.
+ * P1-G Exit Gate #2 (concurrency hardening) — dirty tespiti artık İKİ
+ * BASİT, birbirini dışlayan kaynağa dayanıyor; eski timestamp-karşılaştırmalı
+ * versiyon (`study_sessions.updated_at > mastery_calculated_at` vb.) TAMAMEN
+ * kaldırıldı — iki farklı transaction'ın DB saatini karşılaştırmak, uzun
+ * süren bir input transaction'ı için yanlış sonuç üretebiliyordu (kanıtlanan
+ * correctness açığı, final rapor "Why Timestamp Watermark Is Insufficient").
  *
- * `topics`/`study_sessions`/`sr_items` üzerinde `topic_id`ye göre ağır bir
- * okuma YAPILMAZ — yalnızca kullanıcının kendi (küçük, index'li) girdi
- * kümesi taranır; maliyet kullanıcının GÜNLÜK aktivite genişliğiyle
- * sınırlıdır, 104'lük kataloğun boyutuyla DEĞİL.
+ *   A) Satır VAR, `mastery_calculated_at IS NULL` → dirty. Bu artık HER
+ *      input-mutasyonu (0028'in `invalidate_topic_mastery()` trigger'ları:
+ *      study_sessions/sr_items INSERT/UPDATE/DELETE) tarafından GARANTİ
+ *      edilen tek sinyal — `mastery_input_version` de birlikte döner (CAS
+ *      yazımı için).
+ *   B) Satır YOK ama mastery girdisi (study_sessions veya aktif "konu"
+ *      sr_items) VAR → dirty, `observedVersion=null` (INSERT...ON CONFLICT
+ *      DO NOTHING yazımı için — bkz. `stepMastery`). Bu dal 0028 sonrası
+ *      yalnızca TARİHİ (migration öncesi) veya trigger'ın henüz hiç
+ *      tetiklenmediği (yeni fonksiyonun UYGULANMASINDAN önceki) satırları
+ *      kapsar; GELECEKTEKİ her input mutasyonu artık trigger'lar aracılığıyla
+ *      satırı zaten yaratacağından bu dal yapısal olarak küçülür.
+ *
+ * `topics`/`study_sessions`/`sr_items` üzerinde ağır bir okuma YAPILMAZ —
+ * kullanıcının kendi (küçük, index'li) girdi kümesiyle sınırlı.
  */
-async function getDirtyTopicIds(tx: CronTx, ownerId: string): Promise<Set<string>> {
-  const rows = await tx.execute<{ topicId: string }>(sql`
-    select distinct topic_id as "topicId" from (
-      -- Kaynak 1: ŞU AN bir girdisi (study_sessions veya "konu" sr_items)
-      -- olan konular arasında yeni/değişmiş olanlar (Rule A/B/C/D).
-      select t.topic_id
-      from (
-        select topic_id from study_sessions where user_id = ${ownerId} and topic_id is not null
-        union
-        select topic_id from sr_items where user_id = ${ownerId} and ref_type = 'konu' and topic_id is not null
-      ) t
-      left join user_topic_progress utp
-        on utp.user_id = ${ownerId} and utp.topic_id = t.topic_id
-      where
-        utp.topic_id is null
-        or utp.mastery_calculated_at is null
-        or exists (
-          select 1 from study_sessions ss
-          where ss.user_id = ${ownerId} and ss.topic_id = t.topic_id
-            and ss.updated_at > utp.mastery_calculated_at
-        )
-        or exists (
-          select 1 from sr_items si
-          where si.user_id = ${ownerId} and si.topic_id = t.topic_id and si.ref_type = 'konu'
-            and si.updated_at > utp.mastery_calculated_at
-        )
+async function getDirtyTopicIds(tx: CronTx, ownerId: string): Promise<Map<string, DirtyTopicCandidate>> {
+  const rows = await tx.execute<{ topicId: string; rowExists: boolean; observedVersion: number | null }>(sql`
+    select topic_id as "topicId", true as "rowExists", mastery_input_version as "observedVersion"
+    from user_topic_progress
+    where user_id = ${ownerId} and mastery_calculated_at is null
 
+    union all
+
+    select t.topic_id as "topicId", false as "rowExists", null as "observedVersion"
+    from (
+      select topic_id from study_sessions where user_id = ${ownerId} and topic_id is not null
       union
-
-      -- Kaynak 2: mastery_calculated_at IS NULL olarak İŞARETLENMİŞ
-      -- (trg_ss_invalidate_mastery, migration 0025) ama ARTIK HİÇBİR
-      -- girdisi kalmamış konular — Kaynak 1'in taban kümesi (t) yalnızca
-      -- ŞU AN girdisi olan konuları tarar, bu yüzden "tek girdisi silinmiş"
-      -- konu Kaynak 1'den tamamen düşer. Bu ikinci dal onu bağımsız
-      -- yakalar (progress = 0 skora doğru yeniden hesaplanır — audit'in
-      -- "silme boşluğu" bulgusu, P1-G).
-      select topic_id from user_topic_progress
-      where user_id = ${ownerId} and mastery_calculated_at is null
-    ) dirty
+      select topic_id from sr_items where user_id = ${ownerId} and ref_type = 'konu' and topic_id is not null
+    ) t
+    left join user_topic_progress utp on utp.user_id = ${ownerId} and utp.topic_id = t.topic_id
+    where utp.topic_id is null
   `);
-  return new Set(rows.map((r) => r.topicId));
+  return new Map(rows.map((r) => [r.topicId, { rowExists: r.rowExists, observedVersion: r.observedVersion }]));
 }
 
 /**
- * Adım 3 — Hakimiyet (Bölüm 3.3, P1-G'de artık "dirty-first" — bkz.
+ * Adım 3 — Hakimiyet (Bölüm 3.3, P1-G'de "dirty-first" — bkz.
  * `getDirtyTopicIds`): önce HANGİ konuların gerçekten yeniden hesaplanması
  * gerektiği belirlenir, ancak SONRA (Bölüm 15 "N+1 query üretme" kısıtı
  * korunarak) o adaylar için son-50-soru doğruluğu, SR seviye puanı
@@ -324,21 +306,39 @@ async function getDirtyTopicIds(tx: CronTx, ownerId: string): Promise<Set<string
  * reconcile adımı, değerlendirilmemiş bir konunun hâlâ geçerli olabilecek
  * aktif R1 içgörüsünü yanlışlıkla "cozuldu" yapmasın (audit bulgusu).
  *
- * Sonuçlar TEK bir batch upsert ile yazılır (R9 — konu başına ayrı
- * round-trip yerine); her satır kendi `mastery_calculated_at`ını (bu
- * koşunun `now()`'ı) alır.
+ * P1-G Exit Gate #2 — yazım artık optimistic-concurrency (CAS) korumalı,
+ * İKİ AYRI batch statement'a bölünür (final rapor "Existing-Row CAS"/
+ * "No-Row CAS"):
+ *   - Satırı ZATEN VAR olan konular: `ON CONFLICT DO UPDATE ... WHERE
+ *     mastery_input_version = <okunan değer>` — arada bir invalidation
+ *     olduysa (NULL→NULL dahil, versiyon HER ZAMAN artar) stale yazım
+ *     0-satır olur, `mastery_input_version`'ın KENDİSİ asla değiştirilmez
+ *     (yalnızca input mutasyonları artırır).
+ *   - Satırı YOK olan konular: `ON CONFLICT DO NOTHING` — araya bir
+ *     invalidation trigger'ı girip satırı ÖNCEDEN yarattıysa (dirty/NULL
+ *     durumda), mastery'nin stale yazımı sessizce atlanır, satır dirty
+ *     kalır.
+ * `mastery_calculated_at` artık DB-taraflı `transaction_timestamp()` (JS
+ * `new Date()` DEĞİL) — ama bu yalnızca metadata, dirty-correctness
+ * `mastery_input_version`'a dayanıyor (final rapor "DB Watermark'ın Yeni
+ * Rolü").
  */
+/** Yalnızca testler için — `processWorkItems`'ın `closeFn` enjeksiyonuyla aynı desen (bkz. cron-work-items.test.ts). Production'da her zaman `undefined`, davranışı değiştirmez. */
+export type StepMasteryHooks = { afterReads?: () => Promise<void> };
+
 async function stepMastery(
   tx: CronTx,
   ownerId: string,
   isoWeek: string,
   subjectNameById: Map<string, string>,
+  hooks?: StepMasteryHooks,
 ): Promise<{ signals: InsightSignal[]; evaluatedTopicIds: Set<string> }> {
-  const dirtyTopicIds = await getDirtyTopicIds(tx, ownerId);
-  if (dirtyTopicIds.size === 0) {
-    return { signals: [], evaluatedTopicIds: dirtyTopicIds };
+  const dirtyTopics = await getDirtyTopicIds(tx, ownerId);
+  if (dirtyTopics.size === 0) {
+    return { signals: [], evaluatedTopicIds: new Set() };
   }
-  const topicIdList = [...dirtyTopicIds];
+  const topicIdList = [...dirtyTopics.keys()];
+  const evaluatedTopicIds = new Set(topicIdList);
 
   const candidateTopics = await tx
     .select({ id: topics.id, name: topics.name, subjectId: topics.subjectId })
@@ -361,9 +361,26 @@ async function stepMastery(
 
   const accuracyByTopic = await computeLast50AccuracyBatch(tx, ownerId, topicIdList);
 
-  const calculatedAt = new Date();
+  // DB-taraflı watermark (JS `new Date()` DEĞİL) — yalnızca metadata,
+  // dirty/CAS correctness'ı `mastery_input_version`'a dayanıyor (yukarıdaki
+  // fonksiyon yorumu). `tx.execute()` ham `sql` sorgusu postgres.js'in
+  // otomatik `timestamptz` tip ayrıştırmasından GEÇMEYEBİLİR (bir Drizzle
+  // kolonunun kendi `mapFromDriverValue`'sü yok) — canlıda ampirik olarak
+  // doğrulandı: `watermark` string olarak geliyor, `new Date()`'e sarmadan
+  // Drizzle'ın `PgTimestamp.mapToDriverValue`'suna geçirilince
+  // "value.toISOString is not a function" ile patlıyordu.
+  const [{ watermark: watermarkRaw }] = await tx.execute<{ watermark: string }>(
+    sql`select transaction_timestamp() as watermark`,
+  );
+  const watermark = new Date(watermarkRaw);
+
+  // Testler için deterministik race-zorlama noktası — okumalar TAMAMEN
+  // bitti, yazımlar HENÜZ başlamadı. Production'da `hooks` hiç geçilmez.
+  await hooks?.afterReads?.();
+
   const r1Signals: InsightSignal[] = [];
-  const rows: (typeof userTopicProgress.$inferInsert)[] = [];
+  const existingRows: (typeof userTopicProgress.$inferInsert)[] = [];
+  const newRows: (typeof userTopicProgress.$inferInsert)[] = [];
 
   for (const topic of candidateTopics) {
     const { accumulatedQuestions, last50AccuracyPct } = accuracyByTopic.get(topic.id) ?? {
@@ -382,17 +399,30 @@ async function stepMastery(
       examNormPerf: null,
     });
 
+    const candidate = dirtyTopics.get(topic.id);
     // `isCompleted` BİLEREK `values`/`set`e dahil edilmez — bu upsert
     // yalnızca hakimiyet alanlarının sahibidir; tamamlanma durumu yalnızca
     // `setTopicCompletedCore`'un (application/topics.ts) sorumluluğundadır
     // (o da simetrik olarak `masteryCalculatedAt`'a hiç dokunmaz).
-    rows.push({
+    const row = {
       userId: ownerId,
       topicId: topic.id,
       masteryScore: score,
       masteryComponents: components,
-      masteryCalculatedAt: calculatedAt,
-    });
+      masteryCalculatedAt: watermark,
+      // `rowExists` durumunda: SET listesine HİÇ dahil edilmeyen bu alan
+      // yalnızca `excluded.mastery_input_version` üzerinden CAS koşulunda
+      // okunur (aşağıdaki `setWhere`) — gerçek stored değeri asla değiştirmez.
+      // `rowExists=false` durumunda: taze satırın başlangıç versiyonu (0) —
+      // bir invalidation trigger'ı araya girip satırı ÖNCEDEN yarattıysa
+      // (version=1, dirty), `onConflictDoNothing` bu yazımı zaten atlar.
+      masteryInputVersion: candidate?.rowExists ? (candidate.observedVersion ?? 0) : 0,
+    };
+    if (candidate?.rowExists) {
+      existingRows.push(row);
+    } else {
+      newRows.push(row);
+    }
 
     const r1Signal = evaluateWeakTopicRule({
       subjectId: topic.subjectId,
@@ -406,19 +436,28 @@ async function stepMastery(
     if (r1Signal) r1Signals.push(r1Signal);
   }
 
-  await tx
-    .insert(userTopicProgress)
-    .values(rows)
-    .onConflictDoUpdate({
-      target: [userTopicProgress.userId, userTopicProgress.topicId],
-      set: {
-        masteryScore: sql`excluded.mastery_score`,
-        masteryComponents: sql`excluded.mastery_components`,
-        masteryCalculatedAt: sql`excluded.mastery_calculated_at`,
-      },
-    });
+  if (existingRows.length > 0) {
+    await tx
+      .insert(userTopicProgress)
+      .values(existingRows)
+      .onConflictDoUpdate({
+        target: [userTopicProgress.userId, userTopicProgress.topicId],
+        set: {
+          masteryScore: sql`excluded.mastery_score`,
+          masteryComponents: sql`excluded.mastery_components`,
+          masteryCalculatedAt: sql`excluded.mastery_calculated_at`,
+        },
+        setWhere: sql`${userTopicProgress.masteryInputVersion} = excluded.mastery_input_version`,
+      });
+  }
+  if (newRows.length > 0) {
+    await tx
+      .insert(userTopicProgress)
+      .values(newRows)
+      .onConflictDoNothing({ target: [userTopicProgress.userId, userTopicProgress.topicId] });
+  }
 
-  return { signals: r1Signals, evaluatedTopicIds: dirtyTopicIds };
+  return { signals: r1Signals, evaluatedTopicIds };
 }
 
 /**
@@ -443,6 +482,18 @@ async function stepSrDebtBuffer(tx: CronTx, ownerId: string): Promise<void> {
     sql`select id from program_days where user_id = ${ownerId} and is_buffer = true and date >= app_today() order by date asc limit 1`,
   );
   if (!bufferDay) return;
+
+  // P1-G Exit Gate #2 — check+insert deseni tek başına duplicate "Tekrar
+  // Temizleme Bloğu" riski taşıyordu (mevcut tek koruma, `tasks_initial_
+  // uniqueness`, provisioning için var — stepSrDebtBuffer'a yalnız tesadüfi/
+  // zamana-bağlı koruma sağlıyordu, final rapor "SR Debt Duplicate Fix").
+  // Bu fonksiyonun TAMAMI zaten TEK `db.transaction()` içinde (closeSingleDay/
+  // refreshUserState'in 6-transaction'a yayılan advisory-lock sorunundan
+  // FARKLI, xact-scope burada tam güvenli) — kilit commit/rollback'te
+  // otomatik serbest kalır.
+  await tx.execute(
+    sql`select pg_advisory_xact_lock(hashtextextended(${"sr-debt-buffer:" + ownerId + ":" + bufferDay.id}, 0))`,
+  );
 
   const [existingBlock] = await tx
     .select({ id: tasks.id })
@@ -761,14 +812,17 @@ export async function closeSingleDay(ownerId: string, closingDate: string): Prom
  * bulgusu — orijinal tek-kullanıcı cron bunu backlog'tan bağımsız her gece
  * koşulsuz yapıyordu).
  */
-export async function refreshUserState(ownerId: string): Promise<{ ok: boolean }> {
+export async function refreshUserState(
+  ownerId: string,
+  hooks?: StepMasteryHooks,
+): Promise<{ ok: boolean }> {
   const today = await getAppTodayStr();
   const isoWeek = getIsoWeekString(new Date(`${today}T00:00:00Z`));
   const subjectNameById = await getSubjectNameMap();
 
   const masteryResult = await runStepSafelyCapture(
     "hakimiyet",
-    () => db.transaction((tx) => stepMastery(tx, ownerId, isoWeek, subjectNameById)),
+    () => db.transaction((tx) => stepMastery(tx, ownerId, isoWeek, subjectNameById, hooks)),
     { signals: [] as InsightSignal[], evaluatedTopicIds: new Set<string>() },
   );
 
