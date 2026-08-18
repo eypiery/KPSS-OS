@@ -17,7 +17,7 @@ import {
   wrongAnswers,
 } from "@/db/schema";
 import type { ExportedData } from "./data-export";
-import { resnapshotDay } from "./daily-metrics";
+import { resnapshotDay, type ResnapshotDayHooks } from "./daily-metrics";
 
 /**
  * `exportDataJson`'ın ürettiği zarfın gevşek şekil doğrulaması — her alanın
@@ -134,6 +134,8 @@ export async function importDataJsonCore(
   tx: RlsTx,
   userId: string,
   data: LegacyExportedData,
+  /** Yalnızca testler için — diğer `resnapshotDay` çağıranlarıyla AYNI enjeksiyon deseni. Production'da hiç geçilmez. */
+  resnapshotHooks?: ResnapshotDayHooks,
 ): Promise<void> {
   const empty = await isAccountEmpty(tx, userId);
   if (!empty) {
@@ -271,6 +273,6 @@ export async function importDataJsonCore(
   // türetilmiş değerini doğru okumasını sağlar).
   const affectedDates = [...new Set(data.studySessions.map((s) => s.date as string))].sort();
   for (const date of affectedDates) {
-    await resnapshotDay(tx, userId, date);
+    await resnapshotDay(tx, userId, date, resnapshotHooks);
   }
 }
