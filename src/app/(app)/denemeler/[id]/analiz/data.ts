@@ -102,13 +102,13 @@ export async function getExamAnalysis(examId: string): Promise<ExamAnalysis | nu
                esr.correct as "correct", esr.wrong as "wrong", esr.blank as "blank", esr.net::float as "net"
         from exam_subject_results esr
         join subjects s on s.id = esr.subject_id
-        where esr.exam_id = ${examId}
+        where esr.exam_id = ${examId} and esr.user_id = ${userId}
         order by s.sort_order
       `);
 
       const prevSubjectNets = prevExamId
         ? await tx.execute<{ subjectId: string; net: number }>(
-            sql`select subject_id as "subjectId", net::float as "net" from exam_subject_results where exam_id = ${prevExamId}`,
+            sql`select subject_id as "subjectId", net::float as "net" from exam_subject_results where exam_id = ${prevExamId} and user_id = ${userId}`,
           )
         : [];
       const prevBySubject = new Map(prevSubjectNets.map((r) => [r.subjectId, r.net]));
@@ -126,7 +126,7 @@ export async function getExamAnalysis(examId: string): Promise<ExamAnalysis | nu
         from exam_topic_results etr
         join topics t on t.id = etr.topic_id
         join subjects s on s.id = t.subject_id
-        where etr.exam_id = ${examId}
+        where etr.exam_id = ${examId} and etr.user_id = ${userId}
         order by s.sort_order, t.sort_order
       `);
 

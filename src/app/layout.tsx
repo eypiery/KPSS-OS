@@ -33,7 +33,13 @@ async function getThemeClassName(): Promise<string> {
     if (!user) return "dark";
 
     return await withRlsDb(user.id, async (tx) => {
-      const rows = await tx.execute<{ theme: string }>(sql`select theme from settings limit 1`);
+      // Wave 2 C-10 (AUTHZ-03) — açık `user_id` predikatı. Eskiden yalnızca
+      // `limit 1` vardı ve sahiplik SADECE RLS'e bırakılıyordu; kimlik
+      // sunucuda çözülmüş durumda olduğu için uygulama katmanı da açıkça
+      // filtreler (istemciden userId ALINMAZ).
+      const rows = await tx.execute<{ theme: string }>(
+        sql`select theme from settings where user_id = ${user.id} limit 1`,
+      );
       return rows[0]?.theme === "light" ? "" : "dark";
     });
   } catch {

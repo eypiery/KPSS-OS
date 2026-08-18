@@ -49,7 +49,9 @@ async function getTopBarContext(): Promise<TopBarContext> {
         disciplineScore: number | null;
       }>(sql`
         select
-          (select exam_date::text from settings limit 1) as "examDate",
+          -- Wave 2 C-10 (AUTHZ-03) — acik user_id predikati; eskiden yalnizca
+          -- LIMIT 1 vardi ve sahiplik SADECE RLS'e birakilmisti.
+          (select exam_date::text from settings where user_id = ${user.id} limit 1) as "examDate",
           (select phase::text from program_days where user_id = ${user.id} and date = app_today()) as "phase",
           (select discipline_score from daily_metrics where user_id = ${user.id} order by date desc limit 1) as "disciplineScore"
       `);

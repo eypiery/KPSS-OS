@@ -131,12 +131,14 @@ export async function getExamForEdit(examId: string): Promise<ExamForEdit | null
       if (!exam) return null;
 
       const subjectResults = await tx.execute<{ subjectId: string; correct: number; wrong: number; blank: number }>(
+        // Wave 2 C-10 (AUTHZ-03) — `exam_id` tek başına sahiplik ifade etmez;
+        // açık `user_id` predikatı eklendi (RLS ikinci hat olarak kalır).
         sql`select subject_id as "subjectId", correct as "correct", wrong as "wrong", blank as "blank"
-            from exam_subject_results where exam_id = ${examId}`,
+            from exam_subject_results where exam_id = ${examId} and user_id = ${userId}`,
       );
       const topicResults = await tx.execute<{ topicId: string; correctCount: number; wrongCount: number }>(
         sql`select topic_id as "topicId", correct_count as "correctCount", wrong_count as "wrongCount"
-            from exam_topic_results where exam_id = ${examId}`,
+            from exam_topic_results where exam_id = ${examId} and user_id = ${userId}`,
       );
 
       return { ...exam, subjectResults, topicResults };
