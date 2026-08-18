@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { MISTAKE_REASONS } from "@/db/schema/taxonomies";
+import { MAX_LEARNING_TEXT_LENGTH, MAX_NAME_LENGTH, MAX_TAG_COUNT, MAX_TAG_LENGTH } from "./input-limits";
 
 /**
  * Bölüm 6.8/15.4 — Yanlış Defteri kayıt alanları: ders + konu (zorunlu),
@@ -16,11 +17,25 @@ import { MISTAKE_REASONS } from "@/db/schema/taxonomies";
 export const wrongAnswerFields = {
   subjectId: z.string().uuid("Geçersiz ders kimliği."),
   topicId: z.string().uuid("Geçersiz konu kimliği."),
-  source: z.string().trim().max(200, "Kaynak en fazla 200 karakter olabilir.").nullable().optional(),
+  source: z.string().trim().max(MAX_NAME_LENGTH, `Kaynak en fazla ${MAX_NAME_LENGTH} karakter olabilir.`).nullable().optional(),
   difficulty: z.enum(["kolay", "orta", "zor"], { error: "Geçersiz zorluk seviyesi." }).default("orta"),
   mistakeReason: z.enum(MISTAKE_REASONS, { error: "Geçersiz hata nedeni." }),
-  correctReasoning: z.string().trim().min(1, "Doğru düşünce zorunlu."),
-  tags: z.array(z.string().trim().min(1, "Etiket boş olamaz.")).default([]),
+  // Wave 2 C-13 — gerçek eğitim içeriği; sınır bilinçli olarak cömert.
+  correctReasoning: z
+    .string()
+    .trim()
+    .min(1, "Doğru düşünce zorunlu.")
+    .max(MAX_LEARNING_TEXT_LENGTH, `Doğru düşünce en fazla ${MAX_LEARNING_TEXT_LENGTH} karakter olabilir.`),
+  tags: z
+    .array(
+      z
+        .string()
+        .trim()
+        .min(1, "Etiket boş olamaz.")
+        .max(MAX_TAG_LENGTH, `Etiket en fazla ${MAX_TAG_LENGTH} karakter olabilir.`),
+    )
+    .max(MAX_TAG_COUNT, `En fazla ${MAX_TAG_COUNT} etiket eklenebilir.`)
+    .default([]),
 };
 
 export const createWrongAnswerSchema = z.object(wrongAnswerFields);

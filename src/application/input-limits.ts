@@ -1,0 +1,32 @@
+/**
+ * Red Team Wave 2 — C-13 (BOUND-01). Kullanıcı-kontrollü metin/dizi
+ * alanlarının adlandırılmış üst sınırları.
+ *
+ * İLKE: eğitim içeriğini GEREKSİZ yere kısıtlama. Bu sınırlar "kullanıcıyı
+ * engellemek" için değil, sınırsız bir alanın depolama/işlem tarafında
+ * açık uçlu bırakılmasını önlemek içindir — hepsi gerçekçi kullanımın çok
+ * üzerinde seçilmiştir. Aşan girdi SESSİZCE KIRPILMAZ; açık ve güvenli bir
+ * doğrulama mesajıyla reddedilir (kullanıcı ne olduğunu bilir).
+ *
+ * TÜREV TABANI (canlı/seed ölçümleri, 2026-08-18): global katalog 6 ders /
+ * 104 konu. Dizi sınırları bu gerçek kardinalitelere hareket payı
+ * eklenerek verilmiştir.
+ */
+
+/** 6 gerçek ders var; katalog büyümesi için hareket payı. */
+export const MAX_EXAM_SUBJECT_RESULTS = 20;
+/** 104 gerçek konu var; katalog büyümesi için ~2× hareket payı. */
+export const MAX_EXAM_TOPIC_RESULTS = 200;
+
+/** Deneme adı / yayınevi gibi kısa serbest metinler. */
+export const MAX_NAME_LENGTH = 200;
+/** Serbest not alanları (deneme notu, iptal gerekçesi). */
+export const MAX_NOTE_LENGTH = 2_000;
+/**
+ * "Doğru düşünce" ve workbook kart yüzleri GERÇEK eğitim içeriğidir —
+ * bilinçli olarak cömert tutulur (uzun bir çözüm anlatımı rahatça sığar).
+ */
+export const MAX_LEARNING_TEXT_LENGTH = 5_000;
+
+export const MAX_TAG_COUNT = 20;
+export const MAX_TAG_LENGTH = 50;

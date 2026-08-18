@@ -1,4 +1,10 @@
 import { z } from "zod";
+import {
+  MAX_EXAM_SUBJECT_RESULTS,
+  MAX_EXAM_TOPIC_RESULTS,
+  MAX_NAME_LENGTH,
+  MAX_NOTE_LENGTH,
+} from "./input-limits";
 
 /**
  * Bölüm 6.9/15.5 — Deneme Merkezi giriş alanları. Ders sonuçları zorunlu
@@ -29,16 +35,27 @@ const examFields = {
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/, "Geçersiz tarih.")
     .optional(),
-  name: z.string().trim().min(1, "Deneme adı zorunlu."),
-  publisher: z.string().trim().max(200, "Yayınevi en fazla 200 karakter olabilir.").nullable().optional(),
+  name: z
+    .string()
+    .trim()
+    .min(1, "Deneme adı zorunlu.")
+    .max(MAX_NAME_LENGTH, `Deneme adı en fazla ${MAX_NAME_LENGTH} karakter olabilir.`),
+  publisher: z.string().trim().max(MAX_NAME_LENGTH, `Yayınevi en fazla ${MAX_NAME_LENGTH} karakter olabilir.`).nullable().optional(),
   type: z.enum(["genel_deneme", "gy_brans", "gk_brans", "konu_denemesi"], {
     error: "Geçersiz deneme tipi.",
   }),
   durationMin: z.number().int().positive("Süre pozitif bir sayı olmalı.").nullable().optional(),
   totalQuestions: z.number().int().positive("Toplam soru sayısı pozitif bir sayı olmalı."),
-  note: z.string().trim().nullable().optional(),
-  subjectResults: z.array(examSubjectResultSchema).min(1, "En az bir ders için sonuç girilmeli."),
-  topicResults: z.array(examTopicResultSchema).default([]),
+  note: z.string().trim().max(MAX_NOTE_LENGTH, `Not en fazla ${MAX_NOTE_LENGTH} karakter olabilir.`).nullable().optional(),
+  // Wave 2 C-13 — dizi üst sınırları (6 gerçek ders / 104 gerçek konu + pay).
+  subjectResults: z
+    .array(examSubjectResultSchema)
+    .min(1, "En az bir ders için sonuç girilmeli.")
+    .max(MAX_EXAM_SUBJECT_RESULTS, `En fazla ${MAX_EXAM_SUBJECT_RESULTS} ders sonucu gönderilebilir.`),
+  topicResults: z
+    .array(examTopicResultSchema)
+    .max(MAX_EXAM_TOPIC_RESULTS, `En fazla ${MAX_EXAM_TOPIC_RESULTS} konu sonucu gönderilebilir.`)
+    .default([]),
 };
 
 export const createExamSchema = z.object(examFields);
