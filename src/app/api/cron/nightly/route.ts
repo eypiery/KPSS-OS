@@ -1,3 +1,4 @@
+import { createHash, timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { env } from "@/lib/env";
 import {
@@ -56,10 +57,42 @@ export const maxDuration = 60;
  */
 const TOTAL_BATCH_LIMIT = 10;
 
+/**
+ * Red Team Wave 2 — C-09 (CRON-01). Kimlik bilgisi karşılaştırması artık
+ * SABİT ZAMANLI. Eski `authHeader !== \`Bearer ${env.CRON_SECRET}\`` bir
+ * JS string karşılaştırmasıydı: ilk farklı byte'ta kısa devre yapar, yani
+ * teorik olarak gözlemlenebilir bir zaman sızıntısı taşır.
+ *
+ * `crypto.timingSafeEqual` YALNIZCA eşit uzunluklu Buffer'lar kabul eder ve
+ * uzunluk farkında kendisi throw eder — bu da uzunluğu bir yan kanal haline
+ * getirir. Bu yüzden her iki taraf ÖNCE SHA-256'dan geçirilir: hash çıktısı
+ * her zaman 32 byte olduğundan karşılaştırma girdi uzunluğundan tamamen
+ * bağımsız, gerçekten sabit uzunlukta olur (standart, yaygın kabul gören
+ * desen). Node'un yerleşik `node:crypto`su kullanılır — yeni bağımlılık YOK.
+ *
+ * Ne beklenen ne sağlanan kimlik bilgisi (ne de türetilen hash) HİÇBİR
+ * ZAMAN loglanmaz.
+ */
+function isAuthorizedCronRequest(authHeader: string | null): boolean {
+  if (!authHeader) return false;
+  const expected = createHash("sha256").update(`Bearer ${env.CRON_SECRET}`).digest();
+  const provided = createHash("sha256").update(authHeader).digest();
+  return timingSafeEqual(expected, provided);
+}
+
 export async function GET(request: Request) {
   const routeStartMs = Date.now();
-  const authHeader = request.headers.get("authorization");
-  if (authHeader !== `Bearer ${env.CRON_SECRET}`) {
+  if (!isAuthorizedCronRequest(request.headers.get("authorization"))) {
+    // C-09 gözlemlenebilirlik — yetkisiz cron denemeleri şu ana kadar hiçbir
+    // iz bırakmıyordu (Red Team "Observability" tablosu). Minimal, güvenli,
+    // yapılandırılmış tek satır: SIEM/rate-limit altyapısı YOK.
+    // KASITLI OLARAK loglanmayanlar: Authorization değeri, CRON_SECRET,
+    // türetilen hash ve saldırgan-kontrollü diğer header'lar.
+    console.error("[cron:nightly] unauthorized", {
+      event: "cron_unauthorized",
+      route: "/api/cron/nightly",
+      at: new Date().toISOString(),
+    });
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
