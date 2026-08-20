@@ -115,7 +115,7 @@ varsayılan olarak reddedilir). Yalnızca service-role (migration/seed) bu
 tabloları değiştirebilir.
 
 ### RLS-03 — anon/authenticated grant'ları gerekli minimumdur; RLS ikinci hattır, TEK hat değildir
-**Kök neden (Red Team C-02, henüz MANUAL REQUIRED — bkz. Backlog):**
+**Kök neden (Red Team C-02 — 2026-08-19'da KAPATILDI, bkz. durum tablosu):**
 Supabase'in proje-seviyesi `ALTER DEFAULT PRIVILEGES` kurulumu `public`
 şemasındaki HER tabloya `anon`/`authenticated` rollerine tam CRUD grant'ı
 veriyor. Bu grant'lar `withRlsDb`'nin (`src/db/rls-client.ts`, `SET LOCAL
@@ -128,8 +128,15 @@ Asıl dış saldırı yüzeyi bu grant'ların KENDİSİ değil, Supabase Data AP
 (PostgREST, `/rest/v1/*`) `public` şemasını EXPOSE ETMESİDİR — uygulama bu
 API'yi (repo-wide grep ile doğrulandı: sıfır `.from(table)`/`.rpc()`
 public-schema çağrısı) hiç kullanmaz, yalnızca Supabase Storage/Auth SDK'ları
-kullanılır. Kapanış: Dashboard → Settings → API → Exposed schemas →
-`public`'i kaldır (MANUAL REQUIRED, bkz. Backlog).
+kullanılır. **Kapanış yapıldı (2026-08-19):** Dashboard → Settings → API →
+Exposed schemas'tan `public` kaldırıldı; canlıda doğrulandı —
+`/rest/v1/settings|tasks|wrong_answers` hem anon hem authenticated bağlamda
+HTTP 404 `PGRST205` döndürüyor ve hiçbir uygulama yolu kırılmadı.
+
+**Grant'lar neden hâlâ duruyor:** yukarıda açıklandığı gibi `withRlsDb`
+onlara bağımlıdır. Data API kapanışı dış yüzeyi ortadan kaldırır; grant'lar
+ise iç (sunucu-taraflı, `SET LOCAL ROLE authenticated`) yolun çalışması için
+gereklidir. İkisi farklı katmanlardır ve RLS her ikisinde de yürürlüktedir.
 
 **Wave 1'de eklenen ikinci savunma katmanı:** `settings.last_refresh_date`/
 `last_refresh_attempt_at` (cron fairness state) için `authenticated`'in
@@ -455,7 +462,7 @@ bulunmamalıdır. Kod tarafında bloklayıcı YOKTUR.
 | Bulgu | Durum | Not |
 |---|---|---|
 | C-01 | **CODE CLOSED** + MANUAL | Yedek kapsamı düzeltildi; eski artifact temizliği manuel (aşağıda) |
-| C-02 | **DB savunması CLOSED** + MANUAL | Kök kapanış = Data API exposed schema (aşağıda) — **gelecek özellik kapısı**, bkz. aşağıdaki bölüm |
+| C-02 | **CLOSED** | `public`, Data API Exposed Schemas'tan kaldırıldı (2026-08-19) + 0032 kolon-kapsamlı grant savunması. Doğrulandı: `/rest/v1/<public-tablo>` → HTTP 404 `PGRST205`. **Gelecek özellik kapısı SATISFIED** |
 | C-03 | **CLOSED** | Upload öncesi sahiplik + UUID doğrulaması (AUTHZ-01) |
 | C-04 | **CLOSED** | Import sınırları + açık sahiplik predikatları (BOUND-01, AUTHZ-03) |
 | C-05 | **CODE CLOSED** + control-plane | Parola politikası/re-auth/session revocation (AUTH-04); leaked-password Pro plan gerektiriyor (aşağıda) |
@@ -476,7 +483,7 @@ bulunmamalıdır. Kod tarafında bloklayıcı YOKTUR.
 | Madde | Durum | Konum / Not |
 |---|---|---|
 | **C-01 — Eski backup artifact'ları** | MANUAL REQUIRED | `a7b10a1` commit'inden ÖNCE üretilmiş `kpss-os-backup-*.sql.gz` artifact'ları hâlâ eski (şema-kapsamsız) formatta olabilir. GitHub Actions → nightly-backup workflow çalıştırmaları → ilgili artifact'ları sil. Bu ortamda `gh` CLI / GitHub API kimlik doğrulaması YOK, otomatikleştirilemedi. Artifact içeriği İNCELENMEMELİDİR — yalnızca silinir. |
-| **C-02 — Data API exposed schema** | MANUAL REQUIRED | Dashboard → **Project Settings → API** (`/dashboard/project/_/settings/api`) → **"Exposed schemas"** alanından `public` kaldırılır. C-02'nin KÖK kapanışı budur; 0032 yalnızca ikinci savunma katmanıdır. Sonrasında doğrulanmalı: Auth çalışıyor, Storage çalışıyor, server action'lar çalışıyor, `/rest/v1/<public-tablo>` artık erişilemiyor. |
+| **C-02 — Data API exposed schema** | **TAMAMLANDI (2026-08-19)** | Dashboard → Project Settings → API → "Exposed schemas": `public` KALDIRILDI. Exposed schemas artık yalnızca `graphql_public` (bilinçli olarak korunuyor). Doğrulama sonuçları aşağıdaki bölümde. |
 | **C-05 — Leaked password protection** | MANUAL REQUIRED — **plan ile bloklu** | Dashboard → **Authentication → Providers → Email** (`/dashboard/project/_/auth/providers?provider=Email`) → "Prevent the use of leaked passwords". **Supabase dokümantasyonu bu özelliğin Pro Plan ve üzeri gerektirdiğini belirtiyor; bu projenin organizasyonu şu an `free` planda** (canlıda doğrulandı) — yani basit bir toggle değil, önce plan yükseltmesi gerekir. Kod tarafı politika (AUTH-04) bundan BAĞIMSIZ olarak zaten uygulanmış durumdadır. |
 
 **İlgili opsiyonel sertleştirme (bu turda YAPILMADI, gerekli değil):** aynı
@@ -487,11 +494,38 @@ Uygulama katmanı bunu zaten `signInWithPassword` re-auth'u ile yapıyor
 (AUTH-04); bu ayar yalnızca ek bir savunma katmanı olur. Etkinleştirilirse
 `changePassword`'ün mevcut akışının hâlâ çalıştığı doğrulanmalıdır.
 
-### ÖZELLİK KAPISI — C-02 kök kapanışı, yeni yazılabilir tablolardan ÖNCE
+### C-02 kök kapanışı — doğrulama sonuçları (2026-08-19)
 
-**Kural:** Yukarıdaki C-02 kök kapanışı (Data API'den `public` şemasının
-kaldırılması) tamamlanmadan, kullanıcı tarafından yazılabilir HİÇBİR yeni
-tablo eklenmemelidir — özellikle:
+Dashboard değişikliği sonrası, iki disposable kullanıcıyla (owner'a hiçbir
+yazma yapılmadan) canlıda doğrulandı:
+
+| Kontrol | Sonuç |
+|---|---|
+| `/rest/v1/settings\|tasks\|wrong_answers` — **anon** bağlam | **KAPALI** — HTTP 404, `PGRST205` (tablo Data API şema önbelleğinde yok), sıfır satır |
+| Aynı tablolar — **authenticated** (disposable JWT) bağlam | **KAPALI** — aynı 404/`PGRST205`, sıfır satır |
+| Supabase Auth (`signInWithPassword` + `getUser`) | **PASS** — aynı kullanıcı çözülüyor |
+| Supabase Storage (yetkili upload + signed URL okuma) | **PASS** — HTTP 200 |
+| Storage sahiplik politikası (B → A'nın klasörü) | **PASS** — reddedildi |
+| Drizzle/`withRlsDb`: provisioning, settings read/update, task read/update, study session create/delete, wrong answer create/read, `user_topic_progress` read | **PASS** — tamamı çalışıyor |
+| RLS izolasyonu (B, A'nın settings'ini okuyamaz / wrong_answer'ını güncelleyemez) | **PASS** — 0 satır, veri değişmedi |
+| Owner fingerprint / orphan / disposable temizliği | **PASS** — fingerprint birebir aynı, 15 tabloda orphan=0, artık kullanıcı/nesne yok |
+
+**`graphql_public` bilinçli olarak expose kalır** — uygulama verisi
+içermez; kaldırılması C-02 ile ilgisizdir.
+
+Kanıtlanan mimari sonuç: uygulama veri yolu tamamen sunucu tarafı
+Drizzle/`withRlsDb` üzerindedir ve PostgREST'e hiç bağımlı değildir —
+`public` şemasının Data API'den kaldırılması hiçbir uygulama yolunu
+kırmadı.
+
+### ÖZELLİK KAPISI — C-02 kök kapanışı ✅ SATISFIED
+
+**Kapı durumu: AÇIK.** Aşağıdaki koşul 2026-08-19'da karşılandı; bu bölüm
+KALDIRILMAZ — kural kalıcıdır ve gelecekteki her yeni tablo için geçerlidir.
+
+**Kalıcı kural:** Kullanıcı tarafından yazılabilir yeni tablolar
+**sunucu-otoriter** kalmalı ve **Data API üzerinden yanlışlıkla doğrudan
+yazılabilir hale GELMEMELİDİR** — özellikle:
 
 - oyun / oyun oturumu tabloları
 - XP / ödül / gamification tabloları
@@ -500,17 +534,28 @@ tablo eklenmemelidir — özellikle:
 - AI-memory / AI-conversation tabloları
 - notification tabloları
 
-**Gerekçe:** Bu özelliklerin tamamı **sunucu-otoriter** olmak zorundadır
-(GAME-01, SOCIAL-01, PAY-01). Ancak `public` şeması Data API üzerinden
-expose edildiği sürece, eklenen her yeni tablo Supabase'in proje-seviyesi
+**Gerekçe (kapı neden vardı):** Bu özelliklerin tamamı **sunucu-otoriter**
+olmak zorundadır (GAME-01, SOCIAL-01, PAY-01). `public` Data API üzerinden
+expose iken, eklenen her yeni tablo Supabase'in proje-seviyesi
 default-privilege kurulumu nedeniyle otomatik olarak `anon`/`authenticated`
-CRUD grant'ı miras alır ve `/rest/v1/<tablo>` üzerinden **doğrudan
-yazılabilir** hale gelir. Bu durumda "skoru sunucu hesaplar" gibi her
-invariant, uygulama katmanı hiç çalıştırılmadan atlanabilir — yani özellik
-daha doğduğu anda kırılmış olur.
+CRUD grant'ı miras alıyor ve `/rest/v1/<tablo>` üzerinden **doğrudan
+yazılabilir** hale geliyordu. Bu durumda "skoru sunucu hesaplar" gibi her
+invariant, uygulama katmanı hiç çalıştırılmadan atlanabilirdi — özellik
+daha doğduğu anda kırılmış olurdu.
 
-Bu bir özellik implementasyonu DEĞİL, bir **kapıdır**: C-02 kök kapanışı
-yapılana kadar bu tablolar açılmaz.
+**Bugün geçerli olan devam eden yükümlülük:** `public` artık expose
+DEĞİL, dolayısıyla yeni bir tablo eklemek tek başına onu Data API'den
+yazılabilir yapmaz. Ancak bu koruma bir **konfigürasyona** bağlıdır, koda
+değil. Bu nedenle:
+
+1. Exposed Schemas'a `public` (veya uygulama verisi taşıyan başka bir
+   şema) **geri eklenmemelidir**. Eklenmesi gerekirse, o şemadaki her
+   tablonun RLS + grant duruşu yeniden denetlenmelidir.
+2. Yeni yazılabilir tablolar, Data API kapalı olsa BİLE kendi RLS
+   politikalarını ve sunucu-otoriter yazma yolunu taşımalıdır — Data API
+   kapalılığı tek savunma olarak KULLANILMAZ (AUTHZ-03 / RLS-03).
+3. Bu bölüm, kapı karşılandıktan sonra da belgede KALIR: gelecekteki bir
+   agent/geliştirici için "bu kural neden var" kaydıdır.
 
 ### Pre-launch
 
@@ -555,6 +600,13 @@ branch/proje bu riski ortadan kaldırır.
   geri kalanı zaten ona atıf yapıyordu). C-03'ün orphan-compensation
   davranışı, veri kaybı regresyonu nedeniyle kaldırıldı — ilgili gerekçe
   `actions/wrong-answer-photo.ts` dosya-üstü yorumunda.
+- **2026-08-19 (C-02 kök kapanışı)** — Supabase Data API "Exposed schemas"
+  listesinden `public` kaldırıldı (`graphql_public` bilinçli olarak kaldı).
+  Canlı doğrulama: public uygulama tablolarına doğrudan PostgREST erişimi
+  HTTP 404 `PGRST205`; Auth, Storage, Drizzle/`withRlsDb` ve RLS izolasyonu
+  PASS; owner fingerprint değişmedi, orphan=0, disposable artık yok.
+  **C-02 = CLOSED**, gelecek özellik kapısı **SATISFIED** (kural kalıcı
+  yükümlülük olarak belgede kalır).
 - **2026-08-19 (Wave 2)** — Çekirdek uygulama sertleştirmesi. Yeni
   invariant'lar: **BOUND-01** (girdi/koleksiyon sınırları), **ERR-01**
   (altyapı hatası maskeleme), **CRON-01** (sabit-zamanlı cron kimlik
