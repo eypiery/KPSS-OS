@@ -551,7 +551,7 @@ bulunmamalıdır. Kod tarafında bloklayıcı YOKTUR.
 | C-04 | **CLOSED** | Import sınırları + açık sahiplik predikatları (BOUND-01, AUTHZ-03) |
 | C-05 | **CODE CLOSED** + control-plane | Parola politikası/re-auth/session revocation (AUTH-04); leaked-password Pro plan gerektiriyor (aşağıda) |
 | C-06 | **DEFERRED** | `getClaims()` yerel doğrulaması + JWT expiry — AUTH-03'te belgelenmiş kabul edilmiş tradeoff |
-| C-07 | **PARTIAL** | İzole TEST projesi + merkezi fail-closed guard KURULDU (TEST-01/02/03, kanıtlı); reprezentatif entegrasyon testleri orada henüz KOŞULMADI (araç kısıtı — aşağıda) |
+| C-07 | **CLOSED** (2026-08-21) | İzole TEST projesi (`kpss-os-test`) + merkezi fail-closed guard (TEST-01/02/03) + reprezentatif VE tam entegrasyon suite'i orada PASS. Kanıt aşağıda "C-07 kök kapanışı" |
 | C-08 | **CLOSED** | `toSafeError`/`DomainError`; 27 çağrı yeri migrate edildi (ERR-01) |
 | C-09 | **CLOSED** | Sabit-zamanlı cron kimlik karşılaştırması + gözlemlenebilirlik (CRON-01) |
 | C-10 | **CLOSED** | Sahip-kapsamlı okumalar (AUTHZ-03) |
@@ -601,6 +601,35 @@ Kanıtlanan mimari sonuç: uygulama veri yolu tamamen sunucu tarafı
 Drizzle/`withRlsDb` üzerindedir ve PostgREST'e hiç bağımlı değildir —
 `public` şemasının Data API'den kaldırılması hiçbir uygulama yolunu
 kırmadı.
+
+### C-07 kök kapanışı — doğrulama sonuçları (2026-08-21)
+
+Kullanıcı, TEST projesinin (`kpss-os-test`, ref `phdjqdsylbouexulzbjj`)
+Dashboard'ından anon/service-role/DB bağlantı bilgilerini alıp
+`.env.test.local`'a (yerel, untracked) yazdı — bu değerler hiçbir zaman
+sohbete/commit'e/loglara yazılmadı. Bir DB parola encoding hatası (Dashboard
+placeholder'ındaki köşeli parantezlerin literal bırakılması) ve ardından bir
+pooler senkronizasyon gecikmesi, Claude in Chrome ile TEST projesinin
+(yalnızca TEST — production'a hiç dokunulmadan, proje kimliği ekran +
+sayfa başlığıyla doğrulandıktan sonra) veritabanı parolası sıfırlanarak ve
+yalnızca URL-unreserved karakter seti (`A-Za-z0-9-_.~`) kullanılarak
+giderildi. Sonuç:
+
+| Kontrol | Sonuç |
+|---|---|
+| Guard (`npm run test:integration:check-env`) | **PASS** — çözülen ref `phdjqdsylbouexulzbjj` |
+| TEST DB bağlantısı (pooler + direct, ikisi de) | **PASS** — subjects=6, topics=104 |
+| Reprezentatif suite (RLS izolasyonu, import ownership, wrong-answer photo/Storage, hesap silme, provisioning, settings, parola/Auth, cron/refresh — 9 dosya) | **PASS** — 63/63 test, 0 skip (5 ardışık koşuda tutarlı) |
+| **Kök neden bulunan/düzeltilen gerçek test-ortamı sorunu:** `tryConnect()`'in 5sn `connect_timeout`'u, izole projenin Nano/free-tier pooler'ına karşı ampirik olarak flaky zaman aşımına uğruyordu (testler "DATABASE_URL erişilemez" diyerek SESSİZCE skip ediliyordu — üretim/test mantığında hata yoktu). 20sn'ye çıkarıldı (`test-db.ts`), 5/5 ardışık tam-suite koşusunda hiç skip kalmadı. | **DÜZELTİLDİ** |
+| Tam entegrasyon suite'i (`npm run test:integration`) | **PASS** — 48/48 dosya, 306/306 test, 0 skip, 0 fail |
+| Production guard kanıtı (`test-env-guard.test.ts`, saf/birim, Supabase'e dokunmadan) | **PASS** — 10/10, PRODUCTION ref (`kqovzwfxnwrjhzqddpoc`) işaretten bağımsız reddediliyor |
+| TEST projesi temizlik doğrulaması | **PASS** — auth.users=0, storage.objects=0, settings/program_days/tasks/wrong_answers/sr_items=0, orphan=0, global katalog değişmedi (subjects=6, topics=104) |
+| PRODUCTION READ-ONLY son kontrol | **PASS** — subjects=6, topics=104, orphan=0, owner satırları (settings=1, program_days=82, tasks=586) oturum başındaki fingerprint'le birebir aynı, auth.users=1 (yalnızca gerçek owner) |
+| Production yazma | **ZERO** — bu turda production'a hiçbir INSERT/UPDATE/DELETE/Auth-create/Storage-write yapılmadı |
+
+**C-07 = CLOSED.** Kalıcı kural: TEST-01/TEST-02/TEST-03 (yukarıda) belgede
+kalır — bu, tek seferlik bir düzeltme değil, kalıcı bir test-mimarisi
+gereksinimidir.
 
 ### ÖZELLİK KAPISI — C-02 kök kapanışı ✅ SATISFIED
 
@@ -666,31 +695,6 @@ eder.) Tam CSP nonce/hash altyapısı + sabit production domain gerektirir;
 signup açılmadan önce gereklidir. Bugün yalnızca Supabase provider
 limitlerine dayanılıyor.
 
-#### C-07 — izole test ortamı (PARTIAL, aşağıda)
-
-**Tamamlanan (2026-08-20, bkz. TEST-01/02/03 yukarıda):** Supabase
-Branching PRO PLAN gerektirdiğinden (org `free` planda) BLOCKED olarak
-raporlandı; bunun yerine ayrı bir Supabase projesi (`kpss-os-test`, ref
-`phdjqdsylbouexulzbjj`) oluşturuldu — $0/ay, kota içinde, `confirm_cost` ile
-doğrulandı, ödeme onayı GEREKMEDİ. Tüm migration'lar uygulandı, şema
-PRODUCTION'la birebir eşleşti, global katalog (subjects+topics) seed edildi.
-Merkezi fail-closed guard (`test-env.ts`) inşa edildi ve gerçek Vitest
-koşusunda kanıtlandı (48/48 entegrasyon dosyası, guard olmadan, 0 test ile
-FAIL).
-
-**Kalan (BLOCKED — araç kısıtı):** Hiçbir mevcut Supabase MCP aracı, yeni
-projenin service-role anahtarını veya DB bağlantı şifresini DÖNDÜRMÜYOR
-(`ToolSearch` ile doğrulandı — "database connection string / service role /
-password" döndüren hiçbir araç yok). Bu nedenle reprezentatif mutasyonlu
-entegrasyon testleri (RLS izolasyonu, wrong-answer photo, import ownership,
-hesap silme, provisioning, cron/refresh, parola/auth) bu tur içinde İZOLE
-PROJEYE KARŞI ÇALIŞTIRILAMADI. Kullanıcının, yeni projenin Dashboard →
-Settings → API (anon/service-role) ve Settings → Database (bağlantı dizesi)
-sayfalarından değerleri alıp `.env.test.local`'a (bkz. `.env.example`'daki
-C-07 bölümü) yazması, ardından `npm run test:integration:check-env` ve
-`npm run test:integration` çalıştırması gerekiyor. **C-07 bu nedenle CLOSED
-DEĞİL — guard tek başına PARTIAL'dır**, izole ortamda testler geçene kadar.
-
 ---
 
 ## Değişiklik Günlüğü
@@ -731,3 +735,20 @@ DEĞİL — guard tek başına PARTIAL'dır**, izole ortamda testler geçene kad
   henüz koşulmadı — hiçbir MCP aracı yeni projenin service-role/DB
   şifresini döndürmüyor (araç kısıtı, aşağıda "Control-plane" değil ama
   benzer nitelikte bir manuel-adım gereksinimi).
+- **2026-08-21 (C-07 kök kapanışı)** — Kullanıcı, TEST projesinin
+  Dashboard'ından anon/service-role/DB bağlantı bilgilerini alıp
+  `.env.test.local`'a yazdı (değerler hiçbir zaman sohbete/commit'e
+  yazılmadı). Bir DB parola encoding hatası + pooler senkronizasyon
+  gecikmesi Claude in Chrome ile TEST projesinin (yalnızca TEST) parolası
+  sıfırlanarak giderildi. Reprezentatif suite (9 dosya/63 test) ve tam
+  entegrasyon suite'i (48 dosya/306 test) izole TEST projesine karşı 0
+  skip/0 fail ile PASS. Yol boyunca gerçek bir test-ortamı sorunu bulundu
+  ve düzeltildi: `tryConnect()`'in 5sn `connect_timeout`'u izole projenin
+  Nano-tier pooler'ına karşı flaky zaman aşımına uğruyordu (testler
+  sessizce skip ediliyordu) — 20sn'ye çıkarıldı, 5/5 ardışık koşuda
+  doğrulandı. TEST projesi temizlik doğrulaması PASS (auth.users=0,
+  storage.objects=0, tüm fixture tabloları=0, orphan=0, katalog
+  değişmedi). PRODUCTION READ-ONLY son kontrol PASS (fingerprint birebir
+  aynı, production'a bu turda ZERO yazma). `docs/testing/
+  INTEGRATION_TEST_ENV.md` eklendi (değişken ADLARI, değer yok).
+  **C-07 = CLOSED.**
