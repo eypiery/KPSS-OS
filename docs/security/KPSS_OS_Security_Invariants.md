@@ -265,6 +265,90 @@ dokunuldu. Bundan sonra yalnızca ilki yapılır.
 
 ---
 
+## Test Ortamı İzolasyonu
+
+### TEST-01 — Mutasyon içeren otomatik testler varsayılan olarak PRODUCTION'ı asla hedeflemez
+
+Mutasyon içeren (DB yazan, Auth kullanıcısı oluşturan, Storage'a yükleyen)
+her entegrasyon testi, `src/db/__tests__/test-env.ts`'teki merkezi guard'dan
+geçmek ZORUNDADIR. Guard, entegrasyon test process'inin `setupFiles`
+aşamasında (`src/test/vitest-setup.integration.ts`), HERHANGİ bir test
+dosyası (ve onun `@/db/client`/`@supabase/supabase-js` importları) yüklenmeden
+ÖNCE çalışır ve şu durumlarda THROW eder (hiçbir DB/Auth/Storage bağlantısı
+kurulmadan tüm koşuyu iptal eder):
+
+- `KPSS_TEST_ENV=true` açık işareti yoksa,
+- `TEST_SUPABASE_URL` / `TEST_SUPABASE_ANON_KEY` / `TEST_SUPABASE_SERVICE_ROLE`
+  / `TEST_DATABASE_URL`'den biri eksikse,
+- çözülen `TEST_SUPABASE_URL` proje referansı bilinen PRODUCTION referansıyla
+  (`kqovzwfxnwrjhzqddpoc`, sabit liste) EŞLEŞİYORSA,
+- çözülen referans, ortamda mevcutsa `NEXT_PUBLIC_SUPABASE_URL`
+  (production) ile AYNIYSA (sabit listenin eskimesine karşı ikinci,
+  dinamik savunma katmanı).
+
+Guard geçerse, üretim kodunun zaten okuduğu genel adları (`DATABASE_URL`,
+`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`,
+`SUPABASE_SERVICE_ROLE`) doğrulanmış TEST_* değerleriyle doldurur
+(`applyTestEnvironment()`) — böylece `@/db/client.ts`, `@/lib/env.ts` gibi
+mevcut production kodu HİÇ DEĞİŞTİRİLMEDEN, test process'i içinde her zaman
+izole TEST projesine bağlanır. Bu, `test-db.ts`'nin merkezi helper'larını
+KULLANMAYAN entegrasyon dosyalarını (ör. `db` singleton'ını doğrudan import
+edenler) da kapsar — koruma dosya-bazlı değil process-bazlıdır.
+
+Birim testleri (`*.test.ts`, `.integration.` içermeyenler) `vitest.config.ts`
+üzerinden çalışır ve `*.integration.test.ts` dosyalarını `exclude` ile hariç
+tutar — Supabase'e hiç dokunmaz, `npm run test`/`test:unit`.
+
+**Kanıt (2026-08-20):** `npm run test:integration` (gerçek `.env.test.local`
+olmadan) çalıştırıldığında, 48 entegrasyon dosyasının TAMAMI setup
+aşamasında guard hatasıyla FAIL oldu — "0 test çalıştı" (hiçbir test body'si
+hiç başlamadı). `src/db/__tests__/test-env-guard.test.ts` (birim suite'te,
+gerçek Supabase olmadan) guard mantığının PRODUCTION referansını, eksik
+alanları ve eksik işareti gerçekten reddettiğini kanıtlar.
+
+**Bilinçli olarak eklenmeyen:** "canlıya karşı çalıştırmaya izin ver"
+override bayrağı (ör. `ALLOW_LIVE_DB_TESTS`). Artık ayrı, izole bir TEST
+projesi mevcut olduğundan böyle bir override için meşru bir ihtiyaç
+belirlenmedi; eklenmesi yalnızca fail-closed duruşu zayıflatırdı.
+
+### TEST-02 — Disposable test kaynakları fixture-kapsamlıdır ve açıkça temizlenir
+
+`createTestAuthUser()`/`deleteTestAuthUser()` (test-db.ts) her zaman gerçek,
+benzersiz bir `auth.users` satırı (Admin API, e-posta gönderilmeden)
+oluşturur/siler; hiçbir DB temizlik kodu global `UPDATE`/`DELETE`
+kullanmaz — her zaman tam fixture id'siyle (`.id` veya `user_id`) kapsamlanır
+(mevcut testler taranarak doğrulandı, C-07 Bölüm 8).
+
+**Ek katman (2026-08-20):** `deleteTestAuthUser()` artık PRODUCTION
+`OWNER_USER_ID`'ye karşı sabit bir denylist assertion'ı içerir
+(`assertNotProductionOwnerId`, test-env.ts) — proje-ref izolasyonu (TEST-01)
+zaten tek başına yeterli olsa da, hangi projeye bağlı olunursa olunsun bu
+belirli kimliğe karşı hiçbir yıkıcı test işlemi çalıştırılamaz.
+
+### TEST-03 — Test ortamı migration'lardan + migration-dışı seed'den reprodüklenebilir, PRODUCTION dump'ından DEĞİL
+
+İzole TEST projesi PRODUCTION'ın bir dump/restore kopyası DEĞİLDİR:
+`auth.users`, session/refresh token, herhangi bir kullanıcıya-ait tablo veya
+owner verisi TEST projesine ASLA kopyalanmaz. Bootstrap sırası: taze proje →
+`0000`'dan mevcut son migration'a kadar TÜM migration dosyaları (Supabase
+`apply_migration` aracıyla, hiçbiri DEĞİŞTİRİLMEDEN — MIG-01) → yalnızca
+global katalog seed'i (`subjects` 6 satır + `topics` 104 satır — kullanıcıya
+özel `program_days`/`tasks`/`settings` YOK, çünkü `ensureProgramProvisioned()`
+bunları disk üzerindeki JSON'dan disposable test kullanıcıları için anlık
+üretir) → entegrasyon testleri.
+
+**Kanıt (2026-08-20):** `kpss-os-test` projesi (ref `phdjqdsylbouexulzbjj`,
+free plan, $0/ay — `confirm_cost` ile doğrulandı) oluşturuldu; 34 migration
+dosyasının tamamı 8 grupta uygulandı (`{"success":true}` × 8); şema
+doğrulaması PRODUCTION'daki 47 tabloyla birebir eşleşti (isim + RLS
+durumu); `get_advisors` yalnızca content-katalog tablolarında (kullanıcı
+verisi taşımayan) INFO seviyesi "RLS enabled no policy" uyarıları döndürdü
+— PRODUCTION'da da aynı, yeni bir sorun değil. Global katalog seed'i
+(6 subjects + 104 topics, `docs/master-program/KPSS_OS_topics_v1_0.json`
+kaynaklı) uygulandı ve doğrulandı (6/104/0-orphan).
+
+---
+
 ## Servis Rolü ve Sırlar
 
 ### SEC-01 — Service-role yalnızca sunucuda; her kullanımında açık yetkilendirme
@@ -467,7 +551,7 @@ bulunmamalıdır. Kod tarafında bloklayıcı YOKTUR.
 | C-04 | **CLOSED** | Import sınırları + açık sahiplik predikatları (BOUND-01, AUTHZ-03) |
 | C-05 | **CODE CLOSED** + control-plane | Parola politikası/re-auth/session revocation (AUTH-04); leaked-password Pro plan gerektiriyor (aşağıda) |
 | C-06 | **DEFERRED** | `getClaims()` yerel doğrulaması + JWT expiry — AUTH-03'te belgelenmiş kabul edilmiş tradeoff |
-| C-07 | **OPEN** | İzole test/staging Supabase projesi yok — entegrasyon testleri canlı projeye karşı koşuyor |
+| C-07 | **PARTIAL** | İzole TEST projesi + merkezi fail-closed guard KURULDU (TEST-01/02/03, kanıtlı); reprezentatif entegrasyon testleri orada henüz KOŞULMADI (araç kısıtı — aşağıda) |
 | C-08 | **CLOSED** | `toSafeError`/`DomainError`; 27 çağrı yeri migrate edildi (ERR-01) |
 | C-09 | **CLOSED** | Sabit-zamanlı cron kimlik karşılaştırması + gözlemlenebilirlik (CRON-01) |
 | C-10 | **CLOSED** | Sahip-kapsamlı okumalar (AUTHZ-03) |
@@ -582,11 +666,30 @@ eder.) Tam CSP nonce/hash altyapısı + sabit production domain gerektirir;
 signup açılmadan önce gereklidir. Bugün yalnızca Supabase provider
 limitlerine dayanılıyor.
 
-#### C-07 — izole test ortamı
+#### C-07 — izole test ortamı (PARTIAL, aşağıda)
 
-Entegrasyon testleri tek (production) Supabase projesine karşı, service-role
-ile gerçek `auth.users` satırları oluşturarak koşuyor. Ayrı bir Supabase
-branch/proje bu riski ortadan kaldırır.
+**Tamamlanan (2026-08-20, bkz. TEST-01/02/03 yukarıda):** Supabase
+Branching PRO PLAN gerektirdiğinden (org `free` planda) BLOCKED olarak
+raporlandı; bunun yerine ayrı bir Supabase projesi (`kpss-os-test`, ref
+`phdjqdsylbouexulzbjj`) oluşturuldu — $0/ay, kota içinde, `confirm_cost` ile
+doğrulandı, ödeme onayı GEREKMEDİ. Tüm migration'lar uygulandı, şema
+PRODUCTION'la birebir eşleşti, global katalog (subjects+topics) seed edildi.
+Merkezi fail-closed guard (`test-env.ts`) inşa edildi ve gerçek Vitest
+koşusunda kanıtlandı (48/48 entegrasyon dosyası, guard olmadan, 0 test ile
+FAIL).
+
+**Kalan (BLOCKED — araç kısıtı):** Hiçbir mevcut Supabase MCP aracı, yeni
+projenin service-role anahtarını veya DB bağlantı şifresini DÖNDÜRMÜYOR
+(`ToolSearch` ile doğrulandı — "database connection string / service role /
+password" döndüren hiçbir araç yok). Bu nedenle reprezentatif mutasyonlu
+entegrasyon testleri (RLS izolasyonu, wrong-answer photo, import ownership,
+hesap silme, provisioning, cron/refresh, parola/auth) bu tur içinde İZOLE
+PROJEYE KARŞI ÇALIŞTIRILAMADI. Kullanıcının, yeni projenin Dashboard →
+Settings → API (anon/service-role) ve Settings → Database (bağlantı dizesi)
+sayfalarından değerleri alıp `.env.test.local`'a (bkz. `.env.example`'daki
+C-07 bölümü) yazması, ardından `npm run test:integration:check-env` ve
+`npm run test:integration` çalıştırması gerekiyor. **C-07 bu nedenle CLOSED
+DEĞİL — guard tek başına PARTIAL'dır**, izole ortamda testler geçene kadar.
 
 ---
 
@@ -616,3 +719,15 @@ branch/proje bu riski ortadan kaldırır.
   sertleştirmesi, migration 0033). Kapatılan Red Team bulguları: C-04,
   C-08, C-09, C-10, C-12, C-13, C-14; C-11 temel header'larla kısmi
   (tam CSP pre-launch'a ertelendi, gerekçesi yukarıda).
+- **2026-08-20 (C-07 — izole test ortamı, PARTIAL)** — Yeni **TEST-01/02/03**
+  invariant'ları eklendi. Ayrı Supabase projesi (`kpss-os-test`,
+  `phdjqdsylbouexulzbjj`, $0/ay) oluşturuldu; tüm migration'lar + global
+  katalog seed edildi; merkezi fail-closed guard (`src/db/__tests__/
+  test-env.ts`) inşa edildi ve gerçek Vitest koşusunda kanıtlandı
+  (48/48 entegrasyon dosyası guard'sız durumda 0-test FAIL). `test:unit`/
+  `test:integration`/`test:integration:check-env` script'leri eklendi;
+  birim suite (505/505) artık Supabase'e hiç dokunmuyor. **C-07 = PARTIAL**
+  (CLOSED değil): reprezentatif entegrasyon testleri izole projeye karşı
+  henüz koşulmadı — hiçbir MCP aracı yeni projenin service-role/DB
+  şifresini döndürmüyor (araç kısıtı, aşağıda "Control-plane" değil ama
+  benzer nitelikte bir manuel-adım gereksinimi).
