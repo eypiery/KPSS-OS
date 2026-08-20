@@ -4,18 +4,30 @@ import { asc } from "drizzle-orm";
 import { createClient } from "@supabase/supabase-js";
 import { db } from "@/db/client";
 import { topics } from "@/db/schema";
+import { assertNotProductionOwnerId, resolveTestEnvironment } from "./test-env";
 
 /**
- * Bu dosyadaki testler gerçek bir Supabase/Postgres bağlantısı gerektirir
- * (migration'lar uygulanmış olmalı). CI/yerel ortamda `DATABASE_URL` gerçek
- * bir projeye işaret etmiyorsa (ör. placeholder veya erişilemez), testler
- * başarısız olmak yerine zarifçe atlanır — Implementation Plan S0'ın
- * entegrasyon testleri (Bölüm 26.1) yalnızca gerçek bir proje kurulduğunda
- * anlamlıdır.
+ * Red Team C-07 — bu dosyadaki testler artık YALNIZCA izole TEST Supabase
+ * projesine bağlanır. `resolveTestEnvironment()` (bkz. `test-env.ts`)
+ * merkezi guard'ı çalıştırır: `TEST_*` değişkenleri eksikse, `KPSS_TEST_ENV`
+ * işareti yoksa veya çözülen proje PRODUCTION'a işaret ediyorsa throw eder.
+ * Bu dosya artık `process.env.DATABASE_URL`/`NEXT_PUBLIC_SUPABASE_URL`/
+ * `SUPABASE_SERVICE_ROLE`'i DOĞRUDAN OKUMAZ — bu adlar yalnızca (guard'dan
+ * SONRA) `applyTestEnvironment()` tarafından doldurulmuş TEST değerleri
+ * olarak `db` (`@/db/client`) gibi paylaşılan üretim istemcilerine ulaşır.
+ *
+ * Guard başarısız olursa (ör. `.env.test.local` hiç kurulmamışsa) testler
+ * başarısız olmak yerine zarifçe atlanır — tıpkı eski "DATABASE_URL
+ * erişilemez" davranışı gibi, ama artık PRODUCTION'a asla bağlanmadan.
  */
 export async function tryConnect(): Promise<postgres.Sql | null> {
-  const databaseUrl = process.env.DATABASE_URL;
-  if (!databaseUrl || databaseUrl.includes("placeholder")) {
+  let databaseUrl: string;
+  try {
+    databaseUrl = resolveTestEnvironment().databaseUrl;
+  } catch {
+    return null;
+  }
+  if (databaseUrl.includes("placeholder")) {
     return null;
   }
 
@@ -93,14 +105,7 @@ let cachedAdminClient: ReturnType<typeof createClient> | null = null;
 
 function getAdminClient() {
   if (cachedAdminClient) return cachedAdminClient;
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const serviceRole = process.env.SUPABASE_SERVICE_ROLE;
-  if (!url || !serviceRole) {
-    throw new Error(
-      "createTestAuthUser: NEXT_PUBLIC_SUPABASE_URL/SUPABASE_SERVICE_ROLE tanımlı değil — " +
-        "önce tryConnect() ile dbAvailable kontrolü yapılmalı.",
-    );
-  }
+  const { url, serviceRole } = resolveTestEnvironment();
   cachedAdminClient = createClient(url, serviceRole, { auth: { autoRefreshToken: false, persistSession: false } });
   return cachedAdminClient;
 }
@@ -139,6 +144,7 @@ export async function createTestAuthUser(): Promise<string> {
  * mevcut desenle aynı).
  */
 export async function deleteTestAuthUser(userId: string): Promise<void> {
+  assertNotProductionOwnerId(userId, "deleteTestAuthUser");
   const admin = getAdminClient();
   const { error } = await admin.auth.admin.deleteUser(userId);
   if (error) {

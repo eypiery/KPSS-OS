@@ -14,6 +14,12 @@ export default defineConfig({
   test: {
     environment: "node",
     include: ["src/**/*.test.ts"],
+    // Red Team C-07 — entegrasyon testleri (`*.integration.test.ts`) ayrı
+    // bir config'e taşındı (`vitest.integration.config.ts`) ve YALNIZCA
+    // merkezi TEST-ortam guard'ı geçtikten sonra çalışır. Bu, varsayılan
+    // config'in (bu dosya — `npm test`/`test:unit`) Supabase'e HİÇ
+    // dokunmamasını garanti eder.
+    exclude: ["**/*.integration.test.ts"],
     setupFiles: ["./src/test/vitest-setup.ts"],
     // DB'ye bağlanan entegrasyon testleri gerçek bir Supabase projesi
     // gerektirir; tek tek dosyalar DATABASE_URL erişilemezse zarifçe atlar.
