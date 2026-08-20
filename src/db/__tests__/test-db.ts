@@ -31,9 +31,15 @@ export async function tryConnect(): Promise<postgres.Sql | null> {
     return null;
   }
 
+  // C-07 final closure — izole TEST projesi Nano/free-tier compute'ta
+  // çalışıyor. 5sn `connect_timeout` bu pooler'a karşı ampirik olarak
+  // aralıklı (flaky) zaman aşımına uğruyordu — bağlantı BAŞARISIZ oluyor
+  // (üretim/test kodunda hata yok), test bu yüzden SESSİZCE skip ediliyordu
+  // (bkz. yukarıdaki catch). 20sn ile 5/5 ardışık tam-suite koşusunda (hem
+  // paralel hem sıralı dosya çalıştırmayla) hiç skip gözlenmedi.
   const sql = postgres(databaseUrl, {
     prepare: false,
-    connect_timeout: 5,
+    connect_timeout: 20,
     max: 1,
   });
 
