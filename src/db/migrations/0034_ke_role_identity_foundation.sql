@@ -1,0 +1,26 @@
+-- P2-A (AUTHZ-02 / C-16 kapanışı) — Knowledge Engine role-identity foundation.
+--
+-- Yalnızca ŞEMA değişikliği: yeni bir enum + `profiles`e nullable bir kolon.
+-- Bu migration HİÇBİR VERİYİ MUTATE ETMEZ — mevcut tüm `profiles` satırları
+-- `ke_role = NULL` ile devam eder (en az ayrıcalıklı durum, otomatik ve
+-- güvenli). Gerçek owner'ın bootstrap rolü BİLEREK bu dosyada YOK — ayrı,
+-- açık, tek seferlik bir DB güncellemesi olarak (yalnızca production'da,
+-- bilinen mevcut owner satırına kapsamlı) uygulanır; bu migration'a
+-- gömülmez (bkz. Security Invariants C-16 kapanış notu — "Never use
+-- `if userId === ...` inside application authorization" ilkesiyle aynı
+-- gerekçe: veri-bazlı tek seferlik gerçek, şema/kod değil).
+--
+-- `ke_role` değerleri `@/domain/knowledge-engine/shared/roles.ts`teki
+-- `ROLE_VALUES` (Governance §4, dondurulmuş) ile BİREBİR aynıdır — burada
+-- yeniden yazılmaz, drizzle-kit generate ile üretildi.
+CREATE TYPE "public"."ke_role" AS ENUM('author', 'ai_agent', 'reviewer', 'unit_owner', 'domain_owner', 'knowledge_architect', 'document_owner', 'release_manager', 'auditor', 'governance_board');--> statement-breakpoint
+ALTER TABLE "profiles" ADD COLUMN "ke_role" "ke_role";--> statement-breakpoint
+-- RLS notu (yeni policy EKLENMEZ, kasıtlı): migration 0022 `profiles`e
+-- authenticated rolü için hiçbir INSERT/UPDATE policy tanımlamamıştı ("tek
+-- lifecycle-owner ilkesi" — yalnızca `handle_new_user()` SECURITY DEFINER
+-- trigger'ı yazar). RLS enable + policysiz = varsayılan REDDET. Bu, yeni
+-- `ke_role` kolonu için de GEÇERLİDİR: hiçbir "use server" action'ı veya
+-- client, sıradan bir profil/settings güncelleme yolundan kendi rolünü
+-- ASLA değiştiremez — ek bir REVOKE/policy gerekmez, mevcut yapı zaten
+-- kapsıyor. `select_own` policy'si (0022) `ke_role`i de örtük olarak
+-- kapsar — bir kullanıcı yalnızca KENDİ rolünü SELECT edebilir.

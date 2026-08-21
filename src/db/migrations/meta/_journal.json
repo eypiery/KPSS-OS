@@ -239,6 +239,13 @@
       "when": 1787086404920,
       "tag": "0033_harden_invoker_function_search_path",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1787317566009,
+      "tag": "0034_ke_role_identity_foundation",
+      "breakpoints": true
     }
   ]
 }
