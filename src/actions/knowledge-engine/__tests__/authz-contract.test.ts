@@ -1,0 +1,85 @@
+import { describe, expect, it } from "vitest";
+import {
+  advanceRfcStageActionSchema,
+  grantExceptionActionSchema,
+  grantOverrideActionSchema,
+  proposeRfcActionSchema,
+  recordAdrActionSchema,
+  recordAuditLogActionSchema,
+  transferOwnershipActionSchema,
+} from "../governance.schema";
+import { openSourceDefectEscalationActionSchema, submitReviewOutcomeActionSchema } from "../review.schema";
+
+/**
+ * P2-A (AUTHZ-02 / C-16) — Bölüm 11 (C, D) kanıtı. Gerçek Supabase'e hiç
+ * dokunmaz (birim suite, `test:unit`). `requireKeRole()`ün DB-bağımlı
+ * fail-closed davranışı (A, B, E) `authz.integration.test.ts`tedir (izole
+ * TEST projesine karşı) — bu dosya yalnızca CLIENT-FACING Zod sözleşmesini
+ * doğrular: hiçbir Server Action girdi şeması kimlik/yetki alanı KABUL
+ * ETMEZ, dolayısıyla bir saldırganın `actingAs`/`approverId`/`reviewerId`/
+ * `actorId`/`proposedBy` göndermesinin HİÇBİR ETKİSİ yoktur — alan ya
+ * şemada yok (TypeScript zaten reddeder) ya da runtime'da parse sonrası
+ * sessizce düşer (Zod'un varsayılan davranışı).
+ */
+
+const FORBIDDEN_IDENTITY_KEYS = ["actingAs", "proposedBy", "approverId", "actorId", "reviewerId"] as const;
+
+const ACTION_SCHEMAS = {
+  proposeRfcActionSchema,
+  advanceRfcStageActionSchema,
+  recordAdrActionSchema,
+  grantExceptionActionSchema,
+  grantOverrideActionSchema,
+  transferOwnershipActionSchema,
+  recordAuditLogActionSchema,
+  submitReviewOutcomeActionSchema,
+  openSourceDefectEscalationActionSchema,
+} as const;
+
+describe("KE Server Action şemaları — kimlik/yetki alanı YOK (C-16 Bölüm 11 C/D)", () => {
+  for (const [name, schema] of Object.entries(ACTION_SCHEMAS)) {
+    it(`${name}: şemanın alan kümesi hiçbir kimlik/yetki anahtarı içermez`, () => {
+      const shapeKeys = Object.keys(schema.shape);
+      for (const forbidden of FORBIDDEN_IDENTITY_KEYS) {
+        expect(shapeKeys).not.toContain(forbidden);
+      }
+    });
+  }
+
+  it("(C) client sahte actingAs/rol göndersin — parse sonrası sessizce düşer, çekirdeğe ASLA ulaşmaz", () => {
+    const malicious = { actingAs: "governance_board", role: "admin", isAdmin: true };
+    const parsed = proposeRfcActionSchema.parse(malicious);
+    expect(parsed).not.toHaveProperty("actingAs");
+    expect(parsed).not.toHaveProperty("role");
+    expect(parsed).not.toHaveProperty("isAdmin");
+    expect(parsed).toEqual({});
+  });
+
+  it("(D) client başka bir kullanıcının approverId/reviewerId'sini göndersin — şemada böyle bir alan yok, parse sonrası düşer", () => {
+    const spoofedApprover = {
+      rule: "VAL-1001",
+      scope: "block:x",
+      reason: "test",
+      reviewDate: new Date().toISOString(),
+      approverId: "11111111-2222-4333-8444-555555555555",
+    };
+    const parsed = grantExceptionActionSchema.parse(spoofedApprover);
+    expect(parsed).not.toHaveProperty("approverId");
+
+    const spoofedReviewer = {
+      contentRef: "block:x",
+      contentVersion: "1.0.0",
+      outcome: "approve",
+      ruleVersions: "v1",
+      reviewerId: "22222222-3333-4444-8888-999999999999",
+    };
+    const parsedReview = submitReviewOutcomeActionSchema.parse(spoofedReviewer);
+    expect(parsedReview).not.toHaveProperty("reviewerId");
+  });
+
+  it("transferOwnership: fromOwnerId/toOwnerId BİLİNÇLİ OLARAK kalır (sıradan varlık referansı, kimlik DEĞİL)", () => {
+    const shapeKeys = Object.keys(transferOwnershipActionSchema.shape);
+    expect(shapeKeys).toContain("fromOwnerId");
+    expect(shapeKeys).toContain("toOwnerId");
+  });
+});

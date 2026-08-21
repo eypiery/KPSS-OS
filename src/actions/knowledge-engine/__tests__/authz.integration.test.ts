@@ -1,0 +1,95 @@
+import { eq } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { db } from "@/db/client";
+import { profiles, rfc } from "@/db/schema";
+import { withRlsDb } from "@/db/rls-client";
+import { createTestAuthUser, deleteTestAuthUser } from "@/db/__tests__/test-db";
+import { keDbAvailable, skipMessage } from "@/repositories/knowledge-engine/drizzle/__tests__/ke-test-db";
+import { resolveKeRoleForUser } from "../auth";
+import { proposeRfcCore } from "../governance.core";
+
+/**
+ * P2-A (AUTHZ-02 / C-16) — Bölüm 12. İZOLE TEST Supabase projesine karşı
+ * (bkz. C-07, `test:integration`) — PRODUCTION'a asla dokunmaz, guard bunu
+ * `vitest-setup.integration.ts` seviyesinde zaten garanti eder. Disposable
+ * kullanıcılar: A = normal (rolsüz), B = privileged (test-scope'lu
+ * `governance_board`). Hiçbiri persistent/gerçek değildir — `afterAll`de
+ * silinir.
+ *
+ * `requireKeRole()`ün KENDİSİ (cookie-bağlı `requireAuthenticatedUser`
+ * yüzünden) Next.js istek bağlamı dışında çağrılamaz — bu yüzden burada
+ * `resolveKeRoleForUser` (saf DB-rol çözümlemesi, bkz. `auth.ts` yorumu)
+ * test edilir. Kimlik doğrulamanın kendisi (JWT sahteciliği mümkün mü)
+ * bu suite'in kapsamı DIŞINDADIR — Supabase Auth'un GERÇEK oturum
+ * doğrulamasına (getClaims/JWKS) dayanır, halihazırda AUTH-01/AUTH-03'te
+ * kanıtlanmıştır.
+ */
+describe("Knowledge Engine — rol-kimlik izolasyonu (P2-A / C-16, izole TEST projesi)", () => {
+  let dbAvailable = false;
+  let userA = "";
+  let userB = "";
+  const createdRfcIds: string[] = [];
+
+  beforeAll(async () => {
+    dbAvailable = await keDbAvailable();
+    if (!dbAvailable) return;
+    userA = await createTestAuthUser();
+    userB = await createTestAuthUser();
+    // Yalnızca test fixture kurulumu — gerçek uygulama kodu `profiles`e asla
+    // UPDATE yapmaz (bkz. migration 0034 yorumu). Service-role `db` burada
+    // meşru: test-scope'lu bir rol ataması, "gerçek" bir bootstrap DEĞİL.
+    await db.update(profiles).set({ keRole: "governance_board" }).where(eq(profiles.userId, userB));
+  });
+
+  afterAll(async () => {
+    if (!dbAvailable) return;
+    if (createdRfcIds.length > 0) {
+      await db.delete(rfc).where(eq(rfc.proposedBy, userB));
+      createdRfcIds.length = 0;
+    }
+    if (userA) await deleteTestAuthUser(userA);
+    if (userB) await deleteTestAuthUser(userB);
+  });
+
+  it("(A) rolsüz normal kullanıcı — resolveKeRoleForUser NULL döner (fail-closed varsayılan)", async () => {
+    if (!dbAvailable) return skipMessage("authz — DB yok");
+    const role = await resolveKeRoleForUser(userA);
+    expect(role).toBeNull();
+  });
+
+  it("(B) DB'de rol atanmış kullanıcı — resolveKeRoleForUser gerçek rolü döner", async () => {
+    if (!dbAvailable) return skipMessage("authz — DB yok");
+    const role = await resolveKeRoleForUser(userB);
+    expect(role).toBe("governance_board");
+  });
+
+  it("(D) cross-user izolasyon — A'nın RLS bağlamı altında B'nin rol satırı ASLA okunamaz (DB seviyesinde savunma derinliği)", async () => {
+    if (!dbAvailable) return skipMessage("authz — DB yok");
+    // A'nın kendi kimliğiyle (auth.uid() = A) B'nin satırını sorgulamaya
+    // ÇALIŞMAK bile RLS `select_own` (migration 0022) nedeniyle 0 satır
+    // döner — application kodunda hangi userId'nin sorgulandığına dair bir
+    // hata olsa BİLE, DB kendi başına B'nin rolünü A'ya ASLA sızdırmaz.
+    const rows = await withRlsDb(userA, (tx) =>
+      tx.select({ role: profiles.keRole }).from(profiles).where(eq(profiles.userId, userB)),
+    );
+    expect(rows).toHaveLength(0);
+  });
+
+  it("(E) profil satırı olmayan/bilinmeyen bir kullanıcı — resolveKeRoleForUser NULL döner (fail-closed)", async () => {
+    if (!dbAvailable) return skipMessage("authz — DB yok");
+    // Gerçek bir auth.users satırına karşılık gelmeyen rastgele bir UUID —
+    // RLS bağlamı kurulsa bile eşleşen profil satırı yok.
+    const role = await resolveKeRoleForUser("00000000-0000-4000-8000-000000000000");
+    expect(role).toBeNull();
+  });
+
+  it("(F) B, DB-türetilmiş kendi rolüyle izin verilen governance işlemini gerçekleştirebilir", async () => {
+    if (!dbAvailable) return skipMessage("authz — DB yok");
+    const roleForB = await resolveKeRoleForUser(userB);
+    expect(roleForB).not.toBeNull();
+    const created = await proposeRfcCore({ proposedBy: userB, actingAs: roleForB! });
+    createdRfcIds.push(created.id);
+    expect(created.stage).toBe("draft");
+    expect(created.proposedBy).toBe(userB);
+  });
+});
