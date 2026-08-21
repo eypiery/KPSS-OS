@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { inArray } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/db/client";
 import { adr, auditLog, exceptionRecord, overrideRecord, rfc, validationRule } from "@/db/schema";
-import { keDbAvailable, skipMessage } from "@/repositories/knowledge-engine/drizzle/__tests__/ke-test-db";
+import { allocateTestValId, keDbAvailable, skipMessage } from "@/repositories/knowledge-engine/drizzle/__tests__/ke-test-db";
 import {
   advanceRfcStageCore,
   determineReleaseTypeCore,
@@ -31,9 +31,9 @@ describe("actions/knowledge-engine/governance (Architecture §7 'governance.*')"
   // ve child (audit_log) önce, parent (validation_rule) sonra siler.
   const createdValidationRuleIds: string[] = [];
 
-  /** Benzersiz, kapsamlı bir `VAL-9xxx` fixture'ı yaratır ve izler (canonical registry'de TAMAMEN boş aralık, `registry-data.ts` ile doğrulandı). */
+  /** Benzersiz, kapsamlı bir `VAL-9xxx` fixture'ı yaratır ve izler (allocateTestValId — paylaşılan, çarpışmaya-dayanıklı üretici). */
   async function createFixtureRule(overridable: boolean): Promise<string> {
-    const valId = `VAL-9${String(Math.floor(Math.random() * 1000)).padStart(3, "0")}`;
+    const valId = allocateTestValId();
     await db.insert(validationRule).values({
       valId,
       sourceCode: "TEST-FIXTURE",
@@ -117,6 +117,42 @@ describe("actions/knowledge-engine/governance (Architecture §7 'governance.*')"
     createdRfcIds.push(created.id);
     const result = await advanceRfcStageCore({ rfcId: created.id, toStage: "decision", actingAs: "governance_board" });
     expect(result).toEqual({ ok: false, error: { reason: "invalid_stage_transition", from: "draft", to: "decision" } });
+  });
+
+  it("advanceRfcStage eşzamanlılık (gerçek DB): iki eşzamanlı geçiş isteğinden yalnızca biri kazanır, kaybeden stale/invalid ile reddedilir, DB bozulmaz (P2-B.1)", async () => {
+    if (!dbAvailable) return skipMessage("governance action — DB yok");
+    const created = await proposeRfcCore({ proposedBy: randomUUID(), actingAs: "knowledge_architect" });
+    createdRfcIds.push(created.id);
+
+    // AYNI "draft" başlangıç durumundan AYNI hedefe ("review") iki eşzamanlı
+    // istek — gerçek Postgres bağlantı havuzu üzerinden Promise.all ile
+    // GERÇEKTEN eşzamanlı gönderilir (uydurma sleep YOK).
+    //
+    // Kaybedenin ret nedeni ZAMANLAMAYA bağlı olarak İKİ farklı ama İKİSİ DE
+    // GÜVENLİ şekilde ortaya çıkabilir (ampirik olarak gözlemlendi):
+    //   - "stale_state": kaybeden `findRfcById`i kazanan COMMIT etmeden ÖNCE
+    //     okur ("draft" görür, geçişi geçerli doğrular) ama koşullu yazımı
+    //     (`updateRfcStage`) kazanan zaten commit ettiği için 0 satır etkiler.
+    //   - "invalid_stage_transition": kaybeden `findRfcById`i kazanan COMMIT
+    //     ettikten SONRA okur (artık "review" görür) — "review"→"review" sıra
+    //     dışı bir geçiş olduğu için doğrulama adımında reddedilir.
+    // Her iki durumda da kritik güvenlik değişmezi AYNI: tam olarak BİR
+    // yazıcı kazanır, DB durumu asla sessizce üzerine yazılmaz/bozulmaz.
+    const [r1, r2] = await Promise.all([
+      advanceRfcStageCore({ rfcId: created.id, toStage: "review", actingAs: "governance_board" }),
+      advanceRfcStageCore({ rfcId: created.id, toStage: "review", actingAs: "governance_board" }),
+    ]);
+
+    const results = [r1, r2];
+    const wins = results.filter((r) => r.ok);
+    const losses = results.filter((r) => !r.ok);
+    expect(wins).toHaveLength(1);
+    expect(losses).toHaveLength(1);
+    const lossReason = !losses[0]?.ok ? losses[0].error.reason : undefined;
+    expect(["stale_state", "invalid_stage_transition"]).toContain(lossReason);
+
+    const finalRows = await db.select({ stage: rfc.stage }).from(rfc).where(eq(rfc.id, created.id)).limit(1);
+    expect(finalRows[0]?.stage).toBe("review");
   });
 
   it("gerçek DB: ADR kaydeder", async () => {

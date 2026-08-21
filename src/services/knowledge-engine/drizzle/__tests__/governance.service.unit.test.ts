@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { RfcId, UserId } from "@/domain/knowledge-engine/shared/ids";
 import type { Adr, AuditLogEntry, ExceptionRecord, OverrideRecord, Rfc } from "@/domain/knowledge-engine/shared/entities";
 import type { RfcStage } from "@/domain/knowledge-engine/shared/enums";
@@ -17,7 +17,26 @@ import { DrizzleGovernanceService } from "../governance.service";
  * Gerçek DB round-trip'leri, FK/transaction davranışı ve fixture temizliği
  * `governance.integration.test.ts`/`review-governance.service.integration.
  * test.ts`tedir (izole TEST projesine karşı) — burada TEKRARLANMAZ.
+ *
+ * P2-B.1 — `grantException`/`grantOverride` artık `@/db/client`in gerçek
+ * `db.transaction()`ını kullanıyor (bkz. `../governance.service.ts`). Bu
+ * modül burada MOCK'lanır: gerçek bir Postgres bağlantısı gerektirmeden
+ * (unit suite hiçbir zaman DB'ye dokunmaz) callback'i doğrudan çağıran
+ * ince bir pass-through — callback İÇİNDE bir hata fırlatılırsa (aşağıdaki
+ * "audit log başarısız" testlerinde olduğu gibi) `db.transaction(...)`
+ * çağrısı da REDDEDİLİR, tıpkı gerçek Drizzle transaction semantiğinde
+ * olduğu gibi (rollback → reject). Bu, ORKESTRASYONU (iki append'in TEK
+ * transaction'a sarılıp sarılmadığını, ikinci adım başarısız olduğunda
+ * hatanın YUTULMADIĞINI) birim seviyesinde kanıtlar — gerçek Postgres
+ * ROLLBACK'inin (satırların fiilen DB'den kaybolduğunun) kanıtı burada
+ * DEĞİL, `governance.integration.test.ts`teki DB-seviyesi testlerdedir
+ * (sahte repository transaction semantiğini gerçekçi taklit edemez).
  */
+vi.mock("@/db/client", () => ({
+  db: {
+    transaction: async (fn: (tx: unknown) => Promise<unknown>) => fn({}),
+  },
+}));
 
 class NoopLogger implements Logger {
   debug(): void {}
@@ -36,6 +55,10 @@ class FakeGovernanceRepository implements GovernanceRepository {
   readonly overrides: OverrideRecord[] = [];
   readonly auditLogs: AuditLogEntry[] = [];
   readonly adrs: Adr[] = [];
+  /** Her append çağrısının aldığı `tx` handle'ı — aynı transaction'a sarılıp sarılmadığını doğrulamak için. */
+  readonly receivedTx: unknown[] = [];
+  /** P2-B.1 failure-injection: true iken `appendAuditLog` fırlatır (audit adımının başarısız olduğu senaryo). */
+  failAuditAppend = false;
 
   async findRfcById(id: RfcId) {
     return this.rfcs.get(id) ?? null;
@@ -49,17 +72,26 @@ class FakeGovernanceRepository implements GovernanceRepository {
   async appendAdr(adr: Adr) {
     this.adrs.push(adr);
   }
-  async updateRfcStage(id: RfcId, stage: RfcStage) {
+  /** P2-B.1 — koşullu (compare-and-swap): `expectedStage` güncel değilse hiçbir şey değişmez, `false` döner. */
+  async updateRfcStage(id: RfcId, expectedStage: RfcStage, newStage: RfcStage) {
     const current = this.rfcs.get(id);
-    if (current) this.rfcs.set(id, { ...current, stage });
+    if (!current || current.stage !== expectedStage) return false;
+    this.rfcs.set(id, { ...current, stage: newStage });
+    return true;
   }
-  async appendException(record: ExceptionRecord) {
+  async appendException(record: ExceptionRecord, tx?: unknown) {
+    this.receivedTx.push(tx);
     this.exceptions.push(record);
   }
-  async appendOverride(record: OverrideRecord) {
+  async appendOverride(record: OverrideRecord, tx?: unknown) {
+    this.receivedTx.push(tx);
     this.overrides.push(record);
   }
-  async appendAuditLog(entry: AuditLogEntry) {
+  async appendAuditLog(entry: AuditLogEntry, tx?: unknown) {
+    this.receivedTx.push(tx);
+    if (this.failAuditAppend) {
+      throw new Error("simulated audit_log append failure (P2-B.1 failure-injection)");
+    }
     this.auditLogs.push(entry);
   }
   async findExceptionById(id: string) {
@@ -111,6 +143,29 @@ describe("DrizzleGovernanceService (P2-B, saf birim — DB yok)", () => {
       const { service } = makeService();
       await expect(service.advanceRfcStage(RfcId(randomUUID()), "review", "governance_board")).rejects.toThrow();
     });
+
+    it("bayat durum: okuma ile koşullu yazım arasına giren eşzamanlı bir yazıcı err(stale_state) ile reddedilir, kazanan yazıcının stage'i ÜZERİNE YAZILMAZ (P2-B.1)", async () => {
+      const { repo, service } = makeService();
+      const rfc: Rfc = { id: RfcId(randomUUID()), stage: "draft", proposedBy: UserId(randomUUID()), createdAt: new Date() };
+      repo.rfcs.set(rfc.id, rfc);
+
+      // `findRfcById`i, servisin "draft" okuduğu ANI simüle edecek şekilde
+      // sarmalıyoruz: okuma ile `updateRfcStage`in koşullu yazımı arasında
+      // BAŞKA bir yazıcının aynı geçişi ZATEN tamamladığını (repository'yi
+      // "review"e taşıdığını) taklit ediyoruz. Servis hâlâ "draft" gördüğü
+      // için geçişi geçerli doğrular, ama `updateRfcStage(id, "draft", ...)`
+      // artık DB'de "draft" bulamayacağı için `false` döner.
+      const originalFindRfcById = repo.findRfcById.bind(repo);
+      repo.findRfcById = async (id: RfcId) => {
+        const snapshot = await originalFindRfcById(id);
+        if (snapshot) repo.rfcs.set(id, { ...snapshot, stage: "review" });
+        return snapshot;
+      };
+
+      const result = await service.advanceRfcStage(rfc.id, "review", "governance_board");
+      expect(result).toEqual({ ok: false, error: { reason: "stale_state", expectedFrom: "draft", to: "review" } });
+      expect(repo.rfcs.get(rfc.id)?.stage).toBe("review");
+    });
   });
 
   describe("grantException", () => {
@@ -154,6 +209,33 @@ describe("DrizzleGovernanceService (P2-B, saf birim — DB yok)", () => {
       expect(result).toEqual({ ok: false, error: { reason: "rule_not_found", rule: "VAL-9003" } });
       expect(repo.exceptions).toHaveLength(0);
     });
+
+    it("exception+audit ORKESTRASYONU: appendException + appendAuditLog AYNI transaction handle'ı alır (P2-B.1)", async () => {
+      const { repo, service } = makeService();
+      const valId = "VAL-9007";
+      repo.rules.set(valId, true);
+
+      await service.grantException(
+        { rule: valId, scope: "block:x", reason: "test", approverId: UserId(randomUUID()), reviewDate: new Date() },
+        "governance_board",
+      );
+      expect(repo.receivedTx).toHaveLength(2);
+      expect(repo.receivedTx[0]).toBe(repo.receivedTx[1]);
+    });
+
+    it("atomiklik (orkestrasyon): audit log adımı başarısız olursa `db.transaction` çağrısı REDDEDİLİR — kısmi başarı `ok(...)` olarak YUTULMAZ (P2-B.1; gerçek Postgres ROLLBACK kanıtı governance.integration.test.ts'tedir)", async () => {
+      const { repo, service } = makeService();
+      const valId = "VAL-9008";
+      repo.rules.set(valId, true);
+      repo.failAuditAppend = true;
+
+      await expect(
+        service.grantException(
+          { rule: valId, scope: "block:x", reason: "test", approverId: UserId(randomUUID()), reviewDate: new Date() },
+          "governance_board",
+        ),
+      ).rejects.toThrow(/simulated audit_log append failure/);
+    });
   });
 
   describe("grantOverride", () => {
@@ -194,6 +276,33 @@ describe("DrizzleGovernanceService (P2-B, saf birim — DB yok)", () => {
           "governance_board",
         ),
       ).rejects.toThrow(/bulunamadı/);
+    });
+
+    it("override+audit ORKESTRASYONU: appendOverride + appendAuditLog AYNI transaction handle'ı alır (P2-B.1)", async () => {
+      const { repo, service } = makeService();
+      const valId = "VAL-9009";
+      repo.rules.set(valId, true);
+
+      await service.grantOverride(
+        { rule: valId, scope: "block:x", reason: "test", approverId: UserId(randomUUID()), reviewDate: new Date() },
+        "governance_board",
+      );
+      expect(repo.receivedTx).toHaveLength(2);
+      expect(repo.receivedTx[0]).toBe(repo.receivedTx[1]);
+    });
+
+    it("atomiklik (orkestrasyon): audit log adımı başarısız olursa `db.transaction` çağrısı REDDEDİLİR — kısmi başarı sessizce dönmez (P2-B.1; gerçek Postgres ROLLBACK kanıtı governance.integration.test.ts'tedir)", async () => {
+      const { repo, service } = makeService();
+      const valId = "VAL-9010";
+      repo.rules.set(valId, true);
+      repo.failAuditAppend = true;
+
+      await expect(
+        service.grantOverride(
+          { rule: valId, scope: "block:x", reason: "test", approverId: UserId(randomUUID()), reviewDate: new Date() },
+          "governance_board",
+        ),
+      ).rejects.toThrow(/simulated audit_log append failure/);
     });
   });
 

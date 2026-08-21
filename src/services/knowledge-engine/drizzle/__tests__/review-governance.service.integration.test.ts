@@ -18,7 +18,7 @@ import {
 } from "@/db/schema";
 import { ConceptId, LearningObjectiveId, UserId } from "@/domain/knowledge-engine/shared/ids";
 import { isErr, isOk } from "@/domain/knowledge-engine/shared/result";
-import { keDbAvailable, skipMessage } from "@/repositories/knowledge-engine/drizzle/__tests__/ke-test-db";
+import { allocateTestValId, keDbAvailable, skipMessage } from "@/repositories/knowledge-engine/drizzle/__tests__/ke-test-db";
 import { createTestWiring } from "./wiring";
 
 const wiring = createTestWiring();
@@ -228,8 +228,8 @@ describe("DrizzleGovernanceService", () => {
 
   it("grantException/grantOverride: overridable kural için başarılı, non-overridable için reddedilir/throw eder (P2-B)", async () => {
     if (!dbAvailable) return skipMessage("GovernanceService.grantException/grantOverride");
-    const overridableId = `VAL-9${String(Math.floor(Math.random() * 1000)).padStart(3, "0")}`;
-    const nonOverridableId = `VAL-9${String(Math.floor(Math.random() * 1000)).padStart(3, "0")}`;
+    const overridableId = allocateTestValId();
+    const nonOverridableId = allocateTestValId();
     createdValIds.push(overridableId, nonOverridableId);
     await db.insert(validationRule).values([
       { valId: overridableId, sourceCode: "TEST-FIXTURE", level: "L9_GOVERNANCE", category: "informational", overridable: true },
@@ -277,7 +277,7 @@ describe("DrizzleGovernanceService", () => {
     // canonical sourceCode'ları SAYAR — bu fixture paralel çalışırken
     // canonical bir sourceCode'u taklit ederse o testte flaky bir sayım
     // hatası üretirdi (ampirik olarak keşfedildi, P2-B).
-    const valId = `VAL-9${String(Math.floor(Math.random() * 1000)).padStart(3, "0")}`;
+    const valId = allocateTestValId();
     createdValIds.push(valId);
     await db
       .insert(validationRule)

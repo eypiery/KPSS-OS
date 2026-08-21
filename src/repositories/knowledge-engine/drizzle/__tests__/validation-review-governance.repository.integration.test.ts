@@ -26,7 +26,7 @@ import { DrizzleGovernanceRepository } from "../governance.repository";
 import { DrizzleReviewRepository } from "../review.repository";
 import { DrizzleValidationResultRepository } from "../validation-result.repository";
 import type { ValidationResultRepository } from "../../validation-result.repository";
-import { keDbAvailable, skipMessage } from "./ke-test-db";
+import { allocateTestValId, keDbAvailable, skipMessage } from "./ke-test-db";
 
 // Frozen arayüz tipiyle tutulur — gerçek bir çağıranın (gelecekteki
 // ValidationService) göreceği tam sözleşmeyi (3 parametreli `persist`)
@@ -260,15 +260,28 @@ describe("DrizzleGovernanceRepository", () => {
     createdRfcIds.push(rfcEntity.id);
     await governanceRepo.appendRfc(rfcEntity);
 
-    await governanceRepo.updateRfcStage(rfcEntity.id, "review");
+    const applied = await governanceRepo.updateRfcStage(rfcEntity.id, "draft", "review");
+    expect(applied).toBe(true);
     const updated = await governanceRepo.findRfcById(rfcEntity.id);
     expect(updated?.stage).toBe("review");
     expect(updated?.proposedBy).toBe(rfcEntity.proposedBy);
   });
 
+  it("updateRfcStage: expectedStage güncel stage ile eşleşmezse hiçbir satır değişmez, false döner (P2-B.1)", async () => {
+    if (!dbAvailable) return skipMessage("GovernanceRepository updateRfcStage stale");
+    const rfcEntity = { id: RfcId(randomUUID()), stage: "draft" as const, proposedBy: UserId(randomUUID()), createdAt: new Date() };
+    createdRfcIds.push(rfcEntity.id);
+    await governanceRepo.appendRfc(rfcEntity);
+
+    const applied = await governanceRepo.updateRfcStage(rfcEntity.id, "review", "consistency_check");
+    expect(applied).toBe(false);
+    const unchanged = await governanceRepo.findRfcById(rfcEntity.id);
+    expect(unchanged?.stage).toBe("draft");
+  });
+
   it("findValidationRuleOverridable: mevcut kural için doğru boolean, var olmayan için null (P2-B)", async () => {
     if (!dbAvailable) return skipMessage("GovernanceRepository findValidationRuleOverridable");
-    const overridableId = `VAL-9${String(Math.floor(Math.random() * 1000)).padStart(3, "0")}`;
+    const overridableId = allocateTestValId();
     createdValIds.push(overridableId);
     await db.insert(validationRule).values({
       valId: overridableId,
@@ -278,7 +291,7 @@ describe("DrizzleGovernanceRepository", () => {
       overridable: true,
     });
 
-    const nonOverridableId = `VAL-9${String(Math.floor(Math.random() * 1000)).padStart(3, "0")}`;
+    const nonOverridableId = allocateTestValId();
     await seedValidationRule(nonOverridableId); // seedValidationRule -> overridable: false
 
     expect(await governanceRepo.findValidationRuleOverridable(overridableId)).toBe(true);
@@ -328,5 +341,99 @@ describe("DrizzleGovernanceRepository", () => {
       reviewDate: new Date(Date.now() + 1000),
     };
     await expect(governanceRepo.appendException(exception)).rejects.toThrow();
+  });
+
+  it("grantException atomikliği (gerçek DB): audit_log yazımı BAŞARISIZ olursa exception_record de rollback edilir, hiçbiri kalıcı olmaz (P2-B.1)", async () => {
+    if (!dbAvailable) return skipMessage("GovernanceRepository grantException atomicity");
+    const valId = `VAL-9${String(Math.floor(Math.random() * 900) + 100)}`;
+    await seedValidationRule(valId);
+
+    const exceptionId = ExceptionRecordId(randomUUID());
+    createdExceptionIds.push(exceptionId);
+    // Bilerek ÖNCEDEN gerçek bir audit_log satırı yazıyoruz: transaction
+    // içindeki İKİNCİ appendAuditLog çağrısı (grantException'ın kendi audit
+    // adımını taklit eder) AYNI id ile insert denediğinde birincil anahtar
+    // (PK) ihlali GERÇEKTEN oluşur — şema değişikliği gerektirmeyen,
+    // deterministik bir başarısızlık mekanizması.
+    const collidingAuditId = AuditLogId(randomUUID());
+    createdAuditLogIds.push(collidingAuditId);
+    await governanceRepo.appendAuditLog({
+      id: collidingAuditId,
+      ruleRef: valId,
+      actorId: UserId(randomUUID()),
+      action: "pre-existing",
+      createdAt: new Date(),
+    });
+
+    await expect(
+      db.transaction(async (tx) => {
+        await governanceRepo.appendException(
+          { id: exceptionId, rule: valId, scope: "block:x", reason: "test", approverId: UserId(randomUUID()), reviewDate: new Date() },
+          tx,
+        );
+        await governanceRepo.appendAuditLog(
+          { id: collidingAuditId, ruleRef: valId, actorId: UserId(randomUUID()), action: "grant_exception", createdAt: new Date() },
+          tx,
+        );
+      }),
+    ).rejects.toThrow();
+
+    // Rollback KANITI: appendException tek başına kalıcı OLURDU — ama
+    // transaction'ın TAMAMI geri alındığı için exception kaydı da YOK.
+    expect(await governanceRepo.findExceptionById(exceptionId)).toBeNull();
+  });
+
+  it("grantOverride atomikliği (gerçek DB): audit_log yazımı BAŞARISIZ olursa override_record de rollback edilir, hiçbiri kalıcı olmaz (P2-B.1)", async () => {
+    if (!dbAvailable) return skipMessage("GovernanceRepository grantOverride atomicity");
+    const valId = `VAL-9${String(Math.floor(Math.random() * 900) + 100)}`;
+    await seedValidationRule(valId);
+
+    const overrideId = OverrideRecordId(randomUUID());
+    createdOverrideIds.push(overrideId);
+    const collidingAuditId = AuditLogId(randomUUID());
+    createdAuditLogIds.push(collidingAuditId);
+    await governanceRepo.appendAuditLog({
+      id: collidingAuditId,
+      ruleRef: valId,
+      actorId: UserId(randomUUID()),
+      action: "pre-existing",
+      createdAt: new Date(),
+    });
+
+    await expect(
+      db.transaction(async (tx) => {
+        await governanceRepo.appendOverride(
+          { id: overrideId, rule: valId, scope: "block:x", reason: "test", approverId: UserId(randomUUID()), reviewDate: new Date() },
+          tx,
+        );
+        await governanceRepo.appendAuditLog(
+          { id: collidingAuditId, ruleRef: valId, actorId: UserId(randomUUID()), action: "grant_override", createdAt: new Date() },
+          tx,
+        );
+      }),
+    ).rejects.toThrow();
+
+    expect(await governanceRepo.findOverrideById(overrideId)).toBeNull();
+  });
+
+  it("updateRfcStage eşzamanlılık (gerçek DB): iki eşzamanlı koşullu yazımdan yalnızca biri kazanır, DB durumu bozulmaz (P2-B.1)", async () => {
+    if (!dbAvailable) return skipMessage("GovernanceRepository updateRfcStage concurrency");
+    const rfcEntity = { id: RfcId(randomUUID()), stage: "draft" as const, proposedBy: UserId(randomUUID()), createdAt: new Date() };
+    createdRfcIds.push(rfcEntity.id);
+    await governanceRepo.appendRfc(rfcEntity);
+
+    // İki istek AYNI beklenen başlangıç aşamasından ("draft") AYNI hedefe
+    // ("review") geçmeye çalışır — gerçek Postgres bağlantı havuzu üzerinden
+    // GERÇEKTEN eşzamanlı gönderilir (Promise.all — uydurma sleep YOK).
+    // Satır seviyesi kilitleme bunları doğal olarak serileştirir: yalnızca
+    // biri 1 satır etkiler (`true`), diğeri 0 satır bulur (`false`).
+    const [r1, r2] = await Promise.all([
+      governanceRepo.updateRfcStage(rfcEntity.id, "draft", "review"),
+      governanceRepo.updateRfcStage(rfcEntity.id, "draft", "review"),
+    ]);
+
+    expect([r1, r2].sort()).toEqual([false, true]);
+    const final = await governanceRepo.findRfcById(rfcEntity.id);
+    expect(final?.stage).toBe("review");
   });
 });
