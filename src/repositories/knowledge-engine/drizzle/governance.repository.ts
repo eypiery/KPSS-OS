@@ -1,5 +1,5 @@
 import { asc, eq } from "drizzle-orm";
-import { adr, auditLog, exceptionRecord, overrideRecord, rfc } from "@/db/schema";
+import { adr, auditLog, exceptionRecord, overrideRecord, rfc, validationRule } from "@/db/schema";
 import {
   AdrId,
   AuditLogId,
@@ -8,6 +8,7 @@ import {
   RfcId,
   UserId,
 } from "@/domain/knowledge-engine/shared/ids";
+import type { RfcStage } from "@/domain/knowledge-engine/shared/enums";
 import type {
   Adr,
   AuditLogEntry,
@@ -91,6 +92,12 @@ export class DrizzleGovernanceRepository implements GovernanceRepository {
       .values({ id: entity.id, stage: entity.stage, proposedBy: entity.proposedBy, createdAt: entity.createdAt });
   }
 
+  /** Yalnızca `GovernanceService.advanceRfcStage`in zaten doğruladığı bir geçişi kalıcı kılar. */
+  async updateRfcStage(id: RfcId, stage: RfcStage, tx?: KeTransaction): Promise<void> {
+    const executor = resolveExecutor(tx);
+    await executor.update(rfc).set({ stage }).where(eq(rfc.id, id));
+  }
+
   async appendAdr(entity: Adr, tx?: KeTransaction): Promise<void> {
     const executor = resolveExecutor(tx);
     await executor.insert(adr).values({ id: entity.id, rfcId: entity.rfcId, createdAt: entity.createdAt });
@@ -158,5 +165,15 @@ export class DrizzleGovernanceRepository implements GovernanceRepository {
     const executor = resolveExecutor(tx);
     const rows = await executor.select().from(auditLog).where(eq(auditLog.id, id)).limit(1);
     return rows[0] ? toAuditLogDomain(rows[0]) : null;
+  }
+
+  async findValidationRuleOverridable(valId: string, tx?: KeTransaction): Promise<boolean | null> {
+    const executor = resolveExecutor(tx);
+    const rows = await executor
+      .select({ overridable: validationRule.overridable })
+      .from(validationRule)
+      .where(eq(validationRule.valId, valId))
+      .limit(1);
+    return rows[0] ? rows[0].overridable : null;
   }
 }

@@ -12,6 +12,7 @@ import type {
   OverrideRecord,
   Rfc,
 } from "@/domain/knowledge-engine/shared/entities";
+import type { RfcStage } from "@/domain/knowledge-engine/shared/enums";
 import type { KeTransaction } from "./transaction";
 
 /**
@@ -23,12 +24,23 @@ import type { KeTransaction } from "./transaction";
  * ASLA yapmaz: istisna/override tanımak — bu `GovernanceService`'in
  * sorumluluğudur ve non-overridable küme için asla yapılmaz
  * (Validation §12.2.1).
+ *
+ * P2-B — `updateRfcStage`/`findValidationRuleOverridable` bu sözleşmenin
+ * TAMAMLANMASIDIR (Sprint 3'ten kalan iki gerçek boşluk — repository
+ * `rfc.stage`i güncelleyemiyordu ve `validation_rule.overridable`i
+ * okuyamıyordu), yeni bir sorumluluk İCAT EDİLMEDİ: `updateRfcStage` hâlâ
+ * yalnızca zaten `GovernanceService.advanceRfcStage`in kendisinin doğruladığı
+ * bir GEÇİŞİ kalıcı kılar (geçiş geçerliliği burada YENİDEN denetlenmez);
+ * `findValidationRuleOverridable` yalnızca OKUR, "istisna/override tanıma"
+ * kararını hâlâ vermez (o karar `GovernanceService`te kalır).
  */
 export interface GovernanceRepository {
   findRfcById(id: RfcId, tx?: KeTransaction): Promise<Rfc | null>;
   findAdrById(id: AdrId, tx?: KeTransaction): Promise<Adr | null>;
   appendRfc(rfc: Rfc, tx?: KeTransaction): Promise<void>;
   appendAdr(adr: Adr, tx?: KeTransaction): Promise<void>;
+  /** Yalnızca `GovernanceService.advanceRfcStage`in ZATEN doğruladığı bir geçişi kalıcı kılar — geçerlilik burada denetlenmez. */
+  updateRfcStage(id: RfcId, stage: RfcStage, tx?: KeTransaction): Promise<void>;
   appendException(record: ExceptionRecord, tx?: KeTransaction): Promise<void>;
   appendOverride(record: OverrideRecord, tx?: KeTransaction): Promise<void>;
   appendAuditLog(entry: AuditLogEntry, tx?: KeTransaction): Promise<void>;
@@ -36,4 +48,6 @@ export interface GovernanceRepository {
   findOverrideById(id: OverrideRecordId, tx?: KeTransaction): Promise<OverrideRecord | null>;
   listAuditLogByRuleRef(ruleRef: string, tx?: KeTransaction): Promise<readonly AuditLogEntry[]>;
   findAuditLogById(id: AuditLogId, tx?: KeTransaction): Promise<AuditLogEntry | null>;
+  /** `validation_rule.val_id`den `overridable`i okur — kural yoksa `null`. Validation §12.2.1 non-overridable kümesi seed sırasında `overridable=false` olarak kodlanmıştır (bkz. `validation-registry.seed.ts`). */
+  findValidationRuleOverridable(valId: string, tx?: KeTransaction): Promise<boolean | null>;
 }

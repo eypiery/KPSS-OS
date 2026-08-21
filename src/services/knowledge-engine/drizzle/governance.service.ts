@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { AdrId, AuditLogId, RfcId } from "@/domain/knowledge-engine/shared/ids";
+import { AdrId, AuditLogId, ExceptionRecordId, OverrideRecordId, RfcId } from "@/domain/knowledge-engine/shared/ids";
 import type { ReleaseType, RfcStage } from "@/domain/knowledge-engine/shared/enums";
 import type { Adr, AuditLogEntry, ExceptionRecord, OverrideRecord, Rfc } from "@/domain/knowledge-engine/shared/entities";
 import type { Role } from "@/domain/knowledge-engine/shared/roles";
-import { err, type Result } from "@/domain/knowledge-engine/shared/result";
+import { err, ok, type Result } from "@/domain/knowledge-engine/shared/result";
 import type {
   ExceptionRejected,
   GovernanceService,
@@ -36,11 +36,10 @@ export class DrizzleGovernanceService implements GovernanceService {
   }
 
   /**
-   * IMPLEMENTATION BLOCKED (kök neden, teslim raporu §7): geçiş
-   * GEÇERLİLİĞİ Governance §11.2'nin yedi-aşamalı sırasına göre denetlenir
-   * (saf, repository gerekmez), ancak yeni aşamanın kalıcı kılınması
-   * `GovernanceRepository`de bulunmayan bir UPDATE metodu gerektirir
-   * (yalnızca `appendRfc`/`findRfcById` var, `stage` güncelleyen metot yok).
+   * P2-B — geçiş GEÇERLİLİĞİ Governance §11.2'nin yedi-aşamalı sırasına göre
+   * denetlenir (saf, repository gerekmez); geçerliyse `GovernanceRepository.
+   * updateRfcStage` ile kalıcı kılınır (Sprint 3'ten kalan gerçek boşluk —
+   * artık kapalı, bkz. `governance.repository.ts` P2-B notu).
    */
   async advanceRfcStage(rfcId: RfcId, toStage: RfcStage, actingAs: Role): Promise<Result<Rfc, RfcRejected>> {
     const current = await this.governanceRepo.findRfcById(rfcId);
@@ -51,10 +50,9 @@ export class DrizzleGovernanceService implements GovernanceService {
       this.logger.warn("rfc aşama geçişi reddedildi: sıra dışı geçiş", { rfcId, from: current.stage, to: toStage, actingAs });
       return err({ reason: "invalid_stage_transition", from: current.stage, to: toStage });
     }
-    throw new Error(
-      `GovernanceService.advanceRfcStage(${rfcId}): IMPLEMENTATION BLOCKED — geçiş geçerli, ancak ` +
-        "GovernanceRepository rfc.stage güncelleyen bir metot sunmuyor (bkz. Sprint 3 teslim raporu §7).",
-    );
+    await this.governanceRepo.updateRfcStage(rfcId, toStage);
+    this.logger.info("rfc aşaması ilerletildi", { rfcId, from: current.stage, to: toStage, actingAs });
+    return ok({ ...current, stage: toStage });
   }
 
   async recordAdr(input: RecordAdrInput, actingAs: Role): Promise<Adr> {
@@ -65,41 +63,102 @@ export class DrizzleGovernanceService implements GovernanceService {
   }
 
   /**
-   * IMPLEMENTATION BLOCKED: Validation §12.2.1 non-overridable kümesi
-   * (S-01..05, BT·nesting, M-06, M-01, AI·OC-2, AI·GROUND, AI·DERIV,
-   * GOV·RATIFY — Architecture §8.6) KAYNAK KODU (`source_code`) bazındadır,
-   * ancak `ExceptionRecord.rule` bir `VAL-####` id'sidir (`validation_rule.
-   * val_id`e FK). VAL-#### → source_code/`overridable` eşlemesini okuyacak
-   * hiçbir frozen repository metodu yok (`ValidationResultRepository`
-   * yalnızca `validation_result`i okur, `validation_rule`i DEĞİL). Bu
-   * denetim GÜVENLİK-KRİTİKTİR (yanlışlıkla non-overridable bir kurala
-   * istisna vermek); doğrulanamadığından güvenli tarafta kalınır ve
-   * işlem asla sessizce onaylanmaz — açık hata fırlatılır.
+   * P2-B — Validation §12.2.1 non-overridable kümesi (S-01..05, BT·nesting,
+   * M-06, M-01, AI·OC-2, AI·GROUND, AI·DERIV, GOV·RATIFY — Architecture
+   * §8.6) `source_code` bazında TANIMLIDIR, ama bu tanım seed sırasında
+   * `validation_rule.overridable`e (boolean) DOĞRU biçimde kodlanmıştır
+   * (bkz. `validation-registry.seed.integration.test.ts` "non-overridable
+   * küme DB'de de false" kanıtı) — bu yüzden `GovernanceRepository.
+   * findValidationRuleOverridable` (Sprint 3'ten kalan gerçek boşluk, artık
+   * kapalı) tek başına yeterli ve DOĞRU güvenlik denetimidir. Kural hiç
+   * yoksa VEYA non-overridable ise istisna asla sessizce VERİLMEZ — tipli
+   * bir ret döner. Onaylanırsa `approverId` (server-derived, `actingAs`
+   * gibi P2-A'dan gelir — bu fonksiyon client input'u asla görmez) ile
+   * append-only kayıt + audit log tek işlemde yazılır.
    */
-  async grantException(input: GrantExceptionInput): Promise<Result<ExceptionRecord, ExceptionRejected>> {
-    throw new Error(
-      `GovernanceService.grantException(rule=${input.rule}): IMPLEMENTATION BLOCKED — VAL-#### → ` +
-        "overridable eşlemesini okuyacak repository metodu yok; non-overridable güvenlik denetimi " +
-        "doğrulanamadan istisna VERİLEMEZ (bkz. Sprint 3 teslim raporu §7).",
-    );
-  }
-
-  /** Aynı kök neden (yukarıya bakınız) — `grantOverride` da aynı VAL-#### → overridable eşlemesine muhtaçtır. */
-  async grantOverride(input: GrantOverrideInput): Promise<OverrideRecord> {
-    throw new Error(
-      `GovernanceService.grantOverride(rule=${input.rule}): IMPLEMENTATION BLOCKED — VAL-#### → ` +
-        "overridable eşlemesini okuyacak repository metodu yok (bkz. Sprint 3 teslim raporu §7).",
-    );
+  async grantException(
+    input: GrantExceptionInput,
+    actingAs: Role,
+  ): Promise<Result<ExceptionRecord, ExceptionRejected>> {
+    const overridable = await this.governanceRepo.findValidationRuleOverridable(input.rule);
+    if (overridable === null) {
+      this.logger.warn("exception reddedildi: kural bulunamadı", { rule: input.rule, actingAs });
+      return err({ reason: "rule_not_found", rule: input.rule });
+    }
+    if (!overridable) {
+      this.logger.warn("exception reddedildi: non-overridable kural", { rule: input.rule, actingAs });
+      return err({ reason: "non_overridable_rule", rule: input.rule });
+    }
+    const entity: ExceptionRecord = { ...input, id: ExceptionRecordId(randomUUID()) };
+    await this.governanceRepo.appendException(entity);
+    await this.governanceRepo.appendAuditLog({
+      id: AuditLogId(randomUUID()),
+      ruleRef: input.rule,
+      actorId: input.approverId,
+      action: "grant_exception",
+      createdAt: new Date(),
+    });
+    this.logger.info("exception verildi", { exceptionId: entity.id, rule: input.rule, actingAs });
+    return ok(entity);
   }
 
   /**
-   * IMPLEMENTATION BLOCKED: `unit_owner_id`/`domain_owner_id` güncelleyen
-   * hiçbir frozen repository metodu yok (Content Spec §18.5).
+   * Aynı denetim (yukarıya bakınız) — ama `GrantOverride`ın FROZEN dönüş
+   * tipi (`Promise<OverrideRecord>`, `Result` SARMALAMAZ) bir "yumuşak ret"
+   * ifade edemez; bu yüzden non-overridable/bulunamayan kural burada
+   * (grantException'dan farklı olarak) THROW eder — arayüz sözleşmesi bunu
+   * gerektirir, zayıflatılmadı.
+   */
+  async grantOverride(input: GrantOverrideInput, actingAs: Role): Promise<OverrideRecord> {
+    const overridable = await this.governanceRepo.findValidationRuleOverridable(input.rule);
+    if (overridable === null) {
+      throw new Error(`GovernanceService.grantOverride(rule=${input.rule}): kural bulunamadı.`);
+    }
+    if (!overridable) {
+      throw new Error(
+        `GovernanceService.grantOverride(rule=${input.rule}): non-overridable kural override edilemez ` +
+          "(Validation §12.2.1).",
+      );
+    }
+    const entity: OverrideRecord = { ...input, id: OverrideRecordId(randomUUID()) };
+    await this.governanceRepo.appendOverride(entity);
+    await this.governanceRepo.appendAuditLog({
+      id: AuditLogId(randomUUID()),
+      ruleRef: input.rule,
+      actorId: input.approverId,
+      action: "grant_override",
+      createdAt: new Date(),
+    });
+    this.logger.info("override verildi", { overrideId: entity.id, rule: input.rule, actingAs });
+    return entity;
+  }
+
+  /**
+   * P2-B'de KASITLI OLARAK hâlâ IMPLEMENTATION BLOCKED — kök neden ARTIK
+   * "hiçbir repository metodu yok" değil (`block` tablosunda `unit_owner_id`/
+   * `domain_owner_id` kolonları zaten var), asıl boşluk İKİ katmanlı:
+   *
+   * 1) `entityRef: string` frozen arayüzü HANGİ KE varlık TABLOSUNA
+   *    (block/concept/fact_node/page/learning_objective — Architecture
+   *    §"Ownership columns apply to owned content aggregates only")
+   *    işaret ettiğini AYIRT ETMEZ; bu beşinin her biri ayrı repository/
+   *    şema. Bir yönlendirme mekanizması İCAT ETMEK (bu turda) kapsam dışı.
+   * 2) Content Spec §18.5'in TEK bağlayıcı kuralı "Unit Owner ayrıldığında
+   *    sahiplik OTOMATİK Domain Owner'a düşer" — yani DAR, tek yönlü bir
+   *    HALEFİYET kuralıdır; `transferOwnership(entityRef, fromOwnerId,
+   *    toOwnerId)`in JENERİK iki-taraflı imzası bu kuralla BİREBİR
+   *    eşleşmiyor (hangi kolonun — unit mi domain mi — transfer edildiği
+   *    de belirsiz). Jenerik bir sahiplik-devri sistemi İCAT ETMEK yerine
+   *    (açıkça yasak), bu netleşene kadar güvenli tarafta kalınır.
+   *
+   * Bkz. P2-B teslim raporu — NEEDS SCHEMA/DESIGN FOUNDATION.
    */
   async transferOwnership(entityRef: string): Promise<void> {
     throw new Error(
-      `GovernanceService.transferOwnership("${entityRef}"): IMPLEMENTATION BLOCKED — hiçbir frozen ` +
-        "repository sahiplik kolonlarını güncelleyen bir metot sunmuyor (bkz. Sprint 3 teslim raporu §7).",
+      `GovernanceService.transferOwnership("${entityRef}"): IMPLEMENTATION BLOCKED — entityRef hangi KE ` +
+        "varlık tablosuna işaret ettiğini ayırt etmiyor VE Content Spec §18.5 jenerik bir iki-taraflı " +
+        "devri değil, dar bir unit->domain haleftiyet kuralını tanımlıyor; ikisi arasındaki uyumsuzluk " +
+        "çözülmeden (schema/tasarım kararı) güvenli tarafta kalınır (bkz. P2-B teslim raporu).",
     );
   }
 

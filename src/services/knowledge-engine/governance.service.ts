@@ -22,11 +22,16 @@ export interface RfcRejected {
   readonly to: RfcStage;
 }
 
-/** Validation §12.2 non-overridable küme reddi — bu ret asla Governance'a ulaşmaz (Architecture §8.6, §11.3) */
-export interface ExceptionRejected {
-  readonly reason: "non_overridable_rule";
-  readonly rule: string;
-}
+/**
+ * Validation §12.2 non-overridable küme reddi — bu ret asla Governance'a
+ * ulaşmaz (Architecture §8.6, §11.3). P2-B — `rule_not_found` eklendi:
+ * `grantException`in artık gerçekten `validation_rule`i okuduğu için (bkz.
+ * `GovernanceRepository.findValidationRuleOverridable`) var olmayan bir
+ * `VAL-####`e sessizce istisna VERİLEMEZ, tipli bir ret olarak ifade edilir.
+ */
+export type ExceptionRejected =
+  | { readonly reason: "non_overridable_rule"; readonly rule: string }
+  | { readonly reason: "rule_not_found"; readonly rule: string };
 
 export type GrantExceptionInput = Omit<ExceptionRecord, "id">;
 export type GrantOverrideInput = Omit<OverrideRecord, "id">;
