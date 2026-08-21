@@ -73,7 +73,13 @@ describe("db/seed/knowledge-engine/validation-registry (Architecture §4.2)", ()
     for (const code of nonOverridableSourceCodes) {
       expect(bySourceCode.has(code), `${code} overridable=false olmalı`).toBe(true);
     }
-    expect(rows.length).toBe(nonOverridableSourceCodes.length);
+    // P2-B — yalnızca CANONICAL küme (`nonOverridableSourceCodes`) sayılır.
+    // Diğer entegrasyon dosyaları (ör. governance testleri) kendi kapsamlı
+    // `overridable: false` fixture satırlarını (`sourceCode: "TEST-FIXTURE"`)
+    // paralel çalışırken GEÇİCİ olarak eklemiş olabilir — bunlar canonical
+    // registry'nin PARÇASI değildir, toplam satır sayısına dahil edilmez.
+    const canonicalNonOverridableRows = rows.filter((r) => nonOverridableSourceCodes.includes(r.sourceCode));
+    expect(canonicalNonOverridableRows.length).toBe(nonOverridableSourceCodes.length);
   });
 
   /**

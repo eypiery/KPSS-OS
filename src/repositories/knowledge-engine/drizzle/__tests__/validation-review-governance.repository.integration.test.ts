@@ -46,11 +46,18 @@ const createdExceptionIds: string[] = [];
 const createdOverrideIds: string[] = [];
 const createdAuditLogIds: string[] = [];
 
+/**
+ * `sourceCode` KASITLI OLARAK "TEST-FIXTURE" (canonical bir sourceCode
+ * DEĞİL, ör. "S-01" değil): `validation-registry.seed.integration.test.ts`
+ * canonical sourceCode'ları SAYAR — bu fixture paralel çalışırken canonical
+ * bir sourceCode'u taklit ederse o testte flaky bir sayım hatası üretirdi
+ * (ampirik olarak keşfedildi, P2-B).
+ */
 async function seedValidationRule(valId: string): Promise<void> {
   createdValIds.push(valId);
   await db.insert(validationRule).values({
     valId,
-    sourceCode: "S-01",
+    sourceCode: "TEST-FIXTURE",
     level: "L1_SYNTAX",
     category: "mandatory",
     overridable: false,
@@ -245,6 +252,39 @@ describe("DrizzleGovernanceRepository", () => {
     createdAdrIds.push(adrEntity.id);
     await governanceRepo.appendAdr(adrEntity);
     expect((await governanceRepo.findAdrById(adrEntity.id))?.rfcId).toBe(rfcEntity.id);
+  });
+
+  it("updateRfcStage: rfc.stage kalıcı kılınır, diğer alanlar değişmez (P2-B)", async () => {
+    if (!dbAvailable) return skipMessage("GovernanceRepository updateRfcStage");
+    const rfcEntity = { id: RfcId(randomUUID()), stage: "draft" as const, proposedBy: UserId(randomUUID()), createdAt: new Date() };
+    createdRfcIds.push(rfcEntity.id);
+    await governanceRepo.appendRfc(rfcEntity);
+
+    await governanceRepo.updateRfcStage(rfcEntity.id, "review");
+    const updated = await governanceRepo.findRfcById(rfcEntity.id);
+    expect(updated?.stage).toBe("review");
+    expect(updated?.proposedBy).toBe(rfcEntity.proposedBy);
+  });
+
+  it("findValidationRuleOverridable: mevcut kural için doğru boolean, var olmayan için null (P2-B)", async () => {
+    if (!dbAvailable) return skipMessage("GovernanceRepository findValidationRuleOverridable");
+    const overridableId = `VAL-9${String(Math.floor(Math.random() * 1000)).padStart(3, "0")}`;
+    createdValIds.push(overridableId);
+    await db.insert(validationRule).values({
+      valId: overridableId,
+      sourceCode: "TEST-FIXTURE",
+      level: "L9_GOVERNANCE",
+      category: "informational",
+      overridable: true,
+    });
+
+    const nonOverridableId = `VAL-9${String(Math.floor(Math.random() * 1000)).padStart(3, "0")}`;
+    await seedValidationRule(nonOverridableId); // seedValidationRule -> overridable: false
+
+    expect(await governanceRepo.findValidationRuleOverridable(overridableId)).toBe(true);
+    expect(await governanceRepo.findValidationRuleOverridable(nonOverridableId)).toBe(false);
+    // Bu testte hiç YARATILMAYAN, canonical registry'de de boş olan bir VAL-9xxx — bulunamama yolu.
+    expect(await governanceRepo.findValidationRuleOverridable("VAL-9777")).toBeNull();
   });
 
   it("exception/override/audit-log: validation_rule.val_id FK üzerinden append + find", async () => {

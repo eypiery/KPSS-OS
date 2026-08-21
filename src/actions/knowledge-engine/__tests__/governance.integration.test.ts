@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { inArray } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/db/client";
-import { adr, auditLog, rfc, validationRule } from "@/db/schema";
+import { adr, auditLog, exceptionRecord, overrideRecord, rfc, validationRule } from "@/db/schema";
 import { keDbAvailable, skipMessage } from "@/repositories/knowledge-engine/drizzle/__tests__/ke-test-db";
 import {
   advanceRfcStageCore,
@@ -31,6 +31,20 @@ describe("actions/knowledge-engine/governance (Architecture §7 'governance.*')"
   // ve child (audit_log) önce, parent (validation_rule) sonra siler.
   const createdValidationRuleIds: string[] = [];
 
+  /** Benzersiz, kapsamlı bir `VAL-9xxx` fixture'ı yaratır ve izler (canonical registry'de TAMAMEN boş aralık, `registry-data.ts` ile doğrulandı). */
+  async function createFixtureRule(overridable: boolean): Promise<string> {
+    const valId = `VAL-9${String(Math.floor(Math.random() * 1000)).padStart(3, "0")}`;
+    await db.insert(validationRule).values({
+      valId,
+      sourceCode: "TEST-FIXTURE",
+      level: "L9_GOVERNANCE",
+      category: "informational",
+      overridable,
+    });
+    createdValidationRuleIds.push(valId);
+    return valId;
+  }
+
   beforeEach(async () => {
     dbAvailable = await keDbAvailable();
   });
@@ -49,8 +63,17 @@ describe("actions/knowledge-engine/governance (Architecture §7 'governance.*')"
       await db.delete(rfc).where(inArray(rfc.id, createdRfcIds));
       createdRfcIds.length = 0;
     }
-    // Child (audit_log, yukarıda) her zaman ÖNCE silinir — FK yönü.
+    // P2-B — grantException/grantOverride artık YAN ETKİ olarak audit_log
+    // + exception_record/override_record satırları da yaratır (`rule`/
+    // `rule_ref` ile validation_rule'e FK). Bunlar tek tek ID izlenmez —
+    // hepsi bu dosyanın YARATTIĞI (createdValidationRuleIds) fixture
+    // kurallarına AİT olduğundan, parent'tan ÖNCE, rule kapsamıyla scoped
+    // silinir (broad/tüm-tablo silme DEĞİL — yalnızca bu testlerin
+    // sahiplendiği val_id'lere referans veren satırlar).
     if (createdValidationRuleIds.length > 0) {
+      await db.delete(auditLog).where(inArray(auditLog.ruleRef, createdValidationRuleIds));
+      await db.delete(exceptionRecord).where(inArray(exceptionRecord.rule, createdValidationRuleIds));
+      await db.delete(overrideRecord).where(inArray(overrideRecord.rule, createdValidationRuleIds));
       await db.delete(validationRule).where(inArray(validationRule.valId, createdValidationRuleIds));
       createdValidationRuleIds.length = 0;
     }
@@ -76,13 +99,16 @@ describe("actions/knowledge-engine/governance (Architecture §7 'governance.*')"
     expect(created.stage).toBe("draft");
   });
 
-  it("advanceRfcStage: geçerli sıradaki geçiş IMPLEMENTATION BLOCKED fırlatır (Sprint 3 boşluğu, gizlenmez)", async () => {
+  it("advanceRfcStage: geçerli sıradaki geçiş başarıyla kalıcı kılınır (P2-B — Sprint 3 boşluğu kapatıldı)", async () => {
     if (!dbAvailable) return skipMessage("governance action — DB yok");
     const created = await proposeRfcCore({ proposedBy: randomUUID(), actingAs: "knowledge_architect" });
     createdRfcIds.push(created.id);
-    await expect(
-      advanceRfcStageCore({ rfcId: created.id, toStage: "review", actingAs: "governance_board" }),
-    ).rejects.toThrow(/IMPLEMENTATION BLOCKED/);
+    const result = await advanceRfcStageCore({ rfcId: created.id, toStage: "review", actingAs: "governance_board" });
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.value.stage).toBe("review");
+      expect(result.value.id).toBe(created.id);
+    }
   });
 
   it("advanceRfcStage: sıra dışı geçiş reddedilir (draft->decision atlama)", async () => {
@@ -102,33 +128,91 @@ describe("actions/knowledge-engine/governance (Architecture §7 'governance.*')"
     expect(adrCreated.rfcId).toBe(rfcCreated.id);
   });
 
-  it("grantException: HER ZAMAN IMPLEMENTATION BLOCKED (güvenlik-kritik, gizlenmez)", async () => {
-    await expect(
-      grantExceptionCore({
-        rule: "VAL-1001",
-        scope: "block:x",
-        reason: "test",
-        approverId: randomUUID(),
-        reviewDate: new Date(),
-        actingAs: "governance_board",
-      }),
-    ).rejects.toThrow(/IMPLEMENTATION BLOCKED/);
+  it("grantException: overridable kural için başarıyla verilir + audit log yazılır (P2-B)", async () => {
+    if (!dbAvailable) return skipMessage("governance action — DB yok");
+    const valId = await createFixtureRule(true);
+    const approverId = randomUUID();
+    const result = await grantExceptionCore({
+      rule: valId,
+      scope: "block:x",
+      reason: "test",
+      approverId,
+      reviewDate: new Date(),
+      actingAs: "governance_board",
+    });
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.value.rule).toBe(valId);
+      expect(result.value.approverId).toBe(approverId);
+      const auditRows = await db.select().from(auditLog).where(inArray(auditLog.ruleRef, [valId]));
+      createdAuditLogIds.push(...auditRows.map((r) => r.id));
+      expect(auditRows.some((r) => r.action === "grant_exception")).toBe(true);
+    }
   });
 
-  it("grantOverride: IMPLEMENTATION BLOCKED (gizlenmez)", async () => {
+  it("grantException: non-overridable kural reddedilir (Validation §12.2.1, güvenlik-kritik)", async () => {
+    if (!dbAvailable) return skipMessage("governance action — DB yok");
+    const valId = await createFixtureRule(false);
+    const result = await grantExceptionCore({
+      rule: valId,
+      scope: "block:x",
+      reason: "test",
+      approverId: randomUUID(),
+      reviewDate: new Date(),
+      actingAs: "governance_board",
+    });
+    expect(result).toEqual({ ok: false, error: { reason: "non_overridable_rule", rule: valId } });
+  });
+
+  it("grantException: var olmayan kural reddedilir (sessizce onaylanmaz)", async () => {
+    if (!dbAvailable) return skipMessage("governance action — DB yok");
+    const result = await grantExceptionCore({
+      rule: "VAL-9999",
+      scope: "block:x",
+      reason: "test",
+      approverId: randomUUID(),
+      reviewDate: new Date(),
+      actingAs: "governance_board",
+    });
+    // VAL-9999 bu testte fixture olarak YARATILMADI — bulunamama yolu.
+    expect(result).toEqual({ ok: false, error: { reason: "rule_not_found", rule: "VAL-9999" } });
+  });
+
+  it("grantOverride: overridable kural için başarıyla verilir + audit log yazılır (P2-B)", async () => {
+    if (!dbAvailable) return skipMessage("governance action — DB yok");
+    const valId = await createFixtureRule(true);
+    const approverId = randomUUID();
+    const created = await grantOverrideCore({
+      rule: valId,
+      scope: "block:x",
+      reason: "test",
+      approverId,
+      reviewDate: new Date(),
+      actingAs: "governance_board",
+    });
+    expect(created.rule).toBe(valId);
+    expect(created.approverId).toBe(approverId);
+    const auditRows = await db.select().from(auditLog).where(inArray(auditLog.ruleRef, [valId]));
+    createdAuditLogIds.push(...auditRows.map((r) => r.id));
+    expect(auditRows.some((r) => r.action === "grant_override")).toBe(true);
+  });
+
+  it("grantOverride: non-overridable kural THROW eder (frozen dönüş tipi Result sarmalamaz)", async () => {
+    if (!dbAvailable) return skipMessage("governance action — DB yok");
+    const valId = await createFixtureRule(false);
     await expect(
       grantOverrideCore({
-        rule: "VAL-6003",
+        rule: valId,
         scope: "block:x",
         reason: "test",
         approverId: randomUUID(),
         reviewDate: new Date(),
         actingAs: "governance_board",
       }),
-    ).rejects.toThrow(/IMPLEMENTATION BLOCKED/);
+    ).rejects.toThrow(/non-overridable/);
   });
 
-  it("transferOwnership: IMPLEMENTATION BLOCKED (gizlenmez)", async () => {
+  it("transferOwnership: KASITLI OLARAK hâlâ IMPLEMENTATION BLOCKED (P2-B — entityRef routing + jenerik/haleftiyet uyumsuzluğu, gizlenmez)", async () => {
     await expect(
       transferOwnershipCore({
         entityRef: "concept:x",
@@ -154,16 +238,7 @@ describe("actions/knowledge-engine/governance (Architecture §7 'governance.*')"
    */
   it("audit log: gerçek (kendi kapsamlı fixture'ı olan) bir VAL-#### ile başarıyla kaydedilir (Sprint 8 düzeltmesi + P2-A izolasyon düzeltmesi)", async () => {
     if (!dbAvailable) return skipMessage("governance action — DB yok");
-    const valId = `VAL-99${String(Math.floor(Math.random() * 90) + 10)}`; // VAL-9910..VAL-9999, canonical registry'de boş aralık
-    await db.insert(validationRule).values({
-      valId,
-      sourceCode: "TEST-FIXTURE",
-      level: "L9_GOVERNANCE",
-      category: "informational",
-      overridable: true,
-    });
-    createdValidationRuleIds.push(valId);
-
+    const valId = await createFixtureRule(true);
     const entry = await recordAuditLogCore({ ruleRef: valId, actorId: randomUUID(), action: "test_action" });
     createdAuditLogIds.push(entry.id);
     expect(entry.ruleRef).toBe(valId);
