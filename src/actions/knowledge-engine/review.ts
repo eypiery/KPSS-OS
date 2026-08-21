@@ -7,18 +7,20 @@ import type {
   ExitGateResult,
   InvalidReviewSubmission,
 } from "@/services/knowledge-engine/review.service";
-import { requireAuthenticatedUser } from "./auth";
+import { requireAuthenticatedUser, requireKeRole } from "./auth";
 import {
   assertReviewEntryCore,
   assertReviewExitCore,
   openSourceDefectEscalationCore,
   submitReviewOutcomeCore,
 } from "./review.core";
-import type {
-  AssertReviewEntryActionInput,
-  AssertReviewExitActionInput,
-  OpenSourceDefectEscalationActionInput,
-  SubmitReviewOutcomeActionInput,
+import {
+  submitReviewOutcomeActionSchema,
+  openSourceDefectEscalationActionSchema,
+  type AssertReviewEntryActionInput,
+  type AssertReviewExitActionInput,
+  type OpenSourceDefectEscalationActionInput,
+  type SubmitReviewOutcomeActionInput,
 } from "./review.schema";
 
 /**
@@ -26,10 +28,17 @@ import type {
  * open source-defect escalation". Authority gate: "independent Reviewer
  * (Review §6.1)" — dört-göz (yazar ≠ reviewer) denetimi Sprint 3'te
  * IMPLEMENTATION BLOCKED'dır (hiçbir tablo "yazar" saklamaz — bkz.
- * `DrizzleReviewService` kod notu); B-1 rol doğrulamasını da engeller.
- * `assertEntry`/`assertExit` çoğu kriter için Sprint 3'te fail-closed'dır
- * (Validation Engine/AI/DoD alt sistemleri henüz kablolı değil — bkz.
- * Sprint 7 teslim raporu).
+ * `DrizzleReviewService` kod notu). `assertEntry`/`assertExit` çoğu kriter
+ * için Sprint 3'te fail-closed'dır (Validation Engine/AI/DoD alt sistemleri
+ * henüz kablolı değil — bkz. Sprint 7 teslim raporu).
+ *
+ * P2-A (AUTHZ-02 / C-16 kapanışı) — `submitReviewOutcome`/
+ * `openSourceDefectEscalation` artık `requireKeRole()` ile korunur;
+ * `reviewerId`/`actingAs` client'tan ASLA alınmaz, sunucu-türetilmiş
+ * `{userId, role}` ile doldurulur (bkz. `governance.ts` aynı desen).
+ * `assertReviewEntry`/`assertReviewExit` salt-okunur gate kontrolleridir,
+ * kimlik alanı taşımaz — yalnızca oturum yeterlidir (Section 8: "do not
+ * over-restrict normal read operations").
  *
  * Çekirdek mantık `review.core.ts`tedir (`"use server"` DEĞİL) — Full Red
  * Team Finding 10 (bkz. `blocks.core.ts` doc-comment, ayrıntılı gerekçe
@@ -49,11 +58,13 @@ export async function assertReviewExit(input: AssertReviewExitActionInput): Prom
 export async function submitReviewOutcome(
   input: SubmitReviewOutcomeActionInput,
 ): Promise<Result<ReviewRecord, InvalidReviewSubmission>> {
-  await requireAuthenticatedUser();
-  return submitReviewOutcomeCore(input);
+  const parsed = submitReviewOutcomeActionSchema.parse(input);
+  const actor = await requireKeRole();
+  return submitReviewOutcomeCore({ ...parsed, reviewerId: actor.userId, actingAs: actor.role });
 }
 
 export async function openSourceDefectEscalation(input: OpenSourceDefectEscalationActionInput): Promise<void> {
-  await requireAuthenticatedUser();
-  return openSourceDefectEscalationCore(input);
+  const parsed = openSourceDefectEscalationActionSchema.parse(input);
+  const actor = await requireKeRole();
+  return openSourceDefectEscalationCore({ ...parsed, actingAs: actor.role });
 }

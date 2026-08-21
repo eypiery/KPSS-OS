@@ -5,22 +5,22 @@ import type { Result } from "@/domain/knowledge-engine/shared/result";
 import type { ExceptionRejected, RfcRejected } from "@/services/knowledge-engine/governance.service";
 import { keServices } from "./wiring";
 import {
-  advanceRfcStageSchema,
+  advanceRfcStageCoreSchema,
   determineReleaseTypeSchema,
-  grantExceptionSchema,
-  grantOverrideSchema,
-  proposeRfcSchema,
-  recordAdrSchema,
-  recordAuditLogSchema,
-  transferOwnershipSchema,
-  type AdvanceRfcStageActionInput,
+  grantExceptionCoreSchema,
+  grantOverrideCoreSchema,
+  proposeRfcCoreSchema,
+  recordAdrCoreSchema,
+  recordAuditLogCoreSchema,
+  transferOwnershipCoreSchema,
+  type AdvanceRfcStageCoreInput,
   type DetermineReleaseTypeActionInput,
-  type GrantExceptionActionInput,
-  type GrantOverrideActionInput,
-  type ProposeRfcActionInput,
-  type RecordAdrActionInput,
-  type RecordAuditLogActionInput,
-  type TransferOwnershipActionInput,
+  type GrantExceptionCoreInput,
+  type GrantOverrideCoreInput,
+  type ProposeRfcCoreInput,
+  type RecordAdrCoreInput,
+  type RecordAuditLogCoreInput,
+  type TransferOwnershipCoreInput,
 } from "./governance.schema";
 
 /**
@@ -32,25 +32,25 @@ import {
  * (`grantException`/`grantOverride` GÜVENLİK-KRİTİK).
  */
 
-export async function proposeRfcCore(input: ProposeRfcActionInput): Promise<Rfc> {
-  const parsed = proposeRfcSchema.parse(input);
+export async function proposeRfcCore(input: ProposeRfcCoreInput): Promise<Rfc> {
+  const parsed = proposeRfcCoreSchema.parse(input);
   return keServices.governanceService.proposeRfc({ proposedBy: UserId(parsed.proposedBy) }, parsed.actingAs);
 }
 
-export async function advanceRfcStageCore(input: AdvanceRfcStageActionInput): Promise<Result<Rfc, RfcRejected>> {
-  const parsed = advanceRfcStageSchema.parse(input);
+export async function advanceRfcStageCore(input: AdvanceRfcStageCoreInput): Promise<Result<Rfc, RfcRejected>> {
+  const parsed = advanceRfcStageCoreSchema.parse(input);
   return keServices.governanceService.advanceRfcStage(RfcId(parsed.rfcId), parsed.toStage, parsed.actingAs);
 }
 
-export async function recordAdrCore(input: RecordAdrActionInput): Promise<Adr> {
-  const parsed = recordAdrSchema.parse(input);
+export async function recordAdrCore(input: RecordAdrCoreInput): Promise<Adr> {
+  const parsed = recordAdrCoreSchema.parse(input);
   return keServices.governanceService.recordAdr({ rfcId: RfcId(parsed.rfcId) }, parsed.actingAs);
 }
 
 export async function grantExceptionCore(
-  input: GrantExceptionActionInput,
+  input: GrantExceptionCoreInput,
 ): Promise<Result<ExceptionRecord, ExceptionRejected>> {
-  const parsed = grantExceptionSchema.parse(input);
+  const parsed = grantExceptionCoreSchema.parse(input);
   return keServices.governanceService.grantException(
     {
       rule: parsed.rule,
@@ -63,8 +63,8 @@ export async function grantExceptionCore(
   );
 }
 
-export async function grantOverrideCore(input: GrantOverrideActionInput): Promise<OverrideRecord> {
-  const parsed = grantOverrideSchema.parse(input);
+export async function grantOverrideCore(input: GrantOverrideCoreInput): Promise<OverrideRecord> {
+  const parsed = grantOverrideCoreSchema.parse(input);
   return keServices.governanceService.grantOverride(
     {
       rule: parsed.rule,
@@ -77,8 +77,8 @@ export async function grantOverrideCore(input: GrantOverrideActionInput): Promis
   );
 }
 
-export async function transferOwnershipCore(input: TransferOwnershipActionInput): Promise<void> {
-  const parsed = transferOwnershipSchema.parse(input);
+export async function transferOwnershipCore(input: TransferOwnershipCoreInput): Promise<void> {
+  const parsed = transferOwnershipCoreSchema.parse(input);
   return keServices.governanceService.transferOwnership(
     parsed.entityRef,
     UserId(parsed.fromOwnerId),
@@ -87,8 +87,8 @@ export async function transferOwnershipCore(input: TransferOwnershipActionInput)
   );
 }
 
-export async function recordAuditLogCore(input: RecordAuditLogActionInput): Promise<AuditLogEntry> {
-  const parsed = recordAuditLogSchema.parse(input);
+export async function recordAuditLogCore(input: RecordAuditLogCoreInput): Promise<AuditLogEntry> {
+  const parsed = recordAuditLogCoreSchema.parse(input);
   return keServices.governanceService.recordAuditLog({
     ruleRef: parsed.ruleRef,
     actorId: UserId(parsed.actorId),

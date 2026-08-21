@@ -10,12 +10,12 @@ import { keServices } from "./wiring";
 import {
   assertReviewEntrySchema,
   assertReviewExitSchema,
-  openSourceDefectEscalationSchema,
-  submitReviewOutcomeSchema,
+  openSourceDefectEscalationCoreSchema,
+  submitReviewOutcomeCoreSchema,
   type AssertReviewEntryActionInput,
   type AssertReviewExitActionInput,
-  type OpenSourceDefectEscalationActionInput,
-  type SubmitReviewOutcomeActionInput,
+  type OpenSourceDefectEscalationCoreInput,
+  type SubmitReviewOutcomeCoreInput,
 } from "./review.schema";
 
 /**
@@ -37,9 +37,9 @@ export async function assertReviewExitCore(input: AssertReviewExitActionInput): 
 }
 
 export async function submitReviewOutcomeCore(
-  input: SubmitReviewOutcomeActionInput,
+  input: SubmitReviewOutcomeCoreInput,
 ): Promise<Result<ReviewRecord, InvalidReviewSubmission>> {
-  const parsed = submitReviewOutcomeSchema.parse(input);
+  const parsed = submitReviewOutcomeCoreSchema.parse(input);
   return keServices.reviewService.submitOutcome(
     {
       contentRef: parsed.contentRef,
@@ -53,8 +53,8 @@ export async function submitReviewOutcomeCore(
   );
 }
 
-export async function openSourceDefectEscalationCore(input: OpenSourceDefectEscalationActionInput): Promise<void> {
-  const parsed = openSourceDefectEscalationSchema.parse(input);
+export async function openSourceDefectEscalationCore(input: OpenSourceDefectEscalationCoreInput): Promise<void> {
+  const parsed = openSourceDefectEscalationCoreSchema.parse(input);
   return keServices.reviewService.openSourceDefectEscalation(
     { contentRef: parsed.contentRef, reason: parsed.reason, escalatedTo: parsed.escalatedTo },
     parsed.actingAs,
