@@ -122,8 +122,39 @@ export function resolveTestEnvironmentFromEnv(env: Record<string, string | undef
   return { url, anonKey, serviceRole, databaseUrl, projectRef };
 }
 
+/**
+ * P2-A closure — `applyTestEnvironment()` (aşağıda) bu fonksiyonu çağırdıktan
+ * SONRA `process.env.NEXT_PUBLIC_SUPABASE_URL`'i TEST değerine alias'lar
+ * (üretim kodunun test process'i içinde doğru projeye bağlanması için
+ * KASITLI bir yan etki). Ancak bu, aynı process içindeki SONRAKİ her
+ * `resolveTestEnvironment()` çağrısının (ör. `tryConnect()`, her entegrasyon
+ * test dosyasının kendi `beforeAll`/`beforeEach`'i — hepsi bu fonksiyonu
+ * TEKRAR çağırır) yukarıdaki dinamik ikinci-katman karşılaştırmasını KENDİ
+ * ÖNCEKİ alias'ına karşı yapmasına yol açardı: `NEXT_PUBLIC_SUPABASE_URL`
+ * artık zaten `TEST_SUPABASE_URL` ile AYNI (çünkü onu BİZ öyle yaptık), bu
+ * da HER ZAMAN "production ile çakışıyor" YANLIŞ POZİTİFİNE neden oluyordu
+ * (ampirik olarak doğrulandı: 2. çağrıdan itibaren guard'ın KENDİSİ TEST
+ * projesini reddediyordu — testler production'a değil, guard'ın kendi
+ * hatasına çarpıp SESSİZCE skip oluyordu).
+ *
+ * Düzeltme BURADA yaşar (`resolveTestEnvironmentFromEnv` DEĞİL — o saf
+ * kalır, Bölüm 16 guard testleri her çağrıda kendi enjekte ettiği env
+ * nesnesiyle çalışır, global state'e dokunmaz): gerçek (henüz alias'lanmamış)
+ * `NEXT_PUBLIC_SUPABASE_URL` değerini process başına YALNIZCA BİR KEZ —
+ * bu sarmalayıcının İLK çağrısında, ki bu her zaman `applyTestEnvironment()`
+ * çağrısıdır, mutasyondan ÖNCE — yakalayıp önbelleğe alırız. Sonraki tüm
+ * çağrılar canlı (mutasyona açık) `process.env.NEXT_PUBLIC_SUPABASE_URL`
+ * yerine bu ilk-görülen anlık görüntüyü kullanır.
+ */
+let productionUrlSnapshotCaptured = false;
+let productionUrlSnapshot: string | undefined;
+
 export function resolveTestEnvironment(): TestEnvironment {
-  return resolveTestEnvironmentFromEnv(process.env);
+  if (!productionUrlSnapshotCaptured) {
+    productionUrlSnapshot = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    productionUrlSnapshotCaptured = true;
+  }
+  return resolveTestEnvironmentFromEnv({ ...process.env, NEXT_PUBLIC_SUPABASE_URL: productionUrlSnapshot });
 }
 
 /**

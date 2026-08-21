@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { resolveTestEnvironmentFromEnv } from "./test-env";
+import { afterEach, describe, expect, it } from "vitest";
+import { applyTestEnvironment, resolveTestEnvironment, resolveTestEnvironmentFromEnv } from "./test-env";
 
 /**
  * Red Team C-07 — Bölüm 16 "guard'ın dişleri var mı" kanıtı. Bu dosya
@@ -101,5 +101,57 @@ describe("resolveTestEnvironmentFromEnv — guard'ın dişleri var mı (C-07 Bö
     }
     expect(message).toContain("TEST_SUPABASE_SERVICE_ROLE");
     expect(message).not.toContain(VALID_TEST_ENV.TEST_DATABASE_URL);
+  });
+});
+
+describe("resolveTestEnvironment/applyTestEnvironment — stateful sarmalayıcı (P2-A regresyonu)", () => {
+  /**
+   * P2-A — gerçek bir C-07 hatası: `applyTestEnvironment()`, `resolveTest
+   * Environment()`ı çağırdıktan SONRA `process.env.NEXT_PUBLIC_SUPABASE_URL`'i
+   * TEST değerine alias'lar. Düzeltmeden ÖNCE, aynı process içindeki
+   * SONRAKİ her `resolveTestEnvironment()` çağrısı (ör. `tryConnect()`, her
+   * entegrasyon test dosyasının kendi `beforeAll`/`beforeEach`'i) bu
+   * alias'lanmış değeri "production" sanıp KENDİ TEST projesini
+   * REDDEDİYORDU — testler production'a değil, guard'ın kendi hatasına
+   * çarpıp sessizce skip oluyordu (ampirik olarak doğrulandı, P2-A oturumu).
+   *
+   * Bu describe, saf `resolveTestEnvironmentFromEnv`den FARKLI olarak
+   * GERÇEK `process.env`i mutasyona uğratır — `afterEach` ile geri
+   * yüklenir, başka test dosyalarına SIZMAZ (her dosya kendi Vitest modül
+   * kaydına sahiptir).
+   */
+  const ORIGINAL_ENV = { ...process.env };
+
+  afterEach(() => {
+    process.env = { ...ORIGINAL_ENV };
+  });
+
+  it("1) ilk TEST çözümü PASS → 2) applyTestEnvironment → 3) ikinci TEST çözümü de PASS (kendi alias'ına çarpmaz) → 4) gerçek PRODUCTION ref'e değişince hâlâ FAIL", () => {
+    process.env.KPSS_TEST_ENV = "true";
+    process.env.TEST_SUPABASE_URL = TEST_URL;
+    process.env.TEST_SUPABASE_ANON_KEY = "test-anon-key";
+    process.env.TEST_SUPABASE_SERVICE_ROLE = "test-service-role";
+    process.env.TEST_DATABASE_URL = "postgresql://postgres:pw@test-host:5432/postgres";
+    process.env.NEXT_PUBLIC_SUPABASE_URL = PRODUCTION_URL;
+
+    // 1) İlk TEST çözümü — PASS, gerçek production'dan doğru ayrıştırılır.
+    const first = resolveTestEnvironment();
+    expect(first.projectRef).toBe("phdjqdsylbouexulzbjj");
+
+    // 2) applyTestEnvironment — NEXT_PUBLIC_SUPABASE_URL artık TEST'e alias'lanır.
+    applyTestEnvironment();
+    expect(process.env.NEXT_PUBLIC_SUPABASE_URL).toBe(TEST_URL);
+
+    // 3) İkinci TEST çözümü (gerçek entegrasyon test dosyalarının kendi
+    // tryConnect() çağrısını simüle eder) — KENDİ alias'ına çarpıp yanlış
+    // "production ile çakışıyor" reddi VERMEMELİ.
+    const second = resolveTestEnvironment();
+    expect(second.projectRef).toBe("phdjqdsylbouexulzbjj");
+
+    // 4) Ama TEST_SUPABASE_URL GERÇEKTEN production'a değişirse (ör. yanlış
+    // yapılandırma) sabit-kodlu production-ref koruması hâlâ ÇALIŞMALI —
+    // önbellekleme bu korumayı ZAYIFLATMAZ.
+    process.env.TEST_SUPABASE_URL = PRODUCTION_URL;
+    expect(() => resolveTestEnvironment()).toThrow(/PRODUCTION projesine işaret/);
   });
 });
