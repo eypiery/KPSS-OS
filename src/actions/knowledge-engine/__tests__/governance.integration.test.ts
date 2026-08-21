@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { inArray } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/db/client";
-import { adr, auditLog, rfc } from "@/db/schema";
+import { adr, auditLog, rfc, validationRule } from "@/db/schema";
 import { keDbAvailable, skipMessage } from "@/repositories/knowledge-engine/drizzle/__tests__/ke-test-db";
 import {
   advanceRfcStageCore,
@@ -20,6 +20,16 @@ describe("actions/knowledge-engine/governance (Architecture §7 'governance.*')"
   const createdRfcIds: string[] = [];
   const createdAdrIds: string[] = [];
   const createdAuditLogIds: string[] = [];
+  // Test-izolasyonu (P2-A doğrulaması sırasında bulunan gerçek cross-file
+  // hatası) — `validation_rule` KALICI/paylaşılan katalog verisidir
+  // (`validation-registry.seed.integration.test.ts`nin kendi yorumu: "bu
+  // yüzden afterEach'te SİLİNMEZ"). Bu dosya artık paylaşılan `VAL-1001`e
+  // (başka bir dosyanın `beforeAll`ının seed etmesine BAĞIMLI, dosyalar
+  // paralel/sırasız çalıştığından güvenilmez) GÜVENMİYOR — kendi, benzersiz
+  // kapsamlı fixture satırını (`VAL-99xx` — canonical registry'de HİÇ
+  // kullanılmayan, `registry-data.ts` ile doğrulanmış boş aralık) yaratır
+  // ve child (audit_log) önce, parent (validation_rule) sonra siler.
+  const createdValidationRuleIds: string[] = [];
 
   beforeEach(async () => {
     dbAvailable = await keDbAvailable();
@@ -38,6 +48,11 @@ describe("actions/knowledge-engine/governance (Architecture §7 'governance.*')"
     if (createdRfcIds.length > 0) {
       await db.delete(rfc).where(inArray(rfc.id, createdRfcIds));
       createdRfcIds.length = 0;
+    }
+    // Child (audit_log, yukarıda) her zaman ÖNCE silinir — FK yönü.
+    if (createdValidationRuleIds.length > 0) {
+      await db.delete(validationRule).where(inArray(validationRule.valId, createdValidationRuleIds));
+      createdValidationRuleIds.length = 0;
     }
   });
 
@@ -137,11 +152,21 @@ describe("actions/knowledge-engine/governance (Architecture §7 'governance.*')"
    * bir test BEKLENTİSİ, Sprint 8'in kasıtlı, onaylı düzeltmesine uyacak
    * şekilde güncellendi (bkz. Sprint 8 teslim raporu).
    */
-  it("audit log: validation_rule SEED EDİLDİKTEN SONRA gerçek VAL-#### ile başarıyla kaydedilir (Sprint 8 düzeltmesi)", async () => {
+  it("audit log: gerçek (kendi kapsamlı fixture'ı olan) bir VAL-#### ile başarıyla kaydedilir (Sprint 8 düzeltmesi + P2-A izolasyon düzeltmesi)", async () => {
     if (!dbAvailable) return skipMessage("governance action — DB yok");
-    const entry = await recordAuditLogCore({ ruleRef: "VAL-1001", actorId: randomUUID(), action: "test_action" });
+    const valId = `VAL-99${String(Math.floor(Math.random() * 90) + 10)}`; // VAL-9910..VAL-9999, canonical registry'de boş aralık
+    await db.insert(validationRule).values({
+      valId,
+      sourceCode: "TEST-FIXTURE",
+      level: "L9_GOVERNANCE",
+      category: "informational",
+      overridable: true,
+    });
+    createdValidationRuleIds.push(valId);
+
+    const entry = await recordAuditLogCore({ ruleRef: valId, actorId: randomUUID(), action: "test_action" });
     createdAuditLogIds.push(entry.id);
-    expect(entry.ruleRef).toBe("VAL-1001");
+    expect(entry.ruleRef).toBe(valId);
   });
 
   it("determineReleaseType: boş fan-out -> independent, aksi -> coordinated (§17.1)", async () => {
