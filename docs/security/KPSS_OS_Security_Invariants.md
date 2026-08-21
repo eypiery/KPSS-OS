@@ -581,6 +581,58 @@ sayfadan import edilmiyor — bağlanmaları ayrı bir sprintin konusudur.
 gelecekteki bir bulgu/sprint olarak ele alınmalıdır — bu belge o zaman
 yeniden değerlendirilecektir.
 
+### P2-B — Knowledge Engine backend gap kapanışı (2026-08-21)
+
+P2-A'nın kurduğu rol-kimlik temeli üzerine, önceden IMPLEMENTATION BLOCKED
+olan governance operasyonlarından backend-tamamlanabilir olanlar kapatıldı.
+Bu, C-16'nın kendisini DEĞİŞTİRMEZ (yetkilendirme sınırı zaten kapalıydı) —
+yalnızca o sınırın ARKASINDAKİ işlevselliği tamamlar.
+
+**COMPLETE olan (gerçek DB'ye karşı kanıtlı):**
+- `advanceRfcStage` (geçerli aşama geçişi) — `GovernanceRepository.
+  updateRfcStage` eklendi, `rfc.stage` artık kalıcı kılınıyor.
+- `grantException` — `GovernanceRepository.findValidationRuleOverridable`
+  eklendi; kural yoksa veya non-overridable ise tipli bir ret döner
+  (`rule_not_found`/`non_overridable_rule`), onaylanırsa append-only kayıt +
+  audit log tek işlemde yazılır.
+- `grantOverride` — aynı denetim, ama frozen dönüş tipi (`Promise<
+  OverrideRecord>`, Result SARMALAMAZ) gereği non-overridable/bulunamayan
+  kuralda THROW eder (Result'a zayıflatılmadı).
+
+**KASITLI OLARAK hâlâ IMPLEMENTATION BLOCKED:**
+- `transferOwnership` — kök neden ARTIK "repository metodu yok" değil
+  (`block.unit_owner_id`/`domain_owner_id` zaten var); asıl engel: (1)
+  frozen `entityRef: string` HANGİ KE tablosuna (block/concept/fact_node/
+  page/learning_objective) işaret ettiğini ayırt etmiyor, (2) Content Spec
+  §18.5'in tek bağlayıcı kuralı dar bir unit→domain HALEFİYET kuralı,
+  `transferOwnership`in jenerik iki-taraflı imzasıyla birebir eşleşmiyor.
+  Jenerik bir sahiplik-devri sistemi İCAT ETMEK yerine (yasak), bu
+  netleşene kadar güvenli tarafta kalınır — NEEDS SCHEMA/DESIGN FOUNDATION.
+- Review dört-göz kuralı (`reviewer_is_author`) — hiçbir Sprint 1 tablosu
+  content YAZARINI (owner'dan ayrı bir RACI rolü) saklamıyor; canonical bir
+  author alanı olmadan uydurma bir alan karşılaştırması yapılmadı.
+- Review EN-1/2/5/6/7 ve EX-2..EX-6 — Validation Engine self-check, AI
+  pre-validation, Duplicate Prevention Check, Acceptance Criteria/DoD/
+  human-approval-record alt sistemleri bu sprintte YOK; fail-closed kalır
+  (uydurulmadı). EX-1/EX-7 ZATEN gerçek `ValidationService`i çağırıyordu —
+  bu P2-B'de DEĞİŞMEDİ, zaten doğruydu.
+
+**Kapsam dışı (P2-B'nin dokunmadığı, önceden var olan, ayrı gap'ler):**
+concept lifecycle (rename/merge/deprecate), graph fan-out, fact-node
+dependents, AI grounding/derivation, learning_objective validation — bunlar
+P2-A'nın yorumlarında ADI GEÇMEDİ, ayrı ve önceden var olan backend
+boşluklarıdır, bu sprintin taradığı/kapattığı yüzey değildir.
+
+Kanıt: `governance.service.unit.test.ts` (10, saf birim), `governance.
+integration.test.ts`/`review-governance.service.integration.test.ts`/
+`validation-review-governance.repository.integration.test.ts` (izole TEST
+projesine karşı, gerçek DB) — tam entegrasyon suite'i 49 dosya/317 test,
+0 skip, 0 fail (2 ardışık koşu).
+
+**Knowledge Engine'in TAMAMI TAMAMLANMIŞ DEĞİLDİR** — yalnızca yukarıdaki
+COMPLETE listesi. KE page-wiring, kapsam dışı bırakılan öğeler ve önceden
+var olan diğer backend boşlukları hâlâ ayrı, gelecekteki çalışmadır.
+
 ---
 
 ## Red Team Bulgu Durumu — TEK OTORİTER TABLO
