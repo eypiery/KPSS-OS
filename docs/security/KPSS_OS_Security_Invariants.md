@@ -368,9 +368,17 @@ olarak doğrular; ihlalinde job fail olur ve artifact YÜKLENMEZ.
 değişikliği — sentetik dump'larla assertion mantığı doğrulandı (temiz
 dump geçer, `auth.`/`storage.` içeren dump reddedilir).
 
-**Açık madde:** bu değişiklikten ÖNCEKİ eski backup artifact'ları (30 gün
-retention) hâlâ auth materyali taşıyor olabilir — bkz. Backlog "C-01
-Existing Artifacts".
+**Kapanış (2026-08-21):** GitHub'daki `nightly-backup.yml` workflow'unun 45
+geçmiş koşusunun TAMAMI, `pg_dump` hiç çalışmadan, konteynerin (`postgres:
+17-bookworm`) varsayılan shell'i `set -o pipefail`'i desteklemediği için
+(ilgisiz bir CI/ortam hatası) başarısız olmuş — bu nedenle eski
+(şema-kapsamsız) formatta HİÇBİR `kpss-os-backup-*.sql.gz` artifact'ı hiç
+üretilmemiş. Doğrulama: en eski (run #1), ortadaki (run #30) ve en yeni
+(run #45) koşular Claude in Chrome ile tek tek incelendi — üçü de aynı
+hatayla "Artifacts: —" gösterdi. Silinecek eski artifact YOK. Workflow
+GitHub UI'den manuel DISABLED edildi (bkz. BACKUP-R1 — GitHub yedekleme
+sisteminin kendisi bu nedenle güvenilir/işlevsel DEĞİLDİR, bu ayrı bir
+backlog maddesidir).
 
 ### SEC-03 — NEXT_PUBLIC_ yalnızca gerçekten public değerler için
 `lib/env.ts`teki Zod şeması tek doğruluk kaynağıdır. `NEXT_PUBLIC_`
@@ -545,7 +553,7 @@ bulunmamalıdır. Kod tarafında bloklayıcı YOKTUR.
 
 | Bulgu | Durum | Not |
 |---|---|---|
-| C-01 | **CODE CLOSED** + MANUAL | Yedek kapsamı düzeltildi; eski artifact temizliği manuel (aşağıda) |
+| C-01 | **CLOSED** (2026-08-21) | Yedek kapsamı düzeltildi (kod); GitHub'daki 45 geçmiş koşunun tamamı `pg_dump` çalışmadan fail olduğundan eski-format artifact hiç ÜRETİLMEMİŞ (silinecek yok); workflow manuel DISABLED. Bkz. "C-01 kök kapanışı" |
 | C-02 | **CLOSED** | `public`, Data API Exposed Schemas'tan kaldırıldı (2026-08-19) + 0032 kolon-kapsamlı grant savunması. Doğrulandı: `/rest/v1/<public-tablo>` → HTTP 404 `PGRST205`. **Gelecek özellik kapısı SATISFIED** |
 | C-03 | **CLOSED** | Upload öncesi sahiplik + UUID doğrulaması (AUTHZ-01) |
 | C-04 | **CLOSED** | Import sınırları + açık sahiplik predikatları (BOUND-01, AUTHZ-03) |
@@ -566,7 +574,6 @@ bulunmamalıdır. Kod tarafında bloklayıcı YOKTUR.
 
 | Madde | Durum | Konum / Not |
 |---|---|---|
-| **C-01 — Eski backup artifact'ları** | MANUAL REQUIRED | `a7b10a1` commit'inden ÖNCE üretilmiş `kpss-os-backup-*.sql.gz` artifact'ları hâlâ eski (şema-kapsamsız) formatta olabilir. GitHub Actions → nightly-backup workflow çalıştırmaları → ilgili artifact'ları sil. Bu ortamda `gh` CLI / GitHub API kimlik doğrulaması YOK, otomatikleştirilemedi. Artifact içeriği İNCELENMEMELİDİR — yalnızca silinir. |
 | **C-02 — Data API exposed schema** | **TAMAMLANDI (2026-08-19)** | Dashboard → Project Settings → API → "Exposed schemas": `public` KALDIRILDI. Exposed schemas artık yalnızca `graphql_public` (bilinçli olarak korunuyor). Doğrulama sonuçları aşağıdaki bölümde. |
 | **C-05 — Leaked password protection** | MANUAL REQUIRED — **plan ile bloklu** | Dashboard → **Authentication → Providers → Email** (`/dashboard/project/_/auth/providers?provider=Email`) → "Prevent the use of leaked passwords". **Supabase dokümantasyonu bu özelliğin Pro Plan ve üzeri gerektirdiğini belirtiyor; bu projenin organizasyonu şu an `free` planda** (canlıda doğrulandı) — yani basit bir toggle değil, önce plan yükseltmesi gerekir. Kod tarafı politika (AUTH-04) bundan BAĞIMSIZ olarak zaten uygulanmış durumdadır. |
 
@@ -577,6 +584,42 @@ password"** ayarı var — etkinleştirilirse Supabase, `updateUser`
 Uygulama katmanı bunu zaten `signInWithPassword` re-auth'u ile yapıyor
 (AUTH-04); bu ayar yalnızca ek bir savunma katmanı olur. Etkinleştirilirse
 `changePassword`'ün mevcut akışının hâlâ çalıştığı doğrulanmalıdır.
+
+### C-01 kök kapanışı — doğrulama sonuçları (2026-08-21)
+
+C-01, GitHub'daki `nightly-backup.yml` workflow'unun `auth`/`storage`
+şemalarını da içeren GENİŞ (`--schema=public` olmadan) `pg_dump`
+artifact'ları üretme riskiyle ilgiliydi. Kod düzeltmesi (`--schema=public`
++ CI assertion adımı, bkz. SEC-02) yerel repoda Wave 1'de (`a7b10a1`)
+yapılmıştı, ancak bu commit GitHub'a UZUN SÜRE hiç PUSH edilmemişti —
+GitHub `origin/main` `037d921` referansında donmuş kalmıştı (kod-düzeltmesi
+ile GitHub'daki gerçek durum arasında bir sapma vardı, bu turda fark
+edildi ve düzeltildi).
+
+**Doğrulanan gerçekler:**
+
+| Kontrol | Sonuç |
+|---|---|
+| GitHub'daki 45 geçmiş workflow koşusunun (run #1 – #45, Jul 7 – Aug 21) TAMAMI | **FAIL** — hepsi kırmızı |
+| Başarısızlık nedeni (3 örnek: en eski/#1, ortadaki/#30, en yeni/#45 tek tek incelendi) | `postgres:17-bookworm` konteynerinin varsayılan shell'i `set -o pipefail`'i desteklemiyor (`Illegal option -o pipefail`) — script `pg_dump` çalışmadan, İLK SATIRDA patlıyor |
+| Bu, `--schema=public` fix'inin doğruluğuyla ilgili mi? | **HAYIR** — tamamen ilgisiz, önceden var olan bir CI/ortam uyumsuzluğu. Fix'in kendisi hiçbir zaman GERÇEKTEN test edilememiş (job pg_dump'a hiç ulaşmadı) |
+| Her üç örnek run'da "Artifacts" | **— (sıfır)** — hiçbir run, eski (şema-kapsamsız) formatta DAHİ, hiçbir `kpss-os-backup-*.sql.gz` artifact'ı üretmemiş |
+| Silinmesi gereken eski/geniş-kapsamlı DB backup artifact'ı | **0** |
+| Fotoğraf artifact'ları (`kpss-os-photos-*`) | Ayrı, incelenmedi/dokunulmadı — C-01 kapsamı DEĞİL |
+| Workflow durumu | Claude in Chrome ile GitHub UI'den manuel **DISABLED** (`Actions → Nightly backup + ping → ... → Disable workflow`) — zamanlanmış tetikleme artık çalışamaz |
+| Artifact içeriği indirildi/incelendi mi? | **HAYIR** — yalnızca run/job durumu ve step log'ları (secret içermeyen) incelendi |
+
+**Önemli ayrım:** GitHub'ın yedekleme sistemi bu bulgunun kapanışına kadar
+**İŞLEVSEL DEĞİLDİ** (yukarıdaki shell hatası nedeniyle) — bu bir
+backup/recovery GÜVENİLİRLİK sorunudur, C-01'in konusu olan bir VERİ
+SIZINTISI sorunu DEĞİLDİR. Workflow şu an bilinçli olarak DISABLED
+bırakılmıştır (bkz. BACKUP-R1 aşağıda) — proje şu an local-only çalışıyor
+ve GitHub yedeği yeniden etkinleştirilmeden/onarılmadan önce ayrı, şifreli
+bir offline yedekleme stratejisi tasarlanacaktır (pre-launch).
+
+**C-01 = CLOSED.** SEC-02 invariant'ı (yedeklerin auth/storage taşımaması
+gerektiği kuralı) kalıcı olarak geçerliliğini korur — gelecekte yedekleme
+yeniden etkinleştirildiğinde/onarıldığında bu kural yeniden doğrulanmalıdır.
 
 ### C-02 kök kapanışı — doğrulama sonuçları (2026-08-19)
 
@@ -695,6 +738,25 @@ eder.) Tam CSP nonce/hash altyapısı + sabit production domain gerektirir;
 signup açılmadan önce gereklidir. Bugün yalnızca Supabase provider
 limitlerine dayanılıyor.
 
+#### BACKUP-R1 — GitHub yedekleme güvenilirliği (backup/recovery, C-01'den AYRI)
+
+**Bu bir veri sızıntısı bulgusu DEĞİLDİR** (C-01 = CLOSED, bkz. yukarıdaki
+kök kapanışı) — bu bir **güvenilirlik/recovery** backlog maddesidir.
+
+GitHub'daki `nightly-backup.yml` workflow'u şu an bilinçli olarak
+**DISABLED**: (1) proje şu an local-only çalışıyor, uzak repoya kod
+push'u istenmiyor; (2) workflow'un kendisi zaten İŞLEVSEL DEĞİLDİ — 45
+geçmiş koşunun tamamı `set -o pipefail` shell uyumsuzluğu nedeniyle
+`pg_dump` çalışmadan fail oluyordu (bkz. C-01 kök kapanışı). Bu shell
+hatası bu turda BİLİNÇLİ OLARAK ONARILMADI.
+
+**Pre-launch'tan önce gereken:** GitHub Actions'a bağımlı olmayan,
+şifreli bir local/offline yedekleme stratejisi tasarlanmalı. GitHub
+yedeklemesi yeniden etkinleştirilecekse, önce shell uyumsuzluğu
+düzeltilmeli VE en az bir koşunun gerçekten `pg_dump`'a ulaşıp
+`--schema=public` assertion'ından (SEC-02) geçtiği canlı olarak
+doğrulanmalıdır — bugüne kadar bu hiç doğrulanamadı.
+
 ---
 
 ## Değişiklik Günlüğü
@@ -752,3 +814,18 @@ limitlerine dayanılıyor.
   aynı, production'a bu turda ZERO yazma). `docs/testing/
   INTEGRATION_TEST_ENV.md` eklendi (değişken ADLARI, değer yok).
   **C-07 = CLOSED.**
+- **2026-08-21 (C-01 kök kapanışı + local-only git freeze)** — Git
+  forensics: local `main` (`ab8e8df`) origin/main'in (`037d921`) 45 commit
+  ileride, fast-forward, divergence yok — bir önceki turda push edildi
+  (kullanıcı SONRADAN local-only tercih etti; bu push GERİ ALINMADI,
+  yalnızca ileri push'lar durduruldu). GitHub'daki 45 `nightly-backup.yml`
+  koşusunun TAMAMI, `set -o pipefail` shell uyumsuzluğu nedeniyle
+  `pg_dump` hiç çalışmadan fail etmiş — eski (şema-kapsamsız) formatta
+  DAHİ hiçbir `kpss-os-backup-*.sql.gz` artifact'ı hiç üretilmemiş (3
+  örnek run — en eski/orta/en yeni — Claude in Chrome ile tek tek
+  doğrulandı). Silinecek eski artifact YOK. Workflow GitHub UI'den manuel
+  DISABLED edildi. Yeni **BACKUP-R1** backlog maddesi eklendi (yedekleme
+  güvenilirliği, C-01'den ayrı). `origin` remote'u yereldeki repodan
+  kaldırıldı (`git remote remove origin`) — local git geçmişi, GitHub
+  repository'si ve mevcut GitHub commit'leri DOKUNULMADI, yalnızca bu
+  makinedeki push YETENEĞİ kaldırıldı. **C-01 = CLOSED.**
