@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { db } from "@/db/client";
 import { AdrId, AuditLogId, ExceptionRecordId, OverrideRecordId, RfcId } from "@/domain/knowledge-engine/shared/ids";
 import type { ReleaseType, RfcStage } from "@/domain/knowledge-engine/shared/enums";
 import type { Adr, AuditLogEntry, ExceptionRecord, OverrideRecord, Rfc } from "@/domain/knowledge-engine/shared/entities";
@@ -40,6 +41,15 @@ export class DrizzleGovernanceService implements GovernanceService {
    * denetlenir (saf, repository gerekmez); geçerliyse `GovernanceRepository.
    * updateRfcStage` ile kalıcı kılınır (Sprint 3'ten kalan gerçek boşluk —
    * artık kapalı, bkz. `governance.repository.ts` P2-B notu).
+   *
+   * P2-B.1 — oku (`findRfcById`) → doğrula (`isNextRfcStage`) → yaz
+   * (`updateRfcStage`) arasında bir TOCTOU penceresi vardır: iki eşzamanlı
+   * istek AYNI `current`i okuyup İKİSİ DE geçerli bir geçiş doğrulayabilir.
+   * Bunu KİLİT/ek transaction framework'üyle DEĞİL, `updateRfcStage`in
+   * KOŞULLU yazımıyla (`WHERE id=... AND stage=expectedStage`) kapatırız:
+   * yalnızca BİRİ gerçekten 1 satır etkiler; DİĞERİ `false` alır (0 satır —
+   * DB'deki stage artık `current.stage` değil) ve tipli `stale_state`
+   * reddi döner — asla sessizce üzerine YAZMAZ, asla "başarılı" dönmez.
    */
   async advanceRfcStage(rfcId: RfcId, toStage: RfcStage, actingAs: Role): Promise<Result<Rfc, RfcRejected>> {
     const current = await this.governanceRepo.findRfcById(rfcId);
@@ -50,7 +60,16 @@ export class DrizzleGovernanceService implements GovernanceService {
       this.logger.warn("rfc aşama geçişi reddedildi: sıra dışı geçiş", { rfcId, from: current.stage, to: toStage, actingAs });
       return err({ reason: "invalid_stage_transition", from: current.stage, to: toStage });
     }
-    await this.governanceRepo.updateRfcStage(rfcId, toStage);
+    const applied = await this.governanceRepo.updateRfcStage(rfcId, current.stage, toStage);
+    if (!applied) {
+      this.logger.warn("rfc aşama geçişi reddedildi: bayat durum (eşzamanlı yazım)", {
+        rfcId,
+        expectedFrom: current.stage,
+        to: toStage,
+        actingAs,
+      });
+      return err({ reason: "stale_state", expectedFrom: current.stage, to: toStage });
+    }
     this.logger.info("rfc aşaması ilerletildi", { rfcId, from: current.stage, to: toStage, actingAs });
     return ok({ ...current, stage: toStage });
   }
@@ -72,9 +91,18 @@ export class DrizzleGovernanceService implements GovernanceService {
    * findValidationRuleOverridable` (Sprint 3'ten kalan gerçek boşluk, artık
    * kapalı) tek başına yeterli ve DOĞRU güvenlik denetimidir. Kural hiç
    * yoksa VEYA non-overridable ise istisna asla sessizce VERİLMEZ — tipli
-   * bir ret döner. Onaylanırsa `approverId` (server-derived, `actingAs`
-   * gibi P2-A'dan gelir — bu fonksiyon client input'u asla görmez) ile
-   * append-only kayıt + audit log tek işlemde yazılır.
+   * bir ret döner.
+   *
+   * P2-B.1 — `findValidationRuleOverridable` okuması KASITLI OLARAK
+   * transaction DIŞINDADIR: `validation_rule` kalıcı/append-only katalog
+   * verisidir (yalnızca seed script'i yazar, bu operasyon boyunca hiçbir
+   * yol onu MUTASYONA UĞRATMAZ) — bu yüzden okuma ile yazma arasında bir
+   * TOCTOU riski YOKTUR (aksine, RFC stage'in aksine, burada eşzamanlı bir
+   * "yazıcı" senaryosu mevcut değil). Onaylanırsa append-only kayıt + audit
+   * log `db.transaction()` içinde TEK ATOMİK işlemde yazılır (approverId
+   * server-derived, `actingAs` gibi P2-A'dan gelir — bu fonksiyon client
+   * input'u asla görmez): audit log yazımı BAŞARISIZ olursa exception kaydı
+   * da rollback edilir, ASLA yarım/tutarsız durum COMMIT edilmez.
    */
   async grantException(
     input: GrantExceptionInput,
@@ -90,13 +118,18 @@ export class DrizzleGovernanceService implements GovernanceService {
       return err({ reason: "non_overridable_rule", rule: input.rule });
     }
     const entity: ExceptionRecord = { ...input, id: ExceptionRecordId(randomUUID()) };
-    await this.governanceRepo.appendException(entity);
-    await this.governanceRepo.appendAuditLog({
-      id: AuditLogId(randomUUID()),
-      ruleRef: input.rule,
-      actorId: input.approverId,
-      action: "grant_exception",
-      createdAt: new Date(),
+    await db.transaction(async (tx) => {
+      await this.governanceRepo.appendException(entity, tx);
+      await this.governanceRepo.appendAuditLog(
+        {
+          id: AuditLogId(randomUUID()),
+          ruleRef: input.rule,
+          actorId: input.approverId,
+          action: "grant_exception",
+          createdAt: new Date(),
+        },
+        tx,
+      );
     });
     this.logger.info("exception verildi", { exceptionId: entity.id, rule: input.rule, actingAs });
     return ok(entity);
@@ -108,6 +141,12 @@ export class DrizzleGovernanceService implements GovernanceService {
    * ifade edemez; bu yüzden non-overridable/bulunamayan kural burada
    * (grantException'dan farklı olarak) THROW eder — arayüz sözleşmesi bunu
    * gerektirir, zayıflatılmadı.
+   */
+  /**
+   * P2-B.1 — `findValidationRuleOverridable` okuması burada da (grantException
+   * ile aynı gerekçeyle) transaction DIŞINDADIR: `validation_rule` kalıcı
+   * katalog verisidir, bu operasyon onu asla mutasyona uğratmaz. Override
+   * kaydı + audit log `db.transaction()` içinde TEK ATOMİK işlemde yazılır.
    */
   async grantOverride(input: GrantOverrideInput, actingAs: Role): Promise<OverrideRecord> {
     const overridable = await this.governanceRepo.findValidationRuleOverridable(input.rule);
@@ -121,13 +160,18 @@ export class DrizzleGovernanceService implements GovernanceService {
       );
     }
     const entity: OverrideRecord = { ...input, id: OverrideRecordId(randomUUID()) };
-    await this.governanceRepo.appendOverride(entity);
-    await this.governanceRepo.appendAuditLog({
-      id: AuditLogId(randomUUID()),
-      ruleRef: input.rule,
-      actorId: input.approverId,
-      action: "grant_override",
-      createdAt: new Date(),
+    await db.transaction(async (tx) => {
+      await this.governanceRepo.appendOverride(entity, tx);
+      await this.governanceRepo.appendAuditLog(
+        {
+          id: AuditLogId(randomUUID()),
+          ruleRef: input.rule,
+          actorId: input.approverId,
+          action: "grant_override",
+          createdAt: new Date(),
+        },
+        tx,
+      );
     });
     this.logger.info("override verildi", { overrideId: entity.id, rule: input.rule, actingAs });
     return entity;

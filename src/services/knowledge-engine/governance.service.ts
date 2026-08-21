@@ -16,11 +16,16 @@ import type { Result } from "@/domain/knowledge-engine/shared/result";
 export type ProposeRfcInput = Omit<Rfc, "id" | "createdAt" | "stage">;
 export type RecordAdrInput = Omit<Adr, "id" | "createdAt">;
 
-export interface RfcRejected {
-  readonly reason: "invalid_stage_transition";
-  readonly from: RfcStage;
-  readonly to: RfcStage;
-}
+/**
+ * P2-B.1 — `stale_state` eklendi: eşzamanlı iki istek AYNI "current"
+ * okumasına göre geçerli bir geçiş doğrulasa bile, yalnızca BİRİ gerçekten
+ * yazabilir (repository'nin koşullu `updateRfcStage`i, bkz. `governance.
+ * repository.ts`). Diğeri bu tipli reddi alır — asla sessizce üzerine
+ * yazmaz, asla "başarılı" DÖNMEZ.
+ */
+export type RfcRejected =
+  | { readonly reason: "invalid_stage_transition"; readonly from: RfcStage; readonly to: RfcStage }
+  | { readonly reason: "stale_state"; readonly expectedFrom: RfcStage; readonly to: RfcStage };
 
 /**
  * Validation §12.2 non-overridable küme reddi — bu ret asla Governance'a

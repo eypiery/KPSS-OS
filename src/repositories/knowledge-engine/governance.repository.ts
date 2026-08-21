@@ -33,14 +33,29 @@ import type { KeTransaction } from "./transaction";
  * bir GEÇİŞİ kalıcı kılar (geçiş geçerliliği burada YENİDEN denetlenmez);
  * `findValidationRuleOverridable` yalnızca OKUR, "istisna/override tanıma"
  * kararını hâlâ vermez (o karar `GovernanceService`te kalır).
+ *
+ * P2-B.1 — `updateRfcStage` KOŞULLU hale getirildi (`expectedStage`
+ * parametresi + `boolean` dönüşü): `WHERE id=... AND stage=expectedStage`,
+ * etkilenen satır sayısı 0 ise `false` döner. Bu, oku-doğrula-yaz (TOCTOU)
+ * rekabetini repository seviyesinde kapatır — iki eşzamanlı istek AYNI
+ * "current" okumasına göre geçerli bir geçiş doğrulasa bile, sadece BİRİ
+ * gerçekten yazabilir; diğeri `false` alır ve `GovernanceService` bunu
+ * tipli bir "bayat durum" reddi olarak yorumlar (bkz. `drizzle/governance.
+ * service.ts`).
  */
 export interface GovernanceRepository {
   findRfcById(id: RfcId, tx?: KeTransaction): Promise<Rfc | null>;
   findAdrById(id: AdrId, tx?: KeTransaction): Promise<Adr | null>;
   appendRfc(rfc: Rfc, tx?: KeTransaction): Promise<void>;
   appendAdr(adr: Adr, tx?: KeTransaction): Promise<void>;
-  /** Yalnızca `GovernanceService.advanceRfcStage`in ZATEN doğruladığı bir geçişi kalıcı kılar — geçerlilik burada denetlenmez. */
-  updateRfcStage(id: RfcId, stage: RfcStage, tx?: KeTransaction): Promise<void>;
+  /**
+   * Yalnızca `GovernanceService.advanceRfcStage`in ZATEN doğruladığı bir
+   * geçişi kalıcı kılar — geçerlilik burada YENİDEN denetlenmez. Ama
+   * KOŞULLUDUR: `expectedStage` DB'deki GÜNCEL stage ile eşleşmezse (başka
+   * bir yazar araya girmiş) hiçbir satır güncellenmez ve `false` döner —
+   * çağıran bunu "bayat okuma" olarak ele almalıdır.
+   */
+  updateRfcStage(id: RfcId, expectedStage: RfcStage, newStage: RfcStage, tx?: KeTransaction): Promise<boolean>;
   appendException(record: ExceptionRecord, tx?: KeTransaction): Promise<void>;
   appendOverride(record: OverrideRecord, tx?: KeTransaction): Promise<void>;
   appendAuditLog(entry: AuditLogEntry, tx?: KeTransaction): Promise<void>;

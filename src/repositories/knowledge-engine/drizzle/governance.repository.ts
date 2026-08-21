@@ -1,4 +1,4 @@
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { adr, auditLog, exceptionRecord, overrideRecord, rfc, validationRule } from "@/db/schema";
 import {
   AdrId,
@@ -92,10 +92,22 @@ export class DrizzleGovernanceRepository implements GovernanceRepository {
       .values({ id: entity.id, stage: entity.stage, proposedBy: entity.proposedBy, createdAt: entity.createdAt });
   }
 
-  /** Yalnızca `GovernanceService.advanceRfcStage`in zaten doğruladığı bir geçişi kalıcı kılar. */
-  async updateRfcStage(id: RfcId, stage: RfcStage, tx?: KeTransaction): Promise<void> {
+  /**
+   * Yalnızca `GovernanceService.advanceRfcStage`in zaten doğruladığı bir
+   * geçişi kalıcı kılar. KOŞULLU (compare-and-swap): `WHERE id=... AND
+   * stage=expectedStage` — DB'deki güncel stage `expectedStage`ten
+   * FARKLIYSA (başka bir yazar araya girmiş) hiçbir satır etkilenmez,
+   * `false` döner. Bu, `advanceRfcStage`in oku→doğrula→yaz aralığındaki
+   * TOCTOU/lost-update rekabetini repository seviyesinde kapatır.
+   */
+  async updateRfcStage(id: RfcId, expectedStage: RfcStage, newStage: RfcStage, tx?: KeTransaction): Promise<boolean> {
     const executor = resolveExecutor(tx);
-    await executor.update(rfc).set({ stage }).where(eq(rfc.id, id));
+    const updated = await executor
+      .update(rfc)
+      .set({ stage: newStage })
+      .where(and(eq(rfc.id, id), eq(rfc.stage, expectedStage)))
+      .returning({ id: rfc.id });
+    return updated.length > 0;
   }
 
   async appendAdr(entity: Adr, tx?: KeTransaction): Promise<void> {
