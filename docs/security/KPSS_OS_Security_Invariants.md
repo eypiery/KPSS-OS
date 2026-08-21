@@ -590,14 +590,17 @@ yalnızca o sınırın ARKASINDAKİ işlevselliği tamamlar.
 
 **COMPLETE olan (gerçek DB'ye karşı kanıtlı):**
 - `advanceRfcStage` (geçerli aşama geçişi) — `GovernanceRepository.
-  updateRfcStage` eklendi, `rfc.stage` artık kalıcı kılınıyor.
+  updateRfcStage` eklendi, `rfc.stage` artık kalıcı kılınıyor. (P2-B.1'de
+  koşullu/compare-and-swap hale getirildi — bkz. aşağıdaki alt bölüm.)
 - `grantException` — `GovernanceRepository.findValidationRuleOverridable`
   eklendi; kural yoksa veya non-overridable ise tipli bir ret döner
   (`rule_not_found`/`non_overridable_rule`), onaylanırsa append-only kayıt +
-  audit log tek işlemde yazılır.
+  audit log yazılır. (P2-B'de bu iki yazım BAĞIMSIZ, transaction'sız iki
+  çağrıydı — P2-B.1 bunu gerçekten atomik hale getirdi, bkz. aşağıda.)
 - `grantOverride` — aynı denetim, ama frozen dönüş tipi (`Promise<
   OverrideRecord>`, Result SARMALAMAZ) gereği non-overridable/bulunamayan
-  kuralda THROW eder (Result'a zayıflatılmadı).
+  kuralda THROW eder (Result'a zayıflatılmadı). Aynı P2-B.1 atomiklik
+  düzeltmesine tabidir.
 
 **KASITLI OLARAK hâlâ IMPLEMENTATION BLOCKED:**
 - `transferOwnership` — kök neden ARTIK "repository metodu yok" değil
@@ -628,6 +631,77 @@ integration.test.ts`/`review-governance.service.integration.test.ts`/
 `validation-review-governance.repository.integration.test.ts` (izole TEST
 projesine karşı, gerçek DB) — tam entegrasyon suite'i 49 dosya/317 test,
 0 skip, 0 fail (2 ardışık koşu).
+
+### P2-B.1 — Governance mutasyonlarının atomiklik/eşzamanlılık kapanışı (2026-08-21)
+
+Final denetim, P2-B'nin `grantException`/`grantOverride`/`advanceRfcStage`
+için iddia ettiği atomiklik/eşzamanlılık güvencelerinin GERÇEKTEN kanıtlanmadığını
+buldu. Doğrulama (varsayım DEĞİL, gerçek DB'ye karşı ölçüm) şunu gösterdi:
+
+- `grantException`/`grantOverride` P2-B'de `appendException`/`appendOverride`
+  ve `appendAuditLog`i İKİ BAĞIMSIZ, transaction'sız repository çağrısı
+  olarak yapıyordu (`tx` hiç geçirilmiyordu) — audit log yazımı başarısız
+  olsa bile exception/override kaydı KALICI kalabilirdi. Yukarıdaki P2-B
+  bölümünün "tek işlemde yazılır" ifadesi bu nedenle YANLIŞTI (düzeltildi).
+- `advanceRfcStage` oku (`findRfcById`) → doğrula → yaz (`updateRfcStage`)
+  arasında bir TOCTOU/lost-update penceresi taşıyordu: iki eşzamanlı istek
+  AYNI `current`i okuyup İKİSİ DE geçerli bir geçiş doğrulayabilir, ikisi de
+  yazabilirdi (son yazan kazanır, sessiz veri kaybı).
+
+**Düzeltme (yeni framework/kilit İCAT EDİLMEDİ — yalnızca var olan `db.
+transaction()`/`resolveExecutor`/`KeTransaction` mekanizması kullanıldı):**
+
+1. `GovernanceRepository.updateRfcStage` imzası `(id, stage)` → `(id,
+   expectedStage, newStage): Promise<boolean>` olarak değiştirildi.
+   Drizzle gerçeklemesi koşullu güncelleme yapar: `UPDATE rfc SET stage=...
+   WHERE id=... AND stage=expectedStage RETURNING id` — etkilenen satır
+   sayısı sıfırsa (başka bir yazar araya girmiş) `false` döner.
+   `GovernanceService.advanceRfcStage` bunu kontrol eder; `false` ise yeni
+   tipli `RfcRejected` varyantı (`{ reason: "stale_state", expectedFrom,
+   to }`) döner — asla sessizce üzerine yazmaz, asla "başarılı" dönmez.
+2. `grantException`/`grantOverride`, `appendException`/`appendOverride` +
+   `appendAuditLog` çağrılarını `db.transaction(async (tx) => {...})`
+   içinde SARDI, `tx`i her iki repository çağrısına da geçirir. Öndeki
+   `findValidationRuleOverridable` okuması KASITLI OLARAK transaction
+   DIŞINDA kalır: `validation_rule` kalıcı/append-only katalog verisidir
+   (bu operasyon dahil hiçbir yol onu mutasyona uğratmaz), bu yüzden okuma
+   ile yazma arasında bir TOCTOU riski yoktur.
+
+**Doğrulama (gerçek DB'ye karşı, izole TEST projesi):**
+- `grantException atomikliği` — audit_log yazımı bir PK çakışmasıyla
+  kasıtlı olarak başarısız kılındı; hem exception_record hem audit_log'un
+  TAMAMEN geri alındığı (ikisi de yok) doğrulandı. **PASS**
+- `grantOverride atomikliği` — aynı desen, override_record için. **PASS**
+- `advanceRfcStage` stale-write koruması — repository seviyesinde
+  `updateRfcStage`in gerçek eşzamanlı `Promise.all` çağrısı altında
+  deterministik olarak tam bir `true`/`false` ayrımı ürettiği (satır
+  bozulmadan) doğrulandı; servis/action seviyesinde de aynı eşzamanlı
+  senaryo altında tam olarak bir yazıcının kazandığı, DB durumunun asla
+  bozulmadığı doğrulandı (kaybedenin ret nedeni zamanlamaya göre
+  `stale_state` veya `invalid_stage_transition` olabilir — ikisi de
+  güvenlidir, bkz. test yorumu). **PASS**
+- Birim seviyesinde (sahte repository, gerçek DB YOK): orkestrasyonun
+  (iki append'in AYNI transaction handle'ını aldığı) ve audit adımı
+  başarısız olduğunda hatanın YUTULMADIĞININ (mock `db.transaction`
+  callback'i reddederse çağrı da reddedilir) kanıtı — gerçek Postgres
+  ROLLBACK kanıtı BURADA DEĞİL, yukarıdaki DB-seviyesi testlerdedir.
+
+**Duplicate-grant semantiği (Section 9):** `Governance.md` §14 ve
+`Validation_Rules.md` §12 incelendi — aynı kural+kapsam için zaten aktif
+(süresi dolmamış) bir istisna/override varken ikinci bir istisna/override
+talep edilirse ne olacağını tanımlayan HİÇBİR normatif metin yok.
+**DUPLICATE-GRANT SEMANTICS = UNSPECIFIED.** Spec'in susmasından bir
+benzersizlik kısıtı UYDURULMADI; mevcut invariant'lar bu davranıştan
+etkilenmiyor, bu P2-B.1'i BLOKE ETMİYOR.
+
+Kanıt: `governance.service.unit.test.ts` (15, saf birim — 5 yeni: stale_state
++ orkestrasyon/failure-injection x4), `governance.integration.test.ts`/
+`validation-review-governance.repository.integration.test.ts` (izole TEST
+projesine karşı, gerçek DB — 5 yeni test) — tam suite: unit 533/533 (0 fail),
+entegrasyon 49 dosya/322 test, 0 skip, 0 fail (2 ardışık koşu). TEST
+projesi temizliği doğrulandı (`validation_rule`=91 canonical, VAL-9xxx/rfc/
+adr/exception_record/override_record/audit_log leftover=0). Production'a bu
+görev boyunca SIFIR yazım (yalnızca read-only doğrulama sorguları çalıştı).
 
 **Knowledge Engine'in TAMAMI TAMAMLANMIŞ DEĞİLDİR** — yalnızca yukarıdaki
 COMPLETE listesi. KE page-wiring, kapsam dışı bırakılan öğeler ve önceden
