@@ -79,12 +79,25 @@ wrong-answer-photo.ts`) — çağıranın `wrongAnswerId`sinin gerçekten kendis
 ait olduğunu, herhangi bir Storage/DB yan etkisinden ÖNCE doğrular.
 
 ### AUTHZ-02 — Rol DB'de yaşar, JWT custom claim'de veya client state'te değil
-Bugün tek-rol modeli (authenticated/anon) yeterlidir. Gelecekte
-`moderator`/`admin` gibi roller eklendiğinde: rol bir DB kolonunda/tablosunda
-yaşar, kullanıcının kendisi tarafından yazılamaz (kolon-seviyeli grant/RLS
-policy ile korunur), ve JWT'ye gömülmez (JWT client tarafından decode
-edilebilir/manipüle edilemez olsa bile, roller "sunucu her istekte DB'den
-okur" ilkesine tabidir — bkz. GAME-01/SOCIAL-01'in aynı ilkesi).
+Rol bir DB kolonunda/tablosunda yaşar, kullanıcının kendisi tarafından
+yazılamaz (kolon-seviyeli grant/RLS policy ile korunur), ve JWT'ye gömülmez
+(JWT client tarafından decode edilebilir/manipüle edilemez olsa bile, roller
+"sunucu her istekte DB'den okur" ilkesine tabidir — bkz. GAME-01/SOCIAL-01'in
+aynı ilkesi).
+
+**Gerçek uygulama (P2-A, 2026-08-21, bkz. C-16 kapanışı aşağıda):**
+`profiles.ke_role` (migration 0034, nullable enum, varsayılan NULL = rolsüz
+= en az ayrıcalıklı). `authenticated` rolüne bu tabloda hiçbir INSERT/UPDATE
+policy'si YOK (migration 0022'den beri) — bir kullanıcı kendi rolünü hiçbir
+sıradan profil/settings güncelleme yolundan ASLA değiştiremez, DB seviyesinde
+garanti edilir. `src/actions/knowledge-engine/auth.ts`teki `requireKeRole()`/
+`resolveKeRoleForUser()` DB'den (`withRlsDb`, `select_own` RLS'i ile
+kullanıcı yalnızca KENDİ rolünü okuyabilir) çözer; client'ın gönderdiği
+`actingAs`/`proposedBy`/`approverId`/`reviewerId`/`actorId` alanları Server
+Action Zod şemalarından TAMAMEN KALDIRILDI (bkz. `governance.schema.ts`/
+`review.schema.ts` `*ActionSchema`) — bu, ilk somut, tek-rol-per-profile KE
+uygulamasıdır; genel (KE-dışı) bir "admin/moderator" ihtiyacı doğarsa aynı
+ilke (DB-yaşayan, client-yazamaz, JWT'ye gömülmez) geçerliliğini korur.
 
 ### AUTHZ-03 — Her write path sahipliği HEM uygulamada HEM DB'de doğrular
 RLS ikinci hattır, TEK hat değildir. Bir composite ownership FK veya RLS
@@ -526,22 +539,47 @@ Supabase Realtime RLS'i uygular — ama yalnızca RLS-01/RLS-03 doğruysa.
 
 ---
 
-## C-16 — Knowledge Engine Guardrail (bugün ulaşılamaz, gelecekte kilit gerektirir)
+## C-16 — Knowledge Engine role-identity binding (P2-A ile CLOSED)
 
-`src/actions/knowledge-engine/governance.ts`/`review.ts` `actingAs` rolünü,
-`actorId`/`approverId`/`proposedBy` UUID'lerini **client'tan** alıyor ve
-yalnızca "oturum var mı" kontrol ediyor (`requireAuthenticatedUser`) — HANGİ
-rolü taşıdığını doğrulamıyor (B-1, "role-to-identity binding", belgelenmiş
-IMPLEMENTATION BLOCKED). Bugün bu modüller build grafiğinde HİÇBİR sayfadan
-import edilmediği için Next.js Server Action ID üretmiyor — RPC olarak
-çağrılamıyorlar (doğrulandı: `.next/server/server-reference-manifest.json`
-26 kayıtlı action içeriyor, hiçbiri KE değil).
+**Önceki durum (Wave 2 sonu):** `src/actions/knowledge-engine/governance.ts`/
+`review.ts` `actingAs` rolünü, `actorId`/`approverId`/`proposedBy`
+UUID'lerini **client'tan** alıyordu ve yalnızca "oturum var mı" kontrol
+ediyordu (`requireAuthenticatedUser`) — HANGİ rolü taşıdığını
+doğrulamıyordu (B-1, "role-to-identity binding", belgelenmiş IMPLEMENTATION
+BLOCKED).
 
-**Zorunlu kural:** KE governance/review action'ları, `actingAs`/`actorId`/
-`approverId`/`proposedBy` gibi alanların client'tan gelen değerinin
-YETKİLENDİRME ANLAMI TAŞIMADIĞI bir role-identity binding modeli (AUTHZ-02)
-kurulmadan HİÇBİR route/page'e bağlanmamalıdır. Bu turda KE'ye dokunulmadı
-— yalnızca bu guardrail kayda geçirildi.
+**Kapanış (P2-A, AUTHZ-02, 2026-08-21):** B-1 kapatıldı.
+`profiles.ke_role` (migration 0034) + `requireKeRole()`/
+`resolveKeRoleForUser()` (bkz. AUTHZ-02 yukarıda) sunucu-türetilmiş kimlik+rol
+primitive'ini kurdu. `governance.ts`/`review.ts`teki HER export edilen
+fonksiyon artık `requireKeRole()`ün döndürdüğü `{userId, role}`i kullanıyor
+— client'ın gönderdiği hiçbir `actingAs`/`proposedBy`/`approverId`/
+`reviewerId`/`actorId` alanı YOK (Zod şemasından tamamen kaldırıldı).
+`transferOwnership`'in `fromOwnerId`/`toOwnerId`'si ve
+`openSourceDefectEscalation`'ın `escalatedTo`'su BİLİNÇLİ OLARAK client
+input olarak kaldı — bunlar çağıranın kimliği değil, sıradan varlık/routing
+referanslarıdır.
+
+**Kanıt:**
+
+| Kontrol | Sonuç |
+|---|---|
+| Şema-seviyesi kanıt (`authz-contract.test.ts`, birim, 12 test) | **PASS** — hiçbir Server Action girdi şeması kimlik/yetki alanı içermiyor; sahte `actingAs`/`approverId`/`reviewerId` gönderimi parse sonrası sessizce düşüyor |
+| İzole TEST projesi entegrasyon kanıtı (`authz.integration.test.ts`, 5 test) | **PASS**, 0 skip — rolsüz kullanıcı NULL döner (fail-closed), atanmış rol doğru çözülür, RLS cross-user okumayı DB seviyesinde engeller, bilinmeyen kullanıcı NULL döner, DB-türetilmiş rolle izin verilen işlem gerçekleşir |
+| Mevcut governance/review regresyon testleri | **PASS** (değişmedi — `.core` katmanı aynı sözleşmeyi koruyor) |
+| Tam entegrasyon suite'i | **PASS** — 49 dosya / 311 test, 0 skip, 0 fail |
+| Production migration 0034 | **PASS** — yalnızca şema (yeni enum + nullable kolon), veri mutasyonu YOK |
+| Owner KE-role bootstrap | **PASS** — tek seferlik, kapsamlı `UPDATE ... WHERE user_id = <bilinen owner UUID'si>` (migration'a GÖMÜLMEDİ, uygulama yetkilendirme mantığında `if userId === ...` YOK), owner'a `governance_board` atandı, tam olarak 1 satır etkilendi |
+| Owner application data (migration + bootstrap sonrası) | **UNCHANGED** — subjects=6, topics=104, orphan=0, owner_settings=1, owner_program_days=82, owner_tasks=586, auth_users=1; yalnızca beklenen `ke_role` alanı değişti |
+
+**Kapsam dışı bırakılan (bilinçli, sonraki sprint):** KE'nin gerçek bir
+sayfa/route'a bağlanması ("KE page wiring") bu sprintin kapsamı DIŞINDADIR.
+Rol-kimlik temeli artık var, ama KE modülleri hâlâ build grafiğinde hiçbir
+sayfadan import edilmiyor — bağlanmaları ayrı bir sprintin konusudur.
+
+**C-16 = CLOSED** (role-identity binding foundation). KE page-wiring ayrı,
+gelecekteki bir bulgu/sprint olarak ele alınmalıdır — bu belge o zaman
+yeniden değerlendirilecektir.
 
 ---
 
@@ -568,7 +606,7 @@ bulunmamalıdır. Kod tarafında bloklayıcı YOKTUR.
 | C-13 | **CLOSED** | Girdi üst sınırları (BOUND-01) |
 | C-14 | **CLOSED** | Sınırlı, asla kısmi olmayan export (EXPORT-01) |
 | C-15 | **PRE-LAUNCH** | `/auth/confirm`, login, signup için kötüye kullanım/rate-limit koruması |
-| C-16 | **GUARDRAIL** | Knowledge Engine bugün ulaşılamaz; bağlanmadan önce rol-kimlik modeli şart (aşağıda) |
+| C-16 | **CLOSED** (2026-08-21) | Role-identity binding (AUTHZ-02) `profiles.ke_role` + `requireKeRole()` ile kuruldu; governance/review artık client-supplied kimlik kabul etmiyor. KE page-wiring AYRI, gelecekteki bir sprint. Kanıt yukarıda "C-16" |
 
 ### Control-plane (kod ile kapatılamaz)
 
@@ -829,3 +867,29 @@ doğrulanmalıdır — bugüne kadar bu hiç doğrulanamadı.
   kaldırıldı (`git remote remove origin`) — local git geçmişi, GitHub
   repository'si ve mevcut GitHub commit'leri DOKUNULMADI, yalnızca bu
   makinedeki push YETENEĞİ kaldırıldı. **C-01 = CLOSED.**
+- **2026-08-21 (P2-A — Role & Identity Foundation, AUTHZ-02 / C-16
+  kapanışı)** — `profiles.ke_role` (migration 0034, nullable enum,
+  varsayılan NULL) + sunucu-türetilmiş `requireKeRole()`/
+  `resolveKeRoleForUser()` primitive'i (`withRlsDb`, `select_own` RLS).
+  `governance.ts`/`review.ts`teki TÜM export edilen fonksiyonlar artık
+  client-supplied `actingAs`/`proposedBy`/`approverId`/`reviewerId`/
+  `actorId` KABUL ETMİYOR — Zod şemasından tamamen kaldırıldı
+  (`*ActionSchema`, `governance.schema.ts`/`review.schema.ts`).
+  `transferOwnership`'in `fromOwnerId`/`toOwnerId`'si ve
+  `openSourceDefectEscalation`'ın `escalatedTo`'su (sıradan varlık/routing
+  referansı, kimlik DEĞİL) bilinçli olarak client input kaldı. Yol boyunca
+  gerçek bir C-07 test-ortamı hatası bulunup düzeltildi:
+  `applyTestEnvironment()`in kendi `NEXT_PUBLIC_SUPABASE_URL` alias'ı,
+  sonraki `resolveTestEnvironment()` çağrılarında kendi kendine "production
+  ile çakışıyor" yanlış pozitifi üretiyordu (production-ref anlık görüntüsü
+  artık process başına bir kez, mutasyondan önce önbelleğe alınıyor; saf
+  `resolveTestEnvironmentFromEnv` DEĞİŞMEDİ, yeni regresyon testi eklendi).
+  Kanıt: birim (`authz-contract.test.ts`, 12 test) + izole TEST projesine
+  karşı entegrasyon (`authz.integration.test.ts`, 5 test, 0 skip) + tam
+  suite (49 dosya/311 test, 0 skip/0 fail) + build PASS. Migration 0034
+  önce TEST'e sonra PRODUCTION'a (yalnızca şema, veri mutasyonu yok)
+  uygulandı; owner'a ayrı, tek seferlik, kapsamlı bir `UPDATE` ile
+  (migration'a gömülü DEĞİL, uygulama kodunda `if userId === ...` YOK)
+  `governance_board` rolü atandı — owner'ın diğer tüm verisi (fingerprint)
+  değişmedi. **AUTHZ-02 gerçek uygulamayla güncellendi, C-16 = CLOSED**
+  (KE page-wiring kapsam DIŞI, ayrı bir gelecek sprint).
