@@ -18,7 +18,7 @@ import {
 } from "@/db/schema";
 import { ConceptId, LearningObjectiveId, UserId } from "@/domain/knowledge-engine/shared/ids";
 import { isErr, isOk } from "@/domain/knowledge-engine/shared/result";
-import { allocateTestValId, keDbAvailable, skipMessage } from "@/repositories/knowledge-engine/drizzle/__tests__/ke-test-db";
+import { createTestValidationRule, keDbAvailable, skipMessage } from "@/repositories/knowledge-engine/drizzle/__tests__/ke-test-db";
 import { createTestWiring } from "./wiring";
 
 const wiring = createTestWiring();
@@ -228,13 +228,9 @@ describe("DrizzleGovernanceService", () => {
 
   it("grantException/grantOverride: overridable kural için başarılı, non-overridable için reddedilir/throw eder (P2-B)", async () => {
     if (!dbAvailable) return skipMessage("GovernanceService.grantException/grantOverride");
-    const overridableId = allocateTestValId();
-    const nonOverridableId = allocateTestValId();
+    const overridableId = await createTestValidationRule({ overridable: true });
+    const nonOverridableId = await createTestValidationRule({ overridable: false });
     createdValIds.push(overridableId, nonOverridableId);
-    await db.insert(validationRule).values([
-      { valId: overridableId, sourceCode: "TEST-FIXTURE", level: "L9_GOVERNANCE", category: "informational", overridable: true },
-      { valId: nonOverridableId, sourceCode: "TEST-FIXTURE", level: "L9_GOVERNANCE", category: "informational", overridable: false },
-    ]);
 
     const exceptionResult = await wiring.services.governanceService.grantException(
       { rule: overridableId, scope: "block:*", reason: "r", approverId: UserId(randomUUID()), reviewDate: new Date() },
@@ -277,11 +273,8 @@ describe("DrizzleGovernanceService", () => {
     // canonical sourceCode'ları SAYAR — bu fixture paralel çalışırken
     // canonical bir sourceCode'u taklit ederse o testte flaky bir sayım
     // hatası üretirdi (ampirik olarak keşfedildi, P2-B).
-    const valId = allocateTestValId();
+    const valId = await createTestValidationRule({ overridable: false, level: "L1_SYNTAX", category: "mandatory" });
     createdValIds.push(valId);
-    await db
-      .insert(validationRule)
-      .values({ valId, sourceCode: "TEST-FIXTURE", level: "L1_SYNTAX", category: "mandatory", overridable: false });
 
     const entry = await wiring.services.governanceService.recordAuditLog({
       ruleRef: valId,

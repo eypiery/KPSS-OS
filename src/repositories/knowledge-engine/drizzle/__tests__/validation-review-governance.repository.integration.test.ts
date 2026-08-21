@@ -26,7 +26,7 @@ import { DrizzleGovernanceRepository } from "../governance.repository";
 import { DrizzleReviewRepository } from "../review.repository";
 import { DrizzleValidationResultRepository } from "../validation-result.repository";
 import type { ValidationResultRepository } from "../../validation-result.repository";
-import { allocateTestValId, keDbAvailable, skipMessage } from "./ke-test-db";
+import { createTestValidationRule, keDbAvailable, skipMessage } from "./ke-test-db";
 
 // Frozen arayüz tipiyle tutulur — gerçek bir çağıranın (gelecekteki
 // ValidationService) göreceği tam sözleşmeyi (3 parametreli `persist`)
@@ -281,18 +281,11 @@ describe("DrizzleGovernanceRepository", () => {
 
   it("findValidationRuleOverridable: mevcut kural için doğru boolean, var olmayan için null (P2-B)", async () => {
     if (!dbAvailable) return skipMessage("GovernanceRepository findValidationRuleOverridable");
-    const overridableId = allocateTestValId();
+    const overridableId = await createTestValidationRule({ overridable: true });
     createdValIds.push(overridableId);
-    await db.insert(validationRule).values({
-      valId: overridableId,
-      sourceCode: "TEST-FIXTURE",
-      level: "L9_GOVERNANCE",
-      category: "informational",
-      overridable: true,
-    });
 
-    const nonOverridableId = allocateTestValId();
-    await seedValidationRule(nonOverridableId); // seedValidationRule -> overridable: false
+    const nonOverridableId = await createTestValidationRule({ overridable: false, level: "L1_SYNTAX", category: "mandatory" });
+    createdValIds.push(nonOverridableId);
 
     expect(await governanceRepo.findValidationRuleOverridable(overridableId)).toBe(true);
     expect(await governanceRepo.findValidationRuleOverridable(nonOverridableId)).toBe(false);
@@ -302,8 +295,8 @@ describe("DrizzleGovernanceRepository", () => {
 
   it("exception/override/audit-log: validation_rule.val_id FK üzerinden append + find", async () => {
     if (!dbAvailable) return skipMessage("GovernanceRepository exception/override/audit");
-    const valId = `VAL-9${String(Math.floor(Math.random() * 900) + 100)}`;
-    await seedValidationRule(valId);
+    const valId = await createTestValidationRule({ overridable: false, level: "L1_SYNTAX", category: "mandatory" });
+    createdValIds.push(valId);
     const approverId = UserId(randomUUID());
 
     const exception = {
@@ -345,8 +338,8 @@ describe("DrizzleGovernanceRepository", () => {
 
   it("grantException atomikliği (gerçek DB): audit_log yazımı BAŞARISIZ olursa exception_record de rollback edilir, hiçbiri kalıcı olmaz (P2-B.1)", async () => {
     if (!dbAvailable) return skipMessage("GovernanceRepository grantException atomicity");
-    const valId = `VAL-9${String(Math.floor(Math.random() * 900) + 100)}`;
-    await seedValidationRule(valId);
+    const valId = await createTestValidationRule({ overridable: false, level: "L1_SYNTAX", category: "mandatory" });
+    createdValIds.push(valId);
 
     const exceptionId = ExceptionRecordId(randomUUID());
     createdExceptionIds.push(exceptionId);
@@ -385,8 +378,8 @@ describe("DrizzleGovernanceRepository", () => {
 
   it("grantOverride atomikliği (gerçek DB): audit_log yazımı BAŞARISIZ olursa override_record de rollback edilir, hiçbiri kalıcı olmaz (P2-B.1)", async () => {
     if (!dbAvailable) return skipMessage("GovernanceRepository grantOverride atomicity");
-    const valId = `VAL-9${String(Math.floor(Math.random() * 900) + 100)}`;
-    await seedValidationRule(valId);
+    const valId = await createTestValidationRule({ overridable: false, level: "L1_SYNTAX", category: "mandatory" });
+    createdValIds.push(valId);
 
     const overrideId = OverrideRecordId(randomUUID());
     createdOverrideIds.push(overrideId);

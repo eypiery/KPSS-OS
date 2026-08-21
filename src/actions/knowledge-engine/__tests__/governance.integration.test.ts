@@ -3,7 +3,7 @@ import { eq, inArray } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/db/client";
 import { adr, auditLog, exceptionRecord, overrideRecord, rfc, validationRule } from "@/db/schema";
-import { allocateTestValId, keDbAvailable, skipMessage } from "@/repositories/knowledge-engine/drizzle/__tests__/ke-test-db";
+import { createTestValidationRule, keDbAvailable, skipMessage } from "@/repositories/knowledge-engine/drizzle/__tests__/ke-test-db";
 import {
   advanceRfcStageCore,
   determineReleaseTypeCore,
@@ -31,16 +31,9 @@ describe("actions/knowledge-engine/governance (Architecture §7 'governance.*')"
   // ve child (audit_log) önce, parent (validation_rule) sonra siler.
   const createdValidationRuleIds: string[] = [];
 
-  /** Benzersiz, kapsamlı bir `VAL-9xxx` fixture'ı yaratır ve izler (allocateTestValId — paylaşılan, çarpışmaya-dayanıklı üretici). */
+  /** Benzersiz, kapsamlı bir `VAL-9xxx` fixture'ı DB sınırında rezerve eder ve izler (P2-B.2 — `createTestValidationRule`). */
   async function createFixtureRule(overridable: boolean): Promise<string> {
-    const valId = allocateTestValId();
-    await db.insert(validationRule).values({
-      valId,
-      sourceCode: "TEST-FIXTURE",
-      level: "L9_GOVERNANCE",
-      category: "informational",
-      overridable,
-    });
+    const valId = await createTestValidationRule({ overridable });
     createdValidationRuleIds.push(valId);
     return valId;
   }
