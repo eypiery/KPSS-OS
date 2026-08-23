@@ -101,9 +101,30 @@ describe("actions/knowledge-engine/blocks (Architecture §7 'blocks.*')", () => 
     expect(version.version).toBe("1.0.0");
   });
 
-  it("submit-for-review: geçiş geçerli ama kalıcılık IMPLEMENTATION BLOCKED (Sprint 3 boşluğu, gizlenmez)", async () => {
-    await expect(submitBlockForReviewCore({ blockId: randomUUID(), actingAs: "author" })).rejects.toThrow(
-      /IMPLEMENTATION BLOCKED/,
-    );
+  it("submit-for-review: gerçek DB — draft->review kalıcı kılınır (P2-C — Sprint 3 boşluğu kapatıldı)", async () => {
+    if (!dbAvailable) return skipMessage("blocks action — DB yok");
+    const created = await createBlockCore({
+      type: "definition",
+      plane: "knowledge",
+      subject: "matematik",
+      status: "draft",
+      scope: "tr-9",
+      supportsRef: null,
+      unitOwnerId: randomUUID(),
+      domainOwnerId: randomUUID(),
+      actingAs: "author",
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    createdBlockIds.push(created.value.id);
+
+    const result = await submitBlockForReviewCore({ blockId: created.value.id, actingAs: "author" });
+    expect(result).toEqual({ ok: true, value: "review" });
+  });
+
+  it("submit-for-review: var olmayan blok için tipli stale_state reddi döner (throw etmez, sessizce başarılı da dönmez)", async () => {
+    if (!dbAvailable) return skipMessage("blocks action — DB yok");
+    const result = await submitBlockForReviewCore({ blockId: randomUUID(), actingAs: "author" });
+    expect(result).toEqual({ ok: false, error: { reason: "stale_state", expectedFrom: "draft", to: "review" } });
   });
 });

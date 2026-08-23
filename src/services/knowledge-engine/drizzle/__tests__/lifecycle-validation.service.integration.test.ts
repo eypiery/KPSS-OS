@@ -2,9 +2,11 @@ import { randomUUID } from "node:crypto";
 import { inArray } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/db/client";
-import { concept, validationResult } from "@/db/schema";
-import { isErr } from "@/domain/knowledge-engine/shared/result";
+import { block, concept, page, validationResult } from "@/db/schema";
+import { BlockId, FactNodeId, LearningObjectiveId, PageId, UserId } from "@/domain/knowledge-engine/shared/ids";
+import { isErr, isOk } from "@/domain/knowledge-engine/shared/result";
 import type { ValidationEngine, ValidationRegistry } from "@/domain/knowledge-engine/validation/types";
+import { formatEntityRef } from "../entity-ref";
 import { keDbAvailable, skipMessage } from "@/repositories/knowledge-engine/drizzle/__tests__/ke-test-db";
 import { DrizzleConceptRepository } from "@/repositories/knowledge-engine/drizzle/concept.repository";
 import { DrizzleFactNodeRepository } from "@/repositories/knowledge-engine/drizzle/fact-node.repository";
@@ -19,27 +21,155 @@ import { createTestWiring } from "./wiring";
 const wiring = createTestWiring();
 
 describe("DrizzleLifecycleService", () => {
+  let dbAvailable = false;
+  const createdBlockIds: string[] = [];
+  const createdPageIds: string[] = [];
+  const createdConceptIds: string[] = [];
+
+  beforeEach(async () => {
+    dbAvailable = await keDbAvailable();
+  });
+
+  afterEach(async () => {
+    if (!dbAvailable) return;
+    if (createdBlockIds.length > 0) {
+      await db.delete(block).where(inArray(block.id, createdBlockIds));
+      createdBlockIds.length = 0;
+    }
+    if (createdPageIds.length > 0) {
+      await db.delete(page).where(inArray(page.id, createdPageIds));
+      createdPageIds.length = 0;
+    }
+    if (createdConceptIds.length > 0) {
+      await db.delete(concept).where(inArray(concept.id, createdConceptIds));
+      createdConceptIds.length = 0;
+    }
+  });
+
+  async function seedBlock(status: "draft" | "review" = "draft") {
+    const id = BlockId(randomUUID());
+    createdBlockIds.push(id);
+    await wiring.repos.blockRepo.insert({
+      id,
+      type: "definition",
+      plane: "knowledge",
+      subject: "matematik",
+      status,
+      scope: "KPSS/tr-TR",
+      latestPublishedVersion: null,
+      supportsRef: null,
+      unitOwnerId: UserId(randomUUID()),
+      domainOwnerId: UserId(randomUUID()),
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    return id;
+  }
+
   it("izin verilmeyen geçiş (durum atlama, AP-26) — DB'ye dokunmadan reddedilir", async () => {
     const result = await wiring.services.lifecycleService.transition("block:x", "draft", "published", "author");
     expect(isErr(result)).toBe(true);
     if (isErr(result)) expect(result.error.reason).toBe("state_skip_forbidden");
   });
 
-  it("geçerli geçiş (draft->review): IMPLEMENTATION BLOCKED — hata fırlatır (repository update metodu yok)", async () => {
-    await expect(wiring.services.lifecycleService.transition("block:x", "draft", "review", "author")).rejects.toThrow(
-      /IMPLEMENTATION BLOCKED/,
-    );
-  });
-
-  it("geçerli geri-dönüş geçişi (review->draft, revizyon) de aynı şekilde geçerli sayılır ama kalıcı kılınamaz", async () => {
-    await expect(wiring.services.lifecycleService.transition("block:x", "review", "draft", "author")).rejects.toThrow(
-      /IMPLEMENTATION BLOCKED/,
-    );
-  });
-
   it("ileri sıçrama (review->published) reddedilir", async () => {
     const result = await wiring.services.lifecycleService.transition("block:x", "review", "published", "author");
     expect(isErr(result)).toBe(true);
+  });
+
+  it("geçerli geçiş (draft->review): GERÇEK DB — kalıcı kılınır (P2-C, Sprint 3 boşluğu kapatıldı)", async () => {
+    if (!dbAvailable) return skipMessage("LifecycleService.transition block draft->review");
+    const blockId = await seedBlock("draft");
+
+    const result = await wiring.services.lifecycleService.transition(formatEntityRef("block", blockId), "draft", "review", "author");
+    expect(result).toEqual({ ok: true, value: "review" });
+
+    const persisted = await wiring.repos.blockRepo.findById(blockId);
+    expect(persisted?.status).toBe("review");
+  });
+
+  it("geçerli geri-dönüş geçişi (review->draft, revizyon) de GERÇEKTEN kalıcı kılınır", async () => {
+    if (!dbAvailable) return skipMessage("LifecycleService.transition block review->draft");
+    const blockId = await seedBlock("review");
+
+    const result = await wiring.services.lifecycleService.transition(formatEntityRef("block", blockId), "review", "draft", "author");
+    expect(result).toEqual({ ok: true, value: "draft" });
+
+    const persisted = await wiring.repos.blockRepo.findById(blockId);
+    expect(persisted?.status).toBe("draft");
+  });
+
+  it("concept: geçerli geçiş gerçekten kalıcı kılınır (aynı dispatch, P2-C)", async () => {
+    if (!dbAvailable) return skipMessage("LifecycleService.transition concept");
+    const c = await wiring.services.conceptService.create(
+      { canonicalName: `Test Kavram ${randomUUID()}`, shortDefinition: "Test.", subject: "matematik", unitOwnerId: UserId(randomUUID()), domainOwnerId: UserId(randomUUID()) },
+      "author",
+    );
+    createdConceptIds.push(c.id);
+
+    const result = await wiring.services.lifecycleService.transition(formatEntityRef("concept", c.id), "draft", "review", "author");
+    expect(result).toEqual({ ok: true, value: "review" });
+    expect((await wiring.repos.conceptRepo.findById(c.id))?.lifecycleStatus).toBe("review");
+  });
+
+  it("page: geçerli geçiş gerçekten kalıcı kılınır (aynı dispatch, P2-C)", async () => {
+    if (!dbAvailable) return skipMessage("LifecycleService.transition page");
+    const pageId = PageId(randomUUID());
+    createdPageIds.push(pageId);
+    await wiring.repos.pageRepo.insert({
+      id: pageId,
+      status: "draft",
+      scope: "KPSS/tr-TR",
+      unitOwnerId: UserId(randomUUID()),
+      domainOwnerId: UserId(randomUUID()),
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+
+    const result = await wiring.services.lifecycleService.transition(formatEntityRef("page", pageId), "draft", "review", "author");
+    expect(result).toEqual({ ok: true, value: "review" });
+    expect((await wiring.repos.pageRepo.findById(pageId))?.status).toBe("review");
+  });
+
+  it("fact_node: KASITLI OLARAK hâlâ IMPLEMENTATION BLOCKED — şemada status kolonu yok (Category B, uydurulmadı)", async () => {
+    await expect(
+      wiring.services.lifecycleService.transition(formatEntityRef("fact_node", FactNodeId(randomUUID())), "draft", "review", "author"),
+    ).rejects.toThrow(/IMPLEMENTATION BLOCKED/);
+  });
+
+  it("learning_objective: KASITLI OLARAK hâlâ IMPLEMENTATION BLOCKED — şemada status kolonu yok (Category B, uydurulmadı)", async () => {
+    await expect(
+      wiring.services.lifecycleService.transition(
+        formatEntityRef("learning_objective", LearningObjectiveId(randomUUID())),
+        "draft",
+        "review",
+        "author",
+      ),
+    ).rejects.toThrow(/IMPLEMENTATION BLOCKED/);
+  });
+
+  it("eşzamanlılık (gerçek DB): iki eşzamanlı geçiş isteğinden yalnızca biri kazanır, kaybeden tipli stale_state alır, DB bozulmaz (P2-C — advanceRfcStage/P2-B.1 ile aynı desen)", async () => {
+    if (!dbAvailable) return skipMessage("LifecycleService.transition concurrency");
+    const blockId = await seedBlock("draft");
+
+    // `transition`in `from`i çağırandan PARAMETRE olarak gelir (kendi
+    // okumaz, `advanceRfcStage`in aksine) — bu yüzden iki eşzamanlı istek
+    // AYNI (from,to) ile PURE doğrulamayı HER ZAMAN ikisi de geçer; tek
+    // ayrım noktası koşullu `updateStatusIfCurrent`dir. Kaybedenin reddi bu
+    // yüzden DETERMİNİSTİK olarak `stale_state`dir (RFC'nin aksine
+    // `invalid_stage_transition` olasılığı burada YOKTUR).
+    const [r1, r2] = await Promise.all([
+      wiring.services.lifecycleService.transition(formatEntityRef("block", blockId), "draft", "review", "author"),
+      wiring.services.lifecycleService.transition(formatEntityRef("block", blockId), "draft", "review", "author"),
+    ]);
+
+    const results = [r1, r2];
+    expect(results.filter(isOk)).toHaveLength(1);
+    const losses = results.filter(isErr);
+    expect(losses).toHaveLength(1);
+    expect(losses[0]).toMatchObject({ ok: false, error: { reason: "stale_state", expectedFrom: "draft", to: "review" } });
+
+    expect((await wiring.repos.blockRepo.findById(blockId))?.status).toBe("review");
   });
 });
 

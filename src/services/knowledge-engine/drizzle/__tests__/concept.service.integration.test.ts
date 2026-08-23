@@ -3,7 +3,7 @@ import { inArray } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/db/client";
 import { concept, conceptAlias, conceptLifecycleEvent, conceptRedirect } from "@/db/schema";
-import { UserId } from "@/domain/knowledge-engine/shared/ids";
+import { ConceptId, UserId } from "@/domain/knowledge-engine/shared/ids";
 import { keDbAvailable, skipMessage } from "@/repositories/knowledge-engine/drizzle/__tests__/ke-test-db";
 import { createTestWiring } from "./wiring";
 
@@ -110,21 +110,106 @@ describe("DrizzleConceptLifecycleService", () => {
     expect(stillDraft?.lifecycleStatus).toBe("draft");
   });
 
-  it("rename/merge/deprecate: IMPLEMENTATION BLOCKED — hata fırlatır (repository update metodu yok)", async () => {
-    if (!dbAvailable) return skipMessage("ConceptLifecycleService blocked ops");
+  it("rename: canonical_name güncellenir, eski ad otomatik alias olur, lifecycle event kaydedilir (P2-C)", async () => {
+    if (!dbAvailable) return skipMessage("ConceptLifecycleService.rename");
+    const c = await seedConcept();
+    createdConceptIds.push(c.id);
+    const actor = UserId(randomUUID());
+    const oldName = c.canonicalName;
+    const newName = `Yeniden Adlandırıldı ${randomUUID()}`;
+
+    const renamed = await wiring.services.conceptLifecycleService.rename(c.id, newName, actor, "TDK uyumu");
+    expect(renamed.id).toBe(c.id);
+    expect(renamed.canonicalName).toBe(newName);
+
+    const persisted = await wiring.repos.conceptRepo.findById(c.id);
+    expect(persisted?.canonicalName).toBe(newName);
+    const aliases = await wiring.repos.conceptRepo.listAliases(c.id);
+    expect(aliases.map((a) => a.alias)).toContain(oldName);
+    const events = await wiring.repos.conceptRepo.listLifecycleEvents(c.id);
+    expect(events.map((e) => e.op)).toEqual(["rename"]);
+  });
+
+  it("rename: var olmayan concept için hata fırlatır (missing referenced entity)", async () => {
+    if (!dbAvailable) return skipMessage("ConceptLifecycleService.rename missing");
+    await expect(
+      wiring.services.conceptLifecycleService.rename(ConceptId(randomUUID()), "x", UserId(randomUUID()), "r"),
+    ).rejects.toThrow(/bulunamadı/);
+  });
+
+  it("deprecate: lifecycle_status 'deprecated' olur, lifecycle event kaydedilir (P2-C)", async () => {
+    if (!dbAvailable) return skipMessage("ConceptLifecycleService.deprecate");
     const c = await seedConcept();
     createdConceptIds.push(c.id);
     const actor = UserId(randomUUID());
 
-    await expect(wiring.services.conceptLifecycleService.rename(c.id, "Yeni Ad", actor, "r")).rejects.toThrow(
-      /IMPLEMENTATION BLOCKED/,
-    );
-    await expect(wiring.services.conceptLifecycleService.deprecate(c.id, actor, "r")).rejects.toThrow(
-      /IMPLEMENTATION BLOCKED/,
+    await wiring.services.conceptLifecycleService.deprecate(c.id, actor, "artık kullanılmıyor");
+
+    const persisted = await wiring.repos.conceptRepo.findById(c.id);
+    expect(persisted?.lifecycleStatus).toBe("deprecated");
+    const events = await wiring.repos.conceptRepo.listLifecycleEvents(c.id);
+    expect(events.map((e) => e.op)).toEqual(["deprecate"]);
+  });
+
+  it("deprecate: atomik — lifecycle event yazımı başarısız olursa durum güncellemesi de GERİ ALINIR (P2-C, Full Red Team Finding 4 ile aynı desen)", async () => {
+    if (!dbAvailable) return skipMessage("ConceptLifecycleService.deprecate atomicity");
+    const c = await seedConcept();
+    createdConceptIds.push(c.id);
+    // Kasıtlı ihlal: `actor` geçerli bir UUID değil → `concept_lifecycle_event`
+    // INSERT'i (deprecate'in İKİNCİ yazımı) reddedilir; transaction olmasaydı
+    // durum güncellemesi (BİRİNCİ yazım) kalıcı kalırdı.
+    const invalidActor = UserId("not-a-uuid");
+
+    await expect(wiring.services.conceptLifecycleService.deprecate(c.id, invalidActor, "r")).rejects.toThrow();
+
+    const persisted = await wiring.repos.conceptRepo.findById(c.id);
+    expect(persisted?.lifecycleStatus).toBe("draft");
+    const events = await wiring.repos.conceptRepo.listLifecycleEvents(c.id);
+    expect(events).toEqual([]);
+  });
+
+  it("redirect: döngü oluşturan öneri reddedilir (M-09), var olan redirect kaydı bozulmaz", async () => {
+    if (!dbAvailable) return skipMessage("ConceptLifecycleService.redirect cycle");
+    const a = await seedConcept();
+    const b = await seedConcept();
+    createdConceptIds.push(a.id, b.id);
+    const actor = UserId(randomUUID());
+
+    await wiring.services.conceptLifecycleService.redirect(a.id, b.id, actor, "ilk yönlendirme");
+    // b -> a döngü yaratır (a zaten b'ye yönleniyor).
+    await expect(wiring.services.conceptLifecycleService.redirect(b.id, a.id, actor, "döngü denemesi")).rejects.toThrow(
+      /döngü/,
     );
 
+    const stillResolved = await wiring.repos.conceptRepo.resolveRedirect(a.id);
+    expect(stillResolved?.toConceptId).toBe(b.id);
+    const bRedirect = await wiring.repos.conceptRepo.resolveRedirect(b.id);
+    expect(bRedirect).toBeNull();
+  });
+
+  it("redirect: çok-sıçramalı zincir otomatik düzleştirilir (A→B, sonra C→A yazılırsa gerçekte C→B kaydedilir, §7.5)", async () => {
+    if (!dbAvailable) return skipMessage("ConceptLifecycleService.redirect flatten");
+    const a = await seedConcept();
+    const b = await seedConcept();
+    const c = await seedConcept();
+    createdConceptIds.push(a.id, b.id, c.id);
+    const actor = UserId(randomUUID());
+
+    await wiring.services.conceptLifecycleService.redirect(a.id, b.id, actor, "a->b");
+    await wiring.services.conceptLifecycleService.redirect(c.id, a.id, actor, "c->a, düzleştirilmeli");
+
+    const resolved = await wiring.repos.conceptRepo.resolveRedirect(c.id);
+    expect(resolved?.toConceptId).toBe(b.id);
+  });
+
+  it("merge: KASITLI OLARAK hâlâ IMPLEMENTATION BLOCKED (P2-C — learning_objective için repository yok, kısmi merge üretilmez)", async () => {
+    if (!dbAvailable) return skipMessage("ConceptLifecycleService.merge blocked");
+    const c = await seedConcept();
+    createdConceptIds.push(c.id);
     const other = await seedConcept();
     createdConceptIds.push(other.id);
+    const actor = UserId(randomUUID());
+
     await expect(wiring.services.conceptLifecycleService.merge(c.id, other.id, actor, "r")).rejects.toThrow(
       /IMPLEMENTATION BLOCKED/,
     );

@@ -69,7 +69,8 @@ describe("actions/knowledge-engine/edges (Architecture §7 'edges.*')", () => {
     expect(result).toEqual([]);
   });
 
-  it("factFanOut: IMPLEMENTATION BLOCKED fırlatır (Sprint 2/3 boşluğu, gizlenmez)", async () => {
-    await expect(getFactFanOutCore({ factNodeId: randomUUID() })).rejects.toThrow(/IMPLEMENTATION BLOCKED/);
+  it("factFanOut: gerçek DB — var olmayan/referanssız bir fact node için boş liste döner (P2-C)", async () => {
+    if (!dbAvailable) return skipMessage("edges action — DB yok");
+    expect(await getFactFanOutCore({ factNodeId: randomUUID() })).toEqual([]);
   });
 });

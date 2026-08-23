@@ -2,23 +2,41 @@ import { randomUUID } from "node:crypto";
 import { inArray } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/db/client";
-import { edge } from "@/db/schema";
-import { BlockId, FactNodeId } from "@/domain/knowledge-engine/shared/ids";
+import { block, blockFactRef, concept, edge, factNode } from "@/db/schema";
+import { BlockId, ConceptId, FactNodeId } from "@/domain/knowledge-engine/shared/ids";
 import { keDbAvailable, skipMessage } from "@/repositories/knowledge-engine/drizzle/__tests__/ke-test-db";
 import { createTestWiring } from "./wiring";
 
 const wiring = createTestWiring();
 let dbAvailable = false;
 const createdEdgeIds: string[] = [];
+const createdBlockIds: string[] = [];
+const createdFactNodeIds: string[] = [];
+const createdConceptIds: string[] = [];
 
 beforeEach(async () => {
   dbAvailable = await keDbAvailable();
 });
 
 afterEach(async () => {
-  if (!dbAvailable || createdEdgeIds.length === 0) return;
-  await db.delete(edge).where(inArray(edge.id, createdEdgeIds));
-  createdEdgeIds.length = 0;
+  if (!dbAvailable) return;
+  if (createdEdgeIds.length > 0) {
+    await db.delete(edge).where(inArray(edge.id, createdEdgeIds));
+    createdEdgeIds.length = 0;
+  }
+  if (createdFactNodeIds.length > 0) {
+    await db.delete(blockFactRef).where(inArray(blockFactRef.factNodeId, createdFactNodeIds));
+    await db.delete(factNode).where(inArray(factNode.id, createdFactNodeIds));
+    createdFactNodeIds.length = 0;
+  }
+  if (createdBlockIds.length > 0) {
+    await db.delete(block).where(inArray(block.id, createdBlockIds));
+    createdBlockIds.length = 0;
+  }
+  if (createdConceptIds.length > 0) {
+    await db.delete(concept).where(inArray(concept.id, createdConceptIds));
+    createdConceptIds.length = 0;
+  }
 });
 
 describe("DrizzleGraphService", () => {
@@ -86,10 +104,50 @@ describe("DrizzleGraphService", () => {
     expect(prereqs).toEqual([b]);
   });
 
-  it("factFanOut: IMPLEMENTATION BLOCKED — hata fırlatır (bkz. Sprint 2/3 teslim raporları §7)", async () => {
-    if (!dbAvailable) return skipMessage("GraphService.factFanOut blocked");
-    await expect(wiring.services.graphService.factFanOut(FactNodeId(randomUUID()))).rejects.toThrow(
-      /IMPLEMENTATION BLOCKED/,
-    );
+  it("factFanOut: gerçek DB — block_fact_ref üzerinden bu olguya referans veren blokları döner (P2-C)", async () => {
+    if (!dbAvailable) return skipMessage("GraphService.factFanOut");
+    const conceptId = ConceptId(randomUUID());
+    createdConceptIds.push(conceptId);
+    await db.insert(concept).values({
+      id: conceptId,
+      unitOwnerId: randomUUID(),
+      domainOwnerId: randomUUID(),
+      canonicalName: `Test Kavram ${randomUUID()}`,
+      shortDefinition: "Test.",
+      subject: "matematik",
+      lifecycleStatus: "draft",
+    });
+    const factNodeId = FactNodeId(randomUUID());
+    createdFactNodeIds.push(factNodeId);
+    await db.insert(factNode).values({
+      id: factNodeId,
+      unitOwnerId: randomUUID(),
+      domainOwnerId: randomUUID(),
+      conceptId,
+      volatilityTier: "stable",
+      latestPublishedVersion: null,
+    });
+    const blockId = BlockId(randomUUID());
+    createdBlockIds.push(blockId);
+    await db.insert(block).values({
+      id: blockId,
+      unitOwnerId: randomUUID(),
+      domainOwnerId: randomUUID(),
+      type: "definition",
+      plane: "knowledge",
+      subject: "matematik",
+      status: "draft",
+      scope: "KPSS/tr-TR",
+      supportsRef: null,
+    });
+    await db.insert(blockFactRef).values({ blockId, factNodeId, resolutionMode: "pinned" });
+
+    const fanOut = await wiring.services.graphService.factFanOut(factNodeId);
+    expect(fanOut).toEqual([blockId]);
+  });
+
+  it("factFanOut: hiç referans yoksa boş liste döner", async () => {
+    if (!dbAvailable) return skipMessage("GraphService.factFanOut empty");
+    expect(await wiring.services.graphService.factFanOut(FactNodeId(randomUUID()))).toEqual([]);
   });
 });

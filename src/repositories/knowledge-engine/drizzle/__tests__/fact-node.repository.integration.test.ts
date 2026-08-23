@@ -2,16 +2,38 @@ import { randomUUID } from "node:crypto";
 import { inArray } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/db/client";
-import { concept, factNode, factNodeVersion } from "@/db/schema";
-import { ConceptId, FactNodeId, UserId } from "@/domain/knowledge-engine/shared/ids";
-import type { Concept, FactNode } from "@/domain/knowledge-engine/shared/entities";
+import { block, blockFactRef, concept, factNode, factNodeVersion } from "@/db/schema";
+import { BlockId, ConceptId, FactNodeId, UserId } from "@/domain/knowledge-engine/shared/ids";
+import type { Block, Concept, FactNode } from "@/domain/knowledge-engine/shared/entities";
+import { DrizzleBlockRepository } from "../block.repository";
 import { DrizzleFactNodeRepository } from "../fact-node.repository";
 import { keDbAvailable, skipMessage } from "./ke-test-db";
 
 const repo = new DrizzleFactNodeRepository();
+const blockRepo = new DrizzleBlockRepository();
 let dbAvailable = false;
 const createdConceptIds: string[] = [];
 const createdFactNodeIds: string[] = [];
+const createdBlockIds: string[] = [];
+
+function makeBlock(overrides: Partial<Block> = {}): Block {
+  const now = new Date();
+  return {
+    id: BlockId(randomUUID()),
+    type: "definition",
+    plane: "knowledge",
+    subject: "matematik",
+    status: "draft",
+    scope: "KPSS/tr-TR",
+    latestPublishedVersion: null,
+    supportsRef: null,
+    unitOwnerId: UserId(randomUUID()),
+    domainOwnerId: UserId(randomUUID()),
+    createdAt: now,
+    updatedAt: now,
+    ...overrides,
+  };
+}
 
 function makeConcept(): Concept {
   const now = new Date();
@@ -67,9 +89,14 @@ beforeEach(async () => {
 afterEach(async () => {
   if (!dbAvailable) return;
   if (createdFactNodeIds.length > 0) {
+    await db.delete(blockFactRef).where(inArray(blockFactRef.factNodeId, createdFactNodeIds));
     await db.delete(factNodeVersion).where(inArray(factNodeVersion.factNodeId, createdFactNodeIds));
     await db.delete(factNode).where(inArray(factNode.id, createdFactNodeIds));
     createdFactNodeIds.length = 0;
+  }
+  if (createdBlockIds.length > 0) {
+    await db.delete(block).where(inArray(block.id, createdBlockIds));
+    createdBlockIds.length = 0;
   }
   if (createdConceptIds.length > 0) {
     await db.delete(concept).where(inArray(concept.id, createdConceptIds));
@@ -159,13 +186,32 @@ describe("DrizzleFactNodeRepository", () => {
     await expect(repo.insert(fn)).rejects.toThrow();
   });
 
-  it("dependentsOf: IMPLEMENTATION BLOCKED — arayüz kusuru nedeniyle hata fırlatır (bkz. teslim raporu §7)", async () => {
-    if (!dbAvailable) return skipMessage("FactNodeRepository dependentsOf blocked");
+  it("dependentsOf: hiçbir blok referans vermiyorsa boş liste döner (P2-C)", async () => {
+    if (!dbAvailable) return skipMessage("FactNodeRepository dependentsOf empty");
     const c = await seedConcept();
     const fn = makeFactNode(c.id);
     createdFactNodeIds.push(fn.id);
     await repo.insert(fn);
 
-    await expect(repo.dependentsOf(fn.id)).rejects.toThrow(/IMPLEMENTATION BLOCKED/);
+    expect(await repo.dependentsOf(fn.id)).toEqual([]);
+  });
+
+  it("dependentsOf: block_fact_ref üzerinden BU OLGUYA referans veren blokların ID'lerini döner, fact_node ID'si DEĞİL (P2-C — Sprint 0/2 arayüz kusuru düzeltildi)", async () => {
+    if (!dbAvailable) return skipMessage("FactNodeRepository dependentsOf");
+    const c = await seedConcept();
+    const fn = makeFactNode(c.id);
+    createdFactNodeIds.push(fn.id);
+    await repo.insert(fn);
+
+    const blockA = makeBlock();
+    const blockB = makeBlock({ type: "explanation" });
+    createdBlockIds.push(blockA.id, blockB.id);
+    await blockRepo.insert(blockA);
+    await blockRepo.insert(blockB);
+    await blockRepo.linkFactRef({ blockId: blockA.id, factNodeId: fn.id, resolutionMode: "pinned" });
+    await blockRepo.linkFactRef({ blockId: blockB.id, factNodeId: fn.id, resolutionMode: "pinned" });
+
+    const dependents = await repo.dependentsOf(fn.id);
+    expect(dependents.slice().sort()).toEqual([blockA.id, blockB.id].sort());
   });
 });
