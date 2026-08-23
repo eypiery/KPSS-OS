@@ -4,7 +4,10 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/db/client";
 import { concept, conceptAlias, conceptLifecycleEvent, conceptRedirect } from "@/db/schema";
 import { ConceptId, UserId } from "@/domain/knowledge-engine/shared/ids";
+import type { Concept } from "@/domain/knowledge-engine/shared/entities";
+import type { ConceptRepository } from "@/repositories/knowledge-engine/concept.repository";
 import { keDbAvailable, skipMessage } from "@/repositories/knowledge-engine/drizzle/__tests__/ke-test-db";
+import { DrizzleConceptLifecycleService } from "../concept.service";
 import { createTestWiring } from "./wiring";
 
 const wiring = createTestWiring();
@@ -135,6 +138,118 @@ describe("DrizzleConceptLifecycleService", () => {
     await expect(
       wiring.services.conceptLifecycleService.rename(ConceptId(randomUUID()), "x", UserId(randomUUID()), "r"),
     ).rejects.toThrow(/bulunamadı/);
+  });
+
+  it("rename: atomik — üçüncü yazım (lifecycle event) başarısız olursa alias VE canonical-name güncellemesi de GERİ ALINIR (P2-C rename atomicity check, D)", async () => {
+    if (!dbAvailable) return skipMessage("ConceptLifecycleService.rename atomicity");
+    const c = await seedConcept();
+    createdConceptIds.push(c.id);
+    const oldName = c.canonicalName;
+    // Kasıtlı ihlal: `actor` geçerli bir UUID değil → `concept_lifecycle_event`
+    // INSERT'i (rename'in ÜÇÜNCÜ/son yazımı) reddedilir; bu ana kadar alias
+    // insert VE koşullu canonical-name update transaction içinde zaten
+    // "gerçekleşmiş" olurdu — bu test TÜM transaction'ın geri alındığını
+    // (kısmi kalıcılık YOK) kanıtlar.
+    const invalidActor = UserId("not-a-uuid");
+
+    await expect(
+      wiring.services.conceptLifecycleService.rename(c.id, "Bu Ada Asla Ulaşmamalı", invalidActor, "r"),
+    ).rejects.toThrow();
+
+    const persisted = await wiring.repos.conceptRepo.findById(c.id);
+    expect(persisted?.canonicalName).toBe(oldName);
+    const aliases = await wiring.repos.conceptRepo.listAliases(c.id);
+    expect(aliases).toEqual([]);
+    const events = await wiring.repos.conceptRepo.listLifecycleEvents(c.id);
+    expect(events).toEqual([]);
+  });
+
+  it("rename eşzamanlılık (gerçek DB): iki eşzamanlı rename AYNI eski adı okur, yalnızca biri kazanır, kaybeden tipli/açık ret alır, final ad DETERMİNİSTİK olarak kazananın adıdır (P2-C rename atomicity check, E+F)", async () => {
+    if (!dbAvailable) return skipMessage("ConceptLifecycleService.rename concurrency");
+    const c = await seedConcept();
+    createdConceptIds.push(c.id);
+    const actor = UserId(randomUUID());
+    const newNameA = `Eşzamanlı Ad A ${randomUUID()}`;
+    const newNameB = `Eşzamanlı Ad B ${randomUUID()}`;
+
+    // `rename` kendi `oldName`ini KENDİSİ okur (RFC/lifecycle'ın aksine
+    // çağırandan `from` almaz) — bu yüzden `Promise.all` TEK BAŞINA gerçek
+    // örtüşmeyi GARANTİ ETMEZ: iki çağrı ardışık tamamlanırsa (havuz/event
+    // loop zamanlamasına göre), ikinci çağrı BİRİNCİNİN YENİ adını "güncel"
+    // olarak okur ve İKİSİ DE (ardışık, ama meşru) başarılı olur — bu,
+    // ampirik olarak GÖZLEMLENDİ (ilk yazımda bu barrier YOKTU, test
+    // aralıklı/flaky olarak `wins.length===2` üretti). Barrier, HER İKİ
+    // çağrının KENDİ `findById` okumasını TAMAMLAMASINI bekleyip AYNI ANDA
+    // devam etmelerini zorlar — böylece ikisi de GERÇEKTEN aynı orijinal
+    // `oldName`i okur (TOCTOU penceresi deterministik olarak açık tutulur).
+    const realRepo = wiring.repos.conceptRepo;
+    let arrivals = 0;
+    let releaseBarrier: () => void = () => {};
+    const barrier = new Promise<void>((resolve) => {
+      releaseBarrier = resolve;
+    });
+    const barrieredRepo: ConceptRepository = {
+      findById: async (id, tx) => {
+        const result = await realRepo.findById(id, tx);
+        arrivals += 1;
+        if (arrivals >= 2) releaseBarrier();
+        await barrier;
+        return result;
+      },
+      findByCanonicalName: realRepo.findByCanonicalName,
+      listAliases: realRepo.listAliases,
+      listLifecycleEvents: realRepo.listLifecycleEvents,
+      resolveRedirect: realRepo.resolveRedirect,
+      insert: realRepo.insert,
+      insertAlias: realRepo.insertAlias,
+      appendLifecycleEvent: realRepo.appendLifecycleEvent,
+      upsertRedirect: realRepo.upsertRedirect,
+      updateCanonicalNameIfCurrent: realRepo.updateCanonicalNameIfCurrent,
+      updateStatusIfCurrent: realRepo.updateStatusIfCurrent,
+    };
+    const racedService = new DrizzleConceptLifecycleService(barrieredRepo, wiring.logger);
+
+    const results = await Promise.allSettled([
+      racedService.rename(c.id, newNameA, actor, "A"),
+      racedService.rename(c.id, newNameB, actor, "B"),
+    ]);
+
+    const wins = results.filter((r) => r.status === "fulfilled");
+    const losses = results.filter((r) => r.status === "rejected");
+    expect(wins).toHaveLength(1);
+    expect(losses).toHaveLength(1);
+    // Kaybedenin ret NEDENİ ZAMANLAMAYA göre iki farklı ama İKİSİ DE GÜVENLİ
+    // mekanizmadan gelebilir (ampirik olarak gözlemlendi): yazım sırası
+    // (alias insert → koşullu update, kullanıcı talebi) İKİ eşzamanlı
+    // rename'in AYNI `oldName`i alias olarak eklemeye çalışmasına yol açar
+    // — `concept_alias (concept_id, alias)` UNIQUE kısıtı bunu kazanan
+    // COMMIT ettiği anda BAĞIMSIZ olarak yakalayabilir (kaybeden `insertAlias`
+    // adımında bir "duplicate key" hatası alır, koşullu update'e hiç
+    // ulaşmadan) — VEYA kaybeden alias insert'ini kazanandan ÖNCE
+    // tamamlayıp koşullu `canonical_name` update'inde 0 satır bulabilir
+    // (`eşzamanlı bir yazıcı canonical_name'i zaten değiştirdi`). Her iki
+    // durumda da kritik güvenlik değişmezi AYNI: tam olarak BİR rename
+    // kazanır, kaybedenin DENEMESİ hiçbir kalıcı iz bırakmaz.
+    if (losses[0]!.status === "rejected") {
+      const message = String(losses[0]!.reason);
+      const isCasRejection = /eşzamanlı bir yazıcı canonical_name'i zaten değiştirdi/.test(message);
+      const isAliasInsertConflict = /concept_alias/.test(message);
+      expect(isCasRejection || isAliasInsertConflict).toBe(true);
+    }
+
+    // Final ad, "son yazan kazanır" belirsizliği DEĞİL — kazanan çağrının
+    // ürettiği DETERMİNİSTİK değerdir (winner promise'ının kendi sonucu).
+    const winnerName = wins[0]!.status === "fulfilled" ? (wins[0] as PromiseFulfilledResult<Concept>).value.canonicalName : null;
+    expect([newNameA, newNameB]).toContain(winnerName);
+    const persisted = await wiring.repos.conceptRepo.findById(c.id);
+    expect(persisted?.canonicalName).toBe(winnerName);
+
+    // Kaybedenin denemesi hiçbir iz BIRAKMAZ: yalnızca kazananın alias'ı
+    // (eski ad) ve tek bir "rename" lifecycle event'i vardır.
+    const aliases = await wiring.repos.conceptRepo.listAliases(c.id);
+    expect(aliases).toHaveLength(1);
+    const events = await wiring.repos.conceptRepo.listLifecycleEvents(c.id);
+    expect(events.map((e) => e.op)).toEqual(["rename"]);
   });
 
   it("deprecate: lifecycle_status 'deprecated' olur, lifecycle event kaydedilir (P2-C)", async () => {
