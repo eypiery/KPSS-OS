@@ -755,10 +755,18 @@ authz/test-fixture yüzeyi bu sprintte YENİDEN AÇILMADI.
 - `ConceptLifecycleService.merge` — "kaybedene bağlı TÜM referanslar
   kazanana taşınır" (§7.5) tek bir atomik sözleşmedir; bu, `fact_node`,
   `block_concept`, `glossary_entry` VE (frozen Sprint 0 repository setinde
-  hiç YER ALMAYAN) `learning_objective` üzerinde UPDATE metotları
-  gerektirir. Üçünü yapıp dördüncüsünü atlamak kısmi/yanıltıcı bir merge
-  üretirdi — bu ASLA kabul edilmez, operasyon TAMAMI bloklu kalır.
-  **NEXT BACKEND GAP.**
+  hiç YER ALMAYAN) `learning_objective` üzerinde UPDATE/repoint metotları
+  gerektirir — **DÖRDÜNÜN DE HİÇBİRİNDE bu metot yok** (yalnızca
+  `learning_objective` değil; `block.repository.ts`/`glossary.repository.ts`
+  ayrıca doğrulandı). Rename'in atomicity turu ardından YENİDEN denetlendi:
+  `deprecate`/`redirect` artık ikisi de kendi başlarına atomik olduğundan
+  "kaybeden deprecated + kazanana redirect" kısmı TEKNİK olarak
+  yapılabilirdi, ama frozen arayüz merge'i TEK sözleşme olarak
+  tanımladığından (üçünün TAMAMI), bir alt kümesini "merge tamamlandı"
+  olarak dönmek referans taşınmamış çağıranları YANILTIRDI — bu ASLA kabul
+  edilmez, operasyon TAMAMI bloklu kalır. İnterim: çağıran `deprecate`+
+  `redirect`i ayrı ayrı çağırabilir (referans taşıma HARİÇ, test edilip
+  doğrulandı) — hata mesajı artık bunu açıkça belirtir. **NEXT BACKEND GAP.**
 - `LifecycleService.transition("fact_node:...")` /
   `("learning_objective:...")` — her iki tablonun şemasında da bir
   `status`/lifecycle kolonu YOK (doğrulandı: `fact-node.ts`/`learning-
@@ -782,12 +790,13 @@ tekrar çağrıları güvenle ele alır; `deprecate`in CAS'i zaten-deprecated
 durumunda no-op olarak eşleşir).
 
 Kanıt: 7 odaklı entegrasyon dosyası (concept/fact-node/graph service,
-concepts/edges/blocks action, lifecycle-validation service) — 63/63 yeni/
+concepts/edges/blocks action, lifecycle-validation service) — 65/65 yeni/
 güncellenen test PASS (rename atomicity/CAS-false/concurrency ek turu
 dahil: CAS-false için ayrı, harici-müdahale ile deterministik olarak
 zorlanan bir test — concurrency testinden bağımsız; barrier tabanlı
-eşzamanlılık testi ardışık 5 koşuda flaky olmadığı doğrulandı).
-Tam suite: unit 533/533 (0 fail, değişmedi), entegrasyon 50 dosya/344
+eşzamanlılık testi ardışık 5 koşuda flaky olmadığı doğrulandı; merge'in
+interim workaround iddiası ayrıca test edilip doğrulandı).
+Tam suite: unit 533/533 (0 fail, değişmedi), entegrasyon 50 dosya/345
 test, 0 skip, 0 fail (2 ardışık koşu — arada, bu göreve TAMAMEN yabancı
 bir P1-G refresh-scheduler soft-deadline zamanlama testinde bir kez
 gözlemlenen izole flake, dokunulmadı, tekrar koşularda geçti). TEST
