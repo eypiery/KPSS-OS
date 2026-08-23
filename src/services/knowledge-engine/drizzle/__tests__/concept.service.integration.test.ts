@@ -379,4 +379,21 @@ describe("DrizzleConceptLifecycleService", () => {
       /IMPLEMENTATION BLOCKED/,
     );
   });
+
+  it("merge interim workaround (dokümante edilen yol, blocked mesajında iddia edildiği gibi ÇALIŞTIĞI kanıtlanır): deprecate + redirect ayrı ayrı çağrılarak aynı 'kaybeden deprecated + kazanana redirect' etkisi elle üretilebilir (referans taşıma HARİÇ)", async () => {
+    if (!dbAvailable) return skipMessage("ConceptLifecycleService merge interim workaround");
+    const losing = await seedConcept();
+    createdConceptIds.push(losing.id);
+    const winning = await seedConcept();
+    createdConceptIds.push(winning.id);
+    const actor = UserId(randomUUID());
+
+    await wiring.services.conceptLifecycleService.deprecate(losing.id, actor, "merge interim: kaybeden");
+    await wiring.services.conceptLifecycleService.redirect(losing.id, winning.id, actor, "merge interim: redirect");
+
+    const persisted = await wiring.repos.conceptRepo.findById(losing.id);
+    expect(persisted?.lifecycleStatus).toBe("deprecated");
+    const resolved = await wiring.repos.conceptRepo.resolveRedirect(losing.id);
+    expect(resolved?.toConceptId).toBe(winning.id);
+  });
 });

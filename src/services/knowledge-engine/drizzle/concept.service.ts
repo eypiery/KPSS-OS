@@ -122,13 +122,32 @@ export class DrizzleConceptLifecycleService implements ConceptLifecycleService {
     return { ...current, canonicalName: newCanonicalName, updatedAt: new Date() };
   }
 
+  /**
+   * P2-C devam — kalan concept lifecycle envanteri gözden geçirildi:
+   * `merge`in "kaybeden deprecated + kazanana redirect" adımlarını tek
+   * başına, KISMİ bir merge olarak SUNMADAN implement etmek MÜMKÜN olurdu
+   * (ikisi de artık atomik/CAS-korumalı primitifler — bkz. `deprecate`/
+   * `redirect`), ANCAK frozen arayüz belgesi merge'i TEK bir sözleşme
+   * olarak tanımlar ("kaybeden deprecated + kazanana redirect + TÜM
+   * referanslar taşınır") — bu üçünün BİR ALT KÜMESİNİ "merge tamamlandı"
+   * olarak dönmek, referansları taşınmamış çağıranları YANILTIR (frozen
+   * kontrata sadakatsizlik, "kısmi başarı" ile aynı sınıf hata). Bu yüzden
+   * blok DEĞİŞMEDİ. `block.repository.ts`/`glossary.repository.ts` da
+   * doğrulandı: `concept_id`i güncelleyen/yeniden atayan hiçbir metot YOK
+   * (yalnızca `learning_objective` değil — üç tablonun TAMAMI aynı boşluğu
+   * paylaşıyor).
+   */
   async merge(losingConceptId: ConceptId): Promise<void> {
     throw new Error(
       `ConceptLifecycleService.merge(${losingConceptId}): IMPLEMENTATION BLOCKED — kaybeden concept'e bağlı ` +
         "TÜM referansları (fact_node, block_concept, glossary_entry, learning_objective) kazanana taşımak " +
-        "için gereken UPDATE metotlarının bir kısmı (learning_objective) frozen Sprint 0 repository setinde " +
-        "hiç YOK — üç tablo için yapıp dördüncüsünü atlamak kısmi/yanıltıcı bir merge üretirdi, bu yüzden " +
-        "operasyonun TAMAMI bloklu kalır (bkz. P2-C teslim raporu).",
+        "için gereken UPDATE/repoint metotlarının HİÇBİRİ (dördü de) frozen Sprint 0 repository setinde " +
+        "yok — bir kısmını yapıp diğerlerini atlamak kısmi/yanıltıcı bir merge üretirdi, bu yüzden " +
+        "operasyonun TAMAMI bloklu kalır. İnterim: çağıran, bu tek atomik operasyonun YERİNE GEÇMEDEN " +
+        "(ayrı, açıkça kısmi olduğu bilinerek) deprecate(losingConceptId) + redirect(losingConceptId, " +
+        "winningConceptId) çağrılarını KENDİSİ art arda yapabilir — bu ikisi ayrı ayrı atomiktir, ama " +
+        "birlikte fact_node/block_concept/glossary_entry/learning_objective referanslarını TAŞIMAZ " +
+        "(bkz. P2-C teslim raporu).",
     );
   }
 
