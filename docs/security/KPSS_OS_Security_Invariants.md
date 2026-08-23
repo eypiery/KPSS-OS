@@ -782,11 +782,15 @@ tekrar çağrıları güvenle ele alır; `deprecate`in CAS'i zaten-deprecated
 durumunda no-op olarak eşleşir).
 
 Kanıt: 7 odaklı entegrasyon dosyası (concept/fact-node/graph service,
-concepts/edges/blocks action, lifecycle-validation service) — 62/62 yeni/
-güncellenen test PASS (rename atomicity/concurrency ek turu dahil, barrier
-tabanlı eşzamanlılık testi ardışık 5 koşuda flaky olmadığı doğrulandı).
-Tam suite: unit 533/533 (0 fail, değişmedi), entegrasyon 50 dosya/343
-test, 0 skip, 0 fail (2 ardışık koşu). TEST
+concepts/edges/blocks action, lifecycle-validation service) — 63/63 yeni/
+güncellenen test PASS (rename atomicity/CAS-false/concurrency ek turu
+dahil: CAS-false için ayrı, harici-müdahale ile deterministik olarak
+zorlanan bir test — concurrency testinden bağımsız; barrier tabanlı
+eşzamanlılık testi ardışık 5 koşuda flaky olmadığı doğrulandı).
+Tam suite: unit 533/533 (0 fail, değişmedi), entegrasyon 50 dosya/344
+test, 0 skip, 0 fail (2 ardışık koşu — arada, bu göreve TAMAMEN yabancı
+bir P1-G refresh-scheduler soft-deadline zamanlama testinde bir kez
+gözlemlenen izole flake, dokunulmadı, tekrar koşularda geçti). TEST
 projesi temizliği doğrulandı: tüm disposable KE tabloları (concept/
 concept_alias/concept_lifecycle_event/concept_redirect/fact_node/block/
 block_fact_ref/page/rfc/adr/exception_record/override_record/audit_log)
