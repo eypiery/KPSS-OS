@@ -152,13 +152,20 @@ export class DrizzleConceptRepository implements ConceptRepository {
       });
   }
 
-  /** P2-C — rename (Content Spec §7.5): `canonical_name`i günceller, `updated_at`i tazeler. */
-  async updateCanonicalName(id: ConceptId, newCanonicalName: string, tx?: KeTransaction): Promise<void> {
+  /** P2-C — koşullu rename (Content Spec §7.5, bkz. arayüz doc'u, `updateStatusIfCurrent` ile aynı desen). */
+  async updateCanonicalNameIfCurrent(
+    id: ConceptId,
+    expectedCanonicalName: string,
+    newCanonicalName: string,
+    tx?: KeTransaction,
+  ): Promise<boolean> {
     const executor = resolveExecutor(tx);
-    await executor
+    const updated = await executor
       .update(concept)
       .set({ canonicalName: newCanonicalName, updatedAt: new Date() })
-      .where(eq(concept.id, id));
+      .where(and(eq(concept.id, id), eq(concept.canonicalName, expectedCanonicalName)))
+      .returning({ id: concept.id });
+    return updated.length > 0;
   }
 
   /** P2-C — koşullu durum güncellemesi (bkz. arayüz doc'u, `GovernanceRepository.updateRfcStage` ile aynı desen). */

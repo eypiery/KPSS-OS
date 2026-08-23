@@ -40,9 +40,10 @@ export class DrizzleConceptService implements ConceptService {
  * `DrizzleConceptLifecycleService` — `ConceptLifecycleService`in (Sprint 0,
  * frozen) gerçeklemesi.
  *
- * P2-C — `rename`/`deprecate` artık TAM implement edilmiştir:
- * `ConceptRepository.updateCanonicalName`/`updateStatusIfCurrent` bu
- * sözleşmeyi tamamlar (bkz. `../../repositories/knowledge-engine/concept.
+ * P2-C — `rename`/`deprecate` artık TAM implement edilmiştir, İKİSİ DE
+ * koşullu (compare-and-swap) yazım kullanır: `ConceptRepository.
+ * updateCanonicalNameIfCurrent`/`updateStatusIfCurrent` bu sözleşmeyi
+ * tamamlar (bkz. `../../repositories/knowledge-engine/concept.
  * repository.ts` doc'u). `redirect` artık M-09 (döngüsüz, ≤1 sıçrama)
  * denetimini `domain/knowledge-engine/lifecycle-invariants.ts`teki (zaten
  * var, zaten test edilmiş) saf `classifyRedirectProposal`den geçirir —
@@ -60,7 +61,36 @@ export class DrizzleConceptLifecycleService implements ConceptLifecycleService {
     private readonly logger: Logger,
   ) {}
 
-  /** Content Spec §7.5: kanonik ad değişir, ID sabit kalır, eski ad otomatik alias olur. */
+  /**
+   * Content Spec §7.5: kanonik ad değişir, ID sabit kalır, eski ad
+   * otomatik alias olur.
+   *
+   * P2-C devam — atomiklik/eşzamanlılık sınırı doğrulandı ve kapatıldı:
+   * önceden `updateCanonicalName` KOŞULSUZDU — iki eşzamanlı `rename` AYNI
+   * `oldName`i okuyup İKİSİ DE yazabilirdi ("son yazan kazanır", sessiz
+   * veri kaybı, kaybeden hiç haberdar olmazdı). Artık oku → transaction {
+   * alias insert → KOŞULLU canonical-name update → lifecycle-event append
+   * } akışını izler; koşullu yazım `expectedCanonicalName`i (ilk okumadan)
+   * DB'deki güncel değerle karşılaştırır (`updateCanonicalNameIfCurrent`,
+   * `updateStatusIfCurrent`/`GovernanceRepository.updateRfcStage` ile aynı
+   * desen) — eşleşmezse (başka bir yazar araya girmiş) transaction İÇİNDE
+   * throw edilir, TÜM yazımlar (alias + event dahil) GERİ ALINIR. Frozen
+   * imza (`Promise<Concept>`, Result taşımaz) gereği bu durumda THROW
+   * edilir — `deprecate` ile aynı gerekçe.
+   *
+   * Kontrol edilen, spec'te TANIMSIZ bulunan noktalar (uydurulmadı):
+   * - Aynı isimle "rename" (`newCanonicalName === oldCanonicalName`):
+   *   Content Spec §7.5 bunu ayrı bir durum olarak ELE ALMAZ; engellenmez.
+   * - "alias ≠ canonical" (§7.5 A6): `concept.ts` şema yorumunun kendisi bu
+   *   denetimi domain/Validation Engine katmanına atar (DB CHECK'e ASLA
+   *   gömülmez, tek-tablo sınırı) — bu servis katmanında YENİDEN
+   *   uygulanmaz/icat edilmez.
+   * - Case-normalizasyon: kod tabanında concept adı için hiçbir normalize
+   *   fonksiyonu YOK (doğrulandı) — eklenmedi.
+   * - Ad çakışması: `concept_canonical_name_subject_key` (canonical_name,
+   *   subject) UNIQUE kısıtı zaten var — çakışma DB hatası olarak doğal
+   *   şekilde yükselir (yutulmaz), ayrıca ele alınmaz.
+   */
   async rename(conceptId: ConceptId, newCanonicalName: string, actor: UserId, reason: string): Promise<Concept> {
     const current = await this.conceptRepo.findById(conceptId);
     if (!current) {
@@ -68,8 +98,14 @@ export class DrizzleConceptLifecycleService implements ConceptLifecycleService {
     }
     const oldCanonicalName = current.canonicalName;
     await db.transaction(async (tx) => {
-      await this.conceptRepo.updateCanonicalName(conceptId, newCanonicalName, tx);
       await this.conceptRepo.insertAlias({ conceptId, alias: oldCanonicalName }, tx);
+      const applied = await this.conceptRepo.updateCanonicalNameIfCurrent(conceptId, oldCanonicalName, newCanonicalName, tx);
+      if (!applied) {
+        throw new Error(
+          `ConceptLifecycleService.rename(${conceptId}): eşzamanlı bir yazıcı canonical_name'i zaten değiştirdi ` +
+            `(beklenen "${oldCanonicalName}" artık güncel değil) — güvenli tarafta kalınıp reddedildi.`,
+        );
+      }
       await this.conceptRepo.appendLifecycleEvent(
         {
           conceptId,
