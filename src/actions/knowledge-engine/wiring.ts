@@ -60,7 +60,7 @@ const reviewRepo = new DrizzleReviewRepository();
 const governanceRepo = new DrizzleGovernanceRepository();
 const validationResultRepo = new DrizzleValidationResultRepository();
 
-const graphService: GraphService = new DrizzleGraphService(edgeRepo, logger);
+const graphService: GraphService = new DrizzleGraphService(edgeRepo, factNodeRepo, logger);
 const factNodeService: FactNodeService = new DrizzleFactNodeService(
   factNodeRepo,
   blockRepo,
@@ -73,7 +73,7 @@ const conceptService: ConceptService = new DrizzleConceptService(conceptRepo, lo
 const conceptLifecycleService: ConceptLifecycleService = new DrizzleConceptLifecycleService(conceptRepo, logger);
 const blockService: BlockService = new DrizzleBlockService(blockRepo, duplicateChecker, logger);
 const pageService: PageService = new DrizzlePageService(pageRepo, blockRepo, edgeRepo, logger);
-const lifecycleService: LifecycleService = new DrizzleLifecycleService(logger);
+const lifecycleService: LifecycleService = new DrizzleLifecycleService(conceptRepo, blockRepo, pageRepo, logger);
 const governanceService: GovernanceService = new DrizzleGovernanceService(governanceRepo, logger);
 
 const validationRegistry = new StaticRuleLoader().load();

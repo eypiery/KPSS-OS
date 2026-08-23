@@ -65,6 +65,22 @@ export class DrizzleBlockRepository implements BlockRepository {
     return rows[0] ? toDomain(rows[0]) : null;
   }
 
+  /** P2-C — koşullu durum güncellemesi (bkz. arayüz doc'u, `GovernanceRepository.updateRfcStage` ile aynı desen). */
+  async updateStatusIfCurrent(
+    id: BlockId,
+    expectedStatus: KeStatus,
+    newStatus: KeStatus,
+    tx?: KeTransaction,
+  ): Promise<boolean> {
+    const executor = resolveExecutor(tx);
+    const updated = await executor
+      .update(block)
+      .set({ status: newStatus, updatedAt: new Date() })
+      .where(and(eq(block.id, id), eq(block.status, expectedStatus)))
+      .returning({ id: block.id });
+    return updated.length > 0;
+  }
+
   /** `block_type_idx` + `block_status_idx` (Sprint 1) tarafından desteklenir. */
   async findByTypeAndStatus(type: string, status: KeStatus, tx?: KeTransaction): Promise<readonly Block[]> {
     const executor = resolveExecutor(tx);

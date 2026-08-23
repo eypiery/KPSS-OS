@@ -1,7 +1,8 @@
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { page, pageBlock, pageLearningObjective } from "@/db/schema";
 import { BlockId, LearningObjectiveId, PageId, UserId } from "@/domain/knowledge-engine/shared/ids";
 import type { Page, PageBlock, PageLearningObjective } from "@/domain/knowledge-engine/shared/entities";
+import type { KeStatus } from "@/domain/knowledge-engine/shared/enums";
 import type { PageRepository } from "../page.repository";
 import type { KeTransaction } from "../transaction";
 import { resolveExecutor } from "./executor";
@@ -46,6 +47,22 @@ export class DrizzlePageRepository implements PageRepository {
     const executor = resolveExecutor(tx);
     const rows = await executor.select().from(page).where(eq(page.id, id)).limit(1);
     return rows[0] ? toDomain(rows[0]) : null;
+  }
+
+  /** P2-C — koşullu durum güncellemesi (bkz. arayüz doc'u, `GovernanceRepository.updateRfcStage` ile aynı desen). */
+  async updateStatusIfCurrent(
+    id: PageId,
+    expectedStatus: KeStatus,
+    newStatus: KeStatus,
+    tx?: KeTransaction,
+  ): Promise<boolean> {
+    const executor = resolveExecutor(tx);
+    const updated = await executor
+      .update(page)
+      .set({ status: newStatus, updatedAt: new Date() })
+      .where(and(eq(page.id, id), eq(page.status, expectedStatus)))
+      .returning({ id: page.id });
+    return updated.length > 0;
   }
 
   /** PK `(page_id, position)` üzerinden, kompozisyon sırasına göre sıralı (Content Spec §10.1). */

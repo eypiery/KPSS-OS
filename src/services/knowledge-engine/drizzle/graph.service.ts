@@ -6,6 +6,7 @@ import type { Role } from "@/domain/knowledge-engine/shared/roles";
 import { wouldCreateRequiresCycle } from "@/domain/knowledge-engine/edges";
 import type { EdgeRejected, GraphService, ProposeEdgeInput } from "../graph.service";
 import type { EdgeRepository } from "@/repositories/knowledge-engine/edge.repository";
+import type { FactNodeRepository } from "@/repositories/knowledge-engine/fact-node.repository";
 import type { Logger } from "@/lib/knowledge-engine/logger";
 import { PG_CHECK_VIOLATION, pgErrorCode } from "./errors";
 
@@ -15,6 +16,7 @@ import { PG_CHECK_VIOLATION, pgErrorCode } from "./errors";
 export class DrizzleGraphService implements GraphService {
   constructor(
     private readonly edgeRepo: EdgeRepository,
+    private readonly factNodeRepo: FactNodeRepository,
     private readonly logger: Logger,
   ) {}
 
@@ -88,18 +90,14 @@ export class DrizzleGraphService implements GraphService {
   }
 
   /**
-   * IMPLEMENTATION BLOCKED (kök neden Sprint 2'de raporlanmıştır —
-   * `FactNodeRepository.dependentsOf` ile aynı köken): `block_fact_ref`i
-   * `fact_node_id` üzerinden tersine (hangi BLOKLAR bu olguya referans
-   * veriyor) sorgulayan hiçbir frozen repository metodu yok —
-   * `BlockRepository.listFactRefs` yalnızca `block_id` yönünde çalışır.
-   * Uydurma veri üretmek yerine açık hata fırlatır (bkz. teslim raporu §7).
+   * P2-C — `FactNodeRepository.dependentsOf`in düzeltilmiş dönüş tipi
+   * (`BlockId[]`, bkz. `fact-node.repository.ts` doc'u) üzerinden gerçek
+   * fan-out. `BlockRepository.listFactRefs` hâlâ yalnızca `block_id`
+   * yönünde çalışır — bu metod ONU değiştirmez, `fact_node_id` yönündeki
+   * ters sorguyu `FactNodeRepository`nin kendi (artık doğru tipli) metodundan alır.
    */
   async factFanOut(factNodeId: FactNodeId): Promise<readonly BlockId[]> {
-    throw new Error(
-      `GraphService.factFanOut(${factNodeId}): IMPLEMENTATION BLOCKED — hiçbir frozen repository ` +
-        "metodu block_fact_ref'i fact_node_id yönünde sorgulamıyor (bkz. Sprint 2 ve Sprint 3 teslim raporları §7).",
-    );
+    return this.factNodeRepo.dependentsOf(factNodeId);
   }
 
   /** Projection — asla saklanmaz, sorgu anında `requires` kenarlarından hesaplanır (Block Types §5.15). */

@@ -1,4 +1,4 @@
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { concept, conceptAlias, conceptLifecycleEvent, conceptRedirect } from "@/db/schema";
 import { ConceptId, UserId } from "@/domain/knowledge-engine/shared/ids";
 import type {
@@ -7,6 +7,7 @@ import type {
   ConceptLifecycleEvent,
   ConceptRedirect,
 } from "@/domain/knowledge-engine/shared/entities";
+import type { KeStatus } from "@/domain/knowledge-engine/shared/enums";
 import type { ConceptRepository } from "../concept.repository";
 import type { KeTransaction } from "../transaction";
 import { resolveExecutor } from "./executor";
@@ -149,5 +150,30 @@ export class DrizzleConceptRepository implements ConceptRepository {
         target: conceptRedirect.fromConceptId,
         set: { toConceptId: redirect.toConceptId },
       });
+  }
+
+  /** P2-C — rename (Content Spec §7.5): `canonical_name`i günceller, `updated_at`i tazeler. */
+  async updateCanonicalName(id: ConceptId, newCanonicalName: string, tx?: KeTransaction): Promise<void> {
+    const executor = resolveExecutor(tx);
+    await executor
+      .update(concept)
+      .set({ canonicalName: newCanonicalName, updatedAt: new Date() })
+      .where(eq(concept.id, id));
+  }
+
+  /** P2-C — koşullu durum güncellemesi (bkz. arayüz doc'u, `GovernanceRepository.updateRfcStage` ile aynı desen). */
+  async updateStatusIfCurrent(
+    id: ConceptId,
+    expectedStatus: KeStatus,
+    newStatus: KeStatus,
+    tx?: KeTransaction,
+  ): Promise<boolean> {
+    const executor = resolveExecutor(tx);
+    const updated = await executor
+      .update(concept)
+      .set({ lifecycleStatus: newStatus, updatedAt: new Date() })
+      .where(and(eq(concept.id, id), eq(concept.lifecycleStatus, expectedStatus)))
+      .returning({ id: concept.id });
+    return updated.length > 0;
   }
 }

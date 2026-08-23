@@ -53,7 +53,7 @@ export function createTestWiring() {
   // (gelecekteki server action/API katmanı) göreceği tam sözleşmeyi
   // sergilemek için (bkz. Sprint 2'deki aynı desen, validation-result
   // repository testinde).
-  const graphService: GraphService = new DrizzleGraphService(edgeRepo, logger);
+  const graphService: GraphService = new DrizzleGraphService(edgeRepo, factNodeRepo, logger);
   const factNodeService: FactNodeService = new DrizzleFactNodeService(
     factNodeRepo,
     blockRepo,
@@ -66,7 +66,7 @@ export function createTestWiring() {
   const conceptLifecycleService: ConceptLifecycleService = new DrizzleConceptLifecycleService(conceptRepo, logger);
   const blockService: BlockService = new DrizzleBlockService(blockRepo, duplicateChecker, logger);
   const pageService: PageService = new DrizzlePageService(pageRepo, blockRepo, edgeRepo, logger);
-  const lifecycleService: LifecycleService = new DrizzleLifecycleService(logger);
+  const lifecycleService: LifecycleService = new DrizzleLifecycleService(conceptRepo, blockRepo, pageRepo, logger);
   const governanceService: GovernanceService = new DrizzleGovernanceService(governanceRepo, logger);
 
   const validationRegistry = new StaticRuleLoader().load();

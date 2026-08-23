@@ -1,6 +1,6 @@
 import { and, asc, eq } from "drizzle-orm";
-import { factNode, factNodeVersion } from "@/db/schema";
-import { ConceptId, FactNodeId, UserId } from "@/domain/knowledge-engine/shared/ids";
+import { blockFactRef, factNode, factNodeVersion } from "@/db/schema";
+import { BlockId, ConceptId, FactNodeId, UserId } from "@/domain/knowledge-engine/shared/ids";
 import type { FactNode, FactNodeVersion, SemanticVersion } from "@/domain/knowledge-engine/shared/entities";
 import type { FactNodeRepository } from "../fact-node.repository";
 import type { KeTransaction } from "../transaction";
@@ -71,24 +71,19 @@ export class DrizzleFactNodeRepository implements FactNodeRepository {
   }
 
   /**
-   * IMPLEMENTATION BLOCKED (bu sprintte keşfedilen Sprint 0 arayüz kusuru,
-   * teslim raporu §7'de raporlandı — Sprint 0 bu sprintte FROZEN olduğundan
-   * imza değiştirilemedi): `FactNodeRepository.dependentsOf` dönüş tipi
-   * `readonly FactNodeId[]` olarak tanımlı. Ancak yöntemin kendi belgesi ve
-   * Architecture §13.2/§19.6 fan-out'un `block_fact_ref(fact_node_id)`
-   * üzerinden BU OLGUYA REFERANS VEREN BLOK'ları (BlockId) döndürmesi
-   * gerektiğini söylüyor — Fact Node'lar birbirine block_fact_ref ile asla
-   * bağlanmaz. İmzayı sağlamak için hatalı veri (Block UUID'lerini
-   * FactNodeId gibi etiketlemek) üretmek yerine, bu metod açık bir hata
-   * fırlatır. Doğru düzeltme: arayüzü `Promise<readonly BlockId[]>` olarak
-   * güncellemek (bir sonraki onaylanan senkronizasyonda).
+   * P2-C — arayüz dönüş tipi düzeltildi (bkz. `../fact-node.repository.ts`
+   * doc'u): `block_fact_ref`i `fact_node_id` üzerinden ters yönde sorgular
+   * — BU OLGUYA referans veren BLOK'ların ID'lerini döner. Şema değişikliği
+   * gerekmedi (`block_fact_ref` Sprint 1'den beri var, `block_fact_ref_
+   * fact_node_id_idx` tarafından desteklenir).
    */
-  async dependentsOf(id: FactNodeId): Promise<readonly FactNodeId[]> {
-    throw new Error(
-      `FactNodeRepository.dependentsOf(${id}): IMPLEMENTATION BLOCKED — arayüz dönüş tipi ` +
-        `(FactNodeId[]) fan-out semantiğiyle (block_fact_ref üzerinden BlockId[]) çelişiyor. ` +
-        "Sprint 0 arayüzü bu sprintte FROZEN; düzeltme onayı bekleniyor (bkz. Sprint 2 teslim raporu §7).",
-    );
+  async dependentsOf(id: FactNodeId, tx?: KeTransaction): Promise<readonly BlockId[]> {
+    const executor = resolveExecutor(tx);
+    const rows = await executor
+      .selectDistinct({ blockId: blockFactRef.blockId })
+      .from(blockFactRef)
+      .where(eq(blockFactRef.factNodeId, id));
+    return rows.map((r) => BlockId(r.blockId));
   }
 
   async insert(entity: FactNode, tx?: KeTransaction): Promise<void> {

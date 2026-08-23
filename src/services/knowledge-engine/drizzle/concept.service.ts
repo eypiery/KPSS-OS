@@ -3,6 +3,7 @@ import { db } from "@/db/client";
 import { ConceptId, type UserId } from "@/domain/knowledge-engine/shared/ids";
 import type { Concept } from "@/domain/knowledge-engine/shared/entities";
 import type { Role } from "@/domain/knowledge-engine/shared/roles";
+import { classifyRedirectProposal } from "@/domain/knowledge-engine/lifecycle-invariants";
 import type {
   ConceptLifecycleService,
   ConceptService,
@@ -39,17 +40,19 @@ export class DrizzleConceptService implements ConceptService {
  * `DrizzleConceptLifecycleService` — `ConceptLifecycleService`in (Sprint 0,
  * frozen) gerçeklemesi.
  *
- * IMPLEMENTATION BLOCKED (kök neden, teslim raporu §7'de detaylandırılmıştır):
- * `ConceptRepository` (Sprint 0/2, bu sprintte frozen) `concept.canonical_name`
- * veya `concept.lifecycle_status` alanlarını GÜNCELLEYEN hiçbir metot
- * sunmuyor — yalnızca `insert`/`insertAlias`/`appendLifecycleEvent`/
- * `upsertRedirect` var. Bu yüzden `rename`, `merge` ve `deprecate` (hepsi
- * bir UPDATE gerektirir) çağrıldıklarında açık bir hata fırlatır; hiçbir
- * yarım/yanıltıcı yan etki (ör. gerçekleşmemiş bir işlem için lifecycle
- * event yazmak) ÜRETMEZLER. `redirect` (yalnızca `concept_redirect` upsert'i
- * gerektirir) ve `split` (yalnızca append-only event gerektirir, statü
- * değişimi Content Spec §7.5'te "edilebilir" — opsiyonel) TAM olarak
- * implement edilmiştir.
+ * P2-C — `rename`/`deprecate` artık TAM implement edilmiştir:
+ * `ConceptRepository.updateCanonicalName`/`updateStatusIfCurrent` bu
+ * sözleşmeyi tamamlar (bkz. `../../repositories/knowledge-engine/concept.
+ * repository.ts` doc'u). `redirect` artık M-09 (döngüsüz, ≤1 sıçrama)
+ * denetimini `domain/knowledge-engine/lifecycle-invariants.ts`teki (zaten
+ * var, zaten test edilmiş) saf `classifyRedirectProposal`den geçirir —
+ * önceden bu denetim HİÇ yapılmıyordu (kör upsert). `merge` KASITLI OLARAK
+ * hâlâ IMPLEMENTATION BLOCKED: "kaybedene bağlı TÜM referanslar kazanana
+ * taşınır" tek bir atomik sözleşmenin parçasıdır (§7.5) ve bu, `fact_node`,
+ * `block_concept`, `glossary_entry` VE (frozen Sprint 0 repository setinde
+ * hiç YER ALMAYAN) `learning_objective` üzerinde UPDATE metotları gerektirir
+ * — üçünü yapıp dördüncüsünü (learning_objective) atlamak "kısmi başarı"
+ * üretir ki bu ASLA kabul edilmez; bkz. P2-C teslim raporu.
  */
 export class DrizzleConceptLifecycleService implements ConceptLifecycleService {
   constructor(
@@ -57,19 +60,39 @@ export class DrizzleConceptLifecycleService implements ConceptLifecycleService {
     private readonly logger: Logger,
   ) {}
 
-  async rename(conceptId: ConceptId): Promise<Concept> {
-    throw new Error(
-      `ConceptLifecycleService.rename(${conceptId}): IMPLEMENTATION BLOCKED — ConceptRepository ` +
-        "canonical_name güncelleyen bir metot sunmuyor (Sprint 0/2 frozen). Düzeltme: repository " +
-        "arayüzüne bir update metodu eklemek (onay bekliyor, bkz. Sprint 3 teslim raporu §7).",
-    );
+  /** Content Spec §7.5: kanonik ad değişir, ID sabit kalır, eski ad otomatik alias olur. */
+  async rename(conceptId: ConceptId, newCanonicalName: string, actor: UserId, reason: string): Promise<Concept> {
+    const current = await this.conceptRepo.findById(conceptId);
+    if (!current) {
+      throw new Error(`ConceptLifecycleService.rename(${conceptId}): concept bulunamadı.`);
+    }
+    const oldCanonicalName = current.canonicalName;
+    await db.transaction(async (tx) => {
+      await this.conceptRepo.updateCanonicalName(conceptId, newCanonicalName, tx);
+      await this.conceptRepo.insertAlias({ conceptId, alias: oldCanonicalName }, tx);
+      await this.conceptRepo.appendLifecycleEvent(
+        {
+          conceptId,
+          op: "rename",
+          payload: { oldCanonicalName, newCanonicalName },
+          actor,
+          reason,
+          createdAt: new Date(),
+        },
+        tx,
+      );
+    });
+    this.logger.info("concept yeniden adlandırıldı", { conceptId, oldCanonicalName, newCanonicalName, actor });
+    return { ...current, canonicalName: newCanonicalName, updatedAt: new Date() };
   }
 
   async merge(losingConceptId: ConceptId): Promise<void> {
     throw new Error(
-      `ConceptLifecycleService.merge(${losingConceptId}): IMPLEMENTATION BLOCKED — kaybeden concept'i ` +
-        "deprecated işaretlemek ve bağlı referansları taşımak için ConceptRepository'de UPDATE metodu yok " +
-        "(bkz. Sprint 3 teslim raporu §7).",
+      `ConceptLifecycleService.merge(${losingConceptId}): IMPLEMENTATION BLOCKED — kaybeden concept'e bağlı ` +
+        "TÜM referansları (fact_node, block_concept, glossary_entry, learning_objective) kazanana taşımak " +
+        "için gereken UPDATE metotlarının bir kısmı (learning_objective) frozen Sprint 0 repository setinde " +
+        "hiç YOK — üç tablo için yapıp dördüncüsünü atlamak kısmi/yanıltıcı bir merge üretirdi, bu yüzden " +
+        "operasyonun TAMAMI bloklu kalır (bkz. P2-C teslim raporu).",
     );
   }
 
@@ -93,11 +116,35 @@ export class DrizzleConceptLifecycleService implements ConceptLifecycleService {
     return { originalConceptId: conceptId };
   }
 
-  async deprecate(conceptId: ConceptId): Promise<void> {
-    throw new Error(
-      `ConceptLifecycleService.deprecate(${conceptId}): IMPLEMENTATION BLOCKED — ConceptRepository ` +
-        "lifecycle_status güncelleyen bir metot sunmuyor (bkz. Sprint 3 teslim raporu §7).",
-    );
+  /**
+   * Content Spec §7.5: yeni içerikte kullanımı engellenir, silinmez. Frozen
+   * imza (`Promise<void>`, "from" parametresi yok) bunu Domain Owner
+   * otoritesiyle KOŞULSUZ bir operasyon olarak tanımlar — bu yüzden
+   * `LifecycleService.transition`in aksine (ki `from`i çağırandan alır ve
+   * tipli bir `stale_state` reddi döner) burada güncel durumu ÖNCE okuyup
+   * ONA karşı CAS uygularız; kaybedersek (gerçek eşzamanlı yarış, nadir)
+   * bu frozen imzanın bir Result taşımaması nedeniyle throw ederiz —
+   * asla sessizce "başarılı" dönmeyiz.
+   */
+  async deprecate(conceptId: ConceptId, actor: UserId, reason: string): Promise<void> {
+    const current = await this.conceptRepo.findById(conceptId);
+    if (!current) {
+      throw new Error(`ConceptLifecycleService.deprecate(${conceptId}): concept bulunamadı.`);
+    }
+    await db.transaction(async (tx) => {
+      const applied = await this.conceptRepo.updateStatusIfCurrent(conceptId, current.lifecycleStatus, "deprecated", tx);
+      if (!applied) {
+        throw new Error(
+          `ConceptLifecycleService.deprecate(${conceptId}): eşzamanlı bir yazıcı durumu zaten değiştirdi ` +
+            `(beklenen "${current.lifecycleStatus}" artık güncel değil) — güvenli tarafta kalınıp reddedildi.`,
+        );
+      }
+      await this.conceptRepo.appendLifecycleEvent(
+        { conceptId, op: "deprecate", payload: { previousStatus: current.lifecycleStatus }, actor, reason, createdAt: new Date() },
+        tx,
+      );
+    });
+    this.logger.info("concept deprecated edildi", { conceptId, previousStatus: current.lifecycleStatus, actor });
   }
 
   /**
@@ -110,15 +157,38 @@ export class DrizzleConceptLifecycleService implements ConceptLifecycleService {
    * `transaction.service.integration.test.ts`) — burada değişen yalnızca bu
    * ZATEN VAR OLAN tutamacın kullanılmasıdır; ne yeni mimari ne frozen
    * arayüz değişikliği (public imza `Promise<void>` aynı kalır).
+   *
+   * P2-C — M-09 (döngüsüz, ≤1 sıçrama) artık GERÇEKTEN denetlenir: önceden
+   * bu metot körlemesine `upsertRedirect` çağırıyordu, hiçbir döngü/çok-
+   * sıçrama kontrolü YOKTU. `toConceptId`nin GÜNCEL zincirini (bounded,
+   * en fazla 10 sıçrama — M-09'un kendi ≤1 sıçrama değişmezinin çok
+   * üzerinde bir savunma payı) önceden okuyup saf `classifyRedirectProposal`e
+   * (zaten var, zaten birim test edilmiş, `lifecycle-invariants.ts`)
+   * geçiririz: döngü tespit edilirse THROW edilir (frozen imza Result
+   * taşımaz); çok-sıçrama tespit edilirse yazım OTOMATİK OLARAK düzleştirilir
+   * (A→B→C yerine A→C yazılır, §7.5'in kendi kuralı). Kapsam DIŞI (bilerek,
+   * belgelenmiş): bu operasyon `from`a ZATEN işaret eden BAŞKA satırları
+   * (ör. X→from) geriye dönük düzleştirmez — frozen imza yalnızca tek bir
+   * (from,to) çiftini alır, bu davranış hiçbir frozen belgede tanımlanmaz.
    */
   async redirect(fromConceptId: ConceptId, toConceptId: ConceptId, actor: UserId, reason: string): Promise<void> {
+    const lookup = await this.buildRedirectLookup(toConceptId);
+    const proposal = classifyRedirectProposal(fromConceptId, toConceptId, lookup);
+    if (proposal.kind === "cycle") {
+      throw new Error(
+        `ConceptLifecycleService.redirect(${fromConceptId} -> ${toConceptId}): döngü tespit edildi (M-09) — ` +
+          `zincir: ${proposal.path.join(" -> ")}.`,
+      );
+    }
+    const finalTarget = proposal.kind === "must_flatten" ? ConceptId(proposal.flattenTo) : toConceptId;
+
     await db.transaction(async (tx) => {
-      await this.conceptRepo.upsertRedirect({ fromConceptId, toConceptId }, tx);
+      await this.conceptRepo.upsertRedirect({ fromConceptId, toConceptId: finalTarget }, tx);
       await this.conceptRepo.appendLifecycleEvent(
         {
           conceptId: fromConceptId,
           op: "redirect",
-          payload: { toConceptId },
+          payload: { toConceptId: finalTarget, requestedTarget: toConceptId },
           actor,
           reason,
           createdAt: new Date(),
@@ -126,6 +196,32 @@ export class DrizzleConceptLifecycleService implements ConceptLifecycleService {
         tx,
       );
     });
-    this.logger.info("concept redirect uygulandı", { fromConceptId, toConceptId, actor });
+    this.logger.info("concept redirect uygulandı", { fromConceptId, toConceptId: finalTarget, actor });
+  }
+
+  /**
+   * `toConceptId`den başlayarak GÜNCEL redirect zincirini (bounded, en fazla
+   * 10 sıçrama) senkron kullanılabilir bir haritaya toplar —
+   * `classifyRedirectProposal`/`resolveRedirectChain` saf fonksiyonları
+   * (domain katmanı, "NO IO") senkron bir `lookup` bekler, DB okuması ise
+   * asenkrondur; bu metot ikisi arasındaki köprüdür (IO çağıran taraf, tıpkı
+   * `resolveRedirectChain`in kendi doc'unun öngördüğü gibi).
+   */
+  private async buildRedirectLookup(startId: ConceptId): Promise<(conceptId: string) => string | null> {
+    const chain = new Map<string, string>();
+    let current: ConceptId = startId;
+    for (let hop = 0; hop < 10; hop += 1) {
+      const next = await this.conceptRepo.resolveRedirect(current);
+      if (!next) break;
+      chain.set(current, next.toConceptId);
+      if (chain.has(next.toConceptId) && next.toConceptId !== current) {
+        // Zaten ziyaret edilmiş bir düğüme dönüldü — döngü; haritayı burada
+        // kapatmak yeterli, `resolveRedirectChain`in kendi `visited` denetimi
+        // bunu ayrıca doğrular.
+        break;
+      }
+      current = next.toConceptId;
+    }
+    return (conceptId: string) => chain.get(conceptId) ?? null;
   }
 }

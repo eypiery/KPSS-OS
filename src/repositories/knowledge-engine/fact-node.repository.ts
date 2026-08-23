@@ -1,4 +1,4 @@
-import type { ConceptId, FactNodeId } from "@/domain/knowledge-engine/shared/ids";
+import type { BlockId, ConceptId, FactNodeId } from "@/domain/knowledge-engine/shared/ids";
 import type { FactNode, FactNodeVersion, SemanticVersion } from "@/domain/knowledge-engine/shared/entities";
 import type { KeTransaction } from "./transaction";
 
@@ -12,14 +12,23 @@ import type { KeTransaction } from "./transaction";
  * `FactNodeService` (§6) ve doğrulama katmanının (`M-06`, `M-07`)
  * sorumluluğundadır. Bu arayüz yalnızca persistence sözleşmesidir, kural
  * içermez.
+ *
+ * P2-C — `dependentsOf`in dönüş tipi `Promise<readonly BlockId[]>` olarak
+ * DÜZELTİLDİ (Sprint 0/2 arayüz kusuru, bkz. teslim raporu §7): Fact
+ * Node'lar birbirine ASLA `block_fact_ref` ile bağlanmaz — bu indeks
+ * yalnızca BU OLGUYA referans veren BLOK'ları döndürür. Eski `FactNodeId[]`
+ * imzası, doğru veriyi yanlış tipe zorlamadan asla dolduruLAMAZDI (hatalı
+ * etiketleme uydurmak yerine önceden `throw` ediyordu); yeni Category-A
+ * kanıtı: `block_fact_ref` tablosu ZATEN VAR (şema değişikliği YOK), bu
+ * yalnızca arayüzü kendi belgesiyle/gerçek semantiğiyle uyumlu hale getirir.
  */
 export interface FactNodeRepository {
   findById(id: FactNodeId, tx?: KeTransaction): Promise<FactNode | null>;
   findByConceptId(conceptId: ConceptId, tx?: KeTransaction): Promise<readonly FactNode[]>;
   findVersion(id: FactNodeId, version: SemanticVersion, tx?: KeTransaction): Promise<FactNodeVersion | null>;
   listVersions(id: FactNodeId, tx?: KeTransaction): Promise<readonly FactNodeVersion[]>;
-  /** `block_fact_ref(fact_node_id)` indeksi üzerinden fan-out (Content Spec §6.4, §19.6) */
-  dependentsOf(id: FactNodeId, tx?: KeTransaction): Promise<readonly FactNodeId[]>;
+  /** `block_fact_ref(fact_node_id)` indeksi üzerinden fan-out — BU OLGUYA referans veren blokların ID'leri (Content Spec §6.4, §19.6) */
+  dependentsOf(id: FactNodeId, tx?: KeTransaction): Promise<readonly BlockId[]>;
   insert(factNode: FactNode, tx?: KeTransaction): Promise<void>;
   insertVersion(version: FactNodeVersion, tx?: KeTransaction): Promise<void>;
 }

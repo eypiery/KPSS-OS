@@ -21,6 +21,14 @@ import type { KeTransaction } from "./transaction";
  */
 export interface BlockRepository {
   findById(id: BlockId, tx?: KeTransaction): Promise<Block | null>;
+  /**
+   * P2-C — koşullu durum güncellemesi (compare-and-swap): `WHERE id=...
+   * AND status=expectedStatus`. Etkilenen satır sayısı 0 ise `false`
+   * döner (`GovernanceRepository.updateRfcStage`, P2-B.1 ile aynı desen)
+   * — `LifecycleService.transition`in gerektirdiği kalıcılık boşluğunu
+   * kapatır (bkz. `common.ts` Full Red Team Finding 11).
+   */
+  updateStatusIfCurrent(id: BlockId, expectedStatus: KeStatus, newStatus: KeStatus, tx?: KeTransaction): Promise<boolean>;
   findByTypeAndStatus(type: string, status: KeStatus, tx?: KeTransaction): Promise<readonly Block[]>;
   findBySubjectAndStatus(subject: KeSubject, status: KeStatus, tx?: KeTransaction): Promise<readonly Block[]>;
   findVersion(id: BlockId, version: SemanticVersion, tx?: KeTransaction): Promise<BlockVersion | null>;
