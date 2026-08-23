@@ -715,9 +715,21 @@ tarandı ve backend-tamamlanabilir olanlar kapatıldı. Governance/review/
 authz/test-fixture yüzeyi bu sprintte YENİDEN AÇILMADI.
 
 **COMPLETE olan (gerçek DB'ye karşı kanıtlı):**
-- `ConceptLifecycleService.rename` — `ConceptRepository.updateCanonicalName`
-  eklendi; kanonik ad günceller, eski ad otomatik `alias` olur, hepsi tek
-  transaction'da (append-only lifecycle event ile birlikte).
+- `ConceptLifecycleService.rename` — `ConceptRepository.
+  updateCanonicalNameIfCurrent` (koşullu, `GovernanceRepository.
+  updateRfcStage` ile aynı desen) eklendi; kanonik ad günceller, eski ad
+  otomatik `alias` olur, hepsi tek transaction'da (append-only lifecycle
+  event ile birlikte). **Ek doğrulama (aynı sprint, ayrı denetim turu):**
+  ilk implementasyon KOŞULSUZ bir `updateCanonicalName` kullanıyordu — iki
+  eşzamanlı rename aynı eski adı okuyup iki farklı yeni ada geçmeye
+  çalışırsa "son yazan kazanır" sessiz veri kaybı mümkündü. Koşullu yazıma
+  geçirildi; gerçek DB'ye karşı eşzamanlılık testi (barrier ile her iki
+  okumanın da aynı ana denk gelmesi zorlanarak) kaybedenin GÜVENLİ şekilde
+  reddedildiğini kanıtladı — kaybeden ya `updateCanonicalNameIfCurrent`in
+  CAS uyumsuzluğuyla ya da (aynı eski ad ikisi de alias eklemeye
+  çalıştığından) `concept_alias` tekillik kısıtıyla reddedilir; hangisi
+  olduğu zamanlamaya bağlıdır, ikisi de güvenlidir (final ad kazananın
+  değeridir, kaybedenin alias/event'i kalıcı olmaz).
 - `ConceptLifecycleService.deprecate` — `ConceptRepository.
   updateStatusIfCurrent` (koşullu, `GovernanceRepository.updateRfcStage`
   ile aynı desen) eklendi; durum + lifecycle event tek transaction'da.
@@ -770,9 +782,11 @@ tekrar çağrıları güvenle ele alır; `deprecate`in CAS'i zaten-deprecated
 durumunda no-op olarak eşleşir).
 
 Kanıt: 7 odaklı entegrasyon dosyası (concept/fact-node/graph service,
-concepts/edges/blocks action, lifecycle-validation service) — 60/60 yeni/
-güncellenen test PASS. Tam suite: unit 533/533 (0 fail, değişmedi),
-entegrasyon 50 dosya/341 test, 0 skip, 0 fail (2 ardışık koşu). TEST
+concepts/edges/blocks action, lifecycle-validation service) — 62/62 yeni/
+güncellenen test PASS (rename atomicity/concurrency ek turu dahil, barrier
+tabanlı eşzamanlılık testi ardışık 5 koşuda flaky olmadığı doğrulandı).
+Tam suite: unit 533/533 (0 fail, değişmedi), entegrasyon 50 dosya/343
+test, 0 skip, 0 fail (2 ardışık koşu). TEST
 projesi temizliği doğrulandı: tüm disposable KE tabloları (concept/
 concept_alias/concept_lifecycle_event/concept_redirect/fact_node/block/
 block_fact_ref/page/rfc/adr/exception_record/override_record/audit_log)
