@@ -707,6 +707,84 @@ görev boyunca SIFIR yazım (yalnızca read-only doğrulama sorguları çalışt
 COMPLETE listesi. KE page-wiring, kapsam dışı bırakılan öğeler ve önceden
 var olan diğer backend boşlukları hâlâ ayrı, gelecekteki çalışmadır.
 
+### P2-C — Knowledge Engine içerik yaşam döngüsü kapanışı (2026-08-24)
+
+P2-A/P2-B/P2-B.1/P2-B.2'nin dokunmadığı, önceden var olan içerik yaşam
+döngüsü (concept/fact-node/graph fan-out/generic status geçişi) boşlukları
+tarandı ve backend-tamamlanabilir olanlar kapatıldı. Governance/review/
+authz/test-fixture yüzeyi bu sprintte YENİDEN AÇILMADI.
+
+**COMPLETE olan (gerçek DB'ye karşı kanıtlı):**
+- `ConceptLifecycleService.rename` — `ConceptRepository.updateCanonicalName`
+  eklendi; kanonik ad günceller, eski ad otomatik `alias` olur, hepsi tek
+  transaction'da (append-only lifecycle event ile birlikte).
+- `ConceptLifecycleService.deprecate` — `ConceptRepository.
+  updateStatusIfCurrent` (koşullu, `GovernanceRepository.updateRfcStage`
+  ile aynı desen) eklendi; durum + lifecycle event tek transaction'da.
+- `ConceptLifecycleService.redirect` — M-09 (döngüsüz, ≤1 sıçrama) artık
+  GERÇEKTEN denetleniyor: önceden HİÇ denetim yapmayan kör bir upsert'ti.
+  Zaten var, zaten birim test edilmiş saf `classifyRedirectProposal`/
+  `resolveRedirectChain` (`domain/knowledge-engine/lifecycle-invariants.ts`)
+  devreye alındı — döngü reddedilir, çok-sıçramalı zincir otomatik
+  düzleştirilir (A→B→C yerine A→C yazılır). Kapsam dışı (belgelenmiş):
+  `from`a zaten işaret eden başka satırların geriye dönük düzleştirilmesi.
+- `FactNodeRepository.dependentsOf` + `GraphService.factFanOut` — arayüz
+  dönüş tipi düzeltildi (`FactNodeId[]` → `BlockId[]`, Sprint 0/2 arayüz
+  kusuruydu, kendi belgesiyle çelişiyordu); `block_fact_ref` üzerinden
+  gerçek sorgu (şema değişikliği YOK, tablo zaten vardı).
+- `LifecycleService.transition` — `concept`/`block`/`page` için GERÇEK
+  kalıcılık: `ConceptRepository`/`BlockRepository`/`PageRepository.
+  updateStatusIfCurrent` (koşullu). `InvalidTransition`e `stale_state`
+  eklendi (P2-B.1'in `RfcRejected`iyle AYNI desen) — iki eşzamanlı istek
+  aynı `from` varsayımına göre geçerli bir geçiş doğrulasa bile yalnızca
+  biri kalıcı kılabilir, gerçek DB'ye karşı `Promise.all` ile kanıtlandı.
+
+**KASITLI OLARAK hâlâ IMPLEMENTATION BLOCKED / fail-closed:**
+- `ConceptLifecycleService.merge` — "kaybedene bağlı TÜM referanslar
+  kazanana taşınır" (§7.5) tek bir atomik sözleşmedir; bu, `fact_node`,
+  `block_concept`, `glossary_entry` VE (frozen Sprint 0 repository setinde
+  hiç YER ALMAYAN) `learning_objective` üzerinde UPDATE metotları
+  gerektirir. Üçünü yapıp dördüncüsünü atlamak kısmi/yanıltıcı bir merge
+  üretirdi — bu ASLA kabul edilmez, operasyon TAMAMI bloklu kalır.
+  **NEXT BACKEND GAP.**
+- `LifecycleService.transition("fact_node:...")` /
+  `("learning_objective:...")` — her iki tablonun şemasında da bir
+  `status`/lifecycle kolonu YOK (doğrulandı: `fact-node.ts`/`learning-
+  objective.ts`); bu bir "hangi tablo" belirsizliği değil, gerçek bir şema
+  boşluğu (Category B). Migration bu sprintte "sadece kolaylık için"
+  YARATILMADI (görev kuralı).
+- `ValidationService.runForPhase("learning_objective:...")` — değişmedi;
+  kök neden AYNI (`LearningObjectiveRepository` frozen Sprint 0'ın 10
+  repository'si arasında hiç YOK — yeni bir repository/arayüz İCAT ETMEK
+  "var olan zinciri tamamlamak"tan çok "yeni bir domain başlatmak"a
+  yakındır, bu sprintte seçilmedi).
+- `NoopDuplicateChecker`, `ai/grounding.ts`, `ai/derivation.ts` — değişmedi,
+  Category C (Validation Engine similarity/AI altyapısına bağımlı).
+
+**Duplicate/overlap semantiği:** `merge`in "referans taşıma" adımı için
+tekrarlanan/örtüşen çağrı semantiği hiçbir frozen belgede tanımlanmaz —
+`merge` zaten tamamen bloklu olduğundan bu şu an gözlemlenemez durumda;
+`rename`/`deprecate`/`redirect` doğal olarak idempotent'tir (aynı hedefe
+tekrar rename bir no-op'tur; `redirect`in `classifyRedirectProposal`si
+tekrar çağrıları güvenle ele alır; `deprecate`in CAS'i zaten-deprecated
+durumunda no-op olarak eşleşir).
+
+Kanıt: 7 odaklı entegrasyon dosyası (concept/fact-node/graph service,
+concepts/edges/blocks action, lifecycle-validation service) — 60/60 yeni/
+güncellenen test PASS. Tam suite: unit 533/533 (0 fail, değişmedi),
+entegrasyon 50 dosya/341 test, 0 skip, 0 fail (2 ardışık koşu). TEST
+projesi temizliği doğrulandı: tüm disposable KE tabloları (concept/
+concept_alias/concept_lifecycle_event/concept_redirect/fact_node/block/
+block_fact_ref/page/rfc/adr/exception_record/override_record/audit_log)
+leftover=0; canonical `validation_rule`=91, `subjects`=6, `topics`=104
+(değişmedi). Production'a bu görev boyunca SIFIR yazım (yalnızca read-only
+doğrulama sorguları çalıştı; production'daki mevcut concept/audit_log
+satırları 2026-07-13 tarihli, C-07 öncesi kalıntı, bu görevle ilgisiz).
+
+**Knowledge Engine'in TAMAMI TAMAMLANMIŞ DEĞİLDİR** — yalnızca yukarıdaki
+COMPLETE listesi. `merge`, learning_objective validasyonu/repository'si, KE
+page-wiring ve AI entegrasyonu hâlâ ayrı, gelecekteki çalışmadır.
+
 ---
 
 ## Red Team Bulgu Durumu — TEK OTORİTER TABLO
