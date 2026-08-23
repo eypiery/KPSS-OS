@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { inArray } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/db/client";
 import { concept, conceptAlias, conceptLifecycleEvent, conceptRedirect } from "@/db/schema";
@@ -158,6 +158,56 @@ describe("DrizzleConceptLifecycleService", () => {
 
     const persisted = await wiring.repos.conceptRepo.findById(c.id);
     expect(persisted?.canonicalName).toBe(oldName);
+    const aliases = await wiring.repos.conceptRepo.listAliases(c.id);
+    expect(aliases).toEqual([]);
+    const events = await wiring.repos.conceptRepo.listLifecycleEvents(c.id);
+    expect(events).toEqual([]);
+  });
+
+  it("rename: CAS false (deterministik olarak zorlanmış, rastgele eşzamanlılığa GÜVENMEZ) → transaction TAMAMEN geri alınır — alias eklenmez, event yazılmaz, canonical_name harici müdahalenin değerinde KALIR (P2-C rename atomicity check, item 4)", async () => {
+    if (!dbAvailable) return skipMessage("ConceptLifecycleService.rename CAS false");
+    const c = await seedConcept();
+    createdConceptIds.push(c.id);
+    const actor = UserId(randomUUID());
+
+    // `findById`i sarmalayıp servisin "eski ad" olarak okuduğu ANI simüle
+    // ediyoruz: okuma ile transaction'ın koşullu yazımı arasına BAŞKA
+    // (harici) bir yazıcının araya girdiğini DETERMİNİSTİK olarak taklit
+    // ediyoruz — rastgele `Promise.all` zamanlamasına güvenmeden CAS'in
+    // `false` dönmesini garanti eder (bkz. aşağıdaki barrier tabanlı
+    // eşzamanlılık testi — o gerçek yarışı, bu test SADECE CAS-false yolunu
+    // izole eder).
+    const externallyChangedName = `Harici Müdahale ${randomUUID()}`;
+    const realRepo = wiring.repos.conceptRepo;
+    let intercepted = false;
+    const interceptingRepo: ConceptRepository = {
+      findById: async (id, tx) => {
+        const result = await realRepo.findById(id, tx);
+        if (!intercepted) {
+          intercepted = true;
+          await db.update(concept).set({ canonicalName: externallyChangedName }).where(eq(concept.id, id));
+        }
+        return result;
+      },
+      findByCanonicalName: realRepo.findByCanonicalName,
+      listAliases: realRepo.listAliases,
+      listLifecycleEvents: realRepo.listLifecycleEvents,
+      resolveRedirect: realRepo.resolveRedirect,
+      insert: realRepo.insert,
+      insertAlias: realRepo.insertAlias,
+      appendLifecycleEvent: realRepo.appendLifecycleEvent,
+      upsertRedirect: realRepo.upsertRedirect,
+      updateCanonicalNameIfCurrent: realRepo.updateCanonicalNameIfCurrent,
+      updateStatusIfCurrent: realRepo.updateStatusIfCurrent,
+    };
+    const interceptingService = new DrizzleConceptLifecycleService(interceptingRepo, wiring.logger);
+
+    await expect(interceptingService.rename(c.id, "Bu Ada Asla Ulaşmamalı", actor, "r")).rejects.toThrow(
+      /eşzamanlı bir yazıcı canonical_name'i zaten değiştirdi/,
+    );
+
+    const persisted = await wiring.repos.conceptRepo.findById(c.id);
+    expect(persisted?.canonicalName).toBe(externallyChangedName);
     const aliases = await wiring.repos.conceptRepo.listAliases(c.id);
     expect(aliases).toEqual([]);
     const events = await wiring.repos.conceptRepo.listLifecycleEvents(c.id);
