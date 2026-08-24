@@ -1,11 +1,12 @@
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { db } from "@/db/client";
-import { profiles, rfc } from "@/db/schema";
+import { block, blockVersion, profiles, rfc } from "@/db/schema";
 import { withRlsDb } from "@/db/rls-client";
 import { createTestAuthUser, deleteTestAuthUser } from "@/db/__tests__/test-db";
 import { keDbAvailable, skipMessage } from "@/repositories/knowledge-engine/drizzle/__tests__/ke-test-db";
 import { resolveKeRoleForUser } from "../auth";
+import { createBlockCore, createBlockVersionCore } from "../blocks.core";
 import { proposeRfcCore } from "../governance.core";
 
 /**
@@ -29,6 +30,7 @@ describe("Knowledge Engine — rol-kimlik izolasyonu (P2-A / C-16, izole TEST pr
   let userA = "";
   let userB = "";
   const createdRfcIds: string[] = [];
+  const createdBlockIds: string[] = [];
 
   beforeAll(async () => {
     dbAvailable = await keDbAvailable();
@@ -46,6 +48,12 @@ describe("Knowledge Engine — rol-kimlik izolasyonu (P2-A / C-16, izole TEST pr
     if (createdRfcIds.length > 0) {
       await db.delete(rfc).where(eq(rfc.proposedBy, userB));
       createdRfcIds.length = 0;
+    }
+    if (createdBlockIds.length > 0) {
+      // block_version -> block restrict FK (Full Red Team Finding 7) — child önce.
+      await db.delete(blockVersion).where(inArray(blockVersion.blockId, createdBlockIds));
+      await db.delete(block).where(inArray(block.id, createdBlockIds));
+      createdBlockIds.length = 0;
     }
     if (userA) await deleteTestAuthUser(userA);
     if (userB) await deleteTestAuthUser(userB);
@@ -91,5 +99,45 @@ describe("Knowledge Engine — rol-kimlik izolasyonu (P2-A / C-16, izole TEST pr
     createdRfcIds.push(created.id);
     expect(created.stage).toBe("draft");
     expect(created.proposedBy).toBe(userB);
+  });
+
+  /**
+   * (G) — P2-D.1. `blocks.ts` artık `governance.ts`/`review.ts` ile AYNI
+   * `requireKeRole()` primitive'ini kullanır (bkz. `blocks.ts` P2-D.1 notu);
+   * bu testin AMACI o primitive'in fail-closed davranışını (A/B/D/E'de
+   * ZATEN kanıtlı) Blocks için TEKRAR kanıtlamak DEĞİLDİR (Section 11: "do
+   * not reopen P2-A generically") — yalnızca DB'den GERÇEKTEN çözülen bir
+   * rolün (`resolveKeRoleForUser`), `blocks.core.ts` üzerinden doğru şekilde
+   * `actingAs`/`createdBy` olarak AKTIĞINI (client'tan DEĞİL) kanıtlar —
+   * (F)'nin governance için yaptığının Blocks karşılığı.
+   */
+  it("(G) B, DB-türetilmiş kendi rolü + kimliğiyle bir Block ve sürümünü oluşturabilir (createdBy=B, actingAs client'tan DEĞİL)", async () => {
+    if (!dbAvailable) return skipMessage("authz — DB yok");
+    const roleForB = await resolveKeRoleForUser(userB);
+    expect(roleForB).not.toBeNull();
+
+    const created = await createBlockCore({
+      type: "definition",
+      plane: "knowledge",
+      subject: "matematik",
+      status: "draft",
+      scope: "tr-9",
+      supportsRef: null,
+      unitOwnerId: userB,
+      domainOwnerId: userB,
+      actingAs: roleForB!,
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    createdBlockIds.push(created.value.id);
+
+    const version = await createBlockVersionCore({
+      blockId: created.value.id,
+      version: "1.0.0",
+      body: { text: "authz (G)" },
+      createdBy: userB,
+      actingAs: roleForB!,
+    });
+    expect(version.createdBy).toBe(userB);
   });
 });

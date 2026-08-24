@@ -93,21 +93,19 @@ describe("actions/knowledge-engine/blocks (Architecture §7 'blocks.*')", () => 
     createdBlockIds.push(created.value.id);
 
     const createdBy = randomUUID();
-    const version = await createBlockVersionCore(
-      {
-        blockId: created.value.id,
-        version: "1.0.0",
-        body: { text: "Test tanım." },
-        actingAs: "author",
-      },
+    const version = await createBlockVersionCore({
+      blockId: created.value.id,
+      version: "1.0.0",
+      body: { text: "Test tanım." },
       createdBy,
-    );
+      actingAs: "author",
+    });
     expect(version.version).toBe("1.0.0");
-    // P2-D — created_by kalıcı kılınır (spoof edilemez, yalnızca 2. parametre olarak sunucudan gelir).
+    // P2-D — created_by kalıcı kılınır (spoof edilemez, yalnızca sunucudan/requireKeRole'den gelir).
     expect(version.createdBy).toBe(createdBy);
   });
 
-  it("P2-D spoof direnci: input nesnesine enjekte edilmiş bir createdBy/authorId alanı YOK SAYILIR — yalnızca sunucudan gelen 2. parametre kalıcı kılınır", async () => {
+  it("P2-D.1: Core şemasında TANIMSIZ bir authorId alanı enjekte edilse bile SESSİZCE düşer, yalnızca şemanın tanıdığı createdBy kalıcı kılınır", async () => {
     if (!dbAvailable) return skipMessage("blocks action — DB yok");
     const created = await createBlockCore({
       type: "definition",
@@ -126,21 +124,27 @@ describe("actions/knowledge-engine/blocks (Architecture §7 'blocks.*')", () => 
 
     const realCreatedBy = randomUUID();
     const spoofedId = randomUUID();
-    // `CreateBlockVersionActionInput` tipinde `createdBy`/`authorId` alanı
-    // HİÇ YOK — bu, ham/gevşek-tipli bir client JSON payload'unun bu
-    // alanları kaçak sokuşturmaya ÇALIŞTIĞI senaryoyu taklit eder (`as never`
-    // yalnızca test amaçlı tip zorlaması, gerçek client kodunda mümkün değil
-    // zaten çünkü tip böyle bir alan sunmaz).
+    // `CreateBlockVersionActionInput` (client-facing) tipinde `createdBy`/
+    // `authorId` alanı HİÇ YOK — client `blocks.ts`e ulaşamaz zaten çünkü bu
+    // dosya `blocks.core.ts`nin (Server Action RPC uç noktası OLMAYAN) iç
+    // katmanını test eder. Burada taklit edilen senaryo: `blocks.ts`
+    // (`requireKeRole()`ün gerçek `actor.userId`sini `createdBy`ye yazdığı
+    // sunucu sınırı) BYPASS edilip Core'a doğrudan (ör. bozuk/gevşek-tipli
+    // bir iç çağıran tarafından) `authorId` gibi FAZLADAN, şemada TANIMSIZ
+    // bir alan enjekte edilmeye çalışılsa bile Zod'un onu SESSİZCE
+    // düşürdüğünü kanıtlar — yalnızca şemanın TANIDIĞI `createdBy` alanı
+    // (burada bilinçli olarak `realCreatedBy`ye eşit tutulur, `blocks.ts`nin
+    // gerçek davranışını taklit eder) kalıcı kılınır.
     const maliciousInput = {
       blockId: created.value.id,
       version: "1.0.0",
       body: { text: "test" },
+      createdBy: realCreatedBy,
       actingAs: "author",
-      createdBy: spoofedId,
       authorId: spoofedId,
     } as never;
 
-    const version = await createBlockVersionCore(maliciousInput, realCreatedBy);
+    const version = await createBlockVersionCore(maliciousInput);
     expect(version.createdBy).toBe(realCreatedBy);
     expect(version.createdBy).not.toBe(spoofedId);
 

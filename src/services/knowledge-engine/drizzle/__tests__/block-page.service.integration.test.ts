@@ -96,10 +96,29 @@ describe("DrizzleBlockService", () => {
 
     const version = await wiring.services.blockService.createVersion(
       created.value.id,
-      { blockId: created.value.id, version: "1.0.0", body: { formula: "a+b" }, createdBy: null },
+      { blockId: created.value.id, version: "1.0.0", body: { formula: "a+b" }, createdBy: UserId(randomUUID()) },
       "author",
     );
     expect(version.body).toEqual({ formula: "a+b" });
+  });
+
+  it("createVersion: P2-D.1 çalışma-zamanı koruması — createdBy null/undefined ile YENİ sürüm oluşturulamaz (TS tipi bypass edilse bile)", async () => {
+    if (!dbAvailable) return skipMessage("BlockService.createVersion null createdBy guard");
+    const created = await wiring.services.blockService.create(
+      { type: "formula", plane: "knowledge", subject: "matematik", status: "draft", scope: "KPSS/tr-TR", supportsRef: null, ...ownerCols() },
+      "author",
+    );
+    if (!isOk(created)) throw new Error("beklenmeyen ret");
+    createdBlockIds.push(created.value.id);
+
+    // `as never` — yalnızca TS'in engellediği bir çağrıyı test amaçlı taklit
+    // eder (niteliksiz/JS bir çağıranın veya tip zorlamasının senaryosu);
+    // gerçek client kodu bu şekli asla üretemez zaten (CreateBlockVersionInput
+    // `createdBy: UserId`i zorunlu kılar).
+    const maliciousInput = { blockId: created.value.id, version: "1.0.0", body: { formula: "x" }, createdBy: null } as never;
+    await expect(wiring.services.blockService.createVersion(created.value.id, maliciousInput, "author")).rejects.toThrow(
+      /createdBy zorunlu/,
+    );
   });
 });
 

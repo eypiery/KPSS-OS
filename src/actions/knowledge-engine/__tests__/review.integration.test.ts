@@ -47,10 +47,7 @@ describe("actions/knowledge-engine/review (Architecture §7 'review.*')", () => 
     });
     if (!created.ok) throw new Error("beklenmeyen ret");
     createdBlockIds.push(created.value.id);
-    await createBlockVersionCore(
-      { blockId: created.value.id, version: "1.0.0", body: { text: "test" }, actingAs: "author" },
-      createdBy,
-    );
+    await createBlockVersionCore({ blockId: created.value.id, version: "1.0.0", body: { text: "test" }, createdBy, actingAs: "author" });
     return created.value.id;
   }
 
