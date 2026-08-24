@@ -872,6 +872,78 @@ bir gate'in beklenen sonucu. TEST projesi temizliği doğrulandı:
 UYGULANMADI**, production'a bu görev boyunca SIFIR yazım (yalnızca
 read-only doğrulama sorguları).
 
+### P2-D.1 — Pre-production kapanış: null-yazar create yolu + Blocks authz boşluğu (2026-08-24)
+
+0035'i production'a uygulamadan ÖNCE yapılan son inceleme iki somut sınır
+sorusu buldu; ikisi de KAPATILDI, migration 0035'te DEĞİŞİKLİK GEREKMEDİ.
+
+**Bulgu 1 — yeni sürüm create yolu `createdBy: null` kabul EDİYORDU.**
+`BlockService.createVersion`in girdi tipi (`CreateBlockVersionInput`)
+doğrudan `Omit<BlockVersion, "createdAt">`den TÜRÜYORDU — okuma modelinin
+nullable `createdBy`sini (tarihi satırlar için MEŞRU) doğrudan CREATE
+sözleşmesine sızdırıyordu. Gerçek production yolu (`blocks.ts` →
+`blocks.core.ts`) zaten her zaman server-derived, non-null bir kimlik
+geçiyordu (hiçbir gerçek prod açığı YOKTU), ama SERVİS SÖZLEŞMESİNİN
+KENDİSİ `createdBy: null` ile bir çağrıyı tip hatası olmadan kabul
+ediyordu — ve bir test fixture'ı (P2-D'nin kendi TS-hata temizliğinden
+kalma, `block-page.service.integration.test.ts`) tam olarak bunu
+yapıyordu. **Kapatıldı:** `CreateBlockVersionInput` artık `BlockVersion`den
+AYRI bir tip — `createdBy: UserId` (non-null) ZORUNLU; `BlockVersion.
+createdBy` OKUMA için nullable KALIR (tarihi satırlar hâlâ meşru).
+`DrizzleBlockService.createVersion`e ayrıca ÇALIŞMA-ZAMANI koruması
+eklendi (`!input.createdBy` → throw) — TS tipi tek başına niteliksiz/JS
+çağıranları durduramayacağı için. `BlockRepository.insertVersion`
+BİLİNÇLİ OLARAK değiştirilmedi (repository katmanı ham persistence
+primitive'idir, `BlockVersion`in tam okuma şeklini — nullable dahil —
+kabul etmeye devam eder; iş kuralı SERVİS katmanına aittir).
+
+**Bulgu 2 — `actingAs` client-facing kabul ediliyordu, `ke_role` çapraz
+denetimi YOKTU.** `blocks.ts` (Blocks eylem yüzeyi — `createBlock`/
+`createBlockVersion`/`submitBlockForReview`) yalnızca
+`requireAuthenticatedUser()` kullanıyordu (oturum VARLIĞINI doğrular,
+ROLÜ değil) — `governance.ts`/`review.ts`nin aksine (P2-A, `requireKeRole()`
+ile KAPATILMIŞ). `actingAs` bir `z.enum(ROLE_VALUES)` olarak DOĞRUDAN
+client girdisinden kabul ediliyordu, DB'deki `profiles.ke_role`e karşı
+HİÇBİR çapraz denetim yoktu. İnceleme sonucu: `actingAs`in DEĞERİ hiçbir
+serviste (`BlockService`/`LifecycleService`) yetki dallanması için
+KULLANILMIYORDU (yalnızca log'landı — `actingAs === ...` biçiminde tek bir
+koşul repo genelinde YOK) — yani bir rol DİĞERİNDEN daha fazla yetki
+AÇMIYORDU. Ama daha temel bir boşluk vardı: `profiles.ke_role IS NULL`
+olan (hiçbir KE rolü olmayan, ör. sıradan bir öğrenci) kimliği doğrulanmış
+HERHANGİ bir kullanıcı, yalnızca geçerli BİR `actingAs` değeri seçerek
+Block oluşturabilir/sürümleyebilir/review'e sunabilirdi — `requireKeRole()`
+çağrılsaydı bu aynı kullanıcı fail-closed throw ile karşılaşırdı
+(governance/review'de olduğu gibi). **Sonuç: Client-derived actingAs
+authority = SPOOFABLE** (rol-ESKALASYONU değil, ROL-ÜYELİĞİ sahteciliği —
+DB'de HİÇ rolü olmayan biri bile "bir rolüm var" diyerek mutasyon
+yapabiliyordu). **Kapatıldı:** `blocks.ts`nin üç mutasyon fonksiyonu da
+artık `requireKeRole()` kullanır (governance.ts/review.ts ile BİREBİR
+aynı desen) — `actingAs` artık İSTEMCİDEN gelmez, `requireKeRole()`ün
+döndürdüğü sunucu-türetilmiş `{userId, role}`den doldurulur.
+`blocks.schema.ts` P2-A'nın iki-katman desenine (`*CoreSchema` — kimlik
+alanlarını içerir, `blocks.core.ts`nin iç sözleşmesi — vs `*ActionSchema`
+— client-facing, kimlik/yetki alanı YOK) taşındı.
+
+**Kanıt:** `tsc`/`eslint` temiz. Unit 538/538 (533 + 5 yeni
+`authz-contract.test.ts` vakası — 3 yeni Blocks `*ActionSchema`sının
+şema-şekli döngüsü + 2 açık sahte-payload testi). Odaklı entegrasyon
+(5 dosya, gerçek TEST DB'ye karşı): 43/43 PASS — `authz.integration.
+test.ts`e eklenen (G) testi, GERÇEK DB-çözümlü bir rolün (`resolveKeRoleForUser`,
+zaten (A)/(B)/(D)/(E)'de kanıtlı fail-closed primitive'i) `blocks.core.ts`
+üzerinden doğru şekilde `actingAs`/`createdBy` olarak aktığını kanıtlar —
+`requireKeRole()`ün fail-closed davranışını Blocks için TEKRAR
+kanıtlamaz (bkz. C-16/P2-A, zaten kapalı — bu görev o kapanışı yeniden
+AÇMADI). Tam suite: entegrasyon 50 dosya/351 test (349'dan +2), 0 skip,
+0 fail (2 ardışık koşu). `npm run build` PASS. TEST projesi temizliği
+yeniden doğrulandı: `block`/`block_version`/`review_record`/`concept`/
+`auth.users`/`profiles` = 0, canonical `validation_rule` = 91
+(değişmedi). Migration 0035 bytes'ı bu görevde SALT-OKUNUR yeniden
+incelendi: tek satır, `ALTER TABLE "block_version" ADD COLUMN
+"created_by" uuid;` — FK yok, default yok, backfill yok, başka hiçbir
+ALTER/veri ifadesi yok; **şema DEĞİŞİKLİĞİ GEREKMEDİ**. Production'a bu
+görev boyunca SIFIR yazım (yalnızca TEST projesine karşı okuma/yazma,
+production'a yalnızca read-only doğrulama sorguları).
+
 ---
 
 ## Red Team Bulgu Durumu — TEK OTORİTER TABLO
