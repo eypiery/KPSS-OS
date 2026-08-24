@@ -308,9 +308,26 @@ describe("Refresh Fan-Out Scheduler — P1-G Exit Gate #3", () => {
 
     it("R — soft deadline aşılınca SEÇİLMİŞ ama HENÜZ BAŞLANMAMIŞ kullanıcıların attempt_at'ı DOKUNULMAZ kalır", async () => {
       if (!dbAvailable) return skipMessage("R");
+      // ÜÇÜ DE mastery-dirty (P2-C overnight — gerçek, tekrarlanan bir flake
+      // kök nedeni bulundu ve kapatıldı): `stepMastery` dirty topic'i
+      // olmayan bir kullanıcı için `hooks.afterReads` çağrılmadan ERKEN
+      // döner (bkz. `cron.ts` `stepMastery`), yani `slowHook`in 3000ms
+      // gecikmesi yalnızca GERÇEKTEN dirty olan adaya uygulanır. Önceden
+      // yalnızca `userA` dirty'ydi ve testin "ilk işlenen aday YAVAŞ olur"
+      // varsayımı, `getRefreshCandidates`in GLOBAL (bu testin 3 fixture'ıyla
+      // sınırlı olmayan, `last_refresh_attempt_at` NULL kullanıcılarda
+      // `user_id asc`e geri düşen) sıralamasının `userA`yı `userB`/`userC`den
+      // ÖNCE koyduğunu SESSİZCE varsayıyordu — bu sıra ne UUID rastgeleliği
+      // ne de eşzamanlı çalışan BAŞKA test dosyalarının disposable fixture'ları
+      // yüzünden GARANTİ değildi (gerçek gözlemlenen flake: `attempted=2`,
+      // yani `scoped`teki ilk aday bu sefer hızlı biriydi). Üçünü de dirty
+      // yapmak, `scoped` içinde HANGİ sırada olurlarsa olsunlar İLK işlenen
+      // adayın HER ZAMAN 3000ms gecikmeye uğramasını garanti eder — test
+      // artık sıralamaya değil, yalnızca "ilk aday yavaştır" DEĞİŞMEZİNE
+      // bağımlı. Ürün davranışı (soft-deadline mantığının kendisi) DEĞİŞMEDİ.
       const userA = await makeMasteryDirtyUser(topics[45]);
-      const userB = await makeUser();
-      const userC = await makeUser();
+      const userB = await makeMasteryDirtyUser(topics[46]);
+      const userC = await makeMasteryDirtyUser(topics[47]);
       const myIds = [userA, userB, userC];
       try {
         const slowHook: StepMasteryHooks = {
