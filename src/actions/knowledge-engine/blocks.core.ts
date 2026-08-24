@@ -50,11 +50,24 @@ export async function createBlockCore(
   );
 }
 
-export async function createBlockVersionCore(input: CreateBlockVersionActionInput): Promise<BlockVersion> {
+/**
+ * P2-D — `createdBy` KASITLI OLARAK `input`in (client şeması) bir parçası
+ * DEĞİLDİR: `blocks.schema.ts`teki `createBlockVersionSchema` bu alanı hiç
+ * taşımaz, çağıran (`blocks.ts`) sunucu oturumundan (`requireAuthenticatedUser`)
+ * aldığı kimliği burada AYRI bir parametre olarak geçirir — P2-A'nın
+ * `governance.ts`/`review.ts`teki "kimlik alanları istemciden asla kabul
+ * edilmez" ilkesiyle aynı sınır, yalnızca bu dosyanın (henüz `requireKeRole`e
+ * geçmemiş, bkz. dosya başı notu) kendi mevcut `actingAs` deseniyle
+ * çakışmaması için `input`e gömülmek yerine ayrı parametre olarak tutulur.
+ */
+export async function createBlockVersionCore(
+  input: CreateBlockVersionActionInput,
+  createdBy: string,
+): Promise<BlockVersion> {
   const parsed = createBlockVersionSchema.parse(input);
   return keServices.blockService.createVersion(
     BlockId(parsed.blockId),
-    { blockId: BlockId(parsed.blockId), version: parsed.version, body: parsed.body },
+    { blockId: BlockId(parsed.blockId), version: parsed.version, body: parsed.body, createdBy: UserId(createdBy) },
     parsed.actingAs,
   );
 }

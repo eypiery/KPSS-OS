@@ -26,11 +26,11 @@ import {
 /**
  * `review.*` — Architecture §7: "submit outcome (approve/rework/reject),
  * open source-defect escalation". Authority gate: "independent Reviewer
- * (Review §6.1)" — dört-göz (yazar ≠ reviewer) denetimi Sprint 3'te
- * IMPLEMENTATION BLOCKED'dır (hiçbir tablo "yazar" saklamaz — bkz.
- * `DrizzleReviewService` kod notu). `assertEntry`/`assertExit` çoğu kriter
- * için Sprint 3'te fail-closed'dır (Validation Engine/AI/DoD alt sistemleri
- * henüz kablolı değil — bkz. Sprint 7 teslim raporu).
+ * (Review §6.1)" — dört-göz (yazar ≠ reviewer) denetimi ARTIK GERÇEKTEN
+ * uygulanır (P2-D, migration 0035 `block_version.created_by`) — bkz.
+ * `DrizzleReviewService.submitOutcome` kod notu. `assertEntry`/`assertExit`
+ * çoğu kriter için hâlâ fail-closed'dır (Validation Engine/AI/DoD alt
+ * sistemleri henüz kablolı değil — bkz. Sprint 7 teslim raporu).
  *
  * P2-A (AUTHZ-02 / C-16 kapanışı) — `submitReviewOutcome`/
  * `openSourceDefectEscalation` artık `requireKeRole()` ile korunur;

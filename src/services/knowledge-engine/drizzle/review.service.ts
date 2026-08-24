@@ -129,17 +129,64 @@ export class DrizzleReviewService implements ReviewService {
   }
 
   /**
-   * "reviewer_is_author" (dört-göz) denetimi IMPLEMENTATION BLOCKED'dır:
-   * hiçbir Sprint 1 tablosu içeriğin YAZARINI (author — owner'dan farklı
-   * bir RACI rolü) saklamaz; yalnızca `unit_owner_id`/`domain_owner_id`
-   * vardır ve Content Spec bunları "yazar" ile eş tutmaz. Bu yüzden bu
-   * denetim UYGULANMAZ (uydurma bir alan karşılaştırması yapılmaz);
-   * yalnızca exit-gate denetlenir.
+   * P2-D — "reviewer_is_author" (dört-göz, Content Spec §17.3; Review §6.1)
+   * artık GERÇEKTEN denetlenir: `block_version.created_by` (migration 0035)
+   * bu SÜRÜMÜ oluşturan sunucu-türetilmiş kimliği taşır. `input.contentRef`
+   * (`"<table>:<uuid>"`, bkz. `entity-ref.ts`) + `input.contentVersion`
+   * birlikte İNCELENEN TAM SÜRÜMÜ tanımlar (`review_record`in kendi şema
+   * yorumu: "content+version" polimorfik) — `blockRepo.findVersion` YALNIZCA
+   * bu sürümü okur, ne bloğun güncel/latest sürümünü ne orijinal blok
+   * yaratıcısını (`block.unit_owner_id` DEĞİL).
+   *
+   * Yazar bilinmiyorsa (tarihi `NULL` satır — migration ÖNCESİ, uydurulmadı),
+   * içerik türü block DEĞİLSE (bu sistemde yalnızca Block'lar sürümlenir/
+   * yazar taşır — `assertEntry`in aynı `table==="block"` ayrımıyla tutarlı),
+   * VEYA arama sürecinin KENDİSİ başarısız olursa (geçersiz `contentRef`/
+   * `contentVersion` biçimi, var olmayan sürüm, DB hatası — "Do not throw a
+   * generic DB error to the client" ilkesi) dört-göz İSPATLANAMAZ —
+   * fail-closed, ama `reviewer_is_author` (="aynı kişi") ile KARIŞTIRILMAZ,
+   * ayrı `author_unknown` nedeniyle reddedilir; asla ham bir throw/DB
+   * hatası çağırana SIZMAZ. Yetki denetimi, içerik-hazırlık denetiminden
+   * (exit gate) ÖNCE yapılır — kim inceleyebilir sorusu, içerik ne kadar
+   * hazır sorusundan bağımsızdır, gereksiz validation çalıştırmayı önler.
    */
   async submitOutcome(
     input: SubmitReviewOutcomeInput,
     actingAs: Role,
   ): Promise<Result<ReviewRecord, InvalidReviewSubmission>> {
+    let authorId: string | null;
+    try {
+      const parsedRef = parseEntityRef(input.contentRef);
+      const version =
+        parsedRef.table === "block" ? await this.blockRepo.findVersion(BlockId(parsedRef.id), input.contentVersion) : null;
+      authorId = version?.createdBy ?? null;
+    } catch (error) {
+      this.logger.warn("review outcome reddedildi: sürüm yazarı aranırken hata oluştu (dört-göz ispatlanamadı)", {
+        contentRef: input.contentRef,
+        contentVersion: input.contentVersion,
+        actingAs,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      authorId = null;
+    }
+
+    if (authorId === null) {
+      this.logger.warn("review outcome reddedildi: sürüm yazarı bilinmiyor (dört-göz ispatlanamadı)", {
+        contentRef: input.contentRef,
+        contentVersion: input.contentVersion,
+        actingAs,
+      });
+      return err({ reason: "author_unknown" });
+    }
+    if (authorId === input.reviewerId) {
+      this.logger.warn("review outcome reddedildi: reviewer, sürümün yazarıyla aynı (dört-göz, Content Spec §17.3)", {
+        contentRef: input.contentRef,
+        contentVersion: input.contentVersion,
+        actingAs,
+      });
+      return err({ reason: "reviewer_is_author" });
+    }
+
     const exitGate = await this.assertExit(input.contentRef);
     if (!exitGate.passed) {
       this.logger.warn("review outcome reddedildi: exit gate geçmedi", { contentRef: input.contentRef, actingAs });

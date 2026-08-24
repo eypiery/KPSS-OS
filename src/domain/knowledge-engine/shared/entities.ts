@@ -153,6 +153,14 @@ export interface BlockVersion {
   /** Tipe özgü zorunlu alanlar `body` içinde yaşar (Content Spec §1.4 — JSON yapısı dondurulmuş belgelerin kapsamı dışıdır) */
   readonly body: unknown;
   readonly createdAt: IsoTimestamp;
+  /**
+   * P2-D (migration 0035) — bu SÜRÜMÜ oluşturan sunucu-türetilmiş kimlik
+   * (dört-göz ilkesi için, Content Spec §17.3). `null` YALNIZCA migration
+   * ÖNCESİ var olan tarihi satırlar için (bilinmiyor — uydurulmadı); yeni
+   * yazımlar her zaman gerçek bir `UserId` taşımalıdır (servis katmanı
+   * zorunlu kılar).
+   */
+  readonly createdBy: UserId | null;
 }
 
 export interface BlockLearningObjective {

@@ -38,7 +38,13 @@ function toDomain(row: BlockRow): Block {
 }
 
 function toVersionDomain(row: BlockVersionRow): BlockVersion {
-  return { blockId: BlockId(row.blockId), version: row.version, body: row.body, createdAt: row.createdAt };
+  return {
+    blockId: BlockId(row.blockId),
+    version: row.version,
+    body: row.body,
+    createdAt: row.createdAt,
+    createdBy: row.createdBy ? UserId(row.createdBy) : null,
+  };
 }
 
 function toLearningObjectiveLinkDomain(row: BlockLearningObjectiveRow): BlockLearningObjective {
@@ -151,7 +157,12 @@ export class DrizzleBlockRepository implements BlockRepository {
     });
   }
 
-  /** Immutable — `block_version` satırları asla güncellenmez/silinmez (Content Spec §9.3, §19.2); yalnızca INSERT. */
+  /**
+   * Immutable — `block_version` satırları asla güncellenmez/silinmez
+   * (Content Spec §9.3, §19.2); yalnızca INSERT. `created_by` write-once
+   * sürümle birlikte yazılır (P2-D) — ayrı bir `updateAuthor` metodu
+   * KASITLI OLARAK yok, sürüm immutable olduğundan yazarı da öyledir.
+   */
   async insertVersion(version: BlockVersion, tx?: KeTransaction): Promise<void> {
     const executor = resolveExecutor(tx);
     await executor.insert(blockVersion).values({
@@ -159,6 +170,7 @@ export class DrizzleBlockRepository implements BlockRepository {
       version: version.version,
       body: version.body,
       createdAt: version.createdAt,
+      createdBy: version.createdBy,
     });
   }
 

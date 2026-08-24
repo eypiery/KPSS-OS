@@ -1,0 +1,1 @@
+ALTER TABLE "block_version" ADD COLUMN "created_by" uuid;

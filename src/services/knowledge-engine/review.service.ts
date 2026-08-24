@@ -65,6 +65,14 @@ export interface ReviewService {
   openSourceDefectEscalation(input: SourceDefectEscalation, actingAs: Role): Promise<void>;
 }
 
+/**
+ * P2-D — `author_unknown` eklendi: `block_version.created_by` migration
+ * 0035 öncesi tarihi satırlar için `NULL` olabilir (bilerek uydurulmadı,
+ * bkz. migration dosyası). Bu durumda dört-göz İSPATLANAMAZ — ama bunu
+ * `reviewer_is_author` ile ETİKETLEMEK yanlış/yanıltıcı olurdu (o, "aynı
+ * kişi" anlamına gelir; bu, "bilinmiyor" anlamına gelir). Fail-closed:
+ * ikisi de reddeder, ama NEDENİ dürüstçe ayrı tipli bir değerdir.
+ */
 export interface InvalidReviewSubmission {
-  readonly reason: "reviewer_is_author" | "exit_gate_not_passed";
+  readonly reason: "reviewer_is_author" | "author_unknown" | "exit_gate_not_passed";
 }

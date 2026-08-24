@@ -37,9 +37,10 @@ export async function createBlock(input: CreateBlockActionInput): Promise<Result
   return createBlockCore(input);
 }
 
+/** P2-D — `created_by` sunucu oturumundan alınır, `input`den ASLA (client `createdBy`/`authorId` göndermez, gönderse de yok sayılırdı — bkz. `blocks.core.ts` doc'u). */
 export async function createBlockVersion(input: CreateBlockVersionActionInput): Promise<BlockVersion> {
-  await requireAuthenticatedUser();
-  return createBlockVersionCore(input);
+  const user = await requireAuthenticatedUser();
+  return createBlockVersionCore(input, user.id);
 }
 
 export async function submitBlockForReview(

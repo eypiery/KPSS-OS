@@ -116,6 +116,24 @@ export const block = pgTable(
  * Full Red Team Finding 7: `onDelete` önceden `cascade`ydi — `fact_node_version`
  * ile aynı tutarsızlık/risk (bkz. `fact-node.ts` aynı yorumu, ayrıntılı
  * gerekçe orada). `restrict` ile değiştirildi.
+ *
+ * P2-D (migration 0035) — `created_by`: bu SÜRÜMÜ oluşturan sunucu-türetilmiş
+ * kimlik (Review Workflow §6.1/§19.1.1, Content Spec §17.3 dört-göz ilkesi
+ * için). KASITLI OLARAK `unit_owner_id`/`domain_owner_id` DEĞİLDİR (onlar
+ * sahiplik rolleridir, bir sürümün YAZARI değil) — bkz. `keOwnedColumns()`
+ * ile bu tablonun KENDİ kolonları arasındaki fark: block'un sahibi
+ * `block.unit_owner_id`de, versiyonun yazarı burada.
+ *
+ * NULLABLE, FK YOK — `review_record.reviewer_id`/`audit_log.actor_id`/
+ * `concept_lifecycle_event.actor` ile AYNI, KE şeması genelinde zaten var
+ * olan "actor referansı" deseni (kasıtlı olarak `auth.users`e FK verilmez —
+ * bir kullanıcı hesabı silindiğinde içerik/denetim geçmişinin cascade
+ * silinmesini/bloklanmasını istemeyiz). NULL = "bilinen bir yazar yok"
+ * (yalnızca migration ÖNCESİ var olan tarihi satırlar için — 0035 geriye
+ * dönük bir yazar UYDURMAZ, bkz. migration dosyası); YENİ yazımlar HER ZAMAN
+ * gerçek, kimlik doğrulanmış bir kullanıcı ID'si taşımalıdır (servis
+ * katmanı zorunlu kılar, DB seviyesinde NOT NULL DEĞİLDİR çünkü tarihi
+ * satırlar için bu yapısal olarak imkansız olurdu).
  */
 export const blockVersion = pgTable(
   "block_version",
@@ -127,6 +145,7 @@ export const blockVersion = pgTable(
     /** Content Spec §1.4 — JSON yapısı dondurulmuş belgelerin kapsamı dışıdır, burada zorlanmaz */
     body: jsonb("body").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    createdBy: uuid("created_by"),
   },
   (table) => [
     unique("block_version_block_id_version_key").on(table.blockId, table.version),
