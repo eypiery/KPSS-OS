@@ -96,7 +96,7 @@ describe("DrizzleBlockService", () => {
 
     const version = await wiring.services.blockService.createVersion(
       created.value.id,
-      { blockId: created.value.id, version: "1.0.0", body: { formula: "a+b" } },
+      { blockId: created.value.id, version: "1.0.0", body: { formula: "a+b" }, createdBy: null },
       "author",
     );
     expect(version.body).toEqual({ formula: "a+b" });

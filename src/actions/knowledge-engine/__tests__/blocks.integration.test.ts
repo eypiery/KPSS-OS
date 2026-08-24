@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/db/client";
 import { block, blockVersion } from "@/db/schema";
@@ -92,13 +92,65 @@ describe("actions/knowledge-engine/blocks (Architecture §7 'blocks.*')", () => 
     if (!created.ok) return;
     createdBlockIds.push(created.value.id);
 
-    const version = await createBlockVersionCore({
-      blockId: created.value.id,
-      version: "1.0.0",
-      body: { text: "Test tanım." },
+    const createdBy = randomUUID();
+    const version = await createBlockVersionCore(
+      {
+        blockId: created.value.id,
+        version: "1.0.0",
+        body: { text: "Test tanım." },
+        actingAs: "author",
+      },
+      createdBy,
+    );
+    expect(version.version).toBe("1.0.0");
+    // P2-D — created_by kalıcı kılınır (spoof edilemez, yalnızca 2. parametre olarak sunucudan gelir).
+    expect(version.createdBy).toBe(createdBy);
+  });
+
+  it("P2-D spoof direnci: input nesnesine enjekte edilmiş bir createdBy/authorId alanı YOK SAYILIR — yalnızca sunucudan gelen 2. parametre kalıcı kılınır", async () => {
+    if (!dbAvailable) return skipMessage("blocks action — DB yok");
+    const created = await createBlockCore({
+      type: "definition",
+      plane: "knowledge",
+      subject: "matematik",
+      status: "draft",
+      scope: "tr-9",
+      supportsRef: null,
+      unitOwnerId: randomUUID(),
+      domainOwnerId: randomUUID(),
       actingAs: "author",
     });
-    expect(version.version).toBe("1.0.0");
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    createdBlockIds.push(created.value.id);
+
+    const realCreatedBy = randomUUID();
+    const spoofedId = randomUUID();
+    // `CreateBlockVersionActionInput` tipinde `createdBy`/`authorId` alanı
+    // HİÇ YOK — bu, ham/gevşek-tipli bir client JSON payload'unun bu
+    // alanları kaçak sokuşturmaya ÇALIŞTIĞI senaryoyu taklit eder (`as never`
+    // yalnızca test amaçlı tip zorlaması, gerçek client kodunda mümkün değil
+    // zaten çünkü tip böyle bir alan sunmaz).
+    const maliciousInput = {
+      blockId: created.value.id,
+      version: "1.0.0",
+      body: { text: "test" },
+      actingAs: "author",
+      createdBy: spoofedId,
+      authorId: spoofedId,
+    } as never;
+
+    const version = await createBlockVersionCore(maliciousInput, realCreatedBy);
+    expect(version.createdBy).toBe(realCreatedBy);
+    expect(version.createdBy).not.toBe(spoofedId);
+
+    // Bağımsız geri-okuma (yalnızca fonksiyonun kendi döndürdüğü nesneye
+    // güvenmez) — DB'ye GERÇEKTEN kalıcı kılınanı doğrular.
+    const [persisted] = await db
+      .select({ createdBy: blockVersion.createdBy })
+      .from(blockVersion)
+      .where(and(eq(blockVersion.blockId, created.value.id), eq(blockVersion.version, "1.0.0")));
+    expect(persisted?.createdBy).toBe(realCreatedBy);
   });
 
   it("submit-for-review: gerçek DB — draft->review kalıcı kılınır (P2-C — Sprint 3 boşluğu kapatıldı)", async () => {

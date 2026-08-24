@@ -143,7 +143,7 @@ describe("DrizzleBlockRepository", () => {
     createdBlockIds.push(b.id);
     await repo.insert(b);
 
-    await repo.insertVersion({ blockId: b.id, version: "1.0.0", body: { term: "test" }, createdAt: new Date() });
+    await repo.insertVersion({ blockId: b.id, version: "1.0.0", body: { term: "test" }, createdAt: new Date(), createdBy: null });
     const found = await repo.findVersion(b.id, "1.0.0");
     expect(found?.body).toEqual({ term: "test" });
   });
@@ -153,7 +153,7 @@ describe("DrizzleBlockRepository", () => {
     const b = makeBlock();
     createdBlockIds.push(b.id);
     await repo.insert(b);
-    await repo.insertVersion({ blockId: b.id, version: "1.0.0", body: { term: "test" }, createdAt: new Date() });
+    await repo.insertVersion({ blockId: b.id, version: "1.0.0", body: { term: "test" }, createdAt: new Date(), createdBy: null });
 
     // Kasıtlı ihlal: sürüm ÖNCE silinmeden üst satırın silinmesi denenir —
     // önceden (`cascade`) bu SESSİZCE başarılı olur ve sürümü de silerdi;

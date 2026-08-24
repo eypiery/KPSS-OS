@@ -161,7 +161,7 @@ describe("DrizzleReviewService", () => {
     expect(gate.failedCriteria.length).toBe(7);
   });
 
-  it("submitOutcome: exit gate geçmediğinden HER ZAMAN reddedilir (bu sprintin doğal sonucu)", async () => {
+  it("submitOutcome: var olmayan block/sürüm için dört-göz İSPATLANAMAZ, author_unknown ile HER ZAMAN reddedilir (P2-D — dört-göz artık exit gate'ten ÖNCE denetlenir, bu yüzden 'block:x' artık exit_gate_not_passed DEĞİL)", async () => {
     if (!dbAvailable) return skipMessage("ReviewService.submitOutcome rejected");
     const result = await wiring.services.reviewService.submitOutcome(
       {
@@ -175,7 +175,7 @@ describe("DrizzleReviewService", () => {
       "reviewer",
     );
     expect(isErr(result)).toBe(true);
-    if (isErr(result)) expect(result.error.reason).toBe("exit_gate_not_passed");
+    if (isErr(result)) expect(result.error.reason).toBe("author_unknown");
   });
 
   it("outcomeToNextStatus: approve->published, rework->draft, reject->rejected", () => {
