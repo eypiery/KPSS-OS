@@ -812,6 +812,66 @@ satırları 2026-07-13 tarihli, C-07 öncesi kalıntı, bu görevle ilgisiz).
 COMPLETE listesi. `merge`, learning_objective validasyonu/repository'si, KE
 page-wiring ve AI entegrasyonu hâlâ ayrı, gelecekteki çalışmadır.
 
+### P2-D — Review yazarlık + dört-göz temeli (2026-08-24)
+
+Overnight handoff'un iki karar paketinden biri (`review.ts`/`DrizzleReviewService`
+`reviewer_is_author` dört-göz kontrolü) için AÇIK, çelişkisiz bir product/veri-modeli
+kararı verildi: **yazarlık SÜRÜM BAZLI** (`block_version.created_by`, `block.
+unit_owner_id`/`domain_owner_id` DEĞİL, orijinal blok yaratıcısı DEĞİL).
+
+**COMPLETE olan (gerçek DB'ye karşı kanıtlı):**
+- **Migration 0035** (`block_version_author`) — `block_version.created_by uuid`
+  NULLABLE, FK YOK (KE şeması genelinde zaten var olan "actor referansı"
+  deseni — `review_record.reviewer_id`/`audit_log.actor_id`/
+  `concept_lifecycle_event.actor` ile AYNI; bir hesap silindiğinde içerik/
+  denetim geçmişinin cascade silinmesini/bloklanmasını istemeyiz). Tarihi
+  (migration öncesi) satırlar için `NULL` — UYDURULMADI (owner'a/mevcut
+  kullanıcıya/sahte UUID'ye backfill YAPILMADI).
+- **Yazım yolu** (`blocks.ts` → `blocks.core.ts` → `BlockService.createVersion`
+  → `BlockRepository.insertVersion`) — `created_by` SUNUCU oturumundan
+  (`requireAuthenticatedUser()`) gelir, `input`in (client şeması) bir parçası
+  DEĞİLDİR; `createBlockVersionSchema` bu alanı hiç taşımaz, enjekte edilse
+  bile yok sayılır (spoof direnci gerçek DB'ye karşı test edildi).
+- **Dört-göz denetimi** (`DrizzleReviewService.submitOutcome`) — `contentRef`+
+  `contentVersion` (review_record'un kendi "content+version" polimorfik
+  sözleşmesi) İNCELENEN TAM SÜRÜMÜ tanımlar; `blockRepo.findVersion` ile o
+  sürümün `created_by`si okunur (bloğun güncel sürümü/orijinal yaratıcısı
+  DEĞİL). Frozen `InvalidReviewSubmission`e zaten var olan `reviewer_is_author`
+  (aynı kişi) yanında yeni, dürüst bir `author_unknown` (bilinmiyor — tarihi
+  NULL satır veya arama başarısız) varyantı eklendi; ikisi asla
+  KARIŞTIRILMAZ. Yetki denetimi exit gate'ten ÖNCE çalışır (kim
+  inceleyebilir, içerik ne kadar hazırdan bağımsızdır). Arama sürecindeki
+  HERHANGİ bir hata (geçersiz biçim, var olmayan sürüm, DB hatası) da
+  `author_unknown`e düşer — asla ham bir DB hatası çağırana sızmaz.
+- **Doğrulanan üç çıktı (gerçek DB'ye karşı):** farklı yazar/reviewer → dört-göz
+  GEÇER (kalan tek engel bu sprintte hep fail-closed olan exit gate);
+  reviewer == yazar → `reviewer_is_author` ile REJECT; tarihi NULL yazar →
+  `author_unknown` ile FAIL CLOSED.
+
+**KASITLI OLARAK P2-D kapsamı dışı:**
+- AI-üretilen sürümlerin provenance'ı — bu sprintte AI üretim yolu zaten
+  YOK (Sprint 6/7), bu yüzden bir "AI sentinel kullanıcı" İCAT EDİLMEDİ;
+  gelecekte AI yolu açıldığında bu ayrı bir karardır.
+- `reviewer_is_author` DIŞINDAKİ diğer EX-2..EX-6/EN-1/2/5/6/7 kriterleri —
+  DEĞİŞMEDİ, hâlâ aynı Sprint 3 alt-sistem eksikliği nedeniyle fail-closed.
+
+Kanıt: `blocks.integration.test.ts`/`review.integration.test.ts`/
+`block.repository.integration.test.ts`/`block-page.service.integration.
+test.ts` (4 odaklı dosya, gerçek DB'ye karşı, migration 0035 TEST'e
+uygulanmış) — 30/30 test PASS. Tam suite: unit 533/533 (0 fail,
+değişmedi), entegrasyon 50 dosya/349 test, 0 skip, 0 fail (2 ardışık
+koşu). Bu sırada, dört-göz artık exit gate'ten ÖNCE çalıştığından iki
+ÖNCEDEN VAR OLAN test (`review.integration.test.ts`, `review-governance.
+service.integration.test.ts`) `"block:x"` (var olmayan sahte ref) için
+artık `exit_gate_not_passed` DEĞİL `author_unknown` bekleyecek şekilde
+güncellendi — davranış regresyonu DEĞİL, yeni (daha erken/daha doğru)
+bir gate'in beklenen sonucu. TEST projesi temizliği doğrulandı:
+`block`/`block_version`/`review_record`/`concept` leftover=0, canonical
+`validation_rule`=91 (değişmedi), `auth.users`/`profiles`=0. **Migration
+0035 yalnızca TEST projesine uygulandı — PRODUCTION'A HENÜZ
+UYGULANMADI**, production'a bu görev boyunca SIFIR yazım (yalnızca
+read-only doğrulama sorguları).
+
 ---
 
 ## Red Team Bulgu Durumu — TEK OTORİTER TABLO
