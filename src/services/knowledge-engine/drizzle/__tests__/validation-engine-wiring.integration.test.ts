@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { inArray } from "drizzle-orm";
+import { inArray, eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/db/client";
-import { block, concept, validationResult } from "@/db/schema";
+import { block, concept, learningObjective, validationResult } from "@/db/schema";
 import { ValidationPipeline } from "@/domain/knowledge-engine/validation/engine";
 import { StaticRuleLoader } from "@/domain/knowledge-engine/validation/loader";
 import { asSnapshot } from "@/domain/knowledge-engine/validation/snapshot";
@@ -12,9 +12,12 @@ import { DrizzleFactNodeRepository } from "@/repositories/knowledge-engine/drizz
 import { DrizzleBlockRepository } from "@/repositories/knowledge-engine/drizzle/block.repository";
 import { DrizzlePageRepository } from "@/repositories/knowledge-engine/drizzle/page.repository";
 import { DrizzleEdgeRepository } from "@/repositories/knowledge-engine/drizzle/edge.repository";
+import { DrizzleLearningObjectiveRepository } from "@/repositories/knowledge-engine/drizzle/learning-objective.repository";
 import { DrizzleValidationResultRepository } from "@/repositories/knowledge-engine/drizzle/validation-result.repository";
 import { ConsoleLogger } from "@/lib/knowledge-engine/logger";
 import { DrizzleValidationService } from "../validation.service";
+import { DrizzleReviewService } from "../review.service";
+import { DrizzleReviewRepository } from "@/repositories/knowledge-engine/drizzle/review.repository";
 
 /**
  * Sprint 4, Görev #50 — `DrizzleValidationService`e (Sprint 3, FROZEN)
@@ -38,6 +41,7 @@ describe("DrizzleValidationService — gerçek ValidationPipeline + RuleRegistry
   let dbAvailable = false;
   const createdConceptIds: string[] = [];
   const createdBlockIds: string[] = [];
+  const createdLearningObjectiveIds: string[] = [];
   const createdValidationResultEntityRefs: string[] = [];
   const infoCalls: Record<string, unknown>[] = [];
 
@@ -52,6 +56,7 @@ describe("DrizzleValidationService — gerçek ValidationPipeline + RuleRegistry
     error: () => {},
   });
 
+  const learningObjectiveRepo = new DrizzleLearningObjectiveRepository();
   const validationService = new DrizzleValidationService(
     engine,
     registry,
@@ -60,7 +65,15 @@ describe("DrizzleValidationService — gerçek ValidationPipeline + RuleRegistry
     new DrizzleBlockRepository(),
     new DrizzlePageRepository(),
     new DrizzleEdgeRepository(),
+    learningObjectiveRepo,
     new DrizzleValidationResultRepository(),
+    logger,
+  );
+  const reviewService = new DrizzleReviewService(
+    new DrizzleReviewRepository(),
+    new DrizzleBlockRepository(),
+    validationService,
+    registry,
     logger,
   );
 
@@ -79,11 +92,46 @@ describe("DrizzleValidationService — gerçek ValidationPipeline + RuleRegistry
       await db.delete(block).where(inArray(block.id, createdBlockIds));
       createdBlockIds.length = 0;
     }
+    if (createdLearningObjectiveIds.length > 0) {
+      await db.delete(learningObjective).where(inArray(learningObjective.id, createdLearningObjectiveIds));
+      createdLearningObjectiveIds.length = 0;
+    }
     if (createdConceptIds.length > 0) {
       await db.delete(concept).where(inArray(concept.id, createdConceptIds));
       createdConceptIds.length = 0;
     }
   });
+
+  async function insertConcept(): Promise<string> {
+    const conceptId = randomUUID();
+    createdConceptIds.push(conceptId);
+    await db.insert(concept).values({
+      id: conceptId,
+      unitOwnerId: randomUUID(),
+      domainOwnerId: randomUUID(),
+      canonicalName: `Test Kavram ${randomUUID()}`,
+      shortDefinition: "Test.",
+      subject: "matematik",
+      lifecycleStatus: "draft",
+    });
+    return conceptId;
+  }
+
+  async function insertLearningObjective(actionVerb: string): Promise<string> {
+    const conceptId = await insertConcept();
+    const [row] = await db
+      .insert(learningObjective)
+      .values({
+        conceptId,
+        actionVerb,
+        criterion: "test kriteri",
+        unitOwnerId: randomUUID(),
+        domainOwnerId: randomUUID(),
+      })
+      .returning({ id: learningObjective.id });
+    createdLearningObjectiveIds.push(row!.id);
+    return row!.id;
+  }
 
   it("registry sürümü StaticRuleLoader'dan gelir ve 91 kural kaydı taşır", () => {
     expect(registry.version).toBe("validation-rules-1.1.1");
@@ -199,5 +247,105 @@ describe("DrizzleValidationService — gerçek ValidationPipeline + RuleRegistry
     // olsa bile (bu YÜZDEN loadSnapshot gerçek snapshot toplar).
     expect(result.kind).toBe("pass");
     expect(result.violations).toHaveLength(0);
+  });
+
+  /**
+   * P2-G — `learning_objective` snapshot kablolaması. Kök neden ARTIK
+   * yanlış: `LearningObjectiveRepository.findById` P2-F'te eklendi,
+   * `LearningObjectiveSnapshot` `snapshot.ts`de zaten frozen olarak
+   * tanımlıydı ama hiç DOLDURULMUYORDU — `runForPhase("learning_objective:
+   * ...", ...)` her zaman IMPLEMENTATION BLOCKED fırlatırdı. P-06 (yasak
+   * Bloom fiili, VAL-6006, L6_PEDAGOGICAL) `kind === "learning_objective"`e
+   * dallanan TEK kuraldır (grep ile doğrulandı) — bu yüzden bu kural şimdiye
+   * dek fiilen ERİŞİLEMEZDİ. L6_PEDAGOGICAL yalnızca `review`/`publish`/
+   * `update` fazlarında çalışır (`engine.ts` `PHASE_LEVELS`), `draft`/
+   * `deprecate`de DEĞİL — testler bu yüzden `"review"` fazını kullanır.
+   *
+   * ÖNEMLİ (ampirik olarak keşfedildi, debug script ile doğrulandı): L7
+   * EDITORIAL üç KOŞULSUZ mandatory kural taşır — `EG · ED-10` (VAL-7034,
+   * "insan reviewer onay kaydı yok, asla otomatik PASS verilmez", §6.3),
+   * `EG · F8` (VAL-7008, "olgu-yorum karışımı makineyle deterministik
+   * denetlenemez, Manual"), `EG · F10` (VAL-7010, `block.type ===
+   * "common_mistake"` DIŞINDA her zaman false). Bunların HİÇBİRİ learning_
+   * objective'e ÖZGÜ DEĞİLDİR — review/publish/update fazında HERHANGİ bir
+   * entity (block dahil) için de aynı şekilde tetiklenir; bu üçü zaten
+   * Category D/E (insan onayı/semantik, makine-denetlenemez) olarak
+   * belgelidir (`review.service.ts`in "EX-2..EX-6 fail-closed kalır" notu).
+   * Bu yüzden `runForPhase(..., "review")`in TOPLAM `result.kind`i learning_
+   * objective içeriği ne olursa olsun HER ZAMAN "fail"dir — testler bu
+   * yüzden toplam `kind` yerine SPESİFİK VAL-6006 kodunun varlığını/
+   * yokluğunu denetler (P-06'nın GERÇEKTEN çalıştığının doğru kanıtı).
+   */
+  describe("learning_objective — P2-G snapshot kablolaması", () => {
+    it("mutlu yol: izinli Bloom fiili (P-06 registry'de) → VAL-6006 YOK (P-06 PASS), sonuç kalıcı kılınır", async () => {
+      if (!dbAvailable) return skipMessage("learning_objective happy path — DB yok");
+      const loId = await insertLearningObjective("açıklar");
+      const entityRef = `learning_objective:${loId}`;
+      createdValidationResultEntityRefs.push(entityRef);
+
+      const result = await validationService.runForPhase(entityRef, "review");
+      const codes = result.violations.map((v) => v.code);
+      expect(codes).not.toContain("VAL-6006");
+
+      const persisted = await new DrizzleValidationResultRepository().findLatestForEntity(entityRef);
+      expect(persisted?.registryVersion).toBe(registry.version);
+      expect(persisted?.violations.map((v) => v.code)).not.toContain("VAL-6006");
+    });
+
+    it("gerçek kural ihlali: yasak Bloom fiili (bloom-verb.ts §5.3) → P-06 (VAL-6006) FAIL, review fazı FAIL", async () => {
+      if (!dbAvailable) return skipMessage("learning_objective P-06 fail — DB yok");
+      const loId = await insertLearningObjective("bilir");
+      const entityRef = `learning_objective:${loId}`;
+      createdValidationResultEntityRefs.push(entityRef);
+
+      const result = await validationService.runForPhase(entityRef, "review");
+      expect(result.kind).toBe("fail");
+      const codes = result.violations.map((v) => v.code);
+      expect(codes).toContain("VAL-6006");
+    });
+
+    it("entity bulunamadı: var olmayan learning_objective id'si → mevcut dört kind ile AYNI 'bulunamadı' hatası (ÖZEL bir IMPLEMENTATION BLOCKED mesajı DEĞİL)", async () => {
+      if (!dbAvailable) return skipMessage("learning_objective not found — DB yok");
+      const entityRef = `learning_objective:${randomUUID()}`;
+      await expect(validationService.runForPhase(entityRef, "review")).rejects.toThrow(/bulunamadı/);
+    });
+
+    it("append-only / tekrar semantiği: AYNI entity için iki ardışık koşu İKİ ayrı validation_result satırı yazar (persist'in var olan sözleşmesi — üzerine yazma YOK), findLatestForEntity SONUNCUYU döner", async () => {
+      if (!dbAvailable) return skipMessage("learning_objective idempotency — DB yok");
+      const loId = await insertLearningObjective("bilir");
+      const entityRef = `learning_objective:${loId}`;
+      createdValidationResultEntityRefs.push(entityRef);
+
+      const first = await validationService.runForPhase(entityRef, "review");
+      const second = await validationService.runForPhase(entityRef, "review");
+      expect(first.kind).toBe("fail");
+      expect(second.kind).toBe("fail");
+
+      const rows = await db.select().from(validationResult).where(eq(validationResult.entityRef, entityRef));
+      expect(rows).toHaveLength(2);
+
+      const latest = await new DrizzleValidationResultRepository().findLatestForEntity(entityRef);
+      expect(latest?.kind).toBe("fail");
+    });
+
+    it("ReviewService.assertExit artık learning_objective contentRef'i için GERÇEKTEN değerlendirir (önceden HER ZAMAN throw+fail-closed idi, şimdi throw ETMEZ, EX-7 spesifik olarak PASS eder)", async () => {
+      if (!dbAvailable) return skipMessage("learning_objective assertExit — DB yok");
+      const loId = await insertLearningObjective("açıklar");
+      const entityRef = `learning_objective:${loId}`;
+      createdValidationResultEntityRefs.push(entityRef);
+
+      const exitGate = await reviewService.assertExit(entityRef);
+      // EX-1 önceki testte belgelenen ÜÇ önkoşulsuz L7 mandatory kuralı
+      // (ED-10/F8/F10) yüzünden HER ZAMAN failedCriteria'dadır — bu learning_
+      // objective'e özgü DEĞİLDİR, `assertExit`in ÖNCEKİ "her zaman throw"
+      // davranışıyla KARIŞTIRILMAMALIDIR. Asıl kanıt: throw ARTIK olmaz
+      // (`assertExit` normal döner, catch bloğuna hiç girmez) VE EX-7
+      // (M-03..M-07 içerik-tutarlılığı, L7'den TAMAMEN bağımsız) GERÇEKTEN
+      // PASS eder — önceki "her zaman throw → EX-1 VE EX-7 ikisi de otomatik
+      // failed" davranışında EX-7 ASLA pass olamazdı.
+      expect(exitGate.failedCriteria).toContain("EX-1");
+      expect(exitGate.failedCriteria).not.toContain("EX-7");
+      expect(exitGate.failedCriteria).toContain("EX-2");
+    });
   });
 });

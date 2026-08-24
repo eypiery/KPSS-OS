@@ -13,6 +13,7 @@ import { DrizzleFactNodeRepository } from "@/repositories/knowledge-engine/drizz
 import { DrizzleBlockRepository } from "@/repositories/knowledge-engine/drizzle/block.repository";
 import { DrizzlePageRepository } from "@/repositories/knowledge-engine/drizzle/page.repository";
 import { DrizzleEdgeRepository } from "@/repositories/knowledge-engine/drizzle/edge.repository";
+import { DrizzleLearningObjectiveRepository } from "@/repositories/knowledge-engine/drizzle/learning-objective.repository";
 import { DrizzleValidationResultRepository } from "@/repositories/knowledge-engine/drizzle/validation-result.repository";
 import { ConsoleLogger } from "@/lib/knowledge-engine/logger";
 import { DrizzleValidationService } from "../validation.service";
@@ -190,6 +191,7 @@ describe("DrizzleValidationService", () => {
     new DrizzleBlockRepository(),
     new DrizzlePageRepository(),
     new DrizzleEdgeRepository(),
+    new DrizzleLearningObjectiveRepository(),
     new DrizzleValidationResultRepository(),
     new ConsoleLogger({ module: "ke-validation-service-test" }),
   );
@@ -238,10 +240,19 @@ describe("DrizzleValidationService", () => {
     expect(persisted).toMatchObject({ kind: "pass", registryVersion: "test-1" });
   });
 
-  it("learning_objective doğrulaması: IMPLEMENTATION BLOCKED (LearningObjectiveRepository yok)", async () => {
-    if (!dbAvailable) return skipMessage("ValidationService learning_objective blocked");
+  /**
+   * P2-G — `learning_objective` artık IMPLEMENTATION BLOCKED DEĞİLDİR
+   * (`LearningObjectiveRepository.findById` P2-F'te eklendi, snapshot
+   * kablolaması P2-G'de tamamlandı — bkz. `validation-engine-wiring.
+   * integration.test.ts`teki asıl kapsamlı testler). Bu dosya frozen
+   * stub-engine testidir; burada yalnızca var-olmayan bir learning_objective
+   * artık DİĞER dört kind ile AYNI "bulunamadı" sözleşmesine tabi olduğu
+   * (ÖZEL bir IMPLEMENTATION BLOCKED mesajı DEĞİL) doğrulanır.
+   */
+  it("var olmayan learning_objective için de AYNI 'bulunamadı' hatasını fırlatır (artık özel bir blocked mesajı YOK)", async () => {
+    if (!dbAvailable) return skipMessage("ValidationService learning_objective not found");
     await expect(validationService.runForPhase(`learning_objective:${randomUUID()}`, "draft")).rejects.toThrow(
-      /IMPLEMENTATION BLOCKED/,
+      /bulunamadı/,
     );
   });
 });
