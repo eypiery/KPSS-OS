@@ -2,18 +2,20 @@
 
 ## Timestamp
 
-2026-08-24 (updated after P2-D.2 — migration 0035 applied to PRODUCTION, immediately following
-P2-D.1 — pre-production authorship/authority closure, immediately following P2-D — Review
-Authorship + Four-Eyes Foundation, all after the overnight V1/V2 session below)
+2026-08-24 (updated after P2-E — Concept Merge closure, immediately following P2-D.2 —
+migration 0035 applied to PRODUCTION, immediately following P2-D.1 — pre-production
+authorship/authority closure, immediately following P2-D — Review Authorship + Four-Eyes
+Foundation, all after the overnight V1/V2 session below)
 
 ## Current HEAD
 
-c6752ce — docs(backend): record production migration 0035
+78a9886 — docs(security): record P2-E Concept Merge closure
 
 This is the SOLE authoritative HEAD line in this file. `8b2713e` (below, under "Completed
-Tonight") is a historical checkpoint from the overnight session, superseded by nine P2-D/P2-D.1/
-P2-D.2 commits on top of it — do not treat it as current. `0c7b591` and `6947912` (P2-D's and
-P2-D.1's own final commits) are also superseded — do not treat either as current.
+Tonight") is a historical checkpoint from the overnight session, superseded by thirteen
+P2-D/P2-D.1/P2-D.2/P2-E commits on top of it — do not treat it as current. `0c7b591`, `6947912`,
+and `c6752ce` (P2-D's, P2-D.1's, and P2-D.2's own final commits) are also superseded — do not
+treat any of them as current.
 
 P2-D commits (in order): `47e1558` (feat — schema/migration/domain/repository/service/action),
 `85dff93` (test — authorship + four-eyes integration coverage), `0c7b591` (docs — security
@@ -24,10 +26,17 @@ Blocks requireKeRole migration), `14b3501` (test — coverage for both fixes), `
 (docs — security invariants closure), `2a88b4a` (docs — this handoff, second update).
 
 P2-D.2 commits (in order, on top of P2-D.1): `c6752ce` (docs — production migration 0035
-applied + fingerprint verification). This handoff's own update to `c6752ce` is not yet a
-commit hash reference to itself (see next commit after this file is saved).
+applied + fingerprint verification), `3d903fd` (docs — this handoff, third update).
 
-**Migration 0035 is now applied to BOTH TEST and PRODUCTION.** It is globally immutable —
+P2-E commits (in order, on top of P2-D.2): `7cb7aeb` (feat — Concept Merge implementation,
+repoint methods, new LearningObjectiveRepository, mergeConcepts requireKeRole migration),
+`17fe61f` (test — unit + real-DB + authz coverage), `78a9886` (docs — security invariants
+closure). This handoff's own update to `78a9886` is not yet a commit hash reference to itself
+(see next commit after this file is saved).
+
+**Migration 0035 is still the only production migration** — P2-E required NO schema change
+(repository methods alone were sufficient). It remains applied to BOTH TEST and PRODUCTION,
+globally immutable —
 never edit it again. Any future schema change starts at `0036_*`.
 
 ## Git Status
@@ -152,6 +161,47 @@ production mutation was in scope or performed.
   edit it again — any future schema change starts at `0036_*`.
 - **commit:** `c6752ce` (docs — this checkpoint + handoff).
 
+### P2-E — Concept Merge closure (resolves Decision Packet 1 below)
+
+Explicit product decision handed down: merge is ONE atomic operation, partial merge FORBIDDEN.
+Contradicts conflicts fail closed (no governance-resolution primitive invented — that stays a
+future subsystem, same as before). Migration = NONE (repository methods alone sufficed).
+
+- **files:** `src/services/knowledge-engine/concept.service.ts` (+ drizzle impl — full `merge()`
+  implementation), `src/repositories/knowledge-engine/{fact-node,block,glossary}.repository.ts`
+  (+ drizzle impls — new `repointConcept`), new `learning-objective.repository.ts` (+ drizzle
+  impl, minimal — `findByConceptId` + `repointConcept` only), `src/actions/knowledge-engine/
+  wiring.ts` + test wiring (new repo instantiation), `src/actions/knowledge-engine/concepts.
+  {core,schema,ts}` (mergeConcepts requireKeRole migration), plus unit + integration + authz
+  test files, plus the security invariants doc and this handoff.
+- **behavior:** `merge(losing, winning, actor, reason)` — one `db.transaction()` (SERIALIZABLE
+  isolation + `withSerializationRetry`, reusing `DrizzlePageService.appendBlock`'s already-
+  proven M-03 mechanism verbatim): validate (not_found ×2, same_concept, invalid_lifecycle ×2
+  — only a terminal/archived loser or winner, matching `deprecate()`'s existing leniency,
+  contradicts_conflict — a direct contradicts edge between loser and winner in either direction,
+  redirect_conflict — loser already redirects elsewhere) → CAS-deprecate loser → repoint all
+  four reference tables (fact_node.concept_id, block_concept.concept_id, glossary_entry.
+  concept_ref, learning_objective.concept_id — re-verified from actual current schema, matches
+  the P2-C inventory exactly) → upsert redirect → append one `merge` lifecycle event. Only
+  `block_concept` needed dedup (composite PK `(block_id, concept_id)` — a block already linked
+  to both loser and winner would collide; the loser's row is deleted, the winner's is
+  untouched); the other three tables have no such constraint.
+- **frozen signature change:** `merge` now returns `Promise<Result<void, MergeRejected>>`
+  instead of `Promise<void>` — six independently-distinguishable rejection reasons couldn't be
+  expressed via a single thrown Error the way `LifecycleService.transition` already solves this
+  exact problem with `Result`. The other five concept lifecycle operations are unchanged.
+- **tests:** unit 550/550 (538 + 12 — 10 pure merge unit cases + 2 authz-contract cases).
+  Focused integration (3 files, real TEST DB): 38/38 PASS; the merge-heavy file was ALSO run 3x
+  in isolation to rule out flakiness in the concurrency case — all green. Full suite:
+  integration 50 files/356 tests (351→356, +5), 0 skip, 0 fail, two consecutive runs.
+  tsc/eslint/build all PASS.
+- **migration:** NONE — no schema change was needed; 0035 remains the only production migration.
+- **TEST cleanup:** verified — `concept`/`concept_alias`/`concept_redirect`/
+  `concept_lifecycle_event`/`fact_node`/`block`/`block_concept`/`glossary_entry`/
+  `learning_objective`/`edge`/`auth.users`/`profiles` = 0, canonical `validation_rule` = 91.
+- **production:** writes = ZERO this task (TEST project only touched).
+- **commits:** `7cb7aeb` (feat), `17fe61f` (test), `78a9886` (docs).
+
 ### V1 — KE merge re-audit (doc-only)
 
 Re-verified (from actual code/spec, not from the prior report) `ConceptLifecycleService.merge` and
@@ -225,32 +275,34 @@ comment on why it must be sequential/ascending for streak-chain correctness).
 
 ## Current In-Progress Work
 
-NONE. Fully committed, fully validated as of `c6752ce`. Migration 0035 fully applied
-(TEST + production).
+NONE. Fully committed, fully validated as of `78a9886`. Migration 0035 fully applied
+(TEST + production). Concept Merge fully implemented, no migration involved.
 
-## Validation Baseline (re-run after P2-D.1, as a checkpoint — supersedes the rows below)
+## Validation Baseline (re-run after P2-E, as a checkpoint — supersedes the rows below)
 
-- unit = 538/538
+- unit = 550/550
 - integration files = 50
-- integration tests = 351 (was 349 after P2-D, 345 before that; +2 net from P2-D.1's new
-  null-author-guard test and authz-integration test (G))
+- integration tests = 356 (was 351 after P2-D.1, 349 after P2-D, 345 before that; +5 net from
+  P2-E's merge unit/integration/authz coverage)
 - skip = 0, fail = 0
 - two consecutive full integration runs: PASS, PASS
 - tsc = PASS
 - eslint = PASS
 - build = PASS
 
-Prior checkpoints (for history, now superseded): P2-D — unit 533/533, integration 50 files/349
-tests. Overnight session — unit 533/533, integration 50 files/345 tests. All 0 skip/0 fail.
+Prior checkpoints (for history, now superseded): P2-D.1 — unit 538/538, integration 50
+files/351 tests. P2-D — unit 533/533, integration 50 files/349 tests. Overnight session — unit
+533/533, integration 50 files/345 tests. All 0 skip/0 fail.
 
 ## TEST Project State
 
-- cleanup = PASS — re-verified after P2-D.1: `block`/`block_version`/`review_record`/`concept`
-  disposable rows = 0, canonical `validation_rule` = 91 (unchanged), `auth.users`/`profiles`
-  disposable rows = 0
+- cleanup = PASS — re-verified after P2-E: `concept`/`concept_alias`/`concept_redirect`/
+  `concept_lifecycle_event`/`fact_node`/`block`/`block_concept`/`glossary_entry`/
+  `learning_objective`/`edge`/`block_version`/`review_record` disposable rows = 0, canonical
+  `validation_rule` = 91 (unchanged), `auth.users`/`profiles` disposable rows = 0
 - leftovers = 0
-- migrations applied to TEST = through **0035** (`block_version_author`) — matches production
-  as of P2-D.2 (below).
+- migrations applied to TEST = through **0035** (`block_version_author`) — matches production;
+  P2-E required NO new migration.
 
 ## Production State
 
@@ -284,20 +336,29 @@ trust), distinct from TEST (`phdjqdsylbouexulzbjj`, "kpss-os-test").
 
 ## Deferred — Design Decision (full decision packets below)
 
-1. `ConceptLifecycleService.merge` — still open, explicitly NOT worked on during P2-D
-   ("Review Authorship chosen over Concept Merge this sprint").
+1. ~~`ConceptLifecycleService.merge`~~ — **RESOLVED by P2-E**, see "Completed Tonight" above
+   and Decision Packet 1's resolution note below. No longer an open decision. No further
+   open Decision Packets remain.
 2. ~~`review.ts` / `DrizzleReviewService`'s `reviewer_is_author` four-eyes check~~ — **RESOLVED
    by P2-D**, see "Completed Tonight" above and Decision Packet 2's resolution note below. No
    longer an open decision.
 3. `GovernanceService.transferOwnership` — NOT a live decision packet, just a durable
-   out-of-scope item repeated across P2-A through P2-D by explicit user instruction every time.
-   Not re-audited during P2-D; no new information would change it.
+   out-of-scope item repeated across P2-A through P2-E by explicit user instruction every time.
+   Not re-audited during P2-E; no new information would change it.
 
 ---
 
-### Decision Packet 1 — Concept Merge (reference migration + governance precondition)
+### Decision Packet 1 — Concept Merge (reference migration + governance precondition) — RESOLVED (P2-E)
 
-**Why blocked:** Two independent, either-sufficient reasons.
+**Resolution:** User chose a variant of **Option B** (build the repoint methods, including a
+new minimal `LearningObjectiveRepository`) combined with a fail-closed answer to Option C's
+`contradicts` question (rather than deferring it separately): merge fails closed
+(`contradicts_conflict`) on a direct contradicts edge between loser and winner, without
+defining what "Governance resolves it" means — that stays open, deliberately, as a future
+subsystem. See "Completed Tonight" (P2-E) above for the full implementation. The rest of this
+packet is kept verbatim below for historical record only.
+
+**Why blocked (historical):** Two independent, either-sufficient reasons.
 
 **Exact spec ambiguity:**
 - Content Spec §7.5's Merge row requires "kaybedene bağlı tüm referanslar kazanan ID'ye taşınır"
@@ -401,7 +462,7 @@ not technical ones — do not implement without the user picking.
 |---|---|
 | KE governance/authz/atomicity (P2-A/B/B.1/B.2) | [COMPLETE] — prior sessions |
 | KE concept lifecycle: rename/deprecate/redirect/split/fan-out/transition (P2-C) | [COMPLETE] — prior session |
-| KE concept merge | [DEFERRED-DESIGN] — packet 1 above |
+| KE concept merge (atomic, four reference types repointed, contradicts fail-closed) | [COMPLETE] — P2-E (`7cb7aeb`+`17fe61f`+`78a9886`); no migration needed |
 | KE learning_objective validation/repository | [DEFERRED-FUTURE] |
 | KE fact_node/learning_objective lifecycle status | [NOT-A-GAP] — spec doesn't model it |
 | KE review reviewer_is_author (per-version authorship + four-eyes) | [COMPLETE] — P2-D (`47e1558`+`85dff93`+`0c7b591`) + P2-D.1 (`4a5a23c`+`14b3501`+`6947912`) + P2-D.2 (`c6752ce`); migration 0035 APPLIED to both TEST and production |
@@ -419,30 +480,36 @@ not technical ones — do not implement without the user picking.
 
 ## Next Highest-Priority Backend Gap
 
-**None ready-to-go.** Migration 0035 is now fully applied (TEST and production, P2-D.2) — that
-item is CLOSED, not just code-complete. After the overnight sweeps (V1/V2, unchanged
-conclusions) plus P2-D closing Decision Packet 2, no Category A (safe, spec-defined,
-no-decision-needed) backend work remains. The only open item needing a real product/design
-decision is **Decision Packet 1 (Concept Merge)** — explicitly deferred again through P2-D,
-P2-D.1, and P2-D.2 by explicit user instruction each time ("DO NOT start Concept Merge in this
-task").
+**None.** Both Decision Packets are now resolved (Packet 2 by P2-D, Packet 1 by P2-E). Migration
+0035 is fully applied (TEST and production, P2-D.2). After the overnight sweeps (V1/V2,
+unchanged conclusions) plus P2-D/P2-E closing both decision packets, no Category A (safe,
+spec-defined, no-decision-needed) backend work remains, AND no open product/design decision
+remains either. `ConceptLifecycleService`'s all six operations (rename/alias/merge/split/
+deprecate/redirect) are now real/atomic/CAS-protected — the concept lifecycle inventory that
+started in P2-C is fully closed.
 
-This satisfies stop condition B: "repo genelinde güvenli teknik backend işi gerçekten kalmadı."
-Unlike the prior checkpoint, there is no longer a pending-production-migration modifier — that
-gap is closed.
+This satisfies stop condition B: "repo genelinde güvenli teknik backend işi gerçekten kalmadı" —
+with no remaining modifier (no pending migration, no pending decision). The only genuinely open
+items are the explicitly out-of-scope, documented ones (below): `GovernanceService.
+transferOwnership`, the `contradicts`-conflict Governance-resolution primitive (P2-E left this
+as a future subsystem, deliberately not defined), and `concepts.ts`'s five non-merge operations
+still using `requireAuthenticatedUser()` instead of `requireKeRole()` (P2-D.1-style fix, never
+requested for `concepts.*` as a whole). None of these are actionable without a new explicit
+product decision — do not start any of them without one.
 
 ## Exact Next Action
 
-1. Read this file in full, including Decision Packet 1 (Packet 2 is resolved, kept for record).
-2. Run `git log --oneline -12` and confirm HEAD is `c6752ce` (or later, if the user or another
+1. Read this file in full. Both Decision Packets are resolved — no packet-selection step needed.
+2. Run `git log --oneline -14` and confirm HEAD is `78a9886` (or later, if the user or another
    session did something since).
-3. If the user is present for further work: present Decision Packet 1 (Concept Merge), get a
-   choice, then implement exactly that. Do NOT start Concept Merge without an explicit choice.
+3. If the user gives new direction: implement exactly that.
 4. If this is another autonomous continuation with no new direction: re-run the repo-wide
    TODO/FIXME/stub/placeholder grep first (in case new code landed) before trusting "no Category A
    work remains" — this file is a point-in-time snapshot, not a live guarantee. If the grep is
-   still empty, do not re-scan the same files again; wait for a decision on Packet 1, or ask what
-   new direction to take. Do not manufacture busywork (renames, formatting, comment cleanup,
+   still empty, do not re-scan the same files again; the three documented out-of-scope items above
+   (transferOwnership, contradicts-governance-resolution, concepts.* authority gap) are NOT
+   actionable without an explicit product decision each — surface them and ask, don't guess or
+   implement unprompted. Do not manufacture busywork (renames, formatting, comment cleanup,
    speculative abstractions) to keep appearing productive.
 
 ## Do Not Touch
@@ -456,8 +523,12 @@ gap is closed.
   only via a new forward migration starting at `0036_*`, never an edit)
 - unrelated WIP listed under Git Status above
 - secrets (never print/cat/dump `.env*` contents)
-- Concept Merge (`ConceptLifecycleService.merge`) — explicitly deferred again this task, do not
-  implement without the user picking an option from Decision Packet 1
+- the `contradicts`-conflict Governance-resolution primitive — P2-E deliberately left this
+  undefined (merge fails closed instead); do not invent one without an explicit product decision
+- `concepts.ts`'s five non-merge operations (rename/split/deprecate/redirect/createConcept/
+  addConceptAlias) — still use `requireAuthenticatedUser()` + raw client `actor`/`actingAs`,
+  a known, documented, out-of-scope gap; do not migrate them to `requireKeRole()` without being
+  asked (P2-E's task scope was explicitly "the merge Server Action" only)
 - the two bounded per-user loops in `cron.ts`'s `stepCarryOver` (~line 154, ~line 667) — inspected
   twice now (V1 general KE sweep context, V2 explicit perf check) and confirmed not worth touching
 
@@ -465,17 +536,20 @@ gap is closed.
 
 ```
 Continue KPSS-OS backend work from docs/handoff/CLAUDE_OVERNIGHT_HANDOFF.md.
-Read that file in full first, including Decision Packet 1 (Concept Merge — still
-open; Packet 2 was resolved by P2-D, kept for historical record only). HEAD should
-be c6752ce (verify with git log). P2-D, P2-D.1, and P2-D.2 are all COMPLETE:
-per-version block authorship + real four-eyes review check is code-complete,
-TEST-validated, and migration 0035 is now APPLIED to both TEST and production
-(immutable — any future schema change starts at 0036_*). A full repo-wide sweep
-(KE + application/actions/repositories outside KE) found zero remaining Category-A
-backend gaps as of this handoff — the only open item is Decision Packet 1 (Concept
-Merge), which needs an explicit product decision before any implementation starts.
-Do not re-implement anything already committed. Do not touch production without
+Read that file in full first — both Decision Packets are RESOLVED (Packet 2 by
+P2-D, Packet 1/Concept Merge by P2-E), kept only for historical record. HEAD
+should be 78a9886 (verify with git log). P2-D, P2-D.1, P2-D.2, and P2-E are all
+COMPLETE: per-version block authorship + real four-eyes review check, migration
+0035 applied to both TEST and production (immutable — any future schema change
+starts at 0036_*), and Concept Merge as one atomic operation (all four reference
+types repointed, contradicts fail-closed, no migration needed). A full repo-wide
+sweep found zero remaining Category-A backend gaps and zero open product
+decisions as of this handoff. Three items remain explicitly out of scope without
+a NEW decision: GovernanceService.transferOwnership, a contradicts-conflict
+Governance-resolution primitive (P2-E deliberately left this undefined), and
+concepts.ts's five non-merge operations' requireKeRole migration. Do not
+re-implement anything already committed. Do not touch production without
 explicit instruction. Do not add a git remote. If the user hasn't given new
-direction, present Decision Packet 1 and ask which option to pursue, rather than
+direction, surface these three items and ask what to work on next, rather than
 guessing or re-scanning files that were already read previously.
 ```
