@@ -1,12 +1,205 @@
 import { randomUUID } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
-import { RfcId, UserId } from "@/domain/knowledge-engine/shared/ids";
-import type { Adr, AuditLogEntry, ExceptionRecord, OverrideRecord, Rfc } from "@/domain/knowledge-engine/shared/entities";
+import { ConceptId, RfcId, UserId } from "@/domain/knowledge-engine/shared/ids";
+import type {
+  Adr,
+  AuditLogEntry,
+  Block,
+  Concept,
+  ExceptionRecord,
+  FactNode,
+  GovernanceEvent,
+  LearningObjective,
+  OverrideRecord,
+  Page,
+  Rfc,
+} from "@/domain/knowledge-engine/shared/entities";
 import type { RfcStage } from "@/domain/knowledge-engine/shared/enums";
 import type { Logger } from "@/lib/knowledge-engine/logger";
 import type { GovernanceRepository } from "@/repositories/knowledge-engine/governance.repository";
+import type { ConceptRepository } from "@/repositories/knowledge-engine/concept.repository";
+import type { FactNodeRepository } from "@/repositories/knowledge-engine/fact-node.repository";
+import type { BlockRepository } from "@/repositories/knowledge-engine/block.repository";
+import type { PageRepository } from "@/repositories/knowledge-engine/page.repository";
+import type { LearningObjectiveRepository } from "@/repositories/knowledge-engine/learning-objective.repository";
+import type { OwnershipTarget } from "@/repositories/knowledge-engine/ownership";
+import { isOk } from "@/domain/knowledge-engine/shared/result";
 import type { GovernanceService } from "../../governance.service";
 import { DrizzleGovernanceService } from "../governance.service";
+
+/** P2-F fake'lerinin ORTAK CAS mantığı — gerçek repository'lerin `transferOwnershipIfCurrent`iyle AYNI davranış. */
+function applyOwnershipTransfer<T extends { unitOwnerId: string; domainOwnerId: string }>(
+  entity: T,
+  target: OwnershipTarget,
+  expectedFromOwnerId: string,
+  toOwnerId: string,
+): T | null {
+  if (target === "unit") {
+    if (entity.unitOwnerId !== expectedFromOwnerId) return null;
+    return { ...entity, unitOwnerId: toOwnerId };
+  }
+  if (target === "domain") {
+    if (entity.domainOwnerId !== expectedFromOwnerId) return null;
+    return { ...entity, domainOwnerId: toOwnerId };
+  }
+  if (entity.unitOwnerId !== expectedFromOwnerId || entity.domainOwnerId !== expectedFromOwnerId) return null;
+  return { ...entity, unitOwnerId: toOwnerId, domainOwnerId: toOwnerId };
+}
+
+class FakeOwnershipConceptRepository implements ConceptRepository {
+  readonly concepts = new Map<string, Concept>();
+  async findById(id: string) {
+    return this.concepts.get(id) ?? null;
+  }
+  async findByCanonicalName(): Promise<Concept | null> {
+    return null;
+  }
+  async listAliases() {
+    return [];
+  }
+  async listLifecycleEvents() {
+    return [];
+  }
+  async resolveRedirect(): Promise<null> {
+    return null;
+  }
+  async insert(): Promise<void> {}
+  async insertAlias(): Promise<void> {}
+  async appendLifecycleEvent(): Promise<void> {}
+  async upsertRedirect(): Promise<void> {}
+  async updateCanonicalNameIfCurrent(): Promise<boolean> {
+    return false;
+  }
+  async updateStatusIfCurrent(): Promise<boolean> {
+    return false;
+  }
+  async transferOwnershipIfCurrent(id: string, target: OwnershipTarget, expected: string, toOwnerId: string) {
+    const c = this.concepts.get(id);
+    if (!c) return false;
+    const updated = applyOwnershipTransfer(c, target, expected, toOwnerId);
+    if (!updated) return false;
+    this.concepts.set(id, updated);
+    return true;
+  }
+}
+
+class FakeOwnershipFactNodeRepository implements FactNodeRepository {
+  readonly nodes = new Map<string, FactNode>();
+  async findById(id: string) {
+    return this.nodes.get(id) ?? null;
+  }
+  async findByConceptId() {
+    return [];
+  }
+  async findVersion(): Promise<null> {
+    return null;
+  }
+  async listVersions() {
+    return [];
+  }
+  async dependentsOf() {
+    return [];
+  }
+  async insert(): Promise<void> {}
+  async insertVersion(): Promise<void> {}
+  async repointConcept(): Promise<void> {}
+  async transferOwnershipIfCurrent(id: string, target: OwnershipTarget, expected: string, toOwnerId: string) {
+    const n = this.nodes.get(id);
+    if (!n) return false;
+    const updated = applyOwnershipTransfer(n, target, expected, toOwnerId);
+    if (!updated) return false;
+    this.nodes.set(id, updated);
+    return true;
+  }
+}
+
+class FakeOwnershipBlockRepository implements BlockRepository {
+  readonly blocks = new Map<string, Block>();
+  async findById(id: string) {
+    return this.blocks.get(id) ?? null;
+  }
+  async updateStatusIfCurrent(): Promise<boolean> {
+    return false;
+  }
+  async findByTypeAndStatus() {
+    return [];
+  }
+  async findBySubjectAndStatus() {
+    return [];
+  }
+  async findVersion(): Promise<null> {
+    return null;
+  }
+  async listLearningObjectives() {
+    return [];
+  }
+  async listConcepts() {
+    return [];
+  }
+  async listFactRefs() {
+    return [];
+  }
+  async insert(): Promise<void> {}
+  async insertVersion(): Promise<void> {}
+  async linkLearningObjective(): Promise<void> {}
+  async linkConcept(): Promise<void> {}
+  async linkFactRef(): Promise<void> {}
+  async repointConcept(): Promise<void> {}
+  async transferOwnershipIfCurrent(id: string, target: OwnershipTarget, expected: string, toOwnerId: string) {
+    const b = this.blocks.get(id);
+    if (!b) return false;
+    const updated = applyOwnershipTransfer(b, target, expected, toOwnerId);
+    if (!updated) return false;
+    this.blocks.set(id, updated);
+    return true;
+  }
+}
+
+class FakeOwnershipPageRepository implements PageRepository {
+  readonly pages = new Map<string, Page>();
+  async findById(id: string) {
+    return this.pages.get(id) ?? null;
+  }
+  async listBlocks() {
+    return [];
+  }
+  async listLearningObjectives() {
+    return [];
+  }
+  async insert(): Promise<void> {}
+  async appendBlock(): Promise<void> {}
+  async linkLearningObjective(): Promise<void> {}
+  async updateStatusIfCurrent(): Promise<boolean> {
+    return false;
+  }
+  async transferOwnershipIfCurrent(id: string, target: OwnershipTarget, expected: string, toOwnerId: string) {
+    const p = this.pages.get(id);
+    if (!p) return false;
+    const updated = applyOwnershipTransfer(p, target, expected, toOwnerId);
+    if (!updated) return false;
+    this.pages.set(id, updated);
+    return true;
+  }
+}
+
+class FakeOwnershipLearningObjectiveRepository implements LearningObjectiveRepository {
+  readonly objectives = new Map<string, LearningObjective>();
+  async findById(id: string) {
+    return this.objectives.get(id) ?? null;
+  }
+  async findByConceptId() {
+    return [];
+  }
+  async repointConcept(): Promise<void> {}
+  async transferOwnershipIfCurrent(id: string, target: OwnershipTarget, expected: string, toOwnerId: string) {
+    const lo = this.objectives.get(id);
+    if (!lo) return false;
+    const updated = applyOwnershipTransfer(lo, target, expected, toOwnerId);
+    if (!updated) return false;
+    this.objectives.set(id, updated);
+    return true;
+  }
+}
 
 /**
  * P2-B — `DrizzleGovernanceService`nin YENİ tamamlanan mantığının (P2-A
@@ -55,10 +248,13 @@ class FakeGovernanceRepository implements GovernanceRepository {
   readonly overrides: OverrideRecord[] = [];
   readonly auditLogs: AuditLogEntry[] = [];
   readonly adrs: Adr[] = [];
+  readonly governanceEvents: GovernanceEvent[] = [];
   /** Her append çağrısının aldığı `tx` handle'ı — aynı transaction'a sarılıp sarılmadığını doğrulamak için. */
   readonly receivedTx: unknown[] = [];
   /** P2-B.1 failure-injection: true iken `appendAuditLog` fırlatır (audit adımının başarısız olduğu senaryo). */
   failAuditAppend = false;
+  /** P2-F failure-injection: true iken `appendGovernanceEvent` fırlatır (event-yazım adımının başarısız olduğu senaryo). */
+  failGovernanceEventAppend = false;
 
   async findRfcById(id: RfcId) {
     return this.rfcs.get(id) ?? null;
@@ -109,12 +305,43 @@ class FakeGovernanceRepository implements GovernanceRepository {
   async findValidationRuleOverridable(valId: string) {
     return this.rules.has(valId) ? this.rules.get(valId)! : null;
   }
+  async appendGovernanceEvent(event: GovernanceEvent, tx?: unknown) {
+    this.receivedTx.push(tx);
+    if (this.failGovernanceEventAppend) {
+      throw new Error("simulated governance_event append failure (P2-F failure-injection)");
+    }
+    this.governanceEvents.push(event);
+  }
+  async listGovernanceEventsByEntityRef(entityRef: string) {
+    return this.governanceEvents.filter((e) => e.entityRef === entityRef);
+  }
 }
 
-function makeService(): { repo: FakeGovernanceRepository; service: GovernanceService } {
+function makeService(): {
+  repo: FakeGovernanceRepository;
+  conceptRepo: FakeOwnershipConceptRepository;
+  factNodeRepo: FakeOwnershipFactNodeRepository;
+  blockRepo: FakeOwnershipBlockRepository;
+  pageRepo: FakeOwnershipPageRepository;
+  learningObjectiveRepo: FakeOwnershipLearningObjectiveRepository;
+  service: GovernanceService;
+} {
   const repo = new FakeGovernanceRepository();
-  const service: GovernanceService = new DrizzleGovernanceService(repo, new NoopLogger());
-  return { repo, service };
+  const conceptRepo = new FakeOwnershipConceptRepository();
+  const factNodeRepo = new FakeOwnershipFactNodeRepository();
+  const blockRepo = new FakeOwnershipBlockRepository();
+  const pageRepo = new FakeOwnershipPageRepository();
+  const learningObjectiveRepo = new FakeOwnershipLearningObjectiveRepository();
+  const service: GovernanceService = new DrizzleGovernanceService(
+    repo,
+    conceptRepo,
+    factNodeRepo,
+    blockRepo,
+    pageRepo,
+    learningObjectiveRepo,
+    new NoopLogger(),
+  );
+  return { repo, conceptRepo, factNodeRepo, blockRepo, pageRepo, learningObjectiveRepo, service };
 }
 
 describe("DrizzleGovernanceService (P2-B, saf birim — DB yok)", () => {
@@ -306,12 +533,182 @@ describe("DrizzleGovernanceService (P2-B, saf birim — DB yok)", () => {
     });
   });
 
-  describe("transferOwnership (P2-B'de kasıtlı olarak hâlâ blocked)", () => {
-    it("her zaman throw eder — entityRef routing + haleftiyet uyumsuzluğu çözülmeden fake bir başarı ÜRETİLMEZ", async () => {
+  describe("transferOwnership (P2-F)", () => {
+    function makeConcept(overrides: Partial<Concept> = {}): Concept {
+      return {
+        id: ConceptId(randomUUID()),
+        unitOwnerId: UserId(randomUUID()),
+        domainOwnerId: UserId(randomUUID()),
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        canonicalName: "Test Kavram",
+        shortDefinition: "Test.",
+        subject: "matematik",
+        lifecycleStatus: "draft",
+        ...overrides,
+      };
+    }
+
+    it("unit devri: fromOwnerId yalnızca unitOwnerId ile eşleşir -> yalnızca unit güncellenir, domain DEĞİŞMEZ", async () => {
+      const { conceptRepo, service } = makeService();
+      const fromOwnerId = UserId(randomUUID());
+      const domainOwnerId = UserId(randomUUID());
+      const toOwnerId = UserId(randomUUID());
+      const c = makeConcept({ unitOwnerId: fromOwnerId, domainOwnerId });
+      conceptRepo.concepts.set(c.id, c);
+
+      const result = await service.transferOwnership(`concept:${c.id}`, fromOwnerId, toOwnerId, UserId(randomUUID()), "governance_board");
+      expect(isOk(result)).toBe(true);
+      const updated = conceptRepo.concepts.get(c.id);
+      expect(updated?.unitOwnerId).toBe(toOwnerId);
+      expect(updated?.domainOwnerId).toBe(domainOwnerId);
+    });
+
+    it("domain devri: fromOwnerId yalnızca domainOwnerId ile eşleşir -> yalnızca domain güncellenir, unit DEĞİŞMEZ", async () => {
+      const { conceptRepo, service } = makeService();
+      const unitOwnerId = UserId(randomUUID());
+      const fromOwnerId = UserId(randomUUID());
+      const toOwnerId = UserId(randomUUID());
+      const c = makeConcept({ unitOwnerId, domainOwnerId: fromOwnerId });
+      conceptRepo.concepts.set(c.id, c);
+
+      const result = await service.transferOwnership(`concept:${c.id}`, fromOwnerId, toOwnerId, UserId(randomUUID()), "governance_board");
+      expect(isOk(result)).toBe(true);
+      const updated = conceptRepo.concepts.get(c.id);
+      expect(updated?.domainOwnerId).toBe(toOwnerId);
+      expect(updated?.unitOwnerId).toBe(unitOwnerId);
+    });
+
+    it("both devri: fromOwnerId HEM unit HEM domain ile eşleşir -> ikisi de güncellenir", async () => {
+      const { conceptRepo, service } = makeService();
+      const fromOwnerId = UserId(randomUUID());
+      const toOwnerId = UserId(randomUUID());
+      const c = makeConcept({ unitOwnerId: fromOwnerId, domainOwnerId: fromOwnerId });
+      conceptRepo.concepts.set(c.id, c);
+
+      const result = await service.transferOwnership(`concept:${c.id}`, fromOwnerId, toOwnerId, UserId(randomUUID()), "governance_board");
+      expect(isOk(result)).toBe(true);
+      const updated = conceptRepo.concepts.get(c.id);
+      expect(updated?.unitOwnerId).toBe(toOwnerId);
+      expect(updated?.domainOwnerId).toBe(toOwnerId);
+    });
+
+    it("same_owner: fromOwnerId === toOwnerId -> err(same_owner), FAIL-CLOSED, hiçbir okuma/yazma yapılmaz", async () => {
+      const { conceptRepo, service } = makeService();
+      const owner = UserId(randomUUID());
+      const c = makeConcept({ unitOwnerId: owner, domainOwnerId: owner });
+      conceptRepo.concepts.set(c.id, c);
+
+      const result = await service.transferOwnership(`concept:${c.id}`, owner, owner, UserId(randomUUID()), "governance_board");
+      expect(result).toEqual({ ok: false, error: { reason: "same_owner" } });
+      expect(conceptRepo.concepts.get(c.id)).toEqual(c);
+    });
+
+    it("owner_mismatch: fromOwnerId ne unit ne domain sahibiyle eşleşir -> err(owner_mismatch), entity DEĞİŞMEZ", async () => {
+      const { conceptRepo, service } = makeService();
+      const c = makeConcept();
+      conceptRepo.concepts.set(c.id, c);
+
+      const result = await service.transferOwnership(
+        `concept:${c.id}`,
+        UserId(randomUUID()),
+        UserId(randomUUID()),
+        UserId(randomUUID()),
+        "governance_board",
+      );
+      expect(result).toEqual({ ok: false, error: { reason: "owner_mismatch" } });
+      expect(conceptRepo.concepts.get(c.id)).toEqual(c);
+    });
+
+    it("unsupported_entity: tanınmayan/geçersiz entityRef -> err(unsupported_entity), asla ham hata sızmaz", async () => {
       const { service } = makeService();
-      await expect(
-        service.transferOwnership("block:x", UserId(randomUUID()), UserId(randomUUID()), "governance_board"),
-      ).rejects.toThrow(/IMPLEMENTATION BLOCKED/);
+      const result = await service.transferOwnership(
+        "not-a-valid-ref",
+        UserId(randomUUID()),
+        UserId(randomUUID()),
+        UserId(randomUUID()),
+        "governance_board",
+      );
+      expect(result).toEqual({ ok: false, error: { reason: "unsupported_entity" } });
+    });
+
+    it("not_found: entity bulunamadı -> err(not_found)", async () => {
+      const { service } = makeService();
+      const result = await service.transferOwnership(
+        `concept:${randomUUID()}`,
+        UserId(randomUUID()),
+        UserId(randomUUID()),
+        UserId(randomUUID()),
+        "governance_board",
+      );
+      expect(result).toEqual({ ok: false, error: { reason: "not_found" } });
+    });
+
+    it("stale_state: okuma ile CAS yazımı arasına giren eşzamanlı bir yazıcı err(stale_state) ile reddedilir, entity kazananın değeriyle KALIR (üzerine yazılmaz)", async () => {
+      const { conceptRepo, service } = makeService();
+      const fromOwnerId = UserId(randomUUID());
+      const toOwnerId = UserId(randomUUID());
+      const winnerOwnerId = UserId(randomUUID());
+      const c = makeConcept({ unitOwnerId: fromOwnerId, domainOwnerId: fromOwnerId });
+      conceptRepo.concepts.set(c.id, c);
+
+      const originalFindById = conceptRepo.findById.bind(conceptRepo);
+      conceptRepo.findById = async (id: string) => {
+        const snapshot = await originalFindById(id);
+        if (snapshot) conceptRepo.concepts.set(id, { ...snapshot, unitOwnerId: winnerOwnerId, domainOwnerId: winnerOwnerId });
+        return snapshot;
+      };
+
+      const result = await service.transferOwnership(`concept:${c.id}`, fromOwnerId, toOwnerId, UserId(randomUUID()), "governance_board");
+      expect(result).toEqual({ ok: false, error: { reason: "stale_state" } });
+      const updated = conceptRepo.concepts.get(c.id);
+      expect(updated?.unitOwnerId).toBe(winnerOwnerId);
+      expect(updated?.domainOwnerId).toBe(winnerOwnerId);
+    });
+
+    it("kalıcı audit: başarılı devirde TAM OLARAK bir governance_event kaydı, doğru payload/aktör ile yazılır (P2-F)", async () => {
+      const { repo, conceptRepo, service } = makeService();
+      const fromOwnerId = UserId(randomUUID());
+      const toOwnerId = UserId(randomUUID());
+      const actorId = UserId(randomUUID());
+      const c = makeConcept({ unitOwnerId: fromOwnerId, domainOwnerId: fromOwnerId });
+      conceptRepo.concepts.set(c.id, c);
+      const entityRef = `concept:${c.id}`;
+
+      const result = await service.transferOwnership(entityRef, fromOwnerId, toOwnerId, actorId, "governance_board");
+      expect(isOk(result)).toBe(true);
+      expect(repo.governanceEvents).toHaveLength(1);
+      const event = repo.governanceEvents[0]!;
+      expect(event.eventType).toBe("transfer_ownership");
+      expect(event.entityRef).toBe(entityRef);
+      expect(event.actorUserId).toBe(actorId);
+      expect(event.actorRole).toBe("governance_board");
+      expect(event.payload).toEqual({ fromOwnerId, toOwnerId, ownershipTarget: "both" });
+    });
+
+    it("tipli red durumlarında (same_owner/owner_mismatch/not_found/unsupported_entity/stale_state) HİÇBİR governance_event yazılmaz", async () => {
+      const { repo, conceptRepo, service } = makeService();
+      const owner = UserId(randomUUID());
+      const c = makeConcept({ unitOwnerId: owner, domainOwnerId: owner });
+      conceptRepo.concepts.set(c.id, c);
+
+      await service.transferOwnership(`concept:${c.id}`, owner, owner, UserId(randomUUID()), "governance_board");
+      await service.transferOwnership(`concept:${c.id}`, UserId(randomUUID()), UserId(randomUUID()), UserId(randomUUID()), "governance_board");
+      await service.transferOwnership(`concept:${randomUUID()}`, UserId(randomUUID()), UserId(randomUUID()), UserId(randomUUID()), "governance_board");
+      await service.transferOwnership("not-a-valid-ref", UserId(randomUUID()), UserId(randomUUID()), UserId(randomUUID()), "governance_board");
+
+      expect(repo.governanceEvents).toHaveLength(0);
+    });
+
+    it("ORKESTRASYON: CAS güncellemesi + governance_event AYNI transaction handle'ı alır (P2-F, grantException/grantOverride ile aynı ilke)", async () => {
+      const { repo, conceptRepo, service } = makeService();
+      const fromOwnerId = UserId(randomUUID());
+      const toOwnerId = UserId(randomUUID());
+      const c = makeConcept({ unitOwnerId: fromOwnerId, domainOwnerId: fromOwnerId });
+      conceptRepo.concepts.set(c.id, c);
+
+      await service.transferOwnership(`concept:${c.id}`, fromOwnerId, toOwnerId, UserId(randomUUID()), "governance_board");
+      expect(repo.receivedTx).toHaveLength(1);
     });
   });
 });

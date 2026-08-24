@@ -23,8 +23,28 @@ import type { BlockRepository } from "@/repositories/knowledge-engine/block.repo
 import type { GlossaryRepository } from "@/repositories/knowledge-engine/glossary.repository";
 import type { LearningObjectiveRepository } from "@/repositories/knowledge-engine/learning-objective.repository";
 import type { EdgeRepository } from "@/repositories/knowledge-engine/edge.repository";
+import type { OwnershipTarget } from "@/repositories/knowledge-engine/ownership";
 import { isErr, isOk } from "@/domain/knowledge-engine/shared/result";
 import { DrizzleConceptLifecycleService } from "../concept.service";
+
+/** P2-F fake'lerinin ORTAK CAS mantığı — gerçek repository'lerin `transferOwnershipIfCurrent`iyle AYNI davranış. */
+function applyOwnershipTransfer<T extends { unitOwnerId: string; domainOwnerId: string }>(
+  entity: T,
+  target: OwnershipTarget,
+  expectedFromOwnerId: string,
+  toOwnerId: string,
+): T | null {
+  if (target === "unit") {
+    if (entity.unitOwnerId !== expectedFromOwnerId) return null;
+    return { ...entity, unitOwnerId: toOwnerId };
+  }
+  if (target === "domain") {
+    if (entity.domainOwnerId !== expectedFromOwnerId) return null;
+    return { ...entity, domainOwnerId: toOwnerId };
+  }
+  if (entity.unitOwnerId !== expectedFromOwnerId || entity.domainOwnerId !== expectedFromOwnerId) return null;
+  return { ...entity, unitOwnerId: toOwnerId, domainOwnerId: toOwnerId };
+}
 
 /**
  * P2-E — `DrizzleConceptLifecycleService.merge`in saf birim testleri.
@@ -100,6 +120,14 @@ class FakeConceptRepository implements ConceptRepository {
     this.concepts.set(id, { ...c, lifecycleStatus: newStatus });
     return true;
   }
+  async transferOwnershipIfCurrent(id: ConceptId, target: OwnershipTarget, expectedFromOwnerId: string, toOwnerId: string) {
+    const c = this.concepts.get(id);
+    if (!c) return false;
+    const updated = applyOwnershipTransfer(c, target, expectedFromOwnerId, toOwnerId);
+    if (!updated) return false;
+    this.concepts.set(id, updated);
+    return true;
+  }
 }
 
 class FakeFactNodeRepository implements FactNodeRepository {
@@ -130,6 +158,14 @@ class FakeFactNodeRepository implements FactNodeRepository {
     for (const [id, node] of this.nodes) {
       if (node.conceptId === losingConceptId) this.nodes.set(id, { ...node, conceptId: winningConceptId });
     }
+  }
+  async transferOwnershipIfCurrent(id: FactNodeId, target: OwnershipTarget, expectedFromOwnerId: string, toOwnerId: string) {
+    const n = this.nodes.get(id);
+    if (!n) return false;
+    const updated = applyOwnershipTransfer(n, target, expectedFromOwnerId, toOwnerId);
+    if (!updated) return false;
+    this.nodes.set(id, updated);
+    return true;
   }
 }
 
@@ -190,6 +226,9 @@ class FakeBlockRepository implements BlockRepository {
       // winnerAlreadyHas === true ⇒ dedup: kaybedenin satırı silinir, kazananınki zaten var, mükerrer YOK.
     }
   }
+  async transferOwnershipIfCurrent(): Promise<boolean> {
+    return true;
+  }
 }
 
 class FakeGlossaryRepository implements GlossaryRepository {
@@ -217,6 +256,9 @@ class FakeLearningObjectiveRepository implements LearningObjectiveRepository {
   readonly objectives = new Map<string, LearningObjective>();
   repointCalls: { losing: ConceptId; winning: ConceptId }[] = [];
 
+  async findById(id: string) {
+    return this.objectives.get(id) ?? null;
+  }
   async findByConceptId(conceptId: ConceptId) {
     return [...this.objectives.values()].filter((lo) => lo.conceptId === conceptId);
   }
@@ -225,6 +267,14 @@ class FakeLearningObjectiveRepository implements LearningObjectiveRepository {
     for (const [id, lo] of this.objectives) {
       if (lo.conceptId === losingConceptId) this.objectives.set(id, { ...lo, conceptId: winningConceptId });
     }
+  }
+  async transferOwnershipIfCurrent(id: string, target: OwnershipTarget, expectedFromOwnerId: string, toOwnerId: string) {
+    const lo = this.objectives.get(id);
+    if (!lo) return false;
+    const updated = applyOwnershipTransfer(lo, target, expectedFromOwnerId, toOwnerId);
+    if (!updated) return false;
+    this.objectives.set(id, updated);
+    return true;
   }
 }
 

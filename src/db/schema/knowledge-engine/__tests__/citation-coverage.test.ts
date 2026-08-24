@@ -83,13 +83,15 @@ const KNOWN_UNCITED_JUNCTION_TABLES = new Set([
 describe("Knowledge Engine şema — frozen kaynak atıf kapsaması (Architecture §18.4)", () => {
   const declarations = scanTableCitations();
 
-  it("30 tablo tanımının tamamı taranır (drift kontrolü — yeni tablo eklenirse bu sayı değişir)", () => {
-    expect(declarations.length).toBe(30);
+  it("31 tablo tanımının tamamı taranır (drift kontrolü — yeni tablo eklenirse bu sayı değişir)", () => {
+    // P2-F (migration 0036) — `governance_event` eklendi (30 -> 31), kendi
+    // yorumunda Governance §8.2'ye atıf yapar (bkz. aşağıdaki cited sayısı).
+    expect(declarations.length).toBe(31);
   });
 
-  it("25/30 tablo, doğrudan üstündeki yorumda bir frozen kaynağa (§) atıf yapar", () => {
+  it("26/31 tablo, doğrudan üstündeki yorumda bir frozen kaynağa (§) atıf yapar", () => {
     const cited = declarations.filter((d) => d.hasCitation);
-    expect(cited.length).toBe(25);
+    expect(cited.length).toBe(26);
   });
 
   it("YALNIZCA bilinen 5 junction tablosu atıfsızdır — yeni/beklenmedik bir atıfsız tablo YOKTUR", () => {

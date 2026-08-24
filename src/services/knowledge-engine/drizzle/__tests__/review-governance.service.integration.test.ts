@@ -259,11 +259,9 @@ describe("DrizzleGovernanceService", () => {
     ).rejects.toThrow(/non-overridable/);
   });
 
-  it("transferOwnership: KASITLI OLARAK hâlâ IMPLEMENTATION BLOCKED (P2-B — entityRef routing + haleftiyet uyumsuzluğu)", async () => {
-    await expect(
-      wiring.services.governanceService.transferOwnership("block:x", UserId(randomUUID()), UserId(randomUUID()), "governance_board"),
-    ).rejects.toThrow(/IMPLEMENTATION BLOCKED/);
-  });
+  // `transferOwnership` P2-F'te implement edildi — kapsamlı testleri
+  // (unit/domain/both devir, tüm ret tipleri, atomik rollback, eşzamanlılık)
+  // ayrı bir dosyadadır: `governance-ownership.service.integration.test.ts`.
 
   it("recordAuditLog: rule_ref FK ile ilişkilendirilir", async () => {
     if (!dbAvailable) return skipMessage("GovernanceService.recordAuditLog");

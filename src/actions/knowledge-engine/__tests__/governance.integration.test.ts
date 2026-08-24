@@ -2,8 +2,24 @@ import { randomUUID } from "node:crypto";
 import { eq, inArray } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/db/client";
-import { adr, auditLog, exceptionRecord, overrideRecord, rfc, validationRule } from "@/db/schema";
+import {
+  adr,
+  auditLog,
+  block,
+  concept,
+  exceptionRecord,
+  factNode,
+  governanceEvent,
+  learningObjective,
+  overrideRecord,
+  page,
+  rfc,
+  validationRule,
+} from "@/db/schema";
+import { UserId } from "@/domain/knowledge-engine/shared/ids";
+import { isOk } from "@/domain/knowledge-engine/shared/result";
 import { createTestValidationRule, keDbAvailable, skipMessage } from "@/repositories/knowledge-engine/drizzle/__tests__/ke-test-db";
+import { keServices } from "../wiring";
 import {
   advanceRfcStageCore,
   determineReleaseTypeCore,
@@ -30,6 +46,16 @@ describe("actions/knowledge-engine/governance (Architecture §7 'governance.*')"
   // kullanılmayan, `registry-data.ts` ile doğrulanmış boş aralık) yaratır
   // ve child (audit_log) önce, parent (validation_rule) sonra siler.
   const createdValidationRuleIds: string[] = [];
+  // P2-F — sahiplik devri fixture'ları (beş sahiplenilen agregat + kalıcı
+  // governance_event). `learningObjective`/`factNode` kendi `concept_id`
+  // FK'sı için AYRICA bir concept fixture'ı gerektirir; bu concept'ler de
+  // `createdConceptIds`e eklenir (parent, child'lardan SONRA silinir).
+  const createdConceptIds: string[] = [];
+  const createdFactNodeIds: string[] = [];
+  const createdBlockIds: string[] = [];
+  const createdPageIds: string[] = [];
+  const createdLearningObjectiveIds: string[] = [];
+  const createdEntityRefs: string[] = [];
 
   /** Benzersiz, kapsamlı bir `VAL-9xxx` fixture'ı DB sınırında rezerve eder ve izler (P2-B.2 — `createTestValidationRule`). */
   async function createFixtureRule(overridable: boolean): Promise<string> {
@@ -38,12 +64,128 @@ describe("actions/knowledge-engine/governance (Architecture §7 'governance.*')"
     return valId;
   }
 
+  interface OwnedFixture {
+    readonly entityRef: string;
+    readonly unitOwnerId: string;
+    readonly domainOwnerId: string;
+  }
+
+  async function createFixtureConcept(overrides: { unitOwnerId?: string; domainOwnerId?: string } = {}): Promise<OwnedFixture> {
+    const unitOwnerId = overrides.unitOwnerId ?? randomUUID();
+    const domainOwnerId = overrides.domainOwnerId ?? randomUUID();
+    const [row] = await db
+      .insert(concept)
+      .values({
+        unitOwnerId,
+        domainOwnerId,
+        canonicalName: `Test Kavram ${randomUUID()}`,
+        shortDefinition: "Test.",
+        subject: "matematik",
+        lifecycleStatus: "draft",
+      })
+      .returning({ id: concept.id });
+    createdConceptIds.push(row!.id);
+    return { entityRef: `concept:${row!.id}`, unitOwnerId, domainOwnerId };
+  }
+
+  async function createFixtureFactNode(overrides: { unitOwnerId?: string; domainOwnerId?: string } = {}): Promise<OwnedFixture> {
+    const parentConcept = await createFixtureConcept();
+    const unitOwnerId = overrides.unitOwnerId ?? randomUUID();
+    const domainOwnerId = overrides.domainOwnerId ?? randomUUID();
+    const [row] = await db
+      .insert(factNode)
+      .values({
+        unitOwnerId,
+        domainOwnerId,
+        conceptId: parentConcept.entityRef.split(":")[1]!,
+        volatilityTier: "stable",
+        latestPublishedVersion: null,
+      })
+      .returning({ id: factNode.id });
+    createdFactNodeIds.push(row!.id);
+    return { entityRef: `fact_node:${row!.id}`, unitOwnerId, domainOwnerId };
+  }
+
+  async function createFixtureBlock(overrides: { unitOwnerId?: string; domainOwnerId?: string } = {}): Promise<OwnedFixture> {
+    const unitOwnerId = overrides.unitOwnerId ?? randomUUID();
+    const domainOwnerId = overrides.domainOwnerId ?? randomUUID();
+    const created = await keServices.blockService.create(
+      {
+        type: "definition",
+        plane: "knowledge",
+        subject: "matematik",
+        status: "draft",
+        scope: "KPSS/tr-TR",
+        supportsRef: null,
+        unitOwnerId: UserId(unitOwnerId),
+        domainOwnerId: UserId(domainOwnerId),
+      },
+      "author",
+    );
+    if (!isOk(created)) throw new Error("createFixtureBlock: beklenmeyen ret");
+    createdBlockIds.push(created.value.id);
+    return { entityRef: `block:${created.value.id}`, unitOwnerId, domainOwnerId };
+  }
+
+  async function createFixturePage(overrides: { unitOwnerId?: string; domainOwnerId?: string } = {}): Promise<OwnedFixture> {
+    const unitOwnerId = overrides.unitOwnerId ?? randomUUID();
+    const domainOwnerId = overrides.domainOwnerId ?? randomUUID();
+    const created = await keServices.pageService.compose(
+      { scope: "KPSS/tr-TR", unitOwnerId: UserId(unitOwnerId), domainOwnerId: UserId(domainOwnerId) },
+      "author",
+    );
+    createdPageIds.push(created.id);
+    return { entityRef: `page:${created.id}`, unitOwnerId, domainOwnerId };
+  }
+
+  async function createFixtureLearningObjective(overrides: { unitOwnerId?: string; domainOwnerId?: string } = {}): Promise<OwnedFixture> {
+    const parentConcept = await createFixtureConcept();
+    const unitOwnerId = overrides.unitOwnerId ?? randomUUID();
+    const domainOwnerId = overrides.domainOwnerId ?? randomUUID();
+    const [row] = await db
+      .insert(learningObjective)
+      .values({
+        unitOwnerId,
+        domainOwnerId,
+        conceptId: parentConcept.entityRef.split(":")[1]!,
+        actionVerb: "açıklar",
+        criterion: "test kriteri",
+      })
+      .returning({ id: learningObjective.id });
+    createdLearningObjectiveIds.push(row!.id);
+    return { entityRef: `learning_objective:${row!.id}`, unitOwnerId, domainOwnerId };
+  }
+
   beforeEach(async () => {
     dbAvailable = await keDbAvailable();
   });
 
   afterEach(async () => {
     if (!dbAvailable) return;
+    if (createdEntityRefs.length > 0) {
+      await db.delete(governanceEvent).where(inArray(governanceEvent.entityRef, createdEntityRefs));
+      createdEntityRefs.length = 0;
+    }
+    if (createdLearningObjectiveIds.length > 0) {
+      await db.delete(learningObjective).where(inArray(learningObjective.id, createdLearningObjectiveIds));
+      createdLearningObjectiveIds.length = 0;
+    }
+    if (createdFactNodeIds.length > 0) {
+      await db.delete(factNode).where(inArray(factNode.id, createdFactNodeIds));
+      createdFactNodeIds.length = 0;
+    }
+    if (createdBlockIds.length > 0) {
+      await db.delete(block).where(inArray(block.id, createdBlockIds));
+      createdBlockIds.length = 0;
+    }
+    if (createdPageIds.length > 0) {
+      await db.delete(page).where(inArray(page.id, createdPageIds));
+      createdPageIds.length = 0;
+    }
+    if (createdConceptIds.length > 0) {
+      await db.delete(concept).where(inArray(concept.id, createdConceptIds));
+      createdConceptIds.length = 0;
+    }
     if (createdAdrIds.length > 0) {
       await db.delete(adr).where(inArray(adr.id, createdAdrIds));
       createdAdrIds.length = 0;
@@ -241,15 +383,249 @@ describe("actions/knowledge-engine/governance (Architecture §7 'governance.*')"
     ).rejects.toThrow(/non-overridable/);
   });
 
-  it("transferOwnership: KASITLI OLARAK hâlâ IMPLEMENTATION BLOCKED (P2-B — entityRef routing + jenerik/haleftiyet uyumsuzluğu, gizlenmez)", async () => {
-    await expect(
-      transferOwnershipCore({
-        entityRef: "concept:x",
+  describe("transferOwnership (P2-F — gerçek DB)", () => {
+    const ownedFixtureCreators: ReadonlyArray<
+      readonly [string, (overrides: { unitOwnerId?: string; domainOwnerId?: string }) => Promise<OwnedFixture>]
+    > = [
+      ["concept", createFixtureConcept],
+      ["fact_node", createFixtureFactNode],
+      ["block", createFixtureBlock],
+      ["page", createFixturePage],
+      ["learning_objective", createFixtureLearningObjective],
+    ];
+
+    it.each(ownedFixtureCreators)("%s: both devri (fromOwnerId hem unit hem domain) gerçek DB'de kalıcı olur + governance_event yazılır", async (_label, createFixture) => {
+      if (!dbAvailable) return skipMessage("transferOwnership — DB yok");
+      const fromOwnerId = randomUUID();
+      const fixture = await createFixture({ unitOwnerId: fromOwnerId, domainOwnerId: fromOwnerId });
+      createdEntityRefs.push(fixture.entityRef);
+      const toOwnerId = randomUUID();
+      const actorId = randomUUID();
+
+      const result = await transferOwnershipCore({
+        entityRef: fixture.entityRef,
+        fromOwnerId,
+        toOwnerId,
+        actorId,
+        actingAs: "governance_board",
+      });
+      expect(result.ok).toBe(true);
+
+      const [table, id] = fixture.entityRef.split(":");
+      const rows =
+        table === "concept"
+          ? await db.select({ u: concept.unitOwnerId, d: concept.domainOwnerId }).from(concept).where(eq(concept.id, id!))
+          : table === "fact_node"
+            ? await db.select({ u: factNode.unitOwnerId, d: factNode.domainOwnerId }).from(factNode).where(eq(factNode.id, id!))
+            : table === "block"
+              ? await db.select({ u: block.unitOwnerId, d: block.domainOwnerId }).from(block).where(eq(block.id, id!))
+              : table === "page"
+                ? await db.select({ u: page.unitOwnerId, d: page.domainOwnerId }).from(page).where(eq(page.id, id!))
+                : await db
+                    .select({ u: learningObjective.unitOwnerId, d: learningObjective.domainOwnerId })
+                    .from(learningObjective)
+                    .where(eq(learningObjective.id, id!));
+      expect(rows[0]?.u).toBe(toOwnerId);
+      expect(rows[0]?.d).toBe(toOwnerId);
+
+      const events = await db.select().from(governanceEvent).where(eq(governanceEvent.entityRef, fixture.entityRef));
+      expect(events).toHaveLength(1);
+      expect(events[0]?.eventType).toBe("transfer_ownership");
+      expect(events[0]?.actorUserId).toBe(actorId);
+      expect(events[0]?.actorRole).toBe("governance_board");
+      expect(events[0]?.payload).toEqual({ fromOwnerId, toOwnerId, ownershipTarget: "both" });
+    });
+
+    it("unit devri: fromOwnerId yalnızca unitOwnerId ile eşleşir -> yalnızca unit_owner_id güncellenir (gerçek DB)", async () => {
+      if (!dbAvailable) return skipMessage("transferOwnership unit — DB yok");
+      const fromOwnerId = randomUUID();
+      const fixture = await createFixtureConcept({ unitOwnerId: fromOwnerId });
+      createdEntityRefs.push(fixture.entityRef);
+      const toOwnerId = randomUUID();
+
+      const result = await transferOwnershipCore({
+        entityRef: fixture.entityRef,
+        fromOwnerId,
+        toOwnerId,
+        actorId: randomUUID(),
+        actingAs: "governance_board",
+      });
+      expect(result.ok).toBe(true);
+
+      const id = fixture.entityRef.split(":")[1]!;
+      const rows = await db.select({ u: concept.unitOwnerId, d: concept.domainOwnerId }).from(concept).where(eq(concept.id, id));
+      expect(rows[0]?.u).toBe(toOwnerId);
+      expect(rows[0]?.d).toBe(fixture.domainOwnerId);
+    });
+
+    it("domain devri: fromOwnerId yalnızca domainOwnerId ile eşleşir -> yalnızca domain_owner_id güncellenir (gerçek DB)", async () => {
+      if (!dbAvailable) return skipMessage("transferOwnership domain — DB yok");
+      const fromOwnerId = randomUUID();
+      const fixture = await createFixtureConcept({ domainOwnerId: fromOwnerId });
+      createdEntityRefs.push(fixture.entityRef);
+      const toOwnerId = randomUUID();
+
+      const result = await transferOwnershipCore({
+        entityRef: fixture.entityRef,
+        fromOwnerId,
+        toOwnerId,
+        actorId: randomUUID(),
+        actingAs: "governance_board",
+      });
+      expect(result.ok).toBe(true);
+
+      const id = fixture.entityRef.split(":")[1]!;
+      const rows = await db.select({ u: concept.unitOwnerId, d: concept.domainOwnerId }).from(concept).where(eq(concept.id, id));
+      expect(rows[0]?.d).toBe(toOwnerId);
+      expect(rows[0]?.u).toBe(fixture.unitOwnerId);
+    });
+
+    it("same_owner: fromOwnerId === toOwnerId -> err(same_owner), entity DEĞİŞMEZ, event YAZILMAZ", async () => {
+      if (!dbAvailable) return skipMessage("transferOwnership same_owner — DB yok");
+      const owner = randomUUID();
+      const fixture = await createFixtureConcept({ unitOwnerId: owner, domainOwnerId: owner });
+      createdEntityRefs.push(fixture.entityRef);
+
+      const result = await transferOwnershipCore({
+        entityRef: fixture.entityRef,
+        fromOwnerId: owner,
+        toOwnerId: owner,
+        actorId: randomUUID(),
+        actingAs: "governance_board",
+      });
+      expect(result).toEqual({ ok: false, error: { reason: "same_owner" } });
+
+      const events = await db.select().from(governanceEvent).where(eq(governanceEvent.entityRef, fixture.entityRef));
+      expect(events).toHaveLength(0);
+    });
+
+    it("owner_mismatch: fromOwnerId ne unit ne domain sahibiyle eşleşir -> err(owner_mismatch), entity DEĞİŞMEZ, event YAZILMAZ", async () => {
+      if (!dbAvailable) return skipMessage("transferOwnership owner_mismatch — DB yok");
+      const fixture = await createFixtureConcept();
+      createdEntityRefs.push(fixture.entityRef);
+
+      const result = await transferOwnershipCore({
+        entityRef: fixture.entityRef,
         fromOwnerId: randomUUID(),
         toOwnerId: randomUUID(),
-        actingAs: "domain_owner",
-      }),
-    ).rejects.toThrow(/IMPLEMENTATION BLOCKED/);
+        actorId: randomUUID(),
+        actingAs: "governance_board",
+      });
+      expect(result).toEqual({ ok: false, error: { reason: "owner_mismatch" } });
+
+      const id = fixture.entityRef.split(":")[1]!;
+      const rows = await db.select({ u: concept.unitOwnerId, d: concept.domainOwnerId }).from(concept).where(eq(concept.id, id));
+      expect(rows[0]?.u).toBe(fixture.unitOwnerId);
+      expect(rows[0]?.d).toBe(fixture.domainOwnerId);
+      const events = await db.select().from(governanceEvent).where(eq(governanceEvent.entityRef, fixture.entityRef));
+      expect(events).toHaveLength(0);
+    });
+
+    it("unsupported_entity: tanınmayan tablo -> err(unsupported_entity), asla ham hata sızmaz", async () => {
+      if (!dbAvailable) return skipMessage("transferOwnership unsupported_entity — DB yok");
+      const result = await transferOwnershipCore({
+        entityRef: "not-a-valid-ref",
+        fromOwnerId: randomUUID(),
+        toOwnerId: randomUUID(),
+        actorId: randomUUID(),
+        actingAs: "governance_board",
+      });
+      expect(result).toEqual({ ok: false, error: { reason: "unsupported_entity" } });
+    });
+
+    it("not_found: entity DB'de yok -> err(not_found)", async () => {
+      if (!dbAvailable) return skipMessage("transferOwnership not_found — DB yok");
+      const result = await transferOwnershipCore({
+        entityRef: `concept:${randomUUID()}`,
+        fromOwnerId: randomUUID(),
+        toOwnerId: randomUUID(),
+        actorId: randomUUID(),
+        actingAs: "governance_board",
+      });
+      expect(result).toEqual({ ok: false, error: { reason: "not_found" } });
+    });
+
+    it("atomik rollback: governance_event yazımı BAŞARISIZ olursa CAS sahiplik güncellemesi de GERİ ALINIR (gerçek Postgres ROLLBACK, deterministik DB-seviyesi hata)", async () => {
+      if (!dbAvailable) return skipMessage("transferOwnership rollback — DB yok");
+      const fromOwnerId = randomUUID();
+      const fixture = await createFixtureConcept({ unitOwnerId: fromOwnerId, domainOwnerId: fromOwnerId });
+      createdEntityRefs.push(fixture.entityRef);
+      const toOwnerId = randomUUID();
+
+      // Kasıtlı ihlal: `actorId` geçerli bir UUID DEĞİL (`UserId` brand'i
+      // yalnızca boş-olmama denetler, format denetlemez — bkz. `ids.ts`).
+      // CAS sahiplik güncellemesi (unit/domain_owner_id — GEÇERLİ UUID'ler)
+      // BAŞARIYLA uygulanır, ama `governance_event.actor_user_id uuid`
+      // kolonu bu değeri KABUL ETMEZ — INSERT gerçek bir Postgres hatasıyla
+      // BAŞARISIZ olur, `db.transaction()` TÜM işlemi (CAS dahil) rollback
+      // eder. Zod doğrulaması bu senaryoyu Core sınırında YAKALARDI, bu
+      // yüzden servis DOĞRUDAN çağrılır (bu, TEST'e özgü bir kısayoldur —
+      // gerçek trafik her zaman Zod'dan geçer).
+      await expect(
+        keServices.governanceService.transferOwnership(
+          fixture.entityRef,
+          UserId(fromOwnerId),
+          UserId(toOwnerId),
+          UserId("not-a-valid-actor-uuid"),
+          "governance_board",
+        ),
+      ).rejects.toThrow();
+
+      const id = fixture.entityRef.split(":")[1]!;
+      const rows = await db.select({ u: concept.unitOwnerId, d: concept.domainOwnerId }).from(concept).where(eq(concept.id, id));
+      expect(rows[0]?.u).toBe(fromOwnerId);
+      expect(rows[0]?.d).toBe(fromOwnerId);
+      const events = await db.select().from(governanceEvent).where(eq(governanceEvent.entityRef, fixture.entityRef));
+      expect(events).toHaveLength(0);
+    });
+
+    it("eşzamanlılık (gerçek DB): aynı entity/fromOwner, iki farklı toOwner eşzamanlı devir dener — TAM OLARAK biri kazanır, nihai sahiplik yalnızca kazanana ait, TAM OLARAK bir governance_event satırı yazılır", async () => {
+      if (!dbAvailable) return skipMessage("transferOwnership eşzamanlılık — DB yok");
+      const fromOwnerId = randomUUID();
+      const fixture = await createFixtureConcept({ unitOwnerId: fromOwnerId, domainOwnerId: fromOwnerId });
+      createdEntityRefs.push(fixture.entityRef);
+      const toOwnerA = randomUUID();
+      const toOwnerB = randomUUID();
+
+      const [r1, r2] = await Promise.all([
+        transferOwnershipCore({
+          entityRef: fixture.entityRef,
+          fromOwnerId,
+          toOwnerId: toOwnerA,
+          actorId: randomUUID(),
+          actingAs: "governance_board",
+        }),
+        transferOwnershipCore({
+          entityRef: fixture.entityRef,
+          fromOwnerId,
+          toOwnerId: toOwnerB,
+          actorId: randomUUID(),
+          actingAs: "governance_board",
+        }),
+      ]);
+
+      const results = [r1, r2];
+      const wins = results.filter((r) => r.ok);
+      const losses = results.filter((r) => !r.ok);
+      expect(wins).toHaveLength(1);
+      expect(losses).toHaveLength(1);
+      const lossReason = !losses[0]?.ok ? losses[0].error.reason : undefined;
+      expect(["stale_state", "owner_mismatch"]).toContain(lossReason);
+
+      // Kazananın KİMLİĞİ zamanlamaya bağlıdır (`Promise<Result<void, ...>>`
+      // hangi `toOwnerId`nin uygulandığını taşımaz) — güvenlik değişmezi
+      // KİMİN kazandığı DEĞİL, nihai durumun TUTARLI ve TEKİL olmasıdır:
+      // unit/domain birlikte, iki adaydan TAM OLARAK birine eşit, ve TAM
+      // OLARAK bir kalıcı event satırı (kazananın payload'ıyla).
+      const id = fixture.entityRef.split(":")[1]!;
+      const rows = await db.select({ u: concept.unitOwnerId, d: concept.domainOwnerId }).from(concept).where(eq(concept.id, id));
+      expect([toOwnerA, toOwnerB]).toContain(rows[0]?.u);
+      expect(rows[0]?.u).toBe(rows[0]?.d);
+
+      const events = await db.select().from(governanceEvent).where(eq(governanceEvent.entityRef, fixture.entityRef));
+      expect(events).toHaveLength(1);
+      expect(events[0]?.payload).toEqual({ fromOwnerId, toOwnerId: rows[0]?.u, ownershipTarget: "both" });
+    });
   });
 
   /**

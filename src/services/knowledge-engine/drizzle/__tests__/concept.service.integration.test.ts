@@ -211,6 +211,7 @@ describe("DrizzleConceptLifecycleService", () => {
       upsertRedirect: realRepo.upsertRedirect,
       updateCanonicalNameIfCurrent: realRepo.updateCanonicalNameIfCurrent,
       updateStatusIfCurrent: realRepo.updateStatusIfCurrent,
+      transferOwnershipIfCurrent: realRepo.transferOwnershipIfCurrent,
     };
     const interceptingService = new DrizzleConceptLifecycleService(
       interceptingRepo,
@@ -276,6 +277,7 @@ describe("DrizzleConceptLifecycleService", () => {
       upsertRedirect: realRepo.upsertRedirect,
       updateCanonicalNameIfCurrent: realRepo.updateCanonicalNameIfCurrent,
       updateStatusIfCurrent: realRepo.updateStatusIfCurrent,
+      transferOwnershipIfCurrent: realRepo.transferOwnershipIfCurrent,
     };
     const racedService = new DrizzleConceptLifecycleService(
       barrieredRepo,

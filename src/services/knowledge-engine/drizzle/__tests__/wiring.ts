@@ -79,7 +79,15 @@ export function createTestWiring() {
   const blockService: BlockService = new DrizzleBlockService(blockRepo, duplicateChecker, logger);
   const pageService: PageService = new DrizzlePageService(pageRepo, blockRepo, edgeRepo, logger);
   const lifecycleService: LifecycleService = new DrizzleLifecycleService(conceptRepo, blockRepo, pageRepo, logger);
-  const governanceService: GovernanceService = new DrizzleGovernanceService(governanceRepo, logger);
+  const governanceService: GovernanceService = new DrizzleGovernanceService(
+    governanceRepo,
+    conceptRepo,
+    factNodeRepo,
+    blockRepo,
+    pageRepo,
+    learningObjectiveRepo,
+    logger,
+  );
 
   const validationRegistry = new StaticRuleLoader().load();
   const validationEngine = new ValidationPipeline();
