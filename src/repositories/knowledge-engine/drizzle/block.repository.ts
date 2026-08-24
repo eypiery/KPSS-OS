@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { block, blockConcept, blockFactRef, blockLearningObjective, blockVersion } from "@/db/schema";
 import { BlockId, ConceptId, FactNodeId, LearningObjectiveId, UserId } from "@/domain/knowledge-engine/shared/ids";
 import type {
@@ -88,17 +88,27 @@ export class DrizzleBlockRepository implements BlockRepository {
     return updated.length > 0;
   }
 
-  /** P2-J — bkz. arayüz doc'u (`FactNodeRepository.listVersions` ile AYNI `createdAt ASC` konvansiyonu). */
-  async publishVersionIfCurrent(
-    id: BlockId,
-    expectedStatus: KeStatus,
-    version: SemanticVersion,
-    tx?: KeTransaction,
-  ): Promise<boolean> {
+  /**
+   * P2-J.1 — bkz. arayüz doc'u. Alt sorgu `block.id`ye İLİŞKİSEL olarak
+   * bağlanır ve AYNI UPDATE ifadesinin İÇİNDE çalışır — ayrı bir SELECT
+   * YOKTUR, bu yüzden "hangi sürüm en son" seçimi ile CAS yazımı arasında
+   * bir TOCTOU penceresi açılmaz (tek ifade = Postgres'te bölünemez).
+   */
+  async publishLatestVersionIfCurrent(id: BlockId, expectedStatus: KeStatus, tx?: KeTransaction): Promise<boolean> {
     const executor = resolveExecutor(tx);
     const updated = await executor
       .update(block)
-      .set({ status: "published", latestPublishedVersion: version, updatedAt: new Date() })
+      .set({
+        status: "published",
+        latestPublishedVersion: sql`(
+          select ${blockVersion.version}
+          from ${blockVersion}
+          where ${blockVersion.blockId} = ${block.id}
+          order by ${blockVersion.createdAt} desc
+          limit 1
+        )`,
+        updatedAt: new Date(),
+      })
       .where(and(eq(block.id, id), eq(block.status, expectedStatus)))
       .returning({ id: block.id });
     return updated.length > 0;
@@ -132,17 +142,6 @@ export class DrizzleBlockRepository implements BlockRepository {
       .where(and(eq(blockVersion.blockId, id), eq(blockVersion.version, version)))
       .limit(1);
     return rows[0] ? toVersionDomain(rows[0]) : null;
-  }
-
-  /** P2-J — bkz. arayüz doc'u. */
-  async listVersions(id: BlockId, tx?: KeTransaction): Promise<readonly BlockVersion[]> {
-    const executor = resolveExecutor(tx);
-    const rows = await executor
-      .select()
-      .from(blockVersion)
-      .where(eq(blockVersion.blockId, id))
-      .orderBy(asc(blockVersion.createdAt));
-    return rows.map(toVersionDomain);
   }
 
   async listLearningObjectives(id: BlockId, tx?: KeTransaction): Promise<readonly BlockLearningObjective[]> {

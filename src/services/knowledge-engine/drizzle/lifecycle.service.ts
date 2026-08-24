@@ -52,6 +52,18 @@ const ALLOWED_TRANSITIONS: ReadonlySet<string> = new Set([
  * tanımsız (Category D, ayrı bir Governance/Review-wiring kararı gerekir);
  * `createVersion`i sessizce "yayın" SAYMAK yeni bir anlam İCAT ETMEK
  * olurdu.
+ *
+ * P2-J.1 — P2-J'nin `listVersions()` SELECT'i + `publishVersionIfCurrent()`
+ * UPDATE'i İKİ AYRI ifadeydi: SEÇİM ile YAZMA arasında GERÇEK, kanıtlanmış
+ * bir TOCTOU penceresi vardı (`BlockService.createVersion` durum bazlı
+ * KISITLANMAMIŞTIR — Content Spec §9.3 zaten yayınlanmış içeriğe yeni sürüm
+ * eklenmesini normal sayar; bu pencerede eklenen bir sürüm pointer'a HİÇ
+ * yansımadan KALICI olarak kaybolabilirdi, çünkü `published`dan geri dönüş
+ * yoktur). `publishBlockOrUpdateStatus` artık `BlockRepository.
+ * publishLatestVersionIfCurrent`i çağırır — "hangi sürüm en son" seçimi TEK
+ * UPDATE ifadesinin kendi ilişkisel alt sorgusuna taşınmıştır (bkz. o
+ * metodun doc'u); bu servis katmanı artık versiyon SEÇMEZ, yalnızca
+ * "published"a geçişin ÖZEL işlenmesi gerektiğini bilir.
  */
 export class DrizzleLifecycleService implements LifecycleService {
   constructor(
@@ -119,31 +131,20 @@ export class DrizzleLifecycleService implements LifecycleService {
    *
    * Yalnızca `to === "published"` özel işlenir (bu, pointer'ın var olduğu
    * TEK geçiş — diğer beş geçiş `status`u değiştirir ama "yayın" ANLAMINA
-   * gelmez, bu yüzden pointer'a dokunmazlar). Yayınlanacak sürüm, Block'un
-   * O ANKİ en son (`createdAt` en büyük) `block_version` satırıdır —
-   * `transition`in imzası bir sürüm parametresi ALMAZ (frozen port), bu
-   * yüzden "hangi sürüm" çıkarımı `FactNodeService.createVersion`in ZATEN
-   * kullandığı AYNI `listVersions().at(-1)` konvansiyonuyla yapılır.
+   * gelmez, bu yüzden pointer'a dokunmazlar).
    *
-   * Hiç `block_version` yoksa (boş bir Block yayınlanırsa) pointer `null`
-   * KALIR — bu davranışı bir hata haline getirip geçişi REDDETMEK, hiçbir
-   * frozen belgenin tanımlamadığı YENİ bir iş kuralı İCAT ETMEK olurdu
-   * (Section 13 ihlali); bu yüzden geçiş normal şekilde devam eder ve
-   * düz `updateStatusIfCurrent`e düşer.
-   *
-   * Atomiklik: `publishVersionIfCurrent` `status` VE `latest_published_
-   * version`i AYNI tek satırlı UPDATE'te, AYNI CAS koşuluyla (`WHERE id=...
-   * AND status=expectedStatus`) yazar — ayrı bir `db.transaction`
-   * sarmalayıcısı gerekmez, tek atomik ifade zaten "aynı işlem" gereğini
-   * karşılar (`updateStatusIfCurrent`in kendisiyle AYNI CAS deseni).
+   * P2-J.1 — "hangi sürüm en son" SEÇİMİ artık bu serviste YAPILMAZ (P2-J'de
+   * burada bir `listVersions().at(-1)` SELECT'i vardı — bkz. sınıf doc'u,
+   * bu GERÇEK bir TOCTOU penceresiydi, kanıtlanmış race testine bkz.
+   * `lifecycle-validation.service.integration.test.ts`). Seçim artık
+   * `BlockRepository.publishLatestVersionIfCurrent`in kendi ilişkisel alt
+   * sorgusunda, AYNI UPDATE ifadesinin içinde yapılır — hiç `block_version`
+   * yoksa alt sorgu `NULL` döner (yeni bir kural İCAT EDİLMEDİ, P2-J'nin
+   * "sürümsüz yayın" davranışı KORUNUR, ayrı bir dal gerekmez).
    */
   private async publishBlockOrUpdateStatus(id: BlockId, from: KeStatus, to: KeStatus): Promise<boolean> {
     if (to === "published") {
-      const versions = await this.blockRepo.listVersions(id);
-      const latest = versions.at(-1);
-      if (latest) {
-        return this.blockRepo.publishVersionIfCurrent(id, from, latest.version);
-      }
+      return this.blockRepo.publishLatestVersionIfCurrent(id, from);
     }
     return this.blockRepo.updateStatusIfCurrent(id, from, to);
   }

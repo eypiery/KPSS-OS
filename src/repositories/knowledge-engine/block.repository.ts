@@ -31,26 +31,30 @@ export interface BlockRepository {
    */
   updateStatusIfCurrent(id: BlockId, expectedStatus: KeStatus, newStatus: KeStatus, tx?: KeTransaction): Promise<boolean>;
   /**
-   * P2-J — Architecture §3.4: "`latest_published_version` is a derived
-   * pointer... updated in the same transaction as the publish." `status`u
-   * `"published"`e ve `latest_published_version`i AYNI tek satırlı UPDATE'te
-   * (yukarıdaki `updateStatusIfCurrent` ile AYNI CAS deseni: `WHERE id=...
-   * AND status=expectedStatus`) birlikte yazar — tek atomik ifade zaten
-   * "aynı işlem" gereğini karşılar, ayrı bir `db.transaction` sarmalayıcısı
-   * GEREKMEZ. Çağıran (`LifecycleService`), yayınlanacak sürümü ÖNCEDEN
-   * (`listVersions(...).at(-1)`) belirler ve buraya parametre olarak verir.
+   * P2-J.1 — P2-J'nin `publishVersionIfCurrent`inin YERİNE geçer. O metot,
+   * "hangi sürüm en son" seçimini çağıranın (`LifecycleService`) ÖNCEDEN,
+   * AYRI bir `listVersions(...).at(-1)` SELECT'iyle yapmasını gerektiriyordu
+   * — bu, SEÇİM ile YAZMA arasında bir TOCTOU penceresi açıyordu: SEÇİM
+   * tamamlandıktan ama UPDATE commit olmadan ÖNCE yeni bir `block_version`
+   * eklenirse (`BlockService.createVersion` blok durumuna göre HİÇBİR
+   * ŞEKİLDE kısıtlı DEĞİLDİR — Content Spec §9.3 zaten yayınlanmış içeriğe
+   * yeni sürüm eklenmesini "her değişiklik yeni bir sürüm üretir" diyerek
+   * AÇIKÇA normal sayar), pointer KALICI olarak bayat bir sürüme
+   * kilitlenebilirdi — `published`dan geri dönüş YOKTUR (AP-26), bu yüzden
+   * bu kendiliğinden asla düzelmez.
+   *
+   * Çözüm: "hangi sürüm en son" sorusunu ayrı bir SELECT'e değil, TEK UPDATE
+   * ifadesinin kendi ilişkisel alt sorgusuna taşımak — Postgres bunu TEK,
+   * bölünemez bir ifade olarak yürütür (Architecture §3.4/§13.3: pointer
+   * "yalnızca yayın işleminin İÇİNDE yazılır"). CAS koruması AYNIDIR
+   * (`WHERE id=... AND status=expectedStatus`); hiç sürüm yoksa alt sorgu
+   * `NULL` döner (yeni bir kural İCAT EDİLMEDİ — P2-J'nin "sürümsüz yayın"
+   * davranışı KORUNUR, ayrıca bir dal gerekmez).
    */
-  publishVersionIfCurrent(
-    id: BlockId,
-    expectedStatus: KeStatus,
-    version: SemanticVersion,
-    tx?: KeTransaction,
-  ): Promise<boolean>;
+  publishLatestVersionIfCurrent(id: BlockId, expectedStatus: KeStatus, tx?: KeTransaction): Promise<boolean>;
   findByTypeAndStatus(type: string, status: KeStatus, tx?: KeTransaction): Promise<readonly Block[]>;
   findBySubjectAndStatus(subject: KeSubject, status: KeStatus, tx?: KeTransaction): Promise<readonly Block[]>;
   findVersion(id: BlockId, version: SemanticVersion, tx?: KeTransaction): Promise<BlockVersion | null>;
-  /** P2-J — `createdAt` artan sırayla (Architecture §3.4 "latest" tanımı; `FactNodeRepository.listVersions` ile AYNI konvansiyon, P2-C). */
-  listVersions(id: BlockId, tx?: KeTransaction): Promise<readonly BlockVersion[]>;
   listLearningObjectives(id: BlockId, tx?: KeTransaction): Promise<readonly BlockLearningObjective[]>;
   listConcepts(id: BlockId, tx?: KeTransaction): Promise<readonly BlockConcept[]>;
   listFactRefs(id: BlockId, tx?: KeTransaction): Promise<readonly BlockFactRef[]>;
