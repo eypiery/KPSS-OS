@@ -1,7 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { eq, inArray } from "drizzle-orm";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/db/client";
+import { pgClient } from "@/db/pg-client";
+import { withRlsDb } from "@/db/rls-client";
+import { createTestAuthUser, deleteTestAuthUser } from "@/db/__tests__/test-db";
 import {
   adr,
   auditLog,
@@ -652,5 +655,116 @@ describe("actions/knowledge-engine/governance (Architecture §7 'governance.*')"
   it("determineReleaseType: boş fan-out -> independent, aksi -> coordinated (§17.1)", async () => {
     expect(await determineReleaseTypeCore({ fanOutScope: [] })).toBe("independent");
     expect(await determineReleaseTypeCore({ fanOutScope: ["block:a"] })).toBe("coordinated");
+  });
+
+  describe("governance_event — RLS (P2-F.1 pre-production security preflight, migration 0037)", () => {
+    let userA = "";
+    let seededEventId = "";
+
+    beforeAll(async () => {
+      if (!(await keDbAvailable())) return;
+      userA = await createTestAuthUser();
+    });
+
+    afterAll(async () => {
+      if (userA) await deleteTestAuthUser(userA).catch(() => {});
+    });
+
+    beforeEach(async () => {
+      if (!dbAvailable) return;
+      const [row] = await db
+        .insert(governanceEvent)
+        .values({
+          eventType: "test_fixture",
+          entityRef: `concept:${randomUUID()}`,
+          actorUserId: randomUUID(),
+          actorRole: "governance_board",
+          payload: { probe: true },
+        })
+        .returning({ id: governanceEvent.id });
+      seededEventId = row!.id;
+    });
+
+    afterEach(async () => {
+      if (!dbAvailable || !seededEventId) return;
+      await db.delete(governanceEvent).where(eq(governanceEvent.id, seededEventId));
+      seededEventId = "";
+    });
+
+    it("migration 0037: RLS ENABLED (0036'nın kendisi bunu içermiyordu — ampirik olarak bulunan boşluk)", async () => {
+      if (!dbAvailable) return skipMessage("governance_event RLS — DB yok");
+      const rows = await pgClient`
+        select relrowsecurity from pg_class
+        where relname = 'governance_event' and relnamespace = 'public'::regnamespace
+      `;
+      expect(rows[0]?.relrowsecurity).toBe(true);
+    });
+
+    it("authenticated kullanıcı governance_event'e INSERT yapamaz (policysiz RLS = WITH CHECK reddi, throw eder)", async () => {
+      if (!dbAvailable) return skipMessage("governance_event RLS INSERT — DB yok");
+      await expect(
+        withRlsDb(userA, (tx) =>
+          tx.insert(governanceEvent).values({
+            eventType: "forged_transfer_ownership",
+            entityRef: "concept:00000000-0000-0000-0000-000000000000",
+            actorUserId: userA,
+            actorRole: "governance_board",
+            payload: { fromOwnerId: randomUUID(), toOwnerId: randomUUID(), ownershipTarget: "both" },
+          }),
+        ),
+      ).rejects.toThrow();
+    });
+
+    it("authenticated kullanıcı governance_event'i UPDATE edemez (policysiz RLS USING=false, sessizce 0 satır)", async () => {
+      if (!dbAvailable) return skipMessage("governance_event RLS UPDATE — DB yok");
+      const updated = await withRlsDb(userA, (tx) =>
+        tx.update(governanceEvent).set({ eventType: "ele_gecirildi" }).where(eq(governanceEvent.id, seededEventId)).returning(),
+      );
+      expect(updated).toHaveLength(0);
+      const [unchanged] = await db.select({ eventType: governanceEvent.eventType }).from(governanceEvent).where(eq(governanceEvent.id, seededEventId));
+      expect(unchanged?.eventType).toBe("test_fixture");
+    });
+
+    it("authenticated kullanıcı governance_event'i DELETE edemez (policysiz RLS USING=false, sessizce 0 satır, kayıt KALIR)", async () => {
+      if (!dbAvailable) return skipMessage("governance_event RLS DELETE — DB yok");
+      const deleted = await withRlsDb(userA, (tx) => tx.delete(governanceEvent).where(eq(governanceEvent.id, seededEventId)).returning());
+      expect(deleted).toHaveLength(0);
+      const [stillThere] = await db.select({ id: governanceEvent.id }).from(governanceEvent).where(eq(governanceEvent.id, seededEventId));
+      expect(stillThere?.id).toBe(seededEventId);
+    });
+
+    it("service-role backend yolu (transferOwnershipCore) RLS'e RAĞMEN çalışmaya devam eder (bypassrls, gerçek P2-F akışı)", async () => {
+      if (!dbAvailable) return skipMessage("governance_event RLS — backend yolu — DB yok");
+      const fromOwnerId = randomUUID();
+      const [row] = await db
+        .insert(concept)
+        .values({
+          unitOwnerId: fromOwnerId,
+          domainOwnerId: fromOwnerId,
+          canonicalName: `RLS Sonrası Devir ${randomUUID()}`,
+          shortDefinition: "Test.",
+          subject: "matematik",
+          lifecycleStatus: "draft",
+        })
+        .returning({ id: concept.id });
+      const conceptId = row!.id;
+      const entityRef = `concept:${conceptId}`;
+      const toOwnerId = randomUUID();
+      try {
+        const result = await transferOwnershipCore({
+          entityRef,
+          fromOwnerId,
+          toOwnerId,
+          actorId: randomUUID(),
+          actingAs: "governance_board",
+        });
+        expect(result.ok).toBe(true);
+        const events = await db.select().from(governanceEvent).where(eq(governanceEvent.entityRef, entityRef));
+        expect(events).toHaveLength(1);
+        await db.delete(governanceEvent).where(eq(governanceEvent.entityRef, entityRef));
+      } finally {
+        await db.delete(concept).where(eq(concept.id, conceptId));
+      }
+    });
   });
 });

@@ -1,0 +1,30 @@
+-- governance_event RLS hardening (P2-F.1 pre-production security preflight).
+--
+-- KAPSAM: yalnızca `ENABLE ROW LEVEL SECURITY`. Hiçbir POLICY eklenmez,
+-- hiçbir GRANT/REVOKE değişmez, hiçbir kolon/index/FK/function dokunulmaz.
+-- 0036 (immutable, TEST'e zaten uygulanmış) DEĞİŞTİRİLMEDİ.
+--
+-- GEREKÇE: migration 0023 ("Knowledge Engine RLS Hardening — Aşama 1"),
+-- o ana kadar var olan otuz Knowledge Engine tablosunun tamamında aynı
+-- boşluğu kapatmıştı: Supabase'in proje-seviyesi default-privilege kuralı
+-- `anon`/`authenticated` rollerine `public` şemasındaki HER tabloda tam
+-- CRUD grant'ı verir; RLS DISABLED olduğu sürece bu grant'lar fiilen
+-- aktiftir. `governance_event`, 0036'da (0023'ten SONRA) eklendiği için bu
+-- hardening adımını hiç almadı — ampirik olarak doğrulandı (TEST projesi,
+-- anon publishable key ile `POST /rest/v1/governance_event` gerçek bir
+-- satır YARATTI, HTTP 201; hemen ardından disposable satır service-role
+-- ile silindi). Bu, tam olarak diğer 30 KE tablosunun 0023'ten ÖNCE
+-- taşıdığı aynı boşluktur.
+--
+-- Mevcut kod yolu ETKİLENMEZ: hiçbir uygulama kodu `governance_event`e
+-- `withRlsDb` (authenticated context) ile erişmiyor — yalnızca
+-- `@/db/client` (service-role, RLS bypass) üzerinden okunuyor/yazılıyor
+-- (`DrizzleGovernanceRepository.appendGovernanceEvent`/
+-- `listGovernanceEventsByEntityRef`). `service_role`/`postgres` RLS'i
+-- bypass eder (`rolbypassrls=true`, doğrulandı); `anon`/`authenticated`
+-- bypass ETMEZ. Policy'siz RLS, tıpkı 0023'ün diğer 30 tabloda yaptığı
+-- gibi, yalnızca anon/authenticated'ı varsayılan olarak reddeder.
+--
+-- Asıl role-bazlı erişim modeli (B-1, role-to-identity binding) 0023 ile
+-- AYNI nedenle burada da policy olarak yazılmıyor — kapsam dışı.
+alter table "public"."governance_event" enable row level security;
