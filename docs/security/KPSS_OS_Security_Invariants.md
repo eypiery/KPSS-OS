@@ -944,6 +944,42 @@ ALTER/veri ifadesi yok; **şema DEĞİŞİKLİĞİ GEREKMEDİ**. Production'a bu
 görev boyunca SIFIR yazım (yalnızca TEST projesine karşı okuma/yazma,
 production'a yalnızca read-only doğrulama sorguları).
 
+### P2-D.2 — Migration 0035 PRODUCTION'A UYGULANDI (2026-08-24)
+
+P2-D/P2-D.1'in TEST'te tam doğrulanmış, kod-tamamlanmış hâli, açık kullanıcı
+onayıyla production'a (proje `kqovzwfxnwrjhzqddpoc`, ad "kpss-os" — izole
+TEST projesi `phdjqdsylbouexulzbjj`den AYRI, `list_projects` ile isim/
+oluşturulma-tarihi üzerinden doğrulandı, yalnızca env-alias'a güvenilmedi)
+uygulandı.
+
+**Pre-flight (salt-okunur):** migration geçmişi yalnızca 0034'e kadardı
+(0035 YOKTU). `block_version` 4 kolon (`created_by` YOKTU), 0 satır.
+Fingerprint: `profiles`=1, `auth.users`=1, `block`=0, `rfc`=0,
+`validation_rule`=91, tablo sahibi=`postgres`. Migration dosyası bytes'ı
+uygulamadan hemen önce yeniden okundu — hâlâ TEK satır, TEK ifade.
+
+**Apply:** `apply_migration` ile TAM OLARAK dosyadaki ifade, BİR KEZ,
+manuel ek ALTER olmadan uygulandı.
+
+**Post-apply doğrulama (salt-okunur):** migration geçmişi artık 0034+0035
+içerir. `block_version.created_by`: `uuid`, `nullable=YES`, `default=NONE`,
+FK=YOK (0 satır `information_schema.table_constraints`de eşleşme). Kolon
+sayısı 4→5 (yalnızca beklenen tek kolon eklendi). Fingerprint YENİDEN
+ÖLÇÜLDÜ, BİREBİR AYNI: `profiles`=1, `auth.users`=1, `block`=0, `rfc`=0,
+`validation_rule`=91, tablo sahibi=`postgres` — hiçbiri değişmedi.
+`block_version` satır sayısı: ÖNCESİ 0 → SONRASI 0 (production'da bu
+tabloda henüz hiç satır yoktu; bu yüzden "tarihi satırlar `created_by`
+NULL kalır" değişmezi bu spesifik apply'da GERÇEK VERİ üzerinde test
+EDİLEMEDİ — tablo boştu — ama TEST projesinde zaten daha önce bu
+değişmez ayrıca kanıtlanmıştı, bkz. P2-D'nin Outcome C testi). Sıfır
+production test kullanıcısı, sıfır bootstrap, sıfır rol/owner mutasyonu.
+
+**Migration 0035 artık globally applied + immutable.** Bir daha ASLA
+düzenlenmeyecek; gelecekteki şema değişiklikleri 0036'dan başlar.
+
+**Durum:** P2-D = COMPLETE, P2-D.1 = COMPLETE, P2-D.2 = COMPLETE.
+Migration 0035: TEST = APPLIED, PRODUCTION = APPLIED.
+
 ---
 
 ## Red Team Bulgu Durumu — TEK OTORİTER TABLO
