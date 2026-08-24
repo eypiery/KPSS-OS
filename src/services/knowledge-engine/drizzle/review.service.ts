@@ -85,6 +85,18 @@ const EDITORIAL_DOD_LEVEL = "L7_EDITORIAL";
  * anlamsız olması (döngüsel) nedeniyle GERÇEKTEN yeni/katkı sağlayan bir
  * denetim SUNMAZ — EX-4'ün aksine kasıtlı olarak sabit fail-closed KALIR
  * (bkz. P2-H.4 denetimi).
+ *
+ * P2-M.1 — Yukarıdaki paragraf `assertExit`in KENDİSİ için hâlâ doğrudur
+ * (genel yayın-uygunluğu kapısı bugün hâlâ EX-2/3/5/6 nedeniyle fail-closed
+ * kalır — bu görev O davranışı DEĞİŞTİRMEDİ, DEĞİŞTİRMEMESİ de gerekmiyordu,
+ * bkz. Section 15 "EX-2/3/5/6 kalabilir"). Değişen, YALNIZCA `submitOutcome`in
+ * bu kapı sonucunu KENDİ başarısına KARIŞTIRMASIYDI: `assertExit`in EX-4/
+ * ED-10 kontrolü TAM OLARAK `submitOutcome`in KENDİ `append`inin üreteceği
+ * kanıtı ARADIĞINDAN, `append`den ÖNCE `assertExit`e bağımlı olmak gerçek
+ * bir DÖNGÜSELLİKTİ (kayıt hiç yokken exit hep başarısız, bu yüzden kayıt
+ * hiç yazılamıyordu). Çözüm `submitOutcome`in doc'unda ayrıntılı: insan
+ * kararı (dört-göz sonrası) KOŞULSUZ kaydedilir; genel yayın uygunluğu
+ * ayrı, HALEN var olan `assertExit` çağrısıyla SORULUR.
  */
 export class DrizzleReviewService implements ReviewService {
   constructor(
@@ -204,9 +216,35 @@ export class DrizzleReviewService implements ReviewService {
    * generic DB error to the client" ilkesi) dört-göz İSPATLANAMAZ —
    * fail-closed, ama `reviewer_is_author` (="aynı kişi") ile KARIŞTIRILMAZ,
    * ayrı `author_unknown` nedeniyle reddedilir; asla ham bir throw/DB
-   * hatası çağırana SIZMAZ. Yetki denetimi, içerik-hazırlık denetiminden
-   * (exit gate) ÖNCE yapılır — kim inceleyebilir sorusu, içerik ne kadar
-   * hazır sorusundan bağımsızdır, gereksiz validation çalıştırmayı önler.
+   * hatası çağırana SIZMAZ.
+   *
+   * P2-M.1 — Review Workflow §17.1'in KENDİ tablosu: "APPROVE | Tüm Exit
+   * Criteria (§9) geçti". EX-5 ("Bağımsız insan reviewer onayı alındı") ve
+   * EX-4'ün ED-10'u ("insan editoryal onayı"), TAM OLARAK bu metodun
+   * ürettiği `review_record`in KENDİSİDİR — reviewer'ın kararı, önceden var
+   * olan bir "sistem zaten geçti" olgusunu TEYİT ETMEZ; kararIN KENDİSİ o
+   * kanıtı YARATIR. Önceki gerçekleme bunu TERSİNE çeviriyordu: `append`den
+   * ÖNCE `assertExit`i çağırıyor ve `assertExit`in ED-10 kontrolü tam olarak
+   * BU `append`in üreteceği kaydı ARADIĞINDAN — kayıt henüz yokken exit HER
+   * ZAMAN başarısız oluyor, bu yüzden `append`e HİÇBİR ZAMAN ulaşılamıyordu
+   * (P2-M.1 audit'inde kanıtlanan gerçek döngüsellik). Ayrıca bu davranış
+   * REWORK/REJECT için de YANLIŞTI: bir reviewer TAM OLARAK kriterler
+   * KARŞILANMADIĞI için reddediyor/rework istiyorsa, "exit gate geçmedi"
+   * gerekçesiyle o kararın KENDİSİNİ reddetmek anlamsızdı (§9.1: "Exit
+   * Criteria karşılanmıyorsa sonuç REWORK veya REJECT olur" — bu, REWORK/
+   * REJECT'in NORMAL, BEKLENEN tetikleyicisidir, bir engel değil).
+   *
+   * Çözüm (R1 modeli): insan kararı ÖNCE, koşulsuz (yalnızca dört-göz
+   * denetiminden sonra) kalıcı kılınır — HER ÜÇ outcome için de AYNI şekilde,
+   * "yalnızca approve özel" bir istisna İCAT EDİLMEDİ (Section 10). Genel
+   * yayın/tanıtım uygunluğu (TÜM Exit Criteria) ARTIK bu metodun sonucuna
+   * KARIŞTIRILMAZ — bu, ZATEN ayrı, halka açık `assertExit`in (dolayısıyla
+   * `assertReviewExit` Server Action'ının) işidir; çağıran bu kararDAN SONRA
+   * onu AYRICA çağırabilir. Bu yüzden `InvalidReviewSubmission`dan
+   * `"exit_gate_not_passed"` KALDIRILDI (artık HİÇBİR koşulda üretilmez) —
+   * `submitOutcome`in sonucu ARTIK yalnızca TEK bir şeyi anlamlandırır:
+   * "reviewer'ın kararı geçerli biçimde kaydedildi mi" — "içerik şu an
+   * yayına hazır mı" sorusuyla bir daha KARIŞTIRILMAZ.
    */
   async submitOutcome(
     input: SubmitReviewOutcomeInput,
@@ -243,12 +281,6 @@ export class DrizzleReviewService implements ReviewService {
         actingAs,
       });
       return err({ reason: "reviewer_is_author" });
-    }
-
-    const exitGate = await this.assertExit(input.contentRef);
-    if (!exitGate.passed) {
-      this.logger.warn("review outcome reddedildi: exit gate geçmedi", { contentRef: input.contentRef, actingAs });
-      return err({ reason: "exit_gate_not_passed" });
     }
 
     const record: ReviewRecord = { ...input, id: ReviewRecordId(randomUUID()), createdAt: new Date() };

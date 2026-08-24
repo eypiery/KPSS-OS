@@ -72,7 +72,14 @@ export interface ReviewService {
  * `reviewer_is_author` ile ETİKETLEMEK yanlış/yanıltıcı olurdu (o, "aynı
  * kişi" anlamına gelir; bu, "bilinmiyor" anlamına gelir). Fail-closed:
  * ikisi de reddeder, ama NEDENİ dürüstçe ayrı tipli bir değerdir.
+ *
+ * P2-M.1 — `"exit_gate_not_passed"` KALDIRILDI: `submitOutcome` artık genel
+ * yayın uygunluğunu (`assertExit`) DEĞİL, yalnızca insan kararının GEÇERLİ
+ * biçimde kaydedilip kaydedilemediğini (dört-göz) temsil eder — bu ikisini
+ * TEK bir sonuç tipinde karıştırmak Section 9'un "belirsiz sonuç" riskiydi.
+ * Genel uygunluk sorusu, ZATEN ayrı, halka açık `assertExit`/`assertReviewExit`
+ * ile SORULUR (bkz. `DrizzleReviewService.submitOutcome` doc'u).
  */
 export interface InvalidReviewSubmission {
-  readonly reason: "reviewer_is_author" | "author_unknown" | "exit_gate_not_passed";
+  readonly reason: "reviewer_is_author" | "author_unknown";
 }
