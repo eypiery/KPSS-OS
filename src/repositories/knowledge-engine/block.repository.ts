@@ -30,9 +30,27 @@ export interface BlockRepository {
    * kapatır (bkz. `common.ts` Full Red Team Finding 11).
    */
   updateStatusIfCurrent(id: BlockId, expectedStatus: KeStatus, newStatus: KeStatus, tx?: KeTransaction): Promise<boolean>;
+  /**
+   * P2-J — Architecture §3.4: "`latest_published_version` is a derived
+   * pointer... updated in the same transaction as the publish." `status`u
+   * `"published"`e ve `latest_published_version`i AYNI tek satırlı UPDATE'te
+   * (yukarıdaki `updateStatusIfCurrent` ile AYNI CAS deseni: `WHERE id=...
+   * AND status=expectedStatus`) birlikte yazar — tek atomik ifade zaten
+   * "aynı işlem" gereğini karşılar, ayrı bir `db.transaction` sarmalayıcısı
+   * GEREKMEZ. Çağıran (`LifecycleService`), yayınlanacak sürümü ÖNCEDEN
+   * (`listVersions(...).at(-1)`) belirler ve buraya parametre olarak verir.
+   */
+  publishVersionIfCurrent(
+    id: BlockId,
+    expectedStatus: KeStatus,
+    version: SemanticVersion,
+    tx?: KeTransaction,
+  ): Promise<boolean>;
   findByTypeAndStatus(type: string, status: KeStatus, tx?: KeTransaction): Promise<readonly Block[]>;
   findBySubjectAndStatus(subject: KeSubject, status: KeStatus, tx?: KeTransaction): Promise<readonly Block[]>;
   findVersion(id: BlockId, version: SemanticVersion, tx?: KeTransaction): Promise<BlockVersion | null>;
+  /** P2-J — `createdAt` artan sırayla (Architecture §3.4 "latest" tanımı; `FactNodeRepository.listVersions` ile AYNI konvansiyon, P2-C). */
+  listVersions(id: BlockId, tx?: KeTransaction): Promise<readonly BlockVersion[]>;
   listLearningObjectives(id: BlockId, tx?: KeTransaction): Promise<readonly BlockLearningObjective[]>;
   listConcepts(id: BlockId, tx?: KeTransaction): Promise<readonly BlockConcept[]>;
   listFactRefs(id: BlockId, tx?: KeTransaction): Promise<readonly BlockFactRef[]>;
