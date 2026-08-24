@@ -7,16 +7,18 @@ import {
   auditLog,
   block,
   blockConcept,
+  blockFactRef,
   blockLearningObjective,
   concept,
   exceptionRecord,
+  factNode,
   learningObjective,
   overrideRecord,
   reviewRecord,
   rfc,
   validationRule,
 } from "@/db/schema";
-import { ConceptId, LearningObjectiveId, UserId } from "@/domain/knowledge-engine/shared/ids";
+import { ConceptId, FactNodeId, LearningObjectiveId, UserId } from "@/domain/knowledge-engine/shared/ids";
 import { isErr, isOk } from "@/domain/knowledge-engine/shared/result";
 import { createTestValidationRule, keDbAvailable, skipMessage } from "@/repositories/knowledge-engine/drizzle/__tests__/ke-test-db";
 import { createTestWiring } from "./wiring";
@@ -26,6 +28,7 @@ let dbAvailable = false;
 const createdBlockIds: string[] = [];
 const createdConceptIds: string[] = [];
 const createdLoIds: string[] = [];
+const createdFactNodeIds: string[] = [];
 const createdReviewRecordIds: string[] = [];
 const createdRfcIds: string[] = [];
 const createdAdrIds: string[] = [];
@@ -43,10 +46,17 @@ afterEach(async () => {
     createdReviewRecordIds.length = 0;
   }
   if (createdBlockIds.length > 0) {
+    // block_fact_ref.fact_node_id -> fact_node RESTRICT (P2-H.2) — fact_node
+    // silinmeden ÖNCE bu satırlar (ve diğer block-bağlı satırlar) silinmeli.
+    await db.delete(blockFactRef).where(inArray(blockFactRef.blockId, createdBlockIds));
     await db.delete(blockLearningObjective).where(inArray(blockLearningObjective.blockId, createdBlockIds));
     await db.delete(blockConcept).where(inArray(blockConcept.blockId, createdBlockIds));
     await db.delete(block).where(inArray(block.id, createdBlockIds));
     createdBlockIds.length = 0;
+  }
+  if (createdFactNodeIds.length > 0) {
+    await db.delete(factNode).where(inArray(factNode.id, createdFactNodeIds));
+    createdFactNodeIds.length = 0;
   }
   if (createdLoIds.length > 0) {
     await db.delete(learningObjective).where(inArray(learningObjective.id, createdLoIds));
@@ -152,6 +162,165 @@ describe("DrizzleReviewService", () => {
     const gate = await wiring.services.reviewService.assertEntry(`block:${b.value.id}`);
     expect(gate.failedCriteria).not.toContain("EN-3");
     expect(gate.passed).toBe(false); // EN-1/2/5/6/7 hâlâ doğrulanamaz
+  });
+
+  /**
+   * P2-H.2 — EN-4 ("Olgular Fact Node'a bağlı (satır içi kopya yok)",
+   * Review_Workflow.md §8, kaynak `M-06`) denetimi. `assertEntry` EN-4'ü
+   * HİÇBİR ZAMAN `failedCriteria`ya EKLEMEZ (kod yorumu: `block_fact_ref.
+   * fact_node_id` NOT NULL+FK olduğundan bir satır zaten Fact Node'suz var
+   * olamaz). Bu davranış EN-3'ün AKSİNE bir "≥1 bağ" sayımı DEĞİLDİR — EN-4
+   * metninde EN-3'ün taşıdığı açık "≥1" niceleyicisi YOKTUR ve kaynağı M-06
+   * (`p-rules.ts`/`m-rules.ts`'e bakınız — GERÇEKTE `m-rules.ts`te) zaten
+   * KOŞULSUZ `true` döner ("block'ta serbest-metin kanonik-değer kolonu
+   * YOKTUR, ihlal temsil edilemez" — kasıtlı, dondurulmuş Sprint 1/5 kararı).
+   * Bu yüzden EN-4, fact-ref bağı OLSUN ya da OLMASIN, her zaman aynı
+   * (vacuous PASS) sonucu verir — aşağıdaki iki test bunu HER İKİ durumda da
+   * kanıtlar (icat edilmiş bir "≥1 fact-ref zorunlu" kuralı YOK).
+   */
+  async function seedFactNode(conceptIdRef: string): Promise<string> {
+    const id = randomUUID();
+    createdFactNodeIds.push(id);
+    await db.insert(factNode).values({
+      id,
+      unitOwnerId: randomUUID(),
+      domainOwnerId: randomUUID(),
+      conceptId: conceptIdRef,
+      volatilityTier: "stable",
+      latestPublishedVersion: null,
+    });
+    return id;
+  }
+
+  it("EN-4 (A): geçerli bir Fact Node bağı olan blok için EN-4 hiçbir zaman failedCriteria'da DEĞİLDİR", async () => {
+    if (!dbAvailable) return skipMessage("ReviewService.assertEntry EN-4 with bond");
+    const conceptId = randomUUID();
+    createdConceptIds.push(conceptId);
+    await db.insert(concept).values({
+      id: conceptId,
+      unitOwnerId: randomUUID(),
+      domainOwnerId: randomUUID(),
+      canonicalName: `Test Kavram ${randomUUID()}`,
+      shortDefinition: "Test.",
+      subject: "matematik",
+      lifecycleStatus: "draft",
+    });
+    const factNodeId = await seedFactNode(conceptId);
+
+    const b = await wiring.services.blockService.create(
+      {
+        type: "definition",
+        plane: "knowledge",
+        subject: "matematik",
+        status: "draft",
+        scope: "KPSS/tr-TR",
+        supportsRef: null,
+        unitOwnerId: UserId(randomUUID()),
+        domainOwnerId: UserId(randomUUID()),
+      },
+      "author",
+    );
+    if (!isOk(b)) throw new Error("beklenmeyen ret");
+    createdBlockIds.push(b.value.id);
+    await wiring.repos.blockRepo.linkFactRef({ blockId: b.value.id, factNodeId: FactNodeId(factNodeId), resolutionMode: "pinned" });
+
+    const factRefs = await wiring.repos.blockRepo.listFactRefs(b.value.id);
+    expect(factRefs).toHaveLength(1);
+    expect(factRefs[0]?.factNodeId).toBe(factNodeId);
+
+    const gate = await wiring.services.reviewService.assertEntry(`block:${b.value.id}`);
+    expect(gate.failedCriteria).not.toContain("EN-4");
+    expect(gate.passed).toBe(false); // EN-1/2/3/5/6/7 hâlâ doğrulanamaz (LO/Concept bağı bilerek eklenmedi)
+  });
+
+  it("EN-4 (B): Fact Node bağı HİÇ olmayan blok için de EN-4 failedCriteria'da DEĞİLDİR (icat edilmiş bir '≥1 fact-ref' kuralı YOK — M-06 zaten koşulsuz true)", async () => {
+    if (!dbAvailable) return skipMessage("ReviewService.assertEntry EN-4 no bond");
+    const b = await wiring.services.blockService.create(
+      {
+        type: "definition",
+        plane: "knowledge",
+        subject: "matematik",
+        status: "draft",
+        scope: "KPSS/tr-TR",
+        supportsRef: null,
+        unitOwnerId: UserId(randomUUID()),
+        domainOwnerId: UserId(randomUUID()),
+      },
+      "author",
+    );
+    if (!isOk(b)) throw new Error("beklenmeyen ret");
+    createdBlockIds.push(b.value.id);
+
+    const factRefs = await wiring.repos.blockRepo.listFactRefs(b.value.id);
+    expect(factRefs).toHaveLength(0);
+
+    const gate = await wiring.services.reviewService.assertEntry(`block:${b.value.id}`);
+    expect(gate.failedCriteria).not.toContain("EN-4");
+    expect(gate.failedCriteria).toContain("EN-3"); // LO/Concept bağı yok — bu AYRI kriter, EN-4 ile karıştırılmaz
+  });
+
+  it("EN-4 (C): var olmayan (dangling) fact_node_id -> gerçek FK REDDİ (RESTRICT, DB seviyesi, mock YOK)", async () => {
+    if (!dbAvailable) return skipMessage("block_fact_ref FK constraint");
+    const b = await wiring.services.blockService.create(
+      {
+        type: "definition",
+        plane: "knowledge",
+        subject: "matematik",
+        status: "draft",
+        scope: "KPSS/tr-TR",
+        supportsRef: null,
+        unitOwnerId: UserId(randomUUID()),
+        domainOwnerId: UserId(randomUUID()),
+      },
+      "author",
+    );
+    if (!isOk(b)) throw new Error("beklenmeyen ret");
+    createdBlockIds.push(b.value.id);
+
+    await expect(
+      wiring.repos.blockRepo.linkFactRef({
+        blockId: b.value.id,
+        factNodeId: FactNodeId(randomUUID()),
+        resolutionMode: "pinned",
+      }),
+    ).rejects.toThrow();
+
+    const factRefs = await wiring.repos.blockRepo.listFactRefs(b.value.id);
+    expect(factRefs).toHaveLength(0);
+  });
+
+  it("EN-4 (D): NULL fact_node_id -> gerçek NOT NULL REDDİ (DB seviyesi — TS tip sistemi zaten engeller, bu test ONU BYPASS EDİP gerçek Postgres kısıtını kanıtlar)", async () => {
+    if (!dbAvailable) return skipMessage("block_fact_ref NOT NULL constraint");
+    const b = await wiring.services.blockService.create(
+      {
+        type: "definition",
+        plane: "knowledge",
+        subject: "matematik",
+        status: "draft",
+        scope: "KPSS/tr-TR",
+        supportsRef: null,
+        unitOwnerId: UserId(randomUUID()),
+        domainOwnerId: UserId(randomUUID()),
+      },
+      "author",
+    );
+    if (!isOk(b)) throw new Error("beklenmeyen ret");
+    createdBlockIds.push(b.value.id);
+
+    // Kasıtlı tip-bypass — `BlockFactRef.factNodeId` frozen tipte NON-NULL'dur,
+    // bu yüzden normal repository yolundan `null` GEÇİRİLEMEZ; DB kısıtının
+    // KENDİSİNİ (TS'in DEĞİL) kanıtlamak için doğrudan şema tablosuna,
+    // kolonu bilerek `null` ile insert DENENİR.
+    await expect(
+      db.insert(blockFactRef).values({
+        blockId: b.value.id,
+        factNodeId: null as unknown as string,
+        resolutionMode: "pinned",
+      }),
+    ).rejects.toThrow();
+
+    const factRefs = await wiring.repos.blockRepo.listFactRefs(b.value.id);
+    expect(factRefs).toHaveLength(0);
   });
 
   it("assertExit: bu sprintte her zaman fail-closed döner (Validation Engine/DoD/AI yok)", async () => {
