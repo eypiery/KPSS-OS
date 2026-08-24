@@ -2,11 +2,20 @@
 
 ## Timestamp
 
-2026-08-24 (overnight autonomous session, V2 — repo-wide mode, final update)
+2026-08-24 (updated after P2-D — Review Authorship + Four-Eyes Foundation, daytime session
+following the overnight V1/V2 session below)
 
 ## Current HEAD
 
-8b2713e — test(cron): fix real ordering-dependent flake in refresh soft-deadline test
+0c7b591 — docs(security): record P2-D review authorship and four-eyes closure
+
+This is the SOLE authoritative HEAD line in this file. `8b2713e` (below, under "Completed
+Tonight") is a historical checkpoint from the overnight session, superseded by three P2-D
+commits on top of it — do not treat it as current.
+
+P2-D commits (in order): `47e1558` (feat — schema/migration/domain/repository/service/action),
+`85dff93` (test — authorship + four-eyes integration coverage), `0c7b591` (docs — security
+invariants closure).
 
 ## Git Status
 
@@ -19,6 +28,39 @@ Plus a large set of untracked frontend/design-lab files (screenshots, `.browser-
 touched this session.
 
 ## Completed Tonight
+
+### P2-D — Review Authorship + Four-Eyes Foundation (resolves Decision Packet 2 below)
+
+Explicit product/data-model decision handed down by the user: **per-version authorship**
+(`block_version.created_by`), chosen over the block-level `author_id` alternative from
+Decision Packet 2. Concept Merge (Decision Packet 1) was explicitly NOT touched this task.
+
+- **files:** `src/db/schema/knowledge-engine/block.ts`, `src/db/migrations/0035_block_version_
+  author.sql` (+ meta), `src/domain/knowledge-engine/shared/entities.ts`,
+  `src/repositories/knowledge-engine/drizzle/block.repository.ts`,
+  `src/services/knowledge-engine/review.service.ts` (+ drizzle impl),
+  `src/actions/knowledge-engine/blocks.core.ts`, `blocks.ts`, `review.ts`, plus 5 integration
+  test files, plus this handoff and the security invariants doc.
+- **behavior:** `block_version.created_by uuid` (nullable, no FK — matches the existing
+  KE actor-reference convention, e.g. `review_record.reviewer_id`/`audit_log.actor_id`, not
+  `profiles.userId`'s FK-to-`auth.users` pattern). Legacy rows stay `NULL` permanently, never
+  backfilled/guessed. New version writes always get a server-derived `UserId` from
+  `requireAuthenticatedUser()` — client input cannot supply or spoof it (proven via a real-DB
+  spoof-resistance test with independent read-back). `DrizzleReviewService.submitOutcome` now
+  performs a REAL four-eyes check against the exact version under review (`contentRef` +
+  `contentVersion` → `block_version`'s composite unique key), before the exit gate (exit gate
+  is unconditionally fail-closed this sprint, so checking it first would make "four-eyes PASS"
+  unreachable). Three proven outcomes: different author → four-eyes PASSES (blocked only by
+  the still-fail-closed exit gate); same author → `reviewer_is_author` REJECT; NULL/unknown
+  author → new, honestly-distinct `author_unknown` FAIL CLOSED (never conflated with
+  `reviewer_is_author`, never a raw DB error).
+- **tests:** 4 focused integration files, 30/30 PASS against real TEST DB (project
+  `phdjqdsylbouexulzbjj`). Full suite: unit 533/533, integration 50 files/349 tests, 0 skip,
+  0 fail, two consecutive full runs. tsc/eslint/build all PASS.
+- **migration:** 0035 applied to **TEST project only**. Production 0035 = **PENDING** — do
+  NOT apply without explicit user instruction (this was an explicit stop condition in the
+  task spec, independent of the overnight mode's stop conditions).
+- **commits:** `47e1558` (feat), `85dff93` (test), `0c7b591` (docs).
 
 ### V1 — KE merge re-audit (doc-only)
 
@@ -93,34 +135,43 @@ comment on why it must be sequential/ascending for streak-chain correctness).
 
 ## Current In-Progress Work
 
-NONE. Fully committed, fully validated as of `8b2713e`.
+NONE. Fully committed, fully validated as of `0c7b591`.
 
-## Validation Baseline (re-run tonight after the flaky-test fix, as a checkpoint)
+## Validation Baseline (re-run after P2-D, as a checkpoint — supersedes the row below)
 
 - unit = 533/533
 - integration files = 50
-- integration tests = 345
+- integration tests = 349 (was 345 before P2-D; +4 net from new authorship/four-eyes tests
+  minus/plus the two sibling-test renames, no count regression)
 - skip = 0, fail = 0
 - two consecutive full integration runs: PASS, PASS
 - tsc = PASS
 - eslint = PASS
 - build = PASS
 
+Prior overnight-session checkpoint (for history, now superseded): unit 533/533, integration
+50 files/345 tests, 0 skip/0 fail.
+
 ## TEST Project State
 
-- cleanup = PASS — re-verified after tonight's flaky-test-fix runs: `settings`/`study_sessions`/
-  `user_topic_progress` disposable rows = 0, canonical `validation_rule` = 91 (unchanged)
+- cleanup = PASS — re-verified after P2-D: `block`/`block_version`/`review_record`/`concept`
+  disposable rows = 0, canonical `validation_rule` = 91 (unchanged), `auth.users`/`profiles`
+  disposable rows = 0
 - leftovers = 0
-- migrations applied to TEST = through 0034 (no new migration created or needed tonight)
+- migrations applied to TEST = through **0035** (`block_version_author`) — NOT yet applied to
+  production
 
 ## Production State
 
-writes tonight = ZERO (no production-project tool was invoked at all tonight — not even
-read-only; nothing required it)
+writes this task = ZERO (only the TEST project, `phdjqdsylbouexulzbjj`, was touched — no
+production tool call was made at all during P2-D, not even read-only)
 
-production migration required = NO
+production migration required = YES — **0035 is PENDING**, code-complete and TEST-validated,
+waiting on explicit user instruction to apply. Do not apply it autonomously.
 
-pending migration = none (0035 was not created)
+pending migration = `0035_block_version_author.sql` (adds nullable `block_version.created_by`,
+no FK, no data migration needed — 0 pre-existing rows affected in TEST; production row count
+not yet checked since production was never queried this task)
 
 ## Deferred — Future Subsystem
 
@@ -134,11 +185,14 @@ pending migration = none (0035 was not created)
 
 ## Deferred — Design Decision (full decision packets below)
 
-1. `ConceptLifecycleService.merge`
-2. `review.ts` / `DrizzleReviewService`'s `reviewer_is_author` four-eyes check
+1. `ConceptLifecycleService.merge` — still open, explicitly NOT worked on during P2-D
+   ("Review Authorship chosen over Concept Merge this sprint").
+2. ~~`review.ts` / `DrizzleReviewService`'s `reviewer_is_author` four-eyes check~~ — **RESOLVED
+   by P2-D**, see "Completed Tonight" above and Decision Packet 2's resolution note below. No
+   longer an open decision.
 3. `GovernanceService.transferOwnership` — NOT a live decision packet, just a durable
-   out-of-scope item repeated across P2-A through P2-C by explicit user instruction every time.
-   Not re-audited tonight; no new information would change it.
+   out-of-scope item repeated across P2-A through P2-D by explicit user instruction every time.
+   Not re-audited during P2-D; no new information would change it.
 
 ---
 
@@ -190,9 +244,15 @@ explicit sign-off — a new `src/repositories/knowledge-engine/learning-objectiv
 
 ---
 
-### Decision Packet 2 — Review "reviewer_is_author" (four-eyes) data model
+### Decision Packet 2 — Review "reviewer_is_author" (four-eyes) data model — RESOLVED (P2-D)
 
-**Why blocked:** `DrizzleReviewService` cannot check "is the reviewer the same person as the
+**Resolution:** User chose **Option A** (per-version `created_by` on `block_version`) exactly
+as weakly recommended below. Migration 0035, implemented and TEST-validated — see "Completed
+Tonight" above. Backfill question answered: `NULL` for legacy rows, permanently, never guessed.
+AI-authorship question answered: explicitly out of scope for P2-D, no sentinel user invented.
+The rest of this packet is kept verbatim for historical record only.
+
+**Why blocked (historical):** `DrizzleReviewService` cannot check "is the reviewer the same person as the
 author" because no table stores "author" as a concept distinct from `unitOwnerId`/`domainOwnerId`
 (which are ownership roles, not authorship of a specific version/edit).
 
@@ -245,7 +305,7 @@ not technical ones — do not implement without the user picking.
 | KE concept merge | [DEFERRED-DESIGN] — packet 1 above |
 | KE learning_objective validation/repository | [DEFERRED-FUTURE] |
 | KE fact_node/learning_objective lifecycle status | [NOT-A-GAP] — spec doesn't model it |
-| KE review reviewer_is_author | [DEFERRED-DESIGN] — packet 2 above |
+| KE review reviewer_is_author (per-version authorship + four-eyes) | [COMPLETE] — P2-D, commits `47e1558`+`85dff93`+`0c7b591`; production migration 0035 PENDING |
 | KE transferOwnership | [DEFERRED-DESIGN] — durable out-of-scope, not a live decision |
 | KE AI grounding/derivation/duplicate-checker | [DEFERRED-FUTURE] |
 | cron.ts stepMastery dirty-topic filtering | [NOT-A-GAP] — already optimized (P1-G), confirmed tonight |
@@ -260,38 +320,49 @@ not technical ones — do not implement without the user picking.
 
 ## Next Highest-Priority Backend Gap
 
-**None.** After two full sweeps (V1: Knowledge Engine re-verification against source spec; V2:
-repo-wide grep + fork-assisted + manual file reads across every domain listed in the task
-instructions), no Category A (safe, spec-defined, no-decision-needed) backend work remains. The
-two candidate performance debts named as "known candidates" were both checked against current
-code and found already resolved by prior sprints. The one genuine issue found (the refresh
-scheduler test flake) has been fixed and verified. Everything else that isn't already complete
-needs a real product/design decision — see the two decision packets above.
+**Production application of migration 0035** is the single concrete, ready-to-go item —
+code-complete, TEST-validated, blocked only on explicit user go-ahead (not a technical or
+design gap). Beyond that: after the overnight sweeps (V1/V2, unchanged conclusions) plus P2-D
+closing Decision Packet 2, no Category A (safe, spec-defined, no-decision-needed) backend work
+remains. The only open item needing a real product/design decision is Decision Packet 1
+(Concept Merge) — explicitly deferred again this task by user instruction.
 
-This satisfies stop condition B: "repo genelinde güvenli teknik backend işi gerçekten kalmadı."
+This still satisfies stop condition B: "repo genelinde güvenli teknik backend işi gerçekten
+kalmadı" — modulo the pending production migration, which requires a human go-ahead, not
+technical work.
 
 ## Exact Next Action
 
-1. Read this file in full, including both decision packets.
-2. Run `git log --oneline -8` and confirm HEAD is `8b2713e` (or later, if the user or another
+1. Read this file in full, including Decision Packet 1 (Packet 2 is resolved, kept for record).
+2. Run `git log --oneline -8` and confirm HEAD is `0c7b591` (or later, if the user or another
    session did something since).
-3. If the user is present: present the two decision packets, get a choice on at least one, then
-   implement exactly that (not both, not a guess at "the obvious one").
-4. If the user is still asleep and this is another autonomous continuation: re-run the repo-wide
+3. If the user gives explicit go-ahead: apply migration 0035 to production (Supabase MCP
+   `apply_migration` against the production project only, read-only-verify after, zero other
+   production writes), then report the result.
+4. If the user is present for further work: present Decision Packet 1 (Concept Merge), get a
+   choice, then implement exactly that.
+5. If this is another autonomous continuation with no new direction: re-run the repo-wide
    TODO/FIXME/stub/placeholder grep first (in case new code landed) before trusting "no Category A
-   work remains" — this file is a point-in-time snapshot, not a live guarantee. If it's still
-   empty, do NOT re-scan the same files again; either wait for a decision on the packets above, or
+   work remains" — this file is a point-in-time snapshot, not a live guarantee. Do NOT apply the
+   pending production migration autonomously even in autonomous mode — that stop condition is
+   independent of the overnight-mode stop conditions and was set explicitly per-task. If the
+   grep is still empty, do not re-scan the same files again; wait for a decision on Packet 1, or
    ask what new direction to take. Do not manufacture busywork (renames, formatting, comment
    cleanup, speculative abstractions) to keep appearing productive.
 
 ## Do Not Touch
 
-- production writes (writes forbidden overnight; none occurred)
+- production migration 0035 apply (code-complete, TEST-validated, PENDING explicit user
+  go-ahead — do not apply autonomously under any mode)
+- production writes otherwise (writes forbidden without explicit instruction; zero occurred)
 - Git remote/push (no remote exists — do not `git remote add`)
 - frontend (`src/app/**` page/UI work, `src/components/**` styling/nav, CSS)
-- applied migrations 0000–0034 (byte-immutable)
+- applied migrations 0000–0035 (byte-immutable — 0035 is now applied to TEST, so it's frozen
+  the same as 0000–0034; corrections only via a new forward migration, never an edit)
 - unrelated WIP listed under Git Status above
 - secrets (never print/cat/dump `.env*` contents)
+- Concept Merge (`ConceptLifecycleService.merge`) — explicitly deferred again this task, do not
+  implement without the user picking an option from Decision Packet 1
 - the two bounded per-user loops in `cron.ts`'s `stepCarryOver` (~line 154, ~line 667) — inspected
   twice now (V1 general KE sweep context, V2 explicit perf check) and confirmed not worth touching
 
@@ -299,12 +370,17 @@ This satisfies stop condition B: "repo genelinde güvenli teknik backend işi ge
 
 ```
 Continue KPSS-OS backend work from docs/handoff/CLAUDE_OVERNIGHT_HANDOFF.md.
-Read that file in full first, including both Decision Packets. HEAD should be
-8b2713e (verify with git log). A full repo-wide sweep (KE + application/actions/
-repositories outside KE) found zero remaining Category-A backend gaps as of this
-handoff — everything left needs a product/design decision (see the two packets)
-or is intentionally deferred to a future subsystem. Do not re-implement anything
-already committed. Do not touch production. Do not add a git remote. If the user
-hasn't given new direction, present the two decision packets and ask which one to
-resolve, rather than guessing or re-scanning files that were already read tonight.
+Read that file in full first, including Decision Packet 1 (Concept Merge — still
+open; Packet 2 was resolved by P2-D, kept for historical record only). HEAD should
+be 0c7b591 (verify with git log). P2-D (per-version block authorship + real
+four-eyes review check) is code-complete and TEST-validated but migration 0035 is
+still PENDING production application — do not apply it without explicit user
+go-ahead. A full repo-wide sweep (KE + application/actions/repositories outside KE)
+found zero remaining Category-A backend gaps as of this handoff — everything left
+either needs a product/design decision (Packet 1) or is intentionally deferred to a
+future subsystem. Do not re-implement anything already committed. Do not touch
+production without explicit instruction. Do not add a git remote. If the user
+hasn't given new direction, present Decision Packet 1 and ask whether to resolve it
+or apply the pending 0035 migration, rather than guessing or re-scanning files that
+were already read previously.
 ```
