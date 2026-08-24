@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { inArray } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/db/client";
-import { block, blockVersion } from "@/db/schema";
+import { block, blockVersion, validationResult } from "@/db/schema";
 import { keDbAvailable, skipMessage } from "@/repositories/knowledge-engine/drizzle/__tests__/ke-test-db";
 import { createBlockCore, createBlockVersionCore } from "../blocks.core";
 import {
@@ -19,17 +19,31 @@ describe("actions/knowledge-engine/review (Architecture §7 'review.*')", () => 
   // testi "dört-göz GEÇER..."); bu yüzden hiçbir gerçek `review_record`
   // satırı asla yazılmaz — yalnızca `block`/`block_version` temizliği gerekir.
   const createdBlockIds: string[] = [];
+  // P2-G.1 — dört-göz GEÇEN senaryo (Outcome A) `submitOutcome` → `assertExit`
+  // → `ValidationService.runForPhase` zincirini GERÇEKTEN tetikler; bu, gerçek
+  // bir `validation_result` satırını YAN ETKİ olarak kalıcı kılar (persist
+  // append-only'dir, P2-G'de doğrulandı) — dört-göz REDDEDEN senaryolar
+  // (Outcome B/C, "block:x") `assertExit`e hiç ULAŞMAZ, bu yüzden bu satır
+  // YALNIZCA Outcome A'da oluşur. Test bu YAN ETKİYİ, ürettiği entityRef'i
+  // izleyerek sahiplenir (§4: "the test still owns that output").
+  const createdValidationResultEntityRefs: string[] = [];
 
   beforeEach(async () => {
     dbAvailable = await keDbAvailable();
   });
 
   afterEach(async () => {
-    if (!dbAvailable || createdBlockIds.length === 0) return;
-    // block_version -> block restrict FK (Full Red Team Finding 7) — child önce.
-    await db.delete(blockVersion).where(inArray(blockVersion.blockId, createdBlockIds));
-    await db.delete(block).where(inArray(block.id, createdBlockIds));
-    createdBlockIds.length = 0;
+    if (!dbAvailable) return;
+    if (createdValidationResultEntityRefs.length > 0) {
+      await db.delete(validationResult).where(inArray(validationResult.entityRef, createdValidationResultEntityRefs));
+      createdValidationResultEntityRefs.length = 0;
+    }
+    if (createdBlockIds.length > 0) {
+      // block_version -> block restrict FK (Full Red Team Finding 7) — child önce.
+      await db.delete(blockVersion).where(inArray(blockVersion.blockId, createdBlockIds));
+      await db.delete(block).where(inArray(block.id, createdBlockIds));
+      createdBlockIds.length = 0;
+    }
   });
 
   /** Gerçek block + block_version (version "1.0.0") — P2-D dört-göz testleri için ortak fixture. */
@@ -97,9 +111,14 @@ describe("actions/knowledge-engine/review (Architecture §7 'review.*')", () => 
     const authorId = randomUUID();
     const reviewerId = randomUUID();
     const blockId = await seedBlockVersion(authorId);
+    const contentRef = `block:${blockId}`;
+    // Dört-göz bu senaryoda GEÇER, bu yüzden `submitOutcome` gerçekten
+    // `assertExit`e ulaşır ve bir `validation_result` satırı persist eder
+    // (bkz. dosya üstü not) — yalnızca BU senaryo bu satırı sahiplenir.
+    createdValidationResultEntityRefs.push(contentRef);
 
     const result = await submitReviewOutcomeCore({
-      contentRef: `block:${blockId}`,
+      contentRef,
       contentVersion: "1.0.0",
       reviewerId,
       outcome: "approve",
