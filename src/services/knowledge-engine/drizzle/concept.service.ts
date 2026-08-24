@@ -136,6 +136,19 @@ export class DrizzleConceptLifecycleService implements ConceptLifecycleService {
    * doğrulandı: `concept_id`i güncelleyen/yeniden atayan hiçbir metot YOK
    * (yalnızca `learning_objective` değil — üç tablonun TAMAMI aynı boşluğu
    * paylaşıyor).
+   *
+   * OVERNIGHT — Content Spec §7.5 Merge satırı KAYNAKTAN yeniden okundu
+   * (varsayılmadı): "...`contradicts` çakışması varsa önce Governance
+   * çözer." Bu, mekanik bir repository işlemi DEĞİL, İKİNCİ bir gerçek
+   * DESIGN DECISION boşluğudur — hiçbir frozen belge/repository şunu
+   * TANIMLAMAZ: (a) bu çakışma HANGİ varlıklar arasında denetlenir (kaybeden/
+   * kazanana bağlı block'lar arasındaki `contradicts` kenarları mı?), (b)
+   * "Governance çözer" operasyonel olarak ne anlama gelir (merge'i tipli
+   * reddetmek mi, bekleyen bir RFC'ye mi bağlamak mı?), (c) bu çözüm
+   * DB'de nasıl "zaten çözülmüş" olarak işaretlenir. Bu yüzden merge
+   * yalnızca eksik repository metotları (Category B) DEĞİL, AYRICA bu
+   * governance-precondition belirsizliği (Category D) nedeniyle bloklu —
+   * iki bağımsız gerekçe, ikisi de tek başına yeterli.
    */
   async merge(losingConceptId: ConceptId): Promise<void> {
     throw new Error(
