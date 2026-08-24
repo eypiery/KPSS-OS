@@ -106,6 +106,7 @@ const validationService: ValidationService = new DrizzleValidationService(
   blockRepo,
   pageRepo,
   edgeRepo,
+  learningObjectiveRepo,
   validationResultRepo,
   logger,
 );

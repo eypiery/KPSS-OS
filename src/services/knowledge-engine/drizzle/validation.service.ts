@@ -1,4 +1,4 @@
-import { BlockId, ConceptId, FactNodeId, PageId } from "@/domain/knowledge-engine/shared/ids";
+import { BlockId, ConceptId, FactNodeId, LearningObjectiveId, PageId } from "@/domain/knowledge-engine/shared/ids";
 import type { ValidationEngine, ValidationPhase, ValidationRegistry } from "@/domain/knowledge-engine/validation/types";
 import type { ValidationRunResult } from "@/domain/knowledge-engine/shared/validation-report";
 import type { BlockSnapshot, PageSnapshot, ValidationSnapshot } from "@/domain/knowledge-engine/validation/snapshot";
@@ -8,6 +8,7 @@ import type { FactNodeRepository } from "@/repositories/knowledge-engine/fact-no
 import type { BlockRepository } from "@/repositories/knowledge-engine/block.repository";
 import type { PageRepository } from "@/repositories/knowledge-engine/page.repository";
 import type { EdgeRepository } from "@/repositories/knowledge-engine/edge.repository";
+import type { LearningObjectiveRepository } from "@/repositories/knowledge-engine/learning-objective.repository";
 import type { ValidationResultRepository } from "@/repositories/knowledge-engine/validation-result.repository";
 import type { Logger } from "@/lib/knowledge-engine/logger";
 import { parseEntityRef } from "./entity-ref";
@@ -27,6 +28,7 @@ export class DrizzleValidationService implements ValidationService {
     private readonly blockRepo: BlockRepository,
     private readonly pageRepo: PageRepository,
     private readonly edgeRepo: EdgeRepository,
+    private readonly learningObjectiveRepo: LearningObjectiveRepository,
     private readonly validationResultRepo: ValidationResultRepository,
     private readonly logger: Logger,
   ) {}
@@ -107,12 +109,16 @@ export class DrizzleValidationService implements ValidationService {
         return this.assembleBlockSnapshot(id);
       case "page":
         return this.assemblePageSnapshot(id);
-      case "learning_objective":
-        // Sprint 0'ın 10 frozen repository'si arasında LearningObjectiveRepository YOKTUR.
-        throw new Error(
-          "ValidationService.runForPhase: learning_objective doğrulaması IMPLEMENTATION BLOCKED — " +
-            "frozen repository setinde LearningObjectiveRepository yok (bkz. Sprint 3 teslim raporu §7).",
-        );
+      case "learning_objective": {
+        // P2-G — kök neden ARTIK doğru değil: `LearningObjectiveRepository`
+        // P2-E'de (merge referans taşıma) eklendi, `findById` P2-F'te (ownership
+        // transfer okuması) eklendi — snapshot toplama diğer dört kind ile AYNI
+        // desendir (tek `findById`, join yok, `LearningObjectiveSnapshot`
+        // zaten `snapshot.ts`de frozen olarak tanımlıydı, yalnızca hiç
+        // DOLDURULMUYORDU).
+        const learningObjective = await this.learningObjectiveRepo.findById(LearningObjectiveId(id));
+        return learningObjective === null ? null : { kind: "learning_objective", learningObjective };
+      }
       default:
         throw new Error(`ValidationService.runForPhase: tanınmayan tablo "${table}".`);
     }

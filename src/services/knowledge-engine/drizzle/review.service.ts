@@ -43,11 +43,12 @@ const CONTENT_CONSISTENCY_LEVELS = new Set(["L3_SEMANTIC", "L4_REFERENCE"]);
  * denemiyor, bayat bir "motor yok" yorumuyla sabit false dönüyordu — motor
  * artık var). Eski `persist()` blocker'ı migration 0012 ile çözüldü;
  * `runForPhase` artık gerçek sonuç dönebilir ve EX-1/EX-7 o sonuçtan
- * hesaplanır. DİKKAT: `loadEntityData` ham entity verdiği için snapshot-
- * bağımlı kurallar şimdilik YAPISAL geçer (bkz. `DrizzleValidationService.
- * loadEntityData` notu — ayrı, açık bulgu); bu, genel kapı sonucunu bugün
- * DEĞİŞTİRMEZ çünkü EX-2..EX-6 fail-closed kalmaya devam eder — içerik
- * hiçbir koşulda yalnızca EX-1/EX-7 ile onaylanamaz.
+ * hesaplanır. `DrizzleValidationService.loadSnapshot` GERÇEK, tip-özel
+ * snapshot'lar toplar (Full Red Team / Final Audit Finding 2, ayrıca P2-G'de
+ * `learning_objective` koluyla tamamlandı) — snapshot-bağımlı kurallar artık
+ * YAPISAL geçmez, gerçekten değerlendirilir. Genel kapı sonucu yine de
+ * EX-2..EX-6 fail-closed kaldığı için bugün DEĞİŞMEZ — içerik hiçbir
+ * koşulda yalnızca EX-1/EX-7 ile onaylanamaz.
  */
 export class DrizzleReviewService implements ReviewService {
   constructor(
