@@ -323,6 +323,74 @@ describe("DrizzleReviewService", () => {
     expect(factRefs).toHaveLength(0);
   });
 
+  /**
+   * P2-H.3 — EN-5 ("Duplicate Prevention Check geçildi", Review_Workflow.md
+   * §8, kaynak M-10 / Content Spec §17.6). §17.6'nın KENDİSİ benzerlik/
+   * yakın-kopya tespit ALGORİTMASINI tanımlamayı AÇIKÇA reddeder ("Semantic
+   * Deduplication Engine... §1.4 gereği kapsam dışı... motorun teknik
+   * gerçeklemesi AYRI bir uygulama belgesine aittir") — bu KALICI, spec'in
+   * KENDİ kararıdır, "Validation Engine henüz inşa edilmedi" gibi geçici
+   * bir boşluk DEĞİLDİR. Enjekte edilen tek gerçekleme `NoopDuplicateChecker`
+   * hiçbir gerçek karşılaştırma yapmaz (bkz. `duplicate-checker.unit.test.ts`).
+   * `assertEntry` bu yüzden EN-5'i HİÇBİR ZAMAN doğrulamaya ÇALIŞMAZ —
+   * sabit olarak `failedCriteria`ya EKLENİR. Bu test, EN-3/EN-4/EN-4 için
+   * "en iyi durum" kanıtının (LO+Concept+FactNode bağlarının HEPSİ mevcut)
+   * bile EN-5'i AÇMADIĞINI kanıtlar — "tekrar kanıtı YOK" hiçbir zaman
+   * sessizce "tekrar YOK" (PASS) olarak yorumlanmaz.
+   */
+  it("EN-5: LO+Concept+FactNode bağlarının HEPSİ mevcut olan 'en iyi durum' blokta bile EN-5 failedCriteria'da KALIR (duplicate kanıtı YOK = PASS DEĞİL)", async () => {
+    if (!dbAvailable) return skipMessage("ReviewService.assertEntry EN-5");
+    const conceptId = randomUUID();
+    createdConceptIds.push(conceptId);
+    await db.insert(concept).values({
+      id: conceptId,
+      unitOwnerId: randomUUID(),
+      domainOwnerId: randomUUID(),
+      canonicalName: `Test Kavram ${randomUUID()}`,
+      shortDefinition: "Test.",
+      subject: "matematik",
+      lifecycleStatus: "draft",
+    });
+    const loId = randomUUID();
+    createdLoIds.push(loId);
+    await db.insert(learningObjective).values({
+      id: loId,
+      unitOwnerId: randomUUID(),
+      domainOwnerId: randomUUID(),
+      actionVerb: "hesaplar",
+      conceptId,
+      criterion: "Test kriteri.",
+    });
+    const factNodeId = await seedFactNode(conceptId);
+
+    const b = await wiring.services.blockService.create(
+      {
+        type: "definition",
+        plane: "knowledge",
+        subject: "matematik",
+        status: "draft",
+        scope: "KPSS/tr-TR",
+        supportsRef: null,
+        unitOwnerId: UserId(randomUUID()),
+        domainOwnerId: UserId(randomUUID()),
+      },
+      "author",
+    );
+    if (!isOk(b)) throw new Error("beklenmeyen ret");
+    createdBlockIds.push(b.value.id);
+    await wiring.repos.blockRepo.linkLearningObjective({ blockId: b.value.id, learningObjectiveId: LearningObjectiveId(loId) });
+    await wiring.repos.blockRepo.linkConcept({ blockId: b.value.id, conceptId: ConceptId(conceptId) });
+    await wiring.repos.blockRepo.linkFactRef({ blockId: b.value.id, factNodeId: FactNodeId(factNodeId), resolutionMode: "pinned" });
+
+    const gate = await wiring.services.reviewService.assertEntry(`block:${b.value.id}`);
+    // EN-3/EN-4 en iyi durumda GEÇER (bağlar tam) — ama EN-5 hiçbir zaman
+    // gerçekten denetlenmediği için HÂLÂ fail-closed kalır.
+    expect(gate.failedCriteria).not.toContain("EN-3");
+    expect(gate.failedCriteria).not.toContain("EN-4");
+    expect(gate.failedCriteria).toContain("EN-5");
+    expect(gate.passed).toBe(false);
+  });
+
   it("assertExit: bu sprintte her zaman fail-closed döner (Validation Engine/DoD/AI yok)", async () => {
     if (!dbAvailable) return skipMessage("ReviewService.assertExit");
     const gate = await wiring.services.reviewService.assertExit("block:x");
