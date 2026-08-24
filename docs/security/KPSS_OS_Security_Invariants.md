@@ -980,6 +980,81 @@ düzenlenmeyecek; gelecekteki şema değişiklikleri 0036'dan başlar.
 **Durum:** P2-D = COMPLETE, P2-D.1 = COMPLETE, P2-D.2 = COMPLETE.
 Migration 0035: TEST = APPLIED, PRODUCTION = APPLIED.
 
+### P2-E — Concept Merge kapanışı (2026-08-24)
+
+Decision Packet 1 (Concept Merge) çözüldü — explicit kullanıcı kararı:
+merge TEK atomik operasyondur, kısmi başarı YASAKTIR. Migration
+GEREKMEDİ (0035 hâlâ TEK production migration'dır, 0036 açılmadı).
+
+**Merge conflict-free path = COMPLETE.** `ConceptLifecycleService.merge`
+tam implement edildi: kaybeden `deprecated` olur, kazanana `redirect`
+yaratılır, DÖRT referans türü (fact_node.concept_id, block_concept.
+concept_id, glossary_entry.concept_ref, learning_objective.concept_id —
+GERÇEK şemadan yeniden doğrulandı, önceki P2-C envanteriyle BİREBİR
+aynı) kazanana taşınır, TEK `merge` lifecycle event'i kaydedilir — hepsi
+TEK bir `db.transaction()`de. `block_concept`in bileşik PK'si `(block_id,
+concept_id)` mükerrer-referans dedup'ı gerektirir (bir Block hem
+kaybedene hem kazanana ZATEN bağlıysa kaybedenin satırı silinir,
+kazananınki bozulmaz); `fact_node`/`glossary_entry`/`learning_objective`
+üzerinde böyle bir kısıt yok, basit UPDATE yeterli.
+
+**`LearningObjectiveRepository` = YENİ, KASITLI MİNİMAL.** Sprint 0'ın 10
+frozen repository'sinde YOKTU (P2-C'nin bloke nedenlerinden biri). Yalnızca
+merge'in ihtiyaç duyduğu iki metotla eklendi: `findByConceptId` +
+`repointConcept`. Bir Learning Objective ALT SİSTEMİ (CRUD/validation)
+İCAT EDİLMEDİ.
+
+**Contradicts çakışması = FAIL-CLOSED, çözüm primitive'i İCAT EDİLMEDİ.**
+Content Spec §7.5'in "`contradicts` çakışması varsa önce Governance
+çözer" cümlesi hâlâ operasyonel olarak TANIMSIZDIR (hangi varlıklar
+arasında, "çözüm" DB'de nasıl işaretlenir — hiçbiri hiçbir frozen belgede
+YOK). Bu belirsizlik ÇÖZÜLMEDİ, yalnızca DAR bir DB/domain-geçerli
+çakışma somut olarak denetlenir: kaybeden/kazanan arasında DOĞRUDAN bir
+`contradicts` kenarı (her iki yön) varsa merge `contradicts_conflict`
+ile fail-closed olur — `DrizzlePageService.appendBlock`in M-03
+denetimiyle BİREBİR aynı, zaten kanıtlanmış mekanizma (`edgeRepo.
+outgoing`/`incoming` + SERIALIZABLE izolasyon + `withSerializationRetry`,
+Final Audit Finding A). Aynı mekanizma "aynı kaybeden, farklı kazananlar"
+eşzamanlılığını da korur — hiçbir yeni kilit/kuyruk/dağıtık mutex İCAT
+EDİLMEDİ. Governance'ın bu çakışmayı GELECEKTE nasıl "çözdüğü" hâlâ
+**GELECEK ALT SİSTEM** — bu P2-E'nin kapsamı DIŞINDA bırakıldı.
+
+**Frozen imza değişikliği (bilinçli, gerekçeli):** `merge`in dönüş tipi
+`Promise<void>`den `Promise<Result<void, MergeRejected>>`e değişti —
+altı bağımsız ret nedenini (`not_found`, `same_concept`,
+`invalid_lifecycle`, `stale_state`, `contradicts_conflict`,
+`redirect_conflict`) tek bir `throw new Error(string)` ifade edemezdi
+(programatik ayırt edilemezlik). Diğer beş concept lifecycle operasyonu
+(rename/split/deprecate/redirect/alias) DEĞİŞMEDİ. `invalid_lifecycle`
+yalnızca TERMİNAL durumu (`archived`, kanonik `isTerminalState`) reddeder
+— `deprecate()`in kendi mevcut serbestliğini (herhangi bir durumdan
+deprecate edilebilir) KISITLAMAZ.
+
+**Merge Server Action authority boşluğu kapatıldı.** `concepts.ts`nin
+`mergeConcepts`i artık `requireKeRole()` kullanır (`governance.ts`/
+`review.ts`/`blocks.ts` ile AYNI ilke) — `actor` client'tan ASLA alınmaz.
+`concepts.*`in DİĞER beş operasyonu (rename/split/deprecate/redirect/
+createConcept/addConceptAlias) KASITLI OLARAK bu göçe dahil EDİLMEDİ —
+bilinen, belgelenmiş, kapsam-dışı bir boşluktur (görev şartnamesi yalnızca
+"merge Server Action'ı" için bu kapanışı istedi).
+
+**Kanıt:** `tsc`/`eslint` temiz. Unit 550/550 (538 + 12 yeni — 10 saf
+merge birim testi + 2 authz-contract vakası). Odaklı entegrasyon (3
+dosya, gerçek TEST DB'ye karşı): 38/38 PASS; merge-özel dosya AYRICA 3
+kez izole çalıştırıldı (eşzamanlılık testinin flake olmadığını
+doğrulamak için) — hepsi PASS. Tam suite: entegrasyon 50 dosya/356 test
+(351'den +5), 0 skip, 0 fail (2 ardışık koşu). `npm run build` PASS. TEST
+projesi temizliği doğrulandı: `concept`/`concept_alias`/`concept_redirect`/
+`concept_lifecycle_event`/`fact_node`/`block`/`block_concept`/
+`glossary_entry`/`learning_objective`/`edge`/`auth.users`/`profiles` = 0,
+canonical `validation_rule` = 91 (değişmedi). **Migration = NONE** —
+şema değişikliği gerekmedi, 0035 hâlâ tek production migration. Production'a
+bu görev boyunca SIFIR yazım (yalnızca TEST projesine karşı okuma/yazma).
+
+**Durum:** P2-E = COMPLETE. `ConceptLifecycleService`in altı operasyonunun
+(rename/alias/merge/split/deprecate/redirect) TAMAMI artık gerçek/atomik/
+CAS-korumalıdır — P2-C'de başlayan concept lifecycle envanteri KAPANDI.
+
 ---
 
 ## Red Team Bulgu Durumu — TEK OTORİTER TABLO
