@@ -348,4 +348,40 @@ describe("DrizzleValidationService — gerçek ValidationPipeline + RuleRegistry
       expect(exitGate.failedCriteria).toContain("EX-2");
     });
   });
+
+  /**
+   * P2-H.4 — EX-4 ("Editoryal DoD karşılandı", Review_Workflow.md §9,
+   * kaynak Editorial_Guidelines.md §12 ED-1..10). Önceden `assertExit`
+   * EX-4'ü KOŞULSUZ olarak `failedCriteria`ya EKLERDİ (sabit tohum) —
+   * artık EX-1/EX-7 ile AYNI mekanizmayla, GERÇEK `runForPhase` sonucundan
+   * hesaplanır: `EG · ED-1`..`ED-10` (hepsi zaten L7_EDITORIAL + mandatory,
+   * `eg-rules.ts`) ihlallerinden. `ED-10` ("editoryal reviewer onayı
+   * alındı") insan-onay-kaydı YOK olduğu için KALICI olarak `false`
+   * döner — bu yüzden EX-4 bugün pratikte HER ZAMAN başarısız kalır, ama
+   * bu test SPESİFİK OLARAK kanıtın GERÇEK olduğunu (VAL-7034'ün fiilen
+   * `result.violations`de bulunduğunu) doğrular — sabit bir tohumla
+   * KARIŞTIRILMAMASI için.
+   */
+  describe("EX-4 Editorial DoD — P2-H.4", () => {
+    it("gerçek blok için EX-4, GERÇEK ED-10 (VAL-7034) kanıtından hesaplanır (sabit tohum DEĞİL)", async () => {
+      if (!dbAvailable) return skipMessage("EX-4 real evidence — DB yok");
+      const blockId = await insertBlock("definition");
+      const entityRef = `block:${blockId}`;
+
+      const runResult = await validationService.runForPhase(entityRef, "review");
+      const violationCodes = runResult.violations.map((v) => v.code);
+      expect(violationCodes).toContain("VAL-7034"); // EG · ED-10 — kalıcı olarak mandatory FAIL
+
+      const exitGate = await reviewService.assertExit(entityRef);
+      expect(exitGate.failedCriteria).toContain("EX-4");
+    });
+
+    it("assertExit'in throw yoluyla (geçersiz entityRef) fail-closed davranışı EX-4'ü de içerir (EX-1/EX-7 ile AYNI catch bloğu)", async () => {
+      if (!dbAvailable) return skipMessage("EX-4 throw path — DB yok");
+      const gate = await reviewService.assertExit("block:x");
+      expect(gate.failedCriteria).toContain("EX-1");
+      expect(gate.failedCriteria).toContain("EX-4");
+      expect(gate.failedCriteria).toContain("EX-7");
+    });
+  });
 });
