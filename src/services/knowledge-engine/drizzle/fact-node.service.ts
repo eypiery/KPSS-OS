@@ -55,12 +55,31 @@ export class DrizzleFactNodeService implements FactNodeService {
 
   /**
    * Content Spec §9.3/§9.5, §19.6. Sürüm INSERT'i (immutable, append-only)
-   * her zaman ATOMIK ve zorunludur; MAJOR fan-out ise Architecture §13.3'ün
+   * her zaman ATOMIK ve zorunludur; kuyruğa alma ise Architecture §13.3'ün
    * kendi tasarımı gereği AYRI, en-iyi-çaba (best-effort) bir adımdır
    * ("Fact Node version bump transactional; dependent enqueue chunked and
-   * processed asynchronously") — bu yüzden fan-out başarısız olsa bile
-   * (ör. `GraphService.factFanOut`in bilinen bloklu durumu, bkz. teslim
-   * raporu §7) `createVersion` BAŞARISIZ SAYILMAZ; hata loglanır.
+   * processed asynchronously") — bu yüzden kuyruklama başarısız olsa bile
+   * `createVersion` BAŞARISIZ SAYILMAZ; hata loglanır.
+   *
+   * P2-I — MAJOR VE MINOR ikisi de kuyruklanır: §9.5'in kendi kararı
+   * "hedefinin daha yeni bir published sürümü bulunan TÜM PINNED
+   * referansların... iş kuyruğudur" der (büyüklükten BAĞIMSIZ kapsam);
+   * yalnızca ÇÖZÜMLEME POLİTİKASI (§9.5 karar tablosu) büyüklüğe göre
+   * değişir — MAJOR "zorunlu inceleme" (SLA'ya tabi, `slaState: "pending"`),
+   * MINOR "önerilen adopsiyon" (SLA DIŞI, `slaState: "recommended"`). Eskiden
+   * yalnızca MAJOR kuyruklanıyordu — `change_magnitude` enum'unun zaten
+   * desteklediği "minor" değeri hiçbir zaman GERÇEKTE yazılmıyordu (ölü kod
+   * yolu). PATCH kuyruklanmaz: §9.5 "Otomatik adopte edilebilir... Onay
+   * gerektirmez" der — onay GEREKTİRMEYEN bir "iş kuyruğu" satırı yaratmak
+   * çelişkili olurdu; PATCH için gereken "log tutulur" zaten yukarıdaki
+   * genel `info` log satırıyla karşılanır (yeni bir kayıt İCAT EDİLMEDİ).
+   *
+   * SLA sayısal eşiği (kaç gün/saat) KASITLI OLARAK burada YOKTUR — Content
+   * Spec §9.5 "SLA değerleri Governance Board tarafından belirlenir... bu
+   * belgede sabit sayı olarak dondurulmaz" der (Architecture §13.6'nın
+   * "Deferred numeric thresholds" tablosu bunu AÇIKÇA doğrular). Bu servis
+   * yalnızca `slaState`in NİTEL (pending/recommended) değerini yazar; "kaç
+   * gün gecikti" sorusu bu sprintin kapsamı DIŞINDADIR.
    */
   async createVersion(
     id: FactNodeId,
@@ -76,18 +95,19 @@ export class DrizzleFactNodeService implements FactNodeService {
 
     if (previousLatest) {
       const bump = classifyVersionBump(previousLatest.version, version.version);
-      if (bump === "major") {
-        await this.enqueueMajorChangeFanOut(id, previousLatest.version, version.version);
+      if (bump === "major" || bump === "minor") {
+        await this.enqueueChangeFanOut(id, previousLatest.version, version.version, bump);
       }
     }
 
     return version;
   }
 
-  private async enqueueMajorChangeFanOut(
+  private async enqueueChangeFanOut(
     factNodeId: FactNodeId,
     pinnedVersion: string,
     latestVersion: string,
+    magnitude: "major" | "minor",
   ): Promise<void> {
     try {
       const dependentBlockIds = await this.graphService.factFanOut(factNodeId);
@@ -100,15 +120,16 @@ export class DrizzleFactNodeService implements FactNodeService {
           target: formatEntityRef("block", blockId),
           pinnedVersion,
           latestVersion,
-          changeMagnitude: "major",
+          changeMagnitude: magnitude,
           ownerId: block.domainOwnerId,
-          slaState: "pending",
+          slaState: magnitude === "major" ? "pending" : "recommended",
         });
       }
     } catch (error) {
       // Architecture §13.3: fan-out ana işlemin ATOMIKLIĞINI bloklamaz.
-      this.logger.error("MAJOR fact_node değişikliği fan-out başarısız — Stale Queue kuyruklanamadı", {
+      this.logger.error(`${magnitude} fact_node değişikliği fan-out başarısız — Stale Queue kuyruklanamadı`, {
         factNodeId,
+        magnitude,
         error: error instanceof Error ? error.message : String(error),
       });
     }
