@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { inArray } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/db/client";
-import { block, concept, page, validationResult } from "@/db/schema";
+import { block, blockVersion, concept, page, validationResult } from "@/db/schema";
 import { BlockId, FactNodeId, LearningObjectiveId, PageId, UserId } from "@/domain/knowledge-engine/shared/ids";
 import { isErr, isOk } from "@/domain/knowledge-engine/shared/result";
 import type { ValidationEngine, ValidationRegistry } from "@/domain/knowledge-engine/validation/types";
@@ -34,6 +34,8 @@ describe("DrizzleLifecycleService", () => {
   afterEach(async () => {
     if (!dbAvailable) return;
     if (createdBlockIds.length > 0) {
+      // block_version.block_id -> block RESTRICT — block silinmeden ÖNCE bu satırlar silinmeli.
+      await db.delete(blockVersion).where(inArray(blockVersion.blockId, createdBlockIds));
       await db.delete(block).where(inArray(block.id, createdBlockIds));
       createdBlockIds.length = 0;
     }
@@ -47,7 +49,7 @@ describe("DrizzleLifecycleService", () => {
     }
   });
 
-  async function seedBlock(status: "draft" | "review" = "draft") {
+  async function seedBlock(status: "draft" | "review" | "approved" = "draft") {
     const id = BlockId(randomUUID());
     createdBlockIds.push(id);
     await wiring.repos.blockRepo.insert({
@@ -98,6 +100,128 @@ describe("DrizzleLifecycleService", () => {
 
     const persisted = await wiring.repos.blockRepo.findById(blockId);
     expect(persisted?.status).toBe("draft");
+  });
+
+  /**
+   * P2-J — Architecture §3.4 audit: `approved->published` eskiden YALNIZCA
+   * `status`u güncelliyordu, `latest_published_version` HİÇBİR ZAMAN
+   * yazılmıyordu (her Block için kalıcı olarak `null`, gerçek yayın
+   * durumundan BAĞIMSIZ). Aşağıdaki dört test bu pointer'ın artık GERÇEKTEN,
+   * doğru sürüme, tek atomik UPDATE'te yazıldığını uçtan uca kanıtlar.
+   */
+  describe("approved->published: latest_published_version pointer (P2-J)", () => {
+    it("tek sürüm varsa pointer GERÇEKTEN o sürüme ayarlanır", async () => {
+      if (!dbAvailable) return skipMessage("publish pointer single version");
+      const blockId = await seedBlock("approved");
+      await wiring.repos.blockRepo.insertVersion({
+        blockId,
+        version: "1.0.0",
+        body: { text: "İçerik" },
+        createdAt: new Date(),
+        createdBy: UserId(randomUUID()),
+      });
+
+      const result = await wiring.services.lifecycleService.transition(
+        formatEntityRef("block", blockId),
+        "approved",
+        "published",
+        "reviewer",
+      );
+      expect(result).toEqual({ ok: true, value: "published" });
+
+      const persisted = await wiring.repos.blockRepo.findById(blockId);
+      expect(persisted?.status).toBe("published");
+      expect(persisted?.latestPublishedVersion).toBe("1.0.0");
+    });
+
+    it("birden fazla sürüm varsa EN SON oluşturulan (createdAt) sürüm işaretlenir, ilk sürüm DEĞİL", async () => {
+      if (!dbAvailable) return skipMessage("publish pointer multi version");
+      const blockId = await seedBlock("approved");
+      await wiring.repos.blockRepo.insertVersion({
+        blockId,
+        version: "1.0.0",
+        body: { text: "İlk" },
+        createdAt: new Date(Date.now() - 1000),
+        createdBy: UserId(randomUUID()),
+      });
+      await wiring.repos.blockRepo.insertVersion({
+        blockId,
+        version: "2.0.0",
+        body: { text: "Düzeltilmiş" },
+        createdAt: new Date(),
+        createdBy: UserId(randomUUID()),
+      });
+
+      const result = await wiring.services.lifecycleService.transition(
+        formatEntityRef("block", blockId),
+        "approved",
+        "published",
+        "reviewer",
+      );
+      expect(result).toEqual({ ok: true, value: "published" });
+
+      const persisted = await wiring.repos.blockRepo.findById(blockId);
+      expect(persisted?.latestPublishedVersion).toBe("2.0.0");
+    });
+
+    it("hiç block_version yoksa pointer null KALIR — geçiş yine de başarılı olur (yeni bir onay kuralı İCAT EDİLMEDİ)", async () => {
+      if (!dbAvailable) return skipMessage("publish pointer no version");
+      const blockId = await seedBlock("approved");
+
+      const result = await wiring.services.lifecycleService.transition(
+        formatEntityRef("block", blockId),
+        "approved",
+        "published",
+        "reviewer",
+      );
+      expect(result).toEqual({ ok: true, value: "published" });
+
+      const persisted = await wiring.repos.blockRepo.findById(blockId);
+      expect(persisted?.status).toBe("published");
+      expect(persisted?.latestPublishedVersion).toBeNull();
+    });
+
+    it("eşzamanlılık: CAS kaybeden pointer'ı DEĞİŞTİRMEZ; kazanan status+pointer'ı BİRLİKTE, tek atomik UPDATE'te yazar", async () => {
+      if (!dbAvailable) return skipMessage("publish pointer concurrency");
+      const blockId = await seedBlock("approved");
+      await wiring.repos.blockRepo.insertVersion({
+        blockId,
+        version: "1.0.0",
+        body: { text: "İçerik" },
+        createdAt: new Date(),
+        createdBy: UserId(randomUUID()),
+      });
+
+      const [r1, r2] = await Promise.all([
+        wiring.services.lifecycleService.transition(formatEntityRef("block", blockId), "approved", "published", "reviewer"),
+        wiring.services.lifecycleService.transition(formatEntityRef("block", blockId), "approved", "published", "reviewer"),
+      ]);
+      const results = [r1, r2];
+      expect(results.filter(isOk)).toHaveLength(1);
+      expect(results.filter(isErr)).toHaveLength(1);
+
+      const persisted = await wiring.repos.blockRepo.findById(blockId);
+      expect(persisted?.status).toBe("published");
+      expect(persisted?.latestPublishedVersion).toBe("1.0.0");
+    });
+
+    it("draft->review gibi 'yayın olmayan' geçişler pointer'a DOKUNMAZ (yalnızca approved->published özel işlenir)", async () => {
+      if (!dbAvailable) return skipMessage("non-publish transition leaves pointer alone");
+      const blockId = await seedBlock("draft");
+      await wiring.repos.blockRepo.insertVersion({
+        blockId,
+        version: "1.0.0",
+        body: { text: "İçerik" },
+        createdAt: new Date(),
+        createdBy: UserId(randomUUID()),
+      });
+
+      await wiring.services.lifecycleService.transition(formatEntityRef("block", blockId), "draft", "review", "author");
+
+      const persisted = await wiring.repos.blockRepo.findById(blockId);
+      expect(persisted?.status).toBe("review");
+      expect(persisted?.latestPublishedVersion).toBeNull();
+    });
   });
 
   it("concept: geçerli geçiş gerçekten kalıcı kılınır (aynı dispatch, P2-C)", async () => {
@@ -178,6 +302,7 @@ describe("DrizzleValidationService", () => {
   let dbAvailable = false;
   const createdConceptIds: string[] = [];
   const createdValidationResultEntityRefs: string[] = [];
+  const createdBlockIds: string[] = [];
 
   const stubRegistry: ValidationRegistry = { version: "test-1", resolve: () => undefined, listByLevel: () => [] };
   const stubEngine: ValidationEngine = {
@@ -205,6 +330,12 @@ describe("DrizzleValidationService", () => {
     if (createdValidationResultEntityRefs.length > 0) {
       await db.delete(validationResult).where(inArray(validationResult.entityRef, createdValidationResultEntityRefs));
       createdValidationResultEntityRefs.length = 0;
+    }
+    if (createdBlockIds.length > 0) {
+      // block_version.block_id -> block RESTRICT — block silinmeden ÖNCE bu satırlar silinmeli.
+      await db.delete(blockVersion).where(inArray(blockVersion.blockId, createdBlockIds));
+      await db.delete(block).where(inArray(block.id, createdBlockIds));
+      createdBlockIds.length = 0;
     }
     if (createdConceptIds.length > 0) {
       await db.delete(concept).where(inArray(concept.id, createdConceptIds));
@@ -254,5 +385,80 @@ describe("DrizzleValidationService", () => {
     await expect(validationService.runForPhase(`learning_objective:${randomUUID()}`, "draft")).rejects.toThrow(
       /bulunamadı/,
     );
+  });
+
+  /**
+   * P2-J — GERÇEK tüketici kanıtı: `assembleBlockSnapshot` (bkz.
+   * `validation.service.ts`) `block.latestPublishedVersion` üzerinden
+   * `version`u çözer. Pointer hiçbir zaman yazılmadığından bu alan HER
+   * Block için HER ZAMAN `null` DÖNÜYORDU — icat edilmiş bir tüketici değil,
+   * zaten bağlı, frozen bir kod yoluydu. `LifecycleService.transition`in
+   * `approved->published`i artık pointer'ı da yazdığından, bu snapshot
+   * ARTIK gerçek sürüm içeriğini taşır.
+   */
+  it("block: approved->published SONRASI, snapshot'ın version alanı GERÇEK içeriği taşır (eskiden HER ZAMAN null'du)", async () => {
+    if (!dbAvailable) return skipMessage("ValidationService block snapshot version pointer");
+    const capturedInputs: unknown[] = [];
+    const capturingEngine: ValidationEngine = {
+      run: (input, _phase, registry) => {
+        capturedInputs.push(input);
+        return { kind: "pass", violations: [], notEvaluated: [], registryVersion: registry.version };
+      },
+    };
+    const capturingService = new DrizzleValidationService(
+      capturingEngine,
+      stubRegistry,
+      new DrizzleConceptRepository(),
+      new DrizzleFactNodeRepository(),
+      new DrizzleBlockRepository(),
+      new DrizzlePageRepository(),
+      new DrizzleEdgeRepository(),
+      new DrizzleLearningObjectiveRepository(),
+      new DrizzleValidationResultRepository(),
+      new ConsoleLogger({ module: "ke-validation-service-test-capture" }),
+    );
+
+    const blockId = BlockId(randomUUID());
+    createdBlockIds.push(blockId);
+    await wiring.repos.blockRepo.insert({
+      id: blockId,
+      type: "definition",
+      plane: "knowledge",
+      subject: "matematik",
+      status: "approved",
+      scope: "KPSS/tr-TR",
+      latestPublishedVersion: null,
+      supportsRef: null,
+      unitOwnerId: UserId(randomUUID()),
+      domainOwnerId: UserId(randomUUID()),
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    await wiring.repos.blockRepo.insertVersion({
+      blockId,
+      version: "1.0.0",
+      body: { text: "Gerçek içerik" },
+      createdAt: new Date(),
+      createdBy: UserId(randomUUID()),
+    });
+    const published = await wiring.services.lifecycleService.transition(
+      formatEntityRef("block", blockId),
+      "approved",
+      "published",
+      "reviewer",
+    );
+    expect(isOk(published)).toBe(true);
+
+    const entityRef = formatEntityRef("block", blockId);
+    createdValidationResultEntityRefs.push(entityRef);
+    await capturingService.runForPhase(entityRef, "publish");
+
+    expect(capturedInputs).toHaveLength(1);
+    const { entityData } = capturedInputs[0] as { entityData: { kind: string; version: { version: string; body: unknown } | null } };
+    const snapshot = entityData;
+    expect(snapshot.kind).toBe("block");
+    expect(snapshot.version).not.toBeNull();
+    expect(snapshot.version?.version).toBe("1.0.0");
+    expect(snapshot.version?.body).toEqual({ text: "Gerçek içerik" });
   });
 });

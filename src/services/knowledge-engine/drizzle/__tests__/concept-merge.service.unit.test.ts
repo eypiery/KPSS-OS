@@ -182,6 +182,9 @@ class FakeBlockRepository implements BlockRepository {
   async updateStatusIfCurrent(): Promise<boolean> {
     return true;
   }
+  async publishVersionIfCurrent(): Promise<boolean> {
+    return true;
+  }
   async findByTypeAndStatus() {
     return [];
   }
@@ -190,6 +193,9 @@ class FakeBlockRepository implements BlockRepository {
   }
   async findVersion() {
     return null;
+  }
+  async listVersions() {
+    return [];
   }
   async listLearningObjectives(): Promise<readonly BlockLearningObjective[]> {
     return [];
