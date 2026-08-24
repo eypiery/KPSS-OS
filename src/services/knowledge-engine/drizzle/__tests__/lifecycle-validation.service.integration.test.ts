@@ -1065,4 +1065,88 @@ describe("ED-10 real human-approval evidence (P2-M/P2-M.1)", () => {
     const result = await wiring.services.validationService.runForPhase(entityRef, "update");
     expect(result.violations.some((v) => v.code === "VAL-7034")).toBe(false);
   });
+
+  /**
+   * P2-N — `assertExitForVersion` uçtan uca kanıt. `assertExit`in KENDİSİ
+   * (mevcut-durum/pointer hedefli) DEĞİŞMEDİ (Section 14) — yalnızca EX-5
+   * artık ED-10 ile AYNI gerçek `review_record` kanıtından hesaplanır.
+   */
+  it("assertExit (mevcut-durum) DEĞİŞMEDİ: EX-5 artık pointer'ın (V1) GERÇEK onay kanıtını yansıtır, genel kapı hâlâ EX-2/3/6 nedeniyle FAIL", async () => {
+    if (!dbAvailable) return skipMessage("assertExit current-state EX-5");
+    const authorA = randomUUID();
+    const reviewerB = randomUUID();
+    const blockId = await seedPublishedBlockWithCandidate(authorA);
+    const entityRef = formatEntityRef("block", blockId);
+    createdValidationResultEntityRefs.push(entityRef);
+
+    const approved = await realApprove(entityRef, "1.0.0", reviewerB); // yalnızca V1 (pointer) onaylı
+    expect(isOk(approved)).toBe(true);
+
+    const gate = await wiring.services.reviewService.assertExit(entityRef);
+    expect(gate.failedCriteria).not.toContain("EX-5");
+    expect(gate.passed).toBe(false); // EX-2/EX-3/EX-6 hâlâ kalıcı fail-closed
+  });
+
+  it("assertExitForVersion: V1 onaylı ama V2 onaysızken, TAM V2 için EX-5 HÂLÂ başarısız (pointer'a sızma YOK)", async () => {
+    if (!dbAvailable) return skipMessage("assertExitForVersion EX-5 no leak");
+    const authorA = randomUUID();
+    const reviewerB = randomUUID();
+    const blockId = await seedPublishedBlockWithCandidate(authorA);
+    const entityRef = formatEntityRef("block", blockId);
+    createdValidationResultEntityRefs.push(entityRef);
+
+    const approved = await realApprove(entityRef, "1.0.0", reviewerB); // yalnızca V1
+    expect(isOk(approved)).toBe(true);
+
+    const gate = await wiring.services.reviewService.assertExitForVersion(entityRef, "2.0.0", "update");
+    expect(gate.failedCriteria).toContain("EX-5");
+  });
+
+  it("assertExitForVersion: FARKLI reviewer V2'yi GERÇEKTEN onaylayınca, TAM V2 için EX-5 artık BAŞARILI", async () => {
+    if (!dbAvailable) return skipMessage("assertExitForVersion EX-5 satisfied");
+    const authorA = randomUUID();
+    const reviewerB = randomUUID();
+    const blockId = await seedPublishedBlockWithCandidate(authorA);
+    const entityRef = formatEntityRef("block", blockId);
+    createdValidationResultEntityRefs.push(entityRef);
+
+    const approved = await realApprove(entityRef, "2.0.0", reviewerB);
+    expect(isOk(approved)).toBe(true);
+
+    const gate = await wiring.services.reviewService.assertExitForVersion(entityRef, "2.0.0", "update");
+    expect(gate.failedCriteria).not.toContain("EX-5");
+    expect(gate.passed).toBe(false); // genel kapı hâlâ EX-2/3/6 nedeniyle FAIL — bu görev O'nu ONARMAZ
+
+    // Pointer DOKUNULMADAN kalır — bu yalnızca DEĞERLENDİRMEdir, tanıtım DEĞİL.
+    const persisted = await wiring.repos.blockRepo.findById(blockId);
+    expect(persisted?.latestPublishedVersion).toBe("1.0.0");
+    expect(persisted?.status).toBe("published");
+  });
+
+  it("assertExitForVersion: aynı yazar onay DENEMESİ review_record YAZMAZ, TAM V2 için EX-5 HÂLÂ başarısız", async () => {
+    if (!dbAvailable) return skipMessage("assertExitForVersion same-author no record");
+    const authorA = randomUUID();
+    const blockId = await seedPublishedBlockWithCandidate(authorA);
+    const entityRef = formatEntityRef("block", blockId);
+    createdValidationResultEntityRefs.push(entityRef);
+
+    const rejected = await wiring.services.reviewService.submitOutcome(
+      {
+        contentRef: entityRef,
+        contentVersion: "2.0.0",
+        reviewerId: UserId(authorA),
+        outcome: "approve",
+        violatedCodes: [],
+        ruleVersions: "test-1",
+      },
+      "reviewer",
+    );
+    expect(isErr(rejected)).toBe(true);
+
+    const rows = await db.select({ id: reviewRecord.id }).from(reviewRecord).where(eq(reviewRecord.contentRef, entityRef));
+    expect(rows).toHaveLength(0);
+
+    const gate = await wiring.services.reviewService.assertExitForVersion(entityRef, "2.0.0", "update");
+    expect(gate.failedCriteria).toContain("EX-5");
+  });
 });
