@@ -7,12 +7,12 @@ import type { BlockCreationRejected } from "@/services/knowledge-engine/block.se
 import type { InvalidTransition } from "@/services/knowledge-engine/lifecycle.service";
 import { keServices } from "./wiring";
 import {
-  createBlockSchema,
-  createBlockVersionSchema,
-  submitBlockForReviewSchema,
-  type CreateBlockActionInput,
-  type CreateBlockVersionActionInput,
-  type SubmitBlockForReviewActionInput,
+  createBlockCoreSchema,
+  createBlockVersionCoreSchema,
+  submitBlockForReviewCoreSchema,
+  type CreateBlockCoreInput,
+  type CreateBlockVersionCoreInput,
+  type SubmitBlockForReviewCoreInput,
 } from "./blocks.schema";
 
 /**
@@ -32,9 +32,9 @@ import {
  */
 
 export async function createBlockCore(
-  input: CreateBlockActionInput,
+  input: CreateBlockCoreInput,
 ): Promise<Result<Block, BlockCreationRejected>> {
-  const parsed = createBlockSchema.parse(input);
+  const parsed = createBlockCoreSchema.parse(input);
   return keServices.blockService.create(
     {
       type: parsed.type,
@@ -51,32 +51,33 @@ export async function createBlockCore(
 }
 
 /**
- * P2-D — `createdBy` KASITLI OLARAK `input`in (client şeması) bir parçası
- * DEĞİLDİR: `blocks.schema.ts`teki `createBlockVersionSchema` bu alanı hiç
- * taşımaz, çağıran (`blocks.ts`) sunucu oturumundan (`requireAuthenticatedUser`)
- * aldığı kimliği burada AYRI bir parametre olarak geçirir — P2-A'nın
- * `governance.ts`/`review.ts`teki "kimlik alanları istemciden asla kabul
- * edilmez" ilkesiyle aynı sınır, yalnızca bu dosyanın (henüz `requireKeRole`e
- * geçmemiş, bkz. dosya başı notu) kendi mevcut `actingAs` deseniyle
- * çakışmaması için `input`e gömülmek yerine ayrı parametre olarak tutulur.
+ * P2-D.1 — `createdBy`/`actingAs` ikisi de `governance.core.ts`/`review.core.ts`
+ * ile AYNI desen: bu Core fonksiyon `input`in İÇİNDE kimlik/yetki alanlarını
+ * kabul EDER (Section 7'nin izin verdiği durum — "core fonksiyonlar actor ID
+ * kabul edebilir, YALNIZCA dışarıdaki güvenilir servis/action katmanı
+ * bunları sağlıyorsa"). `blocks.ts` (`"use server"`) bu alanları asla
+ * client'tan almaz — `requireKeRole()`ün döndürdüğü sunucu-türetilmiş
+ * `{userId, role}` ile doldurur (bkz. `blocks.ts` dosya başı notu).
  */
-export async function createBlockVersionCore(
-  input: CreateBlockVersionActionInput,
-  createdBy: string,
-): Promise<BlockVersion> {
-  const parsed = createBlockVersionSchema.parse(input);
+export async function createBlockVersionCore(input: CreateBlockVersionCoreInput): Promise<BlockVersion> {
+  const parsed = createBlockVersionCoreSchema.parse(input);
   return keServices.blockService.createVersion(
     BlockId(parsed.blockId),
-    { blockId: BlockId(parsed.blockId), version: parsed.version, body: parsed.body, createdBy: UserId(createdBy) },
+    {
+      blockId: BlockId(parsed.blockId),
+      version: parsed.version,
+      body: parsed.body,
+      createdBy: UserId(parsed.createdBy),
+    },
     parsed.actingAs,
   );
 }
 
 /** `submit-for-review` — `LifecycleService.transition("block:<id>", "draft", "review", actingAs)`. */
 export async function submitBlockForReviewCore(
-  input: SubmitBlockForReviewActionInput,
+  input: SubmitBlockForReviewCoreInput,
 ): Promise<Result<KeStatus, InvalidTransition>> {
-  const parsed = submitBlockForReviewSchema.parse(input);
+  const parsed = submitBlockForReviewCoreSchema.parse(input);
   return keServices.lifecycleService.transition(
     formatEntityRef("block", parsed.blockId),
     "draft",

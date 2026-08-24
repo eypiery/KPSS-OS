@@ -51,8 +51,23 @@ export class DrizzleBlockService implements BlockService {
     return ok(entity);
   }
 
-  /** Immutable — `block_version` append-only (Content Spec §9.3, §19.2). */
+  /**
+   * Immutable — `block_version` append-only (Content Spec §9.3, §19.2).
+   *
+   * P2-D.1 — `createdBy` çalışma-zamanı koruması: `CreateBlockVersionInput`
+   * tipi zaten `createdBy: UserId`i (non-null) zorunlu kılar, ama TS tipleri
+   * yalnızca DERLEME zamanında iş görür — bu servis metodu doğrudan
+   * (niteliksiz/JS, ya da `as never` ile tip zorlanmış bir) çağıran
+   * tarafından da çağrılabilir. Fail-closed: `createdBy` boş/null/undefined
+   * ise İSTİSNA fırlatılır, asla sessizce null yazarla kalıcı kılınmaz.
+   */
   async createVersion(id: BlockId, input: CreateBlockVersionInput, actingAs: Role): Promise<BlockVersion> {
+    if (!input.createdBy) {
+      throw new Error(
+        `DrizzleBlockService.createVersion(${id}): createdBy zorunlu — yeni bir block_version ASLA ` +
+          "yazarsız oluşturulamaz (P2-D.1 çalışma-zamanı koruması, Content Spec §17.3).",
+      );
+    }
     const version: BlockVersion = { ...input, blockId: id, createdAt: new Date() };
     await this.blockRepo.insertVersion(version);
     this.logger.info("block_version oluşturuldu", { blockId: id, version: version.version, actingAs });
