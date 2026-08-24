@@ -1055,6 +1055,91 @@ bu görev boyunca SIFIR yazım (yalnızca TEST projesine karşı okuma/yazma).
 (rename/alias/merge/split/deprecate/redirect) TAMAMI artık gerçek/atomik/
 CAS-korumalıdır — P2-C'de başlayan concept lifecycle envanteri KAPANDI.
 
+### P2-E.1 — Concept authority kapanışı + graph edge referans denetimi (2026-08-24)
+
+Frontend'e geçmeden önce iki somut soru kapatıldı: `concepts.*`in merge
+DIŞINDAKİ authz boşluğu ve graph edge'lerin merge semantiğine dahil olup
+olmadığı.
+
+**Bölüm A — Concept authority = KAPATILDI.** P2-E yalnızca `mergeConcepts`i
+`requireKeRole()`e taşımıştı; kalan altı operasyon (createConcept,
+addConceptAlias, renameConcept, splitConcept, deprecateConcept,
+redirectConcept) hâlâ `requireAuthenticatedUser()` + ham client
+`actor`/`actingAs` kullanıyordu — Blocks'un P2-D.1 öncesi durumuyla AYNI
+sınıf boşluk (`ke_role`si OLMAYAN kimliği doğrulanmış bir kullanıcı bile
+herhangi bir `actor`/`actingAs` iddia ederek concept mutasyonu
+yapabilirdi). `ConceptService`/`ConceptLifecycleService` genelinde
+`actingAs`/`actor`in HİÇBİR yerde yetki dallanması için kullanılmadığı
+yeniden doğrulandı (grep, sıfır eşleşme) — rol-eskalasyonu değil,
+rol-üyeliği sahteciliğiydi. **Kapatıldı:** `concepts.schema.ts` TAMAMEN
+`*CoreSchema`/`*ActionSchema` iki-katman desenine taşındı (governance/
+review/blocks/merge ile AYNI); `concepts.ts`nin YEDİ fonksiyonunun TAMAMI
+artık `requireKeRole()` kullanır. `reason` KASITLI OLARAK client-facing
+KALDI (kimlik alanı değil, governance-bağlam alanı — `grantException`in
+`reason`ıyla aynı sınıflandırma).
+
+**Bölüm B — Graph edge referans denetimi = SINIFLANDIRMA D (spec
+belirsiz), merge kodu DEĞİŞTİRİLMEDİ.** Content Specification §6.1
+yeniden okundu: Concept, Fact Node ve Block ile birlikte grafiğin ÜÇ
+düğüm tipinden biridir — `edge.from_id`/`to_id` GERÇEKTEN bir Concept
+ID'sine işaret EDEBİLİR (yalnızca kolon adından/FK yokluğundan
+çıkarılmadı, spec'in kendi metninden doğrulandı). Ancak §7.5'in Merge
+satırı ("kaybedene bağlı tüm referanslar kazanan ID'ye taşınır") graph
+edge'lerini AÇIKÇA ne dahil eder ne hariç tutar — kelime, P2-E'nin zaten
+taşıdığı dört "concept-as-ATTRIBUTE" tablosuyla (fact_node/block_concept/
+glossary_entry/learning_objective) mi sınırlı, yoksa "concept-as-GRAPH-
+NODE" ilişkilerini (edge'ler) de mi kapsıyor — hiçbir yerde netleşmiyor.
+Üç olası kapanış test edildi:
+- **(A) Repoint gerekli** — spec'te bunu AÇIKÇA söyleyen HİÇBİR cümle yok.
+- **(C) Redirect çözümü repoint'i gereksiz kılar** — bu, `glossary_entry`
+  için AÇIKÇA doğru ("Lifecycle/redirect are read from the Concept
+  Registry at resolution time", Technical Architecture §2.3) — ama
+  GERÇEK `DrizzleGraphService` kodu (`learningPath`/`prerequisitesOf`)
+  incelendiğinde `edgeRepo.outgoing`/`incoming`i DOĞRUDAN, HİÇBİR
+  redirect-çözümlemesi OLMADAN kullandığı doğrulandı — `ConceptRepository.
+  resolveRedirect` GraphService'in hiçbir yerinde çağrılmıyor. Bu yüzden
+  (C) KANITLANAMAZ — mevcut kod redirect'i graph traversal'da hiç
+  ÇÖZMÜYOR.
+- **(B) Edge kaybedende kalmalı** — `concept_alias`/`concept_lifecycle_
+  event`in (P2-E'de bilerek repoint edilmeyen, "concept'in kendi kimlik
+  geçmişi" tabloları) emsaliyle TUTARLI olurdu, ama edge'ler bunlardan
+  NİTELİK olarak farklıdır: alias/event PASİF denetim izidir, edge'ler
+  ise `learningPath()`/`prerequisitesOf()` tarafından AKTİF pedagojik
+  sıralama için kullanılır — kaybedende "sıkışıp kalmaları" kazananın
+  öğrenme yolu üretiminde o ilişkileri KAYBETMESİ anlamına gelebilir. Bu
+  fonksiyonel sonuç FARKI, (B)yi basit bir emsal-eşleştirmesiyle
+  ONAYLAMAK için yeterince ciddidir — spec bunu AÇIKÇA söylemiyor.
+
+**Sonuç: SINIFLANDIRMA D.** Hiçbiri metinsel olarak kanıtlanamadı — yalnızca
+(C) kod incelemesiyle KESİN OLARAK ELENDİ. Uydurma semantik YOK: merge
+kodu DEĞİŞTİRİLMEDİ (edge repoint EKLENMEDİ), çünkü (A) kanıtlanmadan
+bir repoint mekanizması eklemek daha invaziv/geri-alınması-zor bir
+İCAT olurdu. **Kayıp ürün kararı** (gelecekte çözülmesi gerekir): "§7.5'in
+'kaybedene bağlı tüm referanslar' ifadesi graph edge'lerini kapsıyor mu,
+ve kapsamasa bile `GraphService`in traversal'ı `concept_redirect`i
+çözmesi mi gerekiyor (edge'ler kaybedende kalsa bile)?" contradicts
+denetimi (`edgeRepo.outgoing`/`incoming` + SERIALIZABLE) bu belirsizlikten
+ETKİLENMEDİ — DEĞİŞTİRİLMEDİ, hâlâ aynı doğru/kanıtlı mekanizma.
+
+**Kanıt:** `tsc`/`eslint` temiz. Unit 558/558 (550 + 8 yeni — 6 yeni
+concepts `*ActionSchema` şema-şekli döngüsü + 2 açık sahte-payload
+testi). Odaklı entegrasyon (4 dosya, gerçek TEST DB'ye karşı): 45/45
+PASS — `authz.integration.test.ts`e eklenen (H) testi dahil (DB-çözümlü
+rolün `concepts.core.ts` üzerinden `actingAs`/`actor` olarak doğru
+aktığını kanıtlar, `requireKeRole()`ün fail-closed davranışını TEKRAR
+kanıtlamaz). Tam suite: entegrasyon 50 dosya/357 test (356'dan +1), 0
+skip, 0 fail (2 ardışık koşu). `npm run build` PASS. TEST projesi
+temizliği doğrulandı: `concept`/`concept_alias`/`concept_redirect`/
+`concept_lifecycle_event`/`edge`/`block`/`auth.users`/`profiles` = 0,
+canonical `validation_rule` = 91 (değişmedi). **Migration = NONE.**
+Production'a bu görev boyunca SIFIR yazım.
+
+**Durum:** P2-E.1 = COMPLETE. `concepts.*`in TÜM mutasyon yüzeyi artık
+`requireKeRole()` ile korunur (KE genelinde tek istisna kalmadı — bkz.
+`GovernanceService.transferOwnership`, ki bu hâlâ IMPLEMENTATION BLOCKED
+olduğu için mutasyon YAPMAZ). Graph edge/merge sorusu kasıtlı olarak
+AÇIK bırakıldı — yeni bir ürün kararı olmadan kapatılamaz.
+
 ---
 
 ## Red Team Bulgu Durumu — TEK OTORİTER TABLO
