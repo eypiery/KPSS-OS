@@ -28,27 +28,63 @@ const CONTENT_CONSISTENCY_SOURCE_CODES = new Set(["M-03", "M-04", "M-05", "M-06"
 const CONTENT_CONSISTENCY_LEVELS = new Set(["L3_SEMANTIC", "L4_REFERENCE"]);
 
 /**
+ * P2-H.4 — Review §9 EX-4 / Editorial_Guidelines.md §12 — birebir
+ * `EG · ED-1`..`EG · ED-10` (`eg-rules.ts`, hepsi `registry-data.ts`de
+ * `L7_EDITORIAL` + `mandatory`). EX-7'nin `CONTENT_CONSISTENCY_*` deseniyle
+ * AYNI mantık: bu on kural zaten `runForPhase`in TEK çağrısında çalışır,
+ * yalnızca `assertExit` onları AYRI bir isimle YÜZEYE ÇIKARMIYORDU.
+ */
+const EDITORIAL_DOD_SOURCE_CODES = new Set([
+  "EG · ED-1",
+  "EG · ED-2",
+  "EG · ED-3",
+  "EG · ED-4",
+  "EG · ED-5",
+  "EG · ED-6",
+  "EG · ED-7",
+  "EG · ED-8",
+  "EG · ED-9",
+  "EG · ED-10",
+]);
+/** ED-1..10'un TAMAMI `L7_EDITORIAL`dedir (registry-data.ts) — bu seviye kısa-devre ile bloklanmışsa EX-4 doğrulanamaz. */
+const EDITORIAL_DOD_LEVEL = "L7_EDITORIAL";
+
+/**
  * `DrizzleReviewService` — `ReviewService`in (Sprint 0, frozen) gerçeklemesi.
  *
- * Entry/Exit kriterlerinin çoğu (EN-1/2/5/6/7, EX-2..6) AI Pipeline'ın
+ * Entry/Exit kriterlerinin çoğu (EN-1/2/5/6/7, EX-2/3/5/6) AI Pipeline'ın
  * (transformer blocked, Sprint 6) veya hiç var olmayan DoD/Acceptance-
  * Criteria/human-approval-record alt sistemlerinin varlığını gerektirir —
  * bu servis o kriterleri UYDURMAZ, **fail-closed** (doğrulanamayan = geçmedi
  * sayılır) işaretler.
  *
- * EX-1 (üç katmanlı validation PASS) ve EX-7 (M-03..M-07 içerik-tutarlılığı)
- * ise ARTIK gerçekten doğrulanabilir — Sprint 4/6 Validation Engine'i inşa
- * etti. Bu sınıf onu enjekte edilen `ValidationService`/`ValidationRegistry`
- * üzerinden GERÇEKTEN çağırır (Full Red Team Finding 1: önceki kod bunu hiç
+ * EX-1 (üç katmanlı validation PASS), EX-7 (M-03..M-07 içerik-tutarlılığı)
+ * ve EX-4 (Editoryal DoD, ED-1..10 — P2-H.4) ise ARTIK gerçekten
+ * doğrulanabilir — Sprint 4/6 Validation Engine'i inşa etti. Bu sınıf onu
+ * enjekte edilen `ValidationService`/`ValidationRegistry` üzerinden
+ * GERÇEKTEN çağırır (Full Red Team Finding 1: önceki kod bunu hiç
  * denemiyor, bayat bir "motor yok" yorumuyla sabit false dönüyordu — motor
  * artık var). Eski `persist()` blocker'ı migration 0012 ile çözüldü;
- * `runForPhase` artık gerçek sonuç dönebilir ve EX-1/EX-7 o sonuçtan
- * hesaplanır. `DrizzleValidationService.loadSnapshot` GERÇEK, tip-özel
- * snapshot'lar toplar (Full Red Team / Final Audit Finding 2, ayrıca P2-G'de
- * `learning_objective` koluyla tamamlandı) — snapshot-bağımlı kurallar artık
- * YAPISAL geçmez, gerçekten değerlendirilir. Genel kapı sonucu yine de
- * EX-2..EX-6 fail-closed kaldığı için bugün DEĞİŞMEZ — içerik hiçbir
- * koşulda yalnızca EX-1/EX-7 ile onaylanamaz.
+ * `runForPhase` artık gerçek sonuç dönebilir ve EX-1/EX-7/EX-4 AYNI o
+ * sonuçtan hesaplanır (EX-4, `EG · ED-1`..`ED-10`nin — hepsi zaten
+ * `L7_EDITORIAL`de mandatory — EX-7'nin `CONTENT_CONSISTENCY_*` deseniyle
+ * BİREBİR aynı biçimde sürümüdür; `ED-10`nin kalıcı olarak `false` dönmesi
+ * — insan editoryal reviewer onay kaydı yok — EX-4'ün de bugün pratikte
+ * HER ZAMAN başarısız kalmasını garanti eder, ama artık GERÇEK kanıttan,
+ * sabit bir tohum değerinden değil). `DrizzleValidationService.loadSnapshot`
+ * GERÇEK, tip-özel snapshot'lar toplar (Full Red Team / Final Audit
+ * Finding 2, ayrıca P2-G'de `learning_objective` koluyla tamamlandı) —
+ * snapshot-bağımlı kurallar artık YAPISAL geçmez, gerçekten değerlendirilir.
+ * Genel kapı sonucu yine de EX-2/3/5/6 fail-closed kaldığı için bugün
+ * DEĞİŞMEZ — içerik hiçbir koşulda yalnızca EX-1/EX-4/EX-7 ile
+ * onaylanamaz. EX-3 (Content Spec §16.2 D-1..8) İSE, D-2/D-1/D-3'ün zaten
+ * BAĞIMSIZ birer exit kriteri olarak (EX-1/EX-2/EX-5) izlenmesi, D-5'in
+ * ayrı bir (bu içerik-bazlı kapıyla korelasyon KURULAMAYAN)
+ * `content_health_metric` mekanizmasına ait olması ve D-3/D-8'in bu
+ * kapının KENDİSİNİN sonucuna dairken bu kapıdan ÖNCE denetlenmelerinin
+ * anlamsız olması (döngüsel) nedeniyle GERÇEKTEN yeni/katkı sağlayan bir
+ * denetim SUNMAZ — EX-4'ün aksine kasıtlı olarak sabit fail-closed KALIR
+ * (bkz. P2-H.4 denetimi).
  */
 export class DrizzleReviewService implements ReviewService {
   constructor(
@@ -85,18 +121,29 @@ export class DrizzleReviewService implements ReviewService {
   }
 
   /**
-   * EX-2..EX-6: Acceptance Criteria/DoD/Editorial DoD/bağımsız insan
-   * reviewer onay KAYDI/AI traceability teyit KAYDI — hiçbirinin bu
-   * sprintte bir alt sistemi/veri kaynağı yok; fail-closed kalır.
+   * EX-2/3/5/6: Acceptance Criteria/DoD/bağımsız insan reviewer onay
+   * KAYDI/AI traceability teyit KAYDI — hiçbirinin bu sprintte bir alt
+   * sistemi/veri kaynağı yok; fail-closed kalır (EX-3'ün P2-H.4 denetimi:
+   * Content Spec §16.2'nin D-1..8 maddeleri ya zaten AYRI izlenen exit
+   * kriterlerine — EX-1/EX-2/EX-5 — indirgeniyor, ya ayrı, bu kapıyla
+   * korele edilemeyen bir mekanizmaya — `content_health_metric` — ait, ya
+   * da bu kapının KENDİSİNİN SONUCUNA dair olduğundan döngüsel; hiçbiri
+   * gerçekten YENİ bir denetim sunmuyor).
    *
-   * EX-1/EX-7: gerçek `ValidationService.runForPhase("review")` ÇAĞRILIR.
-   * Sonuç üretilirse Mandatory ihlal/kısa-devre YOKSA geçilmiş sayılır;
-   * çağrı throw ederse (ör. IMPLEMENTATION BLOCKED — gerçek editoryal
-   * metin/AI içeriği veya `persist()`in Sprint 2 boşluğu) doğrulanamadığı
-   * için fail-closed kalır — asla sessizce PASS SAYILMAZ.
+   * EX-1/EX-4/EX-7: gerçek `ValidationService.runForPhase("review")`
+   * ÇAĞRILIR. Sonuç üretilirse Mandatory ihlal/kısa-devre YOKSA geçilmiş
+   * sayılır; çağrı throw ederse (ör. IMPLEMENTATION BLOCKED — gerçek
+   * editoryal metin/AI içeriği veya `persist()`in Sprint 2 boşluğu)
+   * doğrulanamadığı için fail-closed kalır — asla sessizce PASS SAYILMAZ.
+   * EX-4 (P2-H.4), EX-7 ile BİREBİR aynı desenle `EG · ED-1`..`ED-10`
+   * (hepsi `L7_EDITORIAL` + mandatory, `eg-rules.ts`) ihlallerinden/
+   * kısa-devresinden hesaplanır — `ED-10` (insan editoryal reviewer onayı)
+   * kalıcı olarak `false` döndüğünden EX-4 bugün pratikte HER ZAMAN
+   * başarısız kalır, ama artık GERÇEK kanıttan, sabit bir tohum değerinden
+   * DEĞİL.
    */
   async assertExit(contentRef: string): Promise<ExitGateResult> {
-    const failedCriteria = new Set<ExitCriterionCode>(["EX-2", "EX-3", "EX-4", "EX-5", "EX-6"]);
+    const failedCriteria = new Set<ExitCriterionCode>(["EX-2", "EX-3", "EX-5", "EX-6"]);
 
     try {
       const result = await this.validationService.runForPhase(contentRef, "review");
@@ -116,12 +163,22 @@ export class DrizzleReviewService implements ReviewService {
       if (hasContentConsistencyViolation || hasBlockedContentConsistencyLevel) {
         failedCriteria.add("EX-7");
       }
+
+      const hasEditorialDodViolation = result.violations.some((v) => {
+        const descriptor = this.validationRegistry.resolve(v.code);
+        return descriptor !== undefined && EDITORIAL_DOD_SOURCE_CODES.has(descriptor.sourceCode);
+      });
+      const isEditorialDodBlocked = result.notEvaluated.some((n) => n.level === EDITORIAL_DOD_LEVEL);
+      if (hasEditorialDodViolation || isEditorialDodBlocked) {
+        failedCriteria.add("EX-4");
+      }
     } catch (error) {
-      this.logger.warn("exit gate: validation sonucu üretilemedi (IMPLEMENTATION BLOCKED olabilir) — EX-1/EX-7 doğrulanamadı", {
+      this.logger.warn("exit gate: validation sonucu üretilemedi (IMPLEMENTATION BLOCKED olabilir) — EX-1/EX-4/EX-7 doğrulanamadı", {
         contentRef,
         error: error instanceof Error ? error.message : String(error),
       });
       failedCriteria.add("EX-1");
+      failedCriteria.add("EX-4");
       failedCriteria.add("EX-7");
     }
 
