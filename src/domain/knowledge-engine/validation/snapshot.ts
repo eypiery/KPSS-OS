@@ -40,6 +40,15 @@ export interface BlockSnapshot {
   readonly outgoingEdges: readonly Edge[];
   readonly incomingEdges: readonly Edge[];
   readonly isAiGenerated: boolean;
+  /**
+   * P2-M — EG · ED-10 (Editorial §12; Validation L7_EDITORIAL) için gerçek
+   * kanıt: bu TAM Block sürümü için Review Workflow'un GERÇEK, dört-göz
+   * denetimli `review_record`inde `outcome="approve"` olan EN AZ BİR kayıt
+   * var mı. Çağıran (`DrizzleValidationService`) `ReviewRepository.
+   * listForContent`i sorgular ve DOLDURUR — kural fonksiyonu (saf, IO'suz)
+   * yalnızca bu ÖNCEDEN hesaplanmış alanı okur, kendisi asla DB'ye bakmaz.
+   */
+  readonly hasHumanEditorialApproval: boolean;
 }
 
 export interface ConceptSnapshot {

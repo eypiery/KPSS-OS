@@ -52,6 +52,7 @@ export function makeBlockSnapshot(overrides: Partial<BlockSnapshot> = {}): Block
     outgoingEdges: [makeEdge()],
     incomingEdges: [],
     isAiGenerated: false,
+    hasHumanEditorialApproval: false,
     ...overrides,
   };
 }

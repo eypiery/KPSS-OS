@@ -212,8 +212,21 @@ export const egEd9: ValidationRuleFn = (input, registry) => {
   return outcome("EG · ED-9", true, input.entityRef);
 };
 
-/** ED-10: Editoryal reviewer (ER-1…8) onayı alındı — onay-kaydı verisi snapshot'ta yok; insan teyidi olmadan asla otomatik PASS verilmez (§6.3). */
-export const egEd10: ValidationRuleFn = (input) => outcome("EG · ED-10", false, `${input.entityRef}#reviewerApproval`);
+/**
+ * ED-10: Editoryal reviewer onayı alındı (§6.3; Review Workflow §19.1.1
+ * dört-göz). P2-M — snapshot artık GERÇEK kanıt taşır
+ * (`BlockSnapshot.hasHumanEditorialApproval`, `DrizzleValidationService`
+ * tarafından `review_record`den, TAM sürüm eşleşmesiyle DOLDURULUR — bkz.
+ * `snapshot.ts` doc'u). Yalnızca Block için gerçek denetim yapılır; Block
+ * OLMAYAN bir snapshot için (ör. concept/page) önceki KOŞULSUZ `false`
+ * davranışı DEĞİŞTİRİLMEDİ — bu kural yalnızca Block onayı için kablolanır,
+ * kapsam genişletilmez (P2-M Section 12).
+ */
+export const egEd10: ValidationRuleFn = (input) => {
+  const snapshot = asSnapshot(input.entityData);
+  const approved = snapshot?.kind === "block" && snapshot.hasHumanEditorialApproval;
+  return outcome("EG · ED-10", approved, `${input.entityRef}#reviewerApproval`);
+};
 
 export const EG_RULES: ReadonlyMap<string, ValidationRuleFn> = new Map([
   ["EG · F1", egF1],

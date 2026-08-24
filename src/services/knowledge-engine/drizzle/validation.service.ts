@@ -11,14 +11,20 @@ import type { PageRepository } from "@/repositories/knowledge-engine/page.reposi
 import type { EdgeRepository } from "@/repositories/knowledge-engine/edge.repository";
 import type { LearningObjectiveRepository } from "@/repositories/knowledge-engine/learning-objective.repository";
 import type { ValidationResultRepository } from "@/repositories/knowledge-engine/validation-result.repository";
+import type { ReviewRepository } from "@/repositories/knowledge-engine/review.repository";
 import type { Logger } from "@/lib/knowledge-engine/logger";
-import { parseEntityRef } from "./entity-ref";
+import { formatEntityRef, parseEntityRef } from "./entity-ref";
 
 /**
  * `DrizzleValidationService` — `ValidationService`in (Sprint 0, frozen)
  * gerçeklemesi. Çağrı noktasını kurar: entity'yi `ValidationSnapshot`
  * biçiminde TOPLAR (assemble), saf `ValidationEngine.run`ı çağırır, sonucu
  * kalıcı kılar. `engine`/`registry` constructor'dan enjekte edilir.
+ *
+ * P2-M — `reviewRepo` yeni bir constructor bağımlılığıdır: EG · ED-10'un
+ * artık gerçek `review_record` kanıtı okuyabilmesi için gerekir (bkz.
+ * `hasApprovedReviewRecord`). `ValidationService` (frozen port) DEĞİŞMEDİ —
+ * bu YALNIZCA somut sınıfın kurucusudur.
  */
 export class DrizzleValidationService implements ValidationService {
   constructor(
@@ -30,6 +36,7 @@ export class DrizzleValidationService implements ValidationService {
     private readonly pageRepo: PageRepository,
     private readonly edgeRepo: EdgeRepository,
     private readonly learningObjectiveRepo: LearningObjectiveRepository,
+    private readonly reviewRepo: ReviewRepository,
     private readonly validationResultRepo: ValidationResultRepository,
     private readonly logger: Logger,
   ) {}
@@ -208,7 +215,7 @@ export class DrizzleValidationService implements ValidationService {
     const block = await this.blockRepo.findById(blockId);
     if (block === null) return null;
 
-    const [learningObjectives, concepts, factRefs, outgoingEdges, incomingEdges, version, supportsRefTarget] =
+    const [learningObjectives, concepts, factRefs, outgoingEdges, incomingEdges, version, supportsRefTarget, hasHumanEditorialApproval] =
       await Promise.all([
         this.blockRepo.listLearningObjectives(blockId),
         this.blockRepo.listConcepts(blockId),
@@ -219,6 +226,9 @@ export class DrizzleValidationService implements ValidationService {
           ? Promise.resolve(null)
           : this.blockRepo.findVersion(blockId, block.latestPublishedVersion),
         block.supportsRef === null ? Promise.resolve(null) : this.blockRepo.findById(block.supportsRef),
+        block.latestPublishedVersion === null
+          ? Promise.resolve(false)
+          : this.hasApprovedReviewRecord(formatEntityRef("block", blockId), block.latestPublishedVersion),
       ]);
 
     return {
@@ -251,7 +261,26 @@ export class DrizzleValidationService implements ValidationService {
       // değil). AI yolu açıldığı gün bir provenance kolonu zorunlu olur (ayrı
       // karar; o güne dek `false` değişmez biçimde doğrudur).
       isAiGenerated: false,
+      hasHumanEditorialApproval,
     };
+  }
+
+  /**
+   * P2-M — bkz. `BlockSnapshot.hasHumanEditorialApproval` doc'u. Review
+   * §24.1.3 ("kim tarafından onaylandı 10 yıl sonra da cevaplanabilmelidir")
+   * ve §9.2 ("ya tüm Exit Criteria geçer ya geçmez", ara durum yok) TARİHSEL
+   * bir OLGU sorusu çerçevesi çizer — bu yüzden burada BİLEREK "EN SON
+   * outcome kazanır" gibi bir SIRALAMA kuralı İCAT EDİLMEZ: yalnızca bu TAM
+   * (contentRef, contentVersion) çifti için `outcome="approve"` olan EN AZ
+   * BİR gerçek `review_record` var mı sorusuna bakılır (append-only
+   * geçmişte bir VARLIK denetimi, bir "en güncel durum" denetimi DEĞİL).
+   * `listForContent`, dört-göz denetimli `DrizzleReviewService.submitOutcome`ın
+   * yazdığı GERÇEK kayıtları döner — burada yeniden uygulanan/gevşetilen bir
+   * yetki kontrolü YOKTUR; yalnızca ZATEN var olan kanıt okunur.
+   */
+  private async hasApprovedReviewRecord(entityRef: string, version: SemanticVersion): Promise<boolean> {
+    const records = await this.reviewRepo.listForContent(entityRef);
+    return records.some((r) => r.contentVersion === version && r.outcome === "approve");
   }
 
   /**
@@ -270,7 +299,7 @@ export class DrizzleValidationService implements ValidationService {
     const block = await this.blockRepo.findById(blockId);
     if (block === null) return null;
 
-    const [learningObjectives, concepts, factRefs, outgoingEdges, incomingEdges, version, supportsRefTarget] =
+    const [learningObjectives, concepts, factRefs, outgoingEdges, incomingEdges, version, supportsRefTarget, hasHumanEditorialApproval] =
       await Promise.all([
         this.blockRepo.listLearningObjectives(blockId),
         this.blockRepo.listConcepts(blockId),
@@ -279,6 +308,7 @@ export class DrizzleValidationService implements ValidationService {
         this.edgeRepo.incoming(id),
         this.blockRepo.findVersion(blockId, requestedVersion),
         block.supportsRef === null ? Promise.resolve(null) : this.blockRepo.findById(block.supportsRef),
+        this.hasApprovedReviewRecord(formatEntityRef("block", blockId), requestedVersion),
       ]);
 
     if (version === null) return null;
@@ -296,6 +326,7 @@ export class DrizzleValidationService implements ValidationService {
       outgoingEdges,
       incomingEdges,
       isAiGenerated: false,
+      hasHumanEditorialApproval,
     };
   }
 

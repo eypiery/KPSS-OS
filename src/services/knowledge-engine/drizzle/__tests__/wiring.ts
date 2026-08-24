@@ -100,6 +100,7 @@ export function createTestWiring() {
     pageRepo,
     edgeRepo,
     learningObjectiveRepo,
+    reviewRepo,
     validationResultRepo,
     logger,
   );
