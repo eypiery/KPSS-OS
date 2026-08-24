@@ -19,20 +19,16 @@ import { check, text, timestamp, uuid, type AnyPgColumn } from "drizzle-orm/pg-c
 /**
  * Sahiplenilen içerik agregatları — Content Spec §18.5.
  *
- * Full Red Team Finding 11 (dürüstçe işaretlenir): `updated_at`, bu
- * sprintte fiilen ÖLÜ bir kolondur — hiçbir frozen repository (Sprint 0/2)
- * bu beş tablodan (fact_node, concept, block, page, learning_objective)
- * herhangi biri için bir UPDATE metodu SUNMAZ (yalnızca `insert` var; bkz.
- * `ConceptRepository`/`GovernanceRepository`nin defalarca anılan
- * "repository UPDATE metodu yok" IMPLEMENTATION BLOCKED notları). Bu
- * yüzden `updated_at`, `defaultNow()` ile YARATILIŞ anında bir kez set
- * edilir ve BİR DAHA ASLA değişmez — "son değişiklik zamanı" DEĞİL,
- * fiilen "oluşturulma zamanının bir kopyası"dır. Kolonun kendisi
- * KALDIRILMADI (Content Spec §18.5'in şemasal beklentisiyle tutarlı
- * kalmak ve ayrı, onay gerektiren bir repository-arayüzü genişletmesi
- * icat etmemek için) — yalnızca bu boşluk burada AÇIKÇA belgelenir.
- * Repository'lere UPDATE metodu eklendiğinde (ayrı, onay bekleyen bir
- * karar) bu kolon otomatik olarak anlamlı hale gelecektir.
+ * Full Red Team Finding 11 (Sprint 0/2'de dürüstçe işaretlenmişti):
+ * `updated_at` o zaman fiilen ÖLÜ bir kolondu, çünkü hiçbir repository bu
+ * beş tablodan (fact_node, concept, block, page, learning_objective)
+ * herhangi biri için bir UPDATE metodu sunmuyordu. Bu artık DOĞRU DEĞİL —
+ * P2-C (`updateStatusIfCurrent`/`updateCanonicalNameIfCurrent`, concept/
+ * block/page) ve P2-F (`transferOwnershipIfCurrent`, tüm beşi) koşullu
+ * (CAS) UPDATE metotları ekledi; hepsi SET clause'unda `updatedAt: new
+ * Date()` içerir (bkz. `repositories/knowledge-engine/drizzle/*.repository.ts`).
+ * `updated_at` artık GERÇEKTEN "son değişiklik zamanı"dır — yalnızca
+ * `insert` anında set edilip bir daha değişmeyen bir kolon DEĞİLDİR.
  */
 export function keOwnedColumns() {
   return {

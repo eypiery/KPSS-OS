@@ -1134,11 +1134,16 @@ temizliği doğrulandı: `concept`/`concept_alias`/`concept_redirect`/
 canonical `validation_rule` = 91 (değişmedi). **Migration = NONE.**
 Production'a bu görev boyunca SIFIR yazım.
 
-**Durum:** P2-E.1 = COMPLETE. `concepts.*`in TÜM mutasyon yüzeyi artık
-`requireKeRole()` ile korunur (KE genelinde tek istisna kalmadı — bkz.
-`GovernanceService.transferOwnership`, ki bu hâlâ IMPLEMENTATION BLOCKED
-olduğu için mutasyon YAPMAZ). Graph edge/merge sorusu kasıtlı olarak
-AÇIK bırakıldı — yeni bir ürün kararı olmadan kapatılamaz.
+**Durum (o gün itibarıyla):** P2-E.1 = COMPLETE. `concepts.*`in TÜM
+mutasyon yüzeyi artık `requireKeRole()` ile korunur. O gün için hâlâ AÇIK
+kalan iki nokta — `GovernanceService.transferOwnership`in IMPLEMENTATION
+BLOCKED durumu ve graph edge/merge kararı — HER İKİSİ DE aynı gün İÇİNDE
+kapatıldı: **P2-E.2** (Decision Packet 3, Option A — kaybedenin edge'leri
+kazanana repoint edilir, self-edge/duplicate fail-closed) graph edge
+sorusunu çözdü; **P2-F** (+ P2-F.1 RLS sertleştirmesi, + P2-F.2 production
+apply) `transferOwnership`i CAS-korumalı, kalıcı `governance_event`
+audit'iyle implement etti (Production migration 0036/0037 uygulandı).
+Ayrıntı için bkz. commit `e4a5032`/`64cfd25`/`0021ea1`/`360bfc0`.
 
 ---
 
