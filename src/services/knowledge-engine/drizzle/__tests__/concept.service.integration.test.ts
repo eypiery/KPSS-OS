@@ -513,18 +513,28 @@ describe("DrizzleConceptLifecycleService", () => {
       return row!.id;
     }
 
-    it("A) gerçek DB: dört referans türü de kazanana taşınır, kaybeden deprecated, redirect var, event var, kaybedende hiçbir referans KALMAZ", async () => {
+    async function seedEdge(fromId: string, toId: string, edgeType = "requires") {
+      const id = EdgeId(randomUUID());
+      await wiring.repos.edgeRepo.insert({ id, fromId, toId, edgeType, taxonomyTier: "core" });
+      createdEdgeIds.push(id);
+      return id;
+    }
+
+    it("A) gerçek DB: BEŞ referans türü de (edge dahil, P2-E.2) kazanana taşınır, kaybeden deprecated, redirect var, event var, kaybedende hiçbir referans KALMAZ", async () => {
       if (!dbAvailable) return skipMessage("merge A — DB yok");
       const loser = await seedConcept();
       createdConceptIds.push(loser.id);
       const winner = await seedConcept();
       createdConceptIds.push(winner.id);
+      const external = await seedConcept();
+      createdConceptIds.push(external.id);
       const actor = UserId(randomUUID());
 
       const factNodeId = await seedFactNode(loser.id);
       const blockId = await seedBlockLinkedTo(loser.id);
       const glossaryEntryId = await seedGlossaryEntry(loser.id);
       const learningObjectiveId = await seedLearningObjective(loser.id);
+      const edgeId = await seedEdge(loser.id, external.id, "requires");
 
       const result = await wiring.services.conceptLifecycleService.merge(loser.id, winner.id, actor, "test: tam merge");
       expect(isOk(result)).toBe(true);
@@ -545,25 +555,34 @@ describe("DrizzleConceptLifecycleService", () => {
       expect(winnerGlossary.map((g) => g.id)).toContain(glossaryEntryId);
       const winnerLOs = await wiring.repos.learningObjectiveRepo.findByConceptId(winner.id);
       expect(winnerLOs.map((lo) => lo.id)).toContain(learningObjectiveId);
+      const persistedEdge = await wiring.repos.edgeRepo.findById(edgeId);
+      expect(persistedEdge?.fromId).toBe(winner.id);
+      expect(persistedEdge?.toId).toBe(external.id);
 
       // Kaybedende HİÇBİR referans kalmadı.
       expect(await wiring.repos.factNodeRepo.findByConceptId(loser.id)).toEqual([]);
       expect(await wiring.repos.glossaryRepo.listByConceptId(loser.id)).toEqual([]);
       expect(await wiring.repos.learningObjectiveRepo.findByConceptId(loser.id)).toEqual([]);
+      expect(await wiring.repos.edgeRepo.outgoing(loser.id)).toEqual([]);
+      expect(await wiring.repos.edgeRepo.incoming(loser.id)).toEqual([]);
     });
 
-    it("B) gerçek DB: repoint sonrası (event yazımı) hata enjekte edilirse TÜM transaction — repoint dahil — geri alınır", async () => {
+    it("B) gerçek DB: repoint sonrası (event yazımı) hata enjekte edilirse TÜM transaction — EDGE repoint dahil (P2-E.2) — geri alınır", async () => {
       if (!dbAvailable) return skipMessage("merge B — DB yok");
       const loser = await seedConcept();
       createdConceptIds.push(loser.id);
       const winner = await seedConcept();
       createdConceptIds.push(winner.id);
+      const external = await seedConcept();
+      createdConceptIds.push(external.id);
       const factNodeId = await seedFactNode(loser.id);
+      const edgeId = await seedEdge(loser.id, external.id, "requires");
       // Kasıtlı ihlal: `actor` geçerli bir UUID değil → `concept_lifecycle_event`
-      // INSERT'i (merge'in SON yazımı) reddedilir; bu ana kadar CAS-deprecate
-      // VE dört repoint zaten "gerçekleşmiş" olurdu transaction'sız — bu test
-      // TÜM transaction'ın (repoint'ler dahil) geri alındığını kanıtlar
-      // (aynı teknik: `rename`/`deprecate` atomicity testleri, bu dosyada).
+      // INSERT'i (merge'in SON yazımı) reddedilir; bu ana kadar CAS-deprecate,
+      // dört repoint VE edge repoint (P2-E.2, ondan HEMEN önceki adım) zaten
+      // "gerçekleşmiş" olurdu transaction'sız — bu test TÜM transaction'ın
+      // (edge repoint dahil) geri alındığını kanıtlar (aynı teknik: `rename`/
+      // `deprecate` atomicity testleri, bu dosyada).
       const invalidActor = UserId("not-a-uuid");
 
       await expect(
@@ -580,6 +599,10 @@ describe("DrizzleConceptLifecycleService", () => {
       const stillOnLoser = await wiring.repos.factNodeRepo.findByConceptId(loser.id);
       expect(stillOnLoser.map((n) => n.id)).toEqual([factNodeId]);
       expect(await wiring.repos.factNodeRepo.findByConceptId(winner.id)).toEqual([]);
+      // edge de REPOİNT edilmedi — hâlâ kaybedende (P2-E.2).
+      const stillEdge = await wiring.repos.edgeRepo.findById(edgeId);
+      expect(stillEdge?.fromId).toBe(loser.id);
+      expect(stillEdge?.toId).toBe(external.id);
     });
 
     it("C) gerçek DB: kaybeden/kazanan arasında DOĞRUDAN contradicts kenarı varsa reddedilir, HİÇBİR satır değişmez", async () => {
@@ -628,7 +651,7 @@ describe("DrizzleConceptLifecycleService", () => {
       expect(finalLinks[0]?.conceptId).toBe(winner.id);
     });
 
-    it("E) gerçek DB eşzamanlılık: AYNI kaybeden, İKİ FARKLI kazanan — tam olarak biri kazanır, kaybeden/referans durumu tutarlı kalır, diğeri tipli/açık ret alır", async () => {
+    it("E) gerçek DB eşzamanlılık: AYNI kaybeden, İKİ FARKLI kazanan — tam olarak biri kazanır, TÜM referans yüzeyleri (edge dahil, P2-E.2) AYNI kazananı takip eder, diğeri tipli/açık ret alır", async () => {
       if (!dbAvailable) return skipMessage("merge E — DB yok");
       const loser = await seedConcept();
       createdConceptIds.push(loser.id);
@@ -636,7 +659,10 @@ describe("DrizzleConceptLifecycleService", () => {
       createdConceptIds.push(winnerA.id);
       const winnerB = await seedConcept();
       createdConceptIds.push(winnerB.id);
+      const external = await seedConcept();
+      createdConceptIds.push(external.id);
       const factNodeId = await seedFactNode(loser.id);
+      const edgeId = await seedEdge(loser.id, external.id, "requires");
       const actor = UserId(randomUUID());
 
       const [rA, rB] = await Promise.all([
@@ -666,6 +692,91 @@ describe("DrizzleConceptLifecycleService", () => {
       const factNodesOnWinner = await wiring.repos.factNodeRepo.findByConceptId(ConceptId(winnerId!));
       expect(factNodesOnWinner.map((n) => n.id)).toEqual([factNodeId]);
       expect(await wiring.repos.factNodeRepo.findByConceptId(loser.id)).toEqual([]);
+      // edge de fact_node ile AYNI kazananı takip eder — hiçbir senaryoda
+      // "fact_node -> winner A ama edge -> winner B" olmaz (P2-E.2 §8).
+      const persistedEdge = await wiring.repos.edgeRepo.findById(edgeId);
+      expect(persistedEdge?.fromId).toBe(winnerId);
+      expect(persistedEdge?.toId).toBe(external.id);
+    });
+
+    it("F) gerçek DB (P2-E.2): inbound edge (harici düğüm -> kaybeden) merge sonrası kazanana taşınır", async () => {
+      if (!dbAvailable) return skipMessage("merge F — DB yok");
+      const loser = await seedConcept();
+      createdConceptIds.push(loser.id);
+      const winner = await seedConcept();
+      createdConceptIds.push(winner.id);
+      const external = await seedConcept();
+      createdConceptIds.push(external.id);
+      const edgeId = await seedEdge(external.id, loser.id, "elaborates");
+
+      const result = await wiring.services.conceptLifecycleService.merge(loser.id, winner.id, UserId(randomUUID()), "test: inbound edge");
+      expect(isOk(result)).toBe(true);
+
+      const persistedEdge = await wiring.repos.edgeRepo.findById(edgeId);
+      expect(persistedEdge?.fromId).toBe(external.id);
+      expect(persistedEdge?.toId).toBe(winner.id);
+      expect(await wiring.repos.edgeRepo.incoming(loser.id)).toEqual([]);
+    });
+
+    it("G) gerçek DB (P2-E.2): kazanan ZATEN aynı mantıksal kenara (diğer-uç + tip) sahipse, kaybedenin mükerrer satırı SİLİNİR, kazananınki bozulmaz, tekillik ihlali oluşmaz", async () => {
+      if (!dbAvailable) return skipMessage("merge G — DB yok");
+      const loser = await seedConcept();
+      createdConceptIds.push(loser.id);
+      const winner = await seedConcept();
+      createdConceptIds.push(winner.id);
+      const external = await seedConcept();
+      createdConceptIds.push(external.id);
+      // Hem kaybeden HEM kazanan AYNI harici düğüme AYNI tipte outgoing kenara sahip.
+      const loserDupId = await seedEdge(loser.id, external.id, "requires");
+      const winnerEdgeId = await seedEdge(winner.id, external.id, "requires");
+      // Yalnızca kaybedene bağlı, AYRIK bir incoming kenar — normal taşınmalı.
+      const uniqueEdgeId = await seedEdge(external.id, loser.id, "elaborates");
+
+      const result = await wiring.services.conceptLifecycleService.merge(loser.id, winner.id, UserId(randomUUID()), "test: edge dedup");
+      expect(isOk(result)).toBe(true);
+
+      // Kaybedenin mükerrer satırı GERÇEKTEN silindi (winner'ınki bozulmadı).
+      expect(await wiring.repos.edgeRepo.findById(loserDupId)).toBeNull();
+      const winnerRequires = await wiring.repos.edgeRepo.outgoing(winner.id, "requires");
+      expect(winnerRequires.filter((e) => e.toId === external.id)).toHaveLength(1);
+      expect(winnerRequires.find((e) => e.id === winnerEdgeId)).toBeDefined();
+      // Ayrık kenar normal şekilde kazanana taşındı.
+      const movedUnique = await wiring.repos.edgeRepo.findById(uniqueEdgeId);
+      expect(movedUnique?.toId).toBe(winner.id);
+      expect(movedUnique?.fromId).toBe(external.id);
+    });
+
+    it("H) gerçek DB (P2-E.2): kaybeden/kazanan arasında DOĞRUDAN, contradicts-DIŞI bir kenar varsa (self-edge üretecek) reddedilir — HİÇBİR mutasyon oluşmaz (beş referans yüzeyi + durum + redirect + event dahil)", async () => {
+      if (!dbAvailable) return skipMessage("merge H — DB yok");
+      const loser = await seedConcept();
+      createdConceptIds.push(loser.id);
+      const winner = await seedConcept();
+      createdConceptIds.push(winner.id);
+      const factNodeId = await seedFactNode(loser.id);
+      const blockId = await seedBlockLinkedTo(loser.id);
+      const glossaryEntryId = await seedGlossaryEntry(loser.id);
+      const learningObjectiveId = await seedLearningObjective(loser.id);
+      const edgeId = await seedEdge(loser.id, winner.id, "requires");
+
+      const result = await wiring.services.conceptLifecycleService.merge(loser.id, winner.id, UserId(randomUUID()), "test: self-edge");
+      expect(isErr(result)).toBe(true);
+      if (isErr(result)) expect(result.error).toEqual({ reason: "graph_conflict" });
+
+      const persistedLoser = await wiring.repos.conceptRepo.findById(loser.id);
+      expect(persistedLoser?.lifecycleStatus).toBe("draft");
+      const resolved = await wiring.repos.conceptRepo.resolveRedirect(loser.id);
+      expect(resolved).toBeNull();
+      const events = await wiring.repos.conceptRepo.listLifecycleEvents(loser.id);
+      expect(events).toEqual([]);
+      expect((await wiring.repos.factNodeRepo.findByConceptId(loser.id)).map((n) => n.id)).toEqual([factNodeId]);
+      expect((await wiring.repos.blockRepo.listConcepts(blockId)).map((bc) => bc.conceptId)).toEqual([loser.id]);
+      expect((await wiring.repos.glossaryRepo.listByConceptId(loser.id)).map((g) => g.id)).toEqual([glossaryEntryId]);
+      expect((await wiring.repos.learningObjectiveRepo.findByConceptId(loser.id)).map((lo) => lo.id)).toEqual([
+        learningObjectiveId,
+      ]);
+      const stillEdge = await wiring.repos.edgeRepo.findById(edgeId);
+      expect(stillEdge?.fromId).toBe(loser.id);
+      expect(stillEdge?.toId).toBe(winner.id);
     });
   });
 });

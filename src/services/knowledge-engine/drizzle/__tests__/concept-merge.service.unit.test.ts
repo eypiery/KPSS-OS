@@ -228,8 +228,10 @@ class FakeLearningObjectiveRepository implements LearningObjectiveRepository {
   }
 }
 
+/** `edge` tekillik kısıtı `(from_id, to_id, edge_type)` semantiğini gerçekçi taklit eder — dedup denetimi için. */
 class FakeEdgeRepository implements EdgeRepository {
   readonly edges: Edge[] = [];
+  repointCalls: { losing: ConceptId; winning: ConceptId }[] = [];
 
   async findById(id: string) {
     return this.edges.find((e) => e.id === id) ?? null;
@@ -242,6 +244,37 @@ class FakeEdgeRepository implements EdgeRepository {
   }
   async insert(edge: Edge) {
     this.edges.push(edge);
+  }
+  async repointConcept(losingConceptId: ConceptId, winningConceptId: ConceptId) {
+    this.repointCalls.push({ losing: losingConceptId, winning: winningConceptId });
+
+    // Outgoing (from_id = losing) — winner'ın zaten sahip olduğu (to_id, edge_type) ile çakışanlar silinir.
+    const winnerOutgoingKeys = new Set(
+      this.edges.filter((e) => e.fromId === winningConceptId).map((e) => `${e.toId}::${e.edgeType}`),
+    );
+    for (let i = this.edges.length - 1; i >= 0; i--) {
+      const e = this.edges[i]!;
+      if (e.fromId !== losingConceptId) continue;
+      if (winnerOutgoingKeys.has(`${e.toId}::${e.edgeType}`)) {
+        this.edges.splice(i, 1);
+      } else {
+        this.edges[i] = { ...e, fromId: winningConceptId };
+      }
+    }
+
+    // Incoming (to_id = losing) — winner'ın zaten sahip olduğu (from_id, edge_type) ile çakışanlar silinir.
+    const winnerIncomingKeys = new Set(
+      this.edges.filter((e) => e.toId === winningConceptId).map((e) => `${e.fromId}::${e.edgeType}`),
+    );
+    for (let i = this.edges.length - 1; i >= 0; i--) {
+      const e = this.edges[i]!;
+      if (e.toId !== losingConceptId) continue;
+      if (winnerIncomingKeys.has(`${e.fromId}::${e.edgeType}`)) {
+        this.edges.splice(i, 1);
+      } else {
+        this.edges[i] = { ...e, toId: winningConceptId };
+      }
+    }
   }
 }
 
@@ -281,8 +314,8 @@ function makeHarness() {
 }
 
 describe("DrizzleConceptLifecycleService.merge (P2-E, saf birim)", () => {
-  it("1) başarılı, çakışmasız merge: kaybeden deprecated olur, redirect yaratılır, merge event kaydedilir, TÜM repoint metotları çağrılır", async () => {
-    const { conceptRepo, factNodeRepo, blockRepo, glossaryRepo, learningObjectiveRepo, service } = makeHarness();
+  it("1) başarılı, çakışmasız merge: kaybeden deprecated olur, redirect yaratılır, merge event kaydedilir, TÜM repoint metotları (edge dahil) çağrılır", async () => {
+    const { conceptRepo, factNodeRepo, blockRepo, glossaryRepo, learningObjectiveRepo, edgeRepo, service } = makeHarness();
     const loser = makeConcept();
     const winner = makeConcept();
     conceptRepo.concepts.set(loser.id, loser);
@@ -302,6 +335,7 @@ describe("DrizzleConceptLifecycleService.merge (P2-E, saf birim)", () => {
     expect(blockRepo.repointCalls).toEqual([{ losing: loser.id, winning: winner.id }]);
     expect(glossaryRepo.repointCalls).toEqual([{ losing: loser.id, winning: winner.id }]);
     expect(learningObjectiveRepo.repointCalls).toEqual([{ losing: loser.id, winning: winner.id }]);
+    expect(edgeRepo.repointCalls).toEqual([{ losing: loser.id, winning: winner.id }]);
   });
 
   it("2) losing bulunamaz: not_found (which=losing), hiçbir yan etki YOK", async () => {
@@ -448,6 +482,61 @@ describe("DrizzleConceptLifecycleService.merge (P2-E, saf birim)", () => {
     expect(sharedPairsForWinner).toHaveLength(1);
     // Yalnızca-kaybedene-bağlı blok da doğru şekilde kazanana taşındı.
     expect(blockRepo.blockConceptPairs.has(`${loserOnlyBlockId}::${winner.id}`)).toBe(true);
+  });
+
+  it("11) graph_conflict (P2-E.2): kaybeden/kazanan arasında DOĞRUDAN, contradicts-DIŞI bir kenar varsa (her iki yön) reddedilir — self-edge üretilmez, hiçbir repoint çağrılmaz", async () => {
+    const { conceptRepo, edgeRepo, factNodeRepo, service } = makeHarness();
+    const loser = makeConcept();
+    const winner = makeConcept();
+    conceptRepo.concepts.set(loser.id, loser);
+    conceptRepo.concepts.set(winner.id, winner);
+    edgeRepo.edges.push({ id: EdgeId(randomUUID()), fromId: loser.id, toId: winner.id, edgeType: "requires", taxonomyTier: "core" });
+
+    const result = await service.merge(loser.id, winner.id, UserId(randomUUID()), "test");
+    expect(isErr(result)).toBe(true);
+    if (isErr(result)) expect(result.error).toEqual({ reason: "graph_conflict" });
+    expect(factNodeRepo.repointCalls).toEqual([]);
+    expect(edgeRepo.repointCalls).toEqual([]);
+    expect(conceptRepo.concepts.get(loser.id)?.lifecycleStatus).toBe("draft");
+
+    // Ters yön (winner -> loser) de aynı şekilde yakalanır.
+    const loser2 = makeConcept();
+    const winner2 = makeConcept();
+    conceptRepo.concepts.set(loser2.id, loser2);
+    conceptRepo.concepts.set(winner2.id, winner2);
+    edgeRepo.edges.push({ id: EdgeId(randomUUID()), fromId: winner2.id, toId: loser2.id, edgeType: "relatedTo", taxonomyTier: "core" });
+    const result2 = await service.merge(loser2.id, winner2.id, UserId(randomUUID()), "test");
+    expect(isErr(result2)).toBe(true);
+    if (isErr(result2)) expect(result2.error).toEqual({ reason: "graph_conflict" });
+  });
+
+  it("12) mükerrer edge (P2-E.2): kazanan ZATEN aynı mantıksal kenara (diğer-uç + tip) sahipse kaybedenin satırı SİLİNİR, kazananınki bozulmaz; ayrık kenar normal taşınır", async () => {
+    const { conceptRepo, edgeRepo, service } = makeHarness();
+    const loser = makeConcept();
+    const winner = makeConcept();
+    const externalNode = ConceptId(randomUUID());
+    conceptRepo.concepts.set(loser.id, loser);
+    conceptRepo.concepts.set(winner.id, winner);
+    // Hem kaybeden HEM kazanan AYNI harici düğüme AYNI tipte outgoing kenara sahip — mükerrer aday.
+    const loserDupId = EdgeId(randomUUID());
+    edgeRepo.edges.push({ id: loserDupId, fromId: loser.id, toId: externalNode, edgeType: "requires", taxonomyTier: "core" });
+    const winnerEdgeId = EdgeId(randomUUID());
+    edgeRepo.edges.push({ id: winnerEdgeId, fromId: winner.id, toId: externalNode, edgeType: "requires", taxonomyTier: "core" });
+    // Yalnızca kaybedene bağlı, AYRIK bir incoming kenar — normal taşınmalı.
+    const uniqueLoserEdgeId = EdgeId(randomUUID());
+    edgeRepo.edges.push({ id: uniqueLoserEdgeId, fromId: externalNode, toId: loser.id, edgeType: "elaborates", taxonomyTier: "extended" });
+
+    const result = await service.merge(loser.id, winner.id, UserId(randomUUID()), "test");
+    expect(isOk(result)).toBe(true);
+
+    // Kaybedenin mükerrer satırı SİLİNDİ (kazananınki hâlâ orada, bozulmadı).
+    expect(edgeRepo.edges.some((e) => e.id === loserDupId)).toBe(false);
+    expect(edgeRepo.edges.filter((e) => e.fromId === winner.id && e.toId === externalNode && e.edgeType === "requires")).toHaveLength(1);
+    expect(edgeRepo.edges.find((e) => e.id === winnerEdgeId)?.fromId).toBe(winner.id);
+    // Ayrık kenar normal şekilde kazanana taşındı (silinmedi).
+    const movedUnique = edgeRepo.edges.find((e) => e.id === uniqueLoserEdgeId);
+    expect(movedUnique?.toId).toBe(winner.id);
+    expect(movedUnique?.fromId).toBe(externalNode);
   });
 
   it("10) repository hatası (repoint sırasında) merge çağrısını REDDEDER — sessizce yutulmaz/başarılı dönmez", async () => {
