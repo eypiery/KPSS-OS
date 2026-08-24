@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { inArray } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/db/client";
 import { block, blockVersion, concept, page, validationResult } from "@/db/schema";
@@ -221,6 +221,181 @@ describe("DrizzleLifecycleService", () => {
       const persisted = await wiring.repos.blockRepo.findById(blockId);
       expect(persisted?.status).toBe("review");
       expect(persisted?.latestPublishedVersion).toBeNull();
+    });
+  });
+
+  /**
+   * P2-J.1 — Block publish pointer concurrency audit.
+   *
+   * P2-J'nin gerçeklemesi İKİ AYRI ifadeydi: `listVersions()` SELECT'i,
+   * ardından `publishVersionIfCurrent()` UPDATE'i. `BlockService.
+   * createVersion` blok durumuna göre HİÇBİR ŞEKİLDE kısıtlı DEĞİLDİR
+   * (Content Spec §9.3: yayınlanmış içeriğe yeni sürüm eklenmek "her
+   * değişiklik yeni bir sürüm üretir" diyerek AÇIKÇA normal sayılır) — bu
+   * yüzden SEÇİM (SELECT) ile YAZMA (UPDATE) arasına, o pencerede eklenen
+   * bir sürümün pointer'a HİÇ yansımadan KALICI olarak (published'dan geri
+   * dönüş yoktur, AP-26) bayatlaması mümkündü.
+   *
+   * Aşağıdaki ilk test bu İKİ-ADIMLI deseni (artık kaldırılmış — kod
+   * `publishLatestVersionIfCurrent`in TEK atomik UPDATE'ine geçti) doğrudan
+   * ham Drizzle çağrılarıyla YENİDEN ÜRETİR — kaldırılmış bir metodu geri
+   * çağırmadan, kusurun SINIFININ gerçek olduğunu kanıtlar. İkinci test,
+   * GÜNCEL `publishLatestVersionIfCurrent`in aynı senaryoda GÜVENLİ
+   * olduğunu — commit OLMAMIŞ eşzamanlı bir yazımın pointer'ı asla
+   * etkilemediğini (Postgres'in kendi READ COMMITTED görünürlüğü, bayat bir
+   * SELECT DEĞİL) — gerçek, kontrollü (uyku YOK) eşzamanlılıkla kanıtlar.
+   */
+  describe("publish pointer concurrency (P2-J.1)", () => {
+    it("REPRODUCTION — artık kaldırılmış iki-adımlı tasarım: SELECT sonrası eklenen sürüm UPDATE'e YANSIMAZ, pointer kalıcı olarak bayatlar", async () => {
+      if (!dbAvailable) return skipMessage("two-step design reproduction");
+      const blockId = await seedBlock("approved");
+      await wiring.repos.blockRepo.insertVersion({
+        blockId,
+        version: "1.0.0",
+        body: { text: "İlk" },
+        createdAt: new Date(),
+        createdBy: UserId(randomUUID()),
+      });
+
+      // Adım 1 (eski tasarım): "hangi sürüm en son" AYRI bir SELECT'le seçilir.
+      const versionsBeforePublish = await db
+        .select({ version: blockVersion.version })
+        .from(blockVersion)
+        .where(eq(blockVersion.blockId, blockId))
+        .orderBy(asc(blockVersion.createdAt));
+      const selectedVersion = versionsBeforePublish.at(-1)!.version;
+      expect(selectedVersion).toBe("1.0.0");
+
+      // Eşzamanlı yazar: SEÇİM tamamlandıktan SONRA, YAZMA'dan ÖNCE yeni bir sürüm ekler ve commit eder.
+      await wiring.repos.blockRepo.insertVersion({
+        blockId,
+        version: "2.0.0",
+        body: { text: "Eşzamanlı düzeltme" },
+        createdAt: new Date(),
+        createdBy: UserId(randomUUID()),
+      });
+
+      // Adım 2 (eski tasarım): AYRI bir UPDATE, adım 1'in BAYATLAMIŞ sonucunu kullanır.
+      await db
+        .update(block)
+        .set({ status: "published", latestPublishedVersion: selectedVersion, updatedAt: new Date() })
+        .where(and(eq(block.id, blockId), eq(block.status, "approved")));
+
+      const persisted = await wiring.repos.blockRepo.findById(blockId);
+      expect(persisted?.status).toBe("published");
+      // KUSUR: pointer "1.0.0"da donar; "2.0.0" block_version'da GERÇEKTEN var
+      // ama pointer'a HİÇ yansımaz — ve published'dan geri dönüş olmadığından
+      // (AP-26) bu KALICIDIR.
+      expect(persisted?.latestPublishedVersion).toBe("1.0.0");
+      const allVersions = await db
+        .select({ version: blockVersion.version })
+        .from(blockVersion)
+        .where(eq(blockVersion.blockId, blockId))
+        .orderBy(asc(blockVersion.createdAt));
+      expect(allVersions.map((v) => v.version)).toEqual(["1.0.0", "2.0.0"]);
+    });
+
+    it("GÜNCEL publishLatestVersionIfCurrent: commit OLMAMIŞ eşzamanlı bir sürüm pointer'ı ETKİLEMEZ (bayat SELECT değil, Postgres'in kendi görünürlüğü)", async () => {
+      if (!dbAvailable) return skipMessage("concurrent uncommitted write visibility");
+      const blockId = await seedBlock("approved");
+      await wiring.repos.blockRepo.insertVersion({
+        blockId,
+        version: "1.0.0",
+        body: { text: "İlk" },
+        createdAt: new Date(),
+        createdBy: UserId(randomUUID()),
+      });
+
+      let notifyInsertIssued!: () => void;
+      const insertIssued = new Promise<void>((resolve) => {
+        notifyInsertIssued = resolve;
+      });
+      let releaseWriter!: () => void;
+      const writerCanCommit = new Promise<void>((resolve) => {
+        releaseWriter = resolve;
+      });
+
+      const writerTxDone = db.transaction(async (tx) => {
+        await tx.insert(blockVersion).values({
+          blockId,
+          version: "2.0.0",
+          body: { text: "Commit edilmemiş eşzamanlı yazım" },
+          createdAt: new Date(),
+          createdBy: randomUUID(),
+        });
+        notifyInsertIssued();
+        await writerCanCommit;
+      });
+
+      // V2 artık INSERT edilmiş ama HENÜZ commit edilmemiş durumda.
+      await insertIssued;
+
+      const published = await wiring.services.lifecycleService.transition(
+        formatEntityRef("block", blockId),
+        "approved",
+        "published",
+        "reviewer",
+      );
+      expect(published).toEqual({ ok: true, value: "published" });
+
+      // Commit edilmemiş V2 GÖRÜNMEZ olmalı — pointer V1'i seçer, ASLA
+      // "boş sonuç"/hata/askıda kalma değil (Postgres READ COMMITTED: her
+      // ifade yalnızca KENDİ başlangıcından ÖNCE commit edilmiş satırları görür).
+      let persisted = await wiring.repos.blockRepo.findById(blockId);
+      expect(persisted?.status).toBe("published");
+      expect(persisted?.latestPublishedVersion).toBe("1.0.0");
+
+      // Yazar artık commit edebilir.
+      releaseWriter();
+      await writerTxDone;
+
+      // V2 şimdi block_version'da GERÇEKTEN var — ama Block zaten "published"
+      // olduğundan ve bu durumdan geri dönüş yoktur (AP-26), pointer "1.0.0"da
+      // kalır. Bu, P2-J.1'in Category D bulgusunu belgeler (bkz. sohbet
+      // raporu): yayın SONRASI yeni sürümün pointer'ı OTOMATİK güncelleyip
+      // güncellemeyeceği Content Spec §9.3/Architecture §8.7 "Update" fazının
+      // hiçbir yerde bağlı olmayan bir ürün/iş akışı kararıdır — bu görev
+      // KASITLI OLARAK dokunmaz.
+      const allVersions = await db
+        .select({ version: blockVersion.version })
+        .from(blockVersion)
+        .where(eq(blockVersion.blockId, blockId))
+        .orderBy(asc(blockVersion.createdAt));
+      expect(allVersions.map((v) => v.version)).toEqual(["1.0.0", "2.0.0"]);
+      persisted = await wiring.repos.blockRepo.findById(blockId);
+      expect(persisted?.latestPublishedVersion).toBe("1.0.0");
+    });
+
+    it("GÜNCEL publishLatestVersionIfCurrent: publish BAŞLAMADAN ÖNCE commit edilen eşzamanlı sürüm DOĞRU şekilde seçilir (ayrı bir SELECT YOK — TEK ifade her zaman güncel commit edilmiş durumu okur)", async () => {
+      if (!dbAvailable) return skipMessage("concurrent committed write visibility");
+      const blockId = await seedBlock("approved");
+      await wiring.repos.blockRepo.insertVersion({
+        blockId,
+        version: "1.0.0",
+        body: { text: "İlk" },
+        createdAt: new Date(),
+        createdBy: UserId(randomUUID()),
+      });
+
+      // Eşzamanlı yazar: TAM commit edilir (barrier yok, gerçek bağımsız yazım).
+      await wiring.repos.blockRepo.insertVersion({
+        blockId,
+        version: "2.0.0",
+        body: { text: "Commit edilmiş eşzamanlı yazım" },
+        createdAt: new Date(),
+        createdBy: UserId(randomUUID()),
+      });
+
+      const published = await wiring.services.lifecycleService.transition(
+        formatEntityRef("block", blockId),
+        "approved",
+        "published",
+        "reviewer",
+      );
+      expect(published).toEqual({ ok: true, value: "published" });
+
+      const persisted = await wiring.repos.blockRepo.findById(blockId);
+      expect(persisted?.latestPublishedVersion).toBe("2.0.0");
     });
   });
 

@@ -121,7 +121,7 @@ class FakeOwnershipBlockRepository implements BlockRepository {
   async updateStatusIfCurrent(): Promise<boolean> {
     return false;
   }
-  async publishVersionIfCurrent(): Promise<boolean> {
+  async publishLatestVersionIfCurrent(): Promise<boolean> {
     return false;
   }
   async findByTypeAndStatus() {
@@ -132,9 +132,6 @@ class FakeOwnershipBlockRepository implements BlockRepository {
   }
   async findVersion(): Promise<null> {
     return null;
-  }
-  async listVersions() {
-    return [];
   }
   async listLearningObjectives() {
     return [];
