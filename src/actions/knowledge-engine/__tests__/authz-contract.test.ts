@@ -13,7 +13,15 @@ import {
   recordAuditLogActionSchema,
   transferOwnershipActionSchema,
 } from "../governance.schema";
-import { mergeConceptsSchema } from "../concepts.schema";
+import {
+  addConceptAliasSchema,
+  createConceptSchema,
+  deprecateConceptSchema,
+  mergeConceptsSchema,
+  redirectConceptSchema,
+  renameConceptSchema,
+  splitConceptSchema,
+} from "../concepts.schema";
 import { openSourceDefectEscalationActionSchema, submitReviewOutcomeActionSchema } from "../review.schema";
 
 /**
@@ -33,9 +41,12 @@ import { openSourceDefectEscalationActionSchema, submitReviewOutcomeActionSchema
  * review) taşındı, bu yüzden aynı kanıt sınıfına tabi.
  *
  * P2-E — `concepts.schema.ts`nin `mergeConceptsSchema`ı (client-facing)
- * eklendi: `mergeConcepts` (yalnızca BU operasyon, `concepts.*`in geri
- * kalanı KASITLI OLARAK P2-E kapsamı DIŞINDA — bkz. `concepts.ts` P2-E
- * notu) artık `actor`ı client'tan ASLA almaz.
+ * eklendi: `mergeConcepts` artık `actor`ı client'tan ASLA almaz.
+ *
+ * P2-E.1 — `concepts.*`in KALAN altı `*ActionSchema`sı (create/alias/
+ * rename/split/deprecate/redirect) eklendi: P2-E yalnızca `merge`i
+ * göçürmüştü ("merge secure, rename spoofable" karışıklığı) — bu artık
+ * KAPANDI, `concepts.*`in TÜM mutasyon yüzeyi aynı kanıt sınıfına tabi.
  */
 
 const FORBIDDEN_IDENTITY_KEYS = [
@@ -63,6 +74,12 @@ const ACTION_SCHEMAS = {
   createBlockVersionActionSchema,
   submitBlockForReviewActionSchema,
   mergeConceptsSchema,
+  createConceptSchema,
+  addConceptAliasSchema,
+  renameConceptSchema,
+  splitConceptSchema,
+  deprecateConceptSchema,
+  redirectConceptSchema,
 } as const;
 
 describe("KE Server Action şemaları — kimlik/yetki alanı YOK (C-16 Bölüm 11 C/D)", () => {
@@ -157,6 +174,59 @@ describe("KE Server Action şemaları — kimlik/yetki alanı YOK (C-16 Bölüm 
       winningConceptId: malicious.winningConceptId,
       reason: "y",
     });
+  });
+
+  it("(P2-E.1) createConcept/addConceptAlias: client sahte actingAs göndersin — parse sonrası sessizce düşer, çekirdeğe ASLA ulaşmaz", () => {
+    const parsedCreate = createConceptSchema.parse({
+      canonicalName: "Test Kavram",
+      shortDefinition: "x",
+      subject: "matematik",
+      unitOwnerId: "11111111-2222-4333-8444-555555555555",
+      domainOwnerId: "11111111-2222-4333-8444-555555555555",
+      actingAs: "governance_board",
+    });
+    expect(parsedCreate).not.toHaveProperty("actingAs");
+
+    const parsedAlias = addConceptAliasSchema.parse({
+      conceptId: "11111111-2222-4333-8444-555555555555",
+      alias: "eş anlamlı",
+      actingAs: "governance_board",
+    });
+    expect(parsedAlias).not.toHaveProperty("actingAs");
+  });
+
+  it("(P2-E.1) rename/split/deprecate/redirect: client sahte actor göndersin — parse sonrası sessizce düşer, çekirdeğe ASLA ulaşmaz", () => {
+    const spoofedActor = "33333333-4444-5555-8888-999999999999";
+
+    const parsedRename = renameConceptSchema.parse({
+      conceptId: "11111111-2222-4333-8444-555555555555",
+      newCanonicalName: "Yeni Ad",
+      reason: "y",
+      actor: spoofedActor,
+    });
+    expect(parsedRename).not.toHaveProperty("actor");
+
+    const parsedSplit = splitConceptSchema.parse({
+      conceptId: "11111111-2222-4333-8444-555555555555",
+      reason: "y",
+      actor: spoofedActor,
+    });
+    expect(parsedSplit).not.toHaveProperty("actor");
+
+    const parsedDeprecate = deprecateConceptSchema.parse({
+      conceptId: "11111111-2222-4333-8444-555555555555",
+      reason: "y",
+      actor: spoofedActor,
+    });
+    expect(parsedDeprecate).not.toHaveProperty("actor");
+
+    const parsedRedirect = redirectConceptSchema.parse({
+      fromConceptId: "11111111-2222-4333-8444-555555555555",
+      toConceptId: "22222222-3333-4444-8888-999999999999",
+      reason: "y",
+      actor: spoofedActor,
+    });
+    expect(parsedRedirect).not.toHaveProperty("actor");
   });
 
   it("transferOwnership: fromOwnerId/toOwnerId BİLİNÇLİ OLARAK kalır (sıradan varlık referansı, kimlik DEĞİL)", () => {

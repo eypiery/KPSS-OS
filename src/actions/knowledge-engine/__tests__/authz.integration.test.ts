@@ -1,12 +1,13 @@
 import { eq, inArray } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { db } from "@/db/client";
-import { block, blockVersion, profiles, rfc } from "@/db/schema";
+import { block, blockVersion, concept, conceptAlias, conceptLifecycleEvent, profiles, rfc } from "@/db/schema";
 import { withRlsDb } from "@/db/rls-client";
 import { createTestAuthUser, deleteTestAuthUser } from "@/db/__tests__/test-db";
 import { keDbAvailable, skipMessage } from "@/repositories/knowledge-engine/drizzle/__tests__/ke-test-db";
 import { resolveKeRoleForUser } from "../auth";
 import { createBlockCore, createBlockVersionCore } from "../blocks.core";
+import { createConceptCore, renameConceptCore } from "../concepts.core";
 import { proposeRfcCore } from "../governance.core";
 
 /**
@@ -31,6 +32,7 @@ describe("Knowledge Engine — rol-kimlik izolasyonu (P2-A / C-16, izole TEST pr
   let userB = "";
   const createdRfcIds: string[] = [];
   const createdBlockIds: string[] = [];
+  const createdConceptIds: string[] = [];
 
   beforeAll(async () => {
     dbAvailable = await keDbAvailable();
@@ -54,6 +56,12 @@ describe("Knowledge Engine — rol-kimlik izolasyonu (P2-A / C-16, izole TEST pr
       await db.delete(blockVersion).where(inArray(blockVersion.blockId, createdBlockIds));
       await db.delete(block).where(inArray(block.id, createdBlockIds));
       createdBlockIds.length = 0;
+    }
+    if (createdConceptIds.length > 0) {
+      await db.delete(conceptAlias).where(inArray(conceptAlias.conceptId, createdConceptIds));
+      await db.delete(conceptLifecycleEvent).where(inArray(conceptLifecycleEvent.conceptId, createdConceptIds));
+      await db.delete(concept).where(inArray(concept.id, createdConceptIds));
+      createdConceptIds.length = 0;
     }
     if (userA) await deleteTestAuthUser(userA);
     if (userB) await deleteTestAuthUser(userB);
@@ -139,5 +147,45 @@ describe("Knowledge Engine — rol-kimlik izolasyonu (P2-A / C-16, izole TEST pr
       actingAs: roleForB!,
     });
     expect(version.createdBy).toBe(userB);
+  });
+
+  /**
+   * (H) — P2-E.1. `concepts.ts`nin TÜM altı kalan operasyonu (P2-E yalnızca
+   * `merge`i kapatmıştı) artık `requireKeRole()` kullanır. Aynı gerekçeyle
+   * (G) — `requireKeRole()`ün fail-closed davranışını TEKRAR kanıtlamaz
+   * (Section 11), yalnızca DB'den GERÇEKTEN çözülen bir rolün `concepts.
+   * core.ts` üzerinden doğru şekilde `actingAs`/`actor` olarak AKTIĞINI
+   * (client'tan DEĞİL) kanıtlar — create (`actingAs`) + rename (`actor`)
+   * ikisi birden, iki farklı kimlik-parametre biçimini kapsayacak şekilde.
+   */
+  it("(H) B, DB-türetilmiş kendi rolü + kimliğiyle bir Concept oluşturabilir VE yeniden adlandırabilir (actingAs/actor client'tan DEĞİL)", async () => {
+    if (!dbAvailable) return skipMessage("authz — DB yok");
+    const roleForB = await resolveKeRoleForUser(userB);
+    expect(roleForB).not.toBeNull();
+
+    const created = await createConceptCore({
+      canonicalName: `authz (H) ${userB}`,
+      shortDefinition: "test",
+      subject: "matematik",
+      unitOwnerId: userB,
+      domainOwnerId: userB,
+      actingAs: roleForB!,
+    });
+    createdConceptIds.push(created.id);
+    expect(created.lifecycleStatus).toBe("draft");
+
+    const renamed = await renameConceptCore({
+      conceptId: created.id,
+      newCanonicalName: `authz (H) yeniden adlandırıldı ${userB}`,
+      actor: userB,
+      reason: "authz (H)",
+    });
+    expect(renamed.canonicalName).toBe(`authz (H) yeniden adlandırıldı ${userB}`);
+    const events = await db
+      .select({ actor: conceptLifecycleEvent.actor })
+      .from(conceptLifecycleEvent)
+      .where(eq(conceptLifecycleEvent.conceptId, created.id));
+    expect(events).toHaveLength(1);
+    expect(events[0]?.actor).toBe(userB);
   });
 });
