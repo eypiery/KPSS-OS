@@ -65,4 +65,13 @@ export class DrizzleGlossaryRepository implements GlossaryRepository {
       subjectContext: entry.subjectContext,
     });
   }
+
+  /** P2-E (Concept Merge) — bkz. arayüz doc'u. */
+  async repointConcept(losingConceptId: ConceptId, winningConceptId: ConceptId, tx?: KeTransaction): Promise<void> {
+    const executor = resolveExecutor(tx);
+    await executor
+      .update(glossaryEntry)
+      .set({ conceptRef: winningConceptId })
+      .where(eq(glossaryEntry.conceptRef, losingConceptId));
+  }
 }

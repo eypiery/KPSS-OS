@@ -31,4 +31,14 @@ export interface FactNodeRepository {
   dependentsOf(id: FactNodeId, tx?: KeTransaction): Promise<readonly BlockId[]>;
   insert(factNode: FactNode, tx?: KeTransaction): Promise<void>;
   insertVersion(version: FactNodeVersion, tx?: KeTransaction): Promise<void>;
+  /**
+   * P2-E (Concept Merge) — kaybedene bağlı TÜM fact_node'ları kazanana
+   * taşır (Content Spec §7.5: "kaybedene bağlı tüm referanslar kazanan
+   * ID'ye taşınır"). Basit UPDATE — `fact_node.concept_id` üzerinde
+   * tekillik kısıtı YOK (bir concept'e birden çok fact_node bağlı olması
+   * normaldir), bu yüzden mükerrer/dedup denetimi gerekmez (bkz.
+   * `block.repository.ts`teki `block_concept` ile karşılaştır — o
+   * bileşik PK nedeniyle dedup gerektirir, bu gerektirmez).
+   */
+  repointConcept(losingConceptId: ConceptId, winningConceptId: ConceptId, tx?: KeTransaction): Promise<void>;
 }

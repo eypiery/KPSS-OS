@@ -110,4 +110,10 @@ export class DrizzleFactNodeRepository implements FactNodeRepository {
       createdAt: version.createdAt,
     });
   }
+
+  /** P2-E (Concept Merge) — bkz. arayüz doc'u. */
+  async repointConcept(losingConceptId: ConceptId, winningConceptId: ConceptId, tx?: KeTransaction): Promise<void> {
+    const executor = resolveExecutor(tx);
+    await executor.update(factNode).set({ conceptId: winningConceptId }).where(eq(factNode.conceptId, losingConceptId));
+  }
 }

@@ -1,6 +1,8 @@
 import type { ConceptId, UserId } from "@/domain/knowledge-engine/shared/ids";
 import type { Concept } from "@/domain/knowledge-engine/shared/entities";
+import type { KeStatus } from "@/domain/knowledge-engine/shared/enums";
 import type { Role } from "@/domain/knowledge-engine/shared/roles";
+import type { Result } from "@/domain/knowledge-engine/shared/result";
 
 /**
  * `ConceptService` — Technical Architecture §6: Concept Registry CRUD.
@@ -11,6 +13,29 @@ export interface ConceptService {
   create(input: CreateConceptInput, actingAs: Role): Promise<Concept>;
   addAlias(conceptId: ConceptId, alias: string, actingAs: Role): Promise<void>;
 }
+
+/**
+ * P2-E (Concept Merge) — `merge`in dönüş tipi bilerek `Promise<void>`
+ * (Sprint 0'ın diğer beş operasyonuyla aynı frozen desen — bkz. `rename`/
+ * `deprecate` gibi throw-tabanlı) OLARAK KALMADI: merge, ALTI ayrı
+ * biçimde (not_found×2, same_concept, invalid_lifecycle×2, stale_state,
+ * contradicts_conflict, redirect_conflict) reddedilebilen TEK bir atomik
+ * operasyondur — bunların hepsini bir tek `throw new Error(string)`la
+ * ifade etmek, çağıranın ret NEDENİNİ programatik olarak ayırt etmesini
+ * (mesaj-string eşleştirmesi dışında) İMKANSIZ kılardı. `LifecycleService.
+ * transition`/`ReviewService.submitOutcome` ZATEN aynı sınıf problemi
+ * `Result<T, E>` ile çözer — merge için de AYNI, zaten var olan sözleşme
+ * kullanılır (yeni bir mekanizma İCAT EDİLMEDİ). Diğer beş operasyon
+ * (rename/split/deprecate/redirect/alias) DEĞİŞMEDİ — yalnızca merge'in
+ * kendine özgü çok-nedenli ret uzayı bu değişikliği haklı çıkarır.
+ */
+export type MergeRejected =
+  | { readonly reason: "not_found"; readonly which: "losing" | "winning" }
+  | { readonly reason: "same_concept" }
+  | { readonly reason: "invalid_lifecycle"; readonly conceptId: ConceptId; readonly status: KeStatus }
+  | { readonly reason: "stale_state" }
+  | { readonly reason: "contradicts_conflict" }
+  | { readonly reason: "redirect_conflict" };
 
 /**
  * `ConceptLifecycleService` — Technical Architecture §6.
@@ -25,8 +50,13 @@ export interface ConceptService {
 export interface ConceptLifecycleService {
   /** Kanonik ad değişir; Concept ID sabit kalır; eski ad otomatik `alias` olur. */
   rename(conceptId: ConceptId, newCanonicalName: string, actor: UserId, reason: string): Promise<Concept>;
-  /** Kaybeden `deprecated` + kazanana `redirect`; kaybedene bağlı tüm referanslar kazanana taşınır. */
-  merge(losingConceptId: ConceptId, winningConceptId: ConceptId, actor: UserId, reason: string): Promise<void>;
+  /**
+   * Kaybeden `deprecated` + kazanana `redirect`; kaybedene bağlı tüm
+   * referanslar (fact_node, block_concept, glossary_entry,
+   * learning_objective) kazanana taşınır — TEK atomik işlem, kısmi
+   * başarı YOKTUR (P2-E, bkz. `MergeRejected` doc'u).
+   */
+  merge(losingConceptId: ConceptId, winningConceptId: ConceptId, actor: UserId, reason: string): Promise<Result<void, MergeRejected>>;
   /**
    * Her bağlı referans elle doğru yeni kavrama atanır — otomatik atama
    * YASAKTIR (§7.5: "çünkü anlam ayrımı insan kararı gerektirir"). Bu

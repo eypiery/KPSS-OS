@@ -3,6 +3,8 @@ import { ConsoleLogger } from "@/lib/knowledge-engine/logger";
 import { DrizzleFactNodeRepository } from "@/repositories/knowledge-engine/drizzle/fact-node.repository";
 import { DrizzleConceptRepository } from "@/repositories/knowledge-engine/drizzle/concept.repository";
 import { DrizzleBlockRepository } from "@/repositories/knowledge-engine/drizzle/block.repository";
+import { DrizzleGlossaryRepository } from "@/repositories/knowledge-engine/drizzle/glossary.repository";
+import { DrizzleLearningObjectiveRepository } from "@/repositories/knowledge-engine/drizzle/learning-objective.repository";
 import { DrizzlePageRepository } from "@/repositories/knowledge-engine/drizzle/page.repository";
 import { DrizzleEdgeRepository } from "@/repositories/knowledge-engine/drizzle/edge.repository";
 import { DrizzleStaleQueueRepository } from "@/repositories/knowledge-engine/drizzle/stale-queue.repository";
@@ -53,6 +55,8 @@ const duplicateChecker = new NoopDuplicateChecker();
 const factNodeRepo = new DrizzleFactNodeRepository();
 const conceptRepo = new DrizzleConceptRepository();
 const blockRepo = new DrizzleBlockRepository();
+const glossaryRepo = new DrizzleGlossaryRepository();
+const learningObjectiveRepo = new DrizzleLearningObjectiveRepository();
 const pageRepo = new DrizzlePageRepository();
 const edgeRepo = new DrizzleEdgeRepository();
 const staleQueueRepo = new DrizzleStaleQueueRepository();
@@ -70,7 +74,15 @@ const factNodeService: FactNodeService = new DrizzleFactNodeService(
   logger,
 );
 const conceptService: ConceptService = new DrizzleConceptService(conceptRepo, logger);
-const conceptLifecycleService: ConceptLifecycleService = new DrizzleConceptLifecycleService(conceptRepo, logger);
+const conceptLifecycleService: ConceptLifecycleService = new DrizzleConceptLifecycleService(
+  conceptRepo,
+  factNodeRepo,
+  blockRepo,
+  glossaryRepo,
+  learningObjectiveRepo,
+  edgeRepo,
+  logger,
+);
 const blockService: BlockService = new DrizzleBlockService(blockRepo, duplicateChecker, logger);
 const pageService: PageService = new DrizzlePageService(pageRepo, blockRepo, edgeRepo, logger);
 const lifecycleService: LifecycleService = new DrizzleLifecycleService(conceptRepo, blockRepo, pageRepo, logger);

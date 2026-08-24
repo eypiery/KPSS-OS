@@ -1,4 +1,4 @@
-import type { BlockId } from "@/domain/knowledge-engine/shared/ids";
+import type { BlockId, ConceptId } from "@/domain/knowledge-engine/shared/ids";
 import type {
   Block,
   BlockConcept,
@@ -40,4 +40,15 @@ export interface BlockRepository {
   linkLearningObjective(link: BlockLearningObjective, tx?: KeTransaction): Promise<void>;
   linkConcept(link: BlockConcept, tx?: KeTransaction): Promise<void>;
   linkFactRef(link: BlockFactRef, tx?: KeTransaction): Promise<void>;
+  /**
+   * P2-E (Concept Merge) — kaybedene bağlı TÜM `block_concept` satırlarını
+   * kazanana taşır (Content Spec §7.5). `block_concept`in bileşik PK'si
+   * `(block_id, concept_id)`dir — bir Block ZATEN hem kaybedene HEM
+   * kazanana bağlıysa, kör bir UPDATE tekillik ihlaline yol açardı. Bu
+   * yüzden: (1) kazananda ZATEN var olan `block_id`ler için kaybedenin
+   * satırı SİLİNİR (ilişki mantıksal olarak zaten mevcuttur — dedup); (2)
+   * kalan satırlar kazanana taşınır. Sonuç: her mantıksal (block, concept)
+   * ilişkisi TAM OLARAK BİR KEZ var olur, mükerrer satır KALMAZ.
+   */
+  repointConcept(losingConceptId: ConceptId, winningConceptId: ConceptId, tx?: KeTransaction): Promise<void>;
 }

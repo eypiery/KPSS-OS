@@ -1,18 +1,20 @@
 import type { Concept } from "@/domain/knowledge-engine/shared/entities";
 import { ConceptId, UserId } from "@/domain/knowledge-engine/shared/ids";
+import type { MergeRejected } from "@/services/knowledge-engine/concept.service";
+import type { Result } from "@/domain/knowledge-engine/shared/result";
 import { keServices } from "./wiring";
 import {
   addConceptAliasSchema,
   createConceptSchema,
   deprecateConceptSchema,
-  mergeConceptsSchema,
+  mergeConceptsCoreSchema,
   redirectConceptSchema,
   renameConceptSchema,
   splitConceptSchema,
   type AddConceptAliasActionInput,
   type CreateConceptActionInput,
   type DeprecateConceptActionInput,
-  type MergeConceptsActionInput,
+  type MergeConceptsCoreInput,
   type RedirectConceptActionInput,
   type RenameConceptActionInput,
   type SplitConceptActionInput,
@@ -55,8 +57,8 @@ export async function renameConceptCore(input: RenameConceptActionInput): Promis
   );
 }
 
-export async function mergeConceptsCore(input: MergeConceptsActionInput): Promise<void> {
-  const parsed = mergeConceptsSchema.parse(input);
+export async function mergeConceptsCore(input: MergeConceptsCoreInput): Promise<Result<void, MergeRejected>> {
+  const parsed = mergeConceptsCoreSchema.parse(input);
   return keServices.conceptLifecycleService.merge(
     ConceptId(parsed.losingConceptId),
     ConceptId(parsed.winningConceptId),

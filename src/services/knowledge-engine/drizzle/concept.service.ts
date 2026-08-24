@@ -3,13 +3,21 @@ import { db } from "@/db/client";
 import { ConceptId, type UserId } from "@/domain/knowledge-engine/shared/ids";
 import type { Concept } from "@/domain/knowledge-engine/shared/entities";
 import type { Role } from "@/domain/knowledge-engine/shared/roles";
-import { classifyRedirectProposal } from "@/domain/knowledge-engine/lifecycle-invariants";
+import { err, ok, type Result } from "@/domain/knowledge-engine/shared/result";
+import { classifyRedirectProposal, isTerminalState } from "@/domain/knowledge-engine/lifecycle-invariants";
 import type {
   ConceptLifecycleService,
   ConceptService,
   CreateConceptInput,
+  MergeRejected,
 } from "../concept.service";
 import type { ConceptRepository } from "@/repositories/knowledge-engine/concept.repository";
+import type { FactNodeRepository } from "@/repositories/knowledge-engine/fact-node.repository";
+import type { BlockRepository } from "@/repositories/knowledge-engine/block.repository";
+import type { GlossaryRepository } from "@/repositories/knowledge-engine/glossary.repository";
+import type { LearningObjectiveRepository } from "@/repositories/knowledge-engine/learning-objective.repository";
+import type { EdgeRepository } from "@/repositories/knowledge-engine/edge.repository";
+import { withSerializationRetry } from "./serialization-retry";
 import type { Logger } from "@/lib/knowledge-engine/logger";
 
 /**
@@ -47,17 +55,31 @@ export class DrizzleConceptService implements ConceptService {
  * repository.ts` doc'u). `redirect` artık M-09 (döngüsüz, ≤1 sıçrama)
  * denetimini `domain/knowledge-engine/lifecycle-invariants.ts`teki (zaten
  * var, zaten test edilmiş) saf `classifyRedirectProposal`den geçirir —
- * önceden bu denetim HİÇ yapılmıyordu (kör upsert). `merge` KASITLI OLARAK
- * hâlâ IMPLEMENTATION BLOCKED: "kaybedene bağlı TÜM referanslar kazanana
- * taşınır" tek bir atomik sözleşmenin parçasıdır (§7.5) ve bu, `fact_node`,
- * `block_concept`, `glossary_entry` VE (frozen Sprint 0 repository setinde
- * hiç YER ALMAYAN) `learning_objective` üzerinde UPDATE metotları gerektirir
- * — üçünü yapıp dördüncüsünü (learning_objective) atlamak "kısmi başarı"
- * üretir ki bu ASLA kabul edilmez; bkz. P2-C teslim raporu.
+ * önceden bu denetim HİÇ yapılmıyordu (kör upsert).
+ *
+ * P2-E — `merge` artık TAM implement edilmiştir. P2-C'nin bloke ettiği iki
+ * bağımsız gerekçe ŞÖYLE kapatıldı: (Category B) dört repoint metodu
+ * eklendi (`FactNodeRepository`/`BlockRepository`/`GlossaryRepository`nin
+ * frozen arayüzlerine + YENİ, minimal `LearningObjectiveRepository`ye,
+ * bkz. o dosyaların P2-E notları); (Category D) `contradicts` çakışması
+ * için Governance-çözümü belirsizliği, "hiçbir çakışma-çözüm primitive'i
+ * İCAT ETME" kararıyla kapatıldı — bunun yerine merge, kaybeden/kazanan
+ * arasında DOĞRUDAN bir `contradicts` kenarı varsa FAIL CLOSED olur
+ * (`contradicts_conflict`), `DrizzlePageService.appendBlock`in M-03
+ * denetimiyle AYNI, zaten kanıtlanmış `edgeRepo.outgoing`/`incoming` +
+ * SERIALIZABLE + `withSerializationRetry` deseni kullanılır (bkz. aşağıda).
+ * Governance'ın bu çakışmayı GELECEKTE nasıl "çözdüğü" (RFC'ye mi bağlar,
+ * başka bir mekanizma mı) hâlâ TANIMSIZDIR — bu P2-E'nin kapsamı DIŞINDA
+ * bırakılır, uydurulmadı.
  */
 export class DrizzleConceptLifecycleService implements ConceptLifecycleService {
   constructor(
     private readonly conceptRepo: ConceptRepository,
+    private readonly factNodeRepo: FactNodeRepository,
+    private readonly blockRepo: BlockRepository,
+    private readonly glossaryRepo: GlossaryRepository,
+    private readonly learningObjectiveRepo: LearningObjectiveRepository,
+    private readonly edgeRepo: EdgeRepository,
     private readonly logger: Logger,
   ) {}
 
@@ -123,45 +145,117 @@ export class DrizzleConceptLifecycleService implements ConceptLifecycleService {
   }
 
   /**
-   * P2-C devam — kalan concept lifecycle envanteri gözden geçirildi:
-   * `merge`in "kaybeden deprecated + kazanana redirect" adımlarını tek
-   * başına, KISMİ bir merge olarak SUNMADAN implement etmek MÜMKÜN olurdu
-   * (ikisi de artık atomik/CAS-korumalı primitifler — bkz. `deprecate`/
-   * `redirect`), ANCAK frozen arayüz belgesi merge'i TEK bir sözleşme
-   * olarak tanımlar ("kaybeden deprecated + kazanana redirect + TÜM
-   * referanslar taşınır") — bu üçünün BİR ALT KÜMESİNİ "merge tamamlandı"
-   * olarak dönmek, referansları taşınmamış çağıranları YANILTIR (frozen
-   * kontrata sadakatsizlik, "kısmi başarı" ile aynı sınıf hata). Bu yüzden
-   * blok DEĞİŞMEDİ. `block.repository.ts`/`glossary.repository.ts` da
-   * doğrulandı: `concept_id`i güncelleyen/yeniden atayan hiçbir metot YOK
-   * (yalnızca `learning_objective` değil — üç tablonun TAMAMI aynı boşluğu
-   * paylaşıyor).
+   * Content Spec §7.5 Merge — TEK atomik operasyon: kaybeden `deprecated`
+   * olur, kazanana bir `redirect` yaratılır, kaybedene bağlı TÜM
+   * referanslar (fact_node, block_concept, glossary_entry,
+   * learning_objective) kazanana taşınır, bir `merge` lifecycle event'i
+   * kaydedilir — hepsi TEK bir DB transaction'ında. Kısmi başarı YOKTUR:
+   * herhangi bir adım başarısız olursa TÜM transaction (repoint dahil)
+   * geri alınır.
    *
-   * OVERNIGHT — Content Spec §7.5 Merge satırı KAYNAKTAN yeniden okundu
-   * (varsayılmadı): "...`contradicts` çakışması varsa önce Governance
-   * çözer." Bu, mekanik bir repository işlemi DEĞİL, İKİNCİ bir gerçek
-   * DESIGN DECISION boşluğudur — hiçbir frozen belge/repository şunu
-   * TANIMLAMAZ: (a) bu çakışma HANGİ varlıklar arasında denetlenir (kaybeden/
-   * kazanana bağlı block'lar arasındaki `contradicts` kenarları mı?), (b)
-   * "Governance çözer" operasyonel olarak ne anlama gelir (merge'i tipli
-   * reddetmek mi, bekleyen bir RFC'ye mi bağlamak mı?), (c) bu çözüm
-   * DB'de nasıl "zaten çözülmüş" olarak işaretlenir. Bu yüzden merge
-   * yalnızca eksik repository metotları (Category B) DEĞİL, AYRICA bu
-   * governance-precondition belirsizliği (Category D) nedeniyle bloklu —
-   * iki bağımsız gerekçe, ikisi de tek başına yeterli.
+   * SIRALAMA bilerek şöyledir — ÖNCE tüm SALT-OKUNUR doğrulamalar (var
+   * olma, aynı concept, terminal durum, `contradicts` çakışması, çakışan
+   * redirect), SONRA (ve YALNIZCA hepsi geçerse) kaybedenin CAS'li
+   * deprecate'i, SONRA repoint'ler, SONRA redirect + event. Bu sıralama
+   * `DrizzlePageService.appendBlock`teki AYNI ilke ("yalnızca ok() yolu
+   * mutasyona uğratır") — doğrulama aşamasında bir `err(...)` DÖNÜŞÜ
+   * (throw DEĞİL) güvenlidir çünkü o ana kadar HİÇBİR satır yazılmamıştır;
+   * transaction boş "commit" eder (etkisizdir).
+   *
+   * `contradicts` çakışması + eşzamanlı "aynı kaybeden, farklı kazananlar"
+   * koruması AYNI, zaten kanıtlanmış mekanizmayla sağlanır:
+   * `DrizzlePageService.appendBlock`in M-03 denetimiyle BİREBİR aynı desen
+   * — SERIALIZABLE izolasyon + `withSerializationRetry` (Final Audit
+   * Finding A). Yeni kilitleme/kuyruk/dağıtık mutex İCAT EDİLMEDİ.
+   *
+   * `invalid_lifecycle`: yalnızca TERMİNAL durum (`archived`,
+   * `lifecycle-invariants.ts`teki kanonik `isTerminalState`) reddedilir —
+   * `deprecate()`in KENDİSİ hiçbir başlangıç-durumu kısıtlaması
+   * uygulamadığından (bkz. o metodun kodu, herhangi bir durumdan
+   * "deprecated"a CAS'lar), merge de aynı serbestliği (draft/review/
+   * approved/published'tan merge edilebilir) korur — YALNIZCA "zaten
+   * tamamen emekli" (archived) bir concept'i kaybeden/kazanan yapmak
+   * engellenir, bu deprecate()in mevcut davranışını KISITLAMAZ/DEĞİŞTİRMEZ.
    */
-  async merge(losingConceptId: ConceptId): Promise<void> {
-    throw new Error(
-      `ConceptLifecycleService.merge(${losingConceptId}): IMPLEMENTATION BLOCKED — kaybeden concept'e bağlı ` +
-        "TÜM referansları (fact_node, block_concept, glossary_entry, learning_objective) kazanana taşımak " +
-        "için gereken UPDATE/repoint metotlarının HİÇBİRİ (dördü de) frozen Sprint 0 repository setinde " +
-        "yok — bir kısmını yapıp diğerlerini atlamak kısmi/yanıltıcı bir merge üretirdi, bu yüzden " +
-        "operasyonun TAMAMI bloklu kalır. İnterim: çağıran, bu tek atomik operasyonun YERİNE GEÇMEDEN " +
-        "(ayrı, açıkça kısmi olduğu bilinerek) deprecate(losingConceptId) + redirect(losingConceptId, " +
-        "winningConceptId) çağrılarını KENDİSİ art arda yapabilir — bu ikisi ayrı ayrı atomiktir, ama " +
-        "birlikte fact_node/block_concept/glossary_entry/learning_objective referanslarını TAŞIMAZ " +
-        "(bkz. P2-C teslim raporu).",
+  async merge(
+    losingConceptId: ConceptId,
+    winningConceptId: ConceptId,
+    actor: UserId,
+    reason: string,
+  ): Promise<Result<void, MergeRejected>> {
+    if (losingConceptId === winningConceptId) {
+      this.logger.warn("concept merge reddedildi: kaybeden ve kazanan aynı", { losingConceptId, actor });
+      return err({ reason: "same_concept" });
+    }
+
+    const result = await withSerializationRetry(this.logger, { losingConceptId, winningConceptId }, () =>
+      db.transaction(
+        async (tx): Promise<Result<void, MergeRejected>> => {
+          const loser = await this.conceptRepo.findById(losingConceptId, tx);
+          if (!loser) return err({ reason: "not_found", which: "losing" });
+          const winner = await this.conceptRepo.findById(winningConceptId, tx);
+          if (!winner) return err({ reason: "not_found", which: "winning" });
+
+          if (isTerminalState(loser.lifecycleStatus)) {
+            return err({ reason: "invalid_lifecycle", conceptId: losingConceptId, status: loser.lifecycleStatus });
+          }
+          if (isTerminalState(winner.lifecycleStatus)) {
+            return err({ reason: "invalid_lifecycle", conceptId: winningConceptId, status: winner.lifecycleStatus });
+          }
+
+          const [contradictsOut, contradictsIn] = await Promise.all([
+            this.edgeRepo.outgoing(losingConceptId, "contradicts", tx),
+            this.edgeRepo.incoming(losingConceptId, "contradicts", tx),
+          ]);
+          const directlyContradicts =
+            contradictsOut.some((e) => e.toId === winningConceptId) ||
+            contradictsIn.some((e) => e.fromId === winningConceptId);
+          if (directlyContradicts) return err({ reason: "contradicts_conflict" });
+
+          const existingRedirect = await this.conceptRepo.resolveRedirect(losingConceptId, tx);
+          if (existingRedirect && existingRedirect.toConceptId !== winningConceptId) {
+            return err({ reason: "redirect_conflict" });
+          }
+
+          // --- doğrulama bitti; buradan itibaren mutasyon başlar ---
+          const deprecated = await this.conceptRepo.updateStatusIfCurrent(
+            losingConceptId,
+            loser.lifecycleStatus,
+            "deprecated",
+            tx,
+          );
+          if (!deprecated) return err({ reason: "stale_state" });
+
+          await this.factNodeRepo.repointConcept(losingConceptId, winningConceptId, tx);
+          await this.blockRepo.repointConcept(losingConceptId, winningConceptId, tx);
+          await this.glossaryRepo.repointConcept(losingConceptId, winningConceptId, tx);
+          await this.learningObjectiveRepo.repointConcept(losingConceptId, winningConceptId, tx);
+
+          await this.conceptRepo.upsertRedirect({ fromConceptId: losingConceptId, toConceptId: winningConceptId }, tx);
+          await this.conceptRepo.appendLifecycleEvent(
+            {
+              conceptId: losingConceptId,
+              op: "merge",
+              payload: { winningConceptId },
+              actor,
+              reason,
+              createdAt: new Date(),
+            },
+            tx,
+          );
+
+          return ok(undefined);
+        },
+        { isolationLevel: "serializable" },
+      ),
     );
+
+    if (result.ok) {
+      this.logger.info("concept merge edildi", { losingConceptId, winningConceptId, actor });
+    } else {
+      this.logger.warn("concept merge reddedildi", { losingConceptId, winningConceptId, reason: result.error.reason, actor });
+    }
+    return result;
   }
 
   /**

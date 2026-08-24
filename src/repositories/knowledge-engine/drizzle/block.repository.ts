@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { block, blockConcept, blockFactRef, blockLearningObjective, blockVersion } from "@/db/schema";
 import { BlockId, ConceptId, FactNodeId, LearningObjectiveId, UserId } from "@/domain/knowledge-engine/shared/ids";
 import type {
@@ -191,5 +191,21 @@ export class DrizzleBlockRepository implements BlockRepository {
     await executor
       .insert(blockFactRef)
       .values({ blockId: link.blockId, factNodeId: link.factNodeId, resolutionMode: link.resolutionMode });
+  }
+
+  /** P2-E (Concept Merge) — bkz. arayüz doc'u (dedup gerekçesi orada). */
+  async repointConcept(losingConceptId: ConceptId, winningConceptId: ConceptId, tx?: KeTransaction): Promise<void> {
+    const executor = resolveExecutor(tx);
+    const winnerRows = await executor
+      .select({ blockId: blockConcept.blockId })
+      .from(blockConcept)
+      .where(eq(blockConcept.conceptId, winningConceptId));
+    const winnerBlockIds = winnerRows.map((r) => r.blockId);
+    if (winnerBlockIds.length > 0) {
+      await executor
+        .delete(blockConcept)
+        .where(and(eq(blockConcept.conceptId, losingConceptId), inArray(blockConcept.blockId, winnerBlockIds)));
+    }
+    await executor.update(blockConcept).set({ conceptId: winningConceptId }).where(eq(blockConcept.conceptId, losingConceptId));
   }
 }

@@ -39,10 +39,29 @@ export const renameConceptSchema = z.object({
 });
 export type RenameConceptActionInput = z.infer<typeof renameConceptSchema>;
 
-export const mergeConceptsSchema = z.object({
+/**
+ * P2-E — `merge`, `concepts.*`in AYRI olarak Core/Action iki-katmanına
+ * taşınan TEK operasyonudur (`governance.schema.ts`/`blocks.schema.ts`
+ * ile aynı desen): `mergeConceptsCoreSchema` (`actor` dahil, `concepts.
+ * core.ts`nin iç sözleşmesi) vs `mergeConceptsSchema` (client-facing,
+ * `actor` YOK — `concepts.ts` bunu `requireKeRole()`den doldurur).
+ * Diğer beş operasyon (rename/split/deprecate/redirect/alias) KASITLI
+ * OLARAK bu göçe dahil EDİLMEDİ — bu P2-E'nin kapsamı yalnızca "merge
+ * Server Action'ı" için yetki sınırını kapatmaktır (görev şartnamesi
+ * §16), `concepts.*`in TÜM eylem yüzeyini yeniden denetlemek DEĞİLDİR;
+ * bkz. P2-E teslim raporu, bilinen/belgelenmiş kapsam-dışı boşluk.
+ */
+export const mergeConceptsCoreSchema = z.object({
   losingConceptId: z.string().uuid("Geçersiz losingConceptId."),
   winningConceptId: z.string().uuid("Geçersiz winningConceptId."),
   ...lifecycleReasonFields,
+});
+export type MergeConceptsCoreInput = z.infer<typeof mergeConceptsCoreSchema>;
+
+export const mergeConceptsSchema = z.object({
+  losingConceptId: z.string().uuid("Geçersiz losingConceptId."),
+  winningConceptId: z.string().uuid("Geçersiz winningConceptId."),
+  reason: z.string().trim().min(1, "reason zorunlu (Governance kaydı için)."),
 });
 export type MergeConceptsActionInput = z.infer<typeof mergeConceptsSchema>;
 
