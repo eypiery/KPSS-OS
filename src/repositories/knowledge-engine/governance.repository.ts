@@ -9,6 +9,7 @@ import type {
   Adr,
   AuditLogEntry,
   ExceptionRecord,
+  GovernanceEvent,
   OverrideRecord,
   Rfc,
 } from "@/domain/knowledge-engine/shared/entities";
@@ -65,4 +66,13 @@ export interface GovernanceRepository {
   findAuditLogById(id: AuditLogId, tx?: KeTransaction): Promise<AuditLogEntry | null>;
   /** `validation_rule.val_id`den `overridable`i okur — kural yoksa `null`. Validation §12.2.1 non-overridable kümesi seed sırasında `overridable=false` olarak kodlanmıştır (bkz. `validation-registry.seed.ts`). */
   findValidationRuleOverridable(valId: string, tx?: KeTransaction): Promise<boolean | null>;
+  /**
+   * P2-F (migration 0036) — append-only. `audit_log`in `VAL-####`e FK'lı
+   * olması nedeniyle KULLANILAMAYAN governance eylemleri (ör. sahiplik
+   * devri, Content Spec §18.5) için kalıcı kayıt (bkz. `entities.ts`
+   * `GovernanceEvent` doc'u).
+   */
+  appendGovernanceEvent(event: GovernanceEvent, tx?: KeTransaction): Promise<void>;
+  /** `listAuditLogByRuleRef` ile AYNI amaç, `governance_event` için — doğrulama/test okuması. */
+  listGovernanceEventsByEntityRef(entityRef: string, tx?: KeTransaction): Promise<readonly GovernanceEvent[]>;
 }

@@ -1,6 +1,7 @@
-import { pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import { rfcStageEnum } from "./enums";
 import { validationRule } from "./validation";
+import { keRoleEnum } from "../profiles";
 
 /** `rfc` — Governance §11, §24; Technical Architecture §2.9, §3.3, §11.2 (yedi aşama). */
 export const rfc = pgTable("rfc", {
@@ -57,5 +58,26 @@ export const auditLog = pgTable("audit_log", {
     .references(() => validationRule.valId, { onDelete: "restrict" }),
   actorId: uuid("actor_id").notNull(),
   action: text("action").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/**
+ * `governance_event` — P2-F (migration 0036), Governance §8.2/§20; Content
+ * Spec §18.5. `audit_log.rule_ref`in `validation_rule.val_id`e GERÇEK FK
+ * olması nedeniyle `VAL-####`e bağlı OLMAYAN governance eylemleri (ör.
+ * sahiplik devri) için kullanılamaz — bu tablo o AYRI, KASITLI OLARAK
+ * minimal boşluğu kapatır (bkz. `entities.ts` `GovernanceEvent` doc'u).
+ * `entity_ref` `validation_result.entity_ref` ile AYNI gerekçeyle KASITLI
+ * OLARAK FK DEĞİLDİR (polimorfik). `actor_role`, `profiles.ke_role` ile
+ * AYNI, ZATEN VAR OLAN `ke_role` enum'unu yeniden kullanır (migration
+ * 0034) — yeni bir enum İCAT EDİLMEDİ.
+ */
+export const governanceEvent = pgTable("governance_event", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  eventType: text("event_type").notNull(),
+  entityRef: text("entity_ref").notNull(),
+  actorUserId: uuid("actor_user_id").notNull(),
+  actorRole: keRoleEnum("actor_role").notNull(),
+  payload: jsonb("payload").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });

@@ -8,6 +8,7 @@ import type {
   ExceptionRecordId,
   FactNodeId,
   GlossaryEntryId,
+  GovernanceEventId,
   LearningObjectiveId,
   OverrideRecordId,
   PageId,
@@ -28,6 +29,7 @@ import type {
   RfcStage,
   VolatilityTier,
 } from "./enums";
+import type { Role } from "./roles";
 import type { ValidationCategory, ValidationLevel } from "./validation-report";
 
 /**
@@ -327,6 +329,29 @@ export interface AuditLogEntry {
   readonly ruleRef: string;
   readonly actorId: UserId;
   readonly action: string;
+  readonly createdAt: IsoTimestamp;
+}
+
+/**
+ * P2-F (migration 0036) — `audit_log`in `rule_ref`i GERÇEK bir FK'dır
+ * (`validation_rule.val_id`e); bu yüzden `VAL-####`e bağlı OLMAYAN
+ * governance eylemleri (ör. sahiplik devri, Content Spec §18.5) için
+ * KULLANILAMAZ (sahte/yanlış bir `VAL-####` icat etmek yerine dürüstçe
+ * AYRI bir kalıcı kayıt ilkesi). `GovernanceEvent` bu boşluğu KASITLI
+ * OLARAK minimal kapatır — genel bir event-sourcing sistemi DEĞİLDİR,
+ * yalnızca "hangi governance eylemi, hangi entity'ye, kim tarafından,
+ * ne taşıyarak uygulandı" sorusunu append-only kaydeder. `entityRef`
+ * `validation_result.entity_ref` ile AYNI gerekçeyle KASITLI OLARAK FK
+ * DEĞİLDİR (polimorfik — concept/fact_node/block/page/learning_objective
+ * herhangi biri olabilir, bkz. `entity-ref.ts`).
+ */
+export interface GovernanceEvent {
+  readonly id: GovernanceEventId;
+  readonly eventType: string;
+  readonly entityRef: string;
+  readonly actorUserId: UserId;
+  readonly actorRole: Role;
+  readonly payload: Readonly<Record<string, unknown>>;
   readonly createdAt: IsoTimestamp;
 }
 

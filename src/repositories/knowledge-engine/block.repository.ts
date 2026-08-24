@@ -1,4 +1,4 @@
-import type { BlockId, ConceptId } from "@/domain/knowledge-engine/shared/ids";
+import type { BlockId, ConceptId, UserId } from "@/domain/knowledge-engine/shared/ids";
 import type {
   Block,
   BlockConcept,
@@ -8,6 +8,7 @@ import type {
   SemanticVersion,
 } from "@/domain/knowledge-engine/shared/entities";
 import type { KeStatus, KeSubject } from "@/domain/knowledge-engine/shared/enums";
+import type { OwnershipTarget } from "./ownership";
 import type { KeTransaction } from "./transaction";
 
 /**
@@ -51,4 +52,16 @@ export interface BlockRepository {
    * ilişkisi TAM OLARAK BİR KEZ var olur, mükerrer satır KALMAZ.
    */
   repointConcept(losingConceptId: ConceptId, winningConceptId: ConceptId, tx?: KeTransaction): Promise<void>;
+  /**
+   * P2-F (Governance Ownership Transfer, Content Spec §18.5) — koşullu
+   * sahiplik devri. Bkz. `ConceptRepository.transferOwnershipIfCurrent`
+   * doc'u (aynı desen, aynı `OwnershipTarget` ayırt edicisi).
+   */
+  transferOwnershipIfCurrent(
+    id: BlockId,
+    target: OwnershipTarget,
+    expectedFromOwnerId: UserId,
+    toOwnerId: UserId,
+    tx?: KeTransaction,
+  ): Promise<boolean>;
 }

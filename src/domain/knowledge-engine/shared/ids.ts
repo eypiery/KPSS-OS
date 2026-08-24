@@ -71,6 +71,10 @@ export const AuditLogId = makeIdFactory("AuditLogId");
 export type DuplicateCheckId = Brand<string, "DuplicateCheckId">;
 export const DuplicateCheckId = makeIdFactory("DuplicateCheckId");
 
+/** P2-F (migration 0036) — bkz. `entities.ts` `GovernanceEvent` doc'u. */
+export type GovernanceEventId = Brand<string, "GovernanceEventId">;
+export const GovernanceEventId = makeIdFactory("GovernanceEventId");
+
 /**
  * Kimliklendirilmiş kullanıcı. Technical Architecture §12.1 mevcut
  * Supabase Auth oturum mekanizmasının yeniden kullanıldığını belirtir;

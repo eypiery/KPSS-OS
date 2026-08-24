@@ -1,6 +1,7 @@
-import type { PageId } from "@/domain/knowledge-engine/shared/ids";
+import type { PageId, UserId } from "@/domain/knowledge-engine/shared/ids";
 import type { Page, PageBlock, PageLearningObjective } from "@/domain/knowledge-engine/shared/entities";
 import type { KeStatus } from "@/domain/knowledge-engine/shared/enums";
+import type { OwnershipTarget } from "./ownership";
 import type { KeTransaction } from "./transaction";
 
 /**
@@ -24,4 +25,16 @@ export interface PageRepository {
    * desen — `LifecycleService.transition`in kalıcılık boşluğunu kapatır.
    */
   updateStatusIfCurrent(id: PageId, expectedStatus: KeStatus, newStatus: KeStatus, tx?: KeTransaction): Promise<boolean>;
+  /**
+   * P2-F (Governance Ownership Transfer, Content Spec §18.5) — koşullu
+   * sahiplik devri. Bkz. `ConceptRepository.transferOwnershipIfCurrent`
+   * doc'u (aynı desen, aynı `OwnershipTarget` ayırt edicisi).
+   */
+  transferOwnershipIfCurrent(
+    id: PageId,
+    target: OwnershipTarget,
+    expectedFromOwnerId: UserId,
+    toOwnerId: UserId,
+    tx?: KeTransaction,
+  ): Promise<boolean>;
 }

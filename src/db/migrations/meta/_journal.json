@@ -253,6 +253,13 @@
       "when": 1787563449299,
       "tag": "0035_block_version_author",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1787573898207,
+      "tag": "0036_governance_event",
+      "breakpoints": true
     }
   ]
 }

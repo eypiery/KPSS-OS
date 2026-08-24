@@ -2,7 +2,7 @@ import type { Adr, AuditLogEntry, ExceptionRecord, OverrideRecord, Rfc } from "@
 import type { ReleaseType } from "@/domain/knowledge-engine/shared/enums";
 import { RfcId, UserId } from "@/domain/knowledge-engine/shared/ids";
 import type { Result } from "@/domain/knowledge-engine/shared/result";
-import type { ExceptionRejected, RfcRejected } from "@/services/knowledge-engine/governance.service";
+import type { ExceptionRejected, RfcRejected, TransferOwnershipRejected } from "@/services/knowledge-engine/governance.service";
 import { keServices } from "./wiring";
 import {
   advanceRfcStageCoreSchema,
@@ -77,12 +77,15 @@ export async function grantOverrideCore(input: GrantOverrideCoreInput): Promise<
   );
 }
 
-export async function transferOwnershipCore(input: TransferOwnershipCoreInput): Promise<void> {
+export async function transferOwnershipCore(
+  input: TransferOwnershipCoreInput,
+): Promise<Result<void, TransferOwnershipRejected>> {
   const parsed = transferOwnershipCoreSchema.parse(input);
   return keServices.governanceService.transferOwnership(
     parsed.entityRef,
     UserId(parsed.fromOwnerId),
     UserId(parsed.toOwnerId),
+    UserId(parsed.actorId),
     parsed.actingAs,
   );
 }

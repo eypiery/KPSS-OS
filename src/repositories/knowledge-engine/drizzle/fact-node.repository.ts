@@ -3,6 +3,7 @@ import { blockFactRef, factNode, factNodeVersion } from "@/db/schema";
 import { BlockId, ConceptId, FactNodeId, UserId } from "@/domain/knowledge-engine/shared/ids";
 import type { FactNode, FactNodeVersion, SemanticVersion } from "@/domain/knowledge-engine/shared/entities";
 import type { FactNodeRepository } from "../fact-node.repository";
+import type { OwnershipTarget } from "../ownership";
 import type { KeTransaction } from "../transaction";
 import { resolveExecutor } from "./executor";
 
@@ -115,5 +116,34 @@ export class DrizzleFactNodeRepository implements FactNodeRepository {
   async repointConcept(losingConceptId: ConceptId, winningConceptId: ConceptId, tx?: KeTransaction): Promise<void> {
     const executor = resolveExecutor(tx);
     await executor.update(factNode).set({ conceptId: winningConceptId }).where(eq(factNode.conceptId, losingConceptId));
+  }
+
+  /** P2-F — koşullu sahiplik devri (bkz. arayüz doc'u, `updateStatusIfCurrent` ile aynı desen). */
+  async transferOwnershipIfCurrent(
+    id: FactNodeId,
+    target: OwnershipTarget,
+    expectedFromOwnerId: UserId,
+    toOwnerId: UserId,
+    tx?: KeTransaction,
+  ): Promise<boolean> {
+    const executor = resolveExecutor(tx);
+    const condition =
+      target === "unit"
+        ? and(eq(factNode.id, id), eq(factNode.unitOwnerId, expectedFromOwnerId))
+        : target === "domain"
+          ? and(eq(factNode.id, id), eq(factNode.domainOwnerId, expectedFromOwnerId))
+          : and(
+              eq(factNode.id, id),
+              eq(factNode.unitOwnerId, expectedFromOwnerId),
+              eq(factNode.domainOwnerId, expectedFromOwnerId),
+            );
+    const setClause =
+      target === "unit"
+        ? { unitOwnerId: toOwnerId, updatedAt: new Date() }
+        : target === "domain"
+          ? { domainOwnerId: toOwnerId, updatedAt: new Date() }
+          : { unitOwnerId: toOwnerId, domainOwnerId: toOwnerId, updatedAt: new Date() };
+    const updated = await executor.update(factNode).set(setClause).where(condition).returning({ id: factNode.id });
+    return updated.length > 0;
   }
 }

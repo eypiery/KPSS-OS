@@ -1,5 +1,6 @@
-import type { BlockId, ConceptId, FactNodeId } from "@/domain/knowledge-engine/shared/ids";
+import type { BlockId, ConceptId, FactNodeId, UserId } from "@/domain/knowledge-engine/shared/ids";
 import type { FactNode, FactNodeVersion, SemanticVersion } from "@/domain/knowledge-engine/shared/entities";
+import type { OwnershipTarget } from "./ownership";
 import type { KeTransaction } from "./transaction";
 
 /**
@@ -41,4 +42,16 @@ export interface FactNodeRepository {
    * bileşik PK nedeniyle dedup gerektirir, bu gerektirmez).
    */
   repointConcept(losingConceptId: ConceptId, winningConceptId: ConceptId, tx?: KeTransaction): Promise<void>;
+  /**
+   * P2-F (Governance Ownership Transfer, Content Spec §18.5) — koşullu
+   * sahiplik devri. Bkz. `ConceptRepository.transferOwnershipIfCurrent`
+   * doc'u (aynı desen, aynı `OwnershipTarget` ayırt edicisi).
+   */
+  transferOwnershipIfCurrent(
+    id: FactNodeId,
+    target: OwnershipTarget,
+    expectedFromOwnerId: UserId,
+    toOwnerId: UserId,
+    tx?: KeTransaction,
+  ): Promise<boolean>;
 }

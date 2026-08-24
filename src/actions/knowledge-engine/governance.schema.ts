@@ -62,6 +62,8 @@ export const transferOwnershipCoreSchema = z.object({
   entityRef: z.string().min(1, "entityRef zorunlu."),
   fromOwnerId: z.string().uuid("Geçersiz fromOwnerId."),
   toOwnerId: z.string().uuid("Geçersiz toOwnerId."),
+  /** P2-F — kalıcı `governance_event` kaydının aktörü. Sunucu-türetilmiş (`requireKeRole()`), client asla sağlamaz. */
+  actorId: z.string().uuid("Geçersiz actorId."),
   actingAs: z.enum(ROLE_VALUES),
 });
 export type TransferOwnershipCoreInput = z.infer<typeof transferOwnershipCoreSchema>;

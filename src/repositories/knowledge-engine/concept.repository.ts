@@ -1,4 +1,4 @@
-import type { ConceptId } from "@/domain/knowledge-engine/shared/ids";
+import type { ConceptId, UserId } from "@/domain/knowledge-engine/shared/ids";
 import type {
   Concept,
   ConceptAlias,
@@ -6,6 +6,7 @@ import type {
   ConceptRedirect,
 } from "@/domain/knowledge-engine/shared/entities";
 import type { KeStatus } from "@/domain/knowledge-engine/shared/enums";
+import type { OwnershipTarget } from "./ownership";
 import type { KeTransaction } from "./transaction";
 
 /**
@@ -64,6 +65,24 @@ export interface ConceptRepository {
     id: ConceptId,
     expectedStatus: KeStatus,
     newStatus: KeStatus,
+    tx?: KeTransaction,
+  ): Promise<boolean>;
+  /**
+   * P2-F (Governance Ownership Transfer, Content Spec §18.5) — koşullu
+   * (compare-and-swap) sahiplik devri, `updateStatusIfCurrent` ile AYNI
+   * desen. `target` HANGİ kolon(lar)ın (`unit_owner_id`/`domain_owner_id`/
+   * HER İKİSİ) güncelleneceğini belirtir — bu KARAR çağıranındır
+   * (`GovernanceService.transferOwnership`, `fromOwnerId`in GÜNCEL olarak
+   * hangi kolona eşit olduğunu okuyarak hesaplar); bu metot yalnızca
+   * VERİLEN hedefi `expectedFromOwnerId`e karşı koşullu uygular. Etkilenen
+   * satır sayısı 0 ise (var olmayan entity VEYA beklenen sahip artık
+   * güncel değil) `false` döner.
+   */
+  transferOwnershipIfCurrent(
+    id: ConceptId,
+    target: OwnershipTarget,
+    expectedFromOwnerId: UserId,
+    toOwnerId: UserId,
     tx?: KeTransaction,
   ): Promise<boolean>;
 }

@@ -11,6 +11,7 @@ import type {
 } from "@/domain/knowledge-engine/shared/entities";
 import type { KeStatus, KeSubject } from "@/domain/knowledge-engine/shared/enums";
 import type { BlockRepository } from "../block.repository";
+import type { OwnershipTarget } from "../ownership";
 import type { KeTransaction } from "../transaction";
 import { resolveExecutor } from "./executor";
 
@@ -207,5 +208,30 @@ export class DrizzleBlockRepository implements BlockRepository {
         .where(and(eq(blockConcept.conceptId, losingConceptId), inArray(blockConcept.blockId, winnerBlockIds)));
     }
     await executor.update(blockConcept).set({ conceptId: winningConceptId }).where(eq(blockConcept.conceptId, losingConceptId));
+  }
+
+  /** P2-F — koşullu sahiplik devri (bkz. arayüz doc'u, `updateStatusIfCurrent` ile aynı desen). */
+  async transferOwnershipIfCurrent(
+    id: BlockId,
+    target: OwnershipTarget,
+    expectedFromOwnerId: UserId,
+    toOwnerId: UserId,
+    tx?: KeTransaction,
+  ): Promise<boolean> {
+    const executor = resolveExecutor(tx);
+    const condition =
+      target === "unit"
+        ? and(eq(block.id, id), eq(block.unitOwnerId, expectedFromOwnerId))
+        : target === "domain"
+          ? and(eq(block.id, id), eq(block.domainOwnerId, expectedFromOwnerId))
+          : and(eq(block.id, id), eq(block.unitOwnerId, expectedFromOwnerId), eq(block.domainOwnerId, expectedFromOwnerId));
+    const setClause =
+      target === "unit"
+        ? { unitOwnerId: toOwnerId, updatedAt: new Date() }
+        : target === "domain"
+          ? { domainOwnerId: toOwnerId, updatedAt: new Date() }
+          : { unitOwnerId: toOwnerId, domainOwnerId: toOwnerId, updatedAt: new Date() };
+    const updated = await executor.update(block).set(setClause).where(condition).returning({ id: block.id });
+    return updated.length > 0;
   }
 }

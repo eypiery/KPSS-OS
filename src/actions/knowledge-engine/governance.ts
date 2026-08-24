@@ -3,7 +3,7 @@
 import type { Adr, AuditLogEntry, ExceptionRecord, OverrideRecord, Rfc } from "@/domain/knowledge-engine/shared/entities";
 import type { ReleaseType } from "@/domain/knowledge-engine/shared/enums";
 import type { Result } from "@/domain/knowledge-engine/shared/result";
-import type { ExceptionRejected, RfcRejected } from "@/services/knowledge-engine/governance.service";
+import type { ExceptionRejected, RfcRejected, TransferOwnershipRejected } from "@/services/knowledge-engine/governance.service";
 import { requireAuthenticatedUser, requireKeRole } from "./auth";
 import {
   advanceRfcStageCore,
@@ -47,9 +47,16 @@ import {
  * throw eder — hiçbir governance yazma işlemi rolsüz bir kimlikle mümkün
  * DEĞİLDİR.
  *
- * `grantException`/`grantOverride`/`transferOwnership` hâlâ IMPLEMENTATION
- * BLOCKED'dır (bkz. `governance.service.ts` drizzle impl) — bu sprint o
- * boşluğu KAPATMAZ, yalnızca kimlik/yetki sınırını düzeltir.
+ * `grantException`/`grantOverride` P2-B'de implement edildi (atomik,
+ * transaction'lı — bkz. `governance.service.ts` drizzle impl). `transferOwnership`
+ * P2-F'te implement edildi: Content Spec §18.5'in iki katmanlı sahiplik
+ * modelinde `fromOwnerId`den `toOwnerId`ye koşullu (CAS) devir — hangi
+ * kolonun (unit/domain/ikisi) devredileceği entity'nin GÜNCEL durumundan
+ * türetilir, İCAT EDİLMEZ; KALICI `governance_event` kaydı AYNI transaction
+ * içinde yazılır (bkz. `governance.service.ts` drizzle impl doc'u).
+ * `actorId` — `fromOwnerId`/`toOwnerId`den (sıradan kaynak verisi) FARKLI
+ * olarak, çağıranın KİMLİĞİDİR — `requireKeRole()`den server-derived, client
+ * ASLA sağlamaz.
  *
  * `recordAuditLog`/`determineReleaseType`nin servis arayüzünde `actingAs`
  * parametresi YOKTUR (orijinal tasarım gereği rol-gated değildir) — bu
@@ -92,10 +99,12 @@ export async function grantOverride(input: GrantOverrideActionInput): Promise<Ov
   return grantOverrideCore({ ...parsed, approverId: actor.userId, actingAs: actor.role });
 }
 
-export async function transferOwnership(input: TransferOwnershipActionInput): Promise<void> {
+export async function transferOwnership(
+  input: TransferOwnershipActionInput,
+): Promise<Result<void, TransferOwnershipRejected>> {
   const parsed = transferOwnershipActionSchema.parse(input);
   const actor = await requireKeRole();
-  return transferOwnershipCore({ ...parsed, actingAs: actor.role });
+  return transferOwnershipCore({ ...parsed, actorId: actor.userId, actingAs: actor.role });
 }
 
 export async function recordAuditLog(input: RecordAuditLogActionInput): Promise<AuditLogEntry> {

@@ -4,6 +4,7 @@ import { BlockId, LearningObjectiveId, PageId, UserId } from "@/domain/knowledge
 import type { Page, PageBlock, PageLearningObjective } from "@/domain/knowledge-engine/shared/entities";
 import type { KeStatus } from "@/domain/knowledge-engine/shared/enums";
 import type { PageRepository } from "../page.repository";
+import type { OwnershipTarget } from "../ownership";
 import type { KeTransaction } from "../transaction";
 import { resolveExecutor } from "./executor";
 
@@ -114,5 +115,30 @@ export class DrizzlePageRepository implements PageRepository {
     await executor
       .insert(pageLearningObjective)
       .values({ pageId: link.pageId, learningObjectiveId: link.learningObjectiveId });
+  }
+
+  /** P2-F — koşullu sahiplik devri (bkz. arayüz doc'u, `updateStatusIfCurrent` ile aynı desen). */
+  async transferOwnershipIfCurrent(
+    id: PageId,
+    target: OwnershipTarget,
+    expectedFromOwnerId: UserId,
+    toOwnerId: UserId,
+    tx?: KeTransaction,
+  ): Promise<boolean> {
+    const executor = resolveExecutor(tx);
+    const condition =
+      target === "unit"
+        ? and(eq(page.id, id), eq(page.unitOwnerId, expectedFromOwnerId))
+        : target === "domain"
+          ? and(eq(page.id, id), eq(page.domainOwnerId, expectedFromOwnerId))
+          : and(eq(page.id, id), eq(page.unitOwnerId, expectedFromOwnerId), eq(page.domainOwnerId, expectedFromOwnerId));
+    const setClause =
+      target === "unit"
+        ? { unitOwnerId: toOwnerId, updatedAt: new Date() }
+        : target === "domain"
+          ? { domainOwnerId: toOwnerId, updatedAt: new Date() }
+          : { unitOwnerId: toOwnerId, domainOwnerId: toOwnerId, updatedAt: new Date() };
+    const updated = await executor.update(page).set(setClause).where(condition).returning({ id: page.id });
+    return updated.length > 0;
   }
 }

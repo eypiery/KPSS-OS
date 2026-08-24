@@ -1,9 +1,10 @@
 import { and, asc, eq } from "drizzle-orm";
-import { adr, auditLog, exceptionRecord, overrideRecord, rfc, validationRule } from "@/db/schema";
+import { adr, auditLog, exceptionRecord, governanceEvent, overrideRecord, rfc, validationRule } from "@/db/schema";
 import {
   AdrId,
   AuditLogId,
   ExceptionRecordId,
+  GovernanceEventId,
   OverrideRecordId,
   RfcId,
   UserId,
@@ -13,6 +14,7 @@ import type {
   Adr,
   AuditLogEntry,
   ExceptionRecord,
+  GovernanceEvent,
   OverrideRecord,
   Rfc,
 } from "@/domain/knowledge-engine/shared/entities";
@@ -62,6 +64,20 @@ function toAuditLogDomain(row: AuditLogRow): AuditLogEntry {
     ruleRef: row.ruleRef,
     actorId: UserId(row.actorId),
     action: row.action,
+    createdAt: row.createdAt,
+  };
+}
+
+type GovernanceEventRow = typeof governanceEvent.$inferSelect;
+
+function toGovernanceEventDomain(row: GovernanceEventRow): GovernanceEvent {
+  return {
+    id: GovernanceEventId(row.id),
+    eventType: row.eventType,
+    entityRef: row.entityRef,
+    actorUserId: UserId(row.actorUserId),
+    actorRole: row.actorRole,
+    payload: row.payload as Readonly<Record<string, unknown>>,
     createdAt: row.createdAt,
   };
 }
@@ -187,5 +203,29 @@ export class DrizzleGovernanceRepository implements GovernanceRepository {
       .where(eq(validationRule.valId, valId))
       .limit(1);
     return rows[0] ? rows[0].overridable : null;
+  }
+
+  /** Append-only (P2-F, migration 0036) — bkz. arayüz doc'u. */
+  async appendGovernanceEvent(event: GovernanceEvent, tx?: KeTransaction): Promise<void> {
+    const executor = resolveExecutor(tx);
+    await executor.insert(governanceEvent).values({
+      id: event.id,
+      eventType: event.eventType,
+      entityRef: event.entityRef,
+      actorUserId: event.actorUserId,
+      actorRole: event.actorRole,
+      payload: event.payload,
+      createdAt: event.createdAt,
+    });
+  }
+
+  async listGovernanceEventsByEntityRef(entityRef: string, tx?: KeTransaction): Promise<readonly GovernanceEvent[]> {
+    const executor = resolveExecutor(tx);
+    const rows = await executor
+      .select()
+      .from(governanceEvent)
+      .where(eq(governanceEvent.entityRef, entityRef))
+      .orderBy(asc(governanceEvent.createdAt));
+    return rows.map(toGovernanceEventDomain);
   }
 }
