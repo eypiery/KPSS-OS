@@ -2,8 +2,8 @@ import { randomUUID } from "node:crypto";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/db/client";
-import { block, blockVersion, concept, page, validationResult } from "@/db/schema";
-import { BlockId, FactNodeId, LearningObjectiveId, PageId, UserId } from "@/domain/knowledge-engine/shared/ids";
+import { block, blockVersion, concept, factNode, factNodeVersion, page, validationResult } from "@/db/schema";
+import { BlockId, ConceptId, FactNodeId, LearningObjectiveId, PageId, UserId } from "@/domain/knowledge-engine/shared/ids";
 import { isErr, isOk } from "@/domain/knowledge-engine/shared/result";
 import type { ValidationEngine, ValidationRegistry } from "@/domain/knowledge-engine/validation/types";
 import { formatEntityRef } from "../entity-ref";
@@ -478,6 +478,7 @@ describe("DrizzleValidationService", () => {
   const createdConceptIds: string[] = [];
   const createdValidationResultEntityRefs: string[] = [];
   const createdBlockIds: string[] = [];
+  const createdFactNodeIds: string[] = [];
 
   const stubRegistry: ValidationRegistry = { version: "test-1", resolve: () => undefined, listByLevel: () => [] };
   const stubEngine: ValidationEngine = {
@@ -511,6 +512,11 @@ describe("DrizzleValidationService", () => {
       await db.delete(blockVersion).where(inArray(blockVersion.blockId, createdBlockIds));
       await db.delete(block).where(inArray(block.id, createdBlockIds));
       createdBlockIds.length = 0;
+    }
+    if (createdFactNodeIds.length > 0) {
+      await db.delete(factNodeVersion).where(inArray(factNodeVersion.factNodeId, createdFactNodeIds));
+      await db.delete(factNode).where(inArray(factNode.id, createdFactNodeIds));
+      createdFactNodeIds.length = 0;
     }
     if (createdConceptIds.length > 0) {
       await db.delete(concept).where(inArray(concept.id, createdConceptIds));
@@ -635,5 +641,230 @@ describe("DrizzleValidationService", () => {
     expect(snapshot.version).not.toBeNull();
     expect(snapshot.version?.version).toBe("1.0.0");
     expect(snapshot.version?.body).toEqual({ text: "Gerçek içerik" });
+  });
+
+  /**
+   * P2-L — `runForVersion` uçtan uca kanıt. `runForPhase` KASITLI OLARAK
+   * hiçbir testte bir DAHA çağrılmaz beklentisiyle değişmez bırakılmadı;
+   * aşağıdaki ilk test bunu doğrudan KANITLAR (P2-L Section 12.A) — aynı
+   * fixture üzerinde `runForPhase("update")` hâlâ pointer'ın (V1) işaret
+   * ettiği sürümü doğrular, YENİ aday sürüme (V2) HİÇ bakmaz.
+   */
+  describe("runForVersion — exact-version validation (P2-L)", () => {
+    function capturingValidationService() {
+      const capturedInputs: unknown[] = [];
+      const capturingEngine: ValidationEngine = {
+        run: (input, _phase, registry) => {
+          capturedInputs.push(input);
+          return { kind: "pass", violations: [], notEvaluated: [], registryVersion: registry.version };
+        },
+      };
+      const service = new DrizzleValidationService(
+        capturingEngine,
+        stubRegistry,
+        new DrizzleConceptRepository(),
+        new DrizzleFactNodeRepository(),
+        new DrizzleBlockRepository(),
+        new DrizzlePageRepository(),
+        new DrizzleEdgeRepository(),
+        new DrizzleLearningObjectiveRepository(),
+        new DrizzleValidationResultRepository(),
+        new ConsoleLogger({ module: "ke-validation-service-test-runforversion" }),
+      );
+      return { service, capturedInputs };
+    }
+
+    /** published Block (V1) + yayınlanmamış aday sürüm (V2) — Content Spec §9.3: published bir Block'a yeni sürüm eklenmesi normaldir. */
+    async function seedPublishedBlockWithCandidate(): Promise<BlockId> {
+      const blockId = BlockId(randomUUID());
+      createdBlockIds.push(blockId);
+      await wiring.repos.blockRepo.insert({
+        id: blockId,
+        type: "definition",
+        plane: "knowledge",
+        subject: "matematik",
+        status: "approved",
+        scope: "KPSS/tr-TR",
+        latestPublishedVersion: null,
+        supportsRef: null,
+        unitOwnerId: UserId(randomUUID()),
+        domainOwnerId: UserId(randomUUID()),
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
+      await wiring.repos.blockRepo.insertVersion({
+        blockId,
+        version: "1.0.0",
+        body: { text: "Eski yayınlanmış içerik" },
+        createdAt: new Date(),
+        createdBy: UserId(randomUUID()),
+      });
+      const published = await wiring.services.lifecycleService.transition(
+        formatEntityRef("block", blockId),
+        "approved",
+        "published",
+        "reviewer",
+      );
+      if (!isOk(published)) throw new Error("beklenmeyen ret");
+      // V2 aday olarak eklenir — Block "published" KALIR (AP-26, Content Spec §9.3).
+      await wiring.repos.blockRepo.insertVersion({
+        blockId,
+        version: "2.0.0",
+        body: { text: "Yeni aday içerik" },
+        createdAt: new Date(),
+        createdBy: UserId(randomUUID()),
+      });
+      return blockId;
+    }
+
+    it("MEVCUT runForPhase(block:B,'update') DEĞİŞMEDİ: hâlâ latestPublishedVersion'ı (V1) doğrular, V2 adayına HİÇ bakmaz, version=NULL persist eder", async () => {
+      if (!dbAvailable) return skipMessage("runForPhase unchanged proof");
+      const blockId = await seedPublishedBlockWithCandidate();
+      const { service, capturedInputs } = capturingValidationService();
+
+      const entityRef = formatEntityRef("block", blockId);
+      createdValidationResultEntityRefs.push(entityRef);
+      await service.runForPhase(entityRef, "update");
+
+      expect(capturedInputs).toHaveLength(1);
+      const { entityData } = capturedInputs[0] as { entityData: { kind: string; version: { version: string } | null } };
+      expect(entityData.kind).toBe("block");
+      expect(entityData.version?.version).toBe("1.0.0");
+
+      const rows = await db.select({ version: validationResult.version }).from(validationResult).where(eq(validationResult.entityRef, entityRef));
+      expect(rows).toHaveLength(1);
+      expect(rows[0]?.version).toBeNull();
+    });
+
+    it("YENİ runForVersion(block:B,'2.0.0','update') TAM V2'yi doğrular — V1'i DEĞİL, pointer'a HİÇ bakmaz, version='2.0.0' persist eder", async () => {
+      if (!dbAvailable) return skipMessage("runForVersion targets exact candidate");
+      const blockId = await seedPublishedBlockWithCandidate();
+      const { service, capturedInputs } = capturingValidationService();
+
+      const entityRef = formatEntityRef("block", blockId);
+      createdValidationResultEntityRefs.push(entityRef);
+      await service.runForVersion(entityRef, "2.0.0", "update");
+
+      expect(capturedInputs).toHaveLength(1);
+      const { entityData } = capturedInputs[0] as {
+        entityData: { kind: string; version: { version: string; body: unknown } | null };
+      };
+      expect(entityData.kind).toBe("block");
+      expect(entityData.version?.version).toBe("2.0.0");
+      expect(entityData.version?.body).toEqual({ text: "Yeni aday içerik" });
+
+      const persistedEvidence = await wiring.repos.validationResultRepo.findLatestForEntityVersion(entityRef, "2.0.0");
+      expect(persistedEvidence).not.toBeNull();
+      expect(persistedEvidence?.kind).toBe("pass");
+
+      // Bu görev PROMOSYON yapmaz — pointer/status DOKUNULMADAN kalır.
+      const persistedBlock = await wiring.repos.blockRepo.findById(blockId);
+      expect(persistedBlock?.status).toBe("published");
+      expect(persistedBlock?.latestPublishedVersion).toBe("1.0.0");
+    });
+
+    it("var olmayan aday sürüm (V99): FAIL-CLOSED fırlatır, en son yayınlanan/oluşturulan sürüme SESSİZCE geri düşmez, hiçbir kanıt kalıcı KILINMAZ", async () => {
+      if (!dbAvailable) return skipMessage("runForVersion missing version fail-closed");
+      const blockId = await seedPublishedBlockWithCandidate();
+      const entityRef = formatEntityRef("block", blockId);
+
+      await expect(validationService.runForVersion(entityRef, "9.9.9", "update")).rejects.toThrow(/bulunamadı/);
+
+      const evidence = await wiring.repos.validationResultRepo.findLatestForEntityVersion(entityRef, "9.9.9");
+      expect(evidence).toBeNull();
+    });
+
+    it("append-only: V1 ve V2 için AYRI AYRI çalıştırılan runForVersion, İKİ kanıt satırını da sürümle AYIRT EDİLEBİLİR bırakır (üzerine yazma YOK)", async () => {
+      if (!dbAvailable) return skipMessage("append-only exact-version evidence");
+      const blockId = await seedPublishedBlockWithCandidate();
+      const entityRef = formatEntityRef("block", blockId);
+      createdValidationResultEntityRefs.push(entityRef);
+
+      await validationService.runForVersion(entityRef, "1.0.0", "update");
+      await validationService.runForVersion(entityRef, "2.0.0", "update");
+
+      const evidenceV1 = await wiring.repos.validationResultRepo.findLatestForEntityVersion(entityRef, "1.0.0");
+      const evidenceV2 = await wiring.repos.validationResultRepo.findLatestForEntityVersion(entityRef, "2.0.0");
+      expect(evidenceV1).not.toBeNull();
+      expect(evidenceV2).not.toBeNull();
+
+      const rows = await db.select({ version: validationResult.version }).from(validationResult).where(eq(validationResult.entityRef, entityRef));
+      expect(rows.map((r) => r.version).sort()).toEqual(["1.0.0", "2.0.0"]);
+    });
+
+    it("desteklenmeyen varlık türleri (concept/page/learning_objective) için sürüm İCAT EDİLMEZ — açıkça fırlatır", async () => {
+      await expect(validationService.runForVersion(`concept:${randomUUID()}`, "1.0.0", "draft")).rejects.toThrow(
+        /sürüm kavramı taşımaz/,
+      );
+      await expect(validationService.runForVersion(`page:${randomUUID()}`, "1.0.0", "draft")).rejects.toThrow(
+        /sürüm kavramı taşımaz/,
+      );
+      await expect(
+        validationService.runForVersion(`learning_objective:${randomUUID()}`, "1.0.0", "draft"),
+      ).rejects.toThrow(/sürüm kavramı taşımaz/);
+    });
+
+    it("FactNode: runForVersion TAM V2'yi doğrular (latestPublishedVersion HİÇ okunmaz/değiştirilmez); var olmayan sürüm FAIL-CLOSED kalır", async () => {
+      if (!dbAvailable) return skipMessage("FactNode exact-version validation");
+      const conceptId = randomUUID();
+      createdConceptIds.push(conceptId);
+      await db.insert(concept).values({
+        id: conceptId,
+        unitOwnerId: randomUUID(),
+        domainOwnerId: randomUUID(),
+        canonicalName: `Test Kavram ${randomUUID()}`,
+        shortDefinition: "Test.",
+        subject: "matematik",
+        lifecycleStatus: "draft",
+      });
+
+      const factNodeId = FactNodeId(randomUUID());
+      createdFactNodeIds.push(factNodeId);
+      await wiring.repos.factNodeRepo.insert({
+        id: factNodeId,
+        conceptId: ConceptId(conceptId),
+        volatilityTier: "stable",
+        latestPublishedVersion: null,
+        unitOwnerId: UserId(randomUUID()),
+        domainOwnerId: UserId(randomUUID()),
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
+      await wiring.repos.factNodeRepo.insertVersion({
+        factNodeId,
+        version: "1.0.0",
+        canonicalValue: "İlk değer",
+        createdAt: new Date(),
+      });
+      await wiring.repos.factNodeRepo.insertVersion({
+        factNodeId,
+        version: "2.0.0",
+        canonicalValue: "Aday değer",
+        createdAt: new Date(),
+      });
+
+      const { service, capturedInputs } = capturingValidationService();
+      const entityRef = formatEntityRef("fact_node", factNodeId);
+      createdValidationResultEntityRefs.push(entityRef);
+      await service.runForVersion(entityRef, "2.0.0", "update");
+
+      expect(capturedInputs).toHaveLength(1);
+      const { entityData } = capturedInputs[0] as {
+        entityData: { kind: string; version: { version: string; canonicalValue: string } | null };
+      };
+      expect(entityData.kind).toBe("fact_node");
+      expect(entityData.version?.version).toBe("2.0.0");
+      expect(entityData.version?.canonicalValue).toBe("Aday değer");
+
+      const persistedEvidence = await wiring.repos.validationResultRepo.findLatestForEntityVersion(entityRef, "2.0.0");
+      expect(persistedEvidence).not.toBeNull();
+
+      const persistedFactNode = await wiring.repos.factNodeRepo.findById(factNodeId);
+      expect(persistedFactNode?.latestPublishedVersion).toBeNull();
+
+      await expect(validationService.runForVersion(entityRef, "9.9.9", "update")).rejects.toThrow(/bulunamadı/);
+      const missingEvidence = await wiring.repos.validationResultRepo.findLatestForEntityVersion(entityRef, "9.9.9");
+      expect(missingEvidence).toBeNull();
+    });
   });
 });
