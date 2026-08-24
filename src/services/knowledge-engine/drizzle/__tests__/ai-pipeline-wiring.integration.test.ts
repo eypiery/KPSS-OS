@@ -10,6 +10,7 @@ import type { AiSignal } from "@/domain/knowledge-engine/shared/ai-signals";
 import { ConsoleLogger } from "@/lib/knowledge-engine/logger";
 import { DrizzleConceptRepository } from "@/repositories/knowledge-engine/drizzle/concept.repository";
 import { DrizzleFactNodeRepository } from "@/repositories/knowledge-engine/drizzle/fact-node.repository";
+import { DrizzleLearningObjectiveRepository } from "@/repositories/knowledge-engine/drizzle/learning-objective.repository";
 import { keDbAvailable, skipMessage } from "@/repositories/knowledge-engine/drizzle/__tests__/ke-test-db";
 import { DrizzleGroundingSetAssembler } from "../ai/grounding";
 import { DeterministicPreValidator } from "../ai/pre-validation";
@@ -51,7 +52,12 @@ describe("AI Pipeline kablolama — gerçek grounding/preValidation/outputContra
 
   const logger = new ConsoleLogger({ module: "ke-ai-pipeline-wiring-test" });
   const service = new DrizzleAiAuthoringService(
-    new DrizzleGroundingSetAssembler(new DrizzleFactNodeRepository(), new DrizzleConceptRepository(), logger),
+    new DrizzleGroundingSetAssembler(
+      new DrizzleFactNodeRepository(),
+      new DrizzleConceptRepository(),
+      new DrizzleLearningObjectiveRepository(),
+      logger,
+    ),
     new TestDoubleTransformer(),
     new DeterministicPreValidator(),
     new DeterministicOutputContractAssembler(),
