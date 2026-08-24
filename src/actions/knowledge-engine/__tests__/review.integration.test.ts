@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { inArray } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/db/client";
-import { block, blockVersion, validationResult } from "@/db/schema";
+import { block, blockVersion, reviewRecord, validationResult } from "@/db/schema";
 import { keDbAvailable, skipMessage } from "@/repositories/knowledge-engine/drizzle/__tests__/ke-test-db";
 import { createBlockCore, createBlockVersionCore } from "../blocks.core";
 import {
@@ -14,18 +14,16 @@ import {
 
 describe("actions/knowledge-engine/review (Architecture §7 'review.*')", () => {
   let dbAvailable = false;
-  // Bu dosyadaki HİÇBİR senaryo `submitOutcome`u BAŞARIYLA tamamlatmaz (exit
-  // gate — EX-2..EX-6 — bu sprintte HER ZAMAN başarısız kalır, bkz. P2-D
-  // testi "dört-göz GEÇER..."); bu yüzden hiçbir gerçek `review_record`
-  // satırı asla yazılmaz — yalnızca `block`/`block_version` temizliği gerekir.
   const createdBlockIds: string[] = [];
-  // P2-G.1 — dört-göz GEÇEN senaryo (Outcome A) `submitOutcome` → `assertExit`
-  // → `ValidationService.runForPhase` zincirini GERÇEKTEN tetikler; bu, gerçek
-  // bir `validation_result` satırını YAN ETKİ olarak kalıcı kılar (persist
-  // append-only'dir, P2-G'de doğrulandı) — dört-göz REDDEDEN senaryolar
-  // (Outcome B/C, "block:x") `assertExit`e hiç ULAŞMAZ, bu yüzden bu satır
-  // YALNIZCA Outcome A'da oluşur. Test bu YAN ETKİYİ, ürettiği entityRef'i
-  // izleyerek sahiplenir (§4: "the test still owns that output").
+  /**
+   * P2-M.1 — `submitOutcome` artık `assertExit`e bağımlı DEĞİL (bkz.
+   * `review.service.ts` doc'u — döngüsellik kaldırıldı): dört-göz GEÇEN
+   * senaryo (Outcome A) artık GERÇEKTEN BAŞARILI olur ve GERÇEK bir
+   * `review_record` satırı yazar (`validation_result` YAN ETKİSİ artık
+   * YOKTUR — `submitOutcome` bir daha `runForPhase`i hiç ÇAĞIRMAZ).
+   */
+  const createdReviewRecordIds: string[] = [];
+  /** `assertReviewExitCore` (bkz. aşağıdaki Outcome A testi) `runForPhase`i çağırır — bu HÂLÂ bir `validation_result` satırı persist eder. */
   const createdValidationResultEntityRefs: string[] = [];
 
   beforeEach(async () => {
@@ -37,6 +35,10 @@ describe("actions/knowledge-engine/review (Architecture §7 'review.*')", () => 
     if (createdValidationResultEntityRefs.length > 0) {
       await db.delete(validationResult).where(inArray(validationResult.entityRef, createdValidationResultEntityRefs));
       createdValidationResultEntityRefs.length = 0;
+    }
+    if (createdReviewRecordIds.length > 0) {
+      await db.delete(reviewRecord).where(inArray(reviewRecord.id, createdReviewRecordIds));
+      createdReviewRecordIds.length = 0;
     }
     if (createdBlockIds.length > 0) {
       // block_version -> block restrict FK (Full Red Team Finding 7) — child önce.
@@ -93,7 +95,7 @@ describe("actions/knowledge-engine/review (Architecture §7 'review.*')", () => 
     expect(result.failedCriteria).toHaveLength(7);
   });
 
-  it("submitOutcome: var olmayan block/sürüm için dört-göz İSPATLANAMAZ — author_unknown (P2-D, exit_gate_not_passed DEĞİL: dört-göz artık exit gate'ten ÖNCE denetlenir)", async () => {
+  it("submitOutcome: var olmayan block/sürüm için dört-göz İSPATLANAMAZ — author_unknown", async () => {
     const result = await submitReviewOutcomeCore({
       contentRef: "block:x",
       contentVersion: "1.0.0",
@@ -106,16 +108,20 @@ describe("actions/knowledge-engine/review (Architecture §7 'review.*')", () => 
     expect(result).toEqual({ ok: false, error: { reason: "author_unknown" } });
   });
 
-  it("submitOutcome dört-göz (P2-D, gerçek DB): farklı yazar/reviewer → dört-göz GEÇER, kalan tek ret nedeni exit_gate_not_passed'dır (EX-2..EX-6 bu sprintte hep fail-closed — Outcome A)", async () => {
+  /**
+   * P2-M.1 — GERÇEK production path (Outcome A): dört-göz GEÇER VE
+   * `submitOutcome` artık GERÇEKTEN BAŞARILI olur — genel yayın uygunluğu
+   * (EX-2..EX-6, hâlâ bu sprintte fail-closed) ARTIK bu sonuca
+   * KARIŞTIRILMAZ (bkz. `review.service.ts` doc'u). Bu, P2-M.1'in temel
+   * kabul kriteridir: insan reviewer kararı artık üretim yolunda GERÇEKTEN
+   * kalıcı kılınabilir.
+   */
+  it("submitOutcome dört-göz (gerçek DB): farklı yazar/reviewer → dört-göz GEÇER, karar GERÇEKTEN kaydedilir (Outcome A, P2-M.1)", async () => {
     if (!dbAvailable) return skipMessage("review action — DB yok");
     const authorId = randomUUID();
     const reviewerId = randomUUID();
     const blockId = await seedBlockVersion(authorId);
     const contentRef = `block:${blockId}`;
-    // Dört-göz bu senaryoda GEÇER, bu yüzden `submitOutcome` gerçekten
-    // `assertExit`e ulaşır ve bir `validation_result` satırı persist eder
-    // (bkz. dosya üstü not) — yalnızca BU senaryo bu satırı sahiplenir.
-    createdValidationResultEntityRefs.push(contentRef);
 
     const result = await submitReviewOutcomeCore({
       contentRef,
@@ -126,9 +132,22 @@ describe("actions/knowledge-engine/review (Architecture §7 'review.*')", () => 
       ruleVersions: "validation-rules-1.1.1",
       actingAs: "reviewer",
     });
-    // Dört-göz İSPATLANDI (reddedilseydi reason "reviewer_is_author"/"author_unknown" olurdu) —
-    // kalan tek engel, bu sprintte HER ZAMAN başarısız olan exit gate'tir (EX-2..EX-6).
-    expect(result).toEqual({ ok: false, error: { reason: "exit_gate_not_passed" } });
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      createdReviewRecordIds.push(result.value.id);
+      expect(result.value).toMatchObject({ contentRef, contentVersion: "1.0.0", reviewerId, outcome: "approve" });
+    }
+
+    const persisted = await db.select({ id: reviewRecord.id }).from(reviewRecord).where(inArray(reviewRecord.contentRef, [contentRef]));
+    expect(persisted).toHaveLength(1);
+
+    // Genel yayın uygunluğu (assertExit) BAĞIMSIZ olarak hâlâ fail-closed
+    // kalır — bu görev O davranışı DEĞİŞTİRMEDİ, yalnızca `submitOutcome`in
+    // ona bağımlılığını KALDIRDI. `assertExit` kendi `runForPhase`i
+    // ÇAĞIRIR — bu da bir `validation_result` satırı persist eder.
+    createdValidationResultEntityRefs.push(contentRef);
+    const exitGate = await assertReviewExitCore({ contentRef });
+    expect(exitGate.passed).toBe(false);
   });
 
   it("submitOutcome dört-göz (P2-D, gerçek DB): reviewer == sürümün yazarı → REJECT (Outcome B)", async () => {

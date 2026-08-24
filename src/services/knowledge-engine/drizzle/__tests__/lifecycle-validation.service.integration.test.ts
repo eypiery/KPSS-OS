@@ -3,7 +3,7 @@ import { and, asc, eq, inArray } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/db/client";
 import { block, blockVersion, concept, factNode, factNodeVersion, page, reviewRecord, validationResult } from "@/db/schema";
-import { BlockId, ConceptId, FactNodeId, LearningObjectiveId, PageId, ReviewRecordId, UserId } from "@/domain/knowledge-engine/shared/ids";
+import { BlockId, ConceptId, FactNodeId, LearningObjectiveId, PageId, UserId } from "@/domain/knowledge-engine/shared/ids";
 import { isErr, isOk } from "@/domain/knowledge-engine/shared/result";
 import type { ValidationEngine, ValidationRegistry } from "@/domain/knowledge-engine/validation/types";
 import { formatEntityRef } from "../entity-ref";
@@ -875,13 +875,19 @@ describe("DrizzleValidationService", () => {
 });
 
 /**
- * P2-M — EG · ED-10 / VAL-7034 GERÇEK insan-onayı kanıtı. `wiring.services.
- * validationService`/`reviewService` GERÇEK `ValidationPipeline` +
- * `StaticRuleLoader` registry + gerçek `ReviewRepository`yle kurulur
- * (stub motor DEĞİL) — ED-10'un GERÇEKTEN `review_record`i okuduğunu
- * kanıtlamak için motor sahte olamaz.
+ * P2-M/P2-M.1 — EG · ED-10 / VAL-7034 GERÇEK insan-onayı kanıtı, uçtan uca.
+ * `wiring.services.validationService`/`reviewService` GERÇEK
+ * `ValidationPipeline` + `StaticRuleLoader` registry + gerçek
+ * `ReviewRepository`yle kurulur (stub motor DEĞİL) — ED-10'un GERÇEKTEN
+ * `review_record`i okuduğunu kanıtlamak için motor sahte olamaz.
+ *
+ * P2-M.1 — onay fixture'ları artık GERÇEK `DrizzleReviewService.
+ * submitOutcome` üzerinden kurulur (`ReviewRepository.append`e DOĞRUDAN
+ * çağrı YOK): `submitOutcome`in `assertExit`e olan döngüsel bağımlılığı
+ * kaldırıldı (bkz. `review.service.ts` doc'u) — dört-göz sonrası insan
+ * kararı artık KOŞULSUZ kaydedilir.
  */
-describe("ED-10 real human-approval evidence (P2-M)", () => {
+describe("ED-10 real human-approval evidence (P2-M/P2-M.1)", () => {
   let dbAvailable = false;
   const createdBlockIds: string[] = [];
   const createdReviewRecordIds: string[] = [];
@@ -952,30 +958,25 @@ describe("ED-10 real human-approval evidence (P2-M)", () => {
   }
 
   /**
-   * `DrizzleReviewService.submitOutcome`in KULLANDIĞI AYNI `ReviewRepository.
-   * append`i DOĞRUDAN çağırır. `submitOutcome`in TAM başarı yolu BU görevden
-   * BAĞIMSIZ, ÖNCEDEN VAR OLAN bir nedenle (bkz. `review.service.ts` sınıf
-   * doc'u — EX-2/EX-3/EX-5/EX-6 KOŞULSUZ, kalıcı fail-closed, P2-H.4)
-   * HİÇBİR girdi için TAMAMLANAMAZ — dört-göz testi geçse BİLE exit gate
-   * HER ZAMAN "exit_gate_not_passed" döner. Bu ED-10 ile İLGİSİZDİR (P2-M
-   * dört-göz'ü ZAYIFLATMAZ, submitOutcome'un GENEL kapısını da ONARMAZ —
-   * Section 12 "ED-10 ONLY"). Dört-göz REDDİ aşağıda AYRI bir testte GERÇEK
-   * `submitOutcome` üzerinden kanıtlanır (o kontrol exit gate'ten ÖNCE
-   * çalışır, bu yüzden GERÇEKTEN ulaşılabilir).
+   * P2-M.1 — GERÇEK, production `DrizzleReviewService.submitOutcome`
+   * çağrılır (artık `ReviewRepository.append`e doğrudan gerek YOK — P2-M.1
+   * `submitOutcome`in `assertExit`e bağımlılığını KALDIRDI: insan kararı
+   * dört-göz sonrası KOŞULSUZ kaydedilir, bkz. `review.service.ts` doc'u).
    */
-  async function appendApproval(entityRef: string, version: string, reviewerId: string): Promise<void> {
-    const id = ReviewRecordId(randomUUID());
-    createdReviewRecordIds.push(id);
-    await wiring.repos.reviewRepo.append({
-      id,
-      contentRef: entityRef,
-      contentVersion: version,
-      reviewerId: UserId(reviewerId),
-      outcome: "approve",
-      violatedCodes: [],
-      ruleVersions: "test-1",
-      createdAt: new Date(),
-    });
+  async function realApprove(entityRef: string, version: string, reviewerId: string) {
+    const result = await wiring.services.reviewService.submitOutcome(
+      {
+        contentRef: entityRef,
+        contentVersion: version,
+        reviewerId: UserId(reviewerId),
+        outcome: "approve",
+        violatedCodes: [],
+        ruleVersions: "test-1",
+      },
+      "reviewer",
+    );
+    if (isOk(result)) createdReviewRecordIds.push(result.value.id);
+    return result;
   }
 
   it("ONAY ÖNCESİ: runForVersion(B,'2.0.0','update') VAL-7034 (ED-10) ihlali İÇERİR", async () => {
@@ -989,11 +990,12 @@ describe("ED-10 real human-approval evidence (P2-M)", () => {
     expect(result.violations.some((v) => v.code === "VAL-7034")).toBe(true);
   });
 
-  it("dört-göz GERÇEKTEN engeller: aynı yazar (authorA) kendi V2'sini onaylamaya çalışırsa GERÇEK submitOutcome REDDEDER", async () => {
+  it("dört-göz GERÇEKTEN engeller: aynı yazar (authorA) kendi V2'sini onaylamaya çalışırsa GERÇEK submitOutcome REDDEDER, HİÇBİR review_record YAZILMAZ", async () => {
     if (!dbAvailable) return skipMessage("four-eyes real rejection");
     const authorA = randomUUID();
     const blockId = await seedPublishedBlockWithCandidate(authorA);
     const entityRef = formatEntityRef("block", blockId);
+    createdValidationResultEntityRefs.push(entityRef);
 
     const result = await wiring.services.reviewService.submitOutcome(
       {
@@ -1008,23 +1010,33 @@ describe("ED-10 real human-approval evidence (P2-M)", () => {
     );
     expect(isErr(result)).toBe(true);
     if (isErr(result)) expect(result.error).toEqual({ reason: "reviewer_is_author" });
+
+    const rows = await db.select({ id: reviewRecord.id }).from(reviewRecord).where(eq(reviewRecord.contentRef, entityRef));
+    expect(rows).toHaveLength(0);
+
+    const validationResultAfter = await wiring.services.validationService.runForVersion(entityRef, "2.0.0", "update");
+    expect(validationResultAfter.violations.some((v) => v.code === "VAL-7034")).toBe(true);
   });
 
-  it("FARKLI reviewer onayı GERÇEK review_record'a yazılınca, runForVersion(B,'2.0.0','update') artık VAL-7034 İÇERMEZ", async () => {
-    if (!dbAvailable) return skipMessage("ED-10 after approval");
+  it("FARKLI reviewer, GERÇEK submitOutcome ile onaylayınca review_record'a yazılır, runForVersion(B,'2.0.0','update') artık VAL-7034 İÇERMEZ", async () => {
+    if (!dbAvailable) return skipMessage("ED-10 after real approval");
     const authorA = randomUUID();
     const reviewerB = randomUUID();
     const blockId = await seedPublishedBlockWithCandidate(authorA);
     const entityRef = formatEntityRef("block", blockId);
     createdValidationResultEntityRefs.push(entityRef);
 
-    await appendApproval(entityRef, "2.0.0", reviewerB);
+    const approved = await realApprove(entityRef, "2.0.0", reviewerB);
+    expect(isOk(approved)).toBe(true);
+
+    const rows = await db.select({ id: reviewRecord.id }).from(reviewRecord).where(eq(reviewRecord.contentRef, entityRef));
+    expect(rows).toHaveLength(1);
 
     const result = await wiring.services.validationService.runForVersion(entityRef, "2.0.0", "update");
     expect(result.violations.some((v) => v.code === "VAL-7034")).toBe(false);
   });
 
-  it("V1'in onayı V2'YE SIZMAZ: V1 onaylı, V2 onaysızken runForVersion(B,'2.0.0','update') HÂLÂ VAL-7034 İÇERİR", async () => {
+  it("V1'in onayı V2'YE SIZMAZ: V1 GERÇEKTEN onaylı, V2 onaysızken runForVersion(B,'2.0.0','update') HÂLÂ VAL-7034 İÇERİR", async () => {
     if (!dbAvailable) return skipMessage("approval does not leak across versions");
     const authorA = randomUUID();
     const reviewerB = randomUUID();
@@ -1032,13 +1044,14 @@ describe("ED-10 real human-approval evidence (P2-M)", () => {
     const entityRef = formatEntityRef("block", blockId);
     createdValidationResultEntityRefs.push(entityRef);
 
-    await appendApproval(entityRef, "1.0.0", reviewerB); // yalnızca V1 onaylı, V2 DEĞİL
+    const approved = await realApprove(entityRef, "1.0.0", reviewerB); // yalnızca V1 onaylı, V2 DEĞİL
+    expect(isOk(approved)).toBe(true);
 
     const result = await wiring.services.validationService.runForVersion(entityRef, "2.0.0", "update");
     expect(result.violations.some((v) => v.code === "VAL-7034")).toBe(true);
   });
 
-  it("MEVCUT runForPhase (güncel-durum) hâlâ pointer'ın (V1) onay kanıtını değerlendirir — P2-L'nin hedef semantiği DEĞİŞMEDİ", async () => {
+  it("MEVCUT runForPhase (güncel-durum) hâlâ pointer'ın (V1) GERÇEK onay kanıtını değerlendirir — P2-L'nin hedef semantiği DEĞİŞMEDİ", async () => {
     if (!dbAvailable) return skipMessage("runForPhase current-state approval");
     const authorA = randomUUID();
     const reviewerB = randomUUID();
@@ -1046,7 +1059,8 @@ describe("ED-10 real human-approval evidence (P2-M)", () => {
     const entityRef = formatEntityRef("block", blockId);
     createdValidationResultEntityRefs.push(entityRef);
 
-    await appendApproval(entityRef, "1.0.0", reviewerB); // V1 (pointer) onaylı, V2 aday onaysız
+    const approved = await realApprove(entityRef, "1.0.0", reviewerB); // V1 (pointer) onaylı, V2 aday onaysız
+    expect(isOk(approved)).toBe(true);
 
     const result = await wiring.services.validationService.runForPhase(entityRef, "update");
     expect(result.violations.some((v) => v.code === "VAL-7034")).toBe(false);
