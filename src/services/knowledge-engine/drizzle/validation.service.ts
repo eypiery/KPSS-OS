@@ -1,6 +1,7 @@
 import { BlockId, ConceptId, FactNodeId, LearningObjectiveId, PageId } from "@/domain/knowledge-engine/shared/ids";
 import type { ValidationEngine, ValidationPhase, ValidationRegistry } from "@/domain/knowledge-engine/validation/types";
 import type { ValidationRunResult } from "@/domain/knowledge-engine/shared/validation-report";
+import type { SemanticVersion } from "@/domain/knowledge-engine/shared/entities";
 import type { BlockSnapshot, PageSnapshot, ValidationSnapshot } from "@/domain/knowledge-engine/validation/snapshot";
 import type { ValidationService } from "../validation.service";
 import type { ConceptRepository } from "@/repositories/knowledge-engine/concept.repository";
@@ -75,6 +76,84 @@ export class DrizzleValidationService implements ValidationService {
       throw error;
     }
     return result;
+  }
+
+  /**
+   * P2-L — bkz. `ValidationService.runForVersion` arayüz doc'u. `runForPhase`
+   * ile KASITLI olarak paralel, AYRI bir metottur: aynı hata-loglama/throw
+   * ve `engine.run` çağırma deseni tekrarlanır (motor/kural anlamı
+   * DEĞİŞMEZ), tek fark WHICH snapshot'ın yüklendiği ve NASIL kalıcı
+   * kılındığıdır — `loadVersionedSnapshot`/`persistForVersion` kullanır,
+   * `loadSnapshot`/`persist` DEĞİL.
+   */
+  async runForVersion(entityRef: string, version: SemanticVersion, phase: ValidationPhase): Promise<ValidationRunResult> {
+    const parsed = parseEntityRef(entityRef);
+    const entityData = await this.loadVersionedSnapshot(parsed.table, parsed.id, version);
+    if (entityData === null) {
+      throw new Error(`ValidationService.runForVersion: "${entityRef}" sürüm "${version}" ile bulunamadı.`);
+    }
+
+    let result: ValidationRunResult;
+    try {
+      result = this.engine.run({ entityRef, entityData }, phase, this.registry);
+    } catch (error) {
+      this.logger.error("validation motoru reddetti (engine.run fırlattı, runForVersion)", {
+        entityRef,
+        version,
+        phase,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      throw error;
+    }
+    this.logger.info("sürüm-etiketli validation çalıştırıldı", { entityRef, version, phase, kind: result.kind });
+
+    try {
+      await this.validationResultRepo.persistForVersion(entityRef, version, result);
+    } catch (error) {
+      this.logger.error("sürüm-etiketli validation sonucu kalıcı kılınamadı (persistForVersion fırlattı)", {
+        entityRef,
+        version,
+        phase,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      throw error;
+    }
+    return result;
+  }
+
+  /**
+   * P2-L — `loadSnapshot`in sürüm-hedefli KARDEŞİ. `latest_published_version`
+   * pointer'ına ASLA bakmaz — yalnızca ÇAĞIRANIN talep ettiği TAM sürümü
+   * (`findVersion`) okur. Talep edilen sürüm yoksa (veya entity'nin kendisi
+   * yoksa) `null` döner — `runForVersion` bunu `loadSnapshot`in "bulunamadı"
+   * sözleşmesiyle AYNI şekilde fail-closed'a çevirir (asla en son yayınlanan/
+   * oluşturulan sürüme sessizce geri düşmez).
+   *
+   * Yalnızca sürüm kavramı taşıyan `block`/`fact_node` desteklenir;
+   * `concept`/`page`/`learning_objective` için sürüm İCAT EDİLMEZ — bu üç
+   * tür açıkça fırlatır (P2-K.2 Section 1.E, "do not invent versioning").
+   */
+  private async loadVersionedSnapshot(table: string, id: string, version: SemanticVersion): Promise<ValidationSnapshot | null> {
+    switch (table) {
+      case "block":
+        return this.assembleBlockSnapshotForVersion(id, version);
+      case "fact_node": {
+        const factNodeId = FactNodeId(id);
+        const factNode = await this.factNodeRepo.findById(factNodeId);
+        if (factNode === null) return null;
+        const versionRow = await this.factNodeRepo.findVersion(factNodeId, version);
+        if (versionRow === null) return null;
+        return { kind: "fact_node", factNode, version: versionRow };
+      }
+      case "concept":
+      case "page":
+      case "learning_objective":
+        throw new Error(
+          `ValidationService.runForVersion: "${table}" bir sürüm kavramı taşımaz — yalnızca "block"/"fact_node" desteklenir.`,
+        );
+      default:
+        throw new Error(`ValidationService.runForVersion: tanınmayan tablo "${table}".`);
+    }
   }
 
   /**
@@ -171,6 +250,51 @@ export class DrizzleValidationService implements ValidationService {
       // M-04/M-05'in FK garantisiyle AYNI ilke — "türetilmiş doğru", tahmin
       // değil). AI yolu açıldığı gün bir provenance kolonu zorunlu olur (ayrı
       // karar; o güne dek `false` değişmez biçimde doğrudur).
+      isAiGenerated: false,
+    };
+  }
+
+  /**
+   * P2-L — `assembleBlockSnapshot`in sürüm-hedefli KARDEŞİ. BİLEREK ayrı
+   * bir metottur (paylaşılan bir yardımcıya REFAKTÖR EDİLMEDİ): `runForPhase`
+   * yolunun (`assembleBlockSnapshot`) davranışını/eşzamanlılık şeklini BİR
+   * BİT bile değiştirmeme gereği (P2-L Section 12) tek bir paylaşılan
+   * metodu riskli kılar. Tek anlamlı fark: `version`, pointer'dan DEĞİL,
+   * doğrudan `blockRepo.findVersion(blockId, requestedVersion)`den gelir —
+   * ve talep edilen sürüm yoksa (Block'un KENDİSİ var olsa bile) `null`
+   * döner (fail-closed — asla `bodyText`/vb. ile "boş ama başarılı" bir
+   * snapshot üretmez).
+   */
+  private async assembleBlockSnapshotForVersion(id: string, requestedVersion: SemanticVersion): Promise<BlockSnapshot | null> {
+    const blockId = BlockId(id);
+    const block = await this.blockRepo.findById(blockId);
+    if (block === null) return null;
+
+    const [learningObjectives, concepts, factRefs, outgoingEdges, incomingEdges, version, supportsRefTarget] =
+      await Promise.all([
+        this.blockRepo.listLearningObjectives(blockId),
+        this.blockRepo.listConcepts(blockId),
+        this.blockRepo.listFactRefs(blockId),
+        this.edgeRepo.outgoing(id),
+        this.edgeRepo.incoming(id),
+        this.blockRepo.findVersion(blockId, requestedVersion),
+        block.supportsRef === null ? Promise.resolve(null) : this.blockRepo.findById(block.supportsRef),
+      ]);
+
+    if (version === null) return null;
+
+    return {
+      kind: "block",
+      block,
+      version,
+      bodyText: null,
+      stepCount: null,
+      learningObjectiveIds: learningObjectives.map((l) => String(l.learningObjectiveId)),
+      conceptIds: concepts.map((c) => String(c.conceptId)),
+      factRefs: factRefs.map((f) => ({ factNodeId: String(f.factNodeId), resolutionMode: f.resolutionMode })),
+      supportsRefTargetStatus: supportsRefTarget?.status ?? null,
+      outgoingEdges,
+      incomingEdges,
       isAiGenerated: false,
     };
   }

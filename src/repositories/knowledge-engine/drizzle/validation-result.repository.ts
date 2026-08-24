@@ -1,7 +1,8 @@
-import { desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { validationResult, validationRule } from "@/db/schema";
 import { ValidationResultId } from "@/domain/knowledge-engine/shared/ids";
 import type { ValidationRunResult, ValidationViolation } from "@/domain/knowledge-engine/shared/validation-report";
+import type { SemanticVersion } from "@/domain/knowledge-engine/shared/entities";
 import type { ValidationResultRepository } from "../validation-result.repository";
 import type { KeTransaction } from "../transaction";
 import { resolveExecutor, type KeExecutor } from "./executor";
@@ -92,6 +93,25 @@ export class DrizzleValidationResultRepository implements ValidationResultReposi
     return toDomainShape(violations, row);
   }
 
+  /** P2-L — bkz. arayüz doc'u (`findLatestForEntity` ile AYNI `seq DESC` desenine, ek bir `version` eşitlik filtresiyle). */
+  async findLatestForEntityVersion(
+    entityRef: string,
+    version: SemanticVersion,
+    tx?: KeTransaction,
+  ): Promise<ValidationRunResult | null> {
+    const executor = resolveExecutor(tx);
+    const rows = await executor
+      .select()
+      .from(validationResult)
+      .where(and(eq(validationResult.entityRef, entityRef), eq(validationResult.version, version)))
+      .orderBy(desc(validationResult.seq))
+      .limit(1);
+    const row = rows[0];
+    if (!row) return null;
+    const violations = await enrichViolations(executor, row.violatedCodes, row.loci);
+    return toDomainShape(violations, row);
+  }
+
   /**
    * Eski Sprint 2 blocker'ının (persist ↔ `version NOT NULL` uyuşmazlığı)
    * KÖK NEDEN çözümü — migration 0012: ne frozen `persist(entityRef,
@@ -111,6 +131,28 @@ export class DrizzleValidationResultRepository implements ValidationResultReposi
     await executor.insert(validationResult).values({
       entityRef,
       version: null,
+      overall: result.kind,
+      violatedCodes: result.violations.map((v) => v.code),
+      loci: result.violations.map((v) => v.locus),
+      registryVersion: result.registryVersion,
+    });
+  }
+
+  /**
+   * P2-L — bkz. arayüz doc'u. `persist`in AYNI INSERT şekli, tek fark
+   * `version`in `NULL` değil, zorunlu parametreden gelen TAM aday sürüm
+   * olmasıdır.
+   */
+  async persistForVersion(
+    entityRef: string,
+    version: SemanticVersion,
+    result: ValidationRunResult,
+    tx?: KeTransaction,
+  ): Promise<void> {
+    const executor = resolveExecutor(tx);
+    await executor.insert(validationResult).values({
+      entityRef,
+      version,
       overall: result.kind,
       violatedCodes: result.violations.map((v) => v.code),
       loci: result.violations.map((v) => v.locus),
