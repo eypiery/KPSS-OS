@@ -2,10 +2,22 @@ import { randomUUID } from "node:crypto";
 import { eq, inArray } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/db/client";
-import { concept, conceptAlias, conceptLifecycleEvent, conceptRedirect } from "@/db/schema";
-import { ConceptId, UserId } from "@/domain/knowledge-engine/shared/ids";
+import {
+  block,
+  blockConcept,
+  concept,
+  conceptAlias,
+  conceptLifecycleEvent,
+  conceptRedirect,
+  edge,
+  factNode,
+  glossaryEntry,
+  learningObjective,
+} from "@/db/schema";
+import { ConceptId, EdgeId, FactNodeId, GlossaryEntryId, UserId } from "@/domain/knowledge-engine/shared/ids";
 import type { Concept } from "@/domain/knowledge-engine/shared/entities";
 import type { ConceptRepository } from "@/repositories/knowledge-engine/concept.repository";
+import { isErr, isOk } from "@/domain/knowledge-engine/shared/result";
 import { keDbAvailable, skipMessage } from "@/repositories/knowledge-engine/drizzle/__tests__/ke-test-db";
 import { DrizzleConceptLifecycleService } from "../concept.service";
 import { createTestWiring } from "./wiring";
@@ -200,7 +212,15 @@ describe("DrizzleConceptLifecycleService", () => {
       updateCanonicalNameIfCurrent: realRepo.updateCanonicalNameIfCurrent,
       updateStatusIfCurrent: realRepo.updateStatusIfCurrent,
     };
-    const interceptingService = new DrizzleConceptLifecycleService(interceptingRepo, wiring.logger);
+    const interceptingService = new DrizzleConceptLifecycleService(
+      interceptingRepo,
+      wiring.repos.factNodeRepo,
+      wiring.repos.blockRepo,
+      wiring.repos.glossaryRepo,
+      wiring.repos.learningObjectiveRepo,
+      wiring.repos.edgeRepo,
+      wiring.logger,
+    );
 
     await expect(interceptingService.rename(c.id, "Bu Ada Asla Ulaşmamalı", actor, "r")).rejects.toThrow(
       /eşzamanlı bir yazıcı canonical_name'i zaten değiştirdi/,
@@ -257,7 +277,15 @@ describe("DrizzleConceptLifecycleService", () => {
       updateCanonicalNameIfCurrent: realRepo.updateCanonicalNameIfCurrent,
       updateStatusIfCurrent: realRepo.updateStatusIfCurrent,
     };
-    const racedService = new DrizzleConceptLifecycleService(barrieredRepo, wiring.logger);
+    const racedService = new DrizzleConceptLifecycleService(
+      barrieredRepo,
+      wiring.repos.factNodeRepo,
+      wiring.repos.blockRepo,
+      wiring.repos.glossaryRepo,
+      wiring.repos.learningObjectiveRepo,
+      wiring.repos.edgeRepo,
+      wiring.logger,
+    );
 
     const results = await Promise.allSettled([
       racedService.rename(c.id, newNameA, actor, "A"),
@@ -367,20 +395,7 @@ describe("DrizzleConceptLifecycleService", () => {
     expect(resolved?.toConceptId).toBe(b.id);
   });
 
-  it("merge: KASITLI OLARAK hâlâ IMPLEMENTATION BLOCKED (P2-C — learning_objective için repository yok, kısmi merge üretilmez)", async () => {
-    if (!dbAvailable) return skipMessage("ConceptLifecycleService.merge blocked");
-    const c = await seedConcept();
-    createdConceptIds.push(c.id);
-    const other = await seedConcept();
-    createdConceptIds.push(other.id);
-    const actor = UserId(randomUUID());
-
-    await expect(wiring.services.conceptLifecycleService.merge(c.id, other.id, actor, "r")).rejects.toThrow(
-      /IMPLEMENTATION BLOCKED/,
-    );
-  });
-
-  it("merge interim workaround (dokümante edilen yol, blocked mesajında iddia edildiği gibi ÇALIŞTIĞI kanıtlanır): deprecate + redirect ayrı ayrı çağrılarak aynı 'kaybeden deprecated + kazanana redirect' etkisi elle üretilebilir (referans taşıma HARİÇ)", async () => {
+  it("merge interim workaround (P2-C'de dokümante edilmişti, P2-E'de merge() implement edildikten SONRA da hâlâ ayrı ayrı ÇALIŞIR — bu yolu bozmadık): deprecate + redirect ayrı ayrı çağrılarak aynı 'kaybeden deprecated + kazanana redirect' etkisi elle üretilebilir (referans taşıma HARİÇ)", async () => {
     if (!dbAvailable) return skipMessage("ConceptLifecycleService merge interim workaround");
     const losing = await seedConcept();
     createdConceptIds.push(losing.id);
@@ -395,5 +410,262 @@ describe("DrizzleConceptLifecycleService", () => {
     expect(persisted?.lifecycleStatus).toBe("deprecated");
     const resolved = await wiring.repos.conceptRepo.resolveRedirect(losing.id);
     expect(resolved?.toConceptId).toBe(winning.id);
+  });
+
+  describe("merge (P2-E, gerçek DB — tüm referans türleri + contradicts + eşzamanlılık)", () => {
+    const createdBlockIds: string[] = [];
+    const createdFactNodeIds: string[] = [];
+    const createdGlossaryEntryIds: string[] = [];
+    const createdLearningObjectiveIds: string[] = [];
+    const createdEdgeIds: string[] = [];
+
+    afterEach(async () => {
+      if (!dbAvailable) return;
+      // Çocuk satırlar ÖNCE (restrict FK'ler concept'e — dış describe'ın
+      // afterEach'i concept'i SİLMEDEN önce bunlar temizlenmelidir; vitest
+      // iç-önce sırasıyla çalıştırır, bu yeterlidir).
+      if (createdEdgeIds.length > 0) {
+        await db.delete(edge).where(inArray(edge.id, createdEdgeIds));
+        createdEdgeIds.length = 0;
+      }
+      if (createdLearningObjectiveIds.length > 0) {
+        await db.delete(learningObjective).where(inArray(learningObjective.id, createdLearningObjectiveIds));
+        createdLearningObjectiveIds.length = 0;
+      }
+      if (createdGlossaryEntryIds.length > 0) {
+        await db.delete(glossaryEntry).where(inArray(glossaryEntry.id, createdGlossaryEntryIds));
+        createdGlossaryEntryIds.length = 0;
+      }
+      if (createdFactNodeIds.length > 0) {
+        await db.delete(factNode).where(inArray(factNode.id, createdFactNodeIds));
+        createdFactNodeIds.length = 0;
+      }
+      if (createdBlockIds.length > 0) {
+        await db.delete(blockConcept).where(inArray(blockConcept.blockId, createdBlockIds));
+        await db.delete(block).where(inArray(block.id, createdBlockIds));
+        createdBlockIds.length = 0;
+      }
+    });
+
+    async function seedFactNode(conceptId: ConceptId) {
+      const id = FactNodeId(randomUUID());
+      await wiring.repos.factNodeRepo.insert({
+        id,
+        conceptId,
+        volatilityTier: "stable",
+        latestPublishedVersion: null,
+        unitOwnerId: UserId(randomUUID()),
+        domainOwnerId: UserId(randomUUID()),
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
+      createdFactNodeIds.push(id);
+      return id;
+    }
+
+    async function seedBlockLinkedTo(conceptId: ConceptId) {
+      const created = await wiring.services.blockService.create(
+        {
+          type: "definition",
+          plane: "knowledge",
+          subject: "matematik",
+          status: "draft",
+          scope: "KPSS/tr-TR",
+          supportsRef: null,
+          unitOwnerId: UserId(randomUUID()),
+          domainOwnerId: UserId(randomUUID()),
+        },
+        "author",
+      );
+      if (!isOk(created)) throw new Error("beklenmeyen ret");
+      createdBlockIds.push(created.value.id);
+      await wiring.repos.blockRepo.linkConcept({ blockId: created.value.id, conceptId });
+      return created.value.id;
+    }
+
+    async function seedGlossaryEntry(conceptId: ConceptId) {
+      const id = GlossaryEntryId(randomUUID());
+      await wiring.repos.glossaryRepo.insert({
+        id,
+        surfaceTerm: `terim-${randomUUID()}`,
+        conceptRef: conceptId,
+        role: "canonical",
+        scope: "KPSS/tr-TR",
+        subjectContext: "matematik",
+      });
+      createdGlossaryEntryIds.push(id);
+      return id;
+    }
+
+    /** `LearningObjectiveRepository`de (P2-E, kasıtlı minimal) `insert` YOK — doğrudan DB fixture'ı. */
+    async function seedLearningObjective(conceptId: ConceptId) {
+      const [row] = await db
+        .insert(learningObjective)
+        .values({
+          conceptId,
+          actionVerb: "açıklar",
+          criterion: "test kriteri",
+          unitOwnerId: randomUUID(),
+          domainOwnerId: randomUUID(),
+        })
+        .returning({ id: learningObjective.id });
+      createdLearningObjectiveIds.push(row!.id);
+      return row!.id;
+    }
+
+    it("A) gerçek DB: dört referans türü de kazanana taşınır, kaybeden deprecated, redirect var, event var, kaybedende hiçbir referans KALMAZ", async () => {
+      if (!dbAvailable) return skipMessage("merge A — DB yok");
+      const loser = await seedConcept();
+      createdConceptIds.push(loser.id);
+      const winner = await seedConcept();
+      createdConceptIds.push(winner.id);
+      const actor = UserId(randomUUID());
+
+      const factNodeId = await seedFactNode(loser.id);
+      const blockId = await seedBlockLinkedTo(loser.id);
+      const glossaryEntryId = await seedGlossaryEntry(loser.id);
+      const learningObjectiveId = await seedLearningObjective(loser.id);
+
+      const result = await wiring.services.conceptLifecycleService.merge(loser.id, winner.id, actor, "test: tam merge");
+      expect(isOk(result)).toBe(true);
+
+      const persistedLoser = await wiring.repos.conceptRepo.findById(loser.id);
+      expect(persistedLoser?.lifecycleStatus).toBe("deprecated");
+      const resolved = await wiring.repos.conceptRepo.resolveRedirect(loser.id);
+      expect(resolved?.toConceptId).toBe(winner.id);
+      const events = await wiring.repos.conceptRepo.listLifecycleEvents(loser.id);
+      expect(events.map((e) => e.op)).toEqual(["merge"]);
+
+      // Kazananda TÜM referanslar var.
+      const winnerFactNodes = await wiring.repos.factNodeRepo.findByConceptId(winner.id);
+      expect(winnerFactNodes.map((n) => n.id)).toContain(factNodeId);
+      const winnerBlockConcepts = await wiring.repos.blockRepo.listConcepts(blockId);
+      expect(winnerBlockConcepts.map((bc) => bc.conceptId)).toEqual([winner.id]);
+      const winnerGlossary = await wiring.repos.glossaryRepo.listByConceptId(winner.id);
+      expect(winnerGlossary.map((g) => g.id)).toContain(glossaryEntryId);
+      const winnerLOs = await wiring.repos.learningObjectiveRepo.findByConceptId(winner.id);
+      expect(winnerLOs.map((lo) => lo.id)).toContain(learningObjectiveId);
+
+      // Kaybedende HİÇBİR referans kalmadı.
+      expect(await wiring.repos.factNodeRepo.findByConceptId(loser.id)).toEqual([]);
+      expect(await wiring.repos.glossaryRepo.listByConceptId(loser.id)).toEqual([]);
+      expect(await wiring.repos.learningObjectiveRepo.findByConceptId(loser.id)).toEqual([]);
+    });
+
+    it("B) gerçek DB: repoint sonrası (event yazımı) hata enjekte edilirse TÜM transaction — repoint dahil — geri alınır", async () => {
+      if (!dbAvailable) return skipMessage("merge B — DB yok");
+      const loser = await seedConcept();
+      createdConceptIds.push(loser.id);
+      const winner = await seedConcept();
+      createdConceptIds.push(winner.id);
+      const factNodeId = await seedFactNode(loser.id);
+      // Kasıtlı ihlal: `actor` geçerli bir UUID değil → `concept_lifecycle_event`
+      // INSERT'i (merge'in SON yazımı) reddedilir; bu ana kadar CAS-deprecate
+      // VE dört repoint zaten "gerçekleşmiş" olurdu transaction'sız — bu test
+      // TÜM transaction'ın (repoint'ler dahil) geri alındığını kanıtlar
+      // (aynı teknik: `rename`/`deprecate` atomicity testleri, bu dosyada).
+      const invalidActor = UserId("not-a-uuid");
+
+      await expect(
+        wiring.services.conceptLifecycleService.merge(loser.id, winner.id, invalidActor, "test: atomicity"),
+      ).rejects.toThrow();
+
+      const persistedLoser = await wiring.repos.conceptRepo.findById(loser.id);
+      expect(persistedLoser?.lifecycleStatus).toBe("draft");
+      const resolved = await wiring.repos.conceptRepo.resolveRedirect(loser.id);
+      expect(resolved).toBeNull();
+      const events = await wiring.repos.conceptRepo.listLifecycleEvents(loser.id);
+      expect(events).toEqual([]);
+      // fact_node REPOİNT edilmedi — hâlâ kaybedende.
+      const stillOnLoser = await wiring.repos.factNodeRepo.findByConceptId(loser.id);
+      expect(stillOnLoser.map((n) => n.id)).toEqual([factNodeId]);
+      expect(await wiring.repos.factNodeRepo.findByConceptId(winner.id)).toEqual([]);
+    });
+
+    it("C) gerçek DB: kaybeden/kazanan arasında DOĞRUDAN contradicts kenarı varsa reddedilir, HİÇBİR satır değişmez", async () => {
+      if (!dbAvailable) return skipMessage("merge C — DB yok");
+      const loser = await seedConcept();
+      createdConceptIds.push(loser.id);
+      const winner = await seedConcept();
+      createdConceptIds.push(winner.id);
+      const factNodeId = await seedFactNode(loser.id);
+      const contradictsEdgeId = EdgeId(randomUUID());
+      createdEdgeIds.push(contradictsEdgeId);
+      await wiring.repos.edgeRepo.insert({
+        id: contradictsEdgeId,
+        fromId: loser.id,
+        toId: winner.id,
+        edgeType: "contradicts",
+        taxonomyTier: "core",
+      });
+
+      const result = await wiring.services.conceptLifecycleService.merge(loser.id, winner.id, UserId(randomUUID()), "test: contradicts");
+      expect(isErr(result)).toBe(true);
+      if (isErr(result)) expect(result.error).toEqual({ reason: "contradicts_conflict" });
+
+      const persistedLoser = await wiring.repos.conceptRepo.findById(loser.id);
+      expect(persistedLoser?.lifecycleStatus).toBe("draft");
+      const resolved = await wiring.repos.conceptRepo.resolveRedirect(loser.id);
+      expect(resolved).toBeNull();
+      const stillOnLoser = await wiring.repos.factNodeRepo.findByConceptId(loser.id);
+      expect(stillOnLoser.map((n) => n.id)).toEqual([factNodeId]);
+    });
+
+    it("D) gerçek DB: bir blok HEM kaybedene HEM kazanana bağlıysa (mükerrer aday) — merge sonrası kazanan için TAM OLARAK BİR (block, concept) satırı kalır, tekillik ihlali YOK", async () => {
+      if (!dbAvailable) return skipMessage("merge D — DB yok");
+      const loser = await seedConcept();
+      createdConceptIds.push(loser.id);
+      const winner = await seedConcept();
+      createdConceptIds.push(winner.id);
+      const sharedBlockId = await seedBlockLinkedTo(loser.id);
+      await wiring.repos.blockRepo.linkConcept({ blockId: sharedBlockId, conceptId: winner.id });
+
+      const result = await wiring.services.conceptLifecycleService.merge(loser.id, winner.id, UserId(randomUUID()), "test: dedup");
+      expect(isOk(result)).toBe(true);
+
+      const finalLinks = await wiring.repos.blockRepo.listConcepts(sharedBlockId);
+      expect(finalLinks).toHaveLength(1);
+      expect(finalLinks[0]?.conceptId).toBe(winner.id);
+    });
+
+    it("E) gerçek DB eşzamanlılık: AYNI kaybeden, İKİ FARKLI kazanan — tam olarak biri kazanır, kaybeden/referans durumu tutarlı kalır, diğeri tipli/açık ret alır", async () => {
+      if (!dbAvailable) return skipMessage("merge E — DB yok");
+      const loser = await seedConcept();
+      createdConceptIds.push(loser.id);
+      const winnerA = await seedConcept();
+      createdConceptIds.push(winnerA.id);
+      const winnerB = await seedConcept();
+      createdConceptIds.push(winnerB.id);
+      const factNodeId = await seedFactNode(loser.id);
+      const actor = UserId(randomUUID());
+
+      const [rA, rB] = await Promise.all([
+        wiring.services.conceptLifecycleService.merge(loser.id, winnerA.id, actor, "eşzamanlı A"),
+        wiring.services.conceptLifecycleService.merge(loser.id, winnerB.id, actor, "eşzamanlı B"),
+      ]);
+
+      const results = [rA, rB];
+      const wins = results.filter((r) => r.ok);
+      const losses = results.filter((r) => !r.ok);
+      expect(wins).toHaveLength(1);
+      expect(losses).toHaveLength(1);
+      // Kaybedenin ret NEDENİ zamanlamaya göre değişebilir (stale_state /
+      // invalid_lifecycle — retry sonrası loser artık "deprecated" görülebilir)
+      // — kritik değişmez AYNI: tam olarak biri kazanır, DB asla bölünmez.
+      const lossReason = !losses[0]!.ok ? losses[0]!.error.reason : undefined;
+      expect(["stale_state", "invalid_lifecycle", "redirect_conflict"]).toContain(lossReason);
+
+      const winnerId = wins[0]!.ok ? (rA.ok ? winnerA.id : winnerB.id) : null;
+      expect(winnerId).not.toBeNull();
+
+      const persistedLoser = await wiring.repos.conceptRepo.findById(loser.id);
+      expect(persistedLoser?.lifecycleStatus).toBe("deprecated");
+      const resolved = await wiring.repos.conceptRepo.resolveRedirect(loser.id);
+      expect(resolved?.toConceptId).toBe(winnerId);
+      // fact_node TAM OLARAK kazanan tarafta — bölünmüş/kayıp/mükerrer DEĞİL.
+      const factNodesOnWinner = await wiring.repos.factNodeRepo.findByConceptId(ConceptId(winnerId!));
+      expect(factNodesOnWinner.map((n) => n.id)).toEqual([factNodeId]);
+      expect(await wiring.repos.factNodeRepo.findByConceptId(loser.id)).toEqual([]);
+    });
   });
 });

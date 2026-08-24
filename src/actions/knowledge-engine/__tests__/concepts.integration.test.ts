@@ -109,10 +109,24 @@ describe("actions/knowledge-engine/concepts (Architecture §7 'concepts.*')", ()
     ).rejects.toThrow(/bulunamadı/);
   });
 
-  it("merge: KASITLI OLARAK hâlâ IMPLEMENTATION BLOCKED (P2-C — learning_objective için repository yok)", async () => {
-    await expect(
-      mergeConceptsCore({ losingConceptId: randomUUID(), winningConceptId: randomUUID(), actor: randomUUID(), reason: "y" }),
-    ).rejects.toThrow(/IMPLEMENTATION BLOCKED/);
+  it("merge: gerçekten çalışır (P2-E — Sprint 3/P2-C boşluğu kapatıldı), Result döner", async () => {
+    if (!dbAvailable) return skipMessage("concepts action — DB yok");
+    const losingConceptId = await insertConcept();
+    const winningConceptId = await insertConcept();
+    const result = await mergeConceptsCore({ losingConceptId, winningConceptId, actor: randomUUID(), reason: "y" });
+    expect(result).toEqual({ ok: true, value: undefined });
+  });
+
+  it("merge: var olmayan losingConceptId için tipli not_found reddi döner (throw etmez)", async () => {
+    if (!dbAvailable) return skipMessage("concepts action — DB yok");
+    const winningConceptId = await insertConcept();
+    const result = await mergeConceptsCore({
+      losingConceptId: randomUUID(),
+      winningConceptId,
+      actor: randomUUID(),
+      reason: "y",
+    });
+    expect(result).toEqual({ ok: false, error: { reason: "not_found", which: "losing" } });
   });
 
   it("deprecate: gerçekten çalışır (P2-C — Sprint 3 boşluğu kapatıldı)", async () => {

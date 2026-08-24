@@ -13,6 +13,7 @@ import {
   recordAuditLogActionSchema,
   transferOwnershipActionSchema,
 } from "../governance.schema";
+import { mergeConceptsSchema } from "../concepts.schema";
 import { openSourceDefectEscalationActionSchema, submitReviewOutcomeActionSchema } from "../review.schema";
 
 /**
@@ -30,9 +31,23 @@ import { openSourceDefectEscalationActionSchema, submitReviewOutcomeActionSchema
  * eylem yüzeyi önceden `actingAs`i doğrudan client-facing kabul ediyordu
  * (bkz. P2-D.1 teslim raporu) — bu artık AYNI iki-katman desenine (governance/
  * review) taşındı, bu yüzden aynı kanıt sınıfına tabi.
+ *
+ * P2-E — `concepts.schema.ts`nin `mergeConceptsSchema`ı (client-facing)
+ * eklendi: `mergeConcepts` (yalnızca BU operasyon, `concepts.*`in geri
+ * kalanı KASITLI OLARAK P2-E kapsamı DIŞINDA — bkz. `concepts.ts` P2-E
+ * notu) artık `actor`ı client'tan ASLA almaz.
  */
 
-const FORBIDDEN_IDENTITY_KEYS = ["actingAs", "proposedBy", "approverId", "actorId", "reviewerId", "createdBy", "authorId"] as const;
+const FORBIDDEN_IDENTITY_KEYS = [
+  "actingAs",
+  "proposedBy",
+  "approverId",
+  "actorId",
+  "reviewerId",
+  "createdBy",
+  "authorId",
+  "actor",
+] as const;
 
 const ACTION_SCHEMAS = {
   proposeRfcActionSchema,
@@ -47,6 +62,7 @@ const ACTION_SCHEMAS = {
   createBlockActionSchema,
   createBlockVersionActionSchema,
   submitBlockForReviewActionSchema,
+  mergeConceptsSchema,
 } as const;
 
 describe("KE Server Action şemaları — kimlik/yetki alanı YOK (C-16 Bölüm 11 C/D)", () => {
@@ -125,6 +141,22 @@ describe("KE Server Action şemaları — kimlik/yetki alanı YOK (C-16 Bölüm 
       actingAs: "governance_board",
     });
     expect(parsedSubmit).not.toHaveProperty("actingAs");
+  });
+
+  it("(P2-E) mergeConcepts: client sahte actor göndersin — parse sonrası sessizce düşer, çekirdeğe ASLA ulaşmaz", () => {
+    const malicious = {
+      losingConceptId: "11111111-2222-4333-8444-555555555555",
+      winningConceptId: "22222222-3333-4444-8888-999999999999",
+      reason: "y",
+      actor: "33333333-4444-5555-8888-999999999999",
+    };
+    const parsed = mergeConceptsSchema.parse(malicious);
+    expect(parsed).not.toHaveProperty("actor");
+    expect(parsed).toEqual({
+      losingConceptId: malicious.losingConceptId,
+      winningConceptId: malicious.winningConceptId,
+      reason: "y",
+    });
   });
 
   it("transferOwnership: fromOwnerId/toOwnerId BİLİNÇLİ OLARAK kalır (sıradan varlık referansı, kimlik DEĞİL)", () => {
