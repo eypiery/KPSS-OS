@@ -2,20 +2,27 @@
 
 ## Timestamp
 
-2026-08-24 (updated after P2-D — Review Authorship + Four-Eyes Foundation, daytime session
-following the overnight V1/V2 session below)
+2026-08-24 (updated after P2-D.1 — pre-production authorship/authority closure, immediately
+following P2-D — Review Authorship + Four-Eyes Foundation, both after the overnight V1/V2
+session below)
 
 ## Current HEAD
 
-0c7b591 — docs(security): record P2-D review authorship and four-eyes closure
+6947912 — docs(security): record P2-D.1 pre-production boundary closure
 
 This is the SOLE authoritative HEAD line in this file. `8b2713e` (below, under "Completed
-Tonight") is a historical checkpoint from the overnight session, superseded by three P2-D
-commits on top of it — do not treat it as current.
+Tonight") is a historical checkpoint from the overnight session, superseded by seven P2-D/P2-D.1
+commits on top of it — do not treat it as current. `0c7b591` (P2-D's own final commit) is also
+superseded — do not treat it as current either.
 
 P2-D commits (in order): `47e1558` (feat — schema/migration/domain/repository/service/action),
 `85dff93` (test — authorship + four-eyes integration coverage), `0c7b591` (docs — security
-invariants closure).
+invariants closure), `346ee64` (docs — this handoff, first update).
+
+P2-D.1 commits (in order, on top of P2-D): `4a5a23c` (fix — null-author create-path guard +
+Blocks requireKeRole migration), `14b3501` (test — coverage for both fixes), `6947912`
+(docs — security invariants closure). This handoff's own update to `6947912` is not yet a
+commit hash reference to itself (see next commit after this file is saved).
 
 ## Git Status
 
@@ -61,6 +68,58 @@ Decision Packet 2. Concept Merge (Decision Packet 1) was explicitly NOT touched 
   NOT apply without explicit user instruction (this was an explicit stop condition in the
   task spec, independent of the overnight mode's stop conditions).
 - **commits:** `47e1558` (feat), `85dff93` (test), `0c7b591` (docs).
+
+### P2-D.1 — Pre-production authorship/authority closure (immediately after P2-D)
+
+Narrow pre-production verification pass on P2-D, requested before applying migration 0035 to
+production. Found and closed two concrete boundary gaps; migration 0035 itself required NO
+change (byte-inspected read-only, confirmed still a single nullable-column ADD).
+
+- **files:** `src/services/knowledge-engine/block.service.ts` (+ drizzle impl),
+  `src/actions/knowledge-engine/blocks.core.ts`, `blocks.schema.ts`, `blocks.ts`, plus 5 test
+  files (`block-page.service.integration.test.ts`, `blocks.integration.test.ts`,
+  `review.integration.test.ts`, `authz.integration.test.ts`, `authz-contract.test.ts`), plus
+  the security invariants doc and this handoff.
+- **finding 1 — null-author create path still possible:** `BlockService.createVersion`'s input
+  type derived from `Omit<BlockVersion, "createdAt">`, inheriting the read model's nullable
+  `createdBy` into the CREATE contract. The real production path (`blocks.ts` →
+  `blocks.core.ts`) always supplied a real UUID, but the *service contract itself* type-checked
+  a `createdBy: null` call, and one test fixture actually did this. Fixed: `CreateBlockVersionInput`
+  is now a separate type requiring `createdBy: UserId` (non-null); `BlockVersion.createdBy`
+  stays nullable for reads. Added a runtime guard in `DrizzleBlockService.createVersion`
+  (throws if `!input.createdBy`) since TS alone can't stop an untyped/bypassed caller.
+  `BlockRepository.insertVersion` deliberately left unchanged (repository stays a thin
+  persistence primitive; the invariant belongs at the service layer).
+- **finding 2 — Blocks action surface had no `requireKeRole()` gate:** unlike
+  `governance.ts`/`review.ts` (closed under P2-A), `blocks.ts` only called
+  `requireAuthenticatedUser()` and accepted `actingAs` as raw client input
+  (`z.enum(ROLE_VALUES)`) with zero cross-check against `profiles.ke_role`. Audited every
+  service/repository call in the reachable path — `actingAs`'s *value* was never used to gate
+  or branch anything (only logged), so this wasn't a role-escalation hole. But it *was* a
+  role-membership hole: an authenticated user with `ke_role IS NULL` (an ordinary student)
+  could mutate Blocks by simply claiming any `actingAs` value, since nothing ever checked
+  whether they held a real KE role at all. Classified: **Client-derived actingAs authority =
+  SPOOFABLE**. Fixed: migrated all three Blocks mutations (`createBlock`, `createBlockVersion`,
+  `submitBlockForReview`) to `requireKeRole()`, identical to governance/review. Split
+  `blocks.schema.ts` into `*CoreSchema` (identity fields, `blocks.core.ts`'s internal contract)
+  vs `*ActionSchema` (client-facing, no `actingAs`/`createdBy`) — P2-A's established two-tier
+  pattern. `createBlockVersionCore` now takes one merged input object (`createdBy` + `actingAs`,
+  both server-derived) instead of a positional `createdBy` param.
+- **tests:** unit 538/538 (533 + 5 new — 3 new Blocks `*ActionSchema` cases via the existing
+  shape-check loop in `authz-contract.test.ts` + 2 explicit spoofed-payload tests). Focused
+  integration (5 files, real TEST DB): 43/43 PASS, including a new authz-integration test (G)
+  proving a real DB-resolved role/identity flows correctly through `blocks.core.ts` — mirrors
+  the existing governance test (F) without re-proving `requireKeRole()`'s already-covered
+  fail-closed behavior (that stays in tests A/B/D/E, untouched). Full suite: integration 50
+  files/351 tests (349→351, +2), 0 skip, 0 fail, two consecutive runs. tsc/eslint/build PASS.
+- **migration 0035 pre-flight:** re-inspected bytes read-only — still exactly
+  `ALTER TABLE "block_version" ADD COLUMN "created_by" uuid;`, no FK/default/backfill/other
+  statement. No schema change required by either finding.
+- **TEST cleanup:** re-verified — `block`/`block_version`/`review_record`/`concept`/
+  `auth.users`/`profiles` = 0, canonical `validation_rule` = 91 (unchanged).
+- **production:** writes = ZERO this task (TEST project only touched). Migration 0035 =
+  **STILL PENDING** — do not apply without explicit user instruction.
+- **commits:** `4a5a23c` (fix), `14b3501` (test), `6947912` (docs).
 
 ### V1 — KE merge re-audit (doc-only)
 
@@ -135,43 +194,45 @@ comment on why it must be sequential/ascending for streak-chain correctness).
 
 ## Current In-Progress Work
 
-NONE. Fully committed, fully validated as of `0c7b591`.
+NONE. Fully committed, fully validated as of `6947912`.
 
-## Validation Baseline (re-run after P2-D, as a checkpoint — supersedes the row below)
+## Validation Baseline (re-run after P2-D.1, as a checkpoint — supersedes the rows below)
 
-- unit = 533/533
+- unit = 538/538
 - integration files = 50
-- integration tests = 349 (was 345 before P2-D; +4 net from new authorship/four-eyes tests
-  minus/plus the two sibling-test renames, no count regression)
+- integration tests = 351 (was 349 after P2-D, 345 before that; +2 net from P2-D.1's new
+  null-author-guard test and authz-integration test (G))
 - skip = 0, fail = 0
 - two consecutive full integration runs: PASS, PASS
 - tsc = PASS
 - eslint = PASS
 - build = PASS
 
-Prior overnight-session checkpoint (for history, now superseded): unit 533/533, integration
-50 files/345 tests, 0 skip/0 fail.
+Prior checkpoints (for history, now superseded): P2-D — unit 533/533, integration 50 files/349
+tests. Overnight session — unit 533/533, integration 50 files/345 tests. All 0 skip/0 fail.
 
 ## TEST Project State
 
-- cleanup = PASS — re-verified after P2-D: `block`/`block_version`/`review_record`/`concept`
+- cleanup = PASS — re-verified after P2-D.1: `block`/`block_version`/`review_record`/`concept`
   disposable rows = 0, canonical `validation_rule` = 91 (unchanged), `auth.users`/`profiles`
   disposable rows = 0
 - leftovers = 0
 - migrations applied to TEST = through **0035** (`block_version_author`) — NOT yet applied to
-  production
+  production. P2-D.1 re-inspected 0035's bytes read-only and confirmed no schema change was
+  needed to close either of its two findings (both were code-layer, not schema-layer).
 
 ## Production State
 
-writes this task = ZERO (only the TEST project, `phdjqdsylbouexulzbjj`, was touched — no
-production tool call was made at all during P2-D, not even read-only)
+writes this task (P2-D.1) = ZERO (only the TEST project, `phdjqdsylbouexulzbjj`, was touched —
+no production tool call was made at all, not even read-only)
 
-production migration required = YES — **0035 is PENDING**, code-complete and TEST-validated,
-waiting on explicit user instruction to apply. Do not apply it autonomously.
+production migration required = YES — **0035 is PENDING**, code-complete and TEST-validated
+(now twice — P2-D and P2-D.1), waiting on explicit user instruction to apply. Do not apply it
+autonomously.
 
 pending migration = `0035_block_version_author.sql` (adds nullable `block_version.created_by`,
 no FK, no data migration needed — 0 pre-existing rows affected in TEST; production row count
-not yet checked since production was never queried this task)
+not yet checked since production was never queried by either P2-D or P2-D.1)
 
 ## Deferred — Future Subsystem
 
@@ -305,7 +366,7 @@ not technical ones — do not implement without the user picking.
 | KE concept merge | [DEFERRED-DESIGN] — packet 1 above |
 | KE learning_objective validation/repository | [DEFERRED-FUTURE] |
 | KE fact_node/learning_objective lifecycle status | [NOT-A-GAP] — spec doesn't model it |
-| KE review reviewer_is_author (per-version authorship + four-eyes) | [COMPLETE] — P2-D, commits `47e1558`+`85dff93`+`0c7b591`; production migration 0035 PENDING |
+| KE review reviewer_is_author (per-version authorship + four-eyes) | [COMPLETE] — P2-D (`47e1558`+`85dff93`+`0c7b591`) + P2-D.1 pre-production closure (`4a5a23c`+`14b3501`+`6947912`); production migration 0035 PENDING |
 | KE transferOwnership | [DEFERRED-DESIGN] — durable out-of-scope, not a live decision |
 | KE AI grounding/derivation/duplicate-checker | [DEFERRED-FUTURE] |
 | cron.ts stepMastery dirty-topic filtering | [NOT-A-GAP] — already optimized (P1-G), confirmed tonight |
@@ -334,7 +395,7 @@ technical work.
 ## Exact Next Action
 
 1. Read this file in full, including Decision Packet 1 (Packet 2 is resolved, kept for record).
-2. Run `git log --oneline -8` and confirm HEAD is `0c7b591` (or later, if the user or another
+2. Run `git log --oneline -10` and confirm HEAD is `6947912` (or later, if the user or another
    session did something since).
 3. If the user gives explicit go-ahead: apply migration 0035 to production (Supabase MCP
    `apply_migration` against the production project only, read-only-verify after, zero other
@@ -372,10 +433,11 @@ technical work.
 Continue KPSS-OS backend work from docs/handoff/CLAUDE_OVERNIGHT_HANDOFF.md.
 Read that file in full first, including Decision Packet 1 (Concept Merge — still
 open; Packet 2 was resolved by P2-D, kept for historical record only). HEAD should
-be 0c7b591 (verify with git log). P2-D (per-version block authorship + real
-four-eyes review check) is code-complete and TEST-validated but migration 0035 is
-still PENDING production application — do not apply it without explicit user
-go-ahead. A full repo-wide sweep (KE + application/actions/repositories outside KE)
+be 6947912 (verify with git log). P2-D (per-version block authorship + real
+four-eyes review check) plus P2-D.1 (pre-production null-author guard + Blocks
+requireKeRole migration) are both code-complete and TEST-validated, but migration
+0035 is still PENDING production application — do not apply it without explicit
+user go-ahead. A full repo-wide sweep (KE + application/actions/repositories outside KE)
 found zero remaining Category-A backend gaps as of this handoff — everything left
 either needs a product/design decision (Packet 1) or is intentionally deferred to a
 future subsystem. Do not re-implement anything already committed. Do not touch
