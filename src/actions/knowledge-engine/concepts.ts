@@ -4,7 +4,7 @@ import type { Concept } from "@/domain/knowledge-engine/shared/entities";
 import { ConceptId } from "@/domain/knowledge-engine/shared/ids";
 import type { MergeRejected } from "@/services/knowledge-engine/concept.service";
 import type { Result } from "@/domain/knowledge-engine/shared/result";
-import { requireAuthenticatedUser, requireKeRole } from "./auth";
+import { requireKeRole } from "./auth";
 import {
   addConceptAliasCore,
   createConceptCore,
@@ -15,7 +15,13 @@ import {
   splitConceptCore,
 } from "./concepts.core";
 import {
+  addConceptAliasSchema,
+  createConceptSchema,
+  deprecateConceptSchema,
   mergeConceptsSchema,
+  redirectConceptSchema,
+  renameConceptSchema,
+  splitConceptSchema,
   type AddConceptAliasActionInput,
   type CreateConceptActionInput,
   type DeprecateConceptActionInput,
@@ -29,20 +35,15 @@ import {
  * `concepts.*` — Architecture §7: "registry edits + lifecycle ops".
  * Authority gate: "Domain Owner authority (Content Spec §18.5)".
  *
- * `rename`/`split`/`deprecate`/`redirect`/`createConcept`/`addConceptAlias`
- * hâlâ (P2-E kapsamı DIŞINDA, KASITLI OLARAK dokunulmadı) yalnızca
- * `requireAuthenticatedUser()` kullanır ve `actor`/`actingAs`i client
- * girdisinden olduğu gibi alır — bu dosyanın kendi eski docstring'inin
- * ("B-1 nedeniyle KONTROL EDİLEMEZ") artık STALE olduğu (P2-A `requireKeRole()`
- * ile B-1'i governance.ts/review.ts/blocks.ts'te ZATEN kapattı) bir
- * gerçek, bilinen, belgelenmiş kapsam-dışı boşluktur — bu görev
- * `concepts.*`in TÜM eylem yüzeyini yeniden denetlemez.
- *
- * `mergeConcepts` İSTİSNADIR (P2-E, görev şartnamesi §16 — "if a
- * client-facing merge Server Action exists... use requireKeRole()"):
- * `actor` artık client'tan ASLA alınmaz, `requireKeRole()`ün döndürdüğü
- * sunucu-türetilmiş `userId` ile doldurulur — `governance.ts`/`review.ts`/
- * `blocks.ts` ile AYNI ilke.
+ * P2-E.1 (AUTHZ boşluğu TAMAMEN kapatıldı) — TÜM YEDİ fonksiyon (P2-E'nin
+ * yalnızca `mergeConcepts`i kapattığı yerden) artık `requireKeRole()`
+ * kullanır (`governance.ts`/`review.ts`/`blocks.ts` ile AYNI ilke).
+ * `actor`/`actingAs` client'tan ASLA alınmaz — `requireKeRole()`ün
+ * döndürdüğü sunucu-türetilmiş `{userId, role}` ile doldurulur. Bu
+ * dosyanın eski docstring'i ("B-1 nedeniyle KONTROL EDİLEMEZ") P2-D.1'de
+ * zaten STALE olarak işaretlenmişti (P2-A `requireKeRole()` ile B-1'i
+ * ZATEN kapattı); P2-E.1 bu son eylem yüzeyini de o kapanışa taşır —
+ * artık HİÇBİR `concepts.*` mutasyonu client-claimed kimlikle çalışmaz.
  *
  * Çekirdek mantık `concepts.core.ts`tedir (`"use server"` DEĞİL) — Full Red
  * Team Finding 10 (bkz. `blocks.core.ts` doc-comment, ayrıntılı gerekçe
@@ -50,18 +51,21 @@ import {
  */
 
 export async function createConcept(input: CreateConceptActionInput): Promise<Concept> {
-  await requireAuthenticatedUser();
-  return createConceptCore(input);
+  const parsed = createConceptSchema.parse(input);
+  const actor = await requireKeRole();
+  return createConceptCore({ ...parsed, actingAs: actor.role });
 }
 
 export async function addConceptAlias(input: AddConceptAliasActionInput): Promise<void> {
-  await requireAuthenticatedUser();
-  return addConceptAliasCore(input);
+  const parsed = addConceptAliasSchema.parse(input);
+  const actor = await requireKeRole();
+  return addConceptAliasCore({ ...parsed, actingAs: actor.role });
 }
 
 export async function renameConcept(input: RenameConceptActionInput): Promise<Concept> {
-  await requireAuthenticatedUser();
-  return renameConceptCore(input);
+  const parsed = renameConceptSchema.parse(input);
+  const actor = await requireKeRole();
+  return renameConceptCore({ ...parsed, actor: actor.userId });
 }
 
 export async function mergeConcepts(input: MergeConceptsActionInput): Promise<Result<void, MergeRejected>> {
@@ -73,16 +77,19 @@ export async function mergeConcepts(input: MergeConceptsActionInput): Promise<Re
 export async function splitConcept(
   input: SplitConceptActionInput,
 ): Promise<{ readonly originalConceptId: ReturnType<typeof ConceptId> }> {
-  await requireAuthenticatedUser();
-  return splitConceptCore(input);
+  const parsed = splitConceptSchema.parse(input);
+  const actor = await requireKeRole();
+  return splitConceptCore({ ...parsed, actor: actor.userId });
 }
 
 export async function deprecateConcept(input: DeprecateConceptActionInput): Promise<void> {
-  await requireAuthenticatedUser();
-  return deprecateConceptCore(input);
+  const parsed = deprecateConceptSchema.parse(input);
+  const actor = await requireKeRole();
+  return deprecateConceptCore({ ...parsed, actor: actor.userId });
 }
 
 export async function redirectConcept(input: RedirectConceptActionInput): Promise<void> {
-  await requireAuthenticatedUser();
-  return redirectConceptCore(input);
+  const parsed = redirectConceptSchema.parse(input);
+  const actor = await requireKeRole();
+  return redirectConceptCore({ ...parsed, actor: actor.userId });
 }
