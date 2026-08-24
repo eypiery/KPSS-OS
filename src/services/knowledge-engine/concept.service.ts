@@ -28,6 +28,15 @@ export interface ConceptService {
  * kullanılır (yeni bir mekanizma İCAT EDİLMEDİ). Diğer beş operasyon
  * (rename/split/deprecate/redirect/alias) DEĞİŞMEDİ — yalnızca merge'in
  * kendine özgü çok-nedenli ret uzayı bu değişikliği haklı çıkarır.
+ *
+ * P2-E.2 — `graph_conflict` eklendi: Decision Packet 3 OPTION A ile
+ * graph edge'ler de artık "kaybedene bağlı referanslar" kapsamına girer
+ * (kaybeden/kazanan arasında DOĞRUDAN bir kenar varsa repoint bunu bir
+ * `winner->winner` self-edge'e çevirirdi — geçersiz). `contradicts`
+ * tipi kenarlar için var olan `contradicts_conflict` DEĞİŞMEDİ (o zaten
+ * doğru/anlamlı bir neden taşıyordu — bkz. görev şartnamesi §3: "unless
+ * an existing variant already truthfully represents it"); `graph_conflict`
+ * yalnızca DİĞER (contradicts DIŞI) tiplerdeki doğrudan kenarlar içindir.
  */
 export type MergeRejected =
   | { readonly reason: "not_found"; readonly which: "losing" | "winning" }
@@ -35,7 +44,8 @@ export type MergeRejected =
   | { readonly reason: "invalid_lifecycle"; readonly conceptId: ConceptId; readonly status: KeStatus }
   | { readonly reason: "stale_state" }
   | { readonly reason: "contradicts_conflict" }
-  | { readonly reason: "redirect_conflict" };
+  | { readonly reason: "redirect_conflict" }
+  | { readonly reason: "graph_conflict" };
 
 /**
  * `ConceptLifecycleService` — Technical Architecture §6.
@@ -53,8 +63,9 @@ export interface ConceptLifecycleService {
   /**
    * Kaybeden `deprecated` + kazanana `redirect`; kaybedene bağlı tüm
    * referanslar (fact_node, block_concept, glossary_entry,
-   * learning_objective) kazanana taşınır — TEK atomik işlem, kısmi
-   * başarı YOKTUR (P2-E, bkz. `MergeRejected` doc'u).
+   * learning_objective, graph edge — P2-E.2, Decision Packet 3 Option A)
+   * kazanana taşınır — TEK atomik işlem, kısmi başarı YOKTUR (bkz.
+   * `MergeRejected` doc'u).
    */
   merge(losingConceptId: ConceptId, winningConceptId: ConceptId, actor: UserId, reason: string): Promise<Result<void, MergeRejected>>;
   /**

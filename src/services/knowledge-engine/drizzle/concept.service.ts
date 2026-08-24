@@ -148,10 +148,24 @@ export class DrizzleConceptLifecycleService implements ConceptLifecycleService {
    * Content Spec §7.5 Merge — TEK atomik operasyon: kaybeden `deprecated`
    * olur, kazanana bir `redirect` yaratılır, kaybedene bağlı TÜM
    * referanslar (fact_node, block_concept, glossary_entry,
-   * learning_objective) kazanana taşınır, bir `merge` lifecycle event'i
-   * kaydedilir — hepsi TEK bir DB transaction'ında. Kısmi başarı YOKTUR:
-   * herhangi bir adım başarısız olursa TÜM transaction (repoint dahil)
-   * geri alınır.
+   * learning_objective, graph edge — P2-E.2) kazanana taşınır, bir
+   * `merge` lifecycle event'i kaydedilir — hepsi TEK bir DB
+   * transaction'ında. Kısmi başarı YOKTUR: herhangi bir adım başarısız
+   * olursa TÜM transaction (repoint dahil) geri alınır.
+   *
+   * P2-E.2 (Decision Packet 3, Option A) — graph edge'ler artık merge'in
+   * "kaybedene bağlı referanslar" kapsamına girer: `GraphService`
+   * traversal sırasında `concept_redirect`i ÇÖZMEDİĞİNDEN (kod
+   * incelemesiyle doğrulandı, bkz. P2-E.1 audit notu), kaybedende
+   * bırakılan bir kenar kazananın öğrenme yolundan/fan-out'undan
+   * SESSİZCE kaybolurdu. Kaybeden/kazanan arasında DOĞRUDAN bir kenar
+   * (HER İKİ yönde) varsa repoint bunu bir `winner->winner` self-edge'e
+   * çevirirdi — bu FAIL CLOSED'dır: `contradicts` tipi için var olan
+   * `contradicts_conflict` KORUNUR (anlamlı, mevcut bir neden), DİĞER
+   * tüm tipler için YENİ `graph_conflict` kullanılır. Mükerrer edge'ler
+   * (kazanan ZATEN aynı (diğer-uç, tip) çiftine sahipse) `block_concept`
+   * ile AYNI dedup deseniyle (bkz. `EdgeRepository.repointConcept` doc'u)
+   * sessizce elenir — kaybedenin satırı silinir, kazananınki bozulmaz.
    *
    * SIRALAMA bilerek şöyledir — ÖNCE tüm SALT-OKUNUR doğrulamalar (var
    * olma, aynı concept, terminal durum, `contradicts` çakışması, çakışan
@@ -203,14 +217,22 @@ export class DrizzleConceptLifecycleService implements ConceptLifecycleService {
             return err({ reason: "invalid_lifecycle", conceptId: winningConceptId, status: winner.lifecycleStatus });
           }
 
-          const [contradictsOut, contradictsIn] = await Promise.all([
-            this.edgeRepo.outgoing(losingConceptId, "contradicts", tx),
-            this.edgeRepo.incoming(losingConceptId, "contradicts", tx),
+          // Kaybedenin TÜM (herhangi bir tipteki) kenarları tek seferde okunur —
+          // hem contradicts_conflict hem graph_conflict (P2-E.2) AYNI sonuçtan türetilir.
+          const [loserOutgoing, loserIncoming] = await Promise.all([
+            this.edgeRepo.outgoing(losingConceptId, undefined, tx),
+            this.edgeRepo.incoming(losingConceptId, undefined, tx),
           ]);
-          const directlyContradicts =
-            contradictsOut.some((e) => e.toId === winningConceptId) ||
-            contradictsIn.some((e) => e.fromId === winningConceptId);
-          if (directlyContradicts) return err({ reason: "contradicts_conflict" });
+          const directEdgesToWinner = [
+            ...loserOutgoing.filter((e) => e.toId === winningConceptId),
+            ...loserIncoming.filter((e) => e.fromId === winningConceptId),
+          ];
+          if (directEdgesToWinner.some((e) => e.edgeType === "contradicts")) {
+            return err({ reason: "contradicts_conflict" });
+          }
+          if (directEdgesToWinner.length > 0) {
+            return err({ reason: "graph_conflict" });
+          }
 
           const existingRedirect = await this.conceptRepo.resolveRedirect(losingConceptId, tx);
           if (existingRedirect && existingRedirect.toConceptId !== winningConceptId) {
@@ -230,6 +252,7 @@ export class DrizzleConceptLifecycleService implements ConceptLifecycleService {
           await this.blockRepo.repointConcept(losingConceptId, winningConceptId, tx);
           await this.glossaryRepo.repointConcept(losingConceptId, winningConceptId, tx);
           await this.learningObjectiveRepo.repointConcept(losingConceptId, winningConceptId, tx);
+          await this.edgeRepo.repointConcept(losingConceptId, winningConceptId, tx);
 
           await this.conceptRepo.upsertRedirect({ fromConceptId: losingConceptId, toConceptId: winningConceptId }, tx);
           await this.conceptRepo.appendLifecycleEvent(

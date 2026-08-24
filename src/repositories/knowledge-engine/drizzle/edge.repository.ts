@@ -1,6 +1,6 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { edge } from "@/db/schema";
-import { EdgeId } from "@/domain/knowledge-engine/shared/ids";
+import { ConceptId, EdgeId } from "@/domain/knowledge-engine/shared/ids";
 import type { Edge } from "@/domain/knowledge-engine/shared/entities";
 import type { EdgeRepository } from "../edge.repository";
 import type { KeTransaction } from "../transaction";
@@ -55,5 +55,31 @@ export class DrizzleEdgeRepository implements EdgeRepository {
       edgeType: entity.edgeType,
       taxonomyTier: entity.taxonomyTier,
     });
+  }
+
+  /** P2-E.2 (Concept Merge) — bkz. arayüz doc'u (dedup gerekçesi orada). */
+  async repointConcept(losingConceptId: ConceptId, winningConceptId: ConceptId, tx?: KeTransaction): Promise<void> {
+    const executor = resolveExecutor(tx);
+
+    // Outgoing yön (from_id = losing): winner'ın ZATEN sahip olduğu (to_id, edge_type)
+    // çiftleriyle çakışan kaybeden satırları silinir (dedup), kalanlar taşınır.
+    const winnerOutgoing = await executor.select({ toId: edge.toId, edgeType: edge.edgeType }).from(edge).where(eq(edge.fromId, winningConceptId));
+    const winnerOutgoingKeys = new Set(winnerOutgoing.map((r) => `${r.toId}::${r.edgeType}`));
+    const loserOutgoing = await executor.select({ id: edge.id, toId: edge.toId, edgeType: edge.edgeType }).from(edge).where(eq(edge.fromId, losingConceptId));
+    const collidingOutgoingIds = loserOutgoing.filter((r) => winnerOutgoingKeys.has(`${r.toId}::${r.edgeType}`)).map((r) => r.id);
+    if (collidingOutgoingIds.length > 0) {
+      await executor.delete(edge).where(inArray(edge.id, collidingOutgoingIds));
+    }
+    await executor.update(edge).set({ fromId: winningConceptId }).where(eq(edge.fromId, losingConceptId));
+
+    // Incoming yön (to_id = losing): AYNI dedup deseni, winner'ın (from_id, edge_type) çiftlerine karşı.
+    const winnerIncoming = await executor.select({ fromId: edge.fromId, edgeType: edge.edgeType }).from(edge).where(eq(edge.toId, winningConceptId));
+    const winnerIncomingKeys = new Set(winnerIncoming.map((r) => `${r.fromId}::${r.edgeType}`));
+    const loserIncoming = await executor.select({ id: edge.id, fromId: edge.fromId, edgeType: edge.edgeType }).from(edge).where(eq(edge.toId, losingConceptId));
+    const collidingIncomingIds = loserIncoming.filter((r) => winnerIncomingKeys.has(`${r.fromId}::${r.edgeType}`)).map((r) => r.id);
+    if (collidingIncomingIds.length > 0) {
+      await executor.delete(edge).where(inArray(edge.id, collidingIncomingIds));
+    }
+    await executor.update(edge).set({ toId: winningConceptId }).where(eq(edge.toId, losingConceptId));
   }
 }
