@@ -2,8 +2,8 @@ import { randomUUID } from "node:crypto";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/db/client";
-import { block, blockVersion, concept, factNode, factNodeVersion, page, validationResult } from "@/db/schema";
-import { BlockId, ConceptId, FactNodeId, LearningObjectiveId, PageId, UserId } from "@/domain/knowledge-engine/shared/ids";
+import { block, blockVersion, concept, factNode, factNodeVersion, page, reviewRecord, validationResult } from "@/db/schema";
+import { BlockId, ConceptId, FactNodeId, LearningObjectiveId, PageId, ReviewRecordId, UserId } from "@/domain/knowledge-engine/shared/ids";
 import { isErr, isOk } from "@/domain/knowledge-engine/shared/result";
 import type { ValidationEngine, ValidationRegistry } from "@/domain/knowledge-engine/validation/types";
 import { formatEntityRef } from "../entity-ref";
@@ -15,6 +15,7 @@ import { DrizzlePageRepository } from "@/repositories/knowledge-engine/drizzle/p
 import { DrizzleEdgeRepository } from "@/repositories/knowledge-engine/drizzle/edge.repository";
 import { DrizzleLearningObjectiveRepository } from "@/repositories/knowledge-engine/drizzle/learning-objective.repository";
 import { DrizzleValidationResultRepository } from "@/repositories/knowledge-engine/drizzle/validation-result.repository";
+import { DrizzleReviewRepository } from "@/repositories/knowledge-engine/drizzle/review.repository";
 import { ConsoleLogger } from "@/lib/knowledge-engine/logger";
 import { DrizzleValidationService } from "../validation.service";
 import { createTestWiring } from "./wiring";
@@ -484,6 +485,7 @@ describe("DrizzleValidationService", () => {
   const stubEngine: ValidationEngine = {
     run: (_input, _phase, registry) => ({ kind: "pass", violations: [], notEvaluated: [], registryVersion: registry.version }),
   };
+  const reviewRepoForValidation = new DrizzleReviewRepository();
   const validationService = new DrizzleValidationService(
     stubEngine,
     stubRegistry,
@@ -493,6 +495,7 @@ describe("DrizzleValidationService", () => {
     new DrizzlePageRepository(),
     new DrizzleEdgeRepository(),
     new DrizzleLearningObjectiveRepository(),
+    reviewRepoForValidation,
     new DrizzleValidationResultRepository(),
     new ConsoleLogger({ module: "ke-validation-service-test" }),
   );
@@ -595,6 +598,7 @@ describe("DrizzleValidationService", () => {
       new DrizzlePageRepository(),
       new DrizzleEdgeRepository(),
       new DrizzleLearningObjectiveRepository(),
+      reviewRepoForValidation,
       new DrizzleValidationResultRepository(),
       new ConsoleLogger({ module: "ke-validation-service-test-capture" }),
     );
@@ -668,6 +672,7 @@ describe("DrizzleValidationService", () => {
         new DrizzlePageRepository(),
         new DrizzleEdgeRepository(),
         new DrizzleLearningObjectiveRepository(),
+        reviewRepoForValidation,
         new DrizzleValidationResultRepository(),
         new ConsoleLogger({ module: "ke-validation-service-test-runforversion" }),
       );
@@ -866,5 +871,184 @@ describe("DrizzleValidationService", () => {
       const missingEvidence = await wiring.repos.validationResultRepo.findLatestForEntityVersion(entityRef, "9.9.9");
       expect(missingEvidence).toBeNull();
     });
+  });
+});
+
+/**
+ * P2-M — EG · ED-10 / VAL-7034 GERÇEK insan-onayı kanıtı. `wiring.services.
+ * validationService`/`reviewService` GERÇEK `ValidationPipeline` +
+ * `StaticRuleLoader` registry + gerçek `ReviewRepository`yle kurulur
+ * (stub motor DEĞİL) — ED-10'un GERÇEKTEN `review_record`i okuduğunu
+ * kanıtlamak için motor sahte olamaz.
+ */
+describe("ED-10 real human-approval evidence (P2-M)", () => {
+  let dbAvailable = false;
+  const createdBlockIds: string[] = [];
+  const createdReviewRecordIds: string[] = [];
+  const createdValidationResultEntityRefs: string[] = [];
+
+  beforeEach(async () => {
+    dbAvailable = await keDbAvailable();
+  });
+
+  afterEach(async () => {
+    if (!dbAvailable) return;
+    if (createdValidationResultEntityRefs.length > 0) {
+      await db.delete(validationResult).where(inArray(validationResult.entityRef, createdValidationResultEntityRefs));
+      createdValidationResultEntityRefs.length = 0;
+    }
+    if (createdReviewRecordIds.length > 0) {
+      await db.delete(reviewRecord).where(inArray(reviewRecord.id, createdReviewRecordIds));
+      createdReviewRecordIds.length = 0;
+    }
+    if (createdBlockIds.length > 0) {
+      await db.delete(blockVersion).where(inArray(blockVersion.blockId, createdBlockIds));
+      await db.delete(block).where(inArray(block.id, createdBlockIds));
+      createdBlockIds.length = 0;
+    }
+  });
+
+  /** published Block (V1) + yayınlanmamış aday sürüm V2 (yazarı `authorId`). */
+  async function seedPublishedBlockWithCandidate(authorId: string): Promise<BlockId> {
+    const blockId = BlockId(randomUUID());
+    createdBlockIds.push(blockId);
+    await wiring.repos.blockRepo.insert({
+      id: blockId,
+      type: "definition",
+      plane: "knowledge",
+      subject: "matematik",
+      status: "approved",
+      scope: "KPSS/tr-TR",
+      latestPublishedVersion: null,
+      supportsRef: null,
+      unitOwnerId: UserId(randomUUID()),
+      domainOwnerId: UserId(randomUUID()),
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    await wiring.repos.blockRepo.insertVersion({
+      blockId,
+      version: "1.0.0",
+      body: { text: "Eski yayınlanmış içerik" },
+      createdAt: new Date(),
+      createdBy: UserId(randomUUID()),
+    });
+    const published = await wiring.services.lifecycleService.transition(
+      formatEntityRef("block", blockId),
+      "approved",
+      "published",
+      "reviewer",
+    );
+    if (!isOk(published)) throw new Error("beklenmeyen ret");
+    // V2 aday olarak eklenir — Block "published" KALIR (Content Spec §9.3).
+    await wiring.repos.blockRepo.insertVersion({
+      blockId,
+      version: "2.0.0",
+      body: { text: "Yeni aday içerik" },
+      createdAt: new Date(),
+      createdBy: UserId(authorId),
+    });
+    return blockId;
+  }
+
+  /**
+   * `DrizzleReviewService.submitOutcome`in KULLANDIĞI AYNI `ReviewRepository.
+   * append`i DOĞRUDAN çağırır. `submitOutcome`in TAM başarı yolu BU görevden
+   * BAĞIMSIZ, ÖNCEDEN VAR OLAN bir nedenle (bkz. `review.service.ts` sınıf
+   * doc'u — EX-2/EX-3/EX-5/EX-6 KOŞULSUZ, kalıcı fail-closed, P2-H.4)
+   * HİÇBİR girdi için TAMAMLANAMAZ — dört-göz testi geçse BİLE exit gate
+   * HER ZAMAN "exit_gate_not_passed" döner. Bu ED-10 ile İLGİSİZDİR (P2-M
+   * dört-göz'ü ZAYIFLATMAZ, submitOutcome'un GENEL kapısını da ONARMAZ —
+   * Section 12 "ED-10 ONLY"). Dört-göz REDDİ aşağıda AYRI bir testte GERÇEK
+   * `submitOutcome` üzerinden kanıtlanır (o kontrol exit gate'ten ÖNCE
+   * çalışır, bu yüzden GERÇEKTEN ulaşılabilir).
+   */
+  async function appendApproval(entityRef: string, version: string, reviewerId: string): Promise<void> {
+    const id = ReviewRecordId(randomUUID());
+    createdReviewRecordIds.push(id);
+    await wiring.repos.reviewRepo.append({
+      id,
+      contentRef: entityRef,
+      contentVersion: version,
+      reviewerId: UserId(reviewerId),
+      outcome: "approve",
+      violatedCodes: [],
+      ruleVersions: "test-1",
+      createdAt: new Date(),
+    });
+  }
+
+  it("ONAY ÖNCESİ: runForVersion(B,'2.0.0','update') VAL-7034 (ED-10) ihlali İÇERİR", async () => {
+    if (!dbAvailable) return skipMessage("ED-10 before approval");
+    const authorA = randomUUID();
+    const blockId = await seedPublishedBlockWithCandidate(authorA);
+    const entityRef = formatEntityRef("block", blockId);
+    createdValidationResultEntityRefs.push(entityRef);
+
+    const result = await wiring.services.validationService.runForVersion(entityRef, "2.0.0", "update");
+    expect(result.violations.some((v) => v.code === "VAL-7034")).toBe(true);
+  });
+
+  it("dört-göz GERÇEKTEN engeller: aynı yazar (authorA) kendi V2'sini onaylamaya çalışırsa GERÇEK submitOutcome REDDEDER", async () => {
+    if (!dbAvailable) return skipMessage("four-eyes real rejection");
+    const authorA = randomUUID();
+    const blockId = await seedPublishedBlockWithCandidate(authorA);
+    const entityRef = formatEntityRef("block", blockId);
+
+    const result = await wiring.services.reviewService.submitOutcome(
+      {
+        contentRef: entityRef,
+        contentVersion: "2.0.0",
+        reviewerId: UserId(authorA),
+        outcome: "approve",
+        violatedCodes: [],
+        ruleVersions: "test-1",
+      },
+      "reviewer",
+    );
+    expect(isErr(result)).toBe(true);
+    if (isErr(result)) expect(result.error).toEqual({ reason: "reviewer_is_author" });
+  });
+
+  it("FARKLI reviewer onayı GERÇEK review_record'a yazılınca, runForVersion(B,'2.0.0','update') artık VAL-7034 İÇERMEZ", async () => {
+    if (!dbAvailable) return skipMessage("ED-10 after approval");
+    const authorA = randomUUID();
+    const reviewerB = randomUUID();
+    const blockId = await seedPublishedBlockWithCandidate(authorA);
+    const entityRef = formatEntityRef("block", blockId);
+    createdValidationResultEntityRefs.push(entityRef);
+
+    await appendApproval(entityRef, "2.0.0", reviewerB);
+
+    const result = await wiring.services.validationService.runForVersion(entityRef, "2.0.0", "update");
+    expect(result.violations.some((v) => v.code === "VAL-7034")).toBe(false);
+  });
+
+  it("V1'in onayı V2'YE SIZMAZ: V1 onaylı, V2 onaysızken runForVersion(B,'2.0.0','update') HÂLÂ VAL-7034 İÇERİR", async () => {
+    if (!dbAvailable) return skipMessage("approval does not leak across versions");
+    const authorA = randomUUID();
+    const reviewerB = randomUUID();
+    const blockId = await seedPublishedBlockWithCandidate(authorA);
+    const entityRef = formatEntityRef("block", blockId);
+    createdValidationResultEntityRefs.push(entityRef);
+
+    await appendApproval(entityRef, "1.0.0", reviewerB); // yalnızca V1 onaylı, V2 DEĞİL
+
+    const result = await wiring.services.validationService.runForVersion(entityRef, "2.0.0", "update");
+    expect(result.violations.some((v) => v.code === "VAL-7034")).toBe(true);
+  });
+
+  it("MEVCUT runForPhase (güncel-durum) hâlâ pointer'ın (V1) onay kanıtını değerlendirir — P2-L'nin hedef semantiği DEĞİŞMEDİ", async () => {
+    if (!dbAvailable) return skipMessage("runForPhase current-state approval");
+    const authorA = randomUUID();
+    const reviewerB = randomUUID();
+    const blockId = await seedPublishedBlockWithCandidate(authorA);
+    const entityRef = formatEntityRef("block", blockId);
+    createdValidationResultEntityRefs.push(entityRef);
+
+    await appendApproval(entityRef, "1.0.0", reviewerB); // V1 (pointer) onaylı, V2 aday onaysız
+
+    const result = await wiring.services.validationService.runForPhase(entityRef, "update");
+    expect(result.violations.some((v) => v.code === "VAL-7034")).toBe(false);
   });
 });

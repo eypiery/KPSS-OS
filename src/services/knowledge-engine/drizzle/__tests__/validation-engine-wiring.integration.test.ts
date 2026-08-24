@@ -57,6 +57,7 @@ describe("DrizzleValidationService — gerçek ValidationPipeline + RuleRegistry
   });
 
   const learningObjectiveRepo = new DrizzleLearningObjectiveRepository();
+  const reviewRepo = new DrizzleReviewRepository();
   const validationService = new DrizzleValidationService(
     engine,
     registry,
@@ -66,11 +67,12 @@ describe("DrizzleValidationService — gerçek ValidationPipeline + RuleRegistry
     new DrizzlePageRepository(),
     new DrizzleEdgeRepository(),
     learningObjectiveRepo,
+    reviewRepo,
     new DrizzleValidationResultRepository(),
     logger,
   );
   const reviewService = new DrizzleReviewService(
-    new DrizzleReviewRepository(),
+    reviewRepo,
     new DrizzleBlockRepository(),
     validationService,
     registry,
