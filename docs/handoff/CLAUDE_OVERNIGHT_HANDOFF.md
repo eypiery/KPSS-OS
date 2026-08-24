@@ -2,18 +2,18 @@
 
 ## Timestamp
 
-2026-08-24 (updated after P2-D.1 — pre-production authorship/authority closure, immediately
-following P2-D — Review Authorship + Four-Eyes Foundation, both after the overnight V1/V2
-session below)
+2026-08-24 (updated after P2-D.2 — migration 0035 applied to PRODUCTION, immediately following
+P2-D.1 — pre-production authorship/authority closure, immediately following P2-D — Review
+Authorship + Four-Eyes Foundation, all after the overnight V1/V2 session below)
 
 ## Current HEAD
 
-6947912 — docs(security): record P2-D.1 pre-production boundary closure
+c6752ce — docs(backend): record production migration 0035
 
 This is the SOLE authoritative HEAD line in this file. `8b2713e` (below, under "Completed
-Tonight") is a historical checkpoint from the overnight session, superseded by seven P2-D/P2-D.1
-commits on top of it — do not treat it as current. `0c7b591` (P2-D's own final commit) is also
-superseded — do not treat it as current either.
+Tonight") is a historical checkpoint from the overnight session, superseded by nine P2-D/P2-D.1/
+P2-D.2 commits on top of it — do not treat it as current. `0c7b591` and `6947912` (P2-D's and
+P2-D.1's own final commits) are also superseded — do not treat either as current.
 
 P2-D commits (in order): `47e1558` (feat — schema/migration/domain/repository/service/action),
 `85dff93` (test — authorship + four-eyes integration coverage), `0c7b591` (docs — security
@@ -21,8 +21,14 @@ invariants closure), `346ee64` (docs — this handoff, first update).
 
 P2-D.1 commits (in order, on top of P2-D): `4a5a23c` (fix — null-author create-path guard +
 Blocks requireKeRole migration), `14b3501` (test — coverage for both fixes), `6947912`
-(docs — security invariants closure). This handoff's own update to `6947912` is not yet a
+(docs — security invariants closure), `2a88b4a` (docs — this handoff, second update).
+
+P2-D.2 commits (in order, on top of P2-D.1): `c6752ce` (docs — production migration 0035
+applied + fingerprint verification). This handoff's own update to `c6752ce` is not yet a
 commit hash reference to itself (see next commit after this file is saved).
+
+**Migration 0035 is now applied to BOTH TEST and PRODUCTION.** It is globally immutable —
+never edit it again. Any future schema change starts at `0036_*`.
 
 ## Git Status
 
@@ -121,6 +127,31 @@ change (byte-inspected read-only, confirmed still a single nullable-column ADD).
   **STILL PENDING** — do not apply without explicit user instruction.
 - **commits:** `4a5a23c` (fix), `14b3501` (test), `6947912` (docs).
 
+### P2-D.2 — Migration 0035 applied to PRODUCTION (immediately after P2-D.1, explicit user go-ahead)
+
+User explicitly authorized exactly one production write: applying migration 0035. No other
+production mutation was in scope or performed.
+
+- **production target verification:** `list_projects` (not env-alias trust) — confirmed
+  `kqovzwfxnwrjhzqddpoc` ("kpss-os", created 2026-07-05) as production, distinct from
+  `phdjqdsylbouexulzbjj` ("kpss-os-test", created 2026-08-20).
+- **pre-flight (read-only):** migration history through 0034 only (0035 absent, as expected).
+  `block_version`: 4 columns, no `created_by`, 0 rows. Fingerprint captured: `profiles`=1,
+  `auth.users`=1, `block`=0, `rfc`=0, `validation_rule`=91, table owner=`postgres`. Migration
+  file bytes re-read immediately before apply — unchanged, still the single statement.
+- **apply:** `apply_migration`, exactly once, the file's exact statement, no manual extra ALTER.
+- **post-apply verification (read-only):** migration history now 0034+0035. `block_version.
+  created_by`: `uuid`, `nullable=YES`, `default=NONE`, FK=NONE (0 constraint rows). Column
+  count 4→5 (only the expected column added). Fingerprint re-measured, **identical**:
+  `profiles`=1, `auth.users`=1, `block`=0, `rfc`=0, `validation_rule`=91, owner=`postgres`.
+  `block_version` row count: 0 before → 0 after (table was empty in production both before and
+  after — the "historical rows stay NULL" invariant had no real rows to test against here, but
+  was already proven on real data in TEST during P2-D's Outcome C). Zero production test users,
+  zero bootstrap, zero role/owner mutation.
+- **migration 0035 is now globally applied + immutable** (TEST and production both). Never
+  edit it again — any future schema change starts at `0036_*`.
+- **commit:** `c6752ce` (docs — this checkpoint + handoff).
+
 ### V1 — KE merge re-audit (doc-only)
 
 Re-verified (from actual code/spec, not from the prior report) `ConceptLifecycleService.merge` and
@@ -194,7 +225,8 @@ comment on why it must be sequential/ascending for streak-chain correctness).
 
 ## Current In-Progress Work
 
-NONE. Fully committed, fully validated as of `6947912`.
+NONE. Fully committed, fully validated as of `c6752ce`. Migration 0035 fully applied
+(TEST + production).
 
 ## Validation Baseline (re-run after P2-D.1, as a checkpoint — supersedes the rows below)
 
@@ -217,22 +249,28 @@ tests. Overnight session — unit 533/533, integration 50 files/345 tests. All 0
   disposable rows = 0, canonical `validation_rule` = 91 (unchanged), `auth.users`/`profiles`
   disposable rows = 0
 - leftovers = 0
-- migrations applied to TEST = through **0035** (`block_version_author`) — NOT yet applied to
-  production. P2-D.1 re-inspected 0035's bytes read-only and confirmed no schema change was
-  needed to close either of its two findings (both were code-layer, not schema-layer).
+- migrations applied to TEST = through **0035** (`block_version_author`) — matches production
+  as of P2-D.2 (below).
 
 ## Production State
 
-writes this task (P2-D.1) = ZERO (only the TEST project, `phdjqdsylbouexulzbjj`, was touched —
-no production tool call was made at all, not even read-only)
+**Migration 0035 is now APPLIED to production** (P2-D.2, explicit user go-ahead). Production
+project: `kqovzwfxnwrjhzqddpoc` ("kpss-os"), confirmed via `list_projects` (not env-alias
+trust), distinct from TEST (`phdjqdsylbouexulzbjj`, "kpss-os-test").
 
-production migration required = YES — **0035 is PENDING**, code-complete and TEST-validated
-(now twice — P2-D and P2-D.1), waiting on explicit user instruction to apply. Do not apply it
-autonomously.
-
-pending migration = `0035_block_version_author.sql` (adds nullable `block_version.created_by`,
-no FK, no data migration needed — 0 pre-existing rows affected in TEST; production row count
-not yet checked since production was never queried by either P2-D or P2-D.1)
+- writes this task (P2-D.2) = exactly one authorized schema mutation (migration 0035), zero
+  other writes — no test users, no bootstrap, no role/owner change, no data mutation.
+- pre-flight: migration history through 0034 only; `block_version` 4 columns (no `created_by`),
+  0 rows; fingerprint `profiles`=1, `auth.users`=1, `block`=0, `rfc`=0, `validation_rule`=91,
+  owner=`postgres`.
+- post-apply: migration history 0034+0035; `block_version.created_by` = `uuid`, nullable=YES,
+  default=NONE, FK=NONE; column count 4→5; fingerprint re-measured **identical** to pre-flight;
+  `block_version` row count 0→0 (table was empty in production both before and after).
+- migrations applied to production = through **0035**, matching TEST exactly.
+- **0035 is now globally applied + immutable on both TEST and production.** Never edit it.
+  Any future schema change starts at `0036_*`.
+- prior pending-migration state (P2-D/P2-D.1, now historical): 0035 was TEST-only,
+  code-complete, awaiting go-ahead — that gap is now closed.
 
 ## Deferred — Future Subsystem
 
@@ -366,7 +404,7 @@ not technical ones — do not implement without the user picking.
 | KE concept merge | [DEFERRED-DESIGN] — packet 1 above |
 | KE learning_objective validation/repository | [DEFERRED-FUTURE] |
 | KE fact_node/learning_objective lifecycle status | [NOT-A-GAP] — spec doesn't model it |
-| KE review reviewer_is_author (per-version authorship + four-eyes) | [COMPLETE] — P2-D (`47e1558`+`85dff93`+`0c7b591`) + P2-D.1 pre-production closure (`4a5a23c`+`14b3501`+`6947912`); production migration 0035 PENDING |
+| KE review reviewer_is_author (per-version authorship + four-eyes) | [COMPLETE] — P2-D (`47e1558`+`85dff93`+`0c7b591`) + P2-D.1 (`4a5a23c`+`14b3501`+`6947912`) + P2-D.2 (`c6752ce`); migration 0035 APPLIED to both TEST and production |
 | KE transferOwnership | [DEFERRED-DESIGN] — durable out-of-scope, not a live decision |
 | KE AI grounding/derivation/duplicate-checker | [DEFERRED-FUTURE] |
 | cron.ts stepMastery dirty-topic filtering | [NOT-A-GAP] — already optimized (P1-G), confirmed tonight |
@@ -381,45 +419,41 @@ not technical ones — do not implement without the user picking.
 
 ## Next Highest-Priority Backend Gap
 
-**Production application of migration 0035** is the single concrete, ready-to-go item —
-code-complete, TEST-validated, blocked only on explicit user go-ahead (not a technical or
-design gap). Beyond that: after the overnight sweeps (V1/V2, unchanged conclusions) plus P2-D
-closing Decision Packet 2, no Category A (safe, spec-defined, no-decision-needed) backend work
-remains. The only open item needing a real product/design decision is Decision Packet 1
-(Concept Merge) — explicitly deferred again this task by user instruction.
+**None ready-to-go.** Migration 0035 is now fully applied (TEST and production, P2-D.2) — that
+item is CLOSED, not just code-complete. After the overnight sweeps (V1/V2, unchanged
+conclusions) plus P2-D closing Decision Packet 2, no Category A (safe, spec-defined,
+no-decision-needed) backend work remains. The only open item needing a real product/design
+decision is **Decision Packet 1 (Concept Merge)** — explicitly deferred again through P2-D,
+P2-D.1, and P2-D.2 by explicit user instruction each time ("DO NOT start Concept Merge in this
+task").
 
-This still satisfies stop condition B: "repo genelinde güvenli teknik backend işi gerçekten
-kalmadı" — modulo the pending production migration, which requires a human go-ahead, not
-technical work.
+This satisfies stop condition B: "repo genelinde güvenli teknik backend işi gerçekten kalmadı."
+Unlike the prior checkpoint, there is no longer a pending-production-migration modifier — that
+gap is closed.
 
 ## Exact Next Action
 
 1. Read this file in full, including Decision Packet 1 (Packet 2 is resolved, kept for record).
-2. Run `git log --oneline -10` and confirm HEAD is `6947912` (or later, if the user or another
+2. Run `git log --oneline -12` and confirm HEAD is `c6752ce` (or later, if the user or another
    session did something since).
-3. If the user gives explicit go-ahead: apply migration 0035 to production (Supabase MCP
-   `apply_migration` against the production project only, read-only-verify after, zero other
-   production writes), then report the result.
-4. If the user is present for further work: present Decision Packet 1 (Concept Merge), get a
-   choice, then implement exactly that.
-5. If this is another autonomous continuation with no new direction: re-run the repo-wide
+3. If the user is present for further work: present Decision Packet 1 (Concept Merge), get a
+   choice, then implement exactly that. Do NOT start Concept Merge without an explicit choice.
+4. If this is another autonomous continuation with no new direction: re-run the repo-wide
    TODO/FIXME/stub/placeholder grep first (in case new code landed) before trusting "no Category A
-   work remains" — this file is a point-in-time snapshot, not a live guarantee. Do NOT apply the
-   pending production migration autonomously even in autonomous mode — that stop condition is
-   independent of the overnight-mode stop conditions and was set explicitly per-task. If the
-   grep is still empty, do not re-scan the same files again; wait for a decision on Packet 1, or
-   ask what new direction to take. Do not manufacture busywork (renames, formatting, comment
-   cleanup, speculative abstractions) to keep appearing productive.
+   work remains" — this file is a point-in-time snapshot, not a live guarantee. If the grep is
+   still empty, do not re-scan the same files again; wait for a decision on Packet 1, or ask what
+   new direction to take. Do not manufacture busywork (renames, formatting, comment cleanup,
+   speculative abstractions) to keep appearing productive.
 
 ## Do Not Touch
 
-- production migration 0035 apply (code-complete, TEST-validated, PENDING explicit user
-  go-ahead — do not apply autonomously under any mode)
-- production writes otherwise (writes forbidden without explicit instruction; zero occurred)
+- production writes without explicit instruction (writes forbidden by default; the one
+  authorized write this session — migration 0035 — is complete, not a standing permission for
+  any future write)
 - Git remote/push (no remote exists — do not `git remote add`)
 - frontend (`src/app/**` page/UI work, `src/components/**` styling/nav, CSS)
-- applied migrations 0000–0035 (byte-immutable — 0035 is now applied to TEST, so it's frozen
-  the same as 0000–0034; corrections only via a new forward migration, never an edit)
+- applied migrations 0000–0035 (byte-immutable on BOTH TEST and production now — corrections
+  only via a new forward migration starting at `0036_*`, never an edit)
 - unrelated WIP listed under Git Status above
 - secrets (never print/cat/dump `.env*` contents)
 - Concept Merge (`ConceptLifecycleService.merge`) — explicitly deferred again this task, do not
@@ -433,16 +467,15 @@ technical work.
 Continue KPSS-OS backend work from docs/handoff/CLAUDE_OVERNIGHT_HANDOFF.md.
 Read that file in full first, including Decision Packet 1 (Concept Merge — still
 open; Packet 2 was resolved by P2-D, kept for historical record only). HEAD should
-be 6947912 (verify with git log). P2-D (per-version block authorship + real
-four-eyes review check) plus P2-D.1 (pre-production null-author guard + Blocks
-requireKeRole migration) are both code-complete and TEST-validated, but migration
-0035 is still PENDING production application — do not apply it without explicit
-user go-ahead. A full repo-wide sweep (KE + application/actions/repositories outside KE)
-found zero remaining Category-A backend gaps as of this handoff — everything left
-either needs a product/design decision (Packet 1) or is intentionally deferred to a
-future subsystem. Do not re-implement anything already committed. Do not touch
-production without explicit instruction. Do not add a git remote. If the user
-hasn't given new direction, present Decision Packet 1 and ask whether to resolve it
-or apply the pending 0035 migration, rather than guessing or re-scanning files that
-were already read previously.
+be c6752ce (verify with git log). P2-D, P2-D.1, and P2-D.2 are all COMPLETE:
+per-version block authorship + real four-eyes review check is code-complete,
+TEST-validated, and migration 0035 is now APPLIED to both TEST and production
+(immutable — any future schema change starts at 0036_*). A full repo-wide sweep
+(KE + application/actions/repositories outside KE) found zero remaining Category-A
+backend gaps as of this handoff — the only open item is Decision Packet 1 (Concept
+Merge), which needs an explicit product decision before any implementation starts.
+Do not re-implement anything already committed. Do not touch production without
+explicit instruction. Do not add a git remote. If the user hasn't given new
+direction, present Decision Packet 1 and ask which option to pursue, rather than
+guessing or re-scanning files that were already read previously.
 ```
