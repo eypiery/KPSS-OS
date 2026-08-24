@@ -1,10 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { BlockId, ReviewRecordId } from "@/domain/knowledge-engine/shared/ids";
 import type { ReviewOutcome } from "@/domain/knowledge-engine/shared/enums";
-import type { ReviewRecord } from "@/domain/knowledge-engine/shared/entities";
+import type { ReviewRecord, SemanticVersion } from "@/domain/knowledge-engine/shared/entities";
 import type { Role } from "@/domain/knowledge-engine/shared/roles";
 import { err, ok, type Result } from "@/domain/knowledge-engine/shared/result";
-import type { ValidationRegistry } from "@/domain/knowledge-engine/validation/types";
+import type { ValidationPhase, ValidationRegistry } from "@/domain/knowledge-engine/validation/types";
+import type { ValidationRunResult } from "@/domain/knowledge-engine/shared/validation-report";
 import {
   EXIT_CRITERIA,
   type EntryCriterionCode,
@@ -97,6 +98,21 @@ const EDITORIAL_DOD_LEVEL = "L7_EDITORIAL";
  * hiç yazılamıyordu). Çözüm `submitOutcome`in doc'unda ayrıntılı: insan
  * kararı (dört-göz sonrası) KOŞULSUZ kaydedilir; genel yayın uygunluğu
  * ayrı, HALEN var olan `assertExit` çağrısıyla SORULUR.
+ *
+ * P2-N — İKİ değişiklik: (1) EX-5 artık ED-10 (EX-4) ile AYNI gerçek
+ * `review_record` kanıtından hesaplanır — kalıcı sabit `false` DEĞİL
+ * (P2-M.2 audit: Content Spec §17.3'ün EX-5'i ile Editorial §12'nin ED-10'u
+ * FARKLI kaynak belgelerdir ama AYNI onay olayıyla karşılanır — iki ayrı
+ * onay İCAT EDİLMEDİ). (2) `assertExitForVersion` eklendi — `assertExit`in
+ * mevcut-durum/pointer-tabanlı hedeflemesi (P2-M.2 audit'te kanıtlanan
+ * "Blocker A") KORUNDU, DEĞİŞTİRİLMEDİ; sürüm-hedefli değerlendirme AYRI,
+ * yeni bir metotla sunulur (P2-L'nin `runForVersion` ile AYNI "ayrı, adı
+ * farklı metot" gerekçesi). Genel yayın uygunluğu HÂLÂ EX-2/3/6 nedeniyle
+ * fail-closed kalır (Governance §17/§18: bu üç kritere karşılık gelen
+ * Acceptance Criteria/DoD/AI-traceability alt sistemleri bu sprintte hiç
+ * yok) — Release Manager + Board onayı gerektiren gerçek YAYIN yetkisi
+ * (Governance §17.1) bu görevin KAPSAMI DIŞINDADIR; bu sınıf yalnızca
+ * DEĞERLENDİRME yapar, hiçbir yayın/onay eylemi GERÇEKLEŞTİRMEZ.
  */
 export class DrizzleReviewService implements ReviewService {
   constructor(
@@ -133,57 +149,94 @@ export class DrizzleReviewService implements ReviewService {
   }
 
   /**
-   * EX-2/3/5/6: Acceptance Criteria/DoD/bağımsız insan reviewer onay
-   * KAYDI/AI traceability teyit KAYDI — hiçbirinin bu sprintte bir alt
-   * sistemi/veri kaynağı yok; fail-closed kalır (EX-3'ün P2-H.4 denetimi:
-   * Content Spec §16.2'nin D-1..8 maddeleri ya zaten AYRI izlenen exit
-   * kriterlerine — EX-1/EX-2/EX-5 — indirgeniyor, ya ayrı, bu kapıyla
-   * korele edilemeyen bir mekanizmaya — `content_health_metric` — ait, ya
-   * da bu kapının KENDİSİNİN SONUCUNA dair olduğundan döngüsel; hiçbiri
-   * gerçekten YENİ bir denetim sunmuyor).
+   * P2-N — `assertExit`/`assertExitForVersion`in PAYLAŞTIĞI, EX-1/EX-4/EX-7'yi
+   * BİR `ValidationRunResult`tan hesaplayan saf yardımcı. `assertExit`in
+   * ÖNCEKİ (P2-H.4) mantığıyla BİREBİR aynıdır — yalnızca iki çağıran
+   * arasında TEKRARLANMAMASI için çıkarılmıştır, davranış değişmedi.
+   */
+  private validationDerivedFailures(result: ValidationRunResult): ReadonlySet<ExitCriterionCode> {
+    const failed = new Set<ExitCriterionCode>();
+
+    const hasMandatoryViolation = result.violations.some((v) => v.category === "mandatory");
+    if (hasMandatoryViolation || result.notEvaluated.length > 0) {
+      failed.add("EX-1");
+    }
+
+    const hasContentConsistencyViolation = result.violations.some((v) => {
+      const descriptor = this.validationRegistry.resolve(v.code);
+      return descriptor !== undefined && CONTENT_CONSISTENCY_SOURCE_CODES.has(descriptor.sourceCode);
+    });
+    const hasBlockedContentConsistencyLevel = result.notEvaluated.some((n) => CONTENT_CONSISTENCY_LEVELS.has(n.level));
+    if (hasContentConsistencyViolation || hasBlockedContentConsistencyLevel) {
+      failed.add("EX-7");
+    }
+
+    const hasEditorialDodViolation = result.violations.some((v) => {
+      const descriptor = this.validationRegistry.resolve(v.code);
+      return descriptor !== undefined && EDITORIAL_DOD_SOURCE_CODES.has(descriptor.sourceCode);
+    });
+    const isEditorialDodBlocked = result.notEvaluated.some((n) => n.level === EDITORIAL_DOD_LEVEL);
+    if (hasEditorialDodViolation || isEditorialDodBlocked) {
+      failed.add("EX-4");
+    }
+
+    return failed;
+  }
+
+  /**
+   * P2-N — EX-5 ("Bağımsız insan reviewer onayı alındı", Content Spec
+   * §17.3) için ED-10 (EX-4) ile AYNI kanıt kaynağını (`review_record`, TAM
+   * `contentRef`+`contentVersion` eşleşmesi, `outcome="approve"`) okur
+   * (P2-M.2 audit: kaynakları farklı — Content Spec §17.3 vs Editorial
+   * §12 — ama TEK bir onay olayı HER İKİSİNİ de karşılar; iki AYRI onay
+   * İCAT EDİLMEZ). Herhangi bir hata (geçersiz ref, DB) fail-closed'a
+   * (`false`) düşer, asla çağırana SIZMAZ.
+   */
+  private async hasApprovalRecord(contentRef: string, version: SemanticVersion): Promise<boolean> {
+    const records = await this.reviewRepo.listForContent(contentRef);
+    return records.some((r) => r.contentVersion === version && r.outcome === "approve");
+  }
+
+  /** `assertExit`in mevcut-durum EX-5'i: `assertExit`in KENDİSİNİN her zaman hedeflediği aynı `block.latest_published_version`. Yalnızca Block için anlamlıdır. */
+  private async hasCurrentStateApproval(contentRef: string): Promise<boolean> {
+    try {
+      const parsed = parseEntityRef(contentRef);
+      if (parsed.table !== "block") return false;
+      const block = await this.blockRepo.findById(BlockId(parsed.id));
+      if (block === null || block.latestPublishedVersion === null) return false;
+      return await this.hasApprovalRecord(contentRef, block.latestPublishedVersion);
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * EX-2/3/6: Acceptance Criteria/DoD/AI traceability teyit KAYDI —
+   * hiçbirinin bu sprintte bir alt sistemi/veri kaynağı yok; fail-closed
+   * kalır (EX-3'ün P2-H.4 denetimi: Content Spec §16.2'nin D-1..8 maddeleri
+   * ya zaten AYRI izlenen exit kriterlerine — EX-1/EX-2/EX-5 — indirgeniyor,
+   * ya ayrı, bu kapıyla korele edilemeyen bir mekanizmaya —
+   * `content_health_metric` — ait, ya da bu kapının KENDİSİNİN SONUCUNA
+   * dair olduğundan döngüsel; hiçbiri gerçekten YENİ bir denetim sunmuyor).
    *
    * EX-1/EX-4/EX-7: gerçek `ValidationService.runForPhase("review")`
    * ÇAĞRILIR. Sonuç üretilirse Mandatory ihlal/kısa-devre YOKSA geçilmiş
    * sayılır; çağrı throw ederse (ör. IMPLEMENTATION BLOCKED — gerçek
    * editoryal metin/AI içeriği veya `persist()`in Sprint 2 boşluğu)
    * doğrulanamadığı için fail-closed kalır — asla sessizce PASS SAYILMAZ.
-   * EX-4 (P2-H.4), EX-7 ile BİREBİR aynı desenle `EG · ED-1`..`ED-10`
-   * (hepsi `L7_EDITORIAL` + mandatory, `eg-rules.ts`) ihlallerinden/
-   * kısa-devresinden hesaplanır — `ED-10` (insan editoryal reviewer onayı)
-   * kalıcı olarak `false` döndüğünden EX-4 bugün pratikte HER ZAMAN
-   * başarısız kalır, ama artık GERÇEK kanıttan, sabit bir tohum değerinden
-   * DEĞİL.
+   *
+   * P2-N — EX-5 ARTIK gerçek `review_record` kanıtından hesaplanır (bkz.
+   * `hasCurrentStateApproval` doc'u) — kalıcı sabit `false` DEĞİL. Bu,
+   * `assertExit`in HEDEFLEME davranışını (mevcut-durum/pointer-tabanlı)
+   * DEĞİŞTİRMEZ — yalnızca EX-5'in ED-10 (P2-M) ile AYNI şekilde artık
+   * GERÇEK kanıttan hesaplandığı anlamına gelir.
    */
   async assertExit(contentRef: string): Promise<ExitGateResult> {
-    const failedCriteria = new Set<ExitCriterionCode>(["EX-2", "EX-3", "EX-5", "EX-6"]);
+    const failedCriteria = new Set<ExitCriterionCode>(["EX-2", "EX-3", "EX-6"]);
 
     try {
       const result = await this.validationService.runForPhase(contentRef, "review");
-
-      const hasMandatoryViolation = result.violations.some((v) => v.category === "mandatory");
-      if (hasMandatoryViolation || result.notEvaluated.length > 0) {
-        failedCriteria.add("EX-1");
-      }
-
-      const hasContentConsistencyViolation = result.violations.some((v) => {
-        const descriptor = this.validationRegistry.resolve(v.code);
-        return descriptor !== undefined && CONTENT_CONSISTENCY_SOURCE_CODES.has(descriptor.sourceCode);
-      });
-      const hasBlockedContentConsistencyLevel = result.notEvaluated.some((n) =>
-        CONTENT_CONSISTENCY_LEVELS.has(n.level),
-      );
-      if (hasContentConsistencyViolation || hasBlockedContentConsistencyLevel) {
-        failedCriteria.add("EX-7");
-      }
-
-      const hasEditorialDodViolation = result.violations.some((v) => {
-        const descriptor = this.validationRegistry.resolve(v.code);
-        return descriptor !== undefined && EDITORIAL_DOD_SOURCE_CODES.has(descriptor.sourceCode);
-      });
-      const isEditorialDodBlocked = result.notEvaluated.some((n) => n.level === EDITORIAL_DOD_LEVEL);
-      if (hasEditorialDodViolation || isEditorialDodBlocked) {
-        failedCriteria.add("EX-4");
-      }
+      for (const code of this.validationDerivedFailures(result)) failedCriteria.add(code);
     } catch (error) {
       this.logger.warn("exit gate: validation sonucu üretilemedi (IMPLEMENTATION BLOCKED olabilir) — EX-1/EX-4/EX-7 doğrulanamadı", {
         contentRef,
@@ -192,6 +245,53 @@ export class DrizzleReviewService implements ReviewService {
       failedCriteria.add("EX-1");
       failedCriteria.add("EX-4");
       failedCriteria.add("EX-7");
+    }
+
+    if (!(await this.hasCurrentStateApproval(contentRef))) {
+      failedCriteria.add("EX-5");
+    }
+
+    const orderedFailures = EXIT_CRITERIA.map((c) => c.code).filter((code) => failedCriteria.has(code));
+    return { passed: orderedFailures.length === 0, failedCriteria: orderedFailures };
+  }
+
+  /**
+   * P2-N — bkz. arayüz doc'u (`ReviewService.assertExitForVersion`).
+   * `assertExit`in AYNI EX-1/EX-4/EX-7/EX-2/3/6 mantığını kullanır — TEK
+   * fark: `ValidationService.runForVersion(contentRef, contentVersion,
+   * phase)` çağrılır (TAM talep edilen sürümü hedefler, pointer'a HİÇ
+   * bakmaz — P2-L) ve EX-5 kanıtı `contentVersion`e TAM eşleşen
+   * `review_record`den okunur (pointer'ın işaret ettiği sürüme DEĞİL).
+   */
+  async assertExitForVersion(contentRef: string, contentVersion: SemanticVersion, phase: ValidationPhase): Promise<ExitGateResult> {
+    const failedCriteria = new Set<ExitCriterionCode>(["EX-2", "EX-3", "EX-6"]);
+
+    try {
+      const result = await this.validationService.runForVersion(contentRef, contentVersion, phase);
+      for (const code of this.validationDerivedFailures(result)) failedCriteria.add(code);
+    } catch (error) {
+      this.logger.warn(
+        "sürüm-hedefli exit gate: validation sonucu üretilemedi (IMPLEMENTATION BLOCKED olabilir) — EX-1/EX-4/EX-7 doğrulanamadı",
+        {
+          contentRef,
+          contentVersion,
+          phase,
+          error: error instanceof Error ? error.message : String(error),
+        },
+      );
+      failedCriteria.add("EX-1");
+      failedCriteria.add("EX-4");
+      failedCriteria.add("EX-7");
+    }
+
+    let hasApproval: boolean;
+    try {
+      hasApproval = await this.hasApprovalRecord(contentRef, contentVersion);
+    } catch {
+      hasApproval = false;
+    }
+    if (!hasApproval) {
+      failedCriteria.add("EX-5");
     }
 
     const orderedFailures = EXIT_CRITERIA.map((c) => c.code).filter((code) => failedCriteria.has(code));

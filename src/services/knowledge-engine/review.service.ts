@@ -1,7 +1,8 @@
 import type { ReviewOutcome } from "@/domain/knowledge-engine/shared/enums";
-import type { ReviewRecord } from "@/domain/knowledge-engine/shared/entities";
+import type { ReviewRecord, SemanticVersion } from "@/domain/knowledge-engine/shared/entities";
 import type { Role } from "@/domain/knowledge-engine/shared/roles";
 import type { Result } from "@/domain/knowledge-engine/shared/result";
+import type { ValidationPhase } from "@/domain/knowledge-engine/validation/types";
 
 /**
  * `ReviewService` — Technical Architecture §10.
@@ -58,6 +59,19 @@ export interface ReviewService {
   /** `EN-7` dâhil — AI başarısızlık sinyalleri review kuyruğuna HİÇ girmez (hard gate) */
   assertEntry(contentRef: string): Promise<EntryGateResult>;
   assertExit(contentRef: string): Promise<ExitGateResult>;
+  /**
+   * P2-N — `assertExit`in sürüm-hedefli KARDEŞİ (P2-L'nin `runForVersion`
+   * deseniyle AYNI: AYRI, adı farklı bir metot; `assertExit`in imzası/
+   * mevcut-durum hedefleme davranışı DEĞİŞMEDİ). `assertExit` HER ZAMAN
+   * `block.latest_published_version`in (veya hiç yayınlanmamışsa `null`in)
+   * işaret ettiği içeriği değerlendirir — bu, bir Block'un İLK incelemesi
+   * (henüz hiç yayınlanmamış) veya yayın SONRASI bir aday sürümü için
+   * YANLIŞ hedefi kontrol eder. `phase` KASITLI OLARAK zorunlu, çıkarılmış
+   * DEĞİL (P2-L V3 gerekçesiyle AYNI): ilk-yayın adayı için "review",
+   * yayın-sonrası güncelleme adayı için "update" (Architecture §8.7) —
+   * çağıran BUNU bilir, `Block.status`tan SESSİZCE çıkarım YAPILMAZ.
+   */
+  assertExitForVersion(contentRef: string, contentVersion: SemanticVersion, phase: ValidationPhase): Promise<ExitGateResult>;
   /** Dört-göz ilkesi: yazar kendi içeriğinin tek reviewer'ı olamaz (Content Spec §17.3; Review §6.1) */
   submitOutcome(input: SubmitReviewOutcomeInput, actingAs: Role): Promise<Result<ReviewRecord, InvalidReviewSubmission>>;
   /** Rework, `draft`'a dönüştür; yeni bir durum DEĞİLDİR (Review §5.2) */
