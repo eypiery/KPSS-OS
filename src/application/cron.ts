@@ -151,14 +151,28 @@ async function stepCarryOver(tx: CronTx, ownerId: string, closingDate: string): 
       and(eq(tasks.programDayId, day.id), eq(tasks.userId, ownerId), eq(tasks.status, "bekliyor")),
     );
 
+  // P4-PERF-A: eskiden `soru_cozumu` tipli her pending task için AYRI bir
+  // `sum(question_count)` sorgusu çalışıyordu (N+1). Artık ilgili task
+  // id'lerinin tamamı için TEK, `group by task_id` sorgusu — sonuç bir
+  // Map'e toplanıp döngü içinde saf bellek okuması olarak kullanılır.
+  const soruCozumuTaskIds = pending
+    .filter((task) => task.type === "soru_cozumu" && task.targetQuestions !== null)
+    .map((task) => task.id);
+  const completedByTaskId = new Map<string, number>();
+  if (soruCozumuTaskIds.length > 0) {
+    const sums = await tx.execute<{ task_id: string; sum: number }>(sql`
+      select task_id, coalesce(sum(question_count), 0)::int as sum
+      from study_sessions
+      where task_id = any(${soruCozumuTaskIds}) and user_id = ${ownerId}
+      group by task_id
+    `);
+    for (const row of sums) completedByTaskId.set(row.task_id, row.sum);
+  }
+
+  const carriedTaskIds: string[] = [];
+  const carriedInserts: (typeof tasks.$inferInsert)[] = [];
   for (const task of pending) {
-    let completedQuestions = 0;
-    if (task.type === "soru_cozumu" && task.targetQuestions !== null) {
-      const [{ sum }] = await tx.execute<{ sum: number }>(
-        sql`select coalesce(sum(question_count), 0)::int as sum from study_sessions where task_id = ${task.id} and user_id = ${ownerId}`,
-      );
-      completedQuestions = sum;
-    }
+    const completedQuestions = completedByTaskId.get(task.id) ?? 0;
 
     const decision = decideTaskCarry({
       status: task.status as TaskStatus,
@@ -170,7 +184,8 @@ async function stepCarryOver(tx: CronTx, ownerId: string, closingDate: string): 
 
     if (decision.action !== "carry") continue;
 
-    await tx.insert(tasks).values({
+    carriedTaskIds.push(task.id);
+    carriedInserts.push({
       userId: ownerId,
       programDayId: nextDay.id,
       subjectId: task.subjectId,
@@ -183,7 +198,14 @@ async function stepCarryOver(tx: CronTx, ownerId: string, closingDate: string): 
       carryCount: task.carryCount + 1,
       sortOrder: task.sortOrder,
     });
-    await tx.update(tasks).set({ status: "devredildi" }).where(eq(tasks.id, task.id));
+  }
+
+  // P4-PERF-A: N ayrı INSERT+UPDATE çifti yerine tek toplu INSERT + tek
+  // `inArray` UPDATE (program.ts'teki aynı devredilmiş-görev-taşıma
+  // deseniyle tutarlı).
+  if (carriedInserts.length > 0) {
+    await tx.insert(tasks).values(carriedInserts);
+    await tx.update(tasks).set({ status: "devredildi" }).where(inArray(tasks.id, carriedTaskIds));
   }
 }
 
@@ -700,34 +722,44 @@ async function stepInsights(
     .where(and(eq(insights.userId, ownerId), eq(insights.status, "aktif")));
   const triggeredDedupeKeys = new Set(signals.map((s) => s.dedupeKey));
 
+  // P4-PERF-A: N ayrı koşullu UPDATE yerine, önce çözülecek id'ler biriktirilir,
+  // sonra TEK `inArray` UPDATE ile yazılır.
+  const idsToResolve: string[] = [];
   for (const active of activeInsights) {
     // R9 istisnası (yukarıdaki dosya başı notu) — R1 yalnızca bu gece
     // gerçekten değerlendirilen (dirty) bir konuya aitse reconcile'a tabi.
     if (active.ruleKey === "R1" && active.topicId && !evaluatedTopicIds.has(active.topicId)) continue;
 
     if (!triggeredDedupeKeys.has(active.dedupeKey)) {
-      await tx.update(insights).set({ status: "cozuldu" }).where(eq(insights.id, active.id));
+      idsToResolve.push(active.id);
     }
+  }
+  if (idsToResolve.length > 0) {
+    await tx.update(insights).set({ status: "cozuldu" }).where(inArray(insights.id, idsToResolve));
   }
 
   // `onConflictDoNothing` (unique(user_id, dedupe_key)) tek sorguda hem
   // varlık kontrolü hem ekleme yapar: check-then-insert'teki TOCTOU
   // penceresini (iki eşzamanlı cron koşusu aynı anda tetiklenirse) ortadan
-  // kaldırır ve gereksiz ikinci round-trip'i düşürür.
-  for (const signal of signals) {
+  // kaldırır ve gereksiz ikinci round-trip'i düşürür. P4-PERF-A: N ayrı
+  // INSERT yerine tek çok-satırlı INSERT — `onConflictDoNothing` semantiği
+  // (her satır kendi başına dedupe edilir) çok-satırlı INSERT'te de aynen korunur.
+  if (signals.length > 0) {
     await tx
       .insert(insights)
-      .values({
-        userId: ownerId,
-        type: signal.type,
-        severity: signal.severity,
-        title: signal.title,
-        body: signal.body,
-        subjectId: signal.subjectId,
-        topicId: signal.topicId,
-        ruleKey: signal.ruleKey,
-        dedupeKey: signal.dedupeKey,
-      })
+      .values(
+        signals.map((signal) => ({
+          userId: ownerId,
+          type: signal.type,
+          severity: signal.severity,
+          title: signal.title,
+          body: signal.body,
+          subjectId: signal.subjectId,
+          topicId: signal.topicId,
+          ruleKey: signal.ruleKey,
+          dedupeKey: signal.dedupeKey,
+        })),
+      )
       .onConflictDoNothing({ target: [insights.userId, insights.dedupeKey] });
   }
 }
