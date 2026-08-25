@@ -57,6 +57,19 @@ export const submitBlockForReviewCoreSchema = z.object({
 });
 export type SubmitBlockForReviewCoreInput = z.infer<typeof submitBlockForReviewCoreSchema>;
 
+/** P2-O — post-yayın TAM sürüm tanıtımı. `expectedCurrentPublishedVersion` çağıranın KENDİ gözlemlediği pointer'ı AÇIKÇA taşır. */
+const promoteBlockUpdateVersionCoreFields = {
+  blockId: z.string().uuid("Geçersiz blockId."),
+  candidateVersion: z.string().regex(/^\d+\.\d+\.\d+$/, "Sürüm MAJOR.MINOR.PATCH biçiminde olmalı."),
+  expectedCurrentPublishedVersion: z.string().regex(/^\d+\.\d+\.\d+$/, "Sürüm MAJOR.MINOR.PATCH biçiminde olmalı."),
+};
+
+export const promoteBlockUpdateVersionCoreSchema = z.object({
+  ...promoteBlockUpdateVersionCoreFields,
+  actingAs: z.enum(ROLE_VALUES),
+});
+export type PromoteBlockUpdateVersionCoreInput = z.infer<typeof promoteBlockUpdateVersionCoreSchema>;
+
 // ============================================================
 // ACTION — gerçek client-facing Server Action girdisi. Kimlik/yetki alanı
 // YOK — `blocks.ts` bunları `requireKeRole()`den doldurur.
@@ -76,3 +89,6 @@ export const submitBlockForReviewActionSchema = z.object({
   blockId: z.string().uuid("Geçersiz blockId."),
 });
 export type SubmitBlockForReviewActionInput = z.infer<typeof submitBlockForReviewActionSchema>;
+
+export const promoteBlockUpdateVersionActionSchema = z.object(promoteBlockUpdateVersionCoreFields);
+export type PromoteBlockUpdateVersionActionInput = z.infer<typeof promoteBlockUpdateVersionActionSchema>;

@@ -124,6 +124,9 @@ class FakeOwnershipBlockRepository implements BlockRepository {
   async publishLatestVersionIfCurrent(): Promise<boolean> {
     return false;
   }
+  async promoteExactVersionIfCurrent(): Promise<boolean> {
+    return false;
+  }
   async findByTypeAndStatus() {
     return [];
   }

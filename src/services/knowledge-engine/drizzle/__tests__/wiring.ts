@@ -76,19 +76,9 @@ export function createTestWiring() {
     edgeRepo,
     logger,
   );
-  const blockService: BlockService = new DrizzleBlockService(blockRepo, duplicateChecker, logger);
-  const pageService: PageService = new DrizzlePageService(pageRepo, blockRepo, edgeRepo, logger);
-  const lifecycleService: LifecycleService = new DrizzleLifecycleService(conceptRepo, blockRepo, pageRepo, logger);
-  const governanceService: GovernanceService = new DrizzleGovernanceService(
-    governanceRepo,
-    conceptRepo,
-    factNodeRepo,
-    blockRepo,
-    pageRepo,
-    learningObjectiveRepo,
-    logger,
-  );
-
+  // P2-O — `validationService`/`reviewService` `blockService`den ÖNCE
+  // kurulur: `DrizzleBlockService.promoteUpdateVersion` artık `ReviewService.
+  // assertExitForVersion`e bağımlıdır.
   const validationRegistry = new StaticRuleLoader().load();
   const validationEngine = new ValidationPipeline();
   const validationService: ValidationService = new DrizzleValidationService(
@@ -110,6 +100,19 @@ export function createTestWiring() {
     blockRepo,
     validationService,
     validationRegistry,
+    logger,
+  );
+
+  const blockService: BlockService = new DrizzleBlockService(blockRepo, duplicateChecker, reviewService, logger);
+  const pageService: PageService = new DrizzlePageService(pageRepo, blockRepo, edgeRepo, logger);
+  const lifecycleService: LifecycleService = new DrizzleLifecycleService(conceptRepo, blockRepo, pageRepo, logger);
+  const governanceService: GovernanceService = new DrizzleGovernanceService(
+    governanceRepo,
+    conceptRepo,
+    factNodeRepo,
+    blockRepo,
+    pageRepo,
+    learningObjectiveRepo,
     logger,
   );
 

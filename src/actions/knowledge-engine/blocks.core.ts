@@ -3,15 +3,17 @@ import type { KeStatus } from "@/domain/knowledge-engine/shared/enums";
 import { BlockId, UserId } from "@/domain/knowledge-engine/shared/ids";
 import type { Result } from "@/domain/knowledge-engine/shared/result";
 import { formatEntityRef } from "@/services/knowledge-engine/drizzle/entity-ref";
-import type { BlockCreationRejected } from "@/services/knowledge-engine/block.service";
+import type { BlockCreationRejected, PromotionRejected } from "@/services/knowledge-engine/block.service";
 import type { InvalidTransition } from "@/services/knowledge-engine/lifecycle.service";
 import { keServices } from "./wiring";
 import {
   createBlockCoreSchema,
   createBlockVersionCoreSchema,
+  promoteBlockUpdateVersionCoreSchema,
   submitBlockForReviewCoreSchema,
   type CreateBlockCoreInput,
   type CreateBlockVersionCoreInput,
+  type PromoteBlockUpdateVersionCoreInput,
   type SubmitBlockForReviewCoreInput,
 } from "./blocks.schema";
 
@@ -82,6 +84,24 @@ export async function submitBlockForReviewCore(
     formatEntityRef("block", parsed.blockId),
     "draft",
     "review",
+    parsed.actingAs,
+  );
+}
+
+/**
+ * P2-O — post-yayın TAM sürüm tanıtımı. `BlockService.promoteUpdateVersion`i
+ * ÇAĞIRIR (`LifecycleService.transition` DEĞİL — `status` DEĞİŞMEZ).
+ */
+export async function promoteBlockUpdateVersionCore(
+  input: PromoteBlockUpdateVersionCoreInput,
+): Promise<Result<Block, PromotionRejected>> {
+  const parsed = promoteBlockUpdateVersionCoreSchema.parse(input);
+  return keServices.blockService.promoteUpdateVersion(
+    {
+      blockId: BlockId(parsed.blockId),
+      candidateVersion: parsed.candidateVersion,
+      expectedCurrentPublishedVersion: parsed.expectedCurrentPublishedVersion,
+    },
     parsed.actingAs,
   );
 }

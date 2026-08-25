@@ -52,6 +52,29 @@ export interface BlockRepository {
    * davranışı KORUNUR, ayrıca bir dal gerekmez).
    */
   publishLatestVersionIfCurrent(id: BlockId, expectedStatus: KeStatus, tx?: KeTransaction): Promise<boolean>;
+  /**
+   * P2-O — POST-yayın güncelleme tanıtımı (Content Spec §9.3: yayınlanmış
+   * içeriğe yeni sürüm eklenmesi normaldir). `publishLatestVersionIfCurrent`in
+   * (İLK yayın) YERİNE geçmez — o metot "hangi sürüm en son"u kendi seçer;
+   * bu metot çağıranın (`BlockService.promoteUpdateVersion`) ZATEN
+   * uygunluğunu doğruladığı TAM `candidateVersion`i alır, ASLA kendi
+   * seçim yapmaz. CAS koşulu status='published' VE pointer'ın TAM
+   * `expectedCurrentPublishedVersion`e eşit olmasını birlikte denetler —
+   * tek atomik UPDATE ifadesi (P2-J.1 ile AYNI "tek ifade = bölünemez"
+   * gerekçesi): (1) `status != 'published'` ise (henüz hiç yayınlanmamış,
+   * ya da `deprecated`e geçmiş) CAS başarısız olur — bu, tanıtımın
+   * `published -> deprecated` ile YARIŞMASINI güvenli kılar (deprecation
+   * önce commit olursa tanıtım ASLA pointer'ı ilerletemez); (2) pointer
+   * beklenenden FARKLIYSA (başka bir tanıtım zaten kazandı) CAS başarısız
+   * olur. Durum HER İKİ durumda da `published` olarak KALIR — bu metot
+   * `status`u ASLA değiştirmez.
+   */
+  promoteExactVersionIfCurrent(
+    id: BlockId,
+    candidateVersion: SemanticVersion,
+    expectedCurrentPublishedVersion: SemanticVersion,
+    tx?: KeTransaction,
+  ): Promise<boolean>;
   findByTypeAndStatus(type: string, status: KeStatus, tx?: KeTransaction): Promise<readonly Block[]>;
   findBySubjectAndStatus(subject: KeSubject, status: KeStatus, tx?: KeTransaction): Promise<readonly Block[]>;
   findVersion(id: BlockId, version: SemanticVersion, tx?: KeTransaction): Promise<BlockVersion | null>;

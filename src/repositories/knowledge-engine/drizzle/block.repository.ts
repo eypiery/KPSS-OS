@@ -114,6 +114,33 @@ export class DrizzleBlockRepository implements BlockRepository {
     return updated.length > 0;
   }
 
+  /**
+   * P2-O — bkz. arayüz doc'u. `status='published'` VE pointer'ın TAM
+   * `expectedCurrentPublishedVersion`e eşit olması AYNI CAS koşulunda
+   * birlikte denetlenir — tek atomik UPDATE, `deprecated`e geçişle veya
+   * eşzamanlı bir başka tanıtımla YARIŞMAYI güvenli kılar.
+   */
+  async promoteExactVersionIfCurrent(
+    id: BlockId,
+    candidateVersion: SemanticVersion,
+    expectedCurrentPublishedVersion: SemanticVersion,
+    tx?: KeTransaction,
+  ): Promise<boolean> {
+    const executor = resolveExecutor(tx);
+    const updated = await executor
+      .update(block)
+      .set({ latestPublishedVersion: candidateVersion, updatedAt: new Date() })
+      .where(
+        and(
+          eq(block.id, id),
+          eq(block.status, "published"),
+          eq(block.latestPublishedVersion, expectedCurrentPublishedVersion),
+        ),
+      )
+      .returning({ id: block.id });
+    return updated.length > 0;
+  }
+
   /** `block_type_idx` + `block_status_idx` (Sprint 1) tarafından desteklenir. */
   async findByTypeAndStatus(type: string, status: KeStatus, tx?: KeTransaction): Promise<readonly Block[]> {
     const executor = resolveExecutor(tx);

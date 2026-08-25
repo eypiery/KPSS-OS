@@ -83,19 +83,12 @@ const conceptLifecycleService: ConceptLifecycleService = new DrizzleConceptLifec
   edgeRepo,
   logger,
 );
-const blockService: BlockService = new DrizzleBlockService(blockRepo, duplicateChecker, logger);
-const pageService: PageService = new DrizzlePageService(pageRepo, blockRepo, edgeRepo, logger);
-const lifecycleService: LifecycleService = new DrizzleLifecycleService(conceptRepo, blockRepo, pageRepo, logger);
-const governanceService: GovernanceService = new DrizzleGovernanceService(
-  governanceRepo,
-  conceptRepo,
-  factNodeRepo,
-  blockRepo,
-  pageRepo,
-  learningObjectiveRepo,
-  logger,
-);
 
+// P2-O — `validationService`/`reviewService` `blockService`den ÖNCE kurulur:
+// `DrizzleBlockService.promoteUpdateVersion` artık `ReviewService.
+// assertExitForVersion`e bağımlıdır. Döngüsel bağımlılık YOKTUR —
+// `reviewService`/`validationService` yalnızca repository'lere bağımlıdır,
+// `blockService`e DEĞİL.
 const validationRegistry = new StaticRuleLoader().load();
 const validationEngine = new ValidationPipeline();
 const validationService: ValidationService = new DrizzleValidationService(
@@ -117,6 +110,19 @@ const reviewService: ReviewService = new DrizzleReviewService(
   blockRepo,
   validationService,
   validationRegistry,
+  logger,
+);
+
+const blockService: BlockService = new DrizzleBlockService(blockRepo, duplicateChecker, reviewService, logger);
+const pageService: PageService = new DrizzlePageService(pageRepo, blockRepo, edgeRepo, logger);
+const lifecycleService: LifecycleService = new DrizzleLifecycleService(conceptRepo, blockRepo, pageRepo, logger);
+const governanceService: GovernanceService = new DrizzleGovernanceService(
+  governanceRepo,
+  conceptRepo,
+  factNodeRepo,
+  blockRepo,
+  pageRepo,
+  learningObjectiveRepo,
   logger,
 );
 

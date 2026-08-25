@@ -185,6 +185,9 @@ class FakeBlockRepository implements BlockRepository {
   async publishLatestVersionIfCurrent(): Promise<boolean> {
     return true;
   }
+  async promoteExactVersionIfCurrent(): Promise<boolean> {
+    return true;
+  }
   async findByTypeAndStatus() {
     return [];
   }

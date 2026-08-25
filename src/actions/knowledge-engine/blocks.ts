@@ -3,16 +3,18 @@
 import type { Block, BlockVersion } from "@/domain/knowledge-engine/shared/entities";
 import type { KeStatus } from "@/domain/knowledge-engine/shared/enums";
 import type { Result } from "@/domain/knowledge-engine/shared/result";
-import type { BlockCreationRejected } from "@/services/knowledge-engine/block.service";
+import type { BlockCreationRejected, PromotionRejected } from "@/services/knowledge-engine/block.service";
 import type { InvalidTransition } from "@/services/knowledge-engine/lifecycle.service";
 import { requireKeRole } from "./auth";
-import { createBlockCore, createBlockVersionCore, submitBlockForReviewCore } from "./blocks.core";
+import { createBlockCore, createBlockVersionCore, promoteBlockUpdateVersionCore, submitBlockForReviewCore } from "./blocks.core";
 import {
   createBlockActionSchema,
   createBlockVersionActionSchema,
+  promoteBlockUpdateVersionActionSchema,
   submitBlockForReviewActionSchema,
   type CreateBlockActionInput,
   type CreateBlockVersionActionInput,
+  type PromoteBlockUpdateVersionActionInput,
   type SubmitBlockForReviewActionInput,
 } from "./blocks.schema";
 
@@ -64,4 +66,20 @@ export async function submitBlockForReview(
   const parsed = submitBlockForReviewActionSchema.parse(input);
   const actor = await requireKeRole();
   return submitBlockForReviewCore({ ...parsed, actingAs: actor.role });
+}
+
+/**
+ * P2-O — post-yayın TAM sürüm tanıtımı. `requireKeRole()` DIĞER `blocks.*`
+ * eylemleriyle AYNI desen — belirli bir role (ör. Release Manager) DAR
+ * bir izin listesi İCAT EDİLMEDİ (P2-N.1: içerik kabul/ret Reviewer
+ * yetkisidir, Governance "karışmaz"; GERÇEK koruma zaten `BlockService.
+ * promoteUpdateVersion`in KENDİSİNDEDİR — dört-göz + gerçek exact-version
+ * onay kanıtı).
+ */
+export async function promoteBlockUpdateVersion(
+  input: PromoteBlockUpdateVersionActionInput,
+): Promise<Result<Block, PromotionRejected>> {
+  const parsed = promoteBlockUpdateVersionActionSchema.parse(input);
+  const actor = await requireKeRole();
+  return promoteBlockUpdateVersionCore({ ...parsed, actingAs: actor.role });
 }
