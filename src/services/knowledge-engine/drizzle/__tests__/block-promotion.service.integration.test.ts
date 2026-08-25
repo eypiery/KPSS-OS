@@ -199,8 +199,8 @@ describe("DrizzleBlockService.promoteUpdateVersion (P2-O)", () => {
     await wiring.repos.edgeRepo.insert({ id: edgeId, fromId: blockId, toId: edgeTargetId, edgeType: "relatedTo", taxonomyTier: "core" });
   }
 
-  it("A) EN İYİ DURUMDA BİLE EX-1 (EG·F8) TANITIMI ENGELLER: tam bağlı fixture + gerçek farklı-reviewer onayı → blockingCriteria TAM [EX-1], pointer V1'de KALIR", async () => {
-    if (!dbAvailable) return skipMessage("EX-1/F8 permanent block on a fully-linked, fully-approved fixture");
+  it("A) GERÇEK BAŞARI: tam bağlı fixture + gerçek farklı-reviewer onayı, EX-1/4/5/7 hiçbiri blockingCriteria'da DEĞİL, tanıtım V1->V2 GERÇEKTEN ilerler", async () => {
+    if (!dbAvailable) return skipMessage("promotion real success (P2-O.1: EX-1 now genuinely achievable)");
     const authorA = randomUUID();
     const reviewerB = randomUUID();
     const blockId = await seedPublishedBlock();
@@ -216,23 +216,20 @@ describe("DrizzleBlockService.promoteUpdateVersion (P2-O)", () => {
       { blockId, candidateVersion: "2.0.0", expectedCurrentPublishedVersion: "1.0.0" },
       "reviewer",
     );
-    expect(isErr(result)).toBe(true);
-    if (isErr(result)) {
-      expect(result.error.reason).toBe("not_eligible");
-      // LO+Concept+edge bağları M-02/M-04/P-01'i temizler, gerçek farklı-reviewer
-      // onayı EX-4/EX-5'i temizler — geriye KALAN TEK engel yapısal-kalıcı EX-1'dir.
-      expect(result.error.blockingCriteria).toContain("EX-1");
-      expect(result.error.blockingCriteria).not.toContain("EX-4");
-      expect(result.error.blockingCriteria).not.toContain("EX-5");
-      expect(result.error.blockingCriteria).not.toContain("EX-7");
-      expect(result.error.blockingCriteria).toHaveLength(1);
+    expect(isOk(result)).toBe(true);
+    if (isOk(result)) {
+      expect(result.value.latestPublishedVersion).toBe("2.0.0");
+      expect(result.value.status).toBe("published");
     }
 
     const persisted = await wiring.repos.blockRepo.findById(blockId);
-    expect(persisted?.latestPublishedVersion).toBe("1.0.0"); // asla ilerlemedi
+    expect(persisted?.latestPublishedVersion).toBe("2.0.0");
+    expect(persisted?.status).toBe("published");
 
     const freshEvidence = await wiring.repos.validationResultRepo.findLatestForEntityVersion(entityRef, "2.0.0");
-    expect(freshEvidence).not.toBeNull(); // ön-uçuş GEÇTİ, gerçek doğrulama GERÇEKTEN çalıştı
+    expect(freshEvidence).not.toBeNull();
+    const freshRow = await db.select({ version: validationResult.version }).from(validationResult).where(eq(validationResult.entityRef, entityRef));
+    expect(freshRow.some((r) => r.version === "2.0.0")).toBe(true);
   });
 
   it("B) EX-2/3/6 ÇIKMAZI REGRESYONU (ZORUNLU): gate.failedCriteria EX-2/3/6'yı (VE yapısal-kalıcı EX-1'i) içerir, ama blockingCriteria EX-2/3/6'yı FİLTRELER — ret SADECE EX-1'den", async () => {
@@ -248,11 +245,13 @@ describe("DrizzleBlockService.promoteUpdateVersion (P2-O)", () => {
     const approved = await realApprove(entityRef, "2.0.0", reviewerB);
     expect(isOk(approved)).toBe(true);
 
-    // Doğrudan kanıt: genel kapı hâlâ FAIL (EX-1 KALICI + EX-2/3/6 alt-sistem yok),
-    // ama EX-4/5/7 hiçbiri değil.
+    // Doğrudan kanıt: genel kapı hâlâ FAIL (yalnızca EX-2/3/6 alt-sistem yok
+    // olduğundan — P2-O.1'den sonra EX-1 ARTIK bu fixture için GERÇEKTEN geçer),
+    // ama EX-1/4/5/7 hiçbiri değil.
     const gate = await wiring.services.reviewService.assertExitForVersion(entityRef, "2.0.0", "update");
     expect(gate.passed).toBe(false);
-    expect(gate.failedCriteria).toEqual(expect.arrayContaining(["EX-1", "EX-2", "EX-3", "EX-6"]));
+    expect(gate.failedCriteria).toEqual(expect.arrayContaining(["EX-2", "EX-3", "EX-6"]));
+    expect(gate.failedCriteria).not.toEqual(expect.arrayContaining(["EX-1"]));
     expect(gate.failedCriteria).not.toEqual(expect.arrayContaining(["EX-4"]));
     expect(gate.failedCriteria).not.toEqual(expect.arrayContaining(["EX-5"]));
     expect(gate.failedCriteria).not.toEqual(expect.arrayContaining(["EX-7"]));
@@ -261,18 +260,13 @@ describe("DrizzleBlockService.promoteUpdateVersion (P2-O)", () => {
       { blockId, candidateVersion: "2.0.0", expectedCurrentPublishedVersion: "1.0.0" },
       "reviewer",
     );
-    expect(isErr(result)).toBe(true);
-    if (isErr(result)) {
-      // BU testin KORUDUĞU regresyon: `blockingCriteria` EX-2/3/6'yı TAŞIMAZ —
-      // yalnızca `gate.passed` denetleyen naif bir gelecekteki değişiklik bunu
-      // KIRARDI (o zaman ret nedeni ayırt edilemez hale gelirdi).
-      expect(result.error.blockingCriteria).not.toContain("EX-2");
-      expect(result.error.blockingCriteria).not.toContain("EX-3");
-      expect(result.error.blockingCriteria).not.toContain("EX-6");
-      expect(result.error.blockingCriteria).toEqual(["EX-1"]);
-    }
+    // BU testin KORUDUĞU regresyon: `gate.passed===false` OLMASINA RAĞMEN
+    // (EX-2/3/6 kalıcı fail-closed) tanıtım BAŞARILI olur — yalnızca
+    // `gate.passed` denetleyen naif bir gelecekteki `if (!gate.passed) reject`
+    // değişikliği bunu KIRARDI.
+    expect(isOk(result)).toBe(true);
     const persisted = await wiring.repos.blockRepo.findById(blockId);
-    expect(persisted?.latestPublishedVersion).toBe("1.0.0");
+    expect(persisted?.latestPublishedVersion).toBe("2.0.0");
   });
 
   it("C) ONAY YOK: V2 var ama onaylı değil — not_eligible (EX-4/EX-5), pointer V1'de KALIR", async () => {
