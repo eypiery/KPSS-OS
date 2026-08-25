@@ -193,39 +193,45 @@ export async function assembleRetrievalSessionCore(
   const topicIds = anchors.map((row) => row.topicId).filter((id): id is string => id !== null);
   const wrongAnswerIds = anchors.map((row) => row.wrongAnswerId).filter((id): id is string => id !== null);
 
+  // P4-PERF-A: her ikisi de yalnızca `anchors`tan türetilir, birbirinden
+  // bağımsız FARKLI tablolardır (`workbook_cards` vs `wrong_answers`) —
+  // sıralı yerine paralel çalıştırılır.
+  const [cards, wrongAnswerRows] = await Promise.all([
+    topicIds.length > 0
+      ? tx
+          .select({
+            topicId: workbookCards.topicId,
+            questionFace: workbookCards.questionFace,
+            answerFace: workbookCards.answerFace,
+          })
+          .from(workbookCards)
+          .where(and(eq(workbookCards.userId, userId), inArray(workbookCards.topicId, topicIds)))
+      : Promise.resolve([]),
+    wrongAnswerIds.length > 0
+      ? tx
+          .select({
+            id: wrongAnswers.id,
+            mistakeReason: wrongAnswers.mistakeReason,
+            correctReasoning: wrongAnswers.correctReasoning,
+            status: wrongAnswers.status,
+          })
+          .from(wrongAnswers)
+          .where(and(eq(wrongAnswers.userId, userId), inArray(wrongAnswers.id, wrongAnswerIds)))
+      : Promise.resolve([]),
+  ]);
+
   const cardsByTopic = new Map<string, CardFacePair[]>();
-  if (topicIds.length > 0) {
-    const cards = await tx
-      .select({
-        topicId: workbookCards.topicId,
-        questionFace: workbookCards.questionFace,
-        answerFace: workbookCards.answerFace,
-      })
-      .from(workbookCards)
-      .where(and(eq(workbookCards.userId, userId), inArray(workbookCards.topicId, topicIds)));
-    for (const card of cards) {
-      const list = cardsByTopic.get(card.topicId) ?? [];
-      list.push({ questionFace: card.questionFace, answerFace: card.answerFace });
-      cardsByTopic.set(card.topicId, list);
-    }
+  for (const card of cards) {
+    const list = cardsByTopic.get(card.topicId) ?? [];
+    list.push({ questionFace: card.questionFace, answerFace: card.answerFace });
+    cardsByTopic.set(card.topicId, list);
   }
 
   const wrongAnswerById = new Map<
     string,
     { mistakeReason: string; correctReasoning: string; status: "acik" | "cozuldu" }
   >();
-  if (wrongAnswerIds.length > 0) {
-    const rows = await tx
-      .select({
-        id: wrongAnswers.id,
-        mistakeReason: wrongAnswers.mistakeReason,
-        correctReasoning: wrongAnswers.correctReasoning,
-        status: wrongAnswers.status,
-      })
-      .from(wrongAnswers)
-      .where(and(eq(wrongAnswers.userId, userId), inArray(wrongAnswers.id, wrongAnswerIds)));
-    for (const row of rows) wrongAnswerById.set(row.id, row);
-  }
+  for (const row of wrongAnswerRows) wrongAnswerById.set(row.id, row);
 
   return queue.map((item) => {
     const anchor = anchorById.get(item.id);

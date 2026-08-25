@@ -53,91 +53,96 @@ export async function resnapshotDay(
   // hiçbir ham veri okunmadı. Production'da `hooks` hiç geçilmez.
   await hooks?.afterLock?.();
 
-  const [dayTotals] = await tx.execute<{
-    total_questions: number;
-    total_correct: number;
-    total_wrong: number;
-    total_blank: number;
-    study_minutes: number;
-    per_subject: Record<string, PerSubjectMetric>;
-  }>(sql`
-    select
-      coalesce((select sum(question_count) from study_sessions where user_id = ${ownerUserId} and date = ${date}), 0)::int as total_questions,
-      coalesce((select sum(correct) from study_sessions where user_id = ${ownerUserId} and date = ${date}), 0)::int as total_correct,
-      coalesce((select sum(wrong) from study_sessions where user_id = ${ownerUserId} and date = ${date}), 0)::int as total_wrong,
-      coalesce((select sum(blank) from study_sessions where user_id = ${ownerUserId} and date = ${date}), 0)::int as total_blank,
-      coalesce((select sum(duration_min) from study_sessions where user_id = ${ownerUserId} and date = ${date}), 0)::int as study_minutes,
-      coalesce(
-        (select jsonb_object_agg(subject_id, obj) from (
-          select subject_id, jsonb_build_object(
-            'questionCount', sum(question_count), 'correct', sum(correct), 'wrong', sum(wrong), 'blank', sum(blank)
-          ) as obj
-          from study_sessions where user_id = ${ownerUserId} and date = ${date}
-          group by subject_id
-        ) grouped),
-        '{}'::jsonb
-      ) as per_subject
-  `);
-
-  const [dayMeta] = await tx.execute<{
-    is_buffer: boolean;
-    is_rest_day: boolean;
-    phase: string;
-  }>(sql`
-    select is_buffer, is_rest_day, phase::text as phase
-    from program_days where user_id = ${ownerUserId} and date = ${date}
-  `);
+  // P4-PERF-A: aşağıdaki 4 okuma birbirinden bağımsızdır (hepsi yalnızca
+  // `ownerUserId`/`date` ile filtrelenir, hiçbiri diğerinin sonucuna
+  // bağlı değildir) — sıralı 4 round-trip yerine `Promise.all` ile aynı
+  // `tx` üzerinden pipeline edilir (postgres.js tek bağlantıda sıraya
+  // koyar; sonuç sırası/doğruluğu değişmez, yalnızca ağ bekleme süresi düşer).
+  const [dayTotals, dayMeta, taskTotals, historyRows] = await Promise.all([
+    tx.execute<{
+      total_questions: number;
+      total_correct: number;
+      total_wrong: number;
+      total_blank: number;
+      study_minutes: number;
+      per_subject: Record<string, PerSubjectMetric>;
+    }>(sql`
+      select
+        coalesce((select sum(question_count) from study_sessions where user_id = ${ownerUserId} and date = ${date}), 0)::int as total_questions,
+        coalesce((select sum(correct) from study_sessions where user_id = ${ownerUserId} and date = ${date}), 0)::int as total_correct,
+        coalesce((select sum(wrong) from study_sessions where user_id = ${ownerUserId} and date = ${date}), 0)::int as total_wrong,
+        coalesce((select sum(blank) from study_sessions where user_id = ${ownerUserId} and date = ${date}), 0)::int as total_blank,
+        coalesce((select sum(duration_min) from study_sessions where user_id = ${ownerUserId} and date = ${date}), 0)::int as study_minutes,
+        coalesce(
+          (select jsonb_object_agg(subject_id, obj) from (
+            select subject_id, jsonb_build_object(
+              'questionCount', sum(question_count), 'correct', sum(correct), 'wrong', sum(wrong), 'blank', sum(blank)
+            ) as obj
+            from study_sessions where user_id = ${ownerUserId} and date = ${date}
+            group by subject_id
+          ) grouped),
+          '{}'::jsonb
+        ) as per_subject
+    `).then((rows) => rows[0]),
+    tx.execute<{
+      is_buffer: boolean;
+      is_rest_day: boolean;
+      phase: string;
+    }>(sql`
+      select is_buffer, is_rest_day, phase::text as phase
+      from program_days where user_id = ${ownerUserId} and date = ${date}
+    `).then((rows) => rows[0]),
+    tx.execute<{
+      tasks_total: number;
+      tasks_completed: number;
+      tasks_carried: number;
+      questions_target: number;
+    }>(sql`
+      select
+        count(*)::int as tasks_total,
+        count(*) filter (where t.status = 'tamamlandi')::int as tasks_completed,
+        count(*) filter (where t.carried_from_task_id is not null)::int as tasks_carried,
+        coalesce(sum(t.target_questions) filter (where t.type = 'soru_cozumu'), 0)::int as questions_target
+      from tasks t
+      join program_days p on p.id = t.program_day_id
+      where t.user_id = ${ownerUserId} and p.date = ${date}
+    `).then((rows) => rows[0]),
+    // P1-G Exit Gate #2 — streak artık `daily_metrics[D-1].streak`
+    // OKUNMADAN, ham `program_days` + aktivite geçmişinden (programın
+    // başlangıcından D'ye kadar, tek bounded sorgu) türetilir — çapraz-gün
+    // derived→derived bağımlılığı kalkar (bkz. `computeStreakEndingAt`
+    // yorumu, domain/report.ts). `deriveDailyMetrics`'e hâlâ bir
+    // `previousStreak` geçilir (tip zorunluluğu) ama onun ÜRETTİĞİ `streak`
+    // alanı KULLANILMAZ — `values.streak` aşağıda `computeStreakEndingAt`
+    // sonucuyla değiştirilir.
+    tx.execute<{ date: string; isNeutral: boolean; isActive: boolean }>(sql`
+      select
+        p.date::text as date,
+        (p.is_buffer or p.is_rest_day or p.phase = 'sinav') as "isNeutral",
+        (coalesce(ss.total_questions, 0) > 0 or coalesce(tc.tasks_completed, 0) > 0) as "isActive"
+      from program_days p
+      left join (
+        select date, sum(question_count)::int as total_questions
+        from study_sessions
+        where user_id = ${ownerUserId}
+        group by date
+      ) ss on ss.date = p.date
+      left join (
+        select p2.date, count(*)::int as tasks_completed
+        from tasks t2
+        join program_days p2 on p2.id = t2.program_day_id
+        where t2.user_id = ${ownerUserId} and t2.status = 'tamamlandi'
+        group by p2.date
+      ) tc on tc.date = p.date
+      where p.user_id = ${ownerUserId} and p.date <= ${date}
+      order by p.date asc
+    `),
+  ]);
 
   const isNeutralDay = dayMeta
     ? dayMeta.is_buffer || dayMeta.is_rest_day || dayMeta.phase === "sinav"
     : false;
 
-  const [taskTotals] = await tx.execute<{
-    tasks_total: number;
-    tasks_completed: number;
-    tasks_carried: number;
-    questions_target: number;
-  }>(sql`
-    select
-      count(*)::int as tasks_total,
-      count(*) filter (where t.status = 'tamamlandi')::int as tasks_completed,
-      count(*) filter (where t.carried_from_task_id is not null)::int as tasks_carried,
-      coalesce(sum(t.target_questions) filter (where t.type = 'soru_cozumu'), 0)::int as questions_target
-    from tasks t
-    join program_days p on p.id = t.program_day_id
-    where t.user_id = ${ownerUserId} and p.date = ${date}
-  `);
-
-  // P1-G Exit Gate #2 — streak artık `daily_metrics[D-1].streak`
-  // OKUNMADAN, ham `program_days` + aktivite geçmişinden (programın
-  // başlangıcından D'ye kadar, tek bounded sorgu) türetilir — çapraz-gün
-  // derived→derived bağımlılığı kalkar (bkz. `computeStreakEndingAt`
-  // yorumu, domain/report.ts). `deriveDailyMetrics`'e hâlâ bir
-  // `previousStreak` geçilir (tip zorunluluğu) ama onun ÜRETTİĞİ `streak`
-  // alanı KULLANILMAZ — `values.streak` aşağıda `computeStreakEndingAt`
-  // sonucuyla değiştirilir.
-  const historyRows = await tx.execute<{ date: string; isNeutral: boolean; isActive: boolean }>(sql`
-    select
-      p.date::text as date,
-      (p.is_buffer or p.is_rest_day or p.phase = 'sinav') as "isNeutral",
-      (coalesce(ss.total_questions, 0) > 0 or coalesce(tc.tasks_completed, 0) > 0) as "isActive"
-    from program_days p
-    left join (
-      select date, sum(question_count)::int as total_questions
-      from study_sessions
-      where user_id = ${ownerUserId}
-      group by date
-    ) ss on ss.date = p.date
-    left join (
-      select p2.date, count(*)::int as tasks_completed
-      from tasks t2
-      join program_days p2 on p2.id = t2.program_day_id
-      where t2.user_id = ${ownerUserId} and t2.status = 'tamamlandi'
-      group by p2.date
-    ) tc on tc.date = p.date
-    where p.user_id = ${ownerUserId} and p.date <= ${date}
-    order by p.date asc
-  `);
   const streak = computeStreakEndingAt(
     historyRows.map((r) => ({ isNeutralDay: r.isNeutral, isActive: r.isActive })),
   );

@@ -19,15 +19,18 @@ export async function submitReviewCore(
   userId: string,
   data: { srItemId: string; result: ReviewResult },
 ): Promise<SubmitReviewSummary> {
-  const [item] = await tx
-    .select({ currentStep: srItems.currentStep, lapseCount: srItems.lapseCount })
-    .from(srItems)
-    .where(
-      and(eq(srItems.id, data.srItemId), eq(srItems.userId, userId), eq(srItems.status, "aktif")),
-    );
+  // P4-PERF-A: `app_today()` hiçbir kullanıcı verisine bağlı değil, `item`
+  // sorgusundan bağımsız — sıralı yerine paralel çalıştırılır.
+  const [[item], [{ today }]] = await Promise.all([
+    tx
+      .select({ currentStep: srItems.currentStep, lapseCount: srItems.lapseCount })
+      .from(srItems)
+      .where(
+        and(eq(srItems.id, data.srItemId), eq(srItems.userId, userId), eq(srItems.status, "aktif")),
+      ),
+    tx.execute<{ today: string }>(sql`select app_today()::text as today`),
+  ]);
   if (!item) throw new Error("Aktif tekrar maddesi bulunamadı.");
-
-  const [{ today }] = await tx.execute<{ today: string }>(sql`select app_today()::text as today`);
 
   const transition = transitionSrItem({
     currentStep: item.currentStep as SrStep,

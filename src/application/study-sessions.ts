@@ -93,14 +93,11 @@ export async function createStudySessionCore(
   // artık üçüncü katılımcı (create/update/delete hepsi) aynı protokole dahil.
   await resnapshotDay(tx, userId, inserted.date);
 
-  const [subject] = await tx
-    .select({ name: subjects.name })
-    .from(subjects)
-    .where(eq(subjects.id, data.subjectId));
-  const [topic] = await tx
-    .select({ name: topics.name })
-    .from(topics)
-    .where(eq(topics.id, data.topicId));
+  // P4-PERF-A: iki bağımsız salt-okunur lookup — sıralı yerine paralel.
+  const [[subject], [topic]] = await Promise.all([
+    tx.select({ name: subjects.name }).from(subjects).where(eq(subjects.id, data.subjectId)),
+    tx.select({ name: topics.name }).from(topics).where(eq(topics.id, data.topicId)),
+  ]);
 
   return {
     id: inserted.id,
