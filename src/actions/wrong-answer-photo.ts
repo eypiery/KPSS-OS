@@ -6,15 +6,21 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { withRlsDb } from "@/db/rls-client";
 import { assertWrongAnswerOwnership, setWrongAnswerPhotoPathCore } from "@/application/wrong-answer-photo";
 import { isOwnedPhotoPath } from "@/domain/photo-path";
+import { isAllowedPhotoMimeType, matchesDeclaredImageSignature } from "@/domain/photo-validation";
 import type { ActionResult } from "./study-sessions";
 import { toSafeError } from "@/application/safe-error";
 
 /**
- * Bölüm 12 madde 4 / RT2-14 — foto pipeline (Should). Boyut ≤ 5 MB, MIME
- * `image/*`; istemcide sıkıştırma (hedef ≤ 300 KB) UI katmanında yapılır
- * (`yanlislar-client.tsx`), burada yalnızca sunucu-taraflı son savunma
- * hattı (aynı sınırlar) doğrulanır. Dosya yolu `{user_id}/{wrong_answer_id}.jpg`
- * konvansiyonu — Storage RLS politikası (migration 0008) bununla eşleşir.
+ * Bölüm 12 madde 4 / RT2-14 — foto pipeline (Should). Boyut ≤ 5 MB; MIME
+ * artık SADECE JPEG/PNG (Strix MEDIUM düzeltmesi, bkz. `photo-validation.ts`
+ * doc'u — eski geniş `image/*` ön-ek denetimi `image/svg+xml`i de kabul
+ * ediyordu). İstemcide sıkıştırma (hedef ≤ 300 KB) UI katmanında yapılır
+ * (`photo-field.tsx`/`compressImageToJpeg`), ama BU BİR GÜVENLİK SINIRI
+ * DEĞİLDİR — Server Action doğrudan çağrılabilir (tarayıcı UI'ı atlanabilir),
+ * bu yüzden burada sunucu-taraflı MIME allowlist + gerçek bayt imzası
+ * (magic-byte) doğrulaması son savunma hattıdır. Dosya yolu
+ * `{user_id}/{wrong_answer_id}.jpg` konvansiyonu — Storage RLS politikası
+ * (migration 0008) bununla eşleşir.
  *
  * P1-A: yalnızca DB use-case'i (`setWrongAnswerPhotoPathCore`) `@/application/
  * wrong-answer-photo`'ya taşındı. Bu dosyadaki Storage yükleme/silme/signed-URL
@@ -24,7 +30,6 @@ import { toSafeError } from "@/application/safe-error";
  * client'a bağımlı olamaz — mimari sınır, bkz. Boundary Rules).
  */
 const MAX_SIZE_BYTES = 5 * 1024 * 1024;
-const ALLOWED_MIME_PREFIX = "image/";
 const BUCKET = "wrong-answer-photos";
 
 /** Red Team Wave 1 — C-03: geçersiz formatlı bir id Storage'a hiç ulaşmamalı. */
@@ -84,11 +89,18 @@ export async function uploadWrongAnswerPhoto(
     if (!parsedId.success) {
       return { ok: false, error: parsedId.error.issues[0]?.message ?? "Geçersiz kayıt kimliği." };
     }
-    if (!file.type.startsWith(ALLOWED_MIME_PREFIX)) {
-      return { ok: false, error: "Yalnızca resim dosyaları kabul edilir." };
+    if (!isAllowedPhotoMimeType(file.type)) {
+      return { ok: false, error: "Yalnızca JPEG veya PNG resim dosyaları kabul edilir." };
     }
     if (file.size > MAX_SIZE_BYTES) {
       return { ok: false, error: "Dosya boyutu 5 MB'ı aşamaz." };
+    }
+    // Strix MEDIUM — istemcinin bildirdiği MIME tek başına güvenilmez;
+    // gerçek baytların sihirli imzası bildirilen türle eşleşmelidir (ör.
+    // `image/jpeg` MIME + SVG/HTML/rastgele baytlar burada reddedilir).
+    const fileBytes = new Uint8Array(await file.arrayBuffer());
+    if (!matchesDeclaredImageSignature(file.type, fileBytes)) {
+      return { ok: false, error: "Dosya içeriği bildirilen resim türüyle eşleşmiyor." };
     }
     const wrongAnswerId = parsedId.data;
 
@@ -102,9 +114,11 @@ export async function uploadWrongAnswerPhoto(
     await withRlsDb(user.id, (tx) => assertWrongAnswerOwnership(tx, user.id, wrongAnswerId));
 
     const path = `${user.id}/${wrongAnswerId}.jpg`;
+    // Önceden okunup DOĞRULANMIŞ baytlar yüklenir (`file` yeniden okunmaz) —
+    // Storage'a ulaşan içerik, imza denetiminden geçenle BİREBİR aynıdır.
     const { error: uploadError } = await supabase.storage
       .from(BUCKET)
-      .upload(path, file, { upsert: true, contentType: file.type });
+      .upload(path, fileBytes, { upsert: true, contentType: file.type });
     if (uploadError) throw new Error(uploadError.message);
 
     try {
