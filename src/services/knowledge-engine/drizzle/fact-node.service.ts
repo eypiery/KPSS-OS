@@ -1,11 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { FactNodeId, StaleDependencyQueueId } from "@/domain/knowledge-engine/shared/ids";
-import type { FactNode, FactNodeVersion } from "@/domain/knowledge-engine/shared/entities";
+import type { FactNode, FactNodeVersion, ReviewRecord } from "@/domain/knowledge-engine/shared/entities";
 import type { Role } from "@/domain/knowledge-engine/shared/roles";
 import { err, ok, type Result } from "@/domain/knowledge-engine/shared/result";
 import type {
   CreateFactNodeInput,
   CreateFactNodeVersionInput,
+  FactNodeApprovalInput,
+  FactNodeApprovalRejected,
   FactNodeCreationRejected,
   FactNodePromotionRejected,
   FactNodeService,
@@ -59,6 +61,40 @@ export class DrizzleFactNodeService implements FactNodeService {
     await this.factNodeRepo.insert(entity);
     this.logger.info("fact_node oluşturuldu", { factNodeId: entity.id, actingAs });
     return ok(entity);
+  }
+
+  /**
+   * P2-Q (final backend sweep) — bkz. arayüz doc'u (`FactNodeApprovalRejected`).
+   * TAM FactNode + TAM aday sürüm gerçekten var mı denetler, SONRA gerçek
+   * yazmayı `ReviewService.approveFactNodeVersion`e (P2-P, dört-göz YOK,
+   * FN-A) devreder — `BlockService.promoteUpdateVersion`in "önce entite-sahibi
+   * repo'da var mı denetle, sonra ReviewService'e devret" sırasıyla AYNI.
+   */
+  async approveVersion(
+    input: FactNodeApprovalInput,
+    actingAs: Role,
+  ): Promise<Result<ReviewRecord, FactNodeApprovalRejected>> {
+    const factNode = await this.factNodeRepo.findById(input.factNodeId);
+    if (factNode === null) {
+      this.logger.warn("fact_node onayı reddedildi: fact_node bulunamadı", { factNodeId: input.factNodeId, actingAs });
+      return err({ reason: "fact_node_not_found" });
+    }
+
+    const candidate = await this.factNodeRepo.findVersion(input.factNodeId, input.version);
+    if (candidate === null) {
+      this.logger.warn("fact_node onayı reddedildi: aday sürüm bulunamadı", {
+        factNodeId: input.factNodeId,
+        version: input.version,
+        actingAs,
+      });
+      return err({ reason: "candidate_version_not_found" });
+    }
+
+    const record = await this.reviewService.approveFactNodeVersion(
+      { contentRef: formatEntityRef("fact_node", input.factNodeId), contentVersion: input.version, reviewerId: input.reviewerId },
+      actingAs,
+    );
+    return ok(record);
   }
 
   /**

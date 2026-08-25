@@ -1,5 +1,5 @@
-import type { FactNodeId } from "@/domain/knowledge-engine/shared/ids";
-import type { FactNode, FactNodeVersion, SemanticVersion } from "@/domain/knowledge-engine/shared/entities";
+import type { FactNodeId, UserId } from "@/domain/knowledge-engine/shared/ids";
+import type { FactNode, FactNodeVersion, ReviewRecord, SemanticVersion } from "@/domain/knowledge-engine/shared/entities";
 import type { Role } from "@/domain/knowledge-engine/shared/roles";
 import type { Result } from "@/domain/knowledge-engine/shared/result";
 
@@ -50,7 +50,31 @@ export interface FactNodePromotionRejected {
   readonly reason: "fact_node_not_found" | "candidate_version_not_found" | "not_approved" | "stale_state";
 }
 
+/**
+ * P2-Q (final backend sweep) — `ReviewService.approveFactNodeVersion`in
+ * KENDİSİ hiçbir varlık denetimi YAPMAZ (polimorfik `contentRef: string`
+ * imzası kasıtlı olarak FactNode'a bağlı değildir — Block'un `submitOutcome`ı
+ * da AYNI şekilde yalnızca dört-göz denetler, hedefin var olup olmadığını
+ * DEĞİL). Bu, `fact_node:<var-olmayan-uuid>` veya var olan bir FactNode'un
+ * VAR OLMAYAN bir sürümü için kalıcı, biçimsel olarak geçerli ama anlamsız
+ * bir `review_record` yazılabileceği anlamına geliyordu (bozuk/öksüz
+ * governance kanıtı). Çözüm, Block'un KENDİ deseniyle AYNI: varlık
+ * denetimi ENTİTE-SAHİBİ serviste (`FactNodeService`, kendi `factNodeRepo`si
+ * ile) yapılır, `ReviewService` polimorfik/entite-bağımsız KALIR.
+ */
+export interface FactNodeApprovalInput {
+  readonly factNodeId: FactNodeId;
+  readonly version: SemanticVersion;
+  readonly reviewerId: UserId;
+}
+
+export interface FactNodeApprovalRejected {
+  readonly reason: "fact_node_not_found" | "candidate_version_not_found";
+}
+
 export interface FactNodeService {
+  /** P2-Q — bkz. `FactNodeApprovalRejected` doc'u. Gerçek yazma `ReviewService.approveFactNodeVersion`e devredilir (P2-P) — bu yalnızca TAM FactNode/sürüm var mı denetler. */
+  approveVersion(input: FactNodeApprovalInput, actingAs: Role): Promise<Result<ReviewRecord, FactNodeApprovalRejected>>;
   create(input: CreateFactNodeInput, actingAs: Role): Promise<Result<FactNode, FactNodeCreationRejected>>;
   /**
    * Content Spec §9.3 semver karar tablosuna göre sürüm atar — immutable,
