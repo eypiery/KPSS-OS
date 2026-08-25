@@ -167,6 +167,9 @@ class FakeFactNodeRepository implements FactNodeRepository {
     this.nodes.set(id, updated);
     return true;
   }
+  async promoteExactVersionIfCurrent(): Promise<boolean> {
+    return true;
+  }
 }
 
 /** `block_concept` bileşik PK (block_id, concept_id) semantiğini gerçekçi taklit eder — dedup denetimi için. */

@@ -8,6 +8,7 @@ import type { ValidationPhase, ValidationRegistry } from "@/domain/knowledge-eng
 import type { ValidationRunResult } from "@/domain/knowledge-engine/shared/validation-report";
 import {
   EXIT_CRITERIA,
+  type ApproveFactNodeVersionInput,
   type EntryCriterionCode,
   type EntryGateResult,
   type ExitCriterionCode,
@@ -421,5 +422,41 @@ export class DrizzleReviewService implements ReviewService {
       escalatedTo: input.escalatedTo,
       actingAs,
     });
+  }
+
+  /**
+   * P2-P — bkz. arayüz doc'u (`ApproveFactNodeVersionInput`). `submitOutcome`in
+   * yazar-arama/dört-göz mantığı KASITLI olarak PAYLAŞILMAZ — FN-A modelinde
+   * reddedilecek bir durum yok, karar KOŞULSUZ kaydedilir (P2-M.1'in "insan
+   * kararı önce, koşulsuz" ilkesiyle AYNI). `violatedCodes`/`ruleVersions`
+   * FactNode için anlamlı bir kural-çalıştırma sonucu TAŞIMAZ (bkz. P2-P
+   * teslim raporu — FactNode yayını için ayrı bir validation fazı YOKTUR);
+   * bu yüzden sabit, dürüst bir "n/a" değeri yazılır — uydurma bir kural
+   * sürümü İCAT EDİLMEZ.
+   */
+  async approveFactNodeVersion(input: ApproveFactNodeVersionInput, actingAs: Role): Promise<ReviewRecord> {
+    const record: ReviewRecord = {
+      id: ReviewRecordId(randomUUID()),
+      contentRef: input.contentRef,
+      contentVersion: input.contentVersion,
+      reviewerId: input.reviewerId,
+      outcome: "approve",
+      violatedCodes: [],
+      ruleVersions: "n/a",
+      createdAt: new Date(),
+    };
+    await this.reviewRepo.append(record);
+    this.logger.info("fact_node onayı kaydedildi", {
+      contentRef: input.contentRef,
+      contentVersion: input.contentVersion,
+      actingAs,
+    });
+    return record;
+  }
+
+  /** P2-P — bkz. arayüz doc'u. `hasApprovedReviewRecord` (Block, private, P2-M) ile AYNI desen, genel amaçlı. */
+  async hasApprovedVersion(contentRef: string, contentVersion: SemanticVersion): Promise<boolean> {
+    const records = await this.reviewRepo.listForContent(contentRef);
+    return records.some((r) => r.contentVersion === contentVersion && r.outcome === "approve");
   }
 }

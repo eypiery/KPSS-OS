@@ -7,12 +7,15 @@ import type {
   CreateFactNodeInput,
   CreateFactNodeVersionInput,
   FactNodeCreationRejected,
+  FactNodePromotionRejected,
   FactNodeService,
+  PromoteFactNodeVersionInput,
 } from "../fact-node.service";
 import type { FactNodeRepository } from "@/repositories/knowledge-engine/fact-node.repository";
 import type { BlockRepository } from "@/repositories/knowledge-engine/block.repository";
 import type { StaleQueueRepository } from "@/repositories/knowledge-engine/stale-queue.repository";
 import type { GraphService } from "../graph.service";
+import type { ReviewService } from "../review.service";
 import type { DuplicateChecker } from "./duplicate-checker";
 import type { Logger } from "@/lib/knowledge-engine/logger";
 import { formatEntityRef } from "./entity-ref";
@@ -22,6 +25,10 @@ import { classifyVersionBump } from "./semver";
  * `DrizzleFactNodeService` — `FactNodeService`in (Sprint 0, frozen)
  * gerçeklemesi. Yalnızca repository/servis orkestrasyonu yapar; SQL/Drizzle
  * yazmaz (Sprint 3 kuralı).
+ *
+ * P2-P — `reviewService` yeni bir constructor bağımlılığıdır: `promoteVersion`
+ * GERÇEK insan onay kanıtını (`ReviewService.hasApprovedVersion`) okuyabilmesi
+ * için gerekir.
  */
 export class DrizzleFactNodeService implements FactNodeService {
   constructor(
@@ -30,6 +37,7 @@ export class DrizzleFactNodeService implements FactNodeService {
     private readonly staleQueueRepo: StaleQueueRepository,
     private readonly graphService: GraphService,
     private readonly duplicateChecker: DuplicateChecker,
+    private readonly reviewService: ReviewService,
     private readonly logger: Logger,
   ) {}
 
@@ -54,53 +62,111 @@ export class DrizzleFactNodeService implements FactNodeService {
   }
 
   /**
-   * Content Spec §9.3/§9.5, §19.6. Sürüm INSERT'i (immutable, append-only)
-   * her zaman ATOMIK ve zorunludur; kuyruğa alma ise Architecture §13.3'ün
-   * kendi tasarımı gereği AYRI, en-iyi-çaba (best-effort) bir adımdır
-   * ("Fact Node version bump transactional; dependent enqueue chunked and
-   * processed asynchronously") — bu yüzden kuyruklama başarısız olsa bile
-   * `createVersion` BAŞARISIZ SAYILMAZ; hata loglanır.
-   *
-   * P2-I — MAJOR VE MINOR ikisi de kuyruklanır: §9.5'in kendi kararı
-   * "hedefinin daha yeni bir published sürümü bulunan TÜM PINNED
-   * referansların... iş kuyruğudur" der (büyüklükten BAĞIMSIZ kapsam);
-   * yalnızca ÇÖZÜMLEME POLİTİKASI (§9.5 karar tablosu) büyüklüğe göre
-   * değişir — MAJOR "zorunlu inceleme" (SLA'ya tabi, `slaState: "pending"`),
-   * MINOR "önerilen adopsiyon" (SLA DIŞI, `slaState: "recommended"`). Eskiden
-   * yalnızca MAJOR kuyruklanıyordu — `change_magnitude` enum'unun zaten
-   * desteklediği "minor" değeri hiçbir zaman GERÇEKTE yazılmıyordu (ölü kod
-   * yolu). PATCH kuyruklanmaz: §9.5 "Otomatik adopte edilebilir... Onay
-   * gerektirmez" der — onay GEREKTİRMEYEN bir "iş kuyruğu" satırı yaratmak
-   * çelişkili olurdu; PATCH için gereken "log tutulur" zaten yukarıdaki
-   * genel `info` log satırıyla karşılanır (yeni bir kayıt İCAT EDİLMEDİ).
-   *
-   * SLA sayısal eşiği (kaç gün/saat) KASITLI OLARAK burada YOKTUR — Content
-   * Spec §9.5 "SLA değerleri Governance Board tarafından belirlenir... bu
-   * belgede sabit sayı olarak dondurulmaz" der (Architecture §13.6'nın
-   * "Deferred numeric thresholds" tablosu bunu AÇIKÇA doğrular). Bu servis
-   * yalnızca `slaState`in NİTEL (pending/recommended) değerini yazar; "kaç
-   * gün gecikti" sorusu bu sprintin kapsamı DIŞINDADIR.
+   * Content Spec §9.3, §19.2. Sürüm INSERT'i immutable, append-only bir
+   * ADAY sürümdür — YAYIN DEĞİLDİR (Governance karar paketi, P2-P; bkz.
+   * arayüz doc'u). P2-P ÖNCESİ bu metot MAJOR/MINOR bump'ta doğrudan Stale
+   * Queue'ya kuyruklardı ("oluşturma ≈ yayın" varsayımıyla) — bu SEMANTİK
+   * OLARAK ERKENDİ: §9.5 kuyruğu "hedefin daha yeni bir PUBLISHED sürümü"
+   * olduğunda dolar der, salt yeni bir ADAY var olduğunda DEĞİL (bir aday
+   * hiçbir PINNED referansı henüz bayat KILMAZ — referanslar published
+   * sürüme kilitlenir, aday sürüme değil). Kuyruklama ARTIK `promoteVersion`e
+   * TAŞINDI (bkz. o metodun doc'u) — burada TEKRARLANMAZ (çift kuyruklama
+   * YOK).
    */
   async createVersion(
     id: FactNodeId,
     input: CreateFactNodeVersionInput,
     actingAs: Role,
   ): Promise<FactNodeVersion> {
-    const previousVersions = await this.factNodeRepo.listVersions(id);
-    const previousLatest = previousVersions.at(-1);
-
     const version: FactNodeVersion = { ...input, factNodeId: id, createdAt: new Date() };
     await this.factNodeRepo.insertVersion(version);
     this.logger.info("fact_node_version oluşturuldu", { factNodeId: id, version: version.version, actingAs });
+    return version;
+  }
 
-    if (previousLatest) {
-      const bump = classifyVersionBump(previousLatest.version, version.version);
+  /**
+   * P2-P — bkz. arayüz doc'u (`FactNodeService.promoteVersion`). Aday
+   * sürümün ön-uçuş (`findVersion`) İLE nihai CAS arasında SİLİNMESİ
+   * yapısal olarak İMKÂNSIZDIR — `fact_node_version.fact_node_id`, `fact_node
+   * .id`ye `ON DELETE RESTRICT` iledir VE bu repository'nin/kod tabanının
+   * HİÇBİR YERİNDE tek bir `fact_node_version` satırını silen bir metot/yol
+   * YOKTUR (AP-29, Block'un `promoteExactVersionIfCurrent`iyle AYNI kanıt) —
+   * bu yüzden ayrı bir EXISTS alt sorgusu EKLENMEDİ.
+   */
+  async promoteVersion(
+    input: PromoteFactNodeVersionInput,
+    actingAs: Role,
+  ): Promise<Result<FactNode, FactNodePromotionRejected>> {
+    const factNode = await this.factNodeRepo.findById(input.factNodeId);
+    if (factNode === null) {
+      this.logger.warn("fact_node tanıtımı reddedildi: fact_node bulunamadı", { factNodeId: input.factNodeId, actingAs });
+      return err({ reason: "fact_node_not_found" });
+    }
+
+    if (factNode.latestPublishedVersion !== input.expectedCurrentPublishedVersion) {
+      this.logger.warn("fact_node tanıtımı reddedildi: pointer beklenenden farklı", {
+        factNodeId: input.factNodeId,
+        actualPointer: factNode.latestPublishedVersion,
+        expectedCurrentPublishedVersion: input.expectedCurrentPublishedVersion,
+        actingAs,
+      });
+      return err({ reason: "stale_state" });
+    }
+
+    const candidate = await this.factNodeRepo.findVersion(input.factNodeId, input.candidateVersion);
+    if (candidate === null) {
+      this.logger.warn("fact_node tanıtımı reddedildi: aday sürüm bulunamadı", {
+        factNodeId: input.factNodeId,
+        candidateVersion: input.candidateVersion,
+        actingAs,
+      });
+      return err({ reason: "candidate_version_not_found" });
+    }
+
+    const entityRef = formatEntityRef("fact_node", input.factNodeId);
+    const approved = await this.reviewService.hasApprovedVersion(entityRef, input.candidateVersion);
+    if (!approved) {
+      this.logger.warn("fact_node tanıtımı reddedildi: gerçek insan onayı yok", {
+        factNodeId: input.factNodeId,
+        candidateVersion: input.candidateVersion,
+        actingAs,
+      });
+      return err({ reason: "not_approved" });
+    }
+
+    const promoted = await this.factNodeRepo.promoteExactVersionIfCurrent(
+      input.factNodeId,
+      input.candidateVersion,
+      input.expectedCurrentPublishedVersion,
+    );
+    if (!promoted) {
+      this.logger.warn("fact_node tanıtımı reddedildi: bayat durum (pointer beklenenden farklı)", {
+        factNodeId: input.factNodeId,
+        candidateVersion: input.candidateVersion,
+        expectedCurrentPublishedVersion: input.expectedCurrentPublishedVersion,
+        actingAs,
+      });
+      return err({ reason: "stale_state" });
+    }
+
+    // §9.5: kuyruk yalnızca ÖNCEKİ bir published sürüm VARSA dolar (bağımlıların
+    // bayatlayabileceği bir "eski published sürüm" ilk yayında yoktur).
+    if (input.expectedCurrentPublishedVersion !== null) {
+      const bump = classifyVersionBump(input.expectedCurrentPublishedVersion, input.candidateVersion);
       if (bump === "major" || bump === "minor") {
-        await this.enqueueChangeFanOut(id, previousLatest.version, version.version, bump);
+        await this.enqueueChangeFanOut(input.factNodeId, input.expectedCurrentPublishedVersion, input.candidateVersion, bump);
       }
     }
 
-    return version;
+    // CAS UPDATE'i BİRAZ önce başarıyla eşleşti — satır silinemez (hard delete
+    // yok, AP-29); bu yüzden `findById` burada GÜVENLE non-null kabul edilir.
+    const updated = await this.factNodeRepo.findById(input.factNodeId);
+    this.logger.info("fact_node sürümü tanıtıldı (yayın)", {
+      factNodeId: input.factNodeId,
+      candidateVersion: input.candidateVersion,
+      actingAs,
+    });
+    return ok(updated!);
   }
 
   private async enqueueChangeFanOut(

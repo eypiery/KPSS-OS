@@ -65,14 +65,6 @@ const governanceRepo = new DrizzleGovernanceRepository();
 const validationResultRepo = new DrizzleValidationResultRepository();
 
 const graphService: GraphService = new DrizzleGraphService(edgeRepo, factNodeRepo, logger);
-const factNodeService: FactNodeService = new DrizzleFactNodeService(
-  factNodeRepo,
-  blockRepo,
-  staleQueueRepo,
-  graphService,
-  duplicateChecker,
-  logger,
-);
 const conceptService: ConceptService = new DrizzleConceptService(conceptRepo, logger);
 const conceptLifecycleService: ConceptLifecycleService = new DrizzleConceptLifecycleService(
   conceptRepo,
@@ -110,6 +102,20 @@ const reviewService: ReviewService = new DrizzleReviewService(
   blockRepo,
   validationService,
   validationRegistry,
+  logger,
+);
+
+// P2-P — `factNodeService` de `reviewService`den SONRA kurulur:
+// `DrizzleFactNodeService.promoteVersion` artık `ReviewService.
+// hasApprovedVersion`e bağımlıdır. Döngüsel bağımlılık YOKTUR (P2-O'daki
+// AYNI gerekçe — `reviewService` yalnızca repository'lere bağımlıdır).
+const factNodeService: FactNodeService = new DrizzleFactNodeService(
+  factNodeRepo,
+  blockRepo,
+  staleQueueRepo,
+  graphService,
+  duplicateChecker,
+  reviewService,
   logger,
 );
 

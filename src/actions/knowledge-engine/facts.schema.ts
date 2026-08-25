@@ -19,3 +19,39 @@ export const createFactNodeVersionSchema = z.object({
   actingAs: z.enum(ROLE_VALUES),
 });
 export type CreateFactNodeVersionActionInput = z.infer<typeof createFactNodeVersionSchema>;
+
+/**
+ * P2-P — `approveFactNodeVersion`/`promoteFactNodeVersion`. `createFactNode*`in
+ * AKSİNE (yukarıdaki iki şema, kimlik alanını hâlâ client-facing kabul eden
+ * ESKİ desendir — B-1 boşluğu, bu görevin kapsamı DIŞINDA, final backend
+ * sweep'e not düşülür) bu ikisi `blocks.schema.ts`teki DOĞRU iki-katman
+ * deseni kullanır: `*CoreSchema` (kimlik/yetki alanları İÇERİR) vs
+ * `*ActionSchema` (client-facing, kimlik/yetki alanı YOK — `facts.ts`
+ * bunları `requireKeRole()`den doldurur).
+ */
+const approveFactNodeVersionCoreFields = {
+  factNodeId: z.string().uuid("Geçersiz factNodeId."),
+  version: z.string().regex(/^\d+\.\d+\.\d+$/, "Sürüm MAJOR.MINOR.PATCH biçiminde olmalı."),
+};
+export const approveFactNodeVersionCoreSchema = z.object({
+  ...approveFactNodeVersionCoreFields,
+  reviewerId: z.string().uuid("Geçersiz reviewerId."),
+  actingAs: z.enum(ROLE_VALUES),
+});
+export type ApproveFactNodeVersionCoreInput = z.infer<typeof approveFactNodeVersionCoreSchema>;
+export const approveFactNodeVersionActionSchema = z.object(approveFactNodeVersionCoreFields);
+export type ApproveFactNodeVersionActionInput = z.infer<typeof approveFactNodeVersionActionSchema>;
+
+/** `expectedCurrentPublishedVersion` İLK yayın için `null` taşır (FactNode hiç yayınlanmamışken) — bkz. `PromoteFactNodeVersionInput` doc'u. */
+const promoteFactNodeVersionCoreFields = {
+  factNodeId: z.string().uuid("Geçersiz factNodeId."),
+  candidateVersion: z.string().regex(/^\d+\.\d+\.\d+$/, "Sürüm MAJOR.MINOR.PATCH biçiminde olmalı."),
+  expectedCurrentPublishedVersion: z.string().regex(/^\d+\.\d+\.\d+$/, "Sürüm MAJOR.MINOR.PATCH biçiminde olmalı.").nullable(),
+};
+export const promoteFactNodeVersionCoreSchema = z.object({
+  ...promoteFactNodeVersionCoreFields,
+  actingAs: z.enum(ROLE_VALUES),
+});
+export type PromoteFactNodeVersionCoreInput = z.infer<typeof promoteFactNodeVersionCoreSchema>;
+export const promoteFactNodeVersionActionSchema = z.object(promoteFactNodeVersionCoreFields);
+export type PromoteFactNodeVersionActionInput = z.infer<typeof promoteFactNodeVersionActionSchema>;

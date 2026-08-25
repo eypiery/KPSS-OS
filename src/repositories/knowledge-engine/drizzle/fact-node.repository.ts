@@ -1,4 +1,4 @@
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, isNull } from "drizzle-orm";
 import { blockFactRef, factNode, factNodeVersion } from "@/db/schema";
 import { BlockId, ConceptId, FactNodeId, UserId } from "@/domain/knowledge-engine/shared/ids";
 import type { FactNode, FactNodeVersion, SemanticVersion } from "@/domain/knowledge-engine/shared/entities";
@@ -144,6 +144,26 @@ export class DrizzleFactNodeRepository implements FactNodeRepository {
           ? { domainOwnerId: toOwnerId, updatedAt: new Date() }
           : { unitOwnerId: toOwnerId, domainOwnerId: toOwnerId, updatedAt: new Date() };
     const updated = await executor.update(factNode).set(setClause).where(condition).returning({ id: factNode.id });
+    return updated.length > 0;
+  }
+
+  /** P2-P — bkz. arayüz doc'u. `expectedCurrentPublishedVersion===null` için `IS NULL` (asla `= NULL` DEĞİL). */
+  async promoteExactVersionIfCurrent(
+    id: FactNodeId,
+    candidateVersion: SemanticVersion,
+    expectedCurrentPublishedVersion: SemanticVersion | null,
+    tx?: KeTransaction,
+  ): Promise<boolean> {
+    const executor = resolveExecutor(tx);
+    const pointerCondition =
+      expectedCurrentPublishedVersion === null
+        ? isNull(factNode.latestPublishedVersion)
+        : eq(factNode.latestPublishedVersion, expectedCurrentPublishedVersion);
+    const updated = await executor
+      .update(factNode)
+      .set({ latestPublishedVersion: candidateVersion, updatedAt: new Date() })
+      .where(and(eq(factNode.id, id), pointerCondition))
+      .returning({ id: factNode.id });
     return updated.length > 0;
   }
 }

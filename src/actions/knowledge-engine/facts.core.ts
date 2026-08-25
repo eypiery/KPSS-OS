@@ -1,13 +1,18 @@
-import type { FactNode, FactNodeVersion } from "@/domain/knowledge-engine/shared/entities";
+import type { FactNode, FactNodeVersion, ReviewRecord } from "@/domain/knowledge-engine/shared/entities";
 import { ConceptId, FactNodeId, UserId } from "@/domain/knowledge-engine/shared/ids";
 import type { Result } from "@/domain/knowledge-engine/shared/result";
-import type { FactNodeCreationRejected } from "@/services/knowledge-engine/fact-node.service";
+import type { FactNodeCreationRejected, FactNodePromotionRejected } from "@/services/knowledge-engine/fact-node.service";
+import { formatEntityRef } from "@/services/knowledge-engine/drizzle/entity-ref";
 import { keServices } from "./wiring";
 import {
+  approveFactNodeVersionCoreSchema,
   createFactNodeSchema,
   createFactNodeVersionSchema,
+  promoteFactNodeVersionCoreSchema,
+  type ApproveFactNodeVersionCoreInput,
   type CreateFactNodeActionInput,
   type CreateFactNodeVersionActionInput,
+  type PromoteFactNodeVersionCoreInput,
 } from "./facts.schema";
 
 /**
@@ -38,6 +43,38 @@ export async function createFactNodeVersionCore(input: CreateFactNodeVersionActi
   return keServices.factNodeService.createVersion(
     FactNodeId(parsed.factNodeId),
     { factNodeId: FactNodeId(parsed.factNodeId), version: parsed.version, canonicalValue: parsed.canonicalValue },
+    parsed.actingAs,
+  );
+}
+
+/**
+ * P2-P — `ReviewService.approveFactNodeVersion`i ÇAĞIRIR (`submitOutcome`
+ * DEĞİL — FactNode'un dört-göz gerektirmeyen AYRI onay yolu, bkz. o metodun
+ * doc'u).
+ */
+export async function approveFactNodeVersionCore(input: ApproveFactNodeVersionCoreInput): Promise<ReviewRecord> {
+  const parsed = approveFactNodeVersionCoreSchema.parse(input);
+  return keServices.reviewService.approveFactNodeVersion(
+    {
+      contentRef: formatEntityRef("fact_node", parsed.factNodeId),
+      contentVersion: parsed.version,
+      reviewerId: UserId(parsed.reviewerId),
+    },
+    parsed.actingAs,
+  );
+}
+
+/** P2-P — `FactNodeService.promoteVersion`i ÇAĞIRIR (`LifecycleService.transition` DEĞİL — FactNode'un `status` kolonu yoktur). */
+export async function promoteFactNodeVersionCore(
+  input: PromoteFactNodeVersionCoreInput,
+): Promise<Result<FactNode, FactNodePromotionRejected>> {
+  const parsed = promoteFactNodeVersionCoreSchema.parse(input);
+  return keServices.factNodeService.promoteVersion(
+    {
+      factNodeId: FactNodeId(parsed.factNodeId),
+      candidateVersion: parsed.candidateVersion,
+      expectedCurrentPublishedVersion: parsed.expectedCurrentPublishedVersion,
+    },
     parsed.actingAs,
   );
 }

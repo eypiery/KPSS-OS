@@ -54,4 +54,25 @@ export interface FactNodeRepository {
     toOwnerId: UserId,
     tx?: KeTransaction,
   ): Promise<boolean>;
+  /**
+   * P2-P — `fact_node.latest_published_version`i TEK atomik CAS UPDATE ile
+   * TAM `candidateVersion`e ilerletir. `BlockRepository.
+   * promoteExactVersionIfCurrent`in (P2-O) AYNI deseni — ASLA "en son
+   * oluşturulan"ı kendiliğinden SEÇMEZ, çağıran TAM adayı belirtir — ama
+   * FactNode'un `status` kolonu YOKTUR (Content Spec §4.5: FactNode'un
+   * yaşam döngüsü Block'unkiyle SİMETRİK DEĞİLDİR); CAS yalnızca
+   * `id` + pointer eşleşmesini denetler.
+   *
+   * `expectedCurrentPublishedVersion: SemanticVersion | null` — FactNode
+   * `null` pointer'la BAŞLAR (hiç yayınlanmamış). İLK yayın için çağıran
+   * `null` geçer; CAS `latest_published_version IS NULL` denetler (SQL
+   * `= NULL` ASLA eşleşmez — gerçeklemede `IS NULL` kullanılmalıdır).
+   * Sonraki yayınlar için çağıran GERÇEK mevcut sürümü geçer.
+   */
+  promoteExactVersionIfCurrent(
+    id: FactNodeId,
+    candidateVersion: SemanticVersion,
+    expectedCurrentPublishedVersion: SemanticVersion | null,
+    tx?: KeTransaction,
+  ): Promise<boolean>;
 }

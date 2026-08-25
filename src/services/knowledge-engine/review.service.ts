@@ -1,5 +1,6 @@
 import type { ReviewOutcome } from "@/domain/knowledge-engine/shared/enums";
 import type { ReviewRecord, SemanticVersion } from "@/domain/knowledge-engine/shared/entities";
+import type { UserId } from "@/domain/knowledge-engine/shared/ids";
 import type { Role } from "@/domain/knowledge-engine/shared/roles";
 import type { Result } from "@/domain/knowledge-engine/shared/result";
 import type { ValidationPhase } from "@/domain/knowledge-engine/validation/types";
@@ -48,6 +49,21 @@ export interface ExitGateResult {
 
 export type SubmitReviewOutcomeInput = Omit<ReviewRecord, "id" | "createdAt">;
 
+/**
+ * P2-P — FactNode onayı. Governance karar paketi (FN-A modeli): Block'un
+ * dört-göz denetiminin (`submitOutcome`) AKSİNE reviewer≠yazar denetimi
+ * YOKTUR — Content Spec §4.5 FactNode için bir "yazar" kavramı tanımlamaz
+ * (`fact_node_version`de `created_by` hiç yoktur, KASITLI olarak eklenmedi).
+ * Yalnızca `contentRef`/`contentVersion`/`reviewerId` taşır — `outcome`
+ * DAİMA "approve"dır (FactNode için "reject/rework" tanımlı bir kavram
+ * DEĞİLDİR; düzeltme kanalı §9.5'in kendisi — yeni bir SÜRÜM oluşturmaktır).
+ */
+export interface ApproveFactNodeVersionInput {
+  readonly contentRef: string;
+  readonly contentVersion: SemanticVersion;
+  readonly reviewerId: UserId;
+}
+
 /** Review §21.2: kaynak (Fact/Concept) hatası keşfi review'u SONUÇLANDIRMAZ, askıya alır ve eskalasyon açar */
 export interface SourceDefectEscalation {
   readonly contentRef: string;
@@ -77,6 +93,16 @@ export interface ReviewService {
   /** Rework, `draft`'a dönüştür; yeni bir durum DEĞİLDİR (Review §5.2) */
   outcomeToNextStatus(outcome: ReviewOutcome): "published" | "draft" | "rejected";
   openSourceDefectEscalation(input: SourceDefectEscalation, actingAs: Role): Promise<void>;
+  /** P2-P — bkz. `ApproveFactNodeVersionInput` doc'u. Dört-göz YOK — koşulsuz kaydedilir (Result sarmalayıcı gerekmez, reddedilecek bir durum YOK). */
+  approveFactNodeVersion(input: ApproveFactNodeVersionInput, actingAs: Role): Promise<ReviewRecord>;
+  /**
+   * P2-P — TAM (`contentRef`, `contentVersion`) çifti için EN AZ BİR gerçek
+   * `outcome="approve"` `review_record`i var mı (P2-M'nin Block-özel
+   * `hasApprovedReviewRecord`iyle AYNI "varlık denetimi" deseni — sıralama/
+   * "en güncel" İCAT EDİLMEZ). Yalnızca FactNode promotion gate'i için
+   * DEĞİL, `contentRef` polimorfik olduğundan genel amaçlıdır.
+   */
+  hasApprovedVersion(contentRef: string, contentVersion: SemanticVersion): Promise<boolean>;
 }
 
 /**

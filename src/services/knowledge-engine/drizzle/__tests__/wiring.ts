@@ -58,14 +58,6 @@ export function createTestWiring() {
   // sergilemek için (bkz. Sprint 2'deki aynı desen, validation-result
   // repository testinde).
   const graphService: GraphService = new DrizzleGraphService(edgeRepo, factNodeRepo, logger);
-  const factNodeService: FactNodeService = new DrizzleFactNodeService(
-    factNodeRepo,
-    blockRepo,
-    staleQueueRepo,
-    graphService,
-    duplicateChecker,
-    logger,
-  );
   const conceptService: ConceptService = new DrizzleConceptService(conceptRepo, logger);
   const conceptLifecycleService: ConceptLifecycleService = new DrizzleConceptLifecycleService(
     conceptRepo,
@@ -100,6 +92,18 @@ export function createTestWiring() {
     blockRepo,
     validationService,
     validationRegistry,
+    logger,
+  );
+
+  // P2-P — `factNodeService` de `reviewService`den SONRA kurulur (bkz. üretim
+  // wiring'inin AYNI notu).
+  const factNodeService: FactNodeService = new DrizzleFactNodeService(
+    factNodeRepo,
+    blockRepo,
+    staleQueueRepo,
+    graphService,
+    duplicateChecker,
+    reviewService,
     logger,
   );
 

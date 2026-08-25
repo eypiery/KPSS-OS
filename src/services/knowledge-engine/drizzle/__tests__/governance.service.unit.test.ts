@@ -111,6 +111,9 @@ class FakeOwnershipFactNodeRepository implements FactNodeRepository {
     this.nodes.set(id, updated);
     return true;
   }
+  async promoteExactVersionIfCurrent(): Promise<boolean> {
+    return false;
+  }
 }
 
 class FakeOwnershipBlockRepository implements BlockRepository {
