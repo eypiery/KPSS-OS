@@ -72,3 +72,22 @@ export async function requireKeRole(): Promise<AuthorizedActor> {
   }
   return { userId: user.id, role };
 }
+
+/**
+ * P2-Q (final backend sweep) — `requireKeRole()`in ÜZERİNE ince bir katman:
+ * Governance §7.1 decision-authority tablosunun BELİRLİ bir faaliyet için
+ * TEK bir rol adlandırdığı (ör. "İçerik kabul/ret → Reviewer") durumlarda
+ * kullanılır. `requireKeRole()`ün KENDİSİ DEĞİŞMEDİ (HERHANGİ geçerli KE
+ * rolünü kabul etmeye devam eder — çoğu eylem için doğru varsayılan,
+ * `createBlock`/`createFactNode` vb.); bu yalnızca Governance'ın AÇIKÇA dar
+ * bir rol kümesi ADLANDIRDIĞI belirli eylemler için EK bir daraltmadır. Yeni
+ * bir yetkilendirme mimarisi İCAT ETMEZ — aynı `{userId, role}` primitive'ini
+ * kullanır, yalnızca izin verilen rol kümesini denetler.
+ */
+export async function requireKeRoleAmong(allowed: readonly Role[]): Promise<AuthorizedActor> {
+  const actor = await requireKeRole();
+  if (!allowed.includes(actor.role)) {
+    throw new Error(`Bu işlem yalnızca şu rol(ler) için izinlidir: ${allowed.join(", ")}.`);
+  }
+  return actor;
+}

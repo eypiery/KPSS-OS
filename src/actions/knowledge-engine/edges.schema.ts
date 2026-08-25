@@ -10,15 +10,23 @@ import { ROLE_VALUES } from "@/domain/knowledge-engine/shared/roles";
  * tanımlı değildir (aynı kasıtlı boşluk, bkz. `blocks.schema.ts`); yalnızca
  * yapısal (boş olmayan string) doğrulanır. Geçerlilik `GraphService.
  * proposeEdge` (Sprint 3, gerçekten denetler — `unratified_edge_type`) işidir.
+ *
+ * P2-Q (final backend sweep, B-1 kapatma) — `blocks.schema.ts`teki DOĞRU
+ * iki-katman deseni: `*CoreSchema` (`edges.core.ts`nin iç sözleşmesi,
+ * kimlik/yetki alanını İÇERİR) vs `*ActionSchema` (gerçek client-facing
+ * girdi, kimlik/yetki alanı YOK — `edges.ts` bunları `requireKeRole()`den
+ * doldurur). Öncesinde tek, client-facing `actingAs` taşıyan bir şema vardı.
  */
-export const proposeEdgeSchema = z.object({
+const proposeEdgeCoreFields = {
   fromId: z.string().uuid("Geçersiz fromId."),
   toId: z.string().uuid("Geçersiz toId."),
   edgeType: z.string().trim().min(1, "edgeType zorunlu."),
   taxonomyTier: z.enum(EDGE_TAXONOMY_TIER_VALUES),
-  actingAs: z.enum(ROLE_VALUES),
-});
-export type ProposeEdgeActionInput = z.infer<typeof proposeEdgeSchema>;
+};
+export const proposeEdgeCoreSchema = z.object({ ...proposeEdgeCoreFields, actingAs: z.enum(ROLE_VALUES) });
+export type ProposeEdgeCoreInput = z.infer<typeof proposeEdgeCoreSchema>;
+export const proposeEdgeActionSchema = z.object(proposeEdgeCoreFields);
+export type ProposeEdgeActionInput = z.infer<typeof proposeEdgeActionSchema>;
 
 export const learningPathSchema = z.object({ fromId: z.string().uuid("Geçersiz fromId.") });
 export type LearningPathActionInput = z.infer<typeof learningPathSchema>;

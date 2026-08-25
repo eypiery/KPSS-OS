@@ -2,32 +2,41 @@ import { z } from "zod";
 import { VOLATILITY_TIER_VALUES } from "@/domain/knowledge-engine/shared/enums";
 import { ROLE_VALUES } from "@/domain/knowledge-engine/shared/roles";
 
-/** `facts.*` Server Action girdi şemaları — Architecture §7 tablosu. */
-export const createFactNodeSchema = z.object({
+/**
+ * `facts.*` Server Action girdi şemaları — Architecture §7 tablosu.
+ *
+ * P2-Q (final backend sweep, B-1 kapatma) — `blocks.schema.ts`teki DOĞRU
+ * iki-katman deseni: `*CoreSchema` (`facts.core.ts`nin iç sözleşmesi,
+ * kimlik/yetki alanını İÇERİR) vs `*ActionSchema` (gerçek client-facing
+ * girdi, kimlik/yetki alanı YOK — `facts.ts` bunları `requireKeRole()`den
+ * doldurur). P2-P'de bu iki şema (`createFactNode*`) HÂLÂ eski, tek-katmanlı
+ * `actingAs` client-facing deseni kullanıyordu; final sweep'te kapatıldı.
+ */
+const createFactNodeCoreFields = {
   conceptId: z.string().uuid("Geçersiz conceptId."),
   volatilityTier: z.enum(VOLATILITY_TIER_VALUES),
   unitOwnerId: z.string().uuid("Geçersiz unitOwnerId."),
   domainOwnerId: z.string().uuid("Geçersiz domainOwnerId."),
-  actingAs: z.enum(ROLE_VALUES),
-});
-export type CreateFactNodeActionInput = z.infer<typeof createFactNodeSchema>;
+};
+export const createFactNodeCoreSchema = z.object({ ...createFactNodeCoreFields, actingAs: z.enum(ROLE_VALUES) });
+export type CreateFactNodeCoreInput = z.infer<typeof createFactNodeCoreSchema>;
+export const createFactNodeActionSchema = z.object(createFactNodeCoreFields);
+export type CreateFactNodeActionInput = z.infer<typeof createFactNodeActionSchema>;
 
-export const createFactNodeVersionSchema = z.object({
+const createFactNodeVersionCoreFields = {
   factNodeId: z.string().uuid("Geçersiz factNodeId."),
   version: z.string().regex(/^\d+\.\d+\.\d+$/, "Sürüm MAJOR.MINOR.PATCH biçiminde olmalı."),
   canonicalValue: z.string().trim().min(1, "canonicalValue zorunlu."),
-  actingAs: z.enum(ROLE_VALUES),
-});
-export type CreateFactNodeVersionActionInput = z.infer<typeof createFactNodeVersionSchema>;
+};
+export const createFactNodeVersionCoreSchema = z.object({ ...createFactNodeVersionCoreFields, actingAs: z.enum(ROLE_VALUES) });
+export type CreateFactNodeVersionCoreInput = z.infer<typeof createFactNodeVersionCoreSchema>;
+export const createFactNodeVersionActionSchema = z.object(createFactNodeVersionCoreFields);
+export type CreateFactNodeVersionActionInput = z.infer<typeof createFactNodeVersionActionSchema>;
 
 /**
- * P2-P — `approveFactNodeVersion`/`promoteFactNodeVersion`. `createFactNode*`in
- * AKSİNE (yukarıdaki iki şema, kimlik alanını hâlâ client-facing kabul eden
- * ESKİ desendir — B-1 boşluğu, bu görevin kapsamı DIŞINDA, final backend
- * sweep'e not düşülür) bu ikisi `blocks.schema.ts`teki DOĞRU iki-katman
- * deseni kullanır: `*CoreSchema` (kimlik/yetki alanları İÇERİR) vs
- * `*ActionSchema` (client-facing, kimlik/yetki alanı YOK — `facts.ts`
- * bunları `requireKeRole()`den doldurur).
+ * P2-P — `approveFactNodeVersion`/`promoteFactNodeVersion`. Bu ikisi ZATEN
+ * `blocks.schema.ts`teki DOĞRU iki-katman deseni kullanıyordu (P2-Q'nun
+ * kapattığı `createFactNode*` boşluğunu hiç taşımadılar).
  */
 const approveFactNodeVersionCoreFields = {
   factNodeId: z.string().uuid("Geçersiz factNodeId."),

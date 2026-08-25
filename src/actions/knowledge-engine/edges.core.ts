@@ -6,11 +6,11 @@ import {
   factFanOutSchema,
   learningPathSchema,
   prerequisitesOfSchema,
-  proposeEdgeSchema,
+  proposeEdgeCoreSchema,
   type FactFanOutActionInput,
   type LearningPathActionInput,
   type PrerequisitesOfActionInput,
-  type ProposeEdgeActionInput,
+  type ProposeEdgeCoreInput,
 } from "./edges.schema";
 
 /**
@@ -22,9 +22,9 @@ import {
  */
 
 export async function proposeEdgeCore(
-  input: ProposeEdgeActionInput,
+  input: ProposeEdgeCoreInput,
 ): Promise<{ ok: true; edge: Edge } | { ok: false; error: EdgeRejected }> {
-  const parsed = proposeEdgeSchema.parse(input);
+  const parsed = proposeEdgeCoreSchema.parse(input);
   return keServices.graphService.proposeEdge(
     { fromId: parsed.fromId, toId: parsed.toId, edgeType: parsed.edgeType, taxonomyTier: parsed.taxonomyTier },
     parsed.actingAs,

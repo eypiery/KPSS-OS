@@ -1,17 +1,20 @@
 import type { FactNode, FactNodeVersion, ReviewRecord } from "@/domain/knowledge-engine/shared/entities";
 import { ConceptId, FactNodeId, UserId } from "@/domain/knowledge-engine/shared/ids";
 import type { Result } from "@/domain/knowledge-engine/shared/result";
-import type { FactNodeCreationRejected, FactNodePromotionRejected } from "@/services/knowledge-engine/fact-node.service";
-import { formatEntityRef } from "@/services/knowledge-engine/drizzle/entity-ref";
+import type {
+  FactNodeApprovalRejected,
+  FactNodeCreationRejected,
+  FactNodePromotionRejected,
+} from "@/services/knowledge-engine/fact-node.service";
 import { keServices } from "./wiring";
 import {
   approveFactNodeVersionCoreSchema,
-  createFactNodeSchema,
-  createFactNodeVersionSchema,
+  createFactNodeCoreSchema,
+  createFactNodeVersionCoreSchema,
   promoteFactNodeVersionCoreSchema,
   type ApproveFactNodeVersionCoreInput,
-  type CreateFactNodeActionInput,
-  type CreateFactNodeVersionActionInput,
+  type CreateFactNodeCoreInput,
+  type CreateFactNodeVersionCoreInput,
   type PromoteFactNodeVersionCoreInput,
 } from "./facts.schema";
 
@@ -24,9 +27,9 @@ import {
  */
 
 export async function createFactNodeCore(
-  input: CreateFactNodeActionInput,
+  input: CreateFactNodeCoreInput,
 ): Promise<Result<FactNode, FactNodeCreationRejected>> {
-  const parsed = createFactNodeSchema.parse(input);
+  const parsed = createFactNodeCoreSchema.parse(input);
   return keServices.factNodeService.create(
     {
       conceptId: ConceptId(parsed.conceptId),
@@ -38,8 +41,8 @@ export async function createFactNodeCore(
   );
 }
 
-export async function createFactNodeVersionCore(input: CreateFactNodeVersionActionInput): Promise<FactNodeVersion> {
-  const parsed = createFactNodeVersionSchema.parse(input);
+export async function createFactNodeVersionCore(input: CreateFactNodeVersionCoreInput): Promise<FactNodeVersion> {
+  const parsed = createFactNodeVersionCoreSchema.parse(input);
   return keServices.factNodeService.createVersion(
     FactNodeId(parsed.factNodeId),
     { factNodeId: FactNodeId(parsed.factNodeId), version: parsed.version, canonicalValue: parsed.canonicalValue },
@@ -48,18 +51,18 @@ export async function createFactNodeVersionCore(input: CreateFactNodeVersionActi
 }
 
 /**
- * P2-P — `ReviewService.approveFactNodeVersion`i ÇAĞIRIR (`submitOutcome`
- * DEĞİL — FactNode'un dört-göz gerektirmeyen AYRI onay yolu, bkz. o metodun
- * doc'u).
+ * P2-Q — `FactNodeService.approveVersion`i ÇAĞIRIR (`ReviewService.
+ * approveFactNodeVersion`i DOĞRUDAN DEĞİL — final backend sweep, "öksüz
+ * onay" bulgusu: `ReviewService` polimorfik/entite-bağımsızdır, TAM
+ * FactNode/sürüm var mı denetlemez; bu denetim ARTIK entite-sahibi
+ * `FactNodeService`dedir, bkz. `FactNodeApprovalRejected` doc'u).
  */
-export async function approveFactNodeVersionCore(input: ApproveFactNodeVersionCoreInput): Promise<ReviewRecord> {
+export async function approveFactNodeVersionCore(
+  input: ApproveFactNodeVersionCoreInput,
+): Promise<Result<ReviewRecord, FactNodeApprovalRejected>> {
   const parsed = approveFactNodeVersionCoreSchema.parse(input);
-  return keServices.reviewService.approveFactNodeVersion(
-    {
-      contentRef: formatEntityRef("fact_node", parsed.factNodeId),
-      contentVersion: parsed.version,
-      reviewerId: UserId(parsed.reviewerId),
-    },
+  return keServices.factNodeService.approveVersion(
+    { factNodeId: FactNodeId(parsed.factNodeId), version: parsed.version, reviewerId: UserId(parsed.reviewerId) },
     parsed.actingAs,
   );
 }

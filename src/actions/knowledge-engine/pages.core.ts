@@ -4,10 +4,10 @@ import type { Result } from "@/domain/knowledge-engine/shared/result";
 import type { PageCompositionRejected } from "@/services/knowledge-engine/page.service";
 import { keServices } from "./wiring";
 import {
-  appendBlockToPageSchema,
-  composePageSchema,
-  type AppendBlockToPageActionInput,
-  type ComposePageActionInput,
+  appendBlockToPageCoreSchema,
+  composePageCoreSchema,
+  type AppendBlockToPageCoreInput,
+  type ComposePageCoreInput,
 } from "./pages.schema";
 
 /**
@@ -18,8 +18,8 @@ import {
  * gelmesini önler.
  */
 
-export async function composePageCore(input: ComposePageActionInput): Promise<Page> {
-  const parsed = composePageSchema.parse(input);
+export async function composePageCore(input: ComposePageCoreInput): Promise<Page> {
+  const parsed = composePageCoreSchema.parse(input);
   return keServices.pageService.compose(
     { scope: parsed.scope, unitOwnerId: UserId(parsed.unitOwnerId), domainOwnerId: UserId(parsed.domainOwnerId) },
     parsed.actingAs,
@@ -27,9 +27,9 @@ export async function composePageCore(input: ComposePageActionInput): Promise<Pa
 }
 
 export async function appendBlockToPageCore(
-  input: AppendBlockToPageActionInput,
+  input: AppendBlockToPageCoreInput,
 ): Promise<Result<void, PageCompositionRejected>> {
-  const parsed = appendBlockToPageSchema.parse(input);
+  const parsed = appendBlockToPageCoreSchema.parse(input);
   return keServices.pageService.appendBlock(
     PageId(parsed.pageId),
     BlockId(parsed.blockId),
