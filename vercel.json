@@ -1,3 +1,4 @@
 {
+  "regions": ["fra1"],
   "crons": [{ "path": "/api/cron/nightly", "schedule": "0 22 * * *" }]
 }
