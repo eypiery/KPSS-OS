@@ -84,8 +84,27 @@ export const egF7: ValidationRuleFn = (input) => {
   return outcome("EG · F7", !containsBlacklistedTerm(text, ["maalesef", "korkunç"]), `${input.entityRef}#tone`);
 };
 
-/** F8: Olgu-yorum karışımı — anlamsal ayrım gerektirir, makineyle deterministik denetlenemez (Manual). */
-export const egF8: ValidationRuleFn = (input) => outcome("EG · F8", false, `${input.entityRef}#factOpinionMix`);
+/**
+ * F8: Olgu-yorum karışımı — anlamsal ayrım gerektirir, makineyle metinden
+ * deterministik ÇIKARILAMAZ (§10; Validation §6.1: "Mandatory ⇒ makine
+ * deterministik PASS/FAIL verebilmeli" — metin-analiziyle bu asla
+ * sağlanamaz, bu yüzden KOŞULSUZ `false` §6.1'i ihlal ederdi).
+ *
+ * P2-O.1 — Editorial §11.2 ER-7 ("Yasaklı ifade | PASS ölçütü: F1–F10 yok")
+ * + §12 ED-10 ("Editoryal reviewer (ER-1…8) onayı alındı") + Review_Workflow
+ * §19.1 ("APPROVE = tüm Exit Criteria/checklist geçti") zinciri: F8'in
+ * yargı katmanı, reviewer'ın GERÇEK exact-version onayıyla — ED-10'un P2-M'de
+ * ZATEN okuduğu `hasHumanEditorialApproval` alanıyla — deterministik olarak
+ * karşılanır. Bu YENİ/ikinci bir onay İCAT ETMEZ: TEK reviewer kararı
+ * editoryal checklist'in (ER-1..8, dolayısıyla ER-7/F1-F10) TAMAMINI
+ * kapsar (Review_Workflow §19.1 "tüm Exit Criteria"). Block olmayan bir
+ * snapshot için ED-10 ile AYNI fail-closed davranış korunur.
+ */
+export const egF8: ValidationRuleFn = (input) => {
+  const snapshot = asSnapshot(input.entityData);
+  const approved = snapshot?.kind === "block" && snapshot.hasHumanEditorialApproval;
+  return outcome("EG · F8", approved, `${input.entityRef}#factOpinionMix`);
+};
 
 /** F9: Süsleme noktalama — çoklu ünlem/soru işareti. */
 export const egF9: ValidationRuleFn = (input) => {
@@ -94,11 +113,19 @@ export const egF9: ValidationRuleFn = (input) => {
   return outcome("EG · F9", !containsDecorativePunctuation(text), `${input.entityRef}#punctuation`);
 };
 
-/** F10: Yanlışı pekiştiren ifade — anlamsal ayrım gerektirir (Manual), `common_mistake` tipi hariç. */
+/**
+ * F10: Yanlışı pekiştiren ifade — `common_mistake` tipi için deterministik
+ * yapısal istisna KORUNUR (DEĞİŞMEDİ). Diğer tüm tipler için yargı katmanı
+ * F8 ile AYNI kanıt zincirini (ER-7 → ED-10 → APPROVE) kullanır — AYNI
+ * `hasHumanEditorialApproval` alanı okunur, ikinci bir onay İCAT EDİLMEZ
+ * (P2-O.1, bkz. `egF8` doc'u).
+ */
 export const egF10: ValidationRuleFn = (input) => {
   const { type } = blockText(input);
   if (type === "common_mistake") return passthrough("EG · F10", input);
-  return outcome("EG · F10", false, `${input.entityRef}#misconceptionReinforcement`);
+  const snapshot = asSnapshot(input.entityData);
+  const approved = snapshot?.kind === "block" && snapshot.hasHumanEditorialApproval;
+  return outcome("EG · F10", approved, `${input.entityRef}#misconceptionReinforcement`);
 };
 
 /** BLACKLIST: Editoryal Blacklist eşleşmesi = 0 (deterministik, §3.4). */

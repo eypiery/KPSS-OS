@@ -47,6 +47,14 @@ export interface BlockSnapshot {
    * var mı. Çağıran (`DrizzleValidationService`) `ReviewRepository.
    * listForContent`i sorgular ve DOLDURUR — kural fonksiyonu (saf, IO'suz)
    * yalnızca bu ÖNCEDEN hesaplanmış alanı okur, kendisi asla DB'ye bakmaz.
+   *
+   * P2-O.1 — bu alan artık ED-10 İLE BİRLİKTE `EG · F8`/`EG · F10`'un yargı
+   * katmanı tarafından da okunur (`eg-rules.ts`): Editorial §11.2 ER-7
+   * ("F1–F10 yok") zaten ED-10'un kapsadığı ER-1..8 checklist'inin bir
+   * parçasıdır (§12 "Editoryal reviewer (ER-1…8) onayı alındı"), bu yüzden
+   * TEK reviewer kararı ÜÇÜNÜ de kapsar — ayrı/ikinci bir onay alanı İCAT
+   * EDİLMEZ (Review_Workflow §19.1: APPROVE = tüm Exit Criteria/checklist
+   * geçti).
    */
   readonly hasHumanEditorialApproval: boolean;
 }
