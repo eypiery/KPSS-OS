@@ -3,10 +3,10 @@ import { inArray } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/db/client";
 import { block, blockFactRef, concept, factNode, factNodeVersion, reviewRecord, staleDependencyQueue } from "@/db/schema";
+import type { ReviewRecord } from "@/domain/knowledge-engine/shared/entities";
 import { BlockId, ConceptId, FactNodeId, UserId } from "@/domain/knowledge-engine/shared/ids";
-import { isOk } from "@/domain/knowledge-engine/shared/result";
+import { isErr, isOk } from "@/domain/knowledge-engine/shared/result";
 import { keDbAvailable, skipMessage } from "@/repositories/knowledge-engine/drizzle/__tests__/ke-test-db";
-import { formatEntityRef } from "../entity-ref";
 import { createTestWiring } from "./wiring";
 
 const wiring = createTestWiring();
@@ -53,14 +53,20 @@ async function seedDependentBlock(factNodeId: FactNodeId, domainOwnerId: string)
   return created.value.id;
 }
 
-/** GERÇEK üretim onay yolu (`ReviewService.approveFactNodeVersion`) — hiçbir başarılı fixture için `reviewRepo.append`e DOĞRUDAN çağrı YOKTUR. */
-async function realApprove(factNodeId: FactNodeId, version: string, reviewerId: string) {
-  const record = await wiring.services.reviewService.approveFactNodeVersion(
-    { contentRef: formatEntityRef("fact_node", factNodeId), contentVersion: version, reviewerId: UserId(reviewerId) },
+/** GERÇEK üretim onay yolu (`FactNodeService.approveVersion` — P2-Q'nun var mı denetimi dahil) — hiçbir başarılı fixture için `reviewRepo.append`e DOĞRUDAN çağrı YOKTUR. */
+async function realApprove(factNodeId: FactNodeId, version: string, reviewerId: string): Promise<ReviewRecord> {
+  const result = await wiring.services.factNodeService.approveVersion(
+    { factNodeId, version, reviewerId: UserId(reviewerId) },
     "reviewer",
   );
-  createdReviewRecordIds.push(record.id);
-  return record;
+  if (isErr(result)) {
+    throw new Error(`beklenmeyen onay reddi: ${result.error.reason}`);
+  }
+  if (isOk(result)) {
+    createdReviewRecordIds.push(result.value.id);
+    return result.value;
+  }
+  throw new Error("unreachable");
 }
 
 beforeEach(async () => {

@@ -1,13 +1,13 @@
 import { randomUUID } from "node:crypto";
-import { inArray } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/db/client";
 import { concept, factNode, factNodeVersion, reviewRecord } from "@/db/schema";
+import type { ReviewRecord } from "@/domain/knowledge-engine/shared/entities";
 import { ConceptId, FactNodeId, UserId } from "@/domain/knowledge-engine/shared/ids";
 import { isErr, isOk } from "@/domain/knowledge-engine/shared/result";
 import { keDbAvailable, skipMessage } from "@/repositories/knowledge-engine/drizzle/__tests__/ke-test-db";
 import { DrizzleGroundingSetAssembler } from "../ai/grounding";
-import { formatEntityRef } from "../entity-ref";
 import { createTestWiring } from "./wiring";
 
 /**
@@ -81,13 +81,20 @@ describe("DrizzleFactNodeService.promoteVersion (P2-P)", () => {
     await wiring.services.factNodeService.createVersion(factNodeId, { factNodeId, version, canonicalValue }, "author");
   }
 
-  async function realApprove(factNodeId: FactNodeId, version: string, reviewerId: string) {
-    const record = await wiring.services.reviewService.approveFactNodeVersion(
-      { contentRef: formatEntityRef("fact_node", factNodeId), contentVersion: version, reviewerId: UserId(reviewerId) },
+  /** P2-Q: `FactNodeService.approveVersion` üzerinden — var mı denetimi dahil GERÇEK üretim yolu. */
+  async function realApprove(factNodeId: FactNodeId, version: string, reviewerId: string): Promise<ReviewRecord> {
+    const result = await wiring.services.factNodeService.approveVersion(
+      { factNodeId, version, reviewerId: UserId(reviewerId) },
       "reviewer",
     );
-    createdReviewRecordIds.push(record.id);
-    return record;
+    if (isErr(result)) {
+      throw new Error(`beklenmeyen onay reddi: ${result.error.reason}`);
+    }
+    if (isOk(result)) {
+      createdReviewRecordIds.push(result.value.id);
+      return result.value;
+    }
+    throw new Error("unreachable");
   }
 
   it("A) İLK YAYIN (NULL->V1): onay öncesi grounding reddeder, gerçek onay+tanıtımdan SONRA groundable", async () => {
@@ -323,5 +330,78 @@ describe("DrizzleFactNodeService.promoteVersion (P2-P)", () => {
     expect(isErr(result)).toBe(true);
     if (isErr(result)) expect(result.error.reason).toBe("candidate_version_not_found");
     expect((await wiring.repos.factNodeRepo.findById(factNodeId))?.latestPublishedVersion).toBeNull();
+  });
+
+  /**
+   * P2-Q (final backend sweep) — "öksüz onay" bulgusu: `ReviewService.
+   * approveFactNodeVersion`in kendisi (polimorfik, entite-bağımsız) hiçbir
+   * varlık denetimi yapmaz; bu üç test `FactNodeService.approveVersion`in
+   * (üretim-erişilebilir yol, bkz. `facts.core.ts`) TAM FactNode + TAM
+   * aday sürüm var mı denetimini KANITLAR — hem reddedilen durumlarda
+   * SIFIR `review_record` yazıldığını, hem geçerli durumda TAM BİR gerçek
+   * kayıt yazıldığını.
+   */
+  describe("I) onay bütünlüğü — öksüz kanıt reddi (P2-Q)", () => {
+    it("var olmayan FactNode için onay REDDEDİLİR, hiçbir review_record yazılmaz", async () => {
+      if (!dbAvailable) return skipMessage("orphan approval: nonexistent fact_node");
+      const nonexistentFactNodeId = FactNodeId(randomUUID());
+      const result = await wiring.services.factNodeService.approveVersion(
+        { factNodeId: nonexistentFactNodeId, version: "9.9.9", reviewerId: UserId(randomUUID()) },
+        "reviewer",
+      );
+      expect(isErr(result)).toBe(true);
+      if (isErr(result)) expect(result.error.reason).toBe("fact_node_not_found");
+
+      const rows = await db
+        .select({ id: reviewRecord.id })
+        .from(reviewRecord)
+        .where(eq(reviewRecord.contentRef, `fact_node:${nonexistentFactNodeId}`));
+      expect(rows).toHaveLength(0);
+    });
+
+    it("var olan FactNode + var olmayan sürüm için onay REDDEDİLİR, hiçbir review_record yazılmaz", async () => {
+      if (!dbAvailable) return skipMessage("orphan approval: nonexistent version");
+      const conceptId = await seedConcept();
+      const factNodeId = await seedFactNode(conceptId);
+      await addVersion(factNodeId, "1.0.0");
+
+      const result = await wiring.services.factNodeService.approveVersion(
+        { factNodeId, version: "9.9.9", reviewerId: UserId(randomUUID()) },
+        "reviewer",
+      );
+      expect(isErr(result)).toBe(true);
+      if (isErr(result)) expect(result.error.reason).toBe("candidate_version_not_found");
+
+      const rows = await db
+        .select({ id: reviewRecord.id })
+        .from(reviewRecord)
+        .where(eq(reviewRecord.contentRef, `fact_node:${factNodeId}`));
+      expect(rows).toHaveLength(0);
+    });
+
+    it("var olan TAM FactNode + TAM sürüm + geçerli reviewer için onay BAŞARILI, TEK gerçek review_record yazılır", async () => {
+      if (!dbAvailable) return skipMessage("orphan approval: valid exact approval");
+      const conceptId = await seedConcept();
+      const factNodeId = await seedFactNode(conceptId);
+      await addVersion(factNodeId, "1.0.0");
+
+      const result = await wiring.services.factNodeService.approveVersion(
+        { factNodeId, version: "1.0.0", reviewerId: UserId(randomUUID()) },
+        "reviewer",
+      );
+      expect(isOk(result)).toBe(true);
+      if (isOk(result)) {
+        createdReviewRecordIds.push(result.value.id);
+        expect(result.value.contentRef).toBe(`fact_node:${factNodeId}`);
+        expect(result.value.contentVersion).toBe("1.0.0");
+        expect(result.value.outcome).toBe("approve");
+      }
+
+      const rows = await db
+        .select({ id: reviewRecord.id })
+        .from(reviewRecord)
+        .where(eq(reviewRecord.contentRef, `fact_node:${factNodeId}`));
+      expect(rows).toHaveLength(1);
+    });
   });
 });
