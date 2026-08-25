@@ -44,13 +44,7 @@ export async function updateWrongAnswerCore(
   userId: string,
   data: UpdateWrongAnswerInput,
 ): Promise<void> {
-  const [existing] = await tx
-    .select({ id: wrongAnswers.id })
-    .from(wrongAnswers)
-    .where(and(eq(wrongAnswers.id, data.id), eq(wrongAnswers.userId, userId)));
-  if (!existing) throw new Error("Kayıt bulunamadı.");
-
-  await tx
+  const [updated] = await tx
     .update(wrongAnswers)
     .set({
       subjectId: data.subjectId,
@@ -61,7 +55,9 @@ export async function updateWrongAnswerCore(
       correctReasoning: data.correctReasoning,
       tags: data.tags,
     })
-    .where(and(eq(wrongAnswers.id, data.id), eq(wrongAnswers.userId, userId)));
+    .where(and(eq(wrongAnswers.id, data.id), eq(wrongAnswers.userId, userId)))
+    .returning({ id: wrongAnswers.id });
+  if (!updated) throw new Error("Kayıt bulunamadı.");
 }
 
 /**
@@ -71,12 +67,10 @@ export async function updateWrongAnswerCore(
  * yanlış kaydı silinir; aksi halde FK ihlaliyle silme başarısız olur.
  */
 export async function deleteWrongAnswerCore(tx: RlsTx, userId: string, id: string): Promise<void> {
-  const [existing] = await tx
-    .select({ id: wrongAnswers.id })
-    .from(wrongAnswers)
-    .where(and(eq(wrongAnswers.id, id), eq(wrongAnswers.userId, userId)));
-  if (!existing) throw new Error("Kayıt bulunamadı.");
-
   await tx.delete(srItems).where(and(eq(srItems.wrongAnswerId, id), eq(srItems.userId, userId)));
-  await tx.delete(wrongAnswers).where(and(eq(wrongAnswers.id, id), eq(wrongAnswers.userId, userId)));
+  const [deleted] = await tx
+    .delete(wrongAnswers)
+    .where(and(eq(wrongAnswers.id, id), eq(wrongAnswers.userId, userId)))
+    .returning({ id: wrongAnswers.id });
+  if (!deleted) throw new Error("Kayıt bulunamadı.");
 }

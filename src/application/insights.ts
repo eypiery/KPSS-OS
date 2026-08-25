@@ -9,28 +9,20 @@ import { insights } from "@/db/schema";
 
 /** Bölüm 22 yaşam döngüsü: `aktif → okundu`. Yalnızca kullanıcının kendi içgörüsünde çalışır (RLS ikinci hat). */
 export async function markInsightReadCore(tx: RlsTx, userId: string, id: string): Promise<void> {
-  const [existing] = await tx
-    .select({ id: insights.id })
-    .from(insights)
-    .where(and(eq(insights.id, id), eq(insights.userId, userId)));
-  if (!existing) throw new Error("İçgörü bulunamadı.");
-
-  await tx
+  const [updated] = await tx
     .update(insights)
     .set({ status: "okundu" })
-    .where(and(eq(insights.id, id), eq(insights.userId, userId)));
+    .where(and(eq(insights.id, id), eq(insights.userId, userId)))
+    .returning({ id: insights.id });
+  if (!updated) throw new Error("İçgörü bulunamadı.");
 }
 
 /** Bölüm 22 yaşam döngüsü: herhangi bir durumdan `arsiv`e. */
 export async function archiveInsightCore(tx: RlsTx, userId: string, id: string): Promise<void> {
-  const [existing] = await tx
-    .select({ id: insights.id })
-    .from(insights)
-    .where(and(eq(insights.id, id), eq(insights.userId, userId)));
-  if (!existing) throw new Error("İçgörü bulunamadı.");
-
-  await tx
+  const [updated] = await tx
     .update(insights)
     .set({ status: "arsiv" })
-    .where(and(eq(insights.id, id), eq(insights.userId, userId)));
+    .where(and(eq(insights.id, id), eq(insights.userId, userId)))
+    .returning({ id: insights.id });
+  if (!updated) throw new Error("İçgörü bulunamadı.");
 }

@@ -96,13 +96,7 @@ export async function updateExamCore(
   userId: string,
   data: UpdateExamInput,
 ): Promise<void> {
-  const [existing] = await tx
-    .select({ id: exams.id })
-    .from(exams)
-    .where(and(eq(exams.id, data.id), eq(exams.userId, userId)));
-  if (!existing) throw new Error("Kayıt bulunamadı.");
-
-  await tx
+  const [updated] = await tx
     .update(exams)
     .set({
       ...(data.date ? { date: data.date } : {}),
@@ -113,7 +107,9 @@ export async function updateExamCore(
       totalQuestions: data.totalQuestions,
       note: data.note ?? null,
     })
-    .where(and(eq(exams.id, data.id), eq(exams.userId, userId)));
+    .where(and(eq(exams.id, data.id), eq(exams.userId, userId)))
+    .returning({ id: exams.id });
+  if (!updated) throw new Error("Kayıt bulunamadı.");
 
   await tx.delete(examSubjectResults).where(eq(examSubjectResults.examId, data.id));
   await tx.insert(examSubjectResults).values(
@@ -144,11 +140,9 @@ export async function updateExamCore(
 
 /** Sil — RT2-04: gerçek DELETE; `exam_subject_results`/`exam_topic_results` `on delete cascade` ile gider (Bölüm 10.11/10.12). */
 export async function deleteExamCore(tx: RlsTx, userId: string, id: string): Promise<void> {
-  const [existing] = await tx
-    .select({ id: exams.id })
-    .from(exams)
-    .where(and(eq(exams.id, id), eq(exams.userId, userId)));
-  if (!existing) throw new Error("Kayıt bulunamadı.");
-
-  await tx.delete(exams).where(and(eq(exams.id, id), eq(exams.userId, userId)));
+  const [deleted] = await tx
+    .delete(exams)
+    .where(and(eq(exams.id, id), eq(exams.userId, userId)))
+    .returning({ id: exams.id });
+  if (!deleted) throw new Error("Kayıt bulunamadı.");
 }

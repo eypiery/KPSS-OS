@@ -31,16 +31,17 @@ export async function assertWrongAnswerOwnership(
   if (!existing) throw new Error("Kayıt bulunamadı.");
 }
 
+/** P4-PERF-A: ayrı SELECT+UPDATE yerine tek `UPDATE...RETURNING` — WHERE aynı, sahiplik denetimi zayıflamaz. */
 export async function setWrongAnswerPhotoPathCore(
   tx: RlsTx,
   userId: string,
   wrongAnswerId: string,
   photoPath: string | null,
 ): Promise<void> {
-  await assertWrongAnswerOwnership(tx, userId, wrongAnswerId);
-
-  await tx
+  const [updated] = await tx
     .update(wrongAnswers)
     .set({ photoPath })
-    .where(and(eq(wrongAnswers.id, wrongAnswerId), eq(wrongAnswers.userId, userId)));
+    .where(and(eq(wrongAnswers.id, wrongAnswerId), eq(wrongAnswers.userId, userId)))
+    .returning({ id: wrongAnswers.id });
+  if (!updated) throw new Error("Kayıt bulunamadı.");
 }
