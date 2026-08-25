@@ -1,0 +1,4 @@
+# Local design/data exploration workspace — not imported by src/, only
+# referenced in comments as design provenance. Contains geodata files well
+# over Vercel's 100MB per-file upload limit.
+design-lab/
