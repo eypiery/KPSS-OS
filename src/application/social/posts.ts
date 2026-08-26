@@ -12,6 +12,7 @@ import {
 } from "@/db/schema";
 import { causeChainIncludes, DomainError } from "@/application/safe-error";
 import { MAX_CAPTION_LENGTH } from "@/application/input-limits";
+import { clampLimit, decodeCreatedAtIdCursor, paginateByCreatedAtId, type ListPage } from "@/application/social/pagination";
 
 export type PostType = "manual" | "study_session" | "topic_completed" | "exam_result" | "streak";
 export type PostVisibility = "public" | "followers" | "private";
@@ -61,7 +62,7 @@ export type SocialPost = {
   };
 };
 
-function toSocialPost(row: {
+export function toSocialPost(row: {
   id: string;
   postType: PostType;
   caption: string | null;
@@ -90,7 +91,7 @@ function toSocialPost(row: {
   };
 }
 
-const POST_SELECT_COLUMNS = {
+export const POST_SELECT_COLUMNS = {
   id: socialPosts.id,
   postType: socialPosts.postType,
   caption: socialPosts.caption,
@@ -341,32 +342,7 @@ export async function deletePostCore(tx: RlsTx, actorUserId: string, postId: str
   if (!deleted) throw new DomainError("Gönderi bulunamadı.");
 }
 
-const DEFAULT_PAGE_SIZE = 20;
-const MAX_PAGE_SIZE = 50;
-
-function clampLimit(limit: number | undefined): number {
-  if (!limit || limit < 1) return DEFAULT_PAGE_SIZE;
-  return Math.min(Math.trunc(limit), MAX_PAGE_SIZE);
-}
-
-export type PostPage = { items: SocialPost[]; nextCursor: string | null };
-
-function encodeCursor(createdAt: Date, id: string): string {
-  return Buffer.from(`${createdAt.toISOString()}|${id}`, "utf8").toString("base64url");
-}
-
-function decodeCursor(cursor: string): { createdAt: Date; id: string } {
-  let decoded: string;
-  try {
-    decoded = Buffer.from(cursor, "base64url").toString("utf8");
-  } catch {
-    throw new DomainError("Geçersiz sayfalama imleci.");
-  }
-  const [iso, id] = decoded.split("|");
-  const createdAt = iso ? new Date(iso) : null;
-  if (!id || !createdAt || Number.isNaN(createdAt.getTime())) throw new DomainError("Geçersiz sayfalama imleci.");
-  return { createdAt, id };
-}
+export type PostPage = ListPage<SocialPost>;
 
 /**
  * §11/§13/§18/§27 — tek sorgu, `social_profiles` join'li (yazar bilgisi
@@ -386,7 +362,7 @@ export async function getUserPostsCore(
   const limit = clampLimit(opts.limit);
   const conditions = [eq(socialPosts.userId, targetUserId)];
   if (opts.cursor) {
-    const cursor = decodeCursor(opts.cursor);
+    const cursor = decodeCreatedAtIdCursor(opts.cursor);
     conditions.push(
       or(
         lt(socialPosts.createdAt, cursor.createdAt),
@@ -403,9 +379,5 @@ export async function getUserPostsCore(
     .orderBy(desc(socialPosts.createdAt), desc(socialPosts.id))
     .limit(limit + 1);
 
-  const hasMore = rows.length > limit;
-  const page = hasMore ? rows.slice(0, limit) : rows;
-  const items = page.map(toSocialPost);
-  const nextCursor = hasMore ? encodeCursor(page[page.length - 1].createdAt, page[page.length - 1].id) : null;
-  return { items, nextCursor };
+  return paginateByCreatedAtId(rows.map(toSocialPost), limit);
 }
