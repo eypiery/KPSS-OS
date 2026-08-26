@@ -335,7 +335,19 @@ describe("home feed — imleç doğrulama ve güvenlik", () => {
     const post = page.items[0];
 
     expect(Object.keys(post).sort()).toEqual(
-      ["author", "caption", "createdAt", "id", "postType", "verified", "verifiedSnapshot", "visibility"].sort(),
+      [
+        "author",
+        "caption",
+        "createdAt",
+        "id",
+        "postType",
+        "verified",
+        "verifiedSnapshot",
+        "visibility",
+        "likesCount",
+        "commentsCount",
+        "viewerHasLiked",
+      ].sort(),
     );
     expect(Object.keys(post.author).sort()).toEqual(["avatarUrl", "displayName", "userId", "username"].sort());
     expect(post).not.toHaveProperty("email");

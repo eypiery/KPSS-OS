@@ -4,6 +4,7 @@ import {
   dailyMetrics,
   examSubjectResults,
   exams,
+  socialPostLikes,
   socialPosts,
   socialProfiles,
   studySessions,
@@ -54,6 +55,9 @@ export type SocialPost = {
   visibility: PostVisibility;
   verifiedSnapshot: VerifiedSnapshot | null;
   createdAt: Date;
+  likesCount: number;
+  commentsCount: number;
+  viewerHasLiked: boolean;
   author: {
     userId: string;
     username: string | null;
@@ -69,6 +73,9 @@ export function toSocialPost(row: {
   visibility: PostVisibility;
   verifiedSnapshot: unknown;
   createdAt: Date;
+  likesCount: number;
+  commentsCount: number;
+  viewerHasLiked: boolean;
   authorUserId: string;
   authorUsername: string | null;
   authorDisplayName: string | null;
@@ -82,6 +89,9 @@ export function toSocialPost(row: {
     visibility: row.visibility,
     verifiedSnapshot: (row.verifiedSnapshot as VerifiedSnapshot | null) ?? null,
     createdAt: row.createdAt,
+    likesCount: row.likesCount,
+    commentsCount: row.commentsCount,
+    viewerHasLiked: row.viewerHasLiked,
     author: {
       userId: row.authorUserId,
       username: row.authorUsername,
@@ -91,18 +101,36 @@ export function toSocialPost(row: {
   };
 }
 
-export const POST_SELECT_COLUMNS = {
-  id: socialPosts.id,
-  postType: socialPosts.postType,
-  caption: socialPosts.caption,
-  visibility: socialPosts.visibility,
-  verifiedSnapshot: socialPosts.verifiedSnapshot,
-  createdAt: socialPosts.createdAt,
-  authorUserId: socialPosts.userId,
-  authorUsername: socialProfiles.username,
-  authorDisplayName: socialProfiles.displayName,
-  authorAvatarUrl: socialProfiles.avatarUrl,
-} as const;
+/**
+ * SOCIAL-S4 §18 — `likesCount`/`commentsCount` doğrudan `social_posts`in
+ * otoriter sayaç kolonlarından (COUNT/aggregate YOK — trigger'lar zaten
+ * tutuyor). `viewerHasLiked` tek satırlık bir EXISTS alt sorgusu — `post_id`
+ * PK'sinin öncelikli kolonu üzerinden O(1) index lookup, per-post ayrı bir
+ * sorgu DEĞİL (aynı SELECT'in bir parçası, §18 "feed query count must
+ * remain 1"). `viewerUserId` her çağrıda AÇIKÇA verilir — profil okumasında
+ * (hedef ≠ görüntüleyen olabilir) ile akış okumasında (görüntüleyen zaten
+ * hedeftir) farklı olabileceğinden fonksiyona parametre olarak geçer.
+ */
+export function buildPostSelectColumns(viewerUserId: string) {
+  return {
+    id: socialPosts.id,
+    postType: socialPosts.postType,
+    caption: socialPosts.caption,
+    visibility: socialPosts.visibility,
+    verifiedSnapshot: socialPosts.verifiedSnapshot,
+    createdAt: socialPosts.createdAt,
+    likesCount: socialPosts.likesCount,
+    commentsCount: socialPosts.commentsCount,
+    authorUserId: socialPosts.userId,
+    authorUsername: socialProfiles.username,
+    authorDisplayName: socialProfiles.displayName,
+    authorAvatarUrl: socialProfiles.avatarUrl,
+    viewerHasLiked: sql<boolean>`exists (
+      select 1 from ${socialPostLikes}
+      where ${socialPostLikes.postId} = ${socialPosts.id} and ${socialPostLikes.userId} = ${viewerUserId}
+    )`,
+  } as const;
+}
 
 /** Boş/yalnızca-boşluk metni `null`e indirger; aşırı uzun metni açık bir domain hatasıyla reddeder (sessizce kırpmaz). */
 function normalizeCaption(raw: string | null | undefined): string | null {
@@ -180,12 +208,12 @@ async function insertPost(
     throw err;
   }
 
-  return getPostByIdCore(tx, inserted.id);
+  return getPostByIdCore(tx, inserted.id, actorUserId);
 }
 
-async function getPostByIdCore(tx: RlsTx, postId: string): Promise<SocialPost> {
+async function getPostByIdCore(tx: RlsTx, postId: string, viewerUserId: string): Promise<SocialPost> {
   const [row] = await tx
-    .select(POST_SELECT_COLUMNS)
+    .select(buildPostSelectColumns(viewerUserId))
     .from(socialPosts)
     .innerJoin(socialProfiles, eq(socialProfiles.userId, socialPosts.userId))
     .where(eq(socialPosts.id, postId));
@@ -331,7 +359,7 @@ export async function createManualPostCore(tx: RlsTx, actorUserId: string, input
     .values({ userId: actorUserId, postType: "manual", caption, visibility: input.visibility })
     .returning({ id: socialPosts.id });
 
-  return getPostByIdCore(tx, inserted.id);
+  return getPostByIdCore(tx, inserted.id, actorUserId);
 }
 
 export async function deletePostCore(tx: RlsTx, actorUserId: string, postId: string): Promise<void> {
@@ -356,6 +384,7 @@ export type PostPage = ListPage<SocialPost>;
  */
 export async function getUserPostsCore(
   tx: RlsTx,
+  viewerUserId: string,
   targetUserId: string,
   opts: { cursor?: string; limit?: number } = {},
 ): Promise<PostPage> {
@@ -372,7 +401,7 @@ export async function getUserPostsCore(
   }
 
   const rows = await tx
-    .select(POST_SELECT_COLUMNS)
+    .select(buildPostSelectColumns(viewerUserId))
     .from(socialPosts)
     .innerJoin(socialProfiles, eq(socialProfiles.userId, socialPosts.userId))
     .where(and(...conditions))

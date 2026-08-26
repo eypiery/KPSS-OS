@@ -135,12 +135,24 @@ describe("social posts — authority (client cannot forge verified data)", () =>
     const sessionId = await insertStudySession(userA);
     await db.transaction((tx) => shareStudySessionCore(tx, userA, sessionId));
 
-    const page = await withRlsDb(userA, (tx) => getUserPostsCore(tx, userA));
+    const page = await withRlsDb(userA, (tx) => getUserPostsCore(tx, userA, userA));
     expect(page.items).toHaveLength(1);
     const post = page.items[0];
 
     expect(Object.keys(post).sort()).toEqual(
-      ["author", "caption", "createdAt", "id", "postType", "verified", "verifiedSnapshot", "visibility"].sort(),
+      [
+        "author",
+        "caption",
+        "createdAt",
+        "id",
+        "postType",
+        "verified",
+        "verifiedSnapshot",
+        "visibility",
+        "likesCount",
+        "commentsCount",
+        "viewerHasLiked",
+      ].sort(),
     );
     expect(Object.keys(post.author).sort()).toEqual(["avatarUrl", "displayName", "userId", "username"].sort());
     expect(post).not.toHaveProperty("email");

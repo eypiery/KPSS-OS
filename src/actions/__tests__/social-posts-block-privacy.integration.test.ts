@@ -48,10 +48,10 @@ describe("social posts — engelleme gizliliği (helper hardening)", () => {
     const postByB = await db.transaction((tx) => createManualPostCore(tx, userB, { caption: "B yazdı", visibility: "public" }));
     await withRlsDb(userA, (tx) => blockUserCore(tx, userA, userB));
 
-    const pageAsB = await withRlsDb(userB, (tx) => getUserPostsCore(tx, userA));
+    const pageAsB = await withRlsDb(userB, (tx) => getUserPostsCore(tx, userB, userA));
     expect(pageAsB.items.map((p) => p.id)).not.toContain(postByA.id); // (2)
 
-    const pageAsA = await withRlsDb(userA, (tx) => getUserPostsCore(tx, userB));
+    const pageAsA = await withRlsDb(userA, (tx) => getUserPostsCore(tx, userA, userB));
     expect(pageAsA.items.map((p) => p.id)).not.toContain(postByB.id); // (3)
 
     const seenByB = await withRlsDb(userB, (tx) =>
@@ -128,14 +128,14 @@ describe("social posts — engelleme gizliliği (helper hardening)", () => {
     const followersPost = await db.transaction((tx) => createManualPostCore(tx, userA, { caption: "takipçilere", visibility: "followers" }));
     const privatePost = await db.transaction((tx) => createManualPostCore(tx, userA, { caption: "gizli", visibility: "private" }));
 
-    const beforeFollow = await withRlsDb(userB, (tx) => getUserPostsCore(tx, userA));
+    const beforeFollow = await withRlsDb(userB, (tx) => getUserPostsCore(tx, userB, userA));
     const idsBefore = beforeFollow.items.map((p) => p.id);
     expect(idsBefore).toContain(publicPost.id);
     expect(idsBefore).not.toContain(followersPost.id);
     expect(idsBefore).not.toContain(privatePost.id);
 
     await withRlsDb(userB, (tx) => followOrRequestCore(tx, userB, userA));
-    const afterFollow = await withRlsDb(userB, (tx) => getUserPostsCore(tx, userA));
+    const afterFollow = await withRlsDb(userB, (tx) => getUserPostsCore(tx, userB, userA));
     const idsAfter = afterFollow.items.map((p) => p.id);
     expect(idsAfter).toContain(publicPost.id);
     expect(idsAfter).toContain(followersPost.id);

@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { check, foreignKey, index, jsonb, pgTable, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+import { check, foreignKey, index, integer, jsonb, pgTable, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
 import { dailyMetrics } from "../daily-metrics";
 import { exams } from "../exams";
 import { authUsers } from "../profiles";
@@ -55,6 +55,15 @@ export const socialPosts = pgTable(
     verifiedSnapshot: jsonb("verified_snapshot"),
 
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+
+    // SOCIAL-S4 §10 — server/DB-otoriter sayaçlar. Yalnızca `social_post_likes`/
+    // `social_post_comments` üzerindeki trigger'lar (migration 0041) tarafından
+    // atomik `SET x = x + 1`/`x - 1` ile yazılır. `authenticated` bu tabloda
+    // (S2'den beri) HİÇ UPDATE grant'ına sahip değil — istemcinin doğrudan
+    // yazabileceği bir yol yapısal olarak yok (bkz. dosya-üstü genel not,
+    // "verified alanlar" ile aynı ilke bu iki sayaç için de geçerli).
+    likesCount: integer("likes_count").notNull().default(0),
+    commentsCount: integer("comments_count").notNull().default(0),
   },
   (table) => [
     foreignKey({
@@ -88,6 +97,8 @@ export const socialPosts = pgTable(
     unique("social_posts_daily_metrics_id_key").on(table.dailyMetricsId),
 
     check("social_posts_caption_length_check", sql`${table.caption} is null or char_length(${table.caption}) between 1 and 500`),
+    check("social_posts_likes_count_check", sql`${table.likesCount} >= 0`),
+    check("social_posts_comments_count_check", sql`${table.commentsCount} >= 0`),
 
     // §16 "verified post requires source/provenance; manual post cannot
     // carry verified payload" — Zod'a değil DB'ye gömülü yapısal invariant.

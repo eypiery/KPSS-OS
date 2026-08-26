@@ -26,7 +26,7 @@ afterEach(async () => {
 });
 
 async function canSeeAsB(postId: string): Promise<boolean> {
-  const page = await withRlsDb(userB, (tx) => getUserPostsCore(tx, userA));
+  const page = await withRlsDb(userB, (tx) => getUserPostsCore(tx, userB, userA));
   return page.items.some((p) => p.id === postId);
 }
 
@@ -74,7 +74,7 @@ describe("social posts — visibility", () => {
     const post = await db.transaction((tx) => createManualPostCore(tx, userA, { caption: "yalnızca ben", visibility: "private" }));
 
     expect(await canSeeAsB(post.id)).toBe(false);
-    const ownPage = await withRlsDb(userA, (tx) => getUserPostsCore(tx, userA));
+    const ownPage = await withRlsDb(userA, (tx) => getUserPostsCore(tx, userA, userA));
     expect(ownPage.items.map((p) => p.id)).toContain(post.id);
   });
 
@@ -101,7 +101,7 @@ describe("social posts — visibility", () => {
     expect(await canSeeAsB(postByA.id)).toBe(false); // (20) engellenen (B) A'nın gönderisini göremez
 
     const postByB = await db.transaction((tx) => createManualPostCore(tx, userB, { caption: "B yazdı", visibility: "public" }));
-    const pageAsA = await withRlsDb(userA, (tx) => getUserPostsCore(tx, userB));
+    const pageAsA = await withRlsDb(userA, (tx) => getUserPostsCore(tx, userA, userB));
     expect(pageAsA.items.map((p) => p.id)).not.toContain(postByB.id); // (21) engelleyen (A) de B'nin gönderisini göremez
   });
 });
@@ -118,7 +118,7 @@ describe("social posts — sayfalama", () => {
     const seen = new Set<string>();
     let cursor: string | undefined;
     for (let page = 0; page < 10; page++) {
-      const result = await withRlsDb(userA, (tx) => getUserPostsCore(tx, userA, { limit: 2, cursor }));
+      const result = await withRlsDb(userA, (tx) => getUserPostsCore(tx, userA, userA, { limit: 2, cursor }));
       for (const item of result.items) {
         expect(seen.has(item.id)).toBe(false);
         seen.add(item.id);
@@ -135,7 +135,7 @@ describe("social posts — sayfalama", () => {
     if (!dbAvailable) return skipMessage("posts pagination — max page size clamp");
 
     await db.transaction((tx) => createManualPostCore(tx, userA, { caption: "tek gönderi", visibility: "public" }));
-    const page = await withRlsDb(userA, (tx) => getUserPostsCore(tx, userA, { limit: 10_000 }));
+    const page = await withRlsDb(userA, (tx) => getUserPostsCore(tx, userA, userA, { limit: 10_000 }));
     expect(page.items.length).toBeLessThanOrEqual(50);
   });
 
@@ -151,11 +151,11 @@ describe("social posts — sayfalama", () => {
       ])
       .returning({ id: socialPosts.id });
 
-    const page1 = await withRlsDb(userA, (tx) => getUserPostsCore(tx, userA, { limit: 1 }));
+    const page1 = await withRlsDb(userA, (tx) => getUserPostsCore(tx, userA, userA, { limit: 1 }));
     expect(page1.items).toHaveLength(1);
     expect(page1.nextCursor).not.toBeNull();
 
-    const page2 = await withRlsDb(userA, (tx) => getUserPostsCore(tx, userA, { limit: 1, cursor: page1.nextCursor! }));
+    const page2 = await withRlsDb(userA, (tx) => getUserPostsCore(tx, userA, userA, { limit: 1, cursor: page1.nextCursor! }));
     expect(page2.items).toHaveLength(1);
 
     const seenIds = [page1.items[0].id, page2.items[0].id].sort();

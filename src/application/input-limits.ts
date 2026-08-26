@@ -37,3 +37,6 @@ export const MAX_BIO_LENGTH = 160;
 
 /** SOCIAL-S2 §8 — gönderi metni (manuel veya doğrulanmış gönderiye eklenen serbest yorum). */
 export const MAX_CAPTION_LENGTH = 500;
+
+/** SOCIAL-S4 §7 — yorum gövdesi. */
+export const MAX_COMMENT_BODY_LENGTH = 500;

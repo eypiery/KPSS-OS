@@ -2,7 +2,7 @@ import { and, desc, eq, exists, lt, ne, or } from "drizzle-orm";
 import type { RlsTx } from "@/db/rls-client";
 import { socialFollows, socialPosts, socialProfiles } from "@/db/schema";
 import { clampLimit, decodeCreatedAtIdCursor, paginateByCreatedAtId, type ListPage } from "@/application/social/pagination";
-import { POST_SELECT_COLUMNS, toSocialPost, type SocialPost } from "@/application/social/posts";
+import { buildPostSelectColumns, toSocialPost, type SocialPost } from "@/application/social/posts";
 
 export type FeedPage = ListPage<SocialPost>;
 
@@ -10,7 +10,8 @@ export type FeedPage = ListPage<SocialPost>;
  * SOCIAL-S3 — PULL/feed-on-read home timeline. Kasıtlı olarak `getUserPostsCore`
  * (S2, tek yazarlı profil okuması) İLE BİRLEŞTİRİLMEDİ — §11 "keep it separate,
  * do not overload one function with dozens of conditional paths". İkisi de
- * `POST_SELECT_COLUMNS`/`toSocialPost` (güvenli projeksiyon) ve
+ * `buildPostSelectColumns`/`toSocialPost` (güvenli projeksiyon + S4'ün
+ * `likesCount`/`commentsCount`/`viewerHasLiked` eklentisi) ve
  * `application/social/pagination.ts` (imleç) modüllerini PAYLAŞIR.
  *
  * ADAY KÜME — tek WHERE, N+1 yok, JS tarafında "takip edilenler" listesi
@@ -74,7 +75,7 @@ export async function getHomeFeedCore(
   }
 
   const rows = await tx
-    .select(POST_SELECT_COLUMNS)
+    .select(buildPostSelectColumns(viewerUserId))
     .from(socialPosts)
     .innerJoin(socialProfiles, eq(socialProfiles.userId, socialPosts.userId))
     .where(and(...conditions))

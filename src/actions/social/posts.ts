@@ -146,7 +146,7 @@ export async function getUserPosts(targetUserId: string, opts: z.infer<typeof pa
 
   try {
     const userId = await getAuthenticatedUserId();
-    const page = await withRlsDb(userId, (tx) => getUserPostsCore(tx, parsedTarget.data, parsedOpts.data));
+    const page = await withRlsDb(userId, (tx) => getUserPostsCore(tx, userId, parsedTarget.data, parsedOpts.data));
     return { ok: true, data: page };
   } catch (err) {
     return { ok: false, error: toSafeError(err, "Gönderiler alınamadı.", "getUserPosts") };
