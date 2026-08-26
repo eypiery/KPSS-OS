@@ -1,4 +1,4 @@
-import { and, eq, sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { RlsTx } from "@/db/rls-client";
 import { socialFollows, socialProfiles } from "@/db/schema";
@@ -42,45 +42,54 @@ export type SocialProfile = {
   createdAt: Date;
 };
 
-const SOCIAL_PROFILE_COLUMNS = {
-  userId: socialProfiles.userId,
-  username: socialProfiles.username,
-  displayName: socialProfiles.displayName,
-  bio: socialProfiles.bio,
-  avatarUrl: socialProfiles.avatarUrl,
-  accountVisibility: socialProfiles.accountVisibility,
-  createdAt: socialProfiles.createdAt,
-} as const;
-
-async function getFollowCounts(tx: RlsTx, userId: string): Promise<{ followersCount: number; followingCount: number }> {
-  const [[followers], [following]] = await Promise.all([
-    tx
-      .select({ value: sql<number>`count(*)`.mapWith(Number) })
-      .from(socialFollows)
-      .where(and(eq(socialFollows.followingUserId, userId), eq(socialFollows.status, "accepted"))),
-    tx
-      .select({ value: sql<number>`count(*)`.mapWith(Number) })
-      .from(socialFollows)
-      .where(and(eq(socialFollows.followerUserId, userId), eq(socialFollows.status, "accepted"))),
-  ]);
-  return { followersCount: followers.value, followingCount: following.value };
-}
-
+/**
+ * SOCIAL-S9B — Kendi profilini tek SQL sorgusunda takipçi/takip sayılarıyla
+ * birlikte çeker.
+ */
 export async function getMySocialProfileCore(tx: RlsTx, userId: string): Promise<SocialProfile> {
-  const [row] = await tx.select(SOCIAL_PROFILE_COLUMNS).from(socialProfiles).where(eq(socialProfiles.userId, userId));
+  const [row] = await tx
+    .select({
+      userId: socialProfiles.userId,
+      username: socialProfiles.username,
+      displayName: socialProfiles.displayName,
+      bio: socialProfiles.bio,
+      avatarUrl: socialProfiles.avatarUrl,
+      accountVisibility: socialProfiles.accountVisibility,
+      createdAt: socialProfiles.createdAt,
+      followersCount: sql<number>`(
+        select coalesce(count(*), 0)
+        from ${socialFollows}
+        where ${socialFollows.followingUserId} = ${socialProfiles.userId}
+          and ${socialFollows.status} = 'accepted'
+      )`.mapWith(Number),
+      followingCount: sql<number>`(
+        select coalesce(count(*), 0)
+        from ${socialFollows}
+        where ${socialFollows.followerUserId} = ${socialProfiles.userId}
+          and ${socialFollows.status} = 'accepted'
+      )`.mapWith(Number),
+    })
+    .from(socialProfiles)
+    .where(eq(socialProfiles.userId, userId));
+
   if (!row) throw new DomainError("Profil bulunamadı.");
-  const counts = await getFollowCounts(tx, userId);
-  return { ...row, ...counts };
+  return row;
 }
 
 /**
- * SOCIAL-S6 §4/§5 — "canonical public-safe profile read by username" +
- * ARAYANA ÖZEL ilişki durumu. `isBlocked` S2.1'in caller-bound
- * `social_has_block_with_current_user`i ile hesaplanır: BÖLÜCÜ hiçbir zaman
- * "kim kimi engelledi" sorusunu SORAMAZ (fonksiyon imzasında bu soru zaten
- * ifade edilemez, §5 "do not introduce getBlockRelationship(userA, userB)
- * with arbitrary two-user parameters") — yalnızca "viewer ile target arasında
- * bir engelleme VAR MI" öğrenir, yön sızdırılmaz.
+ * SOCIAL-S6 §4/§5 + SOCIAL-S9B — "canonical public-safe profile read by username" +
+ * ARAYANA ÖZEL ilişki durumu.
+ *
+ * TEK SQL SORGUSU (S9B): Profil kolonları, takipçi sayısı, takip sayısı,
+ * arayanın takip durumu (outgoing followStatus), hedef kullanıcının arayanı
+ * takip edip etmediği (incoming followsYou) ve çift yönlü engel durumu (isBlocked)
+ * skalar alt-sorgular ve EXISTS ile tek bir SELECT sorgusunda hesaplanır.
+ *
+ * `isBlocked` S2.1'in caller-bound `social_has_block_with_current_user`i ile
+ * hesaplanır: yön sızdırılmaz (yalnızca viewer ile target arasında engel var mı).
+ *
+ * Self-profile durumu (arayanın kendi profili): CASE WHEN ile `isFollowing: false`,
+ * `followStatus: 'none'`, `followsYou: false`, `isBlocked: false` döner; ek sorgu yok.
  */
 export type ProfileFollowStatus = "none" | "pending" | "accepted";
 
@@ -97,36 +106,79 @@ export async function getSocialProfileByUsernameCore(
   rawUsername: string,
 ): Promise<PublicSocialProfile> {
   const normalized = normalizeUsername(rawUsername);
-  const [row] = await tx.select(SOCIAL_PROFILE_COLUMNS).from(socialProfiles).where(eq(socialProfiles.username, normalized));
+
+  const [row] = await tx
+    .select({
+      userId: socialProfiles.userId,
+      username: socialProfiles.username,
+      displayName: socialProfiles.displayName,
+      bio: socialProfiles.bio,
+      avatarUrl: socialProfiles.avatarUrl,
+      accountVisibility: socialProfiles.accountVisibility,
+      createdAt: socialProfiles.createdAt,
+
+      followersCount: sql<number>`(
+        select coalesce(count(*), 0)
+        from ${socialFollows}
+        where ${socialFollows.followingUserId} = ${socialProfiles.userId}
+          and ${socialFollows.status} = 'accepted'
+      )`.mapWith(Number),
+
+      followingCount: sql<number>`(
+        select coalesce(count(*), 0)
+        from ${socialFollows}
+        where ${socialFollows.followerUserId} = ${socialProfiles.userId}
+          and ${socialFollows.status} = 'accepted'
+      )`.mapWith(Number),
+
+      outgoingStatus: sql<string | null>`(
+        case when ${socialProfiles.userId} = ${viewerUserId}::uuid then null
+        else (
+          select ${socialFollows.status}
+          from ${socialFollows}
+          where ${socialFollows.followerUserId} = ${viewerUserId}::uuid
+            and ${socialFollows.followingUserId} = ${socialProfiles.userId}
+          limit 1
+        ) end
+      )`,
+
+      followsYou: sql<boolean>`(
+        case when ${socialProfiles.userId} = ${viewerUserId}::uuid then false
+        else exists (
+          select 1
+          from ${socialFollows}
+          where ${socialFollows.followerUserId} = ${socialProfiles.userId}
+            and ${socialFollows.followingUserId} = ${viewerUserId}::uuid
+            and ${socialFollows.status} = 'accepted'
+        ) end
+      )`,
+
+      isBlocked: sql<boolean>`(
+        case when ${socialProfiles.userId} = ${viewerUserId}::uuid then false
+        else public.social_has_block_with_current_user(${socialProfiles.userId})
+        end
+      )`,
+    })
+    .from(socialProfiles)
+    .where(eq(socialProfiles.username, normalized));
+
   if (!row) throw new DomainError("Kullanıcı bulunamadı.");
-  const counts = await getFollowCounts(tx, row.userId);
 
-  if (row.userId === viewerUserId) {
-    return { ...row, ...counts, isFollowing: false, followStatus: "none", followsYou: false, isBlocked: false };
-  }
-
-  const [[outgoing], [incoming], [blockRow]] = await Promise.all([
-    tx
-      .select({ status: socialFollows.status })
-      .from(socialFollows)
-      .where(and(eq(socialFollows.followerUserId, viewerUserId), eq(socialFollows.followingUserId, row.userId))),
-    tx
-      .select({ status: socialFollows.status })
-      .from(socialFollows)
-      .where(
-        and(eq(socialFollows.followerUserId, row.userId), eq(socialFollows.followingUserId, viewerUserId), eq(socialFollows.status, "accepted")),
-      ),
-    tx.execute<{ result: boolean }>(sql`select public.social_has_block_with_current_user(${row.userId}::uuid) as result`),
-  ]);
-
-  const followStatus: ProfileFollowStatus = outgoing?.status ?? "none";
+  const followStatus: ProfileFollowStatus = (row.outgoingStatus as ProfileFollowStatus) ?? "none";
   return {
-    ...row,
-    ...counts,
+    userId: row.userId,
+    username: row.username,
+    displayName: row.displayName,
+    bio: row.bio,
+    avatarUrl: row.avatarUrl,
+    accountVisibility: row.accountVisibility,
+    createdAt: row.createdAt,
+    followersCount: row.followersCount,
+    followingCount: row.followingCount,
     isFollowing: followStatus === "accepted",
     followStatus,
-    followsYou: Boolean(incoming),
-    isBlocked: blockRow?.result ?? false,
+    followsYou: Boolean(row.followsYou),
+    isBlocked: Boolean(row.isBlocked),
   };
 }
 
