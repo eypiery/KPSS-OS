@@ -88,4 +88,8 @@ export const domainOutboxEventTypeEnum = pgEnum("domain_outbox_event_type", [
   "social.comment.deleted",
   "social.follow.changed",
   "study.session.completed",
+  // SOCIAL-S9A — rapor oluşturma. Yalnızca CREATE olayı (§12 "do not emit
+  // moderation-review events unless a real downstream consumer exists" —
+  // durum geçişleri şu an hiçbir tüketicisi olmayan bir olay YAYINLAMAZ).
+  "social.report.created",
 ]);

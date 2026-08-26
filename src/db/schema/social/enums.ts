@@ -1,4 +1,5 @@
 import { pgEnum } from "drizzle-orm/pg-core";
+import { REPORT_REASONS, REPORT_STATUSES, REPORT_TARGET_TYPES } from "@/domain/social/reports";
 
 /**
  * SOCIAL-S1 — Social domain durum makineleri (bkz. `schema/enums.ts`
@@ -53,3 +54,13 @@ export const socialNotificationTypeEnum = pgEnum("social_notification_type", [
   "post_liked",
   "post_commented",
 ]);
+
+/**
+ * SOCIAL-S9A — kapalı rapor hedef/sebep/durum kümeleri. Tek doğruluk kaynağı
+ * `domain/social/reports.ts`dir (bu dosya yalnızca o kümeleri `pgEnum`a
+ * yansıtır, kendi başına bir taksonomi TANIMLAMAZ — dosya-üstü ilkeyle
+ * tutarlı).
+ */
+export const socialReportTargetTypeEnum = pgEnum("social_report_target_type", REPORT_TARGET_TYPES);
+export const socialReportReasonEnum = pgEnum("social_report_reason", REPORT_REASONS);
+export const socialReportStatusEnum = pgEnum("social_report_status", REPORT_STATUSES);
