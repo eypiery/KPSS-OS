@@ -8,6 +8,7 @@ import { toSafeError } from "@/application/safe-error";
 import {
   createManualPostCore,
   deletePostCore,
+  getSocialPostCore,
   getUserPostsCore,
   shareCurrentStreakCore,
   shareExamResultCore,
@@ -151,5 +152,19 @@ export async function getUserPosts(targetUserId: string, opts: z.infer<typeof pa
     return { ok: true, data: page };
   } catch (err) {
     return { ok: false, error: toSafeError(err, "Gönderiler alınamadı.", "getUserPosts") };
+  }
+}
+
+/** DB-SCALE-A — saf okuma, replica-capable yol. SOCIAL-S7A canonical post detail. */
+export async function getSocialPost(postId: string): Promise<ActionResult<SocialPost>> {
+  const parsedId = idSchema.safeParse(postId);
+  if (!parsedId.success) return { ok: false, error: "Geçersiz gönderi." };
+
+  try {
+    const userId = await getAuthenticatedUserId();
+    const post = await withRlsReadDb(userId, (tx) => getSocialPostCore(tx, userId, parsedId.data));
+    return { ok: true, data: post };
+  } catch (err) {
+    return { ok: false, error: toSafeError(err, "Gönderi alınamadı.", "getSocialPost") };
   }
 }

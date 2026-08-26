@@ -1,15 +1,16 @@
-import { and, desc, eq, lt, or } from "drizzle-orm";
+import { and, desc, eq, lt, or, sql } from "drizzle-orm";
 import type { RlsTx } from "@/db/rls-client";
-import { socialPostComments, socialProfiles } from "@/db/schema";
+import { socialPostComments, socialPosts, socialProfiles } from "@/db/schema";
 import { causeChainIncludes, DomainError } from "@/application/safe-error";
 import { MAX_COMMENT_BODY_LENGTH } from "@/application/input-limits";
 import { clampLimit, decodeCreatedAtIdCursor, paginateByCreatedAtId, type ListPage } from "@/application/social/pagination";
 
-/** SOCIAL-S4 §21 — safe comment projection: yalnızca beklenen alanlar, e-posta/internal profil/governance yok. */
+/** SOCIAL-S4 §21 + SOCIAL-S7A — safe comment projection: yalnızca beklenen alanlar, e-posta/internal profil/governance yok. */
 export type SafeComment = {
   id: string;
   body: string;
   createdAt: Date;
+  isPostAuthor: boolean;
   author: {
     userId: string;
     username: string | null;
@@ -26,12 +27,14 @@ const COMMENT_SELECT_COLUMNS = {
   authorUsername: socialProfiles.username,
   authorDisplayName: socialProfiles.displayName,
   authorAvatarUrl: socialProfiles.avatarUrl,
+  isPostAuthor: sql<boolean>`${socialPostComments.userId} = ${socialPosts.userId}`,
 } as const;
 
 function toSafeComment(row: {
   id: string;
   body: string;
   createdAt: Date;
+  isPostAuthor: boolean;
   authorUserId: string;
   authorUsername: string | null;
   authorDisplayName: string | null;
@@ -41,6 +44,7 @@ function toSafeComment(row: {
     id: row.id,
     body: row.body,
     createdAt: row.createdAt,
+    isPostAuthor: Boolean(row.isPostAuthor),
     author: {
       userId: row.authorUserId,
       username: row.authorUsername,
@@ -85,6 +89,7 @@ export async function createCommentCore(tx: RlsTx, actorUserId: string, postId: 
     .select(COMMENT_SELECT_COLUMNS)
     .from(socialPostComments)
     .innerJoin(socialProfiles, eq(socialProfiles.userId, socialPostComments.userId))
+    .innerJoin(socialPosts, eq(socialPosts.id, socialPostComments.postId))
     .where(eq(socialPostComments.id, inserted.id));
   return toSafeComment(row);
 }
@@ -136,6 +141,7 @@ export async function getPostCommentsCore(
     .select(COMMENT_SELECT_COLUMNS)
     .from(socialPostComments)
     .innerJoin(socialProfiles, eq(socialProfiles.userId, socialPostComments.userId))
+    .innerJoin(socialPosts, eq(socialPosts.id, socialPostComments.postId))
     .where(and(...conditions))
     .orderBy(desc(socialPostComments.createdAt), desc(socialPostComments.id))
     .limit(limit + 1);

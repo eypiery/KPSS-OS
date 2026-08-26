@@ -208,10 +208,17 @@ async function insertPost(
     throw err;
   }
 
-  return getPostByIdCore(tx, inserted.id, actorUserId);
+  return getSocialPostCore(tx, actorUserId, inserted.id);
 }
 
-async function getPostByIdCore(tx: RlsTx, postId: string, viewerUserId: string): Promise<SocialPost> {
+/**
+ * SOCIAL-S7A — Canonical single-post read model. Tek SQL sorgusu (N+1 yok),
+ * `social_profiles` JOIN'li ve `social_post_likes` EXISTS alt-sorgulu
+ * (`viewerHasLiked`). RLS `select_visible` politikası görünürlüğü
+ * satır bazında denetler — gizli/engellenmiş gönderiler için "Gönderi
+ * bulunamadı." döner (anti-oracle/IDOR koruması).
+ */
+export async function getSocialPostCore(tx: RlsTx, viewerUserId: string, postId: string): Promise<SocialPost> {
   const [row] = await tx
     .select(buildPostSelectColumns(viewerUserId))
     .from(socialPosts)
@@ -359,7 +366,7 @@ export async function createManualPostCore(tx: RlsTx, actorUserId: string, input
     .values({ userId: actorUserId, postType: "manual", caption, visibility: input.visibility })
     .returning({ id: socialPosts.id });
 
-  return getPostByIdCore(tx, inserted.id, actorUserId);
+  return getSocialPostCore(tx, actorUserId, inserted.id);
 }
 
 export async function deletePostCore(tx: RlsTx, actorUserId: string, postId: string): Promise<void> {
