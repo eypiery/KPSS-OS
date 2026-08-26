@@ -146,7 +146,7 @@ describe("social profile — CRUD + validation", () => {
     expect(profile).not.toHaveProperty("email");
     expect(profile).not.toHaveProperty("keRole");
 
-    const byUsername = await withRlsDb(userB, (tx) => getSocialProfileByUsernameCore(tx, "Gizlilik.Testi"));
+    const byUsername = await withRlsDb(userB, (tx) => getSocialProfileByUsernameCore(tx, userB, "Gizlilik.Testi"));
     expect(byUsername.userId).toBe(userA);
     expect(byUsername).not.toHaveProperty("email");
   });

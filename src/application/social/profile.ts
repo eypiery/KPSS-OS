@@ -6,6 +6,23 @@ import { causeChainIncludes, DomainError } from "@/application/safe-error";
 import { MAX_BIO_LENGTH, MAX_DISPLAY_NAME_LENGTH } from "@/application/input-limits";
 import { normalizeUsername, usernameValidationError } from "@/domain/social/username";
 
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * SOCIAL-S6 §6 — `getFollowers`/`getFollowing` "username/userId" ikisini de
+ * kabul etmeli. UUID biçimli girdi HİÇBİR ek sorgu olmadan doğrudan kullanılır
+ * (yaygın yol — URL zaten çözülmüş bir userId taşıyorsa); yalnızca username
+ * biçimli girdi TEK ek arama sorgusu gerektirir — her iki durumda da sabit
+ * (veri hacminden bağımsız) sorgu sayısı korunur (§13).
+ */
+export async function resolveSocialUserIdCore(tx: RlsTx, identifier: string): Promise<string> {
+  if (UUID_PATTERN.test(identifier)) return identifier;
+  const normalized = normalizeUsername(identifier);
+  const [row] = await tx.select({ userId: socialProfiles.userId }).from(socialProfiles).where(eq(socialProfiles.username, normalized));
+  if (!row) throw new DomainError("Kullanıcı bulunamadı.");
+  return row.userId;
+}
+
 /**
  * SOCIAL-S1 §7 — `profiles.*`i asla döndürmeyiz (o tablo bu domain'e hiç
  * girmez); bu tip zaten `social_profiles`'ın KENDİSİ (yalnızca public-güvenli
@@ -56,12 +73,61 @@ export async function getMySocialProfileCore(tx: RlsTx, userId: string): Promise
   return { ...row, ...counts };
 }
 
-export async function getSocialProfileByUsernameCore(tx: RlsTx, rawUsername: string): Promise<SocialProfile> {
+/**
+ * SOCIAL-S6 §4/§5 — "canonical public-safe profile read by username" +
+ * ARAYANA ÖZEL ilişki durumu. `isBlocked` S2.1'in caller-bound
+ * `social_has_block_with_current_user`i ile hesaplanır: BÖLÜCÜ hiçbir zaman
+ * "kim kimi engelledi" sorusunu SORAMAZ (fonksiyon imzasında bu soru zaten
+ * ifade edilemez, §5 "do not introduce getBlockRelationship(userA, userB)
+ * with arbitrary two-user parameters") — yalnızca "viewer ile target arasında
+ * bir engelleme VAR MI" öğrenir, yön sızdırılmaz.
+ */
+export type ProfileFollowStatus = "none" | "pending" | "accepted";
+
+export type PublicSocialProfile = SocialProfile & {
+  isFollowing: boolean;
+  followStatus: ProfileFollowStatus;
+  followsYou: boolean;
+  isBlocked: boolean;
+};
+
+export async function getSocialProfileByUsernameCore(
+  tx: RlsTx,
+  viewerUserId: string,
+  rawUsername: string,
+): Promise<PublicSocialProfile> {
   const normalized = normalizeUsername(rawUsername);
   const [row] = await tx.select(SOCIAL_PROFILE_COLUMNS).from(socialProfiles).where(eq(socialProfiles.username, normalized));
   if (!row) throw new DomainError("Kullanıcı bulunamadı.");
   const counts = await getFollowCounts(tx, row.userId);
-  return { ...row, ...counts };
+
+  if (row.userId === viewerUserId) {
+    return { ...row, ...counts, isFollowing: false, followStatus: "none", followsYou: false, isBlocked: false };
+  }
+
+  const [[outgoing], [incoming], [blockRow]] = await Promise.all([
+    tx
+      .select({ status: socialFollows.status })
+      .from(socialFollows)
+      .where(and(eq(socialFollows.followerUserId, viewerUserId), eq(socialFollows.followingUserId, row.userId))),
+    tx
+      .select({ status: socialFollows.status })
+      .from(socialFollows)
+      .where(
+        and(eq(socialFollows.followerUserId, row.userId), eq(socialFollows.followingUserId, viewerUserId), eq(socialFollows.status, "accepted")),
+      ),
+    tx.execute<{ result: boolean }>(sql`select public.social_has_block_with_current_user(${row.userId}::uuid) as result`),
+  ]);
+
+  const followStatus: ProfileFollowStatus = outgoing?.status ?? "none";
+  return {
+    ...row,
+    ...counts,
+    isFollowing: followStatus === "accepted",
+    followStatus,
+    followsYou: Boolean(incoming),
+    isBlocked: blockRow?.result ?? false,
+  };
 }
 
 /**

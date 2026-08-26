@@ -2,7 +2,7 @@
 
 import { z } from "zod";
 import { getAuthenticatedUser } from "@/lib/supabase/server";
-import { withRlsDb } from "@/db/rls-client";
+import { withRlsDb, withRlsReadDb } from "@/db/rls-client";
 import { toSafeError } from "@/application/safe-error";
 import {
   acceptFollowRequestCore,
@@ -19,6 +19,7 @@ import {
   type PendingDirection,
   type RelationListItem,
 } from "@/application/social/relationships";
+import { resolveSocialUserIdCore } from "@/application/social/profile";
 import type { ActionResult } from "@/actions/study-sessions";
 
 export type { FollowState, ListPage, PendingDirection, RelationListItem };
@@ -30,6 +31,8 @@ async function getAuthenticatedUserId(): Promise<string> {
 }
 
 const targetUserIdSchema = z.string().uuid("Geçersiz kullanıcı kimliği.");
+/** SOCIAL-S6 §6 — `getFollowers`/`getFollowing` username VEYA userId kabul eder (bkz. `resolveSocialUserIdCore`). Üst sınır 36 — UUID biçimi (tire dahil) username'in kendi üst sınırından (30) uzundur. */
+const targetIdentifierSchema = z.string().min(1, "Geçersiz kullanıcı.").max(36, "Geçersiz kullanıcı.");
 const pageOptionsSchema = z.object({
   cursor: z.string().min(1).optional(),
   limit: z.number().int().min(1).max(50).optional(),
@@ -115,36 +118,44 @@ export async function unblockUser(targetUserId: string): Promise<ActionResult<nu
 
 export type PageOptionsInput = z.infer<typeof pageOptionsSchema>;
 
+/** DB-SCALE-A — saf okuma, replica-capable yol. SOCIAL-S6 §6 — `targetIdentifier` username VEYA userId olabilir. */
 export async function getFollowers(
-  targetUserId: string,
+  targetIdentifier: string,
   opts: PageOptionsInput = {},
 ): Promise<ActionResult<ListPage<RelationListItem>>> {
-  const parsedTarget = targetUserIdSchema.safeParse(targetUserId);
+  const parsedTarget = targetIdentifierSchema.safeParse(targetIdentifier);
   const parsedOpts = pageOptionsSchema.safeParse(opts);
   if (!parsedTarget.success) return { ok: false, error: parsedTarget.error.issues[0]?.message ?? "Geçersiz kullanıcı." };
   if (!parsedOpts.success) return { ok: false, error: parsedOpts.error.issues[0]?.message ?? "Geçersiz sayfalama." };
 
   try {
     const userId = await getAuthenticatedUserId();
-    const page = await withRlsDb(userId, (tx) => getFollowersCore(tx, userId, parsedTarget.data, parsedOpts.data));
+    const page = await withRlsReadDb(userId, async (tx) => {
+      const targetUserId = await resolveSocialUserIdCore(tx, parsedTarget.data);
+      return getFollowersCore(tx, userId, targetUserId, parsedOpts.data);
+    });
     return { ok: true, data: page };
   } catch (err) {
     return { ok: false, error: toSafeError(err, "Takipçi listesi alınamadı.", "getFollowers") };
   }
 }
 
+/** DB-SCALE-A — saf okuma, replica-capable yol. SOCIAL-S6 §6 — `targetIdentifier` username VEYA userId olabilir. */
 export async function getFollowing(
-  targetUserId: string,
+  targetIdentifier: string,
   opts: PageOptionsInput = {},
 ): Promise<ActionResult<ListPage<RelationListItem>>> {
-  const parsedTarget = targetUserIdSchema.safeParse(targetUserId);
+  const parsedTarget = targetIdentifierSchema.safeParse(targetIdentifier);
   const parsedOpts = pageOptionsSchema.safeParse(opts);
   if (!parsedTarget.success) return { ok: false, error: parsedTarget.error.issues[0]?.message ?? "Geçersiz kullanıcı." };
   if (!parsedOpts.success) return { ok: false, error: parsedOpts.error.issues[0]?.message ?? "Geçersiz sayfalama." };
 
   try {
     const userId = await getAuthenticatedUserId();
-    const page = await withRlsDb(userId, (tx) => getFollowingCore(tx, userId, parsedTarget.data, parsedOpts.data));
+    const page = await withRlsReadDb(userId, async (tx) => {
+      const targetUserId = await resolveSocialUserIdCore(tx, parsedTarget.data);
+      return getFollowingCore(tx, userId, targetUserId, parsedOpts.data);
+    });
     return { ok: true, data: page };
   } catch (err) {
     return { ok: false, error: toSafeError(err, "Takip listesi alınamadı.", "getFollowing") };
@@ -153,6 +164,7 @@ export async function getFollowing(
 
 const pendingDirectionSchema = z.enum(["incoming", "outgoing"]);
 
+/** DB-SCALE-A — saf okuma, replica-capable yol. */
 export async function getPendingFollowRequests(
   direction: PendingDirection,
   opts: PageOptionsInput = {},
@@ -164,7 +176,7 @@ export async function getPendingFollowRequests(
 
   try {
     const userId = await getAuthenticatedUserId();
-    const page = await withRlsDb(userId, (tx) =>
+    const page = await withRlsReadDb(userId, (tx) =>
       getPendingFollowRequestsCore(tx, userId, parsedDirection.data, parsedOpts.data),
     );
     return { ok: true, data: page };

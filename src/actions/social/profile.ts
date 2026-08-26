@@ -1,19 +1,20 @@
 "use server";
 
 import { getAuthenticatedUser } from "@/lib/supabase/server";
-import { withRlsDb } from "@/db/rls-client";
+import { withRlsDb, withRlsReadDb } from "@/db/rls-client";
 import { toSafeError } from "@/application/safe-error";
 import {
   getMySocialProfileCore,
   getSocialProfileByUsernameCore,
   updateMySocialProfileCore,
   updateSocialProfileSchema,
+  type PublicSocialProfile,
   type SocialProfile,
   type UpdateSocialProfileInput,
 } from "@/application/social/profile";
 import type { ActionResult } from "@/actions/study-sessions";
 
-export type { SocialProfile, UpdateSocialProfileInput };
+export type { PublicSocialProfile, SocialProfile, UpdateSocialProfileInput };
 
 async function getAuthenticatedUserId(): Promise<string> {
   const user = await getAuthenticatedUser();
@@ -21,20 +22,22 @@ async function getAuthenticatedUserId(): Promise<string> {
   return user.id;
 }
 
+/** DB-SCALE-A — saf okuma, replica-capable yol. */
 export async function getMySocialProfile(): Promise<ActionResult<SocialProfile>> {
   try {
     const userId = await getAuthenticatedUserId();
-    const profile = await withRlsDb(userId, (tx) => getMySocialProfileCore(tx, userId));
+    const profile = await withRlsReadDb(userId, (tx) => getMySocialProfileCore(tx, userId));
     return { ok: true, data: profile };
   } catch (err) {
     return { ok: false, error: toSafeError(err, "Profil alınamadı.", "getMySocialProfile") };
   }
 }
 
-export async function getSocialProfileByUsername(username: string): Promise<ActionResult<SocialProfile>> {
+/** DB-SCALE-A — saf okuma, replica-capable yol. */
+export async function getSocialProfileByUsername(username: string): Promise<ActionResult<PublicSocialProfile>> {
   try {
     const userId = await getAuthenticatedUserId();
-    const profile = await withRlsDb(userId, (tx) => getSocialProfileByUsernameCore(tx, username));
+    const profile = await withRlsReadDb(userId, (tx) => getSocialProfileByUsernameCore(tx, userId, username));
     return { ok: true, data: profile };
   } catch (err) {
     return { ok: false, error: toSafeError(err, "Profil alınamadı.", "getSocialProfileByUsername") };

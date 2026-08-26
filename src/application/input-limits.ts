@@ -40,3 +40,7 @@ export const MAX_CAPTION_LENGTH = 500;
 
 /** SOCIAL-S4 §7 — yorum gövdesi. */
 export const MAX_COMMENT_BODY_LENGTH = 500;
+
+/** SOCIAL-S6 §2 — kullanıcı arama sorgusu. Alt sınır aşırı geniş/pahalı sonuç kümelerini önler; üst sınır username/displayName'in kendi üst sınırlarını (30/50) zaten aşan bir girdinin hiçbir şeyle eşleşemeyeceğini erken reddeder. */
+export const MIN_SEARCH_QUERY_LENGTH = 2;
+export const MAX_SEARCH_QUERY_LENGTH = 50;
