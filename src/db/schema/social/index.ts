@@ -4,5 +4,6 @@ export * from "./follow";
 export * from "./block";
 export * from "./post";
 export * from "./like";
+export * from "./bookmark";
 export * from "./comment";
 export * from "./notification";
