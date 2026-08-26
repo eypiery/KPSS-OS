@@ -1,0 +1,415 @@
+"use client";
+
+import { FormEvent, useState, useTransition } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import {
+  Compass,
+  Loader2,
+  Search,
+  Sparkles,
+  UserPlus,
+  UsersRound,
+  X,
+} from "lucide-react";
+import {
+  discoverStudyPosts,
+  searchSocialProfiles,
+  type DiscoverStudyPostsInput,
+  type SearchResultItem,
+  type SuggestedSocialProfile,
+} from "@/actions/social/discovery";
+import { followOrRequest } from "@/actions/social/relationships";
+import type { SocialPost } from "@/actions/social/posts";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+import { SocialPostCard } from "../social-post-card";
+
+type DiscoverClientProps = {
+  initialSuggestions: SuggestedSocialProfile[];
+  suggestionsError: string | null;
+  initialPosts: SocialPost[];
+  initialPostsCursor: string | null;
+  postsError: string | null;
+};
+
+const POST_TYPES = [
+  { value: undefined, label: "Tümü" },
+  { value: "study_session", label: "Çalışma" },
+  { value: "topic_completed", label: "Konu" },
+  { value: "exam_result", label: "Deneme" },
+  { value: "streak", label: "Seri" },
+  { value: "manual", label: "Paylaşım" },
+] as const;
+
+function profileName(profile: SuggestedSocialProfile | SearchResultItem): string {
+  return profile.displayName ?? profile.username;
+}
+
+function profileInitials(profile: SuggestedSocialProfile | SearchResultItem): string {
+  return profileName(profile)
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0])
+    .join("")
+    .toLocaleUpperCase("tr-TR") || "K";
+}
+
+function ProfileAvatar({ profile }: { profile: SuggestedSocialProfile | SearchResultItem }) {
+  return (
+    <div className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-[color-mix(in_srgb,var(--section-accent)_14%,var(--app-surface))] text-xs font-bold text-[var(--section-accent)] ring-1 ring-[color-mix(in_srgb,var(--section-accent)_22%,transparent)]">
+      {profile.avatarUrl ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={profile.avatarUrl} alt="" className="size-full object-cover" />
+      ) : (
+        profileInitials(profile)
+      )}
+    </div>
+  );
+}
+
+export function DiscoverClient({
+  initialSuggestions,
+  suggestionsError,
+  initialPosts,
+  initialPostsCursor,
+  postsError,
+}: DiscoverClientProps) {
+  const router = useRouter();
+
+  // Search state
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchResults, setSearchResults] = useState<SearchResultItem[] | null>(null);
+  const [searchError, setSearchError] = useState<string | null>(null);
+  const [isSearching, startSearching] = useTransition();
+
+  // Suggestions state
+  const [suggestions, setSuggestions] = useState<SuggestedSocialProfile[]>(initialSuggestions);
+  const [pendingFollowUserId, setPendingFollowUserId] = useState<string | null>(null);
+  const [followMessage, setFollowMessage] = useState<string | null>(null);
+
+  // Discovery posts state
+  const [posts, setPosts] = useState<SocialPost[]>(initialPosts);
+  const [postsCursor, setPostsCursor] = useState<string | null>(initialPostsCursor);
+  const [activePostType, setActivePostType] = useState<DiscoverStudyPostsInput["postType"]>(undefined);
+  const [error, setError] = useState<string | null>(postsError);
+  const [isLoadingMore, startLoadingMore] = useTransition();
+  const [isFiltering, startFiltering] = useTransition();
+
+  function handleSearch(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const trimmed = searchQuery.trim();
+    if (trimmed.length < 2) {
+      setSearchError("Arama için en az 2 karakter girin.");
+      return;
+    }
+
+    setSearchError(null);
+    startSearching(async () => {
+      const result = await searchSocialProfiles(trimmed, { limit: 10 });
+      if (!result.ok) {
+        setSearchError(result.error);
+        setSearchResults(null);
+      } else {
+        setSearchResults(result.data.items);
+      }
+    });
+  }
+
+  function clearSearch() {
+    setSearchQuery("");
+    setSearchResults(null);
+    setSearchError(null);
+  }
+
+  async function handleFollow(profile: SuggestedSocialProfile) {
+    setPendingFollowUserId(profile.userId);
+    setFollowMessage(null);
+    const result = await followOrRequest(profile.userId);
+    setPendingFollowUserId(null);
+
+    if (!result.ok) {
+      setFollowMessage(result.error);
+      return;
+    }
+
+    // Update suggestions list
+    setSuggestions((current) => current.filter((s) => s.userId !== profile.userId));
+    router.refresh();
+  }
+
+  function handleFilterChange(type: DiscoverStudyPostsInput["postType"]) {
+    setActivePostType(type);
+    setError(null);
+    startFiltering(async () => {
+      const result = await discoverStudyPosts({ postType: type, limit: 12 });
+      if (!result.ok) {
+        setError(result.error);
+      } else {
+        setPosts(result.data.items);
+        setPostsCursor(result.data.nextCursor);
+      }
+    });
+  }
+
+  function handleLoadMore() {
+    if (!postsCursor) return;
+
+    startLoadingMore(async () => {
+      const result = await discoverStudyPosts({
+        postType: activePostType,
+        cursor: postsCursor,
+        limit: 12,
+      });
+
+      if (!result.ok) {
+        setError(result.error);
+      } else {
+        setPosts((current) => [...current, ...result.data.items]);
+        setPostsCursor(result.data.nextCursor);
+      }
+    });
+  }
+
+  return (
+    <div className="app-page">
+      <div className="mx-auto max-w-5xl space-y-8">
+        {/* Page Header */}
+        <header className="border-b border-[var(--app-line)] pb-6">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+              <div className="flex items-center gap-2 text-xs font-semibold text-[var(--section-accent)]">
+                <Compass className="size-4" aria-hidden="true" />
+                Sosyal Keşif
+              </div>
+              <h1 className="app-page-heading mt-1">Keşfet</h1>
+              <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
+                Yeni çalışma arkadaşları ve KPSS çalışma paylaşımları bul.
+              </p>
+            </div>
+            <nav className="flex w-fit rounded-lg border border-[var(--app-soft-line)] bg-[var(--app-surface)] p-1 text-sm" aria-label="Sosyal görünüm">
+              <Link href="/sosyal" className="rounded-md px-3 py-1.5 text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50">Akış</Link>
+              <span className="rounded-md bg-[var(--app-surface-selected)] px-3 py-1.5 font-semibold">Keşfet</span>
+              <Link href="/sosyal/bildirimler" className="rounded-md px-3 py-1.5 text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50">Bildirimler</Link>
+            </nav>
+          </div>
+        </header>
+
+        {/* Section A: Kullanıcı Ara */}
+        <section aria-labelledby="search-heading" className="space-y-4">
+          <form onSubmit={handleSearch} className="relative flex items-center gap-2">
+            <div className="relative flex-1">
+              <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Kullanıcı adı veya isim ile ara..."
+                className="h-11 w-full rounded-xl border border-[var(--app-line)] bg-[var(--app-surface-subtle)] pl-10 pr-10 text-sm outline-none transition-colors placeholder:text-muted-foreground focus:border-[var(--section-accent)] focus:bg-[var(--app-surface)] focus-visible:ring-2 focus-visible:ring-ring/50"
+              />
+              {searchQuery ? (
+                <button
+                  type="button"
+                  onClick={clearSearch}
+                  aria-label="Aramayı temizle"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+                >
+                  <X className="size-4" aria-hidden="true" />
+                </button>
+              ) : null}
+            </div>
+            <Button type="submit" disabled={isSearching || searchQuery.trim().length < 2} className="h-11 px-5">
+              {isSearching ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <Search className="size-4" aria-hidden="true" />}
+              Ara
+            </Button>
+          </form>
+
+          {searchError ? (
+            <p className="text-sm leading-6 text-danger" role="alert">{searchError}</p>
+          ) : null}
+
+          {searchResults !== null ? (
+            <div className="rounded-xl border border-[var(--app-soft-line)] bg-[color-mix(in_srgb,var(--app-surface)_88%,transparent)] p-4">
+              <div className="mb-3 flex items-center justify-between">
+                <h2 id="search-heading" className="text-sm font-semibold">Arama Sonuçları</h2>
+                <span className="text-xs text-muted-foreground">{searchResults.length} sonuç</span>
+              </div>
+
+              {searchResults.length === 0 ? (
+                <p className="py-4 text-center text-sm text-muted-foreground">Aramana uygun kullanıcı bulunamadı.</p>
+              ) : (
+                <ul className="divide-y divide-[var(--app-soft-line)]">
+                  {searchResults.map((user) => (
+                    <li key={user.userId} className="flex items-center justify-between py-3 first:pt-0 last:pb-0">
+                      <Link
+                        href={`/sosyal/profil/${user.username}`}
+                        className="group flex min-w-0 flex-1 items-center gap-3 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                      >
+                        <ProfileAvatar profile={user} />
+                        <div className="min-w-0 flex-1">
+                          <div className="truncate text-sm font-medium group-hover:underline">{profileName(user)}</div>
+                          <div className="truncate text-xs text-muted-foreground">@{user.username}</div>
+                        </div>
+                      </Link>
+                      <Link
+                        href={`/sosyal/profil/${user.username}`}
+                        className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-[var(--app-soft-line)] px-3 text-xs font-semibold outline-none hover:bg-[var(--app-hover)] focus-visible:ring-2 focus-visible:ring-ring/50"
+                      >
+                        Profili Gör
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          ) : null}
+        </section>
+
+        {/* Section B: Önerilen Çalışma Arkadaşları */}
+        {suggestions.length > 0 ? (
+          <section aria-labelledby="suggestions-heading" className="space-y-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <h2 id="suggestions-heading" className="flex items-center gap-2 text-base font-semibold">
+                  <UsersRound className="size-4 text-[var(--section-accent)]" aria-hidden="true" />
+                  Önerilen Çalışma Arkadaşları
+                </h2>
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  KPSS çalışma grafiği ve ortak bağlantılarına göre öneriler.
+                </p>
+              </div>
+            </div>
+
+            {suggestionsError ? (
+              <p className="text-sm leading-6 text-danger" role="alert">{suggestionsError}</p>
+            ) : null}
+
+            {followMessage ? (
+              <p className="text-sm leading-6 text-danger" role="alert">{followMessage}</p>
+            ) : null}
+
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {suggestions.map((profile) => (
+                <div
+                  key={profile.userId}
+                  className="flex flex-col justify-between rounded-xl border border-[var(--app-soft-line)] bg-[color-mix(in_srgb,var(--app-surface)_82%,transparent)] p-4 shadow-sm transition-colors hover:border-[var(--app-line)]"
+                >
+                  <Link
+                    href={`/sosyal/profil/${profile.username}`}
+                    className="group flex items-start gap-3 outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                  >
+                    <ProfileAvatar profile={profile} />
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-sm font-semibold group-hover:underline">{profileName(profile)}</div>
+                      <div className="truncate text-xs text-muted-foreground">@{profile.username}</div>
+                      <div className="mt-1 text-[11px] text-muted-foreground">
+                        {profile.mutualConnectionsCount > 0
+                          ? `${profile.mutualConnectionsCount} ortak bağlantı`
+                          : profile.followsYou
+                            ? "Seni takip ediyor"
+                            : "Yeni aday"}
+                      </div>
+                    </div>
+                  </Link>
+
+                  <div className="mt-4 pt-3 border-t border-[var(--app-soft-line)] flex items-center justify-end">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => handleFollow(profile)}
+                      disabled={pendingFollowUserId === profile.userId}
+                      className="h-8 text-xs font-semibold"
+                    >
+                      {pendingFollowUserId === profile.userId ? (
+                        <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+                      ) : (
+                        <UserPlus className="size-3.5" aria-hidden="true" />
+                      )}
+                      Takip Et
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+        ) : null}
+
+        {/* Section C: Çalışma Paylaşımlarını Keşfet */}
+        <section aria-labelledby="discover-posts-heading" className="space-y-4">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-t border-[var(--app-line)] pt-6">
+            <div>
+              <h2 id="discover-posts-heading" className="flex items-center gap-2 text-base font-semibold">
+                <Sparkles className="size-4 text-[var(--section-accent)]" aria-hidden="true" />
+                Çalışma Paylaşımlarını Keşfet
+              </h2>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                Tüm adayların paylaştığı güncel çalışma kayıtları ve deneme sonuçları.
+              </p>
+            </div>
+
+            {/* Post Type Filter Pills */}
+            <fieldset className="flex flex-wrap gap-1.5" aria-label="Gönderi türü filtresi">
+              {POST_TYPES.map((type) => (
+                <button
+                  key={type.label}
+                  type="button"
+                  onClick={() => handleFilterChange(type.value)}
+                  disabled={isFiltering}
+                  className={cn(
+                    "inline-flex min-h-8 items-center rounded-lg border px-3 text-xs font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50",
+                    activePostType === type.value
+                      ? "border-[color-mix(in_srgb,var(--section-accent)_42%,transparent)] bg-[color-mix(in_srgb,var(--section-accent)_14%,transparent)] text-foreground"
+                      : "border-[var(--app-soft-line)] text-muted-foreground hover:bg-[var(--app-hover)] hover:text-foreground",
+                  )}
+                >
+                  {type.label}
+                </button>
+              ))}
+            </fieldset>
+          </div>
+
+          {error ? (
+            <section className="border-l-2 border-danger bg-danger/10 p-4 text-sm leading-6 text-danger" role="alert">
+              {error}
+            </section>
+          ) : null}
+
+          {isFiltering ? (
+            <div className="flex justify-center py-12 text-muted-foreground">
+              <Loader2 className="size-6 animate-spin" aria-hidden="true" />
+            </div>
+          ) : posts.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-[var(--app-line)] p-8 text-center">
+              <p className="text-sm text-muted-foreground">Bu filtreye uygun çalışma paylaşımı bulunamadı.</p>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {posts.map((post) => (
+                <SocialPostCard key={post.id} post={post} onActionError={setError} />
+              ))}
+
+              {postsCursor ? (
+                <div className="flex justify-center pt-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={handleLoadMore}
+                    disabled={isLoadingMore}
+                    className="h-10"
+                  >
+                    {isLoadingMore ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : null}
+                    Daha fazla yükle
+                  </Button>
+                </div>
+              ) : (
+                <p className="py-4 text-center text-xs text-muted-foreground">Keşif akışının sonuna geldin.</p>
+              )}
+            </div>
+          )}
+        </section>
+      </div>
+    </div>
+  );
+}

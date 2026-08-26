@@ -150,9 +150,9 @@ function EmptyFeed() {
       <p className="mt-2 max-w-xl text-sm leading-6 text-muted-foreground">
         Yeni çalışma arkadaşları keşfet veya ilk paylaşımını yap.
       </p>
-      <a href="#onerilenler" className="mt-5 inline-flex min-h-10 items-center gap-2 rounded-lg bg-primary px-3 text-sm font-semibold text-primary-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/50">
+      <Link href="/sosyal/kesfet" className="mt-5 inline-flex min-h-10 items-center gap-2 rounded-lg bg-primary px-3 text-sm font-semibold text-primary-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/50">
         Keşfet <ArrowRight className="size-4" aria-hidden="true" />
-      </a>
+      </Link>
     </section>
   );
 }
@@ -201,14 +201,16 @@ function RightRail({
           <ul className="space-y-3">
             {suggestions.map((profile) => (
               <li key={profile.userId} className="flex items-center gap-3">
-                <SuggestedAvatar profile={profile} />
-                <div className="min-w-0 flex-1">
-                  <div className="truncate text-sm font-medium">{profileName(profile)}</div>
-                  <div className="truncate text-xs text-muted-foreground">@{profile.username}</div>
-                  <div className="mt-0.5 text-[11px] text-muted-foreground">
-                    {profile.mutualConnectionsCount > 0 ? `${profile.mutualConnectionsCount} ortak bağlantı` : profile.followsYou ? "Seni takip ediyor" : "Yeni aday"}
+                <Link href={`/sosyal/profil/${profile.username}`} className="flex items-center gap-3 min-w-0 flex-1 outline-none group focus-visible:ring-2 focus-visible:ring-ring/50 rounded-lg">
+                  <SuggestedAvatar profile={profile} />
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-sm font-medium group-hover:underline">{profileName(profile)}</div>
+                    <div className="truncate text-xs text-muted-foreground">@{profile.username}</div>
+                    <div className="mt-0.5 text-[11px] text-muted-foreground">
+                      {profile.mutualConnectionsCount > 0 ? `${profile.mutualConnectionsCount} ortak bağlantı` : profile.followsYou ? "Seni takip ediyor" : "Yeni aday"}
+                    </div>
                   </div>
-                </div>
+                </Link>
                 <button
                   type="button"
                   onClick={() => follow(profile)}
@@ -226,11 +228,11 @@ function RightRail({
       </section>
 
       <section className="border border-[var(--app-soft-line)] bg-[color-mix(in_srgb,var(--app-surface)_70%,transparent)] p-3">
-        <a href="#onerilenler" className="flex min-h-10 items-center justify-between rounded-lg px-2 text-sm outline-none hover:bg-[var(--app-hover)] focus-visible:ring-2 focus-visible:ring-ring/50">
+        <Link href="/sosyal/kesfet" className="flex min-h-10 items-center justify-between rounded-lg px-2 text-sm outline-none hover:bg-[var(--app-hover)] focus-visible:ring-2 focus-visible:ring-ring/50">
           <span className="inline-flex items-center gap-2"><Compass className="size-4 text-muted-foreground" aria-hidden="true" />Keşfet</span>
           <ArrowRight className="size-4 text-muted-foreground" aria-hidden="true" />
-        </a>
-        <Link href="/sosyal#bildirimler" className="flex min-h-10 items-center justify-between rounded-lg px-2 text-sm outline-none hover:bg-[var(--app-hover)] focus-visible:ring-2 focus-visible:ring-ring/50">
+        </Link>
+        <Link href="/sosyal/bildirimler" className="flex min-h-10 items-center justify-between rounded-lg px-2 text-sm outline-none hover:bg-[var(--app-hover)] focus-visible:ring-2 focus-visible:ring-ring/50">
           <span className="inline-flex items-center gap-2"><Bell className="size-4 text-muted-foreground" aria-hidden="true" />Bildirimler</span>
           <ArrowRight className="size-4 text-muted-foreground" aria-hidden="true" />
         </Link>
@@ -311,7 +313,8 @@ export function SocialHome({ initialFeed, feedError, initialSuggestions, suggest
               </div>
               <nav className="flex w-fit rounded-lg border border-[var(--app-soft-line)] bg-[var(--app-surface)] p-1 text-sm" aria-label="Sosyal görünüm">
                 <span className="rounded-md bg-[var(--app-surface-selected)] px-3 py-1.5 font-semibold">Akış</span>
-                <a href="#onerilenler" className="rounded-md px-3 py-1.5 text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50">Keşfet</a>
+                <Link href="/sosyal/kesfet" className="rounded-md px-3 py-1.5 text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50">Keşfet</Link>
+                <Link href="/sosyal/bildirimler" className="rounded-md px-3 py-1.5 text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50">Bildirimler</Link>
               </nav>
             </div>
           </header>

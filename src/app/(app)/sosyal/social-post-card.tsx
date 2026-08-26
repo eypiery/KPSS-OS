@@ -183,26 +183,53 @@ export function SocialPostCard({ post, detail = false, onActionError }: SocialPo
   const cardContent = (
     <>
       <div className="flex items-start gap-3">
-        <Avatar post={post} />
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <span className="font-semibold">{displayName(post)}</span>
-            <span className="text-sm text-muted-foreground">{username(post)}</span>
-            <span className="text-muted-foreground">·</span>
-            <time className="text-sm text-muted-foreground" dateTime={new Date(post.createdAt).toISOString()}>
-              {formatTime(post.createdAt)}
-            </time>
-          </div>
-          <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-            <span>{postTypeLabels[post.postType]}</span>
-            {post.verified ? (
-              <span className="inline-flex items-center gap-1 text-[var(--section-accent)]">
-                <ShieldCheck className="size-3.5" aria-hidden="true" />
-                KPSS-OS doğruladı
-              </span>
-            ) : null}
-          </div>
-        </div>
+        {detail && post.author.username ? (
+          <Link href={`/sosyal/profil/${post.author.username}`} className="flex items-start gap-3 min-w-0 flex-1 group outline-none focus-visible:ring-2 focus-visible:ring-ring/50 rounded-lg">
+            <Avatar post={post} />
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <span className="font-semibold group-hover:underline">{displayName(post)}</span>
+                <span className="text-sm text-muted-foreground">{username(post)}</span>
+                <span className="text-muted-foreground">·</span>
+                <time className="text-sm text-muted-foreground" dateTime={new Date(post.createdAt).toISOString()}>
+                  {formatTime(post.createdAt)}
+                </time>
+              </div>
+              <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                <span>{postTypeLabels[post.postType]}</span>
+                {post.verified ? (
+                  <span className="inline-flex items-center gap-1 text-[var(--section-accent)]">
+                    <ShieldCheck className="size-3.5" aria-hidden="true" />
+                    KPSS-OS doğruladı
+                  </span>
+                ) : null}
+              </div>
+            </div>
+          </Link>
+        ) : (
+          <>
+            <Avatar post={post} />
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <span className="font-semibold">{displayName(post)}</span>
+                <span className="text-sm text-muted-foreground">{username(post)}</span>
+                <span className="text-muted-foreground">·</span>
+                <time className="text-sm text-muted-foreground" dateTime={new Date(post.createdAt).toISOString()}>
+                  {formatTime(post.createdAt)}
+                </time>
+              </div>
+              <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                <span>{postTypeLabels[post.postType]}</span>
+                {post.verified ? (
+                  <span className="inline-flex items-center gap-1 text-[var(--section-accent)]">
+                    <ShieldCheck className="size-3.5" aria-hidden="true" />
+                    KPSS-OS doğruladı
+                  </span>
+                ) : null}
+              </div>
+            </div>
+          </>
+        )}
         <MoreHorizontal className="size-4 text-muted-foreground" aria-hidden="true" />
       </div>
 

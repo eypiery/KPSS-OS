@@ -82,10 +82,22 @@ export default async function SocialPostDetailPage({ params }: PostDetailPagePro
                 const name = comment.author.displayName ?? comment.author.username ?? "KPSS adayı";
                 return (
                   <li key={comment.id} className="flex gap-3 border-t border-[var(--app-soft-line)] pt-4 first:border-t-0 first:pt-0">
-                    <CommentAvatar name={name} avatarUrl={comment.author.avatarUrl} />
-                    <div className="min-w-0">
+                    {comment.author.username ? (
+                      <Link href={`/sosyal/profil/${comment.author.username}`} className="shrink-0 outline-none focus-visible:ring-2 focus-visible:ring-ring/50 rounded-lg">
+                        <CommentAvatar name={name} avatarUrl={comment.author.avatarUrl} />
+                      </Link>
+                    ) : (
+                      <CommentAvatar name={name} avatarUrl={comment.author.avatarUrl} />
+                    )}
+                    <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2 text-sm">
-                        <span className="font-medium">{name}</span>
+                        {comment.author.username ? (
+                          <Link href={`/sosyal/profil/${comment.author.username}`} className="font-medium outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/50 rounded">
+                            {name}
+                          </Link>
+                        ) : (
+                          <span className="font-medium">{name}</span>
+                        )}
                         {comment.author.username ? <span className="text-muted-foreground">@{comment.author.username}</span> : null}
                         {comment.isPostAuthor ? <span className="rounded-md bg-[var(--app-surface-subtle)] px-1.5 py-0.5 text-[11px] text-muted-foreground">gönderi sahibi</span> : null}
                       </div>
