@@ -1,10 +1,11 @@
-import { and, asc, gt, isNotNull, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, isNotNull, lt, or, sql } from "drizzle-orm";
 import type { RlsTx } from "@/db/rls-client";
-import { socialProfiles } from "@/db/schema";
+import { socialPosts, socialProfiles } from "@/db/schema";
 import { DomainError } from "@/application/safe-error";
 import { MAX_SEARCH_QUERY_LENGTH, MIN_SEARCH_QUERY_LENGTH } from "@/application/input-limits";
 import { normalizeUsername, USERNAME_MAX_LENGTH } from "@/domain/social/username";
-import { clampLimit, type ListPage } from "@/application/social/pagination";
+import { clampLimit, decodeCreatedAtIdCursor, paginateByCreatedAtId, type ListPage } from "@/application/social/pagination";
+import { buildPostSelectColumns, toSocialPost, type PostType, type SocialPost } from "@/application/social/posts";
 
 /**
  * SOCIAL-S6 §3 — bu dosya arama/keşif için TEK application boundary'sidir.
@@ -216,4 +217,65 @@ export async function discoverPeopleCore(
   const last = items[items.length - 1];
   const nextCursor = hasMore && last ? encodeDiscoveryCursor(last.mutualCount, last.username) : null;
   return { items, nextCursor };
+}
+
+export type DiscoverStudyPostsFilters = {
+  postType?: PostType;
+  authorUserId?: string;
+  cursor?: string;
+  limit?: number;
+};
+
+/**
+ * SOCIAL-S8A — Study Content Discovery Read Model.
+ * Deterministik, en yeni önce çalışma içeriği keşif akışı.
+ * Desteklenen filtreler: postType, authorUserId, cursor, limit.
+ *
+ * (Not: subjectId/topicId filtreleri, mevcut şemada `social_posts` üzerinde
+ * doğrudan ilişkisel subject_id/topic_id kolonu bulunmadığından ve
+ * `study_sessions`/`user_topic_progress` tabloları kullanıcı-özel RLS
+ * izolasyonuna tabi olduğundan bu fazda (şema değişikliği yapılmadan)
+ * cross-user keşifte sunulmaz — bkz. audit & final rapor).
+ *
+ * N+1 YOK: sayfa başına tam olarak 1 SQL sorgusu, keyset cursor `(createdAt, id)`
+ * ve `social_profiles` JOIN'li, `viewerHasLiked` inline alt sorgulu.
+ *
+ * PostgreSQL RLS `select_visible` politikası görünürlüğü (public, followers,
+ * private, block izolasyonu) satır bazında denetler — IDOR bypass imkânsızdır.
+ */
+export async function discoverStudyPostsCore(
+  tx: RlsTx,
+  viewerUserId: string,
+  filters: DiscoverStudyPostsFilters = {},
+): Promise<ListPage<SocialPost>> {
+  const limit = clampLimit(filters.limit);
+  const conditions = [];
+
+  if (filters.postType) {
+    conditions.push(eq(socialPosts.postType, filters.postType));
+  }
+
+  if (filters.authorUserId) {
+    conditions.push(eq(socialPosts.userId, filters.authorUserId));
+  }
+
+  if (filters.cursor) {
+    const cursor = decodeCreatedAtIdCursor(filters.cursor);
+    conditions.push(
+      or(
+        lt(socialPosts.createdAt, cursor.createdAt),
+        and(eq(socialPosts.createdAt, cursor.createdAt), lt(socialPosts.id, cursor.id)),
+      )!,
+    );
+  }
+
+  const rows = await tx
+    .select(buildPostSelectColumns(viewerUserId))
+    .from(socialPosts)
+    .innerJoin(socialProfiles, eq(socialProfiles.userId, socialPosts.userId))
+    .where(conditions.length > 0 ? and(...conditions) : undefined)
+    .orderBy(desc(socialPosts.createdAt), desc(socialPosts.id))
+    .limit(limit + 1);
+
+  return paginateByCreatedAtId(rows.map(toSocialPost), limit);
 }

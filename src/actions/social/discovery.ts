@@ -7,14 +7,17 @@ import { toSafeError } from "@/application/safe-error";
 import { MAX_SEARCH_QUERY_LENGTH, MIN_SEARCH_QUERY_LENGTH } from "@/application/input-limits";
 import {
   discoverPeopleCore,
+  discoverStudyPostsCore,
   searchSocialProfilesCore,
+  type DiscoverStudyPostsFilters,
   type DiscoveryItem,
   type SearchResultItem,
 } from "@/application/social/discovery";
 import type { ListPage } from "@/application/social/pagination";
+import type { SocialPost } from "@/application/social/posts";
 import type { ActionResult } from "@/actions/study-sessions";
 
-export type { DiscoveryItem, SearchResultItem };
+export type { DiscoverStudyPostsFilters, DiscoveryItem, SearchResultItem };
 
 async function getAuthenticatedUserId(): Promise<string> {
   const user = await getAuthenticatedUser();
@@ -28,6 +31,15 @@ const pageOptionsSchema = z.object({
   limit: z.number().int().min(1).max(50).optional(),
 });
 export type PageOptionsInput = z.infer<typeof pageOptionsSchema>;
+
+const discoverStudyPostsSchema = z.object({
+  postType: z.enum(["manual", "study_session", "topic_completed", "exam_result", "streak"]).optional(),
+  authorUserId: z.string().uuid("Geçersiz kullanıcı.").optional(),
+  cursor: z.string().min(1).optional(),
+  limit: z.number().int().min(1).max(50).optional(),
+});
+
+export type DiscoverStudyPostsInput = z.infer<typeof discoverStudyPostsSchema>;
 
 /** SOCIAL-S6 §2/§3 — replica-capable saf okuma. `searchSocialProfilesCore`nin kendisi PostgreSQL'e özgü hiçbir şeyi buraya sızdırmaz. */
 export async function searchSocialProfiles(
@@ -59,5 +71,25 @@ export async function discoverPeople(opts: PageOptionsInput = {}): Promise<Actio
     return { ok: true, data: page };
   } catch (err) {
     return { ok: false, error: toSafeError(err, "Keşif alınamadı.", "discoverPeople") };
+  }
+}
+
+/** SOCIAL-S8A — replica-capable saf okuma. KPSS çalışma içeriği keşif akışı. */
+export async function discoverStudyPosts(
+  filters: DiscoverStudyPostsInput = {},
+): Promise<ActionResult<ListPage<SocialPost>>> {
+  const parsedFilters = discoverStudyPostsSchema.safeParse(filters);
+  if (!parsedFilters.success) {
+    return { ok: false, error: parsedFilters.error.issues[0]?.message ?? "Geçersiz filtre." };
+  }
+
+  try {
+    const userId = await getAuthenticatedUserId();
+    const page = await withRlsReadDb(userId, (tx) =>
+      discoverStudyPostsCore(tx, userId, parsedFilters.data),
+    );
+    return { ok: true, data: page };
+  } catch (err) {
+    return { ok: false, error: toSafeError(err, "İçerik keşfi alınamadı.", "discoverStudyPosts") };
   }
 }
