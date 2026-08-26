@@ -351,6 +351,13 @@
       "when": 1787777183936,
       "tag": "0049_social_notification_mention_types",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1787788800000,
+      "tag": "0050_ai_coach_foundation",
+      "breakpoints": true
     }
   ]
 }
