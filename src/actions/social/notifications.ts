@@ -10,12 +10,13 @@ import {
   markAllNotificationsReadCore,
   markNotificationReadCore,
   type NotificationPage,
+  type NotificationTarget,
   type NotificationType,
   type SafeNotification,
 } from "@/application/social/notifications";
 import type { ActionResult } from "@/actions/study-sessions";
 
-export type { NotificationPage, NotificationType, SafeNotification };
+export type { NotificationPage, NotificationTarget, NotificationType, SafeNotification };
 
 async function getAuthenticatedUserId(): Promise<string> {
   const user = await getAuthenticatedUser();

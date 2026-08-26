@@ -151,7 +151,7 @@ describe("bildirimler — okuma API'leri", () => {
     const notif = page.items[0];
 
     expect(notif.actor.userId).toBe(userB);
-    expect(Object.keys(notif).sort()).toEqual(["actor", "commentId", "createdAt", "id", "postId", "readAt", "type"].sort());
+    expect(Object.keys(notif).sort()).toEqual(["actor", "commentId", "createdAt", "id", "postId", "readAt", "target", "targetAvailable", "type"].sort());
     expect(Object.keys(notif.actor).sort()).toEqual(["avatarUrl", "displayName", "userId", "username"].sort());
     expect(notif).not.toHaveProperty("email");
     expect(notif.actor).not.toHaveProperty("email");

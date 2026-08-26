@@ -1,19 +1,40 @@
 import { and, desc, eq, isNull, lt, or, sql } from "drizzle-orm";
 import type { RlsTx } from "@/db/rls-client";
-import { socialNotifications, socialProfiles } from "@/db/schema";
+import { socialNotifications, socialPostComments, socialPosts, socialProfiles } from "@/db/schema";
 import { clampLimit, decodeCreatedAtIdCursor, paginateByCreatedAtId, type ListPage } from "@/application/social/pagination";
 
 export type NotificationType = "follow" | "follow_request" | "follow_accepted" | "post_liked" | "post_commented";
 
 /**
- * SOCIAL-S5 §3/§19 — safe read projection. Satırlar YALNIZCA migration
- * 0042'nin trigger'larından doğar (bkz. `db/schema/social/notification.ts`
+ * SOCIAL-S11B — Typed deep-link target model.
+ * Bildirimin neye ait olduğunu, nereye yönlendireceğini ve hedefin
+ * şu an güvenle erişilebilir olup olmadığını bildirir.
+ */
+export type NotificationTarget =
+  | {
+      kind: "profile";
+      username: string;
+    }
+  | {
+      kind: "post";
+      postId: string;
+    }
+  | {
+      kind: "comment";
+      postId: string;
+      commentId: string;
+    }
+  | null;
+
+/**
+ * SOCIAL-S5 §3/§19 + SOCIAL-S11B — safe read projection + deep-link target.
+ * Satırlar YALNIZCA migration 0042'nin trigger'larından doğar (bkz. `db/schema/social/notification.ts`
  * dosya-üstü yorumu) — istemcinin yazabileceği bir INSERT/genel UPDATE yolu
  * hiç yok. Aktör alanları (username/displayName/avatarUrl) ANLIK olarak
- * `social_profiles`ten JOIN'lenir (§3 "current actor/profile data can be
- * joined safely at read-time" — bir "aktör anlık görüntüsü" YOK, S2'nin
- * verified-snapshot'ından FARKLI: bildirimin "doğruluğu" olayın kendisi,
- * aktörün O ANKİ görünen adı değil).
+ * `social_profiles`ten JOIN'lenir.
+ *
+ * `target` ve `targetAvailable`: Anlık görünürlük, silinme ve engelleme durumuna
+ * göre TEK SQL sorgusunda inline hesaplanır (N+1 = 0).
  */
 export type SafeNotification = {
   id: string;
@@ -28,22 +49,11 @@ export type SafeNotification = {
     displayName: string | null;
     avatarUrl: string | null;
   };
+  target: NotificationTarget;
+  targetAvailable: boolean;
 };
 
-const NOTIFICATION_SELECT_COLUMNS = {
-  id: socialNotifications.id,
-  type: socialNotifications.notificationType,
-  createdAt: socialNotifications.createdAt,
-  readAt: socialNotifications.readAt,
-  postId: socialNotifications.postId,
-  commentId: socialNotifications.commentId,
-  actorUserId: socialNotifications.actorUserId,
-  actorUsername: socialProfiles.username,
-  actorDisplayName: socialProfiles.displayName,
-  actorAvatarUrl: socialProfiles.avatarUrl,
-} as const;
-
-function toSafeNotification(row: {
+type NotificationRow = {
   id: string;
   type: NotificationType;
   createdAt: Date;
@@ -54,7 +64,51 @@ function toSafeNotification(row: {
   actorUsername: string | null;
   actorDisplayName: string | null;
   actorAvatarUrl: string | null;
-}): SafeNotification {
+  isActorAvailable: boolean;
+  isPostVisible: boolean;
+  isCommentVisible: boolean;
+};
+
+function toSafeNotification(row: NotificationRow): SafeNotification {
+  let target: NotificationTarget = null;
+  let targetAvailable = false;
+
+  switch (row.type) {
+    case "follow":
+    case "follow_request":
+    case "follow_accepted": {
+      if (row.isActorAvailable && row.actorUsername) {
+        target = {
+          kind: "profile",
+          username: row.actorUsername,
+        };
+        targetAvailable = true;
+      }
+      break;
+    }
+    case "post_liked": {
+      if (row.postId && row.isPostVisible) {
+        target = {
+          kind: "post",
+          postId: row.postId,
+        };
+        targetAvailable = true;
+      }
+      break;
+    }
+    case "post_commented": {
+      if (row.postId && row.commentId && row.isPostVisible && row.isCommentVisible) {
+        target = {
+          kind: "comment",
+          postId: row.postId,
+          commentId: row.commentId,
+        };
+        targetAvailable = true;
+      }
+      break;
+    }
+  }
+
   return {
     id: row.id,
     type: row.type,
@@ -68,6 +122,8 @@ function toSafeNotification(row: {
       displayName: row.actorDisplayName,
       avatarUrl: row.actorAvatarUrl,
     },
+    target,
+    targetAvailable,
   };
 }
 
@@ -75,12 +131,11 @@ export type NotificationPage = ListPage<SafeNotification>;
 
 /**
  * §18 — hedef kullanıcı parametresi YOK, aktör her zaman oturumdur (`viewerUserId`
- * çağıranın KENDİ kimliği). §29 "no per-row profile/source lookup" — tek
- * sorgu, `social_profiles` JOIN'li. Görünürlük (engelleme) BURADA tekrar
- * uygulanmaz — `select_own_visible` RLS politikası (migration 0042) satır
- * bazında zaten uygular; `WHERE recipient_user_id = ?` yine de eklenir
- * (RLS'in YERİNE değil ÖNÜNE, S3/S4'teki AYNI performans gerekçesiyle —
- * planlayıcının recipient index'ini doğrudan kullanmasını sağlar).
+ * çağıranın KENDİ kimliği).
+ *
+ * SOCIAL-S11B (TEK SORGU): Aktör profili JOIN'i ile birlikte, hedef gönderinin
+ * ve yorumun anlık görünürlüğü (RLS/block/delete) tek sorguda `EXISTS` subquery'leri
+ * ile çözülür. N+1 = 0.
  */
 export async function getNotificationsCore(
   tx: RlsTx,
@@ -100,7 +155,39 @@ export async function getNotificationsCore(
   }
 
   const rows = await tx
-    .select(NOTIFICATION_SELECT_COLUMNS)
+    .select({
+      id: socialNotifications.id,
+      type: socialNotifications.notificationType,
+      createdAt: socialNotifications.createdAt,
+      readAt: socialNotifications.readAt,
+      postId: socialNotifications.postId,
+      commentId: socialNotifications.commentId,
+      actorUserId: socialNotifications.actorUserId,
+      actorUsername: socialProfiles.username,
+      actorDisplayName: socialProfiles.displayName,
+      actorAvatarUrl: socialProfiles.avatarUrl,
+
+      isActorAvailable: sql<boolean>`(
+        ${socialProfiles.username} is not null
+        and not public.social_has_block_with_current_user(${socialNotifications.actorUserId})
+      )`,
+
+      isPostVisible: sql<boolean>`(
+        case when ${socialNotifications.postId} is null then false
+        else exists (
+          select 1 from ${socialPosts} p
+          where p.id = ${socialNotifications.postId}
+        ) end
+      )`,
+
+      isCommentVisible: sql<boolean>`(
+        case when ${socialNotifications.commentId} is null then false
+        else exists (
+          select 1 from ${socialPostComments} c
+          where c.id = ${socialNotifications.commentId}
+        ) end
+      )`,
+    })
     .from(socialNotifications)
     .innerJoin(socialProfiles, eq(socialProfiles.userId, socialNotifications.actorUserId))
     .where(and(...conditions))
