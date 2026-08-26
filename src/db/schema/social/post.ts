@@ -4,6 +4,8 @@ import { dailyMetrics } from "../daily-metrics";
 import { exams } from "../exams";
 import { authUsers } from "../profiles";
 import { studySessions } from "../study-sessions";
+import { subjects } from "../subjects";
+import { topics } from "../topics";
 import { userTopicProgress } from "../user-topic-progress";
 import { postVisibilityEnum, socialPostTypeEnum } from "./enums";
 
@@ -48,6 +50,30 @@ export const socialPosts = pgTable(
     topicProgressId: uuid("topic_progress_id"),
     examId: uuid("exam_id"),
     dailyMetricsId: uuid("daily_metrics_id"),
+
+    // SOCIAL-S11A — güvenli, SUNUCU-TÜRETİLİ keşif projeksiyonu (§2). `subjects`/
+    // `topics` GLOBAL kataloglardır (sahiplik/RLS izolasyonu YOK, bkz. o
+    // dosyaların dosya-üstü yorumları) — bu yüzden buraya kopyalanan değer
+    // hiçbir zaman başka bir kullanıcının ÖZEL verisini SIZDIRMAZ, yalnızca
+    // herkese-açık bir katalog kimliğini taşır. Yukarıdaki `study_session_id`/
+    // `topic_progress_id` gibi asıl SAHİPLİK-provenance kolonlarından
+    // KASITLI OLARAK AYRIDIR: onlar "bu gönderi hangi satırdan doğdu" (tekil,
+    // sahiplik FK'li), bunlar "bu gönderi hangi ders/konu hakkında" (keşif
+    // filtresi, paylaşılan kataloğa FK'li). `ON DELETE SET NULL` — bir ders/
+    // konu kataloğu satırı (pratikte hemen hiç) silinse bile sosyal gönderi
+    // hayatta kalır (aynı `study_session_id` vb. ile paylaşılan "asla sosyal
+    // geçmişi kazayla silme" ilkesi, §3).
+    //
+    // İSTEMCİDEN ASLA DOĞRUDAN KABUL EDİLMEZ — yalnızca `application/social/
+    // posts.ts`teki `insertPost` tarafından, ZATEN doğrulanmış kaynak
+    // satırından (study_sessions.subject_id/topic_id veya topics.subject_id
+    // + user_topic_progress.topic_id) türetilerek yazılır (§6). `social_posts`
+    // üzerinde `authenticated`e hiç INSERT/UPDATE grant'ı/policy'si
+    // OLMADIĞINDAN (migration 0039) bu iki kolon da AYNI yapısal
+    // değişmezlikle korunur — ayrı bir immutability mekanizması EKLENMEDİ
+    // (§7, mevcut invariant reuse edilir).
+    subjectId: uuid("subject_id").references(() => subjects.id, { onDelete: "set null" }),
+    topicId: uuid("topic_id").references(() => topics.id, { onDelete: "set null" }),
 
     // Oluşturma anında server tarafından üretilen, donmuş doğrulanmış özet
     // (§7 "prefer immutable verified snapshot semantics"). Yalnızca ürünün
@@ -130,7 +156,52 @@ export const socialPosts = pgTable(
       `),
     ),
 
+    // SOCIAL-S11A §10 — tek yönlü invariant (var olan `..._type_payload_
+    // consistency_check`in AYNI ilkesi, dosya-üstü yorum): yalnızca
+    // "bu post_type ASLA subject/topic taşıyamaz" YÖNÜ zorlanır, "taşımalı"
+    // YÖNÜ ZORLANMAZ. Neden: `topic_id`/`subject_id` bağımsız `ON DELETE SET
+    // NULL` FK'leri taşır (yukarısı) — bir katalog satırı (topic/subject)
+    // silinirse bu, cascade'in KENDİSİ tarafından üretilen bir UPDATE'tir ve
+    // AYNI CHECK'e tabidir; "topic_completed → topic_id NOT NULL olmalı" gibi
+    // çift yönlü bir kural, bir topic'i silmeyi YAPISAL OLARAK İMKANSIZ
+    // kılardı (cascade'in kendi UPDATE'i CHECK'i ihlal eder, silme başarısız
+    // olurdu). `manual`/`exam_result`/`streak` için bu risk YOK — bu üç tür
+    // hiçbir zaman bu kolonları yazmaz (§1 audit: exams/daily_metrics'in tek
+    // bir ders/konu ile ilişkisi YOK), bu yüzden onlar için "asla" kuralı
+    // güvenle sabit kalabilir. `study_session`/`topic_completed` için üst
+    // sınır burada YOK — `insertPost`in server-taraflı türetimi (application/
+    // social/posts.ts) zaten topic_id set edildiğinde subject_id'nin AYNI
+    // kaynak zincirinden geldiğini garanti eder (çelişkili bir "topic_id=A,
+    // subject_id=B" durumu YAZMA ANINDA yapısal olarak üretilemez); bu
+    // garantiyi AYRICA burada bir cross-table trigger ile yeniden doğrulamak
+    // pahalı bir per-row JOIN gerektirirdi (§10 "avoid expensive per-row
+    // runtime validation" — kasıtlı olarak eklenmedi).
+    check(
+      "social_posts_subject_topic_projection_check",
+      sql.raw(`
+        case post_type
+          when 'manual' then subject_id is null and topic_id is null
+          when 'exam_result' then subject_id is null and topic_id is null
+          when 'streak' then subject_id is null and topic_id is null
+          else true
+        end
+      `),
+    ),
+
     // §17 "posts by user: WHERE user_id = ? ORDER BY created_at DESC, id DESC".
     index("social_posts_user_created_idx").on(table.userId, table.createdAt, table.id),
+
+    // SOCIAL-S11A §11 — keşif filtreleri. Kısmi index (yalnızca dolu satırlar
+    // — `domain_outbox_unprocessed_idx`/`social_reports_pending_queue_idx`nin
+    // AYNI "seyrek, ilgili alt küme" deseni): `manual`/`exam_result`/`streak`
+    // post'ları BU index'lere HİÇ girmez (§ yukarıdaki CHECK zaten NULL'ı
+    // garanti eder). Düz ARTAN sıra yeterli — `social_post_bookmarks`in AYNI
+    // kanıtlanmış "Index Scan Backward, ayrı DESC index gerekmez" ilkesi.
+    index("social_posts_subject_created_idx")
+      .on(table.subjectId, table.createdAt, table.id)
+      .where(sql`${table.subjectId} is not null`),
+    index("social_posts_topic_created_idx")
+      .on(table.topicId, table.createdAt, table.id)
+      .where(sql`${table.topicId} is not null`),
   ],
 );

@@ -347,6 +347,9 @@ describe("home feed — imleç doğrulama ve güvenlik", () => {
         "likesCount",
         "commentsCount",
         "viewerHasLiked",
+        // SOCIAL-S11A — güvenli, sunucu-türetilmiş keşif projeksiyonu (bkz. `db/schema/social/post.ts`).
+        "subjectId",
+        "topicId",
       ].sort(),
     );
     expect(Object.keys(post.author).sort()).toEqual(["avatarUrl", "displayName", "userId", "username"].sort());

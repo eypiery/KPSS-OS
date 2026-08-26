@@ -426,6 +426,9 @@ describe("bookmark — liste okuma modeli", () => {
         "viewerHasLiked",
         "author",
         "bookmarkCreatedAt",
+        // SOCIAL-S11A — güvenli, sunucu-türetilmiş keşif projeksiyonu (bkz. `db/schema/social/post.ts`).
+        "subjectId",
+        "topicId",
       ].sort(),
     );
     expect(Object.keys(item.author).sort()).toEqual(["userId", "username", "displayName", "avatarUrl"].sort());

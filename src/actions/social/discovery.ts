@@ -45,6 +45,8 @@ export type PageOptionsInput = z.infer<typeof pageOptionsSchema>;
 const discoverStudyPostsSchema = z.object({
   postType: z.enum(["manual", "study_session", "topic_completed", "exam_result", "streak"]).optional(),
   authorUserId: z.string().uuid("Geçersiz kullanıcı.").optional(),
+  subjectId: z.string().uuid("Geçersiz ders.").optional(),
+  topicId: z.string().uuid("Geçersiz konu.").optional(),
   cursor: z.string().min(1).optional(),
   limit: z.number().int().min(1).max(50).optional(),
 });

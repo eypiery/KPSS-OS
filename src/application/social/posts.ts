@@ -54,6 +54,13 @@ export type SocialPost = {
   caption: string | null;
   visibility: PostVisibility;
   verifiedSnapshot: VerifiedSnapshot | null;
+  // SOCIAL-S11A §2/§13 — güvenli, SUNUCU-TÜRETİLİ keşif projeksiyonu.
+  // `subjects`/`topics` GLOBAL/herkese-açık kataloglardır — bu iki alanı
+  // dışa aktarmak hiçbir özel/sahiplik-bağlı veri sızdırmaz (bkz. `db/schema/
+  // social/post.ts` dosya-üstü yorumu). `manual`/`exam_result`/`streak`
+  // post'larında her zaman `null`dır (DB CHECK bunu zorlar).
+  subjectId: string | null;
+  topicId: string | null;
   createdAt: Date;
   likesCount: number;
   commentsCount: number;
@@ -72,6 +79,8 @@ export function toSocialPost(row: {
   caption: string | null;
   visibility: PostVisibility;
   verifiedSnapshot: unknown;
+  subjectId: string | null;
+  topicId: string | null;
   createdAt: Date;
   likesCount: number;
   commentsCount: number;
@@ -88,6 +97,8 @@ export function toSocialPost(row: {
     caption: row.caption,
     visibility: row.visibility,
     verifiedSnapshot: (row.verifiedSnapshot as VerifiedSnapshot | null) ?? null,
+    subjectId: row.subjectId,
+    topicId: row.topicId,
     createdAt: row.createdAt,
     likesCount: row.likesCount,
     commentsCount: row.commentsCount,
@@ -118,6 +129,8 @@ export function buildPostSelectColumns(viewerUserId: string) {
     caption: socialPosts.caption,
     visibility: socialPosts.visibility,
     verifiedSnapshot: socialPosts.verifiedSnapshot,
+    subjectId: socialPosts.subjectId,
+    topicId: socialPosts.topicId,
     createdAt: socialPosts.createdAt,
     likesCount: socialPosts.likesCount,
     commentsCount: socialPosts.commentsCount,
@@ -166,6 +179,16 @@ type ProvenanceColumns = {
 };
 
 /**
+ * SOCIAL-S11A §2/§6 — keşif projeksiyonu. `insertPost`nin ÇAĞIRANLARI
+ * (`shareStudySessionCore`/`shareTopicCompletionCore`) BUNU KENDİ ZATEN
+ * doğruladıkları kaynak satırından (aynı sorgu, ek round-trip YOK) türetir;
+ * `shareExamResultCore`/`shareCurrentStreakCore` hiç geçirmez (§1 audit:
+ * exams/daily_metrics'in tek bir ders/konuyla kanıtlanmış bir ilişkisi yok)
+ * — `undefined` her ikisi de `null` yazılacağı anlamına gelir.
+ */
+type DiscoveryProjection = { subjectId?: string | null; topicId?: string | null };
+
+/**
  * Tek, paylaşılan INSERT yolu — her `shareX`Core fonksiyonu kaynağı KENDİSİ
  * sorgulayıp doğruladıktan (§14 "server re-derives the truth") SONRA burayı
  * çağırır. `unique(*_id)` ihlalini (§6 duplicate-source) buradan tek yerden
@@ -179,6 +202,7 @@ async function insertPost(
   verifiedSnapshot: VerifiedSnapshot,
   caption: string | null,
   visibility: PostVisibility,
+  discovery: DiscoveryProjection = {},
 ): Promise<SocialPost> {
   let inserted: { id: string } | undefined;
   try {
@@ -193,6 +217,8 @@ async function insertPost(
         topicProgressId: provenance.topicProgressId ?? null,
         examId: provenance.examId ?? null,
         dailyMetricsId: provenance.dailyMetricsId ?? null,
+        subjectId: discovery.subjectId ?? null,
+        topicId: discovery.topicId ?? null,
         verifiedSnapshot,
       })
       .returning({ id: socialPosts.id });
@@ -259,7 +285,16 @@ export async function shareStudySessionCore(
   const snapshot: StudySessionSnapshot = { ...session };
   const caption = normalizeCaption(opts.caption);
 
-  return insertPost(tx, actorUserId, "study_session", { studySessionId }, snapshot, caption, opts.visibility ?? "public");
+  return insertPost(
+    tx,
+    actorUserId,
+    "study_session",
+    { studySessionId },
+    snapshot,
+    caption,
+    opts.visibility ?? "public",
+    { subjectId: session.subjectId, topicId: session.topicId },
+  );
 }
 
 /** §11/§21 — tamamlanma doğruluğu SADECE `user_topic_progress.is_completed`ten okunur (§21 "do not use a stale/deprecated field"). */
@@ -288,6 +323,7 @@ export async function shareTopicCompletionCore(
     snapshot,
     caption,
     opts.visibility ?? "public",
+    { subjectId: progress.subjectId, topicId },
   );
 }
 

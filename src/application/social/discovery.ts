@@ -396,26 +396,31 @@ export async function getSuggestedSocialProfilesCore(
 export type DiscoverStudyPostsFilters = {
   postType?: PostType;
   authorUserId?: string;
+  subjectId?: string;
+  topicId?: string;
   cursor?: string;
   limit?: number;
 };
 
 /**
- * SOCIAL-S8A — Study Content Discovery Read Model.
+ * SOCIAL-S8A/SOCIAL-S11A — Study Content Discovery Read Model.
  * Deterministik, en yeni önce çalışma içeriği keşif akışı.
- * Desteklenen filtreler: postType, authorUserId, cursor, limit.
+ * Desteklenen filtreler: postType, authorUserId, subjectId, topicId, cursor, limit.
  *
- * (Not: subjectId/topicId filtreleri, mevcut şemada `social_posts` üzerinde
- * doğrudan ilişkisel subject_id/topic_id kolonu bulunmadığından ve
- * `study_sessions`/`user_topic_progress` tabloları kullanıcı-özel RLS
- * izolasyonuna tabi olduğundan bu fazda (şema değişikliği yapılmadan)
- * cross-user keşifte sunulmaz — bkz. audit & final rapor).
+ * SOCIAL-S11A — subjectId/topicId filtreleri artık `social_posts.subject_id`/
+ * `social_posts.topic_id`in (migration 0047, güvenli/sunucu-türetilmiş keşif
+ * projeksiyonu, bkz. `db/schema/social/post.ts`) DOĞRUDAN sütun eşitliğiyle
+ * çalışır — S8A'nın bıraktığı bilinen sınırlama artık KAPALI. `study_sessions`/
+ * `user_topic_progress` gibi sahiplik-RLS'li tablolara okuma anında HİÇBİR
+ * cross-user JOIN YOK, JSONB filtre de YOK — tek kaynak, herkese-açık
+ * kataloğa (subjects/topics) FK'li bu iki kolon.
  *
  * N+1 YOK: sayfa başına tam olarak 1 SQL sorgusu, keyset cursor `(createdAt, id)`
  * ve `social_profiles` JOIN'li, `viewerHasLiked` inline alt sorgulu.
  *
  * PostgreSQL RLS `select_visible` politikası görünürlüğü (public, followers,
  * private, block izolasyonu) satır bazında denetler — IDOR bypass imkânsızdır.
+ * Yeni filtreler bu politikanın YERİNE GEÇMEZ, yalnızca EK `and()` koşuludur.
  */
 export async function discoverStudyPostsCore(
   tx: RlsTx,
@@ -431,6 +436,14 @@ export async function discoverStudyPostsCore(
 
   if (filters.authorUserId) {
     conditions.push(eq(socialPosts.userId, filters.authorUserId));
+  }
+
+  if (filters.subjectId) {
+    conditions.push(eq(socialPosts.subjectId, filters.subjectId));
+  }
+
+  if (filters.topicId) {
+    conditions.push(eq(socialPosts.topicId, filters.topicId));
   }
 
   if (filters.cursor) {

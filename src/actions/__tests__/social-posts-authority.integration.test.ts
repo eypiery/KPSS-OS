@@ -152,6 +152,9 @@ describe("social posts — authority (client cannot forge verified data)", () =>
         "likesCount",
         "commentsCount",
         "viewerHasLiked",
+        // SOCIAL-S11A — güvenli, sunucu-türetilmiş keşif projeksiyonu (bkz. `db/schema/social/post.ts`).
+        "subjectId",
+        "topicId",
       ].sort(),
     );
     expect(Object.keys(post.author).sort()).toEqual(["avatarUrl", "displayName", "userId", "username"].sort());
