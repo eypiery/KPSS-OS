@@ -18,3 +18,24 @@ export const accountVisibilityEnum = pgEnum("account_visibility", ["public", "pr
  * olurdu, YAGNI).
  */
 export const followStatusEnum = pgEnum("follow_status", ["pending", "accepted"]);
+
+/**
+ * SOCIAL-S2 §4 — yalnızca ARKA UÇTA kanonik, tek-kaynaklı doğruluğu olan
+ * türler burada. `question_milestone`/`exam_improvement`/`daily_goal`/
+ * `review_milestone` BİLİNÇLİ OLARAK YOK — bu proje şu an bu kavramların
+ * hiçbiri için tek, belirsizliksiz bir "doğruluk" tanımına sahip değil
+ * (ör. "milestone" hangi eşiklerde tetiklenir, "improvement" hangi önceki
+ * denemeyle kıyaslanır — hiçbiri establişed değil). Spec'in kendi ilkesi:
+ * "DEFER this post type. Do not guess." Yeni bir tür eklemek yeni bir
+ * migration + `ALTER TYPE ... ADD VALUE` gerektirir — ucuz bir genişletme.
+ */
+export const socialPostTypeEnum = pgEnum("social_post_type", [
+  "manual",
+  "study_session",
+  "topic_completed",
+  "exam_result",
+  "streak",
+]);
+
+/** SOCIAL-S2 §9 — gönderi görünürlüğü. Hesap gizliliğiyle etkileşimi RLS politikasına gömülüdür (bkz. `post.ts`). */
+export const postVisibilityEnum = pgEnum("post_visibility", ["public", "followers", "private"]);

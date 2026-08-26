@@ -37,6 +37,9 @@ export const dailyMetrics = pgTable(
   },
   (table) => [
     unique("daily_metrics_user_id_date_key").on(table.userId, table.date),
+    // SOCIAL-S2 (migration 0039) — `social_posts.daily_metrics_id`in composite
+    // ownership FK hedefi (streak paylaşımının kaynak satırı).
+    unique("daily_metrics_id_user_id_key").on(table.id, table.userId),
     check(
       "daily_metrics_discipline_score_check",
       sql`${table.disciplineScore} between 0 and 100`,

@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { check, date, foreignKey, index, pgTable, smallint, text, uuid } from "drizzle-orm/pg-core";
+import { check, date, foreignKey, index, pgTable, smallint, text, unique, uuid } from "drizzle-orm/pg-core";
 import { APP_TODAY_DEFAULT, ownerColumns } from "./common";
 import { authUsers } from "./profiles";
 import { subjects } from "./subjects";
@@ -43,6 +43,9 @@ export const studySessions = pgTable(
     note: text("note"),
   },
   (table) => [
+    // SOCIAL-S2 (migration 0039) — `social_posts.study_session_id`in composite
+    // ownership FK hedefi (`wrong_answers`/`exams`'ın 0026'daki aynı deseni).
+    unique("study_sessions_id_user_id_key").on(table.id, table.userId),
     foreignKey({
       columns: [table.taskId, table.userId],
       foreignColumns: [tasks.id, tasks.userId],

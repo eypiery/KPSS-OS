@@ -1,7 +1,7 @@
 import { and, desc, eq, lt, or } from "drizzle-orm";
 import type { RlsTx } from "@/db/rls-client";
 import { socialBlocks, socialFollows, socialProfiles } from "@/db/schema";
-import { DomainError } from "@/application/safe-error";
+import { causeChainIncludes, DomainError } from "@/application/safe-error";
 
 const DEFAULT_PAGE_SIZE = 20;
 const MAX_PAGE_SIZE = 50;
@@ -37,16 +37,6 @@ function toPage<T>(rows: T[], limit: number, cursorOf: (row: T) => string): List
   const items = hasMore ? rows.slice(0, limit) : rows;
   const nextCursor = hasMore ? cursorOf(items[items.length - 1]) : null;
   return { items, nextCursor };
-}
-
-/** referential-integrity.test.ts'in aynı deseni — postgres-js hatası `.cause` zincirinde yaşar, üst seviye Error.message'ta değil. */
-function causeChainIncludes(err: unknown, needle: string): boolean {
-  let current: unknown = err;
-  while (current instanceof Error) {
-    if (current.message.includes(needle)) return true;
-    current = current.cause;
-  }
-  return false;
 }
 
 async function assertNotBlockedByActor(tx: RlsTx, actorUserId: string, targetUserId: string): Promise<void> {

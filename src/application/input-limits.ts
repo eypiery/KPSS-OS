@@ -34,3 +34,6 @@ export const MAX_TAG_LENGTH = 50;
 /** SOCIAL-S1 §6 — görünen ad/biyografi. Kullanıcı adının kendi sınırları (`domain/social/username.ts`) burada DEĞİL — format/rezerve mantığıyla birlikte, kendi policy modülünde yaşar. */
 export const MAX_DISPLAY_NAME_LENGTH = 50;
 export const MAX_BIO_LENGTH = 160;
+
+/** SOCIAL-S2 §8 — gönderi metni (manuel veya doğrulanmış gönderiye eklenen serbest yorum). */
+export const MAX_CAPTION_LENGTH = 500;

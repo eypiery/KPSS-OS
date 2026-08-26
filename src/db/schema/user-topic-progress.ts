@@ -57,6 +57,9 @@ export const userTopicProgress = pgTable(
   },
   (table) => [
     unique("user_topic_progress_user_id_topic_id_key").on(table.userId, table.topicId),
+    // SOCIAL-S2 (migration 0039) — `social_posts.topic_progress_id`in composite
+    // ownership FK hedefi.
+    unique("user_topic_progress_id_user_id_key").on(table.id, table.userId),
     check("user_topic_progress_mastery_score_check", sql`${table.masteryScore} between 0 and 100`),
     // P1-G Exit Gate #3 (Refresh Fan-Out Scaling) — nightly scheduler'ın
     // GLOBAL "hangi kullanıcılar dirty" keşfi için (`SELECT DISTINCT user_id

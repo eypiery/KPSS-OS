@@ -1,0 +1,411 @@
+import { and, desc, eq, lt, or, sql } from "drizzle-orm";
+import type { RlsTx } from "@/db/rls-client";
+import {
+  dailyMetrics,
+  examSubjectResults,
+  exams,
+  socialPosts,
+  socialProfiles,
+  studySessions,
+  topics,
+  userTopicProgress,
+} from "@/db/schema";
+import { causeChainIncludes, DomainError } from "@/application/safe-error";
+import { MAX_CAPTION_LENGTH } from "@/application/input-limits";
+
+export type PostType = "manual" | "study_session" | "topic_completed" | "exam_result" | "streak";
+export type PostVisibility = "public" | "followers" | "private";
+
+export type StudySessionSnapshot = {
+  subjectId: string;
+  topicId: string | null;
+  questionCount: number;
+  correct: number;
+  wrong: number;
+  blank: number;
+  date: string;
+};
+export type TopicCompletedSnapshot = { topicId: string; subjectId: string };
+export type ExamResultSnapshot = {
+  examId: string;
+  examName: string;
+  examType: string;
+  totalQuestions: number;
+  totalCorrect: number;
+  totalWrong: number;
+  totalBlank: number;
+  totalNet: number;
+};
+export type StreakSnapshot = { streakDays: number; asOfDate: string };
+export type VerifiedSnapshot = StudySessionSnapshot | TopicCompletedSnapshot | ExamResultSnapshot | StreakSnapshot;
+
+/**
+ * SOCIAL-S2 §13/§25 — safe read projection. `verified` bir DB kolonu DEĞİL:
+ * `postType !== 'manual'`den TÜRETİLİR (bkz. `db/schema/social/post.ts`
+ * dosya-üstü yorumu) — istemcinin sahteleyebileceği bir alan yoktur çünkü
+ * yazılabilir bir alan olarak hiç YOK.
+ */
+export type SocialPost = {
+  id: string;
+  postType: PostType;
+  verified: boolean;
+  caption: string | null;
+  visibility: PostVisibility;
+  verifiedSnapshot: VerifiedSnapshot | null;
+  createdAt: Date;
+  author: {
+    userId: string;
+    username: string | null;
+    displayName: string | null;
+    avatarUrl: string | null;
+  };
+};
+
+function toSocialPost(row: {
+  id: string;
+  postType: PostType;
+  caption: string | null;
+  visibility: PostVisibility;
+  verifiedSnapshot: unknown;
+  createdAt: Date;
+  authorUserId: string;
+  authorUsername: string | null;
+  authorDisplayName: string | null;
+  authorAvatarUrl: string | null;
+}): SocialPost {
+  return {
+    id: row.id,
+    postType: row.postType,
+    verified: row.postType !== "manual",
+    caption: row.caption,
+    visibility: row.visibility,
+    verifiedSnapshot: (row.verifiedSnapshot as VerifiedSnapshot | null) ?? null,
+    createdAt: row.createdAt,
+    author: {
+      userId: row.authorUserId,
+      username: row.authorUsername,
+      displayName: row.authorDisplayName,
+      avatarUrl: row.authorAvatarUrl,
+    },
+  };
+}
+
+const POST_SELECT_COLUMNS = {
+  id: socialPosts.id,
+  postType: socialPosts.postType,
+  caption: socialPosts.caption,
+  visibility: socialPosts.visibility,
+  verifiedSnapshot: socialPosts.verifiedSnapshot,
+  createdAt: socialPosts.createdAt,
+  authorUserId: socialPosts.userId,
+  authorUsername: socialProfiles.username,
+  authorDisplayName: socialProfiles.displayName,
+  authorAvatarUrl: socialProfiles.avatarUrl,
+} as const;
+
+/** Boş/yalnızca-boşluk metni `null`e indirger; aşırı uzun metni açık bir domain hatasıyla reddeder (sessizce kırpmaz). */
+function normalizeCaption(raw: string | null | undefined): string | null {
+  if (raw === undefined || raw === null) return null;
+  const trimmed = raw.trim();
+  if (trimmed.length === 0) return null;
+  if (trimmed.length > MAX_CAPTION_LENGTH) {
+    throw new DomainError(`Not en fazla ${MAX_CAPTION_LENGTH} karakter olabilir.`);
+  }
+  return trimmed;
+}
+
+function duplicateSourceMessage(postType: PostType): string {
+  switch (postType) {
+    case "study_session":
+      return "Bu çalışma oturumu zaten paylaşılmış.";
+    case "topic_completed":
+      return "Bu konu tamamlanma bilgisi zaten paylaşılmış.";
+    case "exam_result":
+      return "Bu deneme sonucu zaten paylaşılmış.";
+    case "streak":
+      return "Bu seri zaten paylaşılmış.";
+    default:
+      return "Bu içerik zaten paylaşılmış.";
+  }
+}
+
+type ProvenanceColumns = {
+  studySessionId?: string;
+  topicProgressId?: string;
+  examId?: string;
+  dailyMetricsId?: string;
+};
+
+/**
+ * Tek, paylaşılan INSERT yolu — her `shareX`Core fonksiyonu kaynağı KENDİSİ
+ * sorgulayıp doğruladıktan (§14 "server re-derives the truth") SONRA burayı
+ * çağırır. `unique(*_id)` ihlalini (§6 duplicate-source) buradan tek yerden
+ * yakalayıp domain hatasına çevirir.
+ */
+async function insertPost(
+  tx: RlsTx,
+  actorUserId: string,
+  postType: Exclude<PostType, "manual">,
+  provenance: ProvenanceColumns,
+  verifiedSnapshot: VerifiedSnapshot,
+  caption: string | null,
+  visibility: PostVisibility,
+): Promise<SocialPost> {
+  let inserted: { id: string } | undefined;
+  try {
+    [inserted] = await tx
+      .insert(socialPosts)
+      .values({
+        userId: actorUserId,
+        postType,
+        caption,
+        visibility,
+        studySessionId: provenance.studySessionId ?? null,
+        topicProgressId: provenance.topicProgressId ?? null,
+        examId: provenance.examId ?? null,
+        dailyMetricsId: provenance.dailyMetricsId ?? null,
+        verifiedSnapshot,
+      })
+      .returning({ id: socialPosts.id });
+  } catch (err) {
+    if (
+      causeChainIncludes(err, "social_posts_study_session_id_key") ||
+      causeChainIncludes(err, "social_posts_topic_progress_id_key") ||
+      causeChainIncludes(err, "social_posts_exam_id_key") ||
+      causeChainIncludes(err, "social_posts_daily_metrics_id_key")
+    ) {
+      throw new DomainError(duplicateSourceMessage(postType));
+    }
+    throw err;
+  }
+
+  return getPostByIdCore(tx, inserted.id);
+}
+
+async function getPostByIdCore(tx: RlsTx, postId: string): Promise<SocialPost> {
+  const [row] = await tx
+    .select(POST_SELECT_COLUMNS)
+    .from(socialPosts)
+    .innerJoin(socialProfiles, eq(socialProfiles.userId, socialPosts.userId))
+    .where(eq(socialPosts.id, postId));
+  if (!row) throw new DomainError("Gönderi bulunamadı.");
+  return toSocialPost(row);
+}
+
+export type ShareOptions = { caption?: string | null; visibility?: PostVisibility };
+
+/**
+ * §11/§20 — kaynak `study_sessions` satırı actor'a AİT OLARAK yeniden
+ * sorgulanır (`and(id, userId)`) — bu, service-role bağlamında RLS'in
+ * YAPMADIĞI sahiplik kontrolünü BURADA açıkça yapar (bkz. dosya-üstü genel
+ * yorum, `application/social/posts.ts` service-role gerekçesi).
+ */
+export async function shareStudySessionCore(
+  tx: RlsTx,
+  actorUserId: string,
+  studySessionId: string,
+  opts: ShareOptions = {},
+): Promise<SocialPost> {
+  const [session] = await tx
+    .select({
+      subjectId: studySessions.subjectId,
+      topicId: studySessions.topicId,
+      questionCount: studySessions.questionCount,
+      correct: studySessions.correct,
+      wrong: studySessions.wrong,
+      blank: studySessions.blank,
+      date: studySessions.date,
+    })
+    .from(studySessions)
+    .where(and(eq(studySessions.id, studySessionId), eq(studySessions.userId, actorUserId)));
+  if (!session) throw new DomainError("Çalışma kaydı bulunamadı.");
+
+  const snapshot: StudySessionSnapshot = { ...session };
+  const caption = normalizeCaption(opts.caption);
+
+  return insertPost(tx, actorUserId, "study_session", { studySessionId }, snapshot, caption, opts.visibility ?? "public");
+}
+
+/** §11/§21 — tamamlanma doğruluğu SADECE `user_topic_progress.is_completed`ten okunur (§21 "do not use a stale/deprecated field"). */
+export async function shareTopicCompletionCore(
+  tx: RlsTx,
+  actorUserId: string,
+  topicId: string,
+  opts: ShareOptions = {},
+): Promise<SocialPost> {
+  const [progress] = await tx
+    .select({ id: userTopicProgress.id, isCompleted: userTopicProgress.isCompleted, subjectId: topics.subjectId })
+    .from(userTopicProgress)
+    .innerJoin(topics, eq(topics.id, userTopicProgress.topicId))
+    .where(and(eq(userTopicProgress.topicId, topicId), eq(userTopicProgress.userId, actorUserId)));
+  if (!progress) throw new DomainError("Konu ilerlemesi bulunamadı.");
+  if (!progress.isCompleted) throw new DomainError("Bu konu henüz tamamlanmadı.");
+
+  const snapshot: TopicCompletedSnapshot = { topicId, subjectId: progress.subjectId };
+  const caption = normalizeCaption(opts.caption);
+
+  return insertPost(
+    tx,
+    actorUserId,
+    "topic_completed",
+    { topicProgressId: progress.id },
+    snapshot,
+    caption,
+    opts.visibility ?? "public",
+  );
+}
+
+/**
+ * §11/§22 — net BURADA yeniden hesaplanmaz; `exam_subject_results.net`
+ * (DB generated column, `domain/net.ts`teki AYNI formül) toplanır — "ikinci
+ * bir net formülü yok" (§22).
+ */
+export async function shareExamResultCore(
+  tx: RlsTx,
+  actorUserId: string,
+  examId: string,
+  opts: ShareOptions = {},
+): Promise<SocialPost> {
+  const [exam] = await tx
+    .select({ name: exams.name, type: exams.type, totalQuestions: exams.totalQuestions })
+    .from(exams)
+    .where(and(eq(exams.id, examId), eq(exams.userId, actorUserId)));
+  if (!exam) throw new DomainError("Deneme bulunamadı.");
+
+  const [agg] = await tx
+    .select({
+      totalCorrect: sql<number>`coalesce(sum(${examSubjectResults.correct}), 0)`.mapWith(Number),
+      totalWrong: sql<number>`coalesce(sum(${examSubjectResults.wrong}), 0)`.mapWith(Number),
+      totalBlank: sql<number>`coalesce(sum(${examSubjectResults.blank}), 0)`.mapWith(Number),
+      totalNet: sql<number>`coalesce(sum(${examSubjectResults.net}), 0)`.mapWith(Number),
+    })
+    .from(examSubjectResults)
+    .where(eq(examSubjectResults.examId, examId));
+
+  const snapshot: ExamResultSnapshot = {
+    examId,
+    examName: exam.name,
+    examType: exam.type,
+    totalQuestions: exam.totalQuestions,
+    totalCorrect: agg.totalCorrect,
+    totalWrong: agg.totalWrong,
+    totalBlank: agg.totalBlank,
+    totalNet: agg.totalNet,
+  };
+  const caption = normalizeCaption(opts.caption);
+
+  return insertPost(tx, actorUserId, "exam_result", { examId }, snapshot, caption, opts.visibility ?? "public");
+}
+
+/**
+ * §11/§23 — seri, `daily_metrics.streak`ten (nightly `report.ts`nin
+ * kanonik `computeStreakEndingAt` çıktısı) okunur; burada YENİDEN
+ * HESAPLANMAZ. En güncel (en yeni tarihli) satır "mevcut seri" kabul edilir.
+ */
+export async function shareCurrentStreakCore(tx: RlsTx, actorUserId: string, opts: ShareOptions = {}): Promise<SocialPost> {
+  const [latest] = await tx
+    .select({ id: dailyMetrics.id, streak: dailyMetrics.streak, date: dailyMetrics.date })
+    .from(dailyMetrics)
+    .where(eq(dailyMetrics.userId, actorUserId))
+    .orderBy(desc(dailyMetrics.date))
+    .limit(1);
+  if (!latest) throw new DomainError("Henüz bir seri (streak) kaydı yok.");
+  if (latest.streak <= 0) throw new DomainError("Paylaşılacak aktif bir seri yok.");
+
+  const snapshot: StreakSnapshot = { streakDays: latest.streak, asOfDate: latest.date };
+  const caption = normalizeCaption(opts.caption);
+
+  return insertPost(tx, actorUserId, "streak", { dailyMetricsId: latest.id }, snapshot, caption, opts.visibility ?? "public");
+}
+
+export type CreateManualPostInput = { caption: string; visibility: PostVisibility };
+
+/** §12 — doğrulanmış hiçbir veri TAŞIMAZ (`verified` her zaman false, tüm provenance NULL, DB CHECK bunu zorlar). */
+export async function createManualPostCore(tx: RlsTx, actorUserId: string, input: CreateManualPostInput): Promise<SocialPost> {
+  const caption = normalizeCaption(input.caption);
+  if (!caption) throw new DomainError("Metin gönderisi boş olamaz.");
+
+  const [inserted] = await tx
+    .insert(socialPosts)
+    .values({ userId: actorUserId, postType: "manual", caption, visibility: input.visibility })
+    .returning({ id: socialPosts.id });
+
+  return getPostByIdCore(tx, inserted.id);
+}
+
+export async function deletePostCore(tx: RlsTx, actorUserId: string, postId: string): Promise<void> {
+  const [deleted] = await tx
+    .delete(socialPosts)
+    .where(and(eq(socialPosts.id, postId), eq(socialPosts.userId, actorUserId)))
+    .returning({ id: socialPosts.id });
+  if (!deleted) throw new DomainError("Gönderi bulunamadı.");
+}
+
+const DEFAULT_PAGE_SIZE = 20;
+const MAX_PAGE_SIZE = 50;
+
+function clampLimit(limit: number | undefined): number {
+  if (!limit || limit < 1) return DEFAULT_PAGE_SIZE;
+  return Math.min(Math.trunc(limit), MAX_PAGE_SIZE);
+}
+
+export type PostPage = { items: SocialPost[]; nextCursor: string | null };
+
+function encodeCursor(createdAt: Date, id: string): string {
+  return Buffer.from(`${createdAt.toISOString()}|${id}`, "utf8").toString("base64url");
+}
+
+function decodeCursor(cursor: string): { createdAt: Date; id: string } {
+  let decoded: string;
+  try {
+    decoded = Buffer.from(cursor, "base64url").toString("utf8");
+  } catch {
+    throw new DomainError("Geçersiz sayfalama imleci.");
+  }
+  const [iso, id] = decoded.split("|");
+  const createdAt = iso ? new Date(iso) : null;
+  if (!id || !createdAt || Number.isNaN(createdAt.getTime())) throw new DomainError("Geçersiz sayfalama imleci.");
+  return { createdAt, id };
+}
+
+/**
+ * §11/§13/§18/§27 — tek sorgu, `social_profiles` join'li (yazar bilgisi
+ * için per-post ayrı sorgu YOK). Görünürlük filtrelemesi BURADA tekrar
+ * uygulanmaz — RLS'in `select_visible` politikası (owner/public-public/
+ * accepted-follow/block) satır bazında zaten uygular; bu da S1'deki
+ * "followers listesi" hesap-seviyeli kapısından FARKLI olarak doğru
+ * davranıştır — bir kullanıcının gönderileri KARMA görünürlükte olabilir
+ * (bazısı public, bazısı yalnızca-takipçi), tek bir "bu hesap kapalı"
+ * hatası yanlış olurdu.
+ */
+export async function getUserPostsCore(
+  tx: RlsTx,
+  targetUserId: string,
+  opts: { cursor?: string; limit?: number } = {},
+): Promise<PostPage> {
+  const limit = clampLimit(opts.limit);
+  const conditions = [eq(socialPosts.userId, targetUserId)];
+  if (opts.cursor) {
+    const cursor = decodeCursor(opts.cursor);
+    conditions.push(
+      or(
+        lt(socialPosts.createdAt, cursor.createdAt),
+        and(eq(socialPosts.createdAt, cursor.createdAt), lt(socialPosts.id, cursor.id)),
+      )!,
+    );
+  }
+
+  const rows = await tx
+    .select(POST_SELECT_COLUMNS)
+    .from(socialPosts)
+    .innerJoin(socialProfiles, eq(socialProfiles.userId, socialPosts.userId))
+    .where(and(...conditions))
+    .orderBy(desc(socialPosts.createdAt), desc(socialPosts.id))
+    .limit(limit + 1);
+
+  const hasMore = rows.length > limit;
+  const page = hasMore ? rows.slice(0, limit) : rows;
+  const items = page.map(toSocialPost);
+  const nextCursor = hasMore ? encodeCursor(page[page.length - 1].createdAt, page[page.length - 1].id) : null;
+  return { items, nextCursor };
+}

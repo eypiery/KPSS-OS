@@ -2,7 +2,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { RlsTx } from "@/db/rls-client";
 import { socialFollows, socialProfiles } from "@/db/schema";
-import { DomainError } from "@/application/safe-error";
+import { causeChainIncludes, DomainError } from "@/application/safe-error";
 import { MAX_BIO_LENGTH, MAX_DISPLAY_NAME_LENGTH } from "@/application/input-limits";
 import { normalizeUsername, usernameValidationError } from "@/domain/social/username";
 
@@ -82,16 +82,6 @@ export const updateSocialProfileSchema = z
   .strict();
 
 export type UpdateSocialProfileInput = z.infer<typeof updateSocialProfileSchema>;
-
-/** `expectFkRejection`/referential-integrity.test.ts'in aynı deseni — postgres-js hatası `.cause` zincirinde yaşar. */
-function causeChainIncludes(err: unknown, needle: string): boolean {
-  let current: unknown = err;
-  while (current instanceof Error) {
-    if (current.message.includes(needle)) return true;
-    current = current.cause;
-  }
-  return false;
-}
 
 export async function updateMySocialProfileCore(
   tx: RlsTx,

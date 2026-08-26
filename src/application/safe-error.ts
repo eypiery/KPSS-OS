@@ -94,6 +94,22 @@ function isSafeDomainMessage(message: string): boolean {
  *                 özgü kalır, tek tip "Bir hata oluştu." DEĞİL
  * @param context log'a yazılacak operasyon etiketi (ör. "createExam")
  */
+/**
+ * `referential-integrity.test.ts`teki `expectFkRejection` ile aynı desen —
+ * postgres-js hatası (constraint adı dahil) `.cause` zincirinde yaşar, üst
+ * seviye `Error.message` yalnızca sorguyu gösterir. SOCIAL-S1/S2'de birden
+ * fazla application dosyasında (profile/relationships/posts) aynı kontrol
+ * gerektiğinden buraya (genel hata-çevirme modülü) taşındı.
+ */
+export function causeChainIncludes(err: unknown, needle: string): boolean {
+  let current: unknown = err;
+  while (current instanceof Error) {
+    if (current.message.includes(needle)) return true;
+    current = current.cause;
+  }
+  return false;
+}
+
 export function toSafeError(err: unknown, fallback: string, context: string): string {
   if (isDomainError(err)) return err.message;
   if (err instanceof Error && isSafeDomainMessage(err.message)) return err.message;
