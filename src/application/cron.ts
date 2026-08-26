@@ -160,13 +160,21 @@ async function stepCarryOver(tx: CronTx, ownerId: string, closingDate: string): 
     .map((task) => task.id);
   const completedByTaskId = new Map<string, number>();
   if (soruCozumuTaskIds.length > 0) {
-    const sums = await tx.execute<{ task_id: string; sum: number }>(sql`
-      select task_id, coalesce(sum(question_count), 0)::int as sum
-      from study_sessions
-      where task_id = any(${soruCozumuTaskIds}) and user_id = ${ownerId}
-      group by task_id
-    `);
-    for (const row of sums) completedByTaskId.set(row.task_id, row.sum);
+    // `sql` template array interpolation binds as a positional tuple
+    // ($1, $2, ...), not a `uuid[]` — invalid on the right side of `= any()`
+    // (Postgres 42809). `inArray` generates a proper parameterized
+    // `IN (...)` predicate instead, keeping this a single grouped query.
+    const sums = await tx
+      .select({
+        taskId: studySessions.taskId,
+        sum: sql<number>`coalesce(sum(${studySessions.questionCount}), 0)::int`,
+      })
+      .from(studySessions)
+      .where(and(inArray(studySessions.taskId, soruCozumuTaskIds), eq(studySessions.userId, ownerId)))
+      .groupBy(studySessions.taskId);
+    for (const row of sums) {
+      if (row.taskId) completedByTaskId.set(row.taskId, row.sum);
+    }
   }
 
   const carriedTaskIds: string[] = [];

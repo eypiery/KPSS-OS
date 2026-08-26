@@ -200,6 +200,175 @@ describe("runFullNightlyClosing — devir (adım 1)", () => {
     const copies = await db.select({ id: tasks.id }).from(tasks).where(eq(tasks.carriedFromTaskId, task.id));
     expect(copies).toHaveLength(0);
   });
+
+  /**
+   * P4-PERF-C sonrası regresyon — `stepCarryOver`'daki toplu tamamlanan-soru
+   * sorgusu, `sql` template'ine ham dizi interpolasyonu ile `= any($1)`
+   * üretiyordu; postgres.js/drizzle bunu `any(($1))` (parantezli TEK değer,
+   * dizi DEĞİL) olarak bağlıyor — Postgres 42809 ("op ANY/ALL (array)
+   * requires array on right side"). Bu, TEK bir `soru_cozumu` task_id için
+   * bile hataya düşer (parantezli tek-değer de bir array literali değildir);
+   * gerçek üretim hatası 4 parametreyle gözlemlendi. Düzeltme `inArray(...)`
+   * kullanır — bu test hem 1 hem de birden çok task_id ile geçmeli.
+   */
+  it("TEK bir soru_cozumu görevi için tamamlanan soru toplamını doğru hesaplar (regresyon: ANY/tuple)", async () => {
+    if (!dbAvailable) {
+      skipMessage("cron devir — soru_cozumu tekil");
+      return;
+    }
+
+    const [topic] = await pickTopicFixtures(1);
+
+    const [task] = await db
+      .insert(tasks)
+      .values({
+        userId,
+        programDayId: yesterdayDayId,
+        subjectId: topic.subjectId,
+        topicId: topic.id,
+        type: "soru_cozumu",
+        title: "Soru çözümü — tekil",
+        targetQuestions: 20,
+        status: "bekliyor",
+        sortOrder: 1,
+      })
+      .returning({ id: tasks.id });
+
+    await db.insert(studySessions).values({
+      userId,
+      subjectId: topic.subjectId,
+      topicId: topic.id,
+      taskId: task.id,
+      questionCount: 8,
+      correct: 6,
+      wrong: 2,
+      blank: 0,
+    });
+
+    await runFullNightlyClosing(userId);
+
+    const [original] = await db.select({ status: tasks.status }).from(tasks).where(eq(tasks.id, task.id));
+    expect(original.status).toBe("devredildi");
+
+    const [copy] = await db
+      .select({ targetQuestions: tasks.targetQuestions, status: tasks.status, carryCount: tasks.carryCount })
+      .from(tasks)
+      .where(eq(tasks.carriedFromTaskId, task.id));
+    // 20 hedef - 8 tamamlanan = 12 kalan.
+    expect(copy).toMatchObject({ targetQuestions: 12, status: "bekliyor", carryCount: 1 });
+  }, 45_000);
+
+  it("BİRDEN FAZLA soru_cozumu görevi için grup toplamları görev bazında doğru ayrışır (regresyon: ANY/tuple)", async () => {
+    if (!dbAvailable) {
+      skipMessage("cron devir — soru_cozumu çoklu");
+      return;
+    }
+
+    const [topic] = await pickTopicFixtures(1);
+
+    const [taskPartial, taskDone, taskNoSessions] = await db
+      .insert(tasks)
+      .values([
+        {
+          userId,
+          programDayId: yesterdayDayId,
+          subjectId: topic.subjectId,
+          topicId: topic.id,
+          type: "soru_cozumu",
+          title: "Soru çözümü — kısmi",
+          targetQuestions: 20,
+          status: "bekliyor",
+          sortOrder: 1,
+        },
+        {
+          userId,
+          programDayId: yesterdayDayId,
+          subjectId: topic.subjectId,
+          topicId: topic.id,
+          type: "soru_cozumu",
+          title: "Soru çözümü — tamamlandı",
+          targetQuestions: 10,
+          status: "bekliyor",
+          sortOrder: 2,
+        },
+        {
+          userId,
+          programDayId: yesterdayDayId,
+          subjectId: topic.subjectId,
+          topicId: topic.id,
+          type: "soru_cozumu",
+          title: "Soru çözümü — hiç session yok",
+          targetQuestions: 5,
+          status: "bekliyor",
+          sortOrder: 3,
+        },
+      ])
+      .returning({ id: tasks.id });
+
+    // Kısmi görev: 3+5=8 tamamlanan (iki ayrı session — birikimli SUM doğrulaması).
+    await db.insert(studySessions).values([
+      {
+        userId,
+        subjectId: topic.subjectId,
+        topicId: topic.id,
+        taskId: taskPartial.id,
+        questionCount: 3,
+        correct: 2,
+        wrong: 1,
+        blank: 0,
+      },
+      {
+        userId,
+        subjectId: topic.subjectId,
+        topicId: topic.id,
+        taskId: taskPartial.id,
+        questionCount: 5,
+        correct: 4,
+        wrong: 1,
+        blank: 0,
+      },
+      // Tamamlanan görev: hedefin tamamı karşılanmış (remaining <= 0 → carry yok).
+      {
+        userId,
+        subjectId: topic.subjectId,
+        topicId: topic.id,
+        taskId: taskDone.id,
+        questionCount: 10,
+        correct: 9,
+        wrong: 1,
+        blank: 0,
+      },
+    ]);
+    // taskNoSessions — bilerek hiç study_sessions satırı yok (completedByTaskId'de karşılığı yok, 0 varsayılmalı).
+
+    await runFullNightlyClosing(userId);
+
+    const [partialAfter] = await db.select({ status: tasks.status }).from(tasks).where(eq(tasks.id, taskPartial.id));
+    expect(partialAfter.status).toBe("devredildi");
+    const [partialCopy] = await db
+      .select({ targetQuestions: tasks.targetQuestions })
+      .from(tasks)
+      .where(eq(tasks.carriedFromTaskId, taskPartial.id));
+    // 20 hedef - 8 (3+5) tamamlanan = 12 kalan.
+    expect(partialCopy).toMatchObject({ targetQuestions: 12 });
+
+    const [doneAfter] = await db.select({ status: tasks.status }).from(tasks).where(eq(tasks.id, taskDone.id));
+    expect(doneAfter.status).toBe("bekliyor"); // remaining<=0 → no_carry, devredilmez.
+    const doneCopies = await db.select({ id: tasks.id }).from(tasks).where(eq(tasks.carriedFromTaskId, taskDone.id));
+    expect(doneCopies).toHaveLength(0);
+
+    const [noSessionsAfter] = await db
+      .select({ status: tasks.status })
+      .from(tasks)
+      .where(eq(tasks.id, taskNoSessions.id));
+    expect(noSessionsAfter.status).toBe("devredildi");
+    const [noSessionsCopy] = await db
+      .select({ targetQuestions: tasks.targetQuestions })
+      .from(tasks)
+      .where(eq(tasks.carriedFromTaskId, taskNoSessions.id));
+    // 5 hedef - 0 tamamlanan = 5 kalan (task_id eşleşen session yok).
+    expect(noSessionsCopy).toMatchObject({ targetQuestions: 5 });
+  }, 45_000);
 });
 
 describe("runFullNightlyClosing — snapshot + mühür (adım 2/6)", () => {
