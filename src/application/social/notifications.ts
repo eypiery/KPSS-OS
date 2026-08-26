@@ -3,7 +3,14 @@ import type { RlsTx } from "@/db/rls-client";
 import { socialNotifications, socialPostComments, socialPosts, socialProfiles } from "@/db/schema";
 import { clampLimit, decodeCreatedAtIdCursor, paginateByCreatedAtId, type ListPage } from "@/application/social/pagination";
 
-export type NotificationType = "follow" | "follow_request" | "follow_accepted" | "post_liked" | "post_commented";
+export type NotificationType =
+  | "follow"
+  | "follow_request"
+  | "follow_accepted"
+  | "post_liked"
+  | "post_commented"
+  | "post_mentioned"
+  | "comment_mentioned";
 
 /**
  * SOCIAL-S11B — Typed deep-link target model.
@@ -97,6 +104,35 @@ function toSafeNotification(row: NotificationRow): SafeNotification {
       break;
     }
     case "post_commented": {
+      if (row.postId && row.commentId && row.isPostVisible && row.isCommentVisible) {
+        target = {
+          kind: "comment",
+          postId: row.postId,
+          commentId: row.commentId,
+        };
+        targetAvailable = true;
+      }
+      break;
+    }
+    // SOCIAL-S12B §15 — `post_liked`/`post_commented` ile AYNI hedef şekli
+    // ve AYNI "current visibility" ilkesi (`isPostVisible`/`isCommentVisible`
+    // ZATEN post_type'tan bağımsız, genel EXISTS alt sorgularıdır — burada
+    // YENİ bir SQL dalı GEREKMEDİ, yalnızca bu switch genişletildi). Post/
+    // yorum silinirse (CASCADE, migration 0048) ya da sonradan blok/görünürlük
+    // kaybolursa hedef otomatik olarak kullanılamaz hale gelir — geçmiş bir
+    // bildirim asla bir yetkilendirmeye DÖNÜŞMEZ (§15 "do not turn historical
+    // notification into authorization").
+    case "post_mentioned": {
+      if (row.postId && row.isPostVisible) {
+        target = {
+          kind: "post",
+          postId: row.postId,
+        };
+        targetAvailable = true;
+      }
+      break;
+    }
+    case "comment_mentioned": {
       if (row.postId && row.commentId && row.isPostVisible && row.isCommentVisible) {
         target = {
           kind: "comment",

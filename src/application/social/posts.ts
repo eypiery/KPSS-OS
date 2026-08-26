@@ -14,6 +14,7 @@ import {
 import { causeChainIncludes, DomainError } from "@/application/safe-error";
 import { MAX_CAPTION_LENGTH } from "@/application/input-limits";
 import { clampLimit, decodeCreatedAtIdCursor, paginateByCreatedAtId, type ListPage } from "@/application/social/pagination";
+import { persistSocialMentionsCore } from "@/application/social/mentions";
 
 export type PostType = "manual" | "study_session" | "topic_completed" | "exam_result" | "streak";
 export type PostVisibility = "public" | "followers" | "private";
@@ -234,6 +235,13 @@ async function insertPost(
     throw err;
   }
 
+  // SOCIAL-S12B §2/§8 — caption metnindeki @mention'lar, kaynak INSERT ile
+  // AYNI transaction'da kalıcılaştırılır (atomiklik). Post türünden BAĞIMSIZ:
+  // caption HER post_type için serbest metindir (verified snapshot ALANLARI
+  // DEĞİL) — mention'lar yalnızca "verified" post'larda ANLAMSIZ bir kısıtlama
+  // olurdu.
+  await persistSocialMentionsCore(tx, actorUserId, inserted.id, null, caption);
+
   return getSocialPostCore(tx, actorUserId, inserted.id);
 }
 
@@ -401,6 +409,11 @@ export async function createManualPostCore(tx: RlsTx, actorUserId: string, input
     .insert(socialPosts)
     .values({ userId: actorUserId, postType: "manual", caption, visibility: input.visibility })
     .returning({ id: socialPosts.id });
+
+  // SOCIAL-S12B §2/§8 — `insertPost`in AYNI mention-kalıcılık adımı; manuel
+  // post'lar `insertPost`i KULLANMADIĞINDAN (verified provenance/snapshot
+  // taşımaz) burada AYRICA çağrılır.
+  await persistSocialMentionsCore(tx, actorUserId, inserted.id, null, caption);
 
   return getSocialPostCore(tx, actorUserId, inserted.id);
 }

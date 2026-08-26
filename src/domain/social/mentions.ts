@@ -72,3 +72,20 @@ export function extractSocialMentions(text: string | null | undefined): string[]
 
   return mentions;
 }
+
+/**
+ * SOCIAL-S12B — `application/social/mentions.ts`teki iki çözümleyicinin
+ * (UI-hint okuması + güvenilir kalıcılık) PAYLAŞTIĞI saf temizleme adımı:
+ * normalize et, uzunluğa göre filtrele, yinelenenleri at, üst sınıra göre
+ * dilimle. DB'ye HİÇ dokunmaz — iki çözümleyicinin ayrıştığı tek şey HANGİ
+ * sorguyu/filtreyi çalıştırdıklarıdır, bu hazırlık adımı DEĞİL.
+ */
+export function cleanMentionUsernames(rawUsernames: string[]): string[] {
+  return Array.from(
+    new Set(
+      rawUsernames
+        .map((u) => normalizeUsername(u))
+        .filter((u) => u.length >= USERNAME_MIN_LENGTH && u.length <= USERNAME_MAX_LENGTH),
+    ),
+  ).slice(0, MAX_MENTIONS_PER_TEXT);
+}

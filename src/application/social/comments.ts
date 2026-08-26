@@ -4,6 +4,7 @@ import { socialPostComments, socialPosts, socialProfiles } from "@/db/schema";
 import { causeChainIncludes, DomainError } from "@/application/safe-error";
 import { MAX_COMMENT_BODY_LENGTH } from "@/application/input-limits";
 import { clampLimit, decodeCreatedAtIdCursor, paginateByCreatedAtId, type ListPage } from "@/application/social/pagination";
+import { persistSocialMentionsCore } from "@/application/social/mentions";
 
 /** SOCIAL-S4 §21 + SOCIAL-S7A — safe comment projection: yalnızca beklenen alanlar, e-posta/internal profil/governance yok. */
 export type SafeComment = {
@@ -84,6 +85,13 @@ export async function createCommentCore(tx: RlsTx, actorUserId: string, postId: 
     if (isHiddenOrMissingPostError(err)) throw new DomainError("Bu gönderiye yorum yapılamıyor.");
     throw err;
   }
+
+  // SOCIAL-S12B §2/§8 — yorum gövdesindeki @mention'lar, kaynak INSERT ile
+  // AYNI transaction'da (bu fonksiyon HER ZAMAN `withRlsDb` ile çağrılır,
+  // bkz. `actions/social/comments.ts`) kalıcılaştırılır. `social_mentions`
+  // üzerindeki `insert_own_mention` RLS politikası (migration 0048) bu yolun
+  // `authenticated` bağlamından çalışmasını sağlayan TEK meşru INSERT kapısı.
+  await persistSocialMentionsCore(tx, actorUserId, postId, inserted.id, body);
 
   const [row] = await tx
     .select(COMMENT_SELECT_COLUMNS)

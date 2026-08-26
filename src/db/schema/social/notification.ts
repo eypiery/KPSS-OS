@@ -51,6 +51,8 @@ export const socialNotifications = pgTable(
           when 'follow' then post_id is null and comment_id is null
           when 'follow_request' then post_id is null and comment_id is null
           when 'follow_accepted' then post_id is null and comment_id is null
+          when 'post_mentioned' then post_id is not null and comment_id is null
+          when 'comment_mentioned' then post_id is not null and comment_id is not null
         end
       `),
     ),
@@ -73,5 +75,16 @@ export const socialNotifications = pgTable(
     uniqueIndex("social_notifications_follow_dedupe_idx")
       .on(table.notificationType, table.actorUserId, table.recipientUserId)
       .where(sql`${table.notificationType} in ('follow', 'follow_request', 'follow_accepted')`),
+
+    // SOCIAL-S12B §16 — @mention bildirimleri için AYNI dedupe deseni.
+    // `post_mentioned` için `recipient_user_id` GEREKİR (`post_liked_dedupe_
+    // idx`nin AKSİNE): bir postta BİRDEN FAZLA farklı kullanıcı bahsedilebilir,
+    // her biri kendi bildirimini alır — tek recipient varsayımı geçersizdir.
+    uniqueIndex("social_notifications_post_mentioned_dedupe_idx")
+      .on(table.recipientUserId, table.actorUserId, table.postId)
+      .where(sql`${table.notificationType} = 'post_mentioned'`),
+    uniqueIndex("social_notifications_comment_mentioned_dedupe_idx")
+      .on(table.recipientUserId, table.commentId)
+      .where(sql`${table.notificationType} = 'comment_mentioned'`),
   ],
 );

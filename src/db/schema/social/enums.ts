@@ -53,6 +53,11 @@ export const socialNotificationTypeEnum = pgEnum("social_notification_type", [
   "follow_accepted",
   "post_liked",
   "post_commented",
+  // SOCIAL-S12B — @mention bildirimleri. `post_commented`/`post_liked`
+  // OVERLOAD edilmez (spec §7) — bir mention açık, kendi semantiğine sahip
+  // bir olaydır (yorum/post yazarı DEĞİL, METİNDE bahsedilen kişi bildirilir).
+  "post_mentioned",
+  "comment_mentioned",
 ]);
 
 /**
