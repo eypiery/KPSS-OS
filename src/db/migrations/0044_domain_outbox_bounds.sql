@@ -1,0 +1,2 @@
+ALTER TABLE "domain_outbox" ADD CONSTRAINT "domain_outbox_payload_size_check" CHECK (pg_column_size("domain_outbox"."payload") <= 2000);--> statement-breakpoint
+ALTER TABLE "domain_outbox" ADD CONSTRAINT "domain_outbox_last_error_length_check" CHECK (char_length("domain_outbox"."last_error") <= 500);

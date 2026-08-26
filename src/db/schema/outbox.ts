@@ -58,6 +58,19 @@ export const domainOutbox = pgTable(
   },
   (table) => [
     check("domain_outbox_attempt_count_check", sql`${table.attemptCount} >= 0`),
+    // DB-SCALE-B takeover §4B — sınırlar yalnızca uygulama koduna (`sanitizeOutboxError`
+    // vb.) GÜVENMEZ; DB'nin KENDİSİ ikinci, bağımsız bir savunma katmanıdır.
+    // `pg_column_size` ucuzdur (zaten depolanmış datum için sabit zamanlı
+    // metadata okur, `octet_length(payload::text)`in aksine bir serialize/
+    // cast GEREKTİRMEZ) — §15 "do not introduce expensive validation logic"
+    // ile tutarlı. 2000 bayt, bu dosyadaki TÜM trigger payload'larının
+    // (birkaç uuid + kısa metin alanı, tipik ~150-300 bayt) çok üzerinde
+    // cömert bir tavan — yalnızca patolojik/gelecekteki bir hatayı yakalar.
+    check("domain_outbox_payload_size_check", sql`pg_column_size(${table.payload}) <= 2000`),
+    // Uygulama katmanı zaten 500 karaktere kırpar (`MAX_LAST_ERROR_LENGTH`,
+    // `application/outbox.ts`) — DB CHECK'i AYNI sınırı, istemci/gelecekteki
+    // bir call site bu kırpmayı ATLASA bile, yapısal olarak zorlar.
+    check("domain_outbox_last_error_length_check", sql`char_length(${table.lastError}) <= 500`),
     // §19 — claim-batch sorgusu: `WHERE processed_at IS NULL ORDER BY
     // created_at, id LIMIT ?`. Partial index (yalnızca işlenmemiş satırlar)
     // — işlendikçe küçülen, sınırlı boyutlu bir "kuyruk" index'i.

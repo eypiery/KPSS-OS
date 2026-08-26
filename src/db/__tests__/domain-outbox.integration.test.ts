@@ -2,7 +2,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/db/client";
 import { withRlsDb, withRlsReadDb } from "@/db/rls-client";
-import { domainOutbox, socialPosts, studySessions } from "@/db/schema";
+import { domainOutbox, socialPosts, socialPostLikes, studySessions } from "@/db/schema";
 import { causeChainIncludes } from "@/application/safe-error";
 import { claimOutboxBatch, markOutboxFailed, markOutboxProcessed } from "@/application/outbox";
 import { createManualPostCore, deletePostCore } from "@/application/social/posts";
@@ -12,7 +12,7 @@ import { acceptFollowRequestCore, followOrRequestCore, unfollowOrCancelCore } fr
 import { updateMySocialProfileCore } from "@/application/social/profile";
 import { createTestAuthUser, deleteTestAuthUser, pickTopicFixtures, skipMessage, tryConnect, type TopicFixture } from "@/db/__tests__/test-db";
 
-/** DB-SCALE-B §18 — transactional outbox kanıtı. */
+/** DB-SCALE-B — transactional outbox kanıtı (takeover fazının genişletilmiş 29 senaryosu). */
 let dbAvailable = false;
 let userA: string;
 let userB: string;
@@ -26,17 +26,35 @@ beforeEach(async () => {
 
 afterEach(async () => {
   if (!dbAvailable) return;
-  // Her testten SONRA outbox'ı BOŞALTIYORUZ — aksi halde önceki testlerin
-  // biriken (işlenmemiş) satırları sonraki `claimOutboxBatch` çağrılarının
-  // `created_at ASC` sıralamasında hedef olayı sayfanın dışına iter (§18
-  // testleri arasında yanlışlıkla ÇAPRAZ kirlenme). Bu AYRICA §18 test 20
-  // "TEST leftovers = 0"ı bu tablo için doğal olarak sağlar.
-  await db.delete(domainOutbox).catch(() => {});
+  // SIRA ÖNEMLİ: önce test KULLANICILARI silinir (bu, onların social_posts/
+  // likes/comments/follows/study_sessions satırlarını CASCADE ile siler —
+  // bu da delete trigger'larını tetikleyip YENİ outbox satırları ÜRETİR),
+  // SONRA outbox tamamen boşaltılır. Ters sırada (önce outbox, sonra
+  // kullanıcı) yapılırsa, kullanıcı silmenin tetiklediği YENİ satırlar
+  // outbox temizliğinden SONRA kalır — bu fazın kendi WIP denetiminde
+  // keşfedilen gerçek bir hata (§4A). Yalnızca BU dosyanın test
+  // kullanıcıları siliniyor — `local-dev@kpss-os.test`/Preview owner gibi
+  // kalıcı temel kullanıcılara HİÇ dokunulmaz.
   await Promise.all([userA, userB].map((id) => deleteTestAuthUser(id).catch(() => {})));
+  await db.delete(domainOutbox).catch(() => {});
 });
 
 async function eventsFor(aggregateType: string, aggregateId: string) {
   return db.select().from(domainOutbox).where(and(eq(domainOutbox.aggregateType, aggregateType), eq(domainOutbox.aggregateId, aggregateId)));
+}
+
+/**
+ * `domain_outbox` PAYLAŞILAN bir tablodur — tam entegrasyon koşusunda
+ * EŞZAMANLI çalışan DİĞER dosyaların sosyal mutasyonları da (artık her
+ * mutasyonun bir trigger'ı olduğundan) satır üretir. Bir testin KENDİ
+ * taze satırlarının `claimOutboxBatch`in sınırlı bir `limit`i İÇİNDE
+ * KESİNLİKLE yer alacağını (sayı/kimlik bazlı) iddia etmesi gerektiğinde,
+ * önce bekleyen TÜM satırları "işlenmiş" işaretleyerek kuyruğu temizler —
+ * bu, BAŞKA hiçbir dosyanın outbox durumuna bağımlı OLMADIĞI için güvenlidir
+ * (yalnızca BU dosya `domain_outbox`i okur/iddia eder).
+ */
+async function clearPendingOutboxBacklog(): Promise<void> {
+  await db.update(domainOutbox).set({ processedAt: sql`now()` }).where(sql`${domainOutbox.processedAt} is null`);
 }
 
 describe("outbox — same-transaction garantisi ve temsili olaylar", () => {
@@ -51,7 +69,7 @@ describe("outbox — same-transaction garantisi ve temsili olaylar", () => {
     expect(events[0].payload).toMatchObject({ postId: post.id, userId: userA, postType: "manual", visibility: "public" });
   });
 
-  it("social.post.deleted — silme mutasyonu outbox olayı üretir", async () => {
+  it("(24) social.post.deleted — silme mutasyonu outbox olayı üretir", async () => {
     if (!dbAvailable) return skipMessage("outbox — post deleted event");
     const post = await db.transaction((tx) => createManualPostCore(tx, userA, { caption: "silinecek", visibility: "public" }));
     await withRlsDb(userA, (tx) => deletePostCore(tx, userA, post.id));
@@ -62,7 +80,7 @@ describe("outbox — same-transaction garantisi ve temsili olaylar", () => {
     expect(deleted!.payload).toMatchObject({ postId: post.id, userId: userA });
   });
 
-  it("social.like.created / social.like.deleted — beğeni yaşam döngüsü", async () => {
+  it("(25) social.like.created / social.like.deleted — beğeni yaşam döngüsü", async () => {
     if (!dbAvailable) return skipMessage("outbox — like created/deleted events");
     const post = await db.transaction((tx) => createManualPostCore(tx, userA, { caption: "beğenilecek", visibility: "public" }));
     const aggregateId = `${post.id}:${userB}`;
@@ -78,7 +96,25 @@ describe("outbox — same-transaction garantisi ve temsili olaylar", () => {
     expect(afterUnlike.map((e) => e.eventType).sort()).toEqual(["social.like.created", "social.like.deleted"]);
   });
 
-  it("social.comment.created / social.comment.deleted — yorum yaşam döngüsü", async () => {
+  it("§7 — doğrudan RLS-yolu (Core fonksiyonu ATLANARAK) beğeni de outbox olayı üretir", async () => {
+    if (!dbAvailable) return skipMessage("outbox — direct RLS-path mutation still fires trigger");
+    const post = await db.transaction((tx) => createManualPostCore(tx, userA, { caption: "doğrudan yol", visibility: "public" }));
+    const aggregateId = `${post.id}:${userB}`;
+
+    // `likePostCore` HİÇ ÇAĞRILMADAN, doğrudan INSERT — gerçek bir PostgREST/
+    // Data API isteğiyle AYNI RLS yolu (S5'in AYNI ilkesi). Trigger KAYNAK
+    // TABLONUN kendisinde olduğundan, uygulama kodunun hangi fonksiyonu
+    // çağırdığından TAMAMEN bağımsız çalışır — bu, §7'nin "do not rely on
+    // application mutation then separate event insertion" gereksinimini
+    // yapısal olarak kanıtlar.
+    await withRlsDb(userB, (tx) => tx.insert(socialPostLikes).values({ postId: post.id, userId: userB }));
+
+    const events = await eventsFor("social_post_like", aggregateId);
+    expect(events).toHaveLength(1);
+    expect(events[0].eventType).toBe("social.like.created");
+  });
+
+  it("(26) social.comment.created / social.comment.deleted — yorum yaşam döngüsü", async () => {
     if (!dbAvailable) return skipMessage("outbox — comment created/deleted events");
     const post = await db.transaction((tx) => createManualPostCore(tx, userA, { caption: "yorumlanacak", visibility: "public" }));
     const comment = await withRlsDb(userB, (tx) => createCommentCore(tx, userB, post.id, "outbox yorumu"));
@@ -93,7 +129,7 @@ describe("outbox — same-transaction garantisi ve temsili olaylar", () => {
     expect(afterDelete.map((e) => e.eventType).sort()).toEqual(["social.comment.created", "social.comment.deleted"]);
   });
 
-  it("social.follow.changed — takip/kabul/kaldırma HEPSİ payload.action ile ayrışır", async () => {
+  it("(27) social.follow.changed — takip/kabul/kaldırma HEPSİ payload.action ile ayrışır", async () => {
     if (!dbAvailable) return skipMessage("outbox — follow.changed lifecycle with action field");
     await withRlsDb(userA, (tx) => updateMySocialProfileCore(tx, userA, { accountVisibility: "private" }));
     const aggregateId = `${userB}:${userA}`;
@@ -108,7 +144,7 @@ describe("outbox — same-transaction garantisi ve temsili olaylar", () => {
     expect(actions).toEqual(["created", "removed", "updated"]);
   });
 
-  it("study.session.completed — çalışma kaydı outbox olayı üretir", async () => {
+  it("(28) study.session.completed — çalışma kaydı outbox olayı üretir", async () => {
     if (!dbAvailable) return skipMessage("outbox — study session completed event");
     const [inserted] = await withRlsDb(userA, (tx) =>
       tx
@@ -159,7 +195,37 @@ describe("outbox — same-transaction garantisi ve temsili olaylar", () => {
     expect(events.length).toBeGreaterThan(0);
   });
 
-  it("(4) yinelenen (idempotent no-op) istek YİNELENEN bir outbox olayı ÜRETMEZ", async () => {
+  it("(4) outbox INSERT'i (DB CHECK ihlaliyle) BAŞARISIZ olursa kaynak mutasyon SESSİZCE commit OLMAZ", async () => {
+    if (!dbAvailable) return skipMessage("outbox — outbox insert failure cannot silently leave required source commit");
+    // Trigger'lar SABİT, küçük payload'lar ürettiğinden normal uygulama
+    // akışından `domain_outbox_payload_size_check`i (migration 0044) ihlal
+    // etmek MÜMKÜN değildir — bu yüzden ihlal DOĞRUDAN, kaynak tabloya
+    // yapılan GERÇEK bir mutasyonla AYNI transaction'da, elle tetiklenir.
+    // Trigger'ın kendisi DEĞİL, "outbox satırı yazılamazsa transaction'ın
+    // TAMAMI (kaynak satır dahil) rollback olur mu" sorusu kanıtlanır.
+    let postId: string | undefined;
+    await expect(
+      db.transaction(async (tx) => {
+        const [inserted] = await tx
+          .insert(socialPosts)
+          .values({ userId: userA, postType: "manual", caption: "outbox başarısızlığı testi", visibility: "public" })
+          .returning({ id: socialPosts.id });
+        postId = inserted.id;
+        // `domain_outbox_payload_size_check` (<= 2000 bayt) BİLEREK ihlal edilir.
+        const oversizedPayload = JSON.stringify({ junk: "x".repeat(3000) });
+        await tx.execute(sql`
+          insert into domain_outbox (event_type, aggregate_type, aggregate_id, payload)
+          values ('social.post.created', 'social_post', ${postId}, ${oversizedPayload}::jsonb)
+        `);
+      }),
+    ).rejects.toThrow();
+
+    expect(postId).toBeDefined();
+    const [post] = await db.select().from(socialPosts).where(eq(socialPosts.id, postId!));
+    expect(post).toBeUndefined(); // kaynak satır da rollback oldu — "sessiz commit" YOK.
+  });
+
+  it("(4b) yinelenen (idempotent no-op) istek YİNELENEN bir outbox olayı ÜRETMEZ", async () => {
     if (!dbAvailable) return skipMessage("outbox — duplicate retry does not duplicate event");
     const post = await db.transaction((tx) => createManualPostCore(tx, userA, { caption: "tekrar testi", visibility: "public" }));
     const aggregateId = `${post.id}:${userB}`;
@@ -181,8 +247,8 @@ describe("outbox — same-transaction garantisi ve temsili olaylar", () => {
     expect(eventX.id).not.toBe(eventY.id);
   });
 
-  it("(6) payload sınırlı/güvenlidir — e-posta/internal alan yok, küçük ve sabit alan kümesi", async () => {
-    if (!dbAvailable) return skipMessage("outbox — payload bounded and safe");
+  it("(6a) payload sınırlı/güvenlidir (uygulama katmanı) — e-posta/internal alan yok, küçük ve sabit alan kümesi", async () => {
+    if (!dbAvailable) return skipMessage("outbox — payload bounded and safe (application layer)");
     const post = await db.transaction((tx) => createManualPostCore(tx, userA, { caption: "payload testi", visibility: "public" }));
 
     const [event] = await eventsFor("social_post", post.id);
@@ -192,17 +258,54 @@ describe("outbox — same-transaction garantisi ve temsili olaylar", () => {
     expect(payload).not.toHaveProperty("caption"); // serbest metin içeriği DEĞİL, yalnızca kararlı kimlikler/gerçekler
     expect(JSON.stringify(payload).length).toBeLessThan(500);
   });
+
+  it("(6b) payload DB-seviyeli sınırı (domain_outbox_payload_size_check) uygulama koduna GÜVENMEZ", async () => {
+    if (!dbAvailable) return skipMessage("outbox — payload DB-level bound does not rely on application code");
+    // Uygulamayı TAMAMEN atlayıp doğrudan service-role'le (§4B — DB sınırı
+    // yalnızca app kodu doğru davranırsa değil, HER durumda geçerli olmalı)
+    // 2000 bayt sınırını aşan bir payload denenir.
+    let caught: unknown;
+    try {
+      const oversizedPayload = JSON.stringify({ junk: "x".repeat(3000) });
+      await db.execute(sql`
+        insert into domain_outbox (event_type, aggregate_type, aggregate_id, payload)
+        values ('study.session.completed', 'study_session', ${topic.id}, ${oversizedPayload}::jsonb)
+      `);
+    } catch (err) {
+      caught = err;
+    }
+    expect(caught).toBeDefined();
+    expect(causeChainIncludes(caught, "domain_outbox_payload_size_check")).toBe(true);
+  });
+
+  it("(7b) last_error DB-seviyeli sınırı (domain_outbox_last_error_length_check) uygulama koduna GÜVENMEZ", async () => {
+    if (!dbAvailable) return skipMessage("outbox — last_error DB-level bound does not rely on application code");
+    const post = await db.transaction((tx) => createManualPostCore(tx, userA, { caption: "hata sınırı", visibility: "public" }));
+    const [event] = await eventsFor("social_post", post.id);
+
+    // `markOutboxFailed` (uygulama katmanı) ZATEN 500 karaktere kırpar —
+    // burada o fonksiyon BİLEREK ATLANIR, doğrudan service-role UPDATE ile
+    // 501+ karakterlik bir metin denenir; DB CHECK'i BAĞIMSIZ olarak reddetmeli.
+    let caught: unknown;
+    try {
+      await db.execute(sql`update domain_outbox set last_error = ${"x".repeat(501)} where id = ${event.id}`);
+    } catch (err) {
+      caught = err;
+    }
+    expect(caught).toBeDefined();
+    expect(causeChainIncludes(caught, "domain_outbox_last_error_length_check")).toBe(true);
+  });
 });
 
 describe("outbox — istemci erişimi tamamen engellenir", () => {
-  it("(7) authenticated outbox'ı SELECT edemez", async () => {
+  it("(8) authenticated outbox'ı SELECT edemez", async () => {
     if (!dbAvailable) return skipMessage("outbox — client cannot SELECT");
     await db.transaction((tx) => createManualPostCore(tx, userA, { caption: "gizli", visibility: "public" }));
 
     // S5'in `social_notifications`teki `anon` durumundan FARKLI: orada RLS
     // politikası `TO authenticated` kapsamlıydı ve `anon` için hiç politika
     // eşleşmediğinden BOŞ sonuç dönüyordu. Burada `authenticated`in tablo
-    // üzerinde HİÇ grant'ı yok (§12 — RLS'e varmadan tablo-seviyeli ACL
+    // üzerinde HİÇ grant'ı yok (§13 — RLS'e varmadan tablo-seviyeli ACL
     // reddeder) — bu yüzden sonuç boş bir küme DEĞİL, doğrudan bir hatadır.
     let caught: unknown;
     try {
@@ -214,7 +317,7 @@ describe("outbox — istemci erişimi tamamen engellenir", () => {
     expect(causeChainIncludes(caught, "permission denied")).toBe(true);
   });
 
-  it("(8) authenticated outbox'a INSERT edemez", async () => {
+  it("(9) authenticated outbox'a INSERT edemez", async () => {
     if (!dbAvailable) return skipMessage("outbox — client cannot INSERT");
     let caught: unknown;
     try {
@@ -233,7 +336,7 @@ describe("outbox — istemci erişimi tamamen engellenir", () => {
     expect(causeChainIncludes(caught, "permission denied")).toBe(true);
   });
 
-  it("(9) authenticated outbox'ı UPDATE edemez", async () => {
+  it("(10) authenticated outbox'ı UPDATE edemez", async () => {
     if (!dbAvailable) return skipMessage("outbox — client cannot UPDATE");
     const post = await db.transaction((tx) => createManualPostCore(tx, userA, { caption: "güncellenemez", visibility: "public" }));
     const [event] = await eventsFor("social_post", post.id);
@@ -248,7 +351,7 @@ describe("outbox — istemci erişimi tamamen engellenir", () => {
     expect(causeChainIncludes(caught, "permission denied")).toBe(true);
   });
 
-  it("(10) authenticated outbox'tan DELETE edemez", async () => {
+  it("(11) authenticated outbox'tan DELETE edemez", async () => {
     if (!dbAvailable) return skipMessage("outbox — client cannot DELETE");
     const post = await db.transaction((tx) => createManualPostCore(tx, userA, { caption: "silinemez", visibility: "public" }));
     const [event] = await eventsFor("social_post", post.id);
@@ -263,7 +366,7 @@ describe("outbox — istemci erişimi tamamen engellenir", () => {
     expect(causeChainIncludes(caught, "permission denied")).toBe(true);
   });
 
-  it("(11) anon hiçbir erişime sahip değildir", async () => {
+  it("(12) anon hiçbir erişime sahip değildir", async () => {
     if (!dbAvailable) return skipMessage("outbox — anon has no access");
     let caught: unknown;
     try {
@@ -280,8 +383,25 @@ describe("outbox — istemci erişimi tamamen engellenir", () => {
 });
 
 describe("outbox — claim/process API (yalnızca PRIMARY, service-role)", () => {
-  it("(12) claim batch sınırlıdır (azami 200)", async () => {
-    if (!dbAvailable) return skipMessage("outbox — claim batch bounded");
+  it("(13) varsayılan batch boyutu 50'dir (limit verilmezse)", async () => {
+    if (!dbAvailable) return skipMessage("outbox — default batch size is 50");
+    const rows = Array.from({ length: 60 }, () => ({
+      userId: userA,
+      subjectId: topic.subjectId,
+      topicId: topic.id,
+      questionCount: 0,
+      correct: 0,
+      wrong: 0,
+      blank: 0,
+    }));
+    await db.insert(studySessions).values(rows);
+
+    const claimed = await db.transaction((tx) => claimOutboxBatch(tx));
+    expect(claimed.length).toBe(50);
+  });
+
+  it("(14) claim batch azami 200 ile sınırlıdır", async () => {
+    if (!dbAvailable) return skipMessage("outbox — claim batch bounded at max 200");
     const rows = Array.from({ length: 210 }, () => ({
       userId: userA,
       subjectId: topic.subjectId,
@@ -293,12 +413,15 @@ describe("outbox — claim/process API (yalnızca PRIMARY, service-role)", () =>
     }));
     await db.insert(studySessions).values(rows);
 
+    // Tam olarak 210 uygun (>200) satır bilindiğinden, sınır GERÇEKTEN 200'de
+    // kesiliyorsa sonuç TAM 200 olmalıdır — "≤200" daha zayıf bir iddia,
+    // mekanizma bozuk olup daha AZ döndürse bile yanlışlıkla geçerdi.
     const claimed = await db.transaction((tx) => claimOutboxBatch(tx, { limit: 10_000 }));
-    expect(claimed.length).toBeLessThanOrEqual(200);
+    expect(claimed.length).toBe(200);
   });
 
-  it("(13) iki paralel worker AYNI olayı claim edemez (FOR UPDATE SKIP LOCKED)", async () => {
-    if (!dbAvailable) return skipMessage("outbox — SKIP LOCKED prevents duplicate claim");
+  it("(15) iki paralel worker AYNI olayı claim edemez (FOR UPDATE SKIP LOCKED)", async () => {
+    if (!dbAvailable) return skipMessage("outbox — 2-worker SKIP LOCKED prevents duplicate claim");
     await db.insert(studySessions).values(
       Array.from({ length: 4 }, () => ({ userId: userA, subjectId: topic.subjectId, topicId: topic.id, questionCount: 0, correct: 0, wrong: 0, blank: 0 })),
     );
@@ -333,7 +456,93 @@ describe("outbox — claim/process API (yalnızca PRIMARY, service-role)", () =>
     expect(idsA.length + idsB.length).toBeGreaterThan(0);
   });
 
-  it("(14) markOutboxProcessed işaretler", async () => {
+  it("(16) beş paralel worker AYNI olayları claim edemez (FOR UPDATE SKIP LOCKED, çoklu worker)", async () => {
+    if (!dbAvailable) return skipMessage("outbox — 5-worker SKIP LOCKED prevents duplicate claim");
+    // Toplam claim sayısı TAM 15 olmalıdır (§ tam tüketim iddiası) — bu,
+    // PAYLAŞILAN tabloda DİĞER dosyaların eşzamanlı ürettiği bekleyen
+    // satırlarla kırılgan olurdu; bu yüzden önce kuyruk temizlenir (yalnızca
+    // BU dosya outbox durumuna bağımlıdır, bkz. `clearPendingOutboxBacklog`).
+    await clearPendingOutboxBacklog();
+
+    // 15 satır / 5 worker × limit 3 = tam olarak havuzu tüketir — hiçbir
+    // worker'ın "boş" dönüp erken bitmemesi, üst-üste binmeyi daha güvenilir
+    // gözlemlenebilir kılar.
+    await db.insert(studySessions).values(
+      Array.from({ length: 15 }, () => ({ userId: userA, subjectId: topic.subjectId, topicId: topic.id, questionCount: 0, correct: 0, wrong: 0, blank: 0 })),
+    );
+
+    const WORKER_COUNT = 5;
+    const gates = Array.from({ length: WORKER_COUNT }, () => {
+      let resolve!: () => void;
+      const promise = new Promise<void>((r) => { resolve = r; });
+      return { promise, resolve };
+    });
+
+    // Her worker KENDİ claim'ini yapar, SONRAKİ worker'ı serbest bırakır, ve
+    // TÜM worker'lar claim yapana kadar (son kapı) transaction'ını AÇIK
+    // tutar — bu, N worker'ın hepsinin lock'ları GERÇEKTEN aynı anda tuttuğu
+    // bir pencere garanti eder (2-worker testindeki AYNI ilke, N'e genelleştirilmiş).
+    const workerPromises = Array.from({ length: WORKER_COUNT }, (_, i) =>
+      db.transaction(async (tx) => {
+        if (i > 0) await gates[i - 1].promise;
+        const claimed = await claimOutboxBatch(tx, { limit: 3 });
+        gates[i].resolve();
+        if (i < WORKER_COUNT - 1) await gates[WORKER_COUNT - 1].promise;
+        return claimed.map((e) => e.id);
+      }),
+    );
+
+    const results = await Promise.all(workerPromises);
+    const allIds = results.flat();
+    const uniqueIds = new Set(allIds);
+    expect(uniqueIds.size).toBe(allIds.length); // hiçbir id İKİ worker'da birden YOK.
+    expect(allIds.length).toBe(15); // havuz tam olarak tüketildi, hiçbir satır atlanmadı/yinelenmedi.
+  });
+
+  it("(17) çökme kurtarma — claim edilip PROCESSED işaretlenmeden transaction geri alınırsa olay yeniden claim edilebilir kalır", async () => {
+    if (!dbAvailable) return skipMessage("outbox — crash-before-process recovery");
+    const post = await db.transaction((tx) => createManualPostCore(tx, userA, { caption: "çökme testi", visibility: "public" }));
+    const [event] = await eventsFor("social_post", post.id);
+
+    // `claimOutboxBatch`i sınırlı bir `limit`le çağırıp SONUÇTA bu satırın
+    // olduğunu doğrulamak — (20)/(23a)deki AYNI gerekçeyle — PAYLAŞILAN
+    // tabloda diğer dosyaların eşzamanlı ürettiği olaylarla kırılgan olurdu.
+    // Bunun yerine, `claimOutboxBatch`in KENDİ satır-kilitleme mekanizmasıyla
+    // (`FOR UPDATE SKIP LOCKED`) BİREBİR AYNI olan, yalnızca TEK bu satıra
+    // hedeflenmiş bir sorgu kullanılır — parti seçimi (ORDER BY/LIMIT)
+    // ZATEN test (13)/(14)/(15)/(16)da izole kanıtlanmıştır, burada test
+    // edilen ŞEY o değil, "commit edilmeyen bir claim'in kilidi serbest
+    // bırakıp bırakmadığı"dır.
+    //
+    // "Worker claim yaptıktan HEMEN SONRA, markOutboxProcessed'e ULAŞMADAN
+    // çöker" senaryosu — transaction hiç COMMIT OLMADAN sonlanır (rollback),
+    // bu da SKIP LOCKED'ın tuttuğu kilidi serbest bırakır. `processed_at`
+    // hiçbir zaman yazılmadığından satır KALICI OLARAK işlenmiş sayılmaz.
+    await expect(
+      db.transaction(async (tx) => {
+        const [claimed] = await tx
+          .select()
+          .from(domainOutbox)
+          .where(and(eq(domainOutbox.id, event.id), sql`${domainOutbox.processedAt} is null`))
+          .for("update", { skipLocked: true });
+        expect(claimed).toBeDefined();
+        throw new Error("simüle edilmiş worker çökmesi");
+      }),
+    ).rejects.toThrow("simüle edilmiş worker çökmesi");
+
+    const [afterCrash] = await db.select().from(domainOutbox).where(eq(domainOutbox.id, event.id));
+    expect(afterCrash.processedAt).toBeNull();
+
+    const [reclaimed] = await db
+      .select()
+      .from(domainOutbox)
+      .where(and(eq(domainOutbox.id, event.id), sql`${domainOutbox.processedAt} is null`))
+      .for("update", { skipLocked: true });
+    expect(reclaimed).toBeDefined();
+    expect(reclaimed.id).toBe(event.id);
+  });
+
+  it("(18) markOutboxProcessed işaretler", async () => {
     if (!dbAvailable) return skipMessage("outbox — mark processed works");
     const post = await db.transaction((tx) => createManualPostCore(tx, userA, { caption: "işlenecek", visibility: "public" }));
     const [event] = await eventsFor("social_post", post.id);
@@ -344,8 +553,8 @@ describe("outbox — claim/process API (yalnızca PRIMARY, service-role)", () =>
     expect(updated.processedAt).not.toBeNull();
   });
 
-  it("(15) başarısız işlem attempt_count'u artırır", async () => {
-    if (!dbAvailable) return skipMessage("outbox — failed event increments attempt_count");
+  it("(19) başarısız işlem attempt_count'u artırır ve sınırlı/temizlenmiş last_error saklar", async () => {
+    if (!dbAvailable) return skipMessage("outbox — failed event increments attempt_count with bounded last_error");
     const post = await db.transaction((tx) => createManualPostCore(tx, userA, { caption: "başarısız", visibility: "public" }));
     const [event] = await eventsFor("social_post", post.id);
 
@@ -356,7 +565,7 @@ describe("outbox — claim/process API (yalnızca PRIMARY, service-role)", () =>
     expect(updated.lastError).toBe("downstream servis zaman aşımı");
   });
 
-  it("(16) başarısız olay YENİDEN denenebilir kalır (processed_at NULL)", async () => {
+  it("(20) başarısız olay YENİDEN denenebilir kalır (processed_at NULL)", async () => {
     if (!dbAvailable) return skipMessage("outbox — failed event remains retryable");
     const post = await db.transaction((tx) => createManualPostCore(tx, userA, { caption: "yeniden denenebilir", visibility: "public" }));
     const [event] = await eventsFor("social_post", post.id);
@@ -368,13 +577,42 @@ describe("outbox — claim/process API (yalnızca PRIMARY, service-role)", () =>
     // `claimOutboxBatch`i sınırlı bir `limit` ile çağırıp SONUÇTA bu satırın
     // yer aldığını doğrulamak PAYLAŞILAN tabloda (tam entegrasyon koşusunda
     // DİĞER dosyaların EŞZAMANLI ürettiği olaylarla) kırılgan olurdu — genel
-    // claim mekanizmasının kendisi zaten test (12)/(13)de tam izole, kontrollü
-    // veriyle kanıtlanmıştır.
+    // claim mekanizmasının kendisi zaten test (14)/(15)/(16)da tam izole,
+    // kontrollü veriyle kanıtlanmıştır.
     const [afterFail] = await db.select().from(domainOutbox).where(eq(domainOutbox.id, event.id));
     expect(afterFail.processedAt).toBeNull();
   });
 
-  it("(17) işlenmiş olay YENİDEN claim edilmez", async () => {
+  it("(21) retry başarısı — başarısız olay yeniden claim edilip başarıyla işlenebilir", async () => {
+    if (!dbAvailable) return skipMessage("outbox — retry success full cycle");
+    // `claimOutboxBatch(limit:50)`nin sonucunda BU olayın kesinlikle yer
+    // aldığı iddia edildiğinden (2 kez) — PAYLAŞILAN tabloda diğer dosyaların
+    // eşzamanlı ürettiği satırlarla kırılgan olmaması için önce kuyruk
+    // temizlenir.
+    await clearPendingOutboxBacklog();
+
+    const post = await db.transaction((tx) => createManualPostCore(tx, userA, { caption: "retry başarısı", visibility: "public" }));
+    const [event] = await eventsFor("social_post", post.id);
+
+    // TAM döngü: claim → fail → YENİDEN claim → process → kalıcı olarak işlenmiş.
+    await db.transaction(async (tx) => {
+      const claimed = await claimOutboxBatch(tx, { limit: 50 });
+      expect(claimed.map((e) => e.id)).toContain(event.id);
+      await markOutboxFailed(tx, event.id, "ilk deneme başarısız");
+    });
+
+    await db.transaction(async (tx) => {
+      const reclaimed = await claimOutboxBatch(tx, { limit: 50 });
+      expect(reclaimed.map((e) => e.id)).toContain(event.id);
+      await markOutboxProcessed(tx, event.id);
+    });
+
+    const [final] = await db.select().from(domainOutbox).where(eq(domainOutbox.id, event.id));
+    expect(final.processedAt).not.toBeNull();
+    expect(final.attemptCount).toBe(1);
+  });
+
+  it("(22) işlenmiş olay YENİDEN claim edilmez", async () => {
     if (!dbAvailable) return skipMessage("outbox — processed event not reclaimed");
     const post = await db.transaction((tx) => createManualPostCore(tx, userA, { caption: "tekrar claim edilmeyecek", visibility: "public" }));
     const [event] = await eventsFor("social_post", post.id);
@@ -384,13 +622,13 @@ describe("outbox — claim/process API (yalnızca PRIMARY, service-role)", () =>
     expect(reclaimed.map((e) => e.id)).not.toContain(event.id);
   });
 
-  it("(18) claim/process her zaman PRIMARY (service-role db.transaction) ile çağrılır", async () => {
+  it("(23a) claim/process her zaman PRIMARY (service-role db.transaction) ile çağrılır", async () => {
     if (!dbAvailable) return skipMessage("outbox — PRIMARY path documentation check");
     // Bu testin KENDİSİ zaten `db.transaction` (service-role, PRIMARY) kullanır
     // — dosyadaki TÜM claim/process çağrıları aynı yoldan gider, hiçbiri
-    // `withRlsReadDb` KULLANMAZ (§13/§16, kod incelemesiyle de doğrulanabilir).
+    // `withRlsReadDb` KULLANMAZ (§8/§16, kod incelemesiyle de doğrulanabilir).
     // `claimOutboxBatch`i sınırlı bir `limit`le çağırıp SONUÇTA bu satırın
-    // olduğunu doğrulamak yerine (16)deki AYNI gerekçeyle `markOutboxProcessed`
+    // olduğunu doğrulamak yerine (20)deki AYNI gerekçeyle `markOutboxProcessed`
     // ile doğrudan işaretleyip TARGETED bir SELECT'le doğrulanır — PAYLAŞILAN
     // tabloda diğer dosyaların eşzamanlı ürettiği olaylardan etkilenmez.
     const post = await db.transaction((tx) => createManualPostCore(tx, userA, { caption: "primary yolu", visibility: "public" }));
@@ -402,14 +640,14 @@ describe("outbox — claim/process API (yalnızca PRIMARY, service-role)", () =>
     expect(updated.processedAt).not.toBeNull();
   });
 
-  it("(19) okuma-yolundan (withRlsReadDb) outbox'a mutasyon REDDEDİLİR", async () => {
+  it("(23b) okuma-yolundan (withRlsReadDb) outbox'a mutasyon REDDEDİLİR", async () => {
     if (!dbAvailable) return skipMessage("outbox — read-only path cannot mutate outbox");
     const post = await db.transaction((tx) => createManualPostCore(tx, userA, { caption: "okuma yolu denemesi", visibility: "public" }));
     const [event] = await eventsFor("social_post", post.id);
 
     // İki BAĞIMSIZ savunma katmanı var: (a) `authenticated`in `domain_outbox`
-    // üzerinde HİÇ grant'ı yok (§12), (b) `withRlsReadDb` transaction'ı ayrıca
-    // salt-okunur (§5/DB-SCALE-A). `authenticated` zaten grant'sız olduğundan
+    // üzerinde HİÇ grant'ı yok (§13), (b) `withRlsReadDb` transaction'ı ayrıca
+    // salt-okunur (DB-SCALE-A). `authenticated` zaten grant'sız olduğundan
     // Postgres genellikle "permission denied"yi "read-only transaction"tan
     // ÖNCE yükseltir — hangi katmanın önce ateşlediği DEĞİL, mutasyonun
     // KESİNLİKLE engellendiği kanıtlanır (ikisi de kabul edilebilir hata).
