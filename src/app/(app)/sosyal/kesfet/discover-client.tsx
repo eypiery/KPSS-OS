@@ -1,11 +1,14 @@
 "use client";
 
-import { FormEvent, useState, useTransition } from "react";
+import { FormEvent, useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  BookOpen,
   Compass,
+  GraduationCap,
   Loader2,
+  RotateCcw,
   Search,
   Sparkles,
   UserPlus,
@@ -25,12 +28,17 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { SocialPostCard } from "../social-post-card";
 
+export type SubjectOption = { id: string; name: string };
+export type TopicOption = { id: string; subjectId: string; name: string };
+
 type DiscoverClientProps = {
   initialSuggestions: SuggestedSocialProfile[];
   suggestionsError: string | null;
   initialPosts: SocialPost[];
   initialPostsCursor: string | null;
   postsError: string | null;
+  subjects: SubjectOption[];
+  topics: TopicOption[];
 };
 
 const POST_TYPES = [
@@ -75,6 +83,8 @@ export function DiscoverClient({
   initialPosts,
   initialPostsCursor,
   postsError,
+  subjects = [],
+  topics = [],
 }: DiscoverClientProps) {
   const router = useRouter();
 
@@ -89,13 +99,23 @@ export function DiscoverClient({
   const [pendingFollowUserId, setPendingFollowUserId] = useState<string | null>(null);
   const [followMessage, setFollowMessage] = useState<string | null>(null);
 
-  // Discovery posts state
+  // Discovery posts and filters state
   const [posts, setPosts] = useState<SocialPost[]>(initialPosts);
   const [postsCursor, setPostsCursor] = useState<string | null>(initialPostsCursor);
   const [activePostType, setActivePostType] = useState<DiscoverStudyPostsInput["postType"]>(undefined);
+  const [selectedSubjectId, setSelectedSubjectId] = useState<string | undefined>(undefined);
+  const [selectedTopicId, setSelectedTopicId] = useState<string | undefined>(undefined);
   const [error, setError] = useState<string | null>(postsError);
   const [isLoadingMore, startLoadingMore] = useTransition();
   const [isFiltering, startFiltering] = useTransition();
+
+  // Filtered topics belonging to selected subject
+  const availableTopics = useMemo(() => {
+    if (!selectedSubjectId) return [];
+    return topics.filter((topic) => topic.subjectId === selectedSubjectId);
+  }, [topics, selectedSubjectId]);
+
+  const hasActiveFilters = Boolean(activePostType || selectedSubjectId || selectedTopicId);
 
   function handleSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -134,16 +154,28 @@ export function DiscoverClient({
       return;
     }
 
-    // Update suggestions list
     setSuggestions((current) => current.filter((s) => s.userId !== profile.userId));
     router.refresh();
   }
 
-  function handleFilterChange(type: DiscoverStudyPostsInput["postType"]) {
-    setActivePostType(type);
+  function applyFilters(
+    newPostType: DiscoverStudyPostsInput["postType"],
+    newSubjectId: string | undefined,
+    newTopicId: string | undefined,
+  ) {
+    setActivePostType(newPostType);
+    setSelectedSubjectId(newSubjectId);
+    setSelectedTopicId(newTopicId);
     setError(null);
+
     startFiltering(async () => {
-      const result = await discoverStudyPosts({ postType: type, limit: 12 });
+      const result = await discoverStudyPosts({
+        postType: newPostType,
+        subjectId: newSubjectId,
+        topicId: newTopicId,
+        limit: 12,
+      });
+
       if (!result.ok) {
         setError(result.error);
       } else {
@@ -153,12 +185,42 @@ export function DiscoverClient({
     });
   }
 
+  function handlePostTypeChange(type: DiscoverStudyPostsInput["postType"]) {
+    applyFilters(type, selectedSubjectId, selectedTopicId);
+  }
+
+  function handleSubjectChange(subjectIdStr: string) {
+    const newSubjectId = subjectIdStr || undefined;
+    let newTopicId = selectedTopicId;
+
+    // Reset topic if incompatible with newly selected subject
+    if (newTopicId) {
+      const topicBelongs = topics.some((t) => t.id === newTopicId && t.subjectId === newSubjectId);
+      if (!topicBelongs) {
+        newTopicId = undefined;
+      }
+    }
+
+    applyFilters(activePostType, newSubjectId, newTopicId);
+  }
+
+  function handleTopicChange(topicIdStr: string) {
+    const newTopicId = topicIdStr || undefined;
+    applyFilters(activePostType, selectedSubjectId, newTopicId);
+  }
+
+  function handleClearFilters() {
+    applyFilters(undefined, undefined, undefined);
+  }
+
   function handleLoadMore() {
     if (!postsCursor) return;
 
     startLoadingMore(async () => {
       const result = await discoverStudyPosts({
         postType: activePostType,
+        subjectId: selectedSubjectId,
+        topicId: selectedTopicId,
         cursor: postsCursor,
         limit: 12,
       });
@@ -338,36 +400,106 @@ export function DiscoverClient({
 
         {/* Section C: Çalışma Paylaşımlarını Keşfet */}
         <section aria-labelledby="discover-posts-heading" className="space-y-4">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-t border-[var(--app-line)] pt-6">
-            <div>
-              <h2 id="discover-posts-heading" className="flex items-center gap-2 text-base font-semibold">
-                <Sparkles className="size-4 text-[var(--section-accent)]" aria-hidden="true" />
-                Çalışma Paylaşımlarını Keşfet
-              </h2>
-              <p className="mt-0.5 text-xs text-muted-foreground">
-                Tüm adayların paylaştığı güncel çalışma kayıtları ve deneme sonuçları.
-              </p>
+          <div className="border-t border-[var(--app-line)] pt-6 space-y-4">
+            <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <h2 id="discover-posts-heading" className="flex items-center gap-2 text-base font-semibold">
+                  <Sparkles className="size-4 text-[var(--section-accent)]" aria-hidden="true" />
+                  Çalışma Paylaşımlarını Keşfet
+                </h2>
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  Tüm adayların paylaştığı güncel çalışma kayıtları ve deneme sonuçları.
+                </p>
+              </div>
+
+              {hasActiveFilters ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={handleClearFilters}
+                  disabled={isFiltering}
+                  className="h-8 gap-1.5 text-xs text-muted-foreground hover:text-foreground self-start sm:self-auto"
+                >
+                  <RotateCcw className="size-3" aria-hidden="true" />
+                  Filtreleri Temizle
+                </Button>
+              ) : null}
             </div>
 
-            {/* Post Type Filter Pills */}
-            <fieldset className="flex flex-wrap gap-1.5" aria-label="Gönderi türü filtresi">
-              {POST_TYPES.map((type) => (
-                <button
-                  key={type.label}
-                  type="button"
-                  onClick={() => handleFilterChange(type.value)}
-                  disabled={isFiltering}
-                  className={cn(
-                    "inline-flex min-h-8 items-center rounded-lg border px-3 text-xs font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50",
-                    activePostType === type.value
-                      ? "border-[color-mix(in_srgb,var(--section-accent)_42%,transparent)] bg-[color-mix(in_srgb,var(--section-accent)_14%,transparent)] text-foreground"
-                      : "border-[var(--app-soft-line)] text-muted-foreground hover:bg-[var(--app-hover)] hover:text-foreground",
-                  )}
-                >
-                  {type.label}
-                </button>
-              ))}
-            </fieldset>
+            {/* Filter Bar: Post Type + Subject + Topic */}
+            <div className="flex flex-col gap-3 rounded-xl border border-[var(--app-soft-line)] bg-[color-mix(in_srgb,var(--app-surface)_82%,transparent)] p-3 sm:p-4">
+              <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+                {/* Post Type Pills */}
+                <fieldset className="flex flex-wrap gap-1.5" aria-label="Gönderi türü filtresi">
+                  {POST_TYPES.map((type) => (
+                    <button
+                      key={type.label}
+                      type="button"
+                      onClick={() => handlePostTypeChange(type.value)}
+                      disabled={isFiltering}
+                      className={cn(
+                        "inline-flex min-h-8 items-center rounded-lg border px-2.5 text-xs font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50",
+                        activePostType === type.value
+                          ? "border-[color-mix(in_srgb,var(--section-accent)_42%,transparent)] bg-[color-mix(in_srgb,var(--section-accent)_14%,transparent)] text-foreground"
+                          : "border-[var(--app-soft-line)] text-muted-foreground hover:bg-[var(--app-hover)] hover:text-foreground",
+                      )}
+                    >
+                      {type.label}
+                    </button>
+                  ))}
+                </fieldset>
+
+                {/* Relational Subject & Topic Dropdowns */}
+                <div className="flex flex-wrap items-center gap-2">
+                  {/* Subject (Ders) Select */}
+                  <div className="flex items-center gap-1.5 min-w-36 flex-1 sm:flex-initial">
+                    <label htmlFor="subject-filter" className="sr-only">Ders</label>
+                    <div className="relative w-full">
+                      <GraduationCap className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+                      <select
+                        id="subject-filter"
+                        value={selectedSubjectId ?? ""}
+                        onChange={(e) => handleSubjectChange(e.target.value)}
+                        disabled={isFiltering || subjects.length === 0}
+                        className="h-8 w-full rounded-lg border border-[var(--app-soft-line)] bg-[var(--app-surface)] pl-8 pr-3 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                      >
+                        <option value="">Tüm Dersler</option>
+                        {subjects.map((subject) => (
+                          <option key={subject.id} value={subject.id}>
+                            {subject.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  {/* Topic (Konu) Select */}
+                  <div className="flex items-center gap-1.5 min-w-44 flex-1 sm:flex-initial">
+                    <label htmlFor="topic-filter" className="sr-only">Konu</label>
+                    <div className="relative w-full">
+                      <BookOpen className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+                      <select
+                        id="topic-filter"
+                        value={selectedTopicId ?? ""}
+                        onChange={(e) => handleTopicChange(e.target.value)}
+                        disabled={isFiltering || !selectedSubjectId || availableTopics.length === 0}
+                        className="h-8 w-full rounded-lg border border-[var(--app-soft-line)] bg-[var(--app-surface)] pl-8 pr-3 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50"
+                      >
+                        <option value="">
+                          {!selectedSubjectId ? "Önce ders seçin" : "Tüm Konular"}
+                        </option>
+                        {availableTopics.map((topic) => (
+                          <option key={topic.id} value={topic.id}>
+                            {topic.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
 
           {error ? (
@@ -381,8 +513,19 @@ export function DiscoverClient({
               <Loader2 className="size-6 animate-spin" aria-hidden="true" />
             </div>
           ) : posts.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-[var(--app-line)] p-8 text-center">
-              <p className="text-sm text-muted-foreground">Bu filtreye uygun çalışma paylaşımı bulunamadı.</p>
+            <div className="rounded-xl border border-dashed border-[var(--app-line)] p-8 text-center space-y-3">
+              <p className="text-sm text-muted-foreground">Bu filtrelere uygun çalışma paylaşımı bulunamadı.</p>
+              {hasActiveFilters ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={handleClearFilters}
+                  className="text-xs"
+                >
+                  Filtreleri Temizle
+                </Button>
+              ) : null}
             </div>
           ) : (
             <div className="space-y-4">
