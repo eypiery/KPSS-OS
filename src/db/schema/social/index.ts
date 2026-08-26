@@ -5,3 +5,4 @@ export * from "./block";
 export * from "./post";
 export * from "./like";
 export * from "./comment";
+export * from "./notification";

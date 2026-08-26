@@ -39,3 +39,17 @@ export const socialPostTypeEnum = pgEnum("social_post_type", [
 
 /** SOCIAL-S2 §9 — gönderi görünürlüğü. Hesap gizliliğiyle etkileşimi RLS politikasına gömülüdür (bkz. `post.ts`). */
 export const postVisibilityEnum = pgEnum("post_visibility", ["public", "followers", "private"]);
+
+/**
+ * SOCIAL-S5 §4 — kapalı bildirim türü kümesi. Her tür, kaynak DB mutasyonuna
+ * (follow INSERT/UPDATE, like/comment INSERT) 1:1 karşılık gelen bir
+ * trigger'dan üretilir (bkz. migration 0042) — burada spekülatif bir tür
+ * YOK. Yeni bir tür `ALTER TYPE ... ADD VALUE` ile ucuza eklenebilir.
+ */
+export const socialNotificationTypeEnum = pgEnum("social_notification_type", [
+  "follow",
+  "follow_request",
+  "follow_accepted",
+  "post_liked",
+  "post_commented",
+]);
