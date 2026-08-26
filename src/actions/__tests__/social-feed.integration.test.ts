@@ -350,6 +350,8 @@ describe("home feed — imleç doğrulama ve güvenlik", () => {
         // SOCIAL-S11A — güvenli, sunucu-türetilmiş keşif projeksiyonu (bkz. `db/schema/social/post.ts`).
         "subjectId",
         "topicId",
+        // SOCIAL-FREEZE-PATCH-01 — görüntüleyene özel bookmark durumu.
+        "viewerHasBookmarked",
       ].sort(),
     );
     expect(Object.keys(post.author).sort()).toEqual(["avatarUrl", "displayName", "userId", "username"].sort());

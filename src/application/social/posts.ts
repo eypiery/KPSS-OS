@@ -4,6 +4,7 @@ import {
   dailyMetrics,
   examSubjectResults,
   exams,
+  socialPostBookmarks,
   socialPostLikes,
   socialPosts,
   socialProfiles,
@@ -66,6 +67,12 @@ export type SocialPost = {
   likesCount: number;
   commentsCount: number;
   viewerHasLiked: boolean;
+  // SOCIAL-FREEZE-PATCH-01 — `viewerHasLiked`in AYNI deseni:
+  // `social_post_bookmarks`e karşı tek satırlık EXISTS alt sorgusu, ayrı bir
+  // sorgu/N+1 YOK. Görüntüleyene-özeldir — başka bir kullanıcının bu postu
+  // bookmark'layıp bookmark'lamadığı burada asla İFADE EDİLEMEZ (yalnızca
+  // `viewerUserId` parametreye göre hesaplanır).
+  viewerHasBookmarked: boolean;
   author: {
     userId: string;
     username: string | null;
@@ -86,6 +93,7 @@ export function toSocialPost(row: {
   likesCount: number;
   commentsCount: number;
   viewerHasLiked: boolean;
+  viewerHasBookmarked: boolean;
   authorUserId: string;
   authorUsername: string | null;
   authorDisplayName: string | null;
@@ -104,6 +112,7 @@ export function toSocialPost(row: {
     likesCount: row.likesCount,
     commentsCount: row.commentsCount,
     viewerHasLiked: row.viewerHasLiked,
+    viewerHasBookmarked: row.viewerHasBookmarked,
     author: {
       userId: row.authorUserId,
       username: row.authorUsername,
@@ -142,6 +151,14 @@ export function buildPostSelectColumns(viewerUserId: string) {
     viewerHasLiked: sql<boolean>`exists (
       select 1 from ${socialPostLikes}
       where ${socialPostLikes.postId} = ${socialPosts.id} and ${socialPostLikes.userId} = ${viewerUserId}
+    )`,
+    // SOCIAL-FREEZE-PATCH-01 §3 — `viewerHasLiked`in BİREBİR AYNI deseni:
+    // `social_post_bookmarks_post_id_user_id_pk` (composite PK, migration
+    // 0045) üzerinden O(1) index lookup, aynı SELECT'in bir parçası (§4 —
+    // hiçbir çağıranın sorgu sayısını ARTIRMAZ).
+    viewerHasBookmarked: sql<boolean>`exists (
+      select 1 from ${socialPostBookmarks}
+      where ${socialPostBookmarks.postId} = ${socialPosts.id} and ${socialPostBookmarks.userId} = ${viewerUserId}
     )`,
   } as const;
 }

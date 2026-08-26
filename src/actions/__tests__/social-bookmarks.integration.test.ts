@@ -429,10 +429,15 @@ describe("bookmark — liste okuma modeli", () => {
         // SOCIAL-S11A — güvenli, sunucu-türetilmiş keşif projeksiyonu (bkz. `db/schema/social/post.ts`).
         "subjectId",
         "topicId",
+        // SOCIAL-FREEZE-PATCH-01 — görüntüleyene özel bookmark durumu.
+        "viewerHasBookmarked",
       ].sort(),
     );
     expect(Object.keys(item.author).sort()).toEqual(["userId", "username", "displayName", "avatarUrl"].sort());
     expect(item).not.toHaveProperty("email");
     expect(item.author).not.toHaveProperty("email");
+    // §5 — kendi kaydettiklerim listesindeki HER öge, TANIM GEREĞİ, görüntüleyen
+    // tarafından bookmark'lanmıştır — ayrı bir kanıt sorgusu GEREKMEZ.
+    expect(item.viewerHasBookmarked).toBe(true);
   });
 });
