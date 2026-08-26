@@ -219,6 +219,180 @@ export async function discoverPeopleCore(
   return { items, nextCursor };
 }
 
+export type SuggestedSocialProfile = {
+  userId: string;
+  username: string;
+  displayName: string | null;
+  avatarUrl: string | null;
+  bio: string | null;
+  accountVisibility: "public" | "private";
+  mutualConnectionsCount: number;
+  followsYou: boolean;
+};
+
+export type SuggestedSocialProfilesOptions = {
+  cursor?: string;
+  limit?: number;
+};
+
+export const DEFAULT_SUGGESTIONS_LIMIT = 10;
+export const MAX_SUGGESTIONS_LIMIT = 30;
+
+function clampSuggestionsLimit(raw?: number): number {
+  if (raw === undefined || raw === null || Number.isNaN(raw)) return DEFAULT_SUGGESTIONS_LIMIT;
+  return Math.min(Math.max(1, Math.floor(raw)), MAX_SUGGESTIONS_LIMIT);
+}
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+type SuggestedCursorPayload = {
+  m: number;
+  c: string;
+  u: string;
+};
+
+function encodeSuggestedCursor(mutualCount: number, createdAt: Date, userId: string): string {
+  const payload: SuggestedCursorPayload = {
+    m: mutualCount,
+    c: createdAt.toISOString(),
+    u: userId,
+  };
+  return Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
+}
+
+function decodeSuggestedCursor(cursor: string): { mutualCount: number; createdAt: Date; userId: string } {
+  if (!cursor || cursor.length > 300) throw new DomainError("Geçersiz sayfalama imleci.");
+  try {
+    const raw = Buffer.from(cursor, "base64url").toString("utf8");
+    const parsed = JSON.parse(raw) as SuggestedCursorPayload;
+    if (
+      typeof parsed.m !== "number" ||
+      typeof parsed.c !== "string" ||
+      typeof parsed.u !== "string" ||
+      !UUID_PATTERN.test(parsed.u)
+    ) {
+      throw new DomainError("Geçersiz sayfalama imleci.");
+    }
+    const createdAt = new Date(parsed.c);
+    if (isNaN(createdAt.getTime())) throw new DomainError("Geçersiz sayfalama imleci.");
+    return { mutualCount: parsed.m, createdAt, userId: parsed.u };
+  } catch {
+    throw new DomainError("Geçersiz sayfalama imleci.");
+  }
+}
+
+type SuggestedProfileRow = {
+  user_id: string;
+  username: string;
+  display_name: string | null;
+  avatar_url: string | null;
+  bio: string | null;
+  account_visibility: "public" | "private";
+  created_at: Date;
+  mutual_count: number;
+  follows_you: boolean;
+};
+
+/**
+ * SOCIAL-S10A — Suggested Users / Social Graph Discovery ("Önerilen çalışma arkadaşları").
+ *
+ * Deterministik, ML-içermeyen, saf ilişkisel sosyal grafik önerisi.
+ *
+ * Sıralama ve Sinyaller:
+ * 1. Ortak kabul edilmiş takipler (mutual_count DESC — arayanın takip ettiği kişileri takip eden adaylar)
+ * 2. Sıfır-grafik ve eşitlik durumunda en yeni güvenli profiller (created_at DESC, user_id DESC)
+ *
+ * Dışlamalar:
+ * - Arayanın kendisi (sp.user_id <> viewerUserId)
+ * - Arayanın zaten takip ettiği kullanıcılar (accepted)
+ * - Arayanın bekleyen takip isteği gönderdiği kullanıcılar (pending)
+ * - Çift yönlü engellenmiş kullanıcılar (not social_has_block_with_current_user)
+ *
+ * Performans ve Güvenlik:
+ * - TEK SQL SORGUSU (N+1 = 0)
+ * - Yalnızca güvenli profil projeksiyonu (e-posta/rol/dahili alanlar yok)
+ * - OFFSET YOK: (mutual_count, created_at, user_id) bileşik anahtarı ile deterministik keyset sayfalama
+ */
+export async function getSuggestedSocialProfilesCore(
+  tx: RlsTx,
+  viewerUserId: string,
+  opts: SuggestedSocialProfilesOptions = {},
+): Promise<ListPage<SuggestedSocialProfile>> {
+  const limit = clampSuggestionsLimit(opts.limit);
+
+  let cursorClause = sql``;
+  if (opts.cursor) {
+    const c = decodeSuggestedCursor(opts.cursor);
+    cursorClause = sql`and (
+      candidate.mutual_count < ${c.mutualCount}
+      or (candidate.mutual_count = ${c.mutualCount} and candidate.created_at < ${c.createdAt.toISOString()}::timestamptz)
+      or (candidate.mutual_count = ${c.mutualCount} and candidate.created_at = ${c.createdAt.toISOString()}::timestamptz and candidate.user_id < ${c.userId}::uuid)
+    )`;
+  }
+
+  const rows = await tx.execute<SuggestedProfileRow>(sql`
+    with candidate as (
+      select
+        sp.user_id,
+        sp.username,
+        sp.display_name,
+        sp.avatar_url,
+        sp.bio,
+        sp.account_visibility,
+        sp.created_at,
+        (
+          select count(*)::int from social_follows mutual
+          where mutual.follower_user_id = sp.user_id
+            and mutual.status = 'accepted'
+            and mutual.following_user_id in (
+              select following_user_id from social_follows
+              where follower_user_id = ${viewerUserId}::uuid and status = 'accepted'
+            )
+        ) as mutual_count,
+        exists (
+          select 1 from social_follows f_in
+          where f_in.follower_user_id = sp.user_id
+            and f_in.following_user_id = ${viewerUserId}::uuid
+            and f_in.status = 'accepted'
+        ) as follows_you
+      from social_profiles sp
+      where sp.user_id <> ${viewerUserId}::uuid
+        and sp.username is not null
+        and not public.social_has_block_with_current_user(sp.user_id)
+        and not exists (
+          select 1 from social_follows f_out
+          where f_out.follower_user_id = ${viewerUserId}::uuid and f_out.following_user_id = sp.user_id
+        )
+    )
+    select user_id, username, display_name, avatar_url, bio, account_visibility, created_at, mutual_count, follows_you
+    from candidate
+    where true ${cursorClause}
+    order by mutual_count desc, created_at desc, user_id desc
+    limit ${limit + 1}
+  `);
+
+  const hasMore = rows.length > limit;
+  const sliced = hasMore ? rows.slice(0, limit) : rows;
+  const items: SuggestedSocialProfile[] = sliced.map((row) => ({
+    userId: row.user_id,
+    username: row.username,
+    displayName: row.display_name,
+    avatarUrl: row.avatar_url,
+    bio: row.bio,
+    accountVisibility: row.account_visibility,
+    mutualConnectionsCount: row.mutual_count,
+    followsYou: Boolean(row.follows_you),
+  }));
+
+  const lastRow = sliced[sliced.length - 1];
+  const nextCursor =
+    hasMore && lastRow
+      ? encodeSuggestedCursor(lastRow.mutual_count, new Date(lastRow.created_at), lastRow.user_id)
+      : null;
+
+  return { items, nextCursor };
+}
+
 export type DiscoverStudyPostsFilters = {
   postType?: PostType;
   authorUserId?: string;

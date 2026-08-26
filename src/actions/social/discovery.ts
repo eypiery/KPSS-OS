@@ -8,16 +8,26 @@ import { MAX_SEARCH_QUERY_LENGTH, MIN_SEARCH_QUERY_LENGTH } from "@/application/
 import {
   discoverPeopleCore,
   discoverStudyPostsCore,
+  getSuggestedSocialProfilesCore,
   searchSocialProfilesCore,
+  MAX_SUGGESTIONS_LIMIT,
   type DiscoverStudyPostsFilters,
   type DiscoveryItem,
   type SearchResultItem,
+  type SuggestedSocialProfile,
+  type SuggestedSocialProfilesOptions,
 } from "@/application/social/discovery";
 import type { ListPage } from "@/application/social/pagination";
 import type { SocialPost } from "@/application/social/posts";
 import type { ActionResult } from "@/actions/study-sessions";
 
-export type { DiscoverStudyPostsFilters, DiscoveryItem, SearchResultItem };
+export type {
+  DiscoverStudyPostsFilters,
+  DiscoveryItem,
+  SearchResultItem,
+  SuggestedSocialProfile,
+  SuggestedSocialProfilesOptions,
+};
 
 async function getAuthenticatedUserId(): Promise<string> {
   const user = await getAuthenticatedUser();
@@ -93,3 +103,30 @@ export async function discoverStudyPosts(
     return { ok: false, error: toSafeError(err, "İçerik keşfi alınamadı.", "discoverStudyPosts") };
   }
 }
+
+const suggestedProfilesSchema = z.object({
+  cursor: z.string().min(1).optional(),
+  limit: z.number().int().min(1).max(MAX_SUGGESTIONS_LIMIT, `Limit en fazla ${MAX_SUGGESTIONS_LIMIT} olabilir.`).optional(),
+});
+export type SuggestedSocialProfilesInput = z.infer<typeof suggestedProfilesSchema>;
+
+/** SOCIAL-S10A — replica-capable saf okuma. Önerilen çalışma arkadaşları ("Who to Follow"). */
+export async function getSuggestedSocialProfiles(
+  opts: SuggestedSocialProfilesInput = {},
+): Promise<ActionResult<ListPage<SuggestedSocialProfile>>> {
+  const parsedOpts = suggestedProfilesSchema.safeParse(opts);
+  if (!parsedOpts.success) {
+    return { ok: false, error: parsedOpts.error.issues[0]?.message ?? "Geçersiz sayfalama." };
+  }
+
+  try {
+    const userId = await getAuthenticatedUserId();
+    const page = await withRlsReadDb(userId, (tx) =>
+      getSuggestedSocialProfilesCore(tx, userId, parsedOpts.data),
+    );
+    return { ok: true, data: page };
+  } catch (err) {
+    return { ok: false, error: toSafeError(err, "Önerilen kullanıcılar alınamadı.", "getSuggestedSocialProfiles") };
+  }
+}
+
