@@ -302,6 +302,13 @@
       "when": 1787751568573,
       "tag": "0042_social_notifications",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1787762768490,
+      "tag": "0043_domain_outbox",
+      "breakpoints": true
     }
   ]
 }

@@ -69,3 +69,23 @@ export const insightStatusEnum = pgEnum("insight_status", [
   "cozuldu",
   "arsiv",
 ]);
+
+/**
+ * DB-SCALE-B §3 — transactional outbox olay türleri. Sosyal + öğrenme
+ * alanlarını kapsadığından `social/enums.ts`e DEĞİL buraya (genel) konur.
+ * Kapalı küme, yeni tür `ALTER TYPE ... ADD VALUE` ile ucuza eklenir
+ * (`social_notification_type`in AYNI gerekçesi, bkz. `social/enums.ts`).
+ * BİLEREK az sayıda, temsili olay — §3 "do not add dozens of speculative
+ * events"; her biri gerçek bir kaynak tablonun trigger'ından doğar (bkz.
+ * migration 0043).
+ */
+export const domainOutboxEventTypeEnum = pgEnum("domain_outbox_event_type", [
+  "social.post.created",
+  "social.post.deleted",
+  "social.like.created",
+  "social.like.deleted",
+  "social.comment.created",
+  "social.comment.deleted",
+  "social.follow.changed",
+  "study.session.completed",
+]);

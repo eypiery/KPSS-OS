@@ -19,3 +19,4 @@ export * from "./daily-metrics";
 export * from "./workbook-cards";
 export * from "./knowledge-engine";
 export * from "./social";
+export * from "./outbox";
