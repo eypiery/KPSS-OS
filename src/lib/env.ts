@@ -17,6 +17,12 @@ const envSchema = z.object({
   // Postgres — Drizzle (Supabase pooled connection)
   DATABASE_URL: z.string().url(),
 
+  // DB-SCALE-A — okuma-yolu (gelecekteki read replica) bağlantı dizesi.
+  // OPSİYONEL: tanımlı değilse okuma yolu DATABASE_URL'e güvenle düşer
+  // (bkz. `db/pg-client.ts`, `db/resolve-read-url.ts`). Bugün gerçek bir
+  // replica YOK — bu yalnızca mimari sınırı hazırlar.
+  DATABASE_READ_URL: z.string().url().optional(),
+
   // Cron güvenliği (Bölüm 21.1: CRON_SECRET header doğrulaması olmadan çalışmaz)
   CRON_SECRET: z.string().min(16),
 

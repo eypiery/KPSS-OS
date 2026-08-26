@@ -2,7 +2,7 @@
 
 import { z } from "zod";
 import { getAuthenticatedUser } from "@/lib/supabase/server";
-import { withRlsDb } from "@/db/rls-client";
+import { withRlsReadDb } from "@/db/rls-client";
 import { toSafeError } from "@/application/safe-error";
 import { getHomeFeedCore, type FeedPage } from "@/application/social/feed";
 import type { ActionResult } from "@/actions/study-sessions";
@@ -22,10 +22,14 @@ const pageOptionsSchema = z.object({
 export type PageOptionsInput = z.infer<typeof pageOptionsSchema>;
 
 /**
- * §16 — RLS bypass EDİLMEZ: kimlik çerezden çözülür, gerçek `withRlsDb`
+ * §16 — RLS bypass EDİLMEZ: kimlik çerezden çözülür, gerçek `withRlsReadDb`
  * (authenticated + auth.uid()) bağlamında okunur. `actingAs` YOK — hedef
  * kullanıcı parametre olarak bile alınmaz, "ev akışı" her zaman ARAYANIN
  * kendisidir.
+ *
+ * DB-SCALE-A — saf okuma, mutasyon YOK: replica-capable okuma yolu
+ * (`withRlsReadDb`) kullanır. Kendi yazımını hemen görmesi gereken bir
+ * "read-after-write" akışı DEĞİL.
  */
 export async function getHomeFeed(opts: PageOptionsInput = {}): Promise<ActionResult<FeedPage>> {
   const parsedOpts = pageOptionsSchema.safeParse(opts);
@@ -33,7 +37,7 @@ export async function getHomeFeed(opts: PageOptionsInput = {}): Promise<ActionRe
 
   try {
     const userId = await getAuthenticatedUserId();
-    const page = await withRlsDb(userId, (tx) => getHomeFeedCore(tx, userId, parsedOpts.data));
+    const page = await withRlsReadDb(userId, (tx) => getHomeFeedCore(tx, userId, parsedOpts.data));
     return { ok: true, data: page };
   } catch (err) {
     return { ok: false, error: toSafeError(err, "Akış alınamadı.", "getHomeFeed") };

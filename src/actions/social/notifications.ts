@@ -2,7 +2,7 @@
 
 import { z } from "zod";
 import { getAuthenticatedUser } from "@/lib/supabase/server";
-import { withRlsDb } from "@/db/rls-client";
+import { withRlsDb, withRlsReadDb } from "@/db/rls-client";
 import { toSafeError } from "@/application/safe-error";
 import {
   getNotificationsCore,
@@ -30,24 +30,28 @@ const pageOptionsSchema = z.object({
 });
 export type PageOptionsInput = z.infer<typeof pageOptionsSchema>;
 
-/** §18 — hedef kullanıcı parametresi BİLEREK yok, her zaman oturumun kendisi. */
+/**
+ * §18 — hedef kullanıcı parametresi BİLEREK yok, her zaman oturumun kendisi.
+ * DB-SCALE-A — saf okuma, replica-capable yol.
+ */
 export async function getNotifications(opts: PageOptionsInput = {}): Promise<ActionResult<NotificationPage>> {
   const parsedOpts = pageOptionsSchema.safeParse(opts);
   if (!parsedOpts.success) return { ok: false, error: parsedOpts.error.issues[0]?.message ?? "Geçersiz sayfalama." };
 
   try {
     const userId = await getAuthenticatedUserId();
-    const page = await withRlsDb(userId, (tx) => getNotificationsCore(tx, userId, parsedOpts.data));
+    const page = await withRlsReadDb(userId, (tx) => getNotificationsCore(tx, userId, parsedOpts.data));
     return { ok: true, data: page };
   } catch (err) {
     return { ok: false, error: toSafeError(err, "Bildirimler alınamadı.", "getNotifications") };
   }
 }
 
+/** DB-SCALE-A — saf okuma, replica-capable yol. */
 export async function getUnreadNotificationCount(): Promise<ActionResult<number>> {
   try {
     const userId = await getAuthenticatedUserId();
-    const count = await withRlsDb(userId, (tx) => getUnreadNotificationCountCore(tx, userId));
+    const count = await withRlsReadDb(userId, (tx) => getUnreadNotificationCountCore(tx, userId));
     return { ok: true, data: count };
   } catch (err) {
     return { ok: false, error: toSafeError(err, "Okunmamış sayısı alınamadı.", "getUnreadNotificationCount") };

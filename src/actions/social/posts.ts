@@ -3,7 +3,7 @@
 import { z } from "zod";
 import { getAuthenticatedUser } from "@/lib/supabase/server";
 import { db } from "@/db/client";
-import { withRlsDb } from "@/db/rls-client";
+import { withRlsDb, withRlsReadDb } from "@/db/rls-client";
 import { toSafeError } from "@/application/safe-error";
 import {
   createManualPostCore,
@@ -138,6 +138,7 @@ export async function deletePost(postId: string): Promise<ActionResult<null>> {
   }
 }
 
+/** DB-SCALE-A — saf okuma, replica-capable yol. */
 export async function getUserPosts(targetUserId: string, opts: z.infer<typeof pageOptionsSchema> = {}): Promise<ActionResult<PostPage>> {
   const parsedTarget = idSchema.safeParse(targetUserId);
   const parsedOpts = pageOptionsSchema.safeParse(opts);
@@ -146,7 +147,7 @@ export async function getUserPosts(targetUserId: string, opts: z.infer<typeof pa
 
   try {
     const userId = await getAuthenticatedUserId();
-    const page = await withRlsDb(userId, (tx) => getUserPostsCore(tx, userId, parsedTarget.data, parsedOpts.data));
+    const page = await withRlsReadDb(userId, (tx) => getUserPostsCore(tx, userId, parsedTarget.data, parsedOpts.data));
     return { ok: true, data: page };
   } catch (err) {
     return { ok: false, error: toSafeError(err, "Gönderiler alınamadı.", "getUserPosts") };

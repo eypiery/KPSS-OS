@@ -1,7 +1,7 @@
 import "server-only";
 import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
-import { pgClient } from "./pg-client";
+import { pgClient, pgReadClient } from "./pg-client";
 import * as schema from "./schema";
 
 /**
@@ -50,6 +50,44 @@ export async function withRlsDb<T>(
 
     await tx.execute(sql`select set_config('request.jwt.claims', ${claims}, true)`);
     await tx.execute(sql`set local role authenticated`);
+
+    return callback(tx);
+  });
+}
+
+/**
+ * DB-SCALE-A — `withRlsDb`'nin okuma-yolu (replica-capable) eşleniği.
+ * `pgReadClient` (`DATABASE_READ_URL` yoksa `pgClient` İLE AYNI havuz —
+ * bkz. `pg-client.ts`) üzerinde AYNI RLS bağlamını (`request.jwt.claims` +
+ * `role authenticated`) kurar — RLS zayıflatılmaz, yalnızca bağlantı havuzu
+ * değişebilir.
+ *
+ * Ayrıca transaction'ı Postgres seviyesinde GERÇEKTEN salt-okunur yapar
+ * (`set local transaction_read_only`, §5) — `DATABASE_READ_URL` bugün
+ * yazılabilir TEST primary'sine işaret etse BİLE, bu yoldan kazara bir
+ * INSERT/UPDATE/DELETE RLS politikasına varmadan, Postgres'in transaction-
+ * mode kontrolünde başarısız olur (TypeScript isimlendirmesine güvenen bir
+ * kural DEĞİL, veritabanı seviyesinde yapısal bir garanti).
+ *
+ * Callback imzası `withRlsDb` ile AYNI `RlsTx` tipini paylaşır — `application/
+ * social/*`teki Core fonksiyonları (`getHomeFeedCore` vb.) hangi yoldan
+ * çağrıldığını bilmez/umursamaz, DEĞİŞİKLİK gerektirmez.
+ */
+const readDb = drizzle(pgReadClient, { schema });
+
+export async function withRlsReadDb<T>(
+  authenticatedUserId: string,
+  callback: (tx: RlsTx) => Promise<T>,
+): Promise<T> {
+  return readDb.transaction(async (tx) => {
+    const claims = JSON.stringify({
+      sub: authenticatedUserId,
+      role: "authenticated",
+    });
+
+    await tx.execute(sql`select set_config('request.jwt.claims', ${claims}, true)`);
+    await tx.execute(sql`set local role authenticated`);
+    await tx.execute(sql`set local transaction_read_only = on`);
 
     return callback(tx);
   });

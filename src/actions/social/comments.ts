@@ -2,7 +2,7 @@
 
 import { z } from "zod";
 import { getAuthenticatedUser } from "@/lib/supabase/server";
-import { withRlsDb } from "@/db/rls-client";
+import { withRlsDb, withRlsReadDb } from "@/db/rls-client";
 import { toSafeError } from "@/application/safe-error";
 import {
   createCommentCore,
@@ -57,6 +57,7 @@ export async function deleteComment(commentId: string): Promise<ActionResult<nul
   }
 }
 
+/** DB-SCALE-A — saf okuma, replica-capable yol. */
 export async function getPostComments(postId: string, opts: PageOptionsInput = {}): Promise<ActionResult<CommentPage>> {
   const parsedId = idSchema.safeParse(postId);
   const parsedOpts = pageOptionsSchema.safeParse(opts);
@@ -65,7 +66,7 @@ export async function getPostComments(postId: string, opts: PageOptionsInput = {
 
   try {
     const userId = await getAuthenticatedUserId();
-    const page = await withRlsDb(userId, (tx) => getPostCommentsCore(tx, parsedId.data, parsedOpts.data));
+    const page = await withRlsReadDb(userId, (tx) => getPostCommentsCore(tx, parsedId.data, parsedOpts.data));
     return { ok: true, data: page };
   } catch (err) {
     return { ok: false, error: toSafeError(err, "Yorumlar alınamadı.", "getPostComments") };
