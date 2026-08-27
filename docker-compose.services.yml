@@ -41,5 +41,23 @@ services:
       retries: 3
     restart: unless-stopped
 
+  ai-api:
+    build:
+      context: .
+      dockerfile: services/ai-api/Dockerfile
+    container_name: kpss-ai-api
+    ports:
+      - "3002:3002"
+    environment:
+      - NODE_ENV=development
+      - AI_API_PORT=3002
+      - AI_API_ENV=development
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:3002/health/live"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+    restart: unless-stopped
+
 volumes:
   game-db-data:
