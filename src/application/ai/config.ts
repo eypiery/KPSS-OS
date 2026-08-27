@@ -34,8 +34,17 @@ export const AI_RATE_LIMIT_PER_HOUR = 30;
  * pencereye izin verir. Veritabanındaki geçmiş asla silinmez/kısaltılmaz —
  * yalnızca MODELE gönderilen pencere boyutu değişir. Sınırsız geçmiş YOK,
  * OFFSET sayfalama değişikliği YOK.
+ *
+ * AI-COACH-TTFT-A — FAST 6→4'e düşürüldü: rutin "bugün ne çalışayım?" tarzı
+ * sorular ve bunların doğal takip soruları ("peki önce hangisinden
+ * başlayayım?") pratikte yalnızca EN SON asistan-kullanıcı alışverişine
+ * ihtiyaç duyar — 4 mesaj (2 tur) bunu rahatça karşılar. Güncel kullanıcı
+ * mesajı bu sınırdan BAĞIMSIZ olarak HER ZAMAN gönderilir (bkz. `coach.ts`
+ * — geçmiş sorgusu mesaj KAYDINDAN SONRA çalışır, bu yüzden mevcut mesaj
+ * döndürülen `historyLimit` satırın SONUNCUSUDUR, asla düşmez). Bkz.
+ * `coach-history-budget.test.ts` — takip senaryosu doğrulaması.
  */
-export const AI_COACH_FAST_HISTORY_MESSAGE_LIMIT = 6;
+export const AI_COACH_FAST_HISTORY_MESSAGE_LIMIT = 4;
 export const AI_COACH_DEEP_HISTORY_MESSAGE_LIMIT = 12;
 /** @deprecated Rota-bazlı sınırlar için `AI_COACH_FAST_HISTORY_MESSAGE_LIMIT`/`AI_COACH_DEEP_HISTORY_MESSAGE_LIMIT` kullanın. Geriye dönük uyumluluk için korunur. */
 export const AI_COACH_HISTORY_MESSAGE_LIMIT = 10;

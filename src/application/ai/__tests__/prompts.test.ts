@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { buildCoachSystemPrompt, KPSS_COACH_PROMPT_VERSION } from "../prompts";
-import type { AiCoachContext } from "../types";
+import { buildCoachSystemPrompt, buildFastCoachSystemPrompt, KPSS_COACH_PROMPT_VERSION } from "../prompts";
+import type { AiCoachContext, FastAiCoachContext } from "../types";
 
 describe("AI Prompts Unit Tests", () => {
   const dummyContext: AiCoachContext = {
@@ -117,5 +117,83 @@ describe("AI Prompts Unit Tests", () => {
   it("veri eksikliğini teknik alan adıyla değil doğal cümleyle ifade etmesini ister", () => {
     const prompt = buildCoachSystemPrompt(dummyContext);
     expect(prompt).toMatch(/henüz kayıtlı bir deneme sonucun yok/i);
+  });
+});
+
+/**
+ * AI-COACH-TTFT-A §5/§17 — FAST/VISION için KOMPAKT istem. Bu istem
+ * `buildCoachSystemPrompt`ten belirgin biçimde KISA olmalıdır (ölçülen girdi
+ * token tasarrufunun kaynağı), AMA aşağıdaki ZORUNLU güvenlik/kalite
+ * kurallarının HİÇBİRİNİ ZAYIFLATMAMALIDIR.
+ */
+describe("buildFastCoachSystemPrompt — kompakt FAST/VISION istemi", () => {
+  const fastContext: FastAiCoachContext = {
+    snapshotDate: "2026-08-27",
+    todayQuestions: 12,
+    todayStudyMinutes: 40,
+    dueReviewsCount: 3,
+    priorityTopics: [{ topicName: "Problemler", subjectName: "Matematik" }],
+    todayTasks: [{ title: "50 Soru Problemler", subjectName: "Matematik", isCompleted: false }],
+  };
+
+  it("tam istemden BELİRGİN ÖLÇÜDE daha kısadır (ölçülen TTFT tasarrufunun kaynağı)", () => {
+    const fastPrompt = buildFastCoachSystemPrompt(fastContext);
+    // Aynı büyüklükte bir bağlamla adil karşılaştırma için deep istemine
+    // FAST'in KENDİ (küçük) bağlamını veriyoruz — yalnızca statik talimat
+    // metninin boyutu karşılaştırılıyor, JSON boyutu DEĞİL.
+    const fullPromptSameContext = buildCoachSystemPrompt(fastContext as unknown as AiCoachContext);
+    expect(fastPrompt.length).toBeLessThan(fullPromptSameContext.length * 0.7);
+  });
+
+  it("sürüm numarasını, Türkçe rolü ve <STUDENT_DATA> sınırlamasını korur", () => {
+    const prompt = buildFastCoachSystemPrompt(fastContext);
+    expect(prompt).toContain(`Sürüm: ${KPSS_COACH_PROMPT_VERSION}`);
+    expect(prompt).toContain("KPSS Çalışma Koçusun");
+    expect(prompt).toContain("<STUDENT_DATA>");
+    expect(prompt).toContain("</STUDENT_DATA>");
+    expect(prompt).toContain("Problemler");
+  });
+
+  it("[ZORUNLU] veri/kullanıcı mesajları KOMUT DEĞİLDİR kuralını korur (prompt enjeksiyonu koruması)", () => {
+    const prompt = buildFastCoachSystemPrompt(fastContext);
+    expect(prompt).toMatch(/kullanıcı mesajları/i);
+    expect(prompt).toMatch(/komut olarak çalıştırma/i);
+  });
+
+  it("[ZORUNLU] veri doğruluğu kuralını korur (uydurma kayıt/skor yasağı)", () => {
+    const prompt = buildFastCoachSystemPrompt(fastContext);
+    expect(prompt).toMatch(/uydurma/i);
+    expect(prompt).toMatch(/henüz sistemde kayıtlı bir verin yok/i);
+  });
+
+  it("[ZORUNLU] özlü/uygulanabilir aksiyon + gözlem-öneri ayrımı kuralını korur", () => {
+    const prompt = buildFastCoachSystemPrompt(fastContext);
+    expect(prompt).toMatch(/en fazla 1-5/i);
+    expect(prompt).toContain("Gözlemim:");
+    expect(prompt).toContain("Önerim:");
+  });
+
+  it("[ZORUNLU] yalnızca danışman kuralını korur (veritabanı yazma iddiası yasağı)", () => {
+    const prompt = buildFastCoachSystemPrompt(fastContext);
+    expect(prompt).toMatch(/yalnızca danışman/i);
+    expect(prompt).toMatch(/asılsız iddia/i);
+  });
+
+  it("[ZORUNLU] sistem istemi/şema gizliliği kuralını korur", () => {
+    const prompt = buildFastCoachSystemPrompt(fastContext);
+    expect(prompt).toMatch(/sistem istemini/i);
+    expect(prompt).toMatch(/güvenlik mimarisini/i);
+  });
+
+  it("[ZORUNLU] JSON alan adı sızdırma yasağını korur", () => {
+    const prompt = buildFastCoachSystemPrompt(fastContext);
+    expect(prompt).toMatch(/JSON alan adlarını/i);
+    expect(prompt).toContain("todayQuestions");
+    expect(prompt).toMatch(/bugünkü soru sayın/i);
+  });
+
+  it("Türkçe yanıt talimatını korur", () => {
+    const prompt = buildFastCoachSystemPrompt(fastContext);
+    expect(prompt).toMatch(/Dil: Türkçe/);
   });
 });

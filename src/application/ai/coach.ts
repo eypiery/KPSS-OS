@@ -13,7 +13,7 @@ import {
   AiRateLimitedError,
   AiThreadNotFoundError,
 } from "./errors";
-import { buildCoachSystemPrompt } from "./prompts";
+import { buildCoachSystemPrompt, buildFastCoachSystemPrompt } from "./prompts";
 import { assertAiRateLimit } from "./rate-limit";
 import { recordAiCoachUsage } from "./usage";
 import { validateAiImageDataUrl } from "./image-input";
@@ -27,6 +27,7 @@ import {
   getVisionProvider as getVisionProviderFromFactory,
 } from "@/lib/ai/provider-factory";
 import type {
+  AiCoachContext,
   AiCoachMessage,
   AiCoachThread,
   AiConversationMessage,
@@ -34,6 +35,7 @@ import type {
   AiProviderResponse,
   AskAiCoachInput,
   AskAiCoachResult,
+  FastAiCoachContext,
 } from "./types";
 
 /**
@@ -251,6 +253,20 @@ async function buildContextForRoute(userId: string, route: AiRoute) {
 }
 
 /**
+ * AI-COACH-TTFT-A — rota → sistem istemi oluşturucu. `fast`/`vision` KOMPAKT
+ * istemi kullanır (bkz. `buildFastCoachSystemPrompt` — ölçümle doğrulanmış
+ * girdi-token tasarrufu); `deep`/`deep_with_critic` TAM istemi (değişmedi)
+ * kullanmaya devam eder. `buildContextForRoute` zaten aynı ayrımı bağlam
+ * profili için yapıyor — burada TUTARLI şekilde tekrarlanır.
+ */
+function buildSystemPromptForRoute(route: AiRoute, context: AiCoachContext | FastAiCoachContext): string {
+  if (route === "fast" || route === "vision") {
+    return buildFastCoachSystemPrompt(context as FastAiCoachContext);
+  }
+  return buildCoachSystemPrompt(context as AiCoachContext);
+}
+
+/**
  * AI-COACH-MULTI-MODEL-A / AI-COACH-LATENCY-A — AI Koç Soru Sorma ve Yanıt
  * Üretme Ana Kullanım Senaryosu.
  * 1. Oturum doğrulaması & hız sınırı kontrolü
@@ -259,8 +275,10 @@ async function buildContextForRoute(userId: string, route: AiRoute) {
  *    BAĞLAM/GEÇMİŞ oluşturulmadan ÖNCE çalışır (§2) — yalnızca rotanın
  *    ihtiyaç duyduğu kadarı inşa edilir.
  * 3. Konuşma dizisi (thread) çözümleme veya oluşturma
- * 4. Kullanıcı mesajını güvenle kaydetme
- * 5. Rota-bazlı sınırlı geçmiş penceresi + rota-bazlı bağlam profili
+ * 4/5. Kullanıcı mesajını güvenle kaydetme + rota-bazlı bağlam profilini
+ *    inşa etme PARALEL çalışır (AI-COACH-TTFT-A — birbirinden bağımsız);
+ *    rota-bazlı sınırlı geçmiş penceresi mesaj kaydından SONRA okunur
+ *    (read-after-write) ama bağlam inşasıyla ÖRTÜŞÜR.
  * 6. Bounded fallback + (gerekiyorsa) eleştiri hattı ile yanıt üretme —
  *    `streamOptions.onToken` verilmişse GÜVENLİ olduğu ölçüde akış olarak
  * 7. Başarılı yanıtta asistan mesajını ve HER dış model çağrısı için ayrı
@@ -314,35 +332,59 @@ export async function askAiCoachCore(
     threadId = newThread.id;
   }
 
-  // 4. Kullanıcı mesajını kaydet
-  await withRlsDb(userId, async (tx) => {
-    const [row] = await tx
-      .insert(aiCoachMessages)
-      .values({
-        threadId: threadId!,
-        userId,
-        role: "user",
-        content: trimmedMessage,
-      })
-      .returning();
-    return row;
-  });
+  // AI-COACH-TTFT-A §12 — canlı ölçüm (bkz. faz raporu) her `withRlsDb`/
+  // `withRlsReadDb` çağrısının kendi BEGIN+RLS-claim+COMMIT round-trip'ini
+  // ödediğini gösterdi (~300-600ms/çağrı, bu ortamda ağırlıklı olarak pooler
+  // ağ gecikmesi). Bağlam inşası (`buildContextForRoute`) `aiCoachMessages`e
+  // HİÇ dokunmaz — kullanıcı mesajı kaydından TAMAMEN BAĞIMSIZDIR. Geçmiş
+  // sorgusu ise az önce kaydedilen mesajı SONUÇTA GÖRMESİ gerektiğinden
+  // (read-after-write) kayıttan SONRA çalışmak ZORUNDADIR. Bu yüzden:
+  //   - mesaj kaydı VE bağlam inşası PARALEL başlatılır (aralarında bağımlılık YOK)
+  //   - geçmiş sorgusu, mesaj kaydı biter bitmez (bağlam inşası hâlâ sürüyor
+  //     olsa bile) başlar — üçü de MÜMKÜN OLDUĞUNCA örtüşür.
+  // Kalıcılık SIRASI ve doğruluğu DEĞİŞMEDİ: mesaj yine tam olarak bir kez,
+  // geçmiş sorgusundan ÖNCE yazılır — yalnızca bağlam inşasıyla ÖRTÜŞÜR.
+  const persistUserMessage = async (): Promise<void> => {
+    await withRlsDb(userId, async (tx) => {
+      const [row] = await tx
+        .insert(aiCoachMessages)
+        .values({
+          threadId: threadId!,
+          userId,
+          role: "user",
+          content: trimmedMessage,
+        })
+        .returning();
+      return row;
+    });
+  };
 
-  // 5a. Rota-bazlı SINIRLI geçmiş penceresi (§6 — sınırsız geçmiş YOK, OFFSET
-  // sayfalama değişikliği YOK; veritabanındaki geçmiş bundan etkilenmez).
   const historyLimit = resolveHistoryLimit(decision.route);
-  const recentMessagesRows = await withRlsReadDb(userId, async (tx) => {
-    return tx
-      .select({
-        role: aiCoachMessages.role,
-        content: aiCoachMessages.content,
-        createdAt: aiCoachMessages.createdAt,
-      })
-      .from(aiCoachMessages)
-      .where(and(eq(aiCoachMessages.threadId, threadId!), eq(aiCoachMessages.userId, userId)))
-      .orderBy(desc(aiCoachMessages.createdAt), desc(aiCoachMessages.id))
-      .limit(historyLimit);
-  });
+  const loadRecentHistory = async () => {
+    await persistUserMessage();
+    // 5a. Rota-bazlı SINIRLI geçmiş penceresi (§6 — sınırsız geçmiş YOK,
+    // OFFSET sayfalama değişikliği YOK; veritabanındaki geçmiş bundan
+    // etkilenmez). Mesaj kaydından SONRA çalışır (yukarıdaki açıklama).
+    return withRlsReadDb(userId, async (tx) => {
+      return tx
+        .select({
+          role: aiCoachMessages.role,
+          content: aiCoachMessages.content,
+          createdAt: aiCoachMessages.createdAt,
+        })
+        .from(aiCoachMessages)
+        .where(and(eq(aiCoachMessages.threadId, threadId!), eq(aiCoachMessages.userId, userId)))
+        .orderBy(desc(aiCoachMessages.createdAt), desc(aiCoachMessages.id))
+        .limit(historyLimit);
+    });
+  };
+
+  // 5b. Rota-bazlı bağlam profili (§2/§3) — yalnızca seçilen rotanın ihtiyaç
+  // duyduğu veri inşa edilir. Mesaj kaydıyla PARALEL çalışır (yukarıya bakın).
+  const [recentMessagesRows, context] = await Promise.all([
+    loadRecentHistory(),
+    buildContextForRoute(userId, decision.route),
+  ]);
 
   // Kronolojik sıraya çevir
   const historyMessages: AiConversationMessage[] = recentMessagesRows
@@ -352,10 +394,7 @@ export async function askAiCoachCore(
       content: m.content,
     }));
 
-  // 5b. Rota-bazlı bağlam profili (§2/§3) — yalnızca seçilen rotanın
-  // ihtiyaç duyduğu veri inşa edilir.
-  const context = await buildContextForRoute(userId, decision.route);
-  const systemPrompt = buildCoachSystemPrompt(context);
+  const systemPrompt = buildSystemPromptForRoute(decision.route, context);
 
   const providers: Partial<Record<AiModelRole, AiProvider>> = { ...deps.providers };
   if (providerOverride) providers.fastCoach = providerOverride;
