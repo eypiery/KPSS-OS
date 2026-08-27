@@ -1,0 +1,22 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "outDir": "./dist",
+    "declaration": true,
+    "strict": true,
+    "skipLibCheck": true,
+    "esModuleInterop": true,
+    "paths": {
+      "@kpss/contracts": ["../../packages/contracts/src/index.ts"],
+      "@kpss/contracts/*": ["../../packages/contracts/src/*"],
+      "@kpss/service-core": ["../../packages/service-core/src/index.ts"],
+      "@kpss/service-core/*": ["../../packages/service-core/src/*"],
+      "@kpss/study-content": ["../../packages/study-content/src/index.ts"],
+      "@kpss/study-content/*": ["../../packages/study-content/src/*"]
+    }
+  },
+  "include": ["src/**/*"],
+  "exclude": ["src/**/__tests__"]
+}

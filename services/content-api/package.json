@@ -1,0 +1,17 @@
+{
+  "name": "@kpss/content-api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "build": "tsc",
+    "start": "node dist/index.js"
+  },
+  "dependencies": {
+    "@kpss/contracts": "*",
+    "@kpss/service-core": "*",
+    "@kpss/study-content": "*"
+  }
+}

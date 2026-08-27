@@ -10,6 +10,8 @@ export interface GameApiConfig {
   databaseUrl?: string;
   supabaseUrl?: string;
   supabaseAnonKey?: string;
+  contentApiBaseUrl?: string;
+  contentApiServiceSecret?: string;
 }
 
 export function loadConfig(): GameApiConfig {
@@ -32,5 +34,7 @@ export function loadConfig(): GameApiConfig {
     databaseUrl,
     supabaseUrl: process.env.SUPABASE_URL ?? process.env.NEXT_PUBLIC_SUPABASE_URL,
     supabaseAnonKey: process.env.SUPABASE_ANON_KEY ?? process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+    contentApiBaseUrl: process.env.CONTENT_API_BASE_URL,
+    contentApiServiceSecret: process.env.CONTENT_SERVICE_SECRET,
   };
 }

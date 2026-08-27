@@ -97,6 +97,22 @@ services:
       interval: 10s
       timeout: 3s
       retries: 3
+  content-api:
+    build:
+      context: .
+      dockerfile: services/content-api/Dockerfile
+    container_name: kpss-content-api
+    ports:
+      - "3004:3004"
+    environment:
+      - NODE_ENV=development
+      - CONTENT_API_PORT=3004
+      - CONTENT_API_ENV=development
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:3004/health/live"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
     restart: unless-stopped
 
 volumes:

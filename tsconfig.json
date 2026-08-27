@@ -23,7 +23,9 @@
       "@kpss/contracts": ["./packages/contracts/src/index.ts"],
       "@kpss/contracts/*": ["./packages/contracts/src/*"],
       "@kpss/service-core": ["./packages/service-core/src/index.ts"],
-      "@kpss/service-core/*": ["./packages/service-core/src/*"]
+      "@kpss/service-core/*": ["./packages/service-core/src/*"],
+      "@kpss/study-content": ["./packages/study-content/src/index.ts"],
+      "@kpss/study-content/*": ["./packages/study-content/src/*"]
     }
   },
   "include": ["next-env.d.ts", "**/*.ts", "**/*.tsx", ".next/types/**/*.ts"],

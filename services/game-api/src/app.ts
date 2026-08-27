@@ -23,6 +23,7 @@ import {
   type GameResultRepository,
 } from "./domain/repository.js";
 import { MockQuestionProvider, type QuestionProvider } from "./domain/question-provider.js";
+import { ContentQuestionProvider } from "./adapters/content-question-provider.js";
 import { SAMPLE_GAME_QUESTIONS } from "./domain/mock-data.js";
 import { createGameDbClient, checkGameDbHealth } from "./db/client.js";
 import {
@@ -122,7 +123,13 @@ export function createGameApp(options?: GameAppOptions | Partial<GameApiConfig>)
   }
 
   const questionProvider =
-    customQuestionProvider ?? new MockQuestionProvider(SAMPLE_GAME_QUESTIONS);
+    customQuestionProvider ??
+    (config.contentApiBaseUrl
+      ? new ContentQuestionProvider({
+          baseUrl: config.contentApiBaseUrl,
+          serviceSecret: config.contentApiServiceSecret,
+        })
+      : new MockQuestionProvider(SAMPLE_GAME_QUESTIONS));
 
   const sessionRepo =
     customSessionRepo ??

@@ -217,4 +217,60 @@ describe("Architecture Boundaries & Anti-Corruption Layer Guards", () => {
       }
     }
   });
+
+  it("Content API service MUST NOT import Game DB, Social DB, AI internals, or Server Actions", () => {
+    const contentApiSrc = path.join(rootDir, "services/content-api/src");
+    const contentFiles = getAllTsFiles(contentApiSrc);
+
+    expect(contentFiles.length).toBeGreaterThan(0);
+
+    const illegalPatterns = [
+      /from\s+["']@\/db\//,
+      /from\s+["']\.\.\/\.\.\/\.\.\/src\/db\//,
+      /from\s+["']@\/actions\//,
+      /from\s+["']\.\.\/\.\.\/\.\.\/src\/actions\//,
+      /from\s+["']@kpss\/game-api/,
+      /from\s+["']@kpss\/ai-api/,
+      /from\s+["']@kpss\/social-api/,
+      /from\s+["']drizzle-orm/,
+    ];
+
+    for (const filePath of contentFiles) {
+      const content = fs.readFileSync(filePath, "utf-8");
+      for (const pattern of illegalPatterns) {
+        const matches = content.match(pattern);
+        expect(
+          matches,
+          `Content API file ${path.relative(rootDir, filePath)} contains illegal import matching ${pattern}`
+        ).toBeNull();
+      }
+    }
+  });
+
+  it("Study Content package MUST NOT import Next.js, React components, Core DB, or Server Actions", () => {
+    const studyContentSrc = path.join(rootDir, "packages/study-content/src");
+    const studyContentFiles = getAllTsFiles(studyContentSrc);
+
+    expect(studyContentFiles.length).toBeGreaterThan(0);
+
+    const illegalPatterns = [
+      /from\s+["']react["']/,
+      /from\s+["']react-dom["']/,
+      /from\s+["']next\//,
+      /from\s+["']@\/db\//,
+      /from\s+["']@\/actions\//,
+      /from\s+["']drizzle-orm/,
+    ];
+
+    for (const filePath of studyContentFiles) {
+      const content = fs.readFileSync(filePath, "utf-8");
+      for (const pattern of illegalPatterns) {
+        const matches = content.match(pattern);
+        expect(
+          matches,
+          `Study Content file ${path.relative(rootDir, filePath)} contains illegal import matching ${pattern}`
+        ).toBeNull();
+      }
+    }
+  });
 });

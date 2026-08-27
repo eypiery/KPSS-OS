@@ -3,11 +3,12 @@
  * Exports cross-service types, error schemas, event envelopes, and trace contracts.
  */
 
-export * from "./errors";
-export * from "./trace";
-export * from "./events";
-export * from "./auth";
-export * from "./game";
-export * from "./resilience";
-export * from "./ai";
-export * from "./social";
+export * from "./errors.js";
+export * from "./trace.js";
+export * from "./events.js";
+export * from "./auth.js";
+export * from "./game.js";
+export * from "./resilience.js";
+export * from "./ai.js";
+export * from "./social.js";
+export * from "./content.js";
