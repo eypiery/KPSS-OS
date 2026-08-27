@@ -1,9 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { getAuthenticatedUser } from "@/lib/supabase/server";
-import { withRlsDb } from "@/db/rls-client";
-import { createExamCore, deleteExamCore, updateExamCore } from "@/application/exams";
+import { getAuthenticatedUserToken } from "@/lib/supabase/server";
+import { examsServiceClient } from "@/lib/api-edge/exams-client";
 import {
   createExamSchema,
   updateExamSchema,
@@ -15,15 +14,9 @@ import { toSafeError } from "@/application/safe-error";
 
 export type { CreateExamInput, UpdateExamInput };
 
-async function getAuthenticatedUserId(): Promise<string> {
-  const user = await getAuthenticatedUser();
-  if (!user) throw new Error("Oturum bulunamadı.");
-  return user.id;
-}
-
 /**
- * P1-A: iş mantığı `@/application/exams`'a taşındı — bu dosya artık
- * yalnızca adapter'dır.
+ * EXAMS-CUTOVER-A: Practice exams mutations routed through Standalone Exams API.
+ * Uses verified JWT sub for actor identity and atomic PostgreSQL transaction.
  */
 export async function createExam(input: CreateExamInput): Promise<ActionResult<{ id: string }>> {
   const parsed = createExamSchema.safeParse(input);
@@ -32,8 +25,24 @@ export async function createExam(input: CreateExamInput): Promise<ActionResult<{
   }
 
   try {
-    const userId = await getAuthenticatedUserId();
-    const result = await withRlsDb(userId, (tx) => createExamCore(tx, userId, parsed.data));
+    const token = await getAuthenticatedUserToken();
+    if (!token) return { ok: false, error: "Oturum bulunamadı." };
+
+    const result = await examsServiceClient.createExam(token, {
+      date: parsed.data.date,
+      name: parsed.data.name,
+      publisher: parsed.data.publisher ?? null,
+      type: parsed.data.type,
+      durationMin: parsed.data.durationMin ?? null,
+      totalQuestions: parsed.data.totalQuestions,
+      note: parsed.data.note ?? null,
+      subjectResults: parsed.data.subjectResults,
+      topicResults: parsed.data.topicResults ?? [],
+    });
+
+    if (!result) {
+      return { ok: false, error: "Deneme servisine ulaşılamadı veya kayıt başarısız." };
+    }
 
     revalidatePath("/denemeler");
     return { ok: true, data: result };
@@ -49,8 +58,24 @@ export async function updateExam(input: UpdateExamInput): Promise<ActionResult<n
   }
 
   try {
-    const userId = await getAuthenticatedUserId();
-    await withRlsDb(userId, (tx) => updateExamCore(tx, userId, parsed.data));
+    const token = await getAuthenticatedUserToken();
+    if (!token) return { ok: false, error: "Oturum bulunamadı." };
+
+    const success = await examsServiceClient.updateExam(token, parsed.data.id, {
+      date: parsed.data.date,
+      name: parsed.data.name,
+      publisher: parsed.data.publisher ?? null,
+      type: parsed.data.type,
+      durationMin: parsed.data.durationMin ?? null,
+      totalQuestions: parsed.data.totalQuestions,
+      note: parsed.data.note ?? null,
+      subjectResults: parsed.data.subjectResults,
+      topicResults: parsed.data.topicResults ?? [],
+    });
+
+    if (!success) {
+      return { ok: false, error: "Deneme güncellenemedi." };
+    }
 
     revalidatePath("/denemeler");
     revalidatePath(`/denemeler/${parsed.data.id}/analiz`);
@@ -62,8 +87,13 @@ export async function updateExam(input: UpdateExamInput): Promise<ActionResult<n
 
 export async function deleteExam(id: string): Promise<ActionResult<null>> {
   try {
-    const userId = await getAuthenticatedUserId();
-    await withRlsDb(userId, (tx) => deleteExamCore(tx, userId, id));
+    const token = await getAuthenticatedUserToken();
+    if (!token) return { ok: false, error: "Oturum bulunamadı." };
+
+    const success = await examsServiceClient.deleteExam(token, id);
+    if (!success) {
+      return { ok: false, error: "Deneme silinemedi." };
+    }
 
     revalidatePath("/denemeler");
     return { ok: true, data: null };

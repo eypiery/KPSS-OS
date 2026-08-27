@@ -1,7 +1,8 @@
 import "server-only";
 import { sql } from "drizzle-orm";
-import { getAuthenticatedUser } from "@/lib/supabase/server";
+import { getAuthenticatedUser, getAuthenticatedUserToken } from "@/lib/supabase/server";
 import { withRlsDb } from "@/db/rls-client";
+import { examsServiceClient } from "@/lib/api-edge/exams-client";
 
 async function getOwnerUserId(): Promise<string | null> {
   const user = await getAuthenticatedUser();
@@ -45,115 +46,107 @@ export type ExamAnalysis = {
 };
 
 /**
- * Bölüm 6.10 — Deneme Analizi: türetilmiş okuma (ayrı tablo yok, RT2-16).
- * Kaynak: `exams` + `exam_subject_results` + `exam_topic_results` +
- * `settings` (hedef net). Tüm karşılaştırmalar sunum-katmanı aritmetiğidir
- * (fark/normalize oranı) — yeni bir domain formülü icat edilmez.
+ * EXAMS-CUTOVER-A: Deneme Analizi: raw exam data from Standalone Exams API -> Exams PostgreSQL.
+ * Settings (target net) from Core Settings.
+ * Subject/topic taxonomy from canonical Content metadata.
  */
 export async function getExamAnalysis(examId: string): Promise<ExamAnalysis | null> {
   const userId = await getOwnerUserId();
-  if (!userId) return null;
+  const token = await getAuthenticatedUserToken();
+  if (!userId || !token) return null;
 
   try {
-    return await withRlsDb(userId, async (tx) => {
-      const [exam] = await tx.execute<{
-        id: string;
-        date: string;
-        name: string;
-        type: string;
-        durationMin: number | null;
-        totalQuestions: number;
-      }>(sql`
-        select id as "id", date::text as "date", name as "name", type::text as "type",
-               duration_min as "durationMin", total_questions as "totalQuestions"
-        from exams where id = ${examId} and user_id = ${userId}
-      `);
-      if (!exam) return null;
+    const exam = await examsServiceClient.getExam(token, examId);
+    if (!exam) return null;
 
-      const prevExamRows = await tx.execute<{ prevExamId: string }>(sql`
-        select id as "prevExamId" from exams
-        where user_id = ${userId} and (date, created_at) < (
-          select date, created_at from exams where id = ${examId}
-        )
-        order by date desc, created_at desc
-        limit 1
-      `);
-      const prevExamId = prevExamRows[0]?.prevExamId ?? null;
+    const [examList, { settingsRow, subjects, topics }] = await Promise.all([
+      examsServiceClient.listExams(token, { limit: 100 }),
+      withRlsDb(userId, async (tx) => {
+        const [settings] = await tx.execute<{
+          targetNetTotal: number | null;
+          targetNets: Record<string, string | number>;
+        }>(
+          sql`select target_net_total::float as "targetNetTotal", target_nets as "targetNets" from settings where user_id = ${userId}`,
+        );
 
-      const [settingsRow] = await tx.execute<{
-        targetNetTotal: number | null;
-        targetNets: Record<string, string | number>;
-      }>(
-        sql`select target_net_total::float as "targetNetTotal", target_nets as "targetNets" from settings where user_id = ${userId}`,
-      );
-      // `target_nets` jsonb'indeki değerler string olarak saklanır (ör. "13.50") — sayıya çevrilir.
-      const targetNets = settingsRow?.targetNets ?? {};
+        const subjectsList = await tx.execute<{ id: string; name: string; color: string; sortOrder: number }>(
+          sql`select id as "id", name as "name", color as "color", sort_order as "sortOrder" from subjects order by sort_order`,
+        );
 
-      const subjectRows = await tx.execute<{
-        subjectId: string;
-        subjectName: string;
-        color: string;
-        correct: number;
-        wrong: number;
-        blank: number;
-        net: number;
-      }>(sql`
-        select s.id as "subjectId", s.name as "subjectName", s.color as "color",
-               esr.correct as "correct", esr.wrong as "wrong", esr.blank as "blank", esr.net::float as "net"
-        from exam_subject_results esr
-        join subjects s on s.id = esr.subject_id
-        where esr.exam_id = ${examId} and esr.user_id = ${userId}
-        order by s.sort_order
-      `);
+        const topicsList = await tx.execute<{ id: string; name: string; subjectId: string; sortOrder: number }>(
+          sql`select id as "id", name as "name", subject_id as "subjectId", sort_order as "sortOrder" from topics order by sort_order`,
+        );
 
-      const prevSubjectNets = prevExamId
-        ? await tx.execute<{ subjectId: string; net: number }>(
-            sql`select subject_id as "subjectId", net::float as "net" from exam_subject_results where exam_id = ${prevExamId} and user_id = ${userId}`,
-          )
-        : [];
-      const prevBySubject = new Map(prevSubjectNets.map((r) => [r.subjectId, r.net]));
+        return {
+          settingsRow: settings,
+          subjects: subjectsList,
+          topics: topicsList,
+        };
+      }),
+    ]);
 
-      const topicRowsRaw = await tx.execute<{
-        topicId: string;
-        topicName: string;
-        subjectName: string;
-        correctCount: number;
-        wrongCount: number;
-        blankCount: number;
-      }>(sql`
-        select t.id as "topicId", t.name as "topicName", s.name as "subjectName",
-               etr.correct_count as "correctCount", etr.wrong_count as "wrongCount", etr.blank_count as "blankCount"
-        from exam_topic_results etr
-        join topics t on t.id = etr.topic_id
-        join subjects s on s.id = t.subject_id
-        where etr.exam_id = ${examId} and etr.user_id = ${userId}
-        order by s.sort_order, t.sort_order
-      `);
+    // Find previous exam chronologically
+    const items = examList?.items ?? [];
+    const currentIndex = items.findIndex((e) => e.id === examId);
+    let prevExamDetails = null;
+    if (currentIndex >= 0 && currentIndex + 1 < items.length) {
+      prevExamDetails = await examsServiceClient.getExam(token, items[currentIndex + 1].id);
+    }
 
-      const totalNet = subjectRows.reduce((sum, r) => sum + r.net, 0);
-      const previousTotalNet = prevExamId
-        ? prevSubjectNets.reduce((sum, r) => sum + r.net, 0)
-        : null;
+    const prevBySubject = new Map(prevExamDetails?.subjectResults.map((r) => [r.subjectId, r.net]) ?? []);
+    const targetNets = settingsRow?.targetNets ?? {};
 
+    const subjectMap = new Map(subjects.map((s) => [s.id, s]));
+    const topicMap = new Map(topics.map((t) => [t.id, t]));
+
+    const subjectRows: SubjectComparisonRow[] = exam.subjectResults.map((esr) => {
+      const s = subjectMap.get(esr.subjectId);
       return {
-        ...exam,
-        totalNet,
-        previousTotalNet,
-        targetNetTotal: settingsRow?.targetNetTotal ?? null,
-        subjectRows: subjectRows.map((r) => ({
-          ...r,
-          previousNet: prevBySubject.get(r.subjectId) ?? null,
-          targetNet: targetNets[r.subjectId] !== undefined ? Number(targetNets[r.subjectId]) : null,
-        })),
-        topicRows: topicRowsRaw.map((r) => ({
-          ...r,
-          normalizedPct:
-            r.correctCount + r.wrongCount > 0
-              ? (100 * r.correctCount) / (r.correctCount + r.wrongCount)
-              : null,
-        })),
+        subjectId: esr.subjectId,
+        subjectName: s?.name ?? esr.subjectId,
+        color: s?.color ?? "#64748b",
+        correct: esr.correct,
+        wrong: esr.wrong,
+        blank: esr.blank,
+        net: esr.net,
+        previousNet: prevBySubject.get(esr.subjectId) ?? null,
+        targetNet: targetNets[esr.subjectId] !== undefined ? Number(targetNets[esr.subjectId]) : null,
       };
     });
+
+    const topicRows: TopicHeatRow[] = exam.topicResults.map((etr) => {
+      const t = topicMap.get(etr.topicId);
+      const s = t ? subjectMap.get(t.subjectId) : null;
+      const answered = etr.correctCount + etr.wrongCount;
+      return {
+        topicId: etr.topicId,
+        topicName: t?.name ?? etr.topicId,
+        subjectName: s?.name ?? "",
+        correctCount: etr.correctCount,
+        wrongCount: etr.wrongCount,
+        blankCount: etr.blankCount,
+        normalizedPct: answered > 0 ? (100 * etr.correctCount) / answered : null,
+      };
+    });
+
+    const totalNet = subjectRows.reduce((sum, r) => sum + r.net, 0);
+    const previousTotalNet = prevExamDetails
+      ? prevExamDetails.subjectResults.reduce((sum, r) => sum + r.net, 0)
+      : null;
+
+    return {
+      id: exam.id,
+      date: exam.date,
+      name: exam.name,
+      type: exam.type,
+      durationMin: exam.durationMin,
+      totalQuestions: exam.totalQuestions,
+      totalNet,
+      previousTotalNet,
+      targetNetTotal: settingsRow?.targetNetTotal ?? null,
+      subjectRows,
+      topicRows,
+    };
   } catch {
     return null;
   }

@@ -493,4 +493,49 @@ describe("Architecture Boundaries & Anti-Corruption Layer Guards", () => {
       ).toBeNull();
     }
   });
+
+  it("EXAMS-CUTOVER-A: ALL src/app/(app)/denemeler/** files MUST NOT query Core exams or exam results tables", () => {
+    const denemelerDir = path.join(rootDir, "src/app/(app)/denemeler");
+    const denemelerFiles = getAllTsFiles(denemelerDir);
+
+    const illegalTablePatterns = [
+      /\bfrom\s+exams\b/i,
+      /\bjoin\s+exam_subject_results\b/i,
+      /\bjoin\s+exam_topic_results\b/i,
+      /\bfrom\s+exam_subject_results\b/i,
+      /\bfrom\s+exam_topic_results\b/i,
+    ];
+
+    for (const filePath of denemelerFiles) {
+      const content = fs.readFileSync(filePath, "utf-8");
+      for (const pattern of illegalTablePatterns) {
+        const matches = content.match(pattern);
+        expect(
+          matches,
+          `Denemeler file ${path.relative(rootDir, filePath)} illegally queries Core Exams table with ${pattern}`
+        ).toBeNull();
+      }
+    }
+  });
+
+  it("EXAMS-CUTOVER-A: src/actions/exams.ts MUST NOT import Core DB, withRlsDb, or Core exams application mutators", () => {
+    const actionsPath = path.join(rootDir, "src/actions/exams.ts");
+    const content = fs.readFileSync(actionsPath, "utf-8");
+
+    const illegalPatterns = [
+      /from\s+["']@\/db/,
+      /withRlsDb/,
+      /createExamCore/,
+      /updateExamCore/,
+      /deleteExamCore/,
+    ];
+
+    for (const pattern of illegalPatterns) {
+      const matches = content.match(pattern);
+      expect(
+        matches,
+        `src/actions/exams.ts contains illegal reference matching ${pattern}`
+      ).toBeNull();
+    }
+  });
 });
