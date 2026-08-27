@@ -22,6 +22,9 @@ export type NvidiaEmbeddingProviderOptions = {
   timeoutMs?: number;
 };
 
+/** nvidia/nemotron-3-embed-1b resmi sözleşmesi: 2048 boyutlu yoğun vektör. */
+export const NEMOTRON_EMBED_1B_DIMENSIONS = 2048;
+
 type NvidiaEmbeddingsResponse = {
   data?: Array<{ embedding?: number[]; index?: number }>;
   usage?: { prompt_tokens?: number; total_tokens?: number };
@@ -113,7 +116,7 @@ export class NvidiaEmbeddingProvider implements EmbeddingProvider {
       if (status === 408 || status === 504) {
         throw new AiProviderTimeoutError();
       }
-      throw new AiProviderUnavailableError();
+      throw new AiProviderUnavailableError(undefined, status);
     }
 
     let json: NvidiaEmbeddingsResponse | undefined;
@@ -132,7 +135,16 @@ export class NvidiaEmbeddingProvider implements EmbeddingProvider {
       .sort((a, b) => (a.index ?? 0) - (b.index ?? 0))
       .map((row) => row.embedding);
 
-    if (embeddings.some((vec) => !Array.isArray(vec) || vec.length === 0)) {
+    // AI-COACH-NVIDIA-COMPAT-A — katı doğrulama: her vektör tam olarak
+    // resmi 2048 boyutta ve YALNIZCA sonlu sayısal değerlerden oluşmalı.
+    // Sessizce "kabaca doğru görünen" bir vektörü kabul etmek yerine,
+    // sözleşmeden herhangi bir sapma açıkça reddedilir.
+    const isValidVector = (vec: unknown): vec is number[] =>
+      Array.isArray(vec) &&
+      vec.length === NEMOTRON_EMBED_1B_DIMENSIONS &&
+      vec.every((v) => typeof v === "number" && Number.isFinite(v));
+
+    if (!embeddings.every(isValidVector)) {
       throw new AiProviderInvalidResponseError();
     }
 

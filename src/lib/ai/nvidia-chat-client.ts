@@ -37,13 +37,22 @@ export type NvidiaChatClientOptions = {
   model: string;
   timeoutMs?: number;
   /**
-   * Model'e özgü sabit sözleşme parametreleri (ör. Ultra için
-   * `{ enable_thinking: true }`, DeepSeek için `{ thinking: true,
-   * reasoning_effort: "high" }`, Content Safety için
-   * `{ request_categories: "/categories" }`). Rol bazında SABİTTİR,
+   * Model'e özgü sabit sözleşme parametreleri, yalnızca gövdenin `chat_template_kwargs`
+   * alanı altına yerleştirilir (ör. Content Safety için
+   * `{ request_categories: "/categories", enable_thinking: false }`,
+   * Lightning için `{ enable_thinking: false }`). Rol bazında SABİTTİR,
    * istek başına DEĞİŞMEZ — istemciden asla gelmez.
    */
   chatTemplateKwargs?: Record<string, unknown>;
+  /**
+   * AI-COACH-NVIDIA-COMPAT-A — resmi NVIDIA Build API referansına göre
+   * DÜZ (gövdenin KÖKÜNDE, `chat_template_kwargs` içinde DEĞİL) gönderilmesi
+   * gereken alanlar — ör. Ultra/DeepSeek/Muse'ün `reasoning_effort` enum'u,
+   * Lightning'in `reasoning_budget`'ı. `docs.api.nvidia.com`daki her modelin
+   * kendi `-infer` referans sayfası doğrulanarak eklenmiştir. Rol bazında
+   * SABİTTİR, istemciden asla gelmez.
+   */
+  topLevelExtra?: Record<string, unknown>;
 };
 
 export type NvidiaChatCompletionRequest = {
@@ -105,6 +114,7 @@ export async function callNvidiaChatCompletions(
   };
   if (request.topP !== undefined) body.top_p = request.topP;
   if (options.chatTemplateKwargs) body.chat_template_kwargs = options.chatTemplateKwargs;
+  if (options.topLevelExtra) Object.assign(body, options.topLevelExtra);
 
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
@@ -146,7 +156,10 @@ export async function callNvidiaChatCompletions(
     if (status === 408 || status === 504) {
       throw new AiProviderTimeoutError();
     }
-    throw new AiProviderUnavailableError();
+    // AI-COACH-NVIDIA-COMPAT-A — durum kodu dahili tanı için saklanır (bkz.
+    // `AiProviderUnavailableError.httpStatus`); ASLA kullanıcıya/istemciye
+    // gösterilmez (`toSafeError` yalnızca `.message`i çıkarır).
+    throw new AiProviderUnavailableError(undefined, status);
   }
 
   let json: OpenAiCompletionResponse | undefined;

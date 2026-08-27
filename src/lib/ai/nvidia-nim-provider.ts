@@ -18,10 +18,17 @@ export type NvidiaNimProviderOptions = {
   model?: string;
   timeoutMs?: number;
   /**
-   * AI-COACH-MULTI-MODEL-A — role'e özgü sabit sözleşme parametreleri
-   * (ör. Ultra: `{ enable_thinking: true }`). İstek başına değişmez.
+   * AI-COACH-MULTI-MODEL-A — role'e özgü sabit `chat_template_kwargs`
+   * parametreleri (ör. Content Safety: `{ request_categories: "/categories" }`).
+   * İstek başına değişmez.
    */
   chatTemplateKwargs?: Record<string, unknown>;
+  /**
+   * AI-COACH-NVIDIA-COMPAT-A — resmi sözleşmede DÜZ (gövde kökünde) olması
+   * gereken alanlar (ör. Ultra/DeepSeek `reasoning_effort` enum'u). Rol
+   * bazında SABİTTİR, istemciden asla gelmez.
+   */
+  topLevelExtra?: Record<string, unknown>;
 };
 
 /**
@@ -39,6 +46,7 @@ export class NvidiaNimProvider implements AiProvider {
   readonly model: string;
   private readonly timeoutMs: number;
   private readonly chatTemplateKwargs: Record<string, unknown> | undefined;
+  private readonly topLevelExtra: Record<string, unknown> | undefined;
 
   constructor(options: NvidiaNimProviderOptions = {}) {
     this.apiKey = options.apiKey ?? process.env.NVIDIA_NIM_API_KEY;
@@ -50,6 +58,7 @@ export class NvidiaNimProvider implements AiProvider {
     this.model = options.model ?? process.env.AI_MODEL ?? DEFAULT_AI_MODEL;
     this.timeoutMs = options.timeoutMs ?? AI_PROVIDER_DEFAULT_TIMEOUT_MS;
     this.chatTemplateKwargs = options.chatTemplateKwargs;
+    this.topLevelExtra = options.topLevelExtra;
   }
 
   async generateText(input: AiProviderInput): Promise<AiProviderResponse> {
@@ -65,6 +74,7 @@ export class NvidiaNimProvider implements AiProvider {
         model: this.model,
         timeoutMs: this.timeoutMs,
         chatTemplateKwargs: this.chatTemplateKwargs,
+        topLevelExtra: this.topLevelExtra,
       },
       {
         messages,

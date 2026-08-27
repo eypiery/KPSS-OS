@@ -34,6 +34,14 @@ export type AiModelCatalogEntry = {
   envVar: string;
   maxOutputTokens: number;
   defaultTemperature: number;
+  /**
+   * AI-COACH-NVIDIA-COMPAT-A — role/yeteneğe özgü sınırlı zaman aşımı.
+   * Tek bir evrensel 30sn, NVIDIA Build ücretsiz uç noktalarının soğuk
+   * başlangıç/yoğun-reasoning gecikmesi için yetersiz kaldı (canlı smoke
+   * bulgusu). Değerler merkezi burada tutulur — sunucu-taraflı, istemciye
+   * ASLA açılmaz, sonsuz bekleme YOKTUR (her rolün kendi sınırı var).
+   */
+  timeoutMs: number;
 };
 
 /**
@@ -51,6 +59,7 @@ const AI_MODEL_CATALOG: Record<AiModelRole, AiModelCatalogEntry> = {
     envVar: "AI_MODEL_FAST",
     maxOutputTokens: AI_COACH_MAX_OUTPUT_TOKENS,
     defaultTemperature: AI_COACH_DEFAULT_TEMPERATURE,
+    timeoutMs: 30_000,
   },
   deepReasoning: {
     role: "deepReasoning",
@@ -60,6 +69,7 @@ const AI_MODEL_CATALOG: Record<AiModelRole, AiModelCatalogEntry> = {
     envVar: "AI_MODEL_REASONING",
     maxOutputTokens: AI_COACH_MAX_OUTPUT_TOKENS,
     defaultTemperature: 0.5,
+    timeoutMs: 60_000,
   },
   critic: {
     role: "critic",
@@ -69,6 +79,7 @@ const AI_MODEL_CATALOG: Record<AiModelRole, AiModelCatalogEntry> = {
     envVar: "AI_MODEL_CRITIC",
     maxOutputTokens: AI_COACH_MAX_OUTPUT_TOKENS,
     defaultTemperature: 0.4,
+    timeoutMs: 90_000,
   },
   vision: {
     role: "vision",
@@ -76,8 +87,14 @@ const AI_MODEL_CATALOG: Record<AiModelRole, AiModelCatalogEntry> = {
     capability: "vision",
     defaultModelId: "meta/muse-glimmer-30b",
     envVar: "AI_MODEL_VISION",
-    maxOutputTokens: AI_COACH_MAX_OUTPUT_TOKENS,
-    defaultTemperature: AI_COACH_DEFAULT_TEMPERATURE,
+    // Resmi sözleşim: max_tokens varsayılanı 2048, reasoning bu bütçeyi
+    // NİHAİ yanıtla PAYLAŞIR — 1024'lük genel sohbet bütçesi yetersiz kalıp
+    // boş içerik üretebiliyordu (canlı smoke bulgusu). 2048 = resmi varsayılan.
+    maxOutputTokens: 2048,
+    // Resmi sözleşim: "the recommended pair is temperature 0.95 with top_p 1.0.
+    // Greedy decoding measurably degrades it."
+    defaultTemperature: 0.95,
+    timeoutMs: 90_000,
   },
   embedding: {
     role: "embedding",
@@ -87,6 +104,7 @@ const AI_MODEL_CATALOG: Record<AiModelRole, AiModelCatalogEntry> = {
     envVar: "AI_MODEL_EMBEDDING",
     maxOutputTokens: 0,
     defaultTemperature: 0,
+    timeoutMs: 90_000,
   },
   safety: {
     role: "safety",
@@ -96,6 +114,7 @@ const AI_MODEL_CATALOG: Record<AiModelRole, AiModelCatalogEntry> = {
     envVar: "AI_MODEL_SAFETY",
     maxOutputTokens: 128,
     defaultTemperature: 0.01,
+    timeoutMs: 60_000,
   },
 };
 
@@ -112,4 +131,9 @@ export function resolveModelId(role: AiModelRole): string {
 
 export function listAiModelRoles(): AiModelRole[] {
   return Object.keys(AI_MODEL_CATALOG) as AiModelRole[];
+}
+
+/** İlgili rol için sınırlı zaman aşımını döner. Sunucu-taraflıdır, istemciye asla açılmaz. */
+export function resolveTimeoutMs(role: AiModelRole): number {
+  return AI_MODEL_CATALOG[role].timeoutMs;
 }

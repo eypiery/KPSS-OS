@@ -156,7 +156,12 @@ async function applySafetyGate(params: {
       status: "success",
       latencyMs: verdict.latencyMs,
     });
-    if (verdict.responseSafety === "unsafe") {
+    // AI-COACH-NVIDIA-COMPAT-A — "unknown" (etiket ayrıştırılamadı) SESSİZCE
+    // "safe" sayılmaz: bu, bir altyapı hatası DEĞİL, BAŞARILI bir sınıflandırma
+    // çağrısının belirsiz/beklenmeyen bir metin döndürdüğü anlamına gelir —
+    // fail-open yalnızca çağrının kendisi BAŞARISIZ olduğunda (catch bloğu)
+    // uygulanır, ayrıştırılamayan bir yanıt için DEĞİL.
+    if (verdict.responseSafety === "unsafe" || verdict.responseSafety === "unknown") {
       return "Bu konuda şu anda net bir öneri paylaşamıyorum. Lütfen bu konuyu öğretmenin veya çalışma danışmanınla birlikte değerlendir.";
     }
     return params.content;

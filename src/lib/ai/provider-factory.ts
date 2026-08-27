@@ -1,7 +1,7 @@
 import type { AiProvider } from "@/application/ai/types";
 import type { EmbeddingProvider, MultimodalProvider, SafetyProvider } from "@/application/ai/capabilities";
 import type { AiModelRole } from "@/application/ai/models";
-import { resolveModelId } from "@/application/ai/models";
+import { resolveModelId, resolveTimeoutMs } from "@/application/ai/models";
 import { FakeAiProvider } from "./fake-ai-provider";
 import { FakeEmbeddingProvider, FakeSafetyProvider, FakeVisionProvider } from "./fake-capability-providers";
 import { NvidiaNimProvider } from "./nvidia-nim-provider";
@@ -56,20 +56,38 @@ export function getTextGenerationProviderForRole(
   if (cached) return cached;
 
   const modelId = resolveModelId(role);
-  const chatTemplateKwargs = roleChatTemplateKwargs(role);
-  const instance = new NvidiaNimProvider({ model: modelId, chatTemplateKwargs });
+  const timeoutMs = resolveTimeoutMs(role);
+  const { chatTemplateKwargs, topLevelExtra } = getRoleGenerationConfig(role);
+  const instance = new NvidiaNimProvider({ model: modelId, timeoutMs, chatTemplateKwargs, topLevelExtra });
   textProvidersByRole.set(role, instance);
   return instance;
 }
 
-function roleChatTemplateKwargs(role: AiModelRole): Record<string, unknown> | undefined {
+/**
+ * AI-COACH-NVIDIA-COMPAT-A — role bazında sabit üretim yapılandırması,
+ * `docs.api.nvidia.com`daki her modelin kendi `-infer` referans sayfası
+ * canlı doğrulanarak belirlenmiştir (bkz. faz raporu):
+ *
+ * - fastCoach (Lightning): rutin/hızlı yanıt hedeflenir — `enable_thinking:false`
+ *   ile varsayılan-açık "thinking" önekini bilinçli olarak KAPATIR (final yanıt,
+ *   düşük gecikme, düşük token tüketimi önceliklidir).
+ * - deepReasoning (Ultra) / critic (DeepSeek): resmi DÜZ `reasoning_effort`
+ *   enum'u kullanılır (her ikisinde de kendi resmi varsayılanı olan `"high"` —
+ *   en pahalı `"max"` kademesine ÇIKILMAZ). Eski, resmi olmayan
+ *   `chat_template_kwargs.{enable_thinking,thinking}` yaklaşımı BIRAKILMIŞTIR.
+ */
+export function getRoleGenerationConfig(
+  role: AiModelRole,
+): { chatTemplateKwargs?: Record<string, unknown>; topLevelExtra?: Record<string, unknown> } {
   switch (role) {
+    case "fastCoach":
+      return { chatTemplateKwargs: { enable_thinking: false } };
     case "deepReasoning":
-      return { enable_thinking: true };
+      return { topLevelExtra: { reasoning_effort: "high" } };
     case "critic":
-      return { thinking: true, reasoning_effort: "high" };
+      return { topLevelExtra: { reasoning_effort: "high" } };
     default:
-      return undefined;
+      return {};
   }
 }
 
@@ -78,7 +96,10 @@ export function getEmbeddingProvider(override?: EmbeddingProvider): EmbeddingPro
   if (isFakeMode()) return new FakeEmbeddingProvider();
 
   if (!embeddingProviderInstance) {
-    embeddingProviderInstance = new NvidiaEmbeddingProvider({ model: resolveModelId("embedding") });
+    embeddingProviderInstance = new NvidiaEmbeddingProvider({
+      model: resolveModelId("embedding"),
+      timeoutMs: resolveTimeoutMs("embedding"),
+    });
   }
   return embeddingProviderInstance;
 }
@@ -88,7 +109,10 @@ export function getSafetyProvider(override?: SafetyProvider): SafetyProvider {
   if (isFakeMode()) return new FakeSafetyProvider();
 
   if (!safetyProviderInstance) {
-    safetyProviderInstance = new NvidiaSafetyProvider({ model: resolveModelId("safety") });
+    safetyProviderInstance = new NvidiaSafetyProvider({
+      model: resolveModelId("safety"),
+      timeoutMs: resolveTimeoutMs("safety"),
+    });
   }
   return safetyProviderInstance;
 }
@@ -98,7 +122,10 @@ export function getVisionProvider(override?: MultimodalProvider): MultimodalProv
   if (isFakeMode()) return new FakeVisionProvider();
 
   if (!visionProviderInstance) {
-    visionProviderInstance = new NvidiaVisionProvider({ model: resolveModelId("vision") });
+    visionProviderInstance = new NvidiaVisionProvider({
+      model: resolveModelId("vision"),
+      timeoutMs: resolveTimeoutMs("vision"),
+    });
   }
   return visionProviderInstance;
 }
