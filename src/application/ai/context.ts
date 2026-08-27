@@ -5,11 +5,103 @@ import {
   AI_COACH_CONTEXT_MAX_DUE_REVIEWS,
   AI_COACH_CONTEXT_MAX_EXAMS,
   AI_COACH_CONTEXT_MAX_WEAK_TOPICS,
+  AI_COACH_FAST_CONTEXT_MAX_PRIORITY_TOPICS,
 } from "./config";
-import type { AiCoachContext } from "./types";
+import type { AiCoachContext, FastAiCoachContext } from "./types";
 
 /**
- * AI-COACH-BACKEND-A — Kişiselleştirilmiş KPSS Koç Bağlamı Oluşturucu.
+ * AI-COACH-LATENCY-A — FAST_CONTEXT / VISION_CONTEXT oluşturucu. Tam
+ * `buildAiCoachContext`in (DEEP_CONTEXT) 9 paralel sorgusuna karşı yalnızca
+ * 3 paralel sorgu çalıştırır (§4: "For FAST route the query count should
+ * ideally be LOWER than the current full context builder"):
+ *
+ * 1. Bugünün tarihi + bugünkü çalışma toplamları (TEK sorguda birleştirildi
+ *    — ikisi de aynı `date = app_today()` filtresini paylaşıyordu).
+ * 2. Bekleyen tekrar SAYISI (tam `dueItemsPreview` join'i YOK — yalnızca
+ *    `count(*)`, N+1 değil, tek satır).
+ * 3. Öncelikli konular (en fazla 3) + bugünkü program görevleri (TEK
+ *    sorguda birleştirildi — ikisi de `program_days`/`tasks` gibi bugünün
+ *    verisiyle ilgili, ayrı tutmanın faydası yok).
+ *
+ * 14 günlük özet, ders bazlı performans, son denemeler ve yanlış defteri
+ * detayı BİLİNÇLİ OLARAK dışarıda bırakılır — rutin "bugün ne çalışayım?"
+ * tarzı bir soru için gerekli değildir (bkz. `types.ts` `FastAiCoachContext`).
+ */
+export async function buildFastAiCoachContext(userId: string): Promise<FastAiCoachContext> {
+  const [todayRow, dueReviewsRow, priorityTopicsRows, todayTaskRows] = await Promise.all([
+    // 1. Bugünün tarihi + bugünkü çalışma toplamları (tek satır, tek sorgu —
+    // agregasyon GROUP BY olmadan sıfır eşleşmede bile TEK satır döner, bkz.
+    // `buildAiCoachContext`teki AYNI kanıtlanmış desen).
+    withRlsReadDb(userId, (tx) =>
+      tx.execute<{ today: string; totalQuestions: number; studyMinutes: number }>(sql`
+        select
+          app_today()::text as "today",
+          coalesce(sum(total_questions), 0)::int as "totalQuestions",
+          coalesce(sum(study_minutes), 0)::int as "studyMinutes"
+        from daily_metrics
+        where user_id = ${userId} and date = app_today()
+      `),
+    ),
+
+    // 2. Bekleyen tekrar SAYISI (join/preview YOK — yalnızca count)
+    withRlsReadDb(userId, (tx) =>
+      tx.execute<{ count: number }>(sql`
+        select count(*)::int as "count"
+        from sr_items
+        where user_id = ${userId}
+          and status = 'aktif'
+          and next_review_date <= app_today()
+      `),
+    ),
+
+    // 3. Öncelikli konular (en fazla N) — açık yanlışlara göre basit sıralama
+    withRlsReadDb(userId, (tx) =>
+      tx.execute<{ topicName: string; subjectName: string }>(sql`
+        select t.name as "topicName", s.name as "subjectName"
+        from wrong_answers wa
+        join topics t on t.id = wa.topic_id
+        join subjects s on s.id = wa.subject_id
+        where wa.user_id = ${userId} and wa.status = 'acik'
+        group by t.name, s.name, t.sort_order
+        order by count(*) desc, t.sort_order asc
+        limit ${AI_COACH_FAST_CONTEXT_MAX_PRIORITY_TOPICS}
+      `),
+    ),
+
+    // 4. Bugünkü program görevleri
+    withRlsReadDb(userId, (tx) =>
+      tx.execute<{ taskTitle: string | null; subjectName: string | null; isCompleted: boolean | null }>(sql`
+        select
+          t.title as "taskTitle",
+          s.name as "subjectName",
+          (t.status = 'tamamlandi') as "isCompleted"
+        from program_days pd
+        left join tasks t on t.program_day_id = pd.id and t.user_id = pd.user_id
+        left join subjects s on s.id = t.subject_id
+        where pd.user_id = ${userId} and pd.date = app_today()
+        order by t.sort_order asc
+      `),
+    ),
+  ]);
+
+  return {
+    snapshotDate: todayRow[0]?.today ?? new Date().toISOString().split("T")[0],
+    todayQuestions: todayRow[0]?.totalQuestions ?? 0,
+    todayStudyMinutes: todayRow[0]?.studyMinutes ?? 0,
+    dueReviewsCount: dueReviewsRow[0]?.count ?? 0,
+    priorityTopics: priorityTopicsRows.map((r) => ({ topicName: r.topicName, subjectName: r.subjectName })),
+    todayTasks: todayTaskRows
+      .filter((r) => Boolean(r.taskTitle))
+      .map((r) => ({
+        title: r.taskTitle!,
+        subjectName: r.subjectName ?? undefined,
+        isCompleted: Boolean(r.isCompleted),
+      })),
+  };
+}
+
+/**
+ * AI-COACH-BACKEND-A — Kişiselleştirilmiş KPSS Koç Bağlamı Oluşturucu (DEEP_CONTEXT).
  * Yalnızca sunucu tarafında çalışır ve oturum açmış kullanıcının gerçek verilerini okur.
  * Sabit sayıda (N+1 olmayan) paralel ve sınırlandırılmış SQL sorguları kullanır.
  */

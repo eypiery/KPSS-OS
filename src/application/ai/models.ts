@@ -5,10 +5,7 @@
  * override edilebilir; olmadığında güvenli varsayılana düşer.
  */
 
-import {
-  AI_COACH_DEFAULT_TEMPERATURE,
-  AI_COACH_MAX_OUTPUT_TOKENS,
-} from "./config";
+import { AI_COACH_DEFAULT_TEMPERATURE } from "./config";
 
 export type AiModelRole =
   | "fastCoach"
@@ -57,7 +54,11 @@ const AI_MODEL_CATALOG: Record<AiModelRole, AiModelCatalogEntry> = {
     capability: "text-generation",
     defaultModelId: "nvidia/nemotron-3.5-lightning-30b-a3b",
     envVar: "AI_MODEL_FAST",
-    maxOutputTokens: AI_COACH_MAX_OUTPUT_TOKENS,
+    // AI-COACH-LATENCY-A — rutin yanıtlar kısa/uygulanabilir olmalı (sistem
+    // istemi zaten "en fazla 1-5 madde" kuralını dayatıyor); 1024→512 hem
+    // çıktı üretim süresini hem NVIDIA fatura/kotasını azaltır, cevap
+    // kalitesini pratikte etkilemez (rutin soru zaten kısa yanıt gerektirir).
+    maxOutputTokens: 512,
     defaultTemperature: AI_COACH_DEFAULT_TEMPERATURE,
     timeoutMs: 30_000,
   },
@@ -67,7 +68,9 @@ const AI_MODEL_CATALOG: Record<AiModelRole, AiModelCatalogEntry> = {
     capability: "text-generation",
     defaultModelId: "nvidia/nemotron-3-ultra-550b-a55b",
     envVar: "AI_MODEL_REASONING",
-    maxOutputTokens: AI_COACH_MAX_OUTPUT_TOKENS,
+    // Derin planlama/analiz için 1024 dar kalabiliyordu (çok maddeli haftalık
+    // tablo gibi çıktılar) — 1536'ya çıkarıldı, hâlâ SINIRLI (sonsuz değil).
+    maxOutputTokens: 1_536,
     defaultTemperature: 0.5,
     timeoutMs: 60_000,
   },
@@ -83,7 +86,9 @@ const AI_MODEL_CATALOG: Record<AiModelRole, AiModelCatalogEntry> = {
     // eleştiri için uygun boyutta bir reasoning modeli.
     defaultModelId: "openai/gpt-oss-20b",
     envVar: "AI_MODEL_CRITIC",
-    maxOutputTokens: AI_COACH_MAX_OUTPUT_TOKENS,
+    // AI-COACH-LATENCY-A — eleştirmen yalnızca KISA, madde-madde bir eleştiri
+    // üretir (bkz. `buildCriticReviewPrompt`), dev bir ikinci yanıt DEĞİL.
+    maxOutputTokens: 512,
     defaultTemperature: 0.4,
     timeoutMs: 90_000,
   },

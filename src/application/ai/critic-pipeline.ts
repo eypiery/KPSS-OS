@@ -1,4 +1,5 @@
 import { buildCriticReviewPrompt, buildSynthesisPrompt } from "./prompts";
+import { AI_SYNTHESIS_MAX_OUTPUT_TOKENS } from "./config";
 import { AiProviderTimeoutError } from "./errors";
 import type { AiProvider, AiProviderResponse, AiProviderUsage } from "./types";
 import type { AiModelRole } from "./models";
@@ -115,6 +116,11 @@ export async function runCriticPipeline(params: {
           }),
         },
       ],
+      // AI-COACH-LATENCY-A — sentez, `fastCoach` sağlayıcısını kullanır ama
+      // rutin `fastCoach` yanıtlarından (512) FARKLI, kendi bütçesine
+      // sahiptir: iki girdiyi (aday + eleştiri) tek tutarlı yanıta
+      // birleştirmek, adayı olduğu gibi yinelemekten daha fazla yer ister.
+      maxTokens: AI_SYNTHESIS_MAX_OUTPUT_TOKENS,
     });
     invocations.push(toInvocationRecord("fastCoach", synthesisResponse));
     return { content: synthesisResponse.content, invocations, criticApplied: true };

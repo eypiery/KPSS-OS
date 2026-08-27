@@ -1,13 +1,18 @@
 import { KPSS_COACH_PROMPT_VERSION } from "./config";
-import type { AiCoachContext } from "./types";
+import type { AiCoachContext, FastAiCoachContext } from "./types";
 
 export { KPSS_COACH_PROMPT_VERSION };
 
 /**
  * AI-COACH-BACKEND-A — Sürüm Kontrollü Koç Sistem İstemi (System Prompt).
  * Prompt Enjeksiyonu Koruması: Öğrenci verileri <STUDENT_DATA> bloğu içinde sınırlandırılır.
+ *
+ * AI-COACH-LATENCY-A: hem tam (`AiCoachContext`/DEEP_CONTEXT) hem hafif
+ * (`FastAiCoachContext`/FAST_CONTEXT-VISION_CONTEXT) profili kabul eder —
+ * fonksiyon gövdesi yalnızca `JSON.stringify` yaptığı için alan adlarına
+ * bağımlı değildir, iki ayrı prompt fonksiyonu YAZILMASINA gerek yoktur.
  */
-export function buildCoachSystemPrompt(context: AiCoachContext): string {
+export function buildCoachSystemPrompt(context: AiCoachContext | FastAiCoachContext): string {
   const contextJson = JSON.stringify(context, null, 2);
 
   return `Sen KPSS-OS içinde görev yapan kişiselleştirilmiş, zeki ve samimi bir KPSS Çalışma Koçusun (AI Coach).

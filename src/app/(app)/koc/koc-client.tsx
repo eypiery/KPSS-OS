@@ -21,12 +21,95 @@ import {
   getAiThreadMessages,
   listAiThreads,
 } from "@/actions/ai-coach";
-import type { AiCoachMessage, AiCoachThread } from "@/application/ai/types";
+import type { AiCoachMessage, AiCoachThread, AskAiCoachResult } from "@/application/ai/types";
 import type { KocPageInitialData } from "./data";
 
 type KocClientProps = {
   initialData: KocPageInitialData;
 };
+
+type StreamAskInput = { threadId?: string; message: string; imageDataUrl?: string };
+
+type StreamOutcome =
+  | { ok: true; result: AskAiCoachResult }
+  | { ok: false; safeToFallback: boolean; error: string };
+
+/**
+ * AI-COACH-LATENCY-A — `/api/ai-coach/ask`i tüketir (NDJSON satırları).
+ *
+ * `safeToFallback=true` YALNIZCA istek route handler'a hiç ULAŞAMADIYSA
+ * veya handler `askAiCoachCore`i ÇAĞIRMADAN ÖNCE reddettiyse (401/400/ağ
+ * hatası) döner — bu durumda kullanıcı mesajı KESİNLİKLE kaydedilmemiştir,
+ * akışsız Server Action'a GÜVENLE düşülebilir. Akış BİR KEZ açıldıktan
+ * (200) sonra oluşan herhangi bir hata `safeToFallback=false` taşır: bu
+ * noktada `askAiCoachCore` zaten çalışmış ve kullanıcı mesajını kaydetmiş
+ * olabilir — tekrar denemek aynı mesajı İKİNCİ KEZ göndermek anlamına
+ * gelirdi, bu yüzden YAPILMAZ (yalnızca hata gösterilir).
+ */
+async function streamAskAiCoach(
+  input: StreamAskInput,
+  onToken: (text: string) => void,
+): Promise<StreamOutcome> {
+  let response: Response;
+  try {
+    response = await fetch("/api/ai-coach/ask", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(input),
+    });
+  } catch {
+    return { ok: false, safeToFallback: true, error: "AI koç şu anda yanıt veremiyor. Biraz sonra tekrar dene." };
+  }
+
+  if (!response.ok || !response.body) {
+    return { ok: false, safeToFallback: true, error: "AI koç şu anda yanıt veremiyor. Biraz sonra tekrar dene." };
+  }
+
+  // Akış AÇILDI — bu noktadan sonraki herhangi bir hata artık GÜVENLE
+  // fallback edilemez (bkz. yukarıdaki fonksiyon yorumu).
+  try {
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split("\n");
+      buffer = lines.pop() ?? "";
+
+      for (const line of lines) {
+        if (!line.trim()) continue;
+        let event: {
+          type?: string;
+          text?: string;
+          threadId?: string;
+          message?: AiCoachMessage | string;
+          usage?: AskAiCoachResult["usage"];
+        };
+        try {
+          event = JSON.parse(line);
+        } catch {
+          continue; // Bozuk tek satır tüm akışı düşürmez.
+        }
+
+        if (event.type === "token" && typeof event.text === "string") {
+          onToken(event.text);
+        } else if (event.type === "done" && event.threadId && event.message && typeof event.message === "object") {
+          return { ok: true, result: { threadId: event.threadId, message: event.message, usage: event.usage } };
+        } else if (event.type === "error") {
+          const errorText = typeof event.message === "string" ? event.message : undefined;
+          return { ok: false, safeToFallback: false, error: errorText ?? "AI koç yanıt veremedi." };
+        }
+      }
+    }
+
+    return { ok: false, safeToFallback: false, error: "Bağlantı beklenmedik şekilde kesildi." };
+  } catch {
+    return { ok: false, safeToFallback: false, error: "Bağlantı beklenmedik şekilde kesildi." };
+  }
+}
 
 export function KocClient({ initialData }: KocClientProps) {
   const [threads, setThreads] = useState<AiCoachThread[]>(initialData.threads);
@@ -36,6 +119,10 @@ export function KocClient({ initialData }: KocClientProps) {
   const [messages, setMessages] = useState<AiCoachMessage[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [isPending, setIsPending] = useState(false);
+  // AI-COACH-LATENCY-A: `isPending` istek boyunca (çift-gönderim engeli için)
+  // TRUE kalır; `isThinking` yalnızca İLK token/parça gelene kadar TRUE'dur —
+  // ChatStream'deki "düşünüyor" balonu bu ikinciye bağlıdır.
+  const [isThinking, setIsThinking] = useState(false);
   const [isLoadingMessages, setIsLoadingMessages] = useState(false);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -117,6 +204,7 @@ export function KocClient({ initialData }: KocClientProps) {
 
     setErrorMessage(null);
     setIsPending(true);
+    setIsThinking(true);
 
     // İyimser kullanıcı mesajı
     const tempUserMessage: AiCoachMessage = {
@@ -130,39 +218,96 @@ export function KocClient({ initialData }: KocClientProps) {
 
     setMessages((prev) => [...prev, tempUserMessage]);
 
-    try {
-      const res = await askAiCoach({
-        threadId: activeThreadId ?? undefined,
-        message: messageText,
-        imageDataUrl,
-      });
+    // AI-COACH-LATENCY-A §9 — önce akış uç noktasını dene: ilk token geldiği
+    // an "düşünüyor" balonu kalkar ve yanıt aşamalı olarak render edilir.
+    const draftId = `draft-${Date.now()}`;
+    let draftStarted = false;
+    let draftContent = "";
 
-      if (res.ok) {
-        const { threadId, message: assistantMsg } = res.data;
-
-        // Yeni thread oluşturulmuşsa aktif thread yap ve listeyi güncelle
-        if (!activeThreadId || activeThreadId !== threadId) {
-          setActiveThreadId(threadId);
-          // Thread listesini tazele
-          const listRes = await listAiThreads();
-          if (listRes.ok) {
-            setThreads(listRes.data);
-          }
+    const streamResult = await streamAskAiCoach(
+      { threadId: activeThreadId ?? undefined, message: messageText, imageDataUrl },
+      (text) => {
+        draftContent += text;
+        if (!draftStarted) {
+          draftStarted = true;
+          setIsThinking(false);
+          setMessages((prev) => [
+            ...prev,
+            {
+              id: draftId,
+              threadId: activeThreadId ?? "",
+              userId: "",
+              role: "assistant",
+              content: draftContent,
+              createdAt: new Date(),
+            },
+          ]);
+        } else {
+          setMessages((prev) => prev.map((m) => (m.id === draftId ? { ...m, content: draftContent } : m)));
         }
+      },
+    );
 
-        // İyimser mesajı koru ve asistan yanıtını ekle
-        setMessages((prev) => [...prev, assistantMsg]);
-      } else {
-        // Hata durumunda iyimser mesajı kaldır ve dostça hata göster
-        setMessages((prev) => prev.filter((m) => m.id !== tempUserMessage.id));
-        setErrorMessage(res.error);
+    if (streamResult.ok) {
+      const { threadId, message: assistantMsg } = streamResult.result;
+
+      if (!activeThreadId || activeThreadId !== threadId) {
+        setActiveThreadId(threadId);
+        const listRes = await listAiThreads();
+        if (listRes.ok) {
+          setThreads(listRes.data);
+        }
       }
-    } catch {
-      setMessages((prev) => prev.filter((m) => m.id !== tempUserMessage.id));
-      setErrorMessage("AI Koç şu anda yanıt veremiyor. Biraz sonra tekrar dene.");
-    } finally {
-      setIsPending(false);
+
+      // Taslak varsa kalıcı (sunucu) mesajıyla değiştir; yoksa (ör. tek
+      // parça halinde akıtılan görsel/eleştiri yanıtı) doğrudan ekle.
+      setMessages((prev) => {
+        const hasDraft = prev.some((m) => m.id === draftId);
+        return hasDraft ? prev.map((m) => (m.id === draftId ? assistantMsg : m)) : [...prev, assistantMsg];
+      });
+    } else if (streamResult.safeToFallback) {
+      // Akışa hiç geçilemedi (ağ hatası veya route handler istek daha
+      // `askAiCoachCore`i çağırmadan reddetti) — kullanıcı mesajı KESİNLİKLE
+      // kaydedilmedi, mevcut akışsız Server Action'a GÜVENLE düşülür (§10).
+      try {
+        const res = await askAiCoach({
+          threadId: activeThreadId ?? undefined,
+          message: messageText,
+          imageDataUrl,
+        });
+
+        if (res.ok) {
+          const { threadId, message: assistantMsg } = res.data;
+
+          if (!activeThreadId || activeThreadId !== threadId) {
+            setActiveThreadId(threadId);
+            const listRes = await listAiThreads();
+            if (listRes.ok) {
+              setThreads(listRes.data);
+            }
+          }
+
+          setMessages((prev) => [...prev, assistantMsg]);
+        } else {
+          setMessages((prev) => prev.filter((m) => m.id !== tempUserMessage.id));
+          setErrorMessage(res.error);
+        }
+      } catch {
+        setMessages((prev) => prev.filter((m) => m.id !== tempUserMessage.id));
+        setErrorMessage("AI Koç şu anda yanıt veremiyor. Biraz sonra tekrar dene.");
+      }
+    } else {
+      // Akış açıldıktan SONRA başarısız oldu: sunucuda `askAiCoachCore` zaten
+      // çalışmış olabilir (kullanıcı mesajı kaydedilmiş olabilir) — aynı
+      // mesajı ikinci kez göndermemek için fallback DENENMEZ. Yarım kalan
+      // taslak kaldırılır (§8: sahte başarılı asistan mesajı üretilmez);
+      // iyimser kullanıcı mesajı KORUNUR (sunucudaki gerçek kayıtla tutarlı).
+      setMessages((prev) => prev.filter((m) => m.id !== draftId));
+      setErrorMessage(streamResult.error);
     }
+
+    setIsPending(false);
+    setIsThinking(false);
   };
 
   const handleSelectQuickPrompt = (promptText: string) => {
@@ -263,7 +408,7 @@ export function KocClient({ initialData }: KocClientProps) {
           ) : (
             <ChatStream
               messages={messages}
-              isPending={isPending}
+              isPending={isThinking}
               hasMore={Boolean(nextCursor)}
               isLoadingMore={isLoadingMore}
               onLoadMore={handleLoadMore}

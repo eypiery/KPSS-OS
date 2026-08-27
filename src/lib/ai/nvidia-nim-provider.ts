@@ -10,7 +10,7 @@ import type {
   AiProviderInput,
   AiProviderResponse,
 } from "@/application/ai/types";
-import { callNvidiaChatCompletions } from "./nvidia-chat-client";
+import { callNvidiaChatCompletions, streamNvidiaChatCompletion } from "./nvidia-chat-client";
 
 export type NvidiaNimProviderOptions = {
   apiKey?: string;
@@ -29,6 +29,13 @@ export type NvidiaNimProviderOptions = {
    * bazında SABİTTİR, istemciden asla gelmez.
    */
   topLevelExtra?: Record<string, unknown>;
+  /**
+   * AI-COACH-LATENCY-A — bu sağlayıcı örneğinin rol-bazlı varsayılan çıktı
+   * bütçesi (bkz. `models.ts` kataloğu). Çağıran taraf `input.maxTokens` ile
+   * İSTEK BAŞINA override edebilir (ör. eleştiri hattının sentez adımı);
+   * vermezse bu değere, o da yoksa paylaşılan `AI_COACH_MAX_OUTPUT_TOKENS`a düşer.
+   */
+  defaultMaxTokens?: number;
 };
 
 /**
@@ -47,6 +54,7 @@ export class NvidiaNimProvider implements AiProvider {
   private readonly timeoutMs: number;
   private readonly chatTemplateKwargs: Record<string, unknown> | undefined;
   private readonly topLevelExtra: Record<string, unknown> | undefined;
+  private readonly defaultMaxTokens: number | undefined;
 
   constructor(options: NvidiaNimProviderOptions = {}) {
     this.apiKey = options.apiKey ?? process.env.NVIDIA_NIM_API_KEY;
@@ -59,14 +67,17 @@ export class NvidiaNimProvider implements AiProvider {
     this.timeoutMs = options.timeoutMs ?? AI_PROVIDER_DEFAULT_TIMEOUT_MS;
     this.chatTemplateKwargs = options.chatTemplateKwargs;
     this.topLevelExtra = options.topLevelExtra;
+    this.defaultMaxTokens = options.defaultMaxTokens;
   }
 
-  async generateText(input: AiProviderInput): Promise<AiProviderResponse> {
-    const messages = [
+  private buildMessages(input: AiProviderInput) {
+    return [
       { role: "system" as const, content: input.systemPrompt },
       ...input.messages.map((m) => ({ role: m.role, content: m.content })),
     ];
+  }
 
+  async generateText(input: AiProviderInput): Promise<AiProviderResponse> {
     const result = await callNvidiaChatCompletions(
       {
         apiKey: this.apiKey,
@@ -77,11 +88,50 @@ export class NvidiaNimProvider implements AiProvider {
         topLevelExtra: this.topLevelExtra,
       },
       {
-        messages,
-        maxTokens: input.maxTokens ?? AI_COACH_MAX_OUTPUT_TOKENS,
+        messages: this.buildMessages(input),
+        maxTokens: input.maxTokens ?? this.defaultMaxTokens ?? AI_COACH_MAX_OUTPUT_TOKENS,
         temperature: input.temperature ?? AI_COACH_DEFAULT_TEMPERATURE,
         signal: input.signal,
       },
+    );
+
+    return {
+      content: result.content,
+      provider: this.provider,
+      model: this.model,
+      usage: result.usage,
+      latencyMs: result.latencyMs,
+      reasoningContent: result.reasoningContent,
+    };
+  }
+
+  /**
+   * AI-COACH-LATENCY-A — SSE ile artımlı üretim. `onToken`, YALNIZCA final
+   * öğrenci-yüzü `content` parçalarıyla çağrılır — `reasoning_content` asla
+   * bu callback'e ulaşmaz (bkz. `nvidia-chat-client.ts` kaynak noktası
+   * filtresi). Dönüş değeri `generateText` ile AYNI `AiProviderResponse`
+   * şeklidir; akış bittiğinde biriktirilmiş tam metni taşır.
+   */
+  async generateTextStream(
+    input: AiProviderInput,
+    onToken: (delta: string) => void,
+  ): Promise<AiProviderResponse> {
+    const result = await streamNvidiaChatCompletion(
+      {
+        apiKey: this.apiKey,
+        baseUrl: this.baseUrl,
+        model: this.model,
+        timeoutMs: this.timeoutMs,
+        chatTemplateKwargs: this.chatTemplateKwargs,
+        topLevelExtra: this.topLevelExtra,
+      },
+      {
+        messages: this.buildMessages(input),
+        maxTokens: input.maxTokens ?? this.defaultMaxTokens ?? AI_COACH_MAX_OUTPUT_TOKENS,
+        temperature: input.temperature ?? AI_COACH_DEFAULT_TEMPERATURE,
+        signal: input.signal,
+      },
+      onToken,
     );
 
     return {

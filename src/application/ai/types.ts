@@ -153,3 +153,29 @@ export type AiCoachContext = {
     }>;
   };
 };
+
+/**
+ * AI-COACH-LATENCY-A — FAST_CONTEXT / VISION_CONTEXT: rutin sohbet ve
+ * fotoğraf-açıklama istekleri için HAFİF profil. `AiCoachContext`in
+ * (DEEP_CONTEXT) tam kopyası DEĞİLDİR — 14 günlük özet, ders bazlı
+ * performans, denemeler ve yanlış defteri detayı gibi rutin bir soru için
+ * gereksiz alanlar BİLEREK ÇIKARILMIŞTIR (prompt token hacmini azaltmak
+ * için). Yalnızca "bugün ne yapmalıyım" tarzı sorulara yetecek kadar veri
+ * taşır. `buildCoachSystemPrompt` her iki tipi de kabul eder (yalnızca
+ * `JSON.stringify` eder, alan adlarına bağımlı değildir).
+ */
+export type FastAiCoachContext = {
+  snapshotDate: string;
+  todayQuestions: number;
+  todayStudyMinutes: number;
+  dueReviewsCount: number;
+  priorityTopics: Array<{
+    topicName: string;
+    subjectName: string;
+  }>;
+  todayTasks: Array<{
+    title: string;
+    subjectName?: string;
+    isCompleted: boolean;
+  }>;
+};

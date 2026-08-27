@@ -3,10 +3,8 @@ import { withRlsDb, withRlsReadDb } from "@/db/rls-client";
 import { db } from "@/db/client";
 import { aiCoachMessages, aiCoachThreads } from "@/db/schema/ai-coach";
 import { MAX_AI_MESSAGE_LENGTH, MAX_AI_THREAD_TITLE_LENGTH } from "@/application/input-limits";
-import {
-  AI_COACH_HISTORY_MESSAGE_LIMIT,
-} from "./config";
-import { buildAiCoachContext } from "./context";
+import { AI_COACH_DEEP_HISTORY_MESSAGE_LIMIT, AI_COACH_FAST_HISTORY_MESSAGE_LIMIT } from "./config";
+import { buildAiCoachContext, buildFastAiCoachContext } from "./context";
 import {
   AiInvalidMessageError,
   AiProviderNotConfiguredError,
@@ -19,10 +17,10 @@ import { buildCoachSystemPrompt } from "./prompts";
 import { assertAiRateLimit } from "./rate-limit";
 import { recordAiCoachUsage } from "./usage";
 import { validateAiImageDataUrl } from "./image-input";
-import { routeAiCoachRequest } from "./router";
+import { routeAiCoachRequest, type AiRoute } from "./router";
 import { runCriticPipeline, type ModelInvocationRecord } from "./critic-pipeline";
 import type { AiModelRole } from "./models";
-import type { MultimodalProvider, SafetyProvider } from "./capabilities";
+import { supportsStreaming, type MultimodalProvider, type SafetyProvider } from "./capabilities";
 import {
   getSafetyProvider as getSafetyProviderFromFactory,
   getTextGenerationProviderForRole,
@@ -37,6 +35,17 @@ import type {
   AskAiCoachInput,
   AskAiCoachResult,
 } from "./types";
+
+/**
+ * AI-COACH-LATENCY-A — akış tüketicisine (Route Handler) iletilecek isteğe
+ * bağlı geri çağırım. YALNIZCA öğrenci-yüzü metin parçalarıyla çağrılır —
+ * `reasoning_content`, Ultra adayı veya eleştirmen çıktısı ASLA buraya
+ * ulaşmaz (bkz. `generateWithFallback` ve aşağıdaki rota dallanması).
+ * Verilmezse davranış TAMAMEN eskisi gibi akışsızdır (bkz. §10 fallback).
+ */
+export type AskAiCoachStreamOptions = {
+  onToken?: (delta: string) => void;
+};
 
 /**
  * AI-COACH-MULTI-MODEL-A — `askAiCoachCore`e enjekte edilebilen bağımlılıklar.
@@ -85,9 +94,43 @@ function toFailedInvocationRecord(
 }
 
 /**
+ * Verilen sağlayıcıyı çağırır — `onToken` verilmişse VE sağlayıcı akışı
+ * destekliyorsa (`supportsStreaming`) `generateTextStream` kullanır, aksi
+ * halde mevcut akışsız `generateText`e düşer (§10 fallback). Akış
+ * destekleyen bir sağlayıcıya `onToken` olmadan çağrı yapmak da tamamen
+ * güvenlidir (akışsız davranışla aynı sonucu üretir).
+ */
+async function generateMaybeStreaming(
+  provider: AiProvider,
+  input: { systemPrompt: string; messages: AiConversationMessage[] },
+  onToken?: (delta: string) => void,
+): Promise<AiProviderResponse> {
+  if (onToken && supportsStreaming(provider)) {
+    return provider.generateTextStream(input, onToken);
+  }
+  return provider.generateText(input);
+}
+
+/**
  * Bir rolü, gerekirse TEK bir sınırlı fallback denemesiyle çağırır.
  * Sonsuz döngü/tekrar YOK — en fazla 2 çağrı (birincil + tek fallback).
  * `fallbackRole` verilmezse hata doğrudan yukarı fırlatılır.
+ *
+ * AI-COACH-LATENCY-A — `onToken` verilirse YALNIZCA BİRİNCİL deneme akış
+ * olarak üretilir. Fallback denemesi KASITLI OLARAK asla akış olarak
+ * gönderilmez — çağıran taraf (`askAiCoachCore`) fallback içeriğine bir
+ * "düşürülmüş yanıt" notu EKLEYEBİLİR (bkz. `withDegradedNotice`); eğer
+ * fallback token'ları önceden akıtılmış olsaydı, son kalıcı içerikle
+ * (not eklenmiş haliyle) UYUŞMAZLIK oluşurdu (§12: "final persisted assistant
+ * message equals final visible content"). Dönüşteki `wasStreamed=false`
+ * olduğunda çağıran taraf `finalContent`i TEK bir parça olarak akışa
+ * kendisi yazmalıdır.
+ *
+ * GÜVENLİK KURALI: birincil deneme EN AZ BİR parça kullanıcıya akıttıktan
+ * SONRA başarısız olursa, fallback ASLA denenmez — kullanıcı zaten bir
+ * şeyler görmüş olabilir; farklı bir sağlayıcıya sessizce geçmek, iki farklı
+ * yarım yanıtı art arda göstermek anlamına gelir. Bu durumda hata olduğu
+ * gibi yukarı fırlatılır (§8: sahte başarılı asistan mesajı üretilmez).
  */
 async function generateWithFallback(params: {
   role: AiModelRole;
@@ -97,22 +140,37 @@ async function generateWithFallback(params: {
   systemPrompt: string;
   messages: AiConversationMessage[];
   invocations: ModelInvocationRecord[];
-}): Promise<{ response: AiProviderResponse; degraded: boolean }> {
+  onToken?: (delta: string) => void;
+}): Promise<{ response: AiProviderResponse; degraded: boolean; wasStreamed: boolean }> {
   const start = Date.now();
+  let emittedAnyToken = false;
+  const wrappedOnToken = params.onToken
+    ? (delta: string) => {
+        emittedAnyToken = true;
+        params.onToken!(delta);
+      }
+    : undefined;
+
   try {
-    const response = await params.provider.generateText({
-      systemPrompt: params.systemPrompt,
-      messages: params.messages,
-    });
+    const response = await generateMaybeStreaming(
+      params.provider,
+      { systemPrompt: params.systemPrompt, messages: params.messages },
+      wrappedOnToken,
+    );
     params.invocations.push(toInvocationRecord(params.role, response));
-    return { response, degraded: false };
+    return { response, degraded: false, wasStreamed: emittedAnyToken };
   } catch (err) {
     params.invocations.push(toFailedInvocationRecord(params.role, params.provider, Date.now() - start, err));
+
+    if (emittedAnyToken) {
+      throw err;
+    }
 
     if (!params.fallbackRole || !params.fallbackProvider || !isFallbackTriggerError(err)) {
       throw err;
     }
 
+    // Fallback her zaman AKIŞSIZ çağrılır — yukarıdaki dosya-üstü açıklamaya bakın.
     const fallbackResponse = await params.fallbackProvider.generateText({
       systemPrompt: params.systemPrompt,
       messages: params.messages,
@@ -122,7 +180,7 @@ async function generateWithFallback(params: {
     // kaybı sayılır (kullanıcıya açıkça belirtilmelidir). Fast→Ultra
     // yönündeki fallback bir YÜKSELTMEDİR, bozulma değildir.
     const degraded = params.role !== "fastCoach";
-    return { response: fallbackResponse, degraded };
+    return { response: fallbackResponse, degraded, wasStreamed: false };
   }
 }
 
@@ -173,15 +231,38 @@ async function applySafetyGate(params: {
   }
 }
 
+/** Rota → geçmiş penceresi (§6: rutin istekler daha küçük, derin/eleştirmen biraz daha geniş — ikisi de SINIRLI). */
+function resolveHistoryLimit(route: AiRoute): number {
+  return route === "fast" || route === "vision" ? AI_COACH_FAST_HISTORY_MESSAGE_LIMIT : AI_COACH_DEEP_HISTORY_MESSAGE_LIMIT;
+}
+
 /**
- * AI-COACH-MULTI-MODEL-A — AI Koç Soru Sorma ve Yanıt Üretme Ana Kullanım Senaryosu.
+ * AI-COACH-LATENCY-A — Rota → bağlam profili (§2/§3). `fast` ve `vision`
+ * HAFİF profili (daha az sorgu, daha az prompt token'ı) paylaşır — ikisi de
+ * "bugün ne yapmalıyım/bu görselde ne var" ölçeğinde bir yanıt üretir, tam
+ * 14 günlük geçmiş/deneme/ders performansı detayına ihtiyaç duymaz. `deep`
+ * ve `deep_with_critic` mevcut TAM (DEEP_CONTEXT) davranışı korur.
+ */
+async function buildContextForRoute(userId: string, route: AiRoute) {
+  if (route === "fast" || route === "vision") {
+    return buildFastAiCoachContext(userId);
+  }
+  return buildAiCoachContext(userId);
+}
+
+/**
+ * AI-COACH-MULTI-MODEL-A / AI-COACH-LATENCY-A — AI Koç Soru Sorma ve Yanıt
+ * Üretme Ana Kullanım Senaryosu.
  * 1. Oturum doğrulaması & hız sınırı kontrolü
- * 2. Konuşma dizisi (thread) çözümleme veya oluşturma
- * 3. Kullanıcı mesajını güvenle kaydetme
- * 4. Kişiselleştirilmiş KPSS bağlamını derleme (Salt Okunur)
- * 5. `AiModelRouter` ile SUNUCU-TARAFLI, deterministik rota seçimi
- *    (fast / deep / deep+critic / vision) — istemci asla model seçemez
- * 6. Bounded fallback + (gerekiyorsa) eleştiri hattı ile yanıt üretme
+ * 2. `AiModelRouter` ile SUNUCU-TARAFLI, deterministik rota seçimi (fast /
+ *    deep / deep+critic / vision) — İSTEMCİ ASLA MODEL/ROTA SEÇEMEZ. Bu adım
+ *    BAĞLAM/GEÇMİŞ oluşturulmadan ÖNCE çalışır (§2) — yalnızca rotanın
+ *    ihtiyaç duyduğu kadarı inşa edilir.
+ * 3. Konuşma dizisi (thread) çözümleme veya oluşturma
+ * 4. Kullanıcı mesajını güvenle kaydetme
+ * 5. Rota-bazlı sınırlı geçmiş penceresi + rota-bazlı bağlam profili
+ * 6. Bounded fallback + (gerekiyorsa) eleştiri hattı ile yanıt üretme —
+ *    `streamOptions.onToken` verilmişse GÜVENLİ olduğu ölçüde akış olarak
  * 7. Başarılı yanıtta asistan mesajını ve HER dış model çağrısı için ayrı
  *    kullanım günlüğü kaydetme
  * 8. Başarısızlıkta asla sahte asistan mesajı üretmeme
@@ -191,6 +272,7 @@ export async function askAiCoachCore(
   input: AskAiCoachInput,
   providerOverride?: AiProvider,
   deps: AskAiCoachDeps = {},
+  streamOptions: AskAiCoachStreamOptions = {},
 ): Promise<AskAiCoachResult> {
   const trimmedMessage = input.message ? input.message.trim() : "";
   if (!trimmedMessage || trimmedMessage.length > MAX_AI_MESSAGE_LENGTH) {
@@ -202,7 +284,16 @@ export async function askAiCoachCore(
   // 1. Hız sınırını doğrula
   await assertAiRateLimit(userId);
 
-  // 2. Thread doğrula veya oluştur
+  // 2. SUNUCU-TARAFLI rota seçimi — SAF fonksiyon, DB/bağlam gerektirmez.
+  // İstemciden hiçbir model/route alanı okunmaz. Bilinçli olarak bağlam ve
+  // geçmiş sorgularından ÖNCE çalışır (§2) — bunlar aşağıda ROTAYA göre
+  // seçilir, tam tersi DEĞİL.
+  const decision = routeAiCoachRequest({
+    message: trimmedMessage,
+    hasImage: Boolean(validatedImageDataUrl),
+  });
+
+  // 3. Thread doğrula veya oluştur
   let threadId = input.threadId;
   if (threadId) {
     const existingThread = await withRlsReadDb(userId, async (tx) => {
@@ -223,7 +314,7 @@ export async function askAiCoachCore(
     threadId = newThread.id;
   }
 
-  // 3. Kullanıcı mesajını kaydet
+  // 4. Kullanıcı mesajını kaydet
   await withRlsDb(userId, async (tx) => {
     const [row] = await tx
       .insert(aiCoachMessages)
@@ -237,7 +328,9 @@ export async function askAiCoachCore(
     return row;
   });
 
-  // 4. Sınırlandırılmış son konuşma geçmişini getir (en fazla 10 mesaj)
+  // 5a. Rota-bazlı SINIRLI geçmiş penceresi (§6 — sınırsız geçmiş YOK, OFFSET
+  // sayfalama değişikliği YOK; veritabanındaki geçmiş bundan etkilenmez).
+  const historyLimit = resolveHistoryLimit(decision.route);
   const recentMessagesRows = await withRlsReadDb(userId, async (tx) => {
     return tx
       .select({
@@ -248,7 +341,7 @@ export async function askAiCoachCore(
       .from(aiCoachMessages)
       .where(and(eq(aiCoachMessages.threadId, threadId!), eq(aiCoachMessages.userId, userId)))
       .orderBy(desc(aiCoachMessages.createdAt), desc(aiCoachMessages.id))
-      .limit(AI_COACH_HISTORY_MESSAGE_LIMIT);
+      .limit(historyLimit);
   });
 
   // Kronolojik sıraya çevir
@@ -259,15 +352,10 @@ export async function askAiCoachCore(
       content: m.content,
     }));
 
-  // 5. Kişiselleştirilmiş öğrenci KPSS çalışma bağlamını derle
-  const context = await buildAiCoachContext(userId);
+  // 5b. Rota-bazlı bağlam profili (§2/§3) — yalnızca seçilen rotanın
+  // ihtiyaç duyduğu veri inşa edilir.
+  const context = await buildContextForRoute(userId, decision.route);
   const systemPrompt = buildCoachSystemPrompt(context);
-
-  // 6. SUNUCU-TARAFLI rota seçimi — istemciden hiçbir model/route alanı okunmaz.
-  const decision = routeAiCoachRequest({
-    message: trimmedMessage,
-    hasImage: Boolean(validatedImageDataUrl),
-  });
 
   const providers: Partial<Record<AiModelRole, AiProvider>> = { ...deps.providers };
   if (providerOverride) providers.fastCoach = providerOverride;
@@ -319,6 +407,10 @@ export async function askAiCoachCore(
           usage: visionResponse.usage,
         });
         finalContent = visionResponse.content;
+        // AI-COACH-LATENCY-A — Muse için akış uygulanmadı (bkz. faz raporu:
+        // kasıtlı kapsam kararı); nihai metin TEK parça olarak akışa yazılır
+        // ki Route Handler tüm rotalarda AYNI tüketim modelini kullanabilsin.
+        streamOptions.onToken?.(finalContent);
       } catch (err) {
         invocations.push(
           toFailedInvocationRecord("vision", visionProvider as unknown as AiProvider, Date.now() - visionStart, err),
@@ -329,7 +421,7 @@ export async function askAiCoachCore(
         );
       }
     } else if (decision.route === "fast") {
-      const { response } = await generateWithFallback({
+      const { response, wasStreamed } = await generateWithFallback({
         role: "fastCoach",
         fallbackRole: "deepReasoning",
         provider: resolveProvider("fastCoach"),
@@ -337,10 +429,12 @@ export async function askAiCoachCore(
         systemPrompt,
         messages: historyMessages,
         invocations,
+        onToken: streamOptions.onToken,
       });
       finalContent = response.content;
+      if (!wasStreamed) streamOptions.onToken?.(finalContent);
     } else if (decision.route === "deep") {
-      const { response, degraded } = await generateWithFallback({
+      const { response, degraded, wasStreamed } = await generateWithFallback({
         role: "deepReasoning",
         fallbackRole: "fastCoach",
         provider: resolveProvider("deepReasoning"),
@@ -348,10 +442,16 @@ export async function askAiCoachCore(
         systemPrompt,
         messages: historyMessages,
         invocations,
+        onToken: streamOptions.onToken,
       });
       finalContent = degraded ? withDegradedNotice(response.content) : response.content;
+      // `degraded` doğruysa `wasStreamed` yapı gereği zaten `false`tur (fallback
+      // akışsızdır) — açıklık için ayrıca kontrol edilir.
+      if (!wasStreamed || degraded) streamOptions.onToken?.(finalContent);
     } else {
       // "deep_with_critic" — yüksek etkili/çok faktörlü planlama.
+      // §7: Ultra ADAYI ve eleştirmen çıktısı ASLA akışa verilmez — bu yüzden
+      // `onToken` burada BİLEREK iletilmez.
       const { response: candidate, degraded } = await generateWithFallback({
         role: "deepReasoning",
         fallbackRole: "fastCoach",
@@ -381,6 +481,11 @@ export async function askAiCoachCore(
           invocations,
         });
       }
+
+      // Güvenlik kapısından (varsa) geçmiş NİHAİ metin TEK parça olarak
+      // akışa yazılır — Ultra adayı/eleştirmen çıktısı hiçbir zaman buraya
+      // ulaşmaz, yalnızca bu son, onaylanmış metin.
+      streamOptions.onToken?.(finalContent);
     }
 
     // 7. Başarılı yanıtta asistan mesajını sunucu-yetkili (service-role) olarak kaydet

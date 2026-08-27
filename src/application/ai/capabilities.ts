@@ -5,10 +5,28 @@
  * Mevcut `AiProvider` (metin üretimi) DEĞİŞTİRİLMEZ — bu dosya onu genişletir.
  */
 
-import type { AiConversationMessage, AiProvider, AiProviderUsage } from "./types";
+import type { AiConversationMessage, AiProvider, AiProviderInput, AiProviderResponse, AiProviderUsage } from "./types";
 
 /** Mevcut `AiProvider`in yetenek-odaklı adı — geriye dönük uyumluluk için takma ad. */
 export type TextGenerationProvider = AiProvider;
+
+/**
+ * AI-COACH-LATENCY-A — İSTEĞE BAĞLI akış yeteneği. `AiProvider`e ZORUNLU
+ * bir metot olarak eklenmez (`FakeAiProvider`/güvenlik/embedding gibi
+ * akışa ihtiyacı olmayan sağlayıcılar bunu uygulamak ZORUNDA kalmaz) —
+ * yalnızca DESTEKLEYEN sağlayıcılar bu arayüzü de uygular. Çağıran taraf
+ * `supportsStreaming()` ile kontrol eder; desteklenmiyorsa `generateText`e
+ * (mevcut, akışsız davranış) DÜŞER — bkz. `coach.ts`.
+ */
+export interface StreamingTextGenerationProvider {
+  generateTextStream(input: AiProviderInput, onToken: (delta: string) => void): Promise<AiProviderResponse>;
+}
+
+export function supportsStreaming(
+  provider: AiProvider,
+): provider is AiProvider & StreamingTextGenerationProvider {
+  return typeof (provider as Partial<StreamingTextGenerationProvider>).generateTextStream === "function";
+}
 
 // ---------------------------------------------------------------------------
 // Embedding (nvidia/nemotron-3-embed-1b) — SOHBET UÇ NOKTASI DEĞİL.

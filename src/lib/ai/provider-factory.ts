@@ -1,7 +1,7 @@
 import type { AiProvider } from "@/application/ai/types";
 import type { EmbeddingProvider, MultimodalProvider, SafetyProvider } from "@/application/ai/capabilities";
 import type { AiModelRole } from "@/application/ai/models";
-import { resolveModelId, resolveTimeoutMs } from "@/application/ai/models";
+import { getModelCatalogEntry, resolveModelId, resolveTimeoutMs } from "@/application/ai/models";
 import { FakeAiProvider } from "./fake-ai-provider";
 import { FakeEmbeddingProvider, FakeSafetyProvider, FakeVisionProvider } from "./fake-capability-providers";
 import { NvidiaNimProvider } from "./nvidia-nim-provider";
@@ -57,8 +57,15 @@ export function getTextGenerationProviderForRole(
 
   const modelId = resolveModelId(role);
   const timeoutMs = resolveTimeoutMs(role);
+  const defaultMaxTokens = getModelCatalogEntry(role).maxOutputTokens;
   const { chatTemplateKwargs, topLevelExtra } = getRoleGenerationConfig(role);
-  const instance = new NvidiaNimProvider({ model: modelId, timeoutMs, chatTemplateKwargs, topLevelExtra });
+  const instance = new NvidiaNimProvider({
+    model: modelId,
+    timeoutMs,
+    chatTemplateKwargs,
+    topLevelExtra,
+    defaultMaxTokens,
+  });
   textProvidersByRole.set(role, instance);
   return instance;
 }
