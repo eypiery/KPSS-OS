@@ -15,3 +15,4 @@ export * from "./content.js";
 export * from "./progress.js";
 export * from "./analytics.js";
 export * from "./exams.js";
+export * from "./settings.js";

@@ -1,0 +1,145 @@
+/**
+ * @fileoverview Temporary Core Database Adapter for Settings Repository.
+ *
+ * NOTE: This adapter is a transitional compatibility bridge that accesses the current
+ * Core 'settings' table before physical database isolation (SETTINGS-DB-A).
+ * It has ZERO access to profiles, program_days, tasks, or other domains.
+ */
+
+import type postgres from "postgres";
+import type {
+  CreateDefaultSettingsRequest,
+  ThemePreference,
+  UpdateSettingsRequest,
+  UserSettingsDto,
+} from "@kpss/contracts";
+import type { ISettingsRepository } from "../domain/types.js";
+import {
+  DEFAULT_DAILY_REVIEW_CAP,
+  DEFAULT_EXAM_DATE,
+  DEFAULT_SR_DEBT_THRESHOLD,
+  DEFAULT_TARGET_NET_TOTAL,
+  DEFAULT_THEME,
+} from "../domain/defaults.js";
+
+function mapSettingsRow(row: Record<string, unknown>): UserSettingsDto {
+  const targetNetsRaw = (row.target_nets ?? {}) as Record<string, unknown>;
+  const targetNets: Record<string, number> = {};
+  for (const [key, val] of Object.entries(targetNetsRaw)) {
+    targetNets[key] = Number(val);
+  }
+
+  const rawTheme = String(row.theme ?? "dark");
+  const theme: ThemePreference = rawTheme === "light" ? "light" : "dark";
+
+  return {
+    userId: String(row.user_id),
+    examDate: row.exam_date instanceof Date ? row.exam_date.toISOString().slice(0, 10) : String(row.exam_date),
+    targetNetTotal: Number(row.target_net_total ?? 0),
+    targetNets,
+    dailyReviewCap: Number(row.daily_review_cap ?? 40),
+    srDebtThreshold: Number(row.sr_debt_threshold ?? 15),
+    theme,
+    createdAt: row.created_at instanceof Date ? row.created_at.toISOString() : String(row.created_at ?? ""),
+    updatedAt: row.updated_at instanceof Date ? row.updated_at.toISOString() : String(row.updated_at ?? ""),
+  };
+}
+
+export class TemporaryCoreSettingsRepository implements ISettingsRepository {
+  constructor(private readonly sql: postgres.Sql) {}
+
+  async getSettings(userId: string): Promise<UserSettingsDto | null> {
+    const rows = await this.sql`
+      SELECT user_id, exam_date, target_net_total, target_nets, daily_review_cap, sr_debt_threshold, theme, created_at, updated_at
+      FROM settings
+      WHERE user_id = ${userId}::uuid
+      LIMIT 1
+    `;
+
+    if (rows.length === 0) return null;
+    return mapSettingsRow(rows[0]);
+  }
+
+  async updateSettings(userId: string, input: UpdateSettingsRequest): Promise<UserSettingsDto> {
+    const targetNetsJson: Record<string, string> = {};
+    for (const [subjectId, net] of Object.entries(input.targetNets)) {
+      targetNetsJson[subjectId] = Number(net).toFixed(2);
+    }
+
+    const rows = await this.sql`
+      UPDATE settings SET
+        exam_date = ${input.examDate}::date,
+        target_net_total = ${input.targetNetTotal.toFixed(2)}::numeric,
+        target_nets = ${this.sql.json(targetNetsJson)},
+        daily_review_cap = ${input.dailyReviewCap},
+        sr_debt_threshold = ${input.srDebtThreshold},
+        theme = ${input.theme},
+        updated_at = NOW()
+      WHERE user_id = ${userId}::uuid
+      RETURNING user_id, exam_date, target_net_total, target_nets, daily_review_cap, sr_debt_threshold, theme, created_at, updated_at
+    `;
+
+    if (rows.length === 0) {
+      throw new Error("Ayarlar bulunamadı.");
+    }
+
+    return mapSettingsRow(rows[0]);
+  }
+
+  async createDefaultSettings(
+    userId: string,
+    input?: CreateDefaultSettingsRequest,
+  ): Promise<UserSettingsDto> {
+    // Check if already exists (idempotency)
+    const existing = await this.getSettings(userId);
+    if (existing) {
+      return existing;
+    }
+
+    const examDate = input?.examDate ?? DEFAULT_EXAM_DATE;
+    const targetNetTotal = input?.targetNetTotal ?? DEFAULT_TARGET_NET_TOTAL;
+    const dailyReviewCap = input?.dailyReviewCap ?? DEFAULT_DAILY_REVIEW_CAP;
+    const srDebtThreshold = input?.srDebtThreshold ?? DEFAULT_SR_DEBT_THRESHOLD;
+    const theme = input?.theme ?? DEFAULT_THEME;
+
+    let targetNetsJson: Record<string, string> = {};
+    if (input?.targetNets && Object.keys(input.targetNets).length > 0) {
+      for (const [subjectId, net] of Object.entries(input.targetNets)) {
+        targetNetsJson[subjectId] = Number(net).toFixed(2);
+      }
+    } else {
+      // Derive proportional target nets from canonical subjects table if available
+      try {
+        const subjects = await this.sql<{ id: string; exam_question_count: number }[]>`
+          SELECT id, exam_question_count FROM subjects
+        `;
+        if (subjects.length > 0) {
+          for (const s of subjects) {
+            targetNetsJson[s.id] = (((s.exam_question_count ?? 0) / 120) * targetNetTotal).toFixed(2);
+          }
+        }
+      } catch {
+        targetNetsJson = {};
+      }
+    }
+
+    const rows = await this.sql`
+      INSERT INTO settings (
+        user_id, exam_date, target_net_total, target_nets, daily_review_cap, sr_debt_threshold, theme
+      ) VALUES (
+        ${userId}::uuid,
+        ${examDate}::date,
+        ${targetNetTotal.toFixed(2)}::numeric,
+        ${this.sql.json(targetNetsJson)},
+        ${dailyReviewCap},
+        ${srDebtThreshold},
+        ${theme}
+      )
+      ON CONFLICT (user_id) DO UPDATE SET
+        updated_at = NOW()
+      RETURNING user_id, exam_date, target_net_total, target_nets, daily_review_cap, sr_debt_threshold, theme, created_at, updated_at
+    `;
+
+    return mapSettingsRow(rows[0]);
+  }
+}

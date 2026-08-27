@@ -538,4 +538,58 @@ describe("Architecture Boundaries & Anti-Corruption Layer Guards", () => {
       ).toBeNull();
     }
   });
+
+  it("SETTINGS-SERVICE-EXTRACT-A: Settings API domain & routes MUST NOT import Core DB or Next Server Actions", () => {
+    const settingsApiSrc = path.join(rootDir, "services/settings-api/src");
+    const nonAdapterFiles = getAllTsFiles(settingsApiSrc).filter(
+      (f) => !f.includes("temporary-core-settings-repository") && !f.includes("config.ts") && !f.includes("app.ts")
+    );
+
+    const illegalPatterns = [
+      /from\s+["']@\//,
+      /from\s+["']\.\.\/\.\.\/\.\.\/src\//,
+      /from\s+["']@\/db/,
+      /withRlsDb/,
+      /withRlsReadDb/,
+    ];
+
+    for (const filePath of nonAdapterFiles) {
+      const content = fs.readFileSync(filePath, "utf-8");
+      for (const pattern of illegalPatterns) {
+        const matches = content.match(pattern);
+        expect(
+          matches,
+          `Settings service file ${path.relative(rootDir, filePath)} contains illegal import matching ${pattern}`
+        ).toBeNull();
+      }
+    }
+  });
+
+  it("SETTINGS-SERVICE-EXTRACT-A: Settings API MUST NOT import profiles, Planner, Progress, Analytics, Exams, Social, Game, or AI domains", () => {
+    const settingsApiSrc = path.join(rootDir, "services/settings-api/src");
+    const allFiles = getAllTsFiles(settingsApiSrc);
+
+    const illegalPatterns = [
+      /\bfrom\s+["'].*profiles/,
+      /\bfrom\s+["'].*program_days/,
+      /\bfrom\s+["'].*tasks/,
+      /@kpss\/game-api/,
+      /@kpss\/ai-api/,
+      /@kpss\/social-api/,
+      /@kpss\/progress-api/,
+      /@kpss\/analytics-api/,
+      /@kpss\/exams-api/,
+    ];
+
+    for (const filePath of allFiles) {
+      const content = fs.readFileSync(filePath, "utf-8");
+      for (const pattern of illegalPatterns) {
+        const matches = content.match(pattern);
+        expect(
+          matches,
+          `Settings service file ${path.relative(rootDir, filePath)} illegally imports cross-domain entity matching ${pattern}`
+        ).toBeNull();
+      }
+    }
+  });
 });
