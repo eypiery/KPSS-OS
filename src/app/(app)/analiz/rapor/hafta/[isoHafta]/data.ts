@@ -1,8 +1,19 @@
 import "server-only";
 import { sql } from "drizzle-orm";
-import { getAuthenticatedUser } from "@/lib/supabase/server";
+import { getAuthenticatedUser, getAuthenticatedUserToken } from "@/lib/supabase/server";
 import { withRlsDb } from "@/db/rls-client";
 import { getIsoWeekDateRange } from "@/domain/report";
+import { analyticsServiceClient } from "@/lib/api-edge/analytics-client";
+import { progressServiceClient } from "@/lib/api-edge/progress-client";
+
+const CANONICAL_SUBJECTS = [
+  { id: "turkce", name: "Türkçe" },
+  { id: "matematik", name: "Matematik" },
+  { id: "tarih", name: "Tarih" },
+  { id: "cografya", name: "Coğrafya" },
+  { id: "vatandaslik", name: "Vatandaşlık" },
+  { id: "guncel-bilgiler", name: "Güncel Bilgiler" },
+];
 
 async function getOwnerUserId(): Promise<string | null> {
   const user = await getAuthenticatedUser();
@@ -39,13 +50,8 @@ export type HaftalikRaporData = {
 };
 
 /**
- * Bölüm 6.12 — Haftalık rapor: `daily_metrics` + `exams` üzerinden okuma
- * anında hesaplanır (RT2-16, ayrı tablo yok). KPI formülü Dashboard'ın
- * "Hafta Özeti" (`dashboard-data.ts`) ile birebir aynıdır — yalnızca
- * pencere "son 7 gün" yerine seçilen ISO haftanın Pazartesi–Pazar
- * aralığıdır (`getIsoWeekDateRange`, Bölüm 22'nin `getIsoWeekString`inin
- * tersi). "Odak önerileri" o hafta üretilmiş aktif/pasif tüm `insights`
- * kayıtlarıdır (Insight Engine'in kendisi, yeni bir formül değil).
+ * ANALYTICS-CUTOVER-A: Haftalık rapor data loader reads mastery from Analytics API
+ * and practice logs / wrong answers from Progress API.
  */
 export async function getHaftalikRaporData(isoHafta: string): Promise<HaftalikRaporData> {
   const userId = await getOwnerUserId();
@@ -55,6 +61,8 @@ export async function getHaftalikRaporData(isoHafta: string): Promise<HaftalikRa
   }
 
   try {
+    const token = await getAuthenticatedUserToken();
+
     const nextWeekStart = new Date(`${endDate}T00:00:00Z`);
     nextWeekStart.setUTCDate(nextWeekStart.getUTCDate() + 1);
     const nextWeekEnd = new Date(nextWeekStart);
@@ -62,17 +70,14 @@ export async function getHaftalikRaporData(isoHafta: string): Promise<HaftalikRa
     const nextWeekStartStr = nextWeekStart.toISOString().slice(0, 10);
     const nextWeekEndStr = nextWeekEnd.toISOString().slice(0, 10);
 
-    // 8 sorgu birbirinden bağımsız — her biri kendi `withRlsDb`
-    // transaction'ında paralel çalıştırılır (Bölüm 23.2 performans notu).
     const [
       [weekTotals],
       [weekTarget],
-      subjectProgress,
-      bestTopics,
-      worstTopics,
-      [wrongCounts],
       nextWeekTasks,
       focusInsights,
+      topicsRes,
+      sessionsRes,
+      wrongsRes,
     ] = await Promise.all([
       withRlsDb(userId, (tx) =>
         tx.execute<{
@@ -104,48 +109,6 @@ export async function getHaftalikRaporData(isoHafta: string): Promise<HaftalikRa
         `),
       ),
       withRlsDb(userId, (tx) =>
-        tx.execute<SubjectProgress>(sql`
-          select s.id as "subjectId", s.name as "subjectName",
-                 coalesce(sum(ss.question_count), 0)::int as "questionCount",
-                 case when coalesce(sum(ss.question_count), 0) > 0
-                   then (100.0 * sum(ss.correct) / sum(ss.question_count))
-                   else null end::float as "accuracyPct"
-          from subjects s
-          left join study_sessions ss on ss.subject_id = s.id and ss.user_id = ${userId}
-            and ss.date >= ${startDate} and ss.date <= ${endDate}
-          group by s.id, s.name, s.sort_order
-          order by s.sort_order
-        `),
-      ),
-      withRlsDb(userId, (tx) =>
-        tx.execute<TopicMasteryItem>(sql`
-          select tp.id as "id", tp.name as "name", s.name as "subjectName",
-                 coalesce(utp.mastery_score, 0) as "masteryScore"
-          from topics tp
-          join subjects s on s.id = tp.subject_id
-          left join user_topic_progress utp on utp.topic_id = tp.id and utp.user_id = ${userId}
-          order by coalesce(utp.mastery_score, 0) desc limit 3
-        `),
-      ),
-      withRlsDb(userId, (tx) =>
-        tx.execute<TopicMasteryItem>(sql`
-          select tp.id as "id", tp.name as "name", s.name as "subjectName",
-                 coalesce(utp.mastery_score, 0) as "masteryScore"
-          from topics tp
-          join subjects s on s.id = tp.subject_id
-          left join user_topic_progress utp on utp.topic_id = tp.id and utp.user_id = ${userId}
-          order by coalesce(utp.mastery_score, 0) asc limit 3
-        `),
-      ),
-      withRlsDb(userId, (tx) =>
-        tx.execute<{ opened: number; resolved: number }>(sql`
-          select
-            count(*) filter (where created_at::date >= ${startDate} and created_at::date <= ${endDate})::int as "opened",
-            count(*) filter (where status = 'cozuldu' and updated_at::date >= ${startDate} and updated_at::date <= ${endDate})::int as "resolved"
-          from wrong_answers where user_id = ${userId}
-        `),
-      ),
-      withRlsDb(userId, (tx) =>
         tx.execute<NextWeekTask>(sql`
           select t.id as "id", t.title as "title", p.date::text as "date"
           from tasks t join program_days p on p.id = t.program_day_id
@@ -162,18 +125,61 @@ export async function getHaftalikRaporData(isoHafta: string): Promise<HaftalikRa
           order by case severity when 'kritik' then 3 when 'uyari' then 2 else 1 end desc, created_at desc
         `),
       ),
+      token ? analyticsServiceClient.getTopicMasteryList(token) : Promise.resolve([]),
+      token ? progressServiceClient.listStudySessions(token) : Promise.resolve([]),
+      token ? progressServiceClient.listWrongAnswers(token) : Promise.resolve(null),
     ]);
 
-    const hasData = weekTotals.tasksTotal > 0 || weekTarget.questionsTarget > 0 || weekTotals.reviewsDue > 0;
+    // 1. Topic best and worst from Analytics API
+    const sortedTopics = [...topicsRes].sort((a, b) => b.masteryScore - a.masteryScore);
+    const bestTopics: TopicMasteryItem[] = sortedTopics.slice(0, 3).map((t) => ({
+      id: t.id,
+      name: t.name,
+      subjectName: t.subjectName,
+      masteryScore: t.masteryScore,
+    }));
+    const worstTopics: TopicMasteryItem[] = [...sortedTopics].reverse().slice(0, 3).map((t) => ({
+      id: t.id,
+      name: t.name,
+      subjectName: t.subjectName,
+      masteryScore: t.masteryScore,
+    }));
+
+    // 2. Subject progress for the week from study sessions
+    const weekSessions = sessionsRes.filter((s) => s.date >= startDate && s.date <= endDate);
+    const subjectProgress: SubjectProgress[] = CANONICAL_SUBJECTS.map((sub) => {
+      const subSessions = weekSessions.filter((s) => s.subjectId.toLowerCase() === sub.id.toLowerCase());
+      const totalQ = subSessions.reduce((acc, s) => acc + s.questionCount, 0);
+      const totalC = subSessions.reduce((acc, s) => acc + s.correct, 0);
+      const accuracyPct = totalQ > 0 ? Math.round((totalC / totalQ) * 1000) / 10 : null;
+
+      return {
+        subjectId: sub.id,
+        subjectName: sub.name,
+        questionCount: totalQ,
+        accuracyPct,
+      };
+    });
+
+    // 3. Wrong answers count for the week
+    const wrongItems = wrongsRes?.items ?? [];
+    const wrongOpened = wrongItems.filter(
+      (w) => w.createdAt?.slice(0, 10) >= startDate && w.createdAt?.slice(0, 10) <= endDate,
+    ).length;
+    const wrongResolved = wrongItems.filter(
+      (w) => w.status === "cozuldu" && w.updatedAt?.slice(0, 10) >= startDate && w.updatedAt?.slice(0, 10) <= endDate,
+    ).length;
+
+    const hasData = (weekTotals?.tasksTotal ?? 0) > 0 || (weekTarget?.questionsTarget ?? 0) > 0 || (weekTotals?.reviewsDue ?? 0) > 0;
     const kpis: WeekKpis | null = hasData
       ? {
-          tasksCompleted: weekTotals.tasksCompleted,
-          tasksTotal: weekTotals.tasksTotal,
-          tasksCarried: weekTotals.tasksCarried,
-          questionsActual: weekTotals.questionsActual,
-          questionsTarget: weekTarget.questionsTarget,
-          reviewsDone: weekTotals.reviewsDone,
-          reviewsDue: weekTotals.reviewsDue,
+          tasksCompleted: weekTotals?.tasksCompleted ?? 0,
+          tasksTotal: weekTotals?.tasksTotal ?? 0,
+          tasksCarried: weekTotals?.tasksCarried ?? 0,
+          questionsActual: weekTotals?.questionsActual ?? 0,
+          questionsTarget: weekTarget?.questionsTarget ?? 0,
+          reviewsDone: weekTotals?.reviewsDone ?? 0,
+          reviewsDue: weekTotals?.reviewsDue ?? 0,
         }
       : null;
 
@@ -185,8 +191,8 @@ export async function getHaftalikRaporData(isoHafta: string): Promise<HaftalikRa
       subjectProgress,
       bestTopics,
       worstTopics,
-      wrongOpened: wrongCounts?.opened ?? 0,
-      wrongResolved: wrongCounts?.resolved ?? 0,
+      wrongOpened,
+      wrongResolved,
       nextWeekTasks,
       focusInsights,
     };

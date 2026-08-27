@@ -386,4 +386,32 @@ describe("Architecture Boundaries & Anti-Corruption Layer Guards", () => {
       ).toBeNull();
     }
   });
+
+  it("Next.js Analytics UI data loaders (src/app/(app)/analiz/{dersler,konular,istatistik}/data.ts) MUST NOT import Core DB or Drizzle", () => {
+    const analizDataFiles = [
+      path.join(rootDir, "src/app/(app)/analiz/dersler/data.ts"),
+      path.join(rootDir, "src/app/(app)/analiz/konular/data.ts"),
+      path.join(rootDir, "src/app/(app)/analiz/istatistik/data.ts"),
+    ];
+
+    const illegalPatterns = [
+      /from\s+["']@\/db\//,
+      /from\s+["']@\/db["']/,
+      /from\s+["']@\/db\/rls-client["']/,
+      /from\s+["']@\/db\/schema["']/,
+      /from\s+["']drizzle-orm/,
+    ];
+
+    for (const filePath of analizDataFiles) {
+      if (!fs.existsSync(filePath)) continue;
+      const content = fs.readFileSync(filePath, "utf-8");
+      for (const pattern of illegalPatterns) {
+        const matches = content.match(pattern);
+        expect(
+          matches,
+          `Analytics data loader file ${path.relative(rootDir, filePath)} contains illegal Core DB import matching ${pattern}`
+        ).toBeNull();
+      }
+    }
+  });
 });
