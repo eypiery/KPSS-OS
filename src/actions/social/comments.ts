@@ -1,28 +1,17 @@
 "use server";
 
 import { z } from "zod";
-import { getAuthenticatedUser } from "@/lib/supabase/server";
-import { withRlsDb, withRlsReadDb } from "@/db/rls-client";
+import { getAuthenticatedUserToken } from "@/lib/supabase/server";
 import { toSafeError } from "@/application/safe-error";
-import {
-  createCommentCore,
-  deleteCommentCore,
-  getPostCommentsCore,
-  type CommentPage,
-  type SafeComment,
-} from "@/application/social/comments";
+import { socialServiceClient } from "@/lib/api-edge/social-client";
+import { dtoToSafeComment } from "./converter";
+import type { CommentPage, SafeComment } from "@/application/social/comments";
 import type { ActionResult } from "@/actions/study-sessions";
 
 export type { CommentPage, SafeComment };
 
-async function getAuthenticatedUserId(): Promise<string> {
-  const user = await getAuthenticatedUser();
-  if (!user) throw new Error("Oturum bulunamadı.");
-  return user.id;
-}
-
 const idSchema = z.string().uuid("Geçersiz kimlik.");
-const bodySchema = z.string().max(2000, "Yorum çok uzun.");
+const bodySchema = z.string().min(1, "Yorum boş olamaz.").max(2000, "Yorum çok uzun.");
 const pageOptionsSchema = z.object({
   cursor: z.string().min(1).optional(),
   limit: z.number().int().min(1).max(50).optional(),
@@ -36,9 +25,15 @@ export async function createComment(postId: string, body: string): Promise<Actio
   if (!parsedBody.success) return { ok: false, error: parsedBody.error.issues[0]?.message ?? "Geçersiz yorum." };
 
   try {
-    const userId = await getAuthenticatedUserId();
-    const comment = await withRlsDb(userId, (tx) => createCommentCore(tx, userId, parsedId.data, parsedBody.data));
-    return { ok: true, data: comment };
+    const token = await getAuthenticatedUserToken();
+    if (!token) return { ok: false, error: "Oturum bulunamadı." };
+
+    const commentDto = await socialServiceClient.createComment(token, parsedId.data, {
+      text: parsedBody.data,
+    });
+    if (!commentDto) return { ok: false, error: "Yorum servisine ulaşılamadı." };
+
+    return { ok: true, data: dtoToSafeComment(commentDto) };
   } catch (err) {
     return { ok: false, error: toSafeError(err, "Yorum eklenemedi.", "createComment") };
   }
@@ -49,15 +44,18 @@ export async function deleteComment(commentId: string): Promise<ActionResult<nul
   if (!parsed.success) return { ok: false, error: "Geçersiz yorum." };
 
   try {
-    const userId = await getAuthenticatedUserId();
-    await withRlsDb(userId, (tx) => deleteCommentCore(tx, parsed.data));
+    const token = await getAuthenticatedUserToken();
+    if (!token) return { ok: false, error: "Oturum bulunamadı." };
+
+    const success = await socialServiceClient.deleteComment(token, parsed.data);
+    if (!success) return { ok: false, error: "Yorum silinemedi veya yetki yok." };
+
     return { ok: true, data: null };
   } catch (err) {
     return { ok: false, error: toSafeError(err, "Yorum silinemedi.", "deleteComment") };
   }
 }
 
-/** DB-SCALE-A — saf okuma, replica-capable yol. */
 export async function getPostComments(postId: string, opts: PageOptionsInput = {}): Promise<ActionResult<CommentPage>> {
   const parsedId = idSchema.safeParse(postId);
   const parsedOpts = pageOptionsSchema.safeParse(opts);
@@ -65,9 +63,19 @@ export async function getPostComments(postId: string, opts: PageOptionsInput = {
   if (!parsedOpts.success) return { ok: false, error: parsedOpts.error.issues[0]?.message ?? "Geçersiz sayfalama." };
 
   try {
-    const userId = await getAuthenticatedUserId();
-    const page = await withRlsReadDb(userId, (tx) => getPostCommentsCore(tx, parsedId.data, parsedOpts.data));
-    return { ok: true, data: page };
+    const token = await getAuthenticatedUserToken();
+    const res = await socialServiceClient.getComments(token ?? undefined, parsedId.data, parsedOpts.data);
+    if (!res) {
+      return { ok: true, data: { items: [], nextCursor: null } };
+    }
+
+    return {
+      ok: true,
+      data: {
+        items: res.items.map((c) => dtoToSafeComment(c)),
+        nextCursor: res.nextCursor ?? null,
+      },
+    };
   } catch (err) {
     return { ok: false, error: toSafeError(err, "Yorumlar alınamadı.", "getPostComments") };
   }

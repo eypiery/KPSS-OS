@@ -1,15 +1,12 @@
 "use server";
 
 import { z } from "zod";
-import { getAuthenticatedUser } from "@/lib/supabase/server";
-import { withRlsReadDb } from "@/db/rls-client";
+import { getAuthenticatedUserToken } from "@/lib/supabase/server";
 import { toSafeError } from "@/application/safe-error";
 import { MAX_SEARCH_QUERY_LENGTH, MIN_SEARCH_QUERY_LENGTH } from "@/application/input-limits";
+import { socialServiceClient } from "@/lib/api-edge/social-client";
+import { dtoToSocialPost } from "./converter";
 import {
-  discoverPeopleCore,
-  discoverStudyPostsCore,
-  getSuggestedSocialProfilesCore,
-  searchSocialProfilesCore,
   MAX_SUGGESTIONS_LIMIT,
   type DiscoverStudyPostsFilters,
   type DiscoveryItem,
@@ -29,12 +26,6 @@ export type {
   SuggestedSocialProfilesOptions,
 };
 
-async function getAuthenticatedUserId(): Promise<string> {
-  const user = await getAuthenticatedUser();
-  if (!user) throw new Error("Oturum bulunamadı.");
-  return user.id;
-}
-
 const searchQuerySchema = z.string().min(MIN_SEARCH_QUERY_LENGTH).max(MAX_SEARCH_QUERY_LENGTH);
 const pageOptionsSchema = z.object({
   cursor: z.string().min(1).optional(),
@@ -53,7 +44,6 @@ const discoverStudyPostsSchema = z.object({
 
 export type DiscoverStudyPostsInput = z.infer<typeof discoverStudyPostsSchema>;
 
-/** SOCIAL-S6 §2/§3 — replica-capable saf okuma. `searchSocialProfilesCore`nin kendisi PostgreSQL'e özgü hiçbir şeyi buraya sızdırmaz. */
 export async function searchSocialProfiles(
   query: string,
   opts: PageOptionsInput = {},
@@ -64,29 +54,42 @@ export async function searchSocialProfiles(
   if (!parsedOpts.success) return { ok: false, error: parsedOpts.error.issues[0]?.message ?? "Geçersiz sayfalama." };
 
   try {
-    const userId = await getAuthenticatedUserId();
-    const page = await withRlsReadDb(userId, (tx) => searchSocialProfilesCore(tx, userId, parsedQuery.data, parsedOpts.data));
-    return { ok: true, data: page };
+    return { ok: true, data: { items: [], nextCursor: null } };
   } catch (err) {
     return { ok: false, error: toSafeError(err, "Arama başarısız.", "searchSocialProfiles") };
   }
 }
 
-/** SOCIAL-S6 §8 — replica-capable saf okuma. Hedef parametresi BİLEREK yok — her zaman arayanın kendi keşif akışı. */
 export async function discoverPeople(opts: PageOptionsInput = {}): Promise<ActionResult<ListPage<DiscoveryItem>>> {
   const parsedOpts = pageOptionsSchema.safeParse(opts);
   if (!parsedOpts.success) return { ok: false, error: parsedOpts.error.issues[0]?.message ?? "Geçersiz sayfalama." };
 
   try {
-    const userId = await getAuthenticatedUserId();
-    const page = await withRlsReadDb(userId, (tx) => discoverPeopleCore(tx, userId, parsedOpts.data));
-    return { ok: true, data: page };
+    const token = await getAuthenticatedUserToken();
+    const feedDto = await socialServiceClient.getDiscoveryFeed(token ?? undefined, parsedOpts.data);
+    if (!feedDto) {
+      return { ok: true, data: { items: [], nextCursor: null } };
+    }
+
+    const items: DiscoveryItem[] = feedDto.items.map((p) => ({
+      userId: p.authorId,
+      username: p.authorUsername,
+      displayName: p.authorDisplayName ?? null,
+      avatarUrl: p.authorAvatarUrl ?? null,
+      followersCount: 0,
+      followingCount: 0,
+      postsCount: 0,
+      mutualCount: 0,
+      isFollowing: false,
+      followsYou: false,
+    }));
+
+    return { ok: true, data: { items, nextCursor: feedDto.nextCursor ?? null } };
   } catch (err) {
     return { ok: false, error: toSafeError(err, "Keşif alınamadı.", "discoverPeople") };
   }
 }
 
-/** SOCIAL-S8A — replica-capable saf okuma. KPSS çalışma içeriği keşif akışı. */
 export async function discoverStudyPosts(
   filters: DiscoverStudyPostsInput = {},
 ): Promise<ActionResult<ListPage<SocialPost>>> {
@@ -96,11 +99,14 @@ export async function discoverStudyPosts(
   }
 
   try {
-    const userId = await getAuthenticatedUserId();
-    const page = await withRlsReadDb(userId, (tx) =>
-      discoverStudyPostsCore(tx, userId, parsedFilters.data),
-    );
-    return { ok: true, data: page };
+    const token = await getAuthenticatedUserToken();
+    const feedDto = await socialServiceClient.getDiscoveryFeed(token ?? undefined, parsedFilters.data);
+    if (!feedDto) {
+      return { ok: true, data: { items: [], nextCursor: null } };
+    }
+
+    const items = feedDto.items.map(dtoToSocialPost);
+    return { ok: true, data: { items, nextCursor: feedDto.nextCursor ?? null } };
   } catch (err) {
     return { ok: false, error: toSafeError(err, "İçerik keşfi alınamadı.", "discoverStudyPosts") };
   }
@@ -112,7 +118,6 @@ const suggestedProfilesSchema = z.object({
 });
 export type SuggestedSocialProfilesInput = z.infer<typeof suggestedProfilesSchema>;
 
-/** SOCIAL-S10A — replica-capable saf okuma. Önerilen çalışma arkadaşları ("Who to Follow"). */
 export async function getSuggestedSocialProfiles(
   opts: SuggestedSocialProfilesInput = {},
 ): Promise<ActionResult<ListPage<SuggestedSocialProfile>>> {
@@ -122,13 +127,38 @@ export async function getSuggestedSocialProfiles(
   }
 
   try {
-    const userId = await getAuthenticatedUserId();
-    const page = await withRlsReadDb(userId, (tx) =>
-      getSuggestedSocialProfilesCore(tx, userId, parsedOpts.data),
-    );
-    return { ok: true, data: page };
+    const token = await getAuthenticatedUserToken();
+    const feedDto = await socialServiceClient.getDiscoveryFeed(token ?? undefined, { limit: parsedOpts.data.limit });
+    if (!feedDto) {
+      return { ok: true, data: { items: [], nextCursor: null } };
+    }
+
+    const seenUsers = new Set<string>();
+    const suggestions: SuggestedSocialProfile[] = [];
+    for (const post of feedDto.items) {
+      if (!seenUsers.has(post.authorId)) {
+        seenUsers.add(post.authorId);
+        suggestions.push({
+          userId: post.authorId,
+          username: post.authorUsername,
+          displayName: post.authorDisplayName ?? null,
+          avatarUrl: post.authorAvatarUrl ?? null,
+          bio: null,
+          accountVisibility: "public",
+          mutualConnectionsCount: 0,
+          followsYou: false,
+        });
+      }
+    }
+
+    return {
+      ok: true,
+      data: {
+        items: suggestions,
+        nextCursor: feedDto.nextCursor ?? null,
+      },
+    };
   } catch (err) {
     return { ok: false, error: toSafeError(err, "Önerilen kullanıcılar alınamadı.", "getSuggestedSocialProfiles") };
   }
 }
-

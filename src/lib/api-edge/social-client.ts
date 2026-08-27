@@ -10,8 +10,11 @@ import {
   type SocialFeedPageDto,
   type SocialHealthResponse,
   type SocialMetaDto,
+  type SocialNotificationDto,
   type CreateSocialPostRequest,
   type CreateSocialCommentRequest,
+  type UpdateSocialProfileRequest,
+  type ReportSocialContentRequest,
   HEADER_REQUEST_ID,
 } from "@kpss/contracts";
 
@@ -26,19 +29,16 @@ export class SocialServiceClient {
 
   constructor(options?: SocialClientOptions) {
     this.baseUrl = options?.baseUrl ?? process.env.SOCIAL_API_BASE_URL ?? "http://localhost:3003";
-    this.timeoutMs = options?.timeoutMs ?? 10_000;
+    this.timeoutMs = options?.timeoutMs ?? 5_000;
   }
 
-  /**
-   * Fetches Social API metadata with failure isolation.
-   */
   public async getMeta(requestId?: string): Promise<SocialMetaDto | null> {
     try {
       const headers: Record<string, string> = { "Content-Type": "application/json" };
       if (requestId) headers[HEADER_REQUEST_ID] = requestId;
 
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 3000);
+      const timer = setTimeout(() => controller.abort(), 2000);
 
       const res = await fetch(`${this.baseUrl}/v1/meta`, {
         method: "GET",
@@ -53,16 +53,13 @@ export class SocialServiceClient {
     }
   }
 
-  /**
-   * Checks liveness of Social API service.
-   */
   public async checkLive(requestId?: string): Promise<SocialHealthResponse | null> {
     try {
       const headers: Record<string, string> = {};
       if (requestId) headers[HEADER_REQUEST_ID] = requestId;
 
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 3000);
+      const timer = setTimeout(() => controller.abort(), 2000);
 
       const res = await fetch(`${this.baseUrl}/health/live`, {
         method: "GET",
@@ -77,16 +74,13 @@ export class SocialServiceClient {
     }
   }
 
-  /**
-   * Checks readiness of Social API service.
-   */
   public async checkReady(requestId?: string): Promise<SocialHealthResponse | null> {
     try {
       const headers: Record<string, string> = {};
       if (requestId) headers[HEADER_REQUEST_ID] = requestId;
 
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 3000);
+      const timer = setTimeout(() => controller.abort(), 2000);
 
       const res = await fetch(`${this.baseUrl}/health/ready`, {
         method: "GET",
@@ -101,9 +95,10 @@ export class SocialServiceClient {
     }
   }
 
-  /**
-   * Fetches personalized timeline feed.
-   */
+  // ----------------------------------------------------
+  // FEEDS
+  // ----------------------------------------------------
+
   public async getTimelineFeed(
     token: string,
     options?: { cursor?: string; limit?: number },
@@ -138,9 +133,6 @@ export class SocialServiceClient {
     }
   }
 
-  /**
-   * Fetches public discovery feed.
-   */
   public async getDiscoveryFeed(
     token?: string,
     options?: { cursor?: string; limit?: number },
@@ -171,9 +163,41 @@ export class SocialServiceClient {
     }
   }
 
-  /**
-   * Fetches profile by user ID.
-   */
+  public async getUserPosts(
+    token: string | undefined,
+    authorId: string,
+    options?: { cursor?: string; limit?: number },
+    requestId?: string
+  ): Promise<SocialFeedPageDto | null> {
+    try {
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (token) headers.Authorization = `Bearer ${token.trim()}`;
+      if (requestId) headers[HEADER_REQUEST_ID] = requestId;
+
+      const query = new URLSearchParams();
+      if (options?.cursor) query.set("cursor", options.cursor);
+      if (options?.limit) query.set("limit", String(options.limit));
+
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+
+      const res = await fetch(`${this.baseUrl}/v1/feed/users/${authorId}?${query.toString()}`, {
+        method: "GET",
+        headers,
+        signal: controller.signal,
+      }).finally(() => clearTimeout(timer));
+
+      if (!res.ok) return null;
+      return (await res.json()) as SocialFeedPageDto;
+    } catch {
+      return null;
+    }
+  }
+
+  // ----------------------------------------------------
+  // PROFILES
+  // ----------------------------------------------------
+
   public async getProfile(
     token: string | undefined,
     userId: string,
@@ -200,9 +224,93 @@ export class SocialServiceClient {
     }
   }
 
-  /**
-   * Creates a post with verified user authorization.
-   */
+  public async getProfileByUsername(
+    token: string | undefined,
+    username: string,
+    requestId?: string
+  ): Promise<SocialProfileDto | null> {
+    try {
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (token) headers.Authorization = `Bearer ${token.trim()}`;
+      if (requestId) headers[HEADER_REQUEST_ID] = requestId;
+
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+
+      const res = await fetch(`${this.baseUrl}/v1/profiles/username/${username}`, {
+        method: "GET",
+        headers,
+        signal: controller.signal,
+      }).finally(() => clearTimeout(timer));
+
+      if (!res.ok) return null;
+      return (await res.json()) as SocialProfileDto;
+    } catch {
+      return null;
+    }
+  }
+
+  public async updateProfile(
+    token: string,
+    request: UpdateSocialProfileRequest,
+    requestId?: string
+  ): Promise<SocialProfileDto | null> {
+    if (!token) return null;
+
+    try {
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token.trim()}`,
+      };
+      if (requestId) headers[HEADER_REQUEST_ID] = requestId;
+
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+
+      const res = await fetch(`${this.baseUrl}/v1/profiles/me`, {
+        method: "PUT",
+        headers,
+        body: JSON.stringify(request),
+        signal: controller.signal,
+      }).finally(() => clearTimeout(timer));
+
+      if (!res.ok) return null;
+      return (await res.json()) as SocialProfileDto;
+    } catch {
+      return null;
+    }
+  }
+
+  // ----------------------------------------------------
+  // POSTS
+  // ----------------------------------------------------
+
+  public async getPost(
+    token: string | undefined,
+    postId: string,
+    requestId?: string
+  ): Promise<SocialPostDto | null> {
+    try {
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (token) headers.Authorization = `Bearer ${token.trim()}`;
+      if (requestId) headers[HEADER_REQUEST_ID] = requestId;
+
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+
+      const res = await fetch(`${this.baseUrl}/v1/posts/${postId}`, {
+        method: "GET",
+        headers,
+        signal: controller.signal,
+      }).finally(() => clearTimeout(timer));
+
+      if (!res.ok) return null;
+      return (await res.json()) as SocialPostDto;
+    } catch {
+      return null;
+    }
+  }
+
   public async createPost(
     token: string,
     request: CreateSocialPostRequest,
@@ -234,9 +342,70 @@ export class SocialServiceClient {
     }
   }
 
-  /**
-   * Creates a comment on a post with verified user authorization.
-   */
+  public async deletePost(
+    token: string,
+    postId: string,
+    requestId?: string
+  ): Promise<boolean> {
+    if (!token) return false;
+
+    try {
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token.trim()}`,
+      };
+      if (requestId) headers[HEADER_REQUEST_ID] = requestId;
+
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+
+      const res = await fetch(`${this.baseUrl}/v1/posts/${postId}`, {
+        method: "DELETE",
+        headers,
+        signal: controller.signal,
+      }).finally(() => clearTimeout(timer));
+
+      return res.ok;
+    } catch {
+      return false;
+    }
+  }
+
+  // ----------------------------------------------------
+  // COMMENTS
+  // ----------------------------------------------------
+
+  public async getComments(
+    token: string | undefined,
+    postId: string,
+    options?: { cursor?: string; limit?: number },
+    requestId?: string
+  ): Promise<{ items: SocialCommentDto[]; nextCursor?: string } | null> {
+    try {
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (token) headers.Authorization = `Bearer ${token.trim()}`;
+      if (requestId) headers[HEADER_REQUEST_ID] = requestId;
+
+      const query = new URLSearchParams();
+      if (options?.cursor) query.set("cursor", options.cursor);
+      if (options?.limit) query.set("limit", String(options.limit));
+
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+
+      const res = await fetch(`${this.baseUrl}/v1/posts/${postId}/comments?${query.toString()}`, {
+        method: "GET",
+        headers,
+        signal: controller.signal,
+      }).finally(() => clearTimeout(timer));
+
+      if (!res.ok) return null;
+      return (await res.json()) as { items: SocialCommentDto[]; nextCursor?: string };
+    } catch {
+      return null;
+    }
+  }
+
   public async createComment(
     token: string,
     postId: string,
@@ -269,10 +438,348 @@ export class SocialServiceClient {
     }
   }
 
-  /**
-   * Safe execution wrapper: if Social service is down, falls back safely
-   * without cascading error into Core study workflows.
-   */
+  public async deleteComment(
+    token: string,
+    commentId: string,
+    requestId?: string
+  ): Promise<boolean> {
+    if (!token) return false;
+
+    try {
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token.trim()}`,
+      };
+      if (requestId) headers[HEADER_REQUEST_ID] = requestId;
+
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+
+      const res = await fetch(`${this.baseUrl}/v1/comments/${commentId}`, {
+        method: "DELETE",
+        headers,
+        signal: controller.signal,
+      }).finally(() => clearTimeout(timer));
+
+      return res.ok;
+    } catch {
+      return false;
+    }
+  }
+
+  // ----------------------------------------------------
+  // REACTIONS & BOOKMARKS
+  // ----------------------------------------------------
+
+  public async likePost(token: string, postId: string, requestId?: string): Promise<boolean> {
+    if (!token) return false;
+
+    try {
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token.trim()}`,
+      };
+      if (requestId) headers[HEADER_REQUEST_ID] = requestId;
+
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+
+      const res = await fetch(`${this.baseUrl}/v1/posts/${postId}/reactions`, {
+        method: "POST",
+        headers,
+        signal: controller.signal,
+      }).finally(() => clearTimeout(timer));
+
+      return res.ok;
+    } catch {
+      return false;
+    }
+  }
+
+  public async unlikePost(token: string, postId: string, requestId?: string): Promise<boolean> {
+    if (!token) return false;
+
+    try {
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token.trim()}`,
+      };
+      if (requestId) headers[HEADER_REQUEST_ID] = requestId;
+
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+
+      const res = await fetch(`${this.baseUrl}/v1/posts/${postId}/reactions`, {
+        method: "DELETE",
+        headers,
+        signal: controller.signal,
+      }).finally(() => clearTimeout(timer));
+
+      return res.ok;
+    } catch {
+      return false;
+    }
+  }
+
+  public async bookmarkPost(token: string, postId: string, requestId?: string): Promise<boolean> {
+    if (!token) return false;
+
+    try {
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token.trim()}`,
+      };
+      if (requestId) headers[HEADER_REQUEST_ID] = requestId;
+
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+
+      const res = await fetch(`${this.baseUrl}/v1/posts/${postId}/bookmarks`, {
+        method: "POST",
+        headers,
+        signal: controller.signal,
+      }).finally(() => clearTimeout(timer));
+
+      return res.ok;
+    } catch {
+      return false;
+    }
+  }
+
+  public async unbookmarkPost(token: string, postId: string, requestId?: string): Promise<boolean> {
+    if (!token) return false;
+
+    try {
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token.trim()}`,
+      };
+      if (requestId) headers[HEADER_REQUEST_ID] = requestId;
+
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+
+      const res = await fetch(`${this.baseUrl}/v1/posts/${postId}/bookmarks`, {
+        method: "DELETE",
+        headers,
+        signal: controller.signal,
+      }).finally(() => clearTimeout(timer));
+
+      return res.ok;
+    } catch {
+      return false;
+    }
+  }
+
+  // ----------------------------------------------------
+  // RELATIONSHIPS
+  // ----------------------------------------------------
+
+  public async followUser(token: string, targetUserId: string, requestId?: string): Promise<boolean> {
+    if (!token) return false;
+
+    try {
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token.trim()}`,
+      };
+      if (requestId) headers[HEADER_REQUEST_ID] = requestId;
+
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+
+      const res = await fetch(`${this.baseUrl}/v1/follows/${targetUserId}`, {
+        method: "POST",
+        headers,
+        signal: controller.signal,
+      }).finally(() => clearTimeout(timer));
+
+      return res.ok;
+    } catch {
+      return false;
+    }
+  }
+
+  public async unfollowUser(token: string, targetUserId: string, requestId?: string): Promise<boolean> {
+    if (!token) return false;
+
+    try {
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token.trim()}`,
+      };
+      if (requestId) headers[HEADER_REQUEST_ID] = requestId;
+
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+
+      const res = await fetch(`${this.baseUrl}/v1/follows/${targetUserId}`, {
+        method: "DELETE",
+        headers,
+        signal: controller.signal,
+      }).finally(() => clearTimeout(timer));
+
+      return res.ok;
+    } catch {
+      return false;
+    }
+  }
+
+  public async blockUser(token: string, targetUserId: string, requestId?: string): Promise<boolean> {
+    if (!token) return false;
+
+    try {
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token.trim()}`,
+      };
+      if (requestId) headers[HEADER_REQUEST_ID] = requestId;
+
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+
+      const res = await fetch(`${this.baseUrl}/v1/blocks/${targetUserId}`, {
+        method: "POST",
+        headers,
+        signal: controller.signal,
+      }).finally(() => clearTimeout(timer));
+
+      return res.ok;
+    } catch {
+      return false;
+    }
+  }
+
+  public async unblockUser(token: string, targetUserId: string, requestId?: string): Promise<boolean> {
+    if (!token) return false;
+
+    try {
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token.trim()}`,
+      };
+      if (requestId) headers[HEADER_REQUEST_ID] = requestId;
+
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+
+      const res = await fetch(`${this.baseUrl}/v1/blocks/${targetUserId}`, {
+        method: "DELETE",
+        headers,
+        signal: controller.signal,
+      }).finally(() => clearTimeout(timer));
+
+      return res.ok;
+    } catch {
+      return false;
+    }
+  }
+
+  // ----------------------------------------------------
+  // NOTIFICATIONS
+  // ----------------------------------------------------
+
+  public async getNotifications(
+    token: string,
+    limit?: number,
+    requestId?: string
+  ): Promise<{ items: SocialNotificationDto[]; unreadCount: number } | null> {
+    if (!token) return null;
+
+    try {
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token.trim()}`,
+      };
+      if (requestId) headers[HEADER_REQUEST_ID] = requestId;
+
+      const query = new URLSearchParams();
+      if (limit) query.set("limit", String(limit));
+
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+
+      const res = await fetch(`${this.baseUrl}/v1/notifications?${query.toString()}`, {
+        method: "GET",
+        headers,
+        signal: controller.signal,
+      }).finally(() => clearTimeout(timer));
+
+      if (!res.ok) return null;
+      return (await res.json()) as { items: SocialNotificationDto[]; unreadCount: number };
+    } catch {
+      return null;
+    }
+  }
+
+  public async markNotificationRead(
+    token: string,
+    notificationId: string,
+    requestId?: string
+  ): Promise<boolean> {
+    if (!token) return false;
+
+    try {
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token.trim()}`,
+      };
+      if (requestId) headers[HEADER_REQUEST_ID] = requestId;
+
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+
+      const res = await fetch(`${this.baseUrl}/v1/notifications/${notificationId}/read`, {
+        method: "POST",
+        headers,
+        signal: controller.signal,
+      }).finally(() => clearTimeout(timer));
+
+      return res.ok;
+    } catch {
+      return false;
+    }
+  }
+
+  // ----------------------------------------------------
+  // REPORTS
+  // ----------------------------------------------------
+
+  public async reportContent(
+    token: string,
+    request: ReportSocialContentRequest,
+    requestId?: string
+  ): Promise<{ success: boolean; reportId?: string }> {
+    if (!token) return { success: false };
+
+    try {
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token.trim()}`,
+      };
+      if (requestId) headers[HEADER_REQUEST_ID] = requestId;
+
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+
+      const res = await fetch(`${this.baseUrl}/v1/reports`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify(request),
+        signal: controller.signal,
+      }).finally(() => clearTimeout(timer));
+
+      if (!res.ok) return { success: false };
+      return (await res.json()) as { success: boolean; reportId?: string };
+    } catch {
+      return { success: false };
+    }
+  }
+
+  // ----------------------------------------------------
+  // RESILIENCE HELPER
+  // ----------------------------------------------------
+
   public async executeSafe<T>(
     operation: () => Promise<T>,
     fallbackValue: T

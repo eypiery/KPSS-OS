@@ -119,8 +119,7 @@ describe("Social DB Real PostgreSQL Persistence Proofs", () => {
     expect(comments.items[0].text).toBe("Tebrikler, çok faydalı oldu!");
 
     // User A cannot delete User B's comment
-    const wrongDelete = await socialService.deleteComment(USER_A, comment.id);
-    expect(wrongDelete).toBe(false);
+    await expect(socialService.deleteComment(USER_A, comment.id)).rejects.toThrow();
 
     // User B deletes own comment
     const ownDelete = await socialService.deleteComment(USER_B, comment.id);

@@ -1,12 +1,10 @@
 "use server";
 
-import { getAuthenticatedUser } from "@/lib/supabase/server";
-import { withRlsDb, withRlsReadDb } from "@/db/rls-client";
+import { getAuthenticatedUser, getAuthenticatedUserToken } from "@/lib/supabase/server";
 import { toSafeError } from "@/application/safe-error";
+import { socialServiceClient } from "@/lib/api-edge/social-client";
+import { dtoToSocialProfile } from "./converter";
 import {
-  getMySocialProfileCore,
-  getSocialProfileByUsernameCore,
-  updateMySocialProfileCore,
   updateSocialProfileSchema,
   type PublicSocialProfile,
   type SocialProfile,
@@ -16,29 +14,53 @@ import type { ActionResult } from "@/actions/study-sessions";
 
 export type { PublicSocialProfile, SocialProfile, UpdateSocialProfileInput };
 
-async function getAuthenticatedUserId(): Promise<string> {
-  const user = await getAuthenticatedUser();
-  if (!user) throw new Error("Oturum bulunamadı.");
-  return user.id;
-}
-
-/** DB-SCALE-A — saf okuma, replica-capable yol. */
 export async function getMySocialProfile(): Promise<ActionResult<SocialProfile>> {
   try {
-    const userId = await getAuthenticatedUserId();
-    const profile = await withRlsReadDb(userId, (tx) => getMySocialProfileCore(tx, userId));
-    return { ok: true, data: profile };
+    const user = await getAuthenticatedUser();
+    if (!user) return { ok: false, error: "Oturum bulunamadı." };
+
+    const token = await getAuthenticatedUserToken();
+    const profileDto = await socialServiceClient.getProfile(token ?? undefined, user.id);
+    if (!profileDto) {
+      // Fallback empty profile for seamless bootstrap
+      return {
+        ok: true,
+        data: {
+          userId: user.id,
+          username: user.email ? user.email.split("@")[0] : `user_${user.id.slice(0, 8)}`,
+          displayName: null,
+          bio: null,
+          avatarUrl: null,
+          accountVisibility: "public",
+          followersCount: 0,
+          followingCount: 0,
+          createdAt: new Date(),
+        },
+      };
+    }
+
+    return { ok: true, data: dtoToSocialProfile(profileDto) };
   } catch (err) {
     return { ok: false, error: toSafeError(err, "Profil alınamadı.", "getMySocialProfile") };
   }
 }
 
-/** DB-SCALE-A — saf okuma, replica-capable yol. */
 export async function getSocialProfileByUsername(username: string): Promise<ActionResult<PublicSocialProfile>> {
   try {
-    const userId = await getAuthenticatedUserId();
-    const profile = await withRlsReadDb(userId, (tx) => getSocialProfileByUsernameCore(tx, userId, username));
-    return { ok: true, data: profile };
+    const token = await getAuthenticatedUserToken();
+    const profileDto = await socialServiceClient.getProfileByUsername(token ?? undefined, username);
+    if (!profileDto) return { ok: false, error: "Profil bulunamadı." };
+
+    const baseProfile = dtoToSocialProfile(profileDto);
+    const publicProfile: PublicSocialProfile = {
+      ...baseProfile,
+      isFollowing: Boolean(profileDto.isFollowing),
+      followStatus: profileDto.isFollowing ? "accepted" : "none",
+      followsYou: Boolean(profileDto.isFollowedBy),
+      isBlocked: Boolean(profileDto.isBlocked),
+    };
+
+    return { ok: true, data: publicProfile };
   } catch (err) {
     return { ok: false, error: toSafeError(err, "Profil alınamadı.", "getSocialProfileByUsername") };
   }
@@ -51,9 +73,17 @@ export async function updateMySocialProfile(input: UpdateSocialProfileInput): Pr
   }
 
   try {
-    const userId = await getAuthenticatedUserId();
-    const profile = await withRlsDb(userId, (tx) => updateMySocialProfileCore(tx, userId, parsed.data));
-    return { ok: true, data: profile };
+    const token = await getAuthenticatedUserToken();
+    if (!token) return { ok: false, error: "Oturum bulunamadı." };
+
+    const updatedDto = await socialServiceClient.updateProfile(token, {
+      displayName: parsed.data.displayName ?? undefined,
+      bio: parsed.data.bio ?? undefined,
+      avatarUrl: parsed.data.avatarUrl ?? undefined,
+    });
+    if (!updatedDto) return { ok: false, error: "Profil güncellenemedi." };
+
+    return { ok: true, data: dtoToSocialProfile(updatedDto) };
   } catch (err) {
     return { ok: false, error: toSafeError(err, "Profil güncellenemedi.", "updateMySocialProfile") };
   }

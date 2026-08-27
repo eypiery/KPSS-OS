@@ -235,7 +235,11 @@ export class StandaloneSocialService {
   }
 
   async deleteComment(userId: string, commentId: string): Promise<boolean> {
-    return this.repos.comments.delete(commentId, userId);
+    const success = await this.repos.comments.delete(commentId, userId);
+    if (!success) {
+      throw createForbiddenError("Cannot delete someone else's comment or comment not found");
+    }
+    return true;
   }
 
   // ----------------------------------------------------

@@ -191,4 +191,30 @@ describe("Architecture Boundaries & Anti-Corruption Layer Guards", () => {
       }
     }
   });
+
+  it("Next.js Social Server Actions (src/actions/social/**) MUST NOT import Core DB, Drizzle, or rls-client", () => {
+    const socialActionsSrc = path.join(rootDir, "src/actions/social");
+    const socialActionFiles = getAllTsFiles(socialActionsSrc);
+
+    expect(socialActionFiles.length).toBeGreaterThan(0);
+
+    const illegalPatterns = [
+      /from\s+["']@\/db\//,
+      /from\s+["']@\/db["']/,
+      /from\s+["']@\/db\/rls-client["']/,
+      /from\s+["']@\/db\/schema["']/,
+      /from\s+["']drizzle-orm/,
+    ];
+
+    for (const filePath of socialActionFiles) {
+      const content = fs.readFileSync(filePath, "utf-8");
+      for (const pattern of illegalPatterns) {
+        const matches = content.match(pattern);
+        expect(
+          matches,
+          `Social Action file ${path.relative(rootDir, filePath)} contains illegal Core DB import matching ${pattern}`
+        ).toBeNull();
+      }
+    }
+  });
 });

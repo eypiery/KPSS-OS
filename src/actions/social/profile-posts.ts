@@ -1,24 +1,18 @@
 "use server";
 
 import { z } from "zod";
-import { getAuthenticatedUser } from "@/lib/supabase/server";
-import { withRlsReadDb } from "@/db/rls-client";
+import { getAuthenticatedUserToken } from "@/lib/supabase/server";
 import { toSafeError } from "@/application/safe-error";
-import {
-  getSocialProfilePostsCore,
-  type ProfilePostPage,
-  type ProfilePostsOptions,
+import { socialServiceClient } from "@/lib/api-edge/social-client";
+import { dtoToSocialPost } from "./converter";
+import type {
+  ProfilePostPage,
+  ProfilePostsOptions,
 } from "@/application/social/profile-posts";
 import type { SocialPost, PostType } from "@/application/social/posts";
 import type { ActionResult } from "@/actions/study-sessions";
 
 export type { ProfilePostPage, ProfilePostsOptions, SocialPost, PostType };
-
-async function getAuthenticatedUserId(): Promise<string> {
-  const user = await getAuthenticatedUser();
-  if (!user) throw new Error("Oturum bulunamadı.");
-  return user.id;
-}
 
 const postTypeSchema = z.enum([
   "manual",
@@ -36,11 +30,6 @@ const profilePostsOptionsSchema = z.object({
 
 const usernameSchema = z.string().trim().min(1, "Kullanıcı adı gerekli.");
 
-/**
- * SOCIAL-S12A — Profil Gönderi Zaman Çizelgesi Server Action.
- *
- * DB-SCALE-A: Salt okunur sorgu, replica-capable (`withRlsReadDb`) yolundan çalışır.
- */
 export async function getSocialProfilePosts(
   username: string,
   opts: ProfilePostsOptions = {},
@@ -56,11 +45,24 @@ export async function getSocialProfilePosts(
   }
 
   try {
-    const viewerUserId = await getAuthenticatedUserId();
-    const page = await withRlsReadDb(viewerUserId, (tx) =>
-      getSocialProfilePostsCore(tx, viewerUserId, parsedUsername.data, parsedOpts.data),
-    );
-    return { ok: true, data: page };
+    const token = await getAuthenticatedUserToken();
+    const profile = await socialServiceClient.getProfileByUsername(token ?? undefined, parsedUsername.data);
+    if (!profile) {
+      return { ok: true, data: { items: [], nextCursor: null } };
+    }
+
+    const feedDto = await socialServiceClient.getUserPosts(token ?? undefined, profile.userId, parsedOpts.data);
+    if (!feedDto) {
+      return { ok: true, data: { items: [], nextCursor: null } };
+    }
+
+    return {
+      ok: true,
+      data: {
+        items: feedDto.items.map(dtoToSocialPost),
+        nextCursor: feedDto.nextCursor ?? null,
+      },
+    };
   } catch (err) {
     return { ok: false, error: toSafeError(err, "Profil gönderileri alınamadı.", "getSocialProfilePosts") };
   }

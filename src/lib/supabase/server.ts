@@ -53,3 +53,9 @@ export const getAuthenticatedUser = cache(async (): Promise<AuthenticatedUser | 
   if (error || !data) return null;
   return { id: data.claims.sub, email: data.claims.email ?? null };
 });
+
+export const getAuthenticatedUserToken = cache(async (): Promise<string | null> => {
+  const supabase = await createSupabaseServerClient();
+  const { data } = await supabase.auth.getSession();
+  return data.session?.access_token ?? null;
+});
