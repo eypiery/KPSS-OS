@@ -57,17 +57,31 @@ interface CallOptions {
 }
 
 export class PlannerServiceClient {
-  private readonly baseUrl: string;
+  private readonly explicitBaseUrl?: string;
+  private readonly explicitServiceSecret?: string;
   private readonly timeoutMs: number;
-  private readonly serviceSecret?: string;
 
   constructor(options?: PlannerServiceClientOptions) {
-    this.baseUrl = (options?.baseUrl ?? process.env.PLANNER_API_BASE_URL ?? "http://127.0.0.1:3009").replace(
-      /\/$/,
-      "",
-    );
+    this.explicitBaseUrl = options?.baseUrl;
+    this.explicitServiceSecret = options?.serviceSecret;
     this.timeoutMs = options?.timeoutMs ?? 5000;
-    this.serviceSecret = options?.serviceSecret ?? process.env.PLANNER_SERVICE_SECRET;
+  }
+
+  /**
+   * Resolved per call: a constructor override wins, otherwise the current env.
+   * Reading env lazily keeps the module-level singleton usable in tests that
+   * only learn the service URL after an in-process server binds a port.
+   */
+  private get baseUrl(): string {
+    return (
+      this.explicitBaseUrl ??
+      process.env.PLANNER_API_BASE_URL ??
+      "http://127.0.0.1:3009"
+    ).replace(/\/$/, "");
+  }
+
+  private get serviceSecret(): string | undefined {
+    return this.explicitServiceSecret ?? process.env.PLANNER_SERVICE_SECRET;
   }
 
   private async call<T>(path: string, opts: CallOptions = {}): Promise<T> {

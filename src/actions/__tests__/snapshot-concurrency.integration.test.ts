@@ -9,6 +9,7 @@ import { createStudySessionCore, deleteStudySessionCore, updateStudySessionCore 
 import { exportDataJsonCore } from "@/application/data-export";
 import { importDataJsonCore } from "@/application/data-import";
 import { createTestAuthUser, deleteTestAuthUser, pickTopicFixtures, skipMessage, tryConnect, type TopicFixture } from "@/db/__tests__/test-db";
+import { startCronHarness, type CronHarness } from "@/test/cron-integration-harness";
 
 /**
  * P1-G Exit Gate #2 — snapshot advisory-lock deterministic race matrix.
@@ -54,11 +55,13 @@ describe("resnapshotDay — deterministic race matrix (gerçek write path'lere k
   let userId: string;
   let topic: TopicFixture;
   let today: string;
+  let h: CronHarness;
   const D = "2034-01-01";
 
   beforeAll(async () => {
     dbAvailable = (await tryConnect()) !== null;
     if (!dbAvailable) return;
+    h = await startCronHarness();
     userId = await createTestAuthUser();
     [topic] = await pickTopicFixtures(1);
     const [row] = await db.execute<{ today: string }>(sql`select app_today()::text as today`);
@@ -68,6 +71,7 @@ describe("resnapshotDay — deterministic race matrix (gerçek write path'lere k
   afterAll(async () => {
     if (!dbAvailable) return;
     await deleteTestAuthUser(userId).catch(() => {});
+    await h.close();
   });
 
   afterEach(async () => {
@@ -187,7 +191,9 @@ describe("resnapshotDay — deterministic race matrix (gerçek write path'lere k
       // GİBİ geri yazmaması, canonical resnapshot'ın ÜZERİNE yazması gerekiyor.
       await db.insert(dailyMetrics).values({ userId: sourceUserId, date: D, perSubject: {}, streak: 1, totalQuestions: 9999, totalCorrect: 9999 });
 
-      const exported = await withRlsDb(sourceUserId, (tx) => exportDataJsonCore(tx, sourceUserId));
+      const exported = await withRlsDb(sourceUserId, (tx) =>
+        exportDataJsonCore(tx, sourceUserId, h.token(sourceUserId)),
+      );
       expect(exported.dailyMetrics.find((r) => r.date === D)?.totalQuestions).toBe(9999); // export sadakati doğrula.
       const exportedProgress = exported.userTopicProgress.find((r) => r.topicId === topic.id);
       expect(exportedProgress?.masteryInputVersion).toBe(0); // stale değer gerçekten export'a taşındı.
@@ -211,7 +217,7 @@ describe("resnapshotDay — deterministic race matrix (gerçek write path'lere k
 
       let internalResnapshotObserved = false;
       await withRlsDb(targetUserId, (tx) =>
-        importDataJsonCore(tx, targetUserId, exported, {
+        importDataJsonCore(tx, targetUserId, exported, h.token(targetUserId), {
           afterLock: async () => {
             internalResnapshotObserved = true;
           },

@@ -34,18 +34,31 @@ export interface ProgressServiceClientOptions {
 }
 
 export class ProgressServiceClient {
-  private readonly baseUrl: string;
+  private readonly explicitBaseUrl?: string;
+  private readonly explicitServiceSecret?: string;
   private readonly timeoutMs: number;
-  private readonly serviceSecret?: string;
 
   constructor(options?: ProgressServiceClientOptions) {
-    this.baseUrl = (
-      options?.baseUrl ??
+    this.explicitBaseUrl = options?.baseUrl;
+    this.explicitServiceSecret = options?.serviceSecret;
+    this.timeoutMs = options?.timeoutMs ?? 3000;
+  }
+
+  /**
+   * Resolved per call: a constructor override wins, otherwise the current env.
+   * Reading env lazily keeps the module-level singleton usable in tests that
+   * only learn the service URL after an in-process server binds a port.
+   */
+  private get baseUrl(): string {
+    return (
+      this.explicitBaseUrl ??
       process.env.PROGRESS_API_BASE_URL ??
       "http://127.0.0.1:3005"
     ).replace(/\/$/, "");
-    this.timeoutMs = options?.timeoutMs ?? 3000;
-    this.serviceSecret = options?.serviceSecret ?? process.env.PROGRESS_SERVICE_SECRET;
+  }
+
+  private get serviceSecret(): string | undefined {
+    return this.explicitServiceSecret ?? process.env.PROGRESS_SERVICE_SECRET;
   }
 
   private serviceHeaders(): Record<string, string> {

@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { getAuthenticatedUser } from "@/lib/supabase/server";
+import { getAuthenticatedUser, getAuthenticatedUserToken } from "@/lib/supabase/server";
 import { withRlsDb } from "@/db/rls-client";
 import { importDataJsonCore, importSchema, type LegacyExportedData } from "@/application/data-import";
 import type { ActionResult } from "./study-sessions";
@@ -34,7 +34,11 @@ export async function importDataJson(input: unknown): Promise<ActionResult<null>
 
   try {
     const userId = await getAuthenticatedUserId();
-    await withRlsDb(userId, (tx) => importDataJsonCore(tx, userId, parsed.data as unknown as LegacyExportedData));
+    const token = await getAuthenticatedUserToken();
+    if (!token) throw new Error("Oturum bulunamadı.");
+    await withRlsDb(userId, (tx) =>
+      importDataJsonCore(tx, userId, parsed.data as unknown as LegacyExportedData, token),
+    );
 
     revalidatePath("/", "layout");
     return { ok: true, data: null };

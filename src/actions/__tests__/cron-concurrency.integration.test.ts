@@ -2,12 +2,14 @@ import { and, eq, sql } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { db } from "@/db/client";
 import { withRlsDb } from "@/db/rls-client";
-import { dailyMetrics, programDays, settings, srItems, studySessions, tasks, userTopicProgress, wrongAnswers } from "@/db/schema";
+import { dailyMetrics, programDays, settings, srItems, studySessions, userTopicProgress, wrongAnswers } from "@/db/schema";
 import { refreshUserState } from "@/application/cron";
 import { resnapshotDay } from "@/application/daily-metrics";
 import { legacyResnapshotInputProvider } from "@/application/legacy-resnapshot-inputs";
 import { createStudySessionCore, deleteStudySessionCore } from "@/application/study-sessions";
+import { plannerServiceClient } from "@/lib/api-edge/planner-client";
 import { createTestAuthUser, deleteTestAuthUser, pickTopicFixtures, skipMessage, tryConnect, type TopicFixture } from "@/db/__tests__/test-db";
+import { startCronHarness, type CronHarness } from "@/test/cron-integration-harness";
 
 /**
  * P1-G Exit Gate #2 — cron concurrency hardening. `Promise.all` TEK BAŞINA
@@ -568,22 +570,30 @@ describe("0029 — UPDATE trigger owner-change semantics (DB structural kanıt)"
   });
 });
 
-/** P1-G Exit Gate #2 — `stepSrDebtBuffer`'ın xact-scope advisory lock'unun gerçek serileştirme kanıtı (olasılıksal değil). */
-describe("stepSrDebtBuffer — advisory lock gerçek serileştirme", () => {
+/**
+ * P1-G Exit Gate #2 — `stepSrDebtBuffer` concurrency. PLANNER-CUTOVER-CLOSE-A:
+ * the buffer-day task write is Planner-owned; concurrent safety now rests on the
+ * Planner `appendTask({ dedupeByTitle: true })` contract (unique-per-day
+ * (type,title)) instead of a Core xact advisory lock.
+ */
+describe("stepSrDebtBuffer — eşzamanlı refreshUserState tek blok üretir (Planner dedupe)", () => {
   let userId: string;
+  let h: CronHarness;
 
   beforeAll(async () => {
     dbAvailable = (await tryConnect()) !== null;
     if (!dbAvailable) return;
+    h = await startCronHarness();
     userId = await createTestAuthUser();
   });
 
   afterAll(async () => {
     if (!dbAvailable) return;
     await deleteTestAuthUser(userId).catch(() => {});
+    await h.close();
   });
 
-  it("5 eşzamanlı refreshUserState — tam olarak 1 adet 'Tekrar Temizleme Bloğu' üretir; sonraki normal refresh de hâlâ 1", async () => {
+  it("5 eşzamanlı refreshUserState — Planner buffer gününde tam olarak 1 'Tekrar Temizleme Bloğu'", async () => {
     if (!dbAvailable) return skipMessage("SR debt — 5 concurrent workers");
 
     await db.insert(settings).values({ userId, targetNetTotal: "90.00", targetNets: {}, srDebtThreshold: 0 });
@@ -591,7 +601,12 @@ describe("stepSrDebtBuffer — advisory lock gerçek serileştirme", () => {
     const bufferDate = new Date(`${today}T00:00:00Z`);
     bufferDate.setUTCDate(bufferDate.getUTCDate() + 5);
     const bufferDateStr = bufferDate.toISOString().slice(0, 10);
-    await db.insert(programDays).values({ userId, date: bufferDateStr, dayNumber: 1, phase: "temel", isBuffer: true });
+
+    await h.clearPlannerUser(userId);
+    await h.seedPlannerProgram(userId, [
+      { date: today, dayNumber: 1, phase: "temel" },
+      { date: bufferDateStr, dayNumber: 2, phase: "temel", isBuffer: true },
+    ]);
 
     const [topic] = await pickTopicFixtures(1);
     const overdueDate = new Date(`${today}T00:00:00Z`);
@@ -608,23 +623,16 @@ describe("stepSrDebtBuffer — advisory lock gerçek serileştirme", () => {
     const results = await Promise.all(Array.from({ length: 5 }, () => refreshUserState(userId)));
     expect(results.every((r) => r.ok)).toBe(true);
 
-    const blocks1 = await db
-      .select({ id: tasks.id })
-      .from(tasks)
-      .where(and(eq(tasks.userId, userId), eq(tasks.type, "tekrar"), eq(tasks.title, "Tekrar Temizleme Bloğu")));
-    expect(blocks1).toHaveLength(1);
+    const range1 = await plannerServiceClient.systemGetRangeTasks(userId, bufferDateStr, bufferDateStr);
+    expect(range1.filter((t) => t.title === "Tekrar Temizleme Bloğu")).toHaveLength(1);
 
     await refreshUserState(userId);
-    const blocks2 = await db
-      .select({ id: tasks.id })
-      .from(tasks)
-      .where(and(eq(tasks.userId, userId), eq(tasks.type, "tekrar"), eq(tasks.title, "Tekrar Temizleme Bloğu")));
-    expect(blocks2).toHaveLength(1);
+    const range2 = await plannerServiceClient.systemGetRangeTasks(userId, bufferDateStr, bufferDateStr);
+    expect(range2.filter((t) => t.title === "Tekrar Temizleme Bloğu")).toHaveLength(1);
 
-    await db.delete(tasks).where(eq(tasks.userId, userId));
     await db.delete(srItems).where(eq(srItems.userId, userId));
-    await db.delete(programDays).where(eq(programDays.userId, userId));
     await db.delete(settings).where(eq(settings.userId, userId));
     await db.delete(userTopicProgress).where(eq(userTopicProgress.userId, userId));
+    await h.clearPlannerUser(userId);
   }, 30_000);
 });

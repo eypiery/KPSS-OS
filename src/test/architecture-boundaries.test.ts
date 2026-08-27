@@ -930,10 +930,11 @@ describe("Architecture Boundaries & Anti-Corruption Layer Guards", () => {
   // ==========================================================================
 
   /**
-   * Files that legitimately still touch Core program_days / tasks:
-   * - historical schema / migrations / seed / build utilities (not runtime)
-   * - @deprecated LEGACY rollback code — not reachable from a runtime entry
-   * - data-export/import — documented occasional-backup legacy exception
+   * PLANNER-CUTOVER-CLOSE-A — the ONLY code allowed to name Core program_days /
+   * tasks: historical schema / migrations / seed / build utilities (not runtime)
+   * and @deprecated LEGACY rollback code that is unreachable from any runtime
+   * entry point (kept for rollback + gated legacy tests). data-export.ts and
+   * data-import.ts are NOT here any more — the backup path is fully cut over.
    */
   const CORE_PLANNER_ALLOWLIST = [
     "src/db/",
@@ -944,8 +945,6 @@ describe("Architecture Boundaries & Anti-Corruption Layer Guards", () => {
     "src/application/study-sessions.ts",
     "src/application/exams.ts",
     "src/application/legacy-resnapshot-inputs.ts",
-    "src/application/data-export.ts",
-    "src/application/data-import.ts",
   ];
 
   function plannerCutoverRuntimeFiles(): string[] {
@@ -1071,5 +1070,33 @@ describe("Architecture Boundaries & Anti-Corruption Layer Guards", () => {
     expect(cron).not.toMatch(/tx\.insert\(tasks\)|tx\.update\(tasks\)|tx\.insert\(programDays\)|tx\.update\(programDays\)/);
     expect(cron).not.toMatch(/import\s*\{[^}]*\b(programDays|tasks)\b[^}]*\}\s*from\s+["'][^"']*\/db\/schema/);
     expect(cron).toMatch(/plannerServiceClient\.system(Carryover|Seal|AppendTask)/);
+  });
+
+  it("PLANNER-CUTOVER-CLOSE-A: the backup path (data-export / data-import) is fully cut over — zero Core program_days / tasks", () => {
+    for (const rel of ["src/application/data-export.ts", "src/application/data-import.ts"]) {
+      const content = fs.readFileSync(path.join(rootDir, rel), "utf-8");
+      expect(
+        content.match(/import\s*\{[^}]*\b(programDays|tasks)\b[^}]*\}\s*from\s+["'][^"']*\/db\/schema/),
+        `${rel} still imports the Core programDays/tasks schema`,
+      ).toBeNull();
+      for (const pattern of [
+        /\bfrom\s+program_days\b/i,
+        /\bfrom\s+tasks\s+(where|order|group|join|left|as|t\b)/i,
+        /\binto\s+program_days\b/i,
+        /\binsert\s+into\s+tasks\b/i,
+        /\.from\(programDays\)/,
+        /\.from\(tasks\)/,
+        /\.insert\(programDays\)/,
+        /\.insert\(tasks\)/,
+      ]) {
+        expect(content.match(pattern), `${rel} still touches Core program_days/tasks (${pattern})`).toBeNull();
+      }
+      // Planner slice of the backup goes through the service.
+      expect(content).toMatch(/plannerServiceClient\.(exportProgram|importProgram|getProgramOverview)/);
+    }
+    // Import validates canonical curriculum identity and never persists a UUID.
+    const importSrc = fs.readFileSync(path.join(rootDir, "src/application/data-import.ts"), "utf-8");
+    expect(importSrc).toMatch(/@kpss\/curriculum/);
+    expect(importSrc).toMatch(/subjectKey/);
   });
 });

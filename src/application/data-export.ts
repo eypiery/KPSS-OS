@@ -1,5 +1,7 @@
 import { asc, eq, sql } from "drizzle-orm";
+import type { PlannerProgramDayDto, PlannerTaskDto } from "@kpss/contracts";
 import type { RlsTx } from "@/db/rls-client";
+import { plannerServiceClient } from "@/lib/api-edge/planner-client";
 import { MAX_IMPORT_TOTAL_ROWS } from "./data-import";
 import {
   dailyMetrics,
@@ -7,12 +9,10 @@ import {
   examTopicResults,
   exams,
   insights,
-  programDays,
   settings,
   srItems,
   srReviews,
   studySessions,
-  tasks,
   userTopicProgress,
   wrongAnswers,
 } from "@/db/schema";
@@ -33,14 +33,23 @@ import {
  * artık kullanıcıya özel) eklendi. Eski (`version` alanı olmayan, v1)
  * export dosyaları hâlâ `importDataJsonCore` tarafından okunabilir (bkz.
  * data-import.ts "legacy" yolu) — geriye dönük uyumluluk kırılmadı.
+ *
+ * PLANNER-CUTOVER-CLOSE-A — `version: 3`: `programDays` / `tasks` artık
+ * Core'dan DEĞİL, Planner servisinin kendi export endpoint'inden okunur.
+ * Satır şekli de Planner-canonical: görev dersi/konusu UUID değil
+ * `subjectKey`/`topicKey` (@kpss/curriculum) kanonik string anahtarıdır.
+ * v1/v2 yedekleri hâlâ okunur (bkz. data-import.ts "legacy curriculum
+ * UUID -> canonical key" dönüşümü) — Core UUID'si asla Planner DB'ye yazılmaz.
  */
+export type ExportedProgramDay = Omit<PlannerProgramDayDto, "tasks">;
+
 export type ExportedData = {
-  version: 2;
+  version: 3;
   exportedAt: string;
   settings: (typeof settings.$inferSelect)[];
   userTopicProgress: (typeof userTopicProgress.$inferSelect)[];
-  programDays: (typeof programDays.$inferSelect)[];
-  tasks: (typeof tasks.$inferSelect)[];
+  programDays: ExportedProgramDay[];
+  tasks: PlannerTaskDto[];
   studySessions: (typeof studySessions.$inferSelect)[];
   exams: (typeof exams.$inferSelect)[];
   examSubjectResults: (typeof examSubjectResults.$inferSelect)[];
@@ -71,14 +80,36 @@ export type ExportedData = {
  */
 export const MAX_EXPORT_TOTAL_ROWS = MAX_IMPORT_TOTAL_ROWS;
 
-export async function exportDataJsonCore(tx: RlsTx, userId: string): Promise<ExportedData> {
+export async function exportDataJsonCore(
+  tx: RlsTx,
+  userId: string,
+  /** User JWT — the ONLY Planner transport (never a Core program_days/tasks read). */
+  authToken: string,
+): Promise<ExportedData> {
+  // PLANNER-CUTOVER-CLOSE-A — program_days / tasks come from the Planner
+  // service, which owns them. A Planner outage fails the export loudly (no
+  // Core fallback, no silent drop of Planner data).
+  const plannerExport = await plannerServiceClient.exportProgram(authToken);
+  const plannerDays: ExportedProgramDay[] = plannerExport.days.map((d) => ({
+    id: d.id,
+    userId: d.userId,
+    date: d.date,
+    dayNumber: d.dayNumber,
+    phase: d.phase,
+    isBuffer: d.isBuffer,
+    isExamDay: d.isExamDay,
+    isRestDay: d.isRestDay,
+    note: d.note ?? null,
+    closedAt: d.closedAt ?? null,
+  }));
+  const plannerTasks: PlannerTaskDto[] = plannerExport.days.flatMap((d) => d.tasks);
+
   // C-14 preflight — tek round-trip, yalnızca COUNT (satır gövdesi çekilmez).
+  // program_days / tasks artık Planner tarafından sayılır (yukarıda).
   const [counts] = await tx.execute<{ total: number }>(sql`
     select (
       (select count(*) from settings where user_id = ${userId}) +
       (select count(*) from user_topic_progress where user_id = ${userId}) +
-      (select count(*) from program_days where user_id = ${userId}) +
-      (select count(*) from tasks where user_id = ${userId}) +
       (select count(*) from study_sessions where user_id = ${userId}) +
       (select count(*) from exams where user_id = ${userId}) +
       (select count(*) from exam_subject_results where user_id = ${userId}) +
@@ -90,17 +121,16 @@ export async function exportDataJsonCore(tx: RlsTx, userId: string): Promise<Exp
       (select count(*) from daily_metrics where user_id = ${userId})
     )::int as total
   `);
-  if (counts && counts.total > MAX_EXPORT_TOTAL_ROWS) {
+  const total = (counts?.total ?? 0) + plannerDays.length + plannerTasks.length;
+  if (total > MAX_EXPORT_TOTAL_ROWS) {
     throw new Error(
-      `Dışa aktarım çok büyük: ${counts.total} satır, üst sınır ${MAX_EXPORT_TOTAL_ROWS}. Senkron dışa aktarım bu boyutu desteklemiyor.`,
+      `Dışa aktarım çok büyük: ${total} satır, üst sınır ${MAX_EXPORT_TOTAL_ROWS}. Senkron dışa aktarım bu boyutu desteklemiyor.`,
     );
   }
 
   const [
     settingsRows,
     userTopicProgressRows,
-    programDaysRows,
-    tasksRows,
     studySessionsRows,
     examsRows,
     examSubjectResultsRows,
@@ -113,8 +143,6 @@ export async function exportDataJsonCore(tx: RlsTx, userId: string): Promise<Exp
   ] = await Promise.all([
     tx.select().from(settings).where(eq(settings.userId, userId)),
     tx.select().from(userTopicProgress).where(eq(userTopicProgress.userId, userId)),
-    tx.select().from(programDays).where(eq(programDays.userId, userId)),
-    tx.select().from(tasks).where(eq(tasks.userId, userId)),
     tx.select().from(studySessions).where(eq(studySessions.userId, userId)),
     tx.select().from(exams).where(eq(exams.userId, userId)),
     tx.select().from(examSubjectResults).where(eq(examSubjectResults.userId, userId)),
@@ -129,12 +157,12 @@ export async function exportDataJsonCore(tx: RlsTx, userId: string): Promise<Exp
   ]);
 
   return {
-    version: 2,
+    version: 3,
     exportedAt: new Date().toISOString(),
     settings: settingsRows,
     userTopicProgress: userTopicProgressRows,
-    programDays: programDaysRows,
-    tasks: tasksRows,
+    programDays: plannerDays,
+    tasks: plannerTasks,
     studySessions: studySessionsRows,
     exams: examsRows,
     examSubjectResults: examSubjectResultsRows,

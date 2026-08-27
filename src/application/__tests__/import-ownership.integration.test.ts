@@ -5,6 +5,7 @@ import { withRlsDb } from "@/db/rls-client";
 import { srItems, wrongAnswers, settings, userTopicProgress } from "@/db/schema";
 import { importDataJsonCore } from "@/application/data-import";
 import { createTestAuthUser, deleteTestAuthUser, pickTopicFixtures, skipMessage, tryConnect } from "@/db/__tests__/test-db";
+import { startCronHarness, type CronHarness } from "@/test/cron-integration-harness";
 
 /**
  * Red Team Wave 2 — C-04 §5 ("Defense against future service-role use").
@@ -27,10 +28,12 @@ let userA: string;
 let userB: string;
 let topicId: string;
 let subjectId: string;
+let h: CronHarness;
 
 beforeAll(async () => {
   dbAvailable = (await tryConnect()) !== null;
   if (!dbAvailable) return;
+  h = await startCronHarness();
   [userA, userB] = await Promise.all([createTestAuthUser(), createTestAuthUser()]);
   [{ id: topicId, subjectId }] = await pickTopicFixtures(1);
 });
@@ -41,6 +44,7 @@ afterAll(async () => {
     deleteTestAuthUser(userA).catch(() => {}),
     deleteTestAuthUser(userB).catch(() => {}),
   ]);
+  await h.close();
 });
 
 afterEach(async () => {
@@ -97,7 +101,7 @@ describe("importDataJsonCore — cross-user koruması ELEVATED executor altında
     ];
 
     await db.transaction(async (tx) => {
-      await importDataJsonCore(tx as unknown as Parameters<typeof importDataJsonCore>[0], userA, envelope);
+      await importDataJsonCore(tx as unknown as Parameters<typeof importDataJsonCore>[0], userA, envelope, h.token(userA));
     });
 
     // B'nin satırı DOKUNULMAMIŞ olmalı — bunu sağlayan tek şey uygulama
@@ -142,7 +146,7 @@ describe("importDataJsonCore — cross-user koruması ELEVATED executor altında
     // transaction'ın patlaması BEKLENİR — önemli olan B'nin DEĞİŞMEMESİ.
     await db
       .transaction(async (tx) => {
-        await importDataJsonCore(tx as unknown as Parameters<typeof importDataJsonCore>[0], userA, envelope);
+        await importDataJsonCore(tx as unknown as Parameters<typeof importDataJsonCore>[0], userA, envelope, h.token(userA));
       })
       .catch(() => {});
 
@@ -167,7 +171,7 @@ describe("importDataJsonCore — sınır kontrolleri çekirdekte de uygulanır",
     (envelope as { insights: unknown[] }).insights = Array.from({ length: 100_001 }, () => ({}));
 
     await expect(
-      withRlsDb(userA, (tx) => importDataJsonCore(tx, userA, envelope)),
+      withRlsDb(userA, (tx) => importDataJsonCore(tx, userA, envelope, h.token(userA))),
     ).rejects.toThrow(/İçe aktarım çok büyük/);
   }, 60_000);
 });
