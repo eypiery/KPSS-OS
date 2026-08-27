@@ -21,6 +21,7 @@
     "content:dev": "tsx watch services/content-api/src/index.ts",
     "content:build": "tsc -p services/content-api/tsconfig.json",
     "content:start": "node services/content-api/dist/index.js",
+    "content:generate": "tsx scripts/generate-study-content.ts",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",

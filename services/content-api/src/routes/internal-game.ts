@@ -4,7 +4,7 @@
  * Returns authoritative question material with correct answers for Game Engine.
  */
 
-import { randomUUID } from "node:crypto";
+import { randomUUID, timingSafeEqual, createHash } from "node:crypto";
 import {
   createBadRequestError,
   createForbiddenError,
@@ -20,6 +20,13 @@ import {
   type GameScope,
 } from "@kpss/study-content";
 import type { ContentApiConfig } from "../config.js";
+
+function safeCompareSecrets(provided: string, expected: string): boolean {
+  if (!provided || !expected) return false;
+  const hashA = createHash("sha256").update(provided).digest();
+  const hashB = createHash("sha256").update(expected).digest();
+  return timingSafeEqual(hashA, hashB);
+}
 
 export function registerInternalGameRoutes(server: HttpServer, config: ContentApiConfig): void {
   server.post(
@@ -37,7 +44,7 @@ export function registerInternalGameRoutes(server: HttpServer, config: ContentAp
           providedSecret = authHeader.slice(7).trim();
         }
 
-        if (!providedSecret || providedSecret !== config.serviceSecret) {
+        if (!providedSecret || !safeCompareSecrets(providedSecret, config.serviceSecret)) {
           throw createForbiddenError("Forbidden: Invalid service authentication credential");
         }
       }

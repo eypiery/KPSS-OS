@@ -63,6 +63,16 @@ export function getCatalog(): ContentCatalog {
   const lessons = getPlayableLessons();
   const bySubject = new Map<string, CatalogSubject>();
 
+  // Pre-populate with all 5 curriculum subjects
+  for (const slug of SUBJECT_ORDER) {
+    bySubject.set(slug, {
+      slug,
+      label: getSubjectLabel(slug),
+      itemCount: 0,
+      topics: [],
+    });
+  }
+
   for (const lesson of lessons) {
     const subject = bySubject.get(lesson.subjectSlug) ?? {
       slug: lesson.subjectSlug,
@@ -72,17 +82,15 @@ export function getCatalog(): ContentCatalog {
     };
 
     const itemCount = pool.filter((item) => item.topicSlug === lesson.topicSlug).length;
-    if (itemCount > 0) {
-      subject.topics.push({ slug: lesson.topicSlug, title: lesson.topicTitle, itemCount });
-      subject.itemCount += itemCount;
-    }
+    subject.topics.push({ slug: lesson.topicSlug, title: lesson.topicTitle, itemCount });
+    subject.itemCount += itemCount;
 
     bySubject.set(lesson.subjectSlug, subject);
   }
 
-  const subjects = [...bySubject.values()]
-    .filter((subject) => subject.itemCount > 0)
-    .sort((a, b) => subjectSortIndex(a.slug) - subjectSortIndex(b.slug));
+  const subjects = [...bySubject.values()].sort(
+    (a, b) => subjectSortIndex(a.slug) - subjectSortIndex(b.slug),
+  );
 
   let totalTopics = 0;
   for (const s of subjects) {

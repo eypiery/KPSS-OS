@@ -1,6 +1,7 @@
 /**
  * @fileoverview Authoritative canonical study lessons data.
- * Extracted from authored lesson content. Zero React / JSX dependencies.
+ * AUTO-GENERATED from canonical lesson registry (src/app/(app)/notlar/lesson/registry.ts).
+ * DO NOT EDIT MANUALLY. Run: npm run content:generate
  */
 
 import type { PlayableLesson } from "../types.js";
