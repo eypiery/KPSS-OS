@@ -6,6 +6,7 @@
 import type postgres from "postgres";
 import type {
   CreateStudySessionRequest,
+  CreateStudySessionResponse,
   CreateWrongAnswerRequest,
   MasteryComponentsDto,
   SrItemDto,
@@ -13,6 +14,7 @@ import type {
   SrReviewResult,
   SrStep,
   StudySessionDto,
+  StudySessionMutationImpact,
   StudySessionSummaryDto,
   SubmitSrReviewResponse,
   TopicProgressDto,
@@ -29,6 +31,7 @@ import type {
   ProgressRepositories,
 } from "../domain/types.js";
 import { addDaysToDate, transitionSrItem } from "../domain/sr-ladder.js";
+import { getIstanbulDate } from "../domain/istanbul-clock.js";
 
 // Helper for mapping topic progress row
 function mapTopicProgressRow(row: Record<string, unknown>): TopicProgressDto {
@@ -463,14 +466,31 @@ export class PostgresProgressRepository
   // STUDY SESSIONS
   // ==========================================
 
-  async listStudySessions(userId: string, options?: { limit?: number; date?: string }): Promise<StudySessionDto[]> {
+  async listStudySessions(
+    userId: string,
+    options?: { limit?: number; date?: string; taskId?: string },
+  ): Promise<StudySessionDto[]> {
     const limit = options?.limit && options.limit > 0 ? options.limit : 100;
 
     let rows: postgres.RowList<postgres.Row[]>;
-    if (options?.date) {
+    if (options?.date && options?.taskId) {
+      rows = await this.sql`
+        SELECT * FROM study_sessions
+        WHERE user_id = ${userId}::uuid AND date = ${options.date}::date AND task_id = ${options.taskId}::uuid
+        ORDER BY date DESC, created_at DESC
+        LIMIT ${limit}
+      `;
+    } else if (options?.date) {
       rows = await this.sql`
         SELECT * FROM study_sessions
         WHERE user_id = ${userId}::uuid AND date = ${options.date}::date
+        ORDER BY date DESC, created_at DESC
+        LIMIT ${limit}
+      `;
+    } else if (options?.taskId) {
+      rows = await this.sql`
+        SELECT * FROM study_sessions
+        WHERE user_id = ${userId}::uuid AND task_id = ${options.taskId}::uuid
         ORDER BY date DESC, created_at DESC
         LIMIT ${limit}
       `;
@@ -486,8 +506,21 @@ export class PostgresProgressRepository
     return rows.map(mapStudySessionRow);
   }
 
-  async createStudySession(userId: string, input: CreateStudySessionRequest): Promise<StudySessionSummaryDto> {
-    const sessionDate = input.date ?? new Date().toISOString().slice(0, 10);
+  async getTaskQuestionCount(userId: string, taskId: string): Promise<number> {
+    const rows = await this.sql<{ sum: string }[]>`
+      SELECT COALESCE(SUM(question_count), 0)::text as sum
+      FROM study_sessions
+      WHERE user_id = ${userId}::uuid AND task_id = ${taskId}::uuid
+    `;
+    return Number(rows[0]?.sum ?? 0);
+  }
+
+  async createStudySession(
+    userId: string,
+    input: CreateStudySessionRequest,
+    now?: Date,
+  ): Promise<CreateStudySessionResponse> {
+    const sessionDate = input.date ?? getIstanbulDate(now);
     const taskId = input.taskId ? input.taskId : null;
 
     const rows = await this.sql`
@@ -504,7 +537,7 @@ export class PostgresProgressRepository
     `;
 
     const row = rows[0];
-    return {
+    const summary: StudySessionSummaryDto = {
       id: String(row.id),
       subjectId: String(row.subject_id),
       topicId: String(row.topic_id),
@@ -514,12 +547,32 @@ export class PostgresProgressRepository
       wrong: Number(row.wrong),
       blank: Number(row.blank),
     };
+
+    const impact: StudySessionMutationImpact = {
+      affectedTaskIds: taskId ? [taskId] : [],
+      affectedDates: [sessionDate],
+    };
+
+    return { summary, impact };
   }
 
-  async updateStudySession(userId: string, input: UpdateStudySessionRequest): Promise<void> {
+  async updateStudySession(
+    userId: string,
+    input: UpdateStudySessionRequest,
+  ): Promise<StudySessionMutationImpact> {
+    const [existing] = await this.sql<{ date: string; task_id: string | null }[]>`
+      SELECT date::text as date, task_id
+      FROM study_sessions
+      WHERE id = ${input.id}::uuid AND user_id = ${userId}::uuid
+    `;
+
+    if (!existing) {
+      throw new Error("Kayıt bulunamadı.");
+    }
+
     const taskId = input.taskId ? input.taskId : null;
 
-    const rows = await this.sql`
+    const rows = await this.sql<{ date: string; task_id: string | null }[]>`
       UPDATE study_sessions SET
         subject_id = ${input.subjectId},
         topic_id = ${input.topicId},
@@ -531,24 +584,36 @@ export class PostgresProgressRepository
         duration_min = ${input.durationMin ?? null},
         source = ${input.source ?? null}
       WHERE id = ${input.id}::uuid AND user_id = ${userId}::uuid
-      RETURNING id
+      RETURNING date::text as date, task_id
     `;
 
-    if (rows.length === 0) {
-      throw new Error("Kayıt bulunamadı.");
-    }
+    const updated = rows[0];
+    const affectedTaskIds = Array.from(
+      new Set([existing.task_id, updated.task_id].filter(Boolean) as string[]),
+    );
+    const affectedDates = Array.from(
+      new Set([existing.date, updated.date].filter(Boolean) as string[]),
+    );
+
+    return { affectedTaskIds, affectedDates };
   }
 
-  async deleteStudySession(userId: string, id: string): Promise<void> {
-    const rows = await this.sql`
+  async deleteStudySession(userId: string, id: string): Promise<StudySessionMutationImpact> {
+    const rows = await this.sql<{ date: string; task_id: string | null }[]>`
       DELETE FROM study_sessions
       WHERE id = ${id}::uuid AND user_id = ${userId}::uuid
-      RETURNING id
+      RETURNING date::text as date, task_id
     `;
 
     if (rows.length === 0) {
       throw new Error("Kayıt bulunamadı.");
     }
+
+    const deleted = rows[0];
+    const affectedTaskIds = deleted.task_id ? [String(deleted.task_id)] : [];
+    const affectedDates = deleted.date ? [String(deleted.date)] : [];
+
+    return { affectedTaskIds, affectedDates };
   }
 }
 

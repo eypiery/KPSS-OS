@@ -7,7 +7,7 @@ import type {
   SetTopicCompletedResponse,
   WrongAnswerListResponse,
   DueReviewsSummaryDto,
-  StudySessionSummaryDto,
+  CreateStudySessionResponse,
   ProgressMetaDto,
 } from "@kpss/contracts";
 
@@ -343,11 +343,12 @@ describe("PROGRESS-SERVICE-EXTRACT-A: Progress API Independent Tests", () => {
     });
     expect(res.status).toBe(200);
 
-    const body = (await res.json()) as StudySessionSummaryDto;
-    expect(body.questionCount).toBe(10);
-    expect(body.correct).toBe(7);
-    expect(body.wrong).toBe(2);
-    expect(body.blank).toBe(1);
+    const body = (await res.json()) as CreateStudySessionResponse;
+    expect(body.summary.questionCount).toBe(10);
+    expect(body.summary.correct).toBe(7);
+    expect(body.summary.wrong).toBe(2);
+    expect(body.summary.blank).toBe(1);
+    expect(body.impact.affectedDates.length).toBeGreaterThan(0);
   });
 
   it("22. POST /v1/study-sessions rejects mismatched sum", async () => {

@@ -22,6 +22,15 @@ import { dailyMetrics } from "@/db/schema";
  * `db/pg-client.ts`) kendi `server-only` işaretlerini korur.
  */
 /** Yalnızca testler için — `cron.ts`'in `StepMasteryHooks`/`processWorkItems` `closeFn` enjeksiyonuyla aynı desen. Production'da her zaman `undefined`. */
+export type DaySessionTotals = {
+  total_questions: number;
+  total_correct: number;
+  total_wrong: number;
+  total_blank: number;
+  study_minutes: number;
+  per_subject: Record<string, PerSubjectMetric>;
+};
+
 export type ResnapshotDayHooks = { afterLock?: () => Promise<void> };
 
 export async function resnapshotDay(
@@ -29,6 +38,7 @@ export async function resnapshotDay(
   ownerUserId: string,
   dateInput: string | Date,
   hooks?: ResnapshotDayHooks,
+  providedDayTotals?: DaySessionTotals,
 ): Promise<void> {
   // `date` sütunları sürücüye göre JS `Date` ya da "YYYY-MM-DD" string olarak
   // gelebilir (postgres.js varsayılan olarak Date döndürür) — burada tek,
@@ -53,37 +63,37 @@ export async function resnapshotDay(
   // hiçbir ham veri okunmadı. Production'da `hooks` hiç geçilmez.
   await hooks?.afterLock?.();
 
-  // P4-PERF-A: aşağıdaki 4 okuma birbirinden bağımsızdır (hepsi yalnızca
-  // `ownerUserId`/`date` ile filtrelenir, hiçbiri diğerinin sonucuna
-  // bağlı değildir) — sıralı 4 round-trip yerine `Promise.all` ile aynı
-  // `tx` üzerinden pipeline edilir (postgres.js tek bağlantıda sıraya
-  // koyar; sonuç sırası/doğruluğu değişmez, yalnızca ağ bekleme süresi düşer).
+  // P4-PERF-A: aşağıdaki okumalar birbirinden bağımsızdır
+  const dayTotalsPromise = providedDayTotals
+    ? Promise.resolve(providedDayTotals)
+    : tx.execute<{
+        total_questions: number;
+        total_correct: number;
+        total_wrong: number;
+        total_blank: number;
+        study_minutes: number;
+        per_subject: Record<string, PerSubjectMetric>;
+      }>(sql`
+        select
+          coalesce((select sum(question_count) from study_sessions where user_id = ${ownerUserId} and date = ${date}), 0)::int as total_questions,
+          coalesce((select sum(correct) from study_sessions where user_id = ${ownerUserId} and date = ${date}), 0)::int as total_correct,
+          coalesce((select sum(wrong) from study_sessions where user_id = ${ownerUserId} and date = ${date}), 0)::int as total_wrong,
+          coalesce((select sum(blank) from study_sessions where user_id = ${ownerUserId} and date = ${date}), 0)::int as total_blank,
+          coalesce((select sum(duration_min) from study_sessions where user_id = ${ownerUserId} and date = ${date}), 0)::int as study_minutes,
+          coalesce(
+            (select jsonb_object_agg(subject_id, obj) from (
+              select subject_id, jsonb_build_object(
+                'questionCount', sum(question_count), 'correct', sum(correct), 'wrong', sum(wrong), 'blank', sum(blank)
+              ) as obj
+              from study_sessions where user_id = ${ownerUserId} and date = ${date}
+              group by subject_id
+            ) grouped),
+            '{}'::jsonb
+          ) as per_subject
+      `).then((rows) => rows[0]);
+
   const [dayTotals, dayMeta, taskTotals, historyRows] = await Promise.all([
-    tx.execute<{
-      total_questions: number;
-      total_correct: number;
-      total_wrong: number;
-      total_blank: number;
-      study_minutes: number;
-      per_subject: Record<string, PerSubjectMetric>;
-    }>(sql`
-      select
-        coalesce((select sum(question_count) from study_sessions where user_id = ${ownerUserId} and date = ${date}), 0)::int as total_questions,
-        coalesce((select sum(correct) from study_sessions where user_id = ${ownerUserId} and date = ${date}), 0)::int as total_correct,
-        coalesce((select sum(wrong) from study_sessions where user_id = ${ownerUserId} and date = ${date}), 0)::int as total_wrong,
-        coalesce((select sum(blank) from study_sessions where user_id = ${ownerUserId} and date = ${date}), 0)::int as total_blank,
-        coalesce((select sum(duration_min) from study_sessions where user_id = ${ownerUserId} and date = ${date}), 0)::int as study_minutes,
-        coalesce(
-          (select jsonb_object_agg(subject_id, obj) from (
-            select subject_id, jsonb_build_object(
-              'questionCount', sum(question_count), 'correct', sum(correct), 'wrong', sum(wrong), 'blank', sum(blank)
-            ) as obj
-            from study_sessions where user_id = ${ownerUserId} and date = ${date}
-            group by subject_id
-          ) grouped),
-          '{}'::jsonb
-        ) as per_subject
-    `).then((rows) => rows[0]),
+    dayTotalsPromise,
     tx.execute<{
       is_buffer: boolean;
       is_rest_day: boolean;

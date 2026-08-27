@@ -1,14 +1,18 @@
 /**
  * @fileoverview Study Session REST routes (/v1/study-sessions).
+ * Physical Isolation: Exposes impact envelope for cross-domain orchestration.
  */
 
 import {
   createBadRequestError,
   createNotFoundError,
   type CreateStudySessionRequest,
+  type CreateStudySessionResponse,
+  type DeleteStudySessionResponse,
   type StudySessionDto,
-  type StudySessionSummaryDto,
+  type TaskQuestionCountResponse,
   type UpdateStudySessionRequest,
+  type UpdateStudySessionResponse,
 } from "@kpss/contracts";
 import { HttpServer, RequestContext, requireAuthenticatedUser } from "@kpss/service-core";
 import type { IStudySessionRepository } from "../domain/types.js";
@@ -19,16 +23,33 @@ export function registerStudySessionRoutes(server: HttpServer, repo: IStudySessi
     const { userId } = requireAuthenticatedUser(ctx);
     const limit = ctx.query?.limit ? Number.parseInt(ctx.query.limit, 10) : undefined;
     const date = ctx.query?.date;
+    const taskId = ctx.query?.taskId;
 
     if (limit !== undefined && (Number.isNaN(limit) || limit < 1 || limit > 200)) {
       throw createBadRequestError("Limit 1-200 arasında olmalıdır.");
     }
 
-    return repo.listStudySessions(userId, { limit, date });
+    return repo.listStudySessions(userId, { limit, date, taskId });
   });
 
+  // GET /v1/study-sessions/tasks/:taskId/total-questions
+  server.get(
+    "/v1/study-sessions/tasks/:taskId/total-questions",
+    async (ctx: RequestContext): Promise<TaskQuestionCountResponse> => {
+      const { userId } = requireAuthenticatedUser(ctx);
+      const taskId = ctx.params?.taskId;
+
+      if (!taskId) {
+        throw createBadRequestError("taskId parametresi zorunludur.");
+      }
+
+      const totalQuestions = await repo.getTaskQuestionCount(userId, taskId);
+      return { taskId, totalQuestions };
+    },
+  );
+
   // POST /v1/study-sessions
-  server.post("/v1/study-sessions", async (ctx: RequestContext): Promise<StudySessionSummaryDto> => {
+  server.post("/v1/study-sessions", async (ctx: RequestContext): Promise<CreateStudySessionResponse> => {
     const { userId } = requireAuthenticatedUser(ctx);
     const body = ctx.body as Partial<CreateStudySessionRequest> | undefined;
 
@@ -71,7 +92,7 @@ export function registerStudySessionRoutes(server: HttpServer, repo: IStudySessi
   });
 
   // PUT /v1/study-sessions/:id
-  server.put("/v1/study-sessions/:id", async (ctx: RequestContext): Promise<{ success: boolean }> => {
+  server.put("/v1/study-sessions/:id", async (ctx: RequestContext): Promise<UpdateStudySessionResponse> => {
     const { userId } = requireAuthenticatedUser(ctx);
     const id = ctx.params?.id;
     const body = ctx.body as Partial<UpdateStudySessionRequest> | undefined;
@@ -89,7 +110,7 @@ export function registerStudySessionRoutes(server: HttpServer, repo: IStudySessi
     }
 
     try {
-      await repo.updateStudySession(userId, {
+      const impact = await repo.updateStudySession(userId, {
         id,
         subjectId: String(body.subjectId),
         topicId: String(body.topicId),
@@ -101,14 +122,14 @@ export function registerStudySessionRoutes(server: HttpServer, repo: IStudySessi
         durationMin: body.durationMin ?? null,
         source: body.source ? String(body.source) : null,
       });
-      return { success: true };
+      return { success: true, impact };
     } catch {
       throw createNotFoundError("Çalışma kaydı bulunamadı.");
     }
   });
 
   // DELETE /v1/study-sessions/:id
-  server.delete("/v1/study-sessions/:id", async (ctx: RequestContext): Promise<{ success: boolean }> => {
+  server.delete("/v1/study-sessions/:id", async (ctx: RequestContext): Promise<DeleteStudySessionResponse> => {
     const { userId } = requireAuthenticatedUser(ctx);
     const id = ctx.params?.id;
 
@@ -117,8 +138,8 @@ export function registerStudySessionRoutes(server: HttpServer, repo: IStudySessi
     }
 
     try {
-      await repo.deleteStudySession(userId, id);
-      return { success: true };
+      const impact = await repo.deleteStudySession(userId, id);
+      return { success: true, impact };
     } catch {
       throw createNotFoundError("Çalışma kaydı bulunamadı.");
     }

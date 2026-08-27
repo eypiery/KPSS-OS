@@ -227,6 +227,31 @@ export interface StudySessionSummaryDto {
   blank: number;
 }
 
+export interface StudySessionMutationImpact {
+  affectedTaskIds: string[];
+  affectedDates: string[];
+}
+
+export interface CreateStudySessionResponse {
+  summary: StudySessionSummaryDto;
+  impact: StudySessionMutationImpact;
+}
+
+export interface UpdateStudySessionResponse {
+  success: boolean;
+  impact: StudySessionMutationImpact;
+}
+
+export interface DeleteStudySessionResponse {
+  success: boolean;
+  impact: StudySessionMutationImpact;
+}
+
+export interface TaskQuestionCountResponse {
+  taskId: string;
+  totalQuestions: number;
+}
+
 // ============================================================================
 // HEALTH & META DTOS
 // ============================================================================

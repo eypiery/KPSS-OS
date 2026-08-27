@@ -1,8 +1,9 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { getAuthenticatedUserToken } from "@/lib/supabase/server";
+import { getAuthenticatedUser, getAuthenticatedUserToken } from "@/lib/supabase/server";
 import { progressServiceClient } from "@/lib/api-edge/progress-client";
+import { orchestrateStudySessionSideEffects } from "@/lib/temporary-progress-planner-compat";
 import { toSafeError } from "@/application/safe-error";
 import {
   quickLogSchema,
@@ -17,8 +18,9 @@ export type { QuickLogInput, StudySessionSummary, UpdateQuickLogInput };
 export type ActionResult<T> = { ok: true; data: T } | { ok: false; error: string };
 
 /**
- * PROGRESS-CUTOVER-A: Study sessions practice logs routed through Standalone Progress API.
- * Uses verified JWT sub for actor identity.
+ * PROGRESS-PLANNER-CONSISTENCY-FIX-A:
+ * Study sessions mutations routed through Standalone Progress API,
+ * followed by temporary compatibility orchestration for Planner task reconciliation and daily_metrics resnapshot.
  */
 export async function createStudySession(
   input: QuickLogInput,
@@ -29,10 +31,11 @@ export async function createStudySession(
   }
 
   try {
+    const user = await getAuthenticatedUser();
     const token = await getAuthenticatedUserToken();
-    if (!token) return { ok: false, error: "Oturum bulunamadı." };
+    if (!user || !token) return { ok: false, error: "Oturum bulunamadı." };
 
-    const summary = await progressServiceClient.createStudySession(token, {
+    const result = await progressServiceClient.createStudySession(token, {
       subjectId: parsed.data.subjectId,
       topicId: parsed.data.topicId,
       taskId: parsed.data.taskId ?? null,
@@ -44,23 +47,26 @@ export async function createStudySession(
       source: parsed.data.source ?? null,
     });
 
-    if (!summary) return { ok: false, error: "Çalışma kaydı servisine ulaşılamadı." };
+    if (!result) return { ok: false, error: "Çalışma kaydı servisine ulaşılamadı." };
+
+    // Temporary cross-domain side-effect orchestration (Planner task completion & daily_metrics)
+    await orchestrateStudySessionSideEffects(token, user.id, result.impact);
 
     revalidatePath("/gunluk");
     revalidatePath("/");
     return {
       ok: true,
       data: {
-        id: summary.id,
-        subjectId: summary.subjectId,
+        id: result.summary.id,
+        subjectId: result.summary.subjectId,
         subjectName: "",
-        topicId: summary.topicId,
+        topicId: result.summary.topicId,
         topicName: "",
-        taskId: summary.taskId,
-        questionCount: summary.questionCount,
-        correct: summary.correct,
-        wrong: summary.wrong,
-        blank: summary.blank,
+        taskId: result.summary.taskId,
+        questionCount: result.summary.questionCount,
+        correct: result.summary.correct,
+        wrong: result.summary.wrong,
+        blank: result.summary.blank,
       },
     };
   } catch (err) {
@@ -77,10 +83,11 @@ export async function updateStudySession(
   }
 
   try {
+    const user = await getAuthenticatedUser();
     const token = await getAuthenticatedUserToken();
-    if (!token) return { ok: false, error: "Oturum bulunamadı." };
+    if (!user || !token) return { ok: false, error: "Oturum bulunamadı." };
 
-    const ok = await progressServiceClient.updateStudySession(token, parsed.data.id, {
+    const result = await progressServiceClient.updateStudySession(token, parsed.data.id, {
       subjectId: parsed.data.subjectId,
       topicId: parsed.data.topicId,
       taskId: parsed.data.taskId ?? null,
@@ -92,7 +99,10 @@ export async function updateStudySession(
       source: parsed.data.source ?? null,
     });
 
-    if (!ok) return { ok: false, error: "Çalışma kaydı servisine ulaşılamadı." };
+    if (!result || !result.success) return { ok: false, error: "Çalışma kaydı servisine ulaşılamadı." };
+
+    // Temporary cross-domain side-effect orchestration (Planner task completion & daily_metrics)
+    await orchestrateStudySessionSideEffects(token, user.id, result.impact);
 
     revalidatePath("/gunluk");
     revalidatePath("/");
@@ -104,11 +114,15 @@ export async function updateStudySession(
 
 export async function deleteStudySession(id: string): Promise<ActionResult<null>> {
   try {
+    const user = await getAuthenticatedUser();
     const token = await getAuthenticatedUserToken();
-    if (!token) return { ok: false, error: "Oturum bulunamadı." };
+    if (!user || !token) return { ok: false, error: "Oturum bulunamadı." };
 
-    const ok = await progressServiceClient.deleteStudySession(token, id);
-    if (!ok) return { ok: false, error: "Çalışma kaydı servisine ulaşılamadı." };
+    const result = await progressServiceClient.deleteStudySession(token, id);
+    if (!result || !result.success) return { ok: false, error: "Çalışma kaydı servisine ulaşılamadı." };
+
+    // Temporary cross-domain side-effect orchestration (Planner task completion & daily_metrics)
+    await orchestrateStudySessionSideEffects(token, user.id, result.impact);
 
     revalidatePath("/gunluk");
     revalidatePath("/");

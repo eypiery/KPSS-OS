@@ -153,11 +153,11 @@ describe("PROGRESS-CUTOVER-A: Application Traffic & Progress API Seam Proofs", (
     });
 
     expect(session).not.toBeNull();
-    expect(session!.questionCount).toBe(15);
-    expect(session!.correct).toBe(12);
-    expect(session!.wrong).toBe(2);
-    expect(session!.blank).toBe(1);
-    createdStudySessionId = session!.id;
+    expect(session!.summary.questionCount).toBe(15);
+    expect(session!.summary.correct).toBe(12);
+    expect(session!.summary.wrong).toBe(2);
+    expect(session!.summary.blank).toBe(1);
+    createdStudySessionId = session!.summary.id;
 
     // Verify list
     const list = await client.listStudySessions(tokenA);
@@ -174,10 +174,10 @@ describe("PROGRESS-CUTOVER-A: Application Traffic & Progress API Seam Proofs", (
       wrong: 1,
       blank: 1,
     });
-    expect(updated).toBe(true);
+    expect(updated?.success).toBe(true);
 
     const deleted = await client.deleteStudySession(tokenA, createdStudySessionId);
-    expect(deleted).toBe(true);
+    expect(deleted?.success).toBe(true);
 
     const listAfter = await client.listStudySessions(tokenA);
     expect(listAfter.some((s) => s.id === createdStudySessionId)).toBe(false);

@@ -5,15 +5,18 @@
 import { randomUUID } from "node:crypto";
 import type {
   CreateStudySessionRequest,
+  CreateStudySessionResponse,
   CreateWrongAnswerRequest,
   MasteryComponentsDto,
   SrItemDto,
   SrRefType,
   SrReviewResult,
   StudySessionDto,
+  StudySessionMutationImpact,
   StudySessionSummaryDto,
   SubmitSrReviewResponse,
   TopicProgressDto,
+  UpdateStudySessionRequest,
   UpdateWrongAnswerRequest,
   UserProgressOverviewDto,
   WrongAnswerDto,
@@ -26,6 +29,7 @@ import type {
   ProgressRepositories,
 } from "../domain/types.js";
 import { addDaysToDate, transitionSrItem } from "../domain/sr-ladder.js";
+import { getIstanbulDate } from "../domain/istanbul-clock.js";
 
 export class InMemoryProgressRepository
   implements IProgressRepository, IWrongAnswerRepository, ISpacedRepetitionRepository, IStudySessionRepository
@@ -323,11 +327,17 @@ export class InMemoryProgressRepository
   // STUDY SESSIONS
   // ==========================================
 
-  async listStudySessions(userId: string, options?: { limit?: number; date?: string }): Promise<StudySessionDto[]> {
+  async listStudySessions(
+    userId: string,
+    options?: { limit?: number; date?: string; taskId?: string },
+  ): Promise<StudySessionDto[]> {
     let items = Array.from(this.studySessions.values()).filter((s) => s.userId === userId);
 
     if (options?.date) {
       items = items.filter((s) => s.date === options.date);
+    }
+    if (options?.taskId) {
+      items = items.filter((s) => s.taskId === options.taskId);
     }
     if (options?.limit && options.limit > 0) {
       items = items.slice(0, options.limit);
@@ -336,10 +346,21 @@ export class InMemoryProgressRepository
     return items;
   }
 
-  async createStudySession(userId: string, input: CreateStudySessionRequest): Promise<StudySessionSummaryDto> {
+  async getTaskQuestionCount(userId: string, taskId: string): Promise<number> {
+    const list = Array.from(this.studySessions.values()).filter(
+      (s) => s.userId === userId && s.taskId === taskId,
+    );
+    return list.reduce((sum, s) => sum + s.questionCount, 0);
+  }
+
+  async createStudySession(
+    userId: string,
+    input: CreateStudySessionRequest,
+    nowDate?: Date,
+  ): Promise<CreateStudySessionResponse> {
     const id = randomUUID();
-    const now = new Date().toISOString();
-    const sessionDate = input.date || now.slice(0, 10);
+    const nowIso = nowDate ? nowDate.toISOString() : new Date().toISOString();
+    const sessionDate = input.date || getIstanbulDate(nowDate);
 
     const session: StudySessionDto = {
       id,
@@ -354,12 +375,12 @@ export class InMemoryProgressRepository
       blank: input.blank,
       durationMin: input.durationMin ?? null,
       source: input.source ?? null,
-      createdAt: now,
+      createdAt: nowIso,
     };
 
     this.studySessions.set(id, session);
 
-    return {
+    const summary: StudySessionSummaryDto = {
       id,
       subjectId: input.subjectId,
       topicId: input.topicId,
@@ -369,23 +390,19 @@ export class InMemoryProgressRepository
       wrong: input.wrong,
       blank: input.blank,
     };
+
+    const impact: StudySessionMutationImpact = {
+      affectedTaskIds: input.taskId ? [input.taskId] : [],
+      affectedDates: [sessionDate],
+    };
+
+    return { summary, impact };
   }
 
   async updateStudySession(
     userId: string,
-    input: {
-      id: string;
-      subjectId: string;
-      topicId: string;
-      taskId?: string | null;
-      questionCount: number;
-      correct: number;
-      wrong: number;
-      blank: number;
-      durationMin?: number | null;
-      source?: string | null;
-    },
-  ): Promise<void> {
+    input: UpdateStudySessionRequest,
+  ): Promise<StudySessionMutationImpact> {
     const existing = this.studySessions.get(input.id);
     if (!existing || existing.userId !== userId) {
       throw new Error("Kayıt bulunamadı.");
@@ -405,14 +422,35 @@ export class InMemoryProgressRepository
     };
 
     this.studySessions.set(input.id, updated);
+
+    const affectedTaskIds = Array.from(
+      new Set([existing.taskId, updated.taskId].filter(Boolean) as string[]),
+    );
+    const affectedDates = Array.from(
+      new Set([existing.date, updated.date].filter(Boolean) as string[]),
+    );
+
+    return { affectedTaskIds, affectedDates };
   }
 
-  async deleteStudySession(userId: string, id: string): Promise<void> {
+  async deleteStudySession(userId: string, id: string): Promise<StudySessionMutationImpact> {
     const existing = this.studySessions.get(id);
     if (!existing || existing.userId !== userId) {
       throw new Error("Kayıt bulunamadı.");
     }
     this.studySessions.delete(id);
+
+    const affectedTaskIds = existing.taskId ? [existing.taskId] : [];
+    const affectedDates = existing.date ? [existing.date] : [];
+
+    return { affectedTaskIds, affectedDates };
+  }
+
+  clear(): void {
+    this.topicProgress.clear();
+    this.wrongAnswers.clear();
+    this.srItems.clear();
+    this.studySessions.clear();
   }
 }
 

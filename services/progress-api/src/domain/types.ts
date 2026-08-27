@@ -5,13 +5,14 @@
 
 import type {
   CreateStudySessionRequest,
+  CreateStudySessionResponse,
   CreateWrongAnswerRequest,
   MasteryComponentsDto,
   SrItemDto,
   SrRefType,
   SrReviewResult,
   StudySessionDto,
-  StudySessionSummaryDto,
+  StudySessionMutationImpact,
   SubmitSrReviewResponse,
   TopicProgressDto,
   UpdateStudySessionRequest,
@@ -44,10 +45,11 @@ export interface ISpacedRepetitionRepository {
 }
 
 export interface IStudySessionRepository {
-  listStudySessions(userId: string, options?: { limit?: number; date?: string }): Promise<StudySessionDto[]>;
-  createStudySession(userId: string, input: CreateStudySessionRequest): Promise<StudySessionSummaryDto>;
-  updateStudySession(userId: string, input: UpdateStudySessionRequest): Promise<void>;
-  deleteStudySession(userId: string, id: string): Promise<void>;
+  listStudySessions(userId: string, options?: { limit?: number; date?: string; taskId?: string }): Promise<StudySessionDto[]>;
+  getTaskQuestionCount(userId: string, taskId: string): Promise<number>;
+  createStudySession(userId: string, input: CreateStudySessionRequest, now?: Date): Promise<CreateStudySessionResponse>;
+  updateStudySession(userId: string, input: UpdateStudySessionRequest): Promise<StudySessionMutationImpact>;
+  deleteStudySession(userId: string, id: string): Promise<StudySessionMutationImpact>;
 }
 
 export interface ProgressRepositories {

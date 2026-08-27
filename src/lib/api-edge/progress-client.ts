@@ -21,7 +21,9 @@ import {
   type SubmitSrReviewResponse,
   type StudySessionDto,
   type CreateStudySessionRequest,
-  type StudySessionSummaryDto,
+  type CreateStudySessionResponse,
+  type UpdateStudySessionResponse,
+  type DeleteStudySessionResponse,
   type ProgressMetaDto,
 } from "@kpss/contracts";
 
@@ -261,10 +263,19 @@ export class ProgressServiceClient {
   // STUDY SESSIONS
   // ==========================================
 
-  public async listStudySessions(authToken: string): Promise<StudySessionDto[]> {
+  public async listStudySessions(
+    authToken: string,
+    options?: { date?: string; taskId?: string; limit?: number },
+  ): Promise<StudySessionDto[]> {
     try {
+      const params = new URLSearchParams();
+      if (options?.date) params.set("date", options.date);
+      if (options?.taskId) params.set("taskId", options.taskId);
+      if (options?.limit) params.set("limit", String(options.limit));
+
+      const qs = params.toString() ? `?${params.toString()}` : "";
       return await this.fetchWithTimeout<StudySessionDto[]>(
-        "/v1/study-sessions",
+        `/v1/study-sessions${qs}`,
         {},
         authToken,
       );
@@ -273,12 +284,25 @@ export class ProgressServiceClient {
     }
   }
 
+  public async getTaskQuestionCount(authToken: string, taskId: string): Promise<number> {
+    try {
+      const res = await this.fetchWithTimeout<{ taskId: string; totalQuestions: number }>(
+        `/v1/study-sessions/tasks/${encodeURIComponent(taskId)}/total-questions`,
+        {},
+        authToken,
+      );
+      return res?.totalQuestions ?? 0;
+    } catch {
+      return 0;
+    }
+  }
+
   public async createStudySession(
     authToken: string,
     input: CreateStudySessionRequest,
-  ): Promise<StudySessionSummaryDto | null> {
+  ): Promise<CreateStudySessionResponse | null> {
     try {
-      return await this.fetchWithTimeout<StudySessionSummaryDto>(
+      return await this.fetchWithTimeout<CreateStudySessionResponse>(
         "/v1/study-sessions",
         { method: "POST", body: JSON.stringify(input) },
         authToken,
@@ -292,29 +316,30 @@ export class ProgressServiceClient {
     authToken: string,
     id: string,
     input: Omit<CreateStudySessionRequest, "date">,
-  ): Promise<boolean> {
+  ): Promise<UpdateStudySessionResponse | null> {
     try {
-      await this.fetchWithTimeout(
+      return await this.fetchWithTimeout<UpdateStudySessionResponse>(
         `/v1/study-sessions/${encodeURIComponent(id)}`,
         { method: "PUT", body: JSON.stringify({ ...input, id }) },
         authToken,
       );
-      return true;
     } catch {
-      return false;
+      return null;
     }
   }
 
-  public async deleteStudySession(authToken: string, id: string): Promise<boolean> {
+  public async deleteStudySession(
+    authToken: string,
+    id: string,
+  ): Promise<DeleteStudySessionResponse | null> {
     try {
-      await this.fetchWithTimeout(
+      return await this.fetchWithTimeout<DeleteStudySessionResponse>(
         `/v1/study-sessions/${encodeURIComponent(id)}`,
         { method: "DELETE" },
         authToken,
       );
-      return true;
     } catch {
-      return false;
+      return null;
     }
   }
 }

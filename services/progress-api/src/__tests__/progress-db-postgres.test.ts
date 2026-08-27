@@ -200,15 +200,16 @@ describe("PROGRESS-DB-A: Progress DB Real PostgreSQL Persistence Proofs", () => 
       date: "2026-08-25",
     });
 
-    expect(session.id).toBeDefined();
-    expect(session.questionCount).toBe(20);
-    expect(session.correct).toBe(15);
-    expect(session.wrong).toBe(3);
-    expect(session.blank).toBe(2);
+    expect(session.summary.id).toBeDefined();
+    expect(session.summary.questionCount).toBe(20);
+    expect(session.summary.correct).toBe(15);
+    expect(session.summary.wrong).toBe(3);
+    expect(session.summary.blank).toBe(2);
+    expect(session.impact.affectedDates).toEqual(["2026-08-25"]);
 
     const list = await repos.studySessions.listStudySessions(USER_A);
     expect(list.length).toBeGreaterThanOrEqual(1);
-    expect(list[0].id).toBe(session.id);
+    expect(list[0].id).toBe(session.summary.id);
     expect(list[0].questionCount).toBe(20);
   });
 
