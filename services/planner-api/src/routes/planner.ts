@@ -13,6 +13,7 @@ import {
   type PlannerAppendTaskRequest,
   type PlannerDayMetricsInputDto,
   type PlannerDayStatesResponse,
+  type PlannerPendingClosuresResponse,
   type PlannerProgramDayDto,
   type PlannerProgramExportDto,
   type PlannerProgramImportResponse,
@@ -320,6 +321,26 @@ export function registerPlannerRoutes(
 
       const sealed = await repository.sealDay(userId, closingDate);
       return { sealed };
+    },
+  );
+
+  // 15b. Internal nightly-closing backlog discovery (cross-user; service secret only)
+  server.get(
+    "/v1/internal/planner/pending-closures",
+    async (ctx: RequestContext): Promise<PlannerPendingClosuresResponse> => {
+      if (!hasValidServiceAuth(ctx, serviceSecret)) {
+        throw createForbiddenError("Internal endpoint requires service authentication.");
+      }
+      const perUserLimit = Number.parseInt(ctx.query?.perUserLimit ?? "", 10);
+      const totalLimit = Number.parseInt(ctx.query?.totalLimit ?? "", 10);
+      if (!Number.isInteger(perUserLimit) || perUserLimit < 1 || perUserLimit > 100) {
+        throw createBadRequestError("perUserLimit (1-100) zorunludur.");
+      }
+      if (!Number.isInteger(totalLimit) || totalLimit < 1 || totalLimit > 1000) {
+        throw createBadRequestError("totalLimit (1-1000) zorunludur.");
+      }
+      const items = await repository.getPendingClosures(clock.getToday(), perUserLimit, totalLimit);
+      return { items };
     },
   );
 

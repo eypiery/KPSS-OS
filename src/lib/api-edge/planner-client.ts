@@ -18,6 +18,8 @@ import {
   type PlannerDayStateDto,
   type PlannerDayStatesResponse,
   type PlannerMetaDto,
+  type PlannerPendingClosureDto,
+  type PlannerPendingClosuresResponse,
   type PlannerProgramDayDto,
   type PlannerProgramExportDto,
   type PlannerProgramImportResponse,
@@ -291,6 +293,17 @@ export class PlannerServiceClient {
       system: true,
       body: { userId, ...input },
     });
+  }
+
+  async systemGetPendingClosures(
+    perUserLimit: number,
+    totalLimit: number,
+  ): Promise<PlannerPendingClosureDto[]> {
+    const res = await this.call<PlannerPendingClosuresResponse>(
+      `/v1/internal/planner/pending-closures?perUserLimit=${perUserLimit}&totalLimit=${totalLimit}`,
+      { system: true },
+    );
+    return res.items;
   }
 
   async systemGetCarryBlockedTasks(userId: string): Promise<PlannerCarryBlockedTaskDto[]> {

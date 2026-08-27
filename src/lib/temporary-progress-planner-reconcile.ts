@@ -8,8 +8,8 @@ import { plannerServiceClient } from "@/lib/api-edge/planner-client";
  * authoritative question totals. This module NEVER touches Core tasks.
  *
  * Split from the former mixed `temporary-progress-planner-compat.ts` so that a
- * daily_metrics change can never accidentally write Planner state and vice versa.
- * Removed when Progress emits reconciliation events directly.
+ * metrics-snapshot change can never accidentally write Planner state and vice
+ * versa. Removed when Progress emits reconciliation events directly.
  */
 export async function reconcilePlannerTasks(
   authToken: string,

@@ -618,4 +618,34 @@ describe("PLANNER-DB-A: Study Planner DB PostgreSQL Persistence Proofs", () => {
       expect(CANONICAL_SUBJECT_KEYS).toContain(t.subjectKey as string);
     }
   });
+
+  it("30. getPendingClosures returns the fair, per-user-windowed cross-user closing backlog", async () => {
+    const P1 = "77777777-7777-4000-8000-000000000077";
+    const P2 = "88888888-8888-4000-8000-000000000088";
+    await repo.ensureProvisioned(P1, "2026-07-15", curriculumProvider);
+    await repo.ensureProvisioned(P2, "2026-07-15", curriculumProvider);
+    // P1 already sealed its oldest overdue day; P2 sealed nothing.
+    await repo.sealDay(P1, "2026-07-15");
+
+    const items = await repo.getPendingClosures("2026-07-18", 2, 50);
+    const forP1 = items.filter((i) => i.userId === P1).map((i) => i.closingDate);
+    const forP2 = items.filter((i) => i.userId === P2).map((i) => i.closingDate);
+    expect(forP1).toEqual(["2026-07-16", "2026-07-17"]);
+    expect(forP2).toEqual(["2026-07-15", "2026-07-16"]);
+
+    // rn asc, date asc: every user's oldest overdue day precedes any user's 2nd
+    const p1First = items.findIndex((i) => i.userId === P1 && i.closingDate === "2026-07-16");
+    const p2Second = items.findIndex((i) => i.userId === P2 && i.closingDate === "2026-07-16");
+    expect(p1First).toBeGreaterThanOrEqual(0);
+    expect(p1First).toBeLessThan(p2Second);
+
+    // global cap is honoured
+    expect((await repo.getPendingClosures("2026-07-18", 2, 1)).length).toBe(1);
+
+    // nothing is overdue before the program's first day
+    expect(await repo.getPendingClosures("2026-07-15", 2, 50)).toEqual([]);
+
+    await dbInstance.sql`DELETE FROM tasks WHERE user_id = ANY(${[P1, P2]}::uuid[])`;
+    await dbInstance.sql`DELETE FROM program_days WHERE user_id = ANY(${[P1, P2]}::uuid[])`;
+  });
 });

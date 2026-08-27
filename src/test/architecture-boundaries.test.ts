@@ -924,4 +924,152 @@ describe("Architecture Boundaries & Anti-Corruption Layer Guards", () => {
     );
     expect(totalCalculatedTasks).toBe(399);
   });
+
+  // ==========================================================================
+  // PLANNER-CUTOVER-A
+  // ==========================================================================
+
+  /**
+   * Files that legitimately still touch Core program_days / tasks:
+   * - historical schema / migrations / seed / build utilities (not runtime)
+   * - @deprecated LEGACY rollback code — not reachable from a runtime entry
+   * - data-export/import — documented occasional-backup legacy exception
+   */
+  const CORE_PLANNER_ALLOWLIST = [
+    "src/db/",
+    "src/application/program.ts",
+    "src/application/tasks.ts",
+    "src/application/task-schemas.ts",
+    "src/application/program-provisioning.ts",
+    "src/application/study-sessions.ts",
+    "src/application/exams.ts",
+    "src/application/legacy-resnapshot-inputs.ts",
+    "src/application/data-export.ts",
+    "src/application/data-import.ts",
+  ];
+
+  function plannerCutoverRuntimeFiles(): string[] {
+    const roots = [
+      path.join(rootDir, "src/actions"),
+      path.join(rootDir, "src/app"),
+      path.join(rootDir, "src/application"),
+      path.join(rootDir, "src/lib"),
+    ];
+    return roots
+      .flatMap((r) => getAllTsFiles(r))
+      .filter((f) => f.endsWith(".ts") || f.endsWith(".tsx"))
+      .filter((f) => !/[\\/]__tests__[\\/]/.test(f) && !/\.test\.tsx?$/.test(f))
+      .filter((f) => {
+        const rel = path.relative(rootDir, f).replace(/\\/g, "/");
+        return !CORE_PLANNER_ALLOWLIST.some((allow) => rel.startsWith(allow) || rel === allow);
+      });
+  }
+
+  it("PLANNER-CUTOVER-A: normal runtime code does NOT import the Core program_days / tasks schema", () => {
+    const illegal = [
+      /from\s+["'][^"']*\/db\/schema[^"']*["'][^;]*\b(programDays|tasks)\b/,
+      /import\s*\{[^}]*\b(programDays|tasks)\b[^}]*\}\s*from\s+["'][^"']*\/db\/schema/,
+    ];
+    for (const filePath of plannerCutoverRuntimeFiles()) {
+      const content = fs.readFileSync(filePath, "utf-8");
+      // only care about lines that actually import the drizzle schema
+      if (!/\/db\/schema/.test(content)) continue;
+      for (const pattern of illegal) {
+        expect(
+          content.match(pattern),
+          `${path.relative(rootDir, filePath)} imports the Core programDays/tasks schema`,
+        ).toBeNull();
+      }
+    }
+  });
+
+  it("PLANNER-CUTOVER-A: normal runtime code issues ZERO direct SQL against Core program_days / tasks", () => {
+    const illegal = [
+      /\bfrom\s+program_days\b/i,
+      /\bjoin\s+program_days\b/i,
+      /\binto\s+program_days\b/i,
+      /\bupdate\s+program_days\b/i,
+      /\bfrom\s+tasks\s+(t\b|where|order|group|join|left|as)/i,
+      /\bjoin\s+tasks\b/i,
+      /\binsert\s+into\s+tasks\b/i,
+      /\bupdate\s+tasks\s+set\b/i,
+    ];
+    for (const filePath of plannerCutoverRuntimeFiles()) {
+      const content = fs.readFileSync(filePath, "utf-8");
+      for (const pattern of illegal) {
+        expect(
+          content.match(pattern),
+          `${path.relative(rootDir, filePath)} issues direct SQL against Core program_days/tasks matching ${pattern}`,
+        ).toBeNull();
+      }
+    }
+  });
+
+  it("PLANNER-CUTOVER-A: PlannerServiceClient is the transport; no physical Planner URL in client/browser code", () => {
+    const clientFiles = getAllTsFiles(path.join(rootDir, "src")).filter((f) => {
+      const c = fs.readFileSync(f, "utf-8");
+      return /^"use client"|^'use client'/m.test(c);
+    });
+    for (const filePath of clientFiles) {
+      const content = fs.readFileSync(filePath, "utf-8");
+      expect(
+        content.match(/PLANNER_API_BASE_URL|NEXT_PUBLIC_PLANNER|:3009|planner-api:/),
+        `client component ${path.relative(rootDir, filePath)} references a physical Planner URL`,
+      ).toBeNull();
+      expect(
+        content.match(/from\s+["']@\/lib\/api-edge\/planner-client["']/),
+        `client component ${path.relative(rootDir, filePath)} imports the server-only planner client`,
+      ).toBeNull();
+    }
+    // The server transport must NOT expose a NEXT_PUBLIC (browser) planner URL.
+    const plannerClient = fs.readFileSync(
+      path.join(rootDir, "src/lib/api-edge/planner-client.ts"),
+      "utf-8",
+    );
+    expect(plannerClient).toMatch(/import "server-only"|process\.env\.PLANNER_API_BASE_URL/);
+    expect(plannerClient).not.toMatch(/NEXT_PUBLIC_PLANNER/);
+  });
+
+  it("PLANNER-CUTOVER-A: daily_metrics compatibility code reads NO Core program_days / tasks / study_sessions", () => {
+    const files = [
+      "src/application/daily-metrics.ts",
+      "src/lib/resnapshot-inputs.ts",
+      "src/lib/temporary-daily-metrics-compat.ts",
+      "src/lib/temporary-progress-planner-reconcile.ts",
+    ];
+    for (const rel of files) {
+      const content = fs.readFileSync(path.join(rootDir, rel), "utf-8");
+      for (const pattern of [
+        /\bfrom\s+program_days\b/i,
+        /\bfrom\s+tasks\b/i,
+        /\bfrom\s+study_sessions\b/i,
+        /\bjoin\s+program_days\b/i,
+        /\bjoin\s+tasks\b/i,
+        // daily-metrics.ts legitimately imports { dailyMetrics } (the compat
+        // table it owns) — only the Planner/Progress table symbols are banned.
+        /import\s*\{[^}]*\b(programDays|tasks|studySessions|userTopicProgress|srItems)\b[^}]*\}\s*from\s+["'][^"']*\/db\/schema/,
+      ]) {
+        expect(content.match(pattern), `${rel} matches forbidden ${pattern}`).toBeNull();
+      }
+    }
+    // The two compat seams are genuinely split.
+    const reconcile = fs.readFileSync(
+      path.join(rootDir, "src/lib/temporary-progress-planner-reconcile.ts"),
+      "utf-8",
+    );
+    expect(reconcile).not.toMatch(/resnapshot|daily_metrics|dailyMetrics/i);
+    const metricsCompat = fs.readFileSync(
+      path.join(rootDir, "src/lib/temporary-daily-metrics-compat.ts"),
+      "utf-8",
+    );
+    expect(metricsCompat).not.toMatch(/reconcileTasks|setTaskStatus|carryOver/);
+    expect(fs.existsSync(path.join(rootDir, "src/lib/temporary-progress-planner-compat.ts"))).toBe(false);
+  });
+
+  it("PLANNER-CUTOVER-A: nightly cron does NOT directly mutate Core program_days / tasks", () => {
+    const cron = fs.readFileSync(path.join(rootDir, "src/application/cron.ts"), "utf-8");
+    expect(cron).not.toMatch(/tx\.insert\(tasks\)|tx\.update\(tasks\)|tx\.insert\(programDays\)|tx\.update\(programDays\)/);
+    expect(cron).not.toMatch(/import\s*\{[^}]*\b(programDays|tasks)\b[^}]*\}\s*from\s+["'][^"']*\/db\/schema/);
+    expect(cron).toMatch(/plannerServiceClient\.system(Carryover|Seal|AppendTask)/);
+  });
 });

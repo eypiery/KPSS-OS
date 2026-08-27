@@ -10,6 +10,7 @@ import type {
   PlannerCarryBlockedTaskDto,
   PlannerDayMetricsInputDto,
   PlannerDayStateDto,
+  PlannerPendingClosureDto,
   PlannerPhase,
   PlannerProgramDayDto,
   PlannerProgramExportDto,
@@ -517,6 +518,29 @@ export class PostgresPlannerRepository implements IPlannerRepository {
       RETURNING id
     `;
     return rows.length > 0;
+  }
+
+  async getPendingClosures(
+    today: string,
+    perUserLimit: number,
+    totalLimit: number,
+  ): Promise<PlannerPendingClosureDto[]> {
+    const rows = await this.sql<{ userId: string; closingDate: string }[]>`
+      WITH pending AS (
+        SELECT
+          user_id,
+          date::text AS closing_date,
+          row_number() OVER (PARTITION BY user_id ORDER BY date ASC) AS rn
+        FROM program_days
+        WHERE date < ${today}::date AND closed_at IS NULL
+      )
+      SELECT user_id AS "userId", closing_date AS "closingDate"
+      FROM pending
+      WHERE rn <= ${perUserLimit}
+      ORDER BY rn ASC, closing_date ASC
+      LIMIT ${totalLimit}
+    `;
+    return rows.map((r) => ({ userId: r.userId, closingDate: r.closingDate }));
   }
 
   async reconcileTasks(

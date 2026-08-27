@@ -9,6 +9,7 @@ import type {
   PlannerCarryBlockedTaskDto,
   PlannerDayMetricsInputDto,
   PlannerDayStateDto,
+  PlannerPendingClosureDto,
   PlannerProgramDayDto,
   PlannerProgramExportDto,
   PlannerProgramImportResponse,
@@ -340,6 +341,34 @@ export class InMemoryPlannerRepository implements IPlannerRepository {
     day.closedAt = new Date().toISOString();
     this.programDays.set(day.id, day);
     return true;
+  }
+
+  async getPendingClosures(
+    today: string,
+    perUserLimit: number,
+    totalLimit: number,
+  ): Promise<PlannerPendingClosureDto[]> {
+    const overdueByUser = new Map<string, string[]>();
+    for (const d of this.programDays.values()) {
+      if (d.date < today && d.closedAt == null) {
+        const dates = overdueByUser.get(d.userId) ?? [];
+        dates.push(d.date);
+        overdueByUser.set(d.userId, dates);
+      }
+    }
+
+    const windowed: { userId: string; closingDate: string; rn: number }[] = [];
+    for (const [userId, dates] of overdueByUser) {
+      dates.sort((a, b) => a.localeCompare(b));
+      dates.forEach((closingDate, idx) => {
+        if (idx < perUserLimit) windowed.push({ userId, closingDate, rn: idx + 1 });
+      });
+    }
+
+    return windowed
+      .sort((a, b) => a.rn - b.rn || a.closingDate.localeCompare(b.closingDate))
+      .slice(0, totalLimit)
+      .map(({ userId, closingDate }) => ({ userId, closingDate }));
   }
 
   private dayById(id: string): PlannerProgramDayDto | undefined {

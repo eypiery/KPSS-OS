@@ -256,3 +256,17 @@ export interface PlannerProgramImportResponse {
   daysImported: number;
   tasksImported: number;
 }
+
+/**
+ * One overdue, still-unsealed program day for the nightly closing backlog.
+ * Cross-user: the nightly cron discovers work through this Planner-owned seam
+ * instead of scanning Core `program_days` directly.
+ */
+export interface PlannerPendingClosureDto {
+  userId: string;
+  closingDate: string;
+}
+
+export interface PlannerPendingClosuresResponse {
+  items: PlannerPendingClosureDto[];
+}

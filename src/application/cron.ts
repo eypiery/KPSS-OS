@@ -752,6 +752,11 @@ export async function refreshUserState(
  * aç bırakamaz (fairness). `perUserLimit=2` ile backlog yakınsaması: gecede
  * +1 yeni overdue gün, -2 kapanan gün → net -1/gece (P1-G correctness
  * audit'te kanıtlanan matematik).
+ *
+ * PLANNER-CUTOVER-A: `program_days` artık Planner servisinin kendi
+ * veritabanındadır — backlog keşfi Core'u değil, service-authenticated
+ * `/v1/internal/planner/pending-closures` seam'ini okur (fair window +
+ * `app_today()` yerine Planner'ın kendi Europe/Istanbul saatini kullanır).
  */
 export type PendingWorkItem = { userId: string; closingDate: string };
 
@@ -761,20 +766,7 @@ export async function getPendingWorkItems(
   perUserLimit: number,
   totalLimit: number,
 ): Promise<PendingWorkItem[]> {
-  const rows = await db.execute<{ userId: string; closingDate: string }>(sql`
-    with pending as (
-      select user_id, date::text as closing_date,
-        row_number() over (partition by user_id order by date asc) as rn
-      from program_days
-      where date < app_today() and closed_at is null
-    )
-    select user_id as "userId", closing_date as "closingDate"
-    from pending
-    where rn <= ${perUserLimit}
-    order by rn asc, closing_date asc
-    limit ${totalLimit}
-  `);
-  return rows;
+  return plannerServiceClient.systemGetPendingClosures(perUserLimit, totalLimit);
 }
 
 export type WorkItemBatchResult = { closed: number; failed: number; skippedDependency: number };

@@ -173,4 +173,48 @@ describe("PLANNER-CUTOVER-A: application-traffic endpoints + internal auth", () 
     });
     expect(res.status).toBe(403);
   });
+
+  it("pending-closures (internal): fair cross-user backlog window, service secret only", async () => {
+    (repo as unknown as { clear: () => void }).clear();
+    await repo.ensureProvisioned(USER_A, "2026-07-15", new CanonicalPlannerCurriculumProvider());
+    await repo.ensureProvisioned(USER_B, "2026-07-15", new CanonicalPlannerCurriculumProvider());
+    clock.setToday("2026-07-18");
+    // USER_A already closed its first overdue day; USER_B closed nothing.
+    await repo.sealDay(USER_A, "2026-07-15");
+
+    const forbidden = await fetch(
+      `${baseUrl}/v1/internal/planner/pending-closures?perUserLimit=2&totalLimit=50`,
+    );
+    expect(forbidden.status).toBe(403);
+
+    const res = await fetch(
+      `${baseUrl}/v1/internal/planner/pending-closures?perUserLimit=2&totalLimit=50`,
+      { headers: { "x-service-auth": SERVICE_SECRET } },
+    );
+    expect(res.status).toBe(200);
+    const { items } = await res.json();
+
+    const byUser = (uid: string) =>
+      items.filter((i: { userId: string }) => i.userId === uid).map((i: { closingDate: string }) => i.closingDate);
+    // date < today(07-18) and unsealed, oldest two per user
+    expect(byUser(USER_A)).toEqual(["2026-07-16", "2026-07-17"]);
+    expect(byUser(USER_B)).toEqual(["2026-07-15", "2026-07-16"]);
+    // fair ordering: every user's rn=1 (their oldest overdue day) before any rn=2
+    expect(items.map((i: { userId: string; closingDate: string }) => [i.userId, i.closingDate])).toEqual([
+      [USER_B, "2026-07-15"],
+      [USER_A, "2026-07-16"],
+      [USER_B, "2026-07-16"],
+      [USER_A, "2026-07-17"],
+    ]);
+
+    clock.setToday("2026-07-15");
+  });
+
+  it("pending-closures (internal): rejects out-of-range limits", async () => {
+    const bad = await fetch(
+      `${baseUrl}/v1/internal/planner/pending-closures?perUserLimit=0&totalLimit=50`,
+      { headers: { "x-service-auth": SERVICE_SECRET } },
+    );
+    expect(bad.status).toBe(400);
+  });
 });

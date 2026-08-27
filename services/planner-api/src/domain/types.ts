@@ -9,6 +9,7 @@ import type {
   PlannerDayMetricsInputDto,
   PlannerDayStateDto,
   PlannerProgramDayDto,
+  PlannerPendingClosureDto,
   PlannerProgramExportDto,
   PlannerProgramImportResponse,
   PlannerProgramOverviewDto,
@@ -60,6 +61,20 @@ export interface IPlannerRepository {
     authToken?: string,
   ): Promise<number>;
   sealDay(userId: string, closingDate: string): Promise<boolean>;
+
+  /**
+   * Cross-user backlog discovery for the nightly closing: overdue
+   * (`date < today`) program days still unsealed (`closed_at IS NULL`),
+   * windowed `rn <= perUserLimit` per user (oldest first), then globally
+   * capped at `totalLimit`, fair-ordered (rn asc, date asc). The only
+   * repository method not scoped to a single user — used exclusively by the
+   * service-authenticated nightly cron seam.
+   */
+  getPendingClosures(
+    today: string,
+    perUserLimit: number,
+    totalLimit: number,
+  ): Promise<PlannerPendingClosureDto[]>;
 
   /**
    * After a Progress study-session mutation, re-derive the automatic completion
