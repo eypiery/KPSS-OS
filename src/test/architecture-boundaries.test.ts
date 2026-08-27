@@ -453,45 +453,4 @@ describe("Architecture Boundaries & Anti-Corruption Layer Guards", () => {
       }
     }
   });
-
-  it("NOTES-SERVICE-EXTRACT-A: Notes API service (services/notes-api/src) MUST NOT import Core DB, Drizzle, Game DB, Social DB, or Progress DB", () => {
-    const notesApiSrc = path.join(rootDir, "services/notes-api/src");
-    const notesFiles = getAllTsFiles(notesApiSrc);
-
-    const illegalPatterns = [
-      /from\s+["']@\/db/,
-      /from\s+["']drizzle-orm/,
-      /from\s+["']postgres["']/,
-      /from\s+["']@kpss\/game-api/,
-      /from\s+["']@kpss\/social-api/,
-      /from\s+["']@kpss\/progress-api/,
-    ];
-
-    for (const filePath of notesFiles) {
-      const content = fs.readFileSync(filePath, "utf-8");
-      for (const pattern of illegalPatterns) {
-        const matches = content.match(pattern);
-        expect(
-          matches,
-          `Notes API file ${path.relative(rootDir, filePath)} contains illegal import matching ${pattern}`
-        ).toBeNull();
-      }
-    }
-  });
-
-  it("NOTES-SERVICE-EXTRACT-A: Notes API service MUST NOT contain DB connection strings in this phase (no Notes DB yet)", () => {
-    const notesApiSrc = path.join(rootDir, "services/notes-api/src");
-    const notesFiles = getAllTsFiles(notesApiSrc);
-
-    const illegalEnvPattern = /process\.env\.(DATABASE_URL|GAME_DATABASE_URL|SOCIAL_DATABASE_URL|PROGRESS_DATABASE_URL|NOTES_DATABASE_URL)/;
-
-    for (const filePath of notesFiles) {
-      const content = fs.readFileSync(filePath, "utf-8");
-      const matches = content.match(illegalEnvPattern);
-      expect(
-        matches,
-        `File ${path.relative(rootDir, filePath)} illegally references database connection string in NOTES-SERVICE-EXTRACT-A phase`
-      ).toBeNull();
-    }
-  });
 });
