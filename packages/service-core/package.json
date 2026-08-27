@@ -13,6 +13,7 @@
     }
   },
   "dependencies": {
-    "@kpss/contracts": "*"
+    "@kpss/contracts": "*",
+    "jose": "^6.0.0"
   }
 }

@@ -9,3 +9,4 @@ export * from "./health.js";
 export * from "./auth-verifier.js";
 export * from "./resilience.js";
 export * from "./http-server.js";
+export * from "./auth-middleware.js";

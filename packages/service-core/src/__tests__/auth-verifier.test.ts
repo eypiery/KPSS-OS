@@ -1,39 +1,226 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, beforeAll } from "vitest";
 import { SupabaseTokenVerifier, TestTokenVerifier } from "../auth-verifier.js";
+import {
+  generateKeyPair,
+  exportJWK,
+  SignJWT,
+  type GenerateKeyPairResult,
+  type JWK,
+  type JSONWebKeySet,
+} from "jose";
 
-describe("Service Core: Auth Token Verification & Identity Invariant", () => {
-  it("rejects empty or whitespace-only tokens", async () => {
-    const verifier = new SupabaseTokenVerifier();
-    const result1 = await verifier.verifyToken("");
-    expect(result1.valid).toBe(false);
-    expect(result1.error).toContain("invalid token format");
+describe("Service Core: Cryptographic JWT Verification (JWKS & Claims)", () => {
+  let keyPair: GenerateKeyPairResult;
+  let publicJwk: JWK;
+  let localJwks: JSONWebKeySet;
+  const testIssuer = "https://phdjqdsylbouexulzbjj.supabase.co/auth/v1";
+  const testAudience = "authenticated";
 
-    const result2 = await verifier.verifyToken("   ");
-    expect(result2.valid).toBe(false);
+  beforeAll(async () => {
+    // Generate an asymmetric ES256 keypair for deterministic local cryptographic testing
+    keyPair = await generateKeyPair("ES256");
+    publicJwk = await exportJWK(keyPair.publicKey);
+    publicJwk.kid = "test-key-id-1";
+    publicJwk.alg = "ES256";
+    publicJwk.use = "sig";
+
+    localJwks = {
+      keys: [publicJwk],
+    };
   });
 
-  it("fails safely if Supabase auth client is not configured", async () => {
-    const verifier = new SupabaseTokenVerifier();
-    const result = await verifier.verifyToken("some.jwt.token");
-    expect(result.valid).toBe(false);
-    expect(result.error).toContain("not configured");
-  });
+  async function createSignedToken(payload: Record<string, unknown>, options?: {
+    expiresIn?: string;
+    issuer?: string;
+    audience?: string;
+    subject?: string;
+    keyId?: string;
+  }): Promise<string> {
+    const builder = new SignJWT(payload)
+      .setProtectedHeader({ alg: "ES256", kid: options?.keyId ?? "test-key-id-1" })
+      .setIssuedAt();
 
-  it("TestTokenVerifier correctly validates registered mock claims and derives identity from sub", async () => {
-    const testVerifier = new TestTokenVerifier();
-    testVerifier.registerMockToken("valid-token-123", {
-      sub: "user-uuid-456",
-      email: "student@example.com",
+    if (options?.subject !== undefined) {
+      builder.setSubject(options.subject);
+    } else {
+      builder.setSubject("user-uuid-12345");
+    }
+
+    if (options?.issuer !== undefined) {
+      builder.setIssuer(options.issuer);
+    } else {
+      builder.setIssuer(testIssuer);
+    }
+
+    if (options?.audience !== undefined) {
+      builder.setAudience(options.audience);
+    } else {
+      builder.setAudience(testAudience);
+    }
+
+    if (options?.expiresIn !== undefined) {
+      builder.setExpirationTime(options.expiresIn);
+    } else {
+      builder.setExpirationTime("1h");
+    }
+
+    return await builder.sign(keyPair.privateKey);
+  }
+
+  it("successfully verifies a valid cryptographic JWT and derives subject identity", async () => {
+    const token = await createSignedToken({
+      email: "student@kpss-os.test",
       role: "authenticated",
+    }, { subject: "user-uuid-777" });
+
+    const verifier = new SupabaseTokenVerifier({
+      localJwks,
+      expectedIssuer: testIssuer,
+      expectedAudience: testAudience,
     });
 
-    const success = await testVerifier.verifyToken("valid-token-123");
-    expect(success.valid).toBe(true);
-    expect(success.claims?.sub).toBe("user-uuid-456");
-    expect(success.claims?.email).toBe("student@example.com");
+    const result = await verifier.verifyToken(token);
+    expect(result.valid).toBe(true);
+    expect(result.claims).toBeDefined();
+    expect(result.claims?.sub).toBe("user-uuid-777");
+    expect(result.claims?.email).toBe("student@kpss-os.test");
+    expect(result.claims?.role).toBe("authenticated");
+  });
 
-    const failed = await testVerifier.verifyToken("invalid-token-999");
+  it("fails closed on expired token", async () => {
+    const expiredToken = await createSignedToken({}, { expiresIn: "-10s" });
+
+    const verifier = new SupabaseTokenVerifier({
+      localJwks,
+      expectedIssuer: testIssuer,
+      expectedAudience: testAudience,
+    });
+
+    const result = await verifier.verifyToken(expiredToken);
+    expect(result.valid).toBe(false);
+    expect(result.claims).toBeUndefined();
+    expect(result.error).toMatch(/expired|validation failed/i);
+  });
+
+  it("fails closed on tampered token signature", async () => {
+    const validToken = await createSignedToken({ email: "student@test.com" });
+    const parts = validToken.split(".");
+    // Tamper with the payload (middle part)
+    const tamperedPayload = Buffer.from(JSON.stringify({ sub: "hacked-user-id" })).toString("base64url");
+    const tamperedToken = `${parts[0]}.${tamperedPayload}.${parts[2]}`;
+
+    const verifier = new SupabaseTokenVerifier({
+      localJwks,
+      expectedIssuer: testIssuer,
+      expectedAudience: testAudience,
+    });
+
+    const result = await verifier.verifyToken(tamperedToken);
+    expect(result.valid).toBe(false);
+    expect(result.claims).toBeUndefined();
+    expect(result.error).toMatch(/signature|validation failed/i);
+  });
+
+  it("fails closed on wrong issuer", async () => {
+    const wrongIssuerToken = await createSignedToken({}, {
+      issuer: "https://evil-issuer.com/auth/v1",
+    });
+
+    const verifier = new SupabaseTokenVerifier({
+      localJwks,
+      expectedIssuer: testIssuer,
+      expectedAudience: testAudience,
+    });
+
+    const result = await verifier.verifyToken(wrongIssuerToken);
+    expect(result.valid).toBe(false);
+    expect(result.claims).toBeUndefined();
+    expect(result.error).toMatch(/issuer|validation failed/i);
+  });
+
+  it("fails closed on wrong audience", async () => {
+    const wrongAudienceToken = await createSignedToken({}, {
+      audience: "admin-only",
+    });
+
+    const verifier = new SupabaseTokenVerifier({
+      localJwks,
+      expectedIssuer: testIssuer,
+      expectedAudience: testAudience,
+    });
+
+    const result = await verifier.verifyToken(wrongAudienceToken);
+    expect(result.valid).toBe(false);
+    expect(result.claims).toBeUndefined();
+    expect(result.error).toMatch(/audience|validation failed/i);
+  });
+
+  it("fails closed on missing subject (sub claim)", async () => {
+    // Generate token without sub
+    const noSubToken = await new SignJWT({ email: "nosub@test.com" })
+      .setProtectedHeader({ alg: "ES256", kid: "test-key-id-1" })
+      .setIssuer(testIssuer)
+      .setAudience(testAudience)
+      .setExpirationTime("1h")
+      .sign(keyPair.privateKey);
+
+    const verifier = new SupabaseTokenVerifier({
+      localJwks,
+      expectedIssuer: testIssuer,
+      expectedAudience: testAudience,
+    });
+
+    const result = await verifier.verifyToken(noSubToken);
+    expect(result.valid).toBe(false);
+    expect(result.claims).toBeUndefined();
+    expect(result.error).toContain("missing required 'sub' claim");
+  });
+
+  it("fails closed on token signed by untrusted/different key", async () => {
+    const otherKeyPair = await generateKeyPair("ES256");
+    const untrustedToken = await new SignJWT({ sub: "user-123" })
+      .setProtectedHeader({ alg: "ES256", kid: "unknown-kid" })
+      .setIssuer(testIssuer)
+      .setAudience(testAudience)
+      .setExpirationTime("1h")
+      .sign(otherKeyPair.privateKey);
+
+    const verifier = new SupabaseTokenVerifier({
+      localJwks,
+      expectedIssuer: testIssuer,
+      expectedAudience: testAudience,
+    });
+
+    const result = await verifier.verifyToken(untrustedToken);
+    expect(result.valid).toBe(false);
+    expect(result.claims).toBeUndefined();
+  });
+
+  it("fails closed on malformed compact JWT format", async () => {
+    const verifier = new SupabaseTokenVerifier({
+      localJwks,
+      expectedIssuer: testIssuer,
+    });
+
+    expect((await verifier.verifyToken("not.a.valid.jwt")).valid).toBe(false);
+    expect((await verifier.verifyToken("just-a-string")).valid).toBe(false);
+    expect((await verifier.verifyToken("")).valid).toBe(false);
+  });
+});
+
+describe("Service Core: TestTokenVerifier In-Memory Mock", () => {
+  it("authenticates registered tokens and derives sub identity", async () => {
+    const verifier = new TestTokenVerifier();
+    verifier.registerMockToken("mock-token-abc", {
+      sub: "mock-user-999",
+      email: "mock@example.com",
+    });
+
+    const res = await verifier.verifyToken("mock-token-abc");
+    expect(res.valid).toBe(true);
+    expect(res.claims?.sub).toBe("mock-user-999");
+
+    const failed = await verifier.verifyToken("unknown-token");
     expect(failed.valid).toBe(false);
-    expect(failed.error).toBe("Invalid mock token");
   });
 });

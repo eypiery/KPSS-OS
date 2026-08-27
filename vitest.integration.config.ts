@@ -14,6 +14,8 @@ export default defineConfig({
   resolve: {
     alias: {
       "server-only": path.resolve(__dirname, "src/test/server-only-mock.ts"),
+      "@kpss/contracts": path.resolve(__dirname, "packages/contracts/src/index.ts"),
+      "@kpss/service-core": path.resolve(__dirname, "packages/service-core/src/index.ts"),
     },
   },
   test: {

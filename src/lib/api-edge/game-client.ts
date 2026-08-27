@@ -14,6 +14,11 @@ export interface GameClientOptions {
   timeoutMs?: number;
 }
 
+export interface GameAuthSessionResult {
+  authenticated: boolean;
+  error?: string;
+}
+
 export class GameServiceClient {
   private readonly baseUrl: string;
   private readonly timeoutMs: number;
@@ -25,7 +30,7 @@ export class GameServiceClient {
 
   /**
    * Fetches Game API metadata with failure isolation.
-   * If service is offline, returns null or throws operational ServiceError.
+   * If service is offline, returns null.
    */
   public async getMeta(requestId?: string): Promise<GameMetaDto | null> {
     try {
@@ -82,6 +87,54 @@ export class GameServiceClient {
       return (await res.json()) as GameHealthResponse;
     } catch {
       return null;
+    }
+  }
+
+  /**
+   * Proves user authentication against Game API protected session endpoint.
+   * Forwards Bearer token securely from edge server-side.
+   */
+  public async getAuthSession(
+    token: string,
+    requestId?: string
+  ): Promise<GameAuthSessionResult> {
+    if (!token || typeof token !== "string" || token.trim().length === 0) {
+      return { authenticated: false, error: "Missing authentication token" };
+    }
+
+    try {
+      const headers: Record<string, string> = {
+        Authorization: `Bearer ${token.trim()}`,
+      };
+      if (requestId) {
+        headers[HEADER_REQUEST_ID] = requestId;
+      }
+
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+
+      const res = await fetch(`${this.baseUrl}/v1/auth/session`, {
+        method: "GET",
+        headers,
+        signal: controller.signal,
+      }).finally(() => clearTimeout(timer));
+
+      if (!res.ok) {
+        return {
+          authenticated: false,
+          error: `Game API rejected token with HTTP ${res.status}`,
+        };
+      }
+
+      const body = (await res.json()) as { authenticated?: boolean };
+      return {
+        authenticated: Boolean(body.authenticated),
+      };
+    } catch (err) {
+      return {
+        authenticated: false,
+        error: err instanceof Error ? err.message : "Game API service unreachable",
+      };
     }
   }
 
