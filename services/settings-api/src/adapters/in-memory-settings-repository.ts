@@ -7,7 +7,11 @@ import type {
   UpdateSettingsRequest,
   UserSettingsDto,
 } from "@kpss/contracts";
-import type { ISettingsContentProvider, ISettingsRepository } from "../domain/types.js";
+import type {
+  ISettingsContentProvider,
+  ISettingsRepository,
+  SettingsRefreshMarkers,
+} from "../domain/types.js";
 import {
   DEFAULT_DAILY_REVIEW_CAP,
   DEFAULT_EXAM_DATE,
@@ -20,6 +24,7 @@ import { CanonicalContentProvider } from "./content-provider.js";
 
 export class InMemorySettingsRepository implements ISettingsRepository {
   private readonly settings = new Map<string, UserSettingsDto>();
+  private readonly refreshMarkers = new Map<string, SettingsRefreshMarkers>();
   private readonly contentProvider: ISettingsContentProvider;
 
   constructor(contentProvider?: ISettingsContentProvider) {
@@ -86,7 +91,25 @@ export class InMemorySettingsRepository implements ISettingsRepository {
     return created;
   }
 
+  async getRefreshMarkers(userId: string): Promise<SettingsRefreshMarkers | null> {
+    if (!this.settings.has(userId)) return null;
+    return this.refreshMarkers.get(userId) ?? { lastRefreshDate: null, lastRefreshAttemptAt: null };
+  }
+
+  async markRefreshAttempt(userId: string): Promise<void> {
+    if (!this.settings.has(userId)) return;
+    const current = this.refreshMarkers.get(userId) ?? { lastRefreshDate: null, lastRefreshAttemptAt: null };
+    this.refreshMarkers.set(userId, { ...current, lastRefreshAttemptAt: new Date().toISOString() });
+  }
+
+  async markRefreshSuccess(userId: string, date: string): Promise<void> {
+    if (!this.settings.has(userId)) return;
+    const current = this.refreshMarkers.get(userId) ?? { lastRefreshDate: null, lastRefreshAttemptAt: null };
+    this.refreshMarkers.set(userId, { ...current, lastRefreshDate: date });
+  }
+
   clear(): void {
     this.settings.clear();
+    this.refreshMarkers.clear();
   }
 }

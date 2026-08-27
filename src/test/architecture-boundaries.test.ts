@@ -616,6 +616,83 @@ describe("Architecture Boundaries & Anti-Corruption Layer Guards", () => {
     }
   });
 
+  it("SETTINGS-DB-FOUNDATION-A: Settings DB migration creates ONLY settings — zero cross-service tables, zero FKs, no auth.users", () => {
+    const migrate = fs.readFileSync(
+      path.join(rootDir, "services/settings-api/src/db/migrate.ts"),
+      "utf-8",
+    );
+    const createdTables = [...migrate.matchAll(/CREATE TABLE IF NOT EXISTS (\w+)/gi)].map((m) => m[1]);
+    expect(createdTables.sort()).toEqual(["settings"]);
+
+    for (const forbidden of [
+      /CREATE TABLE[^;]*\bsubjects\b/i,
+      /CREATE TABLE[^;]*\btopics\b/i,
+      /CREATE TABLE[^;]*\bprofiles\b/i,
+      /CREATE TABLE[^;]*\bprogram_days\b/i,
+      /CREATE TABLE[^;]*\btasks\b/i,
+      /CREATE TABLE[^;]*\bstudy_sessions\b/i,
+      /CREATE TABLE[^;]*\bdaily_metrics\b/i,
+    ]) {
+      expect(migrate.match(forbidden), `settings migrate.ts creates a forbidden table matching ${forbidden}`).toBeNull();
+    }
+    expect(migrate).not.toMatch(/FOREIGN KEY\s*\(/i);
+    expect(migrate).not.toMatch(/REFERENCES\s+[\w.]+\s*\(/i);
+    expect(migrate).not.toMatch(/REFERENCES\s+auth\.users/i);
+    // scheduler markers are retained on the settings row
+    expect(migrate).toMatch(/last_refresh_date/);
+    expect(migrate).toMatch(/last_refresh_attempt_at/);
+  });
+
+  it("SETTINGS-DB-FOUNDATION-A: PostgresSettingsRepository queries the settings table ONLY", () => {
+    const repo = fs.readFileSync(
+      path.join(rootDir, "services/settings-api/src/adapters/postgres-settings-repository.ts"),
+      "utf-8",
+    );
+    for (const pattern of [
+      /\bfrom\s+subjects\b/i,
+      /\bfrom\s+topics\b/i,
+      /\bfrom\s+profiles\b/i,
+      /\bfrom\s+program_days\b/i,
+      /\bfrom\s+tasks\b/i,
+      /\bfrom\s+study_sessions\b/i,
+      /\bfrom\s+daily_metrics\b/i,
+      /\bjoin\s+subjects\b/i,
+      /\bjoin\s+topics\b/i,
+    ]) {
+      expect(repo.match(pattern), `PostgresSettingsRepository queries a non-settings table matching ${pattern}`).toBeNull();
+    }
+    // default target-nets come from the content-provider seam, never a DB read
+    expect(repo).toMatch(/contentProvider\.getSubjectWeights/);
+  });
+
+  it("SETTINGS-DB-FOUNDATION-A: Settings DB client / migrate use SETTINGS_DATABASE_URL ONLY — no Core / sibling fallback", () => {
+    const dbFiles = getAllTsFiles(path.join(rootDir, "services/settings-api/src/db"));
+    expect(dbFiles.length).toBeGreaterThan(0);
+    const illegalEnv =
+      /process\.env\.(DATABASE_URL|TEST_DATABASE_URL|GAME_DATABASE_URL|SOCIAL_DATABASE_URL|PROGRESS_DATABASE_URL|PLANNER_DATABASE_URL|EXAMS_DATABASE_URL)(?!_)/;
+    for (const filePath of dbFiles) {
+      const content = fs.readFileSync(filePath, "utf-8");
+      expect(
+        content.match(illegalEnv),
+        `${path.relative(rootDir, filePath)} references a non-Settings database URL`,
+      ).toBeNull();
+    }
+  });
+
+  it("SETTINGS-DB-FOUNDATION-A: runtime wiring still uses TemporaryCoreSettingsRepository — PostgresSettingsRepository is NOT the default, no dual-write", () => {
+    const app = fs.readFileSync(path.join(rootDir, "services/settings-api/src/app.ts"), "utf-8");
+    // default repo selection binds the Core adapter, not the Postgres one
+    expect(app).toMatch(/new TemporaryCoreSettingsRepository/);
+    expect(app).not.toMatch(/new PostgresSettingsRepository/);
+    expect(app).not.toMatch(/from\s+["']\.\/adapters\/postgres-settings-repository/);
+    // no synchronization / dual-write layer
+    expect(app).not.toMatch(/dual.?write|DualWrite|syncToSettingsDb/i);
+
+    const config = fs.readFileSync(path.join(rootDir, "services/settings-api/src/config.ts"), "utf-8");
+    // Core DB URL is still the current runtime persistence source
+    expect(config).toMatch(/databaseUrl:\s*process\.env\.DATABASE_URL/);
+  });
+
   it("PLANNER-SERVICE-EXTRACT-A: Planner API domain & routes MUST NOT import Core DB or Next Server Actions", () => {
     const plannerApiSrc = path.join(rootDir, "services/planner-api/src");
     const nonAdapterFiles = getAllTsFiles(plannerApiSrc).filter(

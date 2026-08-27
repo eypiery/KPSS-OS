@@ -36,6 +36,7 @@
     "settings:dev": "tsx watch services/settings-api/src/index.ts",
     "settings:build": "tsc -p services/settings-api/tsconfig.json",
     "settings:start": "node services/settings-api/dist/index.js",
+    "settings:db:migrate": "tsx services/settings-api/src/db/migrate.ts",
     "planner:dev": "tsx watch services/planner-api/src/index.ts",
     "planner:build": "tsc -p services/planner-api/tsconfig.json",
     "planner:start": "node services/planner-api/dist/index.js",

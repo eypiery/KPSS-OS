@@ -13,7 +13,11 @@ import type {
   UpdateSettingsRequest,
   UserSettingsDto,
 } from "@kpss/contracts";
-import type { ISettingsContentProvider, ISettingsRepository } from "../domain/types.js";
+import type {
+  ISettingsContentProvider,
+  ISettingsRepository,
+  SettingsRefreshMarkers,
+} from "../domain/types.js";
 import {
   DEFAULT_DAILY_REVIEW_CAP,
   DEFAULT_EXAM_DATE,
@@ -143,5 +147,29 @@ export class TemporaryCoreSettingsRepository implements ISettingsRepository {
     `;
 
     return mapSettingsRow(rows[0]);
+  }
+
+  async getRefreshMarkers(userId: string): Promise<SettingsRefreshMarkers | null> {
+    const rows = await this.sql`
+      SELECT last_refresh_date::text AS last_refresh_date, last_refresh_attempt_at
+      FROM settings
+      WHERE user_id = ${userId}::uuid
+      LIMIT 1
+    `;
+    if (rows.length === 0) return null;
+    const attempt = rows[0].last_refresh_attempt_at;
+    return {
+      lastRefreshDate: rows[0].last_refresh_date == null ? null : String(rows[0].last_refresh_date),
+      lastRefreshAttemptAt:
+        attempt == null ? null : attempt instanceof Date ? attempt.toISOString() : String(attempt),
+    };
+  }
+
+  async markRefreshAttempt(userId: string): Promise<void> {
+    await this.sql`UPDATE settings SET last_refresh_attempt_at = NOW() WHERE user_id = ${userId}::uuid`;
+  }
+
+  async markRefreshSuccess(userId: string, date: string): Promise<void> {
+    await this.sql`UPDATE settings SET last_refresh_date = ${date}::date WHERE user_id = ${userId}::uuid`;
   }
 }

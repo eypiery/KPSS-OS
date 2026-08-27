@@ -215,6 +215,27 @@ services:
       retries: 3
     restart: unless-stopped
 
+  settings-db:
+    image: postgres:16-alpine
+    container_name: kpss-settings-db
+    environment:
+      POSTGRES_DB: kpss_settings_db
+      POSTGRES_USER: kpss_settings_user
+      POSTGRES_PASSWORD: kpss_settings_password
+    ports:
+      - "5438:5432"
+    volumes:
+      - settings-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kpss_settings_user -d kpss_settings_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  # SETTINGS-DB-FOUNDATION-A — the dedicated Settings database exists but is NOT
+  # wired into settings-api yet: runtime persistence stays on the Core DB via
+  # TemporaryCoreSettingsRepository until the coordinated SETTINGS-CUTOVER-A.
   settings-api:
     build:
       context: .
@@ -288,3 +309,4 @@ volumes:
   progress-db-data:
   exams-db-data:
   planner-db-data:
+  settings-db-data:
