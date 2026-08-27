@@ -78,6 +78,34 @@ describe("Architecture Boundaries & Anti-Corruption Layer Guards", () => {
     }
   });
 
+  it("Social API service MUST NOT import Core Study DB clients, Game DB, AI internals, or Server Actions", () => {
+    const socialApiSrc = path.join(rootDir, "services/social-api/src");
+    const socialFiles = getAllTsFiles(socialApiSrc);
+
+    expect(socialFiles.length).toBeGreaterThan(0);
+
+    const illegalPatterns = [
+      /from\s+["']@\/db\//,
+      /from\s+["']\.\.\/\.\.\/\.\.\/src\/db\//,
+      /from\s+["']@\/actions\//,
+      /from\s+["']\.\.\/\.\.\/\.\.\/src\/actions\//,
+      /from\s+["']@kpss\/game-api/,
+      /from\s+["']@kpss\/ai-api/,
+      /from\s+["']drizzle-orm/,
+    ];
+
+    for (const filePath of socialFiles) {
+      const content = fs.readFileSync(filePath, "utf-8");
+      for (const pattern of illegalPatterns) {
+        const matches = content.match(pattern);
+        expect(
+          matches,
+          `File ${path.relative(rootDir, filePath)} contains illegal import matching ${pattern}`
+        ).toBeNull();
+      }
+    }
+  });
+
   it("Game API service MUST NOT read or fallback to Core DATABASE_URL (only GAME_DATABASE_URL / TEST_GAME_DATABASE_URL)", () => {
     const gameApiSrc = path.join(rootDir, "services/game-api/src");
     const gameFiles = getAllTsFiles(gameApiSrc);
@@ -106,6 +134,7 @@ describe("Architecture Boundaries & Anti-Corruption Layer Guards", () => {
       /from\s+["']@kpss\/service-core/,
       /from\s+["']@kpss\/game-api/,
       /from\s+["']@kpss\/ai-api/,
+      /from\s+["']@kpss\/social-api/,
     ];
 
     for (const filePath of contractFiles) {
@@ -131,6 +160,7 @@ describe("Architecture Boundaries & Anti-Corruption Layer Guards", () => {
       /from\s+["']\.\.\/\.\.\/\.\.\/src\//,
       /from\s+["']@kpss\/game-api/,
       /from\s+["']@kpss\/ai-api/,
+      /from\s+["']@kpss\/social-api/,
       /from\s+["']next\/navigation/,
     ];
 

@@ -10,3 +10,4 @@ export * from "./auth.js";
 export * from "./game.js";
 export * from "./resilience.js";
 export * from "./ai.js";
+export * from "./social.js";

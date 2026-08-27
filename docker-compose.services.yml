@@ -59,5 +59,23 @@ services:
       retries: 3
     restart: unless-stopped
 
+  social-api:
+    build:
+      context: .
+      dockerfile: services/social-api/Dockerfile
+    container_name: kpss-social-api
+    ports:
+      - "3003:3003"
+    environment:
+      - NODE_ENV=development
+      - SOCIAL_API_PORT=3003
+      - SOCIAL_API_ENV=development
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:3003/health/live"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+    restart: unless-stopped
+
 volumes:
   game-db-data:
