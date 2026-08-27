@@ -202,6 +202,19 @@ export interface CreateStudySessionRequest {
   date?: string;
 }
 
+export interface UpdateStudySessionRequest {
+  id: string;
+  subjectId: string;
+  topicId: string;
+  taskId?: string | null;
+  questionCount: number;
+  correct: number;
+  wrong: number;
+  blank: number;
+  durationMin?: number | null;
+  source?: string | null;
+}
+
 export interface StudySessionSummaryDto {
   id: string;
   subjectId: string;

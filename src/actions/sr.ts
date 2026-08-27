@@ -2,9 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { getAuthenticatedUser } from "@/lib/supabase/server";
-import { withRlsDb } from "@/db/rls-client";
-import { submitReviewCore, type SubmitReviewSummary } from "@/application/sr";
+import { getAuthenticatedUserToken } from "@/lib/supabase/server";
+import { progressServiceClient } from "@/lib/api-edge/progress-client";
 import type { ActionResult } from "./study-sessions";
 import { toSafeError } from "@/application/safe-error";
 
@@ -13,15 +12,17 @@ const submitReviewSchema = z.object({
   result: z.enum(["unuttum", "kismen", "hatirladim"], { error: "Geçersiz sonuç." }),
 });
 
-export type { SubmitReviewSummary };
+export interface SubmitReviewSummary {
+  srItemId: string;
+  stepBefore: number;
+  stepAfter: number;
+  statusAfter: "aktif" | "kalici";
+  nextReviewDate: string;
+}
 
 /**
- * Bölüm 6.7/20 — Tekrar akışında tek sonucu yazar: geçişler yerelde
- * biriktirilip her karttan sonra tekil action ile yazılır (ritim ağa
- * kurban edilmez).
- *
- * P1-A: iş mantığı `@/application/sr`'a taşındı — bu dosya artık yalnızca
- * adapter'dır.
+ * PROGRESS-CUTOVER-A: Spaced repetition review traffic routed through Standalone Progress API.
+ * Uses verified JWT sub for actor identity.
  */
 export async function submitReview(
   input: z.infer<typeof submitReviewSchema>,
@@ -32,12 +33,15 @@ export async function submitReview(
   }
 
   try {
-    const user = await getAuthenticatedUser();
-    if (!user) throw new Error("Oturum bulunamadı.");
+    const token = await getAuthenticatedUserToken();
+    if (!token) return { ok: false, error: "Oturum bulunamadı." };
 
-    const summary = await withRlsDb(user.id, (tx) =>
-      submitReviewCore(tx, user.id, parsed.data),
-    );
+    const summary = await progressServiceClient.submitReview(token, {
+      srItemId: parsed.data.srItemId,
+      result: parsed.data.result,
+    });
+
+    if (!summary) return { ok: false, error: "Tekrar servisine ulaşılamadı." };
 
     revalidatePath("/tekrarlar");
     revalidatePath("/gunluk");

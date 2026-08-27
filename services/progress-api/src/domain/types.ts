@@ -14,6 +14,7 @@ import type {
   StudySessionSummaryDto,
   SubmitSrReviewResponse,
   TopicProgressDto,
+  UpdateStudySessionRequest,
   UpdateWrongAnswerRequest,
   UserProgressOverviewDto,
   WrongAnswerDto,
@@ -45,6 +46,8 @@ export interface ISpacedRepetitionRepository {
 export interface IStudySessionRepository {
   listStudySessions(userId: string, options?: { limit?: number; date?: string }): Promise<StudySessionDto[]>;
   createStudySession(userId: string, input: CreateStudySessionRequest): Promise<StudySessionSummaryDto>;
+  updateStudySession(userId: string, input: UpdateStudySessionRequest): Promise<void>;
+  deleteStudySession(userId: string, id: string): Promise<void>;
 }
 
 export interface ProgressRepositories {

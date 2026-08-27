@@ -2,23 +2,16 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { getAuthenticatedUser } from "@/lib/supabase/server";
-import { withRlsDb } from "@/db/rls-client";
-import { setTopicCompletedCore } from "@/application/topics";
+import { getAuthenticatedUserToken } from "@/lib/supabase/server";
+import { progressServiceClient } from "@/lib/api-edge/progress-client";
 import type { ActionResult } from "./study-sessions";
 import { toSafeError } from "@/application/safe-error";
 
 const setTopicCompletedSchema = z.object({ topicId: z.string().uuid("Geçersiz konu kimliği.") });
 
-async function getAuthenticatedUserId(): Promise<string> {
-  const user = await getAuthenticatedUser();
-  if (!user) throw new Error("Oturum bulunamadı.");
-  return user.id;
-}
-
 /**
- * P1-A: iş mantığı `@/application/topics`'e taşındı — bu dosya artık
- * yalnızca adapter'dır.
+ * PROGRESS-CUTOVER-A: Topic completion traffic routed through Standalone Progress API.
+ * Uses verified JWT sub for actor identity.
  */
 export async function setTopicCompleted(
   input: z.infer<typeof setTopicCompletedSchema>,
@@ -29,8 +22,11 @@ export async function setTopicCompleted(
   }
 
   try {
-    const userId = await getAuthenticatedUserId();
-    await withRlsDb(userId, (tx) => setTopicCompletedCore(tx, userId, parsed.data.topicId));
+    const token = await getAuthenticatedUserToken();
+    if (!token) return { ok: false, error: "Oturum bulunamadı." };
+
+    const res = await progressServiceClient.setTopicCompleted(token, parsed.data.topicId);
+    if (!res) return { ok: false, error: "İlerleme servisine ulaşılamadı." };
 
     revalidatePath("/analiz/konular");
     revalidatePath(`/analiz/konular/${parsed.data.topicId}`);

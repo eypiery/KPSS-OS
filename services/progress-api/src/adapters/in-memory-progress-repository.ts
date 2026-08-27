@@ -10,7 +10,6 @@ import type {
   SrItemDto,
   SrRefType,
   SrReviewResult,
-  SrStep,
   StudySessionDto,
   StudySessionSummaryDto,
   SubmitSrReviewResponse,
@@ -370,6 +369,50 @@ export class InMemoryProgressRepository
       wrong: input.wrong,
       blank: input.blank,
     };
+  }
+
+  async updateStudySession(
+    userId: string,
+    input: {
+      id: string;
+      subjectId: string;
+      topicId: string;
+      taskId?: string | null;
+      questionCount: number;
+      correct: number;
+      wrong: number;
+      blank: number;
+      durationMin?: number | null;
+      source?: string | null;
+    },
+  ): Promise<void> {
+    const existing = this.studySessions.get(input.id);
+    if (!existing || existing.userId !== userId) {
+      throw new Error("Kayıt bulunamadı.");
+    }
+
+    const updated: StudySessionDto = {
+      ...existing,
+      subjectId: input.subjectId,
+      topicId: input.topicId,
+      taskId: input.taskId ?? null,
+      questionCount: input.questionCount,
+      correct: input.correct,
+      wrong: input.wrong,
+      blank: input.blank,
+      durationMin: input.durationMin ?? null,
+      source: input.source ?? null,
+    };
+
+    this.studySessions.set(input.id, updated);
+  }
+
+  async deleteStudySession(userId: string, id: string): Promise<void> {
+    const existing = this.studySessions.get(id);
+    if (!existing || existing.userId !== userId) {
+      throw new Error("Kayıt bulunamadı.");
+    }
+    this.studySessions.delete(id);
   }
 }
 

@@ -229,10 +229,11 @@ export class ProgressServiceClient {
   // REVIEWS (SPACED REPETITION)
   // ==========================================
 
-  public async getDueReviews(authToken: string): Promise<DueReviewsSummaryDto | null> {
+  public async getDueReviews(authToken: string, today?: string): Promise<DueReviewsSummaryDto | null> {
     try {
+      const endpoint = today ? `/v1/reviews/due?today=${encodeURIComponent(today)}` : "/v1/reviews/due";
       return await this.fetchWithTimeout<DueReviewsSummaryDto>(
-        "/v1/reviews/due",
+        endpoint,
         {},
         authToken,
       );
@@ -284,6 +285,36 @@ export class ProgressServiceClient {
       );
     } catch {
       return null;
+    }
+  }
+
+  public async updateStudySession(
+    authToken: string,
+    id: string,
+    input: Omit<CreateStudySessionRequest, "date">,
+  ): Promise<boolean> {
+    try {
+      await this.fetchWithTimeout(
+        `/v1/study-sessions/${encodeURIComponent(id)}`,
+        { method: "PUT", body: JSON.stringify({ ...input, id }) },
+        authToken,
+      );
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  public async deleteStudySession(authToken: string, id: string): Promise<boolean> {
+    try {
+      await this.fetchWithTimeout(
+        `/v1/study-sessions/${encodeURIComponent(id)}`,
+        { method: "DELETE" },
+        authToken,
+      );
+      return true;
+    } catch {
+      return false;
     }
   }
 }

@@ -1,13 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { getAuthenticatedUser } from "@/lib/supabase/server";
-import { withRlsDb } from "@/db/rls-client";
-import {
-  createWrongAnswerCore,
-  deleteWrongAnswerCore,
-  updateWrongAnswerCore,
-} from "@/application/wrong-answers";
+import { getAuthenticatedUserToken } from "@/lib/supabase/server";
+import { progressServiceClient } from "@/lib/api-edge/progress-client";
 import {
   createWrongAnswerSchema,
   updateWrongAnswerSchema,
@@ -19,15 +14,9 @@ import { toSafeError } from "@/application/safe-error";
 
 export type { CreateWrongAnswerInput, UpdateWrongAnswerInput };
 
-async function getAuthenticatedUserId(): Promise<string> {
-  const user = await getAuthenticatedUser();
-  if (!user) throw new Error("Oturum bulunamadı.");
-  return user.id;
-}
-
 /**
- * P1-A: iş mantığı `@/application/wrong-answers`'a taşındı — bu dosya
- * artık yalnızca adapter'dır.
+ * PROGRESS-CUTOVER-A: Wrong answers traffic routed through Standalone Progress API.
+ * Uses verified JWT sub for actor identity.
  */
 export async function createWrongAnswer(
   input: CreateWrongAnswerInput,
@@ -38,8 +27,20 @@ export async function createWrongAnswer(
   }
 
   try {
-    const userId = await getAuthenticatedUserId();
-    const result = await withRlsDb(userId, (tx) => createWrongAnswerCore(tx, userId, parsed.data));
+    const token = await getAuthenticatedUserToken();
+    if (!token) return { ok: false, error: "Oturum bulunamadı." };
+
+    const result = await progressServiceClient.createWrongAnswer(token, {
+      subjectId: parsed.data.subjectId,
+      topicId: parsed.data.topicId,
+      source: parsed.data.source ?? null,
+      difficulty: parsed.data.difficulty,
+      mistakeReason: parsed.data.mistakeReason,
+      correctReasoning: parsed.data.correctReasoning,
+      tags: parsed.data.tags,
+    });
+
+    if (!result) return { ok: false, error: "İlerleme servisine ulaşılamadı." };
 
     revalidatePath("/yanlislar");
     return { ok: true, data: result };
@@ -57,8 +58,20 @@ export async function updateWrongAnswer(
   }
 
   try {
-    const userId = await getAuthenticatedUserId();
-    await withRlsDb(userId, (tx) => updateWrongAnswerCore(tx, userId, parsed.data));
+    const token = await getAuthenticatedUserToken();
+    if (!token) return { ok: false, error: "Oturum bulunamadı." };
+
+    const ok = await progressServiceClient.updateWrongAnswer(token, parsed.data.id, {
+      subjectId: parsed.data.subjectId,
+      topicId: parsed.data.topicId,
+      source: parsed.data.source ?? null,
+      difficulty: parsed.data.difficulty,
+      mistakeReason: parsed.data.mistakeReason,
+      correctReasoning: parsed.data.correctReasoning,
+      tags: parsed.data.tags,
+    });
+
+    if (!ok) return { ok: false, error: "İlerleme servisine ulaşılamadı." };
 
     revalidatePath("/yanlislar");
     return { ok: true, data: null };
@@ -69,8 +82,11 @@ export async function updateWrongAnswer(
 
 export async function deleteWrongAnswer(id: string): Promise<ActionResult<null>> {
   try {
-    const userId = await getAuthenticatedUserId();
-    await withRlsDb(userId, (tx) => deleteWrongAnswerCore(tx, userId, id));
+    const token = await getAuthenticatedUserToken();
+    if (!token) return { ok: false, error: "Oturum bulunamadı." };
+
+    const ok = await progressServiceClient.deleteWrongAnswer(token, id);
+    if (!ok) return { ok: false, error: "İlerleme servisine ulaşılamadı." };
 
     revalidatePath("/yanlislar");
     return { ok: true, data: null };

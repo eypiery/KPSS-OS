@@ -317,4 +317,33 @@ describe("Architecture Boundaries & Anti-Corruption Layer Guards", () => {
       ).toBeNull();
     }
   });
+
+  it("Next.js Progress Server Actions (src/actions/{topics,wrong-answers,sr,study-sessions}.ts) MUST NOT import Core DB, Drizzle, or rls-client", () => {
+    const actionFiles = [
+      path.join(rootDir, "src/actions/topics.ts"),
+      path.join(rootDir, "src/actions/wrong-answers.ts"),
+      path.join(rootDir, "src/actions/sr.ts"),
+      path.join(rootDir, "src/actions/study-sessions.ts"),
+    ];
+
+    const illegalPatterns = [
+      /from\s+["']@\/db\//,
+      /from\s+["']@\/db["']/,
+      /from\s+["']@\/db\/rls-client["']/,
+      /from\s+["']@\/db\/schema["']/,
+      /from\s+["']drizzle-orm/,
+    ];
+
+    for (const filePath of actionFiles) {
+      if (!fs.existsSync(filePath)) continue;
+      const content = fs.readFileSync(filePath, "utf-8");
+      for (const pattern of illegalPatterns) {
+        const matches = content.match(pattern);
+        expect(
+          matches,
+          `Progress Action file ${path.relative(rootDir, filePath)} contains illegal Core DB import matching ${pattern}`
+        ).toBeNull();
+      }
+    }
+  });
 });

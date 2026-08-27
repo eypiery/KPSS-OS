@@ -7,7 +7,6 @@ import type {
   SetTopicCompletedResponse,
   WrongAnswerListResponse,
   DueReviewsSummaryDto,
-  SubmitSrReviewResponse,
   StudySessionSummaryDto,
   ProgressMetaDto,
 } from "@kpss/contracts";

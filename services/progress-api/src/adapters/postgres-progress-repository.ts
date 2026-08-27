@@ -16,6 +16,7 @@ import type {
   StudySessionSummaryDto,
   SubmitSrReviewResponse,
   TopicProgressDto,
+  UpdateStudySessionRequest,
   UpdateWrongAnswerRequest,
   UserProgressOverviewDto,
   WrongAnswerDto,
@@ -513,6 +514,41 @@ export class PostgresProgressRepository
       wrong: Number(row.wrong),
       blank: Number(row.blank),
     };
+  }
+
+  async updateStudySession(userId: string, input: UpdateStudySessionRequest): Promise<void> {
+    const taskId = input.taskId ? input.taskId : null;
+
+    const rows = await this.sql`
+      UPDATE study_sessions SET
+        subject_id = ${input.subjectId},
+        topic_id = ${input.topicId},
+        task_id = ${taskId},
+        question_count = ${input.questionCount},
+        correct = ${input.correct},
+        wrong = ${input.wrong},
+        blank = ${input.blank},
+        duration_min = ${input.durationMin ?? null},
+        source = ${input.source ?? null}
+      WHERE id = ${input.id}::uuid AND user_id = ${userId}::uuid
+      RETURNING id
+    `;
+
+    if (rows.length === 0) {
+      throw new Error("Kayıt bulunamadı.");
+    }
+  }
+
+  async deleteStudySession(userId: string, id: string): Promise<void> {
+    const rows = await this.sql`
+      DELETE FROM study_sessions
+      WHERE id = ${id}::uuid AND user_id = ${userId}::uuid
+      RETURNING id
+    `;
+
+    if (rows.length === 0) {
+      throw new Error("Kayıt bulunamadı.");
+    }
   }
 }
 
