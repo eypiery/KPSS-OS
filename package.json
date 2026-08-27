@@ -10,6 +10,7 @@
     "game:dev": "tsx watch services/game-api/src/index.ts",
     "game:build": "tsc -p services/game-api/tsconfig.json",
     "game:start": "node services/game-api/dist/index.js",
+    "game:db:migrate": "tsx services/game-api/src/db/migrate.ts",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",

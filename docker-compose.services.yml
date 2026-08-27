@@ -1,6 +1,24 @@
 version: "3.8"
 
 services:
+  game-db:
+    image: postgres:16-alpine
+    container_name: kpss-game-db
+    environment:
+      POSTGRES_DB: kpss_game_db
+      POSTGRES_USER: kpss_game_user
+      POSTGRES_PASSWORD: kpss_game_password
+    ports:
+      - "5433:5432"
+    volumes:
+      - game-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kpss_game_user -d kpss_game_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
   game-api:
     build:
       context: .
@@ -12,9 +30,16 @@ services:
       - NODE_ENV=development
       - GAME_API_PORT=3001
       - GAME_API_ENV=development
+      - GAME_DATABASE_URL=postgresql://kpss_game_user:kpss_game_password@game-db:5432/kpss_game_db
+    depends_on:
+      game-db:
+        condition: service_healthy
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://localhost:3001/health/live"]
       interval: 10s
       timeout: 3s
       retries: 3
     restart: unless-stopped
+
+volumes:
+  game-db-data:

@@ -1,7 +1,9 @@
 /**
  * @fileoverview Application factory for Game API server.
+ * Supports physically isolated PostgreSQL persistence via GAME_DATABASE_URL.
  */
 
+import postgres from "postgres";
 import { type TokenVerifier } from "@kpss/contracts";
 import {
   HttpServer,
@@ -22,11 +24,17 @@ import {
 } from "./domain/repository.js";
 import { MockQuestionProvider, type QuestionProvider } from "./domain/question-provider.js";
 import { SAMPLE_GAME_QUESTIONS } from "./domain/mock-data.js";
+import { createGameDbClient, checkGameDbHealth } from "./db/client.js";
+import {
+  PostgresGameSessionRepository,
+  PostgresGameResultRepository,
+} from "./db/postgres-repository.js";
 
 export interface GameAppOptions {
   config?: Partial<GameApiConfig>;
   verifier?: TokenVerifier;
   logger?: StructuredLogger;
+  sql?: postgres.Sql;
   questionProvider?: QuestionProvider;
   sessionRepo?: GameSessionRepository;
   resultRepo?: GameResultRepository;
@@ -40,16 +48,19 @@ export interface GameAppInstance {
   healthManager: HealthCheckManager;
   verifier: TokenVerifier;
   logger: StructuredLogger;
+  sql?: postgres.Sql;
   questionProvider: QuestionProvider;
   sessionRepo: GameSessionRepository;
   resultRepo: GameResultRepository;
   gameService: GameDomainService;
+  close: () => Promise<void>;
 }
 
 export function createGameApp(options?: GameAppOptions | Partial<GameApiConfig>): GameAppInstance {
   let customConfig: Partial<GameApiConfig> | undefined;
   let customVerifier: TokenVerifier | undefined;
   let customLogger: StructuredLogger | undefined;
+  let customSql: postgres.Sql | undefined;
   let customQuestionProvider: QuestionProvider | undefined;
   let customSessionRepo: GameSessionRepository | undefined;
   let customResultRepo: GameResultRepository | undefined;
@@ -60,6 +71,7 @@ export function createGameApp(options?: GameAppOptions | Partial<GameApiConfig>)
       "config" in options ||
       "verifier" in options ||
       "logger" in options ||
+      "sql" in options ||
       "questionProvider" in options ||
       "sessionRepo" in options ||
       "resultRepo" in options ||
@@ -69,6 +81,7 @@ export function createGameApp(options?: GameAppOptions | Partial<GameApiConfig>)
       customConfig = opts.config;
       customVerifier = opts.verifier;
       customLogger = opts.logger;
+      customSql = opts.sql;
       customQuestionProvider = opts.questionProvider;
       customSessionRepo = opts.sessionRepo;
       customResultRepo = opts.resultRepo;
@@ -95,10 +108,29 @@ export function createGameApp(options?: GameAppOptions | Partial<GameApiConfig>)
       supabaseAnonKey: config.supabaseAnonKey,
     });
 
+  let sql: postgres.Sql | undefined = customSql;
+  if (!sql && config.databaseUrl) {
+    sql = createGameDbClient(config.databaseUrl);
+  }
+
+  if (sql) {
+    const activeSql = sql;
+    healthManager.registerCheck("database", async () => {
+      const check = await checkGameDbHealth(activeSql);
+      return { ok: check.ok, message: check.error };
+    });
+  }
+
   const questionProvider =
     customQuestionProvider ?? new MockQuestionProvider(SAMPLE_GAME_QUESTIONS);
-  const sessionRepo = customSessionRepo ?? new InMemoryGameSessionRepository();
-  const resultRepo = customResultRepo ?? new InMemoryGameResultRepository();
+
+  const sessionRepo =
+    customSessionRepo ??
+    (sql ? new PostgresGameSessionRepository(sql) : new InMemoryGameSessionRepository());
+
+  const resultRepo =
+    customResultRepo ??
+    (sql ? new PostgresGameResultRepository(sql) : new InMemoryGameResultRepository());
 
   const gameService =
     customGameService ??
@@ -109,6 +141,13 @@ export function createGameApp(options?: GameAppOptions | Partial<GameApiConfig>)
 
   registerRoutes(server, config, startTime, healthManager, gameService);
 
+  const close = async (): Promise<void> => {
+    await server.close();
+    if (sql) {
+      await sql.end({ timeout: 2 });
+    }
+  };
+
   return {
     server,
     config,
@@ -116,9 +155,11 @@ export function createGameApp(options?: GameAppOptions | Partial<GameApiConfig>)
     healthManager,
     verifier,
     logger,
+    sql,
     questionProvider,
     sessionRepo,
     resultRepo,
     gameService,
+    close,
   };
 }
