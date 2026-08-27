@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { db } from "@/db/client";
 import {
@@ -18,6 +18,7 @@ import {
   pickTopicFixtures,
   tryConnect,
 } from "@/db/__tests__/test-db";
+import { settingsServiceClient } from "@/lib/api-edge/settings-client";
 import { buildAiCoachContext } from "../context";
 
 let dbAvailable = false;
@@ -32,6 +33,23 @@ beforeAll(async () => {
 
   userA = await createTestAuthUser();
   userB = await createTestAuthUser();
+
+  vi.spyOn(settingsServiceClient, "systemGetSettings").mockImplementation(async (uid: string) => {
+    if (uid === userA) {
+      return {
+        userId: userA,
+        examDate: "2026-10-15",
+        targetNetTotal: 85,
+        targetNets: {},
+        dailyReviewCap: 40,
+        srDebtThreshold: 15,
+        theme: "dark",
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      };
+    }
+    return null;
+  });
 });
 
 afterAll(async () => {

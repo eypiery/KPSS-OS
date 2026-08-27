@@ -4,6 +4,7 @@ import { getAuthenticatedUser, getAuthenticatedUserToken } from "@/lib/supabase/
 import { withRlsDb } from "@/db/rls-client";
 import { closeYesterdayIfNeeded } from "@/application/cron";
 import { plannerServiceClient } from "@/lib/api-edge/planner-client";
+import { settingsServiceClient } from "@/lib/api-edge/settings-client";
 import { ensureUserProvisioned } from "@/lib/provisioning-orchestration";
 import { buildExamConfig, type ExamConfig } from "@/lib/exam-countdown";
 import { getActiveInsight, getProgramStartInfo } from "./dashboard-data";
@@ -41,12 +42,13 @@ async function getTopBarContext(): Promise<TopBarContext> {
 
     const token = await getAuthenticatedUserToken();
 
-    const [row, plannerToday] = await Promise.all([
+    const [settingsRes, disciplineRow, plannerToday] = await Promise.all([
+      token ? settingsServiceClient.getSettings(token) : Promise.resolve(null),
       withRlsDb(user.id, async (tx) => {
-        const [r] = await tx.execute<{ examDate: string | null; disciplineScore: number | null }>(sql`
-          select
-            (select exam_date::text from settings where user_id = ${user.id} limit 1) as "examDate",
-            (select discipline_score from daily_metrics where user_id = ${user.id} order by date desc limit 1) as "disciplineScore"
+        const [r] = await tx.execute<{ disciplineScore: number | null }>(sql`
+          select discipline_score as "disciplineScore"
+          from daily_metrics where user_id = ${user.id}
+          order by date desc limit 1
         `);
         return r;
       }),
@@ -54,9 +56,9 @@ async function getTopBarContext(): Promise<TopBarContext> {
     ]);
 
     return {
-      examConfig: buildExamConfig(row?.examDate ?? null),
+      examConfig: buildExamConfig(settingsRes?.examDate ?? null),
       phase: plannerToday?.programDay?.phase ?? null,
-      disciplineScore: row?.disciplineScore ?? null,
+      disciplineScore: disciplineRow?.disciplineScore ?? null,
       userEmail: user.email ?? null,
     };
   } catch {

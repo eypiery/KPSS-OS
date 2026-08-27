@@ -1,9 +1,8 @@
-import { sql } from "drizzle-orm";
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { Providers } from "@/components/providers";
-import { getAuthenticatedUser } from "@/lib/supabase/server";
-import { withRlsDb } from "@/db/rls-client";
+import { getAuthenticatedUser, getAuthenticatedUserToken } from "@/lib/supabase/server";
+import { settingsServiceClient } from "@/lib/api-edge/settings-client";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -32,16 +31,11 @@ async function getThemeClassName(): Promise<string> {
     const user = await getAuthenticatedUser();
     if (!user) return "dark";
 
-    return await withRlsDb(user.id, async (tx) => {
-      // Wave 2 C-10 (AUTHZ-03) — açık `user_id` predikatı. Eskiden yalnızca
-      // `limit 1` vardı ve sahiplik SADECE RLS'e bırakılıyordu; kimlik
-      // sunucuda çözülmüş durumda olduğu için uygulama katmanı da açıkça
-      // filtreler (istemciden userId ALINMAZ).
-      const rows = await tx.execute<{ theme: string }>(
-        sql`select theme from settings where user_id = ${user.id} limit 1`,
-      );
-      return rows[0]?.theme === "light" ? "" : "dark";
-    });
+    const token = await getAuthenticatedUserToken();
+    if (!token) return "dark";
+
+    const settings = await settingsServiceClient.getSettings(token);
+    return settings?.theme === "light" ? "" : "dark";
   } catch {
     return "dark";
   }

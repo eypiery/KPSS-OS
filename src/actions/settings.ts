@@ -1,10 +1,10 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { withRlsDb } from "@/db/rls-client";
+import { createSupabaseServerClient, getAuthenticatedUserToken } from "@/lib/supabase/server";
 import { changePasswordSchema, type ChangePasswordFormValues } from "@/lib/auth/password-policy";
-import { updateSettingsCore, updateSettingsSchema, type UpdateSettingsInput } from "@/application/settings";
+import { updateSettingsSchema, type UpdateSettingsInput } from "@/application/settings";
+import { settingsServiceClient } from "@/lib/api-edge/settings-client";
 import type { ActionResult } from "./study-sessions";
 import { toSafeError } from "@/application/safe-error";
 
@@ -30,8 +30,11 @@ export async function updateSettings(input: UpdateSettingsInput): Promise<Action
   }
 
   try {
-    const userId = await getAuthenticatedUserId();
-    await withRlsDb(userId, (tx) => updateSettingsCore(tx, userId, parsed.data));
+    await getAuthenticatedUserId();
+    const token = await getAuthenticatedUserToken();
+    if (!token) throw new Error("Oturum bulunamadÄ±.");
+    const updated = await settingsServiceClient.updateSettings(token, parsed.data);
+    if (!updated) throw new Error("Ayarlar gÃ¼ncellenemedi.");
 
     revalidatePath("/ayarlar");
     // `theme` artık kök `layout.tsx`te okunuyor — tüm route'larda güncel

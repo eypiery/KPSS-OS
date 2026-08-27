@@ -1,7 +1,8 @@
 import { asc, eq, sql } from "drizzle-orm";
-import type { PlannerProgramDayDto, PlannerTaskDto } from "@kpss/contracts";
+import type { PlannerProgramDayDto, PlannerTaskDto, SettingsBackupDto } from "@kpss/contracts";
 import type { RlsTx } from "@/db/rls-client";
 import { plannerServiceClient } from "@/lib/api-edge/planner-client";
+import { settingsServiceClient } from "@/lib/api-edge/settings-client";
 import { MAX_IMPORT_TOTAL_ROWS } from "./data-import";
 import {
   dailyMetrics,
@@ -9,7 +10,6 @@ import {
   examTopicResults,
   exams,
   insights,
-  settings,
   srItems,
   srReviews,
   studySessions,
@@ -46,7 +46,7 @@ export type ExportedProgramDay = Omit<PlannerProgramDayDto, "tasks">;
 export type ExportedData = {
   version: 3;
   exportedAt: string;
-  settings: (typeof settings.$inferSelect)[];
+  settings: SettingsBackupDto[];
   userTopicProgress: (typeof userTopicProgress.$inferSelect)[];
   programDays: ExportedProgramDay[];
   tasks: PlannerTaskDto[];
@@ -103,12 +103,12 @@ export async function exportDataJsonCore(
     closedAt: d.closedAt ?? null,
   }));
   const plannerTasks: PlannerTaskDto[] = plannerExport.days.flatMap((d) => d.tasks);
+  const settingsBackup = await settingsServiceClient.exportSettings(authToken);
 
   // C-14 preflight — tek round-trip, yalnızca COUNT (satır gövdesi çekilmez).
   // program_days / tasks artık Planner tarafından sayılır (yukarıda).
   const [counts] = await tx.execute<{ total: number }>(sql`
     select (
-      (select count(*) from settings where user_id = ${userId}) +
       (select count(*) from user_topic_progress where user_id = ${userId}) +
       (select count(*) from study_sessions where user_id = ${userId}) +
       (select count(*) from exams where user_id = ${userId}) +
@@ -121,7 +121,7 @@ export async function exportDataJsonCore(
       (select count(*) from daily_metrics where user_id = ${userId})
     )::int as total
   `);
-  const total = (counts?.total ?? 0) + plannerDays.length + plannerTasks.length;
+  const total = (counts?.total ?? 0) + (settingsBackup ? 1 : 0) + plannerDays.length + plannerTasks.length;
   if (total > MAX_EXPORT_TOTAL_ROWS) {
     throw new Error(
       `Dışa aktarım çok büyük: ${total} satır, üst sınır ${MAX_EXPORT_TOTAL_ROWS}. Senkron dışa aktarım bu boyutu desteklemiyor.`,
@@ -129,7 +129,6 @@ export async function exportDataJsonCore(
   }
 
   const [
-    settingsRows,
     userTopicProgressRows,
     studySessionsRows,
     examsRows,
@@ -141,7 +140,6 @@ export async function exportDataJsonCore(
     insightsRows,
     dailyMetricsRows,
   ] = await Promise.all([
-    tx.select().from(settings).where(eq(settings.userId, userId)),
     tx.select().from(userTopicProgress).where(eq(userTopicProgress.userId, userId)),
     tx.select().from(studySessions).where(eq(studySessions.userId, userId)),
     tx.select().from(exams).where(eq(exams.userId, userId)),
@@ -159,7 +157,7 @@ export async function exportDataJsonCore(
   return {
     version: 3,
     exportedAt: new Date().toISOString(),
-    settings: settingsRows,
+    settings: settingsBackup ? [settingsBackup] : [],
     userTopicProgress: userTopicProgressRows,
     programDays: plannerDays,
     tasks: plannerTasks,

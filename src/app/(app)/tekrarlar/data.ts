@@ -1,8 +1,7 @@
 import "server-only";
-import { sql } from "drizzle-orm";
 import { getAuthenticatedUser, getAuthenticatedUserToken } from "@/lib/supabase/server";
-import { withRlsDb } from "@/db/rls-client";
 import { progressServiceClient } from "@/lib/api-edge/progress-client";
+import { settingsServiceClient } from "@/lib/api-edge/settings-client";
 
 async function getOwnerUserId(): Promise<string | null> {
   const user = await getAuthenticatedUser();
@@ -34,17 +33,12 @@ export async function getTekrarlarData(): Promise<TekrarlarData> {
   try {
     const token = await getAuthenticatedUserToken();
 
-    const [settingsRow, dueReviewsRes] = await Promise.all([
-      withRlsDb(userId, async (tx) => {
-        const [row] = await tx.execute<{ dailyReviewCap: number }>(sql`
-          select daily_review_cap as "dailyReviewCap" from settings where user_id = ${userId}
-        `);
-        return row?.dailyReviewCap ?? 40;
-      }),
+    const [settingsDto, dueReviewsRes] = await Promise.all([
+      token ? settingsServiceClient.getSettings(token) : Promise.resolve(null),
       token ? progressServiceClient.getDueReviews(token) : Promise.resolve(null),
     ]);
 
-    const cap = settingsRow ?? 40;
+    const cap = settingsDto?.dailyReviewCap ?? 40;
 
     if (dueReviewsRes?.items) {
       const items = dueReviewsRes.items;

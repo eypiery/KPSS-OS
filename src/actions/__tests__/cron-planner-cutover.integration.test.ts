@@ -1,5 +1,5 @@
 import { and, eq, sql } from "drizzle-orm";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "@/db/client";
 import { dailyMetrics, insights, settings, srItems, userTopicProgress } from "@/db/schema";
 import {
@@ -10,6 +10,7 @@ import {
   runFullNightlyClosing,
 } from "@/application/cron";
 import { plannerServiceClient } from "@/lib/api-edge/planner-client";
+import { settingsServiceClient } from "@/lib/api-edge/settings-client";
 import {
   createTestAuthUser,
   deleteTestAuthUser,
@@ -159,12 +160,18 @@ describe("PLANNER-CUTOVER-CLOSE-A: nightly cron over the live service path", () 
   it("SR-debt buffer block is appended to the Planner buffer day (idempotent)", async () => {
     if (!dbAvailable) return skipMessage("cron cutover — SR-debt buffer");
 
-    await db.insert(settings).values({
+    vi.spyOn(settingsServiceClient, "systemGetSettings").mockResolvedValue({
       userId,
-      targetNetTotal: "90.00",
+      examDate: "2026-10-04",
+      targetNetTotal: 90,
       targetNets: {},
+      dailyReviewCap: 40,
       srDebtThreshold: 2,
+      theme: "dark",
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
     });
+
     for (const topic of await pickTopicFixtures(4)) {
       await db.insert(srItems).values({
         userId,

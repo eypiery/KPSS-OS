@@ -30,12 +30,12 @@ describe("AI Coach bağlam sorgu bütçesi (§4)", () => {
     expect(context.todayTasks).toEqual([]);
   });
 
-  it("DEEP_CONTEXT sabit sayıda (8) sorgu çalıştırır", async () => {
+  it("DEEP_CONTEXT sabit sayıda (7 Core DB) sorgu çalıştırır (settings Settings API üzerinden okunur)", async () => {
     vi.mocked(withRlsReadDb).mockClear();
 
     await buildAiCoachContext("user-deep");
 
-    expect(vi.mocked(withRlsReadDb).mock.calls.length).toBe(8);
+    expect(vi.mocked(withRlsReadDb).mock.calls.length).toBe(7);
   });
 
   it("FAST_CONTEXT sorgu sayısı DEEP_CONTEXT'ten KESİNLİKLE azdır", async () => {

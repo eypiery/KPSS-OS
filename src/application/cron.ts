@@ -3,7 +3,6 @@ import { db } from "@/db/client";
 import type { RlsTx } from "@/db/rls-client";
 import {
   insights,
-  settings,
   srItems,
   studySessions,
   subjects,
@@ -25,6 +24,7 @@ import { calculateMasteryScore } from "@/domain/mastery";
 import { srStepToLevelScore, type SrItemStatus, type SrStep } from "@/domain/sr";
 import { CANONICAL_SUBJECTS } from "@kpss/curriculum";
 import { plannerServiceClient } from "@/lib/api-edge/planner-client";
+import { settingsServiceClient } from "@/lib/api-edge/settings-client";
 import { systemResnapshotInputProvider } from "@/lib/resnapshot-inputs";
 import { resnapshotDay } from "./daily-metrics";
 
@@ -409,11 +409,8 @@ async function stepMastery(
  * (zaten yoksa) bir "Tekrar Temizleme Bloğu" görevi atanır — idempotent.
  */
 async function stepSrDebtBuffer(tx: CronTx, ownerId: string): Promise<void> {
-  const [settingsRow] = await tx
-    .select({ srDebtThreshold: settings.srDebtThreshold })
-    .from(settings)
-    .where(eq(settings.userId, ownerId));
-  const threshold = settingsRow?.srDebtThreshold ?? 15;
+  const settingsDto = await settingsServiceClient.systemGetSettings(ownerId);
+  const threshold = settingsDto?.srDebtThreshold ?? 15;
 
   const [{ overdue }] = await tx.execute<{ overdue: number }>(
     sql`select count(*)::int as overdue from sr_items where user_id = ${ownerId} and status = 'aktif' and next_review_date < app_today()`,
@@ -813,7 +810,7 @@ export async function processWorkItems(
 /**
  * P1-G Exit Gate #3 — "Refresh Fan-Out Scaling". İki turluk read-only
  * design/correction audit'in sonucu (bkz. memory). Eski `getActiveUserIds()`
- * (`SELECT DISTINCT user_id FROM settings`, WHERE/LIMIT/ORDER YOK) N
+ * (eski settings tablosu distinct taraması, WHERE/LIMIT/ORDER YOK) N
  * arttıkça `maxDuration=60`'ı aşma riski taşıyordu (Phase1_Multiuser_
  * Migration_Plan.md Risk Register R3 — zaten "Orta, gecikme değil veri
  * kaybı" olarak kabul edilmiş bir risk) VE fairness'i olmayan bir sırayla
@@ -847,41 +844,20 @@ export async function processWorkItems(
 export type RefreshCandidateLimits = { priorityLimit: number; totalLimit: number };
 
 export async function getRefreshCandidates(limits: RefreshCandidateLimits): Promise<string[]> {
-  const rows = await db.execute<{ userId: string }>(sql`
-    with priority as (
-      select user_id from user_topic_progress where mastery_calculated_at is null
-      union
-      select user_id from sr_items where status = 'aktif' and next_review_date < app_today()
-    ),
-    priority_selected as (
-      select s.user_id, s.last_refresh_attempt_at
-      from settings s
-      join priority p on p.user_id = s.user_id
-      order by s.last_refresh_attempt_at asc nulls first, s.user_id asc
-      -- LEAST(priorityLimit, totalLimit): self-defending kontrat — çağıran
-      -- priorityLimit > totalLimit geçse bile (ör. testlerde priority
-      -- havuzunu bilerek geniş tutmak için) tek başına toplam sonucu
-      -- totalLimit'in üzerine çıkaramaz (final implementation turu, canlı
-      -- test'te yakalanan gerçek bug — bkz. final rapor).
-      limit least(${limits.priorityLimit}::int, ${limits.totalLimit}::int)
-    ),
-    remaining as (
-      select s.user_id
-      from settings s
-      where s.user_id not in (select user_id from priority_selected)
-        and (
-          exists (select 1 from priority p2 where p2.user_id = s.user_id)
-          or s.last_refresh_date is null
-          or s.last_refresh_date < app_today()
-        )
-      order by s.last_refresh_attempt_at asc nulls first, s.user_id asc
-      limit greatest(${limits.totalLimit} - (select count(*)::int from priority_selected), 0)
-    )
-    select user_id as "userId" from priority_selected
-    union all
-    select user_id as "userId" from remaining
+  const today = await getAppTodayStr();
+  const priorityRows = await db.execute<{ userId: string }>(sql`
+    select user_id from user_topic_progress where mastery_calculated_at is null
+    union
+    select user_id from sr_items where status = 'aktif' and next_review_date < app_today()
   `);
-  return rows.map((r) => r.userId);
+  const priorityUserIds = [...new Set(priorityRows.map((r) => r.userId))];
+  const { userIds } = await settingsServiceClient.systemGetRefreshCandidates({
+    today,
+    priorityUserIds,
+    priorityLimit: limits.priorityLimit,
+    totalLimit: limits.totalLimit,
+  });
+  return userIds;
 }
 
 /**
@@ -893,7 +869,7 @@ export async function getRefreshCandidates(limits: RefreshCandidateLimits): Prom
  * kasıtlı, veri kaybı değil sınırlı gecikme (Risk Register R3 ile tutarlı).
  */
 export async function markRefreshAttempt(userId: string): Promise<void> {
-  await db.execute(sql`update settings set last_refresh_attempt_at = now() where user_id = ${userId}`);
+  await settingsServiceClient.systemMarkRefreshAttempt(userId);
 }
 
 /**
@@ -906,7 +882,7 @@ export async function markRefreshAttempt(userId: string): Promise<void> {
  * Invocation Safety").
  */
 export async function markRefreshSuccess(userId: string, date: string): Promise<void> {
-  await db.execute(sql`update settings set last_refresh_date = ${date} where user_id = ${userId}`);
+  await settingsServiceClient.systemMarkRefreshSuccess(userId, date);
 }
 
 /** Operasyonel ayar sabitleri — correctness'a bağlı DEĞİL (bkz. `TOTAL_BATCH_LIMIT` emsali). Canlı, non-destructive mikro-benchmark'tan (disposable Auth users, final audit "Benchmark Preflight" — clean/mastery-dirty/SR-due p50 1.2-1.9sn, p95 1.9sn, n=6) türetildi; muhafazakâr başlangıç, canlı trafikten gözlemlenip ayarlanmalı. */

@@ -679,18 +679,20 @@ describe("Architecture Boundaries & Anti-Corruption Layer Guards", () => {
     }
   });
 
-  it("SETTINGS-DB-FOUNDATION-A: runtime wiring still uses TemporaryCoreSettingsRepository — PostgresSettingsRepository is NOT the default, no dual-write", () => {
+  it("SETTINGS-CUTOVER-A: runtime wiring uses PostgresSettingsRepository — TemporaryCoreSettingsRepository is NOT in normal runtime, no dual-write", () => {
     const app = fs.readFileSync(path.join(rootDir, "services/settings-api/src/app.ts"), "utf-8");
-    // default repo selection binds the Core adapter, not the Postgres one
-    expect(app).toMatch(/new TemporaryCoreSettingsRepository/);
-    expect(app).not.toMatch(/new PostgresSettingsRepository/);
-    expect(app).not.toMatch(/from\s+["']\.\/adapters\/postgres-settings-repository/);
+    // default repo selection binds the Postgres adapter
+    expect(app).toMatch(/new PostgresSettingsRepository/);
+    expect(app).not.toMatch(/new TemporaryCoreSettingsRepository/);
+    expect(app).toMatch(/from\s+["']\.\/adapters\/postgres-settings-repository/);
+    expect(app).toMatch(/SETTINGS_DATABASE_URL is required/);
     // no synchronization / dual-write layer
-    expect(app).not.toMatch(/dual.?write|DualWrite|syncToSettingsDb/i);
+    expect(app).not.toMatch(/syncToSettingsDb|dualWrite|DualWrite/i);
 
     const config = fs.readFileSync(path.join(rootDir, "services/settings-api/src/config.ts"), "utf-8");
-    // Core DB URL is still the current runtime persistence source
-    expect(config).toMatch(/databaseUrl:\s*process\.env\.DATABASE_URL/);
+    // Settings DB URL is the dedicated persistence source
+    expect(config).toMatch(/settingsDatabaseUrl:\s*process\.env\.SETTINGS_DATABASE_URL/);
+    expect(config).not.toMatch(/settingsDatabaseUrl:\s*process\.env\.SETTINGS_DATABASE_URL\s*\|\|\s*process\.env\.DATABASE_URL/);
   });
 
   it("PLANNER-SERVICE-EXTRACT-A: Planner API domain & routes MUST NOT import Core DB or Next Server Actions", () => {
@@ -1176,4 +1178,133 @@ describe("Architecture Boundaries & Anti-Corruption Layer Guards", () => {
     expect(importSrc).toMatch(/@kpss\/curriculum/);
     expect(importSrc).toMatch(/subjectKey/);
   });
+
+  // ==========================================================================
+  // SETTINGS-CUTOVER-A
+  // ==========================================================================
+
+  const CORE_SETTINGS_ALLOWLIST = [
+    "src/db/",
+    "src/application/program-provisioning.ts",
+  ];
+
+  function settingsCutoverRuntimeFiles(): string[] {
+    const roots = [
+      path.join(rootDir, "src/actions"),
+      path.join(rootDir, "src/app"),
+      path.join(rootDir, "src/application"),
+      path.join(rootDir, "src/lib"),
+    ];
+    return roots
+      .flatMap((r) => getAllTsFiles(r))
+      .filter((f) => f.endsWith(".ts") || f.endsWith(".tsx"))
+      .filter((f) => !/[\\/]__tests__[\\/]/.test(f) && !/\.test\.tsx?$/.test(f))
+      .filter((f) => {
+        const rel = path.relative(rootDir, f).replace(/\\/g, "/");
+        return !CORE_SETTINGS_ALLOWLIST.some((allow) => rel.startsWith(allow) || rel === allow);
+      });
+  }
+
+  it("SETTINGS-CUTOVER-A: normal runtime code does NOT import the Core settings schema", () => {
+    const illegal = [
+      /from\s+["'][^"']*\/db\/schema[^"']*["'][^;]*\bsettings\b/,
+      /import\s*\{[^}]*\bsettings\b[^}]*\}\s*from\s+["'][^"']*\/db\/schema/,
+    ];
+    for (const filePath of settingsCutoverRuntimeFiles()) {
+      const content = fs.readFileSync(filePath, "utf-8");
+      if (!/\/db\/schema/.test(content)) continue;
+      for (const pattern of illegal) {
+        expect(
+          content.match(pattern),
+          `${path.relative(rootDir, filePath)} imports the Core settings schema`,
+        ).toBeNull();
+      }
+    }
+  });
+
+  it("SETTINGS-CUTOVER-A: normal runtime code issues ZERO direct SQL against Core settings", () => {
+    const illegal = [
+      /\bfrom\s+settings\b/i,
+      /\bjoin\s+settings\b/i,
+      /\binto\s+settings\b/i,
+      /\bupdate\s+settings\b/i,
+      /\bdelete\s+from\s+settings\b/i,
+    ];
+    for (const filePath of settingsCutoverRuntimeFiles()) {
+      const content = fs.readFileSync(filePath, "utf-8");
+      for (const pattern of illegal) {
+        expect(
+          content.match(pattern),
+          `${path.relative(rootDir, filePath)} issues direct SQL against Core settings matching ${pattern}`,
+        ).toBeNull();
+      }
+    }
+  });
+
+  it("SETTINGS-CUTOVER-A: SettingsServiceClient is the transport; no physical Settings URL in client/browser code", () => {
+    const clientFiles = getAllTsFiles(path.join(rootDir, "src")).filter((f) => {
+      const c = fs.readFileSync(f, "utf-8");
+      return /^"use client"|^'use client'/m.test(c);
+    });
+    for (const filePath of clientFiles) {
+      const content = fs.readFileSync(filePath, "utf-8");
+      expect(
+        content.match(/SETTINGS_API_BASE_URL|NEXT_PUBLIC_SETTINGS|:3008|settings-api:/),
+        `client component ${path.relative(rootDir, filePath)} references a physical Settings URL`,
+      ).toBeNull();
+      expect(
+        content.match(/from\s+["']@\/lib\/api-edge\/settings-client["']/),
+        `client component ${path.relative(rootDir, filePath)} imports the server-only settings client`,
+      ).toBeNull();
+    }
+    const settingsClient = fs.readFileSync(
+      path.join(rootDir, "src/lib/api-edge/settings-client.ts"),
+      "utf-8",
+    );
+    expect(settingsClient).toMatch(/import "server-only"|process\.env\.SETTINGS_API_BASE_URL/);
+    expect(settingsClient).not.toMatch(/NEXT_PUBLIC_SETTINGS/);
+  });
+
+  it("SETTINGS-CUTOVER-A: nightly cron does NOT directly mutate or read Core settings", () => {
+    const cron = fs.readFileSync(path.join(rootDir, "src/application/cron.ts"), "utf-8");
+    expect(cron).not.toMatch(/tx\.insert\(settings\)|tx\.update\(settings\)|tx\.delete\(settings\)/);
+    expect(cron).not.toMatch(/import\s*\{[^}]*\bsettings\b[^}]*\}\s*from\s+["'][^"']*\/db\/schema/);
+    expect(cron).toMatch(/settingsServiceClient\.system(GetSettings|GetRefreshCandidates|MarkRefreshAttempt|MarkRefreshSuccess)/);
+  });
+
+  it("SETTINGS-CUTOVER-A: the backup path (data-export / data-import) is fully cut over — zero Core settings", () => {
+    for (const rel of ["src/application/data-export.ts", "src/application/data-import.ts"]) {
+      const content = fs.readFileSync(path.join(rootDir, rel), "utf-8");
+      expect(
+        content.match(/import\s*\{[^}]*\bsettings\b[^}]*\}\s*from\s+["'][^"']*\/db\/schema/),
+        `${rel} still imports the Core settings schema`,
+      ).toBeNull();
+      for (const pattern of [
+        /\bfrom\s+settings\b/i,
+        /\binto\s+settings\b/i,
+        /\.from\(settings\)/,
+        /\.insert\(settings\)/,
+        /\.update\(settings\)/,
+      ]) {
+        expect(content.match(pattern), `${rel} still touches Core settings (${pattern})`).toBeNull();
+      }
+      expect(content).toMatch(/settingsServiceClient\.(exportSettings|importSettings)/);
+    }
+  });
+
+  it("SETTINGS-CUTOVER-A: program-provisioning.ts is unreachable from active normal runtime", () => {
+    const runtimeFiles = settingsCutoverRuntimeFiles();
+    for (const filePath of runtimeFiles) {
+      const content = fs.readFileSync(filePath, "utf-8");
+      expect(
+        content.match(/from\s+["'][^"']*program-provisioning["']/),
+        `${path.relative(rootDir, filePath)} imports legacy program-provisioning`,
+      ).toBeNull();
+      expect(
+        content.match(/import\s*\{[^}]*\b(ensureProgramProvisionedCore|isProvisioningComplete)\b[^}]*\}\s*from/),
+        `${path.relative(rootDir, filePath)} imports legacy program-provisioning symbols`,
+      ).toBeNull();
+    }
+  });
 });
+

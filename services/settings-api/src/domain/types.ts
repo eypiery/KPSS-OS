@@ -5,6 +5,9 @@
 
 import type {
   CreateDefaultSettingsRequest,
+  SettingsBackupDto,
+  SettingsImportRequest,
+  SettingsRefreshCandidatesRequest,
   UpdateSettingsRequest,
   UserSettingsDto,
 } from "@kpss/contracts";
@@ -49,4 +52,23 @@ export interface ISettingsRepository {
    * `date` is a YYYY-MM-DD Europe/Istanbul calendar date computed by the caller.
    */
   markRefreshSuccess(userId: string, date: string): Promise<void>;
+
+  /**
+   * Bounded/fair nightly refresh-candidate selection over the Settings-owned
+   * `settings` rows. Preserves the exact CTE semantics of the former Core query:
+   * priority quota `least(priorityLimit, totalLimit)` filled first from the
+   * passed `priorityUserIds` pool, ordered `last_refresh_attempt_at ASC NULLS
+   * FIRST, user_id ASC`; the rest filled from users who are either still in the
+   * priority pool or floor-due (`last_refresh_date IS NULL OR < today`).
+   */
+  getRefreshCandidates(input: SettingsRefreshCandidatesRequest): Promise<string[]>;
+
+  /** Full user-scoped settings row for backup (null when unprovisioned). */
+  exportSettings(userId: string): Promise<SettingsBackupDto | null>;
+
+  /**
+   * Transactional full-row upsert for restore (all user-facing fields + the
+   * refresh markers). Always binds `user_id` to the caller.
+   */
+  importSettings(userId: string, input: SettingsImportRequest): Promise<SettingsBackupDto>;
 }

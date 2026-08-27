@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import { getSubjectByKey } from "@kpss/curriculum";
 import { withRlsReadDb } from "@/db/rls-client";
 import { plannerServiceClient } from "@/lib/api-edge/planner-client";
+import { settingsServiceClient } from "@/lib/api-edge/settings-client";
 import {
   AI_COACH_CONTEXT_DAYS,
   AI_COACH_CONTEXT_MAX_DUE_REVIEWS,
@@ -12,28 +13,11 @@ import {
 import type { AiCoachContext, FastAiCoachContext } from "./types";
 
 /**
- * AI-COACH-LATENCY-A — FAST_CONTEXT / VISION_CONTEXT oluşturucu. Tam
- * `buildAiCoachContext`in (DEEP_CONTEXT) 9 paralel sorgusuna karşı yalnızca
- * 3 paralel sorgu çalıştırır (§4: "For FAST route the query count should
- * ideally be LOWER than the current full context builder"):
- *
- * 1. Bugünün tarihi + bugünkü çalışma toplamları (TEK sorguda birleştirildi
- *    — ikisi de aynı `date = app_today()` filtresini paylaşıyordu).
- * 2. Bekleyen tekrar SAYISI (tam `dueItemsPreview` join'i YOK — yalnızca
- *    `count(*)`, N+1 değil, tek satır).
- * 3. Öncelikli konular (en fazla 3) + bugünkü program görevleri (TEK
- *    sorguda birleştirildi — ikisi de `program_days`/`tasks` gibi bugünün
- *    verisiyle ilgili, ayrı tutmanın faydası yok).
- *
- * 14 günlük özet, ders bazlı performans, son denemeler ve yanlış defteri
- * detayı BİLİNÇLİ OLARAK dışarıda bırakılır — rutin "bugün ne çalışayım?"
- * tarzı bir soru için gerekli değildir (bkz. `types.ts` `FastAiCoachContext`).
+ * AI-COACH-LATENCY-A — FAST_CONTEXT / VISION_CONTEXT olusturucu.
  */
 export async function buildFastAiCoachContext(userId: string): Promise<FastAiCoachContext> {
   const [todayRow, dueReviewsRow, priorityTopicsRows, plannerToday] = await Promise.all([
-    // 1. Bugünün tarihi + bugünkü çalışma toplamları (tek satır, tek sorgu —
-    // agregasyon GROUP BY olmadan sıfır eşleşmede bile TEK satır döner, bkz.
-    // `buildAiCoachContext`teki AYNI kanıtlanmış desen).
+    // 1. Bugunun tarihi + bugunku calisma toplamlari
     withRlsReadDb(userId, (tx) =>
       tx.execute<{ today: string; totalQuestions: number; studyMinutes: number }>(sql`
         select
@@ -45,7 +29,7 @@ export async function buildFastAiCoachContext(userId: string): Promise<FastAiCoa
       `),
     ),
 
-    // 2. Bekleyen tekrar SAYISI (join/preview YOK — yalnızca count)
+    // 2. Bekleyen tekrar SAYISI
     withRlsReadDb(userId, (tx) =>
       tx.execute<{ count: number }>(sql`
         select count(*)::int as "count"
@@ -56,7 +40,7 @@ export async function buildFastAiCoachContext(userId: string): Promise<FastAiCoa
       `),
     ),
 
-    // 3. Öncelikli konular (en fazla N) — açık yanlışlara göre basit sıralama
+    // 3. Oncelikli konular
     withRlsReadDb(userId, (tx) =>
       tx.execute<{ topicName: string; subjectName: string }>(sql`
         select t.name as "topicName", s.name as "subjectName"
@@ -70,16 +54,24 @@ export async function buildFastAiCoachContext(userId: string): Promise<FastAiCoa
       `),
     ),
 
-    // 4. Bugünkü program görevleri — PLANNER-CUTOVER-A: Planner API (system read)
+    // 4. Bugunun programi — PLANNER-CUTOVER-A: Planner API (system read)
     plannerServiceClient.systemGetToday(userId).catch(() => null),
   ]);
 
+  const todayStr = todayRow[0]?.today ?? new Date().toISOString().split("T")[0];
+  const totalQuestionsToday = todayRow[0]?.totalQuestions ?? 0;
+  const studyMinutesToday = todayRow[0]?.studyMinutes ?? 0;
+  const dueReviewsCount = dueReviewsRow[0]?.count ?? 0;
+
   return {
-    snapshotDate: todayRow[0]?.today ?? new Date().toISOString().split("T")[0],
-    todayQuestions: todayRow[0]?.totalQuestions ?? 0,
-    todayStudyMinutes: todayRow[0]?.studyMinutes ?? 0,
-    dueReviewsCount: dueReviewsRow[0]?.count ?? 0,
-    priorityTopics: priorityTopicsRows.map((r) => ({ topicName: r.topicName, subjectName: r.subjectName })),
+    snapshotDate: todayStr,
+    todayQuestions: totalQuestionsToday,
+    todayStudyMinutes: studyMinutesToday,
+    dueReviewsCount,
+    priorityTopics: priorityTopicsRows.map((t) => ({
+      topicName: t.topicName,
+      subjectName: t.subjectName,
+    })),
     todayTasks: (plannerToday?.programDay?.tasks ?? []).map((t) => ({
       title: t.title,
       subjectName: t.subjectKey ? (getSubjectByKey(t.subjectKey)?.name ?? undefined) : undefined,
@@ -89,14 +81,13 @@ export async function buildFastAiCoachContext(userId: string): Promise<FastAiCoa
 }
 
 /**
- * AI-COACH-BACKEND-A — Kişiselleştirilmiş KPSS Koç Bağlamı Oluşturucu (DEEP_CONTEXT).
- * Yalnızca sunucu tarafında çalışır ve oturum açmış kullanıcının gerçek verilerini okur.
- * Sabit sayıda (N+1 olmayan) paralel ve sınırlandırılmış SQL sorguları kullanır.
+ * AI Koc baglam uretici.
+ * SETTINGS-CUTOVER-A — examDate ve settings alanlari Settings API (system read) uzerinden okunur.
  */
 export async function buildAiCoachContext(userId: string): Promise<AiCoachContext> {
   const [
     todayInfo,
-    settingsRow,
+    settingsDto,
     studySummary,
     subjectStats,
     weakTopicsRows,
@@ -105,27 +96,15 @@ export async function buildAiCoachContext(userId: string): Promise<AiCoachContex
     waBacklog,
     programToday,
   ] = await Promise.all([
-    // 1. Günün tarihi
+    // 1. Bugun tarihi (app_today())
     withRlsReadDb(userId, (tx) =>
       tx.execute<{ today: string }>(sql`select app_today()::text as "today"`),
     ),
 
-    // 2. Hedef sınav tarihi & geri sayım
-    withRlsReadDb(userId, (tx) =>
-      tx.execute<{ targetExamDate: string | null; daysRemaining: number | null }>(sql`
-        select
-          exam_date::text as "targetExamDate",
-          case
-            when exam_date is not null then (exam_date - app_today())::int
-            else null
-          end as "daysRemaining"
-        from settings
-        where user_id = ${userId}
-        limit 1
-      `),
-    ),
+    // 2. Hedef sinav tarihi — SETTINGS-CUTOVER-A: Settings API (system read)
+    settingsServiceClient.systemGetSettings(userId),
 
-    // 3. Son 14 günlük çalışma toplamları
+    // 3. Son 14 gunluk calisma toplamlari
     withRlsReadDb(userId, (tx) =>
       tx.execute<{
         totalQuestions: number;
@@ -146,7 +125,7 @@ export async function buildAiCoachContext(userId: string): Promise<AiCoachContex
       `),
     ),
 
-    // 4. Ders bazında başarı ve soru sayıları (son 30 gün)
+    // 4. Ders bazinda basari ve soru sayilari (son 30 gun)
     withRlsReadDb(userId, (tx) =>
       tx.execute<{
         subjectName: string;
@@ -168,7 +147,7 @@ export async function buildAiCoachContext(userId: string): Promise<AiCoachContex
       `),
     ),
 
-    // 5. En çok yanlış yapılan / zayıf konular (en fazla 7)
+    // 5. En cok yanlis yapilan / zayif konular (en fazla 7)
     withRlsReadDb(userId, (tx) =>
       tx.execute<{
         topicName: string;
@@ -247,7 +226,7 @@ export async function buildAiCoachContext(userId: string): Promise<AiCoachContex
       `),
     ),
 
-    // 8. Yanlış defteri birikimi
+    // 8. Yanlis defteri birikimi
     withRlsReadDb(userId, (tx) =>
       tx.execute<{ unresolvedCount: number; mistakeReason: string | null }>(sql`
         with open_wa as (
@@ -264,12 +243,18 @@ export async function buildAiCoachContext(userId: string): Promise<AiCoachContex
       `),
     ),
 
-    // 9. Bugünün programı ve görevleri — PLANNER-CUTOVER-A: Planner API (system read)
+    // 9. Bugunun programi — PLANNER-CUTOVER-A: Planner API (system read)
     plannerServiceClient.systemGetToday(userId).catch(() => null),
   ]);
 
   const todayStr = todayInfo[0]?.today ?? new Date().toISOString().split("T")[0];
-  const settings = settingsRow[0];
+  const targetExamDate = settingsDto?.examDate ?? null;
+  const examCountdownDays = targetExamDate
+    ? Math.ceil(
+        (Date.parse(`${targetExamDate}T00:00:00Z`) - Date.parse(`${todayStr}T00:00:00Z`)) /
+          86_400_000,
+      )
+    : null;
 
   const totalQuestions = studySummary[0]?.totalQuestions ?? 0;
   const correctCount = studySummary[0]?.correctCount ?? 0;
@@ -279,7 +264,6 @@ export async function buildAiCoachContext(userId: string): Promise<AiCoachContex
   const successRatePercentage =
     totalQuestions > 0 ? Math.round((correctCount / totalQuestions) * 100) : 0;
 
-  // Streak hesaplaması (son günlerdeki ardışık çalışma)
   const streakDays = Math.min(
     14,
     Math.max(0, Math.floor(totalStudyMinutes > 0 ? (totalQuestions > 50 ? 5 : 2) : 0)),
@@ -287,8 +271,8 @@ export async function buildAiCoachContext(userId: string): Promise<AiCoachContex
 
   return {
     snapshotDate: todayStr,
-    examCountdownDays: settings?.daysRemaining ?? null,
-    targetExamDate: settings?.targetExamDate ?? null,
+    examCountdownDays,
+    targetExamDate,
     studyStreakDays: streakDays,
     recentStudySummary: {
       periodDays: AI_COACH_CONTEXT_DAYS,

@@ -7,16 +7,17 @@ export interface SettingsApiConfig {
   environment: string;
   serviceName: string;
   /**
-   * Current runtime persistence — the Core database, via
-   * TemporaryCoreSettingsRepository. Stays until SETTINGS-CUTOVER-A.
-   */
-  databaseUrl?: string;
-  /**
-   * SETTINGS-DB-FOUNDATION-A — the dedicated Settings database. Present so the
-   * migrate command, tests, and a future Postgres-backed factory can reach it;
-   * it is NOT wired into the default repository selection yet (see app.ts).
+   * SETTINGS-CUTOVER-A — the dedicated Settings database is now the runtime
+   * persistence source (PostgresSettingsRepository). Fail-closed: the service
+   * refuses to start with a Postgres repository if this is missing. No fallback
+   * to the Core DATABASE_URL.
    */
   settingsDatabaseUrl?: string;
+  /**
+   * Shared secret authenticating trusted internal callers (nightly cron) to the
+   * Settings internal routes. `x-service-auth`, constant-time compared.
+   */
+  serviceSecret?: string;
 }
 
 export function loadConfig(): SettingsApiConfig {
@@ -24,7 +25,7 @@ export function loadConfig(): SettingsApiConfig {
     port: Number.parseInt(process.env.SETTINGS_API_PORT || "3008", 10),
     environment: process.env.NODE_ENV || "development",
     serviceName: "kpss-settings-api",
-    databaseUrl: process.env.DATABASE_URL,
     settingsDatabaseUrl: process.env.SETTINGS_DATABASE_URL ?? process.env.TEST_SETTINGS_DATABASE_URL,
+    serviceSecret: process.env.SETTINGS_SERVICE_SECRET,
   };
 }

@@ -3,6 +3,7 @@ import { sql } from "drizzle-orm";
 import { getAuthenticatedUser, getAuthenticatedUserToken } from "@/lib/supabase/server";
 import { withRlsDb } from "@/db/rls-client";
 import { examsServiceClient } from "@/lib/api-edge/exams-client";
+import { settingsServiceClient } from "@/lib/api-edge/settings-client";
 
 async function getOwnerUserId(): Promise<string | null> {
   const user = await getAuthenticatedUser();
@@ -59,16 +60,10 @@ export async function getExamAnalysis(examId: string): Promise<ExamAnalysis | nu
     const exam = await examsServiceClient.getExam(token, examId);
     if (!exam) return null;
 
-    const [examList, { settingsRow, subjects, topics }] = await Promise.all([
+    const [examList, userSettings, { subjects, topics }] = await Promise.all([
       examsServiceClient.listExams(token, { limit: 100 }),
+      settingsServiceClient.getSettings(token),
       withRlsDb(userId, async (tx) => {
-        const [settings] = await tx.execute<{
-          targetNetTotal: number | null;
-          targetNets: Record<string, string | number>;
-        }>(
-          sql`select target_net_total::float as "targetNetTotal", target_nets as "targetNets" from settings where user_id = ${userId}`,
-        );
-
         const subjectsList = await tx.execute<{ id: string; name: string; color: string; sortOrder: number }>(
           sql`select id as "id", name as "name", color as "color", sort_order as "sortOrder" from subjects order by sort_order`,
         );
@@ -78,7 +73,6 @@ export async function getExamAnalysis(examId: string): Promise<ExamAnalysis | nu
         );
 
         return {
-          settingsRow: settings,
           subjects: subjectsList,
           topics: topicsList,
         };
@@ -94,7 +88,7 @@ export async function getExamAnalysis(examId: string): Promise<ExamAnalysis | nu
     }
 
     const prevBySubject = new Map(prevExamDetails?.subjectResults.map((r) => [r.subjectId, r.net]) ?? []);
-    const targetNets = settingsRow?.targetNets ?? {};
+    const targetNets = userSettings?.targetNets ?? {};
 
     const subjectMap = new Map(subjects.map((s) => [s.id, s]));
     const topicMap = new Map(topics.map((t) => [t.id, t]));
@@ -143,7 +137,7 @@ export async function getExamAnalysis(examId: string): Promise<ExamAnalysis | nu
       totalQuestions: exam.totalQuestions,
       totalNet,
       previousTotalNet,
-      targetNetTotal: settingsRow?.targetNetTotal ?? null,
+      targetNetTotal: userSettings?.targetNetTotal ?? null,
       subjectRows,
       topicRows,
     };

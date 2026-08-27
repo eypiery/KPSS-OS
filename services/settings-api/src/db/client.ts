@@ -3,9 +3,8 @@
  * Physical Isolation: connects strictly to SETTINGS_DATABASE_URL with ZERO
  * fallback to the Core DATABASE_URL or any sibling service database URL.
  *
- * SETTINGS-DB-FOUNDATION-A — this client backs the dedicated Settings database.
- * It is NOT wired into the default runtime yet (see app.ts): production/start
- * still use TemporaryCoreSettingsRepository until SETTINGS-CUTOVER-A.
+ * SETTINGS-CUTOVER-A — production runtime DB client for the dedicated Settings
+ * database (PostgresSettingsRepository).
  */
 
 import postgres from "postgres";

@@ -18,6 +18,7 @@ describe("SETTINGS-SERVICE-EXTRACT-A: Standalone Settings API Independent Tests"
   const TOKEN_A = "test-jwt-token-settings-user-a";
   const TOKEN_B = "test-jwt-token-settings-user-b";
   const INVALID_TOKEN = "invalid-expired-garbage-token";
+  const TEST_SERVICE_SECRET = "test-settings-service-secret-12345";
 
   beforeAll(async () => {
     testVerifier = new TestTokenVerifier();
@@ -39,6 +40,7 @@ describe("SETTINGS-SERVICE-EXTRACT-A: Standalone Settings API Independent Tests"
         port: 0,
         environment: "test",
         serviceName: "kpss-settings-api-test",
+        serviceSecret: TEST_SERVICE_SECRET,
       },
       verifier: testVerifier,
       repository: repo,
@@ -267,5 +269,134 @@ describe("SETTINGS-SERVICE-EXTRACT-A: Standalone Settings API Independent Tests"
     const getB = await repo.getSettings(USER_B_ID);
     expect(getA?.theme).toBe("dark");
     expect(getB?.theme).toBe("light");
+  });
+
+  it("12. GET /v1/settings/export returns full settings backup slice", async () => {
+    await repo.createDefaultSettings(USER_A_ID);
+    await repo.markRefreshSuccess(USER_A_ID, "2026-08-27");
+
+    const res = await fetch(`${serverUrl}/v1/settings/export`, {
+      headers: { Authorization: `Bearer ${TOKEN_A}` },
+    });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as SettingsBackupDto;
+    expect(body.userId).toBe(USER_A_ID);
+    expect(body.examDate).toBe("2026-10-04");
+    expect(body.targetNetTotal).toBe(90.00);
+    expect(body.dailyReviewCap).toBe(40);
+    expect(body.srDebtThreshold).toBe(15);
+    expect(body.theme).toBe("dark");
+    expect(body.lastRefreshDate).toBe("2026-08-27");
+  });
+
+  it("13. PUT /v1/settings/import restores full backup slice", async () => {
+    const importPayload = {
+      examDate: "2026-12-25",
+      targetNetTotal: 105,
+      targetNets: { "subj-mat": 30 },
+      dailyReviewCap: 50,
+      srDebtThreshold: 10,
+      theme: "light",
+      lastRefreshDate: "2026-08-20",
+      lastRefreshAttemptAt: "2026-08-20T03:00:00.000Z",
+    };
+
+    const res = await fetch(`${serverUrl}/v1/settings/import`, {
+      method: "PUT",
+      headers: {
+        Authorization: `Bearer ${TOKEN_A}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(importPayload),
+    });
+    expect(res.status).toBe(200);
+
+    const saved = await repo.getSettings(USER_A_ID);
+    expect(saved?.examDate).toBe("2026-12-25");
+    expect(saved?.targetNetTotal).toBe(105);
+    expect(saved?.dailyReviewCap).toBe(50);
+    expect(saved?.srDebtThreshold).toBe(10);
+    expect(saved?.theme).toBe("light");
+    expect(saved?.targetNets["subj-mat"]).toBe(30);
+
+    const markers = await repo.getRefreshMarkers(USER_A_ID);
+    expect(markers?.lastRefreshDate).toBe("2026-08-20");
+    expect(markers?.lastRefreshAttemptAt).toBe("2026-08-20T03:00:00.000Z");
+  });
+
+  it("14. Internal routes reject missing or invalid x-service-auth", async () => {
+    // Missing service auth
+    const resNoAuth = await fetch(`${serverUrl}/v1/internal/settings/user?userId=${USER_A_ID}`);
+    expect(resNoAuth.status).toBe(403);
+
+    // Wrong service auth
+    const resWrongAuth = await fetch(`${serverUrl}/v1/internal/settings/user?userId=${USER_A_ID}`, {
+      headers: { "x-service-auth": "wrong-secret" },
+    });
+    expect(resWrongAuth.status).toBe(403);
+  });
+
+  it("15. Internal routes work with valid x-service-auth", async () => {
+    await repo.createDefaultSettings(USER_A_ID);
+
+    // GET /v1/internal/settings/user
+    const resUser = await fetch(`${serverUrl}/v1/internal/settings/user?userId=${USER_A_ID}`, {
+      headers: { "x-service-auth": TEST_SERVICE_SECRET },
+    });
+    expect(resUser.status).toBe(200);
+    const userBody = (await resUser.json()) as UserSettingsDto;
+    expect(userBody.userId).toBe(USER_A_ID);
+
+    // POST /v1/internal/settings/refresh-attempt
+    const resAttempt = await fetch(`${serverUrl}/v1/internal/settings/refresh-attempt`, {
+      method: "POST",
+      headers: {
+        "x-service-auth": TEST_SERVICE_SECRET,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ userId: USER_A_ID }),
+    });
+    expect(resAttempt.status).toBe(200);
+
+    // POST /v1/internal/settings/refresh-success
+    const resSuccess = await fetch(`${serverUrl}/v1/internal/settings/refresh-success`, {
+      method: "POST",
+      headers: {
+        "x-service-auth": TEST_SERVICE_SECRET,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ userId: USER_A_ID, date: "2026-08-28" }),
+    });
+    expect(resSuccess.status).toBe(200);
+
+    // GET /v1/internal/settings/refresh-markers
+    const resMarkers = await fetch(
+      `${serverUrl}/v1/internal/settings/refresh-markers?userId=${USER_A_ID}`,
+      {
+        headers: { "x-service-auth": TEST_SERVICE_SECRET },
+      },
+    );
+    expect(resMarkers.status).toBe(200);
+    const markersBody = await resMarkers.json();
+    expect(markersBody.lastRefreshDate).toBe("2026-08-28");
+    expect(markersBody.lastRefreshAttemptAt).not.toBeNull();
+
+    // POST /v1/internal/settings/refresh-candidates
+    const resCandidates = await fetch(`${serverUrl}/v1/internal/settings/refresh-candidates`, {
+      method: "POST",
+      headers: {
+        "x-service-auth": TEST_SERVICE_SECRET,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        today: "2026-08-28",
+        priorityUserIds: [USER_A_ID],
+        priorityLimit: 10,
+        totalLimit: 20,
+      }),
+    });
+    expect(resCandidates.status).toBe(200);
+    const candBody = await resCandidates.json();
+    expect(Array.isArray(candBody.userIds)).toBe(true);
   });
 });

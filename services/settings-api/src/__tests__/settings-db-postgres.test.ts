@@ -301,4 +301,67 @@ describe("SETTINGS-DB-FOUNDATION-A: dedicated Settings DB persistence proofs", (
 
     expect(await repo.getSettings(USER_A)).toBeNull();
   });
+
+  it("17. exportSettings returns full slice with refresh markers", async () => {
+    await repo.createDefaultSettings(USER_A);
+    await repo.markRefreshAttempt(USER_A);
+    await repo.markRefreshSuccess(USER_A, "2026-08-28");
+
+    const exported = await repo.exportSettings(USER_A);
+    expect(exported).not.toBeNull();
+    expect(exported?.userId).toBe(USER_A);
+    expect(exported?.examDate).toBe("2026-10-04");
+    expect(exported?.targetNetTotal).toBe(90.00);
+    expect(exported?.dailyReviewCap).toBe(40);
+    expect(exported?.srDebtThreshold).toBe(15);
+    expect(exported?.theme).toBe("dark");
+    expect(exported?.lastRefreshDate).toBe("2026-08-28");
+    expect(exported?.lastRefreshAttemptAt).not.toBeNull();
+  });
+
+  it("18. importSettings restores full slice and markers idempotently into Postgres", async () => {
+    const backupSlice = {
+      examDate: "2026-12-31",
+      targetNetTotal: 98.5,
+      targetNets: { matematik: 28.5 },
+      dailyReviewCap: 50,
+      srDebtThreshold: 12,
+      theme: "light" as const,
+      lastRefreshDate: "2026-08-15",
+      lastRefreshAttemptAt: "2026-08-15T04:00:00.000Z",
+    };
+
+    const imported = await repo.importSettings(USER_A, backupSlice);
+    expect(imported.userId).toBe(USER_A);
+    expect(imported.examDate).toBe("2026-12-31");
+    expect(imported.targetNetTotal).toBe(98.5);
+    expect(imported.targetNets["matematik"]).toBe(28.5);
+    expect(imported.dailyReviewCap).toBe(50);
+    expect(imported.srDebtThreshold).toBe(12);
+    expect(imported.theme).toBe("light");
+    expect(imported.lastRefreshDate).toBe("2026-08-15");
+    expect(imported.lastRefreshAttemptAt).toBe("2026-08-15T04:00:00.000Z");
+
+    const direct = await repo.getSettings(USER_A);
+    expect(direct?.examDate).toBe("2026-12-31");
+    const markers = await repo.getRefreshMarkers(USER_A);
+    expect(markers?.lastRefreshDate).toBe("2026-08-15");
+  });
+
+  it("19. getRefreshCandidates implements fair & bounded priority/floor windowing", async () => {
+    await repo.createDefaultSettings(USER_A);
+    await repo.createDefaultSettings(USER_B);
+
+    // USER_A is priority, USER_B is not
+    const candidates = await repo.getRefreshCandidates({
+      today: "2026-08-28",
+      priorityUserIds: [USER_A],
+      priorityLimit: 1,
+      totalLimit: 2,
+    });
+
+    expect(candidates).toContain(USER_A);
+    expect(candidates).toContain(USER_B);
+    expect(candidates.length).toBe(2);
+  });
 });

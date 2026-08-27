@@ -1,5 +1,10 @@
 /**
  * @fileoverview Settings API application factory and server builder.
+ *
+ * SETTINGS-CUTOVER-A — runtime persistence is the dedicated Settings PostgreSQL
+ * via PostgresSettingsRepository. Fail-closed: a production/dev start with no
+ * SETTINGS_DATABASE_URL refuses to boot. No Core DATABASE_URL fallback, no
+ * dual-write. In-memory is test-only (explicit `repository` injection).
  */
 
 import postgres from "postgres";
@@ -13,9 +18,9 @@ import {
 } from "@kpss/service-core";
 import { type SettingsApiConfig, loadConfig } from "./config.js";
 import type { ISettingsContentProvider, ISettingsRepository } from "./domain/types.js";
-import { InMemorySettingsRepository } from "./adapters/in-memory-settings-repository.js";
-import { TemporaryCoreSettingsRepository } from "./adapters/temporary-core-settings-repository.js";
+import { PostgresSettingsRepository } from "./adapters/postgres-settings-repository.js";
 import { CanonicalContentProvider } from "./adapters/content-provider.js";
+import { createSettingsDbClient } from "./db/client.js";
 import { registerRoutes } from "./routes/index.js";
 
 export interface SettingsAppOptions {
@@ -31,6 +36,7 @@ export interface SettingsAppInstance {
   server: HttpServer;
   config: SettingsApiConfig;
   repository: ISettingsRepository;
+  dbClient?: postgres.Sql;
   close: () => Promise<void>;
 }
 
@@ -79,36 +85,35 @@ export function createSettingsApp(options?: SettingsAppOptions | Partial<Setting
       supabaseAnonKey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
     });
 
-  let dbClient: postgres.Sql | undefined = customDbClient;
-  let ownDbClient = false;
-
-  if (!dbClient && config.databaseUrl) {
-    dbClient = postgres(config.databaseUrl, {
-      max: 10,
-      idle_timeout: 20,
-      connect_timeout: 10,
-    });
-    ownDbClient = true;
-  }
-
   const contentProvider = customContentProvider ?? new CanonicalContentProvider();
 
+  let dbClient: postgres.Sql | undefined = customDbClient;
+  let ownDbClient = false;
   let repository: ISettingsRepository;
+
   if (customRepo) {
     repository = customRepo;
-  } else if (dbClient) {
-    repository = new TemporaryCoreSettingsRepository(dbClient, contentProvider);
   } else {
-    repository = new InMemorySettingsRepository(contentProvider);
+    if (!dbClient) {
+      if (!config.settingsDatabaseUrl) {
+        throw new Error(
+          "createSettingsApp: SETTINGS_DATABASE_URL is required — the Settings service persists to its dedicated database and never falls back to the Core database.",
+        );
+      }
+      dbClient = createSettingsDbClient({ databaseUrl: config.settingsDatabaseUrl });
+      ownDbClient = true;
+    }
+    repository = new PostgresSettingsRepository(dbClient, contentProvider);
   }
 
   server.use(createAuthMiddleware(verifier, { optional: true }));
-  registerRoutes(server, config, repository, startTime);
+  registerRoutes(server, config, repository, startTime, dbClient);
 
   return {
     server,
     config,
     repository,
+    dbClient,
     close: async () => {
       await server.close();
       if (ownDbClient && dbClient) {

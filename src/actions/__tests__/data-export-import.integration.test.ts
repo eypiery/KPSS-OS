@@ -263,10 +263,20 @@ describe("exportDataJsonCore / importDataJsonCore — round-trip", () => {
   it("hedef hesapta zaten veri varsa içe aktarımı reddeder, hiçbir şey silmez", async () => {
     if (!dbAvailable) return skipMessage("import — boş-hesap koruması");
 
-    const [existingSettings] = await db
-      .insert(settings)
-      .values({ userId: targetUserId, targetNetTotal: "90.00", targetNets: {} })
-      .returning({ id: settings.id });
+    const [existingMetric] = await db
+      .insert(dailyMetrics)
+      .values({
+        userId: targetUserId,
+        date: "2026-08-25",
+        totalQuestions: 20,
+        totalCorrect: 15,
+        totalWrong: 5,
+        totalBlank: 0,
+        studyMinutes: 45,
+        streak: 1,
+        perSubject: {},
+      })
+      .returning({ id: dailyMetrics.id });
 
     const fakeExport = {
       version: 3 as const,
@@ -290,9 +300,9 @@ describe("exportDataJsonCore / importDataJsonCore — round-trip", () => {
       withRlsDb(targetUserId, (tx) => importDataJsonCore(tx, targetUserId, fakeExport, h.token(targetUserId))),
     ).rejects.toThrow(/boş bir hesapta/);
 
-    const stillThere = await db.select().from(settings).where(eq(settings.userId, targetUserId));
+    const stillThere = await db.select().from(dailyMetrics).where(eq(dailyMetrics.userId, targetUserId));
     expect(stillThere).toHaveLength(1);
-    expect(stillThere[0].id).toBe(existingSettings.id);
+    expect(stillThere[0].id).toBe(existingMetric.id);
   }, 30_000);
 
   it("eski (v1) export'taki topics satırlarından user_topic_progress türetir", async () => {

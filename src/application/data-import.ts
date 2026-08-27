@@ -6,7 +6,7 @@ import {
   hasTopic,
   resolveSubjectKey,
 } from "@kpss/curriculum";
-import type { PlannerProgramDayDto, PlannerTaskDto } from "@kpss/contracts";
+import type { PlannerProgramDayDto, PlannerTaskDto, SettingsImportRequest, ThemePreference } from "@kpss/contracts";
 import type { RlsTx } from "@/db/rls-client";
 import {
   dailyMetrics,
@@ -14,7 +14,6 @@ import {
   examTopicResults,
   exams,
   insights,
-  settings,
   srItems,
   srReviews,
   studySessions,
@@ -24,6 +23,7 @@ import {
   wrongAnswers,
 } from "@/db/schema";
 import { plannerServiceClient } from "@/lib/api-edge/planner-client";
+import { settingsServiceClient } from "@/lib/api-edge/settings-client";
 import { importResnapshotInputProvider } from "@/lib/import-resnapshot-inputs";
 import type { ExportedData } from "./data-export";
 import { resnapshotDay, type ResnapshotDayHooks } from "./daily-metrics";
@@ -193,7 +193,6 @@ function deriveLegacyUserTopicProgress(
  */
 async function isAccountEmpty(tx: RlsTx, userId: string): Promise<boolean> {
   const checks = await Promise.all([
-    tx.select({ id: settings.id }).from(settings).where(eq(settings.userId, userId)).limit(1),
     tx.select({ id: userTopicProgress.id }).from(userTopicProgress).where(eq(userTopicProgress.userId, userId)).limit(1),
     tx.select({ id: studySessions.id }).from(studySessions).where(eq(studySessions.userId, userId)).limit(1),
     tx.select({ id: exams.id }).from(exams).where(eq(exams.userId, userId)).limit(1),
@@ -218,6 +217,29 @@ async function isAccountEmpty(tx: RlsTx, userId: string): Promise<boolean> {
 
 const asStr = (v: unknown): string | null =>
   typeof v === "string" && v.length > 0 ? v : null;
+
+function asNumberRecord(value: unknown): Record<string, number> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  const result: Record<string, number> = {};
+  for (const [key, raw] of Object.entries(value)) {
+    const numberValue = typeof raw === "number" ? raw : Number(raw);
+    if (Number.isFinite(numberValue)) result[key] = numberValue;
+  }
+  return result;
+}
+
+function toSettingsImportRequest(row: Record<string, unknown>): SettingsImportRequest {
+  return {
+    examDate: asStr(row.examDate) ?? asStr(row.exam_date) ?? "",
+    targetNetTotal: Number(row.targetNetTotal ?? row.target_net_total ?? 0),
+    targetNets: asNumberRecord(row.targetNets ?? row.target_nets),
+    dailyReviewCap: Number(row.dailyReviewCap ?? row.daily_review_cap ?? 40),
+    srDebtThreshold: Number(row.srDebtThreshold ?? row.sr_debt_threshold ?? 15),
+    theme: (row.theme === "light" ? "light" : "dark") as ThemePreference,
+    lastRefreshDate: asStr(row.lastRefreshDate) ?? asStr(row.last_refresh_date),
+    lastRefreshAttemptAt: asStr(row.lastRefreshAttemptAt) ?? asStr(row.last_refresh_attempt_at),
+  };
+}
 
 /**
  * Reconstruct the nested Planner import payload from the flat backup envelope,
@@ -424,7 +446,15 @@ export async function importDataJsonCore(
   const withOwner = <T extends Record<string, unknown>>(rows: T[]) =>
     rows.map((r) => ({ ...r, userId }));
 
-  if (data.settings.length > 0) await tx.insert(settings).values(withOwner(data.settings));
+  if (data.settings.length > 0) {
+    const imported = await settingsServiceClient.importSettings(
+      authToken,
+      toSettingsImportRequest(data.settings[0] as unknown as Record<string, unknown>),
+    );
+    if (!imported) {
+      throw new Error("Settings import failed.");
+    }
+  }
 
   // program_days + tasks are restored through the Planner service — its own DB,
   // its own transaction (initial tasks first, then carried by carryCount asc, so

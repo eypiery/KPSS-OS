@@ -1,12 +1,16 @@
 /**
  * @fileoverview Settings REST routes (/v1/settings).
  * Physical Isolation: User identity derived strictly from verified JWT sub.
+ *
+ * SETTINGS-CUTOVER-A — adds export (backup) and import (restore) routes.
  */
 
 import {
   createBadRequestError,
   createNotFoundError,
   type CreateDefaultSettingsRequest,
+  type SettingsBackupDto,
+  type SettingsImportRequest,
   type UpdateSettingsRequest,
   type UserSettingsDto,
 } from "@kpss/contracts";
@@ -94,5 +98,60 @@ export function registerSettingsRoutes(server: HttpServer, repo: ISettingsReposi
     const body = ctx.body as Partial<CreateDefaultSettingsRequest> | undefined;
 
     return await repo.createDefaultSettings(userId, body);
+  });
+
+  // GET /v1/settings/export — full settings row for backup (user-scoped)
+  server.get("/v1/settings/export", async (ctx: RequestContext): Promise<SettingsBackupDto> => {
+    const { userId } = requireAuthenticatedUser(ctx);
+    const backup = await repo.exportSettings(userId);
+    if (!backup) {
+      throw createNotFoundError("Kullanıcı ayarları bulunamadı.");
+    }
+    return backup;
+  });
+
+  // PUT /v1/settings/import — full settings row restore (user-scoped, transactional)
+  server.put("/v1/settings/import", async (ctx: RequestContext): Promise<SettingsBackupDto> => {
+    const { userId } = requireAuthenticatedUser(ctx);
+    const body = ctx.body as Partial<SettingsImportRequest> | undefined;
+
+    if (!body) {
+      throw createBadRequestError("Geçersiz içe aktarma verisi.");
+    }
+
+    if (!body.examDate || typeof body.examDate !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(body.examDate)) {
+      throw createBadRequestError("Geçerli bir sınav tarihi girin (YYYY-MM-DD).");
+    }
+
+    if (typeof body.targetNetTotal !== "number" || Number.isNaN(body.targetNetTotal) || body.targetNetTotal < 0) {
+      throw createBadRequestError("Hedef net geçerli bir sayı olmalıdır.");
+    }
+
+    if (!body.targetNets || typeof body.targetNets !== "object") {
+      throw createBadRequestError("targetNets nesnesi zorunludur.");
+    }
+
+    if (typeof body.dailyReviewCap !== "number" || !Number.isInteger(body.dailyReviewCap) || body.dailyReviewCap < 1) {
+      throw createBadRequestError("dailyReviewCap geçerli bir tam sayı olmalıdır.");
+    }
+
+    if (typeof body.srDebtThreshold !== "number" || !Number.isInteger(body.srDebtThreshold) || body.srDebtThreshold < 0) {
+      throw createBadRequestError("srDebtThreshold 0 veya daha büyük bir tam sayı olmalıdır.");
+    }
+
+    if (body.theme !== "dark" && body.theme !== "light") {
+      throw createBadRequestError("Geçersiz tema (yalnızca 'dark' veya 'light').");
+    }
+
+    return await repo.importSettings(userId, {
+      examDate: body.examDate,
+      targetNetTotal: body.targetNetTotal,
+      targetNets: body.targetNets,
+      dailyReviewCap: body.dailyReviewCap,
+      srDebtThreshold: body.srDebtThreshold,
+      theme: body.theme,
+      lastRefreshDate: body.lastRefreshDate ?? null,
+      lastRefreshAttemptAt: body.lastRefreshAttemptAt ?? null,
+    });
   });
 }
