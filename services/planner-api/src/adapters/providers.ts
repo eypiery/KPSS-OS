@@ -4,10 +4,10 @@
  * Real HTTP providers forward authenticated JWT without trusting client userId.
  */
 
-import { createHash } from "node:crypto";
 import { HEADER_REQUEST_ID } from "@kpss/contracts";
+import { hasTopic, resolveSubjectKey } from "@kpss/curriculum";
 import type {
-  IPlannerContentProvider,
+  IPlannerCurriculumProvider,
   IPlannerProgressProvider,
   IPlannerSettingsProvider,
 } from "../domain/types.js";
@@ -119,28 +119,19 @@ export class HttpPlannerProgressProvider implements IPlannerProgressProvider {
 // ============================================================================
 
 /**
- * Deterministic RFC-4122-shaped UUID derived from a stable seed. Used as a
- * stand-in for real Content service subject/topic IDs until an HTTP Content
- * provider exists; the value is a valid `uuid` so it persists into the Planner
- * DB's `subject_id` / `topic_id` columns without a schema-type compromise.
+ * Production curriculum seam — resolves the canonical program's subject/topic
+ * references to canonical curriculum identity via the in-process @kpss/curriculum
+ * package. No fabricated identifiers, no network, no Content API.
  */
-function deterministicContentUuid(seed: string): string {
-  const hex = createHash("sha1").update(seed).digest("hex").slice(0, 32).split("");
-  hex[12] = "5";
-  hex[16] = ((parseInt(hex[16], 16) & 0x3) | 0x8).toString(16);
-  const s = hex.join("");
-  return `${s.slice(0, 8)}-${s.slice(8, 12)}-${s.slice(12, 16)}-${s.slice(16, 20)}-${s.slice(20, 32)}`;
-}
-
-export class CanonicalPlannerContentProvider implements IPlannerContentProvider {
-  async resolveSubjectId(name: string): Promise<string | null> {
-    if (!name) return null;
-    return deterministicContentUuid(`subject:${name}`);
+export class CanonicalPlannerCurriculumProvider implements IPlannerCurriculumProvider {
+  resolveSubjectKey(subjectName: string): string | null {
+    if (!subjectName) return null;
+    return resolveSubjectKey(subjectName);
   }
 
-  async resolveTopicId(subjectName: string, topicKey: string): Promise<string | null> {
-    if (!subjectName || !topicKey) return null;
-    return deterministicContentUuid(`topic:${subjectName}::${topicKey}`);
+  hasTopic(subjectKey: string, topicKey: string): boolean {
+    if (!subjectKey || !topicKey) return false;
+    return hasTopic(subjectKey, topicKey);
   }
 }
 

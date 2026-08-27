@@ -21,8 +21,10 @@ export interface PlannerTaskDto {
   id: string;
   programDayId: string;
   userId: string;
-  subjectId: string | null;
-  topicId: string | null;
+  /** Canonical curriculum subject key (@kpss/curriculum), e.g. "turkce". Null when the task has no subject. */
+  subjectKey: string | null;
+  /** Canonical curriculum topic key, scoped by subjectKey, e.g. "sozcukte-anlam". Null when the task has no topic. */
+  topicKey: string | null;
   type: PlannerTaskType;
   title: string;
   targetQuestions: number | null;

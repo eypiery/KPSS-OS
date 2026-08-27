@@ -68,6 +68,11 @@ function createPglitePostgresAdapter(pglite: PGlite): postgres.Sql {
     return { __is_json_param: true, value: val };
   };
 
+  sqlObj.unsafe = async (text: string) => {
+    const result = await pglite.query(text, []);
+    return result.rows as unknown as postgres.RowList<postgres.Row[]>;
+  };
+
   let txChain: Promise<unknown> = Promise.resolve();
   sqlObj.begin = (callback: (tx: postgres.Sql) => Promise<unknown>) => {
     const run = async () => {

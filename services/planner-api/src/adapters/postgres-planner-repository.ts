@@ -22,11 +22,12 @@ import {
   type CanonicalMasterProgramDay,
 } from "@kpss/planner-program";
 import type {
-  IPlannerContentProvider,
+  IPlannerCurriculumProvider,
   IPlannerProgressProvider,
   IPlannerRepository,
 } from "../domain/types.js";
 import { decideTaskCarry } from "../domain/carryover.js";
+import { resolveCanonicalRefs } from "../domain/curriculum-resolution.js";
 
 interface DbProgramDayRow {
   id: string;
@@ -47,8 +48,8 @@ interface DbTaskRow {
   id: string;
   program_day_id: string;
   user_id: string;
-  subject_id: string | null;
-  topic_id: string | null;
+  subject_key: string | null;
+  topic_key: string | null;
   type: string;
   title: string;
   target_questions: number | null;
@@ -66,8 +67,8 @@ function mapTaskRow(row: DbTaskRow): PlannerTaskDto {
     id: row.id,
     programDayId: row.program_day_id,
     userId: row.user_id,
-    subjectId: row.subject_id,
-    topicId: row.topic_id,
+    subjectKey: row.subject_key,
+    topicKey: row.topic_key,
     type: row.type as PlannerTaskType,
     title: row.title,
     targetQuestions: row.target_questions !== null ? Number(row.target_questions) : null,
@@ -159,7 +160,7 @@ export class PostgresPlannerRepository implements IPlannerRepository {
 
     const dayId = dayRows[0].id;
     const taskRows = await this.sql<DbTaskRow[]>`
-      SELECT id, program_day_id, user_id, subject_id, topic_id, type, title, target_questions, status, cancel_note, carried_from_task_id, carry_count, sort_order, completed_at::text, created_at::text
+      SELECT id, program_day_id, user_id, subject_key, topic_key, type, title, target_questions, status, cancel_note, carried_from_task_id, carry_count, sort_order, completed_at::text, created_at::text
       FROM tasks
       WHERE user_id = ${userId}::uuid AND program_day_id = ${dayId}::uuid
       ORDER BY sort_order ASC
@@ -181,7 +182,7 @@ export class PostgresPlannerRepository implements IPlannerRepository {
 
     const dayId = dayRows[0].id;
     const taskRows = await this.sql<DbTaskRow[]>`
-      SELECT id, program_day_id, user_id, subject_id, topic_id, type, title, target_questions, status, cancel_note, carried_from_task_id, carry_count, sort_order, completed_at::text, created_at::text
+      SELECT id, program_day_id, user_id, subject_key, topic_key, type, title, target_questions, status, cancel_note, carried_from_task_id, carry_count, sort_order, completed_at::text, created_at::text
       FROM tasks
       WHERE user_id = ${userId}::uuid AND program_day_id = ${dayId}::uuid
       ORDER BY sort_order ASC
@@ -232,7 +233,7 @@ export class PostgresPlannerRepository implements IPlannerRepository {
         cancel_note = ${cancelNote},
         completed_at = CASE WHEN ${input.status} = 'tamamlandi' THEN NOW() ELSE NULL END
       WHERE id = ${taskId}::uuid AND user_id = ${userId}::uuid
-      RETURNING id, program_day_id, user_id, subject_id, topic_id, type, title, target_questions, status, cancel_note, carried_from_task_id, carry_count, sort_order, completed_at::text, created_at::text
+      RETURNING id, program_day_id, user_id, subject_key, topic_key, type, title, target_questions, status, cancel_note, carried_from_task_id, carry_count, sort_order, completed_at::text, created_at::text
     `;
 
     if (rows.length === 0) {
@@ -270,15 +271,15 @@ export class PostgresPlannerRepository implements IPlannerRepository {
 
       const pendingTasks = await tx<{
         id: string;
-        subject_id: string | null;
-        topic_id: string | null;
+        subject_key: string | null;
+        topic_key: string | null;
         type: string;
         title: string;
         target_questions: number | null;
         status: string;
         sort_order: number;
       }[]>`
-        SELECT id, subject_id, topic_id, type, title, target_questions, status, sort_order
+        SELECT id, subject_key, topic_key, type, title, target_questions, status, sort_order
         FROM tasks
         WHERE program_day_id = ${day.id}::uuid AND user_id = ${userId}::uuid AND status = 'bekliyor'
       `;
@@ -287,12 +288,12 @@ export class PostgresPlannerRepository implements IPlannerRepository {
         for (const t of pendingTasks) {
           await tx`
             INSERT INTO tasks (
-              user_id, program_day_id, subject_id, topic_id, type, title, target_questions, status, carried_from_task_id, carry_count, sort_order
+              user_id, program_day_id, subject_key, topic_key, type, title, target_questions, status, carried_from_task_id, carry_count, sort_order
             ) VALUES (
               ${userId}::uuid,
               ${nextDayId}::uuid,
-              ${t.subject_id}::uuid,
-              ${t.topic_id}::uuid,
+              ${t.subject_key},
+              ${t.topic_key},
               ${t.type},
               ${t.title},
               ${t.target_questions},
@@ -317,7 +318,7 @@ export class PostgresPlannerRepository implements IPlannerRepository {
   async ensureProvisioned(
     userId: string,
     provisioningDate: string,
-    contentProvider?: IPlannerContentProvider,
+    curriculumProvider: IPlannerCurriculumProvider,
   ): Promise<EnsureProgramProvisionedResponse> {
     return this.sql.begin(async (tx) => {
       // Transaction advisory lock for concurrency serialization
@@ -372,24 +373,16 @@ export class PostgresPlannerRepository implements IPlannerRepository {
         if (!dayId) continue;
 
         for (const t of d.tasks) {
-          let subjectId: string | null = null;
-          let topicId: string | null = null;
-
-          if (contentProvider && t.subjectName) {
-            subjectId = await contentProvider.resolveSubjectId(t.subjectName);
-            if (t.topicKey) {
-              topicId = await contentProvider.resolveTopicId(t.subjectName, t.topicKey);
-            }
-          }
+          const { subjectKey, topicKey } = resolveCanonicalRefs(curriculumProvider, t);
 
           await tx`
             INSERT INTO tasks (
-              user_id, program_day_id, subject_id, topic_id, type, title, target_questions, sort_order
+              user_id, program_day_id, subject_key, topic_key, type, title, target_questions, sort_order
             ) VALUES (
               ${userId}::uuid,
               ${dayId}::uuid,
-              ${subjectId}::uuid,
-              ${topicId}::uuid,
+              ${subjectKey},
+              ${topicKey},
               ${t.type},
               ${t.title},
               ${t.targetQuestions},
@@ -434,8 +427,8 @@ export class PostgresPlannerRepository implements IPlannerRepository {
 
       const pending = await tx<{
         id: string;
-        subject_id: string | null;
-        topic_id: string | null;
+        subject_key: string | null;
+        topic_key: string | null;
         type: string;
         title: string;
         target_questions: number | null;
@@ -443,7 +436,7 @@ export class PostgresPlannerRepository implements IPlannerRepository {
         carry_count: number;
         sort_order: number;
       }[]>`
-        SELECT id, subject_id, topic_id, type, title, target_questions, status, carry_count, sort_order
+        SELECT id, subject_key, topic_key, type, title, target_questions, status, carry_count, sort_order
         FROM tasks
         WHERE program_day_id = ${day.id}::uuid AND user_id = ${userId}::uuid AND status = 'bekliyor'
       `;
@@ -476,12 +469,12 @@ export class PostgresPlannerRepository implements IPlannerRepository {
           carriedTaskIds.push(t.id);
           await tx`
             INSERT INTO tasks (
-              user_id, program_day_id, subject_id, topic_id, type, title, target_questions, status, carried_from_task_id, carry_count, sort_order
+              user_id, program_day_id, subject_key, topic_key, type, title, target_questions, status, carried_from_task_id, carry_count, sort_order
             ) VALUES (
               ${userId}::uuid,
               ${nextDayId}::uuid,
-              ${t.subject_id}::uuid,
-              ${t.topic_id}::uuid,
+              ${t.subject_key},
+              ${t.topic_key},
               ${t.type},
               ${t.title},
               ${decision.targetQuestions},

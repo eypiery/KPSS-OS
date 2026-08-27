@@ -785,6 +785,108 @@ describe("Architecture Boundaries & Anti-Corruption Layer Guards", () => {
     expect(app.repository).toBeInstanceOf(PostgresPlannerRepository);
   });
 
+  it("PLANNER-DB-UNBLOCK-A: Planner persists canonical curriculum string keys — ZERO fabricated / hash-derived / uuid-stub identity", () => {
+    const plannerFiles = getAllTsFiles(path.join(rootDir, "services/planner-api/src"));
+
+    const bannedIdentityPatterns = [
+      /deterministicContentUuid/,
+      /uuid-stub/,
+      /CanonicalPlannerContentProvider/,
+      /IPlannerContentProvider/,
+      /resolveSubjectId/,
+      /resolveTopicId/,
+      /createHash\s*\(\s*["']sha1["']\s*\)/,
+    ];
+
+    for (const filePath of plannerFiles) {
+      const content = fs.readFileSync(filePath, "utf-8");
+      for (const pattern of bannedIdentityPatterns) {
+        expect(
+          content.match(pattern),
+          `Planner service file ${path.relative(rootDir, filePath)} still carries fabricated-identity code matching ${pattern}`,
+        ).toBeNull();
+      }
+    }
+
+    // Persistence columns are TEXT keys, never UUID curriculum identity.
+    const migrate = fs.readFileSync(
+      path.join(rootDir, "services/planner-api/src/db/migrate.ts"),
+      "utf-8",
+    );
+    expect(migrate).toMatch(/subject_key TEXT/);
+    expect(migrate).toMatch(/topic_key TEXT/);
+    expect(migrate).not.toMatch(/subject_id UUID/);
+    expect(migrate).not.toMatch(/topic_id UUID/);
+
+    const pgRepo = fs.readFileSync(
+      path.join(rootDir, "services/planner-api/src/adapters/postgres-planner-repository.ts"),
+      "utf-8",
+    );
+    expect(pgRepo).not.toMatch(/subject_id|topic_id/);
+    expect(pgRepo).toMatch(/subject_key/);
+  });
+
+  it("PLANNER-DB-UNBLOCK-A: Planner curriculum resolution is @kpss/curriculum-backed, never the Content API/catalog", () => {
+    const plannerFiles = getAllTsFiles(path.join(rootDir, "services/planner-api/src"));
+
+    for (const filePath of plannerFiles) {
+      const content = fs.readFileSync(filePath, "utf-8");
+      // The Content service is a game-question catalog, not the curriculum taxonomy.
+      expect(
+        content.match(/from\s+["']@kpss\/study-content/),
+        `${path.relative(rootDir, filePath)} imports the game-question catalog for curriculum identity`,
+      ).toBeNull();
+      expect(
+        content.match(/content-client|ContentServiceClient/),
+        `${path.relative(rootDir, filePath)} calls the Content API for curriculum identity`,
+      ).toBeNull();
+    }
+
+    const providers = fs.readFileSync(
+      path.join(rootDir, "services/planner-api/src/adapters/providers.ts"),
+      "utf-8",
+    );
+    expect(providers).toMatch(/from\s+["']@kpss\/curriculum["']/);
+    expect(providers).toMatch(/CanonicalPlannerCurriculumProvider/);
+  });
+
+  it("CURRICULUM-IDENTITY-FOUNDATION-A: @kpss/curriculum is a generated projection of the single authored source", async () => {
+    const dataFile = path.join(rootDir, "packages/curriculum/src/data/curriculum-data.ts");
+    const content = fs.readFileSync(dataFile, "utf-8");
+    expect(content).toMatch(/AUTO-GENERATED from docs\/master-program\/KPSS_OS_topics_v1_0\.json/);
+    expect(content).toMatch(/DO NOT EDIT MANUALLY/);
+
+    const { projectCurriculum, renderCurriculumDataFile } = await import(
+      "../../scripts/generate-curriculum.js"
+    );
+    expect(renderCurriculumDataFile(projectCurriculum())).toBe(content);
+
+    const { CANONICAL_SUBJECTS, CANONICAL_TOPICS } = await import("@kpss/curriculum");
+    expect(CANONICAL_SUBJECTS.length).toBe(6);
+    expect(CANONICAL_TOPICS.length).toBe(104);
+  });
+
+  it("CURRICULUM-IDENTITY-FOUNDATION-A: @kpss/curriculum has no cross-service DB / framework dependencies", () => {
+    const curriculumFiles = getAllTsFiles(path.join(rootDir, "packages/curriculum/src"));
+    const illegalPatterns = [
+      /from\s+["']@\/db/,
+      /from\s+["']drizzle-orm/,
+      /from\s+["']postgres["']/,
+      /from\s+["']react/,
+      /from\s+["']next/,
+      /from\s+["']@kpss\/(planner-api|progress-api|settings-api|content-api)/,
+    ];
+    for (const filePath of curriculumFiles) {
+      const content = fs.readFileSync(filePath, "utf-8");
+      for (const pattern of illegalPatterns) {
+        expect(
+          content.match(pattern),
+          `@kpss/curriculum file ${path.relative(rootDir, filePath)} has an illegal dependency matching ${pattern}`,
+        ).toBeNull();
+      }
+    }
+  });
+
   it("PLANNER-SERVICE-CLOSE-A: Production Planner app wires real HTTP providers (HttpPlannerSettingsProvider & HttpPlannerProgressProvider)", async () => {
     const { createPlannerApp } = await import("../../services/planner-api/src/app.js");
     const { HttpPlannerSettingsProvider, HttpPlannerProgressProvider } = await import(

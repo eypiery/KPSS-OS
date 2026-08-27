@@ -17,7 +17,7 @@ import {
 import { HttpServer, RequestContext, requireAuthenticatedUser } from "@kpss/service-core";
 import type { IPlannerClock } from "../domain/clock.js";
 import type {
-  IPlannerContentProvider,
+  IPlannerCurriculumProvider,
   IPlannerProgressProvider,
   IPlannerRepository,
   IPlannerSettingsProvider,
@@ -27,7 +27,7 @@ export function registerPlannerRoutes(
   server: HttpServer,
   repository: IPlannerRepository,
   clock: IPlannerClock,
-  contentProvider: IPlannerContentProvider,
+  curriculumProvider: IPlannerCurriculumProvider,
   settingsProvider: IPlannerSettingsProvider,
   progressProvider: IPlannerProgressProvider,
 ): void {
@@ -124,7 +124,7 @@ export function registerPlannerRoutes(
         await settingsProvider.ensureDefaultSettings(token).catch(() => {});
       }
 
-      return repository.ensureProvisioned(userId, provisioningDate, contentProvider);
+      return repository.ensureProvisioned(userId, provisioningDate, curriculumProvider);
     },
   );
 

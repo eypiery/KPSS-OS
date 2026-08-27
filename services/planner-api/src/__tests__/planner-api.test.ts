@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll, beforeEach } from "vitest";
 import { createPlannerApp, type PlannerAppInstance } from "../app.js";
 import { InMemoryPlannerRepository } from "../adapters/in-memory-planner-repository.js";
 import {
-  CanonicalPlannerContentProvider,
+  CanonicalPlannerCurriculumProvider,
   InMemoryPlannerProgressProvider,
   InMemoryPlannerSettingsProvider,
 } from "../adapters/providers.js";
@@ -24,7 +24,7 @@ describe("PLANNER-SERVICE-EXTRACT-A: Standalone Planner API Independent Tests", 
   let testVerifier: TestTokenVerifier;
   let progressProvider: InMemoryPlannerProgressProvider;
   let settingsProvider: InMemoryPlannerSettingsProvider;
-  let contentProvider: CanonicalPlannerContentProvider;
+  let curriculumProvider: CanonicalPlannerCurriculumProvider;
   let serverUrl: string;
 
   const USER_A_ID = "11111111-aaaa-4000-8000-000000000001";
@@ -50,7 +50,7 @@ describe("PLANNER-SERVICE-EXTRACT-A: Standalone Planner API Independent Tests", 
     clock = new MockPlannerClock("2026-07-15");
     progressProvider = new InMemoryPlannerProgressProvider();
     settingsProvider = new InMemoryPlannerSettingsProvider();
-    contentProvider = new CanonicalPlannerContentProvider();
+    curriculumProvider = new CanonicalPlannerCurriculumProvider();
 
     app = createPlannerApp({
       config: {
@@ -63,7 +63,7 @@ describe("PLANNER-SERVICE-EXTRACT-A: Standalone Planner API Independent Tests", 
       clock,
       progressProvider,
       settingsProvider,
-      contentProvider,
+      curriculumProvider,
     });
 
     const { port } = await app.server.listen(0);
@@ -148,7 +148,7 @@ describe("PLANNER-SERVICE-EXTRACT-A: Standalone Planner API Independent Tests", 
   });
 
   it("7. GET /v1/planner/program returns full program overview", async () => {
-    await repo.ensureProvisioned(USER_A_ID, "2026-07-15", contentProvider);
+    await repo.ensureProvisioned(USER_A_ID, "2026-07-15", curriculumProvider);
 
     const res = await fetch(`${serverUrl}/v1/planner/program`, {
       headers: { Authorization: `Bearer ${TOKEN_A}` },
@@ -162,7 +162,7 @@ describe("PLANNER-SERVICE-EXTRACT-A: Standalone Planner API Independent Tests", 
   });
 
   it("8. GET /v1/planner/program/:dayNumber returns day detail with tasks", async () => {
-    await repo.ensureProvisioned(USER_A_ID, "2026-07-15", contentProvider);
+    await repo.ensureProvisioned(USER_A_ID, "2026-07-15", curriculumProvider);
 
     const res = await fetch(`${serverUrl}/v1/planner/program/1`, {
       headers: { Authorization: `Bearer ${TOKEN_A}` },
@@ -176,7 +176,7 @@ describe("PLANNER-SERVICE-EXTRACT-A: Standalone Planner API Independent Tests", 
   });
 
   it("9. GET /v1/planner/today returns today's tasks and focus", async () => {
-    await repo.ensureProvisioned(USER_A_ID, "2026-07-15", contentProvider);
+    await repo.ensureProvisioned(USER_A_ID, "2026-07-15", curriculumProvider);
     clock.setToday("2026-07-15");
 
     const res = await fetch(`${serverUrl}/v1/planner/today`, {
@@ -191,7 +191,7 @@ describe("PLANNER-SERVICE-EXTRACT-A: Standalone Planner API Independent Tests", 
   });
 
   it("10. POST /v1/planner/tasks/:id/status updates task status", async () => {
-    await repo.ensureProvisioned(USER_A_ID, "2026-07-15", contentProvider);
+    await repo.ensureProvisioned(USER_A_ID, "2026-07-15", curriculumProvider);
     const day1 = await repo.getProgramDay(USER_A_ID, 1);
     const task = day1?.tasks[0];
     expect(task).toBeDefined();
@@ -212,7 +212,7 @@ describe("PLANNER-SERVICE-EXTRACT-A: Standalone Planner API Independent Tests", 
   });
 
   it("11. POST /v1/planner/program-days/:id/rest declares rest day and moves pending tasks to next day", async () => {
-    await repo.ensureProvisioned(USER_A_ID, "2026-07-15", contentProvider);
+    await repo.ensureProvisioned(USER_A_ID, "2026-07-15", curriculumProvider);
     const day1 = await repo.getProgramDay(USER_A_ID, 1);
     expect(day1).toBeDefined();
     const day1InitialPending = day1!.tasks.filter((t) => t.status === "bekliyor").length;
@@ -239,7 +239,7 @@ describe("PLANNER-SERVICE-EXTRACT-A: Standalone Planner API Independent Tests", 
   });
 
   it("12. Cross-User Isolation: User B cannot access or mutate User A program or tasks", async () => {
-    await repo.ensureProvisioned(USER_A_ID, "2026-07-15", contentProvider);
+    await repo.ensureProvisioned(USER_A_ID, "2026-07-15", curriculumProvider);
     const day1A = await repo.getProgramDay(USER_A_ID, 1);
     const taskA = day1A!.tasks[0];
 
@@ -264,7 +264,7 @@ describe("PLANNER-SERVICE-EXTRACT-A: Standalone Planner API Independent Tests", 
   });
 
   it("13. Carryover & Day Sealing via internal closing routes", async () => {
-    await repo.ensureProvisioned(USER_A_ID, "2026-07-15", contentProvider);
+    await repo.ensureProvisioned(USER_A_ID, "2026-07-15", curriculumProvider);
 
     // Carryover pending tasks from 2026-07-15
     const carryRes = await fetch(`${serverUrl}/v1/internal/planner/closing/2026-07-15/carryover`, {
@@ -306,7 +306,7 @@ describe("PLANNER-SERVICE-EXTRACT-A: Standalone Planner API Independent Tests", 
   });
 
   it("15. Carryover Limit: Tasks carried twice (carryCount=2) are blocked from third carryover", async () => {
-    await repo.ensureProvisioned(USER_A_ID, "2026-07-15", contentProvider);
+    await repo.ensureProvisioned(USER_A_ID, "2026-07-15", curriculumProvider);
     const day1 = await repo.getProgramDay(USER_A_ID, 1);
     const task = day1!.tasks[0];
 
@@ -332,7 +332,7 @@ describe("PLANNER-SERVICE-EXTRACT-A: Standalone Planner API Independent Tests", 
   });
 
   it("16. Soru Cozumu Carryover: Partial questions remaining only carry forward remainder", async () => {
-    await repo.ensureProvisioned(USER_A_ID, "2026-07-15", contentProvider);
+    await repo.ensureProvisioned(USER_A_ID, "2026-07-15", curriculumProvider);
     const day1 = await repo.getProgramDay(USER_A_ID, 1);
     const soruCozumuTask = day1!.tasks.find((t) => t.type === "soru_cozumu" && t.targetQuestions !== null);
     if (soruCozumuTask) {
@@ -350,9 +350,9 @@ describe("PLANNER-SERVICE-EXTRACT-A: Standalone Planner API Independent Tests", 
 
   it("17. Concurrent Provisioning Protection Simulation: Multiple parallel calls result in single provisioning", async () => {
     const results = await Promise.all([
-      repo.ensureProvisioned(USER_B_ID, "2026-07-15", contentProvider),
-      repo.ensureProvisioned(USER_B_ID, "2026-07-15", contentProvider),
-      repo.ensureProvisioned(USER_B_ID, "2026-07-15", contentProvider),
+      repo.ensureProvisioned(USER_B_ID, "2026-07-15", curriculumProvider),
+      repo.ensureProvisioned(USER_B_ID, "2026-07-15", curriculumProvider),
+      repo.ensureProvisioned(USER_B_ID, "2026-07-15", curriculumProvider),
     ]);
 
     const provisionedCount = results.filter((r) => r.status === "provisioned").length;

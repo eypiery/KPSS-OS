@@ -11,9 +11,16 @@ import type {
   SetTaskStatusRequest,
 } from "@kpss/contracts";
 
-export interface IPlannerContentProvider {
-  resolveSubjectId(name: string): Promise<string | null>;
-  resolveTopicId(subjectName: string, topicKey: string): Promise<string | null>;
+/**
+ * Resolves the canonical program's subject/topic references to canonical
+ * curriculum identity (stable string keys — never a database UUID). Backed by
+ * the in-process @kpss/curriculum package; no network involved.
+ */
+export interface IPlannerCurriculumProvider {
+  /** Canonical subject key for a canonical program subject name, or null if not canonical. */
+  resolveSubjectKey(subjectName: string): string | null;
+  /** True iff (subjectKey, topicKey) is a real canonical curriculum topic. */
+  hasTopic(subjectKey: string, topicKey: string): boolean;
 }
 
 export interface IPlannerSettingsProvider {
@@ -35,7 +42,7 @@ export interface IPlannerRepository {
   ensureProvisioned(
     userId: string,
     provisioningDate: string,
-    contentProvider?: IPlannerContentProvider,
+    curriculumProvider: IPlannerCurriculumProvider,
   ): Promise<EnsureProgramProvisionedResponse>;
   carryOverPendingTasks(
     userId: string,

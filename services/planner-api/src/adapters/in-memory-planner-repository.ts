@@ -13,11 +13,12 @@ import type {
 } from "@kpss/contracts";
 import { EXAM_DATE, PROGRAM_FIRST_DATE, getProgramSlice } from "@kpss/planner-program";
 import type {
-  IPlannerContentProvider,
+  IPlannerCurriculumProvider,
   IPlannerProgressProvider,
   IPlannerRepository,
 } from "../domain/types.js";
 import { decideTaskCarry, shouldMoveForRestDay } from "../domain/carryover.js";
+import { resolveCanonicalRefs } from "../domain/curriculum-resolution.js";
 
 export class InMemoryPlannerRepository implements IPlannerRepository {
   private readonly programDays = new Map<string, PlannerProgramDayDto>();
@@ -171,8 +172,8 @@ export class InMemoryPlannerRepository implements IPlannerRepository {
         id: newId,
         programDayId: nextDay.id,
         userId,
-        subjectId: t.subjectId,
-        topicId: t.topicId,
+        subjectKey: t.subjectKey,
+        topicKey: t.topicKey,
         type: t.type,
         title: t.title,
         targetQuestions: t.targetQuestions,
@@ -189,7 +190,7 @@ export class InMemoryPlannerRepository implements IPlannerRepository {
   async ensureProvisioned(
     userId: string,
     provisioningDate: string,
-    contentProvider?: IPlannerContentProvider,
+    curriculumProvider: IPlannerCurriculumProvider,
   ): Promise<EnsureProgramProvisionedResponse> {
     const existingDays = Array.from(this.programDays.values()).filter((d) => d.userId === userId);
     if (existingDays.length > 0) {
@@ -228,22 +229,14 @@ export class InMemoryPlannerRepository implements IPlannerRepository {
 
       for (const t of d.tasks) {
         const taskId = randomUUID();
-        let subjectId: string | null = null;
-        let topicId: string | null = null;
-
-        if (contentProvider && t.subjectName) {
-          subjectId = await contentProvider.resolveSubjectId(t.subjectName);
-          if (t.topicKey) {
-            topicId = await contentProvider.resolveTopicId(t.subjectName, t.topicKey);
-          }
-        }
+        const { subjectKey, topicKey } = resolveCanonicalRefs(curriculumProvider, t);
 
         const task: PlannerTaskDto = {
           id: taskId,
           programDayId: dayId,
           userId,
-          subjectId,
-          topicId,
+          subjectKey,
+          topicKey,
           type: t.type,
           title: t.title,
           targetQuestions: t.targetQuestions,
@@ -309,8 +302,8 @@ export class InMemoryPlannerRepository implements IPlannerRepository {
           id: newId,
           programDayId: nextDay.id,
           userId,
-          subjectId: task.subjectId,
-          topicId: task.topicId,
+          subjectKey: task.subjectKey,
+          topicKey: task.topicKey,
           type: task.type,
           title: task.title,
           targetQuestions: decision.targetQuestions,

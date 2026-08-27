@@ -15,7 +15,7 @@ import {
 import { type PlannerServiceConfig, loadConfig } from "./config.js";
 import { type IPlannerClock, IstanbulPlannerClock } from "./domain/clock.js";
 import type {
-  IPlannerContentProvider,
+  IPlannerCurriculumProvider,
   IPlannerProgressProvider,
   IPlannerRepository,
   IPlannerSettingsProvider,
@@ -24,7 +24,7 @@ import { createPlannerDbClient, pingPlannerDb } from "./db/client.js";
 import { InMemoryPlannerRepository } from "./adapters/in-memory-planner-repository.js";
 import { PostgresPlannerRepository } from "./adapters/postgres-planner-repository.js";
 import {
-  CanonicalPlannerContentProvider,
+  CanonicalPlannerCurriculumProvider,
   HttpPlannerProgressProvider,
   HttpPlannerSettingsProvider,
   InMemoryPlannerProgressProvider,
@@ -39,7 +39,7 @@ export interface PlannerAppOptions {
   dbClient?: postgres.Sql;
   repository?: IPlannerRepository;
   clock?: IPlannerClock;
-  contentProvider?: IPlannerContentProvider;
+  curriculumProvider?: IPlannerCurriculumProvider;
   settingsProvider?: IPlannerSettingsProvider;
   progressProvider?: IPlannerProgressProvider;
 }
@@ -51,7 +51,7 @@ export interface PlannerAppInstance {
   clock: IPlannerClock;
   settingsProvider: IPlannerSettingsProvider;
   progressProvider: IPlannerProgressProvider;
-  contentProvider: IPlannerContentProvider;
+  curriculumProvider: IPlannerCurriculumProvider;
   dbClient?: postgres.Sql;
   close: () => Promise<void>;
 }
@@ -63,7 +63,7 @@ export function createPlannerApp(options?: PlannerAppOptions | Partial<PlannerSe
   let customDbClient: postgres.Sql | undefined;
   let customRepo: IPlannerRepository | undefined;
   let customClock: IPlannerClock | undefined;
-  let customContentProvider: IPlannerContentProvider | undefined;
+  let customCurriculumProvider: IPlannerCurriculumProvider | undefined;
   let customSettingsProvider: IPlannerSettingsProvider | undefined;
   let customProgressProvider: IPlannerProgressProvider | undefined;
 
@@ -75,7 +75,7 @@ export function createPlannerApp(options?: PlannerAppOptions | Partial<PlannerSe
       "dbClient" in options ||
       "repository" in options ||
       "clock" in options ||
-      "contentProvider" in options ||
+      "curriculumProvider" in options ||
       "settingsProvider" in options ||
       "progressProvider" in options
     ) {
@@ -86,7 +86,7 @@ export function createPlannerApp(options?: PlannerAppOptions | Partial<PlannerSe
       customDbClient = opts.dbClient;
       customRepo = opts.repository;
       customClock = opts.clock;
-      customContentProvider = opts.contentProvider;
+      customCurriculumProvider = opts.curriculumProvider;
       customSettingsProvider = opts.settingsProvider;
       customProgressProvider = opts.progressProvider;
     } else {
@@ -119,7 +119,7 @@ export function createPlannerApp(options?: PlannerAppOptions | Partial<PlannerSe
   }
 
   const clock = customClock ?? new IstanbulPlannerClock();
-  const contentProvider = customContentProvider ?? new CanonicalPlannerContentProvider();
+  const curriculumProvider = customCurriculumProvider ?? new CanonicalPlannerCurriculumProvider();
 
   // Production runtime wires real HTTP providers; test mode defaults to in-memory if not injected
   const settingsProvider =
@@ -153,7 +153,7 @@ export function createPlannerApp(options?: PlannerAppOptions | Partial<PlannerSe
     config,
     repository,
     clock,
-    contentProvider,
+    curriculumProvider,
     settingsProvider,
     progressProvider,
     startTime,
@@ -169,7 +169,7 @@ export function createPlannerApp(options?: PlannerAppOptions | Partial<PlannerSe
     clock,
     settingsProvider,
     progressProvider,
-    contentProvider,
+    curriculumProvider,
     dbClient,
     close: async () => {
       await server.close();

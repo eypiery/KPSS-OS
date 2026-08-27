@@ -1,11 +1,14 @@
 /**
- * @fileoverview PLANNER-DB-A — Real persistence proofs for the isolated Study Planner database.
+ * @fileoverview PLANNER-DB-A + PLANNER-DB-UNBLOCK-A — real persistence proofs for
+ * the isolated Study Planner database.
  *
  * Verifies: migration from an empty database, 82-day / 399-task atomic provisioning,
- * transaction rollback, concurrency + idempotency, duplicate prevention, carryover
- * (persistence, idempotency, max-carry ceiling), rest days, day sealing, Europe/Istanbul
- * date authority, repository/connection restart persistence, cross-user isolation (IDOR),
- * composite-ownership foreign key rejection, and structural table/FK isolation.
+ * canonical curriculum-key persistence (never UUIDs), fail-closed resolution +
+ * rollback, transaction rollback, concurrency + idempotency, duplicate prevention,
+ * carryover (persistence, idempotency, max-carry ceiling), rest days, day sealing,
+ * Europe/Istanbul date authority, repository/connection restart persistence,
+ * cross-user isolation (IDOR), composite-ownership foreign key rejection, and
+ * structural table/FK isolation.
  *
  * Runs against a live external PostgreSQL 16 when TEST_PLANNER_DATABASE_URL is set,
  * otherwise against an embedded PostgreSQL 16 engine (PGlite).
@@ -13,19 +16,25 @@
 
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import postgres from "postgres";
+import {
+  CANONICAL_SUBJECT_KEYS,
+  hasTopic as curriculumHasTopic,
+} from "@kpss/curriculum";
 import type { TestPostgresInstance } from "./test-pg-helper.js";
 import { createTestPlannerDatabase } from "./test-pg-helper.js";
 import { PostgresPlannerRepository } from "../adapters/postgres-planner-repository.js";
 import {
-  CanonicalPlannerContentProvider,
+  CanonicalPlannerCurriculumProvider,
   InMemoryPlannerProgressProvider,
 } from "../adapters/providers.js";
 import { pingPlannerDb } from "../db/client.js";
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 describe("PLANNER-DB-A: Study Planner DB PostgreSQL Persistence Proofs", () => {
   let dbInstance: TestPostgresInstance;
   let repo: PostgresPlannerRepository;
-  const contentProvider = new CanonicalPlannerContentProvider();
+  const curriculumProvider = new CanonicalPlannerCurriculumProvider();
   const progressProvider = new InMemoryPlannerProgressProvider();
 
   const USER_A = "11111111-1111-4000-8000-000000000001";
@@ -87,8 +96,21 @@ describe("PLANNER-DB-A: Study Planner DB PostgreSQL Persistence Proofs", () => {
     }
   });
 
-  it("3. Initial provisioning atomically creates exactly 82 days and 399 tasks", async () => {
-    const res = await repo.ensureProvisioned(USER_A, "2026-07-15", contentProvider);
+  it("3. tasks curriculum columns are TEXT keys, not UUIDs", async () => {
+    const cols = await dbInstance.sql<{ column_name: string; data_type: string }[]>`
+      SELECT column_name, data_type FROM information_schema.columns
+      WHERE table_schema = 'public' AND table_name = 'tasks'
+        AND column_name IN ('subject_key', 'topic_key', 'subject_id', 'topic_id')
+    `;
+    const byName = new Map(cols.map((c) => [c.column_name, c.data_type]));
+    expect(byName.get("subject_key")).toBe("text");
+    expect(byName.get("topic_key")).toBe("text");
+    expect(byName.has("subject_id")).toBe(false);
+    expect(byName.has("topic_id")).toBe(false);
+  });
+
+  it("4. Initial provisioning atomically creates exactly 82 days and 399 tasks", async () => {
+    const res = await repo.ensureProvisioned(USER_A, "2026-07-15", curriculumProvider);
 
     expect(res.status).toBe("provisioned");
     expect(res.daysCreated).toBe(82);
@@ -114,14 +136,39 @@ describe("PLANNER-DB-A: Study Planner DB PostgreSQL Persistence Proofs", () => {
     expect(maxDate).toBe("2026-10-04");
   });
 
-  it("4. Concurrency + idempotency: repeated & parallel ensureProvisioned never duplicates", async () => {
-    const sequential = await repo.ensureProvisioned(USER_A, "2026-07-15", contentProvider);
+  it("5. Every persisted subject_key / (subject_key, topic_key) is canonical — zero UUID-derived identity", async () => {
+    const tasks = await dbInstance.sql<{ subject_key: string | null; topic_key: string | null }[]>`
+      SELECT subject_key, topic_key FROM tasks WHERE user_id = ${USER_A}::uuid
+    `;
+
+    let withSubject = 0;
+    let withTopic = 0;
+    for (const t of tasks) {
+      if (t.subject_key !== null) {
+        withSubject++;
+        expect(UUID_RE.test(t.subject_key)).toBe(false);
+        expect([...CANONICAL_SUBJECT_KEYS]).toContain(t.subject_key);
+      }
+      if (t.topic_key !== null) {
+        withTopic++;
+        expect(UUID_RE.test(t.topic_key)).toBe(false);
+        expect(t.subject_key).not.toBeNull();
+        expect(curriculumHasTopic(t.subject_key as string, t.topic_key)).toBe(true);
+      }
+    }
+
+    expect(withSubject).toBe(276);
+    expect(withTopic).toBe(276);
+  });
+
+  it("6. Concurrency + idempotency: repeated & parallel ensureProvisioned never duplicates", async () => {
+    const sequential = await repo.ensureProvisioned(USER_A, "2026-07-15", curriculumProvider);
     expect(sequential.status).toBe("already_provisioned");
 
     const results = await Promise.all([
-      repo.ensureProvisioned(USER_A, "2026-07-15", contentProvider),
-      repo.ensureProvisioned(USER_A, "2026-07-15", contentProvider),
-      repo.ensureProvisioned(USER_A, "2026-07-15", contentProvider),
+      repo.ensureProvisioned(USER_A, "2026-07-15", curriculumProvider),
+      repo.ensureProvisioned(USER_A, "2026-07-15", curriculumProvider),
+      repo.ensureProvisioned(USER_A, "2026-07-15", curriculumProvider),
     ]);
     for (const r of results) {
       expect(r.status).toBe("already_provisioned");
@@ -137,12 +184,12 @@ describe("PLANNER-DB-A: Study Planner DB PostgreSQL Persistence Proofs", () => {
     expect(Number(taskCount)).toBe(399);
   });
 
-  it("5. Fresh-account concurrent provisioning: exactly one winner, no duplicate rows", async () => {
+  it("7. Fresh-account concurrent provisioning: exactly one winner, no duplicate rows", async () => {
     const FRESH = "44444444-4444-4000-8000-000000000044";
     const results = await Promise.all([
-      repo.ensureProvisioned(FRESH, "2026-07-15", contentProvider),
-      repo.ensureProvisioned(FRESH, "2026-07-15", contentProvider),
-      repo.ensureProvisioned(FRESH, "2026-07-15", contentProvider),
+      repo.ensureProvisioned(FRESH, "2026-07-15", curriculumProvider),
+      repo.ensureProvisioned(FRESH, "2026-07-15", curriculumProvider),
+      repo.ensureProvisioned(FRESH, "2026-07-15", curriculumProvider),
     ]);
 
     const provisioned = results.filter((r) => r.status === "provisioned").length;
@@ -160,17 +207,38 @@ describe("PLANNER-DB-A: Study Planner DB PostgreSQL Persistence Proofs", () => {
     expect(Number(taskCount)).toBe(399);
   });
 
-  it("6. Provisioning transaction rollback: a mid-flight failure leaves zero rows", async () => {
+  it("8. Fail-closed: an unresolvable required curriculum reference rolls the whole program back", async () => {
+    const UNRESOLVED_USER = "55555555-5555-4000-8000-000000000055";
+    const brokenCurriculum = {
+      resolveSubjectKey: () => null,
+      hasTopic: () => false,
+    };
+
+    await expect(
+      repo.ensureProvisioned(UNRESOLVED_USER, "2026-07-15", brokenCurriculum),
+    ).rejects.toThrow(/Kanonik müfredat çözümlenemedi/);
+
+    const [{ count: dayCount }] = await dbInstance.sql<{ count: string }[]>`
+      SELECT count(*)::text as count FROM program_days WHERE user_id = ${UNRESOLVED_USER}::uuid
+    `;
+    const [{ count: taskCount }] = await dbInstance.sql<{ count: string }[]>`
+      SELECT count(*)::text as count FROM tasks WHERE user_id = ${UNRESOLVED_USER}::uuid
+    `;
+    expect(Number(dayCount)).toBe(0);
+    expect(Number(taskCount)).toBe(0);
+  });
+
+  it("9. Provisioning transaction rollback: a mid-flight failure leaves zero rows", async () => {
     const FAILING_USER = "33333333-3333-4000-8000-000000000003";
-    const failingContentProvider = {
-      resolveSubjectId: async () => "0000ffff-0000-4000-8000-00000000ffff",
-      resolveTopicId: async () => {
+    const failingCurriculum = {
+      resolveSubjectKey: () => "matematik",
+      hasTopic: () => {
         throw new Error("Simulated transient failure during topic resolution");
       },
     };
 
     await expect(
-      repo.ensureProvisioned(FAILING_USER, "2026-07-15", failingContentProvider),
+      repo.ensureProvisioned(FAILING_USER, "2026-07-15", failingCurriculum),
     ).rejects.toThrow("Simulated transient failure");
 
     const [{ count: dayCount }] = await dbInstance.sql<{ count: string }[]>`
@@ -183,7 +251,17 @@ describe("PLANNER-DB-A: Study Planner DB PostgreSQL Persistence Proofs", () => {
     expect(Number(taskCount)).toBe(0);
   });
 
-  it("7. Program overview + program day persist and read back identically", async () => {
+  it("10. Database-level CHECK rejects a non-canonical subject_key", async () => {
+    const day1A = await repo.getProgramDay(USER_A, 1);
+    await expect(
+      dbInstance.sql`
+        INSERT INTO tasks (user_id, program_day_id, subject_key, type, title, status, sort_order)
+        VALUES (${USER_A}::uuid, ${day1A!.id}::uuid, 'not-a-subject', 'konu_calisma', 'bad', 'bekliyor', 900)
+      `,
+    ).rejects.toThrow();
+  });
+
+  it("11. Program overview + program day persist and read back identically", async () => {
     const overview = await repo.getProgramOverview(USER_A);
     expect(overview.totalDays).toBe(82);
     expect(overview.days.length).toBe(82);
@@ -197,20 +275,15 @@ describe("PLANNER-DB-A: Study Planner DB PostgreSQL Persistence Proofs", () => {
     expect(day1!.tasks.length).toBeGreaterThan(0);
     expect(day1!.tasks.every((t) => t.status === "bekliyor")).toBe(true);
 
+    const withCurriculum = day1!.tasks.find((t) => t.subjectKey !== null);
+    expect(withCurriculum).toBeDefined();
+    expect([...CANONICAL_SUBJECT_KEYS]).toContain(withCurriculum!.subjectKey);
+
     const dayByDate = await repo.getProgramDayByDate(USER_A, "2026-07-15");
     expect(dayByDate!.id).toBe(day1!.id);
   });
 
-  it("8. Content references persist as real UUIDs on tasks", async () => {
-    const day1 = await repo.getProgramDay(USER_A, 1);
-    const withSubject = day1!.tasks.find((t) => t.subjectId !== null);
-    expect(withSubject).toBeDefined();
-    expect(withSubject!.subjectId).toMatch(
-      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
-    );
-  });
-
-  it("9. Task status update persists in PostgreSQL", async () => {
+  it("12. Task status update persists in PostgreSQL", async () => {
     const day1 = await repo.getProgramDay(USER_A, 1);
     const task = day1!.tasks[0];
 
@@ -222,7 +295,7 @@ describe("PLANNER-DB-A: Study Planner DB PostgreSQL Persistence Proofs", () => {
     expect(reloaded!.tasks.find((t) => t.id === task.id)!.status).toBe("tamamlandi");
   });
 
-  it("10. Rest day declaration persists and moves pending tasks to the next day", async () => {
+  it("13. Rest day declaration persists and moves pending tasks to the next day", async () => {
     const day2 = await repo.getProgramDay(USER_A, 2);
     expect(day2!.isRestDay).toBe(false);
     const pendingBefore = day2!.tasks.filter((t) => t.status === "bekliyor").length;
@@ -237,12 +310,17 @@ describe("PLANNER-DB-A: Study Planner DB PostgreSQL Persistence Proofs", () => {
     const day3 = await repo.getProgramDay(USER_A, 3);
     const carried = day3!.tasks.filter((t) => t.carriedFromTaskId !== null);
     expect(carried.length).toBe(pendingBefore);
+    // Carried tasks keep their canonical curriculum keys.
+    for (const c of carried) {
+      if (c.subjectKey !== null) {
+        expect([...CANONICAL_SUBJECT_KEYS]).toContain(c.subjectKey);
+      }
+    }
 
-    // Repeated rest-day declaration is rejected.
     await expect(repo.declareRestDay(USER_A, day2!.id)).rejects.toThrow();
   });
 
-  it("11. Carryover persists pending tasks to the next day and increments carryCount", async () => {
+  it("14. Carryover persists pending tasks to the next day and increments carryCount", async () => {
     const day4 = await repo.getProgramDay(USER_A, 4);
     const pendingCount = day4!.tasks.filter((t) => t.status === "bekliyor").length;
     expect(pendingCount).toBeGreaterThan(0);
@@ -259,7 +337,7 @@ describe("PLANNER-DB-A: Study Planner DB PostgreSQL Persistence Proofs", () => {
     expect(day4After!.tasks.every((t) => t.status !== "bekliyor")).toBe(true);
   });
 
-  it("12. Carryover is idempotent: re-running for the same closing date adds nothing", async () => {
+  it("15. Carryover is idempotent: re-running for the same closing date adds nothing", async () => {
     const day5 = await repo.getProgramDay(USER_A, 5);
     const day6Before = await repo.getProgramDay(USER_A, 6);
     const carriedBefore = day6Before!.tasks.filter((t) => t.carriedFromTaskId !== null).length;
@@ -273,7 +351,7 @@ describe("PLANNER-DB-A: Study Planner DB PostgreSQL Persistence Proofs", () => {
     expect(carriedAfter).toBe(carriedBefore + first);
   });
 
-  it("13. Max-carry ceiling: a task carried twice (carryCount=2) is blocked from a third carryover", async () => {
+  it("16. Max-carry ceiling: a task carried twice (carryCount=2) is blocked from a third carryover", async () => {
     const day20 = await repo.getProgramDay(USER_A, 20);
     const seed = day20!.tasks.find((t) => t.status === "bekliyor");
     expect(seed).toBeDefined();
@@ -304,7 +382,7 @@ describe("PLANNER-DB-A: Study Planner DB PostgreSQL Persistence Proofs", () => {
     `).rejects.toThrow();
   });
 
-  it("14. Day sealing persists closedAt exactly once", async () => {
+  it("17. Day sealing persists closedAt exactly once", async () => {
     const day4 = await repo.getProgramDay(USER_A, 4);
     expect(day4!.closedAt).toBeNull();
 
@@ -313,11 +391,10 @@ describe("PLANNER-DB-A: Study Planner DB PostgreSQL Persistence Proofs", () => {
     const day4After = await repo.getProgramDay(USER_A, 4);
     expect(day4After!.closedAt).not.toBeNull();
 
-    // Re-sealing an already sealed day is a no-op.
     expect(await repo.sealDay(USER_A, day4!.date)).toBe(false);
   });
 
-  it("15. Repository recreation + fresh connection see identical committed data", async () => {
+  it("18. Repository recreation + fresh connection see identical committed data", async () => {
     const recreatedRepo = new PostgresPlannerRepository(dbInstance.sql);
     const overview = await recreatedRepo.getProgramOverview(USER_A);
     expect(overview.totalDays).toBe(82);
@@ -338,7 +415,7 @@ describe("PLANNER-DB-A: Study Planner DB PostgreSQL Persistence Proofs", () => {
     }
   });
 
-  it("16. Cross-user isolation: User B cannot read or mutate User A's program", async () => {
+  it("19. Cross-user isolation: User B cannot read or mutate User A's program", async () => {
     const overviewB = await repo.getProgramOverview(USER_B);
     expect(overviewB.totalDays).toBe(0);
 
@@ -357,7 +434,7 @@ describe("PLANNER-DB-A: Study Planner DB PostgreSQL Persistence Proofs", () => {
     expect(await repo.carryOverPendingTasks(USER_B, "2026-07-15", progressProvider)).toBe(0);
   });
 
-  it("17. Composite ownership FK rejects a User B task attached to User A's program day", async () => {
+  it("20. Composite ownership FK rejects a User B task attached to User A's program day", async () => {
     const day1A = await repo.getProgramDay(USER_A, 1);
     expect(day1A).not.toBeNull();
 
@@ -369,7 +446,7 @@ describe("PLANNER-DB-A: Study Planner DB PostgreSQL Persistence Proofs", () => {
     ).rejects.toThrow();
   });
 
-  it("18. Europe/Istanbul date authority: 00:30 TRT resolves to the next calendar day", () => {
+  it("21. Europe/Istanbul date authority: 00:30 TRT resolves to the next calendar day", () => {
     const formatter = new Intl.DateTimeFormat("en-CA", {
       timeZone: "Europe/Istanbul",
       year: "numeric",
@@ -382,7 +459,7 @@ describe("PLANNER-DB-A: Study Planner DB PostgreSQL Persistence Proofs", () => {
     expect(formatter.format(new Date("2026-01-31T21:30:00.000Z"))).toBe("2026-02-01");
   });
 
-  it("19. Health readiness reflects real DB connectivity (up = ok, down = not ready)", async () => {
+  it("22. Health readiness reflects real DB connectivity (up = ok, down = not ready)", async () => {
     expect(await pingPlannerDb(dbInstance.sql)).toBe(true);
 
     const deadSql = postgres("postgresql://nobody:nobody@127.0.0.1:1/nonexistent", {

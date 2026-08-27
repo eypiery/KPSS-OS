@@ -6,7 +6,7 @@ import { HttpServer } from "@kpss/service-core";
 import type { PlannerServiceConfig } from "../config.js";
 import type { IPlannerClock } from "../domain/clock.js";
 import type {
-  IPlannerContentProvider,
+  IPlannerCurriculumProvider,
   IPlannerProgressProvider,
   IPlannerRepository,
   IPlannerSettingsProvider,
@@ -20,7 +20,7 @@ export function registerRoutes(
   config: PlannerServiceConfig,
   repository: IPlannerRepository,
   clock: IPlannerClock,
-  contentProvider: IPlannerContentProvider,
+  curriculumProvider: IPlannerCurriculumProvider,
   settingsProvider: IPlannerSettingsProvider,
   progressProvider: IPlannerProgressProvider,
   startTime: number,
@@ -32,7 +32,7 @@ export function registerRoutes(
     server,
     repository,
     clock,
-    contentProvider,
+    curriculumProvider,
     settingsProvider,
     progressProvider,
   );

@@ -9,10 +9,25 @@
  * foreign keys (`auth.users`, `subjects`, `topics`) are intentionally NOT
  * reproduced: closed-set semantics are preserved via CHECK constraints, and the
  * only foreign key is the internal `tasks -> program_days` ownership edge.
+ *
+ * Curriculum identity: `tasks.subject_key` / `tasks.topic_key` are canonical
+ * curriculum string keys (@kpss/curriculum) — never database UUIDs. The
+ * `subject_key` closed-set CHECK is derived from @kpss/curriculum, never hand-listed.
  */
 
 import { pathToFileURL } from "node:url";
 import postgres from "postgres";
+import { CANONICAL_SUBJECT_KEYS } from "@kpss/curriculum";
+
+function canonicalSubjectKeyList(): string {
+  const keys = [...CANONICAL_SUBJECT_KEYS];
+  for (const key of keys) {
+    if (!/^[a-z][a-z0-9_-]*$/.test(key)) {
+      throw new Error(`runPlannerMigrations: refusing to build CHECK from unsafe subject key "${key}"`);
+    }
+  }
+  return keys.map((key) => `'${key}'`).join(", ");
+}
 
 export async function runPlannerMigrations(sql: postgres.Sql): Promise<void> {
   await sql.begin(async (tx) => {
@@ -49,14 +64,14 @@ export async function runPlannerMigrations(sql: postgres.Sql): Promise<void> {
       CREATE INDEX IF NOT EXISTS idx_program_days_user_date ON program_days (user_id, date ASC);
     `;
 
-    // 2. Tasks Table
+    // 2. Tasks Table (canonical definition for a fresh database)
     await tx`
       CREATE TABLE IF NOT EXISTS tasks (
           id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
           user_id UUID NOT NULL,
           program_day_id UUID NOT NULL,
-          subject_id UUID,
-          topic_id UUID,
+          subject_key TEXT,
+          topic_key TEXT,
           type VARCHAR(32) NOT NULL,
           title TEXT NOT NULL,
           target_questions SMALLINT,
@@ -82,6 +97,21 @@ export async function runPlannerMigrations(sql: postgres.Sql): Promise<void> {
               CHECK (status IN ('bekliyor', 'tamamlandi', 'devredildi', 'iptal'))
       );
     `;
+
+    // Transition PLANNER-DB-A's UUID curriculum columns (subject_id / topic_id) to
+    // canonical string keys. Additive + idempotent; no rows exist before
+    // PLANNER-CUTOVER-A so the column swap is a no-op on data.
+    await tx`ALTER TABLE tasks DROP COLUMN IF EXISTS subject_id`;
+    await tx`ALTER TABLE tasks DROP COLUMN IF EXISTS topic_id`;
+    await tx`ALTER TABLE tasks ADD COLUMN IF NOT EXISTS subject_key TEXT`;
+    await tx`ALTER TABLE tasks ADD COLUMN IF NOT EXISTS topic_key TEXT`;
+
+    // subject_key closed set — projected from @kpss/curriculum, never hand-maintained.
+    await tx.unsafe(`ALTER TABLE tasks DROP CONSTRAINT IF EXISTS tasks_subject_key_check`);
+    await tx.unsafe(
+      `ALTER TABLE tasks ADD CONSTRAINT tasks_subject_key_check ` +
+        `CHECK (subject_key IS NULL OR subject_key IN (${canonicalSubjectKeyList()}))`,
+    );
 
     await tx`
       CREATE UNIQUE INDEX IF NOT EXISTS tasks_carry_uniqueness

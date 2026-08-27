@@ -14,7 +14,9 @@
       "@kpss/service-core": ["../../packages/service-core/src/index.ts"],
       "@kpss/service-core/*": ["../../packages/service-core/src/*"],
       "@kpss/planner-program": ["../../packages/planner-program/src/index.ts"],
-      "@kpss/planner-program/*": ["../../packages/planner-program/src/*"]
+      "@kpss/planner-program/*": ["../../packages/planner-program/src/*"],
+      "@kpss/curriculum": ["../../packages/curriculum/src/index.ts"],
+      "@kpss/curriculum/*": ["../../packages/curriculum/src/*"]
     }
   },
   "include": ["src/**/*"],
