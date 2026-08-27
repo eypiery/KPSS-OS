@@ -1,0 +1,20 @@
+version: "3.8"
+
+services:
+  game-api:
+    build:
+      context: .
+      dockerfile: services/game-api/Dockerfile
+    container_name: kpss-game-api
+    ports:
+      - "3001:3001"
+    environment:
+      - NODE_ENV=development
+      - GAME_API_PORT=3001
+      - GAME_API_ENV=development
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:3001/health/live"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+    restart: unless-stopped

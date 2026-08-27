@@ -1,0 +1,103 @@
+import { describe, it, expect } from "vitest";
+import fs from "node:fs";
+import path from "node:path";
+
+function getAllTsFiles(dirPath: string, arrayOfFiles: string[] = []): string[] {
+  if (!fs.existsSync(dirPath)) return arrayOfFiles;
+
+  const files = fs.readdirSync(dirPath);
+
+  for (const file of files) {
+    const fullPath = path.join(dirPath, file);
+    if (fs.statSync(fullPath).isDirectory()) {
+      if (file !== "node_modules" && file !== "dist" && file !== ".next" && file !== "__tests__") {
+        getAllTsFiles(fullPath, arrayOfFiles);
+      }
+    } else if (file.endsWith(".ts") || file.endsWith(".tsx")) {
+      arrayOfFiles.push(fullPath);
+    }
+  }
+
+  return arrayOfFiles;
+}
+
+describe("Architecture Boundaries & Anti-Corruption Layer Guards", () => {
+  const rootDir = path.resolve(__dirname, "../..");
+
+  it("Game API service MUST NOT import Core DB clients, Drizzle schemas, or Server Actions", () => {
+    const gameApiSrc = path.join(rootDir, "services/game-api/src");
+    const gameFiles = getAllTsFiles(gameApiSrc);
+
+    expect(gameFiles.length).toBeGreaterThan(0);
+
+    const illegalPatterns = [
+      /from\s+["']@\/db\//,
+      /from\s+["']\.\.\/\.\.\/\.\.\/src\/db\//,
+      /from\s+["']@\/actions\//,
+      /from\s+["']\.\.\/\.\.\/\.\.\/src\/actions\//,
+      /from\s+["']@\/domain\/social\//,
+      /from\s+["']drizzle-orm/,
+    ];
+
+    for (const filePath of gameFiles) {
+      const content = fs.readFileSync(filePath, "utf-8");
+      for (const pattern of illegalPatterns) {
+        const matches = content.match(pattern);
+        expect(
+          matches,
+          `File ${path.relative(rootDir, filePath)} contains illegal import matching ${pattern}`
+        ).toBeNull();
+      }
+    }
+  });
+
+  it("Shared Contracts package MUST NOT import service implementations or app source", () => {
+    const contractsSrc = path.join(rootDir, "packages/contracts/src");
+    const contractFiles = getAllTsFiles(contractsSrc);
+
+    expect(contractFiles.length).toBeGreaterThan(0);
+
+    const illegalPatterns = [
+      /from\s+["']@\//,
+      /from\s+["']\.\.\/\.\.\/\.\.\/src\//,
+      /from\s+["']@kpss\/service-core/,
+      /from\s+["']@kpss\/game-api/,
+    ];
+
+    for (const filePath of contractFiles) {
+      const content = fs.readFileSync(filePath, "utf-8");
+      for (const pattern of illegalPatterns) {
+        const matches = content.match(pattern);
+        expect(
+          matches,
+          `Contract file ${path.relative(rootDir, filePath)} contains illegal import matching ${pattern}`
+        ).toBeNull();
+      }
+    }
+  });
+
+  it("Shared Service Core package MUST NOT import Next.js server actions or app source", () => {
+    const serviceCoreSrc = path.join(rootDir, "packages/service-core/src");
+    const serviceCoreFiles = getAllTsFiles(serviceCoreSrc);
+
+    expect(serviceCoreFiles.length).toBeGreaterThan(0);
+
+    const illegalPatterns = [
+      /from\s+["']@\//,
+      /from\s+["']\.\.\/\.\.\/\.\.\/src\//,
+      /from\s+["']@kpss\/game-api/,
+      /from\s+["']next\/navigation/,
+    ];
+
+    for (const filePath of serviceCoreFiles) {
+      const content = fs.readFileSync(filePath, "utf-8");
+      for (const pattern of illegalPatterns) {
+        const matches = content.match(pattern);
+        expect(
+          matches,
+          `Service-core file ${path.relative(rootDir, filePath)} contains illegal import matching ${pattern}`
+        ).toBeNull();
+      }
+    }
+  });
+});

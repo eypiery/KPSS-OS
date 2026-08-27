@@ -4,16 +4,26 @@ import tsconfigPaths from "vite-tsconfig-paths";
 
 export default defineConfig({
   plugins: [tsconfigPaths()],
+  // `tsconfig.json` → `jsx: "preserve"` (Next.js derleyicisi kendi dönüşümünü
+  // yapar). Vite bu ayarı gördüğünde `.tsx` dosyalarını ham JSX olarak
+  // bırakır ve Node'da parse hatası verir. TEST bağlamında (ve yalnızca
+  // burada) otomatik JSX dönüşümünü açıyoruz — böylece `.tsx` içeren modül
+  // grafiklerine dokunan saf mantık testleri (ör. oyun içerik sadakati
+  // testi, ders içeriğini `content/*.ts` → `diagrams/*.tsx` üzerinden
+  // yükler) çalışabilir. Uygulama derlemesi bundan ETKİLENMEZ.
+  oxc: { jsx: { runtime: "automatic" } },
   resolve: {
     alias: {
       // `server-only`, Next.js build bağlamı dışında (Vitest/Node) kasıtlı
       // hata fırlatır; test ortamında no-op shim'e yönlendiriyoruz.
       "server-only": path.resolve(__dirname, "src/test/server-only-mock.ts"),
+      "@kpss/contracts": path.resolve(__dirname, "packages/contracts/src/index.ts"),
+      "@kpss/service-core": path.resolve(__dirname, "packages/service-core/src/index.ts"),
     },
   },
   test: {
     environment: "node",
-    include: ["src/**/*.test.ts"],
+    include: ["src/**/*.test.ts", "packages/**/*.test.ts", "services/**/*.test.ts"],
     // Red Team C-07 — entegrasyon testleri (`*.integration.test.ts`) ayrı
     // bir config'e taşındı (`vitest.integration.config.ts`) ve YALNIZCA
     // merkezi TEST-ortam guard'ı geçtikten sonra çalışır. Bu, varsayılan
