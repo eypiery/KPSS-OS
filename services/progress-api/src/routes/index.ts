@@ -11,6 +11,7 @@ import { registerProgressRoutes } from "./progress.js";
 import { registerWrongAnswerRoutes } from "./wrong-answers.js";
 import { registerReviewRoutes } from "./reviews.js";
 import { registerStudySessionRoutes } from "./study-sessions.js";
+import { registerInternalProgressRoutes } from "./internal.js";
 
 export function registerRoutes(
   server: HttpServer,
@@ -25,4 +26,5 @@ export function registerRoutes(
   registerWrongAnswerRoutes(server, repositories.wrongAnswers);
   registerReviewRoutes(server, repositories.sr);
   registerStudySessionRoutes(server, repositories.studySessions);
+  registerInternalProgressRoutes(server, repositories.studySessions, config.serviceSecret);
 }

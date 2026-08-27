@@ -35,5 +35,6 @@ export function registerRoutes(
     curriculumProvider,
     settingsProvider,
     progressProvider,
+    config.serviceSecret,
   );
 }

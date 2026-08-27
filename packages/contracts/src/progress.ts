@@ -256,8 +256,31 @@ export interface BatchTaskQuestionCountRequest {
   taskIds: string[];
 }
 
+/**
+ * Internal (service-authenticated) variant of the batch task-question-count read.
+ * The caller is a trusted service (e.g. the nightly planner-closing flow) with no
+ * user JWT, so it supplies an explicit userId. Guarded by `x-service-auth`.
+ */
+export interface InternalBatchTaskQuestionCountRequest {
+  userId: string;
+  taskIds: string[];
+}
+
 export interface BatchTaskQuestionCountResponse {
   counts: Record<string, number>;
+}
+
+/**
+ * Per-day study-session activity through a target date. Progress-owned raw input
+ * for the (temporary, Core-persisted) daily_metrics streak sub-formula.
+ */
+export interface StudyDailyActivityDto {
+  date: string;
+  totalQuestions: number;
+}
+
+export interface StudyDailyActivityResponse {
+  activity: StudyDailyActivityDto[];
 }
 
 // ============================================================================

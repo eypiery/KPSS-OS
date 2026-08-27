@@ -530,6 +530,20 @@ export class PostgresProgressRepository
     return result;
   }
 
+  async getDailyActivity(
+    userId: string,
+    throughDate: string,
+  ): Promise<{ date: string; totalQuestions: number }[]> {
+    const rows = await this.sql<{ date: string; total: string }[]>`
+      SELECT date::text as date, COALESCE(SUM(question_count), 0)::text as total
+      FROM study_sessions
+      WHERE user_id = ${userId}::uuid AND date <= ${throughDate}::date
+      GROUP BY date
+      ORDER BY date ASC
+    `;
+    return rows.map((r) => ({ date: r.date, totalQuestions: Number(r.total) }));
+  }
+
   async createStudySession(
     userId: string,
     input: CreateStudySessionRequest,

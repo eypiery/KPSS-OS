@@ -1,20 +1,34 @@
 /**
  * @fileoverview Planner REST Routes (/v1/planner).
- * Physical Isolation: Identity derived strictly from verified JWT sub.
+ * Physical Isolation: user routes derive identity strictly from the verified JWT sub.
+ * Internal routes (system/cron) authenticate with `x-service-auth` and may pass an explicit userId.
  */
 
 import {
   createBadRequestError,
+  createForbiddenError,
   createNotFoundError,
   type EnsureProgramProvisionedRequest,
   type EnsureProgramProvisionedResponse,
+  type PlannerAppendTaskRequest,
+  type PlannerDayMetricsInputDto,
+  type PlannerDayStatesResponse,
   type PlannerProgramDayDto,
+  type PlannerProgramExportDto,
+  type PlannerProgramImportResponse,
   type PlannerProgramOverviewDto,
+  type PlannerReconcileTasksRequest,
+  type PlannerReconcileTasksResponse,
   type PlannerTaskDto,
   type PlannerTodayDto,
   type SetTaskStatusRequest,
 } from "@kpss/contracts";
-import { HttpServer, RequestContext, requireAuthenticatedUser } from "@kpss/service-core";
+import {
+  HttpServer,
+  RequestContext,
+  hasValidServiceAuth,
+  requireAuthenticatedUser,
+} from "@kpss/service-core";
 import type { IPlannerClock } from "../domain/clock.js";
 import type {
   IPlannerCurriculumProvider,
@@ -23,6 +37,9 @@ import type {
   IPlannerSettingsProvider,
 } from "../domain/types.js";
 
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const UUID_RE = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+
 export function registerPlannerRoutes(
   server: HttpServer,
   repository: IPlannerRepository,
@@ -30,7 +47,29 @@ export function registerPlannerRoutes(
   curriculumProvider: IPlannerCurriculumProvider,
   settingsProvider: IPlannerSettingsProvider,
   progressProvider: IPlannerProgressProvider,
+  serviceSecret?: string,
 ): void {
+  /**
+   * Resolve the acting user: the verified JWT sub for user calls, or — for a
+   * request presenting a valid internal service secret — an explicit userId.
+   * Never trusts an explicit userId without service authentication.
+   */
+  function resolveActor(
+    ctx: RequestContext,
+    explicitUserId?: unknown,
+  ): { userId: string; authToken?: string } {
+    if (hasValidServiceAuth(ctx, serviceSecret)) {
+      if (typeof explicitUserId !== "string" || !UUID_RE.test(explicitUserId)) {
+        throw createBadRequestError("Internal çağrı için geçerli userId zorunludur.");
+      }
+      return { userId: explicitUserId };
+    }
+    const { userId } = requireAuthenticatedUser(ctx);
+    const authHeader = ctx.req.headers.authorization;
+    const authToken = authHeader ? authHeader.replace(/^Bearer\s+/i, "") : undefined;
+    return { userId, authToken };
+  }
+
   // 1. Program Overview
   server.get("/v1/planner/program", async (ctx: RequestContext): Promise<PlannerProgramOverviewDto> => {
     const { userId } = requireAuthenticatedUser(ctx);
@@ -55,8 +94,7 @@ export function registerPlannerRoutes(
   // 3. Today Focus
   server.get("/v1/planner/today", async (ctx: RequestContext): Promise<PlannerTodayDto> => {
     const { userId } = requireAuthenticatedUser(ctx);
-    const todayStr = clock.getToday();
-    return repository.getToday(userId, todayStr);
+    return repository.getToday(userId, clock.getToday());
   });
 
   // 4. Set Task Status
@@ -117,7 +155,6 @@ export function registerPlannerRoutes(
       const body = ctx.body as Partial<EnsureProgramProvisionedRequest> | undefined;
       const provisioningDate = body?.provisioningDate || clock.getToday();
 
-      // Ensure default settings via Settings Seam
       const authHeader = ctx.req.headers.authorization;
       if (authHeader) {
         const token = authHeader.replace(/^Bearer\s+/i, "");
@@ -128,41 +165,140 @@ export function registerPlannerRoutes(
     },
   );
 
-  // 7. Internal Carryover
+  // 7. Reconcile tasks after a Progress study-session mutation
+  server.post(
+    "/v1/planner/tasks/reconcile",
+    async (ctx: RequestContext): Promise<PlannerReconcileTasksResponse> => {
+      const body = ctx.body as (Partial<PlannerReconcileTasksRequest> & { userId?: string }) | undefined;
+      const { userId, authToken } = resolveActor(ctx, body?.userId);
+
+      if (!Array.isArray(body?.taskIds)) {
+        throw createBadRequestError("taskIds dizisi zorunludur.");
+      }
+      return repository.reconcileTasks(userId, body!.taskIds, progressProvider, authToken);
+    },
+  );
+
+  // 8. Planner-owned raw inputs for the daily_metrics resnapshot formula
+  server.get(
+    "/v1/planner/days/:date/metrics-input",
+    async (ctx: RequestContext): Promise<PlannerDayMetricsInputDto> => {
+      const date = ctx.params?.date;
+      if (!date || !DATE_RE.test(date)) {
+        throw createBadRequestError("Geçersiz tarih.");
+      }
+      const { userId } = resolveActor(ctx, ctx.query?.userId);
+      return repository.getDayMetricsInput(userId, date);
+    },
+  );
+
+  // 9. Planner-owned per-day state history for the streak sub-formula
+  server.get(
+    "/v1/planner/program/day-states",
+    async (ctx: RequestContext): Promise<PlannerDayStatesResponse> => {
+      const through = ctx.query?.through;
+      if (!through || !DATE_RE.test(through)) {
+        throw createBadRequestError("through parametresi (YYYY-MM-DD) zorunludur.");
+      }
+      const { userId } = resolveActor(ctx, ctx.query?.userId);
+      const states = await repository.getDayStates(userId, through);
+      return { states };
+    },
+  );
+
+  // 10. Append a Planner-owned task (e.g. exam-analysis task)
+  server.post("/v1/planner/tasks/append", async (ctx: RequestContext): Promise<PlannerTaskDto> => {
+    const body = ctx.body as (Partial<PlannerAppendTaskRequest> & { userId?: string }) | undefined;
+    const { userId } = resolveActor(ctx, body?.userId);
+
+    if (!body?.type || !body?.title || typeof body.title !== "string" || body.title.trim().length === 0) {
+      throw createBadRequestError("type ve title zorunludur.");
+    }
+    if (body.date && !DATE_RE.test(body.date)) {
+      throw createBadRequestError("Geçersiz tarih.");
+    }
+
+    try {
+      return await repository.appendTask(userId, clock.getToday(), body as PlannerAppendTaskRequest);
+    } catch (err) {
+      throw createBadRequestError(err instanceof Error ? err.message : "Görev eklenemedi.");
+    }
+  });
+
+  // 11. User-scoped program export (backup)
+  server.get("/v1/planner/program/export", async (ctx: RequestContext): Promise<PlannerProgramExportDto> => {
+    const { userId } = requireAuthenticatedUser(ctx);
+    return repository.exportProgram(userId);
+  });
+
+  // 12. User-scoped program import (restore)
+  server.post(
+    "/v1/planner/program/import",
+    async (ctx: RequestContext): Promise<PlannerProgramImportResponse> => {
+      const { userId } = requireAuthenticatedUser(ctx);
+      const body = ctx.body as { days?: PlannerProgramDayDto[] } | undefined;
+      if (!Array.isArray(body?.days)) {
+        throw createBadRequestError("days dizisi zorunludur.");
+      }
+      return repository.importProgram(userId, body!.days);
+    },
+  );
+
+  // 13. Internal Carryover (user JWT OR service secret + userId)
   server.post(
     "/v1/internal/planner/closing/:date/carryover",
     async (ctx: RequestContext): Promise<{ carriedCount: number }> => {
-      const { userId } = requireAuthenticatedUser(ctx);
       const closingDate = ctx.params?.date;
-      if (!closingDate || !/^\d{4}-\d{2}-\d{2}$/.test(closingDate)) {
+      if (!closingDate || !DATE_RE.test(closingDate)) {
         throw createBadRequestError("Geçersiz kapanış tarihi.");
       }
-
-      const authHeader = ctx.req.headers.authorization;
-      const token = authHeader ? authHeader.replace(/^Bearer\s+/i, "") : undefined;
+      const body = ctx.body as { userId?: string } | undefined;
+      const { userId, authToken } = resolveActor(ctx, body?.userId ?? ctx.query?.userId);
 
       const carriedCount = await repository.carryOverPendingTasks(
         userId,
         closingDate,
         progressProvider,
-        token,
+        authToken,
       );
       return { carriedCount };
     },
   );
 
-  // 8. Internal Seal Day
+  // 14. Internal Seal Day (user JWT OR service secret + userId)
   server.post(
     "/v1/internal/planner/closing/:date/seal",
     async (ctx: RequestContext): Promise<{ sealed: boolean }> => {
-      const { userId } = requireAuthenticatedUser(ctx);
       const closingDate = ctx.params?.date;
-      if (!closingDate || !/^\d{4}-\d{2}-\d{2}$/.test(closingDate)) {
+      if (!closingDate || !DATE_RE.test(closingDate)) {
         throw createBadRequestError("Geçersiz kapanış tarihi.");
       }
+      const body = ctx.body as { userId?: string } | undefined;
+      const { userId } = resolveActor(ctx, body?.userId ?? ctx.query?.userId);
 
       const sealed = await repository.sealDay(userId, closingDate);
       return { sealed };
+    },
+  );
+
+  // 15. Internal Declare Rest Day (system flows only — requires service secret)
+  server.post(
+    "/v1/internal/planner/program-days/:id/rest",
+    async (ctx: RequestContext): Promise<{ ok: boolean }> => {
+      if (!hasValidServiceAuth(ctx, serviceSecret)) {
+        throw createForbiddenError("Internal endpoint requires service authentication.");
+      }
+      const programDayId = ctx.params?.id;
+      const body = ctx.body as { userId?: string } | undefined;
+      if (!programDayId || typeof body?.userId !== "string" || !UUID_RE.test(body.userId)) {
+        throw createBadRequestError("programDayId ve userId zorunludur.");
+      }
+      try {
+        await repository.declareRestDay(body.userId, programDayId);
+        return { ok: true };
+      } catch (err) {
+        throw createBadRequestError(err instanceof Error ? err.message : "Dinlenme günü ilan edilemedi.");
+      }
     },
   );
 }

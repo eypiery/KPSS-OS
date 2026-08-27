@@ -363,6 +363,22 @@ export class InMemoryProgressRepository
     return result;
   }
 
+  async getDailyActivity(
+    userId: string,
+    throughDate: string,
+  ): Promise<{ date: string; totalQuestions: number }[]> {
+    const byDate = new Map<string, number>();
+    for (const s of this.studySessions.values()) {
+      const date = typeof s.date === "string" ? s.date : "";
+      if (s.userId === userId && date && date <= throughDate) {
+        byDate.set(date, (byDate.get(date) ?? 0) + s.questionCount);
+      }
+    }
+    return [...byDate.entries()]
+      .sort((a, b) => a[0].localeCompare(b[0]))
+      .map(([date, totalQuestions]) => ({ date, totalQuestions }));
+  }
+
   async createStudySession(
     userId: string,
     input: CreateStudySessionRequest,

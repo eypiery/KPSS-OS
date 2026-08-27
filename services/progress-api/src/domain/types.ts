@@ -48,6 +48,8 @@ export interface IStudySessionRepository {
   listStudySessions(userId: string, options?: { limit?: number; date?: string; taskId?: string }): Promise<StudySessionDto[]>;
   getTaskQuestionCount(userId: string, taskId: string): Promise<number>;
   getBatchTaskQuestionCounts(userId: string, taskIds: string[]): Promise<Map<string, number>>;
+  /** Per-day study-session question totals through a target date (streak sub-formula input). */
+  getDailyActivity(userId: string, throughDate: string): Promise<{ date: string; totalQuestions: number }[]>;
   createStudySession(userId: string, input: CreateStudySessionRequest, now?: Date): Promise<CreateStudySessionResponse>;
   updateStudySession(userId: string, input: UpdateStudySessionRequest): Promise<StudySessionMutationImpact>;
   deleteStudySession(userId: string, id: string): Promise<StudySessionMutationImpact>;

@@ -48,57 +48,59 @@ export class HttpPlannerSettingsProvider implements IPlannerSettingsProvider {
 }
 
 export class HttpPlannerProgressProvider implements IPlannerProgressProvider {
-  constructor(private readonly progressApiBaseUrl: string) {
+  constructor(
+    private readonly progressApiBaseUrl: string,
+    /** Presented as `x-service-auth` for system/cron flows that have no user JWT. */
+    private readonly progressServiceSecret?: string,
+  ) {
     if (!progressApiBaseUrl) {
       throw new Error("HttpPlannerProgressProvider requires progressApiBaseUrl");
     }
   }
 
+  private base(): string {
+    return this.progressApiBaseUrl.replace(/\/$/, "");
+  }
+
   async getTaskQuestionCount(
-    _userId: string,
+    userId: string,
     taskId: string,
     authToken?: string,
   ): Promise<number> {
-    const url = `${this.progressApiBaseUrl.replace(/\/$/, "")}/v1/study-sessions/tasks/${encodeURIComponent(taskId)}/total-questions`;
-    const headers: Record<string, string> = {
-      [HEADER_REQUEST_ID]: `planner_fwd_${Date.now()}`,
-    };
-    if (authToken) {
-      headers.Authorization = `Bearer ${authToken}`;
-    }
-
-    const res = await fetch(url, { headers });
-    if (!res.ok) {
-      if (res.status === 404) return 0;
-      throw new Error(`Progress API getTaskQuestionCount failed [${res.status}]`);
-    }
-
-    const data = (await res.json()) as { totalQuestions?: number };
-    return Number(data?.totalQuestions ?? 0);
+    const counts = await this.getBatchTaskQuestionCounts(userId, [taskId], authToken);
+    return counts.get(taskId) ?? 0;
   }
 
   async getBatchTaskQuestionCounts(
-    _userId: string,
+    userId: string,
     taskIds: string[],
     authToken?: string,
   ): Promise<Map<string, number>> {
     if (taskIds.length === 0) return new Map();
 
-    const url = `${this.progressApiBaseUrl.replace(/\/$/, "")}/v1/study-sessions/tasks/batch-total-questions`;
     const headers: Record<string, string> = {
       "Content-Type": "application/json",
       [HEADER_REQUEST_ID]: `planner_fwd_${Date.now()}`,
     };
+
+    let url: string;
+    let body: string;
     if (authToken) {
+      url = `${this.base()}/v1/study-sessions/tasks/batch-total-questions`;
       headers.Authorization = `Bearer ${authToken}`;
+      body = JSON.stringify({ taskIds });
+    } else {
+      if (!this.progressServiceSecret) {
+        throw new Error(
+          "HttpPlannerProgressProvider: no user token and no PROGRESS_SERVICE_SECRET for a system Progress read.",
+        );
+      }
+      url = `${this.base()}/v1/internal/progress/tasks/batch-total-questions`;
+      headers["x-service-auth"] = this.progressServiceSecret;
+      body = JSON.stringify({ userId, taskIds });
     }
 
-    const res = await fetch(url, {
-      method: "POST",
-      headers,
-      body: JSON.stringify({ taskIds }),
-    });
-
+    const res = await fetch(url, { method: "POST", headers, body });
     if (!res.ok) {
       throw new Error(`Progress API getBatchTaskQuestionCounts failed [${res.status}]`);
     }

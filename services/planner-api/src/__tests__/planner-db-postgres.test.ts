@@ -473,4 +473,115 @@ describe("PLANNER-DB-A: Study Planner DB PostgreSQL Persistence Proofs", () => {
       await deadSql.end({ timeout: 1 }).catch(() => undefined);
     }
   });
+
+  // ---- PLANNER-CUTOVER-A repository surface ----
+
+  it("23. reconcileTasks: soru_cozumu task auto-completes and reverts from question totals", async () => {
+    const day30 = await repo.getProgramDay(USER_A, 30);
+    const soru = day30!.tasks.find((t) => t.type === "soru_cozumu" && t.targetQuestions !== null);
+    expect(soru).toBeDefined();
+    const target = soru!.targetQuestions!;
+
+    progressProvider.setTaskCount(soru!.id, target);
+    const up = await repo.reconcileTasks(USER_A, [soru!.id], progressProvider);
+    expect(up.reconciled[0]).toMatchObject({ taskId: soru!.id, status: "tamamlandi", changed: true });
+    expect(up.affectedDates).toContain(day30!.date);
+    expect((await repo.getProgramDay(USER_A, 30))!.tasks.find((t) => t.id === soru!.id)!.status).toBe(
+      "tamamlandi",
+    );
+
+    progressProvider.setTaskCount(soru!.id, Math.max(0, target - 1));
+    const down = await repo.reconcileTasks(USER_A, [soru!.id], progressProvider);
+    expect(down.reconciled[0]).toMatchObject({ status: "bekliyor", changed: true });
+
+    progressProvider.setTaskCount(soru!.id, 0);
+  });
+
+  it("24. reconcileTasks ignores non-soru tasks and is cross-user safe", async () => {
+    const day31 = await repo.getProgramDay(USER_A, 31);
+    const konu = day31!.tasks.find((t) => t.type !== "soru_cozumu");
+    const res = await repo.reconcileTasks(USER_A, [konu!.id], progressProvider);
+    expect(res.reconciled[0].changed).toBe(false);
+
+    const day1A = await repo.getProgramDay(USER_A, 1);
+    const bRes = await repo.reconcileTasks(USER_B, [day1A!.tasks[0].id], progressProvider);
+    expect(bRes.reconciled).toEqual([]);
+  });
+
+  it("25. getDayMetricsInput exposes only Planner-owned raw state", async () => {
+    const m = await repo.getDayMetricsInput(USER_A, "2026-07-15");
+    expect(m.exists).toBe(true);
+    expect(m.programStarted).toBe(true);
+    expect(m.tasksTotal).toBeGreaterThan(0);
+    expect(typeof m.tasksCompleted).toBe("number");
+    expect(typeof m.tasksCarried).toBe("number");
+    expect(["temel", "gelisim", "deneme", "taper", "sinav"]).toContain(m.phase);
+
+    const none = await repo.getDayMetricsInput(USER_B, "2026-07-15");
+    expect(none.exists).toBe(false);
+    expect(none.programStarted).toBe(false);
+    expect(none.phase).toBeNull();
+  });
+
+  it("26. getDayStates returns per-day neutral + completed-task flags through a date", async () => {
+    const states = await repo.getDayStates(USER_A, "2026-07-20");
+    expect(states.length).toBe(6);
+    expect(states[0].date).toBe("2026-07-15");
+    for (const s of states) {
+      expect(typeof s.isNeutral).toBe("boolean");
+      expect(typeof s.hasCompletedTask).toBe("boolean");
+    }
+    expect(await repo.getDayStates(USER_B, "2026-10-04")).toEqual([]);
+  });
+
+  it("27. appendTask adds a Planner-owned task to a day with the next sort order", async () => {
+    const before = await repo.getProgramDay(USER_A, 40);
+    const maxSort = Math.max(...before!.tasks.map((t) => t.sortOrder));
+
+    const appended = await repo.appendTask(USER_A, "2026-07-15", {
+      type: "deneme_analizi",
+      title: "Deneme analizi",
+      date: before!.date,
+    });
+    expect(appended.sortOrder).toBe(maxSort + 1);
+    expect(appended.status).toBe("bekliyor");
+
+    const after = await repo.getProgramDay(USER_A, 40);
+    expect(after!.tasks.some((t) => t.id === appended.id)).toBe(true);
+
+    await expect(
+      repo.appendTask(USER_A, "2026-07-15", { type: "tekrar", title: "x", date: "2020-01-01" }),
+    ).rejects.toThrow();
+  });
+
+  it("28. export -> wipe -> import round-trips days, tasks, carry lineage and canonical keys", async () => {
+    const IMPORT_USER = "66666666-6666-4000-8000-000000000066";
+    await repo.ensureProvisioned(IMPORT_USER, "2026-07-15", curriculumProvider);
+    // create carry lineage: day 1 -> day 2
+    await repo.carryOverPendingTasks(IMPORT_USER, "2026-07-15", progressProvider);
+
+    const snapshot = await repo.exportProgram(IMPORT_USER);
+    expect(snapshot.days.length).toBe(82);
+    const carried = snapshot.days.flatMap((d) => d.tasks).filter((t) => t.carriedFromTaskId !== null);
+    expect(carried.length).toBeGreaterThan(0);
+
+    await dbInstance.sql`DELETE FROM tasks WHERE user_id = ${IMPORT_USER}::uuid`;
+    await dbInstance.sql`DELETE FROM program_days WHERE user_id = ${IMPORT_USER}::uuid`;
+    expect((await repo.getProgramOverview(IMPORT_USER)).totalDays).toBe(0);
+
+    const res = await repo.importProgram(IMPORT_USER, snapshot.days);
+    expect(res.daysImported).toBe(82);
+    expect(res.tasksImported).toBe(snapshot.days.flatMap((d) => d.tasks).length);
+
+    const restored = await repo.exportProgram(IMPORT_USER);
+    expect(restored.days.length).toBe(82);
+    const restoredCarried = restored.days
+      .flatMap((d) => d.tasks)
+      .filter((t) => t.carriedFromTaskId !== null);
+    expect(restoredCarried.length).toBe(carried.length);
+    const withSubject = restored.days.flatMap((d) => d.tasks).filter((t) => t.subjectKey !== null);
+    for (const t of withSubject.slice(0, 20)) {
+      expect(CANONICAL_SUBJECT_KEYS).toContain(t.subjectKey as string);
+    }
+  });
 });

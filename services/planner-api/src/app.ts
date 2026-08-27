@@ -132,7 +132,10 @@ export function createPlannerApp(options?: PlannerAppOptions | Partial<PlannerSe
     customProgressProvider ??
     (config.environment === "test"
       ? new InMemoryPlannerProgressProvider()
-      : new HttpPlannerProgressProvider(config.progressApiBaseUrl || "http://127.0.0.1:3005"));
+      : new HttpPlannerProgressProvider(
+          config.progressApiBaseUrl || "http://127.0.0.1:3005",
+          config.progressServiceSecret,
+        ));
 
   let repository: IPlannerRepository;
   if (customRepo) {

@@ -5,9 +5,17 @@
 import { randomUUID } from "node:crypto";
 import type {
   EnsureProgramProvisionedResponse,
+  PlannerAppendTaskRequest,
+  PlannerDayMetricsInputDto,
+  PlannerDayStateDto,
   PlannerProgramDayDto,
+  PlannerProgramExportDto,
+  PlannerProgramImportResponse,
   PlannerProgramOverviewDto,
+  PlannerReconcileTasksResponse,
+  PlannerReconciledTaskDto,
   PlannerTaskDto,
+  PlannerTaskStatus,
   PlannerTodayDto,
   SetTaskStatusRequest,
 } from "@kpss/contracts";
@@ -329,6 +337,167 @@ export class InMemoryPlannerRepository implements IPlannerRepository {
     day.closedAt = new Date().toISOString();
     this.programDays.set(day.id, day);
     return true;
+  }
+
+  private dayById(id: string): PlannerProgramDayDto | undefined {
+    return this.programDays.get(id);
+  }
+
+  async reconcileTasks(
+    userId: string,
+    taskIds: string[],
+    progressProvider: IPlannerProgressProvider,
+    authToken?: string,
+  ): Promise<PlannerReconcileTasksResponse> {
+    const uniqueIds = [...new Set(taskIds.filter(Boolean))];
+    const owned = uniqueIds
+      .map((id) => this.tasks.get(id))
+      .filter((t): t is PlannerTaskDto => !!t && t.userId === userId);
+
+    const soruIds = owned
+      .filter((t) => t.type === "soru_cozumu" && t.targetQuestions !== null)
+      .map((t) => t.id);
+    const counts = soruIds.length
+      ? await progressProvider.getBatchTaskQuestionCounts(userId, soruIds, authToken)
+      : new Map<string, number>();
+
+    const reconciled: PlannerReconciledTaskDto[] = [];
+    const affectedDates = new Set<string>();
+
+    for (const t of owned) {
+      let status = t.status;
+      let changed = false;
+      if (t.type === "soru_cozumu" && t.targetQuestions !== null) {
+        const total = counts.get(t.id) ?? 0;
+        const shouldComplete = total >= t.targetQuestions;
+        if (shouldComplete && t.status !== "tamamlandi") {
+          t.status = "tamamlandi";
+          t.completedAt = new Date().toISOString();
+          this.tasks.set(t.id, t);
+          status = "tamamlandi";
+          changed = true;
+        } else if (!shouldComplete && t.status === "tamamlandi") {
+          t.status = "bekliyor";
+          t.completedAt = null;
+          this.tasks.set(t.id, t);
+          status = "bekliyor";
+          changed = true;
+        }
+      }
+      reconciled.push({ taskId: t.id, status, changed });
+      if (changed) {
+        const date = this.dayById(t.programDayId)?.date;
+        if (date) affectedDates.add(date);
+      }
+    }
+
+    return { reconciled, affectedDates: [...affectedDates] };
+  }
+
+  async getDayMetricsInput(userId: string, date: string): Promise<PlannerDayMetricsInputDto> {
+    const day = Array.from(this.programDays.values()).find(
+      (d) => d.userId === userId && d.date === date,
+    );
+    const dayTasks = day
+      ? Array.from(this.tasks.values()).filter((t) => t.userId === userId && t.programDayId === day.id)
+      : [];
+    const programStarted = Array.from(this.programDays.values()).some((d) => d.userId === userId);
+
+    return {
+      date,
+      exists: Boolean(day),
+      tasksTotal: dayTasks.length,
+      tasksCompleted: dayTasks.filter((t) => t.status === "tamamlandi").length,
+      tasksCarried: dayTasks.filter((t) => t.carriedFromTaskId !== null).length,
+      programStarted,
+      isBuffer: day ? day.isBuffer : false,
+      isRestDay: day ? day.isRestDay : false,
+      phase: day ? day.phase : null,
+    };
+  }
+
+  async getDayStates(userId: string, throughDate: string): Promise<PlannerDayStateDto[]> {
+    return Array.from(this.programDays.values())
+      .filter((d) => d.userId === userId && d.date <= throughDate)
+      .sort((a, b) => a.date.localeCompare(b.date))
+      .map((d) => {
+        const dayTasks = Array.from(this.tasks.values()).filter(
+          (t) => t.userId === userId && t.programDayId === d.id,
+        );
+        return {
+          date: d.date,
+          isNeutral: d.isBuffer || d.isRestDay || d.phase === "sinav",
+          hasCompletedTask: dayTasks.some((t) => t.status === "tamamlandi"),
+        };
+      });
+  }
+
+  async appendTask(
+    userId: string,
+    todayDate: string,
+    input: PlannerAppendTaskRequest,
+  ): Promise<PlannerTaskDto> {
+    const targetDate = input.date ?? todayDate;
+    const day = Array.from(this.programDays.values()).find(
+      (d) => d.userId === userId && d.date === targetDate,
+    );
+    if (!day) throw new Error("Program günü bulunamadı.");
+
+    const dayTasks = Array.from(this.tasks.values()).filter(
+      (t) => t.userId === userId && t.programDayId === day.id,
+    );
+    const maxSort = dayTasks.reduce((m, t) => Math.max(m, t.sortOrder), 0);
+
+    const id = randomUUID();
+    const task: PlannerTaskDto = {
+      id,
+      programDayId: day.id,
+      userId,
+      subjectKey: input.subjectKey ?? null,
+      topicKey: input.topicKey ?? null,
+      type: input.type,
+      title: input.title,
+      targetQuestions: input.targetQuestions ?? null,
+      status: "bekliyor" as PlannerTaskStatus,
+      carriedFromTaskId: null,
+      carryCount: 0,
+      sortOrder: maxSort + 1,
+      createdAt: new Date().toISOString(),
+    };
+    this.tasks.set(id, task);
+    return task;
+  }
+
+  async exportProgram(userId: string): Promise<PlannerProgramExportDto> {
+    const days = Array.from(this.programDays.values())
+      .filter((d) => d.userId === userId)
+      .sort((a, b) => a.dayNumber - b.dayNumber)
+      .map((d) => ({
+        ...d,
+        tasks: Array.from(this.tasks.values())
+          .filter((t) => t.userId === userId && t.programDayId === d.id)
+          .sort((a, b) => a.sortOrder - b.sortOrder),
+      }));
+    return { userId, days };
+  }
+
+  async importProgram(
+    userId: string,
+    days: PlannerProgramDayDto[],
+  ): Promise<PlannerProgramImportResponse> {
+    let daysImported = 0;
+    let tasksImported = 0;
+    for (const d of days) {
+      if (this.programDays.has(d.id)) continue;
+      this.programDays.set(d.id, { ...d, userId, tasks: [] });
+      daysImported++;
+      for (const t of d.tasks) {
+        if (this.tasks.has(t.id)) continue;
+        this.tasks.set(t.id, { ...t, userId, programDayId: d.id });
+        tasksImported++;
+      }
+    }
+    return { daysImported, tasksImported };
   }
 
   clear(): void {

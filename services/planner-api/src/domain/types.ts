@@ -4,8 +4,14 @@
 
 import type {
   EnsureProgramProvisionedResponse,
+  PlannerAppendTaskRequest,
+  PlannerDayMetricsInputDto,
+  PlannerDayStateDto,
   PlannerProgramDayDto,
+  PlannerProgramExportDto,
+  PlannerProgramImportResponse,
   PlannerProgramOverviewDto,
+  PlannerReconcileTasksResponse,
   PlannerTaskDto,
   PlannerTodayDto,
   SetTaskStatusRequest,
@@ -51,4 +57,30 @@ export interface IPlannerRepository {
     authToken?: string,
   ): Promise<number>;
   sealDay(userId: string, closingDate: string): Promise<boolean>;
+
+  /**
+   * After a Progress study-session mutation, re-derive the automatic completion
+   * state of the affected `soru_cozumu` tasks from authoritative question totals.
+   */
+  reconcileTasks(
+    userId: string,
+    taskIds: string[],
+    progressProvider: IPlannerProgressProvider,
+    authToken?: string,
+  ): Promise<PlannerReconcileTasksResponse>;
+
+  /** Planner-owned raw inputs for the daily_metrics resnapshot formula. */
+  getDayMetricsInput(userId: string, date: string): Promise<PlannerDayMetricsInputDto>;
+
+  /** Planner-owned per-day raw state (through `throughDate`) for the streak sub-formula. */
+  getDayStates(userId: string, throughDate: string): Promise<PlannerDayStateDto[]>;
+
+  /** Append a single Planner-owned task to a program day (default: today). */
+  appendTask(userId: string, todayDate: string, input: PlannerAppendTaskRequest): Promise<PlannerTaskDto>;
+
+  /** Full user-scoped snapshot for backup/export. */
+  exportProgram(userId: string): Promise<PlannerProgramExportDto>;
+
+  /** Transactional restore of a user-scoped snapshot (preserves ids + carry lineage). */
+  importProgram(userId: string, days: PlannerProgramDayDto[]): Promise<PlannerProgramImportResponse>;
 }

@@ -136,3 +136,83 @@ export interface PlannerHealthResponse {
   timestamp: string;
   details?: Record<string, unknown>;
 }
+
+// ============================================================================
+// PLANNER-CUTOVER-A — application traffic contracts
+// ============================================================================
+
+/**
+ * Reconcile the automatic completion state of `soru_cozumu` tasks after a
+ * Progress study-session mutation. Planner is the authority for the
+ * `bekliyor` <-> `tamamlandi` transition; it consults its own Progress provider
+ * for authoritative question totals.
+ */
+export interface PlannerReconcileTasksRequest {
+  taskIds: string[];
+}
+
+export interface PlannerReconciledTaskDto {
+  taskId: string;
+  status: PlannerTaskStatus;
+  changed: boolean;
+}
+
+export interface PlannerReconcileTasksResponse {
+  reconciled: PlannerReconciledTaskDto[];
+  affectedDates: string[];
+}
+
+/**
+ * Planner-owned raw inputs for the (temporary, Core-persisted) daily_metrics
+ * resnapshot formula. Contains ONLY Planner state — no derived/Progress/SR/streak
+ * concepts.
+ */
+export interface PlannerDayMetricsInputDto {
+  date: string;
+  exists: boolean;
+  tasksTotal: number;
+  tasksCompleted: number;
+  tasksCarried: number;
+  programStarted: boolean;
+  isBuffer: boolean;
+  isRestDay: boolean;
+  phase: PlannerPhase | null;
+}
+
+/**
+ * Planner-owned per-day raw state the streak sub-formula needs, for every program
+ * day up to and including a target date. Still raw state — the streak formula
+ * itself stays in Core.
+ */
+export interface PlannerDayStateDto {
+  date: string;
+  isNeutral: boolean;
+  hasCompletedTask: boolean;
+}
+
+export interface PlannerDayStatesResponse {
+  states: PlannerDayStateDto[];
+}
+
+export interface PlannerAppendTaskRequest {
+  type: PlannerTaskType;
+  title: string;
+  subjectKey?: string | null;
+  topicKey?: string | null;
+  targetQuestions?: number | null;
+  date?: string;
+}
+
+export interface PlannerProgramExportDto {
+  userId: string;
+  days: PlannerProgramDayDto[];
+}
+
+export interface PlannerProgramImportRequest {
+  days: PlannerProgramDayDto[];
+}
+
+export interface PlannerProgramImportResponse {
+  daysImported: number;
+  tasksImported: number;
+}

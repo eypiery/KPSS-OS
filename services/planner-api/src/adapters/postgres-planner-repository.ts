@@ -6,9 +6,16 @@
 import type postgres from "postgres";
 import type {
   EnsureProgramProvisionedResponse,
+  PlannerAppendTaskRequest,
+  PlannerDayMetricsInputDto,
+  PlannerDayStateDto,
   PlannerPhase,
   PlannerProgramDayDto,
+  PlannerProgramExportDto,
+  PlannerProgramImportResponse,
   PlannerProgramOverviewDto,
+  PlannerReconcileTasksResponse,
+  PlannerReconciledTaskDto,
   PlannerTaskDto,
   PlannerTaskStatus,
   PlannerTaskType,
@@ -507,5 +514,231 @@ export class PostgresPlannerRepository implements IPlannerRepository {
       RETURNING id
     `;
     return rows.length > 0;
+  }
+
+  async reconcileTasks(
+    userId: string,
+    taskIds: string[],
+    progressProvider: IPlannerProgressProvider,
+    authToken?: string,
+  ): Promise<PlannerReconcileTasksResponse> {
+    const uniqueIds = [...new Set(taskIds.filter(Boolean))];
+    if (uniqueIds.length === 0) return { reconciled: [], affectedDates: [] };
+
+    const rows = await this.sql<
+      { id: string; status: string; type: string; target_questions: number | null; date: string }[]
+    >`
+      SELECT t.id, t.status, t.type, t.target_questions, d.date::text as date
+      FROM tasks t
+      JOIN program_days d ON d.id = t.program_day_id AND d.user_id = t.user_id
+      WHERE t.user_id = ${userId}::uuid AND t.id = ANY(${uniqueIds}::uuid[])
+    `;
+
+    const soruIds = rows
+      .filter((r) => r.type === "soru_cozumu" && r.target_questions !== null)
+      .map((r) => r.id);
+    const counts = soruIds.length
+      ? await progressProvider.getBatchTaskQuestionCounts(userId, soruIds, authToken)
+      : new Map<string, number>();
+
+    const reconciled: PlannerReconciledTaskDto[] = [];
+    const affectedDates = new Set<string>();
+
+    for (const r of rows) {
+      let status = r.status as PlannerTaskStatus;
+      let changed = false;
+
+      if (r.type === "soru_cozumu" && r.target_questions !== null) {
+        const total = counts.get(r.id) ?? 0;
+        const shouldComplete = total >= Number(r.target_questions);
+        if (shouldComplete && r.status !== "tamamlandi") {
+          await this.sql`
+            UPDATE tasks SET status = 'tamamlandi', completed_at = NOW()
+            WHERE id = ${r.id}::uuid AND user_id = ${userId}::uuid
+          `;
+          status = "tamamlandi";
+          changed = true;
+        } else if (!shouldComplete && r.status === "tamamlandi") {
+          await this.sql`
+            UPDATE tasks SET status = 'bekliyor', completed_at = NULL
+            WHERE id = ${r.id}::uuid AND user_id = ${userId}::uuid
+          `;
+          status = "bekliyor";
+          changed = true;
+        }
+      }
+
+      reconciled.push({ taskId: r.id, status, changed });
+      if (changed) affectedDates.add(r.date);
+    }
+
+    return { reconciled, affectedDates: [...affectedDates] };
+  }
+
+  async getDayMetricsInput(userId: string, date: string): Promise<PlannerDayMetricsInputDto> {
+    const [day] = await this.sql<
+      { is_buffer: boolean; is_rest_day: boolean; phase: string }[]
+    >`
+      SELECT is_buffer, is_rest_day, phase
+      FROM program_days WHERE user_id = ${userId}::uuid AND date = ${date}::date
+      LIMIT 1
+    `;
+
+    const [agg] = await this.sql<
+      { tasks_total: number; tasks_completed: number; tasks_carried: number }[]
+    >`
+      SELECT
+        count(*)::int as tasks_total,
+        count(*) filter (where t.status = 'tamamlandi')::int as tasks_completed,
+        count(*) filter (where t.carried_from_task_id is not null)::int as tasks_carried
+      FROM tasks t
+      JOIN program_days p ON p.id = t.program_day_id
+      WHERE t.user_id = ${userId}::uuid AND p.date = ${date}::date
+    `;
+
+    const [{ started }] = await this.sql<{ started: boolean }[]>`
+      SELECT EXISTS(SELECT 1 FROM program_days WHERE user_id = ${userId}::uuid) as started
+    `;
+
+    return {
+      date,
+      exists: Boolean(day),
+      tasksTotal: Number(agg?.tasks_total ?? 0),
+      tasksCompleted: Number(agg?.tasks_completed ?? 0),
+      tasksCarried: Number(agg?.tasks_carried ?? 0),
+      programStarted: Boolean(started),
+      isBuffer: day ? Boolean(day.is_buffer) : false,
+      isRestDay: day ? Boolean(day.is_rest_day) : false,
+      phase: day ? (day.phase as PlannerPhase) : null,
+    };
+  }
+
+  async getDayStates(userId: string, throughDate: string): Promise<PlannerDayStateDto[]> {
+    const rows = await this.sql<
+      { date: string; is_neutral: boolean; has_completed: boolean }[]
+    >`
+      SELECT
+        p.date::text as date,
+        (p.is_buffer OR p.is_rest_day OR p.phase = 'sinav') as is_neutral,
+        EXISTS(
+          SELECT 1 FROM tasks t
+          WHERE t.program_day_id = p.id AND t.user_id = p.user_id AND t.status = 'tamamlandi'
+        ) as has_completed
+      FROM program_days p
+      WHERE p.user_id = ${userId}::uuid AND p.date <= ${throughDate}::date
+      ORDER BY p.date ASC
+    `;
+    return rows.map((r) => ({
+      date: r.date,
+      isNeutral: Boolean(r.is_neutral),
+      hasCompletedTask: Boolean(r.has_completed),
+    }));
+  }
+
+  async appendTask(
+    userId: string,
+    todayDate: string,
+    input: PlannerAppendTaskRequest,
+  ): Promise<PlannerTaskDto> {
+    const targetDate = input.date ?? todayDate;
+    const [day] = await this.sql<{ id: string }[]>`
+      SELECT id FROM program_days
+      WHERE user_id = ${userId}::uuid AND date = ${targetDate}::date
+      LIMIT 1
+    `;
+    if (!day) throw new Error("Program günü bulunamadı.");
+
+    const [{ max_sort: maxSort }] = await this.sql<{ max_sort: number }[]>`
+      SELECT coalesce(max(sort_order), 0)::int as max_sort
+      FROM tasks WHERE program_day_id = ${day.id}::uuid AND user_id = ${userId}::uuid
+    `;
+
+    const rows = await this.sql<DbTaskRow[]>`
+      INSERT INTO tasks (
+        user_id, program_day_id, subject_key, topic_key, type, title, target_questions, sort_order
+      ) VALUES (
+        ${userId}::uuid,
+        ${day.id}::uuid,
+        ${input.subjectKey ?? null},
+        ${input.topicKey ?? null},
+        ${input.type},
+        ${input.title},
+        ${input.targetQuestions ?? null},
+        ${Number(maxSort ?? 0) + 1}
+      )
+      RETURNING id, program_day_id, user_id, subject_key, topic_key, type, title, target_questions, status, cancel_note, carried_from_task_id, carry_count, sort_order, completed_at::text, created_at::text
+    `;
+    return mapTaskRow(rows[0]);
+  }
+
+  async exportProgram(userId: string): Promise<PlannerProgramExportDto> {
+    const dayRows = await this.sql<DbProgramDayRow[]>`
+      SELECT id, user_id, date::text, day_number, phase, is_buffer, is_exam_day, is_rest_day, note, closed_at::text
+      FROM program_days WHERE user_id = ${userId}::uuid ORDER BY day_number ASC
+    `;
+    const taskRows = await this.sql<DbTaskRow[]>`
+      SELECT id, program_day_id, user_id, subject_key, topic_key, type, title, target_questions, status, cancel_note, carried_from_task_id, carry_count, sort_order, completed_at::text, created_at::text
+      FROM tasks WHERE user_id = ${userId}::uuid ORDER BY sort_order ASC
+    `;
+
+    const tasksByDay = new Map<string, PlannerTaskDto[]>();
+    for (const t of taskRows) {
+      const list = tasksByDay.get(t.program_day_id) ?? [];
+      list.push(mapTaskRow(t));
+      tasksByDay.set(t.program_day_id, list);
+    }
+
+    return {
+      userId,
+      days: dayRows.map((d) => mapProgramDayRow(d, tasksByDay.get(d.id) ?? [])),
+    };
+  }
+
+  async importProgram(
+    userId: string,
+    days: PlannerProgramDayDto[],
+  ): Promise<PlannerProgramImportResponse> {
+    return this.sql.begin(async (tx) => {
+      let daysImported = 0;
+      for (const d of days) {
+        const res = await tx`
+          INSERT INTO program_days (
+            id, user_id, date, day_number, phase, is_buffer, is_exam_day, is_rest_day, note, closed_at
+          ) VALUES (
+            ${d.id}::uuid, ${userId}::uuid, ${d.date}::date, ${d.dayNumber}, ${d.phase},
+            ${d.isBuffer}, ${d.isExamDay}, ${d.isRestDay}, ${d.note ?? null}, ${d.closedAt ?? null}
+          )
+          ON CONFLICT (id) DO NOTHING
+          RETURNING id
+        `;
+        if (res.length > 0) daysImported++;
+      }
+
+      const allTasks = days.flatMap((d) => d.tasks.map((t) => ({ ...t, programDayId: d.id })));
+      const initial = allTasks.filter((t) => !t.carriedFromTaskId);
+      const carried = allTasks
+        .filter((t) => t.carriedFromTaskId)
+        .sort((a, b) => a.carryCount - b.carryCount);
+
+      let tasksImported = 0;
+      for (const t of [...initial, ...carried]) {
+        const res = await tx`
+          INSERT INTO tasks (
+            id, user_id, program_day_id, subject_key, topic_key, type, title, target_questions,
+            status, cancel_note, carried_from_task_id, carry_count, sort_order, completed_at
+          ) VALUES (
+            ${t.id}::uuid, ${userId}::uuid, ${t.programDayId}::uuid, ${t.subjectKey ?? null},
+            ${t.topicKey ?? null}, ${t.type}, ${t.title}, ${t.targetQuestions ?? null},
+            ${t.status}, ${t.cancelNote ?? null}, ${t.carriedFromTaskId ?? null},
+            ${t.carryCount}, ${t.sortOrder}, ${t.completedAt ?? null}
+          )
+          ON CONFLICT (id) DO NOTHING
+          RETURNING id
+        `;
+        if (res.length > 0) tasksImported++;
+      }
+
+      return { daysImported, tasksImported };
+    });
   }
 }
