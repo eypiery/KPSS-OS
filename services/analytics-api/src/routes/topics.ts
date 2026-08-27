@@ -1,0 +1,22 @@
+/**
+ * @fileoverview Topic mastery list REST route (/v1/topics).
+ */
+
+import type { TopicMasteryAnalysisDto } from "@kpss/contracts";
+import { HttpServer, RequestContext, requireAuthenticatedUser } from "@kpss/service-core";
+import type { IAnalyticsReader } from "../domain/types.js";
+
+export function registerTopicRoutes(server: HttpServer, reader: IAnalyticsReader): void {
+  server.get("/v1/topics", async (ctx: RequestContext): Promise<TopicMasteryAnalysisDto[]> => {
+    const { userId } = requireAuthenticatedUser(ctx);
+    const authHeader = ctx.req.headers.authorization;
+    const items = await reader.getTopicMasteryList(userId, authHeader);
+
+    const subjectFilter = ctx.query?.subjectId;
+    if (subjectFilter) {
+      return items.filter((t) => t.subjectId.toLowerCase() === subjectFilter.toLowerCase());
+    }
+
+    return items;
+  });
+}

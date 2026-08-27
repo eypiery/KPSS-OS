@@ -346,4 +346,44 @@ describe("Architecture Boundaries & Anti-Corruption Layer Guards", () => {
       }
     }
   });
+
+  it("Analytics API service (services/analytics-api/src) MUST NOT import Core DB, Drizzle, Game DB, Social DB, or direct DB drivers", () => {
+    const analyticsApiSrc = path.join(rootDir, "services/analytics-api/src");
+    const analyticsFiles = getAllTsFiles(analyticsApiSrc);
+
+    const illegalPatterns = [
+      /from\s+["']@\/db/,
+      /from\s+["']drizzle-orm/,
+      /from\s+["']postgres["']/,
+      /from\s+["']@kpss\/game-api/,
+      /from\s+["']@kpss\/social-api/,
+    ];
+
+    for (const filePath of analyticsFiles) {
+      const content = fs.readFileSync(filePath, "utf-8");
+      for (const pattern of illegalPatterns) {
+        const matches = content.match(pattern);
+        expect(
+          matches,
+          `Analytics API file ${path.relative(rootDir, filePath)} contains illegal import matching ${pattern}`
+        ).toBeNull();
+      }
+    }
+  });
+
+  it("Analytics API service MUST NOT contain DB connection strings (strictly pure read-model over service seams)", () => {
+    const analyticsApiSrc = path.join(rootDir, "services/analytics-api/src");
+    const analyticsFiles = getAllTsFiles(analyticsApiSrc);
+
+    const illegalEnvPattern = /process\.env\.(DATABASE_URL|GAME_DATABASE_URL|SOCIAL_DATABASE_URL|PROGRESS_DATABASE_URL)/;
+
+    for (const filePath of analyticsFiles) {
+      const content = fs.readFileSync(filePath, "utf-8");
+      const matches = content.match(illegalEnvPattern);
+      expect(
+        matches,
+        `File ${path.relative(rootDir, filePath)} illegally references database connection string`
+      ).toBeNull();
+    }
+  });
 });

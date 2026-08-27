@@ -155,6 +155,26 @@ services:
       retries: 3
     restart: unless-stopped
 
+  analytics-api:
+    build:
+      context: .
+      dockerfile: services/analytics-api/Dockerfile
+    container_name: kpss-analytics-api
+    ports:
+      - "3006:3006"
+    environment:
+      - NODE_ENV=development
+      - ANALYTICS_API_PORT=3006
+      - PROGRESS_API_BASE_URL=http://progress-api:3005
+    depends_on:
+      - progress-api
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:3006/health/live"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+    restart: unless-stopped
+
 volumes:
   game-db-data:
   social-db-data:

@@ -24,6 +24,7 @@ export interface MasteryComponentsDto {
 export interface TopicProgressDto {
   id?: string;
   userId: string;
+  subjectId?: string;
   topicId: string;
   isCompleted: boolean;
   masteryScore: number;
