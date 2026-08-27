@@ -115,6 +115,47 @@ services:
       retries: 3
     restart: unless-stopped
 
+  progress-db:
+    image: postgres:16-alpine
+    container_name: kpss-progress-db
+    environment:
+      POSTGRES_DB: kpss_progress_db
+      POSTGRES_USER: kpss_progress_user
+      POSTGRES_PASSWORD: kpss_progress_password
+    ports:
+      - "5435:5432"
+    volumes:
+      - progress-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kpss_progress_user -d kpss_progress_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  progress-api:
+    build:
+      context: .
+      dockerfile: services/progress-api/Dockerfile
+    container_name: kpss-progress-api
+    ports:
+      - "3005:3005"
+    environment:
+      - NODE_ENV=development
+      - PROGRESS_API_PORT=3005
+      - PROGRESS_API_ENV=development
+      - PROGRESS_DATABASE_URL=postgresql://kpss_progress_user:kpss_progress_password@progress-db:5432/kpss_progress_db
+    depends_on:
+      progress-db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:3005/health/live"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+    restart: unless-stopped
+
 volumes:
   game-db-data:
   social-db-data:
+  progress-db-data:

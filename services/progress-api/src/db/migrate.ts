@@ -1,0 +1,162 @@
+/**
+ * @fileoverview Idempotent migration runner for Progress Service PostgreSQL database.
+ * Physical Isolation: Executes ONLY against PROGRESS_DATABASE_URL / TEST_PROGRESS_DATABASE_URL.
+ */
+
+import postgres from "postgres";
+
+export async function runProgressMigrations(sql: postgres.Sql): Promise<void> {
+  await sql.begin(async (tx) => {
+    // 1. User Topic Progress
+    await tx`
+      CREATE TABLE IF NOT EXISTS user_topic_progress (
+          id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+          user_id UUID NOT NULL,
+          topic_id VARCHAR(128) NOT NULL,
+          is_completed BOOLEAN NOT NULL DEFAULT FALSE,
+          mastery_score SMALLINT NOT NULL DEFAULT 0,
+          mastery_components JSONB,
+          mastery_calculated_at TIMESTAMPTZ,
+          mastery_input_version BIGINT NOT NULL DEFAULT 0,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          CONSTRAINT user_topic_progress_user_id_topic_id_key UNIQUE (user_id, topic_id),
+          CONSTRAINT chk_progress_mastery_score CHECK (mastery_score BETWEEN 0 AND 100)
+      );
+    `;
+
+    await tx`
+      CREATE INDEX IF NOT EXISTS idx_user_topic_progress_user ON user_topic_progress(user_id);
+    `;
+    await tx`
+      CREATE INDEX IF NOT EXISTS idx_user_topic_progress_dirty ON user_topic_progress(user_id) WHERE mastery_calculated_at IS NULL;
+    `;
+
+    // 2. Wrong Answers (Yanlış Defteri)
+    await tx`
+      CREATE TABLE IF NOT EXISTS wrong_answers (
+          id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+          user_id UUID NOT NULL,
+          subject_id VARCHAR(128) NOT NULL,
+          topic_id VARCHAR(128) NOT NULL,
+          photo_path TEXT,
+          source TEXT,
+          difficulty VARCHAR(24) NOT NULL DEFAULT 'orta',
+          mistake_reason VARCHAR(128) NOT NULL,
+          correct_reasoning TEXT NOT NULL,
+          tags TEXT[] NOT NULL DEFAULT '{}',
+          status VARCHAR(24) NOT NULL DEFAULT 'acik',
+          consecutive_correct SMALLINT NOT NULL DEFAULT 0,
+          exam_id UUID,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+    `;
+
+    await tx`
+      CREATE INDEX IF NOT EXISTS idx_wrong_answers_user_status ON wrong_answers(user_id, status);
+    `;
+    await tx`
+      CREATE INDEX IF NOT EXISTS idx_wrong_answers_user_subject ON wrong_answers(user_id, subject_id);
+    `;
+
+    // 3. Spaced Repetition Items (Aralıklı Tekrar Maddeleri)
+    await tx`
+      CREATE TABLE IF NOT EXISTS sr_items (
+          id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+          user_id UUID NOT NULL,
+          ref_type VARCHAR(24) NOT NULL,
+          topic_id VARCHAR(128),
+          wrong_answer_id UUID REFERENCES wrong_answers(id) ON DELETE CASCADE,
+          current_step SMALLINT NOT NULL DEFAULT 1,
+          next_review_date DATE NOT NULL,
+          status VARCHAR(24) NOT NULL DEFAULT 'aktif',
+          lapse_count SMALLINT NOT NULL DEFAULT 0,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          CONSTRAINT chk_sr_items_step CHECK (current_step IN (1, 3, 7, 14, 30))
+      );
+    `;
+
+    await tx`
+      CREATE INDEX IF NOT EXISTS idx_sr_items_user_due ON sr_items(user_id, next_review_date) WHERE status = 'aktif';
+    `;
+    await tx`
+      CREATE INDEX IF NOT EXISTS idx_sr_items_due_global ON sr_items(next_review_date, user_id) WHERE status = 'aktif';
+    `;
+
+    // 4. Spaced Repetition Reviews (Tekrar Geçmişi)
+    await tx`
+      CREATE TABLE IF NOT EXISTS sr_reviews (
+          id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+          user_id UUID NOT NULL,
+          sr_item_id UUID NOT NULL REFERENCES sr_items(id) ON DELETE CASCADE,
+          reviewed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          result VARCHAR(24) NOT NULL,
+          step_before SMALLINT NOT NULL,
+          step_after SMALLINT NOT NULL
+      );
+    `;
+
+    await tx`
+      CREATE INDEX IF NOT EXISTS idx_sr_reviews_item ON sr_reviews(sr_item_id);
+    `;
+    await tx`
+      CREATE INDEX IF NOT EXISTS idx_sr_reviews_user ON sr_reviews(user_id, reviewed_at DESC);
+    `;
+
+    // 5. Study Sessions (Çalışma Kayıtları)
+    await tx`
+      CREATE TABLE IF NOT EXISTS study_sessions (
+          id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+          user_id UUID NOT NULL,
+          date DATE NOT NULL DEFAULT CURRENT_DATE,
+          subject_id VARCHAR(128) NOT NULL,
+          topic_id VARCHAR(128) NOT NULL,
+          task_id UUID,
+          question_count SMALLINT NOT NULL DEFAULT 0,
+          correct SMALLINT NOT NULL DEFAULT 0,
+          wrong SMALLINT NOT NULL DEFAULT 0,
+          blank SMALLINT NOT NULL DEFAULT 0,
+          duration_min SMALLINT,
+          source TEXT,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          CONSTRAINT chk_study_sessions_sum CHECK (correct + wrong + blank = question_count),
+          CONSTRAINT chk_study_sessions_non_negative CHECK (question_count >= 0 AND correct >= 0 AND wrong >= 0 AND blank >= 0)
+      );
+    `;
+
+    await tx`
+      CREATE INDEX IF NOT EXISTS idx_study_sessions_user_date ON study_sessions(user_id, date DESC);
+    `;
+    await tx`
+      CREATE INDEX IF NOT EXISTS idx_study_sessions_subject_date ON study_sessions(subject_id, date DESC);
+    `;
+  });
+}
+
+export async function migrateProgressDb(): Promise<void> {
+  const dbUrl = process.env.PROGRESS_DATABASE_URL ?? process.env.TEST_PROGRESS_DATABASE_URL;
+
+  if (!dbUrl || dbUrl.trim().length === 0) {
+    throw new Error(
+      "migrateProgressDb: PROGRESS_DATABASE_URL is not set. Progress migrations require explicit Progress DB configuration."
+    );
+  }
+
+  const sql = postgres(dbUrl, { max: 1, connect_timeout: 10 });
+  try {
+    console.log("[progress-db] Applying migrations to Progress PostgreSQL database...");
+    await runProgressMigrations(sql);
+    console.log("[progress-db] Migrations successfully applied.");
+  } finally {
+    await sql.end();
+  }
+}
+
+if (process.env.NODE_ENV !== "test" && import.meta.url.endsWith(process.argv[1] ?? "")) {
+  migrateProgressDb().catch((err) => {
+    console.error("[progress-db] Migration failed:", err);
+    process.exit(1);
+  });
+}

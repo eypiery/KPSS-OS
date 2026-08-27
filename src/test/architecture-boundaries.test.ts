@@ -274,16 +274,11 @@ describe("Architecture Boundaries & Anti-Corruption Layer Guards", () => {
     }
   });
 
-  it("Progress API domain/routes MUST NOT directly import Core DB, Game DB, Social DB, AI, or Server Actions", () => {
+  it("Progress API service MUST NOT import Core DB clients, Drizzle schemas from Core, Game DB, Social DB, AI, or Server Actions", () => {
     const progressApiSrc = path.join(rootDir, "services/progress-api/src");
     const progressFiles = getAllTsFiles(progressApiSrc);
 
-    // Only check non-adapter files (temporary adapter is the ONLY allowed Core bridge)
-    const nonAdapterFiles = progressFiles.filter(
-      (f) => !f.includes(path.join("adapters", "temporary-core-progress-repository"))
-    );
-
-    expect(nonAdapterFiles.length).toBeGreaterThan(0);
+    expect(progressFiles.length).toBeGreaterThan(0);
 
     const illegalPatterns = [
       /from\s+["']@\/db\//,
@@ -295,7 +290,7 @@ describe("Architecture Boundaries & Anti-Corruption Layer Guards", () => {
       /from\s+["']@kpss\/social-api/,
     ];
 
-    for (const filePath of nonAdapterFiles) {
+    for (const filePath of progressFiles) {
       const content = fs.readFileSync(filePath, "utf-8");
       for (const pattern of illegalPatterns) {
         const matches = content.match(pattern);
@@ -307,32 +302,18 @@ describe("Architecture Boundaries & Anti-Corruption Layer Guards", () => {
     }
   });
 
-  it("Progress API temporary Core adapter MUST NOT import Game DB, Social DB, AI internals, or Server Actions", () => {
-    const adapterPath = path.join(
-      rootDir,
-      "services/progress-api/src/adapters/temporary-core-progress-repository.ts"
-    );
+  it("Progress API service MUST NOT read or fallback to Core DATABASE_URL (only PROGRESS_DATABASE_URL / TEST_PROGRESS_DATABASE_URL)", () => {
+    const progressApiSrc = path.join(rootDir, "services/progress-api/src");
+    const progressFiles = getAllTsFiles(progressApiSrc);
 
-    if (!fs.existsSync(adapterPath)) return; // Skip if not yet created
+    const illegalEnvPattern = /process\.env\.DATABASE_URL(?!_)/;
 
-    const content = fs.readFileSync(adapterPath, "utf-8");
-
-    const illegalPatterns = [
-      /from\s+["'].*game-api/,
-      /from\s+["'].*social-api/,
-      /from\s+["'].*ai-api/,
-      /from\s+["']@\/actions\//,
-      /from\s+["'].*\/src\/actions\//,
-      /from\s+["'].*social\/.*\.ts/,
-      /from\s+["'].*ai-coach\/.*\.ts/,
-      /from\s+["'].*knowledge-engine\/.*\.ts/,
-    ];
-
-    for (const pattern of illegalPatterns) {
-      const matches = content.match(pattern);
+    for (const filePath of progressFiles) {
+      const content = fs.readFileSync(filePath, "utf-8");
+      const matches = content.match(illegalEnvPattern);
       expect(
         matches,
-        `Temporary Core adapter contains illegal cross-domain import matching ${pattern}`
+        `File ${path.relative(rootDir, filePath)} illegally references process.env.DATABASE_URL`
       ).toBeNull();
     }
   });

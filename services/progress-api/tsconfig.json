@@ -14,10 +14,5 @@
     "sourceMap": true
   },
   "include": ["src/**/*"],
-  "exclude": [
-    "node_modules",
-    "dist",
-    "**/*.test.ts",
-    "src/adapters/temporary-core-progress-repository.ts"
-  ]
+  "exclude": ["node_modules", "dist", "**/*.test.ts"]
 }
