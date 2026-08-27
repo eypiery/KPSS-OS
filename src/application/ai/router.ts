@@ -45,6 +45,25 @@ const PLANNING_SIGNALS = [
   "çalışma planı",
 ];
 
+/**
+ * AI-COACH-POLISH-A — "hafta" kökü Türkçe'de birçok çekim alır (haftayı,
+ * haftaya, haftalık, haftanın, haftası, bu hafta, gelecek hafta...) ve bunların
+ * hepsini tek tek listelemek kırılgandır ("Bu haftayı nasıl planlamalıyım?"
+ * gibi doğal ifadeler PLANNING_SIGNALS'daki tam öbeklerin HİÇBİRİYLE
+ * eşleşmiyordu — gerçek QA bulgusu). Bunun yerine KÖK-tabanlı, iki parçalı
+ * bir kural kullanılır: mesaj "hafta" kökünü VE bir planlama fiilini/adını
+ * ("plan"/"program") birlikte içeriyorsa, tam cümle biçiminden bağımsız
+ * olarak planlama isteği sayılır. Tek başına "hafta" (ör. "bu hafta nasıl
+ * geçti?") veya tek başına "plan" yeterli DEĞİLDİR — rutin sorularda yanlış
+ * pozitifi önler (bkz. router.test.ts "fast" kalması gereken örnekler).
+ */
+const WEEK_STEM = "hafta";
+const PLANNING_VERB_STEMS = ["plan", "program"];
+
+function mentionsWeeklyPlanningIntent(message: string): boolean {
+  return message.includes(WEEK_STEM) && PLANNING_VERB_STEMS.some((stem) => message.includes(stem));
+}
+
 const STRATEGY_SIGNALS = ["sınav stratejisi", "strateji", "risk analizi"];
 
 /** Farklı KPSS veri kategorilerine referans — birden fazlası "çok faktörlü" analiz anlamına gelir. */
@@ -84,7 +103,7 @@ export function routeAiCoachRequest(input: { message: string; hasImage: boolean 
     };
   }
 
-  const isPlanningRequest = includesAny(normalized, PLANNING_SIGNALS);
+  const isPlanningRequest = includesAny(normalized, PLANNING_SIGNALS) || mentionsWeeklyPlanningIntent(normalized);
   const isStrategyRequest = includesAny(normalized, STRATEGY_SIGNALS);
   const distinctDataSources = countDistinctDataSources(normalized);
   const isDeepAnalysisRequest = includesAny(normalized, DEEP_ANALYSIS_SIGNALS);

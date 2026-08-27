@@ -89,4 +89,33 @@ describe("AI Prompts Unit Tests", () => {
     expect(prompt).toContain("DEĞİŞİKLİK YETKİSİ");
     expect(prompt).toContain("SİSTEM GİZLİLİĞİ");
   });
+
+  /**
+   * AI-COACH-POLISH-A — gerçek tarayıcı QA'da bir yanıt, <STUDENT_DATA>'nın
+   * dahili JSON alan adlarını (ör. "recentExams", "weakestTopics") doğrudan
+   * kullanıcıya sızdırdı. Bu, güvenlik/UX sözleşmesini test eder — istemin
+   * TAM METNİNİ değil, kuralın VAR OLDUĞUNU ve doğal Türkçe karşılık
+   * rehberliği içerdiğini doğrular (kırılgan tam-metin eşleşmesi YOK).
+   */
+  it("dahili JSON alan adlarını/şema terminolojisini kullanıcıya sızdırmayı YASAKLAR", () => {
+    const prompt = buildCoachSystemPrompt(dummyContext);
+
+    // Kural bölümü var mı? (tam cümle değil, anahtar kavramlar)
+    expect(prompt).toMatch(/JSON alan/i);
+    expect(prompt).toMatch(/nesne anahtar/i);
+
+    // En az birkaç somut yasaklı-örnek teknik ad, kuralın İÇİNDE anılıyor mu?
+    // (Bunlar örnek olarak İSTEMDE geçer — modelin YANITINDA değil.)
+    expect(prompt).toContain("recentExams");
+    expect(prompt).toContain("weakestTopics");
+
+    // Doğal Türkçe karşılık rehberliği veriliyor mu?
+    expect(prompt).toMatch(/son denemelerin/i);
+    expect(prompt).toMatch(/zorlandığın konular/i);
+  });
+
+  it("veri eksikliğini teknik alan adıyla değil doğal cümleyle ifade etmesini ister", () => {
+    const prompt = buildCoachSystemPrompt(dummyContext);
+    expect(prompt).toMatch(/henüz kayıtlı bir deneme sonucun yok/i);
+  });
 });
