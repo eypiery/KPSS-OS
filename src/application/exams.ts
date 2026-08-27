@@ -6,6 +6,13 @@ import type { CreateExamInput, UpdateExamInput } from "./exams.schema";
 export type { CreateExamInput, UpdateExamInput };
 
 /**
+ * @deprecated LEGACY (EXAMS-CUTOVER / PLANNER-CUTOVER-A). Exam entry runs through
+ * the Standalone Exams API and the `deneme_analizi` Planner task is appended via
+ * the Planner API (see actions/exams.ts). These Core `*Core` functions are
+ * rollback / integration-coverage debt, NOT reachable from a runtime entry.
+ */
+
+/**
  * Bölüm 6.9 — kayıt sonrası bugüne (`app_today()`) bir `deneme_analizi`
  * görevi eklenir (varsa bugünün program günü). Program günü yoksa (ör.
  * program başlamadan önce) sessizce atlanır — mevcut ekranlardaki

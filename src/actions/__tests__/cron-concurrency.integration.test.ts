@@ -5,6 +5,7 @@ import { withRlsDb } from "@/db/rls-client";
 import { dailyMetrics, programDays, settings, srItems, studySessions, tasks, userTopicProgress, wrongAnswers } from "@/db/schema";
 import { refreshUserState } from "@/application/cron";
 import { resnapshotDay } from "@/application/daily-metrics";
+import { legacyResnapshotInputProvider } from "@/application/legacy-resnapshot-inputs";
 import { createStudySessionCore, deleteStudySessionCore } from "@/application/study-sessions";
 import { createTestAuthUser, deleteTestAuthUser, pickTopicFixtures, skipMessage, tryConnect, type TopicFixture } from "@/db/__tests__/test-db";
 
@@ -305,9 +306,9 @@ describe("resnapshotDay — streak cross-date correctness", () => {
       .returning({ id: studySessions.id });
     await seedActiveSession(topic, D0);
 
-    await withRlsDb(userId, (tx) => resnapshotDay(tx, userId, D2));
-    await withRlsDb(userId, (tx) => resnapshotDay(tx, userId, D1));
-    await withRlsDb(userId, (tx) => resnapshotDay(tx, userId, D0));
+    await withRlsDb(userId, (tx) => resnapshotDay(tx, userId, D2, legacyResnapshotInputProvider(tx)));
+    await withRlsDb(userId, (tx) => resnapshotDay(tx, userId, D1, legacyResnapshotInputProvider(tx)));
+    await withRlsDb(userId, (tx) => resnapshotDay(tx, userId, D0, legacyResnapshotInputProvider(tx)));
 
     const [beforeD] = await db.select({ streak: dailyMetrics.streak }).from(dailyMetrics).where(and(eq(dailyMetrics.userId, userId), eq(dailyMetrics.date, D0)));
     expect(beforeD.streak).toBe(3);
@@ -338,7 +339,7 @@ describe("resnapshotDay — streak cross-date correctness", () => {
     await seedActiveSession(topic, D0);
 
     for (const d of [D3, D2, D1, D0]) {
-      await withRlsDb(userId, (tx) => resnapshotDay(tx, userId, d));
+      await withRlsDb(userId, (tx) => resnapshotDay(tx, userId, d, legacyResnapshotInputProvider(tx)));
     }
     const before = await db
       .select({ date: dailyMetrics.date, streak: dailyMetrics.streak })
@@ -370,7 +371,7 @@ describe("resnapshotDay — streak cross-date correctness", () => {
     await seedActiveSession(topic, D0); // D-1 BİLEREK boş bırakılıyor — hook içinde eklenecek.
 
     await withRlsDb(userId, (tx) =>
-      resnapshotDay(tx, userId, D0, {
+      resnapshotDay(tx, userId, D0, legacyResnapshotInputProvider(tx), {
         afterLock: async () => {
           // D'nin kilidi alındı, ham veri HENÜZ okunmadı — ARADA gerçek bir
           // D-1 aktivitesi commit edilir (resnapshotDay(D-1) ÇAĞRILMADAN,
@@ -399,7 +400,7 @@ describe("resnapshotDay — streak cross-date correctness", () => {
     await db.insert(programDays).values({ userId, date: yesterdayStr, dayNumber: 1, phase: "temel" });
     await db.insert(programDays).values({ userId, date: today, dayNumber: 2, phase: "temel" });
     await seedActiveSession(topic, yesterdayStr);
-    await withRlsDb(userId, (tx) => resnapshotDay(tx, userId, yesterdayStr));
+    await withRlsDb(userId, (tx) => resnapshotDay(tx, userId, yesterdayStr, legacyResnapshotInputProvider(tx)));
 
     await withRlsDb(userId, (tx) =>
       createStudySessionCore(tx, userId, {

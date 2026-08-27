@@ -30,11 +30,13 @@ import {
 export interface ProgressServiceClientOptions {
   baseUrl?: string;
   timeoutMs?: number;
+  serviceSecret?: string;
 }
 
 export class ProgressServiceClient {
   private readonly baseUrl: string;
   private readonly timeoutMs: number;
+  private readonly serviceSecret?: string;
 
   constructor(options?: ProgressServiceClientOptions) {
     this.baseUrl = (
@@ -43,6 +45,47 @@ export class ProgressServiceClient {
       "http://127.0.0.1:3005"
     ).replace(/\/$/, "");
     this.timeoutMs = options?.timeoutMs ?? 3000;
+    this.serviceSecret = options?.serviceSecret ?? process.env.PROGRESS_SERVICE_SECRET;
+  }
+
+  private serviceHeaders(): Record<string, string> {
+    if (!this.serviceSecret) {
+      throw new Error("ProgressServiceClient: system call requires PROGRESS_SERVICE_SECRET.");
+    }
+    return { "x-service-auth": this.serviceSecret };
+  }
+
+  /** Per-day question totals through a date — system (x-service-auth). */
+  public async systemGetDailyActivity(
+    userId: string,
+    through: string,
+  ): Promise<Array<{ date: string; totalQuestions: number }>> {
+    const res = await this.fetchWithTimeout<{ activity: Array<{ date: string; totalQuestions: number }> }>(
+      `/v1/internal/progress/study-daily-activity?userId=${userId}&through=${through}`,
+      { headers: this.serviceHeaders() },
+    );
+    return res.activity;
+  }
+
+  /** All Progress-owned raw inputs for one day's daily_metrics — system. */
+  public async systemGetDaySessionTotals(userId: string, date: string) {
+    return this.fetchWithTimeout<import("@kpss/contracts").StudyDaySessionTotalsDto>(
+      `/v1/internal/progress/day-session-totals?userId=${userId}&date=${date}`,
+      { headers: this.serviceHeaders() },
+    );
+  }
+
+  /** Batch task question totals — system. */
+  public async systemGetBatchTaskQuestionCounts(
+    userId: string,
+    taskIds: string[],
+  ): Promise<Record<string, number>> {
+    if (taskIds.length === 0) return {};
+    const res = await this.fetchWithTimeout<{ counts: Record<string, number> }>(
+      "/v1/internal/progress/tasks/batch-total-questions",
+      { method: "POST", headers: this.serviceHeaders(), body: JSON.stringify({ userId, taskIds }) },
+    );
+    return res.counts ?? {};
   }
 
   private async fetchWithTimeout<T>(
@@ -295,6 +338,30 @@ export class ProgressServiceClient {
     } catch {
       return 0;
     }
+  }
+
+  public async getDailyActivity(
+    authToken: string,
+    through: string,
+  ): Promise<Array<{ date: string; totalQuestions: number }>> {
+    try {
+      const res = await this.fetchWithTimeout<{ activity: Array<{ date: string; totalQuestions: number }> }>(
+        `/v1/internal/progress/study-daily-activity?through=${through}`,
+        {},
+        authToken,
+      );
+      return res.activity;
+    } catch {
+      return [];
+    }
+  }
+
+  public async getDaySessionTotals(authToken: string, date: string) {
+    return this.fetchWithTimeout<import("@kpss/contracts").StudyDaySessionTotalsDto>(
+      `/v1/internal/progress/day-session-totals?date=${date}`,
+      {},
+      authToken,
+    );
   }
 
   public async getBatchTaskQuestionCounts(

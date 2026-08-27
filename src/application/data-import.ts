@@ -18,6 +18,14 @@ import {
 } from "@/db/schema";
 import type { ExportedData } from "./data-export";
 import { resnapshotDay, type ResnapshotDayHooks } from "./daily-metrics";
+import { legacyResnapshotInputProvider } from "./legacy-resnapshot-inputs";
+
+/**
+ * @deprecated PARTIAL (PLANNER-CUTOVER-A). The one-shot transactional backup
+ * restore still writes Core `program_days` / `tasks` directly (documented
+ * legacy exception, see cutover report) — this is a user-triggered occasional
+ * path, not a routine runtime path. To be closed by PLANNER-EXPORT-IMPORT-CUTOVER.
+ */
 
 /**
  * `exportDataJson`'ın ürettiği zarfın gevşek şekil doğrulaması — her alanın
@@ -393,6 +401,6 @@ export async function importDataJsonCore(
   // `affectedDates` fonksiyonun BAŞINDA hesaplanır (C-04 sınır kontrolü
   // orada yapılır) — burada yeniden türetilmez.
   for (const date of affectedDates) {
-    await resnapshotDay(tx, userId, date, resnapshotHooks);
+    await resnapshotDay(tx, userId, date, legacyResnapshotInputProvider(tx), resnapshotHooks);
   }
 }

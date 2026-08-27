@@ -544,6 +544,51 @@ export class PostgresProgressRepository
     return rows.map((r) => ({ date: r.date, totalQuestions: Number(r.total) }));
   }
 
+  async getDaySessionTotals(userId: string, date: string) {
+    const [totals] = await this.sql<
+      { q: string; c: string; w: string; b: string; m: string }[]
+    >`
+      SELECT
+        coalesce(sum(question_count), 0)::text as q,
+        coalesce(sum(correct), 0)::text as c,
+        coalesce(sum(wrong), 0)::text as w,
+        coalesce(sum(blank), 0)::text as b,
+        coalesce(sum(duration_min), 0)::text as m
+      FROM study_sessions WHERE user_id = ${userId}::uuid AND date = ${date}::date
+    `;
+    const bySubject = await this.sql<
+      { subject_id: string; q: string; c: string; w: string; b: string }[]
+    >`
+      SELECT subject_id,
+        coalesce(sum(question_count), 0)::text as q,
+        coalesce(sum(correct), 0)::text as c,
+        coalesce(sum(wrong), 0)::text as w,
+        coalesce(sum(blank), 0)::text as b
+      FROM study_sessions WHERE user_id = ${userId}::uuid AND date = ${date}::date
+      GROUP BY subject_id
+    `;
+    const perSubject: Record<
+      string,
+      { questionCount: number; correct: number; wrong: number; blank: number }
+    > = {};
+    for (const r of bySubject) {
+      perSubject[r.subject_id] = {
+        questionCount: Number(r.q),
+        correct: Number(r.c),
+        wrong: Number(r.w),
+        blank: Number(r.b),
+      };
+    }
+    return {
+      totalQuestions: Number(totals?.q ?? 0),
+      totalCorrect: Number(totals?.c ?? 0),
+      totalWrong: Number(totals?.w ?? 0),
+      totalBlank: Number(totals?.b ?? 0),
+      studyMinutes: Number(totals?.m ?? 0),
+      perSubject,
+    };
+  }
+
   async createStudySession(
     userId: string,
     input: CreateStudySessionRequest,

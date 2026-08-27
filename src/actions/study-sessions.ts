@@ -3,7 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { getAuthenticatedUser, getAuthenticatedUserToken } from "@/lib/supabase/server";
 import { progressServiceClient } from "@/lib/api-edge/progress-client";
-import { orchestrateStudySessionSideEffects } from "@/lib/temporary-progress-planner-compat";
+import { reconcilePlannerTasks } from "@/lib/temporary-progress-planner-reconcile";
+import { resnapshotDailyMetrics } from "@/lib/temporary-daily-metrics-compat";
+import type { StudySessionMutationImpact } from "@kpss/contracts";
 import { toSafeError } from "@/application/safe-error";
 import {
   quickLogSchema,
@@ -18,10 +20,21 @@ export type { QuickLogInput, StudySessionSummary, UpdateQuickLogInput };
 export type ActionResult<T> = { ok: true; data: T } | { ok: false; error: string };
 
 /**
- * PROGRESS-PLANNER-CONSISTENCY-FIX-A:
- * Study sessions mutations routed through Standalone Progress API,
- * followed by temporary compatibility orchestration for Planner task reconciliation and daily_metrics resnapshot.
+ * PLANNER-CUTOVER-A: after a Progress study-session mutation, reconcile the
+ * affected Planner tasks through the Planner service, then resnapshot the
+ * (temporary, Core) daily_metrics for every affected date. The two compat seams
+ * are fully separated — reconciliation never writes daily_metrics and vice versa.
  */
+async function orchestrateStudySessionSideEffects(
+  token: string,
+  userId: string,
+  impact: StudySessionMutationImpact | null | undefined,
+): Promise<void> {
+  if (!impact) return;
+  const { affectedDates: reconciledDates } = await reconcilePlannerTasks(token, impact.affectedTaskIds);
+  const dates = [...new Set([...impact.affectedDates, ...reconciledDates].filter(Boolean))];
+  await resnapshotDailyMetrics(userId, token, dates);
+}
 export async function createStudySession(
   input: QuickLogInput,
 ): Promise<ActionResult<StudySessionSummary>> {

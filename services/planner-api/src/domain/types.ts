@@ -5,6 +5,7 @@
 import type {
   EnsureProgramProvisionedResponse,
   PlannerAppendTaskRequest,
+  PlannerCarryBlockedTaskDto,
   PlannerDayMetricsInputDto,
   PlannerDayStateDto,
   PlannerProgramDayDto,
@@ -82,6 +83,13 @@ export interface IPlannerRepository {
 
   /** Planner-owned task list over an inclusive date range (report loaders). */
   getRangeTasks(userId: string, from: string, to: string): Promise<PlannerRangeTaskDto[]>;
+
+  /** Pending tasks the carry ceiling now blocks (decideTaskCarry -> carry_blocked). */
+  getCarryBlockedTasks(
+    userId: string,
+    progressProvider: IPlannerProgressProvider,
+    authToken?: string,
+  ): Promise<PlannerCarryBlockedTaskDto[]>;
 
   /** Append a single Planner-owned task to a program day (default: today). */
   appendTask(userId: string, todayDate: string, input: PlannerAppendTaskRequest): Promise<PlannerTaskDto>;

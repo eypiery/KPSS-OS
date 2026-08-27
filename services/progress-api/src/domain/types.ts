@@ -50,6 +50,8 @@ export interface IStudySessionRepository {
   getBatchTaskQuestionCounts(userId: string, taskIds: string[]): Promise<Map<string, number>>;
   /** Per-day study-session question totals through a target date (streak sub-formula input). */
   getDailyActivity(userId: string, throughDate: string): Promise<{ date: string; totalQuestions: number }[]>;
+  /** All Progress-owned raw inputs for one day's daily_metrics snapshot. */
+  getDaySessionTotals(userId: string, date: string): Promise<import("@kpss/contracts").StudyDaySessionTotalsDto>;
   createStudySession(userId: string, input: CreateStudySessionRequest, now?: Date): Promise<CreateStudySessionResponse>;
   updateStudySession(userId: string, input: UpdateStudySessionRequest): Promise<StudySessionMutationImpact>;
   deleteStudySession(userId: string, id: string): Promise<StudySessionMutationImpact>;

@@ -12,6 +12,8 @@ import {
   type EnsureProgramProvisionedRequest,
   type EnsureProgramProvisionedResponse,
   type PlannerAppendTaskRequest,
+  type PlannerCarryBlockedTaskDto,
+  type PlannerCarryBlockedTasksResponse,
   type PlannerDayMetricsInputDto,
   type PlannerDayStateDto,
   type PlannerDayStatesResponse,
@@ -289,6 +291,22 @@ export class PlannerServiceClient {
       system: true,
       body: { userId, ...input },
     });
+  }
+
+  async systemGetCarryBlockedTasks(userId: string): Promise<PlannerCarryBlockedTaskDto[]> {
+    const res = await this.call<PlannerCarryBlockedTasksResponse>(
+      `/v1/planner/carry-blocked-tasks?userId=${userId}`,
+      { system: true },
+    );
+    return res.tasks;
+  }
+
+  async systemGetRangeTasks(userId: string, from: string, to: string): Promise<PlannerRangeTaskDto[]> {
+    const res = await this.call<PlannerRangeTasksResponse>(
+      `/v1/planner/range-tasks?from=${from}&to=${to}&userId=${userId}`,
+      { system: true },
+    );
+    return res.tasks;
   }
 }
 

@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { getAuthenticatedUserToken } from "@/lib/supabase/server";
 import { examsServiceClient } from "@/lib/api-edge/exams-client";
+import { plannerServiceClient } from "@/lib/api-edge/planner-client";
 import {
   createExamSchema,
   updateExamSchema,
@@ -44,7 +45,14 @@ export async function createExam(input: CreateExamInput): Promise<ActionResult<{
       return { ok: false, error: "Deneme servisine ulaşılamadı veya kayıt başarısız." };
     }
 
+    // PLANNER-CUTOVER-A: add today's "deneme_analizi" task through the Planner
+    // service (Bölüm 6.9). Best-effort — a program day may not exist yet.
+    await plannerServiceClient
+      .appendTask(token, { type: "deneme_analizi", title: `${parsed.data.name} — Analiz` })
+      .catch(() => undefined);
+
     revalidatePath("/denemeler");
+    revalidatePath("/program");
     return { ok: true, data: result };
   } catch (err) {
     return { ok: false, error: toSafeError(err, "Kayıt başarısız.", "createExam") };

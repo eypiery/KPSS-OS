@@ -4,6 +4,7 @@ import { db } from "@/db/client";
 import { withRlsDb } from "@/db/rls-client";
 import { dailyMetrics, programDays, srItems, studySessions, userTopicProgress } from "@/db/schema";
 import { resnapshotDay } from "@/application/daily-metrics";
+import { legacyResnapshotInputProvider } from "@/application/legacy-resnapshot-inputs";
 import { createStudySessionCore, deleteStudySessionCore, updateStudySessionCore } from "@/application/study-sessions";
 import { exportDataJsonCore } from "@/application/data-export";
 import { importDataJsonCore } from "@/application/data-import";
@@ -42,7 +43,7 @@ async function raceAgainstPausedResnapshot(
   bOperation: () => Promise<unknown>,
 ): Promise<void> {
   const { signal, release } = controlledRelease();
-  const aPromise = withRlsDb(userId, (tx) => resnapshotDay(tx, userId, date, { afterLock: () => signal }));
+  const aPromise = withRlsDb(userId, (tx) => resnapshotDay(tx, userId, date, legacyResnapshotInputProvider(tx), { afterLock: () => signal }));
   const bPromise = bOperation();
   await new Promise((r) => setTimeout(r, 300));
   release();
@@ -160,7 +161,7 @@ describe("resnapshotDay — deterministic race matrix (gerçek write path'lere k
       // ASLA bu kullanıcıya dokunmamalı.
       await db.insert(programDays).values({ userId: bystanderUserId, date: D, dayNumber: 1, phase: "temel" });
       await db.insert(studySessions).values({ userId: bystanderUserId, subjectId: topic.subjectId, topicId: topic.id, date: D, questionCount: 7, correct: 7, wrong: 0, blank: 0 });
-      await withRlsDb(bystanderUserId, (tx) => resnapshotDay(tx, bystanderUserId, D));
+      await withRlsDb(bystanderUserId, (tx) => resnapshotDay(tx, bystanderUserId, D, legacyResnapshotInputProvider(tx)));
 
       await db.insert(programDays).values({ userId: sourceUserId, date: D, dayNumber: 1, phase: "temel" });
       await db.insert(studySessions).values({ userId: sourceUserId, subjectId: topic.subjectId, topicId: topic.id, date: D, questionCount: 20, correct: 15, wrong: 5, blank: 0 });

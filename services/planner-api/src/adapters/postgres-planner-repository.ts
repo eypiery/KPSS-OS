@@ -7,6 +7,7 @@ import type postgres from "postgres";
 import type {
   EnsureProgramProvisionedResponse,
   PlannerAppendTaskRequest,
+  PlannerCarryBlockedTaskDto,
   PlannerDayMetricsInputDto,
   PlannerDayStateDto,
   PlannerPhase,
@@ -706,6 +707,57 @@ export class PostgresPlannerRepository implements IPlannerRepository {
     }));
   }
 
+  async getCarryBlockedTasks(
+    userId: string,
+    progressProvider: IPlannerProgressProvider,
+    authToken?: string,
+  ): Promise<PlannerCarryBlockedTaskDto[]> {
+    const rows = await this.sql<
+      {
+        id: string;
+        title: string;
+        type: string;
+        subject_key: string | null;
+        topic_key: string | null;
+        target_questions: number | null;
+        carry_count: number;
+      }[]
+    >`
+      SELECT id, title, type, subject_key, topic_key, target_questions, carry_count
+      FROM tasks
+      WHERE user_id = ${userId}::uuid AND status = 'bekliyor' AND carry_count >= 2
+    `;
+
+    const soruIds = rows
+      .filter((r) => r.type === "soru_cozumu" && r.target_questions !== null)
+      .map((r) => r.id);
+    const counts = soruIds.length
+      ? await progressProvider.getBatchTaskQuestionCounts(userId, soruIds, authToken)
+      : new Map<string, number>();
+
+    const blocked: PlannerCarryBlockedTaskDto[] = [];
+    for (const r of rows) {
+      const decision = decideTaskCarry({
+        status: "bekliyor",
+        type: r.type as PlannerTaskType,
+        carryCount: Number(r.carry_count),
+        targetQuestions: r.target_questions !== null ? Number(r.target_questions) : null,
+        completedQuestions: counts.get(r.id) ?? 0,
+      });
+      if (decision.action === "carry_blocked") {
+        blocked.push({
+          id: r.id,
+          title: r.title,
+          type: r.type as PlannerTaskType,
+          subjectKey: r.subject_key,
+          topicKey: r.topic_key,
+          carryCount: Number(r.carry_count),
+        });
+      }
+    }
+    return blocked;
+  }
+
   async appendTask(
     userId: string,
     todayDate: string,
@@ -718,6 +770,17 @@ export class PostgresPlannerRepository implements IPlannerRepository {
       LIMIT 1
     `;
     if (!day) throw new Error("Program günü bulunamadı.");
+
+    if (input.dedupeByTitle) {
+      const [existing] = await this.sql<DbTaskRow[]>`
+        SELECT id, program_day_id, user_id, subject_key, topic_key, type, title, target_questions, status, cancel_note, carried_from_task_id, carry_count, sort_order, completed_at::text, created_at::text
+        FROM tasks
+        WHERE user_id = ${userId}::uuid AND program_day_id = ${day.id}::uuid
+          AND type = ${input.type} AND title = ${input.title}
+        LIMIT 1
+      `;
+      if (existing) return mapTaskRow(existing);
+    }
 
     const [{ max_sort: maxSort }] = await this.sql<{ max_sort: number }[]>`
       SELECT coalesce(max(sort_order), 0)::int as max_sort

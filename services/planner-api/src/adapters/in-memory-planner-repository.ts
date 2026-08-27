@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import type {
   EnsureProgramProvisionedResponse,
   PlannerAppendTaskRequest,
+  PlannerCarryBlockedTaskDto,
   PlannerDayMetricsInputDto,
   PlannerDayStateDto,
   PlannerProgramDayDto,
@@ -485,6 +486,44 @@ export class InMemoryPlannerRepository implements IPlannerRepository {
       });
   }
 
+  async getCarryBlockedTasks(
+    userId: string,
+    progressProvider: IPlannerProgressProvider,
+    authToken?: string,
+  ): Promise<PlannerCarryBlockedTaskDto[]> {
+    const candidates = Array.from(this.tasks.values()).filter(
+      (t) => t.userId === userId && t.status === "bekliyor" && t.carryCount >= 2,
+    );
+    const soruIds = candidates
+      .filter((t) => t.type === "soru_cozumu" && t.targetQuestions !== null)
+      .map((t) => t.id);
+    const counts = soruIds.length
+      ? await progressProvider.getBatchTaskQuestionCounts(userId, soruIds, authToken)
+      : new Map<string, number>();
+
+    const blocked: PlannerCarryBlockedTaskDto[] = [];
+    for (const t of candidates) {
+      const decision = decideTaskCarry({
+        status: "bekliyor",
+        type: t.type,
+        carryCount: t.carryCount,
+        targetQuestions: t.targetQuestions,
+        completedQuestions: counts.get(t.id) ?? 0,
+      });
+      if (decision.action === "carry_blocked") {
+        blocked.push({
+          id: t.id,
+          title: t.title,
+          type: t.type,
+          subjectKey: t.subjectKey,
+          topicKey: t.topicKey,
+          carryCount: t.carryCount,
+        });
+      }
+    }
+    return blocked;
+  }
+
   async appendTask(
     userId: string,
     todayDate: string,
@@ -499,6 +538,11 @@ export class InMemoryPlannerRepository implements IPlannerRepository {
     const dayTasks = Array.from(this.tasks.values()).filter(
       (t) => t.userId === userId && t.programDayId === day.id,
     );
+
+    if (input.dedupeByTitle) {
+      const existing = dayTasks.find((t) => t.type === input.type && t.title === input.title);
+      if (existing) return existing;
+    }
     const maxSort = dayTasks.reduce((m, t) => Math.max(m, t.sortOrder), 0);
 
     const id = randomUUID();

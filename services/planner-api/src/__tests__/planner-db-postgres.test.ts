@@ -554,7 +554,41 @@ describe("PLANNER-DB-A: Study Planner DB PostgreSQL Persistence Proofs", () => {
     ).rejects.toThrow();
   });
 
-  it("28. export -> wipe -> import round-trips days, tasks, carry lineage and canonical keys", async () => {
+  it("28b. getRangeSummary / getRangeTasks / getCarryBlockedTasks aggregate Planner state", async () => {
+    const summary = await repo.getRangeSummary(USER_A, "2026-07-15", "2026-07-21");
+    expect(summary.tasksTotal).toBeGreaterThan(0);
+    expect(typeof summary.questionsTarget).toBe("number");
+    expect(Object.keys(summary.targetBySubjectKey).length).toBeGreaterThan(0);
+    for (const key of Object.keys(summary.targetBySubjectKey)) {
+      expect([...CANONICAL_SUBJECT_KEYS]).toContain(key);
+    }
+
+    const rangeTasks = await repo.getRangeTasks(USER_A, "2026-07-15", "2026-07-16");
+    expect(rangeTasks.length).toBeGreaterThan(0);
+    expect(rangeTasks.every((t) => t.date >= "2026-07-15" && t.date <= "2026-07-16")).toBe(true);
+
+    // days 21/22 hold carryCount=2 pending tasks from test 16 -> carry-blocked
+    const blocked = await repo.getCarryBlockedTasks(USER_A, progressProvider);
+    expect(blocked.some((t) => t.carryCount >= 2)).toBe(true);
+  });
+
+  it("28c. appendTask dedupeByTitle returns the existing task instead of duplicating", async () => {
+    const first = await repo.appendTask(USER_A, "2026-07-15", {
+      type: "tekrar",
+      title: "Tekrar Temizleme Bloğu",
+      date: "2026-07-15",
+      dedupeByTitle: true,
+    });
+    const second = await repo.appendTask(USER_A, "2026-07-15", {
+      type: "tekrar",
+      title: "Tekrar Temizleme Bloğu",
+      date: "2026-07-15",
+      dedupeByTitle: true,
+    });
+    expect(second.id).toBe(first.id);
+  });
+
+  it("29. export -> wipe -> import round-trips days, tasks, carry lineage and canonical keys", async () => {
     const IMPORT_USER = "66666666-6666-4000-8000-000000000066";
     await repo.ensureProvisioned(IMPORT_USER, "2026-07-15", curriculumProvider);
     // create carry lineage: day 1 -> day 2

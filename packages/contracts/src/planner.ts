@@ -226,6 +226,21 @@ export interface PlannerAppendTaskRequest {
   topicKey?: string | null;
   targetQuestions?: number | null;
   date?: string;
+  /** When true, return an existing same-(type,title) task on the day instead of inserting a duplicate. */
+  dedupeByTitle?: boolean;
+}
+
+export interface PlannerCarryBlockedTaskDto {
+  id: string;
+  title: string;
+  type: PlannerTaskType;
+  subjectKey: string | null;
+  topicKey: string | null;
+  carryCount: number;
+}
+
+export interface PlannerCarryBlockedTasksResponse {
+  tasks: PlannerCarryBlockedTaskDto[];
 }
 
 export interface PlannerProgramExportDto {

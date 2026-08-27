@@ -379,6 +379,35 @@ export class InMemoryProgressRepository
       .map(([date, totalQuestions]) => ({ date, totalQuestions }));
   }
 
+  async getDaySessionTotals(userId: string, date: string) {
+    const sessions = Array.from(this.studySessions.values()).filter(
+      (s) => s.userId === userId && s.date === date,
+    );
+    const perSubject: Record<
+      string,
+      { questionCount: number; correct: number; wrong: number; blank: number }
+    > = {};
+    let totalQuestions = 0;
+    let totalCorrect = 0;
+    let totalWrong = 0;
+    let totalBlank = 0;
+    let studyMinutes = 0;
+    for (const s of sessions) {
+      totalQuestions += s.questionCount;
+      totalCorrect += s.correct;
+      totalWrong += s.wrong;
+      totalBlank += s.blank;
+      studyMinutes += s.durationMin ?? 0;
+      const cur = perSubject[s.subjectId] ?? { questionCount: 0, correct: 0, wrong: 0, blank: 0 };
+      cur.questionCount += s.questionCount;
+      cur.correct += s.correct;
+      cur.wrong += s.wrong;
+      cur.blank += s.blank;
+      perSubject[s.subjectId] = cur;
+    }
+    return { totalQuestions, totalCorrect, totalWrong, totalBlank, studyMinutes, perSubject };
+  }
+
   async createStudySession(
     userId: string,
     input: CreateStudySessionRequest,

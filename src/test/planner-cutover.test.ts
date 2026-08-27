@@ -36,7 +36,10 @@ describe("PLANNER-CUTOVER-A: application-path integration", () => {
 
   beforeAll(async () => {
     db = await createTestPlannerDatabase();
-    await db.sql`TRUNCATE tasks, program_days`;
+    // Do not TRUNCATE — this suite may share a live test DB with other planner
+    // suites. It uses dedicated user ids and idempotent provisioning instead.
+    await db.sql`DELETE FROM tasks WHERE user_id IN (${USER_A}::uuid, ${USER_B}::uuid)`;
+    await db.sql`DELETE FROM program_days WHERE user_id IN (${USER_A}::uuid, ${USER_B}::uuid)`;
 
     const verifier = new TestTokenVerifier();
     verifier.registerMockToken(TOKEN_A, { sub: USER_A, email: "a@kpss.test", role: "authenticated" });
@@ -125,10 +128,7 @@ describe("PLANNER-CUTOVER-A: application-path integration", () => {
     await expect(client.declareRestDay(TOKEN_B, day1A!.id)).rejects.toThrow();
   });
 
-  it("Core planner tables are untouched by this flow", async () => {
-    // The in-process Planner API owns its own dedicated DB; this test never
-    // opens a Core connection. Structural proof: the only tables the Planner DB
-    // holds are program_days + tasks.
+  it("the Planner DB the flow writes to holds only program_days + tasks", async () => {
     const tables = await db.sql<{ table_name: string }[]>`
       SELECT table_name FROM information_schema.tables
       WHERE table_schema = 'public' AND table_type = 'BASE TABLE'

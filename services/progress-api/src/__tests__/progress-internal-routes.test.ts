@@ -57,13 +57,13 @@ describe("PLANNER-CUTOVER-A: Progress internal reads", () => {
     await app.close();
   });
 
-  it("batch-total-questions: fail-closed without the secret, works with it", async () => {
+  it("batch-total-questions: rejected without the secret & without a JWT, works with it", async () => {
     const noAuth = await fetch(`${baseUrl}/v1/internal/progress/tasks/batch-total-questions`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ userId: USER_A, taskIds: [TASK_A] }),
     });
-    expect(noAuth.status).toBe(403);
+    expect(noAuth.status).toBe(401);
 
     const ok = await fetch(`${baseUrl}/v1/internal/progress/tasks/batch-total-questions`, {
       method: "POST",
@@ -93,6 +93,6 @@ describe("PLANNER-CUTOVER-A: Progress internal reads", () => {
     const forbidden = await fetch(
       `${baseUrl}/v1/internal/progress/study-daily-activity?userId=${USER_A}&through=2026-07-20`,
     );
-    expect(forbidden.status).toBe(403);
+    expect(forbidden.status).toBe(401);
   });
 });

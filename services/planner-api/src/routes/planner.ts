@@ -16,6 +16,7 @@ import {
   type PlannerProgramDayDto,
   type PlannerProgramExportDto,
   type PlannerProgramImportResponse,
+  type PlannerCarryBlockedTasksResponse,
   type PlannerProgramOverviewDto,
   type PlannerRangeSummaryDto,
   type PlannerRangeTasksResponse,
@@ -233,6 +234,16 @@ export function registerPlannerRoutes(
       }
       const { userId } = resolveActor(ctx, ctx.query?.userId);
       const tasks = await repository.getRangeTasks(userId, from, to);
+      return { tasks };
+    },
+  );
+
+  // 9d. Tasks currently blocked by the carry ceiling (nightly insight input)
+  server.get(
+    "/v1/planner/carry-blocked-tasks",
+    async (ctx: RequestContext): Promise<PlannerCarryBlockedTasksResponse> => {
+      const { userId, authToken } = resolveActor(ctx, ctx.query?.userId);
+      const tasks = await repository.getCarryBlockedTasks(userId, progressProvider, authToken);
       return { tasks };
     },
   );

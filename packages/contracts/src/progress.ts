@@ -283,6 +283,23 @@ export interface StudyDailyActivityResponse {
   activity: StudyDailyActivityDto[];
 }
 
+export interface StudyDaySubjectTotalDto {
+  questionCount: number;
+  correct: number;
+  wrong: number;
+  blank: number;
+}
+
+/** All Progress-owned raw inputs for one day's daily_metrics snapshot. */
+export interface StudyDaySessionTotalsDto {
+  totalQuestions: number;
+  totalCorrect: number;
+  totalWrong: number;
+  totalBlank: number;
+  studyMinutes: number;
+  perSubject: Record<string, StudyDaySubjectTotalDto>;
+}
+
 // ============================================================================
 // HEALTH & META DTOS
 // ============================================================================

@@ -1,18 +1,15 @@
-import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/db/client";
 import type { RlsTx } from "@/db/rls-client";
 import {
   insights,
-  programDays,
   settings,
   srItems,
   studySessions,
   subjects,
-  tasks,
   topics,
   userTopicProgress,
 } from "@/db/schema";
-import { decideTaskCarry, type TaskStatus, type TaskType } from "@/domain/carryover";
 import {
   evaluateBehavioralRule,
   evaluateCarryBlockedRule,
@@ -26,6 +23,9 @@ import {
 } from "@/domain/insight-rules";
 import { calculateMasteryScore } from "@/domain/mastery";
 import { srStepToLevelScore, type SrItemStatus, type SrStep } from "@/domain/sr";
+import { CANONICAL_SUBJECTS } from "@kpss/curriculum";
+import { plannerServiceClient } from "@/lib/api-edge/planner-client";
+import { systemResnapshotInputProvider } from "@/lib/resnapshot-inputs";
 import { resnapshotDay } from "./daily-metrics";
 
 /**
@@ -120,106 +120,18 @@ async function getSubjectNameMap(): Promise<Map<string, string>> {
  * devredilmiş bir görev bu sorguya bir daha girmediğinden (status filtresi)
  * yinelenmiş koşu çift kopya üretmez.
  */
-async function stepCarryOver(tx: CronTx, ownerId: string, closingDate: string): Promise<void> {
-  const [day] = await tx
-    .select({ id: programDays.id })
-    .from(programDays)
-    .where(and(eq(programDays.userId, ownerId), eq(programDays.date, closingDate)));
-  if (!day) return;
-
-  const nextDate = addDaysToDateString(closingDate, 1);
-  const [nextDay] = await tx
-    .select({ id: programDays.id })
-    .from(programDays)
-    .where(and(eq(programDays.userId, ownerId), eq(programDays.date, nextDate)));
-  if (!nextDay) return;
-
-  const pending = await tx
-    .select({
-      id: tasks.id,
-      subjectId: tasks.subjectId,
-      topicId: tasks.topicId,
-      type: tasks.type,
-      title: tasks.title,
-      targetQuestions: tasks.targetQuestions,
-      status: tasks.status,
-      carryCount: tasks.carryCount,
-      sortOrder: tasks.sortOrder,
-    })
-    .from(tasks)
-    .where(
-      and(eq(tasks.programDayId, day.id), eq(tasks.userId, ownerId), eq(tasks.status, "bekliyor")),
-    );
-
-  // P4-PERF-A: eskiden `soru_cozumu` tipli her pending task için AYRI bir
-  // `sum(question_count)` sorgusu çalışıyordu (N+1). Artık ilgili task
-  // id'lerinin tamamı için TEK, `group by task_id` sorgusu — sonuç bir
-  // Map'e toplanıp döngü içinde saf bellek okuması olarak kullanılır.
-  const soruCozumuTaskIds = pending
-    .filter((task) => task.type === "soru_cozumu" && task.targetQuestions !== null)
-    .map((task) => task.id);
-  const completedByTaskId = new Map<string, number>();
-  if (soruCozumuTaskIds.length > 0) {
-    // `sql` template array interpolation binds as a positional tuple
-    // ($1, $2, ...), not a `uuid[]` — invalid on the right side of `= any()`
-    // (Postgres 42809). `inArray` generates a proper parameterized
-    // `IN (...)` predicate instead, keeping this a single grouped query.
-    const sums = await tx
-      .select({
-        taskId: studySessions.taskId,
-        sum: sql<number>`coalesce(sum(${studySessions.questionCount}), 0)::int`,
-      })
-      .from(studySessions)
-      .where(and(inArray(studySessions.taskId, soruCozumuTaskIds), eq(studySessions.userId, ownerId)))
-      .groupBy(studySessions.taskId);
-    for (const row of sums) {
-      if (row.taskId) completedByTaskId.set(row.taskId, row.sum);
-    }
-  }
-
-  const carriedTaskIds: string[] = [];
-  const carriedInserts: (typeof tasks.$inferInsert)[] = [];
-  for (const task of pending) {
-    const completedQuestions = completedByTaskId.get(task.id) ?? 0;
-
-    const decision = decideTaskCarry({
-      status: task.status as TaskStatus,
-      type: task.type as TaskType,
-      carryCount: task.carryCount,
-      targetQuestions: task.targetQuestions,
-      completedQuestions,
-    });
-
-    if (decision.action !== "carry") continue;
-
-    carriedTaskIds.push(task.id);
-    carriedInserts.push({
-      userId: ownerId,
-      programDayId: nextDay.id,
-      subjectId: task.subjectId,
-      topicId: task.topicId,
-      type: task.type,
-      title: task.title,
-      targetQuestions: decision.targetQuestions,
-      status: "bekliyor",
-      carriedFromTaskId: task.id,
-      carryCount: task.carryCount + 1,
-      sortOrder: task.sortOrder,
-    });
-  }
-
-  // P4-PERF-A: N ayrı INSERT+UPDATE çifti yerine tek toplu INSERT + tek
-  // `inArray` UPDATE (program.ts'teki aynı devredilmiş-görev-taşıma
-  // deseniyle tutarlı).
-  if (carriedInserts.length > 0) {
-    await tx.insert(tasks).values(carriedInserts);
-    await tx.update(tasks).set({ status: "devredildi" }).where(inArray(tasks.id, carriedTaskIds));
-  }
+/**
+ * PLANNER-CUTOVER-A: carryover is a Planner-owned write — delegated to the
+ * Planner service (internally authenticated). Planner consults its own Progress
+ * provider for authoritative question totals; identical `decideTaskCarry` logic.
+ */
+async function stepCarryOver(ownerId: string, closingDate: string): Promise<void> {
+  await plannerServiceClient.systemCarryover(ownerId, closingDate);
 }
 
-/** Adım 2 — `daily_metrics` upsert (Bölüm 8 ilke 1); mevcut `resnapshotDay` (S1) yeniden kullanılır. */
+/** Adım 2 — `daily_metrics` upsert; raw inputs from the Planner + Progress services. */
 async function stepSnapshot(tx: CronTx, ownerId: string, closingDate: string): Promise<void> {
-  await resnapshotDay(tx, ownerId, closingDate);
+  await resnapshotDay(tx, ownerId, closingDate, systemResnapshotInputProvider());
 }
 
 /**
@@ -508,47 +420,19 @@ async function stepSrDebtBuffer(tx: CronTx, ownerId: string): Promise<void> {
   );
   if (overdue <= threshold) return;
 
-  const [bufferDay] = await tx.execute<{ id: string }>(
-    sql`select id from program_days where user_id = ${ownerId} and is_buffer = true and date >= app_today() order by date asc limit 1`,
-  );
+  // PLANNER-CUTOVER-A: the buffer day + task write are Planner-owned. Find the
+  // next buffer day via the Planner service, then append an idempotent
+  // ("Tekrar Temizleme Bloğu") task through the Planner service.
+  const today = await getAppTodayStr();
+  const overview = await plannerServiceClient.systemGetProgramOverview(ownerId).catch(() => null);
+  const bufferDay = (overview?.days ?? []).find((d) => d.isBuffer && d.date >= today);
   if (!bufferDay) return;
 
-  // P1-G Exit Gate #2 — check+insert deseni tek başına duplicate "Tekrar
-  // Temizleme Bloğu" riski taşıyordu (mevcut tek koruma, `tasks_initial_
-  // uniqueness`, provisioning için var — stepSrDebtBuffer'a yalnız tesadüfi/
-  // zamana-bağlı koruma sağlıyordu, final rapor "SR Debt Duplicate Fix").
-  // Bu fonksiyonun TAMAMI zaten TEK `db.transaction()` içinde (closeSingleDay/
-  // refreshUserState'in 6-transaction'a yayılan advisory-lock sorunundan
-  // FARKLI, xact-scope burada tam güvenli) — kilit commit/rollback'te
-  // otomatik serbest kalır.
-  await tx.execute(
-    sql`select pg_advisory_xact_lock(hashtextextended(${"sr-debt-buffer:" + ownerId + ":" + bufferDay.id}, 0))`,
-  );
-
-  const [existingBlock] = await tx
-    .select({ id: tasks.id })
-    .from(tasks)
-    .where(
-      and(
-        eq(tasks.programDayId, bufferDay.id),
-        eq(tasks.userId, ownerId),
-        eq(tasks.type, "tekrar"),
-        eq(tasks.title, "Tekrar Temizleme Bloğu"),
-      ),
-    );
-  if (existingBlock) return;
-
-  const [{ maxSort }] = await tx.execute<{ maxSort: number }>(
-    sql`select coalesce(max(sort_order), 0)::int as "maxSort" from tasks where program_day_id = ${bufferDay.id} and user_id = ${ownerId}`,
-  );
-
-  await tx.insert(tasks).values({
-    userId: ownerId,
-    programDayId: bufferDay.id,
+  await plannerServiceClient.systemAppendTask(ownerId, {
     type: "tekrar",
     title: "Tekrar Temizleme Bloğu",
-    status: "bekliyor",
-    sortOrder: maxSort + 1,
+    date: bufferDay.date,
+    dedupeByTitle: true,
   });
 }
 
@@ -639,31 +523,36 @@ async function stepInsights(
     if (signal) signals.push(signal);
   }
 
-  // R7 — ağırlık sapması (kümülatif plan hedefi vs çalışma payı, faz-farkında; Bölüm 3.1/6.4/RT2-08).
-  const [todayDay] = await tx
-    .select({ phase: programDays.phase })
-    .from(programDays)
-    .where(and(eq(programDays.userId, ownerId), eq(programDays.date, todayStr)));
-  if (todayDay) {
-    const cumulativeTargetRows = await tx.execute<{ subjectId: string; target: number }>(sql`
-      select t.subject_id as "subjectId", coalesce(sum(t.target_questions), 0)::int as "target"
-      from tasks t
-      join program_days p on p.id = t.program_day_id
-      where t.user_id = ${ownerId} and t.type = 'soru_cozumu' and p.date <= ${todayStr}
-      group by t.subject_id
-    `);
+  // R7 — ağırlık sapması. PLANNER-CUTOVER-A: phase + cumulative plan target come
+  // from the Planner service; study actuals stay on Core study_sessions.
+  const [plannerToday, plannerOverview] = await Promise.all([
+    plannerServiceClient.systemGetToday(ownerId).catch(() => null),
+    plannerServiceClient.systemGetProgramOverview(ownerId).catch(() => null),
+  ]);
+  const todayPhase = plannerToday?.programDay?.phase ?? null;
+  const programStart = plannerOverview?.days[0]?.date;
+  if (todayPhase && programStart) {
+    const range = await plannerServiceClient
+      .systemGetRangeSummary(ownerId, programStart, todayStr)
+      .catch(() => null);
     const actualRows = await tx.execute<{ subjectId: string; total: number }>(sql`
       select subject_id as "subjectId", coalesce(sum(question_count), 0)::int as "total"
       from study_sessions where user_id = ${ownerId} group by subject_id
     `);
-    const totalTarget = cumulativeTargetRows.reduce((sum, r) => sum + r.target, 0);
+
+    const subjectIdByName = new Map([...subjectNameById.entries()].map(([id, name]) => [name, id]));
+    const targetBySubject = new Map<string, number>();
+    for (const [key, target] of Object.entries(range?.targetBySubjectKey ?? {})) {
+      const name = CANONICAL_SUBJECTS.find((s) => s.key === key)?.name;
+      const coreId = name ? subjectIdByName.get(name) : undefined;
+      if (coreId) targetBySubject.set(coreId, target);
+    }
+    const actualBySubject = new Map(actualRows.map((r) => [r.subjectId, r.total]));
+    const totalTarget = [...targetBySubject.values()].reduce((s, n) => s + n, 0);
     const totalActual = actualRows.reduce((sum, r) => sum + r.total, 0);
 
     if (totalTarget > 0 && totalActual > 0) {
-      const targetBySubject = new Map(cumulativeTargetRows.map((r) => [r.subjectId, r.target]));
-      const actualBySubject = new Map(actualRows.map((r) => [r.subjectId, r.total]));
       const subjectIds = new Set([...targetBySubject.keys(), ...actualBySubject.keys()]);
-
       for (const subjectId of subjectIds) {
         const target = targetBySubject.get(subjectId) ?? 0;
         const actual = actualBySubject.get(subjectId) ?? 0;
@@ -672,7 +561,7 @@ async function stepInsights(
           subjectName: subjectNameById.get(subjectId) ?? "Ders",
           cumulativeTargetSharePct: (100 * target) / totalTarget,
           actualSharePct: (100 * actual) / totalActual,
-          phase: todayDay.phase as ProgramPhase,
+          phase: todayPhase as ProgramPhase,
           isoWeek,
         });
         if (signal) signals.push(signal);
@@ -680,47 +569,18 @@ async function stepInsights(
     }
   }
 
-  // R8 — devir tıkanması (görev carry_count>=2 iken hâlâ bekliyor — decideTaskCarry'nin 'carry_blocked' kararı).
-  const blockedCandidates = await tx
-    .select({
-      id: tasks.id,
-      title: tasks.title,
-      subjectId: tasks.subjectId,
-      topicId: tasks.topicId,
-      type: tasks.type,
-      targetQuestions: tasks.targetQuestions,
-      carryCount: tasks.carryCount,
-    })
-    .from(tasks)
-    .where(and(eq(tasks.userId, ownerId), eq(tasks.status, "bekliyor"), sql`${tasks.carryCount} >= 2`));
-
-  for (const task of blockedCandidates) {
-    let completedQuestions = 0;
-    if (task.type === "soru_cozumu" && task.targetQuestions !== null) {
-      const [{ sum }] = await tx.execute<{ sum: number }>(
-        sql`select coalesce(sum(question_count), 0)::int as sum from study_sessions where task_id = ${task.id} and user_id = ${ownerId}`,
-      );
-      completedQuestions = sum;
-    }
-
-    const decision = decideTaskCarry({
-      status: "bekliyor",
-      type: task.type as TaskType,
-      carryCount: task.carryCount,
-      targetQuestions: task.targetQuestions,
-      completedQuestions,
-    });
-
-    if (decision.action === "carry_blocked") {
-      signals.push(
-        evaluateCarryBlockedRule({
-          taskId: task.id,
-          taskTitle: task.title,
-          subjectId: task.subjectId,
-          topicId: task.topicId,
-        }),
-      );
-    }
+  // R8 — devir tıkanması. PLANNER-CUTOVER-A: the Planner service returns the tasks
+  // its carry ceiling now blocks (it runs decideTaskCarry with its own Progress totals).
+  const blocked = await plannerServiceClient.systemGetCarryBlockedTasks(ownerId).catch(() => []);
+  for (const task of blocked) {
+    signals.push(
+      evaluateCarryBlockedRule({
+        taskId: task.id,
+        taskTitle: task.title,
+        subjectId: null,
+        topicId: null,
+      }),
+    );
   }
 
   // Uzlaştırma: koşul kalkınca çözülür, yeni sinyal için (dedupe ile) ekle.
@@ -773,17 +633,9 @@ async function stepInsights(
 }
 
 /** Adım 6 — Gün mühürleme; `closed_at is null` koşuluyla idempotent. */
-async function stepSealDay(tx: CronTx, ownerId: string, closingDate: string): Promise<void> {
-  await tx
-    .update(programDays)
-    .set({ closedAt: sql`now()` })
-    .where(
-      and(
-        eq(programDays.userId, ownerId),
-        eq(programDays.date, closingDate),
-        isNull(programDays.closedAt),
-      ),
-    );
+/** PLANNER-CUTOVER-A: sealing a program day is a Planner-owned write. */
+async function stepSealDay(ownerId: string, closingDate: string): Promise<void> {
+  await plannerServiceClient.systemSeal(ownerId, closingDate);
 }
 
 export type CloseDayResult = { status: "closed" | "not_closed" };
@@ -821,7 +673,7 @@ export function decideCloseDayStatus(
 
 export async function closeSingleDay(ownerId: string, closingDate: string): Promise<CloseDayResult> {
   const carryOverOk = await runStepSafelyWithStatus("devir", () =>
-    db.transaction((tx) => stepCarryOver(tx, ownerId, closingDate)),
+    stepCarryOver(ownerId, closingDate),
   );
   const snapshotOk = await runStepSafelyWithStatus("snapshot", () =>
     db.transaction((tx) => stepSnapshot(tx, ownerId, closingDate)),
@@ -831,9 +683,7 @@ export async function closeSingleDay(ownerId: string, closingDate: string): Prom
     return { status: decideCloseDayStatus(carryOverOk, snapshotOk, false) };
   }
 
-  const sealOk = await runStepSafelyWithStatus("mühür", () =>
-    db.transaction((tx) => stepSealDay(tx, ownerId, closingDate)),
-  );
+  const sealOk = await runStepSafelyWithStatus("mühür", () => stepSealDay(ownerId, closingDate));
   return { status: decideCloseDayStatus(carryOverOk, snapshotOk, sealOk) };
 }
 
@@ -1223,10 +1073,10 @@ export async function closeYesterdayIfNeeded(ownerId: string): Promise<void> {
   const today = await getAppTodayStr();
   const yesterday = addDaysToDateString(today, -1);
 
-  const [day] = await db
-    .select({ closedAt: programDays.closedAt })
-    .from(programDays)
-    .where(and(eq(programDays.userId, ownerId), eq(programDays.date, yesterday)));
+  // PLANNER-CUTOVER-A: the "already closed?" pre-check reads the Planner service.
+  // (`closeSingleDay` is fully idempotent, so this is only a fast-path skip.)
+  const overview = await plannerServiceClient.systemGetProgramOverview(ownerId).catch(() => null);
+  const day = overview?.days.find((d) => d.date === yesterday);
   if (!day || day.closedAt !== null) return;
 
   await closeSingleDay(ownerId, yesterday);

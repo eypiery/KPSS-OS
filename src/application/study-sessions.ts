@@ -3,6 +3,14 @@ import { z } from "zod";
 import type { RlsTx } from "@/db/rls-client";
 import { studySessions, subjects, tasks, topics } from "@/db/schema";
 import { resnapshotDay } from "./daily-metrics";
+import { legacyResnapshotInputProvider } from "./legacy-resnapshot-inputs";
+
+/**
+ * @deprecated LEGACY (PROGRESS-CUTOVER / PLANNER-CUTOVER-A). Study sessions are
+ * written through the Standalone Progress API (see actions/study-sessions.ts).
+ * The Core `*Core` functions here are rollback / integration-coverage debt and
+ * are NOT reachable from a normal runtime entry.
+ */
 
 /**
  * Quick Log — Bölüm 6.2/20. `topicId` Zod'da zorunludur (Bölüm 10.6 notu:
@@ -91,7 +99,7 @@ export async function createStudySessionCore(
   // kanıtlanmış bir açıktı (final rapor "Snapshot Stale-Writer Timeline").
   // `resnapshotDay` kendi per-user/date xact advisory lock'unu alır — bu
   // artık üçüncü katılımcı (create/update/delete hepsi) aynı protokole dahil.
-  await resnapshotDay(tx, userId, inserted.date);
+  await resnapshotDay(tx, userId, inserted.date, legacyResnapshotInputProvider(tx));
 
   // P4-PERF-A: iki bağımsız salt-okunur lookup — sıralı yerine paralel.
   const [[subject], [topic]] = await Promise.all([
@@ -151,7 +159,7 @@ export async function updateStudySessionCore(
     await reconcileTaskCompletion(tx, userId, taskId);
   }
 
-  await resnapshotDay(tx, userId, existing.date);
+  await resnapshotDay(tx, userId, existing.date, legacyResnapshotInputProvider(tx));
 }
 
 export async function deleteStudySessionCore(tx: RlsTx, userId: string, id: string): Promise<void> {
@@ -167,7 +175,7 @@ export async function deleteStudySessionCore(tx: RlsTx, userId: string, id: stri
     await reconcileTaskCompletion(tx, userId, existing.taskId);
   }
 
-  await resnapshotDay(tx, userId, existing.date);
+  await resnapshotDay(tx, userId, existing.date, legacyResnapshotInputProvider(tx));
 }
 
 /**
