@@ -27,7 +27,9 @@
       "@kpss/study-content": ["./packages/study-content/src/index.ts"],
       "@kpss/study-content/*": ["./packages/study-content/src/*"],
       "@kpss/planner-program": ["./packages/planner-program/src/index.ts"],
-      "@kpss/planner-program/*": ["./packages/planner-program/src/*"]
+      "@kpss/planner-program/*": ["./packages/planner-program/src/*"],
+      "@kpss/curriculum": ["./packages/curriculum/src/index.ts"],
+      "@kpss/curriculum/*": ["./packages/curriculum/src/*"]
     }
   },
   "include": ["next-env.d.ts", "**/*.ts", "**/*.tsx", ".next/types/**/*.ts"],
