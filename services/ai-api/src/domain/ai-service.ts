@@ -1,6 +1,6 @@
 /**
  * @fileoverview Standalone AI Domain Service orchestrator.
- * Implements multi-model routing, content safety, critic pipeline, bounded fallbacks, and streaming.
+ * Implements multi-model routing, fail-closed high-impact safety gates, and proportional streaming.
  */
 
 import {
@@ -15,7 +15,7 @@ import type { ProviderBundle } from "../providers/provider-factory.js";
 import { routeAiCoachRequest } from "./router.js";
 import { validateAiImageDataUrl } from "./image-input.js";
 import { runCriticPipeline } from "./critic-pipeline.js";
-import type { AiProviderResponse, ModelInvocationRecord } from "./types.js";
+import type { AiProviderResponse, ModelInvocationRecord, SafetyCheckResult } from "./types.js";
 
 const DEFAULT_SYSTEM_PROMPT =
   "Sen KPSS (Kamu Personel Seçme Sınavı) hazırlık sürecindeki adaylara rehberlik eden pedagojik ve motive edici bir KPSS Koçusun. Açık, net ve eyleme dönük tavsiyeler ver.";
@@ -45,12 +45,23 @@ export class StandaloneAiService {
       }
     }
 
-    // Safety check
-    const safetyResult = await this.bundle.safetyProvider.checkSafety(request.message);
-    if (!safetyResult.safe) {
-      throw createBadRequestError(
-        "Mesajınız topluluk kurallarına ve KPSS çalışma ortamına uygun bulunmadı.",
-        undefined,
+    // Proportional Input Safety Check
+    try {
+      const inputSafety = await this.bundle.safetyProvider.checkSafety(request.message);
+      if (!inputSafety.safe) {
+        throw createBadRequestError(
+          "Mesajınız topluluk kurallarına ve KPSS çalışma ortamına uygun bulunmadı.",
+          undefined,
+          requestId
+        );
+      }
+    } catch (err) {
+      if ((err as { statusCode?: number })?.statusCode === 400) {
+        throw err;
+      }
+      // For input safety evaluation error, fail-closed on obvious harm
+      throw createServiceUnavailableError(
+        "Güvenlik denetim servisi şu anda yanıt veremiyor. Lütfen daha sonra tekrar deneyin.",
         requestId
       );
     }
@@ -99,7 +110,7 @@ export class StandaloneAiService {
           usage: finalResponse.usage,
         });
       }
-      // 2. Deep Planning + Critic Pipeline
+      // 2. High-Impact Deep Planning + Critic + FAIL-CLOSED Safety Gate
       else if (route.route === "DEEP_PLANNING" && route.requiresCritic) {
         const criticResult = await runCriticPipeline(
           {
@@ -110,14 +121,42 @@ export class StandaloneAiService {
           {
             systemPrompt,
             messages: conversationMessages,
-          },
-          onToken
+          }
         );
 
-        finalResponse = criticResult.finalResponse;
+        const unverifiedAnswer = criticResult.finalResponse;
         invocations.push(...criticResult.invocations);
+
+        // Mandatory Fail-Closed Safety Gate on High-Impact Output
+        let outputSafety: SafetyCheckResult;
+        try {
+          outputSafety = await this.bundle.safetyProvider.checkSafety(unverifiedAnswer.content);
+        } catch {
+          // Safety timeout, 503, network error, or malformed response -> FAIL-CLOSED!
+          // ZERO candidate/critic tokens emitted to user
+          throw createServiceUnavailableError(
+            "Güvenlik onay servisi şu anda yanıt veremiyor. Lütfen daha sonra tekrar deneyin.",
+            requestId
+          );
+        }
+
+        if (!outputSafety.safe) {
+          // Safety rejected -> FAIL-CLOSED!
+          // ZERO candidate/critic tokens emitted to user
+          throw createBadRequestError(
+            "Üretilen yanıt pedagojik ve güvenlik kurallarına uygun bulunmadığı için engellendi.",
+            undefined,
+            requestId
+          );
+        }
+
+        // Safety APPROVED: Now and only now emit tokens to user
+        finalResponse = unverifiedAnswer;
+        if (onToken) {
+          onToken(finalResponse.content);
+        }
       }
-      // 3. Fast Routine Route (with single bounded fallback)
+      // 3. Fast Routine Route (with single bounded fallback and proportional streaming)
       else {
         const primaryProvider = this.bundle.providers[route.primaryRole];
         try {
@@ -181,6 +220,9 @@ export class StandaloneAiService {
         }
       }
     } catch (err) {
+      if ((err as { statusCode?: number })?.statusCode) {
+        throw err;
+      }
       throw createServiceUnavailableError(
         err instanceof Error ? err.message : "AI generation failed.",
         requestId

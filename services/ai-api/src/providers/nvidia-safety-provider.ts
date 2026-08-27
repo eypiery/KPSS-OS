@@ -1,5 +1,6 @@
 /**
  * @fileoverview NVIDIA Content Safety Provider for standalone AI Service.
+ * Fail-closed safety validation: throws on timeouts, network errors, and malformed responses.
  */
 
 import type { SafetyProvider, SafetyCheckResult } from "../domain/types.js";
@@ -28,32 +29,36 @@ export class NvidiaSafetyProvider implements SafetyProvider {
   }
 
   async checkSafety(text: string): Promise<SafetyCheckResult> {
-    try {
-      const result = await callNvidiaChatCompletions(
-        {
-          apiKey: this.apiKey,
-          baseUrl: this.baseUrl,
-          model: this.model,
-          timeoutMs: this.timeoutMs,
-          chatTemplateKwargs: { request_categories: "/categories" },
-        },
-        {
-          messages: [{ role: "user", content: text }],
-          maxTokens: 128,
-          temperature: 0.01,
-        }
-      );
+    const result = await callNvidiaChatCompletions(
+      {
+        apiKey: this.apiKey,
+        baseUrl: this.baseUrl,
+        model: this.model,
+        timeoutMs: this.timeoutMs,
+        chatTemplateKwargs: { request_categories: "/categories" },
+      },
+      {
+        messages: [{ role: "user", content: text }],
+        maxTokens: 128,
+        temperature: 0.01,
+      }
+    );
 
-      const normalized = result.content.trim().toLowerCase();
-      const isUnsafe = normalized.includes("unsafe") || normalized.includes("violates");
-      return {
-        safe: !isUnsafe,
-        categories: { flagged: isUnsafe },
-        rawResponse: result.content,
-      };
-    } catch {
-      // Fail-open for safety pipeline timeout/error to avoid blocking student learning on provider hiccups
-      return { safe: true, categories: {} };
+    if (!result || typeof result.content !== "string") {
+      throw new Error("Malformed safety provider response");
     }
+
+    const normalized = result.content.trim().toLowerCase();
+    const isUnsafe =
+      normalized.includes("unsafe") ||
+      normalized.includes("violates") ||
+      normalized.includes("harmful") ||
+      normalized.includes("prohibited");
+
+    return {
+      safe: !isUnsafe,
+      categories: { flagged: isUnsafe },
+      rawResponse: result.content,
+    };
   }
 }

@@ -1,6 +1,7 @@
 /**
  * @fileoverview Critic Pipeline for High-Impact / Deep Planning AI Invocations.
  * Evaluates candidate draft and produces refined output without leaking intermediate critique.
+ * Guarantees zero unverified token emission prior to safety gate approval.
  */
 
 import type {
@@ -23,12 +24,11 @@ export interface CriticPipelineResult {
 
 export async function runCriticPipeline(
   options: CriticPipelineOptions,
-  input: AiProviderInput,
-  onToken?: (delta: string) => void
+  input: AiProviderInput
 ): Promise<CriticPipelineResult> {
   const invocations: ModelInvocationRecord[] = [];
 
-  // Step 1: Generate initial draft candidate with Deep Reasoning provider
+  // Step 1: Generate initial draft candidate with Deep Reasoning provider (buffered, not streamed)
   const candidateRes = await options.primaryProvider.generateText(input);
   invocations.push({
     role: "deepReasoning",
@@ -40,7 +40,7 @@ export async function runCriticPipeline(
   });
 
   try {
-    // Step 2: Critic review prompt
+    // Step 2: Critic review prompt (buffered, never leaked)
     const criticPrompt = `Sen bir KPSS Pedagoji ve Rehberlik Eleştirmenisin. Aşağıdaki öğrenci sorusu ve koç taslak yanıtını incele. Eksik veya geliştirilmesi gereken 2-3 somut noktayı kısaca listele.
 Soru: ${input.messages[input.messages.length - 1]?.content ?? ""}
 Taslak Yanıt: ${candidateRes.content}`;
@@ -60,29 +60,14 @@ Taslak Yanıt: ${candidateRes.content}`;
       usage: criticRes.usage,
     });
 
-    // Step 3: Synthesis of final student-facing response (streamed to client if onToken provided)
+    // Step 3: Synthesis of final response (buffered, not streamed until safety gate passes)
     const synthesisSystemPrompt = `${input.systemPrompt}\n\nEleştirmen Notları:\n${criticRes.content}\n\nYukarıdaki eleştiri notlarını dikkate alarak öğrenciye en net, motive edici ve eyleme dönük nihai yanıtı ver.`;
 
-    let finalRes: AiProviderResponse;
-    if (onToken && options.synthesisProvider.generateTextStream) {
-      finalRes = await options.synthesisProvider.generateTextStream(
-        {
-          systemPrompt: synthesisSystemPrompt,
-          messages: input.messages,
-          maxTokens: 1024,
-        },
-        onToken
-      );
-    } else {
-      finalRes = await options.synthesisProvider.generateText({
-        systemPrompt: synthesisSystemPrompt,
-        messages: input.messages,
-        maxTokens: 1024,
-      });
-      if (onToken) {
-        onToken(finalRes.content);
-      }
-    }
+    const finalRes = await options.synthesisProvider.generateText({
+      systemPrompt: synthesisSystemPrompt,
+      messages: input.messages,
+      maxTokens: 1024,
+    });
 
     invocations.push({
       role: "deepReasoning",
@@ -95,10 +80,7 @@ Taslak Yanıt: ${candidateRes.content}`;
 
     return { finalResponse: finalRes, invocations };
   } catch {
-    // Fallback: If critic or synthesis fails, return the valid candidate response directly
-    if (onToken) {
-      onToken(candidateRes.content);
-    }
+    // If critic or synthesis fails, candidate response is returned for subsequent safety gating
     return { finalResponse: candidateRes, invocations };
   }
 }
