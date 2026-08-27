@@ -1,11 +1,11 @@
 "use client";
 
 import { cn } from "@/lib/utils";
-import type { GameCatalog } from "../../content-source";
+import type { GameCatalog } from "../../scope";
 import type { RunScope } from "../../engine/types";
 
 type ScopePickerProps = {
-  catalog: GameCatalog;
+  catalog: GameCatalog | null;
   scope: RunScope;
   onChange: (scope: RunScope) => void;
   disabled?: boolean;
@@ -44,11 +44,14 @@ function Chip({
  * Kapsam seçimi: karışık / ders / konu.
  *
  * Sayılar gerçek havuzdan gelir; oynanabilir sorusu olmayan hiçbir ders veya
- * konu listede GÖRÜNMEZ (bkz. `content-source.getCatalog`). Böylece
+ * konu listede GÖRÜNMEZ (sayılar Content API'den gelir). Böylece
  * seçilebilen her seçenek gerçekten oynanabilir — "başlat"a basınca boş
  * çıkan bir seçenek yoktur.
  */
 export function ScopePicker({ catalog, scope, onChange, disabled }: ScopePickerProps) {
+  // İçerik servisi kapalıysa sahte bir liste gösterilmez.
+  if (!catalog) return null;
+
   const activeSubjectSlug = scope.mode === "karisik" ? null : scope.subjectSlug;
   const activeSubject = catalog.subjects.find((subject) => subject.slug === activeSubjectSlug) ?? null;
 

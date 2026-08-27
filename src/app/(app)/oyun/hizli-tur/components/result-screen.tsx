@@ -4,27 +4,22 @@ import Link from "next/link";
 import { BookOpen, Check, LayoutGrid, RotateCcw, Target, X } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import type { RunSummary } from "../../engine/scoring";
-import type { AnswerRecord, GameItem } from "../../engine/types";
+import type { AnswerRecord, RunItem, RunResult } from "../../engine/types";
 import { useCountUp } from "../use-game-motion";
 
 type ResultScreenProps = {
-  summary: RunSummary;
-  items: readonly GameItem[];
+  /** Game API'nin DONDURDUĞU sonuç — ekrandaki tüm metrikler bundan okunur. */
+  result: RunResult;
+  items: readonly RunItem[];
   answers: readonly AnswerRecord[];
   scopeLabel: string;
-  durationMs: number | null;
-  /** Bu OTURUMDAKİ en iyi skor — kalıcı değildir (bkz. aşağıdaki not). */
-  sessionBest: number;
-  isSessionBest: boolean;
   onReplay: () => void;
   onPracticeMistakes: (() => void) | null;
   onChangeScope: () => void;
 };
 
-function formatDuration(ms: number | null): string {
-  if (ms === null) return "—";
-  const totalSeconds = Math.round(ms / 1000);
+function formatDuration(ms: number): string {
+  const totalSeconds = Math.max(0, Math.round(ms / 1000));
   const minutes = Math.floor(totalSeconds / 60);
   const seconds = totalSeconds % 60;
   return minutes > 0 ? `${minutes}dk ${seconds}sn` : `${seconds}sn`;
@@ -33,25 +28,28 @@ function formatDuration(ms: number | null): string {
 /**
  * Sonuç ekranı — turun karnesi ve tekrar oynama daveti.
  *
- * KİŞİSEL REKOR NOTU: gösterilen "oturum rekoru" bilinçli olarak OTURUM
- * ÖMÜRLÜDÜR ve sayfa yenilenince sıfırlanır. Bu fazda oyun sonucu için
- * güvenilir bir sunucu sözleşmesi YOKTUR; sahte bir kalıcılık hissi vermek
- * yerine ne olduğu açıkça yazılır ("Bu oturum"). Kalıcı rekor/lider tablosu
- * için gereken sözleşme final raporda listelenmiştir.
+ * ══ OTORİTE ═══════════════════════════════════════════════════════════
+ *
+ * Skor, doğru/yanlış sayısı, isabet, en uzun seri, kusursuz bonusu ve
+ * süre; hepsi `POST /v1/sessions/:id/finish` yanıtındaki `GameResultDto`
+ * alanlarıdır. İstemci bu sayıların HİÇBİRİNİ yeniden hesaplamaz — tur
+ * boyunca biriktirdiği yerel değerler yalnızca animasyon içindi ve burada
+ * KULLANILMAZ. Bir uyuşmazlık olursa sunucu kazanır.
+ *
+ * Soru dökümü (aşağıdaki liste) sunucudan gelen cevap kayıtlarını
+ * kullanır: doğru şık indeksi de, açıklama da Game API yanıtından gelmişti.
  */
 export function ResultScreen({
-  summary,
+  result,
   items,
   answers,
   scopeLabel,
-  durationMs,
-  sessionBest,
-  isSessionBest,
   onReplay,
   onPracticeMistakes,
   onChangeScope,
 }: ResultScreenProps) {
-  const displayScore = useCountUp(summary.totalScore, 900);
+  const displayScore = useCountUp(result.totalScore, 900);
+  const answerByItemId = new Map(answers.map((answer) => [answer.itemId, answer]));
 
   return (
     <div className="oyun-shell oyun-stage">
@@ -69,30 +67,25 @@ export function ResultScreen({
           </p>
 
           <div className="flex flex-wrap items-center gap-2 text-sm">
-            {summary.isPerfect && (
+            {result.isPerfect && (
               <span className="rounded-full border border-[color-mix(in_srgb,var(--oyun-correct)_45%,transparent)] bg-[color-mix(in_srgb,var(--oyun-correct)_14%,transparent)] px-3 py-1 font-semibold text-[var(--oyun-correct-ink)]">
-                Kusursuz tur · +{summary.perfectBonus}
-              </span>
-            )}
-            {isSessionBest && !summary.isPerfect && (
-              <span className="rounded-full border border-[color-mix(in_srgb,var(--oyun-accent)_50%,transparent)] bg-[color-mix(in_srgb,var(--oyun-accent)_16%,transparent)] px-3 py-1 font-semibold">
-                Bu oturumun en iyisi
+                Kusursuz tur · +{result.perfectBonus}
               </span>
             )}
             <span className="text-muted-foreground tabular-nums">
-              {summary.basePoints} taban + {summary.comboPoints} seri
-              {summary.perfectBonus > 0 && ` + ${summary.perfectBonus} kusursuz`}
+              {result.basePoints} taban + {result.comboPoints} seri
+              {result.perfectBonus > 0 && ` + ${result.perfectBonus} kusursuz`}
             </span>
           </div>
         </div>
 
         {/* Turun tamamı tek şeritte — hangi soruda düştüğün görünür kalır. */}
         <div className="oyun-track" aria-hidden>
-          {items.map((item, index) => (
+          {items.map((item) => (
             <span
-              key={item.id}
+              key={item.itemId}
               className="oyun-track-segment"
-              data-state={answers[index]?.isCorrect ? "correct" : "wrong"}
+              data-state={answerByItemId.get(item.itemId)?.isCorrect ? "correct" : "wrong"}
             />
           ))}
         </div>
@@ -101,22 +94,22 @@ export function ResultScreen({
           <div className="oyun-result-cell">
             <dt className="text-xs text-muted-foreground">Doğru / Yanlış</dt>
             <dd className="oyun-result-value">
-              <span className="text-[var(--oyun-correct-ink)]">{summary.correctCount}</span>
+              <span className="text-[var(--oyun-correct-ink)]">{result.correctCount}</span>
               <span className="text-muted-foreground"> / </span>
-              <span className="text-[var(--oyun-wrong-ink)]">{summary.wrongCount}</span>
+              <span className="text-[var(--oyun-wrong-ink)]">{result.wrongCount}</span>
             </dd>
           </div>
           <div className="oyun-result-cell">
             <dt className="text-xs text-muted-foreground">İsabet</dt>
-            <dd className="oyun-result-value">%{summary.accuracy}</dd>
+            <dd className="oyun-result-value">%{result.accuracy}</dd>
           </div>
           <div className="oyun-result-cell">
             <dt className="text-xs text-muted-foreground">En uzun seri</dt>
-            <dd className="oyun-result-value">×{summary.bestCombo}</dd>
+            <dd className="oyun-result-value">×{result.bestCombo}</dd>
           </div>
           <div className="oyun-result-cell">
             <dt className="text-xs text-muted-foreground">Süre</dt>
-            <dd className="oyun-result-value">{formatDuration(durationMs)}</dd>
+            <dd className="oyun-result-value">{formatDuration(result.durationMs)}</dd>
           </div>
         </dl>
 
@@ -128,7 +121,7 @@ export function ResultScreen({
           {onPracticeMistakes && (
             <Button size="lg" variant="outline" onClick={onPracticeMistakes} className="min-h-11 px-5">
               <Target className="size-4" aria-hidden />
-              Yanlışları çalış ({summary.wrongCount})
+              Yanlışları çalış ({result.wrongCount})
             </Button>
           )}
           <Button size="lg" variant="outline" onClick={onChangeScope} className="min-h-11 px-5">
@@ -136,26 +129,19 @@ export function ResultScreen({
             Başka konu seç
           </Button>
           {/* Gezinme bağlantısı — link semantiği korunur (bkz. `oyun/page.tsx`). */}
-          <Link
-            href="/oyun"
-            className={cn(buttonVariants({ size: "lg", variant: "ghost" }), "min-h-11 px-5")}
-          >
+          <Link href="/oyun" className={cn(buttonVariants({ size: "lg", variant: "ghost" }), "min-h-11 px-5")}>
             Oyun Merkezi
           </Link>
         </div>
 
-        <p className="text-xs text-muted-foreground tabular-nums">
-          Bu oturumun en iyi puanı: {sessionBest}. Oyun sonuçları henüz kaydedilmiyor; sayfayı yenilediğinde sıfırlanır.
-        </p>
-
         <section className="flex flex-col gap-1" aria-label="Soru dökümü">
           <h2 className="oyun-feedback-label border-t border-[var(--oyun-line)] pt-5">Soru dökümü</h2>
-          {items.map((item, index) => {
-            const answer = answers[index];
+          {items.map((item) => {
+            const answer = answerByItemId.get(item.itemId);
             const correct = answer?.isCorrect ?? false;
 
             return (
-              <div key={item.id} className="oyun-review-row">
+              <div key={item.itemId} className="oyun-review-row">
                 <div className="flex items-start gap-2.5">
                   <span
                     className="mt-0.5 inline-flex size-5 shrink-0 items-center justify-center rounded-full"
@@ -172,18 +158,17 @@ export function ResultScreen({
                   <p className="min-w-0 flex-1 text-sm font-medium">{item.prompt}</p>
                 </div>
 
-                {!correct && (
+                {!correct && answer && (
                   <div className="pl-8 text-sm">
                     <p className="text-muted-foreground">
                       Senin cevabın:{" "}
                       <span className="text-[var(--oyun-wrong-ink)]">
-                        {answer?.selectedIndex === null || answer === undefined
-                          ? "Süre doldu"
-                          : item.options[answer.selectedIndex]}
+                        {answer.selectedIndex === null ? "Süre doldu" : item.options[answer.selectedIndex]}
                       </span>
                     </p>
                     <p className="text-muted-foreground">
-                      Doğru cevap: <span className="text-[var(--oyun-correct-ink)]">{item.options[item.correctIndex]}</span>
+                      Doğru cevap:{" "}
+                      <span className="text-[var(--oyun-correct-ink)]">{item.options[answer.correctIndex]}</span>
                     </p>
                   </div>
                 )}

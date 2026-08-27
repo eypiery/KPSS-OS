@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
-import { describeScope, getCatalog } from "../content-source";
-import type { RunScope } from "../engine/types";
+import { getGameCatalog } from "../catalog";
+import { describeScope, resolveScope } from "../scope";
 import { HizliTurClient } from "./hizli-tur-client";
 import "../oyun.css";
 
@@ -12,14 +12,13 @@ export const metadata: Metadata = {
 /**
  * Hızlı Tur rotası.
  *
- * Sunucu yalnızca KATALOĞU (hangi ders/konuda kaç oynanabilir soru var)
- * hazırlar; soruların kendisi tur başlarken `startRun` server action'ıyla
- * gelir. Böylece sayfa yükü küçük kalır ve soru seçimi tek bir kimlik
- * doğrulanmış giriş noktasından geçer.
+ * Sunucu yalnızca KATALOĞU (hangi ders/konuda kaç soru var) hazırlar.
+ * Soruların kendisi tur başlarken Game API'den gelir
+ * (`POST /v1/sessions`) ve cevap anahtarı İÇERMEZ; bu sayfa hiçbir zaman
+ * soru metni veya doğru şık taşımaz.
  *
- * Kabuk: bu rota `immersive-routes` listesindedir — kenar çubuğu, üst çubuk
- * ve mobil sekme çubuğu render EDİLMEZ. Oyun ekranı dashboard kromu
- * taşımamalıdır; çıkış, oyunun kendi kontrolündedir.
+ * Kabuk: bu rota `immersive-routes` listesindedir — kenar çubuğu, üst
+ * çubuk ve mobil sekme çubuğu render EDİLMEZ.
  */
 export default async function HizliTurPage({
   searchParams,
@@ -27,26 +26,14 @@ export default async function HizliTurPage({
   searchParams: Promise<{ ders?: string; konu?: string }>;
 }) {
   const { ders, konu } = await searchParams;
-  const catalog = getCatalog();
-
+  const catalog = await getGameCatalog();
   const scope = resolveScope(catalog, ders, konu);
 
   return (
-    <HizliTurClient catalog={catalog} initialScope={scope} initialScopeLabel={describeScope(scope)} />
+    <HizliTurClient
+      catalog={catalog}
+      initialScope={scope}
+      initialScopeLabel={describeScope(catalog, scope)}
+    />
   );
-}
-
-/** URL'den gelen kapsam yalnızca KATALOGDA gerçekten varsa kabul edilir. */
-function resolveScope(
-  catalog: ReturnType<typeof getCatalog>,
-  subjectSlug: string | undefined,
-  topicSlug: string | undefined,
-): RunScope {
-  const subject = catalog.subjects.find((entry) => entry.slug === subjectSlug);
-  if (!subject) return { mode: "karisik" };
-
-  const topic = subject.topics.find((entry) => entry.slug === topicSlug);
-  if (topic) return { mode: "konu", subjectSlug: subject.slug, topicSlug: topic.slug };
-
-  return { mode: "ders", subjectSlug: subject.slug };
 }

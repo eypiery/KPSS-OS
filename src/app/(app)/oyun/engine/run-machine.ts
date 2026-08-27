@@ -1,62 +1,89 @@
-import { pointsForCorrect, summarizeRun, type RunSummary } from "./scoring";
-import type { AnswerRecord, GameItem, RunScope } from "./types";
+import type { SubmitGameAnswerResponse } from "@kpss/contracts";
+import { toAnswerRecord, type AnswerRecord, type RunItem, type RunResult, type RunScope } from "./types";
 
 /**
  * TUR DURUM MAKİNESİ — açık, deterministik, saf.
  *
- * Oyun bir "boolean yığını" olarak kurulmaz. Ekranın ne göstereceği TEK bir
- * `status` alanından okunur ve her geçiş burada, tek yerde tanımlıdır:
+ * ══ DAĞITIK MİMARİ SONRASI ════════════════════════════════════════════
  *
- *   idle ──START_LOADING──► loading ──RUN_READY──► playing
- *                              │                     │
- *                              └──RUN_FAILED──► error│
- *                                                    │ ANSWER / TIMEOUT
- *                                                    ▼
- *                                                 feedback
- *                                                    │ NEXT
- *                                        ┌───────────┴───────────┐
- *                                        ▼                       ▼
- *                                     playing                finished
+ * Makine artık doğruluk/puan HESAPLAMAZ. Cevap vermek bir SUNUCU
+ * ÇAĞRISIDIR, dolayısıyla iki yeni ara durum vardır: `submitting` ve
+ * `finishing`. Ekranın ne göstereceği hâlâ tek bir `status` alanından
+ * okunur:
  *
- * KURAL: `status` ile uyuşmayan her olay SESSİZCE YOK SAYILIR (aynı state
- * nesnesi döner). Çift cevap engeli bunun doğal sonucudur — `feedback`
- * durumundayken gelen ikinci `ANSWER` hiçbir şey yapmaz; ayrı bir
- * "cevaplandı mı?" bayrağı YOKTUR.
+ *   idle ─START_LOADING→ loading ─RUN_READY→ playing
+ *                           │                   │
+ *                    RUN_FAILED             ANSWER_SUBMIT
+ *                           ↓                   ↓
+ *                         error             submitting ─ANSWER_FAILED→ error
+ *                                               │
+ *                                       ANSWER_RESOLVED
+ *                                               ↓
+ *                                           feedback
+ *                                               │ NEXT
+ *                                   ┌───────────┴───────────┐
+ *                                   ↓                       ↓
+ *                                playing                finishing
+ *                                                           │ RESULT_READY
+ *                                                           ↓
+ *                                                        finished
  *
- * Reducer zaman okumaz: `now` her zaman olayla birlikte gelir. Böylece
- * tüm süre davranışı (geçen süre, zaman aşımı) testte belirlenebilir.
+ * ÇİFT PUANLAMA ENGELİ — İKİ KATMANLI:
+ *   1. Burada: `ANSWER_SUBMIT` YALNIZCA `playing` durumunda kabul edilir.
+ *      Kullanıcı şıka iki kez tıklasa, Enter'a bassa veya 1-4 tuşlarını
+ *      spam'lese ikinci olay `submitting`/`feedback` durumunda sessizce
+ *      düşer; ikinci istek HİÇ ATILMAZ.
+ *   2. Sunucuda: Game API aynı `itemId` için ikinci cevabı puanlamadan
+ *      mevcut kaydı döndürür (idempotency). İstemci hatası olsa bile
+ *      skor ikilenemez.
+ *
+ * Reducer zaman okumaz: `now` her zaman olayla birlikte gelir.
  */
 
-export type RunStatus = "idle" | "loading" | "playing" | "feedback" | "finished" | "error";
+export type RunStatus =
+  | "idle"
+  | "loading"
+  | "playing"
+  | "submitting"
+  | "feedback"
+  | "finishing"
+  | "finished"
+  | "error";
 
 export type RunState = {
   status: RunStatus;
-  runId: string | null;
+  /** Game API'nin ürettiği oturum kimliği. */
+  sessionId: string | null;
   scope: RunScope;
   scopeLabel: string;
-  items: GameItem[];
-  /** Aktif sorunun sırası (0 tabanlı). */
+  items: RunItem[];
   index: number;
   answers: AnswerRecord[];
+  /** Sunucunun bildirdiği toplam puan — istemci TOPLAMAZ. */
   score: number;
   combo: number;
   bestCombo: number;
-  /** Aktif sorunun ekrana geldiği an (ms) — geçen süre bundan ölçülür. */
+  /** Sunucunun dondurduğu nihai sonuç; yalnızca `finished`te dolu. */
+  result: RunResult | null;
+  /** `submitting` sırasında ekranda işaretli tutulan seçim. */
+  pendingSelection: number | null;
   questionStartedAt: number | null;
   runStartedAt: number | null;
   runFinishedAt: number | null;
-  /** Çıkış onayı görünüyor mu? Yalnızca aktif turda açılabilir. */
   exitPrompt: boolean;
   error: string | null;
 };
 
 export type RunEvent =
   | { type: "START_LOADING"; scope: RunScope; scopeLabel: string }
-  | { type: "RUN_READY"; runId: string; items: GameItem[]; now: number }
+  | { type: "RUN_READY"; sessionId: string; items: RunItem[]; scopeLabel?: string; now: number }
   | { type: "RUN_FAILED"; message: string }
-  | { type: "ANSWER"; optionIndex: number; now: number }
-  | { type: "TIMEOUT"; now: number }
+  | { type: "ANSWER_SUBMIT"; optionIndex: number | null; now: number }
+  | { type: "ANSWER_RESOLVED"; response: SubmitGameAnswerResponse; now: number }
+  | { type: "ANSWER_FAILED"; message: string }
   | { type: "NEXT"; now: number }
+  | { type: "RESULT_READY"; result: RunResult; now: number }
+  | { type: "RESULT_FAILED"; message: string }
   | { type: "EXIT_REQUEST" }
   | { type: "EXIT_CANCEL" }
   | { type: "RESET"; scope: RunScope; scopeLabel: string };
@@ -66,7 +93,7 @@ export const DEFAULT_SCOPE: RunScope = { mode: "karisik" };
 export function createInitialState(scope: RunScope = DEFAULT_SCOPE, scopeLabel = "Karışık"): RunState {
   return {
     status: "idle",
-    runId: null,
+    sessionId: null,
     scope,
     scopeLabel,
     items: [],
@@ -75,6 +102,8 @@ export function createInitialState(scope: RunScope = DEFAULT_SCOPE, scopeLabel =
     score: 0,
     combo: 0,
     bestCombo: 0,
+    result: null,
+    pendingSelection: null,
     questionStartedAt: null,
     runStartedAt: null,
     runFinishedAt: null,
@@ -83,64 +112,35 @@ export function createInitialState(scope: RunScope = DEFAULT_SCOPE, scopeLabel =
   };
 }
 
-/** Aktif soru — `playing`/`feedback` dışında `null`. */
-export function currentItem(state: RunState): GameItem | null {
+export function currentItem(state: RunState): RunItem | null {
   return state.items[state.index] ?? null;
 }
 
-/** Son verilen cevap — geri bildirim ekranı bunu okur. */
 export function lastAnswer(state: RunState): AnswerRecord | null {
   return state.answers[state.answers.length - 1] ?? null;
 }
 
-/** Tur devam ediyor mu? (Çıkış onayı ve sayfadan ayrılma uyarısı için.) */
+/** Tur devam ediyor mu? (Çıkış onayı yalnızca bu durumda sorulur.) */
 export function isRunActive(state: RunState): boolean {
-  return state.status === "playing" || state.status === "feedback";
+  return state.status === "playing" || state.status === "submitting" || state.status === "feedback";
 }
 
-export function runSummary(state: RunState): RunSummary {
-  return summarizeRun(state.answers, state.items.length);
+/** Aktif soru cevaplanabilir mi? Tek kaynak — UI de bunu kullanır. */
+export function canAnswer(state: RunState): boolean {
+  return state.status === "playing";
 }
 
-/** Ortak cevap kaydı — hem seçim hem zaman aşımı buradan geçer. */
-function recordAnswer(state: RunState, optionIndex: number | null, now: number): RunState {
-  const item = currentItem(state);
-  if (!item) return state;
-
-  const isCorrect = optionIndex !== null && optionIndex === item.correctIndex;
-  const combo = isCorrect ? state.combo + 1 : 0;
-  const points = isCorrect ? pointsForCorrect(combo) : 0;
-  const elapsedMs = state.questionStartedAt === null ? 0 : Math.max(0, now - state.questionStartedAt);
-
-  const answer: AnswerRecord = {
-    itemId: item.id,
-    selectedIndex: optionIndex,
-    isCorrect,
-    points,
-    comboAfter: combo,
-    elapsedMs,
-  };
-
-  return {
-    ...state,
-    status: "feedback",
-    answers: [...state.answers, answer],
-    score: state.score + points,
-    combo,
-    bestCombo: Math.max(state.bestCombo, combo),
-  };
+/** Bu, turun SON sorusu mu? */
+export function isLastItem(state: RunState): boolean {
+  return state.items.length > 0 && state.index === state.items.length - 1;
 }
 
 export function runReducer(state: RunState, event: RunEvent): RunState {
   switch (event.type) {
     case "START_LOADING": {
-      // Yalnızca tur DIŞINDAyken yeni tur istenebilir; aktif turu bir
-      // "başla" tıklaması sessizce silemez.
+      // Aktif turu bir "başla" tıklaması sessizce silemez.
       if (isRunActive(state)) return state;
-      return {
-        ...createInitialState(event.scope, event.scopeLabel),
-        status: "loading",
-      };
+      return { ...createInitialState(event.scope, event.scopeLabel), status: "loading" };
     }
 
     case "RUN_READY": {
@@ -151,7 +151,8 @@ export function runReducer(state: RunState, event: RunEvent): RunState {
       return {
         ...state,
         status: "playing",
-        runId: event.runId,
+        sessionId: event.sessionId,
+        scopeLabel: event.scopeLabel ?? state.scopeLabel,
         items: event.items,
         index: 0,
         questionStartedAt: event.now,
@@ -165,31 +166,76 @@ export function runReducer(state: RunState, event: RunEvent): RunState {
       return { ...state, status: "error", error: event.message };
     }
 
-    case "ANSWER": {
-      // Çift cevap engeli: `feedback` durumunda bu dal hiç çalışmaz.
+    case "ANSWER_SUBMIT": {
+      // ÇİFT CEVAP ENGELİ (katman 1) — yalnızca `playing` kabul edilir.
       if (state.status !== "playing") return state;
       const item = currentItem(state);
       if (!item) return state;
-      if (event.optionIndex < 0 || event.optionIndex >= item.options.length) return state;
-      return recordAnswer(state, event.optionIndex, event.now);
+      if (event.optionIndex !== null && (event.optionIndex < 0 || event.optionIndex >= item.options.length)) {
+        return state;
+      }
+      return { ...state, status: "submitting", pendingSelection: event.optionIndex };
     }
 
-    case "TIMEOUT": {
-      if (state.status !== "playing") return state;
-      return recordAnswer(state, null, event.now);
+    case "ANSWER_RESOLVED": {
+      if (state.status !== "submitting") return state;
+
+      const elapsedMs =
+        state.questionStartedAt === null ? 0 : Math.max(0, event.now - state.questionStartedAt);
+      const record = toAnswerRecord(event.response, state.pendingSelection, elapsedMs);
+
+      return {
+        ...state,
+        status: "feedback",
+        answers: [...state.answers, record],
+        // Puan ve kombo SUNUCUDAN gelir — burada toplama/artırma yapılmaz.
+        score: event.response.currentTotalScore,
+        combo: event.response.comboAfter,
+        bestCombo: Math.max(state.bestCombo, event.response.comboAfter),
+      };
+    }
+
+    case "ANSWER_FAILED": {
+      if (state.status !== "submitting") return state;
+      return { ...state, status: "error", error: event.message, pendingSelection: null };
     }
 
     case "NEXT": {
       if (state.status !== "feedback") return state;
       const nextIndex = state.index + 1;
       if (nextIndex >= state.items.length) {
-        return { ...state, status: "finished", runFinishedAt: event.now, exitPrompt: false };
+        // Sonuç sunucudan alınacak; tur burada BİTMİŞ SAYILMAZ.
+        return { ...state, status: "finishing", exitPrompt: false };
       }
-      return { ...state, status: "playing", index: nextIndex, questionStartedAt: event.now };
+      return {
+        ...state,
+        status: "playing",
+        index: nextIndex,
+        pendingSelection: null,
+        questionStartedAt: event.now,
+      };
+    }
+
+    case "RESULT_READY": {
+      if (state.status !== "finishing") return state;
+      return {
+        ...state,
+        status: "finished",
+        result: event.result,
+        // Sunucu sonucu OTORİTEDİR: ekrandaki toplam da ondan okunur.
+        score: event.result.totalScore,
+        bestCombo: event.result.bestCombo,
+        runFinishedAt: event.now,
+        exitPrompt: false,
+      };
+    }
+
+    case "RESULT_FAILED": {
+      if (state.status !== "finishing") return state;
+      return { ...state, status: "error", error: event.message };
     }
 
     case "EXIT_REQUEST": {
-      // Onay yalnızca gerçekten kaybedilecek bir ilerleme varken sorulur.
       if (!isRunActive(state)) return state;
       return { ...state, exitPrompt: true };
     }

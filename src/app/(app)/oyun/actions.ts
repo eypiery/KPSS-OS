@@ -1,58 +1,48 @@
 "use server";
 
-import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import { getAuthenticatedUser } from "@/lib/supabase/server";
-import { toSafeError } from "@/application/safe-error";
+import type {
+  FinishGameSessionResponse,
+  StartGameSessionResponse,
+  SubmitGameAnswerResponse,
+} from "@kpss/contracts";
+import { gameServiceClient } from "@/lib/api-edge/game-client";
+import { getAuthenticatedUser, getAuthenticatedUserToken } from "@/lib/supabase/server";
 import type { ActionResult } from "@/actions/study-sessions";
-import { countScopeItems, describeScope, getQuestionPool } from "./content-source";
-import { materializeRun } from "./engine/pool";
-import type { RunBlueprint, RunScope } from "./engine/types";
-import { RUN_LENGTH } from "./engine/types";
 
 /**
- * TUR BAŞLATMA — SORU DAĞITIMI (persistence DEĞİL).
+ * HIZLI TUR — Next sunucu sınırı (API Edge).
  *
- * ══ MİMARİ KONUMU (v2 servis sınırlarından SONRA güncellendi) ══════════
+ * ══ MİMARİ ════════════════════════════════════════════════════════════
  *
- * Bu action, dağıtık mimarideki rolü NET olacak şekilde okunmalıdır:
+ *   Tarayıcı → (server action) → GameServiceClient → Game API
+ *                                                      ├→ Content API
+ *                                                      └→ Game DB
  *
- *   • CORE, eğitim sorularının KANONİK sahibidir
- *     (`docs/architecture/game-service-contract.md` §4). Bu dosya CORE'un
- *     kendi içeriğinden (yazılmış ders içeriği) soru DAĞITIR — yaptığı iş
- *     budur ve mimariye uygundur.
+ * Bu dosya bir GEÇİŞTİR, iş mantığı DEĞİLDİR. Burada soru üretilmez,
+ * doğruluk hesaplanmaz, puan toplanmaz — hepsi Game API'nin işidir.
  *
- *   • KALICI / REKABETÇİ oyun durumu (game_sessions, game_answers,
- *     game_results, sunucu-otoriter skor) bu dosyaya AİT DEĞİLDİR. O,
- *     `services/game-api` + ayrık Game DB'nindir ve oraya
- *     `src/lib/api-edge/game-client.ts` üzerinden gidilir. Bu action hiçbir
- *     şey YAZMAZ; hiçbir tabloya dokunmaz. Dolayısıyla "eski Server
- *     Action'ın kalıcı otorite olması" durumu OLUŞMAZ.
+ * ══ GÜVENLİK ══════════════════════════════════════════════════════════
  *
- *   • Oyun akışı henüz Game API'ye BAĞLANMAMIŞTIR ve bu BİLİNÇLİDİR:
- *     Game API'nin tek üretim `QuestionProvider` bağlantısı şu an
- *     `MockQuestionProvider(SAMPLE_GAME_QUESTIONS)`tir (10 elle yazılmış
- *     örnek soru). Oyunu oraya bağlamak, öğrenciye CORE'un gerçek ders
- *     içeriği yerine mock soru göstermek olurdu. Gerçek CORE → Game
- *     QuestionProvider köprüsü kurulana kadar soru dağıtımı BURADA kalır.
- *     Bkz. final rapor: "CORE QUESTION PROVIDER BRIDGE REQUIRED".
+ *  • KİMLİK: İstemci userId GÖNDERMEZ ve gönderse de okunmaz (şemalar
+ *    yalnızca oturum/soru alanlarını kabul eder). Erişim token'ı
+ *    `getAuthenticatedUserToken()` ile SUNUCUDA alınır ve Bearer olarak
+ *    iletilir; Game API kimliği kriptografik olarak doğrulanmış JWT
+ *    `sub` alanından türetir.
  *
- * GÜVEN SINIRI (bu fazın açık sözleşmesi):
+ *  • SERVİS ADRESİ: `GAME_API_BASE_URL` yalnızca sunucu ortamındadır.
+ *    Tarayıcı Game API'nin adresini bilmez, göremez ve değiştiremez;
+ *    ayrıca genel bir proxy endpoint'i AÇILMAZ — taşıma tipli
+ *    `GameServiceClient` üzerinden yapılır.
  *
- *  • Kimlik SUNUCUDAN türetilir (`getAuthenticatedUser`). İstemci hiçbir
- *    zaman `userId` göndermez ve gönderse de okunmaz — girdi şeması yalnızca
- *    kapsam alanlarını kabul eder, fazlası `zod` tarafından atılır.
- *  • `runId` SUNUCUDA üretilir ve turun karıştırma TOHUMUDUR. Aynı `runId`
- *    her zaman aynı 10 soruyu ve aynı şık sırasını üretir (bkz. `rng.ts`).
- *  • Bu fazda hiçbir SKOR KALICI DEĞİLDİR; dolayısıyla istemcinin puan
- *    hesabı yalnızca GÖSTERİM amaçlıdır ve hiçbir ödülü, sıralamayı veya
- *    XP'yi etkilemez. Kalıcı skor eklendiğinde sunucu, istemcinin gönderdiği
- *    puanı DEĞİL, `runId` + cevap indeksleri günlüğünü alıp turu yeniden
- *    kurarak puanı `engine/scoring.ts` ile kendisi hesaplayacaktır.
- *    Gerekli sözleşme final raporda "GAME PERSISTENCE CONTRACT REQUIRED"
- *    başlığı altında listelenmiştir — bu fazda migration YAZILMAZ.
- *  • Sorular TEK seferde, sınırlı bir yığın (10) hâlinde döner. Oyun
- *    döngüsü sırasında ağ isteği YOKTUR; AI/NVIDIA çağrısı da YOKTUR.
+ *  • CEVAP ANAHTARI: Oturum açılışında dönen `items` sözleşme gereği
+ *    `correctIndex`/`explanation` İÇERMEZ (bkz. `GameSessionItemDto`).
+ *    Doğru şık ancak cevap gönderildikten SONRA, Game API'nin yanıtında
+ *    gelir.
+ *
+ *  • ÇİFT PUANLAMA: `idempotencyKey` her (oturum, soru) çifti için
+ *    kararlıdır; ağ tekrarında Game API aynı kaydı yeniden puanlamadan
+ *    döndürür.
  */
 
 const scopeSchema = z.discriminatedUnion("mode", [
@@ -65,31 +55,95 @@ const scopeSchema = z.discriminatedUnion("mode", [
   }),
 ]);
 
-export async function startRun(input: unknown): Promise<ActionResult<RunBlueprint>> {
+const sessionIdSchema = z.string().uuid();
+
+const answerSchema = z.object({
+  sessionId: sessionIdSchema,
+  // 64 = `game_answers.item_id VARCHAR(64)`. Sınırı burada da uygulamak,
+  // sunucuya asla saklanamayacak bir değer göndermememizi garanti eder.
+  itemId: z.string().min(1).max(64),
+  /** `null` = süre doldu. Sunucu bunu yanlış olarak değerlendirir. */
+  selectedIndex: z.number().int().min(0).max(9).nullable(),
+  elapsedMs: z.number().int().min(0).max(10 * 60 * 1000),
+});
+
+const SERVICE_DOWN = "Oyun servisine şu an ulaşılamıyor. Birazdan tekrar dene.";
+
+/** Oturum açılmış kullanıcının erişim token'ı — yoksa istek hiç yapılmaz. */
+async function requireToken(): Promise<string | null> {
+  const user = await getAuthenticatedUser();
+  if (!user) return null;
+  return await getAuthenticatedUserToken();
+}
+
+/**
+ * Yeni tur başlatır. Sorular Game API üzerinden Content API'den gelir;
+ * Content API kullanılamıyorsa oturum AÇILMAZ — mock soruya sessizce
+ * düşülmez (bkz. `ContentQuestionProvider`).
+ */
+export async function startGameSession(input: unknown): Promise<ActionResult<StartGameSessionResponse>> {
   const parsed = scopeSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "Geçersiz oyun kapsamı." };
 
-  try {
-    const user = await getAuthenticatedUser();
-    if (!user) return { ok: false, error: "Oturum bulunamadı." };
+  const token = await requireToken();
+  if (!token) return { ok: false, error: "Oturum bulunamadı." };
 
-    const scope: RunScope = parsed.data;
-    const available = countScopeItems(scope);
-    if (available < RUN_LENGTH) {
-      return {
-        ok: false,
-        error:
-          available === 0
-            ? "Bu kapsamda oynanabilir soru bulunamadı."
-            : `Bu kapsamda tur için yeterli soru yok (${available}/${RUN_LENGTH}).`,
-      };
-    }
+  const session = await gameServiceClient.startSession(token, {
+    mode: "hizli-tur",
+    scope: parsed.data,
+  });
 
-    return {
-      ok: true,
-      data: materializeRun(getQuestionPool(), scope, describeScope(scope), randomUUID()),
-    };
-  } catch (err) {
-    return { ok: false, error: toSafeError(err, "Tur başlatılamadı.", "startRun") };
+  if (!session) return { ok: false, error: SERVICE_DOWN };
+  if (session.items.length === 0) {
+    return { ok: false, error: "Bu kapsamda oynanabilir soru bulunamadı." };
   }
+
+  return { ok: true, data: session };
+}
+
+/**
+ * Cevabı OTORİTEYE gönderir. Dönen `isCorrect`, `correctIndex`,
+ * `explanation`, `pointsAwarded`, `comboAfter`, `currentTotalScore`
+ * alanlarının tamamı sunucu hesabıdır.
+ */
+export async function submitGameAnswer(input: unknown): Promise<ActionResult<SubmitGameAnswerResponse>> {
+  const parsed = answerSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "Geçersiz cevap isteği." };
+
+  const token = await requireToken();
+  if (!token) return { ok: false, error: "Oturum bulunamadı." };
+
+  const { sessionId, itemId, selectedIndex, elapsedMs } = parsed.data;
+
+  const response = await gameServiceClient.submitAnswer(token, sessionId, {
+    itemId,
+    selectedIndex,
+    elapsedMs,
+    // Ağ tekrarında AYNI anahtar gider, böylece kayıt ikilenmez.
+    //
+    // Anahtar KAPSAMI oturumdur, bu yüzden `itemId` tek başına yeterlidir
+    // ve `sessionId` ÖNEKLENMEZ: Game DB'de gerçek güvence zaten
+    // `uq_game_answer_session_item UNIQUE (session_id, item_id)`
+    // kısıtıdır. Ayrıca `idempotency_key` kolonu VARCHAR(64)'tür —
+    // `${sessionId}:${itemId}` biçimi 36+1+len(itemId) ile bu sınırı
+    // aşıyor ve yazmayı 500 ile düşürüyordu (QA'da yakalandı).
+    idempotencyKey: itemId,
+  });
+
+  if (!response) return { ok: false, error: SERVICE_DOWN };
+  return { ok: true, data: response };
+}
+
+/** Turu kapatır ve sunucunun DONDURDUĞU nihai sonucu döndürür. */
+export async function finishGameSession(input: unknown): Promise<ActionResult<FinishGameSessionResponse>> {
+  const parsed = sessionIdSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "Geçersiz oturum kimliği." };
+
+  const token = await requireToken();
+  if (!token) return { ok: false, error: "Oturum bulunamadı." };
+
+  const finished = await gameServiceClient.finishSession(token, parsed.data);
+  if (!finished) return { ok: false, error: SERVICE_DOWN };
+
+  return { ok: true, data: finished };
 }

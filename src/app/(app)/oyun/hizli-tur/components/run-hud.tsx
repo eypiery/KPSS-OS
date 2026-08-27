@@ -1,8 +1,7 @@
 "use client";
 
 import { Flame, X } from "lucide-react";
-import { COMBO_CELEBRATION_THRESHOLD } from "../../engine/scoring";
-import type { AnswerRecord } from "../../engine/types";
+import { COMBO_CELEBRATION_THRESHOLD, type AnswerRecord } from "../../engine/types";
 import { useCountUp } from "../use-game-motion";
 
 type RunHudProps = {

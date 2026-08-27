@@ -1,19 +1,19 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { startRun } from "../actions";
-import type { GameCatalog } from "../content-source";
-import { COMBO_CELEBRATION_THRESHOLD } from "../engine/scoring";
+import { finishGameSession, startGameSession, submitGameAnswer } from "../actions";
+import { countScopeItems, describeScope, type GameCatalog } from "../scope";
 import {
+  canAnswer,
   createInitialState,
   currentItem,
+  isLastItem,
   isRunActive,
   lastAnswer,
   runReducer,
-  runSummary,
 } from "../engine/run-machine";
-import { RUN_LENGTH, type RunScope } from "../engine/types";
+import { COMBO_CELEBRATION_THRESHOLD, RUN_LENGTH, type AnswerRecord, type RunItem, type RunScope } from "../engine/types";
 import { celebrate } from "./celebrate";
 import { ExitDialog } from "./components/exit-dialog";
 import { FeedbackBar } from "./components/feedback-bar";
@@ -24,17 +24,23 @@ import { RunHud } from "./components/run-hud";
 import { usePrefersReducedMotion } from "./use-game-motion";
 
 /**
- * HIZLI TUR — istemci düzenleyicisi.
+ * HIZLI TUR — istemci düzenleyicisi (DAĞITIK MİMARİ).
  *
- * Sorumluluğu dar: durum makinesine olay göndermek, zamanlayıcıları kurmak
- * ve doğru ekranı seçmek. Oyun KURALLARI burada DEĞİL, `engine/*` içinde
- * yaşar (bu yüzden kurallar Node'da test edilebiliyor).
+ * Sorumluluğu dar kaldı ama otoritesi kalmadı: durum makinesine olay
+ * gönderir, zamanlayıcıları kurar, doğru ekranı seçer. Oyunun KURALLARI
+ * artık burada da `engine/`de de DEĞİL, `services/game-api`dedir:
  *
- * AĞ: tur başına TEK sunucu çağrısı (`startRun`). Cevaplar, puan, kombo ve
- * geçişler tamamen yereldir; oyun döngüsünde ne istek ne de AI çağrısı var.
+ *   başlat  → startGameSession  → POST /v1/sessions
+ *   cevapla → submitGameAnswer  → POST /v1/sessions/:id/answers
+ *   bitir   → finishGameSession → POST /v1/sessions/:id/finish
  *
- * TEMPO: doğru cevap kısa bir onaydan sonra KENDİLİĞİNDEN ilerler; yanlış
- * cevap durur ve açıklamayı okutur. Akışın hissi bu asimetriden gelir.
+ * İstemcide kalan: hangi soru ekranda, hangi şık seçili, animasyon ve süre.
+ *
+ * ÇİFT İSTEK ENGELİ — İKİ KATMAN (durum makinesindeki iki katmana EK):
+ *   a) `inFlightRef` senkron bayrağı: aynı tick içinde gelen ikinci tıklama
+ *      React state'i güncellenmeden önce durdurulur, ikinci istek ATILMAZ.
+ *   b) Reducer `ANSWER_SUBMIT`i yalnızca `playing`te kabul eder.
+ *   (Sunucuda ayrıca `idempotencyKey` ile kayıt ikilenemez.)
  */
 
 /** Doğru cevabın ekranda kalma süresi — onayı görmeye yeter, akışı kesmez. */
@@ -43,25 +49,47 @@ const CORRECT_DWELL_MS = 1_100;
 const URGENT_THRESHOLD_MS = 5_000;
 
 type HizliTurClientProps = {
-  catalog: GameCatalog;
+  catalog: GameCatalog | null;
   initialScope: RunScope;
   initialScopeLabel: string;
 };
 
-function scopeLabelOf(catalog: GameCatalog, scope: RunScope): string {
-  if (scope.mode === "karisik") return "Karışık";
-  const subject = catalog.subjects.find((entry) => entry.slug === scope.subjectSlug);
-  if (!subject) return "Karışık";
-  if (scope.mode === "ders") return subject.label;
-  return subject.topics.find((topic) => topic.slug === scope.topicSlug)?.title ?? subject.label;
-}
+/**
+ * Yanlışların yoğunlaştığı alanı bir OYUN KAPSAMINA çevirir.
+ *
+ * Eski sürümde "yanlışları çalış" aynı 10 sorudan kaçırılanları yerel
+ * olarak yeniden oynatıyordu. Bu artık mümkün DEĞİL: sorular ve puanlama
+ * sunucunun; istemcinin kendi başına "sahte" bir tur kurması tam olarak
+ * kaçındığımız şey olurdu. Bunun yerine, yanıldığın alana ODAKLANMIŞ
+ * GERÇEK bir oturum açılır.
+ */
+function mistakeScope(
+  items: readonly RunItem[],
+  answers: readonly AnswerRecord[],
+  catalog: GameCatalog | null,
+): RunScope | null {
+  const wrongIds = new Set(answers.filter((a) => !a.isCorrect).map((a) => a.itemId));
+  const missed = items.filter((item) => wrongIds.has(item.itemId));
+  if (missed.length === 0) return null;
 
-function scopeCountOf(catalog: GameCatalog, scope: RunScope): number {
-  if (scope.mode === "karisik") return catalog.totalItems;
-  const subject = catalog.subjects.find((entry) => entry.slug === scope.subjectSlug);
-  if (!subject) return 0;
-  if (scope.mode === "ders") return subject.itemCount;
-  return subject.topics.find((topic) => topic.slug === scope.topicSlug)?.itemCount ?? 0;
+  const topics = new Set(missed.map((item) => item.topicSlug));
+  const subjects = new Set(missed.map((item) => item.subjectSlug));
+
+  if (topics.size === 1 && subjects.size === 1) {
+    const scope: RunScope = {
+      mode: "konu",
+      subjectSlug: missed[0].subjectSlug,
+      topicSlug: missed[0].topicSlug,
+    };
+    if (countScopeItems(catalog, scope) >= RUN_LENGTH) return scope;
+  }
+
+  if (subjects.size === 1) {
+    const scope: RunScope = { mode: "ders", subjectSlug: missed[0].subjectSlug };
+    if (countScopeItems(catalog, scope) >= RUN_LENGTH) return scope;
+  }
+
+  return { mode: "karisik" };
 }
 
 export function HizliTurClient({ catalog, initialScope, initialScopeLabel }: HizliTurClientProps) {
@@ -75,37 +103,108 @@ export function HizliTurClient({ catalog, initialScope, initialScopeLabel }: Hiz
   const [scope, setScope] = useState<RunScope>(initialScope);
   const [urgent, setUrgent] = useState(false);
 
-  const { status, index, runId, items, answers, combo, score, exitPrompt, error } = state;
+  const {
+    status,
+    index,
+    sessionId,
+    items,
+    answers,
+    combo,
+    score,
+    result,
+    pendingSelection,
+    exitPrompt,
+    error,
+  } = state;
+
   const item = currentItem(state);
-  const answer = lastAnswer(state);
-  const summary = runSummary(state);
+  const answer = status === "feedback" ? lastAnswer(state) : null;
 
-  const bestRef = useRef(0);
-  const [sessionBest, setSessionBest] = useState(0);
-  const [isSessionBest, setIsSessionBest] = useState(false);
+  // Senkron kilitler — React state'i beklemeden çift isteği keser.
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  const inFlightRef = useRef(false);
+  const finishRef = useRef<string | null>(null);
 
-  const scopeCount = scopeCountOf(catalog, scope);
+  const scopeCount = countScopeItems(catalog, scope);
+  const catalogReady = catalog !== null;
 
-  /* ── Tur başlatma (tek sunucu çağrısı) ──────────────────────────────── */
+  /* ── Tur başlatma ───────────────────────────────────────────────────── */
 
   const beginRun = useCallback(
     async (nextScope: RunScope) => {
-      dispatch({ type: "START_LOADING", scope: nextScope, scopeLabel: scopeLabelOf(catalog, nextScope) });
+      if (isRunActive(stateRef.current)) return;
 
-      const result = await startRun(nextScope);
-      if (!result.ok) {
-        dispatch({ type: "RUN_FAILED", message: result.error });
+      inFlightRef.current = false;
+      finishRef.current = null;
+      dispatch({ type: "START_LOADING", scope: nextScope, scopeLabel: describeScope(catalog, nextScope) });
+
+      const started = await startGameSession(nextScope);
+      if (!started.ok) {
+        dispatch({ type: "RUN_FAILED", message: started.error });
         return;
       }
+
       dispatch({
         type: "RUN_READY",
-        runId: result.data.runId,
-        items: result.data.items,
+        sessionId: started.data.sessionId,
+        items: started.data.items,
         now: Date.now(),
       });
     },
     [catalog],
   );
+
+  /* ── Cevap: tek yetkili yol ─────────────────────────────────────────── */
+
+  const answerQuestion = useCallback(async (optionIndex: number | null) => {
+    const snapshot = stateRef.current;
+    if (inFlightRef.current) return;
+    if (!canAnswer(snapshot)) return;
+
+    const active = currentItem(snapshot);
+    if (!active || !snapshot.sessionId) return;
+    if (optionIndex !== null && (optionIndex < 0 || optionIndex >= active.options.length)) return;
+
+    inFlightRef.current = true;
+    const now = Date.now();
+    const elapsedMs = snapshot.questionStartedAt === null ? 0 : Math.max(0, now - snapshot.questionStartedAt);
+    dispatch({ type: "ANSWER_SUBMIT", optionIndex, now });
+
+    try {
+      const submitted = await submitGameAnswer({
+        sessionId: snapshot.sessionId,
+        itemId: active.itemId,
+        selectedIndex: optionIndex,
+        elapsedMs,
+      });
+
+      if (!submitted.ok) {
+        dispatch({ type: "ANSWER_FAILED", message: submitted.error });
+        return;
+      }
+      dispatch({ type: "ANSWER_RESOLVED", response: submitted.data, now: Date.now() });
+    } finally {
+      inFlightRef.current = false;
+    }
+  }, []);
+
+  /* ── Turu kapat: sunucu sonucu otoritedir ───────────────────────────── */
+
+  useEffect(() => {
+    if (status !== "finishing" || !sessionId) return;
+    if (finishRef.current === sessionId) return;
+    finishRef.current = sessionId;
+
+    void (async () => {
+      const finished = await finishGameSession(sessionId);
+      if (!finished.ok) {
+        dispatch({ type: "RESULT_FAILED", message: finished.error });
+        return;
+      }
+      dispatch({ type: "RESULT_READY", result: finished.data.result, now: Date.now() });
+    })();
+  }, [status, sessionId]);
 
   /* ── Soru süresi: tek setTimeout + tek CSS animasyonu ───────────────── */
 
@@ -117,16 +216,13 @@ export function HizliTurClient({ catalog, initialScope, initialScopeLabel }: Hiz
     setUrgent(false);
     const urgentAt = Math.max(0, active.timeLimitMs - URGENT_THRESHOLD_MS);
     const urgentTimer = window.setTimeout(() => setUrgent(true), urgentAt);
-    const timeoutTimer = window.setTimeout(
-      () => dispatch({ type: "TIMEOUT", now: Date.now() }),
-      active.timeLimitMs,
-    );
+    const timeoutTimer = window.setTimeout(() => void answerQuestion(null), active.timeLimitMs);
 
     return () => {
       window.clearTimeout(urgentTimer);
       window.clearTimeout(timeoutTimer);
     };
-  }, [status, index, runId, items]);
+  }, [status, index, sessionId, items, answerQuestion]);
 
   /* ── Doğru cevapta kendiliğinden ilerleme ───────────────────────────── */
 
@@ -150,41 +246,20 @@ export function HizliTurClient({ catalog, initialScope, initialScopeLabel }: Hiz
   }, [combo, status, reducedMotion]);
 
   useEffect(() => {
-    if (status !== "finished") return;
-
-    const isNew = summary.totalScore > bestRef.current;
-    if (isNew) bestRef.current = summary.totalScore;
-    setSessionBest(bestRef.current);
-    setIsSessionBest(isNew);
-
-    if (reducedMotion || !summary.isPerfect) return;
+    if (status !== "finished" || reducedMotion || !result?.isPerfect) return;
     const canvas = confettiRef.current;
     if (!canvas) return;
     return celebrate(canvas, { count: 140, originY: 0.22 });
-    // `summary` her render'da yeniden kurulur; tetikleyici tur bitişidir.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [status, reducedMotion]);
+  }, [status, reducedMotion, result]);
 
   /* ── Eylemler ───────────────────────────────────────────────────────── */
 
   const requestExit = useCallback(() => {
-    if (isRunActive(state)) dispatch({ type: "EXIT_REQUEST" });
+    if (isRunActive(stateRef.current)) dispatch({ type: "EXIT_REQUEST" });
     else router.push("/oyun");
-  }, [state, router]);
+  }, [router]);
 
-  const practiceMistakes = useCallback(() => {
-    const missed = items.filter((_, position) => !answers[position]?.isCorrect);
-    if (missed.length === 0) return;
-
-    const label = `${state.scopeLabel} · yanlışların`;
-    dispatch({ type: "START_LOADING", scope: state.scope, scopeLabel: label });
-    dispatch({
-      type: "RUN_READY",
-      runId: `${runId ?? "tur"}:yanlislar`,
-      items: missed,
-      now: Date.now(),
-    });
-  }, [items, answers, runId, state.scope, state.scopeLabel]);
+  const practiceScope = status === "finished" ? mistakeScope(items, answers, catalog) : null;
 
   /* ── Klavye ─────────────────────────────────────────────────────────── */
 
@@ -211,35 +286,29 @@ export function HizliTurClient({ catalog, initialScope, initialScopeLabel }: Hiz
 
         if (optionIndex >= 0 && optionIndex < active.options.length) {
           event.preventDefault();
-          dispatch({ type: "ANSWER", optionIndex, now: Date.now() });
+          void answerQuestion(optionIndex);
         }
         return;
       }
 
       if (event.key !== "Enter" && event.key !== " ") return;
 
-      // Odaktaki bir düğme/bağlantı varsa tarayıcı zaten onu çalıştırır;
-      // aynı tuşu iki kez yorumlamayız.
+      // Odaktaki bir düğme/bağlantı varsa tarayıcı zaten onu çalıştırır.
       const target = event.target as HTMLElement | null;
       if (target?.closest("button, a, input, textarea, select")) return;
 
       event.preventDefault();
       if (status === "feedback") dispatch({ type: "NEXT", now: Date.now() });
-      else if (status === "idle" && scopeCount >= RUN_LENGTH) void beginRun(scope);
+      else if (status === "idle" && catalogReady && scopeCount >= RUN_LENGTH) void beginRun(scope);
     };
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [status, index, items, exitPrompt, requestExit, beginRun, scope, scopeCount]);
+  }, [status, index, items, exitPrompt, requestExit, beginRun, answerQuestion, scope, scopeCount, catalogReady]);
 
   /* ── Ekranlar ───────────────────────────────────────────────────────── */
 
-  const durationMs = useMemo(
-    () => (state.runStartedAt !== null && state.runFinishedAt !== null ? state.runFinishedAt - state.runStartedAt : null),
-    [state.runStartedAt, state.runFinishedAt],
-  );
-
-  const showRun = status === "playing" || status === "feedback";
+  const showRun = status === "playing" || status === "submitting" || status === "feedback";
 
   return (
     <main className="oyun-arena" id="main-content">
@@ -258,10 +327,10 @@ export function HizliTurClient({ catalog, initialScope, initialScopeLabel }: Hiz
 
           <div className="oyun-timer">
             <div
-              key={`${runId}-${index}`}
+              key={`${sessionId}-${index}`}
               className="oyun-timer-fill"
               style={{ "--oyun-duration": `${item.timeLimitMs}ms` } as React.CSSProperties}
-              data-paused={status === "feedback"}
+              data-paused={status !== "playing"}
               data-urgent={urgent && status === "playing"}
             />
           </div>
@@ -269,9 +338,11 @@ export function HizliTurClient({ catalog, initialScope, initialScopeLabel }: Hiz
           <div className="oyun-shell oyun-stage">
             <QuestionStage
               item={item}
-              selectedIndex={status === "feedback" ? (answer?.selectedIndex ?? null) : null}
-              revealed={status === "feedback"}
-              onSelect={(optionIndex) => dispatch({ type: "ANSWER", optionIndex, now: Date.now() })}
+              answer={answer}
+              pendingSelection={pendingSelection}
+              submitting={status === "submitting"}
+              disabled={status !== "playing"}
+              onSelect={(optionIndex) => void answerQuestion(optionIndex)}
             />
           </div>
 
@@ -279,27 +350,30 @@ export function HizliTurClient({ catalog, initialScope, initialScopeLabel }: Hiz
             <FeedbackBar
               item={item}
               answer={answer}
-              isLast={index === items.length - 1}
+              isLast={isLastItem(state)}
               onNext={() => dispatch({ type: "NEXT", now: Date.now() })}
             />
           )}
         </>
       )}
 
-      {status === "finished" && (
+      {status === "finishing" && (
+        <div className="oyun-shell oyun-stage">
+          <p className="oyun-eyebrow" role="status">
+            Tur sonucu hesaplanıyor…
+          </p>
+        </div>
+      )}
+
+      {status === "finished" && result && (
         <ResultScreen
-          summary={summary}
+          result={result}
           items={items}
           answers={answers}
           scopeLabel={state.scopeLabel}
-          durationMs={durationMs}
-          sessionBest={sessionBest}
-          isSessionBest={isSessionBest}
           onReplay={() => void beginRun(state.scope)}
-          onPracticeMistakes={summary.wrongCount > 0 ? practiceMistakes : null}
-          onChangeScope={() =>
-            dispatch({ type: "RESET", scope, scopeLabel: scopeLabelOf(catalog, scope) })
-          }
+          onPracticeMistakes={practiceScope ? () => void beginRun(practiceScope) : null}
+          onChangeScope={() => dispatch({ type: "RESET", scope, scopeLabel: describeScope(catalog, scope) })}
         />
       )}
 
@@ -312,7 +386,9 @@ export function HizliTurClient({ catalog, initialScope, initialScopeLabel }: Hiz
           error={status === "error" ? error : null}
           onScopeChange={(next) => {
             setScope(next);
-            if (status === "error") dispatch({ type: "RESET", scope: next, scopeLabel: scopeLabelOf(catalog, next) });
+            if (status === "error") {
+              dispatch({ type: "RESET", scope: next, scopeLabel: describeScope(catalog, next) });
+            }
           }}
           onStart={() => void beginRun(scope)}
         />

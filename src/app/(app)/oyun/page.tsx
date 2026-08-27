@@ -3,7 +3,7 @@ import Link from "next/link";
 import { BookOpen, Flame, Play, Target } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { getCatalog } from "./content-source";
+import { getGameCatalog } from "./catalog";
 import { RUN_LENGTH } from "./engine/types";
 import { UPCOMING_MODES } from "./hub-modes";
 import "./oyun.css";
@@ -21,13 +21,15 @@ export const metadata: Metadata = {
  * kompozisyon tek bir büyük davete (Hızlı Tur) ve onun altındaki hızlı ders
  * kısayollarına indirgenmiştir.
  *
- * Gösterilen sayılar GERÇEKTİR: `getCatalog()` oynanabilir soru havuzunu
- * sayar, ders içeriğini değil. Ekranda "487 soru" yazıyorsa havuzda
- * gerçekten 487 oynanabilir soru vardır.
+ * Gösterilen sayılar GERÇEKTİR ve Game API'nin soru aldığı AYNI otoriteden
+ * (Content API) okunur — böylece burada yazan sayı ile turun gerçekten
+ * bulabildiği soru sayısı ayrışamaz. İçerik servisi kapalıysa sayfa
+ * ÇÖKMEZ: sayılar gizlenir ve durum açıkça yazılır (Core, Sosyal ve AI
+ * akışları bundan etkilenmez).
  */
 export default async function OyunPage() {
-  const catalog = getCatalog();
-  const topicCount = catalog.subjects.reduce((total, subject) => total + subject.topics.length, 0);
+  const catalog = await getGameCatalog();
+  const topicCount = catalog?.subjects.reduce((total, subject) => total + subject.topics.length, 0) ?? 0;
 
   return (
     <div className="app-page flex flex-col gap-10">
@@ -63,20 +65,27 @@ export default async function OyunPage() {
             </p>
           </div>
 
-          <dl className="flex flex-wrap gap-x-8 gap-y-3 text-sm">
-            <div>
-              <dt className="text-xs text-muted-foreground">Soru havuzu</dt>
-              <dd className="text-lg font-semibold tabular-nums">{catalog.totalItems}</dd>
-            </div>
-            <div>
-              <dt className="text-xs text-muted-foreground">Konu</dt>
-              <dd className="text-lg font-semibold tabular-nums">{topicCount}</dd>
-            </div>
-            <div>
-              <dt className="text-xs text-muted-foreground">Ders</dt>
-              <dd className="text-lg font-semibold tabular-nums">{catalog.subjects.length}</dd>
-            </div>
-          </dl>
+          {catalog ? (
+            <dl className="flex flex-wrap gap-x-8 gap-y-3 text-sm">
+              <div>
+                <dt className="text-xs text-muted-foreground">Soru havuzu</dt>
+                <dd className="text-lg font-semibold tabular-nums">{catalog.totalItems}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-muted-foreground">Konu</dt>
+                <dd className="text-lg font-semibold tabular-nums">{topicCount}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-muted-foreground">Ders</dt>
+                <dd className="text-lg font-semibold tabular-nums">{catalog.subjects.length}</dd>
+              </div>
+            </dl>
+          ) : (
+            <p role="status" className="text-sm text-muted-foreground">
+              İçerik servisine şu an ulaşılamıyor; yeni tur başlatılamıyor. Çalışma notların, programın ve
+              tekrarların etkilenmedi.
+            </p>
+          )}
 
           <div className="flex flex-wrap items-center gap-3">
             {/*
@@ -97,7 +106,7 @@ export default async function OyunPage() {
             </Link>
             <span className="text-xs text-muted-foreground">veya bir dersten:</span>
             <div className="flex flex-wrap gap-2">
-              {catalog.subjects.map((subject) => (
+              {(catalog?.subjects ?? []).map((subject) => (
                 <Link
                   key={subject.slug}
                   href={`/oyun/hizli-tur?ders=${subject.slug}`}

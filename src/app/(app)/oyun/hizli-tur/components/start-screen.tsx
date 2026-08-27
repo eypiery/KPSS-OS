@@ -3,13 +3,13 @@
 import Link from "next/link";
 import { ChevronLeft, Play } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import type { GameCatalog } from "../../content-source";
+import type { GameCatalog } from "../../scope";
 import type { RunScope } from "../../engine/types";
 import { RUN_LENGTH } from "../../engine/types";
 import { ScopePicker } from "./scope-picker";
 
 type StartScreenProps = {
-  catalog: GameCatalog;
+  catalog: GameCatalog | null;
   scope: RunScope;
   scopeItemCount: number;
   loading: boolean;
@@ -34,7 +34,7 @@ export function StartScreen({
   onScopeChange,
   onStart,
 }: StartScreenProps) {
-  const canStart = scopeItemCount >= RUN_LENGTH && !loading;
+  const canStart = catalog !== null && scopeItemCount >= RUN_LENGTH && !loading;
 
   return (
     <div className="oyun-shell oyun-stage">
@@ -90,7 +90,13 @@ export function StartScreen({
               {error}
             </p>
           )}
-          {!error && scopeItemCount < RUN_LENGTH && (
+          {!error && !catalog && (
+            <p role="status" className="text-sm text-muted-foreground">
+              İçerik servisine şu an ulaşılamıyor, bu yüzden yeni tur başlatılamıyor. Çalışma notların ve
+              programın etkilenmedi.
+            </p>
+          )}
+          {!error && catalog && scopeItemCount < RUN_LENGTH && (
             <p role="status" className="text-sm text-muted-foreground">
               Bu kapsamda bir tur için yeterli soru yok ({scopeItemCount}/{RUN_LENGTH}). Daha geniş bir kapsam seç.
             </p>
@@ -105,8 +111,8 @@ export function StartScreen({
   );
 }
 
-function scopeLabel(catalog: GameCatalog, scope: RunScope): string {
-  if (scope.mode === "karisik") return "Karışık";
+function scopeLabel(catalog: GameCatalog | null, scope: RunScope): string {
+  if (!catalog || scope.mode === "karisik") return "Karışık";
   const subject = catalog.subjects.find((entry) => entry.slug === scope.subjectSlug);
   if (!subject) return "Karışık";
   if (scope.mode === "ders") return subject.label;

@@ -3,16 +3,16 @@
 import Link from "next/link";
 import { ArrowRight, BookOpen } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import type { AnswerRecord, GameItem } from "../../engine/types";
+import type { AnswerRecord, RunItem } from "../../engine/types";
 
 type FeedbackBarProps = {
-  item: GameItem;
+  item: RunItem;
   answer: AnswerRecord;
   isLast: boolean;
   onNext: () => void;
 };
 
-const EXPLANATION_LABEL: Record<GameItem["explanation"]["kind"], string> = {
+const EXPLANATION_LABEL: Record<AnswerRecord["explanation"]["kind"], string> = {
   hata: "Sık yapılan hata",
   kural: "Kural",
 };
@@ -20,14 +20,13 @@ const EXPLANATION_LABEL: Record<GameItem["explanation"]["kind"], string> = {
 /**
  * Geri bildirim şeridi.
  *
- * RİTİM KARARI: doğru cevap kısa bir onay alır ve tur kendiliğinden akar
- * (bkz. `hizli-tur-client`). YANLIŞ cevap ise durur ve ÖĞRETİR — ekrana
- * dersin KENDİ yazılmış açıklaması gelir ("Sık yapılan hata" varsa o, yoksa
- * bölümün kuralı). Burada hiçbir metin üretilmez; açıklama yoksa yalnızca
- * doğru şık gösterilir (o da `QuestionStage` tarafında işaretlidir).
+ * İÇERİK KAYNAĞI: Başlık (doğru/yanlış), doğru şık ve açıklama metninin
+ * TAMAMI Game API'nin cevap yanıtından gelir (`AnswerRecord`). İstemci
+ * hiçbir açıklama üretmez ve doğruluğu kendi hesaplamaz.
  *
- * Bu asimetri oyunun temposunu kurar: doğru bilirsen hızlısın, yanılırsan
- * bir saniye durup öğrenirsin.
+ * RİTİM: Doğru cevap kısa bir onay alır ve tur kendiliğinden akar; YANLIŞ
+ * cevap durur ve dersin KENDİ yazılmış açıklamasını okutur. Akışın hissi
+ * bu asimetriden gelir.
  */
 export function FeedbackBar({ item, answer, isLast, onNext }: FeedbackBarProps) {
   const timedOut = answer.selectedIndex === null;
@@ -53,8 +52,8 @@ export function FeedbackBar({ item, answer, isLast, onNext }: FeedbackBarProps) 
 
           {!answer.isCorrect && (
             <>
-              <p className="oyun-feedback-label mt-3">{EXPLANATION_LABEL[item.explanation.kind]}</p>
-              <p className="oyun-feedback-text">{item.explanation.text}</p>
+              <p className="oyun-feedback-label mt-3">{EXPLANATION_LABEL[answer.explanation.kind]}</p>
+              <p className="oyun-feedback-text">{answer.explanation.text}</p>
               <Link
                 href={item.href}
                 className="mt-2 inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
