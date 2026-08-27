@@ -1,5 +1,6 @@
 export type SectionTheme =
   | "dashboard"
+  | "koc"
   | "daily"
   | "program"
   | "review"
@@ -11,6 +12,7 @@ export type SectionTheme =
   | "settings";
 
 const SECTION_ROUTES: readonly [prefix: string, theme: SectionTheme][] = [
+  ["/koc", "koc"],
   ["/sosyal", "social"],
   ["/analiz", "analysis"],
   ["/denemeler", "exams"],
@@ -24,6 +26,7 @@ const SECTION_ROUTES: readonly [prefix: string, theme: SectionTheme][] = [
 
 export const SECTION_LABELS: Record<SectionTheme, string> = {
   dashboard: "Home",
+  koc: "AI Koç",
   daily: "Günlük çalışma",
   program: "Program",
   review: "Tekrarlar",

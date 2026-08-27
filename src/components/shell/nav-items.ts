@@ -10,6 +10,7 @@ import {
   NotebookText,
   RotateCcw,
   Settings,
+  Sparkles,
   UsersRound,
   Trophy,
 } from "lucide-react";
@@ -67,6 +68,7 @@ export const NAV_GROUPS: NavGroup[] = [
     label: "Çalışma",
     module: "study",
     items: [
+      { label: "AI Koç", mobileLabel: "Koç", href: "/koc", icon: Sparkles, module: "study" },
       { label: "Günlük Çalışma", mobileLabel: "Günlük", href: "/gunluk", icon: BookOpenCheck, module: "study", primaryMobile: true },
       { label: "Program", href: "/program", icon: CalendarDays, module: "study" },
       { label: "Tekrarlar", href: "/tekrarlar", icon: RotateCcw, module: "study", primaryMobile: true },

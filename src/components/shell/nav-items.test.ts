@@ -9,6 +9,7 @@ describe("platform navigation config", () => {
     const renderedItems = getRenderableNavigationGroups().flatMap((group) => group.items);
 
     expect(renderedItems.some((item) => item.href === "/sosyal")).toBe(true);
+    expect(renderedItems.some((item) => item.href === "/koc")).toBe(true);
     expect(renderedItems.some((item) => item.module === "play")).toBe(false);
   });
 
