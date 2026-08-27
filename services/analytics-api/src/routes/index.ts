@@ -11,6 +11,7 @@ import { registerSubjectRoutes } from "./subjects.js";
 import { registerTopicRoutes } from "./topics.js";
 import { registerTrendRoutes } from "./trends.js";
 import { registerInsightRoutes } from "./insights.js";
+import { registerReportRoutes } from "./reports.js";
 
 export function registerRoutes(
   server: HttpServer,
@@ -24,4 +25,5 @@ export function registerRoutes(
   registerTopicRoutes(server, reader);
   registerTrendRoutes(server, reader);
   registerInsightRoutes(server, reader);
+  registerReportRoutes(server, reader);
 }

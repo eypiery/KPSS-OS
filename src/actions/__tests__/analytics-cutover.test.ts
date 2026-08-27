@@ -159,7 +159,42 @@ describe("ANALYTICS-CUTOVER-A: End-to-End Application Traffic & Analytics API Se
     expect(Array.isArray(insights!.insights)).toBe(true);
   });
 
-  it("6. Proof: Cross-User Isolation — User B receives clean zero-state without leaking User A", async () => {
+  it("6. Proof: Topic Detail derives topic-specific read model with wrongs and mastery", async () => {
+    const detail = await analyticsClient.getTopicDetail(tokenA, TOPIC_2);
+    expect(detail).not.toBeNull();
+    expect(detail!.id).toBe(TOPIC_2);
+    expect(detail!.subjectName).toBe("Matematik");
+    expect(detail!.isCompleted).toBe(false);
+    expect(detail!.wrongAnswers.length).toBe(1);
+    expect(detail!.wrongAnswers[0].mistakeReason).toBe("islem_hatasi");
+  });
+
+  it("7. Proof: Weekly Report Metrics derives weekly subject progress & best/worst topics", async () => {
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const yesterdayStr = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+    const weekly = await analyticsClient.getWeeklyReportMetrics(tokenA, {
+      isoHafta: "2026-W35",
+      startDate: yesterdayStr,
+      endDate: todayStr,
+    });
+    expect(weekly).not.toBeNull();
+    expect(weekly!.subjectProgress.some((s: { subjectId: string; questionCount: number }) => s.subjectId === "matematik" && s.questionCount === 30)).toBe(true);
+  });
+
+  it("8. Proof: Phase Report Metrics aggregates phase volume by subject", async () => {
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const yesterdayStr = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+    const phase = await analyticsClient.getPhaseReportMetrics(tokenA, {
+      faz: "temel_ogrenme",
+      startDate: yesterdayStr,
+      endDate: todayStr,
+    });
+    expect(phase).not.toBeNull();
+    expect(phase!.questionsActual).toBe(30);
+    expect(phase!.actualBySubject.find((s: { subjectId: string; total: number }) => s.subjectId === "matematik")?.total).toBe(30);
+  });
+
+  it("9. Proof: Cross-User Isolation — User B receives clean zero-state without leaking User A", async () => {
     const userBSummary = await analyticsClient.getSummary(tokenB);
     expect(userBSummary).not.toBeNull();
     expect(userBSummary!.userId).toBe(USER_B_ID);

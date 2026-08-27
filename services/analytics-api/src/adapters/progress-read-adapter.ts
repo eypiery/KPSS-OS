@@ -7,21 +7,28 @@ import type {
   AnalyticsSummaryDto,
   DueReviewsSummaryDto,
   LearningInsightsResponse,
+  PhaseReportMetricsDto,
   SrItemDto,
   StudySessionDto,
   SubjectHealthCardDto,
+  TopicDetailDto,
   TopicMasteryAnalysisDto,
   TopicProgressDto,
+  TrendMetricsDto,
   UserProgressOverviewDto,
+  WeeklyReportMetricsDto,
   WrongAnswerDto,
   WrongAnswerListResponse,
 } from "@kpss/contracts";
 import type { IAnalyticsReader, IProgressDataProvider } from "../domain/types.js";
 import {
   calculateAnalyticsSummary,
+  calculatePhaseReportMetrics,
   calculateSubjectHealthCards,
+  calculateTopicDetail,
   calculateTopicMasteryList,
   calculateTrends,
+  calculateWeeklyReportMetrics,
   deriveLearningInsights,
 } from "../domain/metrics-calculator.js";
 
@@ -70,6 +77,10 @@ export class ProgressHttpAnalyticsAdapter implements IAnalyticsReader, IProgress
   async listTopicProgress(userId: string, authToken?: string): Promise<TopicProgressDto[]> {
     const res = await this.fetchProgress<TopicProgressDto[]>("/v1/progress/topics", authToken);
     return res ?? [];
+  }
+
+  async getTopicProgress(userId: string, topicId: string, authToken?: string): Promise<TopicProgressDto | null> {
+    return this.fetchProgress<TopicProgressDto>(`/v1/progress/topics/${encodeURIComponent(topicId)}`, authToken);
   }
 
   async listWrongAnswers(userId: string, authToken?: string): Promise<WrongAnswerDto[]> {
@@ -124,24 +135,58 @@ export class ProgressHttpAnalyticsAdapter implements IAnalyticsReader, IProgress
     return calculateTopicMasteryList(topics, wrongs, reviews, sessions);
   }
 
-  async getTrends(userId: string, authToken?: string) {
-    const [wrongs, sessions] = await Promise.all([
+  async getTopicDetail(userId: string, topicId: string, authToken?: string): Promise<TopicDetailDto | null> {
+    const [topic, wrongs, reviews] = await Promise.all([
+      this.getTopicProgress(userId, topicId, authToken),
       this.listWrongAnswers(userId, authToken),
+      this.listDueReviews(userId, authToken),
+    ]);
+
+    return calculateTopicDetail(topicId, topic, wrongs, reviews);
+  }
+
+  async getWeeklyReportMetrics(
+    userId: string,
+    options: { isoHafta: string; startDate: string; endDate: string },
+    authToken?: string,
+  ): Promise<WeeklyReportMetricsDto> {
+    const [topics, sessions, wrongs] = await Promise.all([
+      this.listTopicProgress(userId, authToken),
       this.listStudySessions(userId, authToken),
+      this.listWrongAnswers(userId, authToken),
+    ]);
+
+    return calculateWeeklyReportMetrics(options, topics, sessions, wrongs);
+  }
+
+  async getPhaseReportMetrics(
+    userId: string,
+    options: { faz: string; startDate: string; endDate: string },
+    authToken?: string,
+  ): Promise<PhaseReportMetricsDto> {
+    const sessions = await this.listStudySessions(userId, authToken);
+
+    return calculatePhaseReportMetrics(options, sessions);
+  }
+
+  async getTrends(userId: string, authToken?: string): Promise<TrendMetricsDto> {
+    const [sessions, wrongs] = await Promise.all([
+      this.listStudySessions(userId, authToken),
+      this.listWrongAnswers(userId, authToken),
     ]);
 
     return calculateTrends(wrongs, sessions);
   }
 
   async getInsights(userId: string, authToken?: string): Promise<LearningInsightsResponse> {
-    const [summary, subjectCards, topicList, wrongs] = await Promise.all([
+    const [summary, cards, topics, wrongs] = await Promise.all([
       this.getSummary(userId, authToken),
       this.getSubjectHealthCards(userId, authToken),
       this.getTopicMasteryList(userId, authToken),
       this.listWrongAnswers(userId, authToken),
     ]);
 
-    return deriveLearningInsights(userId, summary, subjectCards, topicList, wrongs);
+    return deriveLearningInsights(userId, summary, cards, topics, wrongs);
   }
 }
 

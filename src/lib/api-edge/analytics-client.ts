@@ -7,9 +7,12 @@ import type {
   AnalyticsMetaDto,
   AnalyticsSummaryDto,
   LearningInsightsResponse,
+  PhaseReportMetricsDto,
   SubjectHealthCardDto,
+  TopicDetailDto,
   TopicMasteryAnalysisDto,
   TrendMetricsDto,
+  WeeklyReportMetricsDto,
 } from "@kpss/contracts";
 
 export class AnalyticsServiceClient {
@@ -102,11 +105,9 @@ export class AnalyticsServiceClient {
     subjectId?: string,
   ): Promise<TopicMasteryAnalysisDto[]> {
     try {
-      const endpoint = subjectId
-        ? `/v1/topics?subjectId=${encodeURIComponent(subjectId)}`
-        : "/v1/topics";
+      const qs = subjectId ? `?subjectId=${encodeURIComponent(subjectId)}` : "";
       return await this.fetchWithTimeout<TopicMasteryAnalysisDto[]>(
-        endpoint,
+        `/v1/topics${qs}`,
         {},
         authToken,
       );
@@ -115,10 +116,57 @@ export class AnalyticsServiceClient {
     }
   }
 
+  public async getTopicDetail(
+    authToken: string,
+    topicId: string,
+  ): Promise<TopicDetailDto | null> {
+    try {
+      return await this.fetchWithTimeout<TopicDetailDto>(
+        `/v1/topics/${encodeURIComponent(topicId)}/detail`,
+        {},
+        authToken,
+      );
+    } catch {
+      return null;
+    }
+  }
+
   public async getTrends(authToken: string): Promise<TrendMetricsDto | null> {
     try {
       return await this.fetchWithTimeout<TrendMetricsDto>(
         "/v1/trends",
+        {},
+        authToken,
+      );
+    } catch {
+      return null;
+    }
+  }
+
+  public async getWeeklyReportMetrics(
+    authToken: string,
+    options: { isoHafta: string; startDate: string; endDate: string },
+  ): Promise<WeeklyReportMetricsDto | null> {
+    try {
+      const qs = `?isoHafta=${encodeURIComponent(options.isoHafta)}&startDate=${encodeURIComponent(options.startDate)}&endDate=${encodeURIComponent(options.endDate)}`;
+      return await this.fetchWithTimeout<WeeklyReportMetricsDto>(
+        `/v1/reports/weekly${qs}`,
+        {},
+        authToken,
+      );
+    } catch {
+      return null;
+    }
+  }
+
+  public async getPhaseReportMetrics(
+    authToken: string,
+    options: { faz: string; startDate: string; endDate: string },
+  ): Promise<PhaseReportMetricsDto | null> {
+    try {
+      const qs = `?faz=${encodeURIComponent(options.faz)}&startDate=${encodeURIComponent(options.startDate)}&endDate=${encodeURIComponent(options.endDate)}`;
+      return await this.fetchWithTimeout<PhaseReportMetricsDto>(
+        `/v1/reports/phase${qs}`,
         {},
         authToken,
       );

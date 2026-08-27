@@ -414,4 +414,43 @@ describe("Architecture Boundaries & Anti-Corruption Layer Guards", () => {
       }
     }
   });
+
+  it("ANALYTICS-CUTOVER-CLOSE-A: ALL src/app/(app)/analiz/** files MUST NOT import ProgressServiceClient directly", () => {
+    const analizDir = path.join(rootDir, "src/app/(app)/analiz");
+    const analizFiles = getAllTsFiles(analizDir);
+
+    const illegalProgressPattern = /from\s+["']@\/lib\/api-edge\/progress-client["']/;
+
+    for (const filePath of analizFiles) {
+      const content = fs.readFileSync(filePath, "utf-8");
+      const matches = content.match(illegalProgressPattern);
+      expect(
+        matches,
+        `Analytics file ${path.relative(rootDir, filePath)} illegally imports ProgressServiceClient directly (must use AnalyticsServiceClient)`
+      ).toBeNull();
+    }
+  });
+
+  it("ANALYTICS-CUTOVER-CLOSE-A: ALL src/app/(app)/analiz/** files MUST NOT query Core Progress tables", () => {
+    const analizDir = path.join(rootDir, "src/app/(app)/analiz");
+    const analizFiles = getAllTsFiles(analizDir);
+
+    const illegalTablePatterns = [
+      /\buser_topic_progress\b/,
+      /\bwrong_answers\b/,
+      /\bsr_items\b/,
+      /\bstudy_sessions\b/,
+    ];
+
+    for (const filePath of analizFiles) {
+      const content = fs.readFileSync(filePath, "utf-8");
+      for (const pattern of illegalTablePatterns) {
+        const matches = content.match(pattern);
+        expect(
+          matches,
+          `Analytics file ${path.relative(rootDir, filePath)} illegally references Core Progress table ${pattern}`
+        ).toBeNull();
+      }
+    }
+  });
 });

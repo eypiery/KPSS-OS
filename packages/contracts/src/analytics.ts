@@ -43,7 +43,7 @@ export interface SubjectHealthCardDto {
 }
 
 // ============================================================================
-// TOPIC MASTERY ANALYSIS
+// TOPIC MASTERY & TOPIC DETAIL
 // ============================================================================
 
 export interface TopicMasteryAnalysisDto {
@@ -57,6 +57,67 @@ export interface TopicMasteryAnalysisDto {
   openWrongCount: number;
   srStep: number | null;
   lastStudiedDate: string | null;
+}
+
+export interface TopicDetailWrongAnswerDto {
+  id: string;
+  mistakeReason: string;
+  correctReasoning: string;
+  status: string;
+}
+
+export interface TopicDetailSrReviewDto {
+  id: string;
+  reviewedAt: string;
+  result: string;
+  stepBefore: number;
+  stepAfter: number;
+}
+
+export interface TopicDetailDto {
+  id: string;
+  name: string;
+  subjectName: string;
+  isCompleted: boolean;
+  masteryScore: number;
+  masteryComponents: { accuracy: number; srLevel: number; exam: number | null } | null;
+  wrongAnswers: TopicDetailWrongAnswerDto[];
+  srReviews: TopicDetailSrReviewDto[];
+}
+
+// ============================================================================
+// REPORTS READ-MODELS
+// ============================================================================
+
+export interface WeeklyReportSubjectProgressDto {
+  subjectId: string;
+  subjectName: string;
+  questionCount: number;
+  accuracyPct: number | null;
+}
+
+export interface WeeklyReportTopicItemDto {
+  id: string;
+  name: string;
+  subjectName: string;
+  masteryScore: number;
+}
+
+export interface WeeklyReportMetricsDto {
+  isoHafta: string;
+  startDate: string;
+  endDate: string;
+  subjectProgress: WeeklyReportSubjectProgressDto[];
+  bestTopics: WeeklyReportTopicItemDto[];
+  worstTopics: WeeklyReportTopicItemDto[];
+  wrongOpened: number;
+  wrongResolved: number;
+}
+
+export interface PhaseReportMetricsDto {
+  faz: string;
+  questionsActual: number;
+  actualBySubject: { subjectId: string; total: number }[];
 }
 
 // ============================================================================

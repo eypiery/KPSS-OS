@@ -4,16 +4,6 @@ import { getAuthenticatedUser, getAuthenticatedUserToken } from "@/lib/supabase/
 import { withRlsDb } from "@/db/rls-client";
 import { getIsoWeekDateRange } from "@/domain/report";
 import { analyticsServiceClient } from "@/lib/api-edge/analytics-client";
-import { progressServiceClient } from "@/lib/api-edge/progress-client";
-
-const CANONICAL_SUBJECTS = [
-  { id: "turkce", name: "Türkçe" },
-  { id: "matematik", name: "Matematik" },
-  { id: "tarih", name: "Tarih" },
-  { id: "cografya", name: "Coğrafya" },
-  { id: "vatandaslik", name: "Vatandaşlık" },
-  { id: "guncel-bilgiler", name: "Güncel Bilgiler" },
-];
 
 async function getOwnerUserId(): Promise<string | null> {
   const user = await getAuthenticatedUser();
@@ -50,8 +40,8 @@ export type HaftalikRaporData = {
 };
 
 /**
- * ANALYTICS-CUTOVER-A: Haftalık rapor data loader reads mastery from Analytics API
- * and practice logs / wrong answers from Progress API.
+ * ANALYTICS-CUTOVER-CLOSE-A: Haftalık rapor learning metrics routed strictly through Analytics API.
+ * Uses verified JWT for actor identity; zero direct ProgressServiceClient imports.
  */
 export async function getHaftalikRaporData(isoHafta: string): Promise<HaftalikRaporData> {
   const userId = await getOwnerUserId();
@@ -75,9 +65,7 @@ export async function getHaftalikRaporData(isoHafta: string): Promise<HaftalikRa
       [weekTarget],
       nextWeekTasks,
       focusInsights,
-      topicsRes,
-      sessionsRes,
-      wrongsRes,
+      analyticsWeekly,
     ] = await Promise.all([
       withRlsDb(userId, (tx) =>
         tx.execute<{
@@ -125,50 +113,8 @@ export async function getHaftalikRaporData(isoHafta: string): Promise<HaftalikRa
           order by case severity when 'kritik' then 3 when 'uyari' then 2 else 1 end desc, created_at desc
         `),
       ),
-      token ? analyticsServiceClient.getTopicMasteryList(token) : Promise.resolve([]),
-      token ? progressServiceClient.listStudySessions(token) : Promise.resolve([]),
-      token ? progressServiceClient.listWrongAnswers(token) : Promise.resolve(null),
+      token ? analyticsServiceClient.getWeeklyReportMetrics(token, { isoHafta, startDate, endDate }) : Promise.resolve(null),
     ]);
-
-    // 1. Topic best and worst from Analytics API
-    const sortedTopics = [...topicsRes].sort((a, b) => b.masteryScore - a.masteryScore);
-    const bestTopics: TopicMasteryItem[] = sortedTopics.slice(0, 3).map((t) => ({
-      id: t.id,
-      name: t.name,
-      subjectName: t.subjectName,
-      masteryScore: t.masteryScore,
-    }));
-    const worstTopics: TopicMasteryItem[] = [...sortedTopics].reverse().slice(0, 3).map((t) => ({
-      id: t.id,
-      name: t.name,
-      subjectName: t.subjectName,
-      masteryScore: t.masteryScore,
-    }));
-
-    // 2. Subject progress for the week from study sessions
-    const weekSessions = sessionsRes.filter((s) => s.date >= startDate && s.date <= endDate);
-    const subjectProgress: SubjectProgress[] = CANONICAL_SUBJECTS.map((sub) => {
-      const subSessions = weekSessions.filter((s) => s.subjectId.toLowerCase() === sub.id.toLowerCase());
-      const totalQ = subSessions.reduce((acc, s) => acc + s.questionCount, 0);
-      const totalC = subSessions.reduce((acc, s) => acc + s.correct, 0);
-      const accuracyPct = totalQ > 0 ? Math.round((totalC / totalQ) * 1000) / 10 : null;
-
-      return {
-        subjectId: sub.id,
-        subjectName: sub.name,
-        questionCount: totalQ,
-        accuracyPct,
-      };
-    });
-
-    // 3. Wrong answers count for the week
-    const wrongItems = wrongsRes?.items ?? [];
-    const wrongOpened = wrongItems.filter(
-      (w) => w.createdAt?.slice(0, 10) >= startDate && w.createdAt?.slice(0, 10) <= endDate,
-    ).length;
-    const wrongResolved = wrongItems.filter(
-      (w) => w.status === "cozuldu" && w.updatedAt?.slice(0, 10) >= startDate && w.updatedAt?.slice(0, 10) <= endDate,
-    ).length;
 
     const hasData = (weekTotals?.tasksTotal ?? 0) > 0 || (weekTarget?.questionsTarget ?? 0) > 0 || (weekTotals?.reviewsDue ?? 0) > 0;
     const kpis: WeekKpis | null = hasData
@@ -188,11 +134,11 @@ export async function getHaftalikRaporData(isoHafta: string): Promise<HaftalikRa
       startDate,
       endDate,
       kpis,
-      subjectProgress,
-      bestTopics,
-      worstTopics,
-      wrongOpened,
-      wrongResolved,
+      subjectProgress: analyticsWeekly?.subjectProgress ?? [],
+      bestTopics: analyticsWeekly?.bestTopics ?? [],
+      worstTopics: analyticsWeekly?.worstTopics ?? [],
+      wrongOpened: analyticsWeekly?.wrongOpened ?? 0,
+      wrongResolved: analyticsWeekly?.wrongResolved ?? 0,
       nextWeekTasks,
       focusInsights,
     };

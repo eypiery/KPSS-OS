@@ -9,14 +9,17 @@ import type {
   LearningInsightDto,
   LearningInsightsResponse,
   MistakeReasonSliceDto,
+  PhaseReportMetricsDto,
   SrItemDto,
   StudySessionDto,
   SubjectAccuracyComparisonDto,
   SubjectHealthCardDto,
+  TopicDetailDto,
   TopicMasteryAnalysisDto,
   TopicProgressDto,
   TrendMetricsDto,
   UserProgressOverviewDto,
+  WeeklyReportMetricsDto,
   WrongAnswerDto,
 } from "@kpss/contracts";
 
@@ -391,4 +394,149 @@ function calculateConsecutiveStreak(datesDesc: string[]): number {
   }
 
   return streak;
+}
+
+/**
+ * Calculates full topic detail read model.
+ */
+export function calculateTopicDetail(
+  topicId: string,
+  topicProgress: TopicProgressDto | null,
+  wrongAnswers: WrongAnswerDto[],
+  dueReviews: SrItemDto[],
+): TopicDetailDto {
+  const subId = resolveSubjectId(topicId, topicProgress?.subjectId);
+  const subInfo = getSubjectInfo(subId);
+
+  const topicWrongs = wrongAnswers
+    .filter((w) => w.topicId.toLowerCase() === topicId.toLowerCase())
+    .map((w) => ({
+      id: w.id,
+      mistakeReason: w.mistakeReason,
+      correctReasoning: w.correctReasoning,
+      status: w.status,
+    }));
+
+  const topicReviews = dueReviews
+    .filter((r) => r.refType === "konu" && r.topicId?.toLowerCase() === topicId.toLowerCase())
+    .map((r) => ({
+      id: r.id,
+      reviewedAt: r.nextReviewDate,
+      result: "aktif",
+      stepBefore: r.currentStep,
+      stepAfter: r.currentStep,
+    }));
+
+  return {
+    id: topicId,
+    name: topicId,
+    subjectName: subInfo.name,
+    isCompleted: topicProgress?.isCompleted ?? false,
+    masteryScore: topicProgress?.masteryScore ?? 0,
+    masteryComponents: topicProgress?.masteryComponents
+      ? {
+          accuracy: topicProgress.masteryComponents.accuracy,
+          srLevel: topicProgress.masteryComponents.srLevel,
+          exam: topicProgress.masteryComponents.exam,
+        }
+      : null,
+    wrongAnswers: topicWrongs,
+    srReviews: topicReviews,
+  };
+}
+
+/**
+ * Calculates weekly report progress metrics.
+ */
+export function calculateWeeklyReportMetrics(
+  options: { isoHafta: string; startDate: string; endDate: string },
+  topicProgress: TopicProgressDto[],
+  studySessions: StudySessionDto[],
+  wrongAnswers: WrongAnswerDto[],
+): WeeklyReportMetricsDto {
+  const { isoHafta, startDate, endDate } = options;
+
+  // 1. Topic best and worst
+  const sortedTopics = [...topicProgress].sort((a, b) => b.masteryScore - a.masteryScore);
+  const bestTopics = sortedTopics.slice(0, 3).map((t) => {
+    const sub = getSubjectInfo(resolveSubjectId(t.topicId, t.subjectId));
+    return {
+      id: t.topicId,
+      name: t.topicId,
+      subjectName: sub.name,
+      masteryScore: t.masteryScore,
+    };
+  });
+  const worstTopics = [...sortedTopics].reverse().slice(0, 3).map((t) => {
+    const sub = getSubjectInfo(resolveSubjectId(t.topicId, t.subjectId));
+    return {
+      id: t.topicId,
+      name: t.topicId,
+      subjectName: sub.name,
+      masteryScore: t.masteryScore,
+    };
+  });
+
+  // 2. Subject progress for the week
+  const weekSessions = studySessions.filter((s) => s.date >= startDate && s.date <= endDate);
+  const subjectProgress = CANONICAL_SUBJECTS.map((sub) => {
+    const subSessions = weekSessions.filter((s) => s.subjectId.toLowerCase() === sub.id.toLowerCase());
+    const totalQ = subSessions.reduce((acc, s) => acc + s.questionCount, 0);
+    const totalC = subSessions.reduce((acc, s) => acc + s.correct, 0);
+    const accuracyPct = totalQ > 0 ? Math.round((totalC / totalQ) * 1000) / 10 : null;
+
+    return {
+      subjectId: sub.id,
+      subjectName: sub.name,
+      questionCount: totalQ,
+      accuracyPct,
+    };
+  });
+
+  // 3. Wrong answers count for the week
+  const wrongOpened = wrongAnswers.filter(
+    (w) => w.createdAt?.slice(0, 10) >= startDate && w.createdAt?.slice(0, 10) <= endDate,
+  ).length;
+  const wrongResolved = wrongAnswers.filter(
+    (w) => w.status === "cozuldu" && w.updatedAt?.slice(0, 10) >= startDate && w.updatedAt?.slice(0, 10) <= endDate,
+  ).length;
+
+  return {
+    isoHafta,
+    startDate,
+    endDate,
+    subjectProgress,
+    bestTopics,
+    worstTopics,
+    wrongOpened,
+    wrongResolved,
+  };
+}
+
+/**
+ * Calculates phase report progress metrics.
+ */
+export function calculatePhaseReportMetrics(
+  options: { faz: string; startDate: string; endDate: string },
+  studySessions: StudySessionDto[],
+): PhaseReportMetricsDto {
+  const { faz, startDate, endDate } = options;
+  const phaseSessions = studySessions.filter((s) => s.date >= startDate && s.date <= endDate);
+  const questionsActual = phaseSessions.reduce((acc, s) => acc + s.questionCount, 0);
+
+  const actualMap = new Map<string, number>();
+  for (const s of phaseSessions) {
+    actualMap.set(s.subjectId, (actualMap.get(s.subjectId) ?? 0) + s.questionCount);
+  }
+
+  const actualBySubject = CANONICAL_SUBJECTS.map((sub) => ({
+    subjectId: sub.id,
+    total: actualMap.get(sub.id) ?? 0,
+  }));
+
+  return {
+    faz,
+    questionsActual,
+    actualBySubject,
+  };
 }

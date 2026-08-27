@@ -2,7 +2,7 @@ import "server-only";
 import { sql } from "drizzle-orm";
 import { getAuthenticatedUser, getAuthenticatedUserToken } from "@/lib/supabase/server";
 import { withRlsDb } from "@/db/rls-client";
-import { progressServiceClient } from "@/lib/api-edge/progress-client";
+import { analyticsServiceClient } from "@/lib/api-edge/analytics-client";
 
 async function getOwnerUserId(): Promise<string | null> {
   const user = await getAuthenticatedUser();
@@ -36,7 +36,8 @@ const EMPTY = (faz: string): FazRaporData => ({
 });
 
 /**
- * ANALYTICS-CUTOVER-A: Faz rapor data loader derives questions from Progress API.
+ * ANALYTICS-CUTOVER-CLOSE-A: Faz rapor data loader derives questions from Analytics API.
+ * Uses verified JWT for actor identity; zero direct ProgressServiceClient imports.
  */
 export async function getFazRaporData(faz: string): Promise<FazRaporData> {
   const userId = await getOwnerUserId();
@@ -45,7 +46,7 @@ export async function getFazRaporData(faz: string): Promise<FazRaporData> {
   try {
     const token = await getAuthenticatedUserToken();
 
-    const [range, taskTotals, cumulativeTargetRows, subjects, sessionsRes] = await Promise.all([
+    const [range, taskTotals, cumulativeTargetRows, subjects] = await Promise.all([
       withRlsDb(userId, async (tx) => {
         const [r] = await tx.execute<{ startDate: string | null; endDate: string | null }>(sql`
           select min(date)::text as "startDate", max(date)::text as "endDate"
@@ -85,18 +86,19 @@ export async function getFazRaporData(faz: string): Promise<FazRaporData> {
           select id as "id", name as "name" from subjects order by sort_order
         `),
       ),
-      token ? progressServiceClient.listStudySessions(token) : Promise.resolve([]),
     ]);
 
     if (!range?.startDate || !range?.endDate) return EMPTY(faz);
     const { startDate, endDate } = range;
 
-    const phaseSessions = sessionsRes.filter((s) => s.date >= startDate && s.date <= endDate);
-    const questionsActual = phaseSessions.reduce((acc, s) => acc + s.questionCount, 0);
+    const phaseReport = token
+      ? await analyticsServiceClient.getPhaseReportMetrics(token, { faz, startDate, endDate })
+      : null;
 
+    const questionsActual = phaseReport?.questionsActual ?? 0;
     const actualMap = new Map<string, number>();
-    for (const s of phaseSessions) {
-      actualMap.set(s.subjectId, (actualMap.get(s.subjectId) ?? 0) + s.questionCount);
+    for (const item of phaseReport?.actualBySubject ?? []) {
+      actualMap.set(item.subjectId, item.total);
     }
 
     const totalTarget = cumulativeTargetRows.reduce((sum, r) => sum + r.target, 0);
