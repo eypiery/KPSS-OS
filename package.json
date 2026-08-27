@@ -39,6 +39,7 @@
     "planner:dev": "tsx watch services/planner-api/src/index.ts",
     "planner:build": "tsc -p services/planner-api/tsconfig.json",
     "planner:start": "node services/planner-api/dist/index.js",
+    "planner:db:migrate": "tsx services/planner-api/src/db/migrate.ts",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",

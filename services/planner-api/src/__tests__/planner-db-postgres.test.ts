@@ -1,0 +1,399 @@
+/**
+ * @fileoverview PLANNER-DB-A — Real persistence proofs for the isolated Study Planner database.
+ *
+ * Verifies: migration from an empty database, 82-day / 399-task atomic provisioning,
+ * transaction rollback, concurrency + idempotency, duplicate prevention, carryover
+ * (persistence, idempotency, max-carry ceiling), rest days, day sealing, Europe/Istanbul
+ * date authority, repository/connection restart persistence, cross-user isolation (IDOR),
+ * composite-ownership foreign key rejection, and structural table/FK isolation.
+ *
+ * Runs against a live external PostgreSQL 16 when TEST_PLANNER_DATABASE_URL is set,
+ * otherwise against an embedded PostgreSQL 16 engine (PGlite).
+ */
+
+import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import postgres from "postgres";
+import type { TestPostgresInstance } from "./test-pg-helper.js";
+import { createTestPlannerDatabase } from "./test-pg-helper.js";
+import { PostgresPlannerRepository } from "../adapters/postgres-planner-repository.js";
+import {
+  CanonicalPlannerContentProvider,
+  InMemoryPlannerProgressProvider,
+} from "../adapters/providers.js";
+import { pingPlannerDb } from "../db/client.js";
+
+describe("PLANNER-DB-A: Study Planner DB PostgreSQL Persistence Proofs", () => {
+  let dbInstance: TestPostgresInstance;
+  let repo: PostgresPlannerRepository;
+  const contentProvider = new CanonicalPlannerContentProvider();
+  const progressProvider = new InMemoryPlannerProgressProvider();
+
+  const USER_A = "11111111-1111-4000-8000-000000000001";
+  const USER_B = "22222222-2222-4000-8000-000000000002";
+
+  beforeAll(async () => {
+    dbInstance = await createTestPlannerDatabase();
+    // Deterministic starting point regardless of a persistent external test DB.
+    await dbInstance.sql`TRUNCATE tasks, program_days`;
+    repo = new PostgresPlannerRepository(dbInstance.sql);
+
+    process.stdout.write(
+      `[planner-db-a] engine=${dbInstance.engine} realPostgres=${dbInstance.isRealPostgres}\n`,
+    );
+  });
+
+  afterAll(async () => {
+    if (dbInstance) {
+      await dbInstance.close();
+    }
+  });
+
+  it("1. Migration from empty DB creates ONLY program_days + tasks, no other domain tables", async () => {
+    const isHealthy = await pingPlannerDb(dbInstance.sql);
+    expect(isHealthy).toBe(true);
+
+    const rows = await dbInstance.sql<{ table_name: string }[]>`
+      SELECT table_name FROM information_schema.tables
+      WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
+    `;
+    const names = rows.map((r) => r.table_name);
+
+    expect(names).toContain("program_days");
+    expect(names).toContain("tasks");
+    for (const forbidden of [
+      "settings",
+      "subjects",
+      "topics",
+      "study_sessions",
+      "daily_metrics",
+      "profiles",
+    ]) {
+      expect(names).not.toContain(forbidden);
+    }
+  });
+
+  it("2. Every foreign key stays inside the Planner DB (zero cross-service FKs)", async () => {
+    const fks = await dbInstance.sql<{ referenced_table: string }[]>`
+      SELECT DISTINCT ccu.table_name AS referenced_table
+      FROM information_schema.table_constraints tc
+      JOIN information_schema.constraint_column_usage ccu
+        ON tc.constraint_name = ccu.constraint_name
+       AND tc.table_schema = ccu.table_schema
+      WHERE tc.constraint_type = 'FOREIGN KEY' AND tc.table_schema = 'public'
+    `;
+    const referenced = fks.map((r) => r.referenced_table).sort();
+    for (const t of referenced) {
+      expect(["program_days", "tasks"]).toContain(t);
+    }
+  });
+
+  it("3. Initial provisioning atomically creates exactly 82 days and 399 tasks", async () => {
+    const res = await repo.ensureProvisioned(USER_A, "2026-07-15", contentProvider);
+
+    expect(res.status).toBe("provisioned");
+    expect(res.daysCreated).toBe(82);
+    expect(res.tasksCreated).toBe(399);
+
+    const [{ count: dayCount }] = await dbInstance.sql<{ count: string }[]>`
+      SELECT count(*)::text as count FROM program_days WHERE user_id = ${USER_A}::uuid
+    `;
+    expect(Number(dayCount)).toBe(82);
+
+    const [{ count: taskCount }] = await dbInstance.sql<{ count: string }[]>`
+      SELECT count(*)::text as count FROM tasks WHERE user_id = ${USER_A}::uuid
+    `;
+    expect(Number(taskCount)).toBe(399);
+
+    const [{ min_date: minDate, max_date: maxDate }] = await dbInstance.sql<
+      { min_date: string; max_date: string }[]
+    >`
+      SELECT min(date)::text as min_date, max(date)::text as max_date
+      FROM program_days WHERE user_id = ${USER_A}::uuid
+    `;
+    expect(minDate).toBe("2026-07-15");
+    expect(maxDate).toBe("2026-10-04");
+  });
+
+  it("4. Concurrency + idempotency: repeated & parallel ensureProvisioned never duplicates", async () => {
+    const sequential = await repo.ensureProvisioned(USER_A, "2026-07-15", contentProvider);
+    expect(sequential.status).toBe("already_provisioned");
+
+    const results = await Promise.all([
+      repo.ensureProvisioned(USER_A, "2026-07-15", contentProvider),
+      repo.ensureProvisioned(USER_A, "2026-07-15", contentProvider),
+      repo.ensureProvisioned(USER_A, "2026-07-15", contentProvider),
+    ]);
+    for (const r of results) {
+      expect(r.status).toBe("already_provisioned");
+    }
+
+    const [{ count: dayCount }] = await dbInstance.sql<{ count: string }[]>`
+      SELECT count(*)::text as count FROM program_days WHERE user_id = ${USER_A}::uuid
+    `;
+    const [{ count: taskCount }] = await dbInstance.sql<{ count: string }[]>`
+      SELECT count(*)::text as count FROM tasks WHERE user_id = ${USER_A}::uuid
+    `;
+    expect(Number(dayCount)).toBe(82);
+    expect(Number(taskCount)).toBe(399);
+  });
+
+  it("5. Fresh-account concurrent provisioning: exactly one winner, no duplicate rows", async () => {
+    const FRESH = "44444444-4444-4000-8000-000000000044";
+    const results = await Promise.all([
+      repo.ensureProvisioned(FRESH, "2026-07-15", contentProvider),
+      repo.ensureProvisioned(FRESH, "2026-07-15", contentProvider),
+      repo.ensureProvisioned(FRESH, "2026-07-15", contentProvider),
+    ]);
+
+    const provisioned = results.filter((r) => r.status === "provisioned").length;
+    const already = results.filter((r) => r.status === "already_provisioned").length;
+    expect(provisioned).toBe(1);
+    expect(already).toBe(2);
+
+    const [{ count: dayCount }] = await dbInstance.sql<{ count: string }[]>`
+      SELECT count(*)::text as count FROM program_days WHERE user_id = ${FRESH}::uuid
+    `;
+    const [{ count: taskCount }] = await dbInstance.sql<{ count: string }[]>`
+      SELECT count(*)::text as count FROM tasks WHERE user_id = ${FRESH}::uuid
+    `;
+    expect(Number(dayCount)).toBe(82);
+    expect(Number(taskCount)).toBe(399);
+  });
+
+  it("6. Provisioning transaction rollback: a mid-flight failure leaves zero rows", async () => {
+    const FAILING_USER = "33333333-3333-4000-8000-000000000003";
+    const failingContentProvider = {
+      resolveSubjectId: async () => "0000ffff-0000-4000-8000-00000000ffff",
+      resolveTopicId: async () => {
+        throw new Error("Simulated transient failure during topic resolution");
+      },
+    };
+
+    await expect(
+      repo.ensureProvisioned(FAILING_USER, "2026-07-15", failingContentProvider),
+    ).rejects.toThrow("Simulated transient failure");
+
+    const [{ count: dayCount }] = await dbInstance.sql<{ count: string }[]>`
+      SELECT count(*)::text as count FROM program_days WHERE user_id = ${FAILING_USER}::uuid
+    `;
+    const [{ count: taskCount }] = await dbInstance.sql<{ count: string }[]>`
+      SELECT count(*)::text as count FROM tasks WHERE user_id = ${FAILING_USER}::uuid
+    `;
+    expect(Number(dayCount)).toBe(0);
+    expect(Number(taskCount)).toBe(0);
+  });
+
+  it("7. Program overview + program day persist and read back identically", async () => {
+    const overview = await repo.getProgramOverview(USER_A);
+    expect(overview.totalDays).toBe(82);
+    expect(overview.days.length).toBe(82);
+    expect(overview.days[0].date).toBe("2026-07-15");
+    expect(overview.days[81].date).toBe("2026-10-04");
+
+    const day1 = await repo.getProgramDay(USER_A, 1);
+    expect(day1).not.toBeNull();
+    expect(day1!.dayNumber).toBe(1);
+    expect(day1!.date).toBe("2026-07-15");
+    expect(day1!.tasks.length).toBeGreaterThan(0);
+    expect(day1!.tasks.every((t) => t.status === "bekliyor")).toBe(true);
+
+    const dayByDate = await repo.getProgramDayByDate(USER_A, "2026-07-15");
+    expect(dayByDate!.id).toBe(day1!.id);
+  });
+
+  it("8. Content references persist as real UUIDs on tasks", async () => {
+    const day1 = await repo.getProgramDay(USER_A, 1);
+    const withSubject = day1!.tasks.find((t) => t.subjectId !== null);
+    expect(withSubject).toBeDefined();
+    expect(withSubject!.subjectId).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
+    );
+  });
+
+  it("9. Task status update persists in PostgreSQL", async () => {
+    const day1 = await repo.getProgramDay(USER_A, 1);
+    const task = day1!.tasks[0];
+
+    const updated = await repo.setTaskStatus(USER_A, task.id, { status: "tamamlandi" });
+    expect(updated.status).toBe("tamamlandi");
+    expect(updated.completedAt).not.toBeNull();
+
+    const reloaded = await repo.getProgramDay(USER_A, 1);
+    expect(reloaded!.tasks.find((t) => t.id === task.id)!.status).toBe("tamamlandi");
+  });
+
+  it("10. Rest day declaration persists and moves pending tasks to the next day", async () => {
+    const day2 = await repo.getProgramDay(USER_A, 2);
+    expect(day2!.isRestDay).toBe(false);
+    const pendingBefore = day2!.tasks.filter((t) => t.status === "bekliyor").length;
+    expect(pendingBefore).toBeGreaterThan(0);
+
+    await repo.declareRestDay(USER_A, day2!.id);
+
+    const day2After = await repo.getProgramDay(USER_A, 2);
+    expect(day2After!.isRestDay).toBe(true);
+    expect(day2After!.tasks.every((t) => t.status === "devredildi")).toBe(true);
+
+    const day3 = await repo.getProgramDay(USER_A, 3);
+    const carried = day3!.tasks.filter((t) => t.carriedFromTaskId !== null);
+    expect(carried.length).toBe(pendingBefore);
+
+    // Repeated rest-day declaration is rejected.
+    await expect(repo.declareRestDay(USER_A, day2!.id)).rejects.toThrow();
+  });
+
+  it("11. Carryover persists pending tasks to the next day and increments carryCount", async () => {
+    const day4 = await repo.getProgramDay(USER_A, 4);
+    const pendingCount = day4!.tasks.filter((t) => t.status === "bekliyor").length;
+    expect(pendingCount).toBeGreaterThan(0);
+
+    const carried = await repo.carryOverPendingTasks(USER_A, day4!.date, progressProvider);
+    expect(carried).toBe(pendingCount);
+
+    const day5 = await repo.getProgramDay(USER_A, 5);
+    const carriedToDay5 = day5!.tasks.filter((t) => t.carriedFromTaskId !== null);
+    expect(carriedToDay5.length).toBe(pendingCount);
+    expect(carriedToDay5.every((t) => t.carryCount === 1)).toBe(true);
+
+    const day4After = await repo.getProgramDay(USER_A, 4);
+    expect(day4After!.tasks.every((t) => t.status !== "bekliyor")).toBe(true);
+  });
+
+  it("12. Carryover is idempotent: re-running for the same closing date adds nothing", async () => {
+    const day5 = await repo.getProgramDay(USER_A, 5);
+    const day6Before = await repo.getProgramDay(USER_A, 6);
+    const carriedBefore = day6Before!.tasks.filter((t) => t.carriedFromTaskId !== null).length;
+
+    const first = await repo.carryOverPendingTasks(USER_A, day5!.date, progressProvider);
+    const second = await repo.carryOverPendingTasks(USER_A, day5!.date, progressProvider);
+    expect(second).toBe(0);
+
+    const day6After = await repo.getProgramDay(USER_A, 6);
+    const carriedAfter = day6After!.tasks.filter((t) => t.carriedFromTaskId !== null).length;
+    expect(carriedAfter).toBe(carriedBefore + first);
+  });
+
+  it("13. Max-carry ceiling: a task carried twice (carryCount=2) is blocked from a third carryover", async () => {
+    const day20 = await repo.getProgramDay(USER_A, 20);
+    const seed = day20!.tasks.find((t) => t.status === "bekliyor");
+    expect(seed).toBeDefined();
+
+    await repo.carryOverPendingTasks(USER_A, day20!.date, progressProvider);
+    const day21 = await repo.getProgramDay(USER_A, 21);
+    const gen1 = day21!.tasks.find((t) => t.carriedFromTaskId === seed!.id);
+    expect(gen1).toBeDefined();
+    expect(gen1!.carryCount).toBe(1);
+
+    await repo.carryOverPendingTasks(USER_A, day21!.date, progressProvider);
+    const day22 = await repo.getProgramDay(USER_A, 22);
+    const gen2 = day22!.tasks.find((t) => t.carriedFromTaskId === gen1!.id);
+    expect(gen2).toBeDefined();
+    expect(gen2!.carryCount).toBe(2);
+
+    await repo.carryOverPendingTasks(USER_A, day22!.date, progressProvider);
+    const day23 = await repo.getProgramDay(USER_A, 23);
+    expect(day23!.tasks.find((t) => t.carriedFromTaskId === gen2!.id)).toBeUndefined();
+
+    const day22After = await repo.getProgramDay(USER_A, 22);
+    expect(day22After!.tasks.find((t) => t.id === gen2!.id)!.status).toBe("bekliyor");
+
+    // Carry count ceiling is also enforced at the database layer.
+    await expect(dbInstance.sql`
+      INSERT INTO tasks (user_id, program_day_id, type, title, status, carry_count, sort_order)
+      VALUES (${USER_A}::uuid, ${day23!.id}::uuid, 'konu_calisma', 'over-ceiling', 'bekliyor', 3, 999)
+    `).rejects.toThrow();
+  });
+
+  it("14. Day sealing persists closedAt exactly once", async () => {
+    const day4 = await repo.getProgramDay(USER_A, 4);
+    expect(day4!.closedAt).toBeNull();
+
+    expect(await repo.sealDay(USER_A, day4!.date)).toBe(true);
+
+    const day4After = await repo.getProgramDay(USER_A, 4);
+    expect(day4After!.closedAt).not.toBeNull();
+
+    // Re-sealing an already sealed day is a no-op.
+    expect(await repo.sealDay(USER_A, day4!.date)).toBe(false);
+  });
+
+  it("15. Repository recreation + fresh connection see identical committed data", async () => {
+    const recreatedRepo = new PostgresPlannerRepository(dbInstance.sql);
+    const overview = await recreatedRepo.getProgramOverview(USER_A);
+    expect(overview.totalDays).toBe(82);
+
+    if (dbInstance.isRealPostgres) {
+      const restartSql = postgres(
+        process.env.TEST_PLANNER_DATABASE_URL ?? (process.env.PLANNER_DATABASE_URL as string),
+        { max: 2, connect_timeout: 3, onnotice: () => {} },
+      );
+      try {
+        const restartRepo = new PostgresPlannerRepository(restartSql);
+        const restartOverview = await restartRepo.getProgramOverview(USER_A);
+        expect(restartOverview.totalDays).toBe(82);
+        expect(restartOverview.days[0].date).toBe("2026-07-15");
+      } finally {
+        await restartSql.end({ timeout: 1 });
+      }
+    }
+  });
+
+  it("16. Cross-user isolation: User B cannot read or mutate User A's program", async () => {
+    const overviewB = await repo.getProgramOverview(USER_B);
+    expect(overviewB.totalDays).toBe(0);
+
+    const day1A = await repo.getProgramDay(USER_A, 1);
+    expect(await repo.getProgramDay(USER_B, 1)).toBeNull();
+
+    await expect(
+      repo.setTaskStatus(USER_B, day1A!.tasks[0].id, { status: "tamamlandi" }),
+    ).rejects.toThrow("Görev bulunamadı.");
+
+    await expect(repo.declareRestDay(USER_B, day1A!.id)).rejects.toThrow(
+      "Program günü bulunamadı.",
+    );
+
+    expect(await repo.sealDay(USER_B, "2026-07-15")).toBe(false);
+    expect(await repo.carryOverPendingTasks(USER_B, "2026-07-15", progressProvider)).toBe(0);
+  });
+
+  it("17. Composite ownership FK rejects a User B task attached to User A's program day", async () => {
+    const day1A = await repo.getProgramDay(USER_A, 1);
+    expect(day1A).not.toBeNull();
+
+    await expect(
+      dbInstance.sql`
+        INSERT INTO tasks (user_id, program_day_id, type, title, status, sort_order)
+        VALUES (${USER_B}::uuid, ${day1A!.id}::uuid, 'konu_calisma', 'rogue', 'bekliyor', 1)
+      `,
+    ).rejects.toThrow();
+  });
+
+  it("18. Europe/Istanbul date authority: 00:30 TRT resolves to the next calendar day", () => {
+    const formatter = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Europe/Istanbul",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    });
+    // 2026-07-15T21:30:00Z == 2026-07-16T00:30:00+03:00
+    expect(formatter.format(new Date("2026-07-15T21:30:00.000Z"))).toBe("2026-07-16");
+    // Winter offset (+03:00 year-round in Türkiye): 2026-01-31T21:30:00Z -> 2026-02-01
+    expect(formatter.format(new Date("2026-01-31T21:30:00.000Z"))).toBe("2026-02-01");
+  });
+
+  it("19. Health readiness reflects real DB connectivity (up = ok, down = not ready)", async () => {
+    expect(await pingPlannerDb(dbInstance.sql)).toBe(true);
+
+    const deadSql = postgres("postgresql://nobody:nobody@127.0.0.1:1/nonexistent", {
+      connect_timeout: 1,
+      max: 1,
+      onnotice: () => {},
+    });
+    try {
+      expect(await pingPlannerDb(deadSql)).toBe(false);
+    } finally {
+      await deadSql.end({ timeout: 1 }).catch(() => undefined);
+    }
+  });
+});

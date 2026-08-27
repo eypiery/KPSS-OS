@@ -619,7 +619,7 @@ describe("Architecture Boundaries & Anti-Corruption Layer Guards", () => {
   it("PLANNER-SERVICE-EXTRACT-A: Planner API domain & routes MUST NOT import Core DB or Next Server Actions", () => {
     const plannerApiSrc = path.join(rootDir, "services/planner-api/src");
     const nonAdapterFiles = getAllTsFiles(plannerApiSrc).filter(
-      (f) => !f.includes("temporary-core-planner-repository") && !f.includes("config.ts") && !f.includes("app.ts")
+      (f) => !f.includes("config.ts") && !f.includes("app.ts")
     );
 
     const illegalPatterns = [
@@ -672,8 +672,8 @@ describe("Architecture Boundaries & Anti-Corruption Layer Guards", () => {
     }
   });
 
-  it("PLANNER-SERVICE-EXTRACT-A: TemporaryCorePlannerRepository accesses table program_days and tasks ONLY (ZERO queries to settings, subjects, topics, study_sessions, daily_metrics)", () => {
-    const adapterPath = path.join(rootDir, "services/planner-api/src/adapters/temporary-core-planner-repository.ts");
+  it("PLANNER-DB-A: PostgresPlannerRepository queries program_days and tasks ONLY (ZERO queries to settings, subjects, topics, study_sessions, daily_metrics)", () => {
+    const adapterPath = path.join(rootDir, "services/planner-api/src/adapters/postgres-planner-repository.ts");
     const content = fs.readFileSync(adapterPath, "utf-8");
 
     const illegalTablePatterns = [
@@ -697,9 +697,92 @@ describe("Architecture Boundaries & Anti-Corruption Layer Guards", () => {
       const matches = content.match(pattern);
       expect(
         matches,
-        `TemporaryCorePlannerRepository illegally queries non-planner table with ${pattern}`
+        `PostgresPlannerRepository illegally queries non-planner table with ${pattern}`
       ).toBeNull();
     }
+  });
+
+  it("PLANNER-DB-A: Planner DB migration creates program_days and tasks ONLY (no cross-domain tables)", () => {
+    const migratePath = path.join(rootDir, "services/planner-api/src/db/migrate.ts");
+    const content = fs.readFileSync(migratePath, "utf-8");
+
+    const createdTables = [...content.matchAll(/CREATE TABLE IF NOT EXISTS (\w+)/gi)].map((m) => m[1]);
+    expect(createdTables.sort()).toEqual(["program_days", "tasks"]);
+
+    for (const forbidden of [/CREATE TABLE[^;]*\bsettings\b/i, /CREATE TABLE[^;]*\bsubjects\b/i, /CREATE TABLE[^;]*\btopics\b/i, /CREATE TABLE[^;]*\bstudy_sessions\b/i, /CREATE TABLE[^;]*\bdaily_metrics\b/i]) {
+      expect(content.match(forbidden), `migrate.ts creates a forbidden table matching ${forbidden}`).toBeNull();
+    }
+
+    // The only foreign keys are the internal tasks -> program_days / tasks ownership edges.
+    const fkTargets = [...content.matchAll(/REFERENCES\s+(\w+)\s*\(/gi)].map((m) => m[1].toLowerCase());
+    for (const target of fkTargets) {
+      expect(["program_days", "tasks"]).toContain(target);
+    }
+    expect(content).not.toMatch(/REFERENCES\s+auth\.users/i);
+  });
+
+  it("PLANNER-DB-A: temporary-core-planner-repository.ts is deleted and nothing imports TemporaryCorePlannerRepository", () => {
+    const removedPath = path.join(rootDir, "services/planner-api/src/adapters/temporary-core-planner-repository.ts");
+    expect(fs.existsSync(removedPath)).toBe(false);
+
+    const plannerFiles = getAllTsFiles(path.join(rootDir, "services/planner-api/src"));
+    for (const filePath of plannerFiles) {
+      const content = fs.readFileSync(filePath, "utf-8");
+      expect(
+        content.includes("TemporaryCorePlannerRepository"),
+        `${path.relative(rootDir, filePath)} still references the removed TemporaryCorePlannerRepository`,
+      ).toBe(false);
+    }
+  });
+
+  it("PLANNER-DB-A: Planner API MUST NOT fall back to Core DB or other service DB URLs", () => {
+    const plannerFiles = getAllTsFiles(path.join(rootDir, "services/planner-api/src"));
+    const illegalEnvPattern = /process\.env\.(DATABASE_URL|TEST_DATABASE_URL|GAME_DATABASE_URL|SOCIAL_DATABASE_URL|PROGRESS_DATABASE_URL|SETTINGS_DATABASE_URL|EXAMS_DATABASE_URL)(?!_)/;
+
+    for (const filePath of plannerFiles) {
+      const content = fs.readFileSync(filePath, "utf-8");
+      const matches = content.match(illegalEnvPattern);
+      expect(
+        matches,
+        `File ${path.relative(rootDir, filePath)} illegally references a non-Planner database URL`,
+      ).toBeNull();
+    }
+  });
+
+  it("PLANNER-DB-A: Planner API MUST NOT import Core DB, Drizzle, or sibling service APIs", () => {
+    const plannerFiles = getAllTsFiles(path.join(rootDir, "services/planner-api/src"));
+    const illegalPatterns = [
+      /from\s+["']@\/db/,
+      /from\s+["']drizzle-orm/,
+      /from\s+["']@kpss\/(progress|settings|content|analytics|exams|game|social|ai)-api/,
+    ];
+
+    for (const filePath of plannerFiles) {
+      const content = fs.readFileSync(filePath, "utf-8");
+      for (const pattern of illegalPatterns) {
+        expect(
+          content.match(pattern),
+          `Planner service file ${path.relative(rootDir, filePath)} contains illegal import matching ${pattern}`,
+        ).toBeNull();
+      }
+    }
+  });
+
+  it("PLANNER-DB-A: Production Planner app uses PostgresPlannerRepository and refuses to start with no dedicated DB", async () => {
+    const { createPlannerApp } = await import("../../services/planner-api/src/app.js");
+    const { PostgresPlannerRepository } = await import(
+      "../../services/planner-api/src/adapters/postgres-planner-repository.js"
+    );
+
+    expect(() =>
+      createPlannerApp({ config: { environment: "production", databaseUrl: undefined } }),
+    ).toThrow(/PLANNER_DATABASE_URL/);
+
+    const app = createPlannerApp({
+      config: { environment: "production" },
+      dbClient: {} as unknown as import("postgres").Sql,
+    });
+    expect(app.repository).toBeInstanceOf(PostgresPlannerRepository);
   });
 
   it("PLANNER-SERVICE-CLOSE-A: Production Planner app wires real HTTP providers (HttpPlannerSettingsProvider & HttpPlannerProgressProvider)", async () => {
@@ -714,6 +797,7 @@ describe("Architecture Boundaries & Anti-Corruption Layer Guards", () => {
         settingsApiBaseUrl: "http://127.0.0.1:3008",
         progressApiBaseUrl: "http://127.0.0.1:3005",
       },
+      dbClient: {} as unknown as import("postgres").Sql,
     });
 
     expect(app.settingsProvider).toBeInstanceOf(HttpPlannerSettingsProvider);

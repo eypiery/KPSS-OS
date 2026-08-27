@@ -1,9 +1,6 @@
 /**
- * @fileoverview Temporary Core Database Adapter for Planner Repository.
- *
- * NOTE: This adapter is a transitional compatibility bridge that accesses the current
- * Core 'program_days' and 'tasks' tables before physical database isolation (PLANNER-DB-A).
- * Strict Boundary: It has ZERO direct access to settings, subjects, topics, study_sessions, or daily_metrics.
+ * @fileoverview PostgreSQL implementation of Study Planner Repository.
+ * Physical Isolation: Executes strictly against dedicated Study Planner PostgreSQL database.
  */
 
 import type postgres from "postgres";
@@ -100,7 +97,7 @@ function mapProgramDayRow(row: DbProgramDayRow, tasks: PlannerTaskDto[] = []): P
   };
 }
 
-export class TemporaryCorePlannerRepository implements IPlannerRepository {
+export class PostgresPlannerRepository implements IPlannerRepository {
   constructor(private readonly sql: postgres.Sql) {}
 
   async getProgramOverview(userId: string): Promise<PlannerProgramOverviewDto> {
@@ -294,8 +291,8 @@ export class TemporaryCorePlannerRepository implements IPlannerRepository {
             ) VALUES (
               ${userId}::uuid,
               ${nextDayId}::uuid,
-              ${t.subject_id ? `${t.subject_id}::uuid` : null},
-              ${t.topic_id ? `${t.topic_id}::uuid` : null},
+              ${t.subject_id}::uuid,
+              ${t.topic_id}::uuid,
               ${t.type},
               ${t.title},
               ${t.target_questions},
@@ -304,7 +301,7 @@ export class TemporaryCorePlannerRepository implements IPlannerRepository {
               0,
               ${t.sort_order}
             )
-            ON CONFLICT (user_id, carried_from_task_id) WHERE carried_from_task_id IS NOT NULL DO NOTHING
+            ON CONFLICT (user_id, carried_from_task_id, program_day_id) WHERE carried_from_task_id IS NOT NULL DO NOTHING
           `;
         }
 
@@ -391,8 +388,8 @@ export class TemporaryCorePlannerRepository implements IPlannerRepository {
             ) VALUES (
               ${userId}::uuid,
               ${dayId}::uuid,
-              ${subjectId ? `${subjectId}::uuid` : null},
-              ${topicId ? `${topicId}::uuid` : null},
+              ${subjectId}::uuid,
+              ${topicId}::uuid,
               ${t.type},
               ${t.title},
               ${t.targetQuestions},
@@ -483,8 +480,8 @@ export class TemporaryCorePlannerRepository implements IPlannerRepository {
             ) VALUES (
               ${userId}::uuid,
               ${nextDayId}::uuid,
-              ${t.subject_id ? `${t.subject_id}::uuid` : null},
-              ${t.topic_id ? `${t.topic_id}::uuid` : null},
+              ${t.subject_id}::uuid,
+              ${t.topic_id}::uuid,
               ${t.type},
               ${t.title},
               ${decision.targetQuestions},
@@ -493,7 +490,7 @@ export class TemporaryCorePlannerRepository implements IPlannerRepository {
               ${Number(t.carry_count ?? 0) + 1},
               ${t.sort_order}
             )
-            ON CONFLICT (user_id, carried_from_task_id) WHERE carried_from_task_id IS NOT NULL DO NOTHING
+            ON CONFLICT (user_id, carried_from_task_id, program_day_id) WHERE carried_from_task_id IS NOT NULL DO NOTHING
           `;
           carriedCount++;
         }
@@ -511,10 +508,11 @@ export class TemporaryCorePlannerRepository implements IPlannerRepository {
   }
 
   async sealDay(userId: string, closingDate: string): Promise<boolean> {
-    const result = await this.sql`
+    const rows = await this.sql<{ id: string }[]>`
       UPDATE program_days SET closed_at = NOW()
       WHERE user_id = ${userId}::uuid AND date = ${closingDate}::date AND closed_at IS NULL
+      RETURNING id
     `;
-    return result.count > 0;
+    return rows.length > 0;
   }
 }

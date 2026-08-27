@@ -233,6 +233,24 @@ services:
       retries: 3
     restart: unless-stopped
 
+  planner-db:
+    image: postgres:16-alpine
+    container_name: kpss-planner-db
+    environment:
+      POSTGRES_DB: kpss_planner_db
+      POSTGRES_USER: kpss_planner_user
+      POSTGRES_PASSWORD: kpss_planner_password
+    ports:
+      - "5437:5432"
+    volumes:
+      - planner-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kpss_planner_user -d kpss_planner_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
   planner-api:
     build:
       context: .
@@ -244,13 +262,19 @@ services:
       - NODE_ENV=development
       - PLANNER_API_PORT=3009
       - PLANNER_API_ENV=development
+      - PLANNER_DATABASE_URL=postgresql://kpss_planner_user:kpss_planner_password@planner-db:5432/kpss_planner_db
       - SETTINGS_API_BASE_URL=http://settings-api:3008
       - CONTENT_API_BASE_URL=http://content-api:3004
       - PROGRESS_API_BASE_URL=http://progress-api:3005
     depends_on:
-      - settings-api
-      - content-api
-      - progress-api
+      planner-db:
+        condition: service_healthy
+      settings-api:
+        condition: service_started
+      content-api:
+        condition: service_started
+      progress-api:
+        condition: service_started
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://localhost:3009/health/live"]
       interval: 10s
@@ -263,3 +287,4 @@ volumes:
   social-db-data:
   progress-db-data:
   exams-db-data:
+  planner-db-data:

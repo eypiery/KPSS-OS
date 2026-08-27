@@ -1,8 +1,9 @@
 /**
  * @fileoverview Planner API application factory and server builder.
+ * Physical Isolation: Production runtime connects strictly to dedicated Planner PostgreSQL.
  */
 
-import postgres from "postgres";
+import type postgres from "postgres";
 import type { TokenVerifier } from "@kpss/contracts";
 import {
   HttpServer,
@@ -19,8 +20,9 @@ import type {
   IPlannerRepository,
   IPlannerSettingsProvider,
 } from "./domain/types.js";
+import { createPlannerDbClient, pingPlannerDb } from "./db/client.js";
 import { InMemoryPlannerRepository } from "./adapters/in-memory-planner-repository.js";
-import { TemporaryCorePlannerRepository } from "./adapters/temporary-core-planner-repository.js";
+import { PostgresPlannerRepository } from "./adapters/postgres-planner-repository.js";
 import {
   CanonicalPlannerContentProvider,
   HttpPlannerProgressProvider,
@@ -50,6 +52,7 @@ export interface PlannerAppInstance {
   settingsProvider: IPlannerSettingsProvider;
   progressProvider: IPlannerProgressProvider;
   contentProvider: IPlannerContentProvider;
+  dbClient?: postgres.Sql;
   close: () => Promise<void>;
 }
 
@@ -111,11 +114,7 @@ export function createPlannerApp(options?: PlannerAppOptions | Partial<PlannerSe
   let ownDbClient = false;
 
   if (!dbClient && config.databaseUrl) {
-    dbClient = postgres(config.databaseUrl, {
-      max: 10,
-      idle_timeout: 20,
-      connect_timeout: 10,
-    });
+    dbClient = createPlannerDbClient({ databaseUrl: config.databaseUrl });
     ownDbClient = true;
   }
 
@@ -139,9 +138,13 @@ export function createPlannerApp(options?: PlannerAppOptions | Partial<PlannerSe
   if (customRepo) {
     repository = customRepo;
   } else if (dbClient) {
-    repository = new TemporaryCorePlannerRepository(dbClient);
-  } else {
+    repository = new PostgresPlannerRepository(dbClient);
+  } else if (config.environment === "test") {
     repository = new InMemoryPlannerRepository();
+  } else {
+    throw new Error(
+      "Planner API requires PLANNER_DATABASE_URL to be configured in production runtime. Refusing to start without dedicated database.",
+    );
   }
 
   server.use(createAuthMiddleware(verifier, { optional: true }));
@@ -154,6 +157,9 @@ export function createPlannerApp(options?: PlannerAppOptions | Partial<PlannerSe
     settingsProvider,
     progressProvider,
     startTime,
+    {
+      dbPing: dbClient ? () => pingPlannerDb(dbClient!) : undefined,
+    },
   );
 
   return {
@@ -164,6 +170,7 @@ export function createPlannerApp(options?: PlannerAppOptions | Partial<PlannerSe
     settingsProvider,
     progressProvider,
     contentProvider,
+    dbClient,
     close: async () => {
       await server.close();
       if (ownDbClient && dbClient) {

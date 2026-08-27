@@ -11,7 +11,7 @@ import type {
   IPlannerRepository,
   IPlannerSettingsProvider,
 } from "../domain/types.js";
-import { registerHealthRoutes } from "./health.js";
+import { registerHealthRoutes, type HealthRouteOptions } from "./health.js";
 import { registerMetaRoutes } from "./meta.js";
 import { registerPlannerRoutes } from "./planner.js";
 
@@ -24,8 +24,9 @@ export function registerRoutes(
   settingsProvider: IPlannerSettingsProvider,
   progressProvider: IPlannerProgressProvider,
   startTime: number,
+  healthOptions?: HealthRouteOptions,
 ): void {
-  registerHealthRoutes(server);
+  registerHealthRoutes(server, healthOptions);
   registerMetaRoutes(server, config, startTime);
   registerPlannerRoutes(
     server,

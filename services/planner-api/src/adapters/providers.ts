@@ -4,6 +4,7 @@
  * Real HTTP providers forward authenticated JWT without trusting client userId.
  */
 
+import { createHash } from "node:crypto";
 import { HEADER_REQUEST_ID } from "@kpss/contracts";
 import type {
   IPlannerContentProvider,
@@ -117,22 +118,29 @@ export class HttpPlannerProgressProvider implements IPlannerProgressProvider {
 // CANONICAL / TEST ADAPTERS
 // ============================================================================
 
-export class CanonicalPlannerContentProvider implements IPlannerContentProvider {
-  private readonly subjectMap = new Map<string, string>([
-    ["Türkçe", "turkce-uuid-stub"],
-    ["Matematik", "matematik-uuid-stub"],
-    ["Tarih", "tarih-uuid-stub"],
-    ["Coğrafya", "cografya-uuid-stub"],
-    ["Vatandaşlık", "vatandaslik-uuid-stub"],
-    ["Güncel Bilgiler", "guncel-uuid-stub"],
-  ]);
+/**
+ * Deterministic RFC-4122-shaped UUID derived from a stable seed. Used as a
+ * stand-in for real Content service subject/topic IDs until an HTTP Content
+ * provider exists; the value is a valid `uuid` so it persists into the Planner
+ * DB's `subject_id` / `topic_id` columns without a schema-type compromise.
+ */
+function deterministicContentUuid(seed: string): string {
+  const hex = createHash("sha1").update(seed).digest("hex").slice(0, 32).split("");
+  hex[12] = "5";
+  hex[16] = ((parseInt(hex[16], 16) & 0x3) | 0x8).toString(16);
+  const s = hex.join("");
+  return `${s.slice(0, 8)}-${s.slice(8, 12)}-${s.slice(12, 16)}-${s.slice(16, 20)}-${s.slice(20, 32)}`;
+}
 
+export class CanonicalPlannerContentProvider implements IPlannerContentProvider {
   async resolveSubjectId(name: string): Promise<string | null> {
-    return this.subjectMap.get(name) ?? null;
+    if (!name) return null;
+    return deterministicContentUuid(`subject:${name}`);
   }
 
   async resolveTopicId(subjectName: string, topicKey: string): Promise<string | null> {
-    return `${subjectName}::${topicKey}-uuid-stub`;
+    if (!subjectName || !topicKey) return null;
+    return deterministicContentUuid(`topic:${subjectName}::${topicKey}`);
   }
 }
 
