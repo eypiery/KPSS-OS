@@ -6,15 +6,19 @@ import { HealthCheckManager, type HttpServer } from "@kpss/service-core";
 import { registerHealthRoutes } from "./health.js";
 import { registerMetaRoutes } from "./meta.js";
 import { registerSessionRoutes } from "./session.js";
+import { registerSessionApiRoutes } from "./sessions.js";
 import type { GameApiConfig } from "../config.js";
+import type { GameDomainService } from "../domain/game-service.js";
 
 export function registerRoutes(
   server: HttpServer,
   config: GameApiConfig,
   startTime: number,
-  healthManager: HealthCheckManager
+  healthManager: HealthCheckManager,
+  gameService: GameDomainService
 ): void {
   registerHealthRoutes(server, healthManager, config.serviceName, startTime);
   registerMetaRoutes(server, config, startTime);
   registerSessionRoutes(server);
+  registerSessionApiRoutes(server, gameService);
 }

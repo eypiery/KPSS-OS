@@ -6,6 +6,12 @@
 import {
   type GameMetaDto,
   type GameHealthResponse,
+  type StartGameSessionRequest,
+  type StartGameSessionResponse,
+  type SubmitGameAnswerRequest,
+  type SubmitGameAnswerResponse,
+  type FinishGameSessionResponse,
+  type GetGameSessionResponse,
   HEADER_REQUEST_ID,
 } from "@kpss/contracts";
 
@@ -25,7 +31,7 @@ export class GameServiceClient {
 
   constructor(options?: GameClientOptions) {
     this.baseUrl = options?.baseUrl ?? process.env.GAME_API_BASE_URL ?? "http://localhost:3001";
-    this.timeoutMs = options?.timeoutMs ?? 2000;
+    this.timeoutMs = options?.timeoutMs ?? 2500;
   }
 
   /**
@@ -135,6 +141,150 @@ export class GameServiceClient {
         authenticated: false,
         error: err instanceof Error ? err.message : "Game API service unreachable",
       };
+    }
+  }
+
+  /**
+   * Starts a new game session on the standalone Game API.
+   * Server derives user identity from Bearer token sub.
+   */
+  public async startSession(
+    token: string,
+    request: StartGameSessionRequest,
+    requestId?: string
+  ): Promise<StartGameSessionResponse | null> {
+    if (!token) return null;
+
+    try {
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token.trim()}`,
+      };
+      if (requestId) {
+        headers[HEADER_REQUEST_ID] = requestId;
+      }
+
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+
+      const res = await fetch(`${this.baseUrl}/v1/sessions`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify(request),
+        signal: controller.signal,
+      }).finally(() => clearTimeout(timer));
+
+      if (!res.ok) return null;
+      return (await res.json()) as StartGameSessionResponse;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Submits an answer for a specific question in a session.
+   */
+  public async submitAnswer(
+    token: string,
+    sessionId: string,
+    request: SubmitGameAnswerRequest,
+    requestId?: string
+  ): Promise<SubmitGameAnswerResponse | null> {
+    if (!token || !sessionId) return null;
+
+    try {
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token.trim()}`,
+      };
+      if (requestId) {
+        headers[HEADER_REQUEST_ID] = requestId;
+      }
+
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+
+      const res = await fetch(`${this.baseUrl}/v1/sessions/${encodeURIComponent(sessionId)}/answers`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify(request),
+        signal: controller.signal,
+      }).finally(() => clearTimeout(timer));
+
+      if (!res.ok) return null;
+      return (await res.json()) as SubmitGameAnswerResponse;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Finishes a game session and returns the frozen result.
+   */
+  public async finishSession(
+    token: string,
+    sessionId: string,
+    requestId?: string
+  ): Promise<FinishGameSessionResponse | null> {
+    if (!token || !sessionId) return null;
+
+    try {
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token.trim()}`,
+      };
+      if (requestId) {
+        headers[HEADER_REQUEST_ID] = requestId;
+      }
+
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+
+      const res = await fetch(`${this.baseUrl}/v1/sessions/${encodeURIComponent(sessionId)}/finish`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({}),
+        signal: controller.signal,
+      }).finally(() => clearTimeout(timer));
+
+      if (!res.ok) return null;
+      return (await res.json()) as FinishGameSessionResponse;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Retrieves session status and progress.
+   */
+  public async getSession(
+    token: string,
+    sessionId: string,
+    requestId?: string
+  ): Promise<GetGameSessionResponse | null> {
+    if (!token || !sessionId) return null;
+
+    try {
+      const headers: Record<string, string> = {
+        Authorization: `Bearer ${token.trim()}`,
+      };
+      if (requestId) {
+        headers[HEADER_REQUEST_ID] = requestId;
+      }
+
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+
+      const res = await fetch(`${this.baseUrl}/v1/sessions/${encodeURIComponent(sessionId)}`, {
+        method: "GET",
+        headers,
+        signal: controller.signal,
+      }).finally(() => clearTimeout(timer));
+
+      if (!res.ok) return null;
+      return (await res.json()) as GetGameSessionResponse;
+    } catch {
+      return null;
     }
   }
 

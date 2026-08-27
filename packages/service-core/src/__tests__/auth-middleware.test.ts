@@ -15,6 +15,7 @@ function createMockRequestContext(overrides: Partial<RequestContext> = {}): Requ
     url: new URL("http://localhost/test"),
     pathname: "/test",
     query: {},
+    params: {},
     method: "GET",
     requestId: "req-test-1",
     user: null,

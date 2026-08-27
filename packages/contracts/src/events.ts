@@ -21,6 +21,7 @@ export interface EventEnvelope<T = unknown> {
 
 export const EVENT_TYPES = {
   // Game events
+  GAME_SESSION_STARTED: "game.session.started",
   GAME_SESSION_COMPLETED: "game.session.completed",
   GAME_ANSWER_RECORDED: "game.answer.recorded",
   GAME_ACHIEVEMENT_UNLOCKED: "game.achievement.unlocked",

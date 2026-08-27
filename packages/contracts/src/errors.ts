@@ -87,7 +87,21 @@ export function isServiceError(error: unknown): error is ServiceError {
   );
 }
 
-export function createBadRequestError(message: string, details?: ErrorDetail[], requestId?: string): ServiceError {
+export function createBadRequestError(
+  message: string,
+  detailsOrRequestId?: ErrorDetail[] | string,
+  maybeRequestId?: string
+): ServiceError {
+  let details: ErrorDetail[] | undefined;
+  let requestId: string | undefined;
+
+  if (typeof detailsOrRequestId === "string") {
+    requestId = detailsOrRequestId;
+  } else {
+    details = detailsOrRequestId;
+    requestId = maybeRequestId;
+  }
+
   return new ServiceError({
     code: "BAD_REQUEST",
     message,
@@ -120,6 +134,15 @@ export function createNotFoundError(message: string, requestId?: string): Servic
     code: "NOT_FOUND",
     message,
     statusCode: 404,
+    requestId,
+  });
+}
+
+export function createConflictError(message: string, requestId?: string): ServiceError {
+  return new ServiceError({
+    code: "CONFLICT",
+    message,
+    statusCode: 409,
     requestId,
   });
 }
