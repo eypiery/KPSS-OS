@@ -1,7 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { withRlsDb } from "@/db/rls-client";
-import { ensureProgramProvisioned } from "@/application/program-provisioning";
+import { ensureUserProvisioned } from "@/lib/provisioning-orchestration";
 import { buildConfirmRedirectUrl, resolveConfirmOutcome } from "./confirm-outcome";
 
 /**
@@ -51,7 +50,7 @@ export async function GET(request: NextRequest) {
     if (!verifyFailed) {
       const userId = data.user!.id;
       try {
-        await withRlsDb(userId, (tx) => ensureProgramProvisioned(tx, userId));
+        await ensureUserProvisioned(data.session?.access_token ?? "");
       } catch (provisioningError) {
         // Kullanıcıyı/profili/session'ı ASLA silme, ASLA bozma — hatayı
         // sessizce yut, yapılandırılmış logla. AppLayout'taki RECOVERY

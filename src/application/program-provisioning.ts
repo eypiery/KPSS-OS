@@ -13,6 +13,18 @@ import { CANONICAL_MASTER_PROGRAM } from "@kpss/planner-program";
 import topicsJson from "../../docs/master-program/KPSS_OS_topics_v1_0.json";
 
 /**
+ * @deprecated LEGACY (PLANNER-CUTOVER-A). The normal runtime provisions via
+ * `ensureUserProvisioned` (src/lib/provisioning-orchestration.ts) → Settings API
+ * + Planner API. `ensureProgramProvisioned` / `ensureProgramProvisionedCore` /
+ * `isProvisioningComplete` / `generateProgramSlice` here write Core
+ * `program_days` / `tasks` and are retained ONLY as rollback / data-migration
+ * debt and for gated integration coverage — NOT reachable from a runtime entry.
+ *
+ * `readMasterProgramJson` / `readTopicsJson` / `computeTargetNets` and the
+ * `EXAM_DATE` / `PROGRAM_FIRST_DATE` constants remain in use by `db/seed/*`.
+ */
+
+/**
  * P1-F (Seçenek C — Phase1_Multiuser_Migration_Plan.md, "fixed exam date +
  * calendar slice"). KPSS 2026'nın gerçek sınav tarihi TÜM kullanıcılar için
  * sabittir; `@kpss/planner-program` bu tarihte biten, sabit takvimli

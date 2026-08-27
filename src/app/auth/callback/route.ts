@@ -1,6 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { ensureProgramProvisioned } from "@/application/program-provisioning";
-import { withRlsDb } from "@/db/rls-client";
+import { ensureUserProvisioned } from "@/lib/provisioning-orchestration";
 import { buildOAuthCallbackRedirectUrl, resolveOAuthCallbackOutcome } from "@/lib/auth/oauth";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
@@ -20,7 +19,7 @@ export async function GET(request: NextRequest) {
 
     if (!exchangeFailed && data.user) {
       try {
-        await withRlsDb(data.user.id, (tx) => ensureProgramProvisioned(tx, data.user.id));
+        await ensureUserProvisioned(data.session?.access_token ?? "");
       } catch (provisioningError) {
         provisioningFailed = true;
         console.error("[auth/callback] OAuth provisioning başarısız; AppLayout recovery tekrar deneyecek", {

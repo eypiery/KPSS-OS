@@ -88,7 +88,7 @@ describe("OAuth istemci yüzeyi", () => {
   it("OAuth callback route'u auth code exchange ve canonical provisioning yolunu kullanır", () => {
     const source = readFileSync("src/app/auth/callback/route.ts", "utf8");
     expect(source).toContain("exchangeCodeForSession(code)");
-    expect(source).toContain("ensureProgramProvisioned");
+    expect(source).toContain("ensureUserProvisioned");
     expect(source).not.toMatch(/clientUserId|userIdFromClient/i);
   });
 });

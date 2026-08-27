@@ -1,9 +1,10 @@
 import { sql } from "drizzle-orm";
 import { AppShell } from "@/components/shell/app-shell";
-import { getAuthenticatedUser } from "@/lib/supabase/server";
+import { getAuthenticatedUser, getAuthenticatedUserToken } from "@/lib/supabase/server";
 import { withRlsDb } from "@/db/rls-client";
 import { closeYesterdayIfNeeded } from "@/application/cron";
-import { ensureProgramProvisioned, isProvisioningComplete } from "@/application/program-provisioning";
+import { plannerServiceClient } from "@/lib/api-edge/planner-client";
+import { ensureUserProvisioned } from "@/lib/provisioning-orchestration";
 import { buildExamConfig, type ExamConfig } from "@/lib/exam-countdown";
 import { getActiveInsight, getProgramStartInfo } from "./dashboard-data";
 
@@ -11,9 +12,10 @@ export type TopBarContext = {
   examConfig: ExamConfig | null;
   phase: string | null;
   disciplineScore: number | null;
+  userEmail: string | null;
 };
 
-const EMPTY_TOP_BAR_CONTEXT: TopBarContext = { examConfig: null, phase: null, disciplineScore: null };
+const EMPTY_TOP_BAR_CONTEXT: TopBarContext = { examConfig: null, phase: null, disciplineScore: null, userEmail: null };
 
 /**
  * Bölüm 1.4 / 14.2: sınav yapılandırması = settings.exam_date (ham tarih;
@@ -37,31 +39,26 @@ async function getTopBarContext(): Promise<TopBarContext> {
     const user = await getAuthenticatedUser();
     if (!user) return EMPTY_TOP_BAR_CONTEXT;
 
-    return await withRlsDb(user.id, async (tx) => {
-      // Perf: 3 ayrı sıralı `tx.execute()` yerine TEK sorguda 3 skaler alt
-      // sorgu — her `tx.execute()` uzak DB'ye ayrı bir round-trip olduğundan
-      // (ölçüldü: ~75-90ms/round-trip), bunları birleştirmek transaction
-      // başına round-trip sayısını 7'den 5'e indirir (BEGIN + set_config +
-      // set role + 1 sorgu + COMMIT).
-      const [row] = await tx.execute<{
-        examDate: string | null;
-        phase: string | null;
-        disciplineScore: number | null;
-      }>(sql`
-        select
-          -- Wave 2 C-10 (AUTHZ-03) — acik user_id predikati; eskiden yalnizca
-          -- LIMIT 1 vardi ve sahiplik SADECE RLS'e birakilmisti.
-          (select exam_date::text from settings where user_id = ${user.id} limit 1) as "examDate",
-          (select phase::text from program_days where user_id = ${user.id} and date = app_today()) as "phase",
-          (select discipline_score from daily_metrics where user_id = ${user.id} order by date desc limit 1) as "disciplineScore"
-      `);
+    const token = await getAuthenticatedUserToken();
 
-      return {
-        examConfig: buildExamConfig(row?.examDate ?? null),
-        phase: row?.phase ?? null,
-        disciplineScore: row?.disciplineScore ?? null,
-      };
-    });
+    const [row, plannerToday] = await Promise.all([
+      withRlsDb(user.id, async (tx) => {
+        const [r] = await tx.execute<{ examDate: string | null; disciplineScore: number | null }>(sql`
+          select
+            (select exam_date::text from settings where user_id = ${user.id} limit 1) as "examDate",
+            (select discipline_score from daily_metrics where user_id = ${user.id} order by date desc limit 1) as "disciplineScore"
+        `);
+        return r;
+      }),
+      token ? plannerServiceClient.getToday(token).catch(() => null) : Promise.resolve(null),
+    ]);
+
+    return {
+      examConfig: buildExamConfig(row?.examDate ?? null),
+      phase: plannerToday?.programDay?.phase ?? null,
+      disciplineScore: row?.disciplineScore ?? null,
+      userEmail: user.email ?? null,
+    };
   } catch {
     return EMPTY_TOP_BAR_CONTEXT;
   }
@@ -104,12 +101,9 @@ async function ensureProgramProvisionedIfNeeded(): Promise<void> {
   try {
     const user = await getAuthenticatedUser();
     if (!user) return;
-
-    await withRlsDb(user.id, async (tx) => {
-      const complete = await isProvisioningComplete(tx, user.id);
-      if (complete) return;
-      await ensureProgramProvisioned(tx, user.id);
-    });
+    const token = await getAuthenticatedUserToken();
+    if (!token) return;
+    await ensureUserProvisioned(token);
   } catch {
     // Sessizce yut — recovery path, sayfa yüklemesini engellemez.
   }
@@ -137,6 +131,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       examConfig={topBar.examConfig}
       phase={topBar.phase}
       disciplineScore={topBar.disciplineScore}
+      userEmail={topBar.userEmail}
       activeInsight={activeInsight}
       programStartInfo={programStartInfo}
     >
