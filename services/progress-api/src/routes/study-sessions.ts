@@ -48,6 +48,27 @@ export function registerStudySessionRoutes(server: HttpServer, repo: IStudySessi
     },
   );
 
+  // POST /v1/study-sessions/tasks/batch-total-questions
+  server.post(
+    "/v1/study-sessions/tasks/batch-total-questions",
+    async (ctx: RequestContext): Promise<{ counts: Record<string, number> }> => {
+      const { userId } = requireAuthenticatedUser(ctx);
+      const body = ctx.body as { taskIds?: string[] } | undefined;
+      const taskIds = body?.taskIds;
+
+      if (!Array.isArray(taskIds)) {
+        throw createBadRequestError("taskIds dizisi zorunludur.");
+      }
+
+      const map = await repo.getBatchTaskQuestionCounts(userId, taskIds);
+      const counts: Record<string, number> = {};
+      for (const [id, count] of map.entries()) {
+        counts[id] = count;
+      }
+      return { counts };
+    },
+  );
+
   // POST /v1/study-sessions
   server.post("/v1/study-sessions", async (ctx: RequestContext): Promise<CreateStudySessionResponse> => {
     const { userId } = requireAuthenticatedUser(ctx);

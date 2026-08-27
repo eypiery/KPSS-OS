@@ -701,4 +701,41 @@ describe("Architecture Boundaries & Anti-Corruption Layer Guards", () => {
       ).toBeNull();
     }
   });
+
+  it("PLANNER-SERVICE-CLOSE-A: Production Planner app wires real HTTP providers (HttpPlannerSettingsProvider & HttpPlannerProgressProvider)", async () => {
+    const { createPlannerApp } = await import("../../services/planner-api/src/app.js");
+    const { HttpPlannerSettingsProvider, HttpPlannerProgressProvider } = await import(
+      "../../services/planner-api/src/adapters/providers.js"
+    );
+
+    const app = createPlannerApp({
+      config: {
+        environment: "production",
+        settingsApiBaseUrl: "http://127.0.0.1:3008",
+        progressApiBaseUrl: "http://127.0.0.1:3005",
+      },
+    });
+
+    expect(app.settingsProvider).toBeInstanceOf(HttpPlannerSettingsProvider);
+    expect(app.progressProvider).toBeInstanceOf(HttpPlannerProgressProvider);
+  });
+
+  it("PLANNER-SERVICE-CLOSE-A: Canonical study program is exactly 82 days and 399 tasks with NO 110-day assumption", async () => {
+    const { CANONICAL_MASTER_PROGRAM, TOTAL_PROGRAM_DAYS, TOTAL_PROGRAM_TASKS, EXAM_DATE, PROGRAM_FIRST_DATE } =
+      await import("../../packages/planner-program/src/index.js");
+
+    expect(TOTAL_PROGRAM_DAYS).toBe(82);
+    expect(TOTAL_PROGRAM_TASKS).toBe(399);
+    expect(CANONICAL_MASTER_PROGRAM.days.length).toBe(82);
+    expect(CANONICAL_MASTER_PROGRAM.days[0].date).toBe("2026-07-15");
+    expect(CANONICAL_MASTER_PROGRAM.days[81].date).toBe("2026-10-04");
+    expect(PROGRAM_FIRST_DATE).toBe("2026-07-15");
+    expect(EXAM_DATE).toBe("2026-10-04");
+
+    const totalCalculatedTasks = CANONICAL_MASTER_PROGRAM.days.reduce(
+      (acc, d) => acc + d.tasks.length,
+      0
+    );
+    expect(totalCalculatedTasks).toBe(399);
+  });
 });

@@ -9,13 +9,13 @@ import { programDays, settings, subjects, tasks, topics } from "@/db/schema";
 // gerçek Vercel deployment'ında `ENOENT` verirdi, recovery path'in sessiz
 // try/catch'i bunu sonsuza kadar gizlerdi. Statik import, webpack/Next
 // derleyicisi tarafından JS bundle'ına GÖMÜLÜR — tracing'e hiç bağımlı değil.
-import masterProgramJson from "@/db/seed/master-program-v3.json";
+import { CANONICAL_MASTER_PROGRAM } from "@kpss/planner-program";
 import topicsJson from "../../docs/master-program/KPSS_OS_topics_v1_0.json";
 
 /**
  * P1-F (Seçenek C — Phase1_Multiuser_Migration_Plan.md, "fixed exam date +
  * calendar slice"). KPSS 2026'nın gerçek sınav tarihi TÜM kullanıcılar için
- * sabittir; `master-program-v3.json` bu tarihte biten, sabit takvimli
+ * sabittir; `@kpss/planner-program` bu tarihte biten, sabit takvimli
  * (mutlak `date` alanlı) 82 günlük bir şablondur. Geç kaydolan kullanıcı,
  * şablonun TAMAMINI değil, `[max(provisioningDate, ilk gün), examDate]`
  * aralığındaki ALT KÜMESİNİ alır — tarihler JSON'dan birebir korunur,
@@ -53,12 +53,12 @@ export type TopicsJson = {
 
 /**
  * `db/seed/program.ts` (S1 admin script) ile PAYLAŞILAN, tek canonical
- * kaynak — iki ayrı algoritma değil, aynı statik-import edilmiş şablonun
+ * kaynak — iki ayrı algoritma değil, aynı `@kpss/planner-program` şablonunun
  * iki farklı `provisioningDate`'le (S1: `PROGRAM_FIRST_DATE`, P1-F: gerçek
  * kayıt günü) çağrılan tek kopyası.
  */
 export function readMasterProgramJson(): MasterProgramJson {
-  return masterProgramJson as MasterProgramJson;
+  return CANONICAL_MASTER_PROGRAM as unknown as MasterProgramJson;
 }
 
 export function readTopicsJson(): TopicsJson {

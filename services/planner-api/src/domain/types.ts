@@ -21,8 +21,8 @@ export interface IPlannerSettingsProvider {
 }
 
 export interface IPlannerProgressProvider {
-  getTaskQuestionCount(userId: string, taskId: string): Promise<number>;
-  getBatchTaskQuestionCounts(userId: string, taskIds: string[]): Promise<Map<string, number>>;
+  getTaskQuestionCount(userId: string, taskId: string, authToken?: string): Promise<number>;
+  getBatchTaskQuestionCounts(userId: string, taskIds: string[], authToken?: string): Promise<Map<string, number>>;
 }
 
 export interface IPlannerRepository {
@@ -41,6 +41,7 @@ export interface IPlannerRepository {
     userId: string,
     closingDate: string,
     progressProvider: IPlannerProgressProvider,
+    authToken?: string,
   ): Promise<number>;
   sealDay(userId: string, closingDate: string): Promise<boolean>;
 }

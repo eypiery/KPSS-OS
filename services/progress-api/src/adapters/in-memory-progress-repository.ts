@@ -353,6 +353,16 @@ export class InMemoryProgressRepository
     return list.reduce((sum, s) => sum + s.questionCount, 0);
   }
 
+  async getBatchTaskQuestionCounts(userId: string, taskIds: string[]): Promise<Map<string, number>> {
+    const result = new Map<string, number>();
+    for (const s of this.studySessions.values()) {
+      if (s.userId === userId && s.taskId && taskIds.includes(s.taskId)) {
+        result.set(s.taskId, (result.get(s.taskId) ?? 0) + s.questionCount);
+      }
+    }
+    return result;
+  }
+
   async createStudySession(
     userId: string,
     input: CreateStudySessionRequest,

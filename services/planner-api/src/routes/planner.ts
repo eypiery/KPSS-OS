@@ -138,7 +138,15 @@ export function registerPlannerRoutes(
         throw createBadRequestError("Geçersiz kapanış tarihi.");
       }
 
-      const carriedCount = await repository.carryOverPendingTasks(userId, closingDate, progressProvider);
+      const authHeader = ctx.req.headers.authorization;
+      const token = authHeader ? authHeader.replace(/^Bearer\s+/i, "") : undefined;
+
+      const carriedCount = await repository.carryOverPendingTasks(
+        userId,
+        closingDate,
+        progressProvider,
+        token,
+      );
       return { carriedCount };
     },
   );

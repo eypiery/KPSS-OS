@@ -416,6 +416,7 @@ export class TemporaryCorePlannerRepository implements IPlannerRepository {
     userId: string,
     closingDate: string,
     progressProvider: IPlannerProgressProvider,
+    authToken?: string,
   ): Promise<number> {
     return this.sql.begin(async (tx) => {
       const dayRows = await tx<{ id: string; day_number: number }[]>`
@@ -457,7 +458,7 @@ export class TemporaryCorePlannerRepository implements IPlannerRepository {
         .map((t) => t.id);
 
       const questionCounts = soruCozumuTaskIds.length > 0
-        ? await progressProvider.getBatchTaskQuestionCounts(userId, soruCozumuTaskIds)
+        ? await progressProvider.getBatchTaskQuestionCounts(userId, soruCozumuTaskIds, authToken)
         : new Map<string, number>();
 
       const carriedTaskIds: string[] = [];

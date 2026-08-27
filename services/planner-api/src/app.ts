@@ -23,6 +23,8 @@ import { InMemoryPlannerRepository } from "./adapters/in-memory-planner-reposito
 import { TemporaryCorePlannerRepository } from "./adapters/temporary-core-planner-repository.js";
 import {
   CanonicalPlannerContentProvider,
+  HttpPlannerProgressProvider,
+  HttpPlannerSettingsProvider,
   InMemoryPlannerProgressProvider,
   InMemoryPlannerSettingsProvider,
 } from "./adapters/providers.js";
@@ -45,6 +47,9 @@ export interface PlannerAppInstance {
   config: PlannerServiceConfig;
   repository: IPlannerRepository;
   clock: IPlannerClock;
+  settingsProvider: IPlannerSettingsProvider;
+  progressProvider: IPlannerProgressProvider;
+  contentProvider: IPlannerContentProvider;
   close: () => Promise<void>;
 }
 
@@ -116,8 +121,19 @@ export function createPlannerApp(options?: PlannerAppOptions | Partial<PlannerSe
 
   const clock = customClock ?? new IstanbulPlannerClock();
   const contentProvider = customContentProvider ?? new CanonicalPlannerContentProvider();
-  const settingsProvider = customSettingsProvider ?? new InMemoryPlannerSettingsProvider();
-  const progressProvider = customProgressProvider ?? new InMemoryPlannerProgressProvider();
+
+  // Production runtime wires real HTTP providers; test mode defaults to in-memory if not injected
+  const settingsProvider =
+    customSettingsProvider ??
+    (config.environment === "test"
+      ? new InMemoryPlannerSettingsProvider()
+      : new HttpPlannerSettingsProvider(config.settingsApiBaseUrl || "http://127.0.0.1:3008"));
+
+  const progressProvider =
+    customProgressProvider ??
+    (config.environment === "test"
+      ? new InMemoryPlannerProgressProvider()
+      : new HttpPlannerProgressProvider(config.progressApiBaseUrl || "http://127.0.0.1:3005"));
 
   let repository: IPlannerRepository;
   if (customRepo) {
@@ -145,6 +161,9 @@ export function createPlannerApp(options?: PlannerAppOptions | Partial<PlannerSe
     config,
     repository,
     clock,
+    settingsProvider,
+    progressProvider,
+    contentProvider,
     close: async () => {
       await server.close();
       if (ownDbClient && dbClient) {

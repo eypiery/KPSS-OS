@@ -269,6 +269,7 @@ export class InMemoryPlannerRepository implements IPlannerRepository {
     userId: string,
     closingDate: string,
     progressProvider: IPlannerProgressProvider,
+    authToken?: string,
   ): Promise<number> {
     const day = Array.from(this.programDays.values()).find(
       (d) => d.userId === userId && d.date === closingDate,
@@ -288,7 +289,7 @@ export class InMemoryPlannerRepository implements IPlannerRepository {
     for (const task of pending) {
       let completedQuestions = 0;
       if (task.type === "soru_cozumu") {
-        completedQuestions = await progressProvider.getTaskQuestionCount(userId, task.id);
+        completedQuestions = await progressProvider.getTaskQuestionCount(userId, task.id, authToken);
       }
 
       const decision = decideTaskCarry({

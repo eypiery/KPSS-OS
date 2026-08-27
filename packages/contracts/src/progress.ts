@@ -252,6 +252,14 @@ export interface TaskQuestionCountResponse {
   totalQuestions: number;
 }
 
+export interface BatchTaskQuestionCountRequest {
+  taskIds: string[];
+}
+
+export interface BatchTaskQuestionCountResponse {
+  counts: Record<string, number>;
+}
+
 // ============================================================================
 // HEALTH & META DTOS
 // ============================================================================

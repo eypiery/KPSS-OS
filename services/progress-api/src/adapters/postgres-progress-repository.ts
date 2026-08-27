@@ -515,6 +515,21 @@ export class PostgresProgressRepository
     return Number(rows[0]?.sum ?? 0);
   }
 
+  async getBatchTaskQuestionCounts(userId: string, taskIds: string[]): Promise<Map<string, number>> {
+    if (taskIds.length === 0) return new Map();
+    const rows = await this.sql<{ taskId: string; sum: string }[]>`
+      SELECT task_id as "taskId", COALESCE(SUM(question_count), 0)::text as sum
+      FROM study_sessions
+      WHERE user_id = ${userId}::uuid AND task_id = ANY(${taskIds}::uuid[])
+      GROUP BY task_id
+    `;
+    const result = new Map<string, number>();
+    for (const r of rows) {
+      if (r.taskId) result.set(r.taskId, Number(r.sum));
+    }
+    return result;
+  }
+
   async createStudySession(
     userId: string,
     input: CreateStudySessionRequest,
