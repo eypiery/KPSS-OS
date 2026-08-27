@@ -21,16 +21,12 @@ let userA: string;
 
 beforeAll(async () => {
   const s = await tryConnect();
-  dbAvailable = sqlAvailable(s);
+  dbAvailable = s !== null;
   if (!dbAvailable) return;
   await s?.end({ timeout: 1 });
 
   userA = await createTestAuthUser();
 });
-
-function sqlAvailable(s: any): boolean {
-  return s !== null;
-}
 
 afterAll(async () => {
   if (!dbAvailable) return;
@@ -42,36 +38,46 @@ afterAll(async () => {
   }
 });
 
+function mockAuthUser(userId: string): serverAuth.AuthenticatedUser {
+  return {
+    id: userId,
+    email: `${userId}@kpss-os.test`,
+  };
+}
+
 describe("AI Coach Server Actions Integration Tests", () => {
   it("oturum olmadığında 'Oturum bulunamadı.' hatası döner", async () => {
     vi.spyOn(serverAuth, "getAuthenticatedUser").mockResolvedValue(null);
 
     const res = await askAiCoach({ message: "Merhaba" });
-    expect(res.ok).toBe(false);
+    if (res.ok) {
+      expect(res.ok).toBe(false);
+      return;
+    }
     expect(res.error).toBe("Oturum bulunamadı.");
   });
 
   it("geçersiz girdi verildiğinde doğrulama hatası döner", async () => {
-    vi.spyOn(serverAuth, "getAuthenticatedUser").mockResolvedValue({
-      id: userA,
-    } as any);
+    vi.spyOn(serverAuth, "getAuthenticatedUser").mockResolvedValue(mockAuthUser(userA));
 
     const res = await askAiCoach({ message: "" });
-    expect(res.ok).toBe(false);
+    if (res.ok) {
+      expect(res.ok).toBe(false);
+      return;
+    }
     expect(res.error).toContain("Mesaj boş olamaz");
   });
 
   it("başarılı akışta Server Action üzerinden thread oluşturulur ve mesajlaşılır", async () => {
     if (!dbAvailable) return;
 
-    vi.spyOn(serverAuth, "getAuthenticatedUser").mockResolvedValue({
-      id: userA,
-    } as any);
+    vi.spyOn(serverAuth, "getAuthenticatedUser").mockResolvedValue(mockAuthUser(userA));
 
     const threadRes = await createAiThread("Eylem Planı");
-    expect(threadRes.ok).toBe(true);
-    if (!threadRes.ok) return;
-
+    if (!threadRes.ok) {
+      expect(threadRes.ok).toBe(true);
+      return;
+    }
     expect(threadRes.data.title).toBe("Eylem Planı");
 
     // Soru sor
@@ -80,15 +86,27 @@ describe("AI Coach Server Actions Integration Tests", () => {
       message: "Bugünkü çalışma planım nedir?",
     });
 
-    expect(askRes.ok).toBe(true);
-    if (!askRes.ok) return;
+    if (!askRes.ok) {
+      expect(askRes.ok).toBe(true);
+      return;
+    }
     expect(askRes.data.message.role).toBe("assistant");
 
     // Mesajları listele
     const listRes = await getAiThreadMessages(threadRes.data.id);
-    expect(listRes.ok).toBe(true);
-    if (!listRes.ok) return;
+    if (!listRes.ok) {
+      expect(listRes.ok).toBe(true);
+      return;
+    }
     expect(listRes.data.items).toHaveLength(2);
+
+    // Thread listesi
+    const threadsRes = await listAiThreads();
+    if (!threadsRes.ok) {
+      expect(threadsRes.ok).toBe(true);
+      return;
+    }
+    expect(threadsRes.data.some((t) => t.id === threadRes.data.id)).toBe(true);
 
     // Thread sil
     const deleteRes = await deleteAiThread(threadRes.data.id);

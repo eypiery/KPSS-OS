@@ -134,7 +134,6 @@ describe("AI Coach Context Integration Tests", () => {
       correct: 25,
       wrong: 5,
       blank: 0,
-      net: "23.75",
     });
 
     // User B verileri (User A'nın bağlamına KARIŞMAMALI)

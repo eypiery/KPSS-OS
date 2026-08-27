@@ -1,4 +1,3 @@
-import { readFileSync } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import postgres from "postgres";
@@ -28,8 +27,11 @@ async function main() {
     try {
       await sql.unsafe(stmt);
       console.log(`Executed statement ${i + 1}/${statements.length}`);
-    } catch (err: any) {
-      if (err.code === "42P07" || err.message?.includes("already exists")) {
+    } catch (err: unknown) {
+      const isExisting =
+        (err as { code?: string })?.code === "42P07" ||
+        (err instanceof Error && err.message.includes("already exists"));
+      if (isExisting) {
         console.log(`Statement ${i + 1} skipped (already exists).`);
       } else {
         console.error(`Error on statement ${i + 1}:`, err);
