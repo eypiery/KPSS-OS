@@ -27,7 +27,11 @@ export function isPublicAuthPage(pathname: string): boolean {
 }
 
 export function isAuthCallback(pathname: string): boolean {
-  return matchesRoute(pathname, "/auth/confirm");
+  return (
+    matchesRoute(pathname, "/auth/confirm") ||
+    matchesRoute(pathname, "/auth/callback") ||
+    matchesRoute(pathname, "/auth/oauth")
+  );
 }
 
 /**

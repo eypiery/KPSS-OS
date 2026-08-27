@@ -10,6 +10,7 @@ const envSchema = z.object({
   // Supabase — genel (istemci + sunucu)
   NEXT_PUBLIC_SUPABASE_URL: z.string().url(),
   NEXT_PUBLIC_SUPABASE_ANON_KEY: z.string().min(1),
+  NEXT_PUBLIC_SITE_URL: z.string().url().optional(),
 
   // Supabase — yalnızca sunucu
   SUPABASE_SERVICE_ROLE: z.string().min(1),

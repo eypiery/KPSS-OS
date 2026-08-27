@@ -35,6 +35,13 @@ describe("isAuthCallback — saf route classifier", () => {
     expect(isAuthCallback("/auth/confirm")).toBe(true);
   });
 
+  it("OAuth baslangic ve callback route'larini auth callback yuzeyi sayar", () => {
+    expect(isAuthCallback("/auth/oauth/google")).toBe(true);
+    expect(isAuthCallback("/auth/oauth/facebook")).toBe(true);
+    expect(isAuthCallback("/auth/oauth/apple")).toBe(true);
+    expect(isAuthCallback("/auth/callback")).toBe(true);
+  });
+
   it("/giris ve /kayit'ı callback SAYMAZ", () => {
     expect(isAuthCallback("/giris")).toBe(false);
     expect(isAuthCallback("/kayit")).toBe(false);
@@ -75,6 +82,20 @@ describe("updateSession — oturumsuz erişim kuralları", () => {
 
   it("/giris oturumsuz erişime izin verir (yönlendirme yok)", async () => {
     const req = new NextRequest("http://localhost/giris");
+    const res = await updateSession(req);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("location")).toBeNull();
+  });
+
+  it("/auth/oauth/google oturum durumundan bagimsiz OAuth baslangicina izin verir", async () => {
+    const req = new NextRequest("http://localhost/auth/oauth/google?next=/program");
+    const res = await updateSession(req);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("location")).toBeNull();
+  });
+
+  it("/auth/callback oturum durumundan bagimsiz OAuth callback'e izin verir", async () => {
+    const req = new NextRequest("http://localhost/auth/callback?code=abc&next=/program");
     const res = await updateSession(req);
     expect(res.status).toBe(200);
     expect(res.headers.get("location")).toBeNull();
