@@ -14,6 +14,8 @@ export type FakeAiProviderOptions = {
     totalTokens: number;
   };
   modelName?: string;
+  /** AI-COACH-MODEL-STACK-CLOSE-A — testlerde "reasoning_content asla kullanıcıya sızmaz" garantisini doğrulamak için. */
+  reasoningContent?: string;
 };
 
 /**
@@ -31,12 +33,14 @@ export class FakeAiProvider implements AiProvider {
     outputTokens: number;
     totalTokens: number;
   };
+  private reasoningContent?: string;
 
   /** Test kontrolleri için çağrı geçmişi */
   public calls: AiProviderInput[] = [];
 
   constructor(options: FakeAiProviderOptions = {}) {
     this.model = options.modelName ?? "fake-nemotron-30b";
+    this.reasoningContent = options.reasoningContent;
     this.defaultResponse =
       options.defaultResponse ??
       "Merhaba! KPSS hazırlık verilerini inceledim. Bugün öncelikle birikmiş 3 Türkçe tekrarını tamamlamanı ve ardından Matematik Problemler testine odaklanmanı öneriyorum.";
@@ -82,6 +86,7 @@ export class FakeAiProvider implements AiProvider {
       model: this.model,
       usage: this.simulatedTokens,
       latencyMs: this.simulatedLatencyMs,
+      reasoningContent: this.reasoningContent,
     };
   }
 }

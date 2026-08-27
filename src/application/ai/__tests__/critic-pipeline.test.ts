@@ -13,11 +13,11 @@ const candidate = {
 
 /**
  * AI-COACH-MULTI-MODEL-A — Eleştiri (critic) hattı testleri.
- * Tümü FakeAiProvider ile — hiçbir gerçek DeepSeek/Ultra/Lightning çağrısı yapılmaz.
+ * Tümü FakeAiProvider ile — hiçbir gerçek Ultra/eleştirmen/Lightning çağrısı yapılmaz.
  */
 describe("runCriticPipeline", () => {
   it("eleştiri + sentez başarılıysa TEK, birleştirilmiş bir nihai yanıt döner (en fazla 2 ek çağrı)", async () => {
-    const critic = new FakeAiProvider({ defaultResponse: "Belirgin bir sorun yok.", modelName: "fake-deepseek" });
+    const critic = new FakeAiProvider({ defaultResponse: "Belirgin bir sorun yok.", modelName: "fake-gpt-oss" });
     const synthesis = new FakeAiProvider({ defaultResponse: "Nihai birleştirilmiş yanıt.", modelName: "fake-lightning" });
 
     const result = await runCriticPipeline({
@@ -37,7 +37,7 @@ describe("runCriticPipeline", () => {
     expect(result.invocations.every((inv) => inv.status === "success")).toBe(true);
   });
 
-  it("(10) eleştirmen (DeepSeek) kullanılamıyorsa güvenli aday yanıt OLDUĞU GİBİ döner", async () => {
+  it("(10) eleştirmen (critic) kullanılamıyorsa güvenli aday yanıt OLDUĞU GİBİ döner", async () => {
     const critic = new FakeAiProvider({ simulatedError: new AiProviderTimeoutError() });
     const synthesis = new FakeAiProvider({ defaultResponse: "kullanılmamalı" });
 
@@ -70,6 +70,28 @@ describe("runCriticPipeline", () => {
     expect(result.content).toBe(candidate.content);
     expect(result.invocations).toHaveLength(2);
     expect(result.invocations[1].status).toBe("provider_error");
+  });
+
+  it("(5) eleştirmen/sentez yanıtlarındaki reasoning_content nihai kullanıcı içeriğine ASLA sızmaz", async () => {
+    const critic = new FakeAiProvider({
+      defaultResponse: "Belirgin bir sorun yok.",
+      reasoningContent: "GİZLİ eleştirmen düşünce izi — kullanıcı bunu asla görmemeli.",
+    });
+    const synthesis = new FakeAiProvider({
+      defaultResponse: "Nihai birleştirilmiş yanıt.",
+      reasoningContent: "GİZLİ sentez düşünce izi — kullanıcı bunu asla görmemeli.",
+    });
+
+    const result = await runCriticPipeline({
+      studentQuestion: "Bu hafta ne çalışmalıyım?",
+      candidate,
+      criticProvider: critic,
+      synthesisProvider: synthesis,
+    });
+
+    expect(result.content).toBe("Nihai birleştirilmiş yanıt.");
+    expect(result.content).not.toContain("GİZLİ");
+    expect(JSON.stringify(result)).not.toContain("GİZLİ");
   });
 
   it("(12) her adım TAM OLARAK bir kez denenir — hiçbir koşulda tekrar/yeniden deneme yoktur", async () => {

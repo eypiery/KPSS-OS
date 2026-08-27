@@ -8,12 +8,14 @@ import type { AiModelRole } from "./models";
  *
  * Girdi: Ultra'nın ZATEN ürettiği aday yanıt (çağıran taraf üretir — bu
  * modül birinci çağrıyı YAPMAZ, yalnızca 2. ve 3. adımları yönetir).
- * Toplam pipeline en fazla 3 model çağrısı ile sınırlıdır (Ultra + DeepSeek
+ * Toplam pipeline en fazla 3 model çağrısı ile sınırlıdır (Ultra + eleştirmen
  * + sentez). Kritik ASLA sonsuz döngü/tekrar yapmaz — her adım tam olarak
  * BİR kez denenir.
  *
- * Eleştirmen (DeepSeek) kullanılamıyorsa: aday yanıt GÜVENLE olduğu gibi
- * döner (kullanıcı asla yanıtsız bırakılmaz).
+ * Eleştirmen rolü hangi sağlayıcıya bağlı olduğunu bilmez (bkz. `models.ts`
+ * `critic` kataloğu) — bu modül yalnızca "critic" rolüyle çalışır, belirli
+ * bir sağlayıcı adına asla bağlı değildir. Eleştirmen kullanılamıyorsa:
+ * aday yanıt GÜVENLE olduğu gibi döner (kullanıcı asla yanıtsız bırakılmaz).
  */
 
 export type ModelInvocationRecord = {
@@ -29,7 +31,7 @@ export type ModelInvocationRecord = {
 export type CriticPipelineResult = {
   content: string;
   invocations: ModelInvocationRecord[];
-  /** true ise DeepSeek eleştirisi gerçekten uygulandı; false ise atlandı (aday olduğu gibi döndü). */
+  /** true ise eleştirmen incelemesi gerçekten uygulandı; false ise atlandı (aday olduğu gibi döndü). */
   criticApplied: boolean;
 };
 
@@ -72,7 +74,7 @@ export async function runCriticPipeline(params: {
 }): Promise<CriticPipelineResult> {
   const invocations: ModelInvocationRecord[] = [];
 
-  // Adım 2: DeepSeek eleştirisi (tam olarak bir deneme, yeniden deneme yok).
+  // Adım 2: eleştirmen incelemesi (tam olarak bir deneme, yeniden deneme yok).
   let critique: string | null = null;
   const criticStart = Date.now();
   try {

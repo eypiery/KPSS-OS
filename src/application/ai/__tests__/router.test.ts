@@ -13,7 +13,7 @@ describe("routeAiCoachRequest", () => {
     expect(decision.criticRole).toBeUndefined();
   });
 
-  it("(2/3) yüksek etkili, çok faktörlü planlama isteği Ultra + DeepSeek eleştiri hattına yönlenir", () => {
+  it("(2/3) yüksek etkili, çok faktörlü planlama isteği Ultra + eleştirmen hattına yönlenir", () => {
     const decision = routeAiCoachRequest({
       message:
         "Son üç denememi, yanlışlarımı ve tekrar kuyruğumu analiz edip gelecek haftayı planla.",
@@ -24,7 +24,7 @@ describe("routeAiCoachRequest", () => {
     expect(decision.criticRole).toBe("critic");
   });
 
-  it("(4) basit bir soru DeepSeek eleştiri hattını TETİKLEMEZ", () => {
+  it("(4) basit bir soru eleştiri hattını TETİKLEMEZ", () => {
     const decision = routeAiCoachRequest({ message: "Matematik'te türev nedir?", hasImage: false });
     expect(decision.route).not.toBe("deep_with_critic");
     expect(decision.criticRole).toBeUndefined();

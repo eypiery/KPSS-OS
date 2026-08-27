@@ -75,7 +75,13 @@ const AI_MODEL_CATALOG: Record<AiModelRole, AiModelCatalogEntry> = {
     role: "critic",
     provider: "nvidia_nim",
     capability: "text-generation",
-    defaultModelId: "deepseek-ai/deepseek-v4-flash-0731",
+    // AI-COACH-MODEL-STACK-CLOSE-A — deepseek-ai/deepseek-v4-flash-0731'den
+    // değiştirildi: `reasoning_effort:"high"` küçük/orta bütçelerde nihai
+    // `content`i tamamen tüketip boş yanıt üretiyordu (canlı bulgular, bkz.
+    // AI-COACH-NVIDIA-COMPAT-A raporu). openai/gpt-oss-20b bağımsız bir model
+    // ailesi, NVIDIA Build barındırılan ücretsiz uç nokta, kısa/bağımsız
+    // eleştiri için uygun boyutta bir reasoning modeli.
+    defaultModelId: "openai/gpt-oss-20b",
     envVar: "AI_MODEL_CRITIC",
     maxOutputTokens: AI_COACH_MAX_OUTPUT_TOKENS,
     defaultTemperature: 0.4,

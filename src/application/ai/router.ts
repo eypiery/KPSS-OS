@@ -9,8 +9,10 @@ import type { AiModelRole } from "./models";
  *
  * Varsayılan davranış: rutin bir soru TEK model çağrısı (Lightning)
  * gerektirir. Yalnızca gerçekten yüksek etkili/çok faktörlü planlama
- * istekleri Ultra + DeepSeek eleştiri hattını tetikler — "her isteği tüm
- * modellere sor" ANTİ-DESENİ kasıtlı olarak uygulanmaz.
+ * istekleri Ultra + eleştirmen (critic) eleştiri hattını tetikler — "her
+ * isteği tüm modellere sor" ANTİ-DESENİ kasıtlı olarak uygulanmaz. Router
+ * yalnızca ROL adlarını bilir ("critic") — hangi sağlayıcı/model bu role
+ * karşılık geldiği tamamen `models.ts` kataloğunun sorumluluğundadır.
  *
  * Gelecekte öğrenilmiş/LLM-tabanlı yönlendirme değerlendirilebilir; bu
  * ilk sürüm BİLEREK deterministik ve test edilebilir tutulur.

@@ -64,17 +64,22 @@ export function getTextGenerationProviderForRole(
 }
 
 /**
- * AI-COACH-NVIDIA-COMPAT-A — role bazında sabit üretim yapılandırması,
- * `docs.api.nvidia.com`daki her modelin kendi `-infer` referans sayfası
- * canlı doğrulanarak belirlenmiştir (bkz. faz raporu):
+ * AI-COACH-NVIDIA-COMPAT-A / AI-COACH-MODEL-STACK-CLOSE-A — role bazında
+ * sabit üretim yapılandırması, `docs.api.nvidia.com`daki her modelin kendi
+ * `-infer` referans sayfası canlı doğrulanarak belirlenmiştir (bkz. faz
+ * raporları):
  *
  * - fastCoach (Lightning): rutin/hızlı yanıt hedeflenir — `enable_thinking:false`
  *   ile varsayılan-açık "thinking" önekini bilinçli olarak KAPATIR (final yanıt,
  *   düşük gecikme, düşük token tüketimi önceliklidir).
- * - deepReasoning (Ultra) / critic (DeepSeek): resmi DÜZ `reasoning_effort`
- *   enum'u kullanılır (her ikisinde de kendi resmi varsayılanı olan `"high"` —
- *   en pahalı `"max"` kademesine ÇIKILMAZ). Eski, resmi olmayan
- *   `chat_template_kwargs.{enable_thinking,thinking}` yaklaşımı BIRAKILMIŞTIR.
+ * - deepReasoning (Ultra): resmi DÜZ `reasoning_effort` enum'u, kendi resmi
+ *   varsayılanı olan `"high"` (en pahalı `"max"` kademesine ÇIKILMAZ).
+ * - critic: yalnızca KISA, bağımsız bir eleştiri üretir — dev bir ikinci
+ *   öğrenci yanıtı DEĞİL. `reasoning_effort:"low"` bilinçli olarak seçilmiştir
+ *   (modelin kendi resmi varsayılanı `"medium"`dur) — reasoning, nihai
+ *   `content` ile AYNI bütçeyi paylaştığından, bir önceki eleştirmenin
+ *   (`reasoning_effort:"high"`) küçük/orta bütçelerde boş yanıt ürettiği
+ *   canlı bulgudan (AI-COACH-NVIDIA-COMPAT-A) ders çıkarılmıştır.
  */
 export function getRoleGenerationConfig(
   role: AiModelRole,
@@ -85,7 +90,7 @@ export function getRoleGenerationConfig(
     case "deepReasoning":
       return { topLevelExtra: { reasoning_effort: "high" } };
     case "critic":
-      return { topLevelExtra: { reasoning_effort: "high" } };
+      return { topLevelExtra: { reasoning_effort: "low" } };
     default:
       return {};
   }

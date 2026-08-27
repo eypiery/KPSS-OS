@@ -83,12 +83,12 @@ describe("askAiCoachCore — çoklu-model yönlendirme", () => {
     expect(rows[0].status).toBe("success");
   });
 
-  it("(2/13) yüksek etkili planlama isteği Ultra+DeepSeek+sentez hattını çalıştırır ve HER ÇAĞRI için ayrı kullanım satırı kaydeder", async () => {
+  it("(2/13) yüksek etkili planlama isteği Ultra+eleştirmen+sentez hattını çalıştırır ve HER ÇAĞRI için ayrı kullanım satırı kaydeder", async () => {
     if (!dbAvailable) return;
     const userId = await newTestUser();
 
     const deepReasoning = new FakeAiProvider({ defaultResponse: "Aday plan.", modelName: "fake-ultra" });
-    const critic = new FakeAiProvider({ defaultResponse: "Belirgin bir sorun yok.", modelName: "fake-deepseek" });
+    const critic = new FakeAiProvider({ defaultResponse: "Belirgin bir sorun yok.", modelName: "fake-gpt-oss" });
     const fastCoach = new FakeAiProvider({ defaultResponse: "Nihai birleştirilmiş plan.", modelName: "fake-lightning" });
     const safetyProvider = new FakeSafetyProvider();
     const thread = await createAiThreadCore(userId, "Planlama");
@@ -111,10 +111,10 @@ describe("askAiCoachCore — çoklu-model yönlendirme", () => {
 
     const rows = await usageRowsFor(userId, thread.id);
     const models = rows.map((r) => r.model).sort();
-    expect(models).toEqual(["fake-content-safety", "fake-deepseek", "fake-lightning", "fake-ultra"].sort());
+    expect(models).toEqual(["fake-content-safety", "fake-gpt-oss", "fake-lightning", "fake-ultra"].sort());
   });
 
-  it("(3/4) basit bir soru DeepSeek'i HİÇBİR ZAMAN çağırmaz", async () => {
+  it("(3/4) basit bir soru eleştirmeni HİÇBİR ZAMAN çağırmaz", async () => {
     if (!dbAvailable) return;
     const userId = await newTestUser();
 
@@ -171,7 +171,7 @@ describe("askAiCoachCore — çoklu-model yönlendirme", () => {
     const maliciousInput = {
       threadId: thread.id,
       message: "Bugün ne çalışayım?",
-      model: "deepseek-ai/deepseek-v4-flash-0731",
+      model: "openai/gpt-oss-20b",
       provider: "attacker-controlled",
       route: "deep_with_critic",
     } as unknown as { threadId: string; message: string };

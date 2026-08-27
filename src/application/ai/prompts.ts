@@ -34,9 +34,9 @@ Yukarıdaki öğrenci verilerini dikkate alarak öğrencinin sorusuna en faydal�
 }
 
 /**
- * AI-COACH-MULTI-MODEL-A — Kritik/eleştiri hattı (Ultra → DeepSeek → sentez).
- * DeepSeek'e adayı SORGULAMASI için gönderilen istem. Adayı asla aynen
- * tekrar üretmesini istemez — yalnızca zayıflıkları tespit etmesini ister.
+ * AI-COACH-MULTI-MODEL-A — Kritik/eleştiri hattı (Ultra → eleştirmen → sentez).
+ * Eleştirmen role'üne adayı SORGULAMASI için gönderilen istem. Adayı asla
+ * aynen tekrar üretmesini istemez — yalnızca zayıflıkları tespit etmesini ister.
  */
 export function buildCriticReviewPrompt(params: {
   studentQuestion: string;

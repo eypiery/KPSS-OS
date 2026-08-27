@@ -1,5 +1,7 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { resolveTimeoutMs } from "../models";
+import { resolveModelId, resolveTimeoutMs } from "../models";
 import { getRoleGenerationConfig } from "@/lib/ai/provider-factory";
 
 /**
@@ -39,16 +41,28 @@ describe("getRoleGenerationConfig — resmi reasoning sözleşmesi rol bazında"
     expect(config.chatTemplateKwargs).toBeUndefined();
   });
 
-  it("(4) critic (DeepSeek): DÜZ reasoning_effort='high' (resmi enum: none|high|max — 'max' seçilmez)", () => {
+  it("(4) critic (GPT-OSS): DÜZ reasoning_effort='low' — kısa/bağımsız eleştiri, dev bir bütçe gerekmez", () => {
     const config = getRoleGenerationConfig("critic");
-    expect(config.topLevelExtra).toEqual({ reasoning_effort: "high" });
-    expect(config.topLevelExtra?.reasoning_effort).not.toBe("max");
+    expect(config.topLevelExtra).toEqual({ reasoning_effort: "low" });
+    expect(config.topLevelExtra?.reasoning_effort).not.toBe("high");
     expect(config.chatTemplateKwargs).toBeUndefined();
+  });
+
+  it("(1) critic rolü openai/gpt-oss-20b'ye çözümlenir (deepseek-ai/deepseek-v4-flash-0731 ARTIK VARSAYILAN DEĞİL)", () => {
+    expect(resolveModelId("critic")).toBe("openai/gpt-oss-20b");
+    expect(resolveModelId("critic")).not.toBe("deepseek-ai/deepseek-v4-flash-0731");
   });
 
   it("(11) rol yapılandırması yalnızca sabit sunucu kataloğundan gelir — hiçbir parametre kabul etmez", () => {
     // Fonksiyon imzası TEK bir `role` parametresi alır; istemciden gelen
     // hiçbir istek nesnesi buraya asla ulaşamaz (derleme zamanı garantisi).
     expect(getRoleGenerationConfig.length).toBe(1);
+  });
+});
+
+describe("AI-COACH-MODEL-STACK-CLOSE-A — RAG/embedding ana koç akışına bağlı DEĞİLDİR", () => {
+  it("(8) `coach.ts` embedding sağlayıcısına hiçbir referans içermez — ana koçluk akışı barındırılan embedding kullanılabilirliğine BAĞIMLI DEĞİLDİR", () => {
+    const coachSource = readFileSync(join(__dirname, "..", "coach.ts"), "utf-8");
+    expect(coachSource).not.toMatch(/embedding/i);
   });
 });
