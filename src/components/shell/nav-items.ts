@@ -45,7 +45,7 @@ export const PRODUCT_MODULES: Record<ProductModuleKey, ProductModule> = {
   study: { label: "Çalışma", status: "active", accent: "study", icon: BookOpenCheck },
   insights: { label: "İçgörü", status: "active", accent: "insights", icon: ChartNoAxesCombined },
   community: { label: "Sosyal", status: "active", accent: "community", icon: UsersRound },
-  play: { label: "Oyun", status: "future", accent: "play", icon: Trophy },
+  play: { label: "Oyun", status: "active", accent: "play", icon: Trophy },
   identity: { label: "Kimlik", status: "future", accent: "identity", icon: Settings },
 };
 
@@ -92,6 +92,13 @@ export const NAV_GROUPS: NavGroup[] = [
     module: "community",
     items: [
       { label: "Sosyal", href: "/sosyal", icon: UsersRound, module: "community" },
+    ],
+  },
+  {
+    label: "Oyun",
+    module: "play",
+    items: [
+      { label: "Oyun Merkezi", mobileLabel: "Oyun", href: "/oyun", icon: Trophy, module: "play" },
     ],
   },
 ];

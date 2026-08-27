@@ -1,0 +1,626 @@
+/*
+ * HIZLI TUR — oyun görsel dili
+ * ============================================================================
+ *
+ * SANAT YÖNÜ: "nabız şeridi". Tur, kartların üst üste yığıldığı bir deste ya
+ * da neon bir arcade HUD'u değil; ÜZERİNDE İLERLENEN BİR ŞERİTTİR. Ekranın
+ * en üstündeki 10 segment hem ilerlemeyi hem de turun GEÇMİŞİNİ aynı anda
+ * gösterir — böylece oyuncu her an "6/10, ikisi yandı, seri 4" bilgisini tek
+ * bakışta okur. Skor kovalama gerilimi buradan doğar.
+ *
+ * Neden başka yönler seçilmedi:
+ *  • "Arena / neon HUD": KPSS-OS kimliğini kırıyor, ucuz cyberpunk'a düşüyor.
+ *  • "Kart destesi": `trk01-quiz` zaten deste metaforunu kullanıyor; oyun o
+ *    zaman bir ders bölümü gibi hissediliyor ve kart çevirme hızlı tur için
+ *    fazla yavaş kalıyor.
+ *
+ * RENK SÖZLEŞMESİ (önemli):
+ *  --oyun-accent (spectrum-play, zeytin/limon) = OYUNUN KİMLİĞİ. Skor,
+ *    kombo, birincil eylem. Doğruluk anlamı TAŞIMAZ.
+ *  --oyun-correct (emerald) / --oyun-wrong (coral) = yalnızca doğru/yanlış.
+ *  Böylece ekran tek renge boğulmaz ve doğruluk sinyali okunur kalır.
+ *
+ * MOTION: yalnızca `transform` ve `opacity` animasyonlanır (compositor'da
+ * kalır, 60 FPS hedefi). Süre çubuğu tek bir CSS animasyonudur — kare başına
+ * JS çalışmaz.
+ */
+
+.oyun-arena {
+  --oyun-accent: var(--spectrum-play);
+  --oyun-correct: var(--spectrum-emerald);
+  --oyun-wrong: var(--spectrum-coral);
+  --oyun-line: var(--app-line);
+  --oyun-surface: var(--app-surface);
+
+  /*
+   * Metin için AYRI mürekkep tonları. `--oyun-correct`/`--oyun-wrong` dolgu
+   * ve kenarlık içindir; aydınlık temada bu tonlar küçük metinde AA eşiğini
+   * (4.5:1) geçmez, bu yüzden metin koyulaştırılmış eşleniğini kullanır.
+   * Karanlık temada zaten parlak olduklarından aynı değere döner.
+   */
+  --oyun-correct-ink: #1c5c48;
+  --oyun-wrong-ink: #a33a32;
+  /* Aydınlık temada #8a9f22 üzerinde beyaz metin 2.6:1 — birincil buton
+     yüzeyi için koyulaştırılmış zeytin (beyazla 7.5:1). */
+  --oyun-accent-solid: #4d5a12;
+
+  /*
+   * Tam ekran modda `.app-frame` HİÇ render edilmez; dolayısıyla tasarım
+   * sisteminin `--primary`/`--ring` değişkenleri kök (amber) varsayılanında
+   * kalır ve oyunun birincil butonu KEHRİBAR çıkar. Bölüm rengini burada,
+   * arenanın kendi kapsamında yeniden bağlıyoruz — böylece `Button`,
+   * `Dialog` gibi paylaşılan bileşenler oyunun kimliğini alır.
+   */
+  --primary: var(--oyun-accent-solid);
+  --primary-foreground: #fafafa;
+  --ring: var(--oyun-accent);
+  --section-accent: var(--oyun-accent);
+  --section-accent-2: var(--oyun-correct);
+
+  position: relative;
+  display: flex;
+  min-height: 100dvh;
+  flex-direction: column;
+  isolation: isolate;
+  background:
+    radial-gradient(120% 70% at 50% -10%, color-mix(in srgb, var(--oyun-accent) 14%, transparent), transparent 62%),
+    radial-gradient(90% 60% at 50% 120%, color-mix(in srgb, var(--spectrum-blue) 8%, transparent), transparent 60%),
+    var(--app-canvas);
+  color: var(--foreground);
+}
+
+.dark .oyun-arena {
+  --oyun-correct-ink: var(--oyun-correct);
+  --oyun-wrong-ink: var(--oyun-wrong);
+  --oyun-accent-solid: var(--oyun-accent);
+  --primary: var(--oyun-accent-solid);
+  --primary-foreground: #070a0f;
+}
+
+/* Zeminde çok hafif bir "koşu şeridi" ritmi — dekoratif blob değil, yatay
+   bir ilerleme hissi kurar. */
+.oyun-arena::before {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  content: "";
+  pointer-events: none;
+  background-image: repeating-linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--foreground) 4%, transparent) 0 1px,
+    transparent 1px 92px
+  );
+  mask-image: radial-gradient(120% 80% at 50% 0%, #000 10%, transparent 72%);
+  opacity: 0.5;
+}
+
+.oyun-shell {
+  width: 100%;
+  max-width: 62rem;
+  margin-inline: auto;
+  padding-inline: clamp(1rem, 4vw, 2.5rem);
+}
+
+/* ── HUD ─────────────────────────────────────────────────────────────── */
+
+.oyun-hud {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding-block: clamp(0.85rem, 2vw, 1.25rem);
+}
+
+.oyun-hud-side {
+  display: flex;
+  min-width: 0;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+/* İz — 10 segment. İlerleme çubuğu değil, turun karnesi. */
+.oyun-track {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  gap: 4px;
+}
+
+/*
+ * Mobil iz — dar HUD'da satırın altına taşınan tam genişlikli kopya.
+ *
+ * DİKKAT: Görünürlük Tailwind'in `sm:hidden` yardımcısıyla YAPILAMAZ.
+ * Bu dosya katmansız (unlayered) CSS'tir; Tailwind v4 yardımcıları
+ * `@layer utilities` içindedir ve katmansız kurallar katmanlı kuralları
+ * YENER. Yani `.oyun-track { display: flex }` `sm:hidden`i ezer ve iz
+ * masaüstünde de görünür (gerçek bir QA bulgusu: 1440px'te iki iz
+ * üst üste render oluyordu). Bu yüzden kırılım burada, aynı katmanda.
+ */
+.oyun-track-mobile {
+  display: none;
+}
+
+@media (max-width: 639px) {
+  .oyun-track-mobile {
+    display: flex;
+  }
+}
+
+.oyun-track-segment {
+  position: relative;
+  height: 6px;
+  flex: 1 1 0;
+  overflow: hidden;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--foreground) 12%, transparent);
+  transition: background-color 220ms var(--ease-premium);
+}
+
+.oyun-track-segment[data-state="correct"] {
+  background: var(--oyun-correct);
+  animation: oyun-stamp 320ms var(--ease-premium) both;
+}
+
+.oyun-track-segment[data-state="wrong"] {
+  background: var(--oyun-wrong);
+  animation: oyun-stamp 320ms var(--ease-premium) both;
+}
+
+.oyun-track-segment[data-state="active"] {
+  background: color-mix(in srgb, var(--oyun-accent) 55%, transparent);
+}
+
+.oyun-track-segment[data-state="active"]::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+  background: var(--oyun-accent);
+  transform-origin: left;
+  animation: oyun-breathe 1.6s ease-in-out infinite;
+}
+
+/* Sayısal HUD — tabular rakamlar, sayarken genişlik zıplamaz. */
+.oyun-stat {
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.oyun-score {
+  font-size: clamp(1.25rem, 3.2vw, 1.6rem);
+  font-weight: 660;
+  letter-spacing: -0.02em;
+}
+
+.oyun-combo {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--oyun-accent) 35%, transparent);
+  background: color-mix(in srgb, var(--oyun-accent) 12%, transparent);
+  padding: 0.3rem 0.6rem;
+  font-size: 0.85rem;
+  font-weight: 640;
+  color: color-mix(in srgb, var(--oyun-accent) 72%, var(--foreground));
+  font-variant-numeric: tabular-nums;
+}
+
+.oyun-combo[data-hot="true"] {
+  border-color: color-mix(in srgb, var(--oyun-accent) 70%, transparent);
+  background: color-mix(in srgb, var(--oyun-accent) 24%, transparent);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--oyun-accent) 10%, transparent);
+}
+
+.oyun-combo[data-pop="true"] {
+  animation: oyun-pop 380ms var(--ease-premium);
+}
+
+/* ── Süre ────────────────────────────────────────────────────────────── */
+
+.oyun-timer {
+  height: 2px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--foreground) 8%, transparent);
+}
+
+.oyun-timer-fill {
+  height: 100%;
+  background: color-mix(in srgb, var(--oyun-accent) 60%, var(--foreground) 10%);
+  transform-origin: left center;
+  animation: oyun-drain linear both;
+  animation-duration: var(--oyun-duration, 20s);
+}
+
+.oyun-timer-fill[data-paused="true"] {
+  animation-play-state: paused;
+}
+
+.oyun-timer-fill[data-urgent="true"] {
+  background: var(--oyun-wrong);
+}
+
+/* ── Sahne ───────────────────────────────────────────────────────────── */
+
+.oyun-stage {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  justify-content: center;
+  gap: clamp(1.25rem, 3vw, 2rem);
+  padding-block: clamp(1.5rem, 4vw, 3rem);
+}
+
+.oyun-eyebrow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--app-ink-soft);
+}
+
+.oyun-prompt {
+  max-width: 34ch;
+  font-size: clamp(1.45rem, 1rem + 2.1vw, 2.35rem);
+  font-weight: 620;
+  line-height: 1.2;
+  letter-spacing: -0.018em;
+  text-wrap: balance;
+}
+
+.oyun-question[data-enter="true"] .oyun-eyebrow,
+.oyun-question[data-enter="true"] .oyun-prompt {
+  animation: oyun-rise 340ms var(--ease-premium) both;
+}
+
+.oyun-question[data-enter="true"] .oyun-prompt {
+  animation-delay: 40ms;
+}
+
+/* ── Şıklar ──────────────────────────────────────────────────────────── */
+
+.oyun-options {
+  display: grid;
+  gap: 0.6rem;
+}
+
+/* Kısa cevaplarda (yıl/sayı) iki sütun: hem daha oyunsu hem daha hızlı
+   taranır. Uzun metinlerde tek sütun kalır, satır uzunluğu korunur. */
+.oyun-options[data-layout="compact"] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.oyun-option {
+  display: flex;
+  width: 100%;
+  min-height: 3.5rem;
+  align-items: center;
+  gap: 0.85rem;
+  border: 1px solid var(--oyun-line);
+  border-radius: 0.85rem;
+  background: color-mix(in srgb, var(--oyun-surface) 82%, transparent);
+  padding: 0.75rem 1rem;
+  text-align: left;
+  font-size: 0.975rem;
+  line-height: 1.4;
+  color: var(--foreground);
+  transition:
+    transform 160ms var(--ease-premium),
+    border-color 160ms var(--ease-premium),
+    background-color 160ms var(--ease-premium);
+  animation: oyun-rise 300ms var(--ease-premium) both;
+  animation-delay: calc(80ms + var(--oyun-index, 0) * 45ms);
+}
+
+.oyun-option:not(:disabled):hover {
+  border-color: color-mix(in srgb, var(--oyun-accent) 55%, transparent);
+  background: color-mix(in srgb, var(--oyun-accent) 7%, var(--oyun-surface));
+  transform: translateY(-1px);
+}
+
+.oyun-option:focus-visible {
+  outline: 2px solid var(--oyun-accent);
+  outline-offset: 2px;
+}
+
+.oyun-option:disabled {
+  cursor: default;
+}
+
+/*
+ * Tuş kapağı. `inline-grid` (grid DEĞİL): satır içi bir ipucu metninin
+ * ortasında da kullanılabilmesi gerekiyor. Şık satırlarında bu bir flex
+ * çocuğu olduğundan tarayıcı zaten `grid`e bloklaştırır — iki kullanım da
+ * doğru davranır.
+ */
+.oyun-key {
+  display: inline-grid;
+  height: 1.75rem;
+  min-width: 1.75rem;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid var(--oyun-line);
+  border-bottom-width: 2px;
+  border-radius: 0.45rem;
+  background: color-mix(in srgb, var(--foreground) 4%, transparent);
+  font-size: 0.75rem;
+  font-weight: 660;
+  color: var(--app-ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Satır içi ipucu varyantı — cümle akışını bozmayacak kadar küçük. */
+.oyun-key-inline {
+  height: 1.25rem;
+  min-width: 1.25rem;
+  padding-inline: 0.3rem;
+  border-radius: 0.3rem;
+  font-size: 0.7rem;
+  vertical-align: middle;
+}
+
+.oyun-option-text {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+/* Durum işaretçisi: renk TEK BAŞINA anlam taşımaz — ikon + metin eşlik eder. */
+.oyun-option-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  flex: 0 0 auto;
+  font-size: 0.75rem;
+  font-weight: 640;
+  white-space: nowrap;
+}
+
+.oyun-option[data-result="correct"] {
+  border-color: var(--oyun-correct);
+  background: color-mix(in srgb, var(--oyun-correct) 14%, var(--oyun-surface));
+  animation: oyun-pop 380ms var(--ease-premium);
+}
+
+.oyun-option[data-result="correct"] .oyun-key {
+  border-color: color-mix(in srgb, var(--oyun-correct) 60%, transparent);
+  color: var(--oyun-correct);
+}
+
+.oyun-option[data-result="wrong"] {
+  border-color: var(--oyun-wrong);
+  background: color-mix(in srgb, var(--oyun-wrong) 12%, var(--oyun-surface));
+  animation: oyun-shake 320ms ease-in-out;
+}
+
+.oyun-option[data-result="wrong"] .oyun-key {
+  border-color: color-mix(in srgb, var(--oyun-wrong) 60%, transparent);
+  color: var(--oyun-wrong);
+}
+
+.oyun-option[data-result="muted"] {
+  opacity: 0.42;
+}
+
+/* ── Geri bildirim ───────────────────────────────────────────────────── */
+
+.oyun-feedback {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.75rem 1.25rem;
+  border-top: 1px solid var(--oyun-line);
+  padding-block: clamp(0.9rem, 2vw, 1.15rem);
+  animation: oyun-rise 260ms var(--ease-premium) both;
+}
+
+.oyun-feedback-body {
+  min-width: 0;
+  flex: 1 1 22rem;
+}
+
+.oyun-feedback-label {
+  font-size: 0.7rem;
+  font-weight: 680;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--app-ink-soft);
+}
+
+.oyun-feedback-text {
+  margin-top: 0.3rem;
+  max-width: 68ch;
+  font-size: 0.9rem;
+  line-height: 1.55;
+  color: color-mix(in srgb, var(--foreground) 82%, transparent);
+}
+
+/* ── Sonuç ekranı ────────────────────────────────────────────────────── */
+
+.oyun-result-score {
+  font-size: clamp(3.25rem, 12vw, 5.5rem);
+  font-weight: 680;
+  line-height: 0.95;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+  color: color-mix(in srgb, var(--oyun-accent) 62%, var(--foreground));
+}
+
+.oyun-result-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border-top: 1px solid var(--oyun-line);
+}
+
+@media (min-width: 640px) {
+  .oyun-result-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.oyun-result-cell {
+  border-bottom: 1px solid var(--oyun-line);
+  padding: 0.9rem 0.25rem;
+}
+
+@media (min-width: 640px) {
+  .oyun-result-cell + .oyun-result-cell {
+    border-left: 1px solid var(--oyun-line);
+    padding-left: 1rem;
+  }
+}
+
+.oyun-result-value {
+  font-size: 1.5rem;
+  font-weight: 640;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.oyun-review-row {
+  display: grid;
+  gap: 0.35rem;
+  border-bottom: 1px solid var(--app-soft-line);
+  padding-block: 0.85rem;
+}
+
+.oyun-confetti {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  pointer-events: none;
+}
+
+/* ── Oyun Merkezi (hub) ──────────────────────────────────────────────── */
+
+.oyun-hero {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--spectrum-play) 26%, var(--app-line));
+  border-radius: 1.25rem;
+  background:
+    radial-gradient(110% 130% at 88% 0%, color-mix(in srgb, var(--spectrum-play) 20%, transparent), transparent 58%),
+    color-mix(in srgb, var(--app-surface) 92%, var(--spectrum-play) 8%);
+  padding: clamp(1.5rem, 4vw, 2.75rem);
+}
+
+.oyun-hero-track {
+  display: flex;
+  gap: 5px;
+}
+
+.oyun-hero-track span {
+  height: 7px;
+  flex: 1 1 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--spectrum-play) 24%, transparent);
+  animation: oyun-hero-fill 2.8s var(--ease-premium) infinite;
+  animation-delay: calc(var(--oyun-index, 0) * 120ms);
+}
+
+.oyun-mode-soon {
+  border: 1px dashed var(--app-line);
+  border-radius: 0.9rem;
+  background: color-mix(in srgb, var(--app-surface) 55%, transparent);
+  padding: 1rem;
+  opacity: 0.72;
+}
+
+/* ── Animasyonlar ────────────────────────────────────────────────────── */
+
+@keyframes oyun-rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes oyun-pop {
+  0% {
+    transform: scale(1);
+  }
+  45% {
+    transform: scale(1.035);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes oyun-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  22% {
+    transform: translateX(-4px);
+  }
+  55% {
+    transform: translateX(4px);
+  }
+  80% {
+    transform: translateX(-2px);
+  }
+}
+
+@keyframes oyun-stamp {
+  from {
+    transform: scaleY(0.3);
+    opacity: 0.4;
+  }
+  to {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+@keyframes oyun-breathe {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes oyun-drain {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+@keyframes oyun-hero-fill {
+  0%,
+  100% {
+    background: color-mix(in srgb, var(--spectrum-play) 24%, transparent);
+  }
+  40% {
+    background: color-mix(in srgb, var(--spectrum-play) 85%, transparent);
+  }
+}
+
+/*
+ * Azaltılmış hareket. Globals'taki genel kural (`*` üzerinde `!important`)
+ * tüm animasyonları 0.01ms'ye indirir — bu, DEKORATİF hareket için doğrudur
+ * ama SÜRE ÇUBUĞU bir bilgidir: sıfırlanırsa oyuncu kalan süreyi göremez.
+ * Bu yüzden yalnızca o tek animasyon geri açılır; nefes/parıltı gibi süsler
+ * kapalı kalır ve konfeti JS tarafında hiç çalıştırılmaz.
+ */
+@media (prefers-reduced-motion: reduce) {
+  .oyun-timer-fill {
+    animation-duration: var(--oyun-duration, 20s) !important;
+  }
+
+  .oyun-track-segment[data-state="active"]::after {
+    animation: none !important;
+    opacity: 1;
+  }
+}

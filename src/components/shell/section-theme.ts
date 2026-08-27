@@ -9,9 +9,11 @@ export type SectionTheme =
   | "notes"
   | "analysis"
   | "social"
+  | "play"
   | "settings";
 
 const SECTION_ROUTES: readonly [prefix: string, theme: SectionTheme][] = [
+  ["/oyun", "play"],
   ["/koc", "koc"],
   ["/sosyal", "social"],
   ["/analiz", "analysis"],
@@ -35,6 +37,7 @@ export const SECTION_LABELS: Record<SectionTheme, string> = {
   notes: "Çalışma notları",
   analysis: "İçgörü",
   social: "Sosyal",
+  play: "Oyun",
   settings: "Ayarlar",
 };
 

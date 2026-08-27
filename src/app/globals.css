@@ -346,6 +346,7 @@
 .app-frame[data-section="exams"] { --section-accent: var(--spectrum-blue); --section-accent-2: var(--spectrum-coral); }
 .app-frame[data-section="notes"] { --section-accent: var(--spectrum-emerald); --section-accent-2: var(--spectrum-amber); }
 .app-frame[data-section="analysis"] { --section-accent: var(--spectrum-indigo); --section-accent-2: var(--spectrum-cyan); }
+.app-frame[data-section="play"] { --section-accent: var(--spectrum-play); --section-accent-2: var(--spectrum-emerald); }
 .app-frame[data-section="settings"] { --section-accent: #9aa6b6; --section-accent-2: var(--spectrum-indigo); }
 
 .app-frame[data-shell-mode="content"] .app-main {

@@ -13,6 +13,8 @@ describe("getSectionTheme", () => {
     ["/analiz/istatistik", "analysis"],
     ["/sosyal", "social"],
     ["/sosyal/gonderi/123", "social"],
+    ["/oyun", "play"],
+    ["/oyun/hizli-tur", "play"],
     ["/ayarlar", "settings"],
   ] as const)("maps %s to %s", (pathname, expected) => {
     expect(getSectionTheme(pathname)).toBe(expected);
