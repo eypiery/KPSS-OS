@@ -2,6 +2,7 @@
  * @fileoverview Application factory for Social API server.
  */
 
+import type postgres from "postgres";
 import { type TokenVerifier } from "@kpss/contracts";
 import {
   HttpServer,
@@ -15,12 +16,15 @@ import { type SocialApiConfig, loadConfig } from "./config.js";
 import { registerRoutes } from "./routes/index.js";
 import { StandaloneSocialService } from "./domain/social-service.js";
 import { createInMemorySocialRepositories } from "./adapters/in-memory-social-repository.js";
+import { createPostgresSocialRepositories } from "./adapters/postgres-social-repository.js";
+import { createSocialDbClient, checkSocialDbHealth } from "./db/client.js";
 import type { SocialRepositories } from "./domain/ports.js";
 
 export interface SocialAppOptions {
   config?: Partial<SocialApiConfig>;
   verifier?: TokenVerifier;
   logger?: StructuredLogger;
+  dbClient?: postgres.Sql;
   repositories?: SocialRepositories;
   socialService?: StandaloneSocialService;
 }
@@ -32,6 +36,7 @@ export interface SocialAppInstance {
   healthManager: HealthCheckManager;
   verifier: TokenVerifier;
   logger: StructuredLogger;
+  dbClient?: postgres.Sql;
   repositories: SocialRepositories;
   socialService: StandaloneSocialService;
   close: () => Promise<void>;
@@ -41,6 +46,7 @@ export function createSocialApp(options?: SocialAppOptions | Partial<SocialApiCo
   let customConfig: Partial<SocialApiConfig> | undefined;
   let customVerifier: TokenVerifier | undefined;
   let customLogger: StructuredLogger | undefined;
+  let customDbClient: postgres.Sql | undefined;
   let customRepos: SocialRepositories | undefined;
   let customService: StandaloneSocialService | undefined;
 
@@ -49,6 +55,7 @@ export function createSocialApp(options?: SocialAppOptions | Partial<SocialApiCo
       "config" in options ||
       "verifier" in options ||
       "logger" in options ||
+      "dbClient" in options ||
       "repositories" in options ||
       "socialService" in options
     ) {
@@ -56,6 +63,7 @@ export function createSocialApp(options?: SocialAppOptions | Partial<SocialApiCo
       customConfig = opts.config;
       customVerifier = opts.verifier;
       customLogger = opts.logger;
+      customDbClient = opts.dbClient;
       customRepos = opts.repositories;
       customService = opts.socialService;
     } else {
@@ -80,16 +88,44 @@ export function createSocialApp(options?: SocialAppOptions | Partial<SocialApiCo
       supabaseAnonKey: config.supabaseAnonKey,
     });
 
-  const repositories = customRepos ?? createInMemorySocialRepositories();
+  let dbClient: postgres.Sql | undefined = customDbClient;
+  let ownDbClient = false;
+
+  if (!dbClient && config.databaseUrl) {
+    dbClient = createSocialDbClient(config.databaseUrl);
+    ownDbClient = true;
+  }
+
+  let repositories: SocialRepositories;
+  if (customRepos) {
+    repositories = customRepos;
+  } else if (dbClient) {
+    repositories = createPostgresSocialRepositories(dbClient);
+  } else {
+    // In-memory fallback for test/dev when no DB configured
+    repositories = createInMemorySocialRepositories();
+  }
+
   const socialService = customService ?? new StandaloneSocialService(repositories);
 
   // Register internal readiness check for Social persistence
-  healthManager.registerCheck("persistence", async () => {
-    return {
-      ok: true,
-      message: "Social persistence adapter is ready",
-    };
-  });
+  if (dbClient) {
+    const activeDb = dbClient;
+    healthManager.registerCheck("persistence", async () => {
+      const health = await checkSocialDbHealth(activeDb);
+      return {
+        ok: health.ok,
+        message: health.ok ? "Social PostgreSQL persistence is healthy" : (health.error ?? "Social DB unreachable"),
+      };
+    });
+  } else {
+    healthManager.registerCheck("persistence", async () => {
+      return {
+        ok: true,
+        message: "Social in-memory test persistence is ready",
+      };
+    });
+  }
 
   // Attach optional auth middleware: parses Authorization Bearer header if present
   server.use(createAuthMiddleware(verifier, { optional: true }));
@@ -98,6 +134,9 @@ export function createSocialApp(options?: SocialAppOptions | Partial<SocialApiCo
 
   const close = async (): Promise<void> => {
     await server.close();
+    if (ownDbClient && dbClient) {
+      await dbClient.end({ timeout: 1 });
+    }
   };
 
   return {
@@ -107,6 +146,7 @@ export function createSocialApp(options?: SocialAppOptions | Partial<SocialApiCo
     healthManager,
     verifier,
     logger,
+    dbClient,
     repositories,
     socialService,
     close,

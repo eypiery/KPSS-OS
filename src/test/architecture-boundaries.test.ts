@@ -122,6 +122,22 @@ describe("Architecture Boundaries & Anti-Corruption Layer Guards", () => {
     }
   });
 
+  it("Social API service MUST NOT read or fallback to Core DATABASE_URL (only SOCIAL_DATABASE_URL / TEST_SOCIAL_DATABASE_URL)", () => {
+    const socialApiSrc = path.join(rootDir, "services/social-api/src");
+    const socialFiles = getAllTsFiles(socialApiSrc);
+
+    const illegalEnvPattern = /process\.env\.DATABASE_URL(?!_)/;
+
+    for (const filePath of socialFiles) {
+      const content = fs.readFileSync(filePath, "utf-8");
+      const matches = content.match(illegalEnvPattern);
+      expect(
+        matches,
+        `File ${path.relative(rootDir, filePath)} illegally references process.env.DATABASE_URL`
+      ).toBeNull();
+    }
+  });
+
   it("Shared Contracts package MUST NOT import service implementations or app source", () => {
     const contractsSrc = path.join(rootDir, "packages/contracts/src");
     const contractFiles = getAllTsFiles(contractsSrc);

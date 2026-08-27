@@ -17,6 +17,7 @@
     "social:dev": "tsx watch services/social-api/src/index.ts",
     "social:build": "tsc -p services/social-api/tsconfig.json",
     "social:start": "node services/social-api/dist/index.js",
+    "social:db:migrate": "tsx services/social-api/src/db/migrate.ts",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",

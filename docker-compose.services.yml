@@ -59,6 +59,24 @@ services:
       retries: 3
     restart: unless-stopped
 
+  social-db:
+    image: postgres:16-alpine
+    container_name: kpss-social-db
+    environment:
+      POSTGRES_DB: kpss_social_db
+      POSTGRES_USER: kpss_social_user
+      POSTGRES_PASSWORD: kpss_social_password
+    ports:
+      - "5434:5432"
+    volumes:
+      - social-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kpss_social_user -d kpss_social_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
   social-api:
     build:
       context: .
@@ -70,6 +88,10 @@ services:
       - NODE_ENV=development
       - SOCIAL_API_PORT=3003
       - SOCIAL_API_ENV=development
+      - SOCIAL_DATABASE_URL=postgresql://kpss_social_user:kpss_social_password@social-db:5432/kpss_social_db
+    depends_on:
+      social-db:
+        condition: service_healthy
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://localhost:3003/health/live"]
       interval: 10s
@@ -79,3 +101,4 @@ services:
 
 volumes:
   game-db-data:
+  social-db-data:
