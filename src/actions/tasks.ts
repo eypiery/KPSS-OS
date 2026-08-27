@@ -1,18 +1,17 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { getAuthenticatedUser } from "@/lib/supabase/server";
-import { withRlsDb } from "@/db/rls-client";
-import { setTaskStatusCore, setTaskStatusSchema, type SetTaskStatusInput } from "@/application/tasks";
+import { getAuthenticatedUser, getAuthenticatedUserToken } from "@/lib/supabase/server";
+import { plannerServiceClient } from "@/lib/api-edge/planner-client";
+import { setTaskStatusSchema, type SetTaskStatusInput } from "@/application/task-schemas";
 import type { ActionResult } from "./study-sessions";
 import { toSafeError } from "@/application/safe-error";
 
 export type { SetTaskStatusInput };
 
 /**
- * P1-A: iş mantığı `@/application/tasks`'e taşındı (yeni çıkarılan
- * `setTaskStatusCore` — davranış birebir korunmuştur, bkz. application/tasks.ts
- * dosya başı notu). Bu dosya artık yalnızca adapter'dır.
+ * PLANNER-CUTOVER-A: task status transitions are routed through the Standalone
+ * Planner API (Planner DB authority). This file is a thin server-action adapter.
  */
 export async function setTaskStatus(input: SetTaskStatusInput): Promise<ActionResult<null>> {
   const parsed = setTaskStatusSchema.safeParse(input);
@@ -22,9 +21,15 @@ export async function setTaskStatus(input: SetTaskStatusInput): Promise<ActionRe
 
   try {
     const user = await getAuthenticatedUser();
-    if (!user) throw new Error("Oturum bulunamadı.");
+    const token = await getAuthenticatedUserToken();
+    if (!user || !token) throw new Error("Oturum bulunamadı.");
 
-    await withRlsDb(user.id, (tx) => setTaskStatusCore(tx, user.id, parsed.data));
+    const body =
+      parsed.data.status === "iptal"
+        ? { status: "iptal" as const, cancelNote: parsed.data.cancelNote }
+        : { status: parsed.data.status };
+
+    await plannerServiceClient.setTaskStatus(token, parsed.data.taskId, body);
 
     revalidatePath("/gunluk");
     revalidatePath("/program");

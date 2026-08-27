@@ -1,79 +1,107 @@
 /**
- * @fileoverview Typed edge/gateway client for Standalone Planner API.
- * Follows distributed service contract patterns with circuit breaking, timeout,
- * and trace correlation.
+ * @fileoverview Typed edge/gateway client for the Standalone Planner API.
  *
- * Browser must never know the physical Planner API URL.
- * This client runs server-side only (Edge/Node).
+ * This is the ONLY normal Next -> Planner transport. Server-side only; the
+ * browser never learns the physical Planner API URL. Read failures throw
+ * `PlannerServiceUnavailableError` (never a Core fallback, never mock data);
+ * a genuine 404 returns null.
  */
 
 import {
   HEADER_REQUEST_ID,
   type EnsureProgramProvisionedRequest,
   type EnsureProgramProvisionedResponse,
+  type PlannerAppendTaskRequest,
+  type PlannerDayMetricsInputDto,
+  type PlannerDayStateDto,
+  type PlannerDayStatesResponse,
   type PlannerMetaDto,
   type PlannerProgramDayDto,
+  type PlannerProgramExportDto,
+  type PlannerProgramImportResponse,
   type PlannerProgramOverviewDto,
+  type PlannerReconcileTasksResponse,
   type PlannerTaskDto,
   type PlannerTodayDto,
   type SetTaskStatusRequest,
 } from "@kpss/contracts";
 
+export class PlannerServiceUnavailableError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "PlannerServiceUnavailableError";
+  }
+}
+
 export interface PlannerServiceClientOptions {
   baseUrl?: string;
   timeoutMs?: number;
+  /** Server-only shared secret for internal (system/cron) Planner routes. */
+  serviceSecret?: string;
+}
+
+interface CallOptions {
+  method?: "GET" | "POST";
+  body?: unknown;
+  /** User JWT — forwarded as Bearer. */
+  authToken?: string;
+  /** Use the internal service secret + explicit userId (system flows only). */
+  system?: boolean;
 }
 
 export class PlannerServiceClient {
   private readonly baseUrl: string;
   private readonly timeoutMs: number;
+  private readonly serviceSecret?: string;
 
   constructor(options?: PlannerServiceClientOptions) {
-    this.baseUrl =
-      options?.baseUrl ||
-      process.env.PLANNER_API_BASE_URL ||
-      process.env.NEXT_PUBLIC_PLANNER_API_URL ||
-      "http://127.0.0.1:3009";
-    this.timeoutMs = options?.timeoutMs || 5000;
+    this.baseUrl = (options?.baseUrl ?? process.env.PLANNER_API_BASE_URL ?? "http://127.0.0.1:3009").replace(
+      /\/$/,
+      "",
+    );
+    this.timeoutMs = options?.timeoutMs ?? 5000;
+    this.serviceSecret = options?.serviceSecret ?? process.env.PLANNER_SERVICE_SECRET;
   }
 
-  private async fetchWithTimeout<T>(
-    path: string,
-    init: RequestInit = {},
-    authToken?: string,
-  ): Promise<T | null> {
+  private async call<T>(path: string, opts: CallOptions = {}): Promise<T> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.timeoutMs);
 
     const headers: Record<string, string> = {
       "Content-Type": "application/json",
-      [HEADER_REQUEST_ID]: `req_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
-      ...((init.headers as Record<string, string>) || {}),
+      [HEADER_REQUEST_ID]: `next-planner-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
     };
-
-    if (authToken) {
-      headers.Authorization = `Bearer ${authToken}`;
+    if (opts.system) {
+      if (!this.serviceSecret) {
+        throw new Error("PlannerServiceClient: system call requires PLANNER_SERVICE_SECRET.");
+      }
+      headers["x-service-auth"] = this.serviceSecret;
+    } else if (opts.authToken) {
+      headers.Authorization = `Bearer ${opts.authToken}`;
     }
 
     try {
       const res = await fetch(`${this.baseUrl}${path}`, {
-        ...init,
+        method: opts.method ?? "GET",
         headers,
+        body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
         signal: controller.signal,
+        cache: "no-store",
       });
 
-      if (res.status === 404) {
-        return null;
-      }
-
       if (!res.ok) {
-        throw new Error(`Planner API request failed [${res.status}]: ${await res.text()}`);
+        const text = await res.text().catch(() => "");
+        if (res.status >= 500 || res.status === 502 || res.status === 503 || res.status === 504) {
+          throw new PlannerServiceUnavailableError(`Planner API ${res.status} for ${path}: ${text}`);
+        }
+        throw new Error(`Planner API ${res.status} for ${path}: ${text}`);
       }
 
       return (await res.json()) as T;
-    } catch (err: unknown) {
-      if (err instanceof Error && err.name === "AbortError") {
-        throw new Error(`Planner API request timed out after ${this.timeoutMs}ms: ${path}`);
+    } catch (err) {
+      if (err instanceof PlannerServiceUnavailableError) throw err;
+      if (err instanceof Error && (err.name === "AbortError" || err.name === "TypeError")) {
+        throw new PlannerServiceUnavailableError(`Planner API unreachable for ${path}: ${err.message}`);
       }
       throw err;
     } finally {
@@ -81,95 +109,151 @@ export class PlannerServiceClient {
     }
   }
 
-  // ==========================================
-  // HEALTH & META
-  // ==========================================
-
-  public async getMeta(): Promise<PlannerMetaDto | null> {
+  async getMeta(): Promise<PlannerMetaDto | null> {
     try {
-      return await this.fetchWithTimeout<PlannerMetaDto>("/meta");
+      return await this.call<PlannerMetaDto>("/meta");
     } catch {
       return null;
     }
   }
 
-  // ==========================================
-  // PROGRAM & DAYS
-  // ==========================================
+  // ---- user reads ----
 
-  public async getProgramOverview(authToken: string): Promise<PlannerProgramOverviewDto | null> {
+  getProgramOverview(authToken: string): Promise<PlannerProgramOverviewDto> {
+    return this.call<PlannerProgramOverviewDto>("/v1/planner/program", { authToken });
+  }
+
+  async getProgramDay(authToken: string, dayNumber: number): Promise<PlannerProgramDayDto | null> {
     try {
-      return await this.fetchWithTimeout<PlannerProgramOverviewDto>("/v1/planner/program", {}, authToken);
-    } catch {
-      return null;
+      return await this.call<PlannerProgramDayDto>(`/v1/planner/program/${dayNumber}`, { authToken });
+    } catch (err) {
+      if (err instanceof Error && /Planner API 404/.test(err.message)) return null;
+      throw err;
     }
   }
 
-  public async getProgramDay(authToken: string, dayNumber: number): Promise<PlannerProgramDayDto | null> {
-    try {
-      return await this.fetchWithTimeout<PlannerProgramDayDto>(
-        `/v1/planner/program/${dayNumber}`,
-        {},
-        authToken,
-      );
-    } catch {
-      return null;
-    }
+  getToday(authToken: string): Promise<PlannerTodayDto> {
+    return this.call<PlannerTodayDto>("/v1/planner/today", { authToken });
   }
 
-  public async getToday(authToken: string): Promise<PlannerTodayDto | null> {
-    try {
-      return await this.fetchWithTimeout<PlannerTodayDto>("/v1/planner/today", {}, authToken);
-    } catch {
-      return null;
-    }
+  exportProgram(authToken: string): Promise<PlannerProgramExportDto> {
+    return this.call<PlannerProgramExportDto>("/v1/planner/program/export", { authToken });
   }
 
-  // ==========================================
-  // MUTATIONS
-  // ==========================================
+  // ---- user mutations ----
 
-  public async setTaskStatus(
+  setTaskStatus(
     authToken: string,
     taskId: string,
     input: SetTaskStatusRequest,
-  ): Promise<PlannerTaskDto | null> {
-    try {
-      return await this.fetchWithTimeout<PlannerTaskDto>(
-        `/v1/planner/tasks/${encodeURIComponent(taskId)}/status`,
-        { method: "POST", body: JSON.stringify(input) },
-        authToken,
-      );
-    } catch {
-      return null;
-    }
+  ): Promise<PlannerTaskDto> {
+    return this.call<PlannerTaskDto>(`/v1/planner/tasks/${encodeURIComponent(taskId)}/status`, {
+      method: "POST",
+      authToken,
+      body: input,
+    });
   }
 
-  public async declareRestDay(authToken: string, programDayId: string): Promise<{ ok: boolean } | null> {
-    try {
-      return await this.fetchWithTimeout<{ ok: boolean }>(
-        `/v1/planner/program-days/${encodeURIComponent(programDayId)}/rest`,
-        { method: "POST", body: JSON.stringify({}) },
-        authToken,
-      );
-    } catch {
-      return null;
-    }
+  declareRestDay(authToken: string, programDayId: string): Promise<{ ok: boolean }> {
+    return this.call<{ ok: boolean }>(
+      `/v1/planner/program-days/${encodeURIComponent(programDayId)}/rest`,
+      { method: "POST", authToken, body: {} },
+    );
   }
 
-  public async ensureProgramProvisioned(
+  ensureProgramProvisioned(
     authToken: string,
     input?: EnsureProgramProvisionedRequest,
-  ): Promise<EnsureProgramProvisionedResponse | null> {
-    try {
-      return await this.fetchWithTimeout<EnsureProgramProvisionedResponse>(
-        "/v1/planner/provisioning/ensure",
-        { method: "POST", body: JSON.stringify(input ?? {}) },
-        authToken,
-      );
-    } catch {
-      return null;
-    }
+  ): Promise<EnsureProgramProvisionedResponse> {
+    return this.call<EnsureProgramProvisionedResponse>("/v1/planner/provisioning/ensure", {
+      method: "POST",
+      authToken,
+      body: input ?? {},
+    });
+  }
+
+  appendTask(authToken: string, input: PlannerAppendTaskRequest): Promise<PlannerTaskDto> {
+    return this.call<PlannerTaskDto>("/v1/planner/tasks/append", {
+      method: "POST",
+      authToken,
+      body: input,
+    });
+  }
+
+  importProgram(authToken: string, days: PlannerProgramDayDto[]): Promise<PlannerProgramImportResponse> {
+    return this.call<PlannerProgramImportResponse>("/v1/planner/program/import", {
+      method: "POST",
+      authToken,
+      body: { days },
+    });
+  }
+
+  reconcileTasks(authToken: string, taskIds: string[]): Promise<PlannerReconcileTasksResponse> {
+    return this.call<PlannerReconcileTasksResponse>("/v1/planner/tasks/reconcile", {
+      method: "POST",
+      authToken,
+      body: { taskIds },
+    });
+  }
+
+  getDayMetricsInput(authToken: string, date: string): Promise<PlannerDayMetricsInputDto> {
+    return this.call<PlannerDayMetricsInputDto>(`/v1/planner/days/${date}/metrics-input`, { authToken });
+  }
+
+  async getDayStates(authToken: string, through: string): Promise<PlannerDayStateDto[]> {
+    const res = await this.call<PlannerDayStatesResponse>(
+      `/v1/planner/program/day-states?through=${through}`,
+      { authToken },
+    );
+    return res.states;
+  }
+
+  // ---- internal (system / cron) — x-service-auth + explicit userId ----
+
+  systemReconcileTasks(userId: string, taskIds: string[]): Promise<PlannerReconcileTasksResponse> {
+    return this.call<PlannerReconcileTasksResponse>("/v1/planner/tasks/reconcile", {
+      method: "POST",
+      system: true,
+      body: { userId, taskIds },
+    });
+  }
+
+  systemGetDayMetricsInput(userId: string, date: string): Promise<PlannerDayMetricsInputDto> {
+    return this.call<PlannerDayMetricsInputDto>(
+      `/v1/planner/days/${date}/metrics-input?userId=${userId}`,
+      { system: true },
+    );
+  }
+
+  async systemGetDayStates(userId: string, through: string): Promise<PlannerDayStateDto[]> {
+    const res = await this.call<PlannerDayStatesResponse>(
+      `/v1/planner/program/day-states?through=${through}&userId=${userId}`,
+      { system: true },
+    );
+    return res.states;
+  }
+
+  systemCarryover(userId: string, closingDate: string): Promise<{ carriedCount: number }> {
+    return this.call<{ carriedCount: number }>(
+      `/v1/internal/planner/closing/${closingDate}/carryover`,
+      { method: "POST", system: true, body: { userId } },
+    );
+  }
+
+  systemSeal(userId: string, closingDate: string): Promise<{ sealed: boolean }> {
+    return this.call<{ sealed: boolean }>(`/v1/internal/planner/closing/${closingDate}/seal`, {
+      method: "POST",
+      system: true,
+      body: { userId },
+    });
+  }
+
+  systemAppendTask(userId: string, input: PlannerAppendTaskRequest): Promise<PlannerTaskDto> {
+    return this.call<PlannerTaskDto>("/v1/planner/tasks/append", {
+      method: "POST",
+      system: true,
+      body: { userId, ...input },
+    });
   }
 }
 

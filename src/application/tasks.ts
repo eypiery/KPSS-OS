@@ -1,27 +1,17 @@
 import { and, eq } from "drizzle-orm";
-import { z } from "zod";
 import type { RlsTx } from "@/db/rls-client";
 import { tasks } from "@/db/schema";
-import { MAX_NOTE_LENGTH } from "./input-limits";
+import { setTaskStatusSchema, type SetTaskStatusInput } from "./task-schemas";
 
 /**
- * Bölüm 6.6 — Görev durum makinesi (S1 kapsamı): `bekliyor → tamamlandi`,
- * `→ iptal` (gerekçe notu zorunlu). `devredildi` yalnızca nightly cron'un
- * ürettiği bir geçiştir (S2) — kullanıcı eylemiyle burada YOKTUR.
- * `completed_at`, `trg_task_completed_at` (S1 migration) tarafından yazılır/
- * null'lanır; bu use-case onu elle set etmez.
+ * @deprecated LEGACY (PLANNER-CUTOVER-A) — the normal runtime path routes task
+ * status transitions through the Standalone Planner API (see `actions/tasks.ts`).
+ * This Core-DB implementation is retained only as rollback / data-migration debt
+ * and for the gated `tasks.integration.test.ts` coverage. It is NOT reachable
+ * from any normal runtime entry point.
  */
-export const setTaskStatusSchema = z.discriminatedUnion("status", [
-  z.object({ taskId: z.string().uuid("Geçersiz görev kimliği."), status: z.literal("tamamlandi") }),
-  z.object({ taskId: z.string().uuid("Geçersiz görev kimliği."), status: z.literal("bekliyor") }),
-  z.object({
-    taskId: z.string().uuid("Geçersiz görev kimliği."),
-    status: z.literal("iptal"),
-    cancelNote: z.string().trim().min(1, "İptal gerekçesi zorunlu.").max(MAX_NOTE_LENGTH, `İptal gerekçesi en fazla ${MAX_NOTE_LENGTH} karakter olabilir.`),
-  }),
-]);
-
-export type SetTaskStatusInput = z.infer<typeof setTaskStatusSchema>;
+export { setTaskStatusSchema };
+export type { SetTaskStatusInput };
 
 /**
  * P1-A: Bu fonksiyon önceden `actions/tasks.ts`teki `setTaskStatus`

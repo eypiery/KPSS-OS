@@ -4,6 +4,11 @@ import { programDays, tasks } from "@/db/schema";
 import { shouldMoveForRestDay } from "@/domain/carryover";
 
 /**
+ * @deprecated LEGACY (PLANNER-CUTOVER-A) — the normal runtime path declares rest
+ * days through the Standalone Planner API (see `actions/program.ts`). This
+ * Core-DB implementation is retained only as rollback / data-migration debt and
+ * for gated integration coverage. It is NOT reachable from any normal runtime entry.
+ *
  * Bölüm 6.3/6.6, RT2-13/21 — Dinlenme günü ilanı use-case'i (Must): seçili
  * günün bekleyen görevleri, devir tavanına (carry_count ≤ 2) ÇARPMADAN
  * ertesi güne toplu taşınır; gün `is_rest_day=true` olur (nötr gün —

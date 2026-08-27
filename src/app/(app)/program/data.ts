@@ -1,7 +1,8 @@
 import "server-only";
-import { sql } from "drizzle-orm";
-import { getAuthenticatedUser } from "@/lib/supabase/server";
-import { withRlsDb } from "@/db/rls-client";
+import { getSubjectByKey, getTopic } from "@kpss/curriculum";
+import type { PlannerProgramDayDto, PlannerTaskDto } from "@kpss/contracts";
+import { getAuthenticatedUser, getAuthenticatedUserToken } from "@/lib/supabase/server";
+import { plannerServiceClient } from "@/lib/api-edge/planner-client";
 
 export type ProgramDayOverview = {
   id: string;
@@ -16,40 +17,30 @@ export type ProgramDayOverview = {
   tasksCompleted: number;
 };
 
-async function getOwnerUserId(): Promise<string | null> {
+async function getToken(): Promise<string | null> {
   const user = await getAuthenticatedUser();
-  return user?.id ?? null;
+  if (!user) return null;
+  return (await getAuthenticatedUserToken()) ?? null;
 }
 
-/** Bölüm 6.3 — 82 günlük takvim/liste görünümü için tek sorguda özet. */
+/** Bölüm 6.3 — 82 günlük takvim/liste görünümü için özet (Planner API). */
 export async function getProgramOverview(): Promise<ProgramDayOverview[]> {
-  const userId = await getOwnerUserId();
-  if (!userId) return [];
+  const token = await getToken();
+  if (!token) return [];
 
-  try {
-    return await withRlsDb(userId, async (tx) => {
-      return tx.execute<ProgramDayOverview>(sql`
-        select
-          p.id as "id",
-          p.day_number as "dayNumber",
-          p.date::text as "date",
-          p.phase::text as "phase",
-          p.is_buffer as "isBuffer",
-          p.is_exam_day as "isExamDay",
-          p.is_rest_day as "isRestDay",
-          p.edited_at::text as "editedAt",
-          count(t.id)::int as "tasksTotal",
-          count(t.id) filter (where t.status = 'tamamlandi')::int as "tasksCompleted"
-        from program_days p
-        left join tasks t on t.program_day_id = p.id
-        where p.user_id = ${userId}
-        group by p.id
-        order by p.day_number
-      `);
-    });
-  } catch {
-    return [];
-  }
+  const overview = await plannerServiceClient.getProgramOverview(token);
+  return overview.days.map((d) => ({
+    id: d.id,
+    dayNumber: d.dayNumber,
+    date: d.date,
+    phase: d.phase,
+    isBuffer: d.isBuffer,
+    isExamDay: d.isExamDay,
+    isRestDay: d.isRestDay,
+    editedAt: null,
+    tasksTotal: d.tasksCount,
+    tasksCompleted: d.completedTasksCount,
+  }));
 }
 
 export type TaskDetail = {
@@ -78,48 +69,44 @@ export type ProgramDayDetail = {
   tasks: TaskDetail[];
 };
 
-/** Bölüm 6.3 — gün detayı: tam görev dökümü + devir zinciri bilgisi. */
+function toTaskDetail(t: PlannerTaskDto): TaskDetail {
+  const subjectName = t.subjectKey ? (getSubjectByKey(t.subjectKey)?.name ?? null) : null;
+  const topicName =
+    t.subjectKey && t.topicKey ? (getTopic(t.subjectKey, t.topicKey)?.name ?? null) : null;
+  return {
+    id: t.id,
+    type: t.type,
+    title: t.title,
+    subjectName,
+    topicName,
+    targetQuestions: t.targetQuestions,
+    status: t.status,
+    carryCount: t.carryCount,
+    carriedFromTaskId: t.carriedFromTaskId ?? null,
+  };
+}
+
+function toDayDetail(day: PlannerProgramDayDto): ProgramDayDetail {
+  return {
+    id: day.id,
+    dayNumber: day.dayNumber,
+    date: day.date,
+    phase: day.phase,
+    isBuffer: day.isBuffer,
+    isExamDay: day.isExamDay,
+    isRestDay: day.isRestDay,
+    note: day.note ?? null,
+    editedAt: null,
+    editNote: null,
+    tasks: day.tasks.map(toTaskDetail),
+  };
+}
+
+/** Bölüm 6.3 — gün detayı: tam görev dökümü + devir zinciri bilgisi (Planner API). */
 export async function getProgramDayDetail(dayNumber: number): Promise<ProgramDayDetail | null> {
-  const userId = await getOwnerUserId();
-  if (!userId) return null;
+  const token = await getToken();
+  if (!token) return null;
 
-  try {
-    return await withRlsDb(userId, async (tx) => {
-      const [day] = await tx.execute<{
-        id: string;
-        dayNumber: number;
-        date: string;
-        phase: string;
-        isBuffer: boolean;
-        isExamDay: boolean;
-        isRestDay: boolean;
-        note: string | null;
-        editedAt: string | null;
-        editNote: string | null;
-      }>(sql`
-        select id as "id", day_number as "dayNumber", date::text as "date", phase::text as "phase",
-               is_buffer as "isBuffer", is_exam_day as "isExamDay", is_rest_day as "isRestDay",
-               note as "note", edited_at::text as "editedAt", edit_note as "editNote"
-        from program_days where user_id = ${userId} and day_number = ${dayNumber}
-      `);
-      if (!day) return null;
-
-      const taskRows = await tx.execute<TaskDetail>(sql`
-        select
-          t.id as "id", t.type::text as "type", t.title as "title",
-          s.name as "subjectName", top.name as "topicName",
-          t.target_questions as "targetQuestions", t.status::text as "status",
-          t.carry_count as "carryCount", t.carried_from_task_id::text as "carriedFromTaskId"
-        from tasks t
-        left join subjects s on s.id = t.subject_id
-        left join topics top on top.id = t.topic_id
-        where t.program_day_id = ${day.id} and t.user_id = ${userId}
-        order by t.sort_order
-      `);
-
-      return { ...day, tasks: taskRows };
-    });
-  } catch {
-    return null;
-  }
+  const day = await plannerServiceClient.getProgramDay(token, dayNumber);
+  return day ? toDayDetail(day) : null;
 }

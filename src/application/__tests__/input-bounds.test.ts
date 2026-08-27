@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createExamSchema } from "../exams.schema";
 import { createWrongAnswerSchema } from "../wrong-answers.schema";
 import { createWorkbookCardSchema } from "../workbook.schema";
-import { setTaskStatusSchema } from "../tasks";
+import { setTaskStatusSchema } from "../task-schemas";
 import { importSchema, MAX_IMPORT_TASKS, MAX_IMPORT_SETTINGS } from "../data-import";
 import {
   MAX_EXAM_SUBJECT_RESULTS,
