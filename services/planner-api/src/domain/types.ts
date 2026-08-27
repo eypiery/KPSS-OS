@@ -11,6 +11,8 @@ import type {
   PlannerProgramExportDto,
   PlannerProgramImportResponse,
   PlannerProgramOverviewDto,
+  PlannerRangeSummaryDto,
+  PlannerRangeTaskDto,
   PlannerReconcileTasksResponse,
   PlannerTaskDto,
   PlannerTodayDto,
@@ -74,6 +76,12 @@ export interface IPlannerRepository {
 
   /** Planner-owned per-day raw state (through `throughDate`) for the streak sub-formula. */
   getDayStates(userId: string, throughDate: string): Promise<PlannerDayStateDto[]>;
+
+  /** Aggregate Planner-owned task counts over an inclusive date range. */
+  getRangeSummary(userId: string, from: string, to: string): Promise<PlannerRangeSummaryDto>;
+
+  /** Planner-owned task list over an inclusive date range (report loaders). */
+  getRangeTasks(userId: string, from: string, to: string): Promise<PlannerRangeTaskDto[]>;
 
   /** Append a single Planner-owned task to a program day (default: today). */
   appendTask(userId: string, todayDate: string, input: PlannerAppendTaskRequest): Promise<PlannerTaskDto>;

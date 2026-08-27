@@ -3,6 +3,8 @@ import { sql } from "drizzle-orm";
 import { getAuthenticatedUser, getAuthenticatedUserToken } from "@/lib/supabase/server";
 import { withRlsDb } from "@/db/rls-client";
 import { analyticsServiceClient } from "@/lib/api-edge/analytics-client";
+import { plannerServiceClient } from "@/lib/api-edge/planner-client";
+import { resolveCoreSubjectIds } from "@/lib/temporary-curriculum-core-id-compat";
 
 async function getOwnerUserId(): Promise<string | null> {
   const user = await getAuthenticatedUser();
@@ -36,8 +38,10 @@ const EMPTY = (faz: string): FazRaporData => ({
 });
 
 /**
- * ANALYTICS-CUTOVER-CLOSE-A: Faz rapor data loader derives questions from Analytics API.
- * Uses verified JWT for actor identity; zero direct ProgressServiceClient imports.
+ * PLANNER-CUTOVER-A: phase date range + task/question totals come from the Planner
+ * API (canonical phases are contiguous date ranges); question ACTUALs stay on the
+ * Analytics API. The Core global `subjects` catalog is read directly (not a Planner
+ * table); subjectKey -> Core subject UUID via temporary-curriculum-core-id-compat.
  */
 export async function getFazRaporData(faz: string): Promise<FazRaporData> {
   const userId = await getOwnerUserId();
@@ -45,42 +49,10 @@ export async function getFazRaporData(faz: string): Promise<FazRaporData> {
 
   try {
     const token = await getAuthenticatedUserToken();
+    if (!token) return EMPTY(faz);
 
-    const [range, taskTotals, cumulativeTargetRows, subjects] = await Promise.all([
-      withRlsDb(userId, async (tx) => {
-        const [r] = await tx.execute<{ startDate: string | null; endDate: string | null }>(sql`
-          select min(date)::text as "startDate", max(date)::text as "endDate"
-          from program_days where user_id = ${userId} and phase = ${faz}::program_phase
-        `);
-        return r;
-      }),
-      withRlsDb(userId, async (tx) => {
-        const [totals] = await tx.execute<{
-          tasksTotal: number;
-          tasksCompleted: number;
-          tasksCarried: number;
-          questionsTarget: number;
-        }>(sql`
-          select
-            count(*)::int as "tasksTotal",
-            count(*) filter (where t.status = 'tamamlandi')::int as "tasksCompleted",
-            count(*) filter (where t.carried_from_task_id is not null)::int as "tasksCarried",
-            coalesce(sum(t.target_questions) filter (where t.type = 'soru_cozumu'), 0)::int as "questionsTarget"
-          from tasks t
-          join program_days p on p.id = t.program_day_id
-          where t.user_id = ${userId} and p.phase = ${faz}::program_phase
-        `);
-        return totals;
-      }),
-      withRlsDb(userId, (tx) =>
-        tx.execute<{ subjectId: string; target: number }>(sql`
-          select t.subject_id as "subjectId", coalesce(sum(t.target_questions), 0)::int as "target"
-          from tasks t
-          join program_days p on p.id = t.program_day_id
-          where t.user_id = ${userId} and t.type = 'soru_cozumu' and p.phase = ${faz}::program_phase
-          group by t.subject_id
-        `),
-      ),
+    const [overview, subjects] = await Promise.all([
+      plannerServiceClient.getProgramOverview(token),
       withRlsDb(userId, (tx) =>
         tx.execute<{ id: string; name: string }>(sql`
           select id as "id", name as "name" from subjects order by sort_order
@@ -88,22 +60,29 @@ export async function getFazRaporData(faz: string): Promise<FazRaporData> {
       ),
     ]);
 
-    if (!range?.startDate || !range?.endDate) return EMPTY(faz);
-    const { startDate, endDate } = range;
+    const phaseDates = overview.days.filter((d) => d.phase === faz).map((d) => d.date).sort();
+    const startDate = phaseDates[0] ?? null;
+    const endDate = phaseDates[phaseDates.length - 1] ?? null;
+    if (!startDate || !endDate) return EMPTY(faz);
 
-    const phaseReport = token
-      ? await analyticsServiceClient.getPhaseReportMetrics(token, { faz, startDate, endDate })
-      : null;
+    const [range, phaseReport] = await Promise.all([
+      plannerServiceClient.getRangeSummary(token, startDate, endDate),
+      analyticsServiceClient.getPhaseReportMetrics(token, { faz, startDate, endDate }),
+    ]);
+    const coreIdByKey = await resolveCoreSubjectIds(userId, Object.keys(range.targetBySubjectKey));
+
+    const targetById = new Map<string, number>();
+    for (const [key, n] of Object.entries(range.targetBySubjectKey)) {
+      const coreId = coreIdByKey.get(key);
+      if (coreId) targetById.set(coreId, n);
+    }
 
     const questionsActual = phaseReport?.questionsActual ?? 0;
     const actualMap = new Map<string, number>();
-    for (const item of phaseReport?.actualBySubject ?? []) {
-      actualMap.set(item.subjectId, item.total);
-    }
+    for (const item of phaseReport?.actualBySubject ?? []) actualMap.set(item.subjectId, item.total);
 
-    const totalTarget = cumulativeTargetRows.reduce((sum, r) => sum + r.target, 0);
+    const totalTarget = [...targetById.values()].reduce((a, b) => a + b, 0);
     const totalActual = questionsActual;
-    const targetById = new Map(cumulativeTargetRows.map((r) => [r.subjectId, r.target]));
 
     const weightCompliance: PhaseWeightRow[] = subjects.map((s) => ({
       subjectId: s.id,
@@ -116,11 +95,11 @@ export async function getFazRaporData(faz: string): Promise<FazRaporData> {
       faz,
       startDate,
       endDate,
-      tasksTotal: taskTotals?.tasksTotal ?? 0,
-      tasksCompleted: taskTotals?.tasksCompleted ?? 0,
-      tasksCarried: taskTotals?.tasksCarried ?? 0,
+      tasksTotal: range.tasksTotal,
+      tasksCompleted: range.tasksCompleted,
+      tasksCarried: range.tasksCarried,
       questionsActual,
-      questionsTarget: taskTotals?.questionsTarget ?? 0,
+      questionsTarget: range.questionsTarget,
       weightCompliance,
     };
   } catch {

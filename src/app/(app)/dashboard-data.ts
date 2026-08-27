@@ -1,8 +1,10 @@
 import "server-only";
 import { cache } from "react";
 import { sql } from "drizzle-orm";
-import { getAuthenticatedUser } from "@/lib/supabase/server";
+import { getAuthenticatedUser, getAuthenticatedUserToken } from "@/lib/supabase/server";
 import { withRlsDb } from "@/db/rls-client";
+import { plannerServiceClient } from "@/lib/api-edge/planner-client";
+import { trtToday } from "@/lib/trt-date";
 import { getReviewQueueCount } from "./tekrarlar/data";
 
 export { getReviewQueueCount };
@@ -10,6 +12,18 @@ export { getReviewQueueCount };
 async function getOwnerUserId(): Promise<string | null> {
   const user = await getAuthenticatedUser();
   return user?.id ?? null;
+}
+
+async function getOwnerToken(): Promise<string | null> {
+  const user = await getAuthenticatedUser();
+  if (!user) return null;
+  return (await getAuthenticatedUserToken()) ?? null;
+}
+
+function shiftIsoDate(iso: string, deltaDays: number): string {
+  const d = new Date(`${iso}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + deltaDays);
+  return d.toISOString().slice(0, 10);
 }
 
 export type DashboardTask = {
@@ -99,18 +113,19 @@ export type ProgramStartInfo = { startsInDays: number; startDate: string } | nul
  * aynı desen).
  */
 export const getProgramStartInfo = cache(async (): Promise<ProgramStartInfo> => {
-  const userId = await getOwnerUserId();
-  if (!userId) return null;
+  const token = await getOwnerToken();
+  if (!token) return null;
 
   try {
-    return await withRlsDb(userId, async (tx) => {
-      const [row] = await tx.execute<{ startDate: string; daysUntil: number }>(sql`
-        select min(date)::text as "startDate", (min(date) - app_today())::int as "daysUntil"
-        from program_days where user_id = ${userId}
-      `);
-      if (!row || row.daysUntil <= 0) return null;
-      return { startsInDays: row.daysUntil, startDate: row.startDate };
-    });
+    const overview = await plannerServiceClient.getProgramOverview(token);
+    const startDate = overview.days[0]?.date;
+    if (!startDate) return null;
+    const today = trtToday();
+    const daysUntil = Math.round(
+      (Date.parse(`${startDate}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000,
+    );
+    if (daysUntil <= 0) return null;
+    return { startsInDays: daysUntil, startDate };
   } catch {
     return null;
   }
@@ -159,23 +174,20 @@ export const getDashboardCore = cache(async (): Promise<DashboardCore> => {
   const userId = await getOwnerUserId();
   if (!userId) return EMPTY_CORE;
 
+  const token = await getOwnerToken();
+
   try {
-    // 4 sorgu birbirinden bağımsız — paralel çalıştırılır (Bölüm 23.2).
-    // `overdue`+`lowMastery` ise birbirine bağımlı (limit hesabı `overdue`
-    // uzunluğuna göre) — bu yüzden AYRI bir transaction yerine TEK bir
-    // `withRlsDb` içinde sıralı çalışır (ölçüldü: bağımlı bir adım için
-    // ikinci bir transaction açmanın maliyeti, aynı transaction'daki bir
-    // ek sorgudan kat kat pahalı — bkz. `tekrarlar/data.ts` aynı desen).
-    const [todayTasks, atRiskTopics, [weekTotals], [weekTarget], [latestMetric]] = await Promise.all([
-      withRlsDb(userId, (tx) =>
-        tx.execute<DashboardTask>(sql`
-          select t.id as "id", t.title as "title", t.type::text as "type", t.status::text as "status"
-          from tasks t
-          join program_days p on p.id = t.program_day_id
-          where p.user_id = ${userId} and p.date = app_today()
-          order by t.sort_order
-        `),
-      ),
+    // PLANNER-CUTOVER-A: today's tasks + weekly question target come from the
+    // Planner API; the rest (daily_metrics rollup, SR risk) reads Core directly.
+    const today = trtToday();
+    const weekFrom = shiftIsoDate(today, -7);
+    const weekTo = shiftIsoDate(today, -1);
+
+    const [plannerToday, plannerWeek, atRiskTopics, [weekTotals], [latestMetric]] = await Promise.all([
+      token ? plannerServiceClient.getToday(token) : Promise.resolve(null),
+      token
+        ? plannerServiceClient.getRangeSummary(token, weekFrom, weekTo)
+        : Promise.resolve(null),
       withRlsDb(userId, async (tx) => {
         const overdue = await tx.execute<AtRiskTopic>(sql`
           select
@@ -223,15 +235,6 @@ export const getDashboardCore = cache(async (): Promise<DashboardCore> => {
         `),
       ),
       withRlsDb(userId, (tx) =>
-        tx.execute<{ questionsTarget: number }>(sql`
-          select coalesce(sum(t.target_questions), 0)::int as "questionsTarget"
-          from tasks t
-          join program_days p on p.id = t.program_day_id
-          where t.user_id = ${userId} and t.type = 'soru_cozumu'
-            and p.date >= app_today() - 7 and p.date < app_today()
-        `),
-      ),
-      withRlsDb(userId, (tx) =>
         tx.execute<{ disciplineScore: number | null; streak: number }>(sql`
           select discipline_score as "disciplineScore", streak as "streak"
           from daily_metrics
@@ -242,7 +245,15 @@ export const getDashboardCore = cache(async (): Promise<DashboardCore> => {
       ),
     ]);
 
-    const hasWeekData = weekTotals.tasksTotal > 0 || weekTarget.questionsTarget > 0 || weekTotals.reviewsDue > 0;
+    const todayTasks: DashboardTask[] = (plannerToday?.programDay?.tasks ?? []).map((t) => ({
+      id: t.id,
+      title: t.title,
+      type: t.type,
+      status: t.status,
+    }));
+    const questionsTarget = plannerWeek?.questionsTarget ?? 0;
+
+    const hasWeekData = weekTotals.tasksTotal > 0 || questionsTarget > 0 || weekTotals.reviewsDue > 0;
 
     return {
       todayTasks,
@@ -253,7 +264,7 @@ export const getDashboardCore = cache(async (): Promise<DashboardCore> => {
             tasksTotal: weekTotals.tasksTotal,
             tasksCarried: weekTotals.tasksCarried,
             questionsActual: weekTotals.questionsActual,
-            questionsTarget: weekTarget.questionsTarget,
+            questionsTarget,
             reviewsDone: weekTotals.reviewsDone,
             reviewsDue: weekTotals.reviewsDue,
           }

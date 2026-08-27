@@ -118,7 +118,7 @@ describe("PLANNER-CUTOVER-A: application-traffic endpoints + internal auth", () 
 
   it("day-states (internal): per-day flags through a date", async () => {
     const res = await fetch(
-      `${baseUrl}/v1/planner/program/day-states?through=2026-07-18&userId=${USER_A}`,
+      `${baseUrl}/v1/planner/day-states?through=2026-07-18&userId=${USER_A}`,
       { headers: { "x-service-auth": SERVICE_SECRET } },
     );
     expect(res.status).toBe(200);
@@ -145,7 +145,7 @@ describe("PLANNER-CUTOVER-A: application-traffic endpoints + internal auth", () 
   });
 
   it("export/import (user JWT): round-trips through the API", async () => {
-    const exp = await fetch(`${baseUrl}/v1/planner/program/export`, {
+    const exp = await fetch(`${baseUrl}/v1/planner/export`, {
       headers: { Authorization: `Bearer ${TOKEN_A}` },
     });
     expect(exp.status).toBe(200);
@@ -156,7 +156,7 @@ describe("PLANNER-CUTOVER-A: application-traffic endpoints + internal auth", () 
     (repo as unknown as { clear: () => void }).clear();
     await repo.ensureProvisioned(USER_B, "2026-07-15", new CanonicalPlannerCurriculumProvider());
 
-    const imp = await fetch(`${baseUrl}/v1/planner/program/import`, {
+    const imp = await fetch(`${baseUrl}/v1/planner/import`, {
       method: "POST",
       headers: { Authorization: `Bearer ${TOKEN_A}`, "Content-Type": "application/json" },
       body: JSON.stringify({ days: snapshot.days }),

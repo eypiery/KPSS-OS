@@ -22,7 +22,7 @@ describe("AI Coach bağlam sorgu bütçesi (§4)", () => {
 
     const context = await buildFastAiCoachContext("user-fast");
 
-    expect(vi.mocked(withRlsReadDb).mock.calls.length).toBe(4);
+    expect(vi.mocked(withRlsReadDb).mock.calls.length).toBe(3);
     // Boş veri üzerinde bile güvenli varsayılanlar döner (çökme yok).
     expect(context.todayQuestions).toBe(0);
     expect(context.dueReviewsCount).toBe(0);
@@ -30,12 +30,12 @@ describe("AI Coach bağlam sorgu bütçesi (§4)", () => {
     expect(context.todayTasks).toEqual([]);
   });
 
-  it("DEEP_CONTEXT sabit sayıda (9) sorgu çalıştırır", async () => {
+  it("DEEP_CONTEXT sabit sayıda (8) sorgu çalıştırır", async () => {
     vi.mocked(withRlsReadDb).mockClear();
 
     await buildAiCoachContext("user-deep");
 
-    expect(vi.mocked(withRlsReadDb).mock.calls.length).toBe(9);
+    expect(vi.mocked(withRlsReadDb).mock.calls.length).toBe(8);
   });
 
   it("FAST_CONTEXT sorgu sayısı DEEP_CONTEXT'ten KESİNLİKLE azdır", async () => {

@@ -4,6 +4,7 @@ import { getAuthenticatedUser, getAuthenticatedUserToken } from "@/lib/supabase/
 import { withRlsDb } from "@/db/rls-client";
 import { getIsoWeekDateRange } from "@/domain/report";
 import { analyticsServiceClient } from "@/lib/api-edge/analytics-client";
+import { plannerServiceClient } from "@/lib/api-edge/planner-client";
 
 async function getOwnerUserId(): Promise<string | null> {
   const user = await getAuthenticatedUser();
@@ -62,8 +63,8 @@ export async function getHaftalikRaporData(isoHafta: string): Promise<HaftalikRa
 
     const [
       [weekTotals],
-      [weekTarget],
-      nextWeekTasks,
+      weekRange,
+      plannerNextWeekTasks,
       focusInsights,
       analyticsWeekly,
     ] = await Promise.all([
@@ -87,24 +88,12 @@ export async function getHaftalikRaporData(isoHafta: string): Promise<HaftalikRa
           where user_id = ${userId} and date >= ${startDate} and date <= ${endDate}
         `),
       ),
-      withRlsDb(userId, (tx) =>
-        tx.execute<{ questionsTarget: number }>(sql`
-          select coalesce(sum(t.target_questions), 0)::int as "questionsTarget"
-          from tasks t
-          join program_days p on p.id = t.program_day_id
-          where t.user_id = ${userId} and t.type = 'soru_cozumu'
-            and p.date >= ${startDate} and p.date <= ${endDate}
-        `),
-      ),
-      withRlsDb(userId, (tx) =>
-        tx.execute<NextWeekTask>(sql`
-          select t.id as "id", t.title as "title", p.date::text as "date"
-          from tasks t join program_days p on p.id = t.program_day_id
-          where t.user_id = ${userId}
-            and p.date >= ${nextWeekStartStr} and p.date <= ${nextWeekEndStr}
-          order by p.date asc, t.sort_order asc
-        `),
-      ),
+      token
+        ? plannerServiceClient.getRangeSummary(token, startDate, endDate).catch(() => null)
+        : Promise.resolve(null),
+      token
+        ? plannerServiceClient.getRangeTasks(token, nextWeekStartStr, nextWeekEndStr).catch(() => [])
+        : Promise.resolve([]),
       withRlsDb(userId, (tx) =>
         tx.execute<FocusInsight>(sql`
           select id as "id", title as "title", severity::text as "severity"
@@ -116,14 +105,21 @@ export async function getHaftalikRaporData(isoHafta: string): Promise<HaftalikRa
       token ? analyticsServiceClient.getWeeklyReportMetrics(token, { isoHafta, startDate, endDate }) : Promise.resolve(null),
     ]);
 
-    const hasData = (weekTotals?.tasksTotal ?? 0) > 0 || (weekTarget?.questionsTarget ?? 0) > 0 || (weekTotals?.reviewsDue ?? 0) > 0;
+    const questionsTarget = weekRange?.questionsTarget ?? 0;
+    const nextWeekTasks: NextWeekTask[] = plannerNextWeekTasks.map((t) => ({
+      id: t.id,
+      title: t.title,
+      date: t.date,
+    }));
+
+    const hasData = (weekTotals?.tasksTotal ?? 0) > 0 || questionsTarget > 0 || (weekTotals?.reviewsDue ?? 0) > 0;
     const kpis: WeekKpis | null = hasData
       ? {
           tasksCompleted: weekTotals?.tasksCompleted ?? 0,
           tasksTotal: weekTotals?.tasksTotal ?? 0,
           tasksCarried: weekTotals?.tasksCarried ?? 0,
           questionsActual: weekTotals?.questionsActual ?? 0,
-          questionsTarget: weekTarget?.questionsTarget ?? 0,
+          questionsTarget,
           reviewsDone: weekTotals?.reviewsDone ?? 0,
           reviewsDue: weekTotals?.reviewsDue ?? 0,
         }

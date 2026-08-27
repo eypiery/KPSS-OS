@@ -14,6 +14,8 @@ import type {
   PlannerProgramExportDto,
   PlannerProgramImportResponse,
   PlannerProgramOverviewDto,
+  PlannerRangeSummaryDto,
+  PlannerRangeTaskDto,
   PlannerReconcileTasksResponse,
   PlannerReconciledTaskDto,
   PlannerTaskDto,
@@ -600,12 +602,20 @@ export class PostgresPlannerRepository implements IPlannerRepository {
       SELECT EXISTS(SELECT 1 FROM program_days WHERE user_id = ${userId}::uuid) as started
     `;
 
+    const [qt] = await this.sql<{ questions_target: number }[]>`
+      SELECT coalesce(sum(t.target_questions) filter (where t.type = 'soru_cozumu'), 0)::int as questions_target
+      FROM tasks t
+      JOIN program_days p ON p.id = t.program_day_id
+      WHERE t.user_id = ${userId}::uuid AND p.date = ${date}::date
+    `;
+
     return {
       date,
       exists: Boolean(day),
       tasksTotal: Number(agg?.tasks_total ?? 0),
       tasksCompleted: Number(agg?.tasks_completed ?? 0),
       tasksCarried: Number(agg?.tasks_carried ?? 0),
+      questionsTarget: Number(qt?.questions_target ?? 0),
       programStarted: Boolean(started),
       isBuffer: day ? Boolean(day.is_buffer) : false,
       isRestDay: day ? Boolean(day.is_rest_day) : false,
@@ -632,6 +642,67 @@ export class PostgresPlannerRepository implements IPlannerRepository {
       date: r.date,
       isNeutral: Boolean(r.is_neutral),
       hasCompletedTask: Boolean(r.has_completed),
+    }));
+  }
+
+  async getRangeSummary(userId: string, from: string, to: string): Promise<PlannerRangeSummaryDto> {
+    const [row] = await this.sql<
+      {
+        tasks_total: number;
+        tasks_completed: number;
+        tasks_carried: number;
+        questions_target: number;
+      }[]
+    >`
+      SELECT
+        count(*)::int as tasks_total,
+        count(*) filter (where t.status = 'tamamlandi')::int as tasks_completed,
+        count(*) filter (where t.carried_from_task_id is not null)::int as tasks_carried,
+        coalesce(sum(t.target_questions) filter (where t.type = 'soru_cozumu'), 0)::int as questions_target
+      FROM tasks t
+      JOIN program_days p ON p.id = t.program_day_id
+      WHERE t.user_id = ${userId}::uuid AND p.date >= ${from}::date AND p.date <= ${to}::date
+    `;
+
+    const bySubject = await this.sql<{ subject_key: string; target: number }[]>`
+      SELECT t.subject_key, coalesce(sum(t.target_questions), 0)::int as target
+      FROM tasks t
+      JOIN program_days p ON p.id = t.program_day_id
+      WHERE t.user_id = ${userId}::uuid AND t.type = 'soru_cozumu' AND t.subject_key IS NOT NULL
+        AND p.date >= ${from}::date AND p.date <= ${to}::date
+      GROUP BY t.subject_key
+    `;
+    const targetBySubjectKey: Record<string, number> = {};
+    for (const r of bySubject) targetBySubjectKey[r.subject_key] = Number(r.target);
+
+    return {
+      from,
+      to,
+      tasksTotal: Number(row?.tasks_total ?? 0),
+      tasksCompleted: Number(row?.tasks_completed ?? 0),
+      tasksCarried: Number(row?.tasks_carried ?? 0),
+      questionsTarget: Number(row?.questions_target ?? 0),
+      targetBySubjectKey,
+    };
+  }
+
+  async getRangeTasks(userId: string, from: string, to: string): Promise<PlannerRangeTaskDto[]> {
+    const rows = await this.sql<
+      { id: string; title: string; date: string; type: string; status: string; sort_order: number }[]
+    >`
+      SELECT t.id, t.title, p.date::text as date, t.type, t.status, t.sort_order
+      FROM tasks t
+      JOIN program_days p ON p.id = t.program_day_id
+      WHERE t.user_id = ${userId}::uuid AND p.date >= ${from}::date AND p.date <= ${to}::date
+      ORDER BY p.date ASC, t.sort_order ASC
+    `;
+    return rows.map((r) => ({
+      id: r.id,
+      title: r.title,
+      date: r.date,
+      type: r.type as PlannerTaskType,
+      status: r.status as PlannerTaskStatus,
+      sortOrder: Number(r.sort_order),
     }));
   }
 

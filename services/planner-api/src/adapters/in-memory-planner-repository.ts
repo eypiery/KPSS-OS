@@ -12,6 +12,8 @@ import type {
   PlannerProgramExportDto,
   PlannerProgramImportResponse,
   PlannerProgramOverviewDto,
+  PlannerRangeSummaryDto,
+  PlannerRangeTaskDto,
   PlannerReconcileTasksResponse,
   PlannerReconciledTaskDto,
   PlannerTaskDto,
@@ -409,11 +411,62 @@ export class InMemoryPlannerRepository implements IPlannerRepository {
       tasksTotal: dayTasks.length,
       tasksCompleted: dayTasks.filter((t) => t.status === "tamamlandi").length,
       tasksCarried: dayTasks.filter((t) => t.carriedFromTaskId !== null).length,
+      questionsTarget: dayTasks
+        .filter((t) => t.type === "soru_cozumu" && t.targetQuestions !== null)
+        .reduce((s, t) => s + (t.targetQuestions ?? 0), 0),
       programStarted,
       isBuffer: day ? day.isBuffer : false,
       isRestDay: day ? day.isRestDay : false,
       phase: day ? day.phase : null,
     };
+  }
+
+  async getRangeSummary(userId: string, from: string, to: string): Promise<PlannerRangeSummaryDto> {
+    const dayIds = new Set(
+      Array.from(this.programDays.values())
+        .filter((d) => d.userId === userId && d.date >= from && d.date <= to)
+        .map((d) => d.id),
+    );
+    const rangeTasks = Array.from(this.tasks.values()).filter(
+      (t) => t.userId === userId && dayIds.has(t.programDayId),
+    );
+    const targetBySubjectKey: Record<string, number> = {};
+    for (const t of rangeTasks) {
+      if (t.type === "soru_cozumu" && t.targetQuestions !== null && t.subjectKey) {
+        targetBySubjectKey[t.subjectKey] = (targetBySubjectKey[t.subjectKey] ?? 0) + t.targetQuestions;
+      }
+    }
+
+    return {
+      from,
+      to,
+      tasksTotal: rangeTasks.length,
+      tasksCompleted: rangeTasks.filter((t) => t.status === "tamamlandi").length,
+      tasksCarried: rangeTasks.filter((t) => t.carriedFromTaskId !== null).length,
+      questionsTarget: rangeTasks
+        .filter((t) => t.type === "soru_cozumu" && t.targetQuestions !== null)
+        .reduce((s, t) => s + (t.targetQuestions ?? 0), 0),
+      targetBySubjectKey,
+    };
+  }
+
+  async getRangeTasks(userId: string, from: string, to: string): Promise<PlannerRangeTaskDto[]> {
+    const dayByIdInRange = new Map(
+      Array.from(this.programDays.values())
+        .filter((d) => d.userId === userId && d.date >= from && d.date <= to)
+        .map((d) => [d.id, d.date]),
+    );
+    return Array.from(this.tasks.values())
+      .filter((t) => t.userId === userId && dayByIdInRange.has(t.programDayId))
+      .map((t) => ({
+        id: t.id,
+        title: t.title,
+        date: dayByIdInRange.get(t.programDayId)!,
+        type: t.type,
+        status: t.status,
+        sortOrder: t.sortOrder,
+      }))
+      .sort((a, b) => a.date.localeCompare(b.date) || a.sortOrder - b.sortOrder);
   }
 
   async getDayStates(userId: string, throughDate: string): Promise<PlannerDayStateDto[]> {

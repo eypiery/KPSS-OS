@@ -1,5 +1,7 @@
 import { sql } from "drizzle-orm";
+import { getSubjectByKey } from "@kpss/curriculum";
 import { withRlsReadDb } from "@/db/rls-client";
+import { plannerServiceClient } from "@/lib/api-edge/planner-client";
 import {
   AI_COACH_CONTEXT_DAYS,
   AI_COACH_CONTEXT_MAX_DUE_REVIEWS,
@@ -28,7 +30,7 @@ import type { AiCoachContext, FastAiCoachContext } from "./types";
  * tarzı bir soru için gerekli değildir (bkz. `types.ts` `FastAiCoachContext`).
  */
 export async function buildFastAiCoachContext(userId: string): Promise<FastAiCoachContext> {
-  const [todayRow, dueReviewsRow, priorityTopicsRows, todayTaskRows] = await Promise.all([
+  const [todayRow, dueReviewsRow, priorityTopicsRows, plannerToday] = await Promise.all([
     // 1. Bugünün tarihi + bugünkü çalışma toplamları (tek satır, tek sorgu —
     // agregasyon GROUP BY olmadan sıfır eşleşmede bile TEK satır döner, bkz.
     // `buildAiCoachContext`teki AYNI kanıtlanmış desen).
@@ -68,20 +70,8 @@ export async function buildFastAiCoachContext(userId: string): Promise<FastAiCoa
       `),
     ),
 
-    // 4. Bugünkü program görevleri
-    withRlsReadDb(userId, (tx) =>
-      tx.execute<{ taskTitle: string | null; subjectName: string | null; isCompleted: boolean | null }>(sql`
-        select
-          t.title as "taskTitle",
-          s.name as "subjectName",
-          (t.status = 'tamamlandi') as "isCompleted"
-        from program_days pd
-        left join tasks t on t.program_day_id = pd.id and t.user_id = pd.user_id
-        left join subjects s on s.id = t.subject_id
-        where pd.user_id = ${userId} and pd.date = app_today()
-        order by t.sort_order asc
-      `),
-    ),
+    // 4. Bugünkü program görevleri — PLANNER-CUTOVER-A: Planner API (system read)
+    plannerServiceClient.systemGetToday(userId).catch(() => null),
   ]);
 
   return {
@@ -90,13 +80,11 @@ export async function buildFastAiCoachContext(userId: string): Promise<FastAiCoa
     todayStudyMinutes: todayRow[0]?.studyMinutes ?? 0,
     dueReviewsCount: dueReviewsRow[0]?.count ?? 0,
     priorityTopics: priorityTopicsRows.map((r) => ({ topicName: r.topicName, subjectName: r.subjectName })),
-    todayTasks: todayTaskRows
-      .filter((r) => Boolean(r.taskTitle))
-      .map((r) => ({
-        title: r.taskTitle!,
-        subjectName: r.subjectName ?? undefined,
-        isCompleted: Boolean(r.isCompleted),
-      })),
+    todayTasks: (plannerToday?.programDay?.tasks ?? []).map((t) => ({
+      title: t.title,
+      subjectName: t.subjectKey ? (getSubjectByKey(t.subjectKey)?.name ?? undefined) : undefined,
+      isCompleted: t.status === "tamamlandi",
+    })),
   };
 }
 
@@ -276,29 +264,8 @@ export async function buildAiCoachContext(userId: string): Promise<AiCoachContex
       `),
     ),
 
-    // 9. Bugünün programı ve görevleri
-    withRlsReadDb(userId, (tx) =>
-      tx.execute<{
-        dayNumber: number | null;
-        isRestDay: boolean | null;
-        taskTitle: string | null;
-        subjectName: string | null;
-        isCompleted: boolean | null;
-      }>(sql`
-        select
-          pd.day_number as "dayNumber",
-          pd.is_rest_day as "isRestDay",
-          t.title as "taskTitle",
-          s.name as "subjectName",
-          (t.status = 'tamamlandi') as "isCompleted"
-        from program_days pd
-        left join tasks t on t.program_day_id = pd.id and t.user_id = pd.user_id
-        left join subjects s on s.id = t.subject_id
-        where pd.user_id = ${userId}
-          and pd.date = app_today()
-        order by t.sort_order asc
-      `),
-    ),
+    // 9. Bugünün programı ve görevleri — PLANNER-CUTOVER-A: Planner API (system read)
+    plannerServiceClient.systemGetToday(userId).catch(() => null),
   ]);
 
   const todayStr = todayInfo[0]?.today ?? new Date().toISOString().split("T")[0];
@@ -371,15 +338,13 @@ export async function buildAiCoachContext(userId: string): Promise<AiCoachContex
         .filter((reason): reason is string => Boolean(reason && reason.trim().length > 0)),
     },
     todayProgram: {
-      dayNumber: programToday[0]?.dayNumber ?? null,
-      isRestDay: Boolean(programToday[0]?.isRestDay),
-      tasks: programToday
-        .filter((r) => Boolean(r.taskTitle))
-        .map((r) => ({
-          title: r.taskTitle!,
-          subjectName: r.subjectName ?? undefined,
-          isCompleted: Boolean(r.isCompleted),
-        })),
+      dayNumber: programToday?.programDay?.dayNumber ?? null,
+      isRestDay: Boolean(programToday?.programDay?.isRestDay),
+      tasks: (programToday?.programDay?.tasks ?? []).map((t) => ({
+        title: t.title,
+        subjectName: t.subjectKey ? (getSubjectByKey(t.subjectKey)?.name ?? undefined) : undefined,
+        isCompleted: t.status === "tamamlandi",
+      })),
     },
   };
 }

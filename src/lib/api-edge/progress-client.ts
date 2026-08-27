@@ -297,6 +297,23 @@ export class ProgressServiceClient {
     }
   }
 
+  public async getBatchTaskQuestionCounts(
+    authToken: string,
+    taskIds: string[],
+  ): Promise<Record<string, number>> {
+    if (taskIds.length === 0) return {};
+    try {
+      const res = await this.fetchWithTimeout<{ counts: Record<string, number> }>(
+        "/v1/study-sessions/tasks/batch-total-questions",
+        { method: "POST", body: JSON.stringify({ taskIds }) },
+        authToken,
+      );
+      return res?.counts ?? {};
+    } catch {
+      return {};
+    }
+  }
+
   public async createStudySession(
     authToken: string,
     input: CreateStudySessionRequest,

@@ -173,10 +173,35 @@ export interface PlannerDayMetricsInputDto {
   tasksTotal: number;
   tasksCompleted: number;
   tasksCarried: number;
+  questionsTarget: number;
   programStarted: boolean;
   isBuffer: boolean;
   isRestDay: boolean;
   phase: PlannerPhase | null;
+}
+
+export interface PlannerRangeSummaryDto {
+  from: string;
+  to: string;
+  tasksTotal: number;
+  tasksCompleted: number;
+  tasksCarried: number;
+  questionsTarget: number;
+  /** soru_cozumu target-question totals keyed by canonical curriculum subjectKey. */
+  targetBySubjectKey: Record<string, number>;
+}
+
+export interface PlannerRangeTaskDto {
+  id: string;
+  title: string;
+  date: string;
+  type: PlannerTaskType;
+  status: PlannerTaskStatus;
+  sortOrder: number;
+}
+
+export interface PlannerRangeTasksResponse {
+  tasks: PlannerRangeTaskDto[];
 }
 
 /**

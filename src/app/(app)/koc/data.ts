@@ -1,7 +1,8 @@
 import "server-only";
 import { sql } from "drizzle-orm";
-import { getAuthenticatedUser } from "@/lib/supabase/server";
+import { getAuthenticatedUser, getAuthenticatedUserToken } from "@/lib/supabase/server";
 import { withRlsReadDb } from "@/db/rls-client";
+import { plannerServiceClient } from "@/lib/api-edge/planner-client";
 import { listAiThreadsCore } from "@/application/ai/coach";
 import type { AiCoachThread } from "@/application/ai/types";
 
@@ -38,10 +39,14 @@ export async function getKocInitialData(): Promise<KocPageInitialData> {
   }
 
   const userId = user.id;
+  const token = await getAuthenticatedUserToken();
 
   try {
-    const [threads, studyContext] = await Promise.all([
+    const [threads, plannerToday, studyContext] = await Promise.all([
       listAiThreadsCore(userId),
+      token
+        ? plannerServiceClient.getToday(token).catch(() => null)
+        : Promise.resolve(null),
       withRlsReadDb(userId, async (tx) => {
         // 1. Günlük çalışma ve streak
         const [metric] = await tx.execute<{
@@ -89,25 +94,6 @@ export async function getKocInitialData(): Promise<KocPageInitialData> {
           limit 3
         `);
 
-        // 5. Bugünkü program görevleri
-        const todayTasks = await tx.execute<{
-          id: string;
-          title: string;
-          status: string;
-          type: string;
-        }>(sql`
-          select
-            t.id as "id",
-            t.title as "title",
-            t.status::text as "status",
-            t.type::text as "type"
-          from tasks t
-          join program_days p on p.id = t.program_day_id
-          where p.user_id = ${userId} and p.date = app_today()
-          order by t.sort_order asc
-          limit 5
-        `);
-
         return {
           todayQuestions: metric?.totalQuestions ?? 0,
           todayStudyMinutes: metric?.studyMinutes ?? 0,
@@ -115,14 +101,20 @@ export async function getKocInitialData(): Promise<KocPageInitialData> {
           dueReviewsCount: srCount?.count ?? 0,
           unresolvedMistakesCount: waCount?.count ?? 0,
           atRiskTopics: atRiskTopics ?? [],
-          todayTasks: todayTasks ?? [],
         };
       }),
     ]);
 
+    const todayTasks = (plannerToday?.programDay?.tasks ?? []).slice(0, 5).map((t) => ({
+      id: t.id,
+      title: t.title,
+      status: t.status,
+      type: t.type,
+    }));
+
     return {
       threads,
-      studyContext,
+      studyContext: { ...studyContext, todayTasks },
     };
   } catch (err) {
     console.error("[koc/data] getKocInitialData başarısız:", err instanceof Error ? err.message : err);

@@ -17,6 +17,8 @@ import {
   type PlannerProgramExportDto,
   type PlannerProgramImportResponse,
   type PlannerProgramOverviewDto,
+  type PlannerRangeSummaryDto,
+  type PlannerRangeTasksResponse,
   type PlannerReconcileTasksRequest,
   type PlannerReconcileTasksResponse,
   type PlannerTaskDto,
@@ -72,13 +74,13 @@ export function registerPlannerRoutes(
 
   // 1. Program Overview
   server.get("/v1/planner/program", async (ctx: RequestContext): Promise<PlannerProgramOverviewDto> => {
-    const { userId } = requireAuthenticatedUser(ctx);
+    const { userId } = resolveActor(ctx, ctx.query?.userId);
     return repository.getProgramOverview(userId);
   });
 
   // 2. Program Day Detail
   server.get("/v1/planner/program/:dayNumber", async (ctx: RequestContext): Promise<PlannerProgramDayDto> => {
-    const { userId } = requireAuthenticatedUser(ctx);
+    const { userId } = resolveActor(ctx, ctx.query?.userId);
     const dayNumber = Number.parseInt(ctx.params?.dayNumber || "", 10);
     if (Number.isNaN(dayNumber) || dayNumber < 1) {
       throw createBadRequestError("Geçersiz gün numarası.");
@@ -93,7 +95,7 @@ export function registerPlannerRoutes(
 
   // 3. Today Focus
   server.get("/v1/planner/today", async (ctx: RequestContext): Promise<PlannerTodayDto> => {
-    const { userId } = requireAuthenticatedUser(ctx);
+    const { userId } = resolveActor(ctx, ctx.query?.userId);
     return repository.getToday(userId, clock.getToday());
   });
 
@@ -194,7 +196,7 @@ export function registerPlannerRoutes(
 
   // 9. Planner-owned per-day state history for the streak sub-formula
   server.get(
-    "/v1/planner/program/day-states",
+    "/v1/planner/day-states",
     async (ctx: RequestContext): Promise<PlannerDayStatesResponse> => {
       const through = ctx.query?.through;
       if (!through || !DATE_RE.test(through)) {
@@ -203,6 +205,35 @@ export function registerPlannerRoutes(
       const { userId } = resolveActor(ctx, ctx.query?.userId);
       const states = await repository.getDayStates(userId, through);
       return { states };
+    },
+  );
+
+  // 9b. Aggregate Planner-owned task counts over a date range
+  server.get(
+    "/v1/planner/range-summary",
+    async (ctx: RequestContext): Promise<PlannerRangeSummaryDto> => {
+      const from = ctx.query?.from;
+      const to = ctx.query?.to;
+      if (!from || !DATE_RE.test(from) || !to || !DATE_RE.test(to)) {
+        throw createBadRequestError("from ve to (YYYY-MM-DD) zorunludur.");
+      }
+      const { userId } = resolveActor(ctx, ctx.query?.userId);
+      return repository.getRangeSummary(userId, from, to);
+    },
+  );
+
+  // 9c. Planner-owned task list over a date range (report loaders)
+  server.get(
+    "/v1/planner/range-tasks",
+    async (ctx: RequestContext): Promise<PlannerRangeTasksResponse> => {
+      const from = ctx.query?.from;
+      const to = ctx.query?.to;
+      if (!from || !DATE_RE.test(from) || !to || !DATE_RE.test(to)) {
+        throw createBadRequestError("from ve to (YYYY-MM-DD) zorunludur.");
+      }
+      const { userId } = resolveActor(ctx, ctx.query?.userId);
+      const tasks = await repository.getRangeTasks(userId, from, to);
+      return { tasks };
     },
   );
 
@@ -226,14 +257,14 @@ export function registerPlannerRoutes(
   });
 
   // 11. User-scoped program export (backup)
-  server.get("/v1/planner/program/export", async (ctx: RequestContext): Promise<PlannerProgramExportDto> => {
+  server.get("/v1/planner/export", async (ctx: RequestContext): Promise<PlannerProgramExportDto> => {
     const { userId } = requireAuthenticatedUser(ctx);
     return repository.exportProgram(userId);
   });
 
   // 12. User-scoped program import (restore)
   server.post(
-    "/v1/planner/program/import",
+    "/v1/planner/import",
     async (ctx: RequestContext): Promise<PlannerProgramImportResponse> => {
       const { userId } = requireAuthenticatedUser(ctx);
       const body = ctx.body as { days?: PlannerProgramDayDto[] } | undefined;

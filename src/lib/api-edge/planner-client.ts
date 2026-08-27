@@ -20,6 +20,9 @@ import {
   type PlannerProgramExportDto,
   type PlannerProgramImportResponse,
   type PlannerProgramOverviewDto,
+  type PlannerRangeSummaryDto,
+  type PlannerRangeTaskDto,
+  type PlannerRangeTasksResponse,
   type PlannerReconcileTasksResponse,
   type PlannerTaskDto,
   type PlannerTodayDto,
@@ -136,8 +139,23 @@ export class PlannerServiceClient {
     return this.call<PlannerTodayDto>("/v1/planner/today", { authToken });
   }
 
+  getRangeSummary(authToken: string, from: string, to: string): Promise<PlannerRangeSummaryDto> {
+    return this.call<PlannerRangeSummaryDto>(
+      `/v1/planner/range-summary?from=${from}&to=${to}`,
+      { authToken },
+    );
+  }
+
+  async getRangeTasks(authToken: string, from: string, to: string): Promise<PlannerRangeTaskDto[]> {
+    const res = await this.call<PlannerRangeTasksResponse>(
+      `/v1/planner/range-tasks?from=${from}&to=${to}`,
+      { authToken },
+    );
+    return res.tasks;
+  }
+
   exportProgram(authToken: string): Promise<PlannerProgramExportDto> {
-    return this.call<PlannerProgramExportDto>("/v1/planner/program/export", { authToken });
+    return this.call<PlannerProgramExportDto>("/v1/planner/export", { authToken });
   }
 
   // ---- user mutations ----
@@ -181,7 +199,7 @@ export class PlannerServiceClient {
   }
 
   importProgram(authToken: string, days: PlannerProgramDayDto[]): Promise<PlannerProgramImportResponse> {
-    return this.call<PlannerProgramImportResponse>("/v1/planner/program/import", {
+    return this.call<PlannerProgramImportResponse>("/v1/planner/import", {
       method: "POST",
       authToken,
       body: { days },
@@ -202,13 +220,30 @@ export class PlannerServiceClient {
 
   async getDayStates(authToken: string, through: string): Promise<PlannerDayStateDto[]> {
     const res = await this.call<PlannerDayStatesResponse>(
-      `/v1/planner/program/day-states?through=${through}`,
+      `/v1/planner/day-states?through=${through}`,
       { authToken },
     );
     return res.states;
   }
 
   // ---- internal (system / cron) — x-service-auth + explicit userId ----
+
+  systemGetToday(userId: string): Promise<PlannerTodayDto> {
+    return this.call<PlannerTodayDto>(`/v1/planner/today?userId=${userId}`, { system: true });
+  }
+
+  systemGetProgramOverview(userId: string): Promise<PlannerProgramOverviewDto> {
+    return this.call<PlannerProgramOverviewDto>(`/v1/planner/program?userId=${userId}`, {
+      system: true,
+    });
+  }
+
+  systemGetRangeSummary(userId: string, from: string, to: string): Promise<PlannerRangeSummaryDto> {
+    return this.call<PlannerRangeSummaryDto>(
+      `/v1/planner/range-summary?from=${from}&to=${to}&userId=${userId}`,
+      { system: true },
+    );
+  }
 
   systemReconcileTasks(userId: string, taskIds: string[]): Promise<PlannerReconcileTasksResponse> {
     return this.call<PlannerReconcileTasksResponse>("/v1/planner/tasks/reconcile", {
@@ -227,7 +262,7 @@ export class PlannerServiceClient {
 
   async systemGetDayStates(userId: string, through: string): Promise<PlannerDayStateDto[]> {
     const res = await this.call<PlannerDayStatesResponse>(
-      `/v1/planner/program/day-states?through=${through}&userId=${userId}`,
+      `/v1/planner/day-states?through=${through}&userId=${userId}`,
       { system: true },
     );
     return res.states;
