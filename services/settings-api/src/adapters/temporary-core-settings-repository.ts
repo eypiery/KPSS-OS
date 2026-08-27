@@ -3,7 +3,7 @@
  *
  * NOTE: This adapter is a transitional compatibility bridge that accesses the current
  * Core 'settings' table before physical database isolation (SETTINGS-DB-A).
- * It has ZERO access to profiles, program_days, tasks, or other domains.
+ * Strict Boundary: It has ZERO access to subjects, topics, profiles, program_days, or tasks.
  */
 
 import type postgres from "postgres";
@@ -13,14 +13,16 @@ import type {
   UpdateSettingsRequest,
   UserSettingsDto,
 } from "@kpss/contracts";
-import type { ISettingsRepository } from "../domain/types.js";
+import type { ISettingsContentProvider, ISettingsRepository } from "../domain/types.js";
 import {
   DEFAULT_DAILY_REVIEW_CAP,
   DEFAULT_EXAM_DATE,
   DEFAULT_SR_DEBT_THRESHOLD,
   DEFAULT_TARGET_NET_TOTAL,
   DEFAULT_THEME,
+  computeDefaultTargetNets,
 } from "../domain/defaults.js";
+import { CanonicalContentProvider } from "./content-provider.js";
 
 function mapSettingsRow(row: Record<string, unknown>): UserSettingsDto {
   const targetNetsRaw = (row.target_nets ?? {}) as Record<string, unknown>;
@@ -46,7 +48,14 @@ function mapSettingsRow(row: Record<string, unknown>): UserSettingsDto {
 }
 
 export class TemporaryCoreSettingsRepository implements ISettingsRepository {
-  constructor(private readonly sql: postgres.Sql) {}
+  private readonly contentProvider: ISettingsContentProvider;
+
+  constructor(
+    private readonly sql: postgres.Sql,
+    contentProvider?: ISettingsContentProvider,
+  ) {
+    this.contentProvider = contentProvider ?? new CanonicalContentProvider();
+  }
 
   async getSettings(userId: string): Promise<UserSettingsDto | null> {
     const rows = await this.sql`
@@ -102,24 +111,17 @@ export class TemporaryCoreSettingsRepository implements ISettingsRepository {
     const srDebtThreshold = input?.srDebtThreshold ?? DEFAULT_SR_DEBT_THRESHOLD;
     const theme = input?.theme ?? DEFAULT_THEME;
 
-    let targetNetsJson: Record<string, string> = {};
+    const targetNetsJson: Record<string, string> = {};
     if (input?.targetNets && Object.keys(input.targetNets).length > 0) {
       for (const [subjectId, net] of Object.entries(input.targetNets)) {
         targetNetsJson[subjectId] = Number(net).toFixed(2);
       }
     } else {
-      // Derive proportional target nets from canonical subjects table if available
-      try {
-        const subjects = await this.sql<{ id: string; exam_question_count: number }[]>`
-          SELECT id, exam_question_count FROM subjects
-        `;
-        if (subjects.length > 0) {
-          for (const s of subjects) {
-            targetNetsJson[s.id] = (((s.exam_question_count ?? 0) / 120) * targetNetTotal).toFixed(2);
-          }
-        }
-      } catch {
-        targetNetsJson = {};
+      // Derive proportional target nets via Content provider seam (ZERO database reads to subjects table)
+      const weights = await this.contentProvider.getSubjectWeights();
+      const calculatedNets = computeDefaultTargetNets(weights, targetNetTotal);
+      for (const [subjectId, net] of Object.entries(calculatedNets)) {
+        targetNetsJson[subjectId] = net.toFixed(2);
       }
     }
 

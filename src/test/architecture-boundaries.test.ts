@@ -592,4 +592,27 @@ describe("Architecture Boundaries & Anti-Corruption Layer Guards", () => {
       }
     }
   });
+
+  it("SETTINGS-SERVICE-CLOSE-A: TemporaryCoreSettingsRepository accesses table settings ONLY (ZERO queries to subjects/topics)", () => {
+    const adapterPath = path.join(rootDir, "services/settings-api/src/adapters/temporary-core-settings-repository.ts");
+    const content = fs.readFileSync(adapterPath, "utf-8");
+
+    const illegalTablePatterns = [
+      /\bfrom\s+subjects\b/i,
+      /\bfrom\s+topics\b/i,
+      /\bjoin\s+subjects\b/i,
+      /\bjoin\s+topics\b/i,
+      /\bfrom\s+profiles\b/i,
+      /\bfrom\s+program_days\b/i,
+      /\bfrom\s+tasks\b/i,
+    ];
+
+    for (const pattern of illegalTablePatterns) {
+      const matches = content.match(pattern);
+      expect(
+        matches,
+        `TemporaryCoreSettingsRepository illegally queries non-settings table with ${pattern}`
+      ).toBeNull();
+    }
+  });
 });

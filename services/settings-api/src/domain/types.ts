@@ -9,6 +9,16 @@ import type {
   UserSettingsDto,
 } from "@kpss/contracts";
 
+export interface SubjectWeight {
+  id: string;
+  name: string;
+  examQuestionCount: number;
+}
+
+export interface ISettingsContentProvider {
+  getSubjectWeights(): Promise<SubjectWeight[]>;
+}
+
 export interface ISettingsRepository {
   getSettings(userId: string): Promise<UserSettingsDto | null>;
   updateSettings(userId: string, input: UpdateSettingsRequest): Promise<UserSettingsDto>;

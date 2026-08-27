@@ -7,17 +7,24 @@ import type {
   UpdateSettingsRequest,
   UserSettingsDto,
 } from "@kpss/contracts";
-import type { ISettingsRepository } from "../domain/types.js";
+import type { ISettingsContentProvider, ISettingsRepository } from "../domain/types.js";
 import {
   DEFAULT_DAILY_REVIEW_CAP,
   DEFAULT_EXAM_DATE,
   DEFAULT_SR_DEBT_THRESHOLD,
   DEFAULT_TARGET_NET_TOTAL,
   DEFAULT_THEME,
+  computeDefaultTargetNets,
 } from "../domain/defaults.js";
+import { CanonicalContentProvider } from "./content-provider.js";
 
 export class InMemorySettingsRepository implements ISettingsRepository {
   private readonly settings = new Map<string, UserSettingsDto>();
+  private readonly contentProvider: ISettingsContentProvider;
+
+  constructor(contentProvider?: ISettingsContentProvider) {
+    this.contentProvider = contentProvider ?? new CanonicalContentProvider();
+  }
 
   async getSettings(userId: string): Promise<UserSettingsDto | null> {
     return this.settings.get(userId) ?? null;
@@ -53,11 +60,21 @@ export class InMemorySettingsRepository implements ISettingsRepository {
     }
 
     const now = new Date().toISOString();
+    const targetNetTotal = input?.targetNetTotal ?? DEFAULT_TARGET_NET_TOTAL;
+
+    let targetNets: Record<string, number> = {};
+    if (input?.targetNets && Object.keys(input.targetNets).length > 0) {
+      targetNets = { ...input.targetNets };
+    } else {
+      const weights = await this.contentProvider.getSubjectWeights();
+      targetNets = computeDefaultTargetNets(weights, targetNetTotal);
+    }
+
     const created: UserSettingsDto = {
       userId,
       examDate: input?.examDate ?? DEFAULT_EXAM_DATE,
-      targetNetTotal: input?.targetNetTotal ?? DEFAULT_TARGET_NET_TOTAL,
-      targetNets: input?.targetNets ? { ...input.targetNets } : {},
+      targetNetTotal,
+      targetNets,
       dailyReviewCap: input?.dailyReviewCap ?? DEFAULT_DAILY_REVIEW_CAP,
       srDebtThreshold: input?.srDebtThreshold ?? DEFAULT_SR_DEBT_THRESHOLD,
       theme: input?.theme ?? DEFAULT_THEME,
