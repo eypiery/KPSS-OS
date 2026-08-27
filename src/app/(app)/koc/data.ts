@@ -72,7 +72,7 @@ export async function getKocInitialData(): Promise<KocPageInitialData> {
           select count(*)::int as "count"
           from wrong_answers
           where user_id = ${userId}
-            and status = 'cozulmedi'
+            and status = 'acik'
         `);
 
         // 4. Odaklanılması gereken / riskli konular (Vadesi geçmiş tekrar veya düşük başarı)
@@ -124,7 +124,8 @@ export async function getKocInitialData(): Promise<KocPageInitialData> {
       threads,
       studyContext,
     };
-  } catch {
+  } catch (err) {
+    console.error("[koc/data] getKocInitialData başarısız:", err instanceof Error ? err.message : err);
     return {
       threads: [],
       studyContext: null,
