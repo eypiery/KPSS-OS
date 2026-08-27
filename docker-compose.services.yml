@@ -175,6 +175,24 @@ services:
       retries: 3
     restart: unless-stopped
 
+  exams-db:
+    image: postgres:16-alpine
+    container_name: kpss-exams-db
+    environment:
+      POSTGRES_DB: kpss_exams_db
+      POSTGRES_USER: kpss_exams_user
+      POSTGRES_PASSWORD: kpss_exams_password
+    ports:
+      - "5436:5432"
+    volumes:
+      - exams-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kpss_exams_user -d kpss_exams_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
   exams-api:
     build:
       context: .
@@ -186,6 +204,10 @@ services:
       - NODE_ENV=development
       - EXAMS_API_PORT=3007
       - EXAMS_API_ENV=development
+      - EXAMS_DATABASE_URL=postgresql://kpss_exams_user:kpss_exams_password@exams-db:5432/kpss_exams_db
+    depends_on:
+      exams-db:
+        condition: service_healthy
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://localhost:3007/health/live"]
       interval: 10s
@@ -197,3 +219,4 @@ volumes:
   game-db-data:
   social-db-data:
   progress-db-data:
+  exams-db-data:

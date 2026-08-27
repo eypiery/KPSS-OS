@@ -32,6 +32,7 @@
     "exams:dev": "tsx watch services/exams-api/src/index.ts",
     "exams:build": "tsc -p services/exams-api/tsconfig.json",
     "exams:start": "node services/exams-api/dist/index.js",
+    "exams:db:migrate": "tsx services/exams-api/src/db/migrate.ts",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",

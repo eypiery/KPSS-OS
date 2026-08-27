@@ -1,5 +1,6 @@
 /**
  * @fileoverview Practice Exams Service configuration and environment schema.
+ * Dedicated database URL for physical isolation.
  */
 
 import { z } from "zod";
@@ -13,6 +14,7 @@ const configSchema = z.object({
   serviceName: z.string().default("kpss-exams-api"),
   supabaseUrl: z.string().url().optional(),
   supabaseJwtSecret: z.string().min(8).optional(),
+  examsDatabaseUrl: z.string().min(1).optional(),
 });
 
 export type ExamsServiceConfig = z.infer<typeof configSchema>;
@@ -24,5 +26,6 @@ export function loadConfig(): ExamsServiceConfig {
     serviceName: process.env.SERVICE_NAME,
     supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL,
     supabaseJwtSecret: process.env.SUPABASE_JWT_SECRET,
+    examsDatabaseUrl: process.env.EXAMS_DATABASE_URL || process.env.TEST_EXAMS_DATABASE_URL,
   });
 }

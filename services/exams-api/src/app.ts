@@ -1,7 +1,9 @@
 /**
  * @fileoverview Application factory for Standalone Practice Exams API server.
+ * Physical Isolation: Initializes PostgresExamsRepository with dedicated EXAMS_DATABASE_URL.
  */
 
+import type postgres from "postgres";
 import type { TokenVerifier } from "@kpss/contracts";
 import {
   HttpServer,
@@ -14,7 +16,8 @@ import {
 import { type ExamsServiceConfig, loadConfig } from "./config.js";
 import { registerRoutes } from "./routes/index.js";
 import { createInMemoryExamsRepository } from "./adapters/in-memory-exams-adapter.js";
-import { createTemporaryCoreExamsAdapter } from "./adapters/temporary-core-exams-adapter.js";
+import { createPostgresExamsRepository } from "./adapters/postgres-exams-repository.js";
+import { checkExamsDbHealth, createExamsDbClient } from "./db/client.js";
 import type { IExamsRepository } from "./domain/types.js";
 
 export interface ExamsAppOptions {
@@ -22,6 +25,7 @@ export interface ExamsAppOptions {
   verifier?: TokenVerifier;
   logger?: StructuredLogger;
   repository?: IExamsRepository;
+  sql?: postgres.Sql;
 }
 
 export interface ExamsAppInstance {
@@ -32,6 +36,7 @@ export interface ExamsAppInstance {
   verifier: TokenVerifier;
   logger: StructuredLogger;
   repository: IExamsRepository;
+  sql?: postgres.Sql;
   close: () => Promise<void>;
 }
 
@@ -42,19 +47,22 @@ export function createExamsApp(
   let customVerifier: TokenVerifier | undefined;
   let customLogger: StructuredLogger | undefined;
   let customRepository: IExamsRepository | undefined;
+  let customSql: postgres.Sql | undefined;
 
   if (options) {
     if (
       "config" in options ||
       "verifier" in options ||
       "logger" in options ||
-      "repository" in options
+      "repository" in options ||
+      "sql" in options
     ) {
       const opts = options as ExamsAppOptions;
       customConfig = opts.config;
       customVerifier = opts.verifier;
       customLogger = opts.logger;
       customRepository = opts.repository;
+      customSql = opts.sql;
     } else {
       customConfig = options as Partial<ExamsServiceConfig>;
     }
@@ -78,20 +86,45 @@ export function createExamsApp(
     });
 
   let repository: IExamsRepository;
+  let activeSql: postgres.Sql | undefined = customSql;
+  let ownsSqlClient = false;
+
   if (customRepository) {
     repository = customRepository;
+  } else if (activeSql) {
+    repository = createPostgresExamsRepository(activeSql);
+  } else if (config.examsDatabaseUrl) {
+    activeSql = createExamsDbClient(config.examsDatabaseUrl);
+    ownsSqlClient = true;
+    repository = createPostgresExamsRepository(activeSql);
   } else if (config.environment === "test") {
     repository = createInMemoryExamsRepository();
   } else {
-    repository = createTemporaryCoreExamsAdapter();
+    throw new Error(
+      "createExamsApp: EXAMS_DATABASE_URL is required for Practice Exams standalone service.",
+    );
   }
 
-  healthManager.registerCheck("exams_repository", async () => {
-    return {
-      ok: true,
-      message: "Exams repository is active",
-    };
-  });
+  if (activeSql) {
+    const dbClient = activeSql;
+    healthManager.registerCheck("exams_database", async () => {
+      const result = await checkExamsDbHealth(dbClient);
+      return {
+        ok: result.ok,
+        message: result.ok
+          ? "Exams PostgreSQL database is reachable"
+          : `Exams PostgreSQL unreachable: ${result.error ?? "unknown error"}`,
+        metadata: { latencyMs: result.latencyMs },
+      };
+    });
+  } else {
+    healthManager.registerCheck("exams_repository", async () => {
+      return {
+        ok: true,
+        message: "Exams in-memory repository is active",
+      };
+    });
+  }
 
   server.use(createAuthMiddleware(verifier, { optional: true }));
 
@@ -99,6 +132,9 @@ export function createExamsApp(
 
   const close = async (): Promise<void> => {
     await server.close();
+    if (ownsSqlClient && activeSql) {
+      await activeSql.end();
+    }
   };
 
   return {
@@ -109,6 +145,7 @@ export function createExamsApp(
     verifier,
     logger,
     repository,
+    sql: activeSql,
     close,
   };
 }
