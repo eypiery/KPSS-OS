@@ -32,3 +32,53 @@ ${contextJson}
 
 Yukarıdaki öğrenci verilerini dikkate alarak öğrencinin sorusuna en faydalı, somut ve yol gösterici yanıtı ver.`;
 }
+
+/**
+ * AI-COACH-MULTI-MODEL-A — Kritik/eleştiri hattı (Ultra → DeepSeek → sentez).
+ * DeepSeek'e adayı SORGULAMASI için gönderilen istem. Adayı asla aynen
+ * tekrar üretmesini istemez — yalnızca zayıflıkları tespit etmesini ister.
+ */
+export function buildCriticReviewPrompt(params: {
+  studentQuestion: string;
+  candidateAnswer: string;
+}): string {
+  return `Sen deneyimli bir ikinci-görüş (second-opinion) değerlendiricisisin. Aşağıda bir KPSS çalışma koçu modelinin ürettiği ÖNERİ ADAYI var. Görevin bu adayı ELEŞTİRMEK, yeni bir yanıt ÜRETMEK DEĞİL.
+
+ÖĞRENCİNİN SORUSU:
+${params.studentQuestion}
+
+ADAY ÖNERİ:
+${params.candidateAnswer}
+
+Şunları kısa ve net biçimde tespit et:
+1. Dayanaksız varsayımlar var mı?
+2. İçsel çelişki var mı?
+3. Önceliklendirme zayıf mı (yanlış konuya odaklanma)?
+4. Önerilen iş yükü gerçekçi mi?
+5. Öğrenci verisinde olup adayın gözden kaçırdığı önemli bir sinyal var mı?
+
+Yalnızca somut, kısa maddeler halinde eleştiri yaz. Sorun bulamazsan "Belirgin bir sorun yok." yaz. Kendi alternatif tam yanıtını ÜRETME.`;
+}
+
+/**
+ * Aday + eleştiriyi TEK bir tutarlı son yanıta birleştiren sentez istemi.
+ * Kullanıcıya iki çelişen yanıt gösterilmez — yalnızca bu tek sonuç.
+ */
+export function buildSynthesisPrompt(params: {
+  studentQuestion: string;
+  candidateAnswer: string;
+  critique: string;
+}): string {
+  return `Aşağıda bir KPSS çalışma koçu önerisi ve buna yapılan bağımsız bir eleştiri var. Görevin bunları öğrenciye gösterilecek TEK, tutarlı ve nihai bir yanıta birleştirmek.
+
+ÖĞRENCİNİN SORUSU:
+${params.studentQuestion}
+
+ÖNERİ ADAYI:
+${params.candidateAnswer}
+
+BAĞIMSIZ ELEŞTİRİ:
+${params.critique}
+
+Eleştiri haklıysa öneriyi buna göre düzelt. Eleştiri "Belirgin bir sorun yok." diyorsa öneriyi olduğu gibi, gerekirse biraz daha net bir dille sun. Öğrenciye ASLA iki ayrı görüş sunma veya eleştiri sürecinden bahsetme — doğrudan nihai koç yanıtını Türkçe olarak yaz.`;
+}

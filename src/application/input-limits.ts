@@ -49,3 +49,6 @@ export const MAX_SEARCH_QUERY_LENGTH = 50;
 export const MAX_AI_MESSAGE_LENGTH = 1_000;
 export const MAX_AI_THREAD_TITLE_LENGTH = 100;
 export const MAX_AI_ASSISTANT_CONTENT_LENGTH = 5_000;
+
+/** AI-COACH-MULTI-MODEL-A — Muse Glimmer'a gönderilen soru fotoğrafı için sunucu-taraflı üst sınır (kod çözülmüş bayt). */
+export const MAX_AI_IMAGE_BYTES = 4 * 1024 * 1024;

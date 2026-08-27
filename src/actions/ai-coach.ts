@@ -36,6 +36,10 @@ const askAiCoachSchema = z.object({
     .string()
     .min(1, "Mesaj boş olamaz.")
     .max(MAX_AI_MESSAGE_LENGTH, `Mesaj en fazla ${MAX_AI_MESSAGE_LENGTH} karakter olabilir.`),
+  // AI-COACH-MULTI-MODEL-A — yalnızca kullanıcı NİYETİ (soru fotoğrafı).
+  // Format/boyut/imza doğrulaması `application/ai/image-input.ts`te yapılır.
+  // Model/sağlayıcı/route seçimi İSTEMCİDEN ASLA ALINMAZ.
+  imageDataUrl: z.string().min(1).optional(),
 });
 
 const createThreadSchema = z.object({

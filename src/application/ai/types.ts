@@ -29,6 +29,8 @@ export type AiProviderResponse = {
   model: string;
   usage?: AiProviderUsage;
   latencyMs: number;
+  /** Ultra/DeepSeek gibi `enable_thinking`/`reasoning_effort` destekleyen modellerden gelen isteğe bağlı akıl yürütme izi. Kullanıcıya gösterilmez, tanılama/log amaçlıdır. */
+  reasoningContent?: string;
 };
 
 export interface AiProvider {
@@ -77,6 +79,11 @@ export type AiCoachUsageRecord = {
 export type AskAiCoachInput = {
   threadId?: string;
   message: string;
+  /**
+   * AI-COACH-MULTI-MODEL-A — isteğe bağlı soru fotoğrafı (`data:image/jpeg|png;base64,...`).
+   * Yalnızca kullanıcı NİYETİ taşır; hangi modelin çağrılacağına sunucu (router) karar verir.
+   */
+  imageDataUrl?: string;
 };
 
 export type AskAiCoachResult = {

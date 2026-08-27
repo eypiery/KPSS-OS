@@ -129,6 +129,14 @@ describe("AI Coach Application Integration Tests", () => {
     const failingProvider = new FakeAiProvider({
       simulatedError: new AiProviderTimeoutError("Zaman aşımı simülasyonu"),
     });
+    // AI-COACH-MULTI-MODEL-A: fastCoach başarısız olduğunda router TEK bir
+    // sınırlı fallback denemesi yapar (bkz. `coach.ts` `generateWithFallback`).
+    // Bu testin "sahte asistan mesajı ASLA üretilmez" değişmezini gerçekten
+    // sınaması için fallback rolü de başarısız olmalıdır — aksi halde fallback
+    // sessizce başarılı bir yanıt üretir ve test hiçbir şey kanıtlamaz.
+    const failingFallbackProvider = new FakeAiProvider({
+      simulatedError: new AiProviderTimeoutError("Zaman aşımı simülasyonu (fallback)"),
+    });
 
     const thread = await createAiThreadCore(userA, "Hata Test Thread");
 
@@ -137,6 +145,7 @@ describe("AI Coach Application Integration Tests", () => {
         userA,
         { threadId: thread.id, message: "Cevap verilemeyecek soru" },
         failingProvider,
+        { providers: { deepReasoning: failingFallbackProvider } },
       ),
     ).rejects.toThrow(AiProviderTimeoutError);
 
