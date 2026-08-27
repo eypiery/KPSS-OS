@@ -1,0 +1,240 @@
+/**
+ * @fileoverview User Study Progress, Spaced Repetition, and Practice State Contracts.
+ * Defines DTOs for topic progress, completion, mastery, wrong answers, and reviews.
+ * Invariant: User identity derived exclusively from verified JWT sub.
+ */
+
+import type { ComponentHealthCheck, HealthStatus } from "./game.js";
+
+// ============================================================================
+// TOPIC PROGRESS & MASTERY DTOS
+// ============================================================================
+
+export interface MasteryComponentsDto {
+  accuracy: number;
+  srLevel: number;
+  exam: number | null;
+  weights: {
+    ws: number;
+    wr: number;
+    wd: number;
+  };
+}
+
+export interface TopicProgressDto {
+  id?: string;
+  userId: string;
+  topicId: string;
+  isCompleted: boolean;
+  masteryScore: number;
+  masteryComponents?: MasteryComponentsDto | null;
+  masteryCalculatedAt?: string | null;
+  masteryInputVersion?: number;
+  updatedAt?: string;
+}
+
+export interface SubjectProgressSummaryDto {
+  subjectId: string;
+  subjectSlug?: string;
+  subjectName?: string;
+  completedTopicsCount: number;
+  totalTopicsCount: number;
+  averageMasteryScore: number;
+}
+
+export interface UserProgressOverviewDto {
+  userId: string;
+  subjects: SubjectProgressSummaryDto[];
+  totalCompletedTopics: number;
+  overallMasteryScore: number;
+  totalActiveSrItems: number;
+  totalOpenWrongAnswers: number;
+}
+
+export interface SetTopicCompletedRequest {
+  topicId: string;
+}
+
+export interface SetTopicCompletedResponse {
+  topicId: string;
+  isCompleted: boolean;
+  srItemCreated?: boolean;
+}
+
+// ============================================================================
+// WRONG ANSWERS (YANLIŞ DEFTERİ) DTOS
+// ============================================================================
+
+export type MistakeReason =
+  | "bilgi_eksikligi"
+  | "dikkat_hatasi"
+  | "zaman_baskisi"
+  | "soru_kokunu_yanlis_okuma"
+  | "celdiriciye_dusme"
+  | "islem_hatasi"
+  | "konu_calisilmamis"
+  | "diger";
+
+export type WrongAnswerStatus = "acik" | "cozuldu" | "arsiv";
+
+export type QuestionDifficulty = "kolay" | "orta" | "zor";
+
+export interface WrongAnswerDto {
+  id: string;
+  userId: string;
+  subjectId: string;
+  topicId: string;
+  photoPath?: string | null;
+  source?: string | null;
+  difficulty: QuestionDifficulty;
+  mistakeReason: string;
+  correctReasoning: string;
+  tags: string[];
+  status: WrongAnswerStatus;
+  consecutiveCorrect: number;
+  examId?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateWrongAnswerRequest {
+  subjectId: string;
+  topicId: string;
+  source?: string | null;
+  difficulty?: QuestionDifficulty;
+  mistakeReason: string;
+  correctReasoning: string;
+  tags?: string[];
+  photoPath?: string | null;
+}
+
+export interface UpdateWrongAnswerRequest {
+  id: string;
+  subjectId: string;
+  topicId: string;
+  source?: string | null;
+  difficulty?: QuestionDifficulty;
+  mistakeReason: string;
+  correctReasoning: string;
+  tags?: string[];
+}
+
+export interface WrongAnswerListResponse {
+  items: WrongAnswerDto[];
+  total: number;
+}
+
+// ============================================================================
+// SPACED REPETITION (ARALIKLI TEKRAR) DTOS
+// ============================================================================
+
+export type SrRefType = "konu" | "yanlis";
+
+export type SrStep = 1 | 3 | 7 | 14 | 30;
+
+export type SrReviewResult = "unuttum" | "kismen" | "hatirladim";
+
+export type SrItemStatus = "aktif" | "kalici" | "donduruldu";
+
+export interface SrItemDto {
+  id: string;
+  userId: string;
+  refType: SrRefType;
+  topicId?: string | null;
+  wrongAnswerId?: string | null;
+  currentStep: SrStep;
+  nextReviewDate: string;
+  status: SrItemStatus;
+  lapseCount: number;
+  createdAt: string;
+}
+
+export interface SubmitSrReviewRequest {
+  srItemId: string;
+  result: SrReviewResult;
+}
+
+export interface SubmitSrReviewResponse {
+  srItemId: string;
+  stepBefore: number;
+  stepAfter: SrStep;
+  statusAfter: "aktif" | "kalici";
+  nextReviewDate: string;
+}
+
+export interface DueReviewsSummaryDto {
+  dueTodayCount: number;
+  overdueCount: number;
+  totalActiveCount: number;
+  items: SrItemDto[];
+}
+
+// ============================================================================
+// STUDY SESSION (ÇALIŞMA KAYDI) DTOS
+// ============================================================================
+
+export interface StudySessionDto {
+  id: string;
+  userId: string;
+  date: string;
+  subjectId: string;
+  topicId: string;
+  taskId?: string | null;
+  questionCount: number;
+  correct: number;
+  wrong: number;
+  blank: number;
+  durationMin?: number | null;
+  source?: string | null;
+  createdAt: string;
+}
+
+export interface CreateStudySessionRequest {
+  subjectId: string;
+  topicId: string;
+  taskId?: string | null;
+  questionCount: number;
+  correct: number;
+  wrong: number;
+  blank: number;
+  durationMin?: number | null;
+  source?: string | null;
+  date?: string;
+}
+
+export interface StudySessionSummaryDto {
+  id: string;
+  subjectId: string;
+  topicId: string;
+  taskId: string | null;
+  questionCount: number;
+  correct: number;
+  wrong: number;
+  blank: number;
+}
+
+// ============================================================================
+// HEALTH & META DTOS
+// ============================================================================
+
+export interface ProgressMetaDto {
+  service: string;
+  version: string;
+  environment: string;
+  uptimeSeconds: number;
+  capabilities: {
+    topicProgress: boolean;
+    wrongAnswers: boolean;
+    spacedRepetition: boolean;
+    studySessions: boolean;
+    masteryScore: boolean;
+  };
+}
+
+export interface ProgressHealthResponse {
+  status: HealthStatus;
+  service: string;
+  timestamp: string;
+  uptimeSeconds: number;
+  checks?: Record<string, ComponentHealthCheck>;
+}

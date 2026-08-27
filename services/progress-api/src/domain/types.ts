@@ -1,0 +1,55 @@
+/**
+ * @fileoverview Domain Ports and Repository Interfaces for Progress Service.
+ * Isolates persistence and external dependencies from domain logic.
+ */
+
+import type {
+  CreateStudySessionRequest,
+  CreateWrongAnswerRequest,
+  MasteryComponentsDto,
+  SrItemDto,
+  SrRefType,
+  SrReviewResult,
+  StudySessionDto,
+  StudySessionSummaryDto,
+  SubmitSrReviewResponse,
+  TopicProgressDto,
+  UpdateWrongAnswerRequest,
+  UserProgressOverviewDto,
+  WrongAnswerDto,
+} from "@kpss/contracts";
+
+export interface IProgressRepository {
+  getTopicProgress(userId: string, topicId: string): Promise<TopicProgressDto | null>;
+  listUserTopicProgress(userId: string): Promise<TopicProgressDto[]>;
+  setTopicCompleted(userId: string, topicId: string): Promise<{ isCompleted: boolean; srItemCreated?: boolean }>;
+  updateMastery(userId: string, topicId: string, score: number, components?: MasteryComponentsDto): Promise<void>;
+  getUserOverview(userId: string): Promise<UserProgressOverviewDto>;
+}
+
+export interface IWrongAnswerRepository {
+  listWrongAnswers(userId: string, options?: { status?: string; subjectId?: string; limit?: number }): Promise<WrongAnswerDto[]>;
+  getWrongAnswer(userId: string, id: string): Promise<WrongAnswerDto | null>;
+  createWrongAnswer(userId: string, input: CreateWrongAnswerRequest): Promise<{ id: string }>;
+  updateWrongAnswer(userId: string, input: UpdateWrongAnswerRequest): Promise<void>;
+  deleteWrongAnswer(userId: string, id: string): Promise<void>;
+}
+
+export interface ISpacedRepetitionRepository {
+  listDueReviews(userId: string, today?: string): Promise<SrItemDto[]>;
+  getSrItem(userId: string, id: string): Promise<SrItemDto | null>;
+  createSrItem(userId: string, input: { refType: SrRefType; topicId?: string; wrongAnswerId?: string; nextReviewDate: string }): Promise<SrItemDto>;
+  recordReview(userId: string, srItemId: string, result: SrReviewResult, today: string): Promise<SubmitSrReviewResponse>;
+}
+
+export interface IStudySessionRepository {
+  listStudySessions(userId: string, options?: { limit?: number; date?: string }): Promise<StudySessionDto[]>;
+  createStudySession(userId: string, input: CreateStudySessionRequest): Promise<StudySessionSummaryDto>;
+}
+
+export interface ProgressRepositories {
+  progress: IProgressRepository;
+  wrongAnswers: IWrongAnswerRepository;
+  sr: ISpacedRepetitionRepository;
+  studySessions: IStudySessionRepository;
+}

@@ -1,0 +1,102 @@
+/**
+ * @fileoverview Wrong Answers (Yanlış Defteri) REST routes (/v1/wrong-answers).
+ */
+
+import {
+  createBadRequestError,
+  createNotFoundError,
+  type CreateWrongAnswerRequest,
+  type UpdateWrongAnswerRequest,
+  type WrongAnswerDto,
+  type WrongAnswerListResponse,
+} from "@kpss/contracts";
+import { HttpServer, RequestContext, requireAuthenticatedUser } from "@kpss/service-core";
+import type { IWrongAnswerRepository } from "../domain/types.js";
+
+export function registerWrongAnswerRoutes(server: HttpServer, repo: IWrongAnswerRepository): void {
+  // GET /v1/wrong-answers
+  server.get("/v1/wrong-answers", async (ctx: RequestContext): Promise<WrongAnswerListResponse> => {
+    const { userId } = requireAuthenticatedUser(ctx);
+    const status = ctx.query?.status;
+    const subjectId = ctx.query?.subjectId;
+    const limit = ctx.query?.limit ? Number.parseInt(ctx.query.limit, 10) : undefined;
+
+    const items = await repo.listWrongAnswers(userId, { status, subjectId, limit });
+    return { items, total: items.length };
+  });
+
+  // GET /v1/wrong-answers/:id
+  server.get("/v1/wrong-answers/:id", async (ctx: RequestContext): Promise<WrongAnswerDto> => {
+    const { userId } = requireAuthenticatedUser(ctx);
+    const id = ctx.params?.id;
+
+    if (!id || typeof id !== "string") {
+      throw createBadRequestError("Geçersiz kayıt kimliği.");
+    }
+
+    const item = await repo.getWrongAnswer(userId, id);
+    if (!item) {
+      throw createNotFoundError("Yanlış kaydı bulunamadı.");
+    }
+
+    return item;
+  });
+
+  // POST /v1/wrong-answers
+  server.post("/v1/wrong-answers", async (ctx: RequestContext): Promise<{ id: string }> => {
+    const { userId } = requireAuthenticatedUser(ctx);
+    const body = ctx.body as Partial<CreateWrongAnswerRequest> | undefined;
+
+    if (!body || !body.subjectId || !body.topicId || !body.mistakeReason || !body.correctReasoning) {
+      throw createBadRequestError("Eksik veya geçersiz form verisi.");
+    }
+
+    return repo.createWrongAnswer(userId, {
+      subjectId: String(body.subjectId),
+      topicId: String(body.topicId),
+      source: body.source ? String(body.source) : null,
+      difficulty: body.difficulty ?? "orta",
+      mistakeReason: String(body.mistakeReason),
+      correctReasoning: String(body.correctReasoning),
+      tags: Array.isArray(body.tags) ? body.tags.map(String) : [],
+      photoPath: body.photoPath ? String(body.photoPath) : null,
+    });
+  });
+
+  // PUT /v1/wrong-answers/:id
+  server.put("/v1/wrong-answers/:id", async (ctx: RequestContext): Promise<{ ok: boolean }> => {
+    const { userId } = requireAuthenticatedUser(ctx);
+    const id = ctx.params?.id;
+    const body = ctx.body as Partial<UpdateWrongAnswerRequest> | undefined;
+
+    if (!id || !body || !body.subjectId || !body.topicId || !body.mistakeReason || !body.correctReasoning) {
+      throw createBadRequestError("Eksik veya geçersiz güncelleme verisi.");
+    }
+
+    await repo.updateWrongAnswer(userId, {
+      id,
+      subjectId: String(body.subjectId),
+      topicId: String(body.topicId),
+      source: body.source ? String(body.source) : null,
+      difficulty: body.difficulty ?? "orta",
+      mistakeReason: String(body.mistakeReason),
+      correctReasoning: String(body.correctReasoning),
+      tags: Array.isArray(body.tags) ? body.tags.map(String) : [],
+    });
+
+    return { ok: true };
+  });
+
+  // DELETE /v1/wrong-answers/:id
+  server.delete("/v1/wrong-answers/:id", async (ctx: RequestContext): Promise<{ ok: boolean }> => {
+    const { userId } = requireAuthenticatedUser(ctx);
+    const id = ctx.params?.id;
+
+    if (!id || typeof id !== "string") {
+      throw createBadRequestError("Geçersiz kayıt kimliği.");
+    }
+
+    await repo.deleteWrongAnswer(userId, id);
+    return { ok: true };
+  });
+}

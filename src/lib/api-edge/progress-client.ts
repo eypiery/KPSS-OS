@@ -1,0 +1,291 @@
+/**
+ * @fileoverview Typed edge/gateway client for Standalone Progress API.
+ * Follows distributed service contract patterns with timeout, trace correlation,
+ * and Authorization forwarding.
+ *
+ * Browser must never know the physical Progress API URL.
+ * This client runs server-side only (Edge/Node).
+ */
+
+import {
+  HEADER_REQUEST_ID,
+  type TopicProgressDto,
+  type UserProgressOverviewDto,
+  type SetTopicCompletedResponse,
+  type WrongAnswerDto,
+  type WrongAnswerListResponse,
+  type CreateWrongAnswerRequest,
+  type UpdateWrongAnswerRequest,
+  type DueReviewsSummaryDto,
+  type SubmitSrReviewRequest,
+  type SubmitSrReviewResponse,
+  type StudySessionDto,
+  type CreateStudySessionRequest,
+  type StudySessionSummaryDto,
+  type ProgressMetaDto,
+} from "@kpss/contracts";
+
+export interface ProgressServiceClientOptions {
+  baseUrl?: string;
+  timeoutMs?: number;
+}
+
+export class ProgressServiceClient {
+  private readonly baseUrl: string;
+  private readonly timeoutMs: number;
+
+  constructor(options?: ProgressServiceClientOptions) {
+    this.baseUrl = (
+      options?.baseUrl ??
+      process.env.PROGRESS_API_BASE_URL ??
+      "http://127.0.0.1:3005"
+    ).replace(/\/$/, "");
+    this.timeoutMs = options?.timeoutMs ?? 3000;
+  }
+
+  private async fetchWithTimeout<T>(
+    endpoint: string,
+    options: RequestInit = {},
+    authToken?: string,
+  ): Promise<T> {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), this.timeoutMs);
+
+    const headers: Record<string, string> = {
+      "Content-Type": "application/json",
+      [HEADER_REQUEST_ID]: `next-progress-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      ...(options.headers as Record<string, string>),
+    };
+
+    if (authToken) {
+      headers["Authorization"] = `Bearer ${authToken}`;
+    }
+
+    try {
+      const response = await fetch(`${this.baseUrl}${endpoint}`, {
+        ...options,
+        headers,
+        signal: controller.signal,
+      });
+
+      if (!response.ok) {
+        const errorJson = await response.json().catch(() => ({}));
+        throw new Error(
+          (errorJson as { error?: { message?: string } })?.error?.message ||
+            `Progress API HTTP error: ${response.status}`,
+        );
+      }
+
+      return (await response.json()) as T;
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
+  // ==========================================
+  // META
+  // ==========================================
+
+  public async getMeta(): Promise<ProgressMetaDto | null> {
+    try {
+      return await this.fetchWithTimeout<ProgressMetaDto>("/v1/meta");
+    } catch {
+      return null;
+    }
+  }
+
+  // ==========================================
+  // TOPIC PROGRESS
+  // ==========================================
+
+  public async getProgressOverview(authToken: string): Promise<UserProgressOverviewDto | null> {
+    try {
+      return await this.fetchWithTimeout<UserProgressOverviewDto>(
+        "/v1/progress/overview",
+        {},
+        authToken,
+      );
+    } catch {
+      return null;
+    }
+  }
+
+  public async listTopicProgress(authToken: string): Promise<TopicProgressDto[]> {
+    try {
+      return await this.fetchWithTimeout<TopicProgressDto[]>(
+        "/v1/progress/topics",
+        {},
+        authToken,
+      );
+    } catch {
+      return [];
+    }
+  }
+
+  public async getTopicProgress(
+    authToken: string,
+    topicId: string,
+  ): Promise<TopicProgressDto | null> {
+    try {
+      return await this.fetchWithTimeout<TopicProgressDto>(
+        `/v1/progress/topics/${encodeURIComponent(topicId)}`,
+        {},
+        authToken,
+      );
+    } catch {
+      return null;
+    }
+  }
+
+  public async setTopicCompleted(
+    authToken: string,
+    topicId: string,
+  ): Promise<SetTopicCompletedResponse | null> {
+    try {
+      return await this.fetchWithTimeout<SetTopicCompletedResponse>(
+        `/v1/progress/topics/${encodeURIComponent(topicId)}/complete`,
+        { method: "POST" },
+        authToken,
+      );
+    } catch {
+      return null;
+    }
+  }
+
+  // ==========================================
+  // WRONG ANSWERS
+  // ==========================================
+
+  public async listWrongAnswers(authToken: string): Promise<WrongAnswerListResponse | null> {
+    try {
+      return await this.fetchWithTimeout<WrongAnswerListResponse>(
+        "/v1/wrong-answers",
+        {},
+        authToken,
+      );
+    } catch {
+      return null;
+    }
+  }
+
+  public async getWrongAnswer(authToken: string, id: string): Promise<WrongAnswerDto | null> {
+    try {
+      return await this.fetchWithTimeout<WrongAnswerDto>(
+        `/v1/wrong-answers/${encodeURIComponent(id)}`,
+        {},
+        authToken,
+      );
+    } catch {
+      return null;
+    }
+  }
+
+  public async createWrongAnswer(
+    authToken: string,
+    input: CreateWrongAnswerRequest,
+  ): Promise<{ id: string } | null> {
+    try {
+      return await this.fetchWithTimeout<{ id: string }>(
+        "/v1/wrong-answers",
+        { method: "POST", body: JSON.stringify(input) },
+        authToken,
+      );
+    } catch {
+      return null;
+    }
+  }
+
+  public async updateWrongAnswer(
+    authToken: string,
+    id: string,
+    input: Omit<UpdateWrongAnswerRequest, "id">,
+  ): Promise<boolean> {
+    try {
+      await this.fetchWithTimeout(
+        `/v1/wrong-answers/${encodeURIComponent(id)}`,
+        { method: "PUT", body: JSON.stringify({ ...input, id }) },
+        authToken,
+      );
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  public async deleteWrongAnswer(authToken: string, id: string): Promise<boolean> {
+    try {
+      await this.fetchWithTimeout(
+        `/v1/wrong-answers/${encodeURIComponent(id)}`,
+        { method: "DELETE" },
+        authToken,
+      );
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  // ==========================================
+  // REVIEWS (SPACED REPETITION)
+  // ==========================================
+
+  public async getDueReviews(authToken: string): Promise<DueReviewsSummaryDto | null> {
+    try {
+      return await this.fetchWithTimeout<DueReviewsSummaryDto>(
+        "/v1/reviews/due",
+        {},
+        authToken,
+      );
+    } catch {
+      return null;
+    }
+  }
+
+  public async submitReview(
+    authToken: string,
+    input: SubmitSrReviewRequest,
+  ): Promise<SubmitSrReviewResponse | null> {
+    try {
+      return await this.fetchWithTimeout<SubmitSrReviewResponse>(
+        "/v1/reviews/submit",
+        { method: "POST", body: JSON.stringify(input) },
+        authToken,
+      );
+    } catch {
+      return null;
+    }
+  }
+
+  // ==========================================
+  // STUDY SESSIONS
+  // ==========================================
+
+  public async listStudySessions(authToken: string): Promise<StudySessionDto[]> {
+    try {
+      return await this.fetchWithTimeout<StudySessionDto[]>(
+        "/v1/study-sessions",
+        {},
+        authToken,
+      );
+    } catch {
+      return [];
+    }
+  }
+
+  public async createStudySession(
+    authToken: string,
+    input: CreateStudySessionRequest,
+  ): Promise<StudySessionSummaryDto | null> {
+    try {
+      return await this.fetchWithTimeout<StudySessionSummaryDto>(
+        "/v1/study-sessions",
+        { method: "POST", body: JSON.stringify(input) },
+        authToken,
+      );
+    } catch {
+      return null;
+    }
+  }
+}
+
+export const progressServiceClient = new ProgressServiceClient();
