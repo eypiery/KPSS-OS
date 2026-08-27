@@ -25,7 +25,9 @@
       "@kpss/service-core": ["./packages/service-core/src/index.ts"],
       "@kpss/service-core/*": ["./packages/service-core/src/*"],
       "@kpss/study-content": ["./packages/study-content/src/index.ts"],
-      "@kpss/study-content/*": ["./packages/study-content/src/*"]
+      "@kpss/study-content/*": ["./packages/study-content/src/*"],
+      "@kpss/planner-program": ["./packages/planner-program/src/index.ts"],
+      "@kpss/planner-program/*": ["./packages/planner-program/src/*"]
     }
   },
   "include": ["next-env.d.ts", "**/*.ts", "**/*.tsx", ".next/types/**/*.ts"],

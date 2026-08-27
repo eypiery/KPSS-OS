@@ -615,4 +615,90 @@ describe("Architecture Boundaries & Anti-Corruption Layer Guards", () => {
       ).toBeNull();
     }
   });
+
+  it("PLANNER-SERVICE-EXTRACT-A: Planner API domain & routes MUST NOT import Core DB or Next Server Actions", () => {
+    const plannerApiSrc = path.join(rootDir, "services/planner-api/src");
+    const nonAdapterFiles = getAllTsFiles(plannerApiSrc).filter(
+      (f) => !f.includes("temporary-core-planner-repository") && !f.includes("config.ts") && !f.includes("app.ts")
+    );
+
+    const illegalPatterns = [
+      /from\s+["']@\//,
+      /from\s+["']\.\.\/\.\.\/\.\.\/src\//,
+      /from\s+["']@\/db/,
+      /withRlsDb/,
+      /withRlsReadDb/,
+    ];
+
+    for (const filePath of nonAdapterFiles) {
+      const content = fs.readFileSync(filePath, "utf-8");
+      for (const pattern of illegalPatterns) {
+        const matches = content.match(pattern);
+        expect(
+          matches,
+          `Planner service file ${path.relative(rootDir, filePath)} contains illegal import matching ${pattern}`
+        ).toBeNull();
+      }
+    }
+  });
+
+  it("PLANNER-SERVICE-EXTRACT-A: Planner API MUST NOT import settings, subjects, topics, study_sessions, daily_metrics, profiles", () => {
+    const plannerApiSrc = path.join(rootDir, "services/planner-api/src");
+    const allFiles = getAllTsFiles(plannerApiSrc);
+
+    const illegalPatterns = [
+      /\bfrom\s+["'].*settings(?!\.js)/,
+      /\bfrom\s+["'].*subjects/,
+      /\bfrom\s+["'].*topics/,
+      /\bfrom\s+["'].*study_sessions/,
+      /\bfrom\s+["'].*daily_metrics/,
+      /\bfrom\s+["'].*profiles/,
+      /@kpss\/game-api/,
+      /@kpss\/ai-api/,
+      /@kpss\/social-api/,
+      /@kpss\/analytics-api/,
+      /@kpss\/exams-api/,
+    ];
+
+    for (const filePath of allFiles) {
+      const content = fs.readFileSync(filePath, "utf-8");
+      for (const pattern of illegalPatterns) {
+        const matches = content.match(pattern);
+        expect(
+          matches,
+          `Planner service file ${path.relative(rootDir, filePath)} illegally imports cross-domain entity matching ${pattern}`
+        ).toBeNull();
+      }
+    }
+  });
+
+  it("PLANNER-SERVICE-EXTRACT-A: TemporaryCorePlannerRepository accesses table program_days and tasks ONLY (ZERO queries to settings, subjects, topics, study_sessions, daily_metrics)", () => {
+    const adapterPath = path.join(rootDir, "services/planner-api/src/adapters/temporary-core-planner-repository.ts");
+    const content = fs.readFileSync(adapterPath, "utf-8");
+
+    const illegalTablePatterns = [
+      /\bfrom\s+settings\b/i,
+      /\bfrom\s+subjects\b/i,
+      /\bfrom\s+topics\b/i,
+      /\bfrom\s+study_sessions\b/i,
+      /\bfrom\s+daily_metrics\b/i,
+      /\bfrom\s+profiles\b/i,
+      /\bfrom\s+exams\b/i,
+      /\bfrom\s+sr_items\b/i,
+      /\bfrom\s+wrong_answers\b/i,
+      /\bjoin\s+settings\b/i,
+      /\bjoin\s+subjects\b/i,
+      /\bjoin\s+topics\b/i,
+      /\bjoin\s+study_sessions\b/i,
+      /\bjoin\s+daily_metrics\b/i,
+    ];
+
+    for (const pattern of illegalTablePatterns) {
+      const matches = content.match(pattern);
+      expect(
+        matches,
+        `TemporaryCorePlannerRepository illegally queries non-planner table with ${pattern}`
+      ).toBeNull();
+    }
+  });
 });

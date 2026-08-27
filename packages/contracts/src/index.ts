@@ -16,3 +16,4 @@ export * from "./progress.js";
 export * from "./analytics.js";
 export * from "./exams.js";
 export * from "./settings.js";
+export * from "./planner.js";

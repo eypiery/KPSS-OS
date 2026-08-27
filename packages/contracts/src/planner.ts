@@ -1,0 +1,136 @@
+/**
+ * @fileoverview Data Transfer Objects (DTOs) and contracts for KPSS-OS Study Planner Service.
+ * Strict boundary: zero database schemas, zero secrets, zero server actions.
+ */
+
+import type { HealthStatus } from "./game.js";
+
+export type PlannerTaskType =
+  | "konu_calisma"
+  | "soru_cozumu"
+  | "tekrar"
+  | "deneme"
+  | "deneme_analizi"
+  | "yanlis_analizi";
+
+export type PlannerTaskStatus = "bekliyor" | "tamamlandi" | "devredildi" | "iptal";
+
+export type PlannerPhase = "temel" | "gelisim" | "deneme" | "taper" | "sinav";
+
+export interface PlannerTaskDto {
+  id: string;
+  programDayId: string;
+  userId: string;
+  subjectId: string | null;
+  topicId: string | null;
+  type: PlannerTaskType;
+  title: string;
+  targetQuestions: number | null;
+  status: PlannerTaskStatus;
+  cancelNote?: string | null;
+  carriedFromTaskId?: string | null;
+  carryCount: number;
+  sortOrder: number;
+  completedAt?: string | null;
+  createdAt?: string;
+}
+
+export interface PlannerProgramDayDto {
+  id: string;
+  userId: string;
+  date: string;
+  dayNumber: number;
+  phase: PlannerPhase;
+  isBuffer: boolean;
+  isExamDay: boolean;
+  isRestDay: boolean;
+  note?: string | null;
+  closedAt?: string | null;
+  tasks: PlannerTaskDto[];
+}
+
+export interface PlannerProgramOverviewDayDto {
+  id: string;
+  date: string;
+  dayNumber: number;
+  phase: PlannerPhase;
+  isBuffer: boolean;
+  isExamDay: boolean;
+  isRestDay: boolean;
+  note?: string | null;
+  closedAt?: string | null;
+  tasksCount: number;
+  completedTasksCount: number;
+}
+
+export interface PlannerProgramOverviewDto {
+  totalDays: number;
+  completedDays: number;
+  currentDayNumber: number | null;
+  days: PlannerProgramOverviewDayDto[];
+}
+
+export interface PlannerTodayDto {
+  todayDate: string; // Europe/Istanbul date (YYYY-MM-DD)
+  programDay: PlannerProgramDayDto | null;
+  pendingTasksCount: number;
+  completedTasksCount: number;
+  isBufferDay: boolean;
+  isRestDay: boolean;
+  isExamDay: boolean;
+}
+
+export type SetTaskStatusRequest =
+  | { status: "tamamlandi" }
+  | { status: "bekliyor" }
+  | { status: "iptal"; cancelNote: string };
+
+export interface DeclareRestDayRequest {
+  programDayId: string;
+}
+
+export type ProvisioningStatus =
+  | "provisioned"
+  | "already_provisioned"
+  | "existing_program_preserved"
+  | "outside_exam_window";
+
+export interface EnsureProgramProvisionedRequest {
+  provisioningDate?: string;
+}
+
+export interface EnsureProgramProvisionedResponse {
+  status: ProvisioningStatus;
+  daysCreated?: number;
+  tasksCreated?: number;
+}
+
+export interface PlannerMetaDto {
+  service: string;
+  version: string;
+  environment: string;
+  uptimeSeconds: number;
+  canonicalProgram: {
+    totalDays: number;
+    totalTasks: number;
+    firstDate: string;
+    examDate: string;
+  };
+  capabilities: {
+    programOverview: boolean;
+    dayDetail: boolean;
+    todayFocus: boolean;
+    taskManagement: boolean;
+    restDayDeclaration: boolean;
+    programProvisioning: boolean;
+    taskCarryover: boolean;
+  };
+}
+
+export interface PlannerHealthResponse {
+  status: HealthStatus;
+  service: string;
+  version: string;
+  timestamp: string;
+  details?: Record<string, unknown>;
+}

@@ -1,0 +1,344 @@
+/**
+ * @fileoverview In-Memory Planner Repository for fast hermetic unit & API testing.
+ */
+
+import { randomUUID } from "node:crypto";
+import type {
+  EnsureProgramProvisionedResponse,
+  PlannerProgramDayDto,
+  PlannerProgramOverviewDto,
+  PlannerTaskDto,
+  PlannerTodayDto,
+  SetTaskStatusRequest,
+} from "@kpss/contracts";
+import { EXAM_DATE, PROGRAM_FIRST_DATE, getProgramSlice } from "@kpss/planner-program";
+import type {
+  IPlannerContentProvider,
+  IPlannerProgressProvider,
+  IPlannerRepository,
+} from "../domain/types.js";
+import { decideTaskCarry, shouldMoveForRestDay } from "../domain/carryover.js";
+
+export class InMemoryPlannerRepository implements IPlannerRepository {
+  private readonly programDays = new Map<string, PlannerProgramDayDto>();
+  private readonly tasks = new Map<string, PlannerTaskDto>();
+
+  async getProgramOverview(userId: string): Promise<PlannerProgramOverviewDto> {
+    const userDays = Array.from(this.programDays.values())
+      .filter((d) => d.userId === userId)
+      .sort((a, b) => a.dayNumber - b.dayNumber);
+
+    const userTasks = Array.from(this.tasks.values()).filter((t) => t.userId === userId);
+
+    const days = userDays.map((d) => {
+      const dayTasks = userTasks.filter((t) => t.programDayId === d.id);
+      const completedTasksCount = dayTasks.filter((t) => t.status === "tamamlandi").length;
+      return {
+        id: d.id,
+        date: d.date,
+        dayNumber: d.dayNumber,
+        phase: d.phase,
+        isBuffer: d.isBuffer,
+        isExamDay: d.isExamDay,
+        isRestDay: d.isRestDay,
+        note: d.note,
+        closedAt: d.closedAt,
+        tasksCount: dayTasks.length,
+        completedTasksCount,
+      };
+    });
+
+    const completedDays = days.filter((d) => d.closedAt !== null || (d.tasksCount > 0 && d.tasksCount === d.completedTasksCount)).length;
+
+    return {
+      totalDays: days.length,
+      completedDays,
+      currentDayNumber: days[0]?.dayNumber ?? null,
+      days,
+    };
+  }
+
+  async getProgramDay(userId: string, dayNumber: number): Promise<PlannerProgramDayDto | null> {
+    const day = Array.from(this.programDays.values()).find(
+      (d) => d.userId === userId && d.dayNumber === dayNumber,
+    );
+    if (!day) return null;
+
+    const dayTasks = Array.from(this.tasks.values())
+      .filter((t) => t.userId === userId && t.programDayId === day.id)
+      .sort((a, b) => a.sortOrder - b.sortOrder);
+
+    return {
+      ...day,
+      tasks: dayTasks,
+    };
+  }
+
+  async getProgramDayByDate(userId: string, date: string): Promise<PlannerProgramDayDto | null> {
+    const day = Array.from(this.programDays.values()).find(
+      (d) => d.userId === userId && d.date === date,
+    );
+    if (!day) return null;
+
+    const dayTasks = Array.from(this.tasks.values())
+      .filter((t) => t.userId === userId && t.programDayId === day.id)
+      .sort((a, b) => a.sortOrder - b.sortOrder);
+
+    return {
+      ...day,
+      tasks: dayTasks,
+    };
+  }
+
+  async getToday(userId: string, todayDate: string): Promise<PlannerTodayDto> {
+    const day = await this.getProgramDayByDate(userId, todayDate);
+    if (!day) {
+      return {
+        todayDate,
+        programDay: null,
+        pendingTasksCount: 0,
+        completedTasksCount: 0,
+        isBufferDay: false,
+        isRestDay: false,
+        isExamDay: false,
+      };
+    }
+
+    const pendingTasksCount = day.tasks.filter((t) => t.status === "bekliyor").length;
+    const completedTasksCount = day.tasks.filter((t) => t.status === "tamamlandi").length;
+
+    return {
+      todayDate,
+      programDay: day,
+      pendingTasksCount,
+      completedTasksCount,
+      isBufferDay: day.isBuffer,
+      isRestDay: day.isRestDay,
+      isExamDay: day.isExamDay,
+    };
+  }
+
+  async setTaskStatus(
+    userId: string,
+    taskId: string,
+    input: SetTaskStatusRequest,
+  ): Promise<PlannerTaskDto> {
+    const task = this.tasks.get(taskId);
+    if (!task || task.userId !== userId) {
+      throw new Error("Görev bulunamadı.");
+    }
+
+    const updated: PlannerTaskDto = {
+      ...task,
+      status: input.status,
+      cancelNote: input.status === "iptal" ? input.cancelNote : null,
+      completedAt: input.status === "tamamlandi" ? new Date().toISOString() : null,
+    };
+
+    this.tasks.set(taskId, updated);
+    return updated;
+  }
+
+  async declareRestDay(userId: string, programDayId: string): Promise<void> {
+    const day = this.programDays.get(programDayId);
+    if (!day || day.userId !== userId) {
+      throw new Error("Program günü bulunamadı.");
+    }
+    if (day.isRestDay) {
+      throw new Error("Bu gün zaten dinlenme günü olarak ilan edilmiş.");
+    }
+
+    const nextDay = Array.from(this.programDays.values()).find(
+      (d) => d.userId === userId && d.dayNumber === day.dayNumber + 1,
+    );
+    if (!nextDay) {
+      throw new Error("Ertesi gün program takviminde bulunamadı.");
+    }
+
+    day.isRestDay = true;
+    this.programDays.set(day.id, day);
+
+    const pendingTasks = Array.from(this.tasks.values()).filter(
+      (t) => t.userId === userId && t.programDayId === day.id && shouldMoveForRestDay(t.status),
+    );
+
+    for (const t of pendingTasks) {
+      t.status = "devredildi";
+      this.tasks.set(t.id, t);
+
+      const newId = randomUUID();
+      const carriedTask: PlannerTaskDto = {
+        id: newId,
+        programDayId: nextDay.id,
+        userId,
+        subjectId: t.subjectId,
+        topicId: t.topicId,
+        type: t.type,
+        title: t.title,
+        targetQuestions: t.targetQuestions,
+        status: "bekliyor",
+        carriedFromTaskId: t.id,
+        carryCount: 0,
+        sortOrder: t.sortOrder,
+        createdAt: new Date().toISOString(),
+      };
+      this.tasks.set(newId, carriedTask);
+    }
+  }
+
+  async ensureProvisioned(
+    userId: string,
+    provisioningDate: string,
+    contentProvider?: IPlannerContentProvider,
+  ): Promise<EnsureProgramProvisionedResponse> {
+    const existingDays = Array.from(this.programDays.values()).filter((d) => d.userId === userId);
+    if (existingDays.length > 0) {
+      return { status: "already_provisioned" };
+    }
+
+    const startDate = provisioningDate < PROGRAM_FIRST_DATE ? PROGRAM_FIRST_DATE : provisioningDate;
+    if (startDate > EXAM_DATE) {
+      return { status: "outside_exam_window" };
+    }
+
+    const slice = getProgramSlice(startDate);
+    if (slice.length === 0) {
+      return { status: "outside_exam_window" };
+    }
+
+    let daysCreated = 0;
+    let tasksCreated = 0;
+
+    for (const d of slice) {
+      const dayId = randomUUID();
+      const programDay: PlannerProgramDayDto = {
+        id: dayId,
+        userId,
+        date: d.date,
+        dayNumber: d.dayNumber,
+        phase: d.phase,
+        isBuffer: d.isBuffer,
+        isExamDay: d.isExamDay,
+        isRestDay: false,
+        note: d.note,
+        tasks: [],
+      };
+      this.programDays.set(dayId, programDay);
+      daysCreated++;
+
+      for (const t of d.tasks) {
+        const taskId = randomUUID();
+        let subjectId: string | null = null;
+        let topicId: string | null = null;
+
+        if (contentProvider && t.subjectName) {
+          subjectId = await contentProvider.resolveSubjectId(t.subjectName);
+          if (t.topicKey) {
+            topicId = await contentProvider.resolveTopicId(t.subjectName, t.topicKey);
+          }
+        }
+
+        const task: PlannerTaskDto = {
+          id: taskId,
+          programDayId: dayId,
+          userId,
+          subjectId,
+          topicId,
+          type: t.type,
+          title: t.title,
+          targetQuestions: t.targetQuestions,
+          status: "bekliyor",
+          carriedFromTaskId: null,
+          carryCount: 0,
+          sortOrder: t.sortOrder,
+          createdAt: new Date().toISOString(),
+        };
+        this.tasks.set(taskId, task);
+        tasksCreated++;
+      }
+    }
+
+    return {
+      status: "provisioned",
+      daysCreated,
+      tasksCreated,
+    };
+  }
+
+  async carryOverPendingTasks(
+    userId: string,
+    closingDate: string,
+    progressProvider: IPlannerProgressProvider,
+  ): Promise<number> {
+    const day = Array.from(this.programDays.values()).find(
+      (d) => d.userId === userId && d.date === closingDate,
+    );
+    if (!day) return 0;
+
+    const nextDay = Array.from(this.programDays.values()).find(
+      (d) => d.userId === userId && d.dayNumber === day.dayNumber + 1,
+    );
+    if (!nextDay) return 0;
+
+    const pending = Array.from(this.tasks.values()).filter(
+      (t) => t.userId === userId && t.programDayId === day.id && t.status === "bekliyor",
+    );
+
+    let carriedCount = 0;
+    for (const task of pending) {
+      let completedQuestions = 0;
+      if (task.type === "soru_cozumu") {
+        completedQuestions = await progressProvider.getTaskQuestionCount(userId, task.id);
+      }
+
+      const decision = decideTaskCarry({
+        status: task.status,
+        type: task.type,
+        carryCount: task.carryCount,
+        targetQuestions: task.targetQuestions,
+        completedQuestions,
+      });
+
+      if (decision.action === "carry") {
+        task.status = "devredildi";
+        this.tasks.set(task.id, task);
+
+        const newId = randomUUID();
+        const carriedTask: PlannerTaskDto = {
+          id: newId,
+          programDayId: nextDay.id,
+          userId,
+          subjectId: task.subjectId,
+          topicId: task.topicId,
+          type: task.type,
+          title: task.title,
+          targetQuestions: decision.targetQuestions,
+          status: "bekliyor",
+          carriedFromTaskId: task.id,
+          carryCount: task.carryCount + 1,
+          sortOrder: task.sortOrder,
+          createdAt: new Date().toISOString(),
+        };
+        this.tasks.set(newId, carriedTask);
+        carriedCount++;
+      }
+    }
+
+    return carriedCount;
+  }
+
+  async sealDay(userId: string, closingDate: string): Promise<boolean> {
+    const day = Array.from(this.programDays.values()).find(
+      (d) => d.userId === userId && d.date === closingDate,
+    );
+    if (!day) return false;
+    day.closedAt = new Date().toISOString();
+    this.programDays.set(day.id, day);
+    return true;
+  }
+
+  clear(): void {
+    this.programDays.clear();
+    this.tasks.clear();
+  }
+}

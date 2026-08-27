@@ -233,6 +233,31 @@ services:
       retries: 3
     restart: unless-stopped
 
+  planner-api:
+    build:
+      context: .
+      dockerfile: services/planner-api/Dockerfile
+    container_name: kpss-planner-api
+    ports:
+      - "3009:3009"
+    environment:
+      - NODE_ENV=development
+      - PLANNER_API_PORT=3009
+      - PLANNER_API_ENV=development
+      - SETTINGS_API_BASE_URL=http://settings-api:3008
+      - CONTENT_API_BASE_URL=http://content-api:3004
+      - PROGRESS_API_BASE_URL=http://progress-api:3005
+    depends_on:
+      - settings-api
+      - content-api
+      - progress-api
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:3009/health/live"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+    restart: unless-stopped
+
 volumes:
   game-db-data:
   social-db-data:

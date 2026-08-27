@@ -1,0 +1,25 @@
+/**
+ * @fileoverview Configuration loader for Planner Service.
+ */
+
+export interface PlannerServiceConfig {
+  port: number;
+  environment: string;
+  serviceName: string;
+  databaseUrl?: string;
+  settingsApiBaseUrl?: string;
+  contentApiBaseUrl?: string;
+  progressApiBaseUrl?: string;
+}
+
+export function loadConfig(): PlannerServiceConfig {
+  return {
+    port: Number.parseInt(process.env.PLANNER_API_PORT || "3009", 10),
+    environment: process.env.NODE_ENV || "development",
+    serviceName: "kpss-planner-api",
+    databaseUrl: process.env.DATABASE_URL,
+    settingsApiBaseUrl: process.env.SETTINGS_API_BASE_URL || "http://127.0.0.1:3008",
+    contentApiBaseUrl: process.env.CONTENT_API_BASE_URL || "http://127.0.0.1:3004",
+    progressApiBaseUrl: process.env.PROGRESS_API_BASE_URL || "http://127.0.0.1:3005",
+  };
+}

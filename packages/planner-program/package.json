@@ -1,0 +1,16 @@
+{
+  "name": "@kpss/planner-program",
+  "version": "0.1.0",
+  "description": "KPSS-OS Canonical 82-Day Master Study Program",
+  "main": "dist/index.js",
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@kpss/contracts": "workspace:*"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.3"
+  }
+}
