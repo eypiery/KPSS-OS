@@ -24,8 +24,16 @@ import {
   type CreateStudySessionResponse,
   type UpdateStudySessionResponse,
   type DeleteStudySessionResponse,
+  type ProgressBackupDto,
+  type ProgressImportRequest,
+  type ProgressImportResponse,
+  type ProgressAiContextDto,
+  type ProgressCronMasteryResponse,
+  type ProgressCronSrDebtResponse,
+  type ProgressPriorityCandidatesResponse,
   type ProgressMetaDto,
 } from "@kpss/contracts";
+
 
 export interface ProgressServiceClientOptions {
   baseUrl?: string;
@@ -100,6 +108,73 @@ export class ProgressServiceClient {
     );
     return res.counts ?? {};
   }
+
+  /** AI Coach context progress slice — system (x-service-auth). */
+  public async systemGetAiContext(
+    userId: string,
+    today?: string,
+  ): Promise<ProgressAiContextDto | null> {
+    try {
+      const qs = today ? `?userId=${userId}&today=${encodeURIComponent(today)}` : `?userId=${userId}`;
+      return await this.fetchWithTimeout<ProgressAiContextDto>(
+        `/v1/internal/progress/ai-context${qs}`,
+        { headers: this.serviceHeaders() },
+      );
+    } catch {
+      return null;
+    }
+  }
+
+  /** Nightly cron mastery recalculation — system (x-service-auth). */
+  public async systemRunCronMastery(
+    userId: string,
+  ): Promise<ProgressCronMasteryResponse | null> {
+    try {
+      return await this.fetchWithTimeout<ProgressCronMasteryResponse>(
+        "/v1/internal/progress/cron/mastery",
+        {
+          method: "POST",
+          headers: this.serviceHeaders(),
+          body: JSON.stringify({ userId }),
+        },
+      );
+    } catch {
+      return null;
+    }
+  }
+
+  /** Nightly cron SR debt check — system (x-service-auth). */
+  public async systemGetSrDebt(
+    userId: string,
+    today?: string,
+  ): Promise<ProgressCronSrDebtResponse | null> {
+    try {
+      const qs = today ? `?userId=${userId}&today=${encodeURIComponent(today)}` : `?userId=${userId}`;
+      return await this.fetchWithTimeout<ProgressCronSrDebtResponse>(
+        `/v1/internal/progress/cron/sr-debt${qs}`,
+        { headers: this.serviceHeaders() },
+      );
+    } catch {
+      return null;
+    }
+  }
+
+  /** Nightly cron candidate discovery — system (x-service-auth). */
+  public async systemGetPriorityCandidates(
+    today?: string,
+  ): Promise<string[]> {
+    try {
+      const qs = today ? `?today=${encodeURIComponent(today)}` : "";
+      const res = await this.fetchWithTimeout<ProgressPriorityCandidatesResponse>(
+        `/v1/internal/progress/cron/candidates${qs}`,
+        { headers: this.serviceHeaders() },
+      );
+      return res?.priorityUserIds ?? [];
+    } catch {
+      return [];
+    }
+  }
+
 
   private async fetchWithTimeout<T>(
     endpoint: string,
@@ -439,6 +514,35 @@ export class ProgressServiceClient {
       return null;
     }
   }
+
+  // ==========================================
+  // BACKUP EXPORT & IMPORT
+  // ==========================================
+
+
+
+  public async exportProgress(authToken: string): Promise<ProgressBackupDto> {
+    return await this.fetchWithTimeout<ProgressBackupDto>(
+      "/v1/progress/export",
+      {},
+      authToken,
+    );
+  }
+
+  public async importProgress(
+    authToken: string,
+    data: ProgressImportRequest,
+  ): Promise<ProgressImportResponse> {
+    return await this.fetchWithTimeout<ProgressImportResponse>(
+      "/v1/progress/import",
+      {
+        method: "PUT",
+        body: JSON.stringify(data),
+      },
+      authToken,
+    );
+  }
 }
 
 export const progressServiceClient = new ProgressServiceClient();
+

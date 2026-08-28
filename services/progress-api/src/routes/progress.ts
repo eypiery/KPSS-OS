@@ -5,14 +5,21 @@
 import {
   createBadRequestError,
   createNotFoundError,
+  type ProgressBackupDto,
+  type ProgressImportRequest,
+  type ProgressImportResponse,
   type SetTopicCompletedResponse,
   type TopicProgressDto,
   type UserProgressOverviewDto,
 } from "@kpss/contracts";
 import { HttpServer, RequestContext, requireAuthenticatedUser } from "@kpss/service-core";
-import type { IProgressRepository } from "../domain/types.js";
+import type { IProgressBackupRepository, IProgressRepository } from "../domain/types.js";
 
-export function registerProgressRoutes(server: HttpServer, repo: IProgressRepository): void {
+export function registerProgressRoutes(
+  server: HttpServer,
+  repo: IProgressRepository,
+  backupRepo?: IProgressBackupRepository,
+): void {
   // GET /v1/progress/overview
   server.get("/v1/progress/overview", async (ctx: RequestContext): Promise<UserProgressOverviewDto> => {
     const { userId } = requireAuthenticatedUser(ctx);
@@ -61,4 +68,23 @@ export function registerProgressRoutes(server: HttpServer, repo: IProgressReposi
       };
     },
   );
+
+  // GET /v1/progress/export
+  if (backupRepo) {
+    server.get("/v1/progress/export", async (ctx: RequestContext): Promise<ProgressBackupDto> => {
+      const { userId } = requireAuthenticatedUser(ctx);
+      return backupRepo.exportBackup(userId);
+    });
+
+    // PUT /v1/progress/import
+    server.put("/v1/progress/import", async (ctx: RequestContext): Promise<ProgressImportResponse> => {
+      const { userId } = requireAuthenticatedUser(ctx);
+      const body = ctx.body as ProgressImportRequest;
+      if (!body || typeof body !== "object") {
+        throw createBadRequestError("Geçersiz yedek verisi.");
+      }
+      return backupRepo.importBackup(userId, body);
+    });
+  }
 }
+

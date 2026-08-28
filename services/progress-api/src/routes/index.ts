@@ -22,9 +22,10 @@ export function registerRoutes(
 ): void {
   registerHealthRoutes(server, healthManager, config.serviceName, startTime);
   registerMetaRoutes(server, config, startTime);
-  registerProgressRoutes(server, repositories.progress);
+  registerProgressRoutes(server, repositories.progress, repositories.system);
   registerWrongAnswerRoutes(server, repositories.wrongAnswers);
   registerReviewRoutes(server, repositories.sr);
   registerStudySessionRoutes(server, repositories.studySessions);
-  registerInternalProgressRoutes(server, repositories.studySessions, config.serviceSecret);
+  registerInternalProgressRoutes(server, repositories, config.serviceSecret);
 }
+

@@ -1306,5 +1306,135 @@ describe("Architecture Boundaries & Anti-Corruption Layer Guards", () => {
       ).toBeNull();
     }
   });
+
+  // ==========================================================================
+  // PROGRESS-RESIDUAL-CUTOVER-A
+  // ==========================================================================
+
+  const CORE_PROGRESS_ALLOWLIST = [
+    "src/db/",
+    "src/lib/temporary-daily-metrics-compat.ts",
+    "src/lib/import-resnapshot-inputs.ts",
+    "src/application/legacy-resnapshot-inputs.ts",
+    "src/application/study-sessions.ts",
+    "src/application/topics.ts",
+    "src/application/sr.ts",
+    "src/application/wrong-answers.ts",
+    "src/application/wrong-answer-photo.ts",
+    "src/application/workbook.ts",
+    "src/application/social/",
+  ];
+
+
+
+
+
+
+
+  function progressCutoverRuntimeFiles(): string[] {
+    const roots = [
+      path.join(rootDir, "src/actions"),
+      path.join(rootDir, "src/app"),
+      path.join(rootDir, "src/application"),
+      path.join(rootDir, "src/lib"),
+    ];
+    return roots
+      .flatMap((r) => getAllTsFiles(r))
+      .filter((f) => f.endsWith(".ts") || f.endsWith(".tsx"))
+      .filter((f) => !/[\\/]__tests__[\\/]/.test(f) && !/\.test\.tsx?$/.test(f))
+      .filter((f) => {
+        const rel = path.relative(rootDir, f).replace(/\\/g, "/");
+        return !CORE_PROGRESS_ALLOWLIST.some((allow) => rel.startsWith(allow) || rel === allow);
+      });
+  }
+
+  it("PROGRESS-RESIDUAL-CUTOVER-A: normal runtime code does NOT import Core progress tables", () => {
+    const tables = ["studySessions", "wrongAnswers", "srItems", "srReviews", "userTopicProgress"];
+    for (const table of tables) {
+      const illegal = new RegExp(`import\\s*\\{[^}]*\\b${table}\\b[^}]*\\}\\s*from\\s+["'][^"']*\\/db\\/schema`);
+      for (const filePath of progressCutoverRuntimeFiles()) {
+        const content = fs.readFileSync(filePath, "utf-8");
+        if (!/\/db\/schema/.test(content)) continue;
+        expect(
+          content.match(illegal),
+          `${path.relative(rootDir, filePath)} imports the Core ${table} schema`,
+        ).toBeNull();
+      }
+    }
+  });
+
+  it("PROGRESS-RESIDUAL-CUTOVER-A: normal runtime code issues ZERO direct SQL against Core progress tables", () => {
+    const tables = ["study_sessions", "wrong_answers", "sr_items", "sr_reviews", "user_topic_progress"];
+    for (const table of tables) {
+      const illegal = [
+        new RegExp(`\\bfrom\\s+${table}\\b`, "i"),
+        new RegExp(`\\bjoin\\s+${table}\\b`, "i"),
+        new RegExp(`\\binto\\s+${table}\\b`, "i"),
+        new RegExp(`\\bupdate\\s+${table}\\b`, "i"),
+        new RegExp(`\\bdelete\\s+from\\s+${table}\\b`, "i"),
+      ];
+      for (const filePath of progressCutoverRuntimeFiles()) {
+        const content = fs.readFileSync(filePath, "utf-8");
+        for (const pattern of illegal) {
+          expect(
+            content.match(pattern),
+            `${path.relative(rootDir, filePath)} issues direct SQL against Core ${table} matching ${pattern}`,
+          ).toBeNull();
+        }
+      }
+    }
+  });
+
+  it("PROGRESS-RESIDUAL-CUTOVER-A: Progress API service MUST NOT import Core DB clients, Drizzle schemas, or Server Actions", () => {
+    const progressApiSrc = path.join(rootDir, "services/progress-api/src");
+    const progressFiles = getAllTsFiles(progressApiSrc);
+
+    expect(progressFiles.length).toBeGreaterThan(0);
+
+    const illegalPatterns = [
+      /from\s+["']@\/db\//,
+      /from\s+["']\.\.\/\.\.\/\.\.\/src\/db\//,
+      /from\s+["']@\/actions\//,
+      /from\s+["']\.\.\/\.\.\/\.\.\/src\/actions\//,
+      /from\s+["']drizzle-orm/,
+    ];
+
+    for (const filePath of progressFiles) {
+      const content = fs.readFileSync(filePath, "utf-8");
+      for (const pattern of illegalPatterns) {
+        const matches = content.match(pattern);
+        expect(
+          matches,
+          `File ${path.relative(rootDir, filePath)} contains illegal import matching ${pattern}`
+        ).toBeNull();
+      }
+    }
+  });
+
+  it("PROGRESS-RESIDUAL-CUTOVER-A: ProgressServiceClient is the transport; no physical Progress URL in client/browser code", () => {
+    const clientFiles = getAllTsFiles(path.join(rootDir, "src")).filter((f) => {
+      const c = fs.readFileSync(f, "utf-8");
+      return /^"use client"|^'use client'/m.test(c);
+    });
+    for (const filePath of clientFiles) {
+      const content = fs.readFileSync(filePath, "utf-8");
+      expect(
+        content.match(/PROGRESS_API_BASE_URL|NEXT_PUBLIC_PROGRESS|:3005|progress-api:/),
+        `client component ${path.relative(rootDir, filePath)} references a physical Progress URL`,
+      ).toBeNull();
+    }
+  });
+
+  it("PROGRESS-RESIDUAL-CUTOVER-A: the backup path (data-export / data-import) is fully cut over — zero Core progress tables", () => {
+    for (const rel of ["src/application/data-export.ts", "src/application/data-import.ts"]) {
+      const content = fs.readFileSync(path.join(rootDir, rel), "utf-8");
+      expect(
+        content.match(/import\s*\{[^}]*\b(studySessions|wrongAnswers|srItems|srReviews|userTopicProgress)\b[^}]*\}\s*from\s+["'][^"']*\/db\/schema/),
+        `${rel} still imports Core progress tables from schema`,
+      ).toBeNull();
+      expect(content).toMatch(/progressServiceClient\.(exportProgress|importProgress)/);
+    }
+  });
 });
+
 

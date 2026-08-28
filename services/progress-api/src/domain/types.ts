@@ -8,6 +8,12 @@ import type {
   CreateStudySessionResponse,
   CreateWrongAnswerRequest,
   MasteryComponentsDto,
+  ProgressAiContextDto,
+  ProgressBackupDto,
+  ProgressCronMasteryResponse,
+  ProgressCronSrDebtResponse,
+  ProgressImportRequest,
+  ProgressImportResponse,
   SrItemDto,
   SrRefType,
   SrReviewResult,
@@ -27,6 +33,7 @@ export interface IProgressRepository {
   setTopicCompleted(userId: string, topicId: string): Promise<{ isCompleted: boolean; srItemCreated?: boolean }>;
   updateMastery(userId: string, topicId: string, score: number, components?: MasteryComponentsDto): Promise<void>;
   getUserOverview(userId: string): Promise<UserProgressOverviewDto>;
+  runCronMastery(userId: string): Promise<ProgressCronMasteryResponse>;
 }
 
 export interface IWrongAnswerRepository {
@@ -42,6 +49,7 @@ export interface ISpacedRepetitionRepository {
   getSrItem(userId: string, id: string): Promise<SrItemDto | null>;
   createSrItem(userId: string, input: { refType: SrRefType; topicId?: string; wrongAnswerId?: string; nextReviewDate: string }): Promise<SrItemDto>;
   recordReview(userId: string, srItemId: string, result: SrReviewResult, today: string): Promise<SubmitSrReviewResponse>;
+  getSrDebt(userId: string, today: string): Promise<ProgressCronSrDebtResponse>;
 }
 
 export interface IStudySessionRepository {
@@ -57,9 +65,20 @@ export interface IStudySessionRepository {
   deleteStudySession(userId: string, id: string): Promise<StudySessionMutationImpact>;
 }
 
+export interface IProgressBackupRepository {
+  exportBackup(userId: string): Promise<ProgressBackupDto>;
+  importBackup(userId: string, data: ProgressImportRequest): Promise<ProgressImportResponse>;
+  getAiContext(userId: string, today: string): Promise<ProgressAiContextDto>;
+  getPriorityCandidates(today: string): Promise<string[]>;
+}
+
 export interface ProgressRepositories {
   progress: IProgressRepository;
   wrongAnswers: IWrongAnswerRepository;
   sr: ISpacedRepetitionRepository;
   studySessions: IStudySessionRepository;
+  backup: IProgressBackupRepository;
+  system: IProgressBackupRepository;
 }
+
+

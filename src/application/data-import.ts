@@ -1,4 +1,4 @@
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import {
   CANONICAL_TOPICS,
@@ -14,19 +14,15 @@ import {
   examTopicResults,
   exams,
   insights,
-  srItems,
-  srReviews,
-  studySessions,
   subjects,
   topics,
-  userTopicProgress,
-  wrongAnswers,
 } from "@/db/schema";
 import { plannerServiceClient } from "@/lib/api-edge/planner-client";
 import { settingsServiceClient } from "@/lib/api-edge/settings-client";
-import { importResnapshotInputProvider } from "@/lib/import-resnapshot-inputs";
-import type { ExportedData } from "./data-export";
+import { progressServiceClient } from "@/lib/api-edge/progress-client";
+import { userResnapshotInputProvider } from "@/lib/resnapshot-inputs";
 import { resnapshotDay, type ResnapshotDayHooks } from "./daily-metrics";
+
 
 /**
  * PLANNER-CUTOVER-CLOSE-A — the one-shot transactional backup restore no longer
@@ -131,19 +127,28 @@ export const importSchema = z.object({
  * eder — `ExportedData`nın kendisinden FARKLI bir tip: export her zaman
  * v2 üretir (zorunlu alanlar), import ikisini de okuyabilmelidir.
  */
-export type LegacyExportedData = Omit<
-  ExportedData,
-  "version" | "userTopicProgress" | "programDays" | "tasks"
-> & {
+export type LegacyExportedData = {
   version?: number;
-  userTopicProgress?: Record<string, unknown>[];
-  subjects?: Record<string, unknown>[];
-  topics?: Record<string, unknown>[];
+  exportedAt?: string;
+  settings: unknown[];
+  userTopicProgress?: unknown[];
+  subjects?: unknown[];
+  topics?: unknown[];
   /** v3: ExportedProgramDay[]; v1/v2: Core-shaped program_days rows. */
-  programDays: readonly unknown[];
+  programDays: unknown[];
   /** v3: PlannerTaskDto[]; v1/v2: Core-shaped tasks rows (subject_id / topic_id UUIDs). */
-  tasks: readonly unknown[];
+  tasks: unknown[];
+  studySessions: unknown[];
+  exams: unknown[];
+  examSubjectResults: unknown[];
+  examTopicResults: unknown[];
+  wrongAnswers: unknown[];
+  srItems: unknown[];
+  srReviews: unknown[];
+  insights: unknown[];
+  dailyMetrics: unknown[];
 };
+
 
 /**
  * Eski (v1) export'larda `topics` satırları kullanıcının kendi tamamlama/
@@ -156,10 +161,10 @@ export type LegacyExportedData = Omit<
  * dönüştürülür.
  */
 function deriveLegacyUserTopicProgress(
-  legacyTopics: Record<string, unknown>[],
+  legacyTopics: readonly unknown[],
   userId: string,
 ): Record<string, unknown>[] {
-  return legacyTopics
+  return (legacyTopics as Record<string, unknown>[])
     .filter((t) => Boolean(t.isCompleted) || Number(t.masteryScore ?? 0) > 0 || t.masteryComponents != null)
     .map((t) => ({
       userId,
@@ -170,31 +175,15 @@ function deriveLegacyUserTopicProgress(
     }));
 }
 
+
 /**
- * Bölüm 6.13/21.2 (RT2-01) — JSON içe aktarım. Kullanıcı onaylı güvenlik
- * kararı: yalnızca **tamamen boş** bir hesaba izin verilir; mevcut gerçek
- * çalışma verisi üzerine asla yazılmaz veya silinmez.
- *
- * P1-B: "boşluk" kontrolü artık `subjects`/`topics`'i İÇERMEZ — onlar
- * global katalogdur, her zaman dolu olması beklenir. `userTopicProgress`
- * kontrole eklendi.
- *
- * PLANNER-CUTOVER-CLOSE-A: `program_days`/`tasks` Core boşluk sondası kalktı
- * (o tablolar artık Planner'a ait) — Planner tarafı ayrıca
- * `assertPlannerImportable` ile kontrol edilir.
- *
- * FK-güvenli ekleme sırası: settings → (Planner import: program_days + tasks,
- * Planner DB'nin kendi transaction'ı) → study_sessions → exams →
- * exam_subject_results (generated `net` hariç) → exam_topic_results →
- * wrong_answers (→ trg_wa_create_sr temizliği) → user_topic_progress (→
- * trg_topic_create_sr temizliği) → sr_items (otoriter, tam set) → sr_reviews
- * (→ trg_wa_resolve ile wrong_answers'ı otoriter değerlere geri yazar) →
- * insights → daily_metrics.
+ * PROGRESS-RESIDUAL-CUTOVER-A — the one-shot backup restore routes the Progress
+ * slice (`userTopicProgress`, `studySessions`, `wrongAnswers`, `srItems`, `srReviews`)
+ * directly to Standalone Progress API / Progress PostgreSQL via `progressServiceClient.importProgress`.
+ * Zero Core Progress writes.
  */
 async function isAccountEmpty(tx: RlsTx, userId: string): Promise<boolean> {
   const checks = await Promise.all([
-    tx.select({ id: userTopicProgress.id }).from(userTopicProgress).where(eq(userTopicProgress.userId, userId)).limit(1),
-    tx.select({ id: studySessions.id }).from(studySessions).where(eq(studySessions.userId, userId)).limit(1),
     tx.select({ id: exams.id }).from(exams).where(eq(exams.userId, userId)).limit(1),
     tx
       .select({ id: examSubjectResults.id })
@@ -206,9 +195,6 @@ async function isAccountEmpty(tx: RlsTx, userId: string): Promise<boolean> {
       .from(examTopicResults)
       .where(eq(examTopicResults.userId, userId))
       .limit(1),
-    tx.select({ id: wrongAnswers.id }).from(wrongAnswers).where(eq(wrongAnswers.userId, userId)).limit(1),
-    tx.select({ id: srItems.id }).from(srItems).where(eq(srItems.userId, userId)).limit(1),
-    tx.select({ id: srReviews.id }).from(srReviews).where(eq(srReviews.userId, userId)).limit(1),
     tx.select({ id: insights.id }).from(insights).where(eq(insights.userId, userId)).limit(1),
     tx.select({ id: dailyMetrics.id }).from(dailyMetrics).where(eq(dailyMetrics.userId, userId)).limit(1),
   ]);
@@ -423,7 +409,9 @@ export async function importDataJsonCore(
   // `resnapshotDay` importta SIRAYLA çalışan tek O(n) döngüsüdür (aşağıya
   // bkz.) — dizi uzunluğundan bağımsız olarak DISTINCT tarih sayısıyla
   // sınırlanır.
-  const affectedDates = [...new Set(data.studySessions.map((s) => s.date as string))].sort();
+  const affectedDates = [
+    ...new Set((data.studySessions as Record<string, unknown>[]).map((s) => s.date as string)),
+  ].sort();
   if (affectedDates.length > MAX_IMPORT_RESNAPSHOT_DATES) {
     throw new Error(
       `İçe aktarım çok büyük: ${affectedDates.length} farklı çalışma günü, üst sınır ${MAX_IMPORT_RESNAPSHOT_DATES}.`,
@@ -443,8 +431,8 @@ export async function importDataJsonCore(
   const plannerDays = await buildPlannerImportDays(tx, userId, data);
   await assertPlannerImportable(authToken, new Set(plannerDays.map((d) => d.id)));
 
-  const withOwner = <T extends Record<string, unknown>>(rows: T[]) =>
-    rows.map((r) => ({ ...r, userId }));
+  const withOwner = (rows: readonly unknown[]) =>
+    (rows as Record<string, unknown>[]).map((r) => ({ ...r, userId }));
 
   if (data.settings.length > 0) {
     const imported = await settingsServiceClient.importSettings(
@@ -456,147 +444,66 @@ export async function importDataJsonCore(
     }
   }
 
-  // program_days + tasks are restored through the Planner service — its own DB,
-  // its own transaction (initial tasks first, then carried by carryCount asc, so
-  // carried_from_task_id lineage stays valid). Idempotent (ON CONFLICT DO
-  // NOTHING); a later Core failure leaves the Planner program intact and a retry
-  // re-runs this as a no-op.
+  // program_days + tasks are restored through the Planner service
   if (plannerDays.length > 0) {
     await plannerServiceClient.importProgram(authToken, plannerDays);
   }
 
-  if (data.studySessions.length > 0) {
-    // Core `study_sessions` is a frozen legacy table (Progress owns sessions at
-    // runtime — a PROGRESS-EXPORT-IMPORT-CUTOVER concern). Its `(task_id, user_id)`
-    // FK targets Core `tasks`, which this restore no longer populates, so the
-    // task link is dropped here. The task↔session relationship is re-derived by
-    // the Planner service from Progress question totals, not from this column.
-    await tx
-      .insert(studySessions)
-      .values(withOwner(data.studySessions).map((s) => ({ ...s, taskId: null })));
-  }
-  if (data.exams.length > 0) await tx.insert(exams).values(withOwner(data.exams));
-
-  if (data.examSubjectResults.length > 0) {
-    // `net` GENERATED ALWAYS kolonudur — INSERT'e asla verilmez (Bölüm 10.11).
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars -- `net` bilinçli olarak atılıyor
-    const rows = withOwner(data.examSubjectResults).map(({ net, ...rest }) => rest);
-    await tx.insert(examSubjectResults).values(rows);
-  }
-
-  if (data.examTopicResults.length > 0)
-    await tx.insert(examTopicResults).values(withOwner(data.examTopicResults));
-
-  if (data.wrongAnswers.length > 0) {
-    await tx.insert(wrongAnswers).values(withOwner(data.wrongAnswers));
-    // `trg_wa_create_sr` (Bölüm 11.3) az önceki INSERT'te her yanlış için
-    // otomatik TAZE bir "yanlis" sr_items satırı açtı. Bunlar, birazdan
-    // eklenecek gerçek dışa-aktarılmış sr_items ile `unique(wrong_answer_
-    // id)` kısıtında çakışır; sadakat için önce silinir.
-    // C-04: eskiden yanlış BAŞINA bir DELETE round-trip'i vardı ve WHERE
-    // yalnızca `wrong_answer_id` ile eşleşiyordu. Artık tek batch DELETE +
-    // AÇIK `user_id` predikatı.
-    const importedWrongAnswerIds = data.wrongAnswers.map((r) => r.id as string);
-    await tx
-      .delete(srItems)
-      .where(and(eq(srItems.userId, userId), inArray(srItems.wrongAnswerId, importedWrongAnswerIds)));
-  }
-
-  // P1-B: user_topic_progress — v2'de doğrudan, v1 (legacy) export'ta
-  // `topics`'ten türetilir. INSERT, `trg_topic_create_sr`i tetikleyip
-  // (is_completed=true satırlar için) TAZE bir "konu" sr_items satırı
-  // açabilir — wrong_answers ile birebir aynı çakışma deseni: birazdan
-  // eklenecek gerçek dışa-aktarılmış sr_items ile `unique(user_id, topic_
-  // id) where ref_type='konu' and status='aktif'` kısıtında çakışmaması
-  // için önce temizlenir.
-  //
-  // P1-G Exit Gate #2 — YUKARIDAKİ `studySessions`/`srItems` insert'leri
-  // artık (0028'in invalidation trigger'ları sayesinde) BU noktaya
-  // gelmeden önce aynı (user, topic) için zaten bir `user_topic_progress`
-  // stub satırı (dirty, `mastery_calculated_at=NULL`) yaratmış olabilir —
-  // düz `.insert()` bu durumda `unique(user_id, topic_id)` ihlaliyle
-  // patlar. Dışa aktarılan (otoriter) değerler bu stub'ın ÜZERİNE yazılır
-  // (`mastery_input_version`'a DOKUNULMAZ — trigger'ın bıraktığı değer
-  // korunur, import bir "input mutasyonu" değildir).
+  // PROGRESS-RESIDUAL-CUTOVER-A — Progress slice is restored through the Progress service
   const userTopicProgressRows =
     data.userTopicProgress && data.userTopicProgress.length > 0
-      ? withOwner(data.userTopicProgress)
+      ? data.userTopicProgress
       : data.topics
         ? deriveLegacyUserTopicProgress(data.topics, userId)
         : [];
 
-  if (userTopicProgressRows.length > 0) {
-    await tx
-      .insert(userTopicProgress)
-      .values(userTopicProgressRows as (typeof userTopicProgress.$inferInsert)[])
-      .onConflictDoUpdate({
-        target: [userTopicProgress.userId, userTopicProgress.topicId],
-        set: {
-          isCompleted: sql`excluded.is_completed`,
-          masteryScore: sql`excluded.mastery_score`,
-          masteryComponents: sql`excluded.mastery_components`,
-          masteryCalculatedAt: sql`excluded.mastery_calculated_at`,
-        },
-      });
-    // C-04 — EN KRİTİK sahiplik düzeltmesi. `topic_id` GLOBAL katalog
-    // kimliğidir (tüm kullanıcılarda ortaktır), bu yüzden tek başına ASLA
-    // yeterli bir predikat değildir: `user_id` olmadan bu DELETE, elevated
-    // (service-role) bir executor altında o konuya ait TÜM kullanıcıların
-    // sr_items satırlarını silerdi. Eskiden bunu yalnızca RLS engelliyordu.
-    // Artık uygulama katmanı da açıkça kısıtlar + tek batch DELETE.
-    const importedTopicIds = userTopicProgressRows.map((r) => r.topicId as string);
-    await tx
-      .delete(srItems)
-      .where(and(eq(srItems.userId, userId), inArray(srItems.topicId, importedTopicIds)));
+  const progressImportRes = await progressServiceClient.importProgress(authToken, {
+    userTopicProgress:
+      userTopicProgressRows as unknown as import("@kpss/contracts").TopicProgressDto[],
+    studySessions: (data.studySessions ?? []) as unknown as import("@kpss/contracts").StudySessionDto[],
+    wrongAnswers: (data.wrongAnswers ?? []) as unknown as import("@kpss/contracts").WrongAnswerDto[],
+    srItems: (data.srItems ?? []) as unknown as import("@kpss/contracts").SrItemDto[],
+    srReviews: (data.srReviews ?? []) as unknown as import("@kpss/contracts").SrReviewBackupDto[],
+  });
+
+  if (!progressImportRes || !progressImportRes.success) {
+    throw new Error("Progress import failed.");
   }
 
-  if (data.srItems.length > 0) await tx.insert(srItems).values(withOwner(data.srItems));
+  if (data.exams.length > 0)
+    await tx.insert(exams).values(withOwner(data.exams) as unknown as (typeof exams.$inferInsert)[]);
 
-  if (data.srReviews.length > 0) {
-    await tx.insert(srReviews).values(withOwner(data.srReviews));
-    // `trg_wa_resolve` (Bölüm 11.3) her sr_reviews INSERT'inde ilgili
-    // "yanlis" kaydının `consecutive_correct`/`status`unu yeniden hesaplar.
-    // Orijinal sıralama/yarış koşulları tam olarak yeniden üretilemeyeceğinden
-    // (bkz. export sorgusundaki `orderBy(reviewedAt)`), dışa aktarılan kesin
-    // değerler burada otoriter olarak geri yazılır (sadakat garantisi).
-    // C-04: eskiden yanlış BAŞINA bir UPDATE round-trip'i vardı ve WHERE
-    // yalnızca `wrong_answers.id` ile eşleşiyordu. Artık tek batch statement +
-    // AÇIK `user_id` predikatı.
-    if (data.wrongAnswers.length > 0) {
-      const rows = sql.join(
-        data.wrongAnswers.map(
-          (wa) =>
-            sql`(${wa.id as string}::uuid, ${wa.status as string}::wa_status, ${wa.consecutiveCorrect as number}::smallint)`,
-        ),
-        sql`, `,
-      );
-      await tx.execute(sql`
-        update wrong_answers as w
-        set status = v.status, consecutive_correct = v.consecutive_correct
-        from (values ${rows}) as v(id, status, consecutive_correct)
-        where w.id = v.id and w.user_id = ${userId}
-      `);
-    }
+  if (data.examSubjectResults.length > 0) {
+    const rows = (withOwner(data.examSubjectResults) as Record<string, unknown>[]).map(
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars
+      ({ net: _net, ...rest }) => rest,
+    );
+    await tx
+      .insert(examSubjectResults)
+      .values(rows as unknown as (typeof examSubjectResults.$inferInsert)[]);
   }
 
-  if (data.insights.length > 0) await tx.insert(insights).values(withOwner(data.insights));
-  if (data.dailyMetrics.length > 0) await tx.insert(dailyMetrics).values(withOwner(data.dailyMetrics));
+  if (data.examTopicResults.length > 0)
+    await tx
+      .insert(examTopicResults)
+      .values(withOwner(data.examTopicResults) as unknown as (typeof examTopicResults.$inferInsert)[]);
 
-  // P1-G Exit Gate #2 — yukarıdaki ham `dailyMetrics` INSERT'i dışa
-  // aktarılan değerleri OLDUĞU GİBİ geri yazar (sadakat) ama bu değerler
-  // `resnapshotDay`'in canonical türetme mantığından GEÇMEMİŞTİR. TÜM ilgili
-  // tablolar yazıldıktan (Planner import + Core study_sessions) SONRA, içe
-  // aktarılan her study_sessions tarihi için `resnapshotDay` çağrılır — bu
-  // tarihlerdeki `dailyMetrics` değerini ham import'un ÜZERİNE güncel canonical
-  // türetmeyle YENİDEN yazar. Yalnızca `dailyMetrics`'te olup hiç
-  // `study_sessions`'ı olmayan tarihler ham import değerinde KALIR.
-  //
-  // PLANNER-CUTOVER-CLOSE-A — resnapshot girdileri:
-  //   Planner ham state (tasksTotal/carried/phase/buffer/rest) -> Planner API
-  //   Progress ham state (gün toplamları/aktivite) -> Core study_sessions (tx)
-  // ZERO Core program_days / tasks okuması (bkz. import-resnapshot-inputs.ts).
-  const resnapshotInputs = importResnapshotInputProvider(tx, authToken);
+  if (data.insights.length > 0)
+    await tx.insert(insights).values(withOwner(data.insights) as unknown as (typeof insights.$inferInsert)[]);
+  if (data.dailyMetrics.length > 0)
+    await tx
+      .insert(dailyMetrics)
+      .values(withOwner(data.dailyMetrics) as unknown as (typeof dailyMetrics.$inferInsert)[]);
+
+
+
+  // PROGRESS-RESIDUAL-CUTOVER-A — resnapshot inputs:
+  //   Planner raw state -> Planner API
+  //   Progress raw state -> Progress API
+  // ZERO Core Progress reads.
+  const resnapshotInputs = userResnapshotInputProvider(authToken);
   for (const date of affectedDates) {
     await resnapshotDay(tx, userId, date, resnapshotInputs, resnapshotHooks);
   }
 }
+

@@ -4,8 +4,10 @@ import { sql } from "drizzle-orm";
 import { getAuthenticatedUser, getAuthenticatedUserToken } from "@/lib/supabase/server";
 import { withRlsDb } from "@/db/rls-client";
 import { plannerServiceClient } from "@/lib/api-edge/planner-client";
+import { progressServiceClient } from "@/lib/api-edge/progress-client";
 import { trtToday } from "@/lib/trt-date";
 import { getReviewQueueCount } from "./tekrarlar/data";
+
 
 export { getReviewQueueCount };
 
@@ -177,43 +179,16 @@ export const getDashboardCore = cache(async (): Promise<DashboardCore> => {
   const token = await getOwnerToken();
 
   try {
-    // PLANNER-CUTOVER-A: today's tasks + weekly question target come from the
-    // Planner API; the rest (daily_metrics rollup, SR risk) reads Core directly.
     const today = trtToday();
     const weekFrom = shiftIsoDate(today, -7);
     const weekTo = shiftIsoDate(today, -1);
 
-    const [plannerToday, plannerWeek, atRiskTopics, [weekTotals], [latestMetric]] = await Promise.all([
+    const [plannerToday, plannerWeek, dueReviewsRes, [weekTotals], [latestMetric], catalogTopics] = await Promise.all([
       token ? plannerServiceClient.getToday(token) : Promise.resolve(null),
       token
         ? plannerServiceClient.getRangeSummary(token, weekFrom, weekTo)
         : Promise.resolve(null),
-      withRlsDb(userId, async (tx) => {
-        const overdue = await tx.execute<AtRiskTopic>(sql`
-          select
-            si.id as "id",
-            coalesce(s.name || ' · ' || t.name, wa.correct_reasoning, 'Tekrar maddesi') as "label"
-          from sr_items si
-          left join topics t on t.id = si.topic_id
-          left join subjects s on s.id = t.subject_id
-          left join wrong_answers wa on wa.id = si.wrong_answer_id
-          where si.user_id = ${userId} and si.status = 'aktif' and si.next_review_date < app_today()
-          order by si.next_review_date asc
-          limit 3
-        `);
-        if (overdue.length >= 3) return overdue;
-
-        const lowMastery = await tx.execute<AtRiskTopic>(sql`
-          select tp.id as "id", s.name || ' · ' || tp.name as "label"
-          from topics tp
-          join subjects s on s.id = tp.subject_id
-          left join user_topic_progress utp on utp.topic_id = tp.id and utp.user_id = ${userId}
-          where coalesce(utp.mastery_score, 0) < 40
-          order by coalesce(utp.mastery_score, 0) asc
-          limit ${3 - overdue.length}
-        `);
-        return [...overdue, ...lowMastery];
-      }),
+      token ? progressServiceClient.getDueReviews(token) : Promise.resolve(null),
       withRlsDb(userId, (tx) =>
         tx.execute<{
           tasksCompleted: number;
@@ -243,7 +218,27 @@ export const getDashboardCore = cache(async (): Promise<DashboardCore> => {
           limit 1
         `),
       ),
+      withRlsDb(userId, (tx) =>
+        tx.execute<{ topicId: string; topicName: string; subjectName: string }>(sql`
+          select t.id as "topicId", t.name as "topicName", s.name as "subjectName"
+          from topics t
+          join subjects s on s.id = t.subject_id
+        `),
+      ),
     ]);
+
+    const catalogMap = new Map(catalogTopics.map((c) => [c.topicId, c]));
+
+
+    const atRiskTopics: AtRiskTopic[] = (dueReviewsRes?.items ?? [])
+      .slice(0, 3)
+      .map((item) => {
+        const cat = catalogMap.get(item.topicId ?? "");
+        return {
+          id: item.id,
+          label: cat ? `${cat.subjectName} · ${cat.topicName}` : "Tekrar maddesi",
+        };
+      });
 
     const todayTasks: DashboardTask[] = (plannerToday?.programDay?.tasks ?? []).map((t) => ({
       id: t.id,
@@ -252,6 +247,7 @@ export const getDashboardCore = cache(async (): Promise<DashboardCore> => {
       status: t.status,
     }));
     const questionsTarget = plannerWeek?.questionsTarget ?? 0;
+
 
     const hasWeekData = weekTotals.tasksTotal > 0 || questionsTarget > 0 || weekTotals.reviewsDue > 0;
 

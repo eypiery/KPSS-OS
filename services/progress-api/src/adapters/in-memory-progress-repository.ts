@@ -8,10 +8,17 @@ import type {
   CreateStudySessionResponse,
   CreateWrongAnswerRequest,
   MasteryComponentsDto,
+  ProgressAiContextDto,
+  ProgressBackupDto,
+  ProgressCronMasteryResponse,
+  ProgressCronSrDebtResponse,
+  ProgressImportRequest,
+  ProgressImportResponse,
   SrItemDto,
   SrRefType,
   SrReviewResult,
   StudySessionDto,
+
   StudySessionMutationImpact,
   StudySessionSummaryDto,
   SubmitSrReviewResponse,
@@ -22,22 +29,39 @@ import type {
   WrongAnswerDto,
 } from "@kpss/contracts";
 import type {
+  IProgressBackupRepository,
   IProgressRepository,
   ISpacedRepetitionRepository,
   IStudySessionRepository,
   IWrongAnswerRepository,
   ProgressRepositories,
 } from "../domain/types.js";
-import { addDaysToDate, transitionSrItem } from "../domain/sr-ladder.js";
+import { addDaysToDate, srStepToLevelScore, transitionSrItem } from "../domain/sr-ladder.js";
+import { calculateMasteryScore } from "../domain/mastery-calculator.js";
 import { getIstanbulDate } from "../domain/istanbul-clock.js";
 
 export class InMemoryProgressRepository
-  implements IProgressRepository, IWrongAnswerRepository, ISpacedRepetitionRepository, IStudySessionRepository
+  implements
+    IProgressRepository,
+    IWrongAnswerRepository,
+    ISpacedRepetitionRepository,
+    IStudySessionRepository,
+    IProgressBackupRepository
 {
   private readonly topicProgress = new Map<string, TopicProgressDto>();
   private readonly wrongAnswers = new Map<string, WrongAnswerDto>();
   private readonly srItems = new Map<string, SrItemDto>();
+  private readonly srReviews: Array<{
+    id: string;
+    userId: string;
+    srItemId: string;
+    reviewedAt: string;
+    result: string;
+    stepBefore: number;
+    stepAfter: number;
+  }> = [];
   private readonly studySessions = new Map<string, StudySessionDto>();
+
 
   // ==========================================
   // TOPIC PROGRESS
@@ -501,10 +525,214 @@ export class InMemoryProgressRepository
     return { affectedTaskIds, affectedDates };
   }
 
+  // ==========================================
+  // CRON / MASTERY & SR DEBT
+  // ==========================================
+
+  async runCronMastery(userId: string): Promise<ProgressCronMasteryResponse> {
+    const dirtyTopicIds = new Set<string>();
+    for (const p of this.topicProgress.values()) {
+      if (p.userId === userId && !p.masteryCalculatedAt) dirtyTopicIds.add(p.topicId);
+    }
+    for (const s of this.studySessions.values()) {
+      if (s.userId === userId && s.topicId) dirtyTopicIds.add(s.topicId);
+    }
+    for (const i of this.srItems.values()) {
+      if (i.userId === userId && i.refType === "konu" && i.topicId) dirtyTopicIds.add(i.topicId);
+    }
+
+    const topicIds = Array.from(dirtyTopicIds);
+    const results: Array<{ topicId: string; masteryScore: number }> = [];
+
+    for (const topicId of topicIds) {
+      const sessions = Array.from(this.studySessions.values())
+        .filter((s) => s.userId === userId && s.topicId === topicId)
+        .sort((a, b) => b.date.localeCompare(a.date))
+        .slice(0, 50);
+
+      const totalQuestions = sessions.reduce((sum, s) => sum + s.questionCount, 0);
+      const totalCorrect = sessions.reduce((sum, s) => sum + s.correct, 0);
+      const last50AccuracyPct = totalQuestions > 0 ? Math.round((totalCorrect / totalQuestions) * 100) : 0;
+
+      const srItem = Array.from(this.srItems.values()).find(
+        (i) => i.userId === userId && i.refType === "konu" && i.topicId === topicId,
+      );
+      const srLevelScore = srItem ? srStepToLevelScore(srItem.currentStep, srItem.status) : 0;
+
+      const { score, components } = calculateMasteryScore({
+        last50AccuracyPct,
+        srLevelScore,
+        examNormPerf: null,
+      });
+
+      const key = `${userId}:${topicId}`;
+      const existing = this.topicProgress.get(key);
+      this.topicProgress.set(key, {
+        id: existing?.id ?? randomUUID(),
+        userId,
+        topicId,
+        isCompleted: existing?.isCompleted ?? false,
+        masteryScore: score,
+        masteryComponents: components,
+        masteryCalculatedAt: new Date().toISOString(),
+        masteryInputVersion: (existing?.masteryInputVersion ?? 0) + 1,
+        updatedAt: new Date().toISOString(),
+      });
+
+      results.push({ topicId, masteryScore: score });
+    }
+
+    return { evaluatedTopicIds: topicIds, results };
+  }
+
+  async getSrDebt(userId: string, today: string): Promise<ProgressCronSrDebtResponse> {
+    const active = Array.from(this.srItems.values()).filter((i) => i.userId === userId && i.status === "aktif");
+    const overdueSrCount = active.filter((i) => i.nextReviewDate < today).length;
+    const dueTodaySrCount = active.filter((i) => i.nextReviewDate === today).length;
+    return { overdueSrCount, dueTodaySrCount };
+  }
+
+  // ==========================================
+  // BACKUP EXPORT & IMPORT
+  // ==========================================
+
+  async exportBackup(userId: string): Promise<ProgressBackupDto> {
+    return {
+      userId,
+      exportedAt: new Date().toISOString(),
+      userTopicProgress: Array.from(this.topicProgress.values()).filter((p) => p.userId === userId),
+      wrongAnswers: Array.from(this.wrongAnswers.values()).filter((w) => w.userId === userId),
+      srItems: Array.from(this.srItems.values()).filter((i) => i.userId === userId),
+      srReviews: this.srReviews.filter((r) => r.userId === userId),
+      studySessions: Array.from(this.studySessions.values()).filter((s) => s.userId === userId),
+    };
+  }
+
+  async importBackup(userId: string, data: ProgressImportRequest): Promise<ProgressImportResponse> {
+    const counts = {
+      userTopicProgress: 0,
+      wrongAnswers: 0,
+      srItems: 0,
+      srReviews: 0,
+      studySessions: 0,
+    };
+
+    // Clean existing
+    for (const [k, p] of this.topicProgress.entries()) {
+      if (p.userId === userId) this.topicProgress.delete(k);
+    }
+    for (const [k, w] of this.wrongAnswers.entries()) {
+      if (w.userId === userId) this.wrongAnswers.delete(k);
+    }
+    for (const [k, i] of this.srItems.entries()) {
+      if (i.userId === userId) this.srItems.delete(k);
+    }
+    for (const [k, s] of this.studySessions.entries()) {
+      if (s.userId === userId) this.studySessions.delete(k);
+    }
+    for (let idx = this.srReviews.length - 1; idx >= 0; idx--) {
+      if (this.srReviews[idx].userId === userId) this.srReviews.splice(idx, 1);
+    }
+
+    // Insert new
+    for (const p of data.userTopicProgress ?? []) {
+      this.topicProgress.set(`${userId}:${p.topicId}`, { ...p, userId, id: p.id ?? randomUUID() });
+      counts.userTopicProgress++;
+    }
+    for (const s of data.studySessions ?? []) {
+      const id = s.id ?? randomUUID();
+      this.studySessions.set(id, { ...s, id, userId });
+      counts.studySessions++;
+    }
+    for (const w of data.wrongAnswers ?? []) {
+      const id = w.id ?? randomUUID();
+      this.wrongAnswers.set(id, { ...w, id, userId });
+      counts.wrongAnswers++;
+    }
+    for (const i of data.srItems ?? []) {
+      const id = i.id ?? randomUUID();
+      this.srItems.set(id, { ...i, id, userId });
+      counts.srItems++;
+    }
+    for (const r of data.srReviews ?? []) {
+      this.srReviews.push({ ...r, id: r.id ?? randomUUID(), userId });
+      counts.srReviews++;
+    }
+
+    return { success: true, counts };
+  }
+
+  // ==========================================
+  // AI CONTEXT & PRIORITY CANDIDATES
+  // ==========================================
+
+  async getAiContext(userId: string, today: string): Promise<ProgressAiContextDto> {
+    const userSessions = Array.from(this.studySessions.values()).filter((s) => s.userId === userId);
+    const todaySessions = userSessions.filter((s) => s.date === today);
+
+    const todayQuestions = todaySessions.reduce((sum, s) => sum + s.questionCount, 0);
+    const todayStudyMinutes = todaySessions.reduce((sum, s) => sum + (s.durationMin ?? 0), 0);
+
+    const userSr = Array.from(this.srItems.values()).filter((i) => i.userId === userId && i.status === "aktif");
+    const dueReviewsCount = userSr.filter((i) => i.nextReviewDate <= today).length;
+    const srBacklogCount = userSr.filter((i) => i.nextReviewDate < today).length;
+
+    const openWa = Array.from(this.wrongAnswers.values()).filter((w) => w.userId === userId && w.status === "acik");
+    const waCountByTopic = new Map<string, number>();
+    for (const wa of openWa) {
+      waCountByTopic.set(wa.topicId, (waCountByTopic.get(wa.topicId) ?? 0) + 1);
+    }
+
+    const sortedTopics = Array.from(waCountByTopic.entries())
+      .map(([topicId, wrongCount]) => ({ topicId, wrongCount }))
+      .sort((a, b) => b.wrongCount - a.wrongCount);
+
+    const priorityTopics = sortedTopics.slice(0, 5);
+    const weakTopics = sortedTopics.slice(0, 10);
+
+    const totalQuestions = userSessions.reduce((sum, s) => sum + s.questionCount, 0);
+    const correctCount = userSessions.reduce((sum, s) => sum + s.correct, 0);
+    const wrongCount = userSessions.reduce((sum, s) => sum + s.wrong, 0);
+    const blankCount = userSessions.reduce((sum, s) => sum + s.blank, 0);
+    const totalStudyMinutes = userSessions.reduce((sum, s) => sum + (s.durationMin ?? 0), 0);
+
+    return {
+      todayQuestions,
+      todayStudyMinutes,
+      dueReviewsCount,
+      priorityTopics,
+      weakTopics,
+      srBacklogCount,
+      waBacklogCount: openWa.length,
+      studySummary: {
+        totalQuestions,
+        correctCount,
+        wrongCount,
+        blankCount,
+        totalStudyMinutes,
+      },
+    };
+  }
+
+  async getPriorityCandidates(today: string): Promise<string[]> {
+    const userIds = new Set<string>();
+    for (const p of this.topicProgress.values()) {
+      if (!p.masteryCalculatedAt) userIds.add(p.userId);
+    }
+    for (const i of this.srItems.values()) {
+      if (i.status === "aktif" && i.nextReviewDate <= today) userIds.add(i.userId);
+    }
+    for (const s of this.studySessions.values()) {
+      if (s.date === today) userIds.add(s.userId);
+    }
+    return Array.from(userIds);
+  }
+
   clear(): void {
     this.topicProgress.clear();
     this.wrongAnswers.clear();
     this.srItems.clear();
+    this.srReviews.length = 0;
     this.studySessions.clear();
   }
 }
@@ -516,5 +744,9 @@ export function createInMemoryProgressRepositories(): ProgressRepositories {
     wrongAnswers: repo,
     sr: repo,
     studySessions: repo,
+    backup: repo,
+    system: repo,
   };
 }
+
+

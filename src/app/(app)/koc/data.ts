@@ -3,6 +3,7 @@ import { sql } from "drizzle-orm";
 import { getAuthenticatedUser, getAuthenticatedUserToken } from "@/lib/supabase/server";
 import { withRlsReadDb } from "@/db/rls-client";
 import { plannerServiceClient } from "@/lib/api-edge/planner-client";
+import { progressServiceClient } from "@/lib/api-edge/progress-client";
 import { listAiThreadsCore } from "@/application/ai/coach";
 import type { AiCoachThread } from "@/application/ai/types";
 
@@ -42,13 +43,17 @@ export async function getKocInitialData(): Promise<KocPageInitialData> {
   const token = await getAuthenticatedUserToken();
 
   try {
-    const [threads, plannerToday, studyContext] = await Promise.all([
+    const [threads, plannerToday, aiContext, dueReviewsRes, metric, catalogTopics] = await Promise.all([
       listAiThreadsCore(userId),
+
       token
         ? plannerServiceClient.getToday(token).catch(() => null)
         : Promise.resolve(null),
+      progressServiceClient.systemGetAiContext(userId).catch(() => null),
+      token
+        ? progressServiceClient.getDueReviews(token).catch(() => null)
+        : Promise.resolve(null),
       withRlsReadDb(userId, async (tx) => {
-        // 1. Günlük çalışma ve streak
         const [metric] = await tx.execute<{
           totalQuestions: number;
           studyMinutes: number;
@@ -62,48 +67,37 @@ export async function getKocInitialData(): Promise<KocPageInitialData> {
           where user_id = ${userId} and date = app_today()
           limit 1
         `);
-
-        // 2. Bekleyen tekrarlar (vadesi geçmiş veya bugünkü)
-        const [srCount] = await tx.execute<{ count: number }>(sql`
-          select count(*)::int as "count"
-          from sr_items
-          where user_id = ${userId}
-            and status = 'aktif'
-            and next_review_date <= app_today()
+        return metric ?? { totalQuestions: 0, studyMinutes: 0, streak: 0 };
+      }),
+      withRlsReadDb(userId, async (tx) => {
+        return tx.execute<{ topicId: string; topicName: string; subjectName: string }>(sql`
+          select t.id as "topicId", t.name as "topicName", s.name as "subjectName"
+          from topics t
+          join subjects s on s.id = t.subject_id
         `);
-
-        // 3. Çözülmemiş Yanlış Defteri maddeleri
-        const [waCount] = await tx.execute<{ count: number }>(sql`
-          select count(*)::int as "count"
-          from wrong_answers
-          where user_id = ${userId}
-            and status = 'acik'
-        `);
-
-        // 4. Odaklanılması gereken / riskli konular (Vadesi geçmiş tekrar veya düşük başarı)
-        const atRiskTopics = await tx.execute<{ id: string; label: string }>(sql`
-          select
-            si.id as "id",
-            coalesce(s.name || ' · ' || t.name, wa.correct_reasoning, 'Tekrar maddesi') as "label"
-          from sr_items si
-          left join topics t on t.id = si.topic_id
-          left join subjects s on s.id = t.subject_id
-          left join wrong_answers wa on wa.id = si.wrong_answer_id
-          where si.user_id = ${userId} and si.status = 'aktif' and si.next_review_date < app_today()
-          order by si.next_review_date asc
-          limit 3
-        `);
-
-        return {
-          todayQuestions: metric?.totalQuestions ?? 0,
-          todayStudyMinutes: metric?.studyMinutes ?? 0,
-          streakDays: metric?.streak ?? 0,
-          dueReviewsCount: srCount?.count ?? 0,
-          unresolvedMistakesCount: waCount?.count ?? 0,
-          atRiskTopics: atRiskTopics ?? [],
-        };
       }),
     ]);
+
+    const catalogMap = new Map(catalogTopics.map((c) => [c.topicId, c]));
+
+    const atRiskTopics = (dueReviewsRes?.items ?? []).slice(0, 3).map((item) => {
+      const cat = catalogMap.get(item.topicId ?? "");
+      return {
+        id: item.id,
+        label: cat ? `${cat.subjectName} · ${cat.topicName}` : "Tekrar maddesi",
+      };
+    });
+
+    const studyContext: KocStudyContext = {
+      todayQuestions: aiContext?.todayQuestions ?? metric?.totalQuestions ?? 0,
+      todayStudyMinutes: aiContext?.todayStudyMinutes ?? metric?.studyMinutes ?? 0,
+      streakDays: metric?.streak ?? 0,
+      dueReviewsCount: aiContext?.dueReviewsCount ?? dueReviewsRes?.items.length ?? 0,
+      unresolvedMistakesCount: aiContext?.waBacklogCount ?? 0,
+      atRiskTopics,
+      todayTasks: [],
+    };
+
 
     const todayTasks = (plannerToday?.programDay?.tasks ?? []).slice(0, 5).map((t) => ({
       id: t.id,

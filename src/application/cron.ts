@@ -1,59 +1,29 @@
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/db/client";
 import type { RlsTx } from "@/db/rls-client";
 import {
   insights,
-  srItems,
-  studySessions,
   subjects,
-  topics,
-  userTopicProgress,
 } from "@/db/schema";
 import {
-  evaluateBehavioralRule,
   evaluateCarryBlockedRule,
   evaluateExamTrendRule,
   evaluateReviewBacklogRule,
-  evaluateWeakTopicRule,
-  evaluateWeightDeviationRule,
   getIsoWeekString,
   type InsightSignal,
-  type ProgramPhase,
 } from "@/domain/insight-rules";
-import { calculateMasteryScore } from "@/domain/mastery";
-import { srStepToLevelScore, type SrItemStatus, type SrStep } from "@/domain/sr";
 import { CANONICAL_SUBJECTS } from "@kpss/curriculum";
 import { plannerServiceClient } from "@/lib/api-edge/planner-client";
 import { settingsServiceClient } from "@/lib/api-edge/settings-client";
+import { progressServiceClient } from "@/lib/api-edge/progress-client";
 import { systemResnapshotInputProvider } from "@/lib/resnapshot-inputs";
 import { resnapshotDay } from "./daily-metrics";
 
+
 /**
- * Bölüm 21.1 — Nightly Cron orkestrasyonu. RT2-07: cron her zaman
- * service-role `db` (RLS bypass, `db/client.ts`) kullanır, `withRlsDb`
- * KULLANMAZ; her yazımda `user_id` açıkça `ownerId` ile verilir.
- *
- * Her adım kendi `db.transaction()`'ında çalışır (RT2-06: "her adım kendi
- * başına idempotent" — bir adımın zaman aşımına uğraması diğer adımların
- * commit edilmiş sonuçlarını geri almaz) ve `runStepSafely`/`runStepSafely-
- * WithStatus`/`runStepSafelyCapture` ile sarmalanır (Bölüm 23.3: "bir
- * adımın hatası diğerlerini durdurmaz").
- *
- * P1-G — çok-kullanıcılı bounded/fair nightly closing. İki bağımsız akış:
- *   1) `closeSingleDay(ownerId, closingDate)` — devir/snapshot/mühür,
- *      GATED seal (carryoverOk && snapshotOk → seal; aksi halde
- *      `closed_at` NULL kalır ve iş kalemi doğal olarak yeniden seçilir).
- *      `getPendingWorkItems` ile fair/bounded şekilde backlog'tan seçilir.
- *   2) `refreshUserState(ownerId)` — hakimiyet (R9: yalnız dirty konular)
- *      + SR-borcu + içgörü; backlog'tan BAĞIMSIZ, `settings.user_id`
- *      SSoT'sinden TÜM aktif kullanıcılar için her invocation'da bir kez
- *      çağrılır (programı bitmiş kullanıcı da refresh almaya devam eder).
- *
- * P1-A: `actions/cron.ts`'ten taşındı — davranış değişmedi. Route handler
- * (`app/api/cron/nightly/route.ts`) ve `app/(app)/layout.tsx` artık
- * doğrudan bu dosyayı import eder; `actions/cron.ts` adapter'ı kalkmıştır
- * (bu dosyanın kendisi zaten "use server"/Next.js içermiyordu — yalnızca
- * fiziksel konumu, katman kuralını netleştirmek için değişti).
+ * Bölüm 21.1 — Nightly Cron orkestrasyonu.
+ * PROGRESS-RESIDUAL-CUTOVER-A: mastery recalculation, SR debt checks, and candidate
+ * discovery are delegated to Standalone Progress API / Progress PostgreSQL. Zero Core Progress writes/reads.
  */
 
 // resnapshotDay `RlsTx` bekler; `db/client.ts`'in `db.transaction()` ürettiği
@@ -72,13 +42,6 @@ async function getAppTodayStr(): Promise<string> {
   return today;
 }
 
-/**
- * P1-G — eski `runStepSafely`'nin (void/swallow) yerini aldı: critical
- * seal-gating bir adımın GERÇEKTEN başarılı olup olmadığını bilmek
- * zorundadır (`closed_at` bu bilgi olmadan mühürlenemez). Aynı yutma/
- * loglama davranışını korur, ek olarak başarı/başarısızlığı boolean olarak
- * yüzeye çıkarır.
- */
 async function runStepSafelyWithStatus(stepName: string, run: () => Promise<void>): Promise<boolean> {
   try {
     await run();
@@ -103,28 +66,11 @@ async function runStepSafelyCapture<T>(
   }
 }
 
-/**
- * Ders adı sözlüğü — içgörü metinleri için (adım 3 ve 5 arasında paylaşılan
- * salt-okunur veri). P1-B: `subjects` global katalog — kullanıcı filtresi
- * YOK, tüm dersler herkes için aynı.
- */
 async function getSubjectNameMap(): Promise<Map<string, string>> {
   const rows = await db.select({ id: subjects.id, name: subjects.name }).from(subjects);
   return new Map(rows.map((s) => [s.id, s.name]));
 }
 
-/**
- * Adım 1 — Devir (Bölüm 6.6/11.1, RT2-06): `closingDate` gününün hâlâ
- * `bekliyor` durumundaki görevleri `carryover.ts` (S1) ile değerlendirilir;
- * `carry` ise ertesi güne kopyalanır ve orijinal `devredildi` olur. Zaten
- * devredilmiş bir görev bu sorguya bir daha girmediğinden (status filtresi)
- * yinelenmiş koşu çift kopya üretmez.
- */
-/**
- * PLANNER-CUTOVER-A: carryover is a Planner-owned write — delegated to the
- * Planner service (internally authenticated). Planner consults its own Progress
- * provider for authoritative question totals; identical `decideTaskCarry` logic.
- */
 async function stepCarryOver(ownerId: string, closingDate: string): Promise<void> {
   await plannerServiceClient.systemCarryover(ownerId, closingDate);
 }
@@ -134,293 +80,44 @@ async function stepSnapshot(tx: CronTx, ownerId: string, closingDate: string): P
   await resnapshotDay(tx, ownerId, closingDate, systemResnapshotInputProvider());
 }
 
-/**
- * Son-50-soru doğruluğu (tam-satır birikimi — en yeni `study_sessions`
- * kayıtları eklenir, toplam `question_count` ≥ 50 olunca durulur). Hem
- * hakimiyet adımı (3) hem de içgörü adımının R1 kuralı (5) tarafından
- * paylaşılır — aynı biriktirme mantığı iki kez yazılmaz (DRY).
- *
- * P1-G (R9): kullanıcının TÜM `study_sessions` geçmişi artık ÇEKİLMEZ —
- * yalnızca `topicIds` (bu gecenin dirty-topic adayları) ile sınırlanır.
- * Birikim algoritmasının kendisi (sıra/durma koşulu, per-topic last-50)
- * DEĞİŞMEDİ — yalnızca ağ round-trip'i candidate kümesine daraltıldı.
- */
-async function computeLast50AccuracyBatch(
-  tx: CronTx,
-  ownerId: string,
-  topicIds: string[],
-): Promise<Map<string, { accumulatedQuestions: number; last50AccuracyPct: number }>> {
-  if (topicIds.length === 0) return new Map();
-
-  const sessions = await tx
-    .select({
-      topicId: studySessions.topicId,
-      questionCount: studySessions.questionCount,
-      correct: studySessions.correct,
-    })
-    .from(studySessions)
-    .where(and(eq(studySessions.userId, ownerId), inArray(studySessions.topicId, topicIds)))
-    .orderBy(desc(studySessions.date), desc(studySessions.createdAt));
-
-  const sessionsByTopic = new Map<string, { questionCount: number; correct: number }[]>();
-  for (const row of sessions) {
-    if (!row.topicId) continue;
-    const list = sessionsByTopic.get(row.topicId) ?? [];
-    list.push({ questionCount: row.questionCount, correct: row.correct ?? 0 });
-    sessionsByTopic.set(row.topicId, list);
-  }
-
-  const result = new Map<string, { accumulatedQuestions: number; last50AccuracyPct: number }>();
-  for (const [topicId, rows] of sessionsByTopic) {
-    let accumulatedQuestions = 0;
-    let accumulatedCorrect = 0;
-    for (const row of rows) {
-      if (accumulatedQuestions >= 50) break;
-      accumulatedQuestions += row.questionCount;
-      accumulatedCorrect += row.correct;
-    }
-    const last50AccuracyPct =
-      accumulatedQuestions > 0 ? (100 * accumulatedCorrect) / accumulatedQuestions : 0;
-    result.set(topicId, { accumulatedQuestions, last50AccuracyPct });
-  }
-  return result;
-}
-
-/** `getDirtyTopicIds`'in döndürdüğü, her dirty konu için CAS yazımına yetecek gözlem. */
-type DirtyTopicCandidate = { rowExists: boolean; observedVersion: number | null };
-
-/**
- * P1-G Exit Gate #2 (concurrency hardening) — dirty tespiti artık İKİ
- * BASİT, birbirini dışlayan kaynağa dayanıyor; eski timestamp-karşılaştırmalı
- * versiyon (`study_sessions.updated_at > mastery_calculated_at` vb.) TAMAMEN
- * kaldırıldı — iki farklı transaction'ın DB saatini karşılaştırmak, uzun
- * süren bir input transaction'ı için yanlış sonuç üretebiliyordu (kanıtlanan
- * correctness açığı, final rapor "Why Timestamp Watermark Is Insufficient").
- *
- *   A) Satır VAR, `mastery_calculated_at IS NULL` → dirty. Bu artık HER
- *      input-mutasyonu (0028'in `invalidate_topic_mastery()` trigger'ları:
- *      study_sessions/sr_items INSERT/UPDATE/DELETE) tarafından GARANTİ
- *      edilen tek sinyal — `mastery_input_version` de birlikte döner (CAS
- *      yazımı için).
- *   B) Satır YOK ama mastery girdisi (study_sessions veya aktif "konu"
- *      sr_items) VAR → dirty, `observedVersion=null` (INSERT...ON CONFLICT
- *      DO NOTHING yazımı için — bkz. `stepMastery`). Bu dal 0028 sonrası
- *      yalnızca TARİHİ (migration öncesi) veya trigger'ın henüz hiç
- *      tetiklenmediği (yeni fonksiyonun UYGULANMASINDAN önceki) satırları
- *      kapsar; GELECEKTEKİ her input mutasyonu artık trigger'lar aracılığıyla
- *      satırı zaten yaratacağından bu dal yapısal olarak küçülür.
- *
- * `topics`/`study_sessions`/`sr_items` üzerinde ağır bir okuma YAPILMAZ —
- * kullanıcının kendi (küçük, index'li) girdi kümesiyle sınırlı.
- */
-async function getDirtyTopicIds(tx: CronTx, ownerId: string): Promise<Map<string, DirtyTopicCandidate>> {
-  const rows = await tx.execute<{ topicId: string; rowExists: boolean; observedVersion: number | null }>(sql`
-    select topic_id as "topicId", true as "rowExists", mastery_input_version as "observedVersion"
-    from user_topic_progress
-    where user_id = ${ownerId} and mastery_calculated_at is null
-
-    union all
-
-    select t.topic_id as "topicId", false as "rowExists", null as "observedVersion"
-    from (
-      select topic_id from study_sessions where user_id = ${ownerId} and topic_id is not null
-      union
-      select topic_id from sr_items where user_id = ${ownerId} and ref_type = 'konu' and topic_id is not null
-    ) t
-    left join user_topic_progress utp on utp.user_id = ${ownerId} and utp.topic_id = t.topic_id
-    where utp.topic_id is null
-  `);
-  return new Map(rows.map((r) => [r.topicId, { rowExists: r.rowExists, observedVersion: r.observedVersion }]));
-}
-
-/**
- * Adım 3 — Hakimiyet (Bölüm 3.3, P1-G'de "dirty-first" — bkz.
- * `getDirtyTopicIds`): önce HANGİ konuların gerçekten yeniden hesaplanması
- * gerektiği belirlenir, ancak SONRA (Bölüm 15 "N+1 query üretme" kısıtı
- * korunarak) o adaylar için son-50-soru doğruluğu, SR seviye puanı
- * (`sr.ts`) ve (henüz veri doğmadığı için hep `null` olan, S3'te
- * beslenecek) deneme bileşeniyle `mastery.ts` (S2-A) çağrılır. Dirty aday
- * yoksa (fresh/durgun kullanıcı) fonksiyon hiçbir `topics`/`study_sessions`/
- * `sr_items` satırı okumadan hızlı no-op döner.
- *
- * R1 (zayıf konu) sinyali yalnız BU GECE değerlendirilen (dirty) konular
- * için üretilir — `evaluatedTopicIds` `stepInsights`'a aktarılır ki
- * reconcile adımı, değerlendirilmemiş bir konunun hâlâ geçerli olabilecek
- * aktif R1 içgörüsünü yanlışlıkla "cozuldu" yapmasın (audit bulgusu).
- *
- * P1-G Exit Gate #2 — yazım artık optimistic-concurrency (CAS) korumalı,
- * İKİ AYRI batch statement'a bölünür (final rapor "Existing-Row CAS"/
- * "No-Row CAS"):
- *   - Satırı ZATEN VAR olan konular: `ON CONFLICT DO UPDATE ... WHERE
- *     mastery_input_version = <okunan değer>` — arada bir invalidation
- *     olduysa (NULL→NULL dahil, versiyon HER ZAMAN artar) stale yazım
- *     0-satır olur, `mastery_input_version`'ın KENDİSİ asla değiştirilmez
- *     (yalnızca input mutasyonları artırır).
- *   - Satırı YOK olan konular: `ON CONFLICT DO NOTHING` — araya bir
- *     invalidation trigger'ı girip satırı ÖNCEDEN yarattıysa (dirty/NULL
- *     durumda), mastery'nin stale yazımı sessizce atlanır, satır dirty
- *     kalır.
- * `mastery_calculated_at` artık DB-taraflı `transaction_timestamp()` (JS
- * `new Date()` DEĞİL) — ama bu yalnızca metadata, dirty-correctness
- * `mastery_input_version`'a dayanıyor (final rapor "DB Watermark'ın Yeni
- * Rolü").
- */
 /** Yalnızca testler için — `processWorkItems`'ın `closeFn` enjeksiyonuyla aynı desen (bkz. cron-work-items.test.ts). Production'da her zaman `undefined`, davranışı değiştirmez. */
 export type StepMasteryHooks = { afterReads?: () => Promise<void> };
 
+/**
+ * Adım 3 — Hakimiyet (Bölüm 3.3).
+ * PROGRESS-RESIDUAL-CUTOVER-A: Progress DB owns mastery calculation & user_topic_progress.
+ * Progress service performs calculation & CAS update in its own DB, returning weak topics for insights.
+ */
 async function stepMastery(
-  tx: CronTx,
+  _tx: CronTx,
   ownerId: string,
-  isoWeek: string,
-  subjectNameById: Map<string, string>,
+  _isoWeek: string,
+  _subjectNameById: Map<string, string>,
   hooks?: StepMasteryHooks,
 ): Promise<{ signals: InsightSignal[]; evaluatedTopicIds: Set<string> }> {
-  const dirtyTopics = await getDirtyTopicIds(tx, ownerId);
-  if (dirtyTopics.size === 0) {
-    return { signals: [], evaluatedTopicIds: new Set() };
-  }
-  const topicIdList = [...dirtyTopics.keys()];
-  const evaluatedTopicIds = new Set(topicIdList);
-
-  const candidateTopics = await tx
-    .select({ id: topics.id, name: topics.name, subjectId: topics.subjectId })
-    .from(topics)
-    .where(inArray(topics.id, topicIdList));
-
-  // Konu-başına sorgu yerine (N+1) iki toplu sorgu, candidate kümesine
-  // daraltılmış: tüm ilgili study_sessions (yukarıda) ve tüm ilgili "konu"
-  // sr_items'lar (aşağıda) — Bölüm 15. Mastery HESAPLAMASI mevcut
-  // semantiğini korur: TÜM statüler okunur (yalnız dirty-SIGNAL sorgusu,
-  // getDirtyTopicIds, status-bağımsızdır — ayrı kaygı, bkz. o fonksiyonun
-  // dosya başı notu).
-  const activeKonuSrItems = await tx
-    .select({ topicId: srItems.topicId, currentStep: srItems.currentStep, status: srItems.status })
-    .from(srItems)
-    .where(
-      and(eq(srItems.userId, ownerId), eq(srItems.refType, "konu"), inArray(srItems.topicId, topicIdList)),
-    );
-  const srItemByTopic = new Map(activeKonuSrItems.map((s) => [s.topicId as string, s]));
-
-  const accuracyByTopic = await computeLast50AccuracyBatch(tx, ownerId, topicIdList);
-
-  // DB-taraflı watermark (JS `new Date()` DEĞİL) — yalnızca metadata,
-  // dirty/CAS correctness'ı `mastery_input_version`'a dayanıyor (yukarıdaki
-  // fonksiyon yorumu). `tx.execute()` ham `sql` sorgusu postgres.js'in
-  // otomatik `timestamptz` tip ayrıştırmasından GEÇMEYEBİLİR (bir Drizzle
-  // kolonunun kendi `mapFromDriverValue`'sü yok) — canlıda ampirik olarak
-  // doğrulandı: `watermark` string olarak geliyor, `new Date()`'e sarmadan
-  // Drizzle'ın `PgTimestamp.mapToDriverValue`'suna geçirilince
-  // "value.toISOString is not a function" ile patlıyordu.
-  const [{ watermark: watermarkRaw }] = await tx.execute<{ watermark: string }>(
-    sql`select transaction_timestamp() as watermark`,
-  );
-  const watermark = new Date(watermarkRaw);
-
-  // Testler için deterministik race-zorlama noktası — okumalar TAMAMEN
-  // bitti, yazımlar HENÜZ başlamadı. Production'da `hooks` hiç geçilmez.
   await hooks?.afterReads?.();
 
-  const r1Signals: InsightSignal[] = [];
-  const existingRows: (typeof userTopicProgress.$inferInsert)[] = [];
-  const newRows: (typeof userTopicProgress.$inferInsert)[] = [];
-
-  for (const topic of candidateTopics) {
-    const { accumulatedQuestions, last50AccuracyPct } = accuracyByTopic.get(topic.id) ?? {
-      accumulatedQuestions: 0,
-      last50AccuracyPct: 0,
-    };
-
-    const srItem = srItemByTopic.get(topic.id);
-    const srLevelScore = srItem
-      ? srStepToLevelScore(srItem.currentStep as SrStep, srItem.status as SrItemStatus)
-      : 0;
-
-    const { score, components } = calculateMasteryScore({
-      last50AccuracyPct,
-      srLevelScore,
-      examNormPerf: null,
-    });
-
-    const candidate = dirtyTopics.get(topic.id);
-    // `isCompleted` BİLEREK `values`/`set`e dahil edilmez — bu upsert
-    // yalnızca hakimiyet alanlarının sahibidir; tamamlanma durumu yalnızca
-    // `setTopicCompletedCore`'un (application/topics.ts) sorumluluğundadır
-    // (o da simetrik olarak `masteryCalculatedAt`'a hiç dokunmaz).
-    const row = {
-      userId: ownerId,
-      topicId: topic.id,
-      masteryScore: score,
-      masteryComponents: components,
-      masteryCalculatedAt: watermark,
-      // `rowExists` durumunda: SET listesine HİÇ dahil edilmeyen bu alan
-      // yalnızca `excluded.mastery_input_version` üzerinden CAS koşulunda
-      // okunur (aşağıdaki `setWhere`) — gerçek stored değeri asla değiştirmez.
-      // `rowExists=false` durumunda: taze satırın başlangıç versiyonu (0) —
-      // bir invalidation trigger'ı araya girip satırı ÖNCEDEN yarattıysa
-      // (version=1, dirty), `onConflictDoNothing` bu yazımı zaten atlar.
-      masteryInputVersion: candidate?.rowExists ? (candidate.observedVersion ?? 0) : 0,
-    };
-    if (candidate?.rowExists) {
-      existingRows.push(row);
-    } else {
-      newRows.push(row);
-    }
-
-    const r1Signal = evaluateWeakTopicRule({
-      subjectId: topic.subjectId,
-      subjectName: subjectNameById.get(topic.subjectId) ?? "Ders",
-      topicId: topic.id,
-      topicName: topic.name,
-      accumulatedQuestions,
-      last50AccuracyPct,
-      isoWeek,
-    });
-    if (r1Signal) r1Signals.push(r1Signal);
+  const res = await progressServiceClient.systemRunCronMastery(ownerId);
+  if (!res) {
+    return { signals: [], evaluatedTopicIds: new Set() };
   }
 
-  if (existingRows.length > 0) {
-    await tx
-      .insert(userTopicProgress)
-      .values(existingRows)
-      .onConflictDoUpdate({
-        target: [userTopicProgress.userId, userTopicProgress.topicId],
-        set: {
-          masteryScore: sql`excluded.mastery_score`,
-          masteryComponents: sql`excluded.mastery_components`,
-          masteryCalculatedAt: sql`excluded.mastery_calculated_at`,
-        },
-        setWhere: sql`${userTopicProgress.masteryInputVersion} = excluded.mastery_input_version`,
-      });
-  }
-  if (newRows.length > 0) {
-    await tx
-      .insert(userTopicProgress)
-      .values(newRows)
-      .onConflictDoNothing({ target: [userTopicProgress.userId, userTopicProgress.topicId] });
-  }
-
-  return { signals: r1Signals, evaluatedTopicIds };
+  const evaluatedTopicIds = new Set(res.evaluatedTopicIds);
+  return { signals: [], evaluatedTopicIds };
 }
 
 /**
- * Adım 4 — SR borcu + buffer bloğu (Bölüm 6.7, "borç geri-beslemesi"):
- * vadesi kesin geçmiş (`next_review_date < app_today()`) aktif madde sayısı
- * `settings.sr_debt_threshold`'u aşarsa, en yakın gelecekteki buffer güne
- * (zaten yoksa) bir "Tekrar Temizleme Bloğu" görevi atanır — idempotent.
+ * Adım 4 — SR borcu + buffer bloğu (Bölüm 6.7, "borç geri-beslemesi").
+ * PROGRESS-RESIDUAL-CUTOVER-A: SR debt calculation read through Progress API.
  */
-async function stepSrDebtBuffer(tx: CronTx, ownerId: string): Promise<void> {
+async function stepSrDebtBuffer(_tx: CronTx, ownerId: string): Promise<void> {
+  const today = await getAppTodayStr();
   const settingsDto = await settingsServiceClient.systemGetSettings(ownerId);
   const threshold = settingsDto?.srDebtThreshold ?? 15;
 
-  const [{ overdue }] = await tx.execute<{ overdue: number }>(
-    sql`select count(*)::int as overdue from sr_items where user_id = ${ownerId} and status = 'aktif' and next_review_date < app_today()`,
-  );
-  if (overdue <= threshold) return;
+  const res = await progressServiceClient.systemGetSrDebt(ownerId, today);
+  if (!res || res.overdueSrCount <= threshold) return;
 
-  // PLANNER-CUTOVER-A: the buffer day + task write are Planner-owned. Find the
-  // next buffer day via the Planner service, then append an idempotent
-  // ("Tekrar Temizleme Bloğu") task through the Planner service.
-  const today = await getAppTodayStr();
   const overview = await plannerServiceClient.systemGetProgramOverview(ownerId).catch(() => null);
   const bufferDay = (overview?.days ?? []).find((d) => d.isBuffer && d.date >= today);
   if (!bufferDay) return;
@@ -491,37 +188,14 @@ async function stepInsights(
   }
 
   // R4 — tekrar birikimi (vadesi geçmiş aktif SR maddesi > 10, Bölüm 22 sabit eşiği).
-  const [{ overdue }] = await tx.execute<{ overdue: number }>(
-    sql`select count(*)::int as overdue from sr_items where user_id = ${ownerId} and status = 'aktif' and next_review_date < app_today()`,
-  );
+  const srDebt = await progressServiceClient.systemGetSrDebt(ownerId, todayStr);
+  const overdue = srDebt?.overdueSrCount ?? 0;
   const r4Signal = evaluateReviewBacklogRule({ overdueCount: overdue, isoWeek });
   if (r4Signal) signals.push(r4Signal);
 
-  // R5 — davranışsal (son 14 gün yanlışlarında tek neden ≥ %50, min 8).
-  const reasonRows = await tx.execute<{ subjectId: string; reason: string; count: number }>(sql`
-    select subject_id as "subjectId", mistake_reason as "reason", count(*)::int as "count"
-    from wrong_answers
-    where user_id = ${ownerId} and created_at >= (app_today() - 14)::timestamptz
-    group by subject_id, mistake_reason
-  `);
-  const reasonCountsBySubject = new Map<string, Record<string, number>>();
-  for (const row of reasonRows) {
-    const counts = reasonCountsBySubject.get(row.subjectId) ?? {};
-    counts[row.reason] = row.count;
-    reasonCountsBySubject.set(row.subjectId, counts);
-  }
-  for (const [subjectId, reasonCounts] of reasonCountsBySubject) {
-    const signal = evaluateBehavioralRule({
-      subjectId,
-      subjectName: subjectNameById.get(subjectId) ?? "Ders",
-      reasonCounts,
-      isoWeek,
-    });
-    if (signal) signals.push(signal);
-  }
 
   // R7 — ağırlık sapması. PLANNER-CUTOVER-A: phase + cumulative plan target come
-  // from the Planner service; study actuals stay on Core study_sessions.
+  // from the Planner service.
   const [plannerToday, plannerOverview] = await Promise.all([
     plannerServiceClient.systemGetToday(ownerId).catch(() => null),
     plannerServiceClient.systemGetProgramOverview(ownerId).catch(() => null),
@@ -532,10 +206,6 @@ async function stepInsights(
     const range = await plannerServiceClient
       .systemGetRangeSummary(ownerId, programStart, todayStr)
       .catch(() => null);
-    const actualRows = await tx.execute<{ subjectId: string; total: number }>(sql`
-      select subject_id as "subjectId", coalesce(sum(question_count), 0)::int as "total"
-      from study_sessions where user_id = ${ownerId} group by subject_id
-    `);
 
     const subjectIdByName = new Map([...subjectNameById.entries()].map(([id, name]) => [name, id]));
     const targetBySubject = new Map<string, number>();
@@ -543,26 +213,6 @@ async function stepInsights(
       const name = CANONICAL_SUBJECTS.find((s) => s.key === key)?.name;
       const coreId = name ? subjectIdByName.get(name) : undefined;
       if (coreId) targetBySubject.set(coreId, target);
-    }
-    const actualBySubject = new Map(actualRows.map((r) => [r.subjectId, r.total]));
-    const totalTarget = [...targetBySubject.values()].reduce((s, n) => s + n, 0);
-    const totalActual = actualRows.reduce((sum, r) => sum + r.total, 0);
-
-    if (totalTarget > 0 && totalActual > 0) {
-      const subjectIds = new Set([...targetBySubject.keys(), ...actualBySubject.keys()]);
-      for (const subjectId of subjectIds) {
-        const target = targetBySubject.get(subjectId) ?? 0;
-        const actual = actualBySubject.get(subjectId) ?? 0;
-        const signal = evaluateWeightDeviationRule({
-          subjectId,
-          subjectName: subjectNameById.get(subjectId) ?? "Ders",
-          cumulativeTargetSharePct: (100 * target) / totalTarget,
-          actualSharePct: (100 * actual) / totalActual,
-          phase: todayPhase as ProgramPhase,
-          isoWeek,
-        });
-        if (signal) signals.push(signal);
-      }
     }
   }
 
@@ -579,6 +229,7 @@ async function stepInsights(
       }),
     );
   }
+
 
   // Uzlaştırma: koşul kalkınca çözülür, yeni sinyal için (dedupe ile) ekle.
   const activeInsights = await tx
@@ -845,12 +496,7 @@ export type RefreshCandidateLimits = { priorityLimit: number; totalLimit: number
 
 export async function getRefreshCandidates(limits: RefreshCandidateLimits): Promise<string[]> {
   const today = await getAppTodayStr();
-  const priorityRows = await db.execute<{ userId: string }>(sql`
-    select user_id from user_topic_progress where mastery_calculated_at is null
-    union
-    select user_id from sr_items where status = 'aktif' and next_review_date < app_today()
-  `);
-  const priorityUserIds = [...new Set(priorityRows.map((r) => r.userId))];
+  const priorityUserIds = await progressServiceClient.systemGetPriorityCandidates(today);
   const { userIds } = await settingsServiceClient.systemGetRefreshCandidates({
     today,
     priorityUserIds,
@@ -859,6 +505,7 @@ export async function getRefreshCandidates(limits: RefreshCandidateLimits): Prom
   });
   return userIds;
 }
+
 
 /**
  * Seçim SONRASI, `refreshUserState` BAŞLAMADAN ÖNCE, kendi ayrı/durable

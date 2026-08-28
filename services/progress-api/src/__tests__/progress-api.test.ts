@@ -39,9 +39,15 @@ describe("PROGRESS-SERVICE-EXTRACT-A: Progress API Independent Tests", () => {
     });
 
     app = createProgressApp({
-      config: { port: 0, environment: "test", serviceName: "kpss-progress-api-test" },
+      config: {
+        port: 0,
+        environment: "test",
+        serviceName: "kpss-progress-api-test",
+        serviceSecret: "test-progress-service-secret-token",
+      },
       verifier: testVerifier,
     });
+
 
     const { port } = await app.server.listen(0, "127.0.0.1");
     serverUrl = `http://127.0.0.1:${port}`;
@@ -430,4 +436,116 @@ describe("PROGRESS-SERVICE-EXTRACT-A: Progress API Independent Tests", () => {
     expect(typeof overview.totalActiveSrItems).toBe("number");
     expect(typeof overview.totalOpenWrongAnswers).toBe("number");
   });
+
+  // ==========================================
+  // BACKUP EXPORT & IMPORT
+  // ==========================================
+
+  it("27. GET /v1/progress/export exports complete Progress backup slice", async () => {
+    const res = await fetch(`${serverUrl}/v1/progress/export`, {
+      headers: { Authorization: `Bearer ${TOKEN_A}` },
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(Array.isArray(body.userTopicProgress)).toBe(true);
+    expect(Array.isArray(body.studySessions)).toBe(true);
+    expect(Array.isArray(body.wrongAnswers)).toBe(true);
+    expect(Array.isArray(body.srItems)).toBe(true);
+    expect(Array.isArray(body.srReviews)).toBe(true);
+  });
+
+  it("28. PUT /v1/progress/import restores Progress backup slice", async () => {
+    const importPayload = {
+      userTopicProgress: [
+        {
+          topicId: "imported-topic-1",
+          isCompleted: true,
+          masteryScore: 85,
+          masteryComponents: { accuracy: 90, srLevel: 80, exam: null },
+        },
+      ],
+      studySessions: [],
+      wrongAnswers: [],
+      srItems: [],
+      srReviews: [],
+    };
+
+    const res = await fetch(`${serverUrl}/v1/progress/import`, {
+      method: "PUT",
+      headers: {
+        Authorization: `Bearer ${TOKEN_A}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(importPayload),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.success).toBe(true);
+  });
+
+  // ==========================================
+  // INTERNAL CRON & AI CONTEXT
+  // ==========================================
+
+  it("29. GET /v1/internal/progress/ai-context requires service-auth and returns context", async () => {
+    // Without service auth
+    const unauthorizedRes = await fetch(
+      `${serverUrl}/v1/internal/progress/ai-context?userId=${USER_A_ID}`,
+    );
+    expect(unauthorizedRes.status).toBe(401);
+
+    // With service auth
+    const res = await fetch(
+      `${serverUrl}/v1/internal/progress/ai-context?userId=${USER_A_ID}`,
+      {
+        headers: { "x-service-auth": "test-progress-service-secret-token" },
+      },
+    );
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(typeof body.todayQuestions).toBe("number");
+    expect(typeof body.dueReviewsCount).toBe("number");
+    expect(Array.isArray(body.priorityTopics)).toBe(true);
+  });
+
+  it("30. POST /v1/internal/progress/cron/mastery evaluates dirty topics", async () => {
+    const res = await fetch(`${serverUrl}/v1/internal/progress/cron/mastery`, {
+      method: "POST",
+      headers: {
+        "x-service-auth": "test-progress-service-secret-token",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ userId: USER_A_ID }),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(Array.isArray(body.evaluatedTopicIds)).toBe(true);
+    expect(Array.isArray(body.results)).toBe(true);
+  });
+
+  it("31. GET /v1/internal/progress/cron/sr-debt returns overdue and due counts", async () => {
+    const res = await fetch(
+      `${serverUrl}/v1/internal/progress/cron/sr-debt?userId=${USER_A_ID}&today=2026-08-28`,
+      {
+        headers: { "x-service-auth": "test-progress-service-secret-token" },
+      },
+    );
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(typeof body.overdueSrCount).toBe("number");
+    expect(typeof body.dueTodaySrCount).toBe("number");
+  });
+
+  it("32. GET /v1/internal/progress/cron/candidates returns candidate user IDs", async () => {
+    const res = await fetch(
+      `${serverUrl}/v1/internal/progress/cron/candidates?today=2026-08-28`,
+      {
+        headers: { "x-service-auth": "test-progress-service-secret-token" },
+      },
+    );
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(Array.isArray(body.priorityUserIds)).toBe(true);
+  });
 });
+

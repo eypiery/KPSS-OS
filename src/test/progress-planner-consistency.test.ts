@@ -49,7 +49,9 @@ describe("PROGRESS-PLANNER-CONSISTENCY-FIX-A: Progress ↔ Planner Consistency &
         wrongAnswers: inMemoryRepo,
         sr: inMemoryRepo,
         studySessions: inMemoryRepo,
+        system: inMemoryRepo,
       },
+
     });
 
     const { port } = await app.server.listen(0);

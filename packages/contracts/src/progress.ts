@@ -325,3 +325,98 @@ export interface ProgressHealthResponse {
   uptimeSeconds: number;
   checks?: Record<string, ComponentHealthCheck>;
 }
+
+// ============================================================================
+// BACKUP / EXPORT & IMPORT DTOS
+// ============================================================================
+
+export interface SrReviewBackupDto {
+  id?: string;
+  userId?: string;
+  srItemId: string;
+  reviewedAt: string;
+  result: string;
+  stepBefore: number;
+  stepAfter: number;
+}
+
+export interface ProgressBackupDto {
+  userId: string;
+  exportedAt: string;
+  userTopicProgress: TopicProgressDto[];
+  wrongAnswers: WrongAnswerDto[];
+  srItems: SrItemDto[];
+  srReviews: SrReviewBackupDto[];
+  studySessions: StudySessionDto[];
+}
+
+export interface ProgressImportRequest {
+  userTopicProgress?: TopicProgressDto[];
+  wrongAnswers?: WrongAnswerDto[];
+  srItems?: SrItemDto[];
+  srReviews?: SrReviewBackupDto[];
+  studySessions?: StudySessionDto[];
+}
+
+export interface ProgressImportResponse {
+  success: boolean;
+  counts: {
+    userTopicProgress: number;
+    wrongAnswers: number;
+    srItems: number;
+    srReviews: number;
+    studySessions: number;
+  };
+}
+
+// ============================================================================
+// AI COACH PROGRESS CONTEXT DTOS
+// ============================================================================
+
+export interface ProgressAiTopicCountDto {
+  topicId: string;
+  wrongCount: number;
+}
+
+export interface ProgressAiStudySummaryDto {
+  totalQuestions: number;
+  correctCount: number;
+  wrongCount: number;
+  blankCount: number;
+  totalStudyMinutes: number;
+}
+
+export interface ProgressAiContextDto {
+  todayQuestions: number;
+  todayStudyMinutes: number;
+  dueReviewsCount: number;
+  priorityTopics: ProgressAiTopicCountDto[];
+  weakTopics: ProgressAiTopicCountDto[];
+  srBacklogCount: number;
+  waBacklogCount: number;
+  studySummary: ProgressAiStudySummaryDto;
+}
+
+// ============================================================================
+// CRON INTERNAL DTOS
+// ============================================================================
+
+export interface ProgressCronMasteryTopicResultDto {
+  topicId: string;
+  masteryScore: number;
+}
+
+export interface ProgressCronMasteryResponse {
+  evaluatedTopicIds: string[];
+  results: ProgressCronMasteryTopicResultDto[];
+}
+
+export interface ProgressCronSrDebtResponse {
+  overdueSrCount: number;
+  dueTodaySrCount: number;
+}
+
+export interface ProgressPriorityCandidatesResponse {
+  priorityUserIds: string[];
+}
+

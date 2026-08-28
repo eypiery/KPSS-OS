@@ -9,6 +9,12 @@ import type {
   CreateStudySessionResponse,
   CreateWrongAnswerRequest,
   MasteryComponentsDto,
+  ProgressAiContextDto,
+  ProgressBackupDto,
+  ProgressCronMasteryResponse,
+  ProgressCronSrDebtResponse,
+  ProgressImportRequest,
+  ProgressImportResponse,
   SrItemDto,
   SrRefType,
   SrReviewResult,
@@ -24,14 +30,17 @@ import type {
   WrongAnswerDto,
 } from "@kpss/contracts";
 import type {
+  IProgressBackupRepository,
   IProgressRepository,
   ISpacedRepetitionRepository,
   IStudySessionRepository,
   IWrongAnswerRepository,
   ProgressRepositories,
 } from "../domain/types.js";
-import { addDaysToDate, transitionSrItem } from "../domain/sr-ladder.js";
+import { addDaysToDate, srStepToLevelScore, transitionSrItem } from "../domain/sr-ladder.js";
+import { calculateMasteryScore } from "../domain/mastery-calculator.js";
 import { getIstanbulDate } from "../domain/istanbul-clock.js";
+
 
 // Helper for mapping topic progress row
 function mapTopicProgressRow(row: Record<string, unknown>): TopicProgressDto {
@@ -114,8 +123,14 @@ function mapStudySessionRow(row: Record<string, unknown>): StudySessionDto {
 }
 
 export class PostgresProgressRepository
-  implements IProgressRepository, IWrongAnswerRepository, ISpacedRepetitionRepository, IStudySessionRepository
+  implements
+    IProgressRepository,
+    IWrongAnswerRepository,
+    ISpacedRepetitionRepository,
+    IStudySessionRepository,
+    IProgressBackupRepository
 {
+
   constructor(private readonly sql: postgres.Sql) {}
 
   // ==========================================
@@ -673,21 +688,447 @@ export class PostgresProgressRepository
   }
 
   async deleteStudySession(userId: string, id: string): Promise<StudySessionMutationImpact> {
-    const rows = await this.sql<{ date: string; task_id: string | null }[]>`
-      DELETE FROM study_sessions
+    const [existing] = await this.sql<{ date: string; task_id: string | null }[]>`
+      SELECT date::text as date, task_id
+      FROM study_sessions
       WHERE id = ${id}::uuid AND user_id = ${userId}::uuid
-      RETURNING date::text as date, task_id
     `;
 
-    if (rows.length === 0) {
+    if (!existing) {
       throw new Error("Kayıt bulunamadı.");
     }
 
-    const deleted = rows[0];
-    const affectedTaskIds = deleted.task_id ? [String(deleted.task_id)] : [];
-    const affectedDates = deleted.date ? [String(deleted.date)] : [];
+    await this.sql`
+      DELETE FROM study_sessions
+      WHERE id = ${id}::uuid AND user_id = ${userId}::uuid
+    `;
+
+    const affectedTaskIds = existing.task_id ? [existing.task_id] : [];
+    const affectedDates = existing.date ? [existing.date] : [];
 
     return { affectedTaskIds, affectedDates };
+  }
+
+  // ============================================================================
+  // CRON / MASTERY REFRESH & SR DEBT
+
+  // ============================================================================
+
+  async runCronMastery(userId: string): Promise<ProgressCronMasteryResponse> {
+    const dirtyTopicRows = await this.sql<{ topic_id: string }[]>`
+      SELECT topic_id FROM user_topic_progress
+      WHERE user_id = ${userId}::uuid AND mastery_calculated_at IS NULL
+      UNION
+      SELECT topic_id FROM study_sessions
+      WHERE user_id = ${userId}::uuid AND topic_id IS NOT NULL AND topic_id != ''
+      UNION
+      SELECT topic_id FROM sr_items
+      WHERE user_id = ${userId}::uuid AND ref_type = 'konu' AND topic_id IS NOT NULL AND topic_id != ''
+    `;
+
+    if (dirtyTopicRows.length === 0) {
+      return { evaluatedTopicIds: [], results: [] };
+    }
+
+    const topicIds = Array.from(new Set(dirtyTopicRows.map((r) => r.topic_id)));
+    const results: Array<{ topicId: string; masteryScore: number }> = [];
+
+    for (const topicId of topicIds) {
+      const sessionRows = await this.sql<{ correct: number; wrong: number; question_count: number }[]>`
+        SELECT correct, wrong, question_count
+        FROM study_sessions
+        WHERE user_id = ${userId}::uuid AND topic_id = ${topicId}
+        ORDER BY date DESC, created_at DESC
+        LIMIT 50
+      `;
+
+      let totalQuestions = 0;
+      let totalCorrect = 0;
+      for (const s of sessionRows) {
+        totalQuestions += Number(s.question_count ?? 0);
+        totalCorrect += Number(s.correct ?? 0);
+      }
+      const last50AccuracyPct = totalQuestions > 0 ? Math.round((totalCorrect / totalQuestions) * 100) : 0;
+
+      const srRows = await this.sql<{ current_step: number; status: string }[]>`
+        SELECT current_step, status
+        FROM sr_items
+        WHERE user_id = ${userId}::uuid AND ref_type = 'konu' AND topic_id = ${topicId}
+        ORDER BY updated_at DESC
+        LIMIT 1
+      `;
+      const srLevelScore = srRows[0]
+        ? srStepToLevelScore(Number(srRows[0].current_step) as SrStep, srRows[0].status as SrItemDto["status"])
+        : 0;
+
+
+      const { score, components } = calculateMasteryScore({
+        last50AccuracyPct,
+        srLevelScore,
+        examNormPerf: null,
+      });
+
+      await this.sql`
+        INSERT INTO user_topic_progress (
+          user_id, topic_id, is_completed, mastery_score, mastery_components, mastery_calculated_at, mastery_input_version
+        ) VALUES (
+          ${userId}::uuid, ${topicId}, false, ${score}, ${JSON.stringify(components)}::jsonb, NOW(), 1
+        )
+        ON CONFLICT (user_id, topic_id) DO UPDATE SET
+          mastery_score = EXCLUDED.mastery_score,
+          mastery_components = EXCLUDED.mastery_components,
+          mastery_calculated_at = NOW(),
+          mastery_input_version = user_topic_progress.mastery_input_version + 1
+      `;
+
+      results.push({ topicId, masteryScore: score });
+    }
+
+    return { evaluatedTopicIds: topicIds, results };
+  }
+
+  async getSrDebt(userId: string, today: string): Promise<ProgressCronSrDebtResponse> {
+    const rows = await this.sql<{ overdue_count: number; due_today_count: number }[]>`
+      SELECT
+        count(*) FILTER (WHERE next_review_date < ${today}::date)::int as overdue_count,
+        count(*) FILTER (WHERE next_review_date = ${today}::date)::int as due_today_count
+      FROM sr_items
+      WHERE user_id = ${userId}::uuid AND status = 'aktif'
+    `;
+    return {
+      overdueSrCount: Number(rows[0]?.overdue_count ?? 0),
+      dueTodaySrCount: Number(rows[0]?.due_today_count ?? 0),
+    };
+  }
+
+  // ============================================================================
+  // BACKUP EXPORT & IMPORT
+  // ============================================================================
+
+  async exportBackup(userId: string): Promise<ProgressBackupDto> {
+    const [topicRows, waRows, srItemRows, srReviewRows, sessionRows] = await Promise.all([
+      this.sql<Record<string, unknown>[]>`
+        SELECT * FROM user_topic_progress WHERE user_id = ${userId}::uuid ORDER BY topic_id ASC
+      `,
+      this.sql<Record<string, unknown>[]>`
+        SELECT * FROM wrong_answers WHERE user_id = ${userId}::uuid ORDER BY created_at ASC
+      `,
+      this.sql<Record<string, unknown>[]>`
+        SELECT * FROM sr_items WHERE user_id = ${userId}::uuid ORDER BY created_at ASC
+      `,
+      this.sql<Record<string, unknown>[]>`
+        SELECT * FROM sr_reviews WHERE user_id = ${userId}::uuid ORDER BY reviewed_at ASC
+      `,
+      this.sql<Record<string, unknown>[]>`
+        SELECT * FROM study_sessions WHERE user_id = ${userId}::uuid ORDER BY date ASC, created_at ASC
+      `,
+    ]);
+
+    return {
+      userId,
+      exportedAt: new Date().toISOString(),
+      userTopicProgress: topicRows.map(mapTopicProgressRow),
+      wrongAnswers: waRows.map(mapWrongAnswerRow),
+      srItems: srItemRows.map(mapSrItemRow),
+      srReviews: srReviewRows.map((r) => ({
+        id: String(r.id),
+        userId: String(r.user_id),
+        srItemId: String(r.sr_item_id),
+        reviewedAt: r.reviewed_at instanceof Date ? r.reviewed_at.toISOString() : String(r.reviewed_at),
+        result: String(r.result),
+        stepBefore: Number(r.step_before),
+        stepAfter: Number(r.step_after),
+      })),
+      studySessions: sessionRows.map(mapStudySessionRow),
+    };
+  }
+
+  async importBackup(userId: string, data: ProgressImportRequest): Promise<ProgressImportResponse> {
+    const counts = {
+      userTopicProgress: 0,
+      wrongAnswers: 0,
+      srItems: 0,
+      srReviews: 0,
+      studySessions: 0,
+    };
+
+    await this.sql.begin(async (tx) => {
+      // 1. Delete in safe cascade order
+      await tx`DELETE FROM sr_reviews WHERE user_id = ${userId}::uuid`;
+      await tx`DELETE FROM sr_items WHERE user_id = ${userId}::uuid`;
+      await tx`DELETE FROM wrong_answers WHERE user_id = ${userId}::uuid`;
+      await tx`DELETE FROM study_sessions WHERE user_id = ${userId}::uuid`;
+      await tx`DELETE FROM user_topic_progress WHERE user_id = ${userId}::uuid`;
+
+      // 2. user_topic_progress
+      if (data.userTopicProgress && data.userTopicProgress.length > 0) {
+        for (const utp of data.userTopicProgress) {
+          await tx`
+            INSERT INTO user_topic_progress (
+              user_id, topic_id, is_completed, mastery_score, mastery_components, mastery_calculated_at, mastery_input_version
+            ) VALUES (
+              ${userId}::uuid,
+              ${utp.topicId},
+              ${utp.isCompleted},
+              ${utp.masteryScore ?? 0},
+              ${utp.masteryComponents ? JSON.stringify(utp.masteryComponents) : null}::jsonb,
+              ${utp.masteryCalculatedAt ? new Date(utp.masteryCalculatedAt) : null},
+              ${utp.masteryInputVersion ?? 1}
+            )
+          `;
+          counts.userTopicProgress++;
+        }
+      }
+
+      // 3. study_sessions
+      if (data.studySessions && data.studySessions.length > 0) {
+        for (const ss of data.studySessions) {
+          await tx`
+            INSERT INTO study_sessions (
+              id, user_id, date, subject_id, topic_id, task_id, question_count, correct, wrong, blank, duration_min, source, created_at
+            ) VALUES (
+              ${ss.id ? ss.id : this.sql`gen_random_uuid()`}::uuid,
+              ${userId}::uuid,
+              ${ss.date}::date,
+              ${ss.subjectId},
+              ${ss.topicId},
+              ${ss.taskId ? String(ss.taskId) : null},
+              ${ss.questionCount},
+              ${ss.correct},
+              ${ss.wrong},
+              ${ss.blank},
+              ${ss.durationMin ?? null},
+              ${ss.source ?? null},
+              ${ss.createdAt ? new Date(ss.createdAt) : new Date()}
+            )
+            ON CONFLICT (id) DO UPDATE SET
+              user_id = EXCLUDED.user_id,
+              date = EXCLUDED.date,
+              subject_id = EXCLUDED.subject_id,
+              topic_id = EXCLUDED.topic_id,
+              task_id = EXCLUDED.task_id,
+              question_count = EXCLUDED.question_count,
+              correct = EXCLUDED.correct,
+              wrong = EXCLUDED.wrong,
+              blank = EXCLUDED.blank,
+              duration_min = EXCLUDED.duration_min,
+              source = EXCLUDED.source
+          `;
+          counts.studySessions++;
+        }
+      }
+
+      // 4. wrong_answers
+      if (data.wrongAnswers && data.wrongAnswers.length > 0) {
+        for (const wa of data.wrongAnswers) {
+          await tx`
+            INSERT INTO wrong_answers (
+              id, user_id, subject_id, topic_id, photo_path, source, difficulty, mistake_reason, correct_reasoning, tags, status, consecutive_correct, exam_id, created_at, updated_at
+            ) VALUES (
+              ${wa.id ? wa.id : this.sql`gen_random_uuid()`}::uuid,
+              ${userId}::uuid,
+              ${wa.subjectId},
+              ${wa.topicId},
+              ${wa.photoPath ?? null},
+              ${wa.source ?? null},
+              ${wa.difficulty ?? "orta"},
+              ${wa.mistakeReason},
+              ${wa.correctReasoning},
+              ${wa.tags ?? []},
+              ${wa.status ?? "acik"},
+              ${wa.consecutiveCorrect ?? 0},
+              ${wa.examId ? String(wa.examId) : null}::uuid,
+              ${wa.createdAt ? new Date(wa.createdAt) : new Date()},
+              ${wa.updatedAt ? new Date(wa.updatedAt) : new Date()}
+            )
+            ON CONFLICT (id) DO UPDATE SET
+              user_id = EXCLUDED.user_id,
+              subject_id = EXCLUDED.subject_id,
+              topic_id = EXCLUDED.topic_id,
+              photo_path = EXCLUDED.photo_path,
+              source = EXCLUDED.source,
+              difficulty = EXCLUDED.difficulty,
+              mistake_reason = EXCLUDED.mistake_reason,
+              correct_reasoning = EXCLUDED.correct_reasoning,
+              tags = EXCLUDED.tags,
+              status = EXCLUDED.status,
+              consecutive_correct = EXCLUDED.consecutive_correct,
+              exam_id = EXCLUDED.exam_id,
+              updated_at = EXCLUDED.updated_at
+          `;
+          counts.wrongAnswers++;
+        }
+      }
+
+      // 5. sr_items
+      if (data.srItems && data.srItems.length > 0) {
+        for (const si of data.srItems) {
+          await tx`
+            INSERT INTO sr_items (
+              id, user_id, ref_type, topic_id, wrong_answer_id, current_step, next_review_date, status, lapse_count, created_at
+            ) VALUES (
+              ${si.id ? si.id : this.sql`gen_random_uuid()`}::uuid,
+              ${userId}::uuid,
+              ${si.refType},
+              ${si.topicId ? String(si.topicId) : null},
+              ${si.wrongAnswerId ? String(si.wrongAnswerId) : null}::uuid,
+              ${si.currentStep},
+              ${si.nextReviewDate}::date,
+              ${si.status ?? "aktif"},
+              ${si.lapseCount ?? 0},
+              ${si.createdAt ? new Date(si.createdAt) : new Date()}
+            )
+            ON CONFLICT (id) DO UPDATE SET
+              user_id = EXCLUDED.user_id,
+              ref_type = EXCLUDED.ref_type,
+              topic_id = EXCLUDED.topic_id,
+              wrong_answer_id = EXCLUDED.wrong_answer_id,
+              current_step = EXCLUDED.current_step,
+              next_review_date = EXCLUDED.next_review_date,
+              status = EXCLUDED.status,
+              lapse_count = EXCLUDED.lapse_count
+          `;
+          counts.srItems++;
+        }
+      }
+
+      // 6. sr_reviews
+      if (data.srReviews && data.srReviews.length > 0) {
+        for (const sr of data.srReviews) {
+          await tx`
+            INSERT INTO sr_reviews (
+              id, user_id, sr_item_id, reviewed_at, result, step_before, step_after
+            ) VALUES (
+              ${sr.id ? sr.id : this.sql`gen_random_uuid()`}::uuid,
+              ${userId}::uuid,
+              ${sr.srItemId}::uuid,
+              ${sr.reviewedAt ? new Date(sr.reviewedAt) : new Date()},
+              ${sr.result},
+              ${sr.stepBefore},
+              ${sr.stepAfter}
+            )
+            ON CONFLICT (id) DO UPDATE SET
+              user_id = EXCLUDED.user_id,
+              sr_item_id = EXCLUDED.sr_item_id,
+              reviewed_at = EXCLUDED.reviewed_at,
+              result = EXCLUDED.result,
+              step_before = EXCLUDED.step_before,
+              step_after = EXCLUDED.step_after
+          `;
+          counts.srReviews++;
+        }
+      }
+
+    });
+
+    return { success: true, counts };
+  }
+
+  // ============================================================================
+  // AI CONTEXT & CANDIDATES
+  // ============================================================================
+
+  async getAiContext(userId: string, today: string): Promise<ProgressAiContextDto> {
+    const [studyRows, srRows, waGroupRows, waCountRows] = await Promise.all([
+      this.sql<{
+        today_questions: number;
+        today_study_minutes: number;
+        total_questions: number;
+        total_correct: number;
+        total_wrong: number;
+        total_blank: number;
+        total_study_minutes: number;
+      }[]>`
+        SELECT
+          coalesce(sum(question_count) FILTER (WHERE date = ${today}::date), 0)::int as today_questions,
+          coalesce(sum(duration_min) FILTER (WHERE date = ${today}::date), 0)::int as today_study_minutes,
+          coalesce(sum(question_count), 0)::int as total_questions,
+          coalesce(sum(correct), 0)::int as total_correct,
+          coalesce(sum(wrong), 0)::int as total_wrong,
+          coalesce(sum(blank), 0)::int as total_blank,
+          coalesce(sum(duration_min), 0)::int as total_study_minutes
+        FROM study_sessions
+        WHERE user_id = ${userId}::uuid
+      `,
+      this.sql<{
+        due_count: number;
+        backlog_count: number;
+      }[]>`
+        SELECT
+          count(*) FILTER (WHERE next_review_date <= ${today}::date)::int as due_count,
+          count(*) FILTER (WHERE next_review_date < ${today}::date)::int as backlog_count
+        FROM sr_items
+        WHERE user_id = ${userId}::uuid AND status = 'aktif'
+      `,
+      this.sql<{ topic_id: string; wrong_count: number }[]>`
+        SELECT
+          topic_id,
+          count(*)::int as wrong_count
+        FROM wrong_answers
+        WHERE user_id = ${userId}::uuid AND status = 'acik'
+        GROUP BY topic_id
+        ORDER BY count(*) DESC
+        LIMIT 10
+      `,
+      this.sql<{ total_open_wa: number }[]>`
+        SELECT count(*)::int as total_open_wa
+        FROM wrong_answers
+        WHERE user_id = ${userId}::uuid AND status = 'acik'
+      `,
+    ]);
+
+    const s = studyRows[0] ?? {
+      today_questions: 0,
+      today_study_minutes: 0,
+      total_questions: 0,
+      total_correct: 0,
+      total_wrong: 0,
+      total_blank: 0,
+      total_study_minutes: 0,
+    };
+
+    const sr = srRows[0] ?? { due_count: 0, backlog_count: 0 };
+    const waBacklogCount = Number(waCountRows[0]?.total_open_wa ?? 0);
+
+    const priorityTopics = waGroupRows.slice(0, 5).map((r) => ({
+      topicId: r.topic_id,
+      wrongCount: Number(r.wrong_count),
+    }));
+
+    const weakTopics = waGroupRows.map((r) => ({
+      topicId: r.topic_id,
+      wrongCount: Number(r.wrong_count),
+    }));
+
+    return {
+      todayQuestions: Number(s.today_questions),
+      todayStudyMinutes: Number(s.today_study_minutes),
+      dueReviewsCount: Number(sr.due_count),
+      priorityTopics,
+      weakTopics,
+      srBacklogCount: Number(sr.backlog_count),
+      waBacklogCount,
+      studySummary: {
+        totalQuestions: Number(s.total_questions),
+        correctCount: Number(s.total_correct),
+        wrongCount: Number(s.total_wrong),
+        blankCount: Number(s.total_blank),
+        totalStudyMinutes: Number(s.total_study_minutes),
+      },
+    };
+  }
+
+  async getPriorityCandidates(today: string): Promise<string[]> {
+    const rows = await this.sql<{ user_id: string }[]>`
+      SELECT DISTINCT user_id::text FROM (
+        SELECT user_id FROM user_topic_progress WHERE mastery_calculated_at IS NULL
+        UNION
+        SELECT user_id FROM sr_items WHERE status = 'aktif' AND next_review_date <= ${today}::date
+        UNION
+        SELECT user_id FROM study_sessions WHERE date = ${today}::date
+      ) u
+    `;
+    return rows.map((r) => r.user_id);
   }
 }
 
@@ -698,5 +1139,9 @@ export function createPostgresProgressRepositories(sql: postgres.Sql): ProgressR
     wrongAnswers: repo,
     sr: repo,
     studySessions: repo,
+    backup: repo,
+    system: repo,
   };
 }
+
+

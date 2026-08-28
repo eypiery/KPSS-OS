@@ -3,9 +3,11 @@ import { createSettingsApp, type SettingsAppInstance } from "../app.js";
 import { InMemorySettingsRepository } from "../adapters/in-memory-settings-repository.js";
 import { TestTokenVerifier } from "@kpss/service-core";
 import type {
+  SettingsBackupDto,
   SettingsMetaDto,
   UserSettingsDto,
 } from "@kpss/contracts";
+
 
 describe("SETTINGS-SERVICE-EXTRACT-A: Standalone Settings API Independent Tests", () => {
   let app: SettingsAppInstance;

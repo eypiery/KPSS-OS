@@ -84,7 +84,7 @@ export async function getGunlukData(): Promise<GunlukData> {
   if (!auth) return EMPTY;
   const { userId, token } = auth;
 
-  const [today, subjects, topics, [{ srTotalDue }], srPreview, programStartInfo] = await Promise.all([
+  const [today, subjects, topics, dueReviewsRes, programStartInfo] = await Promise.all([
     plannerServiceClient.getToday(token),
     withRlsDb(userId, (tx) =>
       tx.execute<SubjectOption>(sql`
@@ -96,28 +96,23 @@ export async function getGunlukData(): Promise<GunlukData> {
         select id as "id", subject_id as "subjectId", name as "name" from topics order by sort_order
       `),
     ),
-    withRlsDb(userId, (tx) =>
-      tx.execute<{ srTotalDue: number }>(sql`
-        select count(*)::int as "srTotalDue" from sr_items
-        where user_id = ${userId} and status = 'aktif' and next_review_date <= app_today()
-      `),
-    ),
-    withRlsDb(userId, (tx) =>
-      tx.execute<SrPreviewItem>(sql`
-        select
-          si.id as "id",
-          coalesce(s.name || ' · ' || t.name, wa.correct_reasoning, 'Tekrar maddesi') as "label"
-        from sr_items si
-        left join topics t on t.id = si.topic_id
-        left join subjects s on s.id = t.subject_id
-        left join wrong_answers wa on wa.id = si.wrong_answer_id
-        where si.user_id = ${userId} and si.status = 'aktif' and si.next_review_date <= app_today()
-        order by si.next_review_date asc
-        limit 3
-      `),
-    ),
+    progressServiceClient.getDueReviews(token),
     getProgramStartInfo(),
   ]);
+
+  const topicMap = new Map(topics.map((t) => [t.id, t]));
+  const subjectMap = new Map(subjects.map((s) => [s.id, s]));
+
+  const srTotalDue = (dueReviewsRes?.dueTodayCount ?? 0) + (dueReviewsRes?.overdueCount ?? 0);
+  const srPreview: SrPreviewItem[] = (dueReviewsRes?.items ?? []).slice(0, 3).map((item) => {
+    const topic = topicMap.get(item.topicId ?? "");
+    const subject = topic ? subjectMap.get(topic.subjectId) : null;
+    return {
+      id: item.id,
+      label: subject && topic ? `${subject.name} · ${topic.name}` : (item.refType === "yanlis" ? "Yanlış sorusu tekrarı" : "Konu tekrarı"),
+    };
+  });
+
 
   const programDay = today.programDay;
   if (!programDay) {

@@ -246,4 +246,101 @@ describe("PROGRESS-DB-A: Progress DB Real PostgreSQL Persistence Proofs", () => 
     expect(loaded!.isCompleted).toBe(true);
     expect(loaded!.masteryScore).toBe(78);
   });
+
+  it("13. Proof: exportBackup exports all 5 Progress entities from real PostgreSQL", async () => {
+    const backup = await repos.backup.exportBackup(USER_A);
+    expect(backup.userId).toBe(USER_A);
+    expect(backup.userTopicProgress.length).toBeGreaterThanOrEqual(1);
+    expect(backup.studySessions.length).toBeGreaterThanOrEqual(1);
+    expect(backup.wrongAnswers.length).toBeGreaterThanOrEqual(1);
+    expect(backup.srItems.length).toBeGreaterThanOrEqual(1);
+    expect(Array.isArray(backup.srReviews)).toBe(true);
+  });
+
+  it("14. Proof: importBackup transactional round-trip restores complete state in PostgreSQL", async () => {
+    const backup = await repos.backup.exportBackup(USER_A);
+    
+    // Import into fresh user C
+    const USER_C = "33333333-0000-4000-8000-000000000003";
+    const res = await repos.backup.importBackup(USER_C, {
+      userTopicProgress: backup.userTopicProgress,
+      studySessions: backup.studySessions,
+      wrongAnswers: backup.wrongAnswers,
+      srItems: backup.srItems,
+      srReviews: backup.srReviews,
+    });
+    expect(res.success).toBe(true);
+    expect(res.counts.userTopicProgress).toBe(backup.userTopicProgress.length);
+    expect(res.counts.studySessions).toBe(backup.studySessions.length);
+    expect(res.counts.wrongAnswers).toBe(backup.wrongAnswers.length);
+    expect(res.counts.srItems).toBe(backup.srItems.length);
+
+    // Verify user C has restored entities
+    const userCOverview = await repos.progress.getUserOverview(USER_C);
+    expect(userCOverview.totalCompletedTopics).toBe(backup.userTopicProgress.filter((t) => t.isCompleted).length);
+  });
+
+  it("15. Proof: importBackup rolls back transaction if an invalid row fails", async () => {
+    const USER_D = "44444444-0000-4000-8000-000000000004";
+    // First create valid state
+    await repos.progress.setTopicCompleted(USER_D, TOPIC_1);
+
+    // Attempt import with an invalid entry (e.g. invalid UUID / bad constraint)
+    const invalidImport = {
+      userTopicProgress: [
+        { topicId: "VALID_TOPIC_D", isCompleted: true, masteryScore: 90, masteryComponents: null },
+      ],
+      studySessions: [],
+      wrongAnswers: [
+        // invalid difficulty value to trigger DB check constraint failure
+        {
+          id: "not-a-valid-uuid",
+          userId: USER_D,
+          subjectId: SUBJECT_MAT,
+          topicId: TOPIC_1,
+          difficulty: "invalid_difficulty_value" as unknown as import("@kpss/contracts").QuestionDifficulty,
+          mistakeReason: "bilgi_eksikligi",
+          correctReasoning: "reason",
+          tags: [],
+          status: "acik" as const,
+          consecutiveCorrect: 0,
+        },
+
+      ],
+      srItems: [],
+      srReviews: [],
+    };
+
+    await expect(repos.backup.importBackup(USER_D, invalidImport)).rejects.toThrow();
+
+    // Verify rollback occurred: VALID_TOPIC_D was NOT committed
+    const progress = await repos.progress.getTopicProgress(USER_D, "VALID_TOPIC_D");
+    expect(progress).toBeNull();
+  });
+
+  it("16. Proof: getAiContext retrieves unified AI context from real PostgreSQL", async () => {
+    const context = await repos.system.getAiContext(USER_A, "2026-08-28");
+    expect(typeof context.todayQuestions).toBe("number");
+    expect(typeof context.dueReviewsCount).toBe("number");
+    expect(Array.isArray(context.priorityTopics)).toBe(true);
+    expect(typeof context.studySummary.totalQuestions).toBe("number");
+  });
+
+
+
+  it("17. Proof: runCronMastery processes dirty mastery topics in real PostgreSQL", async () => {
+    const result = await repos.progress.runCronMastery(USER_A);
+    expect(Array.isArray(result.evaluatedTopicIds)).toBe(true);
+    expect(Array.isArray(result.results)).toBe(true);
+  });
+
+  it("18. Proof: getSrDebt & getPriorityCandidates run against real PostgreSQL", async () => {
+    const debt = await repos.sr.getSrDebt(USER_A, "2026-08-28");
+    expect(typeof debt.overdueSrCount).toBe("number");
+    expect(typeof debt.dueTodaySrCount).toBe("number");
+
+    const candidates = await repos.system.getPriorityCandidates("2026-08-28");
+    expect(Array.isArray(candidates)).toBe(true);
+  });
 });
+
