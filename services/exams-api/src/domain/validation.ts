@@ -66,6 +66,58 @@ export const createExamSchema = z.object({
 export const updateExamSchema = createExamSchema;
 
 export const examListFiltersSchema = z.object({
-  limit: z.coerce.number().min(1).max(100).optional().default(50),
+  // Upper bound raised for the report-index metadata list (reuses this endpoint).
+  limit: z.coerce.number().min(1).max(500).optional().default(50),
   offset: z.coerce.number().min(0).optional().default(0),
+});
+
+// ---------------------------------------------------------------------------
+// EXAMS-RESIDUAL-SERVICE-SEAM-A — backup import shape guard
+// ---------------------------------------------------------------------------
+
+const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Geçersiz tarih (YYYY-AA-GG).");
+
+const examBackupRowSchema = z.object({
+  id: z.string().uuid("Geçersiz deneme kimliği."),
+  userId: z.string().optional(),
+  date: isoDate,
+  name: z.string().trim().min(1).max(100),
+  publisher: z.string().trim().max(100).nullable().optional().default(null),
+  type: z.enum(["genel_deneme", "gy_brans", "gk_brans", "konu_denemesi"]),
+  durationMin: z.number().int().positive().nullable().optional().default(null),
+  totalQuestions: z.number().int().positive(),
+  note: z.string().max(1000).nullable().optional().default(null),
+  createdAt: z.string().optional(),
+  updatedAt: z.string().optional(),
+});
+
+const examSubjectResultBackupRowSchema = z.object({
+  id: z.string().uuid(),
+  userId: z.string().optional(),
+  examId: z.string().uuid(),
+  subjectId: z.string().trim().min(1).max(128),
+  correct: z.number().int().min(0),
+  wrong: z.number().int().min(0),
+  blank: z.number().int().min(0),
+  net: z.number().optional(),
+  createdAt: z.string().optional(),
+  updatedAt: z.string().optional(),
+});
+
+const examTopicResultBackupRowSchema = z.object({
+  id: z.string().uuid(),
+  userId: z.string().optional(),
+  examId: z.string().uuid(),
+  topicId: z.string().trim().min(1).max(128),
+  correctCount: z.number().int().min(0),
+  wrongCount: z.number().int().min(0),
+  blankCount: z.number().int().min(0),
+  createdAt: z.string().optional(),
+  updatedAt: z.string().optional(),
+});
+
+export const examsImportSchema = z.object({
+  exams: z.array(examBackupRowSchema).max(2000).optional().default([]),
+  examSubjectResults: z.array(examSubjectResultBackupRowSchema).max(40000).optional().default([]),
+  examTopicResults: z.array(examTopicResultBackupRowSchema).max(300000).optional().default([]),
 });

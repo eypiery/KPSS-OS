@@ -15,6 +15,8 @@ const configSchema = z.object({
   supabaseUrl: z.string().url().optional(),
   supabaseJwtSecret: z.string().min(8).optional(),
   examsDatabaseUrl: z.string().min(1).optional(),
+  /** Shared secret authenticating internal callers (nightly cron, AI context) to the internal routes. */
+  serviceSecret: z.string().optional(),
 });
 
 export type ExamsServiceConfig = z.infer<typeof configSchema>;
@@ -27,5 +29,6 @@ export function loadConfig(): ExamsServiceConfig {
     supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL,
     supabaseJwtSecret: process.env.SUPABASE_JWT_SECRET,
     examsDatabaseUrl: process.env.EXAMS_DATABASE_URL || process.env.TEST_EXAMS_DATABASE_URL,
+    serviceSecret: process.env.EXAMS_SERVICE_SECRET,
   });
 }
