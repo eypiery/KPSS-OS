@@ -2,7 +2,17 @@
  * @fileoverview Internal domain types for standalone AI service.
  */
 
-import type { AiConversationMessageDto, AiUsageDto } from "@kpss/contracts";
+import type {
+  AiCoachMessageDto,
+  AiCoachThreadDto,
+  AiCoachUsageRecordDto,
+  AiCoachUsageStatus,
+  AiConversationMessageDto,
+  AiRateLimitStatusDto,
+  AiThreadMessagesResponse,
+  AiUsageDto,
+  AiUsageSummaryDto,
+} from "@kpss/contracts";
 
 export type AiModelRole =
   | "fastCoach"
@@ -81,3 +91,53 @@ export interface ModelInvocationRecord {
   usage?: AiUsageDto;
   errorMessage?: string;
 }
+
+// ============================================================================
+// AI PERSISTENCE REPOSITORY CONTRACT
+// ============================================================================
+
+export interface RecordUsageParams {
+  userId: string;
+  threadId?: string | null;
+  provider: string;
+  model: string;
+  latencyMs: number;
+  status: AiCoachUsageStatus;
+  inputTokens?: number | null;
+  outputTokens?: number | null;
+  totalTokens?: number | null;
+  errorMessage?: string | null;
+  requestedAt?: Date;
+}
+
+export interface IAiPersistenceRepository {
+  // Threads
+  createThread(userId: string, title?: string): Promise<AiCoachThreadDto>;
+  getThreadById(userId: string, threadId: string): Promise<AiCoachThreadDto | null>;
+  listThreads(userId: string, options?: { limit?: number; cursor?: string }): Promise<AiCoachThreadDto[]>;
+  updateThreadTitle(userId: string, threadId: string, title: string): Promise<AiCoachThreadDto | null>;
+  deleteThread(userId: string, threadId: string): Promise<boolean>;
+
+  // Messages
+  appendMessage(
+    userId: string,
+    threadId: string,
+    data: { role: "user" | "assistant"; content: string; createdAt?: Date }
+  ): Promise<AiCoachMessageDto>;
+  listMessages(
+    userId: string,
+    threadId: string,
+    options?: { limit?: number; cursor?: string }
+  ): Promise<AiThreadMessagesResponse>;
+
+  // Usage
+  recordUsage(data: RecordUsageParams): Promise<AiCoachUsageRecordDto>;
+  getUserUsageSummary(userId: string, options?: { since?: Date }): Promise<AiUsageSummaryDto>;
+
+  // Rate Limiting
+  checkAndConsumeRateLimit(
+    userId: string,
+    options?: { maxPerMinute?: number; maxPerHour?: number; now?: Date }
+  ): Promise<AiRateLimitStatusDto>;
+}
+

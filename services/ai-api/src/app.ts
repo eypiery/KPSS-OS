@@ -2,6 +2,7 @@
  * @fileoverview Application factory for AI API server.
  */
 
+import type postgres from "postgres";
 import { type TokenVerifier } from "@kpss/contracts";
 import {
   HttpServer,
@@ -15,6 +16,9 @@ import { type AiApiConfig, loadConfig } from "./config.js";
 import { registerRoutes } from "./routes/index.js";
 import { StandaloneAiService } from "./domain/ai-service.js";
 import { createProviderBundle, type ProviderBundle } from "./providers/provider-factory.js";
+import { type IAiPersistenceRepository } from "./domain/types.js";
+import { PostgresAiPersistenceRepository } from "./adapters/postgres-ai-persistence-repository.js";
+import { createAiDbClient } from "./db/client.js";
 
 export interface AiAppOptions {
   config?: Partial<AiApiConfig>;
@@ -22,6 +26,8 @@ export interface AiAppOptions {
   logger?: StructuredLogger;
   providerBundle?: ProviderBundle;
   aiService?: StandaloneAiService;
+  repo?: IAiPersistenceRepository;
+  sql?: postgres.Sql;
 }
 
 export interface AiAppInstance {
@@ -33,6 +39,8 @@ export interface AiAppInstance {
   logger: StructuredLogger;
   providerBundle: ProviderBundle;
   aiService: StandaloneAiService;
+  repo?: IAiPersistenceRepository;
+  sql?: postgres.Sql;
   close: () => Promise<void>;
 }
 
@@ -42,6 +50,8 @@ export function createAiApp(options?: AiAppOptions | Partial<AiApiConfig>): AiAp
   let customLogger: StructuredLogger | undefined;
   let customBundle: ProviderBundle | undefined;
   let customAiService: StandaloneAiService | undefined;
+  let customRepo: IAiPersistenceRepository | undefined;
+  let customSql: postgres.Sql | undefined;
 
   if (options) {
     if (
@@ -49,7 +59,9 @@ export function createAiApp(options?: AiAppOptions | Partial<AiApiConfig>): AiAp
       "verifier" in options ||
       "logger" in options ||
       "providerBundle" in options ||
-      "aiService" in options
+      "aiService" in options ||
+      "repo" in options ||
+      "sql" in options
     ) {
       const opts = options as AiAppOptions;
       customConfig = opts.config;
@@ -57,6 +69,8 @@ export function createAiApp(options?: AiAppOptions | Partial<AiApiConfig>): AiAp
       customLogger = opts.logger;
       customBundle = opts.providerBundle;
       customAiService = opts.aiService;
+      customRepo = opts.repo;
+      customSql = opts.sql;
     } else {
       customConfig = options as Partial<AiApiConfig>;
     }
@@ -83,6 +97,24 @@ export function createAiApp(options?: AiAppOptions | Partial<AiApiConfig>): AiAp
 
   const aiService = customAiService ?? new StandaloneAiService(providerBundle);
 
+  let repo = customRepo;
+  let sql = customSql;
+  let ownsSql = false;
+
+  if (!repo) {
+    if (sql) {
+      repo = new PostgresAiPersistenceRepository(sql);
+    } else if (config.databaseUrl) {
+      try {
+        sql = createAiDbClient(config.databaseUrl);
+        repo = new PostgresAiPersistenceRepository(sql);
+        ownsSql = true;
+      } catch {
+        // Fallback: persistence routes remain unmounted if DB connection cannot be initialized
+      }
+    }
+  }
+
   // Register internal readiness check for provider configuration (zero LLM calls / zero billing on health probe)
   healthManager.registerCheck("providers", async () => {
     const isConfigured = Boolean(config.fakeAiEnabled || (config.nvidiaApiKey && config.nvidiaApiKey.length > 0));
@@ -95,10 +127,13 @@ export function createAiApp(options?: AiAppOptions | Partial<AiApiConfig>): AiAp
   // Attach optional auth middleware: parses Authorization Bearer header if present
   server.use(createAuthMiddleware(verifier, { optional: true }));
 
-  registerRoutes(server, config, startTime, healthManager, aiService);
+  registerRoutes(server, config, startTime, healthManager, aiService, repo);
 
   const close = async (): Promise<void> => {
     await server.close();
+    if (ownsSql && sql) {
+      await sql.end({ timeout: 1 });
+    }
   };
 
   return {
@@ -110,6 +145,8 @@ export function createAiApp(options?: AiAppOptions | Partial<AiApiConfig>): AiAp
     logger,
     providerBundle,
     aiService,
+    repo,
+    sql,
     close,
   };
 }

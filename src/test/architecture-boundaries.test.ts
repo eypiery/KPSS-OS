@@ -634,4 +634,70 @@ describe("Architecture Boundaries & Anti-Corruption Layer Guards", () => {
     );
     expect(totalCalculatedTasks).toBe(399);
   });
+
+  // ==========================================================================
+  // SECTION 8: AI PERSISTENCE FOUNDATION GUARDS (AI-PERSISTENCE-DB-FOUNDATION-A)
+  // ==========================================================================
+
+  describe("AI Persistence Database Foundation Guards (AI-PERSISTENCE-DB-FOUNDATION-A)", () => {
+    it("AI service DB client enforces AI_DATABASE_URL and has ZERO Core DATABASE_URL fallback", () => {
+      const clientPath = path.join(rootDir, "services/ai-api/src/db/client.ts");
+      expect(fs.existsSync(clientPath), "services/ai-api/src/db/client.ts must exist").toBe(true);
+      const content = fs.readFileSync(clientPath, "utf-8");
+
+      expect(content).toMatch(/AI_DATABASE_URL/);
+      expect(content).not.toMatch(/process\.env\.DATABASE_URL\b/);
+      expect(content).not.toMatch(/process\.env\.PROGRESS_DATABASE_URL\b/);
+      expect(content).not.toMatch(/process\.env\.ANALYTICS_DATABASE_URL\b/);
+    });
+
+    it("AI service migration creates ONLY the 4 AI coach persistence tables", () => {
+      const migratePath = path.join(rootDir, "services/ai-api/src/db/migrate.ts");
+      expect(fs.existsSync(migratePath), "services/ai-api/src/db/migrate.ts must exist").toBe(true);
+      const content = fs.readFileSync(migratePath, "utf-8");
+
+      expect(content).toMatch(/CREATE TABLE IF NOT EXISTS ai_coach_threads/);
+      expect(content).toMatch(/CREATE TABLE IF NOT EXISTS ai_coach_messages/);
+      expect(content).toMatch(/CREATE TABLE IF NOT EXISTS ai_coach_usage/);
+      expect(content).toMatch(/CREATE TABLE IF NOT EXISTS ai_coach_rate_limits/);
+
+      // Verify no other tables
+      const createdTables = [...content.matchAll(/CREATE TABLE IF NOT EXISTS\s+([a-zA-Z0-9_]+)/gi)].map(
+        (m) => m[1]
+      );
+      expect(createdTables).toEqual([
+        "ai_coach_threads",
+        "ai_coach_messages",
+        "ai_coach_usage",
+        "ai_coach_rate_limits",
+      ]);
+    });
+
+    it("AI service repository owns ONLY AI persistence tables with zero cross-service imports", () => {
+      const repoPath = path.join(rootDir, "services/ai-api/src/adapters/postgres-ai-persistence-repository.ts");
+      expect(fs.existsSync(repoPath), "PostgresAiPersistenceRepository must exist").toBe(true);
+      const content = fs.readFileSync(repoPath, "utf-8");
+
+      const illegalImports = [
+        /from\s+["']@\/db/,
+        /from\s+["']@\/application/,
+        /from\s+["']drizzle-orm/,
+      ];
+
+      for (const pattern of illegalImports) {
+        expect(
+          content.match(pattern),
+          `postgres-ai-persistence-repository.ts contains illegal import matching ${pattern}`
+        ).toBeNull();
+      }
+    });
+
+    it("Application consumer cutover has NOT occurred (foundation phase stops before consumer switch)", () => {
+      expect(domainDefinitions.ai.status).toBe("ACTIVE_CORE_RESIDENT");
+      expect(domainDefinitions.ai.knownActiveCoreFiles).toContain("src/application/ai/coach.ts");
+      expect(domainDefinitions.ai.knownActiveCoreFiles).toContain("src/application/ai/rate-limit.ts");
+      expect(domainDefinitions.ai.knownActiveCoreFiles).toContain("src/application/ai/usage.ts");
+    });
+  });
 });
+

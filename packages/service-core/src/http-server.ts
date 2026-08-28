@@ -85,6 +85,11 @@ export class HttpServer {
     return this;
   }
 
+  public patch(path: string, handler: RouteHandler): this {
+    this.registerRoute("PATCH", path, handler);
+    return this;
+  }
+
   public delete(path: string, handler: RouteHandler): this {
     this.registerRoute("DELETE", path, handler);
     return this;
