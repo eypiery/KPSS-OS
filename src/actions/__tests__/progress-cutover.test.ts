@@ -17,7 +17,8 @@ describe("PROGRESS-CUTOVER-A: Application Traffic & Progress API Seam Proofs", (
   const tokenA = "test-jwt-token-a-progress-1111";
   const tokenB = "test-jwt-token-b-progress-2222";
 
-  const TOPIC_1 = "MAT-01-temel-kavramlar";
+  // CURRICULUM-IDENTITY-NORMALIZE-A: canonical @kpss/curriculum keys, never Core UUIDs.
+  const TOPIC_1 = "temel-kavramlar";
   const SUBJECT_MAT = "matematik";
 
   beforeAll(async () => {
@@ -211,5 +212,33 @@ describe("PROGRESS-CUTOVER-A: Application Traffic & Progress API Seam Proofs", (
     expect(overview!.userId).toBe(USER_A_ID);
     expect(overview!.totalCompletedTopics).toBe(1);
     expect(typeof overview!.overallMasteryScore).toBe("number");
+  });
+
+  it("11. CURRICULUM-IDENTITY-NORMALIZE-A: create → read → cron-mastery on the Progress DB alone, canonical keys throughout, zero Core", async () => {
+    // No Core database exists anywhere in this test — the Progress path is fully
+    // self-contained (Mission 14: normal study-session create/read/report keeps
+    // working with Core unavailable).
+    const created = await client.createStudySession(tokenA, {
+      subjectId: "turkce",
+      topicId: "paragraf",
+      questionCount: 20,
+      correct: 6,
+      wrong: 14,
+      blank: 0,
+    });
+    expect(created).not.toBeNull();
+    expect(created!.summary.subjectId).toBe("turkce");
+    expect(created!.summary.topicId).toBe("paragraf");
+
+    const list = await client.listStudySessions(tokenA);
+    const row = list.find((s) => s.id === created!.summary.id);
+    // The Progress read DTO exposes the canonical curriculum key verbatim — this
+    // is exactly what application/cron.ts (`getTopicMetaMap`) and gunluk/data.ts
+    // (daily-goal matching) key off, with no Core UUID translation anywhere.
+    expect(row?.subjectId).toBe("turkce");
+    expect(row?.topicId).toBe("paragraf");
+
+    const backup = await client.exportProgress(tokenA);
+    expect(backup.studySessions.every((s) => !/^[0-9a-f-]{36}$/.test(s.subjectId))).toBe(true);
   });
 });

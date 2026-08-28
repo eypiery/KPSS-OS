@@ -2,12 +2,18 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { CANONICAL_TOPICS } from "@kpss/curriculum";
 import { getAuthenticatedUserToken } from "@/lib/supabase/server";
 import { progressServiceClient } from "@/lib/api-edge/progress-client";
 import type { ActionResult } from "./study-sessions";
 import { toSafeError } from "@/application/safe-error";
 
-const setTopicCompletedSchema = z.object({ topicId: z.string().uuid("Geçersiz konu kimliği.") });
+// CURRICULUM-IDENTITY-NORMALIZE-A: topic identity is the canonical @kpss/curriculum
+// topic key (globally unique across subjects), never a Core `topics.id` UUID.
+const CANONICAL_TOPIC_KEY_SET = new Set<string>(CANONICAL_TOPICS.map((t) => t.key));
+const setTopicCompletedSchema = z.object({
+  topicId: z.string().refine((v) => CANONICAL_TOPIC_KEY_SET.has(v), "Geçersiz konu."),
+});
 
 /**
  * PROGRESS-CUTOVER-A: Topic completion traffic routed through Standalone Progress API.

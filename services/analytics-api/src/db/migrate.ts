@@ -7,9 +7,14 @@
  * (columns, types, defaults, `UNIQUE(user_id, dedupe_key)`, check constraints on type/severity/status,
  * ownership + timestamp columns).
  *
- * The Core cross-schema `user_id` ownership edge to `auth.users` and `subject_id`/`topic_id` foreign
- * keys to Core taxonomy tables are intentionally NOT reproduced: identity is verified at the application
- * boundary (JWT sub UUID / service auth), and this database contains NO cross-service foreign keys.
+ * The Core cross-schema `user_id` ownership edge to `auth.users` is intentionally NOT reproduced:
+ * identity is verified at the application boundary (JWT sub UUID / service auth), and this database
+ * contains NO cross-service foreign keys.
+ *
+ * CURRICULUM-IDENTITY-NORMALIZE-A: `subject_id` / `topic_id` are canonical @kpss/curriculum string
+ * keys (`matematik`, `paragraf`), NOT Core `subjects.id` / `topics.id` UUIDs — the nightly cron's
+ * R1 / R5 / R7 rules now key off the canonical identity the Progress service returns. The columns are
+ * `TEXT`; existing UUID rows are converted in place by `backfill-curriculum-identity.ts`.
  */
 
 import { pathToFileURL } from "node:url";
@@ -25,8 +30,8 @@ export async function runAnalyticsMigrations(sql: postgres.Sql): Promise<void> {
           severity TEXT NOT NULL,
           title TEXT NOT NULL,
           body TEXT NOT NULL,
-          subject_id UUID,
-          topic_id UUID,
+          subject_id TEXT,
+          topic_id TEXT,
           status TEXT NOT NULL DEFAULT 'aktif',
           rule_key TEXT NOT NULL,
           dedupe_key TEXT NOT NULL,
@@ -41,6 +46,13 @@ export async function runAnalyticsMigrations(sql: postgres.Sql): Promise<void> {
           CONSTRAINT insights_status_check CHECK (status IN ('aktif', 'okundu', 'cozuldu', 'arsiv'))
       );
     `;
+
+    // CURRICULUM-IDENTITY-NORMALIZE-A — transition a pre-existing UUID-typed
+    // curriculum column to TEXT (canonical @kpss/curriculum key). Lossless
+    // (uuid -> text) and idempotent; the one-time backfill then rewrites the
+    // text UUID values as canonical keys.
+    await tx`ALTER TABLE insights ALTER COLUMN subject_id TYPE TEXT USING subject_id::text`;
+    await tx`ALTER TABLE insights ALTER COLUMN topic_id TYPE TEXT USING topic_id::text`;
 
     // Active insight query index: user_id + status + created_at DESC (Section 11.2 / dashboard strip)
     await tx`

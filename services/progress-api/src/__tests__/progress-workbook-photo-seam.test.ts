@@ -18,9 +18,11 @@ const USER_A = "a1a1a1a1-1111-4000-8000-0000000000a1";
 const USER_B = "b2b2b2b2-2222-4000-8000-0000000000b2";
 const TOKEN_A = "jwt-wbphoto-a";
 const TOKEN_B = "jwt-wbphoto-b";
-const SUBJECT = "33333333-3333-4000-8000-000000000001";
-const TOPIC_1 = "44444444-4444-4000-8000-000000000001";
-const TOPIC_2 = "44444444-4444-4000-8000-000000000002";
+// CURRICULUM-IDENTITY-NORMALIZE-A: curriculum identity is a canonical
+// @kpss/curriculum key, not a Core UUID.
+const SUBJECT = "matematik";
+const TOPIC_1 = "temel-kavramlar";
+const TOPIC_2 = "bolme-bolunebilme";
 
 let db: TestPostgresInstance;
 let app: ProgressAppInstance;

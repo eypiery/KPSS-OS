@@ -57,9 +57,10 @@ describe("exams schema sınırları", () => {
 });
 
 describe("wrong-answers schema sınırları", () => {
+  // CURRICULUM-IDENTITY-NORMALIZE-A: canonical @kpss/curriculum key pair.
   const base = {
-    subjectId: uuid,
-    topicId: uuid,
+    subjectId: "matematik",
+    topicId: "temel-kavramlar",
     difficulty: "orta" as const,
     mistakeReason: "dikkat_hatasi" as const,
     correctReasoning: "x",

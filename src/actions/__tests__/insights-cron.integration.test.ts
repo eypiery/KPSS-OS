@@ -1,8 +1,7 @@
 import { eq, sql } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { resolveSubjectKey } from "@kpss/curriculum";
 import { db } from "@/db/client";
-import { examSubjectResults, exams, subjects } from "@/db/schema";
+import { examSubjectResults, exams } from "@/db/schema";
 import { getIsoWeekString } from "@/domain/insight-rules";
 import { closeYesterdayIfNeeded, runFullNightlyClosing } from "@/application/cron";
 import {
@@ -74,8 +73,9 @@ beforeEach(async () => {
   [subjectAId, subjectATopics] = sorted[0];
   [subjectBId, subjectBTopics] = sorted[1];
 
-  const [{ name }] = await db.select({ name: subjects.name }).from(subjects).where(eq(subjects.id, subjectAId));
-  subjectAKey = resolveSubjectKey(name)!;
+  // CURRICULUM-IDENTITY-NORMALIZE-A: `pickTopicFixtures` already yields canonical
+  // @kpss/curriculum keys, so the Progress `subjectId` IS the canonical subject key.
+  subjectAKey = subjectAId;
 
   await h.clearPlannerUser(userId);
   await h.seedPlannerProgram(userId, [

@@ -60,6 +60,14 @@ function createPglitePostgresAdapter(pglite: PGlite): postgres.Sql {
     return { __is_json_param: true, value: val };
   };
 
+  // `postgres`-compatible `.unsafe(text, params?)` — used by migrations for
+  // dynamic DDL (e.g. a curriculum-derived CHECK constraint) that cannot be a
+  // bind parameter.
+  sqlObj.unsafe = async (query: string, params: unknown[] = []) => {
+    const result = await pglite.query(query, params);
+    return result.rows as unknown as postgres.RowList<postgres.Row[]>;
+  };
+
   sqlObj.begin = async (callback: (tx: postgres.Sql) => Promise<unknown>) => {
     await pglite.exec("BEGIN");
     try {

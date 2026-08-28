@@ -1,5 +1,6 @@
 import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
+import { CANONICAL_SUBJECT_KEYS, hasTopic } from "@kpss/curriculum";
 import type { RlsTx } from "@/db/rls-client";
 import { studySessions, subjects, tasks, topics } from "@/db/schema";
 import { resnapshotDay } from "./daily-metrics";
@@ -20,10 +21,18 @@ import { legacyResnapshotInputProvider } from "./legacy-resnapshot-inputs";
  *
  * P1-A: `actions/study-sessions.ts`'teki `"use server"` adaptöründen
  * taşındı — davranış değişmedi.
+ *
+ * CURRICULUM-IDENTITY-NORMALIZE-A: `subjectId` / `topicId` are canonical
+ * @kpss/curriculum string keys (`matematik`, `paragraf`), NOT Core `subjects.id`
+ * / `topics.id` UUIDs. The Progress service stores exactly what it is given, so
+ * the closed-set check is enforced here at the write boundary (and mirrored by
+ * `study_sessions_subject_id_curriculum_key_check` in the Progress DB).
  */
+const CANONICAL_SUBJECT_KEY_SET = new Set<string>(CANONICAL_SUBJECT_KEYS);
+
 const quickLogFields = {
-  subjectId: z.string().uuid("Geçersiz ders kimliği."),
-  topicId: z.string().uuid("Geçersiz konu kimliği."),
+  subjectId: z.string().refine((v) => CANONICAL_SUBJECT_KEY_SET.has(v), "Geçersiz ders."),
+  topicId: z.string().min(1, "Konu seçimi zorunlu."),
   taskId: z.string().uuid("Geçersiz görev kimliği.").nullable().optional(),
   questionCount: z.number("Soru sayısı sayı olmalı.").int("Soru sayısı tam sayı olmalı.").min(0, "Soru sayısı 0'dan küçük olamaz."),
   correct: z.number("Doğru sayısı sayı olmalı.").int("Doğru sayısı tam sayı olmalı.").min(0, "Doğru sayısı 0'dan küçük olamaz."),
@@ -45,7 +54,17 @@ const sumMismatchIssue = {
   path: ["questionCount"] as PropertyKey[],
 };
 
-export const quickLogSchema = z.object(quickLogFields).refine(sumMatchesQuestionCount, sumMismatchIssue);
+const topicBelongsToSubject = (data: { subjectId: string; topicId: string }) =>
+  hasTopic(data.subjectId, data.topicId);
+const topicMismatchIssue = {
+  message: "Seçilen konu bu derse ait değil.",
+  path: ["topicId"] as PropertyKey[],
+};
+
+export const quickLogSchema = z
+  .object(quickLogFields)
+  .refine(sumMatchesQuestionCount, sumMismatchIssue)
+  .refine(topicBelongsToSubject, topicMismatchIssue);
 
 export type QuickLogInput = z.infer<typeof quickLogSchema>;
 
@@ -123,7 +142,8 @@ export async function createStudySessionCore(
 
 const updateQuickLogSchema = z
   .object({ ...quickLogFields, id: z.string().uuid("Geçersiz kayıt kimliği.") })
-  .refine(sumMatchesQuestionCount, sumMismatchIssue);
+  .refine(sumMatchesQuestionCount, sumMismatchIssue)
+  .refine(topicBelongsToSubject, topicMismatchIssue);
 
 export { updateQuickLogSchema };
 

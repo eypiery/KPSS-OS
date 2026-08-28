@@ -611,6 +611,52 @@ describe("Architecture Boundaries & Anti-Corruption Layer Guards", () => {
     }
   });
 
+  it("CURRICULUM-IDENTITY-NORMALIZE-A: the Core subject-UUID runtime compatibility shim is gone with zero callers", () => {
+    const shimPath = path.join(rootDir, "src/lib/temporary-curriculum-core-id-compat.ts");
+    expect(
+      fs.existsSync(shimPath),
+      "src/lib/temporary-curriculum-core-id-compat.ts must not exist — the Progress study-session curriculum identity is canonical now",
+    ).toBe(false);
+
+    for (const filePath of getRuntimeFiles([])) {
+      const content = fs.readFileSync(filePath, "utf-8");
+      const rel = path.relative(rootDir, filePath).replace(/\\/g, "/");
+      expect(
+        /temporary-curriculum-core-id-compat|resolveCoreSubjectIds?\b/.test(content),
+        `${rel} still references the removed Core subject-UUID compatibility shim`,
+      ).toBe(false);
+    }
+  });
+
+  it("CURRICULUM-IDENTITY-NORMALIZE-A: Progress + Analytics DBs constrain curriculum identity to canonical keys", () => {
+    const progressMigrate = fs.readFileSync(
+      path.join(rootDir, "services/progress-api/src/db/migrate.ts"),
+      "utf-8",
+    );
+    // subject_id is a canonical @kpss/curriculum key, closed-set checked, never a UUID column
+    expect(progressMigrate).toMatch(/CANONICAL_SUBJECT_KEYS/);
+    expect(progressMigrate).toMatch(/_subject_id_curriculum_key_check/);
+    expect(progressMigrate).not.toMatch(/subject_id\s+UUID/i);
+    expect(progressMigrate).not.toMatch(/topic_id\s+UUID/i);
+
+    const analyticsMigrate = fs.readFileSync(
+      path.join(rootDir, "services/analytics-api/src/db/migrate.ts"),
+      "utf-8",
+    );
+    expect(analyticsMigrate).toMatch(/subject_id TEXT/);
+    expect(analyticsMigrate).toMatch(/topic_id TEXT/);
+    expect(analyticsMigrate).not.toMatch(/subject_id UUID/);
+    expect(analyticsMigrate).not.toMatch(/topic_id UUID/);
+
+    const insightsRepo = fs.readFileSync(
+      path.join(rootDir, "services/analytics-api/src/adapters/postgres-insights-repository.ts"),
+      "utf-8",
+    );
+    // no curriculum id is cast to ::uuid any more (user_id / id casts are fine)
+    expect(insightsRepo).not.toMatch(/subjectId[^\n]*\}::uuid/);
+    expect(insightsRepo).not.toMatch(/topicId[^\n]*\}::uuid/);
+  });
+
   it("PLANNER-SERVICE-CLOSE-A: Canonical study program is exactly 82 days and 399 tasks with NO 110-day assumption", async () => {
     const { CANONICAL_MASTER_PROGRAM, TOTAL_PROGRAM_DAYS, TOTAL_PROGRAM_TASKS, EXAM_DATE, PROGRAM_FIRST_DATE } =
       await import("../../packages/planner-program/src/index.js");

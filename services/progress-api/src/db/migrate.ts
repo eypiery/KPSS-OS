@@ -1,9 +1,30 @@
 /**
  * @fileoverview Idempotent migration runner for Progress Service PostgreSQL database.
  * Physical Isolation: Executes ONLY against PROGRESS_DATABASE_URL / TEST_PROGRESS_DATABASE_URL.
+ *
+ * Curriculum identity (CURRICULUM-IDENTITY-NORMALIZE-A): `study_sessions.subject_id`,
+ * `study_sessions.topic_id`, `wrong_answers.subject_id`, `wrong_answers.topic_id`,
+ * `sr_items.topic_id` and `user_topic_progress.topic_id` hold canonical
+ * @kpss/curriculum string keys (e.g. `matematik`, `paragraf`) — never
+ * environment-specific Core `subjects.id` / `topics.id` UUIDs. The `subject_id`
+ * closed-set CHECK is projected from @kpss/curriculum, never hand-listed (mirrors
+ * the Planner service's `tasks.subject_key` precedent). Historical rows written
+ * before this normalization are converted in place by the one-time
+ * `scripts/backfill-curriculum-identity.ts` tool.
  */
 
 import postgres from "postgres";
+import { CANONICAL_SUBJECT_KEYS } from "@kpss/curriculum";
+
+function canonicalSubjectKeyList(): string {
+  const keys = [...CANONICAL_SUBJECT_KEYS];
+  for (const key of keys) {
+    if (!/^[a-z][a-z0-9_-]*$/.test(key)) {
+      throw new Error(`runProgressMigrations: refusing to build CHECK from unsafe subject key "${key}"`);
+    }
+  }
+  return keys.map((key) => `'${key}'`).join(", ");
+}
 
 export async function runProgressMigrations(sql: postgres.Sql): Promise<void> {
   await sql.begin(async (tx) => {
@@ -132,6 +153,23 @@ export async function runProgressMigrations(sql: postgres.Sql): Promise<void> {
     await tx`
       CREATE INDEX IF NOT EXISTS idx_study_sessions_subject_date ON study_sessions(subject_id, date DESC);
     `;
+
+    // CURRICULUM-IDENTITY-NORMALIZE-A — `subject_id` is a canonical @kpss/curriculum
+    // subject key, not a Core UUID. Closed-set CHECK projected from the package
+    // (idempotent drop+add). Added `NOT VALID`: it enforces every new/updated row
+    // immediately but does not re-scan history, so the migration is safe to run
+    // before `backfill-curriculum-identity.ts` has converted any legacy UUID rows;
+    // the backfill runs `VALIDATE CONSTRAINT` once conversion is complete. No
+    // `topic_id` CHECK — the 104-key topic set is validated at the application
+    // boundary (`@kpss/curriculum` `hasTopic`), matching the Planner service which
+    // likewise constrains only `subject_key`.
+    for (const table of ["study_sessions", "wrong_answers"] as const) {
+      await tx.unsafe(`ALTER TABLE ${table} DROP CONSTRAINT IF EXISTS ${table}_subject_id_curriculum_key_check`);
+      await tx.unsafe(
+        `ALTER TABLE ${table} ADD CONSTRAINT ${table}_subject_id_curriculum_key_check ` +
+          `CHECK (subject_id IS NULL OR subject_id IN (${canonicalSubjectKeyList()})) NOT VALID`,
+      );
+    }
   });
 }
 
