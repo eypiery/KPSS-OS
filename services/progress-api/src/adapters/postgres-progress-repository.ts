@@ -11,7 +11,9 @@ import type {
   MasteryComponentsDto,
   ProgressAiContextDto,
   ProgressBackupDto,
+  ProgressCronInsightInputsResponse,
   ProgressCronMasteryResponse,
+  ProgressCronMasteryTopicResultDto,
   ProgressCronSrDebtResponse,
   ProgressImportRequest,
   ProgressImportResponse,
@@ -731,7 +733,7 @@ export class PostgresProgressRepository
     }
 
     const topicIds = Array.from(new Set(dirtyTopicRows.map((r) => r.topic_id)));
-    const results: Array<{ topicId: string; masteryScore: number }> = [];
+    const results: ProgressCronMasteryTopicResultDto[] = [];
 
     for (const topicId of topicIds) {
       const sessionRows = await this.sql<{ correct: number; wrong: number; question_count: number }[]>`
@@ -781,10 +783,45 @@ export class PostgresProgressRepository
           mastery_input_version = user_topic_progress.mastery_input_version + 1
       `;
 
-      results.push({ topicId, masteryScore: score });
+      results.push({ topicId, masteryScore: score, accumulatedQuestions: totalQuestions, last50AccuracyPct });
     }
 
     return { evaluatedTopicIds: topicIds, results };
+  }
+
+  /**
+   * INSIGHT-RULE-RESTORE-A — read-only aggregates for the nightly cron's R5 / R7
+   * insight rules. Mirrors the pre-cutover cron SQL exactly: behavioral grouping
+   * over `wrong_answers` in the last 14 days, all-time subject question totals
+   * over `study_sessions`.
+   */
+  async getCronInsightInputs(userId: string, today: string): Promise<ProgressCronInsightInputsResponse> {
+    const [behavioralRows, totalRows] = await Promise.all([
+      this.sql<{ subject_id: string; mistake_reason: string; c: number }[]>`
+        SELECT subject_id, mistake_reason, count(*)::int as c
+        FROM wrong_answers
+        WHERE user_id = ${userId}::uuid AND created_at >= (${today}::date - 14)::timestamptz
+        GROUP BY subject_id, mistake_reason
+      `,
+      this.sql<{ subject_id: string; total: number }[]>`
+        SELECT subject_id, coalesce(sum(question_count), 0)::int as total
+        FROM study_sessions
+        WHERE user_id = ${userId}::uuid AND subject_id IS NOT NULL
+        GROUP BY subject_id
+      `,
+    ]);
+
+    const bySubject = new Map<string, Record<string, number>>();
+    for (const row of behavioralRows) {
+      const counts = bySubject.get(row.subject_id) ?? {};
+      counts[row.mistake_reason] = Number(row.c);
+      bySubject.set(row.subject_id, counts);
+    }
+
+    return {
+      behavioralBySubject: [...bySubject.entries()].map(([subjectId, reasonCounts]) => ({ subjectId, reasonCounts })),
+      subjectQuestionTotals: totalRows.map((r) => ({ subjectId: r.subject_id, totalQuestions: Number(r.total) })),
+    };
   }
 
   async getSrDebt(userId: string, today: string): Promise<ProgressCronSrDebtResponse> {

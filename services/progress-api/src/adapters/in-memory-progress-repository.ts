@@ -10,7 +10,9 @@ import type {
   MasteryComponentsDto,
   ProgressAiContextDto,
   ProgressBackupDto,
+  ProgressCronInsightInputsResponse,
   ProgressCronMasteryResponse,
+  ProgressCronMasteryTopicResultDto,
   ProgressCronSrDebtResponse,
   ProgressImportRequest,
   ProgressImportResponse,
@@ -542,7 +544,7 @@ export class InMemoryProgressRepository
     }
 
     const topicIds = Array.from(dirtyTopicIds);
-    const results: Array<{ topicId: string; masteryScore: number }> = [];
+    const results: ProgressCronMasteryTopicResultDto[] = [];
 
     for (const topicId of topicIds) {
       const sessions = Array.from(this.studySessions.values())
@@ -579,10 +581,47 @@ export class InMemoryProgressRepository
         updatedAt: new Date().toISOString(),
       });
 
-      results.push({ topicId, masteryScore: score });
+      results.push({ topicId, masteryScore: score, accumulatedQuestions: totalQuestions, last50AccuracyPct });
     }
 
     return { evaluatedTopicIds: topicIds, results };
+  }
+
+  /** INSIGHT-RULE-RESTORE-A — see `IProgressBackupRepository.getCronInsightInputs`. */
+  async getCronInsightInputs(userId: string, today: string): Promise<ProgressCronInsightInputsResponse> {
+    const cutoff = new Date(`${today}T00:00:00.000Z`);
+    cutoff.setUTCDate(cutoff.getUTCDate() - 14);
+    const cutoffIso = cutoff.toISOString();
+
+    const bySubject = new Map<string, Record<string, number>>();
+    for (const w of this.wrongAnswers.values()) {
+      if (w.userId !== userId || w.createdAt < cutoffIso) continue;
+      const counts = bySubject.get(w.subjectId) ?? {};
+      counts[w.mistakeReason] = (counts[w.mistakeReason] ?? 0) + 1;
+      bySubject.set(w.subjectId, counts);
+    }
+
+    const totals = new Map<string, number>();
+    for (const s of this.studySessions.values()) {
+      if (s.userId !== userId || !s.subjectId) continue;
+      totals.set(s.subjectId, (totals.get(s.subjectId) ?? 0) + s.questionCount);
+    }
+
+    return {
+      behavioralBySubject: [...bySubject.entries()].map(([subjectId, reasonCounts]) => ({ subjectId, reasonCounts })),
+      subjectQuestionTotals: [...totals.entries()].map(([subjectId, totalQuestions]) => ({ subjectId, totalQuestions })),
+    };
+  }
+
+  /** Test-only — drop every row for one user (harness `afterEach` isolation). */
+  resetUserForTests(userId: string): void {
+    for (const [k, v] of this.topicProgress) if (v.userId === userId) this.topicProgress.delete(k);
+    for (const [k, v] of this.wrongAnswers) if (v.userId === userId) this.wrongAnswers.delete(k);
+    for (const [k, v] of this.srItems) if (v.userId === userId) this.srItems.delete(k);
+    for (const [k, v] of this.studySessions) if (v.userId === userId) this.studySessions.delete(k);
+    for (let i = this.srReviews.length - 1; i >= 0; i--) {
+      if (this.srReviews[i].userId === userId) this.srReviews.splice(i, 1);
+    }
   }
 
   async getSrDebt(userId: string, today: string): Promise<ProgressCronSrDebtResponse> {

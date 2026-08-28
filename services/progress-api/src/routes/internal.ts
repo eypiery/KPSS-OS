@@ -10,6 +10,7 @@ import {
   createBadRequestError,
   type BatchTaskQuestionCountResponse,
   type ProgressAiContextDto,
+  type ProgressCronInsightInputsResponse,
   type ProgressCronMasteryResponse,
   type ProgressCronSrDebtResponse,
   type ProgressPriorityCandidatesResponse,
@@ -125,6 +126,17 @@ export function registerInternalProgressRoutes(
         ? ctx.query.today
         : new Date().toISOString().slice(0, 10);
       return repositories.sr.getSrDebt(userId, today);
+    },
+  );
+
+  server.get(
+    "/v1/internal/progress/cron/insight-inputs",
+    async (ctx: RequestContext): Promise<ProgressCronInsightInputsResponse> => {
+      const userId = resolveActor(ctx, ctx.query?.userId);
+      const today = ctx.query?.today && DATE_RE.test(ctx.query.today)
+        ? ctx.query.today
+        : new Date().toISOString().slice(0, 10);
+      return repositories.system.getCronInsightInputs(userId, today);
     },
   );
 
