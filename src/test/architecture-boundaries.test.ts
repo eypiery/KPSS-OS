@@ -2,6 +2,300 @@ import { describe, it, expect } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
 
+// ============================================================================
+// MACHINE-READABLE ARCHITECTURE INVENTORY
+// ============================================================================
+//
+// Central declarative structure. All architecture tests derive from this.
+// When a domain is fully extracted, remove it from closedDomainTables.
+// When daily_metrics is removed, delete its entry from allowedResidualTables.
+// ============================================================================
+
+/** Drizzle export name → SQL table name mapping for closed domains. */
+interface ClosedTable {
+  /** The Drizzle export variable name (e.g. `programDays`) */
+  drizzle: string;
+  /** The SQL table name (e.g. `program_days`) */
+  sql: string;
+}
+
+/** Closed domain definition. */
+interface ClosedDomain {
+  /** Human-readable domain label */
+  label: string;
+  /** Tables that MUST NOT be accessed from active Core runtime */
+  tables: ClosedTable[];
+  /** The service API directory (relative to project root, e.g. `services/planner-api/src`) */
+  serviceDir?: string;
+  /** The service-specific DATABASE_URL env var prefix (e.g. `PLANNER`) */
+  serviceDbPrefix?: string;
+  /** The service client module path (e.g. `src/lib/api-edge/planner-client.ts`) */
+  clientPath?: string;
+  /** Env vars that carry the service secret — must never be NEXT_PUBLIC or in client components */
+  serviceSecretEnvVars?: string[];
+  /** Service client port (for URL leak detection in client components) */
+  servicePort?: string;
+}
+
+// ---------------------------------------------------------------------------
+// CLOSED DOMAINS — tables fully extracted to standalone services
+// ---------------------------------------------------------------------------
+const closedDomains: Record<string, ClosedDomain> = {
+  planner: {
+    label: "Planner",
+    tables: [
+      { drizzle: "programDays", sql: "program_days" },
+      { drizzle: "tasks", sql: "tasks" },
+    ],
+    serviceDir: "services/planner-api/src",
+    serviceDbPrefix: "PLANNER",
+    clientPath: "src/lib/api-edge/planner-client.ts",
+    serviceSecretEnvVars: ["PLANNER_SERVICE_SECRET"],
+    servicePort: "3009",
+  },
+  settings: {
+    label: "Settings",
+    tables: [{ drizzle: "settings", sql: "settings" }],
+    serviceDir: "services/settings-api/src",
+    serviceDbPrefix: "SETTINGS",
+    clientPath: "src/lib/api-edge/settings-client.ts",
+    serviceSecretEnvVars: ["SETTINGS_SERVICE_SECRET"],
+    servicePort: "3008",
+  },
+  progress: {
+    label: "Progress",
+    tables: [
+      { drizzle: "studySessions", sql: "study_sessions" },
+      { drizzle: "wrongAnswers", sql: "wrong_answers" },
+      { drizzle: "srItems", sql: "sr_items" },
+      { drizzle: "srReviews", sql: "sr_reviews" },
+      { drizzle: "userTopicProgress", sql: "user_topic_progress" },
+    ],
+    serviceDir: "services/progress-api/src",
+    serviceDbPrefix: "PROGRESS",
+    clientPath: "src/lib/api-edge/progress-client.ts",
+    serviceSecretEnvVars: ["PROGRESS_SERVICE_SECRET"],
+    servicePort: "3005",
+  },
+  exams: {
+    label: "Exams",
+    tables: [
+      { drizzle: "exams", sql: "exams" },
+      { drizzle: "examSubjectResults", sql: "exam_subject_results" },
+      { drizzle: "examTopicResults", sql: "exam_topic_results" },
+    ],
+    serviceDir: "services/exams-api/src",
+    serviceDbPrefix: "EXAMS",
+    clientPath: "src/lib/api-edge/exams-client.ts",
+    serviceSecretEnvVars: [],
+    servicePort: "3007",
+  },
+  insights: {
+    label: "Insights",
+    tables: [{ drizzle: "insights", sql: "insights" }],
+    serviceDir: "services/analytics-api/src",
+    serviceDbPrefix: "ANALYTICS",
+    clientPath: "src/lib/api-edge/analytics-client.ts",
+    serviceSecretEnvVars: ["ANALYTICS_SERVICE_SECRET"],
+    servicePort: "3006",
+  },
+  social: {
+    label: "Social",
+    tables: [
+      { drizzle: "socialProfiles", sql: "social_profiles" },
+      { drizzle: "socialFollows", sql: "social_follows" },
+      { drizzle: "socialBlocks", sql: "social_blocks" },
+      { drizzle: "socialPosts", sql: "social_posts" },
+      { drizzle: "socialPostLikes", sql: "social_post_likes" },
+      { drizzle: "socialPostBookmarks", sql: "social_post_bookmarks" },
+      { drizzle: "socialPostComments", sql: "social_post_comments" },
+      { drizzle: "socialNotifications", sql: "social_notifications" },
+      { drizzle: "socialReports", sql: "social_reports" },
+      { drizzle: "socialMentions", sql: "social_mentions" },
+    ],
+    serviceDir: "services/social-api/src",
+    serviceDbPrefix: "SOCIAL",
+    clientPath: "src/lib/api-edge/social-client.ts",
+    serviceSecretEnvVars: [],
+    servicePort: "3003",
+  },
+  ai: {
+    label: "AI persistence",
+    tables: [
+      { drizzle: "aiCoachThreads", sql: "ai_coach_threads" },
+      { drizzle: "aiCoachMessages", sql: "ai_coach_messages" },
+      { drizzle: "aiCoachUsage", sql: "ai_coach_usage" },
+      { drizzle: "aiCoachRateLimits", sql: "ai_coach_rate_limits" },
+    ],
+    serviceDir: "services/ai-api/src",
+    serviceDbPrefix: "AI",
+    clientPath: "src/lib/api-edge/ai-client.ts",
+    serviceSecretEnvVars: [],
+    servicePort: "3002",
+  },
+};
+
+// ---------------------------------------------------------------------------
+// ALLOWED RESIDUAL CORE TABLES — these legitimately still live in Core
+// ---------------------------------------------------------------------------
+const allowedResidualTables: Record<string, { removable?: boolean; note: string }> = {
+  // REMOVABLE after daily_metrics extraction lands
+  daily_metrics: { removable: true, note: "Being removed in another workstream" },
+  // Permanent Core residents
+  workbook_cards: { removable: false, note: "Workbook flashcards — Core domain" },
+  domain_outbox: { removable: false, note: "Transactional outbox — Core infrastructure" },
+  profiles: { removable: false, note: "Identity/auth profiles — Core domain" },
+  subjects: { removable: false, note: "Curriculum taxonomy — Core domain" },
+  topics: { removable: false, note: "Curriculum taxonomy — Core domain" },
+};
+
+// ---------------------------------------------------------------------------
+// ALLOWED LEGACY FILES — Core files that still legitimately reference closed
+// domain tables (schema definitions, proven-unreachable legacy code, etc.)
+// ---------------------------------------------------------------------------
+interface AllowedLegacyFile {
+  /** File path relative to project root (uses `/` separators, prefix-match) */
+  path: string;
+  /** Which domains' tables this file is allowed to reference */
+  domains: string[];
+  /** Why this is allowed */
+  reason: string;
+}
+
+const allowedLegacyFiles: AllowedLegacyFile[] = [
+  // Schema definitions — they declare the tables, not query them at runtime
+  { path: "src/db/", domains: ["planner", "settings", "progress", "exams", "insights", "social", "ai"], reason: "Schema definitions and DB infrastructure" },
+  // Legacy application modules — proven unreachable from active runtime entry points
+  { path: "src/application/program.ts", domains: ["planner"], reason: "Legacy @deprecated planner code — unreachable from runtime" },
+  { path: "src/application/tasks.ts", domains: ["planner"], reason: "Legacy @deprecated planner code — unreachable from runtime" },
+  { path: "src/application/task-schemas.ts", domains: ["planner"], reason: "Legacy @deprecated planner code — unreachable from runtime" },
+  { path: "src/application/program-provisioning.ts", domains: ["planner", "settings"], reason: "Legacy @deprecated provisioning — unreachable from runtime" },
+  { path: "src/application/study-sessions.ts", domains: ["progress", "planner"], reason: "Legacy progress code — being cut over (references tasks for study session link)" },
+  { path: "src/application/exams.ts", domains: ["exams", "planner"], reason: "Legacy @deprecated exams + planner code — unreachable from runtime" },
+  { path: "src/application/legacy-resnapshot-inputs.ts", domains: ["planner", "progress"], reason: "Legacy rollback code — unreachable from runtime" },
+  // Progress domain residual — these files still touch Core progress tables during cutover
+  { path: "src/application/topics.ts", domains: ["progress"], reason: "Progress cutover residual" },
+  { path: "src/application/sr.ts", domains: ["progress"], reason: "Progress cutover residual" },
+  { path: "src/application/wrong-answers.ts", domains: ["progress"], reason: "Progress cutover residual" },
+  { path: "src/application/wrong-answer-photo.ts", domains: ["progress"], reason: "Progress cutover residual" },
+  { path: "src/application/workbook.ts", domains: ["progress"], reason: "Workbook references progress tables" },
+  // Social domain — application layer still uses Core RLS for social operations
+  { path: "src/application/social/", domains: ["social"], reason: "Social operations still run through Core RLS during cutover" },
+  // AI coach — application layer still uses Core DB for AI persistence
+  { path: "src/application/ai/", domains: ["ai"], reason: "AI persistence still runs through Core DB — stateless AI API" },
+  // Exams domain — data-export/import still do direct Core exams I/O during cutover
+  // DO NOT MODIFY: owned by Claude/Codex concurrently
+  { path: "src/application/cron.ts", domains: ["exams"], reason: "Nightly cron touches exams table during cutover — owned concurrently by another workstream" },
+  { path: "src/application/data-export.ts", domains: ["exams"], reason: "Exams backup still goes through Core during cutover — owned by another workstream" },
+  { path: "src/application/data-import.ts", domains: ["exams"], reason: "Exams restore still goes through Core during cutover — owned by another workstream" },
+  // Dashboard and report pages read exam trend data via Core RLS
+  { path: "src/app/(app)/dashboard-data.ts", domains: ["exams"], reason: "Dashboard exam trend query — reads exams/exam_subject_results via RLS" },
+  { path: "src/app/(app)/analiz/rapor/", domains: ["exams"], reason: "Report pages query exams via Core RLS" },
+  // AI context builder reads exams for coaching context
+  { path: "src/application/ai/context.ts", domains: ["exams"], reason: "AI context reads exam results for coaching — read-only" },
+  // Social posts.ts references progress + exams for provenance snapshots
+  { path: "src/application/social/posts.ts", domains: ["exams", "progress"], reason: "Social posts include verified provenance snapshots from exams/progress" },
+  // Daily metrics compat
+  { path: "src/lib/temporary-daily-metrics-compat.ts", domains: ["progress"], reason: "Compat shim during daily_metrics extraction" },
+  { path: "src/lib/import-resnapshot-inputs.ts", domains: ["progress"], reason: "Import compat shim" },
+  // temporary-curriculum-core-id-compat.ts reads subjects table — allowed as Core resident
+  // (subjects table is in allowedResidualTables, not a closed domain)
+];
+
+// ---------------------------------------------------------------------------
+// SERVICES that MUST NOT have Core DATABASE_URL fallback
+// ---------------------------------------------------------------------------
+const serviceDirs: Record<string, string> = {
+  analytics: "services/analytics-api/src",
+  progress: "services/progress-api/src",
+  planner: "services/planner-api/src",
+  settings: "services/settings-api/src",
+  exams: "services/exams-api/src",
+  social: "services/social-api/src",
+  ai: "services/ai-api/src",
+};
+
+// ---------------------------------------------------------------------------
+// ALL service-specific DATABASE_URL env vars (for cross-service import guards)
+// ---------------------------------------------------------------------------
+const allServiceDbUrls = [
+  "DATABASE_URL",
+  "TEST_DATABASE_URL",
+  "GAME_DATABASE_URL",
+  "SOCIAL_DATABASE_URL",
+  "PROGRESS_DATABASE_URL",
+  "PLANNER_DATABASE_URL",
+  "SETTINGS_DATABASE_URL",
+  "EXAMS_DATABASE_URL",
+  "ANALYTICS_DATABASE_URL",
+  "AI_DATABASE_URL",
+];
+
+// ---------------------------------------------------------------------------
+// SERVER-ONLY SERVICE CLIENTS — must not leak to browser
+// ---------------------------------------------------------------------------
+const serviceClients: Record<string, {
+  path: string;
+  envVars: string[];
+  secretEnvVars: string[];
+  port: string;
+  urlPatterns: RegExp[];
+}> = {
+  analytics: {
+    path: "src/lib/api-edge/analytics-client.ts",
+    envVars: ["ANALYTICS_API_BASE_URL"],
+    secretEnvVars: ["ANALYTICS_SERVICE_SECRET"],
+    port: "3006",
+    urlPatterns: [/ANALYTICS_SERVICE_SECRET/, /ANALYTICS_API_BASE_URL/, /analytics-api:/, /\b:3006\b/],
+  },
+  progress: {
+    path: "src/lib/api-edge/progress-client.ts",
+    envVars: ["PROGRESS_API_BASE_URL"],
+    secretEnvVars: ["PROGRESS_SERVICE_SECRET"],
+    port: "3005",
+    urlPatterns: [/PROGRESS_SERVICE_SECRET/, /PROGRESS_API_BASE_URL/, /progress-api:/, /\b:3005\b/],
+  },
+  planner: {
+    path: "src/lib/api-edge/planner-client.ts",
+    envVars: ["PLANNER_API_BASE_URL"],
+    secretEnvVars: ["PLANNER_SERVICE_SECRET"],
+    port: "3009",
+    urlPatterns: [/PLANNER_SERVICE_SECRET/, /PLANNER_API_BASE_URL/, /planner-api:/, /\b:3009\b/],
+  },
+  settings: {
+    path: "src/lib/api-edge/settings-client.ts",
+    envVars: ["SETTINGS_API_BASE_URL"],
+    secretEnvVars: ["SETTINGS_SERVICE_SECRET"],
+    port: "3008",
+    urlPatterns: [/SETTINGS_SERVICE_SECRET/, /SETTINGS_API_BASE_URL/, /settings-api:/, /\b:3008\b/],
+  },
+  exams: {
+    path: "src/lib/api-edge/exams-client.ts",
+    envVars: ["EXAMS_API_BASE_URL"],
+    secretEnvVars: [],
+    port: "3007",
+    urlPatterns: [/EXAMS_API_BASE_URL/, /exams-api:/, /\b:3007\b/],
+  },
+  social: {
+    path: "src/lib/api-edge/social-client.ts",
+    envVars: ["SOCIAL_API_BASE_URL"],
+    secretEnvVars: [],
+    port: "3003",
+    urlPatterns: [/SOCIAL_API_BASE_URL/, /social-api:/, /\b:3003\b/],
+  },
+  ai: {
+    path: "src/lib/api-edge/ai-client.ts",
+    envVars: ["AI_API_BASE_URL"],
+    secretEnvVars: [],
+    port: "3002",
+    urlPatterns: [/AI_API_BASE_URL/, /ai-api:/, /\b:3002\b/],
+  },
+};
+
+// ============================================================================
+// UTILITY FUNCTIONS
+// ============================================================================
+
 function getAllTsFiles(dirPath: string, arrayOfFiles: string[] = []): string[] {
   if (!fs.existsSync(dirPath)) return arrayOfFiles;
 
@@ -21,8 +315,371 @@ function getAllTsFiles(dirPath: string, arrayOfFiles: string[] = []): string[] {
   return arrayOfFiles;
 }
 
+const rootDir = path.resolve(__dirname, "../..");
+
+/**
+ * Collects active runtime files from src/app, src/actions, src/application, src/lib.
+ * Excludes test files and files matching the provided allowlist paths.
+ */
+function getRuntimeFiles(allowlist: string[]): string[] {
+  const roots = [
+    path.join(rootDir, "src/actions"),
+    path.join(rootDir, "src/app"),
+    path.join(rootDir, "src/application"),
+    path.join(rootDir, "src/lib"),
+  ];
+  return roots
+    .flatMap((r) => getAllTsFiles(r))
+    .filter((f) => f.endsWith(".ts") || f.endsWith(".tsx"))
+    .filter((f) => !/[/\\]__tests__[/\\]/.test(f) && !/\.test\.tsx?$/.test(f))
+    .filter((f) => {
+      const rel = path.relative(rootDir, f).replace(/\\/g, "/");
+      return !allowlist.some((allow) => rel.startsWith(allow) || rel === allow);
+    });
+}
+
+/**
+ * Get the allowlist paths for a specific domain.
+ */
+function getAllowlistForDomain(domainKey: string): string[] {
+  return allowedLegacyFiles
+    .filter((entry) => entry.domains.includes(domainKey))
+    .map((entry) => entry.path);
+}
+
+/**
+ * Collect all "use client" files under src/.
+ */
+function getClientComponentFiles(): string[] {
+  return getAllTsFiles(path.join(rootDir, "src")).filter((f) => {
+    const c = fs.readFileSync(f, "utf-8");
+    return /^["']use client["']/m.test(c);
+  });
+}
+
+// Memoize client component files since we scan them multiple times
+let _clientComponentFiles: string[] | null = null;
+function clientComponentFiles(): string[] {
+  if (!_clientComponentFiles) {
+    _clientComponentFiles = getClientComponentFiles();
+  }
+  return _clientComponentFiles;
+}
+
+// ============================================================================
+// TESTS
+// ============================================================================
+
 describe("Architecture Boundaries & Anti-Corruption Layer Guards", () => {
-  const rootDir = path.resolve(__dirname, "../..");
+
+  // ==========================================================================
+  // SECTION 1: CLOSED DOMAIN TABLE SEALING (Active Runtime)
+  //
+  // For each closed domain, verify that active runtime code in
+  // src/app, src/actions, src/application, src/lib does NOT:
+  //   1. Import the Drizzle schema symbol for any closed table
+  //   2. Use .from(table), .insert(table), .update(table), .delete(table)
+  //   3. Issue raw SQL: FROM table, INSERT INTO table, UPDATE table,
+  //      DELETE FROM table
+  // ==========================================================================
+
+  for (const [domainKey, domain] of Object.entries(closedDomains)) {
+    const allowlist = getAllowlistForDomain(domainKey);
+
+    describe(`${domain.label} domain boundary seal`, () => {
+      it(`${domain.label}: active runtime does NOT import Core Drizzle schema symbols`, () => {
+        const files = getRuntimeFiles(allowlist);
+        expect(files.length).toBeGreaterThan(0);
+
+        for (const filePath of files) {
+          const content = fs.readFileSync(filePath, "utf-8");
+          // Only check files that import from db/schema
+          if (!/\/db\/schema/.test(content)) continue;
+
+          for (const table of domain.tables) {
+            const pattern = new RegExp(
+              `import\\s*(?:type\\s*)?\\{[^}]*\\b${table.drizzle}\\b[^}]*\\}\\s*from\\s+["'][^"']*\\/db\\/schema`
+            );
+            expect(
+              content.match(pattern),
+              `${path.relative(rootDir, filePath)} imports Core ${table.drizzle} schema (${domain.label} boundary violation)`
+            ).toBeNull();
+          }
+        }
+      });
+
+      it(`${domain.label}: active runtime issues ZERO Drizzle ORM operations against closed tables`, () => {
+        const files = getRuntimeFiles(allowlist);
+
+        for (const filePath of files) {
+          const content = fs.readFileSync(filePath, "utf-8");
+
+          for (const table of domain.tables) {
+            // .from(tableName), .insert(tableName), .update(tableName), .delete(tableName)
+            const drizzleOps = [
+              new RegExp(`\\.from\\(\\s*${table.drizzle}\\s*[),]`),
+              new RegExp(`\\.insert\\(\\s*${table.drizzle}\\s*[),]`),
+              new RegExp(`\\.update\\(\\s*${table.drizzle}\\s*[),]`),
+              new RegExp(`\\.delete\\(\\s*${table.drizzle}\\s*[),]`),
+            ];
+            for (const pattern of drizzleOps) {
+              expect(
+                content.match(pattern),
+                `${path.relative(rootDir, filePath)} runs Drizzle operation against ${table.drizzle} (${domain.label} boundary violation, pattern: ${pattern})`
+              ).toBeNull();
+            }
+          }
+        }
+      });
+
+      it(`${domain.label}: active runtime issues ZERO raw SQL against closed tables`, () => {
+        const files = getRuntimeFiles(allowlist);
+
+        for (const filePath of files) {
+          const content = fs.readFileSync(filePath, "utf-8");
+
+          for (const table of domain.tables) {
+            const sqlOps = [
+              new RegExp(`\\bFROM\\s+${table.sql}\\b`, "i"),
+              new RegExp(`\\bJOIN\\s+${table.sql}\\b`, "i"),
+              new RegExp(`\\bINSERT\\s+INTO\\s+${table.sql}\\b`, "i"),
+              new RegExp(`\\bUPDATE\\s+${table.sql}\\s+SET\\b`, "i"),
+              new RegExp(`\\bDELETE\\s+FROM\\s+${table.sql}\\b`, "i"),
+              new RegExp(`\\bINTO\\s+${table.sql}\\b`, "i"),
+            ];
+            for (const pattern of sqlOps) {
+              expect(
+                content.match(pattern),
+                `${path.relative(rootDir, filePath)} issues raw SQL against ${table.sql} (${domain.label} boundary violation, pattern: ${pattern})`
+              ).toBeNull();
+            }
+          }
+        }
+      });
+    });
+  }
+
+  // ==========================================================================
+  // SECTION 2: SERVICE → CORE DB FALLBACK GUARDS
+  //
+  // Each extracted service MUST NOT reference Core DATABASE_URL or sibling
+  // service DATABASE_URLs. Each service may only use its own *_DATABASE_URL.
+  // ==========================================================================
+
+  describe("Service → Core DB fallback guards", () => {
+    for (const [serviceName, serviceDir] of Object.entries(serviceDirs)) {
+      const fullDir = path.join(rootDir, serviceDir);
+      if (!fs.existsSync(fullDir)) continue;
+
+      const domain = Object.values(closedDomains).find((d) => d.serviceDir === serviceDir);
+      const ownPrefix = domain?.serviceDbPrefix;
+
+      it(`${serviceName} service MUST NOT reference Core DATABASE_URL or sibling service DB URLs`, () => {
+        const files = getAllTsFiles(fullDir).filter(
+          (f) => !/__tests__[/\\]/.test(f) && !/\.test\.tsx?$/.test(f)
+        );
+
+        // Build the pattern excluding the service's own DB URL
+        const forbiddenUrls = allServiceDbUrls.filter((url) => {
+          if (!ownPrefix) return true;
+          // Allow ANALYTICS_DATABASE_URL for analytics, PLANNER_DATABASE_URL for planner, etc.
+          return !url.startsWith(ownPrefix) && !url.startsWith(`TEST_${ownPrefix}`);
+        });
+
+        if (forbiddenUrls.length === 0) return;
+
+        const pattern = new RegExp(
+          `process\\.env\\.(${forbiddenUrls.join("|")})(?!_\\w)`,
+        );
+
+        for (const filePath of files) {
+          const content = fs.readFileSync(filePath, "utf-8");
+          expect(
+            content.match(pattern),
+            `${serviceName} service file ${path.relative(rootDir, filePath)} references forbidden database URL (${pattern})`
+          ).toBeNull();
+        }
+      });
+
+      it(`${serviceName} service MUST NOT import Core DB clients or Drizzle schemas`, () => {
+        const files = getAllTsFiles(fullDir).filter(
+          (f) => !/__tests__[/\\]/.test(f) && !/\.test\.tsx?$/.test(f)
+        );
+
+        const illegalPatterns = [
+          /from\s+["']@\/db/,
+          /from\s+["']\.\.\/\.\.\/\.\.\/src\/db\//,
+          /from\s+["']\.\.\/\.\.\/\.\.\/\.\.\/src\/db\//,
+          /from\s+["']@\/actions\//,
+          /from\s+["']\.\.\/\.\.\/\.\.\/src\/actions\//,
+          /from\s+["']\.\.\/\.\.\/\.\.\/\.\.\/src\/actions\//,
+        ];
+
+        for (const filePath of files) {
+          const content = fs.readFileSync(filePath, "utf-8");
+          for (const pattern of illegalPatterns) {
+            expect(
+              content.match(pattern),
+              `${serviceName} service file ${path.relative(rootDir, filePath)} imports Core DB/actions (${pattern})`
+            ).toBeNull();
+          }
+        }
+      });
+    }
+  });
+
+  // ==========================================================================
+  // SECTION 3: SIBLING DB ISOLATION
+  //
+  // Service DBs cannot import sibling DB repositories.
+  // ==========================================================================
+
+  describe("Sibling DB isolation", () => {
+    const siblingServicePackages = [
+      "@kpss/game-api",
+      "@kpss/ai-api",
+      "@kpss/social-api",
+      "@kpss/progress-api",
+      "@kpss/analytics-api",
+      "@kpss/exams-api",
+      "@kpss/planner-api",
+      "@kpss/settings-api",
+      "@kpss/content-api",
+    ];
+
+    for (const [serviceName, serviceDir] of Object.entries(serviceDirs)) {
+      const fullDir = path.join(rootDir, serviceDir);
+      if (!fs.existsSync(fullDir)) continue;
+
+      it(`${serviceName} service MUST NOT import sibling service packages`, () => {
+        const files = getAllTsFiles(fullDir).filter(
+          (f) => !/__tests__[/\\]/.test(f) && !/\.test\.tsx?$/.test(f)
+        );
+
+        // Allow the service to import its own package
+        const ownPackageName = `@kpss/${serviceName}-api`;
+
+        for (const filePath of files) {
+          const content = fs.readFileSync(filePath, "utf-8");
+          for (const pkg of siblingServicePackages) {
+            if (pkg === ownPackageName) continue;
+            const pattern = new RegExp(`from\\s+["']${pkg.replace("/", "\\/")}`);
+            expect(
+              content.match(pattern),
+              `${serviceName} service file ${path.relative(rootDir, filePath)} imports sibling service ${pkg}`
+            ).toBeNull();
+          }
+        }
+      });
+    }
+  });
+
+  // ==========================================================================
+  // SECTION 4: CLIENT SECURITY — SERVICE CLIENTS
+  //
+  // Server-only clients must not be importable from client components.
+  // Physical service URLs, ports, and secrets must not appear in client code.
+  // No NEXT_PUBLIC service secret or service URL.
+  // ==========================================================================
+
+  describe("Client security — service client boundary", () => {
+    for (const [clientName, client] of Object.entries(serviceClients)) {
+      it(`${clientName}-client: no physical service URL/port/secret in client components`, () => {
+        for (const filePath of clientComponentFiles()) {
+          const content = fs.readFileSync(filePath, "utf-8");
+
+          // Check URL/port/secret patterns
+          for (const pattern of client.urlPatterns) {
+            expect(
+              content.match(pattern),
+              `client component ${path.relative(rootDir, filePath)} references ${clientName} service detail (${pattern})`
+            ).toBeNull();
+          }
+
+          // Check direct import of the server-only client
+          const importPattern = new RegExp(
+            `from\\s+["']@\\/lib\\/api-edge\\/${clientName}-client["']`
+          );
+          expect(
+            content.match(importPattern),
+            `client component ${path.relative(rootDir, filePath)} imports the server-only ${clientName}-client`
+          ).toBeNull();
+        }
+      });
+    }
+
+    it("No NEXT_PUBLIC service secret or service URL env var exists anywhere", () => {
+      const srcFiles = getAllTsFiles(path.join(rootDir, "src")).filter(
+        (f) => !/[/\\]__tests__[/\\]/.test(f) && !/\.test\.tsx?$/.test(f)
+      );
+      const envFiles = [".env.example", ".env.test.local"].map((f) => path.join(rootDir, f)).filter((f) => fs.existsSync(f));
+
+      const allFiles = [...srcFiles, ...envFiles];
+
+      // Service-specific env vars that must NEVER be NEXT_PUBLIC
+      const forbiddenNextPublicPatterns = [
+        /NEXT_PUBLIC_.*SERVICE_SECRET/,
+        /NEXT_PUBLIC_.*_API_BASE_URL/,
+        /NEXT_PUBLIC_PLANNER/,
+        /NEXT_PUBLIC_PROGRESS/,
+        /NEXT_PUBLIC_SETTINGS/,
+        /NEXT_PUBLIC_EXAMS/,
+        /NEXT_PUBLIC_SOCIAL(?!_)/,
+        /NEXT_PUBLIC_ANALYTICS/,
+        /NEXT_PUBLIC_AI(?!_)/,
+        /NEXT_PUBLIC_GAME/,
+        /NEXT_PUBLIC_CONTENT/,
+      ];
+
+      for (const filePath of allFiles) {
+        let content: string;
+        try {
+          content = fs.readFileSync(filePath, "utf-8");
+        } catch {
+          continue;
+        }
+        for (const pattern of forbiddenNextPublicPatterns) {
+          expect(
+            content.match(pattern),
+            `${path.relative(rootDir, filePath)} contains forbidden NEXT_PUBLIC service env var (${pattern})`
+          ).toBeNull();
+        }
+      }
+    });
+  });
+
+  // ==========================================================================
+  // SECTION 5: RESIDUAL CORE ALLOWLIST SANITY
+  //
+  // daily_metrics is documented as removable.
+  // Verify the structure is easy to update.
+  // ==========================================================================
+
+  describe("Residual Core allowlist integrity", () => {
+    it("daily_metrics is marked as removable", () => {
+      expect(allowedResidualTables["daily_metrics"]).toBeDefined();
+      expect(allowedResidualTables["daily_metrics"].removable).toBe(true);
+    });
+
+    it("all closed domain tables are NOT in the residual allowlist", () => {
+      const allClosedSqlTables = Object.values(closedDomains).flatMap((d) =>
+        d.tables.map((t) => t.sql)
+      );
+      for (const table of allClosedSqlTables) {
+        expect(
+          allowedResidualTables[table],
+          `Closed domain table '${table}' should NOT be in allowedResidualTables — it belongs to a sealed domain`
+        ).toBeUndefined();
+      }
+    });
+  });
+
+  // ==========================================================================
+  // SECTION 6: ORIGINAL EXISTING TESTS (preserved from prior art)
+  //
+  // These test specific service boundaries, migrations, wiring, curriculum
+  // identity, and cutover completion. They are preserved as-is.
+  // ==========================================================================
 
   it("Game API service MUST NOT import Core DB clients, Drizzle schemas, or Server Actions", () => {
     const gameApiSrc = path.join(rootDir, "services/game-api/src");
@@ -296,7 +953,7 @@ describe("Architecture Boundaries & Anti-Corruption Layer Guards", () => {
         const matches = content.match(pattern);
         expect(
           matches,
-          `Progress API file ${path.relative(rootDir, filePath)} contains illegal import matching ${pattern}`
+          `File ${path.relative(rootDir, filePath)} contains illegal import matching ${pattern}`
         ).toBeNull();
       }
     }
@@ -938,7 +1595,7 @@ describe("Architecture Boundaries & Anti-Corruption Layer Guards", () => {
     const { projectCurriculum, renderCurriculumDataFile } = await import(
       "../../scripts/generate-curriculum.js"
     );
-    expect(renderCurriculumDataFile(projectCurriculum())).toBe(content);
+    expect(renderCurriculumDataFile(projectCurriculum()).replace(/\r\n/g, "\n")).toBe(content.replace(/\r\n/g, "\n"));
 
     const { CANONICAL_SUBJECTS, CANONICAL_TOPICS } = await import("@kpss/curriculum");
     expect(CANONICAL_SUBJECTS.length).toBe(6);
@@ -998,7 +1655,7 @@ describe("Architecture Boundaries & Anti-Corruption Layer Guards", () => {
     expect(EXAM_DATE).toBe("2026-10-04");
 
     const totalCalculatedTasks = CANONICAL_MASTER_PROGRAM.days.reduce(
-      (acc, d) => acc + d.tasks.length,
+      (acc: number, d: { tasks: unknown[] }) => acc + d.tasks.length,
       0
     );
     expect(totalCalculatedTasks).toBe(399);
@@ -1036,7 +1693,7 @@ describe("Architecture Boundaries & Anti-Corruption Layer Guards", () => {
     return roots
       .flatMap((r) => getAllTsFiles(r))
       .filter((f) => f.endsWith(".ts") || f.endsWith(".tsx"))
-      .filter((f) => !/[\\/]__tests__[\\/]/.test(f) && !/\.test\.tsx?$/.test(f))
+      .filter((f) => !/[/\\]__tests__[/\\]/.test(f) && !/\.test\.tsx?$/.test(f))
       .filter((f) => {
         const rel = path.relative(rootDir, f).replace(/\\/g, "/");
         return !CORE_PLANNER_ALLOWLIST.some((allow) => rel.startsWith(allow) || rel === allow);
@@ -1084,11 +1741,7 @@ describe("Architecture Boundaries & Anti-Corruption Layer Guards", () => {
   });
 
   it("PLANNER-CUTOVER-A: PlannerServiceClient is the transport; no physical Planner URL in client/browser code", () => {
-    const clientFiles = getAllTsFiles(path.join(rootDir, "src")).filter((f) => {
-      const c = fs.readFileSync(f, "utf-8");
-      return /^"use client"|^'use client'/m.test(c);
-    });
-    for (const filePath of clientFiles) {
+    for (const filePath of clientComponentFiles()) {
       const content = fs.readFileSync(filePath, "utf-8");
       expect(
         content.match(/PLANNER_API_BASE_URL|NEXT_PUBLIC_PLANNER|:3009|planner-api:/),
@@ -1198,7 +1851,7 @@ describe("Architecture Boundaries & Anti-Corruption Layer Guards", () => {
     return roots
       .flatMap((r) => getAllTsFiles(r))
       .filter((f) => f.endsWith(".ts") || f.endsWith(".tsx"))
-      .filter((f) => !/[\\/]__tests__[\\/]/.test(f) && !/\.test\.tsx?$/.test(f))
+      .filter((f) => !/[/\\]__tests__[/\\]/.test(f) && !/\.test\.tsx?$/.test(f))
       .filter((f) => {
         const rel = path.relative(rootDir, f).replace(/\\/g, "/");
         return !CORE_SETTINGS_ALLOWLIST.some((allow) => rel.startsWith(allow) || rel === allow);
@@ -1242,11 +1895,7 @@ describe("Architecture Boundaries & Anti-Corruption Layer Guards", () => {
   });
 
   it("SETTINGS-CUTOVER-A: SettingsServiceClient is the transport; no physical Settings URL in client/browser code", () => {
-    const clientFiles = getAllTsFiles(path.join(rootDir, "src")).filter((f) => {
-      const c = fs.readFileSync(f, "utf-8");
-      return /^"use client"|^'use client'/m.test(c);
-    });
-    for (const filePath of clientFiles) {
+    for (const filePath of clientComponentFiles()) {
       const content = fs.readFileSync(filePath, "utf-8");
       expect(
         content.match(/SETTINGS_API_BASE_URL|NEXT_PUBLIC_SETTINGS|:3008|settings-api:/),
@@ -1325,12 +1974,6 @@ describe("Architecture Boundaries & Anti-Corruption Layer Guards", () => {
     "src/application/social/",
   ];
 
-
-
-
-
-
-
   function progressCutoverRuntimeFiles(): string[] {
     const roots = [
       path.join(rootDir, "src/actions"),
@@ -1341,7 +1984,7 @@ describe("Architecture Boundaries & Anti-Corruption Layer Guards", () => {
     return roots
       .flatMap((r) => getAllTsFiles(r))
       .filter((f) => f.endsWith(".ts") || f.endsWith(".tsx"))
-      .filter((f) => !/[\\/]__tests__[\\/]/.test(f) && !/\.test\.tsx?$/.test(f))
+      .filter((f) => !/[/\\]__tests__[/\\]/.test(f) && !/\.test\.tsx?$/.test(f))
       .filter((f) => {
         const rel = path.relative(rootDir, f).replace(/\\/g, "/");
         return !CORE_PROGRESS_ALLOWLIST.some((allow) => rel.startsWith(allow) || rel === allow);
@@ -1412,11 +2055,7 @@ describe("Architecture Boundaries & Anti-Corruption Layer Guards", () => {
   });
 
   it("PROGRESS-RESIDUAL-CUTOVER-A: ProgressServiceClient is the transport; no physical Progress URL in client/browser code", () => {
-    const clientFiles = getAllTsFiles(path.join(rootDir, "src")).filter((f) => {
-      const c = fs.readFileSync(f, "utf-8");
-      return /^"use client"|^'use client'/m.test(c);
-    });
-    for (const filePath of clientFiles) {
+    for (const filePath of clientComponentFiles()) {
       const content = fs.readFileSync(filePath, "utf-8");
       expect(
         content.match(/PROGRESS_API_BASE_URL|NEXT_PUBLIC_PROGRESS|:3005|progress-api:/),
@@ -1563,11 +2202,7 @@ describe("Architecture Boundaries & Anti-Corruption Layer Guards", () => {
     const client = fs.readFileSync(path.join(rootDir, "src/lib/api-edge/analytics-client.ts"), "utf-8");
     expect(client).toMatch(/^import "server-only";/m);
 
-    const clientComponents = getAllTsFiles(path.join(rootDir, "src")).filter((f) => {
-      const c = fs.readFileSync(f, "utf-8");
-      return /^["']use client["']/m.test(c);
-    });
-    for (const f of clientComponents) {
+    for (const f of clientComponentFiles()) {
       const c = fs.readFileSync(f, "utf-8");
       expect(
         c.match(/ANALYTICS_SERVICE_SECRET|ANALYTICS_API_BASE_URL|analytics-api:|:3006\b/),
@@ -1588,6 +2223,3 @@ describe("Architecture Boundaries & Anti-Corruption Layer Guards", () => {
   });
 
 });
-
-
-
