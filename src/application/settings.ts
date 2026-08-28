@@ -1,33 +1,38 @@
 import { z } from "zod";
 
 /**
- * SETTINGS-CUTOVER-A: Core settings writes are removed from normal runtime.
- * This module owns only the shared form-validation contract; persistence goes
- * through the standalone Settings API.
+ * Bölüm 6.13 — Ayarlar kapsamı: sınav tarihi, hedef net (toplam + ders
+ * bazlı), SR günlük tavanı, SR borç eşiği, tema. DB check kısıtlarıyla
+ * birebir aynı sınırlar (Bölüm 10.1): `dailyReviewCap` 10–100,
+ * `srDebtThreshold` ≥ 0.
+ *
+ * SETTINGS-CUTOVER-A: Core `settings` yazımları normal runtime'dan kaldırıldı.
+ * Bu modül yalnızca paylaşılan form-doğrulama sözleşmesini taşır; kalıcılık
+ * standalone Settings API üzerinden gerçekleşir (`settingsServiceClient`).
  */
 const updateSettingsSchema = z.object({
-  examDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Gecerli bir tarih girin."),
+  examDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Geçerli bir tarih girin."),
   targetNetTotal: z.coerce
-    .number("Hedef net sayi olmali.")
-    .min(0, "Hedef net 0'dan kucuk olamaz.")
-    .max(120, "Hedef net 120'den buyuk olamaz."),
+    .number("Hedef net sayı olmalı.")
+    .min(0, "Hedef net 0'dan küçük olamaz.")
+    .max(120, "Hedef net 120'den büyük olamaz."),
   targetNets: z.record(
-    z.string().uuid("Gecersiz ders kimligi."),
+    z.string().uuid("Geçersiz ders kimliği."),
     z.coerce
-      .number("Hedef net sayi olmali.")
-      .min(0, "Hedef net 0'dan kucuk olamaz.")
-      .max(120, "Hedef net 120'den buyuk olamaz."),
+      .number("Hedef net sayı olmalı.")
+      .min(0, "Hedef net 0'dan küçük olamaz.")
+      .max(120, "Hedef net 120'den büyük olamaz."),
   ),
   dailyReviewCap: z.coerce
-    .number("SR gunluk tavani sayi olmali.")
-    .int("SR gunluk tavani tam sayi olmali.")
-    .min(10, "SR gunluk tavani en az 10 olmali.")
-    .max(100, "SR gunluk tavani en fazla 100 olabilir."),
+    .number("SR günlük tavanı sayı olmalı.")
+    .int("SR günlük tavanı tam sayı olmalı.")
+    .min(10, "SR günlük tavanı en az 10 olmalı.")
+    .max(100, "SR günlük tavanı en fazla 100 olabilir."),
   srDebtThreshold: z.coerce
-    .number("SR borc esigi sayi olmali.")
-    .int("SR borc esigi tam sayi olmali.")
-    .min(0, "SR borc esigi 0'dan kucuk olamaz."),
-  theme: z.enum(["dark", "light"], { error: "Gecersiz tema." }),
+    .number("SR borç eşiği sayı olmalı.")
+    .int("SR borç eşiği tam sayı olmalı.")
+    .min(0, "SR borç eşiği 0'dan küçük olamaz."),
+  theme: z.enum(["dark", "light"], { error: "Geçersiz tema." }),
 });
 
 export type UpdateSettingsInput = z.infer<typeof updateSettingsSchema>;

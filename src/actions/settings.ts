@@ -32,9 +32,9 @@ export async function updateSettings(input: UpdateSettingsInput): Promise<Action
   try {
     await getAuthenticatedUserId();
     const token = await getAuthenticatedUserToken();
-    if (!token) throw new Error("Oturum bulunamadÄ±.");
+    if (!token) throw new Error("Oturum bulunamadı.");
     const updated = await settingsServiceClient.updateSettings(token, parsed.data);
-    if (!updated) throw new Error("Ayarlar gÃ¼ncellenemedi.");
+    if (!updated) throw new Error("Ayarlar güncellenemedi.");
 
     revalidatePath("/ayarlar");
     // `theme` artık kök `layout.tsx`te okunuyor — tüm route'larda güncel
