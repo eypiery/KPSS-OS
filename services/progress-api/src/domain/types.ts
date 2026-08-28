@@ -10,6 +10,7 @@ import type {
   MasteryComponentsDto,
   ProgressAiContextDto,
   ProgressBackupDto,
+  ProgressCronInsightInputsResponse,
   ProgressCronMasteryResponse,
   ProgressCronSrDebtResponse,
   ProgressImportRequest,
@@ -70,6 +71,12 @@ export interface IProgressBackupRepository {
   importBackup(userId: string, data: ProgressImportRequest): Promise<ProgressImportResponse>;
   getAiContext(userId: string, today: string): Promise<ProgressAiContextDto>;
   getPriorityCandidates(today: string): Promise<string[]>;
+  /**
+   * INSIGHT-RULE-RESTORE-A — read-only aggregates the nightly cron needs to
+   * restore R5 (behavioral) + R7 (allocation drift). `today` is the caller's
+   * TRT date; the behavioral window is `[today - 14 days, now]`.
+   */
+  getCronInsightInputs(userId: string, today: string): Promise<ProgressCronInsightInputsResponse>;
 }
 
 export interface ProgressRepositories {

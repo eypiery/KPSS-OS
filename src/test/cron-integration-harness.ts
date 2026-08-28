@@ -36,7 +36,7 @@ import {
 } from "../../services/planner-api/src/adapters/providers.js";
 import { IstanbulPlannerClock } from "../../services/planner-api/src/domain/clock.js";
 import { createProgressApp, type ProgressAppInstance } from "../../services/progress-api/src/app.js";
-import { createInMemoryProgressRepositories } from "../../services/progress-api/src/adapters/in-memory-progress-repository.js";
+import { InMemoryProgressRepository } from "../../services/progress-api/src/adapters/in-memory-progress-repository.js";
 import { createAnalyticsApp, type AnalyticsAppInstance } from "../../services/analytics-api/src/app.js";
 import {
   createTestAnalyticsDatabase,
@@ -80,6 +80,22 @@ export interface CronHarness {
       blank?: number;
     },
   ): Promise<void>;
+  /**
+   * INSIGHT-RULE-RESTORE-A — seed wrong answers into the in-process Progress
+   * service (R5 behavioral inputs). `createdAt` defaults to now (inside the
+   * 14-day behavioral window).
+   */
+  seedProgressWrongAnswers(
+    userId: string,
+    input: { subjectId: string; topicId: string; mistakeReason: string; difficulty?: string; count?: number },
+  ): Promise<void>;
+  /** INSIGHT-RULE-RESTORE-A — seed active SR items (R4 backlog inputs). */
+  seedProgressSrItems(
+    userId: string,
+    input: { topicId?: string; nextReviewDate: string; count?: number },
+  ): Promise<void>;
+  /** Drop every in-memory Progress row for a user (call in afterEach for disposable ids). */
+  resetProgressUser(userId: string): void;
   /** Remove a user's Planner rows (call in afterEach for disposable ids). */
   clearPlannerUser(userId: string): Promise<void>;
   close(): Promise<void>;
@@ -123,10 +139,19 @@ export async function startCronHarness(): Promise<CronHarness> {
 
   const plannerDb = await createTestPlannerDatabase();
 
+  const progressRepo = new InMemoryProgressRepository();
+  const progressRepositories = {
+    progress: progressRepo,
+    wrongAnswers: progressRepo,
+    sr: progressRepo,
+    studySessions: progressRepo,
+    backup: progressRepo,
+    system: progressRepo,
+  };
   const progressApp: ProgressAppInstance = createProgressApp({
     config: { port: 0, environment: "test", serviceName: "kpss-progress-cron-harness", serviceSecret: PROGRESS_SECRET },
     verifier,
-    repositories: createInMemoryProgressRepositories(),
+    repositories: progressRepositories,
   });
   const { port: progressPort } = await progressApp.server.listen(0);
   const progressBaseUrl = `http://127.0.0.1:${progressPort}`;
@@ -274,6 +299,35 @@ export async function startCronHarness(): Promise<CronHarness> {
         }),
       });
       if (!res.ok) throw new Error(`seedProgressSession failed [${res.status}]: ${await res.text()}`);
+    },
+
+    async seedProgressWrongAnswers(userId, input) {
+      const n = input.count ?? 1;
+      for (let i = 0; i < n; i++) {
+        await progressRepo.createWrongAnswer(userId, {
+          subjectId: input.subjectId,
+          topicId: input.topicId,
+          difficulty: (input.difficulty ?? "orta") as "kolay" | "orta" | "zor",
+          mistakeReason: input.mistakeReason,
+          correctReasoning: "harness fixture",
+          tags: [],
+        });
+      }
+    },
+
+    async seedProgressSrItems(userId, input) {
+      const n = input.count ?? 1;
+      for (let i = 0; i < n; i++) {
+        await progressRepo.createSrItem(userId, {
+          refType: "konu",
+          topicId: input.topicId,
+          nextReviewDate: input.nextReviewDate,
+        });
+      }
+    },
+
+    resetProgressUser(userId) {
+      progressRepo.resetUserForTests(userId);
     },
 
     async clearPlannerUser(userId) {

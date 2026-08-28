@@ -28,6 +28,7 @@ import {
   type ProgressImportRequest,
   type ProgressImportResponse,
   type ProgressAiContextDto,
+  type ProgressCronInsightInputsResponse,
   type ProgressCronMasteryResponse,
   type ProgressCronSrDebtResponse,
   type ProgressPriorityCandidatesResponse,
@@ -152,6 +153,24 @@ export class ProgressServiceClient {
       const qs = today ? `?userId=${userId}&today=${encodeURIComponent(today)}` : `?userId=${userId}`;
       return await this.fetchWithTimeout<ProgressCronSrDebtResponse>(
         `/v1/internal/progress/cron/sr-debt${qs}`,
+        { headers: this.serviceHeaders() },
+      );
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Nightly cron R5 / R7 insight inputs — system (x-service-auth). Read-only
+   * aggregates over Progress-owned `wrong_answers` / `study_sessions`.
+   */
+  public async systemGetCronInsightInputs(
+    userId: string,
+    today: string,
+  ): Promise<ProgressCronInsightInputsResponse | null> {
+    try {
+      return await this.fetchWithTimeout<ProgressCronInsightInputsResponse>(
+        `/v1/internal/progress/cron/insight-inputs?userId=${userId}&today=${encodeURIComponent(today)}`,
         { headers: this.serviceHeaders() },
       );
     } catch {

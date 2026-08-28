@@ -1,13 +1,17 @@
-import { sql } from "drizzle-orm";
+import { inArray, sql } from "drizzle-orm";
 import { db } from "@/db/client";
 import type { RlsTx } from "@/db/rls-client";
-import { subjects } from "@/db/schema";
+import { subjects, topics } from "@/db/schema";
 import {
+  evaluateBehavioralRule,
   evaluateCarryBlockedRule,
   evaluateExamTrendRule,
   evaluateReviewBacklogRule,
+  evaluateWeakTopicRule,
+  evaluateWeightDeviationRule,
   getIsoWeekString,
   type InsightSignal,
+  type ProgramPhase,
 } from "@/domain/insight-rules";
 import { CANONICAL_SUBJECTS } from "@kpss/curriculum";
 import { plannerServiceClient } from "@/lib/api-edge/planner-client";
@@ -69,6 +73,22 @@ async function getSubjectNameMap(): Promise<Map<string, string>> {
   return new Map(rows.map((s) => [s.id, s.name]));
 }
 
+/**
+ * INSIGHT-RULE-RESTORE-A — R1 içgörü metinleri için konu adı + ders kimliği.
+ * `subjects`/`topics` küresel müfredat kataloğudur (hiçbir servise ait değil,
+ * `getSubjectNameMap` ile aynı sınıf); Progress-owned veri DEĞİLDİR.
+ */
+async function getTopicMetaMap(
+  topicIds: string[],
+): Promise<Map<string, { name: string; subjectId: string }>> {
+  if (topicIds.length === 0) return new Map();
+  const rows = await db
+    .select({ id: topics.id, name: topics.name, subjectId: topics.subjectId })
+    .from(topics)
+    .where(inArray(topics.id, topicIds));
+  return new Map(rows.map((t) => [t.id, { name: t.name, subjectId: t.subjectId }]));
+}
+
 async function stepCarryOver(ownerId: string, closingDate: string): Promise<void> {
   await plannerServiceClient.systemCarryover(ownerId, closingDate);
 }
@@ -84,13 +104,19 @@ export type StepMasteryHooks = { afterReads?: () => Promise<void> };
 /**
  * Adım 3 — Hakimiyet (Bölüm 3.3).
  * PROGRESS-RESIDUAL-CUTOVER-A: Progress DB owns mastery calculation & user_topic_progress.
- * Progress service performs calculation & CAS update in its own DB, returning weak topics for insights.
+ * Progress service performs calculation & CAS update in its own DB, returning the
+ * last-50 accuracy inputs per evaluated topic.
+ *
+ * INSIGHT-RULE-RESTORE-A: R1 (zayıf konu) sinyali burada, Progress'in yetkili
+ * `runCronMastery` sonucundan üretilir — YALNIZCA bu gece değerlendirilen
+ * (dirty) konular için (R9 dirty-set istisnası: değerlendirilmeyen bir konunun
+ * aktif R1'i `stepInsights` reconcile'ında yanlışlıkla `cozuldu` yapılmaz).
  */
 async function stepMastery(
   _tx: CronTx,
   ownerId: string,
-  _isoWeek: string,
-  _subjectNameById: Map<string, string>,
+  isoWeek: string,
+  subjectNameById: Map<string, string>,
   hooks?: StepMasteryHooks,
 ): Promise<{ signals: InsightSignal[]; evaluatedTopicIds: Set<string> }> {
   await hooks?.afterReads?.();
@@ -101,7 +127,25 @@ async function stepMastery(
   }
 
   const evaluatedTopicIds = new Set(res.evaluatedTopicIds);
-  return { signals: [], evaluatedTopicIds };
+
+  const topicMeta = await getTopicMetaMap(res.results.map((r) => r.topicId));
+  const signals: InsightSignal[] = [];
+  for (const r of res.results) {
+    const meta = topicMeta.get(r.topicId);
+    if (!meta) continue;
+    const signal = evaluateWeakTopicRule({
+      subjectId: meta.subjectId,
+      subjectName: subjectNameById.get(meta.subjectId) ?? "Ders",
+      topicId: r.topicId,
+      topicName: meta.name,
+      accumulatedQuestions: r.accumulatedQuestions,
+      last50AccuracyPct: r.last50AccuracyPct,
+      isoWeek,
+    });
+    if (signal) signals.push(signal);
+  }
+
+  return { signals, evaluatedTopicIds };
 }
 
 /**
@@ -191,9 +235,25 @@ async function stepInsights(
   const r4Signal = evaluateReviewBacklogRule({ overdueCount: overdue, isoWeek });
   if (r4Signal) signals.push(r4Signal);
 
+  // INSIGHT-RULE-RESTORE-A — R5 (davranışsal) + R7 (ağırlık sapması) girdileri:
+  // Progress servisinin yetkili wrong-answer / study-session toplamları
+  // (Core sorgusu YOK). Tek internal read.
+  const insightInputs = await progressServiceClient.systemGetCronInsightInputs(ownerId, todayStr);
+
+  // R5 — derste son 14 gün yanlışlarında tek neden ≥ %50 (min 8).
+  for (const { subjectId, reasonCounts } of insightInputs?.behavioralBySubject ?? []) {
+    const signal = evaluateBehavioralRule({
+      subjectId,
+      subjectName: subjectNameById.get(subjectId) ?? "Ders",
+      reasonCounts,
+      isoWeek,
+    });
+    if (signal) signals.push(signal);
+  }
 
   // R7 — ağırlık sapması. PLANNER-CUTOVER-A: phase + cumulative plan target come
-  // from the Planner service.
+  // from the Planner service; INSIGHT-RULE-RESTORE-A: study actuals per subject
+  // come from the Progress service.
   const [plannerToday, plannerOverview] = await Promise.all([
     plannerServiceClient.systemGetToday(ownerId).catch(() => null),
     plannerServiceClient.systemGetProgramOverview(ownerId).catch(() => null),
@@ -211,6 +271,29 @@ async function stepInsights(
       const name = CANONICAL_SUBJECTS.find((s) => s.key === key)?.name;
       const coreId = name ? subjectIdByName.get(name) : undefined;
       if (coreId) targetBySubject.set(coreId, target);
+    }
+
+    const actualBySubject = new Map(
+      (insightInputs?.subjectQuestionTotals ?? []).map((r) => [r.subjectId, r.totalQuestions]),
+    );
+    const totalTarget = [...targetBySubject.values()].reduce((s, n) => s + n, 0);
+    const totalActual = [...actualBySubject.values()].reduce((s, n) => s + n, 0);
+
+    if (totalTarget > 0 && totalActual > 0) {
+      const subjectIds = new Set([...targetBySubject.keys(), ...actualBySubject.keys()]);
+      for (const subjectId of subjectIds) {
+        const target = targetBySubject.get(subjectId) ?? 0;
+        const actual = actualBySubject.get(subjectId) ?? 0;
+        const signal = evaluateWeightDeviationRule({
+          subjectId,
+          subjectName: subjectNameById.get(subjectId) ?? "Ders",
+          cumulativeTargetSharePct: (100 * target) / totalTarget,
+          actualSharePct: (100 * actual) / totalActual,
+          phase: todayPhase as ProgramPhase,
+          isoWeek,
+        });
+        if (signal) signals.push(signal);
+      }
     }
   }
 
