@@ -1,7 +1,10 @@
 import { randomUUID } from "node:crypto";
 import postgres from "postgres";
+import { asc } from "drizzle-orm";
 import { createClient } from "@supabase/supabase-js";
 import { CANONICAL_TOPICS } from "@kpss/curriculum";
+import { db } from "@/db/client";
+import { topics } from "@/db/schema";
 import { assertNotProductionOwnerId, resolveTestEnvironment } from "./test-env";
 
 /**
@@ -53,20 +56,45 @@ export async function tryConnect(): Promise<postgres.Sql | null> {
 export type TopicFixture = { id: string; subjectId: string };
 
 /**
- * P1-B — `subjects`/`topics` global katalog olduğundan testler kendi konu/ders
- * satırlarını INSERT ETMEZ. CURRICULUM-IDENTITY-NORMALIZE-A: kimlik artık Core
- * UUID değil kanonik @kpss/curriculum anahtarıdır, bu yüzden fixture'lar tek
- * doğruluk kaynağı olan `@kpss/curriculum` kataloğundan çekilir (Core sorgusu
- * yok) — `id` = kanonik `topicKey`, `subjectId` = kanonik `subjectKey`.
+ * P1-B — `subjects`/`topics` global katalog olduğundan (Phase1_Multiuser_
+ * Migration_Plan.md §6) testler artık kendi konu/ders satırlarını INSERT
+ * ETMEZ; gerçek, seed edilmiş kataloğdan `count` adet FARKLI konu seçilir.
+ *
+ * Bu yardımcı Core `topics.id` / `subjects.id` UUID'lerini döndürür — hâlâ
+ * Core tablolara doğrudan yazan legacy `*Core` yollarını (`tasks`,
+ * `study_sessions`, `wrong_answers`, `user_topic_progress`, trigger'lar) ve
+ * Core FK / RLS / trigger testlerini besler. Servis (canonical anahtar)
+ * yollarını test eden suite'ler `pickCanonicalTopicFixtures` kullanır
+ * (CURRICULUM-IDENTITY-NORMALIZE-A).
  */
 export async function pickTopicFixtures(count: number): Promise<TopicFixture[]> {
+  const rows = await db
+    .select({ id: topics.id, subjectId: topics.subjectId })
+    .from(topics)
+    .orderBy(asc(topics.sortOrder), asc(topics.id))
+    .limit(count);
+  if (rows.length < count) {
+    throw new Error(
+      `pickTopicFixtures(${count}): global katalogda yalnızca ${rows.length} konu bulundu — seed eksik olabilir ("npm run db:seed && npm run db:seed:program").`,
+    );
+  }
+  return rows;
+}
+
+/**
+ * CURRICULUM-IDENTITY-NORMALIZE-A — canonical @kpss/curriculum kimliği (`id` =
+ * `topicKey`, `subjectId` = `subjectKey`). Progress / Planner / Analytics
+ * SERVİS yollarını uçtan uca test eden suite'ler için — bu servisler Core UUID
+ * değil kanonik anahtar bekler/saklar. Core sorgusu yok.
+ */
+export async function pickCanonicalTopicFixtures(count: number): Promise<TopicFixture[]> {
   const rows: TopicFixture[] = CANONICAL_TOPICS.slice(0, count).map((t) => ({
     id: t.key,
     subjectId: t.subjectKey,
   }));
   if (rows.length < count) {
     throw new Error(
-      `pickTopicFixtures(${count}): kanonik katalogda yalnızca ${rows.length} konu var (toplam ${CANONICAL_TOPICS.length}).`,
+      `pickCanonicalTopicFixtures(${count}): kanonik katalogda yalnızca ${rows.length} konu var (toplam ${CANONICAL_TOPICS.length}).`,
     );
   }
   return rows;

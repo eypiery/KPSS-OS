@@ -7,7 +7,7 @@ import { closeYesterdayIfNeeded, runFullNightlyClosing } from "@/application/cro
 import {
   createTestAuthUser,
   deleteTestAuthUser,
-  pickTopicFixtures,
+  pickCanonicalTopicFixtures,
   skipMessage,
   tryConnect,
   type TopicFixture,
@@ -62,7 +62,7 @@ beforeEach(async () => {
   yesterday = d.toISOString().slice(0, 10);
   isoWeek = getIsoWeekString(new Date(`${today}T00:00:00Z`));
 
-  const allTopics = await pickTopicFixtures(104);
+  const allTopics = await pickCanonicalTopicFixtures(104);
   const bySubject = new Map<string, TopicFixture[]>();
   for (const t of allTopics) {
     const list = bySubject.get(t.subjectId) ?? [];
@@ -73,7 +73,7 @@ beforeEach(async () => {
   [subjectAId, subjectATopics] = sorted[0];
   [subjectBId, subjectBTopics] = sorted[1];
 
-  // CURRICULUM-IDENTITY-NORMALIZE-A: `pickTopicFixtures` already yields canonical
+  // CURRICULUM-IDENTITY-NORMALIZE-A: `pickCanonicalTopicFixtures` yields canonical
   // @kpss/curriculum keys, so the Progress `subjectId` IS the canonical subject key.
   subjectAKey = subjectAId;
 
