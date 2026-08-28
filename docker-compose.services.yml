@@ -173,9 +173,9 @@ services:
       retries: 5
     restart: unless-stopped
 
-  # INSIGHTS-DB-FOUNDATION-A — the dedicated Analytics database exists but is NOT
-  # wired into production analytics-api runtime yet: runtime persistence stays on
-  # Core DB until the coordinated INSIGHTS-CUTOVER-A.
+  # INSIGHTS-CUTOVER-A — the persisted `insights` table is served from the
+  # dedicated Analytics database (PostgresInsightsRepository, fail-closed on
+  # ANALYTICS_DATABASE_URL). The computed read-model still derives from Progress.
   analytics-api:
     build:
       context: .
@@ -187,8 +187,13 @@ services:
       - NODE_ENV=development
       - ANALYTICS_API_PORT=3006
       - PROGRESS_API_BASE_URL=http://progress-api:3005
+      - ANALYTICS_DATABASE_URL=postgresql://kpss_analytics_user:kpss_analytics_password@analytics-db:5432/kpss_analytics_db
+      - ANALYTICS_SERVICE_SECRET=${ANALYTICS_SERVICE_SECRET:-}
     depends_on:
-      - progress-api
+      analytics-db:
+        condition: service_healthy
+      progress-api:
+        condition: service_started
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://localhost:3006/health/live"]
       interval: 10s

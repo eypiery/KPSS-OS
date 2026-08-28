@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { createAnalyticsApp, type AnalyticsAppInstance } from "../app.js";
 import { InMemoryAnalyticsEngine } from "../adapters/in-memory-analytics-adapter.js";
+import { createTestAnalyticsDatabase, type TestAnalyticsPostgresInstance } from "./test-pg-helper.js";
 import { TestTokenVerifier } from "@kpss/service-core";
 import type {
   AnalyticsSummaryDto,
@@ -15,6 +16,7 @@ describe("ANALYTICS-SERVICE-EXTRACT-A: Analytics API Independent Tests", () => {
   let app: AnalyticsAppInstance;
   let testVerifier: TestTokenVerifier;
   let inMemoryEngine: InMemoryAnalyticsEngine;
+  let insightsDb: TestAnalyticsPostgresInstance;
   let serverUrl: string;
 
   const USER_A_ID = "user-analytics-aaa-111";
@@ -150,6 +152,8 @@ describe("ANALYTICS-SERVICE-EXTRACT-A: Analytics API Independent Tests", () => {
       },
     ]);
 
+    insightsDb = await createTestAnalyticsDatabase();
+
     app = createAnalyticsApp({
       config: {
         port: 0,
@@ -158,6 +162,7 @@ describe("ANALYTICS-SERVICE-EXTRACT-A: Analytics API Independent Tests", () => {
       },
       verifier: testVerifier,
       reader: inMemoryEngine,
+      dbClient: insightsDb.sql,
     });
 
     const { port } = await app.server.listen(0);
@@ -166,6 +171,7 @@ describe("ANALYTICS-SERVICE-EXTRACT-A: Analytics API Independent Tests", () => {
 
   afterAll(async () => {
     if (app) await app.close();
+    if (insightsDb) await insightsDb.close();
   });
 
   // ============================================================================
@@ -312,8 +318,8 @@ describe("ANALYTICS-SERVICE-EXTRACT-A: Analytics API Independent Tests", () => {
   // 6. LEARNING INSIGHTS
   // ============================================================================
 
-  it("11. GET /v1/insights generates actionable warnings and streak achievements", async () => {
-    const res = await fetch(`${serverUrl}/v1/insights`, {
+  it("11. GET /v1/insights/learning generates actionable warnings and streak achievements", async () => {
+    const res = await fetch(`${serverUrl}/v1/insights/learning`, {
       headers: { Authorization: `Bearer ${tokenA}` },
     });
     expect(res.status).toBe(200);

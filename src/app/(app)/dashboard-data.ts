@@ -5,6 +5,7 @@ import { getAuthenticatedUser, getAuthenticatedUserToken } from "@/lib/supabase/
 import { withRlsDb } from "@/db/rls-client";
 import { plannerServiceClient } from "@/lib/api-edge/planner-client";
 import { progressServiceClient } from "@/lib/api-edge/progress-client";
+import { analyticsServiceClient } from "@/lib/api-edge/analytics-client";
 import { trtToday } from "@/lib/trt-date";
 import { getReviewQueueCount } from "./tekrarlar/data";
 
@@ -82,25 +83,14 @@ const EMPTY_CORE: DashboardCore = {
  * paylaşılmaz — bkz. `lib/supabase/server.ts`teki `getAuthenticatedUser`).
  */
 export const getActiveInsight = cache(async (): Promise<ActiveInsight | null> => {
-  const userId = await getOwnerUserId();
-  if (!userId) return null;
+  // INSIGHTS-CUTOVER-A — the dashboard strip reads the persisted insights from
+  // the Analytics service (never Core). Failure → null (empty strip), no fallback.
+  const token = await getOwnerToken();
+  if (!token) return null;
 
-  try {
-    return await withRlsDb(userId, async (tx) => {
-      const [row] = await tx.execute<ActiveInsight>(sql`
-        select id as "id", title as "title", body as "body", severity::text as "severity"
-        from insights
-        where user_id = ${userId} and status = 'aktif'
-        order by
-          case severity when 'kritik' then 3 when 'uyari' then 2 else 1 end desc,
-          created_at desc
-        limit 1
-      `);
-      return row ?? null;
-    });
-  } catch {
-    return null;
-  }
+  const [top] = await analyticsServiceClient.listActiveInsights(token);
+  if (!top) return null;
+  return { id: top.id, title: top.title, body: top.body, severity: top.severity };
 });
 
 export type ProgramStartInfo = { startsInDays: number; startDate: string } | null;

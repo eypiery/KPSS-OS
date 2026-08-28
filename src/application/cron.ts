@@ -1,10 +1,7 @@
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import { db } from "@/db/client";
 import type { RlsTx } from "@/db/rls-client";
-import {
-  insights,
-  subjects,
-} from "@/db/schema";
+import { subjects } from "@/db/schema";
 import {
   evaluateCarryBlockedRule,
   evaluateExamTrendRule,
@@ -16,6 +13,7 @@ import { CANONICAL_SUBJECTS } from "@kpss/curriculum";
 import { plannerServiceClient } from "@/lib/api-edge/planner-client";
 import { settingsServiceClient } from "@/lib/api-edge/settings-client";
 import { progressServiceClient } from "@/lib/api-edge/progress-client";
+import { analyticsServiceClient } from "@/lib/api-edge/analytics-client";
 import { systemResnapshotInputProvider } from "@/lib/resnapshot-inputs";
 import { resnapshotDay } from "./daily-metrics";
 
@@ -231,53 +229,24 @@ async function stepInsights(
   }
 
 
-  // Uzlaştırma: koşul kalkınca çözülür, yeni sinyal için (dedupe ile) ekle.
-  const activeInsights = await tx
-    .select({ id: insights.id, dedupeKey: insights.dedupeKey, ruleKey: insights.ruleKey, topicId: insights.topicId })
-    .from(insights)
-    .where(and(eq(insights.userId, ownerId), eq(insights.status, "aktif")));
-  const triggeredDedupeKeys = new Set(signals.map((s) => s.dedupeKey));
-
-  // P4-PERF-A: N ayrı koşullu UPDATE yerine, önce çözülecek id'ler biriktirilir,
-  // sonra TEK `inArray` UPDATE ile yazılır.
-  const idsToResolve: string[] = [];
-  for (const active of activeInsights) {
-    // R9 istisnası (yukarıdaki dosya başı notu) — R1 yalnızca bu gece
-    // gerçekten değerlendirilen (dirty) bir konuya aitse reconcile'a tabi.
-    if (active.ruleKey === "R1" && active.topicId && !evaluatedTopicIds.has(active.topicId)) continue;
-
-    if (!triggeredDedupeKeys.has(active.dedupeKey)) {
-      idsToResolve.push(active.id);
-    }
-  }
-  if (idsToResolve.length > 0) {
-    await tx.update(insights).set({ status: "cozuldu" }).where(inArray(insights.id, idsToResolve));
-  }
-
-  // `onConflictDoNothing` (unique(user_id, dedupe_key)) tek sorguda hem
-  // varlık kontrolü hem ekleme yapar: check-then-insert'teki TOCTOU
-  // penceresini (iki eşzamanlı cron koşusu aynı anda tetiklenirse) ortadan
-  // kaldırır ve gereksiz ikinci round-trip'i düşürür. P4-PERF-A: N ayrı
-  // INSERT yerine tek çok-satırlı INSERT — `onConflictDoNothing` semantiği
-  // (her satır kendi başına dedupe edilir) çok-satırlı INSERT'te de aynen korunur.
-  if (signals.length > 0) {
-    await tx
-      .insert(insights)
-      .values(
-        signals.map((signal) => ({
-          userId: ownerId,
-          type: signal.type,
-          severity: signal.severity,
-          title: signal.title,
-          body: signal.body,
-          subjectId: signal.subjectId,
-          topicId: signal.topicId,
-          ruleKey: signal.ruleKey,
-          dedupeKey: signal.dedupeKey,
-        })),
-      )
-      .onConflictDoNothing({ target: [insights.userId, insights.dedupeKey] });
-  }
+  // INSIGHTS-CUTOVER-A — Uzlaştırma + kalıcılık tek bir Analytics servis
+  // çağrısında yapılır (tek transaction, Analytics DB): koşulu artık
+  // tetiklenmeyen aktif içgörüler `cozuldu` yapılır (R9 dirty-set istisnası
+  // korunur), sonra tetiklenen sinyaller `dedupe_key` ile idempotent eklenir.
+  // Core `insights` yazımı YOK.
+  await analyticsServiceClient.systemReconcileInsights(ownerId, {
+    signals: signals.map((signal) => ({
+      type: signal.type,
+      severity: signal.severity,
+      title: signal.title,
+      body: signal.body,
+      subjectId: signal.subjectId ?? null,
+      topicId: signal.topicId ?? null,
+      ruleKey: signal.ruleKey,
+      dedupeKey: signal.dedupeKey,
+    })),
+    evaluatedTopicIds: [...evaluatedTopicIds],
+  });
 }
 
 /** Adım 6 — Gün mühürleme; `closed_at is null` koşuluyla idempotent. */

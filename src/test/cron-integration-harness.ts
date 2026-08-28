@@ -11,11 +11,17 @@
  * and points the production `plannerServiceClient` / `progressServiceClient`
  * singletons at them via env. Core (Supabase) is untouched — the tests own that.
  *
- * NO production. NO .env.local. Planner + Progress only.
+ * INSIGHTS-CUTOVER-A — the cron's insight step now persists the `insights`
+ * table through the Standalone Analytics service, so a real in-process
+ * analytics-api (its own dedicated Analytics PostgreSQL, Docker PG16 when
+ * TEST_ANALYTICS_DATABASE_URL is set, otherwise embedded PGlite) is booted too
+ * and the `analyticsServiceClient` singleton is pointed at it.
+ *
+ * NO production. NO .env.local. Planner + Progress + Analytics only.
  */
 
 import { randomUUID } from "node:crypto";
-import type { PlannerProgramDayDto, PlannerTaskDto } from "@kpss/contracts";
+import type { InsightDto, PlannerProgramDayDto, PlannerTaskDto } from "@kpss/contracts";
 import { TestTokenVerifier } from "@kpss/service-core";
 import { createPlannerApp, type PlannerAppInstance } from "../../services/planner-api/src/app.js";
 import {
@@ -31,18 +37,33 @@ import {
 import { IstanbulPlannerClock } from "../../services/planner-api/src/domain/clock.js";
 import { createProgressApp, type ProgressAppInstance } from "../../services/progress-api/src/app.js";
 import { createInMemoryProgressRepositories } from "../../services/progress-api/src/adapters/in-memory-progress-repository.js";
+import { createAnalyticsApp, type AnalyticsAppInstance } from "../../services/analytics-api/src/app.js";
+import {
+  createTestAnalyticsDatabase,
+  type TestAnalyticsPostgresInstance,
+} from "../../services/analytics-api/src/__tests__/test-pg-helper.js";
 
 const PLANNER_SECRET = "planner-cron-harness-secret";
 const PROGRESS_SECRET = "progress-cron-harness-secret";
+const ANALYTICS_SECRET = "analytics-cron-harness-secret";
 
 export interface CronHarness {
   plannerBaseUrl: string;
   progressBaseUrl: string;
+  analyticsBaseUrl: string;
   plannerSecret: string;
   progressSecret: string;
+  analyticsSecret: string;
   plannerDb: TestPostgresInstance;
-  /** Mint a verified test token for a user id (both services trust it). */
+  analyticsDb: TestAnalyticsPostgresInstance;
+  /** Mint a verified test token for a user id (all services trust it). */
   token(userId: string): string;
+  /** All persisted insights (any status) for a user, straight from the Analytics DB. */
+  analyticsInsights(userId: string): Promise<InsightDto[]>;
+  /** Insert one persisted insight directly into the Analytics DB (backup / feed fixtures). */
+  seedAnalyticsInsight(userId: string, over?: Partial<InsightDto>): Promise<string>;
+  /** Remove a user's Analytics insight rows (call in afterEach for disposable ids). */
+  clearAnalyticsUser(userId: string): Promise<void>;
   /** Seed an arbitrary Planner program for a user (bypasses the 82-day canonical program). */
   seedPlannerProgram(userId: string, days: SyntheticDay[]): Promise<void>;
   /** Log a study session into the in-process Progress service (question totals / activity). */
@@ -122,19 +143,80 @@ export async function startCronHarness(): Promise<CronHarness> {
   const { port: plannerPort } = await plannerApp.server.listen(0);
   const plannerBaseUrl = `http://127.0.0.1:${plannerPort}`;
 
+  const analyticsDb = await createTestAnalyticsDatabase();
+  const analyticsApp: AnalyticsAppInstance = createAnalyticsApp({
+    config: {
+      port: 0,
+      environment: "test",
+      serviceName: "kpss-analytics-cron-harness",
+      serviceSecret: ANALYTICS_SECRET,
+    },
+    verifier,
+    dbClient: analyticsDb.sql,
+  });
+  const { port: analyticsPort } = await analyticsApp.server.listen(0);
+  const analyticsBaseUrl = `http://127.0.0.1:${analyticsPort}`;
+
   // Point the production singletons at the in-process services.
   process.env.PLANNER_API_BASE_URL = plannerBaseUrl;
   process.env.PLANNER_SERVICE_SECRET = PLANNER_SECRET;
   process.env.PROGRESS_API_BASE_URL = progressBaseUrl;
   process.env.PROGRESS_SERVICE_SECRET = PROGRESS_SECRET;
+  process.env.ANALYTICS_API_BASE_URL = analyticsBaseUrl;
+  process.env.ANALYTICS_SERVICE_SECRET = ANALYTICS_SECRET;
 
   return {
     plannerBaseUrl,
     progressBaseUrl,
+    analyticsBaseUrl,
     plannerSecret: PLANNER_SECRET,
     progressSecret: PROGRESS_SECRET,
+    analyticsSecret: ANALYTICS_SECRET,
     plannerDb,
+    analyticsDb,
     token,
+
+    async analyticsInsights(userId) {
+      const rows = await analyticsDb.sql<Record<string, unknown>[]>`
+        SELECT id, user_id, type, severity, title, body, subject_id, topic_id, status, rule_key, dedupe_key, created_at, updated_at
+        FROM insights WHERE user_id = ${userId}::uuid ORDER BY created_at ASC
+      `;
+      return rows.map((r) => ({
+        id: String(r.id),
+        userId: String(r.user_id),
+        type: r.type as InsightDto["type"],
+        severity: r.severity as InsightDto["severity"],
+        title: String(r.title),
+        body: String(r.body),
+        subjectId: r.subject_id ? String(r.subject_id) : null,
+        topicId: r.topic_id ? String(r.topic_id) : null,
+        status: r.status as InsightDto["status"],
+        ruleKey: String(r.rule_key),
+        dedupeKey: String(r.dedupe_key),
+        createdAt: r.created_at instanceof Date ? r.created_at.toISOString() : String(r.created_at),
+        updatedAt: r.updated_at instanceof Date ? r.updated_at.toISOString() : String(r.updated_at),
+      }));
+    },
+
+    async seedAnalyticsInsight(userId, over = {}) {
+      const id = over.id ?? randomUUID();
+      await analyticsDb.sql`
+        INSERT INTO insights (id, user_id, type, severity, title, body, subject_id, topic_id, status, rule_key, dedupe_key)
+        VALUES (
+          ${id}::uuid, ${userId}::uuid,
+          ${over.type ?? "zayif_konu"}, ${over.severity ?? "uyari"},
+          ${over.title ?? "Test içgörü"}, ${over.body ?? "Test gövde"},
+          ${over.subjectId ?? null}::uuid, ${over.topicId ?? null}::uuid,
+          ${over.status ?? "aktif"}, ${over.ruleKey ?? "R1"},
+          ${over.dedupeKey ?? `R1:test:${randomUUID()}`}
+        )
+      `;
+      return id;
+    },
+
+    async clearAnalyticsUser(userId) {
+      await analyticsDb.sql`DELETE FROM insights WHERE user_id = ${userId}::uuid`;
+    },
 
     async seedPlannerProgram(userId, days) {
       const payload: PlannerProgramDayDto[] = days.map((d) => {
@@ -202,11 +284,15 @@ export async function startCronHarness(): Promise<CronHarness> {
     async close() {
       await plannerApp.close();
       await progressApp.close();
+      await analyticsApp.close();
       await plannerDb.close();
+      await analyticsDb.close();
       delete process.env.PLANNER_API_BASE_URL;
       delete process.env.PLANNER_SERVICE_SECRET;
       delete process.env.PROGRESS_API_BASE_URL;
       delete process.env.PROGRESS_SERVICE_SECRET;
+      delete process.env.ANALYTICS_API_BASE_URL;
+      delete process.env.ANALYTICS_SERVICE_SECRET;
     },
   };
 }

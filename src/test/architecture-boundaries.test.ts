@@ -1499,6 +1499,94 @@ describe("Architecture Boundaries & Anti-Corruption Layer Guards", () => {
     }
   });
 
+  // ==========================================================================
+  // INSIGHTS-CUTOVER-A — the persisted rule-engine `insights` table is served
+  // from the Standalone Analytics service. Core `insights` stays physically
+  // present (legacy / rollback only) but ZERO runtime code reads or writes it.
+  // ==========================================================================
+
+  it("INSIGHTS-CUTOVER-A: Analytics runtime resolves PostgresInsightsRepository fail-closed on ANALYTICS_DATABASE_URL — never Core, never in-memory", () => {
+    const app = fs.readFileSync(path.join(rootDir, "services/analytics-api/src/app.ts"), "utf-8");
+    expect(app).toMatch(/createPostgresInsightsRepository/);
+    // fail-closed: a non-test boot with neither an injected repo nor a DB URL throws
+    expect(app).toMatch(/ANALYTICS_DATABASE_URL is required/);
+    expect(app).not.toMatch(/createInMemoryInsightsRepository/);
+    // no Core DATABASE_URL fallback anywhere in the service runtime
+    const runtime = getAllTsFiles(path.join(rootDir, "services/analytics-api/src")).filter(
+      (f) => !/__tests__|\.test\.ts$/.test(f),
+    );
+    for (const f of runtime) {
+      const c = fs.readFileSync(f, "utf-8");
+      expect(
+        c.match(/process\.env\.(DATABASE_URL|TEST_DATABASE_URL|PROGRESS_DATABASE_URL|PLANNER_DATABASE_URL|SETTINGS_DATABASE_URL)(?!_)/),
+        `${path.relative(rootDir, f)} references a non-Analytics database URL`,
+      ).toBeNull();
+    }
+  });
+
+  it("INSIGHTS-CUTOVER-A: zero Core `insights` table access in Next runtime (app / actions / application / lib)", () => {
+    const runtimeRoots = ["src/app", "src/actions", "src/application", "src/lib"].map((r) => path.join(rootDir, r));
+    const files = runtimeRoots.flatMap((r) => getAllTsFiles(r)).filter((f) => !/__tests__|\.test\.tsx?$/.test(f));
+
+    const drizzleAccess = /\b(from|insert|update|delete)\s*\(\s*insights\s*[),]/;
+    const schemaImport = /import\s*(?:type\s*)?\{[^}]*\binsights\b[^}]*\}\s*from\s+["'][^"']*\/db\/schema/;
+    const rawSql = /\b(from|into|update|delete\s+from)\s+insights\b/i;
+
+    for (const f of files) {
+      const rel = path.relative(rootDir, f);
+      const c = fs.readFileSync(f, "utf-8");
+      expect(c.match(schemaImport), `${rel} imports the Core \`insights\` table from db/schema`).toBeNull();
+      expect(c.match(drizzleAccess), `${rel} runs a drizzle query against the Core \`insights\` table`).toBeNull();
+      expect(c.match(rawSql), `${rel} runs raw SQL against the Core \`insights\` table`).toBeNull();
+    }
+  });
+
+  it("INSIGHTS-CUTOVER-A: the insight consumers route through analyticsServiceClient", () => {
+    const cron = fs.readFileSync(path.join(rootDir, "src/application/cron.ts"), "utf-8");
+    expect(cron).toMatch(/analyticsServiceClient\.systemReconcileInsights/);
+
+    const dash = fs.readFileSync(path.join(rootDir, "src/app/(app)/dashboard-data.ts"), "utf-8");
+    expect(dash).toMatch(/analyticsServiceClient\.listActiveInsights/);
+
+    for (const rel of ["src/application/data-export.ts", "src/application/data-import.ts"]) {
+      const c = fs.readFileSync(path.join(rootDir, rel), "utf-8");
+      expect(c, `${rel} does not route insights backup through the Analytics service`).toMatch(
+        /analyticsServiceClient\.(exportInsightsBackup|importInsightsBackup)/,
+      );
+    }
+
+    const actions = fs.readFileSync(path.join(rootDir, "src/actions/insights.ts"), "utf-8");
+    expect(actions).toMatch(/analyticsServiceClient\.(markInsightRead|archiveInsight)/);
+  });
+
+  it("INSIGHTS-CUTOVER-A: analytics-client is server-only and never leaks the physical URL / service secret to the browser", () => {
+    const client = fs.readFileSync(path.join(rootDir, "src/lib/api-edge/analytics-client.ts"), "utf-8");
+    expect(client).toMatch(/^import "server-only";/m);
+
+    const clientComponents = getAllTsFiles(path.join(rootDir, "src")).filter((f) => {
+      const c = fs.readFileSync(f, "utf-8");
+      return /^["']use client["']/m.test(c);
+    });
+    for (const f of clientComponents) {
+      const c = fs.readFileSync(f, "utf-8");
+      expect(
+        c.match(/ANALYTICS_SERVICE_SECRET|ANALYTICS_API_BASE_URL|analytics-api:|:3006\b/),
+        `client component ${path.relative(rootDir, f)} references a physical Analytics URL / secret`,
+      ).toBeNull();
+    }
+  });
+
+  it("INSIGHTS-CUTOVER-A: the Analytics internal insight routes are service-authenticated (fail-closed)", () => {
+    const internal = fs.readFileSync(
+      path.join(rootDir, "services/analytics-api/src/routes/internal-insights.ts"),
+      "utf-8",
+    );
+    // every route handler in the file guards with requireServiceAuth
+    const handlers = internal.match(/server\.(get|post|put|delete)\(/g) ?? [];
+    expect(handlers.length).toBeGreaterThan(0);
+    expect((internal.match(/requireServiceAuth\(ctx, serviceSecret\)/g) ?? []).length).toBe(handlers.length);
+  });
+
 });
 
 

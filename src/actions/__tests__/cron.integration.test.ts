@@ -2,7 +2,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/db/client";
 import { withRlsDb } from "@/db/rls-client";
-import { insights, settings, srItems, studySessions, tasks, userTopicProgress } from "@/db/schema";
+import { settings, srItems, studySessions, tasks, userTopicProgress } from "@/db/schema";
 import {
   closeYesterdayIfNeeded,
   getPendingWorkItems,
@@ -75,7 +75,7 @@ beforeEach(async () => {
 afterEach(async () => {
   if (!dbAvailable) return;
   for (const id of [userId, otherUserId]) {
-    await db.delete(insights).where(eq(insights.userId, id));
+    await h.clearAnalyticsUser(id);
     await db.delete(studySessions).where(eq(studySessions.userId, id));
     await db.delete(srItems).where(eq(srItems.userId, id));
     await db.delete(tasks).where(eq(tasks.userId, id));
@@ -86,7 +86,7 @@ afterEach(async () => {
 });
 
 async function cleanupUser(id: string) {
-  await db.delete(insights).where(eq(insights.userId, id));
+  await h.clearAnalyticsUser(id);
   await db.delete(studySessions).where(eq(studySessions.userId, id));
   await db.delete(srItems).where(eq(srItems.userId, id));
   await db.delete(tasks).where(eq(tasks.userId, id));

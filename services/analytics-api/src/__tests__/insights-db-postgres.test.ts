@@ -25,10 +25,14 @@ describe("INSIGHTS-DB-FOUNDATION-A: Dedicated Analytics PostgreSQL Persistence P
   beforeAll(async () => {
     dbInstance = await createTestAnalyticsDatabase();
     repo = createPostgresInsightsRepository(dbInstance.sql);
+    // A live Docker Analytics DB persists between runs; these proofs use fixed
+    // dedupe keys and assert absolute counts, so start from a clean table.
+    await dbInstance.sql`TRUNCATE insights`;
   });
 
   afterAll(async () => {
     if (dbInstance) {
+      await dbInstance.sql`TRUNCATE insights`.catch(() => {});
       await dbInstance.close();
     }
   });
@@ -314,5 +318,58 @@ describe("INSIGHTS-DB-FOUNDATION-A: Dedicated Analytics PostgreSQL Persistence P
     // Verify rollback: invalid insight was NOT inserted
     const listD = await repo.listInsights(USER_D);
     expect(listD.some((i) => i.id === "55555555-5555-4555-8555-555555555555")).toBe(false);
+  });
+
+  it("15. Proof: reconcileInsights — one transaction resolves stale, dedupes new, honours the R1 dirty-topic exception", async () => {
+    const USER_R = "66666666-6666-4666-8666-666666666666";
+    const TOPIC_DIRTY = "77777777-7777-4777-8777-777777777777";
+    const TOPIC_CLEAN = "88888888-8888-4888-8888-888888888888";
+
+    // Seed: an R2 insight (subject-level) and two R1 insights (topic-level).
+    await repo.reconcileInsights(USER_R, {
+      signals: [
+        { type: "dusus_trendi", severity: "kritik", title: "Düşüş", body: "b", ruleKey: "R2", dedupeKey: "R2:mat" },
+        { type: "zayif_konu", severity: "uyari", title: "Zayıf D", body: "b", ruleKey: "R1", dedupeKey: "R1:dirty", topicId: TOPIC_DIRTY },
+        { type: "zayif_konu", severity: "uyari", title: "Zayıf C", body: "b", ruleKey: "R1", dedupeKey: "R1:clean", topicId: TOPIC_CLEAN },
+      ],
+      evaluatedTopicIds: [TOPIC_DIRTY, TOPIC_CLEAN],
+    });
+    expect((await repo.listActiveInsights(USER_R)).map((i) => i.dedupeKey).sort()).toEqual([
+      "R1:clean",
+      "R1:dirty",
+      "R2:mat",
+    ]);
+
+    // Next run: only R1:dirty fires. R2:mat no longer fires and its topic-less
+    // insight is reconciled → resolved. TOPIC_CLEAN was NOT re-evaluated, so its
+    // stale R1 is left untouched (dirty-set exception). R1:dirty is re-sent
+    // identically → deduped, no new row, not resolved.
+    const res = await repo.reconcileInsights(USER_R, {
+      signals: [
+        { type: "zayif_konu", severity: "uyari", title: "Zayıf D", body: "b", ruleKey: "R1", dedupeKey: "R1:dirty", topicId: TOPIC_DIRTY },
+      ],
+      evaluatedTopicIds: [TOPIC_DIRTY],
+    });
+    expect(res.resolved).toBe(1);
+    expect(res.created).toBe(0);
+
+    const active = await repo.listActiveInsights(USER_R);
+    expect(active.map((i) => i.dedupeKey).sort()).toEqual(["R1:clean", "R1:dirty"]);
+
+    // Concurrent identical reconcile creates no duplicate rows.
+    await Promise.all([
+      repo.reconcileInsights(USER_R, {
+        signals: [{ type: "zayif_konu", severity: "uyari", title: "Zayıf D", body: "b", ruleKey: "R1", dedupeKey: "R1:dirty", topicId: TOPIC_DIRTY }],
+        evaluatedTopicIds: [TOPIC_DIRTY],
+      }),
+      repo.reconcileInsights(USER_R, {
+        signals: [{ type: "zayif_konu", severity: "uyari", title: "Zayıf D", body: "b", ruleKey: "R1", dedupeKey: "R1:dirty", topicId: TOPIC_DIRTY }],
+        evaluatedTopicIds: [TOPIC_DIRTY],
+      }),
+    ]);
+    const dirtyRows = await dbInstance.sql<{ n: number }[]>`
+      SELECT count(*)::int AS n FROM insights WHERE user_id = ${USER_R}::uuid AND dedupe_key = 'R1:dirty'
+    `;
+    expect(Number(dirtyRows[0].n)).toBe(1);
   });
 });

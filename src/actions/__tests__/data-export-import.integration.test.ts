@@ -8,7 +8,6 @@ import {
   examSubjectResults,
   examTopicResults,
   exams,
-  insights,
   settings,
   srItems,
   srReviews,
@@ -29,7 +28,7 @@ import { startCronHarness, type CronHarness } from "@/test/cron-integration-harn
  * (settings / study_sessions / exams / sr / …) are unchanged.
  */
 async function deleteAllForUser(uid: string) {
-  await db.delete(insights).where(eq(insights.userId, uid));
+  await h.clearAnalyticsUser(uid);
   await db.delete(srReviews).where(eq(srReviews.userId, uid));
   await db.delete(srItems).where(eq(srItems.userId, uid));
   await db.delete(wrongAnswers).where(eq(wrongAnswers.userId, uid));
@@ -179,15 +178,8 @@ describe("exportDataJsonCore / importDataJsonCore — round-trip", () => {
       { userId: sourceUserId, srItemId: yanlisSrItem.id, result: "hatirladim", stepBefore: 3, stepAfter: 7 },
     ]);
 
-    await db.insert(insights).values({
-      userId: sourceUserId,
-      type: "zayif_konu",
-      severity: "uyari",
-      title: "Test içgörü",
-      body: "Test gövde",
-      ruleKey: "R1",
-      dedupeKey: `R1:test:${randomUUID()}`,
-    });
+    // INSIGHTS-CUTOVER-A — the `insights` slice lives in the Analytics service.
+    await h.seedAnalyticsInsight(sourceUserId, { title: "Test içgörü", body: "Test gövde", ruleKey: "R1" });
 
     await db.insert(dailyMetrics).values({ userId: sourceUserId, date: "2026-07-15", perSubject: {}, streak: 1 });
 
@@ -204,6 +196,8 @@ describe("exportDataJsonCore / importDataJsonCore — round-trip", () => {
     expect(exported.wrongAnswers).toHaveLength(1);
     expect(exported.srItems).toHaveLength(2);
     expect(exported.srReviews).toHaveLength(3);
+    expect(exported.insights).toHaveLength(1);
+    expect(exported.insights[0]).toMatchObject({ ruleKey: "R1", title: "Test içgörü" });
 
     // real "restore to fresh project": source must be gone first (ids are preserved)
     await deleteAllForUser(sourceUserId);
@@ -250,6 +244,12 @@ describe("exportDataJsonCore / importDataJsonCore — round-trip", () => {
       .from(dailyMetrics)
       .where(eq(dailyMetrics.userId, targetUserId));
     expect(importedDailyMetrics).toHaveLength(1);
+
+    // Insights restored into the Analytics service, re-owned by the target.
+    const importedInsights = await h.analyticsInsights(targetUserId);
+    expect(importedInsights).toHaveLength(1);
+    expect(importedInsights[0]).toMatchObject({ userId: targetUserId, ruleKey: "R1" });
+    expect(await h.analyticsInsights(sourceUserId)).toHaveLength(0);
 
     // Core program_days / tasks stayed empty for the target — Planner owns them.
     const [{ d, t }] = await db.execute<{ d: number; t: number }>(sql`

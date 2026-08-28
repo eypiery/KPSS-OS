@@ -6,12 +6,11 @@ import { randomUUID } from "node:crypto";
 import type {
   CreateInsightInput,
   InsightDto,
-  InsightStatus,
   InsightsBackupDto,
   InsightsImportRequest,
   InsightsImportResponse,
 } from "@kpss/contracts";
-import type { IInsightsRepository } from "../domain/types.js";
+import type { IInsightsRepository, InsightListOptions } from "../domain/types.js";
 
 export class InMemoryInsightsRepository implements IInsightsRepository {
   private readonly insights = new Map<string, InsightDto>();
@@ -27,14 +26,25 @@ export class InMemoryInsightsRepository implements IInsightsRepository {
       });
   }
 
-  async listInsights(
-    userId: string,
-    options?: { status?: InsightStatus; limit?: number },
-  ): Promise<InsightDto[]> {
-    const limit = Math.min(100, Math.max(1, options?.limit ?? 50));
+  async listInsights(userId: string, options?: InsightListOptions): Promise<InsightDto[]> {
+    const limit = Math.min(500, Math.max(1, options?.limit ?? 50));
+    const rank = { kritik: 3, uyari: 2, bilgi: 1 } as const;
     return Array.from(this.insights.values())
-      .filter((i) => i.userId === userId && (!options?.status || i.status === options.status))
-      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+      .filter((i) => {
+        if (i.userId !== userId) return false;
+        if (options?.status && i.status !== options.status) return false;
+        const day = i.createdAt.slice(0, 10);
+        if (options?.from && day < options.from) return false;
+        if (options?.to && day > options.to) return false;
+        return true;
+      })
+      .sort((a, b) => {
+        if (options?.orderBySeverity) {
+          const d = (rank[b.severity] ?? 0) - (rank[a.severity] ?? 0);
+          if (d !== 0) return d;
+        }
+        return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+      })
       .slice(0, limit);
   }
 
@@ -120,6 +130,37 @@ export class InMemoryInsightsRepository implements IInsightsRepository {
     }
 
     return { created, skipped };
+  }
+
+  async reconcileInsights(
+    userId: string,
+    input: { signals: CreateInsightInput[]; evaluatedTopicIds: string[] },
+  ): Promise<{ created: number; resolved: number }> {
+    const triggered = new Set(input.signals.map((s) => s.dedupeKey));
+    const evaluated = new Set(input.evaluatedTopicIds);
+    const now = new Date().toISOString();
+
+    let resolved = 0;
+    for (const ins of Array.from(this.insights.values())) {
+      if (ins.userId !== userId || ins.status !== "aktif") continue;
+      if (ins.ruleKey === "R1" && ins.topicId && !evaluated.has(ins.topicId)) continue;
+      if (!triggered.has(ins.dedupeKey)) {
+        this.insights.set(ins.id, { ...ins, status: "cozuldu", updatedAt: now });
+        resolved++;
+      }
+    }
+
+    let created = 0;
+    for (const s of input.signals) {
+      const existing = Array.from(this.insights.values()).find(
+        (i) => i.userId === userId && i.dedupeKey === s.dedupeKey,
+      );
+      if (existing) continue;
+      await this.createInsight(userId, s);
+      created++;
+    }
+
+    return { created, resolved };
   }
 
   async markInsightRead(userId: string, id: string, now?: Date): Promise<boolean> {

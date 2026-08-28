@@ -2,8 +2,10 @@
  * @fileoverview Main route aggregator for Analytics API.
  */
 
+import type postgres from "postgres";
 import { HttpServer } from "@kpss/service-core";
-import type { IAnalyticsReader } from "../domain/types.js";
+import type { AnalyticsServiceConfig } from "../config.js";
+import type { IAnalyticsReader, IInsightsRepository } from "../domain/types.js";
 import { registerHealthRoutes } from "./health.js";
 import { registerMetaRoutes } from "./meta.js";
 import { registerSummaryRoutes } from "./summary.js";
@@ -11,19 +13,23 @@ import { registerSubjectRoutes } from "./subjects.js";
 import { registerTopicRoutes } from "./topics.js";
 import { registerTrendRoutes } from "./trends.js";
 import { registerInsightRoutes } from "./insights.js";
+import { registerInternalInsightRoutes } from "./internal-insights.js";
 import { registerReportRoutes } from "./reports.js";
 
 export function registerRoutes(
   server: HttpServer,
-  environment: string,
+  config: AnalyticsServiceConfig,
   reader: IAnalyticsReader,
+  insightsRepository: IInsightsRepository,
+  dbClient?: postgres.Sql,
 ): void {
-  registerHealthRoutes(server);
-  registerMetaRoutes(server, environment);
+  registerHealthRoutes(server, dbClient);
+  registerMetaRoutes(server, config.environment);
   registerSummaryRoutes(server, reader);
   registerSubjectRoutes(server, reader);
   registerTopicRoutes(server, reader);
   registerTrendRoutes(server, reader);
-  registerInsightRoutes(server, reader);
+  registerInsightRoutes(server, reader, insightsRepository);
+  registerInternalInsightRoutes(server, insightsRepository, config.serviceSecret);
   registerReportRoutes(server, reader);
 }

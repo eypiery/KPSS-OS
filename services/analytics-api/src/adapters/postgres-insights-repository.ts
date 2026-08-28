@@ -11,7 +11,7 @@ import type {
   InsightsImportRequest,
   InsightsImportResponse,
 } from "@kpss/contracts";
-import type { IInsightsRepository } from "../domain/types.js";
+import type { IInsightsRepository, InsightListOptions } from "../domain/types.js";
 
 function toIsoString(value: unknown): string {
   if (value instanceof Date) return value.toISOString();
@@ -51,31 +51,31 @@ export class PostgresInsightsRepository implements IInsightsRepository {
     return rows.map(mapInsightRow);
   }
 
-  async listInsights(
-    userId: string,
-    options?: { status?: InsightStatus; limit?: number },
-  ): Promise<InsightDto[]> {
-    const limit = Math.min(100, Math.max(1, options?.limit ?? 50));
-    let rows: Record<string, unknown>[];
+  async listInsights(userId: string, options?: InsightListOptions): Promise<InsightDto[]> {
+    const limit = Math.min(500, Math.max(1, options?.limit ?? 50));
+    const status = options?.status ?? null;
+    const from = options?.from ?? null;
+    const to = options?.to ?? null;
 
-    if (options?.status) {
-      rows = await this.sql`
-        SELECT *
-        FROM insights
-        WHERE user_id = ${userId}::uuid AND status = ${options.status}
-        ORDER BY created_at DESC
-        LIMIT ${limit}
-      `;
-    } else {
-      rows = await this.sql`
-        SELECT *
-        FROM insights
-        WHERE user_id = ${userId}::uuid
-        ORDER BY created_at DESC
-        LIMIT ${limit}
-      `;
-    }
-
+    const rows = options?.orderBySeverity
+      ? await this.sql`
+          SELECT * FROM insights
+          WHERE user_id = ${userId}::uuid
+            AND (${status}::text IS NULL OR status = ${status})
+            AND (${from}::text IS NULL OR created_at::date >= ${from}::date)
+            AND (${to}::text IS NULL OR created_at::date <= ${to}::date)
+          ORDER BY CASE severity WHEN 'kritik' THEN 3 WHEN 'uyari' THEN 2 ELSE 1 END DESC, created_at DESC
+          LIMIT ${limit}
+        `
+      : await this.sql`
+          SELECT * FROM insights
+          WHERE user_id = ${userId}::uuid
+            AND (${status}::text IS NULL OR status = ${status})
+            AND (${from}::text IS NULL OR created_at::date >= ${from}::date)
+            AND (${to}::text IS NULL OR created_at::date <= ${to}::date)
+          ORDER BY created_at DESC
+          LIMIT ${limit}
+        `;
     return rows.map(mapInsightRow);
   }
 
@@ -195,6 +195,63 @@ export class PostgresInsightsRepository implements IInsightsRepository {
     return { created, skipped };
   }
 
+
+  async reconcileInsights(
+    userId: string,
+    input: { signals: CreateInsightInput[]; evaluatedTopicIds: string[] },
+  ): Promise<{ created: number; resolved: number }> {
+    const triggered = new Set(input.signals.map((s) => s.dedupeKey));
+    const evaluated = new Set(input.evaluatedTopicIds);
+    let created = 0;
+    let resolved = 0;
+
+    await this.sql.begin(async (tx) => {
+      const active = await tx<
+        { id: string; dedupe_key: string; rule_key: string; topic_id: string | null }[]
+      >`
+        SELECT id, dedupe_key, rule_key, topic_id
+        FROM insights
+        WHERE user_id = ${userId}::uuid AND status = 'aktif'
+      `;
+
+      const idsToResolve = active
+        .filter((a) => {
+          // R9 exception: an active R1 insight for a topic NOT re-evaluated
+          // tonight is left alone (its last evaluation still stands).
+          if (a.rule_key === "R1" && a.topic_id && !evaluated.has(a.topic_id)) return false;
+          return !triggered.has(a.dedupe_key);
+        })
+        .map((a) => a.id);
+
+      if (idsToResolve.length > 0) {
+        const done = await tx`
+          UPDATE insights SET status = 'cozuldu', updated_at = NOW()
+          WHERE user_id = ${userId}::uuid AND id::text = ANY(${idsToResolve})
+          RETURNING id
+        `;
+        resolved = done.length;
+      }
+
+      for (const s of input.signals) {
+        const id = s.id ?? randomUUID();
+        const rows = await tx`
+          INSERT INTO insights (
+            id, user_id, type, severity, title, body, subject_id, topic_id, status, rule_key, dedupe_key
+          ) VALUES (
+            ${id}::uuid, ${userId}::uuid, ${s.type}, ${s.severity}, ${s.title}, ${s.body},
+            ${s.subjectId ? String(s.subjectId) : null}::uuid,
+            ${s.topicId ? String(s.topicId) : null}::uuid,
+            ${s.status ?? "aktif"}, ${s.ruleKey}, ${s.dedupeKey}
+          )
+          ON CONFLICT (user_id, dedupe_key) DO NOTHING
+          RETURNING id
+        `;
+        if (rows.length > 0) created++;
+      }
+    });
+
+    return { created, resolved };
+  }
 
   async markInsightRead(userId: string, id: string, now?: Date): Promise<boolean> {
     const updated = await this.sql`

@@ -1,5 +1,6 @@
 import { eq, sql } from "drizzle-orm";
 import type {
+  InsightDto,
   PlannerProgramDayDto,
   PlannerTaskDto,
   SettingsBackupDto,
@@ -14,22 +15,22 @@ import type { RlsTx } from "@/db/rls-client";
 import { plannerServiceClient } from "@/lib/api-edge/planner-client";
 import { settingsServiceClient } from "@/lib/api-edge/settings-client";
 import { progressServiceClient } from "@/lib/api-edge/progress-client";
+import { analyticsServiceClient } from "@/lib/api-edge/analytics-client";
 import { MAX_IMPORT_TOTAL_ROWS } from "./data-import";
 import {
   dailyMetrics,
   examSubjectResults,
   examTopicResults,
   exams,
-  insights,
 } from "@/db/schema";
 
 /**
  * Bölüm 6.13/21.2 (RT2-01) — "veri yedekleme: tek tık JSON dışa/içe
  * aktarım (tüm tablolar)".
  *
- * PROGRESS-RESIDUAL-CUTOVER-A — Progress slice (`userTopicProgress`, `studySessions`,
- * `wrongAnswers`, `srItems`, `srReviews`) comes directly from Standalone Progress API /
- * Progress PostgreSQL via `progressServiceClient.exportProgress`. Zero Core Progress reads.
+ * PROGRESS-RESIDUAL-CUTOVER-A — Progress slice comes from the Standalone
+ * Progress API. INSIGHTS-CUTOVER-A — the `insights` slice comes from the
+ * Standalone Analytics API / Analytics PostgreSQL. Zero Core insights reads.
  */
 export type ExportedProgramDay = Omit<PlannerProgramDayDto, "tasks">;
 
@@ -47,7 +48,7 @@ export type ExportedData = {
   wrongAnswers: WrongAnswerDto[];
   srItems: SrItemDto[];
   srReviews: SrReviewBackupDto[];
-  insights: (typeof insights.$inferSelect)[];
+  insights: InsightDto[];
   dailyMetrics: (typeof dailyMetrics.$inferSelect)[];
 };
 
@@ -59,10 +60,11 @@ export async function exportDataJsonCore(
   /** User JWT — transport for Planner, Settings, and Progress services. */
   authToken: string,
 ): Promise<ExportedData> {
-  const [plannerExport, settingsBackup, progressBackup] = await Promise.all([
+  const [plannerExport, settingsBackup, progressBackup, insightsBackup] = await Promise.all([
     plannerServiceClient.exportProgram(authToken),
     settingsServiceClient.exportSettings(authToken),
     progressServiceClient.exportProgress(authToken),
+    analyticsServiceClient.exportInsightsBackup(authToken),
   ]);
 
   const plannerDays: ExportedProgramDay[] = plannerExport.days.map((d) => ({
@@ -85,7 +87,6 @@ export async function exportDataJsonCore(
       (select count(*) from exams where user_id = ${userId}) +
       (select count(*) from exam_subject_results where user_id = ${userId}) +
       (select count(*) from exam_topic_results where user_id = ${userId}) +
-      (select count(*) from insights where user_id = ${userId}) +
       (select count(*) from daily_metrics where user_id = ${userId})
     )::int as total
   `);
@@ -102,7 +103,8 @@ export async function exportDataJsonCore(
     (settingsBackup ? 1 : 0) +
     plannerDays.length +
     plannerTasks.length +
-    progressRowCount;
+    progressRowCount +
+    insightsBackup.insights.length;
 
   if (total > MAX_EXPORT_TOTAL_ROWS) {
     throw new Error(
@@ -110,17 +112,10 @@ export async function exportDataJsonCore(
     );
   }
 
-  const [
-    examsRows,
-    examSubjectResultsRows,
-    examTopicResultsRows,
-    insightsRows,
-    dailyMetricsRows,
-  ] = await Promise.all([
+  const [examsRows, examSubjectResultsRows, examTopicResultsRows, dailyMetricsRows] = await Promise.all([
     tx.select().from(exams).where(eq(exams.userId, userId)),
     tx.select().from(examSubjectResults).where(eq(examSubjectResults.userId, userId)),
     tx.select().from(examTopicResults).where(eq(examTopicResults.userId, userId)),
-    tx.select().from(insights).where(eq(insights.userId, userId)),
     tx.select().from(dailyMetrics).where(eq(dailyMetrics.userId, userId)),
   ]);
 
@@ -138,7 +133,7 @@ export async function exportDataJsonCore(
     wrongAnswers: progressBackup.wrongAnswers,
     srItems: progressBackup.srItems,
     srReviews: progressBackup.srReviews,
-    insights: insightsRows,
+    insights: insightsBackup.insights,
     dailyMetrics: dailyMetricsRows,
   };
 }

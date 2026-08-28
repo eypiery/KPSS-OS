@@ -6,20 +6,26 @@ import {
   hasTopic,
   resolveSubjectKey,
 } from "@kpss/curriculum";
-import type { PlannerProgramDayDto, PlannerTaskDto, SettingsImportRequest, ThemePreference } from "@kpss/contracts";
+import type {
+  InsightDto,
+  PlannerProgramDayDto,
+  PlannerTaskDto,
+  SettingsImportRequest,
+  ThemePreference,
+} from "@kpss/contracts";
 import type { RlsTx } from "@/db/rls-client";
 import {
   dailyMetrics,
   examSubjectResults,
   examTopicResults,
   exams,
-  insights,
   subjects,
   topics,
 } from "@/db/schema";
 import { plannerServiceClient } from "@/lib/api-edge/planner-client";
 import { settingsServiceClient } from "@/lib/api-edge/settings-client";
 import { progressServiceClient } from "@/lib/api-edge/progress-client";
+import { analyticsServiceClient } from "@/lib/api-edge/analytics-client";
 import { userResnapshotInputProvider } from "@/lib/resnapshot-inputs";
 import { resnapshotDay, type ResnapshotDayHooks } from "./daily-metrics";
 
@@ -195,7 +201,6 @@ async function isAccountEmpty(tx: RlsTx, userId: string): Promise<boolean> {
       .from(examTopicResults)
       .where(eq(examTopicResults.userId, userId))
       .limit(1),
-    tx.select({ id: insights.id }).from(insights).where(eq(insights.userId, userId)).limit(1),
     tx.select({ id: dailyMetrics.id }).from(dailyMetrics).where(eq(dailyMetrics.userId, userId)).limit(1),
   ]);
   return checks.every((rows) => rows.length === 0);
@@ -488,8 +493,15 @@ export async function importDataJsonCore(
       .insert(examTopicResults)
       .values(withOwner(data.examTopicResults) as unknown as (typeof examTopicResults.$inferInsert)[]);
 
-  if (data.insights.length > 0)
-    await tx.insert(insights).values(withOwner(data.insights) as unknown as (typeof insights.$inferInsert)[]);
+  // INSIGHTS-CUTOVER-A — persisted insights are restored through the Analytics
+  // service (its own DB, its own transaction). Zero Core `insights` write.
+  if (data.insights.length > 0) {
+    const res = await analyticsServiceClient.importInsightsBackup(
+      authToken,
+      data.insights as unknown as InsightDto[],
+    );
+    if (!res.success) throw new Error("Insights import failed.");
+  }
   if (data.dailyMetrics.length > 0)
     await tx
       .insert(dailyMetrics)

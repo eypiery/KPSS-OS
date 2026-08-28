@@ -14,6 +14,15 @@ const configSchema = z.object({
   supabaseUrl: z.string().url().optional(),
   supabaseJwtSecret: z.string().min(8).optional(),
   progressApiBaseUrl: z.string().url().default("http://127.0.0.1:3005"),
+  /**
+   * INSIGHTS-CUTOVER-A — the dedicated Analytics database is the runtime
+   * persistence source for the `insights` table (PostgresInsightsRepository).
+   * Fail-closed: the service refuses to start with a Postgres repository if
+   * this is missing. No fallback to the Core DATABASE_URL.
+   */
+  analyticsDatabaseUrl: z.string().min(1).optional(),
+  /** Shared secret authenticating the nightly cron to Analytics internal routes. */
+  serviceSecret: z.string().optional(),
 });
 
 export type AnalyticsServiceConfig = z.infer<typeof configSchema>;
@@ -26,5 +35,7 @@ export function loadConfig(): AnalyticsServiceConfig {
     supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL,
     supabaseJwtSecret: process.env.SUPABASE_JWT_SECRET,
     progressApiBaseUrl: process.env.PROGRESS_API_BASE_URL,
+    analyticsDatabaseUrl: process.env.ANALYTICS_DATABASE_URL ?? process.env.TEST_ANALYTICS_DATABASE_URL,
+    serviceSecret: process.env.ANALYTICS_SERVICE_SECRET,
   });
 }

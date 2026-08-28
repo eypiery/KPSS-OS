@@ -211,6 +211,37 @@ export interface InsightsImportResponse {
   };
 }
 
+// ----------------------------------------------------------------------------
+// INSIGHTS-CUTOVER-A — HTTP request/response DTOs
+// ----------------------------------------------------------------------------
+
+/** User-facing persisted-insight list (dashboard strip / report feed). */
+export interface InsightsListResponse {
+  insights: InsightDto[];
+}
+
+export interface InsightMutationResponse {
+  ok: boolean;
+}
+
+/**
+ * Internal (service-authenticated) nightly-cron insight reconcile. One
+ * transaction: resolve active insights whose condition no longer fires
+ * (respecting the R1 dirty-topic exception), then dedupe-insert the freshly
+ * triggered signals.
+ */
+export interface InsightsReconcileInternalRequest {
+  userId: string;
+  signals: CreateInsightInput[];
+  /** Topic ids `stepMastery` actually re-evaluated tonight (R1/R9 exception). */
+  evaluatedTopicIds: string[];
+}
+
+export interface InsightsReconcileInternalResponse {
+  created: number;
+  resolved: number;
+}
+
 export interface LearningInsightDto {
   id: string;
   type: "warning" | "opportunity" | "achievement" | "recommendation";

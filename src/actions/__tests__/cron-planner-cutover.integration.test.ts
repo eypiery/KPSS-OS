@@ -1,7 +1,7 @@
 import { and, eq, sql } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "@/db/client";
-import { dailyMetrics, insights, settings, srItems, userTopicProgress } from "@/db/schema";
+import { dailyMetrics, settings, srItems, userTopicProgress } from "@/db/schema";
 import {
   closeYesterdayIfNeeded,
   getPendingWorkItems,
@@ -25,8 +25,9 @@ import { startCronHarness, type CronHarness } from "@/test/cron-integration-harn
  * post-cutover path: in-process planner-api over a dedicated Planner DB +
  * in-process progress-api, reached over HTTP by the production
  * `plannerServiceClient` / `progressServiceClient` singletons. Core (Supabase)
- * still owns `daily_metrics` / `settings` / `sr_items` / `insights` /
- * `user_topic_progress`.
+ * still owns `daily_metrics` / `settings` / `sr_items` / `user_topic_progress`;
+ * INSIGHTS-CUTOVER-A moved the `insights` slice to the Analytics service, so the
+ * R8 assertion reads the harness Analytics DB.
  *
  * Also asserts the Core `program_days` / `tasks` row delta stays exactly 0.
  */
@@ -46,7 +47,7 @@ async function coreProgramRowCounts(uid: string) {
 }
 
 async function clearCore(uid: string) {
-  await db.delete(insights).where(eq(insights.userId, uid));
+  await h.clearAnalyticsUser(uid);
   await db.delete(dailyMetrics).where(eq(dailyMetrics.userId, uid));
   await db.delete(srItems).where(eq(srItems.userId, uid));
   await db.delete(userTopicProgress).where(eq(userTopicProgress.userId, uid));
@@ -210,11 +211,8 @@ describe("PLANNER-CUTOVER-CLOSE-A: nightly cron over the live service path", () 
 
     await runFullNightlyClosing(userId);
 
-    const rows = await db
-      .select({ ruleKey: insights.ruleKey })
-      .from(insights)
-      .where(and(eq(insights.userId, userId), eq(insights.status, "aktif")));
-    expect(rows.some((r) => r.ruleKey === "R8")).toBe(true);
+    const active = (await h.analyticsInsights(userId)).filter((i) => i.status === "aktif");
+    expect(active.some((r) => r.ruleKey === "R8")).toBe(true);
   }, 45_000);
 
   it("Planner outage fails the step safely — no crash, no Core daily_metrics write, no Core fallback", async () => {

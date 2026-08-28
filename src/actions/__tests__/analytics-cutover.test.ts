@@ -3,6 +3,7 @@ import { createProgressApp, type ProgressAppInstance } from "../../../services/p
 import { createTestProgressDatabase, type TestPostgresInstance } from "../../../services/progress-api/src/__tests__/test-pg-helper.js";
 import { createPostgresProgressRepositories } from "../../../services/progress-api/src/adapters/postgres-progress-repository.js";
 import { createAnalyticsApp, type AnalyticsAppInstance } from "../../../services/analytics-api/src/app.js";
+import { createInMemoryInsightsRepository } from "../../../services/analytics-api/src/adapters/in-memory-insights-repository.js";
 import { ProgressServiceClient } from "@/lib/api-edge/progress-client";
 import { AnalyticsServiceClient } from "@/lib/api-edge/analytics-client";
 import { TestTokenVerifier } from "@kpss/service-core";
@@ -61,6 +62,7 @@ describe("ANALYTICS-CUTOVER-A: End-to-End Application Traffic & Analytics API Se
         progressApiBaseUrl: progressBaseUrl,
       },
       verifier: testVerifier,
+      insightsRepository: createInMemoryInsightsRepository(),
     });
     const { port: analyticsPort } = await analyticsApp.server.listen(0);
     const analyticsBaseUrl = `http://127.0.0.1:${analyticsPort}`;
@@ -153,7 +155,7 @@ describe("ANALYTICS-CUTOVER-A: End-to-End Application Traffic & Analytics API Se
   });
 
   it("5. Proof: Learning Insights derives actionable advice from real progress state", async () => {
-    const insights = await analyticsClient.getInsights(tokenA);
+    const insights = await analyticsClient.getLearningInsights(tokenA);
     expect(insights).not.toBeNull();
     expect(insights!.userId).toBe(USER_A_ID);
     expect(Array.isArray(insights!.insights)).toBe(true);

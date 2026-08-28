@@ -1,36 +1,34 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { z } from "zod";
-import { getAuthenticatedUser } from "@/lib/supabase/server";
-import { withRlsDb } from "@/db/rls-client";
-import { archiveInsightCore, markInsightReadCore } from "@/application/insights";
+import { getAuthenticatedUser, getAuthenticatedUserToken } from "@/lib/supabase/server";
+import { insightIdSchema, type InsightIdInput } from "@/application/insights";
+import { analyticsServiceClient } from "@/lib/api-edge/analytics-client";
 import type { ActionResult } from "./study-sessions";
 import { toSafeError } from "@/application/safe-error";
 
-const insightIdSchema = z.object({ id: z.string().uuid("Geçersiz içgörü kimliği.") });
-
-async function getAuthenticatedUserId(): Promise<string> {
+async function requireToken(): Promise<string> {
   const user = await getAuthenticatedUser();
   if (!user) throw new Error("Oturum bulunamadı.");
-  return user.id;
+  const token = await getAuthenticatedUserToken();
+  if (!token) throw new Error("Oturum bulunamadı.");
+  return token;
 }
 
 /**
- * P1-A: iş mantığı `@/application/insights`'a taşındı — bu dosya artık
- * yalnızca adapter'dır.
+ * INSIGHTS-CUTOVER-A — içgörü yaşam döngüsü mutasyonları standalone Analytics
+ * servisi üzerinden yürütülür (Core `insights` yazımı YOK, Core fallback YOK).
  */
-export async function markInsightRead(
-  input: z.infer<typeof insightIdSchema>,
-): Promise<ActionResult<null>> {
+export async function markInsightRead(input: InsightIdInput): Promise<ActionResult<null>> {
   const parsed = insightIdSchema.safeParse(input);
   if (!parsed.success) {
     return { ok: false, error: "Geçersiz istek." };
   }
 
   try {
-    const userId = await getAuthenticatedUserId();
-    await withRlsDb(userId, (tx) => markInsightReadCore(tx, userId, parsed.data.id));
+    const token = await requireToken();
+    const ok = await analyticsServiceClient.markInsightRead(token, parsed.data.id);
+    if (!ok) return { ok: false, error: "İçgörü bulunamadı." };
 
     revalidatePath("/");
     return { ok: true, data: null };
@@ -39,17 +37,16 @@ export async function markInsightRead(
   }
 }
 
-export async function archiveInsight(
-  input: z.infer<typeof insightIdSchema>,
-): Promise<ActionResult<null>> {
+export async function archiveInsight(input: InsightIdInput): Promise<ActionResult<null>> {
   const parsed = insightIdSchema.safeParse(input);
   if (!parsed.success) {
     return { ok: false, error: "Geçersiz istek." };
   }
 
   try {
-    const userId = await getAuthenticatedUserId();
-    await withRlsDb(userId, (tx) => archiveInsightCore(tx, userId, parsed.data.id));
+    const token = await requireToken();
+    const ok = await analyticsServiceClient.archiveInsight(token, parsed.data.id);
+    if (!ok) return { ok: false, error: "İçgörü bulunamadı." };
 
     revalidatePath("/");
     return { ok: true, data: null };

@@ -94,14 +94,12 @@ export async function getHaftalikRaporData(isoHafta: string): Promise<HaftalikRa
       token
         ? plannerServiceClient.getRangeTasks(token, nextWeekStartStr, nextWeekEndStr).catch(() => [])
         : Promise.resolve([]),
-      withRlsDb(userId, (tx) =>
-        tx.execute<FocusInsight>(sql`
-          select id as "id", title as "title", severity::text as "severity"
-          from insights
-          where user_id = ${userId} and created_at::date >= ${startDate} and created_at::date <= ${endDate}
-          order by case severity when 'kritik' then 3 when 'uyari' then 2 else 1 end desc, created_at desc
-        `),
-      ),
+      // INSIGHTS-CUTOVER-A — persisted insights for the week come from the Analytics service.
+      token
+        ? analyticsServiceClient
+            .listInsights(token, { from: startDate, to: endDate, orderBySeverity: true, limit: 200 })
+            .then((rows) => rows.map((r) => ({ id: r.id, title: r.title, severity: r.severity })))
+        : Promise.resolve([] as FocusInsight[]),
       token ? analyticsServiceClient.getWeeklyReportMetrics(token, { isoHafta, startDate, endDate }) : Promise.resolve(null),
     ]);
 
