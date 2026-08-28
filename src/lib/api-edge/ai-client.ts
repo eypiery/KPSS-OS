@@ -1,3 +1,5 @@
+import "server-only";
+
 /**
  * @fileoverview API Edge / Gateway Client adapter for AI API service.
  * Resilient proxy seam with bounded timeouts, request correlation, streaming, and failure isolation.
@@ -6,23 +8,37 @@
 import {
   type AiChatRequest,
   type AiChatResponse,
+  type AiCoachMessageDto,
+  type AiCoachThreadDto,
+  type AiCoachUsageRecordDto,
   type AiHealthResponse,
   type AiMetaDto,
+  type AiRateLimitStatusDto,
+  type AiThreadMessagesResponse,
+  type AiUsageSummaryDto,
+  type AppendAiMessageRequest,
+  type ConsumeAiRateLimitRequest,
+  type CreateAiThreadRequest,
+  type RecordAiUsageRequest,
+  type UpdateAiThreadRequest,
   HEADER_REQUEST_ID,
 } from "@kpss/contracts";
 
 export interface AiClientOptions {
   baseUrl?: string;
   timeoutMs?: number;
+  serviceSecret?: string;
 }
 
 export class AiServiceClient {
   private readonly baseUrl: string;
   private readonly timeoutMs: number;
+  private readonly serviceSecret: string | undefined;
 
   constructor(options?: AiClientOptions) {
     this.baseUrl = options?.baseUrl ?? process.env.AI_API_BASE_URL ?? "http://localhost:3002";
     this.timeoutMs = options?.timeoutMs ?? 60_000;
+    this.serviceSecret = options?.serviceSecret ?? process.env.AI_SERVICE_SECRET;
   }
 
   /**
@@ -200,6 +216,263 @@ export class AiServiceClient {
       }
 
       return finalResult;
+    } catch {
+      return null;
+    }
+  }
+
+  // ==========================================================================
+  // THREAD PERSISTENCE (AI-PERSISTENCE-DB-FOUNDATION-A)
+  // ==========================================================================
+
+  public async createThread(
+    authToken: string,
+    title?: string,
+    requestId?: string
+  ): Promise<AiCoachThreadDto | null> {
+    try {
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${authToken}`,
+      };
+      if (requestId) headers[HEADER_REQUEST_ID] = requestId;
+
+      const body: CreateAiThreadRequest = { title };
+      const res = await fetch(`${this.baseUrl}/v1/threads`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify(body),
+      });
+
+      if (!res.ok) return null;
+      return (await res.json()) as AiCoachThreadDto;
+    } catch {
+      return null;
+    }
+  }
+
+  public async listThreads(
+    authToken: string,
+    options?: { limit?: number; cursor?: string },
+    requestId?: string
+  ): Promise<AiCoachThreadDto[] | null> {
+    try {
+      const headers: Record<string, string> = {
+        Authorization: `Bearer ${authToken}`,
+      };
+      if (requestId) headers[HEADER_REQUEST_ID] = requestId;
+
+      const params = new URLSearchParams();
+      if (options?.limit) params.set("limit", String(options.limit));
+      if (options?.cursor) params.set("cursor", options.cursor);
+
+      const qs = params.toString();
+      const url = qs ? `${this.baseUrl}/v1/threads?${qs}` : `${this.baseUrl}/v1/threads`;
+
+      const res = await fetch(url, { method: "GET", headers });
+      if (!res.ok) return null;
+
+      const data = (await res.json()) as { threads: AiCoachThreadDto[] };
+      return data.threads;
+    } catch {
+      return null;
+    }
+  }
+
+  public async getThread(
+    authToken: string,
+    threadId: string,
+    requestId?: string
+  ): Promise<AiCoachThreadDto | null> {
+    try {
+      const headers: Record<string, string> = {
+        Authorization: `Bearer ${authToken}`,
+      };
+      if (requestId) headers[HEADER_REQUEST_ID] = requestId;
+
+      const res = await fetch(`${this.baseUrl}/v1/threads/${threadId}`, { method: "GET", headers });
+      if (!res.ok) return null;
+      return (await res.json()) as AiCoachThreadDto;
+    } catch {
+      return null;
+    }
+  }
+
+  public async updateThread(
+    authToken: string,
+    threadId: string,
+    title: string,
+    requestId?: string
+  ): Promise<AiCoachThreadDto | null> {
+    try {
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${authToken}`,
+      };
+      if (requestId) headers[HEADER_REQUEST_ID] = requestId;
+
+      const body: UpdateAiThreadRequest = { title };
+      const res = await fetch(`${this.baseUrl}/v1/threads/${threadId}`, {
+        method: "PATCH",
+        headers,
+        body: JSON.stringify(body),
+      });
+
+      if (!res.ok) return null;
+      return (await res.json()) as AiCoachThreadDto;
+    } catch {
+      return null;
+    }
+  }
+
+  public async deleteThread(
+    authToken: string,
+    threadId: string,
+    requestId?: string
+  ): Promise<boolean> {
+    try {
+      const headers: Record<string, string> = {
+        Authorization: `Bearer ${authToken}`,
+      };
+      if (requestId) headers[HEADER_REQUEST_ID] = requestId;
+
+      const res = await fetch(`${this.baseUrl}/v1/threads/${threadId}`, {
+        method: "DELETE",
+        headers,
+      });
+      return res.ok;
+    } catch {
+      return false;
+    }
+  }
+
+  public async listThreadMessages(
+    authToken: string,
+    threadId: string,
+    options?: { limit?: number; cursor?: string },
+    requestId?: string
+  ): Promise<AiThreadMessagesResponse | null> {
+    try {
+      const headers: Record<string, string> = {
+        Authorization: `Bearer ${authToken}`,
+      };
+      if (requestId) headers[HEADER_REQUEST_ID] = requestId;
+
+      const params = new URLSearchParams();
+      if (options?.limit) params.set("limit", String(options.limit));
+      if (options?.cursor) params.set("cursor", options.cursor);
+
+      const qs = params.toString();
+      const url = qs
+        ? `${this.baseUrl}/v1/threads/${threadId}/messages?${qs}`
+        : `${this.baseUrl}/v1/threads/${threadId}/messages`;
+
+      const res = await fetch(url, { method: "GET", headers });
+      if (!res.ok) return null;
+      return (await res.json()) as AiThreadMessagesResponse;
+    } catch {
+      return null;
+    }
+  }
+
+  public async appendThreadMessage(
+    authToken: string,
+    threadId: string,
+    payload: AppendAiMessageRequest,
+    requestId?: string
+  ): Promise<AiCoachMessageDto | null> {
+    try {
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${authToken}`,
+      };
+      if (requestId) headers[HEADER_REQUEST_ID] = requestId;
+
+      const res = await fetch(`${this.baseUrl}/v1/threads/${threadId}/messages`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify(payload),
+      });
+
+      if (!res.ok) return null;
+      return (await res.json()) as AiCoachMessageDto;
+    } catch {
+      return null;
+    }
+  }
+
+  // ==========================================================================
+  // SYSTEM / INTERNAL OPERATIONS (x-service-auth)
+  // ==========================================================================
+
+  public async systemRecordUsage(
+    payload: RecordAiUsageRequest,
+    requestId?: string
+  ): Promise<AiCoachUsageRecordDto | null> {
+    try {
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+      };
+      if (this.serviceSecret) headers["x-service-auth"] = this.serviceSecret;
+      if (requestId) headers[HEADER_REQUEST_ID] = requestId;
+
+      const res = await fetch(`${this.baseUrl}/v1/internal/ai/usage`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify(payload),
+      });
+
+      if (!res.ok) return null;
+      return (await res.json()) as AiCoachUsageRecordDto;
+    } catch {
+      return null;
+    }
+  }
+
+  public async systemGetUsageSummary(
+    userId: string,
+    options?: { since?: Date },
+    requestId?: string
+  ): Promise<AiUsageSummaryDto | null> {
+    try {
+      const headers: Record<string, string> = {};
+      if (this.serviceSecret) headers["x-service-auth"] = this.serviceSecret;
+      if (requestId) headers[HEADER_REQUEST_ID] = requestId;
+
+      const params = new URLSearchParams({ userId });
+      if (options?.since) params.set("since", options.since.toISOString());
+
+      const res = await fetch(`${this.baseUrl}/v1/internal/ai/usage-summary?${params.toString()}`, {
+        method: "GET",
+        headers,
+      });
+
+      if (!res.ok) return null;
+      return (await res.json()) as AiUsageSummaryDto;
+    } catch {
+      return null;
+    }
+  }
+
+  public async systemConsumeRateLimit(
+    payload: ConsumeAiRateLimitRequest,
+    requestId?: string
+  ): Promise<AiRateLimitStatusDto | null> {
+    try {
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+      };
+      if (this.serviceSecret) headers["x-service-auth"] = this.serviceSecret;
+      if (requestId) headers[HEADER_REQUEST_ID] = requestId;
+
+      const res = await fetch(`${this.baseUrl}/v1/internal/ai/rate-limit`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify(payload),
+      });
+
+      if (!res.ok) return null;
+      return (await res.json()) as AiRateLimitStatusDto;
     } catch {
       return null;
     }

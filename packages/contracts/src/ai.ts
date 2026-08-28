@@ -77,3 +77,97 @@ export interface AiMetaDto {
     streaming: boolean;
   };
 }
+
+// ============================================================================
+// AI PERSISTENCE CONTRACTS (AI-PERSISTENCE-DB-FOUNDATION-A)
+// ============================================================================
+
+export interface AiCoachThreadDto {
+  id: string;
+  userId: string;
+  title: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateAiThreadRequest {
+  title?: string;
+}
+
+export interface UpdateAiThreadRequest {
+  title: string;
+}
+
+export interface AiCoachMessageDto {
+  id: string;
+  threadId: string;
+  userId: string;
+  role: "user" | "assistant";
+  content: string;
+  createdAt: string;
+}
+
+export interface AppendAiMessageRequest {
+  role: "user" | "assistant";
+  content: string;
+}
+
+export interface AiThreadMessagesResponse {
+  items: AiCoachMessageDto[];
+  nextCursor: string | null;
+}
+
+export type AiCoachUsageStatus =
+  | "success"
+  | "provider_error"
+  | "timeout"
+  | "rate_limited"
+  | "invalid_response";
+
+export interface AiCoachUsageRecordDto {
+  id: string;
+  userId: string;
+  threadId: string | null;
+  provider: string;
+  model: string;
+  requestedAt: string;
+  latencyMs: number;
+  status: AiCoachUsageStatus;
+  inputTokens: number | null;
+  outputTokens: number | null;
+  totalTokens: number | null;
+  errorMessage: string | null;
+}
+
+export interface RecordAiUsageRequest {
+  userId?: string;
+  threadId?: string | null;
+  provider: string;
+  model: string;
+  latencyMs: number;
+  status: AiCoachUsageStatus;
+  inputTokens?: number | null;
+  outputTokens?: number | null;
+  totalTokens?: number | null;
+  errorMessage?: string | null;
+}
+
+export interface AiUsageSummaryDto {
+  totalRequests: number;
+  totalTokens: number;
+  inputTokens: number;
+  outputTokens: number;
+}
+
+export interface AiRateLimitStatusDto {
+  allowed: boolean;
+  retryAfterSeconds?: number;
+  minuteCount?: number;
+  hourCount?: number;
+}
+
+export interface ConsumeAiRateLimitRequest {
+  userId?: string;
+  maxPerMinute?: number;
+  maxPerHour?: number;
+}
