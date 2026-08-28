@@ -1,11 +1,10 @@
-import { sql } from "drizzle-orm";
 import { AppShell } from "@/components/shell/app-shell";
 import { getAuthenticatedUser, getAuthenticatedUserToken } from "@/lib/supabase/server";
-import { withRlsDb } from "@/db/rls-client";
 import { closeYesterdayIfNeeded } from "@/application/cron";
 import { plannerServiceClient } from "@/lib/api-edge/planner-client";
 import { settingsServiceClient } from "@/lib/api-edge/settings-client";
 import { ensureUserProvisioned } from "@/lib/provisioning-orchestration";
+import { getTodayComputedMetrics } from "@/lib/derived-daily-metrics";
 import { buildExamConfig, type ExamConfig } from "@/lib/exam-countdown";
 import { getActiveInsight, getProgramStartInfo } from "./dashboard-data";
 
@@ -29,11 +28,13 @@ const EMPTY_TOP_BAR_CONTEXT: TopBarContext = { examConfig: null, phase: null, di
  * aşağıdaki select'e bu kolonları eklemek ve `buildExamConfig`'e 2. argüman
  * olarak geçmek (bkz. `buildExamConfig` doc'u) — `ExamCountdown` ve
  * `AppShell`/`TopBar` tipleri hiç değişmez. Bugünün fazı = program_days.phase
- * (S1'den beri dolu); disiplin skoru = en güncel daily_metrics.discipline_score
- * (S2'den beri dolu; ana Dashboard'daki büyük halkayla aynı kaynak — bkz.
- * `dashboard-data.ts`). Kullanıcı oturumuna bağlı RLS'li okuma (Bölüm 8 ilke
- * 3, 12.5). DB/seed henüz hazır değilse (ör. ilk kurulum) sessizce null'a
- * düşer — üst çubuk bu durumda "—" gösterir (boş/hata durumu, Bölüm 26.2).
+ * (S1'den beri dolu); disiplin skoru artık Core `daily_metrics`ten OKUNMAZ
+ * (DAILY-METRICS-NONCRON-CUTOVER-A) — Planner API + Progress API'den bugün
+ * için canlı türetilir (`getTodayComputedMetrics`, ana Dashboard'daki büyük
+ * halkayla AYNI formül/kaynak — bkz. `dashboard-data.ts`). Kullanıcı
+ * oturumuna bağlı JWT'li okuma. Servis(ler) henüz hazır değilse (ör. ilk
+ * kurulum) sessizce null'a düşer — üst çubuk bu durumda "—" gösterir
+ * (boş/hata durumu, Bölüm 26.2).
  */
 async function getTopBarContext(): Promise<TopBarContext> {
   try {
@@ -42,23 +43,16 @@ async function getTopBarContext(): Promise<TopBarContext> {
 
     const token = await getAuthenticatedUserToken();
 
-    const [settingsRes, disciplineRow, plannerToday] = await Promise.all([
+    const [settingsRes, todayMetric, plannerToday] = await Promise.all([
       token ? settingsServiceClient.getSettings(token) : Promise.resolve(null),
-      withRlsDb(user.id, async (tx) => {
-        const [r] = await tx.execute<{ disciplineScore: number | null }>(sql`
-          select discipline_score as "disciplineScore"
-          from daily_metrics where user_id = ${user.id}
-          order by date desc limit 1
-        `);
-        return r;
-      }),
+      token ? getTodayComputedMetrics(user.id, token).catch(() => null) : Promise.resolve(null),
       token ? plannerServiceClient.getToday(token).catch(() => null) : Promise.resolve(null),
     ]);
 
     return {
       examConfig: buildExamConfig(settingsRes?.examDate ?? null),
       phase: plannerToday?.programDay?.phase ?? null,
-      disciplineScore: disciplineRow?.disciplineScore ?? null,
+      disciplineScore: todayMetric?.disciplineScore ?? null,
       userEmail: user.email ?? null,
     };
   } catch {

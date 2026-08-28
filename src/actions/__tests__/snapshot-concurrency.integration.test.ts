@@ -142,19 +142,16 @@ describe("resnapshotDay — deterministic race matrix (gerçek write path'lere k
     expect(metric.totalCorrect).toBe(8);
   }, 30_000);
 
-  it("D — resnapshot vs DATA IMPORT: canonical daily_metrics re-derive + study_sessions/sr_items restore + isCompleted/mastery sadakati + mastery_input_version REGRESYONU YOK + bystander etkilenmez", async () => {
+  it("D — DATA IMPORT (DAILY-METRICS-NONCRON-CUTOVER-A): export canonically re-derives daily metrics (stale Core garbage ignored) + import writes ZERO Core daily_metrics + study_sessions/sr_items restore + isCompleted/mastery sadakati + mastery_input_version REGRESYONU YOK + bystander etkilenmez", async () => {
     if (!dbAvailable) return skipMessage("snapshot race — vs DATA IMPORT");
-    // NOT: import'un `isAccountEmpty` ön-koşulu (settings/programDays/
-    // dailyMetrics dahil TÜM tablolar boş olmalı) yapısal olarak, hedef
-    // hesaba HENÜZ import bitmeden dışarıdan bağımsız bir `resnapshotDay`
-    // çağrısı yapılmasını imkânsız kılar (o çağrının kendisi bile bir
-    // `daily_metrics` satırı yaratıp hesabı "boş değil" yapardı, import'u
-    // reddettirirdi) — bu yüzden burada `import`'un KENDİ İÇ affectedDates
-    // resnapshot geçişinin, bilerek stale/yanlış import edilen ham
-    // `dailyMetrics` değerinin ÜZERİNE canonical değeri yazdığı kanıtlanıyor
-    // (section 3'ün istediği asıl garanti) — `resnapshotHooks` enjeksiyonuyla
-    // (yeni, testler-için, `data-import.ts`'e eklenen minimal passthrough)
-    // iç resnapshot'ın GERÇEKTEN çalıştığı deterministik olarak doğrulanıyor.
+    // DAILY-METRICS-NONCRON-CUTOVER-A: `importDataJsonCore` no longer writes
+    // Core `daily_metrics` at all (non-cron `daily_metrics` writes are ZERO).
+    // The "stale Core value must not survive" guarantee this test originally
+    // proved now holds at EXPORT time instead: `exportDataJsonCore` derives
+    // the legacy `dailyMetrics` backup slice from the canonical Planner API +
+    // Progress API state (`computeDailyMetricsSnapshot`), never from the Core
+    // `daily_metrics` row — so a deliberately wrong/stale Core row (inserted
+    // below) must NOT leak into the exported value.
     const sourceUserId = await createTestAuthUser();
     const targetUserId = await createTestAuthUser();
     const bystanderUserId = await createTestAuthUser();
@@ -187,14 +184,19 @@ describe("resnapshotDay — deterministic race matrix (gerçek write path'lere k
         .update(userTopicProgress)
         .set({ masteryInputVersion: 0 })
         .where(and(eq(userTopicProgress.userId, sourceUserId), eq(userTopicProgress.topicId, topic.id)));
-      // BİLEREK YANLIŞ/stale bir dailyMetrics — import'un ham değeri OLDUĞU
-      // GİBİ geri yazmaması, canonical resnapshot'ın ÜZERİNE yazması gerekiyor.
+      // BİLEREK YANLIŞ/stale bir Core dailyMetrics satırı — export'un ham
+      // Core değerini DEĞİL, Planner/Progress API'den türetilmiş canonical
+      // değeri (20/15) üretmesi gerektiğini kanıtlamak için.
       await db.insert(dailyMetrics).values({ userId: sourceUserId, date: D, perSubject: {}, streak: 1, totalQuestions: 9999, totalCorrect: 9999 });
 
       const exported = await withRlsDb(sourceUserId, (tx) =>
         exportDataJsonCore(tx, sourceUserId, h.token(sourceUserId)),
       );
-      expect(exported.dailyMetrics.find((r) => r.date === D)?.totalQuestions).toBe(9999); // export sadakati doğrula.
+      // Stale Core `daily_metrics` (9999) hiçbir zaman export'a sızmaz —
+      // canonical türetilmiş değer (20/15) döner.
+      const exportedMetric = exported.dailyMetrics.find((r) => r.date === D);
+      expect(exportedMetric?.totalQuestions).toBe(20);
+      expect(exportedMetric?.totalCorrect).toBe(15);
       const exportedProgress = exported.userTopicProgress.find((r) => r.topicId === topic.id);
       expect(exportedProgress?.masteryInputVersion).toBe(0); // stale değer gerçekten export'a taşındı.
       expect(exportedProgress?.isCompleted).toBe(true);
@@ -205,7 +207,7 @@ describe("resnapshotDay — deterministic race matrix (gerçek write path'lere k
       // Kaynağı sil: gerçek "restore to fresh project" senaryosunda kaynak ve
       // hedef ASLA aynı veritabanında eşzamanlı var olmaz. Import orijinal
       // `id` değerlerini sadakatle korur — kaynak silinmeden import edilirse
-      // (dokunulan HER tabloda: program_days/study_sessions/daily_metrics/
+      // (dokunulan HER tabloda: program_days/study_sessions/
       // user_topic_progress/sr_items) primary-key çakışması yaşanır. Bu ürün
       // bug'ı DEĞİL, `data-export-import.integration.test.ts`'in kendi
       // `deleteAllForUser` helper'ında zaten belgelenen bir ön-koşuldur.
@@ -215,20 +217,11 @@ describe("resnapshotDay — deterministic race matrix (gerçek write path'lere k
       await db.delete(userTopicProgress).where(eq(userTopicProgress.userId, sourceUserId));
       await db.delete(dailyMetrics).where(eq(dailyMetrics.userId, sourceUserId));
 
-      let internalResnapshotObserved = false;
-      await withRlsDb(targetUserId, (tx) =>
-        importDataJsonCore(tx, targetUserId, exported, h.token(targetUserId), {
-          afterLock: async () => {
-            internalResnapshotObserved = true;
-          },
-        }),
-      );
-      expect(internalResnapshotObserved).toBe(true); // import'un KENDİ resnapshot'ı gerçekten çalıştı.
+      await withRlsDb(targetUserId, (tx) => importDataJsonCore(tx, targetUserId, exported, h.token(targetUserId)));
 
-      // 1) canonical daily_metrics re-derive — 9999 DEĞİL.
-      const [metric] = await db.select().from(dailyMetrics).where(and(eq(dailyMetrics.userId, targetUserId), eq(dailyMetrics.date, D)));
-      expect(metric.totalQuestions).toBe(20);
-      expect(metric.totalCorrect).toBe(15);
+      // 1) DAILY-METRICS-NONCRON-CUTOVER-A — import writes ZERO Core daily_metrics.
+      const targetMetrics = await db.select().from(dailyMetrics).where(and(eq(dailyMetrics.userId, targetUserId), eq(dailyMetrics.date, D)));
+      expect(targetMetrics).toHaveLength(0);
 
       // 2) study_sessions restore edildi.
       const targetSessions = await db.select().from(studySessions).where(eq(studySessions.userId, targetUserId));

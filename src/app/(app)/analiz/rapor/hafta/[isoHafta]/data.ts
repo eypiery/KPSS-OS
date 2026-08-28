@@ -1,10 +1,9 @@
 import "server-only";
-import { sql } from "drizzle-orm";
 import { getAuthenticatedUser, getAuthenticatedUserToken } from "@/lib/supabase/server";
-import { withRlsDb } from "@/db/rls-client";
 import { getIsoWeekDateRange } from "@/domain/report";
 import { analyticsServiceClient } from "@/lib/api-edge/analytics-client";
 import { plannerServiceClient } from "@/lib/api-edge/planner-client";
+import { progressServiceClient } from "@/lib/api-edge/progress-client";
 
 async function getOwnerUserId(): Promise<string | null> {
   const user = await getAuthenticatedUser();
@@ -62,35 +61,19 @@ export async function getHaftalikRaporData(isoHafta: string): Promise<HaftalikRa
     const nextWeekEndStr = nextWeekEnd.toISOString().slice(0, 10);
 
     const [
-      [weekTotals],
       weekRange,
+      weekActivity,
       plannerNextWeekTasks,
       focusInsights,
       analyticsWeekly,
     ] = await Promise.all([
-      withRlsDb(userId, (tx) =>
-        tx.execute<{
-          tasksCompleted: number;
-          tasksTotal: number;
-          tasksCarried: number;
-          questionsActual: number;
-          reviewsDone: number;
-          reviewsDue: number;
-        }>(sql`
-          select
-            coalesce(sum(tasks_completed), 0)::int as "tasksCompleted",
-            coalesce(sum(tasks_total), 0)::int as "tasksTotal",
-            coalesce(sum(tasks_carried), 0)::int as "tasksCarried",
-            coalesce(sum(total_questions), 0)::int as "questionsActual",
-            coalesce(sum(reviews_done), 0)::int as "reviewsDone",
-            coalesce(sum(reviews_due), 0)::int as "reviewsDue"
-          from daily_metrics
-          where user_id = ${userId} and date >= ${startDate} and date <= ${endDate}
-        `),
-      ),
       token
         ? plannerServiceClient.getRangeSummary(token, startDate, endDate).catch(() => null)
         : Promise.resolve(null),
+      // DAILY-METRICS-NONCRON-CUTOVER-A — questionsActual derives from the
+      // Progress API's per-date activity feed (same source `getTodayComputedMetrics`/
+      // Dashboard use), never from Core `daily_metrics`.
+      token ? progressServiceClient.getDailyActivity(token, endDate) : Promise.resolve([]),
       token
         ? plannerServiceClient.getRangeTasks(token, nextWeekStartStr, nextWeekEndStr).catch(() => [])
         : Promise.resolve([]),
@@ -104,22 +87,27 @@ export async function getHaftalikRaporData(isoHafta: string): Promise<HaftalikRa
     ]);
 
     const questionsTarget = weekRange?.questionsTarget ?? 0;
+    const questionsActual = weekActivity
+      .filter((a) => a.date >= startDate && a.date <= endDate)
+      .reduce((sum, a) => sum + a.totalQuestions, 0);
     const nextWeekTasks: NextWeekTask[] = plannerNextWeekTasks.map((t) => ({
       id: t.id,
       title: t.title,
       date: t.date,
     }));
 
-    const hasData = (weekTotals?.tasksTotal ?? 0) > 0 || questionsTarget > 0 || (weekTotals?.reviewsDue ?? 0) > 0;
+    // reviewsDone/reviewsDue mirror the ONE canonical `daily_metrics` formula
+    // (`application/daily-metrics.ts`), which always derives both as 0.
+    const hasData = (weekRange?.tasksTotal ?? 0) > 0 || questionsTarget > 0;
     const kpis: WeekKpis | null = hasData
       ? {
-          tasksCompleted: weekTotals?.tasksCompleted ?? 0,
-          tasksTotal: weekTotals?.tasksTotal ?? 0,
-          tasksCarried: weekTotals?.tasksCarried ?? 0,
-          questionsActual: weekTotals?.questionsActual ?? 0,
+          tasksCompleted: weekRange?.tasksCompleted ?? 0,
+          tasksTotal: weekRange?.tasksTotal ?? 0,
+          tasksCarried: weekRange?.tasksCarried ?? 0,
+          questionsActual,
           questionsTarget,
-          reviewsDone: weekTotals?.reviewsDone ?? 0,
-          reviewsDue: weekTotals?.reviewsDue ?? 0,
+          reviewsDone: 0,
+          reviewsDue: 0,
         }
       : null;
 
