@@ -8,9 +8,9 @@ import { cn } from "@/lib/utils";
 import { ANALIZ_ITEMS, NAV_ITEMS, SETTINGS_ITEM, type NavItem } from "@/components/shell/nav-items";
 
 const QUICK_ACTIONS: NavItem[] = [
-  { label: "Soru Girişi", href: "/gunluk", icon: BookOpenCheck },
-  { label: "Yanlış Ekle", href: "/yanlislar?ekle=1", icon: BookX },
-  { label: "Deneme Ekle", href: "/denemeler/yeni", icon: ClipboardList },
+  { label: "Soru Girişi", href: "/gunluk", icon: BookOpenCheck, module: "study" },
+  { label: "Yanlış Ekle", href: "/yanlislar?ekle=1", icon: BookX, module: "study" },
+  { label: "Deneme Ekle", href: "/denemeler/yeni", icon: ClipboardList, module: "study" },
 ];
 
 export function openCommandPalette() {

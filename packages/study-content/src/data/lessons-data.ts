@@ -1,7 +1,13 @@
 /**
- * @fileoverview Authoritative canonical study lessons data.
- * AUTO-GENERATED from canonical lesson registry (src/app/(app)/notlar/lesson/registry.ts).
- * DO NOT EDIT MANUALLY. Run: npm run content:generate
+ * @fileoverview Authoritative canonical study lessons data — the pure data
+ * projection (zero JSX/React) of the interactive lesson experience, consumed by
+ * `@kpss/study-content` (`catalog.ts`, question pool, content version).
+ *
+ * Committed canonical source. The former `scripts/generate-study-content.ts`
+ * regenerator was orphaned (its `src/app/(app)/notlar` authored registry was
+ * never merged into the integration branch) and removed in
+ * ROOT-TYPECHECK-BUILD-BASELINE-CLOSE-A. Edit deliberately and keep
+ * `content-drift.test.ts` (counts / id stability / version hash) green.
  */
 
 import type { PlayableLesson } from "../types.js";

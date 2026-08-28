@@ -5,18 +5,27 @@ import React from "react";
 import { CANONICAL_PLAYABLE_LESSONS } from "../data/lessons-data.js";
 import { getCatalog, getPlayableLessons, getQuestionPool } from "../catalog.js";
 import { getContentVersion } from "../version.js";
-import { extractCanonicalPlayableLessons } from "../../../../scripts/generate-study-content.js";
 import { seedFromString } from "../rng.js";
 
+/**
+ * ROOT-TYPECHECK-BUILD-BASELINE-CLOSE-A — the former test 1 compared
+ * `lessons-data.ts` against a live re-extraction from the `src/app/(app)/notlar`
+ * lesson registry via `scripts/generate-study-content.ts`. That authored source
+ * (the interactive `/notlar` lesson experience) was never merged into the
+ * integration branch, so the generator was orphaned and removed. `lessons-data.ts`
+ * is the committed canonical projection; tests 2–5 below validate its integrity
+ * directly (subject/topic counts, question-id stability, deterministic version
+ * hash, browser-safety).
+ */
 describe("CONTENT-CANONICALITY-CLOSE-A: Canonical Study Content & Drift Verification", () => {
-  it("1. Single Source of Truth: Generated lessons-data.ts matches live lesson registry with ZERO drift", async () => {
-    const liveLessons = await extractCanonicalPlayableLessons();
-
-    expect(liveLessons.length).toBe(64);
+  it("1. Canonical data shape: 64 playable topic lessons, each with ordered sections", () => {
     expect(CANONICAL_PLAYABLE_LESSONS.length).toBe(64);
-
-    // Deep equality check between authored registry and study-content package data
-    expect(CANONICAL_PLAYABLE_LESSONS).toEqual(liveLessons);
+    for (const lesson of CANONICAL_PLAYABLE_LESSONS) {
+      expect(lesson.sections.length).toBeGreaterThan(0);
+      expect(lesson.sections.map((s) => s.step)).toEqual(
+        [...lesson.sections].map((s) => s.step).sort((a, b) => a - b),
+      );
+    }
   });
 
   it("2. Subject Count Audit: Explains 5 total subjects vs 4 playable subjects", () => {
