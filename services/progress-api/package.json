@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@kpss/contracts": "workspace:*",
+    "@kpss/curriculum": "workspace:*",
     "@kpss/service-core": "workspace:*",
     "dotenv": "^16.4.7",
     "drizzle-orm": "^0.40.0",

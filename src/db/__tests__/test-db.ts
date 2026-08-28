@@ -1,9 +1,7 @@
 import { randomUUID } from "node:crypto";
 import postgres from "postgres";
-import { asc } from "drizzle-orm";
 import { createClient } from "@supabase/supabase-js";
-import { db } from "@/db/client";
-import { topics } from "@/db/schema";
+import { CANONICAL_TOPICS } from "@kpss/curriculum";
 import { assertNotProductionOwnerId, resolveTestEnvironment } from "./test-env";
 
 /**
@@ -55,23 +53,20 @@ export async function tryConnect(): Promise<postgres.Sql | null> {
 export type TopicFixture = { id: string; subjectId: string };
 
 /**
- * P1-B — `subjects`/`topics` global katalog olduğundan (Phase1_Multiuser_
- * Migration_Plan.md §6) testler artık kendi konu/ders satırlarını INSERT
- * ETMEZ (bu, paylaşılan kataloğu kalıcı test çöpüyle kirletirdi — P1-B
- * raporu "Repo Inspection" bölümünde belgelenen gerçek bulgu). Bunun yerine
- * gerçek, seed edilmiş kataloğdan `count` adet FARKLI konu seçilir. Global
- * katalog en az 104 konu içerdiğinden (6 ders), pratikte hiçbir test bu
- * sınırı aşmaz.
+ * P1-B — `subjects`/`topics` global katalog olduğundan testler kendi konu/ders
+ * satırlarını INSERT ETMEZ. CURRICULUM-IDENTITY-NORMALIZE-A: kimlik artık Core
+ * UUID değil kanonik @kpss/curriculum anahtarıdır, bu yüzden fixture'lar tek
+ * doğruluk kaynağı olan `@kpss/curriculum` kataloğundan çekilir (Core sorgusu
+ * yok) — `id` = kanonik `topicKey`, `subjectId` = kanonik `subjectKey`.
  */
 export async function pickTopicFixtures(count: number): Promise<TopicFixture[]> {
-  const rows = await db
-    .select({ id: topics.id, subjectId: topics.subjectId })
-    .from(topics)
-    .orderBy(asc(topics.sortOrder), asc(topics.id))
-    .limit(count);
+  const rows: TopicFixture[] = CANONICAL_TOPICS.slice(0, count).map((t) => ({
+    id: t.key,
+    subjectId: t.subjectKey,
+  }));
   if (rows.length < count) {
     throw new Error(
-      `pickTopicFixtures(${count}): global katalogda yalnızca ${rows.length} konu bulundu — seed eksik olabilir ("npm run db:seed && npm run db:seed:program").`,
+      `pickTopicFixtures(${count}): kanonik katalogda yalnızca ${rows.length} konu var (toplam ${CANONICAL_TOPICS.length}).`,
     );
   }
   return rows;

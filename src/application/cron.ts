@@ -253,13 +253,12 @@ async function stepInsights(
       .systemGetRangeSummary(ownerId, programStart, todayStr)
       .catch(() => null);
 
-    const subjectIdByName = new Map([...subjectNameById.entries()].map(([id, name]) => [name, id]));
-    const targetBySubject = new Map<string, number>();
-    for (const [key, target] of Object.entries(range?.targetBySubjectKey ?? {})) {
-      const name = CANONICAL_SUBJECTS.find((s) => s.key === key)?.name;
-      const coreId = name ? subjectIdByName.get(name) : undefined;
-      if (coreId) targetBySubject.set(coreId, target);
-    }
+    // CURRICULUM-IDENTITY-NORMALIZE-A: Planner targets and the Progress study
+    // actuals are both keyed on the canonical @kpss/curriculum subject key, so
+    // the two maps join directly — no name/UUID bridging.
+    const targetBySubject = new Map<string, number>(
+      Object.entries(range?.targetBySubjectKey ?? {}),
+    );
 
     const actualBySubject = new Map(
       (insightInputs?.subjectQuestionTotals ?? []).map((r) => [r.subjectId, r.totalQuestions]),

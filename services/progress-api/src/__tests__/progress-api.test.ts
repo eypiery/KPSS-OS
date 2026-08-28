@@ -22,8 +22,9 @@ describe("PROGRESS-SERVICE-EXTRACT-A: Progress API Independent Tests", () => {
   const TOKEN_B = "test-progress-token-user-b";
   const INVALID_TOKEN = "invalid-expired-garbage-token";
 
-  const TOPIC_ID = "topic-uuid-mat-01-test";
-  const SUBJECT_ID = "subject-uuid-matematik-test";
+  // CURRICULUM-IDENTITY-NORMALIZE-A: canonical @kpss/curriculum keys, not UUIDs.
+  const TOPIC_ID = "temel-kavramlar";
+  const SUBJECT_ID = "matematik";
 
   beforeAll(async () => {
     testVerifier = new TestTokenVerifier();

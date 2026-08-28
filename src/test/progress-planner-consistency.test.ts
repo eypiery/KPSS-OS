@@ -17,8 +17,9 @@ describe("PROGRESS-PLANNER-CONSISTENCY-FIX-A: Progress ↔ Planner Consistency &
   const tokenA = "test-jwt-token-progress-user-a";
   const tokenB = "test-jwt-token-progress-user-b";
 
-  const SUBJECT_ID = "33333333-3333-4000-8000-000000000001";
-  const TOPIC_ID = "44444444-4444-4000-8000-000000000001";
+  // CURRICULUM-IDENTITY-NORMALIZE-A: canonical @kpss/curriculum keys, not UUIDs.
+  const SUBJECT_ID = "matematik";
+  const TOPIC_ID = "temel-kavramlar";
   const TASK_1_ID = "55555555-5555-4000-8000-000000000001";
   const TASK_2_ID = "55555555-5555-4000-8000-000000000002";
 

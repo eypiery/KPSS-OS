@@ -27,6 +27,7 @@
     "progress:build": "tsc -p services/progress-api/tsconfig.json",
     "progress:start": "node services/progress-api/dist/index.js",
     "progress:db:migrate": "tsx services/progress-api/src/db/migrate.ts",
+    "progress:db:backfill-curriculum": "tsx scripts/backfill-curriculum-identity.ts",
     "analytics:dev": "tsx watch services/analytics-api/src/index.ts",
     "analytics:build": "tsc -p services/analytics-api/tsconfig.json",
     "analytics:start": "node services/analytics-api/dist/index.js",

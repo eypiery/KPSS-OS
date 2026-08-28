@@ -8,9 +8,11 @@ import { createWrongAnswerSchema, updateWrongAnswerSchema } from "@/application/
  * RT2-18) sınırlıdır; `status`/`consecutive_correct` şemaya hiç dahil değildir
  * (yalnızca `trg_wa_resolve` değiştirir — RT2-10).
  */
+// CURRICULUM-IDENTITY-NORMALIZE-A: curriculum identity is a canonical
+// @kpss/curriculum key pair, not a UUID.
 const validInput = {
-  subjectId: randomUUID(),
-  topicId: randomUUID(),
+  subjectId: "matematik",
+  topicId: "temel-kavramlar",
   mistakeReason: "dikkat_hatasi",
   correctReasoning: "Test doğru düşünce",
 };

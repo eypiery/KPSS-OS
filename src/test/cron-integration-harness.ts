@@ -231,7 +231,7 @@ export async function startCronHarness(): Promise<CronHarness> {
           ${id}::uuid, ${userId}::uuid,
           ${over.type ?? "zayif_konu"}, ${over.severity ?? "uyari"},
           ${over.title ?? "Test içgörü"}, ${over.body ?? "Test gövde"},
-          ${over.subjectId ?? null}::uuid, ${over.topicId ?? null}::uuid,
+          ${over.subjectId ?? null}, ${over.topicId ?? null},
           ${over.status ?? "aktif"}, ${over.ruleKey ?? "R1"},
           ${over.dedupeKey ?? `R1:test:${randomUUID()}`}
         )

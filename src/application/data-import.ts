@@ -329,6 +329,87 @@ async function buildPlannerImportDays(
 }
 
 /**
+ * CURRICULUM-IDENTITY-NORMALIZE-A — the Progress slice of a legacy (v1/v2)
+ * backup carries environment-specific Core `subject_id` / `topic_id` UUIDs on
+ * `studySessions` / `wrongAnswers` / `srItems` / `userTopicProgress`. The
+ * Progress service now stores canonical @kpss/curriculum keys, so those rows are
+ * translated here — the ONE clearly-isolated legacy path that still reads Core
+ * taxonomy (`subjects` / `topics`), exactly like `buildPlannerImportDays`. A v3+
+ * backup already carries canonical keys and skips this entirely. Rows whose
+ * curriculum reference cannot be resolved keep their original value untouched
+ * (the Progress import's own constraints/validation are the final gate) — the
+ * restore is never silently dropped.
+ */
+async function normalizeLegacyProgressCurriculumIds(
+  tx: RlsTx,
+  data: LegacyExportedData,
+  userTopicProgressRows: readonly Record<string, unknown>[],
+): Promise<{
+  studySessions: unknown[];
+  wrongAnswers: unknown[];
+  srItems: unknown[];
+  userTopicProgress: unknown[];
+}> {
+  const version = data.version ?? 1;
+  const passthrough = {
+    studySessions: data.studySessions ?? [],
+    wrongAnswers: data.wrongAnswers ?? [],
+    srItems: data.srItems ?? [],
+    userTopicProgress: [...userTopicProgressRows],
+  };
+  if (version >= 3) return passthrough;
+
+  const rows: Record<string, unknown>[] = [
+    ...((data.studySessions ?? []) as Record<string, unknown>[]),
+    ...((data.wrongAnswers ?? []) as Record<string, unknown>[]),
+    ...((data.srItems ?? []) as Record<string, unknown>[]),
+    ...userTopicProgressRows,
+  ];
+  const subjectIds = [...new Set(rows.map((r) => asStr(r.subjectId)).filter((v): v is string => v !== null))];
+  const topicIds = [...new Set(rows.map((r) => asStr(r.topicId)).filter((v): v is string => v !== null))];
+  if (subjectIds.length === 0 && topicIds.length === 0) return passthrough;
+
+  const subjectRows = subjectIds.length
+    ? await tx.select({ id: subjects.id, name: subjects.name }).from(subjects).where(inArray(subjects.id, subjectIds))
+    : [];
+  const topicRows = topicIds.length
+    ? await tx
+        .select({ id: topics.id, name: topics.name, subjectId: topics.subjectId })
+        .from(topics)
+        .where(inArray(topics.id, topicIds))
+    : [];
+
+  const subjectKeyByCoreId = new Map<string, string>();
+  for (const s of subjectRows) {
+    const key = resolveSubjectKey(s.name);
+    if (key) subjectKeyByCoreId.set(s.id, key);
+  }
+  const topicKeyByCoreId = new Map<string, string>();
+  for (const tp of topicRows) {
+    const sk = subjectKeyByCoreId.get(tp.subjectId);
+    const tk = sk ? CANONICAL_TOPICS.find((c) => c.subjectKey === sk && c.name === tp.name)?.key : undefined;
+    if (tk) topicKeyByCoreId.set(tp.id, tk);
+  }
+
+  const remap = <T extends Record<string, unknown>>(list: readonly T[]): T[] =>
+    list.map((row) => {
+      const sid = asStr(row.subjectId);
+      const tid = asStr(row.topicId);
+      const next: Record<string, unknown> = { ...row };
+      if (sid && subjectKeyByCoreId.has(sid)) next.subjectId = subjectKeyByCoreId.get(sid);
+      if (tid && topicKeyByCoreId.has(tid)) next.topicId = topicKeyByCoreId.get(tid);
+      return next as T;
+    });
+
+  return {
+    studySessions: remap((data.studySessions ?? []) as Record<string, unknown>[]),
+    wrongAnswers: remap((data.wrongAnswers ?? []) as Record<string, unknown>[]),
+    srItems: remap((data.srItems ?? []) as Record<string, unknown>[]),
+    userTopicProgress: remap([...userTopicProgressRows]),
+  };
+}
+
+/**
  * The Planner import is idempotent (ON CONFLICT (id) DO NOTHING, never
  * updates/deletes), so re-running a restore that partially failed on the Core
  * side is safe. Still reject if the Planner account already holds a program day
@@ -408,20 +489,26 @@ export async function importDataJsonCore(
     await plannerServiceClient.importProgram(authToken, plannerDays);
   }
 
-  // PROGRESS-RESIDUAL-CUTOVER-A — Progress slice is restored through the Progress service
-  const userTopicProgressRows =
+  // PROGRESS-RESIDUAL-CUTOVER-A — Progress slice is restored through the Progress service.
+  // CURRICULUM-IDENTITY-NORMALIZE-A — a legacy (v1/v2) backup's Core subject/topic
+  // UUIDs are translated to canonical @kpss/curriculum keys before the write; a v3+
+  // backup already carries keys and passes straight through.
+  const rawUserTopicProgressRows = (
     data.userTopicProgress && data.userTopicProgress.length > 0
       ? data.userTopicProgress
       : data.topics
         ? deriveLegacyUserTopicProgress(data.topics, userId)
-        : [];
+        : []
+  ) as Record<string, unknown>[];
+
+  const progressSlice = await normalizeLegacyProgressCurriculumIds(tx, data, rawUserTopicProgressRows);
 
   const progressImportRes = await progressServiceClient.importProgress(authToken, {
     userTopicProgress:
-      userTopicProgressRows as unknown as import("@kpss/contracts").TopicProgressDto[],
-    studySessions: (data.studySessions ?? []) as unknown as import("@kpss/contracts").StudySessionDto[],
-    wrongAnswers: (data.wrongAnswers ?? []) as unknown as import("@kpss/contracts").WrongAnswerDto[],
-    srItems: (data.srItems ?? []) as unknown as import("@kpss/contracts").SrItemDto[],
+      progressSlice.userTopicProgress as unknown as import("@kpss/contracts").TopicProgressDto[],
+    studySessions: progressSlice.studySessions as unknown as import("@kpss/contracts").StudySessionDto[],
+    wrongAnswers: progressSlice.wrongAnswers as unknown as import("@kpss/contracts").WrongAnswerDto[],
+    srItems: progressSlice.srItems as unknown as import("@kpss/contracts").SrItemDto[],
     srReviews: (data.srReviews ?? []) as unknown as import("@kpss/contracts").SrReviewBackupDto[],
   });
 
