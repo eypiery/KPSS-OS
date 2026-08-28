@@ -11,6 +11,11 @@ import type {
   CreateExamRequest,
   ExamDto,
   ExamListResponse,
+  ExamsAiContextDto,
+  ExamsBackupDto,
+  ExamsImportRequest,
+  ExamsImportResponse,
+  ExamsTrendInputsResponse,
   UpdateExamRequest,
 } from "@kpss/contracts";
 import type { IExamsRepository } from "../domain/types.js";
@@ -44,6 +49,22 @@ export class TemporaryCoreExamsAdapter implements IExamsRepository {
 
   async deleteExam(userId: string, id: string): Promise<boolean> {
     return this.inMemoryFallback.deleteExam(userId, id);
+  }
+
+  async exportBackup(userId: string): Promise<ExamsBackupDto> {
+    return this.inMemoryFallback.exportBackup(userId);
+  }
+
+  async importBackup(userId: string, data: ExamsImportRequest): Promise<ExamsImportResponse> {
+    return this.inMemoryFallback.importBackup(userId, data);
+  }
+
+  async getCronTrendInputs(userId: string): Promise<ExamsTrendInputsResponse> {
+    return this.inMemoryFallback.getCronTrendInputs(userId);
+  }
+
+  async getAiContext(userId: string, limit: number): Promise<ExamsAiContextDto> {
+    return this.inMemoryFallback.getAiContext(userId, limit);
   }
 }
 

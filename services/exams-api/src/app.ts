@@ -128,7 +128,7 @@ export function createExamsApp(
 
   server.use(createAuthMiddleware(verifier, { optional: true }));
 
-  registerRoutes(server, config.environment, repository);
+  registerRoutes(server, config.environment, repository, config.serviceSecret);
 
   const close = async (): Promise<void> => {
     await server.close();

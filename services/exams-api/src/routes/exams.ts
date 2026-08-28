@@ -7,6 +7,8 @@ import {
   createNotFoundError,
   type ExamDto,
   type ExamListResponse,
+  type ExamsBackupDto,
+  type ExamsImportResponse,
 } from "@kpss/contracts";
 import {
   HttpServer,
@@ -17,6 +19,7 @@ import type { IExamsRepository } from "../domain/types.js";
 import {
   createExamSchema,
   examListFiltersSchema,
+  examsImportSchema,
   updateExamSchema,
 } from "../domain/validation.js";
 
@@ -28,6 +31,23 @@ export function registerExamsRoutes(server: HttpServer, repository: IExamsReposi
     const options = parsedFilters.success ? parsedFilters.data : {};
 
     return repository.listExams(userId, options);
+  });
+
+  // 1a. Full user-owned backup slice (ids preserved). EXAMS-RESIDUAL-SERVICE-SEAM-A.
+  server.get("/v1/exams/export", async (ctx: RequestContext): Promise<ExamsBackupDto> => {
+    const { userId } = requireAuthenticatedUser(ctx);
+    return repository.exportBackup(userId);
+  });
+
+  // 1b. Restore the user-owned Exams slice inside one Exams-DB transaction.
+  server.put("/v1/exams/import", async (ctx: RequestContext): Promise<ExamsImportResponse> => {
+    const { userId } = requireAuthenticatedUser(ctx);
+    const parsed = examsImportSchema.safeParse(ctx.body);
+    if (!parsed.success) {
+      const issues = parsed.error.issues.map((i) => i.message).join(", ");
+      throw createBadRequestError(`Geçersiz yedek verisi: ${issues}`);
+    }
+    return repository.importBackup(userId, parsed.data);
   });
 
   // 2. Get single exam by ID (with subject and topic results)
