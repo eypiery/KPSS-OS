@@ -183,6 +183,7 @@ export async function getGunlukData(): Promise<GunlukData> {
     }
   }
 
+  const goalSubjectIds = new Set<string>([...targetByCoreId.keys(), ...actualByCoreId.keys()]);
   const dailyGoals: DailyGoal[] = [...goalSubjectIds]
     .map((id) => ({
       subjectId: id,
