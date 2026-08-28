@@ -88,6 +88,7 @@ afterEach(async () => {
   if (!dbAvailable) return;
   h.resetProgressUser(userId);
   await h.clearAnalyticsUser(userId);
+  await h.clearExamsUser(userId);
   await db.delete(examSubjectResults).where(eq(examSubjectResults.userId, userId));
   await db.delete(exams).where(eq(exams.userId, userId));
   await h.clearPlannerUser(userId);
@@ -270,12 +271,22 @@ describe("INSIGHT-RULE-RESTORE-A — R7 (ağırlık sapması) via Planner target
 describe("regression — R2/R3 (deneme trendi) + R8 (devir tıkanması) still green", () => {
   it("R2: 3 ardışık düşen genel_deneme neti 'kritik'; ikinci koşu çift üretmez", async () => {
     if (!dbAvailable) return skipMessage("R2 regression");
+    const dates = ["2026-07-01", "2026-07-02", "2026-07-03"];
     for (const [i, net] of [30, 25, 20].entries()) {
-      const [exam] = await db
-        .insert(exams)
-        .values({ userId, date: today, name: `Deneme ${i}`, type: "genel_deneme", totalQuestions: 120 })
-        .returning({ id: exams.id });
-      await db.insert(examSubjectResults).values({ userId, examId: exam.id, subjectId: subjectAId, correct: net, wrong: 0, blank: 0 });
+      await h.seedExam(userId, {
+        date: dates[i],
+        name: `Deneme ${i}`,
+        type: "genel_deneme",
+        totalQuestions: 120,
+        subjectResults: [
+          {
+            subjectId: subjectAId,
+            correct: net,
+            wrong: 0,
+            blank: 0,
+          },
+        ],
+      });
     }
 
     await runFullNightlyClosing(userId);

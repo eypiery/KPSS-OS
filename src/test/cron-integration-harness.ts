@@ -1,27 +1,26 @@
 /**
- * @fileoverview PLANNER-CUTOVER-CLOSE-A — reusable live-service harness for the
- * gated cron / backup integration suites.
+ * @fileoverview Reusable live-service harness for the cron / backup integration suites.
  *
- * After the HTTP cutover the nightly cron and the backup restore reach the
- * Planner service (and, transitively, the Progress service) over the wire. This
- * harness boots both in-process:
- *   - planner-api  → a real dedicated Planner PostgreSQL (Docker PG16 when
- *     TEST_PLANNER_DATABASE_URL is set, otherwise embedded PGlite)
- *   - progress-api → in-memory repositories (question totals / day activity)
- * and points the production `plannerServiceClient` / `progressServiceClient`
- * singletons at them via env. Core (Supabase) is untouched — the tests own that.
+ * Boots all extracted services in-process:
+ *   - planner-api   → dedicated Planner PostgreSQL (live PG or embedded PGlite)
+ *   - progress-api  → in-memory progress repository
+ *   - analytics-api → dedicated Analytics PostgreSQL (live PG or embedded PGlite)
+ *   - settings-api  → in-memory settings repository
+ *   - exams-api     → in-memory exams repository
  *
- * INSIGHTS-CUTOVER-A — the cron's insight step now persists the `insights`
- * table through the Standalone Analytics service, so a real in-process
- * analytics-api (its own dedicated Analytics PostgreSQL, Docker PG16 when
- * TEST_ANALYTICS_DATABASE_URL is set, otherwise embedded PGlite) is booted too
- * and the `analyticsServiceClient` singleton is pointed at it.
- *
- * NO production. NO .env.local. Planner + Progress + Analytics only.
+ * Points production singletons at the in-process instances via env.
  */
 
 import { randomUUID } from "node:crypto";
-import type { InsightDto, PlannerProgramDayDto, PlannerTaskDto } from "@kpss/contracts";
+import type {
+  CreateExamRequest,
+  ExamsTrendInputsResponse,
+  InsightDto,
+  PlannerProgramDayDto,
+  PlannerTaskDto,
+  TopicProgressDto,
+  UserSettingsDto,
+} from "@kpss/contracts";
 import { TestTokenVerifier } from "@kpss/service-core";
 import { createPlannerApp, type PlannerAppInstance } from "../../services/planner-api/src/app.js";
 import {
@@ -42,20 +41,33 @@ import {
   createTestAnalyticsDatabase,
   type TestAnalyticsPostgresInstance,
 } from "../../services/analytics-api/src/__tests__/test-pg-helper.js";
+import { createSettingsApp, type SettingsAppInstance } from "../../services/settings-api/src/app.js";
+import { InMemorySettingsRepository } from "../../services/settings-api/src/adapters/in-memory-settings-repository.js";
+import { createExamsApp, type ExamsAppInstance } from "../../services/exams-api/src/app.js";
+import { InMemoryExamsRepository } from "../../services/exams-api/src/adapters/in-memory-exams-adapter.js";
 
 const PLANNER_SECRET = "planner-cron-harness-secret";
 const PROGRESS_SECRET = "progress-cron-harness-secret";
 const ANALYTICS_SECRET = "analytics-cron-harness-secret";
+const SETTINGS_SECRET = "settings-cron-harness-secret";
+const EXAMS_SECRET = "exams-cron-harness-secret";
 
 export interface CronHarness {
   plannerBaseUrl: string;
   progressBaseUrl: string;
   analyticsBaseUrl: string;
+  settingsBaseUrl: string;
+  examsBaseUrl: string;
   plannerSecret: string;
   progressSecret: string;
   analyticsSecret: string;
+  settingsSecret: string;
+  examsSecret: string;
   plannerDb: TestPostgresInstance;
   analyticsDb: TestAnalyticsPostgresInstance;
+  progressRepo: InMemoryProgressRepository;
+  settingsRepo: InMemorySettingsRepository;
+  examsRepo: InMemoryExamsRepository;
   /** Mint a verified test token for a user id (all services trust it). */
   token(userId: string): string;
   /** All persisted insights (any status) for a user, straight from the Analytics DB. */
@@ -80,20 +92,48 @@ export interface CronHarness {
       blank?: number;
     },
   ): Promise<void>;
-  /**
-   * INSIGHT-RULE-RESTORE-A — seed wrong answers into the in-process Progress
-   * service (R5 behavioral inputs). `createdAt` defaults to now (inside the
-   * 14-day behavioral window).
-   */
+  /** Seed wrong answers into the in-process Progress service (R5 behavioral inputs). */
   seedProgressWrongAnswers(
     userId: string,
     input: { subjectId: string; topicId: string; mistakeReason: string; difficulty?: string; count?: number },
   ): Promise<void>;
-  /** INSIGHT-RULE-RESTORE-A — seed active SR items (R4 backlog inputs). */
+  /** Seed active SR items into the in-process Progress service (R4 backlog inputs). */
   seedProgressSrItems(
     userId: string,
     input: { topicId?: string; nextReviewDate: string; count?: number },
   ): Promise<void>;
+  /** Seed wrong answer into the in-process Progress service. */
+  seedProgressWrongAnswer(
+    userId: string,
+    input: {
+      subjectId: string;
+      topicId: string;
+      difficulty?: "kolay" | "orta" | "zor";
+      mistakeReason?: string;
+      correctReasoning?: string;
+      tags?: string[];
+      photoPath?: string | null;
+      source?: string | null;
+    },
+  ): Promise<{ id: string }>;
+  /** Seed topic completion / mastery into the in-process Progress service. */
+  seedProgressTopicProgress(
+    userId: string,
+    topicId: string,
+    over?: Partial<TopicProgressDto>,
+  ): Promise<void>;
+  /** Get topic progress from in-process Progress service. */
+  getProgressTopicProgress(userId: string, topicId: string): Promise<TopicProgressDto | null>;
+  /** List all topic progress for a user from in-process Progress service. */
+  listProgressTopicProgress(userId: string): Promise<TopicProgressDto[]>;
+  /** Seed settings into the in-process Settings service. */
+  seedSettings(userId: string, input?: Partial<UserSettingsDto>): Promise<UserSettingsDto>;
+  /** Clear settings for a user. */
+  clearSettingsUser(userId: string): Promise<void>;
+  /** Seed exam into the in-process Exams service. */
+  seedExam(userId: string, data: CreateExamRequest): Promise<{ id: string }>;
+  /** Clear exams for a user. */
+  clearExamsUser(userId: string): Promise<void>;
   /** Drop every in-memory Progress row for a user (call in afterEach for disposable ids). */
   resetProgressUser(userId: string): void;
   /** Remove a user's Planner rows (call in afterEach for disposable ids). */
@@ -182,6 +222,34 @@ export async function startCronHarness(): Promise<CronHarness> {
   const { port: analyticsPort } = await analyticsApp.server.listen(0);
   const analyticsBaseUrl = `http://127.0.0.1:${analyticsPort}`;
 
+  const settingsRepo = new InMemorySettingsRepository();
+  const settingsApp: SettingsAppInstance = createSettingsApp({
+    config: {
+      port: 0,
+      environment: "test",
+      serviceName: "kpss-settings-cron-harness",
+      serviceSecret: SETTINGS_SECRET,
+    },
+    verifier,
+    repository: settingsRepo,
+  });
+  const { port: settingsPort } = await settingsApp.server.listen(0);
+  const settingsBaseUrl = `http://127.0.0.1:${settingsPort}`;
+
+  const examsRepo = new InMemoryExamsRepository();
+  const examsApp: ExamsAppInstance = createExamsApp({
+    config: {
+      port: 0,
+      environment: "test",
+      serviceName: "kpss-exams-cron-harness",
+      serviceSecret: EXAMS_SECRET,
+    },
+    verifier,
+    repository: examsRepo,
+  });
+  const { port: examsPort } = await examsApp.server.listen(0);
+  const examsBaseUrl = `http://127.0.0.1:${examsPort}`;
+
   // Point the production singletons at the in-process services.
   process.env.PLANNER_API_BASE_URL = plannerBaseUrl;
   process.env.PLANNER_SERVICE_SECRET = PLANNER_SECRET;
@@ -189,16 +257,27 @@ export async function startCronHarness(): Promise<CronHarness> {
   process.env.PROGRESS_SERVICE_SECRET = PROGRESS_SECRET;
   process.env.ANALYTICS_API_BASE_URL = analyticsBaseUrl;
   process.env.ANALYTICS_SERVICE_SECRET = ANALYTICS_SECRET;
+  process.env.SETTINGS_API_BASE_URL = settingsBaseUrl;
+  process.env.SETTINGS_SERVICE_SECRET = SETTINGS_SECRET;
+  process.env.EXAMS_API_BASE_URL = examsBaseUrl;
+  process.env.EXAMS_SERVICE_SECRET = EXAMS_SECRET;
 
   return {
     plannerBaseUrl,
     progressBaseUrl,
     analyticsBaseUrl,
+    settingsBaseUrl,
+    examsBaseUrl,
     plannerSecret: PLANNER_SECRET,
     progressSecret: PROGRESS_SECRET,
     analyticsSecret: ANALYTICS_SECRET,
+    settingsSecret: SETTINGS_SECRET,
+    examsSecret: EXAMS_SECRET,
     plannerDb,
     analyticsDb,
+    progressRepo,
+    settingsRepo,
+    examsRepo,
     token,
 
     async analyticsInsights(userId) {
@@ -326,6 +405,68 @@ export async function startCronHarness(): Promise<CronHarness> {
       }
     },
 
+    async seedProgressWrongAnswer(userId, input) {
+      return progressRepo.createWrongAnswer(userId, {
+        subjectId: input.subjectId,
+        topicId: input.topicId,
+        difficulty: input.difficulty ?? "orta",
+        mistakeReason: input.mistakeReason ?? "dikkat_hatasi",
+        correctReasoning: input.correctReasoning ?? "Test",
+        tags: input.tags ?? [],
+        photoPath: input.photoPath ?? null,
+        source: input.source ?? null,
+      });
+    },
+
+    async seedProgressTopicProgress(userId, topicId, over = {}) {
+      await progressRepo.importBackup(userId, {
+        userTopicProgress: [
+          {
+            id: over.id ?? randomUUID(),
+            userId,
+            topicId,
+            isCompleted: over.isCompleted ?? false,
+            masteryScore: over.masteryScore ?? 0,
+            masteryComponents: over.masteryComponents ?? null,
+            masteryCalculatedAt: over.masteryCalculatedAt ?? null,
+            masteryInputVersion: over.masteryInputVersion ?? 1,
+            updatedAt: over.updatedAt ?? new Date().toISOString(),
+          },
+        ],
+      });
+    },
+
+    async getProgressTopicProgress(userId, topicId) {
+      return progressRepo.getTopicProgress(userId, topicId);
+    },
+
+    async listProgressTopicProgress(userId) {
+      return progressRepo.listUserTopicProgress(userId);
+    },
+
+    async seedSettings(userId, input = {}) {
+      return settingsRepo.createDefaultSettings(userId, {
+        examDate: input.examDate,
+        targetNetTotal: input.targetNetTotal,
+        targetNets: input.targetNets,
+        dailyReviewCap: input.dailyReviewCap,
+        srDebtThreshold: input.srDebtThreshold,
+        theme: input.theme,
+      });
+    },
+
+    async clearSettingsUser(userId) {
+      settingsRepo.clearUser(userId);
+    },
+
+    async seedExam(userId, data) {
+      return examsRepo.createExam(userId, data);
+    },
+
+    async clearExamsUser(userId) {
+      examsRepo.clearUser(userId);
+    },
+
     resetProgressUser(userId) {
       progressRepo.resetUserForTests(userId);
     },
@@ -339,6 +480,8 @@ export async function startCronHarness(): Promise<CronHarness> {
       await plannerApp.close();
       await progressApp.close();
       await analyticsApp.close();
+      await settingsApp.close();
+      await examsApp.close();
       await plannerDb.close();
       await analyticsDb.close();
       delete process.env.PLANNER_API_BASE_URL;
@@ -347,6 +490,10 @@ export async function startCronHarness(): Promise<CronHarness> {
       delete process.env.PROGRESS_SERVICE_SECRET;
       delete process.env.ANALYTICS_API_BASE_URL;
       delete process.env.ANALYTICS_SERVICE_SECRET;
+      delete process.env.SETTINGS_API_BASE_URL;
+      delete process.env.SETTINGS_SERVICE_SECRET;
+      delete process.env.EXAMS_API_BASE_URL;
+      delete process.env.EXAMS_SERVICE_SECRET;
     },
   };
 }

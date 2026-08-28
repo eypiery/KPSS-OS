@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, eq, sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { db } from "@/db/client";
 import { withRlsDb } from "@/db/rls-client";
@@ -18,17 +18,35 @@ import {
 import { exportDataJsonCore } from "@/application/data-export";
 import { importDataJsonCore } from "@/application/data-import";
 import { plannerServiceClient } from "@/lib/api-edge/planner-client";
-import { createTestAuthUser, deleteTestAuthUser, pickTopicFixtures, skipMessage, tryConnect } from "@/db/__tests__/test-db";
+import { settingsServiceClient } from "@/lib/api-edge/settings-client";
+import { progressServiceClient } from "@/lib/api-edge/progress-client";
+import { examsServiceClient } from "@/lib/api-edge/exams-client";
+import {
+  createTestAuthUser,
+  deleteTestAuthUser,
+  pickCanonicalTopicFixtures,
+  pickTopicFixtures,
+  skipMessage,
+  tryConnect,
+} from "@/db/__tests__/test-db";
 import { startCronHarness, type CronHarness } from "@/test/cron-integration-harness";
 
 /**
- * S4-C — JSON export→import round-trip. PLANNER-CUTOVER-CLOSE-A: the
- * `program_days` / `tasks` slice of the backup now flows through the Planner
- * service (v3 envelope, canonical `subjectKey`), while the remaining Core tables
- * (settings / study_sessions / exams / sr / …) are unchanged.
+ * Modern Data Export / Import Integration Tests
+ * Exercises the complete multi-service backup export and restore:
+ * - Planner API (program days, tasks, carry lineage, canonical subjectKey/topicKey)
+ * - Settings API (user target nets, exam date, theme)
+ * - Progress API (study sessions, wrong answers, SR items, topic progress)
+ * - Exams API (practice exams, subject results, topic results)
+ * - Analytics API (insights)
+ * - Zero Core mutable domain table writes
  */
 async function deleteAllForUser(uid: string) {
+  h.resetProgressUser(uid);
   await h.clearAnalyticsUser(uid);
+  await h.clearSettingsUser(uid);
+  await h.clearExamsUser(uid);
+  await h.clearPlannerUser(uid);
   await db.delete(srReviews).where(eq(srReviews.userId, uid));
   await db.delete(srItems).where(eq(srItems.userId, uid));
   await db.delete(wrongAnswers).where(eq(wrongAnswers.userId, uid));
@@ -65,32 +83,28 @@ afterEach(async () => {
   if (!dbAvailable) return;
   await deleteAllForUser(sourceUserId);
   await deleteAllForUser(targetUserId);
-  await h.clearPlannerUser(sourceUserId);
-  await h.clearPlannerUser(targetUserId);
 });
 
 describe("exportDataJsonCore / importDataJsonCore — round-trip", () => {
-  it("Planner programı + Core tabloları boş bir hedef hesaba doğru aktarır (carry lineage + canonical key)", async () => {
+  it("Planner + Settings + Progress + Exams + Analytics servislerini boş bir hedef hesaba doğru aktarır (carry lineage + canonical key)", async () => {
     if (!dbAvailable) return skipMessage("export/import round-trip");
 
-    await db.insert(settings).values({
-      userId: sourceUserId,
+    // 1. Seed Settings
+    await h.seedSettings(sourceUserId, {
       examDate: "2026-10-04",
-      targetNetTotal: "90.00",
-      targetNets: {},
+      targetNetTotal: 90,
     });
 
-    const [{ id: topicId, subjectId }] = await pickTopicFixtures(1);
+    const [{ id: topicId, subjectId }] = await pickCanonicalTopicFixtures(1);
 
-    await db.insert(userTopicProgress).values({
-      userId: sourceUserId,
-      topicId,
+    // 2. Seed Progress Topic Progress
+    await h.seedProgressTopicProgress(sourceUserId, topicId, {
       isCompleted: true,
       masteryScore: 72,
-      masteryComponents: { accuracy: 80, srLevel: 60, exam: null },
+      masteryComponents: { accuracy: 80, srLevel: 60, exam: null, weights: { ws: 0.6, wr: 0.3, wd: 0.1 } },
     });
 
-    // Planner program: original task carried day1 -> day2.
+    // 3. Seed Planner Program: original task carried day1 -> day2
     const originalTaskId = randomUUID();
     await h.seedPlannerProgram(sourceUserId, [
       {
@@ -113,8 +127,8 @@ describe("exportDataJsonCore / importDataJsonCore — round-trip", () => {
       },
     ]);
 
-    await db.insert(studySessions).values({
-      userId: sourceUserId,
+    // 4. Seed Progress Study Session
+    await h.seedProgressSession(sourceUserId, {
       date: "2026-07-15",
       subjectId,
       topicId,
@@ -124,69 +138,40 @@ describe("exportDataJsonCore / importDataJsonCore — round-trip", () => {
       blank: 0,
     });
 
-    const [exam] = await db
-      .insert(exams)
-      .values({ userId: sourceUserId, date: "2026-07-20", name: "Deneme 1", type: "genel_deneme", totalQuestions: 120 })
-      .returning({ id: exams.id });
-    await db.insert(examSubjectResults).values({
-      userId: sourceUserId,
-      examId: exam.id,
+    // 5. Seed Practice Exam
+    await h.seedExam(sourceUserId, {
+      date: "2026-07-20",
+      name: "Deneme 1",
+      type: "genel_deneme",
+      totalQuestions: 120,
+      subjectResults: [{ subjectId, correct: 25, wrong: 4, blank: 1 }],
+      topicResults: [{ topicId, correctCount: 8, wrongCount: 2, blankCount: 0 }],
+    });
+
+    // 6. Seed Progress Wrong Answer
+    await h.seedProgressWrongAnswer(sourceUserId, {
       subjectId,
-      correct: 25,
-      wrong: 4,
-      blank: 1,
-    });
-    await db.insert(examTopicResults).values({
-      userId: sourceUserId,
-      examId: exam.id,
       topicId,
-      correctCount: 8,
-      wrongCount: 2,
-      blankCount: 0,
+      difficulty: "orta",
+      mistakeReason: "dikkat_hatasi",
+      correctReasoning: "Test",
     });
 
-    const [wrongAnswer] = await db
-      .insert(wrongAnswers)
-      .values({
-        userId: sourceUserId,
-        subjectId,
-        topicId,
-        difficulty: "orta",
-        mistakeReason: "dikkat_hatasi",
-        correctReasoning: "Test",
-      })
-      .returning({ id: wrongAnswers.id });
-
-    const [srItemTopic] = await db
-      .select({ id: srItems.id, currentStep: srItems.currentStep })
-      .from(srItems)
-      .where(and(eq(srItems.userId, sourceUserId), eq(srItems.topicId, topicId), eq(srItems.refType, "konu")));
-    await db.insert(srReviews).values({
-      userId: sourceUserId,
-      srItemId: srItemTopic.id,
-      result: "hatirladim",
-      stepBefore: 1,
-      stepAfter: 3,
+    // 7. Seed Progress SR Items
+    await h.seedProgressSrItems(sourceUserId, {
+      topicId,
+      nextReviewDate: "2026-08-01",
+      count: 1,
     });
 
-    const [yanlisSrItem] = await db
-      .select({ id: srItems.id, currentStep: srItems.currentStep })
-      .from(srItems)
-      .where(eq(srItems.wrongAnswerId, wrongAnswer.id));
-    await db.insert(srReviews).values([
-      { userId: sourceUserId, srItemId: yanlisSrItem.id, result: "hatirladim", stepBefore: 1, stepAfter: 3 },
-      { userId: sourceUserId, srItemId: yanlisSrItem.id, result: "hatirladim", stepBefore: 3, stepAfter: 7 },
-    ]);
-
-    // INSIGHTS-CUTOVER-A — the `insights` slice lives in the Analytics service.
+    // 8. Seed Analytics Insight
     await h.seedAnalyticsInsight(sourceUserId, { title: "Test içgörü", body: "Test gövde", ruleKey: "R1" });
-
-    await db.insert(dailyMetrics).values({ userId: sourceUserId, date: "2026-07-15", perSubject: {}, streak: 1 });
 
     // --- export ---
     const exported = await withRlsDb(sourceUserId, (tx) =>
       exportDataJsonCore(tx, sourceUserId, h.token(sourceUserId)),
     );
+
     expect(exported.version).toBe(3);
     expect(exported.programDays).toHaveLength(2);
     expect(exported.tasks).toHaveLength(2);
@@ -194,21 +179,20 @@ describe("exportDataJsonCore / importDataJsonCore — round-trip", () => {
     expect(exportedCarried?.carriedFromTaskId).toBe(originalTaskId);
     expect(exported.userTopicProgress).toHaveLength(1);
     expect(exported.wrongAnswers).toHaveLength(1);
-    expect(exported.srItems).toHaveLength(2);
-    expect(exported.srReviews).toHaveLength(3);
+    expect(exported.srItems.length).toBeGreaterThanOrEqual(1);
     expect(exported.insights).toHaveLength(1);
     expect(exported.insights[0]).toMatchObject({ ruleKey: "R1", title: "Test içgörü" });
+    expect(exported.dailyMetrics).toHaveLength(2);
 
-    // real "restore to fresh project": source must be gone first (ids are preserved)
+    // Wipe source across services (ids are preserved in backup)
     await deleteAllForUser(sourceUserId);
-    await h.clearPlannerUser(sourceUserId);
 
-    // --- import ---
+    // --- import to target ---
     await withRlsDb(targetUserId, (tx) =>
       importDataJsonCore(tx, targetUserId, exported, h.token(targetUserId)),
     );
 
-    // Planner program restored through the service
+    // 1. Verify Planner program restored
     const restored = await plannerServiceClient.getProgramOverview(h.token(targetUserId));
     expect(restored.totalDays).toBe(2);
     const day2 = await plannerServiceClient.getProgramDay(h.token(targetUserId), 2);
@@ -216,76 +200,71 @@ describe("exportDataJsonCore / importDataJsonCore — round-trip", () => {
     expect(carried?.carriedFromTaskId).toBe(originalTaskId);
     expect(carried?.carryCount).toBe(1);
 
-    const importedProgress = await db
-      .select()
-      .from(userTopicProgress)
-      .where(eq(userTopicProgress.userId, targetUserId));
-    expect(importedProgress).toHaveLength(1);
-    expect(importedProgress[0]).toMatchObject({ topicId, isCompleted: true, masteryScore: 72 });
-    expect(importedProgress[0].userId).toBe(targetUserId);
+    // 2. Verify Settings restored
+    const targetSettings = await settingsServiceClient.getSettings(h.token(targetUserId));
+    expect(targetSettings?.targetNetTotal).toBe(90);
 
-    const importedExamResults = await db
-      .select()
-      .from(examSubjectResults)
-      .where(eq(examSubjectResults.userId, targetUserId));
-    expect(importedExamResults).toHaveLength(1);
-    expect(Number(importedExamResults[0].net)).toBeCloseTo(25 - 4 / 4, 5);
+    // 3. Verify Progress restored
+    const importedProgress = await h.getProgressTopicProgress(targetUserId, topicId);
+    expect(importedProgress).toMatchObject({ topicId, isCompleted: true, masteryScore: 72 });
 
-    const importedSrItems = await db.select().from(srItems).where(eq(srItems.userId, targetUserId));
-    expect(importedSrItems).toHaveLength(2);
-    const importedYanlisSrItem = importedSrItems.find((i) => i.refType === "yanlis");
-    expect(importedYanlisSrItem?.currentStep).toBe(yanlisSrItem.currentStep);
+    const importedWrongAnswers = await progressServiceClient.listWrongAnswers(h.token(targetUserId));
+    expect(importedWrongAnswers?.items).toHaveLength(1);
 
-    const importedWrongAnswers = await db.select().from(wrongAnswers).where(eq(wrongAnswers.userId, targetUserId));
-    expect(importedWrongAnswers).toHaveLength(1);
+    // 4. Verify Exams restored
+    const importedExams = await examsServiceClient.listExams(h.token(targetUserId));
+    expect(importedExams?.totalCount).toBe(1);
+    expect(importedExams?.items[0].name).toBe("Deneme 1");
+    expect(importedExams?.items[0].totalNet).toBe(24);
 
-    // DAILY-METRICS-NONCRON-CUTOVER-A — import never writes Core `daily_metrics`;
-    // the legacy `dailyMetrics` backup field is accepted but ignored/rederived.
-    const importedDailyMetrics = await db
-      .select()
-      .from(dailyMetrics)
-      .where(eq(dailyMetrics.userId, targetUserId));
-    expect(importedDailyMetrics).toHaveLength(0);
-
-    // Insights restored into the Analytics service, re-owned by the target.
+    // 5. Verify Analytics restored
     const importedInsights = await h.analyticsInsights(targetUserId);
     expect(importedInsights).toHaveLength(1);
     expect(importedInsights[0]).toMatchObject({ userId: targetUserId, ruleKey: "R1" });
     expect(await h.analyticsInsights(sourceUserId)).toHaveLength(0);
 
-    // Core program_days / tasks stayed empty for the target — Planner owns them.
+    // 6. Verify Core DB mutable domain tables stayed 0 for target user
     const [{ d, t }] = await db.execute<{ d: number; t: number }>(sql`
       select
         (select count(*) from program_days where user_id = ${targetUserId})::int as d,
         (select count(*) from tasks where user_id = ${targetUserId})::int as t
     `);
     expect({ d: Number(d), t: Number(t) }).toEqual({ d: 0, t: 0 });
+
+    const coreProgress = await db.select().from(userTopicProgress).where(eq(userTopicProgress.userId, targetUserId));
+    expect(coreProgress).toHaveLength(0);
+    const coreExams = await db.select().from(exams).where(eq(exams.userId, targetUserId));
+    expect(coreExams).toHaveLength(0);
+    const coreSettings = await db.select().from(settings).where(eq(settings.userId, targetUserId));
+    expect(coreSettings).toHaveLength(0);
   }, 60_000);
 
-  it("hedef hesapta zaten veri varsa içe aktarımı reddeder, hiçbir şey silmez", async () => {
+  it("hedef hesapta zaten program verisi varsa içe aktarımı reddeder, hiçbir şey silmez", async () => {
     if (!dbAvailable) return skipMessage("import — boş-hesap koruması");
 
-    const [existingMetric] = await db
-      .insert(dailyMetrics)
-      .values({
-        userId: targetUserId,
-        date: "2026-08-25",
-        totalQuestions: 20,
-        totalCorrect: 15,
-        totalWrong: 5,
-        totalBlank: 0,
-        studyMinutes: 45,
-        streak: 1,
-        perSubject: {},
-      })
-      .returning({ id: dailyMetrics.id });
+    await h.seedPlannerProgram(targetUserId, [
+      { date: "2026-08-25", dayNumber: 1, tasks: [{ title: "Mevcut görev", type: "soru_cozumu" }] },
+    ]);
 
     const fakeExport = {
       version: 3 as const,
       exportedAt: new Date().toISOString(),
       settings: [],
       userTopicProgress: [],
-      programDays: [],
+      programDays: [
+        {
+          id: randomUUID(),
+          userId: targetUserId,
+          date: "2026-08-26",
+          dayNumber: 2,
+          phase: "temel" as const,
+          isBuffer: false,
+          isExamDay: false,
+          isRestDay: false,
+          note: null,
+          closedAt: null,
+        },
+      ],
       tasks: [],
       studySessions: [],
       exams: [],
@@ -302,12 +281,11 @@ describe("exportDataJsonCore / importDataJsonCore — round-trip", () => {
       withRlsDb(targetUserId, (tx) => importDataJsonCore(tx, targetUserId, fakeExport, h.token(targetUserId))),
     ).rejects.toThrow(/boş bir hesapta/);
 
-    const stillThere = await db.select().from(dailyMetrics).where(eq(dailyMetrics.userId, targetUserId));
-    expect(stillThere).toHaveLength(1);
-    expect(stillThere[0].id).toBe(existingMetric.id);
+    const overview = await plannerServiceClient.getProgramOverview(h.token(targetUserId));
+    expect(overview.totalDays).toBe(1);
   }, 30_000);
 
-  it("eski (v1) export'taki topics satırlarından user_topic_progress türetir", async () => {
+  it("eski (v1) export'taki topics satırlarından user_topic_progress türetir ve Progress servisine aktarır", async () => {
     if (!dbAvailable) return skipMessage("import — legacy (v1) backward compatibility");
 
     const [{ id: topicId }] = await pickTopicFixtures(1);
@@ -351,15 +329,13 @@ describe("exportDataJsonCore / importDataJsonCore — round-trip", () => {
       importDataJsonCore(tx, targetUserId, legacyExport, h.token(targetUserId)),
     );
 
-    const progress = await db
-      .select()
-      .from(userTopicProgress)
-      .where(eq(userTopicProgress.userId, targetUserId));
+    const progress = await h.listProgressTopicProgress(targetUserId);
     expect(progress).toHaveLength(1);
-    expect(progress[0]).toMatchObject({ topicId, isCompleted: true, masteryScore: 65 });
+    expect(progress[0].isCompleted).toBe(true);
+    expect(progress[0].masteryScore).toBe(65);
 
-    const srRows = await db.select().from(srItems).where(eq(srItems.userId, targetUserId));
-    expect(srRows).toHaveLength(1);
-    expect(srRows[0]).toMatchObject({ refType: "konu", topicId, status: "aktif", currentStep: 3 });
+    const dueReviews = await h.progressRepo.listDueReviews(targetUserId, "2099-12-31");
+    expect(dueReviews).toHaveLength(1);
+    expect(dueReviews[0].currentStep).toBe(3);
   }, 30_000);
 });

@@ -291,6 +291,28 @@ export class InMemoryProgressRepository
     return item;
   }
 
+  private markTopicDirty(userId: string, topicId: string): void {
+    const key = `${userId}:${topicId}`;
+    const existing = this.topicProgress.get(key);
+    if (existing) {
+      existing.masteryCalculatedAt = null;
+      existing.masteryInputVersion = (existing.masteryInputVersion ?? 0) + 1;
+      existing.updatedAt = new Date().toISOString();
+    } else {
+      this.topicProgress.set(key, {
+        id: randomUUID(),
+        userId,
+        topicId,
+        isCompleted: false,
+        masteryScore: 0,
+        masteryComponents: null,
+        masteryCalculatedAt: null,
+        masteryInputVersion: 1,
+        updatedAt: new Date().toISOString(),
+      });
+    }
+  }
+
   async createSrItem(
     userId: string,
     input: { refType: SrRefType; topicId?: string; wrongAnswerId?: string; nextReviewDate: string },
@@ -310,6 +332,9 @@ export class InMemoryProgressRepository
     };
 
     this.srItems.set(id, item);
+    if (input.refType === "konu" && input.topicId) {
+      this.markTopicDirty(userId, input.topicId);
+    }
     return item;
   }
 
@@ -339,6 +364,9 @@ export class InMemoryProgressRepository
     };
 
     this.srItems.set(srItemId, updated);
+    if (item.refType === "konu" && item.topicId) {
+      this.markTopicDirty(userId, item.topicId);
+    }
 
     // If it's a wrong answer review, update consecutive correct count
     if (item.refType === "yanlis" && item.wrongAnswerId) {
@@ -484,6 +512,7 @@ export class InMemoryProgressRepository
     };
 
     this.studySessions.set(id, session);
+    this.markTopicDirty(userId, input.topicId);
 
     const summary: StudySessionSummaryDto = {
       id,
@@ -527,6 +556,8 @@ export class InMemoryProgressRepository
     };
 
     this.studySessions.set(input.id, updated);
+    this.markTopicDirty(userId, existing.topicId);
+    this.markTopicDirty(userId, input.topicId);
 
     const affectedTaskIds = Array.from(
       new Set([existing.taskId, updated.taskId].filter(Boolean) as string[]),
@@ -544,6 +575,7 @@ export class InMemoryProgressRepository
       throw new Error("Kayıt bulunamadı.");
     }
     this.studySessions.delete(id);
+    this.markTopicDirty(userId, existing.topicId);
 
     const affectedTaskIds = existing.taskId ? [existing.taskId] : [];
     const affectedDates = existing.date ? [existing.date] : [];
@@ -559,12 +591,6 @@ export class InMemoryProgressRepository
     const dirtyTopicIds = new Set<string>();
     for (const p of this.topicProgress.values()) {
       if (p.userId === userId && !p.masteryCalculatedAt) dirtyTopicIds.add(p.topicId);
-    }
-    for (const s of this.studySessions.values()) {
-      if (s.userId === userId && s.topicId) dirtyTopicIds.add(s.topicId);
-    }
-    for (const i of this.srItems.values()) {
-      if (i.userId === userId && i.refType === "konu" && i.topicId) dirtyTopicIds.add(i.topicId);
     }
 
     const topicIds = Array.from(dirtyTopicIds);

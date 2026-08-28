@@ -388,6 +388,14 @@ export class InMemoryExamsRepository implements IExamsRepository {
     };
   }
 
+  public clearUser(userId: string): void {
+    for (const [id, exam] of this.exams.entries()) {
+      if (exam.userId === userId) {
+        this.exams.delete(id);
+      }
+    }
+  }
+
   public clear(): void {
     this.exams.clear();
   }

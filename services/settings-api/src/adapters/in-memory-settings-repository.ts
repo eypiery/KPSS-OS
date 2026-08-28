@@ -189,6 +189,11 @@ export class InMemorySettingsRepository implements ISettingsRepository {
     return exported;
   }
 
+  clearUser(userId: string): void {
+    this.settings.delete(userId);
+    this.refreshMarkers.delete(userId);
+  }
+
   clear(): void {
     this.settings.clear();
     this.refreshMarkers.clear();
