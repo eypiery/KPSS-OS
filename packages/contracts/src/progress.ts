@@ -125,6 +125,19 @@ export interface WrongAnswerListResponse {
   total: number;
 }
 
+/**
+ * PROGRESS-WORKBOOK-PHOTO-RESIDUAL-A — set / clear the `photo_path` of a single
+ * wrong answer (the wrong-answer-photo Server Action's only persistence write).
+ * `null` clears it. Identity is the verified JWT sub.
+ */
+export interface SetWrongAnswerPhotoRequest {
+  photoPath: string | null;
+}
+
+export interface SetWrongAnswerPhotoResponse {
+  ok: boolean;
+}
+
 // ============================================================================
 // SPACED REPETITION (ARALIKLI TEKRAR) DTOS
 // ============================================================================
@@ -136,6 +149,15 @@ export type SrStep = 1 | 3 | 7 | 14 | 30;
 export type SrReviewResult = "unuttum" | "kismen" | "hatirladim";
 
 export type SrItemStatus = "aktif" | "kalici" | "donduruldu";
+
+/**
+ * PROGRESS-WORKBOOK-PHOTO-RESIDUAL-A — distinct topic ids of the caller's ACTIVE
+ * `konu` SR items (not only the due ones). Consumed by the workbook coverage-gap
+ * computation.
+ */
+export interface ActiveReviewTopicIdsResponse {
+  topicIds: string[];
+}
 
 export interface SrItemDto {
   id: string;

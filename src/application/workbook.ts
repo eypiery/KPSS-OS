@@ -1,6 +1,6 @@
 import { and, eq, inArray } from "drizzle-orm";
 import type { RlsTx } from "@/db/rls-client";
-import { srItems, workbookCards, wrongAnswers } from "@/db/schema";
+import { workbookCards } from "@/db/schema";
 import type { MistakeReason } from "@/db/schema/taxonomies";
 import type { TekrarQueueItem } from "@/app/(app)/tekrarlar/data";
 import {
@@ -13,48 +13,24 @@ import type { CreateWorkbookCardInput, UpdateWorkbookCardInput } from "./workboo
 export type { CreateWorkbookCardInput, UpdateWorkbookCardInput };
 
 /**
- * Bakım (C5) çağrılarının ortak sonucu — Data Model FINAL Δ1: UA-6/UA-7
- * yalnızca E-1'e (yazılmış kart) uygulanır. Bir D-1 (yanlış-çıpalı, türetilmiş)
- * kart için "applied" DEĞİL "redirect" döner — hiçbir wrong_answers satırına
- * dokunulmaz (bu tam olarak Data Model Red Team F1'in önlediği hatadır).
- */
-export type WorkbookCardMaintenanceResult =
-  | { kind: "applied" }
-  | { kind: "redirect"; wrongAnswerId: string };
-
-/**
- * Verilen id, E-1 (workbook_cards) mi yoksa bir D-1 sürrogatı (wrong_answers.id
- * doğrudan kullanılır — D-1'in kendi satırı yoktur) mı — Tech Arch §5 RF-5
- * "anchor tipi kontrolü".
- */
-async function resolveWorkbookCardKind(
-  tx: RlsTx,
-  userId: string,
-  id: string,
-): Promise<"e1" | "d1" | "not_found"> {
-  const [e1] = await tx
-    .select({ id: workbookCards.id })
-    .from(workbookCards)
-    .where(and(eq(workbookCards.id, id), eq(workbookCards.userId, userId)));
-  if (e1) return "e1";
-
-  const [d1] = await tx
-    .select({ id: wrongAnswers.id })
-    .from(wrongAnswers)
-    .where(and(eq(wrongAnswers.id, id), eq(wrongAnswers.userId, userId)));
-  if (d1) return "d1";
-
-  return "not_found";
-}
-
-/**
- * Yakalama (C1) — Implementation Plan Sprint 2, Tech Arch §5 RF-1. UC-1
- * (fırsatçı) ve UC-2 (kapanış) aynı yazma yoludur; konu tamamlama işlemiyle
- * (bkz. `topics.ts` `setTopicCompletedCore`) hiçbir işlem/tetikleyici
- * paylaşmaz — bağımsız, tek satır, tek işlem (Tech Arch §10).
+ * Bölüm 5 (Data Model FINAL) — "Çalışma Notlarım" (workbook) kartlarının
+ * (`workbook_cards`) uygulama katmanı.
  *
- * P1-A: `actions/workbook.ts`'teki `"use server"` adaptöründen taşındı —
- * davranış değişmedi.
+ * PROGRESS-WORKBOOK-PHOTO-RESIDUAL-A — `workbook_cards` Core'da kalır (residual,
+ * bilinçli). Bu modül ARTIK hiçbir Progress-owned tabloya (`wrong_answers` /
+ * `sr_items` / `sr_reviews`) DOKUNMAZ: D-1 (yanlış-çıpalı sürrogat) çözümü ve
+ * aktif "konu" SR maddesi / yanlış-cevap yüzü bilgisi çağıran (adapter) tarafça
+ * Progress API'den okunup buraya AÇIK parametre olarak geçirilir.
+ *
+ * NOT (kapsam): bu modülün action sarmalayıcıları (`src/actions/workbook.ts`)
+ * bu commit itibarıyla üründe HİÇBİR UI tarafından çağrılmıyor (unwired
+ * workbook v1) — sınır onarımı davranışı korur ama yeni bir bağımlılık
+ * eklemez.
+ */
+
+/**
+ * Yakalama (C1) — konu tamamlama işlemiyle hiçbir işlem/tetikleyici paylaşmaz;
+ * bağımsız, tek satır, tek işlem.
  */
 export async function createWorkbookCardCore(
   tx: RlsTx,
@@ -75,63 +51,54 @@ export async function createWorkbookCardCore(
 }
 
 /**
- * Düzenle (UC-6) — yalnızca E-1. D-1 içinse UC-8: hiçbir şey değiştirilmez,
- * çağıran mevcut Yanlış Defteri düzenleme akışına yönlendirilir.
+ * Düzenle (UC-6) — yalnızca yazılmış bir E-1 kartını (`workbook_cards`) günceller.
+ * `updated=false` → verilen id bir `workbook_cards` satırı DEĞİL; çağıran (adapter)
+ * bunun bir D-1 (wrong_answers) sürrogatı mı yoksa geçersiz mi olduğunu Progress
+ * API üzerinden çözer (UC-8 yönlendirme / "bulunamadı").
  */
 export async function updateWorkbookCardCore(
   tx: RlsTx,
   userId: string,
   data: UpdateWorkbookCardInput,
-): Promise<WorkbookCardMaintenanceResult> {
-  const kind = await resolveWorkbookCardKind(tx, userId, data.id);
-
-  if (kind === "not_found") throw new Error("Kart bulunamadı.");
-  if (kind === "d1") return { kind: "redirect", wrongAnswerId: data.id };
-
-  await tx
+): Promise<{ updated: boolean }> {
+  const updated = await tx
     .update(workbookCards)
     .set({ questionFace: data.questionFace, answerFace: data.answerFace })
-    .where(and(eq(workbookCards.id, data.id), eq(workbookCards.userId, userId)));
+    .where(and(eq(workbookCards.id, data.id), eq(workbookCards.userId, userId)))
+    .returning({ id: workbookCards.id });
 
-  return { kind: "applied" };
+  return { updated: updated.length > 0 };
 }
 
 /**
- * Sil (UC-7) — yalnızca E-1. D-1 içinse UC-8: hiçbir şey silinmez, çağıran
- * mevcut Yanlış Defteri silme akışına yönlendirilir (Δ1 — bu yönlendirme
- * `deleteWrongAnswerCore`'u ÇAĞIRMAZ; onu çağırmak Data Model Red Team
- * F1'in tam olarak önlediği kazara wrong_answers silmesi olurdu).
+ * Sil (UC-7) — yalnızca yazılmış bir E-1 kartını (`workbook_cards`) siler.
+ * `deleted=false` → yukarıdaki `updateWorkbookCardCore` ile aynı çağıran-tarafı
+ * çözümü uygulanır. Bir D-1 sürrogatı bu yolda ASLA silinmez (Data Model Red
+ * Team F1 — kazara `wrong_answers` silmesi engeli).
  */
 export async function deleteWorkbookCardCore(
   tx: RlsTx,
   userId: string,
   id: string,
-): Promise<WorkbookCardMaintenanceResult> {
-  const kind = await resolveWorkbookCardKind(tx, userId, id);
+): Promise<{ deleted: boolean }> {
+  const deleted = await tx
+    .delete(workbookCards)
+    .where(and(eq(workbookCards.id, id), eq(workbookCards.userId, userId)))
+    .returning({ id: workbookCards.id });
 
-  if (kind === "not_found") throw new Error("Kart bulunamadı.");
-  if (kind === "d1") return { kind: "redirect", wrongAnswerId: id };
-
-  await tx.delete(workbookCards).where(and(eq(workbookCards.id, id), eq(workbookCards.userId, userId)));
-
-  return { kind: "applied" };
+  return { deleted: deleted.length > 0 };
 }
 
 /**
- * Kapsam (C4) — Implementation Plan Sprint 5, Data Model FINAL §7 (D-3),
- * Tech Arch §4 C4 / §7 AP-3. Aktif "konu" SR maddelerinden hiç kartı
- * olmayanların topic_id kümesini döner — iki toplu sorgu (madde-başına
- * değil): (1) aktif konu maddeleri, (2) o konular için var olan kartlar.
- * Hiç aktif konu maddesi yoksa ikinci sorgu hiç atılmaz (FS A-14 — boş
- * fark kümesi de dahil olmak üzere sıfır maliyetli erken çıkış).
+ * Kapsam (C4) — verilen aktif "konu" SR maddesi topic_id kümesinden hiç
+ * `workbook_cards` kartı olmayanları döner. `activeTopicIds` Progress API'den
+ * (`getActiveReviewTopicIds`) gelir — bu modül `sr_items` OKUMAZ.
  */
-export async function computeWorkbookCoverageGapCore(tx: RlsTx, userId: string): Promise<string[]> {
-  const activeTopicItems = await tx
-    .select({ topicId: srItems.topicId })
-    .from(srItems)
-    .where(and(eq(srItems.userId, userId), eq(srItems.refType, "konu"), eq(srItems.status, "aktif")));
-
-  const activeTopicIds = activeTopicItems.map((row) => row.topicId).filter((id): id is string => id !== null);
+export async function computeWorkbookCoverageGapCore(
+  tx: RlsTx,
+  userId: string,
+  activeTopicIds: string[],
+): Promise<string[]> {
   if (activeTopicIds.length === 0) return [];
 
   const cardsForTopics = await tx
@@ -150,55 +117,38 @@ export type AssembledRetrievalItem = TekrarQueueItem & {
   cards: CardFacePair[];
 };
 
+export type RetrievalWrongAnswerFace = {
+  mistakeReason: string;
+  correctReasoning: string;
+  status: "acik" | "cozuldu";
+};
+
 /**
- * Geri Getirme Derleyicisi (C2) — Implementation Plan Sprint 6, Tech Arch
- * §5 RF-2 / §7 Query Architecture. `queue` mevcut kuyruk seçiminin
- * (`getTekrarlarData`, Reuse — değişmez) ÇIKTISIDIR, buradan yeniden
- * seçilmez; bu, hem seçim/sıralama/cap mantığının TEK yerde kalmasını hem
- * de bu fonksiyonun gerçek oturum olmadan (sentetik kuyrukla) test
- * edilebilir olmasını sağlar. `queue`'yu üreten `getTekrarlarData()`
- * çağrısı `actions/workbook.ts`teki adapter'da kalır (bu fonksiyon RSC
- * veri okuma ağacına ait, application katmanına taşınmaz).
+ * Geri Getirme Derleyicisi (C2) — `queue` mevcut kuyruk seçiminin çıktısıdır
+ * (yeniden seçilmez). Her `TekrarQueueItem` artık kendi SR çıpasını (topicId /
+ * wrongAnswerId) taşır (Progress `SrItemDto`'sundan), bu yüzden bu fonksiyon
+ * `sr_items` OKUMAZ. Yanlış-çıpalı maddelerin yüz bilgisi (`mistakeReason` /
+ * `correctReasoning` / `status`) çağıran tarafça Progress API'den toplu okunup
+ * `wrongAnswerFacesById` ile geçirilir — bu fonksiyon `wrong_answers` OKUMAZ.
  *
- * Kuyruk uzunluğundan BAĞIMSIZ, sabit sayıda toplu sorgu atar (§7 AP-1,
- * IP-4): (1) kuyruktaki id'ler için topic_id/wrong_answer_id, (2) o
- * topic_id'ler için TÜM kartlar (FS A-1 — konu başına birden fazla kart
- * izinlidir, madde başına değil TEK sorguda), (3) o wrong_answer_id'ler
- * için wrong_answers satırları. (2)/(3) yalnızca ilgili küme boş değilse
- * atılır.
- *
- * D-2 (Aktif/Uykuda) her madde için hesaplanır (Δ2/Δ3). Bir yanlış-çıpalı
- * madde için wrong_answers satırı bulunamazsa (FL-8 — veri-seviyesi eksiklik,
- * transaction hatası değil) `cards: []` ile materyalsiz döner, hata
- * fırlatmaz — TP-3: Card/D-1 katmanının eksikliği SR akışını durdurmaz.
- * Card/D-1 sorgularının kendisinin (network/DB seviyesi) başarısız olma
- * senaryosu ve buna karşı arıza-toleranslı sarmalama Sprint 7'nin kapsamıdır
- * (Implementation Plan §5 Sprint 7) — bu sprint yalnızca "veri yok" durumunu
- * ele alır, "sorgu patladı" durumunu değil.
+ * Yalnızca `workbook_cards` (Core, residual) okunur — kuyruk uzunluğundan
+ * bağımsız TEK toplu sorgu. Bir yanlış-çıpalı madde için yüz bilgisi
+ * bulunamazsa `cards: []` ile materyalsiz döner (TP-3 — Card/D-1 katmanı
+ * eksikliği SR akışını durdurmaz).
  */
 export async function assembleRetrievalSessionCore(
   tx: RlsTx,
   userId: string,
   queue: TekrarQueueItem[],
+  wrongAnswerFacesById: Map<string, RetrievalWrongAnswerFace>,
 ): Promise<AssembledRetrievalItem[]> {
   if (queue.length === 0) return [];
 
-  const ids = queue.map((item) => item.id);
-  const anchors = await tx
-    .select({ id: srItems.id, topicId: srItems.topicId, wrongAnswerId: srItems.wrongAnswerId })
-    .from(srItems)
-    .where(and(eq(srItems.userId, userId), inArray(srItems.id, ids)));
-  const anchorById = new Map(anchors.map((row) => [row.id, row]));
+  const topicIds = queue.map((item) => item.topicId).filter((id): id is string => id !== null);
 
-  const topicIds = anchors.map((row) => row.topicId).filter((id): id is string => id !== null);
-  const wrongAnswerIds = anchors.map((row) => row.wrongAnswerId).filter((id): id is string => id !== null);
-
-  // P4-PERF-A: her ikisi de yalnızca `anchors`tan türetilir, birbirinden
-  // bağımsız FARKLI tablolardır (`workbook_cards` vs `wrong_answers`) —
-  // sıralı yerine paralel çalıştırılır.
-  const [cards, wrongAnswerRows] = await Promise.all([
+  const cards =
     topicIds.length > 0
-      ? tx
+      ? await tx
           .select({
             topicId: workbookCards.topicId,
             questionFace: workbookCards.questionFace,
@@ -206,19 +156,7 @@ export async function assembleRetrievalSessionCore(
           })
           .from(workbookCards)
           .where(and(eq(workbookCards.userId, userId), inArray(workbookCards.topicId, topicIds)))
-      : Promise.resolve([]),
-    wrongAnswerIds.length > 0
-      ? tx
-          .select({
-            id: wrongAnswers.id,
-            mistakeReason: wrongAnswers.mistakeReason,
-            correctReasoning: wrongAnswers.correctReasoning,
-            status: wrongAnswers.status,
-          })
-          .from(wrongAnswers)
-          .where(and(eq(wrongAnswers.userId, userId), inArray(wrongAnswers.id, wrongAnswerIds)))
-      : Promise.resolve([]),
-  ]);
+      : [];
 
   const cardsByTopic = new Map<string, CardFacePair[]>();
   for (const card of cards) {
@@ -227,27 +165,24 @@ export async function assembleRetrievalSessionCore(
     cardsByTopic.set(card.topicId, list);
   }
 
-  const wrongAnswerById = new Map<
-    string,
-    { mistakeReason: string; correctReasoning: string; status: "acik" | "cozuldu" }
-  >();
-  for (const row of wrongAnswerRows) wrongAnswerById.set(row.id, row);
-
   return queue.map((item) => {
-    const anchor = anchorById.get(item.id);
-
     if (item.refType === "konu") {
-      const cards = (anchor?.topicId ? cardsByTopic.get(anchor.topicId) : undefined) ?? [];
-      return { ...item, cardStatus: deriveCardActivityStatus({ srStatus: "aktif" }), cards };
+      const topicCards = (item.topicId ? cardsByTopic.get(item.topicId) : undefined) ?? [];
+      return { ...item, cardStatus: deriveCardActivityStatus({ srStatus: "aktif" }), cards: topicCards };
     }
 
-    const wa = anchor?.wrongAnswerId ? wrongAnswerById.get(anchor.wrongAnswerId) : undefined;
+    const wa = item.wrongAnswerId ? wrongAnswerFacesById.get(item.wrongAnswerId) : undefined;
     if (!wa) return { ...item, cardStatus: "aktif" as const, cards: [] };
 
     return {
       ...item,
       cardStatus: deriveCardActivityStatus({ srStatus: "aktif", wrongAnswerStatus: wa.status }),
-      cards: [deriveWrongAnswerCardFaces({ mistakeReason: wa.mistakeReason as MistakeReason, correctReasoning: wa.correctReasoning })],
+      cards: [
+        deriveWrongAnswerCardFaces({
+          mistakeReason: wa.mistakeReason as MistakeReason,
+          correctReasoning: wa.correctReasoning,
+        }),
+      ],
     };
   });
 }

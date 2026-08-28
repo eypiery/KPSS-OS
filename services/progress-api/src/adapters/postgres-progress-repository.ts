@@ -245,12 +245,19 @@ export class PostgresProgressRepository
 
   async listWrongAnswers(
     userId: string,
-    options?: { status?: string; subjectId?: string; limit?: number },
+    options?: { status?: string; subjectId?: string; limit?: number; ids?: string[] },
   ): Promise<WrongAnswerDto[]> {
     const limit = options?.limit && options.limit > 0 ? options.limit : 100;
 
     let rows: postgres.RowList<postgres.Row[]>;
-    if (options?.status && options?.subjectId) {
+    if (options?.ids) {
+      if (options.ids.length === 0) return [];
+      rows = await this.sql`
+        SELECT * FROM wrong_answers
+        WHERE user_id = ${userId}::uuid AND id = ANY(${options.ids}::uuid[])
+        ORDER BY created_at DESC
+      `;
+    } else if (options?.status && options?.subjectId) {
       rows = await this.sql`
         SELECT * FROM wrong_answers
         WHERE user_id = ${userId}::uuid AND status = ${options.status} AND subject_id = ${options.subjectId}
@@ -321,6 +328,15 @@ export class PostgresProgressRepository
     return { id };
   }
 
+  async setPhotoPath(userId: string, id: string, photoPath: string | null): Promise<boolean> {
+    const rows = await this.sql`
+      UPDATE wrong_answers SET photo_path = ${photoPath}, updated_at = NOW()
+      WHERE id = ${id}::uuid AND user_id = ${userId}::uuid
+      RETURNING id
+    `;
+    return rows.length > 0;
+  }
+
   async updateWrongAnswer(userId: string, input: UpdateWrongAnswerRequest): Promise<void> {
     const tagsArray = input.tags ?? [];
 
@@ -374,6 +390,14 @@ export class PostgresProgressRepository
       ORDER BY next_review_date ASC
     `;
     return rows.map(mapSrItemRow);
+  }
+
+  async listActiveTopicIds(userId: string): Promise<string[]> {
+    const rows = await this.sql<{ topic_id: string }[]>`
+      SELECT DISTINCT topic_id FROM sr_items
+      WHERE user_id = ${userId}::uuid AND ref_type = 'konu' AND status = 'aktif' AND topic_id IS NOT NULL
+    `;
+    return rows.map((r) => String(r.topic_id));
   }
 
   async getSrItem(userId: string, id: string): Promise<SrItemDto | null> {
