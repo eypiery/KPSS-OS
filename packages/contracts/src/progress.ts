@@ -404,6 +404,14 @@ export interface ProgressAiContextDto {
 export interface ProgressCronMasteryTopicResultDto {
   topicId: string;
   masteryScore: number;
+  /**
+   * INSIGHT-RULE-RESTORE-A — R1 (zayıf konu) inputs for this topic, straight from
+   * the same last-50 accumulation the mastery calc already performs. The nightly
+   * cron feeds these to `evaluateWeakTopicRule` (only for evaluated / dirty
+   * topics — the R9 dirty-set exception).
+   */
+  accumulatedQuestions: number;
+  last50AccuracyPct: number;
 }
 
 export interface ProgressCronMasteryResponse {
@@ -418,5 +426,28 @@ export interface ProgressCronSrDebtResponse {
 
 export interface ProgressPriorityCandidatesResponse {
   priorityUserIds: string[];
+}
+
+/**
+ * INSIGHT-RULE-RESTORE-A — the Progress-owned inputs the nightly cron's insight
+ * step needs to restore R5 (behavioral mistake pattern) and R7 (subject
+ * allocation drift) after the Progress residual cutover. Read-only aggregates
+ * over `wrong_answers` / `study_sessions`; no new persistence.
+ */
+export interface ProgressCronBehavioralSubjectDto {
+  subjectId: string;
+  /** mistake_reason -> count, over wrong answers created in the last 14 days. */
+  reasonCounts: Record<string, number>;
+}
+
+export interface ProgressCronSubjectQuestionTotalDto {
+  subjectId: string;
+  /** All-time sum of study-session question_count for the subject. */
+  totalQuestions: number;
+}
+
+export interface ProgressCronInsightInputsResponse {
+  behavioralBySubject: ProgressCronBehavioralSubjectDto[];
+  subjectQuestionTotals: ProgressCronSubjectQuestionTotalDto[];
 }
 
