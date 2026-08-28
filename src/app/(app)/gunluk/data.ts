@@ -1,9 +1,7 @@
 import "server-only";
-import { sql } from "drizzle-orm";
-import { getSubjectByKey } from "@kpss/curriculum";
+import { CANONICAL_SUBJECTS, CANONICAL_TOPICS, getSubjectByKey } from "@kpss/curriculum";
 import type { PlannerTaskDto } from "@kpss/contracts";
 import { getAuthenticatedUser, getAuthenticatedUserToken } from "@/lib/supabase/server";
-import { withRlsDb } from "@/db/rls-client";
 import { plannerServiceClient } from "@/lib/api-edge/planner-client";
 import { progressServiceClient } from "@/lib/api-edge/progress-client";
 import { resolveCoreSubjectIds } from "@/lib/temporary-curriculum-core-id-compat";
@@ -74,34 +72,44 @@ const EMPTY: GunlukData = {
  *
  * PLANNER-CUTOVER-A: Planner-owned state (`day`, `tasks`, target questions) comes
  * from the Planner API; Progress-owned state (`srPreview`, `srTotalDue`, completed
- * questions, `dailyGoals.actual`) from the Progress API; the Content/Settings-owned
- * global catalog (`subjects`, `topics`) still reads Core directly (not a Planner
- * table). No cross-service DB join. The legacy Quick Log dropdown still needs the
- * Core subject UUID — bridged read-only via temporary-curriculum-core-id-compat.
+ * questions, `dailyGoals.actual`) from the Progress API.
+ * CORE-STATIC-RUNTIME-DECOUPLE-A: global catalog (`subjects`, `topics`) comes from
+ * canonical @kpss/curriculum package.
  */
 export async function getGunlukData(): Promise<GunlukData> {
   const auth = await getAuth();
   if (!auth) return EMPTY;
   const { userId, token } = auth;
 
-  const [today, subjects, topics, dueReviewsRes, programStartInfo] = await Promise.all([
+  const [today, dueReviewsRes, programStartInfo] = await Promise.all([
     plannerServiceClient.getToday(token),
-    withRlsDb(userId, (tx) =>
-      tx.execute<SubjectOption>(sql`
-        select id as "id", name as "name", color as "color" from subjects order by sort_order
-      `),
-    ),
-    withRlsDb(userId, (tx) =>
-      tx.execute<TopicOption>(sql`
-        select id as "id", subject_id as "subjectId", name as "name" from topics order by sort_order
-      `),
-    ),
     progressServiceClient.getDueReviews(token),
     getProgramStartInfo(),
   ]);
 
-  const topicMap = new Map(topics.map((t) => [t.id, t]));
-  const subjectMap = new Map(subjects.map((s) => [s.id, s]));
+  const subjects: SubjectOption[] = CANONICAL_SUBJECTS.map((s) => ({
+    id: s.key,
+    name: s.name,
+    color: s.color,
+  }));
+
+  const topics: TopicOption[] = CANONICAL_TOPICS.map((t) => ({
+    id: t.key,
+    subjectId: t.subjectKey,
+    name: t.name,
+  }));
+
+  const topicMap = new Map<string, TopicOption>();
+  for (const t of topics) {
+    topicMap.set(t.id, t);
+    topicMap.set(t.name, t);
+  }
+
+  const subjectMap = new Map<string, SubjectOption>();
+  for (const s of subjects) {
+    subjectMap.set(s.id, s);
+    subjectMap.set(s.name, s);
+  }
 
   const srTotalDue = (dueReviewsRes?.dueTodayCount ?? 0) + (dueReviewsRes?.overdueCount ?? 0);
   const srPreview: SrPreviewItem[] = (dueReviewsRes?.items ?? []).slice(0, 3).map((item) => {
@@ -161,9 +169,20 @@ export async function getGunlukData(): Promise<GunlukData> {
   for (const s of sessionsToday) {
     actualByCoreId.set(s.subjectId, (actualByCoreId.get(s.subjectId) ?? 0) + s.questionCount);
   }
-  const goalSubjectIds = new Set<string>([...targetByCoreId.keys(), ...actualByCoreId.keys()]);
   const subjectOrder = new Map(subjects.map((s, i) => [s.id, i]));
-  const subjectMeta = new Map(subjects.map((s) => [s.id, s]));
+  const subjectMeta = new Map<string, SubjectOption>();
+  for (const s of subjects) {
+    subjectMeta.set(s.id, s);
+    subjectMeta.set(s.name, s);
+  }
+  for (const [key, coreId] of coreSubjectIds.entries()) {
+    const s = subjectMeta.get(key);
+    if (s) {
+      subjectMeta.set(coreId, s);
+      subjectOrder.set(coreId, subjectOrder.get(key) ?? Number.MAX_SAFE_INTEGER);
+    }
+  }
+
   const dailyGoals: DailyGoal[] = [...goalSubjectIds]
     .map((id) => ({
       subjectId: id,

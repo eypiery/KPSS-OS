@@ -1,8 +1,7 @@
 import "server-only";
 import { cache } from "react";
-import { sql } from "drizzle-orm";
+import { CANONICAL_TOPICS, getSubjectByKey } from "@kpss/curriculum";
 import { getAuthenticatedUser, getAuthenticatedUserToken } from "@/lib/supabase/server";
-import { withRlsDb } from "@/db/rls-client";
 import { plannerServiceClient } from "@/lib/api-edge/planner-client";
 import { progressServiceClient } from "@/lib/api-edge/progress-client";
 import { analyticsServiceClient } from "@/lib/api-edge/analytics-client";
@@ -173,7 +172,7 @@ export const getDashboardCore = cache(async (): Promise<DashboardCore> => {
     // `daily_metrics` formula (`application/daily-metrics.ts`), which always
     // derives both as 0 for every resnapshotted day — zero Core reads, zero
     // behavior drift from the currently-authoritative formula.
-    const [plannerToday, plannerWeek, dueReviewsRes, weekActivity, todayMetric, catalogTopics] = await Promise.all([
+    const [plannerToday, plannerWeek, dueReviewsRes, weekActivity, todayMetric] = await Promise.all([
       token ? plannerServiceClient.getToday(token) : Promise.resolve(null),
       token
         ? plannerServiceClient.getRangeSummary(token, weekFrom, weekTo)
@@ -181,17 +180,15 @@ export const getDashboardCore = cache(async (): Promise<DashboardCore> => {
       token ? progressServiceClient.getDueReviews(token) : Promise.resolve(null),
       token ? progressServiceClient.getDailyActivity(token, weekTo) : Promise.resolve([]),
       token ? getTodayComputedMetrics(userId, token) : Promise.resolve(null),
-      withRlsDb(userId, (tx) =>
-        tx.execute<{ topicId: string; topicName: string; subjectName: string }>(sql`
-          select t.id as "topicId", t.name as "topicName", s.name as "subjectName"
-          from topics t
-          join subjects s on s.id = t.subject_id
-        `),
-      ),
     ]);
 
-    const catalogMap = new Map(catalogTopics.map((c) => [c.topicId, c]));
-
+    const catalogMap = new Map<string, { topicName: string; subjectName: string }>();
+    for (const t of CANONICAL_TOPICS) {
+      const subj = getSubjectByKey(t.subjectKey);
+      const subjName = subj?.name ?? "Ders";
+      catalogMap.set(t.key, { topicName: t.name, subjectName: subjName });
+      catalogMap.set(t.name, { topicName: t.name, subjectName: subjName });
+    }
 
     const atRiskTopics: AtRiskTopic[] = (dueReviewsRes?.items ?? [])
       .slice(0, 3)

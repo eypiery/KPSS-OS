@@ -1,35 +1,27 @@
 import { Suspense } from "react";
-import { sql } from "drizzle-orm";
+import { CANONICAL_SUBJECTS, CANONICAL_TOPICS } from "@kpss/curriculum";
 import { discoverStudyPosts, getSuggestedSocialProfiles } from "@/actions/social/discovery";
-import { withRlsReadDb } from "@/db/rls-client";
-import { getAuthenticatedUser } from "@/lib/supabase/server";
 import { DiscoverClient, type SubjectOption, type TopicOption } from "./discover-client";
 import DiscoverLoading from "./loading";
 
 export const dynamic = "force-dynamic";
 
 async function DiscoverData() {
-  const user = await getAuthenticatedUser();
-  const userId = user?.id;
-
-  const [suggestionsResult, postsResult, subjects, topics] = await Promise.all([
+  const [suggestionsResult, postsResult] = await Promise.all([
     getSuggestedSocialProfiles({ limit: 6 }),
     discoverStudyPosts({ limit: 12 }),
-    userId
-      ? withRlsReadDb(userId, (tx) =>
-          tx.execute<SubjectOption>(sql`
-            select id as "id", name as "name" from subjects order by sort_order
-          `),
-        )
-      : Promise.resolve([]),
-    userId
-      ? withRlsReadDb(userId, (tx) =>
-          tx.execute<TopicOption>(sql`
-            select id as "id", subject_id as "subjectId", name as "name" from topics order by sort_order
-          `),
-        )
-      : Promise.resolve([]),
   ]);
+
+  const subjects: SubjectOption[] = CANONICAL_SUBJECTS.map((s) => ({
+    id: s.key,
+    name: s.name,
+  }));
+
+  const topics: TopicOption[] = CANONICAL_TOPICS.map((t) => ({
+    id: t.key,
+    subjectId: t.subjectKey,
+    name: t.name,
+  }));
 
   return (
     <DiscoverClient

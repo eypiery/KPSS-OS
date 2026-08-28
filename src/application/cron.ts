@@ -1,7 +1,6 @@
-import { inArray, sql } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import { db } from "@/db/client";
 import type { RlsTx } from "@/db/rls-client";
-import { subjects, topics } from "@/db/schema";
 import {
   evaluateBehavioralRule,
   evaluateCarryBlockedRule,
@@ -13,25 +12,22 @@ import {
   type InsightSignal,
   type ProgramPhase,
 } from "@/domain/insight-rules";
-import { CANONICAL_SUBJECTS } from "@kpss/curriculum";
+import { CANONICAL_SUBJECTS, CANONICAL_TOPICS } from "@kpss/curriculum";
 import { plannerServiceClient } from "@/lib/api-edge/planner-client";
 import { settingsServiceClient } from "@/lib/api-edge/settings-client";
 import { progressServiceClient } from "@/lib/api-edge/progress-client";
 import { analyticsServiceClient } from "@/lib/api-edge/analytics-client";
 import { examsServiceClient } from "@/lib/api-edge/exams-client";
-import { systemResnapshotInputProvider } from "@/lib/resnapshot-inputs";
-import { resnapshotDay } from "./daily-metrics";
 
 
 /**
  * Bölüm 21.1 — Nightly Cron orkestrasyonu.
  * PROGRESS-RESIDUAL-CUTOVER-A: mastery recalculation, SR debt checks, and candidate
  * discovery are delegated to Standalone Progress API / Progress PostgreSQL. Zero Core Progress writes/reads.
+ * CORE-STATIC-RUNTIME-DECOUPLE-A: Zero Core daily_metrics writes, in-memory curriculum lookups.
  */
 
-// resnapshotDay `RlsTx` bekler; `db/client.ts`'in `db.transaction()` ürettiği
-// `tx` aynı şema ile kurulmuş yapısal olarak eşdeğer bir Drizzle transaction
-// nesnesidir (RT2-07 yorum notu, rls-client.ts).
+// CronTx tipi geriye uyumluluk için tutulur.
 type CronTx = RlsTx;
 
 function addDaysToDateString(dateStr: string, days: number): string {
@@ -70,33 +66,37 @@ async function runStepSafelyCapture<T>(
 }
 
 async function getSubjectNameMap(): Promise<Map<string, string>> {
-  const rows = await db.select({ id: subjects.id, name: subjects.name }).from(subjects);
-  return new Map(rows.map((s) => [s.id, s.name]));
+  const map = new Map<string, string>();
+  for (const s of CANONICAL_SUBJECTS) {
+    map.set(s.key, s.name);
+    map.set(s.name, s.name);
+  }
+  return map;
 }
 
 /**
- * INSIGHT-RULE-RESTORE-A — R1 içgörü metinleri için konu adı + ders kimliği.
- * `subjects`/`topics` küresel müfredat kataloğudur (hiçbir servise ait değil,
- * `getSubjectNameMap` ile aynı sınıf); Progress-owned veri DEĞİLDİR.
+ * CORE-STATIC-RUNTIME-DECOUPLE-A — R1 içgörü metinleri için konu adı + ders kimliği.
+ * `@kpss/curriculum` küresel müfredat kataloğundan bellek-içi çözülür — sıfır Core DB sorgusu.
  */
 async function getTopicMetaMap(
   topicIds: string[],
 ): Promise<Map<string, { name: string; subjectId: string }>> {
   if (topicIds.length === 0) return new Map();
-  const rows = await db
-    .select({ id: topics.id, name: topics.name, subjectId: topics.subjectId })
-    .from(topics)
-    .where(inArray(topics.id, topicIds));
-  return new Map(rows.map((t) => [t.id, { name: t.name, subjectId: t.subjectId }]));
+  const map = new Map<string, { name: string; subjectId: string }>();
+  for (const t of CANONICAL_TOPICS) {
+    map.set(t.key, { name: t.name, subjectId: t.subjectKey });
+    map.set(t.name, { name: t.name, subjectId: t.subjectKey });
+  }
+  return map;
 }
 
 async function stepCarryOver(ownerId: string, closingDate: string): Promise<void> {
   await plannerServiceClient.systemCarryover(ownerId, closingDate);
 }
 
-/** Adım 2 — `daily_metrics` upsert; raw inputs from the Planner + Progress services. */
-async function stepSnapshot(tx: CronTx, ownerId: string, closingDate: string): Promise<void> {
-  await resnapshotDay(tx, ownerId, closingDate, systemResnapshotInputProvider());
+/** Adım 2 — CORE-STATIC-RUNTIME-DECOUPLE-A: Core daily_metrics write removed. Zero DB writes. */
+async function stepSnapshot(_tx: CronTx, _ownerId: string, _closingDate: string): Promise<void> {
+  // Zero Core daily_metrics writes.
 }
 
 /** Yalnızca testler için — `processWorkItems`'ın `closeFn` enjeksiyonuyla aynı desen (bkz. cron-work-items.test.ts). Production'da her zaman `undefined`, davranışı değiştirmez. */

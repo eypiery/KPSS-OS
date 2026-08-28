@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { getSubjectByKey } from "@kpss/curriculum";
+import { CANONICAL_TOPICS, getSubjectByKey } from "@kpss/curriculum";
 import { withRlsReadDb } from "@/db/rls-client";
 import { plannerServiceClient } from "@/lib/api-edge/planner-client";
 import { settingsServiceClient } from "@/lib/api-edge/settings-client";
@@ -14,12 +14,24 @@ import {
 
 import type { AiCoachContext, FastAiCoachContext } from "./types";
 
+function getCurriculumCatalogMap(): Map<string, { topicName: string; subjectName: string }> {
+  const map = new Map<string, { topicName: string; subjectName: string }>();
+  for (const t of CANONICAL_TOPICS) {
+    const subj = getSubjectByKey(t.subjectKey);
+    const subjName = subj?.name ?? "Ders";
+    map.set(t.key, { topicName: t.name, subjectName: subjName });
+    map.set(t.name, { topicName: t.name, subjectName: subjName });
+  }
+  return map;
+}
+
 /**
  * AI-COACH-LATENCY-A — FAST_CONTEXT / VISION_CONTEXT olusturucu.
  * PROGRESS-RESIDUAL-CUTOVER-A — Progress metrics read through Progress API (system read).
+ * CORE-STATIC-RUNTIME-DECOUPLE-A — In-memory curriculum catalog lookups.
  */
 export async function buildFastAiCoachContext(userId: string): Promise<FastAiCoachContext> {
-  const [todayRow, progressContext, plannerToday, catalogRows] = await Promise.all([
+  const [todayRow, progressContext, plannerToday] = await Promise.all([
     // 1. Bugunun tarihi
     withRlsReadDb(userId, (tx) =>
       tx.execute<{ today: string }>(sql`select app_today()::text as "today"`),
@@ -30,19 +42,10 @@ export async function buildFastAiCoachContext(userId: string): Promise<FastAiCoa
 
     // 3. Bugunun programi — PLANNER-CUTOVER-A: Planner API (system read)
     plannerServiceClient.systemGetToday(userId).catch(() => null),
-
-    // 4. Static catalog for topic and subject names
-    withRlsReadDb(userId, (tx) =>
-      tx.execute<{ topicId: string; topicName: string; subjectName: string }>(sql`
-        select t.id as "topicId", t.name as "topicName", s.name as "subjectName"
-        from topics t
-        join subjects s on s.id = t.subject_id
-      `),
-    ),
   ]);
 
   const todayStr = todayRow[0]?.today ?? new Date().toISOString().split("T")[0];
-  const catalogMap = new Map(catalogRows.map((r) => [r.topicId, r]));
+  const catalogMap = getCurriculumCatalogMap();
 
   const priorityTopics = (progressContext?.priorityTopics ?? [])
     .slice(0, AI_COACH_FAST_CONTEXT_MAX_PRIORITY_TOPICS)
@@ -72,6 +75,7 @@ export async function buildFastAiCoachContext(userId: string): Promise<FastAiCoa
  * AI Koc baglam uretici.
  * SETTINGS-CUTOVER-A — examDate ve settings alanlari Settings API uzerinden okunur.
  * PROGRESS-RESIDUAL-CUTOVER-A — calisma ozeti, yanlislar, SR ve konu verileri Progress API uzerinden okunur.
+ * CORE-STATIC-RUNTIME-DECOUPLE-A — In-memory curriculum catalog lookups.
  */
 export async function buildAiCoachContext(userId: string): Promise<AiCoachContext> {
   const [
@@ -80,7 +84,6 @@ export async function buildAiCoachContext(userId: string): Promise<AiCoachContex
     progressContext,
     examsContext,
     programToday,
-    catalogRows,
   ] = await Promise.all([
     // 1. Bugun tarihi (app_today())
     withRlsReadDb(userId, (tx) =>
@@ -98,15 +101,6 @@ export async function buildAiCoachContext(userId: string): Promise<AiCoachContex
 
     // 5. Bugunun programi — PLANNER-CUTOVER-A: Planner API (system read)
     plannerServiceClient.systemGetToday(userId).catch(() => null),
-
-    // 6. Static catalog for topic and subject names
-    withRlsReadDb(userId, (tx) =>
-      tx.execute<{ topicId: string; topicName: string; subjectName: string }>(sql`
-        select t.id as "topicId", t.name as "topicName", s.name as "subjectName"
-        from topics t
-        join subjects s on s.id = t.subject_id
-      `),
-    ),
   ]);
 
   const todayStr = todayInfo[0]?.today ?? new Date().toISOString().split("T")[0];
@@ -139,7 +133,7 @@ export async function buildAiCoachContext(userId: string): Promise<AiCoachContex
     Math.max(0, Math.floor(totalStudyMinutes > 0 ? (totalQuestions > 50 ? 5 : 2) : 0)),
   );
 
-  const catalogMap = new Map(catalogRows.map((r) => [r.topicId, r]));
+  const catalogMap = getCurriculumCatalogMap();
 
   const weakestTopics = (progressContext?.weakTopics ?? [])
     .slice(0, AI_COACH_CONTEXT_MAX_WEAK_TOPICS)

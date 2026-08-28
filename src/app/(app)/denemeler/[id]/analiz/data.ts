@@ -1,7 +1,6 @@
 import "server-only";
-import { sql } from "drizzle-orm";
+import { CANONICAL_SUBJECTS, CANONICAL_TOPICS } from "@kpss/curriculum";
 import { getAuthenticatedUser, getAuthenticatedUserToken } from "@/lib/supabase/server";
-import { withRlsDb } from "@/db/rls-client";
 import { examsServiceClient } from "@/lib/api-edge/exams-client";
 import { settingsServiceClient } from "@/lib/api-edge/settings-client";
 
@@ -48,8 +47,8 @@ export type ExamAnalysis = {
 
 /**
  * EXAMS-CUTOVER-A: Deneme Analizi: raw exam data from Standalone Exams API -> Exams PostgreSQL.
- * Settings (target net) from Core Settings.
- * Subject/topic taxonomy from canonical Content metadata.
+ * Settings (target net) from Standalone Settings API.
+ * CORE-STATIC-RUNTIME-DECOUPLE-A: Subject/topic taxonomy from canonical @kpss/curriculum package.
  */
 export async function getExamAnalysis(examId: string): Promise<ExamAnalysis | null> {
   const userId = await getOwnerUserId();
@@ -60,24 +59,24 @@ export async function getExamAnalysis(examId: string): Promise<ExamAnalysis | nu
     const exam = await examsServiceClient.getExam(token, examId);
     if (!exam) return null;
 
-    const [examList, userSettings, { subjects, topics }] = await Promise.all([
+    const [examList, userSettings] = await Promise.all([
       examsServiceClient.listExams(token, { limit: 100 }),
       settingsServiceClient.getSettings(token),
-      withRlsDb(userId, async (tx) => {
-        const subjectsList = await tx.execute<{ id: string; name: string; color: string; sortOrder: number }>(
-          sql`select id as "id", name as "name", color as "color", sort_order as "sortOrder" from subjects order by sort_order`,
-        );
-
-        const topicsList = await tx.execute<{ id: string; name: string; subjectId: string; sortOrder: number }>(
-          sql`select id as "id", name as "name", subject_id as "subjectId", sort_order as "sortOrder" from topics order by sort_order`,
-        );
-
-        return {
-          subjects: subjectsList,
-          topics: topicsList,
-        };
-      }),
     ]);
+
+    const subjects = CANONICAL_SUBJECTS.map((s) => ({
+      id: s.key,
+      name: s.name,
+      color: s.color,
+      sortOrder: s.sortOrder,
+    }));
+
+    const topics = CANONICAL_TOPICS.map((t) => ({
+      id: t.key,
+      name: t.name,
+      subjectId: t.subjectKey,
+      sortOrder: t.sortOrder,
+    }));
 
     // Find previous exam chronologically
     const items = examList?.items ?? [];
@@ -90,8 +89,17 @@ export async function getExamAnalysis(examId: string): Promise<ExamAnalysis | nu
     const prevBySubject = new Map(prevExamDetails?.subjectResults.map((r) => [r.subjectId, r.net]) ?? []);
     const targetNets = userSettings?.targetNets ?? {};
 
-    const subjectMap = new Map(subjects.map((s) => [s.id, s]));
-    const topicMap = new Map(topics.map((t) => [t.id, t]));
+    const subjectMap = new Map<string, { id: string; name: string; color: string; sortOrder: number }>();
+    for (const s of subjects) {
+      subjectMap.set(s.id, s);
+      subjectMap.set(s.name, s);
+    }
+
+    const topicMap = new Map<string, { id: string; name: string; subjectId: string; sortOrder: number }>();
+    for (const t of topics) {
+      topicMap.set(t.id, t);
+      topicMap.set(t.name, t);
+    }
 
     const subjectRows: SubjectComparisonRow[] = exam.subjectResults.map((esr) => {
       const s = subjectMap.get(esr.subjectId);
