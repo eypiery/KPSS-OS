@@ -18,6 +18,7 @@ import { plannerServiceClient } from "@/lib/api-edge/planner-client";
 import { settingsServiceClient } from "@/lib/api-edge/settings-client";
 import { progressServiceClient } from "@/lib/api-edge/progress-client";
 import { analyticsServiceClient } from "@/lib/api-edge/analytics-client";
+import { examsServiceClient } from "@/lib/api-edge/exams-client";
 import { systemResnapshotInputProvider } from "@/lib/resnapshot-inputs";
 import { resnapshotDay } from "./daily-metrics";
 
@@ -202,29 +203,16 @@ async function stepInsights(
   const isoWeek = getIsoWeekString(new Date(`${todayStr}T00:00:00Z`));
   const signals: InsightSignal[] = [...r1Signals];
 
-  // R2/R3 — derste son 3 genel_deneme neti ardışık düşüş/yükseliş.
-  const examNetRows = await tx.execute<{ subjectId: string; net: number; examId: string }>(sql`
-    select esr.subject_id as "subjectId", esr.net::float as "net", e.id as "examId"
-    from exam_subject_results esr
-    join exams e on e.id = esr.exam_id
-    where esr.user_id = ${ownerId} and e.type = 'genel_deneme'
-    order by e.date desc, e.created_at desc
-  `);
-  const examNetsBySubject = new Map<string, { net: number; examId: string }[]>();
-  for (const row of examNetRows) {
-    const list = examNetsBySubject.get(row.subjectId) ?? [];
-    list.push({ net: row.net, examId: row.examId });
-    examNetsBySubject.set(row.subjectId, list);
-  }
-  for (const [subjectId, rows] of examNetsBySubject) {
-    if (rows.length < 3) continue;
-    const latestThree = rows.slice(0, 3); // en yeniden en eskiye
-    const chronological = [...latestThree].reverse().map((r) => r.net); // eskiden yeniye
+  // EXAMS-RESIDUAL-CUTOVER-A — R2/R3: derste son 3 genel_deneme neti ardışık düşüş/yükseliş.
+  // Routed to Standalone Practice Exams API / Exams PostgreSQL via systemGetTrendInputs.
+  // Zero Core Exams reads.
+  const trendInputs = await examsServiceClient.systemGetTrendInputs(ownerId);
+  for (const item of trendInputs.subjects) {
     const signal = evaluateExamTrendRule({
-      subjectId,
-      subjectName: subjectNameById.get(subjectId) ?? "Ders",
-      lastThreeNetsChronological: chronological,
-      latestExamId: latestThree[0].examId,
+      subjectId: item.subjectId,
+      subjectName: subjectNameById.get(item.subjectId) ?? "Ders",
+      lastThreeNetsChronological: item.lastThreeNetsChronological,
+      latestExamId: item.latestExamId,
     });
     if (signal) signals.push(signal);
   }

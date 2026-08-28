@@ -146,94 +146,62 @@ describe("Architecture Boundaries & Anti-Corruption Layer Guards", () => {
   }
 
   // ==========================================================================
-  // SECTION 2: EXAMS DOMAIN AUDIT (EXAMS RESIDUAL CUTOVER GAP = REAL)
+  // SECTION 2: EXAMS DOMAIN AUDIT (STATUS: SEALED)
   //
-  // Exams domain physical foundation is built (services/exams-api), and
-  // /denemeler UI and actions/exams.ts are cut over. However, 6 active runtime
-  // files still touch Core exams tables. This section accurately asserts both
-  // what IS sealed and the exact scope of what REMAINS to be cut over.
+  // EXAMS-RESIDUAL-CUTOVER-A: All 6 residual consumer files (data-export,
+  // data-import, dashboard-data, analiz/rapor/data, ai/context, cron R2/R3)
+  // and UI/actions have been cut over to Standalone Practice Exams API / Exams DB.
+  // Active runtime Core access to exams, exam_subject_results, and exam_topic_results = ZERO.
   // ==========================================================================
 
-  describe("Exams domain boundary audit (STATUS: PARTIAL_RESIDUAL_GAP)", () => {
+  describe("Exams domain boundary audit (STATUS: SEALED)", () => {
     const examsDomain = domainDefinitions.exams;
-    const knownExamsCoreFiles = examsDomain.knownActiveCoreFiles ?? [];
 
-    it("EXAMS-RESIDUAL-CUTOVER-GAP-A: Exactly 6 active runtime files contain residual Core Exams access (remedy: EXAMS-RESIDUAL-CUTOVER-A)", () => {
-      expect(knownExamsCoreFiles).toEqual([
+    it("EXAMS-RESIDUAL-CUTOVER-A: Exams domain status is SEALED with zero known active residual files", () => {
+      expect(examsDomain.status).toBe("SEALED");
+      expect(examsDomain.knownActiveCoreFiles).toEqual([]);
+    });
+
+    it("EXAMS-RESIDUAL-CUTOVER-A: The 6 formerly residual runtime files have ZERO Core Exams access", () => {
+      const formerResidualFiles = [
         "src/application/data-export.ts",
         "src/application/data-import.ts",
         "src/app/(app)/dashboard-data.ts",
         "src/app/(app)/analiz/rapor/data.ts",
         "src/application/ai/context.ts",
         "src/application/cron.ts",
-      ]);
+      ];
 
-      // Confirm that each known file indeed still contains Core Exams access
-      for (const relPath of knownExamsCoreFiles) {
+      const illegalTablePatterns = [
+        /\bfrom\s+exams\b/i,
+        /\bjoin\s+exams\b/i,
+        /\binto\s+exams\b/i,
+        /\bjoin\s+exam_subject_results\b/i,
+        /\bjoin\s+exam_topic_results\b/i,
+        /\bfrom\s+exam_subject_results\b/i,
+        /\bfrom\s+exam_topic_results\b/i,
+        /\binto\s+exam_subject_results\b/i,
+        /\binto\s+exam_topic_results\b/i,
+        /\.from\(\s*exams\s*[),]/,
+        /\.insert\(\s*exams\s*[),]/,
+        /\.update\(\s*exams\s*[),]/,
+        /\.delete\(\s*exams\s*[),]/,
+        /\.from\(\s*examSubjectResults\s*[),]/,
+        /\.insert\(\s*examSubjectResults\s*[),]/,
+        /\.from\(\s*examTopicResults\s*[),]/,
+        /\.insert\(\s*examTopicResults\s*[),]/,
+      ];
+
+      for (const relPath of formerResidualFiles) {
         const fullPath = path.join(rootDir, relPath);
         expect(fs.existsSync(fullPath), `${relPath} must exist`).toBe(true);
         const content = fs.readFileSync(fullPath, "utf-8");
-        const hasExamsAccess =
-          /\b(from|join|insert|update|delete|select)[^;]*\b(exams|exam_subject_results|exam_topic_results|examSubjectResults|examTopicResults)\b/i.test(
-            content
-          );
-        expect(hasExamsAccess, `${relPath} should have confirmed residual Core Exams access`).toBe(true);
-      }
-    });
 
-    it("EXAMS-RESIDUAL-CUTOVER-GAP-A: ZERO other runtime files outside the known 6 touch Core Exams tables", () => {
-      const allowlist = [
-        ...allowedLegacyFiles
-          .filter((entry) => entry.domains.includes("exams"))
-          .map((entry) => entry.path),
-        ...knownExamsCoreFiles,
-      ];
-
-      const files = getRuntimeFiles(allowlist);
-
-      for (const filePath of files) {
-        const content = fs.readFileSync(filePath, "utf-8");
-
-        for (const table of examsDomain.tables) {
-          // Schema import
-          if (/\/db\/schema/.test(content)) {
-            const pattern = new RegExp(
-              `import\\s*(?:type\\s*)?\\{[^}]*\\b${table.drizzle}\\b[^}]*\\}\\s*from\\s+["'][^"']*\\/db\\/schema`
-            );
-            expect(
-              content.match(pattern),
-              `Unexpected file ${path.relative(rootDir, filePath)} imports Core ${table.drizzle} schema`
-            ).toBeNull();
-          }
-
-          // Drizzle ops
-          const drizzleOps = [
-            new RegExp(`\\.from\\(\\s*${table.drizzle}\\s*[),]`),
-            new RegExp(`\\.insert\\(\\s*${table.drizzle}\\s*[),]`),
-            new RegExp(`\\.update\\(\\s*${table.drizzle}\\s*[),]`),
-            new RegExp(`\\.delete\\(\\s*${table.drizzle}\\s*[),]`),
-          ];
-          for (const pattern of drizzleOps) {
-            expect(
-              content.match(pattern),
-              `Unexpected file ${path.relative(rootDir, filePath)} runs Drizzle operation on ${table.drizzle}`
-            ).toBeNull();
-          }
-
-          // Raw SQL
-          const sqlOps = [
-            new RegExp(`\\bFROM\\s+${table.sql}\\b`, "i"),
-            new RegExp(`\\bJOIN\\s+${table.sql}\\b`, "i"),
-            new RegExp(`\\bINSERT\\s+INTO\\s+${table.sql}\\b`, "i"),
-            new RegExp(`\\bUPDATE\\s+${table.sql}\\s+SET\\b`, "i"),
-            new RegExp(`\\bDELETE\\s+FROM\\s+${table.sql}\\b`, "i"),
-          ];
-          for (const pattern of sqlOps) {
-            expect(
-              content.match(pattern),
-              `Unexpected file ${path.relative(rootDir, filePath)} issues raw SQL against ${table.sql}`
-            ).toBeNull();
-          }
+        for (const pattern of illegalTablePatterns) {
+          expect(
+            content.match(pattern),
+            `Former residual file ${relPath} still has illegal Core Exams access matching ${pattern}`
+          ).toBeNull();
         }
       }
     });

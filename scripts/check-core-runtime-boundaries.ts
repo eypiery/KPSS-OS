@@ -102,7 +102,7 @@ export const domainDefinitions: Record<string, DomainDefinition> = {
   },
   exams: {
     label: "Exams",
-    status: "PARTIAL_RESIDUAL_GAP",
+    status: "SEALED",
     tables: [
       { drizzle: "exams", sql: "exams" },
       { drizzle: "examSubjectResults", sql: "exam_subject_results" },
@@ -111,16 +111,9 @@ export const domainDefinitions: Record<string, DomainDefinition> = {
     serviceDir: "services/exams-api/src",
     serviceDbPrefix: "EXAMS",
     clientPath: "src/lib/api-edge/exams-client.ts",
-    serviceSecretEnvVars: [],
+    serviceSecretEnvVars: ["EXAMS_SERVICE_SECRET"],
     servicePort: "3007",
-    knownActiveCoreFiles: [
-      "src/application/data-export.ts",
-      "src/application/data-import.ts",
-      "src/app/(app)/dashboard-data.ts",
-      "src/app/(app)/analiz/rapor/data.ts",
-      "src/application/ai/context.ts",
-      "src/application/cron.ts",
-    ],
+    knownActiveCoreFiles: [],
   },
   progress: {
     label: "Progress",

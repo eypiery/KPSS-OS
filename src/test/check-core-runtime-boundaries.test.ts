@@ -23,24 +23,15 @@ describe("Core Runtime Boundary Checker Script (scripts/check-core-runtime-bound
     expect(result.totalFilesScanned).toBeGreaterThan(50);
   });
 
-  it("should correctly classify sealed domains (Planner, Settings, Insights, Social)", () => {
+  it("should correctly classify sealed domains (Planner, Settings, Insights, Social, Exams)", () => {
     expect(domainDefinitions.planner.status).toBe("SEALED");
     expect(domainDefinitions.settings.status).toBe("SEALED");
     expect(domainDefinitions.insights.status).toBe("SEALED");
     expect(domainDefinitions.social.status).toBe("SEALED");
+    expect(domainDefinitions.exams.status).toBe("SEALED");
   });
 
-  it("should honestly identify PARTIAL_RESIDUAL_GAP for Exams and Progress", () => {
-    expect(domainDefinitions.exams.status).toBe("PARTIAL_RESIDUAL_GAP");
-    expect(domainDefinitions.exams.knownActiveCoreFiles).toEqual([
-      "src/application/data-export.ts",
-      "src/application/data-import.ts",
-      "src/app/(app)/dashboard-data.ts",
-      "src/app/(app)/analiz/rapor/data.ts",
-      "src/application/ai/context.ts",
-      "src/application/cron.ts",
-    ]);
-
+  it("should honestly identify PARTIAL_RESIDUAL_GAP for Progress", () => {
     expect(domainDefinitions.progress.status).toBe("PARTIAL_RESIDUAL_GAP");
     expect(domainDefinitions.progress.knownActiveCoreFiles).toEqual([
       "src/application/workbook.ts",

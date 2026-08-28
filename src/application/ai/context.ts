@@ -4,6 +4,7 @@ import { withRlsReadDb } from "@/db/rls-client";
 import { plannerServiceClient } from "@/lib/api-edge/planner-client";
 import { settingsServiceClient } from "@/lib/api-edge/settings-client";
 import { progressServiceClient } from "@/lib/api-edge/progress-client";
+import { examsServiceClient } from "@/lib/api-edge/exams-client";
 import {
   AI_COACH_CONTEXT_DAYS,
   AI_COACH_CONTEXT_MAX_EXAMS,
@@ -77,7 +78,7 @@ export async function buildAiCoachContext(userId: string): Promise<AiCoachContex
     todayInfo,
     settingsDto,
     progressContext,
-    recentExamRows,
+    examsContext,
     programToday,
     catalogRows,
   ] = await Promise.all([
@@ -92,27 +93,8 @@ export async function buildAiCoachContext(userId: string): Promise<AiCoachContex
     // 3. Progress State — PROGRESS-RESIDUAL-CUTOVER-A: Progress API (system read)
     progressServiceClient.systemGetAiContext(userId),
 
-    // 4. Son denemeler (en fazla 5)
-    withRlsReadDb(userId, (tx) =>
-      tx.execute<{
-        examName: string;
-        date: string;
-        totalNet: number;
-        durationMinutes: number | null;
-      }>(sql`
-        select
-          e.name as "examName",
-          e.date::text as "date",
-          coalesce(sum(esr.net), 0)::float as "totalNet",
-          e.duration_min as "durationMinutes"
-        from exams e
-        left join exam_subject_results esr on esr.exam_id = e.id and esr.user_id = e.user_id
-        where e.user_id = ${userId}
-        group by e.id, e.name, e.date, e.duration_min, e.created_at
-        order by e.date desc, e.created_at desc
-        limit ${AI_COACH_CONTEXT_MAX_EXAMS}
-      `),
-    ),
+    // 4. Son denemeler (en fazla 5) — EXAMS-RESIDUAL-CUTOVER-A: Exams API (system read)
+    examsServiceClient.systemGetAiContext(userId, AI_COACH_CONTEXT_MAX_EXAMS),
 
     // 5. Bugunun programi — PLANNER-CUTOVER-A: Planner API (system read)
     plannerServiceClient.systemGetToday(userId).catch(() => null),
@@ -186,11 +168,11 @@ export async function buildAiCoachContext(userId: string): Promise<AiCoachContex
     },
     subjectPerformance: [],
     weakestTopics,
-    recentExams: recentExamRows.map((e) => ({
-      examName: e.examName,
+    recentExams: (examsContext?.recentExams ?? []).map((e) => ({
+      examName: e.name,
       date: e.date,
       totalNet: Number(e.totalNet.toFixed(2)),
-      durationMinutes: e.durationMinutes,
+      durationMinutes: e.durationMin,
     })),
     spacedRepetitionBacklog: {
       totalDueCount: progressContext?.dueReviewsCount ?? 0,

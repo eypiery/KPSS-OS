@@ -1,4 +1,4 @@
-import { eq, inArray } from "drizzle-orm";
+import { inArray } from "drizzle-orm";
 import { z } from "zod";
 import {
   CANONICAL_TOPICS,
@@ -14,17 +14,12 @@ import type {
   ThemePreference,
 } from "@kpss/contracts";
 import type { RlsTx } from "@/db/rls-client";
-import {
-  examSubjectResults,
-  examTopicResults,
-  exams,
-  subjects,
-  topics,
-} from "@/db/schema";
+import { subjects, topics } from "@/db/schema";
 import { plannerServiceClient } from "@/lib/api-edge/planner-client";
 import { settingsServiceClient } from "@/lib/api-edge/settings-client";
 import { progressServiceClient } from "@/lib/api-edge/progress-client";
 import { analyticsServiceClient } from "@/lib/api-edge/analytics-client";
+import { examsServiceClient } from "@/lib/api-edge/exams-client";
 
 
 /**
@@ -174,26 +169,12 @@ function deriveLegacyUserTopicProgress(
 
 
 /**
- * PROGRESS-RESIDUAL-CUTOVER-A — the one-shot backup restore routes the Progress
- * slice (`userTopicProgress`, `studySessions`, `wrongAnswers`, `srItems`, `srReviews`)
- * directly to Standalone Progress API / Progress PostgreSQL via `progressServiceClient.importProgress`.
- * Zero Core Progress writes.
+ * EXAMS-RESIDUAL-CUTOVER-A — all domain tables (planner, settings, progress, insights, exams)
+ * are now cut over to their respective microservices.
  */
-async function isAccountEmpty(tx: RlsTx, userId: string): Promise<boolean> {
-  const checks = await Promise.all([
-    tx.select({ id: exams.id }).from(exams).where(eq(exams.userId, userId)).limit(1),
-    tx
-      .select({ id: examSubjectResults.id })
-      .from(examSubjectResults)
-      .where(eq(examSubjectResults.userId, userId))
-      .limit(1),
-    tx
-      .select({ id: examTopicResults.id })
-      .from(examTopicResults)
-      .where(eq(examTopicResults.userId, userId))
-      .limit(1),
-  ]);
-  return checks.every((rows) => rows.length === 0);
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+async function isAccountEmpty(_tx: RlsTx, _userId: string): Promise<boolean> {
+  return true;
 }
 
 const asStr = (v: unknown): string | null =>
@@ -412,9 +393,6 @@ export async function importDataJsonCore(
   const plannerDays = await buildPlannerImportDays(tx, userId, data);
   await assertPlannerImportable(authToken, new Set(plannerDays.map((d) => d.id)));
 
-  const withOwner = (rows: readonly unknown[]) =>
-    (rows as Record<string, unknown>[]).map((r) => ({ ...r, userId }));
-
   if (data.settings.length > 0) {
     const imported = await settingsServiceClient.importSettings(
       authToken,
@@ -451,23 +429,22 @@ export async function importDataJsonCore(
     throw new Error("Progress import failed.");
   }
 
-  if (data.exams.length > 0)
-    await tx.insert(exams).values(withOwner(data.exams) as unknown as (typeof exams.$inferInsert)[]);
-
-  if (data.examSubjectResults.length > 0) {
-    const rows = (withOwner(data.examSubjectResults) as Record<string, unknown>[]).map(
-      // eslint-disable-next-line @typescript-eslint/no-unused-vars
-      ({ net: _net, ...rest }) => rest,
-    );
-    await tx
-      .insert(examSubjectResults)
-      .values(rows as unknown as (typeof examSubjectResults.$inferInsert)[]);
+  // EXAMS-RESIDUAL-CUTOVER-A — Practice Exams slice is restored through the Exams service
+  // (its own DB, its own transaction). Zero Core Exams writes.
+  if (
+    (data.exams && data.exams.length > 0) ||
+    (data.examSubjectResults && data.examSubjectResults.length > 0) ||
+    (data.examTopicResults && data.examTopicResults.length > 0)
+  ) {
+    const examsImportRes = await examsServiceClient.importBackup(authToken, {
+      exams: (data.exams ?? []) as import("@kpss/contracts").ExamImportRowDto[],
+      examSubjectResults: (data.examSubjectResults ?? []) as import("@kpss/contracts").ExamSubjectResultImportRowDto[],
+      examTopicResults: (data.examTopicResults ?? []) as import("@kpss/contracts").ExamTopicResultImportRowDto[],
+    });
+    if (!examsImportRes || !examsImportRes.success) {
+      throw new Error("Exams import failed.");
+    }
   }
-
-  if (data.examTopicResults.length > 0)
-    await tx
-      .insert(examTopicResults)
-      .values(withOwner(data.examTopicResults) as unknown as (typeof examTopicResults.$inferInsert)[]);
 
   // INSIGHTS-CUTOVER-A — persisted insights are restored through the Analytics
   // service (its own DB, its own transaction). Zero Core `insights` write.

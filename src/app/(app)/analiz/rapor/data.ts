@@ -1,8 +1,7 @@
 import "server-only";
-import { sql } from "drizzle-orm";
 import { getAuthenticatedUser, getAuthenticatedUserToken } from "@/lib/supabase/server";
-import { withRlsDb } from "@/db/rls-client";
 import { plannerServiceClient } from "@/lib/api-edge/planner-client";
+import { examsServiceClient } from "@/lib/api-edge/exams-client";
 import { trtToday } from "@/lib/trt-date";
 import { getIsoWeekString } from "@/domain/insight-rules";
 
@@ -40,16 +39,16 @@ export async function getRaporlarIndexData(): Promise<RaporlarIndexData> {
     const token = await getAuthenticatedUserToken();
     const today = trtToday();
 
-    const [core, overview] = await Promise.all([
-      withRlsDb(userId, async (tx) => {
-        const exams = await tx.execute<ExamListItem>(sql`
-          select id as "id", name as "name", date::text as "date"
-          from exams where user_id = ${userId} order by date desc, created_at desc
-        `);
-        return { exams };
-      }),
+    const [examsRes, overview] = await Promise.all([
+      token ? examsServiceClient.listExams(token, { limit: 500 }).catch(() => null) : Promise.resolve(null),
       token ? plannerServiceClient.getProgramOverview(token).catch(() => null) : Promise.resolve(null),
     ]);
+
+    const exams: ExamListItem[] = (examsRes?.items ?? []).map((e) => ({
+      id: e.id,
+      name: e.name,
+      date: e.date,
+    }));
 
     // DAILY-METRICS-NONCRON-CUTOVER-A — the available ISO weeks used to be
     // derived from the legacy daily metrics table. The Planner API's
@@ -77,7 +76,7 @@ export async function getRaporlarIndexData(): Promise<RaporlarIndexData> {
 
     return {
       weeks: isoWeeks.map((isoWeek) => ({ isoWeek })),
-      exams: core.exams,
+      exams,
       phases,
     };
   } catch {
