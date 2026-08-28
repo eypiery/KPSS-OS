@@ -6,6 +6,8 @@ import {
   createBadRequestError,
   createNotFoundError,
   type CreateWrongAnswerRequest,
+  type SetWrongAnswerPhotoRequest,
+  type SetWrongAnswerPhotoResponse,
   type UpdateWrongAnswerRequest,
   type WrongAnswerDto,
   type WrongAnswerListResponse,
@@ -14,15 +16,36 @@ import { HttpServer, RequestContext, requireAuthenticatedUser } from "@kpss/serv
 import type { IWrongAnswerRepository } from "../domain/types.js";
 
 export function registerWrongAnswerRoutes(server: HttpServer, repo: IWrongAnswerRepository): void {
-  // GET /v1/wrong-answers
+  // GET /v1/wrong-answers  (optional ?ids=a,b,c for a bounded batch read)
   server.get("/v1/wrong-answers", async (ctx: RequestContext): Promise<WrongAnswerListResponse> => {
     const { userId } = requireAuthenticatedUser(ctx);
     const status = ctx.query?.status;
     const subjectId = ctx.query?.subjectId;
     const limit = ctx.query?.limit ? Number.parseInt(ctx.query.limit, 10) : undefined;
+    const ids = ctx.query?.ids
+      ? ctx.query.ids.split(",").map((s) => s.trim()).filter(Boolean).slice(0, 500)
+      : undefined;
 
-    const items = await repo.listWrongAnswers(userId, { status, subjectId, limit });
+    const items = await repo.listWrongAnswers(userId, { status, subjectId, limit, ids });
     return { items, total: items.length };
+  });
+
+  // PUT /v1/wrong-answers/:id/photo — set/clear photo_path only.
+  server.put("/v1/wrong-answers/:id/photo", async (ctx: RequestContext): Promise<SetWrongAnswerPhotoResponse> => {
+    const { userId } = requireAuthenticatedUser(ctx);
+    const id = ctx.params?.id;
+    if (!id || typeof id !== "string") {
+      throw createBadRequestError("Geçersiz kayıt kimliği.");
+    }
+    const body = ctx.body as Partial<SetWrongAnswerPhotoRequest> | undefined;
+    if (!body || !("photoPath" in body) || (body.photoPath !== null && typeof body.photoPath !== "string")) {
+      throw createBadRequestError("photoPath (string | null) zorunludur.");
+    }
+    const ok = await repo.setPhotoPath(userId, id, body.photoPath ?? null);
+    if (!ok) {
+      throw createNotFoundError("Yanlış kaydı bulunamadı.");
+    }
+    return { ok: true };
   });
 
   // GET /v1/wrong-answers/:id

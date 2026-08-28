@@ -27,6 +27,7 @@ import {
   type ProgressBackupDto,
   type ProgressImportRequest,
   type ProgressImportResponse,
+  type ActiveReviewTopicIdsResponse,
   type ProgressAiContextDto,
   type ProgressCronInsightInputsResponse,
   type ProgressCronMasteryResponse,
@@ -332,6 +333,42 @@ export class ProgressServiceClient {
     }
   }
 
+  /**
+   * PROGRESS-WORKBOOK-PHOTO-RESIDUAL-A — bounded batch read (workbook retrieval
+   * assembly). Failure → [].
+   */
+  public async listWrongAnswersByIds(authToken: string, ids: string[]): Promise<WrongAnswerDto[]> {
+    if (ids.length === 0) return [];
+    try {
+      const res = await this.fetchWithTimeout<WrongAnswerListResponse>(
+        `/v1/wrong-answers?ids=${encodeURIComponent(ids.join(","))}`,
+        {},
+        authToken,
+      );
+      return res?.items ?? [];
+    } catch {
+      return [];
+    }
+  }
+
+  /**
+   * PROGRESS-WORKBOOK-PHOTO-RESIDUAL-A — set/clear a wrong answer's photo_path.
+   * Throws on any failure (unreachable, 4xx, 5xx) so the photo Server Action
+   * surfaces it — this preserves the pre-cutover throw-on-not-found behaviour
+   * and guarantees NO silent Core fallback.
+   */
+  public async setWrongAnswerPhoto(
+    authToken: string,
+    id: string,
+    photoPath: string | null,
+  ): Promise<void> {
+    await this.fetchWithTimeout<{ ok: boolean }>(
+      `/v1/wrong-answers/${encodeURIComponent(id)}/photo`,
+      { method: "PUT", body: JSON.stringify({ photoPath }) },
+      authToken,
+    );
+  }
+
   public async createWrongAnswer(
     authToken: string,
     input: CreateWrongAnswerRequest,
@@ -380,6 +417,23 @@ export class ProgressServiceClient {
   // ==========================================
   // REVIEWS (SPACED REPETITION)
   // ==========================================
+
+  /**
+   * PROGRESS-WORKBOOK-PHOTO-RESIDUAL-A — distinct topic ids of ACTIVE konu SR
+   * items (workbook coverage-gap input). Failure → [].
+   */
+  public async getActiveReviewTopicIds(authToken: string): Promise<string[]> {
+    try {
+      const res = await this.fetchWithTimeout<ActiveReviewTopicIdsResponse>(
+        "/v1/reviews/active-topic-ids",
+        {},
+        authToken,
+      );
+      return res?.topicIds ?? [];
+    } catch {
+      return [];
+    }
+  }
 
   public async getDueReviews(authToken: string, today?: string): Promise<DueReviewsSummaryDto | null> {
     try {

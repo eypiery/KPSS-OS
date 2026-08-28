@@ -162,9 +162,16 @@ export class InMemoryProgressRepository
   // WRONG ANSWERS
   // ==========================================
 
-  async listWrongAnswers(userId: string, options?: { status?: string; subjectId?: string; limit?: number }): Promise<WrongAnswerDto[]> {
+  async listWrongAnswers(
+    userId: string,
+    options?: { status?: string; subjectId?: string; limit?: number; ids?: string[] },
+  ): Promise<WrongAnswerDto[]> {
     let items = Array.from(this.wrongAnswers.values()).filter((w) => w.userId === userId);
 
+    if (options?.ids) {
+      const set = new Set(options.ids);
+      return items.filter((w) => set.has(w.id));
+    }
     if (options?.status) {
       items = items.filter((w) => w.status === options.status);
     }
@@ -176,6 +183,13 @@ export class InMemoryProgressRepository
     }
 
     return items;
+  }
+
+  async setPhotoPath(userId: string, id: string, photoPath: string | null): Promise<boolean> {
+    const existing = this.wrongAnswers.get(id);
+    if (!existing || existing.userId !== userId) return false;
+    this.wrongAnswers.set(id, { ...existing, photoPath, updatedAt: new Date().toISOString() });
+    return true;
   }
 
   async getWrongAnswer(userId: string, id: string): Promise<WrongAnswerDto | null> {
@@ -259,6 +273,16 @@ export class InMemoryProgressRepository
     return Array.from(this.srItems.values()).filter(
       (item) => item.userId === userId && item.status === "aktif" && item.nextReviewDate <= today,
     );
+  }
+
+  async listActiveTopicIds(userId: string): Promise<string[]> {
+    const ids = new Set<string>();
+    for (const item of this.srItems.values()) {
+      if (item.userId === userId && item.refType === "konu" && item.status === "aktif" && item.topicId) {
+        ids.add(item.topicId);
+      }
+    }
+    return [...ids];
   }
 
   async getSrItem(userId: string, id: string): Promise<SrItemDto | null> {

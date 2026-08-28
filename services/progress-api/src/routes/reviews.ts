@@ -4,6 +4,7 @@
 
 import {
   createBadRequestError,
+  type ActiveReviewTopicIdsResponse,
   type DueReviewsSummaryDto,
   type SrReviewResult,
   type SubmitSrReviewRequest,
@@ -13,6 +14,13 @@ import { HttpServer, RequestContext, requireAuthenticatedUser } from "@kpss/serv
 import type { ISpacedRepetitionRepository } from "../domain/types.js";
 
 export function registerReviewRoutes(server: HttpServer, repo: ISpacedRepetitionRepository): void {
+  // GET /v1/reviews/active-topic-ids — distinct topic ids of ACTIVE konu SR items.
+  server.get("/v1/reviews/active-topic-ids", async (ctx: RequestContext): Promise<ActiveReviewTopicIdsResponse> => {
+    const { userId } = requireAuthenticatedUser(ctx);
+    const topicIds = await repo.listActiveTopicIds(userId);
+    return { topicIds };
+  });
+
   // GET /v1/reviews/due
   server.get("/v1/reviews/due", async (ctx: RequestContext): Promise<DueReviewsSummaryDto> => {
     const { userId } = requireAuthenticatedUser(ctx);
