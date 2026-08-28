@@ -6,7 +6,6 @@ import {
   checkCoreRuntimeBoundaries,
   domainDefinitions,
   residualCoreTables,
-  allowedLegacyFiles,
 } from "../../scripts/check-core-runtime-boundaries";
 
 describe("Core Runtime Boundary Checker Script (scripts/check-core-runtime-boundaries.ts)", () => {
@@ -56,7 +55,7 @@ describe("Core Runtime Boundary Checker Script (scripts/check-core-runtime-bound
   it("should keep daily_metrics clearly flagged as removable in residualCoreTables", () => {
     expect(residualCoreTables["daily_metrics"]).toBeDefined();
     expect(residualCoreTables["daily_metrics"].removable).toBe(true);
-    expect(residualCoreTables["daily_metrics"].classification).toBe("ACTIVE_RESIDUAL");
+    expect(residualCoreTables["daily_metrics"].classification).toBe("LEGACY_PHYSICAL_COMPATIBILITY");
   });
 
   it("should categorize workbook_cards and ai_coach_* as FUTURE_EXTRACTION_CANDIDATE in residualCoreTables", () => {
