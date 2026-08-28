@@ -2,6 +2,7 @@ import "server-only";
 import { sql } from "drizzle-orm";
 import { getAuthenticatedUser } from "@/lib/supabase/server";
 import { withRlsDb } from "@/db/rls-client";
+import { listDerivedMetricDates } from "@/actions/daily-metrics";
 import { getIsoWeekString } from "@/domain/insight-rules";
 
 async function getOwnerUserId(): Promise<string | null> {
@@ -36,12 +37,8 @@ export async function getRaporlarIndexData(): Promise<RaporlarIndexData> {
 
   try {
     return await withRlsDb(userId, async (tx) => {
-      const dateRows = await tx.execute<{ date: string }>(sql`
-        select distinct date::text as "date" from daily_metrics
-        where user_id = ${userId} and date <= app_today()
-        order by date desc
-      `);
-      const isoWeeks = [...new Set(dateRows.map((r) => getIsoWeekString(new Date(`${r.date}T00:00:00Z`))))];
+      const dates = await listDerivedMetricDates(tx, userId);
+      const isoWeeks = [...new Set(dates.map((date) => getIsoWeekString(new Date(`${date}T00:00:00Z`))))];
       isoWeeks.sort().reverse();
 
       const exams = await tx.execute<ExamListItem>(sql`

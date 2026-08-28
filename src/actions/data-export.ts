@@ -4,7 +4,6 @@ import { asc, eq } from "drizzle-orm";
 import { getAuthenticatedUser } from "@/lib/supabase/server";
 import { withRlsDb, type RlsTx } from "@/db/rls-client";
 import {
-  dailyMetrics,
   examSubjectResults,
   examTopicResults,
   exams,
@@ -19,6 +18,7 @@ import {
   topics,
   wrongAnswers,
 } from "@/db/schema";
+import { deriveDailyMetricsForExport } from "./daily-metrics";
 import type { ActionResult } from "./study-sessions";
 
 async function getAuthenticatedUserId(): Promise<string> {
@@ -50,7 +50,7 @@ export type ExportedData = {
   srItems: (typeof srItems.$inferSelect)[];
   srReviews: (typeof srReviews.$inferSelect)[];
   insights: (typeof insights.$inferSelect)[];
-  dailyMetrics: (typeof dailyMetrics.$inferSelect)[];
+  dailyMetrics: Awaited<ReturnType<typeof deriveDailyMetricsForExport>>;
 };
 
 export async function exportDataJsonCore(tx: RlsTx, userId: string): Promise<ExportedData> {
@@ -85,7 +85,7 @@ export async function exportDataJsonCore(tx: RlsTx, userId: string): Promise<Exp
     // için kronolojik sıra (Bölüm 11.3) — SQL'de ORDER BY olmadan sıra garanti edilmez.
     tx.select().from(srReviews).where(eq(srReviews.userId, userId)).orderBy(asc(srReviews.reviewedAt)),
     tx.select().from(insights).where(eq(insights.userId, userId)),
-    tx.select().from(dailyMetrics).where(eq(dailyMetrics.userId, userId)),
+    deriveDailyMetricsForExport(tx, userId),
   ]);
 
   return {

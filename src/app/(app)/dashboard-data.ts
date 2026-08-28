@@ -3,6 +3,7 @@ import { cache } from "react";
 import { sql } from "drizzle-orm";
 import { getAuthenticatedUser } from "@/lib/supabase/server";
 import { withRlsDb } from "@/db/rls-client";
+import { getLatestDerivedDailyMetric } from "@/actions/daily-metrics";
 import { getReviewQueueCount } from "./tekrarlar/data";
 
 export { getReviewQueueCount };
@@ -166,7 +167,7 @@ export const getDashboardCore = cache(async (): Promise<DashboardCore> => {
     // `withRlsDb` içinde sıralı çalışır (ölçüldü: bağımlı bir adım için
     // ikinci bir transaction açmanın maliyeti, aynı transaction'daki bir
     // ek sorgudan kat kat pahalı — bkz. `tekrarlar/data.ts` aynı desen).
-    const [todayTasks, atRiskTopics, [weekTotals], [weekTarget], [latestMetric]] = await Promise.all([
+    const [todayTasks, atRiskTopics, [weekTotals], [weekTarget], latestMetric] = await Promise.all([
       withRlsDb(userId, (tx) =>
         tx.execute<DashboardTask>(sql`
           select t.id as "id", t.title as "title", t.type::text as "type", t.status::text as "status"
@@ -211,14 +212,39 @@ export const getDashboardCore = cache(async (): Promise<DashboardCore> => {
           reviewsDue: number;
         }>(sql`
           select
-            coalesce(sum(tasks_completed), 0)::int as "tasksCompleted",
-            coalesce(sum(tasks_total), 0)::int as "tasksTotal",
-            coalesce(sum(tasks_carried), 0)::int as "tasksCarried",
-            coalesce(sum(total_questions), 0)::int as "questionsActual",
-            coalesce(sum(reviews_done), 0)::int as "reviewsDone",
-            coalesce(sum(reviews_due), 0)::int as "reviewsDue"
-          from daily_metrics
-          where user_id = ${userId} and date >= app_today() - 7 and date < app_today()
+            coalesce((
+              select count(*) filter (where t.status = 'tamamlandi')
+              from tasks t
+              join program_days p on p.id = t.program_day_id
+              where t.user_id = ${userId} and p.date >= app_today() - 7 and p.date < app_today()
+            ), 0)::int as "tasksCompleted",
+            coalesce((
+              select count(*)
+              from tasks t
+              join program_days p on p.id = t.program_day_id
+              where t.user_id = ${userId} and p.date >= app_today() - 7 and p.date < app_today()
+            ), 0)::int as "tasksTotal",
+            coalesce((
+              select count(*) filter (where t.carried_from_task_id is not null)
+              from tasks t
+              join program_days p on p.id = t.program_day_id
+              where t.user_id = ${userId} and p.date >= app_today() - 7 and p.date < app_today()
+            ), 0)::int as "tasksCarried",
+            coalesce((
+              select sum(question_count)
+              from study_sessions
+              where user_id = ${userId} and date >= app_today() - 7 and date < app_today()
+            ), 0)::int as "questionsActual",
+            coalesce((
+              select count(*)
+              from sr_reviews
+              where user_id = ${userId} and reviewed_at::date >= app_today() - 7 and reviewed_at::date < app_today()
+            ), 0)::int as "reviewsDone",
+            coalesce((
+              select count(*)
+              from sr_items
+              where user_id = ${userId} and status = 'aktif' and next_review_date >= app_today() - 7 and next_review_date < app_today()
+            ), 0)::int as "reviewsDue"
         `),
       ),
       withRlsDb(userId, (tx) =>
@@ -230,15 +256,7 @@ export const getDashboardCore = cache(async (): Promise<DashboardCore> => {
             and p.date >= app_today() - 7 and p.date < app_today()
         `),
       ),
-      withRlsDb(userId, (tx) =>
-        tx.execute<{ disciplineScore: number | null; streak: number }>(sql`
-          select discipline_score as "disciplineScore", streak as "streak"
-          from daily_metrics
-          where user_id = ${userId}
-          order by date desc
-          limit 1
-        `),
-      ),
+      withRlsDb(userId, (tx) => getLatestDerivedDailyMetric(tx, userId)),
     ]);
 
     const hasWeekData = weekTotals.tasksTotal > 0 || weekTarget.questionsTarget > 0 || weekTotals.reviewsDue > 0;

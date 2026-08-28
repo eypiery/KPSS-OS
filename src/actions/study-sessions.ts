@@ -6,7 +6,6 @@ import { z } from "zod";
 import { getAuthenticatedUser } from "@/lib/supabase/server";
 import { withRlsDb, type RlsTx } from "@/db/rls-client";
 import { studySessions, subjects, tasks, topics } from "@/db/schema";
-import { resnapshotDay } from "./daily-metrics";
 
 /**
  * Quick Log — Bölüm 6.2/20. `topicId` Zod'da zorunludur (Bölüm 10.6 notu:
@@ -120,8 +119,9 @@ export async function createStudySessionCore(
  * Bölüm 20 — Quick Log kaydı: Zod parse → transaction:
  *   a) study_sessions INSERT (date = app_today(), kolon default'u)
  *   b) bağlı task varsa SUM(question_count) hedefe ulaştıysa status='tamamlandi'
- * `daily_metrics` burada YENİDEN TÜRETİLMEZ — yalnızca düzeltme/silme akışı
- * bunu yapar (RT2-04); taze kayıt S2 nightly cron'unda snapshot'lanır.
+ * `daily_metrics` burada YENİDEN TÜRETİLMEZ; non-cron runtime değerleri
+ * canonical ham veriden okuma anında türetir, cron legacy compatibility
+ * snapshot'ını kendi akışında korur.
  */
 export async function createStudySession(
   input: QuickLogInput,
@@ -155,7 +155,7 @@ export async function updateStudySessionCore(
   data: UpdateQuickLogInput,
 ): Promise<void> {
   const [existing] = await tx
-    .select({ date: studySessions.date, taskId: studySessions.taskId })
+    .select({ taskId: studySessions.taskId })
     .from(studySessions)
     .where(and(eq(studySessions.id, data.id), eq(studySessions.userId, userId)));
   if (!existing) throw new Error("Kayıt bulunamadı.");
@@ -179,13 +179,12 @@ export async function updateStudySessionCore(
     await reconcileTaskCompletion(tx, userId, taskId);
   }
 
-  await resnapshotDay(tx, userId, existing.date);
 }
 
 /**
  * Düzelt — RT2-04: kayıt güncellenir, bağlı görevin tamamlanma durumu SUM
- * üzerinden yeniden değerlendirilir (aşağı da dönebilir), ve ilgili günün
- * `daily_metrics` snapshot'ı yeniden türetilip upsert edilir.
+ * üzerinden yeniden değerlendirilir (aşağı da dönebilir). Core `daily_metrics`
+ * non-cron mutation'da yazılmaz.
  */
 export async function updateStudySession(
   input: UpdateQuickLogInput,
@@ -209,7 +208,7 @@ export async function updateStudySession(
 
 export async function deleteStudySessionCore(tx: RlsTx, userId: string, id: string): Promise<void> {
   const [existing] = await tx
-    .select({ date: studySessions.date, taskId: studySessions.taskId })
+    .select({ taskId: studySessions.taskId })
     .from(studySessions)
     .where(and(eq(studySessions.id, id), eq(studySessions.userId, userId)));
   if (!existing) throw new Error("Kayıt bulunamadı.");
@@ -220,7 +219,6 @@ export async function deleteStudySessionCore(tx: RlsTx, userId: string, id: stri
     await reconcileTaskCompletion(tx, userId, existing.taskId);
   }
 
-  await resnapshotDay(tx, userId, existing.date);
 }
 
 /**

@@ -3,6 +3,7 @@ import { AppShell } from "@/components/shell/app-shell";
 import { getAuthenticatedUser } from "@/lib/supabase/server";
 import { withRlsDb } from "@/db/rls-client";
 import { closeYesterdayIfNeeded } from "@/actions/cron";
+import { getLatestDerivedDailyMetric } from "@/actions/daily-metrics";
 import { buildExamConfig, type ExamConfig } from "@/lib/exam-countdown";
 import { getActiveInsight, getProgramStartInfo } from "./dashboard-data";
 
@@ -24,10 +25,9 @@ const EMPTY_TOP_BAR_CONTEXT: TopBarContext = { examConfig: null, phase: null, di
  * `exam_name`/`exam_time`/`exam_time_zone` eklendiğinde tek değişiklik yeri:
  * aşağıdaki select'e bu kolonları eklemek ve `buildExamConfig`'e 2. argüman
  * olarak geçmek (bkz. `buildExamConfig` doc'u) — `ExamCountdown` ve
- * `AppShell`/`TopBar` tipleri hiç değişmez. Bugünün fazı = program_days.phase
- * (S1'den beri dolu); disiplin skoru = en güncel daily_metrics.discipline_score
- * (S2'den beri dolu; ana Dashboard'daki büyük halkayla aynı kaynak — bkz.
- * `dashboard-data.ts`). Kullanıcı oturumuna bağlı RLS'li okuma (Bölüm 8 ilke
+ * `AppShell`/`TopBar` tipleri hiç değişmez. Bugünün fazı = program_days.phase;
+ * disiplin skoru canonical Progress/Planner ham verisinden türetilir. Kullanıcı
+ * oturumuna bağlı RLS'li okuma (Bölüm 8 ilke
  * 3, 12.5). DB/seed henüz hazır değilse (ör. ilk kurulum) sessizce null'a
  * düşer — üst çubuk bu durumda "—" gösterir (boş/hata durumu, Bölüm 26.2).
  */
@@ -42,21 +42,22 @@ async function getTopBarContext(): Promise<TopBarContext> {
       // (ölçüldü: ~75-90ms/round-trip), bunları birleştirmek transaction
       // başına round-trip sayısını 7'den 5'e indirir (BEGIN + set_config +
       // set role + 1 sorgu + COMMIT).
-      const [row] = await tx.execute<{
+      const [[row], latestMetric] = await Promise.all([
+        tx.execute<{
         examDate: string | null;
         phase: string | null;
-        disciplineScore: number | null;
       }>(sql`
         select
           (select exam_date::text from settings limit 1) as "examDate",
-          (select phase::text from program_days where user_id = ${user.id} and date = app_today()) as "phase",
-          (select discipline_score from daily_metrics where user_id = ${user.id} order by date desc limit 1) as "disciplineScore"
-      `);
+          (select phase::text from program_days where user_id = ${user.id} and date = app_today()) as "phase"
+      `),
+        getLatestDerivedDailyMetric(tx, user.id),
+      ]);
 
       return {
         examConfig: buildExamConfig(row?.examDate ?? null),
         phase: row?.phase ?? null,
-        disciplineScore: row?.disciplineScore ?? null,
+        disciplineScore: latestMetric?.disciplineScore ?? null,
       };
     });
   } catch {

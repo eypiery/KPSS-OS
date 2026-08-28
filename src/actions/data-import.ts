@@ -6,7 +6,6 @@ import { z } from "zod";
 import { getAuthenticatedUser } from "@/lib/supabase/server";
 import { withRlsDb, type RlsTx } from "@/db/rls-client";
 import {
-  dailyMetrics,
   examSubjectResults,
   examTopicResults,
   exams,
@@ -63,7 +62,8 @@ const importSchema = z.object({
  * FK-güvenli ekleme sırası: settings → subjects → topics → program_days →
  * tasks (öz-referans `carried_from_task_id` iki geçişte) → study_sessions →
  * exams → exam_subject_results (generated `net` hariç) → exam_topic_results
- * → wrong_answers → sr_items → sr_reviews → insights → daily_metrics.
+ * → wrong_answers → sr_items → sr_reviews → insights. Legacy `dailyMetrics`
+ * slice kabul edilir, ancak Core `daily_metrics` canonical state olarak yazılmaz.
  * Her satırda `user_id` JSON'daki değere değil, oturumdaki kimliğe zorlanır
  * (RLS `with check` bunu ayrıca garanti eder — savunma derinliği).
  */
@@ -90,7 +90,6 @@ async function isAccountEmpty(tx: RlsTx, userId: string): Promise<boolean> {
     tx.select({ id: srItems.id }).from(srItems).where(eq(srItems.userId, userId)).limit(1),
     tx.select({ id: srReviews.id }).from(srReviews).where(eq(srReviews.userId, userId)).limit(1),
     tx.select({ id: insights.id }).from(insights).where(eq(insights.userId, userId)).limit(1),
-    tx.select({ id: dailyMetrics.id }).from(dailyMetrics).where(eq(dailyMetrics.userId, userId)).limit(1),
   ]);
   return checks.every((rows) => rows.length === 0);
 }
@@ -178,7 +177,6 @@ export async function importDataJsonCore(
   }
 
   if (data.insights.length > 0) await tx.insert(insights).values(withOwner(data.insights));
-  if (data.dailyMetrics.length > 0) await tx.insert(dailyMetrics).values(withOwner(data.dailyMetrics));
 }
 
 export async function importDataJson(input: unknown): Promise<ActionResult<null>> {

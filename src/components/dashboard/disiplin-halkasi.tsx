@@ -2,8 +2,8 @@ import { cn } from "@/lib/utils";
 
 /**
  * Bölüm 13.2 — özel bileşen: Disiplin Halkası. Saf SVG, sunucu bileşeni
- * (istemci JS gerekmez). `score` `daily_metrics.discipline_score`'dan
- * doğrudan okunur — burada hiçbir hesaplama yapılmaz (RT2-13: nötr günde
+ * (istemci JS gerekmez). `score` üst katmanda canonical ham veriden türetilir;
+ * burada hiçbir hesaplama yapılmaz (RT2-13: nötr günde
  * `null` olabilir, halka boş/nötr görünür). Dolum animasyonu Bölüm 16'da
  * tanımlı: "SVG stroke-dashoffset dolum, 600ms" — yalnızca CSS `@keyframes`
  * (`globals.css`), JS kütüphanesi yok (RT2-19).

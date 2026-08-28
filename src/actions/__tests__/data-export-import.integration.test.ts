@@ -225,6 +225,7 @@ describe("exportDataJsonCore / importDataJsonCore — round-trip", () => {
     await db.insert(dailyMetrics).values({
       userId: sourceUserId,
       date: "2026-07-15",
+      totalQuestions: 999,
       perSubject: {},
       streak: 1,
     });
@@ -240,6 +241,8 @@ describe("exportDataJsonCore / importDataJsonCore — round-trip", () => {
     expect(exported.wrongAnswers[0]).toMatchObject({ status: "cozuldu", consecutiveCorrect: 2 });
     expect(exported.srItems).toHaveLength(2); // konu + trigger'ın açtığı yanlis
     expect(exported.srReviews).toHaveLength(3); // 1 (konu) + 2 (yanlis)
+    expect(exported.dailyMetrics.length).toBeGreaterThan(0);
+    expect(exported.dailyMetrics.find((row) => row.date === "2026-07-15")?.totalQuestions).toBe(10);
 
     // Kaynağı sil: gerçek "restore to fresh project" senaryosunda kaynak ve
     // hedef ASLA aynı veritabanında eşzamanlı var olmaz. `id` sadakati (FK
@@ -293,7 +296,7 @@ describe("exportDataJsonCore / importDataJsonCore — round-trip", () => {
       .select()
       .from(dailyMetrics)
       .where(eq(dailyMetrics.userId, targetUserId));
-    expect(importedDailyMetrics).toHaveLength(1);
+    expect(importedDailyMetrics).toHaveLength(0);
   }, 45_000);
 
   it("hedef hesapta zaten veri varsa içe aktarımı reddeder, hiçbir şey silmez/üzerine yazmaz", async () => {

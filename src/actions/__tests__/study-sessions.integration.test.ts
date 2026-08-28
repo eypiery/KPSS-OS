@@ -21,7 +21,7 @@ import { skipMessage, tryConnect } from "@/db/__tests__/test-db";
 /**
  * Implementation Plan Bölüm 26.1 (S1 Entegrasyon):
  *  - "Quick Log transaction'ı (SUM türevi, çift-say yok — RT2-05)"
- *  - "düzeltme/silme sonrası snapshot yeniden-türevi" (RT2-04)
+ *  - "düzeltme/silme sonrası canonical ham veri korunur; non-cron snapshot yazmaz" (RT2-04)
  *
  * Tek kullanıcı, tek program günü + tek soru_cozumu görevi kurulur; her
  * testten sonra tüm disposable veriler temizlenir.
@@ -136,9 +136,9 @@ describe("createStudySessionCore — SUM türevi (RT2-05)", () => {
 });
 
 describe("updateStudySessionCore / deleteStudySessionCore — düzeltme sonrası (RT2-04/05)", () => {
-  it("düzeltme SUM'u hedefin altına çekerse görev bekliyor'a döner ve snapshot yeniden türetilir", async () => {
+  it("düzeltme SUM'u hedefin altına çekerse görev bekliyor'a döner ve Core daily_metrics yazmaz", async () => {
     if (!dbAvailable) {
-      skipMessage("updateStudySessionCore reconciliation + snapshot");
+      skipMessage("updateStudySessionCore reconciliation without Core daily_metrics write");
       return;
     }
 
@@ -174,18 +174,13 @@ describe("updateStudySessionCore / deleteStudySessionCore — düzeltme sonrası
     const [afterUpdate] = await db.select({ status: tasks.status }).from(tasks).where(eq(tasks.id, taskId));
     expect(afterUpdate.status).toBe("bekliyor");
 
-    // study_sessions.date her zaman gerçek app_today()'e varsayılanır (RT2-03) —
-    // test program günümüzün tarihiyle (testDate) karışmaz; snapshot bu yüzden
-    // yalnızca user_id ile aranır (tek satır beklenir).
-    const [snapshot] = await db.select().from(dailyMetrics).where(eq(dailyMetrics.userId, userId));
-    expect(snapshot).toBeDefined();
-    expect(snapshot.totalQuestions).toBe(10);
-    expect(snapshot.totalCorrect).toBe(10);
+    const snapshots = await db.select().from(dailyMetrics).where(eq(dailyMetrics.userId, userId));
+    expect(snapshots).toHaveLength(0);
   });
 
-  it("silme sonrası snapshot 0'a yeniden türetilir (RT2-04)", async () => {
+  it("silme sonrası görev bekliyor'a döner ve Core daily_metrics yazmaz", async () => {
     if (!dbAvailable) {
-      skipMessage("deleteStudySessionCore snapshot re-derivation");
+      skipMessage("deleteStudySessionCore without Core daily_metrics write");
       return;
     }
 
@@ -209,9 +204,8 @@ describe("updateStudySessionCore / deleteStudySessionCore — düzeltme sonrası
       .where(eq(studySessions.userId, userId));
     expect(remaining).toHaveLength(0);
 
-    const [snapshot] = await db.select().from(dailyMetrics).where(eq(dailyMetrics.userId, userId));
-    expect(snapshot.totalQuestions).toBe(0);
-    expect(snapshot.totalCorrect).toBe(0);
+    const snapshots = await db.select().from(dailyMetrics).where(eq(dailyMetrics.userId, userId));
+    expect(snapshots).toHaveLength(0);
 
     const [task] = await db.select({ status: tasks.status }).from(tasks).where(eq(tasks.id, taskId));
     expect(task.status).toBe("bekliyor");

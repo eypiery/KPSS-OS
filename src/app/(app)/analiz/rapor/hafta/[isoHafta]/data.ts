@@ -2,6 +2,7 @@ import "server-only";
 import { sql } from "drizzle-orm";
 import { getAuthenticatedUser } from "@/lib/supabase/server";
 import { withRlsDb } from "@/db/rls-client";
+import { getDerivedWeekTotals } from "@/actions/daily-metrics";
 import { getIsoWeekDateRange } from "@/domain/report";
 
 async function getOwnerUserId(): Promise<string | null> {
@@ -39,8 +40,8 @@ export type HaftalikRaporData = {
 };
 
 /**
- * Bölüm 6.12 — Haftalık rapor: `daily_metrics` + `exams` üzerinden okuma
- * anında hesaplanır (RT2-16, ayrı tablo yok). KPI formülü Dashboard'ın
+ * Bölüm 6.12 — Haftalık rapor: canonical Progress/Planner ham verisi + `exams`
+ * üzerinden okuma anında hesaplanır (RT2-16, ayrı tablo yok). KPI formülü Dashboard'ın
  * "Hafta Özeti" (`dashboard-data.ts`) ile birebir aynıdır — yalnızca
  * pencere "son 7 gün" yerine seçilen ISO haftanın Pazartesi–Pazar
  * aralığıdır (`getIsoWeekDateRange`, Bölüm 22'nin `getIsoWeekString`inin
@@ -74,26 +75,7 @@ export async function getHaftalikRaporData(isoHafta: string): Promise<HaftalikRa
       nextWeekTasks,
       focusInsights,
     ] = await Promise.all([
-      withRlsDb(userId, (tx) =>
-        tx.execute<{
-          tasksCompleted: number;
-          tasksTotal: number;
-          tasksCarried: number;
-          questionsActual: number;
-          reviewsDone: number;
-          reviewsDue: number;
-        }>(sql`
-          select
-            coalesce(sum(tasks_completed), 0)::int as "tasksCompleted",
-            coalesce(sum(tasks_total), 0)::int as "tasksTotal",
-            coalesce(sum(tasks_carried), 0)::int as "tasksCarried",
-            coalesce(sum(total_questions), 0)::int as "questionsActual",
-            coalesce(sum(reviews_done), 0)::int as "reviewsDone",
-            coalesce(sum(reviews_due), 0)::int as "reviewsDue"
-          from daily_metrics
-          where user_id = ${userId} and date >= ${startDate} and date <= ${endDate}
-        `),
-      ),
+      withRlsDb(userId, (tx) => getDerivedWeekTotals(tx, userId, startDate, endDate).then((row) => [row])),
       withRlsDb(userId, (tx) =>
         tx.execute<{ questionsTarget: number }>(sql`
           select coalesce(sum(t.target_questions), 0)::int as "questionsTarget"
