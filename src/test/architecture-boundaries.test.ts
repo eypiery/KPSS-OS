@@ -418,7 +418,7 @@ describe("Architecture Boundaries & Anti-Corruption Layer Guards", () => {
   // ==========================================================================
 
   describe("Client security — service client boundary", () => {
-    for (const [domainKey, domain] of Object.entries(domainDefinitions)) {
+    for (const [, domain] of Object.entries(domainDefinitions)) {
       if (!domain.clientPath) continue;
 
       it(`${domain.label} client: no physical service URL/port/secret in client components`, () => {
@@ -501,10 +501,10 @@ describe("Architecture Boundaries & Anti-Corruption Layer Guards", () => {
   // ==========================================================================
 
   describe("Residual Core inventory integrity", () => {
-    it("daily_metrics is marked as removable (removal owned by Codex)", () => {
+    it("daily_metrics is marked as removable (non-cron runtime cutover complete)", () => {
       expect(residualCoreTables["daily_metrics"]).toBeDefined();
       expect(residualCoreTables["daily_metrics"].removable).toBe(true);
-      expect(residualCoreTables["daily_metrics"].classification).toBe("ACTIVE_RESIDUAL");
+      expect(residualCoreTables["daily_metrics"].classification).toBe("LEGACY_PHYSICAL_COMPATIBILITY");
     });
 
     it("sealed domain tables are NOT in the residual inventory", () => {

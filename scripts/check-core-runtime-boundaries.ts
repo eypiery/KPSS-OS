@@ -24,7 +24,7 @@ export interface DomainDefinition {
   knownActiveCoreFiles?: string[];
 }
 
-export type CoreTableClassification = "ACTIVE_RESIDUAL" | "LEGACY" | "FUTURE_EXTRACTION_CANDIDATE";
+export type CoreTableClassification = "ACTIVE_RESIDUAL" | "LEGACY" | "FUTURE_EXTRACTION_CANDIDATE" | "LEGACY_PHYSICAL_COMPATIBILITY";
 
 export interface ResidualCoreTable {
   classification: CoreTableClassification;
@@ -173,7 +173,7 @@ export const residualCoreTables: Record<string, ResidualCoreTable> = {
   topics: { classification: "ACTIVE_RESIDUAL", notes: "Canonical curriculum topic taxonomy" },
   domain_outbox: { classification: "ACTIVE_RESIDUAL", notes: "Transactional outbox for domain event publishing" },
   knowledge_engine: { classification: "ACTIVE_RESIDUAL", notes: "Knowledge Engine graph and governance entities" },
-  daily_metrics: { classification: "ACTIVE_RESIDUAL", removable: true, notes: "Daily aggregated metric snapshots (removal in progress by Codex)" },
+  daily_metrics: { classification: "LEGACY_PHYSICAL_COMPATIBILITY", removable: true, notes: "Daily aggregated metric snapshots (non-cron runtime cutover complete: zero active reads/writes)" },
   workbook_cards: { classification: "FUTURE_EXTRACTION_CANDIDATE", notes: "Workbook flashcards (future extraction candidate)" },
   ai_coach_threads: { classification: "FUTURE_EXTRACTION_CANDIDATE", notes: "AI Coach conversation threads (services/ai-api is stateless)" },
   ai_coach_messages: { classification: "FUTURE_EXTRACTION_CANDIDATE", notes: "AI Coach chat messages" },
