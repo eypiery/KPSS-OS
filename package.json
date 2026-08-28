@@ -29,7 +29,9 @@
     "analytics:dev": "tsx watch services/analytics-api/src/index.ts",
     "analytics:build": "tsc -p services/analytics-api/tsconfig.json",
     "analytics:start": "node services/analytics-api/dist/index.js",
+    "analytics:db:migrate": "tsx services/analytics-api/src/db/migrate.ts",
     "exams:dev": "tsx watch services/exams-api/src/index.ts",
+
     "exams:build": "tsc -p services/exams-api/tsconfig.json",
     "exams:start": "node services/exams-api/dist/index.js",
     "exams:db:migrate": "tsx services/exams-api/src/db/migrate.ts",

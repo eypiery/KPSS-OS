@@ -5,6 +5,12 @@
 
 import type {
   AnalyticsSummaryDto,
+  CreateInsightInput,
+  InsightDto,
+  InsightStatus,
+  InsightsBackupDto,
+  InsightsImportRequest,
+  InsightsImportResponse,
   LearningInsightsResponse,
   PhaseReportMetricsDto,
   SrItemDto,
@@ -46,3 +52,18 @@ export interface IAnalyticsReader {
   getTrends(userId: string, authToken?: string): Promise<TrendMetricsDto>;
   getInsights(userId: string, authToken?: string): Promise<LearningInsightsResponse>;
 }
+
+export interface IInsightsRepository {
+  listActiveInsights(userId: string): Promise<InsightDto[]>;
+  listInsights(userId: string, options?: { status?: InsightStatus; limit?: number }): Promise<InsightDto[]>;
+  getInsight(userId: string, id: string): Promise<InsightDto | null>;
+  createInsight(userId: string, input: CreateInsightInput): Promise<InsightDto>;
+  upsertInsight(userId: string, input: CreateInsightInput): Promise<InsightDto>;
+  batchUpsertInsights(userId: string, inputs: CreateInsightInput[]): Promise<{ created: number; skipped: number }>;
+  markInsightRead(userId: string, id: string, now?: Date): Promise<boolean>;
+  archiveInsight(userId: string, id: string, now?: Date): Promise<boolean>;
+  resolveInsights(userId: string, ids: string[]): Promise<number>;
+  exportBackup(userId: string): Promise<InsightsBackupDto>;
+  importBackup(userId: string, data: InsightsImportRequest): Promise<InsightsImportResponse>;
+}
+

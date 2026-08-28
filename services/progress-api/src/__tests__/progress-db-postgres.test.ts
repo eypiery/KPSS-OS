@@ -305,13 +305,17 @@ describe("PROGRESS-DB-A: Progress DB Real PostgreSQL Persistence Proofs", () => 
           status: "acik" as const,
           consecutiveCorrect: 0,
         },
-
       ],
       srItems: [],
       srReviews: [],
     };
 
-    await expect(repos.backup.importBackup(USER_D, invalidImport)).rejects.toThrow();
+
+    await expect(
+      repos.backup.importBackup(USER_D, invalidImport as unknown as import("@kpss/contracts").ProgressImportRequest),
+    ).rejects.toThrow();
+
+
 
     // Verify rollback occurred: VALID_TOPIC_D was NOT committed
     const progress = await repos.progress.getTopicProgress(USER_D, "VALID_TOPIC_D");

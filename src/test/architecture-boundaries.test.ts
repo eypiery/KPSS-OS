@@ -347,14 +347,13 @@ describe("Architecture Boundaries & Anti-Corruption Layer Guards", () => {
     }
   });
 
-  it("Analytics API service (services/analytics-api/src) MUST NOT import Core DB, Drizzle, Game DB, Social DB, or direct DB drivers", () => {
+  it("Analytics API service (services/analytics-api/src) MUST NOT import Core DB, Drizzle, Game DB, or Social DB", () => {
     const analyticsApiSrc = path.join(rootDir, "services/analytics-api/src");
     const analyticsFiles = getAllTsFiles(analyticsApiSrc);
 
     const illegalPatterns = [
       /from\s+["']@\/db/,
       /from\s+["']drizzle-orm/,
-      /from\s+["']postgres["']/,
       /from\s+["']@kpss\/game-api/,
       /from\s+["']@kpss\/social-api/,
     ];
@@ -371,11 +370,11 @@ describe("Architecture Boundaries & Anti-Corruption Layer Guards", () => {
     }
   });
 
-  it("Analytics API service MUST NOT contain DB connection strings (strictly pure read-model over service seams)", () => {
+  it("Analytics API service MUST NOT contain Core DB or sibling DB connection strings", () => {
     const analyticsApiSrc = path.join(rootDir, "services/analytics-api/src");
     const analyticsFiles = getAllTsFiles(analyticsApiSrc);
 
-    const illegalEnvPattern = /process\.env\.(DATABASE_URL|GAME_DATABASE_URL|SOCIAL_DATABASE_URL|PROGRESS_DATABASE_URL)/;
+    const illegalEnvPattern = /process\.env\.(DATABASE_URL|GAME_DATABASE_URL|SOCIAL_DATABASE_URL|PROGRESS_DATABASE_URL|PLANNER_DATABASE_URL|SETTINGS_DATABASE_URL|EXAMS_DATABASE_URL)(?!_)/;
 
     for (const filePath of analyticsFiles) {
       const content = fs.readFileSync(filePath, "utf-8");
@@ -386,6 +385,7 @@ describe("Architecture Boundaries & Anti-Corruption Layer Guards", () => {
       ).toBeNull();
     }
   });
+
 
   it("Next.js Analytics UI data loaders (src/app/(app)/analiz/{dersler,konular,istatistik}/data.ts) MUST NOT import Core DB or Drizzle", () => {
     const analizDataFiles = [
@@ -1435,6 +1435,71 @@ describe("Architecture Boundaries & Anti-Corruption Layer Guards", () => {
       expect(content).toMatch(/progressServiceClient\.(exportProgress|importProgress)/);
     }
   });
+
+  it("INSIGHTS-DB-FOUNDATION-A: Analytics DB migration creates ONLY insights — zero cross-service tables, zero FKs, no auth.users", () => {
+    const migrate = fs.readFileSync(
+      path.join(rootDir, "services/analytics-api/src/db/migrate.ts"),
+      "utf-8",
+    );
+    const createdTables = [...migrate.matchAll(/CREATE TABLE IF NOT EXISTS (\w+)/gi)].map((m) => m[1]);
+    expect(createdTables.sort()).toEqual(["insights"]);
+
+    for (const forbidden of [
+      /CREATE TABLE[^;]*\bsubjects\b/i,
+      /CREATE TABLE[^;]*\btopics\b/i,
+      /CREATE TABLE[^;]*\bprofiles\b/i,
+      /CREATE TABLE[^;]*\bprogram_days\b/i,
+      /CREATE TABLE[^;]*\btasks\b/i,
+      /CREATE TABLE[^;]*\bstudy_sessions\b/i,
+      /CREATE TABLE[^;]*\bsettings\b/i,
+      /CREATE TABLE[^;]*\bdaily_metrics\b/i,
+    ]) {
+      expect(migrate.match(forbidden), `analytics migrate.ts creates a forbidden table matching ${forbidden}`).toBeNull();
+    }
+    expect(migrate).not.toMatch(/FOREIGN KEY\s*\(/i);
+    expect(migrate).not.toMatch(/REFERENCES\s+[\w.]+\s*\(/i);
+    expect(migrate).not.toMatch(/REFERENCES\s+auth\.users/i);
+  });
+
+  it("INSIGHTS-DB-FOUNDATION-A: PostgresInsightsRepository queries the insights table ONLY", () => {
+    const repo = fs.readFileSync(
+      path.join(rootDir, "services/analytics-api/src/adapters/postgres-insights-repository.ts"),
+      "utf-8",
+    );
+    for (const pattern of [
+      /\bfrom\s+subjects\b/i,
+      /\bfrom\s+topics\b/i,
+      /\bfrom\s+profiles\b/i,
+      /\bfrom\s+program_days\b/i,
+      /\bfrom\s+tasks\b/i,
+      /\bfrom\s+study_sessions\b/i,
+      /\bfrom\s+settings\b/i,
+      /\bfrom\s+daily_metrics\b/i,
+      /\bjoin\s+subjects\b/i,
+      /\bjoin\s+topics\b/i,
+    ]) {
+      expect(repo.match(pattern), `PostgresInsightsRepository queries a non-insights table matching ${pattern}`).toBeNull();
+    }
+  });
+
+  it("INSIGHTS-DB-FOUNDATION-A: Analytics DB client / migrate use ANALYTICS_DATABASE_URL ONLY — no Core / sibling fallback", () => {
+    const dbFiles = getAllTsFiles(path.join(rootDir, "services/analytics-api/src/db"));
+    expect(dbFiles.length).toBeGreaterThan(0);
+
+    const illegalEnv =
+      /process\.env\.(DATABASE_URL|TEST_DATABASE_URL|GAME_DATABASE_URL|SOCIAL_DATABASE_URL|PROGRESS_DATABASE_URL|PLANNER_DATABASE_URL|SETTINGS_DATABASE_URL|EXAMS_DATABASE_URL)(?!_)/;
+
+    for (const filePath of dbFiles) {
+      const content = fs.readFileSync(filePath, "utf-8");
+      expect(
+        content.match(illegalEnv),
+        `${path.relative(rootDir, filePath)} references a non-Analytics database URL`,
+      ).toBeNull();
+      expect(content).toMatch(/ANALYTICS_DATABASE_URL/);
+    }
+  });
+
 });
+
 
 

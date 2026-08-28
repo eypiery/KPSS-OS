@@ -50,7 +50,9 @@ describe("PROGRESS-PLANNER-CONSISTENCY-FIX-A: Progress ↔ Planner Consistency &
         sr: inMemoryRepo,
         studySessions: inMemoryRepo,
         system: inMemoryRepo,
+        backup: inMemoryRepo,
       },
+
 
     });
 

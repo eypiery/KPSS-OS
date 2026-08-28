@@ -151,6 +151,66 @@ export interface TrendMetricsDto {
 // INSIGHTS & SUGGESTIONS
 // ============================================================================
 
+export type InsightSeverity = "bilgi" | "uyari" | "kritik";
+export type InsightStatus = "aktif" | "okundu" | "cozuldu" | "arsiv";
+export type InsightType =
+  | "zayif_konu"
+  | "dusus_trendi"
+  | "yukselis_trendi"
+  | "tekrar_birikimi"
+  | "davranissal"
+  | "sure_yonetimi"
+  | "agirlik_sapmasi"
+  | "devir_tikanmasi";
+
+export interface InsightDto {
+  id: string;
+  userId: string;
+  type: InsightType;
+  severity: InsightSeverity;
+  title: string;
+  body: string;
+  subjectId: string | null;
+  topicId: string | null;
+  status: InsightStatus;
+  ruleKey: string;
+  dedupeKey: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateInsightInput {
+  id?: string;
+  type: InsightType;
+  severity: InsightSeverity;
+  title: string;
+  body: string;
+  subjectId?: string | null;
+  topicId?: string | null;
+  status?: InsightStatus;
+  ruleKey: string;
+  dedupeKey: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface InsightsBackupDto {
+  userId: string;
+  exportedAt: string;
+  insights: InsightDto[];
+}
+
+export interface InsightsImportRequest {
+  insights?: InsightDto[];
+}
+
+export interface InsightsImportResponse {
+  success: boolean;
+  counts: {
+    insights: number;
+  };
+}
+
 export interface LearningInsightDto {
   id: string;
   type: "warning" | "opportunity" | "achievement" | "recommendation";
@@ -167,6 +227,7 @@ export interface LearningInsightsResponse {
   insights: LearningInsightDto[];
   generatedAt: string;
 }
+
 
 // ============================================================================
 // META & HEALTH
