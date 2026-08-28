@@ -2,7 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/db/client";
 import { withRlsDb } from "@/db/rls-client";
-import { socialNotifications, socialPostComments, socialPostLikes } from "@/db/schema";
+import { socialNotifications, socialPostComments, socialPostLikes } from "@/db/schema/legacy";
 import {
   acceptFollowRequestCore,
   followOrRequestCore,

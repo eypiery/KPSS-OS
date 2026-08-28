@@ -19,7 +19,7 @@ import {
   userTopicProgress,
   workbookCards,
   wrongAnswers,
-} from "@/db/schema";
+} from "@/db/schema/legacy";
 import { createTestAuthUser, deleteTestAuthUser, pickTopicFixtures, skipMessage, tryConnect, type TopicFixture } from "./test-db";
 
 /**

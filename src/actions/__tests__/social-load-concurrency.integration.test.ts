@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/db/client";
 import { withRlsDb } from "@/db/rls-client";
 import type { RlsTx } from "@/db/rls-client";
-import * as schema from "@/db/schema";
+import * as schema from "@/db/schema/legacy";
 import {
   socialBlocks,
   socialFollows,
@@ -13,7 +13,7 @@ import {
   socialPostComments,
   socialPostLikes,
   socialPosts,
-} from "@/db/schema";
+} from "@/db/schema/legacy";
 import { createCommentCore, deleteCommentCore, getPostCommentsCore } from "@/application/social/comments";
 import { getHomeFeedCore } from "@/application/social/feed";
 import { likePostCore, unlikePostCore } from "@/application/social/likes";

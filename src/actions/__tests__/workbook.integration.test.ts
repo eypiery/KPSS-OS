@@ -6,8 +6,8 @@ import postgres from "postgres";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/db/client";
 import { withRlsDb, type RlsTx } from "@/db/rls-client";
-import * as schema from "@/db/schema";
-import { userTopicProgress, workbookCards } from "@/db/schema";
+import * as schema from "@/db/schema/legacy";
+import { userTopicProgress, workbookCards } from "@/db/schema/legacy";
 import type { TekrarQueueItem } from "@/app/(app)/tekrarlar/data";
 import {
   assembleRetrievalSessionCore,

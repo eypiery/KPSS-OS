@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/db/client";
-import { srItems, srReviews, wrongAnswers } from "@/db/schema";
+import { srItems, srReviews, wrongAnswers } from "@/db/schema/legacy";
 import { createTestAuthUser, deleteTestAuthUser, pickTopicFixtures, skipMessage, tryConnect } from "./test-db";
 
 /**

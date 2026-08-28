@@ -1,6 +1,6 @@
 import { and, eq, inArray } from "drizzle-orm";
 import type { RlsTx } from "@/db/rls-client";
-import { programDays, tasks } from "@/db/schema";
+import { programDays, tasks } from "@/db/schema/legacy";
 import { shouldMoveForRestDay } from "@/domain/carryover";
 
 /**

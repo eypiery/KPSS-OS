@@ -2,7 +2,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/db/client";
 import { withRlsDb, withRlsReadDb } from "@/db/rls-client";
-import { domainOutbox, socialPosts, socialPostLikes, studySessions } from "@/db/schema";
+import { domainOutbox, socialPosts, socialPostLikes, studySessions } from "@/db/schema/legacy";
 import { causeChainIncludes } from "@/application/safe-error";
 import { claimOutboxBatch, markOutboxFailed, markOutboxProcessed } from "@/application/outbox";
 import { createManualPostCore, deletePostCore } from "@/application/social/posts";

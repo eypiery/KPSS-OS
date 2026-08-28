@@ -1,6 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import type { RlsTx } from "@/db/rls-client";
-import { tasks } from "@/db/schema";
+import { tasks } from "@/db/schema/legacy";
 import { setTaskStatusSchema, type SetTaskStatusInput } from "./task-schemas";
 
 /**

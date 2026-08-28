@@ -2,7 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/db/client";
 import { withRlsDb } from "@/db/rls-client";
-import { socialBlocks, socialFollows } from "@/db/schema";
+import { socialBlocks, socialFollows } from "@/db/schema/legacy";
 import { updateMySocialProfileCore } from "@/application/social/profile";
 import { blockUserCore, followOrRequestCore, unblockUserCore } from "@/application/social/relationships";
 import { createTestAuthUser, deleteTestAuthUser, skipMessage, tryConnect } from "@/db/__tests__/test-db";

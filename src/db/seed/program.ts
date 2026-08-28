@@ -2,7 +2,7 @@ import { config } from "dotenv";
 import { and, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
-import { programDays, subjects, tasks, topics } from "../schema";
+import { programDays, subjects, tasks, topics } from "../schema/legacy";
 import { readMasterProgramJson, readTopicsJson } from "../../application/program-provisioning";
 
 /**

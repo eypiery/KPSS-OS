@@ -2,7 +2,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/db/client";
 import { withRlsDb } from "@/db/rls-client";
-import { examSubjectResults, examTopicResults, exams, programDays, tasks } from "@/db/schema";
+import { examSubjectResults, examTopicResults, exams, programDays, tasks } from "@/db/schema/legacy";
 import { createExamCore, deleteExamCore, updateExamCore } from "@/application/exams";
 import { createTestAuthUser, deleteTestAuthUser, pickTopicFixtures, skipMessage, tryConnect } from "@/db/__tests__/test-db";
 

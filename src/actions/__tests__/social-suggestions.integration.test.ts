@@ -3,8 +3,8 @@ import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { withRlsDb, withRlsReadDb } from "@/db/rls-client";
-import * as schema from "@/db/schema";
-import { socialPosts } from "@/db/schema";
+import * as schema from "@/db/schema/legacy";
+import { socialPosts } from "@/db/schema/legacy";
 import { updateMySocialProfileCore } from "@/application/social/profile";
 import {
   acceptFollowRequestCore,

@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { db } from "@/db/client";
 import { withRlsDb } from "@/db/rls-client";
-import { programDays, settings, subjects, tasks, topics, userTopicProgress } from "@/db/schema";
+import { programDays, settings, subjects, tasks, topics, userTopicProgress } from "@/db/schema/legacy";
 import {
   EXAM_DATE,
   PROGRAM_FIRST_DATE,

@@ -11,7 +11,7 @@ import {
   studySessions,
   topics,
   userTopicProgress,
-} from "@/db/schema";
+} from "@/db/schema/legacy";
 
 
 import { causeChainIncludes, DomainError } from "@/application/safe-error";

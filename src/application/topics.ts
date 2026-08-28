@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import type { RlsTx } from "@/db/rls-client";
-import { topics, userTopicProgress } from "@/db/schema";
+import { topics } from "@/db/schema";
+import { userTopicProgress } from "@/db/schema/legacy";
 
 /**
  * Bölüm 6.5, RT2-09 — konu tamamlama use-case'i: kullanıcının kendi

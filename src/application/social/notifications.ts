@@ -1,6 +1,6 @@
 import { and, desc, eq, isNull, lt, or, sql } from "drizzle-orm";
 import type { RlsTx } from "@/db/rls-client";
-import { socialNotifications, socialPostComments, socialPosts, socialProfiles } from "@/db/schema";
+import { socialNotifications, socialPostComments, socialPosts, socialProfiles } from "@/db/schema/legacy";
 import { clampLimit, decodeCreatedAtIdCursor, paginateByCreatedAtId, type ListPage } from "@/application/social/pagination";
 
 export type NotificationType =

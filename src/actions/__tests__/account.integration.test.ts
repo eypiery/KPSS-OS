@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { db } from "@/db/client";
-import { programDays, settings, studySessions, subjects, tasks, topics, userTopicProgress } from "@/db/schema";
+import { programDays, settings, studySessions, subjects, tasks, topics, userTopicProgress } from "@/db/schema/legacy";
 import { deleteAccountCore } from "@/application/account";
 import { createTestAuthUser, deleteTestAuthUser, pickTopicFixtures, skipMessage, tryConnect, type TopicFixture } from "@/db/__tests__/test-db";
 

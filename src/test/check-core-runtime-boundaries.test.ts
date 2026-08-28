@@ -52,7 +52,7 @@ describe("Core Runtime Boundary Checker Script (scripts/check-core-runtime-bound
       fs.mkdirSync(libDir, { recursive: true });
       fs.writeFileSync(
         path.join(libDir, "illegal-planner-test.ts"),
-        `import { programDays } from "@/db/schema";\nexport const x = 1;\n`,
+        `import { programDays } from "@/db/schema/legacy";\nexport const x = 1;\n`,
         "utf-8"
       );
 

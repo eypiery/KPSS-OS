@@ -4,7 +4,7 @@ import { sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/db/client";
 import { withRlsDb, withRlsReadDb, type RlsTx } from "@/db/rls-client";
-import * as schema from "@/db/schema";
+import * as schema from "@/db/schema/legacy";
 import { updateMySocialProfileCore } from "@/application/social/profile";
 import { createManualPostCore, getSocialPostCore } from "@/application/social/posts";
 import { getHomeFeedCore } from "@/application/social/feed";

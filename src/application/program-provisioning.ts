@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import type { RlsTx } from "@/db/rls-client";
-import { programDays, settings, subjects, tasks, topics } from "@/db/schema";
+import { programDays, settings, subjects, tasks, topics } from "@/db/schema/legacy";
 // P1-F prod-packaging düzeltmesi: `fs.readFileSync(process.cwd() + ...)`
 // yerine STATİK import. Next'in file-tracing analizi (`.next/server/**/*.
 // nft.json`) yalnızca statik import grafiğini izler — runtime `readFileSync`

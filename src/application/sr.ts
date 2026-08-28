@@ -1,6 +1,6 @@
 import { and, eq, sql } from "drizzle-orm";
 import type { RlsTx } from "@/db/rls-client";
-import { srItems, srReviews } from "@/db/schema";
+import { srItems, srReviews } from "@/db/schema/legacy";
 import { transitionSrItem, type ReviewResult, type SrStep } from "@/domain/sr";
 
 export type SubmitReviewSummary = {

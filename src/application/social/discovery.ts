@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, gt, isNotNull, lt, or, sql } from "drizzle-orm";
 import type { RlsTx } from "@/db/rls-client";
-import { socialPosts, socialProfiles } from "@/db/schema";
+import { socialPosts, socialProfiles } from "@/db/schema/legacy";
 import { DomainError } from "@/application/safe-error";
 import { MAX_SEARCH_QUERY_LENGTH, MIN_SEARCH_QUERY_LENGTH } from "@/application/input-limits";
 import { normalizeUsername, USERNAME_MAX_LENGTH } from "@/domain/social/username";

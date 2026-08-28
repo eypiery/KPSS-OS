@@ -1,6 +1,6 @@
 import { and, eq, sql } from "drizzle-orm";
 import type { RlsTx } from "@/db/rls-client";
-import { examSubjectResults, examTopicResults, exams, tasks } from "@/db/schema";
+import { examSubjectResults, examTopicResults, exams, tasks } from "@/db/schema/legacy";
 import type { CreateExamInput, UpdateExamInput } from "./exams.schema";
 
 export type { CreateExamInput, UpdateExamInput };

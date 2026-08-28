@@ -14,7 +14,7 @@ import {
   studySessions,
   userTopicProgress,
   wrongAnswers,
-} from "@/db/schema";
+} from "@/db/schema/legacy";
 import { exportDataJsonCore } from "@/application/data-export";
 import { importDataJsonCore } from "@/application/data-import";
 import { plannerServiceClient } from "@/lib/api-edge/planner-client";

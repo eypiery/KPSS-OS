@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { db } from "@/db/client";
 import { withRlsDb } from "@/db/rls-client";
-import { programDays, settings, tasks } from "@/db/schema";
+import { programDays, settings, tasks } from "@/db/schema/legacy";
 import { ensureProgramProvisioned, isProvisioningComplete } from "@/application/program-provisioning";
 import { createTestAuthUser, deleteTestAuthUser, skipMessage, tryConnect } from "@/db/__tests__/test-db";
 

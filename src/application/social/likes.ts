@@ -1,6 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import type { RlsTx } from "@/db/rls-client";
-import { socialPostLikes } from "@/db/schema";
+import { socialPostLikes } from "@/db/schema/legacy";
 import { causeChainIncludes, DomainError } from "@/application/safe-error";
 
 /**

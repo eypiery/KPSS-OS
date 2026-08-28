@@ -1,7 +1,7 @@
 import { eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { RlsTx } from "@/db/rls-client";
-import { socialFollows, socialProfiles } from "@/db/schema";
+import { socialFollows, socialProfiles } from "@/db/schema/legacy";
 import { causeChainIncludes, DomainError } from "@/application/safe-error";
 import { MAX_BIO_LENGTH, MAX_DISPLAY_NAME_LENGTH } from "@/application/input-limits";
 import { normalizeUsername, usernameValidationError } from "@/domain/social/username";

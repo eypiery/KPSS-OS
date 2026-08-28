@@ -1,7 +1,7 @@
 import { eq, sql } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/db/client";
-import { examSubjectResults, exams } from "@/db/schema";
+import { examSubjectResults, exams } from "@/db/schema/legacy";
 import { getIsoWeekString } from "@/domain/insight-rules";
 import { closeYesterdayIfNeeded, runFullNightlyClosing } from "@/application/cron";
 import {

@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/db/client";
 import { withRlsDb } from "@/db/rls-client";
-import { socialProfiles } from "@/db/schema";
+import { socialProfiles } from "@/db/schema/legacy";
 import {
   getMySocialProfileCore,
   getSocialProfileByUsernameCore,

@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import type { RlsTx } from "@/db/rls-client";
 import { computeStreakEndingAt, deriveDailyMetrics, type DailyMetricsSnapshot, type PerSubjectMetric } from "@/domain/report";
-import { dailyMetrics } from "@/db/schema";
+import { dailyMetrics } from "@/db/schema/legacy";
 
 /**
  * Bölüm 8 ilke 1 / RT2-04 — `daily_metrics` snapshot'ı ham veriden yeniden türetir.

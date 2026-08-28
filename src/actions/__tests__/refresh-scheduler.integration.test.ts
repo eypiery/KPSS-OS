@@ -1,7 +1,7 @@
 import { eq, inArray, sql } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
 import { db } from "@/db/client";
-import { settings, srItems, studySessions, userTopicProgress } from "@/db/schema";
+import { settings, srItems, studySessions, userTopicProgress } from "@/db/schema/legacy";
 import {
   getRefreshCandidates,
   markRefreshAttempt,

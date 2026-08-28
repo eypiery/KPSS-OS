@@ -2,7 +2,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { db } from "@/db/client";
 import { withRlsDb } from "@/db/rls-client";
-import { dailyMetrics, programDays, srItems, studySessions, userTopicProgress } from "@/db/schema";
+import { dailyMetrics, programDays, srItems, studySessions, userTopicProgress } from "@/db/schema/legacy";
 import { resnapshotDay } from "@/application/daily-metrics";
 import { legacyResnapshotInputProvider } from "@/application/legacy-resnapshot-inputs";
 import { createStudySessionCore, deleteStudySessionCore, updateStudySessionCore } from "@/application/study-sessions";

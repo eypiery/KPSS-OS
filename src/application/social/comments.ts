@@ -1,6 +1,6 @@
 import { and, desc, eq, lt, or, sql } from "drizzle-orm";
 import type { RlsTx } from "@/db/rls-client";
-import { socialPostComments, socialPosts, socialProfiles } from "@/db/schema";
+import { socialPostComments, socialPosts, socialProfiles } from "@/db/schema/legacy";
 import { causeChainIncludes, DomainError } from "@/application/safe-error";
 import { MAX_COMMENT_BODY_LENGTH } from "@/application/input-limits";
 import { clampLimit, decodeCreatedAtIdCursor, paginateByCreatedAtId, type ListPage } from "@/application/social/pagination";

@@ -1,7 +1,7 @@
 import { config } from "dotenv";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
-import { settings, subjects } from "../schema";
+import { settings, subjects } from "../schema/legacy";
 
 /**
  * S0 asgari seed: `subjects` (Bölüm 3.1, 6 ders — seed sonrası sabit, RT2-20)

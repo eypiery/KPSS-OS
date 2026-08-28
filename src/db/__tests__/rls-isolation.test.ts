@@ -3,7 +3,7 @@ import { and, eq } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/db/client";
 import { withRlsDb } from "@/db/rls-client";
-import { srItems, subjects, topics, userTopicProgress } from "@/db/schema";
+import { srItems, subjects, topics, userTopicProgress } from "@/db/schema/legacy";
 import { setTopicCompletedCore } from "@/application/topics";
 import { submitReviewCore } from "@/application/sr";
 import { createTestAuthUser, deleteTestAuthUser, pickTopicFixtures, skipMessage, tryConnect, type TopicFixture } from "./test-db";

@@ -1,7 +1,7 @@
 import { and, eq, sql } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "@/db/client";
-import { dailyMetrics, settings, srItems, userTopicProgress } from "@/db/schema";
+import { dailyMetrics, settings, srItems, userTopicProgress } from "@/db/schema/legacy";
 import {
   closeYesterdayIfNeeded,
   getPendingWorkItems,

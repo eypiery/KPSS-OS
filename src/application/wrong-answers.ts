@@ -1,6 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import type { RlsTx } from "@/db/rls-client";
-import { srItems, wrongAnswers } from "@/db/schema";
+import { srItems, wrongAnswers } from "@/db/schema/legacy";
 import type { CreateWrongAnswerInput, UpdateWrongAnswerInput } from "./wrong-answers.schema";
 
 export type { CreateWrongAnswerInput, UpdateWrongAnswerInput };

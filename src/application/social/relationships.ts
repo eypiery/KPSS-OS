@@ -1,6 +1,6 @@
 import { and, desc, eq, lt, or } from "drizzle-orm";
 import type { RlsTx } from "@/db/rls-client";
-import { socialBlocks, socialFollows, socialProfiles } from "@/db/schema";
+import { socialBlocks, socialFollows, socialProfiles } from "@/db/schema/legacy";
 import { causeChainIncludes, DomainError } from "@/application/safe-error";
 
 const DEFAULT_PAGE_SIZE = 20;

@@ -1,6 +1,6 @@
 import { and, inArray, isNotNull, ne, sql } from "drizzle-orm";
 import type { RlsTx } from "@/db/rls-client";
-import { socialMentions, socialProfiles } from "@/db/schema";
+import { socialMentions, socialProfiles } from "@/db/schema/legacy";
 import { cleanMentionUsernames, extractSocialMentions } from "@/domain/social/mentions";
 
 /**

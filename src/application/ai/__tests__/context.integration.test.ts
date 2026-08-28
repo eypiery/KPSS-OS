@@ -11,7 +11,7 @@ import {
   studySessions,
   tasks,
   wrongAnswers,
-} from "@/db/schema";
+} from "@/db/schema/legacy";
 import {
   createTestAuthUser,
   deleteTestAuthUser,

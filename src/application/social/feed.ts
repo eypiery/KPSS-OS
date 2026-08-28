@@ -1,6 +1,6 @@
 import { and, desc, eq, exists, lt, ne, or } from "drizzle-orm";
 import type { RlsTx } from "@/db/rls-client";
-import { socialFollows, socialPosts, socialProfiles } from "@/db/schema";
+import { socialFollows, socialPosts, socialProfiles } from "@/db/schema/legacy";
 import { clampLimit, decodeCreatedAtIdCursor, paginateByCreatedAtId, type ListPage } from "@/application/social/pagination";
 import { buildPostSelectColumns, toSocialPost, type SocialPost } from "@/application/social/posts";
 

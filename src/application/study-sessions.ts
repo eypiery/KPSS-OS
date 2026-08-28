@@ -1,8 +1,9 @@
-import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
+import { and, eq, sql } from "drizzle-orm";
 import { CANONICAL_SUBJECT_KEYS, hasTopic } from "@kpss/curriculum";
 import type { RlsTx } from "@/db/rls-client";
-import { studySessions, subjects, tasks, topics } from "@/db/schema";
+import { subjects, topics } from "@/db/schema";
+import { studySessions, tasks } from "@/db/schema/legacy";
 import { resnapshotDay } from "./daily-metrics";
 import { legacyResnapshotInputProvider } from "./legacy-resnapshot-inputs";
 

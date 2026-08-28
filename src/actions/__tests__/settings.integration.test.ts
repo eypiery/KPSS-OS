@@ -6,7 +6,7 @@ import { InMemorySettingsRepository } from "../../../services/settings-api/src/a
 import { TestTokenVerifier } from "@kpss/service-core";
 import { tryConnect } from "@/db/__tests__/test-db";
 import { db } from "@/db/client";
-import { settings } from "@/db/schema";
+import { settings } from "@/db/schema/legacy";
 import { eq } from "drizzle-orm";
 
 describe("SETTINGS-CUTOVER-A: settings integration and client contract", () => {

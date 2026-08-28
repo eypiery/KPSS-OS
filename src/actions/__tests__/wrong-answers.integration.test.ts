@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/db/client";
 import { withRlsDb } from "@/db/rls-client";
-import { srItems, wrongAnswers } from "@/db/schema";
+import { srItems, wrongAnswers } from "@/db/schema/legacy";
 import {
   createWrongAnswerCore,
   deleteWrongAnswerCore,
