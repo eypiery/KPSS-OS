@@ -23,24 +23,16 @@ describe("Core Runtime Boundary Checker Script (scripts/check-core-runtime-bound
     expect(result.totalFilesScanned).toBeGreaterThan(50);
   });
 
-  it("should correctly classify sealed domains (Planner, Settings, Insights, Social, Exams)", () => {
+  it("should correctly classify sealed domains (Planner, Settings, Insights, Social, Exams, Progress, AI)", () => {
     expect(domainDefinitions.planner.status).toBe("SEALED");
     expect(domainDefinitions.settings.status).toBe("SEALED");
     expect(domainDefinitions.insights.status).toBe("SEALED");
     expect(domainDefinitions.social.status).toBe("SEALED");
     expect(domainDefinitions.exams.status).toBe("SEALED");
-  });
-
-  it("should honestly identify PARTIAL_RESIDUAL_GAP for Progress", () => {
-    expect(domainDefinitions.progress.status).toBe("PARTIAL_RESIDUAL_GAP");
-    expect(domainDefinitions.progress.knownActiveCoreFiles).toEqual([
-      "src/application/workbook.ts",
-      "src/application/wrong-answer-photo.ts",
-    ]);
-  });
-
-  it("should honestly identify AI persistence as ACTIVE_CORE_RESIDENT", () => {
-    expect(domainDefinitions.ai.status).toBe("ACTIVE_CORE_RESIDENT");
+    expect(domainDefinitions.progress.status).toBe("SEALED");
+    expect(domainDefinitions.progress.knownActiveCoreFiles).toEqual([]);
+    expect(domainDefinitions.ai.status).toBe("SEALED");
+    expect(domainDefinitions.ai.knownActiveCoreFiles).toEqual([]);
   });
 
   it("should keep daily_metrics clearly flagged as removable in residualCoreTables", () => {
@@ -49,9 +41,8 @@ describe("Core Runtime Boundary Checker Script (scripts/check-core-runtime-bound
     expect(residualCoreTables["daily_metrics"].classification).toBe("LEGACY_PHYSICAL_COMPATIBILITY");
   });
 
-  it("should categorize workbook_cards and ai_coach_* as FUTURE_EXTRACTION_CANDIDATE in residualCoreTables", () => {
+  it("should categorize workbook_cards as FUTURE_EXTRACTION_CANDIDATE in residualCoreTables", () => {
     expect(residualCoreTables["workbook_cards"].classification).toBe("FUTURE_EXTRACTION_CANDIDATE");
-    expect(residualCoreTables["ai_coach_threads"].classification).toBe("FUTURE_EXTRACTION_CANDIDATE");
   });
 
   it("should detect a synthetic boundary violation if a file in a sealed domain imports a closed table", () => {

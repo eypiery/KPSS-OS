@@ -478,6 +478,156 @@ export class AiServiceClient {
     }
   }
 
+  public async systemCreateThread(
+    userId: string,
+    title?: string,
+    requestId?: string
+  ): Promise<AiCoachThreadDto | null> {
+    try {
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+      };
+      if (this.serviceSecret) headers["x-service-auth"] = this.serviceSecret;
+      if (requestId) headers[HEADER_REQUEST_ID] = requestId;
+
+      const res = await fetch(`${this.baseUrl}/v1/internal/ai/threads`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ userId, title }),
+      });
+
+      if (!res.ok) return null;
+      return (await res.json()) as AiCoachThreadDto;
+    } catch {
+      return null;
+    }
+  }
+
+  public async systemListThreads(
+    userId: string,
+    options?: { limit?: number; cursor?: string },
+    requestId?: string
+  ): Promise<AiCoachThreadDto[] | null> {
+    try {
+      const headers: Record<string, string> = {};
+      if (this.serviceSecret) headers["x-service-auth"] = this.serviceSecret;
+      if (requestId) headers[HEADER_REQUEST_ID] = requestId;
+
+      const params = new URLSearchParams({ userId });
+      if (options?.limit) params.set("limit", String(options.limit));
+      if (options?.cursor) params.set("cursor", options.cursor);
+
+      const res = await fetch(`${this.baseUrl}/v1/internal/ai/threads?${params.toString()}`, {
+        method: "GET",
+        headers,
+      });
+
+      if (!res.ok) return null;
+      const data = (await res.json()) as { threads: AiCoachThreadDto[] };
+      return data.threads;
+    } catch {
+      return null;
+    }
+  }
+
+  public async systemGetThread(
+    userId: string,
+    threadId: string,
+    requestId?: string
+  ): Promise<AiCoachThreadDto | null> {
+    try {
+      const headers: Record<string, string> = {};
+      if (this.serviceSecret) headers["x-service-auth"] = this.serviceSecret;
+      if (requestId) headers[HEADER_REQUEST_ID] = requestId;
+
+      const params = new URLSearchParams({ userId });
+      const res = await fetch(`${this.baseUrl}/v1/internal/ai/threads/${threadId}?${params.toString()}`, {
+        method: "GET",
+        headers,
+      });
+
+      if (!res.ok) return null;
+      return (await res.json()) as AiCoachThreadDto;
+    } catch {
+      return null;
+    }
+  }
+
+  public async systemDeleteThread(
+    userId: string,
+    threadId: string,
+    requestId?: string
+  ): Promise<boolean> {
+    try {
+      const headers: Record<string, string> = {};
+      if (this.serviceSecret) headers["x-service-auth"] = this.serviceSecret;
+      if (requestId) headers[HEADER_REQUEST_ID] = requestId;
+
+      const params = new URLSearchParams({ userId });
+      const res = await fetch(`${this.baseUrl}/v1/internal/ai/threads/${threadId}?${params.toString()}`, {
+        method: "DELETE",
+        headers,
+      });
+
+      return res.ok;
+    } catch {
+      return false;
+    }
+  }
+
+  public async systemGetThreadMessages(
+    userId: string,
+    threadId: string,
+    options?: { limit?: number; cursor?: string },
+    requestId?: string
+  ): Promise<AiThreadMessagesResponse | null> {
+    try {
+      const headers: Record<string, string> = {};
+      if (this.serviceSecret) headers["x-service-auth"] = this.serviceSecret;
+      if (requestId) headers[HEADER_REQUEST_ID] = requestId;
+
+      const params = new URLSearchParams({ userId });
+      if (options?.limit) params.set("limit", String(options.limit));
+      if (options?.cursor) params.set("cursor", options.cursor);
+
+      const res = await fetch(`${this.baseUrl}/v1/internal/ai/threads/${threadId}/messages?${params.toString()}`, {
+        method: "GET",
+        headers,
+      });
+
+      if (!res.ok) return null;
+      return (await res.json()) as AiThreadMessagesResponse;
+    } catch {
+      return null;
+    }
+  }
+
+  public async systemAppendThreadMessage(
+    userId: string,
+    threadId: string,
+    payload: AppendAiMessageRequest,
+    requestId?: string
+  ): Promise<AiCoachMessageDto | null> {
+    try {
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+      };
+      if (this.serviceSecret) headers["x-service-auth"] = this.serviceSecret;
+      if (requestId) headers[HEADER_REQUEST_ID] = requestId;
+
+      const res = await fetch(`${this.baseUrl}/v1/internal/ai/threads/${threadId}/messages`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ ...payload, userId }),
+      });
+
+      if (!res.ok) return null;
+      return (await res.json()) as AiCoachMessageDto;
+    } catch {
+      return null;
+    }
+  }
+
   /**
    * Safe execution wrapper: if AI API is unreachable, falls back to fallback value
    * without cascading error into Core study workflows.
