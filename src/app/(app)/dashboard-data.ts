@@ -6,6 +6,7 @@ import { withRlsDb } from "@/db/rls-client";
 import { plannerServiceClient } from "@/lib/api-edge/planner-client";
 import { progressServiceClient } from "@/lib/api-edge/progress-client";
 import { analyticsServiceClient } from "@/lib/api-edge/analytics-client";
+import { getTodayComputedMetrics } from "@/lib/derived-daily-metrics";
 import { trtToday } from "@/lib/trt-date";
 import { getReviewQueueCount } from "./tekrarlar/data";
 
@@ -173,41 +174,21 @@ export const getDashboardCore = cache(async (): Promise<DashboardCore> => {
     const weekFrom = shiftIsoDate(today, -7);
     const weekTo = shiftIsoDate(today, -1);
 
-    const [plannerToday, plannerWeek, dueReviewsRes, [weekTotals], [latestMetric], catalogTopics] = await Promise.all([
+    // DAILY-METRICS-NONCRON-CUTOVER-A — week totals derive from the Planner
+    // API (tasksTotal/tasksCompleted/tasksCarried/questionsTarget, already an
+    // aggregated range summary) + the Progress API's per-date activity feed
+    // (questionsActual). `reviewsDone`/`reviewsDue` mirror the ONE canonical
+    // `daily_metrics` formula (`application/daily-metrics.ts`), which always
+    // derives both as 0 for every resnapshotted day — zero Core reads, zero
+    // behavior drift from the currently-authoritative formula.
+    const [plannerToday, plannerWeek, dueReviewsRes, weekActivity, todayMetric, catalogTopics] = await Promise.all([
       token ? plannerServiceClient.getToday(token) : Promise.resolve(null),
       token
         ? plannerServiceClient.getRangeSummary(token, weekFrom, weekTo)
         : Promise.resolve(null),
       token ? progressServiceClient.getDueReviews(token) : Promise.resolve(null),
-      withRlsDb(userId, (tx) =>
-        tx.execute<{
-          tasksCompleted: number;
-          tasksTotal: number;
-          tasksCarried: number;
-          questionsActual: number;
-          reviewsDone: number;
-          reviewsDue: number;
-        }>(sql`
-          select
-            coalesce(sum(tasks_completed), 0)::int as "tasksCompleted",
-            coalesce(sum(tasks_total), 0)::int as "tasksTotal",
-            coalesce(sum(tasks_carried), 0)::int as "tasksCarried",
-            coalesce(sum(total_questions), 0)::int as "questionsActual",
-            coalesce(sum(reviews_done), 0)::int as "reviewsDone",
-            coalesce(sum(reviews_due), 0)::int as "reviewsDue"
-          from daily_metrics
-          where user_id = ${userId} and date >= app_today() - 7 and date < app_today()
-        `),
-      ),
-      withRlsDb(userId, (tx) =>
-        tx.execute<{ disciplineScore: number | null; streak: number }>(sql`
-          select discipline_score as "disciplineScore", streak as "streak"
-          from daily_metrics
-          where user_id = ${userId}
-          order by date desc
-          limit 1
-        `),
-      ),
+      token ? progressServiceClient.getDailyActivity(token, weekTo) : Promise.resolve([]),
+      token ? getTodayComputedMetrics(userId, token) : Promise.resolve(null),
       withRlsDb(userId, (tx) =>
         tx.execute<{ topicId: string; topicName: string; subjectName: string }>(sql`
           select t.id as "topicId", t.name as "topicName", s.name as "subjectName"
@@ -237,26 +218,28 @@ export const getDashboardCore = cache(async (): Promise<DashboardCore> => {
       status: t.status,
     }));
     const questionsTarget = plannerWeek?.questionsTarget ?? 0;
+    const questionsActual = weekActivity
+      .filter((a) => a.date >= weekFrom && a.date <= weekTo)
+      .reduce((sum, a) => sum + a.totalQuestions, 0);
 
-
-    const hasWeekData = weekTotals.tasksTotal > 0 || questionsTarget > 0 || weekTotals.reviewsDue > 0;
+    const hasWeekData = (plannerWeek?.tasksTotal ?? 0) > 0 || questionsTarget > 0;
 
     return {
       todayTasks,
       atRiskTopics,
       weekSummary: hasWeekData
         ? {
-            tasksCompleted: weekTotals.tasksCompleted,
-            tasksTotal: weekTotals.tasksTotal,
-            tasksCarried: weekTotals.tasksCarried,
-            questionsActual: weekTotals.questionsActual,
+            tasksCompleted: plannerWeek?.tasksCompleted ?? 0,
+            tasksTotal: plannerWeek?.tasksTotal ?? 0,
+            tasksCarried: plannerWeek?.tasksCarried ?? 0,
+            questionsActual,
             questionsTarget,
-            reviewsDone: weekTotals.reviewsDone,
-            reviewsDue: weekTotals.reviewsDue,
+            reviewsDone: 0,
+            reviewsDue: 0,
           }
         : null,
-      disciplineScore: latestMetric?.disciplineScore ?? null,
-      streak: latestMetric?.streak ?? null,
+      disciplineScore: todayMetric?.disciplineScore ?? null,
+      streak: todayMetric?.streak ?? null,
     };
   } catch {
     return EMPTY_CORE;

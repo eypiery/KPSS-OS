@@ -15,7 +15,6 @@ import type {
 } from "@kpss/contracts";
 import type { RlsTx } from "@/db/rls-client";
 import {
-  dailyMetrics,
   examSubjectResults,
   examTopicResults,
   exams,
@@ -26,8 +25,6 @@ import { plannerServiceClient } from "@/lib/api-edge/planner-client";
 import { settingsServiceClient } from "@/lib/api-edge/settings-client";
 import { progressServiceClient } from "@/lib/api-edge/progress-client";
 import { analyticsServiceClient } from "@/lib/api-edge/analytics-client";
-import { userResnapshotInputProvider } from "@/lib/resnapshot-inputs";
-import { resnapshotDay, type ResnapshotDayHooks } from "./daily-metrics";
 
 
 /**
@@ -91,12 +88,6 @@ export const MAX_IMPORT_EXAM_TOPIC_RESULTS = 20_000;
 export const MAX_IMPORT_INSIGHTS = 20_000;
 /** Gün başına tam 1 snapshot. */
 export const MAX_IMPORT_DAILY_METRICS = IMPORT_HORIZON_DAYS;
-/**
- * `resnapshotDay` importta SIRAYLA (advisory lock + streak zinciri) çalışan
- * TEK O(n) döngüsüdür — bu yüzden dizi uzunluğundan BAĞIMSIZ olarak ayrıca
- * DISTINCT tarih sayısı üzerinden sınırlanır.
- */
-export const MAX_IMPORT_RESNAPSHOT_DATES = IMPORT_HORIZON_DAYS;
 /**
  * Toplam satır tavanı — her tablo kendi sınırının altında kalsa bile
  * toplam işin sınırlı olmasını garanti eden tek, kaba guard.
@@ -201,7 +192,6 @@ async function isAccountEmpty(tx: RlsTx, userId: string): Promise<boolean> {
       .from(examTopicResults)
       .where(eq(examTopicResults.userId, userId))
       .limit(1),
-    tx.select({ id: dailyMetrics.id }).from(dailyMetrics).where(eq(dailyMetrics.userId, userId)).limit(1),
   ]);
   return checks.every((rows) => rows.length === 0);
 }
@@ -382,8 +372,6 @@ export async function importDataJsonCore(
   data: LegacyExportedData,
   /** User JWT — the ONLY Planner transport for the restore. */
   authToken: string,
-  /** Yalnızca testler için — diğer `resnapshotDay` çağıranlarıyla AYNI enjeksiyon deseni. Production'da hiç geçilmez. */
-  resnapshotHooks?: ResnapshotDayHooks,
 ): Promise<void> {
   // C-04 (BOUND-01) — toplam iş tavanı. Her dizi kendi `.max()`ının altında
   // olsa bile toplamın sınırlı kalmasını garanti eder. Şema doğrulaması
@@ -408,18 +396,6 @@ export async function importDataJsonCore(
   if (totalRows > MAX_IMPORT_TOTAL_ROWS) {
     throw new Error(
       `İçe aktarım çok büyük: toplam ${totalRows} satır, üst sınır ${MAX_IMPORT_TOTAL_ROWS}. Senkron içe aktarım bu boyutu desteklemiyor.`,
-    );
-  }
-
-  // `resnapshotDay` importta SIRAYLA çalışan tek O(n) döngüsüdür (aşağıya
-  // bkz.) — dizi uzunluğundan bağımsız olarak DISTINCT tarih sayısıyla
-  // sınırlanır.
-  const affectedDates = [
-    ...new Set((data.studySessions as Record<string, unknown>[]).map((s) => s.date as string)),
-  ].sort();
-  if (affectedDates.length > MAX_IMPORT_RESNAPSHOT_DATES) {
-    throw new Error(
-      `İçe aktarım çok büyük: ${affectedDates.length} farklı çalışma günü, üst sınır ${MAX_IMPORT_RESNAPSHOT_DATES}.`,
     );
   }
 
@@ -502,20 +478,13 @@ export async function importDataJsonCore(
     );
     if (!res.success) throw new Error("Insights import failed.");
   }
-  if (data.dailyMetrics.length > 0)
-    await tx
-      .insert(dailyMetrics)
-      .values(withOwner(data.dailyMetrics) as unknown as (typeof dailyMetrics.$inferInsert)[]);
 
-
-
-  // PROGRESS-RESIDUAL-CUTOVER-A — resnapshot inputs:
-  //   Planner raw state -> Planner API
-  //   Progress raw state -> Progress API
-  // ZERO Core Progress reads.
-  const resnapshotInputs = userResnapshotInputProvider(authToken);
-  for (const date of affectedDates) {
-    await resnapshotDay(tx, userId, date, resnapshotInputs, resnapshotHooks);
-  }
+  // DAILY-METRICS-NONCRON-CUTOVER-A — the legacy `dailyMetrics` backup field is
+  // accepted for backward compatibility with older exports but is never
+  // persisted to Core: canonical state comes from the domain imports above
+  // (Planner/Progress/Settings/Insights); any consumer needing a derived
+  // `daily_metrics`-shaped snapshot reads it live via `getTodayComputedMetrics`
+  // (`lib/derived-daily-metrics.ts`) or re-exports it (`data-export.ts`).
+  // `data.dailyMetrics` is intentionally unused here.
 }
 
