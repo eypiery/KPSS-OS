@@ -6,6 +6,7 @@ import { withRlsDb } from "@/db/rls-client";
 import { plannerServiceClient } from "@/lib/api-edge/planner-client";
 import { progressServiceClient } from "@/lib/api-edge/progress-client";
 import { analyticsServiceClient } from "@/lib/api-edge/analytics-client";
+import { examsServiceClient } from "@/lib/api-edge/exams-client";
 import { getTodayComputedMetrics } from "@/lib/derived-daily-metrics";
 import { trtToday } from "@/lib/trt-date";
 import { getReviewQueueCount } from "./tekrarlar/data";
@@ -131,23 +132,14 @@ export const getProgramStartInfo = cache(async (): Promise<ProgramStartInfo> => 
  * ve kart "henüz karşılaştırma yok" der (boş durum, Bölüm 26.2).
  */
 export const getExamTrend = cache(async (): Promise<ExamTrend | null> => {
-  const userId = await getOwnerUserId();
-  if (!userId) return null;
+  const token = await getOwnerToken();
+  if (!token) return null;
 
   try {
-    const rows = await withRlsDb(userId, (tx) =>
-      tx.execute<{ totalNet: number }>(sql`
-        select sum(esr.net)::float as "totalNet"
-        from exams e
-        join exam_subject_results esr on esr.exam_id = e.id
-        where e.user_id = ${userId}
-        group by e.id, e.date
-        order by e.date desc, e.created_at desc
-        limit 2
-      `),
-    );
-    if (rows.length === 0) return null;
-    return { latestNet: rows[0].totalNet, previousNet: rows[1]?.totalNet ?? null };
+    const res = await examsServiceClient.listExams(token, { limit: 2 });
+    const items = res?.items ?? [];
+    if (items.length === 0) return null;
+    return { latestNet: items[0].totalNet, previousNet: items[1]?.totalNet ?? null };
   } catch {
     return null;
   }

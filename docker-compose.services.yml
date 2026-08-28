@@ -232,6 +232,7 @@ services:
       - EXAMS_API_PORT=3007
       - EXAMS_API_ENV=development
       - EXAMS_DATABASE_URL=postgresql://kpss_exams_user:kpss_exams_password@exams-db:5432/kpss_exams_db
+      - EXAMS_SERVICE_SECRET=${EXAMS_SERVICE_SECRET:-}
     depends_on:
       exams-db:
         condition: service_healthy

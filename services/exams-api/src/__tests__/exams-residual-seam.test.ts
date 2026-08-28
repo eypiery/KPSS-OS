@@ -74,7 +74,7 @@ afterEach(async () => {
 });
 
 describe("EXAMS-RESIDUAL-SERVICE-SEAM-A", () => {
-  it("export returns only the caller's slice, ids preserved", async () => {
+  it("export returns only the caller's slice, ids preserved, with bidirectional cross-user isolation", async () => {
     const a = await repo.createExam(USER_A, {
       date: "2026-08-20",
       name: "A denemesi",
@@ -83,24 +83,48 @@ describe("EXAMS-RESIDUAL-SERVICE-SEAM-A", () => {
       subjectResults: [{ subjectId: SUBJECT_TR, correct: 20, wrong: 4, blank: 6 }],
       topicResults: [{ topicId: TOPIC_1, correctCount: 10, wrongCount: 2, blankCount: 1 }],
     });
-    await repo.createExam(USER_B, {
+    const b = await repo.createExam(USER_B, {
       date: "2026-08-21",
       name: "B denemesi",
       type: "genel_deneme",
       totalQuestions: 120,
       subjectResults: [{ subjectId: SUBJECT_TR, correct: 10, wrong: 0, blank: 20 }],
+      topicResults: [{ topicId: TOPIC_1, correctCount: 5, wrongCount: 1, blankCount: 0 }],
     });
 
-    const backup = await client.exportBackup(TOKEN_A);
-    expect(backup.userId).toBe(USER_A);
-    expect(backup.exams).toHaveLength(1);
-    expect(backup.exams[0].id).toBe(a.id);
-    expect(backup.exams.every((e) => e.userId === USER_A)).toBe(true);
-    expect(backup.examSubjectResults).toHaveLength(1);
-    expect(backup.examSubjectResults[0].examId).toBe(a.id);
-    expect(backup.examSubjectResults[0].net).toBe(19); // 20 - 4/4
-    expect(backup.examTopicResults).toHaveLength(1);
-    expect(backup.examTopicResults[0].topicId).toBe(TOPIC_1);
+    const backupA = await client.exportBackup(TOKEN_A);
+    expect(backupA.userId).toBe(USER_A);
+    expect(backupA.exams).toHaveLength(1);
+    expect(backupA.exams[0].id).toBe(a.id);
+    expect(backupA.exams.every((e) => e.userId === USER_A)).toBe(true);
+    expect(backupA.examSubjectResults).toHaveLength(1);
+    expect(backupA.examSubjectResults[0].examId).toBe(a.id);
+    expect(backupA.examSubjectResults[0].net).toBe(19); // 20 - 4/4
+    expect(backupA.examTopicResults).toHaveLength(1);
+    expect(backupA.examTopicResults[0].examId).toBe(a.id);
+    expect(backupA.examTopicResults[0].topicId).toBe(TOPIC_1);
+    expect(backupA.examTopicResults[0].correctCount).toBe(10);
+    // User A export has ZERO User B data
+    expect(backupA.exams.some((e) => e.userId === USER_B || e.id === b.id)).toBe(false);
+    expect(backupA.examSubjectResults.some((s) => s.userId === USER_B || s.examId === b.id)).toBe(false);
+    expect(backupA.examTopicResults.some((t) => t.userId === USER_B || t.examId === b.id)).toBe(false);
+
+    const backupB = await client.exportBackup(TOKEN_B);
+    expect(backupB.userId).toBe(USER_B);
+    expect(backupB.exams).toHaveLength(1);
+    expect(backupB.exams[0].id).toBe(b.id);
+    expect(backupB.exams.every((e) => e.userId === USER_B)).toBe(true);
+    expect(backupB.examSubjectResults).toHaveLength(1);
+    expect(backupB.examSubjectResults[0].examId).toBe(b.id);
+    expect(backupB.examSubjectResults[0].net).toBe(10);
+    expect(backupB.examTopicResults).toHaveLength(1);
+    expect(backupB.examTopicResults[0].examId).toBe(b.id);
+    expect(backupB.examTopicResults[0].topicId).toBe(TOPIC_1);
+    expect(backupB.examTopicResults[0].correctCount).toBe(5);
+    // User B export has ZERO User A data
+    expect(backupB.exams.some((e) => e.userId === USER_A || e.id === a.id)).toBe(false);
+    expect(backupB.examSubjectResults.some((s) => s.userId === USER_A || s.examId === a.id)).toBe(false);
+    expect(backupB.examTopicResults.some((t) => t.userId === USER_A || t.examId === a.id)).toBe(false);
   });
 
   it("import round-trips the full slice, re-owned to the caller, backup userId ignored", async () => {

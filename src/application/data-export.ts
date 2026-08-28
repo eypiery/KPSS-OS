@@ -1,5 +1,7 @@
-import { eq, sql } from "drizzle-orm";
 import type {
+  ExamBackupDto,
+  ExamSubjectResultBackupDto,
+  ExamTopicResultBackupDto,
   InsightDto,
   PlannerProgramDayDto,
   PlannerTaskDto,
@@ -16,6 +18,7 @@ import { plannerServiceClient } from "@/lib/api-edge/planner-client";
 import { settingsServiceClient } from "@/lib/api-edge/settings-client";
 import { progressServiceClient } from "@/lib/api-edge/progress-client";
 import { analyticsServiceClient } from "@/lib/api-edge/analytics-client";
+import { examsServiceClient } from "@/lib/api-edge/exams-client";
 import { MAX_IMPORT_TOTAL_ROWS } from "./data-import";
 import type { ComputedDailyMetrics } from "./daily-metrics";
 import {
@@ -23,11 +26,6 @@ import {
   deriveDailyMetrics,
   type PerSubjectMetric,
 } from "@/domain/report";
-import {
-  examSubjectResults,
-  examTopicResults,
-  exams,
-} from "@/db/schema";
 
 /**
  * Bölüm 6.13/21.2 (RT2-01) — "veri yedekleme: tek tık JSON dışa/içe
@@ -169,9 +167,9 @@ export type ExportedData = {
   programDays: ExportedProgramDay[];
   tasks: PlannerTaskDto[];
   studySessions: StudySessionDto[];
-  exams: (typeof exams.$inferSelect)[];
-  examSubjectResults: (typeof examSubjectResults.$inferSelect)[];
-  examTopicResults: (typeof examTopicResults.$inferSelect)[];
+  exams: ExamBackupDto[];
+  examSubjectResults: ExamSubjectResultBackupDto[];
+  examTopicResults: ExamTopicResultBackupDto[];
   wrongAnswers: WrongAnswerDto[];
   srItems: SrItemDto[];
   srReviews: SrReviewBackupDto[];
@@ -184,15 +182,17 @@ export const MAX_EXPORT_TOTAL_ROWS = MAX_IMPORT_TOTAL_ROWS;
 export async function exportDataJsonCore(
   tx: RlsTx,
   userId: string,
-  /** User JWT — transport for Planner, Settings, and Progress services. */
+  /** User JWT — transport for Planner, Settings, Progress, Analytics, and Exams services. */
   authToken: string,
 ): Promise<ExportedData> {
-  const [plannerExport, settingsBackup, progressBackup, insightsBackup] = await Promise.all([
-    plannerServiceClient.exportProgram(authToken),
-    settingsServiceClient.exportSettings(authToken),
-    progressServiceClient.exportProgress(authToken),
-    analyticsServiceClient.exportInsightsBackup(authToken),
-  ]);
+  const [plannerExport, settingsBackup, progressBackup, insightsBackup, examsBackup] =
+    await Promise.all([
+      plannerServiceClient.exportProgram(authToken),
+      settingsServiceClient.exportSettings(authToken),
+      progressServiceClient.exportProgress(authToken),
+      analyticsServiceClient.exportInsightsBackup(authToken),
+      examsServiceClient.exportBackup(authToken),
+    ]);
 
   const plannerDays: ExportedProgramDay[] = plannerExport.days.map((d) => ({
     id: d.id,
@@ -208,17 +208,7 @@ export async function exportDataJsonCore(
   }));
   const plannerTasks: PlannerTaskDto[] = plannerExport.days.flatMap((d) => d.tasks);
 
-  // C-14 preflight — Core tables counted on Core DB; microservices counted in
-  // memory. `daily_metrics` is derived (one row per Planner day), so it is no
-  // longer part of the Core SQL count below.
-  const [counts] = await tx.execute<{ total: number }>(sql`
-    select (
-      (select count(*) from exams where user_id = ${userId}) +
-      (select count(*) from exam_subject_results where user_id = ${userId}) +
-      (select count(*) from exam_topic_results where user_id = ${userId})
-    )::int as total
-  `);
-
+  // C-14 preflight — microservices counted in memory. Zero Core SQL count.
   const progressRowCount =
     progressBackup.userTopicProgress.length +
     progressBackup.studySessions.length +
@@ -226,8 +216,13 @@ export async function exportDataJsonCore(
     progressBackup.srItems.length +
     progressBackup.srReviews.length;
 
+  const examsRowCount =
+    examsBackup.exams.length +
+    examsBackup.examSubjectResults.length +
+    examsBackup.examTopicResults.length;
+
   const total =
-    (counts?.total ?? 0) +
+    examsRowCount +
     (settingsBackup ? 1 : 0) +
     plannerDays.length +
     plannerTasks.length +
@@ -240,12 +235,6 @@ export async function exportDataJsonCore(
       `Dışa aktarım çok büyük: ${total} satır, üst sınır ${MAX_EXPORT_TOTAL_ROWS}. Senkron dışa aktarım bu boyutu desteklemiyor.`,
     );
   }
-
-  const [examsRows, examSubjectResultsRows, examTopicResultsRows] = await Promise.all([
-    tx.select().from(exams).where(eq(exams.userId, userId)),
-    tx.select().from(examSubjectResults).where(eq(examSubjectResults.userId, userId)),
-    tx.select().from(examTopicResults).where(eq(examTopicResults.userId, userId)),
-  ]);
 
   // DAILY-METRICS-NONCRON-CUTOVER-A — derive the legacy `dailyMetrics` slice
   // purely in-memory from the already-fetched plannerExport + progressBackup
@@ -265,9 +254,9 @@ export async function exportDataJsonCore(
     programDays: plannerDays,
     tasks: plannerTasks,
     studySessions: progressBackup.studySessions,
-    exams: examsRows,
-    examSubjectResults: examSubjectResultsRows,
-    examTopicResults: examTopicResultsRows,
+    exams: examsBackup.exams,
+    examSubjectResults: examsBackup.examSubjectResults,
+    examTopicResults: examsBackup.examTopicResults,
     wrongAnswers: progressBackup.wrongAnswers,
     srItems: progressBackup.srItems,
     srReviews: progressBackup.srReviews,
