@@ -251,29 +251,28 @@ describe("Architecture Boundaries & Anti-Corruption Layer Guards", () => {
   });
 
   // ==========================================================================
-  // SECTION 3: PROGRESS DOMAIN AUDIT (PROGRESS RESIDUAL GAP IN WORKBOOK)
+  // SECTION 3b: PROGRESS RESIDUAL AUDIT (PROGRESS-WORKBOOK-PHOTO-RESIDUAL-A)
   //
-  // Progress domain is largely cut over (actions, data-export/import), but
-  // workbook.ts and wrong-answer-photo.ts have residual Core access.
+  // Progress domain is fully cut over (actions, data-export/import, workbook, photo).
   // ==========================================================================
 
-  describe("Progress domain boundary audit (STATUS: PARTIAL_RESIDUAL_GAP)", () => {
+  describe("Progress domain boundary audit (STATUS: SEALED)", () => {
     const progressDomain = domainDefinitions.progress;
     const knownProgressCoreFiles = progressDomain.knownActiveCoreFiles ?? [];
 
-    it("PROGRESS-RESIDUAL-CUTOVER-GAP-A: Exactly 2 active runtime files contain residual Core Progress access (workbook maintenance)", () => {
-      expect(knownProgressCoreFiles).toEqual([
-        "src/application/workbook.ts",
-        "src/application/wrong-answer-photo.ts",
-      ]);
+    it("PROGRESS-WORKBOOK-PHOTO-RESIDUAL-A: Progress domain is SEALED with zero known active residual files", () => {
+      expect(progressDomain.status).toBe("SEALED");
+      expect(knownProgressCoreFiles).toEqual([]);
     });
 
-    it("PROGRESS-RESIDUAL-CUTOVER-A: server actions and data backup are fully cut over — ZERO Core progress queries", () => {
+    it("PROGRESS-RESIDUAL-CUTOVER-A: server actions, workbook, and data backup are fully cut over — ZERO Core progress queries", () => {
       const actionFiles = [
         path.join(rootDir, "src/actions/topics.ts"),
         path.join(rootDir, "src/actions/wrong-answers.ts"),
         path.join(rootDir, "src/actions/sr.ts"),
         path.join(rootDir, "src/actions/study-sessions.ts"),
+        path.join(rootDir, "src/application/workbook.ts"),
+        path.join(rootDir, "src/application/wrong-answer-photo.ts"),
         path.join(rootDir, "src/application/data-export.ts"),
         path.join(rootDir, "src/application/data-import.ts"),
       ];
@@ -488,12 +487,8 @@ describe("Architecture Boundaries & Anti-Corruption Layer Guards", () => {
       }
     });
 
-    it("workbook_cards and ai_coach_* are categorized as FUTURE_EXTRACTION_CANDIDATE", () => {
+    it("workbook_cards is categorized as FUTURE_EXTRACTION_CANDIDATE", () => {
       expect(residualCoreTables["workbook_cards"].classification).toBe("FUTURE_EXTRACTION_CANDIDATE");
-      expect(residualCoreTables["ai_coach_threads"].classification).toBe("FUTURE_EXTRACTION_CANDIDATE");
-      expect(residualCoreTables["ai_coach_messages"].classification).toBe("FUTURE_EXTRACTION_CANDIDATE");
-      expect(residualCoreTables["ai_coach_usage"].classification).toBe("FUTURE_EXTRACTION_CANDIDATE");
-      expect(residualCoreTables["ai_coach_rate_limits"].classification).toBe("FUTURE_EXTRACTION_CANDIDATE");
     });
   });
 
@@ -692,11 +687,37 @@ describe("Architecture Boundaries & Anti-Corruption Layer Guards", () => {
       }
     });
 
-    it("Application consumer cutover has NOT occurred (foundation phase stops before consumer switch)", () => {
-      expect(domainDefinitions.ai.status).toBe("ACTIVE_CORE_RESIDENT");
-      expect(domainDefinitions.ai.knownActiveCoreFiles).toContain("src/application/ai/coach.ts");
-      expect(domainDefinitions.ai.knownActiveCoreFiles).toContain("src/application/ai/rate-limit.ts");
-      expect(domainDefinitions.ai.knownActiveCoreFiles).toContain("src/application/ai/usage.ts");
+    it("AI-PERSISTENCE-COORDINATED-CUTOVER-A: AI persistence and Progress cutovers are complete with ZERO active Core files", () => {
+      expect(domainDefinitions.ai.status).toBe("SEALED");
+      expect(domainDefinitions.ai.knownActiveCoreFiles).toEqual([]);
+      expect(domainDefinitions.progress.status).toBe("SEALED");
+      expect(domainDefinitions.progress.knownActiveCoreFiles).toEqual([]);
+
+      // Verify active application files have ZERO direct Core DB access
+      const appAiFiles = [
+        path.join(rootDir, "src/application/ai/coach.ts"),
+        path.join(rootDir, "src/application/ai/rate-limit.ts"),
+        path.join(rootDir, "src/application/ai/usage.ts"),
+      ];
+
+      const illegalImports = [
+        /from\s+["']@\/db/,
+        /from\s+["']drizzle-orm/,
+        /ai_coach_threads/,
+        /ai_coach_messages/,
+        /ai_coach_usage/,
+        /ai_coach_rate_limits/,
+      ];
+
+      for (const filePath of appAiFiles) {
+        const content = fs.readFileSync(filePath, "utf-8");
+        for (const pattern of illegalImports) {
+          expect(
+            content.match(pattern),
+            `${path.relative(rootDir, filePath)} contains illegal Core DB import/reference matching ${pattern}`
+          ).toBeNull();
+        }
+      }
     });
   });
 });

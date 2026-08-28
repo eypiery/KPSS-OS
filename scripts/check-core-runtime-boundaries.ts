@@ -117,7 +117,7 @@ export const domainDefinitions: Record<string, DomainDefinition> = {
   },
   progress: {
     label: "Progress",
-    status: "PARTIAL_RESIDUAL_GAP",
+    status: "SEALED",
     tables: [
       { drizzle: "studySessions", sql: "study_sessions" },
       { drizzle: "wrongAnswers", sql: "wrong_answers" },
@@ -130,14 +130,11 @@ export const domainDefinitions: Record<string, DomainDefinition> = {
     clientPath: "src/lib/api-edge/progress-client.ts",
     serviceSecretEnvVars: ["PROGRESS_SERVICE_SECRET"],
     servicePort: "3005",
-    knownActiveCoreFiles: [
-      "src/application/workbook.ts",
-      "src/application/wrong-answer-photo.ts",
-    ],
+    knownActiveCoreFiles: [],
   },
   ai: {
     label: "AI persistence",
-    status: "ACTIVE_CORE_RESIDENT",
+    status: "SEALED",
     tables: [
       { drizzle: "aiCoachThreads", sql: "ai_coach_threads" },
       { drizzle: "aiCoachMessages", sql: "ai_coach_messages" },
@@ -147,13 +144,9 @@ export const domainDefinitions: Record<string, DomainDefinition> = {
     serviceDir: "services/ai-api/src",
     serviceDbPrefix: "AI",
     clientPath: "src/lib/api-edge/ai-client.ts",
-    serviceSecretEnvVars: [],
+    serviceSecretEnvVars: ["AI_SERVICE_SECRET"],
     servicePort: "3002",
-    knownActiveCoreFiles: [
-      "src/application/ai/coach.ts",
-      "src/application/ai/rate-limit.ts",
-      "src/application/ai/usage.ts",
-    ],
+    knownActiveCoreFiles: [],
   },
 };
 
@@ -168,10 +161,6 @@ export const residualCoreTables: Record<string, ResidualCoreTable> = {
   knowledge_engine: { classification: "ACTIVE_RESIDUAL", notes: "Knowledge Engine graph and governance entities" },
   daily_metrics: { classification: "LEGACY_PHYSICAL_COMPATIBILITY", removable: true, notes: "Daily aggregated metric snapshots (non-cron runtime cutover complete: zero active reads/writes)" },
   workbook_cards: { classification: "FUTURE_EXTRACTION_CANDIDATE", notes: "Workbook flashcards (future extraction candidate)" },
-  ai_coach_threads: { classification: "FUTURE_EXTRACTION_CANDIDATE", notes: "AI Coach conversation threads (services/ai-api is stateless)" },
-  ai_coach_messages: { classification: "FUTURE_EXTRACTION_CANDIDATE", notes: "AI Coach chat messages" },
-  ai_coach_usage: { classification: "FUTURE_EXTRACTION_CANDIDATE", notes: "AI Coach token usage logs" },
-  ai_coach_rate_limits: { classification: "FUTURE_EXTRACTION_CANDIDATE", notes: "AI Coach rate limit tracking" },
 };
 
 /**

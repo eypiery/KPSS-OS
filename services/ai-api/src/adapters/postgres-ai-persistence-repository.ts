@@ -382,28 +382,48 @@ export class PostgresAiPersistenceRepository implements IAiPersistenceRepository
     const now = options?.now ?? new Date();
 
     // Atomic minute upsert
-    const minuteRows = await this.sql<{ count: number }[]>`
-      INSERT INTO ai_coach_rate_limits (user_id, window_type, window_start, request_count, updated_at)
-      VALUES (${userId}, 'minute', date_trunc('minute', ${now}::timestamptz), 1, ${now})
-      ON CONFLICT (user_id, window_type, window_start)
-      DO UPDATE SET
-        request_count = ai_coach_rate_limits.request_count + 1,
-        updated_at = ${now}
-      RETURNING request_count as "count"
-    `;
+    const minuteRows = options?.now
+      ? await this.sql<{ count: number }[]>`
+          INSERT INTO ai_coach_rate_limits (user_id, window_type, window_start, request_count, updated_at)
+          VALUES (${userId}, 'minute', date_trunc('minute', ${options.now}::timestamptz), 1, ${options.now})
+          ON CONFLICT (user_id, window_type, window_start)
+          DO UPDATE SET
+            request_count = ai_coach_rate_limits.request_count + 1,
+            updated_at = ${options.now}
+          RETURNING request_count as "count"
+        `
+      : await this.sql<{ count: number }[]>`
+          INSERT INTO ai_coach_rate_limits (user_id, window_type, window_start, request_count, updated_at)
+          VALUES (${userId}, 'minute', date_trunc('minute', now()), 1, now())
+          ON CONFLICT (user_id, window_type, window_start)
+          DO UPDATE SET
+            request_count = ai_coach_rate_limits.request_count + 1,
+            updated_at = now()
+          RETURNING request_count as "count"
+        `;
 
     const minuteCount = minuteRows[0]?.count ?? 1;
 
     // Atomic hour upsert
-    const hourRows = await this.sql<{ count: number }[]>`
-      INSERT INTO ai_coach_rate_limits (user_id, window_type, window_start, request_count, updated_at)
-      VALUES (${userId}, 'hour', date_trunc('hour', ${now}::timestamptz), 1, ${now})
-      ON CONFLICT (user_id, window_type, window_start)
-      DO UPDATE SET
-        request_count = ai_coach_rate_limits.request_count + 1,
-        updated_at = ${now}
-      RETURNING request_count as "count"
-    `;
+    const hourRows = options?.now
+      ? await this.sql<{ count: number }[]>`
+          INSERT INTO ai_coach_rate_limits (user_id, window_type, window_start, request_count, updated_at)
+          VALUES (${userId}, 'hour', date_trunc('hour', ${options.now}::timestamptz), 1, ${options.now})
+          ON CONFLICT (user_id, window_type, window_start)
+          DO UPDATE SET
+            request_count = ai_coach_rate_limits.request_count + 1,
+            updated_at = ${options.now}
+          RETURNING request_count as "count"
+        `
+      : await this.sql<{ count: number }[]>`
+          INSERT INTO ai_coach_rate_limits (user_id, window_type, window_start, request_count, updated_at)
+          VALUES (${userId}, 'hour', date_trunc('hour', now()), 1, now())
+          ON CONFLICT (user_id, window_type, window_start)
+          DO UPDATE SET
+            request_count = ai_coach_rate_limits.request_count + 1,
+            updated_at = now()
+          RETURNING request_count as "count"
+        `;
 
     const hourCount = hourRows[0]?.count ?? 1;
 

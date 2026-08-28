@@ -18,7 +18,7 @@ import { StandaloneAiService } from "./domain/ai-service.js";
 import { createProviderBundle, type ProviderBundle } from "./providers/provider-factory.js";
 import { type IAiPersistenceRepository } from "./domain/types.js";
 import { PostgresAiPersistenceRepository } from "./adapters/postgres-ai-persistence-repository.js";
-import { createAiDbClient } from "./db/client.js";
+import { createAiDbClient, checkAiDbHealth } from "./db/client.js";
 
 export interface AiAppOptions {
   config?: Partial<AiApiConfig>;
@@ -123,6 +123,18 @@ export function createAiApp(options?: AiAppOptions | Partial<AiApiConfig>): AiAp
       message: isConfigured ? "AI provider configuration is valid" : "Missing NVIDIA_NIM_API_KEY",
     };
   });
+
+  // Register AI database readiness check when persistence is configured
+  if (sql) {
+    const activeSql = sql;
+    healthManager.registerCheck("database", async () => {
+      const res = await checkAiDbHealth(activeSql);
+      return {
+        ok: res.ok,
+        message: res.ok ? "AI Database connection is healthy" : (res.error ?? "AI Database connection check failed"),
+      };
+    });
+  }
 
   // Attach optional auth middleware: parses Authorization Bearer header if present
   server.use(createAuthMiddleware(verifier, { optional: true }));

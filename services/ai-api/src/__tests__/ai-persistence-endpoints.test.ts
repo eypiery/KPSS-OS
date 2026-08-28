@@ -250,5 +250,72 @@ describe("AI Coach Persistence API Endpoints & Auth", () => {
       expect(result.allowed).toBe(true);
       expect(result.minuteCount).toBe(1);
     });
+
+    it("allows creating, reading, appending messages, and deleting threads via internal routes with service auth", async () => {
+      // 1. Create thread
+      const createRes = await fetch(`${baseUrl}/v1/internal/ai/threads`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-service-auth": testSecret,
+        },
+        body: JSON.stringify({
+          userId: userAId,
+          title: "Sistem Tarafından Oluşturulan Başlık",
+        }),
+      });
+      expect(createRes.status).toBe(200);
+      const thread = (await createRes.json()) as { id: string; title: string; userId: string };
+      expect(thread.id).toBeDefined();
+      expect(thread.title).toBe("Sistem Tarafından Oluşturulan Başlık");
+      expect(thread.userId).toBe(userAId);
+
+      // 2. Append message
+      const msgRes = await fetch(`${baseUrl}/v1/internal/ai/threads/${thread.id}/messages`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-service-auth": testSecret,
+        },
+        body: JSON.stringify({
+          userId: userAId,
+          role: "user",
+          content: "Sistem mesajı içeriği",
+        }),
+      });
+      expect(msgRes.status).toBe(200);
+
+      // 3. Get thread messages
+      const msgsRes = await fetch(`${baseUrl}/v1/internal/ai/threads/${thread.id}/messages?userId=${userAId}`, {
+        method: "GET",
+        headers: {
+          "x-service-auth": testSecret,
+        },
+      });
+      expect(msgsRes.status).toBe(200);
+      const msgsData = (await msgsRes.json()) as { items: Array<{ content: string }> };
+      expect(msgsData.items).toHaveLength(1);
+      expect(msgsData.items[0].content).toBe("Sistem mesajı içeriği");
+
+      // 4. List threads
+      const listRes = await fetch(`${baseUrl}/v1/internal/ai/threads?userId=${userAId}`, {
+        method: "GET",
+        headers: {
+          "x-service-auth": testSecret,
+        },
+      });
+      expect(listRes.status).toBe(200);
+      const listData = (await listRes.json()) as { threads: Array<{ id: string }> };
+      expect(listData.threads.some((t) => t.id === thread.id)).toBe(true);
+
+      // 5. Delete thread
+      const delRes = await fetch(`${baseUrl}/v1/internal/ai/threads/${thread.id}?userId=${userAId}`, {
+        method: "DELETE",
+        headers: {
+          "x-service-auth": testSecret,
+        },
+      });
+      expect(delRes.status).toBe(200);
+    });
   });
 });

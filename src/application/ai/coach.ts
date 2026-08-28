@@ -1,7 +1,3 @@
-import { and, desc, eq, lt, or } from "drizzle-orm";
-import { withRlsDb, withRlsReadDb } from "@/db/rls-client";
-import { db } from "@/db/client";
-import { aiCoachMessages, aiCoachThreads } from "@/db/schema/ai-coach";
 import { MAX_AI_MESSAGE_LENGTH, MAX_AI_THREAD_TITLE_LENGTH } from "@/application/input-limits";
 import { AI_COACH_DEEP_HISTORY_MESSAGE_LIMIT, AI_COACH_FAST_HISTORY_MESSAGE_LIMIT } from "./config";
 import { buildAiCoachContext, buildFastAiCoachContext } from "./context";
@@ -26,6 +22,7 @@ import {
   getTextGenerationProviderForRole,
   getVisionProvider as getVisionProviderFromFactory,
 } from "@/lib/ai/provider-factory";
+import { aiServiceClient } from "@/lib/api-edge/ai-client";
 import type {
   AiCoachContext,
   AiCoachMessage,
@@ -178,6 +175,7 @@ async function generateWithFallback(params: {
       messages: params.messages,
     });
     params.invocations.push(toInvocationRecord(params.fallbackRole, fallbackResponse));
+
     // Yalnızca "derin" bir rolden "hızlı" role düşüş DEĞERLENDİRME KALİTESİ
     // kaybı sayılır (kullanıcıya açıkça belirtilmelidir). Fast→Ultra
     // yönündeki fallback bir YÜKSELTMEDİR, bozulma değildir.
@@ -267,23 +265,8 @@ function buildSystemPromptForRoute(route: AiRoute, context: AiCoachContext | Fas
 }
 
 /**
- * AI-COACH-MULTI-MODEL-A / AI-COACH-LATENCY-A — AI Koç Soru Sorma ve Yanıt
- * Üretme Ana Kullanım Senaryosu.
- * 1. Oturum doğrulaması & hız sınırı kontrolü
- * 2. `AiModelRouter` ile SUNUCU-TARAFLI, deterministik rota seçimi (fast /
- *    deep / deep+critic / vision) — İSTEMCİ ASLA MODEL/ROTA SEÇEMEZ. Bu adım
- *    BAĞLAM/GEÇMİŞ oluşturulmadan ÖNCE çalışır (§2) — yalnızca rotanın
- *    ihtiyaç duyduğu kadarı inşa edilir.
- * 3. Konuşma dizisi (thread) çözümleme veya oluşturma
- * 4/5. Kullanıcı mesajını güvenle kaydetme + rota-bazlı bağlam profilini
- *    inşa etme PARALEL çalışır (AI-COACH-TTFT-A — birbirinden bağımsız);
- *    rota-bazlı sınırlı geçmiş penceresi mesaj kaydından SONRA okunur
- *    (read-after-write) ama bağlam inşasıyla ÖRTÜŞÜR.
- * 6. Bounded fallback + (gerekiyorsa) eleştiri hattı ile yanıt üretme —
- *    `streamOptions.onToken` verilmişse GÜVENLİ olduğu ölçüde akış olarak
- * 7. Başarılı yanıtta asistan mesajını ve HER dış model çağrısı için ayrı
- *    kullanım günlüğü kaydetme
- * 8. Başarısızlıkta asla sahte asistan mesajı üretmeme
+ * AI-PERSISTENCE-COORDINATED-CUTOVER-A — AI Koç Soru Sorma ve Yanıt Üretme Ana Kullanım Senaryosu.
+ * Persistence fully backed by AI API and dedicated AI PostgreSQL database.
  */
 export async function askAiCoachCore(
   userId: string,
@@ -302,10 +285,7 @@ export async function askAiCoachCore(
   // 1. Hız sınırını doğrula
   await assertAiRateLimit(userId);
 
-  // 2. SUNUCU-TARAFLI rota seçimi — SAF fonksiyon, DB/bağlam gerektirmez.
-  // İstemciden hiçbir model/route alanı okunmaz. Bilinçli olarak bağlam ve
-  // geçmiş sorgularından ÖNCE çalışır (§2) — bunlar aşağıda ROTAYA göre
-  // seçilir, tam tersi DEĞİL.
+  // 2. SUNUCU-TARAFLI rota seçimi
   const decision = routeAiCoachRequest({
     message: trimmedMessage,
     hasImage: Boolean(validatedImageDataUrl),
@@ -314,14 +294,7 @@ export async function askAiCoachCore(
   // 3. Thread doğrula veya oluştur
   let threadId = input.threadId;
   if (threadId) {
-    const existingThread = await withRlsReadDb(userId, async (tx) => {
-      const [row] = await tx
-        .select()
-        .from(aiCoachThreads)
-        .where(and(eq(aiCoachThreads.id, threadId!), eq(aiCoachThreads.userId, userId)));
-      return row;
-    });
-
+    const existingThread = await aiServiceClient.systemGetThread(userId, threadId);
     if (!existingThread) {
       throw new AiThreadNotFoundError();
     }
@@ -332,67 +305,38 @@ export async function askAiCoachCore(
     threadId = newThread.id;
   }
 
-  // AI-COACH-TTFT-A §12 — canlı ölçüm (bkz. faz raporu) her `withRlsDb`/
-  // `withRlsReadDb` çağrısının kendi BEGIN+RLS-claim+COMMIT round-trip'ini
-  // ödediğini gösterdi (~300-600ms/çağrı, bu ortamda ağırlıklı olarak pooler
-  // ağ gecikmesi). Bağlam inşası (`buildContextForRoute`) `aiCoachMessages`e
-  // HİÇ dokunmaz — kullanıcı mesajı kaydından TAMAMEN BAĞIMSIZDIR. Geçmiş
-  // sorgusu ise az önce kaydedilen mesajı SONUÇTA GÖRMESİ gerektiğinden
-  // (read-after-write) kayıttan SONRA çalışmak ZORUNDADIR. Bu yüzden:
-  //   - mesaj kaydı VE bağlam inşası PARALEL başlatılır (aralarında bağımlılık YOK)
-  //   - geçmiş sorgusu, mesaj kaydı biter bitmez (bağlam inşası hâlâ sürüyor
-  //     olsa bile) başlar — üçü de MÜMKÜN OLDUĞUNCA örtüşür.
-  // Kalıcılık SIRASI ve doğruluğu DEĞİŞMEDİ: mesaj yine tam olarak bir kez,
-  // geçmiş sorgusundan ÖNCE yazılır — yalnızca bağlam inşasıyla ÖRTÜŞÜR.
+  // 4. Kullanıcı mesajı kaydı ve geçmiş okuma
   const persistUserMessage = async (): Promise<void> => {
-    await withRlsDb(userId, async (tx) => {
-      const [row] = await tx
-        .insert(aiCoachMessages)
-        .values({
-          threadId: threadId!,
-          userId,
-          role: "user",
-          content: trimmedMessage,
-        })
-        .returning();
-      return row;
+    await aiServiceClient.systemAppendThreadMessage(userId, threadId!, {
+      role: "user",
+      content: trimmedMessage,
     });
   };
 
   const historyLimit = resolveHistoryLimit(decision.route);
   const loadRecentHistory = async () => {
     await persistUserMessage();
-    // 5a. Rota-bazlı SINIRLI geçmiş penceresi (§6 — sınırsız geçmiş YOK,
-    // OFFSET sayfalama değişikliği YOK; veritabanındaki geçmiş bundan
-    // etkilenmez). Mesaj kaydından SONRA çalışır (yukarıdaki açıklama).
-    return withRlsReadDb(userId, async (tx) => {
-      return tx
-        .select({
-          role: aiCoachMessages.role,
-          content: aiCoachMessages.content,
-          createdAt: aiCoachMessages.createdAt,
-        })
-        .from(aiCoachMessages)
-        .where(and(eq(aiCoachMessages.threadId, threadId!), eq(aiCoachMessages.userId, userId)))
-        .orderBy(desc(aiCoachMessages.createdAt), desc(aiCoachMessages.id))
-        .limit(historyLimit);
+    const messagesRes = await aiServiceClient.systemGetThreadMessages(userId, threadId!, {
+      limit: historyLimit,
     });
+    return (messagesRes?.items ?? []).map((m) => ({
+      role: m.role,
+      content: m.content,
+      createdAt: new Date(m.createdAt),
+    }));
   };
 
-  // 5b. Rota-bazlı bağlam profili (§2/§3) — yalnızca seçilen rotanın ihtiyaç
-  // duyduğu veri inşa edilir. Mesaj kaydıyla PARALEL çalışır (yukarıya bakın).
+  // 5. Bağlam profili ve geçmişi paralel oluştur
   const [recentMessagesRows, context] = await Promise.all([
     loadRecentHistory(),
     buildContextForRoute(userId, decision.route),
   ]);
 
-  // Kronolojik sıraya çevir
-  const historyMessages: AiConversationMessage[] = recentMessagesRows
-    .reverse()
-    .map((m) => ({
-      role: m.role as "user" | "assistant",
-      content: m.content,
-    }));
+  // Kronolojik gösterim
+  const historyMessages: AiConversationMessage[] = recentMessagesRows.map((m) => ({
+    role: m.role as "user" | "assistant",
+    content: m.content,
+  }));
 
   const systemPrompt = buildSystemPromptForRoute(decision.route, context);
 
@@ -409,13 +353,13 @@ export async function askAiCoachCore(
     for (const inv of invocations) {
       await recordAiCoachUsage({
         userId,
-        threadId,
+        threadId: threadId!,
         provider: inv.provider,
         model: inv.model,
         latencyMs: inv.latencyMs,
         status: inv.status,
-        inputTokens: inv.usage?.inputTokens,
-        outputTokens: inv.usage?.outputTokens,
+        inputTokens: inv.usage?.totalTokens,
+        outputTokens: inv.usage?.totalTokens,
         totalTokens: inv.usage?.totalTokens,
         errorMessage: inv.errorMessage,
       });
@@ -426,38 +370,29 @@ export async function askAiCoachCore(
     let finalContent: string;
 
     if (decision.route === "vision") {
-      // Router yalnızca `hasImage=true` iken "vision" döner — `validatedImageDataUrl` burada garantilidir.
       const visionProvider = deps.visionProvider ?? getVisionProviderFromFactory();
       const visionStart = Date.now();
       try {
-        const visionResponse = await visionProvider.generateFromImage({
+        const response = await visionProvider.generateFromImage({
           systemPrompt,
-          // `historyMessages` son sırada ZATEN güncel kullanıcı mesajını içerir
-          // (3. adımda kaydedilip 4. adımda geri okunur) — burada tekrar eklenmez.
           messages: historyMessages,
           imageDataUrl: validatedImageDataUrl!,
         });
         invocations.push({
           role: "vision",
-          provider: visionResponse.provider,
-          model: visionResponse.model,
+          provider: response.provider,
+          model: response.model,
           status: "success",
-          latencyMs: visionResponse.latencyMs,
-          usage: visionResponse.usage,
+          latencyMs: response.latencyMs,
+          usage: response.usage,
         });
-        finalContent = visionResponse.content;
-        // AI-COACH-LATENCY-A — Muse için akış uygulanmadı (bkz. faz raporu:
-        // kasıtlı kapsam kararı); nihai metin TEK parça olarak akışa yazılır
-        // ki Route Handler tüm rotalarda AYNI tüketim modelini kullanabilsin.
+        finalContent = response.content;
         streamOptions.onToken?.(finalContent);
       } catch (err) {
         invocations.push(
           toFailedInvocationRecord("vision", visionProvider as unknown as AiProvider, Date.now() - visionStart, err),
         );
-        if (err instanceof AiProviderNotConfiguredError) throw err;
-        throw new AiProviderUnavailableError(
-          "Fotoğraf analizi şu anda kullanılamıyor. Lütfen daha sonra tekrar dene.",
-        );
+        throw err;
       }
     } else if (decision.route === "fast") {
       const { response, wasStreamed } = await generateWithFallback({
@@ -484,13 +419,8 @@ export async function askAiCoachCore(
         onToken: streamOptions.onToken,
       });
       finalContent = degraded ? withDegradedNotice(response.content) : response.content;
-      // `degraded` doğruysa `wasStreamed` yapı gereği zaten `false`tur (fallback
-      // akışsızdır) — açıklık için ayrıca kontrol edilir.
       if (!wasStreamed || degraded) streamOptions.onToken?.(finalContent);
     } else {
-      // "deep_with_critic" — yüksek etkili/çok faktörlü planlama.
-      // §7: Ultra ADAYI ve eleştirmen çıktısı ASLA akışa verilmez — bu yüzden
-      // `onToken` burada BİLEREK iletilmez.
       const { response: candidate, degraded } = await generateWithFallback({
         role: "deepReasoning",
         fallbackRole: "fastCoach",
@@ -502,7 +432,6 @@ export async function askAiCoachCore(
       });
 
       if (degraded) {
-        // Ultra kullanılamadı — eleştiri hattı BİLEREK atlanır (zaten düşürülmüş bir yanıtı eleştirmenin katma değeri yok, sadece gecikme eklerdi).
         finalContent = withDegradedNotice(candidate.content);
       } else {
         const criticResult = await runCriticPipeline({
@@ -521,30 +450,19 @@ export async function askAiCoachCore(
         });
       }
 
-      // Güvenlik kapısından (varsa) geçmiş NİHAİ metin TEK parça olarak
-      // akışa yazılır — Ultra adayı/eleştirmen çıktısı hiçbir zaman buraya
-      // ulaşmaz, yalnızca bu son, onaylanmış metin.
       streamOptions.onToken?.(finalContent);
     }
 
-    // 7. Başarılı yanıtta asistan mesajını sunucu-yetkili (service-role) olarak kaydet
-    const [assistantRow] = await db
-      .insert(aiCoachMessages)
-      .values({
-        threadId: threadId!,
-        userId,
-        role: "assistant",
-        content: finalContent,
-      })
-      .returning();
+    // 7. Başarılı yanıtta asistan mesajını kaydet
+    const assistantRow = await aiServiceClient.systemAppendThreadMessage(userId, threadId!, {
+      role: "assistant",
+      content: finalContent,
+    });
 
-    // Thread güncellenme tarihini güncelle
-    await db
-      .update(aiCoachThreads)
-      .set({ updatedAt: new Date() })
-      .where(eq(aiCoachThreads.id, threadId!));
+    if (!assistantRow) {
+      throw new Error("Asistan mesajı kaydedilemedi.");
+    }
 
-    // HER dış model çağrısı için ayrı kullanım günlüğü (critic hattında 3'e kadar satır).
     await persistInvocations();
 
     const totalTokens = invocations.reduce((sum, inv) => sum + (inv.usage?.totalTokens ?? 0), 0);
@@ -555,7 +473,7 @@ export async function askAiCoachCore(
       userId: assistantRow.userId,
       role: "assistant",
       content: assistantRow.content,
-      createdAt: assistantRow.createdAt,
+      createdAt: new Date(assistantRow.createdAt),
     };
 
     return {
@@ -564,8 +482,6 @@ export async function askAiCoachCore(
       usage: totalTokens > 0 ? { totalTokens } : undefined,
     };
   } catch (err: unknown) {
-    // Zaten denenmiş TÜM dış çağrılar (başarısız olanlar dahil) günlüğe yazılır.
-    // Sahte asistan mesajı ASLA üretilmez.
     await persistInvocations();
     throw err;
   }
@@ -579,24 +495,17 @@ export async function createAiThreadCore(
   title = "Yeni konuşma",
 ): Promise<AiCoachThread> {
   const safeTitle = title.trim().slice(0, MAX_AI_THREAD_TITLE_LENGTH) || "Yeni konuşma";
-
-  return withRlsDb(userId, async (tx) => {
-    const [row] = await tx
-      .insert(aiCoachThreads)
-      .values({
-        userId,
-        title: safeTitle,
-      })
-      .returning();
-
-    return {
-      id: row.id,
-      userId: row.userId,
-      title: row.title,
-      createdAt: row.createdAt,
-      updatedAt: row.updatedAt,
-    };
-  });
+  const thread = await aiServiceClient.systemCreateThread(userId, safeTitle);
+  if (!thread) {
+    throw new Error("Konuşma dizisi oluşturulamadı.");
+  }
+  return {
+    id: thread.id,
+    userId: thread.userId,
+    title: thread.title,
+    createdAt: new Date(thread.createdAt),
+    updatedAt: new Date(thread.updatedAt),
+  };
 }
 
 /**
@@ -606,24 +515,15 @@ export async function listAiThreadsCore(
   userId: string,
   opts: { limit?: number; cursor?: string } = {},
 ): Promise<AiCoachThread[]> {
-  const limit = Math.min(50, Math.max(1, opts.limit ?? 20));
-
-  return withRlsReadDb(userId, async (tx) => {
-    const rows = await tx
-      .select()
-      .from(aiCoachThreads)
-      .where(eq(aiCoachThreads.userId, userId))
-      .orderBy(desc(aiCoachThreads.updatedAt), desc(aiCoachThreads.id))
-      .limit(limit);
-
-    return rows.map((r) => ({
-      id: r.id,
-      userId: r.userId,
-      title: r.title,
-      createdAt: r.createdAt,
-      updatedAt: r.updatedAt,
-    }));
-  });
+  const threads = await aiServiceClient.systemListThreads(userId, opts);
+  if (!threads) return [];
+  return threads.map((t) => ({
+    id: t.id,
+    userId: t.userId,
+    title: t.title,
+    createdAt: new Date(t.createdAt),
+    updatedAt: new Date(t.updatedAt),
+  }));
 }
 
 /**
@@ -634,67 +534,21 @@ export async function getAiThreadMessagesCore(
   threadId: string,
   opts: { limit?: number; cursor?: string } = {},
 ): Promise<{ items: AiCoachMessage[]; nextCursor: string | null }> {
-  const limit = Math.min(50, Math.max(1, opts.limit ?? 30));
-
-  return withRlsReadDb(userId, async (tx) => {
-    // Thread sahipliğini doğrula
-    const [thread] = await tx
-      .select({ id: aiCoachThreads.id })
-      .from(aiCoachThreads)
-      .where(and(eq(aiCoachThreads.id, threadId), eq(aiCoachThreads.userId, userId)));
-
-    if (!thread) {
-      throw new AiThreadNotFoundError();
-    }
-
-    let cursorCondition = undefined;
-    if (opts.cursor) {
-      const [cursorTime, cursorId] = opts.cursor.split("_");
-      if (cursorTime && cursorId) {
-        const cursorDate = new Date(cursorTime);
-        cursorCondition = or(
-          lt(aiCoachMessages.createdAt, cursorDate),
-          and(eq(aiCoachMessages.createdAt, cursorDate), lt(aiCoachMessages.id, cursorId)),
-        );
-      }
-    }
-
-    const whereClause = cursorCondition
-      ? and(
-          eq(aiCoachMessages.threadId, threadId),
-          eq(aiCoachMessages.userId, userId),
-          cursorCondition,
-        )
-      : and(eq(aiCoachMessages.threadId, threadId), eq(aiCoachMessages.userId, userId));
-
-    const rows = await tx
-      .select()
-      .from(aiCoachMessages)
-      .where(whereClause)
-      .orderBy(desc(aiCoachMessages.createdAt), desc(aiCoachMessages.id))
-      .limit(limit + 1);
-
-    const hasMore = rows.length > limit;
-    const pageRows = hasMore ? rows.slice(0, limit) : rows;
-
-    let nextCursor: string | null = null;
-    if (hasMore && pageRows.length > 0) {
-      const last = pageRows[pageRows.length - 1];
-      nextCursor = `${last.createdAt.toISOString()}_${last.id}`;
-    }
-
-    // Kronolojik gösterim için ters çevir
-    const items: AiCoachMessage[] = pageRows.reverse().map((r) => ({
-      id: r.id,
-      threadId: r.threadId,
-      userId: r.userId,
-      role: r.role as "user" | "assistant",
-      content: r.content,
-      createdAt: r.createdAt,
-    }));
-
-    return { items, nextCursor };
-  });
+  const res = await aiServiceClient.systemGetThreadMessages(userId, threadId, opts);
+  if (!res) {
+    throw new AiThreadNotFoundError();
+  }
+  return {
+    items: res.items.map((m) => ({
+      id: m.id,
+      threadId: m.threadId,
+      userId: m.userId,
+      role: m.role as "user" | "assistant",
+      content: m.content,
+      createdAt: new Date(m.createdAt),
+    })),
+    nextCursor: res.nextCursor,
+  };
 }
 
 /**
@@ -704,18 +558,8 @@ export async function deleteAiThreadCore(
   userId: string,
   threadId: string,
 ): Promise<void> {
-  return withRlsDb(userId, async (tx) => {
-    const [existing] = await tx
-      .select({ id: aiCoachThreads.id })
-      .from(aiCoachThreads)
-      .where(and(eq(aiCoachThreads.id, threadId), eq(aiCoachThreads.userId, userId)));
-
-    if (!existing) {
-      throw new AiThreadNotFoundError();
-    }
-
-    await tx
-      .delete(aiCoachThreads)
-      .where(and(eq(aiCoachThreads.id, threadId), eq(aiCoachThreads.userId, userId)));
-  });
+  const ok = await aiServiceClient.systemDeleteThread(userId, threadId);
+  if (!ok) {
+    throw new AiThreadNotFoundError();
+  }
 }

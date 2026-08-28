@@ -28,6 +28,11 @@ describe("AI Coach PostgreSQL Persistence & Isolation Suite", () => {
   beforeAll(async () => {
     db = await createTestAiDatabase();
     repo = new PostgresAiPersistenceRepository(db.sql);
+
+    // Clean test data scoped by test users for parallel safety
+    await db.sql`DELETE FROM ai_coach_threads WHERE user_id IN (${userA}, ${userB})`;
+    await db.sql`DELETE FROM ai_coach_usage WHERE user_id IN (${userA}, ${userB})`;
+    await db.sql`DELETE FROM ai_coach_rate_limits WHERE user_id IN (${userA}, ${userB})`;
   });
 
   afterAll(async () => {
