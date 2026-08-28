@@ -42,22 +42,28 @@ export async function getRaporlarIndexData(): Promise<RaporlarIndexData> {
 
     const [core, overview] = await Promise.all([
       withRlsDb(userId, async (tx) => {
-        const dateRows = await tx.execute<{ date: string }>(sql`
-          select distinct date::text as "date" from daily_metrics
-          where user_id = ${userId} and date <= app_today()
-          order by date desc
-        `);
-        const isoWeeks = [...new Set(dateRows.map((r) => getIsoWeekString(new Date(`${r.date}T00:00:00Z`))))];
-        isoWeeks.sort().reverse();
-
         const exams = await tx.execute<ExamListItem>(sql`
           select id as "id", name as "name", date::text as "date"
           from exams where user_id = ${userId} order by date desc, created_at desc
         `);
-        return { isoWeeks, exams };
+        return { exams };
       }),
       token ? plannerServiceClient.getProgramOverview(token).catch(() => null) : Promise.resolve(null),
     ]);
+
+    // DAILY-METRICS-NONCRON-CUTOVER-A — the available ISO weeks used to be
+    // derived from the legacy daily metrics table. The Planner API's
+    // program overview (already fetched below for `phases`) enumerates every
+    // program day, which is a superset of the days that would ever have had a
+    // resnapshotted row — zero Core daily metrics reads.
+    const isoWeeks = [
+      ...new Set(
+        (overview?.days ?? [])
+          .filter((d) => d.date <= today)
+          .map((d) => getIsoWeekString(new Date(`${d.date}T00:00:00Z`))),
+      ),
+    ];
+    isoWeeks.sort().reverse();
 
     const phaseLast = new Map<string, string>();
     for (const d of overview?.days ?? []) {
@@ -70,7 +76,7 @@ export async function getRaporlarIndexData(): Promise<RaporlarIndexData> {
       .sort((a, b) => b.lastDate.localeCompare(a.lastDate));
 
     return {
-      weeks: core.isoWeeks.map((isoWeek) => ({ isoWeek })),
+      weeks: isoWeeks.map((isoWeek) => ({ isoWeek })),
       exams: core.exams,
       phases,
     };

@@ -4,6 +4,7 @@ import { getAuthenticatedUser, getAuthenticatedUserToken } from "@/lib/supabase/
 import { withRlsReadDb } from "@/db/rls-client";
 import { plannerServiceClient } from "@/lib/api-edge/planner-client";
 import { progressServiceClient } from "@/lib/api-edge/progress-client";
+import { getTodayComputedMetrics } from "@/lib/derived-daily-metrics";
 import { listAiThreadsCore } from "@/application/ai/coach";
 import type { AiCoachThread } from "@/application/ai/types";
 
@@ -53,22 +54,12 @@ export async function getKocInitialData(): Promise<KocPageInitialData> {
       token
         ? progressServiceClient.getDueReviews(token).catch(() => null)
         : Promise.resolve(null),
-      withRlsReadDb(userId, async (tx) => {
-        const [metric] = await tx.execute<{
-          totalQuestions: number;
-          studyMinutes: number;
-          streak: number;
-        }>(sql`
-          select
-            coalesce(total_questions, 0)::int as "totalQuestions",
-            coalesce(study_minutes, 0)::int as "studyMinutes",
-            coalesce(streak, 0)::int as "streak"
-          from daily_metrics
-          where user_id = ${userId} and date = app_today()
-          limit 1
-        `);
-        return metric ?? { totalQuestions: 0, studyMinutes: 0, streak: 0 };
-      }),
+      // DAILY-METRICS-NONCRON-CUTOVER-A — today's totals/streak derive live
+      // from the Planner API + Progress API (same formula as Dashboard/TopBar),
+      // never from Core `daily_metrics`.
+      token
+        ? getTodayComputedMetrics(userId, token).catch(() => ({ totalQuestions: 0, studyMinutes: 0, streak: 0 }))
+        : Promise.resolve({ totalQuestions: 0, studyMinutes: 0, streak: 0 }),
       withRlsReadDb(userId, async (tx) => {
         return tx.execute<{ topicId: string; topicName: string; subjectName: string }>(sql`
           select t.id as "topicId", t.name as "topicName", s.name as "subjectName"

@@ -239,11 +239,13 @@ describe("exportDataJsonCore / importDataJsonCore — round-trip", () => {
     const importedWrongAnswers = await db.select().from(wrongAnswers).where(eq(wrongAnswers.userId, targetUserId));
     expect(importedWrongAnswers).toHaveLength(1);
 
+    // DAILY-METRICS-NONCRON-CUTOVER-A — import never writes Core `daily_metrics`;
+    // the legacy `dailyMetrics` backup field is accepted but ignored/rederived.
     const importedDailyMetrics = await db
       .select()
       .from(dailyMetrics)
       .where(eq(dailyMetrics.userId, targetUserId));
-    expect(importedDailyMetrics).toHaveLength(1);
+    expect(importedDailyMetrics).toHaveLength(0);
 
     // Insights restored into the Analytics service, re-owned by the target.
     const importedInsights = await h.analyticsInsights(targetUserId);

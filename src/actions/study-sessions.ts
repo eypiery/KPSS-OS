@@ -4,7 +4,6 @@ import { revalidatePath } from "next/cache";
 import { getAuthenticatedUser, getAuthenticatedUserToken } from "@/lib/supabase/server";
 import { progressServiceClient } from "@/lib/api-edge/progress-client";
 import { reconcilePlannerTasks } from "@/lib/temporary-progress-planner-reconcile";
-import { resnapshotDailyMetrics } from "@/lib/temporary-daily-metrics-compat";
 import type { StudySessionMutationImpact } from "@kpss/contracts";
 import { toSafeError } from "@/application/safe-error";
 import {
@@ -20,20 +19,20 @@ export type { QuickLogInput, StudySessionSummary, UpdateQuickLogInput };
 export type ActionResult<T> = { ok: true; data: T } | { ok: false; error: string };
 
 /**
- * PLANNER-CUTOVER-A: after a Progress study-session mutation, reconcile the
- * affected Planner tasks through the Planner service, then resnapshot the
- * (temporary, Core) daily_metrics for every affected date. The two compat seams
- * are fully separated — reconciliation never writes daily_metrics and vice versa.
+ * DAILY-METRICS-NONCRON-CUTOVER-A: after a Progress study-session mutation,
+ * reconcile the affected Planner tasks through the Planner service. Core
+ * `daily_metrics` is no longer resnapshotted from this (non-cron) path — any
+ * consumer needing a same-day derived snapshot reads it live via
+ * `getTodayComputedMetrics` (`lib/derived-daily-metrics.ts`); the nightly cron
+ * (`application/cron.ts`, out of this workstream's scope) still resnapshots
+ * `daily_metrics` for its own compatibility purposes.
  */
 async function orchestrateStudySessionSideEffects(
   token: string,
-  userId: string,
   impact: StudySessionMutationImpact | null | undefined,
 ): Promise<void> {
   if (!impact) return;
-  const { affectedDates: reconciledDates } = await reconcilePlannerTasks(token, impact.affectedTaskIds);
-  const dates = [...new Set([...impact.affectedDates, ...reconciledDates].filter(Boolean))];
-  await resnapshotDailyMetrics(userId, token, dates);
+  await reconcilePlannerTasks(token, impact.affectedTaskIds);
 }
 export async function createStudySession(
   input: QuickLogInput,
@@ -62,8 +61,8 @@ export async function createStudySession(
 
     if (!result) return { ok: false, error: "Çalışma kaydı servisine ulaşılamadı." };
 
-    // Temporary cross-domain side-effect orchestration (Planner task completion & daily_metrics)
-    await orchestrateStudySessionSideEffects(token, user.id, result.impact);
+    // Planner task-completion reconciliation only (Core daily_metrics no longer resnapshotted here (DAILY-METRICS-NONCRON-CUTOVER-A))
+    await orchestrateStudySessionSideEffects(token, result.impact);
 
     revalidatePath("/gunluk");
     revalidatePath("/");
@@ -114,8 +113,8 @@ export async function updateStudySession(
 
     if (!result || !result.success) return { ok: false, error: "Çalışma kaydı servisine ulaşılamadı." };
 
-    // Temporary cross-domain side-effect orchestration (Planner task completion & daily_metrics)
-    await orchestrateStudySessionSideEffects(token, user.id, result.impact);
+    // Planner task-completion reconciliation only (Core daily_metrics no longer resnapshotted here (DAILY-METRICS-NONCRON-CUTOVER-A))
+    await orchestrateStudySessionSideEffects(token, result.impact);
 
     revalidatePath("/gunluk");
     revalidatePath("/");
@@ -134,8 +133,8 @@ export async function deleteStudySession(id: string): Promise<ActionResult<null>
     const result = await progressServiceClient.deleteStudySession(token, id);
     if (!result || !result.success) return { ok: false, error: "Çalışma kaydı servisine ulaşılamadı." };
 
-    // Temporary cross-domain side-effect orchestration (Planner task completion & daily_metrics)
-    await orchestrateStudySessionSideEffects(token, user.id, result.impact);
+    // Planner task-completion reconciliation only (Core daily_metrics no longer resnapshotted here (DAILY-METRICS-NONCRON-CUTOVER-A))
+    await orchestrateStudySessionSideEffects(token, result.impact);
 
     revalidatePath("/gunluk");
     revalidatePath("/");
