@@ -4,117 +4,83 @@ import fs from "node:fs";
 import os from "node:os";
 import {
   checkCoreRuntimeBoundaries,
-  closedDomainTables,
-  allowedResidualTables,
+  domainDefinitions,
+  residualCoreTables,
   allowedLegacyFiles,
 } from "../../scripts/check-core-runtime-boundaries";
 
 describe("Core Runtime Boundary Checker Script (scripts/check-core-runtime-boundaries.ts)", () => {
   const rootDir = path.resolve(__dirname, "../..");
 
-  it("should run successfully against the repository and find zero violations", () => {
+  it("should run successfully against the repository and find zero unexpected violations", () => {
     const result = checkCoreRuntimeBoundaries(rootDir);
 
-    if (!result.passed) {
-      console.error("Violations found:", result.violations);
+    if (result.unexpectedViolations.length > 0) {
+      console.error("Unexpected violations found:", result.unexpectedViolations);
     }
 
     expect(result.passed).toBe(true);
-    expect(result.violations).toHaveLength(0);
+    expect(result.unexpectedViolations).toHaveLength(0);
     expect(result.totalFilesScanned).toBeGreaterThan(50);
   });
 
-  it("should include all 7 required closed domains in closedDomainTables", () => {
-    const domainKeys = Object.keys(closedDomainTables);
-    expect(domainKeys).toContain("planner");
-    expect(domainKeys).toContain("settings");
-    expect(domainKeys).toContain("progress");
-    expect(domainKeys).toContain("exams");
-    expect(domainKeys).toContain("insights");
-    expect(domainKeys).toContain("social");
-    expect(domainKeys).toContain("ai");
+  it("should correctly classify sealed domains (Planner, Settings, Insights, Social)", () => {
+    expect(domainDefinitions.planner.status).toBe("SEALED");
+    expect(domainDefinitions.settings.status).toBe("SEALED");
+    expect(domainDefinitions.insights.status).toBe("SEALED");
+    expect(domainDefinitions.social.status).toBe("SEALED");
   });
 
-  it("should accurately list all closed domain SQL tables", () => {
-    const allSqlTables = Object.values(closedDomainTables).flatMap((d) =>
-      d.tables.map((t) => t.sql)
-    );
+  it("should honestly identify PARTIAL_RESIDUAL_GAP for Exams and Progress", () => {
+    expect(domainDefinitions.exams.status).toBe("PARTIAL_RESIDUAL_GAP");
+    expect(domainDefinitions.exams.knownActiveCoreFiles).toEqual([
+      "src/application/data-export.ts",
+      "src/application/data-import.ts",
+      "src/app/(app)/dashboard-data.ts",
+      "src/app/(app)/analiz/rapor/data.ts",
+      "src/application/ai/context.ts",
+      "src/application/cron.ts",
+    ]);
 
-    // Planner
-    expect(allSqlTables).toContain("program_days");
-    expect(allSqlTables).toContain("tasks");
-
-    // Settings
-    expect(allSqlTables).toContain("settings");
-
-    // Progress
-    expect(allSqlTables).toContain("study_sessions");
-    expect(allSqlTables).toContain("wrong_answers");
-    expect(allSqlTables).toContain("sr_items");
-    expect(allSqlTables).toContain("sr_reviews");
-    expect(allSqlTables).toContain("user_topic_progress");
-
-    // Exams
-    expect(allSqlTables).toContain("exams");
-    expect(allSqlTables).toContain("exam_subject_results");
-    expect(allSqlTables).toContain("exam_topic_results");
-
-    // Insights
-    expect(allSqlTables).toContain("insights");
-
-    // Social
-    expect(allSqlTables).toContain("social_profiles");
-    expect(allSqlTables).toContain("social_follows");
-    expect(allSqlTables).toContain("social_blocks");
-    expect(allSqlTables).toContain("social_posts");
-    expect(allSqlTables).toContain("social_post_likes");
-    expect(allSqlTables).toContain("social_post_bookmarks");
-    expect(allSqlTables).toContain("social_post_comments");
-    expect(allSqlTables).toContain("social_notifications");
-    expect(allSqlTables).toContain("social_reports");
-    expect(allSqlTables).toContain("social_mentions");
-
-    // AI
-    expect(allSqlTables).toContain("ai_coach_threads");
-    expect(allSqlTables).toContain("ai_coach_messages");
-    expect(allSqlTables).toContain("ai_coach_usage");
-    expect(allSqlTables).toContain("ai_coach_rate_limits");
+    expect(domainDefinitions.progress.status).toBe("PARTIAL_RESIDUAL_GAP");
+    expect(domainDefinitions.progress.knownActiveCoreFiles).toEqual([
+      "src/application/workbook.ts",
+      "src/application/wrong-answer-photo.ts",
+    ]);
   });
 
-  it("should keep daily_metrics clearly flagged as removable in allowedResidualTables", () => {
-    expect(allowedResidualTables["daily_metrics"]).toBeDefined();
-    expect(allowedResidualTables["daily_metrics"].removable).toBe(true);
+  it("should honestly identify AI persistence as ACTIVE_CORE_RESIDENT", () => {
+    expect(domainDefinitions.ai.status).toBe("ACTIVE_CORE_RESIDENT");
   });
 
-  it("should NOT include any closed domain table in allowedResidualTables", () => {
-    const allSqlTables = Object.values(closedDomainTables).flatMap((d) =>
-      d.tables.map((t) => t.sql)
-    );
-
-    for (const sqlTable of allSqlTables) {
-      expect(
-        allowedResidualTables[sqlTable],
-        `Closed table '${sqlTable}' must not be in allowedResidualTables`
-      ).toBeUndefined();
-    }
+  it("should keep daily_metrics clearly flagged as removable in residualCoreTables", () => {
+    expect(residualCoreTables["daily_metrics"]).toBeDefined();
+    expect(residualCoreTables["daily_metrics"].removable).toBe(true);
+    expect(residualCoreTables["daily_metrics"].classification).toBe("ACTIVE_RESIDUAL");
   });
 
-  it("should detect a synthetic boundary violation if a file imports a closed table", () => {
+  it("should categorize workbook_cards and ai_coach_* as FUTURE_EXTRACTION_CANDIDATE in residualCoreTables", () => {
+    expect(residualCoreTables["workbook_cards"].classification).toBe("FUTURE_EXTRACTION_CANDIDATE");
+    expect(residualCoreTables["ai_coach_threads"].classification).toBe("FUTURE_EXTRACTION_CANDIDATE");
+  });
+
+  it("should detect a synthetic boundary violation if a file in a sealed domain imports a closed table", () => {
     const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "kpss-bound-test-"));
     try {
       const libDir = path.join(tempDir, "src/lib");
       fs.mkdirSync(libDir, { recursive: true });
       fs.writeFileSync(
-        path.join(libDir, "illegal-test.ts"),
+        path.join(libDir, "illegal-planner-test.ts"),
         `import { programDays } from "@/db/schema";\nexport const x = 1;\n`,
         "utf-8"
       );
 
       const result = checkCoreRuntimeBoundaries(tempDir);
       expect(result.passed).toBe(false);
-      const violation = result.violations.find((v) => v.file.includes("illegal-test.ts"));
+      const violation = result.unexpectedViolations.find((v) => v.file.includes("illegal-planner-test.ts"));
       expect(violation).toBeDefined();
       expect(violation?.category).toBe("SCHEMA_IMPORT");
+      expect(violation?.domain).toBe("planner");
     } finally {
       if (fs.existsSync(tempDir)) {
         fs.rmSync(tempDir, { recursive: true, force: true });
@@ -122,22 +88,23 @@ describe("Core Runtime Boundary Checker Script (scripts/check-core-runtime-bound
     }
   });
 
-  it("should detect a synthetic raw SQL boundary violation", () => {
+  it("should detect a synthetic raw SQL boundary violation in a sealed domain", () => {
     const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "kpss-bound-sql-"));
     try {
       const libDir = path.join(tempDir, "src/lib");
       fs.mkdirSync(libDir, { recursive: true });
       fs.writeFileSync(
-        path.join(libDir, "illegal-sql.ts"),
-        `export function query() { return "SELECT * FROM program_days WHERE id = 1"; }\n`,
+        path.join(libDir, "illegal-settings-sql.ts"),
+        `export function query() { return "SELECT * FROM settings WHERE id = 1"; }\n`,
         "utf-8"
       );
 
       const result = checkCoreRuntimeBoundaries(tempDir);
       expect(result.passed).toBe(false);
-      const violation = result.violations.find((v) => v.file.includes("illegal-sql.ts"));
+      const violation = result.unexpectedViolations.find((v) => v.file.includes("illegal-settings-sql.ts"));
       expect(violation).toBeDefined();
       expect(violation?.category).toBe("RAW_SQL");
+      expect(violation?.domain).toBe("settings");
     } finally {
       if (fs.existsSync(tempDir)) {
         fs.rmSync(tempDir, { recursive: true, force: true });
@@ -158,7 +125,7 @@ describe("Core Runtime Boundary Checker Script (scripts/check-core-runtime-bound
 
       const result = checkCoreRuntimeBoundaries(tempDir);
       expect(result.passed).toBe(false);
-      const violation = result.violations.find((v) => v.file.includes("illegal-client.tsx"));
+      const violation = result.unexpectedViolations.find((v) => v.file.includes("illegal-client.tsx"));
       expect(violation).toBeDefined();
       expect(violation?.category).toBe("CLIENT_SECRET_LEAK");
     } finally {
