@@ -40,6 +40,7 @@ describe("daily_metrics — non-cron boundary (DAILY-METRICS-NONCRON-CUTOVER-A)"
     "src/actions/data-export.ts",
     "src/actions/data-import.ts",
     "src/actions/social/posts.ts",
+    "src/application/cron.ts",
     "src/application/data-export.ts",
     "src/application/data-import.ts",
     "src/components/dashboard/disiplin-halkasi.tsx",

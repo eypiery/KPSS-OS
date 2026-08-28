@@ -159,7 +159,7 @@ export const residualCoreTables: Record<string, ResidualCoreTable> = {
   topics: { classification: "ACTIVE_RESIDUAL", notes: "Canonical curriculum topic taxonomy" },
   domain_outbox: { classification: "ACTIVE_RESIDUAL", notes: "Transactional outbox for domain event publishing" },
   knowledge_engine: { classification: "ACTIVE_RESIDUAL", notes: "Knowledge Engine graph and governance entities" },
-  daily_metrics: { classification: "LEGACY_PHYSICAL_COMPATIBILITY", removable: true, notes: "Daily aggregated metric snapshots (non-cron runtime cutover complete: zero active reads/writes)" },
+  daily_metrics: { classification: "LEGACY_PHYSICAL_COMPATIBILITY", removable: true, notes: "Daily aggregated metric snapshots (all runtime cutover complete: zero active reads/writes in cron and non-cron)" },
   workbook_cards: { classification: "FUTURE_EXTRACTION_CANDIDATE", notes: "Workbook flashcards (future extraction candidate)" },
 };
 

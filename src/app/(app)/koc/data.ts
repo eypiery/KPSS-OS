@@ -1,7 +1,6 @@
 import "server-only";
-import { sql } from "drizzle-orm";
+import { CANONICAL_TOPICS, getSubjectByKey } from "@kpss/curriculum";
 import { getAuthenticatedUser, getAuthenticatedUserToken } from "@/lib/supabase/server";
-import { withRlsReadDb } from "@/db/rls-client";
 import { plannerServiceClient } from "@/lib/api-edge/planner-client";
 import { progressServiceClient } from "@/lib/api-edge/progress-client";
 import { getTodayComputedMetrics } from "@/lib/derived-daily-metrics";
@@ -44,7 +43,7 @@ export async function getKocInitialData(): Promise<KocPageInitialData> {
   const token = await getAuthenticatedUserToken();
 
   try {
-    const [threads, plannerToday, aiContext, dueReviewsRes, metric, catalogTopics] = await Promise.all([
+    const [threads, plannerToday, aiContext, dueReviewsRes, metric] = await Promise.all([
       listAiThreadsCore(userId),
 
       token
@@ -60,16 +59,15 @@ export async function getKocInitialData(): Promise<KocPageInitialData> {
       token
         ? getTodayComputedMetrics(userId, token).catch(() => ({ totalQuestions: 0, studyMinutes: 0, streak: 0 }))
         : Promise.resolve({ totalQuestions: 0, studyMinutes: 0, streak: 0 }),
-      withRlsReadDb(userId, async (tx) => {
-        return tx.execute<{ topicId: string; topicName: string; subjectName: string }>(sql`
-          select t.id as "topicId", t.name as "topicName", s.name as "subjectName"
-          from topics t
-          join subjects s on s.id = t.subject_id
-        `);
-      }),
     ]);
 
-    const catalogMap = new Map(catalogTopics.map((c) => [c.topicId, c]));
+    const catalogMap = new Map<string, { topicName: string; subjectName: string }>();
+    for (const t of CANONICAL_TOPICS) {
+      const subj = getSubjectByKey(t.subjectKey);
+      const subjName = subj?.name ?? "Ders";
+      catalogMap.set(t.key, { topicName: t.name, subjectName: subjName });
+      catalogMap.set(t.name, { topicName: t.name, subjectName: subjName });
+    }
 
     const atRiskTopics = (dueReviewsRes?.items ?? []).slice(0, 3).map((item) => {
       const cat = catalogMap.get(item.topicId ?? "");

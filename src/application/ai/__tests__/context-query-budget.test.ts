@@ -22,7 +22,7 @@ describe("AI Coach bağlam sorgu bütçesi (§4)", () => {
 
     const context = await buildFastAiCoachContext("user-fast");
 
-    expect(vi.mocked(withRlsReadDb).mock.calls.length).toBe(2);
+    expect(vi.mocked(withRlsReadDb).mock.calls.length).toBe(1);
     // Boş veri üzerinde bile güvenli varsayılanlar döner (çökme yok).
     expect(context.todayQuestions).toBe(0);
     expect(context.dueReviewsCount).toBe(0);
@@ -30,12 +30,12 @@ describe("AI Coach bağlam sorgu bütçesi (§4)", () => {
     expect(context.todayTasks).toEqual([]);
   });
 
-  it("DEEP_CONTEXT sabit sayıda (2 Core DB) sorgu çalıştırır (settings, progress, exams, planner API üzerinden okunur)", async () => {
+  it("DEEP_CONTEXT sabit sayıda (1 Core DB — app_today) sorgu çalıştırır (settings, progress, exams, planner API, taxonomy in-memory)", async () => {
     vi.mocked(withRlsReadDb).mockClear();
 
     await buildAiCoachContext("user-deep");
 
-    expect(vi.mocked(withRlsReadDb).mock.calls.length).toBe(2);
+    expect(vi.mocked(withRlsReadDb).mock.calls.length).toBe(1);
   });
 
   it("bağlam sorguları sabit bütçelidir ve N+1 içermez", async () => {
@@ -47,7 +47,7 @@ describe("AI Coach bağlam sorgu bütçesi (§4)", () => {
     await buildAiCoachContext("user-deep");
     const deepCalls = vi.mocked(withRlsReadDb).mock.calls.length;
 
-    expect(fastCalls).toBe(2);
-    expect(deepCalls).toBe(2);
+    expect(fastCalls).toBe(1);
+    expect(deepCalls).toBe(1);
   });
 });

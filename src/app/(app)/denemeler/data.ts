@@ -1,8 +1,8 @@
 import "server-only";
-import { sql } from "drizzle-orm";
+import { CANONICAL_SUBJECTS, CANONICAL_TOPICS } from "@kpss/curriculum";
 import { getAuthenticatedUser, getAuthenticatedUserToken } from "@/lib/supabase/server";
-import { withRlsDb } from "@/db/rls-client";
 import { examsServiceClient } from "@/lib/api-edge/exams-client";
+import { trtToday } from "@/lib/trt-date";
 
 async function getOwnerUserId(): Promise<string | null> {
   const user = await getAuthenticatedUser();
@@ -23,7 +23,7 @@ export type ExamListItem = {
 
 /**
  * EXAMS-CUTOVER-A: Deneme Merkezi listesi: Standalone Exams API -> Exams PostgreSQL.
- * Subject taxonomy is enriched via canonical Content domain.
+ * CORE-STATIC-RUNTIME-DECOUPLE-A: Subject taxonomy from canonical @kpss/curriculum package.
  */
 export async function getDenemelerData(): Promise<{ exams: ExamListItem[]; subjects: SubjectOption[] }> {
   const userId = await getOwnerUserId();
@@ -31,17 +31,19 @@ export async function getDenemelerData(): Promise<{ exams: ExamListItem[]; subje
   if (!userId || !token) return { exams: [], subjects: [] };
 
   try {
-    const [examResponse, subjects] = await Promise.all([
-      examsServiceClient.listExams(token, { limit: 100 }),
-      withRlsDb(userId, async (tx) => {
-        return await tx.execute<SubjectOption>(sql`
-          select id as "id", name as "name", color as "color" from subjects
-          order by sort_order
-        `);
-      }),
-    ]);
+    const examResponse = await examsServiceClient.listExams(token, { limit: 100 });
 
-    const subjectMap = new Map<string, SubjectOption>(subjects.map((s) => [s.id, s]));
+    const subjects: SubjectOption[] = CANONICAL_SUBJECTS.map((s) => ({
+      id: s.key,
+      name: s.name,
+      color: s.color,
+    }));
+
+    const subjectMap = new Map<string, SubjectOption>();
+    for (const s of subjects) {
+      subjectMap.set(s.id, s);
+      subjectMap.set(s.name, s);
+    }
 
     const exams: ExamListItem[] = (examResponse?.items ?? []).map((e) => {
       return {
@@ -76,22 +78,21 @@ export async function getExamFormOptions(): Promise<{
   const userId = await getOwnerUserId();
   if (!userId) return { subjects: [], topics: [], today: "" };
 
-  try {
-    return await withRlsDb(userId, async (tx) => {
-      const subjects = await tx.execute<SubjectOption>(sql`
-        select id as "id", name as "name", color as "color" from subjects
-        order by sort_order
-      `);
-      const topics = await tx.execute<TopicOption>(sql`
-        select id as "id", subject_id as "subjectId", name as "name" from topics
-        order by sort_order
-      `);
-      const [{ today }] = await tx.execute<{ today: string }>(sql`select app_today()::text as today`);
-      return { subjects, topics, today };
-    });
-  } catch {
-    return { subjects: [], topics: [], today: "" };
-  }
+  const subjects: SubjectOption[] = CANONICAL_SUBJECTS.map((s) => ({
+    id: s.key,
+    name: s.name,
+    color: s.color,
+  }));
+
+  const topics: TopicOption[] = CANONICAL_TOPICS.map((t) => ({
+    id: t.key,
+    subjectId: t.subjectKey,
+    name: t.name,
+  }));
+
+  const today = trtToday();
+
+  return { subjects, topics, today };
 }
 
 export type ExamForEdit = {

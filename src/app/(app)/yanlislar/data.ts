@@ -1,7 +1,6 @@
 import "server-only";
-import { sql } from "drizzle-orm";
+import { CANONICAL_SUBJECTS, CANONICAL_TOPICS } from "@kpss/curriculum";
 import { getAuthenticatedUser, getAuthenticatedUserToken } from "@/lib/supabase/server";
-import { withRlsDb } from "@/db/rls-client";
 import { progressServiceClient } from "@/lib/api-edge/progress-client";
 
 async function getOwnerUserId(): Promise<string | null> {
@@ -39,7 +38,7 @@ const EMPTY: YanlislarData = { items: [], subjects: [], topics: [] };
 
 /**
  * PROGRESS-CUTOVER-A: Yanlış Defteri reads wrong answers through Progress API.
- * Subject and topic taxonomy metadata continue from canonical content/taxonomy tables.
+ * CORE-STATIC-RUNTIME-DECOUPLE-A: Subject and topic taxonomy from canonical @kpss/curriculum package.
  */
 export async function getYanlislarData(): Promise<YanlislarData> {
   const userId = await getOwnerUserId();
@@ -48,31 +47,33 @@ export async function getYanlislarData(): Promise<YanlislarData> {
   try {
     const token = await getAuthenticatedUserToken();
 
-    const [subjects, topicRows, progressRes] = await Promise.all([
-      withRlsDb(userId, (tx) =>
-        tx.execute<SubjectOption>(sql`
-          select id as "id", name as "name", color as "color" from subjects
-          order by sort_order
-        `),
-      ),
-      withRlsDb(userId, (tx) =>
-        tx.execute<{ id: string; subjectId: string; name: string }>(sql`
-          select id as "id", subject_id as "subjectId", name as "name" from topics
-          order by sort_order
-        `),
-      ),
-      token ? progressServiceClient.listWrongAnswers(token) : Promise.resolve(null),
-    ]);
+    const progressRes = token ? await progressServiceClient.listWrongAnswers(token) : null;
 
-    const subjectIndexById = new Map(subjects.map((s, i) => [s.id, i]));
-    const subjectNameById = new Map(subjects.map((s) => [s.id, s.name]));
-    const topicNameById = new Map(topicRows.map((t) => [t.id, t.name]));
-
-    const topics: TopicOption[] = topicRows.map((t) => ({
-      id: t.id,
-      name: t.name,
-      subjectIndex: subjectIndexById.get(t.subjectId) ?? -1,
+    const subjects: SubjectOption[] = CANONICAL_SUBJECTS.map((s) => ({
+      id: s.key,
+      name: s.name,
+      color: s.color,
     }));
+
+    const subjectIndexById = new Map<string, number>();
+    const subjectNameById = new Map<string, string>();
+    subjects.forEach((s, i) => {
+      subjectIndexById.set(s.id, i);
+      subjectIndexById.set(s.name, i);
+      subjectNameById.set(s.id, s.name);
+      subjectNameById.set(s.name, s.name);
+    });
+
+    const topicNameById = new Map<string, string>();
+    const topics: TopicOption[] = CANONICAL_TOPICS.map((t) => {
+      topicNameById.set(t.key, t.name);
+      topicNameById.set(t.name, t.name);
+      return {
+        id: t.key,
+        name: t.name,
+        subjectIndex: subjectIndexById.get(t.subjectKey) ?? -1,
+      };
+    });
 
     let items: WrongAnswerListItem[] = [];
 
