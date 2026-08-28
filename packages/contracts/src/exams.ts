@@ -101,6 +101,121 @@ export interface ExamListResponse {
 }
 
 // ============================================================================
+// BACKUP EXPORT & IMPORT — raw Exams-owned rows (ids preserved)
+// ============================================================================
+
+export interface ExamBackupDto {
+  id: string;
+  userId: string;
+  date: string;
+  name: string;
+  publisher: string | null;
+  type: ExamTypeDto;
+  durationMin: number | null;
+  totalQuestions: number;
+  note: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ExamSubjectResultBackupDto {
+  id: string;
+  userId: string;
+  examId: string;
+  subjectId: string;
+  correct: number;
+  wrong: number;
+  blank: number;
+  net: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ExamTopicResultBackupDto {
+  id: string;
+  userId: string;
+  examId: string;
+  topicId: string;
+  correctCount: number;
+  wrongCount: number;
+  blankCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ExamsBackupDto {
+  userId: string;
+  exportedAt: string;
+  exams: ExamBackupDto[];
+  examSubjectResults: ExamSubjectResultBackupDto[];
+  examTopicResults: ExamTopicResultBackupDto[];
+}
+
+/**
+ * Backup rows on the way in. `userId` / `net` are optional: ownership is
+ * re-bound to the verified JWT sub and `net` is recomputed from correct/wrong.
+ */
+export type ExamImportRowDto = Omit<ExamBackupDto, "userId" | "createdAt" | "updatedAt"> & {
+  userId?: string;
+  createdAt?: string;
+  updatedAt?: string;
+};
+export type ExamSubjectResultImportRowDto = Omit<
+  ExamSubjectResultBackupDto,
+  "userId" | "net" | "createdAt" | "updatedAt"
+> & { userId?: string; net?: number; createdAt?: string; updatedAt?: string };
+export type ExamTopicResultImportRowDto = Omit<
+  ExamTopicResultBackupDto,
+  "userId" | "createdAt" | "updatedAt"
+> & { userId?: string; createdAt?: string; updatedAt?: string };
+
+export interface ExamsImportRequest {
+  exams?: ExamImportRowDto[];
+  examSubjectResults?: ExamSubjectResultImportRowDto[];
+  examTopicResults?: ExamTopicResultImportRowDto[];
+}
+
+export interface ExamsImportResponse {
+  success: boolean;
+  counts: {
+    exams: number;
+    examSubjectResults: number;
+    examTopicResults: number;
+  };
+}
+
+// ============================================================================
+// INTERNAL (service-authenticated) READ CONTRACTS
+// ============================================================================
+
+/**
+ * Nightly-cron R2/R3 (`evaluateExamTrendRule`) inputs. One entry per subject
+ * with at least 3 `genel_deneme` results: the 3 most-recent nets oldest→newest,
+ * plus the newest exam id (dedupe key component).
+ */
+export interface ExamsTrendInputDto {
+  subjectId: string;
+  lastThreeNetsChronological: number[];
+  latestExamId: string;
+}
+
+export interface ExamsTrendInputsResponse {
+  subjects: ExamsTrendInputDto[];
+}
+
+/** AI Coach context — recent exams slice (all types), newest first. */
+export interface ExamsAiRecentExamDto {
+  name: string;
+  date: string;
+  totalNet: number;
+  durationMin: number | null;
+}
+
+export interface ExamsAiContextDto {
+  recentExams: ExamsAiRecentExamDto[];
+}
+
+// ============================================================================
 // META & HEALTH
 // ============================================================================
 

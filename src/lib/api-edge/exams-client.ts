@@ -1,72 +1,104 @@
 /**
- * @fileoverview Typed Edge Gateway Client for Standalone Practice Exams Service.
- * Connects Next.js Server Components / Actions to Exams API on port 3007 (or configured URL).
+ * @fileoverview Typed Edge Gateway Client for the Standalone Practice Exams service.
+ *
+ * Server-side only — the browser never learns the physical Exams URL or the
+ * internal service secret. Read failures return null / [] (the consumer shows an
+ * empty/error state). CRUD helpers return null/false on failure.
  */
 
+import "server-only";
+import { HEADER_REQUEST_ID } from "@kpss/contracts";
 import type {
   CreateExamRequest,
   ExamDto,
   ExamListResponse,
+  ExamsAiContextDto,
+  ExamsBackupDto,
+  ExamsImportRequest,
+  ExamsImportResponse,
   ExamsMetaDto,
+  ExamsTrendInputsResponse,
   UpdateExamRequest,
 } from "@kpss/contracts";
 
-export class ExamsServiceClient {
-  private baseUrl: string;
-  private timeoutMs: number;
+export interface ExamsServiceClientOptions {
+  baseUrl?: string;
+  timeoutMs?: number;
+  serviceSecret?: string;
+}
 
-  constructor(options?: { baseUrl?: string; timeoutMs?: number }) {
-    this.baseUrl = (
-      options?.baseUrl ||
-      process.env.EXAMS_API_BASE_URL ||
-      "http://127.0.0.1:3007"
-    ).replace(/\/$/, "");
+interface RequestOptions extends RequestInit {
+  authToken?: string;
+  /** Use the internal service secret instead of a user JWT (cron / AI context). */
+  system?: boolean;
+}
+
+export class ExamsServiceClient {
+  private readonly explicitBaseUrl?: string;
+  private readonly explicitSecret?: string;
+  private readonly timeoutMs: number;
+
+  constructor(options?: ExamsServiceClientOptions) {
+    this.explicitBaseUrl = options?.baseUrl;
+    this.explicitSecret = options?.serviceSecret;
     this.timeoutMs = options?.timeoutMs ?? 4000;
   }
 
-  private async fetchWithTimeout<T>(
-    endpoint: string,
-    options: RequestInit = {},
-    authToken?: string,
-  ): Promise<T> {
-    const url = `${this.baseUrl}${endpoint}`;
+  /** Resolved per call: a constructor override wins, otherwise the current env. */
+  private get baseUrl(): string {
+    return (
+      this.explicitBaseUrl ??
+      process.env.EXAMS_API_BASE_URL ??
+      "http://127.0.0.1:3007"
+    ).replace(/\/$/, "");
+  }
+
+  private get serviceSecret(): string | undefined {
+    return this.explicitSecret ?? process.env.EXAMS_SERVICE_SECRET;
+  }
+
+  private async call<T>(endpoint: string, options: RequestOptions = {}): Promise<T> {
+    const { authToken, system, ...init } = options;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.timeoutMs);
 
     const headers: Record<string, string> = {
       "Content-Type": "application/json",
-      ...(options.headers as Record<string, string>),
+      [HEADER_REQUEST_ID]: `next-exams-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      ...(init.headers as Record<string, string>),
     };
 
-    if (authToken) {
-      headers.Authorization = authToken.startsWith("Bearer ")
-        ? authToken
-        : `Bearer ${authToken}`;
+    if (system) {
+      if (!this.serviceSecret) {
+        throw new Error("ExamsServiceClient: system call requires EXAMS_SERVICE_SECRET.");
+      }
+      headers["x-service-auth"] = this.serviceSecret;
+    } else if (authToken) {
+      headers.Authorization = authToken.startsWith("Bearer ") ? authToken : `Bearer ${authToken}`;
     }
 
     try {
-      const response = await fetch(url, {
-        ...options,
+      const res = await fetch(`${this.baseUrl}${endpoint}`, {
+        ...init,
         headers,
         signal: controller.signal,
+        cache: "no-store",
       });
-
-      if (!response.ok) {
-        const errorText = await response.text().catch(() => "");
-        throw new Error(
-          `Exams API error (${response.status}): ${errorText || response.statusText}`,
-        );
+      if (!res.ok) {
+        const text = await res.text().catch(() => "");
+        throw new Error(`Exams API ${res.status} for ${endpoint}: ${text || res.statusText}`);
       }
-
-      return (await response.json()) as T;
+      return (await res.json()) as T;
     } finally {
       clearTimeout(timer);
     }
   }
 
+  // ---- meta / CRUD (unchanged surface; failure → null/[]/false) ----
+
   public async getMeta(): Promise<ExamsMetaDto | null> {
     try {
-      return await this.fetchWithTimeout<ExamsMetaDto>("/v1/meta");
+      return await this.call<ExamsMetaDto>("/v1/meta");
     } catch {
       return null;
     }
@@ -80,13 +112,8 @@ export class ExamsServiceClient {
       const params = new URLSearchParams();
       if (options?.limit) params.set("limit", String(options.limit));
       if (options?.offset) params.set("offset", String(options.offset));
-
       const qs = params.toString() ? `?${params.toString()}` : "";
-      return await this.fetchWithTimeout<ExamListResponse>(
-        `/v1/exams${qs}`,
-        {},
-        authToken,
-      );
+      return await this.call<ExamListResponse>(`/v1/exams${qs}`, { authToken });
     } catch {
       return null;
     }
@@ -94,11 +121,7 @@ export class ExamsServiceClient {
 
   public async getExam(authToken: string, id: string): Promise<ExamDto | null> {
     try {
-      return await this.fetchWithTimeout<ExamDto>(
-        `/v1/exams/${encodeURIComponent(id)}`,
-        {},
-        authToken,
-      );
+      return await this.call<ExamDto>(`/v1/exams/${encodeURIComponent(id)}`, { authToken });
     } catch {
       return null;
     }
@@ -109,14 +132,11 @@ export class ExamsServiceClient {
     payload: CreateExamRequest,
   ): Promise<{ id: string } | null> {
     try {
-      return await this.fetchWithTimeout<{ id: string }>(
-        "/v1/exams",
-        {
-          method: "POST",
-          body: JSON.stringify(payload),
-        },
+      return await this.call<{ id: string }>("/v1/exams", {
+        method: "POST",
+        body: JSON.stringify(payload),
         authToken,
-      );
+      });
     } catch {
       return null;
     }
@@ -128,14 +148,11 @@ export class ExamsServiceClient {
     payload: UpdateExamRequest,
   ): Promise<boolean> {
     try {
-      const res = await this.fetchWithTimeout<{ success: boolean }>(
-        `/v1/exams/${encodeURIComponent(id)}`,
-        {
-          method: "PUT",
-          body: JSON.stringify(payload),
-        },
+      const res = await this.call<{ success: boolean }>(`/v1/exams/${encodeURIComponent(id)}`, {
+        method: "PUT",
+        body: JSON.stringify(payload),
         authToken,
-      );
+      });
       return res?.success ?? false;
     } catch {
       return false;
@@ -144,16 +161,58 @@ export class ExamsServiceClient {
 
   public async deleteExam(authToken: string, id: string): Promise<boolean> {
     try {
-      const res = await this.fetchWithTimeout<{ success: boolean }>(
-        `/v1/exams/${encodeURIComponent(id)}`,
-        {
-          method: "DELETE",
-        },
+      const res = await this.call<{ success: boolean }>(`/v1/exams/${encodeURIComponent(id)}`, {
+        method: "DELETE",
         authToken,
-      );
+      });
       return res?.success ?? false;
     } catch {
       return false;
+    }
+  }
+
+  // ---- backup export / import (EXAMS-RESIDUAL-SERVICE-SEAM-A) ----
+
+  /** Full user-owned Exams backup slice. Throws on failure (backup must fail loud). */
+  public async exportBackup(authToken: string): Promise<ExamsBackupDto> {
+    return this.call<ExamsBackupDto>("/v1/exams/export", { authToken });
+  }
+
+  /** Restore the user-owned Exams slice (one Exams-DB transaction). Throws on failure. */
+  public async importBackup(
+    authToken: string,
+    data: ExamsImportRequest,
+  ): Promise<ExamsImportResponse> {
+    return this.call<ExamsImportResponse>("/v1/exams/import", {
+      method: "PUT",
+      body: JSON.stringify(data),
+      authToken,
+    });
+  }
+
+  // ---- internal (cron / AI context — x-service-auth) ----
+
+  /** Nightly cron R2/R3 (`evaluateExamTrendRule`) inputs. Failure → empty. */
+  public async systemGetTrendInputs(userId: string): Promise<ExamsTrendInputsResponse> {
+    try {
+      return await this.call<ExamsTrendInputsResponse>(
+        `/v1/internal/exams/trend-inputs?userId=${encodeURIComponent(userId)}`,
+        { system: true },
+      );
+    } catch {
+      return { subjects: [] };
+    }
+  }
+
+  /** AI Coach context recent-exams slice. Failure → empty. */
+  public async systemGetAiContext(userId: string, limit = 5): Promise<ExamsAiContextDto> {
+    try {
+      return await this.call<ExamsAiContextDto>(
+        `/v1/internal/exams/ai-context?userId=${encodeURIComponent(userId)}&limit=${limit}`,
+        { system: true },
+      );
+    } catch {
+      return { recentExams: [] };
     }
   }
 }
