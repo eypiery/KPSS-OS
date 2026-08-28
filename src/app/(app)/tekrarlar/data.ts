@@ -14,6 +14,13 @@ export type TekrarQueueItem = {
   label: string;
   currentStep: number;
   nextReviewDate: string;
+  /**
+   * PROGRESS-WORKBOOK-PHOTO-RESIDUAL-A — the SR anchor, carried straight from the
+   * Progress `SrItemDto` so the workbook retrieval assembler needs no Core
+   * `sr_items` read. Unused by the review UI itself.
+   */
+  topicId: string | null;
+  wrongAnswerId: string | null;
 };
 
 export type TekrarlarData = {
@@ -50,6 +57,8 @@ export async function getTekrarlarData(): Promise<TekrarlarData> {
         label: item.refType === "konu" ? `Konu Tekrarı (${item.topicId ?? ""})` : "Yanlış Soru Tekrarı",
         currentStep: item.currentStep,
         nextReviewDate: item.nextReviewDate,
+        topicId: item.topicId ?? null,
+        wrongAnswerId: item.wrongAnswerId ?? null,
       }));
 
       return { queue, totalDue };

@@ -38,15 +38,22 @@ export interface IProgressRepository {
 }
 
 export interface IWrongAnswerRepository {
-  listWrongAnswers(userId: string, options?: { status?: string; subjectId?: string; limit?: number }): Promise<WrongAnswerDto[]>;
+  listWrongAnswers(
+    userId: string,
+    options?: { status?: string; subjectId?: string; limit?: number; ids?: string[] },
+  ): Promise<WrongAnswerDto[]>;
   getWrongAnswer(userId: string, id: string): Promise<WrongAnswerDto | null>;
   createWrongAnswer(userId: string, input: CreateWrongAnswerRequest): Promise<{ id: string }>;
   updateWrongAnswer(userId: string, input: UpdateWrongAnswerRequest): Promise<void>;
+  /** PROGRESS-WORKBOOK-PHOTO-RESIDUAL-A — set/clear `photo_path` only. false = not the caller's row. */
+  setPhotoPath(userId: string, id: string, photoPath: string | null): Promise<boolean>;
   deleteWrongAnswer(userId: string, id: string): Promise<void>;
 }
 
 export interface ISpacedRepetitionRepository {
   listDueReviews(userId: string, today?: string): Promise<SrItemDto[]>;
+  /** PROGRESS-WORKBOOK-PHOTO-RESIDUAL-A — distinct topic ids of ACTIVE `konu` SR items. */
+  listActiveTopicIds(userId: string): Promise<string[]>;
   getSrItem(userId: string, id: string): Promise<SrItemDto | null>;
   createSrItem(userId: string, input: { refType: SrRefType; topicId?: string; wrongAnswerId?: string; nextReviewDate: string }): Promise<SrItemDto>;
   recordReview(userId: string, srItemId: string, result: SrReviewResult, today: string): Promise<SubmitSrReviewResponse>;
