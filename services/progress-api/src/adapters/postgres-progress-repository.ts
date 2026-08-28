@@ -44,6 +44,21 @@ import { calculateMasteryScore } from "../domain/mastery-calculator.js";
 import { getIstanbulDate } from "../domain/istanbul-clock.js";
 
 
+function parseMasteryComponents(val: unknown): MasteryComponentsDto | null {
+  if (!val) return null;
+  if (typeof val === "string") {
+    try {
+      return JSON.parse(val) as MasteryComponentsDto;
+    } catch {
+      return null;
+    }
+  }
+  if (typeof val === "object") {
+    return val as MasteryComponentsDto;
+  }
+  return null;
+}
+
 // Helper for mapping topic progress row
 function mapTopicProgressRow(row: Record<string, unknown>): TopicProgressDto {
   return {
@@ -52,7 +67,7 @@ function mapTopicProgressRow(row: Record<string, unknown>): TopicProgressDto {
     topicId: String(row.topic_id),
     isCompleted: Boolean(row.is_completed),
     masteryScore: Number(row.mastery_score ?? 0),
-    masteryComponents: row.mastery_components ? (row.mastery_components as MasteryComponentsDto) : null,
+    masteryComponents: parseMasteryComponents(row.mastery_components),
     masteryCalculatedAt:
       row.mastery_calculated_at instanceof Date
         ? row.mastery_calculated_at.toISOString()
