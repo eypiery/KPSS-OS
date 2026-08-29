@@ -1,0 +1,326 @@
+import {
+  AgeDifferenceDiagram,
+  AverageSpeedTrapDiagram,
+  AverageTotalDiagram,
+  ConsecutiveNumberDiagram,
+  ConsecutivePercentTrapDiagram,
+  MixtureTableDiagram,
+  ProblemTemplateDiagram,
+  ProfitLossChainDiagram,
+  RemainderFractionDiagram,
+  SimpleInterestDiagram,
+  WorkerPoolDiagram,
+} from "../diagrams/problemler-diagrams";
+import type { LessonContent } from "../types";
+
+/**
+ * MAT-13-problemler.md'den elle türetildi (bilgi kaybı yok).
+ * 10 alt konu (13.1-13.10) + ortak şablon = 11 bölüm.
+ * Pattern sırası: rule-first(1) → rule-first(2) → worked-question(3) →
+ * rule-first(4) → misconception(5) → worked-question(6) → rule-first(7) →
+ * discovery(8) → misconception(9) → rule-first(10) → worked-question(11)
+ * — art arda en fazla 2 aynı pattern (1,2).
+ */
+export const mat13ProblemlerLesson: LessonContent = {
+  hero: {
+    title: "Problemler",
+    oneLiner:
+      "Problemler, KPSS matematiğinin en yüksek soru bandıdır (~10 soru). Sayı, kesir, yaş, yüzde, kâr-zarar, faiz, karışım, hareket, işçi-havuz ve ortalama — hepsi TEK bir çözüm şablonuna oturur.",
+    importance: "Yüksek",
+  },
+  sections: [
+    {
+      step: 1,
+      title: "Ortak Problem Şablonu",
+      pattern: "rule-first",
+      rule: "Her problem tipi aynı dört adımı izler: (1) bilinmeyeni seç, (2) sözel ifadeyi denkleme çevir, (3) denklemi çöz, (4) SORULAN değere dön.",
+      why: [
+        "Bilinmeyen genelde istenen değer değil, en sade büyüklüktür (örn. ardışık sayılarda ortanca).",
+        "Sözel çeviri MAT-12'deki sözlüğü kullanır: 'fazlası' toplama, 'katı' çarpma gibi.",
+        "Son adım kritiktir: denklemi çözmek çoğu zaman SORUYU cevaplamaz, bulunan x'in soruyla ilişkisi kurulmalıdır.",
+      ],
+      diagram: ProblemTemplateDiagram(),
+      diagramCaption: "Bilinmeyeni seç → denkleme çevir → çöz → istenen değere dön.",
+      badges: ["temel-kural"],
+      example: {
+        prompt: "Bir sayının 3 katının 5 fazlası 20 ise sayının kendisi kaçtır?",
+        solutionLines: ["3x+5=20 → x=5"],
+        answer: "5 (burada istenen zaten x'in kendisiydi).",
+      },
+      miniConclusion: "Dört adımlı şablon tüm alt tiplerin temelidir. Şimdi bu şablonu en saf hâliyle sayı problemlerinde uygulayalım.",
+      miniChallenge: {
+        question: "Bir problemde bulunan x değeri her zaman sorunun cevabı mıdır?",
+        answer: "Hayır — çoğu zaman istenen, x'ten türetilen başka bir değerdir.",
+      },
+    },
+    {
+      step: 2,
+      title: "Sayı Problemleri",
+      pattern: "rule-first",
+      bridge: "Ortak şablonu en saf hâliyle, doğrudan sayılar üzerinde uygulayalım.",
+      rule: "Sayı problemleri doğrudan çeviridir; ardışık sayı sorularında ORTANCA sayı bilinmeyen seçilirse işlem kısalır.",
+      why: [
+        "Ardışık üç sayı n−1, n, n+1 olarak yazılabilir; ortanca n seçilir.",
+        "Bu üç sayının toplamı (n−1)+n+(n+1)=3n olur — sadece ortancanın 3 katıdır.",
+        "İlk sayıyı (n) bilinmeyen seçmek yerine ortancayı seçmek toplamı tek terime indirger.",
+      ],
+      diagram: ConsecutiveNumberDiagram(),
+      diagramCaption: "Ardışık üç sayı: (n−1)+n+(n+1)=3n — ortanca seçimi işlemi kısaltır.",
+      badges: ["kpss-sik"],
+      example: {
+        prompt: "Ardışık üç doğal sayının toplamı 33'tür, en büyük sayı kaçtır?",
+        solutionLines: ["3n=33 → n=11 (ortanca)"],
+        answer: "12 (en büyük sayı n+1).",
+      },
+      miniConclusion: "Ortanca seçimi ardışık sayı sorularını hızlandırır. Şimdi 'kalanının' kelimesinin kesir problemlerinde nasıl bir tuzak kurduğuna bakalım.",
+      miniChallenge: {
+        question: "Ardışık iki sayının toplamı 25 ise büyük sayı kaçtır?",
+        answer: "13 (n+(n+1)=25 → n=12, büyük=13).",
+      },
+    },
+    {
+      step: 3,
+      title: "Kesir Problemleri",
+      pattern: "worked-question",
+      bridge: "Bir KPSS klasiğini çözelim: 'parasının 1/3'ünü harcayan birinin kalanının yarısı' ifadesi neyi anlatır?",
+      rule: "'Kalanının' kelimesi görülünce, kesir BÜTÜNE değil KALANA uygulanır; bütün x alınır (veya paydaların EKOK'u).",
+      why: [
+        "x parasının 1/3'ü harcanınca kalan, bütünün 2/3'üdür (x−x/3=2x/3).",
+        "'Kalanının yarısı' ifadesi bu 2x/3'ün yarısını ister, x'in yarısını DEĞİL.",
+        "(2x/3)·(1/2)=x/3 işlemiyle sonuç bulunur — bu, bütünün 1/3'üne eşittir.",
+      ],
+      diagram: RemainderFractionDiagram(),
+      diagramCaption: "Bütün x, harcanan x/3, kalan 2x/3; kalanının yarısı = (2x/3)(1/2)=x/3.",
+      badges: ["en-cok-karistirilan"],
+      example: {
+        prompt: "Parasının 1/3'ünü harcayan birinin kalanının yarısını vermesi, paranın kaçta kaçıdır?",
+        solutionLines: ["Kalan: 2x/3", "Kalanının yarısı: (2x/3)(1/2)"],
+        answer: "x/3 (paranın 1/3'ü).",
+      },
+      miniConclusion: "'Kalanının' ifadesi kesri kalana uygular, bütüne değil. Şimdi yaş problemlerindeki iki değişmeze bakalım.",
+      miniChallenge: {
+        question: "Bir havuzun yarısı dolu; kalanının 1/4'ü daha doldurulursa havuz kaçta kaça çıkar?",
+        answer: "5/8 (1/2 + (1/2)(1/4) = 1/2+1/8).",
+      },
+    },
+    {
+      step: 4,
+      title: "Yaş Problemleri",
+      pattern: "rule-first",
+      bridge: "Yaş problemlerinde zamanla değişen ve hiç değişmeyen iki büyüklük vardır — bunları ayırt edelim.",
+      rule: "İki kişinin yaş FARKI zamanla DEĞİŞMEZ; yaş ORANI zamanla değişir. 't yıl önce/sonra' ifadesi HERKESE aynı t kadar işlenir.",
+      why: [
+        "Baba-oğul örneğinde yıllar geçtikçe ikisi de aynı miktarda yaşlanır, fark hep sabit kalır.",
+        "Oran ise değişir: 40/10=4 iken 10 yıl sonra 50/20=2,5 olur — fark (30) aynı kalmıştır.",
+        "n kişilik bir grubun yaş toplamı t yılda n·t kadar artar, çünkü her biri t yaş alır.",
+      ],
+      diagram: AgeDifferenceDiagram(),
+      diagramCaption: "Baba-oğul farkı (30) hep sabit kalır; oran 4'ten 2,5'e değişir.",
+      badges: ["temel-kural"],
+      example: {
+        prompt: "Bir baba 30, oğlu 5 yaşındadır. Kaç yıl sonra baba oğlunun 3 katı olur?",
+        solutionLines: ["30+t = 3(5+t)", "30+t = 15+3t → 15=2t"],
+        answer: "7,5 yıl sonra.",
+      },
+      miniConclusion: "Yaş farkı sabit, oran değişkendir. Şimdi bu iki değişmez fikrinden yüzde problemlerinin çarpan mantığına geçelim.",
+      miniChallenge: {
+        question: "İki kardeşin yaş farkı 6'dır. 5 yıl sonra bu fark kaç olur?",
+        answer: "Yine 6 (fark asla değişmez).",
+      },
+    },
+    {
+      step: 5,
+      title: "Yüzde Problemleri",
+      pattern: "misconception",
+      bridge: "Bir fiyata üst üste iki kez %10 zam gelirse toplam artış %20 midir?",
+      rule: "Yüzde değişimler ÇARPAN modeliyle işlenir: %x artış → ×(1+x/100), %x azalış → ×(1−x/100). ARDIŞIK yüzdeler ÇARPILIR, toplanmaz.",
+      why: [
+        "İlk %10 zam fiyatı 1,1 katına çıkarır; ikinci %10 zam bu YENİ fiyata uygulanır.",
+        "İki çarpan art arda uygulandığında 1,1×1,1=1,21 bulunur, yani toplam artış %21'dir.",
+        "Yüzdeleri doğrudan toplamak (%10+%10=%20), ikinci zammın büyümüş fiyata uygulandığını göz ardı eder.",
+      ],
+      diagram: ConsecutivePercentTrapDiagram(),
+      diagramCaption: "%10+%10 zam = 1,1×1,1 = 1,21 → %21 (toplanarak %20 değil).",
+      badges: ["en-cok-karistirilan"],
+      misconception: {
+        wrongAnswer: "\"Üst üste iki %10 zam, toplamda %20 zam demektir çünkü 10+10=20.\"",
+        whyWrong: "İkinci zam ilk zamdan sonraki YENİ fiyata uygulanır. Çarpanlar (1,1 ve 1,1) çarpılmalıdır: 1,1×1,1=1,21, yani gerçek artış %21'dir.",
+      },
+      example: {
+        prompt: "100 TL'lik bir mal önce %20 sonra %10 indirim görürse son fiyat kaç TL olur?",
+        solutionLines: ["100×0,80×0,90"],
+        answer: "72 TL.",
+      },
+      miniConclusion: "Ardışık yüzdeler çarpan olarak çarpılır. Şimdi bu çarpan mantığını ticari kâr-zarar sorularında uygulayalım.",
+      miniChallenge: {
+        question: "%25 artışın çarpan karşılığı nedir?",
+        answer: "×1,25 (1+25/100).",
+      },
+    },
+    {
+      step: 6,
+      title: "Kâr-Zarar Problemleri",
+      pattern: "worked-question",
+      bridge: "Bir tüccar malı maliyetinin üzerine kâr koyarak satıyor — bu yüzde hangi değer üzerinden hesaplanır?",
+      rule: "Satış = Maliyet(1 ± yüzde/100). Yüzde kâr/zarar AKSİ belirtilmedikçe MALİYET üzerinden hesaplanır; 'satış üzerinden' denirse taban değişir.",
+      why: [
+        "Kâr-zarar, yüzde çarpan modelinin ticarete uygulanmış hâlidir.",
+        "Maliyet üzerine %x kâr eklenirse satış fiyatı maliyetin (1+x/100) katıdır.",
+        "Etiket üzerinden indirimde ise satış=etiket×(1−indirim/100) olur — zincirleme sorularda alış→etiket→indirimli satış sırayla çarpanlanır.",
+      ],
+      diagram: ProfitLossChainDiagram(),
+      diagramCaption: "Satış = Maliyet·(1+kâr%/100) — yüzde aksi belirtilmedikçe maliyet üzerinden.",
+      badges: ["kpss-sik"],
+      example: {
+        prompt: "Maliyeti 200 TL olan bir ürün %15 kârla satılırsa satış fiyatı kaç TL'dir?",
+        solutionLines: ["200 × 1,15"],
+        answer: "230 TL.",
+      },
+      miniConclusion: "Kâr-zarar hesabı maliyet tabanlı çarpan modelidir. Şimdi zamanla büyüyen bir başka çarpan ailesine, faize geçelim.",
+      miniChallenge: {
+        question: "Maliyeti 150 TL olan ürün %10 zararla satılırsa satış fiyatı kaç TL'dir?",
+        answer: "135 TL (150×0,90).",
+      },
+    },
+    {
+      step: 7,
+      title: "Faiz Problemleri",
+      pattern: "rule-first",
+      bridge: "Kâr-zarar tek seferlik bir çarpandı; faiz ise zamana yayılan bir başka hesaptır.",
+      rule: "Basit faiz: F = A·n·t/100 (A anapara, n yıllık faiz oranı %, t yıl). Süre AY cinsindense payda 1200 olur: F = A·n·t/1200.",
+      why: [
+        "Faiz, anaparanın (A) yıllık orana (n) ve geçen süreye (t) bağlı olarak büyümesidir.",
+        "Yıl cinsinden süre paydası 100'dür; ay cinsinden süre 12 kat daha küçük birimler taşıdığından payda 1200'e çıkar.",
+        "100 ile 1200'ün karıştırılması, sonucun 12 kat şaşmasına yol açan klasik bir hatadır.",
+      ],
+      diagram: SimpleInterestDiagram(),
+      diagramCaption: "F=A·n·t/100 (yıl); süre ay ise F=A·n·t/1200.",
+      badges: ["temel-kural"],
+      example: {
+        prompt: "5000 TL anapara %12 yıllık faizle 8 ay bekletilirse faiz getirisi kaç TL'dir?",
+        solutionLines: ["F = 5000·12·8/1200"],
+        answer: "400 TL.",
+      },
+      miniConclusion: "Faiz formülünde süre birimi payda seçimini belirler. Şimdi iki farklı maddenin birleştiği karışım problemlerine bakalım.",
+      miniChallenge: {
+        question: "10000 TL anapara %10 yıllık faizle 6 ay bekletilirse faiz getirisi kaç TL'dir?",
+        answer: "500 TL (10000·10·6/1200).",
+      },
+    },
+    {
+      step: 8,
+      title: "Karışım Problemleri",
+      pattern: "discovery",
+      bridge: "%20 tuzlu 100 gram suya biraz daha su eklenirse tuz oranı ne olur dersin?",
+      rule: "Karışım oranı daima MADDE/TOPLAM'dır. Karışımlar birleştirilirken MADDE miktarları toplanır; su eklemek madde miktarını DEĞİŞTİRMEZ, yalnızca toplamı artırır.",
+      why: [
+        "%20 tuzlu 100 gramda tuz miktarı 20 gramdır — bu miktar sabittir.",
+        "Su eklenince toplam karışım miktarı artar (örneğin 150 grama çıkar) ama tuzun kendisi artmaz.",
+        "Oran (madde/toplam) paydası büyüdüğü için düşer: 20/100'den 20/150'ye geriler.",
+      ],
+      diagram: MixtureTableDiagram(),
+      diagramCaption: "Tuz (20g) sabit kalır, toplam (100g→150g) artar → oran düşer (20/150).",
+      example: {
+        prompt: "%30 tuzlu 200 gram karışıma 100 gram su eklenirse yeni tuz oranı yüzde kaçtır?",
+        solutionLines: ["Tuz miktarı: 200×0,30=60g (değişmez)", "Yeni toplam: 300g"],
+        answer: "%20 (60/300).",
+      },
+      miniConclusion: "Karışımda madde sabit kalır, toplam değişir, oran buna göre kayar. Şimdi hareket eden nesnelerin problemlerine geçelim.",
+      miniChallenge: {
+        question: "%40 tuzlu 50 gram karışıma 50 gram daha su eklenirse yeni oran yüzde kaçtır?",
+        answer: "%20 (tuz 20g sabit, toplam 100g'a çıktı: 20/100).",
+      },
+    },
+    {
+      step: 9,
+      title: "Hareket Problemleri",
+      pattern: "misconception",
+      bridge: "Gidişte 60 km/s, dönüşte 40 km/s giden bir aracın ortalama hızı (60+40)/2=50 km/s midir?",
+      rule: "Ortalama hız = TOPLAM yol / TOPLAM zaman'dır — hızların aritmetik ortalaması ALINMAZ. Birbirine doğru hareket → hızlar TOPLANIR (V1+V2); kovalama (aynı yön) → hızlar ÇIKARILIR (V1−V2).",
+      why: [
+        "Gidiş ve dönüşte farklı sürelerde yol alınır; hızların ortalaması bu süre farkını göz ardı eder.",
+        "Doğru yöntem, toplam kat edilen yolu toplam geçen süreye bölmektir.",
+        "Bu yüzden (60+40)/2=50 yerine gerçek ortalama hız genelde 50'den farklı (burada 48) çıkar.",
+      ],
+      diagram: AverageSpeedTrapDiagram(),
+      diagramCaption: "Ortalama hız = toplam yol/toplam zaman = 48 km/s (hızların ortalaması olan 50 DEĞİL).",
+      badges: ["en-cok-karistirilan"],
+      misconception: {
+        wrongAnswer: "\"Gidiş 60 km/s, dönüş 40 km/s ise ortalama hız (60+40)/2=50 km/s'dir.\"",
+        whyWrong: "Bu hesap gidiş ve dönüşte GEÇEN SÜRELERİN farklı olduğunu göz ardı eder. Doğru yöntem toplam yolu toplam zamana bölmektir; sonuç genelde iki hızın aritmetik ortalamasından farklı çıkar (burada 48 km/s).",
+      },
+      example: {
+        prompt: "120 km'lik yolu gidişte 60 km/s, dönüşte 40 km/s hızla alan aracın ortalama hızı kaçtır?",
+        solutionLines: ["Gidiş süresi: 120/60=2 saat", "Dönüş süresi: 120/40=3 saat", "Toplam yol: 240 km, toplam süre: 5 saat"],
+        answer: "48 km/s (240/5).",
+      },
+      miniConclusion: "Ortalama hız her zaman toplam yol/toplam zamandır. Son olarak birden fazla işçinin birlikte çalıştığı problemlere bakalım.",
+      miniChallenge: {
+        question: "Birbirine doğru hareket eden 80 km/s ve 60 km/s hızındaki iki araç hangi hızla yaklaşır?",
+        answer: "140 km/s (V1+V2).",
+      },
+    },
+    {
+      step: 10,
+      title: "İşçi-Havuz Problemleri",
+      pattern: "rule-first",
+      bridge: "Bir işi tek başına bitiren işçilerin birim zamandaki işleri nasıl birleşir?",
+      rule: "Bir işi t saatte bitiren birim zamanda işin 1/t'sini yapar. Birlikte çalışan a ve b sürelerindeki işçiler için 1/a + 1/b = 1/T (T: birlikte bitirme süresi). Boşaltan musluk NEGATİF katılır: 1/a − 1/b.",
+      why: [
+        "t saatte biten bir işin, 1 saatte yapılan kısmı 1/t'dir (iş=1 kabulüyle).",
+        "Birlikte çalışan iki işçinin birim zamandaki işleri TOPLANIR, çünkü ikisi de aynı işi ilerletir.",
+        "Boşaltan bir musluk ise doldurulanı geri aldığından işe EKSİ katkı yapar.",
+      ],
+      diagram: WorkerPoolDiagram(),
+      diagramCaption: "1/a+1/b=1/T (birlikte çalışma); boşaltan musluk 1/a−1/b (eksi katkı).",
+      badges: ["temel-kural"],
+      example: {
+        prompt: "Bir havuzu dolduran musluk 6 saatte, boşaltan musluk 12 saatte bitiriyorsa ikisi birden açıkken havuz kaç saatte dolar?",
+        solutionLines: ["1/6 − 1/12 = 2/12 − 1/12 = 1/12"],
+        answer: "12 saat.",
+      },
+      miniConclusion: "Birim işler toplanır, boşaltan eksi katılır. Son olarak sayı gruplarının ortalamasıyla ilgili sorulara bakalım.",
+      miniChallenge: {
+        question: "Bir işi 4 saatte biten işçi ile 4 saatte biten başka bir işçi birlikte çalışırsa iş kaç saatte biter?",
+        answer: "2 saat (1/4+1/4=1/2 → T=2).",
+      },
+    },
+    {
+      step: 11,
+      title: "Ortalama Problemleri",
+      pattern: "worked-question",
+      bridge: "Son olarak bir KPSS klasiğini çözelim: ortalaması 70 olan bir sınıfa 70 puan alan bir öğrenci daha eklenirse ortalama nasıl değişir?",
+      rule: "Ortalama = toplam/adet, bu yüzden toplam = ortalama × adet'tir. Ortalama soruları ORTALAMALARLA değil TOPLAMLARLA çözülür; ortalaması o olan gruba o değerinde bir eleman eklenirse ortalama DEĞİŞMEZ.",
+      why: [
+        "Ortalamayı doğrudan değiştirmeye çalışmak yanıltıcıdır; önce toplam bulunmalıdır.",
+        "n kişinin ortalaması o ise toplamları n·o'dur — bu, yeni eleman eklenince güncellenecek temel değerdir.",
+        "Eklenen elemanın değeri mevcut ortalamayla aynıysa, yeni toplam da adet oranında arttığından ortalama sabit kalır.",
+      ],
+      diagram: AverageTotalDiagram(),
+      diagramCaption: "toplam=ortalama×adet; ortalaması o olan gruba o değeri eklenirse ortalama değişmez.",
+      badges: ["kpss-sik"],
+      example: {
+        prompt: "5 sayının ortalaması 12'dir. Bu gruba 30 değerinde bir sayı eklenirse yeni ortalama kaçtır?",
+        solutionLines: ["Eski toplam: 5×12=60", "Yeni toplam: 60+30=90, yeni adet: 6"],
+        answer: "15 (90/6).",
+      },
+      miniConclusion: "Problemler konusunu tamamladın! Ortak şablondan sayı, kesir, yaş, yüzde, kâr-zarar, faiz, karışım, hareket, işçi-havuz ve ortalamaya kadar KPSS'nin en yüksek soru bandının tüm 10 alt tipini kurdun.",
+      miniChallenge: {
+        question: "8 sayının ortalaması 20'dir. Toplamları kaçtır?",
+        answer: "160 (8×20).",
+      },
+    },
+  ],
+  finalSummary: [
+    "Ortak şablon: bilinmeyeni seç → denkleme çevir → çöz → istenen değere dön.",
+    "Sayı: ardışık sorularda ortanca seçimi kısaltır (3n). Kesir: 'kalanının' kelimesi kesri KALANA uygular.",
+    "Yaş: fark sabit, oran değişken; t yıl herkese aynı işlenir.",
+    "Yüzde: çarpan modeli (%x artış ×(1+x/100)); ardışık yüzdeler ÇARPILIR, toplanmaz.",
+    "Kâr-zarar: Satış=Maliyet(1±yüzde/100), taban aksi belirtilmedikçe maliyettir.",
+    "Faiz: F=A·n·t/100 (yıl), /1200 (ay).",
+    "Karışım: madde sabit kalır, toplam değişir; oran=madde/toplam.",
+    "Hareket: ortalama hız=toplam yol/toplam zaman (hızların ortalaması DEĞİL); karşılıklı toplanır, kovalama çıkarılır.",
+    "İşçi-havuz: 1/a+1/b=1/T; boşaltan musluk eksi katılır.",
+    "Ortalama: toplam=ortalama×adet; ortalama sorularında toplamlarla çalışılır.",
+  ],
+};

@@ -3,19 +3,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { getExamRemaining, zonedDateTimeToUtcMs, type ExamConfig, type ExamRemaining } from "@/lib/exam-countdown";
 
-function CountdownBox({ value, label }: { value: number | null; label: string }) {
-  return (
-    <div className="flex min-w-9 flex-col items-center gap-0.5 rounded-lg border border-border bg-muted/50 px-1.5 py-1">
-      <span className="text-sm leading-none font-semibold tabular-nums">
-        {value === null ? "--" : String(value).padStart(2, "0")}
-      </span>
-      <span className="text-[9px] leading-none font-medium tracking-wide text-muted-foreground uppercase">
-        {label}
-      </span>
-    </div>
-  );
-}
-
 /**
  * Her saniye yalnızca bu component tikler (kendi `useState`'i, kendi
  * `setInterval`'ı) — TopBar/AppShell/Sidebar/Dashboard'ı yeniden render
@@ -46,16 +33,24 @@ export function ExamCountdown({ examConfig }: { examConfig: ExamConfig | null })
   }
 
   return (
-    <div className="flex items-center gap-2">
-      <span className="hidden truncate text-sm font-medium sm:inline">{examConfig.name}</span>
+    <div className="flex min-w-0 items-center gap-3">
+      <div className="hidden min-w-0 sm:block">
+        <div className="max-w-40 truncate text-[10px] font-semibold text-muted-foreground uppercase">{examConfig.name}</div>
+        <div className="mt-0.5 text-[10px] text-muted-foreground">Sınava kalan</div>
+      </div>
       {remaining?.isPast ? (
-        <span className="text-sm font-medium text-primary">Sınav günü</span>
+        <span className="text-sm font-semibold text-[var(--section-accent)]">Sınav günü</span>
       ) : (
-        <div className="flex items-center gap-1">
-          <CountdownBox value={remaining?.days ?? null} label="Gün" />
-          <CountdownBox value={remaining?.hours ?? null} label="Saat" />
-          <CountdownBox value={remaining?.minutes ?? null} label="Dak" />
-          <CountdownBox value={remaining?.seconds ?? null} label="San" />
+        <div className="flex items-baseline gap-1.5" aria-label="Sınava kalan süre">
+          <strong className="text-lg font-semibold text-foreground tabular-nums">
+            {remaining?.days ?? "--"}
+          </strong>
+          <span className="text-[10px] font-semibold text-muted-foreground uppercase">gün</span>
+          <span className="hidden text-xs text-muted-foreground tabular-nums sm:inline">
+            {remaining
+              ? `${String(remaining.hours).padStart(2, "0")}:${String(remaining.minutes).padStart(2, "0")}:${String(remaining.seconds).padStart(2, "0")}`
+              : "--:--:--"}
+          </span>
         </div>
       )}
     </div>

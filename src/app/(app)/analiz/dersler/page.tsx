@@ -81,8 +81,8 @@ export default async function DerslerPage() {
   const dersler = await getDerslerData();
 
   return (
-    <div className="flex flex-col gap-4 p-6">
-      <h1 className="text-lg font-medium">Dersler</h1>
+    <div className="app-page flex flex-col gap-7">
+      <header className="border-b border-[var(--app-line)] pb-7"><p className="app-eyebrow">Stratejik analiz</p><h1 className="app-page-heading mt-3">Derslerin sağlık haritası.</h1><p className="mt-3 max-w-2xl text-sm leading-6 text-muted-foreground">Çalışma hacmi, doğruluk ve güncellik sinyallerini birlikte değerlendir.</p></header>
       {dersler.length === 0 ? (
         <p className="text-sm text-muted-foreground">Henüz veri yok.</p>
       ) : (

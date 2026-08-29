@@ -7,10 +7,10 @@ export default async function RaporlarPage() {
   const data = await getRaporlarIndexData();
 
   return (
-    <div className="flex flex-col gap-4 p-6">
-      <h1 className="text-lg font-medium">Raporlar</h1>
+    <div className="app-page flex flex-col gap-6">
+      <header className="border-b border-[var(--app-line)] pb-7"><p className="app-eyebrow">Karar kayıtları</p><h1 className="app-page-heading mt-3">Çalışma ritminin dönemsel hafızası.</h1><p className="mt-3 max-w-2xl text-sm leading-6 text-muted-foreground">Hafta, faz ve deneme kapanışlarını tek arşivde karşılaştır.</p></header>
 
-      <Card>
+      <Card className="border-t-2 border-[var(--spectrum-indigo)] bg-[var(--app-surface)] shadow-[var(--app-shadow)]">
         <CardHeader>
           <CardTitle>Haftalık Raporlar</CardTitle>
         </CardHeader>
@@ -31,7 +31,7 @@ export default async function RaporlarPage() {
         </CardContent>
       </Card>
 
-      <Card>
+      <Card className="border-t-2 border-[var(--spectrum-cyan)] bg-[var(--app-surface)] shadow-[var(--app-shadow)]">
         <CardHeader>
           <CardTitle>Faz Raporları</CardTitle>
         </CardHeader>
@@ -52,7 +52,7 @@ export default async function RaporlarPage() {
         </CardContent>
       </Card>
 
-      <Card>
+      <Card className="border-t-2 border-[var(--spectrum-blue)] bg-[var(--app-surface)] shadow-[var(--app-shadow)]">
         <CardHeader>
           <CardTitle>Deneme Raporları</CardTitle>
         </CardHeader>

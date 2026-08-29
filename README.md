@@ -1,6 +1,10 @@
 # KPSS OS
 
-Kişisel KPSS Hazırlık İşletim Sistemi — tek kullanıcı için karar destek sistemi. Mimari ve yol haritası: [`docs/architecture/KPSS_OS_Architecture_Final_v1.0.md`](docs/architecture/KPSS_OS_Architecture_Final_v1.0.md) ve [`docs/planning/KPSS_OS_Implementation_Plan_v1_0.md`](docs/planning/KPSS_OS_Implementation_Plan_v1_0.md).
+Uzun vadeli, çok kullanıcılı bir öğrenme platformu (learning + AI + games + social + gamification). **Canonical mimari:** [`docs/architecture/KPSS_OS_Architecture_v2.0.md`](docs/architecture/KPSS_OS_Architecture_v2.0.md) — okumadan önce bkz. [`docs/architecture/README.md`](docs/architecture/README.md).
+
+`docs/architecture/KPSS_OS_Architecture_Final_v1.0.md` ve `docs/planning/KPSS_OS_Implementation_Plan_v1_0.md` **superseded**'dir: KPSS domain modelinin (net, hakimiyet, disiplin, SR, devir) ve ilk tek-kullanıcı MVP fazının tarihsel kaynağı olarak değerlidirler, ama artık ürün kapsamını tanımlamazlar.
+
+> **Not (geçiş durumu):** Aşağıdaki kurulum adımları hâlâ v1'in tek-hesap akışını yansıtıyor — çok-kullanıcı kayıt akışı v2.0 Faz 1'de eklenecek (bkz. mimari Bölüm 17). Bu README, o değişiklik koda yansıdığında güncellenmelidir.
 
 ## Yığın
 

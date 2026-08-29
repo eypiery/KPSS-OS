@@ -12,9 +12,10 @@ export type TopBarContext = {
   examConfig: ExamConfig | null;
   phase: string | null;
   disciplineScore: number | null;
+  userEmail: string | null;
 };
 
-const EMPTY_TOP_BAR_CONTEXT: TopBarContext = { examConfig: null, phase: null, disciplineScore: null };
+const EMPTY_TOP_BAR_CONTEXT: TopBarContext = { examConfig: null, phase: null, disciplineScore: null, userEmail: null };
 
 /**
  * Bölüm 1.4 / 14.2: sınav yapılandırması = settings.exam_date (ham tarih;
@@ -52,6 +53,7 @@ async function getTopBarContext(): Promise<TopBarContext> {
       examConfig: buildExamConfig(settingsRes?.examDate ?? null),
       phase: plannerToday?.programDay?.phase ?? null,
       disciplineScore: todayMetric?.disciplineScore ?? null,
+      userEmail: user.email ?? null,
     };
   } catch {
     return EMPTY_TOP_BAR_CONTEXT;
@@ -125,6 +127,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       examConfig={topBar.examConfig}
       phase={topBar.phase}
       disciplineScore={topBar.disciplineScore}
+      userEmail={topBar.userEmail}
       activeInsight={activeInsight}
       programStartInfo={programStartInfo}
     >

@@ -390,13 +390,13 @@ export function YanlislarClient({
   }
 
   return (
-    <div className="flex flex-col gap-4 p-6">
-      <div className="flex items-center justify-between">
-        <h1 className="text-lg font-medium">Yanlış Defteri</h1>
-        <Button type="button" onClick={openAddDialog}>
-          Yanlış Ekle
+    <div className="app-page flex flex-col gap-6">
+      <header className="flex flex-col gap-5 border-b border-[var(--app-line)] pb-7 sm:flex-row sm:items-end sm:justify-between">
+        <div><p className="app-eyebrow">Düzeltme alanı</p><h1 className="app-page-heading mt-3">Hatanın izini silme. Mantığını düzelt.</h1><p className="mt-3 max-w-2xl text-sm leading-6 text-muted-foreground">Yanlışları nedenleriyle yakala; aynı düşünce hatasının tekrarını engelle.</p></div>
+        <Button type="button" onClick={openAddDialog} className="h-11 bg-[var(--spectrum-coral)] px-4 text-[#170806] hover:bg-[color-mix(in_srgb,var(--spectrum-coral)_88%,white)]">
+          Yanlış ekle
         </Button>
-      </div>
+      </header>
 
       <div className="flex flex-wrap gap-2">
         <select

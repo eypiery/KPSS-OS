@@ -1,0 +1,13 @@
+export * from "./types";
+export * from "./data/trk01-interactive-data";
+export { Trk01Nav } from "./components/trk01-nav";
+export { Scene01Hero } from "./components/scene-01-hero";
+export { Scene02GozShift } from "./components/scene-02-göz-shift";
+export { Scene03MeaningTypes } from "./components/scene-03-meaning-types";
+export { Scene04BondTest } from "./components/scene-04-bond-test";
+export { Scene05Relations } from "./components/scene-05-relations";
+export { Scene06IdiomProverb } from "./components/scene-06-idiom-proverb";
+export { Scene07WordGroups } from "./components/scene-07-word-groups";
+export { Scene08ExamTraps } from "./components/scene-08-exam-traps";
+export { Scene09Recall } from "./components/scene-09-recall";
+export { Trk01Experience } from "@/app/(app)/notlar/lesson/components/trk01-experience";

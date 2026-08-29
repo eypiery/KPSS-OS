@@ -47,8 +47,18 @@ export function GunlukClient({ initialData }: { initialData: GunlukData }) {
   }
 
   return (
-    <div className="grid grid-cols-1 gap-4 p-6 lg:grid-cols-[1fr_1.2fr_1fr]">
-      <div className="flex flex-col gap-3">
+    <div className="app-page">
+      <header className="mb-8 flex flex-col gap-4 border-b border-[var(--app-line)] pb-7 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <p className="app-eyebrow">Günlük yürütme</p>
+          <h1 className="app-page-heading mt-3">Bugünü kayda değil, ilerlemeye çevir.</h1>
+          <p className="mt-3 max-w-2xl text-sm leading-6 text-muted-foreground">Görevi seç, çalışmayı kaydet ve günün hedefini tek akışta kapat.</p>
+        </div>
+        <div className="text-right"><strong className="text-3xl font-semibold tabular-nums">{tasks.filter((task) => task.status === "tamamlandi").length}/{tasks.length}</strong><div className="mt-1 text-[10px] font-semibold text-muted-foreground uppercase">Görev tamamlandı</div></div>
+      </header>
+
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[0.9fr_1.2fr_0.9fr]">
+      <section className="flex flex-col gap-3 border-t-2 border-[var(--spectrum-amber)] bg-[color-mix(in_srgb,var(--app-surface)_94%,transparent)] p-5 shadow-[var(--app-shadow)]">
         <h2 className="text-sm font-medium text-muted-foreground">
           {initialData.day ? `Bugünün Görevleri — Gün ${initialData.day.dayNumber}` : "Bugünün Görevleri"}
         </h2>
@@ -61,17 +71,19 @@ export function GunlukClient({ initialData }: { initialData: GunlukData }) {
               : "Bugün için programda tanımlı bir gün yok. Soru girişi yine de yapılabilir."}
           </p>
         )}
-      </div>
+      </section>
 
-      <QuickLogForm
-        subjects={initialData.subjects}
-        topics={initialData.topics}
-        defaultSubjectId={firstPendingTask?.subjectId ?? initialData.subjects[0]?.id ?? null}
-        defaultTaskId={firstPendingTask?.id ?? null}
-        onLogged={handleLogged}
-      />
+      <section className="overflow-hidden rounded-2xl bg-[var(--app-surface)] shadow-[var(--app-shadow-deep)] ring-1 ring-[color-mix(in_srgb,var(--spectrum-amber)_20%,var(--app-line))]">
+        <QuickLogForm
+          subjects={initialData.subjects}
+          topics={initialData.topics}
+          defaultSubjectId={firstPendingTask?.subjectId ?? initialData.subjects[0]?.id ?? null}
+          defaultTaskId={firstPendingTask?.id ?? null}
+          onLogged={handleLogged}
+        />
+      </section>
 
-      <div className="flex flex-col gap-3">
+      <section className="flex flex-col gap-3 border-t-2 border-[var(--spectrum-coral)] bg-[color-mix(in_srgb,var(--app-surface)_94%,transparent)] p-5 shadow-[var(--app-shadow)]">
         <h2 className="text-sm font-medium text-muted-foreground">Günlük Hedef</h2>
         <DailyGoalBars goals={dailyGoals} />
 
@@ -88,7 +100,7 @@ export function GunlukClient({ initialData }: { initialData: GunlukData }) {
         ) : (
           <ul className="flex flex-col gap-1.5">
             {initialData.srPreview.map((item) => (
-              <li key={item.id} className="truncate rounded-md border border-border px-2.5 py-1.5 text-sm">
+              <li key={item.id} className="truncate border-b border-[var(--app-soft-line)] px-1 py-2 text-sm">
                 {item.label}
               </li>
             ))}
@@ -101,6 +113,7 @@ export function GunlukClient({ initialData }: { initialData: GunlukData }) {
             </Button>
           </Link>
         )}
+      </section>
       </div>
     </div>
   );

@@ -23,7 +23,7 @@ export function AktifIcgoruSeridi({ insight }: { insight: ActiveInsight }) {
   if (dismissed) return null;
 
   return (
-    <div className="flex items-start justify-between gap-3 rounded-lg border border-warning/40 bg-warning/10 px-4 py-3 text-sm">
+    <div className="flex items-start justify-between gap-3 border-l-2 border-warning bg-[color-mix(in_srgb,var(--warning)_8%,var(--app-surface))] px-4 py-3 text-sm shadow-[var(--app-shadow)]">
       <div>
         <p className="font-medium">{insight.title}</p>
         <p className="text-muted-foreground">{insight.body}</p>

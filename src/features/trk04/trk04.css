@@ -1,0 +1,844 @@
+/*
+ * ============================================================================
+ * KPSS-OS · TRK-04 (SÖZEL MANTIK) — THE LOGIC FIELD SYSTEM
+ * ============================================================================
+ *
+ * Tasarım Prensibi:
+ *   - "Kural ➔ Olasılık ➔ Eleme ➔ Zorunlu Sonuç"
+ *   - Obsidian grafit zemin (#0a0d14), soğuk gümüş metin (#f1f5f9).
+ *   - Mantık moru (#818cf8), kilitli kesinlik zümrütü (#34d399).
+ *   - Elenen/çelişki kırmızısı (#f43f5e), aday kehribarı (#fbbf24).
+ *   - Slotlar, mantık düğümleri ve kısıt hatları üzerinden interaktif muhakeme.
+ */
+
+.trk04-root {
+  --trk04-bg: #0a0d14;
+  --trk04-surface: #121622;
+  --trk04-surface-card: rgba(18, 22, 34, 0.85);
+  --trk04-text: #f1f5f9;
+  --trk04-text-muted: #94a3b8;
+  --trk04-text-faint: #475569;
+  --trk04-hairline: rgba(241, 245, 249, 0.08);
+  --trk04-hairline-strong: rgba(241, 245, 249, 0.16);
+
+  --trk04-indigo: #818cf8; /* Primary Logic Accent */
+  --trk04-emerald: #34d399; /* Deterministic / Locked State */
+  --trk04-rose: #f43f5e; /* Ruled-out / Conflict State */
+  --trk04-amber: #fbbf24; /* Candidate / Possibility State */
+  --trk04-cyan: #38bdf8;
+
+  background-color: var(--trk04-bg);
+  color: var(--trk04-text);
+  font-family: inherit;
+  min-height: 100vh;
+  position: relative;
+  overflow-x: hidden;
+  line-height: 1.6;
+}
+
+/* --- Container & Pinned Layouts -------------------------------------------- */
+
+.trk04-container {
+  width: 100%;
+  max-width: 72rem; /* 1152px */
+  margin-inline: auto;
+  padding-inline: clamp(1.25rem, 5vw, 3rem);
+}
+
+.trk04-scene {
+  position: relative;
+  padding-block: clamp(5rem, 12vh, 10rem);
+  border-bottom: 1px solid var(--trk04-hairline);
+}
+
+.trk04-scene:last-of-type {
+  border-bottom: none;
+}
+
+/* Pinned Scroll Sections (Snappy 240vh distances) */
+.trk04-pinned-section {
+  position: relative;
+  border-bottom: 1px solid var(--trk04-hairline);
+}
+
+.trk04-hero-pinned {
+  min-height: 260vh;
+}
+
+.trk04-rail-pinned {
+  min-height: 260vh;
+}
+
+.trk04-collision-pinned {
+  min-height: 260vh;
+}
+
+.trk04-sticky-viewport {
+  width: 100%;
+  height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  overflow: hidden;
+  padding-top: 3.5rem; /* nav offset */
+}
+
+@media (max-width: 768px) {
+  .trk04-hero-pinned,
+  .trk04-rail-pinned,
+  .trk04-collision-pinned {
+    min-height: auto;
+  }
+
+  .trk04-sticky-viewport {
+    height: auto;
+    min-height: 100vh;
+    padding-block: 6rem 4rem;
+  }
+}
+
+/* --- Minimal Navigation Header --------------------------------------------- */
+
+.trk04-nav {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 50;
+  background: rgba(10, 13, 20, 0.88);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--trk04-hairline);
+}
+
+.trk04-nav-progress {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: transparent;
+}
+
+.trk04-nav-progress-fill {
+  height: 100%;
+  background: var(--trk04-indigo);
+  transition: width 80ms linear;
+}
+
+.trk04-nav-inner {
+  max-width: 72rem;
+  margin-inline: auto;
+  padding-inline: clamp(1.25rem, 5vw, 3rem);
+  height: 3.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.trk04-nav-left {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  font-size: 0.875rem;
+}
+
+.trk04-nav-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--trk04-text-muted);
+  text-decoration: none;
+  font-weight: 500;
+  transition: color 150ms ease;
+}
+
+.trk04-nav-back:hover {
+  color: var(--trk04-text);
+}
+
+.trk04-nav-sep {
+  color: var(--trk04-text-faint);
+}
+
+.trk04-nav-title {
+  color: var(--trk04-text);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.trk04-nav-step {
+  font-size: 0.8125rem;
+  color: var(--trk04-text-muted);
+  letter-spacing: 0.05em;
+}
+
+/* --- Typography Primitives ------------------------------------------------ */
+
+.trk04-eyebrow {
+  display: inline-block;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--trk04-indigo);
+}
+
+.trk04-eyebrow-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  z-index: 10;
+}
+
+.trk04-display-title {
+  margin: 0;
+  font-size: clamp(2.75rem, 7vw, 6.25rem);
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  line-height: 1.05;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2em;
+}
+
+.trk04-section-heading {
+  margin: 0 0 1.5rem;
+  font-size: clamp(2.25rem, 5vw, 4.5rem);
+  font-weight: 700;
+  letter-spacing: -0.035em;
+  line-height: 1.08;
+}
+
+.trk04-huge-question {
+  margin: 0 0 1.5rem;
+  font-size: clamp(2.25rem, 5.5vw, 4.75rem);
+  font-weight: 700;
+  letter-spacing: -0.035em;
+  line-height: 1.08;
+}
+
+.trk04-lede {
+  margin: 1.5rem 0 0;
+  max-width: 44rem;
+  font-size: clamp(1.125rem, 2vw, 1.375rem);
+  font-weight: 300;
+  line-height: 1.65;
+  color: var(--trk04-text-muted);
+}
+
+.trk04-accent-indigo {
+  color: var(--trk04-indigo);
+}
+
+.trk04-accent-emerald {
+  color: var(--trk04-emerald);
+}
+
+.trk04-accent-rose {
+  color: var(--trk04-rose);
+}
+
+.trk04-accent-amber {
+  color: var(--trk04-amber);
+}
+
+/* --- Scene 01: Hero (Kaostan Düzene) --------------------------------------- */
+
+.trk04-hero-stage {
+  position: relative;
+  width: 100%;
+  min-height: 28rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+}
+
+.trk04-hero-content-viewport {
+  position: relative;
+  width: 100%;
+  margin-top: 3.5rem;
+  min-height: 22rem;
+}
+
+.trk04-hero-intro-title {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  z-index: 2;
+}
+
+.trk04-hero-board-stage {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  z-index: 3;
+}
+
+.trk04-logic-grid-board {
+  display: flex;
+  flex-direction: column;
+  gap: 2rem;
+  max-width: 52rem;
+}
+
+/* Slots Track */
+.trk04-slots-track {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 1rem;
+}
+
+@media (max-width: 640px) {
+  .trk04-slots-track {
+    gap: 0.5rem;
+  }
+}
+
+.trk04-slot-cell {
+  padding: 1.25rem 0.75rem;
+  border-radius: 12px;
+  background: var(--trk04-surface);
+  border: 1px solid var(--trk04-hairline);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  position: relative;
+  transition: all 200ms ease;
+}
+
+.trk04-slot-num {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--trk04-text-faint);
+  letter-spacing: 0.1em;
+}
+
+.trk04-slot-occupant {
+  font-size: 1.75rem;
+  font-weight: 700;
+  color: var(--trk04-text);
+  font-family: monospace;
+}
+
+.trk04-slot-cell.locked {
+  border-color: rgba(52, 211, 153, 0.4);
+  background: rgba(52, 211, 153, 0.08);
+}
+
+.trk04-slot-cell.locked .trk04-slot-occupant {
+  color: var(--trk04-emerald);
+}
+
+.trk04-slot-cell.closed {
+  border-color: rgba(244, 63, 94, 0.2);
+  opacity: 0.35;
+}
+
+/* Rules list */
+.trk04-hero-rules-stream {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.trk04-hero-rule-item {
+  font-size: 1.0625rem;
+  color: var(--trk04-text-muted);
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  transition: color 200ms ease;
+}
+
+.trk04-hero-rule-item.active {
+  color: var(--trk04-indigo);
+  font-weight: 500;
+}
+
+.trk04-hero-verdict {
+  margin-top: 2.5rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--trk04-hairline);
+}
+
+.trk04-verdict-pill {
+  display: inline-block;
+  font-size: 1.0625rem;
+  color: var(--trk04-text);
+  font-weight: 400;
+  border-left: 2px solid var(--trk04-indigo);
+  padding-left: 1rem;
+}
+
+/* --- Scene 02: 4-Adımlı Çözüm Stratejisi ----------------------------------- */
+
+.trk04-steps-stream {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  gap: 2rem;
+  margin-top: clamp(3rem, 7vh, 5rem);
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--trk04-hairline);
+}
+
+.trk04-step-col {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.trk04-step-num {
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--trk04-indigo);
+}
+
+.trk04-step-title {
+  font-size: 1.25rem;
+  font-weight: 600;
+  color: var(--trk04-text);
+}
+
+.trk04-step-desc {
+  margin: 0;
+  font-size: 0.9375rem;
+  color: var(--trk04-text-muted);
+  font-weight: 300;
+  line-height: 1.55;
+}
+
+/* --- Scene 03: Sıralama & Konumlandırma Motoru ---------------------------- */
+
+.trk04-rail-stage {
+  position: relative;
+  margin-top: clamp(3rem, 7vh, 5rem);
+  display: flex;
+  flex-direction: column;
+  gap: 2.5rem;
+  max-width: 54rem;
+}
+
+.trk04-rail-difference-box {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2rem;
+}
+
+@media (max-width: 768px) {
+  .trk04-rail-difference-box {
+    grid-template-columns: 1fr;
+    gap: 1.5rem;
+  }
+}
+
+.trk04-rail-case {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.trk04-case-tag {
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--trk04-indigo);
+}
+
+.trk04-case-formula {
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: var(--trk04-text);
+  font-family: monospace;
+}
+
+.trk04-case-desc {
+  margin: 0;
+  font-size: 0.9375rem;
+  color: var(--trk04-text-muted);
+  font-weight: 300;
+}
+
+/* --- Scene 04: Sözel Mantığın 5 Problem Tipi ------------------------------ */
+
+.trk04-types-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr));
+  gap: 2rem;
+  margin-top: clamp(3rem, 7vh, 5rem);
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--trk04-hairline);
+}
+
+.trk04-type-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.trk04-type-title {
+  font-size: 1.25rem;
+  font-weight: 600;
+  color: var(--trk04-text);
+}
+
+.trk04-type-approach {
+  font-size: 0.8125rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--trk04-indigo);
+}
+
+.trk04-type-note {
+  margin: 0;
+  font-size: 0.9375rem;
+  color: var(--trk04-text-muted);
+  font-weight: 300;
+  line-height: 1.5;
+}
+
+/* --- Scene 05: Kesinlikle Doğru vs Olabilir vs Yanlış --------------------- */
+
+.trk04-modalities-stream {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
+  gap: 2.5rem;
+  margin-top: clamp(3rem, 7vh, 5rem);
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--trk04-hairline);
+}
+
+.trk04-modality-col {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.trk04-modality-badge {
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  padding: 0.3rem 0.9rem;
+  border-radius: 999px;
+  width: fit-content;
+}
+
+.trk04-modality-badge.kesin {
+  background: rgba(52, 211, 153, 0.12);
+  color: var(--trk04-emerald);
+  border: 1px solid rgba(52, 211, 153, 0.3);
+}
+
+.trk04-modality-badge.olabilir {
+  background: rgba(251, 191, 36, 0.12);
+  color: var(--trk04-amber);
+  border: 1px solid rgba(251, 191, 36, 0.3);
+}
+
+.trk04-modality-badge.yanlis {
+  background: rgba(244, 63, 94, 0.12);
+  color: var(--trk04-rose);
+  border: 1px solid rgba(244, 63, 94, 0.3);
+}
+
+.trk04-modality-title {
+  font-size: 1.375rem;
+  font-weight: 600;
+  color: var(--trk04-text);
+}
+
+.trk04-modality-desc {
+  margin: 0;
+  font-size: 0.9375rem;
+  color: var(--trk04-text-muted);
+  font-weight: 300;
+  line-height: 1.55;
+}
+
+/* --- Scene 06: Olumsuz İpuçları & Çelişki Testi ---------------------------- */
+
+.trk04-collision-layout {
+  width: 100%;
+}
+
+.trk04-collision-stage {
+  position: relative;
+  margin-top: clamp(3rem, 7vh, 5rem);
+  min-height: 20rem;
+}
+
+.trk04-collision-block {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  max-width: 52rem;
+}
+
+.trk04-collision-quote {
+  font-size: clamp(1.5rem, 3vw, 2.25rem);
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--trk04-text);
+}
+
+.trk04-collision-result-line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1.5rem;
+  flex-wrap: wrap;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--trk04-hairline);
+}
+
+.trk04-collision-explain {
+  font-size: 1.125rem;
+  color: var(--trk04-text-muted);
+  font-weight: 300;
+  max-width: 44rem;
+}
+
+/* --- Scene 07: Sınav Tuzakları (Scrubbed Strikethrough) --------------------- */
+
+.trk04-traps-stream {
+  margin-top: clamp(3rem, 7vh, 5rem);
+  display: flex;
+  flex-direction: column;
+}
+
+.trk04-trap-row {
+  display: grid;
+  grid-template-columns: 4rem 1fr;
+  gap: 1.5rem;
+  padding-block: clamp(2rem, 4vh, 3rem);
+  border-bottom: 1px solid var(--trk04-hairline);
+}
+
+.trk04-trap-row:first-child {
+  border-top: 1px solid var(--trk04-hairline);
+}
+
+.trk04-trap-num {
+  font-size: 0.875rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--trk04-rose);
+}
+
+.trk04-trap-content {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.trk04-wrong-text-wrapper {
+  position: relative;
+  display: inline-block;
+  width: fit-content;
+}
+
+.trk04-wrong-text {
+  font-size: clamp(1.25rem, 2.5vw, 1.75rem);
+  color: var(--trk04-text-faint);
+  display: inline-block;
+}
+
+.trk04-strike-line {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 100%;
+  height: 2px;
+  background: var(--trk04-rose);
+  transform-origin: left center;
+}
+
+.trk04-right-text {
+  font-size: clamp(1.375rem, 2.8vw, 2rem);
+  font-weight: 600;
+  color: var(--trk04-text);
+  line-height: 1.3;
+}
+
+.trk04-trap-reflex-note {
+  font-size: 1rem;
+  color: var(--trk04-indigo);
+  font-weight: 400;
+  margin-top: 0.25rem;
+}
+
+/* --- Scene 08: Active Recall & Faz 1 Kapanışı ------------------------------ */
+
+.trk04-recall-focus {
+  margin-top: clamp(3rem, 7vh, 5rem);
+  display: flex;
+  flex-direction: column;
+  gap: 2rem;
+  max-width: 48rem;
+}
+
+.trk04-recall-counter {
+  font-size: 0.875rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: var(--trk04-indigo);
+}
+
+.trk04-recall-question {
+  font-size: clamp(1.75rem, 3.8vw, 2.75rem);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+  color: var(--trk04-text);
+}
+
+.trk04-recall-answer-box {
+  min-height: 7rem;
+  padding-block: 1.75rem;
+  border-top: 1px solid var(--trk04-hairline);
+  border-bottom: 1px solid var(--trk04-hairline);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  transition: border-color 150ms ease;
+}
+
+.trk04-recall-answer-box:hover {
+  border-color: var(--trk04-indigo);
+}
+
+.trk04-reveal-cue {
+  color: var(--trk04-text-muted);
+  font-size: 1.0625rem;
+  font-weight: 300;
+  font-style: italic;
+}
+
+.trk04-recall-answer-box:hover .trk04-reveal-cue {
+  color: var(--trk04-indigo);
+}
+
+.trk04-answer-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.trk04-answer-label {
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--trk04-indigo);
+}
+
+.trk04-answer-p {
+  margin: 0;
+  font-size: clamp(1.25rem, 2.4vw, 1.75rem);
+  color: var(--trk04-text);
+  font-weight: 400;
+  line-height: 1.4;
+}
+
+.trk04-recall-nav-row {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+}
+
+.trk04-recall-btn {
+  background: transparent;
+  border: 1px solid var(--trk04-hairline);
+  color: var(--trk04-text);
+  font-size: 0.9375rem;
+  font-weight: 500;
+  padding: 0.6rem 1.4rem;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: all 150ms ease;
+}
+
+.trk04-recall-btn:hover {
+  border-color: var(--trk04-text);
+}
+
+.trk04-btn-center {
+  border-color: var(--trk04-indigo);
+  color: var(--trk04-indigo);
+}
+
+.trk04-btn-center:hover {
+  background: var(--trk04-indigo);
+  color: #0a0d14;
+}
+
+.trk04-outro-bridge {
+  margin-top: clamp(6rem, 12vh, 9rem);
+  padding-top: 2rem;
+  border-top: 1px solid var(--trk04-hairline);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 1.5rem;
+}
+
+.trk04-outro-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--trk04-text-muted);
+  text-decoration: none;
+  font-size: 0.9375rem;
+  transition: color 150ms ease;
+}
+
+.trk04-outro-link:hover {
+  color: var(--trk04-text);
+}
+
+.trk04-outro-next {
+  color: var(--trk04-text);
+}
+
+.trk04-outro-next:hover {
+  color: var(--trk04-indigo);
+}
+
+/* --- Reduced Motion ------------------------------------------------------- */
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+
+  .trk04-hero-pinned,
+  .trk04-rail-pinned,
+  .trk04-collision-pinned {
+    min-height: auto;
+  }
+
+  .trk04-sticky-viewport {
+    height: auto;
+    min-height: auto;
+    padding-block: 4rem;
+  }
+
+  .trk04-hero-intro-title,
+  .trk04-hero-board-stage {
+    position: relative;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+}

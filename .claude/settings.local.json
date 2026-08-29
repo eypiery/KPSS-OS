@@ -12,5 +12,35 @@
       "Bash(node -e ' *)",
       "Bash(xargs -I{} echo {})"
     ]
+  },
+  "enabledMcpjsonServers": [
+    "21st"
+  ],
+  "enableAllProjectMcpServers": true,
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node .claude/hooks/block-env-write.mjs",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node .claude/hooks/lint-architecture-boundary.mjs",
+            "timeout": 30
+          }
+        ]
+      }
+    ]
   }
 }

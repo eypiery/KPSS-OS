@@ -3,7 +3,17 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ChevronDown, Menu, Plus, Search } from "lucide-react";
+import {
+  ChevronDown,
+  LogOut,
+  Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Plus,
+  Search,
+  Settings,
+  UserRound,
+} from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -16,12 +26,23 @@ import type { ActiveInsight, ProgramStartInfo } from "@/app/(app)/dashboard-data
 import { PHASE_LABELS } from "@/app/(app)/program/labels";
 import type { ExamConfig } from "@/lib/exam-countdown";
 import { ExamCountdown } from "./exam-countdown";
-import { ANALIZ_ITEMS, NAV_ITEMS, SETTINGS_ITEM, type NavItem } from "./nav-items";
+import { isImmersiveRoute } from "./immersive-routes";
+import {
+  getMobilePrimaryItems,
+  getOverflowNavigationItems,
+  getRenderableNavigationGroups,
+  PRODUCT_MODULES,
+  SETTINGS_ITEM,
+  type NavGroup,
+  type NavItem,
+} from "./nav-items";
+import { getSectionTheme, SECTION_LABELS, type SectionTheme } from "./section-theme";
 
 type AppShellProps = {
   examConfig: ExamConfig | null;
   phase: string | null;
   disciplineScore: number | null;
+  userEmail: string | null;
   activeInsight: ActiveInsight | null;
   programStartInfo: ProgramStartInfo;
   children: React.ReactNode;
@@ -36,7 +57,7 @@ const INSIGHT_BADGE_CLASS: Record<ActiveInsight["severity"], string> = {
 
 function NavLink({ item, collapsed }: { item: NavItem; collapsed?: boolean }) {
   const pathname = usePathname();
-  const isActive = pathname === item.href;
+  const isActive = pathname === item.href || (item.href !== "/" && pathname.startsWith(`${item.href}/`));
   const Icon = item.icon;
 
   return (
@@ -44,21 +65,19 @@ function NavLink({ item, collapsed }: { item: NavItem; collapsed?: boolean }) {
       href={item.href}
       aria-current={isActive ? "page" : undefined}
       className={cn(
-        "relative flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors duration-150",
+        "group/nav relative flex min-h-10 items-center gap-3 overflow-hidden rounded-lg px-3 py-2 text-sm font-medium outline-none transition-all duration-200 focus-visible:ring-2 focus-visible:ring-ring/50",
         isActive
-          ? "bg-accent text-accent-foreground"
-          : "text-muted-foreground hover:bg-accent/60 hover:text-foreground",
+          ? "bg-[color-mix(in_srgb,var(--section-accent)_13%,var(--app-surface))] text-foreground shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--section-accent)_22%,transparent)]"
+          : "text-muted-foreground hover:bg-[var(--app-hover)] hover:text-foreground",
       )}
     >
-      {/* Linear tarzı sol vurgu çubuğu — aktif sayfayı arka plan dolgusundan
-          daha kesin, tek bakışta ayırt edilir kılar. */}
       <span
         className={cn(
-          "absolute inset-y-1.5 left-0 w-0.5 origin-center rounded-full bg-primary transition-transform duration-150",
-          isActive ? "scale-y-100" : "scale-y-0",
+          "absolute inset-y-2 left-0 w-0.5 origin-center rounded-full bg-[var(--section-accent)] transition-transform duration-300 ease-[var(--ease-premium)]",
+          isActive ? "scale-y-100" : "scale-y-0 group-hover/nav:scale-y-50",
         )}
       />
-      <Icon className={cn("size-4 shrink-0 transition-colors duration-150", isActive && "text-primary")} />
+      <Icon className={cn("size-4 shrink-0 transition-colors duration-200", isActive && "text-[var(--section-accent)]")} />
       {!collapsed && <span className="truncate">{item.label}</span>}
     </Link>
   );
@@ -75,11 +94,12 @@ function MobileNavLink({ item }: { item: NavItem }) {
       href={item.href}
       aria-current={isActive ? "page" : undefined}
       className={cn(
-        "flex min-w-0 flex-1 flex-col items-center gap-0.5 px-1 py-2 text-[10px] font-medium transition-colors duration-150",
+        "relative flex min-w-0 flex-1 flex-col items-center justify-center gap-1 px-1 py-2 text-[10px] font-semibold transition-colors duration-200",
         isActive ? "text-foreground" : "text-muted-foreground",
       )}
     >
-      <Icon className={cn("size-4 shrink-0 transition-colors duration-150", isActive && "text-primary")} />
+      <span className={cn("absolute top-0 h-0.5 w-8 origin-center rounded-full bg-[var(--section-accent)] transition-transform", isActive ? "scale-x-100" : "scale-x-0")} />
+      <Icon className={cn("size-[18px] shrink-0 transition-colors duration-150", isActive && "text-[var(--section-accent)]")} />
       <span className="w-full truncate text-center">{item.mobileLabel ?? item.label}</span>
     </Link>
   );
@@ -89,66 +109,110 @@ function TopBar({
   examConfig,
   phase,
   disciplineScore,
+  userEmail,
   activeInsight,
   programStartInfo,
+  section,
 }: {
   examConfig: ExamConfig | null;
   phase: string | null;
   disciplineScore: number | null;
+  userEmail: string | null;
   activeInsight: ActiveInsight | null;
   programStartInfo: ProgramStartInfo;
+  section: SectionTheme;
 }) {
   const phaseLabel = phase ? (PHASE_LABELS[phase] ?? phase) : "—";
+  const userInitial = userEmail?.[0]?.toLocaleUpperCase("tr-TR") ?? "K";
 
   return (
-    <header className="flex h-14 shrink-0 items-center justify-between border-b border-border px-4">
-      <div className="flex items-center gap-3 text-sm">
+    <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center justify-between border-b border-[var(--app-soft-line)] bg-[color-mix(in_srgb,var(--app-canvas)_88%,transparent)] px-4 backdrop-blur-xl md:px-6">
+      <div className="flex min-w-0 items-center gap-4 text-sm">
+        <div className="hidden items-center gap-2 md:flex">
+          <span className="size-2 rounded-full bg-[var(--section-accent)]" aria-hidden="true" />
+          <span className="font-semibold text-foreground">{SECTION_LABELS[section]}</span>
+        </div>
+        <span className="hidden h-5 w-px bg-[var(--app-line)] md:inline" />
         <ExamCountdown examConfig={examConfig} />
-        <span className="hidden text-muted-foreground sm:inline">·</span>
-        {/* QA #3 — program henüz başlamadıysa "Faz: —" belirsizliği yerine
-            ne zaman başlayacağını açıkça söyle. */}
+        <span className="hidden h-5 w-px bg-[var(--app-line)] lg:inline" />
         {!phase && programStartInfo ? (
-          <span className="hidden text-muted-foreground tabular-nums sm:inline">
+          <span className="hidden truncate text-xs text-muted-foreground tabular-nums lg:inline">
             Program {programStartInfo.startsInDays} gün sonra başlıyor
           </span>
         ) : (
-          <span className="hidden text-muted-foreground sm:inline">Faz: {phaseLabel}</span>
+          <span className="hidden text-xs font-medium text-muted-foreground lg:inline">{phaseLabel}</span>
         )}
       </div>
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-2">
         <button
           type="button"
           onClick={openCommandPalette}
-          className="flex h-7 items-center gap-2 rounded-lg border border-border px-2 text-xs text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+          className="flex h-10 items-center gap-2 rounded-lg bg-[var(--app-surface)] px-3 text-xs text-muted-foreground shadow-sm outline-none ring-1 ring-[var(--app-soft-line)] transition-all hover:-translate-y-px hover:bg-[var(--app-hover)] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
         >
           <Search className="size-3.5" />
           <span className="hidden sm:inline">Ara</span>
-          <kbd className="hidden rounded border border-border bg-muted px-1 py-0.5 font-sans text-[10px] sm:inline">
+          <kbd className="hidden rounded bg-[var(--app-surface-subtle)] px-1 py-0.5 font-sans text-[10px] sm:inline">
             ⌘K
           </kbd>
         </button>
         <div
           aria-label={disciplineScore !== null ? `Disiplin skoru ${disciplineScore}` : "Disiplin skoru — henüz hesaplanmadı"}
-          className="flex size-7 items-center justify-center rounded-full border border-border text-[11px] text-muted-foreground tabular-nums"
+          className="hidden h-10 items-center gap-1.5 px-2 text-xs font-medium text-muted-foreground sm:flex"
         >
-          {disciplineScore !== null ? disciplineScore : "—"}
+          <span className="size-1.5 rounded-full bg-[var(--spectrum-emerald)]" />
+          Disiplin <strong className="text-xs text-foreground tabular-nums">{disciplineScore !== null ? disciplineScore : "—"}</strong>
         </div>
-        {/* Bölüm 14.2/22 — en yüksek şiddetli aktif içgörü (S4-A). */}
-        <Badge
-          variant="outline"
-          className={cn(
-            "hidden max-w-48 truncate sm:inline-flex",
-            activeInsight && INSIGHT_BADGE_CLASS[activeInsight.severity],
-          )}
-          title={activeInsight?.title}
-        >
-          {activeInsight ? activeInsight.title : "İçgörü yok"}
-        </Badge>
-        <form action={signOut}>
-          <Button type="submit" variant="ghost" size="sm">
-            Çıkış
-          </Button>
-        </form>
+        {activeInsight ? (
+          <Badge
+            variant="outline"
+            className={cn("hidden max-w-44 truncate border-transparent bg-transparent px-1 text-xs lg:inline-flex", INSIGHT_BADGE_CLASS[activeInsight.severity])}
+            title={activeInsight.title}
+          >
+            {activeInsight.title}
+          </Badge>
+        ) : null}
+        <Popover>
+          <PopoverTrigger
+            render={
+              <button
+                type="button"
+                className="flex size-10 items-center justify-center rounded-full bg-[color-mix(in_srgb,var(--section-accent)_16%,var(--app-surface))] text-xs font-bold text-[var(--section-accent)] outline-none ring-1 ring-[color-mix(in_srgb,var(--section-accent)_30%,transparent)] transition-all hover:scale-[1.03] focus-visible:ring-2 focus-visible:ring-ring/50"
+                aria-label="Hesap menüsü"
+              >
+                {userInitial}
+              </button>
+            }
+          />
+          <PopoverContent align="end" className="w-64">
+            <div className="flex flex-col gap-1.5">
+              <div className="flex items-center gap-2 px-1 pb-2">
+                <div className="flex size-8 items-center justify-center rounded-md bg-[var(--app-surface-selected)]">
+                  <UserRound className="size-4" aria-hidden="true" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-sm font-medium">KPSS-OS hesabı</div>
+                  <div className="truncate text-xs text-muted-foreground">{userEmail ?? "Oturum açık"}</div>
+                </div>
+              </div>
+              <Link
+                href="/ayarlar"
+                className="flex items-center gap-2 rounded-md px-2.5 py-2 text-sm outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/40"
+              >
+                <Settings className="size-4 text-muted-foreground" aria-hidden="true" />
+                Ayarlar
+              </Link>
+              <form action={signOut}>
+                <button
+                  type="submit"
+                  className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-sm text-danger outline-none transition-colors hover:bg-danger/10 focus-visible:ring-2 focus-visible:ring-ring/40"
+                >
+                  <LogOut className="size-4" aria-hidden="true" />
+                  Çıkış yap
+                </button>
+              </form>
+            </div>
+          </PopoverContent>
+        </Popover>
       </div>
     </header>
   );
@@ -156,39 +220,66 @@ function TopBar({
 
 function DesktopSidebar() {
   const { isSidebarCollapsed, toggleSidebar } = useUiStore();
-  const [isAnalizOpen, setIsAnalizOpen] = useState(true);
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({ study: true, insights: true });
+  const groups = getRenderableNavigationGroups();
 
   return (
     <aside
       className={cn(
-        "hidden shrink-0 flex-col border-r border-border p-3 transition-[width] duration-200 ease-[var(--ease-premium)] md:flex",
-        isSidebarCollapsed ? "w-16" : "w-56",
+        "relative z-20 hidden shrink-0 flex-col border-r border-[var(--app-soft-line)] bg-[color-mix(in_srgb,var(--sidebar)_92%,transparent)] px-3 py-4 backdrop-blur-xl transition-[width] duration-300 ease-[var(--ease-premium)] md:flex",
+        isSidebarCollapsed ? "w-[72px]" : "w-[268px]",
       )}
     >
-      <nav className="flex flex-1 flex-col gap-1">
-        {NAV_ITEMS.map((item) => (
-          <NavLink key={item.href} item={item} collapsed={isSidebarCollapsed} />
-        ))}
-
-        <button
-          type="button"
-          onClick={() => setIsAnalizOpen((open) => !open)}
-          className="flex items-center justify-between rounded-lg px-2.5 py-2 text-sm font-medium text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-        >
-          <span className={cn(!isSidebarCollapsed && "truncate")}>
-            {isSidebarCollapsed ? "..." : "Analiz"}
-          </span>
-          {!isSidebarCollapsed && (
-            <ChevronDown className={cn("size-3.5 transition-transform", isAnalizOpen && "rotate-180")} />
-          )}
-        </button>
-        {isAnalizOpen && (
-          <div className={cn("flex flex-col gap-1", !isSidebarCollapsed && "pl-3")}>
-            {ANALIZ_ITEMS.map((item) => (
-              <NavLink key={item.href} item={item} collapsed={isSidebarCollapsed} />
-            ))}
+      <div className="mb-7 flex h-11 items-center gap-3 px-2">
+        <div className="relative flex size-10 items-center justify-center rounded-lg bg-[var(--app-surface)] text-sm font-black text-foreground ring-1 ring-[var(--app-soft-line)]">
+          K<span className="absolute -right-1 -bottom-1 size-2.5 rounded-full border-2 border-[var(--sidebar)] bg-[var(--section-accent)]" />
+        </div>
+        {!isSidebarCollapsed && (
+          <div className="min-w-0">
+            <div className="text-sm font-bold leading-none">KPSS-OS</div>
+            <div className="mt-1.5 text-xs text-muted-foreground">Öğrenci alanı</div>
           </div>
         )}
+      </div>
+
+      <nav className="flex flex-1 flex-col gap-1.5" aria-label="Ana navigasyon">
+        {groups.map((group: NavGroup) => {
+          const moduleMeta = PRODUCT_MODULES[group.module];
+          const ModuleIcon = moduleMeta.icon;
+          const isOpen = openGroups[group.module] ?? true;
+          const isSingle = group.items.length === 1;
+
+          return (
+            <div key={group.module} className="flex flex-col gap-1">
+              {isSingle ? (
+                group.items.map((item) => <NavLink key={item.href} item={item} collapsed={isSidebarCollapsed} />)
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setOpenGroups((current) => ({ ...current, [group.module]: !isOpen }))}
+                    className="flex min-h-9 items-center justify-between rounded-lg px-3 py-2 text-xs font-medium text-muted-foreground outline-none transition-colors hover:bg-[var(--app-hover)] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40"
+                    aria-expanded={isOpen}
+                  >
+                    <span className="flex min-w-0 items-center gap-2">
+                      <ModuleIcon className="size-3.5 shrink-0" aria-hidden="true" />
+                      {!isSidebarCollapsed && <span className="truncate">{group.label}</span>}
+                    </span>
+                    {!isSidebarCollapsed && <ChevronDown className={cn("size-3.5 transition-transform", isOpen && "rotate-180")} />}
+                  </button>
+                  {isOpen && (
+                    <div className={cn("flex flex-col gap-1", !isSidebarCollapsed && "pl-3")}>
+                      {group.items.map((item) => (
+                        <NavLink key={item.href} item={item} collapsed={isSidebarCollapsed} />
+                      ))}
+                    </div>
+                  )}
+                </>
+              )}
+              {group.module === "home" ? <div className="my-2 h-px bg-[var(--app-soft-line)]" /> : null}
+            </div>
+          );
+        })}
 
         <div className="mt-auto">
           <NavLink item={SETTINGS_ITEM} collapsed={isSidebarCollapsed} />
@@ -198,9 +289,11 @@ function DesktopSidebar() {
       <button
         type="button"
         onClick={toggleSidebar}
-        className="mt-2 self-start rounded-lg px-2.5 py-1.5 text-xs text-muted-foreground outline-none transition-colors hover:bg-accent focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+        className="mt-3 flex min-h-9 items-center gap-2 rounded-md px-2.5 py-2 text-xs text-muted-foreground outline-none transition-colors hover:bg-[var(--app-hover)] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40"
+        aria-label={isSidebarCollapsed ? "Sidebar genişlet" : "Sidebar daralt"}
       >
-        {isSidebarCollapsed ? "»" : "« Daralt"}
+        {isSidebarCollapsed ? <PanelLeftOpen className="size-4" /> : <PanelLeftClose className="size-4" />}
+        {!isSidebarCollapsed && "Daralt"}
       </button>
     </aside>
   );
@@ -246,7 +339,7 @@ function DesktopFab() {
           <Button
             type="button"
             size="icon-lg"
-            className="fixed right-6 bottom-6 hidden rounded-full shadow-lg md:flex"
+            className="fixed right-7 bottom-7 z-30 hidden size-12 rounded-full bg-[var(--section-accent)] text-[#070a0f] shadow-[0_12px_36px_color-mix(in_srgb,var(--section-accent)_32%,transparent)] transition-transform hover:-translate-y-1 md:flex"
             aria-label="Hızlı giriş"
           >
             <Plus className="size-5" />
@@ -262,36 +355,17 @@ function DesktopFab() {
 
 function MobileTabBar() {
   const [isMoreOpen, setIsMoreOpen] = useState(false);
-  // Bölüm 14.1 mobil düzeni: Dashboard, Günlük, (+) merkez FAB, Tekrarlar, Daha Fazla.
-  const mobileItems = [NAV_ITEMS[0], NAV_ITEMS[1]];
-  const tekrarlar = NAV_ITEMS[3];
-  const moreItems = [NAV_ITEMS[2], NAV_ITEMS[4], NAV_ITEMS[5], ...ANALIZ_ITEMS, SETTINGS_ITEM];
+  const mobileItems = getMobilePrimaryItems();
+  const moreItems = getOverflowNavigationItems();
 
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-10 flex h-16 items-stretch border-t border-border bg-background md:hidden">
+    <nav className="fixed inset-x-0 bottom-0 z-30 flex h-[72px] items-stretch border-t border-[var(--app-line)] bg-[color-mix(in_srgb,var(--app-surface)_92%,transparent)] px-1 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl md:hidden">
       {mobileItems.map((item) => (
         <MobileNavLink key={item.href} item={item} />
       ))}
 
-      <div className="flex flex-1 items-center justify-center">
-        <Popover>
-          <PopoverTrigger
-            render={
-              <Button type="button" size="icon-lg" className="rounded-full shadow-lg" aria-label="Hızlı giriş">
-                <Plus className="size-5" />
-              </Button>
-            }
-          />
-          <PopoverContent align="center" side="top">
-            <FabMenuContent />
-          </PopoverContent>
-        </Popover>
-      </div>
-
-      <MobileNavLink item={tekrarlar} />
-
       <Sheet open={isMoreOpen} onOpenChange={setIsMoreOpen}>
-        <SheetTrigger className="flex min-w-0 flex-1 flex-col items-center gap-0.5 px-1 py-2 text-[10px] font-medium text-muted-foreground">
+        <SheetTrigger className="flex min-w-0 flex-1 flex-col items-center justify-center gap-1 px-1 py-2 text-[10px] font-semibold text-muted-foreground">
           <Menu className="size-4 shrink-0" />
           <span className="w-full truncate text-center">Daha Fazla</span>
         </SheetTrigger>
@@ -310,27 +384,66 @@ function MobileTabBar() {
   );
 }
 
+function getShellMode(pathname: string): "standard" | "content" | "focus" | "immersive" {
+  if (isImmersiveRoute(pathname)) return "immersive";
+  if (pathname.startsWith("/notlar")) return "content";
+  if (pathname.startsWith("/gunluk")) return "focus";
+  return "standard";
+}
+
 export function AppShell({
   examConfig,
   phase,
   disciplineScore,
+  userEmail,
   activeInsight,
   programStartInfo,
   children,
 }: AppShellProps) {
+  const pathname = usePathname();
+  const section = getSectionTheme(pathname);
+  const shellMode = getShellMode(pathname);
+
+  /*
+   * TAM EKRAN DERS MODU (bkz. immersive-routes.ts).
+   *
+   * Kabuğun TAMAMI atlanır: topbar, sidebar, global FAB ve mobil tab bar hiç
+   * render edilmez, böylece ders deneyimi gerçekten tam ekranı kullanır.
+   * `CommandPalette` BİLEREK kalır: görsel ayak izi yoktur (yalnızca ⌘K ile
+   * açılan bir dialog), ama kullanıcının bu moddan çıkışını tek bir kontrole
+   * bağlı bırakmamak için navigasyon kaçış yolu olarak durur. Dersin kendi
+   * minimal "geri" kontrolü ayrıca sayfa içinde bulunur.
+   */
+  if (isImmersiveRoute(pathname)) {
+    return (
+      <>
+        <CommandPalette />
+        {children}
+      </>
+    );
+  }
+
   return (
-    <div className="flex min-h-screen flex-col">
+    <div className="app-frame flex min-h-screen flex-col" data-section={section} data-shell-mode={shellMode}>
       <CommandPalette />
+      <a
+        href="#main-content"
+        className="sr-only z-50 rounded-md bg-[var(--app-surface)] px-3 py-2 text-sm text-foreground focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:ring-2 focus:ring-ring/50"
+      >
+        İçeriğe geç
+      </a>
       <TopBar
         examConfig={examConfig}
         phase={phase}
         disciplineScore={disciplineScore}
+        userEmail={userEmail}
         activeInsight={activeInsight}
         programStartInfo={programStartInfo}
+        section={section}
       />
-      <div className="flex flex-1">
+      <div className="flex flex-1 bg-[var(--app-canvas)]">
         <DesktopSidebar />
-        <main className="flex-1 pb-16 md:pb-0">{children}</main>
+        <main id="main-content" className="app-main min-w-0 flex-1 overflow-x-clip pb-[72px] md:pb-0">{children}</main>
       </div>
       <DesktopFab />
       <MobileTabBar />

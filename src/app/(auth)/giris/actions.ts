@@ -12,7 +12,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
  */
 
 const signInSchema = z.object({
-  email: z.string().email("Geçerli bir e-posta girin."),
+  email: z.string().trim().email("Geçerli bir e-posta girin."),
   password: z.string().min(1, "Parola gerekli."),
 });
 

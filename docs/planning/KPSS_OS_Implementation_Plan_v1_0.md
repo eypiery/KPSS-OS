@@ -1,5 +1,7 @@
 # KPSS OS — Implementation Plan v1.0
 
+> **Kapsam notu (16 Ağustos 2026):** Bu plan, `KPSS_OS_Architecture_Final_v1.0.md`'nin tek-kullanıcı MVP fazı için yazıldı ve o faz için hâlâ doğru bir **tarihsel yürütme kaydı**dır (S0–S5 büyük ölçüde uygulandı — bkz. git geçmişi). Ürünün genel kapsamı artık [`KPSS_OS_Architecture_v2.0.md`](../architecture/KPSS_OS_Architecture_v2.0.md) tarafından tanımlanıyor; yeni sprint/roadmap planlaması bu dokümanın S0–S5 iskeletini değil, v2.0 Bölüm 5/17'deki Faz 1–3 planını temel almalıdır.
+
 | Alan | Bilgi |
 |---|---|
 | **Kaynak** | `KPSS_OS_Architecture_Final_v1_0.md` (Architecture Final v1.0, RT2 uygulanmış) |

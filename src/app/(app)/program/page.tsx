@@ -11,8 +11,9 @@ export default async function ProgramPage() {
 
   if (days.length === 0) {
     return (
-      <div className="flex flex-1 flex-col items-center justify-center gap-2 p-8 text-center">
-        <h1 className="text-2xl font-semibold">Program</h1>
+      <div className="app-page flex flex-1 flex-col items-center justify-center gap-2 text-center">
+        <p className="app-eyebrow">Stratejik plan</p>
+        <h1 className="app-page-heading mt-3">Program henüz hazır değil.</h1>
         <p className="max-w-sm text-sm text-muted-foreground">
           Henüz program seed edilmedi. <code>npm run db:seed:program</code> komutunu çalıştırın.
         </p>
@@ -21,8 +22,12 @@ export default async function ProgramPage() {
   }
 
   return (
-    <div className="flex flex-col gap-4 p-6">
-      <h1 className="text-2xl font-semibold">Program</h1>
+    <div className="app-page flex flex-col gap-7">
+      <header className="border-b border-[var(--app-line)] pb-7">
+        <p className="app-eyebrow">Stratejik plan</p>
+        <h1 className="app-page-heading mt-3">Sınav gününe giden bütün rota.</h1>
+        <p className="mt-3 max-w-2xl text-sm leading-6 text-muted-foreground">Günleri tek tek yönet; fazları, yükü ve dinlenme ritmini birlikte gör.</p>
+      </header>
       <ProgramView days={days} />
     </div>
   );

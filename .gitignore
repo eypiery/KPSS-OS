@@ -43,3 +43,16 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+dist
+services/*/dist
+packages/*/dist
+
+# qa & temp browser logs
+.browser-*
+.serena/
+qa-*
+.design-lab*
+design-lab/
+scripts-tmp*
+.claude/settings.local.json
+

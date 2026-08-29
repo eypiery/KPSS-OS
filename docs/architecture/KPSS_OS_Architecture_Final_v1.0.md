@@ -1,13 +1,16 @@
-# KPSS OS — Architecture Final v1.0
+> **⚠️ SUPERSEDED BY [`KPSS_OS_Architecture_v2.0.md`](./KPSS_OS_Architecture_v2.0.md) — 16 Ağustos 2026.**
+> Bu dokümanın **tek kullanıcı, kayıt kapalı, kişisel-araç, gamification/social-kapsam-dışı** varsayımları artık geçersizdir. KPSS-OS çok kullanıcılı, uzun vadeli bir platform olarak yeniden konumlandırıldı. Bu doküman yalnızca **tarihsel referans** ve KPSS domain modelinin (net/hakimiyet/disiplin/SR/devir — Bölüm 3, 6, 22) kaynağı olarak değerli kalır; **canonical mimari/ürün-kapsam kaynağı artık v2.0'dır.** Yeni çalışma bu dokümandaki "tek kullanıcı" ifadelerini gerçek kabul etmemelidir.
+
+# KPSS OS — Architecture Final v1.0 (SUPERSEDED — tarihsel referans)
 
 | Alan | Bilgi |
 |---|---|
-| **Proje** | KPSS OS — Kişisel KPSS Hazırlık İşletim Sistemi |
-| **Sürüm** | Architecture Final v1.0 (Red Team RT2 turu uygulandı — Kod Öncesi) |
+| **Proje** | KPSS OS — Kişisel KPSS Hazırlık İşletim Sistemi *(bu tanım artık geçersiz — bkz. v2.0)* |
+| **Sürüm** | Architecture Final v1.0 (Red Team RT2 turu uygulandı — Kod Öncesi) — **SUPERSEDED** |
 | **Tarih** | 5 Temmuz 2026 |
-| **Kullanıcı** | Tek kullanıcı (Eyüp) — KPSS Önlisans 2026, hedef 90+ puan |
-| **Durum** | Onay bekliyor — bu doküman onaylanmadan tek satır kod yazılmayacak |
-| **Tek Amaç** | "Tek bir kullanıcının KPSS puanını maksimize etmek." |
+| **Kullanıcı** | *(v1 varsayımı — artık geçersiz)* Tek kullanıcı (Eyüp) — KPSS Önlisans 2026, hedef 90+ puan |
+| **Durum** | **Superseded — bkz. `KPSS_OS_Architecture_v2.0.md`.** Bu doküman yeni işler için onay/uygulama kaynağı değildir |
+| **Tek Amaç** | *(v1 varsayımı — artık geçersiz)* "Tek bir kullanıcının KPSS puanını maksimize etmek." |
 | **Temel** | KPSS_OS_SDD_v1.md + RT2-01…22 bulgularının uygulanmış hâli |
 
 ---
@@ -246,7 +249,7 @@ Her satır Çekirdek Soru'ya (Bölüm 2.1) verilmiş bir "hayır" cevabıdır:
 | Oyunlaştırma (rozet, avatar, seviye, puan dükkânı) | Dışsal motivasyon kısa ömürlüdür; disiplin skoru ve seri yeterli içsel geri bildirimi verir |
 | Pomodoro / odak müziği / ambiyans | Çalışma yöntemi REHBERİ dokümanında tanımlı; uygulama yöntem koçu değil ölçüm sistemidir |
 | Sosyal karşılaştırma, liderlik tablosu | Karşılaştırılacak ikinci kullanıcı yok |
-| Ders çalışma içeriği (konu anlatımı, soru bankası) | İçerik kaynakları fiziksel/harici; uygulama içerik deposu değil performans beynidir |
+| ~~Ders çalışma içeriği (konu anlatımı, soru bankası)~~ — **kısmen tersine çevrildi (S5 — bkz. 6.14)** | Orijinal gerekçe (5 Temmuz): içerik kaynakları o an fiziksel/harici varsayılmıştı. **Amendman:** proje ilerledikçe `docs/content/` altında production-kalite çalışma notları (5 ders, 800+ kart) bizzat üretildi ve projenin bir parçası hâline geldi; "konu anlatımı yok" kararı yalnızca bu **zaten var olan dosyaların salt-okunur görüntülenmesi** için dar kapsamlı tersine çevrildi. Soru bankası, içerik üretim/düzenleme arayüzü, editör araçları kapsam dışı kalmaya devam eder — uygulama hâlâ içerik ÜRETMEZ/YÖNETMEZ, yalnızca `docs/content/`'i (tek doğruluk kaynağı) render eder |
 | Native mobil uygulama | Responsive web %95'ini karşılar; geliştirme süresi V5 kısıtını ihlal eder |
 | Offline-first mimari | Tek kullanıcı, evde/yurtta internet erişimi var; senkronizasyon karmaşıklığı bedelini ödemez |
 | Not defteri / genel amaçlı notlar | Sınırsız not çukuru dikkat dağıtır; notlar yalnızca gün ve yanlış kaydı bağlamında var olur |
@@ -264,7 +267,7 @@ Her satır Çekirdek Soru'ya (Bölüm 2.1) verilmiş bir "hayır" cevabıdır:
 
 ## 5. Modül Haritası
 
-**13 modül** (KPI bağımsız modülden çıkarıldı — RT2-15), üç işlevsel kuşağa ayrılır. Ok yönü veri akışını gösterir:
+**14 modül** (KPI bağımsız modülden çıkarıldı — RT2-15; **Çalışma Notlarım S5'te eklendi — bkz. Bölüm 4 amendmanı, 6.14**), üç işlevsel kuşağa ayrılır. Ok yönü veri akışını gösterir. Çalışma Notlarım diğer üç kuşaktan hiçbirine veri akıtmaz/almaz (bilinçli olarak izole — 6.14); referans/destek niteliğinde bağımsız bir modül olarak konumlanır (Ayarlar'a benzer biçimde):
 
 ```
 ┌─────────────────────── YÜRÜTME KUŞAĞI ───────────────────────┐
@@ -299,6 +302,7 @@ Her satır Çekirdek Soru'ya (Bölüm 2.1) verilmiş bir "hayır" cevabıdır:
 | 11 | İstatistik | Trend grafikleri (hepsi aksiyona bağlı) | Bilgi |
 | 12 | Raporlar | Türetilmiş haftalık + deneme + faz raporları | Bilgi |
 | 13 | Ayarlar | Sınav tarihi, hedefler, ağırlıklar, yedekleme | Destek |
+| 14 | Çalışma Notlarım | `docs/content/` markdown çalışma notlarını okunabilir biçimde sunar | Bilgi (destek — bkz. 6.14) |
 
 **KPI nereye gitti (RT2-15):** Disiplin/streak/oran göstergeleri artık ayrı bir modül değil; Dashboard'ın "Hafta Özeti" widget'ında ve türetilmiş haftalık raporda yaşar. Hepsi zaten `daily_metrics`'ten türetiliyordu; üç ayrı analitik yüzey tek kullanıcı için lükstü.
 
@@ -526,7 +530,17 @@ Her genel deneme sonrası bu analiz **türetilmiş bir deneme raporu** olarak `/
 
 **Kapsam:** Sınav tarihi (V1), hedef net (toplam + ders bazlı), günlük soru hedefi varsayılanları, ders sınav ağırlıkları (V3), SR günlük tavanı (varsayılan 40), SR borç eşiği (varsayılan 15), tema (dark varsayılan / light), **veri yedekleme** — tek tık JSON dışa/içe aktarım (tüm tablolar; Storage foto senkronu ayrı, bkz. 21). Şifre değiştirme.
 
-> **Değerlendirme:** 13 modül amaç–kapsam–mantık üçlüsüyle tanımlandı. RT2 turunda: konu SR oluşturma tanımlandı, çözülme mantığı tutarlılaştırıldı, düzeltme/undo eklendi, foto MVP-sonrasına indi, KPI Dashboard'a gömüldü, raporlar türetilmişe çevrildi, dinlenme/kaydırma eklendi. Sıradaki bölüm kalite çıtasını belirler.
+### 6.14 Çalışma Notlarım (S5 eklendi — Bölüm 4 amendmanı)
+
+**Amaç:** `docs/content/` altında üretilmiş, production-kalite KPSS çalışma notlarını (Ham Not → Çalışma Notu → Konu Özeti → Workbook Kartları → Karıştırılan Bilgiler → Dikkat Edilecek Noktalar) uygulama içinden okunabilir kılmak. Bu modül içerik ÜRETMEZ/DÜZENLEMEZ; yalnızca zaten var olan `.md` dosyalarını render eder — `docs/content/` tek doğruluk kaynağı olarak kalır, uygulama hiçbir içeriği kopyalamaz/hardcode etmez.
+
+**Kapsam:** Ders Listesi (`/notlar` — `docs/content/` altındaki her klasör bir ders) → Konu Listesi (`/notlar/[ders]` — klasördeki `.md` dosyaları, INDEX.md hariç, dosya adı sırasıyla) → Konu Sayfası (`/notlar/[ders]/[konu]` — markdown eksiksiz render + önceki/sonraki gezinme). Okuma ilerlemesi (son açılan ders/konu + scroll pozisyonu) yalnızca istemci tarafında (`localStorage`) tutulur — Bölüm 20 ilkesiyle simetrik ("sunucu verisi istemciye kopyalanmaz"), burada tam tersi de geçerlidir: bu saf istemci UI tercihi sunucuya/`settings`e taşınmaz.
+
+**Bilinçli olarak yapılmayanlar (bu sprint):** Workbook/SR/Yanlış Defteri/Dashboard entegrasyonu (S5 kapsamı dışı — ileride bir konudan doğrudan Workbook kartı oluşturma gibi köprüler ayrı bir sprintte, gerçek ihtiyaç netleştiğinde eklenir; şimdiden placeholder/dead-UI eklenmedi — YAGNI). Arama, not alma/anotasyon, içerik düzenleme arayüzü — bunların hiçbiri istenmedi ve Bölüm 4'ün "not defteri" reddi (genel amaçlı, serbest not alma) bu modülde hâlâ geçerlidir; Çalışma Notlarım salt-okunurdur.
+
+**Gerekçe (RT2 tarzı Red Team notu, S5):** Dizin taraması (hardcode dosya listesi yok) + `outputFileTracingIncludes` (Bölüm 23.2 ile aynı ruhla: sıfıra yakın istemci JS, react-markdown bir Server Component içinde render edilir) ile hem "içerik değişirse otomatik yansır" hem "gereksiz JS bundle'ı büyütülmez" ilkeleri birlikte korunur. Path traversal'a karşı slug doğrulaması (yalnızca `[a-zA-Z0-9_-]+`) uygulanır — kullanıcıdan gelen route param'ları asla doğrudan dosya sistemine geçirilmez.
+
+> **Değerlendirme:** 14 modül amaç–kapsam–mantık üçlüsüyle tanımlandı (S5'te Çalışma Notlarım eklendi). RT2 turunda: konu SR oluşturma tanımlandı, çözülme mantığı tutarlılaştırıldı, düzeltme/undo eklendi, foto MVP-sonrasına indi, KPI Dashboard'a gömüldü, raporlar türetilmişe çevrildi, dinlenme/kaydırma eklendi. Sıradaki bölüm kalite çıtasını belirler.
 
 ---
 
@@ -911,11 +925,12 @@ Masaüstü: Sol sidebar (daraltılabilir)          Mobil: Alt tab bar (5 öğe)
 ├── Tekrarlar (rozet: bekleyen sayı)             ├── Tekrarlar
 ├── Yanlış Defteri                               └── Daha Fazla (sheet)
 ├── Denemeler
+├── Çalışma Notlarım          ◄ S5 eklendi (Bölüm 4/6.14)
 ├── Analiz ▾ (Dersler, Konular, İstatistik, Raporlar)
 └── Ayarlar
 ```
 
-13 modül **8 navigasyon öğesine** sıkıştırıldı: Konular ders detayında da yaşar; Deneme Analizi deneme kaydının detayıdır; Görevler Günlük Çalışma'nın parçasıdır; **KPI göstergeleri Dashboard + Rapor'da** (ayrı öğe yok — RT2-15). **Gerekçe:** Navigasyon zihinsel modele göre kurulur, şemaya göre değil.
+14 modül **9 navigasyon öğesine** sıkıştırıldı (S5 öncesi: 13 modül/8 öğe): Konular ders detayında da yaşar; Deneme Analizi deneme kaydının detayıdır; Görevler Günlük Çalışma'nın parçasıdır; **KPI göstergeleri Dashboard + Rapor'da** (ayrı öğe yok — RT2-15). **Gerekçe:** Navigasyon zihinsel modele göre kurulur, şemaya göre değil. Mobilde "Notlar" alt tab bar'daki 5 sabit yuvaya sığmadığından "Daha Fazla" sheet'inde yaşar (Bölüm 14.1 mobil düzeni değişmedi).
 
 ### 14.2 Global Öğeler
 
@@ -1048,6 +1063,7 @@ src/
 │   │   ├── denemeler/[id]/analiz/
 │   │   ├── analiz/                   # Dersler, Konular, İstatistik, Raporlar(türetilmiş)
 │   │   │   └── rapor/{hafta,deneme,faz}/[key]/   # RSC rapor sayfaları (tablosuz)
+│   │   ├── notlar/[ders]/[konu]/     # S5 — docs/content/ runtime okuma, DB'siz
 │   │   └── ayarlar/
 │   └── api/cron/nightly/route.ts     # tek cron (weekly yok)
 ├── domain/                           # ★ Saf iş mantığı — framework'süz, %100 test

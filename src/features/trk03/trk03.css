@@ -1,0 +1,792 @@
+/*
+ * ============================================================================
+ * KPSS-OS · TRK-03 (PARAGRAF) — THE THOUGHT STREAM EDITORIAL SYSTEM
+ * ============================================================================
+ *
+ * Tasarım Prensibi:
+ *   - "Paragrafın kendisi UI'dır." (Metin kutusu değil, düşüncenin yönü).
+ *   - Obsidian kömür zemin (#090a0f), sıcak fildişi metin (#f7f4ee).
+ *   - Odak altın sarısı (#e2b170) ve düşünce akışı yeşili (#86efac).
+ *   - Akışı bozan kırılma kırmızısı (#f87171).
+ *   - Sıfır yapay kart/kutu karmaşası, saf tipografik whitespace ve odak yönetimi.
+ */
+
+.trk03-root {
+  --trk03-bg: #090a0f;
+  --trk03-surface: #10121a;
+  --trk03-text: #f7f4ee;
+  --trk03-text-muted: #9fa6b2;
+  --trk03-text-faint: #4b5363;
+  --trk03-hairline: rgba(247, 244, 238, 0.08);
+  --trk03-hairline-strong: rgba(247, 244, 238, 0.16);
+
+  --trk03-gold: #e2b170; /* Warm Ochre Gold - Main Thesis Focus */
+  --trk03-gold-glow: rgba(226, 177, 112, 0.15);
+  --trk03-sage: #86efac; /* Muted Sage - Flow & Structure */
+  --trk03-rose: #f87171; /* Terracotta Rose - Intruding sentence */
+  --trk03-plum: #c084fc; /* Muted Plum - Subtopics */
+
+  background-color: var(--trk03-bg);
+  color: var(--trk03-text);
+  font-family: inherit;
+  min-height: 100vh;
+  position: relative;
+  overflow-x: hidden;
+  line-height: 1.7;
+}
+
+/* --- Container & Pinned Layouts -------------------------------------------- */
+
+.trk03-container {
+  width: 100%;
+  max-width: 72rem; /* 1152px */
+  margin-inline: auto;
+  padding-inline: clamp(1.25rem, 5vw, 3rem);
+}
+
+.trk03-reading-measure {
+  max-width: 65ch;
+}
+
+.trk03-scene {
+  position: relative;
+  padding-block: clamp(5rem, 12vh, 10rem);
+  border-bottom: 1px solid var(--trk03-hairline);
+}
+
+.trk03-scene:last-of-type {
+  border-bottom: none;
+}
+
+/* Pinned Scroll Sections (Snappy 240vh distances) */
+.trk03-pinned-section {
+  position: relative;
+  border-bottom: 1px solid var(--trk03-hairline);
+}
+
+.trk03-hero-pinned {
+  min-height: 240vh;
+}
+
+.trk03-intruder-pinned {
+  min-height: 240vh;
+}
+
+.trk03-split-pinned {
+  min-height: 240vh;
+}
+
+.trk03-sticky-viewport {
+  width: 100%;
+  height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  overflow: hidden;
+  padding-top: 3.5rem; /* nav offset */
+}
+
+@media (max-width: 768px) {
+  .trk03-hero-pinned,
+  .trk03-intruder-pinned,
+  .trk03-split-pinned {
+    min-height: auto;
+  }
+
+  .trk03-sticky-viewport {
+    height: auto;
+    min-height: 100vh;
+    padding-block: 6rem 4rem;
+  }
+}
+
+/* --- Minimal Navigation Header --------------------------------------------- */
+
+.trk03-nav {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 50;
+  background: rgba(9, 10, 15, 0.88);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--trk03-hairline);
+}
+
+.trk03-nav-progress {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: transparent;
+}
+
+.trk03-nav-progress-fill {
+  height: 100%;
+  background: var(--trk03-gold);
+  transition: width 80ms linear;
+}
+
+.trk03-nav-inner {
+  max-width: 72rem;
+  margin-inline: auto;
+  padding-inline: clamp(1.25rem, 5vw, 3rem);
+  height: 3.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.trk03-nav-left {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  font-size: 0.875rem;
+}
+
+.trk03-nav-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--trk03-text-muted);
+  text-decoration: none;
+  font-weight: 500;
+  transition: color 150ms ease;
+}
+
+.trk03-nav-back:hover {
+  color: var(--trk03-text);
+}
+
+.trk03-nav-sep {
+  color: var(--trk03-text-faint);
+}
+
+.trk03-nav-title {
+  color: var(--trk03-text);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.trk03-nav-step {
+  font-size: 0.8125rem;
+  color: var(--trk03-text-muted);
+  letter-spacing: 0.05em;
+}
+
+/* --- Typography Primitives ------------------------------------------------ */
+
+.trk03-eyebrow {
+  display: inline-block;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--trk03-gold);
+}
+
+.trk03-eyebrow-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  z-index: 10;
+}
+
+.trk03-display-title {
+  margin: 0;
+  font-size: clamp(2.75rem, 7vw, 6.25rem);
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  line-height: 1.05;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2em;
+}
+
+.trk03-section-heading {
+  margin: 0 0 1.5rem;
+  font-size: clamp(2.25rem, 5vw, 4.5rem);
+  font-weight: 700;
+  letter-spacing: -0.035em;
+  line-height: 1.08;
+}
+
+.trk03-huge-question {
+  margin: 0 0 1.5rem;
+  font-size: clamp(2.25rem, 5.5vw, 4.75rem);
+  font-weight: 700;
+  letter-spacing: -0.035em;
+  line-height: 1.08;
+}
+
+.trk03-lede {
+  margin: 1.5rem 0 0;
+  max-width: 44rem;
+  font-size: clamp(1.125rem, 2vw, 1.375rem);
+  font-weight: 300;
+  line-height: 1.65;
+  color: var(--trk03-text-muted);
+}
+
+.trk03-accent-gold {
+  color: var(--trk03-gold);
+}
+
+.trk03-accent-sage {
+  color: var(--trk03-sage);
+}
+
+.trk03-accent-rose {
+  color: var(--trk03-rose);
+}
+
+/* --- Scene 01: Hero (Düşüncenin Omurgası) ---------------------------------- */
+
+.trk03-hero-stage {
+  position: relative;
+  width: 100%;
+  min-height: 28rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+}
+
+.trk03-hero-content-viewport {
+  position: relative;
+  width: 100%;
+  margin-top: 3.5rem;
+  min-height: 22rem;
+}
+
+.trk03-hero-intro-title {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  z-index: 2;
+}
+
+.trk03-hero-dissection-stage {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  z-index: 3;
+}
+
+.trk03-dissection-paragraph {
+  font-size: clamp(1.5rem, 3.2vw, 2.5rem);
+  font-weight: 400;
+  line-height: 1.55;
+  letter-spacing: -0.02em;
+  max-width: 54rem;
+}
+
+.trk03-sentence-span {
+  display: inline;
+  transition: opacity 250ms ease, color 250ms ease;
+}
+
+.trk03-sentence-span.de-emphasized {
+  opacity: 0.22;
+}
+
+.trk03-sentence-span.core-thesis {
+  color: var(--trk03-gold);
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: rgba(226, 177, 112, 0.4);
+  text-underline-offset: 6px;
+}
+
+.trk03-hero-verdict {
+  margin-top: 2.5rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--trk03-hairline);
+}
+
+.trk03-verdict-pill {
+  display: inline-block;
+  font-size: 1.0625rem;
+  color: var(--trk03-text);
+  font-weight: 400;
+  border-left: 2px solid var(--trk03-gold);
+  padding-left: 1rem;
+}
+
+/* --- Scene 02: Konu vs. Ana Düşünce vs. Başlık ---------------------------- */
+
+.trk03-triad-stream {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  gap: 2rem;
+  margin-top: clamp(3rem, 7vh, 5rem);
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--trk03-hairline);
+}
+
+.trk03-triad-col {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.trk03-triad-tag {
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--trk03-gold);
+}
+
+.trk03-triad-question {
+  font-size: 1.125rem;
+  font-weight: 600;
+  color: var(--trk03-text);
+}
+
+.trk03-triad-example {
+  font-size: 1.1875rem;
+  font-weight: 400;
+  color: var(--trk03-text);
+  line-height: 1.4;
+}
+
+.trk03-triad-desc {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--trk03-text-muted);
+  font-weight: 300;
+  line-height: 1.5;
+}
+
+/* --- Scene 03: Akışı Bozan Cümle (Flow Intruder) -------------------------- */
+
+.trk03-intruder-layout {
+  width: 100%;
+}
+
+.trk03-intruder-stage {
+  position: relative;
+  margin-top: clamp(3rem, 7vh, 5rem);
+  min-height: 22rem;
+}
+
+.trk03-thought-stream-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  max-width: 54rem;
+}
+
+.trk03-stream-sentence {
+  display: flex;
+  align-items: baseline;
+  gap: 1.25rem;
+  font-size: clamp(1.125rem, 2.2vw, 1.5rem);
+  font-weight: 400;
+  line-height: 1.45;
+  transition: all 250ms ease;
+}
+
+.trk03-sentence-num {
+  font-size: 0.8125rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--trk03-gold);
+  min-width: 2rem;
+}
+
+.trk03-intruder-sentence {
+  color: var(--trk03-rose);
+  padding-left: 1.5rem;
+  border-left: 2px solid var(--trk03-rose);
+  transform-origin: left center;
+}
+
+.trk03-intruder-bridge-note {
+  margin-top: 2rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--trk03-hairline);
+  font-size: 1rem;
+  color: var(--trk03-text-muted);
+  font-weight: 300;
+}
+
+/* --- Scene 04: Paragrafı İkiye Bölme -------------------------------------- */
+
+.trk03-split-layout {
+  width: 100%;
+}
+
+.trk03-split-stage {
+  position: relative;
+  margin-top: clamp(3rem, 7vh, 5rem);
+  min-height: 22rem;
+}
+
+.trk03-split-block-1,
+.trk03-split-block-2 {
+  font-size: clamp(1.1875rem, 2.4vw, 1.625rem);
+  font-weight: 400;
+  line-height: 1.5;
+  max-width: 54rem;
+}
+
+.trk03-split-indicator-wrapper {
+  margin-block: 1rem;
+  position: relative;
+}
+
+.trk03-split-indicator {
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--trk03-gold);
+  border-top: 1px dashed rgba(226, 177, 112, 0.4);
+  width: 100%;
+  padding-top: 0.5rem;
+}
+
+/* --- Scene 05: Sıralama & Giriş Cümlesi ----------------------------------- */
+
+.trk03-order-stream {
+  display: flex;
+  flex-direction: column;
+  gap: 2.5rem;
+  margin-top: clamp(3rem, 7vh, 5rem);
+}
+
+.trk03-order-key-row {
+  display: grid;
+  grid-template-columns: 18rem 1fr;
+  gap: 2.5rem;
+  padding-block: clamp(1.5rem, 3vh, 2.5rem);
+  border-bottom: 1px solid var(--trk03-hairline);
+}
+
+.trk03-order-key-row:first-child {
+  border-top: 1px solid var(--trk03-hairline);
+}
+
+@media (max-width: 768px) {
+  .trk03-order-key-row {
+    grid-template-columns: 1fr;
+    gap: 1rem;
+  }
+}
+
+.trk03-order-rule-title {
+  font-size: 1.25rem;
+  font-weight: 600;
+  color: var(--trk03-gold);
+}
+
+.trk03-order-rule-desc {
+  font-size: 1.0625rem;
+  color: var(--trk03-text);
+  font-weight: 300;
+  line-height: 1.6;
+}
+
+/* --- Scene 06: Anlatım Biçimleri & Düşünceyi Geliştirme -------------------- */
+
+.trk03-narrative-section {
+  display: flex;
+  flex-direction: column;
+  gap: 4rem;
+  margin-top: clamp(3rem, 7vh, 5rem);
+}
+
+.trk03-subheading {
+  font-size: 1.5rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--trk03-text);
+  margin-bottom: 1.5rem;
+}
+
+.trk03-narrative-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: 2rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--trk03-hairline);
+}
+
+.trk03-narrative-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.trk03-narrative-title {
+  font-size: 1.1875rem;
+  font-weight: 600;
+  color: var(--trk03-text);
+}
+
+.trk03-narrative-cue {
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--trk03-sage);
+}
+
+.trk03-narrative-note {
+  margin: 0;
+  font-size: 0.9375rem;
+  color: var(--trk03-text-muted);
+  font-weight: 300;
+  line-height: 1.5;
+}
+
+/* --- Scene 07: Sınav Tuzakları (Scrubbed Strikethrough) --------------------- */
+
+.trk03-traps-stream {
+  margin-top: clamp(3rem, 7vh, 5rem);
+  display: flex;
+  flex-direction: column;
+}
+
+.trk03-trap-row {
+  display: grid;
+  grid-template-columns: 4rem 1fr;
+  gap: 1.5rem;
+  padding-block: clamp(2rem, 4vh, 3rem);
+  border-bottom: 1px solid var(--trk03-hairline);
+}
+
+.trk03-trap-row:first-child {
+  border-top: 1px solid var(--trk03-hairline);
+}
+
+.trk03-trap-num {
+  font-size: 0.875rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--trk03-rose);
+}
+
+.trk03-trap-content {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.trk03-wrong-text-wrapper {
+  position: relative;
+  display: inline-block;
+  width: fit-content;
+}
+
+.trk03-wrong-text {
+  font-size: clamp(1.25rem, 2.5vw, 1.75rem);
+  color: var(--trk03-text-faint);
+  display: inline-block;
+}
+
+.trk03-strike-line {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 100%;
+  height: 2px;
+  background: var(--trk03-rose);
+  transform-origin: left center;
+}
+
+.trk03-right-text {
+  font-size: clamp(1.375rem, 2.8vw, 2rem);
+  font-weight: 600;
+  color: var(--trk03-text);
+  line-height: 1.3;
+}
+
+.trk03-trap-reflex-note {
+  font-size: 1rem;
+  color: var(--trk03-gold);
+  font-weight: 400;
+  margin-top: 0.25rem;
+}
+
+/* --- Scene 08: Active Recall & Outro -------------------------------------- */
+
+.trk03-recall-focus {
+  margin-top: clamp(3rem, 7vh, 5rem);
+  display: flex;
+  flex-direction: column;
+  gap: 2rem;
+  max-width: 48rem;
+}
+
+.trk03-recall-counter {
+  font-size: 0.875rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: var(--trk03-gold);
+}
+
+.trk03-recall-question {
+  font-size: clamp(1.75rem, 3.8vw, 2.75rem);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+  color: var(--trk03-text);
+}
+
+.trk03-recall-answer-box {
+  min-height: 7rem;
+  padding-block: 1.75rem;
+  border-top: 1px solid var(--trk03-hairline);
+  border-bottom: 1px solid var(--trk03-hairline);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  transition: border-color 150ms ease;
+}
+
+.trk03-recall-answer-box:hover {
+  border-color: var(--trk03-gold);
+}
+
+.trk03-reveal-cue {
+  color: var(--trk03-text-muted);
+  font-size: 1.0625rem;
+  font-weight: 300;
+  font-style: italic;
+}
+
+.trk03-recall-answer-box:hover .trk03-reveal-cue {
+  color: var(--trk03-gold);
+}
+
+.trk03-answer-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.trk03-answer-label {
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--trk03-gold);
+}
+
+.trk03-answer-p {
+  margin: 0;
+  font-size: clamp(1.25rem, 2.4vw, 1.75rem);
+  color: var(--trk03-text);
+  font-weight: 400;
+  line-height: 1.4;
+}
+
+.trk03-recall-nav-row {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+}
+
+.trk03-recall-btn {
+  background: transparent;
+  border: 1px solid var(--trk03-hairline);
+  color: var(--trk03-text);
+  font-size: 0.9375rem;
+  font-weight: 500;
+  padding: 0.6rem 1.4rem;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: all 150ms ease;
+}
+
+.trk03-recall-btn:hover {
+  border-color: var(--trk03-text);
+}
+
+.trk03-btn-center {
+  border-color: var(--trk03-gold);
+  color: var(--trk03-gold);
+}
+
+.trk03-btn-center:hover {
+  background: var(--trk03-gold);
+  color: #090a0f;
+}
+
+.trk03-outro-bridge {
+  margin-top: clamp(6rem, 12vh, 9rem);
+  padding-top: 2rem;
+  border-top: 1px solid var(--trk03-hairline);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 1.5rem;
+}
+
+.trk03-outro-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--trk03-text-muted);
+  text-decoration: none;
+  font-size: 0.9375rem;
+  transition: color 150ms ease;
+}
+
+.trk03-outro-link:hover {
+  color: var(--trk03-text);
+}
+
+.trk03-outro-next {
+  color: var(--trk03-text);
+}
+
+.trk03-outro-next:hover {
+  color: var(--trk03-gold);
+}
+
+/* --- Reduced Motion ------------------------------------------------------- */
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+
+  .trk03-hero-pinned,
+  .trk03-intruder-pinned,
+  .trk03-split-pinned {
+    min-height: auto;
+  }
+
+  .trk03-sticky-viewport {
+    height: auto;
+    min-height: auto;
+    padding-block: 4rem;
+  }
+
+  .trk03-hero-intro-title,
+  .trk03-hero-dissection-stage {
+    position: relative;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+
+  .trk03-sentence-span.de-emphasized {
+    opacity: 0.5;
+  }
+
+  .trk03-split-indicator {
+    opacity: 1 !important;
+    transform: none !important;
+  }
+}

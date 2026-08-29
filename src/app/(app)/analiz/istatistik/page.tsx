@@ -83,13 +83,13 @@ export default async function IstatistikPage() {
   const nameById = new Map(data.subjects.map((s) => [s.id, s.name]));
 
   return (
-    <div className="flex flex-col gap-4 p-6">
-      <h1 className="text-lg font-medium">İstatistik</h1>
+    <div className="app-page flex flex-col gap-7">
+      <header className="border-b border-[var(--app-line)] pb-7"><p className="app-eyebrow">Stratejik analiz</p><h1 className="app-page-heading mt-3">Veri, sıradaki kararı netleştirsin.</h1><p className="mt-3 max-w-2xl text-sm leading-6 text-muted-foreground">Trendleri, yoğunluğu ve hata örüntülerini aynı karar yüzeyinde oku.</p></header>
       {data.subjects.length === 0 ? (
         <p className="text-sm text-muted-foreground">Henüz veri yok.</p>
       ) : (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          <Card>
+          <Card className="border-t-2 border-[var(--spectrum-blue)] bg-[var(--app-surface)] shadow-[var(--app-shadow)]">
             <CardHeader>
               <CardTitle>Deneme Net Trendi</CardTitle>
             </CardHeader>
@@ -99,7 +99,7 @@ export default async function IstatistikPage() {
             </CardContent>
           </Card>
 
-          <Card>
+          <Card className="border-t-2 border-[var(--spectrum-cyan)] bg-[var(--app-surface)] shadow-[var(--app-shadow)]">
             <CardHeader>
               <CardTitle>Günlük Soru Hacmi</CardTitle>
             </CardHeader>
@@ -109,7 +109,7 @@ export default async function IstatistikPage() {
             </CardContent>
           </Card>
 
-          <Card>
+          <Card className="border-t-2 border-[var(--spectrum-indigo)] bg-[var(--app-surface)] shadow-[var(--app-shadow)]">
             <CardHeader>
               <CardTitle>Ders Doğruluk Karşılaştırma (son 14 vs önceki 14)</CardTitle>
             </CardHeader>
@@ -121,7 +121,7 @@ export default async function IstatistikPage() {
             </CardContent>
           </Card>
 
-          <Card>
+          <Card className="border-t-2 border-[var(--spectrum-emerald)] bg-[var(--app-surface)] shadow-[var(--app-shadow)]">
             <CardHeader>
               <CardTitle>Çalışma Isı Takvimi</CardTitle>
             </CardHeader>
@@ -131,7 +131,7 @@ export default async function IstatistikPage() {
             </CardContent>
           </Card>
 
-          <Card>
+          <Card className="border-t-2 border-[var(--spectrum-coral)] bg-[var(--app-surface)] shadow-[var(--app-shadow)]">
             <CardHeader>
               <CardTitle>Hata Nedeni Dağılımı</CardTitle>
             </CardHeader>
@@ -141,7 +141,7 @@ export default async function IstatistikPage() {
             </CardContent>
           </Card>
 
-          <Card>
+          <Card className="border-t-2 border-[var(--spectrum-amber)] bg-[var(--app-surface)] shadow-[var(--app-shadow)]">
             <CardHeader>
               <CardTitle>Ağırlık Uyumu (plan-kümülatife karşı)</CardTitle>
             </CardHeader>

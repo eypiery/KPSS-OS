@@ -58,7 +58,7 @@ function ReviewCard({
       </span>
 
       <Card
-        className="flex min-h-56 w-full cursor-pointer items-center justify-center p-8 text-center"
+        className="flex min-h-72 w-full cursor-pointer items-center justify-center border-t-2 border-[var(--spectrum-cyan)] bg-[var(--app-surface)] p-8 text-center shadow-[var(--app-shadow-deep)] ring-1 ring-[color-mix(in_srgb,var(--spectrum-cyan)_24%,var(--app-line))]"
         onClick={() => setRevealed(true)}
       >
         <CardContent className="flex flex-col items-center gap-3">
@@ -150,7 +150,7 @@ export function TekrarlarClient({
 
   if (mode === "review" && queue[index]) {
     return (
-      <div className="fixed inset-0 z-40 flex flex-col items-center justify-center gap-8 bg-background p-6">
+      <div className="fixed inset-0 z-40 flex flex-col items-center justify-center gap-8 bg-[linear-gradient(145deg,color-mix(in_srgb,var(--spectrum-cyan)_12%,transparent),transparent_38%),var(--background)] p-6">
         <ReviewCard
           key={queue[index].id}
           item={queue[index]}
@@ -164,7 +164,7 @@ export function TekrarlarClient({
 
   if (mode === "summary") {
     return (
-      <div className="fixed inset-0 z-40 flex flex-col items-center justify-center gap-6 bg-background p-6 text-center">
+      <div className="fixed inset-0 z-40 flex flex-col items-center justify-center gap-6 bg-[linear-gradient(145deg,color-mix(in_srgb,var(--spectrum-emerald)_12%,transparent),transparent_38%),var(--background)] p-6 text-center">
         <h1 className="text-xl font-medium">Oturum tamamlandı</h1>
         <div className="flex gap-4 text-sm text-muted-foreground">
           <span>Unuttum: {tally.unuttum}</span>
@@ -184,19 +184,19 @@ export function TekrarlarClient({
   }
 
   return (
-    <div className="flex flex-col gap-4 p-6">
-      <h1 className="text-lg font-medium">Bugünün Tekrarları</h1>
-      <p className="text-sm text-muted-foreground">
-        {totalDue} madde bekliyor{totalDue > queue.length ? ` (kuyrukta ilk ${queue.length} tanesi)` : ""}.
-      </p>
+    <div className="app-page">
+      <header className="mb-9 grid gap-6 border-b border-[var(--app-line)] pb-8 lg:grid-cols-[1fr_auto] lg:items-end">
+        <div><p className="app-eyebrow">Hafıza döngüsü</p><h1 className="app-page-heading mt-3">Unutmayı bekleme. Bilgiyi zamanında geri çağır.</h1><p className="mt-3 max-w-2xl text-sm leading-6 text-muted-foreground">Kuyruk, bugün hatırlanması gerekenleri en öne getirir.</p></div>
+        <div className="lg:text-right"><strong className="text-5xl font-semibold text-[var(--spectrum-cyan)] tabular-nums">{totalDue}</strong><div className="mt-1 text-[10px] font-semibold text-muted-foreground uppercase">Vadesi gelen</div></div>
+      </header>
 
       {queue.length === 0 ? (
-        <p className="text-sm text-muted-foreground">Bugün için vadesi gelen tekrar yok.</p>
+        <div className="border-l-2 border-[var(--spectrum-emerald)] bg-[var(--app-surface)] px-5 py-6"><p className="font-semibold">Tekrar borcu yok.</p><p className="mt-2 text-sm text-muted-foreground">Bugünün hafıza döngüsü tamamlandı.</p></div>
       ) : (
         <>
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-1 overflow-hidden border-y border-[var(--app-line)] sm:grid-cols-2 lg:grid-cols-3">
             {queue.map((item) => (
-              <Card key={item.id} size="sm">
+              <Card key={item.id} size="sm" className="rounded-none bg-transparent ring-0 sm:border-r sm:border-[var(--app-soft-line)]">
                 <CardContent className="flex items-center justify-between gap-2">
                   <span className="truncate text-sm">{item.label}</span>
                   <Badge variant="outline">Adım {item.currentStep}</Badge>
@@ -204,7 +204,7 @@ export function TekrarlarClient({
               </Card>
             ))}
           </div>
-          <Button type="button" onClick={startReview} className="w-fit">
+          <Button type="button" onClick={startReview} className="mt-6 h-11 w-fit bg-[var(--spectrum-cyan)] px-5 text-[#071014] hover:bg-[color-mix(in_srgb,var(--spectrum-cyan)_88%,white)]">
             Tekrarı Başlat
           </Button>
         </>

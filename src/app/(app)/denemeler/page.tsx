@@ -8,13 +8,13 @@ export default async function DenemelerPage() {
   const { exams } = await getDenemelerData();
 
   return (
-    <div className="flex flex-col gap-4 p-6">
-      <div className="flex items-center justify-between">
-        <h1 className="text-lg font-medium">Denemeler</h1>
+    <div className="app-page flex flex-col gap-7">
+      <header className="flex flex-col gap-5 border-b border-[var(--app-line)] pb-7 sm:flex-row sm:items-end sm:justify-between">
+        <div><p className="app-eyebrow">Performans merkezi</p><h1 className="app-page-heading mt-3">Sınav baskısını veriye dönüştür.</h1><p className="mt-3 max-w-2xl text-sm leading-6 text-muted-foreground">Her deneme, sıradaki çalışma kararını keskinleştiren bir ölçüm.</p></div>
         <Link href="/denemeler/yeni">
-          <Button type="button">Deneme Ekle</Button>
+          <Button type="button" className="h-11 bg-[var(--spectrum-blue)] px-4 text-[#07101b] hover:bg-[color-mix(in_srgb,var(--spectrum-blue)_88%,white)]">Deneme ekle</Button>
         </Link>
-      </div>
+      </header>
       <ExamListClient initialExams={exams} />
     </div>
   );

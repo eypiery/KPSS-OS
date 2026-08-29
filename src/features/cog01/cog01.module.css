@@ -1,0 +1,896 @@
+/* COG-01 production tasarimi: Codex design-lab referansinin gorsel dili, gercek Next.js route icinde. */
+
+.page {
+  --ink: #10231f;
+  --paper: #f6f4ed;
+  --lime: #d7ff6d;
+  --coral: #eb7657;
+  --line: #d8dbd4;
+  min-height: 100%;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-dm-sans), sans-serif;
+}
+
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  height: 68px;
+  padding: 0 6vw;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--line);
+  /*
+   * PERFORMANS: burada `backdrop-filter: blur(12px)` vardı. Sticky bir çubuk
+   * altındaki blur, HER scroll karesinde arkasındaki tüm şeridin yeniden
+   * bulanıklaştırılmasını gerektirir. Bu makinede GPU yok (ANGLE / Microsoft
+   * Basic Render Driver = WARP, saf CPU rasterizasyon), dolayısıyla bu iş
+   * doğrudan ana thread'e biniyordu. Sayfanın zemini zaten `--paper` olduğu
+   * için opak çözüm görsel olarak neredeyse aynı, maliyeti sıfır.
+   */
+  background: var(--paper);
+}
+
+.topbarMark,
+.eyebrow,
+.progress,
+.factLabel,
+.ruleLabel,
+.flowText,
+.calculation,
+.replayButton,
+.taskCard b,
+.footer {
+  font-family: var(--font-dm-mono), monospace;
+}
+
+.topbarMark,
+.eyebrow {
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+}
+
+.topbarMark span {
+  margin-left: 12px;
+  font-family: var(--font-dm-sans), sans-serif;
+  font-size: 13px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.topbarRight {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+
+.progress {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 10px;
+}
+
+/*
+ * Hareket tercihi — küçük, sakin bir segment kontrolü. Ayrı bir ayar paneli
+ * açmaz; topbar'ın mevcut mono/uppercase diline uyar.
+ */
+.motionToggle {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: #ffffffb0;
+  font-family: var(--font-dm-mono), monospace;
+}
+
+.motionToggleLabel {
+  padding: 0 8px 0 7px;
+  color: #8d998f;
+  font-size: 9px;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+}
+
+.motionToggleOption {
+  min-height: 24px;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #5d6d65;
+  font-family: inherit;
+  font-size: 10px;
+  letter-spacing: 0.03em;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.motionToggleOption:hover {
+  background: #e9ece3;
+  color: var(--ink);
+}
+
+.motionToggleOptionActive,
+.motionToggleOptionActive:hover {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.motionToggleOption:focus-visible {
+  outline: 2px solid var(--lime);
+  outline-offset: 1px;
+}
+
+.progressTrack {
+  width: 120px;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--line);
+}
+
+.progressFill {
+  height: 100%;
+  background: var(--lime);
+  transition: width 0.3s ease;
+}
+
+.main {
+  max-width: 1360px;
+  margin: 0 auto;
+}
+
+.eyebrow {
+  margin: 0 0 14px;
+  color: #70817a;
+}
+
+.heroTitle,
+.sectionTitle {
+  margin: 0;
+  font-weight: 600;
+  letter-spacing: 0;
+  line-height: 0.93;
+}
+
+/*
+ * Hero başlığı harita üzerinde durduğu için iki kademeye ayrıldı:
+ * "Türkiye'nin" küçük bir kicker, "Coğrafi Konumu" display boyutta. Metnin
+ * tamamı erişilebilirlik için tek <h1> içinde kalır.
+ */
+.heroTitle {
+  font-size: inherit;
+}
+
+.heroTitleKicker {
+  display: block;
+  margin-bottom: 12px;
+  color: var(--lime);
+  font-family: var(--font-dm-mono), monospace;
+  font-size: clamp(12px, 1.1vw, 15px);
+  font-weight: 500;
+  letter-spacing: 0.18em;
+  line-height: 1.2;
+  text-transform: uppercase;
+}
+
+.heroTitleMain {
+  display: block;
+  font-size: clamp(44px, 5.6vw, 90px);
+  line-height: 0.95;
+  text-shadow: 0 2px 24px rgba(16, 35, 31, 0.55);
+}
+
+.sectionTitle {
+  font-size: clamp(38px, 4.3vw, 66px);
+}
+
+.emphasis {
+  color: var(--coral);
+  font-family: var(--font-playfair), Georgia, serif;
+  font-style: italic;
+}
+
+.lead {
+  color: #506159;
+  font-size: 16px;
+  line-height: 1.6;
+}
+
+/*
+ * HERO = HARİTA. İki kolonlu (yazı | panel) düzen kaldırıldı; harita hero'nun
+ * tamamını kaplayan yüzeydir, başlık onun üzerinde durur.
+ */
+.hero {
+  position: relative;
+  min-height: min(78vh, 740px);
+  padding: 0;
+  display: flex;
+  align-items: flex-end;
+  overflow: hidden;
+  background: #112821;
+  color: var(--paper);
+}
+
+/* Yalnız yazı tarafını yumuşatan scrim — opak kutu değil, harita altta görünür. */
+.heroScrim {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  background:
+    linear-gradient(
+      100deg,
+      rgba(16, 35, 31, 0.92) 0%,
+      rgba(16, 35, 31, 0.78) 22%,
+      rgba(16, 35, 31, 0.34) 46%,
+      rgba(16, 35, 31, 0) 66%
+    ),
+    linear-gradient(0deg, rgba(16, 35, 31, 0.58) 0%, rgba(16, 35, 31, 0) 40%);
+}
+
+.heroCopy {
+  position: relative;
+  z-index: 4;
+  max-width: 640px;
+  padding: 0 6vw 5.5vw;
+}
+
+.hero .eyebrow {
+  color: var(--lime);
+}
+
+.hero .lead {
+  max-width: 380px;
+  color: #c5d2cc;
+}
+
+.section {
+  padding: clamp(55px, 8vw, 105px) 6vw;
+  border-bottom: 1px solid var(--line);
+}
+
+/*
+ * İÇERİK GİRİŞ ANİMASYONU
+ *
+ * Scroll ilerlemesine BAĞLI DEĞİLDİR (scrub değil): blok viewport'a girdiğinde
+ * bir kez tetiklenir ve kendi süresinde tamamlanır. Sarmalayıcı div eklenmez —
+ * mevcut kapsayıcıya sınıf verilir, doğrudan çocukları `nth-child` ile
+ * kademelenir. Böylece sayfa düzeni ve margin akışı olduğu gibi kalır.
+ *
+ * Yalnızca `opacity` + `transform` kullanılır: ikisi de layout/reflow
+ * tetiklemez. width/height/top/left/filter/blur BİLEREK kullanılmaz.
+ * `will-change` da kalıcı olarak basılmaz — kısa ömürlü bir geçiş için
+ * kalıcı katman ayırmak boşuna bellek tüketir.
+ *
+ * ÜÇ KATMAN, bu sırayla:
+ *   1) taban          → hareket açık (JS'siz varsayılan)
+ *   2) media query    → işletim sistemi "reduce" diyorsa hareket kapalı
+ *   3) [data-motion]  → kullanıcının AÇIK seçimi, ikisini de ezer
+ *
+ * Mesafe/süre/kademe custom property ile taşınır; alt katmanlar yalnızca
+ * anahtarı çevirir, ölçüleri tekrar yazmaz. Kısayol `transition` yerine
+ * longhand kullanılır; kısayol `transition-delay`i sıfırlayıp kademeyi bozar.
+ */
+.revealGroup {
+  --rev-dur: 720ms;
+  --rev-step: 70ms;
+  --rev-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  /* Dar ekranda tüm mesafeleri tek yerden kısaltan çarpan. */
+  --rev-scale: 1;
+}
+
+.revealGroup > * {
+  opacity: 0;
+  transform: translate3d(
+    calc(var(--rev-x, 0px) * var(--rev-scale)),
+    calc(var(--rev-y, 22px) * var(--rev-scale)),
+    0
+  );
+  transition-property: opacity, transform;
+  transition-duration: var(--rev-dur);
+  transition-timing-function: var(--rev-ease);
+}
+
+/*
+ * Rol bazlı ağırlık — her şey aynı mesafeden gelirse hareket "dashboard"
+ * hissi veriyor. Başlık biraz daha uzaktan ve daha uzun sürede oturur;
+ * eyebrow tipografik bir vurgu olarak yatayda gelir. Scale/bounce YOK.
+ */
+.revealGroup > .eyebrow {
+  --rev-x: -10px;
+  --rev-y: 0px;
+}
+
+.revealGroup > .heroTitle,
+.revealGroup > .sectionTitle {
+  --rev-y: 32px;
+  --rev-dur: 820ms;
+}
+
+.revealGroup > .lead {
+  --rev-y: 24px;
+}
+
+.revealGroup > .facts,
+.revealGroup > .ruleCard,
+.revealGroup > .calculation,
+.revealGroup > .flowText,
+.revealGroup > .question,
+.revealGroup > .resultGrid,
+.revealGroup > .compareGrid,
+.revealGroup > .practiceGrid,
+.revealGroup > .taskGrid {
+  --rev-y: 18px;
+}
+
+.revealGroup > *:nth-child(2) {
+  transition-delay: var(--rev-step);
+}
+
+.revealGroup > *:nth-child(3) {
+  transition-delay: calc(var(--rev-step) * 2);
+}
+
+.revealGroup > *:nth-child(4) {
+  transition-delay: calc(var(--rev-step) * 3);
+}
+
+.revealGroup > *:nth-child(5) {
+  transition-delay: calc(var(--rev-step) * 4);
+}
+
+/* Kademe burada sabitlenir: sahne başına toplam bekleme 350 ms'yi geçmesin. */
+.revealGroup > *:nth-child(n + 6) {
+  transition-delay: calc(var(--rev-step) * 5);
+}
+
+.revealGroupIn > * {
+  opacity: 1;
+  transform: none;
+}
+
+/*
+ * Harita çerçevesi giriş kaydırmasından muaftır: kendi öğretim animasyonu
+ * zaten dikkati taşıyor, ayrıca canvas'ı kaydırmak/opaklamak yazılım
+ * rasterizasyonunda tam boy yeniden kompozisyon demek.
+ */
+.revealGroup > .mapFrame {
+  opacity: 1;
+  transform: none;
+  transition-property: none;
+}
+
+@media (max-width: 800px) {
+  .revealGroup {
+    --rev-scale: 0.6;
+    --rev-step: 50ms;
+    --rev-dur: 620ms;
+  }
+}
+
+/* 2) Sistem tercihi "reduce" — kullanıcı aksini seçmediyse hareket yok. */
+@media (prefers-reduced-motion: reduce) {
+  .revealGroup > * {
+    opacity: 1;
+    transform: none;
+    transition-property: none;
+  }
+}
+
+/*
+ * 3) Kullanıcının açık seçimi. "Hareketli" işletim sistemi ayarını gizlice
+ * atlatmaz — bu ekranda, bilinçli ve geri alınabilir bir tercihtir.
+ *
+ * `!important` NEDEN BURADA: `globals.css` içindeki genel reduced-motion
+ * anahtarı `*, *::before, *::after { transition-duration: .01ms !important }`
+ * yazıyor. ÖLÇÜM: bu kural yüzünden "Hareketli" seçiliyken bile hesaplanan
+ * süre 1e-05s çıkıyordu, yani giriş animasyonu hiç oynamıyor, anında
+ * sıçrıyordu. Bu yüzden !important yalnızca burada — yalnızca bu öğelerde ve
+ * yalnızca kullanıcı hareketi açıkça istediğinde — kullanılır.
+ */
+[data-motion="full"] .revealGroup > * {
+  opacity: 0;
+  transform: translate3d(
+    calc(var(--rev-x, 0px) * var(--rev-scale)),
+    calc(var(--rev-y, 22px) * var(--rev-scale)),
+    0
+  );
+  transition-property: opacity, transform;
+  transition-duration: var(--rev-dur) !important;
+  transition-timing-function: var(--rev-ease) !important;
+}
+
+[data-motion="full"] .revealGroupIn > * {
+  opacity: 1;
+  transform: none;
+}
+
+[data-motion="full"] .revealGroup > .mapFrame {
+  opacity: 1;
+  transform: none;
+  transition-property: none;
+}
+
+[data-motion="reduced"] .revealGroup > * {
+  opacity: 1;
+  transform: none;
+  transition-property: none;
+}
+
+.intro {
+  max-width: 680px;
+}
+
+.intro p {
+  font-size: 18px;
+}
+
+.split {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+  gap: 6vw;
+}
+
+.reverse > div:first-child {
+  order: 2;
+}
+
+.mapFrame {
+  position: relative;
+  min-height: 410px;
+  overflow: hidden;
+  border: 1px solid #ffffff25;
+  border-radius: 16px;
+  background: #152d27;
+}
+
+/*
+ * Harita hero'nun TAMAMINI kaplar. `.mapFrame`'in çerçeve/köşe/arka plan
+ * stilleri burada sıfırlanır — hero'da ayrı bir panel görünümü istemiyoruz.
+ */
+.heroMap {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  height: auto;
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
+}
+
+.wideMap {
+  min-height: 520px;
+  margin: 30px 0;
+}
+
+/*
+ * Öğretim katmanı. Koordinatlar `map.project(lngLat)` ile üretildiği için
+ * SVG kullanıcı birimi = CSS pikseli; viewBox YOK, sabit yüzde koordinat YOK.
+ */
+.mapTeachingOverlay {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.mapOverlayLabel {
+  font-family: var(--font-dm-mono), monospace;
+  font-weight: 700;
+  paint-order: stroke;
+  stroke: #10231f;
+  stroke-width: 3.4px;
+  stroke-linejoin: round;
+}
+
+.facts,
+.resultGrid,
+.compareGrid,
+.practiceGrid {
+  display: grid;
+  gap: 10px;
+}
+
+.facts {
+  grid-template-columns: repeat(3, 1fr);
+  margin-top: 28px;
+}
+
+.factCard,
+.ruleCard,
+.resultGrid > div,
+.compareGrid > div {
+  padding: 15px;
+  border-radius: 8px;
+  background: #e9ece3;
+}
+
+.factLabel,
+.ruleLabel {
+  display: block;
+  margin-bottom: 7px;
+  color: #73837a;
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.factValue {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.bulletList,
+.compactList {
+  padding-left: 18px;
+  color: #40544c;
+  line-height: 1.9;
+}
+
+.bulletList {
+  font-size: 16px;
+}
+
+.compactList {
+  font-size: 14px;
+}
+
+.calculation {
+  margin: 24px 0;
+  padding: 15px;
+  display: grid;
+  gap: 8px;
+  border-radius: 8px;
+  background: #112821;
+  color: var(--paper);
+  font-size: 15px;
+}
+
+.calculation b {
+  color: var(--lime);
+}
+
+.flowText {
+  padding: 14px 0;
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.resultGrid {
+  grid-template-columns: repeat(5, 1fr);
+}
+
+.resultGrid > div {
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.compareGrid {
+  grid-template-columns: repeat(2, 1fr);
+}
+
+.compareGrid b {
+  display: block;
+  margin-bottom: 7px;
+  font-size: 17px;
+}
+
+.compareGrid span {
+  color: #506159;
+  font-size: 14px;
+}
+
+.question {
+  margin-top: 24px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fffdf8;
+}
+
+.question p {
+  margin: 0 0 10px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.questionButton {
+  min-height: 34px;
+  margin: 3px 5px 3px 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-dm-sans), sans-serif;
+  font-size: 12px;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.questionButton:hover,
+.questionButtonCorrect {
+  border-color: var(--lime);
+  background: var(--lime);
+}
+
+.questionFeedback {
+  display: block;
+  min-height: 16px;
+  margin-top: 7px;
+  color: #68786f;
+  font-size: 11px;
+}
+
+.practiceSection {
+  background: #e9ece3;
+}
+
+.practiceGrid {
+  grid-template-columns: repeat(2, 1fr);
+}
+
+.taskGrid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 14px;
+  margin-top: 20px;
+}
+
+.taskCard {
+  padding: 15px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fffdf8;
+  font-size: 13px;
+}
+
+.taskCard:only-child {
+  grid-column: 1 / -1;
+}
+
+.taskCard b {
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+}
+
+.taskCard p {
+  min-height: 38px;
+  margin: 9px 0;
+  color: #506159;
+  line-height: 1.4;
+}
+
+.taskMapFrame {
+  position: relative;
+  height: 230px;
+  overflow: hidden;
+  border-radius: 8px;
+  background: #152d27;
+}
+
+.taskCard:only-child .taskMapFrame {
+  height: min(52vw, 430px);
+  min-height: 330px;
+}
+
+.taskFeedback {
+  display: block;
+  min-height: 30px;
+  margin-top: 9px;
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.taskFeedbackGood {
+  color: #2a6a38;
+}
+
+.taskFeedbackHint {
+  color: #9a5540;
+}
+
+.replayButton {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 4;
+  padding: 6px 8px;
+  border: 1px solid #d7ff6d88;
+  border-radius: 6px;
+  background: #10231fdd;
+  color: #eff4e9;
+  font-size: 9px;
+  cursor: pointer;
+  transition: color 0.15s ease, background-color 0.15s ease;
+}
+
+.replayButton:hover {
+  background: var(--lime);
+  color: #10231f;
+}
+
+.mapSkeleton {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background:
+    radial-gradient(circle at 32% 34%, rgba(215, 255, 109, 0.14), transparent 22%),
+    linear-gradient(160deg, #152d27 0%, #10231f 100%);
+  transition: opacity 0.4s ease, visibility 0s linear 0s;
+}
+
+/*
+ * PERFORMANS: iskelet eskiden yalnızca `opacity: 0` ile gizleniyordu. Öğe
+ * DOM'da kaldığı için içindeki `geoSpin` sonsuz animasyonu dönmeye devam
+ * ediyordu — sayfada 9 harita var, yani 9 kalıcı animasyon. `visibility`
+ * ile boyamadan tamamen çıkarılır, animasyon da açıkça durdurulur.
+ * `visibility` geçişi, opaklık sönümü bittikten sonra uygulanır.
+ */
+.mapSkeletonHidden {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.4s ease, visibility 0s linear 0.4s;
+}
+
+.mapSkeletonHidden .mapSkeletonPulse {
+  animation: none;
+}
+
+.mapSkeletonPulse {
+  width: 28px;
+  height: 28px;
+  border: 2px solid var(--lime);
+  border-top-color: transparent;
+  border-radius: 999px;
+  animation: geoSpin 0.9s linear infinite;
+}
+
+.page :global(.maplibregl-ctrl-bottom-right) {
+  right: 8px;
+  bottom: 8px;
+}
+
+.page :global(.maplibregl-ctrl-group) {
+  overflow: hidden;
+  border: 1px solid #d7ff6d55;
+  border-radius: 8px;
+  background: #10231fdd;
+}
+
+.page :global(.maplibregl-ctrl button) {
+  color: var(--paper);
+}
+
+.footer {
+  padding: 45px 6vw;
+  display: flex;
+  justify-content: space-between;
+  background: #112821;
+  color: var(--paper);
+  font-size: 13px;
+}
+
+.sourceNote {
+  padding: 18px clamp(20px, 6vw, 60px) 40px;
+}
+
+.sourceNote summary {
+  cursor: pointer;
+  color: #70817a;
+  font-size: 12px;
+}
+
+.sourceNote p {
+  max-width: 70ch;
+  margin-top: 8px;
+  color: #70817a;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+@keyframes geoSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (max-width: 800px) {
+  .split {
+    grid-template-columns: 1fr;
+  }
+
+  /* Mobilde de hero = harita; yalnızca yükseklik ve metin payı küçülür. */
+  .hero {
+    min-height: 72vh;
+    padding: 0;
+  }
+
+  .heroCopy {
+    max-width: none;
+    padding: 0 22px 34px;
+  }
+
+  .heroScrim {
+    background:
+      linear-gradient(0deg, rgba(16, 35, 31, 0.9) 0%, rgba(16, 35, 31, 0.55) 34%, rgba(16, 35, 31, 0) 62%);
+  }
+
+  .reverse > div:first-child {
+    order: 0;
+  }
+
+  .facts,
+  .resultGrid,
+  .compareGrid,
+  .practiceGrid,
+  .taskGrid {
+    grid-template-columns: 1fr;
+  }
+
+  .topbar {
+    padding: 0 20px;
+  }
+
+  .topbarMark span,
+  .progress,
+  .motionToggleLabel {
+    display: none;
+  }
+
+  /* Kontrol mobilde kalır, yalnızca daralır. */
+  .motionToggleOption {
+    padding: 4px 8px;
+    font-size: 9px;
+  }
+
+  .section {
+    padding: 60px 22px;
+  }
+
+  .mapFrame {
+    min-height: 330px;
+  }
+
+  .taskCard:only-child .taskMapFrame {
+    height: 360px;
+    min-height: 360px;
+  }
+
+  .footer {
+    padding-bottom: 84px;
+    flex-direction: column;
+    gap: 8px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .progressFill,
+  .questionButton,
+  .replayButton,
+  .motionToggleOption,
+  .mapSkeleton {
+    transition: none;
+  }
+
+  .mapSkeletonPulse {
+    animation: none;
+    border-top-color: var(--lime);
+  }
+}
