@@ -1,7 +1,4 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { eq } from "drizzle-orm";
-import { db } from "@/db/client";
-import { aiCoachRateLimits } from "@/db/schema/ai-coach";
 import {
   createTestAuthUser,
   deleteTestAuthUser,
@@ -9,11 +6,13 @@ import {
 } from "@/db/__tests__/test-db";
 import { assertAiRateLimit, checkAndConsumeAiRateLimit } from "../rate-limit";
 import { AiRateLimitedError } from "../errors";
+import { startAiTestHarness, type AiHarness } from "@/test/ai-integration-harness";
 
 let dbAvailable = false;
 let userA: string;
 let userB: string;
 let userC: string;
+let h: AiHarness;
 
 beforeAll(async () => {
   const s = await tryConnect();
@@ -21,26 +20,19 @@ beforeAll(async () => {
   if (!dbAvailable) return;
   await s?.end({ timeout: 1 });
 
+  h = await startAiTestHarness();
   userA = await createTestAuthUser();
   userB = await createTestAuthUser();
   userC = await createTestAuthUser();
 });
 
 afterAll(async () => {
+  if (h) await h.close();
   if (!dbAvailable) return;
 
-  if (userA) {
-    await db.delete(aiCoachRateLimits).where(eq(aiCoachRateLimits.userId, userA));
-    await deleteTestAuthUser(userA);
-  }
-  if (userB) {
-    await db.delete(aiCoachRateLimits).where(eq(aiCoachRateLimits.userId, userB));
-    await deleteTestAuthUser(userB);
-  }
-  if (userC) {
-    await db.delete(aiCoachRateLimits).where(eq(aiCoachRateLimits.userId, userC));
-    await deleteTestAuthUser(userC);
-  }
+  if (userA) await deleteTestAuthUser(userA).catch(() => {});
+  if (userB) await deleteTestAuthUser(userB).catch(() => {});
+  if (userC) await deleteTestAuthUser(userC).catch(() => {});
 });
 
 describe("AI Coach Rate Limiting Integration Tests", () => {

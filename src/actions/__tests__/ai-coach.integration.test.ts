@@ -1,7 +1,4 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { eq } from "drizzle-orm";
-import { db } from "@/db/client";
-import { aiCoachThreads, aiCoachUsage } from "@/db/schema/ai-coach";
 import {
   createTestAuthUser,
   deleteTestAuthUser,
@@ -15,9 +12,11 @@ import {
   listAiThreads,
 } from "../ai-coach";
 import * as serverAuth from "@/lib/supabase/server";
+import { startAiTestHarness, type AiHarness } from "@/test/ai-integration-harness";
 
 let dbAvailable = false;
 let userA: string;
+let h: AiHarness;
 
 beforeAll(async () => {
   const s = await tryConnect();
@@ -25,16 +24,14 @@ beforeAll(async () => {
   if (!dbAvailable) return;
   await s?.end({ timeout: 1 });
 
+  h = await startAiTestHarness();
   userA = await createTestAuthUser();
 });
 
 afterAll(async () => {
-  if (!dbAvailable) return;
-
+  if (h) await h.close();
   if (userA) {
-    await db.delete(aiCoachThreads).where(eq(aiCoachThreads.userId, userA));
-    await db.delete(aiCoachUsage).where(eq(aiCoachUsage.userId, userA));
-    await deleteTestAuthUser(userA);
+    await deleteTestAuthUser(userA).catch(() => {});
   }
 });
 

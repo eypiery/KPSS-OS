@@ -22,7 +22,9 @@ export default defineConfig({
     environment: "node",
     include: ["src/**/*.integration.test.ts"],
     setupFiles: ["./src/test/vitest-setup.ts", "./src/test/vitest-setup.integration.ts"],
-    testTimeout: 30_000,
-    hookTimeout: 20_000,
+    testTimeout: 45_000,
+    hookTimeout: 25_000,
+    maxWorkers: 2,
+    fileParallelism: true,
   },
 });

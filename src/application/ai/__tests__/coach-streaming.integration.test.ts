@@ -1,22 +1,14 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { and, eq } from "drizzle-orm";
-import { db } from "@/db/client";
-import { aiCoachMessages, aiCoachThreads, aiCoachUsage } from "@/db/schema/ai-coach";
 import { createTestAuthUser, deleteTestAuthUser, tryConnect } from "@/db/__tests__/test-db";
 import { askAiCoachCore, createAiThreadCore } from "../coach";
 import { AiProviderUnavailableError } from "../errors";
 import { FakeAiProvider } from "@/lib/ai/fake-ai-provider";
 import { FakeSafetyProvider, FakeVisionProvider } from "@/lib/ai/fake-capability-providers";
 import type { AiProvider, AiProviderInput, AiProviderResponse } from "../types";
+import { startAiTestHarness, type AiHarness } from "@/test/ai-integration-harness";
 
-/**
- * AI-COACH-LATENCY-A §12 — akış (streaming) davranışının uçtan uca (gerçek
- * TEST DB, sahte model sağlayıcıları) doğrulaması. Hiçbir gerçek NVIDIA
- * çağrısı yapılmaz. Her test KENDİ kullanıcısını oluşturur (bkz.
- * `coach-routing.integration.test.ts`teki AYNI gerekçe — paylaşılan hız
- * sınırı tek kullanıcıyla testleri birbirini etkiler).
- */
 let dbAvailable = false;
+let h: AiHarness;
 const createdUserIds: string[] = [];
 
 beforeAll(async () => {
@@ -24,23 +16,22 @@ beforeAll(async () => {
   dbAvailable = sql !== null;
   if (!dbAvailable) return;
   await sql?.end({ timeout: 1 });
+
+  h = await startAiTestHarness();
 });
 
 afterEach(async () => {
   if (!dbAvailable) return;
   const userId = createdUserIds.pop();
   if (!userId) return;
-  await db.delete(aiCoachThreads).where(eq(aiCoachThreads.userId, userId));
-  await db.delete(aiCoachUsage).where(eq(aiCoachUsage.userId, userId));
   await deleteTestAuthUser(userId);
 });
 
 afterAll(async () => {
+  if (h) await h.close();
   if (!dbAvailable) return;
   await Promise.all(
     createdUserIds.map(async (userId) => {
-      await db.delete(aiCoachThreads).where(eq(aiCoachThreads.userId, userId));
-      await db.delete(aiCoachUsage).where(eq(aiCoachUsage.userId, userId));
       await deleteTestAuthUser(userId).catch(() => {});
     }),
   );
@@ -52,31 +43,16 @@ async function newTestUser(): Promise<string> {
   return userId;
 }
 
-/**
- * Sistem isteminin sabit KURAL METNİ, örnek olarak bazı alan adlarından
- * bahseder (bkz. `prompts.ts` "TEKNİK AD SIZDIRMA YASAĞI" maddesi) — bu,
- * o rotanın GERÇEKTEN o veriyi taşıdığı anlamına gelmez. Bağlam profili
- * karşılaştırmaları bu yüzden yalnızca `<STUDENT_DATA>` JSON bloğuna
- * bakmalıdır, ham istemin tamamına DEĞİL.
- */
 function extractStudentDataJson(systemPrompt: string): string {
-  // Kural metni "<STUDENT_DATA>" adını CÜMLE İÇİNDE de anar (ör. "Aşağıda
-  // <STUDENT_DATA> etiketleri..."); GERÇEK blok ise satırın TEK BAŞINA
-  // etiketiyle başlar — bu yüzden yalnızca `<STUDENT_DATA>\n` ile başlayan
-  // (satır sonu takip eden) örnek eşleştirilir.
   const match = systemPrompt.match(/<STUDENT_DATA>\n([\s\S]*?)\n<\/STUDENT_DATA>/);
   if (!match) throw new Error("Sistem isteminde <STUDENT_DATA> bloğu bulunamadı.");
   return match[1];
 }
 
-async function messagesFor(threadId: string, role: "user" | "assistant") {
-  return db
-    .select()
-    .from(aiCoachMessages)
-    .where(and(eq(aiCoachMessages.threadId, threadId), eq(aiCoachMessages.role, role)));
+function messagesFor(threadId: string, role: "user" | "assistant") {
+  return h.repo.messages.filter((m) => m.threadId === threadId && m.role === role);
 }
 
-/** Belirli sayıda parça akıttıktan SONRA her zaman başarısız olan test sağlayıcısı — gerçek bir "yayın ortasında kopan bağlantı" senaryosunu simüle eder. */
 class PartialStreamThenFailProvider implements AiProvider {
   readonly provider = "fake-partial";
   readonly model = "fake-partial-model";
@@ -178,13 +154,13 @@ describe("askAiCoachCore — akış (streaming) tüketimi (§7/§8/§12)", () =>
       { onToken: (delta) => streamedChunks.push(delta) },
     );
 
-    expect(fastCoach.streamCalls).toHaveLength(1); // gerçekten akış yolundan geçti (akışsız `generateText` DEĞİL)
+    expect(fastCoach.streamCalls).toHaveLength(1);
     const streamedFull = streamedChunks.join("");
     expect(streamedFull).toBe("Bugün Türkçe tekrarı yap ve Matematik problem çöz.");
-    expect(result.message.content).toBe(streamedFull); // §12: nihai kalıcı mesaj = nihai görünen içerik
+    expect(result.message.content).toBe(streamedFull);
 
-    const assistantRows = await messagesFor(thread.id, "assistant");
-    expect(assistantRows).toHaveLength(1); // §8: parça başına ayrı satır OLUŞTURULMAZ
+    const assistantRows = messagesFor(thread.id, "assistant");
+    expect(assistantRows).toHaveLength(1);
     expect(assistantRows[0].content).toBe(streamedFull);
   });
 
@@ -209,7 +185,6 @@ describe("askAiCoachCore — akış (streaming) tüketimi (§7/§8/§12)", () =>
       { onToken: (delta) => streamedChunks.push(delta) },
     );
 
-    // Ultra'nın generateTextStream'i ÇAĞRILMAMALI — critic hattında onToken ADAYA asla iletilmez.
     expect(deepReasoning.streamCalls).toHaveLength(0);
     expect(critic.streamCalls).toHaveLength(0);
 
@@ -219,7 +194,7 @@ describe("askAiCoachCore — akış (streaming) tüketimi (§7/§8/§12)", () =>
     expect(streamedFull).not.toContain("GİZLİ-ELEŞTİRİ-İÇERİK");
     expect(result.message.content).toBe(streamedFull);
 
-    const assistantRows = await messagesFor(thread.id, "assistant");
+    const assistantRows = messagesFor(thread.id, "assistant");
     expect(assistantRows).toHaveLength(1);
     expect(assistantRows[0].content).not.toContain("GİZLİ-ADAY-İÇERİK");
     expect(assistantRows[0].content).not.toContain("GİZLİ-ELEŞTİRİ-İÇERİK");
@@ -259,10 +234,8 @@ describe("askAiCoachCore — akış (streaming) tüketimi (§7/§8/§12)", () =>
       { onToken: (delta) => streamedChunks.push(delta) },
     );
 
-    // Fallback sağlayıcısının STREAM metodu HİÇ çağrılmamalı (her zaman akışsız `generateText`).
     expect(fastCoach.streamCalls).toHaveLength(0);
     expect(fastCoach.calls).toHaveLength(1);
-    // Akışa yazılan TEK parça, düşürülmüş-yanıt notu DAHİL nihai içeriğin TAMAMIdır.
     expect(streamedChunks).toHaveLength(1);
     expect(streamedChunks[0]).toBe(result.message.content);
     expect(result.message.content).toContain("Basit modda yanıt.");
@@ -288,13 +261,13 @@ describe("askAiCoachCore — akış (streaming) tüketimi (§7/§8/§12)", () =>
     ).rejects.toThrow();
 
     expect(streamedChunks).toEqual(["Yarım ", "kalan "]);
-    expect(fallbackNeverCalled.calls).toHaveLength(0); // fallback KESİNLİKLE denenmedi
+    expect(fallbackNeverCalled.calls).toHaveLength(0);
 
-    const assistantRows = await messagesFor(thread.id, "assistant");
-    expect(assistantRows).toHaveLength(0); // sahte başarılı asistan mesajı YOK
+    const assistantRows = messagesFor(thread.id, "assistant");
+    expect(assistantRows).toHaveLength(0);
 
-    const userRows = await messagesFor(thread.id, "user");
-    expect(userRows).toHaveLength(1); // kullanıcı mesajı sunucuda KORUNUR
+    const userRows = messagesFor(thread.id, "user");
+    expect(userRows).toHaveLength(1);
   });
 
   it("`onToken` verilmezse davranış tamamen akışsızdır (mevcut fallback yolu bozulmadı)", async () => {
@@ -307,12 +280,12 @@ describe("askAiCoachCore — akış (streaming) tüketimi (§7/§8/§12)", () =>
       providers: { fastCoach },
     });
 
-    expect(fastCoach.streamCalls).toHaveLength(0); // generateTextStream HİÇ çağrılmadı
+    expect(fastCoach.streamCalls).toHaveLength(0);
     expect(fastCoach.calls).toHaveLength(1);
     expect(result.message.content).toBe("Akışsız yanıt.");
   });
 
-  it("istemciden gelen fazladan alanlar (ör. gelecekte eklenebilecek `stream`/`maxTokens`) rota veya bağlam profilini ETKİLEMEZ", async () => {
+  it("istemciden gelen fazladan alanlar rota veya bağlam profilini ETKİLEMEZ", async () => {
     if (!dbAvailable) return;
     const userId = await newTestUser();
     const fastCoach = new FakeAiProvider({ defaultResponse: "Sunucu kararı geçerli." });
@@ -334,6 +307,6 @@ describe("askAiCoachCore — akış (streaming) tüketimi (§7/§8/§12)", () =>
 
     expect(result.message.content).toBe("Sunucu kararı geçerli.");
     expect(deepReasoning.calls).toHaveLength(0);
-    expect(fastCoach.calls[0].maxTokens).toBeUndefined(); // istemci maxTokens'ı asla `AiProviderInput`e sızmadı
+    expect(fastCoach.calls[0].maxTokens).toBeUndefined();
   });
 });

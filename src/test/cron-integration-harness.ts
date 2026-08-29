@@ -14,7 +14,6 @@
 import { randomUUID } from "node:crypto";
 import type {
   CreateExamRequest,
-  ExamsTrendInputsResponse,
   InsightDto,
   PlannerProgramDayDto,
   PlannerTaskDto,

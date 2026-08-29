@@ -1,22 +1,13 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { and, eq } from "drizzle-orm";
-import { db } from "@/db/client";
-import { aiCoachThreads, aiCoachUsage } from "@/db/schema/ai-coach";
 import { createTestAuthUser, deleteTestAuthUser, tryConnect } from "@/db/__tests__/test-db";
 import { askAiCoachCore, createAiThreadCore } from "../coach";
 import { AiProviderUnavailableError } from "../errors";
 import { FakeAiProvider } from "@/lib/ai/fake-ai-provider";
 import { FakeSafetyProvider, FakeVisionProvider } from "@/lib/ai/fake-capability-providers";
+import { startAiTestHarness, type AiHarness } from "@/test/ai-integration-harness";
 
-/**
- * AI-COACH-MULTI-MODEL-A — router + critic pipeline + rol-bazlı kullanım
- * kaydının uçtan uca (gerçek TEST DB, sahte model sağlayıcıları) testleri.
- * Hiçbir gerçek NVIDIA çağrısı yapılmaz.
- *
- * Her test KENDİ kullanıcısını oluşturur — AI_RATE_LIMIT_PER_MINUTE=5 paylaşılan
- * tek bir kullanıcıyla bu dosyadaki 6 testi aynı dakikada tüketirdi.
- */
 let dbAvailable = false;
+let h: AiHarness;
 const createdUserIds: string[] = [];
 
 beforeAll(async () => {
@@ -24,23 +15,22 @@ beforeAll(async () => {
   dbAvailable = sql !== null;
   if (!dbAvailable) return;
   await sql?.end({ timeout: 1 });
+
+  h = await startAiTestHarness();
 });
 
 afterEach(async () => {
   if (!dbAvailable) return;
   const userId = createdUserIds.pop();
   if (!userId) return;
-  await db.delete(aiCoachThreads).where(eq(aiCoachThreads.userId, userId));
-  await db.delete(aiCoachUsage).where(eq(aiCoachUsage.userId, userId));
   await deleteTestAuthUser(userId);
 });
 
 afterAll(async () => {
+  if (h) await h.close();
   if (!dbAvailable) return;
   await Promise.all(
     createdUserIds.map(async (userId) => {
-      await db.delete(aiCoachThreads).where(eq(aiCoachThreads.userId, userId));
-      await db.delete(aiCoachUsage).where(eq(aiCoachUsage.userId, userId));
       await deleteTestAuthUser(userId).catch(() => {});
     }),
   );
@@ -52,11 +42,8 @@ async function newTestUser(): Promise<string> {
   return userId;
 }
 
-async function usageRowsFor(userId: string, threadId: string) {
-  return db
-    .select()
-    .from(aiCoachUsage)
-    .where(and(eq(aiCoachUsage.userId, userId), eq(aiCoachUsage.threadId, threadId)));
+function usageRowsFor(userId: string, threadId: string) {
+  return h.repo.usageLogs.filter((u) => u.userId === userId && u.threadId === threadId);
 }
 
 describe("askAiCoachCore — çoklu-model yönlendirme", () => {
@@ -77,7 +64,7 @@ describe("askAiCoachCore — çoklu-model yönlendirme", () => {
     expect(result.message.content).toBe("Bugün Türkçe tekrarı yap.");
     expect(fastCoach.calls).toHaveLength(1);
 
-    const rows = await usageRowsFor(userId, thread.id);
+    const rows = usageRowsFor(userId, thread.id);
     expect(rows).toHaveLength(1);
     expect(rows[0].model).toBe("fake-lightning");
     expect(rows[0].status).toBe("success");
@@ -109,7 +96,7 @@ describe("askAiCoachCore — çoklu-model yönlendirme", () => {
     expect(fastCoach.calls).toHaveLength(1); // yalnızca sentez adımı — ayrı bir "fast" ilk çağrı YOK
     expect(safetyProvider.calls).toHaveLength(1); // yalnızca bu yüksek-etkili yolun NİHAİ çıktısında
 
-    const rows = await usageRowsFor(userId, thread.id);
+    const rows = usageRowsFor(userId, thread.id);
     const models = rows.map((r) => r.model).sort();
     expect(models).toEqual(["fake-content-safety", "fake-gpt-oss", "fake-lightning", "fake-ultra"].sort());
   });
@@ -155,7 +142,7 @@ describe("askAiCoachCore — çoklu-model yönlendirme", () => {
     expect(vision.calls).toHaveLength(1);
     expect(fastCoach.calls).toHaveLength(0);
 
-    const rows = await usageRowsFor(userId, thread.id);
+    const rows = usageRowsFor(userId, thread.id);
     expect(rows).toHaveLength(1);
     expect(rows[0].model).toBe("fake-muse-glimmer-30b");
   });
@@ -204,7 +191,7 @@ describe("askAiCoachCore — çoklu-model yönlendirme", () => {
     expect(result.message.content).toContain("Basit modda yanıt.");
     expect(result.message.content).toContain("Not:");
 
-    const rows = await usageRowsFor(userId, thread.id);
+    const rows = usageRowsFor(userId, thread.id);
     expect(rows).toHaveLength(2);
     expect(rows.some((r) => r.status === "provider_error")).toBe(true);
     expect(rows.some((r) => r.status === "success")).toBe(true);

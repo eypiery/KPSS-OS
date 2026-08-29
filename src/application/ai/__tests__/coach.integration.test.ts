@@ -1,7 +1,4 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { and, eq } from "drizzle-orm";
-import { db } from "@/db/client";
-import { aiCoachMessages, aiCoachThreads, aiCoachUsage } from "@/db/schema/ai-coach";
 import {
   createTestAuthUser,
   deleteTestAuthUser,
@@ -20,10 +17,12 @@ import {
   AiThreadNotFoundError,
 } from "../errors";
 import { FakeAiProvider } from "@/lib/ai/fake-ai-provider";
+import { startAiTestHarness, type AiHarness } from "@/test/ai-integration-harness";
 
 let dbAvailable = false;
 let userA: string;
 let userB: string;
+let h: AiHarness;
 
 beforeAll(async () => {
   const sql = await tryConnect();
@@ -31,24 +30,15 @@ beforeAll(async () => {
   if (!dbAvailable) return;
   await sql?.end({ timeout: 1 });
 
+  h = await startAiTestHarness();
   userA = await createTestAuthUser();
   userB = await createTestAuthUser();
 });
 
 afterAll(async () => {
-  if (!dbAvailable) return;
-
-  // Temizlik
-  if (userA) {
-    await db.delete(aiCoachThreads).where(eq(aiCoachThreads.userId, userA));
-    await db.delete(aiCoachUsage).where(eq(aiCoachUsage.userId, userA));
-    await deleteTestAuthUser(userA);
-  }
-  if (userB) {
-    await db.delete(aiCoachThreads).where(eq(aiCoachThreads.userId, userB));
-    await db.delete(aiCoachUsage).where(eq(aiCoachUsage.userId, userB));
-    await deleteTestAuthUser(userB);
-  }
+  if (h) await h.close();
+  if (userA) await deleteTestAuthUser(userA).catch(() => {});
+  if (userB) await deleteTestAuthUser(userB).catch(() => {});
 });
 
 describe("AI Coach Application Integration Tests", () => {
@@ -112,11 +102,7 @@ describe("AI Coach Application Integration Tests", () => {
     expect(messages.items[1].content).toBe("Problemler konusuna ağırlık vermelisin.");
 
     // Kullanım günlüğünü doğrula
-    const usageRows = await db
-      .select()
-      .from(aiCoachUsage)
-      .where(and(eq(aiCoachUsage.userId, userA), eq(aiCoachUsage.threadId, thread.id)));
-
+    const usageRows = h.repo.usageLogs.filter((u) => u.userId === userA && u.threadId === thread.id);
     expect(usageRows).toHaveLength(1);
     expect(usageRows[0].status).toBe("success");
     expect(usageRows[0].totalTokens).toBe(150);
@@ -129,11 +115,6 @@ describe("AI Coach Application Integration Tests", () => {
     const failingProvider = new FakeAiProvider({
       simulatedError: new AiProviderTimeoutError("Zaman aşımı simülasyonu"),
     });
-    // AI-COACH-MULTI-MODEL-A: fastCoach başarısız olduğunda router TEK bir
-    // sınırlı fallback denemesi yapar (bkz. `coach.ts` `generateWithFallback`).
-    // Bu testin "sahte asistan mesajı ASLA üretilmez" değişmezini gerçekten
-    // sınaması için fallback rolü de başarısız olmalıdır — aksi halde fallback
-    // sessizce başarılı bir yanıt üretir ve test hiçbir şey kanıtlamaz.
     const failingFallbackProvider = new FakeAiProvider({
       simulatedError: new AiProviderTimeoutError("Zaman aşımı simülasyonu (fallback)"),
     });
@@ -156,11 +137,7 @@ describe("AI Coach Application Integration Tests", () => {
     expect(messages.items[0].content).toBe("Cevap verilemeyecek soru");
 
     // Kullanım günlüğünde hata kaydedilmiş olmalı
-    const usageRows = await db
-      .select()
-      .from(aiCoachUsage)
-      .where(and(eq(aiCoachUsage.userId, userA), eq(aiCoachUsage.threadId, thread.id)));
-
+    const usageRows = h.repo.usageLogs.filter((u) => u.userId === userA && u.threadId === thread.id);
     expect(usageRows.some((u) => u.status === "timeout")).toBe(true);
   });
 
@@ -172,20 +149,14 @@ describe("AI Coach Application Integration Tests", () => {
 
     // 12 adet mesaj ekleyelim
     for (let i = 1; i <= 6; i++) {
-      await db.insert(aiCoachMessages).values([
-        {
-          threadId: thread.id,
-          userId: userA,
-          role: "user",
-          content: `Kullanıcı Mesajı ${i}`,
-        },
-        {
-          threadId: thread.id,
-          userId: userA,
-          role: "assistant",
-          content: `Asistan Mesajı ${i}`,
-        },
-      ]);
+      await h.repo.appendMessage(userA, thread.id, {
+        role: "user",
+        content: `Kullanıcı Mesajı ${i}`,
+      });
+      await h.repo.appendMessage(userA, thread.id, {
+        role: "assistant",
+        content: `Asistan Mesajı ${i}`,
+      });
     }
 
     await askAiCoachCore(
@@ -203,9 +174,7 @@ describe("AI Coach Application Integration Tests", () => {
     if (!dbAvailable) return;
 
     const thread = await createAiThreadCore(userA, "Silinecek Thread");
-    await db.insert(aiCoachMessages).values({
-      threadId: thread.id,
-      userId: userA,
+    await h.repo.appendMessage(userA, thread.id, {
       role: "user",
       content: "Silinecek mesaj",
     });
