@@ -31,14 +31,22 @@ export interface AiClientOptions {
 }
 
 export class AiServiceClient {
-  private readonly baseUrl: string;
+  private readonly explicitBaseUrl?: string;
+  private readonly explicitServiceSecret?: string;
   private readonly timeoutMs: number;
-  private readonly serviceSecret: string | undefined;
 
   constructor(options?: AiClientOptions) {
-    this.baseUrl = options?.baseUrl ?? process.env.AI_API_BASE_URL ?? "http://localhost:3002";
+    this.explicitBaseUrl = options?.baseUrl;
+    this.explicitServiceSecret = options?.serviceSecret;
     this.timeoutMs = options?.timeoutMs ?? 60_000;
-    this.serviceSecret = options?.serviceSecret ?? process.env.AI_SERVICE_SECRET;
+  }
+
+  private get baseUrl(): string {
+    return (this.explicitBaseUrl ?? process.env.AI_API_BASE_URL ?? "http://localhost:3002").replace(/\/$/, "");
+  }
+
+  private get serviceSecret(): string | undefined {
+    return this.explicitServiceSecret ?? process.env.AI_SERVICE_SECRET;
   }
 
   /**
