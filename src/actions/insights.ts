@@ -5,14 +5,14 @@ import { getAuthenticatedUser, getAuthenticatedUserToken } from "@/lib/supabase/
 import { insightIdSchema, type InsightIdInput } from "@/application/insights";
 import { analyticsServiceClient } from "@/lib/api-edge/analytics-client";
 import type { ActionResult } from "./study-sessions";
-import { toSafeError } from "@/application/safe-error";
+import { assertWriteRateLimit, toActionResultError } from "@/lib/rate-limit";
 
-async function requireToken(): Promise<string> {
+async function requireUserAndToken(): Promise<{ userId: string; token: string }> {
   const user = await getAuthenticatedUser();
   if (!user) throw new Error("Oturum bulunamadı.");
   const token = await getAuthenticatedUserToken();
   if (!token) throw new Error("Oturum bulunamadı.");
-  return token;
+  return { userId: user.id, token };
 }
 
 /**
@@ -22,35 +22,39 @@ async function requireToken(): Promise<string> {
 export async function markInsightRead(input: InsightIdInput): Promise<ActionResult<null>> {
   const parsed = insightIdSchema.safeParse(input);
   if (!parsed.success) {
-    return { ok: false, error: "Geçersiz istek." };
+    return { ok: false, error: "Geçersiz istek.", code: "VALIDATION_ERROR" };
   }
 
   try {
-    const token = await requireToken();
+    const { userId, token } = await requireUserAndToken();
+    await assertWriteRateLimit(userId, "study_progress_write");
+
     const ok = await analyticsServiceClient.markInsightRead(token, parsed.data.id);
     if (!ok) return { ok: false, error: "İçgörü bulunamadı." };
 
     revalidatePath("/");
     return { ok: true, data: null };
   } catch (err) {
-    return { ok: false, error: toSafeError(err, "İşlem başarısız.", "markInsightRead") };
+    return toActionResultError(err, "İşlem başarısız.", "markInsightRead");
   }
 }
 
 export async function archiveInsight(input: InsightIdInput): Promise<ActionResult<null>> {
   const parsed = insightIdSchema.safeParse(input);
   if (!parsed.success) {
-    return { ok: false, error: "Geçersiz istek." };
+    return { ok: false, error: "Geçersiz istek.", code: "VALIDATION_ERROR" };
   }
 
   try {
-    const token = await requireToken();
+    const { userId, token } = await requireUserAndToken();
+    await assertWriteRateLimit(userId, "study_progress_write");
+
     const ok = await analyticsServiceClient.archiveInsight(token, parsed.data.id);
     if (!ok) return { ok: false, error: "İçgörü bulunamadı." };
 
     revalidatePath("/");
     return { ok: true, data: null };
   } catch (err) {
-    return { ok: false, error: toSafeError(err, "İşlem başarısız.", "archiveInsight") };
+    return toActionResultError(err, "İşlem başarısız.", "archiveInsight");
   }
 }

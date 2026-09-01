@@ -5,7 +5,7 @@ import { z } from "zod";
 import { getAuthenticatedUser, getAuthenticatedUserToken } from "@/lib/supabase/server";
 import { plannerServiceClient } from "@/lib/api-edge/planner-client";
 import type { ActionResult } from "./study-sessions";
-import { toSafeError } from "@/application/safe-error";
+import { assertWriteRateLimit, toActionResultError } from "@/lib/rate-limit";
 
 const declareRestDaySchema = z.object({ programDayId: z.string().uuid("Geçersiz gün kimliği.") });
 
@@ -19,13 +19,15 @@ export async function declareRestDay(
 ): Promise<ActionResult<null>> {
   const parsed = declareRestDaySchema.safeParse(input);
   if (!parsed.success) {
-    return { ok: false, error: "Geçersiz istek." };
+    return { ok: false, error: "Geçersiz istek.", code: "VALIDATION_ERROR" };
   }
 
   try {
     const user = await getAuthenticatedUser();
     const token = await getAuthenticatedUserToken();
-    if (!user || !token) throw new Error("Oturum bulunamadı.");
+    if (!user || !token) return { ok: false, error: "Oturum bulunamadı.", code: "AUTH_ERROR" };
+
+    await assertWriteRateLimit(user.id, "study_progress_write");
 
     await plannerServiceClient.declareRestDay(token, parsed.data.programDayId);
 
@@ -34,6 +36,6 @@ export async function declareRestDay(
     revalidatePath("/");
     return { ok: true, data: null };
   } catch (err) {
-    return { ok: false, error: toSafeError(err, "Dinlenme günü ilan edilemedi.", "declareRestDay") };
+    return toActionResultError(err, "Dinlenme günü ilan edilemedi.", "declareRestDay");
   }
 }

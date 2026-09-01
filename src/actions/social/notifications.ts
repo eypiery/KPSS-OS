@@ -1,8 +1,9 @@
 "use server";
 
 import { z } from "zod";
-import { getAuthenticatedUserToken } from "@/lib/supabase/server";
+import { getAuthenticatedUser, getAuthenticatedUserToken } from "@/lib/supabase/server";
 import { toSafeError } from "@/application/safe-error";
+import { assertWriteRateLimit, toActionResultError } from "@/lib/rate-limit";
 import { socialServiceClient } from "@/lib/api-edge/social-client";
 import { dtoToSafeNotification } from "./converter";
 import type {
@@ -61,23 +62,32 @@ export async function getUnreadNotificationCount(): Promise<ActionResult<number>
 
 export async function markNotificationRead(notificationId: string): Promise<ActionResult<null>> {
   const parsed = idSchema.safeParse(notificationId);
-  if (!parsed.success) return { ok: false, error: "Geçersiz bildirim." };
+  if (!parsed.success) return { ok: false, error: "Geçersiz bildirim.", code: "VALIDATION_ERROR" };
 
   try {
+    const user = await getAuthenticatedUser();
     const token = await getAuthenticatedUserToken();
-    if (!token) return { ok: false, error: "Oturum bulunamadı." };
+    if (!user || !token) return { ok: false, error: "Oturum bulunamadı.", code: "AUTH_ERROR" };
+
+    await assertWriteRateLimit(user.id, "social_interaction");
 
     await socialServiceClient.markNotificationRead(token, parsed.data);
     return { ok: true, data: null };
   } catch (err) {
-    return { ok: false, error: toSafeError(err, "Bildirim güncellenemedi.", "markNotificationRead") };
+    return toActionResultError(err, "Bildirim güncellenemedi.", "markNotificationRead");
   }
 }
 
 export async function markAllNotificationsRead(): Promise<ActionResult<null>> {
   try {
+    const user = await getAuthenticatedUser();
+    const token = await getAuthenticatedUserToken();
+    if (!user || !token) return { ok: false, error: "Oturum bulunamadı.", code: "AUTH_ERROR" };
+
+    await assertWriteRateLimit(user.id, "social_interaction");
+
     return { ok: true, data: null };
   } catch (err) {
-    return { ok: false, error: toSafeError(err, "Bildirimler güncellenemedi.", "markAllNotificationsRead") };
+    return toActionResultError(err, "Bildirimler güncellenemedi.", "markAllNotificationsRead");
   }
 }

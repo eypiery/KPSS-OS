@@ -3,6 +3,7 @@ import { getAuthenticatedUser } from "@/lib/supabase/server";
 import { askAiCoachCore } from "@/application/ai/coach";
 import { MAX_AI_MESSAGE_LENGTH } from "@/application/input-limits";
 import { toSafeError } from "@/application/safe-error";
+import { checkWriteRateLimit } from "@/lib/rate-limit";
 
 /**
  * AI-COACH-LATENCY-A — AI Koç için akış (streaming) uç noktası.
@@ -49,6 +50,19 @@ export async function POST(request: Request): Promise<Response> {
   const user = await getAuthenticatedUser();
   if (!user) {
     return Response.json({ error: "Oturum bulunamadı." }, { status: 401 });
+  }
+
+  const rateLimit = await checkWriteRateLimit(user.id, "ai_thread_mutation");
+  if (!rateLimit.allowed) {
+    return Response.json(
+      { error: "Çok fazla istek gönderildi. Lütfen bir süre sonra tekrar deneyin.", code: "RATE_LIMITED" },
+      {
+        status: 429,
+        headers: {
+          "Retry-After": String(rateLimit.retryAfterSeconds ?? 60),
+        },
+      },
+    );
   }
 
   let rawInput: unknown;

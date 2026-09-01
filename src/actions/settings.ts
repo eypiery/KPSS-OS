@@ -6,7 +6,7 @@ import { changePasswordSchema, type ChangePasswordFormValues } from "@/lib/auth/
 import { updateSettingsSchema, type UpdateSettingsInput } from "@/application/settings";
 import { settingsServiceClient } from "@/lib/api-edge/settings-client";
 import type { ActionResult } from "./study-sessions";
-import { toSafeError } from "@/application/safe-error";
+import { assertWriteRateLimit, toActionResultError } from "@/lib/rate-limit";
 
 export type { UpdateSettingsInput };
 
@@ -26,13 +26,16 @@ async function getAuthenticatedUserId(): Promise<string> {
 export async function updateSettings(input: UpdateSettingsInput): Promise<ActionResult<null>> {
   const parsed = updateSettingsSchema.safeParse(input);
   if (!parsed.success) {
-    return { ok: false, error: parsed.error.issues[0]?.message ?? "Geçersiz form." };
+    return { ok: false, error: parsed.error.issues[0]?.message ?? "Geçersiz form.", code: "VALIDATION_ERROR" };
   }
 
   try {
-    await getAuthenticatedUserId();
+    const userId = await getAuthenticatedUserId();
     const token = await getAuthenticatedUserToken();
-    if (!token) throw new Error("Oturum bulunamadı.");
+    if (!token) return { ok: false, error: "Oturum bulunamadı.", code: "AUTH_ERROR" };
+
+    await assertWriteRateLimit(userId, "settings_write");
+
     const updated = await settingsServiceClient.updateSettings(token, parsed.data);
     if (!updated) throw new Error("Ayarlar güncellenemedi.");
 
@@ -43,7 +46,7 @@ export async function updateSettings(input: UpdateSettingsInput): Promise<Action
     revalidatePath("/", "layout");
     return { ok: true, data: null };
   } catch (err) {
-    return { ok: false, error: toSafeError(err, "Güncelleme başarısız.", "updateSettings") };
+    return toActionResultError(err, "Güncelleme başarısız.", "updateSettings");
   }
 }
 
@@ -95,7 +98,7 @@ function safeChangePasswordErrorMessage(code: string | null | undefined): string
 export async function changePassword(input: ChangePasswordFormValues): Promise<ActionResult<null>> {
   const parsed = changePasswordSchema.safeParse(input);
   if (!parsed.success) {
-    return { ok: false, error: parsed.error.issues[0]?.message ?? "Geçersiz parola." };
+    return { ok: false, error: parsed.error.issues[0]?.message ?? "Geçersiz parola.", code: "VALIDATION_ERROR" };
   }
 
   try {
@@ -103,7 +106,9 @@ export async function changePassword(input: ChangePasswordFormValues): Promise<A
     const {
       data: { user },
     } = await supabase.auth.getUser();
-    if (!user?.email) return { ok: false, error: "Oturum bulunamadı." };
+    if (!user?.email) return { ok: false, error: "Oturum bulunamadı.", code: "AUTH_ERROR" };
+
+    await assertWriteRateLimit(user.id, "auth_attempt");
 
     // Re-auth — hedef e-posta HER ZAMAN oturumun kendisinden gelir, istekten
     // asla kabul edilmez (bkz. dosya-üstü not). Başarısızlık jenerik bir
@@ -136,7 +141,7 @@ export async function changePassword(input: ChangePasswordFormValues): Promise<A
     });
 
     return { ok: true, data: null };
-  } catch {
-    return { ok: false, error: "Parola değiştirme başarısız." };
+  } catch (err) {
+    return toActionResultError(err, "Parola değiştirme başarısız.", "changePassword");
   }
 }

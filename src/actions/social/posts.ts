@@ -1,8 +1,9 @@
 "use server";
 
 import { z } from "zod";
-import { getAuthenticatedUserToken } from "@/lib/supabase/server";
+import { getAuthenticatedUser, getAuthenticatedUserToken } from "@/lib/supabase/server";
 import { toSafeError } from "@/application/safe-error";
+import { assertWriteRateLimit, toActionResultError } from "@/lib/rate-limit";
 import { socialServiceClient } from "@/lib/api-edge/social-client";
 import { dtoToSocialPost } from "./converter";
 import type {
@@ -30,12 +31,15 @@ const pageOptionsSchema = z.object({
 export async function shareStudySession(studySessionId: string, opts: ShareOptions = {}): Promise<ActionResult<SocialPost>> {
   const parsedId = idSchema.safeParse(studySessionId);
   const parsedOpts = shareOptionsSchema.safeParse(opts);
-  if (!parsedId.success) return { ok: false, error: "Geçersiz çalışma kaydı." };
-  if (!parsedOpts.success) return { ok: false, error: parsedOpts.error.issues[0]?.message ?? "Geçersiz istek." };
+  if (!parsedId.success) return { ok: false, error: "Geçersiz çalışma kaydı.", code: "VALIDATION_ERROR" };
+  if (!parsedOpts.success) return { ok: false, error: parsedOpts.error.issues[0]?.message ?? "Geçersiz istek.", code: "VALIDATION_ERROR" };
 
   try {
+    const user = await getAuthenticatedUser();
     const token = await getAuthenticatedUserToken();
-    if (!token) return { ok: false, error: "Oturum bulunamadı." };
+    if (!user || !token) return { ok: false, error: "Oturum bulunamadı.", code: "AUTH_ERROR" };
+
+    await assertWriteRateLimit(user.id, "social_post_create");
 
     const postDto = await socialServiceClient.createPost(token, {
       caption: parsedOpts.data.caption ?? undefined,
@@ -45,19 +49,22 @@ export async function shareStudySession(studySessionId: string, opts: ShareOptio
 
     return { ok: true, data: dtoToSocialPost(postDto) };
   } catch (err) {
-    return { ok: false, error: toSafeError(err, "Paylaşım başarısız.", "shareStudySession") };
+    return toActionResultError(err, "Paylaşım başarısız.", "shareStudySession");
   }
 }
 
 export async function shareTopicCompletion(topicId: string, opts: ShareOptions = {}): Promise<ActionResult<SocialPost>> {
   const parsedId = idSchema.safeParse(topicId);
   const parsedOpts = shareOptionsSchema.safeParse(opts);
-  if (!parsedId.success) return { ok: false, error: "Geçersiz konu." };
-  if (!parsedOpts.success) return { ok: false, error: parsedOpts.error.issues[0]?.message ?? "Geçersiz istek." };
+  if (!parsedId.success) return { ok: false, error: "Geçersiz konu.", code: "VALIDATION_ERROR" };
+  if (!parsedOpts.success) return { ok: false, error: parsedOpts.error.issues[0]?.message ?? "Geçersiz istek.", code: "VALIDATION_ERROR" };
 
   try {
+    const user = await getAuthenticatedUser();
     const token = await getAuthenticatedUserToken();
-    if (!token) return { ok: false, error: "Oturum bulunamadı." };
+    if (!user || !token) return { ok: false, error: "Oturum bulunamadı.", code: "AUTH_ERROR" };
+
+    await assertWriteRateLimit(user.id, "social_post_create");
 
     const postDto = await socialServiceClient.createPost(token, {
       caption: parsedOpts.data.caption ?? undefined,
@@ -67,19 +74,22 @@ export async function shareTopicCompletion(topicId: string, opts: ShareOptions =
 
     return { ok: true, data: dtoToSocialPost(postDto) };
   } catch (err) {
-    return { ok: false, error: toSafeError(err, "Paylaşım başarısız.", "shareTopicCompletion") };
+    return toActionResultError(err, "Paylaşım başarısız.", "shareTopicCompletion");
   }
 }
 
 export async function shareExamResult(examId: string, opts: ShareOptions = {}): Promise<ActionResult<SocialPost>> {
   const parsedId = idSchema.safeParse(examId);
   const parsedOpts = shareOptionsSchema.safeParse(opts);
-  if (!parsedId.success) return { ok: false, error: "Geçersiz deneme." };
-  if (!parsedOpts.success) return { ok: false, error: parsedOpts.error.issues[0]?.message ?? "Geçersiz istek." };
+  if (!parsedId.success) return { ok: false, error: "Geçersiz deneme.", code: "VALIDATION_ERROR" };
+  if (!parsedOpts.success) return { ok: false, error: parsedOpts.error.issues[0]?.message ?? "Geçersiz istek.", code: "VALIDATION_ERROR" };
 
   try {
+    const user = await getAuthenticatedUser();
     const token = await getAuthenticatedUserToken();
-    if (!token) return { ok: false, error: "Oturum bulunamadı." };
+    if (!user || !token) return { ok: false, error: "Oturum bulunamadı.", code: "AUTH_ERROR" };
+
+    await assertWriteRateLimit(user.id, "social_post_create");
 
     const postDto = await socialServiceClient.createPost(token, {
       caption: parsedOpts.data.caption ?? undefined,
@@ -89,17 +99,20 @@ export async function shareExamResult(examId: string, opts: ShareOptions = {}): 
 
     return { ok: true, data: dtoToSocialPost(postDto) };
   } catch (err) {
-    return { ok: false, error: toSafeError(err, "Paylaşım başarısız.", "shareExamResult") };
+    return toActionResultError(err, "Paylaşım başarısız.", "shareExamResult");
   }
 }
 
 export async function shareCurrentStreak(opts: ShareOptions = {}): Promise<ActionResult<SocialPost>> {
   const parsedOpts = shareOptionsSchema.safeParse(opts);
-  if (!parsedOpts.success) return { ok: false, error: parsedOpts.error.issues[0]?.message ?? "Geçersiz istek." };
+  if (!parsedOpts.success) return { ok: false, error: parsedOpts.error.issues[0]?.message ?? "Geçersiz istek.", code: "VALIDATION_ERROR" };
 
   try {
+    const user = await getAuthenticatedUser();
     const token = await getAuthenticatedUserToken();
-    if (!token) return { ok: false, error: "Oturum bulunamadı." };
+    if (!user || !token) return { ok: false, error: "Oturum bulunamadı.", code: "AUTH_ERROR" };
+
+    await assertWriteRateLimit(user.id, "social_post_create");
 
     const postDto = await socialServiceClient.createPost(token, {
       caption: parsedOpts.data.caption ?? undefined,
@@ -109,7 +122,7 @@ export async function shareCurrentStreak(opts: ShareOptions = {}): Promise<Actio
 
     return { ok: true, data: dtoToSocialPost(postDto) };
   } catch (err) {
-    return { ok: false, error: toSafeError(err, "Paylaşım başarısız.", "shareCurrentStreak") };
+    return toActionResultError(err, "Paylaşım başarısız.", "shareCurrentStreak");
   }
 }
 
@@ -120,11 +133,14 @@ const createManualPostSchema = z.object({
 
 export async function createManualPost(input: CreateManualPostInput): Promise<ActionResult<SocialPost>> {
   const parsed = createManualPostSchema.safeParse(input);
-  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Geçersiz form." };
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Geçersiz form.", code: "VALIDATION_ERROR" };
 
   try {
+    const user = await getAuthenticatedUser();
     const token = await getAuthenticatedUserToken();
-    if (!token) return { ok: false, error: "Oturum bulunamadı." };
+    if (!user || !token) return { ok: false, error: "Oturum bulunamadı.", code: "AUTH_ERROR" };
+
+    await assertWriteRateLimit(user.id, "social_post_create");
 
     const postDto = await socialServiceClient.createPost(token, {
       caption: parsed.data.caption,
@@ -134,24 +150,27 @@ export async function createManualPost(input: CreateManualPostInput): Promise<Ac
 
     return { ok: true, data: dtoToSocialPost(postDto) };
   } catch (err) {
-    return { ok: false, error: toSafeError(err, "Gönderi oluşturulamadı.", "createManualPost") };
+    return toActionResultError(err, "Gönderi oluşturulamadı.", "createManualPost");
   }
 }
 
 export async function deletePost(postId: string): Promise<ActionResult<null>> {
   const parsed = idSchema.safeParse(postId);
-  if (!parsed.success) return { ok: false, error: "Geçersiz gönderi." };
+  if (!parsed.success) return { ok: false, error: "Geçersiz gönderi.", code: "VALIDATION_ERROR" };
 
   try {
+    const user = await getAuthenticatedUser();
     const token = await getAuthenticatedUserToken();
-    if (!token) return { ok: false, error: "Oturum bulunamadı." };
+    if (!user || !token) return { ok: false, error: "Oturum bulunamadı.", code: "AUTH_ERROR" };
+
+    await assertWriteRateLimit(user.id, "social_post_create");
 
     const success = await socialServiceClient.deletePost(token, parsed.data);
     if (!success) return { ok: false, error: "Gönderi silinemedi veya yetki yok." };
 
     return { ok: true, data: null };
   } catch (err) {
-    return { ok: false, error: toSafeError(err, "Gönderi silinemedi.", "deletePost") };
+    return toActionResultError(err, "Gönderi silinemedi.", "deletePost");
   }
 }
 

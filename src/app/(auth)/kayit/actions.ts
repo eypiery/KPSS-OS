@@ -3,6 +3,7 @@
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { signUpSchema } from "@/lib/auth/password-policy";
 import { classifySignUpError } from "@/lib/auth/signup-errors";
+import { checkAnonymousWriteRateLimit } from "@/lib/rate-limit";
 import type { SignUpState } from "./state";
 
 /**
@@ -33,6 +34,11 @@ export async function signUp(_prevState: SignUpState, formData: FormData): Promi
       }
     }
     return { status: "error", fieldErrors };
+  }
+
+  const rateLimit = await checkAnonymousWriteRateLimit(parsed.data.email, "auth_attempt");
+  if (!rateLimit.allowed) {
+    return { status: "error", error: "Çok fazla deneme yapıldı. Lütfen bir süre sonra tekrar deneyin." };
   }
 
   const supabase = await createSupabaseServerClient();

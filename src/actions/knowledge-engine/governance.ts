@@ -5,6 +5,7 @@ import type { ReleaseType } from "@/domain/knowledge-engine/shared/enums";
 import type { Result } from "@/domain/knowledge-engine/shared/result";
 import type { ExceptionRejected, RfcRejected, TransferOwnershipRejected } from "@/services/knowledge-engine/governance.service";
 import { requireAuthenticatedUser, requireKeRole } from "./auth";
+import { assertWriteRateLimit } from "@/lib/rate-limit";
 import {
   advanceRfcStageCore,
   determineReleaseTypeCore,
@@ -110,6 +111,10 @@ export async function transferOwnership(
 export async function recordAuditLog(input: RecordAuditLogActionInput): Promise<AuditLogEntry> {
   const parsed = recordAuditLogActionSchema.parse(input);
   const user = await requireAuthenticatedUser();
+  // PUBLIC-WRITE-RATE-LIMIT-A — persists an audit row and (by design, Arch §7)
+  // has no KE-role gate, so it does NOT pass through `requireKeRole()`; guard
+  // it here so it cannot be used to flood `governance_event`.
+  await assertWriteRateLimit(user.id, "ke_mutation");
   return recordAuditLogCore({ ...parsed, actorId: user.id });
 }
 

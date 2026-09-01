@@ -2,7 +2,7 @@
 
 import { z } from "zod";
 import { getAuthenticatedUser } from "@/lib/supabase/server";
-import { toSafeError } from "@/application/safe-error";
+import { assertWriteRateLimit, toActionResultError } from "@/lib/rate-limit";
 import {
   askAiCoachCore,
   createAiThreadCore,
@@ -64,15 +64,21 @@ export async function askAiCoach(
 ): Promise<ActionResult<AskAiCoachResult>> {
   const parsed = askAiCoachSchema.safeParse(input);
   if (!parsed.success) {
-    return { ok: false, error: parsed.error.issues[0]?.message ?? "Geçersiz mesaj." };
+    return { ok: false, error: parsed.error.issues[0]?.message ?? "Geçersiz mesaj.", code: "VALIDATION_ERROR" };
   }
 
   try {
     const userId = await getAuthenticatedUserId();
+    // PUBLIC-WRITE-RATE-LIMIT-A — BFF kötüye-kullanım katmanı. `askAiCoachCore`
+    // ayrıca AI servisinin KENDİ alan kotasını (`assertAiRateLimit`, dakika+saat
+    // pencereleri, AI DB) uygular — bu ikisi FARKLI amaçlıdır (BFF: istek
+    // seli / kaba kuvvet; AI kotası: sağlayıcı harcaması), aynı kotayı iki kez
+    // tüketmez. Streaming uç noktası (`/api/ai-coach/ask`) aynı politikayı kullanır.
+    await assertWriteRateLimit(userId, "ai_thread_mutation");
     const result = await askAiCoachCore(userId, parsed.data);
     return { ok: true, data: result };
   } catch (err) {
-    return { ok: false, error: toSafeError(err, "AI koç yanıt veremedi.", "askAiCoach") };
+    return toActionResultError(err, "AI koç yanıt veremedi.", "askAiCoach");
   }
 }
 
@@ -84,15 +90,16 @@ export async function createAiThread(
 ): Promise<ActionResult<AiCoachThread>> {
   const parsed = createThreadSchema.safeParse({ title });
   if (!parsed.success) {
-    return { ok: false, error: parsed.error.issues[0]?.message ?? "Geçersiz başlık." };
+    return { ok: false, error: parsed.error.issues[0]?.message ?? "Geçersiz başlık.", code: "VALIDATION_ERROR" };
   }
 
   try {
     const userId = await getAuthenticatedUserId();
+    await assertWriteRateLimit(userId, "ai_thread_mutation");
     const thread = await createAiThreadCore(userId, parsed.data.title);
     return { ok: true, data: thread };
   } catch (err) {
-    return { ok: false, error: toSafeError(err, "Konuşma oluşturulamadı.", "createAiThread") };
+    return toActionResultError(err, "Konuşma oluşturulamadı.", "createAiThread");
   }
 }
 
@@ -105,7 +112,7 @@ export async function listAiThreads(): Promise<ActionResult<AiCoachThread[]>> {
     const threads = await listAiThreadsCore(userId);
     return { ok: true, data: threads };
   } catch (err) {
-    return { ok: false, error: toSafeError(err, "Konuşmalar alınamadı.", "listAiThreads") };
+    return toActionResultError(err, "Konuşmalar alınamadı.", "listAiThreads");
   }
 }
 
@@ -118,12 +125,12 @@ export async function getAiThreadMessages(
 ): Promise<ActionResult<{ items: AiCoachMessage[]; nextCursor: string | null }>> {
   const parsedId = threadIdSchema.safeParse(threadId);
   if (!parsedId.success) {
-    return { ok: false, error: "Geçersiz konuşma kimliği." };
+    return { ok: false, error: "Geçersiz konuşma kimliği.", code: "VALIDATION_ERROR" };
   }
 
   const parsedOpts = getMessagesOptionsSchema.safeParse(opts);
   if (!parsedOpts.success) {
-    return { ok: false, error: parsedOpts.error.issues[0]?.message ?? "Geçersiz sayfalama." };
+    return { ok: false, error: parsedOpts.error.issues[0]?.message ?? "Geçersiz sayfalama.", code: "VALIDATION_ERROR" };
   }
 
   try {
@@ -131,7 +138,7 @@ export async function getAiThreadMessages(
     const result = await getAiThreadMessagesCore(userId, parsedId.data, parsedOpts.data);
     return { ok: true, data: result };
   } catch (err) {
-    return { ok: false, error: toSafeError(err, "Mesajlar alınamadı.", "getAiThreadMessages") };
+    return toActionResultError(err, "Mesajlar alınamadı.", "getAiThreadMessages");
   }
 }
 
@@ -143,14 +150,15 @@ export async function deleteAiThread(
 ): Promise<ActionResult<null>> {
   const parsedId = threadIdSchema.safeParse(threadId);
   if (!parsedId.success) {
-    return { ok: false, error: "Geçersiz konuşma kimliği." };
+    return { ok: false, error: "Geçersiz konuşma kimliği.", code: "VALIDATION_ERROR" };
   }
 
   try {
     const userId = await getAuthenticatedUserId();
+    await assertWriteRateLimit(userId, "ai_thread_mutation");
     await deleteAiThreadCore(userId, parsedId.data);
     return { ok: true, data: null };
   } catch (err) {
-    return { ok: false, error: toSafeError(err, "Konuşma silinemedi.", "deleteAiThread") };
+    return toActionResultError(err, "Konuşma silinemedi.", "deleteAiThread");
   }
 }

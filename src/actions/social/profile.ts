@@ -1,9 +1,9 @@
 "use server";
 
 import { getAuthenticatedUser, getAuthenticatedUserToken } from "@/lib/supabase/server";
-import { toSafeError } from "@/application/safe-error";
 import { socialServiceClient } from "@/lib/api-edge/social-client";
 import { dtoToSocialProfile } from "./converter";
+import { assertWriteRateLimit, toActionResultError } from "@/lib/rate-limit";
 import {
   updateSocialProfileSchema,
   type PublicSocialProfile,
@@ -17,7 +17,7 @@ export type { PublicSocialProfile, SocialProfile, UpdateSocialProfileInput };
 export async function getMySocialProfile(): Promise<ActionResult<SocialProfile>> {
   try {
     const user = await getAuthenticatedUser();
-    if (!user) return { ok: false, error: "Oturum bulunamadı." };
+    if (!user) return { ok: false, error: "Oturum bulunamadı.", code: "AUTH_ERROR" };
 
     const token = await getAuthenticatedUserToken();
     const profileDto = await socialServiceClient.getProfile(token ?? undefined, user.id);
@@ -41,7 +41,7 @@ export async function getMySocialProfile(): Promise<ActionResult<SocialProfile>>
 
     return { ok: true, data: dtoToSocialProfile(profileDto) };
   } catch (err) {
-    return { ok: false, error: toSafeError(err, "Profil alınamadı.", "getMySocialProfile") };
+    return toActionResultError(err, "Profil alınamadı.", "getMySocialProfile");
   }
 }
 
@@ -62,19 +62,22 @@ export async function getSocialProfileByUsername(username: string): Promise<Acti
 
     return { ok: true, data: publicProfile };
   } catch (err) {
-    return { ok: false, error: toSafeError(err, "Profil alınamadı.", "getSocialProfileByUsername") };
+    return toActionResultError(err, "Profil alınamadı.", "getSocialProfileByUsername");
   }
 }
 
 export async function updateMySocialProfile(input: UpdateSocialProfileInput): Promise<ActionResult<SocialProfile>> {
   const parsed = updateSocialProfileSchema.safeParse(input);
   if (!parsed.success) {
-    return { ok: false, error: parsed.error.issues[0]?.message ?? "Geçersiz form." };
+    return { ok: false, error: parsed.error.issues[0]?.message ?? "Geçersiz form.", code: "VALIDATION_ERROR" };
   }
 
   try {
+    const user = await getAuthenticatedUser();
     const token = await getAuthenticatedUserToken();
-    if (!token) return { ok: false, error: "Oturum bulunamadı." };
+    if (!user || !token) return { ok: false, error: "Oturum bulunamadı.", code: "AUTH_ERROR" };
+
+    await assertWriteRateLimit(user.id, "settings_write");
 
     const updatedDto = await socialServiceClient.updateProfile(token, {
       displayName: parsed.data.displayName ?? undefined,
@@ -85,6 +88,6 @@ export async function updateMySocialProfile(input: UpdateSocialProfileInput): Pr
 
     return { ok: true, data: dtoToSocialProfile(updatedDto) };
   } catch (err) {
-    return { ok: false, error: toSafeError(err, "Profil güncellenemedi.", "updateMySocialProfile") };
+    return toActionResultError(err, "Profil güncellenemedi.", "updateMySocialProfile");
   }
 }

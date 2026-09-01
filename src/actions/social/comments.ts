@@ -1,8 +1,9 @@
 "use server";
 
 import { z } from "zod";
-import { getAuthenticatedUserToken } from "@/lib/supabase/server";
+import { getAuthenticatedUser, getAuthenticatedUserToken } from "@/lib/supabase/server";
 import { toSafeError } from "@/application/safe-error";
+import { assertWriteRateLimit, toActionResultError } from "@/lib/rate-limit";
 import { socialServiceClient } from "@/lib/api-edge/social-client";
 import { dtoToSafeComment } from "./converter";
 import type { CommentPage, SafeComment } from "@/application/social/comments";
@@ -21,12 +22,15 @@ export type PageOptionsInput = z.infer<typeof pageOptionsSchema>;
 export async function createComment(postId: string, body: string): Promise<ActionResult<SafeComment>> {
   const parsedId = idSchema.safeParse(postId);
   const parsedBody = bodySchema.safeParse(body);
-  if (!parsedId.success) return { ok: false, error: "Geçersiz gönderi." };
-  if (!parsedBody.success) return { ok: false, error: parsedBody.error.issues[0]?.message ?? "Geçersiz yorum." };
+  if (!parsedId.success) return { ok: false, error: "Geçersiz gönderi.", code: "VALIDATION_ERROR" };
+  if (!parsedBody.success) return { ok: false, error: parsedBody.error.issues[0]?.message ?? "Geçersiz yorum.", code: "VALIDATION_ERROR" };
 
   try {
+    const user = await getAuthenticatedUser();
     const token = await getAuthenticatedUserToken();
-    if (!token) return { ok: false, error: "Oturum bulunamadı." };
+    if (!user || !token) return { ok: false, error: "Oturum bulunamadı.", code: "AUTH_ERROR" };
+
+    await assertWriteRateLimit(user.id, "social_comment_create");
 
     const commentDto = await socialServiceClient.createComment(token, parsedId.data, {
       text: parsedBody.data,
@@ -35,24 +39,27 @@ export async function createComment(postId: string, body: string): Promise<Actio
 
     return { ok: true, data: dtoToSafeComment(commentDto) };
   } catch (err) {
-    return { ok: false, error: toSafeError(err, "Yorum eklenemedi.", "createComment") };
+    return toActionResultError(err, "Yorum eklenemedi.", "createComment");
   }
 }
 
 export async function deleteComment(commentId: string): Promise<ActionResult<null>> {
   const parsed = idSchema.safeParse(commentId);
-  if (!parsed.success) return { ok: false, error: "Geçersiz yorum." };
+  if (!parsed.success) return { ok: false, error: "Geçersiz yorum.", code: "VALIDATION_ERROR" };
 
   try {
+    const user = await getAuthenticatedUser();
     const token = await getAuthenticatedUserToken();
-    if (!token) return { ok: false, error: "Oturum bulunamadı." };
+    if (!user || !token) return { ok: false, error: "Oturum bulunamadı.", code: "AUTH_ERROR" };
+
+    await assertWriteRateLimit(user.id, "social_comment_create");
 
     const success = await socialServiceClient.deleteComment(token, parsed.data);
     if (!success) return { ok: false, error: "Yorum silinemedi veya yetki yok." };
 
     return { ok: true, data: null };
   } catch (err) {
-    return { ok: false, error: toSafeError(err, "Yorum silinemedi.", "deleteComment") };
+    return toActionResultError(err, "Yorum silinemedi.", "deleteComment");
   }
 }
 

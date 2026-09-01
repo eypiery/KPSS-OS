@@ -18,6 +18,7 @@ import { getTekrarlarData } from "@/app/(app)/tekrarlar/data";
 import { progressServiceClient } from "@/lib/api-edge/progress-client";
 import type { ActionResult } from "./study-sessions";
 import { toSafeError } from "@/application/safe-error";
+import { assertWriteRateLimit, toActionResultError } from "@/lib/rate-limit";
 
 export type { CreateWorkbookCardInput, UpdateWorkbookCardInput };
 
@@ -54,15 +55,17 @@ export async function createWorkbookCard(
 ): Promise<ActionResult<{ id: string }>> {
   const parsed = createWorkbookCardSchema.safeParse(input);
   if (!parsed.success) {
-    return { ok: false, error: parsed.error.issues[0]?.message ?? "Geçersiz form." };
+    return { ok: false, error: parsed.error.issues[0]?.message ?? "Geçersiz form.", code: "VALIDATION_ERROR" };
   }
 
   try {
     const userId = await getAuthenticatedUserId();
+    await assertWriteRateLimit(userId, "workbook_write");
+
     const result = await withRlsDb(userId, (tx) => createWorkbookCardCore(tx, userId, parsed.data));
     return { ok: true, data: result };
   } catch (err) {
-    return { ok: false, error: toSafeError(err, "Kayıt başarısız.", "createWorkbookCard") };
+    return toActionResultError(err, "Kayıt başarısız.", "createWorkbookCard");
   }
 }
 
@@ -81,27 +84,31 @@ export async function updateWorkbookCard(
 ): Promise<ActionResult<WorkbookCardMaintenanceResult>> {
   const parsed = updateWorkbookCardSchema.safeParse(input);
   if (!parsed.success) {
-    return { ok: false, error: parsed.error.issues[0]?.message ?? "Geçersiz form." };
+    return { ok: false, error: parsed.error.issues[0]?.message ?? "Geçersiz form.", code: "VALIDATION_ERROR" };
   }
 
   try {
     const userId = await getAuthenticatedUserId();
+    await assertWriteRateLimit(userId, "workbook_write");
+
     const { updated } = await withRlsDb(userId, (tx) => updateWorkbookCardCore(tx, userId, parsed.data));
     if (updated) return { ok: true, data: { kind: "applied" } };
     return resolveMaintenanceMiss(await requireToken(), parsed.data.id);
   } catch (err) {
-    return { ok: false, error: toSafeError(err, "Güncelleme başarısız.", "updateWorkbookCard") };
+    return toActionResultError(err, "Güncelleme başarısız.", "updateWorkbookCard");
   }
 }
 
 export async function deleteWorkbookCard(id: string): Promise<ActionResult<WorkbookCardMaintenanceResult>> {
   try {
     const userId = await getAuthenticatedUserId();
+    await assertWriteRateLimit(userId, "workbook_write");
+
     const { deleted } = await withRlsDb(userId, (tx) => deleteWorkbookCardCore(tx, userId, id));
     if (deleted) return { ok: true, data: { kind: "applied" } };
     return resolveMaintenanceMiss(await requireToken(), id);
   } catch (err) {
-    return { ok: false, error: toSafeError(err, "Silme başarısız.", "deleteWorkbookCard") };
+    return toActionResultError(err, "Silme başarısız.", "deleteWorkbookCard");
   }
 }
 

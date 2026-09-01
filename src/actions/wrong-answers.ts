@@ -1,8 +1,9 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { getAuthenticatedUserToken } from "@/lib/supabase/server";
+import { getAuthenticatedUser, getAuthenticatedUserToken } from "@/lib/supabase/server";
 import { progressServiceClient } from "@/lib/api-edge/progress-client";
+import { assertWriteRateLimit, toActionResultError } from "@/lib/rate-limit";
 import {
   createWrongAnswerSchema,
   updateWrongAnswerSchema,
@@ -10,7 +11,6 @@ import {
   type UpdateWrongAnswerInput,
 } from "@/application/wrong-answers.schema";
 import type { ActionResult } from "./study-sessions";
-import { toSafeError } from "@/application/safe-error";
 
 export type { CreateWrongAnswerInput, UpdateWrongAnswerInput };
 
@@ -23,12 +23,15 @@ export async function createWrongAnswer(
 ): Promise<ActionResult<{ id: string }>> {
   const parsed = createWrongAnswerSchema.safeParse(input);
   if (!parsed.success) {
-    return { ok: false, error: parsed.error.issues[0]?.message ?? "Geçersiz form." };
+    return { ok: false, error: parsed.error.issues[0]?.message ?? "Geçersiz form.", code: "VALIDATION_ERROR" };
   }
 
   try {
+    const user = await getAuthenticatedUser();
     const token = await getAuthenticatedUserToken();
-    if (!token) return { ok: false, error: "Oturum bulunamadı." };
+    if (!user || !token) return { ok: false, error: "Oturum bulunamadı.", code: "AUTH_ERROR" };
+
+    await assertWriteRateLimit(user.id, "study_progress_write");
 
     const result = await progressServiceClient.createWrongAnswer(token, {
       subjectId: parsed.data.subjectId,
@@ -45,7 +48,7 @@ export async function createWrongAnswer(
     revalidatePath("/yanlislar");
     return { ok: true, data: result };
   } catch (err) {
-    return { ok: false, error: toSafeError(err, "Kayıt başarısız.", "createWrongAnswer") };
+    return toActionResultError(err, "Kayıt başarısız.", "createWrongAnswer");
   }
 }
 
@@ -54,12 +57,15 @@ export async function updateWrongAnswer(
 ): Promise<ActionResult<null>> {
   const parsed = updateWrongAnswerSchema.safeParse(input);
   if (!parsed.success) {
-    return { ok: false, error: parsed.error.issues[0]?.message ?? "Geçersiz form." };
+    return { ok: false, error: parsed.error.issues[0]?.message ?? "Geçersiz form.", code: "VALIDATION_ERROR" };
   }
 
   try {
+    const user = await getAuthenticatedUser();
     const token = await getAuthenticatedUserToken();
-    if (!token) return { ok: false, error: "Oturum bulunamadı." };
+    if (!user || !token) return { ok: false, error: "Oturum bulunamadı.", code: "AUTH_ERROR" };
+
+    await assertWriteRateLimit(user.id, "study_progress_write");
 
     const ok = await progressServiceClient.updateWrongAnswer(token, parsed.data.id, {
       subjectId: parsed.data.subjectId,
@@ -76,14 +82,17 @@ export async function updateWrongAnswer(
     revalidatePath("/yanlislar");
     return { ok: true, data: null };
   } catch (err) {
-    return { ok: false, error: toSafeError(err, "Güncelleme başarısız.", "updateWrongAnswer") };
+    return toActionResultError(err, "Güncelleme başarısız.", "updateWrongAnswer");
   }
 }
 
 export async function deleteWrongAnswer(id: string): Promise<ActionResult<null>> {
   try {
+    const user = await getAuthenticatedUser();
     const token = await getAuthenticatedUserToken();
-    if (!token) return { ok: false, error: "Oturum bulunamadı." };
+    if (!user || !token) return { ok: false, error: "Oturum bulunamadı.", code: "AUTH_ERROR" };
+
+    await assertWriteRateLimit(user.id, "study_progress_write");
 
     const ok = await progressServiceClient.deleteWrongAnswer(token, id);
     if (!ok) return { ok: false, error: "İlerleme servisine ulaşılamadı." };
@@ -91,6 +100,6 @@ export async function deleteWrongAnswer(id: string): Promise<ActionResult<null>>
     revalidatePath("/yanlislar");
     return { ok: true, data: null };
   } catch (err) {
-    return { ok: false, error: toSafeError(err, "Silme başarısız.", "deleteWrongAnswer") };
+    return toActionResultError(err, "Silme başarısız.", "deleteWrongAnswer");
   }
 }

@@ -2,10 +2,10 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { getAuthenticatedUserToken } from "@/lib/supabase/server";
+import { getAuthenticatedUser, getAuthenticatedUserToken } from "@/lib/supabase/server";
 import { progressServiceClient } from "@/lib/api-edge/progress-client";
+import { assertWriteRateLimit, toActionResultError } from "@/lib/rate-limit";
 import type { ActionResult } from "./study-sessions";
-import { toSafeError } from "@/application/safe-error";
 
 const submitReviewSchema = z.object({
   srItemId: z.string().uuid("Geçersiz tekrar maddesi kimliği."),
@@ -29,12 +29,15 @@ export async function submitReview(
 ): Promise<ActionResult<SubmitReviewSummary>> {
   const parsed = submitReviewSchema.safeParse(input);
   if (!parsed.success) {
-    return { ok: false, error: "Geçersiz istek." };
+    return { ok: false, error: "Geçersiz istek.", code: "VALIDATION_ERROR" };
   }
 
   try {
+    const user = await getAuthenticatedUser();
     const token = await getAuthenticatedUserToken();
-    if (!token) return { ok: false, error: "Oturum bulunamadı." };
+    if (!user || !token) return { ok: false, error: "Oturum bulunamadı.", code: "AUTH_ERROR" };
+
+    await assertWriteRateLimit(user.id, "study_progress_write");
 
     const summary = await progressServiceClient.submitReview(token, {
       srItemId: parsed.data.srItemId,
@@ -47,6 +50,6 @@ export async function submitReview(
     revalidatePath("/gunluk");
     return { ok: true, data: summary };
   } catch (err) {
-    return { ok: false, error: toSafeError(err, "Tekrar kaydedilemedi.", "submitReview") };
+    return toActionResultError(err, "Tekrar kaydedilemedi.", "submitReview");
   }
 }

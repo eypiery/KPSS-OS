@@ -1,9 +1,10 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { getAuthenticatedUserToken } from "@/lib/supabase/server";
+import { getAuthenticatedUser, getAuthenticatedUserToken } from "@/lib/supabase/server";
 import { examsServiceClient } from "@/lib/api-edge/exams-client";
 import { plannerServiceClient } from "@/lib/api-edge/planner-client";
+import { assertWriteRateLimit, toActionResultError } from "@/lib/rate-limit";
 import {
   createExamSchema,
   updateExamSchema,
@@ -11,7 +12,6 @@ import {
   type UpdateExamInput,
 } from "@/application/exams.schema";
 import type { ActionResult } from "./study-sessions";
-import { toSafeError } from "@/application/safe-error";
 
 export type { CreateExamInput, UpdateExamInput };
 
@@ -22,12 +22,15 @@ export type { CreateExamInput, UpdateExamInput };
 export async function createExam(input: CreateExamInput): Promise<ActionResult<{ id: string }>> {
   const parsed = createExamSchema.safeParse(input);
   if (!parsed.success) {
-    return { ok: false, error: parsed.error.issues[0]?.message ?? "Geçersiz form." };
+    return { ok: false, error: parsed.error.issues[0]?.message ?? "Geçersiz form.", code: "VALIDATION_ERROR" };
   }
 
   try {
+    const user = await getAuthenticatedUser();
     const token = await getAuthenticatedUserToken();
-    if (!token) return { ok: false, error: "Oturum bulunamadı." };
+    if (!user || !token) return { ok: false, error: "Oturum bulunamadı.", code: "AUTH_ERROR" };
+
+    await assertWriteRateLimit(user.id, "exam_write");
 
     const result = await examsServiceClient.createExam(token, {
       date: parsed.data.date,
@@ -55,19 +58,22 @@ export async function createExam(input: CreateExamInput): Promise<ActionResult<{
     revalidatePath("/program");
     return { ok: true, data: result };
   } catch (err) {
-    return { ok: false, error: toSafeError(err, "Kayıt başarısız.", "createExam") };
+    return toActionResultError(err, "Kayıt başarısız.", "createExam");
   }
 }
 
 export async function updateExam(input: UpdateExamInput): Promise<ActionResult<null>> {
   const parsed = updateExamSchema.safeParse(input);
   if (!parsed.success) {
-    return { ok: false, error: parsed.error.issues[0]?.message ?? "Geçersiz form." };
+    return { ok: false, error: parsed.error.issues[0]?.message ?? "Geçersiz form.", code: "VALIDATION_ERROR" };
   }
 
   try {
+    const user = await getAuthenticatedUser();
     const token = await getAuthenticatedUserToken();
-    if (!token) return { ok: false, error: "Oturum bulunamadı." };
+    if (!user || !token) return { ok: false, error: "Oturum bulunamadı.", code: "AUTH_ERROR" };
+
+    await assertWriteRateLimit(user.id, "exam_write");
 
     const success = await examsServiceClient.updateExam(token, parsed.data.id, {
       date: parsed.data.date,
@@ -89,14 +95,17 @@ export async function updateExam(input: UpdateExamInput): Promise<ActionResult<n
     revalidatePath(`/denemeler/${parsed.data.id}/analiz`);
     return { ok: true, data: null };
   } catch (err) {
-    return { ok: false, error: toSafeError(err, "Güncelleme başarısız.", "updateExam") };
+    return toActionResultError(err, "Güncelleme başarısız.", "updateExam");
   }
 }
 
 export async function deleteExam(id: string): Promise<ActionResult<null>> {
   try {
+    const user = await getAuthenticatedUser();
     const token = await getAuthenticatedUserToken();
-    if (!token) return { ok: false, error: "Oturum bulunamadı." };
+    if (!user || !token) return { ok: false, error: "Oturum bulunamadı.", code: "AUTH_ERROR" };
+
+    await assertWriteRateLimit(user.id, "exam_write");
 
     const success = await examsServiceClient.deleteExam(token, id);
     if (!success) {
@@ -106,6 +115,6 @@ export async function deleteExam(id: string): Promise<ActionResult<null>> {
     revalidatePath("/denemeler");
     return { ok: true, data: null };
   } catch (err) {
-    return { ok: false, error: toSafeError(err, "Silme başarısız.", "deleteExam") };
+    return toActionResultError(err, "Silme başarısız.", "deleteExam");
   }
 }

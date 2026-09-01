@@ -1,8 +1,9 @@
 "use server";
 
 import { z } from "zod";
-import { getAuthenticatedUserToken } from "@/lib/supabase/server";
+import { getAuthenticatedUser, getAuthenticatedUserToken } from "@/lib/supabase/server";
 import { toSafeError } from "@/application/safe-error";
+import { assertWriteRateLimit, toActionResultError } from "@/lib/rate-limit";
 import { socialServiceClient } from "@/lib/api-edge/social-client";
 import type {
   FollowState,
@@ -24,91 +25,109 @@ export type PageOptionsInput = z.infer<typeof pageOptionsSchema>;
 
 export async function followOrRequest(targetUserId: string): Promise<ActionResult<FollowState>> {
   const parsed = targetUserIdSchema.safeParse(targetUserId);
-  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Geçersiz kullanıcı." };
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Geçersiz kullanıcı.", code: "VALIDATION_ERROR" };
 
   try {
+    const user = await getAuthenticatedUser();
     const token = await getAuthenticatedUserToken();
-    if (!token) return { ok: false, error: "Oturum bulunamadı." };
+    if (!user || !token) return { ok: false, error: "Oturum bulunamadı.", code: "AUTH_ERROR" };
+
+    await assertWriteRateLimit(user.id, "social_interaction");
 
     await socialServiceClient.followUser(token, parsed.data);
     return { ok: true, data: { status: "accepted" } };
   } catch (err) {
-    return { ok: false, error: toSafeError(err, "Takip işlemi başarısız.", "followOrRequest") };
+    return toActionResultError(err, "Takip işlemi başarısız.", "followOrRequest");
   }
 }
 
 export async function unfollowOrCancel(targetUserId: string): Promise<ActionResult<null>> {
   const parsed = targetUserIdSchema.safeParse(targetUserId);
-  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Geçersiz kullanıcı." };
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Geçersiz kullanıcı.", code: "VALIDATION_ERROR" };
 
   try {
+    const user = await getAuthenticatedUser();
     const token = await getAuthenticatedUserToken();
-    if (!token) return { ok: false, error: "Oturum bulunamadı." };
+    if (!user || !token) return { ok: false, error: "Oturum bulunamadı.", code: "AUTH_ERROR" };
+
+    await assertWriteRateLimit(user.id, "social_interaction");
 
     await socialServiceClient.unfollowUser(token, parsed.data);
     return { ok: true, data: null };
   } catch (err) {
-    return { ok: false, error: toSafeError(err, "Takipten çıkma başarısız.", "unfollowOrCancel") };
+    return toActionResultError(err, "Takipten çıkma başarısız.", "unfollowOrCancel");
   }
 }
 
 export async function acceptFollowRequest(followerUserId: string): Promise<ActionResult<null>> {
   const parsed = targetUserIdSchema.safeParse(followerUserId);
-  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Geçersiz kullanıcı." };
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Geçersiz kullanıcı.", code: "VALIDATION_ERROR" };
 
   try {
+    const user = await getAuthenticatedUser();
     const token = await getAuthenticatedUserToken();
-    if (!token) return { ok: false, error: "Oturum bulunamadı." };
+    if (!user || !token) return { ok: false, error: "Oturum bulunamadı.", code: "AUTH_ERROR" };
+
+    await assertWriteRateLimit(user.id, "social_interaction");
 
     await socialServiceClient.followUser(token, parsed.data);
     return { ok: true, data: null };
   } catch (err) {
-    return { ok: false, error: toSafeError(err, "İstek kabul edilemedi.", "acceptFollowRequest") };
+    return toActionResultError(err, "İstek kabul edilemedi.", "acceptFollowRequest");
   }
 }
 
 export async function rejectFollowRequest(followerUserId: string): Promise<ActionResult<null>> {
   const parsed = targetUserIdSchema.safeParse(followerUserId);
-  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Geçersiz kullanıcı." };
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Geçersiz kullanıcı.", code: "VALIDATION_ERROR" };
 
   try {
+    const user = await getAuthenticatedUser();
     const token = await getAuthenticatedUserToken();
-    if (!token) return { ok: false, error: "Oturum bulunamadı." };
+    if (!user || !token) return { ok: false, error: "Oturum bulunamadı.", code: "AUTH_ERROR" };
+
+    await assertWriteRateLimit(user.id, "social_interaction");
 
     await socialServiceClient.unfollowUser(token, parsed.data);
     return { ok: true, data: null };
   } catch (err) {
-    return { ok: false, error: toSafeError(err, "İstek reddedilemedi.", "rejectFollowRequest") };
+    return toActionResultError(err, "İstek reddedilemedi.", "rejectFollowRequest");
   }
 }
 
 export async function blockUser(targetUserId: string): Promise<ActionResult<null>> {
   const parsed = targetUserIdSchema.safeParse(targetUserId);
-  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Geçersiz kullanıcı." };
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Geçersiz kullanıcı.", code: "VALIDATION_ERROR" };
 
   try {
+    const user = await getAuthenticatedUser();
     const token = await getAuthenticatedUserToken();
-    if (!token) return { ok: false, error: "Oturum bulunamadı." };
+    if (!user || !token) return { ok: false, error: "Oturum bulunamadı.", code: "AUTH_ERROR" };
+
+    await assertWriteRateLimit(user.id, "social_interaction");
 
     await socialServiceClient.blockUser(token, parsed.data);
     return { ok: true, data: null };
   } catch (err) {
-    return { ok: false, error: toSafeError(err, "Engelleme başarısız.", "blockUser") };
+    return toActionResultError(err, "Engelleme başarısız.", "blockUser");
   }
 }
 
 export async function unblockUser(targetUserId: string): Promise<ActionResult<null>> {
   const parsed = targetUserIdSchema.safeParse(targetUserId);
-  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Geçersiz kullanıcı." };
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Geçersiz kullanıcı.", code: "VALIDATION_ERROR" };
 
   try {
+    const user = await getAuthenticatedUser();
     const token = await getAuthenticatedUserToken();
-    if (!token) return { ok: false, error: "Oturum bulunamadı." };
+    if (!user || !token) return { ok: false, error: "Oturum bulunamadı.", code: "AUTH_ERROR" };
+
+    await assertWriteRateLimit(user.id, "social_interaction");
 
     await socialServiceClient.unblockUser(token, parsed.data);
     return { ok: true, data: null };
   } catch (err) {
-    return { ok: false, error: toSafeError(err, "Engel kaldırılamadı.", "unblockUser") };
+    return toActionResultError(err, "Engel kaldırılamadı.", "unblockUser");
   }
 }
 

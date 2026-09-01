@@ -12,6 +12,7 @@ import { isOwnedPhotoPath } from "@/domain/photo-path";
 import { isAllowedPhotoMimeType, matchesDeclaredImageSignature } from "@/domain/photo-validation";
 import type { ActionResult } from "./study-sessions";
 import { toSafeError } from "@/application/safe-error";
+import { assertWriteRateLimit, toActionResultError } from "@/lib/rate-limit";
 
 /**
  * Bölüm 12 madde 4 / RT2-14 — foto pipeline (Should). Boyut ≤ 5 MB; MIME
@@ -59,26 +60,29 @@ export async function uploadWrongAnswerPhoto(
     const rawWrongAnswerId = formData.get("wrongAnswerId");
     const file = formData.get("file");
     if (typeof rawWrongAnswerId !== "string" || !(file instanceof File)) {
-      return { ok: false, error: "Geçersiz istek." };
+      return { ok: false, error: "Geçersiz istek.", code: "VALIDATION_ERROR" };
     }
     const parsedId = wrongAnswerIdSchema.safeParse(rawWrongAnswerId);
     if (!parsedId.success) {
-      return { ok: false, error: parsedId.error.issues[0]?.message ?? "Geçersiz kayıt kimliği." };
+      return { ok: false, error: parsedId.error.issues[0]?.message ?? "Geçersiz kayıt kimliği.", code: "VALIDATION_ERROR" };
     }
     if (!isAllowedPhotoMimeType(file.type)) {
-      return { ok: false, error: "Yalnızca JPEG veya PNG resim dosyaları kabul edilir." };
+      return { ok: false, error: "Yalnızca JPEG veya PNG resim dosyaları kabul edilir.", code: "VALIDATION_ERROR" };
     }
     if (file.size > MAX_SIZE_BYTES) {
-      return { ok: false, error: "Dosya boyutu 5 MB'ı aşamaz." };
+      return { ok: false, error: "Dosya boyutu 5 MB'ı aşamaz.", code: "VALIDATION_ERROR" };
     }
     const fileBytes = new Uint8Array(await file.arrayBuffer());
     if (!matchesDeclaredImageSignature(file.type, fileBytes)) {
-      return { ok: false, error: "Dosya içeriği bildirilen resim türüyle eşleşmiyor." };
+      return { ok: false, error: "Dosya içeriği bildirilen resim türüyle eşleşmiyor.", code: "VALIDATION_ERROR" };
     }
     const wrongAnswerId = parsedId.data;
 
     const user = await getAuthenticatedUser();
-    if (!user) throw new Error("Oturum bulunamadı.");
+    if (!user) return { ok: false, error: "Oturum bulunamadı.", code: "AUTH_ERROR" };
+
+    await assertWriteRateLimit(user.id, "photo_upload");
+
     const token = await requireToken();
 
     // C-03 — sahiplik, Storage'a hiçbir bayt yazılmadan ÖNCE Progress API'den
@@ -107,14 +111,17 @@ export async function uploadWrongAnswerPhoto(
     revalidatePath("/yanlislar");
     return { ok: true, data: { photoPath: path } };
   } catch (err) {
-    return { ok: false, error: toSafeError(err, "Foto yükleme başarısız.", "uploadWrongAnswerPhoto") };
+    return toActionResultError(err, "Foto yükleme başarısız.", "uploadWrongAnswerPhoto");
   }
 }
 
 export async function deleteWrongAnswerPhoto(wrongAnswerId: string): Promise<ActionResult<null>> {
   try {
     const user = await getAuthenticatedUser();
-    if (!user) throw new Error("Oturum bulunamadı.");
+    if (!user) return { ok: false, error: "Oturum bulunamadı.", code: "AUTH_ERROR" };
+
+    await assertWriteRateLimit(user.id, "photo_upload");
+
     const token = await requireToken();
 
     const path = `${user.id}/${wrongAnswerId}.jpg`;
@@ -125,7 +132,7 @@ export async function deleteWrongAnswerPhoto(wrongAnswerId: string): Promise<Act
     revalidatePath("/yanlislar");
     return { ok: true, data: null };
   } catch (err) {
-    return { ok: false, error: toSafeError(err, "Foto silme başarısız.", "deleteWrongAnswerPhoto") };
+    return toActionResultError(err, "Foto silme başarısız.", "deleteWrongAnswerPhoto");
   }
 }
 

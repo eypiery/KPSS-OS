@@ -3,10 +3,10 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { CANONICAL_TOPICS } from "@kpss/curriculum";
-import { getAuthenticatedUserToken } from "@/lib/supabase/server";
+import { getAuthenticatedUser, getAuthenticatedUserToken } from "@/lib/supabase/server";
 import { progressServiceClient } from "@/lib/api-edge/progress-client";
+import { assertWriteRateLimit, toActionResultError } from "@/lib/rate-limit";
 import type { ActionResult } from "./study-sessions";
-import { toSafeError } from "@/application/safe-error";
 
 // CURRICULUM-IDENTITY-NORMALIZE-A: topic identity is the canonical @kpss/curriculum
 // topic key (globally unique across subjects), never a Core `topics.id` UUID.
@@ -24,12 +24,15 @@ export async function setTopicCompleted(
 ): Promise<ActionResult<null>> {
   const parsed = setTopicCompletedSchema.safeParse(input);
   if (!parsed.success) {
-    return { ok: false, error: "Geçersiz istek." };
+    return { ok: false, error: "Geçersiz istek.", code: "VALIDATION_ERROR" };
   }
 
   try {
+    const user = await getAuthenticatedUser();
     const token = await getAuthenticatedUserToken();
-    if (!token) return { ok: false, error: "Oturum bulunamadı." };
+    if (!user || !token) return { ok: false, error: "Oturum bulunamadı.", code: "AUTH_ERROR" };
+
+    await assertWriteRateLimit(user.id, "study_progress_write");
 
     const res = await progressServiceClient.setTopicCompleted(token, parsed.data.topicId);
     if (!res) return { ok: false, error: "İlerleme servisine ulaşılamadı." };
@@ -38,6 +41,6 @@ export async function setTopicCompleted(
     revalidatePath(`/analiz/konular/${parsed.data.topicId}`);
     return { ok: true, data: null };
   } catch (err) {
-    return { ok: false, error: toSafeError(err, "İşlem başarısız.", "setTopicCompleted") };
+    return toActionResultError(err, "İşlem başarısız.", "setTopicCompleted");
   }
 }

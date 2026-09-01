@@ -5,7 +5,7 @@ import { getAuthenticatedUser, getAuthenticatedUserToken } from "@/lib/supabase/
 import { progressServiceClient } from "@/lib/api-edge/progress-client";
 import { reconcilePlannerTasks } from "@/lib/temporary-progress-planner-reconcile";
 import type { StudySessionMutationImpact } from "@kpss/contracts";
-import { toSafeError } from "@/application/safe-error";
+import { assertWriteRateLimit, toActionResultError } from "@/lib/rate-limit";
 import {
   quickLogSchema,
   updateQuickLogSchema,
@@ -16,7 +16,14 @@ import {
 
 export type { QuickLogInput, StudySessionSummary, UpdateQuickLogInput };
 
-export type ActionResult<T> = { ok: true; data: T } | { ok: false; error: string };
+/**
+ * PUBLIC-WRITE-RATE-LIMIT-A — `code` opsiyoneldir ve geriye dönük uyumludur:
+ * mevcut tüketiciler yalnızca `ok`/`error` okur. `RATE_LIMITED` istemcinin
+ * 429 benzeri bir durumu ayırt etmesini sağlar (bkz. `toActionResultError`).
+ */
+export type ActionResult<T> =
+  | { ok: true; data: T }
+  | { ok: false; error: string; code?: "RATE_LIMITED" | "AUTH_ERROR" | "VALIDATION_ERROR" };
 
 /**
  * DAILY-METRICS-NONCRON-CUTOVER-A: after a Progress study-session mutation,
@@ -39,13 +46,15 @@ export async function createStudySession(
 ): Promise<ActionResult<StudySessionSummary>> {
   const parsed = quickLogSchema.safeParse(input);
   if (!parsed.success) {
-    return { ok: false, error: parsed.error.issues[0]?.message ?? "Geçersiz form." };
+    return { ok: false, error: parsed.error.issues[0]?.message ?? "Geçersiz form.", code: "VALIDATION_ERROR" };
   }
 
   try {
     const user = await getAuthenticatedUser();
     const token = await getAuthenticatedUserToken();
-    if (!user || !token) return { ok: false, error: "Oturum bulunamadı." };
+    if (!user || !token) return { ok: false, error: "Oturum bulunamadı.", code: "AUTH_ERROR" };
+
+    await assertWriteRateLimit(user.id, "study_progress_write");
 
     const result = await progressServiceClient.createStudySession(token, {
       subjectId: parsed.data.subjectId,
@@ -82,7 +91,7 @@ export async function createStudySession(
       },
     };
   } catch (err) {
-    return { ok: false, error: toSafeError(err, "Kayıt başarısız.", "createStudySession") };
+    return toActionResultError(err, "Kayıt başarısız.", "createStudySession");
   }
 }
 
@@ -91,13 +100,15 @@ export async function updateStudySession(
 ): Promise<ActionResult<null>> {
   const parsed = updateQuickLogSchema.safeParse(input);
   if (!parsed.success) {
-    return { ok: false, error: parsed.error.issues[0]?.message ?? "Geçersiz form." };
+    return { ok: false, error: parsed.error.issues[0]?.message ?? "Geçersiz form.", code: "VALIDATION_ERROR" };
   }
 
   try {
     const user = await getAuthenticatedUser();
     const token = await getAuthenticatedUserToken();
-    if (!user || !token) return { ok: false, error: "Oturum bulunamadı." };
+    if (!user || !token) return { ok: false, error: "Oturum bulunamadı.", code: "AUTH_ERROR" };
+
+    await assertWriteRateLimit(user.id, "study_progress_write");
 
     const result = await progressServiceClient.updateStudySession(token, parsed.data.id, {
       subjectId: parsed.data.subjectId,
@@ -120,7 +131,7 @@ export async function updateStudySession(
     revalidatePath("/");
     return { ok: true, data: null };
   } catch (err) {
-    return { ok: false, error: toSafeError(err, "Güncelleme başarısız.", "updateStudySession") };
+    return toActionResultError(err, "Güncelleme başarısız.", "updateStudySession");
   }
 }
 
@@ -128,7 +139,9 @@ export async function deleteStudySession(id: string): Promise<ActionResult<null>
   try {
     const user = await getAuthenticatedUser();
     const token = await getAuthenticatedUserToken();
-    if (!user || !token) return { ok: false, error: "Oturum bulunamadı." };
+    if (!user || !token) return { ok: false, error: "Oturum bulunamadı.", code: "AUTH_ERROR" };
+
+    await assertWriteRateLimit(user.id, "study_progress_write");
 
     const result = await progressServiceClient.deleteStudySession(token, id);
     if (!result || !result.success) return { ok: false, error: "Çalışma kaydı servisine ulaşılamadı." };
@@ -140,6 +153,6 @@ export async function deleteStudySession(id: string): Promise<ActionResult<null>
     revalidatePath("/");
     return { ok: true, data: null };
   } catch (err) {
-    return { ok: false, error: toSafeError(err, "Silme başarısız.", "deleteStudySession") };
+    return toActionResultError(err, "Silme başarısız.", "deleteStudySession");
   }
 }

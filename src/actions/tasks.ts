@@ -5,7 +5,7 @@ import { getAuthenticatedUser, getAuthenticatedUserToken } from "@/lib/supabase/
 import { plannerServiceClient } from "@/lib/api-edge/planner-client";
 import { setTaskStatusSchema, type SetTaskStatusInput } from "@/application/task-schemas";
 import type { ActionResult } from "./study-sessions";
-import { toSafeError } from "@/application/safe-error";
+import { assertWriteRateLimit, toActionResultError } from "@/lib/rate-limit";
 
 export type { SetTaskStatusInput };
 
@@ -16,13 +16,15 @@ export type { SetTaskStatusInput };
 export async function setTaskStatus(input: SetTaskStatusInput): Promise<ActionResult<null>> {
   const parsed = setTaskStatusSchema.safeParse(input);
   if (!parsed.success) {
-    return { ok: false, error: parsed.error.issues[0]?.message ?? "Geçersiz istek." };
+    return { ok: false, error: parsed.error.issues[0]?.message ?? "Geçersiz istek.", code: "VALIDATION_ERROR" };
   }
 
   try {
     const user = await getAuthenticatedUser();
     const token = await getAuthenticatedUserToken();
-    if (!user || !token) throw new Error("Oturum bulunamadı.");
+    if (!user || !token) return { ok: false, error: "Oturum bulunamadı.", code: "AUTH_ERROR" };
+
+    await assertWriteRateLimit(user.id, "study_progress_write");
 
     const body =
       parsed.data.status === "iptal"
@@ -36,6 +38,6 @@ export async function setTaskStatus(input: SetTaskStatusInput): Promise<ActionRe
     revalidatePath("/");
     return { ok: true, data: null };
   } catch (err) {
-    return { ok: false, error: toSafeError(err, "Durum güncellenemedi.", "setTaskStatus") };
+    return toActionResultError(err, "Durum güncellenemedi.", "setTaskStatus");
   }
 }

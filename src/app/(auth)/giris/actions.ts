@@ -3,6 +3,7 @@
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { checkAnonymousWriteRateLimit } from "@/lib/rate-limit";
 
 /**
  * signIn/signOut. `signUp` burada DEĞİL — kayıt akışı `(auth)/kayit/actions.ts`'te
@@ -29,6 +30,11 @@ export async function signIn(_prevState: SignInState, formData: FormData): Promi
 
   if (!parsed.success) {
     return { ok: false, error: parsed.error.issues[0]?.message ?? "Geçersiz form." };
+  }
+
+  const rateLimit = await checkAnonymousWriteRateLimit(parsed.data.email, "auth_attempt");
+  if (!rateLimit.allowed) {
+    return { ok: false, error: "Çok fazla deneme yapıldı. Lütfen bir süre sonra tekrar deneyin." };
   }
 
   const supabase = await createSupabaseServerClient();

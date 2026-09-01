@@ -1,8 +1,8 @@
 "use server";
 
 import { z } from "zod";
-import { getAuthenticatedUserToken } from "@/lib/supabase/server";
-import { toSafeError } from "@/application/safe-error";
+import { getAuthenticatedUser, getAuthenticatedUserToken } from "@/lib/supabase/server";
+import { assertWriteRateLimit, toActionResultError } from "@/lib/rate-limit";
 import { socialServiceClient } from "@/lib/api-edge/social-client";
 import { MAX_REPORT_DETAILS_LENGTH, REPORT_REASONS, REPORT_TARGET_TYPES } from "@/domain/social/reports";
 import type { ActionResult } from "@/actions/study-sessions";
@@ -17,11 +17,14 @@ export type ReportSocialContentInput = z.infer<typeof reportSchema>;
 
 export async function reportSocialContent(input: ReportSocialContentInput): Promise<ActionResult<{ id: string }>> {
   const parsed = reportSchema.safeParse(input);
-  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Geçersiz bildirim." };
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Geçersiz bildirim.", code: "VALIDATION_ERROR" };
 
   try {
+    const user = await getAuthenticatedUser();
     const token = await getAuthenticatedUserToken();
-    if (!token) return { ok: false, error: "Oturum bulunamadı." };
+    if (!user || !token) return { ok: false, error: "Oturum bulunamadı.", code: "AUTH_ERROR" };
+
+    await assertWriteRateLimit(user.id, "social_report");
 
     const res = await socialServiceClient.reportContent(token, {
       targetType: parsed.data.targetType,
@@ -33,6 +36,6 @@ export async function reportSocialContent(input: ReportSocialContentInput): Prom
     if (!res.success) return { ok: false, error: "Bildirim gönderilemedi." };
     return { ok: true, data: { id: res.reportId ?? "reported" } };
   } catch (err) {
-    return { ok: false, error: toSafeError(err, "Bildirim gönderilemedi.", "reportSocialContent") };
+    return toActionResultError(err, "Bildirim gönderilemedi.", "reportSocialContent");
   }
 }

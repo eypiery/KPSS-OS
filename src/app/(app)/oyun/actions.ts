@@ -9,6 +9,7 @@ import type {
 import { gameServiceClient } from "@/lib/api-edge/game-client";
 import { getAuthenticatedUser, getAuthenticatedUserToken } from "@/lib/supabase/server";
 import type { ActionResult } from "@/actions/study-sessions";
+import { assertWriteRateLimit, toActionResultError } from "@/lib/rate-limit";
 
 /**
  * HIZLI TUR — Next sunucu sınırı (API Edge).
@@ -70,10 +71,12 @@ const answerSchema = z.object({
 const SERVICE_DOWN = "Oyun servisine şu an ulaşılamıyor. Birazdan tekrar dene.";
 
 /** Oturum açılmış kullanıcının erişim token'ı — yoksa istek hiç yapılmaz. */
-async function requireToken(): Promise<string | null> {
+async function requireUserAndToken(): Promise<{ userId: string; token: string } | null> {
   const user = await getAuthenticatedUser();
   if (!user) return null;
-  return await getAuthenticatedUserToken();
+  const token = await getAuthenticatedUserToken();
+  if (!token) return null;
+  return { userId: user.id, token };
 }
 
 /**
@@ -83,22 +86,28 @@ async function requireToken(): Promise<string | null> {
  */
 export async function startGameSession(input: unknown): Promise<ActionResult<StartGameSessionResponse>> {
   const parsed = scopeSchema.safeParse(input);
-  if (!parsed.success) return { ok: false, error: "Geçersiz oyun kapsamı." };
+  if (!parsed.success) return { ok: false, error: "Geçersiz oyun kapsamı.", code: "VALIDATION_ERROR" };
 
-  const token = await requireToken();
-  if (!token) return { ok: false, error: "Oturum bulunamadı." };
+  try {
+    const auth = await requireUserAndToken();
+    if (!auth) return { ok: false, error: "Oturum bulunamadı.", code: "AUTH_ERROR" };
 
-  const session = await gameServiceClient.startSession(token, {
-    mode: "hizli-tur",
-    scope: parsed.data,
-  });
+    await assertWriteRateLimit(auth.userId, "game_play");
 
-  if (!session) return { ok: false, error: SERVICE_DOWN };
-  if (session.items.length === 0) {
-    return { ok: false, error: "Bu kapsamda oynanabilir soru bulunamadı." };
+    const session = await gameServiceClient.startSession(auth.token, {
+      mode: "hizli-tur",
+      scope: parsed.data,
+    });
+
+    if (!session) return { ok: false, error: SERVICE_DOWN };
+    if (session.items.length === 0) {
+      return { ok: false, error: "Bu kapsamda oynanabilir soru bulunamadı." };
+    }
+
+    return { ok: true, data: session };
+  } catch (err) {
+    return toActionResultError(err, SERVICE_DOWN, "startGameSession");
   }
-
-  return { ok: true, data: session };
 }
 
 /**
@@ -108,42 +117,54 @@ export async function startGameSession(input: unknown): Promise<ActionResult<Sta
  */
 export async function submitGameAnswer(input: unknown): Promise<ActionResult<SubmitGameAnswerResponse>> {
   const parsed = answerSchema.safeParse(input);
-  if (!parsed.success) return { ok: false, error: "Geçersiz cevap isteği." };
+  if (!parsed.success) return { ok: false, error: "Geçersiz cevap isteği.", code: "VALIDATION_ERROR" };
 
-  const token = await requireToken();
-  if (!token) return { ok: false, error: "Oturum bulunamadı." };
+  try {
+    const auth = await requireUserAndToken();
+    if (!auth) return { ok: false, error: "Oturum bulunamadı.", code: "AUTH_ERROR" };
 
-  const { sessionId, itemId, selectedIndex, elapsedMs } = parsed.data;
+    await assertWriteRateLimit(auth.userId, "game_play");
 
-  const response = await gameServiceClient.submitAnswer(token, sessionId, {
-    itemId,
-    selectedIndex,
-    elapsedMs,
-    // Ağ tekrarında AYNI anahtar gider, böylece kayıt ikilenmez.
-    //
-    // Anahtar KAPSAMI oturumdur, bu yüzden `itemId` tek başına yeterlidir
-    // ve `sessionId` ÖNEKLENMEZ: Game DB'de gerçek güvence zaten
-    // `uq_game_answer_session_item UNIQUE (session_id, item_id)`
-    // kısıtıdır. Ayrıca `idempotency_key` kolonu VARCHAR(64)'tür —
-    // `${sessionId}:${itemId}` biçimi 36+1+len(itemId) ile bu sınırı
-    // aşıyor ve yazmayı 500 ile düşürüyordu (QA'da yakalandı).
-    idempotencyKey: itemId,
-  });
+    const { sessionId, itemId, selectedIndex, elapsedMs } = parsed.data;
 
-  if (!response) return { ok: false, error: SERVICE_DOWN };
-  return { ok: true, data: response };
+    const response = await gameServiceClient.submitAnswer(auth.token, sessionId, {
+      itemId,
+      selectedIndex,
+      elapsedMs,
+      // Ağ tekrarında AYNI anahtar gider, böylece kayıt ikilenmez.
+      //
+      // Anahtar KAPSAMI oturumdur, bu yüzden `itemId` tek başına yeterlidir
+      // ve `sessionId` ÖNEKLENMEZ: Game DB'de gerçek güvence zaten
+      // `uq_game_answer_session_item UNIQUE (session_id, item_id)`
+      // kısıtıdır. Ayrıca `idempotency_key` kolonu VARCHAR(64)'tür —
+      // `${sessionId}:${itemId}` biçimi 36+1+len(itemId) ile bu sınırı
+      // aşıyor ve yazmayı 500 ile düşürüyordu (QA'da yakalandı).
+      idempotencyKey: itemId,
+    });
+
+    if (!response) return { ok: false, error: SERVICE_DOWN };
+    return { ok: true, data: response };
+  } catch (err) {
+    return toActionResultError(err, SERVICE_DOWN, "submitGameAnswer");
+  }
 }
 
 /** Turu kapatır ve sunucunun DONDURDUĞU nihai sonucu döndürür. */
 export async function finishGameSession(input: unknown): Promise<ActionResult<FinishGameSessionResponse>> {
   const parsed = sessionIdSchema.safeParse(input);
-  if (!parsed.success) return { ok: false, error: "Geçersiz oturum kimliği." };
+  if (!parsed.success) return { ok: false, error: "Geçersiz oturum kimliği.", code: "VALIDATION_ERROR" };
 
-  const token = await requireToken();
-  if (!token) return { ok: false, error: "Oturum bulunamadı." };
+  try {
+    const auth = await requireUserAndToken();
+    if (!auth) return { ok: false, error: "Oturum bulunamadı.", code: "AUTH_ERROR" };
 
-  const finished = await gameServiceClient.finishSession(token, parsed.data);
-  if (!finished) return { ok: false, error: SERVICE_DOWN };
+    await assertWriteRateLimit(auth.userId, "game_play");
 
-  return { ok: true, data: finished };
+    const finished = await gameServiceClient.finishSession(auth.token, parsed.data);
+    if (!finished) return { ok: false, error: SERVICE_DOWN };
+
+    return { ok: true, data: finished };
+  } catch (err) {
+    return toActionResultError(err, SERVICE_DOWN, "finishGameSession");
+  }
 }

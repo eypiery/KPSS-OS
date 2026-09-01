@@ -3,7 +3,7 @@
 import { createSupabaseServerClient, getAuthenticatedUser } from "@/lib/supabase/server";
 import { deleteAccountCore } from "@/application/account";
 import type { ActionResult } from "./study-sessions";
-import { toSafeError } from "@/application/safe-error";
+import { assertWriteRateLimit, toActionResultError } from "@/lib/rate-limit";
 
 async function getAuthenticatedUserId(): Promise<string> {
   const user = await getAuthenticatedUser();
@@ -23,6 +23,7 @@ async function getAuthenticatedUserId(): Promise<string> {
 export async function deleteAccount(): Promise<ActionResult<null>> {
   try {
     const userId = await getAuthenticatedUserId();
+    await assertWriteRateLimit(userId, "account_mutation");
     await deleteAccountCore(userId);
 
     // Silme başarılı — yerel session/cookie'yi temizle. Bu adım başarısız
@@ -39,6 +40,6 @@ export async function deleteAccount(): Promise<ActionResult<null>> {
 
     return { ok: true, data: null };
   } catch (err) {
-    return { ok: false, error: toSafeError(err, "Hesap silinemedi.", "deleteAccount") };
+    return toActionResultError(err, "Hesap silinemedi.", "deleteAccount");
   }
 }

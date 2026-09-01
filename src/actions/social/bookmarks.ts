@@ -1,8 +1,9 @@
 "use server";
 
 import { z } from "zod";
-import { getAuthenticatedUserToken } from "@/lib/supabase/server";
+import { getAuthenticatedUser, getAuthenticatedUserToken } from "@/lib/supabase/server";
 import { toSafeError } from "@/application/safe-error";
+import { assertWriteRateLimit, toActionResultError } from "@/lib/rate-limit";
 import { socialServiceClient } from "@/lib/api-edge/social-client";
 import { dtoToSocialPost } from "./converter";
 import type {
@@ -22,31 +23,37 @@ export type PageOptionsInput = z.infer<typeof pageOptionsSchema>;
 
 export async function bookmarkPost(postId: string): Promise<ActionResult<null>> {
   const parsed = idSchema.safeParse(postId);
-  if (!parsed.success) return { ok: false, error: "Geçersiz gönderi." };
+  if (!parsed.success) return { ok: false, error: "Geçersiz gönderi.", code: "VALIDATION_ERROR" };
 
   try {
+    const user = await getAuthenticatedUser();
     const token = await getAuthenticatedUserToken();
-    if (!token) return { ok: false, error: "Oturum bulunamadı." };
+    if (!user || !token) return { ok: false, error: "Oturum bulunamadı.", code: "AUTH_ERROR" };
+
+    await assertWriteRateLimit(user.id, "social_interaction");
 
     await socialServiceClient.bookmarkPost(token, parsed.data);
     return { ok: true, data: null };
   } catch (err) {
-    return { ok: false, error: toSafeError(err, "Gönderi kaydedilemedi.", "bookmarkPost") };
+    return toActionResultError(err, "Gönderi kaydedilemedi.", "bookmarkPost");
   }
 }
 
 export async function unbookmarkPost(postId: string): Promise<ActionResult<null>> {
   const parsed = idSchema.safeParse(postId);
-  if (!parsed.success) return { ok: false, error: "Geçersiz gönderi." };
+  if (!parsed.success) return { ok: false, error: "Geçersiz gönderi.", code: "VALIDATION_ERROR" };
 
   try {
+    const user = await getAuthenticatedUser();
     const token = await getAuthenticatedUserToken();
-    if (!token) return { ok: false, error: "Oturum bulunamadı." };
+    if (!user || !token) return { ok: false, error: "Oturum bulunamadı.", code: "AUTH_ERROR" };
+
+    await assertWriteRateLimit(user.id, "social_interaction");
 
     await socialServiceClient.unbookmarkPost(token, parsed.data);
     return { ok: true, data: null };
   } catch (err) {
-    return { ok: false, error: toSafeError(err, "Kaydedilen gönderi kaldırılamadı.", "unbookmarkPost") };
+    return toActionResultError(err, "Kaydedilen gönderi kaldırılamadı.", "unbookmarkPost");
   }
 }
 

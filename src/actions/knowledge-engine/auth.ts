@@ -3,6 +3,7 @@ import type { Role } from "@/domain/knowledge-engine/shared/roles";
 import { profiles } from "@/db/schema";
 import { withRlsDb } from "@/db/rls-client";
 import { getAuthenticatedUser } from "@/lib/supabase/server";
+import { assertWriteRateLimit } from "@/lib/rate-limit";
 
 /**
  * Knowledge Engine Server Actions — kimlik doğrulama.
@@ -66,6 +67,12 @@ export async function resolveKeRoleForUser(authenticatedUserId: string): Promise
  */
 export async function requireKeRole(): Promise<AuthorizedActor> {
   const user = await requireAuthenticatedUser();
+  // PUBLIC-WRITE-RATE-LIMIT-A — TÜM KE mutation Server Action'ları bu
+  // primitive'den geçer (`blocks.ts`/`concepts.ts`/`governance.ts`/... —
+  // salt-okuma yolları `requireAuthenticatedUser()`de kalır, sınırlanmaz).
+  // Rol DB sorgusundan ÖNCE: rolsüz bir çağıranın KE uçlarını taraması da
+  // (kendi `ke_mutation` kotasından) sınırlanır, gereksiz sorgu yapılmaz.
+  await assertWriteRateLimit(user.id, "ke_mutation");
   const role = await resolveKeRoleForUser(user.id);
   if (!role) {
     throw new Error("Bu işlem için Knowledge Engine rolü gerekiyor.");
