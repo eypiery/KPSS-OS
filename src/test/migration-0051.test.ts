@@ -57,7 +57,7 @@ describe("Migration 0051: Drop legacy extracted tables", () => {
     const migrationsDir = path.resolve(process.cwd(), "src/db/migrations");
     const files = fs
       .readdirSync(migrationsDir)
-      .filter((f) => f.endsWith(".sql") && !f.startsWith("0051"))
+      .filter((f) => f.endsWith(".sql") && f < "0051")
       .sort();
 
     // Apply all historical migrations 0000..0050

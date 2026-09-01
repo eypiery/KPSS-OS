@@ -161,6 +161,7 @@ export const residualCoreTables: Record<string, ResidualCoreTable> = {
   knowledge_engine: { classification: "ACTIVE_RESIDUAL", notes: "Knowledge Engine graph and governance entities" },
   daily_metrics: { classification: "LEGACY_PHYSICAL_COMPATIBILITY", removable: true, notes: "Daily aggregated metric snapshots (physically dropped in migration 0051; zero active runtime reads/writes)" },
   workbook_cards: { classification: "FUTURE_EXTRACTION_CANDIDATE", notes: "Workbook flashcards (future extraction candidate)" },
+  write_rate_limits: { classification: "ACTIVE_RESIDUAL", notes: "Durable per-identity write rate-limit counters (public + authenticated)" },
 };
 
 /**

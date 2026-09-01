@@ -67,6 +67,7 @@ const SAFE_DOMAIN_MESSAGES: ReadonlySet<string> = new Set([
   "Hesap silinemedi. Lütfen tekrar deneyin.",
   "Bu fotoğrafa erişim yetkiniz yok.",
   "İçe aktarım yalnızca tamamen boş bir hesapta yapılabilir; mevcut veri korunmak üzere reddedildi.",
+  "Çok fazla istek gönderildi. Lütfen bir süre sonra tekrar deneyin.",
 ]);
 
 /**
