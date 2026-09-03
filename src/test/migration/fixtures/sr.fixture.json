@@ -1,0 +1,460 @@
+{
+  "meta": {
+    "formatVersion": "1.0.0",
+    "domain": "spaced_repetition",
+    "description": "Deterministic frozen test fixtures for Section 6.7 / 3.3 Spaced Repetition ladder transitions and mastery scoring.",
+    "createdAt": "2026-09-02T12:00:00.000Z",
+    "totalCases": 28
+  },
+  "transitions": [
+    {
+      "id": "SR_UNUTTUM_FROM_STEP_1",
+      "name": "Unuttum on step 1 resets to step 1 with +1 day",
+      "category": "normal",
+      "description": "Lapse on initial ladder step resets to step 1, schedules review for tomorrow, increments lapseCount.",
+      "input": {
+        "currentStep": 1,
+        "today": "2026-08-10",
+        "result": "unuttum"
+      },
+      "expected": {
+        "stepAfter": 1,
+        "nextReviewDate": "2026-08-11",
+        "statusAfter": "aktif",
+        "lapseCountDelta": 1
+      }
+    },
+    {
+      "id": "SR_UNUTTUM_FROM_STEP_3",
+      "name": "Unuttum on step 3 resets to step 1 with +1 day",
+      "category": "normal",
+      "description": "Lapse on step 3 resets ladder to step 1 with lapse increment.",
+      "input": {
+        "currentStep": 3,
+        "today": "2026-08-10",
+        "result": "unuttum"
+      },
+      "expected": {
+        "stepAfter": 1,
+        "nextReviewDate": "2026-08-11",
+        "statusAfter": "aktif",
+        "lapseCountDelta": 1
+      }
+    },
+    {
+      "id": "SR_UNUTTUM_FROM_STEP_7",
+      "name": "Unuttum on step 7 resets to step 1 with +1 day",
+      "category": "normal",
+      "description": "Lapse on step 7 resets ladder to step 1 with lapse increment.",
+      "input": {
+        "currentStep": 7,
+        "today": "2026-08-10",
+        "result": "unuttum"
+      },
+      "expected": {
+        "stepAfter": 1,
+        "nextReviewDate": "2026-08-11",
+        "statusAfter": "aktif",
+        "lapseCountDelta": 1
+      }
+    },
+    {
+      "id": "SR_UNUTTUM_FROM_STEP_14",
+      "name": "Unuttum on step 14 resets to step 1 with +1 day",
+      "category": "normal",
+      "description": "Lapse on step 14 resets ladder to step 1 with lapse increment.",
+      "input": {
+        "currentStep": 14,
+        "today": "2026-08-10",
+        "result": "unuttum"
+      },
+      "expected": {
+        "stepAfter": 1,
+        "nextReviewDate": "2026-08-11",
+        "statusAfter": "aktif",
+        "lapseCountDelta": 1
+      }
+    },
+    {
+      "id": "SR_UNUTTUM_FROM_STEP_30",
+      "name": "Unuttum on step 30 resets to step 1 with +1 day",
+      "category": "boundary",
+      "description": "Lapse on highest step resets back to base step 1 with lapse increment.",
+      "input": {
+        "currentStep": 30,
+        "today": "2026-08-10",
+        "result": "unuttum"
+      },
+      "expected": {
+        "stepAfter": 1,
+        "nextReviewDate": "2026-08-11",
+        "statusAfter": "aktif",
+        "lapseCountDelta": 1
+      }
+    },
+    {
+      "id": "SR_KISMEN_FROM_STEP_1",
+      "name": "Kısmen on step 1 stays at step 1 with +2 days",
+      "category": "normal",
+      "description": "Partial recall keeps step unchanged and schedules retry in 2 days without lapse penalty.",
+      "input": {
+        "currentStep": 1,
+        "today": "2026-08-10",
+        "result": "kismen"
+      },
+      "expected": {
+        "stepAfter": 1,
+        "nextReviewDate": "2026-08-12",
+        "statusAfter": "aktif",
+        "lapseCountDelta": 0
+      }
+    },
+    {
+      "id": "SR_KISMEN_FROM_STEP_3",
+      "name": "Kısmen on step 3 stays at step 3 with +2 days",
+      "category": "normal",
+      "description": "Partial recall keeps step unchanged and schedules retry in 2 days without lapse penalty.",
+      "input": {
+        "currentStep": 3,
+        "today": "2026-08-10",
+        "result": "kismen"
+      },
+      "expected": {
+        "stepAfter": 3,
+        "nextReviewDate": "2026-08-12",
+        "statusAfter": "aktif",
+        "lapseCountDelta": 0
+      }
+    },
+    {
+      "id": "SR_KISMEN_FROM_STEP_7",
+      "name": "Kısmen on step 7 stays at step 7 with +2 days",
+      "category": "normal",
+      "description": "Partial recall keeps step unchanged and schedules retry in 2 days without lapse penalty.",
+      "input": {
+        "currentStep": 7,
+        "today": "2026-08-10",
+        "result": "kismen"
+      },
+      "expected": {
+        "stepAfter": 7,
+        "nextReviewDate": "2026-08-12",
+        "statusAfter": "aktif",
+        "lapseCountDelta": 0
+      }
+    },
+    {
+      "id": "SR_KISMEN_FROM_STEP_14",
+      "name": "Kısmen on step 14 stays at step 14 with +2 days",
+      "category": "normal",
+      "description": "Partial recall keeps step unchanged and schedules retry in 2 days without lapse penalty.",
+      "input": {
+        "currentStep": 14,
+        "today": "2026-08-10",
+        "result": "kismen"
+      },
+      "expected": {
+        "stepAfter": 14,
+        "nextReviewDate": "2026-08-12",
+        "statusAfter": "aktif",
+        "lapseCountDelta": 0
+      }
+    },
+    {
+      "id": "SR_KISMEN_FROM_STEP_30",
+      "name": "Kısmen on step 30 stays at step 30 with +2 days",
+      "category": "boundary",
+      "description": "Partial recall keeps step 30 unchanged and schedules retry in 2 days without lapse penalty.",
+      "input": {
+        "currentStep": 30,
+        "today": "2026-08-10",
+        "result": "kismen"
+      },
+      "expected": {
+        "stepAfter": 30,
+        "nextReviewDate": "2026-08-12",
+        "statusAfter": "aktif",
+        "lapseCountDelta": 0
+      }
+    },
+    {
+      "id": "SR_HATIRLADIM_1_TO_3",
+      "name": "Hatırladım on step 1 advances to step 3 (+3 days)",
+      "category": "normal",
+      "description": "Successful recall on step 1 advances ladder to step 3.",
+      "input": {
+        "currentStep": 1,
+        "today": "2026-08-10",
+        "result": "hatirladim"
+      },
+      "expected": {
+        "stepAfter": 3,
+        "nextReviewDate": "2026-08-13",
+        "statusAfter": "aktif",
+        "lapseCountDelta": 0
+      }
+    },
+    {
+      "id": "SR_HATIRLADIM_3_TO_7",
+      "name": "Hatırladım on step 3 advances to step 7 (+7 days)",
+      "category": "normal",
+      "description": "Successful recall on step 3 advances ladder to step 7.",
+      "input": {
+        "currentStep": 3,
+        "today": "2026-08-10",
+        "result": "hatirladim"
+      },
+      "expected": {
+        "stepAfter": 7,
+        "nextReviewDate": "2026-08-17",
+        "statusAfter": "aktif",
+        "lapseCountDelta": 0
+      }
+    },
+    {
+      "id": "SR_HATIRLADIM_7_TO_14",
+      "name": "Hatırladım on step 7 advances to step 14 (+14 days)",
+      "category": "normal",
+      "description": "Successful recall on step 7 advances ladder to step 14.",
+      "input": {
+        "currentStep": 7,
+        "today": "2026-08-10",
+        "result": "hatirladim"
+      },
+      "expected": {
+        "stepAfter": 14,
+        "nextReviewDate": "2026-08-24",
+        "statusAfter": "aktif",
+        "lapseCountDelta": 0
+      }
+    },
+    {
+      "id": "SR_HATIRLADIM_14_TO_30",
+      "name": "Hatırladım on step 14 advances to step 30 (+30 days)",
+      "category": "normal",
+      "description": "Successful recall on step 14 advances ladder to step 30.",
+      "input": {
+        "currentStep": 14,
+        "today": "2026-08-10",
+        "result": "hatirladim"
+      },
+      "expected": {
+        "stepAfter": 30,
+        "nextReviewDate": "2026-09-09",
+        "statusAfter": "aktif",
+        "lapseCountDelta": 0
+      }
+    },
+    {
+      "id": "SR_HATIRLADIM_30_TO_KALICI",
+      "name": "Hatırladım on step 30 graduates to kalici status",
+      "category": "boundary",
+      "description": "Successful review on top rung graduates item to status='kalici'; nextReviewDate is frozen to today.",
+      "input": {
+        "currentStep": 30,
+        "today": "2026-08-10",
+        "result": "hatirladim"
+      },
+      "expected": {
+        "stepAfter": 30,
+        "nextReviewDate": "2026-08-10",
+        "statusAfter": "kalici",
+        "lapseCountDelta": 0
+      },
+      "legacyQuirkNote": "When transitioning to 'kalici', nextReviewDate is set to 'today' rather than today + 30. This satisfies NOT NULL constraints while queries filter status='aktif'."
+    },
+    {
+      "id": "SR_DATE_MONTH_ROLLOVER_31_DAYS",
+      "name": "Date calculation crosses 31-day month boundary",
+      "category": "edge",
+      "description": "Verifies correct UTC calendar rollover from Jan 31 to Feb 01.",
+      "input": {
+        "currentStep": 1,
+        "today": "2026-01-31",
+        "result": "unuttum"
+      },
+      "expected": {
+        "stepAfter": 1,
+        "nextReviewDate": "2026-02-01",
+        "statusAfter": "aktif",
+        "lapseCountDelta": 1
+      }
+    },
+    {
+      "id": "SR_DATE_FEB_NON_LEAP",
+      "name": "Date calculation crosses non-leap February boundary",
+      "category": "edge",
+      "description": "Verifies that February 28 + 1 in non-leap year 2026 rolls to March 01.",
+      "input": {
+        "currentStep": 1,
+        "today": "2026-02-28",
+        "result": "unuttum"
+      },
+      "expected": {
+        "stepAfter": 1,
+        "nextReviewDate": "2026-03-01",
+        "statusAfter": "aktif",
+        "lapseCountDelta": 1
+      }
+    },
+    {
+      "id": "SR_DATE_FEB_LEAP",
+      "name": "Date calculation respects leap year February 29",
+      "category": "edge",
+      "description": "Verifies that February 28 + 1 in leap year 2024 rolls to February 29.",
+      "input": {
+        "currentStep": 1,
+        "today": "2024-02-28",
+        "result": "unuttum"
+      },
+      "expected": {
+        "stepAfter": 1,
+        "nextReviewDate": "2024-02-29",
+        "statusAfter": "aktif",
+        "lapseCountDelta": 1
+      }
+    },
+    {
+      "id": "SR_DATE_YEAR_ROLLOVER",
+      "name": "Step 14 advance (+30 days) crosses year boundary",
+      "category": "edge",
+      "description": "Verifies 30-day advance from Dec 15 rolls cleanly into the subsequent year (Jan 14).",
+      "input": {
+        "currentStep": 14,
+        "today": "2026-12-15",
+        "result": "hatirladim"
+      },
+      "expected": {
+        "stepAfter": 30,
+        "nextReviewDate": "2027-01-14",
+        "statusAfter": "aktif",
+        "lapseCountDelta": 0
+      }
+    },
+    {
+      "id": "SR_DATE_NEW_YEAR_EVE",
+      "name": "Unuttum on New Year's Eve rolls to New Year's Day",
+      "category": "edge",
+      "description": "Verifies Dec 31 + 1 day rolls to Jan 01.",
+      "input": {
+        "currentStep": 1,
+        "today": "2026-12-31",
+        "result": "unuttum"
+      },
+      "expected": {
+        "stepAfter": 1,
+        "nextReviewDate": "2027-01-01",
+        "statusAfter": "aktif",
+        "lapseCountDelta": 1
+      }
+    }
+  ],
+  "scoring": [
+    {
+      "id": "SR_SCORE_STEP_1",
+      "name": "Step 1 active item contributes 20 points to mastery",
+      "category": "normal",
+      "description": "Active item at step 1 maps to (0 + 1) * 20 = 20 points.",
+      "input": {
+        "step": 1,
+        "status": "aktif"
+      },
+      "expected": {
+        "levelScore": 20
+      }
+    },
+    {
+      "id": "SR_SCORE_STEP_3",
+      "name": "Step 3 active item contributes 40 points to mastery",
+      "category": "normal",
+      "description": "Active item at step 3 maps to (1 + 1) * 20 = 40 points.",
+      "input": {
+        "step": 3,
+        "status": "aktif"
+      },
+      "expected": {
+        "levelScore": 40
+      }
+    },
+    {
+      "id": "SR_SCORE_STEP_7",
+      "name": "Step 7 active item contributes 60 points to mastery",
+      "category": "normal",
+      "description": "Active item at step 7 maps to (2 + 1) * 20 = 60 points.",
+      "input": {
+        "step": 7,
+        "status": "aktif"
+      },
+      "expected": {
+        "levelScore": 60
+      }
+    },
+    {
+      "id": "SR_SCORE_STEP_14",
+      "name": "Step 14 active item contributes 80 points to mastery",
+      "category": "normal",
+      "description": "Active item at step 14 maps to (3 + 1) * 20 = 80 points.",
+      "input": {
+        "step": 14,
+        "status": "aktif"
+      },
+      "expected": {
+        "levelScore": 80
+      }
+    },
+    {
+      "id": "SR_SCORE_STEP_30",
+      "name": "Step 30 active item contributes 100 points to mastery",
+      "category": "boundary",
+      "description": "Active item at step 30 maps to (4 + 1) * 20 = 100 points.",
+      "input": {
+        "step": 30,
+        "status": "aktif"
+      },
+      "expected": {
+        "levelScore": 100
+      }
+    },
+    {
+      "id": "SR_SCORE_KALICI_STEP_30",
+      "name": "Graduated item (kalici) gives maximum 100 points",
+      "category": "normal",
+      "description": "Permanent item gives full 100 points regardless of step.",
+      "input": {
+        "step": 30,
+        "status": "kalici"
+      },
+      "expected": {
+        "levelScore": 100
+      }
+    },
+    {
+      "id": "SR_SCORE_KALICI_LOWER_STEP",
+      "name": "Graduated item (kalici) with residual step gives 100 points",
+      "category": "edge",
+      "description": "If status is kalici, the function unconditionally returns 100 even if step column stores a lower value.",
+      "input": {
+        "step": 1,
+        "status": "kalici"
+      },
+      "expected": {
+        "levelScore": 100
+      },
+      "legacyQuirkNote": "srStepToLevelScore checks status === 'kalici' before checking step. Even if an inconsistent row had step=1 and status='kalici', score is 100."
+    },
+    {
+      "id": "SR_SCORE_DONDURULDU",
+      "name": "Frozen (donduruldu) item level score preserves step value",
+      "category": "edge",
+      "description": "Frozen item evaluates according to its current ladder step.",
+      "input": {
+        "step": 7,
+        "status": "donduruldu"
+      },
+      "expected": {
+        "levelScore": 60
+      },
+      "legacyQuirkNote": "srStepToLevelScore only special-cases 'kalici'. 'donduruldu' items evaluate via (index + 1) * 20 rather than returning 0."
+    }
+  ]
+}

@@ -10,6 +10,8 @@ import {
   HealthCheckManager,
   createLogger,
   createAuthMiddleware,
+  createRedMetricsMiddleware,
+  type RedMetricsRegistry,
   SupabaseTokenVerifier,
   type StructuredLogger,
 } from "@kpss/service-core";
@@ -40,6 +42,7 @@ export interface GameAppOptions {
   sessionRepo?: GameSessionRepository;
   resultRepo?: GameResultRepository;
   gameService?: GameDomainService;
+  metricsRegistry?: RedMetricsRegistry;
 }
 
 export interface GameAppInstance {
@@ -66,6 +69,7 @@ export function createGameApp(options?: GameAppOptions | Partial<GameApiConfig>)
   let customSessionRepo: GameSessionRepository | undefined;
   let customResultRepo: GameResultRepository | undefined;
   let customGameService: GameDomainService | undefined;
+  let customMetricsRegistry: RedMetricsRegistry | undefined;
 
   if (options) {
     if (
@@ -76,7 +80,8 @@ export function createGameApp(options?: GameAppOptions | Partial<GameApiConfig>)
       "questionProvider" in options ||
       "sessionRepo" in options ||
       "resultRepo" in options ||
-      "gameService" in options
+      "gameService" in options ||
+      "metricsRegistry" in options
     ) {
       const opts = options as GameAppOptions;
       customConfig = opts.config;
@@ -87,6 +92,7 @@ export function createGameApp(options?: GameAppOptions | Partial<GameApiConfig>)
       customSessionRepo = opts.sessionRepo;
       customResultRepo = opts.resultRepo;
       customGameService = opts.gameService;
+      customMetricsRegistry = opts.metricsRegistry;
     } else {
       customConfig = options as Partial<GameApiConfig>;
     }
@@ -142,6 +148,14 @@ export function createGameApp(options?: GameAppOptions | Partial<GameApiConfig>)
   const gameService =
     customGameService ??
     new GameDomainService(sessionRepo, resultRepo, questionProvider);
+
+  // RED (Rate/Errors/Duration) instrumentation on the common HTTP request seam.
+  // Registered BEFORE auth so auth-rejected requests are still observed. The
+  // matched route template is the operation key — session/match/participant IDs
+  // in `/v1/sessions/:id/...` never enter a metric label.
+  server.use(
+    createRedMetricsMiddleware({ serviceName: config.serviceName, registry: customMetricsRegistry }),
+  );
 
   // Attach optional auth middleware: parses Authorization Bearer header if present
   server.use(createAuthMiddleware(verifier, { optional: true }));

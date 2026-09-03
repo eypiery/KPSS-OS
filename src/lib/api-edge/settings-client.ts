@@ -25,6 +25,8 @@ import {
   type UpdateSettingsRequest,
   type UserSettingsDto,
 } from "@kpss/contracts";
+import { correlationHeadersFor } from "@/lib/observability/request-lineage";
+import { currentRequestLineage } from "@/lib/observability/next-lineage";
 
 export class SettingsServiceUnavailableError extends Error {
   constructor(message: string) {
@@ -85,6 +87,8 @@ export class SettingsServiceClient {
       "Content-Type": "application/json",
       [HEADER_REQUEST_ID]: `next-settings-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
     };
+    // W0-C2 — correlation/causation/W3C trace headers for this BFF hop.
+    Object.assign(headers, correlationHeadersFor({ lineage: await currentRequestLineage() }));
     if (opts.system) {
       if (!this.serviceSecret) {
         throw new Error("SettingsServiceClient: system call requires SETTINGS_SERVICE_SECRET.");

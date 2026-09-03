@@ -10,6 +10,13 @@ on:
     - cron: "0 22 * * *"
   workflow_dispatch: {}
 
+# Minimal token scope: this workflow only reads the repo (checkout in sync-photos)
+# and uploads run-scoped artifacts (needs no extra scope). It never writes to the
+# repo, issues, packages, deployments, or the Actions API. DB access is via an
+# encrypted repo secret, not the GITHUB_TOKEN.
+permissions:
+  contents: read
+
 jobs:
   backup-and-ping:
     runs-on: ubuntu-latest

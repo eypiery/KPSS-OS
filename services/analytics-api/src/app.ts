@@ -15,6 +15,8 @@ import {
   HealthCheckManager,
   createLogger,
   createAuthMiddleware,
+  createRedMetricsMiddleware,
+  type RedMetricsRegistry,
   SupabaseTokenVerifier,
   type StructuredLogger,
 } from "@kpss/service-core";
@@ -33,6 +35,7 @@ export interface AnalyticsAppOptions {
   reader?: IAnalyticsReader;
   insightsRepository?: IInsightsRepository;
   dbClient?: postgres.Sql;
+  metricsRegistry?: RedMetricsRegistry;
 }
 
 export interface AnalyticsAppInstance {
@@ -57,6 +60,7 @@ export function createAnalyticsApp(
   let customReader: IAnalyticsReader | undefined;
   let customInsightsRepo: IInsightsRepository | undefined;
   let customDbClient: postgres.Sql | undefined;
+  let customMetricsRegistry: RedMetricsRegistry | undefined;
 
   if (options) {
     if (
@@ -65,7 +69,8 @@ export function createAnalyticsApp(
       "logger" in options ||
       "reader" in options ||
       "insightsRepository" in options ||
-      "dbClient" in options
+      "dbClient" in options ||
+      "metricsRegistry" in options
     ) {
       const opts = options as AnalyticsAppOptions;
       customConfig = opts.config;
@@ -74,6 +79,7 @@ export function createAnalyticsApp(
       customReader = opts.reader;
       customInsightsRepo = opts.insightsRepository;
       customDbClient = opts.dbClient;
+      customMetricsRegistry = opts.metricsRegistry;
     } else {
       customConfig = options as Partial<AnalyticsServiceConfig>;
     }
@@ -139,6 +145,7 @@ export function createAnalyticsApp(
     });
   }
 
+  server.use(createRedMetricsMiddleware({ serviceName: config.serviceName, registry: customMetricsRegistry }));
   server.use(createAuthMiddleware(verifier, { optional: true }));
 
   registerRoutes(server, config, reader, insightsRepository, dbClient);

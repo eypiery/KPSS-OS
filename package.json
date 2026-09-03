@@ -62,7 +62,13 @@
     "test:watch": "vitest",
     "test:integration": "vitest run -c vitest.integration.config.ts",
     "test:integration:check-env": "tsx scripts/check-test-env.ts",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:boundaries": "tsx scripts/check-core-runtime-boundaries.ts",
+    "test:migration": "vitest run src/lib/migration src/test/migration/journey-harness.test.ts src/test/migration/restore-harness.test.ts src/test/__tests__/security-gate.test.ts src/test/architecture-boundaries.test.ts",
+    "test:security-gate": "node scripts/run-security-gate.mjs",
+    "test:journeys": "vitest run src/test/migration/journey-harness.test.ts",
+    "red:baseline": "tsx scripts/capture-red-baseline.ts",
+    "wave0:validate": "npm run typecheck && npm run lint && npm run test:boundaries && npm test"
   },
   "dependencies": {
     "@base-ui/react": "^1.6.0",

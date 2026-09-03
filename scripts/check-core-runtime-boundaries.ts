@@ -1,5 +1,10 @@
 import fs from "node:fs";
 import path from "node:path";
+import ts from "typescript";
+import {
+  MIGRATION_STATES as canonicalMigrationStates,
+  type MigrationState,
+} from "../src/lib/migration/types";
 
 // ============================================================================
 // MACHINE-READABLE ARCHITECTURE INVENTORY & DEFINITIONS
@@ -12,6 +17,28 @@ export interface ClosedTable {
 
 export type DomainCutoverStatus = "SEALED" | "PARTIAL_RESIDUAL_GAP" | "ACTIVE_CORE_RESIDENT";
 
+export { canonicalMigrationStates };
+
+export type TargetRuntime = "spring" | "node" | "go";
+
+export interface MigrationGovernanceContext {
+  label: string;
+  targetRuntime: TargetRuntime;
+  migrationState: MigrationState;
+  currentAuthority: string;
+  currentExtractionStatus?: DomainCutoverStatus;
+  domainDefinitionKey?: string;
+  notes: string;
+}
+
+export interface MigrationGovernanceCandidate {
+  label?: unknown;
+  targetRuntime?: unknown;
+  migrationState?: unknown;
+  currentAuthority?: unknown;
+  notes?: unknown;
+}
+
 export interface DomainDefinition {
   label: string;
   status: DomainCutoverStatus;
@@ -22,6 +49,180 @@ export interface DomainDefinition {
   serviceSecretEnvVars?: string[];
   servicePort?: string;
   knownActiveCoreFiles?: string[];
+}
+
+/**
+ * Canonical M8 Current -> Target migration governance.
+ *
+ * This is intentionally separate from DomainCutoverStatus: the older status
+ * tracks current Node->Node extraction/boundary-seal evidence, while
+ * migrationState tracks target-architecture authority transfer.
+ */
+export const migrationGovernance: Record<string, MigrationGovernanceContext> = {
+  "account-lifecycle": {
+    label: "Account Lifecycle",
+    targetRuntime: "spring",
+    migrationState: "LEGACY_AUTHORITY",
+    currentAuthority: "Core profiles table / Supabase Auth-adjacent application state",
+    notes: "Spring pilot has not begun; profiles.ke_role later becomes a Knowledge Engine grant.",
+  },
+  preparation: {
+    label: "Preparation",
+    targetRuntime: "spring",
+    migrationState: "LEGACY_AUTHORITY",
+    currentAuthority: "Core and Node services with single-user KPSS assumptions",
+    notes: "No preparation_id or multi-exam Preparation aggregate exists yet.",
+  },
+  "exam-catalog": {
+    label: "Exam Catalog",
+    targetRuntime: "spring",
+    migrationState: "LEGACY_AUTHORITY",
+    currentAuthority: "Core curriculum rows and exams-api scoring/result logic",
+    notes: "Target ExamVersion/scoring authority has not been bootstrapped.",
+  },
+  "curriculum-registry": {
+    label: "Curriculum Registry",
+    targetRuntime: "spring",
+    migrationState: "LEGACY_AUTHORITY",
+    currentAuthority: "Core subjects/topics plus @kpss/curriculum projection",
+    notes: "Target version-scoped curriculum registry has not been bootstrapped.",
+  },
+  "knowledge-engine": {
+    label: "Knowledge Engine",
+    targetRuntime: "spring",
+    migrationState: "LEGACY_AUTHORITY",
+    currentAuthority: "Core knowledge_engine schema",
+    notes: "Authoring authority remains in Core until the Spring target migration begins.",
+  },
+  "question-bank": {
+    label: "Question Bank",
+    targetRuntime: "spring",
+    migrationState: "LEGACY_AUTHORITY",
+    currentAuthority: "Core/content-era question material and future authoring split",
+    notes: "The dedicated target Question Bank authoring context is not bootstrapped.",
+  },
+  learning: {
+    label: "Learning",
+    targetRuntime: "spring",
+    migrationState: "LEGACY_AUTHORITY",
+    currentAuthority: "progress-api",
+    currentExtractionStatus: "SEALED",
+    domainDefinitionKey: "progress",
+    notes: "Current Node Progress extraction is sealed, but target Spring Learning authority has not moved.",
+  },
+  planner: {
+    label: "Planner",
+    targetRuntime: "spring",
+    migrationState: "LEGACY_AUTHORITY",
+    currentAuthority: "planner-api",
+    currentExtractionStatus: "SEALED",
+    domainDefinitionKey: "planner",
+    notes: "Current Node Planner extraction is sealed; Spring Planner target migration has not begun.",
+  },
+  assessment: {
+    label: "Assessment",
+    targetRuntime: "spring",
+    migrationState: "LEGACY_AUTHORITY",
+    currentAuthority: "exams-api practice-exam results",
+    currentExtractionStatus: "SEALED",
+    domainDefinitionKey: "exams",
+    notes: "Current Exams service stores deneme results; target Assessment attempt engine is not authoritative.",
+  },
+  "content-delivery": {
+    label: "Content Delivery",
+    targetRuntime: "node",
+    migrationState: "LEGACY_AUTHORITY",
+    currentAuthority: "content-api with live Core Knowledge Engine dependency",
+    notes: "Node target runtime matches, but immutable delivery-ready authority hardening has not begun.",
+  },
+  "ai-platform": {
+    label: "AI Platform",
+    targetRuntime: "node",
+    migrationState: "LEGACY_AUTHORITY",
+    currentAuthority: "ai-api persistence plus partial Core orchestration",
+    currentExtractionStatus: "SEALED",
+    domainDefinitionKey: "ai",
+    notes: "AI persistence is sealed; target AI boundary hardening/projection routing is still migration work.",
+  },
+  social: {
+    label: "Social",
+    targetRuntime: "node",
+    migrationState: "LEGACY_AUTHORITY",
+    currentAuthority: "social-api",
+    currentExtractionStatus: "SEALED",
+    domainDefinitionKey: "social",
+    notes: "Current Node extraction is sealed, but M8 target migration state remains explicit.",
+  },
+  notifications: {
+    label: "Notifications",
+    targetRuntime: "node",
+    migrationState: "LEGACY_AUTHORITY",
+    currentAuthority: "not yet materially implemented",
+    notes: "Target Node Notifications context has not been built; no target progress is asserted.",
+  },
+  "game-core": {
+    label: "Game Core",
+    targetRuntime: "node",
+    migrationState: "LEGACY_AUTHORITY",
+    currentAuthority: "game-api",
+    notes: "Game Core remains Node; FinalizeGameSession hardening is future Wave 11 work.",
+  },
+  preferences: {
+    label: "Preferences",
+    targetRuntime: "node",
+    migrationState: "LEGACY_AUTHORITY",
+    currentAuthority: "settings-api",
+    currentExtractionStatus: "SEALED",
+    domainDefinitionKey: "settings",
+    notes: "Settings extraction is sealed; target Preferences hardening is still explicitly tracked.",
+  },
+  "external-integrations": {
+    label: "External Integrations",
+    targetRuntime: "node",
+    migrationState: "LEGACY_AUTHORITY",
+    currentAuthority: "not yet materially implemented",
+    notes: "Future Node context; no target migration progress is asserted.",
+  },
+  "realtime-game": {
+    label: "Realtime Game",
+    targetRuntime: "go",
+    migrationState: "LEGACY_AUTHORITY",
+    currentAuthority: "no Go runtime; game-api request/response sessions only",
+    notes: "Go target is greenfield and last; it is not bootstrapped or authoritative.",
+  },
+};
+
+export function validateMigrationGovernance(
+  governance: Record<string, MigrationGovernanceCandidate> = migrationGovernance,
+): string[] {
+  const validStates = new Set<string>(canonicalMigrationStates);
+  const validTargetRuntimes = new Set<string>(["spring", "node", "go"]);
+  const violations: string[] = [];
+
+  for (const [contextKey, context] of Object.entries(governance)) {
+    if (!context || typeof context !== "object") {
+      violations.push(`${contextKey}: context definition must be an object`);
+      continue;
+    }
+
+    if (!context.migrationState) {
+      violations.push(`${contextKey}: migrationState is required`);
+    } else if (typeof context.migrationState !== "string" || !validStates.has(context.migrationState)) {
+      violations.push(`${contextKey}: migrationState '${context.migrationState}' is not canonical`);
+    }
+
+    if (!context.label) violations.push(`${contextKey}: label is required`);
+    if (!context.targetRuntime) {
+      violations.push(`${contextKey}: targetRuntime is required`);
+    } else if (typeof context.targetRuntime !== "string" || !validTargetRuntimes.has(context.targetRuntime)) {
+      violations.push(`${contextKey}: targetRuntime '${context.targetRuntime}' is not canonical`);
+    }
+
+    if (!context.currentAuthority) violations.push(`${contextKey}: currentAuthority is required`);
+    if (!context.notes) violations.push(`${contextKey}: notes are required`);
+  }
+
+  return violations;
 }
 
 export type CoreTableClassification = "ACTIVE_RESIDUAL" | "LEGACY" | "FUTURE_EXTRACTION_CANDIDATE" | "LEGACY_PHYSICAL_COMPATIBILITY";
@@ -36,6 +237,38 @@ export interface AllowedLegacyFile {
   path: string;
   domains: string[];
   reason: string;
+}
+
+export interface DbConnectionOwner {
+  ownerKey: string;
+  label: string;
+  envVars: string[];
+  allowedPathPrefixes: string[];
+}
+
+export interface DbConnectionAccessException {
+  path: string;
+  owners: string[];
+  reason: string;
+}
+
+export interface DynamicEnvAccessException {
+  path: string;
+  expression: string;
+  allowedPurpose: string;
+}
+
+export interface DbConnectionViolation {
+  file: string;
+  category:
+    | "CROSS_CONTEXT_DB_ENV"
+    | "UNKNOWN_DB_ENV"
+    | "CROSS_CONTEXT_DB_IMPORT"
+    | "DYNAMIC_ENV_ACCESS_UNGOVERNED";
+  owner: string;
+  identifier: string;
+  message: string;
+  detail: string;
 }
 
 /**
@@ -193,14 +426,115 @@ export const allowedLegacyFiles: AllowedLegacyFile[] = [
 export const allServiceDbUrls = [
   "DATABASE_URL",
   "TEST_DATABASE_URL",
+  "DATABASE_READ_URL",
   "GAME_DATABASE_URL",
+  "TEST_GAME_DATABASE_URL",
   "SOCIAL_DATABASE_URL",
+  "TEST_SOCIAL_DATABASE_URL",
   "PROGRESS_DATABASE_URL",
+  "TEST_PROGRESS_DATABASE_URL",
   "PLANNER_DATABASE_URL",
+  "TEST_PLANNER_DATABASE_URL",
   "SETTINGS_DATABASE_URL",
+  "TEST_SETTINGS_DATABASE_URL",
   "EXAMS_DATABASE_URL",
+  "TEST_EXAMS_DATABASE_URL",
   "ANALYTICS_DATABASE_URL",
+  "TEST_ANALYTICS_DATABASE_URL",
   "AI_DATABASE_URL",
+  "TEST_AI_DATABASE_URL",
+];
+
+export const dbConnectionOwnership: DbConnectionOwner[] = [
+  {
+    ownerKey: "core",
+    label: "Core / residual database",
+    envVars: ["DATABASE_URL", "TEST_DATABASE_URL", "DATABASE_READ_URL"],
+    allowedPathPrefixes: ["src/", "scripts/check-test-env.ts", "scripts/migrate-test-db.ts"],
+  },
+  {
+    ownerKey: "planner",
+    label: "Planner service database",
+    envVars: ["PLANNER_DATABASE_URL", "TEST_PLANNER_DATABASE_URL"],
+    allowedPathPrefixes: ["services/planner-api/"],
+  },
+  {
+    ownerKey: "settings",
+    label: "Settings service database",
+    envVars: ["SETTINGS_DATABASE_URL", "TEST_SETTINGS_DATABASE_URL"],
+    allowedPathPrefixes: ["services/settings-api/"],
+  },
+  {
+    ownerKey: "analytics",
+    label: "Analytics service database",
+    envVars: ["ANALYTICS_DATABASE_URL", "TEST_ANALYTICS_DATABASE_URL"],
+    allowedPathPrefixes: ["services/analytics-api/"],
+  },
+  {
+    ownerKey: "social",
+    label: "Social service database",
+    envVars: ["SOCIAL_DATABASE_URL", "TEST_SOCIAL_DATABASE_URL"],
+    allowedPathPrefixes: ["services/social-api/"],
+  },
+  {
+    ownerKey: "exams",
+    label: "Exams service database",
+    envVars: ["EXAMS_DATABASE_URL", "TEST_EXAMS_DATABASE_URL"],
+    allowedPathPrefixes: ["services/exams-api/"],
+  },
+  {
+    ownerKey: "progress",
+    label: "Progress service database",
+    envVars: ["PROGRESS_DATABASE_URL", "TEST_PROGRESS_DATABASE_URL"],
+    allowedPathPrefixes: ["services/progress-api/"],
+  },
+  {
+    ownerKey: "ai",
+    label: "AI service database",
+    envVars: ["AI_DATABASE_URL", "TEST_AI_DATABASE_URL"],
+    allowedPathPrefixes: ["services/ai-api/"],
+  },
+  {
+    ownerKey: "game",
+    label: "Game service database",
+    envVars: ["GAME_DATABASE_URL", "TEST_GAME_DATABASE_URL"],
+    allowedPathPrefixes: ["services/game-api/"],
+  },
+];
+
+export const dbConnectionAccessExceptions: DbConnectionAccessException[] = [
+  {
+    path: "scripts/backfill-curriculum-identity.ts",
+    owners: ["progress", "analytics"],
+    reason: "One-off curriculum identity migration tool reads Progress and Analytics DBs to backfill canonical curriculum keys.",
+  },
+];
+
+/**
+ * Narrow, explicit safe exceptions for legitimate non-DB dynamic process.env access.
+ * Broad allowlists are strictly forbidden.
+ */
+export const dynamicEnvAccessExceptions: DynamicEnvAccessException[] = [
+  {
+    path: "src/application/ai/models.ts",
+    expression: "entry.envVar",
+    allowedPurpose: "Lookup AI model role override env var (AI_MODEL_FAST, etc.) - non-DB",
+  },
+  {
+    path: "services/ai-api/src/domain/models.ts",
+    expression: "entry.envVar",
+    allowedPurpose: "Lookup AI model role override env var (AI_MODEL_FAST, etc.) - non-DB",
+  },
+  {
+    path: "src/lib/migration/config.ts",
+    expression: "ENV_MIGRATION_ROUTING",
+    allowedPurpose: "Migration routing state env var name constant (MIGRATION_ROUTING_STATES) - non-DB",
+  },
+  {
+    path: "src/lib/migration/config.ts",
+    expression: "ENV_MIGRATION_KILL_SWITCH",
+    allowedPurpose: "Migration kill switch env var name constant (MIGRATION_KILL_SWITCH) - non-DB",
+  },
 ];
 
 // ============================================================================
@@ -226,9 +560,259 @@ export function getAllTsFiles(dirPath: string, arrayOfFiles: string[] = []): str
   return arrayOfFiles;
 }
 
+function normalizeProjectPath(filePath: string): string {
+  return filePath.replace(/\\/g, "/").replace(/^\.\/+/, "");
+}
+
+function findDbOwnerByEnvVar(envVar: string): DbConnectionOwner | undefined {
+  return dbConnectionOwnership.find((owner) => owner.envVars.includes(envVar));
+}
+
+function isDbAccessAllowed(filePath: string, ownerKey: string): boolean {
+  const normalized = normalizeProjectPath(filePath);
+  const owner = dbConnectionOwnership.find((entry) => entry.ownerKey === ownerKey);
+  if (owner?.allowedPathPrefixes.some((prefix) => normalized.startsWith(prefix))) {
+    return true;
+  }
+
+  return dbConnectionAccessExceptions.some(
+    (entry) => entry.path === normalized && entry.owners.includes(ownerKey),
+  );
+}
+
+function resolveImportPath(importerPath: string, source: string): string {
+  if (source.startsWith("@/")) {
+    return normalizeProjectPath(source.replace(/^@\//, "src/"));
+  }
+  if (source.startsWith(".")) {
+    const baseDir = path.posix.dirname(normalizeProjectPath(importerPath));
+    return normalizeProjectPath(path.posix.normalize(path.posix.join(baseDir, source)));
+  }
+  return normalizeProjectPath(source);
+}
+
+function dbOwnerFromImport(importerPath: string, source: string): DbConnectionOwner | undefined {
+  const resolved = resolveImportPath(importerPath, source)
+    .replace(/\.(js|ts|tsx)$/, "")
+    .replace(/\/index$/, "");
+
+  if (resolved === "src/db" || resolved.startsWith("src/db/")) {
+    return dbConnectionOwnership.find((owner) => owner.ownerKey === "core");
+  }
+
+  const serviceDbMatch = resolved.match(/^services\/([^/]+)\/src\/db(?:\/|$)/);
+  if (!serviceDbMatch) return undefined;
+
+  const servicePath = `services/${serviceDbMatch[1]}/`;
+  return dbConnectionOwnership.find((owner) =>
+    owner.allowedPathPrefixes.some((prefix) => prefix === servicePath),
+  );
+}
+
+function isProcessEnvExpression(expr: ts.Expression): boolean {
+  return (
+    ts.isPropertyAccessExpression(expr) &&
+    ts.isIdentifier(expr.expression) &&
+    expr.expression.text === "process" &&
+    expr.name.text === "env"
+  );
+}
+
+function isAllowedDynamicEnv(normalizedFile: string, argText: string): boolean {
+  return dynamicEnvAccessExceptions.some(
+    (ex) => ex.path === normalizedFile && (ex.expression === argText || argText.includes(ex.expression)),
+  );
+}
+
+export function auditDbConnectionAccess(filePath: string, content: string): DbConnectionViolation[] {
+  const normalizedFile = normalizeProjectPath(filePath);
+  const violations: DbConnectionViolation[] = [];
+
+  function checkEnvVar(envVar: string) {
+    if (!envVar.endsWith("DATABASE_URL")) return;
+    const owner = findDbOwnerByEnvVar(envVar);
+    if (!owner) {
+      violations.push({
+        file: normalizedFile,
+        category: "UNKNOWN_DB_ENV",
+        owner: "unknown",
+        identifier: envVar,
+        message: `Unknown service-specific database URL '${envVar}' is not in dbConnectionOwnership`,
+        detail: "New DB connection identifiers must be assigned to exactly one owner before use.",
+      });
+      return;
+    }
+
+    if (!isDbAccessAllowed(normalizedFile, owner.ownerKey)) {
+      violations.push({
+        file: normalizedFile,
+        category: "CROSS_CONTEXT_DB_ENV",
+        owner: owner.ownerKey,
+        identifier: envVar,
+        message: `File uses ${owner.label} env var outside its owned paths`,
+        detail: `${envVar} may only be used by ${owner.ownerKey} paths or a narrow migration exception.`,
+      });
+    }
+  }
+
+  function checkImport(source: string) {
+    const owner = dbOwnerFromImport(normalizedFile, source);
+    if (!owner) return;
+
+    if (!isDbAccessAllowed(normalizedFile, owner.ownerKey)) {
+      violations.push({
+        file: normalizedFile,
+        category: "CROSS_CONTEXT_DB_IMPORT",
+        owner: owner.ownerKey,
+        identifier: source,
+        message: `File imports ${owner.label} DB module outside its owned paths`,
+        detail: "Contexts must call each other through contracts, events, or approved APIs, not DB modules.",
+      });
+    }
+  }
+
+  let sourceFile: ts.SourceFile;
+  try {
+    sourceFile = ts.createSourceFile(normalizedFile, content, ts.ScriptTarget.Latest, true);
+  } catch {
+    return violations;
+  }
+
+  function visit(node: ts.Node) {
+    // 1. Dot access: process.env.PROGRESS_DATABASE_URL
+    if (ts.isPropertyAccessExpression(node) && isProcessEnvExpression(node.expression)) {
+      checkEnvVar(node.name.text);
+    }
+
+    // 2. Bracket access: process.env["PROGRESS_DATABASE_URL"] or dynamic process.env[key]
+    else if (ts.isElementAccessExpression(node) && isProcessEnvExpression(node.expression)) {
+      if (ts.isStringLiteral(node.argumentExpression) || ts.isNoSubstitutionTemplateLiteral(node.argumentExpression)) {
+        checkEnvVar(node.argumentExpression.text);
+      } else {
+        const argText = node.argumentExpression.getText(sourceFile).trim();
+        if (!isAllowedDynamicEnv(normalizedFile, argText)) {
+          violations.push({
+            file: normalizedFile,
+            category: "DYNAMIC_ENV_ACCESS_UNGOVERNED",
+            owner: "unknown",
+            identifier: `process.env[${argText}]`,
+            message: `Ungoverned dynamic process.env access '${argText}' bypasses DB connection governance`,
+            detail: "Dynamic computed env access is forbidden in governed runtime roots. Use static env property or literal bracket access.",
+          });
+        }
+      }
+    }
+
+    // 3 & 4. Destructuring: const { PROGRESS_DATABASE_URL } = process.env or const { PROGRESS_DATABASE_URL: dbUrl } = process.env
+    else if (
+      ts.isVariableDeclaration(node) &&
+      node.initializer &&
+      isProcessEnvExpression(node.initializer) &&
+      ts.isObjectBindingPattern(node.name)
+    ) {
+      for (const element of node.name.elements) {
+        let propName = "";
+        if (element.propertyName) {
+          propName =
+            ts.isIdentifier(element.propertyName) || ts.isStringLiteral(element.propertyName)
+              ? element.propertyName.text
+              : element.propertyName.getText(sourceFile).replace(/["']/g, "");
+        } else if (ts.isIdentifier(element.name)) {
+          propName = element.name.text;
+        }
+        if (propName) {
+          checkEnvVar(propName);
+        }
+      }
+    }
+
+    // Assignment destructuring: ({ PROGRESS_DATABASE_URL } = process.env)
+    else if (
+      ts.isBinaryExpression(node) &&
+      node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+      isProcessEnvExpression(node.right) &&
+      ts.isObjectLiteralExpression(node.left)
+    ) {
+      for (const prop of node.left.properties) {
+        let propName = "";
+        if (ts.isShorthandPropertyAssignment(prop)) {
+          propName = prop.name.text;
+        } else if (ts.isPropertyAssignment(prop)) {
+          propName =
+            ts.isIdentifier(prop.name) || ts.isStringLiteral(prop.name)
+              ? prop.name.text
+              : prop.name.getText(sourceFile).replace(/["']/g, "");
+        }
+        if (propName) {
+          checkEnvVar(propName);
+        }
+      }
+    }
+
+    // 5, 6, 7. Imports
+    // Static ES import: import ... from "..."
+    else if (ts.isImportDeclaration(node) && node.moduleSpecifier) {
+      if (ts.isStringLiteral(node.moduleSpecifier) || ts.isNoSubstitutionTemplateLiteral(node.moduleSpecifier)) {
+        checkImport(node.moduleSpecifier.text);
+      }
+    }
+
+    // Export declaration: export ... from "..."
+    else if (ts.isExportDeclaration(node) && node.moduleSpecifier) {
+      if (ts.isStringLiteral(node.moduleSpecifier) || ts.isNoSubstitutionTemplateLiteral(node.moduleSpecifier)) {
+        checkImport(node.moduleSpecifier.text);
+      }
+    }
+
+    // Dynamic import() or CommonJS require()
+    else if (ts.isCallExpression(node) && node.arguments.length > 0) {
+      const firstArg = node.arguments[0];
+      const isString = ts.isStringLiteral(firstArg) || ts.isNoSubstitutionTemplateLiteral(firstArg);
+      if (isString) {
+        if (node.expression.kind === ts.SyntaxKind.ImportKeyword) {
+          checkImport(firstArg.text);
+        } else if (ts.isIdentifier(node.expression) && node.expression.text === "require") {
+          checkImport(firstArg.text);
+        }
+      }
+    }
+
+    ts.forEachChild(node, visit);
+  }
+
+  visit(sourceFile);
+  return violations;
+}
+
+function getDbAuditFiles(root: string): string[] {
+  const candidateRoots = [
+    path.join(root, "src/actions"),
+    path.join(root, "src/app"),
+    path.join(root, "src/application"),
+    path.join(root, "src/db"),
+    path.join(root, "src/lib"),
+    path.join(root, "src/repositories"),
+    path.join(root, "services"),
+    path.join(root, "scripts"),
+  ];
+
+  return candidateRoots
+    .flatMap((scanRoot) => getAllTsFiles(scanRoot))
+    .filter((filePath) => !/[/\\]__tests__[/\\]/.test(filePath) && !/\.test\.tsx?$/.test(filePath))
+    .filter((filePath) => normalizeProjectPath(path.relative(root, filePath)) !== "scripts/check-core-runtime-boundaries.ts");
+}
+
 export interface BoundaryViolation {
   file: string;
-  category: "SCHEMA_IMPORT" | "DRIZZLE_OP" | "RAW_SQL" | "ENV_FALLBACK" | "CROSS_SERVICE_IMPORT" | "CLIENT_SECRET_LEAK" | "FORBIDDEN_NEXT_PUBLIC";
+  category:
+    | "SCHEMA_IMPORT"
+    | "DRIZZLE_OP"
+    | "RAW_SQL"
+    | "ENV_FALLBACK"
+    | "CROSS_SERVICE_IMPORT"
+    | "CLIENT_SECRET_LEAK"
+    | "FORBIDDEN_NEXT_PUBLIC"
+    | DbConnectionViolation["category"];
   domain: string;
   message: string;
   detail: string;
@@ -240,6 +824,7 @@ export interface BoundaryCheckResult {
   totalFilesScanned: number;
   sealedDomains: string[];
   domainsWithGaps: string[];
+  migrationGovernanceViolations: string[];
   violations: BoundaryViolation[];
   knownGaps: BoundaryViolation[];
   unexpectedViolations: BoundaryViolation[];
@@ -518,8 +1103,28 @@ export function checkCoreRuntimeBoundaries(projectRoot?: string): BoundaryCheckR
     }
   }
 
+  // 5. DB connection ownership audit: no runtime may open another context's DB.
+  const dbAuditFiles = getDbAuditFiles(root);
+  totalFilesScanned += dbAuditFiles.length;
+
+  for (const filePath of dbAuditFiles) {
+    const relPath = path.relative(root, filePath).replace(/\\/g, "/");
+    const content = fs.readFileSync(filePath, "utf-8");
+    for (const violation of auditDbConnectionAccess(relPath, content)) {
+      violations.push({
+        file: violation.file,
+        category: violation.category,
+        domain: violation.owner,
+        message: violation.message,
+        detail: violation.detail,
+        isKnownGap: false,
+      });
+    }
+  }
+
   const knownGaps = violations.filter((v) => v.isKnownGap);
   const unexpectedViolations = violations.filter((v) => !v.isKnownGap);
+  const migrationGovernanceViolations = validateMigrationGovernance();
   const sealedDomains = Object.entries(domainDefinitions)
     .filter(([, d]) => d.status === "SEALED")
     .map(([k]) => k);
@@ -528,10 +1133,11 @@ export function checkCoreRuntimeBoundaries(projectRoot?: string): BoundaryCheckR
     .map(([k]) => k);
 
   return {
-    passed: unexpectedViolations.length === 0,
+    passed: unexpectedViolations.length === 0 && migrationGovernanceViolations.length === 0,
     totalFilesScanned,
     sealedDomains,
     domainsWithGaps,
+    migrationGovernanceViolations,
     violations,
     knownGaps,
     unexpectedViolations,
@@ -546,6 +1152,11 @@ if (require.main === module || (typeof process !== "undefined" && process.argv[1
   console.log("KPSS-OS CORE RUNTIME BOUNDARY CHECKER (AUDIT MODE)");
   console.log("==================================================");
   console.log(`Files scanned: ${result.totalFilesScanned}`);
+  console.log(`\n--- M8 MIGRATION STATES ---`);
+  for (const [contextKey, context] of Object.entries(migrationGovernance)) {
+    console.log(`  - ${contextKey}: ${context.migrationState} -> target ${context.targetRuntime}`);
+  }
+
   console.log(`\n--- SEALED DOMAINS (0 Active Core Access) ---`);
   for (const d of result.sealedDomains) {
     console.log(`  ✓ ${domainDefinitions[d].label}: SEALED`);
@@ -565,8 +1176,18 @@ if (require.main === module || (typeof process !== "undefined" && process.argv[1
     console.log(`  • ${table} [${info.classification}] ${info.removable ? "(removable)" : ""} — ${info.notes}`);
   }
 
-  if (result.unexpectedViolations.length > 0) {
-    console.error(`\n[FAIL] Found ${result.unexpectedViolations.length} UNEXPECTED boundary violation(s):`);
+  if (result.migrationGovernanceViolations.length > 0 || result.unexpectedViolations.length > 0) {
+    if (result.migrationGovernanceViolations.length > 0) {
+      console.error(`\n[FAIL] Found ${result.migrationGovernanceViolations.length} migration governance violation(s):`);
+      for (const violation of result.migrationGovernanceViolations) {
+        console.error(`  - ${violation}`);
+      }
+    }
+
+    if (result.unexpectedViolations.length > 0) {
+      console.error(`\n[FAIL] Found ${result.unexpectedViolations.length} UNEXPECTED boundary violation(s):`);
+    }
+
     for (const v of result.unexpectedViolations) {
       console.error(`\n[${v.category}] ${v.file} (${v.domain})`);
       console.error(`  ${v.message}`);

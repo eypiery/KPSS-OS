@@ -24,6 +24,8 @@ import type {
   WeeklyReportMetricsDto,
 } from "@kpss/contracts";
 import { HEADER_REQUEST_ID } from "@kpss/contracts";
+import { correlationHeadersFor } from "@/lib/observability/request-lineage";
+import { currentRequestLineage } from "@/lib/observability/next-lineage";
 
 export class AnalyticsServiceUnavailableError extends Error {
   constructor(message: string) {
@@ -76,6 +78,8 @@ export class AnalyticsServiceClient {
       "Content-Type": "application/json",
       [HEADER_REQUEST_ID]: `next-analytics-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
     };
+    // W0-C2 — correlation/causation/W3C trace headers for this BFF hop.
+    Object.assign(headers, correlationHeadersFor({ lineage: await currentRequestLineage() }));
     if (opts.system) {
       if (!this.serviceSecret) {
         throw new Error("AnalyticsServiceClient: system call requires ANALYTICS_SERVICE_SECRET.");

@@ -2,12 +2,23 @@ import { describe, it, expect } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
 import {
+  canonicalMigrationStates,
   domainDefinitions,
+  auditDbConnectionAccess,
+  checkCoreRuntimeBoundaries,
+  dbConnectionAccessExceptions,
+  dbConnectionOwnership,
+  migrationGovernance,
   residualCoreTables,
   allowedLegacyFiles,
   allServiceDbUrls,
   getAllTsFiles,
+  validateMigrationGovernance,
 } from "../../scripts/check-core-runtime-boundaries";
+import {
+  MIGRATION_CONTEXT_KEYS,
+  MIGRATION_STATES,
+} from "../lib/migration";
 
 // ============================================================================
 // ARCHITECTURE BOUNDARIES TEST SUITE
@@ -56,6 +67,275 @@ function clientComponentFiles(): string[] {
 }
 
 describe("Architecture Boundaries & Anti-Corruption Layer Guards", () => {
+  // ==========================================================================
+  // SECTION 0: M8 MIGRATION GOVERNANCE STATE MACHINE
+  // ==========================================================================
+
+  describe("M8 migration governance state machine", () => {
+    const expectedMigrationStates = [
+      "LEGACY_AUTHORITY",
+      "TARGET_BOOTSTRAPPING",
+      "BACKFILLING",
+      "SHADOWING",
+      "READY_FOR_CUTOVER",
+      "TARGET_AUTHORITY",
+      "STABILIZING",
+      "LEGACY_READ_ONLY",
+      "LEGACY_RETIRED",
+    ];
+
+    it("exposes exactly the canonical nine MigrationState values", () => {
+      expect(canonicalMigrationStates).toEqual(expectedMigrationStates);
+      expect(canonicalMigrationStates).toBe(MIGRATION_STATES);
+    });
+
+    it("rejects empty, undefined, or non-canonical MigrationState values", () => {
+      expect(validateMigrationGovernance()).toEqual([]);
+
+      const invalidGovernance = {
+        missing: {
+          label: "Missing State",
+          targetRuntime: "node",
+          currentAuthority: "legacy",
+          notes: "invalid test fixture",
+        },
+        empty: {
+          label: "Empty State",
+          targetRuntime: "node",
+          migrationState: "",
+          currentAuthority: "legacy",
+          notes: "invalid test fixture",
+        },
+        invented: {
+          label: "Invented State",
+          targetRuntime: "node",
+          migrationState: "HALF_MIGRATED",
+          currentAuthority: "legacy",
+          notes: "invalid test fixture",
+        },
+      };
+
+      expect(validateMigrationGovernance(invalidGovernance)).toEqual([
+        "missing: migrationState is required",
+        "empty: migrationState is required",
+        "invented: migrationState 'HALF_MIGRATED' is not canonical",
+      ]);
+    });
+
+    it("represents every canonical bounded context with an explicit canonical MigrationState", () => {
+      const expectedContextKeys = [
+        "account-lifecycle",
+        "preparation",
+        "exam-catalog",
+        "curriculum-registry",
+        "knowledge-engine",
+        "question-bank",
+        "learning",
+        "planner",
+        "assessment",
+        "content-delivery",
+        "ai-platform",
+        "social",
+        "notifications",
+        "game-core",
+        "preferences",
+        "external-integrations",
+        "realtime-game",
+      ];
+
+      expect(Object.keys(migrationGovernance).sort()).toEqual([...expectedContextKeys].sort());
+
+      for (const contextKey of expectedContextKeys) {
+        const context = migrationGovernance[contextKey];
+        expect(context, `${contextKey} must be represented in migrationGovernance`).toBeDefined();
+        expect(context.migrationState, `${contextKey} must have a non-empty migrationState`).toBeTruthy();
+        expect(
+          canonicalMigrationStates.includes(context.migrationState),
+          `${contextKey} uses non-canonical migration state ${context.migrationState}`,
+        ).toBe(true);
+      }
+    });
+
+    it("keeps migration governance machine-readable and linked to real extraction domains where referenced", () => {
+      expect(() => JSON.stringify(migrationGovernance)).not.toThrow();
+
+      for (const [contextKey, context] of Object.entries(migrationGovernance)) {
+        expect(typeof context.label, `${contextKey} label must be machine-readable text`).toBe("string");
+        expect(["spring", "node", "go"]).toContain(context.targetRuntime);
+        expect(typeof context.currentAuthority, `${contextKey} currentAuthority must be machine-readable text`).toBe("string");
+        expect(typeof context.notes, `${contextKey} notes must be machine-readable text`).toBe("string");
+
+        if (context.domainDefinitionKey) {
+          expect(
+            domainDefinitions[context.domainDefinitionKey],
+            `${contextKey} references missing domainDefinitions.${context.domainDefinitionKey}`,
+          ).toBeDefined();
+          expect(context.currentExtractionStatus).toBe(domainDefinitions[context.domainDefinitionKey].status);
+        }
+      }
+    });
+
+    it("keeps current Node extraction status distinct from target M8 authority state", () => {
+      expect(domainDefinitions.planner.status).toBe("SEALED");
+      expect(migrationGovernance.planner.migrationState).toBe("LEGACY_AUTHORITY");
+      expect(domainDefinitions.progress.status).toBe("SEALED");
+      expect(migrationGovernance.learning.migrationState).toBe("LEGACY_AUTHORITY");
+      expect(domainDefinitions.exams.status).toBe("SEALED");
+      expect(migrationGovernance.assessment.migrationState).toBe("LEGACY_AUTHORITY");
+      expect(canonicalMigrationStates).not.toContain("SEALED");
+      expect(canonicalMigrationStates).not.toContain("PARTIAL_RESIDUAL_GAP");
+      expect(canonicalMigrationStates).not.toContain("ACTIVE_CORE_RESIDENT");
+    });
+
+    it("does not fabricate target migration progress before Spring/Go target migration begins", () => {
+      const targetAuthorityContexts = Object.entries(migrationGovernance)
+        .filter(([, context]) => context.migrationState === "TARGET_AUTHORITY")
+        .map(([contextKey]) => contextKey);
+
+      expect(targetAuthorityContexts).toEqual([]);
+      expect(migrationGovernance["realtime-game"].targetRuntime).toBe("go");
+      expect(migrationGovernance["realtime-game"].migrationState).toBe("LEGACY_AUTHORITY");
+    });
+
+    it("keeps the runtime routing registry as an explicit subset of the canonical governance catalogue", () => {
+      expect(MIGRATION_CONTEXT_KEYS.length).toBeLessThan(Object.keys(migrationGovernance).length);
+
+      for (const routingContextKey of MIGRATION_CONTEXT_KEYS) {
+        expect(
+          migrationGovernance[routingContextKey],
+          `${routingContextKey} routing context must be a governed migration context`,
+        ).toBeDefined();
+      }
+    });
+  });
+
+  // ==========================================================================
+  // SECTION 0b: DB CONNECTION OWNERSHIP AUDIT
+  // ==========================================================================
+
+  describe("DB connection ownership audit", () => {
+    it("assigns every known current DB identifier to exactly one runtime owner", () => {
+      const seen = new Map<string, string>();
+
+      for (const owner of dbConnectionOwnership) {
+        expect(owner.ownerKey).toBeTruthy();
+        expect(owner.allowedPathPrefixes.length, `${owner.ownerKey} must declare allowed paths`).toBeGreaterThan(0);
+
+        for (const envVar of owner.envVars) {
+          expect(seen.has(envVar), `${envVar} is owned by both ${seen.get(envVar)} and ${owner.ownerKey}`).toBe(false);
+          seen.set(envVar, owner.ownerKey);
+        }
+      }
+
+      expect([...seen.keys()].sort()).toEqual([
+        "AI_DATABASE_URL",
+        "ANALYTICS_DATABASE_URL",
+        "DATABASE_READ_URL",
+        "DATABASE_URL",
+        "EXAMS_DATABASE_URL",
+        "GAME_DATABASE_URL",
+        "PLANNER_DATABASE_URL",
+        "PROGRESS_DATABASE_URL",
+        "SETTINGS_DATABASE_URL",
+        "SOCIAL_DATABASE_URL",
+        "TEST_AI_DATABASE_URL",
+        "TEST_ANALYTICS_DATABASE_URL",
+        "TEST_DATABASE_URL",
+        "TEST_EXAMS_DATABASE_URL",
+        "TEST_GAME_DATABASE_URL",
+        "TEST_PLANNER_DATABASE_URL",
+        "TEST_PROGRESS_DATABASE_URL",
+        "TEST_SETTINGS_DATABASE_URL",
+        "TEST_SOCIAL_DATABASE_URL",
+      ]);
+    });
+
+    it("allows a service to use its own DB identifier", () => {
+      const violations = auditDbConnectionAccess(
+        "services/planner-api/src/config.ts",
+        "const databaseUrl = process.env.PLANNER_DATABASE_URL ?? process.env.TEST_PLANNER_DATABASE_URL;",
+      );
+
+      expect(violations).toEqual([]);
+    });
+
+    it("rejects synthetic cross-context DB access from service runtime code", () => {
+      const violations = auditDbConnectionAccess(
+        "services/planner-api/src/config.ts",
+        "const databaseUrl = process.env.PROGRESS_DATABASE_URL;",
+      );
+
+      expect(violations).toEqual([
+        expect.objectContaining({
+          category: "CROSS_CONTEXT_DB_ENV",
+          owner: "progress",
+          file: "services/planner-api/src/config.ts",
+        }),
+      ]);
+    });
+
+    it("does not treat contracts or API clients as direct DB access", () => {
+      const violations = auditDbConnectionAccess(
+        "services/planner-api/src/routes/tasks.ts",
+        [
+          "import type { PlannerTaskDto } from '@kpss/contracts';",
+          "import { progressServiceClient } from '@/lib/api-edge/progress-client';",
+          "export const ok = progressServiceClient;",
+        ].join("\n"),
+      );
+
+      expect(violations).toEqual([]);
+    });
+
+    it("requires migration tooling multi-DB access to be narrowly allowlisted", () => {
+      const allowed = auditDbConnectionAccess(
+        "scripts/backfill-curriculum-identity.ts",
+        "const progressUrl = process.env.PROGRESS_DATABASE_URL; const analyticsUrl = process.env.ANALYTICS_DATABASE_URL;",
+      );
+      const unlisted = auditDbConnectionAccess(
+        "scripts/unlisted-cross-db-tool.ts",
+        "const progressUrl = process.env.PROGRESS_DATABASE_URL; const analyticsUrl = process.env.ANALYTICS_DATABASE_URL;",
+      );
+
+      expect(dbConnectionAccessExceptions).toEqual([
+        expect.objectContaining({
+          path: "scripts/backfill-curriculum-identity.ts",
+          reason: expect.stringContaining("curriculum identity"),
+        }),
+      ]);
+      expect(allowed).toEqual([]);
+      expect(unlisted.length).toBeGreaterThan(0);
+    });
+
+    it("rejects unknown new service-specific DB identifiers instead of silently bypassing audit", () => {
+      const violations = auditDbConnectionAccess(
+        "services/planner-api/src/config.ts",
+        "const databaseUrl = process.env.NOTIFICATIONS_DATABASE_URL;",
+      );
+
+      expect(violations).toEqual([
+        expect.objectContaining({
+          category: "UNKNOWN_DB_ENV",
+          identifier: "NOTIFICATIONS_DATABASE_URL",
+        }),
+      ]);
+    });
+
+    it("rejects direct DB module imports across context boundaries", () => {
+      const violations = auditDbConnectionAccess(
+        "services/planner-api/src/app.ts",
+        "import { createProgressDbClient } from '../../progress-api/src/db/client.js';",
+      );
+
+      expect(violations).toEqual([
+        expect.objectContaining({
+          category: "CROSS_CONTEXT_DB_IMPORT",
+          owner: "progress",
+          file: "services/planner-api/src/app.ts",
+        }),
+      ]);
+    });
+  });
 
   // ==========================================================================
   // SECTION 1: FULLY SEALED DOMAINS (Planner, Settings, Insights, Social)
@@ -766,5 +1046,148 @@ describe("Architecture Boundaries & Anti-Corruption Layer Guards", () => {
       }
     });
   });
-});
 
+  // ==========================================================================
+  // SECTION 7: X1b DB OWNERSHIP SCANNER HARDENING (AST GOVERNANCE)
+  // ==========================================================================
+
+  describe("SECTION 7: X1b DB ownership scanner hardening (AST governance)", () => {
+    it("A. own dot-form DB env passes", () => {
+      const violations = auditDbConnectionAccess(
+        "services/progress-api/src/db/client.ts",
+        "export const dbUrl = process.env.PROGRESS_DATABASE_URL;",
+      );
+      expect(violations).toHaveLength(0);
+    });
+
+    it("B. foreign dot-form fails", () => {
+      const violations = auditDbConnectionAccess(
+        "src/actions/planner.ts",
+        "export const foreignUrl = process.env.PROGRESS_DATABASE_URL;",
+      );
+      expect(violations).toHaveLength(1);
+      expect(violations[0].category).toBe("CROSS_CONTEXT_DB_ENV");
+      expect(violations[0].owner).toBe("progress");
+      expect(violations[0].identifier).toBe("PROGRESS_DATABASE_URL");
+    });
+
+    it("C. foreign bracket literal fails (both double and single quote)", () => {
+      const doubleQuoteViolations = auditDbConnectionAccess(
+        "src/actions/planner.ts",
+        'export const foreignUrl = process.env["PROGRESS_DATABASE_URL"];',
+      );
+      expect(doubleQuoteViolations).toHaveLength(1);
+      expect(doubleQuoteViolations[0].category).toBe("CROSS_CONTEXT_DB_ENV");
+      expect(doubleQuoteViolations[0].identifier).toBe("PROGRESS_DATABASE_URL");
+
+      const singleQuoteViolations = auditDbConnectionAccess(
+        "src/actions/planner.ts",
+        "export const foreignUrl = process.env['PROGRESS_DATABASE_URL'];",
+      );
+      expect(singleQuoteViolations).toHaveLength(1);
+      expect(singleQuoteViolations[0].category).toBe("CROSS_CONTEXT_DB_ENV");
+      expect(singleQuoteViolations[0].identifier).toBe("PROGRESS_DATABASE_URL");
+    });
+
+    it("D. foreign destructured env fails", () => {
+      const violations = auditDbConnectionAccess(
+        "src/actions/planner.ts",
+        "const { PROGRESS_DATABASE_URL } = process.env;\nexport const x = PROGRESS_DATABASE_URL;",
+      );
+      expect(violations).toHaveLength(1);
+      expect(violations[0].category).toBe("CROSS_CONTEXT_DB_ENV");
+      expect(violations[0].owner).toBe("progress");
+      expect(violations[0].identifier).toBe("PROGRESS_DATABASE_URL");
+    });
+
+    it("E. aliased foreign destructuring fails", () => {
+      const violations = auditDbConnectionAccess(
+        "src/actions/planner.ts",
+        "const { PROGRESS_DATABASE_URL: customDbUrl } = process.env;\nexport const x = customDbUrl;",
+      );
+      expect(violations).toHaveLength(1);
+      expect(violations[0].category).toBe("CROSS_CONTEXT_DB_ENV");
+      expect(violations[0].owner).toBe("progress");
+      expect(violations[0].identifier).toBe("PROGRESS_DATABASE_URL");
+    });
+
+    it("F. foreign ES DB import fails", () => {
+      const violations = auditDbConnectionAccess(
+        "src/actions/planner.ts",
+        'import { db } from "../../services/progress-api/src/db/client.js";\nexport const x = db;',
+      );
+      expect(violations).toHaveLength(1);
+      expect(violations[0].category).toBe("CROSS_CONTEXT_DB_IMPORT");
+      expect(violations[0].owner).toBe("progress");
+      expect(violations[0].identifier).toBe("../../services/progress-api/src/db/client.js");
+    });
+
+    it("G. foreign import() DB access fails", () => {
+      const violations = auditDbConnectionAccess(
+        "src/actions/planner.ts",
+        'export async function load() { return await import("../../services/progress-api/src/db/client.js"); }',
+      );
+      expect(violations).toHaveLength(1);
+      expect(violations[0].category).toBe("CROSS_CONTEXT_DB_IMPORT");
+      expect(violations[0].owner).toBe("progress");
+      expect(violations[0].identifier).toBe("../../services/progress-api/src/db/client.js");
+    });
+
+    it("H. foreign require() DB access fails", () => {
+      const violations = auditDbConnectionAccess(
+        "src/actions/planner.ts",
+        'export const foreignMod = require("../../services/progress-api/src/db/client.js");',
+      );
+      expect(violations).toHaveLength(1);
+      expect(violations[0].category).toBe("CROSS_CONTEXT_DB_IMPORT");
+      expect(violations[0].owner).toBe("progress");
+      expect(violations[0].identifier).toBe("../../services/progress-api/src/db/client.js");
+    });
+
+    it("I. ungoverned dynamic process.env[key] cannot silently bypass", () => {
+      const violations = auditDbConnectionAccess(
+        "src/actions/planner.ts",
+        "const dynKey = 'PROGRESS_' + 'DATABASE_URL';\nexport const sneakyUrl = process.env[dynKey];",
+      );
+      expect(violations).toHaveLength(1);
+      expect(violations[0].category).toBe("DYNAMIC_ENV_ACCESS_UNGOVERNED");
+      expect(violations[0].identifier).toContain("process.env[dynKey]");
+    });
+
+    it("J. contracts/API imports remain allowed", () => {
+      const violations = auditDbConnectionAccess(
+        "src/actions/planner.ts",
+        `
+        import type { ProgressOverviewDto } from "@kpss/contracts";
+        import { progressServiceClient } from "@/lib/api-edge/progress-client";
+        export const client = progressServiceClient;
+        `,
+      );
+      expect(violations).toHaveLength(0);
+    });
+
+    it("K. narrow migration exception remains narrow", () => {
+      // Allowed exception
+      const allowedViolations = auditDbConnectionAccess(
+        "scripts/backfill-curriculum-identity.ts",
+        "export const progressUrl = process.env.PROGRESS_DATABASE_URL;",
+      );
+      expect(allowedViolations).toHaveLength(0);
+
+      // Same access from non-exempt script fails
+      const nonExemptViolations = auditDbConnectionAccess(
+        "scripts/some-other-tool.ts",
+        "export const progressUrl = process.env.PROGRESS_DATABASE_URL;",
+      );
+      expect(nonExemptViolations).toHaveLength(1);
+      expect(nonExemptViolations[0].category).toBe("CROSS_CONTEXT_DB_ENV");
+    });
+
+    it("L. current real repo remains green", () => {
+      const fullResult = checkCoreRuntimeBoundaries(rootDir);
+      expect(fullResult.passed).toBe(true);
+      expect(fullResult.unexpectedViolations).toHaveLength(0);
+      expect(fullResult.totalFilesScanned).toBeGreaterThan(1400);
+    });
+  });
+});

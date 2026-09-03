@@ -1,3 +1,13 @@
+> **⚠️ ARCHIVED — SUPERSEDED BY [`../PLATFORM_ARCHITECTURE.md`](../PLATFORM_ARCHITECTURE.md).**
+> This document is retained for historical reference only. It reflects the
+> single-product (KPSS-only) framing and the *rejection of Spring/Java* as a
+> backend runtime — both of which are **no longer the platform direction**.
+> Where anything in this file conflicts with `PLATFORM_ARCHITECTURE.md`,
+> `PLATFORM_ARCHITECTURE.md` wins. Do not use this document to guide new work.
+> The KPSS *domain model* content (net, mastery, discipline, SR ladder, carryover,
+> insight rules) remains a valid historical source, as does the bounded-context
+> catalogue — but not the product scope or the runtime decisions.
+
 # KPSS OS — Architecture v2.0 (Multi-User Platform Pivot)
 
 | Alan | Bilgi |

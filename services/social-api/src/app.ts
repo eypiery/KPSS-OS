@@ -9,6 +9,8 @@ import {
   HealthCheckManager,
   createLogger,
   createAuthMiddleware,
+  createRedMetricsMiddleware,
+  type RedMetricsRegistry,
   SupabaseTokenVerifier,
   type StructuredLogger,
 } from "@kpss/service-core";
@@ -27,6 +29,7 @@ export interface SocialAppOptions {
   dbClient?: postgres.Sql;
   repositories?: SocialRepositories;
   socialService?: StandaloneSocialService;
+  metricsRegistry?: RedMetricsRegistry;
 }
 
 export interface SocialAppInstance {
@@ -49,6 +52,7 @@ export function createSocialApp(options?: SocialAppOptions | Partial<SocialApiCo
   let customDbClient: postgres.Sql | undefined;
   let customRepos: SocialRepositories | undefined;
   let customService: StandaloneSocialService | undefined;
+  let customMetricsRegistry: RedMetricsRegistry | undefined;
 
   if (options) {
     if (
@@ -57,7 +61,8 @@ export function createSocialApp(options?: SocialAppOptions | Partial<SocialApiCo
       "logger" in options ||
       "dbClient" in options ||
       "repositories" in options ||
-      "socialService" in options
+      "socialService" in options ||
+      "metricsRegistry" in options
     ) {
       const opts = options as SocialAppOptions;
       customConfig = opts.config;
@@ -66,6 +71,7 @@ export function createSocialApp(options?: SocialAppOptions | Partial<SocialApiCo
       customDbClient = opts.dbClient;
       customRepos = opts.repositories;
       customService = opts.socialService;
+      customMetricsRegistry = opts.metricsRegistry;
     } else {
       customConfig = options as Partial<SocialApiConfig>;
     }
@@ -126,6 +132,9 @@ export function createSocialApp(options?: SocialAppOptions | Partial<SocialApiCo
       };
     });
   }
+
+  // Attach RED metrics middleware
+  server.use(createRedMetricsMiddleware({ serviceName: config.serviceName, registry: customMetricsRegistry }));
 
   // Attach optional auth middleware: parses Authorization Bearer header if present
   server.use(createAuthMiddleware(verifier, { optional: true }));

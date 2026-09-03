@@ -1,0 +1,280 @@
+name: Security gate — cross-user isolation (W0-C3)
+
+# W0-C6 Part 2 + W0 Final Internal Integration Seal — the security-critical /
+# pre-cutover gates that need the isolated TEST project.
+#
+# FAIL-CLOSED. Every job here turns an unmet prerequisite into a hard failure —
+# there is no green skipped security job:
+#   - C3 cross-user isolation (KPSS_SECURITY_GATE=1, src/test/security-gate.ts):
+#       missing TEST config / unreachable TEST project / identity-create failure /
+#       any isolation assertion  -> FAIL.
+#   - M33 TEST reconciliation (KPSS_M33_TEST_GATE=1, test-db-adapter.ts):
+#       missing TEST config / unreachable TEST DB / TEST url resolves to a known
+#       production ref / real seed or read failure / CLEAN run yields a mismatch /
+#       RLS user-scope assertion fails  -> FAIL.
+#   - Browser critical journeys: a workflow-level preflight fails BEFORE Playwright
+#       if any credential needed by the 14 CURRENTLY_RUNNABLE authenticated
+#       journeys is absent, so those journeys can never silently `test.skip` into
+#       a green job. The 10 FUTURE_CONTEXT_REQUIRED M38 gates stay GATE_PENDING and
+#       are never reported PASS (enforced by the journey-manifest step).
+#
+# Local developers are unaffected: without CI / the gate env vars the same
+# suites skip with a printed reason when the TEST project is unavailable.
+#
+# Secrets are never echoed. The preflight checks presence / non-emptiness only.
+# The isolated TEST project's ref is a public subdomain and only appears in a
+# guard's own PASS line — no secret VALUE is printed.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "0 3 * * *" # 03:00 UTC daily
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-gate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  cross-user-isolation:
+    name: C3 cross-user isolation (KPSS_SECURITY_GATE=1)
+    runs-on: ubuntu-latest
+    # Same-repo events only — fork PRs never receive the TEST secrets, and a
+    # security gate that cannot verify must not silently pass on a fork.
+    if: >
+      github.event_name != 'pull_request' ||
+      github.event.pull_request.head.repo.full_name == github.repository
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Cross-user isolation integration gate
+        env:
+          KPSS_SECURITY_GATE: "1"
+          KPSS_TEST_ENV: "true"
+          # Isolated TEST Supabase project — NOT production. The guard
+          # (src/db/__tests__/test-env.ts) rejects a value pointing at a known
+          # production project ref (fail-closed).
+          TEST_SUPABASE_URL: ${{ secrets.TEST_SUPABASE_URL }}
+          TEST_SUPABASE_ANON_KEY: ${{ secrets.TEST_SUPABASE_ANON_KEY }}
+          TEST_SUPABASE_SERVICE_ROLE: ${{ secrets.TEST_SUPABASE_SERVICE_ROLE }}
+          TEST_DATABASE_URL: ${{ secrets.TEST_DATABASE_URL }}
+        run: npx vitest run -c vitest.integration.config.ts src/test/cross-user-isolation.integration.test.ts
+
+  m33-test-reconciliation:
+    name: M33 reconciliation against TEST (KPSS_M33_TEST_GATE=1)
+    runs-on: ubuntu-latest
+    if: >
+      github.event_name != 'pull_request' ||
+      github.event.pull_request.head.repo.full_name == github.repository
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Preflight — required TEST secrets present (fail-closed)
+        # Presence / non-emptiness ONLY — no secret value is printed. The suite's
+        # own KPSS_M33_TEST_GATE mode is the real enforcement; this step just
+        # turns a missing secret into an early, readable failure instead of a
+        # mid-suite stack trace.
+        env:
+          TEST_SUPABASE_URL: ${{ secrets.TEST_SUPABASE_URL }}
+          TEST_SUPABASE_ANON_KEY: ${{ secrets.TEST_SUPABASE_ANON_KEY }}
+          TEST_SUPABASE_SERVICE_ROLE: ${{ secrets.TEST_SUPABASE_SERVICE_ROLE }}
+          TEST_DATABASE_URL: ${{ secrets.TEST_DATABASE_URL }}
+        run: |
+          set -euo pipefail
+          missing=()
+          for var in TEST_SUPABASE_URL TEST_SUPABASE_ANON_KEY TEST_SUPABASE_SERVICE_ROLE TEST_DATABASE_URL; do
+            if [ -z "${!var:-}" ]; then missing+=("$var"); fi
+          done
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::error::M33 TEST reconciliation gate cannot run — missing required secret(s): ${missing[*]}"
+            exit 1
+          fi
+          echo "Preflight OK — all 4 TEST secrets present (values not shown)."
+
+      - name: M33 reconciliation core against the isolated TEST database
+        # Fail-closed via KPSS_M33_TEST_GATE=1: a missing/unreachable TEST DB, a
+        # TEST url that resolves to a known production ref, a failed real
+        # seed/read, a CLEAN run that yields a mismatch, or a broken RLS
+        # user-scope assertion all FAIL the job. No local-style skip is possible.
+        env:
+          KPSS_TEST_ENV: "true"
+          KPSS_M33_TEST_GATE: "1"
+          TEST_SUPABASE_URL: ${{ secrets.TEST_SUPABASE_URL }}
+          TEST_SUPABASE_ANON_KEY: ${{ secrets.TEST_SUPABASE_ANON_KEY }}
+          TEST_SUPABASE_SERVICE_ROLE: ${{ secrets.TEST_SUPABASE_SERVICE_ROLE }}
+          TEST_DATABASE_URL: ${{ secrets.TEST_DATABASE_URL }}
+        run: npx vitest run src/test/migration/reconciliation/test-environment-reconciliation.test.ts
+
+  critical-journeys-browser:
+    name: G3 critical journeys — Playwright (TEST env)
+    runs-on: ubuntu-latest
+    if: >
+      github.event_name != 'pull_request' ||
+      github.event.pull_request.head.repo.full_name == github.repository
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+
+      - name: Preflight — required E2E credentials / TEST config present (fail-closed)
+        # The Wave-0 browser gate must NOT green-skip the 14 CURRENTLY_RUNNABLE
+        # authenticated M38 journeys when a credential is absent. Without
+        # E2E_TEST_EMAIL / E2E_TEST_PASSWORD the spec's describe-level `test.skip`
+        # would drop every authenticated journey and the job would still pass with
+        # only the unauthenticated redirect checks. This step fails FIRST, before
+        # Playwright, if any prerequisite is missing.
+        #
+        # Required set:
+        #   - what `next dev` needs to boot (src/lib/env.ts contract):
+        #     NEXT_PUBLIC_SUPABASE_URL / NEXT_PUBLIC_SUPABASE_ANON_KEY /
+        #     SUPABASE_SERVICE_ROLE / DATABASE_URL / CRON_SECRET / OWNER_USER_ID
+        #   - authenticated login: E2E_TEST_EMAIL / E2E_TEST_PASSWORD
+        #   - what the deterministic fixture globalSetup needs (e2e/global-setup.ts):
+        #     KPSS_TEST_ENV + TEST_SUPABASE_URL / TEST_SUPABASE_ANON_KEY /
+        #     TEST_SUPABASE_SERVICE_ROLE / TEST_DATABASE_URL
+        # No permanent E2E_DISPOSABLE_* secret — the disposable deletion user is
+        # generated PER RUN by globalSetup. Presence / non-emptiness ONLY.
+        env:
+          KPSS_TEST_ENV: "true"
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.TEST_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.TEST_SUPABASE_ANON_KEY }}
+          SUPABASE_SERVICE_ROLE: ${{ secrets.TEST_SUPABASE_SERVICE_ROLE }}
+          DATABASE_URL: ${{ secrets.TEST_DATABASE_URL }}
+          CRON_SECRET: ${{ secrets.TEST_CRON_SECRET }}
+          OWNER_USER_ID: ${{ secrets.TEST_OWNER_USER_ID }}
+          E2E_TEST_EMAIL: ${{ secrets.E2E_TEST_EMAIL }}
+          E2E_TEST_PASSWORD: ${{ secrets.E2E_TEST_PASSWORD }}
+          TEST_SUPABASE_URL: ${{ secrets.TEST_SUPABASE_URL }}
+          TEST_SUPABASE_ANON_KEY: ${{ secrets.TEST_SUPABASE_ANON_KEY }}
+          TEST_SUPABASE_SERVICE_ROLE: ${{ secrets.TEST_SUPABASE_SERVICE_ROLE }}
+          TEST_DATABASE_URL: ${{ secrets.TEST_DATABASE_URL }}
+        run: |
+          set -euo pipefail
+          required=(
+            NEXT_PUBLIC_SUPABASE_URL
+            NEXT_PUBLIC_SUPABASE_ANON_KEY
+            SUPABASE_SERVICE_ROLE
+            DATABASE_URL
+            CRON_SECRET
+            OWNER_USER_ID
+            E2E_TEST_EMAIL
+            E2E_TEST_PASSWORD
+            TEST_SUPABASE_URL
+            TEST_SUPABASE_ANON_KEY
+            TEST_SUPABASE_SERVICE_ROLE
+            TEST_DATABASE_URL
+          )
+          missing=()
+          for var in "${required[@]}"; do
+            if [ -z "${!var:-}" ]; then missing+=("$var"); fi
+          done
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::error::Browser critical-journey gate cannot run — missing required secret(s): ${missing[*]}"
+            echo "::error::The 14 CURRENTLY_RUNNABLE authenticated journeys would silently skip. Configure the secret(s) and re-run."
+            exit 1
+          fi
+          echo "Preflight OK — all ${#required[@]} browser-gate prerequisites present (values not shown)."
+
+      - name: Verify journey MANIFEST (structural — 24 gates, 14 + 10, all mapped)
+        # W0-X3 HIGH-1 — this proves the REGISTRY shape only. It can never emit a
+        # per-journey PASS; that requires the real browser execution + coverage
+        # assertion below.
+        run: npx vitest run src/test/migration/journey-harness.test.ts
+
+      - name: Verify fixture lifecycle against real TEST (SQL-level rollback/cleanup proof)
+        # W0-X3 LF-2 — a materially different, cheap proof the browser globalSetup
+        # does NOT make: that the provisioned rows actually land in the TEST DB
+        # and exact-ID teardown removes ONLY them. Uses a THROWAWAY learner it
+        # creates + deletes (never the shared E2E account). Fail-closed via
+        # KPSS_CJ_FIXTURE_GATE=1. Runs before the browser step so a broken
+        # fixture lifecycle fails fast, without a second lifecycle competing in
+        # the browser job (globalSetup provisions for the shared learner; this
+        # test is fully self-contained on its own throwaway identity).
+        env:
+          KPSS_TEST_ENV: "true"
+          KPSS_CJ_FIXTURE_GATE: "1"
+          TEST_SUPABASE_URL: ${{ secrets.TEST_SUPABASE_URL }}
+          TEST_SUPABASE_ANON_KEY: ${{ secrets.TEST_SUPABASE_ANON_KEY }}
+          TEST_SUPABASE_SERVICE_ROLE: ${{ secrets.TEST_SUPABASE_SERVICE_ROLE }}
+          TEST_DATABASE_URL: ${{ secrets.TEST_DATABASE_URL }}
+        run: npx vitest run src/test/migration/e2e/critical-journey-fixtures-live.test.ts
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run migration critical journeys (browser execution + deterministic fixtures)
+        # The preflight above guarantees every prerequisite. Playwright's
+        # globalSetup (e2e/global-setup.ts) then provisions a run-scoped
+        # disposable deletion user + due SR item + Planner task + pinned practice
+        # lesson against the isolated TEST project (fail-closed), so NONE of the
+        # 14 CURRENTLY_RUNNABLE journeys skip. globalTeardown removes only that
+        # run-owned state. The json reporter writes playwright-report/results.json
+        # for the coverage assertion below.
+        #
+        # NEXT_PUBLIC_* / DATABASE_URL / CRON_SECRET / OWNER_USER_ID → the app;
+        # KPSS_TEST_ENV + TEST_* → globalSetup's fixture lifecycle. No permanent
+        # disposable-account secret — it is generated per run.
+        #
+        # --project=chromium: the 14 stateful journeys consume RUN-SCOPED fixtures
+        # (one disposable auth user, one SR item, one Planner task) that globalSetup
+        # provisions ONCE per invocation. Running them through a second Playwright
+        # project (e.g. mobile-375) would consume the same fixtures twice — the
+        # deletion journey would hit an already-deleted user, etc. This gate
+        # executes exactly ONE desktop project. Other e2e suites keep mobile-375.
+        env:
+          CI: "true"
+          KPSS_TEST_ENV: "true"
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.TEST_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.TEST_SUPABASE_ANON_KEY }}
+          SUPABASE_SERVICE_ROLE: ${{ secrets.TEST_SUPABASE_SERVICE_ROLE }}
+          DATABASE_URL: ${{ secrets.TEST_DATABASE_URL }}
+          CRON_SECRET: ${{ secrets.TEST_CRON_SECRET }}
+          OWNER_USER_ID: ${{ secrets.TEST_OWNER_USER_ID }}
+          E2E_TEST_EMAIL: ${{ secrets.E2E_TEST_EMAIL }}
+          E2E_TEST_PASSWORD: ${{ secrets.E2E_TEST_PASSWORD }}
+          TEST_SUPABASE_URL: ${{ secrets.TEST_SUPABASE_URL }}
+          TEST_SUPABASE_ANON_KEY: ${{ secrets.TEST_SUPABASE_ANON_KEY }}
+          TEST_SUPABASE_SERVICE_ROLE: ${{ secrets.TEST_SUPABASE_SERVICE_ROLE }}
+          TEST_DATABASE_URL: ${{ secrets.TEST_DATABASE_URL }}
+        run: npx playwright test e2e/migration-critical-journeys.spec.ts --project=chromium
+
+      - name: Assert critical-journey EXECUTION coverage (no PASS without execution)
+        # W0-X3 HIGH-1 — maps the real Playwright JSON report onto the 24 canonical
+        # M38 gates and fails unless every one of the 14 CURRENTLY_RUNNABLE gates
+        # has a genuine PASS verdict and the 10 future gates stay GATE_PENDING. A
+        # gate whose spec was skipped or never ran is NOT_EXECUTED, never PASS.
+        if: always()
+        run: npx tsx scripts/assert-critical-journey-coverage.ts playwright-report/results.json
+
+      - name: Upload Playwright report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-critical-journeys-report
+          path: playwright-report/
+          retention-days: 14

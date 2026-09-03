@@ -1,0 +1,52 @@
+name: Restore validation — scratch only (W0-G6)
+
+# W0-C6 Part 6 — Wave-0 restore exit gate.
+#
+# SCRATCH / TEST ONLY. This workflow NEVER touches production, never runs a
+# destructive DB operation, and never restores into a real project. It runs on a
+# controlled trigger (weekly schedule + manual dispatch), NOT on every PR — a
+# restore drill does not belong on the PR critical path.
+#
+# What it proves today: the G6 harness structurally validates a scratch restore
+# of every one of the 9 current logical DBs (Core + 8 extracted services) into an
+# in-memory PGlite scratch instance, with the Red-Team C-01 dump-safety guard
+# (no auth/storage session material) and production-ref rejection.
+#
+# What still needs an EXTERNAL run (see docs — RESTORE_EXIT_GATE):
+#   - a real `pg_dump` backup artifact -> scratch restore for each service DB
+#     (only Core has a nightly backup workflow today).
+#   - provider PITR configuration evidence.
+
+on:
+  schedule:
+    - cron: "0 4 * * 1" # 04:00 UTC every Monday
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  scratch-restore-harness:
+    name: G6 restore harness (in-memory scratch, all 9 logical DBs)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+
+      - name: Restore harness — inventory + safety guards + bounded scratch restore
+        # Fails the job if any of the 9 logical DBs fails scratch restore, if the
+        # dump-safety guard misfires, or if a production ref is not rejected.
+        env:
+          KPSS_TEST_ENV: "true"
+          KPSS_SCRATCH_RESTORE_CONFIRM: "true"
+        run: npx vitest run src/test/migration/restore-harness.test.ts
+
+      - name: Restore exit-gate status (scratch vs external)
+        run: |
+          echo "Scratch (in-memory PGlite) restore of all 9 logical DBs: validated by the harness above."
+          echo "Real backup-artifact -> scratch restore + provider PITR: EXTERNAL RUN REQUIRED."
+          echo "See docs/observability/RESTORE_EXIT_GATE.md for the exact env names + safe command."

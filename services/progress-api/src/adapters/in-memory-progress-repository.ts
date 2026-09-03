@@ -30,6 +30,9 @@ import type {
   UserProgressOverviewDto,
   WrongAnswerDto,
 } from "@kpss/contracts";
+// W0-C3 hardening — an owner-scoped miss is a 404 (ServiceError), not a bare
+// Error; HttpServer.sendError maps a non-ServiceError to a generic 500.
+import { createNotFoundError } from "@kpss/contracts";
 import type {
   IProgressBackupRepository,
   IProgressRepository,
@@ -234,7 +237,7 @@ export class InMemoryProgressRepository
 
   async updateWrongAnswer(userId: string, input: UpdateWrongAnswerRequest): Promise<void> {
     const existing = await this.getWrongAnswer(userId, input.id);
-    if (!existing) throw new Error("Kayıt bulunamadı.");
+    if (!existing) throw createNotFoundError("Kayıt bulunamadı.");
 
     const updated: WrongAnswerDto = {
       ...existing,
@@ -253,7 +256,7 @@ export class InMemoryProgressRepository
 
   async deleteWrongAnswer(userId: string, id: string): Promise<void> {
     const existing = await this.getWrongAnswer(userId, id);
-    if (!existing) throw new Error("Kayıt bulunamadı.");
+    if (!existing) throw createNotFoundError("Kayıt bulunamadı.");
 
     // Delete linked SR items
     for (const [srId, item] of this.srItems.entries()) {
@@ -539,7 +542,7 @@ export class InMemoryProgressRepository
   ): Promise<StudySessionMutationImpact> {
     const existing = this.studySessions.get(input.id);
     if (!existing || existing.userId !== userId) {
-      throw new Error("Kayıt bulunamadı.");
+      throw createNotFoundError("Kayıt bulunamadı.");
     }
 
     const updated: StudySessionDto = {
@@ -572,7 +575,7 @@ export class InMemoryProgressRepository
   async deleteStudySession(userId: string, id: string): Promise<StudySessionMutationImpact> {
     const existing = this.studySessions.get(id);
     if (!existing || existing.userId !== userId) {
-      throw new Error("Kayıt bulunamadı.");
+      throw createNotFoundError("Kayıt bulunamadı.");
     }
     this.studySessions.delete(id);
     this.markTopicDirty(userId, existing.topicId);

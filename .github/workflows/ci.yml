@@ -1,0 +1,82 @@
+name: CI — Wave 0 validation baseline
+
+# W0-C6 Part 1 + Part 3 — the clean-test-baseline gate.
+#
+# Runs on every push/PR to main. Jobs here need NO secrets and NO external
+# infrastructure, so they run on fork PRs too. Secret-requiring Wave-0 gates
+# live in separate workflows:
+#   - security-gate.yml     (C3 cross-user isolation, KPSS_SECURITY_GATE=1)
+#   - restore-validation.yml (G6 restore harness, scratch/TEST only)
+#
+# The critical-journey Playwright browser run is intentionally NOT wired here:
+# it needs a live TEST Supabase project + a booted Next app. Its capability-aware
+# manifest gate (all 24 M38 journeys, future gates kept GATE_PENDING) DOES run
+# below as part of `npm test`, and the browser spec is triggered from
+# security-gate.yml where the TEST environment is available.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: typecheck · lint · unit · governance
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Architecture boundary + M8 governance checker
+        run: npm run test:boundaries
+
+      - name: Unit + migration + governance + G3 manifest + security-gate unit
+        # `npm test` (vitest run) also executes:
+        #   - src/test/architecture-boundaries.test.ts  (17-context M8 governance, SEALED != TARGET_AUTHORITY, DB-ownership audit)
+        #   - src/test/migration/journey-harness.test.ts (24 M38 gates; 14 CURRENTLY_RUNNABLE enforced, 10 future kept GATE_PENDING)
+        #   - src/test/migration/restore-harness.test.ts (bounded in-memory scratch restore across all 9 logical DBs)
+        #   - src/lib/migration/** (C1/C2/C4/C5 + X2 adversarial regression)
+        #   - src/test/__tests__/security-gate.test.ts  (fail-closed decision, no infra)
+        run: npm test
+
+      # `npm run build` (next build) is deliberately NOT wired here yet: it needs a
+      # CI-safe env contract for `@/lib/env` + confirmation no page does a build-time
+      # DB read. `npm run typecheck` already gates type-level route correctness.
+      # Adding the build gate is a tracked follow-up (see the C6 report).
+
+  critical-journey-manifest:
+    name: G3 critical-journey manifest gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Verify 24 M38 journey gates (future gates must stay GATE_PENDING)
+        # Fails the build if any CURRENTLY_RUNNABLE journey descriptor is broken or
+        # if a FUTURE_CONTEXT_REQUIRED gate is ever reported as PASS.
+        run: npx vitest run src/test/migration/journey-harness.test.ts

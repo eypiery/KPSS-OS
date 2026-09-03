@@ -10,6 +10,8 @@ import {
   HealthCheckManager,
   createLogger,
   createAuthMiddleware,
+  createRedMetricsMiddleware,
+  type RedMetricsRegistry,
   SupabaseTokenVerifier,
   type StructuredLogger,
 } from "@kpss/service-core";
@@ -26,6 +28,7 @@ export interface ExamsAppOptions {
   logger?: StructuredLogger;
   repository?: IExamsRepository;
   sql?: postgres.Sql;
+  metricsRegistry?: RedMetricsRegistry;
 }
 
 export interface ExamsAppInstance {
@@ -48,6 +51,7 @@ export function createExamsApp(
   let customLogger: StructuredLogger | undefined;
   let customRepository: IExamsRepository | undefined;
   let customSql: postgres.Sql | undefined;
+  let customMetricsRegistry: RedMetricsRegistry | undefined;
 
   if (options) {
     if (
@@ -55,7 +59,8 @@ export function createExamsApp(
       "verifier" in options ||
       "logger" in options ||
       "repository" in options ||
-      "sql" in options
+      "sql" in options ||
+      "metricsRegistry" in options
     ) {
       const opts = options as ExamsAppOptions;
       customConfig = opts.config;
@@ -63,6 +68,7 @@ export function createExamsApp(
       customLogger = opts.logger;
       customRepository = opts.repository;
       customSql = opts.sql;
+      customMetricsRegistry = opts.metricsRegistry;
     } else {
       customConfig = options as Partial<ExamsServiceConfig>;
     }
@@ -126,6 +132,7 @@ export function createExamsApp(
     });
   }
 
+  server.use(createRedMetricsMiddleware({ serviceName: config.serviceName, registry: customMetricsRegistry }));
   server.use(createAuthMiddleware(verifier, { optional: true }));
 
   registerRoutes(server, config.environment, repository, config.serviceSecret);

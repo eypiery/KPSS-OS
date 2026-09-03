@@ -11,3 +11,4 @@ export * from "./resilience.js";
 export * from "./http-server.js";
 export * from "./auth-middleware.js";
 export * from "./service-auth.js";
+export * from "./red-metrics.js";

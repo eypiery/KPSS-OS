@@ -7,9 +7,23 @@ import { defineConfig, devices } from "@playwright/test";
  */
 export default defineConfig({
   testDir: "./e2e",
-  fullyParallel: true,
+  // W0-X3 — deterministic run-scoped fixture lifecycle for the 14
+  // CURRENTLY_RUNNABLE critical journeys. globalSetup provisions an isolated,
+  // run-owned disposable deletion user + due SR item + Planner task + pinned
+  // practice lesson (fail-closed against the TEST project); globalTeardown
+  // removes ONLY that run-owned state. See e2e/support/critical-journey-fixtures.ts.
+  globalSetup: "./e2e/global-setup.ts",
+  globalTeardown: "./e2e/global-teardown.ts",
+  // Fixture journeys mutate shared learner state — run serially so run-owned
+  // rows are not raced by parallel workers.
+  fullyParallel: !process.env.CI,
+  workers: process.env.CI ? 1 : undefined,
   retries: process.env.CI ? 2 : 0,
-  reporter: "list",
+  // `list` for humans; `json` so the Wave-0 critical-journey gate can map each
+  // real Playwright result onto a canonical M38 gate id (W0-X3 HIGH-1) via
+  // `scripts/assert-critical-journey-coverage.ts` — a test merely existing never
+  // counts as a PASS.
+  reporter: [["list"], ["json", { outputFile: "playwright-report/results.json" }]],
   use: {
     baseURL: process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3000",
     trace: "on-first-retry",

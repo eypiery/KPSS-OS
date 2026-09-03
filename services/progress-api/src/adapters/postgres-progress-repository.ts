@@ -31,6 +31,9 @@ import type {
   UserProgressOverviewDto,
   WrongAnswerDto,
 } from "@kpss/contracts";
+// W0-C3 hardening — an owner-scoped miss is a 404 (ServiceError), not a bare
+// Error; HttpServer.sendError maps a non-ServiceError to a generic 500.
+import { createNotFoundError } from "@kpss/contracts";
 import type {
   IProgressBackupRepository,
   IProgressRepository,
@@ -370,7 +373,7 @@ export class PostgresProgressRepository
     `;
 
     if (rows.length === 0) {
-      throw new Error("Kayıt bulunamadı.");
+      throw createNotFoundError("Kayıt bulunamadı.");
     }
   }
 
@@ -388,7 +391,7 @@ export class PostgresProgressRepository
     `;
 
     if (rows.length === 0) {
-      throw new Error("Kayıt bulunamadı.");
+      throw createNotFoundError("Kayıt bulunamadı.");
     }
   }
 
@@ -697,7 +700,7 @@ export class PostgresProgressRepository
     `;
 
     if (!existing) {
-      throw new Error("Kayıt bulunamadı.");
+      throw createNotFoundError("Kayıt bulunamadı.");
     }
 
     const taskId = input.taskId ? input.taskId : null;
@@ -736,7 +739,7 @@ export class PostgresProgressRepository
     `;
 
     if (!existing) {
-      throw new Error("Kayıt bulunamadı.");
+      throw createNotFoundError("Kayıt bulunamadı.");
     }
 
     await this.sql`

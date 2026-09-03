@@ -8,6 +8,8 @@
 
 import "server-only";
 import { HEADER_REQUEST_ID } from "@kpss/contracts";
+import { correlationHeadersFor } from "@/lib/observability/request-lineage";
+import { currentRequestLineage } from "@/lib/observability/next-lineage";
 import type {
   CreateExamRequest,
   ExamDto,
@@ -67,6 +69,8 @@ export class ExamsServiceClient {
       [HEADER_REQUEST_ID]: `next-exams-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
       ...(init.headers as Record<string, string>),
     };
+    // W0-C2 — correlation/causation/W3C trace headers for this BFF hop.
+    Object.assign(headers, correlationHeadersFor({ lineage: await currentRequestLineage() }));
 
     if (system) {
       if (!this.serviceSecret) {

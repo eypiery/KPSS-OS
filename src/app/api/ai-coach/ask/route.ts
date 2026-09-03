@@ -4,6 +4,7 @@ import { askAiCoachCore } from "@/application/ai/coach";
 import { MAX_AI_MESSAGE_LENGTH } from "@/application/input-limits";
 import { toSafeError } from "@/application/safe-error";
 import { checkWriteRateLimit } from "@/lib/rate-limit";
+import { instrumentRouteHandler } from "@/lib/observability";
 
 /**
  * AI-COACH-LATENCY-A — AI Koç için akış (streaming) uç noktası.
@@ -46,7 +47,7 @@ function ndjsonLine(payload: unknown): Uint8Array {
   return new TextEncoder().encode(`${JSON.stringify(payload)}\n`);
 }
 
-export async function POST(request: Request): Promise<Response> {
+async function handlePost(request: Request): Promise<Response> {
   const user = await getAuthenticatedUser();
   if (!user) {
     return Response.json({ error: "Oturum bulunamadı." }, { status: 401 });
@@ -133,3 +134,12 @@ export async function POST(request: Request): Promise<Response> {
     },
   });
 }
+
+export const POST = instrumentRouteHandler(
+  {
+    service: "core-bff",
+    operation: "/api/ai-coach/ask",
+    method: "POST",
+  },
+  handlePost,
+);

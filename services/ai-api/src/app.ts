@@ -9,6 +9,8 @@ import {
   HealthCheckManager,
   createLogger,
   createAuthMiddleware,
+  createRedMetricsMiddleware,
+  type RedMetricsRegistry,
   SupabaseTokenVerifier,
   type StructuredLogger,
 } from "@kpss/service-core";
@@ -28,6 +30,7 @@ export interface AiAppOptions {
   aiService?: StandaloneAiService;
   repo?: IAiPersistenceRepository;
   sql?: postgres.Sql;
+  metricsRegistry?: RedMetricsRegistry;
 }
 
 export interface AiAppInstance {
@@ -52,6 +55,7 @@ export function createAiApp(options?: AiAppOptions | Partial<AiApiConfig>): AiAp
   let customAiService: StandaloneAiService | undefined;
   let customRepo: IAiPersistenceRepository | undefined;
   let customSql: postgres.Sql | undefined;
+  let customMetricsRegistry: RedMetricsRegistry | undefined;
 
   if (options) {
     if (
@@ -61,7 +65,8 @@ export function createAiApp(options?: AiAppOptions | Partial<AiApiConfig>): AiAp
       "providerBundle" in options ||
       "aiService" in options ||
       "repo" in options ||
-      "sql" in options
+      "sql" in options ||
+      "metricsRegistry" in options
     ) {
       const opts = options as AiAppOptions;
       customConfig = opts.config;
@@ -71,6 +76,7 @@ export function createAiApp(options?: AiAppOptions | Partial<AiApiConfig>): AiAp
       customAiService = opts.aiService;
       customRepo = opts.repo;
       customSql = opts.sql;
+      customMetricsRegistry = opts.metricsRegistry;
     } else {
       customConfig = options as Partial<AiApiConfig>;
     }
@@ -135,6 +141,9 @@ export function createAiApp(options?: AiAppOptions | Partial<AiApiConfig>): AiAp
       };
     });
   }
+
+  // Attach RED metrics middleware
+  server.use(createRedMetricsMiddleware({ serviceName: config.serviceName, registry: customMetricsRegistry }));
 
   // Attach optional auth middleware: parses Authorization Bearer header if present
   server.use(createAuthMiddleware(verifier, { optional: true }));

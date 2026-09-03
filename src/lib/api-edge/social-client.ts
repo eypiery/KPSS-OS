@@ -15,8 +15,9 @@ import {
   type CreateSocialCommentRequest,
   type UpdateSocialProfileRequest,
   type ReportSocialContentRequest,
-  HEADER_REQUEST_ID,
 } from "@kpss/contracts";
+import { correlationHeadersFor, type RequestCorrelationInput } from "@/lib/observability/request-lineage";
+import { currentRequestLineage } from "@/lib/observability/next-lineage";
 
 export interface SocialClientOptions {
   baseUrl?: string;
@@ -32,10 +33,10 @@ export class SocialServiceClient {
     this.timeoutMs = options?.timeoutMs ?? 5_000;
   }
 
-  public async getMeta(requestId?: string): Promise<SocialMetaDto | null> {
+  public async getMeta(correlation?: RequestCorrelationInput): Promise<SocialMetaDto | null> {
     try {
       const headers: Record<string, string> = { "Content-Type": "application/json" };
-      if (requestId) headers[HEADER_REQUEST_ID] = requestId;
+      Object.assign(headers, correlationHeadersFor(correlation ?? { lineage: await currentRequestLineage() }));
 
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 2000);
@@ -53,10 +54,10 @@ export class SocialServiceClient {
     }
   }
 
-  public async checkLive(requestId?: string): Promise<SocialHealthResponse | null> {
+  public async checkLive(correlation?: RequestCorrelationInput): Promise<SocialHealthResponse | null> {
     try {
       const headers: Record<string, string> = {};
-      if (requestId) headers[HEADER_REQUEST_ID] = requestId;
+      Object.assign(headers, correlationHeadersFor(correlation ?? { lineage: await currentRequestLineage() }));
 
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 2000);
@@ -74,10 +75,10 @@ export class SocialServiceClient {
     }
   }
 
-  public async checkReady(requestId?: string): Promise<SocialHealthResponse | null> {
+  public async checkReady(correlation?: RequestCorrelationInput): Promise<SocialHealthResponse | null> {
     try {
       const headers: Record<string, string> = {};
-      if (requestId) headers[HEADER_REQUEST_ID] = requestId;
+      Object.assign(headers, correlationHeadersFor(correlation ?? { lineage: await currentRequestLineage() }));
 
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 2000);
@@ -102,7 +103,7 @@ export class SocialServiceClient {
   public async getTimelineFeed(
     token: string,
     options?: { cursor?: string; limit?: number },
-    requestId?: string
+    correlation?: RequestCorrelationInput
   ): Promise<SocialFeedPageDto | null> {
     if (!token) return null;
 
@@ -111,7 +112,7 @@ export class SocialServiceClient {
         "Content-Type": "application/json",
         Authorization: `Bearer ${token.trim()}`,
       };
-      if (requestId) headers[HEADER_REQUEST_ID] = requestId;
+      Object.assign(headers, correlationHeadersFor(correlation ?? { lineage: await currentRequestLineage() }));
 
       const query = new URLSearchParams();
       if (options?.cursor) query.set("cursor", options.cursor);
@@ -136,12 +137,12 @@ export class SocialServiceClient {
   public async getDiscoveryFeed(
     token?: string,
     options?: { cursor?: string; limit?: number },
-    requestId?: string
+    correlation?: RequestCorrelationInput
   ): Promise<SocialFeedPageDto | null> {
     try {
       const headers: Record<string, string> = { "Content-Type": "application/json" };
       if (token) headers.Authorization = `Bearer ${token.trim()}`;
-      if (requestId) headers[HEADER_REQUEST_ID] = requestId;
+      Object.assign(headers, correlationHeadersFor(correlation ?? { lineage: await currentRequestLineage() }));
 
       const query = new URLSearchParams();
       if (options?.cursor) query.set("cursor", options.cursor);
@@ -167,12 +168,12 @@ export class SocialServiceClient {
     token: string | undefined,
     authorId: string,
     options?: { cursor?: string; limit?: number },
-    requestId?: string
+    correlation?: RequestCorrelationInput
   ): Promise<SocialFeedPageDto | null> {
     try {
       const headers: Record<string, string> = { "Content-Type": "application/json" };
       if (token) headers.Authorization = `Bearer ${token.trim()}`;
-      if (requestId) headers[HEADER_REQUEST_ID] = requestId;
+      Object.assign(headers, correlationHeadersFor(correlation ?? { lineage: await currentRequestLineage() }));
 
       const query = new URLSearchParams();
       if (options?.cursor) query.set("cursor", options.cursor);
@@ -201,12 +202,12 @@ export class SocialServiceClient {
   public async getProfile(
     token: string | undefined,
     userId: string,
-    requestId?: string
+    correlation?: RequestCorrelationInput
   ): Promise<SocialProfileDto | null> {
     try {
       const headers: Record<string, string> = { "Content-Type": "application/json" };
       if (token) headers.Authorization = `Bearer ${token.trim()}`;
-      if (requestId) headers[HEADER_REQUEST_ID] = requestId;
+      Object.assign(headers, correlationHeadersFor(correlation ?? { lineage: await currentRequestLineage() }));
 
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), this.timeoutMs);
@@ -227,12 +228,12 @@ export class SocialServiceClient {
   public async getProfileByUsername(
     token: string | undefined,
     username: string,
-    requestId?: string
+    correlation?: RequestCorrelationInput
   ): Promise<SocialProfileDto | null> {
     try {
       const headers: Record<string, string> = { "Content-Type": "application/json" };
       if (token) headers.Authorization = `Bearer ${token.trim()}`;
-      if (requestId) headers[HEADER_REQUEST_ID] = requestId;
+      Object.assign(headers, correlationHeadersFor(correlation ?? { lineage: await currentRequestLineage() }));
 
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), this.timeoutMs);
@@ -253,7 +254,7 @@ export class SocialServiceClient {
   public async updateProfile(
     token: string,
     request: UpdateSocialProfileRequest,
-    requestId?: string
+    correlation?: RequestCorrelationInput
   ): Promise<SocialProfileDto | null> {
     if (!token) return null;
 
@@ -262,7 +263,7 @@ export class SocialServiceClient {
         "Content-Type": "application/json",
         Authorization: `Bearer ${token.trim()}`,
       };
-      if (requestId) headers[HEADER_REQUEST_ID] = requestId;
+      Object.assign(headers, correlationHeadersFor(correlation ?? { lineage: await currentRequestLineage() }));
 
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), this.timeoutMs);
@@ -288,12 +289,12 @@ export class SocialServiceClient {
   public async getPost(
     token: string | undefined,
     postId: string,
-    requestId?: string
+    correlation?: RequestCorrelationInput
   ): Promise<SocialPostDto | null> {
     try {
       const headers: Record<string, string> = { "Content-Type": "application/json" };
       if (token) headers.Authorization = `Bearer ${token.trim()}`;
-      if (requestId) headers[HEADER_REQUEST_ID] = requestId;
+      Object.assign(headers, correlationHeadersFor(correlation ?? { lineage: await currentRequestLineage() }));
 
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), this.timeoutMs);
@@ -314,7 +315,7 @@ export class SocialServiceClient {
   public async createPost(
     token: string,
     request: CreateSocialPostRequest,
-    requestId?: string
+    correlation?: RequestCorrelationInput
   ): Promise<SocialPostDto | null> {
     if (!token) return null;
 
@@ -323,7 +324,7 @@ export class SocialServiceClient {
         "Content-Type": "application/json",
         Authorization: `Bearer ${token.trim()}`,
       };
-      if (requestId) headers[HEADER_REQUEST_ID] = requestId;
+      Object.assign(headers, correlationHeadersFor(correlation ?? { lineage: await currentRequestLineage() }));
 
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), this.timeoutMs);
@@ -345,7 +346,7 @@ export class SocialServiceClient {
   public async deletePost(
     token: string,
     postId: string,
-    requestId?: string
+    correlation?: RequestCorrelationInput
   ): Promise<boolean> {
     if (!token) return false;
 
@@ -354,7 +355,7 @@ export class SocialServiceClient {
         "Content-Type": "application/json",
         Authorization: `Bearer ${token.trim()}`,
       };
-      if (requestId) headers[HEADER_REQUEST_ID] = requestId;
+      Object.assign(headers, correlationHeadersFor(correlation ?? { lineage: await currentRequestLineage() }));
 
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), this.timeoutMs);
@@ -379,12 +380,12 @@ export class SocialServiceClient {
     token: string | undefined,
     postId: string,
     options?: { cursor?: string; limit?: number },
-    requestId?: string
+    correlation?: RequestCorrelationInput
   ): Promise<{ items: SocialCommentDto[]; nextCursor?: string } | null> {
     try {
       const headers: Record<string, string> = { "Content-Type": "application/json" };
       if (token) headers.Authorization = `Bearer ${token.trim()}`;
-      if (requestId) headers[HEADER_REQUEST_ID] = requestId;
+      Object.assign(headers, correlationHeadersFor(correlation ?? { lineage: await currentRequestLineage() }));
 
       const query = new URLSearchParams();
       if (options?.cursor) query.set("cursor", options.cursor);
@@ -410,7 +411,7 @@ export class SocialServiceClient {
     token: string,
     postId: string,
     request: CreateSocialCommentRequest,
-    requestId?: string
+    correlation?: RequestCorrelationInput
   ): Promise<SocialCommentDto | null> {
     if (!token) return null;
 
@@ -419,7 +420,7 @@ export class SocialServiceClient {
         "Content-Type": "application/json",
         Authorization: `Bearer ${token.trim()}`,
       };
-      if (requestId) headers[HEADER_REQUEST_ID] = requestId;
+      Object.assign(headers, correlationHeadersFor(correlation ?? { lineage: await currentRequestLineage() }));
 
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), this.timeoutMs);
@@ -441,7 +442,7 @@ export class SocialServiceClient {
   public async deleteComment(
     token: string,
     commentId: string,
-    requestId?: string
+    correlation?: RequestCorrelationInput
   ): Promise<boolean> {
     if (!token) return false;
 
@@ -450,7 +451,7 @@ export class SocialServiceClient {
         "Content-Type": "application/json",
         Authorization: `Bearer ${token.trim()}`,
       };
-      if (requestId) headers[HEADER_REQUEST_ID] = requestId;
+      Object.assign(headers, correlationHeadersFor(correlation ?? { lineage: await currentRequestLineage() }));
 
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), this.timeoutMs);
@@ -471,7 +472,7 @@ export class SocialServiceClient {
   // REACTIONS & BOOKMARKS
   // ----------------------------------------------------
 
-  public async likePost(token: string, postId: string, requestId?: string): Promise<boolean> {
+  public async likePost(token: string, postId: string, correlation?: RequestCorrelationInput): Promise<boolean> {
     if (!token) return false;
 
     try {
@@ -479,7 +480,7 @@ export class SocialServiceClient {
         "Content-Type": "application/json",
         Authorization: `Bearer ${token.trim()}`,
       };
-      if (requestId) headers[HEADER_REQUEST_ID] = requestId;
+      Object.assign(headers, correlationHeadersFor(correlation ?? { lineage: await currentRequestLineage() }));
 
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), this.timeoutMs);
@@ -496,7 +497,7 @@ export class SocialServiceClient {
     }
   }
 
-  public async unlikePost(token: string, postId: string, requestId?: string): Promise<boolean> {
+  public async unlikePost(token: string, postId: string, correlation?: RequestCorrelationInput): Promise<boolean> {
     if (!token) return false;
 
     try {
@@ -504,7 +505,7 @@ export class SocialServiceClient {
         "Content-Type": "application/json",
         Authorization: `Bearer ${token.trim()}`,
       };
-      if (requestId) headers[HEADER_REQUEST_ID] = requestId;
+      Object.assign(headers, correlationHeadersFor(correlation ?? { lineage: await currentRequestLineage() }));
 
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), this.timeoutMs);
@@ -521,7 +522,7 @@ export class SocialServiceClient {
     }
   }
 
-  public async bookmarkPost(token: string, postId: string, requestId?: string): Promise<boolean> {
+  public async bookmarkPost(token: string, postId: string, correlation?: RequestCorrelationInput): Promise<boolean> {
     if (!token) return false;
 
     try {
@@ -529,7 +530,7 @@ export class SocialServiceClient {
         "Content-Type": "application/json",
         Authorization: `Bearer ${token.trim()}`,
       };
-      if (requestId) headers[HEADER_REQUEST_ID] = requestId;
+      Object.assign(headers, correlationHeadersFor(correlation ?? { lineage: await currentRequestLineage() }));
 
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), this.timeoutMs);
@@ -546,7 +547,7 @@ export class SocialServiceClient {
     }
   }
 
-  public async unbookmarkPost(token: string, postId: string, requestId?: string): Promise<boolean> {
+  public async unbookmarkPost(token: string, postId: string, correlation?: RequestCorrelationInput): Promise<boolean> {
     if (!token) return false;
 
     try {
@@ -554,7 +555,7 @@ export class SocialServiceClient {
         "Content-Type": "application/json",
         Authorization: `Bearer ${token.trim()}`,
       };
-      if (requestId) headers[HEADER_REQUEST_ID] = requestId;
+      Object.assign(headers, correlationHeadersFor(correlation ?? { lineage: await currentRequestLineage() }));
 
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), this.timeoutMs);
@@ -575,7 +576,7 @@ export class SocialServiceClient {
   // RELATIONSHIPS
   // ----------------------------------------------------
 
-  public async followUser(token: string, targetUserId: string, requestId?: string): Promise<boolean> {
+  public async followUser(token: string, targetUserId: string, correlation?: RequestCorrelationInput): Promise<boolean> {
     if (!token) return false;
 
     try {
@@ -583,7 +584,7 @@ export class SocialServiceClient {
         "Content-Type": "application/json",
         Authorization: `Bearer ${token.trim()}`,
       };
-      if (requestId) headers[HEADER_REQUEST_ID] = requestId;
+      Object.assign(headers, correlationHeadersFor(correlation ?? { lineage: await currentRequestLineage() }));
 
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), this.timeoutMs);
@@ -600,7 +601,7 @@ export class SocialServiceClient {
     }
   }
 
-  public async unfollowUser(token: string, targetUserId: string, requestId?: string): Promise<boolean> {
+  public async unfollowUser(token: string, targetUserId: string, correlation?: RequestCorrelationInput): Promise<boolean> {
     if (!token) return false;
 
     try {
@@ -608,7 +609,7 @@ export class SocialServiceClient {
         "Content-Type": "application/json",
         Authorization: `Bearer ${token.trim()}`,
       };
-      if (requestId) headers[HEADER_REQUEST_ID] = requestId;
+      Object.assign(headers, correlationHeadersFor(correlation ?? { lineage: await currentRequestLineage() }));
 
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), this.timeoutMs);
@@ -625,7 +626,7 @@ export class SocialServiceClient {
     }
   }
 
-  public async blockUser(token: string, targetUserId: string, requestId?: string): Promise<boolean> {
+  public async blockUser(token: string, targetUserId: string, correlation?: RequestCorrelationInput): Promise<boolean> {
     if (!token) return false;
 
     try {
@@ -633,7 +634,7 @@ export class SocialServiceClient {
         "Content-Type": "application/json",
         Authorization: `Bearer ${token.trim()}`,
       };
-      if (requestId) headers[HEADER_REQUEST_ID] = requestId;
+      Object.assign(headers, correlationHeadersFor(correlation ?? { lineage: await currentRequestLineage() }));
 
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), this.timeoutMs);
@@ -650,7 +651,7 @@ export class SocialServiceClient {
     }
   }
 
-  public async unblockUser(token: string, targetUserId: string, requestId?: string): Promise<boolean> {
+  public async unblockUser(token: string, targetUserId: string, correlation?: RequestCorrelationInput): Promise<boolean> {
     if (!token) return false;
 
     try {
@@ -658,7 +659,7 @@ export class SocialServiceClient {
         "Content-Type": "application/json",
         Authorization: `Bearer ${token.trim()}`,
       };
-      if (requestId) headers[HEADER_REQUEST_ID] = requestId;
+      Object.assign(headers, correlationHeadersFor(correlation ?? { lineage: await currentRequestLineage() }));
 
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), this.timeoutMs);
@@ -682,7 +683,7 @@ export class SocialServiceClient {
   public async getNotifications(
     token: string,
     limit?: number,
-    requestId?: string
+    correlation?: RequestCorrelationInput
   ): Promise<{ items: SocialNotificationDto[]; unreadCount: number } | null> {
     if (!token) return null;
 
@@ -691,7 +692,7 @@ export class SocialServiceClient {
         "Content-Type": "application/json",
         Authorization: `Bearer ${token.trim()}`,
       };
-      if (requestId) headers[HEADER_REQUEST_ID] = requestId;
+      Object.assign(headers, correlationHeadersFor(correlation ?? { lineage: await currentRequestLineage() }));
 
       const query = new URLSearchParams();
       if (limit) query.set("limit", String(limit));
@@ -715,7 +716,7 @@ export class SocialServiceClient {
   public async markNotificationRead(
     token: string,
     notificationId: string,
-    requestId?: string
+    correlation?: RequestCorrelationInput
   ): Promise<boolean> {
     if (!token) return false;
 
@@ -724,7 +725,7 @@ export class SocialServiceClient {
         "Content-Type": "application/json",
         Authorization: `Bearer ${token.trim()}`,
       };
-      if (requestId) headers[HEADER_REQUEST_ID] = requestId;
+      Object.assign(headers, correlationHeadersFor(correlation ?? { lineage: await currentRequestLineage() }));
 
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), this.timeoutMs);
@@ -748,7 +749,7 @@ export class SocialServiceClient {
   public async reportContent(
     token: string,
     request: ReportSocialContentRequest,
-    requestId?: string
+    correlation?: RequestCorrelationInput
   ): Promise<{ success: boolean; reportId?: string }> {
     if (!token) return { success: false };
 
@@ -757,7 +758,7 @@ export class SocialServiceClient {
         "Content-Type": "application/json",
         Authorization: `Bearer ${token.trim()}`,
       };
-      if (requestId) headers[HEADER_REQUEST_ID] = requestId;
+      Object.assign(headers, correlationHeadersFor(correlation ?? { lineage: await currentRequestLineage() }));
 
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), this.timeoutMs);

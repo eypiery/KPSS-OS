@@ -1,0 +1,15 @@
+﻿{
+  "graphify-guard": {
+    "PreToolUse": [
+      {
+        "matcher": "view_file|list_dir|run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "graphify hook-guard gemini"
+          }
+        ]
+      }
+    ]
+  }
+}

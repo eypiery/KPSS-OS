@@ -1,0 +1,5 @@
+# W0-C6 Part 5 — hermetic RED baseline artifacts are a format/plumbing check
+# only and are NOT committed. A real recorded pre-migration baseline
+# (provenance: "staging" | "production-readonly-window") IS committed here with a
+# `pre-migration-*` name. See docs/observability/RED_BASELINE.md.
+red-baseline-*.json

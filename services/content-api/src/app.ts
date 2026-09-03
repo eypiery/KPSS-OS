@@ -6,6 +6,8 @@ import {
   HttpServer,
   HealthCheckManager,
   createLogger,
+  createRedMetricsMiddleware,
+  type RedMetricsRegistry,
   type StructuredLogger,
 } from "@kpss/service-core";
 import { getPlayableLessons, getQuestionPool } from "@kpss/study-content";
@@ -15,6 +17,7 @@ import { registerRoutes } from "./routes/index.js";
 export interface ContentAppOptions {
   config?: Partial<ContentApiConfig>;
   logger?: StructuredLogger;
+  metricsRegistry?: RedMetricsRegistry;
 }
 
 export interface ContentAppInstance {
@@ -29,12 +32,14 @@ export interface ContentAppInstance {
 export function createContentApp(options?: ContentAppOptions | Partial<ContentApiConfig>): ContentAppInstance {
   let customConfig: Partial<ContentApiConfig> | undefined;
   let customLogger: StructuredLogger | undefined;
+  let customMetricsRegistry: RedMetricsRegistry | undefined;
 
   if (options) {
-    if ("config" in options || "logger" in options) {
+    if ("config" in options || "logger" in options || "metricsRegistry" in options) {
       const opts = options as ContentAppOptions;
       customConfig = opts.config;
       customLogger = opts.logger;
+      customMetricsRegistry = opts.metricsRegistry;
     } else {
       customConfig = options as Partial<ContentApiConfig>;
     }
@@ -61,6 +66,13 @@ export function createContentApp(options?: ContentAppOptions | Partial<ContentAp
       return { ok: false, message: (err as Error).message };
     }
   });
+
+  // RED (Rate/Errors/Duration) instrumentation on the common HTTP request seam.
+  // Uses the matched route template as the operation key — Content Delivery's
+  // topic/subject slugs and content/version identifiers never enter a label.
+  server.use(
+    createRedMetricsMiddleware({ serviceName: config.serviceName, registry: customMetricsRegistry }),
+  );
 
   registerRoutes(server, config, startTime, healthManager);
 

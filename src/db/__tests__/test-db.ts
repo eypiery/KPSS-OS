@@ -165,6 +165,45 @@ export async function createTestAuthUser(): Promise<string> {
 }
 
 /**
+ * W0-C3 — gerçek bir `auth.users` satırı oluşturur VE anon istemciyle
+ * `signInWithPassword` yaparak GERÇEK, Supabase tarafından imzalanmış bir
+ * erişim token'ı (ES256 JWT) döndürür. Üretim JWKS doğrulayıcı yolunun
+ * (`SupabaseTokenVerifier`) uçtan uca kanıtlanması için — `TestTokenVerifier`
+ * semantiğine bağlı KALMAYAN temsili izolasyon testi.
+ *
+ * Parola bu fonksiyonun İÇİNDE üretilir, yalnızca sign-in için kullanılır ve
+ * ASLA döndürülmez/loglanmaz. `email_confirm: true` olduğundan e-posta akışı
+ * gerekmez. Admin + anon istemcileri yalnızca izole TEST projesine bağlanır
+ * (`resolveTestEnvironment` guard'ı bunu doğrular).
+ */
+export async function createTestAuthUserWithAccessToken(): Promise<{
+  id: string;
+  email: string;
+  accessToken: string;
+}> {
+  const admin = getAdminClient();
+  const email = `test-${randomUUID()}@kpss-os.test`;
+  const password = randomTestPassword();
+  const { data, error } = await admin.auth.admin.createUser({ email, password, email_confirm: true });
+  if (error || !data.user) {
+    throw new Error(`createTestAuthUserWithAccessToken (create) başarısız: ${error?.message ?? "bilinmeyen hata"}`);
+  }
+
+  const { url, anonKey } = resolveTestEnvironment();
+  const anon = createClient(url, anonKey, { auth: { autoRefreshToken: false, persistSession: false } });
+  const signIn = await anon.auth.signInWithPassword({ email, password });
+  if (signIn.error || !signIn.data.session?.access_token) {
+    // Kimliği geri al ve yeniden fırlat — yarım kalmış kayıt bırakma.
+    await admin.auth.admin.deleteUser(data.user.id).catch(() => {});
+    throw new Error(
+      `createTestAuthUserWithAccessToken (sign-in) başarısız: ${signIn.error?.message ?? "session yok"}`,
+    );
+  }
+
+  return { id: data.user.id, email, accessToken: signIn.data.session.access_token };
+}
+
+/**
  * Test kullanıcısını siler (Admin API). Çağıran, uygulama-verisi temizliğini
  * (`afterEach`) BUNDAN ÖNCE tamamlamış olmalı (Bölüm 6 — auth.users → app
  * tabloları FK'leri henüz yokken bile, ileride kurulacak disiplinle

@@ -14,6 +14,8 @@ import {
   SupabaseTokenVerifier,
   createAuthMiddleware,
   createLogger,
+  createRedMetricsMiddleware,
+  type RedMetricsRegistry,
   type StructuredLogger,
 } from "@kpss/service-core";
 import { type SettingsApiConfig, loadConfig } from "./config.js";
@@ -30,6 +32,7 @@ export interface SettingsAppOptions {
   dbClient?: postgres.Sql;
   repository?: ISettingsRepository;
   contentProvider?: ISettingsContentProvider;
+  metricsRegistry?: RedMetricsRegistry;
 }
 
 export interface SettingsAppInstance {
@@ -47,6 +50,7 @@ export function createSettingsApp(options?: SettingsAppOptions | Partial<Setting
   let customDbClient: postgres.Sql | undefined;
   let customRepo: ISettingsRepository | undefined;
   let customContentProvider: ISettingsContentProvider | undefined;
+  let customMetricsRegistry: RedMetricsRegistry | undefined;
 
   if (options) {
     if (
@@ -55,7 +59,8 @@ export function createSettingsApp(options?: SettingsAppOptions | Partial<Setting
       "logger" in options ||
       "dbClient" in options ||
       "repository" in options ||
-      "contentProvider" in options
+      "contentProvider" in options ||
+      "metricsRegistry" in options
     ) {
       const opts = options as SettingsAppOptions;
       customConfig = opts.config;
@@ -64,6 +69,7 @@ export function createSettingsApp(options?: SettingsAppOptions | Partial<Setting
       customDbClient = opts.dbClient;
       customRepo = opts.repository;
       customContentProvider = opts.contentProvider;
+      customMetricsRegistry = opts.metricsRegistry;
     } else {
       customConfig = options as Partial<SettingsApiConfig>;
     }
@@ -106,6 +112,7 @@ export function createSettingsApp(options?: SettingsAppOptions | Partial<Setting
     repository = new PostgresSettingsRepository(dbClient, contentProvider);
   }
 
+  server.use(createRedMetricsMiddleware({ serviceName: config.serviceName, registry: customMetricsRegistry }));
   server.use(createAuthMiddleware(verifier, { optional: true }));
   registerRoutes(server, config, repository, startTime, dbClient);
 

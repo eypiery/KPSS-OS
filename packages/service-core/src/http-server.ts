@@ -4,19 +4,50 @@
 
 import { createServer, type IncomingMessage, type ServerResponse, type Server } from "node:http";
 import { URL } from "node:url";
-import { ServiceError, isServiceError, type AuthUserClaims, HEADER_REQUEST_ID } from "@kpss/contracts";
+import {
+  ServiceError,
+  isServiceError,
+  type AuthUserClaims,
+  HEADER_REQUEST_ID,
+  HEADER_CORRELATION_ID,
+  HEADER_CAUSATION_ID,
+  HEADER_TRACEPARENT,
+  HEADER_TRACESTATE,
+  sanitizeCorrelationId,
+  sanitizeCausationId,
+  parseTraceparent,
+  formatTraceparent,
+  sanitizeTracestate,
+} from "@kpss/contracts";
 import { resolveRequestId, attachRequestId } from "./request-id.js";
 import { createLogger, type StructuredLogger } from "./logging.js";
+
+/**
+ * Inbound synchronous request lineage (W0-C2), tolerant of absence. Malformed
+ * inbound values are dropped, never forwarded. An old caller that sends none of
+ * these headers still gets a valid context: `correlationId` falls back to the
+ * request id (the request is its own root), the rest are null.
+ */
+export interface InboundLineage {
+  correlationId: string;
+  causationId: string | null;
+  traceparent: string | null;
+  tracestate: string | null;
+}
 
 export interface RequestContext {
   req: IncomingMessage;
   res: ServerResponse;
   url: URL;
   pathname: string;
+  routeTemplate?: string;
   query: Record<string, string>;
   params: Record<string, string>;
   method: string;
   requestId: string;
+  /** Always populated by {@link HttpServer} for a real request; optional so
+   *  hand-built test contexts and old call sites keep compiling. */
+  lineage?: InboundLineage;
   logger: StructuredLogger;
   user?: AuthUserClaims | null;
   body?: unknown;
@@ -125,6 +156,16 @@ export class HttpServer {
     attachRequestId(res.getHeaders() as Record<string, string>, requestId);
     res.setHeader(HEADER_REQUEST_ID, requestId);
 
+    // W0-C2 — read (never blindly forward) the inbound lineage headers.
+    const inboundTraceparent = parseTraceparent(req.headers[HEADER_TRACEPARENT]);
+    const lineage: InboundLineage = {
+      correlationId: sanitizeCorrelationId(req.headers[HEADER_CORRELATION_ID]) ?? requestId,
+      causationId: sanitizeCausationId(req.headers[HEADER_CAUSATION_ID]),
+      traceparent: inboundTraceparent ? formatTraceparent(inboundTraceparent) : null,
+      tracestate: sanitizeTracestate(req.headers[HEADER_TRACESTATE]),
+    };
+    res.setHeader(HEADER_CORRELATION_ID, lineage.correlationId);
+
     if (this.isShuttingDown) {
       res.statusCode = 503;
       res.setHeader("Content-Type", "application/json");
@@ -139,7 +180,13 @@ export class HttpServer {
       query[key] = val;
     });
 
-    const logger = this.baseLogger.child({ requestId, path: pathname, method: req.method });
+    const logger = this.baseLogger.child({
+      requestId,
+      correlationId: lineage.correlationId,
+      ...(lineage.causationId ? { causationId: lineage.causationId } : {}),
+      path: pathname,
+      method: req.method,
+    });
 
     let body: unknown;
     try {
@@ -150,15 +197,18 @@ export class HttpServer {
     }
 
     const params: Record<string, string> = {};
+    let matchedRouteTemplate: string | undefined;
     let matchedHandler: RouteHandler | undefined = this.routes.get(`${req.method ?? "GET"} ${pathname}`);
-
-    if (!matchedHandler) {
+    if (matchedHandler) {
+      matchedRouteTemplate = pathname;
+    } else {
       const method = req.method ?? "GET";
       for (const route of this.routeList) {
         if (route.method === method) {
           const match = pathname.match(route.regex);
           if (match) {
             matchedHandler = route.handler;
+            matchedRouteTemplate = route.path;
             route.paramNames.forEach((name, i) => {
               params[name] = decodeURIComponent(match[i + 1]);
             });
@@ -173,10 +223,12 @@ export class HttpServer {
       res,
       url: reqUrl,
       pathname,
+      routeTemplate: matchedRouteTemplate,
       query,
       params,
       method: req.method ?? "GET",
       requestId,
+      lineage,
       logger,
       body,
     };

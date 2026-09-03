@@ -1,0 +1,51 @@
+# .graphifyignore — KPSS-OS knowledge-graph scope control
+#
+# Syntax: .gitignore spec. This file only ADDS exclusions on top of
+# .gitignore and graphify's built-in skip list (node_modules, .git, dist,
+# build, out, .next, .turbo, graphify-out, coverage, package-lock.json, ...).
+#
+# INTENTIONALLY STILL INDEXED (do not add here):
+#   docs/ and docs/content/         -> KPSS-OS source of truth
+#   src/ , packages/*/src , services/*/src
+#   src/db/ and src/db/migrations/  -> Drizzle schema + migrations
+#   services/game-api/db/migrations/
+#   e2e/ , scripts/                 -> test + tooling code
+#   .agents/rules/                  -> project execution rules
+#   AGENTS.md , CLAUDE.md , GEMINI.md , *.config.*  -> project config/instructions
+
+# --- generated / build output not always covered by .gitignore ---
+/out/
+/blob-report/
+packages/*/dist/
+packages/*/build/
+services/*/dist/
+services/*/build/
+*.tsbuildinfo
+*.min.js
+*.map
+
+# --- static assets: bytes, not architecture ---
+/public/
+
+# --- vendored / generated agent-tool config (upstream copies, not our source) ---
+# graphify's own skill + rule + workflow docs must not end up as graph nodes.
+/.claude/skills/
+/.claude/plugins/
+/.claude/CLAUDE.md
+/.claude/settings.json
+/.claude/settings.local.json
+/.gemini/skills/
+/.gemini/settings.json
+/.codex/
+/.agents/skills/
+/.agents/rules/graphify.md
+/.agents/workflows/graphify.md
+
+# --- QA / design-lab scratch (mostly already in .gitignore, kept explicit) ---
+/design-lab/
+qa-*/
+.browser-*
+.design-lab*
+
+# --- graphify's own output (also a built-in skip; kept explicit) ---
+/graphify-out/

@@ -14,6 +14,8 @@ import {
   type GameQuestionSetRequest,
   type GameQuestionSetResponse,
 } from "@kpss/contracts";
+import { correlationHeadersFor } from "@/lib/observability/request-lineage";
+import { currentRequestLineage } from "@/lib/observability/next-lineage";
 
 export interface ContentServiceClientOptions {
   baseUrl?: string;
@@ -49,6 +51,8 @@ export class ContentServiceClient {
       [HEADER_REQUEST_ID]: `next-content-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
       ...(options.headers as Record<string, string>),
     };
+    // W0-C2 — correlation/causation/W3C trace headers for this BFF hop.
+    Object.assign(headers, correlationHeadersFor({ lineage: await currentRequestLineage() }));
 
     try {
       const response = await fetch(`${this.baseUrl}${endpoint}`, {

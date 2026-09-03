@@ -1,6 +1,11 @@
 /**
  * @fileoverview API Edge / Gateway Client adapter for Game API service.
  * Resilient proxy seam with bounded timeouts, request correlation, and graceful degradation.
+ *
+ * Request correlation accepts either a legacy `x-request-id` string (unchanged
+ * behaviour) or an {@link EdgeCallContext} carrying full synchronous lineage
+ * (`correlation_id` / `causation_id` / W3C `traceparent`) — see
+ * `@/lib/observability` (Wave 0 / W0-C2).
  */
 
 import {
@@ -12,8 +17,15 @@ import {
   type SubmitGameAnswerResponse,
   type FinishGameSessionResponse,
   type GetGameSessionResponse,
-  HEADER_REQUEST_ID,
 } from "@kpss/contracts";
+import {
+  correlationHeadersFor,
+  type EdgeCallContext,
+  type RequestCorrelationInput,
+} from "@/lib/observability";
+import { currentRequestLineage } from "@/lib/observability/next-lineage";
+
+export type { EdgeCallContext };
 
 export interface GameClientOptions {
   baseUrl?: string;
@@ -38,14 +50,12 @@ export class GameServiceClient {
    * Fetches Game API metadata with failure isolation.
    * If service is offline, returns null.
    */
-  public async getMeta(requestId?: string): Promise<GameMetaDto | null> {
+  public async getMeta(correlation?: RequestCorrelationInput): Promise<GameMetaDto | null> {
     try {
       const headers: Record<string, string> = {
         "Content-Type": "application/json",
       };
-      if (requestId) {
-        headers[HEADER_REQUEST_ID] = requestId;
-      }
+      Object.assign(headers, correlationHeadersFor(correlation ?? { lineage: await currentRequestLineage() }));
 
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), this.timeoutMs);
@@ -70,12 +80,10 @@ export class GameServiceClient {
   /**
    * Checks liveness of Game API service.
    */
-  public async checkLive(requestId?: string): Promise<GameHealthResponse | null> {
+  public async checkLive(correlation?: RequestCorrelationInput): Promise<GameHealthResponse | null> {
     try {
       const headers: Record<string, string> = {};
-      if (requestId) {
-        headers[HEADER_REQUEST_ID] = requestId;
-      }
+      Object.assign(headers, correlationHeadersFor(correlation ?? { lineage: await currentRequestLineage() }));
 
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), this.timeoutMs);
@@ -102,7 +110,7 @@ export class GameServiceClient {
    */
   public async getAuthSession(
     token: string,
-    requestId?: string
+    correlation?: RequestCorrelationInput
   ): Promise<GameAuthSessionResult> {
     if (!token || typeof token !== "string" || token.trim().length === 0) {
       return { authenticated: false, error: "Missing authentication token" };
@@ -112,9 +120,7 @@ export class GameServiceClient {
       const headers: Record<string, string> = {
         Authorization: `Bearer ${token.trim()}`,
       };
-      if (requestId) {
-        headers[HEADER_REQUEST_ID] = requestId;
-      }
+      Object.assign(headers, correlationHeadersFor(correlation ?? { lineage: await currentRequestLineage() }));
 
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), this.timeoutMs);
@@ -151,7 +157,7 @@ export class GameServiceClient {
   public async startSession(
     token: string,
     request: StartGameSessionRequest,
-    requestId?: string
+    correlation?: RequestCorrelationInput
   ): Promise<StartGameSessionResponse | null> {
     if (!token) return null;
 
@@ -160,9 +166,7 @@ export class GameServiceClient {
         "Content-Type": "application/json",
         Authorization: `Bearer ${token.trim()}`,
       };
-      if (requestId) {
-        headers[HEADER_REQUEST_ID] = requestId;
-      }
+      Object.assign(headers, correlationHeadersFor(correlation ?? { lineage: await currentRequestLineage() }));
 
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), this.timeoutMs);
@@ -188,7 +192,7 @@ export class GameServiceClient {
     token: string,
     sessionId: string,
     request: SubmitGameAnswerRequest,
-    requestId?: string
+    correlation?: RequestCorrelationInput
   ): Promise<SubmitGameAnswerResponse | null> {
     if (!token || !sessionId) return null;
 
@@ -197,9 +201,7 @@ export class GameServiceClient {
         "Content-Type": "application/json",
         Authorization: `Bearer ${token.trim()}`,
       };
-      if (requestId) {
-        headers[HEADER_REQUEST_ID] = requestId;
-      }
+      Object.assign(headers, correlationHeadersFor(correlation ?? { lineage: await currentRequestLineage() }));
 
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), this.timeoutMs);
@@ -224,7 +226,7 @@ export class GameServiceClient {
   public async finishSession(
     token: string,
     sessionId: string,
-    requestId?: string
+    correlation?: RequestCorrelationInput
   ): Promise<FinishGameSessionResponse | null> {
     if (!token || !sessionId) return null;
 
@@ -233,9 +235,7 @@ export class GameServiceClient {
         "Content-Type": "application/json",
         Authorization: `Bearer ${token.trim()}`,
       };
-      if (requestId) {
-        headers[HEADER_REQUEST_ID] = requestId;
-      }
+      Object.assign(headers, correlationHeadersFor(correlation ?? { lineage: await currentRequestLineage() }));
 
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), this.timeoutMs);
@@ -260,7 +260,7 @@ export class GameServiceClient {
   public async getSession(
     token: string,
     sessionId: string,
-    requestId?: string
+    correlation?: RequestCorrelationInput
   ): Promise<GetGameSessionResponse | null> {
     if (!token || !sessionId) return null;
 
@@ -268,9 +268,7 @@ export class GameServiceClient {
       const headers: Record<string, string> = {
         Authorization: `Bearer ${token.trim()}`,
       };
-      if (requestId) {
-        headers[HEADER_REQUEST_ID] = requestId;
-      }
+      Object.assign(headers, correlationHeadersFor(correlation ?? { lineage: await currentRequestLineage() }));
 
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), this.timeoutMs);

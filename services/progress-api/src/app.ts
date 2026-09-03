@@ -9,6 +9,8 @@ import {
   HealthCheckManager,
   createLogger,
   createAuthMiddleware,
+  createRedMetricsMiddleware,
+  type RedMetricsRegistry,
   SupabaseTokenVerifier,
   type StructuredLogger,
 } from "@kpss/service-core";
@@ -25,6 +27,7 @@ export interface ProgressAppOptions {
   logger?: StructuredLogger;
   dbClient?: postgres.Sql;
   repositories?: ProgressRepositories;
+  metricsRegistry?: RedMetricsRegistry;
 }
 
 export interface ProgressAppInstance {
@@ -47,6 +50,7 @@ export function createProgressApp(
   let customLogger: StructuredLogger | undefined;
   let customDbClient: postgres.Sql | undefined;
   let customRepos: ProgressRepositories | undefined;
+  let customMetricsRegistry: RedMetricsRegistry | undefined;
 
   if (options) {
     if (
@@ -54,7 +58,8 @@ export function createProgressApp(
       "verifier" in options ||
       "logger" in options ||
       "dbClient" in options ||
-      "repositories" in options
+      "repositories" in options ||
+      "metricsRegistry" in options
     ) {
       const opts = options as ProgressAppOptions;
       customConfig = opts.config;
@@ -62,6 +67,7 @@ export function createProgressApp(
       customLogger = opts.logger;
       customDbClient = opts.dbClient;
       customRepos = opts.repositories;
+      customMetricsRegistry = opts.metricsRegistry;
     } else {
       customConfig = options as Partial<ProgressApiConfig>;
     }
@@ -121,6 +127,9 @@ export function createProgressApp(
       };
     });
   }
+
+  // Attach RED metrics middleware
+  server.use(createRedMetricsMiddleware({ serviceName: config.serviceName, registry: customMetricsRegistry }));
 
   // Attach optional auth middleware: parses Authorization Bearer header if present
   server.use(createAuthMiddleware(verifier, { optional: true }));

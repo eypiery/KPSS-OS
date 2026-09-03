@@ -32,6 +32,8 @@ import {
   type PlannerTodayDto,
   type SetTaskStatusRequest,
 } from "@kpss/contracts";
+import { correlationHeadersFor } from "@/lib/observability/request-lineage";
+import { currentRequestLineage } from "@/lib/observability/next-lineage";
 
 export class PlannerServiceUnavailableError extends Error {
   constructor(message: string) {
@@ -92,6 +94,11 @@ export class PlannerServiceClient {
       "Content-Type": "application/json",
       [HEADER_REQUEST_ID]: `next-planner-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
     };
+    // W0-C2 — attach the current BFF operation's correlation/causation/W3C
+    // trace headers (propagated unchanged from the inbound request, or a fresh
+    // synthetic root for a non-request/background call). Overwrites x-request-id
+    // with a fresh per-hop id.
+    Object.assign(headers, correlationHeadersFor({ lineage: await currentRequestLineage() }));
     if (opts.system) {
       if (!this.serviceSecret) {
         throw new Error("PlannerServiceClient: system call requires PLANNER_SERVICE_SECRET.");

@@ -1,0 +1,420 @@
+{
+  "meta": {
+    "formatVersion": "1.0.0",
+    "domain": "carryover",
+    "description": "Deterministic frozen test fixtures for Section 6.6 Task Carryover rules (decideTaskCarry) and Rest Day movement (shouldMoveForRestDay).",
+    "createdAt": "2026-09-02T12:00:00.000Z",
+    "totalCases": 25
+  },
+  "decisions": [
+    {
+      "id": "CARRY_COMPLETED_TASK",
+      "name": "Completed task does not carry over",
+      "category": "normal",
+      "description": "Tasks with status 'tamamlandi' produce no_carry regardless of type or carry count.",
+      "input": {
+        "status": "tamamlandi",
+        "type": "konu_calisma",
+        "carryCount": 0,
+        "targetQuestions": null,
+        "completedQuestions": 0
+      },
+      "expected": {
+        "action": "no_carry",
+        "targetQuestions": null
+      }
+    },
+    {
+      "id": "CARRY_CANCELED_TASK",
+      "name": "Canceled task does not carry over",
+      "category": "normal",
+      "description": "Tasks with status 'iptal' produce no_carry.",
+      "input": {
+        "status": "iptal",
+        "type": "soru_cozumu",
+        "carryCount": 0,
+        "targetQuestions": 30,
+        "completedQuestions": 0
+      },
+      "expected": {
+        "action": "no_carry",
+        "targetQuestions": null
+      }
+    },
+    {
+      "id": "CARRY_PENDING_STUDY_INITIAL",
+      "name": "Initial pending study task carries over as-is",
+      "category": "normal",
+      "description": "Pending topic study task with carryCount=0 carries over with targetQuestions=null.",
+      "input": {
+        "status": "bekliyor",
+        "type": "konu_calisma",
+        "carryCount": 0,
+        "targetQuestions": null,
+        "completedQuestions": 0
+      },
+      "expected": {
+        "action": "carry",
+        "targetQuestions": null
+      }
+    },
+    {
+      "id": "CARRY_PENDING_STUDY_FIRST_CARRY",
+      "name": "Pending study task on first carry carries over",
+      "category": "normal",
+      "description": "Pending topic study task with carryCount=1 is permitted to carry one more time.",
+      "input": {
+        "status": "bekliyor",
+        "type": "konu_calisma",
+        "carryCount": 1,
+        "targetQuestions": null,
+        "completedQuestions": 0
+      },
+      "expected": {
+        "action": "carry",
+        "targetQuestions": null
+      }
+    },
+    {
+      "id": "CARRY_BLOCKED_STUDY_CEILING",
+      "name": "Pending study task at carry ceiling (2) is blocked",
+      "category": "boundary",
+      "description": "Tasks that have already been carried 2 times cannot carry again (carryCount >= 2).",
+      "input": {
+        "status": "bekliyor",
+        "type": "konu_calisma",
+        "carryCount": 2,
+        "targetQuestions": null,
+        "completedQuestions": 0
+      },
+      "expected": {
+        "action": "carry_blocked",
+        "targetQuestions": null
+      }
+    },
+    {
+      "id": "CARRY_BLOCKED_STUDY_OVER_CEILING",
+      "name": "Task with carryCount exceeding ceiling (3) is blocked",
+      "category": "edge",
+      "description": "Defensive check confirming any carryCount > 2 is blocked.",
+      "input": {
+        "status": "bekliyor",
+        "type": "konu_calisma",
+        "carryCount": 3,
+        "targetQuestions": null,
+        "completedQuestions": 0
+      },
+      "expected": {
+        "action": "carry_blocked",
+        "targetQuestions": null
+      }
+    },
+    {
+      "id": "CARRY_SORU_UNSTARTED",
+      "name": "Unstarted soru_cozumu carries full target questions",
+      "category": "normal",
+      "description": "When completedQuestions is 0, full target amount carries forward.",
+      "input": {
+        "status": "bekliyor",
+        "type": "soru_cozumu",
+        "carryCount": 0,
+        "targetQuestions": 50,
+        "completedQuestions": 0
+      },
+      "expected": {
+        "action": "carry",
+        "targetQuestions": 50
+      }
+    },
+    {
+      "id": "CARRY_SORU_PARTIAL_FIRST",
+      "name": "Partially completed soru_cozumu carries remaining questions (RT2-05)",
+      "category": "normal",
+      "description": "Target 50 with 20 completed leaves 30 remaining to carry.",
+      "input": {
+        "status": "bekliyor",
+        "type": "soru_cozumu",
+        "carryCount": 0,
+        "targetQuestions": 50,
+        "completedQuestions": 20
+      },
+      "expected": {
+        "action": "carry",
+        "targetQuestions": 30
+      }
+    },
+    {
+      "id": "CARRY_SORU_PARTIAL_SECOND",
+      "name": "Partially completed soru_cozumu on second carry",
+      "category": "normal",
+      "description": "Target 50 with 35 completed and carryCount=1 leaves 15 questions for final carry.",
+      "input": {
+        "status": "bekliyor",
+        "type": "soru_cozumu",
+        "carryCount": 1,
+        "targetQuestions": 50,
+        "completedQuestions": 35
+      },
+      "expected": {
+        "action": "carry",
+        "targetQuestions": 15
+      }
+    },
+    {
+      "id": "CARRY_SORU_COMPLETED_BY_COUNT",
+      "name": "Soru_cozumu whose target is met by session sum does not carry",
+      "category": "boundary",
+      "description": "Even if task status is still bekliyor, targetQuestions - completedQuestions <= 0 yields no_carry.",
+      "input": {
+        "status": "bekliyor",
+        "type": "soru_cozumu",
+        "carryCount": 0,
+        "targetQuestions": 50,
+        "completedQuestions": 50
+      },
+      "expected": {
+        "action": "no_carry",
+        "targetQuestions": null
+      }
+    },
+    {
+      "id": "CARRY_SORU_OVERCOMPLETED_BY_COUNT",
+      "name": "Soru_cozumu whose target is exceeded does not carry",
+      "category": "edge",
+      "description": "Target 50 with 60 completed questions yields no_carry.",
+      "input": {
+        "status": "bekliyor",
+        "type": "soru_cozumu",
+        "carryCount": 0,
+        "targetQuestions": 50,
+        "completedQuestions": 60
+      },
+      "expected": {
+        "action": "no_carry",
+        "targetQuestions": null
+      }
+    },
+    {
+      "id": "CARRY_SORU_LAST_QUESTION_REMAINING",
+      "name": "Soru_cozumu with exactly 1 question remaining",
+      "category": "edge",
+      "description": "Target 50 with 49 completed questions carries remaining 1 question.",
+      "input": {
+        "status": "bekliyor",
+        "type": "soru_cozumu",
+        "carryCount": 1,
+        "targetQuestions": 50,
+        "completedQuestions": 49
+      },
+      "expected": {
+        "action": "carry",
+        "targetQuestions": 1
+      }
+    },
+    {
+      "id": "CARRY_SORU_PARTIAL_BLOCKED",
+      "name": "Partially completed soru_cozumu at carry limit is blocked",
+      "category": "boundary",
+      "description": "Target 50 with 20 completed but carryCount=2 blocks carryover.",
+      "input": {
+        "status": "bekliyor",
+        "type": "soru_cozumu",
+        "carryCount": 2,
+        "targetQuestions": 50,
+        "completedQuestions": 20
+      },
+      "expected": {
+        "action": "carry_blocked",
+        "targetQuestions": null
+      }
+    },
+    {
+      "id": "CARRY_SORU_COMPLETED_AT_CEILING",
+      "name": "Soru_cozumu satisfied at carry limit returns no_carry rather than carry_blocked",
+      "category": "edge",
+      "description": "When target is already met (remaining <= 0), no_carry is returned before carryCount check.",
+      "input": {
+        "status": "bekliyor",
+        "type": "soru_cozumu",
+        "carryCount": 2,
+        "targetQuestions": 50,
+        "completedQuestions": 50
+      },
+      "expected": {
+        "action": "no_carry",
+        "targetQuestions": null
+      },
+      "legacyQuirkNote": "Order of checks in decideTaskCarry evaluates remaining <= 0 BEFORE checking carryCount >= 2 for soru_cozumu."
+    },
+    {
+      "id": "CARRY_SORU_NULL_TARGET",
+      "name": "Soru_cozumu with null target questions carries with null target",
+      "category": "edge",
+      "description": "When targetQuestions is null, soru_cozumu behaves like general tasks.",
+      "input": {
+        "status": "bekliyor",
+        "type": "soru_cozumu",
+        "carryCount": 0,
+        "targetQuestions": null,
+        "completedQuestions": 0
+      },
+      "expected": {
+        "action": "carry",
+        "targetQuestions": null
+      }
+    },
+    {
+      "id": "CARRY_SORU_NULL_TARGET_BLOCKED",
+      "name": "Soru_cozumu with null target at ceiling is blocked",
+      "category": "edge",
+      "description": "When targetQuestions is null and carryCount=2, carry is blocked.",
+      "input": {
+        "status": "bekliyor",
+        "type": "soru_cozumu",
+        "carryCount": 2,
+        "targetQuestions": null,
+        "completedQuestions": 0
+      },
+      "expected": {
+        "action": "carry_blocked",
+        "targetQuestions": null
+      }
+    },
+    {
+      "id": "CARRY_OTHER_TEKRAR",
+      "name": "Review task (tekrar) carries over",
+      "category": "normal",
+      "description": "Non-question task type 'tekrar' carries over cleanly.",
+      "input": {
+        "status": "bekliyor",
+        "type": "tekrar",
+        "carryCount": 0,
+        "targetQuestions": null,
+        "completedQuestions": 0
+      },
+      "expected": {
+        "action": "carry",
+        "targetQuestions": null
+      }
+    },
+    {
+      "id": "CARRY_OTHER_DENEME",
+      "name": "Practice exam task (deneme) carries over on first carry",
+      "category": "normal",
+      "description": "Task type 'deneme' carries forward on first carry.",
+      "input": {
+        "status": "bekliyor",
+        "type": "deneme",
+        "carryCount": 1,
+        "targetQuestions": null,
+        "completedQuestions": 0
+      },
+      "expected": {
+        "action": "carry",
+        "targetQuestions": null
+      }
+    },
+    {
+      "id": "CARRY_OTHER_DENEME_ANALIZI_BLOCKED",
+      "name": "Practice exam analysis task (deneme_analizi) blocked at ceiling",
+      "category": "boundary",
+      "description": "Task type 'deneme_analizi' is blocked at carryCount=2.",
+      "input": {
+        "status": "bekliyor",
+        "type": "deneme_analizi",
+        "carryCount": 2,
+        "targetQuestions": null,
+        "completedQuestions": 0
+      },
+      "expected": {
+        "action": "carry_blocked",
+        "targetQuestions": null
+      }
+    },
+    {
+      "id": "CARRY_OTHER_YANLIS_ANALIZI",
+      "name": "Wrong answer analysis task with target questions carries target",
+      "category": "normal",
+      "description": "Task type 'yanlis_analizi' preserves non-null targetQuestions.",
+      "input": {
+        "status": "bekliyor",
+        "type": "yanlis_analizi",
+        "carryCount": 0,
+        "targetQuestions": 20,
+        "completedQuestions": 0
+      },
+      "expected": {
+        "action": "carry",
+        "targetQuestions": 20
+      }
+    },
+    {
+      "id": "CARRY_LEGACY_DEVREDILDI_QUIRK",
+      "name": "Observed legacy behavior: status 'devredildi' is not filtered in pure function",
+      "category": "edge",
+      "description": "decideTaskCarry checks only tamamlandi and iptal; a task already marked devredildi with carryCount=0 returns carry.",
+      "input": {
+        "status": "devredildi",
+        "type": "konu_calisma",
+        "carryCount": 0,
+        "targetQuestions": null,
+        "completedQuestions": 0
+      },
+      "expected": {
+        "action": "carry",
+        "targetQuestions": null
+      },
+      "legacyQuirkNote": "decideTaskCarry does not check status === 'devredildi'. Calling queries in production are expected to filter WHERE status = 'bekliyor'."
+    }
+  ],
+  "restDay": [
+    {
+      "id": "REST_DAY_BEKLIYOR",
+      "name": "Pending tasks are moved on rest day declaration",
+      "category": "normal",
+      "description": "shouldMoveForRestDay returns true for status 'bekliyor'.",
+      "input": {
+        "status": "bekliyor"
+      },
+      "expected": {
+        "shouldMove": true
+      }
+    },
+    {
+      "id": "REST_DAY_TAMAMLANDI",
+      "name": "Completed tasks are not moved on rest day",
+      "category": "normal",
+      "description": "shouldMoveForRestDay returns false for status 'tamamlandi'.",
+      "input": {
+        "status": "tamamlandi"
+      },
+      "expected": {
+        "shouldMove": false
+      }
+    },
+    {
+      "id": "REST_DAY_DEVREDILDI",
+      "name": "Already carried tasks are not moved on rest day",
+      "category": "normal",
+      "description": "shouldMoveForRestDay returns false for status 'devredildi'.",
+      "input": {
+        "status": "devredildi"
+      },
+      "expected": {
+        "shouldMove": false
+      }
+    },
+    {
+      "id": "REST_DAY_IPTAL",
+      "name": "Canceled tasks are not moved on rest day",
+      "category": "normal",
+      "description": "shouldMoveForRestDay returns false for status 'iptal'.",
+      "input": {
+        "status": "iptal"
+      },
+      "expected": {
+        "shouldMove": false
+      }
+    }
+  ]
+}

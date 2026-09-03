@@ -1,0 +1,373 @@
+{
+  "meta": {
+    "formatVersion": "1.0.0",
+    "domain": "mastery",
+    "description": "Deterministic frozen test fixtures for Section 3.3 Topic Mastery calculation (calculateMasteryScore).",
+    "createdAt": "2026-09-02T12:00:00.000Z",
+    "totalCases": 15
+  },
+  "cases": [
+    {
+      "id": "MASTERY_NORMAL_WITH_EXAM",
+      "name": "Standard mastery calculation with exam component present",
+      "category": "normal",
+      "description": "Standard weights ws=0.5, wr=0.3, wd=0.2 applied when examNormPerf is provided.",
+      "input": {
+        "last50AccuracyPct": 80,
+        "srLevelScore": 60,
+        "examNormPerf": 70
+      },
+      "expected": {
+        "score": 72,
+        "components": {
+          "accuracy": 80,
+          "srLevel": 60,
+          "exam": 70,
+          "weights": {
+            "ws": 0.5,
+            "wr": 0.3,
+            "wd": 0.2
+          }
+        }
+      }
+    },
+    {
+      "id": "MASTERY_NORMAL_WITHOUT_EXAM",
+      "name": "Standard mastery calculation without exam component (null)",
+      "category": "normal",
+      "description": "Redistributed weights ws=0.625, wr=0.375, wd=0 when examNormPerf is null.",
+      "input": {
+        "last50AccuracyPct": 80,
+        "srLevelScore": 60,
+        "examNormPerf": null
+      },
+      "expected": {
+        "score": 73,
+        "components": {
+          "accuracy": 80,
+          "srLevel": 60,
+          "exam": null,
+          "weights": {
+            "ws": 0.625,
+            "wr": 0.375,
+            "wd": 0
+          }
+        }
+      },
+      "legacyQuirkNote": "Raw score is 72.5. JavaScript Math.round(72.5) rounds half-up to 73. Parity with Spring requires Math.round / RoundingMode.HALF_UP behavior."
+    },
+    {
+      "id": "MASTERY_BOUNDARY_ALL_ZERO_WITH_EXAM",
+      "name": "All components zero with exam present",
+      "category": "boundary",
+      "description": "Boundary case where all input performance metrics are zero.",
+      "input": {
+        "last50AccuracyPct": 0,
+        "srLevelScore": 0,
+        "examNormPerf": 0
+      },
+      "expected": {
+        "score": 0,
+        "components": {
+          "accuracy": 0,
+          "srLevel": 0,
+          "exam": 0,
+          "weights": {
+            "ws": 0.5,
+            "wr": 0.3,
+            "wd": 0.2
+          }
+        }
+      }
+    },
+    {
+      "id": "MASTERY_BOUNDARY_ALL_ZERO_WITHOUT_EXAM",
+      "name": "All components zero without exam component",
+      "category": "boundary",
+      "description": "Boundary case where accuracy and SR are zero and exam is absent.",
+      "input": {
+        "last50AccuracyPct": 0,
+        "srLevelScore": 0,
+        "examNormPerf": null
+      },
+      "expected": {
+        "score": 0,
+        "components": {
+          "accuracy": 0,
+          "srLevel": 0,
+          "exam": null,
+          "weights": {
+            "ws": 0.625,
+            "wr": 0.375,
+            "wd": 0
+          }
+        }
+      }
+    },
+    {
+      "id": "MASTERY_BOUNDARY_ALL_PERFECT_WITH_EXAM",
+      "name": "All components 100 with exam present",
+      "category": "boundary",
+      "description": "Maximum boundary score of 100 when all three components are 100.",
+      "input": {
+        "last50AccuracyPct": 100,
+        "srLevelScore": 100,
+        "examNormPerf": 100
+      },
+      "expected": {
+        "score": 100,
+        "components": {
+          "accuracy": 100,
+          "srLevel": 100,
+          "exam": 100,
+          "weights": {
+            "ws": 0.5,
+            "wr": 0.3,
+            "wd": 0.2
+          }
+        }
+      }
+    },
+    {
+      "id": "MASTERY_BOUNDARY_ALL_PERFECT_WITHOUT_EXAM",
+      "name": "All available components 100 without exam component",
+      "category": "boundary",
+      "description": "Maximum boundary score of 100 when accuracy and SR are 100 and weights are redistributed.",
+      "input": {
+        "last50AccuracyPct": 100,
+        "srLevelScore": 100,
+        "examNormPerf": null
+      },
+      "expected": {
+        "score": 100,
+        "components": {
+          "accuracy": 100,
+          "srLevel": 100,
+          "exam": null,
+          "weights": {
+            "ws": 0.625,
+            "wr": 0.375,
+            "wd": 0
+          }
+        }
+      }
+    },
+    {
+      "id": "MASTERY_EDGE_ROUNDING_HALF_UP",
+      "name": "Exact 0.5 fractional boundary rounds up",
+      "category": "edge",
+      "description": "Tests precision threshold where weighted sum equals exactly 72.5.",
+      "input": {
+        "last50AccuracyPct": 80,
+        "srLevelScore": 61,
+        "examNormPerf": 71
+      },
+      "expected": {
+        "score": 73,
+        "components": {
+          "accuracy": 80,
+          "srLevel": 61,
+          "exam": 71,
+          "weights": {
+            "ws": 0.5,
+            "wr": 0.3,
+            "wd": 0.2
+          }
+        }
+      },
+      "legacyQuirkNote": "0.5*80 + 0.3*61 + 0.2*71 = 40 + 18.3 + 14.2 = 72.5. Math.round(72.5) evaluates to 73."
+    },
+    {
+      "id": "MASTERY_EDGE_ROUNDING_HALF_DOWN_BELOW",
+      "name": "Fractional value strictly below 0.5 rounds down",
+      "category": "edge",
+      "description": "Tests precision threshold where weighted sum is 72.3 and rounds down to 72.",
+      "input": {
+        "last50AccuracyPct": 80,
+        "srLevelScore": 61,
+        "examNormPerf": 70
+      },
+      "expected": {
+        "score": 72,
+        "components": {
+          "accuracy": 80,
+          "srLevel": 61,
+          "exam": 70,
+          "weights": {
+            "ws": 0.5,
+            "wr": 0.3,
+            "wd": 0.2
+          }
+        }
+      }
+    },
+    {
+      "id": "MASTERY_EDGE_ROUNDING_ABOVE_HALF",
+      "name": "Fractional value above 0.5 rounds up",
+      "category": "edge",
+      "description": "Tests precision threshold where weighted sum is 72.6 and rounds up to 73.",
+      "input": {
+        "last50AccuracyPct": 80,
+        "srLevelScore": 62,
+        "examNormPerf": 70
+      },
+      "expected": {
+        "score": 73,
+        "components": {
+          "accuracy": 80,
+          "srLevel": 62,
+          "exam": 70,
+          "weights": {
+            "ws": 0.5,
+            "wr": 0.3,
+            "wd": 0.2
+          }
+        }
+      }
+    },
+    {
+      "id": "MASTERY_EDGE_HIGH_STUDY_ZERO_EXAM",
+      "name": "High study accuracy and SR level but failed exam (0)",
+      "category": "edge",
+      "description": "Exam score of 0 materially drags down overall mastery score.",
+      "input": {
+        "last50AccuracyPct": 90,
+        "srLevelScore": 80,
+        "examNormPerf": 0
+      },
+      "expected": {
+        "score": 69,
+        "components": {
+          "accuracy": 90,
+          "srLevel": 80,
+          "exam": 0,
+          "weights": {
+            "ws": 0.5,
+            "wr": 0.3,
+            "wd": 0.2
+          }
+        }
+      }
+    },
+    {
+      "id": "MASTERY_EDGE_ZERO_STUDY_HIGH_EXAM",
+      "name": "No study history (0) but high exam performance (90)",
+      "category": "edge",
+      "description": "Exam performance alone only contributes up to 20% of mastery.",
+      "input": {
+        "last50AccuracyPct": 0,
+        "srLevelScore": 0,
+        "examNormPerf": 90
+      },
+      "expected": {
+        "score": 18,
+        "components": {
+          "accuracy": 0,
+          "srLevel": 0,
+          "exam": 90,
+          "weights": {
+            "ws": 0.5,
+            "wr": 0.3,
+            "wd": 0.2
+          }
+        }
+      }
+    },
+    {
+      "id": "MASTERY_EDGE_MISSING_EXAM_VS_ZERO_EXAM",
+      "name": "Distinction between missing exam data (null) and failed exam (0)",
+      "category": "edge",
+      "description": "Proves 'no exam data' (null) is not treated as 0 (which produces 58) nor 100 (which produces 78).",
+      "input": {
+        "last50AccuracyPct": 80,
+        "srLevelScore": 60,
+        "examNormPerf": 0
+      },
+      "expected": {
+        "score": 58,
+        "components": {
+          "accuracy": 80,
+          "srLevel": 60,
+          "exam": 0,
+          "weights": {
+            "ws": 0.5,
+            "wr": 0.3,
+            "wd": 0.2
+          }
+        }
+      }
+    },
+    {
+      "id": "MASTERY_EDGE_NORM_PERF_STRONG",
+      "name": "Normalized exam performance: 36 correct / 4 wrong (90%)",
+      "category": "edge",
+      "description": "Simulates 40-question sample with 4 mistakes (RT2-11).",
+      "input": {
+        "last50AccuracyPct": 50,
+        "srLevelScore": 50,
+        "examNormPerf": 90
+      },
+      "expected": {
+        "score": 58,
+        "components": {
+          "accuracy": 50,
+          "srLevel": 50,
+          "exam": 90,
+          "weights": {
+            "ws": 0.5,
+            "wr": 0.3,
+            "wd": 0.2
+          }
+        }
+      }
+    },
+    {
+      "id": "MASTERY_EDGE_NORM_PERF_COLLAPSED",
+      "name": "Normalized exam performance: 0 correct / 4 wrong (0%)",
+      "category": "edge",
+      "description": "Simulates 4-question sample with 4 mistakes (RT2-11).",
+      "input": {
+        "last50AccuracyPct": 50,
+        "srLevelScore": 50,
+        "examNormPerf": 0
+      },
+      "expected": {
+        "score": 40,
+        "components": {
+          "accuracy": 50,
+          "srLevel": 50,
+          "exam": 0,
+          "weights": {
+            "ws": 0.5,
+            "wr": 0.3,
+            "wd": 0.2
+          }
+        }
+      }
+    },
+    {
+      "id": "MASTERY_EDGE_FRACTIONAL_INPUTS",
+      "name": "Fractional percentages from real-world question logs",
+      "category": "edge",
+      "description": "Realistic non-integer accuracy percentages from odd question counts.",
+      "input": {
+        "last50AccuracyPct": 77.5,
+        "srLevelScore": 40,
+        "examNormPerf": 82.5
+      },
+      "expected": {
+        "score": 67,
+        "components": {
+          "accuracy": 77.5,
+          "srLevel": 40,
+          "exam": 82.5,
+          "weights": {
+            "ws": 0.5,
+            "wr": 0.3,
+            "wd": 0.2
+          }
+        }
+      }
+    }
+  ]
+}

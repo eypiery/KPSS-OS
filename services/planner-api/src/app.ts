@@ -10,6 +10,8 @@ import {
   SupabaseTokenVerifier,
   createAuthMiddleware,
   createLogger,
+  createRedMetricsMiddleware,
+  type RedMetricsRegistry,
   type StructuredLogger,
 } from "@kpss/service-core";
 import { type PlannerServiceConfig, loadConfig } from "./config.js";
@@ -42,6 +44,7 @@ export interface PlannerAppOptions {
   curriculumProvider?: IPlannerCurriculumProvider;
   settingsProvider?: IPlannerSettingsProvider;
   progressProvider?: IPlannerProgressProvider;
+  metricsRegistry?: RedMetricsRegistry;
 }
 
 export interface PlannerAppInstance {
@@ -66,6 +69,7 @@ export function createPlannerApp(options?: PlannerAppOptions | Partial<PlannerSe
   let customCurriculumProvider: IPlannerCurriculumProvider | undefined;
   let customSettingsProvider: IPlannerSettingsProvider | undefined;
   let customProgressProvider: IPlannerProgressProvider | undefined;
+  let customMetricsRegistry: RedMetricsRegistry | undefined;
 
   if (options) {
     if (
@@ -77,7 +81,8 @@ export function createPlannerApp(options?: PlannerAppOptions | Partial<PlannerSe
       "clock" in options ||
       "curriculumProvider" in options ||
       "settingsProvider" in options ||
-      "progressProvider" in options
+      "progressProvider" in options ||
+      "metricsRegistry" in options
     ) {
       const opts = options as PlannerAppOptions;
       customConfig = opts.config;
@@ -89,6 +94,7 @@ export function createPlannerApp(options?: PlannerAppOptions | Partial<PlannerSe
       customCurriculumProvider = opts.curriculumProvider;
       customSettingsProvider = opts.settingsProvider;
       customProgressProvider = opts.progressProvider;
+      customMetricsRegistry = opts.metricsRegistry;
     } else {
       customConfig = options as Partial<PlannerServiceConfig>;
     }
@@ -150,6 +156,7 @@ export function createPlannerApp(options?: PlannerAppOptions | Partial<PlannerSe
     );
   }
 
+  server.use(createRedMetricsMiddleware({ serviceName: config.serviceName, registry: customMetricsRegistry }));
   server.use(createAuthMiddleware(verifier, { optional: true }));
   registerRoutes(
     server,

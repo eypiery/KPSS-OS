@@ -1,0 +1,113 @@
+name: Service DB backup (8 dedicated service databases)
+
+# W0-C6 Part C — SAFE backup foundation for the 8 dedicated service logical
+# databases (Core already has .github/workflows/nightly-backup.yml).
+#
+# READ-ONLY. This workflow ONLY runs `pg_dump`. It performs NO restore, NO
+# schema/data mutation, NO destructive operation, and never touches production
+# application flow. It is a controlled trigger (daily schedule + manual dispatch),
+# not a PR gate.
+#
+# Backup EXECUTION is still EXTERNAL: it produces nothing until the eight
+# `<SVC>_DATABASE_URL` GitHub secrets are configured. Do not treat the presence
+# of this file as evidence that the backups exist — see
+# docs/observability/RESTORE_EXIT_GATE.md.
+#
+# Connection strings are passed only as encrypted secrets and are NEVER echoed,
+# logged, or placed in an artifact name.
+
+on:
+  schedule:
+    - cron: "30 22 * * *" # 22:30 UTC daily (30 min after the Core backup)
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: service-db-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    name: pg_dump ${{ matrix.db.id }}
+    runs-on: ubuntu-latest
+    container:
+      image: postgres:17-bookworm
+    strategy:
+      # One DB failing must be VISIBLE (red job), not silently skip the others.
+      fail-fast: false
+      matrix:
+        db:
+          - { id: progress-db,  service: services/progress-api,  secret: PROGRESS_DATABASE_URL }
+          - { id: planner-db,   service: services/planner-api,   secret: PLANNER_DATABASE_URL }
+          - { id: exams-db,     service: services/exams-api,     secret: EXAMS_DATABASE_URL }
+          - { id: settings-db,  service: services/settings-api,  secret: SETTINGS_DATABASE_URL }
+          - { id: analytics-db, service: services/analytics-api, secret: ANALYTICS_DATABASE_URL }
+          - { id: social-db,    service: services/social-api,    secret: SOCIAL_DATABASE_URL }
+          - { id: ai-db,        service: services/ai-api,        secret: AI_DATABASE_URL }
+          - { id: game-db,      service: services/game-api,      secret: GAME_DATABASE_URL }
+    steps:
+      - name: Guard — required secret is configured
+        env:
+          DB_URL: ${{ secrets[matrix.db.secret] }}
+        run: |
+          set -euo pipefail
+          if [ -z "${DB_URL:-}" ]; then
+            echo "::error::Secret ${{ matrix.db.secret }} is not configured — cannot back up ${{ matrix.db.id }}."
+            exit 1
+          fi
+          # Never print the value; just confirm it parses as a postgres URL.
+          case "$DB_URL" in
+            postgres://*|postgresql://*) : ;;
+            *) echo "::error::${{ matrix.db.secret }} is not a postgres connection string."; exit 1 ;;
+          esac
+
+      - name: pg_dump (read-only, public schema, plain SQL, gzip)
+        env:
+          DB_URL: ${{ secrets[matrix.db.secret] }}
+        run: |
+          set -euo pipefail
+          timestamp=$(date -u +%Y%m%dT%H%M%SZ)
+          dump="kpss-${{ matrix.db.id }}-backup-${timestamp}.sql.gz"
+          echo "DUMP_FILENAME=${dump}" >> "$GITHUB_ENV"
+          echo "CAPTURE_TS=${timestamp}" >> "$GITHUB_ENV"
+          # --schema=public keeps the artifact to application data (defence in
+          # depth even though these are plain Postgres, not Supabase).
+          pg_dump --no-owner --no-privileges --format=plain --schema=public "$DB_URL" \
+            | gzip -9 > "$dump"
+          echo "DUMP_SHA256=$(sha256sum "$dump" | cut -d' ' -f1)" >> "$GITHUB_ENV"
+
+      - name: Verify dump carries no auth/storage session material (Red-Team C-01)
+        run: |
+          set -euo pipefail
+          # Only inspects SCHEMA/TABLE-name patterns — no row data is printed.
+          if zcat "${DUMP_FILENAME}" | grep -qE '^(CREATE TABLE|ALTER TABLE ONLY|COPY) "?(auth|storage)"?\.'; then
+            echo "::error::${{ matrix.db.id }} dump unexpectedly contains auth/storage material."
+            exit 1
+          fi
+
+      - name: Write artifact manifest (no secrets)
+        run: |
+          set -euo pipefail
+          cat > "manifest-${{ matrix.db.id }}.json" <<JSON
+          {
+            "logicalDbId": "${{ matrix.db.id }}",
+            "owningService": "${{ matrix.db.service }}",
+            "capturedAt": "${CAPTURE_TS}",
+            "format": "pg_dump --format=plain --schema=public, gzip -9",
+            "dumpFile": "${DUMP_FILENAME}",
+            "dumpSha256": "${DUMP_SHA256}",
+            "workflowRunId": "${{ github.run_id }}",
+            "workflowRunNumber": "${{ github.run_number }}"
+          }
+          JSON
+
+      - name: Upload backup artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.DUMP_FILENAME }}
+          path: |
+            ${{ env.DUMP_FILENAME }}
+            manifest-${{ matrix.db.id }}.json
+          retention-days: 30

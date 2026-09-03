@@ -1,0 +1,989 @@
+{
+  "meta": {
+    "datasetVersion": "1.0.0",
+    "environment": "test",
+    "isSynthetic": true,
+    "sanitized": true,
+    "containsPii": false,
+    "description": "Sanitized, PII-free, versioned production-like synthetic learner dataset for Wave 0 migration validation (W0-G2). Contains 3 distinct learner archetypes (newbie, mid-progress, mature) covering all current legacy tables with zero future-only entities.",
+    "createdAt": "2026-09-02T12:00:00.000Z",
+    "totalUsers": 3
+  },
+  "referenceCatalog": {
+    "subjects": [
+      { "id": "b0000000-0000-4000-0001-000000000001", "name": "Türkçe", "category": "gy", "examQuestionCount": 30, "sortOrder": 1 },
+      { "id": "b0000000-0000-4000-0001-000000000002", "name": "Matematik", "category": "gy", "examQuestionCount": 30, "sortOrder": 2 },
+      { "id": "b0000000-0000-4000-0001-000000000003", "name": "Tarih", "category": "gk", "examQuestionCount": 27, "sortOrder": 3 },
+      { "id": "b0000000-0000-4000-0001-000000000004", "name": "Coğrafya", "category": "gk", "examQuestionCount": 18, "sortOrder": 4 },
+      { "id": "b0000000-0000-4000-0001-000000000005", "name": "Vatandaşlık", "category": "gk", "examQuestionCount": 9, "sortOrder": 5 },
+      { "id": "b0000000-0000-4000-0001-000000000006", "name": "Güncel Bilgiler", "category": "gk", "examQuestionCount": 6, "sortOrder": 6 }
+    ],
+    "topics": [
+      { "id": "c0000000-0000-4000-0001-000000000001", "subjectId": "b0000000-0000-4000-0001-000000000001", "name": "Sözcükte Anlam", "sortOrder": 1 },
+      { "id": "c0000000-0000-4000-0001-000000000002", "subjectId": "b0000000-0000-4000-0001-000000000001", "name": "Cümlede Anlam", "sortOrder": 2 },
+      { "id": "c0000000-0000-4000-0001-000000000003", "subjectId": "b0000000-0000-4000-0001-000000000001", "name": "Paragraf", "sortOrder": 3 },
+      { "id": "c0000000-0000-4000-0001-000000000004", "subjectId": "b0000000-0000-4000-0001-000000000001", "name": "Yazım Kuralları", "sortOrder": 4 },
+      { "id": "c0000000-0000-4000-0002-000000000001", "subjectId": "b0000000-0000-4000-0001-000000000002", "name": "Temel Kavramlar", "sortOrder": 1 },
+      { "id": "c0000000-0000-4000-0002-000000000002", "subjectId": "b0000000-0000-4000-0001-000000000002", "name": "Rasyonel Sayılar", "sortOrder": 2 },
+      { "id": "c0000000-0000-4000-0002-000000000003", "subjectId": "b0000000-0000-4000-0001-000000000002", "name": "Problemler", "sortOrder": 3 },
+      { "id": "c0000000-0000-4000-0003-000000000001", "subjectId": "b0000000-0000-4000-0001-000000000003", "name": "İslamiyet Öncesi Türk Tarihi", "sortOrder": 1 },
+      { "id": "c0000000-0000-4000-0003-000000000002", "subjectId": "b0000000-0000-4000-0001-000000000003", "name": "İlk Türk İslam Devletleri", "sortOrder": 2 },
+      { "id": "c0000000-0000-4000-0003-000000000003", "subjectId": "b0000000-0000-4000-0001-000000000003", "name": "Osmanlı Devleti Kuruluş", "sortOrder": 3 },
+      { "id": "c0000000-0000-4000-0004-000000000001", "subjectId": "b0000000-0000-4000-0001-000000000004", "name": "Türkiye'nin Coğrafi Konumu", "sortOrder": 1 },
+      { "id": "c0000000-0000-4000-0004-000000000002", "subjectId": "b0000000-0000-4000-0001-000000000004", "name": "Türkiye'nin Yerşekilleri", "sortOrder": 2 },
+      { "id": "c0000000-0000-4000-0005-000000000001", "subjectId": "b0000000-0000-4000-0001-000000000005", "name": "Temel Hukuk Kavramları", "sortOrder": 1 },
+      { "id": "c0000000-0000-4000-0005-000000000002", "subjectId": "b0000000-0000-4000-0001-000000000005", "name": "Anayasa Hukuku", "sortOrder": 2 }
+    ]
+  },
+  "learners": [
+    {
+      "profile": {
+        "id": "a0000000-0000-4000-0001-000000000001",
+        "email": "synthetic.newbie.01@test.local",
+        "displayName": "Synthetic Learner 01 (Newbie)",
+        "archetype": "newbie",
+        "keRole": "none",
+        "createdAt": "2026-09-01T08:00:00.000Z",
+        "updatedAt": "2026-09-01T08:00:00.000Z"
+      },
+      "settings": {
+        "id": "e0000000-0001-4000-0001-000000000001",
+        "userId": "a0000000-0000-4000-0001-000000000001",
+        "targetExamDate": "2027-07-15",
+        "dailyStudyHours": 3,
+        "weeklyRestDay": 0,
+        "targetNetTotal": 85,
+        "theme": "system",
+        "createdAt": "2026-09-01T08:00:00.000Z",
+        "updatedAt": "2026-09-01T08:00:00.000Z"
+      },
+      "topicProgress": [],
+      "studySessions": [],
+      "srItems": [],
+      "srReviews": [],
+      "wrongAnswers": [],
+      "programDays": [
+        {
+          "id": "d0000000-0001-4000-0001-000000000001",
+          "userId": "a0000000-0000-4000-0001-000000000001",
+          "date": "2026-09-01",
+          "isRestDay": false,
+          "notes": "İlk çalışma günü",
+          "plannedHours": 3,
+          "createdAt": "2026-09-01T08:05:00.000Z",
+          "updatedAt": "2026-09-01T08:05:00.000Z"
+        }
+      ],
+      "tasks": [
+        {
+          "id": "f0000000-0001-4000-0001-000000000001",
+          "userId": "a0000000-0000-4000-0001-000000000001",
+          "programDayId": "d0000000-0001-4000-0001-000000000001",
+          "subjectId": "b0000000-0000-4000-0001-000000000001",
+          "topicId": "c0000000-0000-4000-0001-000000000001",
+          "type": "konu_calisma",
+          "title": "Sözcükte Anlam Konu Çalışması",
+          "targetQuestions": null,
+          "status": "bekliyor",
+          "carriedFromTaskId": null,
+          "carryCount": 0,
+          "sortOrder": 1,
+          "completedAt": null,
+          "cancelNote": null,
+          "createdAt": "2026-09-01T08:05:00.000Z",
+          "updatedAt": "2026-09-01T08:05:00.000Z"
+        },
+        {
+          "id": "f0000000-0001-4000-0001-000000000002",
+          "userId": "a0000000-0000-4000-0001-000000000001",
+          "programDayId": "d0000000-0001-4000-0001-000000000001",
+          "subjectId": "b0000000-0000-4000-0001-000000000001",
+          "topicId": "c0000000-0000-4000-0001-000000000001",
+          "type": "soru_cozumu",
+          "title": "Sözcükte Anlam 30 Soru",
+          "targetQuestions": 30,
+          "status": "bekliyor",
+          "carriedFromTaskId": null,
+          "carryCount": 0,
+          "sortOrder": 2,
+          "completedAt": null,
+          "cancelNote": null,
+          "createdAt": "2026-09-01T08:05:00.000Z",
+          "updatedAt": "2026-09-01T08:05:00.000Z"
+        }
+      ],
+      "exams": [],
+      "examSubjectResults": [],
+      "examTopicResults": []
+    },
+    {
+      "profile": {
+        "id": "a0000000-0000-4000-0002-000000000002",
+        "email": "synthetic.mid.02@test.local",
+        "displayName": "Synthetic Learner 02 (Mid Progress)",
+        "archetype": "mid_progress",
+        "keRole": "none",
+        "createdAt": "2026-08-15T09:00:00.000Z",
+        "updatedAt": "2026-08-28T18:00:00.000Z"
+      },
+      "settings": {
+        "id": "e0000000-0002-4000-0002-000000000001",
+        "userId": "a0000000-0000-4000-0002-000000000002",
+        "targetExamDate": "2026-10-04",
+        "dailyStudyHours": 4,
+        "weeklyRestDay": 0,
+        "targetNetTotal": 90,
+        "theme": "dark",
+        "createdAt": "2026-08-15T09:00:00.000Z",
+        "updatedAt": "2026-08-15T09:00:00.000Z"
+      },
+      "topicProgress": [
+        {
+          "id": "10000000-0002-4000-0001-000000000001",
+          "userId": "a0000000-0000-4000-0002-000000000002",
+          "topicId": "c0000000-0000-4000-0001-000000000001",
+          "isCompleted": true,
+          "masteryScore": 76,
+          "masteryComponents": {
+            "accuracy": 82,
+            "srLevel": 60,
+            "exam": 85,
+            "weights": { "ws": 0.5, "wr": 0.3, "wd": 0.2 }
+          },
+          "masteryCalculatedAt": "2026-08-28T18:00:00.000Z",
+          "masteryInputVersion": 4,
+          "createdAt": "2026-08-15T10:00:00.000Z",
+          "updatedAt": "2026-08-28T18:00:00.000Z"
+        },
+        {
+          "id": "10000000-0002-4000-0001-000000000002",
+          "userId": "a0000000-0000-4000-0002-000000000002",
+          "topicId": "c0000000-0000-4000-0001-000000000002",
+          "isCompleted": true,
+          "masteryScore": 65,
+          "masteryComponents": {
+            "accuracy": 75,
+            "srLevel": 40,
+            "exam": 70,
+            "weights": { "ws": 0.5, "wr": 0.3, "wd": 0.2 }
+          },
+          "masteryCalculatedAt": "2026-08-28T18:00:00.000Z",
+          "masteryInputVersion": 3,
+          "createdAt": "2026-08-16T10:00:00.000Z",
+          "updatedAt": "2026-08-28T18:00:00.000Z"
+        },
+        {
+          "id": "10000000-0002-4000-0001-000000000003",
+          "userId": "a0000000-0000-4000-0002-000000000002",
+          "topicId": "c0000000-0000-4000-0001-000000000003",
+          "isCompleted": false,
+          "masteryScore": 52,
+          "masteryComponents": {
+            "accuracy": 65,
+            "srLevel": 20,
+            "exam": 60,
+            "weights": { "ws": 0.5, "wr": 0.3, "wd": 0.2 }
+          },
+          "masteryCalculatedAt": "2026-08-28T18:00:00.000Z",
+          "masteryInputVersion": 2,
+          "createdAt": "2026-08-17T10:00:00.000Z",
+          "updatedAt": "2026-08-28T18:00:00.000Z"
+        },
+        {
+          "id": "10000000-0002-4000-0001-000000000004",
+          "userId": "a0000000-0000-4000-0002-000000000002",
+          "topicId": "c0000000-0000-4000-0001-000000000004",
+          "isCompleted": false,
+          "masteryScore": 0,
+          "masteryComponents": null,
+          "masteryCalculatedAt": null,
+          "masteryInputVersion": 1,
+          "createdAt": "2026-08-27T10:00:00.000Z",
+          "updatedAt": "2026-08-27T10:00:00.000Z"
+        },
+        {
+          "id": "10000000-0002-4000-0002-000000000001",
+          "userId": "a0000000-0000-4000-0002-000000000002",
+          "topicId": "c0000000-0000-4000-0002-000000000001",
+          "isCompleted": true,
+          "masteryScore": 70,
+          "masteryComponents": {
+            "accuracy": 80,
+            "srLevel": 40,
+            "exam": 80,
+            "weights": { "ws": 0.5, "wr": 0.3, "wd": 0.2 }
+          },
+          "masteryCalculatedAt": "2026-08-28T18:00:00.000Z",
+          "masteryInputVersion": 3,
+          "createdAt": "2026-08-18T10:00:00.000Z",
+          "updatedAt": "2026-08-28T18:00:00.000Z"
+        },
+        {
+          "id": "10000000-0002-4000-0002-000000000002",
+          "userId": "a0000000-0000-4000-0002-000000000002",
+          "topicId": "c0000000-0000-4000-0002-000000000002",
+          "isCompleted": false,
+          "masteryScore": 48,
+          "masteryComponents": {
+            "accuracy": 76,
+            "srLevel": 0,
+            "exam": null,
+            "weights": { "ws": 0.625, "wr": 0.375, "wd": 0 }
+          },
+          "masteryCalculatedAt": "2026-08-28T18:00:00.000Z",
+          "masteryInputVersion": 2,
+          "createdAt": "2026-08-20T10:00:00.000Z",
+          "updatedAt": "2026-08-28T18:00:00.000Z"
+        },
+        {
+          "id": "10000000-0002-4000-0003-000000000001",
+          "userId": "a0000000-0000-4000-0002-000000000002",
+          "topicId": "c0000000-0000-4000-0003-000000000001",
+          "isCompleted": true,
+          "masteryScore": 60,
+          "masteryComponents": {
+            "accuracy": 70,
+            "srLevel": 20,
+            "exam": 75,
+            "weights": { "ws": 0.5, "wr": 0.3, "wd": 0.2 }
+          },
+          "masteryCalculatedAt": "2026-08-28T18:00:00.000Z",
+          "masteryInputVersion": 3,
+          "createdAt": "2026-08-21T10:00:00.000Z",
+          "updatedAt": "2026-08-28T18:00:00.000Z"
+        },
+        {
+          "id": "10000000-0002-4000-0004-000000000001",
+          "userId": "a0000000-0000-4000-0002-000000000002",
+          "topicId": "c0000000-0000-4000-0004-000000000001",
+          "isCompleted": false,
+          "masteryScore": 40,
+          "masteryComponents": {
+            "accuracy": 64,
+            "srLevel": 0,
+            "exam": null,
+            "weights": { "ws": 0.625, "wr": 0.375, "wd": 0 }
+          },
+          "masteryCalculatedAt": "2026-08-28T18:00:00.000Z",
+          "masteryInputVersion": 1,
+          "createdAt": "2026-08-23T10:00:00.000Z",
+          "updatedAt": "2026-08-28T18:00:00.000Z"
+        }
+      ],
+      "studySessions": [
+        {
+          "id": "20000000-0002-4000-0001-000000000001",
+          "userId": "a0000000-0000-4000-0002-000000000002",
+          "taskId": null,
+          "topicId": "c0000000-0000-4000-0001-000000000001",
+          "questionCount": 30,
+          "correct": 25,
+          "wrong": 4,
+          "blank": 1,
+          "date": "2026-08-15",
+          "durationMinutes": 35,
+          "source": "quick_log",
+          "createdAt": "2026-08-15T11:00:00.000Z",
+          "updatedAt": "2026-08-15T11:00:00.000Z"
+        },
+        {
+          "id": "20000000-0002-4000-0001-000000000002",
+          "userId": "a0000000-0000-4000-0002-000000000002",
+          "taskId": null,
+          "topicId": "c0000000-0000-4000-0001-000000000002",
+          "questionCount": 25,
+          "correct": 19,
+          "wrong": 5,
+          "blank": 1,
+          "date": "2026-08-16",
+          "durationMinutes": 30,
+          "source": "quick_log",
+          "createdAt": "2026-08-16T11:00:00.000Z",
+          "updatedAt": "2026-08-16T11:00:00.000Z"
+        },
+        {
+          "id": "20000000-0002-4000-0001-000000000003",
+          "userId": "a0000000-0000-4000-0002-000000000002",
+          "taskId": null,
+          "topicId": "c0000000-0000-4000-0002-000000000001",
+          "questionCount": 40,
+          "correct": 32,
+          "wrong": 6,
+          "blank": 2,
+          "date": "2026-08-18",
+          "durationMinutes": 50,
+          "source": "quick_log",
+          "createdAt": "2026-08-18T14:00:00.000Z",
+          "updatedAt": "2026-08-18T14:00:00.000Z"
+        },
+        {
+          "id": "20000000-0002-4000-0001-000000000004",
+          "userId": "a0000000-0000-4000-0002-000000000002",
+          "taskId": null,
+          "topicId": "c0000000-0000-4000-0003-000000000001",
+          "questionCount": 35,
+          "correct": 25,
+          "wrong": 8,
+          "blank": 2,
+          "date": "2026-08-21",
+          "durationMinutes": 40,
+          "source": "quick_log",
+          "createdAt": "2026-08-21T15:00:00.000Z",
+          "updatedAt": "2026-08-21T15:00:00.000Z"
+        }
+      ],
+      "srItems": [
+        {
+          "id": "30000000-0002-4000-0001-000000000001",
+          "userId": "a0000000-0000-4000-0002-000000000002",
+          "refType": "konu",
+          "topicId": "c0000000-0000-4000-0001-000000000001",
+          "wrongAnswerId": null,
+          "currentStep": 7,
+          "nextReviewDate": "2026-08-30",
+          "status": "aktif",
+          "lapseCount": 0,
+          "createdAt": "2026-08-15T12:00:00.000Z",
+          "updatedAt": "2026-08-23T10:00:00.000Z"
+        },
+        {
+          "id": "30000000-0002-4000-0001-000000000002",
+          "userId": "a0000000-0000-4000-0002-000000000002",
+          "refType": "konu",
+          "topicId": "c0000000-0000-4000-0001-000000000002",
+          "wrongAnswerId": null,
+          "currentStep": 3,
+          "nextReviewDate": "2026-08-29",
+          "status": "aktif",
+          "lapseCount": 0,
+          "createdAt": "2026-08-16T12:00:00.000Z",
+          "updatedAt": "2026-08-26T10:00:00.000Z"
+        },
+        {
+          "id": "30000000-0002-4000-0001-000000000003",
+          "userId": "a0000000-0000-4000-0002-000000000002",
+          "refType": "konu",
+          "topicId": "c0000000-0000-4000-0003-000000000001",
+          "wrongAnswerId": null,
+          "currentStep": 1,
+          "nextReviewDate": "2026-08-29",
+          "status": "aktif",
+          "lapseCount": 1,
+          "createdAt": "2026-08-21T16:00:00.000Z",
+          "updatedAt": "2026-08-28T09:00:00.000Z"
+        },
+        {
+          "id": "30000000-0002-4000-0001-000000000004",
+          "userId": "a0000000-0000-4000-0002-000000000002",
+          "refType": "yanlis",
+          "topicId": null,
+          "wrongAnswerId": "40000000-0002-4000-0001-000000000001",
+          "currentStep": 3,
+          "nextReviewDate": "2026-08-30",
+          "status": "aktif",
+          "lapseCount": 0,
+          "createdAt": "2026-08-25T16:00:00.000Z",
+          "updatedAt": "2026-08-27T10:00:00.000Z"
+        }
+      ],
+      "srReviews": [
+        {
+          "id": "50000000-0002-4000-0001-000000000001",
+          "userId": "a0000000-0000-4000-0002-000000000002",
+          "srItemId": "30000000-0002-4000-0001-000000000001",
+          "reviewDate": "2026-08-16",
+          "result": "hatirladim",
+          "stepBefore": 1,
+          "stepAfter": 3,
+          "createdAt": "2026-08-16T10:00:00.000Z",
+          "updatedAt": "2026-08-16T10:00:00.000Z"
+        },
+        {
+          "id": "50000000-0002-4000-0001-000000000002",
+          "userId": "a0000000-0000-4000-0002-000000000002",
+          "srItemId": "30000000-0002-4000-0001-000000000001",
+          "reviewDate": "2026-08-23",
+          "result": "hatirladim",
+          "stepBefore": 3,
+          "stepAfter": 7,
+          "createdAt": "2026-08-23T10:00:00.000Z",
+          "updatedAt": "2026-08-23T10:00:00.000Z"
+        },
+        {
+          "id": "50000000-0002-4000-0001-000000000003",
+          "userId": "a0000000-0000-4000-0002-000000000002",
+          "srItemId": "30000000-0002-4000-0001-000000000003",
+          "reviewDate": "2026-08-28",
+          "result": "unuttum",
+          "stepBefore": 3,
+          "stepAfter": 1,
+          "createdAt": "2026-08-28T09:00:00.000Z",
+          "updatedAt": "2026-08-28T09:00:00.000Z"
+        }
+      ],
+      "wrongAnswers": [
+        {
+          "id": "40000000-0002-4000-0001-000000000001",
+          "userId": "a0000000-0000-4000-0002-000000000002",
+          "topicId": "c0000000-0000-4000-0001-000000000001",
+          "examId": "60000000-0002-4000-0001-000000000001",
+          "questionNumber": 7,
+          "photoPath": null,
+          "notes": "Kelime anlamında mecaz-yan anlam karışımı",
+          "resolvedAt": null,
+          "createdAt": "2026-08-25T15:30:00.000Z",
+          "updatedAt": "2026-08-25T15:30:00.000Z"
+        },
+        {
+          "id": "40000000-0002-4000-0001-000000000002",
+          "userId": "a0000000-0000-4000-0002-000000000002",
+          "topicId": "c0000000-0000-4000-0002-000000000001",
+          "examId": null,
+          "questionNumber": 12,
+          "photoPath": null,
+          "notes": "Tek-çift sayı işaret hatası",
+          "resolvedAt": "2026-08-27T16:00:00.000Z",
+          "createdAt": "2026-08-26T14:00:00.000Z",
+          "updatedAt": "2026-08-27T16:00:00.000Z"
+        }
+      ],
+      "programDays": [
+        {
+          "id": "d0000000-0002-4000-0001-000000000001",
+          "userId": "a0000000-0000-4000-0002-000000000002",
+          "date": "2026-08-27",
+          "isRestDay": false,
+          "notes": null,
+          "plannedHours": 4,
+          "createdAt": "2026-08-26T20:00:00.000Z",
+          "updatedAt": "2026-08-27T22:00:00.000Z"
+        },
+        {
+          "id": "d0000000-0002-4000-0001-000000000002",
+          "userId": "a0000000-0000-4000-0002-000000000002",
+          "date": "2026-08-28",
+          "isRestDay": false,
+          "notes": null,
+          "plannedHours": 4,
+          "createdAt": "2026-08-27T20:00:00.000Z",
+          "updatedAt": "2026-08-28T22:00:00.000Z"
+        }
+      ],
+      "tasks": [
+        {
+          "id": "f0000000-0002-4000-0001-000000000001",
+          "userId": "a0000000-0000-4000-0002-000000000002",
+          "programDayId": "d0000000-0002-4000-0001-000000000001",
+          "subjectId": "b0000000-0000-4000-0001-000000000001",
+          "topicId": "c0000000-0000-4000-0001-000000000004",
+          "type": "konu_calisma",
+          "title": "Yazım Kuralları Konu Tekrarı",
+          "targetQuestions": null,
+          "status": "devredildi",
+          "carriedFromTaskId": null,
+          "carryCount": 0,
+          "sortOrder": 1,
+          "completedAt": null,
+          "cancelNote": null,
+          "createdAt": "2026-08-26T20:00:00.000Z",
+          "updatedAt": "2026-08-28T00:01:00.000Z"
+        },
+        {
+          "id": "f0000000-0002-4000-0001-000000000002",
+          "userId": "a0000000-0000-4000-0002-000000000002",
+          "programDayId": "d0000000-0002-4000-0001-000000000002",
+          "subjectId": "b0000000-0000-4000-0001-000000000001",
+          "topicId": "c0000000-0000-4000-0001-000000000004",
+          "type": "konu_calisma",
+          "title": "Yazım Kuralları Konu Tekrarı",
+          "targetQuestions": null,
+          "status": "bekliyor",
+          "carriedFromTaskId": "f0000000-0002-4000-0001-000000000001",
+          "carryCount": 1,
+          "sortOrder": 1,
+          "completedAt": null,
+          "cancelNote": null,
+          "createdAt": "2026-08-28T00:01:00.000Z",
+          "updatedAt": "2026-08-28T00:01:00.000Z"
+        },
+        {
+          "id": "f0000000-0002-4000-0001-000000000003",
+          "userId": "a0000000-0000-4000-0002-000000000002",
+          "programDayId": "d0000000-0002-4000-0001-000000000001",
+          "subjectId": "b0000000-0000-4000-0001-000000000002",
+          "topicId": "c0000000-0000-4000-0002-000000000001",
+          "type": "soru_cozumu",
+          "title": "Temel Kavramlar 40 Soru",
+          "targetQuestions": 40,
+          "status": "tamamlandi",
+          "carriedFromTaskId": null,
+          "carryCount": 0,
+          "sortOrder": 2,
+          "completedAt": "2026-08-27T15:00:00.000Z",
+          "cancelNote": null,
+          "createdAt": "2026-08-26T20:00:00.000Z",
+          "updatedAt": "2026-08-27T15:00:00.000Z"
+        }
+      ],
+      "exams": [
+        {
+          "id": "60000000-0002-4000-0001-000000000001",
+          "userId": "a0000000-0000-4000-0002-000000000002",
+          "title": "KPSS GY-GK Genel Deneme 1",
+          "examDate": "2026-08-25",
+          "totalQuestions": 120,
+          "durationMinutes": 130,
+          "notes": "İlk tam deneme tecrübesi",
+          "createdAt": "2026-08-25T14:30:00.000Z",
+          "updatedAt": "2026-08-25T14:30:00.000Z"
+        }
+      ],
+      "examSubjectResults": [
+        {
+          "id": "70000000-0002-4000-0001-000000000001",
+          "userId": "a0000000-0000-4000-0002-000000000002",
+          "examId": "60000000-0002-4000-0001-000000000001",
+          "subjectId": "b0000000-0000-4000-0001-000000000001",
+          "correct": 22,
+          "wrong": 6,
+          "blank": 2,
+          "net": 20.5,
+          "createdAt": "2026-08-25T14:30:00.000Z",
+          "updatedAt": "2026-08-25T14:30:00.000Z"
+        },
+        {
+          "id": "70000000-0002-4000-0001-000000000002",
+          "userId": "a0000000-0000-4000-0002-000000000002",
+          "examId": "60000000-0002-4000-0001-000000000001",
+          "subjectId": "b0000000-0000-4000-0001-000000000002",
+          "correct": 18,
+          "wrong": 8,
+          "blank": 4,
+          "net": 16.0,
+          "createdAt": "2026-08-25T14:30:00.000Z",
+          "updatedAt": "2026-08-25T14:30:00.000Z"
+        },
+        {
+          "id": "70000000-0002-4000-0001-000000000003",
+          "userId": "a0000000-0000-4000-0002-000000000002",
+          "examId": "60000000-0002-4000-0001-000000000001",
+          "subjectId": "b0000000-0000-4000-0001-000000000003",
+          "correct": 16,
+          "wrong": 9,
+          "blank": 2,
+          "net": 13.75,
+          "createdAt": "2026-08-25T14:30:00.000Z",
+          "updatedAt": "2026-08-25T14:30:00.000Z"
+        },
+        {
+          "id": "70000000-0002-4000-0001-000000000004",
+          "userId": "a0000000-0000-4000-0002-000000000002",
+          "examId": "60000000-0002-4000-0001-000000000001",
+          "subjectId": "b0000000-0000-4000-0001-000000000004",
+          "correct": 12,
+          "wrong": 4,
+          "blank": 2,
+          "net": 11.0,
+          "createdAt": "2026-08-25T14:30:00.000Z",
+          "updatedAt": "2026-08-25T14:30:00.000Z"
+        },
+        {
+          "id": "70000000-0002-4000-0001-000000000005",
+          "userId": "a0000000-0000-4000-0002-000000000002",
+          "examId": "60000000-0002-4000-0001-000000000001",
+          "subjectId": "b0000000-0000-4000-0001-000000000005",
+          "correct": 6,
+          "wrong": 2,
+          "blank": 1,
+          "net": 5.5,
+          "createdAt": "2026-08-25T14:30:00.000Z",
+          "updatedAt": "2026-08-25T14:30:00.000Z"
+        }
+      ],
+      "examTopicResults": [
+        {
+          "id": "80000000-0002-4000-0001-000000000001",
+          "userId": "a0000000-0000-4000-0002-000000000002",
+          "examId": "60000000-0002-4000-0001-000000000001",
+          "topicId": "c0000000-0000-4000-0001-000000000001",
+          "correct": 5,
+          "wrong": 1,
+          "createdAt": "2026-08-25T14:30:00.000Z",
+          "updatedAt": "2026-08-25T14:30:00.000Z"
+        },
+        {
+          "id": "80000000-0002-4000-0001-000000000002",
+          "userId": "a0000000-0000-4000-0002-000000000002",
+          "examId": "60000000-0002-4000-0001-000000000001",
+          "topicId": "c0000000-0000-4000-0002-000000000001",
+          "correct": 4,
+          "wrong": 1,
+          "createdAt": "2026-08-25T14:30:00.000Z",
+          "updatedAt": "2026-08-25T14:30:00.000Z"
+        }
+      ]
+    },
+    {
+      "profile": {
+        "id": "a0000000-0000-4000-0003-000000000003",
+        "email": "synthetic.mature.03@test.local",
+        "displayName": "Synthetic Learner 03 (Mature Active)",
+        "archetype": "mature",
+        "keRole": "reviewer",
+        "createdAt": "2026-08-01T08:00:00.000Z",
+        "updatedAt": "2026-08-31T20:00:00.000Z"
+      },
+      "settings": {
+        "id": "e0000000-0003-4000-0003-000000000001",
+        "userId": "a0000000-0000-4000-0003-000000000003",
+        "targetExamDate": "2026-09-20",
+        "dailyStudyHours": 6,
+        "weeklyRestDay": 6,
+        "targetNetTotal": 100,
+        "theme": "light",
+        "createdAt": "2026-08-01T08:00:00.000Z",
+        "updatedAt": "2026-08-01T08:00:00.000Z"
+      },
+      "topicProgress": [
+        {
+          "id": "10000000-0003-4000-0001-000000000001",
+          "userId": "a0000000-0000-4000-0003-000000000003",
+          "topicId": "c0000000-0000-4000-0001-000000000001",
+          "isCompleted": true,
+          "masteryScore": 95,
+          "masteryComponents": {
+            "accuracy": 96,
+            "srLevel": 100,
+            "exam": 90,
+            "weights": { "ws": 0.5, "wr": 0.3, "wd": 0.2 }
+          },
+          "masteryCalculatedAt": "2026-08-30T18:00:00.000Z",
+          "masteryInputVersion": 12,
+          "createdAt": "2026-08-01T10:00:00.000Z",
+          "updatedAt": "2026-08-30T18:00:00.000Z"
+        },
+        {
+          "id": "10000000-0003-4000-0001-000000000002",
+          "userId": "a0000000-0000-4000-0003-000000000003",
+          "topicId": "c0000000-0000-4000-0001-000000000002",
+          "isCompleted": true,
+          "masteryScore": 88,
+          "masteryComponents": {
+            "accuracy": 90,
+            "srLevel": 80,
+            "exam": 92,
+            "weights": { "ws": 0.5, "wr": 0.3, "wd": 0.2 }
+          },
+          "masteryCalculatedAt": "2026-08-30T18:00:00.000Z",
+          "masteryInputVersion": 10,
+          "createdAt": "2026-08-02T10:00:00.000Z",
+          "updatedAt": "2026-08-30T18:00:00.000Z"
+        },
+        {
+          "id": "10000000-0003-4000-0002-000000000001",
+          "userId": "a0000000-0000-4000-0003-000000000003",
+          "topicId": "c0000000-0000-4000-0002-000000000001",
+          "isCompleted": true,
+          "masteryScore": 92,
+          "masteryComponents": {
+            "accuracy": 92,
+            "srLevel": 100,
+            "exam": 85,
+            "weights": { "ws": 0.5, "wr": 0.3, "wd": 0.2 }
+          },
+          "masteryCalculatedAt": "2026-08-30T18:00:00.000Z",
+          "masteryInputVersion": 15,
+          "createdAt": "2026-08-03T10:00:00.000Z",
+          "updatedAt": "2026-08-30T18:00:00.000Z"
+        },
+        {
+          "id": "10000000-0003-4000-0003-000000000001",
+          "userId": "a0000000-0000-4000-0003-000000000003",
+          "topicId": "c0000000-0000-4000-0003-000000000001",
+          "isCompleted": true,
+          "masteryScore": 84,
+          "masteryComponents": {
+            "accuracy": 88,
+            "srLevel": 80,
+            "exam": 80,
+            "weights": { "ws": 0.5, "wr": 0.3, "wd": 0.2 }
+          },
+          "masteryCalculatedAt": "2026-08-30T18:00:00.000Z",
+          "masteryInputVersion": 8,
+          "createdAt": "2026-08-05T10:00:00.000Z",
+          "updatedAt": "2026-08-30T18:00:00.000Z"
+        }
+      ],
+      "studySessions": [
+        {
+          "id": "20000000-0003-4000-0001-000000000001",
+          "userId": "a0000000-0000-4000-0003-000000000003",
+          "taskId": null,
+          "topicId": "c0000000-0000-4000-0001-000000000001",
+          "questionCount": 50,
+          "correct": 48,
+          "wrong": 2,
+          "blank": 0,
+          "date": "2026-08-01",
+          "durationMinutes": 45,
+          "source": "quick_log",
+          "createdAt": "2026-08-01T11:00:00.000Z",
+          "updatedAt": "2026-08-01T11:00:00.000Z"
+        },
+        {
+          "id": "20000000-0003-4000-0001-000000000002",
+          "userId": "a0000000-0000-4000-0003-000000000003",
+          "taskId": null,
+          "topicId": "c0000000-0000-4000-0002-000000000001",
+          "questionCount": 60,
+          "correct": 55,
+          "wrong": 4,
+          "blank": 1,
+          "date": "2026-08-03",
+          "durationMinutes": 60,
+          "source": "quick_log",
+          "createdAt": "2026-08-03T14:00:00.000Z",
+          "updatedAt": "2026-08-03T14:00:00.000Z"
+        },
+        {
+          "id": "20000000-0003-4000-0001-000000000003",
+          "userId": "a0000000-0000-4000-0003-000000000003",
+          "taskId": null,
+          "topicId": "c0000000-0000-4000-0003-000000000001",
+          "questionCount": 50,
+          "correct": 44,
+          "wrong": 5,
+          "blank": 1,
+          "date": "2026-08-05",
+          "durationMinutes": 55,
+          "source": "quick_log",
+          "createdAt": "2026-08-05T15:00:00.000Z",
+          "updatedAt": "2026-08-05T15:00:00.000Z"
+        }
+      ],
+      "srItems": [
+        {
+          "id": "30000000-0003-4000-0001-000000000001",
+          "userId": "a0000000-0000-4000-0003-000000000003",
+          "refType": "konu",
+          "topicId": "c0000000-0000-4000-0001-000000000001",
+          "wrongAnswerId": null,
+          "currentStep": 30,
+          "nextReviewDate": "2026-08-25",
+          "status": "kalici",
+          "lapseCount": 0,
+          "createdAt": "2026-08-01T12:00:00.000Z",
+          "updatedAt": "2026-08-25T10:00:00.000Z"
+        },
+        {
+          "id": "30000000-0003-4000-0001-000000000002",
+          "userId": "a0000000-0000-4000-0003-000000000003",
+          "refType": "konu",
+          "topicId": "c0000000-0000-4000-0002-000000000001",
+          "wrongAnswerId": null,
+          "currentStep": 30,
+          "nextReviewDate": "2026-08-28",
+          "status": "kalici",
+          "lapseCount": 0,
+          "createdAt": "2026-08-03T12:00:00.000Z",
+          "updatedAt": "2026-08-28T10:00:00.000Z"
+        },
+        {
+          "id": "30000000-0003-4000-0001-000000000003",
+          "userId": "a0000000-0000-4000-0003-000000000003",
+          "refType": "konu",
+          "topicId": "c0000000-0000-4000-0003-000000000001",
+          "wrongAnswerId": null,
+          "currentStep": 14,
+          "nextReviewDate": "2026-09-10",
+          "status": "aktif",
+          "lapseCount": 0,
+          "createdAt": "2026-08-05T12:00:00.000Z",
+          "updatedAt": "2026-08-27T10:00:00.000Z"
+        }
+      ],
+      "srReviews": [
+        {
+          "id": "50000000-0003-4000-0001-000000000001",
+          "userId": "a0000000-0000-4000-0003-000000000003",
+          "srItemId": "30000000-0003-4000-0001-000000000001",
+          "reviewDate": "2026-08-25",
+          "result": "hatirladim",
+          "stepBefore": 30,
+          "stepAfter": 30,
+          "createdAt": "2026-08-25T10:00:00.000Z",
+          "updatedAt": "2026-08-25T10:00:00.000Z"
+        }
+      ],
+      "wrongAnswers": [
+        {
+          "id": "40000000-0003-4000-0001-000000000001",
+          "userId": "a0000000-0000-4000-0003-000000000003",
+          "topicId": "c0000000-0000-4000-0003-000000000001",
+          "examId": "60000000-0003-4000-0001-000000000001",
+          "questionNumber": 14,
+          "photoPath": null,
+          "notes": "Orhun Abideleri vezir Tonyukuk detayı",
+          "resolvedAt": "2026-08-20T16:00:00.000Z",
+          "createdAt": "2026-08-10T14:30:00.000Z",
+          "updatedAt": "2026-08-20T16:00:00.000Z"
+        }
+      ],
+      "programDays": [
+        {
+          "id": "d0000000-0003-4000-0001-000000000001",
+          "userId": "a0000000-0000-4000-0003-000000000003",
+          "date": "2026-08-29",
+          "isRestDay": false,
+          "notes": "Yoğun genel tekrar günü",
+          "plannedHours": 6,
+          "createdAt": "2026-08-28T20:00:00.000Z",
+          "updatedAt": "2026-08-29T22:00:00.000Z"
+        },
+        {
+          "id": "d0000000-0003-4000-0001-000000000002",
+          "userId": "a0000000-0000-4000-0003-000000000003",
+          "date": "2026-08-30",
+          "isRestDay": true,
+          "notes": "Haftalık dinlenme günü (RT2-13/21)",
+          "plannedHours": 0,
+          "createdAt": "2026-08-29T20:00:00.000Z",
+          "updatedAt": "2026-08-30T22:00:00.000Z"
+        },
+        {
+          "id": "d0000000-0003-4000-0001-000000000003",
+          "userId": "a0000000-0000-4000-0003-000000000003",
+          "date": "2026-08-31",
+          "isRestDay": false,
+          "notes": "Hafta başı deneme günü",
+          "plannedHours": 6,
+          "createdAt": "2026-08-30T20:00:00.000Z",
+          "updatedAt": "2026-08-31T22:00:00.000Z"
+        }
+      ],
+      "tasks": [
+        {
+          "id": "f0000000-0003-4000-0001-000000000001",
+          "userId": "a0000000-0000-4000-0003-000000000003",
+          "programDayId": "d0000000-0003-4000-0001-000000000001",
+          "subjectId": "b0000000-0000-4000-0001-000000000002",
+          "topicId": "c0000000-0000-4000-0002-000000000003",
+          "type": "soru_cozumu",
+          "title": "Problemler 60 Soru",
+          "targetQuestions": 60,
+          "status": "devredildi",
+          "carriedFromTaskId": null,
+          "carryCount": 1,
+          "sortOrder": 1,
+          "completedAt": null,
+          "cancelNote": null,
+          "createdAt": "2026-08-28T20:00:00.000Z",
+          "updatedAt": "2026-08-30T00:01:00.000Z"
+        },
+        {
+          "id": "f0000000-0003-4000-0001-000000000002",
+          "userId": "a0000000-0000-4000-0003-000000000003",
+          "programDayId": "d0000000-0003-4000-0001-000000000003",
+          "subjectId": "b0000000-0000-4000-0001-000000000002",
+          "topicId": "c0000000-0000-4000-0002-000000000003",
+          "type": "soru_cozumu",
+          "title": "Problemler 60 Soru",
+          "targetQuestions": 60,
+          "status": "bekliyor",
+          "carriedFromTaskId": "f0000000-0003-4000-0001-000000000001",
+          "carryCount": 2,
+          "sortOrder": 1,
+          "completedAt": null,
+          "cancelNote": null,
+          "createdAt": "2026-08-30T00:01:00.000Z",
+          "updatedAt": "2026-08-30T00:01:00.000Z"
+        }
+      ],
+      "exams": [
+        {
+          "id": "60000000-0003-4000-0001-000000000001",
+          "userId": "a0000000-0000-4000-0003-000000000003",
+          "title": "KPSS Türkiye Geneli Deneme 1",
+          "examDate": "2026-08-10",
+          "totalQuestions": 120,
+          "durationMinutes": 130,
+          "notes": "Ağustos başı denemesi",
+          "createdAt": "2026-08-10T14:30:00.000Z",
+          "updatedAt": "2026-08-10T14:30:00.000Z"
+        },
+        {
+          "id": "60000000-0003-4000-0001-000000000002",
+          "userId": "a0000000-0000-4000-0003-000000000003",
+          "title": "KPSS Türkiye Geneli Deneme 2",
+          "examDate": "2026-08-20",
+          "totalQuestions": 120,
+          "durationMinutes": 125,
+          "notes": "Hız ve doğruluk gelişimi",
+          "createdAt": "2026-08-20T14:30:00.000Z",
+          "updatedAt": "2026-08-20T14:30:00.000Z"
+        },
+        {
+          "id": "60000000-0003-4000-0001-000000000003",
+          "userId": "a0000000-0000-4000-0003-000000000003",
+          "title": "KPSS Türkiye Geneli Deneme 3",
+          "examDate": "2026-08-30",
+          "totalQuestions": 120,
+          "durationMinutes": 120,
+          "notes": "Ağustos sonu zirve performans",
+          "createdAt": "2026-08-30T14:30:00.000Z",
+          "updatedAt": "2026-08-30T14:30:00.000Z"
+        }
+      ],
+      "examSubjectResults": [
+        {
+          "id": "70000000-0003-4000-0001-000000000001",
+          "userId": "a0000000-0000-4000-0003-000000000003",
+          "examId": "60000000-0003-4000-0001-000000000001",
+          "subjectId": "b0000000-0000-4000-0001-000000000001",
+          "correct": 24,
+          "wrong": 4,
+          "blank": 2,
+          "net": 23.0,
+          "createdAt": "2026-08-10T14:30:00.000Z",
+          "updatedAt": "2026-08-10T14:30:00.000Z"
+        },
+        {
+          "id": "70000000-0003-4000-0001-000000000002",
+          "userId": "a0000000-0000-4000-0003-000000000003",
+          "examId": "60000000-0003-4000-0001-000000000002",
+          "subjectId": "b0000000-0000-4000-0001-000000000001",
+          "correct": 26,
+          "wrong": 3,
+          "blank": 1,
+          "net": 25.25,
+          "createdAt": "2026-08-20T14:30:00.000Z",
+          "updatedAt": "2026-08-20T14:30:00.000Z"
+        },
+        {
+          "id": "70000000-0003-4000-0001-000000000003",
+          "userId": "a0000000-0000-4000-0003-000000000003",
+          "examId": "60000000-0003-4000-0001-000000000003",
+          "subjectId": "b0000000-0000-4000-0001-000000000001",
+          "correct": 28,
+          "wrong": 2,
+          "blank": 0,
+          "net": 27.5,
+          "createdAt": "2026-08-30T14:30:00.000Z",
+          "updatedAt": "2026-08-30T14:30:00.000Z"
+        }
+      ],
+      "examTopicResults": [
+        {
+          "id": "80000000-0003-4000-0001-000000000001",
+          "userId": "a0000000-0000-4000-0003-000000000003",
+          "examId": "60000000-0003-4000-0001-000000000003",
+          "topicId": "c0000000-0000-4000-0001-000000000001",
+          "correct": 6,
+          "wrong": 0,
+          "createdAt": "2026-08-30T14:30:00.000Z",
+          "updatedAt": "2026-08-30T14:30:00.000Z"
+        }
+      ]
+    }
+  ]
+}

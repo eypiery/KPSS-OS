@@ -1,0 +1,222 @@
+{
+  "meta": {
+    "formatVersion": "1.0.0",
+    "domain": "net_scoring",
+    "description": "Deterministic frozen test fixtures for Section 3.2 / 10.11 KPSS Net Formula: net = correct - (wrong / 4).",
+    "createdAt": "2026-09-02T12:00:00.000Z",
+    "totalCases": 15
+  },
+  "cases": [
+    {
+      "id": "NET_PERFECT_30",
+      "name": "Perfect score on 30-question subject test",
+      "category": "boundary",
+      "description": "30 correct answers and 0 wrong produces 30.0 net.",
+      "input": {
+        "correct": 30,
+        "wrong": 0,
+        "blank": 0
+      },
+      "expected": {
+        "net": 30
+      }
+    },
+    {
+      "id": "NET_TYPICAL_GK_GY",
+      "name": "Standard subject test with integer net outcome",
+      "category": "normal",
+      "description": "20 correct and 8 wrong produces 20 - (8 / 4) = 18.0 net.",
+      "input": {
+        "correct": 20,
+        "wrong": 8,
+        "blank": 2
+      },
+      "expected": {
+        "net": 18
+      }
+    },
+    {
+      "id": "NET_TYPICAL_EXAM",
+      "name": "Typical full practice exam outcome",
+      "category": "normal",
+      "description": "100 correct and 20 wrong produces 100 - (20 / 4) = 95.0 net.",
+      "input": {
+        "correct": 100,
+        "wrong": 20,
+        "blank": 0
+      },
+      "expected": {
+        "net": 95
+      }
+    },
+    {
+      "id": "NET_WITH_BLANKS",
+      "name": "Blank answers do not penalize net score",
+      "category": "normal",
+      "description": "In a 30-question test with 20 correct, 4 wrong, 6 blank, net is 20 - (4 / 4) = 19.0.",
+      "input": {
+        "correct": 20,
+        "wrong": 4,
+        "blank": 6
+      },
+      "expected": {
+        "net": 19
+      }
+    },
+    {
+      "id": "NET_FRACTION_QUARTER",
+      "name": "Fractional net with .75 remainder",
+      "category": "edge",
+      "description": "10 correct and 1 wrong produces 10 - 0.25 = 9.75 net (no premature integer truncation).",
+      "input": {
+        "correct": 10,
+        "wrong": 1,
+        "blank": 0
+      },
+      "expected": {
+        "net": 9.75
+      },
+      "legacyQuirkNote": "calculateNet does not round; returns precise floating-point number. In DB, numeric(5, 2) generated column stores exactly 2 decimal places."
+    },
+    {
+      "id": "NET_FRACTION_HALF",
+      "name": "Fractional net with .50 remainder",
+      "category": "edge",
+      "description": "15 correct and 2 wrong produces 15 - 0.50 = 14.5 net.",
+      "input": {
+        "correct": 15,
+        "wrong": 2,
+        "blank": 0
+      },
+      "expected": {
+        "net": 14.5
+      }
+    },
+    {
+      "id": "NET_FRACTION_THREE_QUARTERS",
+      "name": "Fractional net with .25 remainder",
+      "category": "edge",
+      "description": "25 correct and 3 wrong produces 25 - 0.75 = 24.25 net.",
+      "input": {
+        "correct": 25,
+        "wrong": 3,
+        "blank": 0
+      },
+      "expected": {
+        "net": 24.25
+      }
+    },
+    {
+      "id": "NET_ALL_WRONG_SAMPLE",
+      "name": "All wrong on 8 questions yields integer negative net",
+      "category": "boundary",
+      "description": "0 correct and 8 wrong produces 0 - (8 / 4) = -2.0 net.",
+      "input": {
+        "correct": 0,
+        "wrong": 8,
+        "blank": 0
+      },
+      "expected": {
+        "net": -2
+      }
+    },
+    {
+      "id": "NET_ALL_WRONG_SINGLE",
+      "name": "Single wrong answer with zero correct yields negative fraction",
+      "category": "edge",
+      "description": "0 correct and 1 wrong produces 0 - 0.25 = -0.25 net.",
+      "input": {
+        "correct": 0,
+        "wrong": 1,
+        "blank": 0
+      },
+      "expected": {
+        "net": -0.25
+      }
+    },
+    {
+      "id": "NET_FULL_EXAM_ALL_WRONG",
+      "name": "Full 120-question exam with all answers wrong",
+      "category": "boundary",
+      "description": "0 correct and 120 wrong produces minimum possible score: 0 - (120 / 4) = -30.0 net.",
+      "input": {
+        "correct": 0,
+        "wrong": 120,
+        "blank": 0
+      },
+      "expected": {
+        "net": -30
+      }
+    },
+    {
+      "id": "NET_ZERO_ZERO",
+      "name": "Zero correct, zero wrong (all blank)",
+      "category": "boundary",
+      "description": "A test left completely blank produces 0.0 net.",
+      "input": {
+        "correct": 0,
+        "wrong": 0,
+        "blank": 30
+      },
+      "expected": {
+        "net": 0
+      }
+    },
+    {
+      "id": "NET_FULL_EXAM_PERFECT",
+      "name": "Full 120-question exam with perfect score",
+      "category": "boundary",
+      "description": "120 correct and 0 wrong produces maximum possible score of 120.0 net.",
+      "input": {
+        "correct": 120,
+        "wrong": 0,
+        "blank": 0
+      },
+      "expected": {
+        "net": 120
+      }
+    },
+    {
+      "id": "NET_BREAKEVEN_FOUR_TO_ONE",
+      "name": "Break-even where 4 wrong exactly cancel 1 correct",
+      "category": "edge",
+      "description": "5 correct and 20 wrong produces 5 - (20 / 4) = 0.0 net.",
+      "input": {
+        "correct": 5,
+        "wrong": 20,
+        "blank": 0
+      },
+      "expected": {
+        "net": 0
+      }
+    },
+    {
+      "id": "NET_REALISTIC_GY_GK_EXAM",
+      "name": "Realistic GY-GK exam performance",
+      "category": "normal",
+      "description": "87 correct, 23 wrong, 10 blank produces 87 - (23 / 4) = 87 - 5.75 = 81.25 net.",
+      "input": {
+        "correct": 87,
+        "wrong": 23,
+        "blank": 10
+      },
+      "expected": {
+        "net": 81.25
+      }
+    },
+    {
+      "id": "NET_NEGATIVE_MIXED",
+      "name": "Net below zero from poor ratio of correct to wrong answers",
+      "category": "edge",
+      "description": "3 correct and 16 wrong produces 3 - 4 = -1.0 net.",
+      "input": {
+        "correct": 3,
+        "wrong": 16,
+        "blank": 11
+      },
+      "expected": {
+        "net": -1
+      }
+    }
+  ]
+}

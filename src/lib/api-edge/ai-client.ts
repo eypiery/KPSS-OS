@@ -21,8 +21,9 @@ import {
   type CreateAiThreadRequest,
   type RecordAiUsageRequest,
   type UpdateAiThreadRequest,
-  HEADER_REQUEST_ID,
 } from "@kpss/contracts";
+import { correlationHeadersFor, type RequestCorrelationInput } from "@/lib/observability/request-lineage";
+import { currentRequestLineage } from "@/lib/observability/next-lineage";
 
 export interface AiClientOptions {
   baseUrl?: string;
@@ -52,10 +53,10 @@ export class AiServiceClient {
   /**
    * Fetches AI API metadata with failure isolation.
    */
-  public async getMeta(requestId?: string): Promise<AiMetaDto | null> {
+  public async getMeta(correlation?: RequestCorrelationInput): Promise<AiMetaDto | null> {
     try {
       const headers: Record<string, string> = { "Content-Type": "application/json" };
-      if (requestId) headers[HEADER_REQUEST_ID] = requestId;
+      Object.assign(headers, correlationHeadersFor(correlation ?? { lineage: await currentRequestLineage() }));
 
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 3000);
@@ -76,10 +77,10 @@ export class AiServiceClient {
   /**
    * Checks liveness of AI API service.
    */
-  public async checkLive(requestId?: string): Promise<AiHealthResponse | null> {
+  public async checkLive(correlation?: RequestCorrelationInput): Promise<AiHealthResponse | null> {
     try {
       const headers: Record<string, string> = {};
-      if (requestId) headers[HEADER_REQUEST_ID] = requestId;
+      Object.assign(headers, correlationHeadersFor(correlation ?? { lineage: await currentRequestLineage() }));
 
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 3000);
@@ -100,10 +101,10 @@ export class AiServiceClient {
   /**
    * Checks readiness of AI API service.
    */
-  public async checkReady(requestId?: string): Promise<AiHealthResponse | null> {
+  public async checkReady(correlation?: RequestCorrelationInput): Promise<AiHealthResponse | null> {
     try {
       const headers: Record<string, string> = {};
-      if (requestId) headers[HEADER_REQUEST_ID] = requestId;
+      Object.assign(headers, correlationHeadersFor(correlation ?? { lineage: await currentRequestLineage() }));
 
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 3000);
@@ -127,7 +128,7 @@ export class AiServiceClient {
   public async chat(
     token: string,
     request: AiChatRequest,
-    requestId?: string
+    correlation?: RequestCorrelationInput
   ): Promise<AiChatResponse | null> {
     if (!token) return null;
 
@@ -136,7 +137,7 @@ export class AiServiceClient {
         "Content-Type": "application/json",
         Authorization: `Bearer ${token.trim()}`,
       };
-      if (requestId) headers[HEADER_REQUEST_ID] = requestId;
+      Object.assign(headers, correlationHeadersFor(correlation ?? { lineage: await currentRequestLineage() }));
 
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), this.timeoutMs);
@@ -162,7 +163,7 @@ export class AiServiceClient {
     token: string,
     request: AiChatRequest,
     onToken: (delta: string) => void,
-    requestId?: string
+    correlation?: RequestCorrelationInput
   ): Promise<AiChatResponse | null> {
     if (!token) return null;
 
@@ -172,7 +173,7 @@ export class AiServiceClient {
         Accept: "application/x-ndjson",
         Authorization: `Bearer ${token.trim()}`,
       };
-      if (requestId) headers[HEADER_REQUEST_ID] = requestId;
+      Object.assign(headers, correlationHeadersFor(correlation ?? { lineage: await currentRequestLineage() }));
 
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), this.timeoutMs);
@@ -236,14 +237,14 @@ export class AiServiceClient {
   public async createThread(
     authToken: string,
     title?: string,
-    requestId?: string
+    correlation?: RequestCorrelationInput
   ): Promise<AiCoachThreadDto | null> {
     try {
       const headers: Record<string, string> = {
         "Content-Type": "application/json",
         Authorization: `Bearer ${authToken}`,
       };
-      if (requestId) headers[HEADER_REQUEST_ID] = requestId;
+      Object.assign(headers, correlationHeadersFor(correlation ?? { lineage: await currentRequestLineage() }));
 
       const body: CreateAiThreadRequest = { title };
       const res = await fetch(`${this.baseUrl}/v1/threads`, {
@@ -262,13 +263,13 @@ export class AiServiceClient {
   public async listThreads(
     authToken: string,
     options?: { limit?: number; cursor?: string },
-    requestId?: string
+    correlation?: RequestCorrelationInput
   ): Promise<AiCoachThreadDto[] | null> {
     try {
       const headers: Record<string, string> = {
         Authorization: `Bearer ${authToken}`,
       };
-      if (requestId) headers[HEADER_REQUEST_ID] = requestId;
+      Object.assign(headers, correlationHeadersFor(correlation ?? { lineage: await currentRequestLineage() }));
 
       const params = new URLSearchParams();
       if (options?.limit) params.set("limit", String(options.limit));
@@ -290,13 +291,13 @@ export class AiServiceClient {
   public async getThread(
     authToken: string,
     threadId: string,
-    requestId?: string
+    correlation?: RequestCorrelationInput
   ): Promise<AiCoachThreadDto | null> {
     try {
       const headers: Record<string, string> = {
         Authorization: `Bearer ${authToken}`,
       };
-      if (requestId) headers[HEADER_REQUEST_ID] = requestId;
+      Object.assign(headers, correlationHeadersFor(correlation ?? { lineage: await currentRequestLineage() }));
 
       const res = await fetch(`${this.baseUrl}/v1/threads/${threadId}`, { method: "GET", headers });
       if (!res.ok) return null;
@@ -310,14 +311,14 @@ export class AiServiceClient {
     authToken: string,
     threadId: string,
     title: string,
-    requestId?: string
+    correlation?: RequestCorrelationInput
   ): Promise<AiCoachThreadDto | null> {
     try {
       const headers: Record<string, string> = {
         "Content-Type": "application/json",
         Authorization: `Bearer ${authToken}`,
       };
-      if (requestId) headers[HEADER_REQUEST_ID] = requestId;
+      Object.assign(headers, correlationHeadersFor(correlation ?? { lineage: await currentRequestLineage() }));
 
       const body: UpdateAiThreadRequest = { title };
       const res = await fetch(`${this.baseUrl}/v1/threads/${threadId}`, {
@@ -336,13 +337,13 @@ export class AiServiceClient {
   public async deleteThread(
     authToken: string,
     threadId: string,
-    requestId?: string
+    correlation?: RequestCorrelationInput
   ): Promise<boolean> {
     try {
       const headers: Record<string, string> = {
         Authorization: `Bearer ${authToken}`,
       };
-      if (requestId) headers[HEADER_REQUEST_ID] = requestId;
+      Object.assign(headers, correlationHeadersFor(correlation ?? { lineage: await currentRequestLineage() }));
 
       const res = await fetch(`${this.baseUrl}/v1/threads/${threadId}`, {
         method: "DELETE",
@@ -358,13 +359,13 @@ export class AiServiceClient {
     authToken: string,
     threadId: string,
     options?: { limit?: number; cursor?: string },
-    requestId?: string
+    correlation?: RequestCorrelationInput
   ): Promise<AiThreadMessagesResponse | null> {
     try {
       const headers: Record<string, string> = {
         Authorization: `Bearer ${authToken}`,
       };
-      if (requestId) headers[HEADER_REQUEST_ID] = requestId;
+      Object.assign(headers, correlationHeadersFor(correlation ?? { lineage: await currentRequestLineage() }));
 
       const params = new URLSearchParams();
       if (options?.limit) params.set("limit", String(options.limit));
@@ -387,14 +388,14 @@ export class AiServiceClient {
     authToken: string,
     threadId: string,
     payload: AppendAiMessageRequest,
-    requestId?: string
+    correlation?: RequestCorrelationInput
   ): Promise<AiCoachMessageDto | null> {
     try {
       const headers: Record<string, string> = {
         "Content-Type": "application/json",
         Authorization: `Bearer ${authToken}`,
       };
-      if (requestId) headers[HEADER_REQUEST_ID] = requestId;
+      Object.assign(headers, correlationHeadersFor(correlation ?? { lineage: await currentRequestLineage() }));
 
       const res = await fetch(`${this.baseUrl}/v1/threads/${threadId}/messages`, {
         method: "POST",
@@ -415,14 +416,14 @@ export class AiServiceClient {
 
   public async systemRecordUsage(
     payload: RecordAiUsageRequest,
-    requestId?: string
+    correlation?: RequestCorrelationInput
   ): Promise<AiCoachUsageRecordDto | null> {
     try {
       const headers: Record<string, string> = {
         "Content-Type": "application/json",
       };
       if (this.serviceSecret) headers["x-service-auth"] = this.serviceSecret;
-      if (requestId) headers[HEADER_REQUEST_ID] = requestId;
+      Object.assign(headers, correlationHeadersFor(correlation ?? { lineage: await currentRequestLineage() }));
 
       const res = await fetch(`${this.baseUrl}/v1/internal/ai/usage`, {
         method: "POST",
@@ -440,12 +441,12 @@ export class AiServiceClient {
   public async systemGetUsageSummary(
     userId: string,
     options?: { since?: Date },
-    requestId?: string
+    correlation?: RequestCorrelationInput
   ): Promise<AiUsageSummaryDto | null> {
     try {
       const headers: Record<string, string> = {};
       if (this.serviceSecret) headers["x-service-auth"] = this.serviceSecret;
-      if (requestId) headers[HEADER_REQUEST_ID] = requestId;
+      Object.assign(headers, correlationHeadersFor(correlation ?? { lineage: await currentRequestLineage() }));
 
       const params = new URLSearchParams({ userId });
       if (options?.since) params.set("since", options.since.toISOString());
@@ -464,14 +465,14 @@ export class AiServiceClient {
 
   public async systemConsumeRateLimit(
     payload: ConsumeAiRateLimitRequest,
-    requestId?: string
+    correlation?: RequestCorrelationInput
   ): Promise<AiRateLimitStatusDto | null> {
     try {
       const headers: Record<string, string> = {
         "Content-Type": "application/json",
       };
       if (this.serviceSecret) headers["x-service-auth"] = this.serviceSecret;
-      if (requestId) headers[HEADER_REQUEST_ID] = requestId;
+      Object.assign(headers, correlationHeadersFor(correlation ?? { lineage: await currentRequestLineage() }));
 
       const res = await fetch(`${this.baseUrl}/v1/internal/ai/rate-limit`, {
         method: "POST",
@@ -489,14 +490,14 @@ export class AiServiceClient {
   public async systemCreateThread(
     userId: string,
     title?: string,
-    requestId?: string
+    correlation?: RequestCorrelationInput
   ): Promise<AiCoachThreadDto | null> {
     try {
       const headers: Record<string, string> = {
         "Content-Type": "application/json",
       };
       if (this.serviceSecret) headers["x-service-auth"] = this.serviceSecret;
-      if (requestId) headers[HEADER_REQUEST_ID] = requestId;
+      Object.assign(headers, correlationHeadersFor(correlation ?? { lineage: await currentRequestLineage() }));
 
       const res = await fetch(`${this.baseUrl}/v1/internal/ai/threads`, {
         method: "POST",
@@ -514,12 +515,12 @@ export class AiServiceClient {
   public async systemListThreads(
     userId: string,
     options?: { limit?: number; cursor?: string },
-    requestId?: string
+    correlation?: RequestCorrelationInput
   ): Promise<AiCoachThreadDto[] | null> {
     try {
       const headers: Record<string, string> = {};
       if (this.serviceSecret) headers["x-service-auth"] = this.serviceSecret;
-      if (requestId) headers[HEADER_REQUEST_ID] = requestId;
+      Object.assign(headers, correlationHeadersFor(correlation ?? { lineage: await currentRequestLineage() }));
 
       const params = new URLSearchParams({ userId });
       if (options?.limit) params.set("limit", String(options.limit));
@@ -541,12 +542,12 @@ export class AiServiceClient {
   public async systemGetThread(
     userId: string,
     threadId: string,
-    requestId?: string
+    correlation?: RequestCorrelationInput
   ): Promise<AiCoachThreadDto | null> {
     try {
       const headers: Record<string, string> = {};
       if (this.serviceSecret) headers["x-service-auth"] = this.serviceSecret;
-      if (requestId) headers[HEADER_REQUEST_ID] = requestId;
+      Object.assign(headers, correlationHeadersFor(correlation ?? { lineage: await currentRequestLineage() }));
 
       const params = new URLSearchParams({ userId });
       const res = await fetch(`${this.baseUrl}/v1/internal/ai/threads/${threadId}?${params.toString()}`, {
@@ -564,12 +565,12 @@ export class AiServiceClient {
   public async systemDeleteThread(
     userId: string,
     threadId: string,
-    requestId?: string
+    correlation?: RequestCorrelationInput
   ): Promise<boolean> {
     try {
       const headers: Record<string, string> = {};
       if (this.serviceSecret) headers["x-service-auth"] = this.serviceSecret;
-      if (requestId) headers[HEADER_REQUEST_ID] = requestId;
+      Object.assign(headers, correlationHeadersFor(correlation ?? { lineage: await currentRequestLineage() }));
 
       const params = new URLSearchParams({ userId });
       const res = await fetch(`${this.baseUrl}/v1/internal/ai/threads/${threadId}?${params.toString()}`, {
@@ -587,12 +588,12 @@ export class AiServiceClient {
     userId: string,
     threadId: string,
     options?: { limit?: number; cursor?: string },
-    requestId?: string
+    correlation?: RequestCorrelationInput
   ): Promise<AiThreadMessagesResponse | null> {
     try {
       const headers: Record<string, string> = {};
       if (this.serviceSecret) headers["x-service-auth"] = this.serviceSecret;
-      if (requestId) headers[HEADER_REQUEST_ID] = requestId;
+      Object.assign(headers, correlationHeadersFor(correlation ?? { lineage: await currentRequestLineage() }));
 
       const params = new URLSearchParams({ userId });
       if (options?.limit) params.set("limit", String(options.limit));
@@ -614,14 +615,14 @@ export class AiServiceClient {
     userId: string,
     threadId: string,
     payload: AppendAiMessageRequest,
-    requestId?: string
+    correlation?: RequestCorrelationInput
   ): Promise<AiCoachMessageDto | null> {
     try {
       const headers: Record<string, string> = {
         "Content-Type": "application/json",
       };
       if (this.serviceSecret) headers["x-service-auth"] = this.serviceSecret;
-      if (requestId) headers[HEADER_REQUEST_ID] = requestId;
+      Object.assign(headers, correlationHeadersFor(correlation ?? { lineage: await currentRequestLineage() }));
 
       const res = await fetch(`${this.baseUrl}/v1/internal/ai/threads/${threadId}/messages`, {
         method: "POST",
