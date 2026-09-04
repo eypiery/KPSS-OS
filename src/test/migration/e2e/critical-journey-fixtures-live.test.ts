@@ -187,10 +187,46 @@ describeMaybe("W0-X3: critical-journey fixture lifecycle — REAL isolated TEST 
     `;
     expect(taskAfter[0].n).toBe(0);
 
+    // E1-B: both export sentinels AND their trg_wa_create_sr rows are gone.
+    const eo = contract.exportOwnership;
+    const ownerWaAfter = await sql<{ n: number }[]>`
+      SELECT count(*)::int AS n FROM wrong_answers WHERE id = ${eo.ownerSentinel.wrongAnswerId}::uuid
+    `;
+    expect(ownerWaAfter[0].n, "owner export sentinel removed").toBe(0);
+    const ownerSrAfter = await sql<{ n: number }[]>`
+      SELECT count(*)::int AS n FROM sr_items WHERE wrong_answer_id = ${eo.ownerSentinel.wrongAnswerId}::uuid
+    `;
+    expect(ownerSrAfter[0].n, "owner trigger-created SR row removed").toBe(0);
+    const foreignWaAfter = await sql<{ n: number }[]>`
+      SELECT count(*)::int AS n FROM wrong_answers WHERE id = ${eo.foreignSentinel.wrongAnswerId}::uuid
+    `;
+    expect(foreignWaAfter[0].n, "foreign export sentinel removed").toBe(0);
+    const foreignSrAfter = await sql<{ n: number }[]>`
+      SELECT count(*)::int AS n FROM sr_items WHERE wrong_answer_id = ${eo.foreignSentinel.wrongAnswerId}::uuid
+    `;
+    expect(foreignSrAfter[0].n, "foreign trigger-created SR row removed").toBe(0);
+
+    // teardown removed ONLY the exact run-owned rows: the throwaway learner has
+    // no SR rows left (Fixture B `konu` + the owner sentinel's `yanlis` row were
+    // the only two, both by exact id) and its profile row is untouched.
+    const learnerSrLeft = await sql<{ n: number }[]>`
+      SELECT count(*)::int AS n FROM sr_items WHERE user_id = ${learnerId}::uuid
+    `;
+    expect(learnerSrLeft[0].n, "run-owned SR rows removed by exact id").toBe(0);
+    const learnerProfileLeft = await sql<{ n: number }[]>`
+      SELECT count(*)::int AS n FROM profiles WHERE user_id = ${learnerId}::uuid
+    `;
+    expect(learnerProfileLeft[0].n, "learner profile NOT touched by fixture teardown").toBe(1);
+
     const { data: goneUser } = await createClient(env!.url, env!.serviceRole, {
       auth: { autoRefreshToken: false, persistSession: false },
     }).auth.admin.getUserById(contract.disposableAccount.userId);
     expect(goneUser.user, "disposable auth user removed").toBeNull();
+
+    const { data: goneForeign } = await createClient(env!.url, env!.serviceRole, {
+      auth: { autoRefreshToken: false, persistSession: false },
+    }).auth.admin.getUserById(eo.foreignSentinel.userId);
+    expect(goneForeign.user, "foreign disposable auth user removed").toBeNull();
 
     contract = null; // afterAll no longer needs to clean it
   }, 90_000);

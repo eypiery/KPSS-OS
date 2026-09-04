@@ -203,6 +203,21 @@ export function createLiveFixturePorts(env: TestEnvironment): PortsHandle {
       assertNotProductionOwnerId(ownerId, "cj-fixtures.deleteWrongAnswer");
       await sql`DELETE FROM wrong_answers WHERE id = ${wrongAnswerId}::uuid AND user_id = ${ownerId}::uuid`;
     },
+
+    async deleteSrItemsForWrongAnswer(ownerId, wrongAnswerId) {
+      // A `wrong_answers` INSERT fires trg_wa_create_sr, which auto-creates one
+      // `sr_items` row (ref_type 'yanlis', wrong_answer_id = the new row). The
+      // composite FK sr_items_wrong_answer_id_user_id_fk has no ON DELETE CASCADE,
+      // so that dependent row must be removed BEFORE deleteWrongAnswer(). Bounded
+      // to the EXACT (owner, wrongAnswerId) relation — never a broad per-user
+      // delete, so the shared E2E learner's legitimate SR state is untouched.
+      // Idempotent: zero matching rows is a safe no-op (already gone / retry).
+      assertNotProductionOwnerId(ownerId, "cj-fixtures.deleteSrItemsForWrongAnswer");
+      await sql`
+        DELETE FROM sr_items
+        WHERE user_id = ${ownerId}::uuid AND wrong_answer_id = ${wrongAnswerId}::uuid
+      `;
+    },
   };
 
   return {

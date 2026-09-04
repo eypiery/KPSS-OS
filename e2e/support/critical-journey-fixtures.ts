@@ -344,6 +344,13 @@ export interface FixtureProvisioningPorts {
   }): Promise<string>;
   wrongAnswerExists(ownerId: string, wrongAnswerId: string): Promise<boolean>;
   deleteWrongAnswer(ownerId: string, wrongAnswerId: string): Promise<void>;
+  /**
+   * Deletes the `sr_items` row `trg_wa_create_sr` auto-creates for a
+   * `wrong_answers` sentinel. MUST run before {@link deleteWrongAnswer} — the
+   * composite FK `sr_items_wrong_answer_id_user_id_fk` has no cascade. Bounded to
+   * the exact `(ownerId, wrongAnswerId)` pair; idempotent (0 rows = no-op).
+   */
+  deleteSrItemsForWrongAnswer(ownerId: string, wrongAnswerId: string): Promise<void>;
 }
 
 // ===========================================================================
@@ -669,12 +676,15 @@ async function rollback(
   if (what.exportOwnership) {
     const e = what.exportOwnership;
     if (e.foreignWrongAnswerId && e.foreignUserId) {
+      // trigger-created SR row first — the wrong_answers FK has no cascade.
+      await ports.deleteSrItemsForWrongAnswer(e.foreignUserId, e.foreignWrongAnswerId).catch(() => {});
       await ports.deleteWrongAnswer(e.foreignUserId, e.foreignWrongAnswerId).catch(() => {});
     }
     if (e.foreignUserId) {
       await ports.deleteAuthUser(e.foreignUserId).catch(() => {});
     }
     if (e.ownerWrongAnswerId) {
+      await ports.deleteSrItemsForWrongAnswer(e.e2eLearnerId, e.ownerWrongAnswerId).catch(() => {});
       await ports.deleteWrongAnswer(e.e2eLearnerId, e.ownerWrongAnswerId).catch(() => {});
     }
   }
@@ -746,10 +756,14 @@ export async function teardownCriticalJourneyFixtures(
     errors.push(`disposable auth user ${contract.disposableAccount.userId}: ${msg(err)}`);
   }
 
-  // 4. X3-R2 HIGH-1 — data-export ownership sentinels (exact ids).
+  // 4. X3-R2 HIGH-1 — data-export ownership sentinels (exact ids). Each
+  //    `wrong_answers` sentinel has a dependent `sr_items` row (trg_wa_create_sr,
+  //    ref_type 'yanlis'); the composite FK has no cascade, so that exact row is
+  //    removed FIRST — bounded to this sentinel's (owner, wrongAnswerId).
   const eo = contract.exportOwnership;
   try {
     if (await ports.wrongAnswerExists(learnerId, eo.ownerSentinel.wrongAnswerId)) {
+      await ports.deleteSrItemsForWrongAnswer(learnerId, eo.ownerSentinel.wrongAnswerId);
       await ports.deleteWrongAnswer(learnerId, eo.ownerSentinel.wrongAnswerId);
     }
   } catch (err) {
@@ -758,6 +772,7 @@ export async function teardownCriticalJourneyFixtures(
   try {
     // deleting the foreign user cascades its wrong_answers, but be explicit first.
     if (await ports.wrongAnswerExists(eo.foreignSentinel.userId, eo.foreignSentinel.wrongAnswerId)) {
+      await ports.deleteSrItemsForWrongAnswer(eo.foreignSentinel.userId, eo.foreignSentinel.wrongAnswerId);
       await ports.deleteWrongAnswer(eo.foreignSentinel.userId, eo.foreignSentinel.wrongAnswerId);
     }
   } catch (err) {

@@ -61,6 +61,33 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Preflight — required TEST secrets present (fail-closed)
+        # Presence / non-emptiness ONLY — no secret value is printed. The suite's
+        # own KPSS_SECURITY_GATE mode is the real enforcement; this step turns a
+        # missing secret into an early, readable failure instead of a suite-load
+        # stack trace. TEST_CRON_SECRET / TEST_OWNER_USER_ID are required because
+        # the test imports @/db/client -> src/lib/env.ts, whose contract needs
+        # CRON_SECRET + OWNER_USER_ID at import time (applyTestEnvironment aliases
+        # only the four Supabase/DB TEST_* vars).
+        env:
+          TEST_SUPABASE_URL: ${{ secrets.TEST_SUPABASE_URL }}
+          TEST_SUPABASE_ANON_KEY: ${{ secrets.TEST_SUPABASE_ANON_KEY }}
+          TEST_SUPABASE_SERVICE_ROLE: ${{ secrets.TEST_SUPABASE_SERVICE_ROLE }}
+          TEST_DATABASE_URL: ${{ secrets.TEST_DATABASE_URL }}
+          TEST_CRON_SECRET: ${{ secrets.TEST_CRON_SECRET }}
+          TEST_OWNER_USER_ID: ${{ secrets.TEST_OWNER_USER_ID }}
+        run: |
+          set -euo pipefail
+          missing=()
+          for var in TEST_SUPABASE_URL TEST_SUPABASE_ANON_KEY TEST_SUPABASE_SERVICE_ROLE TEST_DATABASE_URL TEST_CRON_SECRET TEST_OWNER_USER_ID; do
+            if [ -z "${!var:-}" ]; then missing+=("$var"); fi
+          done
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::error::C3 cross-user isolation gate cannot run — missing required secret(s): ${missing[*]}"
+            exit 1
+          fi
+          echo "Preflight OK — all 6 TEST secrets present (values not shown)."
+
       - name: Cross-user isolation integration gate
         env:
           KPSS_SECURITY_GATE: "1"
@@ -72,6 +99,12 @@ jobs:
           TEST_SUPABASE_ANON_KEY: ${{ secrets.TEST_SUPABASE_ANON_KEY }}
           TEST_SUPABASE_SERVICE_ROLE: ${{ secrets.TEST_SUPABASE_SERVICE_ROLE }}
           TEST_DATABASE_URL: ${{ secrets.TEST_DATABASE_URL }}
+          # src/lib/env.ts contract — resolved at import time by @/db/client.
+          # applyTestEnvironment() aliases only the four Supabase/DB TEST_* vars,
+          # so CRON_SECRET + OWNER_USER_ID come from their TEST secrets here (same
+          # as the critical-journeys-browser job). Never a production value.
+          CRON_SECRET: ${{ secrets.TEST_CRON_SECRET }}
+          OWNER_USER_ID: ${{ secrets.TEST_OWNER_USER_ID }}
         run: npx vitest run -c vitest.integration.config.ts src/test/cross-user-isolation.integration.test.ts
 
   m33-test-reconciliation:

@@ -36,18 +36,23 @@ function makeFakePorts(over: Partial<FixtureProvisioningPorts> = {}): {
     createdEmails: string[];
     deletedAuthUsers: string[];
     deletedSrItems: Array<[string, string]>;
+    deletedSrItemsForWa: Array<[string, string]>;
     deletedTasks: Array<[string, string]>;
     deletedProgramDays: Array<[string, string]>;
     deletedWrongAnswers: Array<[string, string]>;
+    /** Ordered log of every destructive port op — `<op>:<a>:<b>`. */
+    order: string[];
   };
 } {
   const calls = {
     createdEmails: [] as string[],
     deletedAuthUsers: [] as string[],
     deletedSrItems: [] as Array<[string, string]>,
+    deletedSrItemsForWa: [] as Array<[string, string]>,
     deletedTasks: [] as Array<[string, string]>,
     deletedProgramDays: [] as Array<[string, string]>,
     deletedWrongAnswers: [] as Array<[string, string]>,
+    order: [] as string[],
   };
   const uid = () => randomUUID();
 
@@ -60,6 +65,7 @@ function makeFakePorts(over: Partial<FixtureProvisioningPorts> = {}): {
     },
     deleteAuthUser: async (userId) => {
       calls.deletedAuthUsers.push(userId);
+      calls.order.push(`deleteAuthUser:${userId}`);
     },
     authUserExists: async () => true,
     pickFreeSrTopic: async () => uid(),
@@ -67,21 +73,42 @@ function makeFakePorts(over: Partial<FixtureProvisioningPorts> = {}): {
     srItemExists: async () => true,
     deleteSrItem: async (learnerId, itemId) => {
       calls.deletedSrItems.push([learnerId, itemId]);
+      calls.order.push(`deleteSrItem:${learnerId}:${itemId}`);
     },
     ensureTodayProgramDay: async () => ({ id: uid(), created: true }),
     nextTaskSortOrder: async () => 900,
     insertPlannerTask: async () => uid(),
     deletePlannerTask: async (learnerId, taskId) => {
       calls.deletedTasks.push([learnerId, taskId]);
+      calls.order.push(`deletePlannerTask:${learnerId}:${taskId}`);
     },
     deleteProgramDayIfOwnedAndEmpty: async (learnerId, programDayId) => {
       calls.deletedProgramDays.push([learnerId, programDayId]);
+      calls.order.push(`deleteProgramDay:${learnerId}:${programDayId}`);
     },
     pickTopicWithSubject: async () => ({ topicId: uid(), subjectId: uid() }),
     insertWrongAnswerSentinel: async () => uid(),
     wrongAnswerExists: async () => true,
+    deleteSrItemsForWrongAnswer: async (ownerId, wrongAnswerId) => {
+      calls.deletedSrItemsForWa.push([ownerId, wrongAnswerId]);
+      calls.order.push(`deleteSrItemsForWa:${ownerId}:${wrongAnswerId}`);
+    },
+    // Models the real composite FK sr_items_wrong_answer_id_user_id_fk (no
+    // cascade): the wrong_answers row cannot be deleted while the
+    // trg_wa_create_sr row still references it. So a caller that skips
+    // deleteSrItemsForWrongAnswer(owner, wa) first hits this exact failure.
     deleteWrongAnswer: async (ownerId, wrongAnswerId) => {
+      const clearedFirst = calls.deletedSrItemsForWa.some(
+        ([o, w]) => o === ownerId && w === wrongAnswerId,
+      );
+      if (!clearedFirst) {
+        throw new Error(
+          `update or delete on table "wrong_answers" violates foreign key constraint ` +
+            `"sr_items_wrong_answer_id_user_id_fk" on table "sr_items"`,
+        );
+      }
       calls.deletedWrongAnswers.push([ownerId, wrongAnswerId]);
+      calls.order.push(`deleteWrongAnswer:${ownerId}:${wrongAnswerId}`);
     },
     ...over,
   };
@@ -390,6 +417,155 @@ describe("W0-X3: teardown targets EXACT run-owned ids only", () => {
     });
     const errors = await teardownCriticalJourneyFixtures(ports, contract);
     expect(errors.some((e) => /disposable auth user/i.test(e))).toBe(true);
+  });
+});
+
+describe("W0-X3 / E1-B: export-sentinel teardown deletes trg_wa_create_sr SR row BEFORE the wrong_answers row", () => {
+  function idxOf(order: string[], re: RegExp): number {
+    return order.findIndex((o) => re.test(o));
+  }
+
+  it("1. global teardown: owner SR cleanup precedes owner wrong-answer cleanup (exact owner + wrongAnswerId)", async () => {
+    const { contract, ports, calls } = await provisionWith();
+    const wa = contract.exportOwnership.ownerSentinel.wrongAnswerId;
+    const owner = contract.e2eLearnerId;
+
+    const errors = await teardownCriticalJourneyFixtures(ports, contract);
+    expect(errors).toEqual([]);
+
+    expect(calls.deletedSrItemsForWa).toContainEqual([owner, wa]);
+    expect(calls.deletedWrongAnswers).toContainEqual([owner, wa]);
+    expect(idxOf(calls.order, new RegExp(`deleteSrItemsForWa:${owner}:${wa}`))).toBeLessThan(
+      idxOf(calls.order, new RegExp(`deleteWrongAnswer:${owner}:${wa}`)),
+    );
+  });
+
+  it("2. global teardown: foreign SR cleanup precedes foreign wrong-answer cleanup (exact foreign owner + wrongAnswerId)", async () => {
+    const { contract, ports, calls } = await provisionWith();
+    const wa = contract.exportOwnership.foreignSentinel.wrongAnswerId;
+    const fowner = contract.exportOwnership.foreignSentinel.userId;
+
+    await teardownCriticalJourneyFixtures(ports, contract);
+
+    expect(calls.deletedSrItemsForWa).toContainEqual([fowner, wa]);
+    expect(calls.deletedWrongAnswers).toContainEqual([fowner, wa]);
+    expect(idxOf(calls.order, new RegExp(`deleteSrItemsForWa:${fowner}:${wa}`))).toBeLessThan(
+      idxOf(calls.order, new RegExp(`deleteWrongAnswer:${fowner}:${wa}`)),
+    );
+  });
+
+  it("3+4. the SR delete is bounded to the EXACT (owner, wrongAnswerId) pair — never a broad per-user delete", async () => {
+    const { contract, ports, calls } = await provisionWith();
+    await teardownCriticalJourneyFixtures(ports, contract);
+
+    // every deleteSrItemsForWrongAnswer call names a real sentinel wrongAnswerId
+    const validPairs = new Set([
+      `${contract.e2eLearnerId}:${contract.exportOwnership.ownerSentinel.wrongAnswerId}`,
+      `${contract.exportOwnership.foreignSentinel.userId}:${contract.exportOwnership.foreignSentinel.wrongAnswerId}`,
+    ]);
+    for (const [o, w] of calls.deletedSrItemsForWa) {
+      expect(validPairs.has(`${o}:${w}`)).toBe(true);
+    }
+    // the shared learner's OTHER SR state (Fixture B's `konu` item) is removed by
+    // its own exact-id path, NOT by the wrong-answer SR cleanup.
+    expect(calls.deletedSrItemsForWa).not.toContainEqual([
+      contract.e2eLearnerId,
+      contract.sr.itemId,
+    ]);
+    expect(calls.deletedSrItems).toContainEqual([contract.e2eLearnerId, contract.sr.itemId]);
+    // no broad "delete all SR for user" surface exists on the port
+    expect(JSON.stringify(Object.keys(ports))).not.toMatch(/deleteAllSr|deleteSrForUser|purgeSr/i);
+  });
+
+  it("5. teardown is idempotent — a second run (rows already gone) still reports zero errors", async () => {
+    const { contract, ports } = await provisionWith();
+    const first = await teardownCriticalJourneyFixtures(ports, contract);
+    expect(first).toEqual([]);
+    // second pass: wrong_answers already absent, SR already absent
+    const second = await teardownCriticalJourneyFixtures(
+      { ...ports, wrongAnswerExists: async () => false, srItemExists: async () => false, authUserExists: async () => false },
+      contract,
+    );
+    expect(second).toEqual([]);
+  });
+
+  it("5b. idempotent when the trigger SR row is already gone but the wrong_answers row remains", async () => {
+    const { contract, ports, calls } = await provisionWith();
+    // deleteSrItemsForWrongAnswer matches 0 rows (already cleared) — must not throw
+    ports.deleteSrItemsForWrongAnswer = async (o, w) => {
+      calls.deletedSrItemsForWa.push([o, w]);
+      calls.order.push(`deleteSrItemsForWa:${o}:${w}`);
+    };
+    const errors = await teardownCriticalJourneyFixtures(ports, contract);
+    expect(errors).toEqual([]);
+  });
+
+  it("6. partial Fixture-E rollback (foreign WA insert fails) uses SR-before-WA order for the owner sentinel", async () => {
+    let waCalls = 0;
+    const { ports, calls } = makeFakePorts({
+      ensureTodayProgramDay: async () => ({ id: randomUUID(), created: true }),
+      insertWrongAnswerSentinel: async () => {
+        waCalls += 1;
+        if (waCalls >= 2) throw new Error("foreign sentinel WA insert failed");
+        return randomUUID();
+      },
+    });
+    await expect(
+      provisionCriticalJourneyFixtures(ports, { runId: deriveRunId(), e2eEmail: E2E_EMAIL }),
+    ).rejects.toThrow(/FIXTURE E/);
+
+    // the owner sentinel WA that WAS created is rolled back, SR row first
+    expect(calls.deletedWrongAnswers).toHaveLength(1);
+    const [o, w] = calls.deletedWrongAnswers[0];
+    expect(calls.deletedSrItemsForWa).toContainEqual([o, w]);
+    expect(idxOf(calls.order, new RegExp(`deleteSrItemsForWa:${o}:${w}`))).toBeLessThan(
+      idxOf(calls.order, new RegExp(`deleteWrongAnswer:${o}:${w}`)),
+    );
+  });
+
+  it("7. contract-write rollback (persist throws AFTER full provisioning) uses SR-before-WA order for BOTH sentinels", async () => {
+    const { ports, calls } = makeFakePorts({
+      ensureTodayProgramDay: async () => ({ id: randomUUID(), created: true }),
+    });
+    await expect(
+      provisionAndPersistFixtureContract(
+        ports,
+        { runId: deriveRunId(), e2eEmail: E2E_EMAIL },
+        async () => {
+          throw new Error("ENOSPC: no space left on device");
+        },
+      ),
+    ).rejects.toThrow(/ENOSPC/);
+
+    expect(calls.deletedWrongAnswers).toHaveLength(2);
+    for (const [o, w] of calls.deletedWrongAnswers) {
+      expect(calls.deletedSrItemsForWa).toContainEqual([o, w]);
+      expect(idxOf(calls.order, new RegExp(`deleteSrItemsForWa:${o}:${w}`))).toBeLessThan(
+        idxOf(calls.order, new RegExp(`deleteWrongAnswer:${o}:${w}`)),
+      );
+    }
+  });
+
+  it("8. existing SR / Planner / disposable-user cleanup semantics are unchanged (still exact-id, still surfaced on failure)", async () => {
+    const { contract, ports, calls } = await provisionWith();
+    const errors = await teardownCriticalJourneyFixtures(ports, contract);
+    expect(errors).toEqual([]);
+    // exact-id planner + SR + program-day + disposable user, exactly as before
+    expect(calls.deletedTasks).toContainEqual([contract.e2eLearnerId, contract.planner.taskId]);
+    expect(calls.deletedSrItems).toContainEqual([contract.e2eLearnerId, contract.sr.itemId]);
+    expect(calls.deletedProgramDays).toContainEqual([contract.e2eLearnerId, contract.planner.programDayId]);
+    expect(calls.deletedAuthUsers).toContain(contract.disposableAccount.userId);
+
+    // a still-present disposable user whose delete fails is still SURFACED
+    const { contract: c2, ports: p2 } = await provisionWith({
+      authUserExists: async () => true,
+      deleteAuthUser: async (u) => {
+        if (u === undefined) return;
+        throw new Error("supabase admin 500");
+      },
+    });
+    const errs2 = await teardownCriticalJourneyFixtures(p2, c2);
+    expect(errs2.some((e) => /disposable auth user/i.test(e))).toBe(true);
   });
 });
 
