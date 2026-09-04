@@ -21,7 +21,7 @@ test("Deneme kaydı → Analiz (mutlu yol 4/4)", async ({ page }) => {
 
   await page.goto("/giris");
   await page.getByLabel("E-posta").fill(email!);
-  await page.getByLabel("Parola").fill(password!);
+  await page.getByLabel("Parola", { exact: true }).fill(password!);
   await page.getByRole("button", { name: "Giriş yap" }).click();
   await expect(page).toHaveURL("/");
 
