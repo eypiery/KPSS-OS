@@ -90,6 +90,15 @@ export async function updateSession(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   if (!isAuthenticated && !isPublicAuthPage(pathname)) {
+    // API rotaları kimlik doğrulamayı route içinde yapar ve JSON durum kodu
+    // döndürür (`/api/ai-coach/ask` → 401 `getAuthenticatedUser()` üzerinden;
+    // `/api/cron` → 401 `CRON_SECRET` üzerinden). Bir `fetch`/XHR çağrısına
+    // HTML `/giris` yönlendirmesi (307) vermek yanlış sözleşmedir — istemci
+    // anlamsız bir login sayfası alır. `/api/cron`'un yukarıdaki erken
+    // dönüşüyle aynı gerekçe; route'a bırak, kendi 401'ini döndürsün.
+    if (pathname.startsWith("/api/")) {
+      return supabaseResponse;
+    }
     const url = request.nextUrl.clone();
     url.pathname = "/giris";
     return NextResponse.redirect(url);

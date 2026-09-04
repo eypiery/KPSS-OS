@@ -121,4 +121,18 @@ describe("updateSession — oturumsuz erişim kuralları", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("location")).toBeNull();
   });
+
+  it("oturumsuz /api/* isteği /giris'e YÖNLENDİRİLMEZ — route kendi 401'ini döndürsün", async () => {
+    const req = new NextRequest("http://localhost/api/ai-coach/ask", { method: "POST" });
+    const res = await updateSession(req);
+    expect(res.status).not.toBe(307);
+    expect(res.headers.get("location")).toBeNull();
+  });
+
+  it("bilinmeyen bir oturumsuz /api/* rotası da HTML login yönlendirmesi almaz", async () => {
+    const req = new NextRequest("http://localhost/api/some/future/route");
+    const res = await updateSession(req);
+    expect(res.status).not.toBe(307);
+    expect(res.headers.get("location")).toBeNull();
+  });
 });

@@ -63,7 +63,10 @@ function readFixtureContract(): RunScopedFixtureContract {
 async function login(page: Page): Promise<void> {
   await page.goto("/giris");
   await page.getByLabel("E-posta").fill(email!);
-  await page.getByLabel("Parola").fill(password!);
+  // `/giris` also carries a "Parolayı göster" visibility toggle button — a fuzzy
+  // `getByLabel("Parola")` matches BOTH it and the input. `exact: true` targets
+  // only the password <input> (accessible name is exactly "Parola" via its Label).
+  await page.getByLabel("Parola", { exact: true }).fill(password!);
   await page.getByRole("button", { name: "Giriş yap" }).click();
   await expect(page).toHaveURL("/");
 }
@@ -96,12 +99,29 @@ test.describe("W0-G3: unauthenticated route protection (fail-closed)", () => {
     });
   }
 
+  test("[CJ-AUTH-LOGIN] the /giris password field is an unambiguous locator (visibility toggle stays independent)", async ({
+    page,
+  }) => {
+    await page.goto("/giris");
+    // exactly ONE password input — `getByLabel("Parola", { exact: true })` must
+    // not also match the "Parolayı göster" visibility toggle (fuzzy match would).
+    await expect(page.getByLabel("Parola", { exact: true })).toHaveCount(1);
+    await expect(page.getByLabel("Parola", { exact: true })).toHaveAttribute("type", "password");
+    // the visibility toggle is still there and independently discoverable
+    await expect(page.getByRole("button", { name: /Parolayı (göster|gizle)/ })).toBeVisible();
+  });
+
   test("[CJ-ACCOUNT-DATA-EXPORT] the learner export server route rejects an unauthenticated request", async ({
     request,
   }) => {
-    // The export is a server action surface; the AI route is the closest public
-    // handler that also enforces the same session gate. Both must fail closed.
-    const res = await request.post("/api/ai-coach/ask", { data: { message: "ping" } });
+    // The export is a server-action surface; `/api/ai-coach/ask` is the closest
+    // route handler under the same learner-only session gate. `maxRedirects: 0`
+    // asserts the ROUTE'S OWN 401 (middleware must not shadow it with an HTML
+    // `/giris` redirect — see src/lib/supabase/middleware.ts `/api/` carve-out).
+    const res = await request.post("/api/ai-coach/ask", {
+      data: { message: "ping" },
+      maxRedirects: 0,
+    });
     expect(res.status()).toBe(401);
   });
 });
@@ -557,7 +577,7 @@ test.describe("W0-G3: authenticated critical journeys (14 CURRENTLY_RUNNABLE M38
       await page.context().clearCookies();
       await page.goto("/giris");
       await page.getByLabel("E-posta").fill(disposableEmail);
-      await page.getByLabel("Parola").fill(disposablePassword);
+      await page.getByLabel("Parola", { exact: true }).fill(disposablePassword);
       await page.getByRole("button", { name: "Giriş yap" }).click();
       await expect(page).toHaveURL("/");
 
@@ -587,7 +607,7 @@ test.describe("W0-G3: authenticated critical journeys (14 CURRENTLY_RUNNABLE M38
       await page.context().clearCookies();
       await page.goto("/giris");
       await page.getByLabel("E-posta").fill(disposableEmail);
-      await page.getByLabel("Parola").fill(disposablePassword);
+      await page.getByLabel("Parola", { exact: true }).fill(disposablePassword);
       await page.getByRole("button", { name: "Giriş yap" }).click();
       await expect(page.getByText(/geçersiz|hatalı|bulunamadı/i)).toBeVisible();
       await expect(page).toHaveURL(/\/giris/);
