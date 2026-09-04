@@ -1,5 +1,5 @@
 import path from "node:path";
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
 import tsconfigPaths from "vite-tsconfig-paths";
 
 export default defineConfig({
@@ -29,7 +29,11 @@ export default defineConfig({
     // merkezi TEST-ortam guard'ı geçtikten sonra çalışır. Bu, varsayılan
     // config'in (bu dosya — `npm test`/`test:unit`) Supabase'e HİÇ
     // dokunmamasını garanti eder.
-    exclude: ["**/*.integration.test.ts"],
+    // `configDefaults.exclude` (özellikle `**/node_modules/**`) korunuyor:
+    // `include` içindeki `services/**` / `packages/**` glob'ları, workspace
+    // paketlerinin kendi `node_modules/` ağaçlarındaki üçüncü parti test
+    // dosyalarını (ör. `zod`) toplamamalı.
+    exclude: [...configDefaults.exclude, "**/*.integration.test.ts"],
     setupFiles: ["./src/test/vitest-setup.ts"],
     // DB'ye bağlanan entegrasyon testleri gerçek bir Supabase projesi
     // gerektirir; tek tek dosyalar DATABASE_URL erişilemezse zarifçe atlar.

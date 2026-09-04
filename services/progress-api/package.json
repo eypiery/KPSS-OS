@@ -11,9 +11,9 @@
     "db:migrate": "tsx src/db/migrate.ts"
   },
   "dependencies": {
-    "@kpss/contracts": "workspace:*",
-    "@kpss/curriculum": "workspace:*",
-    "@kpss/service-core": "workspace:*",
+    "@kpss/contracts": "*",
+    "@kpss/curriculum": "*",
+    "@kpss/service-core": "*",
     "dotenv": "^16.4.7",
     "drizzle-orm": "^0.40.0",
     "postgres": "^3.4.5",

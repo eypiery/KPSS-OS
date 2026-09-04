@@ -10,8 +10,8 @@
     "start": "node dist/index.js"
   },
   "dependencies": {
-    "@kpss/contracts": "workspace:*",
-    "@kpss/service-core": "workspace:*",
+    "@kpss/contracts": "*",
+    "@kpss/service-core": "*",
     "dotenv": "^16.4.7",
     "postgres": "^3.4.5",
     "zod": "^3.24.2"
