@@ -160,16 +160,15 @@ jobs:
           TEST_DATABASE_URL: ${{ secrets.TEST_DATABASE_URL }}
         run: npx vitest run src/test/migration/reconciliation/test-environment-reconciliation.test.ts
 
+  # E1 SERVICE TEST TOPOLOGY — the browser gate runs the real current service
+  # topology: ONE ephemeral Postgres, eight physically separate databases
+  # (ownership is per-database). It lives only for this job; no long-lived
+  # Supabase/Neon project, no persistent TEST_<SVC>_DATABASE_URL secret, no
+  # production DB access. Core keeps using the isolated TEST_DATABASE_URL secret.
   critical-journeys-browser:
     name: G3 critical journeys — Playwright (TEST env)
     runs-on: ubuntu-latest
-    if: >
-      github.event_name != 'pull_request' ||
-      github.event.pull_request.head.repo.full_name == github.repository
-    # E1 SERVICE TEST TOPOLOGY — ONE ephemeral Postgres, eight physically separate
-    # databases (ownership is per-database). Lives only for this job; no long-lived
-    # Supabase/Neon project, no persistent TEST_<SVC>_DATABASE_URL secret, no
-    # production DB access. Core keeps using the isolated TEST_DATABASE_URL secret.
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
     services:
       pg:
         image: postgres:16
@@ -179,11 +178,7 @@ jobs:
           POSTGRES_DB: postgres
         ports:
           - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 15
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
