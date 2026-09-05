@@ -2,7 +2,7 @@
  * @fileoverview Main route aggregator for Practice Exams API.
  */
 
-import { HttpServer } from "@kpss/service-core";
+import { HealthCheckManager, HttpServer } from "@kpss/service-core";
 import type { IExamsRepository } from "../domain/types.js";
 import { registerHealthRoutes } from "./health.js";
 import { registerMetaRoutes } from "./meta.js";
@@ -13,9 +13,12 @@ export function registerRoutes(
   server: HttpServer,
   environment: string,
   repository: IExamsRepository,
+  healthManager: HealthCheckManager,
+  serviceName: string,
+  startTime: number,
   serviceSecret?: string,
 ): void {
-  registerHealthRoutes(server);
+  registerHealthRoutes(server, healthManager, serviceName, startTime);
   registerMetaRoutes(server, environment);
   registerExamsRoutes(server, repository);
   registerInternalExamsRoutes(server, repository, serviceSecret);

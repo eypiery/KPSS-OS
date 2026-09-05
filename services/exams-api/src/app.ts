@@ -135,7 +135,15 @@ export function createExamsApp(
   server.use(createRedMetricsMiddleware({ serviceName: config.serviceName, registry: customMetricsRegistry }));
   server.use(createAuthMiddleware(verifier, { optional: true }));
 
-  registerRoutes(server, config.environment, repository, config.serviceSecret);
+  registerRoutes(
+    server,
+    config.environment,
+    repository,
+    healthManager,
+    config.serviceName,
+    startTime,
+    config.serviceSecret,
+  );
 
   const close = async (): Promise<void> => {
     await server.close();
