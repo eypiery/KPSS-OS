@@ -166,6 +166,24 @@ jobs:
     if: >
       github.event_name != 'pull_request' ||
       github.event.pull_request.head.repo.full_name == github.repository
+    # E1 SERVICE TEST TOPOLOGY — ONE ephemeral Postgres, eight physically separate
+    # databases (ownership is per-database). Lives only for this job; no long-lived
+    # Supabase/Neon project, no persistent TEST_<SVC>_DATABASE_URL secret, no
+    # production DB access. Core keeps using the isolated TEST_DATABASE_URL secret.
+    services:
+      pg:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -233,11 +251,187 @@ jobs:
           fi
           echo "Preflight OK — all ${#required[@]} browser-gate prerequisites present (values not shown)."
 
+      - name: Create ephemeral service databases (8, physically separate)
+        # PART 1/2 — one Postgres server, eight databases, ownership per database.
+        # Never one shared database/schema. URLs are written to $GITHUB_ENV
+        # (job-local only) — not printed, not a secret.
+        run: |
+          set -euo pipefail
+          admin="postgresql://postgres:postgres@localhost:5432/postgres"
+          for db in kpss_planner_test kpss_progress_test kpss_analytics_test kpss_exams_test \
+                    kpss_settings_test kpss_social_test kpss_ai_test kpss_game_test; do
+            psql "$admin" -v ON_ERROR_STOP=1 -q -c "CREATE DATABASE $db;"
+          done
+          {
+            echo "TEST_PLANNER_DATABASE_URL=postgresql://postgres:postgres@localhost:5432/kpss_planner_test"
+            echo "TEST_PROGRESS_DATABASE_URL=postgresql://postgres:postgres@localhost:5432/kpss_progress_test"
+            echo "TEST_ANALYTICS_DATABASE_URL=postgresql://postgres:postgres@localhost:5432/kpss_analytics_test"
+            echo "TEST_EXAMS_DATABASE_URL=postgresql://postgres:postgres@localhost:5432/kpss_exams_test"
+            echo "TEST_SETTINGS_DATABASE_URL=postgresql://postgres:postgres@localhost:5432/kpss_settings_test"
+            echo "TEST_SOCIAL_DATABASE_URL=postgresql://postgres:postgres@localhost:5432/kpss_social_test"
+            echo "TEST_AI_DATABASE_URL=postgresql://postgres:postgres@localhost:5432/kpss_ai_test"
+            echo "TEST_GAME_DATABASE_URL=postgresql://postgres:postgres@localhost:5432/kpss_game_test"
+          } >> "$GITHUB_ENV"
+          echo "Created 8 ephemeral service databases (URLs not shown)."
+
+      - name: Assert service DB isolation (fail-closed) (PART 3)
+        env:
+          TEST_DATABASE_URL: ${{ secrets.TEST_DATABASE_URL }}
+        run: |
+          set -euo pipefail
+          urls=(
+            "$TEST_PLANNER_DATABASE_URL" "$TEST_PROGRESS_DATABASE_URL" "$TEST_ANALYTICS_DATABASE_URL"
+            "$TEST_EXAMS_DATABASE_URL" "$TEST_SETTINGS_DATABASE_URL" "$TEST_SOCIAL_DATABASE_URL"
+            "$TEST_AI_DATABASE_URL" "$TEST_GAME_DATABASE_URL"
+          )
+          # 1. every service URL is the ephemeral localhost Postgres, distinct DB name
+          names=()
+          for u in "${urls[@]}"; do
+            case "$u" in
+              postgresql://postgres:postgres@localhost:5432/kpss_*_test) : ;;
+              *) echo "::error::service DB URL is not the ephemeral CI Postgres"; exit 1 ;;
+            esac
+            n="${u##*/}"
+            names+=("$n")
+            # 2. never equal to Core TEST_DATABASE_URL
+            if [ "$u" = "${TEST_DATABASE_URL:-}" ]; then
+              echo "::error::a service DB URL equals the Core TEST_DATABASE_URL"; exit 1
+            fi
+            # 3. never a known production ref
+            case "$u" in *kqovzwfxnwrjhzqddpoc*) echo "::error::service DB URL references production"; exit 1 ;; esac
+          done
+          # 4. Core TEST_DATABASE_URL must NOT be the ephemeral Postgres
+          case "${TEST_DATABASE_URL:-}" in
+            *localhost:5432/kpss_*) echo "::error::Core TEST_DATABASE_URL points at the ephemeral CI Postgres"; exit 1 ;;
+          esac
+          # 5. all 8 database names distinct
+          uniq_count=$(printf '%s\n' "${names[@]}" | sort -u | wc -l)
+          if [ "$uniq_count" -ne 8 ]; then
+            echo "::error::service DB names are not 8 distinct databases (got $uniq_count)"; exit 1
+          fi
+          echo "Isolation OK — 8 distinct ephemeral databases, none co-located with Core, none production."
+
+      - name: Run service migrations (8/8, repo-native, fail-closed) (PART 4)
+        # scripts/migrate-service-db.ts calls each service's own exported
+        # migrate<Svc>Db(), which reads ONLY its <SVC>_DATABASE_URL ??
+        # TEST_<SVC>_DATABASE_URL (services/<svc>-api/src/db/migrate.ts) and throws
+        # with zero Core fallback. The wrapper avoids the service scripts' unreliable
+        # "invoked directly" heuristic.
+        run: |
+          set -euo pipefail
+          for svc in planner progress analytics exams settings social ai game; do
+            echo "::group::migrate ${svc}"
+            npx tsx scripts/migrate-service-db.ts "${svc}"
+            echo "::endgroup::"
+          done
+          echo "All 8 service schemas built from empty Postgres."
+
+      - name: Generate job-local service secrets (PART 5)
+        # E1-only shared secrets — strong random, job-local ($GITHUB_ENV), never a
+        # persistent GitHub secret, never printed. Core (npm run dev) and each
+        # service read the SAME value from the env.
+        run: |
+          set -euo pipefail
+          for name in PLANNER_SERVICE_SECRET PROGRESS_SERVICE_SECRET ANALYTICS_SERVICE_SECRET \
+                      EXAMS_SERVICE_SECRET AI_SERVICE_SECRET SETTINGS_SERVICE_SECRET; do
+            echo "${name}=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+          done
+          {
+            echo "PLANNER_API_BASE_URL=http://127.0.0.1:3009"
+            echo "PROGRESS_API_BASE_URL=http://127.0.0.1:3005"
+            echo "ANALYTICS_API_BASE_URL=http://127.0.0.1:3006"
+            echo "EXAMS_API_BASE_URL=http://127.0.0.1:3007"
+            echo "SETTINGS_API_BASE_URL=http://127.0.0.1:3008"
+            echo "SOCIAL_API_BASE_URL=http://127.0.0.1:3003"
+            echo "AI_API_BASE_URL=http://127.0.0.1:3002"
+            echo "GAME_API_BASE_URL=http://127.0.0.1:3001"
+          } >> "$GITHUB_ENV"
+          echo "6 service secrets + 8 base URLs staged (values not shown)."
+
+      - name: Start 8 services (PART 7)
+        # tsx (no build). NODE_ENV=development on purpose: 'test' would swap
+        # planner/analytics onto in-memory cross-service providers. ai gets
+        # FAKE_AI_PROVIDER=true (zero external LLM calls / billing). content-api is
+        # NOT started — the 14 CURRENT journeys' /notlar path is bundled static
+        # content, and game uses its MockQuestionProvider.
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.TEST_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.TEST_SUPABASE_ANON_KEY }}
+        run: |
+          set -uo pipefail
+          mkdir -p /tmp/kpss-svc
+          : > /tmp/kpss-svc/pids
+          declare -A PORT=( [game]=3001 [ai]=3002 [social]=3003 [progress]=3005 [analytics]=3006 [exams]=3007 [settings]=3008 [planner]=3009 )
+          declare -A DBV=(
+            [game]=TEST_GAME_DATABASE_URL [ai]=TEST_AI_DATABASE_URL [social]=TEST_SOCIAL_DATABASE_URL
+            [progress]=TEST_PROGRESS_DATABASE_URL [analytics]=TEST_ANALYTICS_DATABASE_URL
+            [exams]=TEST_EXAMS_DATABASE_URL [settings]=TEST_SETTINGS_DATABASE_URL [planner]=TEST_PLANNER_DATABASE_URL
+          )
+          for svc in game ai social progress analytics exams settings planner; do
+            up=$(echo "$svc" | tr '[:lower:]' '[:upper:]')
+            dburl="${!DBV[$svc]}"
+            env \
+              NODE_ENV=development \
+              FAKE_AI_PROVIDER=true \
+              "${up}_API_PORT=${PORT[$svc]}" \
+              "${up}_DATABASE_URL=${dburl}" \
+              NEXT_PUBLIC_SUPABASE_URL="$NEXT_PUBLIC_SUPABASE_URL" \
+              NEXT_PUBLIC_SUPABASE_ANON_KEY="$NEXT_PUBLIC_SUPABASE_ANON_KEY" \
+              SUPABASE_URL="$NEXT_PUBLIC_SUPABASE_URL" \
+              SUPABASE_ANON_KEY="$NEXT_PUBLIC_SUPABASE_ANON_KEY" \
+              PROGRESS_API_BASE_URL="http://127.0.0.1:3005" \
+              SETTINGS_API_BASE_URL="http://127.0.0.1:3008" \
+              PLANNER_SERVICE_SECRET="${PLANNER_SERVICE_SECRET}" \
+              PROGRESS_SERVICE_SECRET="${PROGRESS_SERVICE_SECRET}" \
+              ANALYTICS_SERVICE_SECRET="${ANALYTICS_SERVICE_SECRET}" \
+              EXAMS_SERVICE_SECRET="${EXAMS_SERVICE_SECRET}" \
+              AI_SERVICE_SECRET="${AI_SERVICE_SECRET}" \
+              SETTINGS_SERVICE_SECRET="${SETTINGS_SERVICE_SECRET}" \
+              nohup npx tsx "services/${svc}-api/src/index.ts" > "/tmp/kpss-svc/${svc}.log" 2>&1 &
+            echo "$! ${svc}" >> /tmp/kpss-svc/pids
+            echo "started ${svc} (pid $!) on :${PORT[$svc]}"
+          done
+
+      - name: Wait for 8 × /health/ready (bounded, fail-closed) (PART 9)
+        run: |
+          set -uo pipefail
+          declare -A PORT=( [game]=3001 [ai]=3002 [social]=3003 [progress]=3005 [analytics]=3006 [exams]=3007 [settings]=3008 [planner]=3009 )
+          redact() { sed -E 's/(eyJ[A-Za-z0-9._-]{6,})|([0-9a-f]{32,})|(postgres(ql)?:\/\/[^ "]+)/[redacted]/g'; }
+          fail=0
+          for svc in game ai social progress analytics exams settings planner; do
+            ok=0
+            for i in $(seq 1 45); do
+              body=$(curl -sS -m 3 "http://127.0.0.1:${PORT[$svc]}/health/ready" 2>/dev/null || true)
+              if printf '%s' "$body" | grep -qE '"status" ?: ?"(ready|ok)"' \
+                 && ! printf '%s' "$body" | grep -q 'not_configured' \
+                 && ! printf '%s' "$body" | grep -qE '"status" ?: ?"(unhealthy|not_ready)"'; then
+                ok=1; break
+              fi
+              sleep 2
+            done
+            if [ "$ok" -eq 1 ]; then
+              echo "✓ ${svc} ready on :${PORT[$svc]}"
+            else
+              echo "::error::${svc} did NOT become ready on :${PORT[$svc]}"
+              echo "---- last 40 log lines (${svc}, redacted) ----"
+              tail -n 40 "/tmp/kpss-svc/${svc}.log" 2>/dev/null | redact || true
+              fail=1
+            fi
+          done
+          if [ "$fail" -ne 0 ]; then
+            echo "::error::one or more services are not ready — aborting before Playwright (fail-closed)"
+            exit 1
+          fi
+          echo "Service readiness: 8/8 ready."
+
       - name: Verify journey MANIFEST (structural — 24 gates, 14 + 10, all mapped)
         # W0-X3 HIGH-1 — this proves the REGISTRY shape only. It can never emit a
         # per-journey PASS; that requires the real browser execution + coverage
         # assertion below.
         run: npx vitest run src/test/migration/journey-harness.test.ts
+
+      - name: Verify fixture DB-ownership routing (unit, PART 15)
+        run: npx vitest run src/test/migration/e2e/critical-journey-db-ownership.test.ts
 
       - name: Verify fixture lifecycle against real TEST (SQL-level rollback/cleanup proof)
         # W0-X3 LF-2 — a materially different, cheap proof the browser globalSetup
@@ -279,6 +473,12 @@ jobs:
         # project (e.g. mobile-375) would consume the same fixtures twice — the
         # deletion journey would hit an already-deleted user, etc. This gate
         # executes exactly ONE desktop project. Other e2e suites keep mobile-375.
+        #
+        # E1 SERVICE TEST TOPOLOGY — the 8 <SVC>_API_BASE_URL / <SVC>_SERVICE_SECRET
+        # and TEST_<SVC>_DATABASE_URL values come from $GITHUB_ENV (earlier steps);
+        # Core's api-edge clients reach the localhost services over HTTP, each
+        # service reads its own ephemeral DB. globalSetup's createLiveFixturePorts
+        # sees TEST_PLANNER/PROGRESS_DATABASE_URL and runs in `split` mode.
         env:
           CI: "true"
           KPSS_TEST_ENV: "true"
@@ -295,6 +495,23 @@ jobs:
           TEST_SUPABASE_SERVICE_ROLE: ${{ secrets.TEST_SUPABASE_SERVICE_ROLE }}
           TEST_DATABASE_URL: ${{ secrets.TEST_DATABASE_URL }}
         run: npx playwright test e2e/migration-critical-journeys.spec.ts --project=chromium
+
+      - name: Stop services + dump service logs (always) (PART 17)
+        if: always()
+        run: |
+          set +e
+          redact() { sed -E 's/(eyJ[A-Za-z0-9._-]{6,})|([0-9a-f]{32,})|(postgres(ql)?:\/\/[^ "]+)/[redacted]/g'; }
+          if [ -f /tmp/kpss-svc/pids ]; then
+            while read -r pid name; do
+              [ -n "$pid" ] && kill "$pid" 2>/dev/null && echo "stopped ${name} (pid ${pid})"
+            done < /tmp/kpss-svc/pids
+          fi
+          for f in /tmp/kpss-svc/*.log; do
+            [ -f "$f" ] || continue
+            echo "::group::service log $(basename "$f")"
+            tail -n 60 "$f" | redact
+            echo "::endgroup::"
+          done
 
       - name: Assert critical-journey EXECUTION coverage (no PASS without execution)
         # W0-X3 HIGH-1 — maps the real Playwright JSON report onto the 24 canonical

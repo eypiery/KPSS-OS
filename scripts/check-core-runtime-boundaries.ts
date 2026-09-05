@@ -508,6 +508,12 @@ export const dbConnectionAccessExceptions: DbConnectionAccessException[] = [
     owners: ["progress", "analytics"],
     reason: "One-off curriculum identity migration tool reads Progress and Analytics DBs to backfill canonical curriculum keys.",
   },
+  {
+    path: "scripts/migrate-service-db.ts",
+    owners: ["planner", "progress", "analytics", "exams", "settings", "social", "ai", "game"],
+    reason:
+      "E1 SERVICE TEST TOPOLOGY — platform-deterministic wrapper that imports each extracted service's own exported migrate<Svc>Db() and runs it against that service's isolated TEST database. It never opens a Core connection and never crosses a service boundary at runtime; it only invokes each owner's own repo-native migration runner for the critical-journey CI gate + the local topology proof.",
+  },
 ];
 
 /**

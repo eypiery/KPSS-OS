@@ -23,7 +23,10 @@ import {
   teardownCriticalJourneyFixtures,
   type RunScopedFixtureContract,
 } from "../../../../e2e/support/critical-journey-fixtures";
-import { createLiveFixturePorts } from "../../../../e2e/support/critical-journey-ports";
+import {
+  createLiveFixturePorts,
+  resolveFixtureDbs,
+} from "../../../../e2e/support/critical-journey-ports";
 
 loadEnv({ path: ".env.test.local" });
 loadEnv({ path: ".env.test" });
@@ -55,7 +58,12 @@ describeMaybe("W0-X3: critical-journey fixture lifecycle — REAL isolated TEST 
   let skipReason: string | null = null;
   let close: (() => Promise<void>) | null = null;
   let ports: ReturnType<typeof createLiveFixturePorts>["ports"] | null = null;
+  /** Core DB (profiles, auth). */
   let sql: postgres.Sql | null = null;
+  /** Planner service DB (program_days, tasks) — aliases `sql` in colocated mode. */
+  let plannerSql: postgres.Sql | null = null;
+  /** Progress service DB (sr_items, wrong_answers) — aliases `sql` in colocated mode. */
+  let progressSql: postgres.Sql | null = null;
   let learnerId: string | null = null;
   let learnerEmail = "";
   let contract: RunScopedFixtureContract | null = null;
@@ -88,6 +96,20 @@ describeMaybe("W0-X3: critical-journey fixture lifecycle — REAL isolated TEST 
       close = handle.close;
       sql = postgres(env.databaseUrl, { prepare: false, connect_timeout: 20, max: 1 });
       await sql`select 1`;
+
+      // E1 SERVICE TEST TOPOLOGY — verify the run-owned rows in the OWNER DB.
+      // In `split` mode Planner/Progress tables live in their own service
+      // databases; in `colocated` mode they alias Core.
+      const dbs = resolveFixtureDbs(env.databaseUrl);
+      if (dbs.mode === "split") {
+        plannerSql = postgres(dbs.plannerUrl, { prepare: false, connect_timeout: 20, max: 1 });
+        progressSql = postgres(dbs.progressUrl, { prepare: false, connect_timeout: 20, max: 1 });
+        await plannerSql`select 1`;
+        await progressSql`select 1`;
+      } else {
+        plannerSql = sql;
+        progressSql = sql;
+      }
 
       // throwaway learner — NOT the shared E2E learner
       const admin = createClient(env.url, env.serviceRole, {
@@ -127,6 +149,8 @@ describeMaybe("W0-X3: critical-journey fixture lifecycle — REAL isolated TEST 
     }
     await close?.().catch(() => {});
     await sql?.end({ timeout: 5 }).catch(() => {});
+    if (plannerSql && plannerSql !== sql) await plannerSql.end({ timeout: 5 }).catch(() => {});
+    if (progressSql && progressSql !== sql) await progressSql.end({ timeout: 5 }).catch(() => {});
   });
 
   it("provisions all four fixtures, they exist in the TEST DB, then teardown removes exactly them", async (ctx) => {
@@ -136,7 +160,7 @@ describeMaybe("W0-X3: critical-journey fixture lifecycle — REAL isolated TEST 
       ctx.skip(`live TEST integration proof not run: ${skipReason ?? "TEST infra unavailable"}`);
       return;
     }
-    if (!ports || !sql || !learnerId) {
+    if (!ports || !sql || !plannerSql || !progressSql || !learnerId) {
       throw new Error("[cj-fixtures live] ready but ports/sql/learner missing — invariant broken");
     }
 
@@ -151,15 +175,15 @@ describeMaybe("W0-X3: critical-journey fixture lifecycle — REAL isolated TEST 
     expect(contract.disposableAccount.email).not.toBe(learnerEmail);
     expect(contract.practice.url).toBe("/notlar/cografya/COG-01-turkiyenin-cografi-konumu");
 
-    // --- verify rows exist ---
-    const srRows = await sql<{ n: number }[]>`
+    // --- verify rows exist (each in its OWNER service DB) ---
+    const srRows = await progressSql<{ n: number }[]>`
       SELECT count(*)::int AS n FROM sr_items
       WHERE id = ${contract.sr.itemId}::uuid AND user_id = ${learnerId}::uuid
-        AND status = 'aktif' AND next_review_date <= app_today()
+        AND status = 'aktif' AND next_review_date <= CURRENT_DATE
     `;
-    expect(srRows[0].n, "run-owned DUE sr_items row exists").toBe(1);
+    expect(srRows[0].n, "run-owned DUE sr_items row exists in the Progress DB").toBe(1);
 
-    const taskRows = await sql<{ title: string; status: string }[]>`
+    const taskRows = await plannerSql<{ title: string; status: string }[]>`
       SELECT title, status FROM tasks
       WHERE id = ${contract.planner.taskId}::uuid AND user_id = ${learnerId}::uuid
     `;
@@ -176,40 +200,39 @@ describeMaybe("W0-X3: critical-journey fixture lifecycle — REAL isolated TEST 
     const errors = await teardownCriticalJourneyFixtures(ports, contract);
     expect(errors, "teardown reports no errors").toEqual([]);
 
-    // --- verify exactly the run-owned rows are gone ---
-    const srAfter = await sql<{ n: number }[]>`
+    // --- verify exactly the run-owned rows are gone (owner service DBs) ---
+    const srAfter = await progressSql<{ n: number }[]>`
       SELECT count(*)::int AS n FROM sr_items WHERE id = ${contract.sr.itemId}::uuid
     `;
     expect(srAfter[0].n).toBe(0);
 
-    const taskAfter = await sql<{ n: number }[]>`
+    const taskAfter = await plannerSql<{ n: number }[]>`
       SELECT count(*)::int AS n FROM tasks WHERE id = ${contract.planner.taskId}::uuid
     `;
     expect(taskAfter[0].n).toBe(0);
 
-    // E1-B: both export sentinels AND their trg_wa_create_sr rows are gone.
+    // E1-B: both export sentinels AND any dependent SR rows are gone.
     const eo = contract.exportOwnership;
-    const ownerWaAfter = await sql<{ n: number }[]>`
+    const ownerWaAfter = await progressSql<{ n: number }[]>`
       SELECT count(*)::int AS n FROM wrong_answers WHERE id = ${eo.ownerSentinel.wrongAnswerId}::uuid
     `;
     expect(ownerWaAfter[0].n, "owner export sentinel removed").toBe(0);
-    const ownerSrAfter = await sql<{ n: number }[]>`
+    const ownerSrAfter = await progressSql<{ n: number }[]>`
       SELECT count(*)::int AS n FROM sr_items WHERE wrong_answer_id = ${eo.ownerSentinel.wrongAnswerId}::uuid
     `;
-    expect(ownerSrAfter[0].n, "owner trigger-created SR row removed").toBe(0);
-    const foreignWaAfter = await sql<{ n: number }[]>`
+    expect(ownerSrAfter[0].n, "owner dependent SR row removed").toBe(0);
+    const foreignWaAfter = await progressSql<{ n: number }[]>`
       SELECT count(*)::int AS n FROM wrong_answers WHERE id = ${eo.foreignSentinel.wrongAnswerId}::uuid
     `;
     expect(foreignWaAfter[0].n, "foreign export sentinel removed").toBe(0);
-    const foreignSrAfter = await sql<{ n: number }[]>`
+    const foreignSrAfter = await progressSql<{ n: number }[]>`
       SELECT count(*)::int AS n FROM sr_items WHERE wrong_answer_id = ${eo.foreignSentinel.wrongAnswerId}::uuid
     `;
-    expect(foreignSrAfter[0].n, "foreign trigger-created SR row removed").toBe(0);
+    expect(foreignSrAfter[0].n, "foreign dependent SR row removed").toBe(0);
 
     // teardown removed ONLY the exact run-owned rows: the throwaway learner has
-    // no SR rows left (Fixture B `konu` + the owner sentinel's `yanlis` row were
-    // the only two, both by exact id) and its profile row is untouched.
-    const learnerSrLeft = await sql<{ n: number }[]>`
+    // no SR rows left in the Progress DB and its Core profile row is untouched.
+    const learnerSrLeft = await progressSql<{ n: number }[]>`
       SELECT count(*)::int AS n FROM sr_items WHERE user_id = ${learnerId}::uuid
     `;
     expect(learnerSrLeft[0].n, "run-owned SR rows removed by exact id").toBe(0);

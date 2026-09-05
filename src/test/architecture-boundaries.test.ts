@@ -297,12 +297,24 @@ describe("Architecture Boundaries & Anti-Corruption Layer Guards", () => {
         "const progressUrl = process.env.PROGRESS_DATABASE_URL; const analyticsUrl = process.env.ANALYTICS_DATABASE_URL;",
       );
 
-      expect(dbConnectionAccessExceptions).toEqual([
-        expect.objectContaining({
-          path: "scripts/backfill-curriculum-identity.ts",
-          reason: expect.stringContaining("curriculum identity"),
-        }),
-      ]);
+      // The allowlist stays TINY and is only for repo-native migration/identity
+      // tooling that invokes each owner's own DB — never an ad-hoc cross-DB path.
+      expect(dbConnectionAccessExceptions).toHaveLength(2);
+      expect(dbConnectionAccessExceptions).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            path: "scripts/backfill-curriculum-identity.ts",
+            reason: expect.stringContaining("curriculum identity"),
+          }),
+          expect.objectContaining({
+            path: "scripts/migrate-service-db.ts",
+            reason: expect.stringContaining("SERVICE TEST TOPOLOGY"),
+          }),
+        ]),
+      );
+      for (const entry of dbConnectionAccessExceptions) {
+        expect(entry.path.startsWith("scripts/")).toBe(true);
+      }
       expect(allowed).toEqual([]);
       expect(unlisted.length).toBeGreaterThan(0);
     });
