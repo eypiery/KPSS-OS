@@ -355,17 +355,21 @@ jobs:
         run: |
           set -uo pipefail
           mkdir -p /tmp/kpss-svc
-          : > /tmp/kpss-svc/pids
+          rm -f /tmp/kpss-svc/*.pgid
           declare -A PORT=( [game]=3001 [ai]=3002 [social]=3003 [progress]=3005 [analytics]=3006 [exams]=3007 [settings]=3008 [planner]=3009 )
           declare -A DBV=(
             [game]=TEST_GAME_DATABASE_URL [ai]=TEST_AI_DATABASE_URL [social]=TEST_SOCIAL_DATABASE_URL
             [progress]=TEST_PROGRESS_DATABASE_URL [analytics]=TEST_ANALYTICS_DATABASE_URL
             [exams]=TEST_EXAMS_DATABASE_URL [settings]=TEST_SETTINGS_DATABASE_URL [planner]=TEST_PLANNER_DATABASE_URL
           )
+          # Each service runs in its OWN session (setsid) so its PID == PGID == SID.
+          # The setsid'd `bash -c` records that PGID to <svc>.pgid, then execs the
+          # env chain -> npx -> tsx/node. The whole tree therefore shares one PGID
+          # the cleanup step signals as a group. No `$!` (npx parent) is trusted.
           for svc in game ai social progress analytics exams settings planner; do
             up=$(echo "$svc" | tr '[:lower:]' '[:upper:]')
             dburl="${!DBV[$svc]}"
-            env \
+            setsid env \
               NODE_ENV=development \
               FAKE_AI_PROVIDER=true \
               "${up}_API_PORT=${PORT[$svc]}" \
@@ -382,9 +386,23 @@ jobs:
               EXAMS_SERVICE_SECRET="${EXAMS_SERVICE_SECRET}" \
               AI_SERVICE_SECRET="${AI_SERVICE_SECRET}" \
               SETTINGS_SERVICE_SECRET="${SETTINGS_SERVICE_SECRET}" \
-              nohup npx tsx "services/${svc}-api/src/index.ts" > "/tmp/kpss-svc/${svc}.log" 2>&1 &
-            echo "$! ${svc}" >> /tmp/kpss-svc/pids
-            echo "started ${svc} (pid $!) on :${PORT[$svc]}"
+              bash -c 'printf "%s\n" "$$" > "/tmp/kpss-svc/$1.pgid"; exec npx tsx "services/$1-api/src/index.ts"' kpss-launch "$svc" \
+              > "/tmp/kpss-svc/${svc}.log" 2>&1 < /dev/null &
+            echo "launching ${svc} on :${PORT[$svc]}"
+          done
+          # Confirm each session leader recorded its PGID (bounded); a service that
+          # never records one is surfaced — cleanup then relies on log-only for it.
+          for svc in game ai social progress analytics exams settings planner; do
+            recorded=""
+            for _ in $(seq 1 50); do
+              [ -s "/tmp/kpss-svc/${svc}.pgid" ] && { recorded=1; break; }
+              sleep 0.1
+            done
+            if [ -n "$recorded" ]; then
+              echo "  ${svc}: session/process-group $(tr -cd '0-9' < "/tmp/kpss-svc/${svc}.pgid") on :${PORT[$svc]}"
+            else
+              echo "::warning::${svc} did not record a PGID within 5s"
+            fi
           done
 
       - name: Wait for 8 × /health/ready (bounded, fail-closed) (PART 9)
@@ -496,11 +514,46 @@ jobs:
         run: |
           set +e
           redact() { sed -E 's/(eyJ[A-Za-z0-9._-]{6,})|([0-9a-f]{32,})|(postgres(ql)?:\/\/[^ "]+)/[redacted]/g'; }
-          if [ -f /tmp/kpss-svc/pids ]; then
-            while read -r pid name; do
-              [ -n "$pid" ] && kill "$pid" 2>/dev/null && echo "stopped ${name} (pid ${pid})"
-            done < /tmp/kpss-svc/pids
-          fi
+          own_pgid=$(ps -o pgid= -p $$ 2>/dev/null | tr -cd '0-9')
+
+          # Terminate each service's OWN session/process group (the setsid leader
+          # PID == PGID). `kill -<sig> -PGID` signals the whole tree — the env
+          # chain, npx, tsx/node and any grandchildren — not just a recorded
+          # parent. Only PGIDs this job created via <svc>.pgid are touched; no
+          # pkill / killall / pattern kill; bounded TERM wait then KILL; every
+          # step tolerates a missing file or an already-dead group idempotently.
+          for svc in game ai social progress analytics exams settings planner; do
+            pgf="/tmp/kpss-svc/${svc}.pgid"
+            if [ ! -f "$pgf" ]; then
+              echo "${svc}: no pgid file (never started / already reaped) — skipped"
+              continue
+            fi
+            pgid=$(tr -cd '0-9' < "$pgf" 2>/dev/null)
+            case "$pgid" in ""|0|1) echo "${svc}: unusable pgid '${pgid}' — skipped"; continue ;; esac
+            if [ "$pgid" = "$own_pgid" ]; then
+              echo "::warning::${svc}: recorded pgid ${pgid} is this shell's own group — refusing to signal"
+              continue
+            fi
+            if ! kill -0 -"${pgid}" 2>/dev/null; then
+              echo "${svc}: process group ${pgid} already gone"
+              continue
+            fi
+            kill -TERM -"${pgid}" 2>/dev/null
+            for _ in $(seq 1 20); do
+              kill -0 -"${pgid}" 2>/dev/null || break
+              sleep 0.25
+            done
+            if kill -0 -"${pgid}" 2>/dev/null; then
+              kill -KILL -"${pgid}" 2>/dev/null
+              sleep 0.25
+            fi
+            if kill -0 -"${pgid}" 2>/dev/null; then
+              echo "::warning::${svc}: process group ${pgid} still present after SIGKILL"
+            else
+              echo "stopped ${svc} (process group ${pgid})"
+            fi
+          done
+
           for f in /tmp/kpss-svc/*.log; do
             [ -f "$f" ] || continue
             echo "::group::service log $(basename "$f")"
