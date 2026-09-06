@@ -1,10 +1,20 @@
 #!/usr/bin/env bash
 # Regression coverage for .github/scripts/e1-service-lifecycle.sh.
-# Addresses Codex E1 cleanup findings H1 (unsafe PGID parsing / ownership) and
-# M1 (untracked service on PGID-record write failure).
+# Addresses Codex E1 findings:
+#   H1 — live ownership must be proven against the REAL NUL-delimited
+#        /proc/<pgid>/environ record boundary, never a text conversion that
+#        can be impersonated by an embedded newline or a substring.
+#   M1 — every metadata read-back must fail on a bad EXIT STATUS, not just a
+#        bad value; a reader that prints the right text but exits non-zero
+#        must abort the launcher before exec.
+#   M2 — e1_confirm_tracking must prove COMPLETE current-run ownership
+#        (format, token, svc, liveness, live environ), not just PGID shape.
+#   M3 — own-PGID discovery must never numerically coerce malformed `ps`
+#        output ("12abc" must never become 12).
 #
-# Uses ONLY fake local processes (setsid'd `sleep` trees). Touches no external
-# infrastructure. Intended to run in an isolated Linux container.
+# Uses ONLY fake local processes (setsid'd `sleep` trees, tiny shell scripts,
+# and PATH-shimmed `sed`/`ps`). Touches no external infrastructure. Intended
+# to run in an isolated Linux container (ubuntu:24.04, --init --network none).
 set -uo pipefail
 
 LIB_DIR="$(cd "$(dirname "$0")/.." && pwd)"
@@ -59,6 +69,16 @@ start_unrelated() {
   printf '%s' "$p"
 }
 
+# an unrelated process carrying an IMPERSONATION env var. $1=env assignment
+start_impersonator() {
+  local envassign="$1"
+  setsid env "$envassign" sleep 300 >/dev/null 2>&1 &
+  FAKE_PIDS+=("$!")
+  local p
+  p="$(ps -o pgid= -p "$!" 2>/dev/null | awk '{printf "%d",$1}')"
+  printf '%s' "$p"
+}
+
 pgid_alive()   { kill -0 -"$1" 2>/dev/null; }
 group_size()   { ps -e -o pgid= | tr -d ' ' | grep -c "^$1$"; }
 
@@ -70,6 +90,7 @@ cleanup_fakes() {
     g="$(ps -o pgid= -p "$p" 2>/dev/null | awk '{printf "%d",$1}')"
     [ -n "$g" ] && kill -KILL -"$g" 2>/dev/null
   done
+  pkill -f "fake-svc" 2>/dev/null
   rm -rf "$WORK"
 }
 trap cleanup_fakes EXIT
@@ -102,6 +123,250 @@ fi
 
 echo
 echo "======================================================================"
+echo "M3 — own-PGID discovery: strict raw validation, no numeric coercion"
+echo "======================================================================"
+FAKEPS_DIR="$WORK/fakeps"
+mkdir -p "$FAKEPS_DIR"
+
+cat > "$FAKEPS_DIR/ps" <<'EOF'
+#!/usr/bin/env bash
+printf '12abc\n'
+EOF
+chmod +x "$FAKEPS_DIR/ps"
+result="$(PATH="$FAKEPS_DIR:$PATH" e1_own_pgid)"
+if [ -z "$result" ]; then
+  pass "malformed own-PGID output '12abc' rejected (own_pgid empty, NOT coerced to 12)"
+else
+  fail "malformed own-PGID output coerced to '$result' (expected empty)"
+fi
+
+cat > "$FAKEPS_DIR/ps" <<'EOF'
+#!/usr/bin/env bash
+printf '1 23\n'
+EOF
+chmod +x "$FAKEPS_DIR/ps"
+result="$(PATH="$FAKEPS_DIR:$PATH" e1_own_pgid)"
+if [ -z "$result" ]; then
+  pass "malformed own-PGID output '1 23' (internal space) rejected"
+else
+  fail "malformed own-PGID output '1 23' coerced to '$result' (expected empty)"
+fi
+
+cat > "$FAKEPS_DIR/ps" <<'EOF'
+#!/usr/bin/env bash
+printf '   4242   \n'
+EOF
+chmod +x "$FAKEPS_DIR/ps"
+result="$(PATH="$FAKEPS_DIR:$PATH" e1_own_pgid)"
+if [ "$result" = "4242" ]; then
+  pass "legitimate ps whitespace around canonical PGID normalized to '4242'"
+else
+  fail "expected '4242' from whitespace-padded ps output, got '$result'"
+fi
+
+cat > "$FAKEPS_DIR/ps" <<'EOF'
+#!/usr/bin/env bash
+printf ''
+EOF
+chmod +x "$FAKEPS_DIR/ps"
+result="$(PATH="$FAKEPS_DIR:$PATH" e1_own_pgid)"
+if [ -z "$result" ]; then
+  pass "empty ps output rejected (own_pgid empty)"
+else
+  fail "empty ps output produced '$result' (expected empty)"
+fi
+
+echo
+echo "======================================================================"
+echo "H1 — exact NUL-delimited environ ownership proof"
+echo "======================================================================"
+
+# --- C: the correct, exact, NUL-delimited record IS accepted ---
+start_fake_owned h1c "$TOKEN" || fail "H1-C: could not start fake h1c"
+if e1_verify_live_ownership h1c "$TOKEN" >/dev/null 2>&1; then
+  pass "C: exact NUL-delimited KPSS_E1_OWN entry accepted"
+else
+  fail "C: exact correct ownership entry was rejected"
+fi
+e1_cleanup_service h1c "$TOKEN" "$OWN_PGID" >/dev/null 2>&1
+
+# --- A: unrelated env VALUE containing an embedded newline followed by an
+#        exact-looking KPSS_E1_OWN line must NOT impersonate a real entry ---
+h1a_env="FOO=$(printf 'unrelated-value\nKPSS_E1_OWN=%s:%s' "$TOKEN" "h1a")"
+H1A_PGID="$(start_impersonator "$h1a_env")"
+set_own_record h1a "$H1A_PGID"
+if e1_verify_live_ownership h1a "$TOKEN" >/dev/null 2>&1; then
+  fail "A: embedded-newline impersonation was ACCEPTED (H1 regression)"
+else
+  pass "A: embedded-newline impersonation rejected by exact NUL-record match"
+fi
+out="$(e1_cleanup_service h1a "$TOKEN" "$OWN_PGID")"
+if pgid_alive "$H1A_PGID" && case "$out" in *"NOT this run's owned E1 session"*) true ;; *) false ;; esac; then
+  pass "A: unrelated process left untouched — cleanup refused to signal it"
+else
+  fail "A: unrelated process mis-handled ('$out') alive=$(pgid_alive "$H1A_PGID"; echo $?)"
+fi
+kill -KILL -"$H1A_PGID" 2>/dev/null
+
+# --- B1: ownership text as a substring of an unrelated VARIABLE NAME ---
+H1B1_PGID="$(start_impersonator "OTHER_KPSS_E1_OWN=${TOKEN}:h1b1")"
+set_own_record h1b1 "$H1B1_PGID"
+if e1_verify_live_ownership h1b1 "$TOKEN" >/dev/null 2>&1; then
+  fail "B1: 'OTHER_KPSS_E1_OWN=...' substring impersonation was ACCEPTED"
+else
+  pass "B1: 'OTHER_KPSS_E1_OWN=...' substring impersonation rejected"
+fi
+kill -KILL -"$H1B1_PGID" 2>/dev/null
+
+# --- B2: ownership text as a substring of an unrelated VARIABLE VALUE ---
+H1B2_PGID="$(start_impersonator "FOO=KPSS_E1_OWN=${TOKEN}:h1b2")"
+set_own_record h1b2 "$H1B2_PGID"
+if e1_verify_live_ownership h1b2 "$TOKEN" >/dev/null 2>&1; then
+  fail "B2: 'FOO=KPSS_E1_OWN=...' substring impersonation was ACCEPTED"
+else
+  pass "B2: 'FOO=KPSS_E1_OWN=...' substring impersonation rejected"
+fi
+kill -KILL -"$H1B2_PGID" 2>/dev/null
+
+# --- D: wrong token in the live environment -> rejected ---
+H1D_PGID="$(start_impersonator "KPSS_E1_OWN=OTHER-TOKEN:h1d")"
+set_own_record h1d "$H1D_PGID"
+if e1_verify_live_ownership h1d "$TOKEN" >/dev/null 2>&1; then
+  fail "D: wrong live token was ACCEPTED"
+else
+  pass "D: wrong live token rejected"
+fi
+kill -KILL -"$H1D_PGID" 2>/dev/null
+
+# --- E: wrong service in the live environment -> rejected ---
+H1E_PGID="$(start_impersonator "KPSS_E1_OWN=${TOKEN}:some-other-service")"
+set_own_record h1e "$H1E_PGID"
+if e1_verify_live_ownership h1e "$TOKEN" >/dev/null 2>&1; then
+  fail "E: wrong live svc was ACCEPTED"
+else
+  pass "E: wrong live svc rejected"
+fi
+kill -KILL -"$H1E_PGID" 2>/dev/null
+
+# --- F: /proc/<pgid>/environ unreadable (zombie: mm already released) ->
+#        fail closed. Best-effort — real zombie state depends on the host's
+#        reaping behaviour; skip honestly if it cannot be reproduced. ---
+(
+  sh -c 'exit 0' &
+  echo "$!" > "$WORK/zpid"
+  sleep 5
+) &
+ZOMBIE_PARENT=$!
+FAKE_PIDS+=("$ZOMBIE_PARENT")
+zi=0
+while [ "$zi" -lt 30 ]; do
+  [ -s "$WORK/zpid" ] && break
+  sleep 0.1
+  zi=$((zi + 1))
+done
+zpid="$(cat "$WORK/zpid" 2>/dev/null || true)"
+sleep 0.3
+if [ -n "$zpid" ] && kill -0 "$zpid" 2>/dev/null; then
+  set_own_record zpidsvc "$zpid"
+  if e1_verify_live_ownership zpidsvc "$TOKEN" >/dev/null 2>&1; then
+    fail "F: zombie /proc/<pgid>/environ read was ACCEPTED as live ownership"
+  else
+    pass "F: zombie process (environ unreadable/empty) handled fail-closed"
+  fi
+else
+  echo "skip  F: could not reliably reproduce a zombie in this environment — read failure is still fail-closed by construction ([ -r ... ] + grep guard)"
+fi
+kill -KILL "$ZOMBIE_PARENT" 2>/dev/null
+
+echo
+echo "======================================================================"
+echo "M1 — tracking-before-exec read-back checks EXIT STATUS, not just text"
+echo "======================================================================"
+FAKESED_DIR="$WORK/fakesed"
+mkdir -p "$FAKESED_DIR"
+cat > "$FAKESED_DIR/sed" <<'FAKESED_EOF'
+#!/usr/bin/env bash
+# Mimics the launcher's per-field `sed -n "N{s/^field=//p}" file` read-back:
+# for the ONE field named in $E1_TEST_POISON_FIELD, print the CORRECT value
+# (via the real sed) but exit 9 -- proving a read-back that trusts only
+# stdout text (and discards exit status) is unsafe (M1).
+case "$1" in
+  '1{s/^pgid=//p}')  [ "${E1_TEST_POISON_FIELD:-}" = "pgid" ]  && { command -p sed "$@"; exit 9; } ;;
+  '2{s/^token=//p}') [ "${E1_TEST_POISON_FIELD:-}" = "token" ] && { command -p sed "$@"; exit 9; } ;;
+  '3{s/^svc=//p}')   [ "${E1_TEST_POISON_FIELD:-}" = "svc" ]   && { command -p sed "$@"; exit 9; } ;;
+esac
+exec command -p sed "$@"
+FAKESED_EOF
+chmod +x "$FAKESED_DIR/sed"
+
+poison_readback_test() { # $1 = field name  $2 = test label
+  local field="$1" label="$2" svc mark fake_svc
+  svc="poison-${field}"
+  mark="$WORK/${svc}.ran"
+  rm -f "$mark"
+  fake_svc="$WORK/fake-svc-${svc}.sh"
+  printf '#!/usr/bin/env bash\ntouch "%s"\nexec sleep 300\n' "$mark" > "$fake_svc"
+  chmod +x "$fake_svc"
+  (
+    export PATH="$FAKESED_DIR:$PATH"
+    export E1_TEST_POISON_FIELD="$field"
+    export E1_SERVICE_ENTRY="$fake_svc"
+    e1_launch_service "$svc" "$TOKEN" 2>/dev/null
+  )
+  sleep 0.6
+  if [ ! -f "$mark" ]; then
+    pass "${label}: ${field} read-back printed correct text but exited non-zero -> service did NOT exec"
+  else
+    fail "${label}: service executed despite ${field} read-back exiting non-zero"
+  fi
+  pkill -f "fake-svc-${svc}.sh" 2>/dev/null
+}
+poison_readback_test pgid  "G"
+poison_readback_test token "H"
+poison_readback_test svc   "I"
+
+echo
+echo "======================================================================"
+echo "TRUE metadata write/rename/read-back failure -> service MUST NOT exec"
+echo "(log redirection succeeds; ONLY the ownership-metadata path fails)"
+echo "======================================================================"
+META_DIR_MISSING="$WORK/meta-parent-missing-$$"     # parent dir deliberately never created
+MARK_Q="$WORK/svcQ.ran"
+rm -f "$MARK_Q"
+FAKE_SVC_Q="$WORK/fake-svcQ.sh"
+printf '#!/usr/bin/env bash\ntouch "%s"\nexec sleep 300\n' "$MARK_Q" > "$FAKE_SVC_Q"
+chmod +x "$FAKE_SVC_Q"
+(
+  e1_meta_file() { printf '%s/%s.own\n' "$META_DIR_MISSING" "$1"; }
+  export E1_SERVICE_ENTRY="$FAKE_SVC_Q"
+  e1_launch_service svcQ "$TOKEN" 2>/dev/null
+)
+sleep 0.6
+Q_LOG="$(e1_log_file svcQ)"
+if [ -e "$Q_LOG" ] && [ ! -f "$MARK_Q" ]; then
+  pass "Q: service log redirection succeeded; metadata write/rename/read-back failed; fake executable NEVER ran"
+else
+  fail "Q: log_exists=$( [ -e "$Q_LOG" ] && echo yes || echo no ) executable_ran=$( [ -f "$MARK_Q" ] && echo yes || echo no )"
+fi
+pkill -f "fake-svcQ.sh" 2>/dev/null
+
+echo
+echo "======================================================================"
+echo "ownership value safety — unsafe svc/token arguments refuse to signal"
+echo "======================================================================"
+start_fake_owned safety1 "$TOKEN" || fail "safety-setup: could not start fake safety1"
+S1_PGID="$(sed -n 's/^pgid=//p' "$(e1_meta_file safety1)")"
+BAD_TOKEN="$(printf 'x\nKPSS_E1_OWN=%s:safety1' "$TOKEN")"
+out="$(e1_cleanup_service safety1 "$BAD_TOKEN" "$OWN_PGID")"
+if pgid_alive "$S1_PGID" && case "$out" in *"unsafe svc/token argument"*) true ;; *) false ;; esac; then
+  pass "unsafe (newline-embedded) token argument refused before any record was even read"
+else
+  fail "unsafe token argument mis-handled ('$out') alive=$(pgid_alive "$S1_PGID"; echo $?)"
+fi
+e1_cleanup_service safety1 "$TOKEN" "$OWN_PGID" >/dev/null 2>&1
+
+echo
+echo "======================================================================"
 echo "process-group cleanup cases (A–F, K–M, O)"
 echo "======================================================================"
 
@@ -131,16 +396,16 @@ else
 fi
 e1_cleanup_service gamma "$TOKEN" "$OWN_PGID"; sleep 0.2
 
-# --- C: a SIGTERM-ignoring group escalates to SIGKILL ---
+# --- C (R/S): a SIGTERM-ignoring group escalates to SIGKILL safely ---
 start_fake_owned delta "$TOKEN" stubborn || fail "C: could not start stubborn delta"
 export E1_SERVICES="alpha beta gamma delta"
 D_PGID="$(sed -n 's/^pgid=//p' "$(e1_meta_file delta)")"
 t0=$SECONDS
 e1_cleanup_service delta "$TOKEN" "$OWN_PGID"
 if ! pgid_alive "$D_PGID"; then
-  pass "C: stubborn group killed via SIGKILL escalation ($((SECONDS - t0))s, bounded)"
+  pass "C/S: stubborn group killed via SIGKILL escalation ($((SECONDS - t0))s, bounded, re-verified before escalating)"
 else
-  fail "C: stubborn group $D_PGID survived"
+  fail "C/S: stubborn group $D_PGID survived"
 fi
 
 # --- D: missing ownership record -> safe skip ---
@@ -228,51 +493,104 @@ else
 fi
 e1_cleanup_service omicron "$TOKEN" "$OWN_PGID" >/dev/null 2>&1
 
-# --- O: second cleanup pass is idempotent / safe ---
+# --- metadata completeness: missing/duplicate/malformed record fields ---
+start_fake_owned pi_svc "$TOKEN" || fail "completeness-setup: could not start fake pi_svc"
+PI_PGID="$(sed -n 's/^pgid=//p' "$(e1_meta_file pi_svc)")"
+printf 'pgid=%s\nsvc=%s\n' "$PI_PGID" "pi_svc" > "$(e1_meta_file pi_svc)"   # token= line dropped
+out="$(e1_cleanup_service pi_svc "$TOKEN" "$OWN_PGID")"
+if pgid_alive "$PI_PGID" && case "$out" in *"missing/malformed/incomplete"*) true ;; *) false ;; esac; then
+  pass "metadata completeness: record missing the token= field refused"
+else
+  fail "metadata completeness mis-handled ('$out')"
+fi
+kill -KILL -"$PI_PGID" 2>/dev/null
+
+start_fake_owned rho_svc "$TOKEN" || fail "completeness-setup: could not start fake rho_svc"
+RHO_PGID="$(sed -n 's/^pgid=//p' "$(e1_meta_file rho_svc)")"
+printf 'pgid=%s\ntoken=%s\nsvc=%s\nextra=garbage\n' "$RHO_PGID" "$TOKEN" "rho_svc" > "$(e1_meta_file rho_svc)"
+out="$(e1_cleanup_service rho_svc "$TOKEN" "$OWN_PGID")"
+if pgid_alive "$RHO_PGID" && case "$out" in *"missing/malformed/incomplete"*) true ;; *) false ;; esac; then
+  pass "metadata completeness: record with a 4th unexpected field refused"
+else
+  fail "unexpected-4th-field mis-handled ('$out')"
+fi
+kill -KILL -"$RHO_PGID" 2>/dev/null
+
+# --- O (T): second cleanup pass is idempotent / safe ---
 export E1_SERVICES="alpha beta gamma delta"
 e1_cleanup_all "$TOKEN" >/dev/null 2>&1            # first pass
 out2="$(e1_cleanup_all "$TOKEN" 2>&1)"            # second pass must signal nothing
 if [ -n "$out2" ] && ! printf '%s' "$out2" | grep -q "stopped "; then
-  pass "O: second cleanup pass is a safe no-op"
+  pass "O/T: second cleanup pass is a safe no-op"
 else
-  fail "O: second pass not idempotent -> '$out2'"
+  fail "O/T: second pass not idempotent -> '$out2'"
 fi
 
 echo
 echo "======================================================================"
-echo "M1 — tracking write failure -> service MUST NOT start"
+echo "M2 — e1_confirm_tracking requires COMPLETE current-run ownership"
 echo "======================================================================"
-# A directory that does not exist and cannot be auto-created -> the supervisor's
-# `> "$tmp"` fails -> `set -e` aborts BEFORE `exec` -> the service never runs.
-# (root ignores chmod, so use a genuinely unwritable target, not a mode bit.)
-RO="/nonexistent-$$/does-not-exist"
-( export E1_SVC_DIR="$RO"
-  export E1_SERVICE_ENTRY="sleep 300"        # fake long-running "service"
-  e1_launch_service nu2 "$TOKEN" FOO=bar 2>/dev/null
-  sleep 0.6
-  if [ ! -e "$RO/nu2.own" ]; then
-    echo "M1-ok: no ownership record was created (write to a non-writable path failed)"
-  else
-    echo "M1-BAD: ownership record exists"
-  fi
-) | tee "$WORK/m1.out"
-# the supervisor's `exec sleep 300` must never have run: check for a sleep whose
-# parent chain is a setsid session we launched with FOO=bar + no valid .own
-if grep -q "M1-ok" "$WORK/m1.out"; then
-  # extra: ensure there is no orphaned `sleep 300` carrying our test env
-  leaked=0
-  for p in $(pgrep -x sleep 2>/dev/null || true); do
-    if [ -r "/proc/$p/environ" ] && tr '\0' '\n' < "/proc/$p/environ" 2>/dev/null | grep -qx "FOO=bar"; then
-      leaked=1
-    fi
-  done
-  if [ "$leaked" -eq 0 ]; then
-    pass "N: PGID-record write failure -> supervisor aborted -> service executable never ran"
-  else
-    fail "N: a service process leaked despite the failed ownership write"
-  fi
+
+# --- correct, fully-owned record -> confirm_tracking PASSES ---
+start_fake_owned ctok "$TOKEN" || fail "confirm-setup: could not start fake ctok"
+if ( export E1_SERVICES="ctok"; e1_confirm_tracking "$TOKEN" 30 >/dev/null 2>&1 ); then
+  pass "confirm: fully-owned current-run record accepted"
 else
-  fail "N: unexpected M1 output"
+  fail "confirm: fully-owned current-run record rejected"
+fi
+e1_cleanup_service ctok "$TOKEN" "$OWN_PGID" >/dev/null 2>&1
+
+# --- J: missing token field -> FAILS ---
+start_fake_owned ctok2 "$TOKEN" || fail "confirm-setup: could not start fake ctok2"
+CT2_PGID="$(sed -n 's/^pgid=//p' "$(e1_meta_file ctok2)")"
+printf 'pgid=%s\nsvc=%s\n' "$CT2_PGID" "ctok2" > "$(e1_meta_file ctok2)"   # token= line dropped
+if ( export E1_SERVICES="ctok2"; e1_confirm_tracking "$TOKEN" 5 >/dev/null 2>&1 ); then
+  fail "J: missing token field was accepted by e1_confirm_tracking"
+else
+  pass "J: missing token field rejected by e1_confirm_tracking"
+fi
+kill -KILL -"$CT2_PGID" 2>/dev/null
+
+# --- K: missing svc field -> FAILS ---
+start_fake_owned ctok3 "$TOKEN" || fail "confirm-setup: could not start fake ctok3"
+CT3_PGID="$(sed -n 's/^pgid=//p' "$(e1_meta_file ctok3)")"
+printf 'pgid=%s\ntoken=%s\n' "$CT3_PGID" "$TOKEN" > "$(e1_meta_file ctok3)"  # svc= line dropped
+if ( export E1_SERVICES="ctok3"; e1_confirm_tracking "$TOKEN" 5 >/dev/null 2>&1 ); then
+  fail "K: missing svc field was accepted by e1_confirm_tracking"
+else
+  pass "K: missing svc field rejected by e1_confirm_tracking"
+fi
+kill -KILL -"$CT3_PGID" 2>/dev/null
+
+# --- L: wrong token in the record -> FAILS ---
+start_fake_owned ctok4 "$TOKEN" || fail "confirm-setup: could not start fake ctok4"
+CT4_PGID="$(sed -n 's/^pgid=//p' "$(e1_meta_file ctok4)")"
+printf 'pgid=%s\ntoken=%s\nsvc=%s\n' "$CT4_PGID" "WRONG-TOKEN" "ctok4" > "$(e1_meta_file ctok4)"
+if ( export E1_SERVICES="ctok4"; e1_confirm_tracking "$TOKEN" 5 >/dev/null 2>&1 ); then
+  fail "L: wrong token accepted by e1_confirm_tracking"
+else
+  pass "L: wrong token rejected by e1_confirm_tracking"
+fi
+kill -KILL -"$CT4_PGID" 2>/dev/null
+
+# --- M: wrong svc in the record -> FAILS ---
+start_fake_owned ctok5 "$TOKEN" || fail "confirm-setup: could not start fake ctok5"
+CT5_PGID="$(sed -n 's/^pgid=//p' "$(e1_meta_file ctok5)")"
+printf 'pgid=%s\ntoken=%s\nsvc=%s\n' "$CT5_PGID" "$TOKEN" "some-other-svc" > "$(e1_meta_file ctok5)"
+if ( export E1_SERVICES="ctok5"; e1_confirm_tracking "$TOKEN" 5 >/dev/null 2>&1 ); then
+  fail "M: wrong svc accepted by e1_confirm_tracking"
+else
+  pass "M: wrong svc rejected by e1_confirm_tracking"
+fi
+kill -KILL -"$CT5_PGID" 2>/dev/null
+
+# --- N: record points at a live but UNOWNED (unrelated) process -> FAILS ---
+ctok6_target="$(start_unrelated)"
+set_own_record ctok6 "$ctok6_target"
+if ( export E1_SERVICES="ctok6"; e1_confirm_tracking "$TOKEN" 5 >/dev/null 2>&1 ); then
+  fail "N: unrelated live pgid accepted by e1_confirm_tracking"
+else
+  pass "N: unrelated live pgid rejected by e1_confirm_tracking"
 fi
 
 echo

@@ -396,9 +396,11 @@ jobs:
             echo "launching ${svc} on :${PORT[$svc]}"
           done
 
-          # Every service MUST have durably recorded a canonical-PGID ownership
-          # record, else its launch failed — abort before Playwright (fail closed).
-          if ! e1_confirm_tracking 50; then
+          # Every service MUST have durably recorded COMPLETE, current-run,
+          # live ownership (exact NUL-delimited environ proof, not just a
+          # canonical PGID shape), else its launch failed — abort before
+          # Playwright (fail closed).
+          if ! e1_confirm_tracking "$RUN_TOKEN" 50; then
             echo "::error::E1 service process ownership tracking failed — aborting before Playwright"
             exit 1
           fi
