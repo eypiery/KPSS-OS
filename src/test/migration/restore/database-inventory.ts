@@ -45,7 +45,7 @@ export const CURRENT_LOGICAL_DATABASES: readonly LogicalDatabaseDescriptor[] = O
     testEnvVar: "TEST_PLANNER_DATABASE_URL",
     isExtractedService: true,
     defaultPort: 55312,
-    criticalTables: ["program_days", "tasks", "domain_outbox"],
+    criticalTables: ["program_days", "tasks"],
     targetCutoverWave: "Wave 8 - Planner",
   },
   {
@@ -73,7 +73,7 @@ export const CURRENT_LOGICAL_DATABASES: readonly LogicalDatabaseDescriptor[] = O
     testEnvVar: "TEST_ANALYTICS_DATABASE_URL",
     isExtractedService: true,
     defaultPort: 55306,
-    criticalTables: ["insights", "daily_metrics"],
+    criticalTables: ["insights"],
     targetCutoverWave: "Wave 4 - Read / projection decoupling",
   },
   {
@@ -84,7 +84,7 @@ export const CURRENT_LOGICAL_DATABASES: readonly LogicalDatabaseDescriptor[] = O
     testEnvVar: "TEST_SETTINGS_DATABASE_URL",
     isExtractedService: true,
     defaultPort: 55308,
-    criticalTables: ["user_settings"],
+    criticalTables: ["settings"],
     targetCutoverWave: "Wave 2 - Account Lifecycle",
   },
   {
@@ -107,11 +107,15 @@ export const CURRENT_LOGICAL_DATABASES: readonly LogicalDatabaseDescriptor[] = O
     isExtractedService: true,
     defaultPort: 55316,
     criticalTables: [
-      "social_posts",
-      "social_likes",
       "social_profiles",
       "social_follows",
+      "social_blocks",
+      "social_posts",
+      "social_post_comments",
+      "social_post_likes",
+      "social_post_bookmarks",
       "social_notifications",
+      "social_reports",
     ],
     targetCutoverWave: "Wave 11 - Node domain cleanup (Social / Notifications)",
   },
@@ -123,7 +127,7 @@ export const CURRENT_LOGICAL_DATABASES: readonly LogicalDatabaseDescriptor[] = O
     testEnvVar: "TEST_GAME_DATABASE_URL",
     isExtractedService: true,
     defaultPort: 55318,
-    criticalTables: ["game_sessions", "game_scores", "game_player_state"],
+    criticalTables: ["game_sessions", "game_answers", "game_results"],
     targetCutoverWave: "Wave 12 - Realtime Game (Go)",
   },
   {
@@ -134,7 +138,12 @@ export const CURRENT_LOGICAL_DATABASES: readonly LogicalDatabaseDescriptor[] = O
     testEnvVar: "TEST_AI_DATABASE_URL",
     isExtractedService: true,
     defaultPort: 55320,
-    criticalTables: ["ai_coach_conversations", "ai_coach_messages"],
+    criticalTables: [
+      "ai_coach_threads",
+      "ai_coach_messages",
+      "ai_coach_usage",
+      "ai_coach_rate_limits",
+    ],
     targetCutoverWave: "Wave 10 - AI boundary hardening",
   },
 ]);
