@@ -61,10 +61,22 @@ jobs:
         #   - src/test/__tests__/security-gate.test.ts  (fail-closed decision, no infra)
         run: npm test
 
-      # `npm run build` (next build) is deliberately NOT wired here yet: it needs a
-      # CI-safe env contract for `@/lib/env` + confirmation no page does a build-time
-      # DB read. `npm run typecheck` already gates type-level route correctness.
-      # Adding the build gate is a tracked follow-up (see the C6 report).
+      - name: Build Next.js application
+        # W0-C6 Part 2 — build IS now gated in generic CI. The six vars below
+        # are non-secret, synthetic, unreachable (127.0.0.1 / dummy-* /
+        # nil-shaped UUID), and scoped to ONLY this step — an independent W0
+        # audit confirmed `npm run build` succeeds with them and performs
+        # zero build-time DB queries, zero Supabase requests, and zero
+        # service HTTP requests. `src/lib/env.ts` itself is unchanged:
+        # production runtime still fails closed when required env is absent.
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:1
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: dummy-anon-key-test-only
+          SUPABASE_SERVICE_ROLE: dummy-service-role-test-only
+          DATABASE_URL: postgresql://test:test@127.0.0.1:1/kpss_test
+          CRON_SECRET: dummy-cron-secret-test-only
+          OWNER_USER_ID: 00000000-0000-4000-8000-000000000000
+        run: npm run build
 
   critical-journey-manifest:
     name: G3 critical-journey manifest gate
