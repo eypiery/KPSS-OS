@@ -153,6 +153,11 @@ describe("W0-C2 fleet — malformed inbound values do not propagate", () => {
     expect(lastHeaders[HEADER_CORRELATION_ID]).not.toContain("spaces");
     expect(lastHeaders[HEADER_CORRELATION_ID]).toMatch(/^[0-9a-f-]{36}$/i);
     expect(String(lastHeaders[HEADER_TRACEPARENT])).toMatch(TRACEPARENT_RE);
-    expect(lastHeaders[HEADER_CAUSATION_ID]).not.toContain("bad");
+    // Outbound x-causation-id is exactly this operation's requestId (a freshly
+    // minted UUID because the inbound "also bad!!" causation was rejected as
+    // malformed) — the garbage does not propagate. Asserting equality is
+    // deterministic; asserting the absence of an arbitrary hex substring is not.
+    expect(lastHeaders[HEADER_CAUSATION_ID]).toBe(fromGarbage.requestId);
+    expect(lastHeaders[HEADER_CAUSATION_ID]).not.toBe("also bad!!");
   });
 });
