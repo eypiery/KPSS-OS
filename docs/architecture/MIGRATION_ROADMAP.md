@@ -7,7 +7,7 @@
 | **Target** | The Final Target Architecture is **CLOSED** — Phases 1–14 of `PLATFORM_ARCHITECTURE.md`. This document does **not** change the target. Where the current implementation disagrees with the target, **the current implementation migrates.** |
 | **Scope** | How to move the current Node-heavy, single-user, KPSS-only KPSS-OS implementation to the closed target **incrementally, without a big-bang rewrite**, preserving every canonical invariant (§FTA42) and keeping the product usable throughout. |
 | **Safety** | Documentation / analysis only. No application code, schema, migration, RLS, Supabase, dependency, Docker, Vercel, CI, or infrastructure change is made by this document. It contains **no calendar dates** and **no invented numeric thresholds**. |
-| **Companion** | `PLATFORM_ARCHITECTURE.md` §MIG1–§MIG16 locks the migration invariants; this file carries the execution detail, waves, matrices, and diagrams. |
+| **Companion** | `PLATFORM_ARCHITECTURE.md` §MIG1–§MIG16 locks the migration invariants; this file carries the execution detail, waves, matrices, and diagrams. `docs/architecture/DEFERRED_EXTERNAL_GATES.md` is the execution-governance companion — the canonical ledger of deferred external certification gates for the zero-cost `DEV_READY` progression defined in §M8.1. It is subordinate to this roadmap and to `PLATFORM_ARCHITECTURE.md`. |
 
 ---
 
@@ -469,6 +469,102 @@ flowchart LR
 
 ---
 
+### M8.1 Execution governance gates — `DEV_READY` and `EXTERNAL_CERTIFIED`
+
+**These are execution-governance gates, NOT M8 states.** The M8 authority
+lifecycle above
+(`LEGACY_AUTHORITY → TARGET_BOOTSTRAPPING → BACKFILLING → SHADOWING →
+READY_FOR_CUTOVER → TARGET_AUTHORITY → STABILIZING → LEGACY_READ_ONLY →
+LEGACY_RETIRED`, with the unchanged backward transitions) is untouched.
+`DEV_READY` and `EXTERNAL_CERTIFIED` are **not** inserted into that machine and
+are **not** new `MigrationState` values in `check-core-runtime-boundaries.ts`.
+They are a separate qualification layer that governs *when local implementation
+of a later wave may begin* versus *when a production authority move is allowed*.
+
+**Context.** The user cannot spend on infrastructure for approximately two
+months, so the migration proceeds as **zero-cost local development** while the
+Final Target Architecture (`PLATFORM_ARCHITECTURE.md`, Phases 1–14) stays
+**CLOSED and unchanged**. This supersedes the previous implicit execution rule
+*"Wave N+1 cannot begin until all external evidence for Wave N is closed"*. It
+does **not** supersede or weaken the target, and it does **not** relax any
+production-cutover safety requirement.
+
+#### `DEV_READY(N)`
+
+A **zero-cost / local / hermetic** qualification gate proving that Wave N's
+implementation is suitable for continued development.
+
+**Allowed evidence may include:** local Docker PostgreSQL; PostgreSQL 17 local
+targets where configured; PGlite; local Node / Spring / Go service processes;
+deterministic fixtures; unit / integration tests; contract tests; local
+Playwright; local shadow execution; local reconciliation; local outbox / event-
+loop validation; local RED instrumentation validation; local backup / restore
+drills; provider-neutral env / config contracts; local security / boundary
+tests.
+
+**`DEV_READY` MAY authorize:**
+
+- local implementation of the next wave;
+- local migration tests;
+- local data transforms / backfills against disposable / local data;
+- non-authoritative local shadow execution;
+- creation of provider-neutral infrastructure definitions / configuration.
+
+**`DEV_READY` MUST NOT authorize:**
+
+- production deployment authority;
+- production writer transition;
+- `TARGET_AUTHORITY`;
+- legacy writer fencing in production;
+- destructive production migration;
+- production traffic authority transfer;
+- legacy retirement;
+- representation of local artifacts as external evidence.
+
+#### `EXTERNAL_CERTIFIED(N)`
+
+The real **external / cloud / provider / CI** operational qualification gate.
+
+**Evidence may include, where applicable:** hosted CI execution; provider
+PostgreSQL backup artifacts; real external safe scratch restores; deployed
+staging telemetry; bounded production-readonly RED observation; external
+provider operational evidence; externally deployed contract / runtime
+verification.
+
+**`EXTERNAL_CERTIFIED` is required BEFORE:** `TARGET_AUTHORITY`; production
+writer fencing; production authority transfer; dependent legacy retirement;
+destructive removal of legacy production state; the final production cutover for
+that context.
+
+#### Wave progression rule
+
+For Wave N:
+
+- **`DEV_READY(N) = PASS` MAY permit `LOCAL_IMPLEMENTATION(N+1)`**, provided:
+  - there is no hard external dependency that makes N+1 unsafe;
+  - N+1 stays local / development / non-authoritative;
+  - all canonical architectural prerequisites for N+1 (the §M7 dependency graph,
+    the wave's prerequisite table, §MIG invariants) are otherwise satisfied.
+- **`EXTERNAL_CERTIFIED(N)` MAY remain `DEFERRED`** while later-wave *local*
+  implementation proceeds. Deferred external gates are tracked in
+  `docs/architecture/DEFERRED_EXTERNAL_GATES.md`.
+- **A production cutover for any context is forbidden if any external gate on
+  which that cutover depends remains non-certified.** `DEV_READY` never
+  substitutes for `EXTERNAL_CERTIFIED` at a cutover.
+
+#### Hard invariants — unchanged by the dual-gate model
+
+The dual-gate model does **not** weaken any of: exactly one authoritative
+writer; mandatory writer fencing (§M35); shadow ≠ authority; no cross-domain DB
+access; no distributed 2PC / dual-write; transactional outbox + at-least-once +
+idempotency; reconciliation before authority (§M33); the
+snapshot → watermark → backfill → live tail → catch-up → reconciliation →
+cutover sequence; `pending_deletion` / `deleted` anti-resurrection (§M40);
+`MIGRATION_BASELINE` for missing history; the bounded rollback window (§M36);
+migration credential revocation (§M39); no fabricated external evidence.
+
+---
+
 ## M9. Cross-Runtime Foundations (Wave 1 detail)
 
 ### M9.1 Language-neutral contracts
@@ -613,11 +709,27 @@ before any authority moves.
 | Migration dashboards | none | the M38 migration-signal set is defined and wired |
 | Migration audit records | KE has a local `audit_log`; no central store | privileged migration actions (start/pause/resume backfill, cutover, rollback, fence, credential grant/revoke, manual reconciliation override) are audited (M39) |
 
-**Wave 0 exit gate (all required):** every current suite green · critical-journey
-E2E in CI · cross-user isolation suite green · restore-tested backups for all
-current DBs · routing flags + kill switch operational · reconciliation tooling
-runs against TEST · migration signal set defined · baseline error/latency
-recorded.
+**Wave 0 exit gate.** Split per the §M8.1 dual-gate model:
+
+- **`DEV_READY` (Wave 0) — local, required before any later-wave *local*
+  implementation:** every current suite green · critical-journey E2E green
+  locally · cross-user isolation suite green · local restore drills for all
+  current DBs · routing flags + kill switch operational · the M33 reconciliation
+  framework exists and executes · migration signal set defined · RED
+  instrumentation on every current service + Core route validated locally.
+- **`EXTERNAL_CERTIFIED` (Wave 0) — may remain `DEFERRED` under zero-cost
+  development, required before any dependent *production* cutover:** critical
+  browser journeys in **hosted CI** (`W0-EXT-E1`) · real persistent backup
+  artifacts for the 8 service DBs (`W0-EXT-G6-BACKUP`) · real backup artifact →
+  safe external scratch restore (`W0-EXT-G6-RESTORE`) · a recorded operational
+  RED baseline with **deployed** provenance (`W0-EXT-RED-BASELINE`). All four are
+  tracked in `docs/architecture/DEFERRED_EXTERNAL_GATES.md`. Provider PITR is
+  recorded there as **closed evidence** (`NOT ENABLED / PLAN_LIMITED` on both
+  Free-plan projects, observed 2026-09-06) — not a deferred gate and not
+  re-opened as a blocker.
+
+Local drill results are recorded only as local evidence; they are never
+represented as `EXTERNAL_CERTIFIED`.
 
 ---
 
@@ -640,6 +752,16 @@ any Spring context ships.
 **Wave 1 exit gate:** relay + backbone + queue + workflow capabilities all
 exercised by canaries · enriched envelope everywhere · workload-identity Stage 1
 complete · Spring skeleton green · DR restore-tested.
+
+**Execution governance (§M8.1).** Wave 1 **local** implementation may begin once
+`DEV_READY` (Wave 0) = PASS — a hosted-CI run and provider backup/restore
+artifacts are **not** prerequisites for building and locally exercising the
+cross-runtime substrate. Wave 1's own external items (the DR restore test for the
+Spring skeleton's DB on real infrastructure, any hosted-CI execution) are
+`EXTERNAL_CERTIFIED` work and may be `DEFERRED` into
+`docs/architecture/DEFERRED_EXTERNAL_GATES.md`. No context reaches
+`TARGET_AUTHORITY` — in Wave 1 or any later wave — until its required
+`EXTERNAL_CERTIFIED` gates are certified with real external evidence.
 
 ---
 
@@ -1392,6 +1514,16 @@ mutations route through owner Commands · retrieval from published planes only �
 orchestration consolidated in `ai-api` · AI outage does not block Learning /
 Planner / Assessment (regression test).
 
+**Local vs external (§M8.1).** AI boundary hardening is `DEV_READY`-qualifiable
+with a local / mock / hermetic AI provider: the projection contract, the
+`AI → validated args → owner Command` path, the published-plane retrieval
+boundary, and the outage-isolation regression test are all provable locally with
+no external credentials or network. **Live provider / model evaluation** (the
+§AI-required evaluation against a real model set) is `EXTERNAL_CERTIFIED` work —
+it needs real provider credentials and network and is deferred accordingly. AI
+target ownership (AI Platform = Node, no educational business truth) is
+unchanged.
+
 ---
 
 ## M25. Wave 11 — Node Domain Ownership Cleanup
@@ -1430,6 +1562,14 @@ flowchart TB
 Same-runtime contexts may be co-packaged initially, provided each has a distinct
 domain model, an explicit contract, its own logical datastore boundary (schema +
 role), no cross-context table access, and a cheap extraction path (§DP3).
+
+**Local vs external (§M8.1) — External Integrations.** The External Integrations
+context boundary (OAuth state model, provider adapters, webhook normalization,
+SSRF-safe outbound fetch) is `DEV_READY`-qualifiable with **mock providers and
+local webhook contract tests**. A **live OAuth / webhook round-trip
+certification** against a real third-party provider is `EXTERNAL_CERTIFIED` work
+and is deferred until real provider credentials and a reachable callback
+endpoint exist. Target ownership of the context is unchanged.
 
 ---
 
@@ -1475,6 +1615,17 @@ migration-induced duplicate finalize produces exactly one durable effect.
 
 **The final cleanup wave. Nothing is deleted before its context's stabilization
 window closes and all consumers have migrated.**
+
+**Special hard dependency (§M8.1).** Wave 13 is **not** permitted to advance
+beyond **analysis**, **retirement-plan drafting**, and **non-destructive dry-run
+tooling** until **all** prerequisite production contexts are
+`EXTERNAL_CERTIFIED` **and** have completed their real production cutovers
+(`TARGET_AUTHORITY` + verified writer fencing + passed stabilization window). A
+`DEV_READY` pass on a later implementation wave does **not** unlock any
+retirement step. **No physical legacy table / schema / credential deletion may
+occur — even locally — merely because later implementation waves exist.** The
+existence of later local work is not evidence that an earlier context has cut
+over in production.
 
 | Retire | Precondition | Enforcement after |
 |---|---|---|
