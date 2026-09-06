@@ -284,9 +284,8 @@ services:
       retries: 5
     restart: unless-stopped
 
-  # SETTINGS-DB-FOUNDATION-A — the dedicated Settings database exists but is NOT
-  # wired into settings-api yet: runtime persistence stays on the Core DB via
-  # TemporaryCoreSettingsRepository until the coordinated SETTINGS-CUTOVER-A.
+  # SETTINGS-CUTOVER-A — runtime persistence is the dedicated Settings PostgreSQL
+  # database (PostgresSettingsRepository), fail-closed on SETTINGS_DATABASE_URL.
   settings-api:
     build:
       context: .
@@ -298,6 +297,10 @@ services:
       - NODE_ENV=development
       - SETTINGS_API_PORT=3008
       - SETTINGS_API_ENV=development
+      - SETTINGS_DATABASE_URL=postgresql://kpss_settings_user:kpss_settings_password@settings-db:5432/kpss_settings_db
+    depends_on:
+      settings-db:
+        condition: service_healthy
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://localhost:3008/health/live"]
       interval: 10s
