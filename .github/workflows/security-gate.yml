@@ -514,13 +514,24 @@ jobs:
         run: |
           set +e
           source .github/scripts/e1-service-lifecycle.sh
-          # For every service: signal its process GROUP (supervisor, env, npx,
-          # tsx, node, grandchildren) ONLY after proving the live session at the
-          # recorded canonical PGID still carries this run's ownership token.
-          # Refuses on: missing/malformed record, non-canonical PGID, own group,
-          # dead session, ownership mismatch / PID reuse. No pkill / killall.
+          # For every service: signal its process GROUP (the stable E1
+          # supervisor anchor, npx, tsx, node, grandchildren) ONLY after
+          # proving the live session at the EXACT pgid just re-parsed still
+          # carries this run's ownership token (never a stale cached pgid).
+          # Refuses on: missing/malformed record, non-canonical PGID, own
+          # group, dead session, ownership mismatch / PID reuse / metadata
+          # swap. No pkill / killall.
           e1_cleanup_all "$(cat /tmp/kpss-svc/run-token 2>/dev/null)"
+          cleanup_status=$?
           e1_dump_logs
+          # A refusal-to-signal, an unproven-ownership escalation, or a group
+          # still present after SIGKILL must fail this step — cleanup that
+          # could not prove it left no leaked/unproven E1 process behind is
+          # NOT a silent success.
+          if [ "$cleanup_status" -ne 0 ]; then
+            echo "::error::E1 cleanup did not prove a fully safe teardown of every owned service group — see errors above"
+          fi
+          exit "$cleanup_status"
 
       - name: Assert critical-journey EXECUTION coverage (no PASS without execution)
         # W0-X3 HIGH-1 — maps the real Playwright JSON report onto the 24 canonical
