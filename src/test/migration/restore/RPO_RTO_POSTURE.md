@@ -20,7 +20,7 @@ External cloud provider SLAs, enterprise dashboard settings, and unevidenced fea
 | Storage Photos RPO           | <= 24 Hours                | <= 5 Minutes          |
 | Recovery Time Objective (RTO)| 1 - 4 Hours (Manual)       | <= 1 Hour (Automated) |
 | Automated Restore Validation | Implemented (W0-G6 Harness)| Continuous CI / Nightly|
-| Provider PITR Status         | UNKNOWN (Unverified)       | Mandatory Verified    |
+| Provider PITR Status         | NOT ENABLED — Free plan    | Mandatory Verified    |
 | Multi-AZ HA Status           | UNKNOWN (Unverified)       | Mandatory Multi-AZ    |
 +-----------------------------------------------------------------------------------+
 ```
@@ -60,7 +60,7 @@ Under strict architectural governance, we distinguish between what is physically
 
 | Capability | Repository Evidence | Classified Status | Justification |
 |---|---|---|---|
-| **Point-in-Time Recovery (PITR)** | None | **UNKNOWN** | No Supabase PITR retention configuration, WAL archiving scripts, or barman/pgBackRest configs are committed in Git. |
+| **Point-in-Time Recovery (PITR)** | None | **KNOWN — NOT ENABLED (`PLAN_LIMITED`)** | No Supabase PITR retention configuration, WAL archiving scripts, or barman/pgBackRest configs are committed in Git. Provider console inspected 2026-09-06: both projects (`kpss-os` / `kqovzwfxnwrjhzqddpoc`, `kpss-os-test` / `phdjqdsylbouexulzbjj`) are on the Free plan and the PITR page reports *"Point in Time Recovery is a Pro Plan add-on"*. PITR is unavailable under the current plan; retention window N/A. Observed external fact, not a repo inference; no upgrade performed. **PITR-backed RPO is not applicable** — the ≤ 24h RPO in §4 is unchanged. This closes only the "provider PITR status unknown" gap, not G6 external. |
 | **High Availability (HA) Standby** | None | **UNKNOWN** | No multi-AZ standby connection strings or patroni/pgbouncer failover configurations are present. |
 | **Read Replicas** | `DATABASE_READ_URL` in `src/lib/env.ts` | **NOT IMPLEMENTED** | Code explicitly comments: *"Bugün gerçek bir replica YOK — bu yalnızca mimari sınırı hazırlar."* |
 | **Cross-Region Replication** | None | **UNKNOWN** | GitHub Actions artifacts are hosted in default GitHub Actions regions. |

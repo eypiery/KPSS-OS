@@ -90,9 +90,36 @@ artifact until the eight `<SVC>_DATABASE_URL` GitHub secrets are configured.
 
 ### 3b. Provider PITR
 
-`UNKNOWN` — not independently evidenced from the repository. Supabase PITR is a
-project-tier setting; confirm in the provider console per project and record
-`{ project, pitrEnabled, retentionWindow }`. Not derivable from repo state.
+**`KNOWN` — provider console evidence captured 2026-09-06.** Supabase PITR is a
+project-tier setting and is not derivable from repository state, so the Supabase
+Dashboard was inspected manually for both existing projects on 2026-09-06:
+
+| Supabase project | project ref | region | plan posture | PITR | Retention window |
+|---|---|---|---|---|---|
+| `kpss-os` | `kqovzwfxnwrjhzqddpoc` | `eu-central-1` | Free | **NOT ENABLED — `PLAN_LIMITED`** | N/A |
+| `kpss-os-test` | `phdjqdsylbouexulzbjj` | `eu-central-1` | Free | **NOT ENABLED — `PLAN_LIMITED`** | N/A |
+
+Both projects' PITR pages report *"Point in Time Recovery is a Pro Plan add-on"*
+and *"Starts at $100/month"*. PITR is therefore **unavailable under the current
+Free plan posture** on both projects; retention window is **N/A**.
+
+This is an **observed external infrastructure fact, not a repository inference**.
+**No paid upgrade was performed** and none is recommended here. Recorded evidence
+shape per project: `{ project, projectRef, region, plan: "Free", pitrEnabled:
+false, pitrAvailability: "PLAN_LIMITED", retentionWindow: "N/A", observedAt:
+"2026-09-06", source: "Supabase Dashboard (manual)" }`.
+
+**Scope of this evidence:** it closes **only** the *"provider PITR status
+unknown"* evidence gap — provider PITR status is now KNOWN. It does **not** close
+G6 external. G6 external still requires:
+
+- real persistent service-DB backup artifacts (§3a — the eight
+  `<SVC>_DATABASE_URL` secrets remain unset, so `service-db-backup.yml` produces
+  no artifact), and
+- real artifact → safe external scratch restore evidence (§3a).
+
+Because PITR is unavailable, **PITR-backed RPO is not applicable** under the
+current posture; the RPO/RTO figures in §4 stay conservative and unchanged.
 
 ---
 
