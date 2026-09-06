@@ -158,7 +158,7 @@ jobs:
           TEST_SUPABASE_ANON_KEY: ${{ secrets.TEST_SUPABASE_ANON_KEY }}
           TEST_SUPABASE_SERVICE_ROLE: ${{ secrets.TEST_SUPABASE_SERVICE_ROLE }}
           TEST_DATABASE_URL: ${{ secrets.TEST_DATABASE_URL }}
-        run: npx vitest run src/test/migration/reconciliation/test-environment-reconciliation.test.ts
+        run: npx vitest run -c vitest.integration.config.ts src/test/migration/reconciliation/test-environment-reconciliation.integration.test.ts
 
   # E1 SERVICE TEST TOPOLOGY — the browser gate runs the real current service
   # topology: ONE ephemeral Postgres, eight physically separate databases
@@ -462,7 +462,7 @@ jobs:
           TEST_SUPABASE_ANON_KEY: ${{ secrets.TEST_SUPABASE_ANON_KEY }}
           TEST_SUPABASE_SERVICE_ROLE: ${{ secrets.TEST_SUPABASE_SERVICE_ROLE }}
           TEST_DATABASE_URL: ${{ secrets.TEST_DATABASE_URL }}
-        run: npx vitest run src/test/migration/e2e/critical-journey-fixtures-live.test.ts
+        run: npx vitest run -c vitest.integration.config.ts src/test/migration/e2e/critical-journey-fixtures-live.integration.test.ts
 
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium

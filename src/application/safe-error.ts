@@ -96,7 +96,7 @@ function isSafeDomainMessage(message: string): boolean {
  * @param context log'a yazılacak operasyon etiketi (ör. "createExam")
  */
 /**
- * `referential-integrity.test.ts`teki `expectFkRejection` ile aynı desen —
+ * `referential-integrity.integration.test.ts`teki `expectFkRejection` ile aynı desen —
  * postgres-js hatası (constraint adı dahil) `.cause` zincirinde yaşar, üst
  * seviye `Error.message` yalnızca sorguyu gösterir. SOCIAL-S1/S2'de birden
  * fazla application dosyasında (profile/relationships/posts) aynı kontrol

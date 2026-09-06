@@ -116,8 +116,8 @@ export function skipMessage(testName: string) {
  * kullanır.
  *
  * BİLEREK Admin API (`auth.admin.createUser`/`deleteUser`) — ham
- * `INSERT/DELETE INTO auth.users` YOK (`profiles-lifecycle.test.ts` ve
- * `provisioning-sentinel.integration.test.ts`'in eski deseni buraya
+ * `INSERT/DELETE INTO auth.users` YOK (`profiles-lifecycle.integration.test.ts`
+ * ve `provisioning-sentinel.integration.test.ts`'in eski deseni buraya
  * konsolide edildi, tek canonical strateji). `email_confirm: true` —
  * gerçek e-posta GÖNDERİLMEZ (SMTP/Mailtrap rate-limit'e hiç girilmez).
  * Service-role istemcisi yalnızca BU dosyada, test fixture bağlamında

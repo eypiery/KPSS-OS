@@ -7,7 +7,7 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
  * KULLANMAZ — iş mantığı DB'de değil, Supabase Auth API'sinde yaşıyor;
  * sahipli verinin temizliği application kodunun DEĞİL, migration 0026/0027'nin
  * DB `ON DELETE CASCADE` FK zincirinin sorumluluğu (bkz.
- * `db/__tests__/referential-integrity.test.ts`'in cascade entegrasyon kanıtı).
+ * `db/__tests__/referential-integrity.integration.test.ts`'in cascade entegrasyon kanıtı).
  * Buradan manuel bir tablo DELETE'i YAPILMAZ.
  *
  * `userId` parametre olarak alınır (`cookies()`'e bağımlı DEĞİL). Bu dosyada

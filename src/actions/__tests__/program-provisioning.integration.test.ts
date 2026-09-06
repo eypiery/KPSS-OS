@@ -227,7 +227,7 @@ describe("ensureProgramProvisionedCore — Seçenek C slice (dinamik beklenti)",
   // initialTasksCount>0` (ProvisioningIntegrityError'ın TEK throw koşulu,
   // program-provisioning.ts) DB seviyesinde yapısal olarak imkânsız hale
   // geldi. Aynı yapısal garanti composite FK reddi olarak zaten
-  // `src/db/__tests__/referential-integrity.test.ts`'de test ediliyor —
+  // `src/db/__tests__/referential-integrity.integration.test.ts`'de test ediliyor —
   // burada suni bir bypass ile tekrarlamıyoruz. `ProvisioningIntegrityError`
   // kodu KALDIRILMADI (artık ulaşılamaz bir dal olsa da production'da
   // duruyor) — ayrı bir dead-code cleanup borcu olarak not edildi.

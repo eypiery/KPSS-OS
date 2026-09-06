@@ -26,7 +26,7 @@ import { createTestAuthUser, deleteTestAuthUser, skipMessage, tryConnect } from 
  * `tasks_program_day_id_user_id_fk`'si (MATCH SIMPLE + program_day_id NOT
  * NULL + parent-side NO ACTION) bu anomaliyi artık INSERT/DELETE
  * seviyesinde yapısal olarak imkânsız kılıyor — bkz.
- * `src/db/__tests__/referential-integrity.test.ts` (composite FK reddi zaten
+ * `src/db/__tests__/referential-integrity.integration.test.ts` (composite FK reddi zaten
  * orada test ediliyor, burada suni bypass ile tekrarlanmıyor).
  * `ProvisioningIntegrityError` kodu KALDIRILMADI — ayrı bir dead-code
  * cleanup borcu olarak not edildi.

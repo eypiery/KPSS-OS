@@ -4,8 +4,8 @@
  * boundedness only (it never hits a real reachable DB here).
  *
  * The actual reconciliation engine is NOT mocked — its assertions live in
- * `test-environment-reconciliation.test.ts` and only run when the TEST DB is
- * genuinely reachable.
+ * `test-environment-reconciliation.integration.test.ts` and only run when
+ * the TEST DB is genuinely reachable.
  */
 
 import { describe, expect, it } from "vitest";
