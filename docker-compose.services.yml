@@ -2,7 +2,7 @@ version: "3.8"
 
 services:
   game-db:
-    image: postgres:16-alpine
+    image: postgres:17-alpine
     container_name: kpss-game-db
     environment:
       POSTGRES_DB: kpss_game_db
@@ -42,7 +42,7 @@ services:
     restart: unless-stopped
 
   ai-db:
-    image: postgres:16-alpine
+    image: postgres:17-alpine
     container_name: kpss-ai-db
     environment:
       POSTGRES_DB: kpss_ai_db
@@ -83,7 +83,7 @@ services:
     restart: unless-stopped
 
   social-db:
-    image: postgres:16-alpine
+    image: postgres:17-alpine
     container_name: kpss-social-db
     environment:
       POSTGRES_DB: kpss_social_db
@@ -139,7 +139,7 @@ services:
     restart: unless-stopped
 
   progress-db:
-    image: postgres:16-alpine
+    image: postgres:17-alpine
     container_name: kpss-progress-db
     environment:
       POSTGRES_DB: kpss_progress_db
@@ -179,7 +179,7 @@ services:
     restart: unless-stopped
 
   analytics-db:
-    image: postgres:16-alpine
+    image: postgres:17-alpine
     container_name: kpss-analytics-db
     environment:
       POSTGRES_DB: kpss_analytics_db
@@ -226,7 +226,7 @@ services:
 
 
   exams-db:
-    image: postgres:16-alpine
+    image: postgres:17-alpine
     container_name: kpss-exams-db
     environment:
       POSTGRES_DB: kpss_exams_db
@@ -267,7 +267,7 @@ services:
     restart: unless-stopped
 
   settings-db:
-    image: postgres:16-alpine
+    image: postgres:17-alpine
     container_name: kpss-settings-db
     environment:
       POSTGRES_DB: kpss_settings_db
@@ -309,7 +309,7 @@ services:
     restart: unless-stopped
 
   planner-db:
-    image: postgres:16-alpine
+    image: postgres:17-alpine
     container_name: kpss-planner-db
     environment:
       POSTGRES_DB: kpss_planner_db
