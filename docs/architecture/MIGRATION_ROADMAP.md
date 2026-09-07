@@ -42,10 +42,16 @@ to.
    pinning. Learner state keys on `user_id + topic_id` (or `user_id + date`).
    `OWNER_USER_ID` is still required by `env.ts` for seed scripts, though the
    nightly cron is already multi-user / bounded / fair.
-4. **The event backbone is a stub.** `domain_outbox` exists and is drained
-   (`FOR UPDATE SKIP LOCKED`, `processed_at`), but **no relay publishes it** and
-   **no consumer reads it**. The canonical `EventEnvelope` lacks
-   `correlation_id`, `causation_id`, and `aggregate_version`.
+4. **There is no event pipeline yet.** The Core `domain_outbox` table still
+   exists physically (`ACTIVE_RESIDUAL`) with a claim query (`FOR UPDATE SKIP
+   LOCKED`, `processed_at`), but migration `0051` dropped every one of its
+   trigger source tables when Social and Progress sealed into their own service
+   DBs, so **it has no live producer**, and there is **no relay and no
+   consumer** anywhere. The canonical `EventEnvelope` lacked `correlation_id`,
+   `causation_id`, and `aggregate_version` — **added compatibly in M9.2**
+   (`EnrichedEventEnvelope`). The M9.3 first real pipeline is built on the
+   **Progress service DB** around `study.session.completed` (§M9.3), not on the
+   producerless Core table.
 5. **Cross-runtime security is a shared secret.** Service-to-service auth is
    `x-service-auth` (a shared static secret) plus forwarded `Authorization:
    Bearer` (blind bearer forwarding) and, on internal routes, plain `userId`
@@ -103,7 +109,7 @@ flowchart TB
       SE["settings-api — SEALED"]; AN["analytics-api — SEALED"]; SO["social-api — SEALED"]
       AI["ai-api — SEALED"]; CT["content-api"]; GM["game-api"]
     end
-    CORE --- CDB[("Core DB — ACTIVE_RESIDUAL: profiles(+ke_role) · subjects · topics · knowledge_engine · domain_outbox (NO relay) · write_rate_limits")]
+    CORE --- CDB[("Core DB — ACTIVE_RESIDUAL: profiles(+ke_role) · subjects · topics · knowledge_engine · domain_outbox (producerless after 0051; M9.3 pilot is progress-api) · write_rate_limits")]
     SVC --- SDBS[("9 isolated service DBs")]
     AUTH["Supabase Auth (JWKS)"] -. "verified sub" .-> CORE & SVC
     NOTE["ALL Node/TS · NO Java/Kotlin/Go anywhere · single-user KPSS (OWNER_USER_ID, no preparation_id) · learner state keyed user_id+topic_id · FK cascade → auth.users"]
@@ -133,14 +139,18 @@ flowchart TB
 | `subjects` (`name`, `category`, **`exam_question_count`**, `color`, `sort_order`) | `ACTIVE_RESIDUAL` | KPSS subject taxonomy — exam-specific counts on the row | **Curriculum Registry** subject tree **+** Exam Catalog (`ExamVersion` carries per-section counts) |
 | `topics` (`subject_id`, `name`, `sort_order`) | `ACTIVE_RESIDUAL` | KPSS topic taxonomy | **Curriculum Registry** topic tree (version-scoped) |
 | `knowledge_engine` schema (`concept`, `block`, `page`, `edge`, `fact_node`, `glossary`, `governance`, `review`, `validation`, `learning_objective`, `derived`, `operational`) | `ACTIVE_RESIDUAL` | full Knowledge Engine authoring graph + governance + review workflow | **Knowledge Engine / Authoring** (Spring) |
-| `domain_outbox` (`event_type` enum, `aggregate_type`, `aggregate_id`, `actor_user_id`, `payload` jsonb, `processed_at`, `attempt_count`, `last_error`) | `ACTIVE_RESIDUAL` | transactional outbox — `SECURITY DEFINER` trigger + app-code inserts, drained `FOR UPDATE SKIP LOCKED`; **no relay, no consumer** | outbox pattern stays; **the relay + backbone are a Wave 1 prerequisite** |
+| `domain_outbox` (`event_type` enum, `aggregate_type`, `aggregate_id`, `actor_user_id`, `payload` jsonb, `processed_at`, `attempt_count`, `last_error`) | `ACTIVE_RESIDUAL` (physical) — **but producerless** | table physically present with a `FOR UPDATE SKIP LOCKED` claim query; **migration `0051` dropped every trigger source table**, so **no live producer, no relay, no consumer**. Not the M9.3 pilot source; must not be re-fed from Core (§M9.3). | outbox **pattern** stays; the first real relay + backbone is the **Progress-service pilot** (Wave 1, §M9.3). Retire the producerless Core table under M27 / Wave 13 legacy cleanup. |
 | `write_rate_limits` (migration 0052) | `ACTIVE_RESIDUAL` | durable per-identity write rate limiter | Security / rate-limit capability |
 | `workbook_cards` | `FUTURE_EXTRACTION_CANDIDATE` | workbook flashcards | Content Delivery / Knowledge Engine (per content model) |
 | `daily_metrics` | `LEGACY_PHYSICAL_COMPATIBILITY` (dropped in 0051, removable) | — | retire |
 
 ### M2.4 Learner-state schema shape (the migration's hardest data)
 
-All in `progress-api` / Core `src/db/schema`, **user-scoped, topic-scoped, no Preparation**:
+`user_topic_progress` / `study_sessions` / `wrong_answers` / `sr_items` /
+`sr_reviews` are authoritatively owned by **`progress-api`** (its own DB,
+`PROGRESS_DATABASE_URL`) — the Core copies were physically dropped in migration
+`0051`. `program_days` / `tasks` are owned by `planner-api`. All
+**user-scoped, topic-scoped, no Preparation**:
 
 | Table | Key | Columns of note | Nature | FK to `auth.users`? |
 |---|---|---|---|---|
@@ -170,7 +180,7 @@ All in `progress-api` / Core `src/db/schema`, **user-scoped, topic-scoped, no Pr
 | Area | Current | Target |
 |---|---|---|
 | Background work | **one** Vercel cron `/api/cron/nightly` → `processWorkItems` (close-backlog) then `processRefreshCandidates` (refresh) — bounded / fair, per-user catch-up caps, rotation on `settings.last_refresh_attempt_at`. Calls `progress-api` / `planner-api` / `exams-api` via `x-service-auth`. **This one Node cron runs what becomes Spring-owned Learning + Planner + Assessment business logic.** | per-context Spring / Node worker deployables; single-logical dispatcher; per-schedule misfire policy (§J12, §RTM16) |
-| Outbox relay | `domain_outbox` table + drain query; **no relay, no backbone, no consumers** | deployed relay per logical DB in that DB's runtime; event backbone (product open) (§J16) |
+| Outbox relay | Core `domain_outbox` table + claim query only — **producerless after `0051`, no relay, no backbone, no consumers**; no service has its own outbox yet | deployed relay per outbox-bearing logical DB in that DB's runtime; event backbone (product open) (§J16). **Wave 1 first pipeline = the Progress-service pilot** (`study.session.completed`, §M9.3). |
 | Read models | dashboard composed by Core via a fan-out of edge-client calls; `analytics-api` (Insights) is the closest to a read model | Operational Read API & Projections (Node capability), event-fed, `LearnerHomeReadModel` (§R5) |
 | Realtime | no dedicated realtime tier; `router.refresh()` model; `game-api` sessions are request/response | General Realtime Delivery (Node capability) + Realtime Game (Go) (§RT4 / §RT6) |
 | Observability | `x-request-id` propagation; `traceparent` / `x-correlation-id` **declared in `contracts` but unused**; `JsonLogger` (redaction-aware); **no metrics, no tracing, no error-reporting platform, no SLOs** | one OTel-compatible model across Node / Spring / Go (§O3 / §O4) |
@@ -191,7 +201,7 @@ All in `progress-api` / Core `src/db/schema`, **user-scoped, topic-scoped, no Pr
 | G4 | **Account Lifecycle context** | `profiles` = KE role + timestamps; suspension / deletion = manual Supabase dashboard | distinct Spring context; `active` / `suspended` / `pending_deletion` / `terminated`; owner-by-owner deletion workflow | **M** — small, greenfield, but security-sensitive |
 | G5 | **Concept identity + Topic↔Concept mapping** | `topic_id` used everywhere as the learner-state key; `concept` entities in KE separate | stable Knowledge-owned `concept_id`; versioned `topic → concept` mapping; global knowledge keys on `concept_id` | **L** — mapping generation + validation + governance |
 | G6 | **Authoring / Delivery / Assessment split** | KE authoring in Core; no distinct Question Bank; `exams-api` = practice-result store, not an attempt engine; `content-api` serves content | Spring KE + Spring Question Bank authoring; Node Content Delivery; Spring Assessment (attempts / grading / secure artifacts) | **L–XL** — Question Bank + Assessment attempt engine are largely greenfield |
-| G7 | **Event backbone** | `domain_outbox` table, no relay, no consumers; `EventEnvelope` missing `correlation_id` / `causation_id` / `aggregate_version` | deployed relay per logical DB + event backbone; canonical §C9 envelope; consumers | **L** — relay is a well-known pattern; backbone product open |
+| G7 | **Event backbone** | Core `domain_outbox` table (producerless after `0051`), no relay, no consumers, no service outbox; `EventEnvelope` `correlation_id` / `causation_id` / `aggregate_version` **added in M9.2** (`EnrichedEventEnvelope`) | deployed relay per outbox-bearing logical DB + event backbone; canonical §C9 envelope; consumers. First real pipeline = the Progress-service pilot (§M9.3). | **L** — relay is a well-known pattern; backbone product open |
 | G8 | **Cross-runtime contracts** | `@kpss/contracts` TS package | language-neutral IDL / schema; codegen for Node / Spring / Go | **M** — new pipeline, incremental adoption |
 | G9 | **Workload identity + delegation** | `x-service-auth` shared secret; blind bearer forwarding; plain `userId` params | verifiable workload identity; bounded signed delegation; no plain `x-user-id` | **L** — staged (M30) |
 | G10 | **`auth.users` FK cascade** | every learner table cascades on user delete | plain `user_id` UUID, no FK, application-managed deletion | **M** — schema change + deletion workflow (M40) |
@@ -301,7 +311,7 @@ only) · **SPLIT** (one current module → several target contexts) · **ADAPTER
 | `game-api` | Node | `services/game-api` | game sessions (own DB) | turn-based game sessions, scoring, session lifecycle | Core / clients, `content-api` | `@kpss/contracts` | `x-service-auth` + bearer | — | **Game Core** (Node) | **KEEP** + **HARDEN** — add stable idempotent `FinalizeGameSession` contract (Wave 11, prerequisite for Wave 12 Go) | M |
 | `profiles` table + `ke_role` | Node | Core | `profiles` (`user_id` PK, cascade FK, `ke_role`) | KE role assignment, profile timestamps | Core KE governance | `auth.users` FK | RLS + `ke_role` check | — | **Account Lifecycle** (Spring) — *account standing*; **Knowledge Engine** — *`ke_role` grant* | **REBUILD** — Account Lifecycle greenfield; `ke_role` → KE-owned reviewer/publisher grant (Wave 2 + Wave 5) | M |
 | `subjects` / `topics` | Node | Core | KPSS taxonomy | curriculum reference data; `exam_question_count` on subject | everything learner-facing | — | RLS read | — | **Curriculum Registry** (subject/topic tree) + **Exam Catalog** (`exam_question_count` → `ExamVersion`) | **REBUILD** into versioned `CurriculumVersion` / `ExamVersion` (Wave 3); keep as import source | L |
-| `domain_outbox` + trigger + drain | Node | Core | `domain_outbox` | transactional outbox — no relay | Core / service writers | `SECURITY DEFINER` trigger | — | drain query (`FOR UPDATE SKIP LOCKED`), no publish | outbox pattern (per logical DB) | **KEEP** the pattern; **BUILD** the relay + backbone (Wave 1 prerequisite) | L |
+| `domain_outbox` (Core) + claim query | Node | Core | `domain_outbox` | transactional-outbox **table** — **producerless after `0051`** (its trigger source tables were dropped), no relay | *(no live writer)* | *(triggers dropped with their source tables in `0051`)* | — | claim query (`FOR UPDATE SKIP LOCKED`), no publish | outbox **pattern** (per logical DB) | **KEEP** the pattern; **BUILD** the first real relay + backbone on the **Progress service DB** (`study.session.completed`, Wave 1, §M9.3). Retire the producerless Core table under M27. | L |
 | Vercel cron `/api/cron/nightly` | Node | Core | reads/writes via services | close-backlog + refresh, bounded/fair, per-user caps, rotation | Vercel Cron scheduler | `progress-api`, `planner-api`, `exams-api`, `settings-api` | `CRON_SECRET` bearer + `x-service-auth` downstream | **is** the background-work tier | single-logical dispatcher + per-context Spring / Node workers | **SPLIT** by target owner (M31); one Node cron never permanently runs Spring business logic | L |
 | `src/lib/api-edge/*-client.ts` | Node | Core | — | typed HTTP clients to the 9 services, timeout + trace + auth forwarding | Core Server Actions | `@kpss/contracts` | `x-service-auth` + forwarded bearer + `x-user-id` (some) | — | BFF → domain contract calls | **HARDEN** — replace `x-service-auth` + blind forwarding with workload identity + bounded delegation (M30); keep as the BFF's contract-call layer | M |
 | `check-core-runtime-boundaries.ts` + `architecture-boundaries.test.ts` | Node | `scripts/`, `src/test/` | `DOMAIN_DEFINITIONS`, residual inventory | machine-readable cutover governance | CI | — | — | — | migration-governance tooling | **KEEP + EXTEND** — add Spring / Go domains, `MigrationState` per context (M8); **RETIRE** entries as contexts seal | S |
@@ -337,7 +347,7 @@ secret/credential · **G** active ephemeral realtime state (M12).
 | Settings tables (`settings-api` DB) | `settings-api` | `settings-api`, cron, Core | own DB | service DB | **Preferences** (Node) | Preferences ctx DB | C | already own DB; hardening only | low | low |
 | Insights tables (`analytics-api` DB) | `analytics-api` | `analytics-api`, Core | own DB | service DB | Read API projections + Analytical Data Platform | operational read store / analytical store | E | **rebuild from canonical sources where possible**; retain non-reconstructable analytical history | low | low |
 | `game_*` (in `game-api` DB) | `game-api` | `game-api`, Core, clients | own DB | service DB | **Game Core** (Node) | Game Core ctx DB | C + D | already own DB; add `FinalizeGameSession` contract | low | low |
-| `domain_outbox` | Core / service writers | drain query | `SECURITY DEFINER` trigger | — | outbox pattern (per logical DB) | each owning DB | E (transport) | not migrated — **relay built** | none | none |
+| `domain_outbox` (Core, producerless after `0051`) | *(no live writer)* | claim query | *(triggers dropped in `0051`)* | — | outbox pattern (per logical DB) — first live instance = **Progress service DB** | each owning DB | E (transport) | not migrated — **relay pattern built on the Progress pilot** (§M9.3); Core table retired under M27 | none | none |
 | `write_rate_limits` | Core | Core | — | yes | Security / rate-limit capability | Security capability store | C | operational; not authoritative business truth | none | none |
 | External integration credentials | *(none material yet — future External Integrations)* | — | — | — | External Integrations (Node) | Integration ctx DB | **F** | secure owner transfer + rotation (M39) when the context is populated | none | none |
 
@@ -610,18 +620,88 @@ window. No single deployment rewrites all events.
 
 ### M9.3 Outbox relay
 
-- **Current gap:** `domain_outbox` has no relay and no consumers. **This is a
-  hard Wave 1 prerequisite — the presence of an outbox schema is not
-  event-driven architecture.**
-- **Build:** a relay deployable per outbox-bearing logical DB, in **that DB's
-  runtime** (Node relay for Node DBs; a Spring relay ships with the first Spring
-  DB). Semantics: continuous drain, bounded claim (`FOR UPDATE SKIP LOCKED` is
-  the acceptable current pattern), publish-before-mark, at-least-once, observable
-  lag, separated pruning (§J16).
-- **Backbone:** product open (§J30). A Postgres-backed queue is a credible
-  incremental first implementation; the target semantics are backbone-neutral.
-- **First consumers:** the operational-projection workers (Wave 4) and the
-  cross-domain event listeners each later wave needs.
+**Current reality (reconciled with migration `0051`).** Migration `0043` created
+the Core `domain_outbox` table plus `SECURITY DEFINER` trigger producers on
+legacy Core domain tables (`social_posts`, `social_post_likes`,
+`social_post_comments`, `social_follows`, `study_sessions`, and — via `0046` —
+`social_reports`). Migration `0051` (`PRELAUNCH-CORE-PHYSICAL-CLEANUP`) later
+physically **dropped every one of those source tables** as the Social and
+Progress domains sealed into their own service databases, so those triggers no
+longer exist and **no live authoritative producer feeds the Core `domain_outbox`
+today**. The table itself is still physically present (`ACTIVE_RESIDUAL` in
+`check-core-runtime-boundaries.ts`), holding at most pre-`0051` history —
+see *Core `domain_outbox` status* below. It is therefore **not** the M9.3 pilot
+source, and it **must not** be re-fed by reintroducing extracted-domain writes
+into Core (that would break service ownership and the sealed-domain migration).
+
+- **Gap:** there is no real event pipeline anywhere — no relay, no backbone, no
+  consumer. **This is a hard Wave 1 prerequisite; the presence of a
+  `domain_outbox` table is not event-driven architecture.**
+- **M9.3 first real pipeline — the Progress-service pilot.** Build the first
+  live pipeline around the **one canonical domain event that exists today**:
+
+  | Aspect | Decision |
+  |---|---|
+  | Source logical DB | **Progress service DB** (`PROGRESS_DATABASE_URL`) |
+  | Source runtime | **Node / TypeScript** |
+  | Source authoritative mutation | `progress-api` `study_sessions` insert |
+  | First canonical event | **`study.session.completed` v1** (`contracts/schema/events/study-session-completed.v1.json`) |
+  | Pipeline | Progress study-session transaction → **Progress-owned transactional outbox** (same local tx) → **Node relay owned by the Progress DB / runtime** → backbone-neutral transport abstraction → **zero-cost local persistent backbone** for `DEV_READY` → **Wave-1 logging / smoke consumer** → **observable relay-lag signal** |
+
+  This is the first live proof of the reusable per-logical-DB outbox / relay
+  pattern.
+- **Semantics (unchanged, §J16):** continuous drain, bounded claim
+  (`FOR UPDATE SKIP LOCKED` is the acceptable current pattern),
+  publish-before-mark, at-least-once, observable lag, separated pruning.
+  No fabricated lineage or ordering history (§MIG); at-least-once, not
+  exactly-once, and no 2PC.
+- **Backbone:** product open (§J30). A local Postgres-backed queue is a credible
+  incremental first implementation and is a valid `DEV_READY` backbone; the
+  target semantics stay backbone-neutral. A hosted backbone / provider
+  certification is `EXTERNAL_CERTIFIED` work and remains deferred.
+- **General rule after the pilot (unchanged target, §J16 / §J4):** every
+  outbox-bearing logical DB owns its **own** outbox, and every relay runs in the
+  runtime that owns that logical DB (Node-owned DB → Node relay; a future
+  Spring-owned DB → Spring relay). A service receives an outbox **only when** (1)
+  it owns an authoritative mutation that must emit a canonical cross-domain
+  event **and** (2) the corresponding neutral event contract exists / is
+  introduced through normal contract governance. **No speculative outbox tables,
+  no speculative event types.** In particular, the legacy Core outbox enum's
+  `social.*` names are **not** recreated merely because pre-`0051` Core trigger
+  history had them — Social canonical events are their own future
+  contract-governance work if and when a real consumer needs them.
+- **First consumer (Wave 1):** the logging / smoke consumer only. The
+  operational-projection workers (Wave 4) and later cross-domain listeners are
+  **not** built here.
+
+**Core `domain_outbox` status.** Distinguish two things that are not the same:
+
+| | Value |
+|---|---|
+| **Physical classification** | `ACTIVE_RESIDUAL` in `check-core-runtime-boundaries.ts` — the table object still exists in the Core schema / inventory. *(This doc does not claim that classification has already changed; if the script still says `ACTIVE_RESIDUAL`, that is the current fact.)* |
+| **Live producer authority** | **NONE.** Every original trigger source table was dropped in `0051`; no `SECURITY DEFINER` trigger and no application-code path inserts into it. It is a **producerless legacy / residual physical artifact.** |
+
+- No new extracted-domain producer may be reintroduced into Core to feed it.
+- Any pre-`0051` rows it still holds are history — they are **not** re-emitted or
+  fabricated as new events by any M9.3 work.
+- Its retirement is a **cleanup candidate handled under the existing
+  legacy-retirement framework (M27 / Wave 13)**, alongside `daily_metrics` and
+  `workbook_cards` residuals — under normal migration / legacy-cleanup
+  governance, not by this reconciliation and not by M9.3.
+
+**M9.3 `DEV_READY` exit gate.** Requires a **real live authoritative producer
+path**, not an empty demonstration table:
+
+- `progress-api` study-session create **+** a same-transaction Progress outbox
+  event → relay → persistent local backbone → logging consumer, with an
+  observable relay-lag signal;
+- publish-before-mark proven; at-least-once with idempotent duplicate handling;
+  no fabricated lineage / history; pruning separated from delivery.
+
+`DEV_READY` does **not** require every service to have an outbox first — M9.3
+proves the reusable foundation with **one** real authoritative producer; other
+services adopt the pattern when their canonical cross-domain event contracts
+arrive.
 
 ### M9.4 Work queue / durable workflow
 
@@ -744,7 +824,7 @@ any Spring context ships.
 |---|---|---|
 | Neutral contract pipeline | schema/IDL chosen; events + command/query contracts defined; codegen for TS (+ Java/Kotlin stubs) | Node services consume generated types in shadow; parity contract test green |
 | Enriched `EventEnvelope` | `correlation_id` / `causation_id` / `aggregate_version` / trace context added compatibly; tolerant readers everywhere | every current producer emits the enriched envelope; every consumer tolerates old + new |
-| Outbox relay + backbone | relay deployable per Node outbox-bearing DB; backbone (product open) running; a first no-op / logging consumer | `domain_outbox` rows are published and marked; relay lag observable; at-least-once verified with a duplicate-delivery test |
+| Outbox relay + backbone | a **real transactional outbox → relay → backbone pipeline from an authoritative logical DB**, relay in that DB's runtime; backbone (product open, local Postgres valid for `DEV_READY`) running; a first logging / smoke consumer. **First implementation = the Progress service DB around `study.session.completed`** (§M9.3); reusable per-logical-DB pattern established. | a real `progress-api` study-session write emits a same-transaction outbox event that is **published then marked**; relay lag observable; at-least-once verified with a duplicate-delivery test; no fabricated lineage/history; pruning separated from delivery |
 | Work queue capability | durable queue (product open) with leases + retries + DLQ | a canary background job runs through it idempotently; poison isolation verified |
 | Durable-workflow capability | coordinator + state store (or engine — product open) | a canary multi-step workflow survives a forced restart |
 | Workload identity Stage 1 | per-service credentials replace the single universal `x-service-auth` secret | no single secret grants access to all services; boundary test enforces |
@@ -2241,9 +2321,14 @@ Each wave is a set of implementable slices. For any slice, an implementing agent
 2. Enrich the `EventEnvelope` (`correlation_id`, `causation_id`,
    `aggregate_version`, W3C trace context) compatibly + tolerant readers — the
    foundation for every later shadow.
-3. Build the outbox relay for the Core `domain_outbox` + a logging consumer +
-   the relay-lag signal — turns the existing outbox schema into an actual event
-   pipeline.
+3. Build the **first real M9.3 pipeline on the Progress logical DB** around
+   `study.session.completed` — a Progress-owned transactional outbox (same
+   local tx as the `study_sessions` write) + a Node relay owned by that DB +
+   a backbone-neutral transport + a zero-cost local persistent backbone + a
+   Wave-1 logging/smoke consumer + the relay-lag signal. This is the first live
+   proof of the reusable per-logical-DB outbox/relay pattern (§M9.3). *(The
+   Core `domain_outbox` is producerless after `0051` and is not the source; it
+   is retired under M27.)*
 
 ---
 
