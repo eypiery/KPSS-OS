@@ -65,6 +65,21 @@ function javaBoxed(ft, ir) {
   return { long: "Long", double: "Double", boolean: "Boolean" }[t] ?? t;
 }
 
+/**
+ * Generic rule: a numeric / boolean scalar that is OPTIONAL or NULLABLE must use
+ * the boxed reference type so `ABSENT` (null) stays distinct from an explicit
+ * `0` / `false` (Codex/Gemini M1). Required + non-null may stay primitive.
+ * Applied by IR-driven field metadata — never by business field name.
+ */
+function javaFieldType(field, ir) {
+  const base = javaType(field.type, ir);
+  const boxable = base === "long" || base === "double" || base === "boolean";
+  if (boxable && (!field.required || field.nullable)) {
+    return { long: "Long", double: "Double", boolean: "Boolean" }[base];
+  }
+  return base;
+}
+
 function emitJavaFiles(ir, banner) {
   const files = new Map();
   const dir = `dev/kpssos/contracts/generated`;
@@ -130,11 +145,11 @@ function emitJavaFiles(ir, banner) {
       const lines = [...docLines(t.doc, "// "), `public final class ${t.name} {`];
       for (const f of t.fields) {
         lines.push(`    // ${marker(f)}${f.doc ? ` — ${String(f.doc).split("\n")[0]}` : ""}`);
-        lines.push(`    private ${javaType(f.type, ir)} ${f.name};`);
+        lines.push(`    private ${javaFieldType(f, ir)} ${f.name};`);
       }
       const accessors = [];
       for (const f of t.fields) {
-        const jt = javaType(f.type, ir);
+        const jt = javaFieldType(f, ir);
         const G = pascal(f.name);
         accessors.push(`    public ${jt} get${G}() {`, `        return ${f.name};`, "    }", "");
         accessors.push(`    public void set${G}(${jt} ${f.name}) {`, `        this.${f.name} = ${f.name};`, "    }", "");

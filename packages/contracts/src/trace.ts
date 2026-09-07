@@ -105,14 +105,19 @@ const TRACEPARENT_RE =
 const ALL_ZERO_RE = /^0+$/;
 
 /**
- * Parses a W3C `traceparent`. Returns null for anything malformed, the
- * "invalid" version `ff`, an all-zero trace-id / parent-id, or trailing data on
- * a version-`00` header (forbidden by the spec). Forward-compatible: a future
+ * Parses a W3C `traceparent` field VALUE. Returns null for anything malformed,
+ * the "invalid" version `ff`, an all-zero trace-id / parent-id, or trailing data
+ * on a version-`00` value (forbidden by the spec). Forward-compatible: a future
  * version may carry extra `-`-delimited fields.
+ *
+ * The W3C Trace Context spec defines field-value hex digits as lowercase
+ * (`HEXDIGLC`). This is a VALUE, not an HTTP header NAME — it is NOT
+ * lower-cased or trimmed here; an uppercase or padded value is invalid, and the
+ * canonical JSON Schema `W3CTraceparent` enforces exactly the same domain.
  */
 export function parseTraceparent(value: unknown): TraceParent | null {
   if (typeof value !== "string") return null;
-  const match = TRACEPARENT_RE.exec(value.trim().toLowerCase());
+  const match = TRACEPARENT_RE.exec(value);
   if (!match) return null;
 
   const [, version, traceId, parentId, flags, trailing] = match;

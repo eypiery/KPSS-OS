@@ -32,7 +32,7 @@ public final class EnrichedEventEnvelope {
     // required — Required for a new producer (§C9 aggregate_id).
     private String aggregateId;
     // optional — M9.2 — producer-assigned monotonic per-aggregate sequence for an ORDERED stream (§C9 aggregate_version, §C10 stream_sequence — the same signal). Present ONLY when the producer has authoritative sequence data for a genuinely ordered stream; ABSENT otherwise (no current KPSS-OS stream is authoritatively ordered). NEVER fabricated, NEVER derived from a global row id.
-    private long aggregateVersion;
+    private Long aggregateVersion;
     // optional — M9.2 — W3C Trace Context of the producing span (§C9 trace context / §O4 / §O9). The consumer starts a NEW trace linked to this span; business lineage travels via correlationId/causationId, not one giant trace.
     private String traceparent;
     // optional — M9.2 — opaque W3C `tracestate`, carried through UNCHANGED (§O4).
@@ -126,11 +126,11 @@ public final class EnrichedEventEnvelope {
         this.aggregateId = aggregateId;
     }
 
-    public long getAggregateVersion() {
+    public Long getAggregateVersion() {
         return aggregateVersion;
     }
 
-    public void setAggregateVersion(long aggregateVersion) {
+    public void setAggregateVersion(Long aggregateVersion) {
         this.aggregateVersion = aggregateVersion;
     }
 

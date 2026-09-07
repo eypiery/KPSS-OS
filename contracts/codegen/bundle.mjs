@@ -38,7 +38,15 @@ export const MODULE_ORDER = [
  * has no `Uuid` / `IsoDate` alias, so inlining keeps generated `eventId: string`
  * structurally identical to the legacy type. Enum / object defs are NEVER inlined.
  */
-const INLINE_DEFS = new Set(["Uuid", "IsoDateTime", "IsoDate", "ContractVersion", "LineageId", "W3CTraceparent"]);
+const INLINE_DEFS = new Set([
+  "Uuid",
+  "IsoDateTime",
+  "IsoDate",
+  "ContractVersion",
+  "LineageId",
+  "LegacyCompatibleCorrelationId",
+  "W3CTraceparent",
+]);
 
 /** Keywords that only annotate (never constrain) — safe to carry as `$ref` siblings. */
 const ANNOTATION_KEYS = new Set([

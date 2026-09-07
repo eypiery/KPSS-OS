@@ -119,13 +119,35 @@ producer-assigned signal, present **only** for a genuinely ordered stream, never
 fabricated), `traceparent`, `tracestate`. `EnrichedEventEnvelope` is the shape a
 **new** producer emits (lineage + aggregate identity always present).
 
+**Two intentionally-distinct correlation domains (rolling migration):**
+
+| Shape | `correlationId` domain | scalar |
+|---|---|---|
+| `EventEnvelope` (tolerant base) / `NormalizedEventEnvelope` | any non-empty (non-whitespace) string — exactly the pre-M9.2 `traceId` acceptance | `LegacyCompatibleCorrelationId` |
+| `EnrichedEventEnvelope` (new producer) | strict bounded `LineageId` — `^[A-Za-z0-9_-]{1,64}$` (§O10) | `LineageId` |
+
+This is why `upgradeLegacyEventEnvelope` can copy a historical `traceId` such as
+`"legacy:trace:123"` **verbatim** into `correlationId` and the result still
+validates, while a new producer's `correlationId` is held to the strict domain.
+
 - Legacy-upgrade rule (`packages/contracts/src/events.ts` `upgradeLegacyEventEnvelope`):
-  `correlationId = correlationId ?? traceId`; `causationId = causationId ?? null`;
-  aggregate / sequence / trace context are **never** invented for a legacy event.
-- `createEventEnvelope` applies the same rule at construction and maps a resolved
-  BFF `RequestLineage` (`src/lib/observability/request-lineage.ts`).
-- `validateEventEnvelope` is the tolerant reader (legacy + enriched);
-  `isEnrichedEventEnvelope` is the strict check.
+  `correlationId = correlationId ?? traceId` **character-for-character** (never
+  sanitized / truncated / hashed / normalized); `causationId = causationId ?? null`;
+  aggregate / sequence / trace context are **never** invented. Output is
+  re-validated against the tolerant contract.
+- **`createEnrichedEventEnvelope`** — the STRICT new-producer factory:
+  `aggregateType` + `aggregateId` are mandatory parameters, `correlationId` must
+  resolve to a strict `LineageId` (no `traceId` fallback), `causationId` must be
+  an explicit valid `LineageId` or `null` and never `== eventId` / `== correlationId`,
+  `traceparent` / `aggregateVersion` are validated. Throws otherwise.
+- `createEventEnvelope` is the TOLERANT / compatibility / test factory only —
+  **not** strict new-producer enforcement.
+- `EventPublisher.publish` / `publishBatch` accept **only** `EnrichedEventEnvelope`
+  (compile-time). Consumer readers stay tolerant.
+- W3C `traceparent`: `trace.ts` `parseTraceparent` and the `W3CTraceparent` JSON
+  Schema enforce the **same** domain (parity-tested): lowercase hex only (not
+  lower-cased into validity), no `ff` version, no all-zero trace-id / parent-id,
+  no trailing fields on version `00`, trailing fields allowed on future versions.
 - **Not** in M9.2: any event transport, the outbox relay (M9.3), a broker
   client, a consumer worker, or a `domain_outbox` schema change.
 

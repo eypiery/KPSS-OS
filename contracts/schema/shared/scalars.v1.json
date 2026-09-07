@@ -36,13 +36,20 @@
       "minLength": 1,
       "maxLength": 64,
       "pattern": "^[A-Za-z0-9_-]+$",
-      "description": "A safe, bounded lineage token (1-64 chars of [A-Za-z0-9_-]); also accepts a UUID. Used for correlation_id / causation_id (PLATFORM_ARCHITECTURE §O10)."
+      "description": "STRICT safe bounded lineage token (1-64 chars of [A-Za-z0-9_-]); also accepts a UUID. The domain a NEW producer must use for correlation_id / causation_id (PLATFORM_ARCHITECTURE §O10)."
+    },
+    "LegacyCompatibleCorrelationId": {
+      "title": "LegacyCompatibleCorrelationId",
+      "type": "string",
+      "minLength": 1,
+      "pattern": "\\S",
+      "description": "TOLERANT correlation-id domain for the M9.2 rolling-migration window: exactly the pre-M9.2 `traceId` acceptance (any string with at least one non-whitespace character — matches trace.ts `nonEmptyString`). The legacy-upgrade rule copies a historical `traceId` here VERBATIM — internal punctuation such as ':' '.' '/' or spaces is preserved, never sanitized. A NEW producer's correlationId is further constrained to LineageId by EnrichedEventEnvelope."
     },
     "W3CTraceparent": {
       "title": "W3CTraceparent",
       "type": "string",
-      "pattern": "^[0-9a-f]{2}-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}(-.*)?$",
-      "description": "W3C Trace Context `traceparent` header value (version-traceid-parentid-flags). Full semantic validation (non-zero ids, not version ff) is the tolerant reader's job."
+      "pattern": "^(?:00-(?!0{32}-)[0-9a-f]{32}-(?!0{16}-)[0-9a-f]{16}-[0-9a-f]{2}|(?!ff-)(?!00-)[0-9a-f]{2}-(?!0{32}-)[0-9a-f]{32}-(?!0{16}-)[0-9a-f]{16}-[0-9a-f]{2}(?:-.*)?)$",
+      "description": "W3C Trace Context `traceparent` field VALUE. Lowercase hex only (HEXDIGLC); version `ff` invalid; all-zero trace-id / parent-id invalid; version `00` carries no trailing fields; a future version may carry trailing `-`-delimited fields. Same accept/reject domain as trace.ts `parseTraceparent` (parity-tested)."
     }
   }
 }

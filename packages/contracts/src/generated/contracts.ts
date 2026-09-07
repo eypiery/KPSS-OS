@@ -108,7 +108,7 @@ export interface EventEnvelope {
    */
   payload: unknown;
   /**
-   * M9.2 — the root logical operation this event belongs to (§C9 correlation_id / §O10). Minted at the root, propagated UNCHANGED. For an un-upgraded legacy event this is absent; the legacy-upgrade rule fills it from traceId.
+   * M9.2 — the root logical operation this event belongs to (§C9 correlation_id / §O10). Minted at the root, propagated UNCHANGED. TOLERANT domain: for an un-upgraded legacy event this is absent, and the legacy-upgrade rule copies `traceId` here VERBATIM (any non-empty string). A NEW producer emits a strict LineageId — see EnrichedEventEnvelope.
    */
   correlationId?: string;
   /**

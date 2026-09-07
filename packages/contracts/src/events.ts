@@ -141,9 +141,16 @@ export const EVENT_TYPES = {
 
 export type EventType = (typeof EVENT_TYPES)[keyof typeof EVENT_TYPES] | string;
 
+/**
+ * Producer-facing publishing contract. A NEW producer MUST hand a fully
+ * {@link EnrichedEventEnvelope} — the type makes it impossible to publish a
+ * legacy / tolerant envelope by accident. (Consumer-side readers stay tolerant;
+ * producer and consumer intentionally have different rolling-migration rules.)
+ * There is no runtime implementation yet — the relay is M9.3.
+ */
 export interface EventPublisher {
-  publish<T>(event: EventEnvelope<T>): Promise<void>;
-  publishBatch<T>(events: EventEnvelope<T>[]): Promise<void>;
+  publish<T>(event: EnrichedEventEnvelope<T>): Promise<void>;
+  publishBatch<T>(events: EnrichedEventEnvelope<T>[]): Promise<void>;
 }
 
 const SEMVER_RE = /^\d+\.\d+\.\d+$/;
@@ -176,8 +183,12 @@ export function validateEventEnvelope<T = unknown>(event: unknown): event is Eve
   if (e.payload === undefined) return false;
 
   // M9.2 additive fields — validate only when present (tolerant reader).
+  // `correlationId` uses the LEGACY-COMPATIBLE domain here (any non-empty string):
+  // the legacy-upgrade rule copies a historical `traceId` verbatim, and a
+  // historical `traceId` was only ever `nonEmptyString`. The STRICT LineageId
+  // domain is enforced by `isEnrichedEventEnvelope` / the enriched factory.
   if ("correlationId" in e && e.correlationId !== undefined) {
-    if (!isValidCorrelationId(e.correlationId)) return false;
+    if (!nonEmptyString(e.correlationId)) return false;
   }
   if ("causationId" in e && e.causationId !== undefined) {
     if (e.causationId !== null && !isValidCausationId(e.causationId)) return false;
@@ -201,20 +212,26 @@ export function validateEventEnvelope<T = unknown>(event: unknown): event is Eve
 }
 
 /**
- * Strict check that an envelope is the M9.2 enriched shape a NEW producer emits:
- * `correlationId` present, `causationId` present (string or null),
- * `aggregateType` + `aggregateId` present. Also runs the tolerant validation.
+ * STRICT check that an envelope is the M9.2 enriched shape a NEW producer emits:
+ *   - `correlationId` present and a strict {@link isValidCorrelationId} LineageId
+ *     (§O10) — NOT merely non-empty;
+ *   - `causationId` present, `null` or a strict LineageId;
+ *   - `aggregateType` + `aggregateId` present and non-empty;
+ *   - `causationId` never equals `eventId` or `correlationId` (§O10).
+ * Also runs the tolerant validation.
  */
 export function isEnrichedEventEnvelope<T = unknown>(event: unknown): event is EnrichedEventEnvelope<T> {
   if (!validateEventEnvelope<T>(event)) return false;
   const e = event as unknown as Record<string, unknown>;
-  if (!nonEmptyString(e.correlationId)) return false;
+  if (!isValidCorrelationId(e.correlationId)) return false; // STRICT LineageId
   if (!("causationId" in e)) return false;
   if (e.causationId !== null && !isValidCausationId(e.causationId)) return false;
   if (!nonEmptyString(e.aggregateType)) return false;
   if (!nonEmptyString(e.aggregateId)) return false;
-  // a causal parent that equals this event is never legitimate (§O10).
-  if (nonEmptyString(e.causationId) && e.causationId === e.eventId) return false;
+  if (nonEmptyString(e.causationId)) {
+    if (e.causationId === e.eventId) return false; // a self-caused event is never legitimate (§O10)
+    if (e.causationId === e.correlationId) return false; // correlation != causation (§O10)
+  }
   return true;
 }
 
@@ -232,11 +249,15 @@ export interface EventEnvelopeLineage {
 }
 
 /**
- * Factory for a valid EventEnvelope. Applies the M9.2 legacy-upgrade rule at
- * construction time: an unspecified `correlationId` is taken from the resolved
- * lineage or from `traceId`; an unspecified `causationId` is `null`. Aggregate
- * identity / sequence / trace context are set ONLY when the caller supplies
- * them — never fabricated.
+ * Factory for a valid TOLERANT {@link EventEnvelope} — for the compatibility
+ * window and tests. It applies the M9.2 legacy-upgrade rule (unspecified
+ * `correlationId` <- resolved lineage <- `traceId`; unspecified `causationId` <-
+ * `null`) so its output may be a legacy-compatible-but-not-strict-enriched
+ * envelope. Aggregate identity / sequence / trace context are set ONLY when the
+ * caller supplies them — never fabricated.
+ *
+ * **A NEW producer MUST use {@link createEnrichedEventEnvelope} instead** — this
+ * factory is not strict-producer enforcement.
  */
 export function createEventEnvelope<T>(params: {
   eventId: string;
@@ -290,16 +311,95 @@ export function createEventEnvelope<T>(params: {
 }
 
 /**
+ * STRICT factory for the M9.2 canonical shape a NEW producer emits
+ * ({@link EnrichedEventEnvelope}). `aggregateType` + `aggregateId` are mandatory
+ * parameters; `correlationId` must resolve (from `correlationId` or
+ * `lineage.correlationId` — there is NO `traceId` fallback here) to a strict
+ * {@link isValidCorrelationId} LineageId; `causationId` must be an explicit valid
+ * LineageId or `null`. Throws — never fabricates aggregate identity, never mints
+ * lineage, never emits an invalid `traceparent` / `aggregateVersion`. The result
+ * is asserted with {@link isEnrichedEventEnvelope} before return.
+ */
+export function createEnrichedEventEnvelope<T>(params: {
+  eventId: string;
+  type: EventType;
+  version?: string;
+  occurredAt?: string;
+  traceId: string;
+  producer: string;
+  payload: T;
+  aggregateType: string;
+  aggregateId: string;
+  correlationId?: string;
+  causationId?: string | null;
+  aggregateVersion?: number;
+  traceparent?: string;
+  tracestate?: string;
+  lineage?: EventEnvelopeLineage;
+}): EnrichedEventEnvelope<T> {
+  const { lineage } = params;
+  const correlationId = params.correlationId ?? lineage?.correlationId;
+  if (correlationId === undefined || !isValidCorrelationId(correlationId)) {
+    throw new Error(`createEnrichedEventEnvelope: correlationId must be a strict LineageId for "${params.type}"`);
+  }
+  const causationId =
+    params.causationId !== undefined ? params.causationId : (lineage?.causationId ?? null);
+  if (causationId !== null && !isValidCausationId(causationId)) {
+    throw new Error(`createEnrichedEventEnvelope: causationId must be a strict LineageId or null for "${params.type}"`);
+  }
+  if (!nonEmptyString(params.aggregateType)) throw new Error("createEnrichedEventEnvelope: aggregateType is required");
+  if (!nonEmptyString(params.aggregateId)) throw new Error("createEnrichedEventEnvelope: aggregateId is required");
+  if (params.aggregateVersion !== undefined && !nonNegativeInteger(params.aggregateVersion)) {
+    throw new Error("createEnrichedEventEnvelope: aggregateVersion must be a non-negative integer");
+  }
+  const traceparent = params.traceparent ?? lineage?.traceparent;
+  if (traceparent !== undefined && !isValidTraceparent(traceparent)) {
+    throw new Error("createEnrichedEventEnvelope: traceparent is not a valid W3C value");
+  }
+
+  const env: EventEnvelope<T> = {
+    eventId: params.eventId,
+    type: params.type,
+    version: params.version ?? "1.0.0",
+    occurredAt: params.occurredAt ?? new Date().toISOString(),
+    traceId: params.traceId,
+    producer: params.producer,
+    payload: params.payload,
+    correlationId,
+    causationId,
+    aggregateType: params.aggregateType,
+    aggregateId: params.aggregateId,
+  };
+  if (params.aggregateVersion !== undefined) env.aggregateVersion = params.aggregateVersion;
+  if (traceparent !== undefined) env.traceparent = traceparent;
+  const tracestate = params.tracestate ?? lineage?.tracestate ?? undefined;
+  if (tracestate !== undefined && tracestate !== null) env.tracestate = tracestate;
+
+  if (!isEnrichedEventEnvelope<T>(env)) {
+    throw new Error(`createEnrichedEventEnvelope produced a non-enriched envelope for "${params.type}"`);
+  }
+  return env;
+}
+
+/**
  * M9.2 legacy-upgrade adapter. Brings a legacy / partially-enriched envelope
  * forward into the {@link NormalizedEventEnvelope} consumption shape:
  *
- *   - `correlationId` = existing `correlationId` ?? `traceId`
+ *   - `correlationId` = existing `correlationId` ?? `traceId` — copied
+ *     CHARACTER-FOR-CHARACTER (a historical `traceId` such as
+ *     `"legacy:trace:123"` or `"trace value"` is preserved exactly, never
+ *     sanitized / truncated / hashed / normalized).
  *   - `causationId`   = existing `causationId` ?? `null`
  *   - every other field is passed through UNCHANGED; missing aggregate /
  *     sequence / trace context is left absent (NEVER fabricated).
  *
+ * The output is the TOLERANT {@link NormalizedEventEnvelope} — `correlationId`
+ * may be a legacy-compatible value (not necessarily a strict LineageId), which
+ * is why it is NOT an {@link EnrichedEventEnvelope}.
+ *
  * Pure + deterministic: does not mutate the input, mints no IDs, sets no
- * timestamps. Throws on an input that is not a valid EventEnvelope.
+ * timestamps. Throws on an input that is not a valid EventEnvelope, and asserts
+ * its own tolerant-valid output.
  */
 export function upgradeLegacyEventEnvelope<T = unknown>(input: EventEnvelope<T>): NormalizedEventEnvelope<T> {
   if (!validateEventEnvelope<T>(input)) {
@@ -325,5 +425,9 @@ export function upgradeLegacyEventEnvelope<T = unknown>(input: EventEnvelope<T>)
   if (input.aggregateVersion !== undefined) out.aggregateVersion = input.aggregateVersion;
   if (input.traceparent !== undefined) out.traceparent = input.traceparent;
   if (input.tracestate !== undefined) out.tracestate = input.tracestate;
+
+  if (!validateEventEnvelope<T>(out)) {
+    throw new Error("upgradeLegacyEventEnvelope: normalized output failed tolerant validation");
+  }
   return out;
 }

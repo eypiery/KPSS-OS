@@ -61,16 +61,26 @@ export type _EnrichedEventEnvelope = Expect<
   Equal<LegacyEnrichedEventEnvelope<unknown>, neutral.EnrichedEventEnvelope>
 >;
 
-// The Node-only consumption shape (correlation guaranteed, causation explicit)
-// is a bounded compatibility view — it has no neutral counterpart by design
-// (the relay/M9.3 owns aggregate identity for a real published event). It must
-// remain a strict subtype of the tolerant envelope.
+// Three intentionally-DISTINCT shapes during the rolling migration:
+//   EventEnvelope      — tolerant base (rolling deploy); every M9.2 field optional.
+//   NormalizedEventEnvelope — consumer view after the legacy adapter:
+//     correlationId GUARANTEED (may be a legacy-compatible value, NOT necessarily
+//     a strict LineageId), causationId GUARANTEED (nullable). No neutral
+//     counterpart by design — a real published event's aggregate identity is
+//     owned by the relay (M9.3).
+//   EnrichedEventEnvelope — STRICT new-producer shape: strict correlationId,
+//     aggregateType + aggregateId required.
 export type _NormalizedIsEnvelope = Expect<
   Assignable<LegacyNormalizedEventEnvelope<unknown>, neutral.EventEnvelope>
 >;
-export type _EnrichedIsEnvelope = Expect<
+// Enriched IS-A Normalized (it has everything Normalized guarantees, plus more)…
+export type _EnrichedIsNormalized = Expect<
   Assignable<LegacyEnrichedEventEnvelope<unknown>, LegacyNormalizedEventEnvelope<unknown>>
 >;
+// …but Normalized is NOT an Enriched — it lacks the required aggregate identity.
+// prettier-ignore
+// @ts-expect-error — Normalized has no required aggregateType/aggregateId
+export type _NormalizedIsNotEnriched = Expect<Assignable<LegacyNormalizedEventEnvelope<unknown>, LegacyEnrichedEventEnvelope<unknown>>>;
 
 // No hand-written `StudySessionCompletedEvent` exists — assert the generated one
 // really is an EventEnvelope carrying the bounded payload, and that the

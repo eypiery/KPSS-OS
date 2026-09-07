@@ -23,7 +23,7 @@ public final class StudySessionCompletedEvent {
     private String producer;
     // required
     private StudySessionCompletedPayload payload;
-    // optional — M9.2 — the root logical operation this event belongs to (§C9 correlation_id / §O10). Minted at the root, propagated UNCHANGED. For an un-upgraded legacy event this is absent; the legacy-upgrade rule fills it from traceId.
+    // optional — M9.2 — the root logical operation this event belongs to (§C9 correlation_id / §O10). Minted at the root, propagated UNCHANGED. TOLERANT domain: for an un-upgraded legacy event this is absent, and the legacy-upgrade rule copies `traceId` here VERBATIM (any non-empty string). A NEW producer emits a strict LineageId — see EnrichedEventEnvelope.
     private String correlationId;
     // optional, nullable — M9.2 — the immediate causal parent (§C9 causation_id / §O10): the command/event/job id that directly caused this event. `null` at a genuine root or for an un-upgraded legacy event. NEVER equal to this event's own eventId; NEVER equal to correlationId.
     private String causationId;
@@ -32,7 +32,7 @@ public final class StudySessionCompletedEvent {
     // optional — M9.2 — the specific aggregate instance (§C9 aggregate_id), promoted from domain_outbox.aggregate_id. The ordering / partition key for an ordered stream (§C10). Plain identifier only.
     private String aggregateId;
     // optional — M9.2 — producer-assigned monotonic per-aggregate sequence for an ORDERED stream (§C9 aggregate_version, §C10 stream_sequence — the same signal). Present ONLY when the producer has authoritative sequence data for a genuinely ordered stream; ABSENT otherwise (no current KPSS-OS stream is authoritatively ordered). NEVER fabricated, NEVER derived from a global row id.
-    private long aggregateVersion;
+    private Long aggregateVersion;
     // optional — M9.2 — W3C Trace Context of the producing span (§C9 trace context / §O4 / §O9). The consumer starts a NEW trace linked to this span; business lineage travels via correlationId/causationId, not one giant trace.
     private String traceparent;
     // optional — M9.2 — opaque W3C `tracestate`, carried through UNCHANGED (§O4).
@@ -126,11 +126,11 @@ public final class StudySessionCompletedEvent {
         this.aggregateId = aggregateId;
     }
 
-    public long getAggregateVersion() {
+    public Long getAggregateVersion() {
         return aggregateVersion;
     }
 
-    public void setAggregateVersion(long aggregateVersion) {
+    public void setAggregateVersion(Long aggregateVersion) {
         this.aggregateVersion = aggregateVersion;
     }
 
