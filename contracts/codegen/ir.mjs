@@ -137,6 +137,7 @@ const REF_KIND_BASE = {
   "enum-string": "string",
   "enum-integer": "integer",
   const: "string",
+  object: "object",
 };
 
 /**
@@ -154,6 +155,32 @@ const REF_ANNOTATION_SIBLINGS = new Set([
   "readOnly",
   "writeOnly",
 ]);
+
+/**
+ * Prove that a schema is object-shaped using only the small subset the neutral
+ * IR can merge. Bare `allOf` is never object evidence by itself: every branch
+ * must resolve locally to an explicit object, and ambiguous/cyclic refs fail
+ * closed.
+ */
+function isDemonstrablyObjectSchema(schema, defs, seen = new Set()) {
+  if (!schema || typeof schema !== "object" || Array.isArray(schema)) return false;
+
+  const bt = baseType(schema.type);
+  if (bt !== undefined) return bt === "object";
+
+  if (schema.$ref !== undefined) {
+    if (typeof schema.$ref !== "string") return false;
+    if (Object.keys(schema).some((key) => !REF_ANNOTATION_SIBLINGS.has(key))) return false;
+    const match = schema.$ref.match(/^#\/\$defs\/([A-Za-z][A-Za-z0-9]*)$/);
+    if (!match || seen.has(match[1]) || !defs[match[1]]) return false;
+    return isDemonstrablyObjectSchema(defs[match[1]], defs, new Set([...seen, match[1]]));
+  }
+
+  if (!Array.isArray(schema.allOf) || schema.allOf.length === 0) return false;
+  const allowedKeys = new Set([...REF_ANNOTATION_SIBLINGS, "allOf"]);
+  if (Object.keys(schema).some((key) => !allowedKeys.has(key))) return false;
+  return schema.allOf.every((branch) => isDemonstrablyObjectSchema(branch, defs, new Set(seen)));
+}
 
 /**
  * The ONLY constraining `$ref` sibling this IR models under Draft 2020-12
@@ -269,9 +296,15 @@ export function buildIR(bundled) {
     if (s.enum && bt === "string") kind = "enum-string";
     else if (s.enum && bt === "integer") kind = "enum-integer";
     else if (s.const !== undefined) kind = "const";
-    // An object is `type: "object"` OR a bare `allOf` with no primitive `type`.
-    // A primitive alias that merely *also* has `allOf` must NOT land here.
-    else if (bt === "object" || (s.allOf && bt === undefined)) kind = "object";
+    else if (bt === "object") kind = "object";
+    else if (s.allOf && bt === undefined) {
+      if (!isDemonstrablyObjectSchema(s, defs, new Set([name]))) {
+        throw new Error(
+          `IR: cannot prove bare allOf $defs/${name} is object-shaped — primitive, ambiguous, cyclic, or unresolved composition; fail closed`,
+        );
+      }
+      kind = "object";
+    }
     else if (!s.enum && bt === "string") kind = "scalar-string";
     else if (!s.enum && bt === "integer") kind = "scalar-integer";
     else if (!s.enum && bt === "number") kind = "scalar-number";

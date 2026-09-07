@@ -840,3 +840,237 @@ describe("M4 — non-regression: business output, legacy correlation domain, str
     expect(isEnrichedEventEnvelope(env)).toBe(true);
   });
 });
+
+// ===========================================================================
+// FOURTH REMEDIATION: prove bare-allOf object shape + object-ref type parity
+// ===========================================================================
+
+describe("OBJECT-SHAPE: bare allOf and object-ref type composition fail closed", () => {
+  const compileFixture = (
+    defs: Record<string, unknown>,
+    property: Record<string, unknown> = { $ref: "#/$defs/Target" },
+  ) => {
+    const validator = new Ajv2020({ strict: false });
+    addFormats(validator);
+    return validator.compile({
+      $schema: "https://json-schema.org/draft/2020-12/schema",
+      type: "object",
+      properties: { f: property },
+      required: ["f"],
+      $defs: defs,
+    });
+  };
+
+  const bareAllOfError = /cannot prove.*allOf.*object-shaped|unsupported.*bare allOf.*fail closed/i;
+
+  it("Ajv proves direct bare primitive allOf semantics; buildIR rejects primitive shapes", () => {
+    const attacks: Array<{ target: Record<string, unknown>; valid: unknown; invalid: unknown[] }> = [
+      { target: { allOf: [{ type: "integer" }, { minimum: 0 }] }, valid: 1, invalid: [-1, "x"] },
+      { target: { allOf: [{ type: "string" }] }, valid: "x", invalid: [1, false] },
+      { target: { allOf: [{ type: "boolean" }] }, valid: true, invalid: [0, "true"] },
+    ];
+
+    for (const attack of attacks) {
+      const validate = compileFixture({ Target: attack.target });
+      expect(validate({ f: attack.valid }), JSON.stringify(attack.target)).toBe(true);
+      for (const value of attack.invalid) {
+        expect(validate({ f: value }), JSON.stringify(value)).toBe(false);
+      }
+      expect(() =>
+        ir(
+          { Target: { title: "Target", ...attack.target } },
+          { f: { $ref: "#/$defs/Target" } },
+          ["f"],
+        ),
+      ).toThrow(bareAllOfError);
+    }
+  });
+
+  it("Ajv proves a bare allOf ref to an integer is primitive; buildIR rejects it", () => {
+    const defs = {
+      IntBase: { type: "integer" },
+      Target: { allOf: [{ $ref: "#/$defs/IntBase" }] },
+    };
+    const validate = compileFixture(defs);
+    expect(validate({ f: 1 })).toBe(true);
+    expect(validate({ f: "x" })).toBe(false);
+    expect(() =>
+      ir(
+        {
+          IntBase: { title: "IntBase", type: "integer" },
+          Target: { title: "Target", allOf: [{ $ref: "#/$defs/IntBase" }] },
+        },
+        { f: { $ref: "#/$defs/Target" } },
+        ["f"],
+      ),
+    ).toThrow(bareAllOfError);
+  });
+
+  it("standalone and ambiguous bare allOf definitions fail during Pass 1", () => {
+    const unsupported = [
+      { allOf: [{ type: "integer" }] },
+      { allOf: [{ minimum: 0 }] },
+      { allOf: [{}] },
+    ];
+
+    for (const target of unsupported) {
+      const validate = compileFixture({ Target: target });
+      expect(typeof validate({ f: 1 })).toBe("boolean");
+      expect(() =>
+        buildIR({
+          $schema: "x",
+          $id: "x",
+          title: "T",
+          type: "object",
+          properties: {},
+          required: [],
+          $defs: { Lonely: { title: "Lonely", ...target } },
+        }),
+      ).toThrow(bareAllOfError);
+    }
+
+    expect(() =>
+      ir(
+        { Target: { title: "Target", allOf: [{ $ref: "#/$defs/Missing" }] } },
+        { f: { $ref: "#/$defs/Target" } },
+        ["f"],
+      ),
+    ).toThrow(bareAllOfError);
+
+    expect(() =>
+      buildIR({
+        $schema: "x",
+        $id: "x",
+        title: "T",
+        type: "object",
+        properties: {},
+        required: [],
+        $defs: {
+          A: { title: "A", allOf: [{ $ref: "#/$defs/B" }] },
+          B: { title: "B", allOf: [{ $ref: "#/$defs/A" }] },
+        },
+      }),
+    ).toThrow(bareAllOfError);
+  });
+
+  it("Ajv proves object-ref plus primitive sibling types are unsatisfiable; buildIR rejects them", () => {
+    const target = {
+      type: "object",
+      properties: { a: { type: "string" } },
+      required: ["a"],
+    };
+
+    for (const siblingType of ["string", "integer", "null"] as const) {
+      const property = { $ref: "#/$defs/Target", type: siblingType };
+      const validate = compileFixture({ Target: target }, property);
+      expect(validate({ f: { a: "x" } }), siblingType).toBe(false);
+      expect(validate({ f: "x" }), siblingType).toBe(false);
+      expect(validate({ f: null }), siblingType).toBe(false);
+      expect(() =>
+        ir(
+          { Target: { title: "Target", ...target } },
+          { f: property },
+          ["f"],
+        ),
+      ).toThrow(/ref sibling type.*disagrees with referenced object.*fail closed/i);
+    }
+  });
+
+  it("object-ref plus object type remains supported and object|null cannot widen nullability", () => {
+    const target = {
+      type: "object",
+      properties: { a: { type: "string" } },
+      required: ["a"],
+    };
+
+    for (const siblingType of ["object", ["object", "null"]] as const) {
+      const property = { $ref: "#/$defs/Target", type: siblingType };
+      const validate = compileFixture({ Target: target }, property);
+      expect(validate({ f: { a: "x" } })).toBe(true);
+      expect(validate({ f: null })).toBe(false);
+      const built = ir(
+        { Target: { title: "Target", ...target } },
+        { f: property },
+        ["f"],
+      );
+      expect(sampleFields(built).f).toMatchObject({
+        type: { ref: "Target" },
+        required: true,
+        nullable: false,
+      });
+    }
+  });
+
+  it("typed and demonstrably object-shaped bare allOf continue to merge fields", () => {
+    const base = {
+      title: "BaseObject",
+      type: "object",
+      properties: { a: { type: "string" } },
+      required: ["a"],
+    };
+    const branch = {
+      type: "object",
+      properties: { b: { type: "integer" } },
+      required: ["b"],
+    };
+
+    for (const target of [
+      { title: "Target", type: "object", allOf: [{ $ref: "#/$defs/BaseObject" }, branch] },
+      { title: "Target", allOf: [{ $ref: "#/$defs/BaseObject" }, branch] },
+    ]) {
+      const validate = compileFixture({ BaseObject: base, Target: target });
+      expect(validate({ f: { a: "x", b: 1 } })).toBe(true);
+      expect(validate({ f: { a: "x" } })).toBe(false);
+      const built = ir(
+        { BaseObject: base, Target: target },
+        { f: { $ref: "#/$defs/Target" } },
+        ["f"],
+      );
+      const fields = (
+        built.types.find((type: { name: string }) => type.name === "Target") as {
+          fields: IrField[];
+        }
+      ).fields;
+      expect(fields.map((field) => field.name)).toEqual(["a", "b"]);
+      expect(fields.every((field) => field.required)).toBe(true);
+    }
+  });
+
+  it("standalone target const and true/false nullable integer enums retain Ajv/IR parity", () => {
+    const constValidate = compileFixture({
+      Target: { type: "string", const: "fixed" },
+    });
+    expect(constValidate({ f: "fixed" })).toBe(true);
+    expect(constValidate({ f: "other" })).toBe(false);
+    expect(() =>
+      ir(
+        { Target: { title: "Target", type: "string", const: "fixed" } },
+        { f: { $ref: "#/$defs/Target" } },
+        ["f"],
+      ),
+    ).not.toThrow();
+
+    for (const [values, nullable] of [
+      [[0, 1], false],
+      [[0, 1, null], true],
+    ] as const) {
+      const validate = compileFixture({
+        Target: { type: ["integer", "null"], enum: values },
+      });
+      expect(validate({ f: 0 })).toBe(true);
+      expect(validate({ f: null })).toBe(nullable);
+      const built = ir(
+        {
+          Target: {
+            title: "Target",
+            type: ["integer", "null"],
+            enum: [...values],
+          },
+        },
+        { f: { $ref: "#/$defs/Target" } },
+        ["f"],
+      );
+      expect(sampleFields(built).f.nullable).toBe(nullable);
+    }
+  });
+});
