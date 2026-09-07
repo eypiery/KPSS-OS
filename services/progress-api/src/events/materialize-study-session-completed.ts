@@ -53,25 +53,27 @@ export interface StudySessionCompletedFacts {
  * event cannot be made strictly valid — the caller's transaction then rolls
  * back and the `study_sessions` row is never committed.
  *
- * Lineage rules (§M9.3 Phase 6/7):
- *  - `correlationId` is the root established at ingress; when the mutation has
- *    no ambient request context (a direct system / test create) the creation is
- *    its OWN root and `correlationId` is the study-session id — a real stable
- *    identifier, never a minted random token.
- *  - `causationId` is whatever ingress computed (`null` for a direct user
- *    create); an HTTP request id is never treated as a causal event.
+ * Lineage rules (§M9.3, audit gap R3):
+ *  - `correlationId` is the root operation identity — established at ingress for
+ *    an HTTP request (`ctx.lineage.correlationId`), or minted ONCE by
+ *    `createRootStudySessionEventContext()` for a genuine system / direct root.
+ *    It is NEVER the business aggregate id and NEVER inferred here.
+ *  - `causationId` is whatever the context carries (`null` for a genuine root);
+ *    an HTTP request id is never treated as a causal event.
  *  - the legacy `traceId` compatibility field mirrors `correlationId` — ONE
  *    root operation, not two independently minted identifiers.
  *  - trace context is preserved only when genuinely present; never fabricated.
+ *
+ * `context` is REQUIRED — the caller (or `PostgresProgressRepository`) always
+ * establishes a real root before persistence.
  */
 export function materializeStudySessionCompletedV2(
   facts: StudySessionCompletedFacts,
-  context?: StudySessionEventContext | null,
+  context: StudySessionEventContext,
 ): StudySessionCompletedV2Event {
-  const correlationId = context?.correlationId ?? facts.studySessionId;
-  const causationId = context?.causationId ?? null;
-  const traceparent = context?.traceparent ?? undefined;
-  const tracestate = context?.tracestate ?? undefined;
+  const { correlationId, causationId } = context;
+  const traceparent = context.traceparent ?? undefined;
+  const tracestate = context.tracestate ?? undefined;
 
   const payload: StudySessionCompletedV2Payload = {
     studySessionId: facts.studySessionId,

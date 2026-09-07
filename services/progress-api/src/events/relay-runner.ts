@@ -19,6 +19,11 @@ export interface RelayRunnerOptions {
   idleSleepMs?: number;
   /** Sleep after a drain that hit a failure or threw. Default 2000ms. */
   failureSleepMs?: number;
+  /**
+   * Bounded per-publish timeout in ms (worker safety, NOT a business threshold).
+   * Threaded into every publish; default 15000, clamped [1000, 120000].
+   */
+  publishTimeoutMs?: number;
   logger?: Pick<StructuredLogger, "info" | "warn" | "error">;
   /** Test hook — invoked once per completed drain. */
   onBatch?: (result: RelayDrainResult) => void;
@@ -59,12 +64,13 @@ export async function runRelayLoop(
   const batchSize = options.batchSize;
   const idleSleepMs = options.idleSleepMs ?? 1000;
   const failureSleepMs = options.failureSleepMs ?? 2000;
+  const publishTimeoutMs = options.publishTimeoutMs;
   const summary: RelayRunSummary = { batches: 0, published: 0, alreadyPresent: 0, failed: 0 };
 
   while (!signal.aborted) {
     let result: RelayDrainResult | null = null;
     try {
-      result = await relayDrainOnce(progressSql, backbone, { batchSize });
+      result = await relayDrainOnce(progressSql, backbone, { batchSize, signal, publishTimeoutMs });
     } catch (err) {
       logger?.error("relay_drain_error", err, { failureSleepMs });
       await abortableSleep(failureSleepMs, signal);
@@ -76,6 +82,10 @@ export async function runRelayLoop(
     summary.alreadyPresent += result.alreadyPresent;
     summary.failed += result.failed;
     onBatch?.(result);
+
+    if (result.aborted || signal.aborted) {
+      break; // worker shutdown — stop promptly (rows already marked stay committed)
+    }
 
     if (result.failed > 0) {
       logger?.warn("relay_batch_partial_failure", {

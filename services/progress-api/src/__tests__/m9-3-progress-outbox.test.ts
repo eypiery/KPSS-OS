@@ -10,6 +10,7 @@
  */
 
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import postgres from "postgres";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import {
@@ -21,7 +22,12 @@ import { createTestEventBackbone, type TestBackboneInstance } from "./test-backb
 import { createPostgresProgressRepositories } from "../adapters/postgres-progress-repository.js";
 import type { ProgressRepositories } from "../domain/types.js";
 import { PostgresEventBackbone } from "../events/postgres-event-backbone.js";
-import type { EventBackbone, PublishResult } from "../events/event-backbone.js";
+import {
+  PublishAbortedError,
+  type EventBackbone,
+  type EventBackbonePublishOptions,
+  type PublishResult,
+} from "../events/event-backbone.js";
 import { relayDrainOnce } from "../events/outbox-relay.js";
 import {
   claimOutboxBatch,
@@ -31,9 +37,11 @@ import {
 } from "../events/progress-outbox-store.js";
 import { LoggingSmokeConsumer, runConsumerLoop } from "../events/logging-consumer.js";
 import { materializeStudySessionCompletedV2 } from "../events/materialize-study-session-completed.js";
+import { createRootStudySessionEventContext } from "../events/event-write-context.js";
 import { sanitizeOutboxError } from "../events/sanitize-error.js";
-import { resolveRelayConfig } from "../events/relay-config.js";
+import { resolveRelayConfig, resolveBackboneUrl } from "../events/relay-config.js";
 import { runRelayLoop } from "../events/relay-runner.js";
+import { checkProgressSourceRow } from "../events/progress-source-contract.js";
 
 const SUBJECT = "matematik";
 const TOPIC = "temel-kavramlar";
@@ -55,14 +63,28 @@ class ProgrammableBackbone implements EventBackbone {
   failNext = 0;
   published: EnrichedEventEnvelope<unknown>[] = [];
   constructor(private readonly inner: EventBackbone) {}
-  async publish(event: EnrichedEventEnvelope<unknown>): Promise<PublishResult> {
+  async publish(event: EnrichedEventEnvelope<unknown>, options?: EventBackbonePublishOptions): Promise<PublishResult> {
     if (this.failNext > 0) {
       this.failNext -= 1;
       throw new Error("simulated backbone publish failure at postgresql://user:secret@host/db bearer abc.def.ghi");
     }
-    const r = await this.inner.publish(event);
+    const r = await this.inner.publish(event, options);
     this.published.push(event);
     return r;
+  }
+}
+
+/** A backbone that never resolves — it only settles when `options.signal` aborts. */
+class HangingBackbone implements EventBackbone {
+  started = 0;
+  publish(_event: EnrichedEventEnvelope<unknown>, options?: EventBackbonePublishOptions): Promise<PublishResult> {
+    this.started += 1;
+    return new Promise((_resolve, reject) => {
+      const s = options?.signal;
+      const bail = () => reject(new PublishAbortedError("hanging publish aborted"));
+      if (s?.aborted) return bail();
+      s?.addEventListener("abort", bail, { once: true });
+    });
   }
 }
 
@@ -224,10 +246,16 @@ describe("§M9.3 — event id / occurredAt / lineage", () => {
     expect(withCtx.correlationId).toBe("req-root-abc123");
     expect(withCtx.causationId).toBe(null); // (17) direct root
 
-    const noCtx = materializeStudySessionCompletedV2(facts({ studySessionId: "00000000-0000-4000-8000-0000000000aa" }));
-    // no ambient request context -> the creation is its OWN root (the session id), never a minted token
-    expect(noCtx.correlationId).toBe("00000000-0000-4000-8000-0000000000aa");
-    expect(noCtx.traceId).toBe(noCtx.correlationId); // one root operation, not two identifiers
+    // R3 — a system/direct root uses a freshly minted LineageId, NEVER the aggregate id.
+    const rootCtx = createRootStudySessionEventContext();
+    const sid = "00000000-0000-4000-8000-0000000000aa";
+    const noHttp = materializeStudySessionCompletedV2(facts({ studySessionId: sid }), rootCtx);
+    expect(noHttp.correlationId).toBe(rootCtx.correlationId);
+    expect(noHttp.correlationId).not.toBe(sid); // NOT the aggregate id
+    expect(noHttp.correlationId).not.toBe(noHttp.aggregateId);
+    expect(/^[A-Za-z0-9_-]{1,64}$/.test(noHttp.correlationId)).toBe(true); // strict LineageId
+    expect(noHttp.causationId).toBe(null);
+    expect(noHttp.traceId).toBe(noHttp.correlationId); // one root operation, not two identifiers
   });
 
   it("(18,19) valid inbound traceparent + tracestate are preserved; (20) absent trace is not fabricated", () => {
@@ -638,5 +666,339 @@ describe("§M9.3 — fences + config", () => {
     setTimeout(() => cc.abort(), 60);
     const cTotals = await cLoop;
     expect(cTotals.handled).toBe(1);
+  });
+});
+
+// ===========================================================================
+// AUDIT REMEDIATION — R1 runnable consumer / R2 bounded publish / R3 root
+// lineage / R4 Progress source-authority fence.
+// ===========================================================================
+
+describe("§M9.3 R1 — runnable logging/smoke consumer worker", () => {
+  const pkg = JSON.parse(
+    readFileSync(new URL("../../package.json", import.meta.url), "utf8"),
+  ) as { scripts: Record<string, string> };
+  const consumerSrc = readFileSync(new URL("../consumer-index.ts", import.meta.url), "utf8");
+
+  it("R1a — dedicated consumer entrypoint + package scripts exist", () => {
+    expect(consumerSrc).toMatch(/runConsumerLoop\(/);
+    expect(consumerSrc).toMatch(/LoggingSmokeConsumer/);
+    expect(pkg.scripts.consumer).toMatch(/consumer-index\.ts/);
+    expect(pkg.scripts["consumer:start"]).toMatch(/dist\/consumer-index\.js/);
+  });
+
+  it("R1b — consumer worker fails closed without EVENT_BACKBONE_DATABASE_URL (zero fallback)", () => {
+    expect(() => resolveBackboneUrl({})).toThrow(/EVENT_BACKBONE_DATABASE_URL/);
+    expect(() => resolveBackboneUrl({ PROGRESS_DATABASE_URL: "postgresql://x/y", DATABASE_URL: "postgresql://x/z" })).toThrow();
+    expect(resolveBackboneUrl({ EVENT_BACKBONE_DATABASE_URL: "postgresql://u@h/kpss_event_backbone_db" })).toContain("event_backbone");
+  });
+
+  it("R1c — consumer worker connects to the backbone DB only (never the Progress business DB)", () => {
+    expect(consumerSrc).not.toMatch(/PROGRESS_DATABASE_URL/);
+    expect(consumerSrc).not.toMatch(/TEST_PROGRESS_DATABASE_URL/);
+    expect(consumerSrc).not.toMatch(/createProgressDbClient|postgres-progress-repository|runProgressMigrations/);
+    expect(consumerSrc).toMatch(/resolveBackboneUrl\(\)/);
+    // relay and consumer are separate authorities / processes
+    expect(consumerSrc).not.toMatch(/relayDrainOnce|runRelayLoop|PostgresEventBackbone/);
+  });
+
+  it("R1d — SIGTERM/SIGINT wired for graceful shutdown", () => {
+    expect(consumerSrc).toMatch(/process\.on\("SIGTERM"/);
+    expect(consumerSrc).toMatch(/process\.on\("SIGINT"/);
+    expect(consumerSrc).toMatch(/AbortController/);
+  });
+});
+
+describe("§M9.3 R2 — bounded / abortable backbone publish", () => {
+  async function seedOne(): Promise<string> {
+    const res = await repos.studySessions.createStudySession(randomUUID(), {
+      subjectId: SUBJECT, topicId: TOPIC, questionCount: 1, correct: 1, wrong: 0, blank: 0,
+    });
+    const [row] = await dbInstance.sql`SELECT event_id FROM domain_outbox WHERE aggregate_id = ${res.summary.id}`;
+    return String(row.event_id);
+  }
+
+  it("R2a — EventBackbone.publish rejects when its signal aborts (contract is abort-aware)", async () => {
+    const hb = new HangingBackbone();
+    const ctl = new AbortController();
+    const p = hb.publish({} as EnrichedEventEnvelope<unknown>, { signal: ctl.signal });
+    setTimeout(() => ctl.abort(), 20);
+    await expect(p).rejects.toBeInstanceOf(PublishAbortedError);
+  });
+
+  it("R2b — publish TIMEOUT (no external shutdown) terminates the source tx; row stays retryable, attempt++ once", async () => {
+    const eventId = await seedOne();
+    const r = await relayDrainOnce(dbInstance.sql, new HangingBackbone(), { publishTimeoutMs: 150 });
+    expect(r.timedOut).toBe(1);
+    expect(r.failed).toBe(1);
+    expect(r.published).toBe(0);
+    expect(r.aborted).toBe(false);
+    const [row] = await dbInstance.sql`SELECT processed_at, attempt_count, last_error FROM domain_outbox WHERE event_id = ${eventId}::uuid`;
+    expect(row.processed_at).toBeNull();
+    expect(Number(row.attempt_count)).toBe(1);
+    expect(String(row.last_error)).toMatch(/timeout|cancelled/i);
+  });
+
+  it("R2c — worker ABORT during an in-flight publish exits the source tx; the row is left pristine + claimable", async () => {
+    const eventId = await seedOne();
+    const ctl = new AbortController();
+    const drain = relayDrainOnce(dbInstance.sql, new HangingBackbone(), { signal: ctl.signal, publishTimeoutMs: 60_000 });
+    setTimeout(() => ctl.abort(), 40);
+    const r = await Promise.race([drain, new Promise<never>((_, rej) => setTimeout(() => rej(new Error("drain did not exit within 3s")), 3000))]);
+    expect((r as { aborted: boolean }).aborted).toBe(true);
+    const [row] = await dbInstance.sql`SELECT processed_at, attempt_count FROM domain_outbox WHERE event_id = ${eventId}::uuid`;
+    expect(row.processed_at).toBeNull();
+    expect(Number(row.attempt_count)).toBe(0); // an abort is not a failure — row is pristine
+    // and a fresh drain can claim it
+    const again = await relayDrainOnce(dbInstance.sql, realBackbone);
+    expect(again.published).toBe(1);
+  });
+
+  it("R2d — runRelayLoop shutdown while a publish hangs completes within a bounded window", async () => {
+    await seedOne();
+    const ctl = new AbortController();
+    const loop = runRelayLoop(dbInstance.sql, new HangingBackbone(), {
+      signal: ctl.signal, publishTimeoutMs: 60_000, idleSleepMs: 20, failureSleepMs: 20,
+    });
+    setTimeout(() => ctl.abort(), 50);
+    const summary = await Promise.race([
+      loop,
+      new Promise<never>((_, rej) => setTimeout(() => rej(new Error("relay loop did not stop within 3s")), 3000)),
+    ]);
+    expect((summary as { batches: number }).batches).toBeGreaterThanOrEqual(0);
+    expect(ctl.signal.aborted).toBe(true);
+  });
+
+  it("R2e — REAL Postgres query cancellation: a blocked backbone INSERT is truly interrupted on timeout", async () => {
+    if (backboneInstance.engine !== "live-pg") {
+      console.warn("[m9.3 R2] real Postgres publish-cancellation proof requires EVENT_BACKBONE_DATABASE_URL on a live PG; PGlite skipped (no cross-connection cancel).");
+      return;
+    }
+    const eventId = await seedOne();
+    await backboneInstance.sql.unsafe(`
+      CREATE OR REPLACE FUNCTION _m93_hang_publish() RETURNS trigger AS $$
+      BEGIN PERFORM pg_sleep(30); RETURN NEW; END; $$ LANGUAGE plpgsql;
+    `);
+    await backboneInstance.sql.unsafe(`
+      CREATE TRIGGER _m93_hang_publish_trg BEFORE INSERT ON event_backbone.messages
+      FOR EACH ROW EXECUTE FUNCTION _m93_hang_publish();
+    `);
+    try {
+      const startedAt = Date.now();
+      const r = await relayDrainOnce(dbInstance.sql, realBackbone, { publishTimeoutMs: 800 });
+      const elapsed = Date.now() - startedAt;
+      expect(r.timedOut).toBe(1);
+      expect(elapsed).toBeLessThan(10_000); // the pg_sleep(30) was really cancelled
+      const [row] = await dbInstance.sql`SELECT processed_at, attempt_count FROM domain_outbox WHERE event_id = ${eventId}::uuid`;
+      expect(row.processed_at).toBeNull();
+      expect(Number(row.attempt_count)).toBe(1);
+
+      // (R2 gate) — the outbox row's lock is released: a second connection claims it.
+      const other = postgres(process.env.TEST_PROGRESS_DATABASE_URL!, { max: 1, prepare: false });
+      try {
+        const claimed = await other.begin(async (tx) => (await claimOutboxBatch(tx, 5)).map((x) => x.eventId));
+        expect(claimed).toContain(eventId);
+      } finally {
+        await other.end({ timeout: 2 });
+      }
+    } finally {
+      await backboneInstance.sql.unsafe(`DROP TRIGGER IF EXISTS _m93_hang_publish_trg ON event_backbone.messages`);
+      await backboneInstance.sql.unsafe(`DROP FUNCTION IF EXISTS _m93_hang_publish()`);
+    }
+
+    // (R2 gate) — no wedged backend: a normal publish now succeeds on the same client.
+    const r2 = await relayDrainOnce(dbInstance.sql, realBackbone);
+    expect(r2.published).toBe(1);
+  });
+});
+
+describe("§M9.3 R3 — root-operation lineage (no aggregateId fallback)", () => {
+  it("R3a — HTTP-style ingress correlationId is preserved byte-for-byte", async () => {
+    const res = await repos.studySessions.createStudySession(
+      randomUUID(),
+      { subjectId: SUBJECT, topicId: TOPIC, questionCount: 1, correct: 1, wrong: 0, blank: 0 },
+      { eventContext: { correlationId: "corr-http-Root_9", causationId: null, traceparent: null, tracestate: null } },
+    );
+    const [row] = await dbInstance.sql`SELECT envelope FROM domain_outbox WHERE aggregate_id = ${res.summary.id}`;
+    const env = typeof row.envelope === "string" ? JSON.parse(row.envelope) : row.envelope;
+    expect(env.correlationId).toBe("corr-http-Root_9");
+    expect(env.traceId).toBe("corr-http-Root_9");
+    expect(env.causationId).toBe(null);
+  });
+
+  it("R3b — a contextless/system create never uses aggregateId as correlationId — a real root LineageId is minted", async () => {
+    const res = await repos.studySessions.createStudySession(randomUUID(), {
+      subjectId: SUBJECT, topicId: TOPIC, questionCount: 1, correct: 1, wrong: 0, blank: 0,
+    });
+    const [row] = await dbInstance.sql`SELECT envelope FROM domain_outbox WHERE aggregate_id = ${res.summary.id}`;
+    const env = typeof row.envelope === "string" ? JSON.parse(row.envelope) : row.envelope;
+    expect(env.correlationId).not.toBe(env.aggregateId);
+    expect(env.correlationId).not.toBe(env.payload.studySessionId);
+    expect(/^[A-Za-z0-9_-]{1,64}$/.test(env.correlationId)).toBe(true);
+    expect(env.causationId).toBe(null); // genuine root
+    expect(env).not.toHaveProperty("traceparent");
+  });
+
+  it("R3c — materializer requires an explicit context and never infers lineage from the aggregate id", () => {
+    const rootA = createRootStudySessionEventContext();
+    const rootB = createRootStudySessionEventContext();
+    expect(rootA.correlationId).not.toBe(rootB.correlationId); // a fresh root each call
+    expect(rootA.causationId).toBe(null);
+    const ev = materializeStudySessionCompletedV2(facts({ studySessionId: "00000000-0000-4000-8000-00000000abcd" }), rootA);
+    expect(ev.correlationId).toBe(rootA.correlationId);
+    expect(ev.correlationId).not.toBe("00000000-0000-4000-8000-00000000abcd");
+  });
+
+  it("R3d — relay retry preserves the persisted correlationId unchanged", async () => {
+    const res = await repos.studySessions.createStudySession(
+      randomUUID(),
+      { subjectId: SUBJECT, topicId: TOPIC, questionCount: 1, correct: 1, wrong: 0, blank: 0 },
+      { eventContext: { correlationId: "corr-stable-1", causationId: null, traceparent: null, tracestate: null } },
+    );
+    const [src] = await dbInstance.sql`SELECT event_id FROM domain_outbox WHERE aggregate_id = ${res.summary.id}`;
+    await relayDrainOnce(dbInstance.sql, realBackbone);
+    const [pub] = await backboneInstance.sql`SELECT envelope FROM event_backbone.messages WHERE event_id = ${String(src.event_id)}::uuid`;
+    const env = typeof pub.envelope === "string" ? JSON.parse(pub.envelope) : pub.envelope;
+    expect(env.correlationId).toBe("corr-stable-1");
+  });
+});
+
+describe("§M9.3 R4 — Progress source-authority fence", () => {
+  /** A real, valid v2 envelope to corrupt copies of. */
+  function baseEnvelope(): Record<string, unknown> {
+    return materializeStudySessionCompletedV2(facts(), {
+      correlationId: "root_r4-1", causationId: null, traceparent: null, tracestate: null,
+    }) as unknown as Record<string, unknown>;
+  }
+  /** The source-row columns that a correctly-persisted row would carry for `env`. */
+  function rowFor(env: Record<string, unknown>, over: Partial<OutboxRowShape> = {}): OutboxRowShape {
+    return {
+      eventId: String(env.eventId),
+      eventType: String(env.type),
+      contractVersion: String(env.version),
+      aggregateType: String(env.aggregateType),
+      aggregateId: String(env.aggregateId),
+      envelope: env,
+      createdAt: "2026-09-08T00:00:00.000Z",
+      attemptCount: 0,
+      ...over,
+    };
+  }
+  type OutboxRowShape = Parameters<typeof checkProgressSourceRow>[0];
+
+  it("R4-pure — every unsupported / corrupt / mismatched row is rejected; a clean row passes", () => {
+    const env = baseEnvelope();
+    expect(checkProgressSourceRow(rowFor(env)).ok).toBe(true); // R4-valid
+
+    const cases: Array<[string, OutboxRowShape, RegExp]> = [
+      // (8) v1 / (9) v3 unsupported version
+      ["v1", rowFor({ ...env, version: "1.0.0" }, { contractVersion: "1.0.0" }), /contract_version .*(1\.0\.0|v2 only)/i],
+      ["v3", rowFor({ ...env, version: "3.0.0" }, { contractVersion: "3.0.0" }), /contract_version .*(3\.0\.0|v2 only)/i],
+      // (10) unknown event type
+      ["unknown-type", rowFor({ ...env, type: "study.session.other" }, { eventType: "study.session.other" }), /unsupported source event_type/i],
+      // (11) wrong producer
+      ["wrong-producer", rowFor({ ...env, producer: "kpss-core" }), /producer.*kpss-progress-api/i],
+      // (12) wrong aggregateType (row + envelope agree)
+      ["wrong-aggtype", rowFor({ ...env, aggregateType: "widget" }, { aggregateType: "widget" }), /aggregateType.*study_session/i],
+      // (13) row event_type != envelope.type (row stays a registry-known type)
+      ["row/env event_type", { ...rowFor(env), envelope: { ...env, type: "study.session.foo" } }, /event_type .* != envelope\.type/i],
+      // (14) row contract_version != envelope.version
+      ["row/env version", rowFor(env, { contractVersion: "2.9.9" }), /contract_version .* != envelope\.version/i],
+      // (15) row aggregate_type != envelope.aggregateType
+      ["row/env aggregate_type", rowFor(env, { aggregateType: "elsewhere" }), /aggregate_type .* != envelope\.aggregateType/i],
+      // (16) row aggregate_id != envelope.aggregateId
+      ["row/env aggregate_id", rowFor(env, { aggregateId: "ROW-DIFFERENT" }), /aggregate_id .* != envelope\.aggregateId/i],
+      // (6/26) row event_id != envelope.eventId
+      ["row/env event_id", rowFor(env, { eventId: randomUUID() }), /event_id .* != envelope\.eventId/i],
+      // missing / non-object envelope
+      ["null envelope", rowFor(env, { envelope: null }), /envelope is missing/i],
+      // envelope that fails concrete v2 validation
+      ["bad payload", rowFor({ ...env, payload: { studySessionId: randomUUID(), userId: randomUUID(), subjectId: "matematik", topicId: null } }), /failed concrete/i],
+    ];
+    for (const [name, row, re] of cases) {
+      const r = checkProgressSourceRow(row);
+      expect(r.ok, name).toBe(false);
+      if (!r.ok) expect(r.reason, name).toMatch(re);
+    }
+  });
+
+  it("R4-integration — a rejected source row: attempt_count++ exactly once, processed_at NULL, NOT published", async () => {
+    const env = baseEnvelope();
+    const id = randomUUID();
+    await dbInstance.sql`
+      INSERT INTO domain_outbox (event_id, event_type, contract_version, aggregate_type, aggregate_id, envelope)
+      VALUES (${id}::uuid, 'study.session.completed', '1.0.0', 'study_session', ${String(env.aggregateId)},
+              ${JSON.stringify({ ...env, eventId: id, version: "1.0.0" })}::jsonb)
+    `;
+    const r = await relayDrainOnce(dbInstance.sql, realBackbone);
+    expect(r.rejectedBySourceAuthority).toBe(1);
+    expect(r.failed).toBe(1);
+    expect(r.published).toBe(0);
+    const [row] = await dbInstance.sql`SELECT processed_at, attempt_count, last_error FROM domain_outbox WHERE event_id = ${id}::uuid`;
+    expect(row.processed_at).toBeNull();          // gate 32
+    expect(Number(row.attempt_count)).toBe(1);     // gate 31 — exactly once
+    expect(String(row.last_error)).toMatch(/source-authority/);
+    const [msg] = await backboneInstance.sql`SELECT count(*)::int AS c FROM event_backbone.messages WHERE event_id = ${id}::uuid`;
+    expect(Number(msg.c)).toBe(0);                 // backbone.publish never called — no fabricated conversion, no delete
+    // still present for remediation
+    const [still] = await dbInstance.sql`SELECT count(*)::int AS c FROM domain_outbox WHERE event_id = ${id}::uuid`;
+    expect(Number(still.c)).toBe(1);
+  });
+
+  it("R4 — the fence is a registry (future contracts add to it; it is never loosened to generic-only)", async () => {
+    const { SOURCE_CONTRACTS } = await import("../events/progress-source-contract.js");
+    expect(SOURCE_CONTRACTS.map((c) => c.eventType)).toContain("study.session.completed");
+    expect(SOURCE_CONTRACTS.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it("R4 — backbone genericity is preserved: PostgresEventBackbone still accepts a non-study-session enriched event", async () => {
+    // a synthetic but strictly-valid EnrichedEventEnvelope of a DIFFERENT type
+    const other = {
+      eventId: randomUUID(),
+      type: "planner.week.rescheduled",
+      version: "1.0.0",
+      occurredAt: "2026-09-08T00:00:00.000Z",
+      traceId: "root_generic-1",
+      producer: "kpss-planner-api",
+      payload: { ok: true },
+      correlationId: "root_generic-1",
+      causationId: null,
+      aggregateType: "planner_week",
+      aggregateId: randomUUID(),
+    };
+    const pr = await realBackbone.publish(other as never);
+    expect(pr.outcome).toBe("PUBLISHED"); // the shared backbone is NOT a study-session-only broker
+    await backboneInstance.sql`DELETE FROM event_backbone.messages WHERE event_id = ${other.eventId}::uuid`;
+  });
+});
+
+describe("§M9.3 — end-to-end through the dedicated consumer path", () => {
+  it("create → outbox → relay → backbone → LoggingSmokeConsumer (the consumer worker's core) → receipt → lag drops", async () => {
+    const logger = { info: vi.fn(), warn: vi.fn() };
+    const res = await repos.studySessions.createStudySession(randomUUID(), {
+      subjectId: SUBJECT, topicId: TOPIC, questionCount: 4, correct: 2, wrong: 1, blank: 1,
+    });
+    const [srcRow] = await dbInstance.sql`SELECT event_id FROM domain_outbox WHERE aggregate_id = ${res.summary.id}`;
+    const eventId = String(srcRow.event_id); // (2) outbox row
+
+    const rr = await relayDrainOnce(dbInstance.sql, realBackbone); // (3) relay publishes
+    expect(rr.published).toBe(1);
+    const [msg] = await backboneInstance.sql`SELECT event_id FROM event_backbone.messages WHERE event_id = ${eventId}::uuid`;
+    expect(String(msg.event_id)).toBe(eventId); // (4) backbone, SAME eventId
+
+    const consumer = new LoggingSmokeConsumer(backboneInstance.sql, { logger }); // the consumer worker's core
+    const cr = await consumer.consumeOnce();
+    expect(cr.handled).toBe(1);
+    const logMeta = logger.info.mock.calls.find((c: unknown[]) => c[0] === "event_consumed")![1] as Record<string, unknown>;
+    expect(logMeta.eventId).toBe(eventId); // (5) safe log, SAME eventId
+    expect(logMeta).not.toHaveProperty("payload");
+
+    const [receipt] = await backboneInstance.sql`SELECT event_id FROM event_backbone.consumer_receipts WHERE event_id = ${eventId}::uuid`;
+    expect(String(receipt.event_id)).toBe(eventId); // (6) receipt
+
+    const [after] = await dbInstance.sql`SELECT processed_at FROM domain_outbox WHERE event_id = ${eventId}::uuid`;
+    expect(after.processed_at).not.toBeNull(); // (7) source processed_at set
+    const lag = await getOutboxLag(dbInstance.sql);
+    expect(lag.pendingCount).toBe(0); // (8) lag no longer counts it
   });
 });

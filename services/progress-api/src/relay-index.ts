@@ -44,8 +44,12 @@ async function main(): Promise<void> {
   }, 30_000);
   lagTimer.unref?.();
 
-  logger.info("relay_started", {});
-  const summary = await runRelayLoop(progressSql, backbone, { signal: controller.signal, logger });
+  const publishTimeoutMs = process.env.RELAY_PUBLISH_TIMEOUT_MS
+    ? Number.parseInt(process.env.RELAY_PUBLISH_TIMEOUT_MS, 10)
+    : undefined;
+
+  logger.info("relay_started", { publishTimeoutMs: publishTimeoutMs ?? "default" });
+  const summary = await runRelayLoop(progressSql, backbone, { signal: controller.signal, logger, publishTimeoutMs });
   clearInterval(lagTimer);
 
   logger.info("relay_stopped", { ...summary });

@@ -50,6 +50,7 @@ import {
   materializeStudySessionCompletedV2,
   STUDY_SESSION_AGGREGATE_TYPE,
 } from "../events/materialize-study-session-completed.js";
+import { createRootStudySessionEventContext } from "../events/event-write-context.js";
 import type { CreateStudySessionOptions } from "../domain/types.js";
 
 
@@ -665,6 +666,10 @@ export class PostgresProgressRepository
     // §M9.3 — the business occurrence timestamp, captured ONCE before the outbox
     // insert; the relay never rewrites it with publish time.
     const occurredAt = (now ?? new Date()).toISOString();
+    // §M9.3 (audit gap R3) — an HTTP request supplies its ingress lineage; a
+    // direct / system / scheduled create is a genuine NEW root operation with a
+    // freshly minted LineageId. The correlation id is NEVER the aggregate id.
+    const eventContext = options?.eventContext ?? createRootStudySessionEventContext();
 
     // §M9.3 — the authoritative `study_sessions` mutation AND its
     // `study.session.completed` v2 outbox event commit in ONE local transaction.
@@ -694,7 +699,7 @@ export class PostgresProgressRepository
           eventId: randomUUID(),
           occurredAt,
         },
-        options?.eventContext,
+        eventContext,
       );
 
       await tx`

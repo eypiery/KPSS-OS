@@ -22,6 +22,22 @@ function databaseName(url: string): string {
 }
 
 /**
+ * The distinct event-backbone DB URL — ZERO fallback. Throws (fail closed) if
+ * `EVENT_BACKBONE_DATABASE_URL` is absent. Used by BOTH the relay worker and the
+ * dedicated logging/smoke consumer worker.
+ */
+export function resolveBackboneUrl(env: Record<string, string | undefined> = process.env): string {
+  const url = env.EVENT_BACKBONE_DATABASE_URL?.trim();
+  if (!url) {
+    throw new Error(
+      "resolveBackboneUrl: EVENT_BACKBONE_DATABASE_URL is required for the M9.3 event backbone / logging consumer and has NO fallback " +
+        "(never PROGRESS_DATABASE_URL / TEST_PROGRESS_DATABASE_URL / DATABASE_URL).",
+    );
+  }
+  return url;
+}
+
+/**
  * Resolve the relay config or throw. `progressUrl` is passed in (the relay
  * worker already has the Progress client); the backbone URL comes ONLY from
  * `EVENT_BACKBONE_DATABASE_URL`.
@@ -30,13 +46,7 @@ export function resolveRelayConfig(
   progressUrl: string | undefined,
   env: Record<string, string | undefined> = process.env,
 ): RelayRuntimeConfig {
-  const backboneUrl = env.EVENT_BACKBONE_DATABASE_URL?.trim();
-  if (!backboneUrl) {
-    throw new Error(
-      "resolveRelayConfig: EVENT_BACKBONE_DATABASE_URL is required for the M9.3 relay / event backbone and has NO fallback " +
-        "(never PROGRESS_DATABASE_URL / TEST_PROGRESS_DATABASE_URL / DATABASE_URL).",
-    );
-  }
+  const backboneUrl = resolveBackboneUrl(env);
   const progress = progressUrl?.trim();
   if (!progress) {
     throw new Error("resolveRelayConfig: a Progress database URL is required to run the relay.");

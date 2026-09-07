@@ -21,6 +21,34 @@ export interface PublishResult {
   eventId: string;
 }
 
+export interface EventBackbonePublishOptions {
+  /**
+   * Aborts the in-flight publish. The adapter MUST propagate this into the
+   * underlying transport (a real query cancellation, not a cosmetic
+   * `Promise.race` that leaves an uncancellable operation running). Fired by the
+   * relay worker on shutdown AND by the relay's bounded per-publish timeout.
+   */
+  signal?: AbortSignal;
+}
+
+/** A publish that was cancelled (worker shutdown or the bounded publish timeout). */
+export class PublishAbortedError extends Error {
+  readonly code = "PUBLISH_ABORTED" as const;
+  constructor(message = "publish aborted") {
+    super(message);
+    this.name = "PublishAbortedError";
+  }
+}
+
+/** A publish that exceeded the relay's bounded per-publish timeout (worker safety, NOT a business threshold). */
+export class PublishTimeoutError extends Error {
+  readonly code = "PUBLISH_TIMEOUT" as const;
+  constructor(public readonly timeoutMs: number) {
+    super(`publish exceeded the ${timeoutMs}ms worker-safety timeout and was cancelled`);
+    this.name = "PublishTimeoutError";
+  }
+}
+
 /**
  * A durable, at-least-once event transport. Publishing is idempotent by
  * `eventId`: re-publishing the identical event succeeds; publishing a DIFFERENT
@@ -30,8 +58,10 @@ export interface PublishResult {
 export interface EventBackbone {
   /**
    * Validate + durably store an event. Resolves with `PUBLISHED` or
-   * `ALREADY_PRESENT`; rejects on a malformed event or an `eventId` conflict
-   * with different content.
+   * `ALREADY_PRESENT`; rejects on a malformed event, an `eventId` conflict with
+   * different content, or an aborted `options.signal` (with a
+   * {@link PublishAbortedError} — the underlying transport operation is really
+   * cancelled).
    */
-  publish(event: EnrichedEventEnvelope<unknown>): Promise<PublishResult>;
+  publish(event: EnrichedEventEnvelope<unknown>, options?: EventBackbonePublishOptions): Promise<PublishResult>;
 }
