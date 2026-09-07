@@ -12,8 +12,11 @@ describe("PROGRESS-DB-A: Progress DB Real PostgreSQL Persistence Proofs", () => 
   const USER_A = "11111111-0000-4000-8000-000000000001";
   const USER_B = "22222222-0000-4000-8000-000000000002";
 
-  const TOPIC_1 = "MAT-01-temel-kavramlar";
-  const TOPIC_2 = "TRK-01-sozcukte-anlam";
+  // Canonical @kpss/curriculum topic keys (CURRICULUM-IDENTITY-NORMALIZE-A) —
+  // lowercase slugs, so a §M9.3 `study.session.completed` v2 event materialized
+  // by createStudySession() validates against the v2 curriculum-key domain.
+  const TOPIC_1 = "temel-kavramlar";
+  const TOPIC_2 = "sozcukte-anlam";
   const SUBJECT_MAT = "matematik";
   const SUBJECT_TRK = "turkce";
 

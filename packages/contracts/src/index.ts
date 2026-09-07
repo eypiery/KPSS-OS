@@ -16,6 +16,7 @@ export * as generated from "./generated/index.js";
 export * from "./errors.js";
 export * from "./trace.js";
 export * from "./events.js";
+export * from "./study-session-events.js";
 export * from "./auth.js";
 export * from "./game.js";
 export * from "./resilience.js";

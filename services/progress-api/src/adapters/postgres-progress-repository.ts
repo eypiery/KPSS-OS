@@ -45,6 +45,12 @@ import type {
 import { addDaysToDate, srStepToLevelScore, transitionSrItem } from "../domain/sr-ladder.js";
 import { calculateMasteryScore } from "../domain/mastery-calculator.js";
 import { getIstanbulDate } from "../domain/istanbul-clock.js";
+import { randomUUID } from "node:crypto";
+import {
+  materializeStudySessionCompletedV2,
+  STUDY_SESSION_AGGREGATE_TYPE,
+} from "../events/materialize-study-session-completed.js";
+import type { CreateStudySessionOptions } from "../domain/types.js";
 
 
 function parseMasteryComponents(val: unknown): MasteryComponentsDto | null {
@@ -651,25 +657,58 @@ export class PostgresProgressRepository
   async createStudySession(
     userId: string,
     input: CreateStudySessionRequest,
-    now?: Date,
+    options?: CreateStudySessionOptions,
   ): Promise<CreateStudySessionResponse> {
+    const now = options?.now;
     const sessionDate = input.date ?? getIstanbulDate(now);
     const taskId = input.taskId ? input.taskId : null;
+    // §M9.3 — the business occurrence timestamp, captured ONCE before the outbox
+    // insert; the relay never rewrites it with publish time.
+    const occurredAt = (now ?? new Date()).toISOString();
 
-    const rows = await this.sql`
-      INSERT INTO study_sessions (
-        user_id, date, subject_id, topic_id, task_id,
-        question_count, correct, wrong, blank, duration_min, source
-      ) VALUES (
-        ${userId}::uuid, ${sessionDate}::date, ${input.subjectId}, ${input.topicId},
-        ${taskId},
-        ${input.questionCount}, ${input.correct}, ${input.wrong}, ${input.blank},
-        ${input.durationMin ?? null}, ${input.source ?? null}
-      )
-      RETURNING *
-    `;
+    // §M9.3 — the authoritative `study_sessions` mutation AND its
+    // `study.session.completed` v2 outbox event commit in ONE local transaction.
+    // If event materialization or the outbox insert throws, the session row is
+    // never committed (no dual write).
+    const row = await this.sql.begin(async (tx) => {
+      const inserted = await tx`
+        INSERT INTO study_sessions (
+          user_id, date, subject_id, topic_id, task_id,
+          question_count, correct, wrong, blank, duration_min, source
+        ) VALUES (
+          ${userId}::uuid, ${sessionDate}::date, ${input.subjectId}, ${input.topicId},
+          ${taskId},
+          ${input.questionCount}, ${input.correct}, ${input.wrong}, ${input.blank},
+          ${input.durationMin ?? null}, ${input.source ?? null}
+        )
+        RETURNING *
+      `;
+      const sessionRow = inserted[0];
 
-    const row = rows[0];
+      const event = materializeStudySessionCompletedV2(
+        {
+          studySessionId: String(sessionRow.id),
+          userId: String(sessionRow.user_id),
+          subjectId: String(sessionRow.subject_id),
+          topicId: String(sessionRow.topic_id),
+          eventId: randomUUID(),
+          occurredAt,
+        },
+        options?.eventContext,
+      );
+
+      await tx`
+        INSERT INTO domain_outbox (
+          event_id, event_type, contract_version, aggregate_type, aggregate_id, envelope
+        ) VALUES (
+          ${event.eventId}::uuid, ${event.type}, ${event.version},
+          ${STUDY_SESSION_AGGREGATE_TYPE}, ${event.aggregateId}, ${JSON.stringify(event)}::jsonb
+        )
+      `;
+
+      return sessionRow;
+    });
+
     const summary: StudySessionSummaryDto = {
       id: String(row.id),
       subjectId: String(row.subject_id),

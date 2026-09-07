@@ -23,9 +23,14 @@ describe("ANALYTICS-CUTOVER-A: End-to-End Application Traffic & Analytics API Se
   const tokenA = "test-jwt-token-a-analytics-1111";
   const tokenB = "test-jwt-token-b-analytics-2222";
 
-  const TOPIC_1 = "MAT-01-temel-kavramlar";
-  const TOPIC_2 = "MAT-02-sayi-basamaklari";
-  const TOPIC_3 = "TRK-01-sozcukte-anlam";
+  // Canonical @kpss/curriculum topic keys (CURRICULUM-IDENTITY-NORMALIZE-A) —
+  // lowercase slugs, so a §M9.3 study.session.completed v2 event materialized in
+  // the same transaction as the study_sessions INSERT validates. TOPIC_1/TOPIC_2
+  // are matematik topics; TOPIC_3 is a non-matematik topic so the per-subject
+  // health-card assertions below still hold.
+  const TOPIC_1 = "temel-kavramlar";
+  const TOPIC_2 = "sayi-basamaklari";
+  const TOPIC_3 = "guncel-anayasa-degisiklikleri";
 
   beforeAll(async () => {
     dbInstance = await createTestProgressDatabase();

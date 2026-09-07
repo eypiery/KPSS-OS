@@ -170,6 +170,40 @@ export async function runProgressMigrations(sql: postgres.Sql): Promise<void> {
           `CHECK (subject_id IS NULL OR subject_id IN (${canonicalSubjectKeyList()})) NOT VALID`,
       );
     }
+
+    // 6. Progress transactional outbox (MIGRATION_ROADMAP §M9.3 — the first real
+    // per-logical-DB outbox pilot). TRANSPORT infrastructure owned by the
+    // Progress DB: an authoritative `study_sessions` mutation writes its
+    // `study.session.completed` v2 event here in the SAME transaction. NO
+    // cross-service / Core / auth.users / business FK — a transport row must
+    // survive independent of any other table. This is NOT the historical Core
+    // `domain_outbox` (that lives in the Core DB, is producerless after `0051`,
+    // and is fenced off from this path).
+    await tx`
+      CREATE TABLE IF NOT EXISTS domain_outbox (
+          event_id UUID PRIMARY KEY,
+          event_type TEXT NOT NULL,
+          contract_version TEXT NOT NULL,
+          aggregate_type TEXT NOT NULL,
+          aggregate_id TEXT NOT NULL,
+          envelope JSONB NOT NULL,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          processed_at TIMESTAMPTZ,
+          attempt_count INTEGER NOT NULL DEFAULT 0,
+          last_error TEXT,
+          CONSTRAINT chk_domain_outbox_attempt_count CHECK (attempt_count >= 0),
+          CONSTRAINT chk_domain_outbox_last_error_len CHECK (last_error IS NULL OR char_length(last_error) <= 500),
+          CONSTRAINT chk_domain_outbox_envelope_size CHECK (pg_column_size(envelope) <= 8192)
+      );
+    `;
+    // Relay claim query: WHERE processed_at IS NULL ORDER BY created_at, event_id
+    // FOR UPDATE SKIP LOCKED LIMIT n. Partial index = a bounded "unprocessed
+    // queue" that shrinks as events drain. No global ordering promise.
+    await tx`
+      CREATE INDEX IF NOT EXISTS idx_domain_outbox_unprocessed
+        ON domain_outbox (created_at, event_id)
+        WHERE processed_at IS NULL;
+    `;
   });
 }
 

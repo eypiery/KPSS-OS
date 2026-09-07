@@ -60,6 +60,16 @@ export interface ISpacedRepetitionRepository {
   getSrDebt(userId: string, today: string): Promise<ProgressCronSrDebtResponse>;
 }
 
+/**
+ * Options for {@link IStudySessionRepository.createStudySession}. `eventContext`
+ * carries the transport-neutral request lineage the §M9.3 outbox event is
+ * stamped with; when absent, the creation is treated as its own root.
+ */
+export interface CreateStudySessionOptions {
+  now?: Date;
+  eventContext?: import("../events/event-write-context.js").StudySessionEventContext | null;
+}
+
 export interface IStudySessionRepository {
   listStudySessions(userId: string, options?: { limit?: number; date?: string; taskId?: string }): Promise<StudySessionDto[]>;
   getTaskQuestionCount(userId: string, taskId: string): Promise<number>;
@@ -68,7 +78,11 @@ export interface IStudySessionRepository {
   getDailyActivity(userId: string, throughDate: string): Promise<{ date: string; totalQuestions: number }[]>;
   /** All Progress-owned raw inputs for one day's daily_metrics snapshot. */
   getDaySessionTotals(userId: string, date: string): Promise<import("@kpss/contracts").StudyDaySessionTotalsDto>;
-  createStudySession(userId: string, input: CreateStudySessionRequest, now?: Date): Promise<CreateStudySessionResponse>;
+  createStudySession(
+    userId: string,
+    input: CreateStudySessionRequest,
+    options?: CreateStudySessionOptions,
+  ): Promise<CreateStudySessionResponse>;
   updateStudySession(userId: string, input: UpdateStudySessionRequest): Promise<StudySessionMutationImpact>;
   deleteStudySession(userId: string, id: string): Promise<StudySessionMutationImpact>;
 }

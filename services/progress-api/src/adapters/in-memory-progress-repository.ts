@@ -492,8 +492,13 @@ export class InMemoryProgressRepository
   async createStudySession(
     userId: string,
     input: CreateStudySessionRequest,
-    nowDate?: Date,
+    options?: import("../domain/types.js").CreateStudySessionOptions,
   ): Promise<CreateStudySessionResponse> {
+    // The in-memory adapter is a lightweight test double with no transactional
+    // DB — the §M9.3 Progress transactional outbox is a PostgreSQL concern and
+    // is exercised only by the Postgres adapter. `eventContext` is accepted for
+    // interface parity and ignored here.
+    const nowDate = options?.now;
     const id = randomUUID();
     const nowIso = nowDate ? nowDate.toISOString() : new Date().toISOString();
     const sessionDate = input.date || getIstanbulDate(nowDate);

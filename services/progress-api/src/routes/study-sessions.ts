@@ -98,18 +98,33 @@ export function registerStudySessionRoutes(server: HttpServer, repo: IStudySessi
       throw createBadRequestError("Süre negatif olamaz.");
     }
 
-    return repo.createStudySession(userId, {
-      subjectId: String(body.subjectId),
-      topicId: String(body.topicId),
-      taskId: body.taskId ? String(body.taskId) : null,
-      questionCount: body.questionCount,
-      correct: body.correct,
-      wrong: body.wrong,
-      blank: body.blank,
-      durationMin: body.durationMin ?? null,
-      source: body.source ? String(body.source) : null,
-      date: body.date,
-    });
+    return repo.createStudySession(
+      userId,
+      {
+        subjectId: String(body.subjectId),
+        topicId: String(body.topicId),
+        taskId: body.taskId ? String(body.taskId) : null,
+        questionCount: body.questionCount,
+        correct: body.correct,
+        wrong: body.wrong,
+        blank: body.blank,
+        durationMin: body.durationMin ?? null,
+        source: body.source ? String(body.source) : null,
+        date: body.date,
+      },
+      // §M9.3 — thread ONLY the transport-neutral request lineage computed once
+      // at ingress; the repository never sees headers / RequestContext.
+      ctx.lineage
+        ? {
+            eventContext: {
+              correlationId: ctx.lineage.correlationId,
+              causationId: ctx.lineage.causationId,
+              traceparent: ctx.lineage.traceparent,
+              tracestate: ctx.lineage.tracestate,
+            },
+          }
+        : undefined,
+    );
   });
 
   // PUT /v1/study-sessions/:id

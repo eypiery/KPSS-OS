@@ -45,6 +45,12 @@ import {
   validateEventEnvelope,
 } from "../events.js";
 import { isValidTraceparent, parseTraceparent } from "../trace.js";
+import {
+  validateStudySessionCompletedV2Event,
+  isStudySessionCompletedV2Payload,
+  isStudySessionCurriculumKey,
+  STUDY_SESSION_COMPLETED_V2_EVENT_VERSION,
+} from "../study-session-events.js";
 
 // --- helpers ----------------------------------------------------------------
 
@@ -1567,5 +1573,72 @@ describe("neutral contract pipeline — study.session.completed v1/v2 coexistenc
     const outboxTest = await readFile(path.join(REPO_ROOT, "src/db/__tests__/domain-outbox.integration.test.ts"), "utf8");
     expect(outboxTest).toMatch(/study-session-completed\.v1\.json/);
     expect(outboxTest).not.toMatch(/study-session-completed\.v2\.json/);
+  });
+
+  // --- runtime validator ↔ resolved v2 schema parity (M9.3 materializer gate) --
+
+  it("validateStudySessionCompletedV2Event agrees with the RESOLVED v2 schema for every fixture", async () => {
+    const { def } = await resolveGraph();
+    const schemaValidate = def(V2, "StudySessionCompletedV2Event");
+    const base = {
+      eventId: UUID_A,
+      type: "study.session.completed",
+      version: STUDY_SESSION_COMPLETED_V2_EVENT_VERSION,
+      occurredAt: "2026-09-08T09:00:00.000Z",
+      traceId: "root_op-1",
+      producer: "kpss-progress-api",
+      payload: { studySessionId: UUID_A, userId: UUID_B, subjectId: "matematik", topicId: "paragraf" },
+      correlationId: "root_op-1",
+      causationId: null as string | null,
+      aggregateType: "study_session",
+      aggregateId: UUID_A,
+    };
+    // structural fixtures — the Node validator and the resolved schema agree exactly.
+    const structural: unknown[] = [
+      base,
+      { ...base, version: "2.7.3" },
+      { ...base, causationId: "caused_by-2" },
+      { ...base, traceparent: "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01" },
+      { ...base, version: "1.0.0" }, // wrong major
+      { ...base, version: "3.0.0" },
+      { ...base, type: "study.session.other" }, // wrong discriminant
+      { ...base, payload: { ...base.payload, topicId: null } }, // null topic
+      { ...base, payload: { ...base.payload, topicId: "Paragraf" } }, // uppercase key
+      { ...base, payload: { studySessionId: UUID_A, userId: UUID_B, subjectId: "matematik" } }, // topic missing
+      { ...base, payload: { ...base.payload, subjectId: UUID_C } }, // uuid is not a curriculum key
+      { ...base, correlationId: "has spaces" }, // not a strict LineageId — schema pattern rejects too
+      { ...base, aggregateType: "" }, // missing aggregate identity
+      { eventId: UUID_A, type: "study.session.completed", version: "2.0.0" }, // legacy 3-field shell
+    ];
+    for (const f of structural) {
+      expect(validateStudySessionCompletedV2Event(f), JSON.stringify(f)).toBe(Boolean(schemaValidate(f)));
+    }
+
+    // the Node validator is a SUBSET of the schema for the shared domain — it
+    // never accepts anything the schema rejects…
+    for (const f of structural) {
+      if (validateStudySessionCompletedV2Event(f)) expect(Boolean(schemaValidate(f)), JSON.stringify(f)).toBe(true);
+    }
+    // …and it additionally enforces the §O10 cross-field rules JSON Schema
+    // structurally cannot express (same asymmetry as isEnrichedEventEnvelope).
+    const selfCaused = { ...base, causationId: base.eventId };
+    expect(validateStudySessionCompletedV2Event(selfCaused)).toBe(false);
+    expect(Boolean(schemaValidate(selfCaused))).toBe(true); // schema has no self-causation rule
+    expect(validateStudySessionCompletedV2Event({ ...base, causationId: base.correlationId })).toBe(false);
+
+    expect(validateStudySessionCompletedV2Event(base)).toBe(true);
+    expect(Boolean(schemaValidate(base))).toBe(true);
+  });
+
+  it("isStudySessionCurriculumKey / isStudySessionCompletedV2Payload match the v2 payload domain", () => {
+    expect(isStudySessionCurriculumKey("matematik")).toBe(true);
+    expect(isStudySessionCurriculumKey("analitik-geometri")).toBe(true);
+    expect(isStudySessionCurriculumKey("MAT-01")).toBe(false);
+    expect(isStudySessionCurriculumKey("1x")).toBe(false);
+    expect(isStudySessionCurriculumKey("")).toBe(false);
+    expect(isStudySessionCurriculumKey("a".repeat(129))).toBe(false);
+    expect(isStudySessionCompletedV2Payload({ studySessionId: UUID_A, userId: UUID_B, subjectId: "matematik", topicId: "paragraf" })).toBe(true);
+    expect(isStudySessionCompletedV2Payload({ studySessionId: UUID_A, userId: UUID_B, subjectId: "matematik", topicId: null })).toBe(false);
+    expect(isStudySessionCompletedV2Payload({ studySessionId: "not-a-uuid", userId: UUID_B, subjectId: "matematik", topicId: "paragraf" })).toBe(false);
   });
 });
