@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.kpss-os.dev/shared/sr-item/v1",
+  "title": "SrItem contract (v1)",
+  "description": "A single spaced-repetition (aralıklı tekrar) item. Neutral mirror of the current @kpss/contracts SrItemDto. Carries plain identifiers only — no cross-context foreign keys.",
+  "x-contract": {
+    "kind": "shared",
+    "name": "progress.srItem",
+    "version": 1,
+    "compatibility": "tolerant-reader",
+    "legacyType": "SrItemDto"
+  },
+  "$ref": "#/$defs/SrItem",
+  "$defs": {
+    "SrItem": {
+      "title": "SrItem",
+      "type": "object",
+      "properties": {
+        "id": { "$ref": "scalars.v1.json#/$defs/Uuid" },
+        "userId": {
+          "$ref": "scalars.v1.json#/$defs/Uuid",
+          "description": "Verified JWT sub of the owning learner."
+        },
+        "refType": { "$ref": "#/$defs/SrRefType" },
+        "topicId": {
+          "type": ["string", "null"],
+          "format": "uuid",
+          "description": "Present for refType=konu; null otherwise."
+        },
+        "wrongAnswerId": {
+          "type": ["string", "null"],
+          "format": "uuid",
+          "description": "Present for refType=yanlis; null otherwise."
+        },
+        "currentStep": { "$ref": "#/$defs/SrStep" },
+        "nextReviewDate": { "$ref": "scalars.v1.json#/$defs/IsoDate" },
+        "status": { "$ref": "#/$defs/SrItemStatus" },
+        "lapseCount": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Number of times the learner lapsed on this item."
+        },
+        "createdAt": { "$ref": "scalars.v1.json#/$defs/IsoDateTime" }
+      },
+      "required": [
+        "id",
+        "userId",
+        "refType",
+        "currentStep",
+        "nextReviewDate",
+        "status",
+        "lapseCount",
+        "createdAt"
+      ]
+    },
+    "SrRefType": {
+      "title": "SrRefType",
+      "type": "string",
+      "enum": ["konu", "yanlis"],
+      "description": "Whether the item tracks a topic (konu) or a wrong answer (yanlis)."
+    },
+    "SrStep": {
+      "title": "SrStep",
+      "type": "integer",
+      "enum": [1, 3, 7, 14, 30],
+      "description": "Ladder step in days."
+    },
+    "SrItemStatus": {
+      "title": "SrItemStatus",
+      "type": "string",
+      "enum": ["aktif", "kalici", "donduruldu"],
+      "description": "aktif = active, kalici = graduated/permanent, donduruldu = frozen."
+    }
+  }
+}

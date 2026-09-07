@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.kpss-os.dev/events/study-session-completed/v1",
+  "title": "StudySessionCompletedEvent contract (v1)",
+  "description": "Emitted when a learner logs a study session (Quick Log). Real existing domain event: the `study.session.completed` row written by the `trg_study_sessions_outbox_insert` transactional-outbox trigger (migration 0043) on `study_sessions` INSERT.",
+  "x-contract": {
+    "kind": "event",
+    "name": "study.session.completed",
+    "version": 1,
+    "eventType": "study.session.completed",
+    "aggregateType": "study_session",
+    "producer": "kpss-core",
+    "compatibility": "tolerant-reader",
+    "source": "src/db/migrations/0043_domain_outbox.sql :: trg_study_sessions_outbox_insert"
+  },
+  "$ref": "#/$defs/StudySessionCompletedEvent",
+  "$defs": {
+    "StudySessionCompletedEvent": {
+      "title": "StudySessionCompletedEvent",
+      "description": "EventEnvelope narrowed to the study.session.completed fact.",
+      "type": "object",
+      "allOf": [
+        { "$ref": "../shared/event-envelope.v1.json#/$defs/EventEnvelope" },
+        {
+          "properties": {
+            "type": { "$ref": "#/$defs/StudySessionCompletedEventType" },
+            "payload": { "$ref": "#/$defs/StudySessionCompletedPayload" }
+          },
+          "required": ["type", "payload"]
+        }
+      ]
+    },
+    "StudySessionCompletedEventType": {
+      "title": "StudySessionCompletedEventType",
+      "type": "string",
+      "const": "study.session.completed",
+      "description": "Discriminant literal for this event contract."
+    },
+    "StudySessionCompletedPayload": {
+      "title": "StudySessionCompletedPayload",
+      "type": "object",
+      "description": "Bounded payload: stable identifiers only (§C9.1). Field shape matches the trigger's jsonb_build_object exactly.",
+      "properties": {
+        "studySessionId": {
+          "$ref": "../shared/scalars.v1.json#/$defs/Uuid",
+          "description": "The study_sessions row id."
+        },
+        "userId": {
+          "$ref": "../shared/scalars.v1.json#/$defs/Uuid",
+          "description": "Owning learner (verified sub)."
+        },
+        "subjectId": {
+          "$ref": "../shared/scalars.v1.json#/$defs/Uuid",
+          "description": "Subject the session was logged against (study_sessions.subject_id, NOT NULL)."
+        },
+        "topicId": {
+          "type": ["string", "null"],
+          "format": "uuid",
+          "description": "Topic the session was logged against (study_sessions.topic_id is nullable)."
+        }
+      },
+      "required": ["studySessionId", "userId", "subjectId", "topicId"]
+    }
+  }
+}

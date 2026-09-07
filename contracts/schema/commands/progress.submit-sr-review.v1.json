@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.kpss-os.dev/commands/progress.submit-sr-review/v1",
+  "title": "progress.submitSrReview command (v1)",
+  "description": "Command: record the outcome of one spaced-repetition review. Real existing cross-context command — POST /v1/reviews/submit on progress-api, invoked by the Core BFF Server Action. Target owner: Spring Learning (§C5). The step ladder + status transition semantics are canonical (KPSS domain-model formulas).",
+  "x-contract": {
+    "kind": "command",
+    "name": "progress.submitSrReview",
+    "version": 1,
+    "transport": "POST /v1/reviews/submit",
+    "idempotency": "business-key (srItemId + review day) — retries are safe re-applies",
+    "compatibility": "tolerant-reader",
+    "legacyTypes": ["SubmitSrReviewRequest", "SubmitSrReviewResponse"]
+  },
+  "$defs": {
+    "SubmitSrReviewRequest": {
+      "title": "SubmitSrReviewRequest",
+      "type": "object",
+      "properties": {
+        "srItemId": {
+          "$ref": "../shared/scalars.v1.json#/$defs/Uuid",
+          "description": "The SR item being reviewed."
+        },
+        "result": { "$ref": "#/$defs/SrReviewResult" }
+      },
+      "required": ["srItemId", "result"]
+    },
+    "SubmitSrReviewResponse": {
+      "title": "SubmitSrReviewResponse",
+      "type": "object",
+      "properties": {
+        "srItemId": { "$ref": "../shared/scalars.v1.json#/$defs/Uuid" },
+        "stepBefore": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Ladder step (in days) before this review. 0 for a brand-new item."
+        },
+        "stepAfter": { "$ref": "../shared/sr-item.v1.json#/$defs/SrStep" },
+        "statusAfter": { "$ref": "#/$defs/SrStatusAfterReview" },
+        "nextReviewDate": { "$ref": "../shared/scalars.v1.json#/$defs/IsoDate" }
+      },
+      "required": ["srItemId", "stepBefore", "stepAfter", "statusAfter", "nextReviewDate"]
+    },
+    "SrReviewResult": {
+      "title": "SrReviewResult",
+      "type": "string",
+      "enum": ["unuttum", "kismen", "hatirladim"],
+      "description": "unuttum = forgot, kismen = partial, hatirladim = recalled."
+    },
+    "SrStatusAfterReview": {
+      "title": "SrStatusAfterReview",
+      "type": "string",
+      "enum": ["aktif", "kalici"],
+      "description": "Item status after applying the review (a review never freezes an item)."
+    }
+  }
+}

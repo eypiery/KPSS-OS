@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.kpss-os.dev/index",
+  "title": "KpssNeutralContracts",
+  "description": "Aggregate root for the KPSS-OS language-neutral contract pipeline (M9.1 / M11 deliverable 1). Code generators (TypeScript / Java / Kotlin / Go) run against a bundle of THIS file; every named contract type comes from the modular schema files under events/ commands/ queries/ shared/. This aggregate object is a generation vehicle only — it is never instantiated at runtime.",
+  "type": "object",
+  "properties": {
+    "eventEnvelope": { "$ref": "shared/event-envelope.v1.json#/$defs/EventEnvelope" },
+    "srItem": { "$ref": "shared/sr-item.v1.json#/$defs/SrItem" },
+    "studySessionCompletedEvent": { "$ref": "events/study-session-completed.v1.json#/$defs/StudySessionCompletedEvent" },
+    "submitSrReviewRequest": { "$ref": "commands/progress.submit-sr-review.v1.json#/$defs/SubmitSrReviewRequest" },
+    "submitSrReviewResponse": { "$ref": "commands/progress.submit-sr-review.v1.json#/$defs/SubmitSrReviewResponse" },
+    "getDueReviewsSummaryRequest": { "$ref": "queries/progress.get-due-reviews-summary.v1.json#/$defs/GetDueReviewsSummaryRequest" },
+    "getDueReviewsSummaryResponse": { "$ref": "queries/progress.get-due-reviews-summary.v1.json#/$defs/GetDueReviewsSummaryResponse" }
+  },
+  "required": [
+    "eventEnvelope",
+    "srItem",
+    "studySessionCompletedEvent",
+    "submitSrReviewRequest",
+    "submitSrReviewResponse",
+    "getDueReviewsSummaryRequest",
+    "getDueReviewsSummaryResponse"
+  ]
+}

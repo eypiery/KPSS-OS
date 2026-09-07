@@ -1,7 +1,17 @@
 /**
  * @fileoverview Main entry point for @kpss/contracts package.
  * Exports cross-service types, error schemas, event envelopes, and trace contracts.
+ *
+ * Migration note (roadmap §M9.1): the hand-written types below remain the
+ * authoritative Node-facing contract surface during Wave 1. The language-neutral
+ * pipeline (canonical JSON Schema in `contracts/schema/`) generates a parallel
+ * set of types exposed here as the `generated` namespace and via the
+ * `@kpss/contracts/generated` subpath. They coexist; a parity harness
+ * (`src/__tests__/neutral-contracts.test.ts`) asserts structural equivalence.
+ * Node consumers migrate to the generated types lazily — no big-bang cutover.
  */
+
+export * as generated from "./generated/index.js";
 
 export * from "./errors.js";
 export * from "./trace.js";

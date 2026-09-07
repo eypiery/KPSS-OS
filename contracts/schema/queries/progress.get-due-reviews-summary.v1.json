@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.kpss-os.dev/queries/progress.get-due-reviews-summary/v1",
+  "title": "progress.getDueReviewsSummary query (v1)",
+  "description": "Query: the caller's due spaced-repetition reviews plus counts. Real existing cross-context query — GET /v1/reviews/due on progress-api, consumed by the Core BFF. Response mirrors the current @kpss/contracts DueReviewsSummaryDto. Target owner: Spring Learning (§C5).",
+  "x-contract": {
+    "kind": "query",
+    "name": "progress.getDueReviewsSummary",
+    "version": 1,
+    "transport": "GET /v1/reviews/due",
+    "compatibility": "tolerant-reader",
+    "legacyTypes": ["DueReviewsSummaryDto"]
+  },
+  "$defs": {
+    "GetDueReviewsSummaryRequest": {
+      "title": "GetDueReviewsSummaryRequest",
+      "type": "object",
+      "description": "Query parameters. `today` defaults to the server's current date when omitted.",
+      "properties": {
+        "today": {
+          "$ref": "../shared/scalars.v1.json#/$defs/IsoDate",
+          "description": "Optional 'as of' date; overrides the server clock for due/overdue bucketing."
+        }
+      },
+      "required": []
+    },
+    "GetDueReviewsSummaryResponse": {
+      "title": "GetDueReviewsSummaryResponse",
+      "type": "object",
+      "properties": {
+        "dueTodayCount": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Number of items due on or before `today`."
+        },
+        "overdueCount": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Subset of due items whose nextReviewDate is strictly before `today`."
+        },
+        "totalActiveCount": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Total active items considered."
+        },
+        "items": {
+          "type": "array",
+          "description": "The due items themselves.",
+          "items": { "$ref": "../shared/sr-item.v1.json#/$defs/SrItem" }
+        }
+      },
+      "required": ["dueTodayCount", "overdueCount", "totalActiveCount", "items"]
+    }
+  }
+}

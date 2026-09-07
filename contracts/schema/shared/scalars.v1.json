@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.kpss-os.dev/shared/scalars/v1",
+  "title": "Scalars",
+  "description": "Reusable primitive formats shared by every KPSS-OS cross-runtime contract. Canonical source — do not hand-edit generated output.",
+  "$defs": {
+    "Uuid": {
+      "title": "Uuid",
+      "type": "string",
+      "format": "uuid",
+      "description": "RFC 4122 UUID string. Plain identifier only — never a cross-context foreign key.",
+      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+    },
+    "IsoDateTime": {
+      "title": "IsoDateTime",
+      "type": "string",
+      "format": "date-time",
+      "description": "ISO-8601 / RFC 3339 timestamp in UTC, e.g. 2026-09-07T12:00:00.000Z."
+    },
+    "IsoDate": {
+      "title": "IsoDate",
+      "type": "string",
+      "format": "date",
+      "description": "ISO-8601 calendar date, e.g. 2026-09-07.",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+    },
+    "ContractVersion": {
+      "title": "ContractVersion",
+      "type": "string",
+      "description": "Semantic contract version string, MAJOR.MINOR.PATCH.",
+      "pattern": "^\\d+\\.\\d+\\.\\d+$"
+    }
+  }
+}
