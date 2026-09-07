@@ -125,6 +125,43 @@ data class StudySessionCompletedPayload(
     val topicId: String? // required, nullable
 )
 
+// The strict enriched-producer shape for `study.session.completed` v2. Structurally composed over the tolerant `EventEnvelope` base (the neutral IR flattens a single-level `allOf` over a flat object; it does not recurse into `EnrichedEventEnvelope`'s own `allOf`), then every strict new-producer guarantee is restated here directly — exactly the subset `EnrichedEventEnvelope` promotes to `required`: a strict `LineageId` `correlationId`, an explicit `causationId` key (nullable at a genuine root), and `aggregateType` + `aggregateId`. `aggregateVersion` stays optional (no ordered stream). The envelope MAJOR is pinned to this contract's x-contract.version (2).
+data class StudySessionCompletedV2Event(
+    val eventId: String, // required
+    val type: StudySessionCompletedV2EventType, // required
+    val version: String, // required
+    val occurredAt: String, // required
+    val traceId: String, // required
+    val producer: String, // required
+    val payload: StudySessionCompletedV2Payload, // required
+    val correlationId: String, // required
+    val causationId: String?, // required, nullable
+    val aggregateType: String, // required
+    val aggregateId: String, // required
+    val aggregateVersion: Long? = null, // optional
+    val traceparent: String? = null, // optional
+    val tracestate: String? = null // optional
+)
+
+// Discriminant literal for this event contract. The semantic event TYPE does not change across payload MAJOR versions (§C12.1) — it is exactly `study.session.completed`, identical to v1.
+enum class StudySessionCompletedV2EventType(val wireValue: String) {
+    StudySessionCompleted("study.session.completed");
+
+    companion object {
+        fun fromWire(value: String): StudySessionCompletedV2EventType =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown StudySessionCompletedV2EventType wire value: $value")
+    }
+}
+
+// Bounded payload: stable identifiers only (§C9.1). Field NAMES are unchanged from v1 (`subjectId` / `topicId`, matching the live Progress HTTP/service contract); the VALUE domain is the breaking change — `subjectId` / `topicId` are canonical `@kpss/curriculum` string keys, and `topicId` is REQUIRED non-null.
+data class StudySessionCompletedV2Payload(
+    val studySessionId: String, // required
+    val userId: String, // required
+    val subjectId: String, // required
+    val topicId: String // required
+)
+
 data class SubmitSrReviewRequest(
     val srItemId: String, // required
     val result: SrReviewResult // required

@@ -93,9 +93,10 @@ npm run contracts:check      # fail on stale / missing / ORPHAN output; ZERO wri
   registry coverage, orphan/stale/missing detection, double-generation
   determinism, data-level field-loss / required-optional / enum-wire
   preservation, contract-major ↔ envelope-semver-major enforcement, real
-  `study.session.completed` outbox-payload conformance, and Java/Kotlin/Go
-  semantic gates (with an opportunistic native compile that skips when the
-  toolchain is absent).
+  `study.session.completed` outbox-payload conformance,
+  `study.session.completed` **v1 (historical Core) / v2 (authoritative Progress
+  producer)** coexistence, and Java/Kotlin/Go semantic gates (with an
+  opportunistic native compile that skips when the toolchain is absent).
 - `src/db/__tests__/domain-outbox.integration.test.ts (28b)` — validates the
   ACTUAL persisted `domain_outbox` row against the canonical schema when a TEST
   DB is available.

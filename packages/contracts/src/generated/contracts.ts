@@ -54,6 +54,38 @@ export type StudySessionCompletedEventType = 'study.session.completed';
  */
 export type StudySessionCompletedEnvelopeVersion = string;
 /**
+ * The strict enriched-producer shape for `study.session.completed` v2. Structurally composed over the tolerant `EventEnvelope` base (the neutral IR flattens a single-level `allOf` over a flat object; it does not recurse into `EnrichedEventEnvelope`'s own `allOf`), then every strict new-producer guarantee is restated here directly — exactly the subset `EnrichedEventEnvelope` promotes to `required`: a strict `LineageId` `correlationId`, an explicit `causationId` key (nullable at a genuine root), and `aggregateType` + `aggregateId`. `aggregateVersion` stays optional (no ordered stream). The envelope MAJOR is pinned to this contract's x-contract.version (2).
+ */
+export type StudySessionCompletedV2Event = EventEnvelope & {
+  type: StudySessionCompletedV2EventType;
+  version: StudySessionCompletedV2EnvelopeVersion;
+  payload: StudySessionCompletedV2Payload;
+  /**
+   * M9.3 new producer — REQUIRED, strict bounded LineageId (§O10). No legacy `traceId` fallback for a new producer.
+   */
+  correlationId: string;
+  /**
+   * M9.3 new producer — REQUIRED key; `null` only at a genuine root. NEVER equal to this event's own `eventId`; NEVER equal to `correlationId` (§O10).
+   */
+  causationId: string | null;
+  /**
+   * M9.3 new producer — REQUIRED (§C9 aggregate_type). Always "study_session" for this event.
+   */
+  aggregateType: string;
+  /**
+   * M9.3 new producer — REQUIRED (§C9 aggregate_id). The `study_sessions` row id (a UUID string).
+   */
+  aggregateId: string;
+};
+/**
+ * Discriminant literal for this event contract. The semantic event TYPE does not change across payload MAJOR versions (§C12.1) — it is exactly `study.session.completed`, identical to v1.
+ */
+export type StudySessionCompletedV2EventType = 'study.session.completed';
+/**
+ * Envelope contract version — MAJOR must equal this contract's x-contract.version (2); e.g. 2.0.0, 2.1.0, 2.999.7. 1.x is v1's domain; 3.x would be a future major.
+ */
+export type StudySessionCompletedV2EnvelopeVersion = string;
+/**
  * unuttum = forgot, kismen = partial, hatirladim = recalled.
  */
 export type SrReviewResult = 'unuttum' | 'kismen' | 'hatirladim';
@@ -70,6 +102,7 @@ export interface KpssNeutralContracts {
   enrichedEventEnvelope: EnrichedEventEnvelope;
   srItem: SrItem;
   studySessionCompletedEvent: StudySessionCompletedEvent;
+  studySessionCompletedEventV2: StudySessionCompletedV2Event;
   submitSrReviewRequest: SubmitSrReviewRequest;
   submitSrReviewResponse: SubmitSrReviewResponse;
   getDueReviewsSummaryRequest: GetDueReviewsSummaryRequest;
@@ -189,6 +222,27 @@ export interface StudySessionCompletedPayload {
    * Topic the session was logged against (study_sessions.topic_id is nullable).
    */
   topicId: string | null;
+}
+/**
+ * Bounded payload: stable identifiers only (§C9.1). Field NAMES are unchanged from v1 (`subjectId` / `topicId`, matching the live Progress HTTP/service contract); the VALUE domain is the breaking change — `subjectId` / `topicId` are canonical `@kpss/curriculum` string keys, and `topicId` is REQUIRED non-null.
+ */
+export interface StudySessionCompletedV2Payload {
+  /**
+   * The `progress-api` `study_sessions` row id.
+   */
+  studySessionId: string;
+  /**
+   * Owning learner (verified sub).
+   */
+  userId: string;
+  /**
+   * Subject the session was logged against — a canonical `@kpss/curriculum` subject key (`progress-api` `study_sessions.subject_id`, `VARCHAR(128) NOT NULL`), e.g. "matematik". NOT a UUID.
+   */
+  subjectId: string;
+  /**
+   * Topic the session was logged against — a canonical `@kpss/curriculum` topic key (`progress-api` `study_sessions.topic_id`, `VARCHAR(128) NOT NULL`), e.g. "paragraf". REQUIRED non-null in v2 (v1's nullable UUID was the Core shape). NOT a UUID.
+   */
+  topicId: string;
 }
 export interface SubmitSrReviewRequest {
   /**

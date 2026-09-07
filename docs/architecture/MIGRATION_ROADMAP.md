@@ -644,12 +644,29 @@ into Core (that would break service ownership and the sealed-domain migration).
   |---|---|
   | Source logical DB | **Progress service DB** (`PROGRESS_DATABASE_URL`) |
   | Source runtime | **Node / TypeScript** |
-  | Source authoritative mutation | `progress-api` `study_sessions` insert |
-  | First canonical event | **`study.session.completed` v1** (`contracts/schema/events/study-session-completed.v1.json`) |
+  | Source authoritative mutation | `progress-api` `study_sessions` insert (`postgres-progress-repository.ts :: createStudySession`) |
+  | First canonical event | **`study.session.completed` v2** (`contracts/schema/events/study-session-completed.v2.json`) |
   | Pipeline | Progress study-session transaction → **Progress-owned transactional outbox** (same local tx) → **Node relay owned by the Progress DB / runtime** → backbone-neutral transport abstraction → **zero-cost local persistent backbone** for `DEV_READY` → **Wave-1 logging / smoke consumer** → **observable relay-lag signal** |
 
   This is the first live proof of the reusable per-logical-DB outbox / relay
   pattern.
+
+  **One event type, two contract majors.** There is a single semantic
+  `eventType` — `study.session.completed` — with two contract MAJOR versions:
+  **v1** (`study-session-completed.v1.json`, `producer: kpss-core`,
+  `source: migration 0043 :: trg_study_sessions_outbox_insert`, payload
+  subject/topic ids as UUIDs, `topicId` nullable) is retained UNCHANGED as
+  historical evidence for the pre-`0051` Core `domain_outbox` trigger and the
+  M9.1/M9.2 compatibility corpus; **v2**
+  (`study-session-completed.v2.json`, `producer: kpss-progress-api`,
+  `source: postgres-progress-repository.ts :: createStudySession`, payload
+  subject/topic ids as canonical `@kpss/curriculum` string keys per
+  `CURRICULUM-IDENTITY-NORMALIZE-A`, `topicId` **required non-null**, strict
+  enriched envelope) is the contract the M9.3 Progress pilot actually emits.
+  The major bump was required because the payload identity domain and the
+  producer authority both changed in a breaking way (`contracts/VERSIONING.md`).
+  v2 is **contract governance only** so far — the Progress outbox table, the
+  relay, the backbone and the consumer below are still to be built.
 - **Semantics (unchanged, §J16):** continuous drain, bounded claim
   (`FOR UPDATE SKIP LOCKED` is the acceptable current pattern),
   publish-before-mark, at-least-once, observable lag, separated pruning.

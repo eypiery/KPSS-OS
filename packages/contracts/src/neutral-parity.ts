@@ -98,6 +98,44 @@ export type _StudySessionPayload = Expect<
   >
 >;
 
+// --- study.session.completed v2 (M9.3 authoritative Progress producer) --------
+//
+// v1 (above) is retained as the historical Core producer contract. v2 is the
+// CURRENT authoritative contract: the Progress service emits the strict enriched
+// shape, and the payload identity domain is a breaking change (curriculum-key
+// strings, not Core UUIDs; `topicId` required non-null). Same semantic
+// eventType — one type, two contract majors.
+
+// v2 IS a strict EnrichedEventEnvelope (the new-producer shape), not merely the
+// tolerant base — its generated type is assignable to the hand-written enriched
+// envelope instantiated at the v2 payload, and its discriminant is exact.
+export type _StudySessionV2EventIsEnriched = Expect<
+  Assignable<neutral.StudySessionCompletedV2Event, LegacyEnrichedEventEnvelope<neutral.StudySessionCompletedV2Payload>>
+>;
+export type _StudySessionV2EventDiscriminant = Expect<
+  Equal<neutral.StudySessionCompletedV2Event["type"], "study.session.completed">
+>;
+// v2 payload — all four ids REQUIRED; `topicId` is a plain `string`, never nullable.
+export type _StudySessionV2Payload = Expect<
+  Equal<
+    neutral.StudySessionCompletedV2Payload,
+    { studySessionId: string; userId: string; subjectId: string; topicId: string }
+  >
+>;
+// v1 payload != v2 payload — they are genuinely distinct shapes.
+// prettier-ignore
+// @ts-expect-error — v1 topicId is `string | null`, v2 topicId is `string` — not equal
+export type _NegV1EqualsV2Payload = Expect<Equal<neutral.StudySessionCompletedPayload, neutral.StudySessionCompletedV2Payload>>;
+// v2 topicId is not optional and not nullable.
+type _V2PayloadNullableTopic = { studySessionId: string; userId: string; subjectId: string; topicId: string | null };
+// prettier-ignore
+// @ts-expect-error — v2 topicId is required non-null, so a nullable-topic shape is not equal
+export type _NegV2TopicNullable = Expect<Equal<neutral.StudySessionCompletedV2Payload, _V2PayloadNullableTopic>>;
+type _V2PayloadOptionalTopic = { studySessionId: string; userId: string; subjectId: string; topicId?: string };
+// prettier-ignore
+// @ts-expect-error — v2 topicId is required, so an optional-topic shape is not equal
+export type _NegV2TopicOptional = Expect<Equal<neutral.StudySessionCompletedV2Payload, _V2PayloadOptionalTopic>>;
+
 // --- shared SR item ----------------------------------------------------------
 
 export type _SrItem = Expect<Equal<LegacySrItemDto, neutral.SrItem>>;

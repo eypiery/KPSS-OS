@@ -1,0 +1,101 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.kpss-os.dev/schema/events/study-session-completed.v2.json",
+  "title": "StudySessionCompletedEvent contract (v2)",
+  "description": "The `study.session.completed` fact as emitted by its CURRENT authoritative producer, the extracted Progress service (`kpss-progress-api`). Same semantic event type as v1; a NEW MAJOR because the payload identity domain is breaking: `subjectId` / `topicId` are canonical `@kpss/curriculum` string keys (e.g. \"matematik\", \"paragraf\") per CURRICULUM-IDENTITY-NORMALIZE-A — NOT the environment-specific Core UUIDs v1 modelled — and `topicId` is REQUIRED non-null because `progress-api` `study_sessions.topic_id` is `VARCHAR(128) NOT NULL`. v1 (`study-session-completed.v1.json`) is retained UNCHANGED as historical evidence for the pre-`0051` Core `domain_outbox` trigger; it is NOT this producer's contract. This contract adds NO transport, NO relay, NO `domain_outbox` table — the Progress transactional outbox / Node relay / backbone / consumer are M9.3 implementation work that does not exist yet.",
+  "x-contract": {
+    "kind": "event",
+    "name": "study.session.completed",
+    "version": 2,
+    "eventType": "study.session.completed",
+    "aggregateType": "study_session",
+    "producer": "kpss-progress-api",
+    "compatibility": "tolerant-reader",
+    "envelopeMajor": 2,
+    "source": "services/progress-api/src/adapters/postgres-progress-repository.ts :: createStudySession (the authoritative `study_sessions` INSERT). The same-transaction Progress-owned transactional outbox that will carry this event is introduced by M9.3 and does NOT exist yet."
+  },
+  "$ref": "#/$defs/StudySessionCompletedV2Event",
+  "$defs": {
+    "StudySessionCompletedV2Event": {
+      "title": "StudySessionCompletedV2Event",
+      "description": "The strict enriched-producer shape for `study.session.completed` v2. Structurally composed over the tolerant `EventEnvelope` base (the neutral IR flattens a single-level `allOf` over a flat object; it does not recurse into `EnrichedEventEnvelope`'s own `allOf`), then every strict new-producer guarantee is restated here directly — exactly the subset `EnrichedEventEnvelope` promotes to `required`: a strict `LineageId` `correlationId`, an explicit `causationId` key (nullable at a genuine root), and `aggregateType` + `aggregateId`. `aggregateVersion` stays optional (no ordered stream). The envelope MAJOR is pinned to this contract's x-contract.version (2).",
+      "type": "object",
+      "allOf": [
+        { "$ref": "https://contracts.kpss-os.dev/schema/shared/event-envelope.v1.json#/$defs/EventEnvelope" },
+        {
+          "properties": {
+            "type": { "$ref": "#/$defs/StudySessionCompletedV2EventType" },
+            "version": { "$ref": "#/$defs/StudySessionCompletedV2EnvelopeVersion" },
+            "payload": { "$ref": "#/$defs/StudySessionCompletedV2Payload" },
+            "correlationId": {
+              "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/LineageId",
+              "description": "M9.3 new producer — REQUIRED, strict bounded LineageId (§O10). No legacy `traceId` fallback for a new producer."
+            },
+            "causationId": {
+              "type": ["string", "null"],
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "M9.3 new producer — REQUIRED key; `null` only at a genuine root. NEVER equal to this event's own `eventId`; NEVER equal to `correlationId` (§O10)."
+            },
+            "aggregateType": {
+              "type": "string",
+              "minLength": 1,
+              "description": "M9.3 new producer — REQUIRED (§C9 aggregate_type). Always \"study_session\" for this event."
+            },
+            "aggregateId": {
+              "type": "string",
+              "minLength": 1,
+              "description": "M9.3 new producer — REQUIRED (§C9 aggregate_id). The `study_sessions` row id (a UUID string)."
+            }
+          },
+          "required": ["type", "version", "payload", "correlationId", "causationId", "aggregateType", "aggregateId"]
+        }
+      ]
+    },
+    "StudySessionCompletedV2EventType": {
+      "title": "StudySessionCompletedV2EventType",
+      "type": "string",
+      "const": "study.session.completed",
+      "description": "Discriminant literal for this event contract. The semantic event TYPE does not change across payload MAJOR versions (§C12.1) — it is exactly `study.session.completed`, identical to v1."
+    },
+    "StudySessionCompletedV2EnvelopeVersion": {
+      "title": "StudySessionCompletedV2EnvelopeVersion",
+      "type": "string",
+      "pattern": "^2\\.\\d+\\.\\d+$",
+      "description": "Envelope contract version — MAJOR must equal this contract's x-contract.version (2); e.g. 2.0.0, 2.1.0, 2.999.7. 1.x is v1's domain; 3.x would be a future major."
+    },
+    "StudySessionCompletedV2Payload": {
+      "title": "StudySessionCompletedV2Payload",
+      "type": "object",
+      "description": "Bounded payload: stable identifiers only (§C9.1). Field NAMES are unchanged from v1 (`subjectId` / `topicId`, matching the live Progress HTTP/service contract); the VALUE domain is the breaking change — `subjectId` / `topicId` are canonical `@kpss/curriculum` string keys, and `topicId` is REQUIRED non-null.",
+      "properties": {
+        "studySessionId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "The `progress-api` `study_sessions` row id."
+        },
+        "userId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "Owning learner (verified sub)."
+        },
+        "subjectId": {
+          "$ref": "#/$defs/StudySessionCurriculumKeyV2",
+          "description": "Subject the session was logged against — a canonical `@kpss/curriculum` subject key (`progress-api` `study_sessions.subject_id`, `VARCHAR(128) NOT NULL`), e.g. \"matematik\". NOT a UUID."
+        },
+        "topicId": {
+          "$ref": "#/$defs/StudySessionCurriculumKeyV2",
+          "description": "Topic the session was logged against — a canonical `@kpss/curriculum` topic key (`progress-api` `study_sessions.topic_id`, `VARCHAR(128) NOT NULL`), e.g. \"paragraf\". REQUIRED non-null in v2 (v1's nullable UUID was the Core shape). NOT a UUID."
+        }
+      },
+      "required": ["studySessionId", "userId", "subjectId", "topicId"]
+    },
+    "StudySessionCurriculumKeyV2": {
+      "title": "StudySessionCurriculumKeyV2",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[a-z][a-z0-9_-]*$",
+      "description": "The stable cross-runtime WIRE identity domain for a canonical curriculum key: a bounded lowercase slug (1-128 chars, `^[a-z][a-z0-9_-]*$`). This contract deliberately does NOT enumerate the current KPSS subject/topic list — canonical curriculum membership is validated by the application (`@kpss/curriculum`); the event contract fixes only the wire shape."
+    }
+  }
+}

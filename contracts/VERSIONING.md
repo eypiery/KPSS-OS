@@ -46,6 +46,23 @@ A **concrete event contract** pins its envelope MAJOR to its own
 MINOR / PATCH may still evolve within the same contract major. A v2 contract
 lives in `*.v2.json` with `envelopeMajor: 2` and `pattern: "^2\\..."`.
 
+**Worked example — `study.session.completed` v1 → v2.** `v1.json`
+(`producer: kpss-core`, `source: migration 0043 :: trg_study_sessions_outbox_insert`)
+models the historical pre-`0051` Core `domain_outbox` trigger: payload
+`subjectId` / `topicId` are UUIDs and `topicId` is nullable. The current
+authoritative producer is the extracted Progress service, whose `study_sessions`
+subject/topic ids are canonical `@kpss/curriculum` string keys
+(`CURRICULUM-IDENTITY-NORMALIZE-A`) with `topic_id` `NOT NULL` — a breaking
+field-type + nullability + producer-authority change, so
+`study-session-completed.v2.json` was added (`producer: kpss-progress-api`,
+`envelopeMajor: 2`, all `$defs` names globally unique, e.g.
+`StudySessionCompletedV2Payload`). **The semantic `eventType` is unchanged**
+(`study.session.completed`) — a payload MAJOR does not rename the event
+(§C12.1). `v1.json` stays byte-for-byte as historical / compatibility evidence
+(migration 0043 tests, `src/db/__tests__/domain-outbox.integration.test.ts`).
+The generated manifest legitimately carries **two** entries for the one
+`eventType`, keyed by module + contract major.
+
 ## Compatible change — NO version bump
 
 Per the tolerant-reader rule (§C12.1):

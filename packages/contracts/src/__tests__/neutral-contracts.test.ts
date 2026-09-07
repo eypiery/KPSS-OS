@@ -100,6 +100,25 @@ const legacyEvent: EventEnvelope<{ studySessionId: string; userId: string; subje
   producer: "kpss-core",
   payload: { studySessionId: UUID_A, userId: UUID_B, subjectId: UUID_C, topicId: null },
 };
+// study.session.completed v2 — the CURRENT authoritative Progress producer shape:
+// strict enriched envelope, `producer: kpss-progress-api`, version 2.x, and a
+// payload whose subject/topic ids are canonical `@kpss/curriculum` string keys
+// (CURRICULUM-IDENTITY-NORMALIZE-A), NOT the Core UUIDs v1 modelled.
+const v2ProgressEvent = {
+  eventId: UUID_A,
+  type: "study.session.completed",
+  version: "2.0.0",
+  occurredAt: "2026-09-07T12:00:00.000Z",
+  traceId: "req-root-progress-1",
+  producer: "kpss-progress-api",
+  payload: { studySessionId: UUID_A, userId: UUID_B, subjectId: "matematik", topicId: "paragraf" },
+  correlationId: "req-root-progress-1",
+  causationId: null,
+  aggregateType: "study_session",
+  aggregateId: UUID_A,
+};
+// the same real Progress payload — used to prove it FAILS v1 and PASSES v2.
+const progressCurriculumPayload = { studySessionId: UUID_A, userId: UUID_B, subjectId: "matematik", topicId: "paragraf" };
 const legacySubmitReq: SubmitSrReviewRequest = { srItemId: UUID_A, result: "hatirladim" };
 const legacySubmitRes: SubmitSrReviewResponse = {
   srItemId: UUID_A,
@@ -221,6 +240,7 @@ function bundledAggregateFixture() {
     eventEnvelope: legacyEvent,
     srItem: legacySrItem,
     studySessionCompletedEvent: legacyEvent,
+    studySessionCompletedEventV2: v2ProgressEvent,
     submitSrReviewRequest: legacySubmitReq,
     submitSrReviewResponse: legacySubmitRes,
     getDueReviewsSummaryRequest: {},
@@ -887,14 +907,24 @@ describe("neutral contract pipeline — version metadata + exposure", () => {
   });
 
   it("the generated target is reachable through @kpss/contracts", () => {
-    expect(generated.NEUTRAL_CONTRACT_MANIFEST.length).toBe(5);
+    expect(generated.NEUTRAL_CONTRACT_MANIFEST.length).toBe(6);
     expect(NEUTRAL_CONTRACT_MANIFEST.map((e) => e.kind).sort()).toEqual([
       "command",
       "event",
+      "event", // study.session.completed v1 (historical Core) + v2 (Progress) — one eventType, two contract majors
       "event-envelope",
       "query",
       "shared",
     ]);
+  });
+
+  it("the manifest carries BOTH study.session.completed majors under one eventType (not a collision)", () => {
+    const sessionEvents = NEUTRAL_CONTRACT_MANIFEST.filter((e) => e.eventType === "study.session.completed");
+    expect(sessionEvents.map((e) => e.version).sort()).toEqual([1, 2]);
+    // identical semantic event type, distinct schema module + contract major
+    expect(new Set(sessionEvents.map((e) => e.name))).toEqual(new Set(["study.session.completed"]));
+    expect(new Set(sessionEvents.map((e) => e.schemaId)).size).toBe(2);
+    expect(sessionEvents.map((e) => e.envelopeMajor).sort()).toEqual([1, 2]);
   });
 
   it("manifest.json on disk matches the exported manifest", async () => {
@@ -1346,5 +1376,196 @@ describe("neutral contract pipeline — M9.2 Gemini remediation", () => {
     });
     expect(envelope(newEnv)).toBe(true); // new enriched -> tolerant reader = PASS
     expect(validateEventEnvelope(newEnv)).toBe(true);
+  });
+});
+
+// ===========================================================================
+// M9.3 prerequisite — study.session.completed v1 (historical Core) / v2 (Progress)
+// contract coexistence. ONE semantic eventType, TWO contract MAJOR versions.
+// ===========================================================================
+
+describe("neutral contract pipeline — study.session.completed v1/v2 coexistence (M9.3 prerequisite)", () => {
+  const V1 = "events/study-session-completed.v1.json";
+  const V2 = "events/study-session-completed.v2.json";
+
+  // --- v1 stays the historical Core contract, byte/semantically unchanged ----
+
+  it("v1 still accepts the historical Core-shaped payload (UUID subject, nullable UUID topic)", async () => {
+    const { def } = await resolveGraph();
+    const v1Payload = def(V1, "StudySessionCompletedPayload");
+    expect(v1Payload({ studySessionId: UUID_A, userId: UUID_B, subjectId: UUID_C, topicId: UUID_A })).toBe(true);
+    expect(v1Payload({ studySessionId: UUID_A, userId: UUID_B, subjectId: UUID_C, topicId: null })).toBe(true);
+    const v1Event = def(V1, "StudySessionCompletedEvent");
+    expect(v1Event(legacyEvent)).toBe(true); // producer kpss-core, version 1.0.0, tolerant envelope
+  });
+
+  it("v1 metadata is unchanged — producer kpss-core, historical migration-0043 source, envelope major 1", async () => {
+    const reg = await loadRegistry();
+    const v1 = reg.byId.get("https://contracts.kpss-os.dev/schema/events/study-session-completed.v1.json")!;
+    expect(v1.xContract.producer).toBe("kpss-core");
+    expect(v1.xContract.version).toBe(1);
+    expect(v1.xContract.envelopeMajor).toBe(1);
+    expect(v1.xContract.eventType).toBe("study.session.completed");
+    expect(v1.xContract.source).toMatch(/0043_domain_outbox\.sql.*trg_study_sessions_outbox_insert/);
+    // v1 payload identity domain is still the Core UUID shape
+    expect(v1.doc.$defs.StudySessionCompletedPayload.properties.subjectId.$ref).toMatch(/scalars\.v1\.json#\/\$defs\/Uuid$/);
+    expect(v1.doc.$defs.StudySessionCompletedPayload.properties.topicId.type).toEqual(["string", "null"]);
+  });
+
+  it("the real Progress curriculum-key payload is INVALID against v1 (the discovered conflict)", async () => {
+    const { def } = await resolveGraph();
+    const v1Payload = def(V1, "StudySessionCompletedPayload");
+    expect(v1Payload(progressCurriculumPayload)).toBe(false); // "matematik" is not a UUID
+    const v1Event = def(V1, "StudySessionCompletedEvent");
+    expect(v1Event({ ...v2ProgressEvent, version: "1.0.0" })).toBe(false);
+  });
+
+  // --- v2 is the strict enriched Progress producer contract -----------------
+
+  it("v2 accepts the real Progress enriched event (curriculum-key payload, version 2.0.0)", async () => {
+    const { def } = await resolveGraph();
+    const v2Event = def(V2, "StudySessionCompletedV2Event");
+    expect(v2Event(v2ProgressEvent), JSON.stringify(v2Event.errors)).toBe(true);
+    const v2Payload = def(V2, "StudySessionCompletedV2Payload");
+    expect(v2Payload(progressCurriculumPayload)).toBe(true);
+  });
+
+  it("v2 payload attacks — topic/subject are REQUIRED bounded curriculum keys, never null/blank/typo", async () => {
+    const { def } = await resolveGraph();
+    const v2Payload = def(V2, "StudySessionCompletedV2Payload");
+    const base = progressCurriculumPayload;
+    expect(v2Payload({ ...base, topicId: null })).toBe(false); // null topic
+    expect(v2Payload({ studySessionId: UUID_A, userId: UUID_B, subjectId: "matematik" })).toBe(false); // topic missing
+    expect(v2Payload({ studySessionId: UUID_A, userId: UUID_B, topicId: "paragraf" })).toBe(false); // subject missing
+    expect(v2Payload({ ...base, subjectId: "" })).toBe(false); // empty subject
+    expect(v2Payload({ ...base, subjectId: "Matematik!" })).toBe(false); // invalid key characters
+    expect(v2Payload({ ...base, topicId: "1paragraf" })).toBe(false); // must start with a-z
+    expect(v2Payload({ ...base, subjectId: "a".repeat(129) })).toBe(false); // > 128 chars
+    expect(v2Payload({ ...base, subjectId: UUID_C })).toBe(false); // a UUID is not a curriculum key
+  });
+
+  it("v2 envelope-version mechanically accepts 2.x only (rejects 1.x / 3.x)", async () => {
+    const { def, registry } = await resolveGraph();
+    const v2 = registry.byId.get("https://contracts.kpss-os.dev/schema/events/study-session-completed.v2.json")!;
+    expect(v2.doc.$defs.StudySessionCompletedV2EnvelopeVersion.pattern).toBe("^2\\.\\d+\\.\\d+$");
+    expect(v2.xContract.envelopeMajor).toBe(2);
+    const v2Event = def(V2, "StudySessionCompletedV2Event");
+    for (const ok of ["2.0.0", "2.1.0", "2.999.7"]) expect(v2Event({ ...v2ProgressEvent, version: ok }), ok).toBe(true);
+    for (const bad of ["1.0.0", "3.0.0", "2.0", "20.0.0"]) expect(v2Event({ ...v2ProgressEvent, version: bad }), bad).toBe(false);
+  });
+
+  it("v2 keeps the strict new-producer envelope guarantees (correlationId/causationId/aggregate identity)", async () => {
+    const { def } = await resolveGraph();
+    const v2Event = def(V2, "StudySessionCompletedV2Event");
+    expect(v2Event({ ...v2ProgressEvent, correlationId: undefined })).toBe(false); // required
+    expect(v2Event({ ...v2ProgressEvent, correlationId: "has spaces" })).toBe(false); // strict LineageId
+    expect(v2Event({ ...v2ProgressEvent, causationId: undefined })).toBe(false); // required key
+    expect(v2Event({ ...v2ProgressEvent, causationId: "root_op-1" })).toBe(true); // explicit non-null ok
+    expect(v2Event({ ...v2ProgressEvent, aggregateType: undefined })).toBe(false);
+    expect(v2Event({ ...v2ProgressEvent, aggregateId: undefined })).toBe(false);
+    expect(v2Event({ ...v2ProgressEvent, aggregateVersion: 0 })).toBe(true); // optional, present is fine
+    expect(v2Event({ ...v2ProgressEvent, aggregateVersion: -1 })).toBe(false);
+    // discriminant unchanged across the major bump
+    expect(v2Event({ ...v2ProgressEvent, type: "study.session.other" })).toBe(false);
+  });
+
+  it("v2 discriminant is exactly study.session.completed (eventType does NOT change on a payload major)", async () => {
+    const reg = await loadRegistry();
+    const v2 = reg.byId.get("https://contracts.kpss-os.dev/schema/events/study-session-completed.v2.json")!;
+    expect(v2.xContract.eventType).toBe("study.session.completed");
+    expect(v2.doc.$defs.StudySessionCompletedV2EventType.const).toBe("study.session.completed");
+    expect(v2.xContract.version).toBe(2);
+    expect(v2.xContract.name).toBe("study.session.completed");
+  });
+
+  // --- producer / source governance (prevents the stale-authority bug) ------
+
+  it("producer + source authority: v1 = historical Core trigger, v2 = live Progress mutation path", async () => {
+    const reg = await loadRegistry();
+    const v1 = reg.byId.get("https://contracts.kpss-os.dev/schema/events/study-session-completed.v1.json")!;
+    const v2 = reg.byId.get("https://contracts.kpss-os.dev/schema/events/study-session-completed.v2.json")!;
+
+    expect(v1.xContract.producer).toBe("kpss-core");
+    expect(v2.xContract.producer).toBe("kpss-progress-api");
+
+    expect(v1.xContract.source).toMatch(/migrations\/0043_domain_outbox\.sql/);
+    expect(v1.xContract.source).not.toMatch(/progress-api/);
+
+    expect(v2.xContract.source).toMatch(/services\/progress-api\/src\/adapters\/postgres-progress-repository\.ts/);
+    expect(v2.xContract.source).toMatch(/createStudySession/);
+    // v2 must NOT claim an outbox implementation already exists
+    expect(v2.xContract.source).toMatch(/introduced by M9\.3 and does NOT exist yet/);
+  });
+
+  it("both majors are discoverable, covered, and reachable from index.json", async () => {
+    const reg = await loadRegistry();
+    const cov = assertRegistryCoverage(reg);
+    expect(cov.resourceCount).toBe(reg.modules.length);
+    const idx = reg.aggregate.doc;
+    expect(idx.properties.studySessionCompletedEvent.$ref).toMatch(/study-session-completed\.v1\.json/);
+    expect(idx.properties.studySessionCompletedEventV2.$ref).toMatch(/study-session-completed\.v2\.json/);
+    expect(idx.required).toEqual(expect.arrayContaining(["studySessionCompletedEvent", "studySessionCompletedEventV2"]));
+  });
+
+  it("the generated manifest, TS, and every neutral target expose BOTH majors with the right v2 semantics", async () => {
+    // manifest: two entries, one eventType, distinct majors
+    const both = NEUTRAL_CONTRACT_MANIFEST.filter((e) => e.eventType === "study.session.completed");
+    expect(both.map((e) => e.version).sort()).toEqual([1, 2]);
+
+    const ir = buildIR(await bundleSchema());
+    const v2Payload = ir.types.find((t: { name: string }) => t.name === "StudySessionCompletedV2Payload") as {
+      fields: { name: string; type: unknown; required: boolean; nullable: boolean }[];
+    };
+    // every v2 payload field is a REQUIRED, NON-NULLABLE string
+    for (const f of v2Payload.fields) {
+      expect(f, f.name).toMatchObject({ required: true, nullable: false, type: { scalar: "string" } });
+    }
+    expect(v2Payload.fields.map((f) => f.name).sort()).toEqual(["studySessionId", "subjectId", "topicId", "userId"]);
+    // v1 payload is untouched — topicId stays required + nullable
+    const v1Payload = ir.types.find((t: { name: string }) => t.name === "StudySessionCompletedPayload") as {
+      fields: { name: string; required: boolean; nullable: boolean }[];
+    };
+    expect(v1Payload.fields.find((f) => f.name === "topicId")).toMatchObject({ required: true, nullable: true });
+
+    const ts = await readFile(path.join(REPO_ROOT, "packages/contracts/src/generated/contracts.ts"), "utf8");
+    const v2PayloadBlock = ts.match(/export interface StudySessionCompletedV2Payload \{[\s\S]*?\n\}/)![0];
+    expect(v2PayloadBlock).toMatch(/topicId: string;/);
+    expect(v2PayloadBlock).not.toMatch(/topicId\??: string \| null/);
+    const v1PayloadBlock = ts.match(/export interface StudySessionCompletedPayload \{[\s\S]*?\n\}/)![0];
+    expect(v1PayloadBlock).toMatch(/topicId: string \| null;/);
+
+    const go = await readFile(path.join(REPO_ROOT, "contracts/generated/go/contracts.go"), "utf8");
+    expect(go).toMatch(/TopicID\s+string\s+`json:"topicId"`\s+\/\/ required\b/);
+    expect(go).toContain('StudySessionCompletedV2EventTypeStudySessionCompleted StudySessionCompletedV2EventType = "study.session.completed"');
+
+    const kt = await readFile(path.join(REPO_ROOT, "contracts/generated/kotlin/Contracts.kt"), "utf8");
+    const ktBlock = kt.match(/data class StudySessionCompletedV2Payload\([\s\S]*?\n\)/)![0];
+    expect(ktBlock).toMatch(/val topicId: String \/\/ required$/m);
+    expect(ktBlock).not.toMatch(/val topicId: String\?/);
+
+    const jPayload = await readFile(
+      path.join(REPO_ROOT, "contracts/generated/java/dev/kpssos/contracts/generated/StudySessionCompletedV2Payload.java"),
+      "utf8",
+    );
+    expect(jPayload).toMatch(/^\s*\/\/ required — Topic/m);
+    expect(jPayload).not.toMatch(/^\s*\/\/ required, nullable/m);
+    expect(jPayload).toMatch(/private String topicId;/);
+  });
+
+  it("v2 is a genuine EnrichedEventEnvelope shape in TS (assignability proven in neutral-parity.ts)", async () => {
+    // Structural spot-check that mirrors the compile-time lock: every strict
+    // new-producer key is present + required in the generated TS type.
+    const ts = await readFile(path.join(REPO_ROOT, "packages/contracts/src/generated/contracts.ts"), "utf8");
+    const block = ts.match(/export type StudySessionCompletedV2Event = EventEnvelope & \{[\s\S]*?\n\};/)![0];
+    expect(block).toMatch(/correlationId: string;/);
+    expect(block).toMatch(/causationId: string \| null;/);
+    expect(block).toMatch(/aggregateType: string;/);
+    expect(block).toMatch(/aggregateId: string;/);
+  });
+
+  it("historical Core outbox integration conformance stays pinned to v1 (not repointed to v2)", async () => {
+    const outboxTest = await readFile(path.join(REPO_ROOT, "src/db/__tests__/domain-outbox.integration.test.ts"), "utf8");
+    expect(outboxTest).toMatch(/study-session-completed\.v1\.json/);
+    expect(outboxTest).not.toMatch(/study-session-completed\.v2\.json/);
   });
 });

@@ -1,6 +1,6 @@
 {
   "pipeline": "kpss-neutral-contracts",
-  "contractCount": 5,
+  "contractCount": 6,
   "contracts": [
     {
       "module": "shared/event-envelope.v1.json",
@@ -65,6 +65,28 @@
         "StudySessionCompletedEvent",
         "StudySessionCompletedEventType",
         "StudySessionCompletedPayload"
+      ]
+    },
+    {
+      "module": "events/study-session-completed.v2.json",
+      "schemaId": "https://contracts.kpss-os.dev/schema/events/study-session-completed.v2.json",
+      "kind": "event",
+      "name": "study.session.completed",
+      "version": 2,
+      "compatibility": "tolerant-reader",
+      "milestone": null,
+      "eventType": "study.session.completed",
+      "envelopeMajor": 2,
+      "enrichedType": null,
+      "transport": null,
+      "retrySafety": null,
+      "legacyTypes": [],
+      "defs": [
+        "StudySessionCompletedV2EnvelopeVersion",
+        "StudySessionCompletedV2Event",
+        "StudySessionCompletedV2EventType",
+        "StudySessionCompletedV2Payload",
+        "StudySessionCurriculumKeyV2"
       ]
     },
     {

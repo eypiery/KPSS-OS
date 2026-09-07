@@ -88,6 +88,28 @@ export const NEUTRAL_CONTRACT_MANIFEST: readonly NeutralContractManifestEntry[] 
     ]
   },
   {
+    "module": "events/study-session-completed.v2.json",
+    "schemaId": "https://contracts.kpss-os.dev/schema/events/study-session-completed.v2.json",
+    "kind": "event",
+    "name": "study.session.completed",
+    "version": 2,
+    "compatibility": "tolerant-reader",
+    "milestone": null,
+    "eventType": "study.session.completed",
+    "envelopeMajor": 2,
+    "enrichedType": null,
+    "transport": null,
+    "retrySafety": null,
+    "legacyTypes": [],
+    "defs": [
+      "StudySessionCompletedV2EnvelopeVersion",
+      "StudySessionCompletedV2Event",
+      "StudySessionCompletedV2EventType",
+      "StudySessionCompletedV2Payload",
+      "StudySessionCurriculumKeyV2"
+    ]
+  },
+  {
     "module": "commands/progress.submit-sr-review.v1.json",
     "schemaId": "https://contracts.kpss-os.dev/schema/commands/progress.submit-sr-review.v1.json",
     "kind": "command",

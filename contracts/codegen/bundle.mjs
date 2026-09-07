@@ -28,6 +28,7 @@ export const MODULE_ORDER = [
   "shared/event-envelope.v1.json",
   "shared/sr-item.v1.json",
   "events/study-session-completed.v1.json",
+  "events/study-session-completed.v2.json",
   "commands/progress.submit-sr-review.v1.json",
   "queries/progress.get-due-reviews-summary.v1.json",
 ];
@@ -47,6 +48,10 @@ const INLINE_DEFS = new Set([
   "LegacyCompatibleCorrelationId",
   "W3CTraceparent",
   "Tracestate",
+  // A pure bounded-string wire domain (curriculum key) used by the v2 study
+  // session payload — inlined so every runtime renders `subjectId: string` /
+  // `topicId: string`, structurally identical to the legacy Node surface.
+  "StudySessionCurriculumKeyV2",
 ]);
 
 /** Keywords that only annotate (never constrain) — safe to carry as `$ref` siblings. */

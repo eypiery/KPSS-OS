@@ -110,6 +110,39 @@ type StudySessionCompletedPayload struct {
 	TopicID        *string `json:"topicId"`        // required, nullable
 }
 
+// The strict enriched-producer shape for `study.session.completed` v2. Structurally composed over the tolerant `EventEnvelope` base (the neutral IR flattens a single-level `allOf` over a flat object; it does not recurse into `EnrichedEventEnvelope`'s own `allOf`), then every strict new-producer guarantee is restated here directly — exactly the subset `EnrichedEventEnvelope` promotes to `required`: a strict `LineageId` `correlationId`, an explicit `causationId` key (nullable at a genuine root), and `aggregateType` + `aggregateId`. `aggregateVersion` stays optional (no ordered stream). The envelope MAJOR is pinned to this contract's x-contract.version (2).
+type StudySessionCompletedV2Event struct {
+	EventID          string                           `json:"eventId"`                    // required
+	Type             StudySessionCompletedV2EventType `json:"type"`                       // required
+	Version          string                           `json:"version"`                    // required
+	OccurredAt       string                           `json:"occurredAt"`                 // required
+	TraceID          string                           `json:"traceId"`                    // required
+	Producer         string                           `json:"producer"`                   // required
+	Payload          StudySessionCompletedV2Payload   `json:"payload"`                    // required
+	CorrelationID    string                           `json:"correlationId"`              // required
+	CausationID      *string                          `json:"causationId"`                // required, nullable
+	AggregateType    string                           `json:"aggregateType"`              // required
+	AggregateID      string                           `json:"aggregateId"`                // required
+	AggregateVersion *int64                           `json:"aggregateVersion,omitempty"` // optional
+	Traceparent      *string                          `json:"traceparent,omitempty"`      // optional
+	Tracestate       *string                          `json:"tracestate,omitempty"`       // optional
+}
+
+// Discriminant literal for this event contract. The semantic event TYPE does not change across payload MAJOR versions (§C12.1) — it is exactly `study.session.completed`, identical to v1.
+type StudySessionCompletedV2EventType string
+
+const (
+	StudySessionCompletedV2EventTypeStudySessionCompleted StudySessionCompletedV2EventType = "study.session.completed"
+)
+
+// Bounded payload: stable identifiers only (§C9.1). Field NAMES are unchanged from v1 (`subjectId` / `topicId`, matching the live Progress HTTP/service contract); the VALUE domain is the breaking change — `subjectId` / `topicId` are canonical `@kpss/curriculum` string keys, and `topicId` is REQUIRED non-null.
+type StudySessionCompletedV2Payload struct {
+	StudySessionID string `json:"studySessionId"` // required
+	UserID         string `json:"userId"`         // required
+	SubjectID      string `json:"subjectId"`      // required
+	TopicID        string `json:"topicId"`        // required
+}
+
 type SubmitSrReviewRequest struct {
 	SrItemID string         `json:"srItemId"` // required
 	Result   SrReviewResult `json:"result"`   // required
