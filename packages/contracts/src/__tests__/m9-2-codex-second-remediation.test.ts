@@ -422,14 +422,14 @@ describe("M2 — the neutral IR classifies referenced primitive scalars generica
     expect(f.narrowed.nullable).toBe(false);
   });
 
-  it("FAIL CLOSED — a non-composable `$ref` sibling makes buildIR throw (it does not guess)", () => {
+  it("FAIL CLOSED — an unsupported constraining `$ref` sibling makes buildIR throw (it does not guess)", () => {
     expect(() =>
       ir(
         { IntScalar: { title: "IntScalar", type: "integer" } },
         { f: { $ref: "#/$defs/IntScalar", minimum: 5 } },
         [],
       ),
-    ).toThrow(/non-composable sibling|fails closed/i);
+    ).toThrow(/unsupported constraining sibling|fail closed/i);
 
     expect(() =>
       ir(
@@ -465,6 +465,301 @@ describe("M2 — the neutral IR classifies referenced primitive scalars generica
     expect(go).toMatch(/I\s+int64\s+`json:"i"`/);
     expect(go).toMatch(/N\s+float64\s+`json:"n"`/);
     expect(go).toMatch(/B\s+bool\s+`json:"b"`/);
+  });
+});
+
+// ===========================================================================
+// THIRD REMEDIATION — fail-closed JSON Schema $ref composition
+//
+// Codex re-audit MEDIUM: ir.mjs silently lost value/nullability semantics for
+// $ref-sibling enum/const and for referenced primitive targets containing
+// not / oneOf / anyOf / allOf. The smallest correct fix is FAIL CLOSED — the IR
+// throws before emission whenever it cannot represent the COMPLETE effective
+// semantics of a referenced primitive composition.
+// ===========================================================================
+
+describe("REF-COMPOSITION — the IR fails closed on composition it cannot represent", () => {
+  const ajv2020 = () => {
+    const a = new Ajv2020({ strict: false });
+    addFormats(a);
+    return a;
+  };
+
+  // Each entry: the actual Draft 2020-12 accepted set differs from what a plain
+  // "nullable integer" IR field would encode → the IR MUST throw, not approximate.
+  const SIBLING_ATTACKS: Array<{
+    name: string;
+    target: Record<string, unknown>;
+    prop: Record<string, unknown>;
+    probes: Array<[unknown, boolean]>;
+    err: RegExp;
+  }> = [
+    {
+      name: "$ref sibling enum [1, null] (target nullable integer)",
+      target: { type: ["integer", "null"] },
+      prop: { $ref: "#/$defs/Target", enum: [1, null] },
+      probes: [
+        [1, true],
+        [null, true],
+        [2, false], // <- a plain nullable-integer IR field would wrongly accept this
+      ],
+      err: /unsupported constraining sibling.*\[enum\]|fail closed/i,
+    },
+    {
+      name: "$ref sibling const 1 (target nullable integer)",
+      target: { type: ["integer", "null"] },
+      prop: { $ref: "#/$defs/Target", const: 1 },
+      probes: [
+        [1, true],
+        [null, false],
+        [2, false],
+      ],
+      err: /unsupported constraining sibling.*\[const\]|fail closed/i,
+    },
+    {
+      name: "$ref sibling incompatible enum ['wrong', null] (accepted set becomes {null})",
+      target: { type: ["integer", "null"] },
+      prop: { $ref: "#/$defs/Target", enum: ["wrong", null] },
+      probes: [
+        [1, false],
+        [null, true],
+        ["wrong", false],
+      ],
+      err: /unsupported constraining sibling.*\[enum\]|fail closed/i,
+    },
+  ];
+
+  const TARGET_COMPOSITION_ATTACKS: Array<{
+    name: string;
+    target: Record<string, unknown>;
+    probes: Array<[unknown, boolean]>;
+    err: RegExp;
+  }> = [
+    {
+      name: "target integer|null + not {type:null} (null rejected)",
+      target: { type: ["integer", "null"], not: { type: "null" } },
+      probes: [
+        [1, true],
+        [null, false],
+      ],
+      err: /unsupported composition keyword.*\[not\]|fail closed/i,
+    },
+    {
+      name: "target integer|null + oneOf [integer] (null rejected)",
+      target: { type: ["integer", "null"], oneOf: [{ type: "integer" }] },
+      probes: [
+        [1, true],
+        [null, false],
+      ],
+      err: /unsupported composition keyword.*\[oneOf\]|fail closed/i,
+    },
+    {
+      name: "target integer|null + anyOf [integer] (null rejected)",
+      target: { type: ["integer", "null"], anyOf: [{ type: "integer" }] },
+      probes: [
+        [1, true],
+        [null, false],
+      ],
+      err: /unsupported composition keyword.*\[anyOf\]|fail closed/i,
+    },
+    {
+      name: "target integer|null + allOf [integer] (null rejected; must NOT misclassify as object)",
+      target: { type: ["integer", "null"], allOf: [{ type: "integer" }] },
+      probes: [
+        [1, true],
+        [null, false],
+      ],
+      err: /unsupported composition keyword.*\[allOf\]|fail closed/i,
+    },
+    {
+      name: "target integer|null + if/then/else (null rejected)",
+      target: { type: ["integer", "null"], if: { type: "null" }, then: false, else: { type: "integer" } },
+      probes: [
+        [1, true],
+        [null, false],
+      ],
+      err: /unsupported composition keyword.*\b(if|then|else)\b|fail closed/i,
+    },
+  ];
+
+  it("PROOF — every attack schema has Draft 2020-12 semantics a nullable-primitive IR field cannot encode", () => {
+    for (const c of SIBLING_ATTACKS) {
+      const v = ajv2020().compile({
+        $schema: "https://json-schema.org/draft/2020-12/schema",
+        type: "object",
+        properties: { f: c.prop },
+        required: ["f"],
+        $defs: { Target: c.target },
+      });
+      for (const [val, want] of c.probes) {
+        expect(v({ f: val }), `${c.name} :: ${JSON.stringify(val)}`).toBe(want);
+      }
+    }
+    for (const c of TARGET_COMPOSITION_ATTACKS) {
+      const v = ajv2020().compile({
+        $schema: "https://json-schema.org/draft/2020-12/schema",
+        type: "object",
+        properties: { f: { $ref: "#/$defs/Target" } },
+        required: ["f"],
+        $defs: { Target: c.target },
+      });
+      for (const [val, want] of c.probes) {
+        expect(v({ f: val }), `${c.name} :: ${JSON.stringify(val)}`).toBe(want);
+      }
+      // sanity: the "nullable integer" approximation the IR would otherwise emit
+      // disagrees with the real schema on `null`.
+      expect(v({ f: null })).toBe(false);
+    }
+  });
+
+  it("$REF SIBLING ENUM — buildIR throws", () => {
+    expect(() =>
+      ir({ Target: { title: "Target", type: ["integer", "null"] } }, { f: { $ref: "#/$defs/Target", enum: [1, null] } }, ["f"]),
+    ).toThrow(SIBLING_ATTACKS[0].err);
+  });
+
+  it("$REF SIBLING CONST — buildIR throws", () => {
+    expect(() =>
+      ir({ Target: { title: "Target", type: ["integer", "null"] } }, { f: { $ref: "#/$defs/Target", const: 1 } }, ["f"]),
+    ).toThrow(SIBLING_ATTACKS[1].err);
+  });
+
+  it("$REF SIBLING INCOMPATIBLE ENUM — buildIR throws", () => {
+    expect(() =>
+      ir({ Target: { title: "Target", type: ["integer", "null"] } }, { f: { $ref: "#/$defs/Target", enum: ["wrong", null] } }, ["f"]),
+    ).toThrow(SIBLING_ATTACKS[2].err);
+  });
+
+  it("TARGET PRIMITIVE COMPOSITION (not / oneOf / anyOf / allOf / if-then-else) — buildIR throws", () => {
+    for (const c of TARGET_COMPOSITION_ATTACKS) {
+      expect(
+        () => ir({ Target: { title: "Target", ...c.target } }, { f: { $ref: "#/$defs/Target" } }, ["f"]),
+        c.name,
+      ).toThrow(c.err);
+    }
+  });
+
+  it("MISCLASSIFICATION GUARD — a primitive alias that also carries `allOf` is NOT treated as an object", () => {
+    // before the fix this landed in the `object` bucket and crashed the emitter.
+    expect(() =>
+      ir({ Target: { title: "Target", type: ["integer", "null"], allOf: [{ type: "integer" }] } }, { f: { $ref: "#/$defs/Target" } }, ["f"]),
+    ).toThrow(/unsupported composition keyword.*\[allOf\]|fail closed/i);
+    // it never reaches emission and never produces an empty `Target` object type
+    let built: ReturnType<typeof buildIR> | null = null;
+    try {
+      built = ir({ Target: { title: "Target", type: "integer", allOf: [{ minimum: 0 }] } }, { f: { $ref: "#/$defs/Target" } }, ["f"]);
+    } catch {
+      built = null;
+    }
+    expect(built).toBe(null);
+  });
+
+  it("a standalone (unreferenced) primitive-alias with composition ALSO fails closed", () => {
+    expect(() =>
+      buildIR({
+        $schema: "x", $id: "x", title: "T", description: "d", type: "object", properties: {}, required: [],
+        $defs: { Lonely: { title: "Lonely", type: ["number", "null"], not: { type: "null" } } },
+      }),
+    ).toThrow(/unsupported composition keyword.*\[not\]|fail closed/i);
+  });
+
+  // ---- SUPPORTED subset must keep working -----------------------------------
+
+  it("TYPE-SIBLING CONJUNCTION regression — the supported type-only narrowing still works", () => {
+    // A. target integer, sibling ["integer","null"] — sibling cannot WIDEN null in
+    const a = ir(
+      { T: { title: "T", type: "integer" } },
+      { f: { $ref: "#/$defs/T", type: ["integer", "null"] } },
+      ["f"],
+    );
+    expect(sampleFields(a).f).toMatchObject({ nullable: false, type: { int: true } });
+
+    // B. target ["integer","null"], sibling "integer" — sibling NARROWS null away
+    const b = ir(
+      { T: { title: "T", type: ["integer", "null"] } },
+      { f: { $ref: "#/$defs/T", type: "integer" } },
+      ["f"],
+    );
+    expect(sampleFields(b).f).toMatchObject({ nullable: false, type: { int: true } });
+
+    // C. simple nullable target, no constraining sibling — stays nullable
+    const c = ir(
+      { T: { title: "T", type: ["integer", "null"] } },
+      { f: { $ref: "#/$defs/T" } },
+      ["f"],
+    );
+    expect(sampleFields(c).f).toMatchObject({ nullable: true, type: { int: true } });
+
+    // …and the actual schema agrees on A and B (null invalid)
+    const av = ajv2020();
+    const va = av.compile({
+      $schema: "https://json-schema.org/draft/2020-12/schema",
+      type: "object", properties: { f: { $ref: "#/$defs/T", type: ["integer", "null"] } }, required: ["f"],
+      $defs: { T: { type: "integer" } },
+    });
+    expect(va({ f: 1 })).toBe(true);
+    expect(va({ f: null })).toBe(false);
+  });
+
+  it("annotation-only `$ref` siblings (description / title / $comment) remain supported", () => {
+    const built = ir(
+      { T: { title: "T", type: "integer" } },
+      { f: { $ref: "#/$defs/T", description: "a doc", title: "F", $comment: "note" } },
+      ["f"],
+    );
+    expect(sampleFields(built).f).toMatchObject({ nullable: false, type: { int: true }, required: true });
+  });
+
+  it("SIMPLE primitive-alias constraints (pattern / format / minLength / minimum) still build", () => {
+    const built = ir(
+      {
+        Patterned: { title: "Patterned", type: "string", pattern: "^x+$", minLength: 1, maxLength: 4 },
+        Ranged: { title: "Ranged", type: "integer", minimum: 0, maximum: 9 },
+        Formatted: { title: "Formatted", type: "string", format: "uuid" },
+      },
+      {
+        p: { $ref: "#/$defs/Patterned" },
+        r: { $ref: "#/$defs/Ranged" },
+        u: { $ref: "#/$defs/Formatted" },
+      },
+      ["p", "r", "u"],
+    );
+    const f = sampleFields(built);
+    expect(f.p).toMatchObject({ type: { scalar: "string" }, nullable: false });
+    expect(f.r).toMatchObject({ type: { int: true }, nullable: false });
+    expect(f.u).toMatchObject({ type: { scalar: "string" }, nullable: false });
+  });
+
+  it("TARGET integer ENUM definitions are NOT rejected (enum on the target, not a $ref sibling)", () => {
+    // false-nullable target enum: null not in enum -> nullable false
+    const falseNullable = ir(
+      { E: { title: "E", type: ["integer", "null"], enum: [0, 1] } },
+      { req: { $ref: "#/$defs/E" }, opt: { $ref: "#/$defs/E" } },
+      ["req"],
+    );
+    expect(sampleFields(falseNullable).req.nullable).toBe(false);
+    expect(javaOf(falseNullable)).toMatch(/private long req;/);
+    expect(javaOf(falseNullable)).toMatch(/private Long opt;/); // boxed for presence only
+
+    // true-nullable target enum: null in enum -> nullable true, presence-capable
+    const trueNullable = ir(
+      { E: { title: "E", type: ["integer", "null"], enum: [0, 1, null] } },
+      { req: { $ref: "#/$defs/E" }, opt: { $ref: "#/$defs/E" } },
+      ["req"],
+    );
+    expect(sampleFields(trueNullable).req).toMatchObject({ required: true, nullable: true });
+    expect(sampleFields(trueNullable).opt).toMatchObject({ required: false, nullable: true });
+    expect(javaOf(trueNullable)).toMatch(/private Long req;/);
+    expect(javaOf(trueNullable)).toMatch(/private Long opt;/);
+  });
+
+  it("the canonical corpus IR builds unchanged (no schema uses a newly-rejected path)", async () => {
+    const built = buildIR(await bundleSchema());
+    // spot-check a scalar-ref, an int-enum ref, a const ref, an optional numeric
+    const ee = built.types.find((t: { name: string }) => t.name === "EventEnvelope") as { fields: IrField[] };
+    expect(ee.fields.find((f) => f.name === "aggregateVersion")).toMatchObject({ required: false, nullable: false, type: { int: true } });
+    const sr = built.types.find((t: { name: string }) => t.name === "SrItem") as { fields: IrField[] };
+    expect(sr.fields.find((f) => f.name === "currentStep")).toMatchObject({ required: true, nullable: false });
   });
 });
 

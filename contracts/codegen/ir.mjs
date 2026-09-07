@@ -100,13 +100,13 @@ function typePermitsNull(type) {
 }
 
 /**
- * Does the COMPLETE (conjunctive) schema node genuinely permit the JSON `null`
- * value? `type` must allow it AND, when present, an `enum` / `const` must also
- * contain it. This is what tells a TRUE nullable (`{"type":["integer","null"]}`)
- * apart from a FALSE one: `{"type":["integer","null"],"enum":[0,1]}` does NOT
- * permit `null` (it is not in the enum), and neither does
- * `{"$ref":"#/$defs/IntegerScalar","type":["integer","null"]}` when the target
- * says `"type":"integer"` (2020-12 `$ref` siblings are conjunctive).
+ * Does this (single, applicator-free) schema node genuinely permit the JSON
+ * `null` value? `type` must allow it AND, when present, an `enum` / `const` must
+ * also contain it. This is what tells a TRUE nullable
+ * (`{"type":["integer","null"]}`) apart from a FALSE one:
+ * `{"type":["integer","null"],"enum":[0,1]}` does NOT permit `null` (it is not
+ * in the enum). Nodes carrying applicators (`allOf` / `oneOf` / `not` / …) never
+ * reach here — {@link assertSupportedPrimitiveDef} rejects them first.
  */
 function schemaPermitsNull(schema) {
   if (!schema || typeof schema !== "object") return false;
@@ -156,27 +156,78 @@ const REF_ANNOTATION_SIBLINGS = new Set([
 ]);
 
 /**
- * Resolve the nullability of a `$ref` field node under Draft 2020-12 conjunctive
- * `$ref`-sibling semantics.
+ * The ONLY constraining `$ref` sibling this IR models under Draft 2020-12
+ * conjunctive semantics: a `type` that NARROWS the referenced primitive's base
+ * type / nullability (it can never widen — `$ref` siblings are conjunctive).
  *
- *   nullable  <=>  the referenced target permits `null`  AND  every constraining
- *               sibling on the `$ref` node also permits `null`.
- *
- * A sibling `type` / `enum` / `const` that only narrows values is composed; any
- * other constraining sibling, or a sibling `type` whose base type disagrees with
- * the target, is something the IR must NOT guess at — it FAILS CLOSED (throws).
+ * `enum` / `const` / applicator siblings restrict the referenced value's DOMAIN
+ * (its exact accepted set), which the structural IR does not represent — the IR
+ * would silently emit "any integer" for `{ "$ref": …, "enum": [1, null] }`.
+ * Those are UNSUPPORTED: `buildIR` FAILS CLOSED rather than emit an
+ * approximation. (Implementing them fully would mean teaching every
+ * Java/Kotlin/Go emitter complete enum/const/applicator semantics — explicitly
+ * out of scope for M9.2.)
  */
-function composeRefNullability(node, targetDef, kind, target, where) {
-  const targetNullable = kind === "object" ? false : schemaPermitsNull(targetDef);
-  const constraining = Object.keys(node).filter((k) => !REF_ANNOTATION_SIBLINGS.has(k));
-  if (constraining.length === 0) return targetNullable;
+const COMPOSABLE_REF_SIBLINGS = new Set(["type"]);
 
-  const composable = new Set(["type", "enum", "const"]);
-  const opaque = constraining.filter((k) => !composable.has(k));
-  if (opaque.length) {
+/**
+ * JSON Schema applicator / composition keywords whose complete effect on a
+ * schema's accepted value domain the structural IR does NOT represent. Their
+ * presence on a primitive-shaped definition (scalar alias / enum / const) — or
+ * inside a primitive `$ref` target — means the IR cannot faithfully classify the
+ * value, so `buildIR` FAILS CLOSED. Object definitions keep their own `allOf`
+ * merge in `resolveObject`; this guard never runs on them.
+ */
+const UNREPRESENTABLE_PRIMITIVE_KEYWORDS = [
+  "allOf",
+  "anyOf",
+  "oneOf",
+  "not",
+  "if",
+  "then",
+  "else",
+  "dependentSchemas",
+  "dependentRequired",
+  "$ref",
+  "$dynamicRef",
+];
+
+/** The unsupported applicator/composition keywords present on a schema node (may be empty). */
+function unrepresentableComposition(schema) {
+  if (!schema || typeof schema !== "object") return [];
+  return UNREPRESENTABLE_PRIMITIVE_KEYWORDS.filter((k) => k in schema);
+}
+
+/**
+ * Fail closed unless a primitive-shaped `$defs` definition (scalar alias / enum /
+ * const) carries only IR-representable keywords. A `type ["integer","null"]`
+ * alias that also carries `not` / `oneOf` / `anyOf` / `allOf` (etc.) can reject
+ * `null` or narrow its domain in a way the IR would misreport as a plain
+ * nullable primitive.
+ */
+function assertSupportedPrimitiveDef(def, name) {
+  const bad = unrepresentableComposition(def);
+  if (bad.length) {
     throw new Error(
-      `IR ${where}: $ref to ${target} carries non-composable sibling keyword(s) [${opaque.join(", ")}] — ` +
-        "Draft 2020-12 $ref siblings are conjunctive; the IR fails closed rather than guess the composed schema",
+      `IR: $defs/${name} is a primitive-alias / enum definition carrying unsupported composition keyword(s) [${bad.join(", ")}] — ` +
+        "the structural IR cannot represent the complete effective value semantics; fail closed " +
+        "(M9.2 supports only simple primitive scalars + a type-only $ref-sibling narrowing)",
+    );
+  }
+}
+
+/**
+ * Fail closed unless a `$ref` field node carries only pure annotations and, at
+ * most, a base-agreeing `type` sibling. Runs BEFORE nullability resolution.
+ */
+function assertSupportedRefSiblings(node, target, kind, where) {
+  const constraining = Object.keys(node).filter((k) => !REF_ANNOTATION_SIBLINGS.has(k));
+  const unsupported = constraining.filter((k) => !COMPOSABLE_REF_SIBLINGS.has(k));
+  if (unsupported.length) {
+    throw new Error(
+      `IR ${where}: $ref to ${target} carries unsupported constraining sibling(s) [${unsupported.join(", ")}] — ` +
+        "Draft 2020-12 $ref siblings are conjunctive and the IR models only a type-only narrowing; " +
+        "enum / const / applicator siblings restrict the value domain unrepresentably — fail closed",
     );
   }
   if (node.type !== undefined) {
@@ -188,7 +239,18 @@ function composeRefNullability(node, targetDef, kind, target, where) {
       );
     }
   }
-  return targetNullable && schemaPermitsNull(node);
+}
+
+/**
+ * Resolve the VALUE nullability of a `$ref` field node under Draft 2020-12
+ * conjunctive semantics: `null` is permitted only if the referenced target
+ * permits it AND the (already-validated, type-only) sibling permits it too. A
+ * sibling `type` can only narrow — never widen — the referenced target.
+ */
+function composeRefNullability(node, targetDef, kind) {
+  const targetNullable = kind === "object" ? false : schemaPermitsNull(targetDef);
+  if (node.type === undefined) return targetNullable;
+  return targetNullable && typePermitsNull(node.type);
 }
 
 export function buildIR(bundled) {
@@ -196,19 +258,27 @@ export function buildIR(bundled) {
   const names = Object.keys(defs);
 
   // Pass 1 — classify every def so field resolution can tell scalar aliases
-  // (rendered as the primitive) from real named types.
+  // (rendered as the primitive) from real named types. A primitive-shaped
+  // definition that carries composition the IR cannot represent FAILS CLOSED
+  // here — never a silent approximation, never a misclassification as an object.
   const kinds = new Map();
   for (const name of names) {
     const s = defs[name];
-    if (s.enum && baseType(s.type) === "string") kinds.set(name, "enum-string");
-    else if (s.enum && baseType(s.type) === "integer") kinds.set(name, "enum-integer");
-    else if (s.const !== undefined) kinds.set(name, "const");
-    else if (baseType(s.type) === "object" || s.allOf) kinds.set(name, "object");
-    else if (!s.enum && baseType(s.type) === "string") kinds.set(name, "scalar-string");
-    else if (!s.enum && baseType(s.type) === "integer") kinds.set(name, "scalar-integer");
-    else if (!s.enum && baseType(s.type) === "number") kinds.set(name, "scalar-number");
-    else if (!s.enum && baseType(s.type) === "boolean") kinds.set(name, "scalar-boolean");
+    const bt = baseType(s.type);
+    let kind;
+    if (s.enum && bt === "string") kind = "enum-string";
+    else if (s.enum && bt === "integer") kind = "enum-integer";
+    else if (s.const !== undefined) kind = "const";
+    // An object is `type: "object"` OR a bare `allOf` with no primitive `type`.
+    // A primitive alias that merely *also* has `allOf` must NOT land here.
+    else if (bt === "object" || (s.allOf && bt === undefined)) kind = "object";
+    else if (!s.enum && bt === "string") kind = "scalar-string";
+    else if (!s.enum && bt === "integer") kind = "scalar-integer";
+    else if (!s.enum && bt === "number") kind = "scalar-number";
+    else if (!s.enum && bt === "boolean") kind = "scalar-boolean";
     else throw new Error(`IR: cannot classify $defs/${name}: ${JSON.stringify(s).slice(0, 120)}`);
+    if (kind !== "object") assertSupportedPrimitiveDef(s, name);
+    kinds.set(name, kind);
   }
 
   const resolveFieldType = (node, where) => {
@@ -219,9 +289,11 @@ export function buildIR(bundled) {
       const kind = kinds.get(target);
       if (!kind) throw new Error(`IR ${where}: $ref to unclassifiable ${target}`);
       // Draft 2020-12: a `$ref` node's own keywords are CONJUNCTIVE with the
-      // target. Property optionality (the `required` list) is handled by the
-      // caller; VALUE nullability of the composed schema is resolved here.
-      const nullable = composeRefNullability(node, defs[target], kind, target, where);
+      // target. Reject anything the IR cannot faithfully compose (enum / const /
+      // applicator siblings), then resolve VALUE nullability of the type-only
+      // composition. Property optionality (the `required` list) is the caller's.
+      assertSupportedRefSiblings(node, target, kind, where);
+      const nullable = composeRefNullability(node, defs[target], kind);
       const primitive = PRIMITIVE_REF_TYPE[kind];
       if (primitive) return { type: { ...primitive }, nullable };
       if (kind === "enum-string" || kind === "const" || kind === "enum-integer" || kind === "object") {
