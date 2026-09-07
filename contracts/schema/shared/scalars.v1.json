@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://contracts.kpss-os.dev/shared/scalars/v1",
+  "$id": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json",
   "title": "Scalars",
   "description": "Reusable primitive formats shared by every KPSS-OS cross-runtime contract. Canonical source — do not hand-edit generated output.",
   "$defs": {

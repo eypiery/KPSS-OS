@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://contracts.kpss-os.dev/shared/event-envelope/v1",
+  "$id": "https://contracts.kpss-os.dev/schema/shared/event-envelope.v1.json",
   "title": "EventEnvelope contract (v1)",
   "description": "Canonical cross-runtime domain-event envelope, Wave-1 compatibility shape. Mirrors the current @kpss/contracts EventEnvelope<T> field-for-field. M9.2 enrichment fields (correlation_id, causation_id, aggregate_version, stream_sequence, aggregate_type/aggregate_id promotion, W3C trace propagation) are deliberately NOT present here — they belong to a separate M9.2 plan item.",
   "x-contract": {
@@ -15,10 +15,10 @@
     "EventEnvelope": {
       "title": "EventEnvelope",
       "type": "object",
-      "description": "Canonical cross-runtime domain-event envelope (Wave-1 compatibility shape).",
+      "description": "Canonical cross-runtime domain-event envelope (Wave-1 compatibility shape). The generic `version` accepts any MAJOR.MINOR.PATCH; a concrete event contract pins its envelope MAJOR to its own x-contract.version (see events/*.json).",
       "properties": {
         "eventId": {
-          "$ref": "scalars.v1.json#/$defs/Uuid",
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
           "description": "Unique event identifier (UUID) for deduplication and idempotency."
         },
         "type": {
@@ -27,11 +27,11 @@
           "description": "Dot-separated event type, e.g. \"study.session.completed\"."
         },
         "version": {
-          "$ref": "scalars.v1.json#/$defs/ContractVersion",
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/ContractVersion",
           "description": "Contract version of this event type, MAJOR.MINOR.PATCH."
         },
         "occurredAt": {
-          "$ref": "scalars.v1.json#/$defs/IsoDateTime",
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/IsoDateTime",
           "description": "When the fact happened (committing transaction time), ISO-8601 UTC."
         },
         "traceId": {

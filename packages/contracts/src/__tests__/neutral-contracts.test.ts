@@ -1,30 +1,31 @@
 /**
- * @fileoverview Parity contract harness for the language-neutral contract
- * pipeline (roadmap §M9.1 / §M11 deliverable 1).
+ * @fileoverview Parity + hardening harness for the language-neutral contract
+ * pipeline (roadmap §M9.1 / §M11 deliverable 1), including the full Codex
+ * remediation coverage (H1–H3, M1–M5).
  *
- * Runtime companion to the compile-time lock in `../neutral-parity.ts`. Verifies:
- *   - the canonical JSON Schema source is valid Draft 2020-12;
- *   - `contracts:generate` produces exactly what is committed (no stale output);
- *   - two clean generations are byte-identical (determinism, PART 11);
- *   - a value valid under the legacy @kpss/contracts type is valid under the
- *     neutral schema (no accidental field loss, PART 10.3);
- *   - required / optional and enum / discriminant semantics are preserved;
- *   - canonical version metadata survives into the generated manifest;
- *   - the generated target is reachable through `@kpss/contracts`.
- *
+ * Runtime companion to the compile-time lock in `../neutral-parity.ts`.
  * Hermetic: no network, no DB, synthetic identifiers only.
  */
 
+import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { mkdtemp, cp, readdir, readFile, writeFile, rm } from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
-import { readFile } from "node:fs/promises";
-import { fileURLToPath } from "node:url";
 
 import Ajv2020 from "ajv/dist/2020.js";
 import addFormats from "ajv-formats";
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { bundleSchema, SCHEMA_MODULES, SCHEMA_ROOT } from "../../../../contracts/codegen/bundle.mjs";
-import { generateAll, normalise, REPO_ROOT } from "../../../../contracts/codegen/generate.mjs";
+import {
+  loadRegistry,
+  assertRegistryCoverage,
+  SCHEMA_ROOT,
+} from "../../../../contracts/codegen/registry.mjs";
+import { bundleSchema } from "../../../../contracts/codegen/bundle.mjs";
+import { resolveGraph } from "../../../../contracts/codegen/resolve.mjs";
+import { buildIR } from "../../../../contracts/codegen/ir.mjs";
+import { auditGenerated, generateAll, generateRelative, normalise, REPO_ROOT } from "../../../../contracts/codegen/generate.mjs";
 import { generated } from "../index.js";
 import { NEUTRAL_CONTRACT_MANIFEST } from "../generated/index.js";
 import type {
@@ -35,32 +36,44 @@ import type {
 } from "../progress.js";
 import type { EventEnvelope } from "../events.js";
 
-const SCHEMA_ID = "https://contracts.kpss-os.dev/index";
+// --- helpers ----------------------------------------------------------------
 
-// Recreates ajv against the bundled canonical schema.
-async function buildValidator() {
-  const bundled = await bundleSchema();
-  const ajv = new Ajv2020({ strict: false, allErrors: true });
-  addFormats(ajv);
-  ajv.addSchema(bundled, SCHEMA_ID);
-  const def = (name: string) => {
-    const v = ajv.getSchema(`${SCHEMA_ID}#/$defs/${name}`);
-    if (!v) throw new Error(`no compiled schema for ${name}`);
-    return v;
-  };
-  return { bundled, ajv, def };
+const UUID_A = "00000000-0000-4000-8000-000000000001";
+const UUID_B = "00000000-0000-4000-8000-000000000002";
+const UUID_C = "00000000-0000-4000-8000-000000000003";
+
+const tmpDirs: string[] = [];
+async function schemaSandbox(mutate: (root: string) => Promise<void>): Promise<string> {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "kpss-contracts-"));
+  tmpDirs.push(dir);
+  const root = path.join(dir, "schema");
+  await cp(SCHEMA_ROOT, root, { recursive: true });
+  await mutate(root);
+  return root;
+}
+afterAll(async () => {
+  await Promise.all(tmpDirs.map((d) => rm(d, { recursive: true, force: true })));
+});
+
+async function expectSchemaThrows(mutate: (root: string) => Promise<void>, matcher: RegExp) {
+  const root = await schemaSandbox(mutate);
+  let err: unknown;
+  try {
+    await bundleSchema(root);
+  } catch (e) {
+    err = e;
+  }
+  expect(err, "expected the pipeline to fail closed").toBeDefined();
+  expect(String((err as Error).message)).toMatch(matcher);
 }
 
-// --- synthetic fixtures (typed to the LEGACY surface) ------------------------
-
-const SYNTHETIC_UUID = "00000000-0000-4000-8000-000000000001";
-const SYNTHETIC_UUID_2 = "00000000-0000-4000-8000-000000000002";
+// legacy-typed synthetic fixtures ------------------------------------------------
 
 const legacySrItem: SrItemDto = {
-  id: SYNTHETIC_UUID,
-  userId: SYNTHETIC_UUID_2,
+  id: UUID_A,
+  userId: UUID_B,
   refType: "konu",
-  topicId: SYNTHETIC_UUID,
+  topicId: UUID_A,
   wrongAnswerId: null,
   currentStep: 7,
   nextReviewDate: "2026-09-07",
@@ -68,195 +81,574 @@ const legacySrItem: SrItemDto = {
   lapseCount: 0,
   createdAt: "2026-09-07T12:00:00.000Z",
 };
-
-const legacyStudySessionCompletedEvent: EventEnvelope<{
-  studySessionId: string;
-  userId: string;
-  subjectId: string;
-  topicId: string | null;
-}> = {
-  eventId: SYNTHETIC_UUID,
+const legacyEvent: EventEnvelope<{ studySessionId: string; userId: string; subjectId: string; topicId: string | null }> = {
+  eventId: UUID_A,
   type: "study.session.completed",
   version: "1.0.0",
   occurredAt: "2026-09-07T12:00:00.000Z",
   traceId: "trace-synthetic",
   producer: "kpss-core",
-  payload: {
-    studySessionId: SYNTHETIC_UUID,
-    userId: SYNTHETIC_UUID_2,
-    subjectId: SYNTHETIC_UUID,
-    topicId: null,
-  },
+  payload: { studySessionId: UUID_A, userId: UUID_B, subjectId: UUID_C, topicId: null },
 };
-
-const legacySubmitReviewRequest: SubmitSrReviewRequest = {
-  srItemId: SYNTHETIC_UUID,
-  result: "hatirladim",
-};
-
-const legacySubmitReviewResponse: SubmitSrReviewResponse = {
-  srItemId: SYNTHETIC_UUID,
+const legacySubmitReq: SubmitSrReviewRequest = { srItemId: UUID_A, result: "hatirladim" };
+const legacySubmitRes: SubmitSrReviewResponse = {
+  srItemId: UUID_A,
   stepBefore: 3,
   stepAfter: 7,
   statusAfter: "aktif",
   nextReviewDate: "2026-09-21",
 };
-
-const legacyDueReviewsSummary: DueReviewsSummaryDto = {
+const legacyDueSummary: DueReviewsSummaryDto = {
   dueTodayCount: 1,
   overdueCount: 0,
   totalActiveCount: 1,
   items: [legacySrItem],
 };
 
-// ---------------------------------------------------------------------------
+// ===========================================================================
 
-describe("neutral contract pipeline — canonical source", () => {
-  it("every module is valid JSON Schema Draft 2020-12 with a stable $id", async () => {
-    for (const rel of SCHEMA_MODULES) {
-      const raw = JSON.parse(await readFile(path.join(SCHEMA_ROOT, rel), "utf8"));
-      expect(raw.$schema).toBe("https://json-schema.org/draft/2020-12/schema");
-      expect(typeof raw.$id).toBe("string");
-      expect(raw.$id).toMatch(/^https:\/\/contracts\.kpss-os\.dev\//);
+describe("neutral contract pipeline — canonical source & standards resolution (H1)", () => {
+  it("every module has a canonical $id that matches its path", async () => {
+    const reg = await loadRegistry();
+    for (const m of reg.modules) {
+      expect(m.id).toBe(`https://contracts.kpss-os.dev/schema/${m.relpath}`);
+      expect(m.doc.$schema).toBe("https://json-schema.org/draft/2020-12/schema");
     }
   });
 
-  it("bundles into one self-contained schema that ajv can compile", async () => {
-    const { bundled } = await buildValidator();
-    expect(Object.keys(bundled.$defs)).toEqual(
-      expect.arrayContaining([
-        "EventEnvelope",
-        "SrItem",
-        "StudySessionCompletedEvent",
-        "SubmitSrReviewRequest",
-        "SubmitSrReviewResponse",
-        "GetDueReviewsSummaryRequest",
-        "GetDueReviewsSummaryResponse",
-      ]),
-    );
-    // primitives are inlined, not left as their own named type
-    expect(bundled.$defs).not.toHaveProperty("Uuid");
-    // no external / dangling refs survive the bundle
-    expect(JSON.stringify(bundled)).not.toMatch(/"\$ref":\s*"[^#][^"]*"/);
+  it("the COMPLETE graph resolves under a standards-compliant Draft 2020-12 resolver (no bundler)", async () => {
+    const { validateAggregate, ajv } = await resolveGraph();
+    expect(typeof validateAggregate).toBe("function");
+    // A standards resolver can dereference every cross-resource $id.
+    const ev = ajv.getSchema(
+      "https://contracts.kpss-os.dev/schema/events/study-session-completed.v1.json#/$defs/StudySessionCompletedEvent",
+    )!;
+    expect(ev(legacyEvent)).toBe(true);
+  });
+
+  it("rejects a cross-resource $ref to a FOREIGN / unregistered resource (fail closed)", async () => {
+    await expectSchemaThrows(async (root) => {
+      const p = path.join(root, "shared/sr-item.v1.json");
+      const doc = JSON.parse(await readFile(p, "utf8"));
+      doc.$defs.SrItem.properties.id = { $ref: "https://evil.example.com/attacker.json#/$defs/Uuid" };
+      await writeFile(p, JSON.stringify(doc, null, 2));
+    }, /FOREIGN|foreign|unregistered/);
+  });
+
+  it("rejects a cross-resource $ref to an unknown resource path under the canonical base", async () => {
+    await expectSchemaThrows(async (root) => {
+      const p = path.join(root, "shared/sr-item.v1.json");
+      const doc = JSON.parse(await readFile(p, "utf8"));
+      doc.$defs.SrItem.properties.id = {
+        $ref: "https://contracts.kpss-os.dev/schema/shared/does-not-exist.v1.json#/$defs/Uuid",
+      };
+      await writeFile(p, JSON.stringify(doc, null, 2));
+    }, /unregistered|foreign|does-not-exist/);
+  });
+
+  it("rejects a $ref to an unknown $defs name in a registered resource", async () => {
+    await expectSchemaThrows(async (root) => {
+      const p = path.join(root, "shared/sr-item.v1.json");
+      const doc = JSON.parse(await readFile(p, "utf8"));
+      doc.$defs.SrItem.properties.status = {
+        $ref: "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/NoSuchDef",
+      };
+      await writeFile(p, JSON.stringify(doc, null, 2));
+    }, /no \$defs\/NoSuchDef|no such definition/i);
+  });
+
+  it("rejects a duplicate $defs name across two resources (fail closed)", async () => {
+    await expectSchemaThrows(async (root) => {
+      const p = path.join(root, "shared/scalars.v1.json");
+      const doc = JSON.parse(await readFile(p, "utf8"));
+      doc.$defs.SrItem = { title: "SrItem", type: "string" };
+      await writeFile(p, JSON.stringify(doc, null, 2));
+    }, /duplicate \$defs name/);
+  });
+
+  it("keeps $ref sibling semantics CONJUNCTIVE — a sibling cannot override the referenced target", async () => {
+    // sr-item.status refs SrItemStatus (enum). Add a sibling `minLength` — 2020-12
+    // conjunction means the value must satisfy BOTH the enum AND minLength, it
+    // must NOT silently become a plain string.
+    const root = await schemaSandbox(async (r) => {
+      const p = path.join(r, "shared/sr-item.v1.json");
+      const doc = JSON.parse(await readFile(p, "utf8"));
+      doc.$defs.SrItem.properties.status = {
+        $ref: "#/$defs/SrItemStatus",
+        description: "with a sibling annotation",
+      };
+      await writeFile(p, JSON.stringify(doc, null, 2));
+    });
+    const bundled = (await bundleSchema(root)) as unknown as {
+      $defs: Record<string, { properties: Record<string, { $ref?: string; description?: string }> }>;
+    };
+    const statusSchema = bundled.$defs.SrItem.properties.status;
+    // the bundled node still carries the $ref (not merged / flattened away)
+    expect(statusSchema.$ref).toBe("#/$defs/SrItemStatus");
+    expect(statusSchema.description).toBe("with a sibling annotation");
+    // and validation is still the enum's — "bogus" fails.
+    const ajv = new Ajv2020({ strict: false });
+    addFormats(ajv);
+    const v = ajv.compile(bundled);
+    expect(v({ ...bundledAggregateFixture(), srItem: { ...legacySrItem, status: "bogus" } })).toBe(false);
+  });
+
+  it("rejects an inlined-scalar $ref that carries a CONSTRAINING (non-annotation) sibling", async () => {
+    await expectSchemaThrows(async (root) => {
+      const p = path.join(root, "shared/sr-item.v1.json");
+      const doc = JSON.parse(await readFile(p, "utf8"));
+      doc.$defs.SrItem.properties.id = {
+        $ref: "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+        maxLength: 4,
+      };
+      await writeFile(p, JSON.stringify(doc, null, 2));
+    }, /non-annotation sibling/);
   });
 });
 
-describe("neutral contract pipeline — codegen", () => {
-  it("committed generated output is not stale", async () => {
-    const files = await generateAll();
-    const stale: string[] = [];
-    for (const [absPath, expected] of files) {
-      let committed: string | null = null;
-      try {
-        committed = normalise(await readFile(absPath, "utf8"));
-      } catch {
-        committed = null;
-      }
-      if (committed !== expected) stale.push(path.relative(REPO_ROOT, absPath).replace(/\\/g, "/"));
-    }
-    expect(stale, `stale generated files — run \`npm run contracts:generate\`: ${stale.join(", ")}`).toEqual([]);
+function bundledAggregateFixture() {
+  return {
+    eventEnvelope: legacyEvent,
+    srItem: legacySrItem,
+    studySessionCompletedEvent: legacyEvent,
+    submitSrReviewRequest: legacySubmitReq,
+    submitSrReviewResponse: legacySubmitRes,
+    getDueReviewsSummaryRequest: {},
+    getDueReviewsSummaryResponse: legacyDueSummary,
+  };
+}
+
+describe("neutral contract pipeline — registry coverage (M1)", () => {
+  it("discovered resources === resources reachable from index.json", async () => {
+    const reg = await loadRegistry();
+    const cov = assertRegistryCoverage(reg);
+    expect(cov.resourceCount).toBe(reg.modules.length);
   });
 
-  it("is deterministic across two clean generations", async () => {
+  it("an UNREGISTERED canonical schema (not reachable from index.json) fails coverage", async () => {
+    const root = await schemaSandbox(async (r) => {
+      await writeFile(
+        path.join(r, "shared/orphan.v1.json"),
+        JSON.stringify(
+          {
+            $schema: "https://json-schema.org/draft/2020-12/schema",
+            $id: "https://contracts.kpss-os.dev/schema/shared/orphan.v1.json",
+            $defs: { Orphan: { title: "Orphan", type: "string" } },
+          },
+          null,
+          2,
+        ),
+      );
+    });
+    const reg = await loadRegistry(root);
+    expect(() => assertRegistryCoverage(reg)).toThrow(/orphan canonical schema/i);
+  });
+
+  it("a canonical schema whose $id does not match its path fails registration", async () => {
+    const root = await schemaSandbox(async (r) => {
+      const p = path.join(r, "shared/scalars.v1.json");
+      const doc = JSON.parse(await readFile(p, "utf8"));
+      doc.$id = "https://contracts.kpss-os.dev/schema/shared/scalars-WRONG.v1.json";
+      await writeFile(p, JSON.stringify(doc, null, 2));
+    });
+    await expect(loadRegistry(root)).rejects.toThrow(/unregistered or misplaced schema/i);
+  });
+
+  it("index.json referencing a missing resource fails coverage", async () => {
+    const root = await schemaSandbox(async (r) => {
+      const p = path.join(r, "index.json");
+      const doc = JSON.parse(await readFile(p, "utf8"));
+      doc.properties.ghost = { $ref: "https://contracts.kpss-os.dev/schema/shared/ghost.v1.json#/$defs/Ghost" };
+      doc.required.push("ghost");
+      await writeFile(p, JSON.stringify(doc, null, 2));
+    });
+    const reg = await loadRegistry(root);
+    expect(() => assertRegistryCoverage(reg)).toThrow(/unregistered|foreign|ghost/i);
+  });
+});
+
+describe("neutral contract pipeline — codegen freshness, determinism, orphans (M1/PART14)", () => {
+  let files: Map<string, string>;
+  beforeAll(async () => {
+    files = await generateAll();
+  });
+
+  it("committed generated output is present + current (no stale)", async () => {
+    const bad: string[] = [];
+    for (const [absPath, want] of files) {
+      let got: string | null = null;
+      try {
+        got = normalise(await readFile(absPath, "utf8"));
+      } catch {
+        got = null;
+      }
+      if (got !== want) bad.push(path.relative(REPO_ROOT, absPath).replace(/\\/g, "/"));
+    }
+    expect(bad, `run \`npm run contracts:generate\`: ${bad.join(", ")}`).toEqual([]);
+  });
+
+  it("is byte-identical across two clean generations", async () => {
     const a = await generateAll();
     const b = await generateAll();
     expect([...b.keys()].sort()).toEqual([...a.keys()].sort());
-    for (const [key, value] of a) expect(b.get(key)).toBe(value);
+    for (const [k, v] of a) expect(b.get(k)).toBe(v);
   });
 
-  it("emits a target for every runtime the roadmap names", async () => {
-    const files = [...(await generateAll()).keys()].map((p) => path.relative(REPO_ROOT, p).replace(/\\/g, "/"));
-    expect(files).toEqual(
+  it("emits a target for every runtime the roadmap names", () => {
+    const rels = [...files.keys()].map((p) => path.relative(REPO_ROOT, p).replace(/\\/g, "/"));
+    expect(rels).toEqual(
       expect.arrayContaining([
         "packages/contracts/src/generated/contracts.ts",
-        "contracts/generated/java/Contracts.java",
+        "contracts/generated/java/dev/kpssos/contracts/generated/SrItem.java",
         "contracts/generated/kotlin/Contracts.kt",
         "contracts/generated/go/contracts.go",
       ]),
     );
   });
+
+  it("no output contains an absolute path / username / CRLF; determinism is proven above", () => {
+    for (const [p, content] of files) {
+      expect(content, p).not.toMatch(/[A-Za-z]:[\\/]Users[\\/]|\/home\/[a-z]+\/|\/Users\/[a-z]+\//i);
+      expect(content, p).not.toContain("\r\n");
+      expect(content.endsWith("\n"), p).toBe(true);
+    }
+  });
 });
 
-describe("neutral contract pipeline — legacy ↔ generated parity (data level)", () => {
-  let harness: Awaited<ReturnType<typeof buildValidator>>;
+describe("neutral contract pipeline — contracts:check fails closed in isolation (PART 15)", () => {
+  let expected: Map<string, string>;
+  const GEN_SUBTREES = ["contracts/generated", "packages/contracts/src/generated"];
+
   beforeAll(async () => {
-    harness = await buildValidator();
+    expected = await generateRelative();
   });
+
+  async function sandbox(): Promise<string> {
+    const base = await mkdtemp(path.join(os.tmpdir(), "kpss-check-"));
+    tmpDirs.push(base);
+    for (const sub of GEN_SUBTREES) {
+      await cp(path.join(REPO_ROOT, sub), path.join(base, sub), { recursive: true });
+    }
+    return base;
+  }
+
+  it("clean copy → no problems, and the audit performs ZERO writes", async () => {
+    const base = await sandbox();
+    const hashBefore = createSubtreeHash(base);
+    expect(await auditGenerated(expected, base)).toEqual([]);
+    expect(await createSubtreeHash(base)).toBe(await hashBefore);
+  });
+
+  it("stale (modified) generated output → FAIL", async () => {
+    const base = await sandbox();
+    const f = path.join(base, "contracts/generated/go/contracts.go");
+    await writeFile(f, (await readFile(f, "utf8")) + "\n// tampered\n");
+    expect((await auditGenerated(expected, base)).join("\n")).toMatch(/STALE\s+contracts\/generated\/go\/contracts\.go/);
+  });
+
+  it("missing expected generated output → FAIL", async () => {
+    const base = await sandbox();
+    await rm(path.join(base, "packages/contracts/src/generated/manifest.ts"));
+    expect((await auditGenerated(expected, base)).join("\n")).toMatch(/MISSING\s+packages\/contracts\/src\/generated\/manifest\.ts/);
+  });
+
+  it("orphan generated output → FAIL", async () => {
+    const base = await sandbox();
+    await writeFile(path.join(base, "packages/contracts/src/generated/orphan.ts"), "export const junk = 1;\n");
+    await writeFile(path.join(base, "contracts/generated/java/dev/kpssos/contracts/generated/Orphan.java"), "package x;\n");
+    const out = (await auditGenerated(expected, base)).join("\n");
+    expect(out).toMatch(/ORPHAN\s+packages\/contracts\/src\/generated\/orphan\.ts/);
+    expect(out).toMatch(/ORPHAN\s+contracts\/generated\/java\/.*Orphan\.java/);
+  });
+
+  it("a canonical schema change without regeneration → the audit reports STALE against the committed tree", async () => {
+    const schemaRoot = await schemaSandbox(async (r) => {
+      const p = path.join(r, "shared/sr-item.v1.json");
+      const doc = JSON.parse(await readFile(p, "utf8"));
+      doc.$defs.SrItem.properties.extraNote = { type: "string", description: "new optional field" };
+      await writeFile(p, JSON.stringify(doc, null, 2));
+    });
+    const mutatedExpected = await generateRelative(schemaRoot);
+    expect(mutatedExpected.get("contracts/generated/kotlin/Contracts.kt")).toContain("extraNote");
+    const problems = (await auditGenerated(mutatedExpected, REPO_ROOT)).join("\n");
+    expect(problems).toMatch(/STALE\s+contracts\/generated\/kotlin\/Contracts\.kt/);
+    expect(problems).toMatch(/STALE\s+packages\/contracts\/src\/generated\/contracts\.ts/);
+  });
+});
+
+async function createSubtreeHash(base: string): Promise<string> {
+  const h = createHash("sha256");
+  const walk = async (d: string) => {
+    for (const e of (await readdir(d, { withFileTypes: true })).sort((a, b) => a.name.localeCompare(b.name))) {
+      const p = path.join(d, e.name);
+      if (e.isDirectory()) await walk(p);
+      else h.update(path.relative(base, p)).update(await readFile(p));
+    }
+  };
+  await walk(base);
+  return h.digest("hex");
+}
+
+describe("neutral contract pipeline — legacy ↔ generated data parity (M4)", () => {
+  let g: Awaited<ReturnType<typeof resolveGraph>>;
+  beforeAll(async () => {
+    g = await resolveGraph();
+  });
+  const def = (rel: string, name: string) => g.def(rel, name);
 
   it("a legacy-typed value validates against the neutral schema (no field loss)", () => {
-    expect(harness.def("SrItem")(legacySrItem)).toBe(true);
-    expect(harness.def("StudySessionCompletedEvent")(legacyStudySessionCompletedEvent)).toBe(true);
-    expect(harness.def("SubmitSrReviewRequest")(legacySubmitReviewRequest)).toBe(true);
-    expect(harness.def("SubmitSrReviewResponse")(legacySubmitReviewResponse)).toBe(true);
-    expect(harness.def("GetDueReviewsSummaryResponse")(legacyDueReviewsSummary)).toBe(true);
-  });
-
-  it("every legacy field name is present in the corresponding schema", () => {
-    const defs = harness.bundled.$defs as Record<string, { properties?: Record<string, unknown> }>;
-    const props = (name: string) => Object.keys(defs[name].properties ?? {});
-    expect(props("SrItem")).toEqual(expect.arrayContaining(Object.keys(legacySrItem)));
-    expect(props("SubmitSrReviewResponse")).toEqual(
-      expect.arrayContaining(Object.keys(legacySubmitReviewResponse)),
-    );
-    expect(props("GetDueReviewsSummaryResponse")).toEqual(
-      expect.arrayContaining(Object.keys(legacyDueReviewsSummary)),
-    );
+    expect(def("shared/sr-item.v1.json", "SrItem")(legacySrItem)).toBe(true);
+    expect(def("events/study-session-completed.v1.json", "StudySessionCompletedEvent")(legacyEvent)).toBe(true);
+    expect(def("commands/progress.submit-sr-review.v1.json", "SubmitSrReviewRequest")(legacySubmitReq)).toBe(true);
+    expect(def("commands/progress.submit-sr-review.v1.json", "SubmitSrReviewResponse")(legacySubmitRes)).toBe(true);
+    expect(def("queries/progress.get-due-reviews-summary.v1.json", "GetDueReviewsSummaryResponse")(legacyDueSummary)).toBe(true);
   });
 
   it("preserves required vs optional semantics", () => {
-    const srItem = harness.def("SrItem");
-    const without = (key: keyof SrItemDto) => {
-      const clone: Record<string, unknown> = { ...legacySrItem };
-      delete clone[key];
-      return clone;
+    const srItem = def("shared/sr-item.v1.json", "SrItem");
+    const without = (k: keyof SrItemDto) => {
+      const c: Record<string, unknown> = { ...legacySrItem };
+      delete c[k];
+      return c;
     };
-    expect(srItem(without("id"))).toBe(false); // id is required
-    expect(srItem(without("topicId"))).toBe(true); // topicId is optional
-
-    const req = harness.def("SubmitSrReviewRequest");
-    expect(req({ srItemId: SYNTHETIC_UUID })).toBe(false); // result is required
+    expect(srItem(without("id"))).toBe(false);
+    expect(srItem(without("topicId"))).toBe(true);
+    expect(def("commands/progress.submit-sr-review.v1.json", "SubmitSrReviewRequest")({ srItemId: UUID_A })).toBe(false);
   });
 
-  it("preserves enum and discriminant values", () => {
-    expect(harness.def("SrItem")({ ...legacySrItem, refType: "bogus" })).toBe(false);
-    expect(harness.def("SrItem")({ ...legacySrItem, currentStep: 5 })).toBe(false);
-    expect(harness.def("SubmitSrReviewRequest")({ srItemId: SYNTHETIC_UUID, result: "maybe" })).toBe(false);
+  it("preserves enum + discriminant + const wire values", () => {
+    const srItem = def("shared/sr-item.v1.json", "SrItem");
+    expect(srItem({ ...legacySrItem, refType: "bogus" })).toBe(false);
+    expect(srItem({ ...legacySrItem, currentStep: 5 })).toBe(false);
+    expect(def("commands/progress.submit-sr-review.v1.json", "SubmitSrReviewRequest")({ srItemId: UUID_A, result: "maybe" })).toBe(false);
     expect(
-      harness.def("StudySessionCompletedEvent")({
-        ...legacyStudySessionCompletedEvent,
-        type: "study.session.other",
-      }),
+      def("events/study-session-completed.v1.json", "StudySessionCompletedEvent")({ ...legacyEvent, type: "study.session.other" }),
     ).toBe(false);
   });
 
   it("is a tolerant reader — unknown additive fields do not fail validation", () => {
-    expect(harness.def("SrItem")({ ...legacySrItem, futureFieldFromV1_1: "ok" })).toBe(true);
+    expect(def("shared/sr-item.v1.json", "SrItem")({ ...legacySrItem, futureV1_1Field: "ok" })).toBe(true);
+  });
+});
+
+describe("neutral contract pipeline — M3: contract major ↔ envelope semver major", () => {
+  let ev: (v: unknown) => boolean;
+  beforeAll(async () => {
+    const g = await resolveGraph();
+    const validate = g.def("events/study-session-completed.v1.json", "StudySessionCompletedEvent");
+    ev = (version: unknown) => validate({ ...legacyEvent, version }) as boolean;
+  });
+
+  it("the schema mechanically pins the envelope MAJOR to x-contract.version", async () => {
+    const reg = await loadRegistry();
+    const evt = reg.byId.get("https://contracts.kpss-os.dev/schema/events/study-session-completed.v1.json")!;
+    const major = evt.xContract.version;
+    const pat = evt.doc.$defs.StudySessionCompletedEnvelopeVersion.pattern;
+    expect(pat).toBe(`^${major}\\.\\d+\\.\\d+$`);
+    expect(evt.xContract.envelopeMajor).toBe(major);
+  });
+
+  it("v1 + 1.0.0 → PASS, v1 + 1.7.3 → PASS", () => {
+    expect(ev("1.0.0")).toBe(true);
+    expect(ev("1.7.3")).toBe(true);
+  });
+
+  it("v1 + 2.0.0 → FAIL, v1 + 999.0.0 → FAIL", () => {
+    expect(ev("2.0.0")).toBe(false);
+    expect(ev("999.0.0")).toBe(false);
+    expect(ev("1.0")).toBe(false);
+  });
+});
+
+describe("neutral contract pipeline — M4: real study.session.completed outbox fact", () => {
+  // Hermetic proof against the ACTUAL trigger definition (migration 0043) — the
+  // source of truth for what the runtime persists. A DB-backed conformance check
+  // is added to src/db/__tests__/domain-outbox.integration.test.ts (28).
+  let triggerSql: string;
+  let studySessionsSchema: string;
+  beforeAll(async () => {
+    triggerSql = await readFile(path.join(REPO_ROOT, "src/db/migrations/0043_domain_outbox.sql"), "utf8");
+    studySessionsSchema = await readFile(path.join(REPO_ROOT, "src/db/schema/study-sessions.ts"), "utf8");
+  });
+
+  it("the trigger emits exactly the canonical event_type", async () => {
+    const reg = await loadRegistry();
+    const evt = reg.byId.get("https://contracts.kpss-os.dev/schema/events/study-session-completed.v1.json")!;
+    const fn = triggerSql.match(/trg_study_sessions_outbox_insert\(\)[\s\S]*?\$\$;/)![0];
+    expect(fn).toContain(`'${evt.xContract.eventType}'`);
+    expect(evt.xContract.eventType).toBe("study.session.completed");
+  });
+
+  it("the trigger payload keys match StudySessionCompletedPayload exactly", async () => {
+    const g = await resolveGraph();
+    const fn = triggerSql.match(/trg_study_sessions_outbox_insert\(\)[\s\S]*?\$\$;/)![0];
+    const jsonb = fn.match(/jsonb_build_object\(([\s\S]*?)\)\s*\)/)![1];
+    const triggerKeys = [...jsonb.matchAll(/'([a-zA-Z]+)'\s*,/g)].map((m) => m[1]).sort();
+
+    const reg = await loadRegistry();
+    const payloadDef = reg.byId.get("https://contracts.kpss-os.dev/schema/events/study-session-completed.v1.json")!.doc.$defs
+      .StudySessionCompletedPayload;
+    expect(triggerKeys).toEqual(Object.keys(payloadDef.properties).sort());
+    expect(triggerKeys).toEqual(payloadDef.required.slice().sort());
+
+    // and the actual mapped columns validate
+    const validate = g.def("events/study-session-completed.v1.json", "StudySessionCompletedPayload");
+    expect(validate({ studySessionId: UUID_A, userId: UUID_B, subjectId: UUID_C, topicId: UUID_A })).toBe(true);
+    expect(validate({ studySessionId: UUID_A, userId: UUID_B, subjectId: UUID_C, topicId: null })).toBe(true); // nullable
+  });
+
+  it("topicId nullability matches the study_sessions.topic_id column (nullable)", () => {
+    // subject_id is .notNull(); topic_id is NOT — matches topicId: ["string","null"].
+    expect(studySessionsSchema).toMatch(/subjectId:\s*uuid\("subject_id"\)\s*\.notNull\(\)/);
+    expect(studySessionsSchema).toMatch(/topicId:\s*uuid\("topic_id"\)\.references/);
+    expect(studySessionsSchema).not.toMatch(/topicId:\s*uuid\("topic_id"\)[\s\S]{0,40}\.notNull\(\)/);
+  });
+});
+
+describe("neutral contract pipeline — M5: Java/Kotlin/Go semantic gates", () => {
+  const GEN = path.join(REPO_ROOT, "contracts/generated");
+  let java: Record<string, string>;
+  let kotlin: string;
+  let go: string;
+  let ir: ReturnType<typeof buildIR>;
+
+  beforeAll(async () => {
+    const jdir = path.join(GEN, "java/dev/kpssos/contracts/generated");
+    java = {};
+    for (const name of [
+      "EventEnvelope",
+      "SrItem",
+      "SrRefType",
+      "SrStep",
+      "SrReviewResult",
+      "StudySessionCompletedEventType",
+      "StudySessionCompletedPayload",
+      "SubmitSrReviewResponse",
+    ]) {
+      java[name] = await readFile(path.join(jdir, `${name}.java`), "utf8");
+    }
+    kotlin = await readFile(path.join(GEN, "kotlin/Contracts.kt"), "utf8");
+    go = await readFile(path.join(GEN, "go/contracts.go"), "utf8");
+    ir = buildIR(await bundleSchema());
+  });
+
+  it("Java is a valid source layout — one public top-level type per file, one package decl", () => {
+    for (const [name, src] of Object.entries(java)) {
+      expect(src.match(/^package /gm) ?? [], name).toHaveLength(1);
+      const publicTop = src.match(/^public (final class|enum|class|interface) (\w+)/gm) ?? [];
+      expect(publicTop, name).toHaveLength(1);
+      expect(publicTop[0], name).toContain(name);
+      expect(src, name).toMatch(/^package dev\.kpssos\.contracts\.generated;$/m);
+    }
+  });
+
+  it("Kotlin + Java enums preserve EXACT schema wire literals with a reversible mapping (H3)", () => {
+    for (const wire of ["unuttum", "kismen", "hatirladim", "aktif", "kalici", "donduruldu", "konu", "yanlis"]) {
+      expect(kotlin, `kotlin missing wire "${wire}"`).toContain(`("${wire}")`);
+      expect(go, `go missing wire "${wire}"`).toContain(`= "${wire}"`);
+    }
+    expect(java.SrReviewResult).toContain('Unuttum("unuttum")');
+    expect(java.SrReviewResult).toContain('return v;'); // fromWire mapping present
+    expect(kotlin).toContain("fun fromWire(value: String): SrReviewResult");
+    expect(kotlin).toMatch(/enum class SrReviewResult\(val wireValue: String\)/);
+    // discriminant const literal exact
+    expect(kotlin).toContain('StudySessionCompleted("study.session.completed")');
+    expect(go).toContain('StudySessionCompletedEventType = "study.session.completed"');
+    expect(java.StudySessionCompletedEventType).toContain('("study.session.completed")');
+  });
+
+  it("integer enum exposes its exact allowed value set in every target", () => {
+    expect(java.SrStep).toContain("ALLOWED = { 1, 3, 7, 14, 30 }");
+    expect(kotlin).toContain("longArrayOf(1, 3, 7, 14, 30)");
+    expect(go).toContain("SrStepAllowed = []int64{1, 3, 7, 14, 30}");
+  });
+
+  it("required / optional / nullable is machine-readable + consistent with the IR", () => {
+    type IrField = { name: string; required: boolean; nullable: boolean };
+    const srItem = ir.types.find((t: { name: string }) => t.name === "SrItem") as { fields: IrField[] };
+    const byName: Record<string, IrField> = Object.fromEntries(srItem.fields.map((f) => [f.name, f]));
+    // required non-null
+    expect(byName.id.required && !byName.id.nullable).toBe(true);
+    expect(go).toMatch(/ID\s+string\s+`json:"id"`\s+\/\/ required/);
+    expect(kotlin).toMatch(/val id: String, \/\/ required/);
+    // optional + nullable
+    expect(!byName.topicId.required && byName.topicId.nullable).toBe(true);
+    expect(go).toMatch(/TopicID\s+\*string\s+`json:"topicId,omitempty"`\s+\/\/ optional, nullable/);
+    expect(kotlin).toMatch(/val topicId: String\? = null, \/\/ optional, nullable/);
+    // required + nullable (event payload topicId)
+    expect(go).toMatch(/TopicID\s+\*string\s+`json:"topicId"`\s+\/\/ required, nullable/);
+    expect(kotlin).toMatch(/val topicId: String\? \/\/ required, nullable/);
+  });
+
+  it("numeric fields stay numeric; the open payload slot stays open", () => {
+    expect(go).toMatch(/LapseCount\s+int64/);
+    expect(kotlin).toMatch(/val lapseCount: Long/);
+    expect(java.SubmitSrReviewResponse).toMatch(/private long stepBefore;/);
+    expect(go).toMatch(/Payload\s+interface\{\}\s+`json:"payload"`/);
+    expect(kotlin).toMatch(/val payload: Any\? \/\/ required/);
+    expect(java.EventEnvelope).toMatch(/private Object payload;/);
+  });
+
+  it("UUID / date fields use the wire representation (string) uniformly", () => {
+    expect(go).toMatch(/CreatedAt\s+string/);
+    expect(kotlin).toMatch(/val createdAt: String/);
+    expect(java.SrItem).toMatch(/private String createdAt;/);
+  });
+
+  it("opportunistic native compile (javac / kotlinc / go) — skips cleanly when the toolchain is absent", async () => {
+    const onPath = (cmd: string) =>
+      spawnSync(process.platform === "win32" ? "where" : "which", [cmd], { encoding: "utf8" }).status === 0;
+
+    const javaFiles: string[] = [];
+    const collect = async (d: string) => {
+      for (const e of await readdir(d, { withFileTypes: true })) {
+        const p = path.join(d, e.name);
+        if (e.isDirectory()) await collect(p);
+        else if (e.name.endsWith(".java")) javaFiles.push(p);
+      }
+    };
+    await collect(path.join(GEN, "java"));
+    expect(javaFiles.length).toBeGreaterThan(10);
+
+    if (onPath("javac")) {
+      const out = await mkdtemp(path.join(os.tmpdir(), "kpss-javac-"));
+      tmpDirs.push(out);
+      const res = spawnSync("javac", ["-d", out, ...javaFiles], { encoding: "utf8" });
+      expect(res.status, `javac:\n${res.stderr}`).toBe(0);
+    }
+    if (onPath("go")) {
+      const res = spawnSync("go", ["vet", path.join(GEN, "go/contracts.go")], { encoding: "utf8" });
+      expect(res.status, `go vet:\n${res.stderr}`).toBe(0);
+    }
+    // No native toolchain in this environment -> the structural gates above are
+    // the enforcement (Codex M5 explicitly permits this; availability is reported).
   });
 });
 
 describe("neutral contract pipeline — version metadata + exposure", () => {
   it("the generated manifest preserves each contract's canonical version metadata", async () => {
-    for (const rel of SCHEMA_MODULES) {
-      const raw = JSON.parse(await readFile(path.join(SCHEMA_ROOT, rel), "utf8"));
-      const xc = raw["x-contract"];
-      if (!xc) continue;
-      const entry = NEUTRAL_CONTRACT_MANIFEST.find((e) => e.schemaId === raw.$id);
-      expect(entry, `manifest entry for ${rel}`).toBeDefined();
-      expect(entry?.kind).toBe(xc.kind);
-      expect(entry?.name).toBe(xc.name);
-      expect(entry?.version).toBe(xc.version);
+    const reg = await loadRegistry();
+    for (const m of reg.modules) {
+      if (!m.xContract) continue;
+      const entry = NEUTRAL_CONTRACT_MANIFEST.find((e) => e.schemaId === m.id);
+      expect(entry, m.relpath).toBeDefined();
+      expect(entry?.kind).toBe(m.xContract.kind);
+      expect(entry?.name).toBe(m.xContract.name);
+      expect(entry?.version).toBe(m.xContract.version);
     }
   });
 
-  it("manifest.json on disk matches the exported manifest", async () => {
-    const onDisk = JSON.parse(
-      await readFile(path.join(REPO_ROOT, "contracts/generated/manifest.json"), "utf8"),
-    );
-    expect(onDisk.contracts).toEqual(JSON.parse(JSON.stringify(NEUTRAL_CONTRACT_MANIFEST)));
+  it("the submitSrReview contract does NOT claim retry/idempotency safety (H2)", async () => {
+    const reg = await loadRegistry();
+    const cmd = reg.byId.get("https://contracts.kpss-os.dev/schema/commands/progress.submit-sr-review.v1.json")!;
+    const xc = JSON.stringify(cmd.xContract);
+    expect(xc).not.toMatch(/retries are safe|idempoten(t|cy)"|safe re-appl/i);
+    expect(cmd.xContract.retrySafety).toMatch(/NOT GUARANTEED/);
+    const entry = NEUTRAL_CONTRACT_MANIFEST.find((e) => e.name === "progress.submitSrReview")!;
+    expect(entry.retrySafety).toMatch(/NOT GUARANTEED/);
   });
 
   it("the generated target is reachable through @kpss/contracts", () => {
-    expect(generated.NEUTRAL_CONTRACT_MANIFEST).toBeDefined();
     expect(generated.NEUTRAL_CONTRACT_MANIFEST.length).toBe(5);
     expect(NEUTRAL_CONTRACT_MANIFEST.map((e) => e.kind).sort()).toEqual([
       "command",
@@ -265,5 +657,10 @@ describe("neutral contract pipeline — version metadata + exposure", () => {
       "query",
       "shared",
     ]);
+  });
+
+  it("manifest.json on disk matches the exported manifest", async () => {
+    const onDisk = JSON.parse(await readFile(path.join(REPO_ROOT, "contracts/generated/manifest.json"), "utf8"));
+    expect(onDisk.contracts).toEqual(JSON.parse(JSON.stringify(NEUTRAL_CONTRACT_MANIFEST)));
   });
 });

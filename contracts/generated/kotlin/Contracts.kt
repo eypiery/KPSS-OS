@@ -3,107 +3,142 @@
  *
  * Produced by contracts/codegen/generate.mjs from the canonical JSON Schema
  * source in contracts/schema/. Re-run `npm run contracts:generate` after any
- * schema change; `npm run contracts:check` fails on drift.
+ * schema change; `npm run contracts:check` fails on drift or orphan output.
  */
-
 package dev.kpssos.contracts.generated
 
-data class KpssNeutralContracts (
-    val eventEnvelope: EventEnvelope,
-    val getDueReviewsSummaryRequest: GetDueReviewsSummaryRequest,
-    val getDueReviewsSummaryResponse: GetDueReviewsSummaryResponse,
-    val srItem: SrItem,
-    val studySessionCompletedEvent: StudySessionCompletedEvent,
-    val submitSrReviewRequest: SubmitSrReviewRequest,
-    val submitSrReviewResponse: SubmitSrReviewResponse
+// Canonical cross-runtime domain-event envelope (Wave-1 compatibility shape). The generic `version` accepts any MAJOR.MINOR.PATCH; a concrete event contract pins its envelope MAJOR to its own x-contract.version (see events/*.json).
+data class EventEnvelope(
+    val eventId: String, // required
+    val type: String, // required
+    val version: String, // required
+    val occurredAt: String, // required
+    val traceId: String, // required
+    val producer: String, // required
+    val payload: Any? // required
 )
 
-data class EventEnvelope (
-    val eventId: String,
-    val occurredAt: String,
-    val payload: Any?,
-    val producer: String,
-    val traceId: String,
-    val type: String,
-    val version: String
+data class SrItem(
+    val id: String, // required
+    val userId: String, // required
+    val refType: SrRefType, // required
+    val topicId: String? = null, // optional, nullable
+    val wrongAnswerId: String? = null, // optional, nullable
+    val currentStep: Long, // required
+    val nextReviewDate: String, // required
+    val status: SrItemStatus, // required
+    val lapseCount: Long, // required
+    val createdAt: String // required
 )
 
-data class GetDueReviewsSummaryRequest (
-    val today: String? = null
-)
+// Whether the item tracks a topic (konu) or a wrong answer (yanlis).
+enum class SrRefType(val wireValue: String) {
+    Konu("konu"),
+    Yanlis("yanlis");
 
-data class GetDueReviewsSummaryResponse (
-    val dueTodayCount: Long,
-    val items: List<SrItem>,
-    val overdueCount: Long,
-    val totalActiveCount: Long
-)
-
-data class SrItem (
-    val createdAt: String,
-    val currentStep: Long,
-    val id: String,
-    val lapseCount: Long,
-    val nextReviewDate: String,
-    val refType: SrRefType,
-    val status: SrItemStatus,
-    val topicId: String? = null,
-    val userId: String,
-    val wrongAnswerId: String? = null
-)
-
-enum class SrRefType {
-    Konu,
-    Yanlis
+    companion object {
+        fun fromWire(value: String): SrRefType =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown SrRefType wire value: $value")
+    }
 }
 
-enum class SrItemStatus {
-    Aktif,
-    Donduruldu,
-    Kalici
+// Ladder step in days.
+// allowed values: 1, 3, 7, 14, 30
+object SrStep {
+    val ALLOWED: LongArray = longArrayOf(1, 3, 7, 14, 30)
+    fun isValid(value: Long): Boolean = ALLOWED.any { it == value }
 }
 
-data class StudySessionCompletedEvent (
-    val eventId: String,
-    val occurredAt: String,
-    val payload: StudySessionCompletedPayload,
-    val producer: String,
-    val traceId: String,
-    val type: StudySessionCompletedEventType,
-    val version: String
-)
+// aktif = active, kalici = graduated/permanent, donduruldu = frozen.
+enum class SrItemStatus(val wireValue: String) {
+    Aktif("aktif"),
+    Kalici("kalici"),
+    Donduruldu("donduruldu");
 
-data class StudySessionCompletedPayload (
-    val studySessionId: String,
-    val subjectId: String,
-    val topicId: String? = null,
-    val userId: String
-)
-
-enum class StudySessionCompletedEventType {
-    StudySessionCompleted
+    companion object {
+        fun fromWire(value: String): SrItemStatus =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown SrItemStatus wire value: $value")
+    }
 }
 
-data class SubmitSrReviewRequest (
-    val result: SrReviewResult,
-    val srItemId: String
+// EventEnvelope narrowed to the study.session.completed fact. The envelope MAJOR is pinned to this contract's x-contract.version (1); MINOR/PATCH may still evolve within major 1.
+data class StudySessionCompletedEvent(
+    val eventId: String, // required
+    val type: StudySessionCompletedEventType, // required
+    val version: String, // required
+    val occurredAt: String, // required
+    val traceId: String, // required
+    val producer: String, // required
+    val payload: StudySessionCompletedPayload // required
 )
 
-enum class SrReviewResult {
-    Hatirladim,
-    Kismen,
-    Unuttum
+// Discriminant literal for this event contract.
+enum class StudySessionCompletedEventType(val wireValue: String) {
+    StudySessionCompleted("study.session.completed");
+
+    companion object {
+        fun fromWire(value: String): StudySessionCompletedEventType =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown StudySessionCompletedEventType wire value: $value")
+    }
 }
 
-data class SubmitSrReviewResponse (
-    val nextReviewDate: String,
-    val srItemId: String,
-    val statusAfter: SrStatusAfterReview,
-    val stepAfter: Long,
-    val stepBefore: Long
+// Bounded payload: stable identifiers only (§C9.1). Field shape matches the trigger's jsonb_build_object exactly.
+data class StudySessionCompletedPayload(
+    val studySessionId: String, // required
+    val userId: String, // required
+    val subjectId: String, // required
+    val topicId: String? // required, nullable
 )
 
-enum class SrStatusAfterReview {
-    Aktif,
-    Kalici
+data class SubmitSrReviewRequest(
+    val srItemId: String, // required
+    val result: SrReviewResult // required
+)
+
+data class SubmitSrReviewResponse(
+    val srItemId: String, // required
+    val stepBefore: Long, // required
+    val stepAfter: Long, // required
+    val statusAfter: SrStatusAfterReview, // required
+    val nextReviewDate: String // required
+)
+
+// unuttum = forgot, kismen = partial, hatirladim = recalled.
+enum class SrReviewResult(val wireValue: String) {
+    Unuttum("unuttum"),
+    Kismen("kismen"),
+    Hatirladim("hatirladim");
+
+    companion object {
+        fun fromWire(value: String): SrReviewResult =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown SrReviewResult wire value: $value")
+    }
 }
+
+// Item status after applying the review (a review never freezes an item).
+enum class SrStatusAfterReview(val wireValue: String) {
+    Aktif("aktif"),
+    Kalici("kalici");
+
+    companion object {
+        fun fromWire(value: String): SrStatusAfterReview =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown SrStatusAfterReview wire value: $value")
+    }
+}
+
+// Query parameters. `today` defaults to the server's current date when omitted.
+data class GetDueReviewsSummaryRequest(
+    val today: String? = null // optional
+)
+
+data class GetDueReviewsSummaryResponse(
+    val dueTodayCount: Long, // required
+    val overdueCount: Long, // required
+    val totalActiveCount: Long, // required
+    val items: List<SrItem> // required
+)

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://contracts.kpss-os.dev/commands/progress.submit-sr-review/v1",
+  "$id": "https://contracts.kpss-os.dev/schema/commands/progress.submit-sr-review.v1.json",
   "title": "progress.submitSrReview command (v1)",
   "description": "Command: record the outcome of one spaced-repetition review. Real existing cross-context command — POST /v1/reviews/submit on progress-api, invoked by the Core BFF Server Action. Target owner: Spring Learning (§C5). The step ladder + status transition semantics are canonical (KPSS domain-model formulas).",
   "x-contract": {
@@ -8,7 +8,7 @@
     "name": "progress.submitSrReview",
     "version": 1,
     "transport": "POST /v1/reviews/submit",
-    "idempotency": "business-key (srItemId + review day) — retries are safe re-applies",
+    "retrySafety": "NOT GUARANTEED by this M9.1 contract. The current progress-api route (recordReview) inserts an sr_reviews history row and advances the SR ladder on every call; there is no request key and no (sr_item_id, day) uniqueness constraint, so a retried request re-applies. A dedicated idempotency mechanism is future work and is not owned by M9.1.",
     "compatibility": "tolerant-reader",
     "legacyTypes": ["SubmitSrReviewRequest", "SubmitSrReviewResponse"]
   },
@@ -18,7 +18,7 @@
       "type": "object",
       "properties": {
         "srItemId": {
-          "$ref": "../shared/scalars.v1.json#/$defs/Uuid",
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
           "description": "The SR item being reviewed."
         },
         "result": { "$ref": "#/$defs/SrReviewResult" }
@@ -29,15 +29,15 @@
       "title": "SubmitSrReviewResponse",
       "type": "object",
       "properties": {
-        "srItemId": { "$ref": "../shared/scalars.v1.json#/$defs/Uuid" },
+        "srItemId": { "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid" },
         "stepBefore": {
           "type": "integer",
           "minimum": 0,
           "description": "Ladder step (in days) before this review. 0 for a brand-new item."
         },
-        "stepAfter": { "$ref": "../shared/sr-item.v1.json#/$defs/SrStep" },
+        "stepAfter": { "$ref": "https://contracts.kpss-os.dev/schema/shared/sr-item.v1.json#/$defs/SrStep" },
         "statusAfter": { "$ref": "#/$defs/SrStatusAfterReview" },
-        "nextReviewDate": { "$ref": "../shared/scalars.v1.json#/$defs/IsoDate" }
+        "nextReviewDate": { "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/IsoDate" }
       },
       "required": ["srItemId", "stepBefore", "stepAfter", "statusAfter", "nextReviewDate"]
     },

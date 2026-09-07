@@ -1,17 +1,17 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://contracts.kpss-os.dev/index",
+  "$id": "https://contracts.kpss-os.dev/schema/index.json",
   "title": "KpssNeutralContracts",
-  "description": "Aggregate root for the KPSS-OS language-neutral contract pipeline (M9.1 / M11 deliverable 1). Code generators (TypeScript / Java / Kotlin / Go) run against a bundle of THIS file; every named contract type comes from the modular schema files under events/ commands/ queries/ shared/. This aggregate object is a generation vehicle only — it is never instantiated at runtime.",
+  "description": "Aggregate root for the KPSS-OS language-neutral contract pipeline (M9.1 / M11 deliverable 1). Code generators (TypeScript / Java / Kotlin / Go) run against a resolved bundle of THIS document; every named contract type comes from the modular schema resources under shared/ events/ commands/ queries/, referenced by canonical absolute $id. This aggregate object is a generation + coverage vehicle only — it is never instantiated at runtime. Every canonical schema resource MUST be reachable from here (contracts/codegen/registry.mjs enforces exact coverage).",
   "type": "object",
   "properties": {
-    "eventEnvelope": { "$ref": "shared/event-envelope.v1.json#/$defs/EventEnvelope" },
-    "srItem": { "$ref": "shared/sr-item.v1.json#/$defs/SrItem" },
-    "studySessionCompletedEvent": { "$ref": "events/study-session-completed.v1.json#/$defs/StudySessionCompletedEvent" },
-    "submitSrReviewRequest": { "$ref": "commands/progress.submit-sr-review.v1.json#/$defs/SubmitSrReviewRequest" },
-    "submitSrReviewResponse": { "$ref": "commands/progress.submit-sr-review.v1.json#/$defs/SubmitSrReviewResponse" },
-    "getDueReviewsSummaryRequest": { "$ref": "queries/progress.get-due-reviews-summary.v1.json#/$defs/GetDueReviewsSummaryRequest" },
-    "getDueReviewsSummaryResponse": { "$ref": "queries/progress.get-due-reviews-summary.v1.json#/$defs/GetDueReviewsSummaryResponse" }
+    "eventEnvelope": { "$ref": "https://contracts.kpss-os.dev/schema/shared/event-envelope.v1.json#/$defs/EventEnvelope" },
+    "srItem": { "$ref": "https://contracts.kpss-os.dev/schema/shared/sr-item.v1.json#/$defs/SrItem" },
+    "studySessionCompletedEvent": { "$ref": "https://contracts.kpss-os.dev/schema/events/study-session-completed.v1.json#/$defs/StudySessionCompletedEvent" },
+    "submitSrReviewRequest": { "$ref": "https://contracts.kpss-os.dev/schema/commands/progress.submit-sr-review.v1.json#/$defs/SubmitSrReviewRequest" },
+    "submitSrReviewResponse": { "$ref": "https://contracts.kpss-os.dev/schema/commands/progress.submit-sr-review.v1.json#/$defs/SubmitSrReviewResponse" },
+    "getDueReviewsSummaryRequest": { "$ref": "https://contracts.kpss-os.dev/schema/queries/progress.get-due-reviews-summary.v1.json#/$defs/GetDueReviewsSummaryRequest" },
+    "getDueReviewsSummaryResponse": { "$ref": "https://contracts.kpss-os.dev/schema/queries/progress.get-due-reviews-summary.v1.json#/$defs/GetDueReviewsSummaryResponse" }
   },
   "required": [
     "eventEnvelope",

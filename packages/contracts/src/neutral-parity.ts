@@ -91,3 +91,32 @@ export type _GetDueReviewsSummaryResponse = Expect<
 export type _GetDueReviewsSummaryRequest = Expect<
   Equal<neutral.GetDueReviewsSummaryRequest, { today?: string }>
 >;
+
+// --- fail-closed proof (Codex PART 13) ------------------------------------------
+//
+// `Equal<>` must NOT report a false positive. Each line below asserts a
+// deliberately WRONG equality; the `@ts-expect-error` is only satisfied while
+// `Equal<>` correctly returns `false` (so `Expect<false>` is a type error). If
+// the compile-time lock ever stopped being fail-closed, `npm run typecheck`
+// would fail here on the now-unused directives.
+
+type PayloadOptionalTopic = { studySessionId: string; userId: string; subjectId: string; topicId?: string | null };
+
+// prettier-ignore
+// @ts-expect-error — SrStep is a numeric literal union, not `number`
+export type _NegSrStep = Expect<Equal<neutral.SrStep, number>>;
+// prettier-ignore
+// @ts-expect-error — SrReviewResult is a string-literal union, not `string`
+export type _NegSrReviewResult = Expect<Equal<neutral.SrReviewResult, string>>;
+// prettier-ignore
+// @ts-expect-error — the event discriminant is a single literal, not `string`
+export type _NegDiscriminant = Expect<Equal<neutral.StudySessionCompletedEvent["type"], string>>;
+// prettier-ignore
+// @ts-expect-error — payload topicId is required (nullable), so it cannot be optional
+export type _NegPayloadTopicId = Expect<Equal<neutral.StudySessionCompletedPayload, PayloadOptionalTopic>>;
+// prettier-ignore
+// @ts-expect-error — SrItem has more fields than just an id
+export type _NegSrItem = Expect<Equal<neutral.SrItem, { id: string }>>;
+// prettier-ignore
+// @ts-expect-error — the command response is not the same shape as the request
+export type _NegCommandShapes = Expect<Equal<neutral.SubmitSrReviewRequest, neutral.SubmitSrReviewResponse>>;

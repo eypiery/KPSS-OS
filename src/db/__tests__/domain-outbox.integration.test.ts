@@ -11,6 +11,7 @@ import { createCommentCore, deleteCommentCore } from "@/application/social/comme
 import { acceptFollowRequestCore, followOrRequestCore, unfollowOrCancelCore } from "@/application/social/relationships";
 import { updateMySocialProfileCore } from "@/application/social/profile";
 import { createTestAuthUser, deleteTestAuthUser, pickTopicFixtures, skipMessage, tryConnect, type TopicFixture } from "@/db/__tests__/test-db";
+import { resolveGraph } from "../../../contracts/codegen/resolve.mjs";
 
 /** DB-SCALE-B — transactional outbox kanıtı (takeover fazının genişletilmiş 29 senaryosu). */
 let dbAvailable = false;
@@ -157,6 +158,36 @@ describe("outbox — same-transaction garantisi ve temsili olaylar", () => {
     expect(events).toHaveLength(1);
     expect(events[0].eventType).toBe("study.session.completed");
     expect(events[0].payload).toEqual({ studySessionId: inserted.id, userId: userA, subjectId: topic.subjectId, topicId: topic.id });
+  });
+
+  it("(28b) M9.1 — the REAL persisted outbox row conforms to the canonical neutral contract", async () => {
+    if (!dbAvailable) return skipMessage("outbox — study.session.completed neutral-contract conformance");
+    // Apply the real trigger (migration 0043) path, read the ACTUAL row, and
+    // validate its event_type + payload against contracts/schema/. Only the
+    // persisted fact is checked — no full EventEnvelope (traceId/producer/
+    // version) is fabricated here (that is later Wave-1 relay work).
+    const { def, registry } = await resolveGraph();
+    const canonicalEventType = registry.byId.get(
+      "https://contracts.kpss-os.dev/schema/events/study-session-completed.v1.json",
+    )!.doc["x-contract"].eventType;
+    const validatePayload = def("events/study-session-completed.v1.json", "StudySessionCompletedPayload");
+
+    const withTopic = await withRlsDb(userA, (tx) =>
+      tx.insert(studySessions).values({ userId: userA, subjectId: topic.subjectId, topicId: topic.id, questionCount: 5, correct: 5, wrong: 0, blank: 0 }).returning({ id: studySessions.id }),
+    );
+    const withoutTopic = await withRlsDb(userA, (tx) =>
+      tx.insert(studySessions).values({ userId: userA, subjectId: topic.subjectId, questionCount: 3, correct: 1, wrong: 1, blank: 1 }).returning({ id: studySessions.id }),
+    );
+
+    for (const [{ id }, expectedTopic] of [
+      [withTopic[0], topic.id],
+      [withoutTopic[0], null],
+    ] as const) {
+      const [event] = await eventsFor("study_session", id);
+      expect(event.eventType).toBe(canonicalEventType);
+      expect(validatePayload(event.payload), JSON.stringify(validatePayload.errors)).toBe(true);
+      expect((event.payload as { topicId: string | null }).topicId).toBe(expectedTopic);
+    }
   });
 
   it("(2) rollback kaynak satırı VE outbox satırını BİRLİKTE geri alır", async () => {

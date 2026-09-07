@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://contracts.kpss-os.dev/events/study-session-completed/v1",
+  "$id": "https://contracts.kpss-os.dev/schema/events/study-session-completed.v1.json",
   "title": "StudySessionCompletedEvent contract (v1)",
   "description": "Emitted when a learner logs a study session (Quick Log). Real existing domain event: the `study.session.completed` row written by the `trg_study_sessions_outbox_insert` transactional-outbox trigger (migration 0043) on `study_sessions` INSERT.",
   "x-contract": {
@@ -11,22 +11,24 @@
     "aggregateType": "study_session",
     "producer": "kpss-core",
     "compatibility": "tolerant-reader",
+    "envelopeMajor": 1,
     "source": "src/db/migrations/0043_domain_outbox.sql :: trg_study_sessions_outbox_insert"
   },
   "$ref": "#/$defs/StudySessionCompletedEvent",
   "$defs": {
     "StudySessionCompletedEvent": {
       "title": "StudySessionCompletedEvent",
-      "description": "EventEnvelope narrowed to the study.session.completed fact.",
+      "description": "EventEnvelope narrowed to the study.session.completed fact. The envelope MAJOR is pinned to this contract's x-contract.version (1); MINOR/PATCH may still evolve within major 1.",
       "type": "object",
       "allOf": [
-        { "$ref": "../shared/event-envelope.v1.json#/$defs/EventEnvelope" },
+        { "$ref": "https://contracts.kpss-os.dev/schema/shared/event-envelope.v1.json#/$defs/EventEnvelope" },
         {
           "properties": {
             "type": { "$ref": "#/$defs/StudySessionCompletedEventType" },
+            "version": { "$ref": "#/$defs/StudySessionCompletedEnvelopeVersion" },
             "payload": { "$ref": "#/$defs/StudySessionCompletedPayload" }
           },
-          "required": ["type", "payload"]
+          "required": ["type", "version", "payload"]
         }
       ]
     },
@@ -36,21 +38,27 @@
       "const": "study.session.completed",
       "description": "Discriminant literal for this event contract."
     },
+    "StudySessionCompletedEnvelopeVersion": {
+      "title": "StudySessionCompletedEnvelopeVersion",
+      "type": "string",
+      "pattern": "^1\\.\\d+\\.\\d+$",
+      "description": "Envelope contract version — MAJOR must equal this contract's x-contract.version (1); e.g. 1.0.0, 1.7.3."
+    },
     "StudySessionCompletedPayload": {
       "title": "StudySessionCompletedPayload",
       "type": "object",
       "description": "Bounded payload: stable identifiers only (§C9.1). Field shape matches the trigger's jsonb_build_object exactly.",
       "properties": {
         "studySessionId": {
-          "$ref": "../shared/scalars.v1.json#/$defs/Uuid",
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
           "description": "The study_sessions row id."
         },
         "userId": {
-          "$ref": "../shared/scalars.v1.json#/$defs/Uuid",
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
           "description": "Owning learner (verified sub)."
         },
         "subjectId": {
-          "$ref": "../shared/scalars.v1.json#/$defs/Uuid",
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
           "description": "Subject the session was logged against (study_sessions.subject_id, NOT NULL)."
         },
         "topicId": {

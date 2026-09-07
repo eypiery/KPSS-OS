@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://contracts.kpss-os.dev/queries/progress.get-due-reviews-summary/v1",
+  "$id": "https://contracts.kpss-os.dev/schema/queries/progress.get-due-reviews-summary.v1.json",
   "title": "progress.getDueReviewsSummary query (v1)",
   "description": "Query: the caller's due spaced-repetition reviews plus counts. Real existing cross-context query — GET /v1/reviews/due on progress-api, consumed by the Core BFF. Response mirrors the current @kpss/contracts DueReviewsSummaryDto. Target owner: Spring Learning (§C5).",
   "x-contract": {
@@ -18,7 +18,7 @@
       "description": "Query parameters. `today` defaults to the server's current date when omitted.",
       "properties": {
         "today": {
-          "$ref": "../shared/scalars.v1.json#/$defs/IsoDate",
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/IsoDate",
           "description": "Optional 'as of' date; overrides the server clock for due/overdue bucketing."
         }
       },
@@ -46,7 +46,7 @@
         "items": {
           "type": "array",
           "description": "The due items themselves.",
-          "items": { "$ref": "../shared/sr-item.v1.json#/$defs/SrItem" }
+          "items": { "$ref": "https://contracts.kpss-os.dev/schema/shared/sr-item.v1.json#/$defs/SrItem" }
         }
       },
       "required": ["dueTodayCount", "overdueCount", "totalActiveCount", "items"]

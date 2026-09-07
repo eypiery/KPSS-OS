@@ -4,49 +4,62 @@ Aligned with `PLATFORM_ARCHITECTURE.md` §C12 (contract versioning) and §M9.1
 (compatibility during migration). This document defines only the **minimum
 evolution convention** the JSON Schema representation needs for Wave 1. It does
 **not** redesign M9.2 `EventEnvelope` semantics and does **not** introduce
-global exactly-once semantics.
+global exactly-once semantics or any idempotency mechanism.
 
 ## Identity
 
 | Concept | Where it lives |
 |---|---|
-| Contract identity | the module file name + its `$id`, e.g. `events/study-session-completed.v1.json` → `https://contracts.kpss-os.dev/events/study-session-completed/v1` |
+| Contract identity | the module file + its canonical `$id`, `https://contracts.kpss-os.dev/schema/<relative path>` |
 | Contract kind | `x-contract.kind` — `event-envelope` \| `event` \| `command` \| `query` \| `shared` |
-| Contract version | `x-contract.version` (integer major) + a `MAJOR.MINOR.PATCH` string on event envelopes' `version` field |
-| Event semantic type | `x-contract.eventType` (for events) — the past-tense `<domain>.<aggregate>.<fact>` string; **does not change when the payload schema changes** (§C12.1) |
+| Contract version | `x-contract.version` (integer major) |
+| Event semantic type | `x-contract.eventType` — the past-tense `<domain>.<aggregate>.<fact>` string; **does not change when the payload schema changes** (§C12.1) |
+| Envelope major pin | `x-contract.envelopeMajor` + a mechanically-derived `pattern` on the event's `version` def (see below) |
 
-The generated `contracts/generated/manifest.json` is the machine-readable index
-of all of the above and is regenerated with the types.
+`contracts/generated/manifest.json` is the machine-readable index of all of the
+above and is regenerated with the types.
+
+## Contract major ↔ envelope semver major (mechanically enforced)
+
+The generic `EventEnvelope.version` is `MAJOR.MINOR.PATCH` and accepts any major.
+A **concrete event contract** pins its envelope MAJOR to its own
+`x-contract.version`:
+
+- `study-session-completed.v1.json` has `x-contract.version: 1` and
+  `x-contract.envelopeMajor: 1`, and its `StudySessionCompletedEnvelopeVersion`
+  def carries `pattern: "^1\\.\\d+\\.\\d+$"`.
+- The harness asserts `pattern === "^" + x-contract.version + "\\.\\d+\\.\\d+$"`
+  and that the event validator accepts `1.0.0` / `1.7.3` and rejects `2.0.0` /
+  `999.0.0`.
+
+MINOR / PATCH may still evolve within the same contract major. A v2 contract
+lives in `*.v2.json` with `envelopeMajor: 2` and `pattern: "^2\\..."`.
 
 ## Compatible change — NO version bump
 
 Per the tolerant-reader rule (§C12.1):
 
 - add an **optional** field (not in `required`);
-- widen an enum only if all consumers already tolerate unknown members
-  (prefer a new version if unsure);
-- relax a constraint (`minLength`, `pattern`, …);
+- relax a constraint;
 - add or clarify `description` / `$comment`.
 
 Consumers **must** ignore unknown fields and tolerate absent optional fields. The
-canonical schemas are deliberately open (`additionalProperties` is not set) so a
-v1 validator still accepts a v1.1 document.
+canonical schemas are deliberately open (`additionalProperties` unset) so a v1
+validator still accepts a v1.1 document.
 
 ## Breaking change — NEW versioned file
 
 - remove or rename a field, or make an optional field required;
-- narrow or change the type of a field;
-- remove an enum member;
-- change an event's `eventType` string.
+- narrow or change a field type; remove an enum member;
+- change an event's `eventType` string; bump the pinned envelope major.
 
 Procedure:
 
-1. copy the module to `*.v2.json`, bump `x-contract.version` to `2` and the
-   `$id` suffix to `/v2`;
-2. keep `*.v1.json` until every consumer has migrated (it stays in the generated
-   output and the manifest);
-3. register the v2 module in `contracts/codegen/bundle.mjs` (`SCHEMA_MODULES`)
-   and `contracts/schema/index.json`;
+1. copy the module to `*.v2.json`; bump `x-contract.version` / `envelopeMajor` /
+   the `$id` suffix / the version `pattern`;
+2. keep `*.v1.json` until every consumer has migrated;
+3. add the v2 file (discovery + coverage are automatic; the aggregate
+   `index.json` must reference it);
 4. run `npm run contracts:generate`, update `neutral-parity.ts`, migrate
    consumers, then retire v1 in a later change.
 
@@ -57,8 +70,9 @@ plus producer-side adaptation is sufficient (§C12.1).
 
 Generated files are never hand-edited and never versioned independently of the
 schema — they are a pure function of `contracts/schema/` at a given commit.
-`npm run contracts:check` fails CI if they drift. The package version of
-`@kpss/contracts` is unaffected by contract evolution during Wave 1.
+`npm run contracts:check` fails on drift **or an orphan generated file**. The
+`@kpss/contracts` package version is unaffected by contract evolution during
+Wave 1.
 
 ## Migration-window compatibility
 
@@ -67,3 +81,9 @@ hand-written `@kpss/contracts` type and the generated neutral type. The
 compile-time lock (`packages/contracts/src/neutral-parity.ts`) and the runtime
 harness assert they stay structurally equivalent. The hand-written type remains
 authoritative until a contract is explicitly cut over.
+
+## NOT versioned here
+
+Retry / idempotency semantics for commands. `progress.submitSrReview` explicitly
+records (`x-contract.retrySafety`) that retry-safety is **not guaranteed** by
+this contract; adding a real mechanism is future work outside M9.1.

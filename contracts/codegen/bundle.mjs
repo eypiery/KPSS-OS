@@ -1,30 +1,29 @@
 /**
- * Deterministic schema bundler for the KPSS-OS neutral contract pipeline.
+ * Hardened schema bundler for the KPSS-OS neutral contract pipeline (roadmap §M9.1).
  *
- * NOT an IDL compiler — it only merges the modular canonical JSON Schema files
- * under contracts/schema/ into ONE self-contained Draft 2020-12 document whose
- * every reference is a local `#/$defs/<Name>` pointer. Downstream language
- * generators (json-schema-to-typescript, quicktype-core) run against that single
- * document, which is why they emit ONE clean named type per contract instead of
- * duplicated inline shapes.
+ * NOT an IDL compiler and NOT a second semantic source of truth. It merges the
+ * registered canonical JSON Schema resources (see registry.mjs) into ONE
+ * self-contained Draft 2020-12 document whose every reference is a local
+ * `#/$defs/<Name>` pointer, so downstream generators emit one clean named type
+ * per contract.
  *
- * Determinism: the file list and $defs merge order are fixed here; ref rewriting
- * is a pure string transform; no timestamps / paths / env data enter the output.
+ * Fail-closed guarantees (Codex H1 / M1):
+ *   A. only registered canonical resources resolve;
+ *   B. a foreign / unregistered resource URI -> throw;
+ *   C. an unknown local resource -> throw (registry rejects it earlier);
+ *   D. an unknown $defs name -> throw;
+ *   E. a duplicate $defs name across resources -> throw;
+ *   F. `$ref` siblings keep Draft-2020-12 conjunctive semantics — siblings are
+ *      preserved verbatim on the rewritten `{ "$ref": "#/$defs/X", ... }` node,
+ *      never merged into or allowed to override the referenced target.
  */
 
-import { promises as fs } from "node:fs";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { assertRegistryCoverage, loadRegistry, refResourceUri } from "./registry.mjs";
 
-const HERE = path.dirname(fileURLToPath(import.meta.url));
-export const REPO_ROOT = path.resolve(HERE, "..", "..");
-export const SCHEMA_ROOT = path.join(REPO_ROOT, "contracts", "schema");
+export { REPO_ROOT, SCHEMA_ROOT, BASE_URI, AGGREGATE_ID } from "./registry.mjs";
 
-/**
- * Canonical module list — ORDER IS PART OF THE DETERMINISM CONTRACT.
- * shared primitives first, then shared aggregates, then events/commands/queries.
- */
-export const SCHEMA_MODULES = [
+/** Ordered list of canonical modules (shared → events → commands → queries → index). */
+export const MODULE_ORDER = [
   "shared/scalars.v1.json",
   "shared/event-envelope.v1.json",
   "shared/sr-item.v1.json",
@@ -33,116 +32,186 @@ export const SCHEMA_MODULES = [
   "queries/progress.get-due-reviews-summary.v1.json",
 ];
 
-export const AGGREGATE_INDEX = "index.json";
-
-const REF_PREFIX_RE = /^.*#\/\$defs\//;
-
 /**
- * Pure `string`-alias primitives that must NOT become their own generated type —
- * the hand-written @kpss/contracts surface has no `Uuid` / `IsoDate` alias, so
- * inlining them keeps generated `eventId: string` structurally identical to the
- * legacy type. Enum defs (SrRefType, SrStep, …) are deliberately NOT inlined:
- * the legacy surface DOES name those.
+ * Pure `string`-alias primitives that are inlined at every use site rather than
+ * emitted as their own generated type — the hand-written @kpss/contracts surface
+ * has no `Uuid` / `IsoDate` alias, so inlining keeps generated `eventId: string`
+ * structurally identical to the legacy type. Enum / object defs are NEVER inlined.
  */
 const INLINE_DEFS = new Set(["Uuid", "IsoDateTime", "IsoDate", "ContractVersion"]);
 
-/** Bare def name from a `#/$defs/Name` (or `<path>#/$defs/Name`) pointer. */
-function refName(ref) {
-  return ref.replace(REF_PREFIX_RE, "");
+/** Keywords that only annotate (never constrain) — safe to carry as `$ref` siblings. */
+const ANNOTATION_KEYS = new Set([
+  "description",
+  "title",
+  "$comment",
+  "deprecated",
+  "examples",
+  "default",
+  "readOnly",
+  "writeOnly",
+]);
+
+/** A def is inlineable only if it is a genuine primitive leaf (no refs/among). */
+function isPrimitiveLeaf(schema) {
+  if (!schema || typeof schema !== "object") return false;
+  if (schema.$ref || schema.$defs || schema.allOf || schema.anyOf || schema.oneOf) return false;
+  if (schema.properties || schema.items || schema.enum || schema.const) return false;
+  return typeof schema.type === "string";
+}
+
+function orderedModules(registry) {
+  const byRel = new Map(registry.modules.map((m) => [m.relpath, m]));
+  const ordered = [];
+  for (const rel of MODULE_ORDER) {
+    const m = byRel.get(rel);
+    if (!m) throw new Error(`expected canonical module ${rel} is missing`);
+    ordered.push(m);
+    byRel.delete(rel);
+  }
+  byRel.delete("index.json");
+  if (byRel.size) {
+    throw new Error(`canonical module(s) not in MODULE_ORDER (update bundle.mjs): ${[...byRel.keys()].join(", ")}`);
+  }
+  return ordered;
 }
 
 /**
- * Rewrite refs to local `#/$defs/Name`, and inline the INLINE_DEFS primitives
- * (merging any sibling keywords such as `description` over the target — the
- * call-site wording wins).
+ * Resolve a `$ref` string. Returns either `{ local: "#/$defs/Name" }` for a
+ * kept named type, or `{ inline: <primitive schema> }` for an inlined scalar.
+ * Fails closed on anything that is not a registered-resource / local
+ * `#/$defs/<Name>` reference.
  */
-function makeRewriter(defSources) {
-  const inlined = new Map();
-  for (const name of INLINE_DEFS) {
-    if (defSources[name]) inlined.set(name, defSources[name]);
-  }
-
-  function rewrite(node) {
-    if (Array.isArray(node)) return node.map(rewrite);
-    if (node && typeof node === "object") {
-      if (typeof node.$ref === "string") {
-        if (!REF_PREFIX_RE.test(node.$ref)) {
-          throw new Error(`Unsupported $ref shape (expected '<path>#/$defs/<Name>'): ${node.$ref}`);
-        }
-        const name = refName(node.$ref);
-        if (inlined.has(name)) {
-          const { $ref, ...siblings } = node;
-          const target = structuredClone(inlined.get(name));
-          delete target.title;
-          return { ...target, ...siblings };
-        }
-        const { $ref, ...siblings } = node;
-        return { $ref: `#/$defs/${name}`, ...siblings };
-      }
-      const out = {};
-      for (const [key, value] of Object.entries(node)) out[key] = rewrite(value);
-      return out;
+function resolveRef(ref, ctx) {
+  const uri = refResourceUri(ref);
+  let name;
+  if (uri === null) {
+    const m = ref.match(/^#\/\$defs\/([A-Za-z][A-Za-z0-9]*)$/);
+    if (!m) throw new Error(`${ctx}: unsupported same-document $ref ${JSON.stringify(ref)}`);
+    name = m[1];
+    if (!ctx.defNames.has(name) && !INLINE_DEFS.has(name)) {
+      throw new Error(`${ctx}: $ref ${JSON.stringify(ref)} — no such definition`);
     }
-    return node;
+  } else {
+    if (!/^https:\/\//.test(ref)) {
+      throw new Error(`${ctx}: cross-resource $ref must be an absolute canonical URI, got ${JSON.stringify(ref)}`);
+    }
+    if (!ctx.registry.byId.has(uri)) {
+      throw new Error(`${ctx}: FOREIGN / unregistered resource in $ref ${JSON.stringify(ref)}`);
+    }
+    const target = ctx.registry.byId.get(uri);
+    const m = ref.slice(uri.length).match(/^#\/\$defs\/([A-Za-z][A-Za-z0-9]*)$/);
+    if (!m) throw new Error(`${ctx}: cross-resource $ref ${JSON.stringify(ref)} must use "#/$defs/<Name>"`);
+    name = m[1];
+    if (!target.doc.$defs || !(name in target.doc.$defs)) {
+      throw new Error(`${ctx}: $ref ${JSON.stringify(ref)} — resource ${uri} has no $defs/${name}`);
+    }
+    if (ctx.defOwner.get(name) !== uri) {
+      throw new Error(`${ctx}: $ref ${JSON.stringify(ref)} resolves to ${name}, owned by ${ctx.defOwner.get(name) ?? "(none)"} not ${uri}`);
+    }
   }
-  return rewrite;
+
+  if (ctx.inlineDefs.has(name)) return { inline: structuredClone(ctx.rawDefs[name]) };
+  return { local: `#/$defs/${name}` };
 }
 
-async function readJson(absPath) {
-  return JSON.parse(await fs.readFile(absPath, "utf8"));
-}
-
-/** The x-contract descriptor of every module, in module order (for the manifest). */
-export async function readContractDescriptors() {
-  const descriptors = [];
-  for (const rel of SCHEMA_MODULES) {
-    const doc = await readJson(path.join(SCHEMA_ROOT, rel));
-    descriptors.push({
-      module: rel.replace(/\\/g, "/"),
-      schemaId: doc.$id,
-      defs: Object.keys(doc.$defs ?? {}).sort(),
-      xContract: doc["x-contract"] ?? null,
-    });
+function rewriteNode(node, ctx) {
+  if (Array.isArray(node)) return node.map((n) => rewriteNode(n, ctx));
+  if (node && typeof node === "object") {
+    if (typeof node.$ref === "string") {
+      const { $ref, ...siblings } = node;
+      const resolved = resolveRef($ref, ctx);
+      const rewrittenSiblings = rewriteNode(siblings, ctx);
+      if (resolved.inline) {
+        // F — an inlined scalar may only carry ANNOTATION siblings; a constraining
+        // sibling would silently change meaning, so fail closed.
+        const bad = Object.keys(rewrittenSiblings).filter((k) => !ANNOTATION_KEYS.has(k));
+        if (bad.length) {
+          throw new Error(`${ctx}: inlined $ref ${JSON.stringify($ref)} has non-annotation sibling(s) ${bad.join(", ")}`);
+        }
+        const prim = { ...resolved.inline };
+        delete prim.title; // avoid naming the inlined primitive as its own type
+        return { ...prim, ...rewrittenSiblings };
+      }
+      // F — kept refs preserve siblings verbatim (2020-12 conjunction), NEVER merged.
+      return { $ref: resolved.local, ...rewrittenSiblings };
+    }
+    const out = {};
+    for (const [k, v] of Object.entries(node)) out[k] = rewriteNode(v, ctx);
+    return out;
   }
-  return descriptors;
+  return node;
 }
 
 /**
- * Produce the single bundled schema. Pure function of the on-disk canonical
- * source — same input bytes -> same output object.
+ * Produce the single bundled schema. Pure function of the registered canonical
+ * source — identical input bytes -> identical output object.
  */
-export async function bundleSchema() {
-  // Pass 1 — collect every raw def so the rewriter can inline primitives.
+export async function bundleSchema(schemaRoot) {
+  const registry = await loadRegistry(schemaRoot);
+  assertRegistryCoverage(registry);
+  return bundleRegistry(registry);
+}
+
+/** Bundle an already-loaded (+ coverage-checked) registry — the pure core. */
+export function bundleRegistry(registry) {
+  const modules = orderedModules(registry);
+
+  // E — merge $defs, fail closed on a duplicate name across resources.
   const rawDefs = {};
-  for (const rel of SCHEMA_MODULES) {
-    const doc = await readJson(path.join(SCHEMA_ROOT, rel));
-    for (const [name, schema] of Object.entries(doc.$defs ?? {})) {
-      if (Object.prototype.hasOwnProperty.call(rawDefs, name)) {
-        throw new Error(`Duplicate $defs name '${name}' (second occurrence in ${rel})`);
+  const defOwner = new Map();
+  for (const mod of modules) {
+    for (const [name, schema] of Object.entries(mod.doc.$defs ?? {})) {
+      if (name in rawDefs) {
+        throw new Error(`duplicate $defs name ${JSON.stringify(name)} (${defOwner.get(name)} and ${mod.id})`);
       }
       rawDefs[name] = schema;
+      defOwner.set(name, mod.id);
     }
   }
 
-  const rewrite = makeRewriter(rawDefs);
+  const inlineDefs = new Set();
+  for (const name of INLINE_DEFS) {
+    if (name in rawDefs) {
+      if (!isPrimitiveLeaf(rawDefs[name])) {
+        throw new Error(`$defs/${name} is on the inline allowlist but is not a primitive leaf`);
+      }
+      inlineDefs.add(name);
+    }
+  }
+  const defNames = new Set(Object.keys(rawDefs).filter((n) => !inlineDefs.has(n)));
 
-  // Pass 2 — rewrite refs, drop the now-inlined primitives from $defs.
-  const mergedDefs = {};
+  const ctx = { registry, defOwner, defNames, inlineDefs, rawDefs, toString: () => ctx._where ?? "bundle" };
+  const $defs = {};
   for (const [name, schema] of Object.entries(rawDefs)) {
-    if (INLINE_DEFS.has(name)) continue;
-    mergedDefs[name] = rewrite(schema);
+    if (inlineDefs.has(name)) continue;
+    ctx._where = `$defs/${name}`;
+    $defs[name] = rewriteNode(schema, ctx);
   }
 
-  const index = await readJson(path.join(SCHEMA_ROOT, AGGREGATE_INDEX));
+  ctx._where = "index.json/properties";
+  const properties = rewriteNode(registry.aggregate.doc.properties, ctx);
 
   return {
     $schema: "https://json-schema.org/draft/2020-12/schema",
-    $id: index.$id,
-    title: index.title,
-    description: index.description,
+    $id: registry.aggregate.id,
+    title: registry.aggregate.doc.title,
+    description: registry.aggregate.doc.description,
     type: "object",
-    properties: rewrite(index.properties),
-    required: index.required,
-    $defs: mergedDefs,
+    properties,
+    required: registry.aggregate.doc.required,
+    $defs,
   };
+}
+
+/** x-contract descriptors in module order (for the manifest). */
+export async function readContractDescriptors(schemaRoot) {
+  const registry = await loadRegistry(schemaRoot);
+  const modules = orderedModules(registry);
+  return modules.map((m) => ({
+    module: m.relpath,
+    schemaId: m.id,
+    defs: Object.keys(m.doc.$defs ?? {}).sort(),
+    xContract: m.xContract,
+  }));
 }

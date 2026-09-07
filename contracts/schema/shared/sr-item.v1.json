@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://contracts.kpss-os.dev/shared/sr-item/v1",
+  "$id": "https://contracts.kpss-os.dev/schema/shared/sr-item.v1.json",
   "title": "SrItem contract (v1)",
   "description": "A single spaced-repetition (aralıklı tekrar) item. Neutral mirror of the current @kpss/contracts SrItemDto. Carries plain identifiers only — no cross-context foreign keys.",
   "x-contract": {
@@ -16,9 +16,9 @@
       "title": "SrItem",
       "type": "object",
       "properties": {
-        "id": { "$ref": "scalars.v1.json#/$defs/Uuid" },
+        "id": { "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid" },
         "userId": {
-          "$ref": "scalars.v1.json#/$defs/Uuid",
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
           "description": "Verified JWT sub of the owning learner."
         },
         "refType": { "$ref": "#/$defs/SrRefType" },
@@ -33,14 +33,14 @@
           "description": "Present for refType=yanlis; null otherwise."
         },
         "currentStep": { "$ref": "#/$defs/SrStep" },
-        "nextReviewDate": { "$ref": "scalars.v1.json#/$defs/IsoDate" },
+        "nextReviewDate": { "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/IsoDate" },
         "status": { "$ref": "#/$defs/SrItemStatus" },
         "lapseCount": {
           "type": "integer",
           "minimum": 0,
           "description": "Number of times the learner lapsed on this item."
         },
-        "createdAt": { "$ref": "scalars.v1.json#/$defs/IsoDateTime" }
+        "createdAt": { "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/IsoDateTime" }
       },
       "required": [
         "id",

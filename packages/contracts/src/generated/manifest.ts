@@ -2,8 +2,7 @@
 //
 // Produced by contracts/codegen/generate.mjs from the canonical JSON Schema
 // source in contracts/schema/. Re-run `npm run contracts:generate` after any
-// schema change; `npm run contracts:check` fails on drift.
-
+// schema change; `npm run contracts:check` fails on drift or orphan output.
 
 export interface NeutralContractManifestEntry {
   readonly module: string;
@@ -13,7 +12,9 @@ export interface NeutralContractManifestEntry {
   readonly version: number;
   readonly compatibility: string | null;
   readonly eventType: string | null;
+  readonly envelopeMajor: number | null;
   readonly transport: string | null;
+  readonly retrySafety: string | null;
   readonly legacyTypes: readonly string[];
   readonly defs: readonly string[];
 }
@@ -21,13 +22,15 @@ export interface NeutralContractManifestEntry {
 export const NEUTRAL_CONTRACT_MANIFEST: readonly NeutralContractManifestEntry[] = [
   {
     "module": "shared/event-envelope.v1.json",
-    "schemaId": "https://contracts.kpss-os.dev/shared/event-envelope/v1",
+    "schemaId": "https://contracts.kpss-os.dev/schema/shared/event-envelope.v1.json",
     "kind": "event-envelope",
     "name": "kpss.eventEnvelope",
     "version": 1,
     "compatibility": "tolerant-reader",
     "eventType": null,
+    "envelopeMajor": null,
     "transport": null,
+    "retrySafety": null,
     "legacyTypes": [
       "EventEnvelope"
     ],
@@ -37,13 +40,15 @@ export const NEUTRAL_CONTRACT_MANIFEST: readonly NeutralContractManifestEntry[] 
   },
   {
     "module": "shared/sr-item.v1.json",
-    "schemaId": "https://contracts.kpss-os.dev/shared/sr-item/v1",
+    "schemaId": "https://contracts.kpss-os.dev/schema/shared/sr-item.v1.json",
     "kind": "shared",
     "name": "progress.srItem",
     "version": 1,
     "compatibility": "tolerant-reader",
     "eventType": null,
+    "envelopeMajor": null,
     "transport": null,
+    "retrySafety": null,
     "legacyTypes": [
       "SrItemDto"
     ],
@@ -56,15 +61,18 @@ export const NEUTRAL_CONTRACT_MANIFEST: readonly NeutralContractManifestEntry[] 
   },
   {
     "module": "events/study-session-completed.v1.json",
-    "schemaId": "https://contracts.kpss-os.dev/events/study-session-completed/v1",
+    "schemaId": "https://contracts.kpss-os.dev/schema/events/study-session-completed.v1.json",
     "kind": "event",
     "name": "study.session.completed",
     "version": 1,
     "compatibility": "tolerant-reader",
     "eventType": "study.session.completed",
+    "envelopeMajor": 1,
     "transport": null,
+    "retrySafety": null,
     "legacyTypes": [],
     "defs": [
+      "StudySessionCompletedEnvelopeVersion",
       "StudySessionCompletedEvent",
       "StudySessionCompletedEventType",
       "StudySessionCompletedPayload"
@@ -72,13 +80,15 @@ export const NEUTRAL_CONTRACT_MANIFEST: readonly NeutralContractManifestEntry[] 
   },
   {
     "module": "commands/progress.submit-sr-review.v1.json",
-    "schemaId": "https://contracts.kpss-os.dev/commands/progress.submit-sr-review/v1",
+    "schemaId": "https://contracts.kpss-os.dev/schema/commands/progress.submit-sr-review.v1.json",
     "kind": "command",
     "name": "progress.submitSrReview",
     "version": 1,
     "compatibility": "tolerant-reader",
     "eventType": null,
+    "envelopeMajor": null,
     "transport": "POST /v1/reviews/submit",
+    "retrySafety": "NOT GUARANTEED by this M9.1 contract. The current progress-api route (recordReview) inserts an sr_reviews history row and advances the SR ladder on every call; there is no request key and no (sr_item_id, day) uniqueness constraint, so a retried request re-applies. A dedicated idempotency mechanism is future work and is not owned by M9.1.",
     "legacyTypes": [
       "SubmitSrReviewRequest",
       "SubmitSrReviewResponse"
@@ -92,13 +102,15 @@ export const NEUTRAL_CONTRACT_MANIFEST: readonly NeutralContractManifestEntry[] 
   },
   {
     "module": "queries/progress.get-due-reviews-summary.v1.json",
-    "schemaId": "https://contracts.kpss-os.dev/queries/progress.get-due-reviews-summary/v1",
+    "schemaId": "https://contracts.kpss-os.dev/schema/queries/progress.get-due-reviews-summary.v1.json",
     "kind": "query",
     "name": "progress.getDueReviewsSummary",
     "version": 1,
     "compatibility": "tolerant-reader",
     "eventType": null,
+    "envelopeMajor": null,
     "transport": "GET /v1/reviews/due",
+    "retrySafety": null,
     "legacyTypes": [
       "DueReviewsSummaryDto"
     ],

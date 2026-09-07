@@ -5,24 +5,21 @@
  * Canonical source of truth: contracts/schema/**.json  (JSON Schema, Draft 2020-12)
  * This script is the ONLY writer of every generated target:
  *
- *   TypeScript  -> packages/contracts/src/generated/   (the Node-facing generated
- *                                                       target, re-exported through
- *                                                       @kpss/contracts)
- *   Java        -> contracts/generated/java/
- *   Kotlin      -> contracts/generated/kotlin/
- *   Go          -> contracts/generated/go/
- *   Manifest    -> contracts/generated/manifest.json + .../generated/manifest.ts
+ *   TypeScript  -> packages/contracts/src/generated/   (json-schema-to-typescript)
+ *   Java        -> contracts/generated/java/dev/kpssos/contracts/generated/
+ *   Kotlin      -> contracts/generated/kotlin/Contracts.kt
+ *   Go          -> contracts/generated/go/contracts.go
+ *   Manifest    -> contracts/generated/manifest.json + packages/.../generated/manifest.ts
  *
  * Usage:
- *   node contracts/codegen/generate.mjs           # write all targets
- *   node contracts/codegen/generate.mjs --check   # generate in-memory, diff
- *                                                 # against committed output,
- *                                                 # exit 1 on drift (never writes)
+ *   node contracts/codegen/generate.mjs           # clean + rebuild every target
+ *   node contracts/codegen/generate.mjs --check   # verify committed output:
+ *                                                 #   - present + current (no stale)
+ *                                                 #   - no orphan generated file
+ *                                                 # exit 1 on drift, ZERO writes
  *
- * Determinism contract (roadmap §M9.1, task PART 11):
- *   - no timestamps, usernames, absolute paths, RNG or environment data in output
- *   - fixed banner, LF newlines, single trailing newline
- *   - byte-identical across repeated clean runs and across machines
+ * Determinism (Codex PART 14): fixed banner, LF newlines, single trailing
+ * newline, no timestamps / usernames / absolute paths / RNG / env data.
  */
 
 import { createHash } from "node:crypto";
@@ -30,39 +27,51 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 
 import { compile as compileTs } from "json-schema-to-typescript";
-import { quicktype, InputData, JSONSchemaInput, JSONSchemaStore } from "quicktype-core";
 
-import { REPO_ROOT, bundleSchema, readContractDescriptors, SCHEMA_MODULES } from "./bundle.mjs";
+import { bundleSchema, readContractDescriptors, REPO_ROOT } from "./bundle.mjs";
+import { buildIR } from "./ir.mjs";
+import { emitNeutralTargets } from "./emit.mjs";
 
-const TS_OUT_DIR = path.join(REPO_ROOT, "packages", "contracts", "src", "generated");
-const NEUTRAL_OUT_DIR = path.join(REPO_ROOT, "contracts", "generated");
+const TS_OUT_REL = "packages/contracts/src/generated";
+const NEUTRAL_OUT_REL = "contracts/generated";
+const TS_OUT_DIR = path.join(REPO_ROOT, TS_OUT_REL);
+const NEUTRAL_OUT_DIR = path.join(REPO_ROOT, NEUTRAL_OUT_REL);
 const ROOT_TYPE_NAME = "KpssNeutralContracts";
 
-/** Stable, date-free banner for every generated file. */
+/**
+ * Directories whose entire contents are generator-owned (cleaned + rebuilt),
+ * plus single generator-owned files elsewhere. Everything under a managed dir
+ * that is not in the expected set is an ORPHAN (Codex M1). Relative to repo root.
+ */
+export const MANAGED_DIRS_REL = [
+  TS_OUT_REL,
+  `${NEUTRAL_OUT_REL}/java`,
+  `${NEUTRAL_OUT_REL}/kotlin`,
+  `${NEUTRAL_OUT_REL}/go`,
+];
+export const MANAGED_FILES_REL = [`${NEUTRAL_OUT_REL}/manifest.json`];
+
 function banner(style, extra = "") {
   const lines = [
     "AUTO-GENERATED — DO NOT EDIT.",
     "",
     "Produced by contracts/codegen/generate.mjs from the canonical JSON Schema",
     "source in contracts/schema/. Re-run `npm run contracts:generate` after any",
-    "schema change; `npm run contracts:check` fails on drift.",
+    "schema change; `npm run contracts:check` fails on drift or orphan output.",
   ];
   if (extra) lines.push("", extra);
-  if (style === "block") return ["/*", ...lines.map((l) => (l ? ` * ${l}` : " *")), " */", ""].join("\n");
-  return [...lines.map((l) => (l ? `// ${l}` : "//")), ""].join("\n");
+  if (style === "block") return ["/*", ...lines.map((l) => (l ? ` * ${l}` : " *")), " */"].join("\n");
+  return lines.map((l) => (l ? `// ${l}` : "//")).join("\n");
 }
 
-/** Normalise any generator output to the determinism contract. */
 function normalise(text) {
   return `${text.replace(/\r\n/g, "\n").replace(/[ \t]+$/gm, "").replace(/\n+$/, "")}\n`;
 }
-
-function sha(text) {
-  return createHash("sha256").update(text, "utf8").digest("hex");
-}
+const sha = (t) => createHash("sha256").update(t, "utf8").digest("hex");
+const rel = (p) => path.relative(REPO_ROOT, p).replace(/\\/g, "/");
 
 // ---------------------------------------------------------------------------
-// TypeScript target
+// targets
 // ---------------------------------------------------------------------------
 
 async function generateTypeScript(bundled) {
@@ -76,8 +85,7 @@ async function generateTypeScript(bundled) {
     strictIndexSignatures: true,
   });
 
-  const contracts = [banner("line"), normalise(body).trimEnd(), ""].join("\n");
-
+  const contracts = `${banner("line")}\n\n${normalise(body).trimEnd()}\n`;
   const barrel = [
     banner("line"),
     "",
@@ -96,110 +104,17 @@ async function generateTypeScript(bundled) {
   ]);
 }
 
-// ---------------------------------------------------------------------------
-// Neutral (Java / Kotlin / Go) targets — proves the IDL supports a deterministic
-// target for every runtime the roadmap names (Node / Spring / Go).
-// ---------------------------------------------------------------------------
-
-class InlineSchemaStore extends JSONSchemaStore {
-  constructor(ref, schema) {
-    super();
-    this._ref = ref;
-    this._schema = schema;
-  }
-  async fetch(address) {
-    return address === this._ref ? this._schema : undefined;
-  }
-}
-
-const NEUTRAL_TARGETS = [
-  {
-    lang: "java",
-    dir: "java",
-    file: "Contracts.java",
-    style: "block",
-    rendererOptions: {
-      package: "dev.kpssos.contracts.generated",
-      "just-types": "true",
-      "acronym-style": "original",
-      "array-type": "list",
-      "datetime-provider": "java8",
-    },
-    indentation: "    ",
-  },
-  {
-    lang: "kotlin",
-    dir: "kotlin",
-    file: "Contracts.kt",
-    style: "block",
-    rendererOptions: {
-      package: "dev.kpssos.contracts.generated",
-      "just-types": "true",
-      "acronym-style": "original",
-    },
-    indentation: "    ",
-  },
-  {
-    lang: "go",
-    dir: "go",
-    file: "contracts.go",
-    style: "line",
-    rendererOptions: { package: "contracts", "just-types-and-package": "true", "field-tags": "json" },
-    indentation: "\t",
-  },
-];
-
-async function generateNeutral(bundled) {
+function generateNeutral(ir) {
+  // The `KpssNeutralContracts` aggregate is a TS-only generation vehicle (j2ts
+  // root type); the Java/Kotlin/Go targets emit only the real contract types.
   const out = new Map();
-  const ref = "urn:kpss:neutral-contracts";
-  const schemaString = JSON.stringify(stripForQuicktype(bundled));
-
-  for (const target of NEUTRAL_TARGETS) {
-    const input = new JSONSchemaInput(new InlineSchemaStore(ref, JSON.parse(schemaString)));
-    await input.addSource({ name: ROOT_TYPE_NAME, uris: [ref], schema: schemaString });
-    const inputData = new InputData();
-    inputData.addInput(input);
-
-    const { lines } = await quicktype({
-      inputData,
-      lang: target.lang,
-      rendererOptions: target.rendererOptions,
-      indentation: target.indentation,
-      allPropertiesOptional: false,
-      inferEnums: false,
-      inferDateTimes: false,
-      inferUuids: false,
-    });
-
-    out.set(path.join(NEUTRAL_OUT_DIR, target.dir, target.file), normalise(`${banner(target.style)}\n${lines.join("\n")}`));
+  for (const [rel_, body] of emitNeutralTargets(ir, { block: banner("block"), line: banner("line") })) {
+    out.set(path.join(NEUTRAL_OUT_DIR, rel_), normalise(body));
   }
   return out;
 }
 
-/**
- * quicktype is happier without keywords it does not model, and the Java/Kotlin/Go
- * models are readiness artifacts — their prose documentation lives in the
- * canonical JSON Schema, the TypeScript target, and manifest.json.
- */
-function stripForQuicktype(node) {
-  if (Array.isArray(node)) return node.map(stripForQuicktype);
-  if (node && typeof node === "object") {
-    const out = {};
-    for (const [k, v] of Object.entries(node)) {
-      if (["x-contract", "$comment", "description", "tsType", "format"].includes(k)) continue;
-      out[k] = stripForQuicktype(v);
-    }
-    return out;
-  }
-  return node;
-}
-
-// ---------------------------------------------------------------------------
-// Manifest target — machine-readable index of every contract + its version.
-// This is where "canonical version metadata is preserved" lives.
-// ---------------------------------------------------------------------------
-
-async function generateManifest(descriptors) {
+function generateManifest(descriptors) {
   const entries = descriptors
     .filter((d) => d.xContract)
     .map((d) => ({
@@ -210,13 +125,14 @@ async function generateManifest(descriptors) {
       version: d.xContract.version,
       compatibility: d.xContract.compatibility ?? null,
       eventType: d.xContract.eventType ?? null,
+      envelopeMajor: d.xContract.envelopeMajor ?? null,
       transport: d.xContract.transport ?? null,
+      retrySafety: d.xContract.retrySafety ?? null,
       legacyTypes: d.xContract.legacyTypes ?? (d.xContract.legacyType ? [d.xContract.legacyType] : []),
       defs: d.defs,
     }));
 
   const json = `${JSON.stringify({ pipeline: "kpss-neutral-contracts", contractCount: entries.length, contracts: entries }, null, 2)}\n`;
-
   const ts = [
     banner("line"),
     "",
@@ -228,7 +144,9 @@ async function generateManifest(descriptors) {
     "  readonly version: number;",
     "  readonly compatibility: string | null;",
     "  readonly eventType: string | null;",
+    "  readonly envelopeMajor: number | null;",
     "  readonly transport: string | null;",
+    "  readonly retrySafety: string | null;",
     "  readonly legacyTypes: readonly string[];",
     "  readonly defs: readonly string[];",
     "}",
@@ -243,23 +161,85 @@ async function generateManifest(descriptors) {
   ]);
 }
 
-// ---------------------------------------------------------------------------
-// Orchestration
-// ---------------------------------------------------------------------------
+export async function generateAll(schemaRoot) {
+  const bundled = await bundleSchema(schemaRoot);
+  const ir = buildIR(bundled);
+  const descriptors = await readContractDescriptors(schemaRoot);
 
-export async function generateAll() {
-  const bundled = await bundleSchema();
-  const descriptors = await readContractDescriptors();
   const files = new Map();
-  for (const [k, v] of await generateManifest(descriptors)) files.set(k, v);
+  for (const [k, v] of generateManifest(descriptors)) files.set(k, v);
   for (const [k, v] of await generateTypeScript(bundled)) files.set(k, v);
-  for (const [k, v] of await generateNeutral(bundled)) files.set(k, v);
+  for (const [k, v] of generateNeutral(ir)) files.set(k, v);
   return files;
 }
 
-export { REPO_ROOT, TS_OUT_DIR, NEUTRAL_OUT_DIR, normalise };
+/** Same output, keyed by repo-root-relative posix path (for isolated audits). */
+export async function generateRelative(schemaRoot) {
+  const out = new Map();
+  for (const [abs, content] of await generateAll(schemaRoot)) out.set(rel(abs), content);
+  return out;
+}
+
+/**
+ * Pure audit — no writes. Given the expected {relPath -> content} map and a base
+ * directory, reports missing / stale / orphan generated files.
+ */
+export async function auditGenerated(expected, baseDir = REPO_ROOT) {
+  const problems = [];
+  const expectedAbs = new Set([...expected.keys()].map((r) => path.resolve(baseDir, r)));
+
+  for (const [r, want] of expected) {
+    const abs = path.resolve(baseDir, r);
+    let got = null;
+    try {
+      got = normalise(await fs.readFile(abs, "utf8"));
+    } catch {
+      /* missing */
+    }
+    if (got === null) problems.push(`MISSING  ${r}`);
+    else if (got !== want) problems.push(`STALE    ${r}  (${sha(got).slice(0, 12)} != ${sha(want).slice(0, 12)})`);
+  }
+
+  for (const dirRel of MANAGED_DIRS_REL) {
+    for (const abs of await listFilesUnder(path.join(baseDir, dirRel))) {
+      if (!expectedAbs.has(path.resolve(abs))) problems.push(`ORPHAN   ${path.relative(baseDir, abs).replace(/\\/g, "/")}`);
+    }
+  }
+  for (const fileRel of MANAGED_FILES_REL) {
+    const abs = path.join(baseDir, fileRel);
+    try {
+      await fs.access(abs);
+      if (!expectedAbs.has(path.resolve(abs))) problems.push(`ORPHAN   ${fileRel}`);
+    } catch {
+      /* absent — handled by the MISSING pass */
+    }
+  }
+  return problems;
+}
+
+// ---------------------------------------------------------------------------
+// orchestration
+// ---------------------------------------------------------------------------
+
+async function listFilesUnder(dir) {
+  const out = [];
+  let entries;
+  try {
+    entries = await fs.readdir(dir, { withFileTypes: true });
+  } catch {
+    return out;
+  }
+  for (const e of entries) {
+    const abs = path.join(dir, e.name);
+    if (e.isDirectory()) out.push(...(await listFilesUnder(abs)));
+    else if (e.isFile()) out.push(abs);
+  }
+  return out;
+}
 
 async function writeFiles(files) {
+  // clean managed dirs, then write — guarantees orphan-free output.
+  for (const dirRel of MANAGED_DIRS_REL) await fs.rm(path.join(REPO_ROOT, dirRel), { recursive: true, force: true });
   for (const [absPath, content] of files) {
     await fs.mkdir(path.dirname(absPath), { recursive: true });
     await fs.writeFile(absPath, content, "utf8");
@@ -267,44 +247,22 @@ async function writeFiles(files) {
   }
 }
 
-async function checkFiles(files) {
-  const drift = [];
-  for (const [absPath, expected] of files) {
-    let actual = null;
-    try {
-      actual = normalise(await fs.readFile(absPath, "utf8"));
-    } catch {
-      /* missing */
-    }
-    if (actual === null) drift.push(`  MISSING  ${rel(absPath)}`);
-    else if (actual !== expected)
-      drift.push(`  STALE    ${rel(absPath)}  (committed ${sha(actual).slice(0, 12)} != generated ${sha(expected).slice(0, 12)})`);
-    else process.stdout.write(`  ok       ${rel(absPath)}\n`);
-  }
-  return drift;
-}
-
-function rel(absPath) {
-  return path.relative(REPO_ROOT, absPath).replace(/\\/g, "/");
-}
-
 async function main() {
   const check = process.argv.includes("--check");
-  process.stdout.write(`contracts:${check ? "check" : "generate"} — source: contracts/schema/ (${SCHEMA_MODULES.length} modules)\n`);
-
-  const files = await generateAll();
+  process.stdout.write(`contracts:${check ? "check" : "generate"} — source: contracts/schema/\n`);
 
   if (check) {
-    const drift = await checkFiles(files);
-    if (drift.length > 0) {
-      process.stderr.write(`\nGENERATED CONTRACT OUTPUT IS STALE:\n${drift.join("\n")}\n\nRun \`npm run contracts:generate\` and commit the result.\n`);
+    const problems = await auditGenerated(await generateRelative());
+    for (const p of problems.length ? [] : ["all present, current, and orphan-free"]) process.stdout.write(`  ${p}\n`);
+    if (problems.length) {
+      process.stderr.write(`\nGENERATED CONTRACT OUTPUT IS NOT IN SYNC:\n  ${problems.join("\n  ")}\n\nRun \`npm run contracts:generate\` and commit the result.\n`);
       process.exit(1);
     }
-    process.stdout.write("\nAll generated contract targets are up to date.\n");
+    process.stdout.write("\nAll generated contract targets are present, current, and orphan-free.\n");
     return;
   }
 
-  await writeFiles(files);
+  await writeFiles(await generateAll());
   process.stdout.write("\nGenerated all contract targets. Review the diff before committing.\n");
 }
 
@@ -315,3 +273,5 @@ if (runAsCli) {
     process.exit(1);
   });
 }
+
+export { REPO_ROOT, TS_OUT_DIR, NEUTRAL_OUT_DIR, normalise };

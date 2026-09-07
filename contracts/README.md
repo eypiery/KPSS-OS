@@ -15,83 +15,103 @@ targets for every runtime the roadmap names.
 
 ```
 contracts/
-  schema/                 CANONICAL SOURCE — JSON Schema, Draft 2020-12. Edit here.
-    shared/               reusable primitives + envelope + shared aggregates
-    events/               domain event contracts
-    commands/             command request/response contracts
-    queries/              query request/response contracts
-    index.json            aggregate root the generators run against
+  schema/                          CANONICAL SOURCE — JSON Schema, Draft 2020-12. Edit here.
+    shared/ events/ commands/ queries/
+    index.json                     aggregate root; every resource MUST be reachable from it
   codegen/
-    bundle.mjs            deterministic schema bundler (merges modules -> one doc)
-    generate.mjs          deterministic multi-language generator
-  generated/              GENERATED — DO NOT EDIT. Committed for drift detection.
-    java/  kotlin/  go/    readiness targets for the Spring / Go foundations
-    manifest.json          machine-readable contract + version index
-  VERSIONING.md           contract evolution rules
+    registry.mjs                   discovery + $id ↔ path validation + coverage (M1)
+    resolve.mjs                    standards-compliant Draft-2020-12 graph resolution (ajv 2020, no bundler)
+    bundle.mjs                     hardened bundler → one local #/$defs/ document (fail-closed)
+    ir.mjs                         bundle → language-agnostic intermediate representation
+    emit.mjs                       IR → Java / Kotlin / Go (deterministic, dependency-free)
+    generate.mjs                   orchestrator + `--check` (stale / missing / ORPHAN detection)
+  generated/                       GENERATED — DO NOT EDIT. Committed for drift + orphan detection.
+    java/dev/kpssos/contracts/generated/*.java   one public type per file (valid Java layout)
+    kotlin/Contracts.kt   go/contracts.go   manifest.json
+  VERSIONING.md                    contract evolution + envelope-major rules
 ```
 
-The **TypeScript** target is generated into
-`packages/contracts/src/generated/` and re-exported through `@kpss/contracts`
-(namespace `generated`, or the `@kpss/contracts/generated` subpath) so Node keeps
-one import surface.
+The **TypeScript** target is generated into `packages/contracts/src/generated/`
+(via `json-schema-to-typescript`) and re-exported through `@kpss/contracts`
+(namespace `generated`, or the `@kpss/contracts/generated` subpath).
+
+## Resource identity (standards-resolvable)
+
+Every schema resource has a canonical `$id`:
+
+```
+https://contracts.kpss-os.dev/schema/<path relative to contracts/schema/>
+```
+
+Cross-resource references use that **absolute canonical URI** plus a
+`#/$defs/<Name>` fragment. This makes the whole graph resolvable by a plain
+Draft 2020-12 resolver (`resolve.mjs` proves it with ajv 2020, offline, no
+custom bundler). `registry.mjs` derives the expected `$id` from each file's path
+and fails closed on any mismatch, so an unregistered or misplaced schema cannot
+enter the pipeline, and the discovered set must exactly equal the set reachable
+from `index.json` (no orphan schema, no dangling reference).
+
+The bundler (`bundle.mjs`) is a mechanical convenience only — it fails closed on
+a foreign/unregistered resource, an unknown resource, an unknown `$defs` name, a
+duplicate `$defs` name, and it preserves Draft-2020-12 `$ref`-sibling
+**conjunctive** semantics (a sibling never overrides its referenced target; an
+inlined scalar may carry only annotation siblings).
 
 ## The neutral IDL: JSON Schema (Draft 2020-12)
 
 Chosen from the roadmap's product-open candidate set (JSON Schema / Protobuf /
-OpenAPI / AsyncAPI — M42). Rationale, in the words of the M42 decision-register
-row:
+OpenAPI / AsyncAPI — M42):
 
 - **Zero impedance with the current stack.** Every current service speaks
-  JSON/HTTP and the `EventEnvelope` is already a plain JSON object. JSON Schema
-  *is* the schema of that JSON — no wire-format change, no binary runtime.
-- **Zero-cost, zero-lock, Windows-friendly toolchain.** Generation is pure npm
-  (`json-schema-to-typescript` for TS, `quicktype-core` for Java/Kotlin/Go) — no
-  `protoc`, no JVM, no `buf`, no schema registry, no SaaS. Deterministic given
-  pinned versions.
-- **Covers events *and* command/query** in one representation (OpenAPI is
-  endpoint-shaped, AsyncAPI is message-only; Protobuf needs a compiler and a
-  binary wire model).
-- **Tolerant-reader evolution** (§C12) is native: additive optional fields, no
-  version bump, consumers ignore unknown fields.
-- **Keeps `@kpss/contracts` as a generated Node target** and supports structural
-  parity testing against the current hand-written types during the transition.
+  JSON/HTTP and the `EventEnvelope` is already a plain JSON object.
+- **Zero-cost, zero-lock, Windows-friendly toolchain.** `json-schema-to-typescript`
+  for TS + a small in-repo IR-driven emitter for Java/Kotlin/Go — no `protoc`,
+  no JVM, no `buf`, no schema registry, no SaaS. Deterministic given pinned
+  versions.
+- **Covers events *and* command/query** in one representation.
+- **Tolerant-reader evolution** (§C12) is native.
 
-Rejected: **Protobuf** (native `protoc`/`buf` toolchain, binary wire model
-mismatches the JSON services, proto3 optionality erases required/optional
-parity); **OpenAPI** (HTTP-endpoint shaped, awkward for events, still JSON Schema
-underneath); **AsyncAPI** (message-only, needs a second spec for command/query,
-weaker Java/Go model generation).
-
-Full decision context: `docs/architecture/MIGRATION_ROADMAP.md` §M42 row
-*"Contract representation"*.
+Rejected: **Protobuf** (native toolchain, binary wire model, proto3 optionality
+erases required/optional parity); **OpenAPI** (HTTP-endpoint shaped, awkward for
+events); **AsyncAPI** (message-only, needs a second spec, weaker Java/Go models).
+Full context: `docs/architecture/MIGRATION_ROADMAP.md` §M42.
 
 ## Commands
 
 ```
-npm run contracts:generate   # regenerate every target from contracts/schema/
-npm run contracts:check      # fail if committed output is stale (no writes)
+npm run contracts:generate   # clean + rebuild every target from contracts/schema/
+npm run contracts:check      # fail on stale / missing / ORPHAN output; ZERO writes
 ```
-
-`contracts:check` runs deterministically and never rewrites files. Run
-`contracts:generate` and commit after any schema change.
 
 ## Parity + guarantees
 
 - `packages/contracts/src/neutral-parity.ts` — compile-time lock: every generated
-  TS type is structurally equivalent to (or compatible with) the legacy
-  `@kpss/contracts` type it mirrors. Enforced by `npm run typecheck`.
+  TS type is structurally equivalent to (or compatible with) the legacy type it
+  mirrors, plus fail-closed proofs. Enforced by `npm run typecheck`.
 - `packages/contracts/src/__tests__/neutral-contracts.test.ts` — runtime harness:
-  schema validity, codegen freshness, double-generation determinism, data-level
-  field-loss / required-optional / enum preservation, version-metadata
-  preservation.
-- Shadow consumer: `services/progress-api/src/routes/reviews.ts` compiles the
-  generated response types alongside the authoritative hand-written ones (zero
-  runtime effect, no authority change).
+  standards resolution, foreign-ref rejection, `$ref`-sibling conjunction,
+  registry coverage, orphan/stale/missing detection, double-generation
+  determinism, data-level field-loss / required-optional / enum-wire
+  preservation, contract-major ↔ envelope-semver-major enforcement, real
+  `study.session.completed` outbox-payload conformance, and Java/Kotlin/Go
+  semantic gates (with an opportunistic native compile that skips when the
+  toolchain is absent).
+- `src/db/__tests__/domain-outbox.integration.test.ts (28b)` — validates the
+  ACTUAL persisted `domain_outbox` row against the canonical schema when a TEST
+  DB is available.
+- Shadow consumer: `services/progress-api/src/routes/reviews.ts`.
+
+## Truthfulness note (Codex H2)
+
+`progress.submitSrReview` does **NOT** claim retry/idempotency safety. The
+current `progress-api` route re-applies on every call (no request key, no
+`(sr_item_id, day)` uniqueness). `x-contract.retrySafety` says so explicitly. A
+dedicated idempotency mechanism is future work and is not owned by M9.1.
 
 ## What is NOT in scope here
 
 M9.2 `EventEnvelope` enrichment (`correlation_id`, `causation_id`,
-`aggregate_version`, `stream_sequence`, aggregate promotion, W3C trace
-propagation), the outbox relay (M9.3), the work queue (M9.4), workload identity
-(M9.5), and any Spring/Go runtime. The envelope schema here is the **current
-compatibility shape only**.
+`aggregate_version`, `stream_sequence`, aggregate promotion, W3C trace),
+the outbox relay (M9.3), the work queue (M9.4), workload identity (M9.5), and any
+Spring/Go runtime. The envelope schema here is the **current compatibility shape
+only**.
