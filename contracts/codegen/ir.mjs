@@ -86,6 +86,111 @@ function baseType(type) {
   return Array.isArray(type) ? type.find((t) => t !== "null") : type;
 }
 
+/** The non-`null` base type names a `type` keyword allows, or `null` if unconstrained. */
+function baseTypesOf(type) {
+  if (type === undefined) return null;
+  return (Array.isArray(type) ? type : [type]).filter((t) => t !== "null");
+}
+
+/** Does a lone `type` keyword permit the JSON `null` value? (an absent `type` => yes) */
+function typePermitsNull(type) {
+  if (type === undefined) return true;
+  if (type === "null") return true;
+  return Array.isArray(type) && type.includes("null");
+}
+
+/**
+ * Does the COMPLETE (conjunctive) schema node genuinely permit the JSON `null`
+ * value? `type` must allow it AND, when present, an `enum` / `const` must also
+ * contain it. This is what tells a TRUE nullable (`{"type":["integer","null"]}`)
+ * apart from a FALSE one: `{"type":["integer","null"],"enum":[0,1]}` does NOT
+ * permit `null` (it is not in the enum), and neither does
+ * `{"$ref":"#/$defs/IntegerScalar","type":["integer","null"]}` when the target
+ * says `"type":"integer"` (2020-12 `$ref` siblings are conjunctive).
+ */
+function schemaPermitsNull(schema) {
+  if (!schema || typeof schema !== "object") return false;
+  if (!typePermitsNull(schema.type)) return false;
+  if (Array.isArray(schema.enum)) return schema.enum.includes(null);
+  if ("const" in schema) return schema.const === null;
+  return true;
+}
+
+/**
+ * The primitive IR field-type a `$ref` to a scalar-alias def collapses to (the
+ * alias is rendered as the underlying primitive at every use site, exactly like
+ * a string scalar always has been).
+ */
+const PRIMITIVE_REF_TYPE = {
+  "scalar-string": { scalar: "string" },
+  "scalar-integer": { int: true },
+  "scalar-number": { number: true },
+  "scalar-boolean": { bool: true },
+};
+
+/** Base type a `$ref` target's primitive kind expects a sibling `type` to agree with. */
+const REF_KIND_BASE = {
+  "scalar-string": "string",
+  "scalar-integer": "integer",
+  "scalar-number": "number",
+  "scalar-boolean": "boolean",
+  "enum-string": "string",
+  "enum-integer": "integer",
+  const: "string",
+};
+
+/**
+ * Keywords that only annotate a `$ref` node — safe to ignore when reasoning about
+ * the composed schema. Anything else on a `$ref` node is a CONSTRAINING sibling.
+ */
+const REF_ANNOTATION_SIBLINGS = new Set([
+  "$ref",
+  "description",
+  "title",
+  "$comment",
+  "deprecated",
+  "examples",
+  "default",
+  "readOnly",
+  "writeOnly",
+]);
+
+/**
+ * Resolve the nullability of a `$ref` field node under Draft 2020-12 conjunctive
+ * `$ref`-sibling semantics.
+ *
+ *   nullable  <=>  the referenced target permits `null`  AND  every constraining
+ *               sibling on the `$ref` node also permits `null`.
+ *
+ * A sibling `type` / `enum` / `const` that only narrows values is composed; any
+ * other constraining sibling, or a sibling `type` whose base type disagrees with
+ * the target, is something the IR must NOT guess at — it FAILS CLOSED (throws).
+ */
+function composeRefNullability(node, targetDef, kind, target, where) {
+  const targetNullable = kind === "object" ? false : schemaPermitsNull(targetDef);
+  const constraining = Object.keys(node).filter((k) => !REF_ANNOTATION_SIBLINGS.has(k));
+  if (constraining.length === 0) return targetNullable;
+
+  const composable = new Set(["type", "enum", "const"]);
+  const opaque = constraining.filter((k) => !composable.has(k));
+  if (opaque.length) {
+    throw new Error(
+      `IR ${where}: $ref to ${target} carries non-composable sibling keyword(s) [${opaque.join(", ")}] — ` +
+        "Draft 2020-12 $ref siblings are conjunctive; the IR fails closed rather than guess the composed schema",
+    );
+  }
+  if (node.type !== undefined) {
+    const want = REF_KIND_BASE[kind];
+    const got = baseTypesOf(node.type);
+    if (want && got && !got.includes(want)) {
+      throw new Error(
+        `IR ${where}: $ref sibling type ${JSON.stringify(node.type)} disagrees with referenced ${want} (${target}) — fail closed`,
+      );
+    }
+  }
+  return targetNullable && schemaPermitsNull(node);
+}
+
 export function buildIR(bundled) {
   const defs = bundled.$defs;
   const names = Object.keys(defs);
@@ -99,7 +204,10 @@ export function buildIR(bundled) {
     else if (s.enum && baseType(s.type) === "integer") kinds.set(name, "enum-integer");
     else if (s.const !== undefined) kinds.set(name, "const");
     else if (baseType(s.type) === "object" || s.allOf) kinds.set(name, "object");
-    else if (baseType(s.type) === "string") kinds.set(name, "scalar-string");
+    else if (!s.enum && baseType(s.type) === "string") kinds.set(name, "scalar-string");
+    else if (!s.enum && baseType(s.type) === "integer") kinds.set(name, "scalar-integer");
+    else if (!s.enum && baseType(s.type) === "number") kinds.set(name, "scalar-number");
+    else if (!s.enum && baseType(s.type) === "boolean") kinds.set(name, "scalar-boolean");
     else throw new Error(`IR: cannot classify $defs/${name}: ${JSON.stringify(s).slice(0, 120)}`);
   }
 
@@ -109,10 +217,16 @@ export function buildIR(bundled) {
       if (!m) throw new Error(`IR ${where}: unexpected $ref ${node.$ref}`);
       const target = m[1];
       const kind = kinds.get(target);
-      if (kind === "scalar-string") return { type: { scalar: "string" }, nullable: false };
-      if (kind === "enum-string" || kind === "const") return { type: { ref: target }, nullable: false };
-      if (kind === "enum-integer") return { type: { ref: target }, nullable: false };
-      if (kind === "object") return { type: { ref: target }, nullable: false };
+      if (!kind) throw new Error(`IR ${where}: $ref to unclassifiable ${target}`);
+      // Draft 2020-12: a `$ref` node's own keywords are CONJUNCTIVE with the
+      // target. Property optionality (the `required` list) is handled by the
+      // caller; VALUE nullability of the composed schema is resolved here.
+      const nullable = composeRefNullability(node, defs[target], kind, target, where);
+      const primitive = PRIMITIVE_REF_TYPE[kind];
+      if (primitive) return { type: { ...primitive }, nullable };
+      if (kind === "enum-string" || kind === "const" || kind === "enum-integer" || kind === "object") {
+        return { type: { ref: target }, nullable };
+      }
       throw new Error(`IR ${where}: $ref to unclassifiable ${target}`);
     }
     const bt = baseType(node.type);
@@ -165,9 +279,18 @@ export function buildIR(bundled) {
   for (const name of names) {
     const kind = kinds.get(name);
     const s = defs[name];
-    if (kind === "scalar-string") {
-      // Alias for a primitive — not emitted as a distinct non-TS type.
-      types.push({ kind: "scalar", name, base: "string", pattern: s.pattern ?? null, doc: s.description ?? null });
+    if (kind === "scalar-string" || kind === "scalar-integer" || kind === "scalar-number" || kind === "scalar-boolean") {
+      // Alias for a primitive — not emitted as a distinct non-TS type; every use
+      // site renders the underlying primitive (String / long / double / boolean).
+      const base = { "scalar-string": "string", "scalar-integer": "integer", "scalar-number": "number", "scalar-boolean": "boolean" }[kind];
+      types.push({
+        kind: "scalar",
+        name,
+        base,
+        pattern: s.pattern ?? null,
+        nullable: schemaPermitsNull(s),
+        doc: s.description ?? null,
+      });
     } else if (kind === "enum-string") {
       types.push({
         kind: "enum",
@@ -204,5 +327,9 @@ export function buildIR(bundled) {
     }),
   };
 
-  return { types, aggregate, scalarNames: new Set([...kinds].filter(([, k]) => k === "scalar-string").map(([n]) => n)) };
+  return {
+    types,
+    aggregate,
+    scalarNames: new Set([...kinds].filter(([, k]) => k.startsWith("scalar-")).map(([n]) => n)),
+  };
 }

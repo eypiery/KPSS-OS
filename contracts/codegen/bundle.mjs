@@ -46,6 +46,7 @@ const INLINE_DEFS = new Set([
   "LineageId",
   "LegacyCompatibleCorrelationId",
   "W3CTraceparent",
+  "Tracestate",
 ]);
 
 /** Keywords that only annotate (never constrain) — safe to carry as `$ref` siblings. */

@@ -45,6 +45,10 @@ function docLines(doc, prefix) {
 // Java — one file per public type, under java/<package path>/
 // ---------------------------------------------------------------------------
 
+const SCALAR_BASE_JAVA = { string: "String", integer: "long", number: "double", boolean: "boolean" };
+const SCALAR_BASE_KOTLIN = { string: "String", integer: "Long", number: "Double", boolean: "Boolean" };
+const SCALAR_BASE_GO = { string: "string", integer: "int64", number: "float64", boolean: "bool" };
+
 function javaType(ft, ir) {
   if (ft.scalar === "string") return "String";
   if (ft.int) return "long";
@@ -55,7 +59,7 @@ function javaType(ft, ir) {
   if (ft.ref) {
     const t = ir.types.find((x) => x.name === ft.ref);
     if (t?.kind === "int-enum") return "long";
-    if (t?.kind === "scalar") return "String";
+    if (t?.kind === "scalar") return SCALAR_BASE_JAVA[t.base] ?? "String";
     return ft.ref;
   }
   throw new Error(`javaType: ${JSON.stringify(ft)}`);
@@ -176,7 +180,7 @@ function kotlinType(ft, ir) {
   if (ft.ref) {
     const t = ir.types.find((x) => x.name === ft.ref);
     if (t?.kind === "int-enum") return "Long";
-    if (t?.kind === "scalar") return "String";
+    if (t?.kind === "scalar") return SCALAR_BASE_KOTLIN[t.base] ?? "String";
     return ft.ref;
   }
   throw new Error(`kotlinType: ${JSON.stringify(ft)}`);
@@ -242,7 +246,7 @@ function goType(ft, ir) {
   if (ft.array) return `[]${goType(ft.array, ir)}`;
   if (ft.ref) {
     const t = ir.types.find((x) => x.name === ft.ref);
-    if (t?.kind === "scalar") return "string";
+    if (t?.kind === "scalar") return SCALAR_BASE_GO[t.base] ?? "string";
     if (t?.kind === "int-enum") return t.name;
     return ft.ref;
   }

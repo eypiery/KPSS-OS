@@ -139,14 +139,50 @@ export function formatTraceparent(tp: TraceParent): string {
 }
 
 /**
- * Sanitizes an incoming `tracestate` header for opaque pass-through.
- * Conservative: printable ASCII only, 1-512 chars (W3C soft cap). Returns null
- * when absent or out of bounds — the trace still propagates via `traceparent`.
+ * The ONE exact `tracestate` acceptance domain — shared byte-for-byte by the
+ * Node validator ({@link isValidTracestate}), the event-envelope factory
+ * (`events.ts`), and the canonical JSON Schema
+ * (`shared/scalars.v1.json#/$defs/Tracestate`), parity-locked in the contracts
+ * test suite against the RESOLVED schema.
+ *
+ * KPSS-OS treats `tracestate` as an OPAQUE pass-through token — it is never
+ * parsed into W3C list members. The domain is deliberately conservative:
+ *
+ *   - a string of 1..512 RAW characters (no trimming, no normalization);
+ *   - printable ASCII only, U+0020 (space) through U+007E (`~`);
+ *   - at least one non-space character (whitespace-only is rejected);
+ *   - tabs, CR, LF, other C0 / C1 controls, DEL and every non-ASCII code point
+ *     are rejected;
+ *   - leading / trailing U+0020 spaces are tolerated (opaque — not ours to
+ *     touch) and are carried through UNCHANGED.
+ *
+ * An accepted value is propagated CHARACTER-FOR-CHARACTER — nothing here mutates
+ * it (no `trim`, no case-fold, no canonicalization).
+ */
+const TRACESTATE_MAX_RAW_LENGTH = 512;
+
+// `[ -~]` = printable ASCII U+0020..U+007E; `[!-~]` = the same minus the space.
+// The mandatory middle `[!-~]` forces "at least one non-space character". The
+// literal-character ranges parse identically with or without the RegExp `u`
+// flag, so this matches the canonical JSON Schema `pattern` exactly.
+const TRACESTATE_RE = /^[ -~]*[!-~][ -~]*$/;
+
+/** True iff `value` is exactly within the opaque `tracestate` acceptance domain. */
+export function isValidTracestate(value: unknown): value is string {
+  if (typeof value !== "string") return false;
+  if (value.length < 1 || value.length > TRACESTATE_MAX_RAW_LENGTH) return false;
+  return TRACESTATE_RE.test(value);
+}
+
+/**
+ * Returns the incoming `tracestate` header VALUE UNCHANGED when it is within
+ * {@link isValidTracestate}, or `null` when it is absent / out of domain — the
+ * trace still propagates via `traceparent`.
+ *
+ * NON-MUTATING by contract: it never trims, case-folds or canonicalizes. `" x "`
+ * stays `" x "`. (Kept as a named helper so header call sites read as intent; the
+ * validation predicate is {@link isValidTracestate}.)
  */
 export function sanitizeTracestate(value: unknown): string | null {
-  if (typeof value !== "string") return null;
-  const trimmed = value.trim();
-  if (trimmed.length === 0 || trimmed.length > 512) return null;
-  if (!/^[\x20-\x7E]+$/.test(trimmed)) return null;
-  return trimmed;
+  return isValidTracestate(value) ? value : null;
 }

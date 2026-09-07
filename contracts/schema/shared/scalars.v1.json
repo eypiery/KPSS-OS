@@ -50,6 +50,14 @@
       "type": "string",
       "pattern": "^(?:00-(?!0{32}-)[0-9a-f]{32}-(?!0{16}-)[0-9a-f]{16}-[0-9a-f]{2}|(?!ff-)(?!00-)[0-9a-f]{2}-(?!0{32}-)[0-9a-f]{32}-(?!0{16}-)[0-9a-f]{16}-[0-9a-f]{2}(?:-.*)?)$",
       "description": "W3C Trace Context `traceparent` field VALUE. Lowercase hex only (HEXDIGLC); version `ff` invalid; all-zero trace-id / parent-id invalid; version `00` carries no trailing fields; a future version may carry trailing `-`-delimited fields. Same accept/reject domain as trace.ts `parseTraceparent` (parity-tested)."
+    },
+    "Tracestate": {
+      "title": "Tracestate",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512,
+      "pattern": "^[ -~]*[!-~][ -~]*$",
+      "description": "Opaque W3C `tracestate` header VALUE, carried through UNCHANGED (§O4). KPSS-OS never parses it into list members. ONE exact acceptance domain, shared character-for-character with trace.ts `isValidTracestate` (parity-tested against the RESOLVED schema): 1-512 RAW characters; printable ASCII only (U+0020..U+007E); at least one non-space character; tabs / CR / LF / other C0-C1 controls / DEL / any non-ASCII rejected; whitespace-only rejected. Leading & trailing U+0020 spaces are tolerated and preserved — an accepted value is NEVER trimmed, case-folded or canonicalized."
     }
   }
 }

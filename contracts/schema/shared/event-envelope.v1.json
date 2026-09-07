@@ -83,9 +83,7 @@
           "description": "M9.2 — W3C Trace Context of the producing span (§C9 trace context / §O4 / §O9). The consumer starts a NEW trace linked to this span; business lineage travels via correlationId/causationId, not one giant trace."
         },
         "tracestate": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 512,
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Tracestate",
           "description": "M9.2 — opaque W3C `tracestate`, carried through UNCHANGED (§O4)."
         }
       },

@@ -18,7 +18,7 @@ import {
   isValidCausationId,
   isValidCorrelationId,
   isValidTraceparent,
-  sanitizeTracestate,
+  isValidTracestate,
 } from "./trace.js";
 
 /**
@@ -197,15 +197,16 @@ export function validateEventEnvelope<T = unknown>(event: unknown): event is Eve
   if ("aggregateId" in e && e.aggregateId !== undefined && !nonEmptyString(e.aggregateId)) return false;
   if ("aggregateVersion" in e && e.aggregateVersion !== undefined && !nonNegativeInteger(e.aggregateVersion)) return false;
   if ("traceparent" in e && e.traceparent !== undefined && !isValidTraceparent(e.traceparent)) return false;
-  if ("tracestate" in e && e.tracestate !== undefined && sanitizeTracestate(e.tracestate) === null) return false;
+  if ("tracestate" in e && e.tracestate !== undefined && !isValidTracestate(e.tracestate)) return false;
 
-  // correlation and causation must not be conflated (§O10).
-  if (
-    nonEmptyString(e.correlationId) &&
-    nonEmptyString(e.causationId) &&
-    e.correlationId === e.causationId
-  ) {
-    return false;
+  // §O10 — a non-null causationId is the id of the IMMEDIATE causal PARENT, so it
+  // can never be this event's own id (a self-caused event is never legitimate)
+  // and can never equal the correlationId (correlation is not causation). A
+  // legacy envelope carries no causationId and stays valid; the legacy-upgrade
+  // adapter fills the absent value with `null`, not `eventId`.
+  if (nonEmptyString(e.causationId)) {
+    if (e.causationId === e.eventId) return false;
+    if (e.causationId === e.correlationId) return false;
   }
 
   return true;
@@ -356,6 +357,10 @@ export function createEnrichedEventEnvelope<T>(params: {
   if (traceparent !== undefined && !isValidTraceparent(traceparent)) {
     throw new Error("createEnrichedEventEnvelope: traceparent is not a valid W3C value");
   }
+  const tracestate = params.tracestate ?? lineage?.tracestate ?? undefined;
+  if (tracestate !== undefined && tracestate !== null && !isValidTracestate(tracestate)) {
+    throw new Error("createEnrichedEventEnvelope: tracestate is not a valid opaque W3C value");
+  }
 
   const env: EventEnvelope<T> = {
     eventId: params.eventId,
@@ -372,7 +377,6 @@ export function createEnrichedEventEnvelope<T>(params: {
   };
   if (params.aggregateVersion !== undefined) env.aggregateVersion = params.aggregateVersion;
   if (traceparent !== undefined) env.traceparent = traceparent;
-  const tracestate = params.tracestate ?? lineage?.tracestate ?? undefined;
   if (tracestate !== undefined && tracestate !== null) env.tracestate = tracestate;
 
   if (!isEnrichedEventEnvelope<T>(env)) {
