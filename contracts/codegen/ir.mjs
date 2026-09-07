@@ -13,15 +13,69 @@
  *   - the open "any" payload slot.
  */
 
-/** Generic, deterministic constant-name from an arbitrary wire string. */
-function constNameFromWire(wire) {
-  const cleaned = String(wire)
+import { createHash } from "node:crypto";
+
+/**
+ * Reserved words across Java / Kotlin / Go. PascalCase member names avoid these
+ * in practice, but the guard is applied generically so a wire literal can never
+ * normalise to a keyword in any target.
+ */
+const RESERVED = new Set(
+  (
+    // Java
+    "abstract assert boolean break byte case catch char class const continue default do double else enum extends " +
+    "final finally float for goto if implements import instanceof int interface long native new package private " +
+    "protected public return short static strictfp super switch synchronized this throw throws transient try void " +
+    "volatile while true false null record yield var sealed permits " +
+    // Kotlin hard keywords
+    "as fun in is object typealias typeof val when " +
+    // Go
+    "chan defer fallthrough func go map nil range select struct type iota any"
+  ).split(/\s+/),
+);
+
+/** Generic, deterministic base identifier from an arbitrary wire string. */
+function baseIdentifier(wire) {
+  const parts = String(wire)
     .replace(/[^A-Za-z0-9]+/g, " ")
     .trim()
     .split(/\s+/)
-    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
-    .join("");
-  return /^[A-Za-z]/.test(cleaned) ? cleaned : `Value${cleaned}`;
+    .filter(Boolean);
+  let name = parts.map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join("");
+  if (name === "") name = "Value";
+  if (!/^[A-Za-z]/.test(name)) name = `Value${name}`;
+  if (RESERVED.has(name) || RESERVED.has(name.toLowerCase())) name = `${name}_`;
+  return name;
+}
+
+const shortHash = (wire) => createHash("sha256").update(String(wire), "utf8").digest("hex").slice(0, 8);
+
+/**
+ * Allocate a distinct, valid, deterministic identifier for every wire literal in
+ * an enum. Order-independent: an identifier is BARE only when its base is unique
+ * across the whole enum; otherwise EVERY colliding member is suffixed with a
+ * stable hash of its OWN wire value. The exact wire literal is preserved
+ * separately (`wire`). Final uniqueness is asserted — a residual collision
+ * throws rather than silently collapsing.
+ */
+function allocateEnumMembers(wires) {
+  const bases = wires.map(baseIdentifier);
+  const count = new Map();
+  for (const b of bases) count.set(b, (count.get(b) ?? 0) + 1);
+
+  const members = wires.map((wire, i) => ({
+    constName: count.get(bases[i]) > 1 ? `${bases[i]}_h${shortHash(wire)}` : bases[i],
+    wire,
+  }));
+
+  const seen = new Set();
+  for (const m of members) {
+    if (seen.has(m.constName)) {
+      throw new Error(`enum identifier collision on ${JSON.stringify(m.constName)} — extend the disambiguation suffix`);
+    }
+    seen.add(m.constName);
+  }
+  return members;
 }
 
 function isNullableType(type) {
@@ -120,7 +174,7 @@ export function buildIR(bundled) {
         name,
         base: "string",
         doc: s.description ?? null,
-        members: s.enum.map((wire) => ({ constName: constNameFromWire(wire), wire })),
+        members: allocateEnumMembers(s.enum),
       });
     } else if (kind === "const") {
       types.push({
@@ -128,7 +182,7 @@ export function buildIR(bundled) {
         name,
         base: "string",
         doc: s.description ?? null,
-        members: [{ constName: constNameFromWire(s.const), wire: s.const }],
+        members: allocateEnumMembers([s.const]),
       });
     } else if (kind === "enum-integer") {
       types.push({

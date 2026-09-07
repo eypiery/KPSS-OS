@@ -25,6 +25,8 @@ import {
 import { bundleSchema } from "../../../../contracts/codegen/bundle.mjs";
 import { resolveGraph } from "../../../../contracts/codegen/resolve.mjs";
 import { buildIR } from "../../../../contracts/codegen/ir.mjs";
+import { emitNeutralTargets } from "../../../../contracts/codegen/emit.mjs";
+import { javaStringLiteral, kotlinStringLiteral, goStringLiteral } from "../../../../contracts/codegen/strings.mjs";
 import { auditGenerated, generateAll, generateRelative, normalise, REPO_ROOT } from "../../../../contracts/codegen/generate.mjs";
 import { generated } from "../index.js";
 import { NEUTRAL_CONTRACT_MANIFEST } from "../generated/index.js";
@@ -622,6 +624,234 @@ describe("neutral contract pipeline — M5: Java/Kotlin/Go semantic gates", () =
     }
     // No native toolchain in this environment -> the structural gates above are
     // the enforcement (Codex M5 explicitly permits this; availability is reported).
+  });
+
+  it("the M5 semantic gates are fail-closed — each mutation trips its assertion", () => {
+    const fails = (fn: () => void) => {
+      let threw = false;
+      try {
+        fn();
+      } catch {
+        threw = true;
+      }
+      return threw;
+    };
+    // 1. removed Kotlin wireValue mapping
+    expect(fails(() => expect(kotlin.replace(/val wireValue: String/g, "")).toMatch(/enum class SrReviewResult\(val wireValue: String\)/))).toBe(true);
+    // 2. changed Java wire literal
+    expect(fails(() => expect(java.SrReviewResult.replace('"unuttum"', '"UNUTTUM"')).toContain('Unuttum("unuttum")'))).toBe(true);
+    // 3. removed Go typed constant
+    expect(fails(() => expect(go.replace(/SrReviewResultHatirladim.*\n/, "")).toContain('SrReviewResultHatirladim SrReviewResult = "hatirladim"'))).toBe(true);
+    // 4. broken optional/nullable marker
+    expect(fails(() => expect(go.replace("// optional, nullable", "// required")).toMatch(/TopicID\s+\*string\s+`json:"topicId,omitempty"`\s+\/\/ optional, nullable/))).toBe(true);
+    // 5. broken integer allowed set
+    expect(fails(() => expect(java.SrStep.replace("{ 1, 3, 7, 14, 30 }", "{ 1, 3, 7 }")).toContain("ALLOWED = { 1, 3, 7, 14, 30 }"))).toBe(true);
+  });
+});
+
+describe("neutral contract pipeline — generic enum wire emission (2nd Codex audit)", () => {
+  // Synthetic attack enum — NOT a real business contract. Covers identifier
+  // collisions, reserved words, and every literal-escaping hazard.
+  const ATTACK = [
+    "foo-bar",
+    "foo_bar",
+    "Foo Bar",
+    "value.with.dot",
+    "class",
+    "type",
+    "when",
+    'quote"value',
+    "back\\slash",
+    "dollar$value",
+    "line\nbreak",
+    "carriage\rret",
+    "tab\there",
+    "UPPER_CASE",
+    "nul byte",
+    "astral\u{1F4A5}plosion",
+    "",
+  ];
+  const attackIr = () =>
+    buildIR({
+      $schema: "x",
+      $id: "x",
+      title: "T",
+      description: "d",
+      type: "object",
+      properties: {},
+      required: [],
+      $defs: { Attack: { title: "Attack", type: "string", enum: ATTACK, description: "synthetic attack enum" } },
+    });
+
+  type Member = { constName: string; wire: string };
+  const members = (): Member[] => (attackIr().types.find((t: { name: string }) => t.name === "Attack") as { members: Member[] }).members;
+
+  // spec-correct inverse of the emitters, for a real byte-for-byte round trip
+  const unhex = (h: string) => String.fromCodePoint(parseInt(h, 16));
+  const parseJavaOrKotlin = (lit: string) => {
+    const body = lit.slice(1, -1);
+    let out = "";
+    for (let i = 0; i < body.length; i++) {
+      if (body[i] !== "\\") {
+        out += body[i];
+        continue;
+      }
+      const n = body[++i];
+      if (n === "u") {
+        out += unhex(body.slice(i + 1, i + 5));
+        i += 4;
+      } else out += { n: "\n", r: "\r", t: "\t", b: "\b", f: "\f", '"': '"', "\\": "\\", $: "$" }[n] ?? n;
+    }
+    return out;
+  };
+  const parseGo = (lit: string) => {
+    const body = lit.slice(1, -1);
+    let out = "";
+    for (let i = 0; i < body.length; i++) {
+      if (body[i] !== "\\") {
+        out += body[i];
+        continue;
+      }
+      const n = body[++i];
+      if (n === "x") {
+        out += unhex(body.slice(i + 1, i + 3));
+        i += 2;
+      } else if (n === "u") {
+        out += unhex(body.slice(i + 1, i + 5));
+        i += 4;
+      } else if (n === "U") {
+        out += unhex(body.slice(i + 1, i + 9));
+        i += 8;
+      } else out += { a: "\x07", b: "\b", t: "\t", n: "\n", v: "\v", f: "\f", r: "\r", '"': '"', "\\": "\\" }[n] ?? n;
+    }
+    return out;
+  };
+
+  it("(collision) distinct wire literals never collapse to the same identifier — deterministic + order-free", () => {
+    const ms = members();
+    const names = ms.map((m) => m.constName);
+    expect(new Set(names).size, names.join(",")).toBe(names.length);
+    // foo-bar / foo_bar / Foo Bar collide on base -> all three get a hash suffix
+    const collided = ms.filter((m) => ["foo-bar", "foo_bar", "Foo Bar"].includes(m.wire)).map((m) => m.constName);
+    expect(new Set(collided).size).toBe(3);
+    expect(collided.every((n) => /^FooBar_h[0-9a-f]{8}$/.test(n))).toBe(true);
+    // order-independence: reversing the enum reverses order but keeps identifiers
+    const rev = buildIR({
+      $schema: "x", $id: "x", title: "T", description: "d", type: "object", properties: {}, required: [],
+      $defs: { Attack: { title: "Attack", type: "string", enum: [...ATTACK].reverse() } },
+    });
+    const revNames = new Set(((rev.types.find((t: { name: string }) => t.name === "Attack") as { members: Member[] }).members).map((m) => m.constName));
+    expect(revNames).toEqual(new Set(names));
+  });
+
+  it("(keywords) a wire literal that normalises to a reserved word yields a valid non-keyword identifier", () => {
+    const byWire = Object.fromEntries(members().map((m) => [m.wire, m.constName]));
+    for (const kw of ["class", "type", "when"]) {
+      expect(byWire[kw]).toBe(`${kw[0].toUpperCase()}${kw.slice(1)}_`);
+      expect(/^[A-Za-z][A-Za-z0-9_]*$/.test(byWire[kw])).toBe(true);
+    }
+  });
+
+  it("(java escaping) every generated Java string literal is valid + round-trips byte-for-byte", () => {
+    for (const m of members()) {
+      const lit = javaStringLiteral(m.wire);
+      expect(lit.startsWith('"') && lit.endsWith('"')).toBe(true);
+      expect(lit.slice(1, -1)).not.toMatch(/(^|[^\\])(\\\\)*"/); // no unescaped quote
+      expect(lit.slice(1, -1)).not.toMatch(/[\n\r]/); // no raw newline
+      expect(parseJavaOrKotlin(lit)).toBe(m.wire);
+    }
+  });
+
+  it("(kotlin escaping) valid literal, no live $-interpolation, round-trips byte-for-byte", () => {
+    for (const m of members()) {
+      const lit = kotlinStringLiteral(m.wire);
+      expect(lit.slice(1, -1)).not.toMatch(/(^|[^\\])(\\\\)*\$/); // $ always escaped
+      expect(lit.slice(1, -1)).not.toMatch(/[\n\r]/);
+      expect(parseJavaOrKotlin(lit)).toBe(m.wire);
+    }
+  });
+
+  it("(go escaping) valid interpreted literal, round-trips byte-for-byte", () => {
+    for (const m of members()) {
+      const lit = goStringLiteral(m.wire);
+      expect(lit.slice(1, -1)).not.toMatch(/(^|[^\\])(\\\\)*"/);
+      expect(lit.slice(1, -1)).not.toMatch(/[\n\r]/);
+      expect(parseGo(lit)).toBe(m.wire);
+    }
+  });
+
+  it("(emitted source) the attack enum produces syntactically-safe declarations in all three targets", () => {
+    const files = emitNeutralTargets(attackIr(), { block: "/* b */", line: "// b" });
+    const java = [...files].find(([k]) => k.endsWith("Attack.java"))![1];
+    const kt = [...files].find(([k]) => k.endsWith("Contracts.kt"))![1];
+    const go = [...files].find(([k]) => k.endsWith("contracts.go"))![1];
+
+    const MEMBER = /^ {4}([A-Za-z_]\w*)\((?:"(?:[^"\\]|\\.)*")\)[,;]$/gm;
+    // Java: exactly ATTACK.length distinct enum constants, each a valid literal
+    const javaConsts = [...java.matchAll(MEMBER)].map((x) => x[1]);
+    expect(new Set(javaConsts).size).toBe(javaConsts.length);
+    expect(javaConsts.length).toBe(ATTACK.length);
+    // Kotlin: same
+    const ktConsts = [...kt.matchAll(MEMBER)].map((x) => x[1]);
+    expect(new Set(ktConsts).size).toBe(ktConsts.length);
+    expect(ktConsts.length).toBe(ATTACK.length);
+    // Go: distinct typed consts, one per wire value
+    const goConsts = [...go.matchAll(/^\tAttack(\w+)\s+Attack = "(?:[^"\\]|\\.)*"$/gm)].map((x) => x[1]);
+    expect(new Set(goConsts).size).toBe(goConsts.length);
+    expect(goConsts.length).toBe(ATTACK.length);
+  });
+
+  it("(no regression) current business enum wire literals are unchanged + exact", async () => {
+    const ir = buildIR(await bundleSchema());
+    const wanted: Record<string, string[]> = {
+      SrReviewResult: ["unuttum", "kismen", "hatirladim"],
+      SrRefType: ["konu", "yanlis"],
+      SrItemStatus: ["aktif", "kalici", "donduruldu"],
+      StudySessionCompletedEventType: ["study.session.completed"],
+    };
+    for (const [name, wires] of Object.entries(wanted)) {
+      const t = ir.types.find((x: { name: string }) => x.name === name) as { members: Member[] };
+      expect(t.members.map((m) => m.wire)).toEqual(wires);
+      // bare PascalCase identifier, no hash suffix, no trailing underscore
+      for (const m of t.members) expect(m.constName).toMatch(/^[A-Z][A-Za-z0-9]*$/);
+    }
+    // and the committed generated output already reflects this (check passed with no regen)
+    const go = await readFile(path.join(REPO_ROOT, "contracts/generated/go/contracts.go"), "utf8");
+    expect(go).toContain('SrReviewResultHatirladim SrReviewResult = "hatirladim"');
+  });
+
+  it("(determinism) two independent emissions of the attack fixture are byte-identical", () => {
+    const a = emitNeutralTargets(attackIr(), { block: "/* b */", line: "// b" });
+    const b = emitNeutralTargets(attackIr(), { block: "/* b */", line: "// b" });
+    expect([...b.keys()].sort()).toEqual([...a.keys()].sort());
+    for (const [k, v] of a) expect(b.get(k)).toBe(v);
+  });
+
+  it("opportunistic javac / go compile of the attack fixture — skips when the toolchain is absent", async () => {
+    const onPath = (cmd: string) =>
+      spawnSync(process.platform === "win32" ? "where" : "which", [cmd], { encoding: "utf8" }).status === 0;
+    const files = emitNeutralTargets(attackIr(), {
+      block: "/*\n * AUTO-GENERATED — DO NOT EDIT.\n */",
+      line: "// AUTO-GENERATED — DO NOT EDIT.",
+    });
+    const dir = await mkdtemp(path.join(os.tmpdir(), "kpss-enum-"));
+    tmpDirs.push(dir);
+    for (const [rel, body] of files) {
+      const abs = path.join(dir, rel);
+      await rm(abs, { force: true }).catch(() => {});
+      await (await import("node:fs/promises")).mkdir(path.dirname(abs), { recursive: true });
+      await writeFile(abs, body, "utf8");
+    }
+    if (onPath("javac")) {
+      const javaFiles = [...files.keys()].filter((k) => k.endsWith(".java")).map((k) => path.join(dir, k));
+      const res = spawnSync("javac", ["-d", path.join(dir, "out"), ...javaFiles], { encoding: "utf8" });
+      expect(res.status, res.stderr).toBe(0);
+    }
+    if (onPath("go")) {
+      const res = spawnSync("go", ["vet", path.join(dir, "go/contracts.go")], { encoding: "utf8" });
+      expect(res.status, res.stderr).toBe(0);
+    }
+    expect([...files.keys()].some((k) => k.endsWith(".java"))).toBe(true);
   });
 });
 

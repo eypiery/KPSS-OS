@@ -13,6 +13,8 @@
  *     allowed set; numeric fields stay numeric (Codex M5).
  */
 
+import { javaStringLiteral, kotlinStringLiteral, goStringLiteral } from "./strings.mjs";
+
 const JAVA_PACKAGE = "dev.kpssos.contracts.generated";
 const KOTLIN_PACKAGE = "dev.kpssos.contracts.generated";
 const GO_PACKAGE = "contracts";
@@ -72,7 +74,7 @@ function emitJavaFiles(ir, banner) {
     if (t.kind === "scalar") continue; // rendered inline as String
     if (t.kind === "enum") {
       const members = t.members
-        .map((m, i) => `    ${m.constName}("${m.wire}")${i === t.members.length - 1 ? ";" : ","}`)
+        .map((m, i) => `    ${m.constName}(${javaStringLiteral(m.wire)})${i === t.members.length - 1 ? ";" : ","}`)
         .join("\n");
       put(
         t.name,
@@ -173,7 +175,7 @@ function emitKotlin(ir, banner) {
     if (t.kind === "enum") {
       out.push(...docLines(t.doc, "// "));
       out.push(`enum class ${t.name}(val wireValue: String) {`);
-      out.push(t.members.map((m) => `    ${m.constName}("${m.wire}")`).join(",\n") + ";");
+      out.push(t.members.map((m) => `    ${m.constName}(${kotlinStringLiteral(m.wire)})`).join(",\n") + ";");
       out.push("");
       out.push("    companion object {");
       out.push(`        fun fromWire(value: String): ${t.name} =`);
@@ -243,7 +245,7 @@ function emitGo(ir, banner) {
       out.push("const (");
       const w = Math.max(...t.members.map((m) => `${t.name}${m.constName}`.length));
       for (const m of t.members) {
-        out.push(`\t${`${t.name}${m.constName}`.padEnd(w)} ${t.name} = "${m.wire}"`);
+        out.push(`\t${`${t.name}${m.constName}`.padEnd(w)} ${t.name} = ${goStringLiteral(m.wire)}`);
       }
       out.push(")", "");
     } else if (t.kind === "int-enum") {
