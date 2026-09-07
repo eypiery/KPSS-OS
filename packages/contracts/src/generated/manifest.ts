@@ -11,8 +11,10 @@ export interface NeutralContractManifestEntry {
   readonly name: string;
   readonly version: number;
   readonly compatibility: string | null;
+  readonly milestone: string | null;
   readonly eventType: string | null;
   readonly envelopeMajor: number | null;
+  readonly enrichedType: string | null;
   readonly transport: string | null;
   readonly retrySafety: string | null;
   readonly legacyTypes: readonly string[];
@@ -27,14 +29,17 @@ export const NEUTRAL_CONTRACT_MANIFEST: readonly NeutralContractManifestEntry[] 
     "name": "kpss.eventEnvelope",
     "version": 1,
     "compatibility": "tolerant-reader",
+    "milestone": "M9.2",
     "eventType": null,
     "envelopeMajor": null,
+    "enrichedType": "EnrichedEventEnvelope",
     "transport": null,
     "retrySafety": null,
     "legacyTypes": [
       "EventEnvelope"
     ],
     "defs": [
+      "EnrichedEventEnvelope",
       "EventEnvelope"
     ]
   },
@@ -45,8 +50,10 @@ export const NEUTRAL_CONTRACT_MANIFEST: readonly NeutralContractManifestEntry[] 
     "name": "progress.srItem",
     "version": 1,
     "compatibility": "tolerant-reader",
+    "milestone": null,
     "eventType": null,
     "envelopeMajor": null,
+    "enrichedType": null,
     "transport": null,
     "retrySafety": null,
     "legacyTypes": [
@@ -66,8 +73,10 @@ export const NEUTRAL_CONTRACT_MANIFEST: readonly NeutralContractManifestEntry[] 
     "name": "study.session.completed",
     "version": 1,
     "compatibility": "tolerant-reader",
+    "milestone": null,
     "eventType": "study.session.completed",
     "envelopeMajor": 1,
+    "enrichedType": null,
     "transport": null,
     "retrySafety": null,
     "legacyTypes": [],
@@ -85,8 +94,10 @@ export const NEUTRAL_CONTRACT_MANIFEST: readonly NeutralContractManifestEntry[] 
     "name": "progress.submitSrReview",
     "version": 1,
     "compatibility": "tolerant-reader",
+    "milestone": null,
     "eventType": null,
     "envelopeMajor": null,
+    "enrichedType": null,
     "transport": "POST /v1/reviews/submit",
     "retrySafety": "NOT GUARANTEED by this M9.1 contract. The current progress-api route (recordReview) inserts an sr_reviews history row and advances the SR ladder on every call; there is no request key and no (sr_item_id, day) uniqueness constraint, so a retried request re-applies. A dedicated idempotency mechanism is future work and is not owned by M9.1.",
     "legacyTypes": [
@@ -107,8 +118,10 @@ export const NEUTRAL_CONTRACT_MANIFEST: readonly NeutralContractManifestEntry[] 
     "name": "progress.getDueReviewsSummary",
     "version": 1,
     "compatibility": "tolerant-reader",
+    "milestone": null,
     "eventType": null,
     "envelopeMajor": null,
+    "enrichedType": null,
     "transport": "GET /v1/reviews/due",
     "retrySafety": null,
     "legacyTypes": [

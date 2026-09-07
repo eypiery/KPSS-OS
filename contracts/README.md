@@ -108,10 +108,28 @@ current `progress-api` route re-applies on every call (no request key, no
 `(sr_item_id, day)` uniqueness). `x-contract.retrySafety` says so explicitly. A
 dedicated idempotency mechanism is future work and is not owned by M9.1.
 
+## M9.2 — event envelope normalization
+
+`shared/event-envelope.v1.json` is the canonical §C9 envelope. The M9.1 seven
+fields stay as the **tolerant-reader base** (`EventEnvelope` — a legacy envelope
+still validates); the M9.2 metadata is added **compatibly** as optional-additive
+(§C12.1): `correlationId`, `causationId` (`string | null`), `aggregateType`,
+`aggregateId`, `aggregateVersion` (= §C10 `stream_sequence` — the same
+producer-assigned signal, present **only** for a genuinely ordered stream, never
+fabricated), `traceparent`, `tracestate`. `EnrichedEventEnvelope` is the shape a
+**new** producer emits (lineage + aggregate identity always present).
+
+- Legacy-upgrade rule (`packages/contracts/src/events.ts` `upgradeLegacyEventEnvelope`):
+  `correlationId = correlationId ?? traceId`; `causationId = causationId ?? null`;
+  aggregate / sequence / trace context are **never** invented for a legacy event.
+- `createEventEnvelope` applies the same rule at construction and maps a resolved
+  BFF `RequestLineage` (`src/lib/observability/request-lineage.ts`).
+- `validateEventEnvelope` is the tolerant reader (legacy + enriched);
+  `isEnrichedEventEnvelope` is the strict check.
+- **Not** in M9.2: any event transport, the outbox relay (M9.3), a broker
+  client, a consumer worker, or a `domain_outbox` schema change.
+
 ## What is NOT in scope here
 
-M9.2 `EventEnvelope` enrichment (`correlation_id`, `causation_id`,
-`aggregate_version`, `stream_sequence`, aggregate promotion, W3C trace),
-the outbox relay (M9.3), the work queue (M9.4), workload identity (M9.5), and any
-Spring/Go runtime. The envelope schema here is the **current compatibility shape
-only**.
+The outbox relay (M9.3), the work queue (M9.4), workload identity (M9.5), and any
+Spring/Go runtime.

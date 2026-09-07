@@ -2,55 +2,128 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://contracts.kpss-os.dev/schema/shared/event-envelope.v1.json",
   "title": "EventEnvelope contract (v1)",
-  "description": "Canonical cross-runtime domain-event envelope, Wave-1 compatibility shape. Mirrors the current @kpss/contracts EventEnvelope<T> field-for-field. M9.2 enrichment fields (correlation_id, causation_id, aggregate_version, stream_sequence, aggregate_type/aggregate_id promotion, W3C trace propagation) are deliberately NOT present here — they belong to a separate M9.2 plan item.",
+  "description": "Canonical cross-runtime domain-event envelope (PLATFORM_ARCHITECTURE §C9). M9.2 event-envelope normalization: the M9.1 compatibility shape is kept as the tolerant-reader base (a legacy 7-field envelope still validates); the M9.2 metadata — correlationId, causationId, aggregateType, aggregateId, aggregateVersion, traceparent, tracestate — is added COMPATIBLY as optional-additive (§C12.1). `EnrichedEventEnvelope` is what a new producer emits. `traceId` is retained as the legacy correlation seed for the deprecation window. This step adds NO event transport, NO relay (M9.3), NO domain_outbox change.",
   "x-contract": {
     "kind": "event-envelope",
     "name": "kpss.eventEnvelope",
     "version": 1,
     "compatibility": "tolerant-reader",
-    "legacyType": "EventEnvelope"
+    "legacyType": "EventEnvelope",
+    "enrichedType": "EnrichedEventEnvelope",
+    "milestone": "M9.2",
+    "legacyUpgradeRule": "correlationId = correlationId ?? traceId; causationId = causationId ?? null; aggregate/sequence/trace context are NEVER fabricated for a legacy event."
   },
   "$ref": "#/$defs/EventEnvelope",
   "$defs": {
     "EventEnvelope": {
       "title": "EventEnvelope",
       "type": "object",
-      "description": "Canonical cross-runtime domain-event envelope (Wave-1 compatibility shape). The generic `version` accepts any MAJOR.MINOR.PATCH; a concrete event contract pins its envelope MAJOR to its own x-contract.version (see events/*.json).",
+      "description": "Tolerant-reader envelope shape. Accepts a legacy (pre-M9.2) 7-field envelope AND an enriched one. The generic `version` accepts any MAJOR.MINOR.PATCH; a concrete event contract pins its envelope MAJOR to its own x-contract.version (see events/*.json). Every M9.2 field is optional here; a new producer emits EnrichedEventEnvelope.",
       "properties": {
         "eventId": {
           "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
-          "description": "Unique event identifier (UUID) for deduplication and idempotency."
+          "description": "Unique event identifier (UUID) for deduplication and idempotency (§C9 event_id)."
         },
         "type": {
           "type": "string",
           "minLength": 1,
-          "description": "Dot-separated event type, e.g. \"study.session.completed\"."
+          "description": "Semantic domain fact, past tense, e.g. \"study.session.completed\" (§C9 event_type). Does not change when the payload schema changes."
         },
         "version": {
           "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/ContractVersion",
-          "description": "Contract version of this event type, MAJOR.MINOR.PATCH."
+          "description": "CONTRACT version of this event type, MAJOR.MINOR.PATCH (§C9 event_version). A breaking payload change increments the MAJOR."
         },
         "occurredAt": {
           "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/IsoDateTime",
-          "description": "When the fact happened (committing transaction time), ISO-8601 UTC."
+          "description": "When the fact happened (committing transaction time), ISO-8601 UTC (§C9 occurred_at)."
         },
         "traceId": {
           "type": "string",
           "minLength": 1,
-          "description": "Correlation/trace identifier across service hops (single-field, pre-M9.2)."
+          "description": "LEGACY single trace/correlation identifier. Retained during the M9.2 deprecation window; the legacy-upgrade rule maps it to correlationId when correlationId is absent. New producers set correlationId directly."
         },
         "producer": {
           "type": "string",
           "minLength": 1,
-          "description": "Producer service identifier, e.g. \"kpss-core\"."
+          "description": "The producing domain / context identity, e.g. \"kpss-core\" (§C9 producer)."
         },
         "payload": {
-          "description": "Domain payload. The generic slot; concrete event contracts narrow this.",
-          "$comment": "Unconstrained by design — the neutral equivalent of EventEnvelope<T>. tsType pins the TS target to `unknown` (matching the legacy generic default); other targets render an open value (Object / Any / interface{}).",
+          "description": "Domain payload — a bounded set of stable IDs + small immutable facts (§C9.1). The generic slot; concrete event contracts narrow this.",
+          "$comment": "Unconstrained by design — the neutral equivalent of EventEnvelope<T>. tsType pins the TS target to `unknown`; other targets render an open value (Object / Any / interface{}).",
           "tsType": "unknown"
+        },
+        "correlationId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/LineageId",
+          "description": "M9.2 — the root logical operation this event belongs to (§C9 correlation_id / §O10). Minted at the root, propagated UNCHANGED. For an un-upgraded legacy event this is absent; the legacy-upgrade rule fills it from traceId."
+        },
+        "causationId": {
+          "type": ["string", "null"],
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "description": "M9.2 — the immediate causal parent (§C9 causation_id / §O10): the command/event/job id that directly caused this event. `null` at a genuine root or for an un-upgraded legacy event. NEVER equal to this event's own eventId; NEVER equal to correlationId."
+        },
+        "aggregateType": {
+          "type": "string",
+          "minLength": 1,
+          "description": "M9.2 — the kind of aggregate the fact is about (§C9 aggregate_type), promoted from domain_outbox.aggregate_type, e.g. \"study_session\". Plain identifier; no DB table/FK semantics."
+        },
+        "aggregateId": {
+          "type": "string",
+          "minLength": 1,
+          "description": "M9.2 — the specific aggregate instance (§C9 aggregate_id), promoted from domain_outbox.aggregate_id. The ordering / partition key for an ordered stream (§C10). Plain identifier only."
+        },
+        "aggregateVersion": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "M9.2 — producer-assigned monotonic per-aggregate sequence for an ORDERED stream (§C9 aggregate_version, §C10 stream_sequence — the same signal). Present ONLY when the producer has authoritative sequence data for a genuinely ordered stream; ABSENT otherwise (no current KPSS-OS stream is authoritatively ordered). NEVER fabricated, NEVER derived from a global row id."
+        },
+        "traceparent": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/W3CTraceparent",
+          "description": "M9.2 — W3C Trace Context of the producing span (§C9 trace context / §O4 / §O9). The consumer starts a NEW trace linked to this span; business lineage travels via correlationId/causationId, not one giant trace."
+        },
+        "tracestate": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "description": "M9.2 — opaque W3C `tracestate`, carried through UNCHANGED (§O4)."
         }
       },
       "required": ["eventId", "type", "version", "occurredAt", "traceId", "producer", "payload"]
+    },
+    "EnrichedEventEnvelope": {
+      "title": "EnrichedEventEnvelope",
+      "description": "The §C9 canonical envelope as emitted by a NEW producer (M9.2 target). Adds the always-present M9.2 lineage + aggregate identity on top of EventEnvelope. `aggregateVersion` stays optional — present only for a genuinely ordered stream (§C10). `causationId` is a required key but may be null (a genuine root).",
+      "type": "object",
+      "allOf": [
+        { "$ref": "#/$defs/EventEnvelope" },
+        {
+          "properties": {
+            "correlationId": {
+              "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/LineageId",
+              "description": "Required for a new producer — the root logical operation (§C9 / §O10)."
+            },
+            "causationId": {
+              "type": ["string", "null"],
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "Required key for a new producer; `null` only at a genuine root."
+            },
+            "aggregateType": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Required for a new producer (§C9 aggregate_type)."
+            },
+            "aggregateId": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Required for a new producer (§C9 aggregate_id)."
+            }
+          },
+          "required": ["correlationId", "causationId", "aggregateType", "aggregateId"]
+        }
+      ]
     }
   }
 }

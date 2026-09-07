@@ -29,6 +29,20 @@
       "type": "string",
       "description": "Semantic contract version string, MAJOR.MINOR.PATCH.",
       "pattern": "^\\d+\\.\\d+\\.\\d+$"
+    },
+    "LineageId": {
+      "title": "LineageId",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9_-]+$",
+      "description": "A safe, bounded lineage token (1-64 chars of [A-Za-z0-9_-]); also accepts a UUID. Used for correlation_id / causation_id (PLATFORM_ARCHITECTURE §O10)."
+    },
+    "W3CTraceparent": {
+      "title": "W3CTraceparent",
+      "type": "string",
+      "pattern": "^[0-9a-f]{2}-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}(-.*)?$",
+      "description": "W3C Trace Context `traceparent` header value (version-traceid-parentid-flags). Full semantic validation (non-zero ids, not version ff) is the tolerant reader's job."
     }
   }
 }

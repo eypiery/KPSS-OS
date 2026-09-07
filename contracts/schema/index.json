@@ -6,6 +6,7 @@
   "type": "object",
   "properties": {
     "eventEnvelope": { "$ref": "https://contracts.kpss-os.dev/schema/shared/event-envelope.v1.json#/$defs/EventEnvelope" },
+    "enrichedEventEnvelope": { "$ref": "https://contracts.kpss-os.dev/schema/shared/event-envelope.v1.json#/$defs/EnrichedEventEnvelope" },
     "srItem": { "$ref": "https://contracts.kpss-os.dev/schema/shared/sr-item.v1.json#/$defs/SrItem" },
     "studySessionCompletedEvent": { "$ref": "https://contracts.kpss-os.dev/schema/events/study-session-completed.v1.json#/$defs/StudySessionCompletedEvent" },
     "submitSrReviewRequest": { "$ref": "https://contracts.kpss-os.dev/schema/commands/progress.submit-sr-review.v1.json#/$defs/SubmitSrReviewRequest" },
@@ -15,6 +16,7 @@
   },
   "required": [
     "eventEnvelope",
+    "enrichedEventEnvelope",
     "srItem",
     "studySessionCompletedEvent",
     "submitSrReviewRequest",

@@ -37,6 +37,12 @@ import type {
   SubmitSrReviewResponse,
 } from "../progress.js";
 import type { EventEnvelope } from "../events.js";
+import {
+  createEventEnvelope,
+  isEnrichedEventEnvelope,
+  upgradeLegacyEventEnvelope,
+  validateEventEnvelope,
+} from "../events.js";
 
 // --- helpers ----------------------------------------------------------------
 
@@ -587,7 +593,7 @@ describe("neutral contract pipeline — M5: Java/Kotlin/Go semantic gates", () =
     expect(kotlin).toMatch(/val lapseCount: Long/);
     expect(java.SubmitSrReviewResponse).toMatch(/private long stepBefore;/);
     expect(go).toMatch(/Payload\s+interface\{\}\s+`json:"payload"`/);
-    expect(kotlin).toMatch(/val payload: Any\? \/\/ required/);
+    expect(kotlin).toMatch(/val payload: Any\?,? \/\/ required/);
     expect(java.EventEnvelope).toMatch(/private Object payload;/);
   });
 
@@ -643,7 +649,7 @@ describe("neutral contract pipeline — M5: Java/Kotlin/Go semantic gates", () =
     // 3. removed Go typed constant
     expect(fails(() => expect(go.replace(/SrReviewResultHatirladim.*\n/, "")).toContain('SrReviewResultHatirladim SrReviewResult = "hatirladim"'))).toBe(true);
     // 4. broken optional/nullable marker
-    expect(fails(() => expect(go.replace("// optional, nullable", "// required")).toMatch(/TopicID\s+\*string\s+`json:"topicId,omitempty"`\s+\/\/ optional, nullable/))).toBe(true);
+    expect(fails(() => expect(go.replace(/(TopicID\s+\*string\s+`json:"topicId,omitempty"`\s+\/\/ optional), nullable/, "$1")).toMatch(/TopicID\s+\*string\s+`json:"topicId,omitempty"`\s+\/\/ optional, nullable/))).toBe(true);
     // 5. broken integer allowed set
     expect(fails(() => expect(java.SrStep.replace("{ 1, 3, 7, 14, 30 }", "{ 1, 3, 7 }")).toContain("ALLOWED = { 1, 3, 7, 14, 30 }"))).toBe(true);
   });
@@ -892,5 +898,224 @@ describe("neutral contract pipeline — version metadata + exposure", () => {
   it("manifest.json on disk matches the exported manifest", async () => {
     const onDisk = JSON.parse(await readFile(path.join(REPO_ROOT, "contracts/generated/manifest.json"), "utf8"));
     expect(onDisk.contracts).toEqual(JSON.parse(JSON.stringify(NEUTRAL_CONTRACT_MANIFEST)));
+  });
+});
+
+describe("neutral contract pipeline — M9.2 event envelope normalization", () => {
+  const UUID_E = "00000000-0000-4000-8000-0000000000e1";
+  const legacy: EventEnvelope = {
+    eventId: UUID_E,
+    type: "study.session.completed",
+    version: "1.0.0",
+    occurredAt: "2026-09-07T12:00:00.000Z",
+    traceId: "req-root-abc123",
+    producer: "kpss-core",
+    payload: { studySessionId: UUID_A, userId: UUID_B, subjectId: UUID_C, topicId: null },
+  };
+  const goodTraceparent = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
+
+  // --- schema-level (Draft 2020-12) ---------------------------------------------
+
+  it("the canonical schema accepts a legacy envelope AND an enriched one (tolerant reader)", async () => {
+    const { def } = await resolveGraph();
+    const envelope = def("shared/event-envelope.v1.json", "EventEnvelope");
+    const enriched = def("shared/event-envelope.v1.json", "EnrichedEventEnvelope");
+
+    expect(envelope(legacy)).toBe(true); // legacy, no M9.2 fields
+    const full = {
+      ...legacy,
+      correlationId: "req-root-abc123",
+      causationId: null,
+      aggregateType: "study_session",
+      aggregateId: UUID_A,
+      traceparent: goodTraceparent,
+    };
+    expect(envelope(full)).toBe(true);
+    expect(enriched(full)).toBe(true);
+    // enriched REQUIRES correlationId + causationId + aggregateType + aggregateId
+    expect(enriched(legacy), JSON.stringify(enriched.errors)).toBe(false);
+    expect(enriched({ ...full, aggregateId: undefined })).toBe(false);
+  });
+
+  it("the schema rejects malformed M9.2 metadata; absent ordered-stream metadata is allowed", async () => {
+    const { def } = await resolveGraph();
+    const envelope = def("shared/event-envelope.v1.json", "EventEnvelope");
+    expect(envelope({ ...legacy, aggregateVersion: -1 })).toBe(false);
+    expect(envelope({ ...legacy, aggregateVersion: 1.5 })).toBe(false);
+    expect(envelope({ ...legacy, correlationId: "has spaces" })).toBe(false);
+    expect(envelope({ ...legacy, traceparent: "not-a-traceparent" })).toBe(false);
+    // aggregateVersion / streamSequence absent -> fine (no current ordered stream)
+    expect(envelope(legacy)).toBe(true);
+    expect(envelope({ ...legacy, aggregateVersion: 0 })).toBe(true);
+  });
+
+  it("M9.1 concrete-event envelope-major invariant still holds after M9.2", async () => {
+    const { def } = await resolveGraph();
+    const ev = def("events/study-session-completed.v1.json", "StudySessionCompletedEvent");
+    expect(ev({ ...legacy, version: "1.9.9" })).toBe(true);
+    expect(ev({ ...legacy, version: "2.0.0" })).toBe(false);
+    // and a legacy-shaped study.session.completed still validates (tolerant)
+    expect(ev(legacy)).toBe(true);
+  });
+
+  // --- Node tolerant reader ----------------------------------------------------
+
+  it("validateEventEnvelope is a tolerant reader (legacy + enriched accepted; malformed rejected)", () => {
+    expect(validateEventEnvelope(legacy)).toBe(true);
+    expect(
+      validateEventEnvelope({ ...legacy, correlationId: "c-1", causationId: "p-1", aggregateType: "study_session", aggregateId: UUID_A }),
+    ).toBe(true);
+    expect(validateEventEnvelope({ ...legacy, unknownFutureField: "tolerated" })).toBe(true); // §C12.1
+    expect(validateEventEnvelope({ ...legacy, aggregateVersion: -3 })).toBe(false);
+    expect(validateEventEnvelope({ ...legacy, causationId: 42 })).toBe(false);
+    expect(validateEventEnvelope({ ...legacy, traceparent: "ff-" + "0".repeat(32) + "-" + "0".repeat(16) + "-00" })).toBe(false);
+    // correlation and causation must not be the same value (§O10)
+    expect(validateEventEnvelope({ ...legacy, correlationId: "same", causationId: "same" })).toBe(false);
+  });
+
+  it("isEnrichedEventEnvelope requires the full M9.2 lineage + aggregate identity", () => {
+    expect(isEnrichedEventEnvelope(legacy)).toBe(false);
+    const enriched = { ...legacy, correlationId: "c-1", causationId: null, aggregateType: "study_session", aggregateId: UUID_A };
+    expect(isEnrichedEventEnvelope(enriched)).toBe(true);
+    expect(isEnrichedEventEnvelope({ ...enriched, aggregateType: "" })).toBe(false);
+    // a causation id that equals this event's own id is never legitimate
+    expect(isEnrichedEventEnvelope({ ...enriched, causationId: legacy.eventId })).toBe(false);
+  });
+
+  // --- legacy adapter (Phase 17) ---------------------------------------------
+
+  it("upgradeLegacyEventEnvelope: correlation = traceId, causation = null; input not mutated; no fabrication", () => {
+    const frozen = Object.freeze({ ...legacy });
+    const up = upgradeLegacyEventEnvelope(frozen);
+    expect(up.correlationId).toBe(legacy.traceId);
+    expect(up.causationId).toBe(null);
+    // no aggregate / sequence / trace context invented
+    expect(up).not.toHaveProperty("aggregateType");
+    expect(up).not.toHaveProperty("aggregateId");
+    expect(up).not.toHaveProperty("aggregateVersion");
+    expect(up).not.toHaveProperty("traceparent");
+    // input untouched, deterministic
+    expect(frozen).not.toHaveProperty("correlationId");
+    expect(upgradeLegacyEventEnvelope(frozen)).toEqual(up);
+  });
+
+  it("upgradeLegacyEventEnvelope does NOT overwrite an existing correlationId / causationId", () => {
+    const partial = { ...legacy, correlationId: "explicit-root", causationId: "explicit-parent" };
+    const up = upgradeLegacyEventEnvelope(partial);
+    expect(up.correlationId).toBe("explicit-root");
+    expect(up.causationId).toBe("explicit-parent");
+    expect(up.correlationId).not.toBe(legacy.traceId);
+  });
+
+  // --- lineage integration (Phase 7 / 8) -----------------------------------------
+
+  it("createEventEnvelope maps a resolved operation lineage; requestId is NOT the correlationId", () => {
+    // structurally a `RequestLineage` (correlationId != requestId, causationId explicit)
+    const lineage = {
+      correlationId: "corr-root-1",
+      causationId: "caused-by-2",
+      traceId: "aabbccddeeff00112233445566778899",
+      traceparent: goodTraceparent,
+      tracestate: "vendor=xyz",
+    };
+    const env = createEventEnvelope({
+      eventId: UUID_E,
+      type: "study.session.completed",
+      traceId: lineage.traceId,
+      producer: "kpss-core",
+      payload: { ok: true },
+      aggregateType: "study_session",
+      aggregateId: UUID_A,
+      lineage,
+    });
+    expect(env.correlationId).toBe("corr-root-1");
+    expect(env.causationId).toBe("caused-by-2");
+    expect(env.traceparent).toBe(goodTraceparent);
+    expect(env.tracestate).toBe("vendor=xyz");
+    expect(env.correlationId).not.toBe(env.causationId); // §O10 not conflated
+    expect(isEnrichedEventEnvelope(env)).toBe(true);
+  });
+
+  it("createEventEnvelope at a genuine root: causationId is null, correlationId falls back to traceId", () => {
+    const env = createEventEnvelope({
+      eventId: UUID_E,
+      type: "study.session.completed",
+      traceId: "root-op-xyz",
+      producer: "kpss-core",
+      payload: {},
+    });
+    expect(env.correlationId).toBe("root-op-xyz");
+    expect(env.causationId).toBe(null);
+    expect(validateEventEnvelope(env)).toBe(true);
+  });
+
+  it("createEventEnvelope preserves aggregateType/aggregateId exactly and never fabricates a sequence", () => {
+    const env = createEventEnvelope({
+      eventId: UUID_E, type: "study.session.completed", traceId: "t", producer: "kpss-core",
+      payload: {}, aggregateType: "study_session", aggregateId: "sess-42:v3",
+    });
+    expect(env.aggregateType).toBe("study_session");
+    expect(env.aggregateId).toBe("sess-42:v3");
+    expect(env).not.toHaveProperty("aggregateVersion");
+  });
+
+  it("valid traceparent is preserved; an invalid one is rejected by the factory", () => {
+    const ok = createEventEnvelope({
+      eventId: UUID_E, type: "x.y.z", traceId: "t", producer: "p", payload: {}, traceparent: goodTraceparent,
+    });
+    expect(ok.traceparent).toBe(goodTraceparent);
+    expect(() =>
+      createEventEnvelope({ eventId: UUID_E, type: "x.y.z", traceId: "t", producer: "p", payload: {}, traceparent: "garbage" }),
+    ).toThrow();
+  });
+
+  // --- rolling deploy compatibility (Phase 19) --------------------------------
+
+  it("OLD producer -> NEW consumer: a legacy envelope upgrades and reads cleanly", async () => {
+    const { def } = await resolveGraph();
+    const envelope = def("shared/event-envelope.v1.json", "EventEnvelope");
+    expect(envelope(legacy)).toBe(true); // a NEW tolerant consumer accepts the legacy wire shape
+    const normalized = upgradeLegacyEventEnvelope(legacy); // the adapter brings it forward
+    expect(normalized.correlationId).toBe("req-root-abc123");
+    expect(normalized.causationId).toBe(null);
+    expect(validateEventEnvelope(normalized)).toBe(true);
+  });
+
+  it("NEW producer -> NEW consumer, and NEW producer -> tolerant current Node path", async () => {
+    const { def } = await resolveGraph();
+    const envelope = def("shared/event-envelope.v1.json", "EventEnvelope");
+    const enriched = createEventEnvelope({
+      eventId: UUID_E, type: "study.session.completed", traceId: "t", producer: "kpss-core",
+      payload: {}, correlationId: "c", causationId: null, aggregateType: "study_session", aggregateId: UUID_A,
+      traceparent: goodTraceparent,
+    });
+    // NEW consumer
+    expect(isEnrichedEventEnvelope(enriched)).toBe(true);
+    // tolerant CURRENT Node path — additive fields do not break the reader
+    expect(validateEventEnvelope(enriched)).toBe(true);
+    // schema-level tolerant reader accepts it too (no lockstep deploy)
+    expect(envelope(enriched)).toBe(true);
+  });
+
+  // --- roadmap wire-name check ------------------------------------------------
+
+  it("wire names follow the M9.1 camelCase envelope convention (not snake_case)", async () => {
+    const { registry } = await resolveGraph();
+    const props = Object.keys(
+      registry.byId.get("https://contracts.kpss-os.dev/schema/shared/event-envelope.v1.json")!.doc.$defs.EventEnvelope
+        .properties,
+    );
+    expect(props).toEqual(
+      expect.arrayContaining([
+        "correlationId",
+        "causationId",
+        "aggregateType",
+        "aggregateId",
+        "aggregateVersion",
+        "traceparent",
+        "tracestate",
+      ]),
+    );
+    expect(props.some((p) => p.includes("_"))).toBe(false);
   });
 });

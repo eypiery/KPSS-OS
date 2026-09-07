@@ -1,10 +1,21 @@
 # Neutral contract versioning
 
-Aligned with `PLATFORM_ARCHITECTURE.md` §C12 (contract versioning) and §M9.1
+Aligned with `PLATFORM_ARCHITECTURE.md` §C12 (contract versioning) and §M9.1–§M9.2
 (compatibility during migration). This document defines only the **minimum
 evolution convention** the JSON Schema representation needs for Wave 1. It does
-**not** redesign M9.2 `EventEnvelope` semantics and does **not** introduce
-global exactly-once semantics or any idempotency mechanism.
+**not** introduce global exactly-once semantics or any idempotency mechanism.
+
+## M9.2 — expand-compatible envelope evolution (worked example)
+
+M9.2 added `correlationId`, `causationId`, `aggregateType`, `aggregateId`,
+`aggregateVersion`, `traceparent`, `tracestate` to `EventEnvelope` **without a
+major bump** — every new field is optional in the tolerant base (§C12.1), so a
+legacy 7-field envelope still validates. `EnrichedEventEnvelope` (a separate
+`$def`) restates the subset a new producer must always emit as `required`; it is
+NOT a new contract version. This is the canonical pattern for the next envelope
+step (M9.3+): add fields optional-additive, tighten the "new producer" `$def`,
+promote to `required` in a future major only once every producer emits them and
+legacy events have aged out.
 
 ## Identity
 

@@ -5,6 +5,27 @@
 // schema change; `npm run contracts:check` fails on drift or orphan output.
 
 /**
+ * The §C9 canonical envelope as emitted by a NEW producer (M9.2 target). Adds the always-present M9.2 lineage + aggregate identity on top of EventEnvelope. `aggregateVersion` stays optional — present only for a genuinely ordered stream (§C10). `causationId` is a required key but may be null (a genuine root).
+ */
+export type EnrichedEventEnvelope = EventEnvelope & {
+  /**
+   * Required for a new producer — the root logical operation (§C9 / §O10).
+   */
+  correlationId: string;
+  /**
+   * Required key for a new producer; `null` only at a genuine root.
+   */
+  causationId: string | null;
+  /**
+   * Required for a new producer (§C9 aggregate_type).
+   */
+  aggregateType: string;
+  /**
+   * Required for a new producer (§C9 aggregate_id).
+   */
+  aggregateId: string;
+};
+/**
  * Whether the item tracks a topic (konu) or a wrong answer (yanlis).
  */
 export type SrRefType = 'konu' | 'yanlis';
@@ -46,6 +67,7 @@ export type SrStatusAfterReview = 'aktif' | 'kalici';
  */
 export interface KpssNeutralContracts {
   eventEnvelope: EventEnvelope;
+  enrichedEventEnvelope: EnrichedEventEnvelope;
   srItem: SrItem;
   studySessionCompletedEvent: StudySessionCompletedEvent;
   submitSrReviewRequest: SubmitSrReviewRequest;
@@ -54,37 +76,65 @@ export interface KpssNeutralContracts {
   getDueReviewsSummaryResponse: GetDueReviewsSummaryResponse;
 }
 /**
- * Canonical cross-runtime domain-event envelope (Wave-1 compatibility shape). The generic `version` accepts any MAJOR.MINOR.PATCH; a concrete event contract pins its envelope MAJOR to its own x-contract.version (see events/*.json).
+ * Tolerant-reader envelope shape. Accepts a legacy (pre-M9.2) 7-field envelope AND an enriched one. The generic `version` accepts any MAJOR.MINOR.PATCH; a concrete event contract pins its envelope MAJOR to its own x-contract.version (see events/*.json). Every M9.2 field is optional here; a new producer emits EnrichedEventEnvelope.
  */
 export interface EventEnvelope {
   /**
-   * Unique event identifier (UUID) for deduplication and idempotency.
+   * Unique event identifier (UUID) for deduplication and idempotency (§C9 event_id).
    */
   eventId: string;
   /**
-   * Dot-separated event type, e.g. "study.session.completed".
+   * Semantic domain fact, past tense, e.g. "study.session.completed" (§C9 event_type). Does not change when the payload schema changes.
    */
   type: string;
   /**
-   * Contract version of this event type, MAJOR.MINOR.PATCH.
+   * CONTRACT version of this event type, MAJOR.MINOR.PATCH (§C9 event_version). A breaking payload change increments the MAJOR.
    */
   version: string;
   /**
-   * When the fact happened (committing transaction time), ISO-8601 UTC.
+   * When the fact happened (committing transaction time), ISO-8601 UTC (§C9 occurred_at).
    */
   occurredAt: string;
   /**
-   * Correlation/trace identifier across service hops (single-field, pre-M9.2).
+   * LEGACY single trace/correlation identifier. Retained during the M9.2 deprecation window; the legacy-upgrade rule maps it to correlationId when correlationId is absent. New producers set correlationId directly.
    */
   traceId: string;
   /**
-   * Producer service identifier, e.g. "kpss-core".
+   * The producing domain / context identity, e.g. "kpss-core" (§C9 producer).
    */
   producer: string;
   /**
-   * Domain payload. The generic slot; concrete event contracts narrow this.
+   * Domain payload — a bounded set of stable IDs + small immutable facts (§C9.1). The generic slot; concrete event contracts narrow this.
    */
   payload: unknown;
+  /**
+   * M9.2 — the root logical operation this event belongs to (§C9 correlation_id / §O10). Minted at the root, propagated UNCHANGED. For an un-upgraded legacy event this is absent; the legacy-upgrade rule fills it from traceId.
+   */
+  correlationId?: string;
+  /**
+   * M9.2 — the immediate causal parent (§C9 causation_id / §O10): the command/event/job id that directly caused this event. `null` at a genuine root or for an un-upgraded legacy event. NEVER equal to this event's own eventId; NEVER equal to correlationId.
+   */
+  causationId?: string | null;
+  /**
+   * M9.2 — the kind of aggregate the fact is about (§C9 aggregate_type), promoted from domain_outbox.aggregate_type, e.g. "study_session". Plain identifier; no DB table/FK semantics.
+   */
+  aggregateType?: string;
+  /**
+   * M9.2 — the specific aggregate instance (§C9 aggregate_id), promoted from domain_outbox.aggregate_id. The ordering / partition key for an ordered stream (§C10). Plain identifier only.
+   */
+  aggregateId?: string;
+  /**
+   * M9.2 — producer-assigned monotonic per-aggregate sequence for an ORDERED stream (§C9 aggregate_version, §C10 stream_sequence — the same signal). Present ONLY when the producer has authoritative sequence data for a genuinely ordered stream; ABSENT otherwise (no current KPSS-OS stream is authoritatively ordered). NEVER fabricated, NEVER derived from a global row id.
+   */
+  aggregateVersion?: number;
+  /**
+   * M9.2 — W3C Trace Context of the producing span (§C9 trace context / §O4 / §O9). The consumer starts a NEW trace linked to this span; business lineage travels via correlationId/causationId, not one giant trace.
+   */
+  traceparent?: string;
+  /**
+   * M9.2 — opaque W3C `tracestate`, carried through UNCHANGED (§O4).
+   */
+  tracestate?: string;
 }
 export interface SrItem {
   /**

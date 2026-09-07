@@ -7,7 +7,7 @@
  */
 package dev.kpssos.contracts.generated
 
-// Canonical cross-runtime domain-event envelope (Wave-1 compatibility shape). The generic `version` accepts any MAJOR.MINOR.PATCH; a concrete event contract pins its envelope MAJOR to its own x-contract.version (see events/*.json).
+// Tolerant-reader envelope shape. Accepts a legacy (pre-M9.2) 7-field envelope AND an enriched one. The generic `version` accepts any MAJOR.MINOR.PATCH; a concrete event contract pins its envelope MAJOR to its own x-contract.version (see events/*.json). Every M9.2 field is optional here; a new producer emits EnrichedEventEnvelope.
 data class EventEnvelope(
     val eventId: String, // required
     val type: String, // required
@@ -15,7 +15,32 @@ data class EventEnvelope(
     val occurredAt: String, // required
     val traceId: String, // required
     val producer: String, // required
-    val payload: Any? // required
+    val payload: Any?, // required
+    val correlationId: String? = null, // optional
+    val causationId: String? = null, // optional, nullable
+    val aggregateType: String? = null, // optional
+    val aggregateId: String? = null, // optional
+    val aggregateVersion: Long? = null, // optional
+    val traceparent: String? = null, // optional
+    val tracestate: String? = null // optional
+)
+
+// The §C9 canonical envelope as emitted by a NEW producer (M9.2 target). Adds the always-present M9.2 lineage + aggregate identity on top of EventEnvelope. `aggregateVersion` stays optional — present only for a genuinely ordered stream (§C10). `causationId` is a required key but may be null (a genuine root).
+data class EnrichedEventEnvelope(
+    val eventId: String, // required
+    val type: String, // required
+    val version: String, // required
+    val occurredAt: String, // required
+    val traceId: String, // required
+    val producer: String, // required
+    val payload: Any?, // required
+    val correlationId: String, // required
+    val causationId: String?, // required, nullable
+    val aggregateType: String, // required
+    val aggregateId: String, // required
+    val aggregateVersion: Long? = null, // optional
+    val traceparent: String? = null, // optional
+    val tracestate: String? = null // optional
 )
 
 data class SrItem(
@@ -71,7 +96,14 @@ data class StudySessionCompletedEvent(
     val occurredAt: String, // required
     val traceId: String, // required
     val producer: String, // required
-    val payload: StudySessionCompletedPayload // required
+    val payload: StudySessionCompletedPayload, // required
+    val correlationId: String? = null, // optional
+    val causationId: String? = null, // optional, nullable
+    val aggregateType: String? = null, // optional
+    val aggregateId: String? = null, // optional
+    val aggregateVersion: Long? = null, // optional
+    val traceparent: String? = null, // optional
+    val tracestate: String? = null // optional
 )
 
 // Discriminant literal for this event contract.

@@ -12,7 +12,11 @@
  * `src/__tests__/neutral-contracts.test.ts`.
  */
 
-import type { EventEnvelope as LegacyEventEnvelope } from "./events.js";
+import type {
+  EventEnvelope as LegacyEventEnvelope,
+  EnrichedEventEnvelope as LegacyEnrichedEventEnvelope,
+  NormalizedEventEnvelope as LegacyNormalizedEventEnvelope,
+} from "./events.js";
 import type {
   DueReviewsSummaryDto as LegacyDueReviewsSummaryDto,
   SrItemDto as LegacySrItemDto,
@@ -43,12 +47,30 @@ export type _SrRefType = Expect<Equal<LegacySrRefType, neutral.SrRefType>>;
 export type _SrItemStatus = Expect<Equal<LegacySrItemStatus, neutral.SrItemStatus>>;
 export type _SrReviewResult = Expect<Equal<LegacySrReviewResult, neutral.SrReviewResult>>;
 
-// --- event envelope (compatibility shape, pre-M9.2) --------------------------
+// --- event envelope (M9.2 enriched, tolerant-reader base) --------------------
 
 // The legacy envelope is generic (`EventEnvelope<T = unknown>`); the neutral
-// envelope pins the payload slot to `unknown`. They must be identical at that
-// instantiation.
+// envelope pins the payload slot to `unknown`. Both carry the M9.2 additive
+// metadata as OPTIONAL — a legacy 7-field envelope still satisfies them. They
+// must be identical at that instantiation.
 export type _EventEnvelope = Expect<Equal<LegacyEventEnvelope<unknown>, neutral.EventEnvelope>>;
+
+// A new producer emits the enriched shape — lineage + aggregate identity always
+// present. Hand-written and generated must be identical.
+export type _EnrichedEventEnvelope = Expect<
+  Equal<LegacyEnrichedEventEnvelope<unknown>, neutral.EnrichedEventEnvelope>
+>;
+
+// The Node-only consumption shape (correlation guaranteed, causation explicit)
+// is a bounded compatibility view — it has no neutral counterpart by design
+// (the relay/M9.3 owns aggregate identity for a real published event). It must
+// remain a strict subtype of the tolerant envelope.
+export type _NormalizedIsEnvelope = Expect<
+  Assignable<LegacyNormalizedEventEnvelope<unknown>, neutral.EventEnvelope>
+>;
+export type _EnrichedIsEnvelope = Expect<
+  Assignable<LegacyEnrichedEventEnvelope<unknown>, LegacyNormalizedEventEnvelope<unknown>>
+>;
 
 // No hand-written `StudySessionCompletedEvent` exists — assert the generated one
 // really is an EventEnvelope carrying the bounded payload, and that the
