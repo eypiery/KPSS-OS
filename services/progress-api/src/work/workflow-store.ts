@@ -44,15 +44,22 @@ export class WorkflowConflictError extends Error {
 }
 
 /**
- * A fail-closed workflow-create idempotency conflict: the same
+ * A fail-closed workflow-create idempotency conflict. Either the same
  * `(workflowType, idempotencyKey)` was already used with a DIFFERENT
- * `workflowVersion` or a semantically different initial `state`. Extends
- * {@link WorkflowConflictError} so existing `instanceof WorkflowConflictError`
- * guards still catch it; `conflictField` says which part diverged.
+ * `workflowVersion` / semantically different `initialState`, OR it collides with
+ * a workflow whose IMMUTABLE creation intent is unavailable (a pre-FINDING-M94-08
+ * row) so equivalence cannot be proven and the create fails closed rather than
+ * comparing against mutable execution state or fabricating provenance.
+ * Extends {@link WorkflowConflictError} so existing `instanceof
+ * WorkflowConflictError` guards still catch it; `conflictField` says which.
  */
 export class WorkflowIdempotencyConflictError extends WorkflowConflictError {
-  readonly conflictField: "workflowVersion" | "initialState";
-  constructor(message: string, conflictField: "workflowVersion" | "initialState", detail?: { workflowId?: string }) {
+  readonly conflictField: "workflowVersion" | "initialState" | "unverifiableCreationIntent";
+  constructor(
+    message: string,
+    conflictField: "workflowVersion" | "initialState" | "unverifiableCreationIntent",
+    detail?: { workflowId?: string },
+  ) {
     super(message, { ...detail, field: conflictField });
     this.name = "WorkflowIdempotencyConflictError";
     this.conflictField = conflictField;

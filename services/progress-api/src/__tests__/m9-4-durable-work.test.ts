@@ -30,6 +30,7 @@ import {
 import { PostgresWorkQueue } from "../work/postgres-work-queue.js";
 import { PostgresWorkflowStore } from "../work/postgres-workflow-store.js";
 import { WorkflowConflictError, WorkflowIdempotencyConflictError } from "../work/workflow-store.js";
+import { applyWorkflowSchema } from "../work/work-schema.js";
 import { runWorkerLoop, abortableSleep, type WorkHandler } from "../work/work-runner.js";
 import { getWorkQueueStats, getWorkflowStats } from "../work/work-observability.js";
 import { createWorkAdmin } from "../work/work-admin.js";
@@ -1314,6 +1315,213 @@ describe("§M9.4 N — R4 workflow idempotency (version + state semantics)", () 
     const createBody = src.slice(src.indexOf("async create("), src.indexOf("private async lookupIdempotent("));
     expect(createBody).not.toMatch(/SELECT id FROM workflow_instance[\s\S]*?deduplicated: true/);
     expect(createBody).toMatch(/lookupIdempotent/);
+  });
+});
+
+// ===========================================================================
+// Q. FINDING-M94-08 — workflow CREATE idempotency survives state evolution
+// Create-equivalence must compare the IMMUTABLE creation intent (initial_state +
+// workflow_version), NEVER the mutable execution `state` that transitions advance.
+// ===========================================================================
+
+describe("§M9.4 Q — FINDING-M94-08: mutable-state idempotency drift", () => {
+  /** Raw creation-provenance view of a workflow row (attack-state assertions). */
+  async function intentRow(workflowId: string): Promise<{
+    state: Record<string, unknown>;
+    initial_state: Record<string, unknown> | null;
+    revision: number;
+    status: string;
+  }> {
+    const [r] = await dbInstance.sql<
+      { state: unknown; initial_state: unknown; revision: number; status: string }[]
+    >`SELECT state, initial_state, revision, status FROM workflow_instance WHERE id = ${workflowId}::uuid`;
+    const parse = (v: unknown) => (typeof v === "string" ? JSON.parse(v) : v);
+    return {
+      state: parse(r.state) as Record<string, unknown>,
+      initial_state: r.initial_state === null ? null : (parse(r.initial_state) as Record<string, unknown>),
+      revision: Number(r.revision),
+      status: String(r.status),
+    };
+  }
+
+  it("(Q1) a new create atomically persists BOTH mutable state AND immutable initial_state", async () => {
+    const { workflowId } = await store.create({
+      workflowType: "wf.q",
+      idempotencyKey: "q1",
+      initialState: { step: 0, cfg: { a: 1 } },
+    });
+    const row = await intentRow(workflowId);
+    expect(row.state).toEqual({ step: 0, cfg: { a: 1 } });
+    expect(row.initial_state).toEqual({ step: 0, cfg: { a: 1 } }); // creation provenance recorded in the SAME insert
+  });
+
+  it("(Q2) response-loss retry AFTER a revision advance → same id, deduplicated (the FINDING)", async () => {
+    const a = await store.create({ workflowType: "wf.q", idempotencyKey: "q2", initialState: { step: 0 } });
+    // the workflow legitimately runs: state advances to { step: 1 }
+    await store.transition(a.workflowId, 0, { state: { step: 1 } });
+    expect((await intentRow(a.workflowId)).state).toEqual({ step: 1 });
+
+    // the ORIGINAL caller retries the EXACT SAME create (its first response was lost)
+    const b = await store.create({ workflowType: "wf.q", idempotencyKey: "q2", initialState: { step: 0 } });
+    expect(b).toEqual({ workflowId: a.workflowId, deduplicated: true });
+
+    // immutable creation intent unchanged; mutable state still current
+    const row = await intentRow(a.workflowId);
+    expect(row.initial_state).toEqual({ step: 0 });
+    expect(row.state).toEqual({ step: 1 });
+    expect(row.revision).toBe(1);
+  });
+
+  it("(Q3) response-loss retry AFTER completion → same id, deduplicated", async () => {
+    const a = await store.create({ workflowType: "wf.q", idempotencyKey: "q3", initialState: { step: 0 } });
+    await store.transition(a.workflowId, 0, { state: { step: 9 } });
+    await store.complete(a.workflowId, 1, { step: "DONE" });
+    expect((await intentRow(a.workflowId)).status).toBe("COMPLETED");
+
+    const b = await store.create({ workflowType: "wf.q", idempotencyKey: "q3", initialState: { step: 0 } });
+    expect(b).toEqual({ workflowId: a.workflowId, deduplicated: true }); // terminal status does not invalidate creation idempotency
+  });
+
+  it("(Q4) CURRENT-STATE ALIAS ATTACK — create using the workflow's evolved state as initialState fails closed", async () => {
+    const a = await store.create({ workflowType: "wf.q", idempotencyKey: "q4", initialState: { step: 0 } });
+    await store.transition(a.workflowId, 0, { state: { step: 1 } }); // current state is now { step: 1 }
+
+    // a create claiming initialState { step: 1 } is NOT the original creation intent
+    const err = await store
+      .create({ workflowType: "wf.q", idempotencyKey: "q4", initialState: { step: 1 } })
+      .catch((e) => e);
+    expect(err).toBeInstanceOf(WorkflowIdempotencyConflictError);
+    expect(err.conflictField).toBe("initialState"); // compared to immutable intent { step: 0 }, not current state
+  });
+
+  it("(Q5) VERSION CONFLICT after progress — same key, same original initial state, different version → fail closed", async () => {
+    const a = await store.create({ workflowType: "wf.q", idempotencyKey: "q5", workflowVersion: "1", initialState: { s: 0 } });
+    await store.transition(a.workflowId, 0, { state: { s: 42 } });
+    const err = await store
+      .create({ workflowType: "wf.q", idempotencyKey: "q5", workflowVersion: "2", initialState: { s: 0 } })
+      .catch((e) => e);
+    expect(err).toBeInstanceOf(WorkflowIdempotencyConflictError);
+    expect(err.conflictField).toBe("workflowVersion");
+  });
+
+  it("(Q6) LEGACY / UNVERIFIABLE row — no immutable creation intent → colliding create fails closed, row NOT mutated", async () => {
+    // simulate a pre-FINDING-M94-08 row: idempotency key + version + current state, NO initial_state
+    await dbInstance.sql`
+      INSERT INTO workflow_instance (workflow_type, workflow_version, state, revision, idempotency_key)
+      VALUES ('wf.q', '1', ${dbInstance.sql.json({ step: 7 })}::jsonb, 3, 'q6-legacy')
+    `;
+    const [legacy] = await dbInstance.sql<{ id: string }[]>`
+      SELECT id FROM workflow_instance WHERE workflow_type = 'wf.q' AND idempotency_key = 'q6-legacy'
+    `;
+
+    // any create retry that collides on the key must FAIL CLOSED (cannot prove equivalence)
+    for (const requested of [{ step: 0 }, { step: 7 }, {}]) {
+      const err = await store
+        .create({ workflowType: "wf.q", idempotencyKey: "q6-legacy", initialState: requested })
+        .catch((e) => e);
+      expect(err, JSON.stringify(requested)).toBeInstanceOf(WorkflowIdempotencyConflictError);
+      expect(err.conflictField).toBe("unverifiableCreationIntent");
+      expect(err.detail?.workflowId).toBe(String(legacy.id));
+    }
+
+    // the legacy row's provenance was NOT fabricated and its state NOT touched
+    const row = await intentRow(String(legacy.id));
+    expect(row.initial_state).toBeNull(); // still unknown — never backfilled from `state`
+    expect(row.state).toEqual({ step: 7 });
+    expect(row.revision).toBe(3);
+  });
+
+  it("(Q7) concurrent create with CONFLICTING workflowVersion → one physical winner, the other fails closed (real PG)", async () => {
+    if (skipUnlessLive("R15-C concurrent version-conflict create")) return;
+    const p1 = postgres(PROGRESS_URL!, { max: 1, prepare: false });
+    const p2 = postgres(PROGRESS_URL!, { max: 1, prepare: false });
+    try {
+      const s1 = new PostgresWorkflowStore(p1);
+      const s2 = new PostgresWorkflowStore(p2);
+      const results = await Promise.allSettled([
+        s1.create({ workflowType: "wf.q", idempotencyKey: "q7", workflowVersion: "1", initialState: { s: 0 } }),
+        s2.create({ workflowType: "wf.q", idempotencyKey: "q7", workflowVersion: "2", initialState: { s: 0 } }),
+      ]);
+      expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+      const bad = results.filter((r) => r.status === "rejected");
+      expect(bad).toHaveLength(1);
+      expect((bad[0] as PromiseRejectedResult).reason).toBeInstanceOf(WorkflowIdempotencyConflictError);
+      const [row] = await dbInstance.sql<{ n: string }[]>`SELECT count(*)::text n FROM workflow_instance WHERE idempotency_key = 'q7'`;
+      expect(Number(row.n)).toBe(1);
+    } finally {
+      await p1.end({ timeout: 2 });
+      await p2.end({ timeout: 2 });
+    }
+  });
+
+  it("(Q8) restart nonregression — reload a progressed workflow: current state is current, creation intent is original", async () => {
+    const a = await store.create({ workflowType: "wf.q", idempotencyKey: "q8", initialState: { step: 0 } });
+    await store.transitionAndEnqueue(a.workflowId, 0, { state: { step: 1 } }, [
+      { workType: WT, payload: { for: a.workflowId }, dedupeKey: `${a.workflowId}:q8` },
+    ]);
+
+    let restartSql = dbInstance.sql;
+    let cleanup: (() => Promise<void>) | undefined;
+    if (LIVE()) {
+      const p = postgres(PROGRESS_URL!, { max: 2, prepare: false });
+      restartSql = p;
+      cleanup = () => p.end({ timeout: 2 });
+    }
+    try {
+      const store2 = new PostgresWorkflowStore(restartSql);
+      const reloaded = await store2.get(a.workflowId);
+      expect(reloaded).toMatchObject({ revision: 1, status: "RUNNING", state: { step: 1 } });
+      // the retry of the ORIGINAL create still dedupes after restart
+      const b = await store2.create({ workflowType: "wf.q", idempotencyKey: "q8", initialState: { step: 0 } });
+      expect(b).toEqual({ workflowId: a.workflowId, deduplicated: true });
+      // and can still be advanced
+      const done = await store2.complete(a.workflowId, 1, { step: "DONE" });
+      expect(done).toEqual({ revision: 2, status: "COMPLETED" });
+    } finally {
+      await cleanup?.();
+    }
+  });
+
+  it("(Q9) migration is additive + idempotent — repeat, and an existing schema missing initial_state", async () => {
+    if (skipUnlessLive("additive migration on real PG")) return;
+    const p = postgres(PROGRESS_URL!, { max: 1, prepare: false });
+    try {
+      // repeat the real migration DDL — must not error
+      await applyWorkflowSchema(p);
+      await applyWorkflowSchema(p);
+      // simulate a schema that predates the column, then migrate it forward
+      await p.unsafe(`CREATE TABLE _q9_wf (id uuid primary key default gen_random_uuid(), workflow_type text, workflow_version text default '1', state jsonb default '{}'::jsonb, idempotency_key text)`);
+      await p.unsafe(`INSERT INTO _q9_wf (workflow_type, state, idempotency_key) VALUES ('x', '{"n":1}'::jsonb, 'k')`);
+      await p.unsafe(`ALTER TABLE _q9_wf ADD COLUMN IF NOT EXISTS initial_state JSONB`);
+      await p.unsafe(`ALTER TABLE _q9_wf ADD COLUMN IF NOT EXISTS initial_state JSONB`); // idempotent
+      const [row] = await p<{ initial_state: unknown }[]>`SELECT initial_state FROM _q9_wf WHERE idempotency_key = 'k'`;
+      expect(row.initial_state).toBeNull(); // legacy row: provenance unknown, not fabricated
+      await p.unsafe(`DROP TABLE IF EXISTS _q9_wf`);
+      // the real table has the column + its size constraint
+      const [col] = await p<{ n: string }[]>`
+        SELECT count(*)::text n FROM information_schema.columns
+        WHERE table_name = 'workflow_instance' AND column_name = 'initial_state'
+      `;
+      expect(Number(col.n)).toBe(1);
+      const [chk] = await p<{ n: string }[]>`
+        SELECT count(*)::text n FROM information_schema.table_constraints
+        WHERE table_name = 'workflow_instance' AND constraint_name = 'workflow_instance_initial_state_size_chk'
+      `;
+      expect(Number(chk.n)).toBe(1);
+    } finally {
+      await p.end({ timeout: 2 });
+    }
+  });
+
+  it("(Q10) mechanical — lookupIdempotent compares initial_state, and NO transition UPDATE touches initial_state", () => {
+    const src = readFileSync(new URL("../work/postgres-workflow-store.ts", import.meta.url), "utf8");
+    const lookupBody = src.slice(src.indexOf("private async lookupIdempotent("), src.indexOf("async get("));
+    expect(lookupBody).toMatch(/initial_state\s+IS NOT NULL AND initial_state = /); // equivalence on the IMMUTABLE column
+    expect(lookupBody).not.toMatch(/\bstate\s*=\s*\$\{jsonb/); // never compares the mutable `state` for create-equivalence
+    // every UPDATE of workflow_instance changes only mutable execution fields
+    const updateBlocks = src.match(/UPDATE workflow_instance[\s\S]*?RETURNING/g) ?? [];
+    expect(updateBlocks.length).toBeGreaterThan(0);
+    for (const b of updateBlocks) expect(b).not.toMatch(/\binitial_state\b/);
   });
 });
 

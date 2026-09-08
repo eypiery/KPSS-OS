@@ -92,10 +92,16 @@ export class PostgresWorkflowStore implements WorkflowStore {
     const idem = input.idempotencyKey ?? null;
     const workflowVersion = input.workflowVersion ?? "1";
     const initialState = input.initialState ?? {};
+    // R4 — one INSERT durably persists the mutable `state` AND the IMMUTABLE
+    // `initial_state` (creation intent) atomically. There is no crash window
+    // where the workflow exists but its creation provenance does not.
     const doInsert = () =>
       this.sql<{ id: string }[]>`
-        INSERT INTO workflow_instance (workflow_type, workflow_version, state, idempotency_key)
-        VALUES (${input.workflowType}, ${workflowVersion}, ${jsonb(this.sql, initialState)}, ${idem})
+        INSERT INTO workflow_instance (workflow_type, workflow_version, state, initial_state, idempotency_key)
+        VALUES (
+          ${input.workflowType}, ${workflowVersion},
+          ${jsonb(this.sql, initialState)}, ${jsonb(this.sql, initialState)}, ${idem}
+        )
         ON CONFLICT ON CONSTRAINT workflow_instance_idem_uq DO NOTHING
         RETURNING id
       `;
@@ -103,10 +109,10 @@ export class PostgresWorkflowStore implements WorkflowStore {
     const inserted = await doInsert();
     if (inserted.length === 1) return { workflowId: String(inserted[0].id), deduplicated: false };
 
-    // R4A — idempotency dedupe is valid ONLY when the requested semantics equal
-    // the existing instance's: same workflow_version AND JSONB-equivalent initial
-    // state. A divergent version / state fails closed — it is never silently
-    // aliased to the old instance (§J14 idempotency, §J6.2 spirit).
+    // FINDING-M94-08 — create idempotency compares against the IMMUTABLE creation
+    // intent (`initial_state` + `workflow_version`), NEVER the mutable execution
+    // `state` (which normal transitions advance). A replay of the exact original
+    // create request must dedupe regardless of how far the workflow has run.
     let existing = await this.lookupIdempotent(input.workflowType, idem, initialState);
     if (!existing) {
       // Narrow race: the conflicting row vanished between the two statements. Retry once.
@@ -120,6 +126,17 @@ export class PostgresWorkflowStore implements WorkflowStore {
         );
       }
     }
+    if (!existing.creationIntentPresent) {
+      // R3 — a pre-FINDING-M94-08 row has no recorded immutable creation intent.
+      // Equivalence CANNOT be proven; do not guess, do not compare mutable state,
+      // do not silently dedupe. Fail closed. (Never backfilled from `state` — §MIG.)
+      throw new WorkflowIdempotencyConflictError(
+        `create: idempotency key for ${input.workflowType} collides with a workflow whose immutable ` +
+          `creation intent is unavailable (pre-remediation row) — cannot prove equivalence, fail closed`,
+        "unverifiableCreationIntent",
+        { workflowId: existing.id },
+      );
+    }
     if (existing.workflowVersion !== workflowVersion) {
       throw new WorkflowIdempotencyConflictError(
         `create: idempotency key for ${input.workflowType} already used with workflowVersion ` +
@@ -128,7 +145,7 @@ export class PostgresWorkflowStore implements WorkflowStore {
         { workflowId: existing.id },
       );
     }
-    if (!existing.stateSame) {
+    if (!existing.creationIntentSame) {
       throw new WorkflowIdempotencyConflictError(
         `create: idempotency key for ${input.workflowType} already used with a semantically DIFFERENT ` +
           `initial state — fail closed`,
@@ -139,19 +156,38 @@ export class PostgresWorkflowStore implements WorkflowStore {
     return { workflowId: existing.id, deduplicated: true };
   }
 
-  /** Fetch the existing idempotency-keyed instance's contract identity + initial-state equivalence. */
+  /**
+   * Fetch the existing idempotency-keyed instance's IMMUTABLE creation identity:
+   * its `workflow_version` and whether its recorded `initial_state` (creation
+   * intent) is present and JSONB-equivalent to the requested one. The mutable
+   * `state` column is NEVER used for a create-equivalence check.
+   */
   private async lookupIdempotent(
     workflowType: string,
     idem: string | null,
     initialState: Record<string, unknown>,
-  ): Promise<{ id: string; workflowVersion: string; stateSame: boolean } | null> {
-    const [row] = await this.sql<{ id: string; workflow_version: string; state_same: boolean }[]>`
-      SELECT id, workflow_version, (state = ${jsonb(this.sql, initialState)}::jsonb) AS state_same
+  ): Promise<{
+    id: string;
+    workflowVersion: string;
+    creationIntentPresent: boolean;
+    creationIntentSame: boolean;
+  } | null> {
+    const [row] = await this.sql<
+      { id: string; workflow_version: string; intent_present: boolean; intent_same: boolean }[]
+    >`
+      SELECT id, workflow_version,
+             (initial_state IS NOT NULL) AS intent_present,
+             (initial_state IS NOT NULL AND initial_state = ${jsonb(this.sql, initialState)}::jsonb) AS intent_same
       FROM workflow_instance
       WHERE workflow_type = ${workflowType} AND idempotency_key = ${idem}
     `;
     return row
-      ? { id: String(row.id), workflowVersion: String(row.workflow_version), stateSame: Boolean(row.state_same) }
+      ? {
+          id: String(row.id),
+          workflowVersion: String(row.workflow_version),
+          creationIntentPresent: Boolean(row.intent_present),
+          creationIntentSame: Boolean(row.intent_same),
+        }
       : null;
   }
 

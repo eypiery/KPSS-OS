@@ -12,10 +12,14 @@
  * Tables (Progress-owned in the pilot):
  *   - `work_queue`         — durable directed-work items with lease + retry + DLQ state
  *   - `workflow_instance`  — durable multi-step workflow state with optimistic revision
+ *     + `initial_state` = IMMUTABLE creation intent, distinct from mutable `state`
+ *       (FINDING-M94-08 — create idempotency must compare creation intent, never
+ *       the evolving execution state)
  *   - `work_canary_ledger` — the canary handler's effect table (at-least-once idempotency proof)
  *
  * Runs inside `runProgressMigrations`' transaction — `CREATE ... IF NOT EXISTS`
- * only, forward-only, safe on existing data, local-testable (§DP30).
+ * plus additive `ALTER TABLE ... ADD COLUMN IF NOT EXISTS` for existing schemas,
+ * forward-only, safe on existing data, no fabricated history, local-testable (§DP30).
  */
 
 import type postgres from "postgres";
@@ -99,8 +103,18 @@ export async function applyWorkQueueSchema(sql: SqlExecutor): Promise<void> {
 /**
  * Create the durable-workflow instance table (§J14). Smallest capability that can
  * later carry M40 / Wave-4 / M18 workflows without losing state across restart:
- * `revision` is the optimistic-concurrency token, `state` is the opaque durable
- * step payload, `status` is the generic lifecycle. Idempotent.
+ * `revision` is the optimistic-concurrency token, `state` is the opaque MUTABLE
+ * step payload, `status` is the generic lifecycle.
+ *
+ * `initial_state` (FINDING-M94-08) is the IMMUTABLE creation intent — the exact
+ * `initialState` a workflow was created with. Ordinary transitions never touch
+ * it; create-idempotency retries compare against it (NOT the evolving `state`).
+ * It is NULLABLE: pre-remediation rows have no recorded creation intent and are
+ * treated as UNVERIFIABLE (fail closed on a colliding create) — never
+ * backfilled from `state`, which would fabricate history (§MIG).
+ *
+ * Idempotent: `CREATE TABLE IF NOT EXISTS` for fresh DBs + additive
+ * `ALTER TABLE ... ADD COLUMN IF NOT EXISTS` for an existing M9.4 schema.
  */
 export async function applyWorkflowSchema(sql: SqlExecutor): Promise<void> {
   await sql.unsafe(`
@@ -110,6 +124,7 @@ export async function applyWorkflowSchema(sql: SqlExecutor): Promise<void> {
       workflow_version  TEXT NOT NULL DEFAULT '1',
       status            TEXT NOT NULL DEFAULT 'RUNNING',
       state             JSONB NOT NULL DEFAULT '{}'::jsonb,
+      initial_state     JSONB,
       revision          INTEGER NOT NULL DEFAULT 0,
       idempotency_key   TEXT,
       last_error        TEXT,
@@ -120,8 +135,17 @@ export async function applyWorkflowSchema(sql: SqlExecutor): Promise<void> {
       CONSTRAINT workflow_instance_revision_chk CHECK (revision >= 0),
       CONSTRAINT workflow_instance_last_error_len_chk CHECK (last_error IS NULL OR char_length(last_error) <= 1000),
       CONSTRAINT workflow_instance_state_size_chk CHECK (pg_column_size(state) <= 65536),
+      CONSTRAINT workflow_instance_initial_state_size_chk CHECK (initial_state IS NULL OR pg_column_size(initial_state) <= 65536),
       CONSTRAINT workflow_instance_idem_uq       UNIQUE (workflow_type, idempotency_key)
     );
+  `);
+  // Additive for an existing M9.4 schema (FINDING-M94-08). No backfill — legacy
+  // rows keep initial_state NULL (provenance unknown). Idempotent.
+  await sql.unsafe(`ALTER TABLE workflow_instance ADD COLUMN IF NOT EXISTS initial_state JSONB;`);
+  await sql.unsafe(`ALTER TABLE workflow_instance DROP CONSTRAINT IF EXISTS workflow_instance_initial_state_size_chk;`);
+  await sql.unsafe(`
+    ALTER TABLE workflow_instance ADD CONSTRAINT workflow_instance_initial_state_size_chk
+      CHECK (initial_state IS NULL OR pg_column_size(initial_state) <= 65536);
   `);
   await sql.unsafe(`
     CREATE INDEX IF NOT EXISTS idx_workflow_instance_running
