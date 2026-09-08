@@ -85,6 +85,7 @@ class MigrationPrivilegeIT {
   }
 
   private static FoundationProperties.Migration migrationConfig(boolean runOnStartup, long lockMs, long stmtMs, int retries) {
+    FoundationProperties.Migration d = FoundationProperties.Migration.defaults();
     return new FoundationProperties.Migration(
         runOnStartup,
         true,
@@ -92,13 +93,16 @@ class MigrationPrivilegeIT {
         java.time.Duration.ofMillis(stmtMs),
         java.time.Duration.ofMillis(lockMs),
         retries,
-        null);
+        null,
+        d.connectTimeout(),
+        d.socketTimeout());
   }
 
   private static FoundationProperties.Migration defaults(boolean runOnStartup) {
     FoundationProperties.Migration d = FoundationProperties.Migration.defaults();
     return new FoundationProperties.Migration(
-        runOnStartup, true, "db/migration", d.statementTimeout(), d.lockTimeout(), d.lockRetryCount(), null);
+        runOnStartup, true, "db/migration", d.statementTimeout(), d.lockTimeout(), d.lockRetryCount(), null,
+        d.connectTimeout(), d.socketTimeout());
   }
 
   // ---- R3E #3 — dedicated owner migrates, runtime becomes usable ---------------

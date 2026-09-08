@@ -11,6 +11,14 @@ spring:
       maximum-pool-size: ${KPSS_PLATFORM_DB_POOL_MAX:8}
       connection-timeout: 5000
       initialization-fail-timeout: -1
+      # Explicit FINITE client-side pgjdbc network read bounds (SECONDS) for the runtime
+      # pool. connection-timeout above bounds only pool acquisition, not an in-progress
+      # physical socket read; pgjdbc's own socketTimeout default is 0 (infinite). The
+      # migration verify-at-head fallback path uses this pool, and a request-path query must
+      # never block forever on a silent DB socket.
+      data-source-properties:
+        connectTimeout: ${KPSS_PLATFORM_DB_CONNECT_TIMEOUT_SECONDS:10}
+        socketTimeout: ${KPSS_PLATFORM_DB_SOCKET_TIMEOUT_SECONDS:30}
   # The foundation PlatformMigrationRunner drives Flyway explicitly at startup; Spring
   # Boot's own Flyway auto-run is disabled so there is exactly one authoritative path.
   flyway:
@@ -57,10 +65,16 @@ kpss:
       run-on-startup: ${KPSS_PLATFORM_MIGRATION_RUN_ON_STARTUP:true}
       fail-closed: true
       locations: db/migration
-      # Finite bounds so a blocked Flyway lock / migration statement cannot hang startup.
+      # Server-side bounds — only apply once a PostgreSQL session exists.
       statement-timeout: 60s
       lock-timeout: 10s
       lock-retry-count: 15
+      # Client-side pgjdbc network read bounds (SECONDS) — bound the TCP connect / auth /
+      # connection-init reads that precede any PostgreSQL session. socket-timeout MUST
+      # exceed the longest single migration statement (bounded server-side by
+      # statement-timeout); default 90s = 60s statement bound + 30s headroom.
+      connect-timeout: ${KPSS_PLATFORM_MIGRATION_CONNECT_TIMEOUT:10s}
+      socket-timeout: ${KPSS_PLATFORM_MIGRATION_SOCKET_TIMEOUT:90s}
       # Dedicated migration-owner credential (a schema owner). Absent -> the runner falls
       # back to the runtime DataSource ONLY in a non-production environment or when
       # run-on-startup=false; a production-shaped startup migration without it fails closed.

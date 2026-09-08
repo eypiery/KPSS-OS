@@ -39,7 +39,8 @@ class MigrationRunnerIT {
     return new PlatformMigrationRunner(
         new MigrationDataSource(dataSource, false),
         new FoundationProperties.Migration(
-            true, failClosed, locations, d.statementTimeout(), d.lockTimeout(), d.lockRetryCount(), null));
+            true, failClosed, locations, d.statementTimeout(), d.lockTimeout(), d.lockRetryCount(), null,
+            d.connectTimeout(), d.socketTimeout()));
   }
 
   @Test

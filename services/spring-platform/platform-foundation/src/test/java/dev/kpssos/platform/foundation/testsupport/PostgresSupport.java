@@ -54,6 +54,30 @@ public final class PostgresSupport {
     return new HikariDataSource(config);
   }
 
+  /**
+   * A Hikari pool shaped like the dedicated migration pool but with EXPLICIT, tiny pgjdbc
+   * network read bounds — for the migration-network-boundedness regression tests. The
+   * pgjdbc {@code connectTimeout} / {@code socketTimeout} driver properties are what bound a
+   * blocked physical connect; Hikari's own {@code connectionTimeout} sits just above one
+   * driver cycle so it surfaces the driver failure promptly instead of masking it.
+   * {@code initializationFailTimeout=-1} so the pool does not eager-connect — the timed
+   * call is the migration itself.
+   */
+  public static HikariDataSource boundedMigrationPool(
+      String jdbcUrl, String user, String password, int connectTimeoutSeconds, int socketTimeoutSeconds) {
+    HikariConfig config = new HikariConfig();
+    config.setJdbcUrl(jdbcUrl);
+    config.setUsername(user);
+    config.setPassword(password);
+    config.setMaximumPoolSize(2);
+    config.setConnectionTimeout(Math.max(connectTimeoutSeconds, socketTimeoutSeconds) * 1_000L + 3_000L);
+    config.setInitializationFailTimeout(-1);
+    config.setPoolName("bounded-mig-" + Long.toHexString(System.nanoTime()));
+    config.addDataSourceProperty("connectTimeout", String.valueOf(connectTimeoutSeconds));
+    config.addDataSourceProperty("socketTimeout", String.valueOf(socketTimeoutSeconds));
+    return new HikariDataSource(config);
+  }
+
   /** CREATE DATABASE {name}; returns its JDBC URL (admin credentials). */
   public static String createDatabase(String name) {
     execIgnore("DROP DATABASE IF EXISTS " + name + " WITH (FORCE)");

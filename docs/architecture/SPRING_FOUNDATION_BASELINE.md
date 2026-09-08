@@ -14,6 +14,12 @@ introduction strategy"). It records the **foundation baseline** the roadmap requ
 > R3 a real migration/runtime DB-privilege seam, R4 a strict non-production probe fence,
 > R5 durable-storage error redaction, R6 idempotency reservation ownership + crash
 > recovery. Forward-only `V002` migration; `V001` untouched.
+>
+> **Migration JDBC network boundedness** is folded in — explicit finite pgjdbc
+> `connectTimeout` / `socketTimeout` on the dedicated migration pool AND the runtime pool
+> (which backs verify-at-head), so a connect / auth / connection-init read against a silent
+> TCP peer fails finitely instead of hanging (pgjdbc's own `socketTimeout` default is `0`).
+> No schema change.
 
 Code: `services/spring-platform/` (parent POM + `platform-foundation` + `platform-app`).
 
@@ -279,17 +285,41 @@ The production artifact discloses no probe surface and no auth policy.
   additionally aborts startup;
 - no silent destructive auto-DDL — Flyway `clean` is permanently disabled; Hibernate DDL
   generation is not on the classpath;
-- **finite lock / statement bounds** (§M9.6 R3D) — a bounded Flyway `lockRetryCount` plus
-  a per-connection `SET lock_timeout` / `SET statement_timeout` via `initSql`, so a blocked
-  migration cannot hang startup forever;
 - when `run-on-startup=false`, `MigrationStartupRunner` **verifies** (read-only) the schema
   is at head instead of migrating (§M9.6 R3B); a fail-closed startup aborts if it is not;
 - **expand → migrate → contract** documented (`MigrationPhase`).
+
+### Layered finite timeouts on the migration path (§M9.6)
+
+A blocked migration cannot hang startup forever — but each layer bounds a *different*
+phase, and the layers do **not** substitute for one another:
+
+| Layer | Bounds | Does **not** bound |
+|---|---|---|
+| Hikari `connectionTimeout` (5 s) | how long a caller waits to *acquire* a pooled connection | an in-progress physical socket read — it cannot interrupt one |
+| pgjdbc `connectTimeout` (`kpss.platform.migration.connect-timeout`, 10 s) | the TCP connect + startup / **authentication** phase | reads once a session exists |
+| pgjdbc `socketTimeout` (`kpss.platform.migration.socket-timeout`, 90 s) | **every individual socket read** — including pgjdbc's own connection-init reads (`runInitialQueries`) that happen *before* Flyway runs any SQL | nothing on the client side is left unbounded; must sit **above** `statement-timeout` (a long DDL statement is one long silent read) |
+| Flyway `lockRetryCount` (15) + `initSql` `SET lock_timeout` (10 s) / `SET statement_timeout` (60 s) — §M9.6 R3D | the Flyway advisory-lock wait and every migration **statement**, once a PostgreSQL session exists | the TCP connect / auth / connection-init reads — no session exists yet |
+
+pgjdbc's own default `socketTimeout` is `0` (infinite); without the explicit value a
+migration connect / auth read against a silent TCP peer blocks forever. The same
+`connectTimeout` / `socketTimeout` are configured on the **runtime** Hikari pool
+(`spring.datasource.hikari.data-source-properties`, 10 s / 30 s) which backs the
+`run-on-startup=false` verify-at-head fallback and the request path.
 
 `MigrationRunnerIT` on real PostgreSQL 17: fresh migrate succeeds; second run no-ops;
 history is queryable; a failed migration is visible, stops readiness and does **not**
 destroy existing data; the sanitized failure detail never carries a JDBC URL or password.
 `MigrationPrivilegeIT` (see §8) adds the dedicated-credential / runtime-privilege matrix.
+`MigrationNetworkBoundsIT` (real network I/O): `migrate()` and `verifyAtHead()` against a
+local TCP peer that **accepts but never speaks PostgreSQL** exit within a finite bound
+(never the infinite auth-read block); a real-PostgreSQL-17 proxy that completes the
+handshake then withholds the next server response is bounded by `socketTimeout`; a bare
+pgjdbc connection proves `socketTimeout` alone terminates the auth read
+(`SocketTimeoutException`); `MigrationConfig`'s dedicated pool and the runtime pool both
+carry `connectTimeout` / `socketTimeout` > 0. The container smoke points the migration and
+verify-at-head JDBC paths at an accept-and-stall endpoint and asserts the container
+**exits** instead of hanging.
 
 **Committed migrations** `V001__foundation_baseline.sql` (+ the forward-only, additive
 `V002__hardening_failure_boundaries.sql`) create **foundation tables only** —
@@ -535,7 +565,7 @@ becomes reclaimable; no permanent `IN_PROGRESS` leak.
 |---|---|
 | **Unit** (no Spring container, deterministic, technical value objects) | `FoundationUnitTemplateTest`, `RequestIdsTest`, `RedactionTest`, `ServiceCredentialRegistryTest`, `WorkloadAuthenticatorTest`, `JwksUserVerifierTest`, `ProbeEnabledConditionTest` |
 | **Contract** (generated neutral model + strict-guarantee + N/N+1 readiness) | `NeutralEnvelopesTest` |
-| **Real PostgreSQL 17 integration** (Testcontainers, singleton container, disposable per-test databases/schemas/roles) | every `*IT` — `MigrationRunnerIT`, `MigrationPrivilegeIT`, `DatabaseBoundaryIT`, `OutboxRelayIT`, `WorkerConventionIT`, `IdempotencyStoreIT`, `HealthIT`, `HealthDependencyIT`, `AuthProbeIT`, `ProbeFenceIT`, `ErrorAndLoggingIT`, `ObservabilityIT` |
+| **Real PostgreSQL 17 integration** (Testcontainers, singleton container, disposable per-test databases/schemas/roles) | every `*IT` — `MigrationRunnerIT`, `MigrationPrivilegeIT`, `MigrationNetworkBoundsIT`, `RuntimeDataSourceNetworkBoundsIT`, `DatabaseBoundaryIT`, `OutboxRelayIT`, `WorkerConventionIT`, `IdempotencyStoreIT`, `HealthIT`, `HealthDependencyIT`, `AuthProbeIT`, `ProbeFenceIT`, `ErrorAndLoggingIT`, `ObservabilityIT` |
 | **Architecture boundary** | `SpringFoundationBoundaryTest` (ArchUnit) + `NoForbiddenSourceTokensTest` |
 
 Integration tests apply the **real committed `V001` + `V002`** via a shared `PlatformSchema`
@@ -569,7 +599,11 @@ service-role / private-key marker. It then runs a **production-shaped** containe
 (`KPSS_PLATFORM_ENV=production`, a dedicated migration credential, and
 `KPSS_PLATFORM_PROBE_ENABLED=true`): readiness must be green (dedicated-credential
 migration path, §M9.6 R3) and `/probe/*` must be `404` (the fence holds, §M9.6 R4).
-**Not deployed externally.**
+Finally it points the migration JDBC path (dedicated, `run-on-startup=true`) and then the
+verify-at-head JDBC path (runtime, `run-on-startup=false`) at an accept-and-stall TCP
+endpoint and asserts the container **exits** within a finite bound instead of hanging on an
+unbounded pgjdbc socket read (§M9.6 migration network boundedness). **Not deployed
+externally.**
 
 ---
 

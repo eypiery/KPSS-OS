@@ -4,8 +4,10 @@
 # against a disposable local PostgreSQL, checks /health/live + /health/ready, verifies a
 # graceful SIGTERM exit, and asserts the image carries no obvious real secret. It also runs
 # a PRODUCTION-shaped container (§M9.6 R3/R4): a dedicated migration credential, and the
-# auth probe explicitly enabled — the probe must still be unreachable. Zero cost, no hosted
-# resource, cleans up after itself.
+# auth probe explicitly enabled — the probe must still be unreachable. Finally it points the
+# migration / verify-at-head JDBC path at an accept-and-stall TCP endpoint (§M9.6 migration
+# network boundedness) and asserts the container exits FINITELY instead of hanging on an
+# unbounded pgjdbc socket read. Zero cost, no hosted resource, cleans up after itself.
 #
 # Usage (from the repo root):  bash services/spring-platform/scripts/container-smoke.sh
 set -euo pipefail
@@ -18,12 +20,18 @@ NET="kpss-spring-smoke-$$"
 DB="kpss-spring-smoke-db-$$"
 APP="kpss-spring-smoke-app-$$"
 APP_PROD="kpss-spring-smoke-prod-$$"
+STALL="kpss-spring-smoke-stall-$$"
+APP_MIG_STALL="kpss-spring-smoke-mig-stall-$$"
+APP_VERIFY_STALL="kpss-spring-smoke-verify-stall-$$"
 PORT=18080
 PORT_PROD=18081
 
 cleanup() {
   docker rm -f "$APP" >/dev/null 2>&1 || true
   docker rm -f "$APP_PROD" >/dev/null 2>&1 || true
+  docker rm -f "$APP_MIG_STALL" >/dev/null 2>&1 || true
+  docker rm -f "$APP_VERIFY_STALL" >/dev/null 2>&1 || true
+  docker rm -f "$STALL" >/dev/null 2>&1 || true
   docker rm -f "$DB" >/dev/null 2>&1 || true
   docker network rm "$NET" >/dev/null 2>&1 || true
   docker rmi "$IMAGE" >/dev/null 2>&1 || true
@@ -123,5 +131,72 @@ for p in /probe/whoami /probe/internal/ping /probe/idempotent; do
 done
 echo "[smoke] production probe fence OK — /probe/* is 404 even with KPSS_PLATFORM_PROBE_ENABLED=true"
 docker rm -f "$APP_PROD" >/dev/null 2>&1 || true
+
+# ---------------------------------------------------------------------------
+# §M9.6 migration network boundedness — the migration / verify-at-head JDBC path
+# must fail within a FINITE client-side pgjdbc bound when the peer accepts TCP but
+# never answers the PostgreSQL protocol. Without explicit connectTimeout /
+# socketTimeout the container would hang forever on a socket read.
+# ---------------------------------------------------------------------------
+echo "[smoke] starting an accept-and-stall TCP endpoint (accepts, never speaks pg protocol)"
+docker run -d --name "$STALL" --network "$NET" --entrypoint sh alpine:3 -c \
+  'apk add --no-cache socat >/dev/null 2>&1 && exec socat -d TCP-LISTEN:5432,fork,reuseaddr SYSTEM:"sleep 86400"' >/dev/null
+stall_ready=""
+for i in $(seq 1 30); do
+  if docker exec "$STALL" sh -c '(ss -ltn 2>/dev/null || netstat -ltn 2>/dev/null) | grep -q ":5432"'; then
+    stall_ready="ok"; break
+  fi
+  sleep 1
+done
+[ -n "$stall_ready" ] || { echo "[smoke] FAIL: the accept-and-stall endpoint never came up"; docker logs "$STALL" | tail -20; exit 1; }
+
+assert_exits_finitely() {
+  local name="$1" budget="$2" exited=""
+  for i in $(seq 1 "$budget"); do
+    running="$(docker inspect -f '{{.State.Running}}' "$name" 2>/dev/null || echo missing)"
+    [ "$running" = "false" ] && { exited="yes"; break; }
+    sleep 1
+  done
+  [ -n "$exited" ] || {
+    echo "[smoke] FAIL: $name did not exit within ${budget}s — migration network path is NOT finitely bounded";
+    docker logs "$name" | tail -40; exit 1;
+  }
+  local code
+  code="$(docker inspect -f '{{.State.ExitCode}}' "$name")"
+  echo "[smoke] $name exited (code=$code) within ${budget}s"
+}
+
+echo "[smoke] R23 — production + run-on-startup=true + DEDICATED migration URL -> accept-and-stall"
+docker run -d --name "$APP_MIG_STALL" --network "$NET" \
+  -e KPSS_PLATFORM_DB_URL="jdbc:postgresql://$DB:5432/kpss_platform" \
+  -e KPSS_PLATFORM_DB_USER=kpss \
+  -e KPSS_PLATFORM_DB_PASSWORD=kpss_smoke_pw \
+  -e KPSS_PLATFORM_MIGRATION_DB_URL="jdbc:postgresql://$STALL:5432/kpss_platform" \
+  -e KPSS_PLATFORM_MIGRATION_DB_USER=kpss \
+  -e KPSS_PLATFORM_MIGRATION_DB_PASSWORD=kpss_smoke_pw \
+  -e KPSS_PLATFORM_MIGRATION_CONNECT_TIMEOUT=3s \
+  -e KPSS_PLATFORM_MIGRATION_SOCKET_TIMEOUT=3s \
+  -e KPSS_PLATFORM_ENV=production \
+  -e KPSS_PLATFORM_JWKS_URI="https://kpss-os.smoke/.well-known/jwks.json" \
+  -e KPSS_PLATFORM_JWT_ISSUER="https://kpss-os.smoke/auth/v1" \
+  "$IMAGE" >/dev/null
+assert_exits_finitely "$APP_MIG_STALL" 60
+docker rm -f "$APP_MIG_STALL" >/dev/null 2>&1 || true
+
+echo "[smoke] R24 — production + run-on-startup=false + RUNTIME DB URL -> accept-and-stall (verify-at-head)"
+docker run -d --name "$APP_VERIFY_STALL" --network "$NET" \
+  -e KPSS_PLATFORM_DB_URL="jdbc:postgresql://$STALL:5432/kpss_platform" \
+  -e KPSS_PLATFORM_DB_USER=kpss \
+  -e KPSS_PLATFORM_DB_PASSWORD=kpss_smoke_pw \
+  -e KPSS_PLATFORM_DB_CONNECT_TIMEOUT_SECONDS=3 \
+  -e KPSS_PLATFORM_DB_SOCKET_TIMEOUT_SECONDS=3 \
+  -e KPSS_PLATFORM_MIGRATION_RUN_ON_STARTUP=false \
+  -e KPSS_PLATFORM_ENV=production \
+  -e KPSS_PLATFORM_JWKS_URI="https://kpss-os.smoke/.well-known/jwks.json" \
+  -e KPSS_PLATFORM_JWT_ISSUER="https://kpss-os.smoke/auth/v1" \
+  "$IMAGE" >/dev/null
+assert_exits_finitely "$APP_VERIFY_STALL" 60
+docker rm -f "$APP_VERIFY_STALL" >/dev/null 2>&1 || true
+docker rm -f "$STALL" >/dev/null 2>&1 || true
 
 echo "[smoke] PASS"

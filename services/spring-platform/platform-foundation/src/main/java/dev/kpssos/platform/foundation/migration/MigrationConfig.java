@@ -40,6 +40,7 @@ public class MigrationConfig {
       config.setPoolName("kpss-platform-migration");
       config.setMaximumPoolSize(2);
       config.setConnectionTimeout(5_000);
+      applyNetworkReadBounds(config, migration);
       HikariDataSource dedicated = new HikariDataSource(config);
       return new MigrationDataSourceHolder(new MigrationDataSource(dedicated, true), dedicated);
     }
@@ -61,6 +62,20 @@ public class MigrationConfig {
   public PlatformMigrationRunner platformMigrationRunner(
       MigrationDataSourceHolder holder, FoundationProperties properties) {
     return new PlatformMigrationRunner(holder.migrationDataSource(), properties.migration());
+  }
+
+  /**
+   * Explicit FINITE client-side pgjdbc network read bounds on the dedicated migration pool
+   * (§M9.6 migration network boundedness). These are DRIVER properties passed through to
+   * pgjdbc — distinct from {@link HikariConfig#setConnectionTimeout(long)}, which bounds
+   * only pool acquisition and cannot interrupt an in-progress physical socket read. pgjdbc
+   * defaults {@code socketTimeout} to {@code 0} (infinite), so a connect / auth /
+   * connection-init read against a silent peer would otherwise hang forever — before
+   * Flyway's server-side {@code statement_timeout} / {@code lock_timeout} can apply.
+   */
+  static void applyNetworkReadBounds(HikariConfig config, FoundationProperties.Migration migration) {
+    config.addDataSourceProperty("connectTimeout", String.valueOf(migration.connectTimeoutSeconds()));
+    config.addDataSourceProperty("socketTimeout", String.valueOf(migration.socketTimeoutSeconds()));
   }
 
   /** Owns the dedicated pool's lifecycle without exposing a second {@code DataSource} bean. */

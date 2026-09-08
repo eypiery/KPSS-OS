@@ -77,7 +77,16 @@ public record FoundationProperties(
    *
    * <p>{@code statementTimeout} / {@code lockTimeout} / {@code lockRetryCount} give the
    * Flyway lock + every migration statement a finite bound so a blocked migration cannot
-   * hang startup forever (§M9.6 R3D). Infrastructure safety, not a business SLA.
+   * hang startup forever (§M9.6 R3D). Those are <b>server-side</b> bounds — they only apply
+   * once a PostgreSQL session exists.
+   *
+   * <p>{@code connectTimeout} / {@code socketTimeout} are the <b>client-side</b> pgjdbc
+   * network read bounds (§M9.6 migration network boundedness). Hikari's own
+   * {@code connectionTimeout} bounds only pool acquisition, NOT an in-progress physical
+   * socket read; pgjdbc's own default {@code socketTimeout} is {@code 0} (infinite). Without
+   * these, a migration connect / authentication / connection-initialisation read against a
+   * silent TCP peer blocks forever, before any Flyway server-side timeout can help.
+   * Infrastructure safety, not a business SLA.
    */
   public record Migration(
       @DefaultValue("true") boolean runOnStartup,
@@ -86,10 +95,15 @@ public record FoundationProperties(
       @DefaultValue("60s") Duration statementTimeout,
       @DefaultValue("10s") Duration lockTimeout,
       @DefaultValue("15") int lockRetryCount,
-      MigrationDb database) {
+      MigrationDb database,
+      @DefaultValue("10s") Duration connectTimeout,
+      @DefaultValue("90s") Duration socketTimeout) {
 
     public static Migration defaults() {
-      return new Migration(true, true, "db/migration", Duration.ofSeconds(60), Duration.ofSeconds(10), 15, null);
+      return new Migration(
+          true, true, "db/migration",
+          Duration.ofSeconds(60), Duration.ofSeconds(10), 15, null,
+          Duration.ofSeconds(10), Duration.ofSeconds(90));
     }
 
     public boolean hasDedicatedCredential() {
@@ -106,6 +120,28 @@ public record FoundationProperties(
 
     public int lockRetries() {
       return Math.min(120, Math.max(1, lockRetryCount));
+    }
+
+    /**
+     * pgjdbc {@code connectTimeout} in SECONDS — bounds the TCP connect + startup /
+     * authentication phase (there is no PostgreSQL session yet, so no server-side timeout
+     * can reach it). Clamped 1..60 s, never 0.
+     */
+    public int connectTimeoutSeconds() {
+      return (int) (clampMs(connectTimeout, 1_000L, 60_000L, 10_000L) / 1_000L);
+    }
+
+    /**
+     * pgjdbc {@code socketTimeout} in SECONDS — bounds every individual socket read,
+     * including the pgjdbc connection-initialisation reads ({@code runInitialQueries}) that
+     * happen before Flyway issues its first bounded statement. During a long DDL statement
+     * pgjdbc blocks on a single read for the whole server-side execution, so this value
+     * must sit ABOVE the server-side {@code statement_timeout} (default here 60 s) or a
+     * legitimate slow-but-progressing migration would be aborted client-side. Clamped
+     * 1..900 s, never 0; default 90 s (= 60 s statement bound + 30 s headroom).
+     */
+    public int socketTimeoutSeconds() {
+      return (int) (clampMs(socketTimeout, 1_000L, 900_000L, 90_000L) / 1_000L);
     }
   }
 
