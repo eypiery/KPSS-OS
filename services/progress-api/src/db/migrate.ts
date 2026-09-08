@@ -15,6 +15,7 @@
 
 import postgres from "postgres";
 import { CANONICAL_SUBJECT_KEYS } from "@kpss/curriculum";
+import { applyDurableWorkSchema } from "../work/work-schema.js";
 
 function canonicalSubjectKeyList(): string {
   const keys = [...CANONICAL_SUBJECT_KEYS];
@@ -204,6 +205,14 @@ export async function runProgressMigrations(sql: postgres.Sql): Promise<void> {
         ON domain_outbox (created_at, event_id)
         WHERE processed_at IS NULL;
     `;
+
+    // 7. Progress durable work-queue + durable-workflow capability
+    // (MIGRATION_ROADMAP §M9.4 — the reusable per-logical-DB pattern; this is the
+    // pilot INSTANCE, Progress-owned). `work_queue` / `workflow_instance` /
+    // `work_canary_ledger` are delivery / lease / retry / DLQ + workflow state —
+    // NOT user-facing business truth, NO cross-domain FK. The same DDL is what
+    // another domain would run against its OWN DB. See `src/work/README.md`.
+    await applyDurableWorkSchema(tx);
   });
 }
 

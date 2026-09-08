@@ -12,7 +12,9 @@
     "relay": "tsx src/relay-index.ts",
     "relay:start": "node dist/relay-index.js",
     "consumer": "tsx src/consumer-index.ts",
-    "consumer:start": "node dist/consumer-index.js"
+    "consumer:start": "node dist/consumer-index.js",
+    "work": "tsx src/work-index.ts",
+    "work:start": "node dist/work-index.js"
   },
   "dependencies": {
     "@kpss/contracts": "*",
