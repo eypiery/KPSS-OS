@@ -4,11 +4,13 @@
  * (`FOR UPDATE SKIP LOCKED`), publish-BEFORE-mark, at-least-once. NO 2PC, NO
  * exactly-once. It NEVER rebuilds an event — it replays the persisted envelope.
  *
- * Two bounds keep a hung publish from holding the Progress source transaction
- * (and its row locks) open forever (audit gap R2):
+ * Three bounds keep a hung publish from holding the Progress source transaction
+ * (and its row locks) open (audit gap R2 / FINDING-M93-01):
  *   - the worker `AbortSignal` (shutdown) is threaded into every publish;
  *   - a bounded per-publish timeout (worker safety, NOT a business threshold)
- *     cancels the real backbone query and leaves the row retryable.
+ *     cancels the real backbone query and leaves the row retryable;
+ *   - that timeout also CUTS the current batch, so N sequential hung publishes
+ *     can never compound to ~N × timeout of held row locks.
  *
  * A source-authority fence (audit gap R4) rejects an unsupported / corrupt /
  * metadata-inconsistent source row BEFORE the (generic) backbone is called.
@@ -96,8 +98,11 @@ function combineSignals(...signals: Array<AbortSignal | undefined>): AbortSignal
  * re-claim the same rows; a row is marked processed ONLY after
  * `backbone.publish` resolves.
  *
- *  - source-authority rejection  → `markOutboxFailed` (attempt++, processed_at NULL), no publish;
- *  - publish timeout / error     → `markOutboxFailed` (attempt++, processed_at NULL), retryable;
+ *  - source-authority rejection  → `markOutboxFailed` (attempt++, processed_at NULL), no publish, continue;
+ *  - ordinary publish error      → `markOutboxFailed` (attempt++, processed_at NULL), retryable, continue;
+ *  - publish TIMEOUT             → `markOutboxFailed` (attempt++, processed_at NULL), then CUT
+ *    the batch (FINDING-M93-01): the transport hang exceeded the worker-safety bound,
+ *    so commit now and release every remaining claimed row lock (retryable next pass);
  *  - worker shutdown mid-publish  → stop the batch, commit the rows already
  *    marked, leave the in-flight row completely untouched (claimable).
  */
@@ -152,13 +157,29 @@ export async function relayDrainOnce(
           out.aborted = true;
           break;
         }
+        // Timeout ownership: a publish is "timed out" ONLY when the relay's own
+        // per-publish controller fired (checked above: a worker shutdown already
+        // `break`s). It is NOT inferred from the error class — a fast ordinary
+        // `PublishAbortedError` keeps the per-row continue behaviour.
         const timedOut = timeoutCtl.signal.aborted;
         // The relay OWNS the bounded timeout — record a clear reason for it, not
         // whatever the (already-cancelled) transport happened to throw.
         await markOutboxFailed(tx, row.eventId, timedOut ? new PublishTimeoutError(publishTimeoutMs) : publishError);
         out.failed += 1;
-        if (timedOut) out.timedOut += 1;
-        out.failedEventIds.push(row.eventId);
+        out.failedEventIds.push(row.eventId); // exactly once, both branches
+
+        if (timedOut) {
+          out.timedOut += 1;
+          // FINDING-M93-01 — a publish timeout is a downstream transport hang
+          // that exceeded the worker-safety bound. CUT the current batch now:
+          // the source transaction commits immediately (this row's failure
+          // accounting + any successful prefix rows) and every remaining claimed
+          // row lock is released. Untouched rows keep processed_at NULL /
+          // attempt_count / last_error and are re-claimed by a later pass.
+          // Without this, N sequential hung publishes would hold the Progress
+          // transaction (and its row locks) open for ~N × publishTimeoutMs.
+          break;
+        }
         continue;
       }
 

@@ -88,6 +88,32 @@ class HangingBackbone implements EventBackbone {
   }
 }
 
+/**
+ * FINDING-M93-01 adversary — publishes every event through a real backbone,
+ * EXCEPT the `hangCall`-th publish (1-based), which hangs until its signal
+ * aborts. Records the eventId of every call it actually received so a test can
+ * prove the batch suffix was never handed to the transport.
+ */
+class HangOnNthBackbone implements EventBackbone {
+  readonly calls: string[] = [];
+  constructor(
+    private readonly inner: EventBackbone,
+    private readonly hangCall: number,
+  ) {}
+  publish(event: EnrichedEventEnvelope<unknown>, options?: EventBackbonePublishOptions): Promise<PublishResult> {
+    this.calls.push(event.eventId);
+    if (this.calls.length === this.hangCall) {
+      return new Promise((_resolve, reject) => {
+        const s = options?.signal;
+        const bail = () => reject(new PublishAbortedError("hang-on-nth publish aborted"));
+        if (s?.aborted) return bail();
+        s?.addEventListener("abort", bail, { once: true });
+      });
+    }
+    return this.inner.publish(event, options);
+  }
+}
+
 let dbInstance: TestPostgresInstance;
 let backboneInstance: TestBackboneInstance;
 let repos: ProgressRepositories;
@@ -809,6 +835,152 @@ describe("§M9.3 R2 — bounded / abortable backbone publish", () => {
     // (R2 gate) — no wedged backend: a normal publish now succeeds on the same client.
     const r2 = await relayDrainOnce(dbInstance.sql, realBackbone);
     expect(r2.published).toBe(1);
+  });
+});
+
+// ===========================================================================
+// FINDING-M93-01 — publish-timeout BATCH BOUNDEDNESS
+// A publish timeout is a downstream transport hang past the worker-safety bound.
+// After recording that one row's failure the relay CUTS the batch: the Progress
+// source transaction commits and every remaining claimed row lock releases at
+// once. Sequential hung publishes can no longer hold locks for ~N × timeout.
+// The cut is timeout-ONLY — source-authority / ordinary publish failures keep
+// their per-row `continue`, and a worker abort keeps its own pristine-row exit.
+// ===========================================================================
+
+describe("§M9.3 FINDING-M93-01 — publish-timeout batch boundedness", () => {
+  /** RELAY_PUBLISH_TIMEOUT.MIN_MS — the shortest bound the clamp allows. */
+  const TIMEOUT_MS = 1000;
+
+  async function seedN(n: number): Promise<string[]> {
+    const ids: string[] = [];
+    for (let i = 0; i < n; i++) {
+      const res = await repos.studySessions.createStudySession(randomUUID(), {
+        subjectId: SUBJECT, topicId: TOPIC, questionCount: 1, correct: 1, wrong: 0, blank: 0,
+      });
+      const [row] = await dbInstance.sql`SELECT event_id FROM domain_outbox WHERE aggregate_id = ${res.summary.id}`;
+      ids.push(String(row.event_id));
+    }
+    return ids;
+  }
+
+  it("(M93-01 t1) an all-hung batch is CUT after the FIRST timeout — duration ≈ one window, not N×", async () => {
+    const ids = await seedN(3);
+    const hb = new HangingBackbone();
+
+    const startedAt = Date.now();
+    const r = await relayDrainOnce(dbInstance.sql, hb, { batchSize: 3, publishTimeoutMs: TIMEOUT_MS });
+    const elapsed = Date.now() - startedAt;
+
+    expect(r.claimed).toBe(3);
+    expect(r.published).toBe(0);
+    expect(r.failed).toBe(1);
+    expect(r.timedOut).toBe(1);
+    expect(r.failedEventIds).toHaveLength(1);
+    expect(ids).toContain(r.failedEventIds[0]);
+    expect(hb.started).toBe(1); // only the first row was ever handed to the backbone
+
+    // OLD behaviour: 3 × 1000ms ≈ 3000ms+ of held row locks. NEW: one window.
+    // Generous CI-safe bound — not a fragile millisecond equality.
+    expect(elapsed).toBeLessThan(2.5 * TIMEOUT_MS);
+  });
+
+  it("(M93-01 t2) the two claimed-but-unattempted rows keep completely pristine state", async () => {
+    await seedN(3);
+    await relayDrainOnce(dbInstance.sql, new HangingBackbone(), { batchSize: 3, publishTimeoutMs: TIMEOUT_MS });
+
+    const rows = await dbInstance.sql`
+      SELECT event_id, processed_at, attempt_count, last_error
+      FROM domain_outbox ORDER BY created_at, event_id
+    `;
+    expect(rows).toHaveLength(3);
+
+    // row 0 — the timed-out row: failure accounting committed, still retryable.
+    expect(rows[0].processed_at).toBeNull();
+    expect(Number(rows[0].attempt_count)).toBe(1);
+    expect(String(rows[0].last_error)).toMatch(/timeout|worker-safety|cancelled/i);
+
+    // rows 1,2 — claimed by the batch, never attempted: NO state mutation at all.
+    for (const row of [rows[1], rows[2]]) {
+      expect(row.processed_at).toBeNull();
+      expect(Number(row.attempt_count)).toBe(0);
+      expect(row.last_error).toBeNull();
+    }
+  });
+
+  it("(M93-01 t3) every remaining row lock releases immediately — real PG, second connection", async () => {
+    const url = process.env.TEST_PROGRESS_DATABASE_URL;
+    if (dbInstance.engine !== "live-pg" || !url) {
+      console.warn(
+        "[m9.3 FINDING-M93-01] lock-release proof needs TEST_PROGRESS_DATABASE_URL on a live PostgreSQL; PGlite skipped (single connection — cannot exercise cross-connection lock release).",
+      );
+      return;
+    }
+    const ids = await seedN(3);
+    await relayDrainOnce(dbInstance.sql, new HangingBackbone(), { batchSize: 3, publishTimeoutMs: TIMEOUT_MS });
+
+    // relayDrainOnce has returned → its Progress transaction committed → no row lock is held.
+    const other = postgres(url, { max: 1, prepare: false });
+    try {
+      const claimed = await other.begin(async (tx) => (await claimOutboxBatch(tx, 10)).map((x) => x.eventId));
+      // all three rows are processed_at NULL and unlocked — a fresh worker claims every one,
+      // with no FOR UPDATE SKIP LOCKED row still held by the drained transaction.
+      expect([...claimed].sort()).toEqual([...ids].sort());
+    } finally {
+      await other.end({ timeout: 2 });
+    }
+  });
+
+  it("(M93-01 t4) successful PREFIX commits, timeout row commits, SUFFIX never attempted, next pass recovers", async () => {
+    const ids = await seedN(3);
+    const backbone = new HangOnNthBackbone(realBackbone, 2); // A publishes, B hangs, C would-publish
+
+    const r = await relayDrainOnce(dbInstance.sql, backbone, { batchSize: 3, publishTimeoutMs: TIMEOUT_MS });
+    expect(r.claimed).toBe(3);
+    expect(r.published).toBe(1);
+    expect(r.timedOut).toBe(1);
+    expect(r.failed).toBe(1);
+    expect(backbone.calls).toHaveLength(2); // C was NEVER handed to the backbone
+
+    // claim order == publish order == ORDER BY created_at, event_id
+    const rows = await dbInstance.sql`
+      SELECT event_id, processed_at, attempt_count
+      FROM domain_outbox ORDER BY created_at, event_id
+    `;
+    expect(rows[0].processed_at).not.toBeNull();          // A — successful prefix committed
+    expect(Number(rows[0].attempt_count)).toBe(0);
+    expect(rows[1].processed_at).toBeNull();              // B — timeout failure committed
+    expect(Number(rows[1].attempt_count)).toBe(1);
+    expect(rows[2].processed_at).toBeNull();              // C — suffix untouched
+    expect(Number(rows[2].attempt_count)).toBe(0);
+
+    expect(backbone.calls[0]).toBe(String(rows[0].event_id));
+    expect(backbone.calls[1]).toBe(String(rows[1].event_id));
+    expect([...ids].sort()).toEqual([rows[0].event_id, rows[1].event_id, rows[2].event_id].map(String).sort());
+
+    // a fresh healthy pass recovers B and C under their ORIGINAL persisted eventIds
+    // (at-least-once — ALREADY_PRESENT is acceptable, no exactly-once claim).
+    const bId = String(rows[1].event_id);
+    const cId = String(rows[2].event_id);
+    const r2 = await relayDrainOnce(dbInstance.sql, realBackbone);
+    expect(r2.published + r2.alreadyPresent).toBe(2);
+    const doneIds = (await dbInstance.sql`SELECT event_id FROM domain_outbox WHERE processed_at IS NOT NULL`)
+      .map((x) => String(x.event_id));
+    expect(doneIds).toEqual(expect.arrayContaining([bId, cId]));
+    const [bMsg] = await backboneInstance.sql`SELECT count(*)::int AS c FROM event_backbone.messages WHERE event_id = ${bId}::uuid`;
+    expect(Number(bMsg.c)).toBe(1);
+  });
+
+  it("(M93-01 t5) nonregression — a FAST ordinary publish failure still CONTINUES the batch", async () => {
+    await seedN(3);
+    const prog = new ProgrammableBackbone(realBackbone);
+    prog.failNext = 1; // the first publish throws a plain Error immediately — NOT a timeout
+
+    const r = await relayDrainOnce(dbInstance.sql, prog, { batchSize: 3, publishTimeoutMs: TIMEOUT_MS });
+    expect(r.claimed).toBe(3);
+    expect(r.failed).toBe(1);
+    expect(r.timedOut).toBe(0);   // classified as an ordinary failure, not a timeout
+    expect(r.published).toBe(2);  // the batch was NOT cut — rows 2 and 3 still published
   });
 });
 
