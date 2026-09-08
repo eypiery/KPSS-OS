@@ -16,6 +16,7 @@ import { PostgresWorkQueue } from "./postgres-work-queue.js";
 import type { EnqueueInput } from "./work-queue.js";
 import {
   WorkflowConflictError,
+  WorkflowIdempotencyConflictError,
   type WorkflowStore,
   type WorkflowInstance,
   type CreateWorkflowInput,
@@ -89,19 +90,69 @@ export class PostgresWorkflowStore implements WorkflowStore {
 
   async create(input: CreateWorkflowInput): Promise<CreateWorkflowResult> {
     const idem = input.idempotencyKey ?? null;
+    const workflowVersion = input.workflowVersion ?? "1";
+    const initialState = input.initialState ?? {};
+    const doInsert = () =>
+      this.sql<{ id: string }[]>`
+        INSERT INTO workflow_instance (workflow_type, workflow_version, state, idempotency_key)
+        VALUES (${input.workflowType}, ${workflowVersion}, ${jsonb(this.sql, initialState)}, ${idem})
+        ON CONFLICT ON CONSTRAINT workflow_instance_idem_uq DO NOTHING
+        RETURNING id
+      `;
 
-    const inserted = await this.sql<{ id: string }[]>`
-      INSERT INTO workflow_instance (workflow_type, workflow_version, state, idempotency_key)
-      VALUES (${input.workflowType}, ${input.workflowVersion ?? "1"}, ${jsonb(this.sql, input.initialState ?? {})}, ${idem})
-      ON CONFLICT ON CONSTRAINT workflow_instance_idem_uq DO NOTHING
-      RETURNING id
-    `;
+    const inserted = await doInsert();
     if (inserted.length === 1) return { workflowId: String(inserted[0].id), deduplicated: false };
 
-    const [existing] = await this.sql<{ id: string }[]>`
-      SELECT id FROM workflow_instance WHERE workflow_type = ${input.workflowType} AND idempotency_key = ${idem}
+    // R4A — idempotency dedupe is valid ONLY when the requested semantics equal
+    // the existing instance's: same workflow_version AND JSONB-equivalent initial
+    // state. A divergent version / state fails closed — it is never silently
+    // aliased to the old instance (§J14 idempotency, §J6.2 spirit).
+    let existing = await this.lookupIdempotent(input.workflowType, idem, initialState);
+    if (!existing) {
+      // Narrow race: the conflicting row vanished between the two statements. Retry once.
+      const retry = await doInsert();
+      if (retry.length === 1) return { workflowId: String(retry[0].id), deduplicated: false };
+      existing = await this.lookupIdempotent(input.workflowType, idem, initialState);
+      if (!existing) {
+        throw new WorkflowConflictError(
+          `create: workflow idempotency conflict for ${input.workflowType} could not be resolved (transient) — retry`,
+          { field: "idempotencyKey" },
+        );
+      }
+    }
+    if (existing.workflowVersion !== workflowVersion) {
+      throw new WorkflowIdempotencyConflictError(
+        `create: idempotency key for ${input.workflowType} already used with workflowVersion ` +
+          `"${existing.workflowVersion}" (requested "${workflowVersion}") — fail closed`,
+        "workflowVersion",
+        { workflowId: existing.id },
+      );
+    }
+    if (!existing.stateSame) {
+      throw new WorkflowIdempotencyConflictError(
+        `create: idempotency key for ${input.workflowType} already used with a semantically DIFFERENT ` +
+          `initial state — fail closed`,
+        "initialState",
+        { workflowId: existing.id },
+      );
+    }
+    return { workflowId: existing.id, deduplicated: true };
+  }
+
+  /** Fetch the existing idempotency-keyed instance's contract identity + initial-state equivalence. */
+  private async lookupIdempotent(
+    workflowType: string,
+    idem: string | null,
+    initialState: Record<string, unknown>,
+  ): Promise<{ id: string; workflowVersion: string; stateSame: boolean } | null> {
+    const [row] = await this.sql<{ id: string; workflow_version: string; state_same: boolean }[]>`
+      SELECT id, workflow_version, (state = ${jsonb(this.sql, initialState)}::jsonb) AS state_same
+      FROM workflow_instance
+      WHERE workflow_type = ${workflowType} AND idempotency_key = ${idem}
     `;
-    return { workflowId: String(existing.id), deduplicated: true };
+    return row
+      ? { id: String(row.id), workflowVersion: String(row.workflow_version), stateSame: Boolean(row.state_same) }
+      : null;
   }
 
   async get(workflowId: string): Promise<WorkflowInstance | null> {

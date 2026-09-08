@@ -17,15 +17,19 @@ import { createTestProgressDatabase, type TestPostgresInstance } from "./test-pg
 import {
   WORK_BATCH,
   WORK_LEASE,
+  WORK_MAX_ATTEMPTS,
   clampWorkBatch,
   clampLeaseMs,
+  clampMaxAttempts,
+  clampRetryPolicy,
   computeRetryDelayMs,
   DEFAULT_RETRY_POLICY,
   WorkStateError,
+  WorkIdempotencyConflictError,
 } from "../work/work-queue.js";
 import { PostgresWorkQueue } from "../work/postgres-work-queue.js";
 import { PostgresWorkflowStore } from "../work/postgres-workflow-store.js";
-import { WorkflowConflictError } from "../work/workflow-store.js";
+import { WorkflowConflictError, WorkflowIdempotencyConflictError } from "../work/workflow-store.js";
 import { runWorkerLoop, abortableSleep, type WorkHandler } from "../work/work-runner.js";
 import { getWorkQueueStats, getWorkflowStats } from "../work/work-observability.js";
 import { createWorkAdmin } from "../work/work-admin.js";
@@ -76,6 +80,31 @@ async function forceExpireLease(workId: string): Promise<void> {
 /** Force a RETRY_WAIT item to be due now (no sleep). */
 async function forceAvailable(workId: string): Promise<void> {
   await dbInstance.sql`UPDATE work_queue SET available_at = now() - interval '1 second' WHERE id = ${workId}::uuid`;
+}
+
+/** A promise + its resolver, for deterministic handler↔test coordination (no arbitrary sleeps). */
+function deferred(): { promise: Promise<void>; resolve: () => void } {
+  let resolve!: () => void;
+  const promise = new Promise<void>((r) => {
+    resolve = r;
+  });
+  return { promise, resolve };
+}
+
+/** Read one item's raw lease columns straight from the DB (attack-state assertions). */
+async function leaseRow(workId: string): Promise<{
+  state: string;
+  lease_owner: string | null;
+  lease_token: string | null;
+  expired: boolean;
+}> {
+  const [r] = await dbInstance.sql<
+    { state: string; lease_owner: string | null; lease_token: string | null; expired: boolean }[]
+  >`
+    SELECT state, lease_owner, lease_token::text AS lease_token, (lease_expires_at < now()) AS expired
+    FROM work_queue WHERE id = ${workId}::uuid
+  `;
+  return r;
 }
 
 /** Build a handler ctx from a claim (test helper — real workers get this from the runner). */
@@ -628,12 +657,21 @@ describe("§M9.4 G — crash-window semantics (at-least-once)", () => {
 // ===========================================================================
 
 describe("§M9.4 H — durable workflow capability", () => {
-  it("(H1) create is idempotent on (type, idempotencyKey) — no conflicting duplicate", async () => {
-    const a = await store.create({ workflowType: "wf.t", idempotencyKey: "idem-1", initialState: { s: 1 } });
-    const b = await store.create({ workflowType: "wf.t", idempotencyKey: "idem-1", initialState: { s: 999 } });
+  it("(H1) create idempotency is SEMANTIC — same version + same state dedupes; a divergent version / state fails closed", async () => {
+    const a = await store.create({ workflowType: "wf.t", idempotencyKey: "idem-1", initialState: { s: 1, t: 2 } });
+    // same key + same version + JSONB-equivalent state (key order irrelevant) → same instance
+    const b = await store.create({ workflowType: "wf.t", idempotencyKey: "idem-1", initialState: { t: 2, s: 1 } });
     expect(b.workflowId).toBe(a.workflowId);
     expect(b.deduplicated).toBe(true);
-    expect((await store.get(a.workflowId))?.state).toEqual({ s: 1 }); // first write wins
+    // same key, DIFFERENT initial state → fail closed
+    await expect(
+      store.create({ workflowType: "wf.t", idempotencyKey: "idem-1", initialState: { s: 999 } }),
+    ).rejects.toBeInstanceOf(WorkflowConflictError);
+    // same key, DIFFERENT workflow version → fail closed
+    await expect(
+      store.create({ workflowType: "wf.t", idempotencyKey: "idem-1", workflowVersion: "2", initialState: { s: 1, t: 2 } }),
+    ).rejects.toBeInstanceOf(WorkflowConflictError);
+    expect((await store.get(a.workflowId))?.state).toEqual({ s: 1, t: 2 }); // unchanged
   });
 
   it("(H2) transition is a compare-and-set on (revision, RUNNING); a moved revision fails closed", async () => {
@@ -888,5 +926,488 @@ describe("§M9.4 J — capability boundary + no cross-domain / provider lock-in"
       WHERE table_name IN ('work_queue', 'workflow_instance', 'work_canary_ledger') AND constraint_type = 'FOREIGN KEY'
     `;
     expect(fks).toHaveLength(0);
+  });
+});
+
+// ===========================================================================
+// K. R1 — LEASE EXPIRY IS AN AUTHORITY FENCE (real PostgreSQL)
+// An already-expired lease generation can NEVER renew / complete / fail an item,
+// even before another worker reclaims it. Database time is authoritative.
+// ===========================================================================
+
+describe("§M9.4 K — R1 expired-lease authority fence (real PostgreSQL)", () => {
+  async function leasedItem(leaseMs = 30_000): Promise<{ workId: string; token: string; owner: string }> {
+    const { workId } = await queue.enqueue({ workType: WT, payload: {}, maxAttempts: 5 });
+    const claims = await queue.claim("wA", { batchSize: 50, leaseMs });
+    const c = claims.find((x) => x.workId === workId);
+    if (!c) throw new Error("leasedItem: enqueued item was not claimed");
+    return { workId, token: c.leaseToken, owner: c.leaseOwner };
+  }
+
+  it("(K1) expired lease → renewLease BEFORE any reclaim is rejected (not resurrected)", async () => {
+    if (skipUnlessLive("R1 lease-fence matrix")) return;
+    const l = await leasedItem();
+    await forceExpireLease(l.workId);
+    expect((await leaseRow(l.workId)).expired).toBe(true); // proven expired before the attack
+    await expect(queue.renewLease(l.workId, l.token, l.owner)).rejects.toBeInstanceOf(WorkStateError);
+    expect((await leaseRow(l.workId)).expired).toBe(true); // still expired — NOT resurrected
+  });
+
+  it("(K2) expired lease → complete BEFORE any reclaim is rejected", async () => {
+    if (skipUnlessLive("R1 lease-fence matrix")) return;
+    const l = await leasedItem();
+    await forceExpireLease(l.workId);
+    await expect(queue.complete(l.workId, l.token, l.owner)).rejects.toBeInstanceOf(WorkStateError);
+    expect((await queue.inspect(l.workId))?.state).toBe("LEASED"); // not completed
+  });
+
+  it("(K3) expired lease → fail BEFORE any reclaim is rejected — no attempt++, no retry, no DLQ", async () => {
+    if (skipUnlessLive("R1 lease-fence matrix")) return;
+    const l = await leasedItem();
+    await forceExpireLease(l.workId);
+    await expect(queue.fail(l.workId, l.token, l.owner, new Error("x"))).rejects.toBeInstanceOf(WorkStateError);
+    const snap = await queue.inspect(l.workId);
+    expect(snap?.attemptCount).toBe(0);
+    expect(snap?.state).toBe("LEASED");
+    expect(snap?.lastError).toBeNull();
+  });
+
+  it("(K4/K5/K6) A expired → B reclaims → A renew / fail / complete all rejected", async () => {
+    if (skipUnlessLive("R1 lease-fence matrix")) return;
+    const l = await leasedItem();
+    await forceExpireLease(l.workId);
+    const other = postgres(PROGRESS_URL!, { max: 1, prepare: false });
+    try {
+      const qB = new PostgresWorkQueue(other);
+      const [b] = await qB.claim("wB-conn", { batchSize: 1, leaseMs: 30_000 });
+      expect(b.workId).toBe(l.workId);
+      await expect(queue.renewLease(l.workId, l.token, l.owner)).rejects.toBeInstanceOf(WorkStateError); // K4
+      await expect(queue.fail(l.workId, l.token, l.owner, new Error("x"))).rejects.toBeInstanceOf(WorkStateError); // K5
+      await expect(queue.complete(l.workId, l.token, l.owner)).rejects.toBeInstanceOf(WorkStateError); // K6
+      // B (the current unexpired holder) still works
+      await expect(qB.complete(l.workId, b.leaseToken, b.leaseOwner)).resolves.toMatchObject({ completed: true });
+    } finally {
+      await other.end({ timeout: 2 });
+    }
+  });
+
+  it("(K7) B completes → a stale A duplicate complete is rejected (NOT a false idempotent success)", async () => {
+    if (skipUnlessLive("R1 lease-fence matrix")) return;
+    const l = await leasedItem();
+    await forceExpireLease(l.workId);
+    const other = postgres(PROGRESS_URL!, { max: 1, prepare: false });
+    try {
+      const qB = new PostgresWorkQueue(other);
+      const [b] = await qB.claim("wB-conn", { batchSize: 1, leaseMs: 30_000 });
+      await qB.complete(l.workId, b.leaseToken, b.leaseOwner); // B completes it
+      // stale A now retries its own complete — it must FAIL CLOSED, not get idempotent:true
+      const err = await queue.complete(l.workId, l.token, l.owner).catch((e) => e);
+      expect(err).toBeInstanceOf(WorkStateError);
+      expect(String(err.message)).toMatch(/DIFFERENT lease generation|stale/i);
+    } finally {
+      await other.end({ timeout: 2 });
+    }
+  });
+
+  it("(K8) B completes → B retries the SAME ACK after a lost response → idempotent success", async () => {
+    if (skipUnlessLive("R1 lease-fence matrix")) return;
+    const { workId } = await queue.enqueue({ workType: WT, payload: {} });
+    const [c] = await queue.claim("wB", { batchSize: 1, leaseMs: 30_000 });
+    expect(await queue.complete(workId, c.leaseToken, c.leaseOwner)).toEqual({ completed: true, idempotent: false });
+    expect(await queue.complete(workId, c.leaseToken, c.leaseOwner)).toEqual({ completed: true, idempotent: true });
+  });
+
+  it("(K9) same textual leaseOwner reused with a different leaseToken → stale token rejected", async () => {
+    if (skipUnlessLive("R1 lease-fence matrix")) return;
+    const { workId } = await queue.enqueue({ workType: WT, payload: {} });
+    const [a] = await queue.claim("reused-name", { batchSize: 1, leaseMs: 30_000 });
+    await forceExpireLease(workId);
+    const [b] = await queue.claim("reused-name", { batchSize: 1, leaseMs: 30_000 });
+    expect(b.leaseToken).not.toBe(a.leaseToken);
+    await expect(queue.complete(workId, a.leaseToken, "reused-name")).rejects.toBeInstanceOf(WorkStateError);
+    await expect(queue.fail(workId, a.leaseToken, "reused-name", new Error("x"))).rejects.toBeInstanceOf(WorkStateError);
+    await expect(queue.renewLease(workId, a.leaseToken, "reused-name")).rejects.toBeInstanceOf(WorkStateError);
+    await expect(queue.complete(workId, b.leaseToken, "reused-name")).resolves.toMatchObject({ completed: true });
+  });
+
+  it("(K10/K11/K12) a VALID unexpired lease renews / completes / fails normally", async () => {
+    if (skipUnlessLive("R1 lease-fence matrix")) return;
+    // K10 renew
+    let l = await leasedItem(5_000);
+    const renewed = await queue.renewLease(l.workId, l.token, l.owner, 60_000);
+    expect(new Date(renewed.leaseExpiresAt).getTime()).toBeGreaterThan(Date.now() + 30_000);
+    // K12 fail
+    l = await leasedItem(30_000);
+    const fr = await queue.fail(l.workId, l.token, l.owner, new Error("boom"), { retryDelayMs: 0 });
+    expect(fr.outcome).toBe("RETRY_WAIT");
+    // K11 complete
+    l = await leasedItem(30_000);
+    expect(await queue.complete(l.workId, l.token, l.owner)).toEqual({ completed: true, idempotent: false });
+  });
+});
+
+// ===========================================================================
+// L. R2 — BATCH CLAIM + SEQUENTIAL HANDLER CANNOT START STALE WORK (real PG)
+// ===========================================================================
+
+describe("§M9.4 L — R2 pre-handler lease preflight (real PostgreSQL)", () => {
+  it("(L1) mechanical audit — the runner validates the lease BEFORE the handler, synchronously", () => {
+    const src = readFileSync(new URL("../work/work-runner.ts", import.meta.url), "utf8");
+    const runOneBody = src.slice(src.indexOf("async function runOne("));
+    const preflightAt = runOneBody.indexOf("queue.renewLease(claim.workId, claim.leaseToken, claim.leaseOwner");
+    const heartbeatAt = runOneBody.indexOf("setInterval(");
+    const handlerAt = runOneBody.indexOf("await handler({");
+    expect(preflightAt).toBeGreaterThan(0);
+    expect(preflightAt).toBeLessThan(heartbeatAt); // preflight BEFORE the heartbeat is installed
+    expect(preflightAt).toBeLessThan(handlerAt); // preflight BEFORE the handler runs
+    // nothing is scheduled on a timer or handed to the handler BEFORE the preflight
+    expect(runOneBody.slice(0, preflightAt)).not.toMatch(/setInterval\s*\(|await handler\(/);
+    // and the preflight itself is directly awaited (not deferred inside a callback)
+    expect(runOneBody.slice(Math.max(0, preflightAt - 12), preflightAt + 20)).toMatch(/await\s+queue\.renewLease/);
+  });
+
+  async function batchStaleScenario(withReclaim: boolean): Promise<{
+    bHandlerCalls: number;
+    bOwnerAfter: string | null;
+    bStateAfter: string;
+    bId: string;
+  }> {
+    let bHandlerCalls = 0;
+    let aStarted = 0;
+    const gate = deferred();
+    const handlers = new Map<string, WorkHandler>([
+      [WT, async ({ payload }) => {
+        if (payload.role === "A") { aStarted += 1; await Promise.race([gate.promise, new Promise((r) => setTimeout(r, 4_000))]); return; }
+        bHandlerCalls += 1; // role B — MUST NOT be reached from runner A
+      }],
+    ]);
+    const a = await queue.enqueue({ workType: WT, payload: { role: "A" } });
+    const b = await queue.enqueue({ workType: WT, payload: { role: "B" } });
+    // deterministic ordering: A is claimed first (it sits at the front of the batch)
+    await dbInstance.sql`UPDATE work_queue SET available_at = now() - interval '5 seconds' WHERE id = ${a.workId}::uuid`;
+
+    const ctl = new AbortController();
+    // abort after the FIRST poll cycle: the runner processes the [A, B] batch
+    // exactly once — B's ORIGINAL stale claim gets its preflight, and the runner
+    // never loops back to legitimately RE-CLAIM the (now expired) B.
+    const loop = runWorkerLoop(queue, handlers, {
+      signal: ctl.signal, leaseOwner: "runnerA", batchSize: 5, leaseMs: 1_000, heartbeatMs: 300,
+      idleSleepMs: 20, onCycle: () => ctl.abort(),
+    });
+
+    // wait (deterministically) until A's handler is running and B is waiting in runner A's local batch
+    while (aStarted < 1) await new Promise((r) => setTimeout(r, 10));
+    // B's ORIGINAL lease expires while it waits (leaseMs 1000; force it deterministically)
+    await forceExpireLease(b.workId);
+    expect((await leaseRow(b.workId)).expired).toBe(true);
+
+    let other: postgres.Sql | undefined;
+    if (withReclaim) {
+      other = postgres(PROGRESS_URL!, { max: 1, prepare: false });
+      const qThief = new PostgresWorkQueue(other);
+      const [reclaimed] = await qThief.claim("workerB", { batchSize: 5, leaseMs: 30_000 });
+      expect(reclaimed.workId).toBe(b.workId);
+      // (L-C) the thief's own B handler may run normally
+      await qThief.complete(reclaimed.workId, reclaimed.leaseToken, reclaimed.leaseOwner);
+    }
+
+    gate.resolve(); // let A finish → runner A now reaches its stale local B claim
+    await loop;
+    if (other) await other.end({ timeout: 2 });
+
+    const row = await leaseRow(b.workId);
+    return { bHandlerCalls, bOwnerAfter: row.lease_owner, bStateAfter: row.state, bId: b.workId };
+  }
+
+  it("(L-A) B expires while waiting, NO reclaim → runner A's preflight fails → B handler NEVER called, lease NOT resurrected", async () => {
+    if (skipUnlessLive("R2 batch stale-execution matrix")) return;
+    const r = await batchStaleScenario(false);
+    expect(r.bHandlerCalls).toBe(0); // R2E — handler never started
+    expect((await leaseRow(r.bId)).expired).toBe(true); // preflight did NOT extend it
+    expect(["LEASED"]).toContain(r.bStateAfter); // still the old (expired) lease row — reclaimable later
+    // and a fresh claim can still pick B up
+    const [again] = await queue.claim("later", { batchSize: 5 });
+    expect(again.workId).toBe(r.bId);
+  });
+
+  it("(L-B/C/D) B expired + reclaimed by another worker → runner A's B handler NEVER called; no stale ACK/fail/renew", async () => {
+    if (skipUnlessLive("R2 batch stale-execution matrix")) return;
+    const r = await batchStaleScenario(true);
+    expect(r.bHandlerCalls).toBe(0); // R2D — handler never started by runner A
+    expect(r.bStateAfter).toBe("COMPLETED"); // the THIEF completed it (L-C)
+    expect(r.bOwnerAfter).toBe("workerB"); // runner A never touched it (L-D)
+  });
+
+  it("(L-E) a healthy SHORT batch still processes every item normally", async () => {
+    if (skipUnlessLive("R2 batch stale-execution matrix")) return;
+    const ids: string[] = [];
+    for (const n of [1, 2, 3]) ids.push((await queue.enqueue({ workType: WT, payload: { n } })).workId);
+    const seen: number[] = [];
+    const handlers = new Map<string, WorkHandler>([[WT, async ({ payload }) => { seen.push(Number(payload.n)); }]]);
+    const ctl = new AbortController();
+    await runWorkerLoop(queue, handlers, {
+      signal: ctl.signal, leaseOwner: "healthy", batchSize: 5, leaseMs: 30_000, heartbeatMs: 5_000,
+      idleSleepMs: 15, onCycle: (s) => { if (s.claimed === 0) ctl.abort(); },
+    });
+    expect(seen.sort()).toEqual([1, 2, 3]);
+    for (const id of ids) expect((await queue.inspect(id))?.state).toBe("COMPLETED");
+  });
+});
+
+// ===========================================================================
+// M. R3 — QUEUE DEDUPE HONORS workVersion + payload SEMANTICS
+// ===========================================================================
+
+describe("§M9.4 M — R3 queue idempotency (version + payload semantics)", () => {
+  it("(M1) same key + same version + JSONB-equivalent payload → same id / deduplicated", async () => {
+    const a = await queue.enqueue({ workType: WT, payload: { x: 1, y: [2, 3] }, dedupeKey: "m1", workVersion: "1" });
+    const b = await queue.enqueue({ workType: WT, payload: { y: [2, 3], x: 1 }, dedupeKey: "m1", workVersion: "1" });
+    expect(b).toEqual({ workId: a.workId, deduplicated: true });
+  });
+
+  it("(M2) same key + conflicting payload → WorkIdempotencyConflictError (payload)", async () => {
+    const a = await queue.enqueue({ workType: WT, payload: { x: 1 }, dedupeKey: "m2" });
+    const err = await queue.enqueue({ workType: WT, payload: { x: 2 }, dedupeKey: "m2" }).catch((e) => e);
+    expect(err).toBeInstanceOf(WorkIdempotencyConflictError);
+    expect(err).toBeInstanceOf(WorkStateError); // subclass — existing guards still catch it
+    expect(err.conflictField).toBe("payload");
+    expect(err.detail?.workId).toBe(a.workId);
+  });
+
+  it("(M3) same key + conflicting workVersion (identical payload) → WorkIdempotencyConflictError (workVersion)", async () => {
+    await queue.enqueue({ workType: WT, payload: { x: 1 }, dedupeKey: "m3", workVersion: "1" });
+    const err = await queue
+      .enqueue({ workType: WT, payload: { x: 1 }, dedupeKey: "m3", workVersion: "2" })
+      .catch((e) => e);
+    expect(err).toBeInstanceOf(WorkIdempotencyConflictError);
+    expect(err.conflictField).toBe("workVersion");
+  });
+
+  it("(M4) two REAL connections, SAME semantics concurrently → one physical row / same id", async () => {
+    if (skipUnlessLive("R3 concurrent idempotency")) return;
+    const p1 = postgres(PROGRESS_URL!, { max: 1, prepare: false });
+    const p2 = postgres(PROGRESS_URL!, { max: 1, prepare: false });
+    try {
+      const q1 = new PostgresWorkQueue(p1);
+      const q2 = new PostgresWorkQueue(p2);
+      const [r1, r2] = await Promise.all([
+        q1.enqueue({ workType: WT, payload: { k: 1 }, dedupeKey: "m4" }),
+        q2.enqueue({ workType: WT, payload: { k: 1 }, dedupeKey: "m4" }),
+      ]);
+      expect(r1.workId).toBe(r2.workId);
+      const [row] = await dbInstance.sql<{ n: string }[]>`SELECT count(*)::text n FROM work_queue WHERE dedupe_key = 'm4'`;
+      expect(Number(row.n)).toBe(1);
+    } finally {
+      await p1.end({ timeout: 2 });
+      await p2.end({ timeout: 2 });
+    }
+  });
+
+  it("(M5) two REAL connections, CONFLICTING semantics concurrently → one winner row / the other fails closed", async () => {
+    if (skipUnlessLive("R3 concurrent idempotency conflict")) return;
+    const p1 = postgres(PROGRESS_URL!, { max: 1, prepare: false });
+    const p2 = postgres(PROGRESS_URL!, { max: 1, prepare: false });
+    try {
+      const q1 = new PostgresWorkQueue(p1);
+      const q2 = new PostgresWorkQueue(p2);
+      const results = await Promise.allSettled([
+        q1.enqueue({ workType: WT, payload: { v: "A" }, dedupeKey: "m5" }),
+        q2.enqueue({ workType: WT, payload: { v: "B" }, dedupeKey: "m5" }),
+      ]);
+      const ok = results.filter((r) => r.status === "fulfilled");
+      const bad = results.filter((r) => r.status === "rejected");
+      expect(ok).toHaveLength(1);
+      expect(bad).toHaveLength(1);
+      expect((bad[0] as PromiseRejectedResult).reason).toBeInstanceOf(WorkIdempotencyConflictError);
+      const [row] = await dbInstance.sql<{ n: string }[]>`SELECT count(*)::text n FROM work_queue WHERE dedupe_key = 'm5'`;
+      expect(Number(row.n)).toBe(1);
+    } finally {
+      await p1.end({ timeout: 2 });
+      await p2.end({ timeout: 2 });
+    }
+  });
+
+  it("(M6) the narrow race path also validates semantics — never a blind deduplicated:true", () => {
+    const src = readFileSync(new URL("../work/postgres-work-queue.ts", import.meta.url), "utf8");
+    const enqueueBody = src.slice(src.indexOf("async enqueue("), src.indexOf("private async lookupDedupe("));
+    // no `return { ... deduplicated: true }` that isn't preceded by assertDedupeEquivalent
+    expect(enqueueBody).toMatch(/assertDedupeEquivalent\(existing, workType, workVersion\);\s*\n\s*return \{ workId: existing\.id, deduplicated: true \}/);
+    expect(enqueueBody).not.toMatch(/SELECT id FROM work_queue[\s\S]*?deduplicated: true/); // no blind id-only lookup
+  });
+});
+
+// ===========================================================================
+// N. R4 — WORKFLOW CREATE IDEMPOTENCY HONORS version + initial state SEMANTICS
+// ===========================================================================
+
+describe("§M9.4 N — R4 workflow idempotency (version + state semantics)", () => {
+  it("(N1) same key + same version + JSONB-equivalent initial state → same id / deduplicated", async () => {
+    const a = await store.create({ workflowType: "wf.n", idempotencyKey: "n1", initialState: { a: 1, b: 2 } });
+    const b = await store.create({ workflowType: "wf.n", idempotencyKey: "n1", initialState: { b: 2, a: 1 } });
+    expect(b).toEqual({ workflowId: a.workflowId, deduplicated: true });
+  });
+
+  it("(N2) same key + conflicting initial state → WorkflowIdempotencyConflictError (initialState)", async () => {
+    await store.create({ workflowType: "wf.n", idempotencyKey: "n2", initialState: { a: 1 } });
+    const err = await store
+      .create({ workflowType: "wf.n", idempotencyKey: "n2", initialState: { a: 2 } })
+      .catch((e) => e);
+    expect(err).toBeInstanceOf(WorkflowIdempotencyConflictError);
+    expect(err).toBeInstanceOf(WorkflowConflictError); // subclass
+    expect(err.conflictField).toBe("initialState");
+  });
+
+  it("(N3) same key + conflicting workflowVersion (identical state) → WorkflowIdempotencyConflictError (workflowVersion)", async () => {
+    await store.create({ workflowType: "wf.n", idempotencyKey: "n3", workflowVersion: "1", initialState: { a: 1 } });
+    const err = await store
+      .create({ workflowType: "wf.n", idempotencyKey: "n3", workflowVersion: "2", initialState: { a: 1 } })
+      .catch((e) => e);
+    expect(err).toBeInstanceOf(WorkflowIdempotencyConflictError);
+    expect(err.conflictField).toBe("workflowVersion");
+  });
+
+  it("(N4) two REAL connections, SAME semantics concurrently → one instance / same id", async () => {
+    if (skipUnlessLive("R4 concurrent workflow idempotency")) return;
+    const p1 = postgres(PROGRESS_URL!, { max: 1, prepare: false });
+    const p2 = postgres(PROGRESS_URL!, { max: 1, prepare: false });
+    try {
+      const s1 = new PostgresWorkflowStore(p1);
+      const s2 = new PostgresWorkflowStore(p2);
+      const [r1, r2] = await Promise.all([
+        s1.create({ workflowType: "wf.n", idempotencyKey: "n4", initialState: { s: 0 } }),
+        s2.create({ workflowType: "wf.n", idempotencyKey: "n4", initialState: { s: 0 } }),
+      ]);
+      expect(r1.workflowId).toBe(r2.workflowId);
+      const [row] = await dbInstance.sql<{ n: string }[]>`SELECT count(*)::text n FROM workflow_instance WHERE idempotency_key = 'n4'`;
+      expect(Number(row.n)).toBe(1);
+    } finally {
+      await p1.end({ timeout: 2 });
+      await p2.end({ timeout: 2 });
+    }
+  });
+
+  it("(N5) two REAL connections, CONFLICTING semantics concurrently → one winner / the other fails closed", async () => {
+    if (skipUnlessLive("R4 concurrent workflow idempotency conflict")) return;
+    const p1 = postgres(PROGRESS_URL!, { max: 1, prepare: false });
+    const p2 = postgres(PROGRESS_URL!, { max: 1, prepare: false });
+    try {
+      const s1 = new PostgresWorkflowStore(p1);
+      const s2 = new PostgresWorkflowStore(p2);
+      const results = await Promise.allSettled([
+        s1.create({ workflowType: "wf.n", idempotencyKey: "n5", initialState: { who: "1" } }),
+        s2.create({ workflowType: "wf.n", idempotencyKey: "n5", initialState: { who: "2" } }),
+      ]);
+      expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+      const bad = results.filter((r) => r.status === "rejected");
+      expect(bad).toHaveLength(1);
+      expect((bad[0] as PromiseRejectedResult).reason).toBeInstanceOf(WorkflowIdempotencyConflictError);
+      const [row] = await dbInstance.sql<{ n: string }[]>`SELECT count(*)::text n FROM workflow_instance WHERE idempotency_key = 'n5'`;
+      expect(Number(row.n)).toBe(1);
+    } finally {
+      await p1.end({ timeout: 2 });
+      await p2.end({ timeout: 2 });
+    }
+  });
+
+  it("(N6) the workflow race path also validates semantics — never a blind deduplicated:true", () => {
+    const src = readFileSync(new URL("../work/postgres-workflow-store.ts", import.meta.url), "utf8");
+    const createBody = src.slice(src.indexOf("async create("), src.indexOf("private async lookupIdempotent("));
+    expect(createBody).not.toMatch(/SELECT id FROM workflow_instance[\s\S]*?deduplicated: true/);
+    expect(createBody).toMatch(/lookupIdempotent/);
+  });
+});
+
+// ===========================================================================
+// O. R5 — the ACTUAL Progress pilot worker config has a durable unknown-type path
+// ===========================================================================
+
+describe("§M9.4 O — R5 unknown work type in the real pilot worker config", () => {
+  it("(O1) production-equivalent worker (canary handler + catchUnknownWork) drives an unknown type to DEAD_LETTER", async () => {
+    // EXACTLY how work-index.ts configures the pilot: only the canary handler is
+    // registered, and catchUnknownWork is on because Progress is the sole worker.
+    const handlers = new Map<string, WorkHandler>([[CANARY_WORK_TYPE, makeCanaryWorkHandler(dbInstance.sql)]]);
+    const good = await queue.enqueue({ workType: CANARY_WORK_TYPE, payload: { idempotencyKey: "o1", note: "ok" } });
+    const unknown = await queue.enqueue({ workType: "progress.work.NOT_A_REAL_TYPE", payload: {}, maxAttempts: 1 });
+
+    const ctl = new AbortController();
+    let empties = 0;
+    await runWorkerLoop(queue, handlers, {
+      signal: ctl.signal, leaseOwner: "pilot", catchUnknownWork: true,
+      idleSleepMs: 8, failureSleepMs: 8,
+      onCycle: (s) => { if (s.claimed === 0) { empties += 1; if (empties >= 3) ctl.abort(); } },
+    });
+
+    expect((await queue.inspect(good.workId))?.state).toBe("COMPLETED"); // registered type still flows
+    const u = await queue.inspect(unknown.workId);
+    expect(u?.state).toBe("DEAD_LETTER"); // unknown type reached the durable DLQ path — NOT stuck PENDING
+    expect(u?.lastError).toContain("no handler registered");
+  });
+
+  it("(O2) WITHOUT catchUnknownWork a registered-types-only worker leaves the unknown type PENDING (multi-worker-group safety)", async () => {
+    const handlers = new Map<string, WorkHandler>([[CANARY_WORK_TYPE, makeCanaryWorkHandler(dbInstance.sql)]]);
+    const unknown = await queue.enqueue({ workType: "some.other.group.work", payload: {}, maxAttempts: 1 });
+    const ctl = new AbortController();
+    let empties = 0;
+    await runWorkerLoop(queue, handlers, {
+      signal: ctl.signal, leaseOwner: "group-A", idleSleepMs: 8,
+      onCycle: (s) => { if (s.claimed === 0) { empties += 1; if (empties >= 3) ctl.abort(); } },
+    });
+    const u = await queue.inspect(unknown.workId);
+    expect(u?.state).toBe("PENDING"); // NOT claimed, NOT stolen, NOT dead-lettered by the wrong group
+    expect(u?.attemptCount).toBe(0);
+  });
+
+  it("(O3) work-index.ts wires catchUnknownWork:true with the ownership rationale documented", () => {
+    const src = readFileSync(new URL("../work-index.ts", import.meta.url), "utf8");
+    expect(src).toMatch(/catchUnknownWork:\s*true/);
+    expect(src).toMatch(/sole worker|COMPLETE work-type registry/i);
+  });
+});
+
+// ===========================================================================
+// P. INPUT HARDENING — maxAttempts / RetryPolicy cannot bypass finite retry
+// ===========================================================================
+
+describe("§M9.4 P — retry input hardening", () => {
+  it("(P1) clampMaxAttempts rejects NaN / Infinity / negative / extreme", () => {
+    for (const bad of [undefined, Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+      expect(clampMaxAttempts(bad)).toBe(WORK_MAX_ATTEMPTS.DEFAULT);
+    }
+    expect(clampMaxAttempts(-5)).toBe(WORK_MAX_ATTEMPTS.MIN);
+    expect(clampMaxAttempts(0)).toBe(WORK_MAX_ATTEMPTS.MIN);
+    expect(clampMaxAttempts(1e9)).toBe(WORK_MAX_ATTEMPTS.MAX);
+    expect(clampMaxAttempts(3)).toBe(3);
+  });
+
+  it("(P2) clampRetryPolicy sanitizes NaN / Infinity / negative and keeps baseMs ≤ maxMs", () => {
+    const bad = clampRetryPolicy({ baseMs: Number.NaN, maxMs: Number.POSITIVE_INFINITY, factor: -3 });
+    expect(Number.isFinite(bad.baseMs) && Number.isFinite(bad.maxMs) && Number.isFinite(bad.factor)).toBe(true);
+    expect(bad.baseMs).toBeLessThanOrEqual(bad.maxMs);
+    expect(bad.factor).toBeGreaterThanOrEqual(1);
+    const inverted = clampRetryPolicy({ baseMs: 999_999, maxMs: 1_000 });
+    expect(inverted.baseMs).toBeLessThanOrEqual(inverted.maxMs); // baseMs capped at maxMs
+    expect(computeRetryDelayMs(1, { baseMs: Number.NaN, maxMs: Number.NaN, factor: Number.NaN })).toBeGreaterThanOrEqual(0);
+    expect(Number.isFinite(computeRetryDelayMs(50, { baseMs: 1, maxMs: 5, factor: 2 }))).toBe(true);
+  });
+
+  it("(P3) enqueue clamps a hostile maxAttempts; fail with a hostile policy still produces a finite future available_at", async () => {
+    if (skipUnlessLive("R-hardening real-PG")) return;
+    // hostile maxAttempts → clamped to a finite budget (Infinity → default; 1e9 → max)
+    const inf = await queue.enqueue({ workType: WT, payload: {}, maxAttempts: Number.POSITIVE_INFINITY });
+    expect((await queue.inspect(inf.workId))?.maxAttempts).toBe(WORK_MAX_ATTEMPTS.DEFAULT);
+    const { workId } = await queue.enqueue({ workType: WT, payload: {}, maxAttempts: 1e9 });
+    expect((await queue.inspect(workId))?.maxAttempts).toBe(WORK_MAX_ATTEMPTS.MAX);
+
+    // hostile retry policy on fail → finite bounded backoff, never negative / NaN
+    const { workId: w2 } = await queue.enqueue({ workType: WT, payload: {}, maxAttempts: 5 });
+    const c = (await queue.claim("w", { batchSize: 50 })).find((x) => x.workId === w2)!;
+    const r = await queue.fail(w2, c.leaseToken, c.leaseOwner, new Error("x"), {
+      policy: { baseMs: Number.NEGATIVE_INFINITY, maxMs: Number.NaN, factor: Number.POSITIVE_INFINITY },
+    });
+    expect(r.outcome).toBe("RETRY_WAIT");
+    const snap = await queue.inspect(w2);
+    const deltaMs = new Date(snap!.availableAt).getTime() - Date.now();
+    expect(deltaMs).toBeGreaterThan(-2_000); // not wildly in the past
+    expect(deltaMs).toBeLessThan(90_000_000); // and finitely bounded (< ~24h)
   });
 });

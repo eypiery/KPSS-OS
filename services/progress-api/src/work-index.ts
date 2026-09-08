@@ -49,11 +49,17 @@ async function main(): Promise<void> {
   statsTimer.unref?.();
 
   const workerId = `progress-work-${process.pid}-${Math.random().toString(36).slice(2, 8)}`;
-  logger.info("work_started", { workerId, handlers: [...handlers.keys()] });
+  logger.info("work_started", { workerId, handlers: [...handlers.keys()], catchUnknownWork: true });
   const summary = await runWorkerLoop(queue, handlers, {
     signal: controller.signal,
     leaseOwner: workerId,
     logger,
+    // The Progress M9.4 pilot is the SOLE worker for `kpss_progress_db`'s work
+    // queue and owns its complete work-type registry, so it catches an
+    // unrecognized type and routes it through the durable failure → retry → DLQ
+    // path (R5) — an unknown item can never stay invisibly PENDING. There is no
+    // other worker group here to steal work from.
+    catchUnknownWork: true,
   });
   clearInterval(statsTimer);
 

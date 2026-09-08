@@ -19,10 +19,12 @@ import type { SqlExecutor, WorkState } from "./work-schema.js";
 import { sanitizeWorkError } from "./sanitize.js";
 import {
   WorkStateError,
+  WorkIdempotencyConflictError,
   clampWorkBatch,
   clampLeaseMs,
-  DEFAULT_RETRY_POLICY,
-  DEFAULT_MAX_ATTEMPTS,
+  clampMaxAttempts,
+  clampRetryPolicy,
+  MAX_RETRY_DELAY_MS,
   type WorkQueue,
   type EnqueueInput,
   type EnqueueResult,
@@ -71,51 +73,83 @@ export class PostgresWorkQueue implements WorkQueue {
 
   async enqueue(input: EnqueueInput, tx?: SqlExecutor): Promise<EnqueueResult> {
     const db = tx ?? this.sql;
-    const payload = jsonb(this.sql, input.payload ?? {});
-    const maxAttempts = Math.max(1, Math.trunc(input.maxAttempts ?? DEFAULT_MAX_ATTEMPTS));
+    const workType = input.workType;
+    const workVersion = input.workVersion ?? "1";
+    const maxAttempts = clampMaxAttempts(input.maxAttempts);
     const availableInMs = Number.isFinite(input.availableInMs) ? Math.max(0, Math.trunc(input.availableInMs!)) : 0;
     const dedupeKey = input.dedupeKey ?? null;
-
-    const inserted = await db<{ id: string }[]>`
-      INSERT INTO work_queue (work_type, work_version, payload, max_attempts, available_at, dedupe_key)
-      VALUES (
-        ${input.workType}, ${input.workVersion ?? "1"}, ${payload}, ${maxAttempts},
-        now() + make_interval(secs => ${availableInMs / 1000}), ${dedupeKey}
-      )
-      ON CONFLICT ON CONSTRAINT work_queue_dedupe_uq DO NOTHING
-      RETURNING id
-    `;
-    if (inserted.length === 1) return { workId: String(inserted[0].id), deduplicated: false };
-
-    // Dedupe-key collision — accept ONLY if the existing item's payload is equivalent (§J7).
-    // `jsonb = jsonb` is order-independent, so key ordering never matters.
-    const [existing] = await db<{ id: string; same: boolean }[]>`
-      SELECT id, (payload = ${jsonb(this.sql, input.payload ?? {})}::jsonb) AS same
-      FROM work_queue
-      WHERE work_type = ${input.workType} AND dedupe_key = ${dedupeKey}
-    `;
-    if (!existing) {
-      // Extremely narrow race: the conflicting row was removed between the two statements. Retry once.
-      const retry = await db<{ id: string }[]>`
+    const doInsert = () =>
+      db<{ id: string }[]>`
         INSERT INTO work_queue (work_type, work_version, payload, max_attempts, available_at, dedupe_key)
-        VALUES (${input.workType}, ${input.workVersion ?? "1"}, ${jsonb(this.sql, input.payload ?? {})}, ${maxAttempts},
-                now() + make_interval(secs => ${availableInMs / 1000}), ${dedupeKey})
+        VALUES (
+          ${workType}, ${workVersion}, ${jsonb(this.sql, input.payload ?? {})}, ${maxAttempts},
+          now() + make_interval(secs => ${availableInMs / 1000}), ${dedupeKey}
+        )
         ON CONFLICT ON CONSTRAINT work_queue_dedupe_uq DO NOTHING
         RETURNING id
       `;
+
+    const inserted = await doInsert();
+    if (inserted.length === 1) return { workId: String(inserted[0].id), deduplicated: false };
+
+    // Dedupe-key collision — accept ONLY if the existing item is the SAME
+    // immutable work contract identity: same work_version AND JSONB-equivalent
+    // payload (§J6.2 / §J7). `jsonb = jsonb` is order-independent.
+    let existing = await this.lookupDedupe(db, workType, dedupeKey, input.payload ?? {});
+    if (!existing) {
+      // Extremely narrow race: the conflicting row vanished between the two statements. Retry once.
+      const retry = await doInsert();
       if (retry.length === 1) return { workId: String(retry[0].id), deduplicated: false };
-      const [again] = await db<{ id: string }[]>`
-        SELECT id FROM work_queue WHERE work_type = ${input.workType} AND dedupe_key = ${dedupeKey}
-      `;
-      return { workId: String(again.id), deduplicated: true };
+      existing = await this.lookupDedupe(db, workType, dedupeKey, input.payload ?? {});
+      if (!existing) {
+        throw new WorkStateError(
+          `enqueue: dedupe key for ${workType} conflict could not be resolved (transient) — retry`,
+          { field: "dedupeKey" },
+        );
+      }
     }
-    if (!existing.same) {
-      throw new WorkStateError(
-        `enqueue: dedupe key already used for ${input.workType} with a DIFFERENT payload — refusing (fail closed)`,
-        { workId: String(existing.id) },
+    this.assertDedupeEquivalent(existing, workType, workVersion);
+    return { workId: existing.id, deduplicated: true };
+  }
+
+  /** Fetch the existing dedupe-keyed row's contract identity + payload equivalence. */
+  private async lookupDedupe(
+    db: SqlExecutor,
+    workType: string,
+    dedupeKey: string | null,
+    payload: Record<string, unknown>,
+  ): Promise<{ id: string; workVersion: string; payloadSame: boolean } | null> {
+    const [row] = await db<{ id: string; work_version: string; payload_same: boolean }[]>`
+      SELECT id, work_version, (payload = ${jsonb(this.sql, payload)}::jsonb) AS payload_same
+      FROM work_queue
+      WHERE work_type = ${workType} AND dedupe_key = ${dedupeKey}
+    `;
+    return row
+      ? { id: String(row.id), workVersion: String(row.work_version), payloadSame: Boolean(row.payload_same) }
+      : null;
+  }
+
+  /** Fail closed (`WorkIdempotencyConflictError`) if the existing row is a DIFFERENT contract intent. */
+  private assertDedupeEquivalent(
+    existing: { id: string; workVersion: string; payloadSame: boolean },
+    workType: string,
+    requestedVersion: string,
+  ): void {
+    if (existing.workVersion !== requestedVersion) {
+      throw new WorkIdempotencyConflictError(
+        `enqueue: dedupe key for ${workType} already used with workVersion "${existing.workVersion}" ` +
+          `(requested "${requestedVersion}") — fail closed`,
+        "workVersion",
+        { workId: existing.id },
       );
     }
-    return { workId: String(existing.id), deduplicated: true };
+    if (!existing.payloadSame) {
+      throw new WorkIdempotencyConflictError(
+        `enqueue: dedupe key for ${workType} already used with a semantically DIFFERENT payload — fail closed`,
+        "payload",
+        { workId: existing.id },
+      );
+    }
   }
 
   async claim(leaseOwner: string, options: ClaimOptions = {}): Promise<WorkClaim[]> {
@@ -154,8 +188,8 @@ export class PostgresWorkQueue implements WorkQueue {
           `;
       if (rows.length === 0) return [] as WorkClaim[];
 
-      const ids = rows.map((r) => String(r.id));
-      const updated = await tx<
+      const ids = rows.map((r) => String(r.id)); // ORDER BY available_at, id — oldest first
+      const updatedRows = await tx<
         {
           id: string;
           work_type: string;
@@ -178,6 +212,10 @@ export class PostgresWorkQueue implements WorkQueue {
         WHERE id = ANY(${ids}::uuid[])
         RETURNING id, work_type, work_version, payload, attempt_count, max_attempts, lease_token, lease_expires_at
       `;
+      // `UPDATE ... RETURNING` order is undefined — re-order to the claimed
+      // `available_at, id` sequence so a worker processes the oldest work first.
+      const byId = new Map(updatedRows.map((r) => [String(r.id), r]));
+      const updated = ids.map((id) => byId.get(id)).filter((r): r is (typeof updatedRows)[number] => r !== undefined);
       return updated.map((r) => ({
         workId: String(r.id),
         workType: String(r.work_type),
@@ -202,6 +240,9 @@ export class PostgresWorkQueue implements WorkQueue {
     leaseMs?: number,
   ): Promise<{ leaseExpiresAt: string }> {
     const ms = clampLeaseMs(leaseMs);
+    // R1A — `lease_expires_at > now()` is part of the CAS: an ALREADY-EXPIRED
+    // generation must NEVER be resurrected, even before another worker reclaims
+    // it. Database time is authoritative.
     const r = await this.sql<{ lease_expires_at: string }[]>`
       UPDATE work_queue
       SET lease_expires_at = now() + make_interval(secs => ${ms / 1000}), updated_at = now()
@@ -209,15 +250,19 @@ export class PostgresWorkQueue implements WorkQueue {
         AND lease_token = ${leaseToken}::uuid
         AND lease_owner = ${leaseOwner}
         AND state = 'LEASED'
+        AND lease_expires_at > now()
       RETURNING lease_expires_at
     `;
     if (r.length === 0) {
-      throw new WorkStateError("renewLease: lease lost or fenced (not the current lease holder)", { workId });
+      throw new WorkStateError("renewLease: lease lost, expired, or fenced (not the current unexpired lease holder)", {
+        workId,
+      });
     }
     return { leaseExpiresAt: toIso(r[0].lease_expires_at) };
   }
 
   async complete(workId: string, leaseToken: string, leaseOwner: string): Promise<CompleteResult> {
+    // R1B — the lease must still be UNEXPIRED to complete.
     const r = await this.sql<{ id: string }[]>`
       UPDATE work_queue
       SET state = 'COMPLETED', completed_at = now(), lease_expires_at = NULL, updated_at = now()
@@ -225,18 +270,30 @@ export class PostgresWorkQueue implements WorkQueue {
         AND lease_token = ${leaseToken}::uuid
         AND lease_owner = ${leaseOwner}
         AND state = 'LEASED'
+        AND lease_expires_at > now()
       RETURNING id
     `;
     if (r.length === 1) return { completed: true, idempotent: false };
 
-    const [row] = await this.sql<{ state: WorkState }[]>`
-      SELECT state FROM work_queue WHERE id = ${workId}::uuid
+    // R1D — completion provenance: distinguish a response-loss retry BY THE SAME
+    // completing generation (idempotent success) from an OLD/STALE generation
+    // calling complete after another generation completed it (fail closed).
+    // `complete` keeps `lease_token` / `lease_owner` on the completed row.
+    const [row] = await this.sql<{ state: WorkState; lease_token: string | null; lease_owner: string | null }[]>`
+      SELECT state, lease_token::text AS lease_token, lease_owner FROM work_queue WHERE id = ${workId}::uuid
     `;
     if (!row) throw new WorkStateError("complete: work item not found", { workId });
-    // Duplicate ACK after a lost response (§J7 crash-window D) — the work IS done.
-    if (row.state === "COMPLETED") return { completed: true, idempotent: true };
+    if (row.state === "COMPLETED") {
+      if (row.lease_token === leaseToken && row.lease_owner === leaseOwner) {
+        return { completed: true, idempotent: true }; // same generation, lost response
+      }
+      throw new WorkStateError(
+        "complete: work already COMPLETED by a DIFFERENT lease generation — this is a stale worker (fail closed)",
+        { workId, expected: "same-generation", actual: "stale-generation" },
+      );
+    }
     throw new WorkStateError(
-      `complete: work is ${row.state}, not LEASED by this worker — lease lost or fenced (fail closed)`,
+      `complete: work is ${row.state} and not held by this (unexpired) lease — lost / expired / fenced (fail closed)`,
       { workId, expected: "LEASED", actual: String(row.state) },
     );
   }
@@ -249,12 +306,14 @@ export class PostgresWorkQueue implements WorkQueue {
     options: { retryDelayMs?: number; policy?: RetryPolicy } = {},
   ): Promise<FailResult> {
     const sanitized = sanitizeWorkError(error);
-    const policy = options.policy ?? DEFAULT_RETRY_POLICY;
+    const policy = clampRetryPolicy(options.policy);
     const explicitDelaySecs =
       options.retryDelayMs !== undefined && Number.isFinite(options.retryDelayMs)
-        ? Math.max(0, options.retryDelayMs) / 1000
+        ? Math.min(MAX_RETRY_DELAY_MS, Math.max(0, options.retryDelayMs)) / 1000
         : null;
 
+    // R1C — an EXPIRED stale worker must not increment attempt_count, schedule a
+    // retry, dead-letter, or clear another generation's lease.
     // ONE statement decides RETRY_WAIT vs DEAD_LETTER from the post-increment
     // attempt count, and computes the persisted backoff deadline server-side.
     const r = await this.sql<{ state: WorkState; attempt_count: number; available_at: string }[]>`
@@ -278,12 +337,14 @@ export class PostgresWorkQueue implements WorkQueue {
         AND lease_token = ${leaseToken}::uuid
         AND lease_owner = ${leaseOwner}
         AND state = 'LEASED'
+        AND lease_expires_at > now()
       RETURNING state, attempt_count, available_at
     `;
     if (r.length === 0) {
       const [row] = await this.sql<{ state: WorkState }[]>`SELECT state FROM work_queue WHERE id = ${workId}::uuid`;
       throw new WorkStateError(
-        `fail: work is ${row ? row.state : "not found"}, not LEASED by this worker — lease lost or fenced (fail closed)`,
+        `fail: work is ${row ? row.state : "not found"} and not held by this (unexpired) lease — ` +
+          `lost / expired / fenced (fail closed)`,
         { workId },
       );
     }

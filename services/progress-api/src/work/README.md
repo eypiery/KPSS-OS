@@ -56,6 +56,28 @@ shared infrastructure provides primitives, never domain business state).
   never auto-retried. **Redrive is explicit** and fails closed on wrong state.
 - **Poison isolation** — a repeatedly failing item's `available_at` moves into
   the future on each retry, so later ready work is never starved.
+- **Lease expiry is an authority fence** — `renewLease` / `complete` / `fail`
+  all require `lease_expires_at > now()` in their compare-and-set, so an
+  already-expired generation can never renew, complete, or fail an item even
+  before another worker reclaims it.
+- **Pre-handler lease preflight** — the worker runner validates + renews the
+  lease synchronously BEFORE invoking any business handler, so a batch-claimed
+  item whose lease expired (or was reclaimed) while waiting in memory never
+  starts its handler.
+- **Idempotency is semantic, not just keyed** — a reused queue `dedupeKey` or
+  workflow `idempotencyKey` with a different `workVersion` / initial state /
+  payload fails closed (`WorkIdempotencyConflictError` /
+  `WorkflowIdempotencyConflictError`), never silently aliased to the old item.
+
+## Work-type ownership
+
+By default a worker claims **only its registered work types** — it never steals
+work owned by another worker group that shares the same DB queue. A worker set
+with `catchUnknownWork: true` claims **every** type and routes an unrecognized
+one through the durable failure → retry → DLQ path. Set it **only** on a worker
+that is authoritative for the COMPLETE work-type registry of its DB. The M9.4
+Progress pilot (`work-index.ts`) sets it because it is the **sole** worker for
+`kpss_progress_db`'s queue.
 
 ## Not in M9.4
 

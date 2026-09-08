@@ -44,6 +44,19 @@ export function clampLeaseMs(ms: number | undefined): number {
 }
 
 // ---------------------------------------------------------------------------
+// Max attempts — a finite, clamped retry budget. An unbounded / NaN / Infinity
+// value must NEVER produce immortal work (§J9 "bounded retry", §J31 "infinite retry").
+// ---------------------------------------------------------------------------
+
+export const WORK_MAX_ATTEMPTS = { DEFAULT: 5, MIN: 1, MAX: 100 } as const;
+
+/** Finite, clamped attempt budget. NaN / Infinity / absent → default; out of range → clamped. */
+export function clampMaxAttempts(n: number | undefined): number {
+  if (n === undefined || !Number.isFinite(n)) return WORK_MAX_ATTEMPTS.DEFAULT;
+  return Math.min(WORK_MAX_ATTEMPTS.MAX, Math.max(WORK_MAX_ATTEMPTS.MIN, Math.trunc(n)));
+}
+
+// ---------------------------------------------------------------------------
 // Retry policy — deterministic, bounded (§J9). No numbers are locked by the
 // architecture; these are the reusable defaults, all overridable per enqueue.
 // ---------------------------------------------------------------------------
@@ -58,17 +71,50 @@ export interface RetryPolicy {
 }
 
 export const DEFAULT_RETRY_POLICY: RetryPolicy = { baseMs: 1_000, maxMs: 300_000, factor: 2 };
-export const DEFAULT_MAX_ATTEMPTS = 5;
+export const DEFAULT_MAX_ATTEMPTS = WORK_MAX_ATTEMPTS.DEFAULT;
+
+/** Finite bounds for a caller-supplied {@link RetryPolicy}. Worker safety, not a business SLA. */
+export const RETRY_POLICY_BOUNDS = {
+  baseMs: { min: 1, max: 3_600_000 },
+  maxMs: { min: 1, max: 86_400_000 },
+  factor: { min: 1, max: 60 },
+} as const;
+
+/** Absolute ceiling on ANY single persisted retry delay (explicit or computed). */
+export const MAX_RETRY_DELAY_MS = 86_400_000; // 24h
+
+function clampFinite(v: number | undefined, dflt: number, min: number, max: number): number {
+  if (v === undefined || !Number.isFinite(v)) return dflt;
+  return Math.min(max, Math.max(min, v));
+}
+
+/**
+ * Sanitize a caller-supplied (possibly partial / NaN / Infinity / negative) retry
+ * policy into finite bounded values. `baseMs` is additionally capped at the
+ * effective `maxMs` so `baseMs > maxMs` can never invert the backoff. Never
+ * produces a negative / NaN / infinite delay (§J9 / §J31).
+ */
+export function clampRetryPolicy(policy?: Partial<RetryPolicy>): RetryPolicy {
+  const maxMs = clampFinite(policy?.maxMs, DEFAULT_RETRY_POLICY.maxMs, RETRY_POLICY_BOUNDS.maxMs.min, RETRY_POLICY_BOUNDS.maxMs.max);
+  const baseMs = Math.min(
+    maxMs,
+    clampFinite(policy?.baseMs, DEFAULT_RETRY_POLICY.baseMs, RETRY_POLICY_BOUNDS.baseMs.min, RETRY_POLICY_BOUNDS.baseMs.max),
+  );
+  const factor = clampFinite(policy?.factor, DEFAULT_RETRY_POLICY.factor, RETRY_POLICY_BOUNDS.factor.min, RETRY_POLICY_BOUNDS.factor.max);
+  return { baseMs, maxMs, factor };
+}
 
 /**
  * Backoff for the NEXT attempt after `attemptCount` failed attempts. Deterministic
  * (no jitter — deterministic tests stay possible; a caller may still supply an
  * explicit `retryDelayMs` per failure). `attemptCount` is 1-based: 1 → `baseMs`.
+ * The policy is clamped to finite bounds first.
  */
-export function computeRetryDelayMs(attemptCount: number, policy: RetryPolicy = DEFAULT_RETRY_POLICY): number {
-  const a = Math.max(1, Math.trunc(attemptCount));
-  const raw = policy.baseMs * Math.pow(policy.factor, a - 1);
-  return Math.min(policy.maxMs, Math.max(0, Math.round(raw)));
+export function computeRetryDelayMs(attemptCount: number, policy: Partial<RetryPolicy> = DEFAULT_RETRY_POLICY): number {
+  const p = clampRetryPolicy(policy);
+  const a = Math.max(1, Math.trunc(Number.isFinite(attemptCount) ? attemptCount : 1));
+  const raw = p.baseMs * Math.pow(p.factor, a - 1);
+  return Math.min(p.maxMs, Math.max(0, Math.round(raw)));
 }
 
 // ---------------------------------------------------------------------------
@@ -77,16 +123,31 @@ export function computeRetryDelayMs(attemptCount: number, policy: RetryPolicy = 
 
 /**
  * A fail-closed queue-transition error: an invalid state transition, a LOST /
- * fenced lease, a wrong-state admin operation, or a conflicting dedupe key.
+ * fenced / EXPIRED lease, or a wrong-state admin operation.
  */
 export class WorkStateError extends Error {
   readonly code = "WORK_STATE_ERROR" as const;
   constructor(
     message: string,
-    readonly detail?: { workId?: string; expected?: string; actual?: string },
+    readonly detail?: { workId?: string; expected?: string; actual?: string; field?: string },
   ) {
     super(message);
     this.name = "WorkStateError";
+  }
+}
+
+/**
+ * A fail-closed enqueue idempotency conflict: the same `(workType, dedupeKey)`
+ * was already used with a DIFFERENT `workVersion` or a semantically different
+ * payload. Extends {@link WorkStateError} so existing `instanceof WorkStateError`
+ * guards still catch it; `conflictField` says which part diverged.
+ */
+export class WorkIdempotencyConflictError extends WorkStateError {
+  readonly conflictField: "workVersion" | "payload";
+  constructor(message: string, conflictField: "workVersion" | "payload", detail?: { workId?: string }) {
+    super(message, { ...detail, field: conflictField });
+    this.name = "WorkIdempotencyConflictError";
+    this.conflictField = conflictField;
   }
 }
 
@@ -103,8 +164,10 @@ export interface EnqueueInput {
   /** Delay first availability (durable — survives restart, §J21). */
   availableInMs?: number;
   /**
-   * Stable business-effect key (§J7). Same key + equivalent payload → the same
-   * existing work id (safe). Same key + conflicting payload → `WorkStateError`.
+   * Stable business-effect key (§J7). Same `(workType, dedupeKey)` + same
+   * `workVersion` + JSONB-equivalent `payload` → the same existing work id
+   * (safe). A different `workVersion` OR a semantically different payload →
+   * `WorkIdempotencyConflictError` (fail closed — the caller's intent diverged).
    * Domain-scoped by `(workType, dedupeKey)` — never a global dedupe.
    */
   dedupeKey?: string;

@@ -9,11 +9,29 @@
  * as SEPARATE statements — the handler always executes OUTSIDE any claim lock.
  * `grep 'begin(' work-runner.ts` returns nothing by design.
  *
- * Behaviour: bounded batch poll · lease renewal heartbeat while a handler runs ·
- * ACK with the CURRENT lease token · durable retry / DLQ on failure · unknown
- * work type routed through the normal durable failure path (never dropped,
- * never completed) · idle sleep when empty · bounded failure sleep · AbortSignal
- * graceful shutdown · no busy spin · safe operational logging (NEVER the payload).
+ * PRE-HANDLER LEASE PREFLIGHT (R2): a bounded batch claim can sit in the runner's
+ * memory while an earlier item's handler runs, so a later claim's lease may
+ * expire — or be reclaimed by another worker — BEFORE its `runOne` starts. So
+ * `runOne` does an IMMEDIATE synchronous `queue.renewLease(...)` (which requires
+ * the lease to still be UNEXPIRED and owned by this token) BEFORE invoking any
+ * business handler. A failed preflight → the handler NEVER starts; no side
+ * effect is executed on a stale claim. The heartbeat is installed only AFTER a
+ * successful preflight.
+ *
+ * WORK-TYPE OWNERSHIP (R5): by default a worker claims ONLY its registered work
+ * types — it never steals work owned by another worker group sharing the DB
+ * queue. `catchUnknownWork: true` opts a worker in to claiming EVERY type and
+ * routing an unrecognized one through the durable failure → retry → DLQ path;
+ * set it ONLY on a worker that is authoritative for the COMPLETE work-type
+ * registry of its DB (the M9.4 Progress pilot is — it is the sole worker for
+ * `kpss_progress_db`'s queue).
+ *
+ * Behaviour: bounded batch poll · pre-handler lease preflight · lease renewal
+ * heartbeat while a handler runs · ACK with the CURRENT lease token · durable
+ * retry / DLQ on failure · unknown work type routed through the normal durable
+ * failure path (never dropped, never completed) · idle sleep when empty ·
+ * bounded failure sleep · AbortSignal graceful shutdown · no busy spin · safe
+ * operational logging (NEVER the payload).
  */
 
 import type { StructuredLogger } from "@kpss/service-core";
@@ -46,6 +64,14 @@ export interface WorkerRunnerOptions {
   leaseMs?: number;
   /** Renew the lease every `heartbeatMs` while a handler runs. Default = leaseMs / 3. */
   heartbeatMs?: number;
+  /**
+   * Claim EVERY work type (not just the registered ones) and route an
+   * unrecognized type through the durable failure → retry → DLQ path. Default
+   * `false`. Set ONLY on a worker that owns the COMPLETE work-type registry of
+   * its DB queue — a worker that shares the queue with another worker group must
+   * leave this `false` so it never steals + dead-letters the other group's work.
+   */
+  catchUnknownWork?: boolean;
   /** Sleep after an empty poll. Default 1000ms. */
   idleSleepMs?: number;
   /** Sleep after a batch that hit a handler failure / threw. Default 1000ms. */
@@ -107,7 +133,14 @@ export async function runWorkerLoop(
   const heartbeatMs = Math.max(250, options.heartbeatMs ?? Math.floor(leaseMs / 3));
   const idleSleepMs = options.idleSleepMs ?? 1000;
   const failureSleepMs = options.failureSleepMs ?? 1000;
-  const workTypes = [...handlers.keys()];
+  const catchUnknownWork = options.catchUnknownWork === true;
+  const registeredTypes = [...handlers.keys()];
+  // A `catchUnknownWork` worker — or one with no registered types — claims every
+  // type so an unrecognized item takes the durable failure path instead of
+  // staying invisibly PENDING (R5). Otherwise the worker claims ONLY its own
+  // types and never touches another worker group's work.
+  const claimTypes =
+    catchUnknownWork || registeredTypes.length === 0 ? undefined : registeredTypes;
 
   const summary: WorkerRunSummary = {
     cycles: 0,
@@ -121,13 +154,7 @@ export async function runWorkerLoop(
   while (!signal.aborted) {
     let claims: WorkClaim[];
     try {
-      // Claim only what this worker can handle. An empty registry claims
-      // everything so unknown types still surface (and take the durable path).
-      claims = await queue.claim(leaseOwner, {
-        batchSize: options.batchSize,
-        leaseMs,
-        workTypes: workTypes.length > 0 ? workTypes : undefined,
-      });
+      claims = await queue.claim(leaseOwner, { batchSize: options.batchSize, leaseMs, workTypes: claimTypes });
     } catch (err) {
       logger?.error("work_claim_error", err, { failureSleepMs });
       await abortableSleep(failureSleepMs, signal);
@@ -209,6 +236,23 @@ async function runOne(
     }
   }
 
+  // R2A/R2B — IMMEDIATE synchronous pre-handler lease preflight. The claim may
+  // have waited in the runner's local batch while an earlier handler ran; its
+  // lease can now be expired or reclaimed. `renewLease` requires the lease to
+  // still be UNEXPIRED and owned by this token — a failed preflight means the
+  // handler must NOT start (no business side effect on a stale claim). This
+  // happens BEFORE any heartbeat is installed.
+  try {
+    await queue.renewLease(claim.workId, claim.leaseToken, claim.leaseOwner, leaseMs);
+  } catch (err) {
+    if (err instanceof WorkStateError) {
+      logger?.warn("work_preflight_lost_lease", { workId: claim.workId, reason: err.message });
+      return "retry"; // NOT executed — another worker owns it / it will be reclaimed
+    }
+    logger?.error("work_preflight_error", err, { workId: claim.workId });
+    return "retry";
+  }
+
   // Lease-renewal heartbeat. If a renewal fails the lease was lost / fenced —
   // abort the handler so a stale worker cannot keep running past its lease.
   const leaseLost = new AbortController();
@@ -275,8 +319,15 @@ async function runOne(
     }
   }
 
-  // Handler succeeded — ACK with the current lease token. A lost lease fails
-  // closed (the reclaiming worker will re-run the idempotent handler).
+  // Handler succeeded — but if the lease was lost mid-run, do NOT even attempt
+  // the ACK (it would be fenced; the reclaiming worker re-runs the idempotent
+  // handler and ACKs).
+  if (leaseLost.signal.aborted) {
+    logger?.warn("work_abandoned_lost_lease", { workId: claim.workId });
+    return "retry";
+  }
+
+  // ACK with the current lease token. A lost / expired lease fails closed.
   try {
     const r = await queue.complete(claim.workId, claim.leaseToken, claim.leaseOwner);
     logger?.info("work_completed", {

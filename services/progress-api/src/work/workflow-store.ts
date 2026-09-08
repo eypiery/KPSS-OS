@@ -30,10 +30,32 @@ export class WorkflowConflictError extends Error {
   readonly code = "WORKFLOW_CONFLICT" as const;
   constructor(
     message: string,
-    readonly detail?: { workflowId?: string; expectedRevision?: number; actualRevision?: number; status?: string },
+    readonly detail?: {
+      workflowId?: string;
+      expectedRevision?: number;
+      actualRevision?: number;
+      status?: string;
+      field?: string;
+    },
   ) {
     super(message);
     this.name = "WorkflowConflictError";
+  }
+}
+
+/**
+ * A fail-closed workflow-create idempotency conflict: the same
+ * `(workflowType, idempotencyKey)` was already used with a DIFFERENT
+ * `workflowVersion` or a semantically different initial `state`. Extends
+ * {@link WorkflowConflictError} so existing `instanceof WorkflowConflictError`
+ * guards still catch it; `conflictField` says which part diverged.
+ */
+export class WorkflowIdempotencyConflictError extends WorkflowConflictError {
+  readonly conflictField: "workflowVersion" | "initialState";
+  constructor(message: string, conflictField: "workflowVersion" | "initialState", detail?: { workflowId?: string }) {
+    super(message, { ...detail, field: conflictField });
+    this.name = "WorkflowIdempotencyConflictError";
+    this.conflictField = conflictField;
   }
 }
 
@@ -59,7 +81,10 @@ export interface CreateWorkflowInput {
   initialState?: Record<string, unknown>;
   /**
    * Optional dedupe key (§J14 idempotency). Same `(workflowType, idempotencyKey)`
-   * returns the SAME existing instance — it never creates a conflicting duplicate.
+   * + same `workflowVersion` + JSONB-equivalent `initialState` → the SAME
+   * existing instance. A different version OR a different initial state →
+   * `WorkflowIdempotencyConflictError` (fail closed — the caller's intent
+   * diverged; it is never silently aliased to the old instance).
    */
   idempotencyKey?: string;
 }
