@@ -1,6 +1,7 @@
 package dev.kpssos.platform.foundation.worker;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import dev.kpssos.platform.foundation.logging.SafeError;
 import dev.kpssos.platform.foundation.outbox.CanonicalJson;
 import dev.kpssos.platform.foundation.worker.WorkModel.CompleteOutcome;
 import dev.kpssos.platform.foundation.worker.WorkModel.EnqueueInput;
@@ -25,6 +26,11 @@ import org.springframework.transaction.support.TransactionTemplate;
  * SKIP LOCKED}; a per-claim {@code lease_token} (a CAS fence — a stale worker's ACK / fail
  * / renew is refused); retry with a persisted {@code available_at}; explicit
  * {@code DEAD_LETTER}. At-least-once only — no exactly-once, no 2PC.
+ *
+ * <p>{@link #complete} additionally records the completing lease generation
+ * ({@code completed_by_token} / {@code completed_by_owner}, V002) so a stale worker whose
+ * lease was reclaimed cannot receive a false idempotent success after the current holder
+ * completes the work (§M9.6 R1 — M96-WORKER-STALE-GENERATION-ACK).
  */
 public class PostgresWorkQueue implements WorkQueue {
 
@@ -164,12 +170,15 @@ public class PostgresWorkQueue implements WorkQueue {
 
   @Override
   public CompleteOutcome complete(String workId, String leaseToken, String leaseOwner) {
+    // 1. Active-lease completion — transition AND persist the completing generation in ONE
+    //    statement, then clear the active lease fields (R1A).
     int updated =
         jdbc.sql(
                 """
                 UPDATE platform_work_queue
-                SET state = 'COMPLETED', completed_at = now(), lease_token = NULL, lease_owner = NULL,
-                    lease_expires_at = NULL, updated_at = now()
+                SET state = 'COMPLETED', completed_at = now(),
+                    completed_by_token = lease_token, completed_by_owner = lease_owner,
+                    lease_token = NULL, lease_owner = NULL, lease_expires_at = NULL, updated_at = now()
                 WHERE work_id = ?::uuid AND lease_token = ?::uuid AND lease_owner = ?
                   AND state = 'LEASED' AND lease_expires_at > now()
                 """)
@@ -178,15 +187,39 @@ public class PostgresWorkQueue implements WorkQueue {
     if (updated == 1) {
       return new CompleteOutcome(false);
     }
+
+    // 2. Not an active-lease completion — classify against the durable row.
     Optional<String> state =
         jdbc.sql("SELECT state FROM platform_work_queue WHERE work_id = ?::uuid")
             .param(workId)
             .query(String.class)
             .optional();
-    if (state.isPresent() && state.get().equals("COMPLETED")) {
-      return new CompleteOutcome(true); // duplicate ACK — safe no-op
+    if (state.isEmpty()) {
+      throw new WorkStateException("cannot complete work " + workId + " — no such work item");
     }
-    throw new WorkStateException("cannot complete work " + workId + " — lease lost/fenced or wrong state");
+    if (!"COMPLETED".equals(state.get())) {
+      throw new WorkStateException(
+          "cannot complete work " + workId + " — lease lost/fenced or wrong state (" + state.get() + ")");
+    }
+
+    // 3. COMPLETED. A duplicate ACK is a SAFE no-op ONLY when THIS caller's generation is
+    //    the one that completed it (response-loss replay). A stale generation — or a
+    //    legacy row with NULL provenance that cannot be proven — fails closed (R1B C/D).
+    long sameGeneration =
+        jdbc.sql(
+                """
+                SELECT count(*)::bigint FROM platform_work_queue
+                WHERE work_id = ?::uuid AND state = 'COMPLETED'
+                  AND completed_by_token = ?::uuid AND completed_by_owner = ?
+                """)
+            .params(workId, leaseToken, leaseOwner)
+            .query(Long.class)
+            .single();
+    if (sameGeneration == 1) {
+      return new CompleteOutcome(true);
+    }
+    throw new WorkStateException(
+        "stale or unverifiable completion generation for work " + workId + " — fail closed");
   }
 
   @Override
@@ -207,7 +240,8 @@ public class PostgresWorkQueue implements WorkQueue {
           int attemptCount = rows.get(0)[0];
           int maxAttempts = rows.get(0)[1];
           int nextAttempt = attemptCount + 1;
-          String error = truncate(safeError);
+          // R5 — the durable boundary NEVER trusts the caller's "safeError" to be safe.
+          String error = SafeError.forStorage(safeError);
 
           if (nextAttempt >= maxAttempts) {
             jdbc.sql(
@@ -287,13 +321,6 @@ public class PostgresWorkQueue implements WorkQueue {
     } catch (Exception e) {
       return Map.of();
     }
-  }
-
-  private static String truncate(String value) {
-    if (value == null) {
-      return null;
-    }
-    return value.length() > 500 ? value.substring(0, 500) : value;
   }
 
   private record Existing(String workId, String workVersion, String payloadJson) {}

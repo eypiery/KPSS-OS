@@ -8,6 +8,12 @@ introduction strategy"). It records the **foundation baseline** the roadmap requ
 > **no business context**. NON-AUTHORITATIVE — no Node owner changes, no traffic cutover,
 > no production deployment, no `EXTERNAL_CERTIFIED` claim. `docs/architecture/*` (the
 > CLOSED target architecture) is unchanged by this work.
+>
+> **Failure-boundary hardening** (targeted adversarial-audit remediation) is folded in —
+> R1 worker completion-generation provenance, R2 enforceable relay/backbone finite bounds,
+> R3 a real migration/runtime DB-privilege seam, R4 a strict non-production probe fence,
+> R5 durable-storage error redaction, R6 idempotency reservation ownership + crash
+> recovery. Forward-only `V002` migration; `V001` untouched.
 
 Code: `services/spring-platform/` (parent POM + `platform-foundation` + `platform-app`).
 
@@ -63,11 +69,20 @@ services/spring-platform/
   platform-foundation/        JAR — technical primitives ONLY
     dev.kpssos.platform.foundation.{http,auth,authz,persistence,migration,outbox,worker,
                                     observability,logging,error,health,idempotency}
+    src/main/resources/db/migration/V001__foundation_baseline.sql
+    src/main/resources/db/migration/V002__hardening_failure_boundaries.sql
   platform-app/               JAR — the single executable Spring Boot application
     dev.kpssos.platform.app.PlatformApplication         (@SpringBootApplication, @Import(FoundationModule))
-    dev.kpssos.platform.app.probe.AuthProbeController   (test/local profile ONLY)
-    src/main/resources/db/migration/V001__foundation_baseline.sql
+    dev.kpssos.platform.app.probe.AuthProbeController   (non-production, fenced — see §7)
+    dev.kpssos.platform.app.probe.ProbeEnabledCondition
 ```
+
+The committed migrations live in **`platform-foundation`** (one schema source of truth) so
+a foundation integration test applies the exact production `V001` + `V002` rather than a
+hand-written `CREATE TABLE` that can drift. `V001` is **byte-identical** to the M9.6
+baseline (its Flyway checksum is preserved); `V002` is a **forward-only, additive,
+idempotent** migration — new NULLABLE columns only, `ADD COLUMN IF NOT EXISTS`, no table
+recreation, no data deletion.
 
 - No nine Spring physical services. **One** modular-monolith landing zone (§M25 / §M28).
 - No empty fake business modules; no context shells for optics.
@@ -199,9 +214,16 @@ roles, no account-standing checks, no capability sets:
   yours";
 - `deny()` — the generic terminal deny.
 
-Exercised end to end by `AuthProbeController` (test/local profile ONLY,
-`kpss.platform.probe.auth-probe-enabled=true`, default `false`). The production artifact
-has no probe surface and discloses no auth policy.
+Exercised end to end by `AuthProbeController`. **Production fence (§M9.6 R4 —
+M96-PROBE-PRODUCTION-FENCE):** the controller is instantiated **only** when
+`kpss.platform.probe.auth-probe-enabled=true` (default `false`) **AND**
+`kpss.platform.environment` is on a **strict allowlist** — `{local, test, dev,
+development}` (`NonProductionEnvironments`). It is an allowlist, not a `!= "production"`
+check: an unknown / misspelled / blank environment **fails closed**. The gate is a custom
+Spring `Condition` (`ProbeEnabledCondition`); in `production` the controller class is not
+even a bean and `/probe/*` is a plain `404`, indistinguishable from any route that does
+not exist (`PlatformExceptionHandler` maps `NoResourceFoundException` → 404, never 500).
+The production artifact discloses no probe surface and no auth policy.
 
 ---
 
@@ -217,12 +239,29 @@ has no probe surface and discloses no auth policy.
 - **`DatabaseBoundaryIT`** proves it on real PostgreSQL 17 with **synthetic** context-A /
   context-B schemas + roles (no fake business tables): A uses A, B uses B, A cannot
   `SELECT/INSERT/UPDATE/DELETE` B and vice versa; every role/schema is dropped afterward.
-- **Runtime vs migration privilege is separated** — `PlatformMigrationRunner` is the only
-  code path that issues DDL; a real deployment points it (a migration profile / a distinct
-  `spring.datasource` binding) at a schema-owner role while request-path code uses a plain
-  role. `DatabaseBoundaryIT` proves a runtime role is refused `CREATE` / `ALTER`.
-  Integration tests use a temporary privileged connection **solely** to provision
-  disposable test roles/schemas.
+- **Runtime vs migration privilege is a real, wired seam** (§M9.6 R3 —
+  M96-DB-PRIVILEGE-SEAM). `MigrationConfig` builds a **dedicated migration `DataSource`**
+  from `KPSS_PLATFORM_MIGRATION_DB_URL` / `_USER` / `_PASSWORD` (a schema-owner role),
+  wrapped in a `MigrationDataSource` value type so it never collides with the
+  auto-configured runtime `DataSource` in the bean graph. `PlatformMigrationRunner` is its
+  only consumer; `RuntimeDatabase` keeps **only** the plain runtime `DataSource`.
+  - With **no** dedicated credential the runner falls back to the runtime `DataSource`
+    **only** when the environment is non-production **or** `run-on-startup=false` (then
+    readiness proves the schema is at head **read-only** via `verifyAtHead()`).
+  - A **production**-shaped runtime with `run-on-startup=true` and no dedicated credential
+    **fails closed at context creation** — it never silently runs DDL with the runtime
+    role.
+  - `MigrationPrivilegeIT` (real PostgreSQL 17, dedicated schema-owner + DML-only roles):
+    dedicated owner migrates and the runtime role can then do DML but is refused
+    `CREATE` / `ALTER` / `DROP`; a pre-migrated DB verifies at head with the runtime
+    credential alone; an unapplied schema with a runtime-only credential fails closed
+    (never throws, sanitized detail); the migration and runtime `current_user` are
+    distinct; a blocked migration lock fails within a finite bound
+    (`lockRetryCount` + `initSql` `SET lock_timeout` / `SET statement_timeout`, §M9.6 R3D);
+    a repeat run no-ops; a failed migration keeps readiness down and a fail-closed startup
+    aborts. `DatabaseBoundaryIT` continues to prove the per-context schema/role isolation.
+  - Integration tests use a temporary privileged connection **solely** to provision
+    disposable test roles/schemas.
 
 ---
 
@@ -240,16 +279,23 @@ has no probe surface and discloses no auth policy.
   additionally aborts startup;
 - no silent destructive auto-DDL — Flyway `clean` is permanently disabled; Hibernate DDL
   generation is not on the classpath;
+- **finite lock / statement bounds** (§M9.6 R3D) — a bounded Flyway `lockRetryCount` plus
+  a per-connection `SET lock_timeout` / `SET statement_timeout` via `initSql`, so a blocked
+  migration cannot hang startup forever;
+- when `run-on-startup=false`, `MigrationStartupRunner` **verifies** (read-only) the schema
+  is at head instead of migrating (§M9.6 R3B); a fail-closed startup aborts if it is not;
 - **expand → migrate → contract** documented (`MigrationPhase`).
 
 `MigrationRunnerIT` on real PostgreSQL 17: fresh migrate succeeds; second run no-ops;
 history is queryable; a failed migration is visible, stops readiness and does **not**
 destroy existing data; the sanitized failure detail never carries a JDBC URL or password.
+`MigrationPrivilegeIT` (see §8) adds the dedicated-credential / runtime-privilege matrix.
 
-**Committed application migration** `V001__foundation_baseline.sql` creates **foundation
-tables only** — `platform_outbox`, `platform_work_queue`, `platform_idempotency_key` —
-with **no business rows, no Account table, no migration baseline of any learner data, no
-cross-context FK**.
+**Committed migrations** `V001__foundation_baseline.sql` (+ the forward-only, additive
+`V002__hardening_failure_boundaries.sql`) create **foundation tables only** —
+`platform_outbox`, `platform_work_queue`, `platform_idempotency_key` — with **no business
+rows, no Account table, no migration baseline of any learner data, no cross-context FK**.
+`V002` adds NULLABLE provenance / reservation columns (§11, §15); it never edits `V001`.
 
 ---
 
@@ -275,9 +321,26 @@ event schema is added.
   mark**, **at-least-once**, same `eventId` replayed verbatim, graceful `requestStop()`
   cuts the batch cleanly. **No exactly-once claim. No 2PC** (backbone publish and source
   mark are separate transactions on separate databases).
+  - **Enforceable finite bounds** (§M9.6 R2 — M96-RELAY-BOUNDEDNESS-CONFLICT). The source
+    transaction opens with transaction-local `SET LOCAL statement_timeout` /
+    `lock_timeout` (`SqlSafety`, defaults 5000 ms / 2000 ms, clamped) **before** the
+    claim, plus a finite Spring transaction timeout. `PostgresEventBackbone.publish()`
+    runs in a **short backbone transaction** with its own `SET LOCAL` timeouts, a Spring
+    tx timeout applied as a JDBC query timeout, and a driver `socketTimeout` on the
+    backbone pool. It does **not** attempt to bound the low-level durable COMMIT — that
+    stays DB-engine responsibility for `DEV_READY` (§M9.3 governance); no
+    `synchronous_commit=off`.
+  - **Timeout classification is by SQLSTATE** `57014` / `55P03` (or a typed
+    `SQLTimeoutException` / `QueryTimeoutException`), **never** an English message. A
+    relay-owned backbone timeout throws `BackbonePublishTimeoutException` → the relay
+    records that row's failure then **cuts the batch** (N hung events cannot compound to
+    ~N × timeout; the source tx commits its successful prefix and releases every remaining
+    `FOR UPDATE SKIP LOCKED` lock). A fast transport error records the failure and
+    continues. A **source**-side statement error / abort is NOT re-classified as a publish
+    failure — it propagates and the whole source transaction rolls back.
 - **`RelayRunner`** — a continuous loop on a dedicated thread (the HTTP process never
-  spins one up); bounded idle / failure sleeps; `stop()` = graceful drain + DB-resource
-  release.
+  spins one up); bounded idle / failure sleeps; a batch cut on timeout backs off; `stop()`
+  = graceful drain + DB-resource release.
 - **Envelope** — the generated enriched event-envelope semantics (§C9 / M9.2). Every
   synthetic **foundation canary** (`platform.canary.recorded` — a test-only envelope with
   no schema in `contracts/schema/`, **not** a canonical domain event) carries a stable
@@ -289,7 +352,12 @@ rollback on outbox failure discards the state mutation; two relay workers make d
 SKIP-LOCKED claims (no double publish); publish-before-mark; an ordinary publish failure
 leaves a retryable row; a crash after publish before mark recovers as `ALREADY_PRESENT`;
 a conflicting same-`eventId` content fails closed; lag is observable and pruning is
-separate; `RelayRunner.stop()` drains and releases connections.
+separate; `RelayRunner.stop()` drains and releases connections. **R2 boundedness (real
+ACCESS EXCLUSIVE lock contention, never a mocked delay):** a blocked backbone publish
+exits within ~one timeout and cuts the batch (not N × timeout), leaving the untouched rows
+retryable and no orphan session; a blocked source claim rolls back within its bound and
+releases its locks; a publish that succeeded but whose source mark timed out recovers as
+`ALREADY_PRESENT` on the next pass; `requestStop()` cuts a hung batch promptly.
 
 ---
 
@@ -304,6 +372,13 @@ the full M9.4 Node durable-work platform.
   worker's ACK / fail / renew is refused); bounded deterministic retry with a persisted
   `available_at`; explicit `DEAD_LETTER`; semantic enqueue dedupe (`workVersion` + JSONB
   payload → `WorkIdempotencyConflictException` on divergent intent).
+  - **Completion generation provenance** (§M9.6 R1 — M96-WORKER-STALE-GENERATION-ACK).
+    `complete()` writes `completed_by_token` / `completed_by_owner` (V002, IMMUTABLE) in
+    the **same** statement that transitions the row to `COMPLETED`, before clearing the
+    active lease fields. A duplicate ACK by the **same** generation → idempotent success
+    (response-loss replay); a **different** token / owner, or a legacy `COMPLETED` row
+    with NULL provenance that cannot be proven → **`WorkStateException`, fail closed**.
+    Provenance is never fabricated.
 - **`WorkerRunner`** — opens **no** DB transaction (handler runs OUTSIDE the claim tx —
   hard invariant); a synchronous **pre-handler lease preflight**; a lease heartbeat that
   cancels the handler's `CancellationToken` on a lost lease; **graceful drain**
@@ -318,7 +393,13 @@ the full M9.4 Node durable-work platform.
 runs outside the claim tx (a separate connection can `SELECT … FOR UPDATE NOWAIT` the
 leased row); graceful drain; a replayed item is handled idempotently; a stale lease token
 is fenced on renew / complete / fail; exhausted attempts dead-letter and are queryable;
-an unknown type never completes / disappears.
+an unknown type never completes / disappears. **R1:** the same generation's repeated ACK
+is idempotent; a stale generation whose lease was reclaimed by another worker is rejected
+after the current holder completes; a same-owner different-token ACK is rejected; a legacy
+`COMPLETED` row with NULL provenance fails closed; a successful completion stores the
+correct generation. **R5:** a handler exception carrying secret markers
+(`Bearer …`, a JWT, `x-service-auth: …`, `postgresql://user:password@…`, `password=…`) is
+redacted at the durable boundary — `platform_work_queue.last_error` is clean.
 
 ---
 
@@ -393,14 +474,25 @@ SLF4J logger whose Logback pattern is exactly `%msg%n` (`logback-spring.xml`). I
 ### Redaction (§O12)
 
 `Redaction` — seeded from Node `redactSensitiveData`: a sensitive-key set + substring rule
-+ value scrubbers (bearer, compact JWT, Postgres URL credential, `password=`), depth cap.
-Never-list (default-deny): `Authorization` / bearer tokens, compact JWTs, `x-service-auth`
-/ pair credentials, DB connection-string passwords, `password=` fragments, cookies, API
-keys, `service_role`.
++ value scrubbers (bearer, HTTP Basic, compact JWT, any `scheme://user:password@host` URL
+credential, a PostgreSQL error `DETAIL (col)=(val)`, a broad `key: value` / `key=value`
+secret fragment), depth cap. Never-list (default-deny): `Authorization` / bearer tokens,
+compact JWTs, `x-service-auth` / pair credentials, DB connection-string passwords,
+`password=` fragments, cookies, API keys, `service_role`.
+
+**Durable-storage boundary redaction** (§M9.6 R5 — M96-WORK-ERROR-SECRET-LEAK /
+M96-OUTBOX-ERROR-SECRET-LEAK). A raw exception message can carry a secret. The durable
+write sites — `PostgresWorkQueue.fail(...)` → `platform_work_queue.last_error` and
+`OutboxStore.markFailed(...)` → `platform_outbox.last_error` — **never trust** a
+caller-supplied "safe" string: `SafeError.forStorage(...)` takes the exception class name +
+first message line (never a stack), runs `Redaction.redactString(...)`, then bounds the
+length (≤ 500, the column's `CHECK`). Defense in depth: the `WorkerRunner` / `OutboxRelay`
+callers also sanitize, and the storage layer sanitizes again.
 
 `RedactionTest` + `ErrorAndLoggingIT` (adversarial): a synthetic JWT, `Authorization`
 header, `x-service-auth`, pair credential, `postgresql://user:password`, `password=` and a
-payload marker do **not** appear in an emitted structured log line.
+payload marker do **not** appear in an emitted structured log line. `WorkerConventionIT` /
+`OutboxRelayIT` prove the same for the durable `last_error` columns.
 
 ---
 
@@ -414,9 +506,26 @@ different fingerprint → **fail closed** (`IdempotencyConflictException`). **No
 global exactly-once.** No permanent platform-global business idempotency table is required
 before a business context exists.
 
-`IdempotencyStoreIT` (real PostgreSQL 17): concurrent same-key/same-fingerprint requests
-resolve to **one** logical record (exactly one `NEW`); same key / different fingerprint →
-conflict.
+**Reservation ownership + crash recovery** (§M9.6 R6 — M96-IDEMPOTENCY-UNSAFE-COMPLETION).
+`V002` adds `reservation_token` (UUID) + `reservation_expires_at` (TIMESTAMPTZ).
+PostgreSQL `now()` is the **sole expiry authority** (never a worker wall clock).
+- `begin()`: fresh → `NEW` (a fresh token); `COMPLETED` + same fingerprint → `REPLAY`;
+  different fingerprint → conflict; `IN_PROGRESS` + same fingerprint + unexpired →
+  `IN_PROGRESS`; `IN_PROGRESS` + same fingerprint + **expired** (or a legacy NULL-token
+  row) → **atomic `RECLAIM`** — exactly one concurrent reclaimer wins a new token.
+- `complete()` **requires** the caller's `reservationToken`: success only while
+  `IN_PROGRESS` + token matches + unexpired. A response-loss duplicate by the **same**
+  token with the **same** result → idempotent no-op; a stale / foreign / expired token, or
+  the same token with a divergent result → **fail closed**. A crashed `IN_PROGRESS`
+  reservation is never stuck — it becomes reclaimable after the finite TTL
+  (`kpss.platform.idempotency.reservation-ttl`, minutes, clamped).
+
+`IdempotencyStoreIT` (real PostgreSQL 17): concurrent same-key/same-fingerprint → exactly
+one `NEW`; different fingerprint → conflict; owner completes then `REPLAY`; a non-owner /
+expired token completion is rejected; an expired reservation is atomically reclaimed by
+exactly one and the old owner is fenced; same-owner duplicate completion is idempotent;
+same-token conflicting completion fails closed; a crash-abandoned / legacy-NULL reservation
+becomes reclaimable; no permanent `IN_PROGRESS` leak.
 
 ---
 
@@ -424,10 +533,14 @@ conflict.
 
 | Template | Where |
 |---|---|
-| **Unit** (no Spring container, deterministic, technical value objects) | `FoundationUnitTemplateTest`, `RequestIdsTest`, `RedactionTest`, `ServiceCredentialRegistryTest`, `WorkloadAuthenticatorTest`, `JwksUserVerifierTest` |
+| **Unit** (no Spring container, deterministic, technical value objects) | `FoundationUnitTemplateTest`, `RequestIdsTest`, `RedactionTest`, `ServiceCredentialRegistryTest`, `WorkloadAuthenticatorTest`, `JwksUserVerifierTest`, `ProbeEnabledConditionTest` |
 | **Contract** (generated neutral model + strict-guarantee + N/N+1 readiness) | `NeutralEnvelopesTest` |
-| **Real PostgreSQL 17 integration** (Testcontainers, singleton container, disposable per-test databases/schemas/roles) | every `*IT` — `MigrationRunnerIT`, `DatabaseBoundaryIT`, `OutboxRelayIT`, `WorkerConventionIT`, `IdempotencyStoreIT`, `HealthIT`, `HealthDependencyIT`, `AuthProbeIT`, `ErrorAndLoggingIT`, `ObservabilityIT` |
+| **Real PostgreSQL 17 integration** (Testcontainers, singleton container, disposable per-test databases/schemas/roles) | every `*IT` — `MigrationRunnerIT`, `MigrationPrivilegeIT`, `DatabaseBoundaryIT`, `OutboxRelayIT`, `WorkerConventionIT`, `IdempotencyStoreIT`, `HealthIT`, `HealthDependencyIT`, `AuthProbeIT`, `ProbeFenceIT`, `ErrorAndLoggingIT`, `ObservabilityIT` |
 | **Architecture boundary** | `SpringFoundationBoundaryTest` (ArchUnit) + `NoForbiddenSourceTokensTest` |
+
+Integration tests apply the **real committed `V001` + `V002`** via a shared `PlatformSchema`
+helper (Flyway on `classpath:db/migration`); `BlockingSession` holds a real `ACCESS
+EXCLUSIVE` lock so boundedness tests exercise genuine PostgreSQL lock contention.
 
 **H2 is never used as the decisive PostgreSQL proof.** Surefire runs `*Test` (no Docker);
 Failsafe runs `*IT` (Docker). Testcontainers / Ryuk clean up after the JVM exits.
@@ -452,7 +565,11 @@ Failsafe runs `*IT` (Docker). Testcontainers / Ryuk clean up after the JVM exits
 `scripts/container-smoke.sh` (→ `node scripts/spring.mjs container`) builds the image,
 runs it against a disposable local PostgreSQL, checks `/health/live` + `/health/ready`,
 verifies a graceful SIGTERM exit within the grace period, and asserts the jar carries no
-`SUPABASE_SERVICE_ROLE` / private-key marker. **Not deployed externally.**
+service-role / private-key marker. It then runs a **production-shaped** container
+(`KPSS_PLATFORM_ENV=production`, a dedicated migration credential, and
+`KPSS_PLATFORM_PROBE_ENABLED=true`): readiness must be green (dedicated-credential
+migration path, §M9.6 R3) and `/probe/*` must be `404` (the fence holds, §M9.6 R4).
+**Not deployed externally.**
 
 ---
 

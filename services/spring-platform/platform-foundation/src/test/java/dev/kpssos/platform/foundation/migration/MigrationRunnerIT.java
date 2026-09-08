@@ -35,8 +35,11 @@ class MigrationRunnerIT {
   }
 
   private PlatformMigrationRunner runner(String locations, boolean failClosed) {
+    FoundationProperties.Migration d = FoundationProperties.Migration.defaults();
     return new PlatformMigrationRunner(
-        dataSource, new FoundationProperties.Migration(true, failClosed, locations));
+        new MigrationDataSource(dataSource, false),
+        new FoundationProperties.Migration(
+            true, failClosed, locations, d.statementTimeout(), d.lockTimeout(), d.lockRetryCount(), null));
   }
 
   @Test

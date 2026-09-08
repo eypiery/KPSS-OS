@@ -52,7 +52,9 @@ public abstract class AbstractAppIT {
     registry.add("spring.datasource.url", () -> DB_URL);
     registry.add("spring.datasource.username", PostgresSupport::adminUser);
     registry.add("spring.datasource.password", PostgresSupport::adminPassword);
-    registry.add("kpss.platform.environment", () -> "it");
+    // "test" is on the strict non-production allowlist (§M9.6 R4) — the probe fence needs an
+    // explicitly non-production environment AND the flag; "it" is deliberately NOT allowlisted.
+    registry.add("kpss.platform.environment", () -> "test");
     registry.add("kpss.platform.probe.auth-probe-enabled", () -> "true");
     registry.add("kpss.platform.auth.jwks-uri", () -> "https://kpss-os.test/.well-known/jwks.json");
     registry.add("kpss.platform.auth.issuer", () -> JwksTestFixture.ISSUER);

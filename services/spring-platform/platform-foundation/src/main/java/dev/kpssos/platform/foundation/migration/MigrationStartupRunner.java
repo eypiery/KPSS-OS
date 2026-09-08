@@ -9,10 +9,19 @@ import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
 /**
- * The explicit startup path: run forward migrations before the application serves traffic.
- * When {@code fail-closed} is set (the default) a failed migration aborts startup rather
- * than letting a half-migrated process take requests. Independent of fail-closed, a failed
- * or not-run migration keeps {@code /health/ready} at 503 (§DP30 gating capability).
+ * The explicit startup path (§DP30):
+ *
+ * <ul>
+ *   <li>{@code run-on-startup=true} — run forward migrations. When {@code fail-closed} (the
+ *       default) a failed migration aborts startup rather than serving a half-migrated
+ *       process.
+ *   <li>{@code run-on-startup=false} — migrations are a separate job; the runner instead
+ *       VERIFIES (read-only, no schema-owner rights) that the schema is at head. A
+ *       fail-closed startup aborts if it is not (§M9.6 R3B).
+ * </ul>
+ *
+ * Independent of fail-closed, a failed / not-at-head migration keeps {@code /health/ready}
+ * at 503 (§DP30 gating capability).
  */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE)
@@ -28,14 +37,19 @@ public class MigrationStartupRunner implements ApplicationRunner {
 
   @Override
   public void run(ApplicationArguments args) {
-    if (!runner.runOnStartup()) {
-      LOG.warn("kpss.platform.migration.run-on-startup=false — skipping startup migration");
-      return;
+    MigrationOutcome outcome;
+    if (runner.runOnStartup()) {
+      outcome = runner.migrate();
+    } else {
+      LOG.info(
+          "kpss.platform.migration.run-on-startup=false — verifying the schema is at head"
+              + " (migrations run as a separate job)");
+      outcome = runner.verifyAtHead();
     }
-    MigrationOutcome outcome = runner.migrate();
+
     if (!outcome.healthy() && runner.failClosed()) {
       throw new IllegalStateException(
-          "Startup migration did not reach head (" + outcome.status() + "): " + outcome.detail());
+          "Startup migration gate failed (" + outcome.status() + "): " + outcome.detail());
     }
   }
 }

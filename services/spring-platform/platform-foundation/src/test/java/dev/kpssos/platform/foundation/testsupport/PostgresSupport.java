@@ -80,11 +80,55 @@ public final class PostgresSupport {
     }
   }
 
+  /** Run admin SQL against a SPECIFIC database URL (e.g. to GRANT inside a freshly created DB). */
+  public static void execAdminOn(String jdbcUrl, String sql) {
+    try (Connection c = DriverManager.getConnection(jdbcUrl, CONTAINER.getUsername(), CONTAINER.getPassword());
+        Statement s = c.createStatement()) {
+      s.execute(sql);
+    } catch (Exception e) {
+      throw new IllegalStateException("admin SQL failed on " + jdbcUrl + ": " + sql, e);
+    }
+  }
+
   public static void execIgnore(String sql) {
     try {
       execAdmin(sql);
     } catch (RuntimeException ignored) {
       // best-effort cleanup
     }
+  }
+
+  /** A single scalar query against the admin connection. */
+  public static long scalar(String sql) {
+    try (Connection c =
+            DriverManager.getConnection(
+                CONTAINER.getJdbcUrl(), CONTAINER.getUsername(), CONTAINER.getPassword());
+        Statement s = c.createStatement();
+        java.sql.ResultSet rs = s.executeQuery(sql)) {
+      return rs.next() ? rs.getLong(1) : 0;
+    } catch (Exception e) {
+      throw new IllegalStateException("admin query failed: " + sql, e);
+    }
+  }
+
+  /**
+   * Backend sessions on {@code dbName} that are still {@code active} (running a query) or
+   * {@code idle in transaction}. After a bounded operation completes / times out there
+   * must be none left behind (DB HYGIENE).
+   */
+  public static long lingeringSessions(String dbName) {
+    return scalar(
+        "SELECT count(*) FROM pg_stat_activity"
+            + " WHERE datname = '" + dbName + "'"
+            + " AND pid <> pg_backend_pid()"
+            + " AND state IN ('active', 'idle in transaction', 'idle in transaction (aborted)')");
+  }
+
+  /** Locks NOT yet granted (a session blocked on a lock) on {@code dbName}. */
+  public static long ungrantedLocks(String dbName) {
+    return scalar(
+        "SELECT count(*) FROM pg_locks l"
+            + " JOIN pg_database d ON d.oid = l.database"
+            + " WHERE d.datname = '" + dbName + "' AND NOT l.granted");
   }
 }

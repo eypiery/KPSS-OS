@@ -12,6 +12,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.servlet.NoHandlerFoundException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 /**
  * Maps every foundation error to the canonical {@link ApiError} wire shape with the correct
@@ -53,8 +54,15 @@ public class PlatformExceptionHandler {
     return respond(HttpStatus.BAD_REQUEST, requestId, ApiError.of(wrapped, requestId));
   }
 
-  @ExceptionHandler(NoHandlerFoundException.class)
-  public ResponseEntity<ApiError> handleNotFound(NoHandlerFoundException exception) {
+  /**
+   * An unmapped route. Spring Boot 3.2+ raises {@link NoResourceFoundException} for a
+   * request that matches no handler (and {@link NoHandlerFoundException} when explicit
+   * no-handler exceptions are enabled). Both are a plain {@code 404} — never a {@code 500}
+   * that would disclose an internal fault (§M9.6 R4: a fenced-off probe route must be
+   * indistinguishable from any other route that does not exist).
+   */
+  @ExceptionHandler({NoHandlerFoundException.class, NoResourceFoundException.class})
+  public ResponseEntity<ApiError> handleNotFound(Exception exception) {
     String requestId = RequestContextHolder.currentRequestId();
     NotFoundException wrapped = new NotFoundException("Route not found.");
     return respond(HttpStatus.NOT_FOUND, requestId, ApiError.of(wrapped, requestId));

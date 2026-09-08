@@ -2,8 +2,10 @@
 #
 # Local container smoke test (§M9.6 CONTAINER TEST). Builds the immutable image, starts it
 # against a disposable local PostgreSQL, checks /health/live + /health/ready, verifies a
-# graceful SIGTERM exit, and asserts the image carries no obvious real secret. Zero cost,
-# no hosted resource, cleans up after itself.
+# graceful SIGTERM exit, and asserts the image carries no obvious real secret. It also runs
+# a PRODUCTION-shaped container (§M9.6 R3/R4): a dedicated migration credential, and the
+# auth probe explicitly enabled — the probe must still be unreachable. Zero cost, no hosted
+# resource, cleans up after itself.
 #
 # Usage (from the repo root):  bash services/spring-platform/scripts/container-smoke.sh
 set -euo pipefail
@@ -15,10 +17,13 @@ IMAGE="kpss-spring-platform:smoke-$$"
 NET="kpss-spring-smoke-$$"
 DB="kpss-spring-smoke-db-$$"
 APP="kpss-spring-smoke-app-$$"
+APP_PROD="kpss-spring-smoke-prod-$$"
 PORT=18080
+PORT_PROD=18081
 
 cleanup() {
   docker rm -f "$APP" >/dev/null 2>&1 || true
+  docker rm -f "$APP_PROD" >/dev/null 2>&1 || true
   docker rm -f "$DB" >/dev/null 2>&1 || true
   docker network rm "$NET" >/dev/null 2>&1 || true
   docker rmi "$IMAGE" >/dev/null 2>&1 || true
@@ -47,12 +52,12 @@ for i in $(seq 1 30); do
   sleep 1
 done
 
-echo "[smoke] starting the app container"
+echo "[smoke] starting the app container (non-production, runtime-fallback migration)"
 docker run -d --name "$APP" --network "$NET" -p "$PORT:8080" \
   -e KPSS_PLATFORM_DB_URL="jdbc:postgresql://$DB:5432/kpss_platform" \
   -e KPSS_PLATFORM_DB_USER=kpss \
   -e KPSS_PLATFORM_DB_PASSWORD=kpss_smoke_pw \
-  -e KPSS_PLATFORM_ENV=smoke \
+  -e KPSS_PLATFORM_ENV=development \
   -e KPSS_PLATFORM_JWKS_URI="https://kpss-os.smoke/.well-known/jwks.json" \
   -e KPSS_PLATFORM_JWT_ISSUER="https://kpss-os.smoke/auth/v1" \
   "$IMAGE" >/dev/null
@@ -68,7 +73,7 @@ echo "[smoke] /health/live OK: $live"
 
 ready=""
 for i in $(seq 1 30); do
-  code="$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/health/ready")"
+  code="$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/health/ready" || true)"
   [ "$code" = "200" ] && { ready="ok"; break; }
   sleep 1
 done
@@ -83,5 +88,40 @@ EXIT_CODE="$(docker inspect -f '{{.State.ExitCode}}' "$APP")"
 echo "[smoke] container exited code=$EXIT_CODE in $((END-START))s"
 [ "$EXIT_CODE" = "0" ] || [ "$EXIT_CODE" = "143" ] || { echo "[smoke] FAIL: non-graceful exit ($EXIT_CODE)"; exit 1; }
 [ "$((END-START))" -lt 25 ] || { echo "[smoke] FAIL: shutdown did not drain within the grace period"; exit 1; }
+
+# ---------------------------------------------------------------------------
+# §M9.6 R3 + R4 — a PRODUCTION-shaped container: a DEDICATED migration credential
+# (so a production startup migration does not fail closed), and the auth probe flag
+# explicitly ON. The probe MUST still be unreachable, and readiness MUST be green.
+# ---------------------------------------------------------------------------
+echo "[smoke] starting a production-shaped container (dedicated migration cred, probe flag ON)"
+docker run -d --name "$APP_PROD" --network "$NET" -p "$PORT_PROD:8080" \
+  -e KPSS_PLATFORM_DB_URL="jdbc:postgresql://$DB:5432/kpss_platform" \
+  -e KPSS_PLATFORM_DB_USER=kpss \
+  -e KPSS_PLATFORM_DB_PASSWORD=kpss_smoke_pw \
+  -e KPSS_PLATFORM_MIGRATION_DB_URL="jdbc:postgresql://$DB:5432/kpss_platform" \
+  -e KPSS_PLATFORM_MIGRATION_DB_USER=kpss \
+  -e KPSS_PLATFORM_MIGRATION_DB_PASSWORD=kpss_smoke_pw \
+  -e KPSS_PLATFORM_ENV=production \
+  -e KPSS_PLATFORM_PROBE_ENABLED=true \
+  -e KPSS_PLATFORM_JWKS_URI="https://kpss-os.smoke/.well-known/jwks.json" \
+  -e KPSS_PLATFORM_JWT_ISSUER="https://kpss-os.smoke/auth/v1" \
+  "$IMAGE" >/dev/null
+
+prod_ready=""
+for i in $(seq 1 40); do
+  code="$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT_PROD/health/ready" || true)"
+  [ "$code" = "200" ] && { prod_ready="ok"; break; }
+  sleep 1
+done
+[ -n "$prod_ready" ] || { echo "[smoke] FAIL: production-shaped /health/ready never reached 200"; docker logs "$APP_PROD" | tail -40; exit 1; }
+echo "[smoke] production /health/ready OK (200) — dedicated migration credential path"
+
+for p in /probe/whoami /probe/internal/ping /probe/idempotent; do
+  code="$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT_PROD$p" || true)"
+  [ "$code" = "404" ] || { echo "[smoke] FAIL: $p returned $code in production (probe fence breached)"; exit 1; }
+done
+echo "[smoke] production probe fence OK — /probe/* is 404 even with KPSS_PLATFORM_PROBE_ENABLED=true"
+docker rm -f "$APP_PROD" >/dev/null 2>&1 || true
 
 echo "[smoke] PASS"

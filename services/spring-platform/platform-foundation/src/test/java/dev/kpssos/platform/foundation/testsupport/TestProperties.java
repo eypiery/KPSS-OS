@@ -16,10 +16,11 @@ public final class TestProperties {
         "platform",
         new FoundationProperties.Auth(null, null, "authenticated", null, 60),
         new FoundationProperties.Workload(null, null),
-        new FoundationProperties.Migration(true, true, "db/migration"),
-        new FoundationProperties.Outbox(50, java.time.Duration.ofSeconds(15)),
+        FoundationProperties.Migration.defaults(),
+        FoundationProperties.Outbox.defaults(),
         new FoundationProperties.Backbone(null, null, null),
         new FoundationProperties.Worker(java.time.Duration.ofSeconds(30), 10, 5),
+        new FoundationProperties.Idempotency(java.time.Duration.ofMinutes(5)),
         new FoundationProperties.Probe(false));
   }
 }

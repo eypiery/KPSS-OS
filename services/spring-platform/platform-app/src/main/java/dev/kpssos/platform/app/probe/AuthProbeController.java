@@ -16,7 +16,7 @@ import dev.kpssos.platform.foundation.idempotency.RequestFingerprint;
 import dev.kpssos.platform.foundation.logging.StructuredLogger;
 import java.util.Map;
 import java.util.UUID;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.annotation.Conditional;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -29,15 +29,17 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * A NON-PRODUCTION probe surface — enabled only when
- * {@code kpss.platform.probe.auth-probe-enabled=true} (default false). It exists purely so
- * the JWKS user auth, Stage-1 workload auth, deny-by-default + resource-owner primitives,
- * the error taxonomy and the Idempotency-Key convention can be exercised end to end
- * without a business route. It discloses no auth policy and no secret.
+ * A NON-PRODUCTION probe surface. It is instantiated ONLY when the probe flag is true AND
+ * the environment is on the strict non-production allowlist ({@link ProbeEnabledCondition})
+ * — a {@code production} (or unknown / misspelled) environment cannot expose it even with
+ * the flag set. It exists purely so the JWKS user auth, Stage-1 workload auth,
+ * deny-by-default + resource-owner primitives, the error taxonomy and the Idempotency-Key
+ * convention can be exercised end to end without a business route. It discloses no auth
+ * policy and no secret.
  */
 @RestController
 @RequestMapping("/probe")
-@ConditionalOnProperty(prefix = "kpss.platform.probe", name = "auth-probe-enabled", havingValue = "true")
+@Conditional(ProbeEnabledCondition.class)
 public class AuthProbeController {
 
   private final Authorization authorization;
@@ -110,8 +112,9 @@ public class AuthProbeController {
       throw new ConflictException("A request with this Idempotency-Key is already being processed");
     }
 
+    // NEW or RECLAIMED — this caller owns the reservation; complete it with ITS token.
     String result = UUID.randomUUID().toString();
-    idempotencyStore.complete(key, operation, 201, "\"" + result + "\"");
+    idempotencyStore.complete(key, operation, outcome.reservationToken(), 201, "\"" + result + "\"");
     return ResponseEntity.status(201).body(Map.of("replayed", false, "result", result));
   }
 

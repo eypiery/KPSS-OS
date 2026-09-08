@@ -54,17 +54,31 @@ public final class Redaction {
   /** {@code Bearer <token>} anywhere in a string. */
   private static final Pattern BEARER = Pattern.compile("(?i)bearer\\s+[A-Za-z0-9._~+/=-]+");
 
+  /** {@code Basic <base64>} HTTP auth. */
+  private static final Pattern BASIC = Pattern.compile("(?i)basic\\s+[A-Za-z0-9+/=]{8,}");
+
   /** Compact JWS/JWT serialisation ({@code header.payload.signature}, base64url). */
   private static final Pattern COMPACT_JWT =
       Pattern.compile("eyJ[A-Za-z0-9_-]{5,}\\.[A-Za-z0-9_-]{5,}\\.[A-Za-z0-9_-]{5,}");
 
-  /** {@code postgres(ql)://user:password@host} — scrub the password segment only. */
-  private static final Pattern PG_URL_CREDENTIAL =
-      Pattern.compile("(?i)(postgres(?:ql)?://[^:/@\\s]+:)[^@/\\s]+(@)");
+  /** Any {@code scheme://user:password@host} URL — scrub the password segment only. */
+  private static final Pattern URL_CREDENTIAL =
+      Pattern.compile("(?i)([a-z][a-z0-9+.-]*://[^:/@\\s]+:)[^@/\\s]+(@)");
 
-  /** {@code password=...} / {@code pwd=...} / {@code secret=...} query or kv fragments. */
+  /**
+   * A {@code key: value} / {@code key=value} secret fragment (colon OR equals, optional
+   * quotes) — {@code password=…}, {@code x-service-auth: …}, {@code credential=…}, a
+   * {@code *service-role*} key, {@code apiKey: …}.
+   */
   private static final Pattern KV_SECRET =
-      Pattern.compile("(?i)\\b(password|passwd|pwd|secret|token|apikey|api_key)=[^&\\s\"']+");
+      Pattern.compile(
+          "(?i)\\b([a-z0-9_.-]*(?:password|passwd|pwd|secret|token|api[_-]?key"
+              + "|x-service-auth|credential|service[_-]?role)[a-z0-9_.-]*)\\s*[:=]\\s*['\"]?[^\\s'\",;)}\\]]+");
+
+  /** A PostgreSQL error DETAIL {@code (credential)=(value)} for a secret-ish column. */
+  private static final Pattern PG_DETAIL_SECRET =
+      Pattern.compile(
+          "(?i)\\(([a-z0-9_]*(?:credential|secret|token|password|auth|api[_-]?key)[a-z0-9_]*)\\)\\s*=\\s*\\([^)]*\\)");
 
   private Redaction() {}
 
@@ -78,8 +92,10 @@ public final class Redaction {
       return null;
     }
     String out = BEARER.matcher(value).replaceAll("Bearer " + PLACEHOLDER);
+    out = BASIC.matcher(out).replaceAll("Basic " + PLACEHOLDER);
     out = COMPACT_JWT.matcher(out).replaceAll("[REDACTED_JWT]");
-    out = PG_URL_CREDENTIAL.matcher(out).replaceAll("$1" + PLACEHOLDER + "$2");
+    out = URL_CREDENTIAL.matcher(out).replaceAll("$1" + PLACEHOLDER + "$2");
+    out = PG_DETAIL_SECRET.matcher(out).replaceAll("($1)=(" + PLACEHOLDER + ")");
     out = KV_SECRET.matcher(out).replaceAll("$1=" + PLACEHOLDER);
     return out;
   }

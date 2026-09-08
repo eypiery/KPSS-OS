@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.zaxxer.hikari.HikariDataSource;
+import dev.kpssos.platform.foundation.testsupport.PlatformSchema;
 import dev.kpssos.platform.foundation.testsupport.PostgresSupport;
 import dev.kpssos.platform.foundation.testsupport.TestLoggers;
 import dev.kpssos.platform.foundation.worker.WorkModel.EnqueueInput;
@@ -18,7 +19,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
-/** Real PostgreSQL 17 — the smallest durable-worker convention (§M9.4). */
+/** Real PostgreSQL 17 — the smallest durable-worker convention (§M9.4) + completion generation provenance (§M9.6 R1). */
 class WorkerConventionIT {
 
   private String dbName;
@@ -32,18 +33,8 @@ class WorkerConventionIT {
     dbName = "wq_" + Long.toHexString(System.nanoTime());
     ds = PostgresSupport.dataSource(PostgresSupport.createDatabase(dbName),
         PostgresSupport.adminUser(), PostgresSupport.adminPassword());
+    PlatformSchema.apply(ds); // the REAL committed schema (V001 + V002 provenance columns)
     jdbc = JdbcClient.create(ds);
-    jdbc.sql(
-        """
-        CREATE TABLE platform_work_queue (
-          work_id UUID PRIMARY KEY, work_type TEXT NOT NULL, work_version TEXT NOT NULL DEFAULT 'v1',
-          payload JSONB NOT NULL, state TEXT NOT NULL DEFAULT 'PENDING', attempt_count INT NOT NULL DEFAULT 0,
-          max_attempts INT NOT NULL DEFAULT 5, available_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-          lease_owner TEXT, lease_token UUID, lease_expires_at TIMESTAMPTZ, last_error TEXT, dedupe_key TEXT,
-          created_at TIMESTAMPTZ NOT NULL DEFAULT now(), updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-          completed_at TIMESTAMPTZ, dead_lettered_at TIMESTAMPTZ)
-        """).update();
-    jdbc.sql("CREATE UNIQUE INDEX uq_wq_dedupe ON platform_work_queue (work_type, dedupe_key) WHERE dedupe_key IS NOT NULL").update();
     jdbc.sql("CREATE TABLE handler_effects (work_id UUID PRIMARY KEY, runs INT NOT NULL DEFAULT 1)").update();
     queue = new PostgresWorkQueue(ds, mapper);
   }
@@ -53,6 +44,8 @@ class WorkerConventionIT {
     ds.close();
     PostgresSupport.dropDatabaseIfExists(dbName);
   }
+
+  // ---- baseline conventions -------------------------------------------------
 
   @Test
   void leaseIsAcquiredWithAFencingToken() {
@@ -76,8 +69,6 @@ class WorkerConventionIT {
             Map.of(
                 "canary",
                 ctx -> {
-                  // A SEPARATE connection can read the leased row WITHOUT blocking — proof
-                  // the claim transaction already committed before the handler started.
                   try (java.sql.Connection probe =
                           java.sql.DriverManager.getConnection(
                               ds.getJdbcUrl(), PostgresSupport.adminUser(), PostgresSupport.adminPassword());
@@ -111,12 +102,10 @@ class WorkerConventionIT {
     WorkerRunner runner =
         new WorkerRunner(
             queue,
-            Map.of(
-                "slow",
-                ctx -> {
-                  Thread.sleep(120);
-                  completed.incrementAndGet();
-                }),
+            Map.of("slow", ctx -> {
+              Thread.sleep(120);
+              completed.incrementAndGet();
+            }),
             TestLoggers.noop(),
             "worker-1",
             2,
@@ -128,9 +117,8 @@ class WorkerConventionIT {
     assertThat(runner.isRunning()).isFalse();
     int done = completed.get();
     assertThat(done).isGreaterThan(0).isLessThan(8);
-    // The rest are still claimable (lease released / expired), never lost.
     long claimable =
-        jdbc.sql("SELECT count(*)::bigint FROM platform_work_queue WHERE state IN ('PENDING','RETRY_WAIT','LEASED') AND state <> 'COMPLETED'")
+        jdbc.sql("SELECT count(*)::bigint FROM platform_work_queue WHERE state IN ('PENDING','RETRY_WAIT','LEASED')")
             .query(Long.class)
             .single();
     assertThat(claimable).isEqualTo(8L - done);
@@ -146,37 +134,14 @@ class WorkerConventionIT {
                 .param(ctx.workId())
                 .update();
 
-    // Run it, then force a replay (reset to PENDING) and run again — at-least-once.
     drainOnceWith(Map.of("idem", handler));
-    jdbc.sql("UPDATE platform_work_queue SET state='PENDING', lease_token=NULL, lease_owner=NULL, lease_expires_at=NULL WHERE work_id=?::uuid")
+    jdbc.sql("UPDATE platform_work_queue SET state='PENDING', lease_token=NULL, lease_owner=NULL, lease_expires_at=NULL,"
+            + " completed_by_token=NULL, completed_by_owner=NULL WHERE work_id=?::uuid")
         .param(workId).update();
     drainOnceWith(Map.of("idem", handler));
 
-    // The idempotent handler ran twice but the business row exists exactly once.
     assertThat(jdbc.sql("SELECT count(*)::int FROM handler_effects").query(Integer.class).single()).isEqualTo(1);
     assertThat(jdbc.sql("SELECT runs FROM handler_effects").query(Integer.class).single()).isEqualTo(2);
-  }
-
-  @Test
-  void staleLeaseTokenIsFencedOnRenewCompleteAndFail() {
-    String workId = queue.enqueue(EnqueueInput.of("canary", Map.of())).workId();
-    WorkClaim first = queue.claim("worker-1", 1, 30_000).get(0);
-
-    // Another worker force-reclaims by expiring the lease.
-    jdbc.sql("UPDATE platform_work_queue SET lease_expires_at = now() - interval '1 minute' WHERE work_id=?::uuid")
-        .param(workId).update();
-    WorkClaim second = queue.claim("worker-2", 1, 30_000).get(0);
-    assertThat(second.leaseToken()).isNotEqualTo(first.leaseToken());
-
-    assertThatThrownBy(() -> queue.renewLease(workId, first.leaseToken(), "worker-1", 30_000))
-        .isInstanceOf(WorkStateException.class);
-    assertThatThrownBy(() -> queue.complete(workId, first.leaseToken(), "worker-1"))
-        .isInstanceOf(WorkStateException.class);
-    assertThatThrownBy(() -> queue.fail(workId, first.leaseToken(), "worker-1", "x"))
-        .isInstanceOf(WorkStateException.class);
-
-    // The current lease holder still succeeds.
-    assertThat(queue.complete(workId, second.leaseToken(), "worker-2").idempotent()).isFalse();
   }
 
   @Test
@@ -186,9 +151,9 @@ class WorkerConventionIT {
         ctx -> {
           throw new IllegalStateException("poison payload");
         };
-    drainOnceWith(Map.of("poison", alwaysFails)); // attempt 1 -> RETRY_WAIT
+    drainOnceWith(Map.of("poison", alwaysFails));
     jdbc.sql("UPDATE platform_work_queue SET available_at = now() - interval '1 minute' WHERE state='RETRY_WAIT'").update();
-    drainOnceWith(Map.of("poison", alwaysFails)); // attempt 2 -> DEAD_LETTER
+    drainOnceWith(Map.of("poison", alwaysFails));
 
     List<WorkModel.WorkSnapshot> dead = queue.listDeadLetters(10);
     assertThat(dead).hasSize(1);
@@ -199,31 +164,151 @@ class WorkerConventionIT {
   @Test
   void unknownWorkTypeTakesTheDurableFailurePathNeverDropped() {
     queue.enqueue(new EnqueueInput("no-handler", Map.of(), "v1", 2, null, null));
-    drainOnceWith(Map.of()); // no handlers registered
+    drainOnceWith(Map.of());
     String state = jdbc.sql("SELECT state FROM platform_work_queue LIMIT 1").query(String.class).single();
-    assertThat(state).isIn("RETRY_WAIT", "DEAD_LETTER"); // never COMPLETED, never gone
+    assertThat(state).isIn("RETRY_WAIT", "DEAD_LETTER");
   }
 
   @Test
   void enqueueDedupeIsSemanticAndFailsClosedOnDivergentIntent() {
     EnqueueInput a = new EnqueueInput("dedupe", Map.of("x", 1), "v1", null, null, "same-key");
     String firstId = queue.enqueue(a).workId();
-    // Same key + same version + same payload -> same id, deduplicated.
     WorkModel.EnqueueResult again = queue.enqueue(a);
     assertThat(again.workId()).isEqualTo(firstId);
     assertThat(again.deduplicated()).isTrue();
 
-    // Same key, different payload -> fail closed.
-    assertThatThrownBy(
-            () -> queue.enqueue(new EnqueueInput("dedupe", Map.of("x", 2), "v1", null, null, "same-key")))
+    assertThatThrownBy(() -> queue.enqueue(new EnqueueInput("dedupe", Map.of("x", 2), "v1", null, null, "same-key")))
         .isInstanceOf(WorkIdempotencyConflictException.class);
-    // Same key, different version -> fail closed.
-    assertThatThrownBy(
-            () -> queue.enqueue(new EnqueueInput("dedupe", Map.of("x", 1), "v2", null, null, "same-key")))
+    assertThatThrownBy(() -> queue.enqueue(new EnqueueInput("dedupe", Map.of("x", 1), "v2", null, null, "same-key")))
         .isInstanceOf(WorkIdempotencyConflictException.class);
   }
 
-  /** Minimal one-pass drive of the worker runtime for a deterministic test. */
+  // ---- R1C — completion generation provenance ----------------------------
+
+  /** R1C #1 — the SAME worker completes then repeats the ACK -> idempotent success. */
+  @Test
+  void sameGenerationDuplicateAckIsIdempotent() {
+    String workId = queue.enqueue(EnqueueInput.of("canary", Map.of())).workId();
+    WorkClaim claim = queue.claim("worker-1", 1, 30_000).get(0);
+
+    assertThat(queue.complete(workId, claim.leaseToken(), "worker-1").idempotent()).isFalse();
+    // response lost; same generation retries the ACK
+    assertThat(queue.complete(workId, claim.leaseToken(), "worker-1").idempotent()).isTrue();
+  }
+
+  /** R1C #2 — A expires, B reclaims, B completes, stale A completion -> rejected. */
+  @Test
+  void staleGenerationCompletedByAnotherWorkerIsRejected() {
+    String workId = queue.enqueue(EnqueueInput.of("canary", Map.of())).workId();
+    WorkClaim a = queue.claim("worker-a", 1, 30_000).get(0);
+
+    jdbc.sql("UPDATE platform_work_queue SET lease_expires_at = now() - interval '1 minute' WHERE work_id=?::uuid")
+        .param(workId).update();
+    WorkClaim b = queue.claim("worker-b", 1, 30_000).get(0);
+    assertThat(b.leaseToken()).isNotEqualTo(a.leaseToken());
+
+    assertThat(queue.complete(workId, b.leaseToken(), "worker-b").idempotent()).isFalse();
+
+    // Stale worker A now tries to ACK its long-lost lease.
+    assertThatThrownBy(() -> queue.complete(workId, a.leaseToken(), "worker-a"))
+        .isInstanceOf(WorkStateException.class)
+        .hasMessageContaining("fail closed");
+  }
+
+  /** R1C #3 — same textual owner but a different lease token -> the old token is rejected. */
+  @Test
+  void sameOwnerDifferentTokenIsRejected() {
+    String workId = queue.enqueue(EnqueueInput.of("canary", Map.of())).workId();
+    WorkClaim first = queue.claim("worker-x", 1, 30_000).get(0);
+    jdbc.sql("UPDATE platform_work_queue SET lease_expires_at = now() - interval '1 minute' WHERE work_id=?::uuid")
+        .param(workId).update();
+    WorkClaim second = queue.claim("worker-x", 1, 30_000).get(0); // SAME owner, new token
+    assertThat(second.leaseToken()).isNotEqualTo(first.leaseToken());
+
+    queue.complete(workId, second.leaseToken(), "worker-x");
+    assertThatThrownBy(() -> queue.complete(workId, first.leaseToken(), "worker-x"))
+        .isInstanceOf(WorkStateException.class);
+  }
+
+  /** R1C #4 — a legacy COMPLETED row with NULL completion provenance -> duplicate completion fails closed. */
+  @Test
+  void legacyCompletedRowWithoutProvenanceFailsClosed() {
+    String workId = UUID.randomUUID().toString();
+    String legacyToken = UUID.randomUUID().toString();
+    jdbc.sql(
+            "INSERT INTO platform_work_queue (work_id, work_type, payload, state, completed_at)"
+                + " VALUES (?::uuid, 'legacy', '{}'::jsonb, 'COMPLETED', now())")
+        .param(workId)
+        .update();
+
+    assertThatThrownBy(() -> queue.complete(workId, legacyToken, "any-owner"))
+        .isInstanceOf(WorkStateException.class)
+        .hasMessageContaining("fail closed");
+  }
+
+  /** R1C #5 — a successful completion stores the correct completing generation. */
+  @Test
+  void successfulCompletionStoresProvenance() {
+    String workId = queue.enqueue(EnqueueInput.of("canary", Map.of())).workId();
+    WorkClaim claim = queue.claim("worker-1", 1, 30_000).get(0);
+    queue.complete(workId, claim.leaseToken(), "worker-1");
+
+    Map<String, Object> row =
+        jdbc.sql("SELECT completed_by_token::text AS t, completed_by_owner AS o, lease_token, lease_owner"
+                + " FROM platform_work_queue WHERE work_id=?::uuid")
+            .param(workId)
+            .query()
+            .singleRow();
+    assertThat(row.get("t")).isEqualTo(claim.leaseToken());
+    assertThat(row.get("o")).isEqualTo("worker-1");
+    // active lease fields are cleared
+    assertThat(row.get("lease_token")).isNull();
+    assertThat(row.get("lease_owner")).isNull();
+  }
+
+  /** R1C #6 — renew / fail remain fenced for a stale generation. */
+  @Test
+  void staleLeaseTokenIsFencedOnRenewCompleteAndFail() {
+    String workId = queue.enqueue(EnqueueInput.of("canary", Map.of())).workId();
+    WorkClaim first = queue.claim("worker-1", 1, 30_000).get(0);
+
+    jdbc.sql("UPDATE platform_work_queue SET lease_expires_at = now() - interval '1 minute' WHERE work_id=?::uuid")
+        .param(workId).update();
+    WorkClaim second = queue.claim("worker-2", 1, 30_000).get(0);
+    assertThat(second.leaseToken()).isNotEqualTo(first.leaseToken());
+
+    assertThatThrownBy(() -> queue.renewLease(workId, first.leaseToken(), "worker-1", 30_000))
+        .isInstanceOf(WorkStateException.class);
+    assertThatThrownBy(() -> queue.fail(workId, first.leaseToken(), "worker-1", "x"))
+        .isInstanceOf(WorkStateException.class);
+    assertThatThrownBy(() -> queue.complete(workId, first.leaseToken(), "worker-1"))
+        .isInstanceOf(WorkStateException.class);
+
+    assertThat(queue.complete(workId, second.leaseToken(), "worker-2").idempotent()).isFalse();
+  }
+
+  // ---- R5 — durable error redaction -------------------------------------
+
+  @Test
+  void durableWorkerErrorRedactsSecretMarkers() {
+    queue.enqueue(new EnqueueInput("leaky", Map.of(), "v1", 2, null, null));
+    String secretMessage =
+        "connect failed postgresql://svc:pg-pw-marker@db:5432/x"
+            + " Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ4In0.sig-marker"
+            + " x-service-auth: pair-secret-marker password=hunter2-marker";
+    drainOnceWith(Map.of("leaky", ctx -> {
+      throw new IllegalStateException(secretMessage);
+    }));
+
+    String stored =
+        jdbc.sql("SELECT last_error FROM platform_work_queue LIMIT 1").query(String.class).single();
+    assertThat(stored).doesNotContain("pg-pw-marker");
+    assertThat(stored).doesNotContain("pair-secret-marker");
+    assertThat(stored).doesNotContain("hunter2-marker");
+    assertThat(stored).doesNotContain("sig-marker");
+    assertThat(stored).doesNotContain("eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ4In0");
+  }
+
   private void drainOnceWith(Map<String, WorkHandler> handlers) {
     WorkerRunner runner = new WorkerRunner(queue, handlers, TestLoggers.noop(), "drv-" + UUID.randomUUID(), 10, 5_000);
     runner.start();

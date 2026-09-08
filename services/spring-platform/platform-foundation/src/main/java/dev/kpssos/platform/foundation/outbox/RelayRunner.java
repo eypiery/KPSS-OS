@@ -60,7 +60,9 @@ public class RelayRunner {
     if (current != null) {
       current.interrupt();
       try {
-        current.join(5_000);
+        // A publish blocked at the socket may only unblock when the backbone's own finite
+        // statement/lock/socket bound fires; give the graceful drain time to reach it.
+        current.join(30_000);
       } catch (InterruptedException e) {
         Thread.currentThread().interrupt();
       }
@@ -84,9 +86,17 @@ public class RelayRunner {
       }
       onBatch.accept(result);
       if (result.aborted()) {
-        break;
+        break; // graceful shutdown — stop promptly (rows already marked stay committed)
       }
-      if (result.failed() > 0) {
+      if (result.timedOut()) {
+        // The batch was cut on a relay-owned backbone timeout — the untouched suffix is
+        // retryable; back off before the next pass so a hung backbone is not hammered.
+        log.warn(
+            "relay.batch_cut_on_timeout",
+            null,
+            Map.of("claimed", result.claimed(), "published", result.published(), "failed", result.failed()));
+        sleep(failureSleepMs);
+      } else if (result.failed() > 0) {
         log.warn("relay.batch_partial_failure", null, Map.of("claimed", result.claimed(), "failed", result.failed()));
         sleep(failureSleepMs);
       } else if (result.claimed() == 0) {

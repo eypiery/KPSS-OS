@@ -54,8 +54,33 @@ kpss:
       caller-registry-json: ${KPSS_PLATFORM_SERVICE_AUTH_CALLERS_JSON:}
       legacy-secret: ${KPSS_PLATFORM_LEGACY_SERVICE_SECRET:}
     migration:
-      run-on-startup: true
+      run-on-startup: ${KPSS_PLATFORM_MIGRATION_RUN_ON_STARTUP:true}
       fail-closed: true
       locations: db/migration
+      # Finite bounds so a blocked Flyway lock / migration statement cannot hang startup.
+      statement-timeout: 60s
+      lock-timeout: 10s
+      lock-retry-count: 15
+      # Dedicated migration-owner credential (a schema owner). Absent -> the runner falls
+      # back to the runtime DataSource ONLY in a non-production environment or when
+      # run-on-startup=false; a production-shaped startup migration without it fails closed.
+      database:
+        jdbc-url: ${KPSS_PLATFORM_MIGRATION_DB_URL:}
+        username: ${KPSS_PLATFORM_MIGRATION_DB_USER:}
+        password: ${KPSS_PLATFORM_MIGRATION_DB_PASSWORD:}
+    outbox:
+      relay-batch-size: 50
+      publish-timeout: 15s
+      # Application-controlled PostgreSQL/transport waits (worker safety, not business
+      # thresholds; NOT a bound on the low-level durable COMMIT — that is DB-engine
+      # responsibility for DEV_READY, §M9.3 governance).
+      source-statement-timeout: 5s
+      source-lock-timeout: 2s
+      source-transaction-timeout: 30s
+      backbone-statement-timeout: 5s
+      backbone-lock-timeout: 2s
+      backbone-socket-timeout: 10s
+    idempotency:
+      reservation-ttl: 5m
     probe:
-      auth-probe-enabled: false
+      auth-probe-enabled: ${KPSS_PLATFORM_PROBE_ENABLED:false}

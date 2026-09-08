@@ -5,7 +5,6 @@ import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 import dev.kpssos.platform.foundation.FoundationProperties;
 import dev.kpssos.platform.foundation.logging.StructuredLogger;
-import javax.sql.DataSource;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -31,18 +30,32 @@ public class OutboxConfig {
     config.setPoolName("kpss-platform-backbone");
     config.setMaximumPoolSize(4);
     config.setConnectionTimeout(5_000);
+    // R2D — a driver socket read/write bound so a dead connection cannot hang a publish
+    // even before statement_timeout can fire. pgjdbc reads this in SECONDS.
+    config.addDataSourceProperty(
+        "socketTimeout", String.valueOf(properties.outbox().backboneSocketTimeoutSeconds()));
     return new HikariDataSource(config);
   }
 
   @Bean
-  public EventBackbone eventBackbone(HikariDataSource backboneDataSource, ObjectMapper objectMapper) {
-    return new PostgresEventBackbone(backboneDataSource, objectMapper);
+  public EventBackbone eventBackbone(HikariDataSource backboneDataSource, ObjectMapper objectMapper,
+      FoundationProperties properties) {
+    FoundationProperties.Outbox outbox = properties.outbox();
+    return new PostgresEventBackbone(
+        backboneDataSource,
+        objectMapper,
+        outbox.backboneStatementTimeoutMs(),
+        outbox.backboneLockTimeoutMs(),
+        outbox.backboneSocketTimeoutSeconds());
   }
 
   @Bean
   public OutboxRelay outboxRelay(
-      OutboxStore outboxStore, EventBackbone eventBackbone, PlatformTransactionManager transactionManager) {
-    return new OutboxRelay(outboxStore, eventBackbone, transactionManager);
+      OutboxStore outboxStore,
+      EventBackbone eventBackbone,
+      PlatformTransactionManager transactionManager,
+      FoundationProperties properties) {
+    return new OutboxRelay(outboxStore, eventBackbone, transactionManager, properties.outbox());
   }
 
   @Bean

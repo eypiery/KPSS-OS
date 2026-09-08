@@ -2,6 +2,8 @@ package dev.kpssos.platform.foundation.outbox;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.kpssos.platform.foundation.error.PlatformException;
+import dev.kpssos.platform.foundation.logging.SafeError;
+import dev.kpssos.platform.foundation.persistence.SqlSafety;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
@@ -56,6 +58,17 @@ public class OutboxStore {
   }
 
   /**
+   * Set transaction-local {@code statement_timeout} + {@code lock_timeout} on the SOURCE
+   * relay transaction (§M9.6 R2B). MUST be called first, BEFORE {@link #claimBatch}, so the
+   * claim / marks / any deferred work drained before COMMIT are all finitely bounded even
+   * if an application signal is lost. {@code SET LOCAL} — never {@code ALTER}, never a
+   * global session setting that could leak through the pool.
+   */
+  public void applySourceTransactionBounds(int statementTimeoutMs, int lockTimeoutMs) {
+    SqlSafety.applyLocalTimeouts(jdbc, statementTimeoutMs, lockTimeoutMs);
+  }
+
+  /**
    * Bounded claim — {@code FOR UPDATE SKIP LOCKED} so two relay workers can never claim the
    * same row. Local {@code created_at, event_id} order is a convenience, not a global
    * ordering promise. Must run inside the transaction that stays open for publish + mark.
@@ -96,8 +109,12 @@ public class OutboxStore {
         .update();
   }
 
-  /** Failure accounting — {@code processed_at} stays NULL, attempt counter +1, bounded error. */
-  public void markFailed(String eventId, String safeError) {
+  /**
+   * Failure accounting — {@code processed_at} stays NULL, attempt counter +1. The durable
+   * boundary NEVER trusts the supplied string to be safe: it is redacted + bounded here
+   * (§M9.6 R5 — M96-OUTBOX-ERROR-SECRET-LEAK).
+   */
+  public void markFailed(String eventId, Object error) {
     jdbc.sql(
             """
             UPDATE platform_outbox
@@ -105,7 +122,7 @@ public class OutboxStore {
                 last_error = ?
             WHERE event_id = ?::uuid AND processed_at IS NULL
             """)
-        .params(truncate(safeError), eventId)
+        .params(SafeError.forStorage(error), eventId)
         .update();
   }
 
@@ -192,13 +209,6 @@ public class OutboxStore {
       throw new PlatformException(
           dev.kpssos.platform.foundation.error.ErrorCategory.INTERNAL, "cannot deserialize outbox envelope");
     }
-  }
-
-  private static String truncate(String value) {
-    if (value == null) {
-      return null;
-    }
-    return value.length() > 500 ? value.substring(0, 500) : value;
   }
 
   public record Lag(long pendingCount, Instant oldestUnprocessedAt, Long oldestAgeSeconds) {}

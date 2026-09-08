@@ -14,6 +14,8 @@ public final class TestLoggers {
   }
 
   public static FoundationProperties.Migration migration(String locations) {
-    return new FoundationProperties.Migration(true, true, locations);
+    FoundationProperties.Migration d = FoundationProperties.Migration.defaults();
+    return new FoundationProperties.Migration(
+        true, true, locations, d.statementTimeout(), d.lockTimeout(), d.lockRetryCount(), null);
   }
 }

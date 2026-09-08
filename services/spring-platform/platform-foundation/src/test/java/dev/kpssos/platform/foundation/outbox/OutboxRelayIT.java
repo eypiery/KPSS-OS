@@ -5,9 +5,13 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.zaxxer.hikari.HikariDataSource;
+import dev.kpssos.platform.foundation.FoundationProperties;
 import dev.kpssos.platform.foundation.logging.StructuredLogger;
+import dev.kpssos.platform.foundation.testsupport.BlockingSession;
+import dev.kpssos.platform.foundation.testsupport.PlatformSchema;
 import dev.kpssos.platform.foundation.testsupport.PostgresSupport;
 import dev.kpssos.platform.foundation.testsupport.TestLoggers;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -52,15 +56,8 @@ class OutboxRelayIT {
         PostgresSupport.adminUser(), PostgresSupport.adminPassword());
     sourceJdbc = JdbcClient.create(sourceDs);
 
-    sourceJdbc.sql(
-        """
-        CREATE TABLE platform_outbox (
-          event_id UUID PRIMARY KEY, event_type TEXT NOT NULL, contract_version TEXT NOT NULL,
-          aggregate_type TEXT NOT NULL, aggregate_id TEXT NOT NULL, envelope JSONB NOT NULL,
-          created_at TIMESTAMPTZ NOT NULL DEFAULT now(), processed_at TIMESTAMPTZ,
-          attempt_count INTEGER NOT NULL DEFAULT 0, last_error TEXT,
-          CONSTRAINT chk_env CHECK (pg_column_size(envelope) <= 16384))
-        """).update();
+    // The REAL committed foundation schema (V001 + V002) — one source of truth, no drift.
+    PlatformSchema.apply(sourceDs);
     sourceJdbc.sql("CREATE TABLE synthetic_state (id UUID PRIMARY KEY, note TEXT NOT NULL)").update();
 
     store = new OutboxStore(sourceJdbc, mapper);
@@ -266,6 +263,171 @@ class OutboxRelayIT {
     // Idle pool -> active connections drop back to zero after the runner stops.
     Thread.sleep(200);
     assertThat(sourceDs.getHikariPoolMXBean().getActiveConnections()).isZero();
+  }
+
+  // =====================================================================================
+  // §M9.6 R2 — relay boundedness. Every "block" below is REAL PostgreSQL lock contention
+  // (an ACCESS EXCLUSIVE table lock held by a second session), never a mocked delay. The
+  // relay must exit within a finite, application-controlled bound and never leave an orphan
+  // query or hold the source FOR UPDATE SKIP LOCKED locks for ~N × timeout.
+  // =====================================================================================
+
+  /** Tight, test-friendly bounds: source stmt 3s / lock 1s, backbone stmt+lock ~1s. */
+  private FoundationProperties.Outbox fastBounds() {
+    return new FoundationProperties.Outbox(
+        50,
+        Duration.ofSeconds(15),
+        Duration.ofSeconds(3),
+        Duration.ofSeconds(1),
+        Duration.ofSeconds(10),
+        Duration.ofSeconds(1),
+        Duration.ofSeconds(1),
+        Duration.ofSeconds(5));
+  }
+
+  private PostgresEventBackbone fastBackbone() {
+    FoundationProperties.Outbox b = fastBounds();
+    return new PostgresEventBackbone(
+        backboneDs, mapper, b.backboneStatementTimeoutMs(), b.backboneLockTimeoutMs(), 5);
+  }
+
+  private OutboxRelay fastRelay(PostgresEventBackbone bb) {
+    return new OutboxRelay(store, bb, sourceTxManager, fastBounds());
+  }
+
+  @Test
+  void aBlockedBackbonePublishExitsWithinABoundAndCutsTheBatch() {
+    PostgresEventBackbone bb = fastBackbone(); // constructed (schema ensured) BEFORE the lock
+    OutboxRelay relayWithBounds = fastRelay(bb);
+    for (int i = 0; i < 6; i++) {
+      appendInSameTxAsState("e" + i, canary("agg-" + i), false);
+    }
+
+    long elapsedMs;
+    RelayResult result;
+    try (BlockingSession lock =
+        BlockingSession.lockTable(
+            backboneDs.getJdbcUrl(),
+            PostgresSupport.adminUser(),
+            PostgresSupport.adminPassword(),
+            "platform_event_backbone")) {
+      long startedAt = System.nanoTime();
+      result = relayWithBounds.drainOnce(10);
+      elapsedMs = (System.nanoTime() - startedAt) / 1_000_000;
+    }
+
+    // ONE publish attempt hit the bound (~1s), then the batch was cut — NOT 6 × timeout.
+    assertThat(elapsedMs).as("≈ one timeout, not N").isLessThan(4_000);
+    assertThat(result.claimed()).isEqualTo(6);
+    assertThat(result.failed()).isEqualTo(1);
+    assertThat(result.timedOut()).isTrue();
+    assertThat(result.published()).isZero();
+
+    // The failed row is retryable; the 5 untouched rows never lost their place.
+    assertThat(pending()).isEqualTo(6);
+    assertThat(store.find(sourceJdbc.sql("SELECT event_id FROM platform_outbox WHERE last_error IS NOT NULL")
+            .query(String.class).single()).orElseThrow().attemptCount())
+        .isEqualTo(1);
+
+    // No orphan session left behind on the source DB.
+    assertThat(PostgresSupport.lingeringSessions(sourceDb)).isZero();
+
+    // A healthy pass after the lock is gone drains everything.
+    RelayResult healthy = relay.drainOnce(10);
+    assertThat(healthy.published() + healthy.alreadyPresent()).isEqualTo(6);
+    assertThat(pending()).isZero();
+  }
+
+  @Test
+  void aBlockedSourceClaimRollsBackWithinABoundAndReleasesLocks() {
+    PostgresEventBackbone bb = fastBackbone();
+    OutboxRelay relayWithBounds = fastRelay(bb);
+    appendInSameTxAsState("a", canary("agg-a"), false);
+
+    long elapsedMs;
+    try (BlockingSession lock =
+        BlockingSession.lockTable(
+            sourceDs.getJdbcUrl(),
+            PostgresSupport.adminUser(),
+            PostgresSupport.adminPassword(),
+            "platform_outbox")) {
+      long startedAt = System.nanoTime();
+      // The claim SELECT needs ACCESS SHARE on platform_outbox → blocked → lock_timeout (1s).
+      org.assertj.core.api.Assertions.assertThatThrownBy(() -> relayWithBounds.drainOnce(10))
+          .isInstanceOf(RuntimeException.class);
+      elapsedMs = (System.nanoTime() - startedAt) / 1_000_000;
+    }
+
+    assertThat(elapsedMs).as("bounded, not hung").isLessThan(5_000);
+    // Source transaction rolled back — nothing marked, nothing lost.
+    assertThat(pending()).isEqualTo(1);
+    assertThat(PostgresSupport.lingeringSessions(sourceDb)).isZero();
+
+    // Recovers cleanly once the lock is released.
+    assertThat(relay.drainOnce(10).published()).isEqualTo(1);
+  }
+
+  @Test
+  void publishSucceededButTheSourceMarkFailedRecoversAsAlreadyPresent() {
+    OutboxEnvelope a = canary("agg-a");
+    appendInSameTxAsState("a", a, false);
+
+    OutboxStore flakyMark =
+        new OutboxStore(sourceJdbc, mapper) {
+          private boolean thrown = false;
+
+          @Override
+          public void markProcessed(String eventId) {
+            if (!thrown) {
+              thrown = true;
+              throw new org.springframework.dao.QueryTimeoutException("source mark timed out (57014)");
+            }
+            super.markProcessed(eventId);
+          }
+        };
+    OutboxRelay markFlakyRelay = new OutboxRelay(flakyMark, backbone, sourceTxManager);
+
+    // publish() succeeds → the event IS in the backbone; markProcessed throws → the source
+    // tx rolls back and the exception propagates (a source-side failure is NOT swallowed).
+    org.assertj.core.api.Assertions.assertThatThrownBy(() -> markFlakyRelay.drainOnce(10))
+        .isInstanceOf(RuntimeException.class);
+    assertThat(backbone.contains(a.eventId())).isTrue();
+    assertThat(pending()).isEqualTo(1);
+
+    // The next healthy pass re-publishes the SAME id → ALREADY_PRESENT → marks it done.
+    RelayResult recovered = relay.drainOnce(10);
+    assertThat(recovered.alreadyPresent()).isEqualTo(1);
+    assertThat(recovered.published()).isZero();
+    assertThat(pending()).isZero();
+    assertThat(backbone.count()).isEqualTo(1L);
+  }
+
+  @Test
+  void requestStopCutsAHungBatchPromptly() throws InterruptedException {
+    PostgresEventBackbone bb = fastBackbone();
+    OutboxRelay relayWithBounds = fastRelay(bb);
+    for (int i = 0; i < 5; i++) {
+      appendInSameTxAsState("e" + i, canary("agg-" + i), false);
+    }
+
+    RelayRunner runner = new RelayRunner(relayWithBounds, log, 10, 20, 50);
+    try (BlockingSession lock =
+        BlockingSession.lockTable(
+            backboneDs.getJdbcUrl(),
+            PostgresSupport.adminUser(),
+            PostgresSupport.adminPassword(),
+            "platform_event_backbone")) {
+      runner.start();
+      Thread.sleep(300); // let it enter the blocked publish
+
+      long startedAt = System.nanoTime();
+      runner.stop();
+      long stopMs = (System.nanoTime() - startedAt) / 1_000_000;
+
+      assertThat(runner.isRunning()).isFalse();
+      assertThat(stopMs).as("stop() joins within a finite bound").isLessThan(10_000);
+    }
+    assertThat(PostgresSupport.lingeringSessions(sourceDb)).isZero();
   }
 
   private int pending() {

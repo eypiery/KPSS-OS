@@ -1,5 +1,6 @@
 package dev.kpssos.platform.foundation.worker;
 
+import dev.kpssos.platform.foundation.logging.SafeError;
 import dev.kpssos.platform.foundation.logging.StructuredLogger;
 import dev.kpssos.platform.foundation.worker.WorkModel.WorkClaim;
 import java.util.Map;
@@ -217,14 +218,9 @@ public class WorkerRunner {
     }
   }
 
+  /** Defense in depth (§M9.6 R5): the caller-side sanitiser; the durable store sanitises again. */
   private static String safe(Exception error) {
-    String message = error.getMessage();
-    String base = error.getClass().getSimpleName();
-    if (message == null) {
-      return base;
-    }
-    String combined = base + ": " + message;
-    return combined.length() > 400 ? combined.substring(0, 400) : combined;
+    return SafeError.forStorage(error, 400);
   }
 
   private void sleep(long ms) {
