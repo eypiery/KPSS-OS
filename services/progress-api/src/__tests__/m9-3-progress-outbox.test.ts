@@ -35,11 +35,17 @@ import {
   getOutboxLag,
   pruneProcessedOutbox,
 } from "../events/progress-outbox-store.js";
+import {
+  RELAY_SOURCE_SQL,
+  SourceQueryAbortedError,
+  clampSourceStatementTimeoutMs,
+  clampSourceLockTimeoutMs,
+} from "../events/source-query.js";
 import { LoggingSmokeConsumer, runConsumerLoop } from "../events/logging-consumer.js";
 import { materializeStudySessionCompletedV2 } from "../events/materialize-study-session-completed.js";
 import { createRootStudySessionEventContext } from "../events/event-write-context.js";
 import { sanitizeOutboxError } from "../events/sanitize-error.js";
-import { resolveRelayConfig, resolveBackboneUrl } from "../events/relay-config.js";
+import { resolveRelayConfig, resolveBackboneUrl, resolveSourceSqlSafety } from "../events/relay-config.js";
 import { runRelayLoop } from "../events/relay-runner.js";
 import { checkProgressSourceRow } from "../events/progress-source-contract.js";
 
@@ -981,6 +987,381 @@ describe("§M9.3 FINDING-M93-01 — publish-timeout batch boundedness", () => {
     expect(r.failed).toBe(1);
     expect(r.timedOut).toBe(0);   // classified as an ordinary failure, not a timeout
     expect(r.published).toBe(2);  // the batch was NOT cut — rows 2 and 3 still published
+  });
+});
+
+// ===========================================================================
+// FINDING-M93-02 — SOURCE-SIDE TRANSACTION BOUNDEDNESS
+// (independent Codex GPT-5.6 Sol High adversarial audit)
+// While the relay holds `FOR UPDATE SKIP LOCKED` row locks, EVERY blocking
+// source operation — the claim, the processed / failed marks, and DEFERRED
+// work drained before COMMIT — must have a finite mechanical bound and be
+// interruptible by a worker shutdown. Two complementary protections:
+//   1. transaction-local `statement_timeout` + `lock_timeout` (server-side
+//      deadline, fires even if the app signal is lost);
+//   2. real `PendingQuery.cancel()` on the worker shutdown signal.
+// The publish-timeout signal is NEVER reused for source marks (R7).
+// ===========================================================================
+
+describe("§M9.3 FINDING-M93-02 — source transaction boundedness (config)", () => {
+  it("(M93-02 config) source-SQL safety clamps reject NaN / Infinity / negative and bound the range", () => {
+    // NaN / Infinity / ≤0 → finite default
+    for (const bad of [undefined, Number.NaN, Number.POSITIVE_INFINITY, -1, 0, Number.NEGATIVE_INFINITY]) {
+      expect(clampSourceStatementTimeoutMs(bad)).toBe(RELAY_SOURCE_SQL.STATEMENT_TIMEOUT.DEFAULT_MS);
+      expect(clampSourceLockTimeoutMs(bad)).toBe(RELAY_SOURCE_SQL.LOCK_TIMEOUT.DEFAULT_MS);
+    }
+    // in range → preserved (truncated); out of range → clamped to min / max
+    expect(clampSourceStatementTimeoutMs(1000)).toBe(1000);
+    expect(clampSourceStatementTimeoutMs(10)).toBe(RELAY_SOURCE_SQL.STATEMENT_TIMEOUT.MIN_MS);
+    expect(clampSourceStatementTimeoutMs(999_999)).toBe(RELAY_SOURCE_SQL.STATEMENT_TIMEOUT.MAX_MS);
+    expect(clampSourceLockTimeoutMs(800)).toBe(800);
+    expect(clampSourceLockTimeoutMs(1)).toBe(RELAY_SOURCE_SQL.LOCK_TIMEOUT.MIN_MS);
+    expect(clampSourceLockTimeoutMs(999_999)).toBe(RELAY_SOURCE_SQL.LOCK_TIMEOUT.MAX_MS);
+
+    // both bounds are finite
+    for (const b of [RELAY_SOURCE_SQL.STATEMENT_TIMEOUT, RELAY_SOURCE_SQL.LOCK_TIMEOUT]) {
+      expect(Number.isFinite(b.DEFAULT_MS) && Number.isFinite(b.MIN_MS) && Number.isFinite(b.MAX_MS)).toBe(true);
+    }
+  });
+
+  it("(M93-02 config) resolveSourceSqlSafety reads env, never falls back to a business SLA", () => {
+    const d = resolveSourceSqlSafety({});
+    expect(d.sourceStatementTimeoutMs).toBe(RELAY_SOURCE_SQL.STATEMENT_TIMEOUT.DEFAULT_MS);
+    expect(d.sourceLockTimeoutMs).toBe(RELAY_SOURCE_SQL.LOCK_TIMEOUT.DEFAULT_MS);
+
+    const set = resolveSourceSqlSafety({
+      RELAY_SOURCE_STATEMENT_TIMEOUT_MS: "1200",
+      RELAY_SOURCE_LOCK_TIMEOUT_MS: "900",
+    });
+    expect(set.sourceStatementTimeoutMs).toBe(1200);
+    expect(set.sourceLockTimeoutMs).toBe(900);
+
+    const junk = resolveSourceSqlSafety({
+      RELAY_SOURCE_STATEMENT_TIMEOUT_MS: "not-a-number",
+      RELAY_SOURCE_LOCK_TIMEOUT_MS: "   ",
+    });
+    expect(junk.sourceStatementTimeoutMs).toBe(RELAY_SOURCE_SQL.STATEMENT_TIMEOUT.DEFAULT_MS);
+    expect(junk.sourceLockTimeoutMs).toBe(RELAY_SOURCE_SQL.LOCK_TIMEOUT.DEFAULT_MS);
+  });
+});
+
+describe("§M9.3 FINDING-M93-02 — source transaction boundedness (real PostgreSQL)", () => {
+  const PROGRESS_URL = process.env.TEST_PROGRESS_DATABASE_URL;
+  const LIVE = () => dbInstance.engine === "live-pg" && !!PROGRESS_URL;
+  const SHORT_MS = 1000; // a short, allowed source-SQL safety window for the audit
+
+  function skipUnlessLive(): boolean {
+    if (LIVE()) return false;
+    console.warn(
+      "[m9.3 FINDING-M93-02] source statement/lock/COMMIT boundedness + real cancellation require TEST_PROGRESS_DATABASE_URL on a live PostgreSQL 17; PGlite skipped (no cross-connection cancel / enforced timeouts).",
+    );
+    return true;
+  }
+
+  async function seedOne(): Promise<string> {
+    const res = await repos.studySessions.createStudySession(randomUUID(), {
+      subjectId: SUBJECT, topicId: TOPIC, questionCount: 1, correct: 1, wrong: 0, blank: 0,
+    });
+    const [row] = await dbInstance.sql`SELECT event_id FROM domain_outbox WHERE aggregate_id = ${res.summary.id}`;
+    return String(row.event_id);
+  }
+
+  /** Install a BEFORE UPDATE row trigger on `domain_outbox` that hangs when the named column advances. */
+  async function installUpdateBlocker(on: "processed" | "failed"): Promise<void> {
+    const cond =
+      on === "processed"
+        ? "NEW.processed_at IS NOT NULL AND OLD.processed_at IS NULL"
+        : "NEW.attempt_count > OLD.attempt_count";
+    await dbInstance.sql.unsafe(`
+      CREATE OR REPLACE FUNCTION _m93_block_src() RETURNS trigger AS $$
+      BEGIN IF ${cond} THEN PERFORM pg_sleep(30); END IF; RETURN NEW; END; $$ LANGUAGE plpgsql;
+    `);
+    await dbInstance.sql.unsafe(`
+      CREATE TRIGGER _m93_block_src_trg BEFORE UPDATE ON domain_outbox
+      FOR EACH ROW EXECUTE FUNCTION _m93_block_src();
+    `);
+  }
+
+  /** Install a DEFERRABLE INITIALLY DEFERRED constraint trigger that hangs at SET CONSTRAINTS / COMMIT. */
+  async function installDeferredCommitBlocker(): Promise<void> {
+    await dbInstance.sql.unsafe(`
+      CREATE OR REPLACE FUNCTION _m93_defer_commit() RETURNS trigger AS $$
+      BEGIN PERFORM pg_sleep(30); RETURN NULL; END; $$ LANGUAGE plpgsql;
+    `);
+    await dbInstance.sql.unsafe(`
+      CREATE CONSTRAINT TRIGGER _m93_defer_commit_trg
+      AFTER UPDATE ON domain_outbox
+      DEFERRABLE INITIALLY DEFERRED
+      FOR EACH ROW EXECUTE FUNCTION _m93_defer_commit();
+    `);
+  }
+
+  async function dropBlockers(): Promise<void> {
+    await dbInstance.sql.unsafe(`DROP TRIGGER IF EXISTS _m93_block_src_trg ON domain_outbox`);
+    await dbInstance.sql.unsafe(`DROP TRIGGER IF EXISTS _m93_defer_commit_trg ON domain_outbox`);
+    await dbInstance.sql.unsafe(`DROP FUNCTION IF EXISTS _m93_block_src()`);
+    await dbInstance.sql.unsafe(`DROP FUNCTION IF EXISTS _m93_defer_commit()`);
+  }
+
+  /** Hold a table lock on `domain_outbox` from a SEPARATE connection while `fn` runs. Always released. */
+  async function withTableLock(mode: string, fn: () => Promise<void>): Promise<void> {
+    const blocker = postgres(PROGRESS_URL!, { max: 1, prepare: false });
+    let release: () => void = () => {};
+    const held = blocker
+      .begin(async (tx) => {
+        // self-heal: a transaction-local `idle_in_transaction_session_timeout` on
+        // this BLOCKER connection (a test fixture, NOT the relay source tx)
+        // guarantees the lock is never held forever if the test process is killed.
+        await tx`SELECT set_config('idle_in_transaction_session_timeout', '15000', true),
+                        set_config('statement_timeout', '20000', true)`;
+        await tx.unsafe(`LOCK TABLE domain_outbox IN ${mode} MODE`);
+        await new Promise<void>((r) => {
+          release = r;
+        });
+      })
+      .catch(() => {});
+    await new Promise((r) => setTimeout(r, 150)); // let the LOCK land
+    try {
+      await fn();
+    } finally {
+      release();
+      await held;
+      await blocker.end({ timeout: 2 });
+    }
+  }
+
+  afterEach(async () => {
+    if (LIVE()) await dropBlockers();
+  });
+
+  it("(M93-02 t1) blocked CLAIM + worker abort → real cancellation, prompt exit, tx rolled back", async () => {
+    if (skipUnlessLive()) return;
+    await seedOne();
+    await withTableLock("ACCESS EXCLUSIVE", async () => {
+      const ctl = new AbortController();
+      const startedAt = Date.now();
+      setTimeout(() => ctl.abort(), 100);
+      const r = await relayDrainOnce(dbInstance.sql, realBackbone, {
+        signal: ctl.signal,
+        sourceStatementTimeoutMs: 30_000,
+        sourceLockTimeoutMs: 30_000,
+      });
+      const elapsed = Date.now() - startedAt;
+      expect(r.aborted).toBe(true);
+      expect(r.published).toBe(0);
+      expect(elapsed).toBeLessThan(5_000); // cancelled ~100ms + cancel latency — NOT waiting on the lock
+    });
+    // backbone never touched, row still claimable, and a healthy pass now drains it
+    const healthy = await relayDrainOnce(dbInstance.sql, realBackbone);
+    expect(healthy.published).toBe(1);
+  });
+
+  it("(M93-02 t2) blocked CLAIM + source lock_timeout (no worker abort) → query fails, relay rejects, no publish", async () => {
+    if (skipUnlessLive()) return;
+    await seedOne();
+    await withTableLock("ACCESS EXCLUSIVE", async () => {
+      const startedAt = Date.now();
+      await expect(
+        relayDrainOnce(dbInstance.sql, realBackbone, {
+          sourceStatementTimeoutMs: 30_000,
+          sourceLockTimeoutMs: SHORT_MS,
+        }),
+      ).rejects.toThrow(/lock timeout|canceling statement/i);
+      expect(Date.now() - startedAt).toBeLessThan(5_000);
+    });
+    const [msg] = await backboneInstance.sql`SELECT count(*)::int AS c FROM event_backbone.messages`;
+    expect(Number(msg.c)).toBe(0); // claim never completed → nothing published
+    const healthy = await relayDrainOnce(dbInstance.sql, realBackbone);
+    expect(healthy.published).toBe(1);
+  });
+
+  it("(M93-02 t3) blocked MARK-PROCESSED + worker abort → real cancel, rollback, processed_at NULL, ALREADY_PRESENT recovery", async () => {
+    if (skipUnlessLive()) return;
+    const eventId = await seedOne();
+    await installUpdateBlocker("processed");
+
+    const ctl = new AbortController();
+    const startedAt = Date.now();
+    setTimeout(() => ctl.abort(), 100); // the exact Codex failure mode: abort ~100ms into a blocked mark
+    const r = await relayDrainOnce(dbInstance.sql, realBackbone, {
+      signal: ctl.signal,
+      sourceStatementTimeoutMs: 30_000, // prove the ABORT (not the timeout) is what interrupts it
+    });
+    const elapsed = Date.now() - startedAt;
+    expect(r.aborted).toBe(true);
+    expect(elapsed).toBeLessThan(5_000); // NOT ~2.2s+ and NOT 30s
+
+    const [row] = await dbInstance.sql`SELECT processed_at, attempt_count FROM domain_outbox WHERE event_id = ${eventId}::uuid`;
+    expect(row.processed_at).toBeNull();           // source tx rolled back
+    expect(Number(row.attempt_count)).toBe(0);
+    const [msg] = await backboneInstance.sql`SELECT count(*)::int AS c FROM event_backbone.messages WHERE event_id = ${eventId}::uuid`;
+    expect(Number(msg.c)).toBe(1);                 // publish-before-mark: the backbone HAS it
+
+    await dropBlockers();
+    // another connection claims the row immediately, and a retry recovers via ALREADY_PRESENT (SAME eventId)
+    const other = postgres(PROGRESS_URL!, { max: 1, prepare: false });
+    try {
+      const claimed = await other.begin(async (tx) => (await claimOutboxBatch(tx, 5)).map((x) => x.eventId));
+      expect(claimed).toContain(eventId);
+    } finally {
+      await other.end({ timeout: 2 });
+    }
+    const recovery = await relayDrainOnce(dbInstance.sql, realBackbone);
+    expect(recovery.alreadyPresent).toBe(1);
+    expect(recovery.published).toBe(0);
+    const [after] = await dbInstance.sql`SELECT processed_at FROM domain_outbox WHERE event_id = ${eventId}::uuid`;
+    expect(after.processed_at).not.toBeNull();
+  });
+
+  it("(M93-02 t4) blocked MARK-PROCESSED + source statement_timeout (NO worker abort) → ~1 window, rollback, dedup recovery", async () => {
+    if (skipUnlessLive()) return;
+    const eventId = await seedOne();
+    await installUpdateBlocker("processed");
+
+    const startedAt = Date.now();
+    await expect(
+      relayDrainOnce(dbInstance.sql, realBackbone, { sourceStatementTimeoutMs: SHORT_MS }),
+    ).rejects.toThrow(/canceling statement due to statement timeout/i);
+    const elapsed = Date.now() - startedAt;
+    expect(elapsed).toBeGreaterThan(SHORT_MS * 0.5);
+    expect(elapsed).toBeLessThan(SHORT_MS * 6); // ~one source statement window, NOT pg_sleep(30)
+
+    const [row] = await dbInstance.sql`SELECT processed_at FROM domain_outbox WHERE event_id = ${eventId}::uuid`;
+    expect(row.processed_at).toBeNull(); // no false processed_at success
+    const [msg] = await backboneInstance.sql`SELECT count(*)::int AS c FROM event_backbone.messages WHERE event_id = ${eventId}::uuid`;
+    expect(Number(msg.c)).toBe(1);
+
+    await dropBlockers();
+    const recovery = await relayDrainOnce(dbInstance.sql, realBackbone);
+    expect(recovery.alreadyPresent).toBe(1);
+  });
+
+  it("(M93-02 t5) blocked MARK-FAILED + worker abort → real cancel, rollback, attempt_count unchanged", async () => {
+    if (skipUnlessLive()) return;
+    const eventId = await seedOne();
+    const prog = new ProgrammableBackbone(realBackbone);
+    prog.failNext = 1; // ordinary fast publish failure → relay tries to write failure accounting
+    await installUpdateBlocker("failed");
+
+    const ctl = new AbortController();
+    const startedAt = Date.now();
+    setTimeout(() => ctl.abort(), 100);
+    const r = await relayDrainOnce(dbInstance.sql, prog, { signal: ctl.signal, sourceStatementTimeoutMs: 30_000 });
+    expect(r.aborted).toBe(true);
+    expect(Date.now() - startedAt).toBeLessThan(5_000);
+
+    const [row] = await dbInstance.sql`SELECT processed_at, attempt_count FROM domain_outbox WHERE event_id = ${eventId}::uuid`;
+    expect(row.processed_at).toBeNull();
+    expect(Number(row.attempt_count)).toBe(0); // failure accounting itself rolled back — row stays retryable
+  });
+
+  it("(M93-02 t6) blocked MARK-FAILED + source statement_timeout → relay rejects ~1 window, no fake failure accounting", async () => {
+    if (skipUnlessLive()) return;
+    const eventId = await seedOne();
+    const prog = new ProgrammableBackbone(realBackbone);
+    prog.failNext = 1;
+    await installUpdateBlocker("failed");
+
+    const startedAt = Date.now();
+    await expect(
+      relayDrainOnce(dbInstance.sql, prog, { sourceStatementTimeoutMs: SHORT_MS }),
+    ).rejects.toThrow(/statement timeout/i);
+    expect(Date.now() - startedAt).toBeLessThan(SHORT_MS * 6);
+
+    const [row] = await dbInstance.sql`SELECT processed_at, attempt_count, last_error FROM domain_outbox WHERE event_id = ${eventId}::uuid`;
+    expect(row.processed_at).toBeNull();
+    expect(Number(row.attempt_count)).toBe(0); // R13 — correct: the failure UPDATE could not commit
+    expect(row.last_error).toBeNull();
+  });
+
+  it("(M93-02 t7) DEFERRED COMMIT blocker + source statement_timeout → SET CONSTRAINTS drains it, bounded rollback", async () => {
+    if (skipUnlessLive()) return;
+    const eventId = await seedOne();
+    await installDeferredCommitBlocker();
+
+    const startedAt = Date.now();
+    // publish + markProcessed succeed inside the tx; the deferred trigger only fires
+    // at `SET CONSTRAINTS ALL IMMEDIATE` — which runs INSIDE the bounded region.
+    await expect(
+      relayDrainOnce(dbInstance.sql, realBackbone, { sourceStatementTimeoutMs: SHORT_MS }),
+    ).rejects.toThrow(/statement timeout/i);
+    const elapsed = Date.now() - startedAt;
+    expect(elapsed).toBeLessThan(SHORT_MS * 8); // bounded — NOT the pg_sleep(30) COMMIT hang
+
+    const [row] = await dbInstance.sql`SELECT processed_at FROM domain_outbox WHERE event_id = ${eventId}::uuid`;
+    expect(row.processed_at).toBeNull(); // COMMIT work rolled back — processed mark did NOT commit
+    const [msg] = await backboneInstance.sql`SELECT count(*)::int AS c FROM event_backbone.messages WHERE event_id = ${eventId}::uuid`;
+    expect(Number(msg.c)).toBe(1);
+
+    await dropBlockers();
+    const recovery = await relayDrainOnce(dbInstance.sql, realBackbone);
+    expect(recovery.alreadyPresent).toBe(1);
+  });
+
+  it("(M93-02 t8) a source timeout releases EVERY claimed row lock to a second connection", async () => {
+    if (skipUnlessLive()) return;
+    const ids = [await seedOne(), await seedOne(), await seedOne()];
+    await installUpdateBlocker("processed");
+
+    // batch of 3: row 1 publishes then its mark blocks → source statement_timeout → whole tx rolls back
+    await expect(
+      relayDrainOnce(dbInstance.sql, realBackbone, { batchSize: 3, sourceStatementTimeoutMs: SHORT_MS }),
+    ).rejects.toThrow(/statement timeout/i);
+
+    await dropBlockers();
+    // a fresh connection claims ALL three rows — no FOR UPDATE lock retained by the rolled-back tx
+    const other = postgres(PROGRESS_URL!, { max: 1, prepare: false });
+    try {
+      const claimed = await other.begin(async (tx) => (await claimOutboxBatch(tx, 10)).map((x) => x.eventId));
+      expect([...claimed].sort()).toEqual([...ids].sort());
+    } finally {
+      await other.end({ timeout: 2 });
+    }
+  });
+
+  it("(M93-02 t9) the relay pool recovers after a cancelled source query — a later healthy pass drains cleanly", async () => {
+    if (skipUnlessLive()) return;
+    await seedOne();
+    await installUpdateBlocker("processed");
+    const ctl = new AbortController();
+    setTimeout(() => ctl.abort(), 100);
+    const aborted = await relayDrainOnce(dbInstance.sql, realBackbone, { signal: ctl.signal, sourceStatementTimeoutMs: 30_000 });
+    expect(aborted.aborted).toBe(true);
+    await dropBlockers();
+
+    // no orphan backend query left pinning any row; the SAME pool drains every
+    // pending event (the first event was published-before-mark then rolled back
+    // at the mark → it recovers via ALREADY_PRESENT, the two fresh ones publish).
+    await seedOne();
+    await seedOne();
+    const healthy = await relayDrainOnce(dbInstance.sql, realBackbone, { batchSize: 10 });
+    expect(healthy.published + healthy.alreadyPresent).toBe(3);
+    const lag = await getOutboxLag(dbInstance.sql);
+    expect(lag.pendingCount).toBe(0);
+  });
+
+  it("(M93-02 t10) R7 nonregression — a PUBLISH timeout still commits its failure accounting under the source limits", async () => {
+    // runs on PGlite too: the publish-timeout signal must NOT leak into markOutboxFailed.
+    const eventId = await seedOne();
+    const r = await relayDrainOnce(dbInstance.sql, new HangingBackbone(), {
+      publishTimeoutMs: 1000,
+      sourceStatementTimeoutMs: 5000,
+    });
+    expect(r.timedOut).toBe(1);
+    expect(r.failed).toBe(1);
+    expect(r.aborted).toBe(false);
+
+    const [row] = await dbInstance.sql`SELECT processed_at, attempt_count, last_error FROM domain_outbox WHERE event_id = ${eventId}::uuid`;
+    expect(row.processed_at).toBeNull();
+    expect(Number(row.attempt_count)).toBe(1);      // failure accounting COMMITTED — the worker signal never fired
+    expect(String(row.last_error)).toMatch(/timeout|worker-safety|cancelled/i);
+  });
+
+  it("(M93-02 t11) SourceQueryAbortedError is the shutdown class — not thrown for a plain source failure", () => {
+    const e = new SourceQueryAbortedError("x");
+    expect(e).toBeInstanceOf(Error);
+    expect(e.code).toBe("SOURCE_QUERY_ABORTED");
+    expect(e.name).toBe("SourceQueryAbortedError");
   });
 });
 

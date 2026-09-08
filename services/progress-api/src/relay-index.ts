@@ -12,7 +12,7 @@ import { createLogger } from "@kpss/service-core";
 import { runProgressMigrations } from "./db/migrate.js";
 import { runEventBackboneMigrations } from "./events/backbone-migrate.js";
 import { PostgresEventBackbone } from "./events/postgres-event-backbone.js";
-import { resolveRelayConfig } from "./events/relay-config.js";
+import { resolveRelayConfig, resolveSourceSqlSafety } from "./events/relay-config.js";
 import { runRelayLoop } from "./events/relay-runner.js";
 import { getOutboxLag } from "./events/progress-outbox-store.js";
 
@@ -47,9 +47,21 @@ async function main(): Promise<void> {
   const publishTimeoutMs = process.env.RELAY_PUBLISH_TIMEOUT_MS
     ? Number.parseInt(process.env.RELAY_PUBLISH_TIMEOUT_MS, 10)
     : undefined;
+  // FINDING-M93-02 — finite source-SQL worker-safety limits (no business fallback).
+  const { sourceStatementTimeoutMs, sourceLockTimeoutMs } = resolveSourceSqlSafety();
 
-  logger.info("relay_started", { publishTimeoutMs: publishTimeoutMs ?? "default" });
-  const summary = await runRelayLoop(progressSql, backbone, { signal: controller.signal, logger, publishTimeoutMs });
+  logger.info("relay_started", {
+    publishTimeoutMs: publishTimeoutMs ?? "default",
+    sourceStatementTimeoutMs,
+    sourceLockTimeoutMs,
+  });
+  const summary = await runRelayLoop(progressSql, backbone, {
+    signal: controller.signal,
+    logger,
+    publishTimeoutMs,
+    sourceStatementTimeoutMs,
+    sourceLockTimeoutMs,
+  });
   clearInterval(lagTimer);
 
   logger.info("relay_stopped", { ...summary });

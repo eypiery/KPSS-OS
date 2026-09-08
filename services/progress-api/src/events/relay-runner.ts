@@ -24,6 +24,16 @@ export interface RelayRunnerOptions {
    * Threaded into every publish; default 15000, clamped [1000, 120000].
    */
   publishTimeoutMs?: number;
+  /**
+   * Transaction-local source `statement_timeout` in ms (worker safety, NOT a
+   * business threshold). Default 5000, clamped [500, 60000].
+   */
+  sourceStatementTimeoutMs?: number;
+  /**
+   * Transaction-local source `lock_timeout` in ms (worker safety). Default 2000,
+   * clamped [250, 30000].
+   */
+  sourceLockTimeoutMs?: number;
   logger?: Pick<StructuredLogger, "info" | "warn" | "error">;
   /** Test hook — invoked once per completed drain. */
   onBatch?: (result: RelayDrainResult) => void;
@@ -65,12 +75,20 @@ export async function runRelayLoop(
   const idleSleepMs = options.idleSleepMs ?? 1000;
   const failureSleepMs = options.failureSleepMs ?? 2000;
   const publishTimeoutMs = options.publishTimeoutMs;
+  const sourceStatementTimeoutMs = options.sourceStatementTimeoutMs;
+  const sourceLockTimeoutMs = options.sourceLockTimeoutMs;
   const summary: RelayRunSummary = { batches: 0, published: 0, alreadyPresent: 0, failed: 0 };
 
   while (!signal.aborted) {
     let result: RelayDrainResult | null = null;
     try {
-      result = await relayDrainOnce(progressSql, backbone, { batchSize, signal, publishTimeoutMs });
+      result = await relayDrainOnce(progressSql, backbone, {
+        batchSize,
+        signal,
+        publishTimeoutMs,
+        sourceStatementTimeoutMs,
+        sourceLockTimeoutMs,
+      });
     } catch (err) {
       logger?.error("relay_drain_error", err, { failureSleepMs });
       await abortableSleep(failureSleepMs, signal);

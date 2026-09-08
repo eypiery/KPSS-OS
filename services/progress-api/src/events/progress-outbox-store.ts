@@ -9,6 +9,7 @@
 
 import type postgres from "postgres";
 import { sanitizeOutboxError } from "./sanitize-error.js";
+import { runCancellableSourceQuery } from "./source-query.js";
 
 /** A `postgres.Sql` client or an in-flight transaction handle — both are callable. */
 export type SqlExecutor = postgres.Sql | postgres.TransactionSql;
@@ -66,18 +67,29 @@ function toIso(value: unknown): string {
  * the same row. Ordering is `created_at, event_id` (local convenience only — NO
  * global ordering promise). Must run inside a transaction that stays open for
  * the publish + mark cycle.
+ *
+ * `signal` (FINDING-M93-02) is the WORKER shutdown signal — when it fires the
+ * real backend statement is cancelled (SQLSTATE `57014`) so the source
+ * transaction rolls back and its row locks release promptly.
  */
-export async function claimOutboxBatch(sql: SqlExecutor, limit?: number): Promise<OutboxRow[]> {
+export async function claimOutboxBatch(
+  sql: SqlExecutor,
+  limit?: number,
+  signal?: AbortSignal,
+): Promise<OutboxRow[]> {
   const n = clampBatch(limit);
-  const rows = await sql<Record<string, unknown>[]>`
-    SELECT event_id, event_type, contract_version, aggregate_type, aggregate_id,
-           envelope, created_at, attempt_count
-    FROM domain_outbox
-    WHERE processed_at IS NULL
-    ORDER BY created_at, event_id
-    FOR UPDATE SKIP LOCKED
-    LIMIT ${n}
-  `;
+  const rows = await runCancellableSourceQuery<Record<string, unknown>[]>(
+    sql`
+      SELECT event_id, event_type, contract_version, aggregate_type, aggregate_id,
+             envelope, created_at, attempt_count
+      FROM domain_outbox
+      WHERE processed_at IS NULL
+      ORDER BY created_at, event_id
+      FOR UPDATE SKIP LOCKED
+      LIMIT ${n}
+    `,
+    signal,
+  );
   return rows.map((r) => ({
     eventId: String(r.event_id),
     eventType: String(r.event_type),
@@ -92,28 +104,54 @@ export async function claimOutboxBatch(sql: SqlExecutor, limit?: number): Promis
 
 /**
  * Idempotent — `processed_at` is written only while still NULL, so the first
- * processing time is preserved and a duplicate mark is a no-op.
+ * processing time is preserved and a duplicate mark is a no-op. `signal`
+ * (FINDING-M93-02) is the WORKER shutdown signal: an in-flight mark blocked on a
+ * lock / trigger is really cancelled and the whole source transaction rolls
+ * back (`processed_at` stays NULL — the backbone copy is recovered next pass
+ * via `ALREADY_PRESENT`).
  */
-export async function markOutboxProcessed(sql: SqlExecutor, eventId: string, at: Date = new Date()): Promise<void> {
-  await sql`
-    UPDATE domain_outbox
-    SET processed_at = ${at.toISOString()}::timestamptz
-    WHERE event_id = ${eventId}::uuid AND processed_at IS NULL
-  `;
+export async function markOutboxProcessed(
+  sql: SqlExecutor,
+  eventId: string,
+  at: Date = new Date(),
+  signal?: AbortSignal,
+): Promise<void> {
+  await runCancellableSourceQuery(
+    sql`
+      UPDATE domain_outbox
+      SET processed_at = ${at.toISOString()}::timestamptz
+      WHERE event_id = ${eventId}::uuid AND processed_at IS NULL
+    `,
+    signal,
+  );
 }
 
 /**
  * Failure accounting: `processed_at` stays NULL (a later run re-claims), the
  * attempt counter increments EXACTLY once, `last_error` gets a bounded /
  * sanitized message. No automatic infinite-retry loop, no DLQ (that is M9.4).
+ *
+ * `signal` (FINDING-M93-02) is the WORKER shutdown signal — NEVER a per-publish
+ * timeout signal: after a publish times out we still persist this row's failure
+ * accounting (bounded by the source `statement_timeout`). If the mark itself is
+ * cancelled / times out the whole source transaction rolls back and
+ * `attempt_count` is left unchanged — the row stays retryable.
  */
-export async function markOutboxFailed(sql: SqlExecutor, eventId: string, error: unknown): Promise<void> {
-  await sql`
-    UPDATE domain_outbox
-    SET attempt_count = attempt_count + 1,
-        last_error = ${sanitizeOutboxError(error)}
-    WHERE event_id = ${eventId}::uuid AND processed_at IS NULL
-  `;
+export async function markOutboxFailed(
+  sql: SqlExecutor,
+  eventId: string,
+  error: unknown,
+  signal?: AbortSignal,
+): Promise<void> {
+  await runCancellableSourceQuery(
+    sql`
+      UPDATE domain_outbox
+      SET attempt_count = attempt_count + 1,
+          last_error = ${sanitizeOutboxError(error)}
+      WHERE event_id = ${eventId}::uuid AND processed_at IS NULL
+    `,
+    signal,
+  );
 }
 
 /** Observable source relay-lag (Phase 30). Low cardinality — counts + one timestamp. */

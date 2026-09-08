@@ -6,11 +6,44 @@
  * worker fails closed without it.
  */
 
+import { clampSourceStatementTimeoutMs, clampSourceLockTimeoutMs } from "./source-query.js";
+
 export interface RelayRuntimeConfig {
   /** The distinct logical DB that stores transport messages. */
   eventBackboneDatabaseUrl: string;
   /** The Progress logical DB that owns the source `domain_outbox`. */
   progressDatabaseUrl: string;
+}
+
+export interface RelaySourceSqlSafety {
+  /** Transaction-local `statement_timeout` (ms) for the relay source transaction. */
+  sourceStatementTimeoutMs: number;
+  /** Transaction-local `lock_timeout` (ms) for the relay source transaction. */
+  sourceLockTimeoutMs: number;
+}
+
+function parseFiniteMs(raw: string | undefined): number | undefined {
+  if (raw === undefined) return undefined;
+  const n = Number.parseInt(raw.trim(), 10);
+  return Number.isFinite(n) ? n : undefined;
+}
+
+/**
+ * Resolve the relay's SOURCE-SQL worker-safety limits (FINDING-M93-02) from env.
+ * These are WORKER SAFETY bounds, NOT business SLAs — there is NO fallback to a
+ * business threshold. Absent / NaN / Infinity / non-positive → the clamped
+ * finite default. Both returned values are always finite.
+ *
+ *   RELAY_SOURCE_STATEMENT_TIMEOUT_MS   default 5000, clamped [500, 60000]
+ *   RELAY_SOURCE_LOCK_TIMEOUT_MS        default 2000, clamped [250, 30000]
+ */
+export function resolveSourceSqlSafety(
+  env: Record<string, string | undefined> = process.env,
+): RelaySourceSqlSafety {
+  return {
+    sourceStatementTimeoutMs: clampSourceStatementTimeoutMs(parseFiniteMs(env.RELAY_SOURCE_STATEMENT_TIMEOUT_MS)),
+    sourceLockTimeoutMs: clampSourceLockTimeoutMs(parseFiniteMs(env.RELAY_SOURCE_LOCK_TIMEOUT_MS)),
+  };
 }
 
 function databaseName(url: string): string {
