@@ -4,6 +4,7 @@
  */
 
 import { HEADER_REQUEST_ID, type GameScope } from "@kpss/contracts";
+import { createServiceAuthHeaders } from "@kpss/service-core";
 import type { QuestionProvider } from "../domain/question-provider.js";
 import type { ServerGameItem } from "../domain/types.js";
 
@@ -42,9 +43,13 @@ export class ContentQuestionProvider implements QuestionProvider {
       [HEADER_REQUEST_ID]: `game-content-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
     };
 
-    if (this.serviceSecret) {
-      headers["x-service-auth"] = this.serviceSecret;
-    }
+    Object.assign(
+      headers,
+      createServiceAuthHeaders(
+        { callerId: "game-api", credential: this.serviceSecret },
+        headers,
+      ),
+    );
 
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.timeoutMs);

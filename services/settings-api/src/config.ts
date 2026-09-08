@@ -13,10 +13,9 @@ export interface SettingsApiConfig {
    * to the Core DATABASE_URL.
    */
   settingsDatabaseUrl?: string;
-  /**
-   * Shared secret authenticating trusted internal callers (nightly cron) to the
-   * Settings internal routes. `x-service-auth`, constant-time compared.
-   */
+  /** Stage-1 caller -> Settings credential registry. */
+  serviceAuthCallersJson?: string;
+  /** Stage-0 compatibility secret for Settings internal routes. */
   serviceSecret?: string;
 }
 
@@ -26,6 +25,7 @@ export function loadConfig(): SettingsApiConfig {
     environment: process.env.NODE_ENV || "development",
     serviceName: "kpss-settings-api",
     settingsDatabaseUrl: process.env.SETTINGS_DATABASE_URL ?? process.env.TEST_SETTINGS_DATABASE_URL,
+    serviceAuthCallersJson: process.env.SETTINGS_SERVICE_AUTH_CALLERS_JSON,
     serviceSecret: process.env.SETTINGS_SERVICE_SECRET,
   };
 }

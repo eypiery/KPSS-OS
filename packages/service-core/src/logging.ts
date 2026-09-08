@@ -46,6 +46,8 @@ const SENSITIVE_KEYS = new Set([
   "session",
   "studentprivatecontext",
   "service_role",
+  "x-service-auth",
+  "serviceauthcallersjson",
 ]);
 
 /**

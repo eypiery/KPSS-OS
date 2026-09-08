@@ -1,7 +1,7 @@
 /**
  * @fileoverview Typed Edge Gateway Client for the Standalone Analytics service.
  * Server-side only — the browser never learns the physical Analytics URL or the
- * internal service secret. Read failures return null / [] (the consumer shows an
+ * internal Core -> Analytics pair credential. Read failures return null / [] (the consumer shows an
  * empty/error state); there is NEVER a Core `insights` fallback.
  */
 
@@ -26,6 +26,7 @@ import type {
 import { HEADER_REQUEST_ID } from "@kpss/contracts";
 import { correlationHeadersFor } from "@/lib/observability/request-lineage";
 import { currentRequestLineage } from "@/lib/observability/next-lineage";
+import { createCoreServiceAuthHeaders } from "./service-credentials";
 
 export class AnalyticsServiceUnavailableError extends Error {
   constructor(message: string) {
@@ -44,7 +45,7 @@ interface CallOptions {
   method?: "GET" | "POST" | "PUT";
   body?: unknown;
   authToken?: string;
-  /** Use the internal service secret + explicit userId (cron flows only). */
+  /** Use the Core -> Analytics pair credential + explicit userId (cron only). */
   system?: boolean;
 }
 
@@ -84,7 +85,7 @@ export class AnalyticsServiceClient {
       if (!this.serviceSecret) {
         throw new Error("AnalyticsServiceClient: system call requires ANALYTICS_SERVICE_SECRET.");
       }
-      headers["x-service-auth"] = this.serviceSecret;
+      Object.assign(headers, createCoreServiceAuthHeaders(this.serviceSecret, headers));
     } else if (opts.authToken) {
       headers.Authorization = `Bearer ${opts.authToken}`;
     }

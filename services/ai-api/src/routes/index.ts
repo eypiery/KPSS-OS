@@ -2,7 +2,7 @@
  * @fileoverview Main router registration for AI API service.
  */
 
-import { HealthCheckManager, type HttpServer } from "@kpss/service-core";
+import { HealthCheckManager, createServiceAuthPolicy, type HttpServer } from "@kpss/service-core";
 import { registerHealthRoutes } from "./health.js";
 import { registerMetaRoutes } from "./meta.js";
 import { registerChatRoutes } from "./chat.js";
@@ -26,6 +26,14 @@ export function registerRoutes(
 
   if (repo) {
     registerThreadRoutes(server, repo);
-    registerInternalAiRoutes(server, repo, config.serviceSecret);
+    registerInternalAiRoutes(
+      server,
+      repo,
+      createServiceAuthPolicy({
+        registryJson: config.serviceAuthCallersJson,
+        legacySecret: config.serviceSecret,
+        configName: "AI_SERVICE_AUTH_CALLERS_JSON",
+      }),
+    );
   }
 }

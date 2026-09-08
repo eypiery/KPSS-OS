@@ -7,6 +7,8 @@
  * This client runs server-side only (Edge/Node).
  */
 
+import "server-only";
+
 import {
   HEADER_REQUEST_ID,
   type TopicProgressDto,
@@ -37,6 +39,7 @@ import {
 } from "@kpss/contracts";
 import { correlationHeadersFor } from "@/lib/observability/request-lineage";
 import { currentRequestLineage } from "@/lib/observability/next-lineage";
+import { createCoreServiceAuthHeaders } from "./service-credentials";
 
 
 export interface ProgressServiceClientOptions {
@@ -77,7 +80,7 @@ export class ProgressServiceClient {
     if (!this.serviceSecret) {
       throw new Error("ProgressServiceClient: system call requires PROGRESS_SERVICE_SECRET.");
     }
-    return { "x-service-auth": this.serviceSecret };
+    return createCoreServiceAuthHeaders(this.serviceSecret);
   }
 
   /** Per-day question totals through a date — system (x-service-auth). */
@@ -622,4 +625,3 @@ export class ProgressServiceClient {
 }
 
 export const progressServiceClient = new ProgressServiceClient();
-

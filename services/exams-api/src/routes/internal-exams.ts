@@ -13,7 +13,12 @@ import {
   type ExamsAiContextDto,
   type ExamsTrendInputsResponse,
 } from "@kpss/contracts";
-import { HttpServer, type RequestContext, requireServiceAuth } from "@kpss/service-core";
+import {
+  HttpServer,
+  type RequestContext,
+  type ServiceAuthPolicy,
+  requireServiceAuth,
+} from "@kpss/service-core";
 import type { IExamsRepository } from "../domain/types.js";
 
 const UUID_RE = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
@@ -21,13 +26,13 @@ const UUID_RE = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0
 export function registerInternalExamsRoutes(
   server: HttpServer,
   repository: IExamsRepository,
-  serviceSecret: string | undefined,
+  serviceAuthPolicy: ServiceAuthPolicy,
 ): void {
   // GET /v1/internal/exams/trend-inputs?userId=... — nightly cron R2/R3.
   server.get(
     "/v1/internal/exams/trend-inputs",
     async (ctx: RequestContext): Promise<ExamsTrendInputsResponse> => {
-      requireServiceAuth(ctx, serviceSecret);
+      requireServiceAuth(ctx, serviceAuthPolicy);
       const userId = ctx.query?.userId;
       if (!userId || !UUID_RE.test(userId)) {
         throw createBadRequestError("userId (UUID) query parametresi zorunludur.");
@@ -40,7 +45,7 @@ export function registerInternalExamsRoutes(
   server.get(
     "/v1/internal/exams/ai-context",
     async (ctx: RequestContext): Promise<ExamsAiContextDto> => {
-      requireServiceAuth(ctx, serviceSecret);
+      requireServiceAuth(ctx, serviceAuthPolicy);
       const userId = ctx.query?.userId;
       if (!userId || !UUID_RE.test(userId)) {
         throw createBadRequestError("userId (UUID) query parametresi zorunludur.");

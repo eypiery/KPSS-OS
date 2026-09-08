@@ -1,6 +1,6 @@
 /**
  * @fileoverview Internal system routes for AI Coach persistence (/v1/internal/ai).
- * Authenticates via x-service-auth / AI_SERVICE_SECRET (constant-time, fail-closed).
+ * Authenticates an explicit workload caller with its AI pair credential.
  * User JWTs alone cannot reach these endpoints or supply arbitrary userId overrides.
  */
 
@@ -18,7 +18,12 @@ import {
   type CreateAiThreadRequest,
   type RecordAiUsageRequest,
 } from "@kpss/contracts";
-import { HttpServer, type RequestContext, requireServiceAuth } from "@kpss/service-core";
+import {
+  HttpServer,
+  type RequestContext,
+  type ServiceAuthPolicy,
+  requireServiceAuth,
+} from "@kpss/service-core";
 import type { IAiPersistenceRepository } from "../domain/types.js";
 
 const UUID_RE = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
@@ -26,13 +31,13 @@ const UUID_RE = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0
 export function registerInternalAiRoutes(
   server: HttpServer,
   repo: IAiPersistenceRepository,
-  serviceSecret: string | undefined
+  serviceAuthPolicy: ServiceAuthPolicy
 ): void {
   // 1. POST /v1/internal/ai/usage — Record invocation usage metrics
   server.post(
     "/v1/internal/ai/usage",
     async (ctx: RequestContext): Promise<AiCoachUsageRecordDto> => {
-      requireServiceAuth(ctx, serviceSecret);
+      requireServiceAuth(ctx, serviceAuthPolicy);
 
       const body = ctx.body as Partial<RecordAiUsageRequest> | undefined;
       if (!body?.userId || !UUID_RE.test(body.userId)) {
@@ -61,7 +66,7 @@ export function registerInternalAiRoutes(
   server.get(
     "/v1/internal/ai/usage-summary",
     async (ctx: RequestContext): Promise<AiUsageSummaryDto> => {
-      requireServiceAuth(ctx, serviceSecret);
+      requireServiceAuth(ctx, serviceAuthPolicy);
 
       const userId = ctx.query?.userId;
       if (!userId || !UUID_RE.test(userId)) {
@@ -79,7 +84,7 @@ export function registerInternalAiRoutes(
   server.post(
     "/v1/internal/ai/rate-limit",
     async (ctx: RequestContext): Promise<AiRateLimitStatusDto> => {
-      requireServiceAuth(ctx, serviceSecret);
+      requireServiceAuth(ctx, serviceAuthPolicy);
 
       const body = ctx.body as Partial<ConsumeAiRateLimitRequest> | undefined;
       if (!body?.userId || !UUID_RE.test(body.userId)) {
@@ -97,7 +102,7 @@ export function registerInternalAiRoutes(
   server.post(
     "/v1/internal/ai/threads",
     async (ctx: RequestContext): Promise<AiCoachThreadDto> => {
-      requireServiceAuth(ctx, serviceSecret);
+      requireServiceAuth(ctx, serviceAuthPolicy);
 
       const body = ctx.body as (Partial<CreateAiThreadRequest> & { userId?: string }) | undefined;
       if (!body?.userId || !UUID_RE.test(body.userId)) {
@@ -112,7 +117,7 @@ export function registerInternalAiRoutes(
   server.get(
     "/v1/internal/ai/threads",
     async (ctx: RequestContext): Promise<{ threads: AiCoachThreadDto[] }> => {
-      requireServiceAuth(ctx, serviceSecret);
+      requireServiceAuth(ctx, serviceAuthPolicy);
 
       const userId = ctx.query?.userId;
       if (!userId || !UUID_RE.test(userId)) {
@@ -131,7 +136,7 @@ export function registerInternalAiRoutes(
   server.get(
     "/v1/internal/ai/threads/:id",
     async (ctx: RequestContext): Promise<AiCoachThreadDto> => {
-      requireServiceAuth(ctx, serviceSecret);
+      requireServiceAuth(ctx, serviceAuthPolicy);
 
       const userId = ctx.query?.userId;
       const threadId = ctx.params?.id;
@@ -155,7 +160,7 @@ export function registerInternalAiRoutes(
   server.delete(
     "/v1/internal/ai/threads/:id",
     async (ctx: RequestContext): Promise<{ ok: boolean }> => {
-      requireServiceAuth(ctx, serviceSecret);
+      requireServiceAuth(ctx, serviceAuthPolicy);
 
       const userId = ctx.query?.userId;
       const threadId = ctx.params?.id;
@@ -179,7 +184,7 @@ export function registerInternalAiRoutes(
   server.get(
     "/v1/internal/ai/threads/:id/messages",
     async (ctx: RequestContext): Promise<AiThreadMessagesResponse> => {
-      requireServiceAuth(ctx, serviceSecret);
+      requireServiceAuth(ctx, serviceAuthPolicy);
 
       const userId = ctx.query?.userId;
       const threadId = ctx.params?.id;
@@ -205,7 +210,7 @@ export function registerInternalAiRoutes(
   server.post(
     "/v1/internal/ai/threads/:id/messages",
     async (ctx: RequestContext): Promise<AiCoachMessageDto> => {
-      requireServiceAuth(ctx, serviceSecret);
+      requireServiceAuth(ctx, serviceAuthPolicy);
 
       const threadId = ctx.params?.id;
       if (!threadId || !UUID_RE.test(threadId)) {

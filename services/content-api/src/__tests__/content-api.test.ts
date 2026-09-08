@@ -7,7 +7,8 @@ describe("CONTENT-SERVICE-EXTRACT-A: Content API Independent Tests", () => {
   let app: ContentAppInstance;
   let baseUrl: string;
   let client: ContentServiceClient;
-  const TEST_SECRET = "kpss-test-content-secret-128bit-entropy-key-test";
+  const TEST_SECRET = "synthetic-core-to-content-credential";
+  const LEGACY_CONTENT_SECRET = "synthetic-content-legacy-credential";
 
   beforeAll(async () => {
     app = createContentApp({
@@ -15,7 +16,8 @@ describe("CONTENT-SERVICE-EXTRACT-A: Content API Independent Tests", () => {
         serviceName: "kpss-content-api-test",
         port: 0,
         environment: "test",
-        serviceSecret: TEST_SECRET,
+        serviceAuthCallersJson: JSON.stringify({ core: TEST_SECRET }),
+        serviceSecret: LEGACY_CONTENT_SECRET,
       },
     });
 

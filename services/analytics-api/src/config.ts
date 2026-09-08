@@ -21,7 +21,9 @@ const configSchema = z.object({
    * this is missing. No fallback to the Core DATABASE_URL.
    */
   analyticsDatabaseUrl: z.string().min(1).optional(),
-  /** Shared secret authenticating the nightly cron to Analytics internal routes. */
+  /** Stage-1 caller -> Analytics credential registry. */
+  serviceAuthCallersJson: z.string().optional(),
+  /** Stage-0 compatibility secret for Analytics internal routes. */
   serviceSecret: z.string().optional(),
 });
 
@@ -36,6 +38,7 @@ export function loadConfig(): AnalyticsServiceConfig {
     supabaseJwtSecret: process.env.SUPABASE_JWT_SECRET,
     progressApiBaseUrl: process.env.PROGRESS_API_BASE_URL,
     analyticsDatabaseUrl: process.env.ANALYTICS_DATABASE_URL ?? process.env.TEST_ANALYTICS_DATABASE_URL,
+    serviceAuthCallersJson: process.env.ANALYTICS_SERVICE_AUTH_CALLERS_JSON,
     serviceSecret: process.env.ANALYTICS_SERVICE_SECRET,
   });
 }

@@ -11,6 +11,7 @@ import {
   createLogger,
   createAuthMiddleware,
   createRedMetricsMiddleware,
+  createServiceAuthPolicy,
   type RedMetricsRegistry,
   SupabaseTokenVerifier,
   type StructuredLogger,
@@ -142,7 +143,11 @@ export function createExamsApp(
     healthManager,
     config.serviceName,
     startTime,
-    config.serviceSecret,
+    createServiceAuthPolicy({
+      registryJson: config.serviceAuthCallersJson,
+      legacySecret: config.serviceSecret,
+      configName: "EXAMS_SERVICE_AUTH_CALLERS_JSON",
+    }),
   );
 
   const close = async (): Promise<void> => {

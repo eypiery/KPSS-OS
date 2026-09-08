@@ -13,6 +13,7 @@ export interface AiApiConfig {
   supabaseAnonKey?: string;
   fakeAiEnabled?: boolean;
   databaseUrl?: string;
+  serviceAuthCallersJson?: string;
   serviceSecret?: string;
 }
 
@@ -39,6 +40,7 @@ export function loadConfig(): AiApiConfig {
     supabaseAnonKey: process.env.SUPABASE_ANON_KEY ?? process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
     fakeAiEnabled,
     databaseUrl: process.env.AI_DATABASE_URL ?? process.env.TEST_AI_DATABASE_URL,
+    serviceAuthCallersJson: process.env.AI_SERVICE_AUTH_CALLERS_JSON,
     serviceSecret: process.env.AI_SERVICE_SECRET,
   };
 }

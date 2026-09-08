@@ -3,7 +3,7 @@
  *
  * SETTINGS-CUTOVER-A — these routes are consumed by the nightly cron
  * orchestrator and the data backup/restore pipeline. They authenticate via
- * `x-service-auth` / SETTINGS_SERVICE_SECRET (constant-time compare, fail-closed).
+ * an explicit workload caller plus its Settings pair credential.
  *
  * Routes:
  *   POST /v1/internal/settings/refresh-candidates — bounded/fair windowing
@@ -23,6 +23,7 @@ import {
 import {
   HttpServer,
   RequestContext,
+  createServiceAuthPolicy,
   requireServiceAuth,
 } from "@kpss/service-core";
 import type { SettingsApiConfig } from "../config.js";
@@ -36,13 +37,17 @@ export function registerInternalRoutes(
   config: SettingsApiConfig,
   repo: ISettingsRepository,
 ): void {
-  const secret = config.serviceSecret;
+  const serviceAuthPolicy = createServiceAuthPolicy({
+    registryJson: config.serviceAuthCallersJson,
+    legacySecret: config.serviceSecret,
+    configName: "SETTINGS_SERVICE_AUTH_CALLERS_JSON",
+  });
 
   // POST /v1/internal/settings/refresh-candidates
   server.post(
     "/v1/internal/settings/refresh-candidates",
     async (ctx: RequestContext): Promise<SettingsRefreshCandidatesResponse> => {
-      requireServiceAuth(ctx, secret);
+      requireServiceAuth(ctx, serviceAuthPolicy);
       const body = ctx.body as Partial<SettingsRefreshCandidatesRequest> | undefined;
 
       if (!body) {
@@ -79,7 +84,7 @@ export function registerInternalRoutes(
   server.post(
     "/v1/internal/settings/refresh-attempt",
     async (ctx: RequestContext): Promise<{ ok: true }> => {
-      requireServiceAuth(ctx, secret);
+      requireServiceAuth(ctx, serviceAuthPolicy);
       const body = ctx.body as { userId?: string } | undefined;
 
       if (!body?.userId || !UUID_RE.test(body.userId)) {
@@ -95,7 +100,7 @@ export function registerInternalRoutes(
   server.post(
     "/v1/internal/settings/refresh-success",
     async (ctx: RequestContext): Promise<{ ok: true }> => {
-      requireServiceAuth(ctx, secret);
+      requireServiceAuth(ctx, serviceAuthPolicy);
       const body = ctx.body as { userId?: string; date?: string } | undefined;
 
       if (!body?.userId || !UUID_RE.test(body.userId)) {
@@ -114,7 +119,7 @@ export function registerInternalRoutes(
   server.get(
     "/v1/internal/settings/refresh-markers",
     async (ctx: RequestContext): Promise<SettingsRefreshMarkersDto> => {
-      requireServiceAuth(ctx, secret);
+      requireServiceAuth(ctx, serviceAuthPolicy);
       const userId = ctx.query?.userId;
 
       if (!userId || !UUID_RE.test(userId)) {
@@ -130,7 +135,7 @@ export function registerInternalRoutes(
   server.get(
     "/v1/internal/settings/user",
     async (ctx: RequestContext): Promise<UserSettingsDto> => {
-      requireServiceAuth(ctx, secret);
+      requireServiceAuth(ctx, serviceAuthPolicy);
       const userId = ctx.query?.userId;
 
       if (!userId || !UUID_RE.test(userId)) {

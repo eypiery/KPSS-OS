@@ -3,7 +3,7 @@
  */
 
 import type postgres from "postgres";
-import { HttpServer } from "@kpss/service-core";
+import { HttpServer, createServiceAuthPolicy } from "@kpss/service-core";
 import type { AnalyticsServiceConfig } from "../config.js";
 import type { IAnalyticsReader, IInsightsRepository } from "../domain/types.js";
 import { registerHealthRoutes } from "./health.js";
@@ -30,6 +30,14 @@ export function registerRoutes(
   registerTopicRoutes(server, reader);
   registerTrendRoutes(server, reader);
   registerInsightRoutes(server, reader, insightsRepository);
-  registerInternalInsightRoutes(server, insightsRepository, config.serviceSecret);
+  registerInternalInsightRoutes(
+    server,
+    insightsRepository,
+    createServiceAuthPolicy({
+      registryJson: config.serviceAuthCallersJson,
+      legacySecret: config.serviceSecret,
+      configName: "ANALYTICS_SERVICE_AUTH_CALLERS_JSON",
+    }),
+  );
   registerReportRoutes(server, reader);
 }

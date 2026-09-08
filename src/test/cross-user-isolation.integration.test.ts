@@ -33,7 +33,13 @@
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createNotFoundError } from "@kpss/contracts";
-import { HttpServer, SupabaseTokenVerifier, createAuthMiddleware, requireAuthenticatedUser } from "@kpss/service-core";
+import {
+  HttpServer,
+  SupabaseTokenVerifier,
+  createAuthMiddleware,
+  createServiceAuthHeaders,
+  requireAuthenticatedUser,
+} from "@kpss/service-core";
 import { db } from "@/db/client";
 import { withRlsDb } from "@/db/rls-client";
 import { workbookCards } from "@/db/schema/legacy";
@@ -96,7 +102,7 @@ interface HttpResult<T = unknown> {
   body: T;
 }
 
-/** Minimal request helper. `token` -> user Bearer; `serviceSecret` -> x-service-auth. */
+/** Minimal request helper. `token` -> user Bearer; `serviceSecret` -> Core pair credential. */
 async function call<T = unknown>(
   baseUrl: string,
   path: string,
@@ -109,7 +115,15 @@ async function call<T = unknown>(
 ): Promise<HttpResult<T>> {
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   if (options.token) headers.Authorization = `Bearer ${options.token}`;
-  if (options.serviceSecret) headers["x-service-auth"] = options.serviceSecret;
+  if (options.serviceSecret) {
+    Object.assign(
+      headers,
+      createServiceAuthHeaders(
+        { callerId: "core", credential: options.serviceSecret },
+        headers,
+      ),
+    );
+  }
 
   const res = await fetch(`${baseUrl}${path}`, {
     method: options.method ?? "GET",

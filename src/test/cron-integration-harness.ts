@@ -45,11 +45,12 @@ import { InMemorySettingsRepository } from "../../services/settings-api/src/adap
 import { createExamsApp, type ExamsAppInstance } from "../../services/exams-api/src/app.js";
 import { InMemoryExamsRepository } from "../../services/exams-api/src/adapters/in-memory-exams-adapter.js";
 
-const PLANNER_SECRET = "planner-cron-harness-secret";
-const PROGRESS_SECRET = "progress-cron-harness-secret";
-const ANALYTICS_SECRET = "analytics-cron-harness-secret";
-const SETTINGS_SECRET = "settings-cron-harness-secret";
-const EXAMS_SECRET = "exams-cron-harness-secret";
+const PLANNER_SECRET = "synthetic-core-to-planner-cron-credential";
+const PROGRESS_SECRET = "synthetic-core-to-progress-cron-credential";
+const PLANNER_PROGRESS_SECRET = "synthetic-planner-to-progress-cron-credential";
+const ANALYTICS_SECRET = "synthetic-core-to-analytics-cron-credential";
+const SETTINGS_SECRET = "synthetic-core-to-settings-cron-credential";
+const EXAMS_SECRET = "synthetic-core-to-exams-cron-credential";
 
 export interface CronHarness {
   plannerBaseUrl: string;
@@ -188,7 +189,15 @@ export async function startCronHarness(): Promise<CronHarness> {
     system: progressRepo,
   };
   const progressApp: ProgressAppInstance = createProgressApp({
-    config: { port: 0, environment: "test", serviceName: "kpss-progress-cron-harness", serviceSecret: PROGRESS_SECRET },
+    config: {
+      port: 0,
+      environment: "test",
+      serviceName: "kpss-progress-cron-harness",
+      serviceAuthCallersJson: JSON.stringify({
+        core: PROGRESS_SECRET,
+        "planner-api": PLANNER_PROGRESS_SECRET,
+      }),
+    },
     verifier,
     repositories: progressRepositories,
   });
@@ -196,13 +205,18 @@ export async function startCronHarness(): Promise<CronHarness> {
   const progressBaseUrl = `http://127.0.0.1:${progressPort}`;
 
   const plannerApp: PlannerAppInstance = createPlannerApp({
-    config: { port: 0, environment: "test", serviceName: "kpss-planner-cron-harness", serviceSecret: PLANNER_SECRET },
+    config: {
+      port: 0,
+      environment: "test",
+      serviceName: "kpss-planner-cron-harness",
+      serviceAuthCallersJson: JSON.stringify({ core: PLANNER_SECRET }),
+    },
     verifier,
     repository: new PostgresPlannerRepository(plannerDb.sql),
     clock: new IstanbulPlannerClock(),
     curriculumProvider: new CanonicalPlannerCurriculumProvider(),
     settingsProvider: new InMemoryPlannerSettingsProvider(),
-    progressProvider: new HttpPlannerProgressProvider(progressBaseUrl, PROGRESS_SECRET),
+    progressProvider: new HttpPlannerProgressProvider(progressBaseUrl, PLANNER_PROGRESS_SECRET),
   });
   const { port: plannerPort } = await plannerApp.server.listen(0);
   const plannerBaseUrl = `http://127.0.0.1:${plannerPort}`;
@@ -213,7 +227,7 @@ export async function startCronHarness(): Promise<CronHarness> {
       port: 0,
       environment: "test",
       serviceName: "kpss-analytics-cron-harness",
-      serviceSecret: ANALYTICS_SECRET,
+      serviceAuthCallersJson: JSON.stringify({ core: ANALYTICS_SECRET }),
     },
     verifier,
     dbClient: analyticsDb.sql,
@@ -227,7 +241,7 @@ export async function startCronHarness(): Promise<CronHarness> {
       port: 0,
       environment: "test",
       serviceName: "kpss-settings-cron-harness",
-      serviceSecret: SETTINGS_SECRET,
+      serviceAuthCallersJson: JSON.stringify({ core: SETTINGS_SECRET }),
     },
     verifier,
     repository: settingsRepo,
@@ -241,7 +255,7 @@ export async function startCronHarness(): Promise<CronHarness> {
       port: 0,
       environment: "test",
       serviceName: "kpss-exams-cron-harness",
-      serviceSecret: EXAMS_SECRET,
+      serviceAuthCallersJson: JSON.stringify({ core: EXAMS_SECRET }),
     },
     verifier,
     repository: examsRepo,

@@ -27,6 +27,7 @@ import {
 } from "@kpss/contracts";
 import { correlationHeadersFor } from "@/lib/observability/request-lineage";
 import { currentRequestLineage } from "@/lib/observability/next-lineage";
+import { createCoreServiceAuthHeaders } from "./service-credentials";
 
 export class SettingsServiceUnavailableError extends Error {
   constructor(message: string) {
@@ -38,7 +39,7 @@ export class SettingsServiceUnavailableError extends Error {
 export interface SettingsServiceClientOptions {
   baseUrl?: string;
   timeoutMs?: number;
-  /** Server-only shared secret for internal (system/cron) Settings routes. */
+  /** Server-only Core -> Settings pair credential for internal system routes. */
   serviceSecret?: string;
 }
 
@@ -47,7 +48,7 @@ interface CallOptions {
   body?: unknown;
   /** User JWT — forwarded as Bearer. */
   authToken?: string;
-  /** Use the internal service secret (system flows only). */
+  /** Use the Core -> Settings pair credential (system flows only). */
   system?: boolean;
 }
 
@@ -93,7 +94,7 @@ export class SettingsServiceClient {
       if (!this.serviceSecret) {
         throw new Error("SettingsServiceClient: system call requires SETTINGS_SERVICE_SECRET.");
       }
-      headers["x-service-auth"] = this.serviceSecret;
+      Object.assign(headers, createCoreServiceAuthHeaders(this.serviceSecret, headers));
     } else if (opts.authToken) {
       headers.Authorization = `Bearer ${opts.authToken}`;
     }

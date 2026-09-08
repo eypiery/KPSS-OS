@@ -4,14 +4,18 @@
  * Returns authoritative question material with correct answers for Game Engine.
  */
 
-import { randomUUID, timingSafeEqual, createHash } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import {
   createBadRequestError,
-  createForbiddenError,
   type GameQuestionSetRequest,
   type GameQuestionSetResponse,
 } from "@kpss/contracts";
-import { HttpServer, RequestContext } from "@kpss/service-core";
+import {
+  HttpServer,
+  RequestContext,
+  createServiceAuthPolicy,
+  requireServiceAuth,
+} from "@kpss/service-core";
 import {
   describeScope,
   getContentVersion,
@@ -21,33 +25,18 @@ import {
 } from "@kpss/study-content";
 import type { ContentApiConfig } from "../config.js";
 
-function safeCompareSecrets(provided: string, expected: string): boolean {
-  if (!provided || !expected) return false;
-  const hashA = createHash("sha256").update(provided).digest();
-  const hashB = createHash("sha256").update(expected).digest();
-  return timingSafeEqual(hashA, hashB);
-}
-
 export function registerInternalGameRoutes(server: HttpServer, config: ContentApiConfig): void {
+  const serviceAuthPolicy = createServiceAuthPolicy({
+    registryJson: config.serviceAuthCallersJson,
+    legacySecret: config.serviceSecret,
+    configName: "CONTENT_SERVICE_AUTH_CALLERS_JSON",
+  });
+
   server.post(
     "/v1/internal/game/question-sets",
     async (ctx: RequestContext): Promise<GameQuestionSetResponse> => {
       // 1. Service-to-service authentication validation
-      if (config.serviceSecret) {
-        const serviceAuthHeader = ctx.req.headers["x-service-auth"];
-        const authHeader = ctx.req.headers["authorization"];
-        let providedSecret: string | undefined;
-
-        if (typeof serviceAuthHeader === "string") {
-          providedSecret = serviceAuthHeader;
-        } else if (typeof authHeader === "string" && authHeader.startsWith("Bearer ")) {
-          providedSecret = authHeader.slice(7).trim();
-        }
-
-        if (!providedSecret || !safeCompareSecrets(providedSecret, config.serviceSecret)) {
-          throw createForbiddenError("Forbidden: Invalid service authentication credential");
-        }
-      }
+      requireServiceAuth(ctx, serviceAuthPolicy);
 
       // 2. Validate input payload
       const body = ctx.body as Partial<GameQuestionSetRequest> | undefined;

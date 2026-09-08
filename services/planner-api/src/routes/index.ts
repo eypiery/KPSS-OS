@@ -2,7 +2,7 @@
  * @fileoverview Route registration orchestrator for Planner API.
  */
 
-import { HttpServer } from "@kpss/service-core";
+import { HttpServer, createServiceAuthPolicy } from "@kpss/service-core";
 import type { PlannerServiceConfig } from "../config.js";
 import type { IPlannerClock } from "../domain/clock.js";
 import type {
@@ -35,6 +35,10 @@ export function registerRoutes(
     curriculumProvider,
     settingsProvider,
     progressProvider,
-    config.serviceSecret,
+    createServiceAuthPolicy({
+      registryJson: config.serviceAuthCallersJson,
+      legacySecret: config.serviceSecret,
+      configName: "PLANNER_SERVICE_AUTH_CALLERS_JSON",
+    }),
   );
 }

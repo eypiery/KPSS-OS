@@ -2,7 +2,7 @@
  * @fileoverview Main router registration for Progress Service.
  */
 
-import { HealthCheckManager, HttpServer } from "@kpss/service-core";
+import { HealthCheckManager, HttpServer, createServiceAuthPolicy } from "@kpss/service-core";
 import type { ProgressApiConfig } from "../config.js";
 import type { ProgressRepositories } from "../domain/types.js";
 import { registerHealthRoutes } from "./health.js";
@@ -26,6 +26,13 @@ export function registerRoutes(
   registerWrongAnswerRoutes(server, repositories.wrongAnswers);
   registerReviewRoutes(server, repositories.sr);
   registerStudySessionRoutes(server, repositories.studySessions);
-  registerInternalProgressRoutes(server, repositories, config.serviceSecret);
+  registerInternalProgressRoutes(
+    server,
+    repositories,
+    createServiceAuthPolicy({
+      registryJson: config.serviceAuthCallersJson,
+      legacySecret: config.serviceSecret,
+      configName: "PROGRESS_SERVICE_AUTH_CALLERS_JSON",
+    }),
+  );
 }
-

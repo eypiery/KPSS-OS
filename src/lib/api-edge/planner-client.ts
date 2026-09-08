@@ -7,6 +7,8 @@
  * a genuine 404 returns null.
  */
 
+import "server-only";
+
 import {
   HEADER_REQUEST_ID,
   type EnsureProgramProvisionedRequest,
@@ -34,6 +36,7 @@ import {
 } from "@kpss/contracts";
 import { correlationHeadersFor } from "@/lib/observability/request-lineage";
 import { currentRequestLineage } from "@/lib/observability/next-lineage";
+import { createCoreServiceAuthHeaders } from "./service-credentials";
 
 export class PlannerServiceUnavailableError extends Error {
   constructor(message: string) {
@@ -45,7 +48,7 @@ export class PlannerServiceUnavailableError extends Error {
 export interface PlannerServiceClientOptions {
   baseUrl?: string;
   timeoutMs?: number;
-  /** Server-only shared secret for internal (system/cron) Planner routes. */
+  /** Server-only Core -> Planner pair credential for internal system routes. */
   serviceSecret?: string;
 }
 
@@ -54,7 +57,7 @@ interface CallOptions {
   body?: unknown;
   /** User JWT — forwarded as Bearer. */
   authToken?: string;
-  /** Use the internal service secret + explicit userId (system flows only). */
+  /** Use the Core -> Planner pair credential + explicit userId (system only). */
   system?: boolean;
 }
 
@@ -103,7 +106,7 @@ export class PlannerServiceClient {
       if (!this.serviceSecret) {
         throw new Error("PlannerServiceClient: system call requires PLANNER_SERVICE_SECRET.");
       }
-      headers["x-service-auth"] = this.serviceSecret;
+      Object.assign(headers, createCoreServiceAuthHeaders(this.serviceSecret, headers));
     } else if (opts.authToken) {
       headers.Authorization = `Bearer ${opts.authToken}`;
     }

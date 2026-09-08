@@ -2,8 +2,8 @@
  * @fileoverview Internal Progress reads for daily_metrics / planner-closing flows.
  *
  * Each route accepts EITHER a user JWT (identity = verified sub) OR an internal
- * caller presenting `x-service-auth` (PROGRESS_SERVICE_SECRET) with an explicit
- * userId. Fail-closed: a bare userId without service auth is never trusted.
+ * Stage-1 caller presenting an explicit identity plus its Progress pair
+ * credential, or a temporary Stage-0 caller, with an explicit userId.
  */
 
 import {
@@ -22,6 +22,7 @@ import {
   RequestContext,
   hasValidServiceAuth,
   requireAuthenticatedUser,
+  type ServiceAuthPolicy,
 } from "@kpss/service-core";
 import type { ProgressRepositories } from "../domain/types.js";
 
@@ -31,10 +32,11 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 export function registerInternalProgressRoutes(
   server: HttpServer,
   repositories: ProgressRepositories,
-  serviceSecret: string | undefined,
+  serviceAuthPolicy: ServiceAuthPolicy,
 ): void {
   function resolveActor(ctx: RequestContext, explicitUserId?: unknown): string {
-    if (hasValidServiceAuth(ctx, serviceSecret)) {
+    const servicePrincipal = hasValidServiceAuth(ctx, serviceAuthPolicy);
+    if (servicePrincipal) {
       if (typeof explicitUserId !== "string" || !explicitUserId.trim()) {
         throw createBadRequestError("Internal çağrı için geçerli userId zorunludur.");
       }
@@ -44,8 +46,8 @@ export function registerInternalProgressRoutes(
   }
 
 
-  function requireServiceAuth(ctx: RequestContext): void {
-    if (!hasValidServiceAuth(ctx, serviceSecret)) {
+  function requireSystemCaller(ctx: RequestContext): void {
+    if (!hasValidServiceAuth(ctx, serviceAuthPolicy)) {
       throw createBadRequestError("Bu işlem için yetkili servis parolası zorunludur.");
     }
   }
@@ -143,7 +145,7 @@ export function registerInternalProgressRoutes(
   server.get(
     "/v1/internal/progress/cron/candidates",
     async (ctx: RequestContext): Promise<ProgressPriorityCandidatesResponse> => {
-      requireServiceAuth(ctx);
+      requireSystemCaller(ctx);
       const today = ctx.query?.today && DATE_RE.test(ctx.query.today)
         ? ctx.query.today
         : new Date().toISOString().slice(0, 10);
@@ -152,4 +154,3 @@ export function registerInternalProgressRoutes(
     },
   );
 }
-

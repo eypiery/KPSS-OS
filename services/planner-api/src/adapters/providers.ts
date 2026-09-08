@@ -6,6 +6,7 @@
 
 import { HEADER_REQUEST_ID } from "@kpss/contracts";
 import { hasTopic, resolveSubjectKey } from "@kpss/curriculum";
+import { createServiceAuthHeaders } from "@kpss/service-core";
 import type {
   IPlannerCurriculumProvider,
   IPlannerProgressProvider,
@@ -96,7 +97,13 @@ export class HttpPlannerProgressProvider implements IPlannerProgressProvider {
         );
       }
       url = `${this.base()}/v1/internal/progress/tasks/batch-total-questions`;
-      headers["x-service-auth"] = this.progressServiceSecret;
+      Object.assign(
+        headers,
+        createServiceAuthHeaders(
+          { callerId: "planner-api", credential: this.progressServiceSecret },
+          headers,
+        ),
+      );
       body = JSON.stringify({ userId, taskIds });
     }
 

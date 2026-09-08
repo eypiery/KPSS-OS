@@ -3,6 +3,8 @@
  * Follows distributed service contract patterns with circuit breaking, timeout, and trace correlation.
  */
 
+import "server-only";
+
 import {
   HEADER_REQUEST_ID,
   type ContentCatalogSummaryDto,
@@ -16,6 +18,7 @@ import {
 } from "@kpss/contracts";
 import { correlationHeadersFor } from "@/lib/observability/request-lineage";
 import { currentRequestLineage } from "@/lib/observability/next-lineage";
+import { createCoreServiceAuthHeaders } from "./service-credentials";
 
 export interface ContentServiceClientOptions {
   baseUrl?: string;
@@ -131,11 +134,8 @@ export class ContentServiceClient {
     request: GameQuestionSetRequest,
     customServiceSecret?: string,
   ): Promise<GameQuestionSetResponse> {
-    const headers: Record<string, string> = {};
     const secret = customServiceSecret ?? this.serviceSecret;
-    if (secret) {
-      headers["x-service-auth"] = secret;
-    }
+    const headers = createCoreServiceAuthHeaders(secret);
 
     return this.fetchWithTimeout<GameQuestionSetResponse>("/v1/internal/game/question-sets", {
       method: "POST",

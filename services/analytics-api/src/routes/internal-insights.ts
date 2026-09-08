@@ -2,7 +2,7 @@
  * @fileoverview Internal service-authenticated insight routes (/v1/internal/insights).
  *
  * INSIGHTS-CUTOVER-A — consumed by the nightly cron orchestrator. Authenticate
- * via `x-service-auth` / ANALYTICS_SERVICE_SECRET (constant-time, fail-closed).
+ * via explicit workload caller identity plus its Analytics pair credential.
  * A normal user JWT alone can never reach these.
  */
 
@@ -12,7 +12,12 @@ import {
   type InsightsReconcileInternalRequest,
   type InsightsReconcileInternalResponse,
 } from "@kpss/contracts";
-import { HttpServer, type RequestContext, requireServiceAuth } from "@kpss/service-core";
+import {
+  HttpServer,
+  type RequestContext,
+  type ServiceAuthPolicy,
+  requireServiceAuth,
+} from "@kpss/service-core";
 import type { IInsightsRepository } from "../domain/types.js";
 
 const UUID_RE = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
@@ -20,13 +25,13 @@ const UUID_RE = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0
 export function registerInternalInsightRoutes(
   server: HttpServer,
   repo: IInsightsRepository,
-  serviceSecret: string | undefined,
+  serviceAuthPolicy: ServiceAuthPolicy,
 ): void {
   // GET /v1/internal/insights/active?userId=... — active insights for the reconcile.
   server.get(
     "/v1/internal/insights/active",
     async (ctx: RequestContext): Promise<InsightsListResponse> => {
-      requireServiceAuth(ctx, serviceSecret);
+      requireServiceAuth(ctx, serviceAuthPolicy);
       const userId = ctx.query?.userId;
       if (!userId || !UUID_RE.test(userId)) {
         throw createBadRequestError("userId (UUID) query parametresi zorunludur.");
@@ -39,7 +44,7 @@ export function registerInternalInsightRoutes(
   server.post(
     "/v1/internal/insights/reconcile",
     async (ctx: RequestContext): Promise<InsightsReconcileInternalResponse> => {
-      requireServiceAuth(ctx, serviceSecret);
+      requireServiceAuth(ctx, serviceAuthPolicy);
       const body = ctx.body as Partial<InsightsReconcileInternalRequest> | undefined;
       if (!body?.userId || !UUID_RE.test(body.userId)) {
         throw createBadRequestError("userId (UUID) zorunludur.");

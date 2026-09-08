@@ -818,6 +818,11 @@ export interface BoundaryViolation {
     | "CROSS_SERVICE_IMPORT"
     | "CLIENT_SECRET_LEAK"
     | "FORBIDDEN_NEXT_PUBLIC"
+    | "SERVICE_AUTH_DIRECT_HEADER"
+    | "SERVICE_AUTH_LEGACY_GUARD"
+    | "SERVICE_AUTH_REGISTRY_MISSING"
+    | "SERVICE_AUTH_CALLER_MISSING"
+    | "SERVICE_AUTH_UNIVERSAL_CONFIG"
     | DbConnectionViolation["category"];
   domain: string;
   message: string;
@@ -1009,6 +1014,8 @@ export function checkCoreRuntimeBoundaries(projectRoot?: string): BoundaryCheckR
     "exams-client",
     "social-client",
     "ai-client",
+    "content-client",
+    "service-credentials",
   ];
 
   const leakPatterns = [
@@ -1021,8 +1028,12 @@ export function checkCoreRuntimeBoundaries(projectRoot?: string): BoundaryCheckR
     /SETTINGS_SERVICE_SECRET/,
     /SETTINGS_API_BASE_URL/,
     /EXAMS_API_BASE_URL/,
+    /EXAMS_SERVICE_SECRET/,
     /SOCIAL_API_BASE_URL/,
     /AI_API_BASE_URL/,
+    /AI_SERVICE_SECRET/,
+    /CONTENT_SERVICE_SECRET/,
+    /SERVICE_AUTH_CALLERS_JSON/,
     /analytics-api:/,
     /progress-api:/,
     /planner-api:/,
@@ -1109,7 +1120,161 @@ export function checkCoreRuntimeBoundaries(projectRoot?: string): BoundaryCheckR
     }
   }
 
-  // 5. DB connection ownership audit: no runtime may open another context's DB.
+  // 5. M9.5 workload-identity boundary: production code must route all
+  // credential transport through the protected shared helper, every callee
+  // must expose its own Stage-1 registry slot, and every real caller must bind
+  // a stable runtime identity. This block only runs for a real KPSS-OS tree so
+  // the checker remains usable with the deliberately small synthetic fixtures.
+  const serviceAuthPrimitivePath = path.join(root, "packages/service-core/src/service-auth.ts");
+  if (fs.existsSync(serviceAuthPrimitivePath)) {
+    const serviceAuthFiles = [
+      ...getAllTsFiles(path.join(root, "packages")),
+      ...getAllTsFiles(path.join(root, "services")),
+      ...getAllTsFiles(path.join(root, "src/lib/api-edge")),
+    ].filter(
+      (filePath) =>
+        !/[/\\]__tests__[/\\]/.test(filePath) &&
+        !/\.test\.tsx?$/.test(filePath) &&
+        path.resolve(filePath) !== path.resolve(serviceAuthPrimitivePath),
+    );
+
+    for (const filePath of serviceAuthFiles) {
+      const relPath = normalizeProjectPath(path.relative(root, filePath));
+      const content = fs.readFileSync(filePath, "utf-8");
+      const sourceFile = ts.createSourceFile(
+        filePath,
+        content,
+        ts.ScriptTarget.Latest,
+        true,
+        filePath.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
+      );
+
+      function visitServiceAuth(node: ts.Node): void {
+        const isStringToken = ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node);
+        const isHeaderProperty =
+          isStringToken &&
+          ((ts.isPropertyAssignment(node.parent) && node.parent.name === node) ||
+            (ts.isElementAccessExpression(node.parent) && node.parent.argumentExpression === node));
+        const isHeaderSetterArgument =
+          isStringToken &&
+          ts.isCallExpression(node.parent) &&
+          node.parent.arguments[0] === node &&
+          ts.isPropertyAccessExpression(node.parent.expression) &&
+          ["set", "append"].includes(node.parent.expression.name.text);
+        if (
+          isStringToken &&
+          node.text.toLowerCase() === "x-service-auth" &&
+          (isHeaderProperty || isHeaderSetterArgument)
+        ) {
+          violations.push({
+            file: relPath,
+            category: "SERVICE_AUTH_DIRECT_HEADER",
+            domain: "service-auth",
+            message: "Production code emits the service credential header directly",
+            detail: "Use createServiceAuthHeaders/createCoreServiceAuthHeaders so caller identity cannot be omitted or overridden.",
+            isKnownGap: false,
+          });
+        }
+
+        if (
+          (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) &&
+          node.text === "SERVICE_AUTH_CALLERS_JSON"
+        ) {
+          violations.push({
+            file: relPath,
+            category: "SERVICE_AUTH_UNIVERSAL_CONFIG",
+            domain: "service-auth",
+            message: "Universal Stage-1 registry configuration is forbidden",
+            detail: "Each callee must own a distinct <CALLEE>_SERVICE_AUTH_CALLERS_JSON slot.",
+            isKnownGap: false,
+          });
+        }
+
+        if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) {
+          const guardName = node.expression.text;
+          if (guardName === "requireServiceAuth" || guardName === "hasValidServiceAuth") {
+            const policyArg = node.arguments[1];
+            const isPolicyIdentifier =
+              policyArg !== undefined &&
+              ts.isIdentifier(policyArg) &&
+              policyArg.text.toLowerCase().includes("policy");
+            const isPolicyFactory =
+              policyArg !== undefined &&
+              ts.isCallExpression(policyArg) &&
+              ts.isIdentifier(policyArg.expression) &&
+              policyArg.expression.text === "createServiceAuthPolicy";
+            if (!isPolicyIdentifier && !isPolicyFactory) {
+              violations.push({
+                file: relPath,
+                category: "SERVICE_AUTH_LEGACY_GUARD",
+                domain: "service-auth",
+                message: `${guardName} is not bound to a Stage-1-capable policy`,
+                detail: "Direct single-secret route guards are forbidden after M9.5.",
+                isKnownGap: false,
+              });
+            }
+          }
+        }
+
+        ts.forEachChild(node, visitServiceAuth);
+      }
+
+      visitServiceAuth(sourceFile);
+    }
+
+    const calleeRegistrySlots = [
+      ["services/progress-api/src/config.ts", "PROGRESS_SERVICE_AUTH_CALLERS_JSON"],
+      ["services/planner-api/src/config.ts", "PLANNER_SERVICE_AUTH_CALLERS_JSON"],
+      ["services/settings-api/src/config.ts", "SETTINGS_SERVICE_AUTH_CALLERS_JSON"],
+      ["services/analytics-api/src/config.ts", "ANALYTICS_SERVICE_AUTH_CALLERS_JSON"],
+      ["services/exams-api/src/config.ts", "EXAMS_SERVICE_AUTH_CALLERS_JSON"],
+      ["services/ai-api/src/config.ts", "AI_SERVICE_AUTH_CALLERS_JSON"],
+      ["services/content-api/src/config.ts", "CONTENT_SERVICE_AUTH_CALLERS_JSON"],
+    ] as const;
+    for (const [relPath, registryEnv] of calleeRegistrySlots) {
+      const filePath = path.join(root, relPath);
+      const content = fs.existsSync(filePath) ? fs.readFileSync(filePath, "utf-8") : "";
+      if (!content.includes(`process.env.${registryEnv}`)) {
+        violations.push({
+          file: relPath,
+          category: "SERVICE_AUTH_REGISTRY_MISSING",
+          domain: "service-auth",
+          message: `Callee does not expose its Stage-1 registry slot ${registryEnv}`,
+          detail: "Every service-authenticated callee must own a distinct caller-to-credential registry.",
+          isKnownGap: false,
+        });
+      }
+    }
+
+    const realCallerBindings = [
+      ["src/lib/api-edge/progress-client.ts", ["createCoreServiceAuthHeaders", 'import "server-only"']],
+      ["src/lib/api-edge/planner-client.ts", ["createCoreServiceAuthHeaders", 'import "server-only"']],
+      ["src/lib/api-edge/settings-client.ts", ["createCoreServiceAuthHeaders", 'import "server-only"']],
+      ["src/lib/api-edge/analytics-client.ts", ["createCoreServiceAuthHeaders", 'import "server-only"']],
+      ["src/lib/api-edge/exams-client.ts", ["createCoreServiceAuthHeaders", 'import "server-only"']],
+      ["src/lib/api-edge/ai-client.ts", ["createCoreServiceAuthHeaders", 'import "server-only"']],
+      ["src/lib/api-edge/content-client.ts", ["createCoreServiceAuthHeaders", 'import "server-only"']],
+      ["services/planner-api/src/adapters/providers.ts", ['callerId: "planner-api"']],
+      ["services/game-api/src/adapters/content-question-provider.ts", ['callerId: "game-api"']],
+    ] as const;
+    for (const [relPath, requiredBindings] of realCallerBindings) {
+      const filePath = path.join(root, relPath);
+      const content = fs.existsSync(filePath) ? fs.readFileSync(filePath, "utf-8") : "";
+      const missingBinding = requiredBindings.find((binding) => !content.includes(binding));
+      if (missingBinding) {
+        violations.push({
+          file: relPath,
+          category: "SERVICE_AUTH_CALLER_MISSING",
+          domain: "service-auth",
+          message: "Known system caller is not bound to its configured Stage-1 identity",
+          detail: `Expected protected caller binding: ${missingBinding}.`,
+          isKnownGap: false,
+        });
+      }
+    }
+  }
+
+  // 6. DB connection ownership audit: no runtime may open another context's DB.
   const dbAuditFiles = getDbAuditFiles(root);
   totalFilesScanned += dbAuditFiles.length;
 

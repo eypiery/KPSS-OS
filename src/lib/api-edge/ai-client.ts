@@ -24,6 +24,7 @@ import {
 } from "@kpss/contracts";
 import { correlationHeadersFor, type RequestCorrelationInput } from "@/lib/observability/request-lineage";
 import { currentRequestLineage } from "@/lib/observability/next-lineage";
+import { createCoreServiceAuthHeaders } from "./service-credentials";
 
 export interface AiClientOptions {
   baseUrl?: string;
@@ -422,7 +423,7 @@ export class AiServiceClient {
       const headers: Record<string, string> = {
         "Content-Type": "application/json",
       };
-      if (this.serviceSecret) headers["x-service-auth"] = this.serviceSecret;
+      Object.assign(headers, createCoreServiceAuthHeaders(this.serviceSecret, headers));
       Object.assign(headers, correlationHeadersFor(correlation ?? { lineage: await currentRequestLineage() }));
 
       const res = await fetch(`${this.baseUrl}/v1/internal/ai/usage`, {
@@ -445,7 +446,7 @@ export class AiServiceClient {
   ): Promise<AiUsageSummaryDto | null> {
     try {
       const headers: Record<string, string> = {};
-      if (this.serviceSecret) headers["x-service-auth"] = this.serviceSecret;
+      Object.assign(headers, createCoreServiceAuthHeaders(this.serviceSecret, headers));
       Object.assign(headers, correlationHeadersFor(correlation ?? { lineage: await currentRequestLineage() }));
 
       const params = new URLSearchParams({ userId });
@@ -471,7 +472,7 @@ export class AiServiceClient {
       const headers: Record<string, string> = {
         "Content-Type": "application/json",
       };
-      if (this.serviceSecret) headers["x-service-auth"] = this.serviceSecret;
+      Object.assign(headers, createCoreServiceAuthHeaders(this.serviceSecret, headers));
       Object.assign(headers, correlationHeadersFor(correlation ?? { lineage: await currentRequestLineage() }));
 
       const res = await fetch(`${this.baseUrl}/v1/internal/ai/rate-limit`, {
@@ -496,7 +497,7 @@ export class AiServiceClient {
       const headers: Record<string, string> = {
         "Content-Type": "application/json",
       };
-      if (this.serviceSecret) headers["x-service-auth"] = this.serviceSecret;
+      Object.assign(headers, createCoreServiceAuthHeaders(this.serviceSecret, headers));
       Object.assign(headers, correlationHeadersFor(correlation ?? { lineage: await currentRequestLineage() }));
 
       const res = await fetch(`${this.baseUrl}/v1/internal/ai/threads`, {
@@ -519,7 +520,7 @@ export class AiServiceClient {
   ): Promise<AiCoachThreadDto[] | null> {
     try {
       const headers: Record<string, string> = {};
-      if (this.serviceSecret) headers["x-service-auth"] = this.serviceSecret;
+      Object.assign(headers, createCoreServiceAuthHeaders(this.serviceSecret, headers));
       Object.assign(headers, correlationHeadersFor(correlation ?? { lineage: await currentRequestLineage() }));
 
       const params = new URLSearchParams({ userId });
@@ -546,7 +547,7 @@ export class AiServiceClient {
   ): Promise<AiCoachThreadDto | null> {
     try {
       const headers: Record<string, string> = {};
-      if (this.serviceSecret) headers["x-service-auth"] = this.serviceSecret;
+      Object.assign(headers, createCoreServiceAuthHeaders(this.serviceSecret, headers));
       Object.assign(headers, correlationHeadersFor(correlation ?? { lineage: await currentRequestLineage() }));
 
       const params = new URLSearchParams({ userId });
@@ -569,7 +570,7 @@ export class AiServiceClient {
   ): Promise<boolean> {
     try {
       const headers: Record<string, string> = {};
-      if (this.serviceSecret) headers["x-service-auth"] = this.serviceSecret;
+      Object.assign(headers, createCoreServiceAuthHeaders(this.serviceSecret, headers));
       Object.assign(headers, correlationHeadersFor(correlation ?? { lineage: await currentRequestLineage() }));
 
       const params = new URLSearchParams({ userId });
@@ -592,7 +593,7 @@ export class AiServiceClient {
   ): Promise<AiThreadMessagesResponse | null> {
     try {
       const headers: Record<string, string> = {};
-      if (this.serviceSecret) headers["x-service-auth"] = this.serviceSecret;
+      Object.assign(headers, createCoreServiceAuthHeaders(this.serviceSecret, headers));
       Object.assign(headers, correlationHeadersFor(correlation ?? { lineage: await currentRequestLineage() }));
 
       const params = new URLSearchParams({ userId });
@@ -621,7 +622,7 @@ export class AiServiceClient {
       const headers: Record<string, string> = {
         "Content-Type": "application/json",
       };
-      if (this.serviceSecret) headers["x-service-auth"] = this.serviceSecret;
+      Object.assign(headers, createCoreServiceAuthHeaders(this.serviceSecret, headers));
       Object.assign(headers, correlationHeadersFor(correlation ?? { lineage: await currentRequestLineage() }));
 
       const res = await fetch(`${this.baseUrl}/v1/internal/ai/threads/${threadId}/messages`, {

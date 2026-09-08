@@ -3,11 +3,13 @@
  */
 
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
-import { TestTokenVerifier } from "@kpss/service-core";
+import { createServiceAuthHeaders, TestTokenVerifier } from "@kpss/service-core";
 import { createProgressApp, type ProgressAppInstance } from "../app.js";
 import { createInMemoryProgressRepositories } from "../adapters/in-memory-progress-repository.js";
 
-const SERVICE_SECRET = "progress-internal-secret-cutover-test";
+const CORE_PROGRESS_SECRET = "synthetic-core-to-progress-route-credential";
+const PLANNER_PROGRESS_SECRET = "synthetic-planner-to-progress-route-credential";
+const LEGACY_PROGRESS_SECRET = "synthetic-legacy-progress-route-credential";
 const USER_A = "11111111-aaaa-4000-8000-000000000001";
 const USER_B = "22222222-bbbb-4000-8000-000000000002";
 const TOKEN_A = "test-jwt-progress-internal-a";
@@ -28,7 +30,11 @@ describe("PLANNER-CUTOVER-A: Progress internal reads", () => {
         port: 0,
         environment: "test",
         serviceName: "kpss-progress-internal-test",
-        serviceSecret: SERVICE_SECRET,
+        serviceAuthCallersJson: JSON.stringify({
+          core: CORE_PROGRESS_SECRET,
+          "planner-api": PLANNER_PROGRESS_SECRET,
+        }),
+        serviceSecret: LEGACY_PROGRESS_SECRET,
       },
       verifier,
       repositories: createInMemoryProgressRepositories(),
@@ -57,7 +63,7 @@ describe("PLANNER-CUTOVER-A: Progress internal reads", () => {
     await app.close();
   });
 
-  it("batch-total-questions: rejected without the secret & without a JWT, works with it", async () => {
+  it("batch-total-questions: requires the strict core-to-progress pair credential", async () => {
     const noAuth = await fetch(`${baseUrl}/v1/internal/progress/tasks/batch-total-questions`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -67,7 +73,10 @@ describe("PLANNER-CUTOVER-A: Progress internal reads", () => {
 
     const ok = await fetch(`${baseUrl}/v1/internal/progress/tasks/batch-total-questions`, {
       method: "POST",
-      headers: { "x-service-auth": SERVICE_SECRET, "Content-Type": "application/json" },
+      headers: createServiceAuthHeaders(
+        { callerId: "core", credential: CORE_PROGRESS_SECRET },
+        { "Content-Type": "application/json" },
+      ),
       body: JSON.stringify({ userId: USER_A, taskIds: [TASK_A] }),
     });
     expect(ok.status).toBe(200);
@@ -75,7 +84,10 @@ describe("PLANNER-CUTOVER-A: Progress internal reads", () => {
 
     const otherUser = await fetch(`${baseUrl}/v1/internal/progress/tasks/batch-total-questions`, {
       method: "POST",
-      headers: { "x-service-auth": SERVICE_SECRET, "Content-Type": "application/json" },
+      headers: createServiceAuthHeaders(
+        { callerId: "core", credential: CORE_PROGRESS_SECRET },
+        { "Content-Type": "application/json" },
+      ),
       body: JSON.stringify({ userId: USER_B, taskIds: [TASK_A] }),
     });
     expect((await otherUser.json()).counts[TASK_A] ?? 0).toBe(0);
@@ -84,7 +96,12 @@ describe("PLANNER-CUTOVER-A: Progress internal reads", () => {
   it("study-daily-activity: per-day question totals through a date", async () => {
     const res = await fetch(
       `${baseUrl}/v1/internal/progress/study-daily-activity?userId=${USER_A}&through=2026-07-20`,
-      { headers: { "x-service-auth": SERVICE_SECRET } },
+      {
+        headers: createServiceAuthHeaders({
+          callerId: "core",
+          credential: CORE_PROGRESS_SECRET,
+        }),
+      },
     );
     expect(res.status).toBe(200);
     const body = await res.json();
@@ -94,5 +111,19 @@ describe("PLANNER-CUTOVER-A: Progress internal reads", () => {
       `${baseUrl}/v1/internal/progress/study-daily-activity?userId=${USER_A}&through=2026-07-20`,
     );
     expect(forbidden.status).toBe(401);
+  });
+
+  it("rejects caller impersonation and Stage-0 fallback in strict mode", async () => {
+    const endpoint = `${baseUrl}/v1/internal/progress/study-daily-activity?userId=${USER_A}&through=2026-07-20`;
+    const attempts = [
+      createServiceAuthHeaders({ callerId: "planner-api", credential: CORE_PROGRESS_SECRET }),
+      createServiceAuthHeaders({ callerId: "core", credential: PLANNER_PROGRESS_SECRET }),
+      createServiceAuthHeaders({ callerId: "core", credential: LEGACY_PROGRESS_SECRET }),
+      { Authorization: `Bearer ${LEGACY_PROGRESS_SECRET}` },
+    ];
+
+    for (const headers of attempts) {
+      expect((await fetch(endpoint, { headers })).status).toBe(401);
+    }
   });
 });

@@ -4,6 +4,7 @@ import { createGameApp, type GameAppInstance } from "../app.js";
 import { ContentQuestionProvider } from "../adapters/content-question-provider.js";
 import { GameServiceClient } from "../../../../src/lib/api-edge/game-client.js";
 import type { TokenVerifier, AuthUserClaims } from "@kpss/contracts";
+import { createServiceAuthHeaders } from "@kpss/service-core";
 
 class MockVerifier implements TokenVerifier {
   constructor(private readonly user: AuthUserClaims) {}
@@ -19,7 +20,8 @@ describe("Game API & Content API QuestionProvider Integration", () => {
   let gameBaseUrl: string;
   let gameClient: GameServiceClient;
 
-  const TEST_SECRET = "kpss-game-content-service-secret-test-key";
+  const TEST_SECRET = "synthetic-game-to-content-credential";
+  const LEGACY_CONTENT_SECRET = "synthetic-legacy-content-credential";
   const TEST_USER: AuthUserClaims = {
     sub: "11111111-1111-4111-8111-111111111111",
     email: "student@kpss.test",
@@ -33,7 +35,8 @@ describe("Game API & Content API QuestionProvider Integration", () => {
         serviceName: "kpss-content-api",
         port: 0,
         environment: "test",
-        serviceSecret: TEST_SECRET,
+        serviceAuthCallersJson: JSON.stringify({ "game-api": TEST_SECRET }),
+        serviceSecret: LEGACY_CONTENT_SECRET,
       },
     });
     const { port: contentPort } = await contentApp.server.listen(0, "127.0.0.1");
@@ -124,5 +127,24 @@ describe("Game API & Content API QuestionProvider Integration", () => {
     expect(typeof answerResult!.comboAfter).toBe("number");
     expect(typeof answerResult!.correctIndex).toBe("number");
     expect(answerResult!.explanation).toBeDefined();
+  });
+
+  it("4. Content strict mode rejects caller impersonation and legacy fallback", async () => {
+    const endpoint = `${contentBaseUrl}/v1/internal/game/question-sets`;
+    const body = JSON.stringify({ mode: "karisik", count: 1 });
+    const attempts = [
+      createServiceAuthHeaders({ callerId: "core", credential: TEST_SECRET }),
+      createServiceAuthHeaders({ callerId: "game-api", credential: LEGACY_CONTENT_SECRET }),
+      { Authorization: `Bearer ${LEGACY_CONTENT_SECRET}` },
+    ];
+
+    for (const headers of attempts) {
+      const response = await fetch(endpoint, {
+        method: "POST",
+        headers: { ...headers, "Content-Type": "application/json" },
+        body,
+      });
+      expect(response.status).toBe(403);
+    }
   });
 });

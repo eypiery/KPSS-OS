@@ -10,9 +10,11 @@ export interface PlannerServiceConfig {
   settingsApiBaseUrl?: string;
   contentApiBaseUrl?: string;
   progressApiBaseUrl?: string;
-  /** Shared secret that authenticates trusted callers to Planner internal routes. */
+  /** Stage-1 caller -> Planner credential registry. */
+  serviceAuthCallersJson?: string;
+  /** Stage-0 compatibility secret for Planner internal routes. */
   serviceSecret?: string;
-  /** Shared secret Planner presents to Progress internal routes (system/cron flows). */
+  /** Pair credential Planner presents to Progress internal routes. */
   progressServiceSecret?: string;
 }
 
@@ -25,6 +27,7 @@ export function loadConfig(): PlannerServiceConfig {
     settingsApiBaseUrl: process.env.SETTINGS_API_BASE_URL || "http://127.0.0.1:3008",
     contentApiBaseUrl: process.env.CONTENT_API_BASE_URL || "http://127.0.0.1:3004",
     progressApiBaseUrl: process.env.PROGRESS_API_BASE_URL || "http://127.0.0.1:3005",
+    serviceAuthCallersJson: process.env.PLANNER_SERVICE_AUTH_CALLERS_JSON,
     serviceSecret: process.env.PLANNER_SERVICE_SECRET,
     progressServiceSecret: process.env.PROGRESS_SERVICE_SECRET,
   };

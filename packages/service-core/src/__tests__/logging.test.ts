@@ -30,6 +30,8 @@ describe("Service Core: Structured Logging & Redaction", () => {
       user_password: "AnotherPassword",
       apiKey: "sk-proj-xyz123456",
       oauth_code: "oauth-code-value",
+      "x-service-auth": "synthetic-pair-credential-that-must-not-leak",
+      serviceAuthCallersJson: '{"core":"synthetic-registry-credential"}',
       nested: {
         token: "refresh-token-val",
         client_secret: "prod-secret-999",
@@ -46,6 +48,8 @@ describe("Service Core: Structured Logging & Redaction", () => {
       user_password: string;
       apiKey: string;
       oauth_code: string;
+      "x-service-auth": string;
+      serviceAuthCallersJson: string;
       nested: {
         token: string;
         client_secret: string;
@@ -61,6 +65,8 @@ describe("Service Core: Structured Logging & Redaction", () => {
     expect(sanitized.user_password).toBe("[REDACTED]");
     expect(sanitized.apiKey).toBe("[REDACTED]");
     expect(sanitized.oauth_code).toBe("[REDACTED]");
+    expect(sanitized["x-service-auth"]).toBe("[REDACTED]");
+    expect(sanitized.serviceAuthCallersJson).toBe("[REDACTED]");
     expect(sanitized.nested.token).toBe("[REDACTED]");
     expect(sanitized.nested.client_secret).toBe("[REDACTED]");
     expect(sanitized.nested.studentPrivateContext).toBe("[REDACTED]");

@@ -15,7 +15,9 @@ const configSchema = z.object({
   supabaseUrl: z.string().url().optional(),
   supabaseJwtSecret: z.string().min(8).optional(),
   examsDatabaseUrl: z.string().min(1).optional(),
-  /** Shared secret authenticating internal callers (nightly cron, AI context) to the internal routes. */
+  /** Stage-1 caller -> Exams credential registry. */
+  serviceAuthCallersJson: z.string().optional(),
+  /** Stage-0 compatibility secret for Exams internal routes. */
   serviceSecret: z.string().optional(),
 });
 
@@ -29,6 +31,7 @@ export function loadConfig(): ExamsServiceConfig {
     supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL,
     supabaseJwtSecret: process.env.SUPABASE_JWT_SECRET,
     examsDatabaseUrl: process.env.EXAMS_DATABASE_URL || process.env.TEST_EXAMS_DATABASE_URL,
+    serviceAuthCallersJson: process.env.EXAMS_SERVICE_AUTH_CALLERS_JSON,
     serviceSecret: process.env.EXAMS_SERVICE_SECRET,
   });
 }

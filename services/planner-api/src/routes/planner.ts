@@ -32,6 +32,7 @@ import {
   RequestContext,
   hasValidServiceAuth,
   requireAuthenticatedUser,
+  type ServiceAuthPolicy,
 } from "@kpss/service-core";
 import type { IPlannerClock } from "../domain/clock.js";
 import type {
@@ -51,18 +52,19 @@ export function registerPlannerRoutes(
   curriculumProvider: IPlannerCurriculumProvider,
   settingsProvider: IPlannerSettingsProvider,
   progressProvider: IPlannerProgressProvider,
-  serviceSecret?: string,
+  serviceAuthPolicy: ServiceAuthPolicy,
 ): void {
   /**
    * Resolve the acting user: the verified JWT sub for user calls, or — for a
-   * request presenting a valid internal service secret — an explicit userId.
+   * request presenting a valid workload pair credential — an explicit userId.
    * Never trusts an explicit userId without service authentication.
    */
   function resolveActor(
     ctx: RequestContext,
     explicitUserId?: unknown,
   ): { userId: string; authToken?: string } {
-    if (hasValidServiceAuth(ctx, serviceSecret)) {
+    const servicePrincipal = hasValidServiceAuth(ctx, serviceAuthPolicy);
+    if (servicePrincipal) {
       if (typeof explicitUserId !== "string" || !UUID_RE.test(explicitUserId)) {
         throw createBadRequestError("Internal çağrı için geçerli userId zorunludur.");
       }
@@ -287,7 +289,7 @@ export function registerPlannerRoutes(
     },
   );
 
-  // 13. Internal Carryover (user JWT OR service secret + userId)
+  // 13. Internal Carryover (user JWT OR workload principal + userId)
   server.post(
     "/v1/internal/planner/closing/:date/carryover",
     async (ctx: RequestContext): Promise<{ carriedCount: number }> => {
@@ -308,7 +310,7 @@ export function registerPlannerRoutes(
     },
   );
 
-  // 14. Internal Seal Day (user JWT OR service secret + userId)
+  // 14. Internal Seal Day (user JWT OR workload principal + userId)
   server.post(
     "/v1/internal/planner/closing/:date/seal",
     async (ctx: RequestContext): Promise<{ sealed: boolean }> => {
@@ -324,11 +326,11 @@ export function registerPlannerRoutes(
     },
   );
 
-  // 15b. Internal nightly-closing backlog discovery (cross-user; service secret only)
+  // 15b. Internal nightly-closing backlog discovery (cross-user; workload principal only)
   server.get(
     "/v1/internal/planner/pending-closures",
     async (ctx: RequestContext): Promise<PlannerPendingClosuresResponse> => {
-      if (!hasValidServiceAuth(ctx, serviceSecret)) {
+      if (!hasValidServiceAuth(ctx, serviceAuthPolicy)) {
         throw createForbiddenError("Internal endpoint requires service authentication.");
       }
       const perUserLimit = Number.parseInt(ctx.query?.perUserLimit ?? "", 10);
@@ -344,11 +346,11 @@ export function registerPlannerRoutes(
     },
   );
 
-  // 15. Internal Declare Rest Day (system flows only — requires service secret)
+  // 15. Internal Declare Rest Day (system flows only — requires workload principal)
   server.post(
     "/v1/internal/planner/program-days/:id/rest",
     async (ctx: RequestContext): Promise<{ ok: boolean }> => {
-      if (!hasValidServiceAuth(ctx, serviceSecret)) {
+      if (!hasValidServiceAuth(ctx, serviceAuthPolicy)) {
         throw createForbiddenError("Internal endpoint requires service authentication.");
       }
       const programDayId = ctx.params?.id;

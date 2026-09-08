@@ -7,7 +7,7 @@ import { TestTokenVerifier } from "@kpss/service-core";
 import { createAiApp, type AiAppInstance } from "../../services/ai-api/src/app.js";
 import { InMemoryAiPersistenceRepository } from "../../services/ai-api/src/adapters/in-memory-ai-persistence-repository.js";
 
-const AI_SECRET = "ai-cron-harness-secret";
+const AI_SECRET = "synthetic-core-to-ai-harness-credential";
 
 export interface AiHarness {
   baseUrl: string;
@@ -26,7 +26,7 @@ export async function startAiTestHarness(): Promise<AiHarness> {
       port: 0,
       environment: "test",
       serviceName: "kpss-ai-test-harness",
-      serviceSecret: AI_SECRET,
+      serviceAuthCallersJson: JSON.stringify({ core: AI_SECRET }),
     },
     verifier,
     repo,

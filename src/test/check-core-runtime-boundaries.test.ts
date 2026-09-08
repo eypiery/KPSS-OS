@@ -115,4 +115,38 @@ describe("Core Runtime Boundary Checker Script (scripts/check-core-runtime-bound
       }
     }
   });
+
+  it("hard-fails direct service-auth headers and single-secret route guards", () => {
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "kpss-bound-service-auth-"));
+    try {
+      const primitiveDir = path.join(tempDir, "packages/service-core/src");
+      const routeDir = path.join(tempDir, "services/example-api/src/routes");
+      fs.mkdirSync(primitiveDir, { recursive: true });
+      fs.mkdirSync(routeDir, { recursive: true });
+      fs.writeFileSync(path.join(primitiveDir, "service-auth.ts"), "export {};\n", "utf-8");
+      fs.writeFileSync(
+        path.join(routeDir, "internal.ts"),
+        [
+          'export const headers = { "x-service-auth": "unsafe" };',
+          "export function route(ctx: unknown, serviceSecret: string) {",
+          "  return requireServiceAuth(ctx, serviceSecret);",
+          "}",
+        ].join("\n"),
+        "utf-8",
+      );
+
+      const result = checkCoreRuntimeBoundaries(tempDir);
+      expect(result.passed).toBe(false);
+      expect(result.unexpectedViolations).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ category: "SERVICE_AUTH_DIRECT_HEADER" }),
+          expect.objectContaining({ category: "SERVICE_AUTH_LEGACY_GUARD" }),
+        ]),
+      );
+    } finally {
+      if (fs.existsSync(tempDir)) {
+        fs.rmSync(tempDir, { recursive: true, force: true });
+      }
+    }
+  });
 });

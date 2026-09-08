@@ -2,7 +2,7 @@
  * @fileoverview Typed Edge Gateway Client for the Standalone Practice Exams service.
  *
  * Server-side only — the browser never learns the physical Exams URL or the
- * internal service secret. Read failures return null / [] (the consumer shows an
+ * internal Core -> Exams pair credential. Read failures return null / [] (the consumer shows an
  * empty/error state). CRUD helpers return null/false on failure.
  */
 
@@ -10,6 +10,7 @@ import "server-only";
 import { HEADER_REQUEST_ID } from "@kpss/contracts";
 import { correlationHeadersFor } from "@/lib/observability/request-lineage";
 import { currentRequestLineage } from "@/lib/observability/next-lineage";
+import { createCoreServiceAuthHeaders } from "./service-credentials";
 import type {
   CreateExamRequest,
   ExamDto,
@@ -31,7 +32,7 @@ export interface ExamsServiceClientOptions {
 
 interface RequestOptions extends RequestInit {
   authToken?: string;
-  /** Use the internal service secret instead of a user JWT (cron / AI context). */
+  /** Use the Core -> Exams pair credential instead of a user JWT. */
   system?: boolean;
 }
 
@@ -76,7 +77,7 @@ export class ExamsServiceClient {
       if (!this.serviceSecret) {
         throw new Error("ExamsServiceClient: system call requires EXAMS_SERVICE_SECRET.");
       }
-      headers["x-service-auth"] = this.serviceSecret;
+      Object.assign(headers, createCoreServiceAuthHeaders(this.serviceSecret, headers));
     } else if (authToken) {
       headers.Authorization = authToken.startsWith("Bearer ") ? authToken : `Bearer ${authToken}`;
     }
