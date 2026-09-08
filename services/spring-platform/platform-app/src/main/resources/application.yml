@@ -1,0 +1,61 @@
+spring:
+  application:
+    name: kpss-spring-platform
+  # Hibernate is not on the classpath; DDL is owned exclusively by the migration runner.
+  datasource:
+    url: ${KPSS_PLATFORM_DB_URL:}
+    username: ${KPSS_PLATFORM_DB_USER:}
+    password: ${KPSS_PLATFORM_DB_PASSWORD:}
+    hikari:
+      pool-name: kpss-platform-runtime
+      maximum-pool-size: ${KPSS_PLATFORM_DB_POOL_MAX:8}
+      connection-timeout: 5000
+      initialization-fail-timeout: -1
+  # The foundation PlatformMigrationRunner drives Flyway explicitly at startup; Spring
+  # Boot's own Flyway auto-run is disabled so there is exactly one authoritative path.
+  flyway:
+    enabled: false
+  # No schema.sql / data.sql — DDL is owned exclusively by the migration runner.
+  sql:
+    init:
+      mode: never
+
+server:
+  port: ${KPSS_PLATFORM_PORT:8080}
+  shutdown: graceful
+  # Never disclose the framework or a stack trace to a client.
+  error:
+    include-message: never
+    include-stacktrace: never
+    include-binding-errors: never
+    include-exception: false
+
+management:
+  endpoints:
+    enabled-by-default: false
+
+logging:
+  level:
+    root: INFO
+
+kpss:
+  platform:
+    service-name: kpss-spring-platform
+    service-version: 0.1.0
+    environment: ${KPSS_PLATFORM_ENV:local}
+    deployment-role: api
+    bounded-context: platform
+    auth:
+      jwks-uri: ${KPSS_PLATFORM_JWKS_URI:}
+      issuer: ${KPSS_PLATFORM_JWT_ISSUER:}
+      audience: ${KPSS_PLATFORM_JWT_AUDIENCE:authenticated}
+      clock-skew-seconds: 60
+    workload:
+      caller-registry-json: ${KPSS_PLATFORM_SERVICE_AUTH_CALLERS_JSON:}
+      legacy-secret: ${KPSS_PLATFORM_LEGACY_SERVICE_SECRET:}
+    migration:
+      run-on-startup: true
+      fail-closed: true
+      locations: db/migration
+    probe:
+      auth-probe-enabled: false

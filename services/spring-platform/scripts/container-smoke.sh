@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+#
+# Local container smoke test (§M9.6 CONTAINER TEST). Builds the immutable image, starts it
+# against a disposable local PostgreSQL, checks /health/live + /health/ready, verifies a
+# graceful SIGTERM exit, and asserts the image carries no obvious real secret. Zero cost,
+# no hosted resource, cleans up after itself.
+#
+# Usage (from the repo root):  bash services/spring-platform/scripts/container-smoke.sh
+set -euo pipefail
+
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
+cd "$REPO_ROOT"
+
+IMAGE="kpss-spring-platform:smoke-$$"
+NET="kpss-spring-smoke-$$"
+DB="kpss-spring-smoke-db-$$"
+APP="kpss-spring-smoke-app-$$"
+PORT=18080
+
+cleanup() {
+  docker rm -f "$APP" >/dev/null 2>&1 || true
+  docker rm -f "$DB" >/dev/null 2>&1 || true
+  docker network rm "$NET" >/dev/null 2>&1 || true
+  docker rmi "$IMAGE" >/dev/null 2>&1 || true
+}
+trap cleanup EXIT
+
+echo "[smoke] building image $IMAGE"
+DOCKER_BUILDKIT=1 docker build -f services/spring-platform/Dockerfile -t "$IMAGE" .
+
+echo "[smoke] non-root check"
+RUN_USER="$(docker run --rm --entrypoint sh "$IMAGE" -c 'id -u')"
+[ "$RUN_USER" != "0" ] || { echo "[smoke] FAIL: container runs as root"; exit 1; }
+
+echo "[smoke] secret scan of image layers"
+if docker run --rm --entrypoint sh "$IMAGE" -c 'strings /app/app.jar 2>/dev/null | grep -Eiq "SUPABASE_SERVICE_ROLE|BEGIN (RSA|EC|OPENSSH) PRIVATE KEY"'; then
+  echo "[smoke] FAIL: image jar appears to contain a secret marker"; exit 1
+fi
+
+docker network create "$NET" >/dev/null
+echo "[smoke] starting disposable postgres:17"
+docker run -d --name "$DB" --network "$NET" \
+  -e POSTGRES_DB=kpss_platform -e POSTGRES_USER=kpss -e POSTGRES_PASSWORD=kpss_smoke_pw \
+  postgres:17-alpine >/dev/null
+for i in $(seq 1 30); do
+  docker exec "$DB" pg_isready -U kpss >/dev/null 2>&1 && break
+  sleep 1
+done
+
+echo "[smoke] starting the app container"
+docker run -d --name "$APP" --network "$NET" -p "$PORT:8080" \
+  -e KPSS_PLATFORM_DB_URL="jdbc:postgresql://$DB:5432/kpss_platform" \
+  -e KPSS_PLATFORM_DB_USER=kpss \
+  -e KPSS_PLATFORM_DB_PASSWORD=kpss_smoke_pw \
+  -e KPSS_PLATFORM_ENV=smoke \
+  -e KPSS_PLATFORM_JWKS_URI="https://kpss-os.smoke/.well-known/jwks.json" \
+  -e KPSS_PLATFORM_JWT_ISSUER="https://kpss-os.smoke/auth/v1" \
+  "$IMAGE" >/dev/null
+
+live=""
+for i in $(seq 1 40); do
+  live="$(curl -fsS "http://127.0.0.1:$PORT/health/live" 2>/dev/null || true)"
+  [ -n "$live" ] && break
+  sleep 1
+done
+[ -n "$live" ] || { echo "[smoke] FAIL: /health/live never came up"; docker logs "$APP" | tail -40; exit 1; }
+echo "[smoke] /health/live OK: $live"
+
+ready=""
+for i in $(seq 1 30); do
+  code="$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/health/ready")"
+  [ "$code" = "200" ] && { ready="ok"; break; }
+  sleep 1
+done
+[ -n "$ready" ] || { echo "[smoke] FAIL: /health/ready never reached 200"; docker logs "$APP" | tail -40; exit 1; }
+echo "[smoke] /health/ready OK (200)"
+
+echo "[smoke] SIGTERM graceful shutdown"
+START="$(date +%s)"
+docker stop -t 25 "$APP" >/dev/null
+END="$(date +%s)"
+EXIT_CODE="$(docker inspect -f '{{.State.ExitCode}}' "$APP")"
+echo "[smoke] container exited code=$EXIT_CODE in $((END-START))s"
+[ "$EXIT_CODE" = "0" ] || [ "$EXIT_CODE" = "143" ] || { echo "[smoke] FAIL: non-graceful exit ($EXIT_CODE)"; exit 1; }
+[ "$((END-START))" -lt 25 ] || { echo "[smoke] FAIL: shutdown did not drain within the grace period"; exit 1; }
+
+echo "[smoke] PASS"

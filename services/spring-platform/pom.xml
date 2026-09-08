@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <!--
+    KPSS-OS Spring platform — modular-monolith landing zone (MIGRATION_ROADMAP §M9.6 / §M25 / §M28).
+
+    Wave 1 deliverable: a SKELETON with NO business context. It proves health,
+    authentication (Supabase JWKS + M9.5 Stage-1 workload identity), deny-by-default
+    authorization primitives, an explicit migration runner, a transactional
+    outbox + bounded relay convention, a worker convention, OpenTelemetry, a
+    structured error taxonomy / log envelope, and idempotency-key handling — all
+    exercised locally against real PostgreSQL 17.
+
+    NON-AUTHORITATIVE. No Node owner changes, no traffic cutover, no production
+    deployment. See docs/architecture/SPRING_FOUNDATION_BASELINE.md.
+  -->
+
+  <parent>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-starter-parent</artifactId>
+    <version>3.5.16</version>
+    <relativePath/>
+  </parent>
+
+  <groupId>dev.kpssos.platform</groupId>
+  <artifactId>spring-platform-parent</artifactId>
+  <version>0.1.0-SNAPSHOT</version>
+  <packaging>pom</packaging>
+  <name>KPSS-OS Spring Platform (parent)</name>
+  <description>Modular-monolith landing zone — Wave 1 foundation skeleton, no business context</description>
+
+  <modules>
+    <module>platform-foundation</module>
+    <module>platform-app</module>
+  </modules>
+
+  <properties>
+    <java.version>21</java.version>
+    <maven.compiler.release>21</maven.compiler.release>
+    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+
+    <!-- Versions not managed by spring-boot-dependencies:3.5.16 -->
+    <nimbus-jose-jwt.version>10.4.1</nimbus-jose-jwt.version>
+    <archunit.version>1.4.1</archunit.version>
+    <opentelemetry.version>1.49.0</opentelemetry.version>
+    <build-helper-maven-plugin.version>3.6.0</build-helper-maven-plugin.version>
+
+    <!-- The canonical neutral contract pipeline output (M9.1). Read-only source input;
+         never modified here. Relative to each module's basedir. -->
+    <kpss.contracts.generated.java>${project.basedir}/../../../contracts/generated/java</kpss.contracts.generated.java>
+  </properties>
+
+  <dependencyManagement>
+    <dependencies>
+      <dependency>
+        <groupId>io.opentelemetry</groupId>
+        <artifactId>opentelemetry-bom</artifactId>
+        <version>${opentelemetry.version}</version>
+        <type>pom</type>
+        <scope>import</scope>
+      </dependency>
+      <dependency>
+        <groupId>com.nimbusds</groupId>
+        <artifactId>nimbus-jose-jwt</artifactId>
+        <version>${nimbus-jose-jwt.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.tngtech.archunit</groupId>
+        <artifactId>archunit-junit5</artifactId>
+        <version>${archunit.version}</version>
+        <scope>test</scope>
+      </dependency>
+    </dependencies>
+  </dependencyManagement>
+
+  <build>
+    <pluginManagement>
+      <plugins>
+        <plugin>
+          <groupId>org.codehaus.mojo</groupId>
+          <artifactId>build-helper-maven-plugin</artifactId>
+          <version>${build-helper-maven-plugin.version}</version>
+        </plugin>
+      </plugins>
+    </pluginManagement>
+    <plugins>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-surefire-plugin</artifactId>
+        <configuration>
+          <!-- Unit tests: *Test.java. Integration (Testcontainers) tests: *IT.java via failsafe. -->
+          <excludes>
+            <exclude>**/*IT.java</exclude>
+          </excludes>
+        </configuration>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-failsafe-plugin</artifactId>
+        <executions>
+          <execution>
+            <goals>
+              <goal>integration-test</goal>
+              <goal>verify</goal>
+            </goals>
+          </execution>
+        </executions>
+      </plugin>
+    </plugins>
+  </build>
+</project>

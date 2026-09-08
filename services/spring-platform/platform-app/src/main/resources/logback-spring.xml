@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<configuration>
+  <!--
+    The telemetry logger emits the canonical §O6 envelope as one pre-serialised JSON
+    object per line, so its pattern is exactly the message. Everything else uses a plain
+    console pattern. Framework loggers never carry the envelope.
+  -->
+  <appender name="TELEMETRY" class="ch.qos.logback.core.ConsoleAppender">
+    <encoder>
+      <pattern>%msg%n</pattern>
+    </encoder>
+  </appender>
+
+  <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+    <encoder>
+      <pattern>%d{yyyy-MM-dd'T'HH:mm:ss.SSSXXX} %-5level [%thread] %logger{36} - %msg%n</pattern>
+    </encoder>
+  </appender>
+
+  <logger name="kpss.platform.telemetry" level="INFO" additivity="false">
+    <appender-ref ref="TELEMETRY"/>
+  </logger>
+
+  <root level="INFO">
+    <appender-ref ref="CONSOLE"/>
+  </root>
+</configuration>

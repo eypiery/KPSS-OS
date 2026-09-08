@@ -1,0 +1,12 @@
+# Build context is the repo root; keep the image build lean and reproducible.
+**/target/
+**/*.class
+**/.git/
+**/node_modules/
+**/.next/
+**/dist/
+**/.gradle/
+**/.idea/
+**/.vscode/
+**/*.log
+services/spring-platform/**/target/

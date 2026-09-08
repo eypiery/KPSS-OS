@@ -1,0 +1,7 @@
+# Spring platform (Maven) — build output is never committed.
+# The wrapper scripts (mvnw, mvnw.cmd) + .mvn/wrapper/maven-wrapper.properties ARE committed
+# (distributionType=only-script — there is no maven-wrapper.jar).
+target/
+**/target/
+*.class
+.mvn/wrapper/maven-wrapper.jar

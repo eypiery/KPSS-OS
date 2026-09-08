@@ -2,3 +2,6 @@
 # referenced in comments as design provenance. Contains geodata files well
 # over Vercel's 100MB per-file upload limit.
 design-lab/
+
+# Standalone JVM service (MIGRATION_ROADMAP §M9.6) — never part of the Next.js deploy.
+services/spring-platform/
