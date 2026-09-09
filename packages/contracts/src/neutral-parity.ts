@@ -171,6 +171,23 @@ export type _AccountStatusChangedEventIsEnriched = Expect<
 export type _AccountStatusChangedDiscriminant = Expect<
   Equal<neutral.AccountStatusChangedEvent['type'], 'account.status.changed'>
 >;
+// account.status.changed REQUIRES the canonical `aggregateVersion` ordering primitive —
+// account standing is a genuinely ordered per-account stream (§C10 / §FTA41 "events
+// idempotent by status version"). It is a required `number`, never `number | undefined`.
+export type _AccountStatusChangedRequiresAggregateVersion = Expect<
+  Equal<neutral.AccountStatusChangedEvent['aggregateVersion'], number>
+>;
+// prettier-ignore
+// @ts-expect-error — aggregateVersion cannot be omitted from AccountStatusChangedEvent
+export type _NegAccountStatusChangedOmitsAggregateVersion = Expect<Assignable<Omit<neutral.AccountStatusChangedEvent, 'aggregateVersion'>, neutral.AccountStatusChangedEvent>>;
+// R4 — the other two account.* events keep `aggregateVersion` OPTIONAL (canonical docs
+// require the status sequence only for account.status.changed).
+export type _AccountRegisteredAggregateVersionOptional = Expect<
+  Equal<neutral.AccountRegisteredEvent['aggregateVersion'], number | undefined>
+>;
+export type _AccountDeletionRequestedAggregateVersionOptional = Expect<
+  Equal<neutral.AccountDeletionRequestedEvent['aggregateVersion'], number | undefined>
+>;
 export type _AccountDeletionRequestedEventIsEnriched = Expect<
   Assignable<neutral.AccountDeletionRequestedEvent, LegacyEnrichedEventEnvelope<neutral.AccountDeletionRequestedPayload>>
 >;

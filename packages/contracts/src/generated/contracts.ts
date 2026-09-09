@@ -122,7 +122,7 @@ export type AccountRegisteredEventType = 'account.registered';
  */
 export type AccountRegisteredEnvelopeVersion = string;
 /**
- * EventEnvelope narrowed to the `account.status.changed` fact, in the strict enriched new-producer shape (M9.2): the tolerant `EventEnvelope` base plus the always-present lineage + aggregate identity a new producer must emit. `aggregateVersion`, when present, is the ordered per-account standing-transition sequence a consumer can use to make its projection idempotent under duplicate / out-of-order delivery (PLATFORM_ARCHITECTURE Phase 12 — 'events idempotent by status version'); it stays optional here because the producer emission rule is a later-stage decision. The envelope MAJOR is pinned to this contract's x-contract.version (1).
+ * EventEnvelope narrowed to the `account.status.changed` fact, in the strict enriched new-producer shape (M9.2): the tolerant `EventEnvelope` base plus the always-present lineage + aggregate identity a new producer must emit, PLUS a REQUIRED `aggregateVersion`. Account standing is a genuinely ordered per-account stream (§C10 / §FTA41), so `aggregateVersion` is the authoritative ordering signal — a downstream security projection uses it for ordering, idempotency (already-applied version → no-op), and stale-event rejection (a lower `aggregateVersion` after a higher one is dropped). This is the §FTA41 'status version'; it reuses the canonical envelope `aggregateVersion` / `stream_sequence` primitive, not a new field. The envelope MAJOR is pinned to this contract's x-contract.version (1).
  */
 export type AccountStatusChangedEvent = EventEnvelope & {
   type: AccountStatusChangedEventType;
@@ -144,6 +144,10 @@ export type AccountStatusChangedEvent = EventEnvelope & {
    * New producer — REQUIRED (§C9 aggregate_id). The Supabase Auth `sub` (a UUID string) whose standing changed.
    */
   aggregateId: string;
+  /**
+   * REQUIRED for account.status.changed (§C9 aggregate_version / §C10 stream_sequence — the same signal; §FTA41 'events idempotent by status version'). The monotonic per-account AccountStanding / account-status sequence, assigned by the producer in the same local transaction as the standing write. A downstream security projection MUST use it for ordering, idempotency (a re-delivered already-applied version is a no-op), and stale-event rejection (a lower value after a higher one is dropped). Inherits the canonical envelope `aggregateVersion` constraints (integer, minimum 0); the concrete numbering / storage is Stage 2+ business work and is NOT specified here.
+   */
+  aggregateVersion: number;
 };
 /**
  * Discriminant literal for this event contract (PLATFORM_ARCHITECTURE §FTA6 / MIGRATION_ROADMAP §M12.1 exact wire name).

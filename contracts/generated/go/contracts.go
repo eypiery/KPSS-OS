@@ -189,22 +189,22 @@ type AccountRegisteredPayload struct {
 	UserID string `json:"userId"` // required
 }
 
-// EventEnvelope narrowed to the `account.status.changed` fact, in the strict enriched new-producer shape (M9.2): the tolerant `EventEnvelope` base plus the always-present lineage + aggregate identity a new producer must emit. `aggregateVersion`, when present, is the ordered per-account standing-transition sequence a consumer can use to make its projection idempotent under duplicate / out-of-order delivery (PLATFORM_ARCHITECTURE Phase 12 — 'events idempotent by status version'); it stays optional here because the producer emission rule is a later-stage decision. The envelope MAJOR is pinned to this contract's x-contract.version (1).
+// EventEnvelope narrowed to the `account.status.changed` fact, in the strict enriched new-producer shape (M9.2): the tolerant `EventEnvelope` base plus the always-present lineage + aggregate identity a new producer must emit, PLUS a REQUIRED `aggregateVersion`. Account standing is a genuinely ordered per-account stream (§C10 / §FTA41), so `aggregateVersion` is the authoritative ordering signal — a downstream security projection uses it for ordering, idempotency (already-applied version → no-op), and stale-event rejection (a lower `aggregateVersion` after a higher one is dropped). This is the §FTA41 'status version'; it reuses the canonical envelope `aggregateVersion` / `stream_sequence` primitive, not a new field. The envelope MAJOR is pinned to this contract's x-contract.version (1).
 type AccountStatusChangedEvent struct {
-	EventID          string                        `json:"eventId"`                    // required
-	Type             AccountStatusChangedEventType `json:"type"`                       // required
-	Version          string                        `json:"version"`                    // required
-	OccurredAt       string                        `json:"occurredAt"`                 // required
-	TraceID          string                        `json:"traceId"`                    // required
-	Producer         string                        `json:"producer"`                   // required
-	Payload          AccountStatusChangedPayload   `json:"payload"`                    // required
-	CorrelationID    string                        `json:"correlationId"`              // required
-	CausationID      *string                       `json:"causationId"`                // required, nullable
-	AggregateType    string                        `json:"aggregateType"`              // required
-	AggregateID      string                        `json:"aggregateId"`                // required
-	AggregateVersion *int64                        `json:"aggregateVersion,omitempty"` // optional
-	Traceparent      *string                       `json:"traceparent,omitempty"`      // optional
-	Tracestate       *string                       `json:"tracestate,omitempty"`       // optional
+	EventID          string                        `json:"eventId"`               // required
+	Type             AccountStatusChangedEventType `json:"type"`                  // required
+	Version          string                        `json:"version"`               // required
+	OccurredAt       string                        `json:"occurredAt"`            // required
+	TraceID          string                        `json:"traceId"`               // required
+	Producer         string                        `json:"producer"`              // required
+	Payload          AccountStatusChangedPayload   `json:"payload"`               // required
+	CorrelationID    string                        `json:"correlationId"`         // required
+	CausationID      *string                       `json:"causationId"`           // required, nullable
+	AggregateType    string                        `json:"aggregateType"`         // required
+	AggregateID      string                        `json:"aggregateId"`           // required
+	AggregateVersion int64                         `json:"aggregateVersion"`      // required
+	Traceparent      *string                       `json:"traceparent,omitempty"` // optional
+	Tracestate       *string                       `json:"tracestate,omitempty"`  // optional
 }
 
 // Discriminant literal for this event contract (PLATFORM_ARCHITECTURE §FTA6 / MIGRATION_ROADMAP §M12.1 exact wire name).

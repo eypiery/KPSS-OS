@@ -60,7 +60,7 @@ const GOOD_TRACEPARENT = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-0
 
 /** A well-formed strict-enriched account.* event for a given eventType + payload. */
 function enrichedEvent(type: string, payload: unknown, over: Record<string, unknown> = {}) {
-  return {
+  const base: Record<string, unknown> = {
     eventId: UUID_A,
     type,
     version: "1.0.0",
@@ -72,8 +72,11 @@ function enrichedEvent(type: string, payload: unknown, over: Record<string, unkn
     causationId: null,
     aggregateType: "account",
     aggregateId: UUID_B,
-    ...over,
   };
+  // account.status.changed is a genuinely ordered per-account stream (§C10 / §FTA41) —
+  // `aggregateVersion` (the "status version") is a REQUIRED field on this concrete contract.
+  if (type === "account.status.changed") base.aggregateVersion = 7;
+  return { ...base, ...over };
 }
 
 // ==========================================================================
@@ -302,11 +305,11 @@ describe("W2-A Account Lifecycle — events reuse the M9.2 enriched EventEnvelop
     }
   });
 
-  it("required envelope + payload fields cannot disappear (contract test #9)", async () => {
+  it("required envelope + payload fields cannot disappear (contract test #9 — incl. aggregateVersion)", async () => {
     const { def } = await resolveGraph();
     const v = def(ACCOUNT_STATUS_CHANGED, "AccountStatusChangedEvent");
     const base = enrichedEvent("account.status.changed", { userId: UUID_A, standing: "suspended", change: "suspended" });
-    for (const key of ["eventId", "type", "version", "occurredAt", "producer", "payload"]) {
+    for (const key of ["eventId", "type", "version", "occurredAt", "producer", "payload", "correlationId", "causationId", "aggregateType", "aggregateId", "aggregateVersion"]) {
       const c: Record<string, unknown> = { ...base };
       delete c[key];
       expect(v(c), `missing ${key} must fail`).toBe(false);
@@ -329,6 +332,160 @@ describe("W2-A Account Lifecycle — events reuse the M9.2 enriched EventEnvelop
       expect(v(enrichedEvent("account.some.other", payload))).toBe(false);
       expect(v(enrichedEvent(type.toUpperCase(), payload))).toBe(false);
     }
+  });
+});
+
+describe("W2-A Account Lifecycle — account.status.changed REQUIRES the status-version ordering primitive (§C9 / §C10 / §FTA41)", () => {
+  const statusPayload = { userId: UUID_A, standing: "suspended", change: "suspended" } as const;
+
+  it("RESOLVED SCHEMA: an otherwise-valid account.status.changed with NO aggregateVersion FAILS validation", async () => {
+    const { def } = await resolveGraph();
+    const v = def(ACCOUNT_STATUS_CHANGED, "AccountStatusChangedEvent");
+    // every other required field present, aggregateVersion absent -> FAIL
+    const noVersion = enrichedEvent("account.status.changed", statusPayload, { aggregateVersion: undefined });
+    expect("aggregateVersion" in noVersion ? noVersion.aggregateVersion : "ABSENT").toBe(undefined);
+    expect(v(noVersion), JSON.stringify(v.errors)).toBe(false);
+    // explicitly delete the key too (belt and braces)
+    const stripped: Record<string, unknown> = { ...enrichedEvent("account.status.changed", statusPayload) };
+    delete stripped.aggregateVersion;
+    expect(v(stripped)).toBe(false);
+  });
+
+  it("RESOLVED SCHEMA: the SAME event WITH a valid aggregateVersion PASSES", async () => {
+    const { def } = await resolveGraph();
+    const v = def(ACCOUNT_STATUS_CHANGED, "AccountStatusChangedEvent");
+    for (const ok of [0, 1, 7, 42, 999999]) {
+      expect(v(enrichedEvent("account.status.changed", statusPayload, { aggregateVersion: ok })), `aggregateVersion=${ok}`).toBe(true);
+    }
+  });
+
+  it("RESOLVED SCHEMA: an invalid aggregateVersion (per the inherited EventEnvelope rules) FAILS", async () => {
+    const { def } = await resolveGraph();
+    const v = def(ACCOUNT_STATUS_CHANGED, "AccountStatusChangedEvent");
+    for (const bad of [-1, 1.5, "7", null, true, {}, [], "1e3"]) {
+      expect(v(enrichedEvent("account.status.changed", statusPayload, { aggregateVersion: bad })), `aggregateVersion=${JSON.stringify(bad)}`).toBe(false);
+    }
+  });
+
+  it("the concrete contract lists aggregateVersion as REQUIRED and inherits the canonical envelope constraints (integer, minimum 0)", async () => {
+    const reg = await loadRegistry();
+    const def = reg.byId.get(id(ACCOUNT_STATUS_CHANGED))!.doc.$defs.AccountStatusChangedEvent;
+    const branch = def.allOf[1];
+    expect(branch.required).toContain("aggregateVersion");
+    // it is the EXISTING envelope ordering primitive, restated with the canonical constraints — not a new scalar.
+    expect(branch.properties.aggregateVersion.type).toBe("integer");
+    expect(branch.properties.aggregateVersion.minimum).toBe(0);
+    expect(Object.keys(branch.properties)).not.toContain("statusVersion");
+    // the base EventEnvelope keeps aggregateVersion optional (this contract narrows it)
+    const envelope = reg.byId.get("https://contracts.kpss-os.dev/schema/shared/event-envelope.v1.json")!.doc;
+    expect(envelope.$defs.EventEnvelope.required).not.toContain("aggregateVersion");
+    expect(envelope.$defs.EventEnvelope.properties.aggregateVersion.type).toBe("integer");
+    expect(envelope.$defs.EventEnvelope.properties.aggregateVersion.minimum).toBe(0);
+  });
+
+  it("the contract DOCUMENTS the monotonic per-account standing/status sequence semantics (ordering / idempotency / stale-event rejection) — no storage detail", async () => {
+    const reg = await loadRegistry();
+    const mod = reg.byId.get(id(ACCOUNT_STATUS_CHANGED))!;
+    const eventDesc = mod.doc.$defs.AccountStatusChangedEvent.description as string;
+    const fieldDesc = mod.doc.$defs.AccountStatusChangedEvent.allOf[1].properties.aggregateVersion.description as string;
+    // R2 — the field description carries the full canonical semantics
+    expect(fieldDesc).toMatch(/monotonic per-account/i);
+    expect(fieldDesc).toMatch(/AccountStanding \/ account-status sequence/i);
+    expect(fieldDesc).toMatch(/ordering/i);
+    expect(fieldDesc).toMatch(/idempotenc/i);
+    expect(fieldDesc).toMatch(/stale-event rejection/i);
+    // the event-type description states the ordered-stream + projection-use rationale
+    expect(eventDesc).toMatch(/genuinely ordered per-account stream/i);
+    expect(eventDesc).toMatch(/idempotenc/i);
+    expect(eventDesc).toMatch(/stale-event rejection/i);
+    // no DB column / storage / counter implementation is defined (§R2 — wire semantics only)
+    for (const text of [eventDesc, fieldDesc]) {
+      expect(text).not.toMatch(/\bcolumn\b|\btable\b|\bsequence generator\b|nextval|serial\b|bigserial|counter table/i);
+    }
+  });
+
+  it("NO deferred-sequencing / optional claim remains for account.status.changed (only the business counter is deferred)", async () => {
+    const reg = await loadRegistry();
+    const mod = reg.byId.get(id(ACCOUNT_STATUS_CHANGED))!;
+    const blob = JSON.stringify({
+      top: mod.doc.description,
+      xc: mod.xContract,
+      event: mod.doc.$defs.AccountStatusChangedEvent.description,
+      field: mod.doc.$defs.AccountStatusChangedEvent.allOf[1].properties.aggregateVersion.description,
+    });
+    expect(blob).not.toMatch(/stays optional|is optional|optional here|sequencing is deferred|producer emission rule is a later-stage decision/i);
+    // it is explicit that the field requirement is NOT deferred
+    expect(blob).toMatch(/requirement.*not deferred|not deferred.*requirement|the contract already requires the field|REQUIRE/i);
+    // README reflects it too
+    const readme = await fs.readFile(path.join(REPO_ROOT, "contracts/README.md"), "utf8");
+    expect(readme).toMatch(/requires.*aggregateVersion|aggregateVersion.*ordering primitive/i);
+  });
+
+  it("GENERATED TS: AccountStatusChangedEvent.aggregateVersion is REQUIRED (not optional)", async () => {
+    const ts = await fs.readFile(path.join(REPO_ROOT, "packages/contracts/src/generated/contracts.ts"), "utf8");
+    const block = ts.match(/export type AccountStatusChangedEvent = EventEnvelope & \{[\s\S]*?\n\};/)![0];
+    expect(block).toMatch(/\n {2}aggregateVersion: number;/);
+    expect(block).not.toMatch(/aggregateVersion\?: number/);
+  });
+
+  it("GENERATED Java: AccountStatusChangedEvent exposes aggregateVersion as a non-optional primitive (generator convention)", async () => {
+    const java = await fs.readFile(
+      path.join(REPO_ROOT, "contracts/generated/java/dev/kpssos/contracts/generated/AccountStatusChangedEvent.java"),
+      "utf8",
+    );
+    expect(java).toMatch(/private long aggregateVersion;/);
+    expect(java).not.toMatch(/private Long aggregateVersion;/);
+    expect(java).toMatch(/public long getAggregateVersion\(\)/);
+    expect(java).toMatch(/^\s*\/\/ required — REQUIRED for account\.status\.changed/m);
+  });
+
+  it("GENERATED Kotlin + Go: aggregateVersion is required (no `?`, no `= null`, no omitempty)", async () => {
+    const kt = await fs.readFile(path.join(REPO_ROOT, "contracts/generated/kotlin/Contracts.kt"), "utf8");
+    const ktBlock = kt.match(/data class AccountStatusChangedEvent\([\s\S]*?\n\)/)![0];
+    expect(ktBlock).toMatch(/val aggregateVersion: Long, \/\/ required/);
+    expect(ktBlock).not.toMatch(/val aggregateVersion: Long\?/);
+
+    const go = await fs.readFile(path.join(REPO_ROOT, "contracts/generated/go/contracts.go"), "utf8");
+    const goBlock = go.match(/type AccountStatusChangedEvent struct \{[\s\S]*?\n\}/)![0];
+    expect(goBlock).toMatch(/AggregateVersion\s+int64\s+`json:"aggregateVersion"`\s+\/\/ required/);
+    expect(goBlock).not.toMatch(/AggregateVersion\s+\*int64/);
+    expect(goBlock).not.toMatch(/aggregateVersion,omitempty/);
+  });
+
+  it("R4 — account.registered and account.deletion_requested keep aggregateVersion OPTIONAL (status sequence is required only for status.changed)", async () => {
+    const reg = await loadRegistry();
+    const { def } = await resolveGraph();
+    for (const rel of [ACCOUNT_REGISTERED, ACCOUNT_DELETION_REQUESTED]) {
+      const eventName = rel === ACCOUNT_REGISTERED ? "AccountRegisteredEvent" : "AccountDeletionRequestedEvent";
+      const branch = reg.byId.get(id(rel))!.doc.$defs[eventName].allOf[1];
+      expect(branch.required, `${rel}`).not.toContain("aggregateVersion");
+      // the resolved schema accepts these events WITHOUT aggregateVersion
+      const v = def(rel, eventName);
+      expect(v(enrichedEvent(eventName === "AccountRegisteredEvent" ? "account.registered" : "account.deletion_requested", { userId: UUID_A }))).toBe(true);
+    }
+    const ts = await fs.readFile(path.join(REPO_ROOT, "packages/contracts/src/generated/contracts.ts"), "utf8");
+    for (const t of ["AccountRegisteredEvent", "AccountDeletionRequestedEvent"]) {
+      const block = ts.match(new RegExp(`export type ${t} = EventEnvelope & \\{[\\s\\S]*?\\n\\};`))![0];
+      expect(block, t).not.toMatch(/aggregateVersion: number;/);
+    }
+  });
+
+  it("R5 — the status-version fix encodes NO transition-matrix rule (change and standing stay independent)", async () => {
+    const { def } = await resolveGraph();
+    const v = def(ACCOUNT_STATUS_CHANGED, "AccountStatusChangedEvent");
+    // a semantically 'mismatched' change/standing pair is still structurally valid — the contract does not lock the matrix
+    expect(v(enrichedEvent("account.status.changed", { userId: UUID_A, standing: "active", change: "suspended" }, { aggregateVersion: 3 }))).toBe(true);
+    expect(v(enrichedEvent("account.status.changed", { userId: UUID_A, standing: "terminated", change: "reactivated" }, { aggregateVersion: 4 }))).toBe(true);
+    // structurally: the payload declares no JSON Schema applicator/conditional keyword
+    const reg = await loadRegistry();
+    const payloadDef = reg.byId.get(id(ACCOUNT_STATUS_CHANGED))!.doc.$defs.AccountStatusChangedPayload;
+    for (const kw of allSchemaKeywords(payloadDef)) {
+      expect(["if", "then", "else", "oneOf", "anyOf", "allOf", "not", "dependentSchemas", "dependentRequired"], `payload declares ${kw}`).not.toContain(kw);
+    }
+    // and the whole account-status-changed contract adds no cross-field constraint on standing/change
+    const doc = reg.byId.get(id(ACCOUNT_STATUS_CHANGED))!.doc;
+    expect(allSchemaKeywords(doc.$defs.AccountStatusChangedPayload)).not.toContain("dependentRequired");
+    expect(JSON.stringify(doc.$defs.AccountStatusChange.enum)).toBe(JSON.stringify([...FTA6_STATUS_CHANGE_DISCRIMINATOR]));
   });
 });
 
@@ -612,6 +769,18 @@ function collectProperties(defs: Record<string, unknown>): Record<string, unknow
 
 function collectPropertyNames(defs: Record<string, unknown>): string[] {
   return Object.keys(collectProperties(defs));
+}
+
+/** Every object KEY that appears anywhere in a schema node (used to assert absence of applicator keywords). */
+function allSchemaKeywords(node: unknown, acc = new Set<string>()): Set<string> {
+  if (Array.isArray(node)) node.forEach((n) => allSchemaKeywords(n, acc));
+  else if (node && typeof node === "object") {
+    for (const [k, v] of Object.entries(node as Record<string, unknown>)) {
+      acc.add(k);
+      allSchemaKeywords(v, acc);
+    }
+  }
+  return acc;
 }
 
 /** Deep-clone a schema node with every `description` / `$comment` / `title` removed. */
