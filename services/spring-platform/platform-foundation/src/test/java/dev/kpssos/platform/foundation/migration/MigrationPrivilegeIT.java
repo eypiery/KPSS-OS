@@ -70,6 +70,9 @@ class MigrationPrivilegeIT {
       // objects the owner will create (ALTER DEFAULT PRIVILEGES set BEFORE any migration).
       PostgresSupport.execAdminOn(adminUrl, "GRANT ALL ON SCHEMA public TO " + owner);
       PostgresSupport.execAdminOn(adminUrl, "GRANT USAGE ON SCHEMA public TO " + runtime);
+      // V003 (Account Lifecycle provisioning, §M12.4 Stage 2) creates its OWN schema, so the
+      // migration owner needs CREATE on the database. The runtime role never gets it.
+      PostgresSupport.execAdminOn(adminUrl, "GRANT CREATE ON DATABASE " + db + " TO " + owner);
       PostgresSupport.execAdminOn(
           adminUrl,
           "ALTER DEFAULT PRIVILEGES FOR ROLE " + owner + " IN SCHEMA public"
@@ -115,7 +118,7 @@ class MigrationPrivilegeIT {
 
     MigrationOutcome outcome = owner.migrate();
     assertThat(outcome.status()).isEqualTo(MigrationOutcome.Status.UP_TO_DATE);
-    assertThat(outcome.migrationsApplied()).isEqualTo(2);
+    assertThat(outcome.migrationsApplied()).isEqualTo(3); // V001 + V002 + V003 (Account Lifecycle schema)
     assertThat(owner.usingDedicatedCredential()).isTrue();
 
     JdbcClient runtime = JdbcClient.create(seam.runtimeDs);
@@ -270,7 +273,7 @@ class MigrationPrivilegeIT {
     PlatformMigrationRunner owner =
         new PlatformMigrationRunner(new MigrationDataSource(seam.ownerDs, true), defaults(true));
 
-    assertThat(owner.migrate().migrationsApplied()).isEqualTo(2);
+    assertThat(owner.migrate().migrationsApplied()).isEqualTo(3);
     MigrationOutcome second = owner.migrate();
     assertThat(second.status()).isEqualTo(MigrationOutcome.Status.UP_TO_DATE);
     assertThat(second.migrationsApplied()).isZero();
@@ -280,7 +283,7 @@ class MigrationPrivilegeIT {
             .sql("SELECT count(*)::bigint FROM flyway_schema_history WHERE version IS NOT NULL AND success")
             .query(Long.class)
             .single();
-    assertThat(versions).isEqualTo(2);
+    assertThat(versions).isEqualTo(3);
   }
 
   // ---- R3E #8 — a failed migration keeps readiness down and startup fails closed

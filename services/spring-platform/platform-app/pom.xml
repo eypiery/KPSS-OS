@@ -25,6 +25,13 @@
       <artifactId>platform-foundation</artifactId>
       <version>${project.version}</version>
     </dependency>
+    <!-- The first business bounded context (Wave 2 W2-B). A sibling JAR module in the same
+         modular monolith — @Import-ed by PlatformApplication, its beans gated on config. -->
+    <dependency>
+      <groupId>dev.kpssos.platform</groupId>
+      <artifactId>platform-account</artifactId>
+      <version>${project.version}</version>
+    </dependency>
 
     <!-- test -->
     <dependency>

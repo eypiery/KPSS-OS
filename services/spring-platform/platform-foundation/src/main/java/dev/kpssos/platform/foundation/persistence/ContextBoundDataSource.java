@@ -16,12 +16,17 @@ import org.springframework.jdbc.core.simple.JdbcClient;
  *   <li>pin {@code search_path} to that context's <b>own schema</b> via a connection-init
  *       statement, so an unqualified table name can only resolve inside the boundary;
  *   <li>are created from a fresh pool — there is no shared {@code JdbcTemplate} that
- *       another context could borrow.
+ *       another context could borrow;
+ *   <li>carry explicit FINITE pgjdbc {@code connectTimeout} / {@code socketTimeout} driver
+ *       bounds (§M9.6 — Hikari's own {@code connectionTimeout} bounds only pool
+ *       acquisition, not an in-progress physical socket read; pgjdbc's own
+ *       {@code socketTimeout} default is {@code 0} / infinite), and the context JDBC URL
+ *       may not override those via a query property ({@link PostgresJdbcUrlSafety}).
  * </ul>
  *
- * <p>This foundation registers NO business context, so the only real instances are the
- * synthetic context-A / context-B datasources the DB-boundary integration test provisions
- * and drops. It proves the M28 rule mechanically without inventing a business context.
+ * <p>The synthetic context-A / context-B datasources the DB-boundary integration test
+ * provisions and drops prove the M28 rule mechanically; the Account Lifecycle context
+ * (Wave 2 W2-B) is the first real business use.
  */
 public final class ContextBoundDataSource implements AutoCloseable {
 
@@ -36,13 +41,28 @@ public final class ContextBoundDataSource implements AutoCloseable {
     this.schema = spec.schema();
     this.role = spec.role();
 
+    // §M9.6 JDBC-URL timeout-precedence — reject a URL-embedded connect/socket timeout
+    // BEFORE the pool (and any physical connection) exists; the finite driver properties
+    // set below are the single source of truth for a context datasource too.
+    PostgresJdbcUrlSafety.requireNoReservedTimeoutProperties(
+        spec.jdbcUrl(),
+        "the " + spec.contextName() + " context JDBC URL",
+        "the context's connect/socket-timeout configuration");
+
     HikariConfig config = new HikariConfig();
     config.setJdbcUrl(spec.jdbcUrl());
     config.setUsername(spec.role());
     config.setPassword(spec.rolePassword());
     config.setPoolName("kpss-ctx-" + spec.contextName());
     config.setMaximumPoolSize(Math.max(1, spec.maxPoolSize()));
-    config.setConnectionTimeout(5_000);
+    // Pool-acquisition bound (not a socket-read bound — see the driver properties below).
+    // Kept short so a paused / unreachable context DB surfaces on readiness quickly.
+    config.setConnectionTimeout(3_000);
+    config.setValidationTimeout(2_000);
+    config.setInitializationFailTimeout(-1);
+    // Explicit finite client-side pgjdbc network read bounds (SECONDS).
+    config.addDataSourceProperty("connectTimeout", String.valueOf(spec.connectTimeoutSeconds()));
+    config.addDataSourceProperty("socketTimeout", String.valueOf(spec.socketTimeoutSeconds()));
     // Pin the boundary: unqualified names resolve only inside this context's schema.
     config.setConnectionInitSql("SET search_path TO " + spec.schema());
     this.dataSource = new HikariDataSource(config);
@@ -73,6 +93,19 @@ public final class ContextBoundDataSource implements AutoCloseable {
     return jdbcClient;
   }
 
+  /**
+   * A cheap, BOUNDED connectivity probe for readiness — never used on a request path.
+   * {@link java.sql.Connection#isValid(int)} carries its own timeout so a hung / paused DB
+   * cannot block readiness at the socket level.
+   */
+  public boolean ping() {
+    try (java.sql.Connection connection = dataSource.getConnection()) {
+      return connection.isValid(2);
+    } catch (Exception unreachable) {
+      return false;
+    }
+  }
+
   @Override
   public void close() {
     dataSource.close();
@@ -85,12 +118,28 @@ public final class ContextBoundDataSource implements AutoCloseable {
       String schema,
       String role,
       String rolePassword,
-      int maxPoolSize) {
+      int maxPoolSize,
+      int connectTimeoutSeconds,
+      int socketTimeoutSeconds) {
 
     public Spec {
       if (contextName == null || schema == null || role == null || jdbcUrl == null) {
         throw new IllegalArgumentException("ContextBoundDataSource.Spec requires contextName/jdbcUrl/schema/role");
       }
+      connectTimeoutSeconds = clamp(connectTimeoutSeconds, 1, 60, 10);
+      socketTimeoutSeconds = clamp(socketTimeoutSeconds, 1, 120, 30);
+    }
+
+    /** Convenience: default finite network bounds (10 s connect / 30 s socket). */
+    public Spec(String contextName, String jdbcUrl, String schema, String role, String rolePassword, int maxPoolSize) {
+      this(contextName, jdbcUrl, schema, role, rolePassword, maxPoolSize, 10, 30);
+    }
+
+    private static int clamp(int value, int min, int max, int fallback) {
+      if (value <= 0) {
+        return fallback;
+      }
+      return Math.min(max, Math.max(min, value));
     }
   }
 }

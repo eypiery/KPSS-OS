@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>dev.kpssos.platform</groupId>
+    <artifactId>spring-platform-parent</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+  </parent>
+
+  <artifactId>platform-account</artifactId>
+  <name>KPSS-OS Spring Platform — Account Lifecycle</name>
+  <description>
+    The FIRST executable business bounded context (MIGRATION_ROADMAP §M12 / §M28, Wave 2 W2-B).
+    A JAR module inside the modular monolith — NOT a separate Spring Boot application, NOT a
+    separate deployable. It owns application-level account STANDING (active / suspended /
+    pending_deletion / terminated) in its OWN logical schema (`account_lifecycle`) behind a
+    context-bound, search-path-pinned, non-privileged DB role. Supabase Auth stays the identity
+    authority; `user_id` is the `sub` UUID; no `auth.users` FK; no `ke_role`.
+
+    W2-B provisions the context: schema, migration/runtime privilege seam, AccountStanding
+    persistence baseline, durable status-version source, immutable audit foundation, health
+    and OpenTelemetry integration. NO account command authority, NO authoritative event
+    producer, NO Supabase Auth enumeration / backfill, NO cutover.
+  </description>
+
+  <dependencies>
+    <dependency>
+      <groupId>dev.kpssos.platform</groupId>
+      <artifactId>platform-foundation</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+    <!-- Explicit SQL only (JdbcClient + HikariCP). No JPA / Hibernate — auto-DDL is impossible
+         by construction. Transitive from platform-foundation, declared for clarity. -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-jdbc</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.postgresql</groupId>
+      <artifactId>postgresql</artifactId>
+    </dependency>
+
+    <!-- test -->
+    <dependency>
+      <groupId>dev.kpssos.platform</groupId>
+      <artifactId>platform-foundation</artifactId>
+      <version>${project.version}</version>
+      <type>test-jar</type>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-test</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.testcontainers</groupId>
+      <artifactId>postgresql</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.testcontainers</groupId>
+      <artifactId>junit-jupiter</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>io.opentelemetry</groupId>
+      <artifactId>opentelemetry-sdk-testing</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.tngtech.archunit</groupId>
+      <artifactId>archunit-junit5</artifactId>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+</project>

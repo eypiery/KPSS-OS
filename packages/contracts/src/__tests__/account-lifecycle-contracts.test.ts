@@ -680,71 +680,125 @@ describe("W2-A Account Lifecycle — generated targets are current (contract tes
   });
 });
 
-describe("W2-A BOUNDARY — the contract exists, the executable Spring context does NOT (Spring business context count = 0)", () => {
+describe("W2 BOUNDARY — the contract is the authority; the Spring implementation consumes it read-only", () => {
   const SPRING = "services/spring-platform";
 
-  it("no Spring Account Lifecycle business source exists (no ..platform.account.. package, no *.java under an account/ dir)", async () => {
-    const roots = [
-      path.join(REPO_ROOT, SPRING, "platform-foundation/src/main"),
-      path.join(REPO_ROOT, SPRING, "platform-app/src/main"),
-      path.join(REPO_ROOT, SPRING, "platform-foundation/src/test"),
-      path.join(REPO_ROOT, SPRING, "platform-app/src/test"),
-    ];
-    for (const root of roots) {
-      for await (const file of walk(root)) {
-        const rel = path.relative(path.join(REPO_ROOT, SPRING), file).replace(/\\/g, "/");
-        expect(rel, "no Spring account business package").not.toMatch(/(^|\/)(account|accountlifecycle)(\/|$)/i);
-        if (file.endsWith(".java")) {
-          const src = await fs.readFile(file, "utf8");
-          expect(src, `${rel} must not declare a platform.account package`).not.toMatch(
-            /^package\s+dev\.kpssos\.platform\.account/m,
-          );
-        }
+  it("W2-B: the executable Account Lifecycle context exists in its own module + package (not the foundation, one Spring Boot app)", async () => {
+    const moduleDir = path.join(REPO_ROOT, SPRING, "platform-account/src/main/java/dev/kpssos/platform/account");
+    const moduleFile = await fs.readFile(path.join(moduleDir, "AccountLifecycleModule.java"), "utf8");
+    expect(moduleFile).toMatch(/@Configuration/);
+    expect(moduleFile).toMatch(/@ConditionalOnProperty/); // gated like the foundation backbone
+    const app = await fs.readFile(
+      path.join(REPO_ROOT, SPRING, "platform-app/src/main/java/dev/kpssos/platform/app/PlatformApplication.java"),
+      "utf8",
+    );
+    expect(app).toMatch(/@Import\(\{FoundationModule\.class, AccountLifecycleModule\.class\}\)/);
+    // still exactly one @SpringBootApplication (checked by the ArchUnit rule too)
+    const parentPom = await fs.readFile(path.join(REPO_ROOT, SPRING, "pom.xml"), "utf8");
+    expect(parentPom).toMatch(/<module>platform-account<\/module>/);
+    // the foundation must not have accreted the business context
+    for await (const f of walk(path.join(REPO_ROOT, SPRING, "platform-foundation/src/main"))) {
+      if (f.endsWith(".java")) {
+        const src = await fs.readFile(f, "utf8");
+        expect(src, `${path.basename(f)} must not declare a platform.account package`).not.toMatch(
+          /^package\s+dev\.kpssos\.platform\.account/m,
+        );
       }
     }
   });
 
-  it("the Spring ArchUnit boundary still bans every business-context package incl. ..platform.account..", async () => {
+  it("the Spring context consumes the generated neutral contract enum — it defines no second standing vocabulary", async () => {
+    const accountDir = path.join(REPO_ROOT, SPRING, "platform-account/src/main/java/dev/kpssos/platform/account");
+    let importsGeneratedEnum = false;
+    let definesOwnEnum = false;
+    for await (const f of walk(accountDir)) {
+      if (!f.endsWith(".java")) continue;
+      const src = await fs.readFile(f, "utf8");
+      if (src.includes("import dev.kpssos.contracts.generated.AccountStandingState")) importsGeneratedEnum = true;
+      if (/enum\s+AccountStandingState\b/.test(src)) definesOwnEnum = true;
+      // no other cross-runtime contract source — no hand-rolled wire literal list
+      expect(src, `${path.basename(f)} must not hard-code the standing wire list`).not.toMatch(
+        /"active"[\s\S]*"suspended"[\s\S]*"pending_deletion"[\s\S]*"terminated"/,
+      );
+    }
+    expect(importsGeneratedEnum, "reuses dev.kpssos.contracts.generated.AccountStandingState").toBe(true);
+    expect(definesOwnEnum, "does NOT redefine the standing enum").toBe(false);
+  });
+
+  it("the ArchUnit boundary keeps every OTHER Spring business context banned + Account Lifecycle in its lane", async () => {
     const archTest = await fs.readFile(
       path.join(REPO_ROOT, SPRING, "platform-app/src/test/java/dev/kpssos/platform/SpringFoundationBoundaryTest.java"),
       "utf8",
     );
-    expect(archTest).toMatch(/"\.\.platform\.account\.\."/);
     expect(archTest).toMatch(/no_business_context_package/);
     expect(archTest).toMatch(/only_neutral_contracts_are_consumed_from_outside/);
+    expect(archTest).toMatch(/"\.\.platform\.account\.\."/); // named in the account-scoped rule
+    expect(archTest).toMatch(/account_lifecycle_stays_in_its_lane/);
+    expect(archTest).toMatch(/account_lifecycle_has_no_http_controller/);
+    // later-wave contexts stay banned
+    for (const ctx of ["preparation", "learning", "planner", "assessment", "questionbank"]) {
+      expect(archTest).toMatch(new RegExp(`"\\.\\.platform\\.${ctx}\\.\\."`));
+    }
   });
 
-  it("the Spring forbidden-token scan still bans `AccountStanding` in committed Spring main sources", async () => {
+  it("the forbidden-token scan no longer bans `AccountStanding` (now a domain type) but still bans ke_role + later contexts", async () => {
     const tokenTest = await fs.readFile(
       path.join(REPO_ROOT, SPRING, "platform-app/src/test/java/dev/kpssos/platform/NoForbiddenSourceTokensTest.java"),
       "utf8",
     );
-    expect(tokenTest).toMatch(/"AccountStanding"/);
-    // the scan roots are the Spring src/main trees — the GENERATED contract java lives outside them
-    expect(tokenTest).toMatch(/platform-foundation\/src\/main/);
-    expect(tokenTest).not.toMatch(/contracts\/generated/);
+    expect(tokenTest).not.toMatch(/"AccountStanding"/); // legitimate Account Lifecycle domain type
+    expect(tokenTest).toMatch(/"ke_role"/);
+    expect(tokenTest).toMatch(/"PreparationProgress"/);
+    expect(tokenTest).toMatch(/"GlobalLearnerKnowledge"/);
+    expect(tokenTest).toMatch(/"SUPABASE_SERVICE_ROLE"/);
+    expect(tokenTest).toMatch(/platform-account/); // the new module is scanned
   });
 
-  it("the generated Java Account Lifecycle CONTRACT types ARE present + are wired into the Spring build as an add-source root", async () => {
-    const jdir = path.join(REPO_ROOT, "contracts/generated/java/dev/kpssos/contracts/generated");
-    for (const name of ["AccountStanding.java", "AccountStatusChangedEvent.java", "AccountDeletionRequestedEvent.java"]) {
-      await expect(fs.access(path.join(jdir, name))).resolves.toBeUndefined();
-    }
-    const foundationPom = await fs.readFile(path.join(REPO_ROOT, SPRING, "platform-foundation/pom.xml"), "utf8");
-    expect(foundationPom).toMatch(/kpss\.contracts\.generated\.java/);
-    expect(foundationPom).toMatch(/add-source/);
-    const parentPom = await fs.readFile(path.join(REPO_ROOT, SPRING, "pom.xml"), "utf8");
-    expect(parentPom).toMatch(/contracts\/generated\/java/);
-  });
-
-  it("no Flyway migration, DB schema, or role was added for Account Lifecycle", async () => {
+  it("W2-B provisions the account_lifecycle schema via a FORWARD-ONLY V003 (V001/V002 untouched)", async () => {
     const flywayDir = path.join(REPO_ROOT, SPRING, "platform-foundation/src/main/resources/db/migration");
     const files: string[] = [];
     for await (const f of walk(flywayDir)) files.push(path.basename(f));
-    // W2-A adds NO migration. V003+ or any account_lifecycle schema is out of scope for Stage 1.
-    for (const f of files) {
-      const sql = await fs.readFile(path.join(flywayDir, f), "utf8");
-      expect(sql.toLowerCase(), f).not.toMatch(/account_lifecycle|account_standing|accountstanding/);
+    expect(files.sort()).toEqual([
+      "V001__foundation_baseline.sql",
+      "V002__hardening_failure_boundaries.sql",
+      "V003__provision_account_lifecycle.sql",
+    ]);
+    const v001 = await fs.readFile(path.join(flywayDir, "V001__foundation_baseline.sql"), "utf8");
+    const v002 = await fs.readFile(path.join(flywayDir, "V002__hardening_failure_boundaries.sql"), "utf8");
+    expect(v001.toLowerCase(), "V001 stays foundation-only").not.toMatch(/account_lifecycle|account_standing/);
+    expect(v002.toLowerCase(), "V002 stays foundation-only").not.toMatch(/account_lifecycle|account_standing/);
+
+    const v003 = await fs.readFile(path.join(flywayDir, "V003__provision_account_lifecycle.sql"), "utf8");
+    expect(v003).toMatch(/CREATE SCHEMA IF NOT EXISTS account_lifecycle/);
+    // canonical standing states only — no invented state
+    expect(v003).toMatch(/standing IN \('active', 'suspended', 'pending_deletion', 'terminated'\)/);
+    expect(v003).not.toMatch(/'deleted'|'disabled'|'banned'|'locked'|'archived'/);
+    // the single monotonic status/aggregate version clock, never negative
+    expect(v003).toMatch(/status_version\s+BIGINT NOT NULL DEFAULT 0/);
+    expect(v003).toMatch(/status_version >= 0/);
+    // immutable audited transitions: append-only
+    expect(v003).toMatch(/account_standing_transition/);
+    expect(v003).toMatch(/append-only/i);
+    expect(v003).toMatch(/BEFORE UPDATE OR DELETE/);
+    // no auth.users FK, no cross-context FK, no ke_role
+    expect(v003).not.toMatch(/REFERENCES\s+auth\.users|REFERENCES\s+public\./i);
+    expect(v003).not.toMatch(/\bke_role\b/);
+    // no backfill / Supabase enumeration / business rows
+    expect(v003).not.toMatch(/INSERT INTO account_lifecycle/i);
+  });
+
+  it("W2-B introduces NO account command controller and NO authoritative account.* event producer in the Spring context", async () => {
+    const accountDir = path.join(REPO_ROOT, SPRING, "platform-account/src/main");
+    for await (const f of walk(accountDir)) {
+      if (!f.endsWith(".java")) continue;
+      const src = await fs.readFile(f, "utf8");
+      expect(src, `${path.basename(f)}: no HTTP controller`).not.toMatch(/@RestController|@Controller\b|@GetMapping|@PostMapping|@RequestMapping/);
+      // no event-producer wiring — no foundation outbox / backbone / relay, no Spring event publish
+      expect(src, `${path.basename(f)}: no authoritative event producer`).not.toMatch(
+        /\b(OutboxStore|OutboxRecord|EventBackbone|OutboxRelay|RelayRunner|ApplicationEventPublisher)\b|@EventListener|\.publish\s*\(/,
+      );
+      // no Supabase Admin / enumeration / service_role
+      expect(src, `${path.basename(f)}: no Supabase admin path`).not.toMatch(/service_role|AdminClient|auth\.admin|listUsers\(|enumerateUsers/i);
     }
   });
 });

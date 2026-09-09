@@ -10,8 +10,12 @@ import com.tngtech.archunit.junit.ArchTest;
 import com.tngtech.archunit.lang.ArchRule;
 
 /**
- * Machine-enforced Wave-1 Spring foundation boundaries (§M9.6 "SPRING BOUNDARY ENFORCEMENT").
- * Comments are not the enforcement — these rules are.
+ * Machine-enforced Spring modular-monolith boundaries (§M9.6 "SPRING BOUNDARY ENFORCEMENT" +
+ * §M28). Comments are not the enforcement — these rules are.
+ *
+ * <p>Wave 2 W2-B added the first business bounded context, Account Lifecycle
+ * ({@code dev.kpssos.platform.account}). The "no business context" rule now bans every
+ * <b>other</b> context; a dedicated rule keeps Account Lifecycle inside its lane.
  */
 @AnalyzeClasses(packages = "dev.kpssos.platform", importOptions = com.tngtech.archunit.core.importer.ImportOption.DoNotIncludeTests.class)
 class SpringFoundationBoundaryTest {
@@ -23,13 +27,12 @@ class SpringFoundationBoundaryTest {
               clazz.getPackageName().startsWith("dev.kpssos.platform")
                   || clazz.getPackageName().startsWith("dev.kpssos.contracts.generated"));
 
-  /** No Spring business context exists yet — only the two foundation modules. */
+  /** No Wave-3+ Spring business context exists yet — only the foundation + Account Lifecycle. */
   @ArchTest
   static final ArchRule no_business_context_package =
       noClasses()
           .should()
           .resideInAnyPackage(
-              "..platform.account..",
               "..platform.preparation..",
               "..platform.examcatalog..",
               "..platform.catalog..",
@@ -40,7 +43,51 @@ class SpringFoundationBoundaryTest {
               "..platform.learning..",
               "..platform.planner..",
               "..platform.assessment..")
-          .because("M9.6 is PLATFORM FOUNDATION ONLY — Wave 2 starts after M9.6 closes");
+          .because("only Account Lifecycle (Wave 2 W2-B) is provisioned; every later context starts at its own wave");
+
+  /**
+   * Account Lifecycle ({@code ..platform.account..}) may depend on the foundation, the
+   * generated neutral contracts and its own package — never the app, never a sibling
+   * business context's internals (§M28).
+   */
+  @ArchTest
+  static final ArchRule account_lifecycle_stays_in_its_lane =
+      noClasses()
+          .that()
+          .resideInAPackage("..platform.account..")
+          .should()
+          .dependOnClassesThat()
+          .resideInAnyPackage(
+              "..platform.app..",
+              "..platform.preparation..",
+              "..platform.examcatalog..",
+              "..platform.catalog..",
+              "..platform.curriculum..",
+              "..platform.knowledgeengine..",
+              "..platform.knowledge..",
+              "..platform.questionbank..",
+              "..platform.learning..",
+              "..platform.planner..",
+              "..platform.assessment..")
+          .because(
+              "a bounded context depends only on the foundation + published contracts + itself (§M28);"
+                  + " it never reaches into the app or a sibling context");
+
+  /**
+   * W2-B is provisioning only — Account Lifecycle exposes NO command authority. No HTTP
+   * controller lives in its package (a public account command / cutover route is a later
+   * stage, §M12.4 Stage 6+).
+   */
+  @ArchTest
+  static final ArchRule account_lifecycle_has_no_http_controller =
+      noClasses()
+          .that()
+          .resideInAPackage("..platform.account..")
+          .should()
+          .beAnnotatedWith(org.springframework.web.bind.annotation.RestController.class)
+          .orShould()
+          .beAnnotatedWith(org.springframework.stereotype.Controller.class)
+          .because("W2-B has no account command authority — no public authoritative account route");
 
   /** The ONLY cross-package dev.kpssos dependency is the generated neutral contracts (M9.1). */
   @ArchTest
@@ -55,7 +102,7 @@ class SpringFoundationBoundaryTest {
                   clazz ->
                       clazz.getPackageName().startsWith("dev.kpssos")
                           && !OWN_OR_GENERATED_CONTRACTS.test(clazz)))
-          .because("the foundation must not import Node source; contracts are consumed only as generated Java");
+          .because("no Node source is imported; contracts are consumed only as generated Java");
 
   /** The technical foundation must not depend on the application module (cheap extraction path). */
   @ArchTest
@@ -66,7 +113,18 @@ class SpringFoundationBoundaryTest {
           .should()
           .dependOnClassesThat()
           .resideInAPackage("..platform.app..")
-          .because("a future bounded context must be extractable without untangling the app");
+          .because("a bounded context must be extractable without untangling the app");
+
+  /** The technical foundation must not depend on a business context either. */
+  @ArchTest
+  static final ArchRule foundation_does_not_depend_on_a_business_context =
+      noClasses()
+          .that()
+          .resideInAPackage("..platform.foundation..")
+          .should()
+          .dependOnClassesThat()
+          .resideInAPackage("..platform.account..")
+          .because("technical primitives never depend on a business context (§M9.6)");
 
   /** No cross-context / any-schema data-access shortcut helper. */
   @ArchTest
@@ -80,7 +138,7 @@ class SpringFoundationBoundaryTest {
           .haveSimpleNameContaining("MultiSchema")
           .because("ownership must be explicit — no queryAnySchema(...) style helper (§M28)");
 
-  /** Exactly one Spring Boot application — this is one modular monolith, not nine services. */
+  /** Exactly one Spring Boot application — this is one modular monolith, not many services. */
   @ArchTest
   static final ArchRule single_spring_boot_application =
       classes()
@@ -90,7 +148,7 @@ class SpringFoundationBoundaryTest {
           .haveFullyQualifiedName("dev.kpssos.platform.app.PlatformApplication")
           .because("one modular-monolith landing zone (§M28)");
 
-  /** Foundation code must not name a Supabase service_role / admin credential. */
+  /** Foundation + business code must not name a Supabase service_role / admin credential. */
   @ArchTest
   static final ArchRule no_service_role_reference =
       noClasses()

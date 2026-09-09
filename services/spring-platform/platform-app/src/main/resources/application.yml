@@ -102,3 +102,19 @@ kpss:
       reservation-ttl: 5m
     probe:
       auth-probe-enabled: ${KPSS_PLATFORM_PROBE_ENABLED:false}
+    # Account Lifecycle bounded context (Wave 2 W2-B, §M12 / §M28) — NO keys are declared
+    # here on purpose (same discipline as the foundation event backbone): the module
+    # (dev.kpssos.platform.account.AccountLifecycleModule) is
+    # @ConditionalOnProperty(kpss.platform.account.datasource.jdbc-url), so an empty-string
+    # yaml default would wrongly activate it in a foundation-only deployment. The context is
+    # wired ONLY when KPSS_PLATFORM_ACCOUNT_DATASOURCE_JDBC_URL is set (relaxed-bound to
+    # kpss.platform.account.datasource.jdbc-url), alongside:
+    #   KPSS_PLATFORM_ACCOUNT_DATASOURCE_USERNAME / _PASSWORD  — the context's OWN
+    #       non-privileged role (DML on its two tables; SELECT+INSERT only on the append-only
+    #       audit table). NOT the foundation runtime DataSource, NOT a schema owner.
+    #   KPSS_PLATFORM_ACCOUNT_DATASOURCE_SCHEMA                — default "account_lifecycle"
+    #   KPSS_PLATFORM_ACCOUNT_DATASOURCE_MAX_POOL_SIZE         — default 4
+    #   KPSS_PLATFORM_ACCOUNT_DATASOURCE_CONNECT_TIMEOUT_SECONDS / _SOCKET_TIMEOUT_SECONDS
+    # The context JDBC URL may not carry connect/socket timeouts (foundation-owned finite
+    # bounds, ContextBoundDataSource + PostgresJdbcUrlSafety). The schema is provisioned by
+    # V003 (run by the migration credential); the runtime login role is provisioned by infra.

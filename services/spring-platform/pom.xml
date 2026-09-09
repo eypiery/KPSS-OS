@@ -34,6 +34,7 @@
 
   <modules>
     <module>platform-foundation</module>
+    <module>platform-account</module>
     <module>platform-app</module>
   </modules>
 

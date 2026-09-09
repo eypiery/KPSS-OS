@@ -12,9 +12,14 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 /**
- * A source-tree scan for tokens that must never appear in the committed Spring foundation
- * (no business context, no Supabase admin credential, no learner-data migration baseline).
- * This complements the ArchUnit bytecode rules with a literal-string check.
+ * A source-tree scan for tokens that must never appear in the committed Spring runtime
+ * (foundation + business contexts): no Supabase admin credential, no learner-data migration
+ * baseline, no Knowledge Engine role coupling, no later-wave business context. Complements
+ * the ArchUnit bytecode rules with a literal-string check.
+ *
+ * <p>Wave 2 W2-B: {@code AccountStanding} is now a legitimate Account Lifecycle domain type,
+ * so it is no longer forbidden; {@code ke_role} / {@code keRole} are added (Knowledge Engine
+ * roles stay a Wave-5 concern), and {@code platform-account/src/main} joins the scan.
  */
 class NoForbiddenSourceTokensTest {
 
@@ -24,7 +29,8 @@ class NoForbiddenSourceTokensTest {
           "SERVICE_ROLE_KEY",
           "supabaseServiceRole",
           "createAdminClient",
-          "AccountStanding",
+          "ke_role",
+          "keRole",
           "PreparationProgress",
           "GlobalLearnerKnowledge",
           "hibernate.hbm2ddl",
@@ -38,10 +44,10 @@ class NoForbiddenSourceTokensTest {
     Path moduleRoot = Path.of("").toAbsolutePath();
     // Run from either the reactor root or a module dir.
     List<Path> roots = new ArrayList<>();
-    roots.add(moduleRoot.resolve("platform-foundation/src/main"));
-    roots.add(moduleRoot.resolve("platform-app/src/main"));
-    roots.add(moduleRoot.resolve("../platform-foundation/src/main"));
-    roots.add(moduleRoot.resolve("../platform-app/src/main"));
+    for (String module : List.of("platform-foundation", "platform-account", "platform-app")) {
+      roots.add(moduleRoot.resolve(module + "/src/main"));
+      roots.add(moduleRoot.resolve("../" + module + "/src/main"));
+    }
 
     List<String> hits = new ArrayList<>();
     int scanned = 0;

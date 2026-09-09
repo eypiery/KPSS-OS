@@ -23,6 +23,7 @@ IMAGE="kpss-spring-platform:smoke-$$"
 NET="kpss-spring-smoke-$$"
 DB="kpss-spring-smoke-db-$$"
 APP="kpss-spring-smoke-app-$$"
+APP_ACCT="kpss-spring-smoke-acct-$$"
 APP_PROD="kpss-spring-smoke-prod-$$"
 STALL="kpss-spring-smoke-stall-$$"
 APP_MIG_STALL="kpss-spring-smoke-mig-stall-$$"
@@ -31,9 +32,11 @@ APP_MIG_URLOVERRIDE="kpss-spring-smoke-mig-url-$$"
 APP_RT_URLOVERRIDE="kpss-spring-smoke-rt-url-$$"
 PORT=18080
 PORT_PROD=18081
+PORT_ACCT=18082
 
 cleanup() {
   docker rm -f "$APP" >/dev/null 2>&1 || true
+  docker rm -f "$APP_ACCT" >/dev/null 2>&1 || true
   docker rm -f "$APP_PROD" >/dev/null 2>&1 || true
   docker rm -f "$APP_MIG_STALL" >/dev/null 2>&1 || true
   docker rm -f "$APP_VERIFY_STALL" >/dev/null 2>&1 || true
@@ -68,6 +71,12 @@ for i in $(seq 1 30); do
   sleep 1
 done
 
+# Wave 2 W2-B — provision the Account Lifecycle runtime login role BEFORE any migration runs,
+# so V003's conditional GRANT wires it (schema USAGE + table DML; SELECT+INSERT-only audit).
+echo "[smoke] provisioning the Account Lifecycle runtime role (infra step)"
+docker exec "$DB" psql -U kpss -d kpss_platform -v ON_ERROR_STOP=1 -c \
+  "DROP ROLE IF EXISTS kpss_account_lifecycle_app; CREATE ROLE kpss_account_lifecycle_app LOGIN PASSWORD 'kpss_smoke_acct_pw';" >/dev/null
+
 echo "[smoke] starting the app container (non-production, runtime-fallback migration)"
 docker run -d --name "$APP" --network "$NET" -p "$PORT:8080" \
   -e KPSS_PLATFORM_DB_URL="jdbc:postgresql://$DB:5432/kpss_platform" \
@@ -95,6 +104,40 @@ for i in $(seq 1 30); do
 done
 [ -n "$ready" ] || { echo "[smoke] FAIL: /health/ready never reached 200"; docker logs "$APP" | tail -40; exit 1; }
 echo "[smoke] /health/ready OK (200)"
+
+# ---------------------------------------------------------------------------
+# Wave 2 W2-B — the Account Lifecycle bounded context ENABLED in the OCI image.
+# Its OWN non-privileged runtime role (already provisioned above, and granted by
+# V003 during the first app's migration), its OWN logical schema, its readiness
+# check wired into /health/ready.
+# ---------------------------------------------------------------------------
+echo "[smoke] starting the app with the Account Lifecycle context enabled"
+docker run -d --name "$APP_ACCT" --network "$NET" -p "$PORT_ACCT:8080" \
+  -e KPSS_PLATFORM_DB_URL="jdbc:postgresql://$DB:5432/kpss_platform" \
+  -e KPSS_PLATFORM_DB_USER=kpss \
+  -e KPSS_PLATFORM_DB_PASSWORD=kpss_smoke_pw \
+  -e KPSS_PLATFORM_ACCOUNT_DATASOURCE_JDBC_URL="jdbc:postgresql://$DB:5432/kpss_platform" \
+  -e KPSS_PLATFORM_ACCOUNT_DATASOURCE_USERNAME=kpss_account_lifecycle_app \
+  -e KPSS_PLATFORM_ACCOUNT_DATASOURCE_PASSWORD=kpss_smoke_acct_pw \
+  -e KPSS_PLATFORM_ENV=development \
+  -e KPSS_PLATFORM_JWKS_URI="https://kpss-os.smoke/.well-known/jwks.json" \
+  -e KPSS_PLATFORM_JWT_ISSUER="https://kpss-os.smoke/auth/v1" \
+  "$IMAGE" >/dev/null
+
+acct_ready=""
+for i in $(seq 1 40); do
+  body="$(curl -fsS "http://127.0.0.1:$PORT_ACCT/health/ready" 2>/dev/null || true)"
+  case "$body" in
+    *'"account_lifecycle":"ok"'*) acct_ready="ok"; break ;;
+  esac
+  sleep 1
+done
+[ -n "$acct_ready" ] || { echo "[smoke] FAIL: account-enabled /health/ready never reported account_lifecycle:ok"; docker logs "$APP_ACCT" | tail -50; exit 1; }
+# the account role/URL/password must never appear in the health body
+echo "$body" | grep -Eq "kpss_account_lifecycle_app|jdbc:postgresql|kpss_smoke_acct_pw" \
+  && { echo "[smoke] FAIL: account health body leaked a credential/URL"; exit 1; }
+echo "[smoke] Account Lifecycle context OK — /health/ready carries account_lifecycle:ok, no leak"
+docker rm -f "$APP_ACCT" >/dev/null 2>&1 || true
 
 echo "[smoke] SIGTERM graceful shutdown"
 START="$(date +%s)"
