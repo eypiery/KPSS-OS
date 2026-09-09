@@ -1,6 +1,6 @@
 {
   "pipeline": "kpss-neutral-contracts",
-  "contractCount": 6,
+  "contractCount": 13,
   "contracts": [
     {
       "module": "shared/event-envelope.v1.json",
@@ -47,6 +47,25 @@
       ]
     },
     {
+      "module": "shared/account-standing.v1.json",
+      "schemaId": "https://contracts.kpss-os.dev/schema/shared/account-standing.v1.json",
+      "kind": "shared",
+      "name": "account.standing",
+      "version": 1,
+      "compatibility": "tolerant-reader",
+      "milestone": null,
+      "eventType": null,
+      "envelopeMajor": null,
+      "enrichedType": null,
+      "transport": null,
+      "retrySafety": null,
+      "legacyTypes": [],
+      "defs": [
+        "AccountStanding",
+        "AccountStandingState"
+      ]
+    },
+    {
       "module": "events/study-session-completed.v1.json",
       "schemaId": "https://contracts.kpss-os.dev/schema/events/study-session-completed.v1.json",
       "kind": "event",
@@ -90,6 +109,70 @@
       ]
     },
     {
+      "module": "events/account-registered.v1.json",
+      "schemaId": "https://contracts.kpss-os.dev/schema/events/account-registered.v1.json",
+      "kind": "event",
+      "name": "account.registered",
+      "version": 1,
+      "compatibility": "tolerant-reader",
+      "milestone": null,
+      "eventType": "account.registered",
+      "envelopeMajor": 1,
+      "enrichedType": null,
+      "transport": null,
+      "retrySafety": null,
+      "legacyTypes": [],
+      "defs": [
+        "AccountRegisteredEnvelopeVersion",
+        "AccountRegisteredEvent",
+        "AccountRegisteredEventType",
+        "AccountRegisteredPayload"
+      ]
+    },
+    {
+      "module": "events/account-status-changed.v1.json",
+      "schemaId": "https://contracts.kpss-os.dev/schema/events/account-status-changed.v1.json",
+      "kind": "event",
+      "name": "account.status.changed",
+      "version": 1,
+      "compatibility": "tolerant-reader",
+      "milestone": null,
+      "eventType": "account.status.changed",
+      "envelopeMajor": 1,
+      "enrichedType": null,
+      "transport": null,
+      "retrySafety": null,
+      "legacyTypes": [],
+      "defs": [
+        "AccountStatusChange",
+        "AccountStatusChangedEnvelopeVersion",
+        "AccountStatusChangedEvent",
+        "AccountStatusChangedEventType",
+        "AccountStatusChangedPayload"
+      ]
+    },
+    {
+      "module": "events/account-deletion-requested.v1.json",
+      "schemaId": "https://contracts.kpss-os.dev/schema/events/account-deletion-requested.v1.json",
+      "kind": "event",
+      "name": "account.deletion_requested",
+      "version": 1,
+      "compatibility": "tolerant-reader",
+      "milestone": null,
+      "eventType": "account.deletion_requested",
+      "envelopeMajor": 1,
+      "enrichedType": null,
+      "transport": null,
+      "retrySafety": null,
+      "legacyTypes": [],
+      "defs": [
+        "AccountDeletionRequestedEnvelopeVersion",
+        "AccountDeletionRequestedEvent",
+        "AccountDeletionRequestedEventType",
+        "AccountDeletionRequestedPayload"
+      ]
+    },
+    {
       "module": "commands/progress.submit-sr-review.v1.json",
       "schemaId": "https://contracts.kpss-os.dev/schema/commands/progress.submit-sr-review.v1.json",
       "kind": "command",
@@ -111,6 +194,62 @@
         "SrStatusAfterReview",
         "SubmitSrReviewRequest",
         "SubmitSrReviewResponse"
+      ]
+    },
+    {
+      "module": "commands/account.request-deletion.v1.json",
+      "schemaId": "https://contracts.kpss-os.dev/schema/commands/account.request-deletion.v1.json",
+      "kind": "command",
+      "name": "account.requestAccountDeletion",
+      "version": 1,
+      "compatibility": "tolerant-reader",
+      "milestone": null,
+      "eventType": null,
+      "envelopeMajor": null,
+      "enrichedType": null,
+      "transport": "NOT BOUND — W2-A is contract-only (MIGRATION_ROADMAP §M12.4 Stage 1). Target owner: Spring Account Lifecycle (§FTA6). Self-service: the subject is the authenticated principal; this command never accepts a client-supplied target user id.",
+      "retrySafety": "NOT GUARANTEED by this Stage-1 contract. Command acceptance, immutable audited-transition, and idempotency semantics are owned by the Wave 2 Account Lifecycle domain implementation (§M12.4 Stage 2+), which does not exist yet. Whether a `pending_deletion` request can be cancelled is an open Account Lifecycle domain rule (§M12.4).",
+      "legacyTypes": [],
+      "defs": [
+        "RequestAccountDeletionResponse"
+      ]
+    },
+    {
+      "module": "commands/account.suspend.v1.json",
+      "schemaId": "https://contracts.kpss-os.dev/schema/commands/account.suspend.v1.json",
+      "kind": "command",
+      "name": "account.suspendAccount",
+      "version": 1,
+      "compatibility": "tolerant-reader",
+      "milestone": null,
+      "eventType": null,
+      "envelopeMajor": null,
+      "enrichedType": null,
+      "transport": "NOT BOUND — W2-A is contract-only (MIGRATION_ROADMAP §M12.4 Stage 1). Target owner: Spring Account Lifecycle (§FTA6). Administrative: authorization is a scoped staff capability verified by the target context, never a client-trusted claim.",
+      "retrySafety": "NOT GUARANTEED by this Stage-1 contract. Command acceptance, immutable audited-transition, and idempotency semantics are owned by the Wave 2 Account Lifecycle domain implementation (§M12.4 Stage 2+), which does not exist yet.",
+      "legacyTypes": [],
+      "defs": [
+        "SuspendAccountRequest",
+        "SuspendAccountResponse"
+      ]
+    },
+    {
+      "module": "commands/account.reactivate.v1.json",
+      "schemaId": "https://contracts.kpss-os.dev/schema/commands/account.reactivate.v1.json",
+      "kind": "command",
+      "name": "account.reactivateAccount",
+      "version": 1,
+      "compatibility": "tolerant-reader",
+      "milestone": null,
+      "eventType": null,
+      "envelopeMajor": null,
+      "enrichedType": null,
+      "transport": "NOT BOUND — W2-A is contract-only (MIGRATION_ROADMAP §M12.4 Stage 1). Target owner: Spring Account Lifecycle (§FTA6). Administrative: authorization is a scoped staff capability verified by the target context, never a client-trusted claim.",
+      "retrySafety": "NOT GUARANTEED by this Stage-1 contract. Command acceptance, immutable audited-transition, and idempotency semantics are owned by the Wave 2 Account Lifecycle domain implementation (§M12.4 Stage 2+), which does not exist yet. Whether a `terminated` account can ever be reactivated is an open Account Lifecycle domain rule (§M12.4).",
+      "legacyTypes": [],
+      "defs": [
+        "ReactivateAccountRequest",
+        "ReactivateAccountResponse"
       ]
     },
     {

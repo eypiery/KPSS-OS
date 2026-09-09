@@ -136,6 +136,79 @@ type _V2PayloadOptionalTopic = { studySessionId: string; userId: string; subject
 // @ts-expect-error — v2 topicId is required, so an optional-topic shape is not equal
 export type _NegV2TopicOptional = Expect<Equal<neutral.StudySessionCompletedV2Payload, _V2PayloadOptionalTopic>>;
 
+// --- Wave 2 W2-A: Account Lifecycle Stage-1 contracts (MIGRATION_ROADMAP §M12.4) --
+//
+// No hand-written legacy type exists — Account Lifecycle is greenfield (§FTA6).
+// These locks assert the generated shapes are exactly the canonical Stage-1
+// surface: canonical standing wire values, the §FTA6 status-change discriminator,
+// strict enriched-envelope events reusing the M9.2 envelope, and minimum-complete
+// payloads with no credential / KE-role / identity-storage field.
+
+// Canonical AccountStanding wire states — EXACTLY the four §FTA6 / §M12.1 values.
+export type _AccountStandingState = Expect<
+  Equal<neutral.AccountStandingState, 'active' | 'suspended' | 'pending_deletion' | 'terminated'>
+>;
+// The §FTA6 `account.status.changed` discriminator — EXACTLY these four.
+export type _AccountStatusChange = Expect<
+  Equal<neutral.AccountStatusChange, 'suspended' | 'reactivated' | 'deletion_requested' | 'terminated'>
+>;
+// AccountStanding representation — the Supabase `sub` (plain string UUID) + standing, nothing else.
+export type _AccountStanding = Expect<
+  Equal<neutral.AccountStanding, { userId: string; standing: neutral.AccountStandingState }>
+>;
+
+// Every account.* event is a STRICT EnrichedEventEnvelope (new-producer shape),
+// reusing the M9.2 envelope — never a second envelope — with an exact discriminant.
+export type _AccountRegisteredEventIsEnriched = Expect<
+  Assignable<neutral.AccountRegisteredEvent, LegacyEnrichedEventEnvelope<neutral.AccountRegisteredPayload>>
+>;
+export type _AccountRegisteredDiscriminant = Expect<
+  Equal<neutral.AccountRegisteredEvent['type'], 'account.registered'>
+>;
+export type _AccountStatusChangedEventIsEnriched = Expect<
+  Assignable<neutral.AccountStatusChangedEvent, LegacyEnrichedEventEnvelope<neutral.AccountStatusChangedPayload>>
+>;
+export type _AccountStatusChangedDiscriminant = Expect<
+  Equal<neutral.AccountStatusChangedEvent['type'], 'account.status.changed'>
+>;
+export type _AccountDeletionRequestedEventIsEnriched = Expect<
+  Assignable<neutral.AccountDeletionRequestedEvent, LegacyEnrichedEventEnvelope<neutral.AccountDeletionRequestedPayload>>
+>;
+// The deletion-request event is a REQUEST, not a completion — its discriminant is exact.
+export type _AccountDeletionRequestedDiscriminant = Expect<
+  Equal<neutral.AccountDeletionRequestedEvent['type'], 'account.deletion_requested'>
+>;
+
+// account.status.changed payload — the minimum semantically-complete state-change fact.
+export type _AccountStatusChangedPayload = Expect<
+  Equal<
+    neutral.AccountStatusChangedPayload,
+    { userId: string; standing: neutral.AccountStandingState; change: neutral.AccountStatusChange }
+  >
+>;
+// account.registered / account.deletion_requested payloads carry only the subject id.
+export type _AccountRegisteredPayload = Expect<Equal<neutral.AccountRegisteredPayload, { userId: string }>>;
+export type _AccountDeletionRequestedPayload = Expect<
+  Equal<neutral.AccountDeletionRequestedPayload, { userId: string }>
+>;
+
+// Command shapes: admin commands carry only the target id; self-service deletion has no request body.
+export type _SuspendAccountRequest = Expect<Equal<neutral.SuspendAccountRequest, { userId: string }>>;
+export type _ReactivateAccountRequest = Expect<Equal<neutral.ReactivateAccountRequest, { userId: string }>>;
+export type _RequestAccountDeletionResponse = Expect<
+  Equal<neutral.RequestAccountDeletionResponse, { userId: string; standing: neutral.AccountStandingState }>
+>;
+
+// fail-closed: the standing enum is a literal union, never a bare string, and never
+// carries an invented state (`deleted` / `disabled` / `banned` / `locked` / `archived`).
+type _AccountStandingPlusInvented = 'active' | 'suspended' | 'pending_deletion' | 'terminated' | 'deleted';
+// prettier-ignore
+// @ts-expect-error — AccountStandingState is a string-literal union, not `string`
+export type _NegAccountStandingIsString = Expect<Equal<neutral.AccountStandingState, string>>;
+// prettier-ignore
+// @ts-expect-error — no invented `deleted` state exists in v1
+export type _NegAccountStandingInventedState = Expect<Equal<neutral.AccountStandingState, _AccountStandingPlusInvented>>;
+
 // --- shared SR item ----------------------------------------------------------
 
 export type _SrItem = Expect<Equal<LegacySrItemDto, neutral.SrItem>>;

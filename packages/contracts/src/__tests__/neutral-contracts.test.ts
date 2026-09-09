@@ -913,14 +913,24 @@ describe("neutral contract pipeline — version metadata + exposure", () => {
   });
 
   it("the generated target is reachable through @kpss/contracts", () => {
-    expect(generated.NEUTRAL_CONTRACT_MANIFEST.length).toBe(6);
+    // M9.1/M9.2: eventEnvelope + srItem(shared) + study.session.completed v1/v2 + submitSrReview + getDueReviewsSummary.
+    // W2-A (§M12.4 Stage 1): + account.standing(shared) + account.registered / account.status.changed /
+    // account.deletion_requested (events) + requestAccountDeletion / suspendAccount / reactivateAccount (commands).
+    expect(generated.NEUTRAL_CONTRACT_MANIFEST.length).toBe(13);
     expect(NEUTRAL_CONTRACT_MANIFEST.map((e) => e.kind).sort()).toEqual([
-      "command",
-      "event",
-      "event", // study.session.completed v1 (historical Core) + v2 (Progress) — one eventType, two contract majors
+      "command", // progress.submitSrReview
+      "command", // account.requestAccountDeletion
+      "command", // account.suspendAccount
+      "command", // account.reactivateAccount
+      "event", // study.session.completed v1 (historical Core)
+      "event", // study.session.completed v2 (Progress) — one eventType, two contract majors
+      "event", // account.registered
+      "event", // account.status.changed
+      "event", // account.deletion_requested
       "event-envelope",
       "query",
-      "shared",
+      "shared", // progress.srItem
+      "shared", // account.standing
     ]);
   });
 

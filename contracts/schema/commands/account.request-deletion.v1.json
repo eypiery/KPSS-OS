@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.kpss-os.dev/schema/commands/account.request-deletion.v1.json",
+  "title": "account.requestAccountDeletion command (v1)",
+  "description": "The user-facing self-service command to request deletion of one's own account (PLATFORM_ARCHITECTURE §FTA6 / §FTA35, MIGRATION_ROADMAP §M12.1). Account Lifecycle authorizes the request, commits the account to `pending_deletion` with an immutable audited transition, and emits `account.deletion_requested`; the owner-by-owner deletion workflow (§FTA35 / §M40) then runs separately and is NOT part of W2-A. This contract has NO request body: the subject is always the authenticated principal (the verified Supabase Auth `sub`, derived server-side) — it structurally cannot carry a client-supplied target user, matching the existing parameterless `src/actions/account.ts` `deleteAccount()` invariant. W2-A defines the contract only (§M12.4 Stage 1): no route, no handler, no runtime.",
+  "x-contract": {
+    "kind": "command",
+    "name": "account.requestAccountDeletion",
+    "version": 1,
+    "transport": "NOT BOUND — W2-A is contract-only (MIGRATION_ROADMAP §M12.4 Stage 1). Target owner: Spring Account Lifecycle (§FTA6). Self-service: the subject is the authenticated principal; this command never accepts a client-supplied target user id.",
+    "retrySafety": "NOT GUARANTEED by this Stage-1 contract. Command acceptance, immutable audited-transition, and idempotency semantics are owned by the Wave 2 Account Lifecycle domain implementation (§M12.4 Stage 2+), which does not exist yet. Whether a `pending_deletion` request can be cancelled is an open Account Lifecycle domain rule (§M12.4).",
+    "compatibility": "tolerant-reader"
+  },
+  "$defs": {
+    "RequestAccountDeletionResponse": {
+      "title": "RequestAccountDeletionResponse",
+      "type": "object",
+      "description": "The command result: the account's `standing` after the request is accepted (expected to be `pending_deletion`), echoed for read-your-writes (§R6). Accepting the request does NOT mean any data was deleted or that the deletion workflow finished.",
+      "properties": {
+        "userId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "The authenticated principal's Supabase Auth `sub`, echoed by the server. Plain UUID value; not a foreign key."
+        },
+        "standing": { "$ref": "https://contracts.kpss-os.dev/schema/shared/account-standing.v1.json#/$defs/AccountStandingState" }
+      },
+      "required": ["userId", "standing"]
+    }
+  }
+}

@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.kpss-os.dev/schema/events/account-deletion-requested.v1.json",
+  "title": "AccountDeletionRequestedEvent contract (v1)",
+  "description": "Emitted by Account Lifecycle when it accepts a `RequestAccountDeletion` and commits the account to `pending_deletion` (PLATFORM_ARCHITECTURE §FTA35, MIGRATION_ROADMAP §M12.1 / §M40.1). It represents the accepted deletion REQUEST and the deletion tombstone transition — NOT a completed deletion. It does NOT imply that any owning context has deleted data, that the Supabase Auth identity has been deleted, or that the owner-by-owner deletion workflow (§FTA35 / §M40) has finished — those are separate effects that W2-A does not model. Migration tooling treats this as the authoritative, queryable deletion tombstone so a late backfill never resurrects the account (§M12.5, risk R14). W2-A defines the contract only (§M12.4 Stage 1): no producer, no workflow, no runtime.",
+  "x-contract": {
+    "kind": "event",
+    "name": "account.deletion_requested",
+    "version": 1,
+    "eventType": "account.deletion_requested",
+    "aggregateType": "account",
+    "producer": "kpss-account-lifecycle",
+    "compatibility": "tolerant-reader",
+    "envelopeMajor": 1,
+    "source": "NOT YET IMPLEMENTED. PLATFORM_ARCHITECTURE §FTA35 ('Account Lifecycle authorizes, commits status = pending_deletion, emits account.deletion_requested') + MIGRATION_ROADMAP §M40.1. W2-A wires no producer and NO deletion workflow (that is §M40 / a later stage) — §M12.4 Stage 1."
+  },
+  "$ref": "#/$defs/AccountDeletionRequestedEvent",
+  "$defs": {
+    "AccountDeletionRequestedEvent": {
+      "title": "AccountDeletionRequestedEvent",
+      "type": "object",
+      "description": "EventEnvelope narrowed to the `account.deletion_requested` fact, in the strict enriched new-producer shape (M9.2): the tolerant `EventEnvelope` base plus the always-present lineage + aggregate identity a new producer must emit. `aggregateVersion` stays optional. The envelope MAJOR is pinned to this contract's x-contract.version (1). This event carries no completion, purge, or identity-deletion field by design — it cannot masquerade as a finished deletion.",
+      "allOf": [
+        { "$ref": "https://contracts.kpss-os.dev/schema/shared/event-envelope.v1.json#/$defs/EventEnvelope" },
+        {
+          "properties": {
+            "type": { "$ref": "#/$defs/AccountDeletionRequestedEventType" },
+            "version": { "$ref": "#/$defs/AccountDeletionRequestedEnvelopeVersion" },
+            "payload": { "$ref": "#/$defs/AccountDeletionRequestedPayload" },
+            "correlationId": {
+              "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/LineageId",
+              "description": "New producer — REQUIRED, strict bounded LineageId (§O10). No legacy `traceId` fallback for a new producer."
+            },
+            "causationId": {
+              "type": ["string", "null"],
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "New producer — REQUIRED key; `null` only at a genuine root. NEVER equal to this event's own `eventId`; NEVER equal to `correlationId` (§O10)."
+            },
+            "aggregateType": {
+              "type": "string",
+              "minLength": 1,
+              "description": "New producer — REQUIRED (§C9 aggregate_type). Always \"account\" for this event."
+            },
+            "aggregateId": {
+              "type": "string",
+              "minLength": 1,
+              "description": "New producer — REQUIRED (§C9 aggregate_id). The Supabase Auth `sub` (a UUID string) whose deletion was requested."
+            }
+          },
+          "required": ["type", "version", "payload", "correlationId", "causationId", "aggregateType", "aggregateId"]
+        }
+      ]
+    },
+    "AccountDeletionRequestedEventType": {
+      "title": "AccountDeletionRequestedEventType",
+      "type": "string",
+      "const": "account.deletion_requested",
+      "description": "Discriminant literal for this event contract (MIGRATION_ROADMAP §M40.1 / PLATFORM_ARCHITECTURE §FTA35 exact wire name). It is `account.deletion_requested` — a REQUEST — never `account.deletion_completed` / `account.deleted` / `account.terminated`."
+    },
+    "AccountDeletionRequestedEnvelopeVersion": {
+      "title": "AccountDeletionRequestedEnvelopeVersion",
+      "type": "string",
+      "pattern": "^1\\.\\d+\\.\\d+$",
+      "description": "Envelope contract version — MAJOR must equal this contract's x-contract.version (1); e.g. 1.0.0, 1.7.3."
+    },
+    "AccountDeletionRequestedPayload": {
+      "title": "AccountDeletionRequestedPayload",
+      "type": "object",
+      "description": "Bounded payload: stable identifiers only (§C9.1). The request-acceptance time is the envelope `occurredAt`. Deliberately minimal: no field asserts that data was deleted, that the identity was removed, or that the workflow completed — the account is in `pending_deletion`, and only that.",
+      "properties": {
+        "userId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "The Supabase Auth `sub` whose deletion was requested and which is now in `pending_deletion`. Plain UUID value; not a foreign key."
+        }
+      },
+      "required": ["userId"]
+    }
+  }
+}

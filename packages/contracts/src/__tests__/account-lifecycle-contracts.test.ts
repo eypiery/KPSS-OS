@@ -1,0 +1,649 @@
+/**
+ * @fileoverview Focused contract tests for the Wave 2 W2-A Account Lifecycle
+ * Stage-1 neutral contract surface (MIGRATION_ROADMAP §M12.4 Stage 1 —
+ * "Account Lifecycle contract + account.* events defined + contract tests green").
+ *
+ * W2-A is CONTRACT-FIRST: these tests prove the canonical contract exists and is
+ * correct WITHOUT any executable Account Lifecycle business context. They assert
+ * the canonical standing wire values, that Supabase Auth stays the identity
+ * authority (§FTA7), that only canonically-required commands / events were
+ * introduced, that the M9.2 enriched EventEnvelope is reused (no second
+ * envelope), that no credential / ke_role / identity-storage coupling leaked in,
+ * and that the Spring business-context count is still exactly zero.
+ *
+ * Hermetic: no network, no DB, synthetic identifiers only.
+ */
+
+import { promises as fs } from "node:fs";
+import path from "node:path";
+
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+import { loadRegistry } from "../../../../contracts/codegen/registry.mjs";
+import { bundleSchema } from "../../../../contracts/codegen/bundle.mjs";
+import { resolveGraph } from "../../../../contracts/codegen/resolve.mjs";
+import { buildIR } from "../../../../contracts/codegen/ir.mjs";
+import {
+  auditGenerated,
+  generateRelative,
+  REPO_ROOT,
+} from "../../../../contracts/codegen/generate.mjs";
+import { NEUTRAL_CONTRACT_MANIFEST } from "../generated/index.js";
+
+// --- canonical constants ----------------------------------------------------
+
+const CANONICAL_STANDING_STATES = ["active", "suspended", "pending_deletion", "terminated"] as const;
+const FTA6_STATUS_CHANGE_DISCRIMINATOR = ["suspended", "reactivated", "deletion_requested", "terminated"] as const;
+
+const ACCOUNT_STANDING = "shared/account-standing.v1.json";
+const ACCOUNT_REGISTERED = "events/account-registered.v1.json";
+const ACCOUNT_STATUS_CHANGED = "events/account-status-changed.v1.json";
+const ACCOUNT_DELETION_REQUESTED = "events/account-deletion-requested.v1.json";
+const CMD_REQUEST_DELETION = "commands/account.request-deletion.v1.json";
+const CMD_SUSPEND = "commands/account.suspend.v1.json";
+const CMD_REACTIVATE = "commands/account.reactivate.v1.json";
+
+const ACCOUNT_MODULES = [
+  ACCOUNT_STANDING,
+  ACCOUNT_REGISTERED,
+  ACCOUNT_STATUS_CHANGED,
+  ACCOUNT_DELETION_REQUESTED,
+  CMD_REQUEST_DELETION,
+  CMD_SUSPEND,
+  CMD_REACTIVATE,
+];
+
+const id = (rel: string) => `https://contracts.kpss-os.dev/schema/${rel}`;
+const UUID_A = "00000000-0000-4000-8000-000000000001";
+const UUID_B = "00000000-0000-4000-8000-000000000002";
+const GOOD_TRACEPARENT = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
+
+/** A well-formed strict-enriched account.* event for a given eventType + payload. */
+function enrichedEvent(type: string, payload: unknown, over: Record<string, unknown> = {}) {
+  return {
+    eventId: UUID_A,
+    type,
+    version: "1.0.0",
+    occurredAt: "2026-09-09T12:00:00.000Z",
+    traceId: "root_op-1",
+    producer: "kpss-account-lifecycle",
+    payload,
+    correlationId: "root_op-1",
+    causationId: null,
+    aggregateType: "account",
+    aggregateId: UUID_B,
+    ...over,
+  };
+}
+
+// ==========================================================================
+
+describe("W2-A Account Lifecycle — canonical registry + coverage", () => {
+  it("all seven Stage-1 modules are registered with canonical $id + Draft 2020-12", async () => {
+    const reg = await loadRegistry();
+    for (const rel of ACCOUNT_MODULES) {
+      const mod = reg.byId.get(id(rel));
+      expect(mod, `${rel} must be a registered canonical resource`).toBeDefined();
+      expect(mod!.doc.$schema).toBe("https://json-schema.org/draft/2020-12/schema");
+      expect(mod!.doc.$id).toBe(id(rel));
+    }
+  });
+
+  it("the complete graph (incl. the account contracts) still resolves under a standards Draft 2020-12 resolver", async () => {
+    const { def } = await resolveGraph();
+    // a spot resolution across the new cross-resource $ref (event payload -> shared standing enum)
+    const evt = def(ACCOUNT_STATUS_CHANGED, "AccountStatusChangedEvent");
+    expect(typeof evt).toBe("function");
+  });
+
+  it("introduces ONLY the canonically-required Stage-1 contracts — no speculative account.* surface", async () => {
+    const accountEntries = NEUTRAL_CONTRACT_MANIFEST.filter((e) => e.name.startsWith("account."));
+    expect(accountEntries.map((e) => `${e.kind}:${e.name}`).sort()).toEqual([
+      "command:account.reactivateAccount", // §M12.4 Stage 6 "admin suspend/reactivate flows" + §FTA6 `reactivated` discriminator
+      "command:account.requestAccountDeletion", // §FTA6 / §FTA35 / §M12.1 "the user-facing RequestAccountDeletion command"
+      "command:account.suspendAccount", // §M12.3 / Phase-12 "SuspendAccount command"
+      "event:account.deletion_requested", // §M40.1 / §FTA35 tombstone + workflow trigger
+      "event:account.registered", // §M12.2 lazy-init trigger
+      "event:account.status.changed", // §M12.1 / §FTA6 backbone standing event
+      "shared:account.standing", // §FTA6 / §M12.1 AccountStanding representation
+    ]);
+    // No `account.terminated` / `account.deletion_completed` / `account.deleted` event, no
+    // TerminateAccount / CancelAccountDeletion command, no GetAccountStanding query.
+    const names = accountEntries.map((e) => e.name);
+    for (const forbidden of [
+      "account.terminated",
+      "account.deleted",
+      "account.deletion_completed",
+      "account.suspended",
+      "account.reactivated",
+      "account.terminateAccount",
+      "account.cancelAccountDeletion",
+      "account.getAccountStanding",
+      "account.setStanding",
+      "account.upsertActive",
+    ]) {
+      expect(names).not.toContain(forbidden);
+    }
+  });
+});
+
+describe("W2-A Account Lifecycle — AccountStanding wire states (contract test #1-3)", () => {
+  let standingEnum: string[];
+  beforeAll(async () => {
+    const reg = await loadRegistry();
+    standingEnum = reg.byId.get(id(ACCOUNT_STANDING))!.doc.$defs.AccountStandingState.enum;
+  });
+
+  it("the wire states are EXACTLY the four canonical §FTA6 / §M12.1 values, in order", () => {
+    expect(standingEnum).toEqual([...CANONICAL_STANDING_STATES]);
+  });
+
+  it("does NOT invent an extra state (deleted / disabled / banned / locked / archived / reactivating / deleting)", () => {
+    for (const invented of ["deleted", "disabled", "banned", "locked", "archived", "reactivating", "deleting"]) {
+      expect(standingEnum).not.toContain(invented);
+    }
+  });
+
+  it("an unknown standing value fails validation everywhere the enum is used", async () => {
+    const { def } = await resolveGraph();
+    const standing = def(ACCOUNT_STANDING, "AccountStanding");
+    expect(standing({ userId: UUID_A, standing: "active" })).toBe(true);
+    expect(standing({ userId: UUID_A, standing: "deleted" })).toBe(false);
+    expect(standing({ userId: UUID_A, standing: "ACTIVE" })).toBe(false);
+    expect(standing({ userId: UUID_A, standing: "" })).toBe(false);
+
+    const payload = def(ACCOUNT_STATUS_CHANGED, "AccountStatusChangedPayload");
+    expect(payload({ userId: UUID_A, standing: "suspended", change: "suspended" })).toBe(true);
+    expect(payload({ userId: UUID_A, standing: "banned", change: "suspended" })).toBe(false);
+  });
+
+  it("userId is UUID-shaped per the shared Uuid scalar (contract test #3)", async () => {
+    const { def } = await resolveGraph();
+    const standing = def(ACCOUNT_STANDING, "AccountStanding");
+    expect(standing({ userId: UUID_A, standing: "active" })).toBe(true);
+    expect(standing({ userId: "not-a-uuid", standing: "active" })).toBe(false);
+    expect(standing({ userId: "12345", standing: "active" })).toBe(false);
+
+    const reg = await loadRegistry();
+    const ref = reg.byId.get(id(ACCOUNT_STANDING))!.doc.$defs.AccountStanding.properties.userId.$ref;
+    expect(ref).toBe("https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid");
+  });
+});
+
+describe("W2-A Account Lifecycle — identity ownership + no forbidden fields (contract test #11-13)", () => {
+  let rawText: Record<string, string>;
+  beforeAll(async () => {
+    rawText = {};
+    for (const rel of ACCOUNT_MODULES) {
+      rawText[rel] = await fs.readFile(path.join(REPO_ROOT, "contracts/schema", rel), "utf8");
+    }
+  });
+
+  it("no Account Lifecycle contract contains a ke_role / reviewer-role / publisher-role field", async () => {
+    const reg = await loadRegistry();
+    for (const rel of ACCOUNT_MODULES) {
+      const doc = reg.byId.get(id(rel))!.doc;
+      const propNames = collectPropertyNames(doc.$defs);
+      for (const p of propNames) {
+        expect(p.toLowerCase(), `${rel} property ${p}`).not.toMatch(/ke_?role|reviewer|publisher|role$/);
+      }
+    }
+  });
+
+  it("no Account Lifecycle contract contains a credential field (password / secret / token / apiKey / bearer)", () => {
+    for (const rel of ACCOUNT_MODULES) {
+      // property keys only — descriptions legitimately discuss "no credential" and "no admin-role string".
+      const propNames = extractJsonPropertyKeys(rawText[rel]);
+      for (const p of propNames) {
+        expect(p.toLowerCase(), `${rel} property ${p}`).not.toMatch(
+          /password|passwd|secret|credential|apikey|api_key|bearer|access_?token|refresh_?token|service_?role/,
+        );
+      }
+    }
+  });
+
+  it("no Account Lifecycle contract couples to auth.users storage or uses email/username as an identity key", async () => {
+    const reg = await loadRegistry();
+    for (const rel of ACCOUNT_MODULES) {
+      const doc = reg.byId.get(id(rel))!.doc;
+      const propNames = collectPropertyNames(doc.$defs);
+      expect(propNames, `${rel}`).not.toContain("email");
+      expect(propNames, `${rel}`).not.toContain("username");
+      expect(propNames, `${rel}`).not.toContain("password");
+      // structural check: no property schema references an auth.users table/FK/cascade
+      // keyword (descriptions that SAY "not a foreign key" are the correct posture and are stripped).
+      for (const [name, schema] of Object.entries(collectProperties(doc.$defs))) {
+        const s = JSON.stringify(stripDescriptions(schema)).toLowerCase();
+        expect(s, `${rel} property ${name}`).not.toMatch(/auth\.users|auth_users|"foreignkey"|"references"|"ondelete"|cascade/);
+      }
+      // every account IDENTITY field (userId / aggregateId) is the neutral Uuid scalar
+      // (itself documented "never a cross-context foreign key"); lineage ids (correlation/causation) use LineageId.
+      for (const [name, schema] of Object.entries(collectProperties(doc.$defs))) {
+        if (name === "userId" || name === "aggregateId") {
+          const ref = (schema as { $ref?: string }).$ref;
+          if (ref) {
+            expect(ref, `${rel} ${name}`).toBe("https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid");
+          }
+        }
+      }
+    }
+  });
+
+  it("the canonical identity is the Supabase sub UUID and Supabase Auth stays the identity authority", async () => {
+    const reg = await loadRegistry();
+    const standingDesc = reg.byId.get(id(ACCOUNT_STANDING))!.doc.description as string;
+    expect(standingDesc).toMatch(/Supabase Auth remains the identity/i);
+    expect(standingDesc).toMatch(/no identity is migrated/i);
+    const userIdDesc = reg.byId.get(id(ACCOUNT_STANDING))!.doc.$defs.AccountStanding.properties.userId.description as string;
+    expect(userIdDesc).toMatch(/plain UUID value/i);
+    expect(userIdDesc).toMatch(/NOT a foreign key/i);
+  });
+});
+
+describe("W2-A Account Lifecycle — events reuse the M9.2 enriched EventEnvelope (contract test #7-10)", () => {
+  const EVENT_MODULES = [
+    { rel: ACCOUNT_REGISTERED, event: "AccountRegisteredEvent", type: "account.registered", envVer: "AccountRegisteredEnvelopeVersion" },
+    { rel: ACCOUNT_STATUS_CHANGED, event: "AccountStatusChangedEvent", type: "account.status.changed", envVer: "AccountStatusChangedEnvelopeVersion" },
+    { rel: ACCOUNT_DELETION_REQUESTED, event: "AccountDeletionRequestedEvent", type: "account.deletion_requested", envVer: "AccountDeletionRequestedEnvelopeVersion" },
+  ] as const;
+
+  it("every account.* event composes over the CANONICAL EventEnvelope — no second envelope is introduced", async () => {
+    const reg = await loadRegistry();
+    for (const { rel, event } of EVENT_MODULES) {
+      const def = reg.byId.get(id(rel))!.doc.$defs[event];
+      const base = def.allOf?.[0]?.$ref;
+      expect(base, `${rel}`).toBe("https://contracts.kpss-os.dev/schema/shared/event-envelope.v1.json#/$defs/EventEnvelope");
+      // the account contract must NOT define its own *Envelope def
+      const defNames = Object.keys(reg.byId.get(id(rel))!.doc.$defs);
+      expect(defNames.filter((n) => /Envelope$/.test(n) && n !== `${event.replace(/Event$/, "")}EnvelopeVersion`)).toEqual([]);
+    }
+  });
+
+  it("every account.* event is the STRICT enriched new-producer shape (correlationId LineageId, causation key, aggregate identity)", async () => {
+    const { def } = await resolveGraph();
+    for (const { rel, event, type } of EVENT_MODULES) {
+      const v = def(rel, event);
+      const payload = type === "account.status.changed"
+        ? { userId: UUID_A, standing: "suspended", change: "suspended" }
+        : { userId: UUID_A };
+      expect(v(enrichedEvent(type, payload)), `${rel} accepts a well-formed enriched event`).toBe(true);
+      expect(v(enrichedEvent(type, payload, { correlationId: undefined }))).toBe(false); // required
+      expect(v(enrichedEvent(type, payload, { correlationId: "has spaces" }))).toBe(false); // strict LineageId
+      expect(v(enrichedEvent(type, payload, { causationId: undefined }))).toBe(false); // required key
+      expect(v(enrichedEvent(type, payload, { causationId: "caused_by-2" }))).toBe(true); // explicit non-null ok
+      expect(v(enrichedEvent(type, payload, { aggregateType: undefined }))).toBe(false);
+      expect(v(enrichedEvent(type, payload, { aggregateId: undefined }))).toBe(false);
+      expect(v(enrichedEvent(type, payload, { traceparent: GOOD_TRACEPARENT }))).toBe(true);
+      // a bare legacy 7-field envelope is NOT a valid account event (strict enriched)
+      expect(v({ eventId: UUID_A, type, version: "1.0.0", occurredAt: "2026-09-09T12:00:00.000Z", traceId: "t", producer: "p", payload })).toBe(false);
+    }
+  });
+
+  it("the concrete event contract major is mechanically pinned to x-contract.version (contract test #8)", async () => {
+    const reg = await loadRegistry();
+    for (const { rel, event, envVer } of EVENT_MODULES) {
+      const mod = reg.byId.get(id(rel))!;
+      expect(mod.xContract.version).toBe(1);
+      expect(mod.xContract.envelopeMajor).toBe(1);
+      expect(mod.doc.$defs[envVer].pattern).toBe(`^${mod.xContract.version}\\.\\d+\\.\\d+$`);
+      expect(mod.xContract.eventType).toBe(reg.byId.get(id(rel))!.doc.$defs[`${event.replace(/Event$/, "")}EventType`].const);
+    }
+  });
+
+  it("each account.* event accepts a 1.x envelope version and rejects 2.x / malformed", async () => {
+    const { def } = await resolveGraph();
+    for (const { rel, event, type } of EVENT_MODULES) {
+      const v = def(rel, event);
+      const payload = type === "account.status.changed"
+        ? { userId: UUID_A, standing: "suspended", change: "suspended" }
+        : { userId: UUID_A };
+      for (const ok of ["1.0.0", "1.7.3", "1.999.0"]) expect(v(enrichedEvent(type, payload, { version: ok })), ok).toBe(true);
+      for (const bad of ["2.0.0", "0.1.0", "1.0", "v1.0.0"]) expect(v(enrichedEvent(type, payload, { version: bad })), bad).toBe(false);
+    }
+  });
+
+  it("required envelope + payload fields cannot disappear (contract test #9)", async () => {
+    const { def } = await resolveGraph();
+    const v = def(ACCOUNT_STATUS_CHANGED, "AccountStatusChangedEvent");
+    const base = enrichedEvent("account.status.changed", { userId: UUID_A, standing: "suspended", change: "suspended" });
+    for (const key of ["eventId", "type", "version", "occurredAt", "producer", "payload"]) {
+      const c: Record<string, unknown> = { ...base };
+      delete c[key];
+      expect(v(c), `missing ${key} must fail`).toBe(false);
+    }
+    const payloadDef = def(ACCOUNT_STATUS_CHANGED, "AccountStatusChangedPayload");
+    for (const key of ["userId", "standing", "change"]) {
+      const p: Record<string, unknown> = { userId: UUID_A, standing: "suspended", change: "suspended" };
+      delete p[key];
+      expect(payloadDef(p), `payload missing ${key} must fail`).toBe(false);
+    }
+  });
+
+  it("an unknown discriminant literal is rejected (contract test #10 — value strictness)", async () => {
+    const { def } = await resolveGraph();
+    for (const { rel, event, type } of EVENT_MODULES) {
+      const v = def(rel, event);
+      const payload = type === "account.status.changed"
+        ? { userId: UUID_A, standing: "suspended", change: "suspended" }
+        : { userId: UUID_A };
+      expect(v(enrichedEvent("account.some.other", payload))).toBe(false);
+      expect(v(enrichedEvent(type.toUpperCase(), payload))).toBe(false);
+    }
+  });
+});
+
+describe("W2-A Account Lifecycle — account.status.changed carries only canonical standing semantics (contract test #14)", () => {
+  it("the payload is exactly { userId, standing, change } — no profile data, no KE role, no email, no credentials", async () => {
+    const reg = await loadRegistry();
+    const payload = reg.byId.get(id(ACCOUNT_STATUS_CHANGED))!.doc.$defs.AccountStatusChangedPayload;
+    expect(Object.keys(payload.properties).sort()).toEqual(["change", "standing", "userId"]);
+    expect(payload.required.slice().sort()).toEqual(["change", "standing", "userId"]);
+  });
+
+  it("`change` is EXACTLY the §FTA6 discriminator set — suspended / reactivated / deletion_requested / terminated", async () => {
+    const reg = await loadRegistry();
+    expect(reg.byId.get(id(ACCOUNT_STATUS_CHANGED))!.doc.$defs.AccountStatusChange.enum).toEqual([
+      ...FTA6_STATUS_CHANGE_DISCRIMINATOR,
+    ]);
+  });
+
+  it("the payload is sufficient for a security projection WITHOUT a synchronous Account Lifecycle lookup (§FTA6)", async () => {
+    const { def } = await resolveGraph();
+    const p = def(ACCOUNT_STATUS_CHANGED, "AccountStatusChangedPayload");
+    // the new standing + who — enough to update a local projection
+    expect(p({ userId: UUID_A, standing: "suspended", change: "suspended" })).toBe(true);
+    expect(p({ userId: UUID_A, standing: "active", change: "reactivated" })).toBe(true);
+    expect(p({ userId: UUID_A, standing: "pending_deletion", change: "deletion_requested" })).toBe(true);
+    expect(p({ userId: UUID_A, standing: "terminated", change: "terminated" })).toBe(true);
+  });
+});
+
+describe("W2-A Account Lifecycle — account.deletion_requested is a request, not a completion (contract test #15)", () => {
+  it("its eventType is literally account.deletion_requested — never a completion name", async () => {
+    const reg = await loadRegistry();
+    const mod = reg.byId.get(id(ACCOUNT_DELETION_REQUESTED))!;
+    expect(mod.xContract.eventType).toBe("account.deletion_requested");
+    expect(mod.doc.$defs.AccountDeletionRequestedEventType.const).toBe("account.deletion_requested");
+    for (const completion of ["account.deleted", "account.deletion_completed", "account.terminated", "account.purged"]) {
+      expect(mod.xContract.eventType).not.toBe(completion);
+    }
+  });
+
+  it("its payload models NO completed-deletion effect (no deletedAt / purgedAt / identityDeleted / terminated / completed field)", async () => {
+    const reg = await loadRegistry();
+    const payload = reg.byId.get(id(ACCOUNT_DELETION_REQUESTED))!.doc.$defs.AccountDeletionRequestedPayload;
+    expect(Object.keys(payload.properties)).toEqual(["userId"]);
+    for (const forbidden of [
+      "deletedAt",
+      "purgedAt",
+      "identityDeleted",
+      "authIdentityDeleted",
+      "terminated",
+      "completed",
+      "workflowCompleted",
+      "dataErased",
+    ]) {
+      expect(Object.keys(payload.properties)).not.toContain(forbidden);
+    }
+  });
+
+  it("the contract description states it is the accepted REQUEST / tombstone, not a finished deletion (§M40.1 / §FTA35)", async () => {
+    const reg = await loadRegistry();
+    const desc = reg.byId.get(id(ACCOUNT_DELETION_REQUESTED))!.doc.description as string;
+    expect(desc).toMatch(/accepted deletion REQUEST/i);
+    expect(desc).toMatch(/NOT a completed deletion/i);
+    expect(desc).toMatch(/tombstone/i);
+    expect(desc).toMatch(/never resurrect/i);
+    // it does not model workflow completion / auth identity deletion as done
+    expect(desc).toMatch(/does NOT imply/i);
+  });
+
+  it("account.registered propagates identity registration but does NOT transfer identity ownership (§M12.2 / §FTA6)", async () => {
+    const reg = await loadRegistry();
+    const desc = reg.byId.get(id(ACCOUNT_REGISTERED))!.doc.description as string;
+    expect(desc).toMatch(/does NOT transfer identity ownership/i);
+    expect(desc).toMatch(/deletion-tombstone check/i); // anti-resurrection preserved at contract level
+    const payload = reg.byId.get(id(ACCOUNT_REGISTERED))!.doc.$defs.AccountRegisteredPayload;
+    expect(Object.keys(payload.properties)).toEqual(["userId"]);
+  });
+});
+
+describe("W2-A Account Lifecycle — command contracts (self-service vs administrative)", () => {
+  it("RequestAccountDeletion is self-service: it has NO request body / no client-supplied target user", async () => {
+    const reg = await loadRegistry();
+    const mod = reg.byId.get(id(CMD_REQUEST_DELETION))!;
+    expect(Object.keys(mod.doc.$defs).sort()).toEqual(["RequestAccountDeletionResponse"]);
+    expect(mod.doc.$defs.RequestAccountDeletionRequest).toBeUndefined();
+    expect(mod.xContract.name).toBe("account.requestAccountDeletion");
+    expect(mod.doc.description).toMatch(/NO request body/i);
+    expect(mod.doc.description).toMatch(/subject is always the authenticated principal/i);
+  });
+
+  it("SuspendAccount / ReactivateAccount are administrative: request carries ONLY the target userId", async () => {
+    const reg = await loadRegistry();
+    for (const rel of [CMD_SUSPEND, CMD_REACTIVATE]) {
+      const mod = reg.byId.get(id(rel))!;
+      const reqName = rel === CMD_SUSPEND ? "SuspendAccountRequest" : "ReactivateAccountRequest";
+      const req = mod.doc.$defs[reqName];
+      expect(Object.keys(req.properties)).toEqual(["userId"]);
+      expect(req.required).toEqual(["userId"]);
+      expect(req.properties.userId.$ref).toBe(
+        "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+      );
+      // structural: the request $def declares no role / capability / scope property key
+      const keys = Object.keys(collectProperties({ x: req }));
+      for (const k of keys) expect(k.toLowerCase()).not.toMatch(/role|capability|scope|admin|credential/);
+      // and the contract documents that authorization is a scoped staff capability verified by the context
+      expect(mod.doc.description).toMatch(/scoped staff capability/i);
+    }
+  });
+
+  it("no command claims retry / idempotency safety (it is owned by the Stage-2+ domain implementation)", async () => {
+    const reg = await loadRegistry();
+    for (const rel of [CMD_REQUEST_DELETION, CMD_SUSPEND, CMD_REACTIVATE]) {
+      const xc = reg.byId.get(id(rel))!.xContract;
+      expect(xc.retrySafety).toMatch(/NOT GUARANTEED/);
+      expect(xc.transport).toMatch(/NOT BOUND/);
+    }
+  });
+});
+
+describe("W2-A Account Lifecycle — generated targets are current (contract test #4-6, #16)", () => {
+  it("the account contracts appear in every generated runtime target", async () => {
+    const ts = await fs.readFile(path.join(REPO_ROOT, "packages/contracts/src/generated/contracts.ts"), "utf8");
+    expect(ts).toMatch(/export type AccountStandingState = 'active' \| 'suspended' \| 'pending_deletion' \| 'terminated';/);
+    expect(ts).toMatch(/export type AccountStatusChange = 'suspended' \| 'reactivated' \| 'deletion_requested' \| 'terminated';/);
+    expect(ts).toMatch(/export type AccountDeletionRequestedEventType = 'account\.deletion_requested';/);
+
+    const kotlin = await fs.readFile(path.join(REPO_ROOT, "contracts/generated/kotlin/Contracts.kt"), "utf8");
+    expect(kotlin).toContain('PendingDeletion("pending_deletion")');
+    expect(kotlin).toContain('AccountDeletionRequested("account.deletion_requested")');
+
+    const go = await fs.readFile(path.join(REPO_ROOT, "contracts/generated/go/contracts.go"), "utf8");
+    expect(go).toContain('AccountStandingStatePendingDeletion AccountStandingState = "pending_deletion"');
+    expect(go).toContain('AccountStatusChangeDeletionRequested AccountStatusChange = "deletion_requested"');
+  });
+
+  it("one public Java type per file for every account contract type (valid javac layout)", async () => {
+    const jdir = path.join(REPO_ROOT, "contracts/generated/java/dev/kpssos/contracts/generated");
+    const expected = [
+      "AccountStanding",
+      "AccountStandingState",
+      "AccountRegisteredEvent",
+      "AccountRegisteredEventType",
+      "AccountRegisteredPayload",
+      "AccountStatusChangedEvent",
+      "AccountStatusChangedEventType",
+      "AccountStatusChangedPayload",
+      "AccountStatusChange",
+      "AccountDeletionRequestedEvent",
+      "AccountDeletionRequestedEventType",
+      "AccountDeletionRequestedPayload",
+      "RequestAccountDeletionResponse",
+      "SuspendAccountRequest",
+      "SuspendAccountResponse",
+      "ReactivateAccountRequest",
+      "ReactivateAccountResponse",
+    ];
+    for (const name of expected) {
+      const src = await fs.readFile(path.join(jdir, `${name}.java`), "utf8");
+      expect((src.match(/^package /gm) ?? []).length, name).toBe(1);
+      expect((src.match(/^public (final class|enum|class|interface) (\w+)/gm) ?? []).length, name).toBe(1);
+      expect(src, name).toContain(`dev.kpssos.contracts.generated`);
+    }
+  });
+
+  it("the IR classifies AccountStandingState wire literals exactly (Java/Kotlin/Go parity)", async () => {
+    const ir = buildIR(await bundleSchema());
+    const t = ir.types.find((x: { name: string }) => x.name === "AccountStandingState") as { members: { wire: string; constName: string }[] };
+    expect(t.members.map((m) => m.wire)).toEqual([...CANONICAL_STANDING_STATES]);
+    for (const m of t.members) expect(m.constName).toMatch(/^[A-Z][A-Za-z0-9]*$/);
+    const change = ir.types.find((x: { name: string }) => x.name === "AccountStatusChange") as { members: { wire: string }[] };
+    expect(change.members.map((m) => m.wire)).toEqual([...FTA6_STATUS_CHANGE_DISCRIMINATOR]);
+  });
+
+  it("contracts:check detects drift in an account schema (contract test #16)", async () => {
+    // an unregenerated change to an account schema -> STALE against the committed tree.
+    const os = await import("node:os");
+    const schemaRoot = path.join(await fs.mkdtemp(path.join(os.tmpdir(), "kpss-acct-")), "schema");
+    try {
+      await fs.cp(path.join(REPO_ROOT, "contracts/schema"), schemaRoot, { recursive: true });
+      const schemaFile = path.join(schemaRoot, ACCOUNT_STANDING);
+      const doc = JSON.parse(await fs.readFile(schemaFile, "utf8"));
+      doc.$defs.AccountStanding.properties.extraNote = { type: "string", description: "drift probe" };
+      await fs.writeFile(schemaFile, JSON.stringify(doc, null, 2));
+      const mutatedExpected = await generateRelative(schemaRoot);
+      expect(mutatedExpected.get("contracts/generated/kotlin/Contracts.kt")).toContain("extraNote");
+      const problems = (await auditGenerated(mutatedExpected, REPO_ROOT)).join("\n");
+      expect(problems).toMatch(/STALE\s+packages\/contracts\/src\/generated\/contracts\.ts/);
+      expect(problems).toMatch(/STALE\s+contracts\/generated\/kotlin\/Contracts\.kt/);
+    } finally {
+      await fs.rm(path.dirname(schemaRoot), { recursive: true, force: true });
+    }
+  });
+});
+
+describe("W2-A BOUNDARY — the contract exists, the executable Spring context does NOT (Spring business context count = 0)", () => {
+  const SPRING = "services/spring-platform";
+
+  it("no Spring Account Lifecycle business source exists (no ..platform.account.. package, no *.java under an account/ dir)", async () => {
+    const roots = [
+      path.join(REPO_ROOT, SPRING, "platform-foundation/src/main"),
+      path.join(REPO_ROOT, SPRING, "platform-app/src/main"),
+      path.join(REPO_ROOT, SPRING, "platform-foundation/src/test"),
+      path.join(REPO_ROOT, SPRING, "platform-app/src/test"),
+    ];
+    for (const root of roots) {
+      for await (const file of walk(root)) {
+        const rel = path.relative(path.join(REPO_ROOT, SPRING), file).replace(/\\/g, "/");
+        expect(rel, "no Spring account business package").not.toMatch(/(^|\/)(account|accountlifecycle)(\/|$)/i);
+        if (file.endsWith(".java")) {
+          const src = await fs.readFile(file, "utf8");
+          expect(src, `${rel} must not declare a platform.account package`).not.toMatch(
+            /^package\s+dev\.kpssos\.platform\.account/m,
+          );
+        }
+      }
+    }
+  });
+
+  it("the Spring ArchUnit boundary still bans every business-context package incl. ..platform.account..", async () => {
+    const archTest = await fs.readFile(
+      path.join(REPO_ROOT, SPRING, "platform-app/src/test/java/dev/kpssos/platform/SpringFoundationBoundaryTest.java"),
+      "utf8",
+    );
+    expect(archTest).toMatch(/"\.\.platform\.account\.\."/);
+    expect(archTest).toMatch(/no_business_context_package/);
+    expect(archTest).toMatch(/only_neutral_contracts_are_consumed_from_outside/);
+  });
+
+  it("the Spring forbidden-token scan still bans `AccountStanding` in committed Spring main sources", async () => {
+    const tokenTest = await fs.readFile(
+      path.join(REPO_ROOT, SPRING, "platform-app/src/test/java/dev/kpssos/platform/NoForbiddenSourceTokensTest.java"),
+      "utf8",
+    );
+    expect(tokenTest).toMatch(/"AccountStanding"/);
+    // the scan roots are the Spring src/main trees — the GENERATED contract java lives outside them
+    expect(tokenTest).toMatch(/platform-foundation\/src\/main/);
+    expect(tokenTest).not.toMatch(/contracts\/generated/);
+  });
+
+  it("the generated Java Account Lifecycle CONTRACT types ARE present + are wired into the Spring build as an add-source root", async () => {
+    const jdir = path.join(REPO_ROOT, "contracts/generated/java/dev/kpssos/contracts/generated");
+    for (const name of ["AccountStanding.java", "AccountStatusChangedEvent.java", "AccountDeletionRequestedEvent.java"]) {
+      await expect(fs.access(path.join(jdir, name))).resolves.toBeUndefined();
+    }
+    const foundationPom = await fs.readFile(path.join(REPO_ROOT, SPRING, "platform-foundation/pom.xml"), "utf8");
+    expect(foundationPom).toMatch(/kpss\.contracts\.generated\.java/);
+    expect(foundationPom).toMatch(/add-source/);
+    const parentPom = await fs.readFile(path.join(REPO_ROOT, SPRING, "pom.xml"), "utf8");
+    expect(parentPom).toMatch(/contracts\/generated\/java/);
+  });
+
+  it("no Flyway migration, DB schema, or role was added for Account Lifecycle", async () => {
+    const flywayDir = path.join(REPO_ROOT, SPRING, "platform-foundation/src/main/resources/db/migration");
+    const files: string[] = [];
+    for await (const f of walk(flywayDir)) files.push(path.basename(f));
+    // W2-A adds NO migration. V003+ or any account_lifecycle schema is out of scope for Stage 1.
+    for (const f of files) {
+      const sql = await fs.readFile(path.join(flywayDir, f), "utf8");
+      expect(sql.toLowerCase(), f).not.toMatch(/account_lifecycle|account_standing|accountstanding/);
+    }
+  });
+});
+
+// --- helpers --------------------------------------------------------------
+
+function collectProperties(defs: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  const visit = (node: unknown) => {
+    if (Array.isArray(node)) return node.forEach(visit);
+    if (node && typeof node === "object") {
+      const obj = node as Record<string, unknown>;
+      if (obj.properties && typeof obj.properties === "object") {
+        for (const [k, v] of Object.entries(obj.properties as Record<string, unknown>)) out[k] = v;
+      }
+      for (const v of Object.values(obj)) visit(v);
+    }
+  };
+  visit(defs);
+  return out;
+}
+
+function collectPropertyNames(defs: Record<string, unknown>): string[] {
+  return Object.keys(collectProperties(defs));
+}
+
+/** Deep-clone a schema node with every `description` / `$comment` / `title` removed. */
+function stripDescriptions(node: unknown): unknown {
+  if (Array.isArray(node)) return node.map(stripDescriptions);
+  if (node && typeof node === "object") {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(node as Record<string, unknown>)) {
+      if (k === "description" || k === "$comment" || k === "title") continue;
+      out[k] = stripDescriptions(v);
+    }
+    return out;
+  }
+  return node;
+}
+
+/** Property KEYS that appear under a JSON Schema `"properties": { ... }` object in raw text. */
+function extractJsonPropertyKeys(rawJson: string): string[] {
+  const doc = JSON.parse(rawJson);
+  return collectPropertyNames(doc.$defs ?? {});
+}
+
+async function* walk(dir: string): AsyncGenerator<string> {
+  let entries: import("node:fs").Dirent[];
+  try {
+    entries = await fs.readdir(dir, { withFileTypes: true });
+  } catch {
+    return;
+  }
+  for (const e of entries) {
+    const abs = path.join(dir, e.name);
+    if (e.isDirectory()) yield* walk(abs);
+    else if (e.isFile()) yield abs;
+  }
+}

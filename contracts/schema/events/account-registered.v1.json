@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.kpss-os.dev/schema/events/account-registered.v1.json",
+  "title": "AccountRegisteredEvent contract (v1)",
+  "description": "Emitted when a new identity registers with Supabase Auth, so the Account Lifecycle context can lazily and idempotently create a baseline `active` AccountStanding for it (MIGRATION_ROADMAP §M12.2 — 'new registrations trigger account.registered'). This event PROPAGATES identity registration; it does NOT transfer identity ownership to Account Lifecycle (§FTA6 / §FTA7) and Supabase Auth stays the identity authority. W2-A defines the contract only (§M12.4 Stage 1): no producer wiring, no consumer, no Account Lifecycle runtime exists. The lazy-init consumer (built in a later stage) still applies the deletion-tombstone check on every upsert so a `pending_deletion` / `terminated` account is never resurrected as `active` (§M12.5 / risk R14).",
+  "x-contract": {
+    "kind": "event",
+    "name": "account.registered",
+    "version": 1,
+    "eventType": "account.registered",
+    "aggregateType": "account",
+    "producer": "kpss-core",
+    "compatibility": "tolerant-reader",
+    "envelopeMajor": 1,
+    "source": "NOT YET IMPLEMENTED. The identity-registration propagation edge (Supabase Auth sign-up currently lands in the Node monolith — src/app/(auth)/kayit) will emit this; W2-A wires no producer. MIGRATION_ROADMAP §M12.2 / §M12.4 Stage 1."
+  },
+  "$ref": "#/$defs/AccountRegisteredEvent",
+  "$defs": {
+    "AccountRegisteredEvent": {
+      "title": "AccountRegisteredEvent",
+      "type": "object",
+      "description": "EventEnvelope narrowed to the `account.registered` fact, in the strict enriched new-producer shape (M9.2): the tolerant `EventEnvelope` base plus the always-present lineage + aggregate identity a new producer must emit. `aggregateVersion` stays optional. The envelope MAJOR is pinned to this contract's x-contract.version (1).",
+      "allOf": [
+        { "$ref": "https://contracts.kpss-os.dev/schema/shared/event-envelope.v1.json#/$defs/EventEnvelope" },
+        {
+          "properties": {
+            "type": { "$ref": "#/$defs/AccountRegisteredEventType" },
+            "version": { "$ref": "#/$defs/AccountRegisteredEnvelopeVersion" },
+            "payload": { "$ref": "#/$defs/AccountRegisteredPayload" },
+            "correlationId": {
+              "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/LineageId",
+              "description": "New producer — REQUIRED, strict bounded LineageId (§O10). No legacy `traceId` fallback for a new producer."
+            },
+            "causationId": {
+              "type": ["string", "null"],
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "New producer — REQUIRED key; `null` only at a genuine root. NEVER equal to this event's own `eventId`; NEVER equal to `correlationId` (§O10)."
+            },
+            "aggregateType": {
+              "type": "string",
+              "minLength": 1,
+              "description": "New producer — REQUIRED (§C9 aggregate_type). Always \"account\" for this event; the aggregate is the account, identified by the Supabase Auth `sub`."
+            },
+            "aggregateId": {
+              "type": "string",
+              "minLength": 1,
+              "description": "New producer — REQUIRED (§C9 aggregate_id). The Supabase Auth `sub` (a UUID string)."
+            }
+          },
+          "required": ["type", "version", "payload", "correlationId", "causationId", "aggregateType", "aggregateId"]
+        }
+      ]
+    },
+    "AccountRegisteredEventType": {
+      "title": "AccountRegisteredEventType",
+      "type": "string",
+      "const": "account.registered",
+      "description": "Discriminant literal for this event contract (MIGRATION_ROADMAP §M12.2 exact wire name)."
+    },
+    "AccountRegisteredEnvelopeVersion": {
+      "title": "AccountRegisteredEnvelopeVersion",
+      "type": "string",
+      "pattern": "^1\\.\\d+\\.\\d+$",
+      "description": "Envelope contract version — MAJOR must equal this contract's x-contract.version (1); e.g. 1.0.0, 1.7.3."
+    },
+    "AccountRegisteredPayload": {
+      "title": "AccountRegisteredPayload",
+      "type": "object",
+      "description": "Bounded payload: stable identifiers only (§C9.1). The registration time is the envelope `occurredAt`.",
+      "properties": {
+        "userId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "The Supabase Auth `sub` of the newly-registered identity. Plain UUID value; not a foreign key. This event does not give Account Lifecycle any authority over the identity record (§FTA6 / §FTA7)."
+        }
+      },
+      "required": ["userId"]
+    }
+  }
+}

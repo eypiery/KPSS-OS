@@ -152,6 +152,39 @@ validates, while a new producer's `correlationId` is held to the strict domain.
 - **Not** in M9.2: any event transport, the outbox relay (M9.3), a broker
   client, a consumer worker, or a `domain_outbox` schema change.
 
+## Wave 2 W2-A — Account Lifecycle Stage-1 contracts
+
+`MIGRATION_ROADMAP.md` §M12.4 Stage 1 ("Account Lifecycle contract + `account.*`
+events defined + contract tests green"). This is the first Spring business
+bounded context, but W2-A adds **only the neutral contract surface** — no Spring
+context, no DB / Flyway, no Supabase Admin call, no producer / consumer, no
+authority-state advance. Supabase Auth stays the identity authority (§FTA7);
+`user_id` is the `sub` UUID; `profiles.ke_role` is **not** here (§FTA6).
+
+| Module | Kind | Canonical basis |
+|---|---|---|
+| `shared/account-standing.v1.json` | shared | §FTA6 / §M12.1 — `AccountStanding` + the `active` / `suspended` / `pending_deletion` / `terminated` state enum (exact wire literals) |
+| `events/account-registered.v1.json` | event | §M12.2 — identity-registration propagation for lazy `active` init; consumed idempotently; no producer wired in W2-A |
+| `events/account-status-changed.v1.json` | event | §M12.1 / §FTA6 — backbone standing event; payload = `{ userId, standing, change }` with the §FTA6 discriminator (`suspended` / `reactivated` / `deletion_requested` / `terminated`); sufficient for a local security projection without a sync lookup |
+| `events/account-deletion-requested.v1.json` | event | §M40.1 / §FTA35 — the accepted deletion **request** / tombstone transition; NOT a completed deletion |
+| `commands/account.request-deletion.v1.json` | command | §FTA6 / §FTA35 / §M12.1 — user-facing self-service; **no request body** (subject = the authenticated principal) |
+| `commands/account.suspend.v1.json` | command | §M12.3 / Phase-12 — admin `SuspendAccount`; request carries only the target `userId` |
+| `commands/account.reactivate.v1.json` | command | §M12.4 Stage 6 / §FTA6 `reactivated` — admin `ReactivateAccount` |
+
+All events reuse the M9.2 enriched `EventEnvelope` (no second envelope); each
+concrete event pins its envelope MAJOR to `x-contract.version` (1). Contract
+tests: `packages/contracts/src/__tests__/account-lifecycle-contracts.test.ts`
+(+ the shared harness in `neutral-contracts.test.ts` and the compile-time locks
+in `neutral-parity.ts`).
+
+**Deferred (not canonically required at Stage 1):** a synchronous
+`GetAccountStanding` query (§FTA6 — "no synchronous per-request call"), the
+platform-global account-security-restriction vocabulary (§SEC15 — "may"), and any
+`TerminateAccount` / `CancelAccountDeletion` command. **Open domain rules** (not
+locked by W2-A): the exhaustive transition matrix, whether `pending_deletion` can
+be cancelled, whether `terminated` can ever reactivate, and who may terminate
+directly.
+
 ## What is NOT in scope here
 
 The outbox relay (M9.3), the work queue (M9.4), workload identity (M9.5), and any

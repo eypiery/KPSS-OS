@@ -27,9 +27,16 @@ export const MODULE_ORDER = [
   "shared/scalars.v1.json",
   "shared/event-envelope.v1.json",
   "shared/sr-item.v1.json",
+  "shared/account-standing.v1.json",
   "events/study-session-completed.v1.json",
   "events/study-session-completed.v2.json",
+  "events/account-registered.v1.json",
+  "events/account-status-changed.v1.json",
+  "events/account-deletion-requested.v1.json",
   "commands/progress.submit-sr-review.v1.json",
+  "commands/account.request-deletion.v1.json",
+  "commands/account.suspend.v1.json",
+  "commands/account.reactivate.v1.json",
   "queries/progress.get-due-reviews-summary.v1.json",
 ];
 

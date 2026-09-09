@@ -38,6 +38,10 @@ export type SrStep = 1 | 3 | 7 | 14 | 30;
  */
 export type SrItemStatus = 'aktif' | 'kalici' | 'donduruldu';
 /**
+ * The canonical account-standing state machine values (PLATFORM_ARCHITECTURE §FTA6, MIGRATION_ROADMAP §M12.1). These are exact wire literals and MUST NOT be renamed or extended in v1: `active` = the account operates normally; `suspended` = a platform-global suspension (an admin action; §M12.3); `pending_deletion` = a `RequestAccountDeletion` has been accepted and the deletion tombstone is set (§M12.1 / §M40.1) — the owner-by-owner deletion workflow (§FTA35 / §M40) runs separately and is NOT part of W2-A; `terminated` = the deletion workflow has finalized / tombstoned the account (§FTA35). The concrete transition rules, cancellation semantics, and who may terminate directly are Account Lifecycle domain rules that W2-A does NOT lock (§M12.4).
+ */
+export type AccountStandingState = 'active' | 'suspended' | 'pending_deletion' | 'terminated';
+/**
  * EventEnvelope narrowed to the study.session.completed fact. The envelope MAJOR is pinned to this contract's x-contract.version (1); MINOR/PATCH may still evolve within major 1.
  */
 export type StudySessionCompletedEvent = EventEnvelope & {
@@ -86,6 +90,106 @@ export type StudySessionCompletedV2EventType = 'study.session.completed';
  */
 export type StudySessionCompletedV2EnvelopeVersion = string;
 /**
+ * EventEnvelope narrowed to the `account.registered` fact, in the strict enriched new-producer shape (M9.2): the tolerant `EventEnvelope` base plus the always-present lineage + aggregate identity a new producer must emit. `aggregateVersion` stays optional. The envelope MAJOR is pinned to this contract's x-contract.version (1).
+ */
+export type AccountRegisteredEvent = EventEnvelope & {
+  type: AccountRegisteredEventType;
+  version: AccountRegisteredEnvelopeVersion;
+  payload: AccountRegisteredPayload;
+  /**
+   * New producer — REQUIRED, strict bounded LineageId (§O10). No legacy `traceId` fallback for a new producer.
+   */
+  correlationId: string;
+  /**
+   * New producer — REQUIRED key; `null` only at a genuine root. NEVER equal to this event's own `eventId`; NEVER equal to `correlationId` (§O10).
+   */
+  causationId: string | null;
+  /**
+   * New producer — REQUIRED (§C9 aggregate_type). Always "account" for this event; the aggregate is the account, identified by the Supabase Auth `sub`.
+   */
+  aggregateType: string;
+  /**
+   * New producer — REQUIRED (§C9 aggregate_id). The Supabase Auth `sub` (a UUID string).
+   */
+  aggregateId: string;
+};
+/**
+ * Discriminant literal for this event contract (MIGRATION_ROADMAP §M12.2 exact wire name).
+ */
+export type AccountRegisteredEventType = 'account.registered';
+/**
+ * Envelope contract version — MAJOR must equal this contract's x-contract.version (1); e.g. 1.0.0, 1.7.3.
+ */
+export type AccountRegisteredEnvelopeVersion = string;
+/**
+ * EventEnvelope narrowed to the `account.status.changed` fact, in the strict enriched new-producer shape (M9.2): the tolerant `EventEnvelope` base plus the always-present lineage + aggregate identity a new producer must emit. `aggregateVersion`, when present, is the ordered per-account standing-transition sequence a consumer can use to make its projection idempotent under duplicate / out-of-order delivery (PLATFORM_ARCHITECTURE Phase 12 — 'events idempotent by status version'); it stays optional here because the producer emission rule is a later-stage decision. The envelope MAJOR is pinned to this contract's x-contract.version (1).
+ */
+export type AccountStatusChangedEvent = EventEnvelope & {
+  type: AccountStatusChangedEventType;
+  version: AccountStatusChangedEnvelopeVersion;
+  payload: AccountStatusChangedPayload;
+  /**
+   * New producer — REQUIRED, strict bounded LineageId (§O10). No legacy `traceId` fallback for a new producer.
+   */
+  correlationId: string;
+  /**
+   * New producer — REQUIRED key; `null` only at a genuine root. NEVER equal to this event's own `eventId`; NEVER equal to `correlationId` (§O10).
+   */
+  causationId: string | null;
+  /**
+   * New producer — REQUIRED (§C9 aggregate_type). Always "account" for this event; the aggregate is the account, identified by the Supabase Auth `sub`.
+   */
+  aggregateType: string;
+  /**
+   * New producer — REQUIRED (§C9 aggregate_id). The Supabase Auth `sub` (a UUID string) whose standing changed.
+   */
+  aggregateId: string;
+};
+/**
+ * Discriminant literal for this event contract (PLATFORM_ARCHITECTURE §FTA6 / MIGRATION_ROADMAP §M12.1 exact wire name).
+ */
+export type AccountStatusChangedEventType = 'account.status.changed';
+/**
+ * Envelope contract version — MAJOR must equal this contract's x-contract.version (1); e.g. 1.0.0, 1.7.3.
+ */
+export type AccountStatusChangedEnvelopeVersion = string;
+/**
+ * The exact §FTA6 discriminator set for `account.status.changed` — the kinds of standing transition a security projection distinguishes. Exact wire literals; MUST NOT be renamed or extended in v1. `deletion_requested` here is the projection-facing discriminator for the transition into `pending_deletion`; the dedicated `account.deletion_requested` event (which also triggers the §M40 deletion workflow and is the migration deletion tombstone) is a separate contract.
+ */
+export type AccountStatusChange = 'suspended' | 'reactivated' | 'deletion_requested' | 'terminated';
+/**
+ * EventEnvelope narrowed to the `account.deletion_requested` fact, in the strict enriched new-producer shape (M9.2): the tolerant `EventEnvelope` base plus the always-present lineage + aggregate identity a new producer must emit. `aggregateVersion` stays optional. The envelope MAJOR is pinned to this contract's x-contract.version (1). This event carries no completion, purge, or identity-deletion field by design — it cannot masquerade as a finished deletion.
+ */
+export type AccountDeletionRequestedEvent = EventEnvelope & {
+  type: AccountDeletionRequestedEventType;
+  version: AccountDeletionRequestedEnvelopeVersion;
+  payload: AccountDeletionRequestedPayload;
+  /**
+   * New producer — REQUIRED, strict bounded LineageId (§O10). No legacy `traceId` fallback for a new producer.
+   */
+  correlationId: string;
+  /**
+   * New producer — REQUIRED key; `null` only at a genuine root. NEVER equal to this event's own `eventId`; NEVER equal to `correlationId` (§O10).
+   */
+  causationId: string | null;
+  /**
+   * New producer — REQUIRED (§C9 aggregate_type). Always "account" for this event.
+   */
+  aggregateType: string;
+  /**
+   * New producer — REQUIRED (§C9 aggregate_id). The Supabase Auth `sub` (a UUID string) whose deletion was requested.
+   */
+  aggregateId: string;
+};
+/**
+ * Discriminant literal for this event contract (MIGRATION_ROADMAP §M40.1 / PLATFORM_ARCHITECTURE §FTA35 exact wire name). It is `account.deletion_requested` — a REQUEST — never `account.deletion_completed` / `account.deleted` / `account.terminated`.
+ */
+export type AccountDeletionRequestedEventType = 'account.deletion_requested';
+/**
+ * Envelope contract version — MAJOR must equal this contract's x-contract.version (1); e.g. 1.0.0, 1.7.3.
+ */
+export type AccountDeletionRequestedEnvelopeVersion = string;
+/**
  * unuttum = forgot, kismen = partial, hatirladim = recalled.
  */
 export type SrReviewResult = 'unuttum' | 'kismen' | 'hatirladim';
@@ -101,10 +205,19 @@ export interface KpssNeutralContracts {
   eventEnvelope: EventEnvelope;
   enrichedEventEnvelope: EnrichedEventEnvelope;
   srItem: SrItem;
+  accountStanding: AccountStanding;
   studySessionCompletedEvent: StudySessionCompletedEvent;
   studySessionCompletedEventV2: StudySessionCompletedV2Event;
+  accountRegisteredEvent: AccountRegisteredEvent;
+  accountStatusChangedEvent: AccountStatusChangedEvent;
+  accountDeletionRequestedEvent: AccountDeletionRequestedEvent;
   submitSrReviewRequest: SubmitSrReviewRequest;
   submitSrReviewResponse: SubmitSrReviewResponse;
+  requestAccountDeletionResponse: RequestAccountDeletionResponse;
+  suspendAccountRequest: SuspendAccountRequest;
+  suspendAccountResponse: SuspendAccountResponse;
+  reactivateAccountRequest: ReactivateAccountRequest;
+  reactivateAccountResponse: ReactivateAccountResponse;
   getDueReviewsSummaryRequest: GetDueReviewsSummaryRequest;
   getDueReviewsSummaryResponse: GetDueReviewsSummaryResponse;
 }
@@ -203,6 +316,16 @@ export interface SrItem {
   createdAt: string;
 }
 /**
+ * The current application-level standing of one account, keyed by the Supabase Auth `sub`. The minimum semantically-complete standing fact: who the account is and whether it is allowed to operate. Carries no credentials, no profile data, no Knowledge Engine role (`profiles.ke_role` stays outside this context — §FTA6 / §M12.1), and no email.
+ */
+export interface AccountStanding {
+  /**
+   * The account's canonical identity: the Supabase Auth JWT `sub` as a plain UUID value. NOT a foreign key, NOT a cascade target (§D2.1 / §SEC4). Supabase Auth remains the identity authority (§FTA7).
+   */
+  userId: string;
+  standing: AccountStandingState;
+}
+/**
  * Bounded payload: stable identifiers only (§C9.1). Field shape matches the trigger's jsonb_build_object exactly.
  */
 export interface StudySessionCompletedPayload {
@@ -244,6 +367,35 @@ export interface StudySessionCompletedV2Payload {
    */
   topicId: string;
 }
+/**
+ * Bounded payload: stable identifiers only (§C9.1). The registration time is the envelope `occurredAt`.
+ */
+export interface AccountRegisteredPayload {
+  /**
+   * The Supabase Auth `sub` of the newly-registered identity. Plain UUID value; not a foreign key. This event does not give Account Lifecycle any authority over the identity record (§FTA6 / §FTA7).
+   */
+  userId: string;
+}
+/**
+ * Bounded payload (§C9.1): sufficient for a downstream local account-standing security projection to update WITHOUT a synchronous Account Lifecycle lookup (§FTA6). Carries only canonical standing semantics. `standing` is the account's state AFTER this transition (a projection sets its local state to exactly this value); `change` is the canonical §FTA6 discriminator for which transition occurred. `change` and `standing` are not cross-validated by this contract — the concrete transition matrix is an Account Lifecycle domain rule W2-A does not lock (§M12.4).
+ */
+export interface AccountStatusChangedPayload {
+  /**
+   * The Supabase Auth `sub` whose account standing changed. Plain UUID value; not a foreign key.
+   */
+  userId: string;
+  standing: AccountStandingState;
+  change: AccountStatusChange;
+}
+/**
+ * Bounded payload: stable identifiers only (§C9.1). The request-acceptance time is the envelope `occurredAt`. Deliberately minimal: no field asserts that data was deleted, that the identity was removed, or that the workflow completed — the account is in `pending_deletion`, and only that.
+ */
+export interface AccountDeletionRequestedPayload {
+  /**
+   * The Supabase Auth `sub` whose deletion was requested and which is now in `pending_deletion`. Plain UUID value; not a foreign key.
+   */
+  userId: string;
+}
 export interface SubmitSrReviewRequest {
   /**
    * The SR item being reviewed.
@@ -266,6 +418,54 @@ export interface SubmitSrReviewResponse {
    * ISO-8601 calendar date, e.g. 2026-09-07.
    */
   nextReviewDate: string;
+}
+/**
+ * The command result: the account's `standing` after the request is accepted (expected to be `pending_deletion`), echoed for read-your-writes (§R6). Accepting the request does NOT mean any data was deleted or that the deletion workflow finished.
+ */
+export interface RequestAccountDeletionResponse {
+  /**
+   * The authenticated principal's Supabase Auth `sub`, echoed by the server. Plain UUID value; not a foreign key.
+   */
+  userId: string;
+  standing: AccountStandingState;
+}
+/**
+ * The account to suspend. Carries no credential, no admin-role string, and no Supabase-specific storage detail — only the target identity.
+ */
+export interface SuspendAccountRequest {
+  /**
+   * The target account's Supabase Auth `sub`. Plain UUID value; not a foreign key. Whether the caller may act on this account is decided by the Account Lifecycle context against a scoped staff capability (§SEC13 / §FTA6), not by trusting this field.
+   */
+  userId: string;
+}
+/**
+ * The command result: the target account's `standing` after suspension (expected to be `suspended`), echoed for read-your-writes (§R6).
+ */
+export interface SuspendAccountResponse {
+  /**
+   * The target account's Supabase Auth `sub`, echoed by the server.
+   */
+  userId: string;
+  standing: AccountStandingState;
+}
+/**
+ * The account to reactivate. Carries no credential, no admin-role string, and no Supabase-specific storage detail — only the target identity.
+ */
+export interface ReactivateAccountRequest {
+  /**
+   * The target account's Supabase Auth `sub`. Plain UUID value; not a foreign key. Whether the caller may act on this account is decided by the Account Lifecycle context against a scoped staff capability (§SEC13 / §FTA6), not by trusting this field.
+   */
+  userId: string;
+}
+/**
+ * The command result: the target account's `standing` after reactivation (expected to be `active`), echoed for read-your-writes (§R6).
+ */
+export interface ReactivateAccountResponse {
+  /**
+   * The target account's Supabase Auth `sub`, echoed by the server.
+   */
+  userId: string;
+  standing: AccountStandingState;
 }
 /**
  * Query parameters. `today` defaults to the server's current date when omitted.

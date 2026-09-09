@@ -77,6 +77,22 @@ const (
 	SrItemStatusDonduruldu SrItemStatus = "donduruldu"
 )
 
+// The current application-level standing of one account, keyed by the Supabase Auth `sub`. The minimum semantically-complete standing fact: who the account is and whether it is allowed to operate. Carries no credentials, no profile data, no Knowledge Engine role (`profiles.ke_role` stays outside this context — §FTA6 / §M12.1), and no email.
+type AccountStanding struct {
+	UserID   string               `json:"userId"`   // required
+	Standing AccountStandingState `json:"standing"` // required
+}
+
+// The canonical account-standing state machine values (PLATFORM_ARCHITECTURE §FTA6, MIGRATION_ROADMAP §M12.1). These are exact wire literals and MUST NOT be renamed or extended in v1: `active` = the account operates normally; `suspended` = a platform-global suspension (an admin action; §M12.3); `pending_deletion` = a `RequestAccountDeletion` has been accepted and the deletion tombstone is set (§M12.1 / §M40.1) — the owner-by-owner deletion workflow (§FTA35 / §M40) runs separately and is NOT part of W2-A; `terminated` = the deletion workflow has finalized / tombstoned the account (§FTA35). The concrete transition rules, cancellation semantics, and who may terminate directly are Account Lifecycle domain rules that W2-A does NOT lock (§M12.4).
+type AccountStandingState string
+
+const (
+	AccountStandingStateActive          AccountStandingState = "active"
+	AccountStandingStateSuspended       AccountStandingState = "suspended"
+	AccountStandingStatePendingDeletion AccountStandingState = "pending_deletion"
+	AccountStandingStateTerminated      AccountStandingState = "terminated"
+)
+
 // EventEnvelope narrowed to the study.session.completed fact. The envelope MAJOR is pinned to this contract's x-contract.version (1); MINOR/PATCH may still evolve within major 1.
 type StudySessionCompletedEvent struct {
 	EventID          string                         `json:"eventId"`                    // required
@@ -143,6 +159,108 @@ type StudySessionCompletedV2Payload struct {
 	TopicID        string `json:"topicId"`        // required
 }
 
+// EventEnvelope narrowed to the `account.registered` fact, in the strict enriched new-producer shape (M9.2): the tolerant `EventEnvelope` base plus the always-present lineage + aggregate identity a new producer must emit. `aggregateVersion` stays optional. The envelope MAJOR is pinned to this contract's x-contract.version (1).
+type AccountRegisteredEvent struct {
+	EventID          string                     `json:"eventId"`                    // required
+	Type             AccountRegisteredEventType `json:"type"`                       // required
+	Version          string                     `json:"version"`                    // required
+	OccurredAt       string                     `json:"occurredAt"`                 // required
+	TraceID          string                     `json:"traceId"`                    // required
+	Producer         string                     `json:"producer"`                   // required
+	Payload          AccountRegisteredPayload   `json:"payload"`                    // required
+	CorrelationID    string                     `json:"correlationId"`              // required
+	CausationID      *string                    `json:"causationId"`                // required, nullable
+	AggregateType    string                     `json:"aggregateType"`              // required
+	AggregateID      string                     `json:"aggregateId"`                // required
+	AggregateVersion *int64                     `json:"aggregateVersion,omitempty"` // optional
+	Traceparent      *string                    `json:"traceparent,omitempty"`      // optional
+	Tracestate       *string                    `json:"tracestate,omitempty"`       // optional
+}
+
+// Discriminant literal for this event contract (MIGRATION_ROADMAP §M12.2 exact wire name).
+type AccountRegisteredEventType string
+
+const (
+	AccountRegisteredEventTypeAccountRegistered AccountRegisteredEventType = "account.registered"
+)
+
+// Bounded payload: stable identifiers only (§C9.1). The registration time is the envelope `occurredAt`.
+type AccountRegisteredPayload struct {
+	UserID string `json:"userId"` // required
+}
+
+// EventEnvelope narrowed to the `account.status.changed` fact, in the strict enriched new-producer shape (M9.2): the tolerant `EventEnvelope` base plus the always-present lineage + aggregate identity a new producer must emit. `aggregateVersion`, when present, is the ordered per-account standing-transition sequence a consumer can use to make its projection idempotent under duplicate / out-of-order delivery (PLATFORM_ARCHITECTURE Phase 12 — 'events idempotent by status version'); it stays optional here because the producer emission rule is a later-stage decision. The envelope MAJOR is pinned to this contract's x-contract.version (1).
+type AccountStatusChangedEvent struct {
+	EventID          string                        `json:"eventId"`                    // required
+	Type             AccountStatusChangedEventType `json:"type"`                       // required
+	Version          string                        `json:"version"`                    // required
+	OccurredAt       string                        `json:"occurredAt"`                 // required
+	TraceID          string                        `json:"traceId"`                    // required
+	Producer         string                        `json:"producer"`                   // required
+	Payload          AccountStatusChangedPayload   `json:"payload"`                    // required
+	CorrelationID    string                        `json:"correlationId"`              // required
+	CausationID      *string                       `json:"causationId"`                // required, nullable
+	AggregateType    string                        `json:"aggregateType"`              // required
+	AggregateID      string                        `json:"aggregateId"`                // required
+	AggregateVersion *int64                        `json:"aggregateVersion,omitempty"` // optional
+	Traceparent      *string                       `json:"traceparent,omitempty"`      // optional
+	Tracestate       *string                       `json:"tracestate,omitempty"`       // optional
+}
+
+// Discriminant literal for this event contract (PLATFORM_ARCHITECTURE §FTA6 / MIGRATION_ROADMAP §M12.1 exact wire name).
+type AccountStatusChangedEventType string
+
+const (
+	AccountStatusChangedEventTypeAccountStatusChanged AccountStatusChangedEventType = "account.status.changed"
+)
+
+// Bounded payload (§C9.1): sufficient for a downstream local account-standing security projection to update WITHOUT a synchronous Account Lifecycle lookup (§FTA6). Carries only canonical standing semantics. `standing` is the account's state AFTER this transition (a projection sets its local state to exactly this value); `change` is the canonical §FTA6 discriminator for which transition occurred. `change` and `standing` are not cross-validated by this contract — the concrete transition matrix is an Account Lifecycle domain rule W2-A does not lock (§M12.4).
+type AccountStatusChangedPayload struct {
+	UserID   string               `json:"userId"`   // required
+	Standing AccountStandingState `json:"standing"` // required
+	Change   AccountStatusChange  `json:"change"`   // required
+}
+
+// The exact §FTA6 discriminator set for `account.status.changed` — the kinds of standing transition a security projection distinguishes. Exact wire literals; MUST NOT be renamed or extended in v1. `deletion_requested` here is the projection-facing discriminator for the transition into `pending_deletion`; the dedicated `account.deletion_requested` event (which also triggers the §M40 deletion workflow and is the migration deletion tombstone) is a separate contract.
+type AccountStatusChange string
+
+const (
+	AccountStatusChangeSuspended         AccountStatusChange = "suspended"
+	AccountStatusChangeReactivated       AccountStatusChange = "reactivated"
+	AccountStatusChangeDeletionRequested AccountStatusChange = "deletion_requested"
+	AccountStatusChangeTerminated        AccountStatusChange = "terminated"
+)
+
+// EventEnvelope narrowed to the `account.deletion_requested` fact, in the strict enriched new-producer shape (M9.2): the tolerant `EventEnvelope` base plus the always-present lineage + aggregate identity a new producer must emit. `aggregateVersion` stays optional. The envelope MAJOR is pinned to this contract's x-contract.version (1). This event carries no completion, purge, or identity-deletion field by design — it cannot masquerade as a finished deletion.
+type AccountDeletionRequestedEvent struct {
+	EventID          string                            `json:"eventId"`                    // required
+	Type             AccountDeletionRequestedEventType `json:"type"`                       // required
+	Version          string                            `json:"version"`                    // required
+	OccurredAt       string                            `json:"occurredAt"`                 // required
+	TraceID          string                            `json:"traceId"`                    // required
+	Producer         string                            `json:"producer"`                   // required
+	Payload          AccountDeletionRequestedPayload   `json:"payload"`                    // required
+	CorrelationID    string                            `json:"correlationId"`              // required
+	CausationID      *string                           `json:"causationId"`                // required, nullable
+	AggregateType    string                            `json:"aggregateType"`              // required
+	AggregateID      string                            `json:"aggregateId"`                // required
+	AggregateVersion *int64                            `json:"aggregateVersion,omitempty"` // optional
+	Traceparent      *string                           `json:"traceparent,omitempty"`      // optional
+	Tracestate       *string                           `json:"tracestate,omitempty"`       // optional
+}
+
+// Discriminant literal for this event contract (MIGRATION_ROADMAP §M40.1 / PLATFORM_ARCHITECTURE §FTA35 exact wire name). It is `account.deletion_requested` — a REQUEST — never `account.deletion_completed` / `account.deleted` / `account.terminated`.
+type AccountDeletionRequestedEventType string
+
+const (
+	AccountDeletionRequestedEventTypeAccountDeletionRequested AccountDeletionRequestedEventType = "account.deletion_requested"
+)
+
+// Bounded payload: stable identifiers only (§C9.1). The request-acceptance time is the envelope `occurredAt`. Deliberately minimal: no field asserts that data was deleted, that the identity was removed, or that the workflow completed — the account is in `pending_deletion`, and only that.
+type AccountDeletionRequestedPayload struct {
+	UserID string `json:"userId"` // required
+}
+
 type SubmitSrReviewRequest struct {
 	SrItemID string         `json:"srItemId"` // required
 	Result   SrReviewResult `json:"result"`   // required
@@ -172,6 +290,34 @@ const (
 	SrStatusAfterReviewAktif  SrStatusAfterReview = "aktif"
 	SrStatusAfterReviewKalici SrStatusAfterReview = "kalici"
 )
+
+// The command result: the account's `standing` after the request is accepted (expected to be `pending_deletion`), echoed for read-your-writes (§R6). Accepting the request does NOT mean any data was deleted or that the deletion workflow finished.
+type RequestAccountDeletionResponse struct {
+	UserID   string               `json:"userId"`   // required
+	Standing AccountStandingState `json:"standing"` // required
+}
+
+// The account to suspend. Carries no credential, no admin-role string, and no Supabase-specific storage detail — only the target identity.
+type SuspendAccountRequest struct {
+	UserID string `json:"userId"` // required
+}
+
+// The command result: the target account's `standing` after suspension (expected to be `suspended`), echoed for read-your-writes (§R6).
+type SuspendAccountResponse struct {
+	UserID   string               `json:"userId"`   // required
+	Standing AccountStandingState `json:"standing"` // required
+}
+
+// The account to reactivate. Carries no credential, no admin-role string, and no Supabase-specific storage detail — only the target identity.
+type ReactivateAccountRequest struct {
+	UserID string `json:"userId"` // required
+}
+
+// The command result: the target account's `standing` after reactivation (expected to be `active`), echoed for read-your-writes (§R6).
+type ReactivateAccountResponse struct {
+	UserID   string               `json:"userId"`   // required
+	Standing AccountStandingState `json:"standing"` // required
+}
 
 // Query parameters. `today` defaults to the server's current date when omitted.
 type GetDueReviewsSummaryRequest struct {

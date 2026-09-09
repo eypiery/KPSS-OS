@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.kpss-os.dev/schema/shared/account-standing.v1.json",
+  "title": "AccountStanding contract (v1)",
+  "description": "The neutral cross-runtime representation of a platform account's application-level standing, owned by the Account Lifecycle bounded context (PLATFORM_ARCHITECTURE §FTA6, MIGRATION_ROADMAP §M12). Wave 2 W2-A defines this at contract stage only (§M12.4 Stage 1) — there is no Account Lifecycle datastore, Spring context, or runtime yet. Account Lifecycle owns account STANDING, not identity: Supabase Auth remains the identity / authentication authority (§FTA7) and no identity is migrated. The canonical account reference is the Supabase Auth `sub` as a plain UUID value — never a foreign key or cascade to `auth.users` or any other domain store (§D2.1 / §SEC4 / §FTA6).",
+  "x-contract": {
+    "kind": "shared",
+    "name": "account.standing",
+    "version": 1,
+    "compatibility": "tolerant-reader",
+    "source": "PLATFORM_ARCHITECTURE §FTA6 (Account Lifecycle — Final Decision) + MIGRATION_ROADMAP §M12.1. Contract-only at W2-A: no Account Lifecycle table, schema, role, or runtime exists (§M12.4 Stage 1)."
+  },
+  "$ref": "#/$defs/AccountStanding",
+  "$defs": {
+    "AccountStanding": {
+      "title": "AccountStanding",
+      "type": "object",
+      "description": "The current application-level standing of one account, keyed by the Supabase Auth `sub`. The minimum semantically-complete standing fact: who the account is and whether it is allowed to operate. Carries no credentials, no profile data, no Knowledge Engine role (`profiles.ke_role` stays outside this context — §FTA6 / §M12.1), and no email.",
+      "properties": {
+        "userId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "The account's canonical identity: the Supabase Auth JWT `sub` as a plain UUID value. NOT a foreign key, NOT a cascade target (§D2.1 / §SEC4). Supabase Auth remains the identity authority (§FTA7)."
+        },
+        "standing": { "$ref": "#/$defs/AccountStandingState" }
+      },
+      "required": ["userId", "standing"]
+    },
+    "AccountStandingState": {
+      "title": "AccountStandingState",
+      "type": "string",
+      "enum": ["active", "suspended", "pending_deletion", "terminated"],
+      "description": "The canonical account-standing state machine values (PLATFORM_ARCHITECTURE §FTA6, MIGRATION_ROADMAP §M12.1). These are exact wire literals and MUST NOT be renamed or extended in v1: `active` = the account operates normally; `suspended` = a platform-global suspension (an admin action; §M12.3); `pending_deletion` = a `RequestAccountDeletion` has been accepted and the deletion tombstone is set (§M12.1 / §M40.1) — the owner-by-owner deletion workflow (§FTA35 / §M40) runs separately and is NOT part of W2-A; `terminated` = the deletion workflow has finalized / tombstoned the account (§FTA35). The concrete transition rules, cancellation semantics, and who may terminate directly are Account Lifecycle domain rules that W2-A does NOT lock (§M12.4)."
+    }
+  }
+}

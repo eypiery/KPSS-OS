@@ -1,0 +1,89 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.kpss-os.dev/schema/events/account-status-changed.v1.json",
+  "title": "AccountStatusChangedEvent contract (v1)",
+  "description": "The trusted domain event Account Lifecycle emits on the backbone whenever an account's standing transitions (PLATFORM_ARCHITECTURE §FTA6, MIGRATION_ROADMAP §M12.1). It is the security-invalidation signal a downstream context uses to keep its small local account-standing security projection current WITHOUT a synchronous per-request call to Account Lifecycle (§FTA6). W2-A defines the contract only (§M12.4 Stage 1): no producer, no consumer, no runtime. The payload carries only canonical standing semantics — no credentials, no profile data, no Knowledge Engine role, no email.",
+  "x-contract": {
+    "kind": "event",
+    "name": "account.status.changed",
+    "version": 1,
+    "eventType": "account.status.changed",
+    "aggregateType": "account",
+    "producer": "kpss-account-lifecycle",
+    "compatibility": "tolerant-reader",
+    "envelopeMajor": 1,
+    "source": "NOT YET IMPLEMENTED. MIGRATION_ROADMAP §M12.1 ('account.status.changed domain events on the backbone') + §M12.3 (an admin SuspendAccount commits standing + audit + account.status.changed). W2-A wires no producer (§M12.4 Stage 1)."
+  },
+  "$ref": "#/$defs/AccountStatusChangedEvent",
+  "$defs": {
+    "AccountStatusChangedEvent": {
+      "title": "AccountStatusChangedEvent",
+      "type": "object",
+      "description": "EventEnvelope narrowed to the `account.status.changed` fact, in the strict enriched new-producer shape (M9.2): the tolerant `EventEnvelope` base plus the always-present lineage + aggregate identity a new producer must emit. `aggregateVersion`, when present, is the ordered per-account standing-transition sequence a consumer can use to make its projection idempotent under duplicate / out-of-order delivery (PLATFORM_ARCHITECTURE Phase 12 — 'events idempotent by status version'); it stays optional here because the producer emission rule is a later-stage decision. The envelope MAJOR is pinned to this contract's x-contract.version (1).",
+      "allOf": [
+        { "$ref": "https://contracts.kpss-os.dev/schema/shared/event-envelope.v1.json#/$defs/EventEnvelope" },
+        {
+          "properties": {
+            "type": { "$ref": "#/$defs/AccountStatusChangedEventType" },
+            "version": { "$ref": "#/$defs/AccountStatusChangedEnvelopeVersion" },
+            "payload": { "$ref": "#/$defs/AccountStatusChangedPayload" },
+            "correlationId": {
+              "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/LineageId",
+              "description": "New producer — REQUIRED, strict bounded LineageId (§O10). No legacy `traceId` fallback for a new producer."
+            },
+            "causationId": {
+              "type": ["string", "null"],
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "New producer — REQUIRED key; `null` only at a genuine root. NEVER equal to this event's own `eventId`; NEVER equal to `correlationId` (§O10)."
+            },
+            "aggregateType": {
+              "type": "string",
+              "minLength": 1,
+              "description": "New producer — REQUIRED (§C9 aggregate_type). Always \"account\" for this event; the aggregate is the account, identified by the Supabase Auth `sub`."
+            },
+            "aggregateId": {
+              "type": "string",
+              "minLength": 1,
+              "description": "New producer — REQUIRED (§C9 aggregate_id). The Supabase Auth `sub` (a UUID string) whose standing changed."
+            }
+          },
+          "required": ["type", "version", "payload", "correlationId", "causationId", "aggregateType", "aggregateId"]
+        }
+      ]
+    },
+    "AccountStatusChangedEventType": {
+      "title": "AccountStatusChangedEventType",
+      "type": "string",
+      "const": "account.status.changed",
+      "description": "Discriminant literal for this event contract (PLATFORM_ARCHITECTURE §FTA6 / MIGRATION_ROADMAP §M12.1 exact wire name)."
+    },
+    "AccountStatusChangedEnvelopeVersion": {
+      "title": "AccountStatusChangedEnvelopeVersion",
+      "type": "string",
+      "pattern": "^1\\.\\d+\\.\\d+$",
+      "description": "Envelope contract version — MAJOR must equal this contract's x-contract.version (1); e.g. 1.0.0, 1.7.3."
+    },
+    "AccountStatusChangedPayload": {
+      "title": "AccountStatusChangedPayload",
+      "type": "object",
+      "description": "Bounded payload (§C9.1): sufficient for a downstream local account-standing security projection to update WITHOUT a synchronous Account Lifecycle lookup (§FTA6). Carries only canonical standing semantics. `standing` is the account's state AFTER this transition (a projection sets its local state to exactly this value); `change` is the canonical §FTA6 discriminator for which transition occurred. `change` and `standing` are not cross-validated by this contract — the concrete transition matrix is an Account Lifecycle domain rule W2-A does not lock (§M12.4).",
+      "properties": {
+        "userId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "The Supabase Auth `sub` whose account standing changed. Plain UUID value; not a foreign key."
+        },
+        "standing": { "$ref": "https://contracts.kpss-os.dev/schema/shared/account-standing.v1.json#/$defs/AccountStandingState" },
+        "change": { "$ref": "#/$defs/AccountStatusChange" }
+      },
+      "required": ["userId", "standing", "change"]
+    },
+    "AccountStatusChange": {
+      "title": "AccountStatusChange",
+      "type": "string",
+      "enum": ["suspended", "reactivated", "deletion_requested", "terminated"],
+      "description": "The exact §FTA6 discriminator set for `account.status.changed` — the kinds of standing transition a security projection distinguishes. Exact wire literals; MUST NOT be renamed or extended in v1. `deletion_requested` here is the projection-facing discriminator for the transition into `pending_deletion`; the dedicated `account.deletion_requested` event (which also triggers the §M40 deletion workflow and is the migration deletion tombstone) is a separate contract."
+    }
+  }
+}

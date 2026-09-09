@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.kpss-os.dev/schema/commands/account.reactivate.v1.json",
+  "title": "account.reactivateAccount command (v1)",
+  "description": "The administrative command that routes to Account Lifecycle to lift a platform-global suspension and return an account to `active` (MIGRATION_ROADMAP §M12.4 Stage 6 'admin suspend/reactivate flows'; the `reactivated` discriminator of §FTA6 `account.status.changed`). Account Lifecycle commits `standing = active` with an immutable audited transition and emits `account.status.changed` with `change = reactivated`. Authorization is a scoped staff capability verified by the Account Lifecycle context — not carried in this payload. W2-A defines the contract only (§M12.4 Stage 1): no route, no handler, no runtime.",
+  "x-contract": {
+    "kind": "command",
+    "name": "account.reactivateAccount",
+    "version": 1,
+    "transport": "NOT BOUND — W2-A is contract-only (MIGRATION_ROADMAP §M12.4 Stage 1). Target owner: Spring Account Lifecycle (§FTA6). Administrative: authorization is a scoped staff capability verified by the target context, never a client-trusted claim.",
+    "retrySafety": "NOT GUARANTEED by this Stage-1 contract. Command acceptance, immutable audited-transition, and idempotency semantics are owned by the Wave 2 Account Lifecycle domain implementation (§M12.4 Stage 2+), which does not exist yet. Whether a `terminated` account can ever be reactivated is an open Account Lifecycle domain rule (§M12.4).",
+    "compatibility": "tolerant-reader"
+  },
+  "$defs": {
+    "ReactivateAccountRequest": {
+      "title": "ReactivateAccountRequest",
+      "type": "object",
+      "description": "The account to reactivate. Carries no credential, no admin-role string, and no Supabase-specific storage detail — only the target identity.",
+      "properties": {
+        "userId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "The target account's Supabase Auth `sub`. Plain UUID value; not a foreign key. Whether the caller may act on this account is decided by the Account Lifecycle context against a scoped staff capability (§SEC13 / §FTA6), not by trusting this field."
+        }
+      },
+      "required": ["userId"]
+    },
+    "ReactivateAccountResponse": {
+      "title": "ReactivateAccountResponse",
+      "type": "object",
+      "description": "The command result: the target account's `standing` after reactivation (expected to be `active`), echoed for read-your-writes (§R6).",
+      "properties": {
+        "userId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "The target account's Supabase Auth `sub`, echoed by the server."
+        },
+        "standing": { "$ref": "https://contracts.kpss-os.dev/schema/shared/account-standing.v1.json#/$defs/AccountStandingState" }
+      },
+      "required": ["userId", "standing"]
+    }
+  }
+}

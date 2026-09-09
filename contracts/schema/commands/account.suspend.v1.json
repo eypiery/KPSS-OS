@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.kpss-os.dev/schema/commands/account.suspend.v1.json",
+  "title": "account.suspendAccount command (v1)",
+  "description": "The administrative command that routes to Account Lifecycle to place a platform-global suspension on an account (MIGRATION_ROADMAP §M12.3 — 'an admin SuspendAccount command routes to Account Lifecycle -> commits standing + audit + account.status.changed'; PLATFORM_ARCHITECTURE Phase 12 'account suspension propagation'). Account Lifecycle commits `standing = suspended` with an immutable audited transition and emits `account.status.changed`. Authorization is a scoped staff capability (§SEC13 / §FTA6 'scoped identity.suspend capability') verified by the Account Lifecycle context — it is NOT carried in this payload and there is no admin-role string. W2-A defines the contract only (§M12.4 Stage 1): no route, no handler, no runtime; manual Supabase-dashboard suspension remains the legacy path and is unchanged.",
+  "x-contract": {
+    "kind": "command",
+    "name": "account.suspendAccount",
+    "version": 1,
+    "transport": "NOT BOUND — W2-A is contract-only (MIGRATION_ROADMAP §M12.4 Stage 1). Target owner: Spring Account Lifecycle (§FTA6). Administrative: authorization is a scoped staff capability verified by the target context, never a client-trusted claim.",
+    "retrySafety": "NOT GUARANTEED by this Stage-1 contract. Command acceptance, immutable audited-transition, and idempotency semantics are owned by the Wave 2 Account Lifecycle domain implementation (§M12.4 Stage 2+), which does not exist yet.",
+    "compatibility": "tolerant-reader"
+  },
+  "$defs": {
+    "SuspendAccountRequest": {
+      "title": "SuspendAccountRequest",
+      "type": "object",
+      "description": "The account to suspend. Carries no credential, no admin-role string, and no Supabase-specific storage detail — only the target identity.",
+      "properties": {
+        "userId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "The target account's Supabase Auth `sub`. Plain UUID value; not a foreign key. Whether the caller may act on this account is decided by the Account Lifecycle context against a scoped staff capability (§SEC13 / §FTA6), not by trusting this field."
+        }
+      },
+      "required": ["userId"]
+    },
+    "SuspendAccountResponse": {
+      "title": "SuspendAccountResponse",
+      "type": "object",
+      "description": "The command result: the target account's `standing` after suspension (expected to be `suspended`), echoed for read-your-writes (§R6).",
+      "properties": {
+        "userId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "The target account's Supabase Auth `sub`, echoed by the server."
+        },
+        "standing": { "$ref": "https://contracts.kpss-os.dev/schema/shared/account-standing.v1.json#/$defs/AccountStandingState" }
+      },
+      "required": ["userId", "standing"]
+    }
+  }
+}
