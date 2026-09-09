@@ -394,6 +394,17 @@ event schema is added.
     `FOR UPDATE SKIP LOCKED` lock). A fast transport error records the failure and
     continues. A **source**-side statement error / abort is NOT re-classified as a publish
     failure — it propagates and the whole source transaction rolls back.
+  - **The backbone JDBC URL cannot override its own timeouts either** (§M9.6 event-backbone
+    JDBC-URL timeout-precedence — the same class of defect as §9's migration/runtime URLs).
+    `OutboxConfig.backboneDataSource(...)` runs `PostgresJdbcUrlSafety` against
+    `kpss.platform.backbone.jdbc-url` **before** `HikariConfig`/`HikariDataSource` are
+    built — the same primitive, not a second parser. A backbone URL carrying
+    `?socketTimeout=0` / `?connectTimeout=0` (0, huge, duplicated, re-ordered) fails
+    `PlatformConfigurationException` before any physical connection; the sanitized error
+    never carries the URL/credential. The pool now also carries an explicit driver
+    `connectTimeout` (`kpss.platform.outbox.backbone-connect-timeout`, default 5 s), not
+    only `socketTimeout` — the backbone's boundedness no longer depends on pgjdbc's own
+    connect-timeout default.
 - **`RelayRunner`** — a continuous loop on a dedicated thread (the HTTP process never
   spins one up); bounded idle / failure sleeps; a batch cut on timeout backs off; `stop()`
   = graceful drain + DB-resource release.
@@ -414,6 +425,24 @@ exits within ~one timeout and cuts the batch (not N × timeout), leaving the unt
 retryable and no orphan session; a blocked source claim rolls back within its bound and
 releases its locks; a publish that succeeded but whose source mark timed out recovers as
 `ALREADY_PRESENT` on the next pass; `requestStop()` cuts a hung batch promptly.
+
+`BackboneJdbcUrlPrecedenceTest` (no Docker, a local `SilentTcpEndpoint`) covers the
+backbone URL-precedence matrix the exact way `PostgresJdbcUrlSafetyTest` +
+`JdbcUrlPrecedenceTest` cover migration/runtime: the exact attack and its duplicated /
+re-ordered / both-timeouts variants are rejected by the ACTUAL
+`OutboxConfig.backboneDataSource(...)` before any connection (the listener's accepted-
+connection count stays `0`); a harmless `?ApplicationName=` / `?sslmode=` URL is
+unaffected; the conditionally-enabled Spring context (`@ConditionalOnProperty` on
+`kpss.platform.backbone.jdbc-url`) fails closed the same way and is simply absent when no
+backbone URL is configured; the error names no URL, host, username or password.
+`BackboneNetworkBoundsIT` (real network I/O / real PostgreSQL 17) proves no regression:
+the actual pool carries the configured finite `connectTimeout` / `socketTimeout`; an
+accept-and-stall peer and a real-PostgreSQL post-handshake read-stall proxy both still
+fail within a finite client-side bound; a healthy backbone still publishes normally
+through the production `OutboxConfig` wiring; and a hostile backbone URL fails **before**
+the relay/backbone bean tree exists, so the source outbox row is never touched — no new
+lock, no lingering session, the pending row count unchanged (§M9.6 R2 relay boundedness
+fence extended to the backbone datasource itself).
 
 ---
 

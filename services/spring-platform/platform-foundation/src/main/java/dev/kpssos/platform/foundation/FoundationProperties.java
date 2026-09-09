@@ -162,6 +162,7 @@ public record FoundationProperties(
       @DefaultValue("30s") Duration sourceTransactionTimeout,
       @DefaultValue("5s") Duration backboneStatementTimeout,
       @DefaultValue("2s") Duration backboneLockTimeout,
+      @DefaultValue("5s") Duration backboneConnectTimeout,
       @DefaultValue("10s") Duration backboneSocketTimeout) {
 
     public static Outbox defaults() {
@@ -173,6 +174,7 @@ public record FoundationProperties(
           Duration.ofSeconds(30),
           Duration.ofSeconds(5),
           Duration.ofSeconds(2),
+          Duration.ofSeconds(5),
           Duration.ofSeconds(10));
     }
 
@@ -194,6 +196,15 @@ public record FoundationProperties(
 
     public int backboneLockTimeoutMs() {
       return (int) clampMs(backboneLockTimeout, 250L, 30_000L, 2_000L);
+    }
+
+    /**
+     * pgjdbc {@code connectTimeout} in SECONDS for the backbone pool (§M9.6 event-backbone
+     * JDBC-URL timeout-precedence) — bounds the physical TCP connect, distinct from Hikari's
+     * own pool-acquisition {@code connectionTimeout}. Clamped 1..60 s, never 0.
+     */
+    public int backboneConnectTimeoutSeconds() {
+      return (int) Math.min(60L, Math.max(1L, clampMs(backboneConnectTimeout, 1_000L, 60_000L, 5_000L) / 1_000L));
     }
 
     public int backboneSocketTimeoutSeconds() {

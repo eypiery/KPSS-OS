@@ -282,6 +282,7 @@ class OutboxRelayIT {
         Duration.ofSeconds(10),
         Duration.ofSeconds(1),
         Duration.ofSeconds(1),
+        Duration.ofSeconds(2),
         Duration.ofSeconds(5));
   }
 

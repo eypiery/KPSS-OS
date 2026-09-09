@@ -93,6 +93,10 @@ kpss:
       source-transaction-timeout: 30s
       backbone-statement-timeout: 5s
       backbone-lock-timeout: 2s
+      # Client-side pgjdbc network read bounds (SECONDS) for the backbone pool (§M9.6
+      # event-backbone JDBC-URL timeout-precedence) — same discipline as the migration /
+      # runtime pools; the backbone JDBC URL may not override these (OutboxConfig).
+      backbone-connect-timeout: 5s
       backbone-socket-timeout: 10s
     idempotency:
       reservation-ttl: 5m

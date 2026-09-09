@@ -44,6 +44,11 @@ public final class SilentTcpEndpoint implements AutoCloseable {
     return serverSocket.getLocalPort();
   }
 
+  /** How many client sockets this endpoint has accepted so far (§M9.6 R7 — attack proof). */
+  public int acceptedConnectionCount() {
+    return accepted.size();
+  }
+
   /** A JDBC URL that points at this dead endpoint. */
   public String jdbcUrl(String database) {
     return "jdbc:postgresql://127.0.0.1:" + port() + "/" + database;
