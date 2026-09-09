@@ -3,6 +3,7 @@ package dev.kpssos.platform.foundation.migration;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 import dev.kpssos.platform.foundation.FoundationProperties;
+import dev.kpssos.platform.foundation.persistence.PostgresJdbcUrlSafety;
 import javax.sql.DataSource;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -33,6 +34,14 @@ public class MigrationConfig {
 
     if (migration.hasDedicatedCredential()) {
       FoundationProperties.MigrationDb db = migration.database();
+      // §M9.6 JDBC-URL timeout-precedence — a URL-embedded connect/socket timeout has
+      // higher pgjdbc precedence than the driver property we set below and could restore
+      // socketTimeout=0. Reject it BEFORE the pool (and any physical connection) exists.
+      PostgresJdbcUrlSafety.requireNoReservedTimeoutProperties(
+          db.jdbcUrl(),
+          "kpss.platform.migration.database.jdbc-url (env KPSS_PLATFORM_MIGRATION_DB_URL)",
+          "kpss.platform.migration.connect-timeout / .socket-timeout"
+              + " (env KPSS_PLATFORM_MIGRATION_CONNECT_TIMEOUT / KPSS_PLATFORM_MIGRATION_SOCKET_TIMEOUT)");
       HikariConfig config = new HikariConfig();
       config.setJdbcUrl(db.jdbcUrl());
       config.setUsername(db.username());

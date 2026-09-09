@@ -19,7 +19,9 @@ introduction strategy"). It records the **foundation baseline** the roadmap requ
 > `connectTimeout` / `socketTimeout` on the dedicated migration pool AND the runtime pool
 > (which backs verify-at-head), so a connect / auth / connection-init read against a silent
 > TCP peer fails finitely instead of hanging (pgjdbc's own `socketTimeout` default is `0`).
-> No schema change.
+> Those finite bounds are **authoritative**: a JDBC URL carrying `?connectTimeout=` /
+> `?socketTimeout=` (which pgjdbc would otherwise honour first) is rejected as invalid
+> configuration before any connection (`PostgresJdbcUrlSafety`). No schema change.
 
 Code: `services/spring-platform/` (parent POM + `platform-foundation` + `platform-app`).
 
@@ -239,6 +241,10 @@ The production artifact discloses no probe surface and no auth policy.
   `JdbcClient` bound to the app's own runtime `DataSource`. There is deliberately no
   arbitrary-schema query helper, no shared admin `JdbcTemplate`, no way to reach a sibling
   schema.
+- **`PostgresJdbcUrlSafety`** makes the foundation-owned finite `connectTimeout` /
+  `socketTimeout` authoritative — both JDBC URLs (dedicated migration and runtime) are
+  rejected at context creation, before any connection, if they carry those as query
+  properties (pgjdbc would otherwise honour the URL value first). See §9.
 - **`ContextBoundDataSource`** makes the *one authoritative datastore boundary per context*
   rule **executable**: connections authenticate as the context's own non-privileged role
   and pin `search_path` to the context's own schema via a connection-init statement.
@@ -296,9 +302,9 @@ phase, and the layers do **not** substitute for one another:
 
 | Layer | Bounds | Does **not** bound |
 |---|---|---|
-| Hikari `connectionTimeout` (5 s) | how long a caller waits to *acquire* a pooled connection | an in-progress physical socket read — it cannot interrupt one |
-| pgjdbc `connectTimeout` (`kpss.platform.migration.connect-timeout`, 10 s) | the TCP connect + startup / **authentication** phase | reads once a session exists |
-| pgjdbc `socketTimeout` (`kpss.platform.migration.socket-timeout`, 90 s) | **every individual socket read** — including pgjdbc's own connection-init reads (`runInitialQueries`) that happen *before* Flyway runs any SQL | nothing on the client side is left unbounded; must sit **above** `statement-timeout` (a long DDL statement is one long silent read) |
+| Hikari `connectionTimeout` (5 s) | how long a caller waits to *acquire* a pooled connection from the pool | an in-progress physical socket read — it cannot interrupt one |
+| pgjdbc `connectTimeout` (`kpss.platform.migration.connect-timeout`, 10 s) | the physical **TCP connection establishment** | any read — once the socket is connected, reads (including the auth/startup exchange) are governed by `socketTimeout` |
+| pgjdbc `socketTimeout` (`kpss.platform.migration.socket-timeout`, 90 s) | **every individual socket read** — the authentication / startup / `runInitialQueries` reads that happen *before* Flyway runs any SQL, and every later read | nothing on the client side is left unbounded; must sit **above** `statement-timeout` (a long DDL statement is one long silent read) |
 | Flyway `lockRetryCount` (15) + `initSql` `SET lock_timeout` (10 s) / `SET statement_timeout` (60 s) — §M9.6 R3D | the Flyway advisory-lock wait and every migration **statement**, once a PostgreSQL session exists | the TCP connect / auth / connection-init reads — no session exists yet |
 
 pgjdbc's own default `socketTimeout` is `0` (infinite); without the explicit value a
@@ -306,6 +312,19 @@ migration connect / auth read against a silent TCP peer blocks forever. The same
 `connectTimeout` / `socketTimeout` are configured on the **runtime** Hikari pool
 (`spring.datasource.hikari.data-source-properties`, 10 s / 30 s) which backs the
 `run-on-startup=false` verify-at-head fallback and the request path.
+
+**The JDBC URL cannot override those bounds** (§M9.6 JDBC-URL timeout-precedence). pgjdbc
+gives a value embedded in the URL query string (`...?socketTimeout=0`) higher effective
+precedence than a programmatically-supplied driver property, so a hostile or mistaken URL
+could silently restore `socketTimeout=0` while Hikari still reported the finite value.
+`PostgresJdbcUrlSafety` therefore **fails closed**: the dedicated migration URL
+(`MigrationConfig`, before the pool is built) and the runtime URL (a `BeanPostProcessor`
+on the auto-configured `dataSource`, before its first use) may not carry `connectTimeout`
+or `socketTimeout` as a query property — every other pgjdbc URL property (`sslmode`,
+`ApplicationName`, `currentSchema`, …) is untouched. Rejection happens at context creation,
+before any network I/O; the sanitized error names the property and the config key, never
+the URL or credential. There is exactly one source of truth for these two timeouts: the
+platform timeout configuration.
 
 `MigrationRunnerIT` on real PostgreSQL 17: fresh migrate succeeds; second run no-ops;
 history is queryable; a failed migration is visible, stops readiness and does **not**
@@ -317,9 +336,16 @@ local TCP peer that **accepts but never speaks PostgreSQL** exit within a finite
 handshake then withholds the next server response is bounded by `socketTimeout`; a bare
 pgjdbc connection proves `socketTimeout` alone terminates the auth read
 (`SocketTimeoutException`); `MigrationConfig`'s dedicated pool and the runtime pool both
-carry `connectTimeout` / `socketTimeout` > 0. The container smoke points the migration and
-verify-at-head JDBC paths at an accept-and-stall endpoint and asserts the container
-**exits** instead of hanging.
+carry `connectTimeout` / `socketTimeout` > 0. `PostgresJdbcUrlSafetyTest` +
+`JdbcUrlPrecedenceTest` cover the URL-precedence matrix: a URL `?socketTimeout=0` /
+`?connectTimeout=0` (0, huge, duplicated, re-ordered, URL-encoded, mixed-case) is rejected
+— on the dedicated path (`MigrationConfig`) and the runtime path (`ApplicationContextRunner`
+on the auto-configured `dataSource`) — before any connection, while a harmless
+`?ApplicationName=` / `?sslmode=` URL still starts cleanly, and the error names no URL or
+credential. The container smoke points the migration and verify-at-head JDBC paths at an
+accept-and-stall endpoint and asserts the container **exits** instead of hanging, then
+gives each URL a `?socketTimeout=0` and asserts it **fails closed as invalid
+configuration**.
 
 **Committed migrations** `V001__foundation_baseline.sql` (+ the forward-only, additive
 `V002__hardening_failure_boundaries.sql`) create **foundation tables only** —
@@ -563,7 +589,7 @@ becomes reclaimable; no permanent `IN_PROGRESS` leak.
 
 | Template | Where |
 |---|---|
-| **Unit** (no Spring container, deterministic, technical value objects) | `FoundationUnitTemplateTest`, `RequestIdsTest`, `RedactionTest`, `ServiceCredentialRegistryTest`, `WorkloadAuthenticatorTest`, `JwksUserVerifierTest`, `ProbeEnabledConditionTest` |
+| **Unit** (no Spring container, deterministic, technical value objects) | `FoundationUnitTemplateTest`, `RequestIdsTest`, `RedactionTest`, `ServiceCredentialRegistryTest`, `WorkloadAuthenticatorTest`, `JwksUserVerifierTest`, `ProbeEnabledConditionTest`, `PostgresJdbcUrlSafetyTest`, `JdbcUrlPrecedenceTest` |
 | **Contract** (generated neutral model + strict-guarantee + N/N+1 readiness) | `NeutralEnvelopesTest` |
 | **Real PostgreSQL 17 integration** (Testcontainers, singleton container, disposable per-test databases/schemas/roles) | every `*IT` — `MigrationRunnerIT`, `MigrationPrivilegeIT`, `MigrationNetworkBoundsIT`, `RuntimeDataSourceNetworkBoundsIT`, `DatabaseBoundaryIT`, `OutboxRelayIT`, `WorkerConventionIT`, `IdempotencyStoreIT`, `HealthIT`, `HealthDependencyIT`, `AuthProbeIT`, `ProbeFenceIT`, `ErrorAndLoggingIT`, `ObservabilityIT` |
 | **Architecture boundary** | `SpringFoundationBoundaryTest` (ArchUnit) + `NoForbiddenSourceTokensTest` |
@@ -599,11 +625,14 @@ service-role / private-key marker. It then runs a **production-shaped** containe
 (`KPSS_PLATFORM_ENV=production`, a dedicated migration credential, and
 `KPSS_PLATFORM_PROBE_ENABLED=true`): readiness must be green (dedicated-credential
 migration path, §M9.6 R3) and `/probe/*` must be `404` (the fence holds, §M9.6 R4).
-Finally it points the migration JDBC path (dedicated, `run-on-startup=true`) and then the
+It points the migration JDBC path (dedicated, `run-on-startup=true`) and then the
 verify-at-head JDBC path (runtime, `run-on-startup=false`) at an accept-and-stall TCP
 endpoint and asserts the container **exits** within a finite bound instead of hanging on an
-unbounded pgjdbc socket read (§M9.6 migration network boundedness). **Not deployed
-externally.**
+unbounded pgjdbc socket read (§M9.6 migration network boundedness). Finally it gives the
+dedicated migration URL and then the runtime URL a `?socketTimeout=0` query property and
+asserts the container **fails closed as invalid configuration** — the log names the
+reserved property — before any connection (§M9.6 JDBC-URL timeout-precedence). **Not
+deployed externally.**
 
 ---
 

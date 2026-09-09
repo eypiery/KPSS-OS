@@ -4,10 +4,14 @@
 # against a disposable local PostgreSQL, checks /health/live + /health/ready, verifies a
 # graceful SIGTERM exit, and asserts the image carries no obvious real secret. It also runs
 # a PRODUCTION-shaped container (§M9.6 R3/R4): a dedicated migration credential, and the
-# auth probe explicitly enabled — the probe must still be unreachable. Finally it points the
+# auth probe explicitly enabled — the probe must still be unreachable. It then points the
 # migration / verify-at-head JDBC path at an accept-and-stall TCP endpoint (§M9.6 migration
 # network boundedness) and asserts the container exits FINITELY instead of hanging on an
-# unbounded pgjdbc socket read. Zero cost, no hosted resource, cleans up after itself.
+# unbounded pgjdbc socket read; and finally it gives the migration and runtime JDBC URLs a
+# ?socketTimeout=0 query property (which pgjdbc would honour over the foundation's finite
+# driver property) and asserts the container FAILS CLOSED as invalid configuration before
+# any connection (§M9.6 JDBC-URL timeout-precedence). Zero cost, no hosted resource, cleans
+# up after itself.
 #
 # Usage (from the repo root):  bash services/spring-platform/scripts/container-smoke.sh
 set -euo pipefail
@@ -23,6 +27,8 @@ APP_PROD="kpss-spring-smoke-prod-$$"
 STALL="kpss-spring-smoke-stall-$$"
 APP_MIG_STALL="kpss-spring-smoke-mig-stall-$$"
 APP_VERIFY_STALL="kpss-spring-smoke-verify-stall-$$"
+APP_MIG_URLOVERRIDE="kpss-spring-smoke-mig-url-$$"
+APP_RT_URLOVERRIDE="kpss-spring-smoke-rt-url-$$"
 PORT=18080
 PORT_PROD=18081
 
@@ -31,6 +37,8 @@ cleanup() {
   docker rm -f "$APP_PROD" >/dev/null 2>&1 || true
   docker rm -f "$APP_MIG_STALL" >/dev/null 2>&1 || true
   docker rm -f "$APP_VERIFY_STALL" >/dev/null 2>&1 || true
+  docker rm -f "$APP_MIG_URLOVERRIDE" >/dev/null 2>&1 || true
+  docker rm -f "$APP_RT_URLOVERRIDE" >/dev/null 2>&1 || true
   docker rm -f "$STALL" >/dev/null 2>&1 || true
   docker rm -f "$DB" >/dev/null 2>&1 || true
   docker network rm "$NET" >/dev/null 2>&1 || true
@@ -198,5 +206,45 @@ docker run -d --name "$APP_VERIFY_STALL" --network "$NET" \
 assert_exits_finitely "$APP_VERIFY_STALL" 60
 docker rm -f "$APP_VERIFY_STALL" >/dev/null 2>&1 || true
 docker rm -f "$STALL" >/dev/null 2>&1 || true
+
+# ---------------------------------------------------------------------------
+# §M9.6 JDBC-URL timeout-precedence — a JDBC URL carrying ?socketTimeout=0 (which
+# pgjdbc would honour over the foundation's finite driver property) must be REJECTED
+# as invalid configuration, BEFORE any physical connection. The container must exit
+# fail-closed — NOT wait out a socket timeout.
+# ---------------------------------------------------------------------------
+echo "[smoke] R15b — production + dedicated migration URL contains ?socketTimeout=0 -> fail closed"
+docker run -d --name "$APP_MIG_URLOVERRIDE" --network "$NET" \
+  -e KPSS_PLATFORM_DB_URL="jdbc:postgresql://$DB:5432/kpss_platform" \
+  -e KPSS_PLATFORM_DB_USER=kpss \
+  -e KPSS_PLATFORM_DB_PASSWORD=kpss_smoke_pw \
+  -e KPSS_PLATFORM_MIGRATION_DB_URL="jdbc:postgresql://$DB:5432/kpss_platform?socketTimeout=0" \
+  -e KPSS_PLATFORM_MIGRATION_DB_USER=kpss \
+  -e KPSS_PLATFORM_MIGRATION_DB_PASSWORD=kpss_smoke_pw \
+  -e KPSS_PLATFORM_ENV=production \
+  -e KPSS_PLATFORM_JWKS_URI="https://kpss-os.smoke/.well-known/jwks.json" \
+  -e KPSS_PLATFORM_JWT_ISSUER="https://kpss-os.smoke/auth/v1" \
+  "$IMAGE" >/dev/null
+assert_exits_finitely "$APP_MIG_URLOVERRIDE" 45
+docker logs "$APP_MIG_URLOVERRIDE" 2>&1 | grep -qi "reserved pgjdbc property" \
+  || { echo "[smoke] FAIL: R15b did not fail closed on the reserved JDBC URL property"; docker logs "$APP_MIG_URLOVERRIDE" | tail -30; exit 1; }
+echo "[smoke] R15b OK — dedicated migration URL ?socketTimeout=0 rejected as invalid configuration"
+docker rm -f "$APP_MIG_URLOVERRIDE" >/dev/null 2>&1 || true
+
+echo "[smoke] R16b — production + run-on-startup=false + runtime URL contains ?socketTimeout=0 -> fail closed"
+docker run -d --name "$APP_RT_URLOVERRIDE" --network "$NET" \
+  -e KPSS_PLATFORM_DB_URL="jdbc:postgresql://$DB:5432/kpss_platform?socketTimeout=0" \
+  -e KPSS_PLATFORM_DB_USER=kpss \
+  -e KPSS_PLATFORM_DB_PASSWORD=kpss_smoke_pw \
+  -e KPSS_PLATFORM_MIGRATION_RUN_ON_STARTUP=false \
+  -e KPSS_PLATFORM_ENV=production \
+  -e KPSS_PLATFORM_JWKS_URI="https://kpss-os.smoke/.well-known/jwks.json" \
+  -e KPSS_PLATFORM_JWT_ISSUER="https://kpss-os.smoke/auth/v1" \
+  "$IMAGE" >/dev/null
+assert_exits_finitely "$APP_RT_URLOVERRIDE" 45
+docker logs "$APP_RT_URLOVERRIDE" 2>&1 | grep -qi "reserved pgjdbc property" \
+  || { echo "[smoke] FAIL: R16b did not fail closed on the reserved JDBC URL property"; docker logs "$APP_RT_URLOVERRIDE" | tail -30; exit 1; }
+echo "[smoke] R16b OK — runtime URL ?socketTimeout=0 rejected as invalid configuration"
+docker rm -f "$APP_RT_URLOVERRIDE" >/dev/null 2>&1 || true
 
 echo "[smoke] PASS"
