@@ -15,9 +15,9 @@ import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 /**
- * Real PostgreSQL 17 — W2-C migration integrity. Exactly one new migration (V005); V001–V004
- * byte-identical; fresh V001→V005 and an upgrade from a V004 database both converge; a repeat
- * migrate is a no-op; Flyway checksum validation passes.
+ * Real PostgreSQL 17 — W2-C migration integrity. V005 is W2-C's one migration and V001–V004
+ * stay byte-identical; the full committed set migrates fresh and as an upgrade from a V004
+ * database; a repeat migrate is a no-op; Flyway checksum validation passes.
  */
 class AccountInitializationMigrationIT {
 
@@ -32,14 +32,14 @@ class AccountInitializationMigrationIT {
   }
 
   @Test
-  void freshMigrationAppliesExactlyV001ThroughV005AndValidates() {
+  void freshMigrationAppliesEveryCommittedMigrationAndValidates() {
     String db = "acct_mig_fresh_" + Long.toHexString(System.nanoTime());
     String url = PostgresSupport.createDatabase(db);
     try {
       Flyway flyway = flyway(url);
       MigrateResult result = flyway.migrate();
-      assertThat(result.migrationsExecuted).isEqualTo(5);
-      assertThat(result.targetSchemaVersion).isEqualTo("005");
+      assertThat(result.migrationsExecuted).isEqualTo(6);
+      assertThat(result.targetSchemaVersion).isEqualTo("006");
       assertThatCode(flyway::validate).doesNotThrowAnyException();
 
       JdbcClient jdbc =
@@ -51,7 +51,7 @@ class AccountInitializationMigrationIT {
                           + " ORDER BY installed_rank")
                   .query(String.class)
                   .list())
-          .containsExactly("001", "002", "003", "004", "005");
+          .containsExactly("001", "002", "003", "004", "005", "006");
 
       assertThat(
               jdbc.sql(
@@ -86,7 +86,7 @@ class AccountInitializationMigrationIT {
   }
 
   @Test
-  void upgradeFromAV004DatabaseAppliesOnlyV005() {
+  void upgradeFromAV004DatabaseAppliesTheRemainingMigrations() {
     String db = "acct_mig_up_" + Long.toHexString(System.nanoTime());
     String url = PostgresSupport.createDatabase(db);
     try {
@@ -99,8 +99,8 @@ class AccountInitializationMigrationIT {
           .migrate();
 
       MigrateResult upgrade = flyway(url).migrate();
-      assertThat(upgrade.migrationsExecuted).isEqualTo(1);
-      assertThat(upgrade.targetSchemaVersion).isEqualTo("005");
+      assertThat(upgrade.migrationsExecuted).isEqualTo(2);
+      assertThat(upgrade.targetSchemaVersion).isEqualTo("006");
 
       MigrateResult again = flyway(url).migrate();
       assertThat(again.migrationsExecuted).isZero();
@@ -110,7 +110,7 @@ class AccountInitializationMigrationIT {
   }
 
   @Test
-  void theCommittedMigrationSetIsExactlyV001ThroughV005() throws IOException {
+  void theCommittedMigrationSetIsExactlyV001ThroughHead() throws IOException {
     Path here = Path.of("").toAbsolutePath();
     Path migrations = null;
     for (Path candidate :
@@ -132,10 +132,10 @@ class AccountInitializationMigrationIT {
               .sorted()
               .toList();
       assertThat(names)
-          .allMatch(name -> name.matches("V00[1-5]__.*\\.sql"))
-          .hasSize(5);
-      assertThat(names.get(4)).startsWith("V005__");
-      assertThat(names).noneMatch(name -> name.matches("V00[6-9]__.*") || name.matches("V0[1-9][0-9]__.*"));
+          .allMatch(name -> name.matches("V00[1-6]__.*\\.sql"))
+          .hasSize(6);
+      assertThat(names.get(5)).startsWith("V006__");
+      assertThat(names).noneMatch(name -> name.matches("V00[7-9]__.*") || name.matches("V0[1-9][0-9]__.*"));
     }
   }
 }

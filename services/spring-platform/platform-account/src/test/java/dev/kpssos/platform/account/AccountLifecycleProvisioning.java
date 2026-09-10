@@ -12,9 +12,9 @@ import org.flywaydb.core.Flyway;
  * Test-only provisioning of a disposable Account Lifecycle datastore on the shared real
  * PostgreSQL 17 container: a fresh database, a dedicated migration-owner role, the context's
  * own non-privileged runtime role, the dedicated W2-C backfill role, and the REAL committed
- * migrations {@code V001 → V005} ({@code classpath:db/migration}). The V004 / V005 conditional
- * {@code GRANT} blocks wire the runtime and backfill roles automatically because the roles
- * exist before the migration runs.
+ * migrations {@code V001 → V006} ({@code classpath:db/migration}). The V004 / V005 / V006
+ * conditional {@code GRANT} blocks wire the runtime and backfill roles automatically because
+ * the roles exist before the migration runs.
  *
  * <p>Everything is torn down in {@link #close()} (LIFO): datasources, then the database, then
  * the cluster-global roles. Failsafe runs sequentially so the fixed role names are safe.
@@ -140,6 +140,13 @@ public final class AccountLifecycleProvisioning implements AutoCloseable {
   public void reconcileBackfillPrivilegesAsOwner() {
     org.springframework.jdbc.core.simple.JdbcClient.create(ownerDataSource)
         .sql("SELECT account_lifecycle.reconcile_backfill_privileges()")
+        .query()
+        .listOfRows();
+  }
+
+  public void reconcileShadowPrivilegesAsOwner() {
+    org.springframework.jdbc.core.simple.JdbcClient.create(ownerDataSource)
+        .sql("SELECT account_lifecycle.reconcile_shadow_privileges()")
         .query()
         .listOfRows();
   }

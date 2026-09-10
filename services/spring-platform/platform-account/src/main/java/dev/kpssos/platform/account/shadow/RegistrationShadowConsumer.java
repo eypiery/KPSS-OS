@@ -1,0 +1,176 @@
+package dev.kpssos.platform.account.shadow;
+
+import java.util.EnumMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * The Account Lifecycle registration SHADOW consumer (MIGRATION_ROADMAP §M12.3 SHADOW /
+ * §M12.4 Stage 4 / §M9.3). NON-AUTHORITATIVE — it observes {@code account.registered} events
+ * off the local backbone and lazily/idempotently populates the {@code AccountStanding} table
+ * via the accepted W2-B primitive. It transfers NO production authority, owns NO lifecycle
+ * transition policy, and is NOT wired to any request path.
+ *
+ * <p>Scope fence: it reads ONLY the {@code account.registered} event type ({@link #EVENT_TYPE},
+ * a bound SQL filter). It never reads the account status-change or deletion-request event
+ * types, and it produces no event — no feedback loop.
+ *
+ * <p>Per message: strict contract parsing ({@link RegistrationEventValidator}) BEFORE the
+ * handler; a rejected message triggers no mutation and no receipt. A valid message is consumed
+ * in ONE Account Lifecycle transaction (business effect + durable receipt commit together).
+ * A handler/DB failure rolls back with no receipt and HALTS the batch before that message —
+ * a later pass retries it (at-least-once). The keyset cursor is in-memory only; a restart
+ * resets it and the durable {@code account_registration_receipt} makes re-scanning safe.
+ */
+public final class RegistrationShadowConsumer {
+
+  /** The one event type this consumer reads — the type fence. */
+  public static final String EVENT_TYPE = "account.registered";
+
+  static final String BOOTSTRAP_REASON = "w2d-registered";
+
+  private final RegistrationBackboneReader reader;
+  private final RegistrationEventValidator validator;
+  private final AccountRegistrationShadowStore store;
+  private final AccountRegistrationShadowTelemetry telemetry;
+  private final ShadowConsumerName consumerName;
+
+  private volatile BackboneCursor cursor = BackboneCursor.START;
+
+  public RegistrationShadowConsumer(
+      RegistrationBackboneReader reader,
+      RegistrationEventValidator validator,
+      AccountRegistrationShadowStore store,
+      AccountRegistrationShadowTelemetry telemetry) {
+    this(reader, validator, store, telemetry, ShadowConsumerName.REGISTRATION_SHADOW);
+  }
+
+  public RegistrationShadowConsumer(
+      RegistrationBackboneReader reader,
+      RegistrationEventValidator validator,
+      AccountRegistrationShadowStore store,
+      AccountRegistrationShadowTelemetry telemetry,
+      ShadowConsumerName consumerName) {
+    this.reader = reader;
+    this.validator = validator;
+    this.store = store;
+    this.telemetry = telemetry;
+    this.consumerName = consumerName;
+  }
+
+  public BackboneCursor cursor() {
+    return cursor;
+  }
+
+  /** Restart semantics — re-scan from the beginning; receipts make re-processing a no-op. */
+  public void resetCursor() {
+    this.cursor = BackboneCursor.START;
+  }
+
+  /** How many {@code account.registered} messages remain strictly after the current cursor. */
+  public long backlog() {
+    return reader.backlog(EVENT_TYPE, cursor);
+  }
+
+  /** Drain one bounded batch. */
+  public RegistrationShadowResult drainOnce(int batchSize) {
+    List<BackboneMessage> batch = reader.poll(EVENT_TYPE, cursor, batchSize);
+
+    int consumed = 0;
+    int duplicates = 0;
+    int created = 0;
+    int existing = 0;
+    int rejected = 0;
+    int failed = 0;
+    boolean halted = false;
+    Map<RegistrationEventRejection.Reason, Integer> byReason = new EnumMap<>(RegistrationEventRejection.Reason.class);
+    BackboneCursor working = cursor;
+
+    for (BackboneMessage message : batch) {
+      ValidatedRegistrationEvent validated;
+      try {
+        validated = validator.validate(message.envelopeJson());
+      } catch (RegistrationEventRejection rejection) {
+        telemetry.rejected(rejection.reason());
+        byReason.merge(rejection.reason(), 1, Integer::sum);
+        rejected++;
+        working = BackboneCursor.after(message); // structurally invalid — never succeeds; skip it
+        continue;
+      }
+
+      ShadowConsumeOutcome outcome;
+      try {
+        outcome = store.consume(consumerName, validated.eventId(), validated.userId(), BOOTSTRAP_REASON);
+      } catch (RuntimeException handlerFailure) {
+        // The transaction rolled back: NO receipt, NO partial effect. Do NOT advance past this
+        // message — halt the batch so a later pass retries it (at-least-once).
+        failed++;
+        halted = true;
+        break;
+      }
+
+      telemetry.consumed(outcome);
+      consumed++;
+      switch (outcome) {
+        case BOOTSTRAP_CREATED -> created++;
+        case BOOTSTRAP_EXISTING -> existing++;
+        case DUPLICATE -> duplicates++;
+      }
+      working = BackboneCursor.after(message); // advance ONLY after commit
+    }
+
+    this.cursor = working;
+    RegistrationShadowResult result =
+        new RegistrationShadowResult(
+            batch.size(), consumed, duplicates, created, existing, rejected, failed, halted, byReason, working);
+    long backlogAfter = reader.backlog(EVENT_TYPE, working);
+    telemetry.batch(halted ? "halted" : (batch.isEmpty() ? "empty" : "drained"), result, backlogAfter);
+    return result;
+  }
+
+  /**
+   * Drain repeatedly until the backbone is drained relative to the cursor, a handler failure
+   * halts progress, or {@code maxPasses} is reached. Returns the aggregate of the passes —
+   * LOCAL clean-window evidence.
+   */
+  public DrainSummary drainToQuiescence(int batchSize, int maxPasses) {
+    int passes = 0;
+    int consumed = 0;
+    int duplicates = 0;
+    int created = 0;
+    int existing = 0;
+    int rejected = 0;
+    int failed = 0;
+    boolean halted = false;
+    while (passes < Math.max(1, maxPasses)) {
+      RegistrationShadowResult pass = drainOnce(batchSize);
+      passes++;
+      consumed += pass.consumed();
+      duplicates += pass.duplicates();
+      created += pass.bootstrapCreated();
+      existing += pass.bootstrapExisting();
+      rejected += pass.rejected();
+      failed += pass.failed();
+      if (pass.haltedOnFailure()) {
+        halted = true;
+        break;
+      }
+      if (pass.examined() == 0) {
+        break;
+      }
+    }
+    return new DrainSummary(passes, consumed, duplicates, created, existing, rejected, failed, halted, backlog());
+  }
+
+  /** Aggregate of a {@link #drainToQuiescence} run. */
+  public record DrainSummary(
+      int passes,
+      int consumed,
+      int duplicates,
+      int bootstrapCreated,
+      int bootstrapExisting,
+      int rejected,
+      int failed,
+      boolean haltedOnFailure,
+      long backlogRemaining) {}
+}
