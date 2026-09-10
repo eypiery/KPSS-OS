@@ -37,7 +37,11 @@ class NoForbiddenSourceTokensTest {
           "spring.jpa.hibernate.ddl-auto",
           "queryAnySchema",
           "acrossSchemas",
-          "anyContextTable");
+          "anyContextTable",
+          // Wave 2 W2-B — the canonical AccountStanding vocabulary is
+          // active/suspended/pending_deletion/terminated (W2-A). No hallucinated drift state.
+          "DECOMMISSION",
+          "'LOCKED'");
 
   @Test
   void mainSourcesAndResourcesAreFreeOfForbiddenTokens() throws IOException {

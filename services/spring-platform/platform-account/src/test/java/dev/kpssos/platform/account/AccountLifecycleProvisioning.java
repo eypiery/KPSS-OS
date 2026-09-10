@@ -1,6 +1,7 @@
 package dev.kpssos.platform.account;
 
 import com.zaxxer.hikari.HikariDataSource;
+import dev.kpssos.platform.foundation.persistence.ContextBoundDataSource;
 import dev.kpssos.platform.foundation.testsupport.PostgresSupport;
 import java.util.ArrayDeque;
 import java.util.Deque;
@@ -95,6 +96,27 @@ final class AccountLifecycleProvisioning implements AutoCloseable {
     HikariDataSource ds = PostgresSupport.dataSource(adminUrl, role, password);
     cleanups.push(ds::close);
     return ds;
+  }
+
+  /** A schema-bound {@link ContextBoundDataSource} authenticated as the ordinary runtime role. */
+  ContextBoundDataSource runtimeDataSource() {
+    ContextBoundDataSource ds =
+        ContextBoundDataSource.create(
+            new ContextBoundDataSource.Spec("account-lifecycle", adminUrl, SCHEMA, RUNTIME_ROLE, RUNTIME_PW, 4));
+    cleanups.push(ds::close);
+    return ds;
+  }
+
+  /**
+   * Run the privilege reconciler once as the schema owner (install order role-after-migrate).
+   * The reconciler is a SECURITY DEFINER function owned by the schema owner, so its GRANT /
+   * REVOKE execute with owner authority regardless of the caller.
+   */
+  void reconcileRuntimePrivilegesAsOwner() {
+    org.springframework.jdbc.core.simple.JdbcClient.create(ownerDataSource)
+        .sql("SELECT account_lifecycle.reconcile_runtime_privileges()")
+        .query()
+        .listOfRows();
   }
 
   @Override

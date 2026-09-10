@@ -32,6 +32,59 @@ public final class PostgresJdbcUrlSafety {
   /** pgjdbc query properties the foundation reserves — a URL may not set these. */
   public static final Set<String> RESERVED_TIMEOUT_PROPERTIES = Set.of("connectTimeout", "socketTimeout");
 
+  /**
+   * pgjdbc query properties a BOUND-CONTEXT datasource URL may not set (Wave 2 W2-B —
+   * W2_B_JDBC_IDENTITY_PRECEDENCE_CONFLICT). pgjdbc gives a URL query property higher
+   * effective precedence than a programmatically-supplied one, so a URL carrying any of
+   * these could silently replace the context's explicitly-supplied security identity or
+   * connection-security policy. Matched case-insensitively (pgjdbc's own matching is
+   * case-sensitive; this is defence in depth). Ordinary tuning properties
+   * ({@code ApplicationName}, {@code currentSchema}, {@code sslmode}=verify-full upgrades via
+   * platform config, …) are untouched.
+   *
+   * <ul>
+   *   <li><b>identity</b> — {@code user}, {@code password};
+   *   <li><b>connection-security policy</b> — {@code ssl}, {@code sslmode}, {@code sslfactory},
+   *       {@code sslfactoryarg}, {@code sslpassword}, {@code sslkey}, {@code sslcert},
+   *       {@code sslrootcert}, {@code sslhostnameverifier}, {@code sslpasswordcallback},
+   *       {@code gssEncMode}, {@code gsslib}, {@code jaasApplicationName},
+   *       {@code kerberosServerName}, {@code sspiServiceClass};
+   *   <li><b>override vectors</b> — {@code options} (sets arbitrary server GUCs, incl.
+   *       {@code search_path}), {@code socketFactory}, {@code socketFactoryArg},
+   *       {@code authenticationPluginClassName}, {@code sslResponseTimeout}.
+   * </ul>
+   */
+  public static final Set<String> RESERVED_BOUND_CONTEXT_PROPERTIES;
+
+  static {
+    java.util.Set<String> reserved = new java.util.HashSet<>(RESERVED_TIMEOUT_PROPERTIES);
+    reserved.addAll(
+        Set.of(
+            "user",
+            "password",
+            "ssl",
+            "sslmode",
+            "sslfactory",
+            "sslfactoryarg",
+            "sslpassword",
+            "sslpasswordcallback",
+            "sslkey",
+            "sslcert",
+            "sslrootcert",
+            "sslhostnameverifier",
+            "sslResponseTimeout",
+            "gssEncMode",
+            "gsslib",
+            "jaasApplicationName",
+            "kerberosServerName",
+            "sspiServiceClass",
+            "options",
+            "socketFactory",
+            "socketFactoryArg",
+            "authenticationPluginClassName"));
+    RESERVED_BOUND_CONTEXT_PROPERTIES = Set.copyOf(reserved);
+  }
+
   private PostgresJdbcUrlSafety() {}
 
   /**
@@ -42,6 +95,36 @@ public final class PostgresJdbcUrlSafety {
    */
   public static void requireNoReservedTimeoutProperties(
       String jdbcUrl, String configSource, String typedConfigHint) {
+    forbidQueryProperties(
+        jdbcUrl,
+        RESERVED_TIMEOUT_PROPERTIES,
+        configSource,
+        "connect/socket timeouts are a foundation-owned safety control and the JDBC URL must"
+            + " not override them — configure " + typedConfigHint + " instead.");
+  }
+
+  /**
+   * Fail closed if a BOUND-CONTEXT datasource JDBC URL carries a query property that could
+   * materially override the context's explicitly-supplied security identity or
+   * connection-security policy (Wave 2 W2-B — W2_B_JDBC_IDENTITY_PRECEDENCE_CONFLICT). An
+   * ordinary URL (host / port / db name / {@code ApplicationName} / {@code currentSchema} /
+   * …) is preserved.
+   *
+   * @param jdbcUrl the configured context JDBC URL (may be {@code null} / blank — a no-op)
+   * @param configSource a sanitised label for the config key (NOT the URL / credential)
+   */
+  public static void requireNoBoundContextIdentityOverride(String jdbcUrl, String configSource) {
+    forbidQueryProperties(
+        jdbcUrl,
+        RESERVED_BOUND_CONTEXT_PROPERTIES,
+        configSource,
+        "a bounded context's DB identity, timeouts and connection-security policy come from"
+            + " its own explicit context configuration — the JDBC URL must not carry"
+            + " credentials or security/override properties.");
+  }
+
+  private static void forbidQueryProperties(
+      String jdbcUrl, Set<String> reservedProperties, String configSource, String remedy) {
     if (jdbcUrl == null || jdbcUrl.isBlank()) {
       return;
     }
@@ -60,16 +143,10 @@ public final class PostgresJdbcUrlSafety {
       int eq = token.indexOf('=');
       String rawName = eq >= 0 ? token.substring(0, eq) : token;
       String name = decode(rawName).strip();
-      for (String reserved : RESERVED_TIMEOUT_PROPERTIES) {
+      for (String reserved : reservedProperties) {
         if (reserved.equalsIgnoreCase(name)) {
           throw new PlatformConfigurationException(
-              configSource
-                  + " contains the reserved pgjdbc property '"
-                  + reserved
-                  + "'. connect/socket timeouts are a foundation-owned safety control and the"
-                  + " JDBC URL must not override them — configure "
-                  + typedConfigHint
-                  + " instead.");
+              configSource + " contains the reserved pgjdbc property '" + reserved + "'. " + remedy);
         }
       }
     }

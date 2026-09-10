@@ -1,0 +1,118 @@
+package dev.kpssos.platform.account;
+
+import dev.kpssos.platform.foundation.logging.StructuredLogger;
+import dev.kpssos.platform.foundation.persistence.ContextBoundDataSource;
+import dev.kpssos.platform.foundation.persistence.PlatformConfigurationException;
+import java.util.Map;
+import org.springframework.boot.ApplicationArguments;
+import org.springframework.boot.ApplicationRunner;
+import org.springframework.core.Ordered;
+import org.springframework.dao.DataAccessException;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+/**
+ * A deterministic runtime-privilege gate for the Account Lifecycle context (Wave 2 W2-B —
+ * W2_B_PROVISIONING_ORDER_CONFLICT).
+ *
+ * <p>{@code V003} wires the runtime role only if it exists <b>at migration time</b> (install
+ * order role-before-migrate). If the role is provisioned <b>after</b> the migration, V003's
+ * grants never reach it and the runtime would silently start into an unusable state. This
+ * gate closes that gap — it runs immediately AFTER the foundation migration gate at startup:
+ *
+ * <ol>
+ *   <li>it calls the idempotent {@code account_lifecycle.reconcile_runtime_privileges()}
+ *       provisioner (best effort — it works once the role has EXECUTE on it) to
+ *       deterministically converge the role to its least-privilege baseline;
+ *   <li>it then <b>verifies the EFFECTIVE privilege boundary</b> through the runtime
+ *       datasource and <b>fails closed</b> (aborts startup) for EITHER an under-privileged
+ *       OR an over-privileged runtime identity — a missing required grant, or a forbidden
+ *       excess grant (raw standing / audit DML). The installation contract is never "silent
+ *       success + unusable runtime" and never "silent success + over-broad runtime".
+ * </ol>
+ */
+public final class AccountLifecycleRuntimePrivilegeGuard implements ApplicationRunner, Ordered {
+
+  /**
+   * The whole expression must be {@code true}. Every object reference is schema-qualified to
+   * {@code account_lifecycle}. It asserts BOTH the required grants (SELECT on the two tables,
+   * EXECUTE on the two primitives) AND the absence of forbidden grants (any raw
+   * INSERT/UPDATE/DELETE on the authoritative / audit table). Any missing object / grant, or
+   * any forbidden grant, collapses it to {@code false} (or throws, which also fails closed).
+   */
+  private static final String VERIFY_SQL =
+      "SELECT"
+          + "  has_schema_privilege('account_lifecycle', 'USAGE')"
+          + "  AND COALESCE(has_table_privilege(to_regclass('account_lifecycle.account_standing'), 'SELECT'), false)"
+          + "  AND COALESCE(has_table_privilege(to_regclass('account_lifecycle.account_standing_transition'), 'SELECT'), false)"
+          + "  AND NOT COALESCE(has_table_privilege(to_regclass('account_lifecycle.account_standing'), 'INSERT'), false)"
+          + "  AND NOT COALESCE(has_table_privilege(to_regclass('account_lifecycle.account_standing'), 'UPDATE'), false)"
+          + "  AND NOT COALESCE(has_table_privilege(to_regclass('account_lifecycle.account_standing'), 'DELETE'), false)"
+          + "  AND NOT COALESCE(has_table_privilege(to_regclass('account_lifecycle.account_standing_transition'), 'INSERT'), false)"
+          + "  AND NOT COALESCE(has_table_privilege(to_regclass('account_lifecycle.account_standing_transition'), 'UPDATE'), false)"
+          + "  AND NOT COALESCE(has_table_privilege(to_regclass('account_lifecycle.account_standing_transition'), 'DELETE'), false)"
+          + "  AND COALESCE(has_function_privilege("
+          + "        to_regprocedure('account_lifecycle.bootstrap_active_standing(uuid,text)'), 'EXECUTE'), false)"
+          + "  AND COALESCE(has_function_privilege("
+          + "        to_regprocedure('account_lifecycle.apply_standing_transition(uuid,bigint,text,text)'), 'EXECUTE'), false)";
+
+  private final ContextBoundDataSource dataSource;
+  private final StructuredLogger log;
+
+  public AccountLifecycleRuntimePrivilegeGuard(ContextBoundDataSource dataSource, StructuredLogger log) {
+    this.dataSource = dataSource;
+    this.log = log;
+  }
+
+  @Override
+  public int getOrder() {
+    // Just after the foundation migration gate (MigrationStartupRunner, HIGHEST_PRECEDENCE).
+    return Ordered.HIGHEST_PRECEDENCE + 100;
+  }
+
+  @Override
+  public void run(ApplicationArguments args) {
+    enforce();
+  }
+
+  /** Reconcile then verify — throws {@link PlatformConfigurationException} if not usable OR over-broad. */
+  public void enforce() {
+    JdbcTemplate jdbc = new JdbcTemplate(dataSource.dataSource());
+    jdbc.setQueryTimeout(5); // seconds — startup gate, bounded
+
+    try {
+      jdbc.execute("SELECT account_lifecycle.reconcile_runtime_privileges()");
+    } catch (DataAccessException reconcileUnavailable) {
+      // the reconciler is not executable yet (role provisioned after migrate and not yet
+      // reconciled by the schema owner), an older schema, or a transient error — the
+      // verification below is the authority and fails closed if the role is not usable.
+    }
+
+    Boolean adequate;
+    try {
+      adequate = jdbc.queryForObject(VERIFY_SQL, Boolean.class);
+    } catch (DataAccessException verifyFailed) {
+      throw new PlatformConfigurationException(
+          "the Account Lifecycle runtime role could not be verified against its schema — the"
+              + " account_lifecycle schema / mutation primitives are missing or unreadable."
+              + " Run the platform migrations, then"
+              + " `SELECT account_lifecycle.reconcile_runtime_privileges()` as the"
+              + " account_lifecycle schema owner, and restart.");
+    }
+
+    if (!Boolean.TRUE.equals(adequate)) {
+      throw new PlatformConfigurationException(
+          "the Account Lifecycle runtime role does not match its canonical least-privilege"
+              + " boundary (expected: schema USAGE + SELECT on the standing / transition"
+              + " tables + EXECUTE on bootstrap_active_standing / apply_standing_transition +"
+              + " NO raw INSERT/UPDATE/DELETE on either table). Provision the role BEFORE"
+              + " running the platform migrations, or run"
+              + " `SELECT account_lifecycle.reconcile_runtime_privileges()` as the"
+              + " account_lifecycle schema owner, and restart.");
+    }
+
+    log.info(
+        "account.runtime.privileges.verified",
+        "Account Lifecycle runtime role provisioned with least privilege",
+        Map.of("schema", dataSource.schema()));
+  }
+}

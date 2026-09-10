@@ -48,6 +48,11 @@ public final class ContextBoundDataSource implements AutoCloseable {
         spec.jdbcUrl(),
         "the " + spec.contextName() + " context JDBC URL",
         "the context's connect/socket-timeout configuration");
+    // Wave 2 W2-B — a bounded-context URL must not carry credentials or a
+    // security/override property that pgjdbc would give precedence over this Spec's
+    // explicit identity / connection-security policy (W2_B_JDBC_IDENTITY_PRECEDENCE_CONFLICT).
+    PostgresJdbcUrlSafety.requireNoBoundContextIdentityOverride(
+        spec.jdbcUrl(), "the " + spec.contextName() + " context JDBC URL");
 
     HikariConfig config = new HikariConfig();
     config.setJdbcUrl(spec.jdbcUrl());
@@ -63,8 +68,12 @@ public final class ContextBoundDataSource implements AutoCloseable {
     // Explicit finite client-side pgjdbc network read bounds (SECONDS).
     config.addDataSourceProperty("connectTimeout", String.valueOf(spec.connectTimeoutSeconds()));
     config.addDataSourceProperty("socketTimeout", String.valueOf(spec.socketTimeoutSeconds()));
-    // Pin the boundary: unqualified names resolve only inside this context's schema.
-    config.setConnectionInitSql("SET search_path TO " + spec.schema());
+    // Pin the boundary: unqualified names resolve only inside this context's schema. The
+    // schema is a validated plain identifier (Spec compact constructor) and is emitted as a
+    // double-quoted identifier literal — a value carrying ',' / ';' / whitespace is rejected
+    // before it can reach SQL (Wave 2 W2-B — search_path construction hardening).
+    config.setConnectionInitSql(
+        "SET search_path TO " + PostgresSchemaName.searchPathLiteral(spec.schema()));
     this.dataSource = new HikariDataSource(config);
     this.jdbcClient = JdbcClient.create(this.dataSource);
   }
@@ -126,6 +135,7 @@ public final class ContextBoundDataSource implements AutoCloseable {
       if (contextName == null || schema == null || role == null || jdbcUrl == null) {
         throw new IllegalArgumentException("ContextBoundDataSource.Spec requires contextName/jdbcUrl/schema/role");
       }
+      schema = PostgresSchemaName.requireSafe(schema, "the " + contextName + " context");
       connectTimeoutSeconds = clamp(connectTimeoutSeconds, 1, 60, 10);
       socketTimeoutSeconds = clamp(socketTimeoutSeconds, 1, 120, 30);
     }

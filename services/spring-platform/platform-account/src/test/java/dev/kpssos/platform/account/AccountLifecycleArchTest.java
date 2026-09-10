@@ -61,4 +61,23 @@ class AccountLifecycleArchTest {
           .dependOnClassesThat()
           .haveSimpleNameContaining("AdminClient")
           .because("Supabase Auth stays the identity authority; no admin / service_role path (§FTA7 / §SEC42)");
+
+  /**
+   * The Account Lifecycle context binds its OWN {@code ContextBoundDataSource} from its OWN
+   * {@code kpss.platform.account.*} configuration — it must not piggy-back on Spring Boot's
+   * generic {@code spring.datasource.*} auto-configuration (Wave 2 W2-B —
+   * W2_B_JDBC_IDENTITY_PRECEDENCE_CONFLICT / generic-datasource precedence).
+   */
+  @ArchTest
+  static final ArchRule does_not_use_the_generic_spring_datasource =
+      noClasses()
+          .that()
+          .resideInAPackage("dev.kpssos.platform.account..")
+          .should()
+          .dependOnClassesThat()
+          .haveNameMatching(".*DataSourceProperties")
+          .orShould()
+          .dependOnClassesThat()
+          .haveNameMatching("org.springframework.boot.autoconfigure.jdbc\\..*")
+          .because("Account Lifecycle uses its own bounded-context datasource config, never the generic spring.datasource");
 }

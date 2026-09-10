@@ -1,11 +1,13 @@
 package dev.kpssos.platform.account;
 
 import dev.kpssos.contracts.generated.AccountStandingState;
+import java.sql.SQLException;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import javax.sql.DataSource;
+import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -13,15 +15,29 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * PostgreSQL adapter for {@link AccountStandingRepository}, bound to the Account Lifecycle
- * context's OWN {@code ContextBoundDataSource} ({@code search_path = account_lifecycle},
- * non-privileged role). It never reaches the foundation {@code RuntimeDatabase} or a sibling
- * schema.
+ * context's OWN {@code ContextBoundDataSource} ({@code search_path} pinned to
+ * {@code account_lifecycle}, non-privileged role). It never reaches the foundation
+ * {@code RuntimeDatabase} or a sibling schema.
  *
- * <p>Explicit SQL only ({@link JdbcClient}); no JPA / Hibernate. Multi-statement writes run
- * in one local transaction on THIS datasource (a dedicated {@link DataSourceTransactionManager},
- * the same pattern the foundation worker queue uses).
+ * <p>Every Account-owned object reference — reads and the write primitives alike — is
+ * schema-qualified to {@code account_lifecycle.*}, so a read can never resolve against a
+ * decoy in another schema even if {@code search_path} were altered (W2-B —
+ * W2_B_SCHEMA_CONFIGURATION_CONFLICT defence in depth).
+ *
+ * <p>The runtime role has <b>no raw DML</b> on the authoritative tables — only {@code SELECT}
+ * plus {@code EXECUTE} on two {@code SECURITY DEFINER} primitives
+ * ({@code account_lifecycle.bootstrap_active_standing} /
+ * {@code account_lifecycle.apply_standing_transition}, provisioned by {@code V004}). Every
+ * standing / version mutation is therefore structurally inseparable, in the database, from
+ * exactly one immutable transition fact — repository discipline is no longer the boundary
+ * (Wave 2 W2-B — W2_B_AUDIT_COMPLETENESS_BYPASS).
+ *
+ * <p>Explicit SQL only ({@link JdbcClient}); no JPA / Hibernate.
  */
 public class PostgresAccountStandingRepository implements AccountStandingRepository {
+
+  /** SQLSTATE the {@code apply_standing_transition} primitive raises for a stale expected version. */
+  private static final String STALE_VERSION_SQLSTATE = "AS001";
 
   private final JdbcClient jdbc;
   private final TransactionTemplate tx;
@@ -38,7 +54,7 @@ public class PostgresAccountStandingRepository implements AccountStandingReposit
     return jdbc
         .sql(
             "SELECT user_id, standing, status_version, created_at, updated_at"
-                + " FROM account_standing WHERE user_id = ?::uuid")
+                + " FROM account_lifecycle.account_standing WHERE user_id = ?::uuid")
         .param(userId.toString())
         .query(PostgresAccountStandingRepository::mapStanding)
         .optional();
@@ -46,28 +62,17 @@ public class PostgresAccountStandingRepository implements AccountStandingReposit
 
   @Override
   public AccountStanding bootstrapActive(UUID userId, String reason) {
-    String safeReason = normaliseReason(reason);
+    // The primitive is atomic: INSERT active@0 + its first transition row, ON CONFLICT DO
+    // NOTHING (an existing pending_deletion / terminated row is returned unchanged — never
+    // resurrected as active), then return the resulting standing.
     return tx.execute(
-        status -> {
-          int inserted =
-              jdbc.sql(
-                      "INSERT INTO account_standing (user_id, standing, status_version)"
-                          + " VALUES (?::uuid, 'active', 0)"
-                          + " ON CONFLICT (user_id) DO NOTHING")
-                  .param(userId.toString())
-                  .update();
-          if (inserted == 1) {
+        status ->
             jdbc.sql(
-                    "INSERT INTO account_standing_transition"
-                        + " (user_id, previous_standing, new_standing, status_version, reason)"
-                        + " VALUES (?::uuid, NULL, 'active', 0, ?)")
-                .params(userId.toString(), safeReason)
-                .update();
-          }
-          // The existing row when inserted == 0 — its standing is preserved, never forced active.
-          return findByUserId(userId)
-              .orElseThrow(() -> new IllegalStateException("account_standing row vanished mid-transaction"));
-        });
+                    "SELECT user_id, standing, status_version, created_at, updated_at"
+                        + " FROM account_lifecycle.bootstrap_active_standing(?::uuid, ?)")
+                .params(userId.toString(), reason)
+                .query(PostgresAccountStandingRepository::mapStanding)
+                .single());
   }
 
   @Override
@@ -76,46 +81,28 @@ public class PostgresAccountStandingRepository implements AccountStandingReposit
     if (expectedVersion < 0) {
       throw new IllegalArgumentException("expectedVersion must not be negative");
     }
-    String safeReason = normaliseReason(reason);
-    return tx.execute(
-        status -> {
-          Optional<Row> current =
+    try {
+      // The primitive validates expected == durable status_version (FOR UPDATE), advances to
+      // expected + 1, appends exactly one immutable transition row and returns the standing —
+      // atomically. A stale expected version raises SQLSTATE AS001 and the newer standing is
+      // never overwritten.
+      return tx.execute(
+          status ->
               jdbc.sql(
-                      "SELECT standing, status_version FROM account_standing"
-                          + " WHERE user_id = ?::uuid FOR UPDATE")
-                  .param(userId.toString())
-                  .query((rs, n) -> new Row(rs.getString("standing"), rs.getLong("status_version")))
-                  .optional();
-
-          if (current.isEmpty() || current.get().version() != expectedVersion) {
-            throw new StaleAccountStandingVersionException(
-                "expected account status version " + expectedVersion + " does not match the current standing");
-          }
-
-          long newVersion = expectedVersion + 1;
-          int updated =
-              jdbc.sql(
-                      "UPDATE account_standing SET standing = ?, status_version = ?, updated_at = now()"
-                          + " WHERE user_id = ?::uuid AND status_version = ?")
-                  .params(newStanding.wireValue(), newVersion, userId.toString(), expectedVersion)
-                  .update();
-          if (updated != 1) {
-            // A concurrent writer moved the version between the FOR UPDATE read and here is
-            // impossible (row lock held), but fail closed on any surprise rather than
-            // proceed to an inconsistent audit row.
-            throw new StaleAccountStandingVersionException("account standing changed concurrently");
-          }
-
-          jdbc.sql(
-                  "INSERT INTO account_standing_transition"
-                      + " (user_id, previous_standing, new_standing, status_version, reason)"
-                      + " VALUES (?::uuid, ?, ?, ?, ?)")
-              .params(userId.toString(), current.get().standing(), newStanding.wireValue(), newVersion, safeReason)
-              .update();
-
-          return findByUserId(userId)
-              .orElseThrow(() -> new IllegalStateException("account_standing row vanished mid-transaction"));
-        });
+                      "SELECT user_id, standing, status_version, created_at, updated_at"
+                          + " FROM account_lifecycle.apply_standing_transition(?::uuid, ?, ?, ?)")
+                  .params(userId.toString(), expectedVersion, newStanding.wireValue(), reason)
+                  .query(PostgresAccountStandingRepository::mapStanding)
+                  .single());
+    } catch (DataAccessException failure) {
+      if (isStaleStandingVersion(failure)) {
+        throw new StaleAccountStandingVersionException(
+            "expected account status version "
+                + expectedVersion
+                + " does not match the current standing");
+      }
+      throw failure;
+    }
   }
 
   @Override
@@ -123,7 +110,7 @@ public class PostgresAccountStandingRepository implements AccountStandingReposit
     return jdbc
         .sql(
             "SELECT transition_id, user_id, previous_standing, new_standing, status_version, reason, occurred_at"
-                + " FROM account_standing_transition WHERE user_id = ?::uuid"
+                + " FROM account_lifecycle.account_standing_transition WHERE user_id = ?::uuid"
                 + " ORDER BY status_version, occurred_at")
         .param(userId.toString())
         .query(
@@ -139,7 +126,7 @@ public class PostgresAccountStandingRepository implements AccountStandingReposit
         .list();
   }
 
-  private static AccountStanding mapStanding(java.sql.ResultSet rs, int rowNum) throws java.sql.SQLException {
+  private static AccountStanding mapStanding(java.sql.ResultSet rs, int rowNum) throws SQLException {
     return new AccountStanding(
         UUID.fromString(rs.getString("user_id")),
         AccountStandingState.fromWire(rs.getString("standing")),
@@ -152,11 +139,14 @@ public class PostgresAccountStandingRepository implements AccountStandingReposit
     return wire == null ? null : AccountStandingState.fromWire(wire);
   }
 
-  /** A short technical marker — bounded to the column CHECK (1..100), never business metadata. */
-  private static String normaliseReason(String reason) {
-    String value = reason == null || reason.isBlank() ? "unspecified" : reason.strip();
-    return value.length() > 100 ? value.substring(0, 100) : value;
+  /** True iff the failure chain carries the {@code apply_standing_transition} stale-version SQLSTATE. */
+  private static boolean isStaleStandingVersion(Throwable failure) {
+    for (Throwable t = failure; t != null; t = t.getCause()) {
+      if (t instanceof SQLException sqlException
+          && STALE_VERSION_SQLSTATE.equals(sqlException.getSQLState())) {
+        return true;
+      }
+    }
+    return false;
   }
-
-  private record Row(String standing, long version) {}
 }

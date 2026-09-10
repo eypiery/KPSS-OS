@@ -20,8 +20,10 @@ import org.springframework.context.annotation.Configuration;
  *
  * <p>Its datastore is a {@link ContextBoundDataSource}: it authenticates as the context's
  * OWN non-privileged role and pins {@code search_path} to its OWN {@code account_lifecycle}
- * schema. It NEVER injects the foundation {@code RuntimeDatabase} and holds NO grant on a
- * sibling schema.
+ * schema — a binding that {@link AccountLifecycleSchema} makes impossible to redirect by
+ * configuration (W2-B — W2_B_SCHEMA_CONFIGURATION_CONFLICT). It NEVER injects the foundation
+ * {@code RuntimeDatabase}, its JDBC URL may not carry a credential / security override
+ * (W2-B — W2_B_JDBC_IDENTITY_PRECEDENCE_CONFLICT), and it holds NO grant on a sibling schema.
  *
  * <p>W2-B scope: provisioning + persistence baseline + health/OTel only. NO account command
  * authority (no HTTP controller), NO authoritative {@code account.*} event producer, NO
@@ -35,16 +37,33 @@ public class AccountLifecycleModule {
   @Bean(destroyMethod = "close")
   public ContextBoundDataSource accountLifecycleDataSource(AccountLifecycleProperties properties) {
     AccountLifecycleProperties.Datasource ds = properties.datasource();
+    // The context is IMMUTABLY bound to its own schema — external config may not rebind it to
+    // `public` / a sibling context / a valid-but-wrong decoy. A mismatch fails closed here,
+    // during context refresh, before the datasource (or readiness) can become usable.
+    String schema = AccountLifecycleSchema.requireCanonical(ds.schema());
     return ContextBoundDataSource.create(
         new ContextBoundDataSource.Spec(
             "account-lifecycle",
             ds.jdbcUrl(),
-            ds.schema(),
+            schema,
             ds.username(),
             ds.password(),
             ds.maxPoolSize(),
             ds.connectTimeoutSeconds(),
             ds.socketTimeoutSeconds()));
+  }
+
+  /**
+   * Deterministic runtime-privilege gate — runs just after the foundation migration gate at
+   * startup: (re-)provisions the runtime role to its least-privilege baseline whichever
+   * install ordering happened, then FAILS CLOSED (aborts startup) if it is still not usable
+   * OR is over-broad (W2-B — W2_B_PROVISIONING_ORDER_CONFLICT). Never a silent unusable /
+   * over-privileged runtime.
+   */
+  @Bean
+  public AccountLifecycleRuntimePrivilegeGuard accountLifecycleRuntimePrivilegeGuard(
+      ContextBoundDataSource accountLifecycleDataSource, StructuredLogger structuredLogger) {
+    return new AccountLifecycleRuntimePrivilegeGuard(accountLifecycleDataSource, structuredLogger);
   }
 
   @Bean

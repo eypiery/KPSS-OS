@@ -1,6 +1,7 @@
 package dev.kpssos.platform.account;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.zaxxer.hikari.HikariDataSource;
@@ -10,9 +11,11 @@ import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 /**
- * Real PostgreSQL 17 — the Account Lifecycle migration / runtime PRIVILEGE seam
- * (§M28 / §M9.6 R3). The migration owner provisions {@code account_lifecycle}; the context's
- * runtime role can do ONLY its required DML and nothing else.
+ * Real PostgreSQL 17 — the Account Lifecycle migration / runtime PRIVILEGE seam after the
+ * W2-B DB-enforced mutation boundary (V004, W2_B_AUDIT_COMPLETENESS_BYPASS). The migration
+ * owner provisions {@code account_lifecycle}; the context's runtime role can do ONLY
+ * {@code SELECT} + {@code EXECUTE} on the two sanctioned SECURITY DEFINER primitives — no
+ * raw authoritative-standing / audit DML at all.
  */
 class AccountLifecyclePrivilegeIT {
 
@@ -28,47 +31,53 @@ class AccountLifecyclePrivilegeIT {
   }
 
   @Test
-  void theMigrationOwnerProvisionsTheSchemaAndTheRuntimeRoleIsAutoGrantedByV003() {
+  void theRuntimeRoleCanOnlySelectAndExecuteTheSanctionedPrimitives() {
     try (AccountLifecycleProvisioning p = AccountLifecycleProvisioning.migrated();
         ContextBoundDataSource runtime = runtime(p)) {
-      // The runtime role can do its required DML on account_standing.
+      JdbcClient app = runtime.jdbc();
       String user = UUID.randomUUID().toString();
-      runtime.jdbc().sql("INSERT INTO account_standing (user_id, standing) VALUES (?::uuid, 'active')").param(user).update();
-      runtime.jdbc().sql("UPDATE account_standing SET standing = 'suspended' WHERE user_id = ?::uuid").param(user).update();
-      assertThat(runtime.jdbc().sql("SELECT standing FROM account_standing WHERE user_id = ?::uuid").param(user).query(String.class).single())
-          .isEqualTo("suspended");
-      runtime.jdbc().sql("DELETE FROM account_standing WHERE user_id = ?::uuid").param(user).update();
 
-      // ... and SELECT + INSERT (only) on the append-only audit table.
-      runtime.jdbc()
-          .sql(
-              "INSERT INTO account_standing_transition (user_id, previous_standing, new_standing, status_version, reason)"
-                  + " VALUES (?::uuid, NULL, 'active', 0, 'bootstrap')")
-          .param(user)
-          .update();
-      assertThat(runtime.jdbc().sql("SELECT count(*)::int FROM account_standing_transition").query(Integer.class).single())
-          .isEqualTo(1);
-    }
-  }
+      // ALLOWED — the two SECURITY DEFINER primitives.
+      assertThatCode(
+              () ->
+                  app.sql("SELECT * FROM account_lifecycle.bootstrap_active_standing(?::uuid, 'bootstrap')")
+                      .param(user)
+                      .query()
+                      .listOfRows())
+          .doesNotThrowAnyException();
+      assertThatCode(
+              () ->
+                  app.sql("SELECT * FROM account_lifecycle.apply_standing_transition(?::uuid, 0, 'suspended', 'x')")
+                      .param(user)
+                      .query()
+                      .listOfRows())
+          .doesNotThrowAnyException();
+      // ALLOWED — SELECT on both tables.
+      assertThatCode(
+              () -> app.sql("SELECT count(*) FROM account_lifecycle.account_standing").query().listOfRows())
+          .doesNotThrowAnyException();
+      assertThatCode(
+              () ->
+                  app.sql("SELECT count(*) FROM account_lifecycle.account_standing_transition").query().listOfRows())
+          .doesNotThrowAnyException();
 
-  @Test
-  void theRuntimeRoleCannotUpdateOrDeleteAuditHistory() {
-    try (AccountLifecycleProvisioning p = AccountLifecycleProvisioning.migrated();
-        ContextBoundDataSource runtime = runtime(p)) {
-      String user = UUID.randomUUID().toString();
-      runtime.jdbc()
-          .sql(
-              "INSERT INTO account_standing_transition (user_id, previous_standing, new_standing, status_version, reason)"
-                  + " VALUES (?::uuid, NULL, 'active', 0, 'bootstrap')")
-          .param(user)
-          .update();
-
-      assertThatThrownBy(
-              () -> runtime.jdbc().sql("UPDATE account_standing_transition SET reason = 'x'").update())
-          .hasStackTraceContaining("permission denied");
-      assertThatThrownBy(
-              () -> runtime.jdbc().sql("DELETE FROM account_standing_transition").update())
-          .hasStackTraceContaining("permission denied");
+      // DENIED — every raw authoritative / audit DML path.
+      for (String forbidden :
+          new String[] {
+            "INSERT INTO account_lifecycle.account_standing (user_id, standing) VALUES (gen_random_uuid(), 'active')",
+            "UPDATE account_lifecycle.account_standing SET standing = 'terminated'",
+            "UPDATE account_lifecycle.account_standing SET status_version = 999",
+            "DELETE FROM account_lifecycle.account_standing",
+            "INSERT INTO account_lifecycle.account_standing_transition"
+                + " (user_id, new_standing, status_version, reason) VALUES (gen_random_uuid(), 'terminated', 7, 'forged')",
+            "UPDATE account_lifecycle.account_standing_transition SET reason = 'x'",
+            "DELETE FROM account_lifecycle.account_standing_transition",
+            "TRUNCATE account_lifecycle.account_standing"
+          }) {
+        assertThatThrownBy(() -> app.sql(forbidden).update())
+            .as("runtime role must be denied: %s", forbidden)
+            .hasStackTraceContaining("permission denied");
+      }
     }
   }
 
@@ -79,10 +88,46 @@ class AccountLifecyclePrivilegeIT {
       assertThatThrownBy(() -> runtime.jdbc().sql("CREATE TABLE account_lifecycle.sneaky (id int)").update())
           .hasStackTraceContaining("permission denied");
       assertThatThrownBy(
-              () -> runtime.jdbc().sql("ALTER TABLE account_standing ADD COLUMN sneaky text").update())
+              () ->
+                  runtime.jdbc().sql("ALTER TABLE account_lifecycle.account_standing ADD COLUMN sneaky text").update())
           .hasStackTraceContaining("must be owner");
-      assertThatThrownBy(() -> runtime.jdbc().sql("DROP TABLE account_standing_transition").update())
+      assertThatThrownBy(() -> runtime.jdbc().sql("DROP TABLE account_lifecycle.account_standing_transition").update())
           .hasStackTraceContaining("must be owner");
+    }
+  }
+
+  @Test
+  void theRuntimeRoleCannotAdministerPrivilegesOrCreateRoles() {
+    try (AccountLifecycleProvisioning p = AccountLifecycleProvisioning.migrated();
+        ContextBoundDataSource runtime = runtime(p)) {
+      JdbcClient app = runtime.jdbc();
+      // A self-GRANT by a role without the privilege + grant option is a PostgreSQL no-op
+      // (a warning, not an error) — the important thing is it CANNOT actually widen itself.
+      app.sql("GRANT INSERT ON account_lifecycle.account_standing TO " + AccountLifecycleProvisioning.RUNTIME_ROLE)
+          .update();
+      assertThat(
+              app.sql(
+                      "SELECT has_table_privilege('"
+                          + AccountLifecycleProvisioning.RUNTIME_ROLE
+                          + "', 'account_lifecycle.account_standing', 'INSERT')")
+                  .query(Boolean.class)
+                  .single())
+          .as("the self-GRANT did not take effect")
+          .isFalse();
+
+      assertThatThrownBy(() -> app.sql("CREATE ROLE kpss_sneaky LOGIN").update())
+          .hasStackTraceContaining("permission denied");
+
+      // It CAN call the reconciler, but the fixed body only ever converges to the minimal
+      // set — no raw DML appears.
+      assertThatCode(() -> app.sql("SELECT account_lifecycle.reconcile_runtime_privileges()").query().listOfRows())
+          .doesNotThrowAnyException();
+      assertThatThrownBy(
+              () ->
+                  app.sql(
+                          "INSERT INTO account_lifecycle.account_standing (user_id, standing) VALUES (gen_random_uuid(), 'active')")
+                      .update())
+          .hasStackTraceContaining("permission denied");
     }
   }
 
@@ -90,10 +135,7 @@ class AccountLifecyclePrivilegeIT {
   void theRuntimeRoleCannotModifyTheMigrationHistory() {
     try (AccountLifecycleProvisioning p = AccountLifecycleProvisioning.migrated();
         ContextBoundDataSource runtime = runtime(p)) {
-      // search_path is account_lifecycle, so flyway_schema_history (in public) is not even
-      // visible unqualified; fully-qualified it is still refused.
-      assertThatThrownBy(
-              () -> runtime.jdbc().sql("DELETE FROM public.flyway_schema_history").update())
+      assertThatThrownBy(() -> runtime.jdbc().sql("DELETE FROM public.flyway_schema_history").update())
           .hasStackTraceContaining("permission denied");
       assertThatThrownBy(
               () -> runtime.jdbc().sql("UPDATE public.flyway_schema_history SET success = false").update())
@@ -110,11 +152,7 @@ class AccountLifecyclePrivilegeIT {
             .as("no cross-context read of public.%s", table)
             .hasStackTraceContaining("permission denied");
         assertThatThrownBy(
-                () ->
-                    runtime
-                        .jdbc()
-                        .sql("INSERT INTO public." + table + " DEFAULT VALUES")
-                        .update())
+                () -> runtime.jdbc().sql("INSERT INTO public." + table + " DEFAULT VALUES").update())
             .hasStackTraceContaining("permission denied");
       }
     }
@@ -134,7 +172,7 @@ class AccountLifecyclePrivilegeIT {
   }
 
   @Test
-  void aForeignContextRuntimeRoleCannotReachTheAccountLifecycleTables() {
+  void aForeignRoleCannotReachTheAccountLifecycleTablesOrPrimitives() {
     try (AccountLifecycleProvisioning p = AccountLifecycleProvisioning.migrated()) {
       String foreignRole = "acct_foreign_" + Long.toHexString(System.nanoTime());
       String pw = "syn_foreign_pw";
@@ -146,9 +184,19 @@ class AccountLifecyclePrivilegeIT {
             .hasStackTraceContaining("permission denied");
         assertThatThrownBy(
                 () ->
+                    jdbc.sql("SELECT * FROM account_lifecycle.bootstrap_active_standing(gen_random_uuid(), 'x')")
+                        .query()
+                        .listOfRows())
+            .hasStackTraceContaining("permission denied");
+        assertThatThrownBy(
+                () ->
                     jdbc.sql(
-                            "INSERT INTO account_lifecycle.account_standing (user_id, standing) VALUES (gen_random_uuid(), 'active')")
-                        .update())
+                            "SELECT * FROM account_lifecycle.apply_standing_transition(gen_random_uuid(), 0, 'active', 'x')")
+                        .query()
+                        .listOfRows())
+            .hasStackTraceContaining("permission denied");
+        assertThatThrownBy(
+                () -> jdbc.sql("SELECT account_lifecycle.reconcile_runtime_privileges()").query().listOfRows())
             .hasStackTraceContaining("permission denied");
       } finally {
         dev.kpssos.platform.foundation.testsupport.PostgresSupport.execIgnore("DROP ROLE IF EXISTS " + foreignRole);
@@ -157,7 +205,7 @@ class AccountLifecyclePrivilegeIT {
   }
 
   @Test
-  void aDatabaseWithNoRuntimeRoleStillMigratesCleanlyV003GrantIsASafeNoOp() {
+  void aDatabaseWithNoRuntimeRoleStillMigratesCleanlyV003AndV004GrantsAreSafeNoOps() {
     try (AccountLifecycleProvisioning p = AccountLifecycleProvisioning.migratedWithoutRuntimeRole()) {
       JdbcClient jdbc = JdbcClient.create(p.ownerConnection());
       assertThat(
