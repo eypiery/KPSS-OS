@@ -118,8 +118,9 @@ class MigrationPrivilegeIT {
 
     MigrationOutcome outcome = owner.migrate();
     assertThat(outcome.status()).isEqualTo(MigrationOutcome.Status.UP_TO_DATE);
-    // V001 + V002 + V003 (schema) + V004 (mutation boundary) + V005 (W2-C init/backfill) + V006 (W2-D registration shadow)
-    assertThat(outcome.migrationsApplied()).isEqualTo(6);
+    // V001 + V002 + V003 (schema) + V004 (mutation boundary) + V005 (W2-C init/backfill)
+    // + V006 (W2-D registration shadow) + V007 (W2-D shadow hardening remediation)
+    assertThat(outcome.migrationsApplied()).isEqualTo(7);
     assertThat(owner.usingDedicatedCredential()).isTrue();
 
     JdbcClient runtime = JdbcClient.create(seam.runtimeDs);
@@ -274,7 +275,7 @@ class MigrationPrivilegeIT {
     PlatformMigrationRunner owner =
         new PlatformMigrationRunner(new MigrationDataSource(seam.ownerDs, true), defaults(true));
 
-    assertThat(owner.migrate().migrationsApplied()).isEqualTo(6);
+    assertThat(owner.migrate().migrationsApplied()).isEqualTo(7);
     MigrationOutcome second = owner.migrate();
     assertThat(second.status()).isEqualTo(MigrationOutcome.Status.UP_TO_DATE);
     assertThat(second.migrationsApplied()).isZero();
@@ -284,7 +285,7 @@ class MigrationPrivilegeIT {
             .sql("SELECT count(*)::bigint FROM flyway_schema_history WHERE version IS NOT NULL AND success")
             .query(Long.class)
             .single();
-    assertThat(versions).isEqualTo(6);
+    assertThat(versions).isEqualTo(7);
   }
 
   // ---- R3E #8 — a failed migration keeps readiness down and startup fails closed

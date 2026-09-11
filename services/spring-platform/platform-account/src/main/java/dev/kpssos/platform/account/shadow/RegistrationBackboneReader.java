@@ -1,6 +1,5 @@
 package dev.kpssos.platform.account.shadow;
 
-import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.List;
 import javax.sql.DataSource;
@@ -12,10 +11,21 @@ import org.springframework.jdbc.core.simple.JdbcClient;
  * {@code kpss_platform_backbone}) — transport infrastructure, NOT a bounded-context DB, NOT
  * the Account Lifecycle schema.
  *
- * <p>Bounded, keyset ({@code (published_at, event_id)}) paging (§J13 — no {@code OFFSET}).
- * The {@code event_type} filter is a bound parameter, never interpolated. It issues
- * {@code SELECT} only — the {@link DataSource} it is handed authenticates as a narrow
- * read-only role that cannot write the backbone and holds no grant on any business schema.
+ * <p><b>Ordering (W2-D remediation — {@code W2_D_CURSOR_LATE_COMMIT_INVISIBILITY}).</b> Rows
+ * are ordered and paged by {@code append_xid} (the inserting transaction's 64-bit
+ * non-wrapping id), NEVER by {@code published_at} (which is transaction-start, not commit,
+ * order). {@link #poll} additionally returns ONLY rows whose {@code append_xid} is strictly
+ * below the current transaction visibility horizon
+ * ({@code pg_snapshot_xmin(pg_current_snapshot())}) — a value no in-flight or future
+ * transaction can undercut — so the consumer never advances its cursor past a position a
+ * still-running earlier transaction could later fill. {@link #backlog} counts every
+ * visible-yet-unconsumed row (settled or not), so it cannot report zero while a committed
+ * event remains unseen.
+ *
+ * <p>Bounded, keyset paging (§J13 — no {@code OFFSET}). The {@code event_type} filter is a
+ * bound parameter, never interpolated. {@code SELECT} only — the {@link DataSource} it is
+ * handed authenticates as a narrow read-only role that cannot write the backbone and holds
+ * no grant on any business schema.
  */
 public final class RegistrationBackboneReader {
 
@@ -27,49 +37,60 @@ public final class RegistrationBackboneReader {
     this.jdbc = JdbcClient.create(backboneReadDataSource);
   }
 
-  /** The next bounded batch of messages of {@code eventType} strictly after {@code cursor}. */
+  /**
+   * The next bounded batch of <b>settled</b> messages of {@code eventType} strictly after
+   * {@code cursor} — settled = {@code append_xid} below the transaction visibility horizon.
+   */
   public List<BackboneMessage> poll(String eventType, BackboneCursor cursor, int limit) {
     int bounded = Math.min(Math.max(1, limit), MAX_BATCH);
     return jdbc
         .sql(
             """
-            SELECT event_id, event_type, envelope::text AS envelope_json, published_at
+            SELECT event_id, event_type, envelope::text AS envelope_json, published_at,
+                   append_xid::text::bigint AS append_xid
             FROM platform_event_backbone
             WHERE event_type = ?
-              AND (published_at, event_id) > (?::timestamptz, ?::uuid)
-            ORDER BY published_at, event_id
+              AND append_xid > ?::xid8
+              AND append_xid < pg_snapshot_xmin(pg_current_snapshot())
+            ORDER BY append_xid
             LIMIT ?
             """)
-        .params(eventType, cursor.publishedAt().toString(), cursor.eventId().toString(), bounded)
+        .params(eventType, Long.toString(cursor.appendXid()), bounded)
         .query(
             (rs, rowNum) ->
                 new BackboneMessage(
                     rs.getString("event_id"),
                     rs.getString("event_type"),
                     rs.getString("envelope_json"),
-                    rs.getObject("published_at", OffsetDateTime.class).toInstant()))
+                    rs.getObject("published_at", OffsetDateTime.class).toInstant(),
+                    rs.getLong("append_xid")))
         .list();
   }
 
-  /** How many messages of {@code eventType} remain strictly after {@code cursor} (lag / drain signal). */
+  /**
+   * How many messages of {@code eventType} are committed / visible and not yet consumed
+   * (strictly after {@code cursor}) — <b>no</b> horizon filter, so a committed event an
+   * in-flight transaction is blocking is still counted (truthful lag / drain signal).
+   */
   public long backlog(String eventType, BackboneCursor cursor) {
     return jdbc
         .sql(
             "SELECT count(*)::bigint FROM platform_event_backbone"
-                + " WHERE event_type = ? AND (published_at, event_id) > (?::timestamptz, ?::uuid)")
-        .params(eventType, cursor.publishedAt().toString(), cursor.eventId().toString())
+                + " WHERE event_type = ? AND append_xid > ?::xid8")
+        .params(eventType, Long.toString(cursor.appendXid()))
         .query(Long.class)
         .single();
   }
 
-  /** The newest {@code published_at} on the backbone for {@code eventType}, or {@code null} when empty. */
-  public Instant newestPublishedAt(String eventType) {
-    OffsetDateTime newest =
-        jdbc.sql("SELECT max(published_at) FROM platform_event_backbone WHERE event_type = ?")
+  /** The largest settled {@code append_xid} for {@code eventType}, or {@code 0} when none. */
+  public long settledHead(String eventType) {
+    Long head =
+        jdbc.sql(
+                "SELECT coalesce(max(append_xid::text::bigint), 0) FROM platform_event_backbone"
+                    + " WHERE event_type = ? AND append_xid < pg_snapshot_xmin(pg_current_snapshot())")
             .param(eventType)
-            .query(OffsetDateTime.class)
-            .optional()
-            .orElse(null);
-    return newest == null ? null : newest.toInstant();
+            .query(Long.class)
+            .single();
+    return head == null ? 0L : head;
   }
 }

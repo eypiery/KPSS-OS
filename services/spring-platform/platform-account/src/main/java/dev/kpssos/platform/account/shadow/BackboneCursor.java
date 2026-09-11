@@ -1,27 +1,30 @@
 package dev.kpssos.platform.account.shadow;
 
-import java.time.Instant;
-import java.util.UUID;
-
 /**
- * A keyset position over the backbone's {@code (published_at, event_id)} ordering (§J13 — no
- * {@code OFFSET}). {@link #START} is "before the first row".
+ * A consumption position over the backbone's {@code append_xid} — the inserting
+ * transaction's 64-bit non-wrapping id (W2-D remediation — {@code W2_D_CURSOR_LATE_COMMIT_INVISIBILITY}).
+ * {@link #START} is "before the first row".
  *
- * <p>The cursor is a within-drain scan optimisation only; it is NOT the durability boundary.
- * A restart resets to {@link #START} and re-scans — the durable {@code account_registration_receipt}
- * makes re-processing a safe no-op (at-least-once + durable idempotency).
+ * <p>The cursor advances ONLY past rows whose {@code append_xid} is below the current
+ * transaction visibility horizon ({@code pg_snapshot_xmin(pg_current_snapshot())}), so a row
+ * that a longer-running earlier transaction later commits — and which would carry an older
+ * {@code published_at} — is still delivered to the live consumer without a restart / reset.
+ *
+ * <p>It is a within-drain scan optimisation, NOT the durability boundary. A restart resets to
+ * {@link #START} and re-scans; the durable {@code account_registration_receipt} makes
+ * re-processing a safe no-op (at-least-once + durable idempotency).
  */
-public record BackboneCursor(Instant publishedAt, UUID eventId) {
+public record BackboneCursor(long appendXid) {
 
-  public static final BackboneCursor START = new BackboneCursor(Instant.EPOCH, new UUID(0L, 0L));
+  public static final BackboneCursor START = new BackboneCursor(0L);
 
   public BackboneCursor {
-    if (publishedAt == null || eventId == null) {
-      throw new IllegalArgumentException("BackboneCursor requires publishedAt and eventId");
+    if (appendXid < 0) {
+      throw new IllegalArgumentException("BackboneCursor.appendXid must not be negative");
     }
   }
 
-  public static BackboneCursor after(BackboneMessage message) {
-    return new BackboneCursor(message.publishedAt(), UUID.fromString(message.eventId()));
+  public static BackboneCursor at(long appendXid) {
+    return new BackboneCursor(appendXid);
   }
 }

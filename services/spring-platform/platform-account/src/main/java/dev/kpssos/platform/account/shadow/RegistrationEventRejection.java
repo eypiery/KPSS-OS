@@ -17,6 +17,7 @@ public class RegistrationEventRejection extends PlatformException {
   public enum Reason {
     UNPARSEABLE_JSON,
     MALFORMED_ENVELOPE,
+    MISSING_REQUIRED_FIELD,
     WRONG_TYPE,
     WRONG_VERSION,
     MISSING_EVENT_ID,
@@ -25,7 +26,11 @@ public class RegistrationEventRejection extends PlatformException {
     INVALID_USER_UUID,
     PAYLOAD_MISMATCH,
     INVALID_LINEAGE,
-    INVALID_TIMESTAMP
+    INVALID_CAUSATION_ID,
+    INVALID_TIMESTAMP,
+    INVALID_TRACEPARENT,
+    INVALID_TRACESTATE,
+    INVALID_AGGREGATE_VERSION
   }
 
   private final transient Reason reason;

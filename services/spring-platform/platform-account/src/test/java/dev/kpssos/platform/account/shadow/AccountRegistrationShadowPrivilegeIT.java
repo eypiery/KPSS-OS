@@ -78,6 +78,13 @@ class AccountRegistrationShadowPrivilegeIT {
             .hasStackTraceContaining("permission denied");
       }
 
+      // W2-D remediation (W2_D_RECONCILER_RUNTIME_SELF_REGRANT): the runtime role holds NO
+      // EXECUTE on the SECURITY DEFINER reconciler, so an operator-revoked privilege can never
+      // be restored by the runtime itself (M39 revocable least privilege).
+      assertThatThrownBy(
+              () -> app.sql("SELECT account_lifecycle.reconcile_shadow_privileges()").query().listOfRows())
+          .hasStackTraceContaining("permission denied for function reconcile_shadow_privileges");
+
       // still fenced out of the W2-C checkpoint objects (unchanged) and raw standing DML
       assertThatThrownBy(
               () ->

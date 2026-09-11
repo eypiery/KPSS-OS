@@ -111,6 +111,20 @@ class RegistrationShadowConsumerIT {
     assertThat(receipts()).as("no consumer receipt").isZero();
   }
 
+  /** Put an exact wire envelope on the REAL backbone transport table, then drain it. */
+  private RegistrationShadowResult inject(UUID user, java.util.Map<String, Object> overrides) {
+    harness.injectRawBackboneMessage(
+        "account.registered", RegistrationEventFixtures.rawJson(user, overrides));
+    return consumer.drainOnce(10);
+  }
+
+  private void assertRejectedWithNoEffect(RegistrationShadowResult result, RegistrationEventRejection.Reason reason) {
+    assertThat(result.rejected()).as("the schema-invalid event was rejected").isGreaterThanOrEqualTo(1);
+    assertThat(result.rejectionsByReason()).containsKey(reason);
+    assertThat(result.consumed()).isZero();
+    assertNoAccountEffect();
+  }
+
   // ---- matrix ------------------------------------------------------------
 
   @Test // 1 + 2
@@ -381,5 +395,175 @@ class RegistrationShadowConsumerIT {
     RegistrationShadowResult quiet = consumer.drainOnce(10);
     assertThat(quiet.examined()).isZero();
     assertThat(quiet.consumed()).isZero();
+  }
+
+  // ---- W2-D remediation: W2_D_ENVELOPE_SCHEMA_VALIDATION_GAPS -------------
+  // The full known-field contract attack matrix, each event travelling the REAL local backbone
+  // (row in platform_event_backbone, polled by RegistrationBackboneReader). Every invalid
+  // event: rejected > 0, 0 new AccountStanding, 0 transition, 0 durable success receipt.
+
+  @Test
+  void aMissingCausationIdKeyIsRejectedBeforeAnyAccountEffect() {
+    assertRejectedWithNoEffect(
+        inject(
+            RegistrationEventFixtures.deterministicUser(40),
+            java.util.Map.of("causationId", RegistrationEventFixtures.REMOVE)),
+        RegistrationEventRejection.Reason.INVALID_CAUSATION_ID);
+  }
+
+  @Test
+  void anInvalidCausationIdValueIsRejectedBeforeAnyAccountEffect() {
+    assertRejectedWithNoEffect(
+        inject(RegistrationEventFixtures.deterministicUser(41), java.util.Map.of("causationId", "not a lineage!")),
+        RegistrationEventRejection.Reason.INVALID_CAUSATION_ID);
+  }
+
+  @Test
+  void anInvalidCorrelationIdIsRejectedBeforeAnyAccountEffect() {
+    assertRejectedWithNoEffect(
+        inject(RegistrationEventFixtures.deterministicUser(42), java.util.Map.of("correlationId", "white space")),
+        RegistrationEventRejection.Reason.INVALID_LINEAGE);
+  }
+
+  @Test
+  void aMalformedEventIdIsRejectedBeforeAnyAccountEffect() {
+    assertRejectedWithNoEffect(
+        inject(RegistrationEventFixtures.deterministicUser(43), java.util.Map.of("eventId", "00000000-not-a-uuid")),
+        RegistrationEventRejection.Reason.MALFORMED_EVENT_ID);
+  }
+
+  @Test
+  void aMissingProducerIsRejectedBeforeAnyAccountEffect() {
+    assertRejectedWithNoEffect(
+        inject(
+            RegistrationEventFixtures.deterministicUser(44),
+            java.util.Map.of("producer", RegistrationEventFixtures.REMOVE)),
+        RegistrationEventRejection.Reason.MISSING_REQUIRED_FIELD);
+  }
+
+  @Test
+  void anEmptyProducerIsRejectedBeforeAnyAccountEffect() {
+    assertRejectedWithNoEffect(
+        inject(RegistrationEventFixtures.deterministicUser(45), java.util.Map.of("producer", "")),
+        RegistrationEventRejection.Reason.MISSING_REQUIRED_FIELD);
+  }
+
+  @Test
+  void aWrongAggregateTypeIsRejectedBeforeAnyAccountEffect() {
+    assertRejectedWithNoEffect(
+        inject(RegistrationEventFixtures.deterministicUser(46), java.util.Map.of("aggregateType", "user")),
+        RegistrationEventRejection.Reason.MALFORMED_ENVELOPE);
+  }
+
+  @Test
+  void aWhitespacePaddedAggregateIdUuidIsRejectedNeverTrimmed() {
+    UUID user = RegistrationEventFixtures.deterministicUser(47);
+    assertRejectedWithNoEffect(
+        inject(user, java.util.Map.of("aggregateId", " " + user + " ")),
+        RegistrationEventRejection.Reason.MALFORMED_ENVELOPE);
+  }
+
+  @Test
+  void aWhitespacePaddedPayloadUserIdUuidIsRejectedNeverTrimmed() {
+    UUID user = RegistrationEventFixtures.deterministicUser(48);
+    assertRejectedWithNoEffect(
+        inject(user, java.util.Map.of("payload", java.util.Map.of("userId", " " + user + " "))),
+        RegistrationEventRejection.Reason.INVALID_USER_UUID);
+  }
+
+  @Test
+  void anAggregateIdThatDisagreesWithPayloadUserIdIsRejectedBeforeAnyAccountEffect() {
+    UUID user = RegistrationEventFixtures.deterministicUser(49);
+    UUID other = RegistrationEventFixtures.deterministicUser(50);
+    assertRejectedWithNoEffect(
+        inject(user, java.util.Map.of("payload", java.util.Map.of("userId", other.toString()))),
+        RegistrationEventRejection.Reason.PAYLOAD_MISMATCH);
+  }
+
+  @Test
+  void anInvalidTraceparentIsRejectedBeforeAnyAccountEffect() {
+    assertRejectedWithNoEffect(
+        inject(RegistrationEventFixtures.deterministicUser(51), java.util.Map.of("traceparent", "00-abc-def-01")),
+        RegistrationEventRejection.Reason.INVALID_TRACEPARENT);
+  }
+
+  @Test
+  void aMalformedLengthTraceparentIsRejectedBeforeAnyAccountEffect() {
+    assertRejectedWithNoEffect(
+        inject(
+            RegistrationEventFixtures.deterministicUser(52),
+            java.util.Map.of("traceparent", "00-0af7651916cd43dd8448eb211c80319c-b7ad6b71-01")),
+        RegistrationEventRejection.Reason.INVALID_TRACEPARENT);
+  }
+
+  @Test
+  void anInvalidTracestateIsRejectedBeforeAnyAccountEffect() {
+    assertRejectedWithNoEffect(
+        inject(RegistrationEventFixtures.deterministicUser(53), java.util.Map.of("tracestate", "has\ttab")),
+        RegistrationEventRejection.Reason.INVALID_TRACESTATE);
+  }
+
+  @Test
+  void aNonAsciiTracestateIsRejectedBeforeAnyAccountEffect() {
+    assertRejectedWithNoEffect(
+        inject(RegistrationEventFixtures.deterministicUser(54), java.util.Map.of("tracestate", "kpss=é")),
+        RegistrationEventRejection.Reason.INVALID_TRACESTATE);
+  }
+
+  @Test
+  void aNegativeAggregateVersionIsRejectedBeforeAnyAccountEffect() {
+    assertRejectedWithNoEffect(
+        inject(RegistrationEventFixtures.deterministicUser(55), java.util.Map.of("aggregateVersion", -1)),
+        RegistrationEventRejection.Reason.INVALID_AGGREGATE_VERSION);
+  }
+
+  @Test
+  void aWrongTypeAggregateVersionIsRejectedBeforeAnyAccountEffect() {
+    assertRejectedWithNoEffect(
+        inject(RegistrationEventFixtures.deterministicUser(56), java.util.Map.of("aggregateVersion", "seven")),
+        RegistrationEventRejection.Reason.INVALID_AGGREGATE_VERSION);
+  }
+
+  @Test
+  void aNonRfc3339OccurredAtIsRejectedBeforeAnyAccountEffect() {
+    assertRejectedWithNoEffect(
+        inject(RegistrationEventFixtures.deterministicUser(57), java.util.Map.of("occurredAt", "2026-09-07T12:00:00")),
+        RegistrationEventRejection.Reason.INVALID_TIMESTAMP);
+  }
+
+  // ---- retained: valid + tolerant-reader variants still pass -------------
+
+  @Test
+  void aRootEventWithAnExplicitNullCausationIdIsConsumed() {
+    UUID user = RegistrationEventFixtures.deterministicUser(58);
+    RegistrationShadowResult result =
+        inject(user, java.util.Map.of("causationId", RegistrationEventFixtures.EXPLICIT_NULL));
+    assertThat(result.consumed()).isEqualTo(1);
+    assertThat(standingOf(user)).contains("active");
+    assertThat(receipts()).isEqualTo(1);
+  }
+
+  @Test
+  void anUnknownExtraEnvelopeFieldIsToleratedAndConsumed() {
+    UUID user = RegistrationEventFixtures.deterministicUser(59);
+    RegistrationShadowResult result = inject(user, java.util.Map.of("somethingTheProducerAdded", "later"));
+    assertThat(result.consumed()).isEqualTo(1);
+    assertThat(standingOf(user)).contains("active");
+  }
+
+  @Test
+  void aSameMajorMinorPatchEnvelopeVersionIsConsumed() {
+    UUID user = RegistrationEventFixtures.deterministicUser(60);
+    RegistrationShadowResult result = inject(user, java.util.Map.of("version", "1.7.3"));
+    assertThat(result.consumed()).isEqualTo(1);
+    assertThat(standingOf(user)).contains("active");
+  }
+
+  @Test
+  void aValidAggregateVersionOnARegistrationEventIsConsumed() {
+    UUID user = RegistrationEventFixtures.deterministicUser(61);
+    RegistrationShadowResult result = inject(user, java.util.Map.of("aggregateVersion", 0));
+    assertThat(result.consumed()).isEqualTo(1);
+    assertThat(standingOf(user)).contains("active");
   }
 }

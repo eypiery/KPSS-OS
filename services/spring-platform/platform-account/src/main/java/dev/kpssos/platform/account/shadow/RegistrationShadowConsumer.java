@@ -15,12 +15,18 @@ import java.util.Map;
  * a bound SQL filter). It never reads the account status-change or deletion-request event
  * types, and it produces no event — no feedback loop.
  *
+ * <p>Ordering (W2-D remediation): the cursor keys off {@code append_xid} (the inserting
+ * transaction's id) and only advances past positions below the transaction visibility
+ * horizon, so a committed {@code account.registered} event can never stay permanently
+ * invisible to the live consumer because commit order differed from {@code published_at}
+ * order.
+ *
  * <p>Per message: strict contract parsing ({@link RegistrationEventValidator}) BEFORE the
  * handler; a rejected message triggers no mutation and no receipt. A valid message is consumed
  * in ONE Account Lifecycle transaction (business effect + durable receipt commit together).
  * A handler/DB failure rolls back with no receipt and HALTS the batch before that message —
- * a later pass retries it (at-least-once). The keyset cursor is in-memory only; a restart
- * resets it and the durable {@code account_registration_receipt} makes re-scanning safe.
+ * a later pass retries it (at-least-once). The cursor is in-memory only; a restart resets it
+ * and the durable {@code account_registration_receipt} makes re-scanning safe.
  */
 public final class RegistrationShadowConsumer {
 
@@ -67,12 +73,16 @@ public final class RegistrationShadowConsumer {
     this.cursor = BackboneCursor.START;
   }
 
-  /** How many {@code account.registered} messages remain strictly after the current cursor. */
+  /**
+   * How many {@code account.registered} messages are committed / visible and not yet consumed
+   * (settled or blocked behind an in-flight transaction) — cannot report zero while a
+   * committed event remains unseen.
+   */
   public long backlog() {
     return reader.backlog(EVENT_TYPE, cursor);
   }
 
-  /** Drain one bounded batch. */
+  /** Drain one bounded batch of settled messages. */
   public RegistrationShadowResult drainOnce(int batchSize) {
     List<BackboneMessage> batch = reader.poll(EVENT_TYPE, cursor, batchSize);
 
@@ -94,7 +104,7 @@ public final class RegistrationShadowConsumer {
         telemetry.rejected(rejection.reason());
         byReason.merge(rejection.reason(), 1, Integer::sum);
         rejected++;
-        working = BackboneCursor.after(message); // structurally invalid — never succeeds; skip it
+        working = BackboneCursor.at(message.appendXid()); // settled + structurally invalid — never succeeds; skip
         continue;
       }
 
@@ -116,7 +126,7 @@ public final class RegistrationShadowConsumer {
         case BOOTSTRAP_EXISTING -> existing++;
         case DUPLICATE -> duplicates++;
       }
-      working = BackboneCursor.after(message); // advance ONLY after commit
+      working = BackboneCursor.at(message.appendXid()); // advance ONLY after commit
     }
 
     this.cursor = working;
@@ -129,9 +139,11 @@ public final class RegistrationShadowConsumer {
   }
 
   /**
-   * Drain repeatedly until the backbone is drained relative to the cursor, a handler failure
-   * halts progress, or {@code maxPasses} is reached. Returns the aggregate of the passes —
-   * LOCAL clean-window evidence.
+   * Drain repeatedly until every committed {@code account.registered} event is consumed
+   * (backlog zero), a handler failure halts progress, or {@code maxPasses} is reached. A pass
+   * that finds no <i>settled</i> message but still reports backlog (an in-flight transaction
+   * is blocking a committed event) waits a bounded moment and retries — so the LOCAL
+   * clean-window evidence is truthful. Returns the aggregate of the passes.
    */
   public DrainSummary drainToQuiescence(int batchSize, int maxPasses) {
     int passes = 0;
@@ -155,11 +167,24 @@ public final class RegistrationShadowConsumer {
         halted = true;
         break;
       }
-      if (pass.examined() == 0) {
+      if (backlog() == 0) {
         break;
+      }
+      if (pass.examined() == 0) {
+        // committed events remain but none are settled yet — an in-flight transaction is
+        // blocking them; wait a bounded moment for the horizon to advance.
+        sleepQuietly(25);
       }
     }
     return new DrainSummary(passes, consumed, duplicates, created, existing, rejected, failed, halted, backlog());
+  }
+
+  private static void sleepQuietly(long millis) {
+    try {
+      Thread.sleep(millis);
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+    }
   }
 
   /** Aggregate of a {@link #drainToQuiescence} run. */

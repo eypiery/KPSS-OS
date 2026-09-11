@@ -32,14 +32,14 @@ class AccountRegistrationShadowMigrationIT {
   }
 
   @Test
-  void freshMigrationAppliesExactlyV001ThroughV006AndValidates() {
+  void freshMigrationAppliesExactlyV001ThroughV007AndValidates() {
     String db = "w2d_mig_fresh_" + Long.toHexString(System.nanoTime());
     String url = PostgresSupport.createDatabase(db);
     try {
       Flyway flyway = flyway(url);
       MigrateResult result = flyway.migrate();
-      assertThat(result.migrationsExecuted).isEqualTo(6);
-      assertThat(result.targetSchemaVersion).isEqualTo("006");
+      assertThat(result.migrationsExecuted).isEqualTo(7);
+      assertThat(result.targetSchemaVersion).isEqualTo("007");
       assertThatCode(flyway::validate).doesNotThrowAnyException();
 
       JdbcClient jdbc =
@@ -51,7 +51,7 @@ class AccountRegistrationShadowMigrationIT {
                           + " ORDER BY installed_rank")
                   .query(String.class)
                   .list())
-          .containsExactly("001", "002", "003", "004", "005", "006");
+          .containsExactly("001", "002", "003", "004", "005", "006", "007");
 
       assertThat(
               jdbc.sql(
@@ -79,7 +79,7 @@ class AccountRegistrationShadowMigrationIT {
   }
 
   @Test
-  void upgradeFromAV005DatabaseAppliesOnlyV006() {
+  void upgradeFromAV005DatabaseAppliesV006AndV007() {
     String db = "w2d_mig_up_" + Long.toHexString(System.nanoTime());
     String url = PostgresSupport.createDatabase(db);
     try {
@@ -92,8 +92,8 @@ class AccountRegistrationShadowMigrationIT {
           .migrate();
 
       MigrateResult upgrade = flyway(url).migrate();
-      assertThat(upgrade.migrationsExecuted).isEqualTo(1);
-      assertThat(upgrade.targetSchemaVersion).isEqualTo("006");
+      assertThat(upgrade.migrationsExecuted).isEqualTo(2);
+      assertThat(upgrade.targetSchemaVersion).isEqualTo("007");
 
       MigrateResult again = flyway(url).migrate();
       assertThat(again.migrationsExecuted).isZero();
@@ -103,7 +103,31 @@ class AccountRegistrationShadowMigrationIT {
   }
 
   @Test
-  void theCommittedMigrationSetIsExactlyV001ThroughV006() throws IOException {
+  void upgradeFromAV006DatabaseAppliesOnlyV007() {
+    String db = "w2d_mig_up7_" + Long.toHexString(System.nanoTime());
+    String url = PostgresSupport.createDatabase(db);
+    try {
+      Flyway.configure()
+          .dataSource(url, PostgresSupport.adminUser(), PostgresSupport.adminPassword())
+          .locations("classpath:db/migration")
+          .cleanDisabled(true)
+          .target("006")
+          .load()
+          .migrate();
+
+      MigrateResult upgrade = flyway(url).migrate();
+      assertThat(upgrade.migrationsExecuted).isEqualTo(1);
+      assertThat(upgrade.targetSchemaVersion).isEqualTo("007");
+
+      MigrateResult again = flyway(url).migrate();
+      assertThat(again.migrationsExecuted).isZero();
+    } finally {
+      PostgresSupport.dropDatabaseIfExists(db);
+    }
+  }
+
+  @Test
+  void theCommittedMigrationSetIsExactlyV001ThroughV007() throws IOException {
     Path here = Path.of("").toAbsolutePath();
     Path migrations = null;
     for (Path candidate :
@@ -124,9 +148,9 @@ class AccountRegistrationShadowMigrationIT {
               .filter(name -> name.startsWith("V") && name.endsWith(".sql"))
               .sorted()
               .toList();
-      assertThat(names).allMatch(name -> name.matches("V00[1-6]__.*\\.sql")).hasSize(6);
-      assertThat(names.get(5)).startsWith("V006__");
-      assertThat(names).noneMatch(name -> name.matches("V00[7-9]__.*") || name.matches("V0[1-9][0-9]__.*"));
+      assertThat(names).allMatch(name -> name.matches("V00[1-7]__.*\\.sql")).hasSize(7);
+      assertThat(names.get(6)).startsWith("V007__");
+      assertThat(names).noneMatch(name -> name.matches("V00[8-9]__.*") || name.matches("V0[1-9][0-9]__.*"));
     }
   }
 }

@@ -2,7 +2,6 @@ package dev.kpssos.platform.account.shadow;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -15,6 +14,12 @@ import org.springframework.jdbc.core.simple.JdbcClient;
  * reads, and it applies the canonical §C10 monotonic {@code aggregateVersion} ordering
  * policy. It is never wired into any request path — {@link #checkAccess} exists only so the
  * fail-closed security semantics can be asserted in a test.
+ *
+ * <p>It scans by {@code append_xid} below the transaction visibility horizon — the same
+ * late-commit-safe cursor the production consumer uses (W2-D remediation
+ * {@code W2_D_CURSOR_LATE_COMMIT_INVISIBILITY}) — so a status event committed late by a
+ * longer-running transaction is still seen and correctly stale-rejected by the ordering
+ * policy rather than silently skipped.
  */
 final class CanaryStandingProjection {
 
@@ -39,8 +44,7 @@ final class CanaryStandingProjection {
   private final AccountRegistrationShadowTelemetry telemetry;
   private final Map<UUID, Projected> state = new HashMap<>();
 
-  private OffsetDateTime cursor = OffsetDateTime.parse("1970-01-01T00:00:00Z");
-  private UUID cursorEventId = new UUID(0L, 0L);
+  private long cursorAppendXid = 0L;
   private boolean available = true;
 
   CanaryStandingProjection(JdbcClient backboneJdbc, ObjectMapper mapper, AccountRegistrationShadowTelemetry telemetry) {
@@ -49,32 +53,26 @@ final class CanaryStandingProjection {
     this.telemetry = telemetry;
   }
 
-  /** Consume every not-yet-seen {@code account.status.changed} message and apply the ordering policy. */
+  /** Consume every settled not-yet-seen {@code account.status.changed} message and apply the ordering policy. */
   int drain() {
     var rows =
         jdbc.sql(
                 """
-                SELECT event_id, envelope::text AS envelope_json, published_at
+                SELECT envelope::text AS envelope_json, append_xid::text::bigint AS append_xid
                 FROM platform_event_backbone
                 WHERE event_type = ?
-                  AND (published_at, event_id) > (?::timestamptz, ?::uuid)
-                ORDER BY published_at, event_id
+                  AND append_xid > ?::xid8
+                  AND append_xid < pg_snapshot_xmin(pg_current_snapshot())
+                ORDER BY append_xid
                 """)
-            .params(EVENT_TYPE, cursor.toString(), cursorEventId.toString())
-            .query(
-                (rs, n) ->
-                    new String[] {
-                      rs.getString("event_id"),
-                      rs.getString("envelope_json"),
-                      rs.getObject("published_at", OffsetDateTime.class).toString()
-                    })
+            .params(EVENT_TYPE, Long.toString(cursorAppendXid))
+            .query((rs, n) -> new Object[] {rs.getString("envelope_json"), rs.getLong("append_xid")})
             .list();
 
     int applied = 0;
-    for (String[] row : rows) {
-      apply(row[1]);
-      cursor = OffsetDateTime.parse(row[2]);
-      cursorEventId = UUID.fromString(row[0]);
+    for (Object[] row : rows) {
+      apply((String) row[0]);
+      cursorAppendXid = (Long) row[1];
       applied++;
     }
     return applied;

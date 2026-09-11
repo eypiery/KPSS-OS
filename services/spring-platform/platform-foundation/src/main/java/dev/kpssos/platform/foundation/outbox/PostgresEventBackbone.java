@@ -25,6 +25,20 @@ import org.springframework.transaction.support.TransactionTemplate;
  *
  * <p>Idempotent by {@code event_id}: {@code INSERT ... ON CONFLICT DO NOTHING}, then a
  * canonical-content comparison decides {@code ALREADY_PRESENT} vs a fail-closed conflict.
+ *
+ * <p><b>Append position (W2-D remediation — {@code W2_D_CURSOR_LATE_COMMIT_INVISIBILITY}).</b>
+ * {@code published_at} is {@code now()} / {@code transaction_timestamp()} — <i>transaction
+ * start</i> time, NOT commit order. A consumer that keys off {@code (published_at, event_id)}
+ * can advance its cursor past a row that a longer-running earlier transaction later commits
+ * with an older {@code published_at}, hiding that committed row from the live consumer. Every
+ * row therefore also carries {@code append_xid xid8 DEFAULT pg_current_xact_id()} — the
+ * inserting transaction's 64-bit, non-wrapping, strictly-monotonic id. A consumer advances
+ * its cursor only past rows whose {@code append_xid} is below the current transaction
+ * <i>visibility horizon</i> ({@code pg_snapshot_xmin(pg_current_snapshot())}); any row an
+ * in-flight transaction could still commit has {@code append_xid >= horizon} and is left for
+ * a later poll — so no committed event can stay permanently invisible. This is the local
+ * Postgres-transport mechanism; a production backbone (product-open) uses native
+ * commit-ordered offsets.
  */
 public class PostgresEventBackbone implements EventBackbone {
 
@@ -55,7 +69,13 @@ public class PostgresEventBackbone implements EventBackbone {
     ensureSchema();
   }
 
-  /** Transport-infra bootstrap — a separate DB with a single append-only table. */
+  /**
+   * Transport-infra bootstrap — a separate DB with a single append-only table. Idempotent:
+   * safe to run on every construction. The {@code append_xid} column + its provisioning is
+   * additive and forward-only (the local backbone has no Flyway stream — this Java-driven
+   * {@code CREATE TABLE IF NOT EXISTS} / {@code ADD COLUMN IF NOT EXISTS} <i>is</i> the
+   * backbone-transport migration mechanism; see the class javadoc).
+   */
   public final void ensureSchema() {
     jdbc.sql(
             """
@@ -67,6 +87,18 @@ public class PostgresEventBackbone implements EventBackbone {
               published_at       TIMESTAMPTZ NOT NULL DEFAULT now()
             )
             """)
+        .update();
+
+    // Append position — the inserting transaction's 64-bit non-wrapping id (W2-D remediation
+    // W2_D_CURSOR_LATE_COMMIT_INVISIBILITY). Additive; existing rows are backfilled with one
+    // value (they are all long-settled) before NOT NULL.
+    jdbc.sql("ALTER TABLE platform_event_backbone ADD COLUMN IF NOT EXISTS append_xid xid8").update();
+    jdbc.sql("UPDATE platform_event_backbone SET append_xid = pg_current_xact_id() WHERE append_xid IS NULL").update();
+    jdbc.sql("ALTER TABLE platform_event_backbone ALTER COLUMN append_xid SET DEFAULT pg_current_xact_id()").update();
+    jdbc.sql("ALTER TABLE platform_event_backbone ALTER COLUMN append_xid SET NOT NULL").update();
+    jdbc.sql(
+            "CREATE INDEX IF NOT EXISTS idx_platform_event_backbone_type_append_xid"
+                + " ON platform_event_backbone (event_type, append_xid)")
         .update();
   }
 

@@ -7,5 +7,9 @@ import java.time.Instant;
  * ({@code platform_event_backbone}, DB {@code kpss_platform_backbone}). Strings on purpose —
  * {@link RegistrationEventValidator} is the single place the envelope JSON is parsed and
  * strictly validated.
+ *
+ * <p>{@code appendXid} is the inserting transaction's id (the consumption ordering key);
+ * {@code publishedAt} is retained for observability only, never for ordering.
  */
-public record BackboneMessage(String eventId, String eventType, String envelopeJson, Instant publishedAt) {}
+public record BackboneMessage(
+    String eventId, String eventType, String envelopeJson, Instant publishedAt, long appendXid) {}
