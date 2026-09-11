@@ -15,11 +15,13 @@ import org.springframework.jdbc.core.simple.JdbcClient;
  * policy. It is never wired into any request path — {@link #checkAccess} exists only so the
  * fail-closed security semantics can be asserted in a test.
  *
- * <p>It scans by {@code append_xid} below the transaction visibility horizon — the same
- * late-commit-safe cursor the production consumer uses (W2-D remediation
- * {@code W2_D_CURSOR_LATE_COMMIT_INVISIBILITY}) — so a status event committed late by a
- * longer-running transaction is still seen and correctly stale-rejected by the ordering
- * policy rather than silently skipped.
+ * <p>It scans by the ROW pair {@code (append_xid, event_id)} below the transaction visibility
+ * horizon — the same cursor design the production consumer uses (W2-D remediation
+ * {@code W2_D_CURSOR_LATE_COMMIT_INVISIBILITY} + {@code W2_D_XID_CURSOR_NON_UNIQUE_ROW_LOSS})
+ * — so a status event committed late by a longer-running transaction is still seen and
+ * correctly stale-rejected by the ordering policy rather than silently skipped, and several
+ * status events committed by ONE transaction (sharing one {@code append_xid}) are never torn
+ * across a page boundary.
  */
 final class CanaryStandingProjection {
 
@@ -45,6 +47,7 @@ final class CanaryStandingProjection {
   private final Map<UUID, Projected> state = new HashMap<>();
 
   private long cursorAppendXid = 0L;
+  private UUID cursorEventId = new UUID(0L, 0L);
   private boolean available = true;
 
   CanaryStandingProjection(JdbcClient backboneJdbc, ObjectMapper mapper, AccountRegistrationShadowTelemetry telemetry) {
@@ -58,21 +61,24 @@ final class CanaryStandingProjection {
     var rows =
         jdbc.sql(
                 """
-                SELECT envelope::text AS envelope_json, append_xid::text::bigint AS append_xid
+                SELECT envelope::text AS envelope_json, event_id, append_xid::text::bigint AS append_xid
                 FROM platform_event_backbone
                 WHERE event_type = ?
-                  AND append_xid > ?::xid8
+                  AND (append_xid, event_id) > (?::xid8, ?::uuid)
                   AND append_xid < pg_snapshot_xmin(pg_current_snapshot())
-                ORDER BY append_xid
+                ORDER BY append_xid, event_id
                 """)
-            .params(EVENT_TYPE, Long.toString(cursorAppendXid))
-            .query((rs, n) -> new Object[] {rs.getString("envelope_json"), rs.getLong("append_xid")})
+            .params(EVENT_TYPE, Long.toString(cursorAppendXid), cursorEventId.toString())
+            .query(
+                (rs, n) ->
+                    new Object[] {rs.getString("envelope_json"), rs.getString("event_id"), rs.getLong("append_xid")})
             .list();
 
     int applied = 0;
     for (Object[] row : rows) {
       apply((String) row[0]);
-      cursorAppendXid = (Long) row[1];
+      cursorEventId = UUID.fromString((String) row[1]);
+      cursorAppendXid = (Long) row[2];
       applied++;
     }
     return applied;

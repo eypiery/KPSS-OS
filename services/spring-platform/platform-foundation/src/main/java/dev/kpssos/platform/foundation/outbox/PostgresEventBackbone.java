@@ -1,6 +1,8 @@
 package dev.kpssos.platform.foundation.outbox;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import dev.kpssos.platform.foundation.persistence.SqlSafety;
 import java.util.List;
 import javax.sql.DataSource;
@@ -39,8 +41,31 @@ import org.springframework.transaction.support.TransactionTemplate;
  * a later poll — so no committed event can stay permanently invisible. This is the local
  * Postgres-transport mechanism; a production backbone (product-open) uses native
  * commit-ordered offsets.
+ *
+ * <p><b>{@code append_xid} identifies a transaction, not a row (W2-D remediation —
+ * {@code W2_D_XID_CURSOR_NON_UNIQUE_ROW_LOSS}).</b> Several rows published inside ONE source
+ * transaction (e.g. one relay batch pass) share the SAME {@code append_xid} — an
+ * {@code append_xid}-only cursor cannot resume mid-transaction, so the row's own primary key
+ * {@code event_id} is the required intra-transaction tie-breaker; see the consume-side
+ * {@code platform-account} {@code BackboneCursor} javadoc for the full design.
+ * {@code idx_platform_event_backbone_type_append_xid_event_id} supports the resulting
+ * {@code (event_type, append_xid, event_id)} keyset-paging query shape.
+ *
+ * <p><b>Optional-metadata null omission (W2-D remediation —
+ * {@code W2_D_ENVELOPE_SCHEMA_VALIDATION_GAPS}).</b> {@code aggregateVersion} / {@code
+ * traceparent} / {@code tracestate} are OPTIONAL in the canonical contract and, when PRESENT,
+ * are NOT nullable (Draft 2020-12 {@code type: "integer"} / {@code "string"}, no {@code "null"}
+ * alternative). The generated {@code EnrichedEventEnvelope} (no {@code @JsonInclude}) emits an
+ * explicit JSON {@code null} for every unset optional field — schema-invalid wire output.
+ * {@link #serialize} therefore OMITS the key entirely for those three fields when their value
+ * is null, confined to this one call site (the shared injected {@link ObjectMapper} is never
+ * reconfigured). {@code causationId} is a DIFFERENT case — a REQUIRED KEY the schema explicitly
+ * allows to be {@code null} (a genuine root) — and is left untouched.
  */
 public class PostgresEventBackbone implements EventBackbone {
+
+  /** Optional envelope metadata that is NOT nullable per the canonical schema — omit, never null. */
+  private static final String[] OPTIONAL_NON_NULLABLE_FIELDS = {"aggregateVersion", "traceparent", "tracestate"};
 
   private final JdbcClient jdbc;
   private final ObjectMapper objectMapper;
@@ -99,6 +124,14 @@ public class PostgresEventBackbone implements EventBackbone {
     jdbc.sql(
             "CREATE INDEX IF NOT EXISTS idx_platform_event_backbone_type_append_xid"
                 + " ON platform_event_backbone (event_type, append_xid)")
+        .update();
+
+    // W2-D remediation W2_D_XID_CURSOR_NON_UNIQUE_ROW_LOSS — the consumer now orders/pages by
+    // the ROW pair (append_xid, event_id); an additive covering index supports that shape
+    // (the 2-column index above is kept — additive, no historical data or index dropped).
+    jdbc.sql(
+            "CREATE INDEX IF NOT EXISTS idx_platform_event_backbone_type_append_xid_event_id"
+                + " ON platform_event_backbone (event_type, append_xid, event_id)")
         .update();
   }
 
@@ -159,9 +192,26 @@ public class PostgresEventBackbone implements EventBackbone {
         > 0;
   }
 
+  /**
+   * Serialize the wire envelope, OMITTING {@code aggregateVersion} / {@code traceparent} /
+   * {@code tracestate} entirely when unset (W2-D remediation —
+   * {@code W2_D_ENVELOPE_SCHEMA_VALIDATION_GAPS}) rather than emitting a schema-invalid
+   * explicit {@code null}. {@code causationId} (a required, nullable key) is left untouched.
+   * Confined to this call site — the shared injected {@link #objectMapper} keeps its caller's
+   * configuration.
+   */
   private String serialize(Object value) {
     try {
-      return objectMapper.writeValueAsString(value);
+      JsonNode tree = objectMapper.valueToTree(value);
+      if (tree instanceof ObjectNode envelope) {
+        for (String optionalNonNullable : OPTIONAL_NON_NULLABLE_FIELDS) {
+          JsonNode field = envelope.get(optionalNonNullable);
+          if (field != null && field.isNull()) {
+            envelope.remove(optionalNonNullable);
+          }
+        }
+      }
+      return objectMapper.writeValueAsString(tree);
     } catch (Exception e) {
       throw new IllegalStateException("cannot serialize backbone envelope", e);
     }

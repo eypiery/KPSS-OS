@@ -3,6 +3,7 @@ package dev.kpssos.platform.account.shadow;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 /**
  * The Account Lifecycle registration SHADOW consumer (MIGRATION_ROADMAP §M12.3 SHADOW /
@@ -15,11 +16,13 @@ import java.util.Map;
  * a bound SQL filter). It never reads the account status-change or deletion-request event
  * types, and it produces no event — no feedback loop.
  *
- * <p>Ordering (W2-D remediation): the cursor keys off {@code append_xid} (the inserting
- * transaction's id) and only advances past positions below the transaction visibility
- * horizon, so a committed {@code account.registered} event can never stay permanently
- * invisible to the live consumer because commit order differed from {@code published_at}
- * order.
+ * <p>Ordering (W2-D remediation): the cursor keys off the ROW pair {@code (append_xid,
+ * event_id)} — {@code append_xid} identifies the inserting TRANSACTION (several rows in one
+ * commit share it; {@code event_id} is the intra-transaction tie-breaker) — and only advances
+ * past positions below the transaction visibility horizon. A committed {@code account.registered}
+ * event can therefore never stay permanently invisible because commit order differed from
+ * {@code published_at} order, and a transaction that writes several rows can never have its
+ * later siblings permanently stranded by a page boundary landing mid-transaction.
  *
  * <p>Per message: strict contract parsing ({@link RegistrationEventValidator}) BEFORE the
  * handler; a rejected message triggers no mutation and no receipt. A valid message is consumed
@@ -104,7 +107,9 @@ public final class RegistrationShadowConsumer {
         telemetry.rejected(rejection.reason());
         byReason.merge(rejection.reason(), 1, Integer::sum);
         rejected++;
-        working = BackboneCursor.at(message.appendXid()); // settled + structurally invalid — never succeeds; skip
+        // settled + structurally invalid — never succeeds; skip past THIS row only (not the
+        // whole transaction — a sibling row from the same append_xid is still owed).
+        working = BackboneCursor.at(message.appendXid(), UUID.fromString(message.eventId()));
         continue;
       }
 
@@ -126,7 +131,9 @@ public final class RegistrationShadowConsumer {
         case BOOTSTRAP_EXISTING -> existing++;
         case DUPLICATE -> duplicates++;
       }
-      working = BackboneCursor.at(message.appendXid()); // advance ONLY after commit
+      // advance ONLY after commit, past THIS row only — a sibling row from the same
+      // append_xid (same source transaction) is still owed and must not be skipped.
+      working = BackboneCursor.at(message.appendXid(), UUID.fromString(message.eventId()));
     }
 
     this.cursor = working;

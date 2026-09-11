@@ -5,9 +5,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.kpssos.contracts.generated.AccountRegisteredEventType;
 import dev.kpssos.platform.account.shadow.RegistrationEventRejection.Reason;
 import java.time.Instant;
-import java.time.OffsetDateTime;
-import java.time.format.DateTimeParseException;
+import java.time.LocalDate;
 import java.util.UUID;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
@@ -30,12 +30,16 @@ import java.util.regex.Pattern;
  * missing is a rejection, an explicit {@code null} is accepted.
  *
  * <p>Presence semantics for the OPTIONAL envelope metadata ({@code aggregateVersion},
- * {@code traceparent}, {@code tracestate}): an absent key AND an explicit JSON {@code null}
- * both mean "not supplied" and pass. The canonical new-producer serializer (the generated
- * {@code EnrichedEventEnvelope} + Jackson) emits an explicit {@code null} for every unset
- * optional field, so {@code null} ≡ absent here is required for the accepted W2-A producer's
- * own output to validate (tolerant-reader, §C12). A NON-null value must still satisfy its full
- * schema constraint.
+ * {@code traceparent}, {@code tracestate}): each is {@code type: "integer"} / {@code "string"}
+ * in the canonical schema — NOT nullable. An ABSENT key means "not supplied" and passes; an
+ * EXPLICIT JSON {@code null} does NOT satisfy that type and is REJECTED (W2-D remediation —
+ * {@code W2_D_ENVELOPE_SCHEMA_VALIDATION_GAPS}, second re-audit). The accepted producer
+ * ({@link dev.kpssos.platform.foundation.outbox.PostgresEventBackbone}) OMITS these keys
+ * entirely when unset rather than emitting {@code null} — the wire-format side of the same
+ * remediation — so this validator no longer needs (or accepts) a null≡absent tolerance for
+ * them. {@code causationId} is a DIFFERENT, unrelated case: a REQUIRED KEY the schema
+ * explicitly types {@code ["string","null"]}, so an explicit {@code null} there is genuinely
+ * schema-valid (a root event) and stays accepted.
  */
 public final class RegistrationEventValidator {
 
@@ -74,6 +78,33 @@ public final class RegistrationEventValidator {
 
   /** account-registered.v1.json — {@code aggregateType} is documented "Always \"account\"". */
   private static final String AGGREGATE_TYPE = "account";
+
+  /**
+   * scalars.v1.json#/$defs/IsoDateTime — {@code format: "date-time"}. An EXACT hand-port of
+   * the repository's canonical Draft 2020-12 validator behaviour — {@code ajv-formats}
+   * "full" mode, {@code strictTimeZone = true} (see {@code contracts/codegen/resolve.mjs}:
+   * {@code new Ajv2020(...); addFormats(ajv)} with no {@code mode} option, which selects
+   * {@code fullFormats}) — NOT {@code java.time.OffsetDateTime#parse}, which accepts /
+   * rejects a materially different domain: it tolerates a missing seconds field and a
+   * seconds-bearing offset (both schema-invalid) and cannot represent a leap second at all
+   * (schema-valid). Verbatim port of {@code ajv-formats/dist/formats.js}' {@code date()} +
+   * {@code time(strictTimeZone=true)} (v3.0.1): split on {@code T}/{@code t}/whitespace into
+   * EXACTLY two parts (a whitespace-padded value therefore never matches — no trim/strip);
+   * the date part is {@code yyyy-mm-dd} with real calendar-day bounds; the time part is
+   * {@code hh:mm:ss(.fraction)?} — SECONDS ARE REQUIRED — followed by a REQUIRED offset,
+   * {@code Z}/{@code z} or {@code [+-]HH(:?MM)?} (colon and minutes both optional; NO seconds
+   * component in the offset); {@code hh:mm:60} is accepted ONLY as a genuine UTC leap second
+   * (the offset-adjusted hour/minute must equal 23:59). Empirically verified against the
+   * live {@code contracts/codegen} Ajv 2020 + {@code ajv-formats} pipeline for the full
+   * mandated RFC 3339 parity matrix (see {@code RegistrationEventValidatorTest}).
+   */
+  private static final Pattern ISO_DATE = Pattern.compile("^(\\d{4})-(\\d{2})-(\\d{2})$");
+
+  private static final Pattern ISO_TIME =
+      Pattern.compile(
+          "^(\\d{2}):(\\d{2}):(\\d{2}(?:\\.\\d+)?)(z|([+-])(\\d{2})(?::?(\\d{2}))?)?$", Pattern.CASE_INSENSITIVE);
+
+  private static final int[] DAYS_IN_MONTH = {0, 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
 
   private final ObjectMapper objectMapper;
 
@@ -181,11 +212,83 @@ public final class RegistrationEventValidator {
     if (!node.isTextual()) {
       throw reject(Reason.INVALID_TIMESTAMP, "occurredAt must be a string");
     }
-    try {
-      return OffsetDateTime.parse(node.textValue()).toInstant(); // RFC 3339 date-time (offset required)
-    } catch (DateTimeParseException notRfc3339) {
-      throw reject(Reason.INVALID_TIMESTAMP, "occurredAt is not an RFC 3339 date-time");
+    Instant parsed = parseCanonicalDateTime(node.textValue()); // NO strip / trim
+    if (parsed == null) {
+      throw reject(Reason.INVALID_TIMESTAMP, "occurredAt is not a canonical Draft 2020-12 date-time");
     }
+    return parsed;
+  }
+
+  /**
+   * Returns the UTC instant for a canonically-valid {@code date-time} string per the {@link
+   * #ISO_DATE} / {@link #ISO_TIME} javadoc, or {@code null} when it is not in that domain.
+   * Package-private (not {@code private}) so the parity test matrix can exercise it directly.
+   */
+  static Instant parseCanonicalDateTime(String value) {
+    String[] parts = value.split("[tT\\s]", -1); // JS String#split(/t|\s/i) keeps trailing empties
+    if (parts.length != 2) {
+      return null;
+    }
+
+    Matcher dateMatcher = ISO_DATE.matcher(parts[0]);
+    if (!dateMatcher.matches()) {
+      return null;
+    }
+    int year = Integer.parseInt(dateMatcher.group(1));
+    int month = Integer.parseInt(dateMatcher.group(2));
+    int day = Integer.parseInt(dateMatcher.group(3));
+    if (month < 1 || month > 12) {
+      return null;
+    }
+    int maxDay = (month == 2 && isLeapYear(year)) ? 29 : DAYS_IN_MONTH[month];
+    if (day < 1 || day > maxDay) {
+      return null;
+    }
+
+    Matcher timeMatcher = ISO_TIME.matcher(parts[1]);
+    if (!timeMatcher.matches()) {
+      return null;
+    }
+    int hour = Integer.parseInt(timeMatcher.group(1));
+    int minute = Integer.parseInt(timeMatcher.group(2));
+    double seconds = Double.parseDouble(timeMatcher.group(3));
+    String offset = timeMatcher.group(4);
+    if (offset == null) {
+      return null; // strictTimeZone = true — the offset is REQUIRED
+    }
+    int tzHour = timeMatcher.group(6) != null ? Integer.parseInt(timeMatcher.group(6)) : 0;
+    int tzMinute = timeMatcher.group(7) != null ? Integer.parseInt(timeMatcher.group(7)) : 0;
+    if (tzHour > 23 || tzMinute > 59) {
+      return null;
+    }
+    int tzSign = "-".equals(timeMatcher.group(5)) ? -1 : 1;
+
+    boolean ordinary = hour <= 23 && minute <= 59 && seconds < 60;
+    if (!ordinary) {
+      int utcMinute = minute - tzMinute * tzSign;
+      int utcHour = hour - tzHour * tzSign - (utcMinute < 0 ? 1 : 0);
+      boolean leapSecond = (utcHour == 23 || utcHour == -1) && (utcMinute == 59 || utcMinute == -1) && seconds < 61;
+      if (!leapSecond) {
+        return null;
+      }
+    }
+
+    // Calendar/offset shape is now proven canonical — build the Instant directly (never via
+    // OffsetDateTime/ZoneOffset, whose +/-18h limit is narrower than the schema's +/-23:59).
+    int secondsWhole = (int) seconds;
+    long nanoAdjustment = Math.round((seconds - secondsWhole) * 1_000_000_000L);
+    if (secondsWhole >= 60) {
+      secondsWhole = 59; // a leap second has no java.time representation — clamp (non-authoritative metadata only)
+      nanoAdjustment = 0;
+    }
+    long epochDay = LocalDate.of(year, month, day).toEpochDay();
+    long localEpochSecond = epochDay * 86_400L + hour * 3_600L + minute * 60L + secondsWhole;
+    long offsetSeconds = tzSign * (tzHour * 3_600L + tzMinute * 60L);
+    return Instant.ofEpochSecond(localEpochSecond - offsetSeconds, nanoAdjustment);
+  }
+
+  private static boolean isLeapYear(int year) {
+    return year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
   }
 
   private void requireNonEmptyString(JsonNode root, String field) {
@@ -255,9 +358,13 @@ public final class RegistrationEventValidator {
     return value;
   }
 
-  /** OPTIONAL (absent or explicit null ⇒ not supplied). A non-null value must match the W3C traceparent domain. */
+  /**
+   * OPTIONAL, NOT nullable (schema {@code type: "string"}). Absent ⇒ not supplied and passes;
+   * an explicit {@code null} does NOT satisfy the type and is REJECTED. A present non-null
+   * value must match the W3C traceparent domain.
+   */
   private String validateTraceparent(JsonNode root) {
-    if (!root.has("traceparent") || root.get("traceparent").isNull()) {
+    if (!root.has("traceparent")) {
       return null;
     }
     JsonNode node = root.get("traceparent");
@@ -267,9 +374,13 @@ public final class RegistrationEventValidator {
     return node.textValue();
   }
 
-  /** OPTIONAL (absent or explicit null ⇒ not supplied). A non-null value must be a 1..512 printable-ASCII tracestate (NEVER trimmed). */
+  /**
+   * OPTIONAL, NOT nullable (schema {@code type: "string"}). Absent ⇒ not supplied and passes;
+   * an explicit {@code null} does NOT satisfy the type and is REJECTED. A present non-null
+   * value must be a 1..512 printable-ASCII tracestate (NEVER trimmed).
+   */
   private String validateTracestate(JsonNode root) {
-    if (!root.has("tracestate") || root.get("tracestate").isNull()) {
+    if (!root.has("tracestate")) {
       return null;
     }
     JsonNode node = root.get("tracestate");
@@ -283,9 +394,13 @@ public final class RegistrationEventValidator {
     return value;
   }
 
-  /** OPTIONAL (absent or explicit null ⇒ not supplied). A non-null value must be a non-negative integer (§C9 aggregate_version, minimum 0). */
+  /**
+   * OPTIONAL, NOT nullable (schema {@code type: "integer"}). Absent ⇒ not supplied and passes;
+   * an explicit {@code null} does NOT satisfy the type and is REJECTED. A present non-null
+   * value must be a non-negative integer (§C9 aggregate_version, minimum 0).
+   */
   private void validateAggregateVersion(JsonNode root) {
-    if (!root.has("aggregateVersion") || root.get("aggregateVersion").isNull()) {
+    if (!root.has("aggregateVersion")) {
       return;
     }
     JsonNode node = root.get("aggregateVersion");

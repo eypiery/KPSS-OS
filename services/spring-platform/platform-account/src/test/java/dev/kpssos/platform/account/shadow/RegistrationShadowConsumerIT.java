@@ -128,10 +128,25 @@ class RegistrationShadowConsumerIT {
   // ---- matrix ------------------------------------------------------------
 
   @Test // 1 + 2
-  void aValidRegistrationThroughTheRealBackboneCreatesActiveAtZeroWithOneAuditFact() {
+  void aValidRegistrationThroughTheRealBackboneCreatesActiveAtZeroWithOneAuditFact() throws Exception {
     UUID user = RegistrationEventFixtures.deterministicUser(1);
     assertThat(harness.publish(RegistrationEventFixtures.registered(user)).published()).isEqualTo(1);
     assertThat(harness.backboneCount()).isEqualTo(1);
+
+    // W2-D remediation (second re-audit) producer-contract proof: the fixture leaves
+    // aggregateVersion/traceparent/tracestate unset — the REAL relay-published wire envelope
+    // must OMIT those keys (never an explicit null), while causationId stays present-null.
+    String rawEnvelopeJson =
+        org.springframework.jdbc.core.simple.JdbcClient.create(harness.backboneAdminDataSource())
+            .sql("SELECT envelope::text FROM platform_event_backbone LIMIT 1")
+            .query(String.class)
+            .single();
+    com.fasterxml.jackson.databind.JsonNode envelopeNode = harness.mapper().readTree(rawEnvelopeJson);
+    assertThat(envelopeNode.has("aggregateVersion")).as("aggregateVersion omitted, not null").isFalse();
+    assertThat(envelopeNode.has("traceparent")).as("traceparent omitted, not null").isFalse();
+    assertThat(envelopeNode.has("tracestate")).as("tracestate omitted, not null").isFalse();
+    assertThat(envelopeNode.has("causationId")).as("causationId stays a present key").isTrue();
+    assertThat(envelopeNode.get("causationId").isNull()).as("causationId stays explicit null (root event)").isTrue();
 
     RegistrationShadowResult result = consumer.drainOnce(10);
 

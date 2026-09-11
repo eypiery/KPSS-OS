@@ -65,17 +65,17 @@ class RegistrationEventValidatorTest {
   }
 
   @Test
-  void anExplicitNullForAnOptionalFieldIsTreatedAsAbsentNotAViolation() {
-    // the canonical EnrichedEventEnvelope Java producer emits explicit null for every unset optional
-    ValidatedRegistrationEvent event =
-        validator.validate(
-            json(
-                Map.of(
-                    "aggregateVersion", RegistrationEventFixtures.EXPLICIT_NULL,
-                    "traceparent", RegistrationEventFixtures.EXPLICIT_NULL,
-                    "tracestate", RegistrationEventFixtures.EXPLICIT_NULL)));
-    assertThat(event.traceparent()).isNull();
-    assertThat(event.tracestate()).isNull();
+  void anExplicitNullForAnOptionalNonNullableFieldIsRejected() {
+    // W2-D remediation (second re-audit): aggregateVersion/traceparent/tracestate are
+    // type:"integer"/"string" — NOT nullable. The accepted producer OMITS the key when unset
+    // (PostgresEventBackbone); an explicit null on the wire is schema-invalid and REJECTED.
+    // causationId is the unrelated, genuinely-nullable REQUIRED-KEY case (see the test above).
+    assertThat(rejectReason(json(Map.of("aggregateVersion", RegistrationEventFixtures.EXPLICIT_NULL))))
+        .isEqualTo(Reason.INVALID_AGGREGATE_VERSION);
+    assertThat(rejectReason(json(Map.of("traceparent", RegistrationEventFixtures.EXPLICIT_NULL))))
+        .isEqualTo(Reason.INVALID_TRACEPARENT);
+    assertThat(rejectReason(json(Map.of("tracestate", RegistrationEventFixtures.EXPLICIT_NULL))))
+        .isEqualTo(Reason.INVALID_TRACESTATE);
   }
 
   @Test
@@ -222,6 +222,90 @@ class RegistrationEventValidatorTest {
     assertThat(rejectReason(json(Map.of("occurredAt", "2026-09-07T12:00:00")))).isEqualTo(Reason.INVALID_TIMESTAMP);
     assertThat(rejectReason(json(Map.of("occurredAt", RegistrationEventFixtures.REMOVE))))
         .isEqualTo(Reason.INVALID_TIMESTAMP);
+  }
+
+  // ---- RFC 3339 date-time parity matrix (W2-D remediation, second re-audit) -------------
+  // Empirically verified against the LIVE contracts/codegen Ajv2020 + ajv-formats pipeline
+  // (ajv-formats 3.0.1, full mode, strictTimeZone=true) — see RegistrationEventValidator's
+  // ISO_DATE/ISO_TIME javadoc. java.time.OffsetDateTime#parse alone accepts/rejects a
+  // DIFFERENT domain and must never be used for this field.
+
+  @Test
+  void aCanonicalDateTimeWithASecondsFieldAndZOffsetValidates() {
+    assertThat(validator.validate(json(Map.of("occurredAt", "2026-09-11T00:00:00Z")))).isNotNull();
+  }
+
+  @Test
+  void aCanonicalDateTimeWithFractionalSecondsValidates() {
+    assertThat(validator.validate(json(Map.of("occurredAt", "2026-09-11T00:00:00.123Z")))).isNotNull();
+  }
+
+  @Test
+  void aCanonicalDateTimeWithAnHourMinuteOffsetValidates() {
+    assertThat(validator.validate(json(Map.of("occurredAt", "2026-09-11T00:00:00+03:00")))).isNotNull();
+  }
+
+  @Test
+  void aCanonicalLeapSecondValidates() {
+    // ajv-formats' full-mode "date-time" accepts a genuine UTC leap second.
+    assertThat(validator.validate(json(Map.of("occurredAt", "1990-12-31T23:59:60Z")))).isNotNull();
+  }
+
+  @Test
+  void aDateTimeMissingTheSecondsFieldIsRejected() {
+    assertThat(rejectReason(json(Map.of("occurredAt", "2026-09-11T00:00Z")))).isEqualTo(Reason.INVALID_TIMESTAMP);
+  }
+
+  @Test
+  void aDateTimeWithSecondsInTheOffsetIsRejected() {
+    assertThat(rejectReason(json(Map.of("occurredAt", "2026-09-11T00:00:00+01:02:03"))))
+        .isEqualTo(Reason.INVALID_TIMESTAMP);
+  }
+
+  @Test
+  void aDateTimeMissingTheTimezoneIsRejected() {
+    assertThat(rejectReason(json(Map.of("occurredAt", "2026-09-11T00:00:00")))).isEqualTo(Reason.INVALID_TIMESTAMP);
+  }
+
+  @Test
+  void aDateTimeWithAnInvalidMonthIsRejected() {
+    assertThat(rejectReason(json(Map.of("occurredAt", "2026-13-01T00:00:00Z")))).isEqualTo(Reason.INVALID_TIMESTAMP);
+  }
+
+  @Test
+  void aDateTimeWithAnInvalidDayIsRejected() {
+    assertThat(rejectReason(json(Map.of("occurredAt", "2026-09-32T00:00:00Z")))).isEqualTo(Reason.INVALID_TIMESTAMP);
+    // 2026 is not a leap year — Feb 29 does not exist in it.
+    assertThat(rejectReason(json(Map.of("occurredAt", "2026-02-29T00:00:00Z")))).isEqualTo(Reason.INVALID_TIMESTAMP);
+    assertThat(validator.validate(json(Map.of("occurredAt", "2024-02-29T00:00:00Z")))).isNotNull(); // 2024 IS leap
+  }
+
+  @Test
+  void aWhitespacePaddedDateTimeIsRejectedNeverTrimmed() {
+    assertThat(rejectReason(json(Map.of("occurredAt", " 2026-09-11T00:00:00Z")))).isEqualTo(Reason.INVALID_TIMESTAMP);
+    assertThat(rejectReason(json(Map.of("occurredAt", "2026-09-11T00:00:00Z ")))).isEqualTo(Reason.INVALID_TIMESTAMP);
+  }
+
+  @Test
+  void aNonStringOccurredAtIsRejected() {
+    assertThat(rejectReason(json(Map.of("occurredAt", 12345)))).isEqualTo(Reason.INVALID_TIMESTAMP);
+  }
+
+  @Test
+  void aLowercaseSeparatorAndOffsetDesignatorValidates() {
+    // the canonical validator's date-time split/offset match is case-insensitive.
+    assertThat(validator.validate(json(Map.of("occurredAt", "2026-09-11t00:00:00z")))).isNotNull();
+  }
+
+  @Test
+  void aSpaceSeparatedDateTimeValidates() {
+    assertThat(validator.validate(json(Map.of("occurredAt", "2026-09-11 00:00:00Z")))).isNotNull();
+  }
+
+  @Test
+  void anOffsetWithoutMinutesOrColonValidates() {
+    assertThat(validator.validate(json(Map.of("occurredAt", "2026-09-11T00:00:00+01")))).isNotNull();
+    assertThat(validator.validate(json(Map.of("occurredAt", "2026-09-11T00:00:00+0100")))).isNotNull();
   }
 
   @Test

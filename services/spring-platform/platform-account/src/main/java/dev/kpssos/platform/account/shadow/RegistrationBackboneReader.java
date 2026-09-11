@@ -11,16 +11,22 @@ import org.springframework.jdbc.core.simple.JdbcClient;
  * {@code kpss_platform_backbone}) — transport infrastructure, NOT a bounded-context DB, NOT
  * the Account Lifecycle schema.
  *
- * <p><b>Ordering (W2-D remediation — {@code W2_D_CURSOR_LATE_COMMIT_INVISIBILITY}).</b> Rows
- * are ordered and paged by {@code append_xid} (the inserting transaction's 64-bit
- * non-wrapping id), NEVER by {@code published_at} (which is transaction-start, not commit,
- * order). {@link #poll} additionally returns ONLY rows whose {@code append_xid} is strictly
- * below the current transaction visibility horizon
- * ({@code pg_snapshot_xmin(pg_current_snapshot())}) — a value no in-flight or future
- * transaction can undercut — so the consumer never advances its cursor past a position a
- * still-running earlier transaction could later fill. {@link #backlog} counts every
- * visible-yet-unconsumed row (settled or not), so it cannot report zero while a committed
- * event remains unseen.
+ * <p><b>Ordering (W2-D remediation — {@code W2_D_CURSOR_LATE_COMMIT_INVISIBILITY} +
+ * {@code W2_D_XID_CURSOR_NON_UNIQUE_ROW_LOSS}).</b> Rows are ordered and paged by the ROW pair
+ * {@code (append_xid, event_id)} — NEVER by {@code published_at} (transaction-start, not
+ * commit, order), and NEVER by {@code append_xid} alone (an {@code xid8} identifies a
+ * TRANSACTION, not a row: several rows committed by the same transaction share one
+ * {@code append_xid}, so an {@code append_xid}-only cursor cannot resume mid-transaction and
+ * permanently strands siblings once the page boundary lands between them). {@code event_id} —
+ * the row's own primary key — is the strict intra-transaction tie-breaker. {@link #poll}
+ * additionally returns ONLY rows whose {@code append_xid} is strictly below the current
+ * transaction visibility horizon ({@code pg_snapshot_xmin(pg_current_snapshot())}) — a value no
+ * in-flight or future transaction can undercut — so the consumer never advances its cursor past
+ * a position a still-running earlier transaction could later fill; since a transaction's commit
+ * is atomic, once its {@code append_xid} clears the horizon EVERY row it wrote is visible
+ * together, so the composite ordering never observes a torn transaction. {@link #backlog}
+ * counts every visible-yet-unconsumed row (settled or not), so it cannot report zero while a
+ * committed event remains unseen.
  *
  * <p>Bounded, keyset paging (§J13 — no {@code OFFSET}). The {@code event_type} filter is a
  * bound parameter, never interpolated. {@code SELECT} only — the {@link DataSource} it is
@@ -39,7 +45,8 @@ public final class RegistrationBackboneReader {
 
   /**
    * The next bounded batch of <b>settled</b> messages of {@code eventType} strictly after
-   * {@code cursor} — settled = {@code append_xid} below the transaction visibility horizon.
+   * {@code cursor} (row-wise, {@code (append_xid, event_id)} order) — settled = {@code
+   * append_xid} below the transaction visibility horizon.
    */
   public List<BackboneMessage> poll(String eventType, BackboneCursor cursor, int limit) {
     int bounded = Math.min(Math.max(1, limit), MAX_BATCH);
@@ -50,12 +57,12 @@ public final class RegistrationBackboneReader {
                    append_xid::text::bigint AS append_xid
             FROM platform_event_backbone
             WHERE event_type = ?
-              AND append_xid > ?::xid8
+              AND (append_xid, event_id) > (?::xid8, ?::uuid)
               AND append_xid < pg_snapshot_xmin(pg_current_snapshot())
-            ORDER BY append_xid
+            ORDER BY append_xid, event_id
             LIMIT ?
             """)
-        .params(eventType, Long.toString(cursor.appendXid()), bounded)
+        .params(eventType, Long.toString(cursor.appendXid()), cursor.eventId().toString(), bounded)
         .query(
             (rs, rowNum) ->
                 new BackboneMessage(
@@ -69,15 +76,15 @@ public final class RegistrationBackboneReader {
 
   /**
    * How many messages of {@code eventType} are committed / visible and not yet consumed
-   * (strictly after {@code cursor}) — <b>no</b> horizon filter, so a committed event an
-   * in-flight transaction is blocking is still counted (truthful lag / drain signal).
+   * (strictly after {@code cursor}, row-wise) — <b>no</b> horizon filter, so a committed event
+   * an in-flight transaction is blocking is still counted (truthful lag / drain signal).
    */
   public long backlog(String eventType, BackboneCursor cursor) {
     return jdbc
         .sql(
             "SELECT count(*)::bigint FROM platform_event_backbone"
-                + " WHERE event_type = ? AND append_xid > ?::xid8")
-        .params(eventType, Long.toString(cursor.appendXid()))
+                + " WHERE event_type = ? AND (append_xid, event_id) > (?::xid8, ?::uuid)")
+        .params(eventType, Long.toString(cursor.appendXid()), cursor.eventId().toString())
         .query(Long.class)
         .single();
   }
