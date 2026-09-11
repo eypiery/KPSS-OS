@@ -88,17 +88,52 @@ public final class RegistrationEventValidator {
    * rejects a materially different domain: it tolerates a missing seconds field and a
    * seconds-bearing offset (both schema-invalid) and cannot represent a leap second at all
    * (schema-valid). Verbatim port of {@code ajv-formats/dist/formats.js}' {@code date()} +
-   * {@code time(strictTimeZone=true)} (v3.0.1): split on {@code T}/{@code t}/whitespace into
+   * {@code time(strictTimeZone=true)} (v3.0.1): split on the date/time SEPARATOR into
    * EXACTLY two parts (a whitespace-padded value therefore never matches — no trim/strip);
    * the date part is {@code yyyy-mm-dd} with real calendar-day bounds; the time part is
    * {@code hh:mm:ss(.fraction)?} — SECONDS ARE REQUIRED — followed by a REQUIRED offset,
    * {@code Z}/{@code z} or {@code [+-]HH(:?MM)?} (colon and minutes both optional; NO seconds
    * component in the offset); {@code hh:mm:60} is accepted ONLY as a genuine UTC leap second
-   * (the offset-adjusted hour/minute must equal 23:59). Empirically verified against the
-   * live {@code contracts/codegen} Ajv 2020 + {@code ajv-formats} pipeline for the full
-   * mandated RFC 3339 parity matrix (see {@code RegistrationEventValidatorTest}).
+   * (the offset-adjusted hour/minute must equal 23:59).
+   *
+   * <p><b>Separator domain (W2-D remediation, third re-audit —
+   * {@code W2_D_ENVELOPE_SCHEMA_VALIDATION_GAPS}).</b> {@code ajv-formats}' separator regex
+   * is {@code /t|\s/i} — ECMAScript {@code \s}, which is NOT Java's default {@code \s}
+   * (ASCII-only: space/tab/LF/VT/FF/CR). ECMAScript {@code \s} = WhiteSpace ∪ LineTerminator
+   * (ECMA-262 §12.2/§12.3): TAB, LF, VT, FF, CR, SPACE, NBSP, every Unicode {@code Zs}
+   * (Space_Separator) codepoint, LINE SEPARATOR, PARAGRAPH SEPARATOR, and ZERO WIDTH
+   * NO-BREAK SPACE (BOM). {@link #DATE_TIME_SEPARATOR} enumerates that exact fixed codepoint
+   * set explicitly via {@code \\uXXXX} escapes (never Java's {@code \\s}, with or without
+   * {@code UNICODE_CHARACTER_CLASS} — that flag's Unicode "White_Space" property additionally
+   * includes NEXT LINE U+0085, which ECMAScript {@code \s} does NOT, so it would still
+   * diverge). A character that LOOKS like whitespace but is NOT in this domain (e.g. ZERO
+   * WIDTH SPACE U+200B, WORD JOINER U+2060, MONGOLIAN VOWEL SEPARATOR U+180E) is correctly
+   * excluded and such a value is rejected. Empirically verified against the live {@code
+   * contracts/codegen} Ajv 2020 + {@code ajv-formats} pipeline — see {@code
+   * services/spring-platform/scripts/generate-datetime-differential-corpus.mjs} and {@code
+   * RegistrationEventDateTimeOracleParityTest} (2700+-case differential corpus, 0
+   * mismatches) plus the full RFC 3339 parity matrix in {@code RegistrationEventValidatorTest}.
    */
   private static final Pattern ISO_DATE = Pattern.compile("^(\\d{4})-(\\d{2})-(\\d{2})$");
+
+  /**
+   * The ECMAScript {@code \s} codepoint domain {@code ajv-formats}' {@code /t|\s/i}
+   * separator regex resolves to (see {@link #ISO_DATE} javadoc): {@code T}/{@code t} plus
+   * every WhiteSpace/LineTerminator codepoint — TAB U+0009, LF U+000A, VT U+000B, FF U+000C,
+   * CR U+000D, SPACE U+0020, NO-BREAK SPACE U+00A0, OGHAM SPACE MARK U+1680, EN QUAD..HAIR
+   * SPACE U+2000-U+200A, LINE SEPARATOR U+2028, PARAGRAPH SEPARATOR U+2029, NARROW NO-BREAK
+   * SPACE U+202F, MEDIUM MATHEMATICAL SPACE U+205F, IDEOGRAPHIC SPACE U+3000, ZERO WIDTH
+   * NO-BREAK SPACE (BOM) U+FEFF — every character given as an explicit {@code \\uXXXX}
+   * escape (LF/CR via the equivalent {@code \n}/{@code \r} Java escapes — a bare {@code
+   * \\u000A}/{@code \\u000D} in Java SOURCE is a pre-lexical raw line terminator and would
+   * break the enclosing string literal), never derived from any Java built-in character
+   * class.
+   */
+  private static final Pattern DATE_TIME_SEPARATOR =
+      Pattern.compile(
+          "[Tt\u0020\t\n\u000B\f\r\u00A0\u1680"
+              + "\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200A"
+              + "\u2028\u2029\u202F\u205F\u3000\uFEFF]");
 
   private static final Pattern ISO_TIME =
       Pattern.compile(
@@ -221,11 +256,12 @@ public final class RegistrationEventValidator {
 
   /**
    * Returns the UTC instant for a canonically-valid {@code date-time} string per the {@link
-   * #ISO_DATE} / {@link #ISO_TIME} javadoc, or {@code null} when it is not in that domain.
-   * Package-private (not {@code private}) so the parity test matrix can exercise it directly.
+   * #ISO_DATE} / {@link #DATE_TIME_SEPARATOR} / {@link #ISO_TIME} javadoc, or {@code null}
+   * when it is not in that domain. Package-private (not {@code private}) so the parity test
+   * matrix can exercise it directly.
    */
   static Instant parseCanonicalDateTime(String value) {
-    String[] parts = value.split("[tT\\s]", -1); // JS String#split(/t|\s/i) keeps trailing empties
+    String[] parts = DATE_TIME_SEPARATOR.split(value, -1); // JS String#split(/t|\s/i) keeps trailing empties
     if (parts.length != 2) {
       return null;
     }

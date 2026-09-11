@@ -581,4 +581,63 @@ class RegistrationShadowConsumerIT {
     assertThat(result.consumed()).isEqualTo(1);
     assertThat(standingOf(user)).contains("active");
   }
+
+  // ---- W2-D remediation (third re-audit): W2_D_ENVELOPE_SCHEMA_VALIDATION_GAPS ------------
+  // separator-domain defect -- every canonical-valid Unicode date/time separator, injected as
+  // an exact wire envelope through the REAL backbone, must be CONSUMED (not rejected). Every
+  // codepoint is built via Character.toChars(int) from an explicit hex literal -- never a raw
+  // embedded Unicode character.
+
+  private static String occurredAtWithSeparator(int separatorCodepoint) {
+    return "2026-09-11" + new String(Character.toChars(separatorCodepoint)) + "00:00:00Z";
+  }
+
+  @Test
+  void everyCanonicalUnicodeSeparatorIsConsumedThroughTheRealBackbone() {
+    // the full ECMAScript \s WhiteSpace/LineTerminator domain ajv-formats' /t|\s/i resolves
+    // to (see RegistrationEventValidator's DATE_TIME_SEPARATOR javadoc), one user per
+    // separator so each gets its own standing/receipt.
+    int[] canonicalSeparators = {
+      'T', 't', 0x0020, 0x0009, 0x000A, 0x000B, 0x000C, 0x000D, 0x00A0, 0x1680,
+      0x2000, 0x2001, 0x2002, 0x2003, 0x2004, 0x2005, 0x2006, 0x2007, 0x2008, 0x2009, 0x200A,
+      0x2028, 0x2029, 0x202F, 0x205F, 0x3000, 0xFEFF,
+    };
+    int userSeed = 70;
+    for (int separator : canonicalSeparators) {
+      UUID user = RegistrationEventFixtures.deterministicUser(userSeed++);
+      String occurredAt = occurredAtWithSeparator(separator);
+      RegistrationShadowResult result = inject(user, java.util.Map.of("occurredAt", occurredAt));
+      assertThat(result.consumed())
+          .as("canonical-valid separator U+%04X must be CONSUMED, not rejected", separator)
+          .isEqualTo(1);
+      assertThat(standingOf(user)).as("separator U+%04X -> active standing", separator).contains("active");
+    }
+  }
+
+  @Test
+  void everyCanonicalUnicodeSeparatorRegistrationYieldsOneStandingOneTransitionOneReceipt() {
+    UUID user = RegistrationEventFixtures.deterministicUser(97);
+    String occurredAt = occurredAtWithSeparator(0x00A0); // NO-BREAK SPACE
+    RegistrationShadowResult result = inject(user, java.util.Map.of("occurredAt", occurredAt));
+
+    assertThat(result.bootstrapCreated()).isEqualTo(1);
+    assertThat(standingOf(user)).contains("active");
+    assertThat(statusVersionOf(user)).isZero();
+    assertThat(transitionsFor(user)).isEqualTo(1);
+    assertThat(receipts()).isEqualTo(1);
+  }
+
+  @Test
+  void aLookalikeNonWhitespaceSeparatorControlIsRejectedThroughTheRealBackbone() {
+    // adversarial separators that LOOK like whitespace but are NOT in the ECMAScript \s
+    // domain -- must still reject, proving the fix is not simply over-accepting.
+    int[] adversarialSeparators = {0x200B, 0x2060, 0x00AD, 0x180E, 'x', '5', '-'};
+    int userSeed = 200;
+    for (int separator : adversarialSeparators) {
+      UUID user = RegistrationEventFixtures.deterministicUser(userSeed++);
+      String occurredAt = occurredAtWithSeparator(separator);
+      RegistrationShadowResult result = inject(user, java.util.Map.of("occurredAt", occurredAt));
+      assertRejectedWithNoEffect(result, RegistrationEventRejection.Reason.INVALID_TIMESTAMP);
+    }
+  }
 }
