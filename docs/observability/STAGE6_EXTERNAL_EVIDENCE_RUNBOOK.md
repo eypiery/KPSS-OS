@@ -21,7 +21,7 @@ external-execution round.
 | `PRE_EXECUTION_CERTIFIABLE_WITHOUT_LIVE_CANARY` | `YES` |
 | `LIVE_CANARY_ALLOWED_BEFORE_CERTIFICATION` | `NO` |
 | `CANARY_CLEAN_IS_POST_ENTRY_EXIT_EVIDENCE` | `YES` |
-| `LEGACY_FENCE_PREENTRY_PROOF` | `VALID` (provable via a controlled dry run, §9 below) |
+| `LEGACY_FENCE_PREENTRY_PROOF` | `VALID` (provable via a controlled dry run, §3, EV-H below) |
 | `STAGE6_BLOCKING_SEMANTICS` | `UNAMBIGUOUS` (blocks REAL Stage-6 execution / scoped `TARGET_AUTHORITY` / staff-cohort writer transition — not only Stage 7) |
 | `KILL_SWITCH_ATOMICITY` | `NEW_ADMISSIONS_ONLY` (flag OFF blocks new admissions; already-admitted atomic transitions may complete; no automatic rollback) |
 
@@ -45,12 +45,17 @@ canary: `NOT AUTHORIZED`.
    entry — the same pattern already used for `W0-EXT-G6-BACKUP` /
    `RESTORE_EXIT_GATE.md`.
 4. No item in §3 may be marked collected by the same person who is also the
-   sole reviewer (§7 "independent reviewer" is mandatory per item).
-5. §4 (live Stage-6 evidence) and §5 (canary-clean exit) are **out of
-   scope** for this runbook's execution — they require Stage-6 to already
-   be entered, which itself requires this runbook's §3 to be `CERTIFIED`
-   **and** a separate governance decision (§4's authorization sequence in
-   `DEFERRED_EXTERNAL_GATES.md`).
+   sole reviewer (the independent reviewer requirement — defined in §2's
+   evidence-package schema, enforced per item in §3, and reinforced by
+   §5's never-self-certify rule and §6's `reviewer` field — is mandatory
+   per item).
+5. §9 (live Stage-6 evidence) and §10 (canary-clean exit) are **out of
+   scope** for this runbook's execution — see §9 for the full entry
+   sequence: they require Stage-6 to already be entered, which itself
+   requires this runbook's §5 checklist to reach `READY_FOR_EXTERNAL_AUDIT`,
+   a separate `EXTERNAL_CERTIFIED` act, **and** a further separate
+   governance decision (`DEFERRED_EXTERNAL_GATES.md` §4's authorization
+   sequence).
 
 ---
 
@@ -145,7 +150,7 @@ impossible to confuse:**
 | FAIL condition | Any single ambiguous case resolves to `STAFF`, or governance has no audit trail. |
 | STOP condition | Any real staff member is added to the cohort during this evidence-collection step (out of scope until `EV-J` / Policy item 6 are separately satisfied) — **do not select actual staff members in this evidence step**. |
 | Security boundary | No client self-enrollment path may exist; no email-domain heuristic; this step never grants membership to anyone — it only proves the MECHANISM behaves correctly using synthetic/test identities. |
-| Human approval required | **YES** — selecting/approving the mechanism and connecting any real provider is a provider-authentication-class action (§8). |
+| Human approval required | **YES** — selecting/approving the mechanism and connecting any real provider is a provider-authentication-class action (`DEFERRED_EXTERNAL_GATES.md` §8). |
 | Evidence retention | Attached to this runbook's evidence log; mechanism choice cross-referenced to Policy Decision item 6 (§4). |
 | Independent reviewer requirement | **YES** — reviewer independently attempts at least one ambiguous/ ownership-edge input and confirms `INDETERMINATE`. |
 | **Current status** | **`NOT_COLLECTED`** |
@@ -164,7 +169,7 @@ impossible to confuse:**
 | FAIL condition | Any row mismatches. |
 | STOP condition | Any row causes an actual authoritative Account Lifecycle mutation, or the provider call requires/accepts a client-supplied override of the identity being checked. |
 | Security boundary | Only read/query behavior is exercised. No `SuspendAccount`/`ReactivateAccount` call. No real staff account is used as the test subject. |
-| Human approval required | **YES** — provider authentication (§8). |
+| Human approval required | **YES** — provider authentication (`DEFERRED_EXTERNAL_GATES.md` §8). |
 | Evidence retention | Matrix result set attached to this runbook's evidence log. |
 | Independent reviewer requirement | **YES** — reviewer independently re-runs at minimum the malformed-response, timeout, and outage rows. |
 | **Current status** | **`NOT_COLLECTED`** |
@@ -199,7 +204,7 @@ impossible to confuse:**
 | FAIL condition | Any secret value found in image or logs, or any credential scoped broader than necessary. |
 | STOP condition | Discovery of a REAL leaked credential during this evidence step — halt immediately per §8's "real credential leakage" stop condition; this is not merely a FAIL. |
 | Security boundary | This runbook never records a secret VALUE — only names, scopes, and pass/fail booleans. |
-| Human approval required | **YES** — secret entry/rotation is an explicit §8 human-approval category. |
+| Human approval required | **YES** — secret entry/rotation is an explicit `DEFERRED_EXTERNAL_GATES.md` §8 human-approval category. |
 | Evidence retention | Attached to this runbook's evidence log; secret NAMES only (canonical names where they already exist: `KPSS_PLATFORM_ACCOUNT_DATASOURCE_JDBC_URL` / `_USERNAME` / `_PASSWORD`; the staff-identity-source credential name is chosen at provisioning time per `EV-B`). |
 | Independent reviewer requirement | **YES** — reviewer independently re-runs the image/log grep. |
 | **Current status** | **`NOT_COLLECTED`** |
@@ -218,7 +223,7 @@ impossible to confuse:**
 | FAIL condition | Any cell diverges from the accepted matrix, or a checksum mismatch is found. |
 | STOP condition | The runtime role is found to hold ANY unexpected owner-level or migration-level capability — this is a `STOP` (privilege escalation, §8), not a `FAIL`. |
 | Security boundary | This evidence step performs catalog reads and ONE deliberate, reversible, owner-authorized revoke/reconcile drill — it never performs a real `SuspendAccount`/`ReactivateAccount`, and never touches a real user's standing row. |
-| Human approval required | **YES** — hosted DB access with owner-level credentials is a production-credential-class action (§8). |
+| Human approval required | **YES** — hosted DB access with owner-level credentials is a production-credential-class action (`DEFERRED_EXTERNAL_GATES.md` §8). |
 | Evidence retention | Matrix + checksum + drill results attached to this runbook's evidence log. |
 | Independent reviewer requirement | **YES** — reviewer independently re-checks at least the runtime-role cells and the revoke/reconcile drill. |
 | **Current status** | **`NOT_COLLECTED`** |
@@ -237,7 +242,7 @@ impossible to confuse:**
 | FAIL condition | Any field diverges. |
 | STOP condition | `localTestOnlyReachable: true` or `devFallbackReachable: true` in the real deployment — this is a `STOP` ("production local-test route becomes reachable", §8), not a `FAIL`. |
 | Security boundary | This step probes the DEPLOYED artifact's own configuration and reachability only — it never initiates a DNS/TLS probe against a THIRD PARTY's production endpoint; the only network target this evidence step ever contacts is this repository's own deployed artifact. |
-| Human approval required | **YES** — network/TLS configuration of a production-adjacent deployment (§8). |
+| Human approval required | **YES** — network/TLS configuration of a production-adjacent deployment (`DEFERRED_EXTERNAL_GATES.md` §8). |
 | Evidence retention | Attached to this runbook's evidence log. |
 | Independent reviewer requirement | **YES** — reviewer independently re-checks `localTestOnlyReachable`. |
 | **Current status** | **`NOT_COLLECTED`** |
@@ -255,14 +260,14 @@ impossible to confuse:**
 | PASS condition | All six signals below confirmed received, with only the bounded enum-shaped labels present (no `user_id` / event id / raw UUID). |
 | FAIL condition | A signal is not received, or a label is found to carry a UUID-shaped or otherwise high-cardinality value. |
 | STOP condition | Any real (non-synthetic) user identifier is found in a received signal — halt (§8, "identity mismatch" / label leakage class). |
-| Security boundary | Every emission in this step uses synthetic data only; this step never observes real canary traffic (that is §4's / `EV`-out-of-scope territory — see §4 below). |
-| Human approval required | **YES** — wiring a real observability export target (§8, cost/infra-adjacent). |
+| Security boundary | Every emission in this step uses synthetic data only; this step never observes real canary traffic (that is §9's / `EV`-out-of-scope territory — see §9 below). |
+| Human approval required | **YES** — wiring a real observability export target (`DEFERRED_EXTERNAL_GATES.md` §8, cost/infra-adjacent). |
 | Evidence retention | Attached to this runbook's evidence log. |
 | Independent reviewer requirement | **YES** — reviewer independently confirms at least one signal's label set in the real backend UI/API. |
 | **Current status** | **`NOT_COLLECTED`** |
 
 **Signals to drill (PRE-ENTRY PIPELINE READINESS — distinct from LIVE
-STAGE-6 METRICS, §4 below):** route decision (`target_test` / `legacy` /
+STAGE-6 METRICS, §9 below):** route decision (`target_test` / `legacy` /
 `deny`) · membership/cohort decision (`staff` / `non_staff` /
 `indeterminate`) · command outcome (`suspend`/`reactivate`;
 `success`/`rejected`/`failure`) · stop/disable event · status-divergence
@@ -284,7 +289,7 @@ event · failure/error-rate indicator.
 | FAIL condition | The stale-owner mutation is NOT rejected (fence did not hold), or the fence affects an account outside its intended scope. |
 | STOP condition | **Any ambiguous result is a STOP, not a FAIL** (per the accepted §M35 discipline: "an ambiguous fencing outcome is NOT treated as success" — a timeout or unclear verification result halts the whole runbook, per §8, rather than being silently recorded as pass or retried). Also STOP on: any REAL staff account being touched by this drill, or dual-writer ambiguity detected on ANY account (test or otherwise). |
 | Security boundary | This drill uses ONLY synthetic, non-real-staff test accounts. It never fences (or attempts to fence) a real staff account, and never issues a real authoritative `SuspendAccount`/`ReactivateAccount`. |
-| Human approval required | **YES** — this is the highest-risk evidence item; requires explicit human approval before the drill begins, per §8's destructive/authority-adjacent category, even though the target account is synthetic. |
+| Human approval required | **YES** — this is the highest-risk evidence item; requires explicit human approval before the drill begins, per `DEFERRED_EXTERNAL_GATES.md` §8's destructive/authority-adjacent category, even though the target account is synthetic. |
 | Evidence retention | Attached to this runbook's evidence log with the highest retention priority; cross-referenced from `W2-EXT-STAGE6-CANARY`'s `requiredInfrastructure` item (e). |
 | Independent reviewer requirement | **YES, mandatory, no exception** — a reviewer distinct from the operator who ran the drill independently re-attempts the stale-owner mutation against the SAME fenced test account before this item may be recorded as collected. |
 | **Current status** | **`NOT_COLLECTED`. Mechanism selection: `POLICY_DECISION_REQUIRED` (§4 item 7) — not fixed by canonical docs, not invented here.** |
@@ -303,7 +308,7 @@ event · failure/error-rate indicator.
 | FAIL condition | A new admission succeeds after OFF, or prior committed state is altered by the flip, or re-enable happens without an explicit operator action. |
 | STOP condition | Any REAL staff identity is used in this drill, or the OFF flip is found to silently roll back already-committed state (a change to the accepted `NEW_ADMISSIONS_ONLY` semantic is itself a `STOP` — it would mean the real implementation drifted from the accepted contract). |
 | Security boundary | Synthetic, non-real-staff identities only; no real user's standing is ever touched. |
-| Human approval required | **YES** — operating the real deployed target's kill-switch mechanism (§8). |
+| Human approval required | **YES** — operating the real deployed target's kill-switch mechanism (`DEFERRED_EXTERNAL_GATES.md` §8). |
 | Evidence retention | Attached to this runbook's evidence log. |
 | Independent reviewer requirement | **YES** — reviewer independently confirms the disable-event audit record exists and matches the drill's timestamp. |
 | **Current status** | **`NOT_COLLECTED`** |
@@ -340,17 +345,17 @@ is currently empty/unresolved.
 (unchanged from `DEFERRED_EXTERNAL_GATES.md` §5 — neither canonical
 document assigns explicit decision-approval authority for migration-runbook
 policy values). A non-authoritative suggested coordination role is carried
-forward from the SAME §5 register, labeled `INFERRED / PROPOSED — NOT
-CANONICAL AUTHORITY`.
+forward from the SAME `DEFERRED_EXTERNAL_GATES.md` §5 register, labeled
+`INFERRED / PROPOSED — NOT CANONICAL AUTHORITY`.
 
 | # | Decision statement | Evidence inputs required | Alternatives | Risks | Rejection conditions | Approval evidence required | When it must be decided | Current status |
 |---|---|---|---|---|---|---|---|---|
-| 1 | Clean-window **duration** for the §4.3 exit evaluation | Comparable Wave-0/Wave-1 shadow-comparison windows once they exist; real observed traffic volume at the target environment | A fixed calendar duration; a volume-based duration (ends once item-4's minimum volume is reached); a hybrid (whichever is longer) | Too short → false-clean read; too long → delays every later wave with no added safety | A duration that could plausibly complete with near-zero traffic (must pair with item 4) | A recorded decision record naming the duration and its rationale, reviewed independently | Before any live Stage-6 canary observation window (§4.2/§4.3 in `DEFERRED_EXTERNAL_GATES.md`) begins | `POLICY_DECISION_REQUIRED_BEFORE_REAL_CANARY` |
+| 1 | Clean-window **duration** for the `DEFERRED_EXTERNAL_GATES.md` §4.3 exit evaluation | Comparable Wave-0/Wave-1 shadow-comparison windows once they exist; real observed traffic volume at the target environment | A fixed calendar duration; a volume-based duration (ends once item-4's minimum volume is reached); a hybrid (whichever is longer) | Too short → false-clean read; too long → delays every later wave with no added safety | A duration that could plausibly complete with near-zero traffic (must pair with item 4) | A recorded decision record naming the duration and its rationale, reviewed independently | Before any live Stage-6 canary observation window (`DEFERRED_EXTERNAL_GATES.md` §4.2/§4.3) begins | `POLICY_DECISION_REQUIRED_BEFORE_REAL_CANARY` |
 | 2 | Maximum **rejection** threshold | The local `Stage5FailClosedValidationIT` / `Stage6FailClosedIT` rejection-reason taxonomy, re-observed at real volume | A flat rate; a rate scoped per rejection-reason category | Too loose → masks a real defect; too tight → false halts on ordinary noise | A threshold that would never trigger given the approved cohort's expected volume | Recorded decision record + rationale, reviewed independently | Before any live Stage-6 canary observation window begins | `POLICY_DECISION_REQUIRED_BEFORE_REAL_CANARY` |
 | 3 | Maximum **failure** threshold | §O36-style SLO framing scoped to this gate (Account Lifecycle has no existing §O35/§O36 tier row of its own) | A flat rate; a burn-rate-style multi-window approach (§O39 method, not its specific numbers) | Same class of risk as item 2 | Same class as item 2 | Recorded decision record + rationale, reviewed independently | Before any live Stage-6 canary observation window begins | `POLICY_DECISION_REQUIRED_BEFORE_REAL_CANARY` |
 | 4 | Minimum meaningful **command/event volume** | The approved cohort size (item 6) × expected command frequency for that cohort | A fixed minimum command count; a minimum-active-cohort-member-fraction | A window with near-zero traffic being misread as "clean" — the exact `W2_D_CLEAN_WINDOW_REJECTION_BLINDNESS` gap | A volume floor of zero or near-zero | Recorded decision record + rationale, reviewed independently | Before any live Stage-6 canary observation window begins | `POLICY_DECISION_REQUIRED_BEFORE_REAL_CANARY` |
 | 5 | **Backlog/lag** threshold, if applicable | Whether Stage-6's real design stays synchronous-command-only (current `Stage6AccountCommandService` shape) or gains an async element | N/A unless an async design is adopted | Only relevant if the design changes; premature if decided now | A design change is adopted without ever making this decision | Recorded decision record, only if/when an async design is proposed | Before any asynchronous Stage-6 design requiring a backlog/lag policy is approved — not applicable to the current synchronous design | `POLICY_DECISION_REQUIRED_BEFORE_REAL_CANARY` (conditional) |
-| 6 | Approved staff cohort **selection / approval authority** | Organizational staff roster; the smallest practical initial set | A single named approver; a two-person rule; a committee | No self-enrollment permitted (§EV-J); an unclear approver invites disputed membership later | An approver who is also a prospective cohort member approving themselves | The `EV-J` record set, independently reviewed | Before the staff-identity-source mechanism is implemented and before any cohort member is approved (`EV-B`, `EV-J`) | `POLICY_DECISION_REQUIRED_BEFORE_REAL_CANARY` |
+| 6 | Approved staff cohort **selection / approval authority** | Organizational staff roster; the smallest practical initial set | A single named approver; a two-person rule; a committee | No self-enrollment permitted (`EV-J`); an unclear approver invites disputed membership later | An approver who is also a prospective cohort member approving themselves | The `EV-J` record set, independently reviewed | Before the staff-identity-source mechanism is implemented and before any cohort member is approved (`EV-B`, `EV-J`) | `POLICY_DECISION_REQUIRED_BEFORE_REAL_CANARY` |
 | 7 | Legacy staff-account **fencing mechanism** | The §M35 mechanism/verification menus, evaluated against how the real legacy suspension path is actually operated (Supabase dashboard today) | Routing removal; ownership switch; DB role/privilege revocation; an equivalent independently-verifiable mechanism | Choosing a mechanism that cannot be independently verified — an ambiguous fence is treated as `STOP`, not success | A mechanism with no independent-verification method | The `EV-H` drill result, independently reviewed | Before the legacy staff-account writer-fencing mechanism is implemented and independently dry-run verified (`EV-H`) | `POLICY_DECISION_REQUIRED_BEFORE_REAL_CANARY` |
 | 8 | Rollback decision / observation window | The same evidence that informs item 1, plus how fast a clean flag-off can happen before real divergence accumulates once Stage 6 is live | A fixed window; a window bounded by the first detected divergence | §M36 "rollback is NOT turn the old writer back on immediately" — too long a window risks accumulated divergence that forces forward-fix instead of a clean reverse | A window long enough that forward-fix becomes the only realistic outcome even for a trivial issue | Recorded decision record + rationale, reviewed independently | Before any live Stage-6 canary observation window begins | `POLICY_DECISION_REQUIRED_BEFORE_REAL_CANARY` |
 
@@ -473,8 +478,8 @@ entered; entering it requires BOTH this runbook's §5 checklist reaching
 further separate governance decision authorizing real entry
 (`DEFERRED_EXTERNAL_GATES.md` §4's authorization sequence, steps 5-6).
 
-When (and only when) that has happened, the future §4.2 evidence package
-will contain: observed routing decisions, observed command outcomes, real
+When (and only when) that has happened, the future `DEFERRED_EXTERNAL_GATES.md`
+§4.2 evidence package will contain: observed routing decisions, observed command outcomes, real
 observed rejection/failure rates, observed target/legacy comparisons,
 observed command/event volume, and stop/disable events actually triggered
 during live operation. **None of that data exists, is estimated, or is
@@ -482,14 +487,14 @@ implied anywhere in this document.**
 
 ## 10. Canary-clean exit package — future only
 
-**Current status: `NOT_AUTHORIZED_TO_EVALUATE`** — the §4.3 exit-gate
-structure (zero isolation violations, zero non-staff routing, zero illegal
+**Current status: `NOT_AUTHORIZED_TO_EVALUATE`** — the `DEFERRED_EXTERNAL_GATES.md`
+§4.3 exit-gate structure (zero isolation violations, zero non-staff routing, zero illegal
 transitions, zero privilege drift, zero unresolved divergence, failure/
 rejection/backlog within the §4 policy bounds once decided, sufficient
 observed volume) is preserved unchanged in `DEFERRED_EXTERNAL_GATES.md`
 §4.3. This runbook does not restate it, does not evaluate it, and does not
-invent a clean-window dataset. It will be evaluated only from real §4.2
-data, once collected.
+invent a clean-window dataset. It will be evaluated only from real
+`DEFERRED_EXTERNAL_GATES.md` §4.2 data, once collected.
 
 ---
 
