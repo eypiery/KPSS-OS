@@ -7,7 +7,7 @@
 | **Target Architecture** | **UNCHANGED / CLOSED.** This document changes nothing in `PLATFORM_ARCHITECTURE.md`. Bounded-context ownership, runtime ownership, the Preparation / Learning models, Question Bank / Content Delivery / Assessment boundaries, AI ownership, Go Realtime Game ownership, database ownership, the security model, event/outbox semantics, the §M8 state machine, writer fencing, rollback semantics, deletion-resurrection protections, migration-credential retirement, and the no-fabricated-history rule are all untouched. |
 | **Purpose** | Track the real external / cloud / provider / hosted-CI **certification gates that are intentionally deferred** while development proceeds at zero infrastructure cost, and record exactly what each gate needs before it can be certified. |
 | **Hard rule** | **This document NEVER converts local evidence into external certification.** A local drill result is recorded under `localStatus` only. `externalStatus` moves to `CLOSED` / `CERTIFIED` **only** with real external evidence, attached and independently re-audited. |
-| **Companion of** | `MIGRATION_ROADMAP.md` §M8.1 (execution governance gates — `DEV_READY` / `EXTERNAL_CERTIFIED`), §M10 (Wave 0), §M11 (Wave 1). |
+| **Companion of** | `MIGRATION_ROADMAP.md` §M8.1 (execution governance gates — `DEV_READY` / `EXTERNAL_CERTIFIED`), §M10 (Wave 0), §M11 (Wave 1), §M12.4 (Wave 2 — Account Lifecycle Stage 6). |
 | **Safety** | Documentation / governance only. No application code, schema, migration, RLS, Supabase, dependency, Docker, CI, or infrastructure change is made by this document. No secret values appear here — secret **names** only. |
 
 ---
@@ -197,7 +197,263 @@ operational baseline.
 
 ---
 
-## 4. Provider PITR — closed evidence (NOT a deferred gate)
+## 4. Current Wave-2 deferred external gates
+
+> This entry is **`blockingForDevelopment: NO`** under the §M8.1 dual-gate
+> model — Stage-6 LOCAL PREP (commit `7b321f0ae4da6dac5ec6a5c2a4eb31eeb8b0414a`,
+> branch `stage6-local-prep`) proceeded and closed **DEV_READY PASS** without
+> it. It is **`blockingForProductionCutover: YES`**: `MIGRATION_ROADMAP.md`
+> §M12.4 Stage 6 ("authoritative for a staff-only cohort") is a SCOPED
+> authority transfer (§M8.1 — `EXTERNAL_CERTIFIED` required before
+> `TARGET_AUTHORITY`, production writer fencing, production authority
+> transfer), so this gate may not be marked `CERTIFIED` without real external
+> evidence.
+
+### 4.1 `W2-EXT-STAGE6-CANARY` — Account Lifecycle Stage 6 staff-only canary
+
+| Field | Value |
+|---|---|
+| `gateId` | `W2-EXT-STAGE6-CANARY` |
+| `wave` | Wave 2 — Account Lifecycle (§M12.4 Stage 6 — staff-only canary) |
+| `requirement` | Account Lifecycle may become **authoritative for a staff-only cohort's** `SuspendAccount` / `ReactivateAccount` commands (§M12.4 row 6) only with real external evidence across target provisioning, a certified real staff-identity source, a correct real provider adapter, production credentials/secrets, hosted-database/privilege evidence, production network/auth configuration, production observability, legacy staff-account writer fencing, kill-switch/rollback evidence, and an approved staff cohort. |
+| `localStatus` | `PASS` — Stage-6 LOCAL PREP closed DEV_READY PASS (commit `7b321f0ae4da6dac5ec6a5c2a4eb31eeb8b0414a`): provider-neutral `StaffCohortPort` / `CanaryRoutingPolicy` ports + local test doubles; `Stage6AccountCommandService` (reuses the accepted W2-B `applyTransition` CAS mutation boundary unmodified — no new state-machine matrix); cohort-isolation, routing-policy, command-authorization, fail-closed, observability, stop/disable, and no-production-activation proofs — all green against real PostgreSQL 17 (Testcontainers). No deployable `STAFF_CANARY` mode exists anywhere in the repository; nothing is wired into `platform-app`. |
+| `externalStatus` | `OPEN_DEPLOYED_ENV_REQUIRED` |
+| `blockingForDevelopment` | `NO` (per §M8.1) |
+| `blockingForProductionCutover` | `YES` |
+| `requiredInfrastructure` | (a) the Spring modular monolith deployed to a real target environment (staging or production) with the Account Lifecycle context enabled — real `targetProvisioned: true` evidence, not a local-Testcontainers analogue; (b) a real, certified staff-identity source reachable server-side (mechanism open — Policy Decision Register item 6, §5); (c) a hosted (provider) Account Lifecycle PostgreSQL instance with the accepted V001-V007 schema / roles / grants re-verified against real infrastructure; (d) a deployed observability backend receiving the Stage-6 telemetry signals (`account_lifecycle.stage6_canary.*`); (e) a verified mechanism fencing the legacy manual / dashboard suspension path for staff-cohort accounts specifically (§C below). |
+| `requiredSecretNames` | `KPSS_PLATFORM_ACCOUNT_DATASOURCE_JDBC_URL` · `KPSS_PLATFORM_ACCOUNT_DATASOURCE_USERNAME` · `KPSS_PLATFORM_ACCOUNT_DATASOURCE_PASSWORD` (the existing canonical Account Lifecycle datasource property names, provider-hosted values) · a real staff-identity-source credential name (as chosen at provisioning time — Policy Decision Register item 6) · observability export configuration name(s) as chosen at provisioning time (OTLP endpoint / auth header names, same pattern as `W0-EXT-RED-BASELINE`) *(names only — no values in this document)* |
+| `requiredEvidence` | The ten evidence categories A–J below, each attached as a real external artifact (deployment record, privilege-matrix capture against the hosted DB, provider-adapter test report, fencing-verification record, cohort-approval record, observed clean-window dataset) and independently re-audited. |
+| `estimatedExecutionSteps` | 1. Provision the target environment and enable the Account Lifecycle context (`targetProvisioned: true`). 2. Decide and implement the real staff-identity source mechanism (§5 item 6) and certify its provider-adapter correctness for the SAME user UUID the Account Lifecycle command receives (§B / §C). 3. Provision the hosted Account Lifecycle PostgreSQL instance; re-run the V001–V007 migrations; re-verify the privilege matrix against real infrastructure (§E). 4. Configure the canonical secret NAMES with real values outside this document (§D). 5. Point the Stage-6 telemetry at a real observability backend; capture a baseline (§G). 6. Design, implement, and INDEPENDENTLY VERIFY the legacy staff-account writer-fencing mechanism (§M35; §H below) — do not assume this is already solved. 7. Approve the smallest practical initial staff cohort (§5 item 6; §J below) — no self-enrollment. 8. Resolve every open numeric policy value in the Policy Decision Register (§5) before observing a canary-clean window. 9. Execute a bounded Stage-6 canary observation window; evaluate against the §4.2 clean-window structure. 10. Attach all evidence; independent re-audit; only then may `externalStatus` move to `CLOSED` and `status` to `CERTIFIED`. |
+| `dependencyGateIds` | *(none recorded in this ledger — a dedicated Wave-2 target-provisioning gate has not yet been separately ledgered; item A below is this gate's own first execution step, not a separate `gateId`)* |
+| `status` | `DEFERRED` |
+| `lastVerifiedAt` | 2026-09-12 |
+
+**Known local evidence:** Stage-6 LOCAL PREP — 40/40 focused tests green
+(`Stage6CohortIsolationIT`, `Stage6RoutingPolicyTest`,
+`Stage6CommandAuthorizationMatrixIT`, `Stage6StaffIdentityAdapterContractTest`,
+`Stage6FailClosedIT`, `Stage6ObservabilityIT`, `Stage6StopConditionTest`,
+`Stage6DisableRecoveryIT`, `Stage6NoProductionActivationTest`), full Maven
+reactor `verify` green, `container-smoke.sh` PASS on two consecutive clean
+runs. **Local only — not external certification.**
+
+**Accepted kill-switch semantics (`KILL_SWITCH_ATOMICITY: NEW_ADMISSIONS_ONLY`):**
+flag OFF prevents **new** Stage-6 admissions. It does **not** roll back
+already-committed durable state or already-admitted atomic transitions
+(consistent with §M36 — rollback is traffic-fallback-only / forward-fix, never
+"turn the old writer back on immediately"). Any future real kill-switch
+implementation must preserve this exact semantic; a design that silently
+reverts already-committed standing on flag-off would be a NEW, unreviewed
+behavior, not this accepted one.
+
+**Authoritative Low findings carried forward unchanged** (exact stable codes
+and severities preserved — none renamed, none remediated, none upgraded, none
+closed by this documentation round):
+
+| Finding | Status | Relevance to this gate |
+|---|---|---|
+| `W2_D_RECEIPT_CONFLICTING_PAYLOAD_MASKING` | **Low** | Lives entirely in the `account.registered` shadow-ingestion path, which stays composition-absent and outside the Stage-6 suspend/reactivate command surface — not a blocker for `W2-EXT-STAGE6-CANARY` unless a future round wires that path live, at which point it becomes an explicit stop-condition candidate (not automatically). |
+| `W2_D_CANARY_PROJECTION_CONFLICTING_STANDING_MASKING` | **Low** | Directly relevant to §4.2's "zero unresolved target/legacy standing divergence" bullet and §H's fencing evidence — real/live external evidence (target/legacy comparison, conflict detection, stop/disable trigger, operator investigation, clean evidence before resume) is required before real Stage-6 execution; the local Stage-6 detect→disable tests are evidence of the MECHANISM only and do **not** by themselves remediate or close this finding. |
+| `W2_D_CLEAN_WINDOW_REJECTION_BLINDNESS` | **Low** | Directly addressed (not closed) by §4.2's clean-window structure and Policy Decision Register item 4 (minimum meaningful volume) — remains Low until real operational evidence proves the structure is sufficient in practice. |
+| `W2_D_CANARY_GAP_PREMATURE_RECOVERY` | **CLOSED** | Unchanged — not reopened by this round. |
+
+**A. Target provisioning evidence required**
+
+- The Spring modular monolith is actually deployed and running in the
+  intended environment, not merely buildable.
+- `targetProvisioned` evidence: a real deployment record (environment,
+  version, timestamp), not an assumption.
+- Production configuration for the Account Lifecycle context is validated
+  (schema binding, pool sizing, timeouts) against the real target — §M9.6 /
+  §M12.1 provisioning discipline re-verified on real infrastructure.
+- Local Testcontainers provisioning (this round's evidence) is explicitly
+  **not** equivalent to hosted provisioning and must not be represented as
+  such.
+
+**B. Real staff identity source evidence required**
+
+- A certified source of staff-cohort membership — mechanism decided per
+  Policy Decision Register item 6 (§5).
+- Explicit membership governance: who may add / remove / revoke a member,
+  and an audited record of every change (§M39 audited-privileged-action
+  pattern).
+- No client self-enrollment; no email-domain heuristic (§SEC22
+  capability-scoped authorization — no implicit inference).
+- The identity is authenticated and server-side bound to the JWT `sub` /
+  canonical user UUID — never a client-supplied claim.
+- Evidence that a wrong, missing, or coerced claim fails closed (denies),
+  never silently resolves to STAFF.
+
+**C. Real provider adapter evidence required**
+
+- Real external auth / provider behavior observed (not simulated).
+- Malformed / unexpected response handling verified.
+- Timeout behavior verified (bounded, fails closed).
+- Provider outage behavior verified (fails closed to legacy — §FTA6, an
+  Account Lifecycle-adjacent outage never grants access).
+- Rate-limit behavior documented if the provider imposes one.
+- **Provider correctness for the SAME user UUID supplied to the Account
+  Lifecycle command** — `STAFF_COHORT_TRUST_BOUNDARY:
+  ACCEPTED_SERVER_SIDE_AUTHZ_DEPENDENCY`: the real provider must correctly
+  resolve membership for that exact UUID; this correctness itself requires
+  external certification and cannot be locally proven.
+
+**D. Production credential / secret evidence required**
+
+- Least-privilege scoping for every Stage-6-related credential.
+- A defined rotation / revocation procedure.
+- No `service_role` leakage into any Stage-6 path (§M39 — `service_role`
+  never browser-exposed, absent from normal application/runtime paths).
+- Secret injection via the platform's per-workload scoped mechanism — no
+  secret baked into a container image.
+- An incident-response procedure for a leaked or compromised Stage-6
+  credential.
+
+**E. Hosted database / privilege evidence required**
+
+- Real connectivity from the deployed runtime to the hosted Account
+  Lifecycle PostgreSQL instance.
+- The full privilege matrix (the same shape `Stage5PrivilegeMatrixIT`
+  proved locally) re-captured against the hosted instance: runtime role,
+  backfill role, owner role, `PUBLIC`, a foreign role.
+- Role isolation confirmed — no unexpected owner- or migration-level
+  capability on the runtime role.
+- Fail-closed behavior confirmed when a privilege is revoked on the hosted
+  instance (the same class of evidence `Stage6FailClosedIT` proved
+  locally, re-observed for real).
+- Migration checksum / history consistency confirmed between the local
+  V001–V007 set and what is actually applied on the hosted instance.
+
+**F. Production network / auth configuration evidence required**
+
+- TLS to a trusted, pinned endpoint — no plaintext, no untrusted CA.
+- The auth boundary (workload identity, no plain `x-user-id`) verified in
+  the real deployment.
+- No development/test fallback path reachable in production.
+- No open local-test activation mechanism (`LOCAL_TEST_ONLY` mode itself
+  must remain unreachable from any production-deployed composition — the
+  same proof `Stage6NoProductionActivationTest` gives locally, re-verified
+  for the real deployment artifact).
+
+**G. Production observability evidence required**
+
+Minimum required signals before a real canary, all low-cardinality
+(§O11 / §M38 — no `user_id` / event id / raw UUID as a label):
+
+- cohort routing decisions (target / legacy / deny)
+- command outcome (suspend / reactivate; success / rejected / failure)
+- status-divergence detection events
+- stop / disable events
+- failure and error rates for the Stage-6 command path
+
+**H. Legacy staff-account writer fencing evidence required — CRITICAL**
+
+This is the single hardest open item and is **not** claimed solved here.
+Real Stage-6 requires target authority for staff-cohort accounts; the
+legacy Supabase / dashboard / operator suspension path must therefore be
+prevented from concurrently mutating those SAME accounts (§M35 — writer
+fencing is REQUIRED at every authority cutover; the one-writer invariant
+must be preserved throughout).
+
+Required gate evidence:
+
+- a VERIFIED fencing mechanism (mechanism per runbook, per §M35's open
+  menu — routing removal, ownership switch, DB role/privilege revocation,
+  or an equivalent independently-verifiable mechanism), scoped to the
+  staff cohort specifically (not the whole context, since non-staff
+  accounts must remain on legacy);
+- evidence that a staff-canary account has **exactly one** authoritative
+  writer;
+- evidence that a non-staff account remains on legacy authority throughout;
+- evidence that **no account** ever has a dual authoritative writer;
+- an INDEPENDENT verification of the fence (§M35's acceptable-verification
+  menu — a rejected stale-owner mutation, a DB-role write test, an
+  ownership-epoch mismatch, or equivalent) — an ambiguous result is **not**
+  treated as success.
+
+**I. Kill-switch / rollback evidence required**
+
+- Evidence that flag OFF prevents NEW Stage-6 requests from admitting.
+- Evidence that an operator can disable the canary on demand.
+- Evidence that there is no automatic, uncontrolled re-enable (re-enable is
+  always an explicit operator action — the same discipline
+  `Stage6StopConditionTest` proved locally).
+- Evidence retention: every disable event is retained for postmortem.
+
+**J. Approved staff cohort evidence required**
+
+- An explicit, approved participant list (not selected in this
+  documentation round — see the constraint above).
+- A named approval authority — Policy Decision Register item 6 (§5).
+- No self-enrollment.
+- A defined revocation process.
+- The smallest practical initial cohort — not a broad rollout.
+
+### 4.2 Stage-6 "canary clean" decision structure (§M12.4 Stage 6 exit gate: "canary clean")
+
+The exit gate's numeric thresholds are **not** defined here (§M34: "exact
+numeric thresholds are migration-runbook decisions"). The STRUCTURE of the
+decision is: a canary window is "clean" only if **all** of the following
+hold simultaneously, for the whole observation window —
+
+- zero cross-user isolation violations (the same invariant class
+  `Stage6CohortIsolationIT` / `Stage5CrossUserIsolationIT` prove locally);
+- zero non-staff target-routing events;
+- zero illegal lifecycle transitions accepted;
+- zero detected privilege drift on the runtime role;
+- zero unresolved target/legacy standing divergence (the accepted
+  `W2_D_CANARY_PROJECTION_CONFLICTING_STANDING_MASKING` Low finding's
+  operational relevance — external/live evidence for this bullet is
+  target/legacy standing comparison, conflicting-standing detection, a
+  stop/disable trigger, operator investigation, and clean evidence before
+  resuming; local detect→disable tests do not by themselves close this
+  finding — see §17 of the Stage-6 external-gate governance final report
+  for the current status of that finding);
+- the failure rate stays within the approved bound (Policy Decision
+  Register item 3);
+- the rejection rate stays within the approved bound (item 2);
+- backlog / lag, if applicable, stays within the approved bound (item 5);
+- **sufficient command/event volume was actually observed** (item 4) — a
+  window with near-zero traffic must NOT be read as "clean"; this is the
+  exact gap `W2_D_CLEAN_WINDOW_REJECTION_BLINDNESS` names, and remains
+  **Low**, not closed, until real operational evidence proves the
+  structure above is sufficient in practice.
+
+Every bullet above is a REQUIRED condition; none may be waived to declare
+"canary clean." The numeric bound for each threshold-bearing bullet is a
+Policy Decision Register item (§5) and must be resolved before the window
+is observed, not inferred afterward from whatever the window happened to
+produce.
+
+---
+
+## 5. Policy Decision Register — Account Lifecycle Stage 6
+
+The final Stage-6 LOCAL PREP certification identified unresolved runbook
+values. `MIGRATION_ROADMAP.md` explicitly reserves these as **migration-
+runbook decisions** (§M34, §M36) rather than locking them canonically — this
+register records each one so it cannot be silently skipped, invented, or
+forgotten before real Stage-6 execution. **No numeric value is assigned by
+this document.** Owners below reuse the EXISTING §M41 Risk Register `Owner`
+vocabulary (`Migration lead`, `Account Lifecycle owner`, `Security owner`) —
+no new governance role is invented.
+
+| # | Decision | Why it matters | Evidence that should inform it | Approval owner | When it must be decided |
+|---|---|---|---|---|---|
+| 1 | Clean-window **duration** | §M34's exit gate ("a sustained clean window") is meaningless without a bound — too short risks a false-clean read, too long delays every later wave with no safety benefit | comparable Wave-0/Wave-1 shadow-comparison windows once they exist; real observed traffic volume at the target environment | `Migration lead` (§M41 pattern: R1/R10/R19 — cutover/rollback-class decisions) | before step 9 of `W2-EXT-STAGE6-CANARY`'s execution steps (observing the canary window) |
+| 2 | Maximum **rejection** threshold | separates ordinary noise from a signal the canary should halt on | the local `Stage5FailClosedValidationIT` / `Stage6FailClosedIT` rejection-reason taxonomy, re-observed at real volume | `Migration lead` | same as item 1 |
+| 3 | Maximum **failure** threshold | distinguishes a transient blip from a genuine defect that should stop admissions | §O36-style SLO framing, scoped to this gate (Account Lifecycle has no existing `PLATFORM_ARCHITECTURE.md` §O35/§O36 tier row of its own) | `Migration lead` | same as item 1 |
+| 4 | Minimum meaningful **command/event volume** | directly closes the observability gap in `W2_D_CLEAN_WINDOW_REJECTION_BLINDNESS` — a window must have SEEN enough traffic to mean anything | the approved cohort size (item 6) × expected command frequency for that cohort | `Migration lead` | same as item 1 |
+| 5 | **Backlog / lag** threshold, if applicable | only relevant if a future Stage-6 design reintroduces an async/event-fed element; the current command-driven design (`Stage6AccountCommandService`) has no backlog concept | whether Stage-6's real design stays synchronous-command-only or gains an async element | `Migration lead` | before item 4 of `W2-EXT-STAGE6-CANARY`'s execution steps, only if applicable |
+| 6 | Approved staff cohort **selection / approval authority** | no self-enrollment is permitted (§B above); someone concrete must approve who is in scope, and revoke them | organizational staff roster; the smallest practical initial set | `Account Lifecycle owner` jointly with `Security owner` (§SEC22 separation of duties — granting privileged access is itself a gated action) | before step 7 of `W2-EXT-STAGE6-CANARY`'s execution steps |
+| 7 | Legacy staff-account **fencing mechanism** | §H above — the single hardest open item; §M35 leaves the mechanism choice open per context | the §M35 mechanism/verification menus, evaluated against how the real legacy suspension path is actually operated (Supabase dashboard today) | `Migration lead` (§M41 pattern: R1 "dual-authority / split brain" is this exact risk class) | before step 6 of `W2-EXT-STAGE6-CANARY`'s execution steps |
+| 8 | Rollback decision / observation window | §M36: "a bounded period after cutover during which traffic fallback is safe (runbook decision)" — Stage-6 is a scoped authority transfer, so the same open question applies to it | the same evidence that informs item 1, plus how fast a clean flag-off can happen before real divergence accumulates (Stage-6 planning report §15's design goal) | `Migration lead` (§M41 pattern: R19 "rollback after target writes diverged") | before step 9 of `W2-EXT-STAGE6-CANARY`'s execution steps |
+
+Every row's `STATUS` is `POLICY_DECISION_REQUIRED_BEFORE_REAL_CANARY`. None
+may be resolved by this documentation round; none are resolved by it.
+
+---
+
+## 6. Provider PITR — closed evidence (NOT a deferred gate)
 
 This is recorded as **closed evidence**, not a deferred gate. It is not re-opened
 as a blocker.
@@ -220,11 +476,11 @@ as a blocker.
 
 ---
 
-## 5. Paid transition runbook (future)
+## 7. Paid transition runbook (future)
 
 When funding becomes available, the deferred gates are certified in this order.
 Every cost-bearing or destructive step requires **explicit human approval** (see
-§6).
+§8).
 
 1. **Re-audit** this deferred ledger — confirm each `localStatus` still holds and
    each `requiredEvidence` list is still correct.
@@ -260,10 +516,10 @@ Every cost-bearing or destructive step requires **explicit human approval** (see
 
 ---
 
-## 6. One-prompt future orchestration
+## 8. One-prompt future orchestration
 
 The future paid transition **may** be coordinated by a single comprehensive AI
-orchestration prompt that sequences the §5 runbook technically.
+orchestration prompt that sequences the §7 runbook technically.
 
 That orchestration prompt **cannot** invent approval or evidence. Human approval
 remains **mandatory** for:
@@ -279,7 +535,7 @@ gate, self-approve a spend, or represent its own local runs as external evidence
 
 ---
 
-## 7. Portability principle
+## 9. Portability principle
 
 | Horizon | Topology |
 |---|---|
@@ -306,7 +562,7 @@ with provider infrastructure is a configuration change behind these names — it
 
 ---
 
-## 8. What this document does not do
+## 10. What this document does not do
 
 - It does not change `PLATFORM_ARCHITECTURE.md` or any target decision.
 - It does not reorder or renumber migration waves.
@@ -321,3 +577,10 @@ with provider infrastructure is a configuration change behind these names — it
   credential revocation · no fabricated external evidence.
 - It does not authorize any production deployment, authority transfer, writer
   fencing, or legacy retirement.
+- Recording `W2-EXT-STAGE6-CANARY` (§4) and its Policy Decision Register (§5)
+  does **not** authorize real Stage-6 execution. After this documentation
+  change: `targetProvisioned` stays `false`; `EXTERNAL_CERTIFIED` stays
+  `NO` / `DEFERRED`; `TARGET_AUTHORITY`, production cutover, writer switch,
+  and legacy retirement all stay NOT AUTHORIZED; Account Lifecycle M8 stays
+  `LEGACY_AUTHORITY`. Only real, attached, independently re-audited external
+  evidence against every item in §4.1 moves this gate to `CERTIFIED`.
