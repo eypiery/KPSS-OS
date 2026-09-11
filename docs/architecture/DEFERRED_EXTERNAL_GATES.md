@@ -275,6 +275,17 @@ separate governance decision authorizes real Stage-6 entry (steps 5–6 above).
 reactor `verify` green, `container-smoke.sh` PASS on two consecutive clean
 runs. **Local only — not external certification.**
 
+**Future external-execution package:**
+`docs/observability/STAGE6_EXTERNAL_EVIDENCE_RUNBOOK.md` — the same
+relationship `W0-EXT-G6-BACKUP` / `W0-EXT-G6-RESTORE` have to
+`RESTORE_EXIT_GATE.md`. It defines the operator-facing execution package
+for evidence categories A–J below (evidence IDs
+`W2-EXT-STAGE6-CANARY-EV-A` … `-EV-J`), the 8 Policy Decision Register
+items' decision templates, the master certification checklist, and
+evidence traceability/expiry rules. **It is a preparation document only**
+— every item in it is `NOT_COLLECTED` / `PREPARATION_ONLY`; it collects no
+real evidence and grants no authorization.
+
 **Accepted kill-switch semantics (`KILL_SWITCH_ATOMICITY: NEW_ADMISSIONS_ONLY`):**
 flag OFF prevents **new** Stage-6 admissions. It does **not** roll back
 already-committed durable state or already-admitted atomic transitions
