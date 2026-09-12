@@ -174,11 +174,12 @@ Every evidence input cited in a dossier is tagged with exactly one of:
 | CURRENT STATE | DRAFTED / NOT APPROVED / NOT RESOLVED |
 | WHY APPROVAL IS NEEDED | Only relevant if a future Stage-6 design reintroduces an async/event-fed element; the current `Stage6AccountCommandService` design is synchronous-command-only and has no backlog concept. |
 | CANONICAL SOURCE REFERENCES | `DEFERRED_EXTERNAL_GATES.md` §5 row 5; runbook §4 row 5; proposal pack §5. |
-| AVAILABLE LOCAL EVIDENCE | The current, accepted `Stage6AccountCommandService` design is synchronous (`LOCAL_EXISTING`). |
-| EVIDENCE THAT DOES NOT YET EXIST | **Path A (synchronous retained):** a formally recorded `NOT_APPLICABLE` determination and its rationale (`LOCAL_DERIVABLE` — the reasoning already exists; the formal record does not). **Path B (async introduced):** the async design itself does not exist — no evidence can be gathered about a design that has not been proposed. |
+| NON-CANONICAL SUPPORTING EVIDENCE (traceability only — not an approval authority) | `STAGE6_LOCAL_DECISION_EVIDENCE.md` §5 (`e1b2ba49e18fca3b23c527a8c1718eb5fe31eded`) — certified source/dependency/schema inspection of the execution model; `STAGE6_DOSSIER_READINESS_REASSESSMENT.md` §9/§15 (`4e6b56e9df5aa1861e93b067f5702ccb92b4239a`) — certified reassessment recommending this readiness update. Neither document is canonical architecture; neither changes the decision state below. |
+| AVAILABLE LOCAL EVIDENCE | `CURRENT_STAGE6_COMMAND_EXECUTION_MODEL: SYNCHRONOUS_ONLY` (`LOCAL_EXISTING_VERIFIED`) — certified via direct inspection of `Stage6AccountCommandService.execute()` (fully synchronous, in-process, single-transaction; no `@Async`/`CompletableFuture`/event publish/queue enqueue), a repository-wide search of `platform-account/src/main/java` for async/scheduling/queue-consumer constructs (zero matches), `platform-account/pom.xml`'s dependency list (no messaging client), and `AccountStandingRepository.applyTransition` (a single local CAS transaction with no backlog/lag concept). The reusable `platform_work_queue` primitive exists elsewhere in the repository (`platform-foundation`) but has zero references from any Stage-6 class. |
+| EVIDENCE THAT DOES NOT YET EXIST | **Path A (synchronous retained):** local technical investigation is now `LOCAL_DERIVED_COMPLETE` and a draft `NOT_APPLICABLE` rationale is locally draft-supportable — what remains is the **formal governance determination itself**, which is `APPROVAL_AUTHORITY_REQUIRED`, not further local analysis. **Path B (async introduced):** unchanged — the async design itself does not exist; no evidence can be gathered about a design that has not been proposed. |
 | EXTERNAL / HOSTED EVIDENCE REQUIRED LATER | **Path B only:** real observed backlog/lag data from whatever async mechanism is eventually designed (`LIVE_STAGE6_REQUIRED`, contingent on a design that does not exist today). |
 | DECISION ALTERNATIVES | Path A: formal `NOT_APPLICABLE`. Path B: a backlog/lag threshold, using the same evidence/rejection-condition discipline as Items 1–4. Neither is chosen here. |
-| DRAFT ANALYSIS | Proposal pack §5 explicitly declined to mark `NOT_APPLICABLE`, per instruction that it requires a future, separate, formally recorded decision even though the design is synchronous today. This dossier preserves that non-closure. |
+| DRAFT ANALYSIS | Proposal pack §5 explicitly declined to mark `NOT_APPLICABLE`, per instruction that it requires a future, separate, formally recorded decision even though the design is synchronous today. `STAGE6_LOCAL_DECISION_EVIDENCE.md` re-grounded that same non-closure in fresh, direct source/dependency/schema inspection rather than architectural description alone, and `STAGE6_DOSSIER_READINESS_REASSESSMENT.md` certified the resulting local evidence package as draft-supportable for a future `NOT_APPLICABLE` determination. This dossier preserves the non-closure of the decision itself: no `NOT_APPLICABLE` classification, approval, or resolution is made here — only the local evidence-readiness state changes. |
 | RISK COMPARISON | Path A: none while synchronous. Path B: a design change adopted without ever making this decision — the canonical rejection condition itself. |
 | REJECTION CONDITIONS | A design change is adopted without ever making this decision. |
 | DEPENDENCIES | Depends entirely on a future, separate architectural decision (whether Stage-6 gains an async element) that this document has no basis to anticipate. |
@@ -186,11 +187,34 @@ Every evidence input cited in a dossier is tagged with exactly one of:
 | INFORMATION REQUIRED FROM FUTURE APPROVAL AUTHORITY | For Path A: confirmation that the synchronous design is expected to remain so, sufficient to formally record `NOT_APPLICABLE`. For Path B: the async design itself, once proposed elsewhere. |
 | APPROVAL QUESTIONS | Should a standing trigger be established (e.g. "if `Stage6AccountCommandService` gains an async element, Item 5 is automatically reopened") rather than leaving the item silently dormant? |
 | INDEPENDENT REVIEW QUESTIONS | Is the recorded `NOT_APPLICABLE` (if Path A is ever formalized) traceable back to the specific architecture fact (synchronous design) that justifies it, so a later design change is detectable? |
-| REVALIDATION TRIGGERS | Any change introducing an async/event-fed element into the Stage-6 command path. |
-| CURRENT BLOCKERS | No formal `NOT_APPLICABLE` record has been produced (Path A); no async design exists to evaluate (Path B); `APPROVAL_AUTHORITY_ESTABLISHED` does not exist for either path. |
+| REVALIDATION TRIGGERS | Any change introducing an async/event-fed element into the Stage-6 command path — concretely, per the certified local evidence: an `@Async`/executor/queue-consumer construct appearing in the Stage-6 command path, a messaging-client dependency added to `platform-account/pom.xml`, `platform_work_queue` (or an equivalent) wired into any Stage-6 class, or `AccountStandingRepository.applyTransition` changing from a single local transaction into a multi-step or eventually-consistent write. Any of these reopens Item 5 and invalidates the `SYNCHRONOUS_ONLY` finding. |
+| CURRENT BLOCKERS | **Path A:** local technical investigation and the draft `NOT_APPLICABLE` rationale are complete and dossier-ready; the remaining blocker is exclusively governance-decision work — no formal `NOT_APPLICABLE` determination has been made, and `APPROVAL_AUTHORITY_ESTABLISHED` does not exist to make one. **Path B:** no async design exists to evaluate; remains inapplicable to the current synchronous design. |
 | APPROVAL FIELDS | Approval actor: **EMPTY**. Approval timestamp: **EMPTY**. Approval authority evidence: **NOT YET AVAILABLE**. Independent reviewer: **EMPTY**. Reviewer result: **NOT YET AVAILABLE**. |
-| DOSSIER READINESS | `NOT_READY` (Path A needs a local formal write-up; Path B has no design to evaluate) |
+| DOSSIER READINESS | `LOCAL_DRAFT_READY` (Path A: local evidence package and draft `NOT_APPLICABLE` rationale complete, ready for a future authorized governance decision that may formally determine `NOT_APPLICABLE` if the synchronous architecture remains true; Path B: no design exists, remains inapplicable to evaluate) |
 | DECISION RESULT | NOT YET AVAILABLE |
+
+**`ITEM5_DOSSIER_STATUS`:**
+
+```
+CURRENT EXECUTION MODEL: SYNCHRONOUS_ONLY
+LOCAL ANALYSIS: COMPLETE
+LOCAL NOT_APPLICABLE RATIONALE: DRAFT-SUPPORTABLE
+FORMAL NOT_APPLICABLE DECISION: NOT MADE
+APPROVAL: NOT GRANTED
+RESOLUTION: NOT GRANTED
+```
+
+`LOCAL_DRAFT_READY` means only that the local/derivable technical
+investigation is complete and the dossier's local evidence package —
+including a locally draft-supportable rationale for a possible future
+`NOT_APPLICABLE` determination — is ready for governance consideration. It
+does **not** mean Item 5 is `NOT_APPLICABLE`, `APPROVED`, or `RESOLVED`; it
+does not mean `APPROVAL_AUTHORITY_ESTABLISHED` exists; and it does not
+authorize external evidence collection or Stage-6 entry. The remaining work
+on Path A is governance decision work, not engineering analysis: a future
+authorized governance decision may formally determine `NOT_APPLICABLE` if
+the synchronous architecture remains true at that time — no such
+determination is made by this dossier.
 
 ---
 
@@ -398,7 +422,7 @@ approval authority anywhere in this document.
 | 2 — Max rejection threshold | Structural analysis drafted (proposal pack §2) | Real observed rejection rate at volume | Yes | None directly | `NEEDS_EXTERNAL_EVIDENCE` | **NO** |
 | 3 — Max failure threshold | Method-level analysis drafted (proposal pack §3); §O36 gap confirmed fresh | Real observed failure rate at volume | Yes | None directly | `NEEDS_EXTERNAL_EVIDENCE` | **NO** |
 | 4 — Min meaningful volume | Structural analysis drafted (proposal pack §4) | Real observed volume (circular with Item 6) | Yes | None directly, but gates §4.3 meaningfulness | `NOT_READY` (blocked on Item 6) | **NO** |
-| 5 — Backlog/lag threshold | Path A reasoning exists, not formally recorded; Path B has no design | Contingent on a hypothetical future async design | Yes | None (conditional/inapplicable today) | `NOT_READY` | **NO** |
+| 5 — Backlog/lag threshold | Path A: local investigation + draft `NOT_APPLICABLE` rationale complete (draft-supportable, `e1b2ba4`/`4e6b56e`); Path B has no design | Contingent on a hypothetical future async design | Yes | None (conditional/inapplicable today) | `LOCAL_DRAFT_READY` | **NO** |
 | 6 — Cohort approval authority | Governance-model comparison drafted (proposal pack §6) | None to choose a model; roster/org input needed to apply it | Yes | `EV-B`, `EV-J` | `NEEDS_APPROVAL_AUTHORITY` | **NO** |
 | 7 — Legacy writer-fencing mechanism | Most detailed comparison drafted (this document §8.1) | Real facts about the Supabase legacy path's internals | Yes | `EV-H` | `NEEDS_EXTERNAL_EVIDENCE` | **NO** |
 | 8 — Rollback window | §M36-grounded analysis drafted (proposal pack §8) | Real cutover-speed/divergence data (circular with Item 1) | Yes | None directly | `NEEDS_EXTERNAL_EVIDENCE` | **NO** |
