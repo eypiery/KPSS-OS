@@ -7,7 +7,7 @@
 | **APPROVAL** | **NOT GRANTED** |
 | **POLICIES APPROVED** | **0 / 8** |
 | **POLICIES RESOLVED** | **0 / 8** |
-| **APPROVAL OWNER** | **`APPROVAL_OWNER_NOT_CANONICALLY_DEFINED`** |
+| **APPROVAL OWNER** | **`PROJECT_OWNER`** (role-based, exclusive; established `b76c58e2437d0b378df477d3924f5b1cf96572a8` — see `STAGE6_GOVERNANCE_AUTHORITY_ESTABLISHMENT.md`; previously `APPROVAL_OWNER_NOT_CANONICALLY_DEFINED`) |
 | **EXTERNAL EVIDENCE COLLECTION** | **NOT AUTHORIZED** |
 | **SOURCE PROPOSAL PACK** | `e97fad9556d89670e809239037813c325714fc22` (`docs/observability/STAGE6_POLICY_DECISION_PROPOSALS.md`) |
 
@@ -71,7 +71,7 @@ Every evidence input cited in a dossier is tagged with exactly one of:
 | APPROVAL QUESTIONS | Is a calendar-only duration acceptable given the canonical rejection condition, or must a volume component be present? Should Items 1 and 8 be decided in the same review pass? |
 | INDEPENDENT REVIEW QUESTIONS | Does the recorded decision record actually name a duration and rationale (not just a placeholder)? Was the reviewer someone other than whoever proposed the value? |
 | REVALIDATION TRIGGERS | A change to the approved cohort size (Item 6) or its expected command frequency (feeds Item 4, which this item pairs with); a change to the target environment. |
-| CURRENT BLOCKERS | No real target-environment traffic data exists; Item 4 is unresolved; `APPROVAL_AUTHORITY_ESTABLISHED` does not exist. |
+| CURRENT BLOCKERS | No real target-environment traffic data exists; Item 4 is unresolved. (`APPROVAL_AUTHORITY_ESTABLISHED` is now `YES` — `PROJECT_OWNER`, established `b76c58e2437d0b378df477d3924f5b1cf96572a8` — this no longer blocks the item; the evidence gap above does.) |
 | APPROVAL FIELDS | Approval actor: **EMPTY**. Approval timestamp: **EMPTY**. Approval authority evidence: **NOT YET AVAILABLE**. Independent reviewer: **EMPTY**. Reviewer result: **NOT YET AVAILABLE**. |
 | DOSSIER READINESS | `NEEDS_EXTERNAL_EVIDENCE` |
 | DECISION RESULT | NOT YET AVAILABLE |
@@ -100,7 +100,7 @@ Every evidence input cited in a dossier is tagged with exactly one of:
 | APPROVAL QUESTIONS | Does a category-scoped model add more operational value than its bookkeeping cost, at the expected cohort scale? |
 | INDEPENDENT REVIEW QUESTIONS | Was the chosen rate checked against the rejection-reason taxonomy for a threshold that "would never trigger" (the canonical rejection condition)? |
 | REVALIDATION TRIGGERS | A change to the `EV-C` verification matrix or its scenarios; a change to the approved cohort size. |
-| CURRENT BLOCKERS | No real-volume rejection-rate data exists; `APPROVAL_AUTHORITY_ESTABLISHED` does not exist. |
+| CURRENT BLOCKERS | No real-volume rejection-rate data exists. (`APPROVAL_AUTHORITY_ESTABLISHED` is now `YES` — `PROJECT_OWNER`, established `b76c58e2437d0b378df477d3924f5b1cf96572a8` — this no longer blocks the item; the evidence gap above does.) |
 | APPROVAL FIELDS | Approval actor: **EMPTY**. Approval timestamp: **EMPTY**. Approval authority evidence: **NOT YET AVAILABLE**. Independent reviewer: **EMPTY**. Reviewer result: **NOT YET AVAILABLE**. |
 | DOSSIER READINESS | `NEEDS_EXTERNAL_EVIDENCE` |
 | DECISION RESULT | NOT YET AVAILABLE |
@@ -129,7 +129,7 @@ Every evidence input cited in a dossier is tagged with exactly one of:
 | APPROVAL QUESTIONS | Should Account Lifecycle Stage-6 get an explicit §O36 tier row of its own in a future ADR, rather than an ad-hoc gate-scoped rule? (Observation only — this document does not propose that ADR.) |
 | INDEPENDENT REVIEW QUESTIONS | Was the chosen method/threshold checked against the confirmed absence of an existing §O36 tier row for Account Lifecycle, so the rationale is not silently borrowing an inapplicable tier's numbers? |
 | REVALIDATION TRIGGERS | A future ADR adding an Account Lifecycle §O36 tier row; a change to §O39's method itself. |
-| CURRENT BLOCKERS | No real-volume failure-rate data exists; the burn multipliers/window sizes (if the §O39 method is adopted) are unset; `APPROVAL_AUTHORITY_ESTABLISHED` does not exist. |
+| CURRENT BLOCKERS | No real-volume failure-rate data exists; the burn multipliers/window sizes (if the §O39 method is adopted) are unset. (`APPROVAL_AUTHORITY_ESTABLISHED` is now `YES` — `PROJECT_OWNER`, established `b76c58e2437d0b378df477d3924f5b1cf96572a8` — this no longer blocks the item; the evidence gaps above do.) |
 | APPROVAL FIELDS | Approval actor: **EMPTY**. Approval timestamp: **EMPTY**. Approval authority evidence: **NOT YET AVAILABLE**. Independent reviewer: **EMPTY**. Reviewer result: **NOT YET AVAILABLE**. |
 | DOSSIER READINESS | `NEEDS_EXTERNAL_EVIDENCE` |
 | DECISION RESULT | NOT YET AVAILABLE |
@@ -146,7 +146,7 @@ Every evidence input cited in a dossier is tagged with exactly one of:
 | WHY APPROVAL IS NEEDED | Directly closes the observability gap named by the open Low `W2_D_CLEAN_WINDOW_REJECTION_BLINDNESS` — without a floor, a near-zero-traffic window would trivially satisfy the §4.3 exit gate's zero-tolerance bullets without proving anything. |
 | CANONICAL SOURCE REFERENCES | `DEFERRED_EXTERNAL_GATES.md` §5 row 4, §4.3 exit-gate structure; runbook §4 row 4; proposal pack §4. |
 | AVAILABLE LOCAL EVIDENCE | The canonical framing that a near-zero-traffic window "must NOT be read as clean" (`LOCAL_EXISTING`, `DEFERRED_EXTERNAL_GATES.md` §4.3). |
-| EVIDENCE THAT DOES NOT YET EXIST | The approved cohort size (Item 6 must resolve first) (`APPROVAL_AUTHORITY_REQUIRED`, transitively via Item 6); expected command frequency for that cohort, which itself needs either historical analogue data or a first-principles estimate (`LOCAL_DERIVABLE` once Item 6's cohort size is known, otherwise blocked). |
+| EVIDENCE THAT DOES NOT YET EXIST | The approved cohort size (Item 6 must resolve first) — previously tagged `APPROVAL_AUTHORITY_REQUIRED` (transitively via Item 6); now that `APPROVAL_AUTHORITY_ESTABLISHED: YES` (`PROJECT_OWNER`), Item 6's own remaining gap is external/organizational evidence (a governance-model choice and a real roster — `EXTERNAL_PREEXECUTION_REQUIRED`, transitively via Item 6, re-tagged this round), not a missing approver; expected command frequency for that cohort, which itself needs either historical analogue data or a first-principles estimate (`LOCAL_DERIVABLE` once Item 6's cohort size is known, otherwise blocked). |
 | EXTERNAL / HOSTED EVIDENCE REQUIRED LATER | Real observed command/event volume at real deployed scale, to validate whatever floor is chosen (`LIVE_STAGE6_REQUIRED` — this is inherently circular with the decision itself, since the floor must be set *before* the window that would produce this data). |
 | DECISION ALTERNATIVES | (a) a fixed minimum command count; (b) a minimum-active-cohort-member-fraction. No value chosen. |
 | DRAFT ANALYSIS | Proposal pack §4 already drafted, as existing local analysis (LOW confidence), that alternative (b) scales automatically with whatever cohort size Item 6 approves, avoiding a stale fixed count. Referenced, not re-decided. |
@@ -158,7 +158,7 @@ Every evidence input cited in a dossier is tagged with exactly one of:
 | APPROVAL QUESTIONS | Should this decision be deferred until Item 6 is resolved, or can a provisional floor be set now and revalidated once Item 6 resolves? |
 | INDEPENDENT REVIEW QUESTIONS | Does the chosen floor, applied to the actual approved cohort size, produce a volume that is not "near-zero" by construction? |
 | REVALIDATION TRIGGERS | Any change to the approved cohort size (Item 6) or membership; a change to expected command frequency assumptions. |
-| CURRENT BLOCKERS | Item 6 is unresolved (hard blocker — this item's core evidence input does not exist without it); `APPROVAL_AUTHORITY_ESTABLISHED` does not exist. |
+| CURRENT BLOCKERS | Item 6 is unresolved (hard blocker — this item's core evidence input does not exist without it; Item 6's own remaining gap is now external/organizational evidence, not a missing approver — see Item 6's dossier, §6). (`APPROVAL_AUTHORITY_ESTABLISHED` is now `YES` — `PROJECT_OWNER`, established `b76c58e2437d0b378df477d3924f5b1cf96572a8` — this no longer independently blocks the item.) |
 | APPROVAL FIELDS | Approval actor: **EMPTY**. Approval timestamp: **EMPTY**. Approval authority evidence: **NOT YET AVAILABLE**. Independent reviewer: **EMPTY**. Reviewer result: **NOT YET AVAILABLE**. |
 | DOSSIER READINESS | `NOT_READY` (blocked upstream on Item 6) |
 | DECISION RESULT | NOT YET AVAILABLE |
@@ -176,7 +176,7 @@ Every evidence input cited in a dossier is tagged with exactly one of:
 | CANONICAL SOURCE REFERENCES | `DEFERRED_EXTERNAL_GATES.md` §5 row 5; runbook §4 row 5; proposal pack §5. |
 | NON-CANONICAL SUPPORTING EVIDENCE (traceability only — not an approval authority) | `STAGE6_LOCAL_DECISION_EVIDENCE.md` §5 (`e1b2ba49e18fca3b23c527a8c1718eb5fe31eded`) — certified source/dependency/schema inspection of the execution model; `STAGE6_DOSSIER_READINESS_REASSESSMENT.md` §9/§15 (`4e6b56e9df5aa1861e93b067f5702ccb92b4239a`) — certified reassessment recommending this readiness update. Neither document is canonical architecture; neither changes the decision state below. |
 | AVAILABLE LOCAL EVIDENCE | `CURRENT_STAGE6_COMMAND_EXECUTION_MODEL: SYNCHRONOUS_ONLY` (`LOCAL_EXISTING_VERIFIED`) — certified via direct inspection of `Stage6AccountCommandService.execute()` (fully synchronous, in-process, single-transaction; no `@Async`/`CompletableFuture`/event publish/queue enqueue), a repository-wide search of `platform-account/src/main/java` for async/scheduling/queue-consumer constructs (zero matches), `platform-account/pom.xml`'s dependency list (no messaging client), and `AccountStandingRepository.applyTransition` (a single local CAS transaction with no backlog/lag concept). The reusable `platform_work_queue` primitive exists elsewhere in the repository (`platform-foundation`) but has zero references from any Stage-6 class. |
-| EVIDENCE THAT DOES NOT YET EXIST | **Path A (synchronous retained):** local technical investigation is now `LOCAL_DERIVED_COMPLETE` and a draft `NOT_APPLICABLE` rationale is locally draft-supportable — what remains is the **formal governance determination itself**, which is `APPROVAL_AUTHORITY_REQUIRED`, not further local analysis. **Path B (async introduced):** unchanged — the async design itself does not exist; no evidence can be gathered about a design that has not been proposed. |
+| EVIDENCE THAT DOES NOT YET EXIST | **Path A (synchronous retained):** local technical investigation is now `LOCAL_DERIVED_COMPLETE` and a draft `NOT_APPLICABLE` rationale is locally draft-supportable — what remains is the **formal governance determination itself**. This was tagged `APPROVAL_AUTHORITY_REQUIRED`; now that `APPROVAL_AUTHORITY_ESTABLISHED: YES` (`PROJECT_OWNER`, established `b76c58e2437d0b378df477d3924f5b1cf96572a8`), that specific tag no longer applies — the remaining gap is `POLICY_JUDGMENT_REQUIRED` (the established authority has not yet exercised its authority to make this determination; this dossier does not do so). **Path B (async introduced):** unchanged — the async design itself does not exist; no evidence can be gathered about a design that has not been proposed. |
 | EXTERNAL / HOSTED EVIDENCE REQUIRED LATER | **Path B only:** real observed backlog/lag data from whatever async mechanism is eventually designed (`LIVE_STAGE6_REQUIRED`, contingent on a design that does not exist today). |
 | DECISION ALTERNATIVES | Path A: formal `NOT_APPLICABLE`. Path B: a backlog/lag threshold, using the same evidence/rejection-condition discipline as Items 1–4. Neither is chosen here. |
 | DRAFT ANALYSIS | Proposal pack §5 explicitly declined to mark `NOT_APPLICABLE`, per instruction that it requires a future, separate, formally recorded decision even though the design is synchronous today. `STAGE6_LOCAL_DECISION_EVIDENCE.md` re-grounded that same non-closure in fresh, direct source/dependency/schema inspection rather than architectural description alone, and `STAGE6_DOSSIER_READINESS_REASSESSMENT.md` certified the resulting local evidence package as draft-supportable for a future `NOT_APPLICABLE` determination. This dossier preserves the non-closure of the decision itself: no `NOT_APPLICABLE` classification, approval, or resolution is made here — only the local evidence-readiness state changes. |
@@ -188,7 +188,7 @@ Every evidence input cited in a dossier is tagged with exactly one of:
 | APPROVAL QUESTIONS | Should a standing trigger be established (e.g. "if `Stage6AccountCommandService` gains an async element, Item 5 is automatically reopened") rather than leaving the item silently dormant? |
 | INDEPENDENT REVIEW QUESTIONS | Is the recorded `NOT_APPLICABLE` (if Path A is ever formalized) traceable back to the specific architecture fact (synchronous design) that justifies it, so a later design change is detectable? |
 | REVALIDATION TRIGGERS | Any change introducing an async/event-fed element into the Stage-6 command path — concretely, per the certified local evidence: an `@Async`/executor/queue-consumer construct appearing in the Stage-6 command path, a messaging-client dependency added to `platform-account/pom.xml`, `platform_work_queue` (or an equivalent) wired into any Stage-6 class, or `AccountStandingRepository.applyTransition` changing from a single local transaction into a multi-step or eventually-consistent write. Any of these reopens Item 5 and invalidates the `SYNCHRONOUS_ONLY` finding. |
-| CURRENT BLOCKERS | **Path A:** local technical investigation and the draft `NOT_APPLICABLE` rationale are complete and dossier-ready; the remaining blocker is exclusively governance-decision work — no formal `NOT_APPLICABLE` determination has been made, and `APPROVAL_AUTHORITY_ESTABLISHED` does not exist to make one. **Path B:** no async design exists to evaluate; remains inapplicable to the current synchronous design. |
+| CURRENT BLOCKERS | **Path A:** local technical investigation and the draft `NOT_APPLICABLE` rationale are complete and dossier-ready; the remaining blocker is exclusively governance-decision work — no formal `NOT_APPLICABLE` determination has been made. (`APPROVAL_AUTHORITY_ESTABLISHED` is now `YES` — `PROJECT_OWNER`, established `b76c58e2437d0b378df477d3924f5b1cf96572a8` — an authority now exists to make this determination; it has not yet done so, which remains a separate, future, dedicated act, not performed by this synchronization.) **Path B:** no async design exists to evaluate; remains inapplicable to the current synchronous design. |
 | APPROVAL FIELDS | Approval actor: **EMPTY**. Approval timestamp: **EMPTY**. Approval authority evidence: **NOT YET AVAILABLE**. Independent reviewer: **EMPTY**. Reviewer result: **NOT YET AVAILABLE**. |
 | DOSSIER READINESS | `LOCAL_DRAFT_READY` (Path A: local evidence package and draft `NOT_APPLICABLE` rationale complete, ready for a future authorized governance decision that may formally determine `NOT_APPLICABLE` if the synchronous architecture remains true; Path B: no design exists, remains inapplicable to evaluate) |
 | DECISION RESULT | NOT YET AVAILABLE |
@@ -223,30 +223,44 @@ determination is made by this dossier.
 **No real names, emails, UUIDs, or an actual staff list appear anywhere in
 this dossier.**
 
+**Reassessed post-authority-establishment this round** (source lineage
+`b76c58e2437d0b378df477d3924f5b1cf96572a8`; see
+`STAGE6_ITEM6_POST_AUTHORITY_READINESS_REASSESSMENT.md` for the full
+analysis). Only the fields marked **[UPDATED]** below changed; every other
+field is the original, unedited historical content.
+
 | Field | Value |
 |---|---|
 | POLICY ITEM | 6 — Approved staff cohort selection / approval authority |
 | CANONICAL DECISION QUESTION | Who may approve staff-cohort membership, and by what governance model? |
 | CURRENT STATE | DRAFTED / NOT APPROVED / NOT RESOLVED |
+| CANONICAL APPROVAL OWNER **[UPDATED]** | `PROJECT_OWNER` (role-based; established `b76c58e2437d0b378df477d3924f5b1cf96572a8` — see `STAGE6_GOVERNANCE_AUTHORITY_ESTABLISHMENT.md`). Previously `APPROVAL_OWNER_NOT_CANONICALLY_DEFINED`. |
+| AUTHORITY MODEL **[UPDATED]** | `EXCLUSIVE_ROLE_BASED_AUTHORITY` |
+| SOLE APPROVAL AUTHORITY **[UPDATED]** | `YES` — no co-approver, no default delegation |
+| CURRENT AUTHORITY STATUS **[UPDATED]** | `ESTABLISHED` — this answers *who may approve*; it does not itself answer *what is approved* (§ below) |
 | WHY APPROVAL IS NEEDED | No self-enrollment is permitted; someone concrete must approve who is in scope and revoke them. |
 | CANONICAL SOURCE REFERENCES | `DEFERRED_EXTERNAL_GATES.md` §4.1 category B, §5 row 6; runbook §4 row 6, `EV-B`, `EV-J`; proposal pack §6. |
 | AVAILABLE LOCAL EVIDENCE | The canonical rejection condition (no self-approval) (`LOCAL_EXISTING`); the three canonical governance alternatives (`LOCAL_EXISTING`); the proposal pack's structural comparison (`LOCAL_EXISTING`). |
-| EVIDENCE THAT DOES NOT YET EXIST | The organizational staff roster and "smallest practical initial set" sizing (`APPROVAL_AUTHORITY_REQUIRED` — this is organizational information only a real authority can supply, not derivable locally). |
+| EVIDENCE THAT DOES NOT YET EXIST **[UPDATED]** | The organizational staff roster and "smallest practical initial set" sizing. Previously tagged `APPROVAL_AUTHORITY_REQUIRED`; that tag's own definition (§0) is "blocked purely on `APPROVAL_AUTHORITY_ESTABLISHED` existing" — now `YES`, so that tag no longer applies. Re-tagged `EXTERNAL_PREEXECUTION_REQUIRED` / `POLICY_JUDGMENT_REQUIRED` (organizational information — a governance-model choice and a real roster — that the now-established authority may act on, but has not yet supplied; still not derivable locally). |
 | EXTERNAL / HOSTED EVIDENCE REQUIRED LATER | None strictly required to choose the **governance model** itself; the `EV-J` record set (governance-model application to real members) is collected only after Item 6 resolves and is out of scope here. |
 | DECISION ALTERNATIVES | (a) a single named approver; (b) a two-person rule; (c) a committee. None selected. |
 | DRAFT ANALYSIS | Proposal pack §6 already drafted, as existing local analysis (MEDIUM confidence), the observation that alternative (b) more directly forecloses the canonical self-approval rejection condition than (a) does. Referenced here as available analysis; the proposal-pack's preference is explicitly **DRAFT / NON-CANONICAL** and is **not** elevated to a recommendation by being cited here. |
 | RISK COMPARISON | (a) concentrates risk, including the barred self-approval scenario if the approver is also a prospective member; (b) coordination overhead for a small cohort; (c) slowest, may be disproportionate for "the smallest practical initial cohort." |
 | REJECTION CONDITIONS | An approver who is also a prospective cohort member approving themselves. |
 | DEPENDENCIES | Must resolve before the staff-identity-source mechanism (§7 below) is implemented and before any cohort member is approved. |
-| DOWNSTREAM EV PACKAGES | **`EV-B`** (prerequisite: Policy Decision item 6 resolved) and **`EV-J`** (prerequisite: `EV-B` PASS + Policy Decision item 6 resolved). |
+| DOWNSTREAM EV PACKAGES | **`EV-B`** (prerequisite: Policy Decision item 6 resolved) and **`EV-J`** (prerequisite: `EV-B` PASS + Policy Decision item 6 resolved). `EV-J`'s own "Human approval required" row names its prerequisite as "Policy Decision item 6's owner resolution" — now satisfied (`PROJECT_OWNER`); `EV-J` collection itself remains `NOT_COLLECTED` and `EXTERNAL_EVIDENCE_COLLECTION: NOT_AUTHORIZED`. |
 | INFORMATION REQUIRED FROM FUTURE APPROVAL AUTHORITY | Which governance model to adopt; the organizational staff roster; the smallest-practical-cohort size; who specifically will hold the approver role(s) under the chosen model. |
 | APPROVAL QUESTIONS | What organizational approval authority is valid for this decision? How is self-approval prevented in practice under the chosen model? How is revocation recorded? What audit trail is required? How is "smallest practical cohort" interpreted numerically? *(This dossier raises these questions; it does not answer them organizationally.)* |
 | INDEPENDENT REVIEW QUESTIONS | Does every resulting cohort-approval record have a real, non-self approver (the `EV-J` independent-reviewer requirement)? Does a self-enrollment path exist anywhere in the chosen model? |
 | REVALIDATION TRIGGERS | A change to the organizational roster; a change to the chosen governance model; any detected self-approval incident. |
-| CURRENT BLOCKERS | No organizational roster or approval-authority input exists locally (by design — this is not local repository work); `APPROVAL_AUTHORITY_ESTABLISHED` does not exist. |
-| APPROVAL FIELDS | Approval actor: **EMPTY**. Approval timestamp: **EMPTY**. Approval authority evidence: **NOT YET AVAILABLE**. Independent reviewer: **EMPTY**. Reviewer result: **NOT YET AVAILABLE**. |
-| DOSSIER READINESS | `NEEDS_APPROVAL_AUTHORITY` |
+| CURRENT BLOCKERS **[UPDATED]** | No organizational roster or approval-authority input exists locally (by design — this is not local repository work); no governance model (a/b/c above) is chosen; no staff-identity mechanism is selected (`STAFF_IDENTITY_SELECTION: UNRESOLVED`). `APPROVAL_AUTHORITY_ESTABLISHED` is now `YES` (`PROJECT_OWNER`) and no longer independently blocks the item — the remaining blockers are organizational/evidentiary, not "no approver exists." |
+| APPROVAL FIELDS | Approval actor: **EMPTY**. Approval timestamp: **EMPTY**. Approval authority evidence: **NOT YET AVAILABLE**. Independent reviewer: **EMPTY**. Reviewer result: **NOT YET AVAILABLE**. *(Unchanged — an established authority is not the same as a recorded approval act; none has occurred for Item 6.)* |
+| DOSSIER READINESS **[UPDATED]** | `NEEDS_EXTERNAL_EVIDENCE` (previously `NEEDS_APPROVAL_AUTHORITY`; see `STAGE6_ITEM6_POST_AUTHORITY_READINESS_REASSESSMENT.md` for the full rationale) |
 | DECISION RESULT | NOT YET AVAILABLE |
+| APPROVED_STAFF_COHORT **[UPDATED]** | `NOT_SELECTED` |
+| ITEM6_POLICY_DECISION **[UPDATED]** | `NOT MADE` |
+| ITEM6_APPROVED **[UPDATED]** | `NO` |
+| ITEM6_RESOLVED **[UPDATED]** | `NO` |
 
 ---
 
@@ -294,7 +308,7 @@ open item.** `POLICY7_MECHANISM_SELECTION: UNRESOLVED`.
 | APPROVAL QUESTIONS | Is a mechanism whose verification method already has a local precedent (see comparison table) preferable purely for lower implementation risk, independent of any other factor? Should the fact-finding step above be commissioned before or as part of choosing a mechanism? |
 | INDEPENDENT REVIEW QUESTIONS | Per runbook `EV-H`: does a reviewer distinct from the operator who ran the drill independently re-attempt the stale-owner mutation against the same fenced test account? Was any ambiguous result treated as a `STOP`, never as success? |
 | REVALIDATION TRIGGERS | Any change to how the legacy Supabase suspension path is implemented; any change to the approved staff cohort's scope. |
-| CURRENT BLOCKERS | The internal implementation of the real legacy suspension path is not established locally; no mechanism is chosen; `EV-A`, `EV-B`, `EV-E` (this item's own EV-H prerequisites) are themselves `NOT_COLLECTED`; `APPROVAL_AUTHORITY_ESTABLISHED` does not exist. |
+| CURRENT BLOCKERS | The internal implementation of the real legacy suspension path is not established locally; no mechanism is chosen; `EV-A`, `EV-B`, `EV-E` (this item's own EV-H prerequisites) are themselves `NOT_COLLECTED`. (`APPROVAL_AUTHORITY_ESTABLISHED` is now `YES` — `PROJECT_OWNER`, established `b76c58e2437d0b378df477d3924f5b1cf96572a8` — this no longer blocks the item; the evidence gaps above do.) |
 | APPROVAL FIELDS | Approval actor: **EMPTY**. Approval timestamp: **EMPTY**. Approval authority evidence: **NOT YET AVAILABLE**. Independent reviewer: **EMPTY**. Reviewer result: **NOT YET AVAILABLE**. |
 | DOSSIER READINESS | `NEEDS_EXTERNAL_EVIDENCE` |
 | DECISION RESULT | NOT YET AVAILABLE |
@@ -349,37 +363,50 @@ questions of their own.
 | APPROVAL QUESTIONS | Should Items 1 and 8 be resolved in the same review pass, given their shared evidence base? |
 | INDEPENDENT REVIEW QUESTIONS | Does the recorded decision explain why the chosen window does not risk forward-fix becoming the only realistic outcome for a trivial issue? |
 | REVALIDATION TRIGGERS | Any change to Item 1's decision (shared evidence base); any change to the target/legacy reconciliation tooling referenced by §M36. |
-| CURRENT BLOCKERS | No real cutover-speed or divergence-accumulation data exists; Item 1 is unresolved (shared-evidence-base dependency); `APPROVAL_AUTHORITY_ESTABLISHED` does not exist. |
+| CURRENT BLOCKERS | No real cutover-speed or divergence-accumulation data exists; Item 1 is unresolved (shared-evidence-base dependency). (`APPROVAL_AUTHORITY_ESTABLISHED` is now `YES` — `PROJECT_OWNER`, established `b76c58e2437d0b378df477d3924f5b1cf96572a8` — this no longer blocks the item; the evidence gaps above do.) |
 | APPROVAL FIELDS | Approval actor: **EMPTY**. Approval timestamp: **EMPTY**. Approval authority evidence: **NOT YET AVAILABLE**. Independent reviewer: **EMPTY**. Reviewer result: **NOT YET AVAILABLE**. |
 | DOSSIER READINESS | `NEEDS_EXTERNAL_EVIDENCE` |
 | DECISION RESULT | NOT YET AVAILABLE |
 
 ---
 
-## 10. Approval authority establishment preparation (NON-POLICY)
+## 10. Approval authority establishment preparation (NON-POLICY) — **[UPDATED: authority now ESTABLISHED]**
 
 **`APPROVAL_AUTHORITY_ESTABLISHMENT_PREPARATION`** — this is **not** Policy
 Item 9, not a gate ID, not an M8 state, and not a lifecycle state. Its sole
-purpose is to list what evidence must exist before any of the 8 Policy Items
-above (or any other item currently `APPROVAL_OWNER_NOT_CANONICALLY_DEFINED`)
-can legitimately become **APPROVED** or **RESOLVED**. No role is invented
-here.
+purpose was to list what evidence must exist before any of the 8 Policy
+Items above could legitimately become **APPROVED** or **RESOLVED**.
+
+**Historical note (preserved, not rewritten):** at the time this section
+was originally drafted, no item's canonical approval owner was defined —
+every row of `DEFERRED_EXTERNAL_GATES.md` §5 read
+`APPROVAL_OWNER_NOT_CANONICALLY_DEFINED`, and the table below was
+accordingly blank. **This gap is now closed**, per an explicit owner
+governance decision recorded in
+`docs/observability/STAGE6_GOVERNANCE_AUTHORITY_ESTABLISHMENT.md` and
+reflected canonically in `DEFERRED_EXTERNAL_GATES.md` §5 (commit
+`b76c58e2437d0b378df477d3924f5b1cf96572a8`). The table below is updated to
+record that fact — **it does not, by itself, approve or resolve any of the
+8 Policy Items**, which remain 0/8 approved and 0/8 resolved.
 
 | Field | Value |
 |---|---|
-| Approval authority basis | **NOT YET AVAILABLE** |
-| Approval role/person/committee | **NOT YET AVAILABLE** |
-| Scope of authority | **NOT YET AVAILABLE** |
-| Effective date | **NOT YET AVAILABLE** |
-| Evidence artifact | **NOT YET AVAILABLE** |
-| Independent verification | **NOT YET AVAILABLE** |
+| Approval authority basis | An explicit owner governance decision — see `STAGE6_GOVERNANCE_AUTHORITY_ESTABLISHMENT.md` §1 |
+| Approval role/person/committee | `PROJECT_OWNER` role (role-bound, not person-bound); current holder referenced only as `CURRENT_PROJECT_OWNER` — no personal name is the canonical authority |
+| Scope of authority | `STAGE6_POLICY_DECISIONS_AND_ASSOCIATED_GOVERNANCE_APPROVALS` — does not extend to architecture (`PLATFORM_ARCHITECTURE.md` remains closed) or to bypassing evidence/security/M8-sequencing/writer-fencing requirements |
+| Effective date | Commit `b76c58e2437d0b378df477d3924f5b1cf96572a8` |
+| Evidence artifact | `docs/observability/STAGE6_GOVERNANCE_AUTHORITY_ESTABLISHMENT.md`; `DEFERRED_EXTERNAL_GATES.md` §5 (Canonical Approval Owner column, all 8 rows) |
+| Independent verification | **NOT YET AVAILABLE** — no independent audit of the authority-establishment commit has occurred |
 
-`PLATFORM_ARCHITECTURE.md` names no approval owner anywhere (confirmed by a
-fresh grep in the source proposal pack's preparation work); `MIGRATION_ROADMAP.md`
-§M41's `Owner` column is risk-ownership vocabulary only, explicitly not
-canonical decision-approval authority per `DEFERRED_EXTERNAL_GATES.md` §5's
-own framing. No person, title, committee, or company officer is named as the
-approval authority anywhere in this document.
+`PLATFORM_ARCHITECTURE.md` still names no approval owner anywhere (that
+remains true and unchanged — architecture is closed and does not govern
+this question); `MIGRATION_ROADMAP.md` §M41's `Owner` column remains
+risk-ownership vocabulary only, not canonical decision-approval authority.
+The canonical approval owner is now established via
+`DEFERRED_EXTERNAL_GATES.md` §5 and the governance record cited above —
+**a role, `PROJECT_OWNER`, not a personal name** — consistent with that
+record's own `PERSONAL_NAME_AS_CANONICAL_AUTHORITY: NO` /
+`ROLE_BOUND_AUTHORITY: YES` model.
 
 ---
 
@@ -423,7 +450,7 @@ approval authority anywhere in this document.
 | 3 — Max failure threshold | Method-level analysis drafted (proposal pack §3); §O36 gap confirmed fresh | Real observed failure rate at volume | Yes | None directly | `NEEDS_EXTERNAL_EVIDENCE` | **NO** |
 | 4 — Min meaningful volume | Structural analysis drafted (proposal pack §4) | Real observed volume (circular with Item 6) | Yes | None directly, but gates §4.3 meaningfulness | `NOT_READY` (blocked on Item 6) | **NO** |
 | 5 — Backlog/lag threshold | Path A: local investigation + draft `NOT_APPLICABLE` rationale complete (draft-supportable, `e1b2ba4`/`4e6b56e`); Path B has no design | Contingent on a hypothetical future async design | Yes | None (conditional/inapplicable today) | `LOCAL_DRAFT_READY` | **NO** |
-| 6 — Cohort approval authority | Governance-model comparison drafted (proposal pack §6) | None to choose a model; roster/org input needed to apply it | Yes | `EV-B`, `EV-J` | `NEEDS_APPROVAL_AUTHORITY` | **NO** |
+| 6 — Cohort approval authority | Governance-model comparison drafted (proposal pack §6) | None to choose a model; roster/org input needed to apply it | Established (`PROJECT_OWNER`, `b76c58e2437d0b378df477d3924f5b1cf96572a8`) | `EV-B`, `EV-J` | `NEEDS_EXTERNAL_EVIDENCE` **[UPDATED, was `NEEDS_APPROVAL_AUTHORITY`]** | **NO** |
 | 7 — Legacy writer-fencing mechanism | Most detailed comparison drafted (this document §8.1) | Real facts about the Supabase legacy path's internals | Yes | `EV-H` | `NEEDS_EXTERNAL_EVIDENCE` | **NO** |
 | 8 — Rollback window | §M36-grounded analysis drafted (proposal pack §8) | Real cutover-speed/divergence data (circular with Item 1) | Yes | None directly | `NEEDS_EXTERNAL_EVIDENCE` | **NO** |
 
