@@ -396,7 +396,7 @@ record that fact — **it does not, by itself, approve or resolve any of the
 | Scope of authority | `STAGE6_POLICY_DECISIONS_AND_ASSOCIATED_GOVERNANCE_APPROVALS` — does not extend to architecture (`PLATFORM_ARCHITECTURE.md` remains closed) or to bypassing evidence/security/M8-sequencing/writer-fencing requirements |
 | Effective date | Commit `b76c58e2437d0b378df477d3924f5b1cf96572a8` |
 | Evidence artifact | `docs/observability/STAGE6_GOVERNANCE_AUTHORITY_ESTABLISHMENT.md`; `DEFERRED_EXTERNAL_GATES.md` §5 (Canonical Approval Owner column, all 8 rows) |
-| Independent verification | **NOT YET AVAILABLE** — no independent audit of the authority-establishment commit has occurred |
+| Independent verification | **COMPLETED / PASS** — the authority-establishment commit `b76c58e2437d0b378df477d3924f5b1cf96572a8` has passed independent governance audit, corrective independent governance audit, and final architecture/governance certification in the accepted governance lineage; this dossier does not introduce a separate certification artifact. *(Historical note, preserved: at the time this section was first drafted, in this same commit's own initial synchronization, no such audit had yet occurred and this field correctly read `NOT YET AVAILABLE`; that audit/certification sequence has since concluded.)* |
 
 `PLATFORM_ARCHITECTURE.md` still names no approval owner anywhere (that
 remains true and unchanged — architecture is closed and does not govern
