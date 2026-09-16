@@ -5,8 +5,8 @@
 | **STATUS** | **DRAFT / PREPARATION ONLY / NON-CANONICAL** |
 | **AUTHORITY** | **NONE** |
 | **APPROVAL** | **NOT GRANTED** |
-| **POLICIES APPROVED** | **0 / 8** |
-| **POLICIES RESOLVED** | **0 / 8** |
+| **POLICIES APPROVED** | **1 / 8** (Item 5, `FORMAL_NOT_APPLICABLE`, `PROJECT_OWNER`, 2026-09-16T14:10:33+03:00 — see `STAGE6_POLICY_ITEM5_PROJECT_OWNER_DECISION_RECORD.md`) |
+| **POLICIES RESOLVED** | **1 / 8** (Item 5 only; Items 1–4, 6–8 unchanged) |
 | **APPROVAL OWNER** | **`PROJECT_OWNER`** (role-based, exclusive; established `b76c58e2437d0b378df477d3924f5b1cf96572a8` — see `STAGE6_GOVERNANCE_AUTHORITY_ESTABLISHMENT.md`; previously `APPROVAL_OWNER_NOT_CANONICALLY_DEFINED`) |
 | **EXTERNAL EVIDENCE COLLECTION** | **NOT AUTHORIZED** |
 | **SOURCE PROPOSAL PACK** | `e97fad9556d89670e809239037813c325714fc22` (`docs/observability/STAGE6_POLICY_DECISION_PROPOSALS.md`) |
@@ -171,7 +171,7 @@ Every evidence input cited in a dossier is tagged with exactly one of:
 |---|---|
 | POLICY ITEM | 5 — Backlog/lag threshold, if applicable |
 | CANONICAL DECISION QUESTION | Does a backlog/lag threshold apply to Stage 6 at all, and if so, what is it? |
-| CURRENT STATE | DRAFTED / NOT APPROVED / NOT RESOLVED |
+| CURRENT STATE | **RESOLVED — `FORMAL_NOT_APPLICABLE`** (decided by `PROJECT_OWNER`, 2026-09-16T14:10:33+03:00; see `STAGE6_POLICY_ITEM5_PROJECT_OWNER_DECISION_RECORD.md`). Architecture-conditional: automatically reopens on any REVALIDATION TRIGGERS event below. |
 | WHY APPROVAL IS NEEDED | Only relevant if a future Stage-6 design reintroduces an async/event-fed element; the current `Stage6AccountCommandService` design is synchronous-command-only and has no backlog concept. |
 | CANONICAL SOURCE REFERENCES | `DEFERRED_EXTERNAL_GATES.md` §5 row 5; runbook §4 row 5; proposal pack §5. |
 | NON-CANONICAL SUPPORTING EVIDENCE (traceability only — not an approval authority) | `STAGE6_LOCAL_DECISION_EVIDENCE.md` §5 (`e1b2ba49e18fca3b23c527a8c1718eb5fe31eded`) — certified source/dependency/schema inspection of the execution model; `STAGE6_DOSSIER_READINESS_REASSESSMENT.md` §9/§15 (`4e6b56e9df5aa1861e93b067f5702ccb92b4239a`) — certified reassessment recommending this readiness update. Neither document is canonical architecture; neither changes the decision state below. |
@@ -189,32 +189,43 @@ Every evidence input cited in a dossier is tagged with exactly one of:
 | INDEPENDENT REVIEW QUESTIONS | Is the recorded `NOT_APPLICABLE` (if Path A is ever formalized) traceable back to the specific architecture fact (synchronous design) that justifies it, so a later design change is detectable? |
 | REVALIDATION TRIGGERS | Any change introducing an async/event-fed element into the Stage-6 command path — concretely, per the certified local evidence: an `@Async`/executor/queue-consumer construct appearing in the Stage-6 command path, a messaging-client dependency added to `platform-account/pom.xml`, `platform_work_queue` (or an equivalent) wired into any Stage-6 class, or `AccountStandingRepository.applyTransition` changing from a single local transaction into a multi-step or eventually-consistent write. Any of these reopens Item 5 and invalidates the `SYNCHRONOUS_ONLY` finding. |
 | CURRENT BLOCKERS | **Path A:** local technical investigation and the draft `NOT_APPLICABLE` rationale are complete and dossier-ready; the remaining blocker is exclusively governance-decision work — no formal `NOT_APPLICABLE` determination has been made. (`APPROVAL_AUTHORITY_ESTABLISHED` is now `YES` — `PROJECT_OWNER`, established `b76c58e2437d0b378df477d3924f5b1cf96572a8` — an authority now exists to make this determination; it has not yet done so, which remains a separate, future, dedicated act, not performed by this synchronization.) **Path B:** no async design exists to evaluate; remains inapplicable to the current synchronous design. |
-| APPROVAL FIELDS | Approval actor: **EMPTY**. Approval timestamp: **EMPTY**. Approval authority evidence: **NOT YET AVAILABLE**. Independent reviewer: **EMPTY**. Reviewer result: **NOT YET AVAILABLE**. |
-| DOSSIER READINESS | `LOCAL_DRAFT_READY` (Path A: local evidence package and draft `NOT_APPLICABLE` rationale complete, ready for a future authorized governance decision that may formally determine `NOT_APPLICABLE` if the synchronous architecture remains true; Path B: no design exists, remains inapplicable to evaluate) |
-| DECISION RESULT | NOT YET AVAILABLE |
+| APPROVAL FIELDS | Approval actor: **`PROJECT_OWNER`**. Approval timestamp: **2026-09-16T14:10:33+03:00**. Approval authority evidence: `STAGE6_GOVERNANCE_AUTHORITY_ESTABLISHMENT.md` (authority) + `STAGE6_POLICY_ITEM5_PROJECT_OWNER_DECISION_RECORD.md` (this decision). Independent reviewer: **EMPTY** — no independent post-decision review has been performed; this recording round does not self-certify one. Reviewer result: **NOT YET AVAILABLE**. |
+| ITEM5_PRE_DECISION_READINESS (historical, unchanged) | `LOCAL_DRAFT_READY` (Path A: local evidence package and draft `NOT_APPLICABLE` rationale complete, ready for a future authorized governance decision that may formally determine `NOT_APPLICABLE` if the synchronous architecture remains true; Path B: no design exists, remains inapplicable to evaluate) — this is the state as of the preparation round that produced `STAGE6_POLICY_ITEM5_PROJECT_OWNER_DECISION_PACKET.md`, preserved verbatim, not rewritten. |
+| POLICY_RESOLUTION_STATUS | **`RESOLVED`** — Path A adopted: formal `FORMAL_NOT_APPLICABLE`, `PROJECT_OWNER`, 2026-09-16T14:10:33+03:00. Conditional/architecture-bound (see REVALIDATION TRIGGERS above); not a permanent architectural guarantee. |
+| DECISION RESULT | **`FORMAL_NOT_APPLICABLE`** — see `STAGE6_POLICY_ITEM5_PROJECT_OWNER_DECISION_RECORD.md` for the full formal record (authority basis, technical basis, decision semantics, revalidation triggers, non-authorization boundaries). |
 
-**`ITEM5_DOSSIER_STATUS`:**
+**`ITEM5_DOSSIER_STATUS`** (post-decision; pre-decision values preserved above as `ITEM5_PRE_DECISION_READINESS`):
 
 ```
-CURRENT EXECUTION MODEL: SYNCHRONOUS_ONLY
-LOCAL ANALYSIS: COMPLETE
-LOCAL NOT_APPLICABLE RATIONALE: DRAFT-SUPPORTABLE
-FORMAL NOT_APPLICABLE DECISION: NOT MADE
-APPROVAL: NOT GRANTED
-RESOLUTION: NOT GRANTED
+CURRENT EXECUTION MODEL:              SYNCHRONOUS_ONLY
+LOCAL ANALYSIS:                       COMPLETE
+LOCAL NOT_APPLICABLE RATIONALE:       FORMALLY ADOPTED (was DRAFT-SUPPORTABLE)
+FORMAL NOT_APPLICABLE DECISION:       MADE — FORMAL_NOT_APPLICABLE
+APPROVAL:                             GRANTED — PROJECT_OWNER, 2026-09-16T14:10:33+03:00
+RESOLUTION:                           GRANTED
+ITEM5_APPROVED:                       YES
+ITEM5_RESOLVED:                       YES
 ```
 
-`LOCAL_DRAFT_READY` means only that the local/derivable technical
-investigation is complete and the dossier's local evidence package —
-including a locally draft-supportable rationale for a possible future
-`NOT_APPLICABLE` determination — is ready for governance consideration. It
-does **not** mean Item 5 is `NOT_APPLICABLE`, `APPROVED`, or `RESOLVED`; it
-does not mean `APPROVAL_AUTHORITY_ESTABLISHED` exists; and it does not
-authorize external evidence collection or Stage-6 entry. The remaining work
-on Path A is governance decision work, not engineering analysis: a future
-authorized governance decision may formally determine `NOT_APPLICABLE` if
-the synchronous architecture remains true at that time — no such
-determination is made by this dossier.
+**Post-decision update (2026-09-16T14:10:33+03:00, `PROJECT_OWNER`, see
+`STAGE6_POLICY_ITEM5_PROJECT_OWNER_DECISION_RECORD.md` for the full formal
+record — this note does not restate it in full):** the paragraph below,
+describing what `LOCAL_DRAFT_READY` meant, is **preserved unchanged as a
+historical statement about the preparation round that produced it**; it is
+no longer the current decision state of Item 5. `LOCAL_DRAFT_READY` meant
+only that the local/derivable technical investigation was complete and the
+dossier's local evidence package — including a locally draft-supportable
+rationale for a possible future `NOT_APPLICABLE` determination — was ready
+for governance consideration. It did **not**, at the time it was written,
+mean Item 5 was `NOT_APPLICABLE`, `APPROVED`, or `RESOLVED`. That governance
+decision has now been made: Item 5 **is** `FORMAL_NOT_APPLICABLE`,
+`APPROVED`, and `RESOLVED`, subject to the REVALIDATION TRIGGERS recorded
+above and in the decision record — it reopens automatically, and is not a
+permanent architectural guarantee, the instant any trigger fires. This
+decision does not, by itself, authorize external evidence collection,
+Stage-6 entry, a staff canary, or a cutover for any item — those boundaries
+are independently unchanged (see the decision record's non-authorization
+section) and are not evaluated by this note.
 
 ---
 
@@ -387,7 +398,11 @@ governance decision recorded in
 reflected canonically in `DEFERRED_EXTERNAL_GATES.md` §5 (commit
 `b76c58e2437d0b378df477d3924f5b1cf96572a8`). The table below is updated to
 record that fact — **it does not, by itself, approve or resolve any of the
-8 Policy Items**, which remain 0/8 approved and 0/8 resolved.
+8 Policy Items.** (Post-decision note: Item 5 was subsequently approved and
+resolved by a separate, later `PROJECT_OWNER` act — §5 below and
+`STAGE6_POLICY_ITEM5_PROJECT_OWNER_DECISION_RECORD.md` — not by this §10
+authority-establishment record itself. Items 1–4 and 6–8 remain 0/8
+approved and 0/8 resolved.)
 
 | Field | Value |
 |---|---|
