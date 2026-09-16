@@ -20,6 +20,16 @@ AI_DECISION_AUTHORITY:   NONE
 DELEGATION:              NONE
 ```
 
+**This is the remediated version of this record.** The version of this file
+first committed at `5d81876e0caaa52f4bcb57d1575a998cdb335345` is a **FAILED,
+NOT-ACCEPTED candidate** — reported to have failed independent audit on
+three Medium findings: an overstated self-approval guardrail (§8 below),
+and two `EV-B`/`EV-J` prerequisite inaccuracies (§9 below). **The Project
+Owner's governance-model decision itself is unaffected and unchanged** —
+`SELECTED_GOVERNANCE_MODEL: SINGLE_NAMED_APPROVER` and
+`PROJECT_OWNER_GOVERNANCE_MODEL_DECISION_RECORDED: YES` are preserved
+exactly (§6). Only this record's own documentation accuracy is corrected.
+
 ---
 
 ## 1. Identity
@@ -157,10 +167,14 @@ model was chosen:
 | Explicit membership governance (who may add/remove/revoke, audited) | `CANONICAL` | §4.1 category B — unchanged |
 | A defined revocation process | `CANONICAL` | §4.1 category J — unchanged |
 | Smallest practical initial cohort | `CANONICAL` | §4.1 category J, §5 row 6 — unchanged |
-| Self-approval rejection (an approver who is also a candidate may not approve themselves) | `ACCEPTED_NONCANONICAL` (dossier's own elaboration of the canonical no-self-enrollment principle) | Under the now-selected `SINGLE_NAMED_APPROVER` model, this is a direct structural consequence — proposal pack §6: *"a single approver who is also a prospective member creates exactly the barred self-approval scenario"* — not a new choice the owner made; it follows automatically from combining the already-mandatory constraint with the chosen model |
+| Self-approval rejection (an approver who is also a candidate may not approve themselves) | `ACCEPTED_NONCANONICAL` (dossier's own elaboration of the canonical no-self-enrollment principle) | `SELF_ENROLLMENT: PROHIBITED`, `SELF_APPROVAL: PROHIBITED` — under the now-selected `SINGLE_NAMED_APPROVER` model, this reaffirms the already-mandatory constraint; it is not a new choice the owner made. **Precise scope (corrected this round — an earlier version of this record overstated it):** this does **not** categorically bar the future named approver from ever being considered for cohort membership. It requires only that **if** the approver is ever themselves a candidate, someone other than themselves approves that case — proposal pack §6: *"a single approver who is also a prospective member creates exactly the barred self-approval scenario."* Who that alternate approval path would be is **not decided or authorized by this record**, and is **not** assigned to `PROJECT_OWNER` by default. |
 
 None of the above is recorded as a new owner decision. None is presented as
 optional.
+
+```
+SELF_APPROVAL_GUARDRAIL_MODEL: FAITHFUL
+```
 
 ## 9. Boundaries not touched by this decision
 
@@ -177,6 +191,20 @@ EXTERNAL_EVIDENCE_COLLECTION:   NOT_AUTHORIZED
 No JWT role claim, database entitlement scheme, external IdP, or manual
 identity scheme is selected. No name, UUID, employee, operator, account, or
 test user is named. No numeric cohort size is set.
+
+**`EV-B`/`EV-J` prerequisite accuracy (verified fresh this round against
+`STAGE6_EXTERNAL_EVIDENCE_RUNBOOK.md`, corrects a dossier inaccuracy — see
+that file's diff in this same commit):**
+
+```
+EV_B_PREREQUISITE_MODEL:      FAITHFUL — EV-A PASS (a real target environment), per the runbook's own EV-B "Prerequisite" field; NOT "Policy Decision item 6 resolved"
+EV_J_PREREQUISITE_MODEL:      NOT_YET_SATISFIED — EV-J's own "Prerequisite" field genuinely requires "EV-B PASS; Policy Decision item 6 (§4) resolved"; ITEM6_POLICY_DECISION remains NOT MADE
+EV_J_AUTHORIZATION_BOUNDARY:  PRESERVED — EV-J is not authorized or collected by this or any prior round regardless of prerequisite status
+```
+
+A governance-model selection is not "Policy Decision item 6 resolved."
+`EV-J` remains gated on full Item 6 resolution, not merely on a governance
+model existing.
 
 ## 10. Item 4 — unaffected
 
