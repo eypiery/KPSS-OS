@@ -263,11 +263,21 @@ this dossier.**
 analysis). Only the fields marked **[UPDATED]** below changed; every other
 field is the original, unedited historical content.
 
+**Governance-model decision synchronized this round** (source:
+`STAGE6_POLICY_ITEM6_PROJECT_OWNER_GOVERNANCE_MODEL_DECISION_RECORD.md`,
+2026-09-16T15:41:48+03:00). Only the fields marked **[MODEL-SYNC]** below
+changed; every field above (including every **[UPDATED]** field from the
+prior reassessment round) is preserved unedited. **This synchronization
+does not make Item 6 `APPROVED`, `RESOLVED`, or fully policy-decided** — it
+records only that the governance-*model* component of the compound
+canonical question has been answered; the "who" component (an actual
+named approver) has not.
+
 | Field | Value |
 |---|---|
 | POLICY ITEM | 6 — Approved staff cohort selection / approval authority |
 | CANONICAL DECISION QUESTION | Who may approve staff-cohort membership, and by what governance model? |
-| CURRENT STATE | DRAFTED / NOT APPROVED / NOT RESOLVED |
+| CURRENT STATE **[MODEL-SYNC]** | Governance model selected (`SINGLE_NAMED_APPROVER`, `PROJECT_OWNER`, 2026-09-16T15:41:48+03:00) — **NOT APPROVED / NOT RESOLVED** in the full compound-question sense; see `SELECTED_GOVERNANCE_MODEL` and `ITEM6_POLICY_DECISION` rows below. |
 | CANONICAL APPROVAL OWNER **[UPDATED]** | `PROJECT_OWNER` (role-based; established `b76c58e2437d0b378df477d3924f5b1cf96572a8` — see `STAGE6_GOVERNANCE_AUTHORITY_ESTABLISHMENT.md`). Previously `APPROVAL_OWNER_NOT_CANONICALLY_DEFINED`. |
 | AUTHORITY MODEL **[UPDATED]** | `EXCLUSIVE_ROLE_BASED_AUTHORITY` |
 | SOLE APPROVAL AUTHORITY **[UPDATED]** | `YES` — no co-approver, no default delegation |
@@ -277,24 +287,27 @@ field is the original, unedited historical content.
 | AVAILABLE LOCAL EVIDENCE | The canonical rejection condition (no self-approval) (`LOCAL_EXISTING`); the three canonical governance alternatives (`LOCAL_EXISTING`); the proposal pack's structural comparison (`LOCAL_EXISTING`). |
 | EVIDENCE THAT DOES NOT YET EXIST **[UPDATED]** | The organizational staff roster and "smallest practical initial set" sizing. Previously tagged `APPROVAL_AUTHORITY_REQUIRED`; that tag's own definition (§0) is "blocked purely on `APPROVAL_AUTHORITY_ESTABLISHED` existing" — now `YES`, so that tag no longer applies. Re-tagged `EXTERNAL_PREEXECUTION_REQUIRED` / `POLICY_JUDGMENT_REQUIRED` (organizational information — a governance-model choice and a real roster — that the now-established authority may act on, but has not yet supplied; still not derivable locally). |
 | EXTERNAL / HOSTED EVIDENCE REQUIRED LATER | None strictly required to choose the **governance model** itself; the `EV-J` record set (governance-model application to real members) is collected only after Item 6 resolves and is out of scope here. |
-| DECISION ALTERNATIVES | (a) a single named approver; (b) a two-person rule; (c) a committee. None selected. |
+| DECISION ALTERNATIVES **[MODEL-SYNC]** | (a) a single named approver; (b) a two-person rule; (c) a committee. **Alternative (a) is now selected** by `PROJECT_OWNER` as the governance model (`STAGE6_POLICY_ITEM6_PROJECT_OWNER_GOVERNANCE_MODEL_DECISION_RECORD.md`, 2026-09-16T15:41:48+03:00). The *actual named approver* under this model is **not** selected — see `SELECTED_GOVERNANCE_MODEL` / `ACTUAL_ITEM6_APPROVER_IDENTITY` rows below. |
 | DRAFT ANALYSIS | Proposal pack §6 already drafted, as existing local analysis (MEDIUM confidence), the observation that alternative (b) more directly forecloses the canonical self-approval rejection condition than (a) does. Referenced here as available analysis; the proposal-pack's preference is explicitly **DRAFT / NON-CANONICAL** and is **not** elevated to a recommendation by being cited here. |
 | RISK COMPARISON | (a) concentrates risk, including the barred self-approval scenario if the approver is also a prospective member; (b) coordination overhead for a small cohort; (c) slowest, may be disproportionate for "the smallest practical initial cohort." |
-| REJECTION CONDITIONS | An approver who is also a prospective cohort member approving themselves. |
+| REJECTION CONDITIONS **[MODEL-SYNC]** | An approver who is also a prospective cohort member approving themselves. Under the now-selected `SINGLE_NAMED_APPROVER` model, this is a direct structural consequence, not a new owner choice: proposal pack §6 already noted "(a) a single approver who is also a prospective member creates exactly the barred self-approval scenario" — so the named approver, once identified (a future act, not this one), must not themselves be a prospective cohort member. This is the already-mandatory no-self-enrollment constraint applied to the chosen model, not an additional decision. |
 | DEPENDENCIES | Must resolve before the staff-identity-source mechanism (§7 below) is implemented and before any cohort member is approved. |
 | DOWNSTREAM EV PACKAGES | **`EV-B`** (prerequisite: Policy Decision item 6 resolved) and **`EV-J`** (prerequisite: `EV-B` PASS + Policy Decision item 6 resolved). `EV-J`'s own "Human approval required" row names its prerequisite as "Policy Decision item 6's owner resolution" — now satisfied (`PROJECT_OWNER`); `EV-J` collection itself remains `NOT_COLLECTED` and `EXTERNAL_EVIDENCE_COLLECTION: NOT_AUTHORIZED`. |
 | INFORMATION REQUIRED FROM FUTURE APPROVAL AUTHORITY | Which governance model to adopt; the organizational staff roster; the smallest-practical-cohort size; who specifically will hold the approver role(s) under the chosen model. |
 | APPROVAL QUESTIONS | What organizational approval authority is valid for this decision? How is self-approval prevented in practice under the chosen model? How is revocation recorded? What audit trail is required? How is "smallest practical cohort" interpreted numerically? *(This dossier raises these questions; it does not answer them organizationally.)* |
 | INDEPENDENT REVIEW QUESTIONS | Does every resulting cohort-approval record have a real, non-self approver (the `EV-J` independent-reviewer requirement)? Does a self-enrollment path exist anywhere in the chosen model? |
 | REVALIDATION TRIGGERS | A change to the organizational roster; a change to the chosen governance model; any detected self-approval incident. |
-| CURRENT BLOCKERS **[UPDATED]** | No organizational roster or approval-authority input exists locally (by design — this is not local repository work); no governance model (a/b/c above) is chosen; no staff-identity mechanism is selected (`STAFF_IDENTITY_SELECTION: UNRESOLVED`). `APPROVAL_AUTHORITY_ESTABLISHED` is now `YES` (`PROJECT_OWNER`) and no longer independently blocks the item — the remaining blockers are organizational/evidentiary, not "no approver exists." |
+| CURRENT BLOCKERS **[UPDATED]**, **[MODEL-SYNC]** | No organizational roster or approval-authority input exists locally (by design — this is not local repository work); no staff-identity mechanism is selected (`STAFF_IDENTITY_SELECTION: UNRESOLVED`); no actual named approver is selected under the now-chosen model. `APPROVAL_AUTHORITY_ESTABLISHED` is now `YES` (`PROJECT_OWNER`) and no longer independently blocks the item. **The governance-model choice (a/b/c) is no longer a blocker — alternative (a) is selected.** The remaining blockers are organizational/evidentiary (roster, actual approver identity, identity mechanism, `EV-B`, `EV-J`), not "no governance model chosen" and not "no approver exists." |
 | APPROVAL FIELDS | Approval actor: **EMPTY**. Approval timestamp: **EMPTY**. Approval authority evidence: **NOT YET AVAILABLE**. Independent reviewer: **EMPTY**. Reviewer result: **NOT YET AVAILABLE**. *(Unchanged — an established authority is not the same as a recorded approval act; none has occurred for Item 6.)* |
 | DOSSIER READINESS **[UPDATED]** | `NEEDS_EXTERNAL_EVIDENCE` (previously `NEEDS_APPROVAL_AUTHORITY`; see `STAGE6_ITEM6_POST_AUTHORITY_READINESS_REASSESSMENT.md` for the full rationale) |
 | DECISION RESULT | NOT YET AVAILABLE |
+| SELECTED_GOVERNANCE_MODEL **[MODEL-SYNC]** | `SINGLE_NAMED_APPROVER` (source option (a)) — `PROJECT_OWNER`, 2026-09-16T15:41:48+03:00. See `STAGE6_POLICY_ITEM6_PROJECT_OWNER_GOVERNANCE_MODEL_DECISION_RECORD.md`. |
+| PROJECT_OWNER_GOVERNANCE_MODEL_DECISION_RECORDED **[MODEL-SYNC]** | `YES` — this field tracks only the governance-model sub-decision. It is deliberately kept separate from `ITEM6_POLICY_DECISION` / `ITEM6_APPROVED` / `ITEM6_RESOLVED` below, which track the full compound canonical question ("who may approve... **and by what governance model**") — only the model half is answered. |
+| ACTUAL_ITEM6_APPROVER_IDENTITY **[MODEL-SYNC]** | `NOT_SELECTED` — the specific individual who will hold the single-named-approver role is not chosen by this or any prior round. `PROJECT_OWNER` is the authority that chose the *model*; this does **not** make `PROJECT_OWNER` the eventual operational approver — no source equates the two roles, and none is selected here. |
 | APPROVED_STAFF_COHORT **[UPDATED]** | `NOT_SELECTED` |
-| ITEM6_POLICY_DECISION **[UPDATED]** | `NOT MADE` |
-| ITEM6_APPROVED **[UPDATED]** | `NO` |
-| ITEM6_RESOLVED **[UPDATED]** | `NO` |
+| ITEM6_POLICY_DECISION **[UPDATED]** | `NOT MADE` — unchanged by the governance-model synchronization: the canonical question is compound ("who... and by what governance model?"); only the governance-model half is answered (see `SELECTED_GOVERNANCE_MODEL` above), so the full policy decision remains `NOT MADE`. |
+| ITEM6_APPROVED **[UPDATED]** | `NO` — unchanged; approval of the full Item 6 decision requires more than a governance-model choice (§ `CURRENT BLOCKERS` above). |
+| ITEM6_RESOLVED **[UPDATED]** | `NO` — unchanged; resolution additionally requires the real roster, actual approver identity, identity-mechanism selection, and `EV-B`/`EV-J` evidence. |
 
 ---
 
