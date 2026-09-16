@@ -19,6 +19,15 @@ and communicated as an already-decided instruction to record, consistent
 with the boundaries `STAGE6_POLICY_ITEM5_PROJECT_OWNER_DECISION_PACKET.md`
 §12 laid out in advance (`AI_MAKES_DECISION: NO`).
 
+**This is the remediated version of this record.** The version of this file
+first committed at `296635d76e2f9e2305478d22089fcd937d6bdaf5` is a **FAILED,
+NOT-ACCEPTED candidate** — reported to have been rejected by an independent
+read-only audit (§2A below) for ambiguous owner-authorization provenance and
+two internal-consistency defects. `296635d` is superseded by this remediated
+record and by the corresponding remediation of
+`STAGE6_POLICY_APPROVAL_DOSSIERS.md` §5, committed together. It must not be
+cited as an accepted decision record going forward.
+
 ---
 
 ## 1. Identity
@@ -30,6 +39,7 @@ with the boundaries `STAGE6_POLICY_ITEM5_PROJECT_OWNER_DECISION_PACKET.md`
 | Canonical source row | `DEFERRED_EXTERNAL_GATES.md` §5, row 5 |
 | Canonical decision question | Does a backlog/lag threshold apply to Stage 6 at all, and if so, what is it? |
 | Preceding preparation artifact | `docs/observability/STAGE6_POLICY_ITEM5_PROJECT_OWNER_DECISION_PACKET.md` (commit `bfa97eeb0942c37ac6965eabbe417ef03cbf0979`) — read in full before this record was written; not rewritten by this record |
+| Failed, not-accepted prior candidate | `296635d76e2f9e2305478d22089fcd937d6bdaf5` — this file's own first version. Reported rejected by an independent read-only audit; see §2A. |
 
 ## 2. Authority basis
 
@@ -45,7 +55,92 @@ APPROVAL_AUTHORITY_ESTABLISHED: YES, at b76c58e2437d0b378df477d3924f5b1cf96572a8
 
 Source: `docs/observability/STAGE6_GOVERNANCE_AUTHORITY_ESTABLISHMENT.md`. This
 record does not re-establish or re-argue that authority; it exercises it,
-for Policy Item 5 only.
+for Policy Item 5 only. §2 is about the **role's** authority in general;
+§2A immediately below is about the **specific act** that exercised it for
+this decision.
+
+## 2A. This decision's authorization act — chronology and provenance
+
+This remediation round distinguishes two provenance classes, so a reader can
+tell what this AI session independently verified from what it is recording
+on the Project Owner's account:
+
+- **`VERIFIED_THIS_SESSION`** — checked directly by this AI session, either
+  against the repository (source, git history) or against the literal text
+  of messages this session actually received in this conversation.
+- **`EXTERNAL_CONVERSATION_AUDIT_PROVENANCE` (user-relayed; not
+  independently verified by this AI session)** — reported by the Project
+  Owner as having occurred in a separate session or tool. This repository
+  documents parallel multi-tool work as normal practice (`CLAUDE.md`: "Claude
+  Code, Codex and Antigravity all operate from this same checkout"), so this
+  is plausible; it is recorded as **reported**, not as something this session
+  witnessed or can confirm from any artifact in this repository.
+
+Chronology, as relayed by the Project Owner:
+
+1. `EXTERNAL_CONVERSATION_AUDIT_PROVENANCE` — `STAGE6_POLICY_ITEM5_PROJECT_OWNER_DECISION_PACKET.md`
+   (`bfa97eeb0942c37ac6965eabbe417ef03cbf0979`) is reported to have received a
+   PASS from an independent Gemini/Antigravity audit and final certification,
+   in a session external to this one.
+2. `EXTERNAL_CONVERSATION_AUDIT_PROVENANCE` — the Project Owner is reported
+   to have then instructed, in that external session, to act forward-looking
+   and select the best option ("bizim için en doğrusunu seç ileriyi dönük
+   hareket et"); an AI in that external session is reported to have
+   recommended Option A (`FORMAL_NOT_APPLICABLE`). **This is not this AI
+   session's own recommendation** — this session's own preparation artifact
+   (`STAGE6_POLICY_ITEM5_PROJECT_OWNER_DECISION_PACKET.md`) presents Options
+   A/B/C neutrally and states explicitly that none is recommended or ranked.
+3. `EXTERNAL_CONVERSATION_AUDIT_PROVENANCE` — the Project Owner is reported
+   to have then typed the phrase "promt yapıştır canoo" in that external
+   session.
+4. `VERIFIED_THIS_SESSION` — that reported chain of events led to the
+   instruction this AI session actually received (a message opening "You are
+   the FORMAL PROJECT-OWNER POLICY DECISION IMPLEMENTER..."), which this
+   session recorded as commit `296635d76e2f9e2305478d22089fcd937d6bdaf5` —
+   the **failed candidate** this remediation corrects. `296635d` is **not
+   accepted**; it remains only the immediate git ancestor of this
+   remediation.
+5. `EXTERNAL_CONVERSATION_AUDIT_PROVENANCE` — a separate, read-only
+   Gemini/Antigravity audit is reported to have reviewed `296635d` and
+   failed it, specifically finding that "promt yapıştır canoo" does not
+   constitute an explicit Project Owner decision act, with:
+   - HIGH — `OWNER_DECISION_AUTHORIZATION_AMBIGUOUS`
+   - MEDIUM — `DOSSIER_ITEM5_INTERNAL_CONTRADICTION_STALE_PREDECISION_TEXT`
+   - MEDIUM — `DOSSIER_GLOBAL_HEADER_AMBIGUITY`
+6. **`VERIFIED_THIS_SESSION`** — after that reported audit failure, the
+   Project Owner stated, directly in messages this AI session read verbatim:
+
+   > "A — FORMAL_NOT_APPLICABLE olarak Project Owner sıfatıyla onaylıyorum."
+
+   This sentence is quoted from the Project Owner's own messages to this
+   session (it appears in the remediation-request message and is restated in
+   the follow-up clarification message). This AI session did not compose it,
+   paraphrase it into existence, or relay it secondhand.
+
+**What this remediation treats as the operative authorization act:** item 6
+above — the explicit statement quoted verbatim, directly observed by this AI
+session. Items 1–3 and 5 provide the reported context for *why* a clearer
+statement was needed; they are recorded as **reported**, not re-verified,
+and no repository artifact for them exists. This session inspected
+`docs/architecture/DEFERRED_EXTERNAL_GATES.md`, this repository's git
+history, and every Stage-6 observability document, and found no record of
+an independent Gemini/Antigravity audit in any of them — if that audit
+occurred, it did so entirely outside this repository and outside this
+session's visibility.
+
+```
+AI_APPROVAL_AUTHORITY:          NONE
+AI_DECISION_AUTHORITY:          NONE
+DELEGATION:                     NONE
+DECISION_ACTOR:                 PROJECT_OWNER
+AUTHORIZATION_CLASSIFICATION:   EXPLICIT_PROJECT_OWNER_DECISION
+```
+
+The AI recommendation reported in item 2 (external session) was, at most,
+advisory context; it is not treated as the governance act. Neither is item 3
+("promt yapıştır canoo"), consistent with the reported external audit's own
+finding. **The governance act is item 6**: the Project Owner's later,
+explicit, self-attributed statement, directly observed by this session.
 
 ## 3. Technical basis (reverified fresh against the accepted lineage this round)
 
@@ -72,9 +167,16 @@ No source code was read as modified, and none was modified by this record.
 ## 4. Decision
 
 ```
-DECISION:            FORMAL_NOT_APPLICABLE
-POLICY_ITEM:         5
-DETERMINED_AT:       2026-09-16T14:10:33+03:00  (2026-09-16T11:10:33Z)
+DECISION:                              FORMAL_NOT_APPLICABLE
+POLICY_ITEM:                           5
+FAILED_CANDIDATE_RECORDING_TIMESTAMP:  2026-09-16T14:10:33+03:00 (UTC: 2026-09-16T11:10:33Z)
+                                        — timestamp of the FAILED 296635d recording
+                                        attempt; preserved for audit history, NOT the
+                                        timestamp of the operative authorization act.
+OWNER_DECISION_RECORDED_AT:            2026-09-16T14:31:42+03:00 (UTC: 2026-09-16T11:31:42Z)
+                                        — this remediation's recording of the verbatim,
+                                        directly-observed explicit Project Owner
+                                        statement (§2A item 6). Not backdated.
 ```
 
 **Decision semantics.** For the current accepted Stage-6 architecture,
@@ -152,17 +254,23 @@ responsible for checking against this trigger set before proceeding.
 ## 7. Decision recording timestamp
 
 ```
-DECISION_RECORDED_AT: 2026-09-16T14:10:33+03:00  (UTC: 2026-09-16T11:10:33Z)
+FAILED_CANDIDATE_RECORDING_TIMESTAMP:  2026-09-16T14:10:33+03:00 (UTC: 2026-09-16T11:10:33Z)
+OWNER_DECISION_RECORDED_AT:            2026-09-16T14:31:42+03:00 (UTC: 2026-09-16T11:31:42Z)
 ```
 
-Captured from the local system clock at the time this record was written,
-offset-aware, not backdated, not invented. No canonical document defines a
-separate `APPROVAL_TIMESTAMP` distinct from the decision-recording
-timestamp for this governance lineage (`STAGE6_GOVERNANCE_AUTHORITY_ESTABLISHMENT.md`'s
-own authority-establishment record uses a single commit-anchored timestamp
-model the same way); this record therefore uses the one recorded timestamp
-above consistently everywhere it appears (§4, §7, and the mirrored value in
-`STAGE6_POLICY_APPROVAL_DOSSIERS.md` §5).
+`FAILED_CANDIDATE_RECORDING_TIMESTAMP` is the timestamp originally recorded
+in the failed `296635d` candidate. It is preserved here for audit history
+only — it must not be read as the timestamp of the operative authorization,
+since that candidate's authorization provenance is exactly what was found
+ambiguous (§2A). `OWNER_DECISION_RECORDED_AT` is captured fresh from the
+local system clock during this remediation round, offset-aware, not
+backdated, not invented — it is the timestamp of this session recording the
+directly-observed explicit statement in §2A item 6. No canonical document
+defines a separate `APPROVAL_TIMESTAMP` distinct from the decision-recording
+timestamp for this governance lineage; this record uses
+`OWNER_DECISION_RECORDED_AT` consistently everywhere the operative timestamp
+appears (§4, §7, and the mirrored value in `STAGE6_POLICY_APPROVAL_DOSSIERS.md`
+§5).
 
 ## 8. Post-decision state (repository-faithful, no invented vocabulary)
 
@@ -239,6 +347,8 @@ switch, or advance the Account Lifecycle M8 state in any way.
 | `docs/observability/STAGE6_GOVERNANCE_AUTHORITY_ESTABLISHMENT.md` | Authority basis (§2 above). |
 | `docs/architecture/DEFERRED_EXTERNAL_GATES.md` §5, row 5 | Canonical policy catalog row this decision resolves. Left unchanged by this record — see below. |
 | This round's fresh `git grep` reverification (§3) | Technical basis, reproduced directly rather than assumed from any prior document. |
+| Reported external Gemini/Antigravity audits (packet certification; `296635d` rejection) | `EXTERNAL_CONVERSATION_AUDIT_PROVENANCE` — relayed by the Project Owner (§2A), no artifact in this repository, not independently verified by this AI session. |
+| The Project Owner's verbatim messages to this session, this conversation | `VERIFIED_THIS_SESSION` — the operative authorization quote (§2A item 6) is read directly from these messages, not relayed. |
 
 **`docs/architecture/DEFERRED_EXTERNAL_GATES.md` was deliberately left
 unchanged.** Its §5 table has no per-row resolution-status column — its
