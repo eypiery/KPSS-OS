@@ -128,10 +128,25 @@ ITEM6_RESOLVED:                NO                        (unchanged)
 fields track the full canonical question, not either half alone. Full
 `ITEM6_APPROVED` would require the "who" half to also be answered (or a
 distinct owner instruction stating that the model half alone constitutes
-approval — no such instruction was given here); full `ITEM6_RESOLVED`
-additionally requires the real roster, the actual approver identity, the
-staff-identity mechanism, and `EV-B`/`EV-J` evidence collection — none of
-which exist or are authorized by this record. No unsupported intermediate
+approval — no such instruction was given here) **and** a full, separate
+Project Owner approval act for the completed Item 6 decision, distinct from
+merely answering "who." Full `ITEM6_RESOLVED` requires those same
+governance-policy facts — the actual approver identity selected and that
+full Project Owner approval act recorded — neither of which exists or is
+authorized by this record.
+
+**`EV-J` resolution-cycle defect corrected this round (an earlier version of
+this record stated a circular dependency here):** `ITEM6_RESOLVED` does
+**not** require the real roster, a staff-identity-mechanism selection,
+`EV-B`, or `EV-J` evidence collection. `EV-J`'s own canonical `Prerequisite`
+(`STAGE6_EXTERNAL_EVIDENCE_RUNBOOK.md`) is itself "`EV-B` PASS; Policy
+Decision item 6 (§4) resolved" — so `EV-J` cannot simultaneously be a
+precondition of the very Item 6 resolution it depends on. The organizational
+staff roster and the staff-identity mechanism remain real, separately-tracked
+gaps, but they block downstream real-cohort execution and `EV-J` collection,
+not Item 6's own policy resolution.
+
+No unsupported intermediate
 token (`PARTIALLY_APPROVED`, `MODEL_APPROVED`, `POLICY_SELECTED`,
 `PARTIAL_RESOLUTION`, `STRUCTURALLY_DEFINED`, or equivalent) is introduced;
 the only new field is `SELECTED_GOVERNANCE_MODEL` /
