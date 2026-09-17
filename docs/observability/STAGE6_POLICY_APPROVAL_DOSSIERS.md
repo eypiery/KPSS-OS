@@ -9,7 +9,7 @@ policy decision exists. The next two rows (`POLICIES APPROVED`,
 `POLICIES RESOLVED`) are a **separate, per-policy** count of actual
 `PROJECT_OWNER` governance acts recorded elsewhere (in dedicated decision
 records) and merely mirrored here. A `DOCUMENT-LEVEL APPROVAL: NOT GRANTED`
-row does **not** negate a `POLICIES APPROVED: 1 / 8` row two lines below it
+row does **not** negate a `POLICIES APPROVED: 2 / 8` row two lines below it
 — they answer different questions ("does this document grant approval?" vs.
 "how many of the 8 policy items have a recorded owner decision?").
 
@@ -18,8 +18,8 @@ row does **not** negate a `POLICIES APPROVED: 1 / 8` row two lines below it
 | **DOCUMENT_STATUS** (this document's own standing) | **DRAFT / PREPARATION ONLY / NON-CANONICAL** — unchanged; this dossier is not, and does not become, a canonical document by recording Item 5's decision. |
 | **DOCUMENT_AUTHORITY** (this document's own standing) | **NONE** — this dossier itself has no canonical/approval authority. Per-policy approval authority is `PROJECT_OWNER` (role, established `b76c58e2437d0b378df477d3924f5b1cf96572a8`); the authority-bearing governance act for any resolved item is that item's own decision record, not this dossier. |
 | **DOCUMENT-LEVEL APPROVAL** (this document's own standing) | **NOT GRANTED** — no one has approved *this document* as canonical, and it does not grant approval merely by existing. This is independent of, and does not negate, the per-policy `POLICIES APPROVED` count immediately below. |
-| **POLICIES APPROVED** (per-policy count, mirrored from decision records) | **1 / 8** — Item 5 only: `FORMAL_NOT_APPLICABLE`, `PROJECT_OWNER`, `OWNER_DECISION_RECORDED_AT` 2026-09-16T14:31:42+03:00 — see `STAGE6_POLICY_ITEM5_PROJECT_OWNER_DECISION_RECORD.md` §2A/§7 for the authorization provenance and the (superseded) failed-candidate timestamp. |
-| **POLICIES RESOLVED** (per-policy count, mirrored from decision records) | **1 / 8** (Item 5 only; Items 1–4, 6–8 unchanged) |
+| **POLICIES APPROVED** (per-policy count, mirrored from decision records) | **2 / 8** — Item 5: `FORMAL_NOT_APPLICABLE`, `PROJECT_OWNER`, `OWNER_DECISION_RECORDED_AT` 2026-09-16T14:31:42+03:00 — see `STAGE6_POLICY_ITEM5_PROJECT_OWNER_DECISION_RECORD.md` §2A/§7 for the authorization provenance and the (superseded) failed-candidate timestamp. Item 6: `SINGLE_NAMED_APPROVER` / `CURRENT_PROJECT_OWNER_HOLDER_AT_DECISION_TIME`, `PROJECT_OWNER`, `OWNER_DECISION_RECORDED_AT` 2026-09-17T19:54:15+03:00 — see `STAGE6_POLICY_ITEM6_FULL_PROJECT_OWNER_APPROVAL_DECISION_RECORD.md`. |
+| **POLICIES RESOLVED** (per-policy count, mirrored from decision records) | **2 / 8** (Item 5 + Item 6; Items 1–4, 7–8 unchanged) |
 | **APPROVAL OWNER** | **`PROJECT_OWNER`** (role-based, exclusive; established `b76c58e2437d0b378df477d3924f5b1cf96572a8` — see `STAGE6_GOVERNANCE_AUTHORITY_ESTABLISHMENT.md`; previously `APPROVAL_OWNER_NOT_CANONICALLY_DEFINED`) |
 | **EXTERNAL EVIDENCE COLLECTION** | **NOT AUTHORIZED** |
 | **SOURCE PROPOSAL PACK** | `e97fad9556d89670e809239037813c325714fc22` (`docs/observability/STAGE6_POLICY_DECISION_PROPOSALS.md`) |
@@ -293,25 +293,37 @@ collection, not Item 6's own policy resolution. No field value
 only the stated reasoning for why `ITEM6_RESOLVED` remains `NO` today is
 corrected.
 
-**Actual operational approver selected this round** (source:
+**Actual operational approver selected in a prior round** (source:
 `STAGE6_POLICY_ITEM6_ACTUAL_APPROVER_PROJECT_OWNER_DECISION_RECORD.md`,
-2026-09-17T19:03:14+03:00). Only the fields marked **[APPROVER-SELECTED]**
-below changed. The Project Owner selected themselves
+2026-09-17T19:03:14+03:00). The Project Owner selected themselves
 (`CURRENT_PROJECT_OWNER_HOLDER_AT_DECISION_TIME`) as the actual operational
 approver under the already-selected `SINGLE_NAMED_APPROVER` model, and
-separately stated an intent to possibly join the future staff cohort. **This
-selection answers the "who" half of the compound canonical question, and
-`ITEM6_POLICY_DECISION` accordingly moves to `MADE` — but this does not
-make Item 6 `APPROVED` or `RESOLVED`:** those additionally require a full,
-separate Project Owner approval act, which has not occurred. No real cohort
-member is added, no roster is created, and no self-approval exception is
-defined by this synchronization.
+separately stated an intent to possibly join the future staff cohort. That
+selection answered the "who" half of the compound canonical question, and
+`ITEM6_POLICY_DECISION` accordingly moved to `MADE` — but did not, by
+itself, make Item 6 `APPROVED` or `RESOLVED`.
+
+**Full Project Owner approval recorded this round** (source:
+`STAGE6_POLICY_ITEM6_FULL_PROJECT_OWNER_APPROVAL_DECISION_RECORD.md`,
+2026-09-17T19:54:15+03:00). Only the fields marked **[FULL-APPROVAL]** below
+changed. The Project Owner has now given the full, separate, explicit
+approval act that both preceding decision records identified as the sole
+remaining requirement. Both named conditions for `ITEM6_APPROVED`/
+`ITEM6_RESOLVED` (per
+`STAGE6_POLICY_ITEM6_PROJECT_OWNER_GOVERNANCE_MODEL_DECISION_RECORD.md` §6 —
+the "who" half answered, and a full separate approval act recorded) are now
+met, so `ITEM6_APPROVED: YES` and `ITEM6_RESOLVED: YES`. **This does NOT
+mean:** a real cohort exists, a roster exists, `EV-B`/`EV-J` are collected
+or authorized, a staff-identity mechanism is selected, the self-approval-
+exception gap is resolved, or any production/canary/cutover/M8 boundary has
+moved. No real cohort member is added, no roster is created, and no
+self-approval exception is defined by this synchronization.
 
 | Field | Value |
 |---|---|
 | POLICY ITEM | 6 — Approved staff cohort selection / approval authority |
 | CANONICAL DECISION QUESTION | Who may approve staff-cohort membership, and by what governance model? |
-| CURRENT STATE **[MODEL-SYNC]**, **[APPROVER-SELECTED]** | Governance model selected (`SINGLE_NAMED_APPROVER`, `PROJECT_OWNER`, 2026-09-16T15:41:48+03:00); actual operational approver selected (`CURRENT_PROJECT_OWNER_HOLDER_AT_DECISION_TIME`, `PROJECT_OWNER`, 2026-09-17T19:03:14+03:00) — the compound canonical question's content is now substantively answered, so `ITEM6_POLICY_DECISION: MADE`. **Still NOT APPROVED / NOT RESOLVED**: those require a further, separate, explicit Project Owner approval act, which has not occurred; see `ITEM6_POLICY_DECISION`, `ITEM6_APPROVED`, `ITEM6_RESOLVED` rows below. |
+| CURRENT STATE **[MODEL-SYNC]**, **[APPROVER-SELECTED]**, **[FULL-APPROVAL]** | **`APPROVED` / `RESOLVED`** — governance model selected (`SINGLE_NAMED_APPROVER`, `PROJECT_OWNER`, 2026-09-16T15:41:48+03:00); actual operational approver selected (`CURRENT_PROJECT_OWNER_HOLDER_AT_DECISION_TIME`, `PROJECT_OWNER`, 2026-09-17T19:03:14+03:00); full Project Owner approval act recorded (`PROJECT_OWNER`, 2026-09-17T19:54:15+03:00; see `STAGE6_POLICY_ITEM6_FULL_PROJECT_OWNER_APPROVAL_DECISION_RECORD.md`). `ITEM6_POLICY_DECISION: MADE`, `ITEM6_APPROVED: YES`, `ITEM6_RESOLVED: YES` — see those rows below. **This does not mean** a real cohort exists, `EV-B`/`EV-J` are collected, a staff-identity mechanism is selected, or any production boundary has moved (§ `EXTERNAL / PRODUCTION BOUNDARIES` unaffected). |
 | CANONICAL APPROVAL OWNER **[UPDATED]** | `PROJECT_OWNER` (role-based; established `b76c58e2437d0b378df477d3924f5b1cf96572a8` — see `STAGE6_GOVERNANCE_AUTHORITY_ESTABLISHMENT.md`). Previously `APPROVAL_OWNER_NOT_CANONICALLY_DEFINED`. |
 | AUTHORITY MODEL **[UPDATED]** | `EXCLUSIVE_ROLE_BASED_AUTHORITY` |
 | SOLE APPROVAL AUTHORITY **[UPDATED]** | `YES` — no co-approver, no default delegation |
@@ -326,15 +338,16 @@ defined by this synchronization.
 | RISK COMPARISON | (a) concentrates risk, including the barred self-approval scenario if the approver is also a prospective member; (b) coordination overhead for a small cohort; (c) slowest, may be disproportionate for "the smallest practical initial cohort." |
 | REJECTION CONDITIONS **[MODEL-SYNC]**, **[APPROVER-SELECTED]** | An approver who is also a prospective cohort member approving themselves. Under the now-selected `SINGLE_NAMED_APPROVER` model, the canonical `SELF_ENROLLMENT: PROHIBITED` / `SELF_APPROVAL: PROHIBITED` constraints (§4.1 categories B/J) apply exactly as they already did — this is a reaffirmation, not a new owner choice. **Precise scope:** this does **not** categorically bar the named approver from ever being a prospective cohort member. It requires only that **if** the approver is ever themselves considered for cohort membership, they must not approve their own membership — someone other than themselves would need to approve that specific case. **This is now a live, not merely hypothetical, concern:** the selected approver (`CURRENT_PROJECT_OWNER_HOLDER_AT_DECISION_TIME`) has stated an intent to possibly join the future staff cohort (`PROJECT_OWNER_INTENDS_TO_BE_COHORT_MEMBER: YES`, below). No cohort membership has been approved for them or anyone. Who the alternate approval path would be for that specific future case is **still not decided**, is **not** authorized here, and is **not** assigned to `PROJECT_OWNER` or any other role by default — `SELF_APPROVAL_EXCEPTION_PATH: UNDEFINED`. |
 | DEPENDENCIES | Must resolve before the staff-identity-source mechanism (§7 below) is implemented and before any cohort member is approved. |
-| DOWNSTREAM EV PACKAGES **[MODEL-SYNC]**, **[APPROVER-SELECTED]** | **`EV-B`** — its `Prerequisite` field is **`EV-A` PASS** (a real target environment), not "Policy Decision item 6 resolved." `EV_B_PREREQUISITE_MODEL: FAITHFUL`. `EV-B` remains `NOT_COLLECTED`. **`EV-J`** — its own `Prerequisite` field (runbook, verbatim) is genuinely **"`EV-B` PASS; Policy Decision item 6 (§4) resolved."** *(Updated for accuracy: "Policy Decision item 6 resolved" refers to `ITEM6_RESOLVED`, not `ITEM6_POLICY_DECISION` — the two are distinct fields, see `ITEM6_POLICY_DECISION` row below. `ITEM6_POLICY_DECISION` is now `MADE`, but `ITEM6_RESOLVED` remains `NO`.)* This is **NOT_YET_SATISFIED**: `ITEM6_RESOLVED: NO` (below) — a policy *decision* being made is not the same as the policy being "resolved," which additionally requires the full, separate Project Owner approval act (§ `CURRENT BLOCKERS` above). `EV-J` remains `NOT_COLLECTED`; `EXTERNAL_EVIDENCE_COLLECTION: NOT_AUTHORIZED`. Neither `EV-B` nor `EV-J` is authorized or collected by this synchronization. |
-| INFORMATION REQUIRED FROM FUTURE APPROVAL AUTHORITY **[MODEL-SYNC]**, **[EVJ-CYCLE-FIX]**, **[APPROVER-SELECTED]** | *(Historical: this row previously opened with "Which governance model to adopt" — answered, see `SELECTED_GOVERNANCE_MODEL` below; no longer outstanding. "Who specifically will hold the single named approver role" — also answered, see `ACTUAL_ITEM6_APPROVER_IDENTITY` below; no longer outstanding.)* **Still required to progress `ITEM6_RESOLVED` itself:** a full, separate Project Owner approval act for the completed Item 6 decision. **Separately, required later for downstream real-cohort execution — not a prerequisite to Item 6's own resolution:** the organizational staff roster and the smallest-practical-cohort size, which feed `EV-J` — itself gated by "Policy Decision item 6 (§4) resolved," not the reverse; and, distinctly, a resolution to the self-approval-exception gap before the selected approver's own stated cohort-membership intent could ever be acted on. |
+| DOWNSTREAM EV PACKAGES **[MODEL-SYNC]**, **[APPROVER-SELECTED]**, **[FULL-APPROVAL]** | **`EV-B`** — its `Prerequisite` field is **`EV-A` PASS** (a real target environment), not "Policy Decision item 6 resolved." `EV_B_PREREQUISITE_MODEL: FAITHFUL`. `EV-B` remains `NOT_COLLECTED`. **`EV-J`** — its own `Prerequisite` field (runbook, verbatim) is genuinely **"`EV-B` PASS; Policy Decision item 6 (§4) resolved."** `ITEM6_RESOLVED` is now `YES` (below), so **the "Policy Decision item 6 (§4) resolved" clause of `EV-J`'s prerequisite is now satisfied.** This satisfies **only that one clause** of `EV-J`'s two-part prerequisite — it does **not** mean `EV-B` PASS, `EV-J` PASS, `EV-J` collection authorized, external evidence collection authorized, a real cohort exists, or a staff-identity mechanism is selected. `EV-B` remains `NOT_COLLECTED`; `EV-J` remains `NOT_COLLECTED`; `EXTERNAL_EVIDENCE_COLLECTION: NOT_AUTHORIZED`. Neither `EV-B` nor `EV-J` is authorized or collected by this synchronization. |
+| INFORMATION REQUIRED FROM FUTURE APPROVAL AUTHORITY **[MODEL-SYNC]**, **[EVJ-CYCLE-FIX]**, **[APPROVER-SELECTED]**, **[FULL-APPROVAL]** | **HISTORICAL — Item 6's own policy decision/approval/resolution is now fully closed; nothing further is required from the approval authority to progress `ITEM6_RESOLVED` itself.** *(Historical record, preserved: this row previously opened with "Which governance model to adopt" — answered; then "Who specifically will hold the single named approver role" — answered; then "a full, separate Project Owner approval act" — now also recorded, see `STAGE6_POLICY_ITEM6_FULL_PROJECT_OWNER_APPROVAL_DECISION_RECORD.md`. All three are now closed.)* **Separately, still required later for downstream real-cohort execution — not a prerequisite to Item 6's own resolution, which is already closed:** the organizational staff roster and the smallest-practical-cohort size, which feed `EV-J`; and, distinctly, a resolution to the self-approval-exception gap before the selected approver's own stated cohort-membership intent could ever be acted on. |
 | APPROVAL QUESTIONS | What organizational approval authority is valid for this decision? How is self-approval prevented in practice under the chosen model? How is revocation recorded? What audit trail is required? How is "smallest practical cohort" interpreted numerically? *(This dossier raises these questions; it does not answer them organizationally.)* |
 | INDEPENDENT REVIEW QUESTIONS | Does every resulting cohort-approval record have a real, non-self approver (the `EV-J` independent-reviewer requirement)? Does a self-enrollment path exist anywhere in the chosen model? |
 | REVALIDATION TRIGGERS | A change to the organizational roster; a change to the chosen governance model; any detected self-approval incident. |
-| CURRENT BLOCKERS **[UPDATED]**, **[MODEL-SYNC]**, **[EVJ-CYCLE-FIX]**, **[APPROVER-SELECTED]** | `APPROVAL_AUTHORITY_ESTABLISHED` is now `YES` (`PROJECT_OWNER`) and no longer independently blocks the item. **The governance-model choice (a/b/c) is no longer a blocker — alternative (a) is selected.** **The actual named approver is no longer a blocker — `ACTUAL_ITEM6_APPROVER_IDENTITY: CURRENT_PROJECT_OWNER_HOLDER_AT_DECISION_TIME` is selected.** **`ITEM6_RESOLVED` itself is blocked today by exactly one remaining governance-policy fact: no full, separate Project Owner approval act for the completed Item 6 decision has been recorded.** *(Historically, this row also named the organizational staff roster, `STAFF_IDENTITY_SELECTION`, `EV-B`, and `EV-J` as if they were blockers to Item 6's own resolution — corrected in a prior round as a circular-dependency defect, since `EV-J`'s own canonical `Prerequisite`, per `STAGE6_EXTERNAL_EVIDENCE_RUNBOOK.md`, is "`EV-B` PASS; Policy Decision item 6 (§4) resolved," so `EV-J` cannot itself be a precondition of the very resolution it depends on. The organizational staff roster and the staff-identity mechanism [`STAFF_IDENTITY_SELECTION: UNRESOLVED`] remain real, unresolved gaps, but they block downstream real-cohort execution and `EV-J` collection — not Item 6's own policy resolution.)* **Separately — not an Item 6 policy-resolution blocker, a distinct downstream cohort-admission gap:** the selected approver has stated an intent to possibly join the future staff cohort (`PROJECT_OWNER_INTENDS_TO_BE_COHORT_MEMBER: YES`), and no alternate approval path exists yet for that specific case (`SELF_APPROVAL_EXCEPTION_PATH: UNDEFINED`) — this blocks only that future cohort-admission scenario, not Item 6's own resolution. |
-| APPROVAL FIELDS | Approval actor: **EMPTY**. Approval timestamp: **EMPTY**. Approval authority evidence: **NOT YET AVAILABLE**. Independent reviewer: **EMPTY**. Reviewer result: **NOT YET AVAILABLE**. *(Unchanged — an established authority is not the same as a recorded approval act; none has occurred for Item 6.)* |
-| DOSSIER READINESS **[UPDATED]** | `NEEDS_EXTERNAL_EVIDENCE` (previously `NEEDS_APPROVAL_AUTHORITY`; see `STAGE6_ITEM6_POST_AUTHORITY_READINESS_REASSESSMENT.md` for the full rationale) |
-| DECISION RESULT | NOT YET AVAILABLE |
+| CURRENT BLOCKERS **[UPDATED]**, **[MODEL-SYNC]**, **[EVJ-CYCLE-FIX]**, **[APPROVER-SELECTED]**, **[FULL-APPROVAL]** | **NONE — `ITEM6_RESOLVED` has no remaining policy-resolution blocker.** `APPROVAL_AUTHORITY_ESTABLISHED` is `YES`; the governance model is selected; the actual named approver is selected; the full, separate Project Owner approval act has now been recorded (`STAGE6_POLICY_ITEM6_FULL_PROJECT_OWNER_APPROVAL_DECISION_RECORD.md`, 2026-09-17T19:54:15+03:00). *(HISTORICAL — preserved for audit trail: this row previously named, in turn, the absence of approval authority; the unselected governance model; the unselected approver; the organizational staff roster, `STAFF_IDENTITY_SELECTION`, `EV-B`, and `EV-J` [a circular-dependency defect corrected in a prior round]; and finally the missing full approval act. Each has been closed in the order shown across this dossier's revision history.)* **Separately — NOT an Item 6 policy-resolution blocker, an OPEN downstream cohort-admission governance gap, unaffected by Item 6's resolution:** the selected approver has stated an intent to possibly join the future staff cohort (`PROJECT_OWNER_INTENDS_TO_BE_COHORT_MEMBER: YES`), and no alternate approval path exists yet for that specific case (`SELF_APPROVAL_EXCEPTION_PATH: UNDEFINED`) — this blocks only that future cohort-admission scenario, never Item 6's own (now-closed) policy resolution. The organizational staff roster and the staff-identity mechanism [`STAFF_IDENTITY_SELECTION: UNRESOLVED`] likewise remain real, open, downstream execution/evidence gaps that block real-cohort execution and `EV-J` collection specifically — not Item 6's own policy resolution. |
+| APPROVAL FIELDS **[FULL-APPROVAL]** | Approval actor: **`PROJECT_OWNER`**. Approval timestamp: **2026-09-17T19:54:15+03:00**. Approval authority evidence: `STAGE6_GOVERNANCE_AUTHORITY_ESTABLISHMENT.md` (authority) + `STAGE6_POLICY_ITEM6_FULL_PROJECT_OWNER_APPROVAL_DECISION_RECORD.md` (this decision). Independent reviewer: **EMPTY** — no source in this lineage requires independent review as a prerequisite to Item 6 policy decision, approval, or resolution (that requirement attaches to `EV-B`/`EV-J`/`EV-H` evidence collection specifically, a separate, downstream, still-outstanding concern). Reviewer result: **NOT_REQUIRED** *(not "NOT YET AVAILABLE" — no review is a precondition here; mirrors the same distinction Item 5's own `APPROVAL FIELDS` row draws)*. |
+| DOSSIER READINESS **[UPDATED]**, **[FULL-APPROVAL]** | **HISTORICAL, no longer an active gap-tracking field for Item 6** — `NEEDS_EXTERNAL_EVIDENCE` was the readiness label while Item 6's own policy resolution remained outstanding; per this dossier's own established vocabulary (§0), that label means "the remaining gap is real-world evidence... not merely 'no approver exists'" — a description of what blocks *resolution*. Item 6's policy resolution is now closed (`ITEM6_RESOLVED: YES`), so, mirroring the precedent Item 5 already set (Item 5 carries no separate post-resolution readiness row at all — its `CURRENT STATE` row alone states `RESOLVED`), this field no longer tracks an active blocking gap for Item 6's own resolution. `NEEDS_EXTERNAL_EVIDENCE` is preserved below as `ITEM6_PRE_APPROVAL_READINESS (historical, unchanged)` rather than invented into a new token — no repository vocabulary defines a distinct "fully resolved" readiness label, so none is fabricated here. |
+| ITEM6_PRE_APPROVAL_READINESS (historical, unchanged) **[FULL-APPROVAL]** | `NEEDS_EXTERNAL_EVIDENCE` (was `NEEDS_APPROVAL_AUTHORITY` before that; see `STAGE6_ITEM6_POST_AUTHORITY_READINESS_REASSESSMENT.md`) — the state as of immediately before this round's full approval act, preserved verbatim, not rewritten. |
+| DECISION RESULT **[FULL-APPROVAL]** | **`SINGLE_NAMED_APPROVER` / `CURRENT_PROJECT_OWNER_HOLDER_AT_DECISION_TIME`** — see `STAGE6_POLICY_ITEM6_FULL_PROJECT_OWNER_APPROVAL_DECISION_RECORD.md` for the full formal record (authority basis, fresh source verification, decision semantics, non-authorization boundaries). Composed from the two already-certified field values below (`SELECTED_GOVERNANCE_MODEL`, `ACTUAL_ITEM6_APPROVER_IDENTITY`) rather than a new invented token, since no other named decision-result vocabulary exists in this lineage for a real selection of this kind (contrast Item 5's `FORMAL_NOT_APPLICABLE`, which is a not-applicable determination, a different kind of decision). |
 | SELECTED_GOVERNANCE_MODEL **[MODEL-SYNC]** | `SINGLE_NAMED_APPROVER` (source option (a)) — `PROJECT_OWNER`, 2026-09-16T15:41:48+03:00. See `STAGE6_POLICY_ITEM6_PROJECT_OWNER_GOVERNANCE_MODEL_DECISION_RECORD.md`. |
 | PROJECT_OWNER_GOVERNANCE_MODEL_DECISION_RECORDED **[MODEL-SYNC]** | `YES` — this field tracks only the governance-model sub-decision, regardless of the compound question's overall state. It is deliberately kept separate from `ITEM6_POLICY_DECISION` / `ITEM6_APPROVED` / `ITEM6_RESOLVED` below, which track the full compound canonical question ("who may approve... **and by what governance model**"). |
 | ACTUAL_ITEM6_APPROVER_IDENTITY **[MODEL-SYNC]**, **[APPROVER-SELECTED]** | `CURRENT_PROJECT_OWNER_HOLDER_AT_DECISION_TIME` — selected by explicit Project Owner statement, this session (`STAGE6_POLICY_ITEM6_ACTUAL_APPROVER_PROJECT_OWNER_DECISION_RECORD.md`, 2026-09-17T19:03:14+03:00). This is a governance reference to the specific human who issued the decision, not an abstract, perpetually-transferable role assignment: `FUTURE_PROJECT_OWNER_SUCCESSOR_AUTO_INHERITS_OPERATIONAL_APPROVER: NOT_ESTABLISHED`. No personal legal/display name, email, UUID, or account identifier is recorded (`PERSONAL_NAME: NOT_RECORDED`; `CANONICAL_UUID: NOT_REQUIRED_FOR_POLICY_SELECTION`). |
@@ -346,9 +359,40 @@ defined by this synchronization.
 | SELF_APPROVAL_EXCEPTION_PATH **[APPROVER-SELECTED]** | `UNDEFINED` — no backup approver, second approver, Project Owner override, temporary approver, delegation, recusal authority, automatic exclusion, committee, or two-person rule is defined or invented; this remains a genuinely open governance question |
 | APPROVED_STAFF_COHORT **[UPDATED]** | `NOT_SELECTED` |
 | ITEM6_POLICY_DECISION **[UPDATED]**, **[APPROVER-SELECTED]** | `MADE` — the canonical question is compound ("who... and by what governance model?"); both halves are now substantively answered (`SELECTED_GOVERNANCE_MODEL: SINGLE_NAMED_APPROVER`; `ACTUAL_ITEM6_APPROVER_IDENTITY: CURRENT_PROJECT_OWNER_HOLDER_AT_DECISION_TIME`), so the policy decision is `MADE`. This is distinct from, and does not by itself cause, `ITEM6_APPROVED`/`ITEM6_RESOLVED` becoming `YES` — see those rows below and `STAGE6_POLICY_ITEM6_ACTUAL_APPROVER_PROJECT_OWNER_DECISION_RECORD.md` §10 for the fresh source verification this reasoning is based on. |
-| ITEM6_APPROVED **[UPDATED]**, **[APPROVER-SELECTED]** | `NO` — unchanged; full approval of Item 6 additionally requires a new, separate, explicit Project Owner approval act for the *completed* decision (`FULL_ITEM6_APPROVAL_REQUIRES_NEW_OWNER_ACT: YES`), distinct from the compound question's content being answered. No such act has occurred. |
-| ITEM6_RESOLVED **[UPDATED]**, **[EVJ-CYCLE-FIX]**, **[APPROVER-SELECTED]** | `NO` — unchanged; resolution requires that same full, separate Project Owner approval act — governance-policy facts only. *(Corrected in a prior round: resolution does **not** require the real roster, a staff-identity-mechanism selection, `EV-B`, or `EV-J` — those are downstream execution/evidence artifacts gated **by** Item 6's resolution, per `EV-J`'s own canonical `Prerequisite`, "`EV-B` PASS; Policy Decision item 6 (§4) resolved" — never a prerequisite **to** it.)* |
-| FULL_ITEM6_APPROVAL_REQUIRES_NEW_OWNER_ACT **[APPROVER-SELECTED]** | `YES` — the existing governance-model-selection timestamp (`2026-09-16T15:41:48+03:00`) and the actual-approver-selection timestamp (`2026-09-17T19:03:14+03:00`) are each scoped to their own act only; neither is, or may be reused as, a future full-Item-6-approval timestamp |
+| ITEM6_APPROVED **[UPDATED]**, **[APPROVER-SELECTED]**, **[FULL-APPROVAL]** | **`YES`** — full approval of Item 6 required a new, separate, explicit Project Owner approval act for the *completed* decision, distinct from the compound question's content being answered; that act has now occurred (`STAGE6_POLICY_ITEM6_FULL_PROJECT_OWNER_APPROVAL_DECISION_RECORD.md`, `PROJECT_OWNER`, 2026-09-17T19:54:15+03:00). *(HISTORICAL: this row previously read `NO` while that act remained outstanding.)* |
+| ITEM6_RESOLVED **[UPDATED]**, **[EVJ-CYCLE-FIX]**, **[APPROVER-SELECTED]**, **[FULL-APPROVAL]** | **`YES`** — resolution required that same full, separate Project Owner approval act — governance-policy facts only — and it has now been recorded. *(Corrected in a prior round: resolution does **not** require the real roster, a staff-identity-mechanism selection, `EV-B`, or `EV-J` — those are downstream execution/evidence artifacts gated **by** Item 6's resolution, per `EV-J`'s own canonical `Prerequisite`, "`EV-B` PASS; Policy Decision item 6 (§4) resolved" — never a prerequisite **to** it. HISTORICAL: this row previously read `NO` while the approval act remained outstanding.)* This does **not** authorize `EV-B`/`EV-J` collection, a real cohort, a staff-identity mechanism, or any production/canary/cutover/M8 transition — see `EXTERNAL / PRODUCTION BOUNDARIES` (unaffected). |
+| FULL_ITEM6_APPROVAL_REQUIRES_NEW_OWNER_ACT **[APPROVER-SELECTED]**, **[FULL-APPROVAL]** | **`SATISFIED`** — the required act has been recorded (`STAGE6_POLICY_ITEM6_FULL_PROJECT_OWNER_APPROVAL_DECISION_RECORD.md`, 2026-09-17T19:54:15+03:00). The governance-model-selection timestamp (`2026-09-16T15:41:48+03:00`) and the actual-approver-selection timestamp (`2026-09-17T19:03:14+03:00`) remain scoped to their own acts only and were not reused for this one. |
+
+**`ITEM6_DOSSIER_STATUS`** (post-approval; pre-approval readiness preserved
+above as `ITEM6_PRE_APPROVAL_READINESS`, mirroring Item 5's own
+`ITEM5_DOSSIER_STATUS` block):
+
+```
+GOVERNANCE MODEL:                     SINGLE_NAMED_APPROVER — PROJECT_OWNER, 2026-09-16T15:41:48+03:00
+ACTUAL APPROVER:                      CURRENT_PROJECT_OWNER_HOLDER_AT_DECISION_TIME — PROJECT_OWNER, 2026-09-17T19:03:14+03:00
+FULL APPROVAL ACT:                    RECORDED — PROJECT_OWNER, 2026-09-17T19:54:15+03:00
+ITEM6_POLICY_DECISION:                MADE
+ITEM6_APPROVED:                       YES
+ITEM6_RESOLVED:                       YES
+DOWNSTREAM COHORT-ADMISSION GAP:      OPEN — PROJECT_OWNER_INTENDS_TO_BE_COHORT_MEMBER: YES; SELF_APPROVAL_EXCEPTION_PATH: UNDEFINED (unaffected by resolution)
+REAL_STAFF_ROSTER:                    NOT_CREATED
+APPROVED_STAFF_COHORT:                NOT_SELECTED
+STAFF_IDENTITY_SELECTION:             UNRESOLVED
+EV_B:                                 NOT_COLLECTED
+EV_J:                                 NOT_COLLECTED
+EXTERNAL_EVIDENCE_COLLECTION:         NOT_AUTHORIZED
+```
+
+**Post-approval note (2026-09-17T19:54:15+03:00, `PROJECT_OWNER`, see
+`STAGE6_POLICY_ITEM6_FULL_PROJECT_OWNER_APPROVAL_DECISION_RECORD.md` for the
+full formal record — this note does not restate it in full):** Item 6's
+policy decision, approval, and resolution are now all closed. This closure
+does not, by itself, authorize external evidence collection, a real staff
+roster, a staff-identity mechanism, Stage-6 entry, a staff canary, or a
+cutover — those boundaries are independently unchanged (see the decision
+record's non-authorization section) and are not evaluated by this note. The
+open downstream cohort-admission gap (self-approval exception path,
+`UNDEFINED`) is likewise unaffected and is not evaluated by this note.
 
 ---
 
@@ -542,11 +586,20 @@ record's own `PERSONAL_NAME_AS_CANONICAL_AUTHORITY: NO` /
 | 3 — Max failure threshold | Method-level analysis drafted (proposal pack §3); §O36 gap confirmed fresh | Real observed failure rate at volume | Yes | None directly | `NEEDS_EXTERNAL_EVIDENCE` | **NO** |
 | 4 — Min meaningful volume | Structural analysis drafted (proposal pack §4) | Real observed volume (circular with Item 6) | Yes | None directly, but gates §4.3 meaningfulness | `NOT_READY` (blocked on Item 6) | **NO** |
 | 5 — Backlog/lag threshold | Path A: local investigation + draft `NOT_APPLICABLE` rationale complete (draft-supportable, `e1b2ba4`/`4e6b56e`); Path B has no design | Contingent on a hypothetical future async design | Yes | None (conditional/inapplicable today) | `LOCAL_DRAFT_READY` | **NO** |
-| 6 — Cohort approval authority | Governance-model comparison drafted (proposal pack §6) | None to choose a model; roster/org input needed to apply it | Established (`PROJECT_OWNER`, `b76c58e2437d0b378df477d3924f5b1cf96572a8`) | `EV-B`, `EV-J` | `NEEDS_EXTERNAL_EVIDENCE` **[UPDATED, was `NEEDS_APPROVAL_AUTHORITY`]** | **NO** |
+| 6 — Cohort approval authority | Governance-model comparison drafted (proposal pack §6) | None to choose a model or the actual approver; roster/org input needed only for downstream real-cohort execution | Established (`PROJECT_OWNER`, `b76c58e2437d0b378df477d3924f5b1cf96572a8`) | `EV-B`, `EV-J` (downstream of resolution, not a prerequisite to it) | `RESOLVED` **[UPDATED, was `NEEDS_EXTERNAL_EVIDENCE`, was `NEEDS_APPROVAL_AUTHORITY` — see §6 above]** | **APPROVED — see §6** |
 | 7 — Legacy writer-fencing mechanism | Most detailed comparison drafted (this document §8.1) | Real facts about the Supabase legacy path's internals | Yes | `EV-H` | `NEEDS_EXTERNAL_EVIDENCE` | **NO** |
 | 8 — Rollback window | §M36-grounded analysis drafted (proposal pack §8) | Real cutover-speed/divergence data (circular with Item 1) | Yes | None directly | `NEEDS_EXTERNAL_EVIDENCE` | **NO** |
 
-**All 8 "Can be approved today?" values are NO.**
+**HISTORICAL — no longer accurate as a blanket statement.** This table
+predates both Item 5's and Item 6's resolution and was not updated at the
+time of Item 5's decision either; it is preserved for its per-item local-
+analysis columns, not as a live approval-status summary. As of this
+dossier's current state (see §5 and §6 above, and the header `POLICIES
+APPROVED` / `POLICIES RESOLVED` counts): Item 5 is `APPROVED`/`RESOLVED`
+(`FORMAL_NOT_APPLICABLE`); Item 6 is `APPROVED`/`RESOLVED`
+(`SINGLE_NAMED_APPROVER` / `CURRENT_PROJECT_OWNER_HOLDER_AT_DECISION_TIME`).
+Items 1–4, 7, and 8 remain `NO`, unchanged, per their own dedicated
+sections.
 
 ---
 
