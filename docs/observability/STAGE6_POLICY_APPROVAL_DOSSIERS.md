@@ -377,7 +377,7 @@ ITEM6_RESOLVED:                       YES
 DOWNSTREAM COHORT-ADMISSION GAP:      OPEN — PROJECT_OWNER_INTENDS_TO_BE_COHORT_MEMBER: YES; SELF_APPROVAL_EXCEPTION_PATH: UNDEFINED (unaffected by resolution)
 REAL_STAFF_ROSTER:                    NOT_CREATED
 APPROVED_STAFF_COHORT:                NOT_SELECTED
-STAFF_IDENTITY_SELECTION:             UNRESOLVED
+STAFF_IDENTITY_SELECTION:             MADE — Option A, "Explicit managed allow-list (keyed by canonical `sub` UUID)", selected by PROJECT_OWNER; see `STAGE6_STAFF_IDENTITY_MECHANISM_PROJECT_OWNER_DECISION_RECORD.md`. Selection only: CURRENT_IMPLEMENTED_STAFF_IDENTITY_SOURCE remains ABSENT until a separately authorized implementation round; does not create REAL_STAFF_ROSTER or APPROVED_STAFF_COHORT (unchanged below).
 EV_B:                                 NOT_COLLECTED
 EV_J:                                 NOT_COLLECTED
 EXTERNAL_EVIDENCE_COLLECTION:         NOT_AUTHORIZED
