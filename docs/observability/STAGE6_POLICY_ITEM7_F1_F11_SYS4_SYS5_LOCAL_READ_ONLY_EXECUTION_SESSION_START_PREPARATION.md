@@ -492,16 +492,19 @@ The immediately safe category, per this document's own verdict limit, is
 still this artifact's own audit:
 
 ```
-NEXT_ACTION: STAGE6_POLICY_ITEM7_F1_F11_SYS4_SYS5_LOCAL_READ_ONLY_EXECUTION_SESSION_START_PREPARATION_AUDIT
+IMMEDIATE_NEXT_ACTION: STAGE6_POLICY_ITEM7_F1_F11_SYS4_SYS5_LOCAL_READ_ONLY_EXECUTION_SESSION_START_PREPARATION_AUDIT
 ```
 
 If that audit agrees with §9–§11, the substantive next category — not
 executed, not presumed, and not selecting which of SYS-1/2/3 to enable — is
 a separate decision-preparation round on the currently blocked external
-primary sources those facts actually need:
+primary sources those facts actually need. No canonical document in this
+repository's governance chain already names this category — it does not
+appear anywhere outside this artifact — so it is marked as proposed, not
+established:
 
 ```
-STAGE6_POLICY_ITEM7_F1_F11_SYS123_EXTERNAL_PRIMARY_SOURCE_EXECUTION_DECISION_PREPARATION
+PROPOSED_NEXT_CATEGORY: STAGE6_POLICY_ITEM7_F1_F11_SYS123_EXTERNAL_PRIMARY_SOURCE_EXECUTION_DECISION_PREPARATION
 ```
 
 That round would prepare, not make, the Project Owner's decision on whether
