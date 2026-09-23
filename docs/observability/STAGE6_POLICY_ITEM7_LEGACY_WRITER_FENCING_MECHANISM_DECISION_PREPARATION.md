@@ -143,6 +143,38 @@ polyglot tree — Next.js app, `services/spring-platform`, all `services/
 keywords (case-insensitive). No writer was assumed to exist merely
 because a dependency exists.
 
+**Classification taxonomy used in §10–§18 (per-option evaluation):**
+`VIABLE_NOW` / `POTENTIALLY_VIABLE_PENDING_FACTS` / `NOT_VIABLE` /
+`NOT_APPLICABLE` / `INSUFFICIENT_EVIDENCE`.
+
+**`NOT_APPLICABLE` semantics (strict — remediates `C-MED-01`):**
+`NOT_APPLICABLE` is permitted **only** when a mechanism structurally
+cannot apply to the relevant actual writer topology even after any
+currently-missing external facts are known. Because
+`LEGACY_WRITER_TOPOLOGY_STATUS: PARTIALLY_PROVEN`,
+`EXTERNAL_UNINSPECTED_WRITER_PATHS_POSSIBLE: YES`, and
+`DASHBOARD_PATH_EXCLUSIVITY: NOT_PROVEN_EXCLUSIVE` (§ topology fields,
+below), the true production writer topology — including whether any
+independently deployed service, serverless function, background worker,
+or scheduled job also participates as a Policy Item 7-relevant writer
+alongside or instead of the Supabase Dashboard UI — is not fully known.
+`NOT_APPLICABLE` must **not** be inferred merely from:
+
+- current repository absence;
+- lack of current implementation;
+- need for new infrastructure;
+- documented manual dashboard usage;
+- inconvenience;
+- lack of preference; or
+- current unknown production topology.
+
+Where a mechanism's applicability turns on a fact about that unresolved
+topology, the correct classification is `POTENTIALLY_VIABLE_PENDING_FACTS`,
+not `NOT_APPLICABLE`. An earlier version of this document (the failed
+candidate `17a865947d1484ca952126617267d7dc2576661e`) classified Options
+4, 5, 6, and 8 as `NOT_APPLICABLE` using exactly the reasoning this
+paragraph now excludes; §13–§17 below apply the corrected rule.
+
 ## §6. Legacy writer inventory
 
 | WRITER_ID | COMPONENT | TECHNOLOGY | RESOURCE_MUTATED | WRITE_OPERATION | AUTHORITY_SOURCE | CREDENTIAL/ROLE TYPE | ENTRYPOINT | DEPLOYMENT LOCATION | CURRENT_STATUS | EVIDENCE_CLASS | EVIDENCE_REFERENCE |
@@ -235,6 +267,8 @@ TECHNICALLY_OBSERVED_AUTHORITATIVE_WRITER (from source):  NONE FOUND IN-REPOSITO
                                                             (W-LEGACY-1); no in-repository code independently confirms or
                                                             contradicts this
 LEGACY_WRITER_TOPOLOGY_STATUS:                            PARTIALLY_PROVEN
+EXTERNAL_UNINSPECTED_WRITER_PATHS_POSSIBLE:                YES
+DASHBOARD_PATH_EXCLUSIVITY:                                NOT_PROVEN_EXCLUSIVE
 ```
 
 Rationale for `PARTIALLY_PROVEN` (not `PROVEN`, not `INFERENCE_ONLY`, not
@@ -310,36 +344,61 @@ writes use, and is that role shared across non-staff accounts?"
 
 ## §13. Option 4 — Deployment-generation fencing
 
-**Classification: `NOT_APPLICABLE`.**
+**Classification: `POTENTIALLY_VIABLE_PENDING_FACTS`** *(corrected from
+`NOT_APPLICABLE` — `C-MED-01` remediation; see §5's strict
+`NOT_APPLICABLE` rule).*
 
-Rationale: this mechanism is defined (§M35) for fencing a stale running
-instance of a service *this repository deploys*. The Supabase Dashboard
-has its own vendor-operated deployment lifecycle, entirely outside this
-repository's deploy/generation model. This is a definitional/
-architectural mismatch established by the mechanism's own canonical
-description plus the already-documented fact that the legacy path is a
-third-party hosted product (`DOCUMENTED_CANONICAL_FACT` +
-`DOCUMENTED_NONCANONICAL_FACT`), not a missing external fact. If future
-external fact-finding reveals Supabase exposes some generation-aware
-hook, this classification would need revisiting — none is known now.
+Rationale: no generation-fenced legacy writer is currently proven to
+exist. The prior classification inferred structural inapplicability
+solely from the Supabase Dashboard's documented manual-UI nature and
+this repository's own lack of a deployment-generation primitive for that
+path — under the corrected `NOT_APPLICABLE` semantics (§5), that
+inference is invalid, because repository absence does not establish
+structural impossibility. `LEGACY_WRITER_TOPOLOGY_STATUS:
+PARTIALLY_PROVEN` and `EXTERNAL_UNINSPECTED_WRITER_PATHS_POSSIBLE: YES`
+mean the real production topology may include an independently deployed
+worker, serverless function, or scheduled job outside this repository's
+visibility that also participates as a Policy Item 7-relevant writer;
+such a component could in principle possess, expose, or be made to carry
+a deployment-generation identity checkable at an authoritative write
+boundary. Applicability therefore depends on external topology facts
+(F8, F9 — §21) not yet known. No preference or implementation
+recommendation is stated; this classification does not suggest the
+mechanism should be adopted.
 
 ## §14. Option 5 — Epoch fencing
 
-**Classification: `NOT_APPLICABLE`.**
+**Classification: `POTENTIALLY_VIABLE_PENDING_FACTS`** *(corrected from
+`NOT_APPLICABLE` — `C-MED-01` remediation; see §5's strict
+`NOT_APPLICABLE` rule).*
 
-Rationale: defined for sharded/placement-style contexts this repository
-owns (e.g. the placement resolver's epoch, §S9). No epoch concept exists,
-or is documented to exist, inside the Supabase Dashboard's suspension
-path. Same class of definitional mismatch as Option 4.
+Rationale: the prior classification overstated the mechanism as
+inherently requiring a sharded/placement-style consensus system this
+repository owns. That overstates the canonical mechanism's actual
+precondition: a durable authoritative-write guard could theoretically
+enforce an epoch or version-validity check at any shared verification
+point a write is forced through, not only in a sharded-placement design.
+Whether every Policy Item 7-relevant legacy write (dashboard-issued or
+otherwise, per `DASHBOARD_PATH_EXCLUSIVITY: NOT_PROVEN_EXCLUSIVE`) can be
+forced through such a guard is unknown — it depends on external topology
+and provider/control-plane facts (F6, F8, F11 — §21) not yet
+established. No recommendation is stated.
 
 ## §15. Option 6 — Command-owner generation
 
-**Classification: `NOT_APPLICABLE`.**
+**Classification: `POTENTIALLY_VIABLE_PENDING_FACTS`** *(corrected from
+`NOT_APPLICABLE` — `C-MED-01` remediation; see §5's strict
+`NOT_APPLICABLE` rule).*
 
-Rationale: assumes a command router this repository controls, recognizing
-exactly one owner generation per aggregate. The legacy path is a
-third-party dashboard, not a command router this repository owns or can
-instrument. Same class of definitional mismatch as Options 4–5.
+Rationale: no existing command-owner-generation layer is proven to exist
+for this context. Its absence from the repository does not make the
+mechanism structurally impossible — the corrected `NOT_APPLICABLE` rule
+(§5) excludes exactly this inference. Viability depends on whether all
+authoritative legacy writes — including any writer outside repository
+visibility (F8) — can later be mediated through an enforceable
+owner-generation verification point, and whether the Supabase
+Dashboard's own writes could bypass such a point (F11). Neither fact is
+established. No recommendation is stated.
 
 ## §16. Option 7 — Credential revocation
 
@@ -358,15 +417,21 @@ be scoped to exclude specific accounts, or only revoked wholesale?"
 
 ## §17. Option 8 — Process drain + ownership lease
 
-**Classification: `NOT_APPLICABLE`.**
+**Classification: `POTENTIALLY_VIABLE_PENDING_FACTS`** *(corrected from
+`NOT_APPLICABLE` — `C-MED-01` remediation; see §5's strict
+`NOT_APPLICABLE` rule).*
 
-Rationale: designed for a live service handing off an in-flight workload
-via a lease. A human operator using a hosted dashboard UI has no
-"process" to drain in the sense this mechanism assumes. `PostgresWorkQueue
-.java`'s lease+generation pattern exists in this repository but is for an
-unrelated context (work-queue processing), not Account Lifecycle or the
-legacy suspension path — it is not an applicable precedent here. Same
-class of definitional mismatch as Options 4–6.
+Rationale: no in-repository long-running Policy Item 7-relevant writer
+was found (§6–§7), and `PostgresWorkQueue.java`'s lease+generation
+pattern remains an unrelated-context precedent (work-queue processing,
+not Account Lifecycle or the legacy suspension path). However, external
+production workers, cron jobs, or queue consumers relevant to Policy
+Item 7 have not been ruled out (`EXTERNAL_UNINSPECTED_WRITER_PATHS_
+POSSIBLE: YES`; F8, F10 — §21) — the topology does not yet justify
+`NOT_APPLICABLE`. Whether any such component, or the Supabase
+Dashboard's own operator-session model, holds long-lived writer
+authority, in-flight work, or lease-like ownership semantics requiring
+an explicit drain/handoff step is unknown. No recommendation is stated.
 
 ## §18. Option 9 — Equivalent independently-verifiable mechanism
 
@@ -386,18 +451,23 @@ mechanism is ever proposed, it would need its own dry-run design before
 | 1 | Routing removal | POTENTIALLY_VIABLE_PENDING_FACTS | No | Yes |
 | 2 | Feature / ownership switch | POTENTIALLY_VIABLE_PENDING_FACTS | No | Yes |
 | 3 | DB role / write-privilege revocation | POTENTIALLY_VIABLE_PENDING_FACTS | Yes (`Stage5PrivilegeMatrixIT`/`Stage6FailClosedIT` pattern) | Yes |
-| 4 | Deployment-generation fencing | NOT_APPLICABLE | N/A | N/A |
-| 5 | Epoch fencing | NOT_APPLICABLE | N/A | N/A |
-| 6 | Command-owner generation | NOT_APPLICABLE | N/A | N/A |
+| 4 | Deployment-generation fencing | POTENTIALLY_VIABLE_PENDING_FACTS | No | Yes |
+| 5 | Epoch fencing | POTENTIALLY_VIABLE_PENDING_FACTS | No | Yes |
+| 6 | Command-owner generation | POTENTIALLY_VIABLE_PENDING_FACTS | No | Yes |
 | 7 | Credential revocation | POTENTIALLY_VIABLE_PENDING_FACTS | No | Yes |
-| 8 | Process drain + ownership lease | NOT_APPLICABLE | N/A | N/A |
+| 8 | Process drain + ownership lease | POTENTIALLY_VIABLE_PENDING_FACTS | No | Yes |
 | 9 | Equivalent independently-verifiable mechanism | INSUFFICIENT_EVIDENCE (no candidate identified) | N/A | N/A |
 
 **No score, ranking, winner, recommendation, or preferred option is
-stated anywhere in this document.** Multiple mechanisms (1, 2, 3, 7)
-remain simultaneously viable pending the same class of external fact
-(how the Supabase Dashboard's write path actually works) — per this
-round's instruction, this document stays neutral among them.
+stated anywhere in this document.** Eight of the nine mechanisms (1, 2,
+3, 4, 5, 6, 7, 8) remain simultaneously viable pending external facts
+about the real production writer topology and the Supabase Dashboard's
+write path (§21) — per this round's instruction, this document stays
+neutral among them. *(Corrected this round — `C-MED-01`: Options 4, 5,
+6, and 8 were previously misclassified `NOT_APPLICABLE` based on
+repository absence and documented manual-dashboard usage rather than
+proven structural impossibility; see §5's corrected `NOT_APPLICABLE`
+rule and §13–§17.)*
 
 ## §20. Decision-grade requirements (verbatim, A–K)
 
@@ -427,14 +497,28 @@ K. EV-H can collect independently verifiable evidence.
 | F3 | Which Postgres DB role does the Supabase Dashboard's suspend/reactivate write execute as? | Determines whether Option 3 can be scoped without collateral impact | 3 | Supabase-hosted Postgres instance | Revoking too broad a role could break unrelated (non-staff) legacy functionality | NO |
 | F4 | Is that role (F3) shared with non-staff-cohort accounts' legitimate legacy writes? | Determines Option 3's scope-leakage risk | 3 | Same as F3 | A shared-role revocation could unintentionally fence non-staff accounts, violating the requirement that non-staff accounts remain mutable via legacy | NO |
 | F5 | Can Supabase operator access be scoped per-account, or only revoked/granted at the project/operator level? | Determines Option 7 viability and blast radius | 7 | Supabase's own operator-access/IAM model | An operator-level-only revocation could remove legitimate operator access to non-staff accounts too | NO |
-| F6 | Does any generation-awareness, epoch, command-router, or lease-like primitive exist anywhere in Supabase's dashboard/operator suspension path? | Confirms or overturns the NOT_APPLICABLE classification for Options 4/5/6/8 | 4, 5, 6, 8 | Supabase product internals (vendor) | Low — current architectural evidence already strongly suggests inapplicability; this would only refine, not likely reverse, that conclusion | NO |
-| F7 | Is there any operator-side path to mutate account standing outside the dashboard UI itself (e.g. a direct SQL console action, a support-initiated change)? | Confirms whether W-LEGACY-1 is the sole legacy writer, or whether an undiscovered second writer exists | All (affects whether "the" legacy writer is singular) | Supabase project operational practice / organizational process | If a second path exists, any fence scoped only to the dashboard UI would be incomplete, violating requirement A | NO |
+| F6 | Does the Supabase Dashboard's suspend/reactivate write path, or any other Policy Item 7-relevant legacy writer (per F8), pass through any shared database function, API endpoint, or command-handling layer capable of enforcing an epoch, version, or command-owner-generation check before the write commits? | Determines Option 5 and Option 6 viability (`C-MED-01` remediation — previously mis-scoped as an inapplicability check only) | 5, 6 | Supabase product internals (vendor) / production application architecture | An epoch or command-owner-generation fence built on a non-existent or bypassable verification point would be an ambiguous, non-independently-verifiable fence | NO |
+| F7 | Does any direct SQL/operator/provider-console path exist to mutate account standing outside the Supabase Dashboard UI itself, or outside any single proposed application-level fence point (routing, switch, DB role, generation/epoch check, or lease)? | Confirms whether W-LEGACY-1 is the sole legacy writer, or whether an undiscovered second writer or bypass path exists | All (1–8) — affects whether "the" legacy writer is singular and whether any single-point fence is complete | Supabase project operational practice / organizational process | If a second path exists, any fence scoped only to one proposed enforcement point would be incomplete, violating requirement A | NO |
+| F8 | Does any production Policy Item 7-relevant writer exist as an independently deployed service, serverless function, scheduled job, or background worker outside this repository's visibility (i.e., besides the Supabase Dashboard UI itself)? | Establishes the base production topology fact that Options 4, 5, 6, and 8 each depend on — `EXTERNAL_UNINSPECTED_WRITER_PATHS_POSSIBLE: YES` means this is not yet ruled out | 4, 5, 6, 8 | Cloud/provider deployment inventory (Vercel, Supabase Edge Functions, any connected serverless/cron platform) | Selecting or ruling out Options 4/5/6/8 without this fact risks either a false `NOT_APPLICABLE` or a fence that misses a real writer | NO |
+| F9 | If such a writer (F8) exists, does it possess, expose, or could it be made to carry a deployment-generation identity (e.g. a build/version/instance tag) that could be checked and enforced at an authoritative write boundary? | Determines Option 4 viability | 4 | Deployment manifests / runtime metadata of any discovered writer | Selecting Option 4 without this could produce an unverifiable, non-fenced "fence" | NO |
+| F10 | Does any external background process, worker, or the Supabase Dashboard's own operator-session model hold long-lived writer authority, in-flight work, queue ownership, or lease-like ownership semantics that would require an explicit drain/handoff step? | Determines Option 8 viability | 8 | Background-worker/queue-consumer configuration and operational documentation | Selecting Option 8 without this could assume a "process" to drain that does not actually exist, or miss one that does | NO |
+| F11 | If a generation/epoch/owner-verification enforcement point were introduced (per Options 4, 5, or 6), could the Supabase Dashboard's own manual/provider-managed writes bypass it entirely (i.e., write through a path that never reaches the new enforcement point)? | Determines whether Options 4, 5, 6, or 8 could be silently bypassed by the dashboard itself | 4, 5, 6, 8 | Supabase product architecture / production application architecture | An enforcement point the dashboard can bypass would produce exactly the ambiguous/non-independently-verifiable fence outcome the writer-fencing invariants (§4) forbid | NO |
 
 ```
-EXTERNAL_FACT_GAP_COUNT: 7
+EXTERNAL_FACT_GAP_COUNT: 11
+MINIMUM_DECISION_FACT_SET: F1, F2, F3, F4, F5, F6, F7, F8, F9, F10, F11
 ```
 
-No answer to any F1–F7 is fabricated or guessed anywhere in this
+Every fact gap currently identified (F1–F11) is load-bearing to at least
+one of the eight still-viable canonical options (§10–§17); none in this
+inventory is secondary or context-only, so the minimum decision fact set
+equals the full current fact inventory. `C-MED-02` remediation: the
+failed candidate's claim that F1–F5 alone were the sufficient minimum
+decision fact set is withdrawn — that claim was too narrow because it
+rested on the since-corrected premature exclusion of Options 4, 5, 6,
+and 8 (`C-MED-01`).
+
+No answer to any F1–F11 is fabricated or guessed anywhere in this
 document.
 
 ## §22. Future read-only external fact-finding execution plan (NOT executed)
@@ -449,6 +533,10 @@ revocation, rotation, or destructive operations.
 | 2 | Supabase project's Postgres role catalog (`pg_roles`, `pg_default_acl`, `information_schema` — read-only `SELECT`) | Read-only DB credential, explicitly authorized | Which role the dashboard's writes execute as; whether that role is shared with other legacy write paths (answers F3, F4) | No row-level user data selected — only role/grant metadata | Any query touching real `auth.users` row content; any ambiguous role-attribution result | VERIFIED only if the executing role is unambiguously attributable; otherwise INCONCLUSIVE |
 | 3 | Supabase support/documentation channel inquiry (read-only, informational) | None beyond existing support access | Whether Supabase exposes any routing chokepoint, switch-consultation hook, or generation/epoch/lease primitive (answers F1, F2, F6) | N/A — vendor-facing, no internal data shared | A vendor response that itself requires mutating a real account to test | VERIFIED only on an unambiguous vendor confirmation; otherwise INCONCLUSIVE |
 | 4 | Internal operational-process review (read-only interview/documentation review, no system access) | Access to existing internal runbooks/process docs, if any exist | Whether any non-dashboard operator path to mutate standing exists (answers F7) | No real staff names recorded beyond role titles | Discovery of an undocumented, unreviewed mutation path | VERIFIED only if all operator-side mutation paths are enumerated and confirmed exhaustive; otherwise INCONCLUSIVE |
+| 5 | Deployment / serverless / background-job inventory across all connected providers (read-only listing — e.g. Vercel project dashboard, Supabase Edge Functions list, any connected cron/queue platform) | Read-only inventory-viewer access, explicitly authorized | Whether any independently deployed writer exists outside repository visibility (answers F8) | No real user/account data — inventory metadata (service names, triggers) only | Discovery of a writer whose access would require anything beyond read-only listing to enumerate | VERIFIED only if the full inventory is enumerable and confirmed exhaustive; otherwise INCONCLUSIVE |
+| 6 | Runtime/deployment metadata inspection of any writer discovered in step 5 (read-only — build tags, version manifests, instance identifiers) | Read-only deployment-metadata access | Whether a discovered writer carries, or could carry, a checkable deployment-generation identity (answers F9) | No real user/account data | Any indication that testing this would require a real deployment change | VERIFIED only if the metadata model is unambiguous; otherwise INCONCLUSIVE |
+| 7 | Background-worker / queue-consumer ownership and lease-model documentation review (read-only — configuration and existing runbooks only) | Read-only access to existing configuration/documentation | Whether any external process holds long-lived writer authority, in-flight work, or lease-like ownership semantics (answers F10) | No real user/account data | Discovery that answering this would require observing a real in-flight production mutation | VERIFIED only if the ownership/lease model (or its absence) is unambiguously documented; otherwise INCONCLUSIVE |
+| 8 | Architectural bypass review — read-only comparison of the Supabase Dashboard's write path against any hypothetical enforcement point identified in steps 1–3 | None beyond existing architecture-review access | Whether the dashboard's writes could bypass a proposed generation/epoch/owner-verification enforcement point (answers F11) | No real user/account data | Any finding that would require actually installing and testing a real enforcement point against a real account | VERIFIED only on an unambiguous architectural conclusion; otherwise INCONCLUSIVE |
 
 Every step above is read-only. None grants, revokes, rotates, or tests
 any real credential; none touches any real account's standing.
@@ -500,16 +588,24 @@ No box above is pre-checked. No mechanism is pre-selected.
 POLICY7_DECISION_READINESS: BLOCKED_BY_EXTERNAL_FACTS
 ```
 
-Rationale: four of the nine canonical options (1, 2, 3, 7) remain
-genuinely viable, but discriminating among them — or confirming any one
-of them actually satisfies decision-grade requirements A–K — depends on
-external facts (§21, F1–F5, F7) about the real Supabase Dashboard's
-internal write path that this repository cannot supply. The minimum
-external fact set needed before a fully decision-grade selection is
-possible is F1, F2, F3, F4, and F5 (F6 and F7 refine but are less
-load-bearing to a first selection). This packet remains neutral among
-the still-viable options even under `BLOCKED_BY_EXTERNAL_FACTS` — it
-does not pre-narrow toward any one of them.
+Rationale: eight of the nine canonical options (1, 2, 3, 4, 5, 6, 7, 8)
+remain genuinely and simultaneously viable, but discriminating among
+them — or confirming any one of them actually satisfies decision-grade
+requirements A–K — depends on external facts (§21, F1–F11) about the
+real production writer topology and the Supabase Dashboard's internal
+write path that this repository cannot supply. *(Corrected this round,
+`C-MED-02`: the failed candidate's claim that F1–F5 alone formed the
+sufficient minimum decision fact set is withdrawn as too narrow — it
+rested on the since-corrected premature exclusion of Options 4, 5, 6,
+and 8, `C-MED-01`.)* The `MINIMUM_DECISION_FACT_SET` (§21) needed before
+a fully decision-grade selection is possible is now F1 through F11 —
+every fact gap currently identified is load-bearing to at least one
+still-viable option. Project Owner selection remains blocked until this
+expanded, load-bearing external fact set is resolved sufficiently to
+evaluate the canonical menu without premature exclusion. This packet
+remains neutral among all eight still-viable options even under
+`BLOCKED_BY_EXTERNAL_FACTS` — it does not pre-narrow toward any one of
+them.
 
 ## §26. What selecting a mechanism would NOT authorize
 
