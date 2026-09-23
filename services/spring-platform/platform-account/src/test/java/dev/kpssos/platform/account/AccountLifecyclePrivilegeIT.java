@@ -82,6 +82,124 @@ class AccountLifecyclePrivilegeIT {
   }
 
   @Test
+  void theRuntimeRoleCanOnlySelectAndExecuteTheSanctionedStaffAllowlistPrimitives() {
+    try (AccountLifecycleProvisioning p = AccountLifecycleProvisioning.migrated();
+        ContextBoundDataSource runtime = runtime(p)) {
+      JdbcClient app = runtime.jdbc();
+      String user = UUID.randomUUID().toString();
+
+      // ALLOWED — the two SECURITY DEFINER primitives (V008).
+      assertThatCode(
+              () ->
+                  app.sql(
+                          "SELECT * FROM account_lifecycle.grant_staff_allowlist_standing(?::uuid, 'test-actor', 'test-grant')")
+                      .param(user)
+                      .query()
+                      .listOfRows())
+          .doesNotThrowAnyException();
+      assertThatCode(
+              () ->
+                  app.sql(
+                          "SELECT * FROM account_lifecycle.revoke_staff_allowlist_standing(?::uuid, 0, 'test-actor', 'test-revoke')")
+                      .param(user)
+                      .query()
+                      .listOfRows())
+          .doesNotThrowAnyException();
+      // ALLOWED — SELECT on all three new objects.
+      assertThatCode(
+              () -> app.sql("SELECT count(*) FROM account_lifecycle.staff_allowlist_entry").query().listOfRows())
+          .doesNotThrowAnyException();
+      assertThatCode(
+              () ->
+                  app.sql("SELECT count(*) FROM account_lifecycle.staff_allowlist_transition").query().listOfRows())
+          .doesNotThrowAnyException();
+      assertThatCode(() -> app.sql("SELECT count(*) FROM account_lifecycle.outbox").query().listOfRows())
+          .doesNotThrowAnyException();
+
+      // DENIED — every raw DML path on the new tables, including physical deletion of an entry
+      // (logical revocation only) and any rewrite/erasure of the outbox audit-intent row.
+      for (String forbidden :
+          new String[] {
+            "INSERT INTO account_lifecycle.staff_allowlist_entry (user_id, standing) VALUES (gen_random_uuid(), 'active')",
+            "UPDATE account_lifecycle.staff_allowlist_entry SET standing = 'active'",
+            "UPDATE account_lifecycle.staff_allowlist_entry SET status_version = 999",
+            "DELETE FROM account_lifecycle.staff_allowlist_entry",
+            "INSERT INTO account_lifecycle.staff_allowlist_transition"
+                + " (user_id, new_standing, status_version, actor_reference, reason)"
+                + " VALUES (gen_random_uuid(), 'active', 7, 'forged', 'forged')",
+            "UPDATE account_lifecycle.staff_allowlist_transition SET reason = 'x'",
+            "DELETE FROM account_lifecycle.staff_allowlist_transition",
+            "TRUNCATE account_lifecycle.staff_allowlist_entry",
+            "INSERT INTO account_lifecycle.outbox"
+                + " (event_id, event_type, contract_version, aggregate_type, aggregate_id, envelope)"
+                + " VALUES (gen_random_uuid(), 'forged', '1', 'staff_allowlist_entry', 'x', '{}'::jsonb)",
+            "UPDATE account_lifecycle.outbox SET processed_at = now()",
+            "DELETE FROM account_lifecycle.outbox",
+            "TRUNCATE account_lifecycle.outbox"
+          }) {
+        assertThatThrownBy(() -> app.sql(forbidden).update())
+            .as("runtime role must be denied: %s", forbidden)
+            .hasStackTraceContaining("permission denied");
+      }
+    }
+  }
+
+  @Test
+  void aForeignRoleCannotReachTheStaffAllowlistTablesOrPrimitives() {
+    try (AccountLifecycleProvisioning p = AccountLifecycleProvisioning.migrated()) {
+      String foreignRole = "acct_foreign_sa_" + Long.toHexString(System.nanoTime());
+      String pw = "syn_foreign_pw";
+      dev.kpssos.platform.foundation.testsupport.PostgresSupport.execAdmin(
+          "CREATE ROLE " + foreignRole + " LOGIN PASSWORD '" + pw + "'");
+      try (HikariDataSource foreign = p.poolAs(foreignRole, pw)) {
+        JdbcClient jdbc = JdbcClient.create(foreign);
+        assertThatThrownBy(
+                () -> jdbc.sql("SELECT * FROM account_lifecycle.staff_allowlist_entry").query().listOfRows())
+            .hasStackTraceContaining("permission denied");
+        assertThatThrownBy(() -> jdbc.sql("SELECT * FROM account_lifecycle.outbox").query().listOfRows())
+            .hasStackTraceContaining("permission denied");
+        assertThatThrownBy(
+                () ->
+                    jdbc.sql(
+                            "SELECT * FROM account_lifecycle.grant_staff_allowlist_standing(gen_random_uuid(), 'x', 'x')")
+                        .query()
+                        .listOfRows())
+            .hasStackTraceContaining("permission denied");
+        assertThatThrownBy(
+                () ->
+                    jdbc.sql(
+                            "SELECT account_lifecycle.reconcile_staff_allowlist_privileges()")
+                        .query()
+                        .listOfRows())
+            .hasStackTraceContaining("permission denied");
+      } finally {
+        dev.kpssos.platform.foundation.testsupport.PostgresSupport.execIgnore("DROP ROLE IF EXISTS " + foreignRole);
+      }
+    }
+  }
+
+  @Test
+  void theRuntimeRoleStillCannotReachTheFoundationPublicOutboxForStaffAllowlistWrites() {
+    // Re-verification, scoped to this round's own change: the staff allow-list's audit intent
+    // must never land in the shared public.platform_outbox — only in the context-owned
+    // account_lifecycle.outbox (V008). theRuntimeRoleCannotReachTheFoundationPublicTables()
+    // already proves the general fence; this test proves it specifically for the new capability.
+    try (AccountLifecycleProvisioning p = AccountLifecycleProvisioning.migrated();
+        ContextBoundDataSource runtime = runtime(p)) {
+      assertThatThrownBy(
+              () ->
+                  runtime
+                      .jdbc()
+                      .sql(
+                          "INSERT INTO public.platform_outbox"
+                              + " (event_id, event_type, contract_version, aggregate_type, aggregate_id, envelope)"
+                              + " VALUES (gen_random_uuid(), 'staff_allowlist.granted', '1', 'staff_allowlist_entry', 'x', '{}'::jsonb)")
+                      .update())
+          .hasStackTraceContaining("permission denied");
+    }
+  }
+
+  @Test
   void theRuntimeRoleCannotRunDdlInItsOwnSchema() {
     try (AccountLifecycleProvisioning p = AccountLifecycleProvisioning.migrated();
         ContextBoundDataSource runtime = runtime(p)) {

@@ -53,7 +53,25 @@ public final class AccountLifecycleRuntimePrivilegeGuard implements ApplicationR
           + "  AND COALESCE(has_function_privilege("
           + "        to_regprocedure('account_lifecycle.bootstrap_active_standing(uuid,text)'), 'EXECUTE'), false)"
           + "  AND COALESCE(has_function_privilege("
-          + "        to_regprocedure('account_lifecycle.apply_standing_transition(uuid,bigint,text,text)'), 'EXECUTE'), false)";
+          + "        to_regprocedure('account_lifecycle.apply_standing_transition(uuid,bigint,text,text)'), 'EXECUTE'), false)"
+          // Staff allow-list (V008) — same least-privilege discipline, extended to the three new
+          // objects: SELECT-only on the tables, EXECUTE-only on the two sanctioned primitives.
+          + "  AND COALESCE(has_table_privilege(to_regclass('account_lifecycle.staff_allowlist_entry'), 'SELECT'), false)"
+          + "  AND COALESCE(has_table_privilege(to_regclass('account_lifecycle.staff_allowlist_transition'), 'SELECT'), false)"
+          + "  AND COALESCE(has_table_privilege(to_regclass('account_lifecycle.outbox'), 'SELECT'), false)"
+          + "  AND NOT COALESCE(has_table_privilege(to_regclass('account_lifecycle.staff_allowlist_entry'), 'INSERT'), false)"
+          + "  AND NOT COALESCE(has_table_privilege(to_regclass('account_lifecycle.staff_allowlist_entry'), 'UPDATE'), false)"
+          + "  AND NOT COALESCE(has_table_privilege(to_regclass('account_lifecycle.staff_allowlist_entry'), 'DELETE'), false)"
+          + "  AND NOT COALESCE(has_table_privilege(to_regclass('account_lifecycle.staff_allowlist_transition'), 'INSERT'), false)"
+          + "  AND NOT COALESCE(has_table_privilege(to_regclass('account_lifecycle.staff_allowlist_transition'), 'UPDATE'), false)"
+          + "  AND NOT COALESCE(has_table_privilege(to_regclass('account_lifecycle.staff_allowlist_transition'), 'DELETE'), false)"
+          + "  AND NOT COALESCE(has_table_privilege(to_regclass('account_lifecycle.outbox'), 'INSERT'), false)"
+          + "  AND NOT COALESCE(has_table_privilege(to_regclass('account_lifecycle.outbox'), 'UPDATE'), false)"
+          + "  AND NOT COALESCE(has_table_privilege(to_regclass('account_lifecycle.outbox'), 'DELETE'), false)"
+          + "  AND COALESCE(has_function_privilege("
+          + "        to_regprocedure('account_lifecycle.grant_staff_allowlist_standing(uuid,text,text)'), 'EXECUTE'), false)"
+          + "  AND COALESCE(has_function_privilege("
+          + "        to_regprocedure('account_lifecycle.revoke_staff_allowlist_standing(uuid,bigint,text,text)'), 'EXECUTE'), false)";
 
   private final ContextBoundDataSource dataSource;
   private final StructuredLogger log;
@@ -86,6 +104,11 @@ public final class AccountLifecycleRuntimePrivilegeGuard implements ApplicationR
       // reconciled by the schema owner), an older schema, or a transient error — the
       // verification below is the authority and fails closed if the role is not usable.
     }
+    try {
+      jdbc.execute("SELECT account_lifecycle.reconcile_staff_allowlist_privileges()");
+    } catch (DataAccessException reconcileUnavailable) {
+      // same reasoning as above, for the V008 staff allow-list reconciler.
+    }
 
     Boolean adequate;
     try {
@@ -95,18 +118,22 @@ public final class AccountLifecycleRuntimePrivilegeGuard implements ApplicationR
           "the Account Lifecycle runtime role could not be verified against its schema — the"
               + " account_lifecycle schema / mutation primitives are missing or unreadable."
               + " Run the platform migrations, then"
-              + " `SELECT account_lifecycle.reconcile_runtime_privileges()` as the"
+              + " `SELECT account_lifecycle.reconcile_runtime_privileges()` and"
+              + " `SELECT account_lifecycle.reconcile_staff_allowlist_privileges()` as the"
               + " account_lifecycle schema owner, and restart.");
     }
 
     if (!Boolean.TRUE.equals(adequate)) {
       throw new PlatformConfigurationException(
           "the Account Lifecycle runtime role does not match its canonical least-privilege"
-              + " boundary (expected: schema USAGE + SELECT on the standing / transition"
-              + " tables + EXECUTE on bootstrap_active_standing / apply_standing_transition +"
-              + " NO raw INSERT/UPDATE/DELETE on either table). Provision the role BEFORE"
+              + " boundary (expected: schema USAGE + SELECT on the standing / transition /"
+              + " staff-allowlist-entry / staff-allowlist-transition / outbox tables + EXECUTE"
+              + " on bootstrap_active_standing / apply_standing_transition /"
+              + " grant_staff_allowlist_standing / revoke_staff_allowlist_standing + NO raw"
+              + " INSERT/UPDATE/DELETE on any of those tables). Provision the role BEFORE"
               + " running the platform migrations, or run"
-              + " `SELECT account_lifecycle.reconcile_runtime_privileges()` as the"
+              + " `SELECT account_lifecycle.reconcile_runtime_privileges()` and"
+              + " `SELECT account_lifecycle.reconcile_staff_allowlist_privileges()` as the"
               + " account_lifecycle schema owner, and restart.");
     }
 

@@ -69,8 +69,13 @@ class AccountLifecycleRuntimePrivilegeGuardIT {
             .isInstanceOf(PlatformConfigurationException.class)
             .hasMessageContaining("reconcile_runtime_privileges");
 
-        // the deterministic fix — the schema owner runs the reconciler once
+        // the deterministic fix — the schema owner runs both reconcilers once (V004's
+        // account-standing baseline and V008's staff-allowlist baseline; the guard now
+        // verifies both since a role created after migration never received either
+        // automatically, and the runtime role cannot self-reconcile a capability it has no
+        // EXECUTE grant on yet).
         p.reconcileRuntimePrivilegesAsOwner();
+        p.reconcileStaffAllowlistPrivilegesAsOwner();
 
         assertThatCode(() -> guard(ds)).doesNotThrowAnyException();
       } finally {

@@ -38,8 +38,8 @@ class AccountInitializationMigrationIT {
     try {
       Flyway flyway = flyway(url);
       MigrateResult result = flyway.migrate();
-      assertThat(result.migrationsExecuted).isEqualTo(7);
-      assertThat(result.targetSchemaVersion).isEqualTo("007");
+      assertThat(result.migrationsExecuted).isEqualTo(8);
+      assertThat(result.targetSchemaVersion).isEqualTo("008");
       assertThatCode(flyway::validate).doesNotThrowAnyException();
 
       JdbcClient jdbc =
@@ -51,7 +51,7 @@ class AccountInitializationMigrationIT {
                           + " ORDER BY installed_rank")
                   .query(String.class)
                   .list())
-          .containsExactly("001", "002", "003", "004", "005", "006", "007");
+          .containsExactly("001", "002", "003", "004", "005", "006", "007", "008");
 
       assertThat(
               jdbc.sql(
@@ -99,8 +99,8 @@ class AccountInitializationMigrationIT {
           .migrate();
 
       MigrateResult upgrade = flyway(url).migrate();
-      assertThat(upgrade.migrationsExecuted).isEqualTo(3);
-      assertThat(upgrade.targetSchemaVersion).isEqualTo("007");
+      assertThat(upgrade.migrationsExecuted).isEqualTo(4);
+      assertThat(upgrade.targetSchemaVersion).isEqualTo("008");
 
       MigrateResult again = flyway(url).migrate();
       assertThat(again.migrationsExecuted).isZero();
@@ -132,10 +132,10 @@ class AccountInitializationMigrationIT {
               .sorted()
               .toList();
       assertThat(names)
-          .allMatch(name -> name.matches("V00[1-7]__.*\\.sql"))
-          .hasSize(7);
-      assertThat(names.get(6)).startsWith("V007__");
-      assertThat(names).noneMatch(name -> name.matches("V00[8-9]__.*") || name.matches("V0[1-9][0-9]__.*"));
+          .allMatch(name -> name.matches("V00[1-8]__.*\\.sql"))
+          .hasSize(8);
+      assertThat(names.get(7)).startsWith("V008__");
+      assertThat(names).noneMatch(name -> name.matches("V00[9]__.*") || name.matches("V0[1-9][0-9]__.*"));
     }
   }
 }

@@ -37,23 +37,26 @@ class AccountLifecycleSchemaIT {
               "account_initialization_checkpoint",
               "account_registration_receipt",
               "account_standing",
-              "account_standing_transition");
+              "account_standing_transition",
+              "outbox",
+              "staff_allowlist_entry",
+              "staff_allowlist_transition");
 
-      // history carries exactly V001 + V002 + V003 + V004 + V005 + V006 + V007.
+      // history carries exactly V001 + V002 + V003 + V004 + V005 + V006 + V007 + V008.
       List<String> versions =
           jdbc.sql(
                   "SELECT version FROM flyway_schema_history WHERE version IS NOT NULL AND success"
                       + " ORDER BY installed_rank")
               .query(String.class)
               .list();
-      assertThat(versions).containsExactly("001", "002", "003", "004", "005", "006", "007");
+      assertThat(versions).containsExactly("001", "002", "003", "004", "005", "006", "007", "008");
     }
   }
 
   @Test
   void upgradeFromADatabaseAlreadyAtV002Succeeds() {
     try (AccountLifecycleProvisioning p = AccountLifecycleProvisioning.migratedWithoutRuntimeRole()) {
-      // migratedWithoutRuntimeRole ran V001->V007; simulate the "already at V002" upgrade
+      // migratedWithoutRuntimeRole ran V001->V008; simulate the "already at V002" upgrade
       // path against a SECOND fresh database.
       String db2 = "acct_up_" + Long.toHexString(System.nanoTime());
       String url2 = PostgresSupport.createDatabase(db2);
@@ -73,8 +76,8 @@ class AccountLifecycleSchemaIT {
                 .cleanDisabled(true)
                 .load()
                 .migrate();
-        assertThat(result.migrationsExecuted).isEqualTo(5);
-        assertThat(result.targetSchemaVersion).isEqualTo("007");
+        assertThat(result.migrationsExecuted).isEqualTo(6);
+        assertThat(result.targetSchemaVersion).isEqualTo("008");
 
         long tables =
             PostgresSupport.scalar(
@@ -86,7 +89,7 @@ class AccountLifecycleSchemaIT {
                 jdbc.sql("SELECT count(*)::int FROM information_schema.tables WHERE table_schema = 'account_lifecycle'")
                     .query(Integer.class)
                     .single())
-            .isEqualTo(4);
+            .isEqualTo(7);
       } finally {
         PostgresSupport.dropDatabaseIfExists(db2);
       }

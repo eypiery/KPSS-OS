@@ -151,6 +151,14 @@ public final class AccountLifecycleProvisioning implements AutoCloseable {
         .listOfRows();
   }
 
+  /** Runs the V008 staff-allowlist reconciler once as the schema owner (install order role-after-migrate). */
+  public void reconcileStaffAllowlistPrivilegesAsOwner() {
+    org.springframework.jdbc.core.simple.JdbcClient.create(ownerDataSource)
+        .sql("SELECT account_lifecycle.reconcile_staff_allowlist_privileges()")
+        .query()
+        .listOfRows();
+  }
+
   @Override
   public void close() {
     while (!cleanups.isEmpty()) {

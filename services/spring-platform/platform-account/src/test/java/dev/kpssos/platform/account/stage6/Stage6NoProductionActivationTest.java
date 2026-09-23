@@ -104,6 +104,7 @@ class Stage6NoProductionActivationTest {
         List.of(
             "dev.kpssos.platform.account.stage6",
             "StaffCohortPort",
+            "PostgresStaffCohortPort",
             "CanaryRoutingPolicy",
             "Stage6AccountCommandService",
             "Stage6CanaryTelemetry",

@@ -80,4 +80,56 @@ class AccountLifecycleArchTest {
           .dependOnClassesThat()
           .haveNameMatching("org.springframework.boot.autoconfigure.jdbc\\..*")
           .because("Account Lifecycle uses its own bounded-context datasource config, never the generic spring.datasource");
+
+  /**
+   * The local, empty-mechanism staff allow-list capability (V008,
+   * {@code STAGE6_STAFF_IDENTITY_MECHANISM_LOCAL_IMPLEMENTATION_PREPARATION.md}) is a reusable
+   * Account-Lifecycle-owned capability, correctly placed in the root package alongside {@code
+   * AccountStandingRepository} — but it must carry no Spring stereotype of its own, exactly like
+   * that sibling capability (beans are defined explicitly in {@code AccountLifecycleModule}, not
+   * component-scanned).
+   */
+  @ArchTest
+  static final ArchRule no_staff_allowlist_class_carries_a_spring_stereotype =
+      noClasses()
+          .that()
+          .haveSimpleNameStartingWith("StaffAllowlist")
+          .or()
+          .haveSimpleNameStartingWith("PostgresStaffAllowlist")
+          .should()
+          .beAnnotatedWith(org.springframework.stereotype.Component.class)
+          .orShould()
+          .beAnnotatedWith(org.springframework.stereotype.Service.class)
+          .orShould()
+          .beAnnotatedWith(org.springframework.stereotype.Repository.class)
+          .orShould()
+          .beAnnotatedWith(org.springframework.context.annotation.Configuration.class)
+          .because(
+              "the staff allow-list capability remains composition-absent this round — no"
+                  + " annotation may make it eligible for Spring component-scanning or auto-wiring");
+
+  /**
+   * {@code AccountLifecycleModule} is the production composition root (`@Import`-ed by
+   * `PlatformApplication`). Proving it does not depend on the staff allow-list capability or its
+   * runtime adapter is the strongest available guarantee that the new mechanism cannot become
+   * production-authoritative merely by existing on the classpath this round.
+   */
+  @ArchTest
+  static final ArchRule account_lifecycle_module_does_not_wire_the_staff_allowlist_capability =
+      noClasses()
+          .that()
+          .haveSimpleName("AccountLifecycleModule")
+          .should()
+          .dependOnClassesThat()
+          .haveSimpleNameStartingWith("StaffAllowlist")
+          .orShould()
+          .dependOnClassesThat()
+          .haveSimpleNameStartingWith("PostgresStaffAllowlist")
+          .orShould()
+          .dependOnClassesThat()
+          .haveSimpleName("PostgresStaffCohortPort")
+          .because(
+              "the staff allow-list capability and its runtime adapter remain composition-absent"
+                  + " this round — no @Bean wiring into production composition"
+                  + " (REAL_STAGE6_PRODUCTION_STAFF_CANARY / PRODUCTION_CUTOVER: NOT_AUTHORIZED)");
 }
