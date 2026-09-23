@@ -170,18 +170,45 @@ covered its `LOCAL_NO_AUTH_READY_ONLY` scope, never a network fetch.
 
 ## §9. F1–F11 local fact mapping
 
+**Corrected source-role model** (this section previously stated, incorrectly,
+that SYS-4 and SYS-5 are cross-check-only for every fact they touch — a
+source-fidelity defect found and corrected in remediation commit following
+`2c3f904`). The certified runbook (`8b3890e6` §8–§18) establishes the
+following exact per-fact roles for every fact SYS-4 or SYS-5 touches:
+
 ```
-F1, F2, F5, F6   — partially in SYS-4 scope (cross-check role only); primary source is SYS-1/SYS-2, both blocked.
-F7               — split: DB-half in SYS-2 scope (blocked); documentation-half in SYS-5 scope.
-F10              — split: primary in SYS-3 scope (blocked); cross-check in SYS-5 scope. Also strictly depends on F8 (SYS-3, blocked) per runbook §16/§18 — see §11.
+SYS4_FACT_ROLE_MODEL: CROSS_CHECK_ONLY
+SYS5_FACT_ROLE_MODEL: MIXED
+
+FACT_ID | SYS-4 ROLE  | SYS-5 ROLE  | PRIMARY | CROSS_CHECK | CAN_VERIFY_UNDER_OPTION_C
+F1      | CROSS_CHECK | —           | SYS-1   | SYS-4       | NO
+F2      | CROSS_CHECK | —           | SYS-1   | SYS-4       | NO
+F5      | CROSS_CHECK | —           | SYS-1   | SYS-4       | NO
+F6      | CROSS_CHECK | —           | SYS-2   | SYS-4       | NO
+F7      | —           | PRIMARY     | SYS-5   | SYS-2       | NO
+F10     | —           | CROSS_CHECK | SYS-3   | SYS-5       | NO
+```
+
+```
+F1, F2, F5, F6   — SYS-4 is cross-check only for all four; primary source is SYS-1 (F1/F2/F5) or SYS-2 (F6), both blocked.
+F7               — SYS-5 IS THE PRIMARY source (ACCESS_CLASS: ORGANIZATIONAL_PROCESS_READ (primary), runbook §14); SYS-2 (Postgres metadata) is the required cross-check. VERIFIED_CRITERIA requires internal documentation and the login-capable-role list to AGREE — a composite-agreement requirement, not a simple primary/cross-check split.
+F10              — primary in SYS-3 scope (blocked); cross-check in SYS-5 scope. Also strictly depends on F8 (SYS-3, blocked) per runbook §16/§18 — see §11.
 F3, F4, F8, F9, F11 — entirely outside SYS-4/SYS-5 scope for this round; not addressed here; remain NOT_COLLECTED / BLOCKED_PERMISSION under Option C regardless of any SYS-4/SYS-5 activity.
 ```
 
-No fact reaches `VERIFIED` through SYS-4/SYS-5 alone, because none of F1–F11
-has SYS-4 or SYS-5 as its sole/primary source in the certified runbook —
-they are cross-check sources layered on top of a primary SYS-1/2/3 source
-that Option C leaves blocked. This is stated plainly so a future round does
-not mistake "a local document was found" for "a fact was verified."
+No fact reaches `VERIFIED` through SYS-4/SYS-5 alone. For F1, F2, F5, F6,
+and F10 this is because SYS-4/SYS-5 is only ever the cross-check, and the
+primary source sits on a blocked SYS-1/2/3 system. For F7 the reason is
+different and more specific: SYS-5 *is* the primary source, but F7's own
+`VERIFIED_CRITERIA` requires the SYS-5 evidence and the SYS-2 cross-check to
+*agree* — a composite-agreement requirement — and SYS-2 remains blocked
+under Option C. Separately, no qualifying SYS-5 document was found to exist
+locally anyway (§11). Both conditions independently prevent F7 from reaching
+`VERIFIED`; neither is "SYS-5 is merely a cross-check source," which was the
+prior, incorrect framing. This is stated plainly so a future round does not
+mistake "a local document was found" for "a fact was verified," and does not
+mistake "SYS-5 is sometimes primary" for "SYS-5 alone is therefore
+sufficient" — composite agreement with the blocked SYS-2 is still required.
 
 ## §10. SYS-4 fact preparation
 
@@ -194,13 +221,47 @@ not mistake "a local document was found" for "a fact was verified."
 
 ## §11. SYS-5 fact preparation
 
+```
+F7_SYS5_ROLE: PRIMARY
+F7_SYS2_ROLE: CROSS_CHECK
+F7_VERIFICATION_DEPENDENCY: COMPOSITE_AGREEMENT_REQUIRED
+F7_CAN_VERIFY_UNDER_OPTION_C: NO
+```
+
 | FACT_ID | LOCAL_SOURCE_CANDIDATE | SOURCE_EXISTS | SOURCE_CLASS | EXPECTED_READ_ACTION | AUTH_REQUIRED | NETWORK_REQUIRED | EXECUTION_ELIGIBILITY | EXPECTED_FAIL_CLOSED_RESULT |
 |---|---|---|---|---|---|---|---|---|
-| F7 (doc-half) | None found (`docs/` search this round found no operational runbook on non-Dashboard operator paths) | NO | — | N/A | N/A | NO | INELIGIBLE (no source) | INCONCLUSIVE (doc-half); overall F7 stays BLOCKED_PERMISSION because its DB-half needs blocked SYS-2 |
-| F10 (SYS-5 cross-check half) | None found | NO | — | N/A | N/A | NO | INELIGIBLE (no source) | BLOCKED_PERMISSION — F10 strictly depends on F8 (SYS-3, blocked) per the certified runbook's dependency rule (prep doc `5d2c7b17` §16: F9/F10 "cannot be marked VERIFIED or resolved INCONCLUSIVE by vacuity; they remain BLOCKED_PERMISSION"), regardless of SYS-5 document availability |
+| F7 (SYS-5 is PRIMARY here — `docs/` search this round found no operational runbook on non-Dashboard operator paths or writer/lease authority) | None found | NO | — | N/A | N/A | NO | INELIGIBLE (no source exists to read, even though SYS-5 is authorized and is the primary role for this fact) | Not `VERIFIED`: (1) no local SYS-5 document exists to supply the primary evidence, and (2) even if one existed, `VERIFIED` still requires it to *agree* with the SYS-2 role-list cross-check (runbook §14), and SYS-2 remains blocked under Option C. Either condition alone would prevent `VERIFIED`; both are true. |
+| F10 (SYS-5 is the CROSS_CHECK here; SYS-3 is primary) | None found | NO | — | N/A | N/A | NO | INELIGIBLE (no source) | BLOCKED_PERMISSION — F10 strictly depends on F8 (SYS-3, blocked) per the certified runbook's dependency rule (prep doc `5d2c7b17` §16: F9/F10 "cannot be marked VERIFIED or resolved INCONCLUSIVE by vacuity; they remain BLOCKED_PERMISSION"), regardless of SYS-5 document availability |
 
 `SOURCE_EXISTS: NO` is recorded rather than inventing a document. Neither
-fact becomes `VERIFIED` or is closed out by this preparation round.
+fact becomes `VERIFIED` or is closed out by this preparation round. This
+local-source discovery was performed during preparation using the allowed
+local repository search/read operations (`SEARCH LOCAL REPOSITORY`, `GREP`,
+`TRACE` — explicitly permitted under this round's own authority list), not
+as formal F1–F11 evidence execution: no evidence-template record (§16) was
+populated, and no fact status was set to anything other than what this
+preparation round records here.
+
+```
+LOCAL_SOURCE_DISCOVERY_PERFORMED: YES
+LOCAL_OPERATIONAL_RUNBOOK_FOUND: NO
+PREPARATION_VS_EXECUTION_BOUNDARY: PRESERVED
+LOCAL_EXECUTION_HAS_NEW_EVIDENTIARY_VALUE: NO
+```
+
+`LOCAL_EXECUTION_HAS_NEW_EVIDENTIARY_VALUE: NO` because every authorized
+local SYS-4/SYS-5 candidate was already enumerated during this preparation
+round: no cached SYS-4 vendor documentation exists (§10), no qualifying
+SYS-5 operational runbook exists (above), SYS-4 material cannot
+independently satisfy any `VERIFIED_CRITERIA` for F1/F2/F5/F6 (all require
+the blocked SYS-1/SYS-2 primary), F7 requires the blocked SYS-2 cross-check
+regardless of SYS-5's primary role, and F10 requires the blocked SYS-3
+primary evidence. Repeating these same bounded local reads in a formally
+"started" execution session would not produce evidence capable of
+satisfying any fact's `VERIFIED_CRITERIA`. This finding does not question
+the validity of SYS-4/SYS-5's authorization under Option C — that
+authorization stands — it only observes that commencing the session has no
+new evidentiary value given the currently available local source set.
 
 ## §12. Local session-start preconditions
 
@@ -411,21 +472,40 @@ Preserved separately.
 
 ## §26. Next safe action
 
+```
+NEXT_ACTION_MODEL: EXTERNAL_PRIMARY_SOURCE_DECISION_REQUIRED_FIRST
+```
+
 Given §9–§11's finding — that no F1–F11 fact can reach `VERIFIED` through
-SYS-4/SYS-5 alone, and most are already `BLOCKED_PERMISSION` by dependency
-on the blocked SYS-1/2/3 systems — the honest next step is not a large
-"start the SYS-4/SYS-5 session" round, but a narrow one that either (a)
-confirms this preparation's dependency analysis and formally records the
-resulting fact statuses (mostly `BLOCKED_PERMISSION`/`INCONCLUSIVE`, none
-`VERIFIED`), or (b) is the audit this document's own verdict limit points
-to:
+SYS-4/SYS-5 alone (for F1/F2/F5/F6/F10 because their primary source sits on
+a blocked SYS-1/2/3 system; for F7 because `VERIFIED` requires composite
+agreement with the blocked SYS-2 cross-check even though SYS-5 is its
+primary source, and no SYS-5 document exists locally anyway) — formally
+"starting" the SYS-4/SYS-5 local execution session would not produce any
+evidence beyond what this preparation round's own local-source discovery
+already found (§11: `LOCAL_EXECUTION_HAS_NEW_EVIDENTIARY_VALUE: NO`). This
+is not a statement that Option C's authorization was invalid — it remains
+valid and in effect for SYS-4/SYS-5 — only that exercising it right now adds
+no new evidence.
+
+The immediately safe category, per this document's own verdict limit, is
+still this artifact's own audit:
 
 ```
 NEXT_ACTION: STAGE6_POLICY_ITEM7_F1_F11_SYS4_SYS5_LOCAL_READ_ONLY_EXECUTION_SESSION_START_PREPARATION_AUDIT
 ```
 
-If that audit agrees with §9–§11, the Project Owner should be told plainly,
-before any further round is requested, that Option C's practical yield for
-F1–F11 is limited: real progress on this Policy Item requires SYS-1 and/or
-SYS-2 and/or SYS-3 to move off `BLOCKED`, which is a separate governance
-decision this document does not request or presume.
+If that audit agrees with §9–§11, the substantive next category — not
+executed, not presumed, and not selecting which of SYS-1/2/3 to enable — is
+a separate decision-preparation round on the currently blocked external
+primary sources those facts actually need:
+
+```
+STAGE6_POLICY_ITEM7_F1_F11_SYS123_EXTERNAL_PRIMARY_SOURCE_EXECUTION_DECISION_PREPARATION
+```
+
+That round would prepare, not make, the Project Owner's decision on whether
+and how SYS-1, SYS-2, and/or SYS-3 might become authorized — mirroring how
+the original session-start decision preparation (§5–§8 of that document) was
+prepared before Option C was decided. This document does not request, imply,
+or presume that decision's outcome.
