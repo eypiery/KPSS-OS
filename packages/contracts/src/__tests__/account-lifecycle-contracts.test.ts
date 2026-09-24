@@ -758,11 +758,30 @@ describe("W2 BOUNDARY — the contract is the authority; the Spring implementati
     const flywayDir = path.join(REPO_ROOT, SPRING, "platform-foundation/src/main/resources/db/migration");
     const files: string[] = [];
     for await (const f of walk(flywayDir)) files.push(path.basename(f));
-    expect(files.sort()).toEqual([
-      "V001__foundation_baseline.sql",
-      "V002__hardening_failure_boundaries.sql",
-      "V003__provision_account_lifecycle.sql",
-    ]);
+    // The W1/W2-B historical migrations stay present under their exact original
+    // names — Account Lifecycle evolves by ADDING forward migrations (V004+:
+    // mutation-boundary hardening, initialization backfill, registration shadow,
+    // staff allowlist, ...), never by renaming or removing an already-applied one
+    // (SPRING_FOUNDATION_BASELINE.md: "ordered forward migrations"). Assert that
+    // invariant directly instead of a fixed migration count that goes stale on
+    // every legitimate addition.
+    expect(files).toEqual(
+      expect.arrayContaining([
+        "V001__foundation_baseline.sql",
+        "V002__hardening_failure_boundaries.sql",
+        "V003__provision_account_lifecycle.sql",
+      ]),
+    );
+    const versions = files
+      .map((f) => {
+        const m = f.match(/^V(\d+)__[a-z0-9_]+\.sql$/);
+        expect(m, `unexpected migration filename shape: ${f}`).not.toBeNull();
+        return Number(m![1]);
+      })
+      .sort((a, b) => a - b);
+    // strictly monotonic, contiguous version numbers — no gaps, no duplicates,
+    // no retroactive renumbering of an already-applied migration.
+    expect(versions).toEqual(Array.from({ length: versions.length }, (_, i) => i + 1));
     const v001 = await fs.readFile(path.join(flywayDir, "V001__foundation_baseline.sql"), "utf8");
     const v002 = await fs.readFile(path.join(flywayDir, "V002__hardening_failure_boundaries.sql"), "utf8");
     expect(v001.toLowerCase(), "V001 stays foundation-only").not.toMatch(/account_lifecycle|account_standing/);
