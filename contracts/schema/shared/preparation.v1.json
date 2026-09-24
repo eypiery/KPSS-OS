@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.kpss-os.dev/schema/shared/preparation.v1.json",
+  "title": "Preparation shared vocabulary (v1)",
+  "description": "Wave 3 (MIGRATION_ROADMAP §M13.4) Preparation value type — the learning-state scope key that replaces the current implicit 'one KPSS learner = one user' assumption (§M13.1 'No Preparation | every learner table keys user_id + topic_id ... -> preparation_id is the learning-state scope key'). `userId` is the canonical Supabase Auth `sub` (identity authority unchanged, §M13 invariant). This type deliberately does NOT model a 'selected' or 'current' flag: §M13.4 places the selected-pointer as its own concept ('Preparation-owned selected-pointer'), not a boolean on every Preparation row, and that pointer mechanism's concrete shape is deferred to the Preparation persistence slice (W3-D) rather than guessed at here to avoid speculative API surface. Nothing in this schema limits a user to one Preparation — the backend MUST support many; only a UI MAY default to showing one selected. W3-A defines vocabulary only: no persistence, no Spring module, no backfill exists yet.",
+  "x-contract": {
+    "kind": "shared",
+    "name": "preparation.preparation",
+    "version": 1,
+    "compatibility": "tolerant-reader",
+    "source": "MIGRATION_ROADMAP §M13.4. Contract-only at W3-A: no Preparation table, schema, role, or runtime exists yet. Deliberately carries no single-Preparation-per-user invariant."
+  },
+  "$defs": {
+    "PreparationOrigin": {
+      "title": "PreparationOrigin",
+      "type": "string",
+      "enum": ["migration_baseline", "user_created"],
+      "description": "Provenance discriminant (§M13.4 `preparation.origin = MIGRATION_BASELINE`). `migration_baseline` marks the exactly-one migrated Preparation created for an existing learner at cutover (never fabricated history for a learner who never existed); `user_created` marks any Preparation a user creates themselves after migration."
+    },
+    "Preparation": {
+      "title": "Preparation",
+      "type": "object",
+      "description": "A learner's scoped exam preparation, pinned to one immutable ExamVersion and one immutable CurriculumVersion for its lifetime (§M13.4 'pin ExamVersion(KPSS current) + CurriculumVersion(v1)'). A user may own many Preparation values; this type carries no field that would make 'exactly one per user' a schema-level invariant.",
+      "properties": {
+        "id": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "`preparationId`. For a `migration_baseline` Preparation this is deterministic per (userId, examDefinition, curriculumVersion) (§M13.4); for a `user_created` Preparation it is freshly generated."
+        },
+        "userId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "The owning learner's Supabase Auth `sub`. Plain UUID value; not a foreign key. Supabase Auth remains the sole identity authority — this field does not transfer or imply any identity ownership."
+        },
+        "examVersionId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "Cross-context reference to the pinned `ExamVersion.id` (see exam-catalog.v1.json). ID-only; immutable for this Preparation's lifetime."
+        },
+        "curriculumVersionId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "Cross-context reference to the pinned `CurriculumVersion.id` (see curriculum.v1.json). ID-only; immutable for this Preparation's lifetime."
+        },
+        "origin": { "$ref": "#/$defs/PreparationOrigin" },
+        "createdAt": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/IsoDateTime",
+          "description": "When this Preparation was created. For `migration_baseline`, the migration run time, not a fabricated historical date (§M13.4 'no fabrication')."
+        }
+      },
+      "required": ["id", "userId", "examVersionId", "curriculumVersionId", "origin", "createdAt"]
+    }
+  }
+}

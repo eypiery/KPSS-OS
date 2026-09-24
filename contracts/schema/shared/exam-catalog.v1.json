@@ -1,0 +1,92 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.kpss-os.dev/schema/shared/exam-catalog.v1.json",
+  "title": "ExamCatalog shared vocabulary (v1)",
+  "description": "Wave 3 (MIGRATION_ROADMAP §M13) Exam Catalog value types. `ExamDefinition` is the stable, exam-family-agnostic identity (KPSS is the first instance, §M13.1 'Single exam (KPSS) -> ExamDefinition + ExamVersion per exam family; KPSS becomes one instance'). `ExamVersion` is immutable once it exists — this contract defines no draft/archived/deprecated state because none is established by §M13 beyond 'immutable publish'. Section layout carries the fields §M13.1 explicitly relocates off the legacy `subjects` table: `exam_question_count`, `category` (GY/GK grouping), and ordering all become ExamVersion data, never Curriculum Registry data. `categoryGroup` is a free-form label, not a fixed KPSS-specific enum, because §M13.1's own point is that GY/GK is exam-version-specific data, not a platform-wide taxonomy. W3-A defines vocabulary only (MIGRATION_ROADMAP §M13, execution-governance §M8.1 DEV_READY(1)=PASS permitting LOCAL_IMPLEMENTATION(3)): no persistence, no Spring module, no migration, no producer/consumer wiring exists yet.",
+  "x-contract": {
+    "kind": "shared",
+    "name": "examCatalog.examVersion",
+    "version": 1,
+    "compatibility": "tolerant-reader",
+    "source": "MIGRATION_ROADMAP §M13.1. Contract-only at W3-A: no Exam Catalog table, schema, role, or runtime exists yet."
+  },
+  "$defs": {
+    "ExamDefinition": {
+      "title": "ExamDefinition",
+      "type": "object",
+      "description": "The stable exam-family identity, independent of any particular version. Carries no mutable lifecycle field — an exam family's identity does not change; only its versions do.",
+      "properties": {
+        "id": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "Stable ExamDefinition identity. Immutable once created."
+        },
+        "code": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "description": "Stable machine-readable exam-family code, e.g. \"kpss\" (§M13.1: KPSS becomes the first canonical exam/version family). Lowercase snake_case; never reused for a different exam family."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Human-readable exam-family name, e.g. \"KPSS\"."
+        }
+      },
+      "required": ["id", "code", "name"]
+    },
+    "ExamVersionSection": {
+      "title": "ExamVersionSection",
+      "type": "object",
+      "description": "One section of an ExamVersion's layout — the exam-version-owned data legacy `subjects` rows currently carry (§M13.1: `exam_question_count`, `category`, `sortOrder` all relocate here, never to Curriculum Registry).",
+      "properties": {
+        "curriculumSubjectId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "Cross-context reference to a `CurriculumSubject.id` (see curriculum.v1.json). ID-only — never a database foreign key; Exam Catalog and Curriculum Registry never share a schema or a direct DB relationship (§M13 datastore ownership)."
+        },
+        "questionCount": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Relocated from legacy `subjects.exam_question_count` (§M13.1). Exam-version-scoped, not a Curriculum Registry fact."
+        },
+        "categoryGroup": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Relocated from legacy `subjects.category` (§M13.1: 'category is exam-version data'). A free-form label (e.g. the current KPSS values \"gy\"/\"gk\" are exam-version data for the KPSS ExamVersion specifically, not a platform-wide enum a different exam family must also use)."
+        },
+        "order": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Relocated from legacy `subjects.sortOrder` (§M13.1), scoped to this ExamVersion's section layout."
+        }
+      },
+      "required": ["curriculumSubjectId", "questionCount", "categoryGroup", "order"]
+    },
+    "ExamVersion": {
+      "title": "ExamVersion",
+      "type": "object",
+      "description": "A published, immutable exam version (§M13: 'immutable publish: ... ExamVersion pinned'). No draft state is represented — existence of an ExamVersion value means it is published. `Preparation` (see preparation.v1.json) pins one ExamVersion by ID for its lifetime.",
+      "properties": {
+        "id": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "Version-scoped identity. Immutable once published; a new revision is a new ExamVersion, never a mutation of this one."
+        },
+        "examDefinitionId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "Reference to the owning `ExamDefinition.id`. Same bounded context (Exam Catalog); may become a real foreign key in a later persistence slice, but this contract represents it as a plain ID."
+        },
+        "publishedAt": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/IsoDateTime",
+          "description": "When this version was published. Set once; never updated (immutability invariant)."
+        },
+        "sections": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/ExamVersionSection" },
+          "minItems": 1,
+          "description": "The exam's section layout for this version, ordered by `order`. Every section must reference a real CurriculumSubject by ID."
+        }
+      },
+      "required": ["id", "examDefinitionId", "publishedAt", "sections"]
+    }
+  }
+}

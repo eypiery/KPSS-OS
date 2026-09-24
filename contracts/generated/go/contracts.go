@@ -93,6 +93,72 @@ const (
 	AccountStandingStateTerminated      AccountStandingState = "terminated"
 )
 
+// The stable exam-family identity, independent of any particular version. Carries no mutable lifecycle field — an exam family's identity does not change; only its versions do.
+type ExamDefinition struct {
+	ID   string `json:"id"`   // required
+	Code string `json:"code"` // required
+	Name string `json:"name"` // required
+}
+
+// One section of an ExamVersion's layout — the exam-version-owned data legacy `subjects` rows currently carry (§M13.1: `exam_question_count`, `category`, `sortOrder` all relocate here, never to Curriculum Registry).
+type ExamVersionSection struct {
+	CurriculumSubjectID string `json:"curriculumSubjectId"` // required
+	QuestionCount       int64  `json:"questionCount"`       // required
+	CategoryGroup       string `json:"categoryGroup"`       // required
+	Order               int64  `json:"order"`               // required
+}
+
+// A published, immutable exam version (§M13: 'immutable publish: ... ExamVersion pinned'). No draft state is represented — existence of an ExamVersion value means it is published. `Preparation` (see preparation.v1.json) pins one ExamVersion by ID for its lifetime.
+type ExamVersion struct {
+	ID               string               `json:"id"`               // required
+	ExamDefinitionID string               `json:"examDefinitionId"` // required
+	PublishedAt      string               `json:"publishedAt"`      // required
+	Sections         []ExamVersionSection `json:"sections"`         // required
+}
+
+// One topic within a CurriculumSubject, at a specific CurriculumVersion. Immutable once its parent CurriculumVersion is published.
+type CurriculumTopic struct {
+	ID              string      `json:"id"`              // required
+	LegacySubjectID interface{} `json:"legacySubjectId"` // required
+	LegacyTopicID   interface{} `json:"legacyTopicId"`   // required
+	Name            string      `json:"name"`            // required
+	Order           int64       `json:"order"`           // required
+}
+
+// One subject within a CurriculumVersion. Carries no question-count or category field — those are ExamVersion data (§M13.1); this type is exam-family-neutral curriculum structure only.
+type CurriculumSubject struct {
+	ID              string            `json:"id"`              // required
+	LegacySubjectID interface{}       `json:"legacySubjectId"` // required
+	Name            string            `json:"name"`            // required
+	Order           int64             `json:"order"`           // required
+	Topics          []CurriculumTopic `json:"topics"`          // required
+}
+
+// A published, immutable curriculum version (§M13: 'immutable publish: CurriculumVersion v1'). No draft state is represented — existence of a CurriculumVersion value means it is published.
+type CurriculumVersion struct {
+	ID          string              `json:"id"`          // required
+	PublishedAt string              `json:"publishedAt"` // required
+	Subjects    []CurriculumSubject `json:"subjects"`    // required
+}
+
+// Provenance discriminant (§M13.4 `preparation.origin = MIGRATION_BASELINE`). `migration_baseline` marks the exactly-one migrated Preparation created for an existing learner at cutover (never fabricated history for a learner who never existed); `user_created` marks any Preparation a user creates themselves after migration.
+type PreparationOrigin string
+
+const (
+	PreparationOriginMigrationBaseline PreparationOrigin = "migration_baseline"
+	PreparationOriginUserCreated       PreparationOrigin = "user_created"
+)
+
+// A learner's scoped exam preparation, pinned to one immutable ExamVersion and one immutable CurriculumVersion for its lifetime (§M13.4 'pin ExamVersion(KPSS current) + CurriculumVersion(v1)'). A user may own many Preparation values; this type carries no field that would make 'exactly one per user' a schema-level invariant.
+type Preparation struct {
+	ID                  string            `json:"id"`                  // required
+	UserID              string            `json:"userId"`              // required
+	ExamVersionID       string            `json:"examVersionId"`       // required
+	CurriculumVersionID string            `json:"curriculumVersionId"` // required
+	Origin              PreparationOrigin `json:"origin"`              // required
+	CreatedAt           string            `json:"createdAt"`           // required
+}
+
 // EventEnvelope narrowed to the study.session.completed fact. The envelope MAJOR is pinned to this contract's x-contract.version (1); MINOR/PATCH may still evolve within major 1.
 type StudySessionCompletedEvent struct {
 	EventID          string                         `json:"eventId"`                    // required
@@ -261,6 +327,100 @@ type AccountDeletionRequestedPayload struct {
 	UserID string `json:"userId"` // required
 }
 
+// EventEnvelope narrowed to the `examCatalog.examVersionPublished` fact, in the strict enriched new-producer shape (M9.2).
+type ExamVersionPublishedEvent struct {
+	EventID          string                        `json:"eventId"`                    // required
+	Type             ExamVersionPublishedEventType `json:"type"`                       // required
+	Version          string                        `json:"version"`                    // required
+	OccurredAt       string                        `json:"occurredAt"`                 // required
+	TraceID          string                        `json:"traceId"`                    // required
+	Producer         string                        `json:"producer"`                   // required
+	Payload          ExamVersionPublishedPayload   `json:"payload"`                    // required
+	CorrelationID    string                        `json:"correlationId"`              // required
+	CausationID      *string                       `json:"causationId"`                // required, nullable
+	AggregateType    string                        `json:"aggregateType"`              // required
+	AggregateID      string                        `json:"aggregateId"`                // required
+	AggregateVersion *int64                        `json:"aggregateVersion,omitempty"` // optional
+	Traceparent      *string                       `json:"traceparent,omitempty"`      // optional
+	Tracestate       *string                       `json:"tracestate,omitempty"`       // optional
+}
+
+// Discriminant literal for this event contract.
+type ExamVersionPublishedEventType string
+
+const (
+	ExamVersionPublishedEventTypeExamCatalogExamVersionPublished ExamVersionPublishedEventType = "examCatalog.examVersionPublished"
+)
+
+// Bounded payload: stable identifiers only (§C9.1). The publication time is the envelope `occurredAt`.
+type ExamVersionPublishedPayload struct {
+	ExamVersionID    string `json:"examVersionId"`    // required
+	ExamDefinitionID string `json:"examDefinitionId"` // required
+}
+
+// EventEnvelope narrowed to the `curriculum.curriculumVersionPublished` fact, in the strict enriched new-producer shape (M9.2).
+type CurriculumVersionPublishedEvent struct {
+	EventID          string                              `json:"eventId"`                    // required
+	Type             CurriculumVersionPublishedEventType `json:"type"`                       // required
+	Version          string                              `json:"version"`                    // required
+	OccurredAt       string                              `json:"occurredAt"`                 // required
+	TraceID          string                              `json:"traceId"`                    // required
+	Producer         string                              `json:"producer"`                   // required
+	Payload          CurriculumVersionPublishedPayload   `json:"payload"`                    // required
+	CorrelationID    string                              `json:"correlationId"`              // required
+	CausationID      *string                             `json:"causationId"`                // required, nullable
+	AggregateType    string                              `json:"aggregateType"`              // required
+	AggregateID      string                              `json:"aggregateId"`                // required
+	AggregateVersion *int64                              `json:"aggregateVersion,omitempty"` // optional
+	Traceparent      *string                             `json:"traceparent,omitempty"`      // optional
+	Tracestate       *string                             `json:"tracestate,omitempty"`       // optional
+}
+
+// Discriminant literal for this event contract.
+type CurriculumVersionPublishedEventType string
+
+const (
+	CurriculumVersionPublishedEventTypeCurriculumCurriculumVersionPublished CurriculumVersionPublishedEventType = "curriculum.curriculumVersionPublished"
+)
+
+// Bounded payload: stable identifiers only (§C9.1). The publication time is the envelope `occurredAt`.
+type CurriculumVersionPublishedPayload struct {
+	CurriculumVersionID string `json:"curriculumVersionId"` // required
+}
+
+// EventEnvelope narrowed to the `preparation.preparationCreated` fact, in the strict enriched new-producer shape (M9.2).
+type PreparationCreatedEvent struct {
+	EventID          string                      `json:"eventId"`                    // required
+	Type             PreparationCreatedEventType `json:"type"`                       // required
+	Version          string                      `json:"version"`                    // required
+	OccurredAt       string                      `json:"occurredAt"`                 // required
+	TraceID          string                      `json:"traceId"`                    // required
+	Producer         string                      `json:"producer"`                   // required
+	Payload          PreparationCreatedPayload   `json:"payload"`                    // required
+	CorrelationID    string                      `json:"correlationId"`              // required
+	CausationID      *string                     `json:"causationId"`                // required, nullable
+	AggregateType    string                      `json:"aggregateType"`              // required
+	AggregateID      string                      `json:"aggregateId"`                // required
+	AggregateVersion *int64                      `json:"aggregateVersion,omitempty"` // optional
+	Traceparent      *string                     `json:"traceparent,omitempty"`      // optional
+	Tracestate       *string                     `json:"tracestate,omitempty"`       // optional
+}
+
+// Discriminant literal for this event contract.
+type PreparationCreatedEventType string
+
+const (
+	PreparationCreatedEventTypePreparationPreparationCreated PreparationCreatedEventType = "preparation.preparationCreated"
+)
+
+// Bounded payload: stable identifiers only (§C9.1). The creation time is the envelope `occurredAt`.
+type PreparationCreatedPayload struct {
+	PreparationID       string `json:"preparationId"`       // required
+	UserID              string `json:"userId"`              // required
+	ExamVersionID       string `json:"examVersionId"`       // required
+	CurriculumVersionID string `json:"curriculumVersionId"` // required
+}
+
 type SubmitSrReviewRequest struct {
 	SrItemID string         `json:"srItemId"` // required
 	Result   SrReviewResult `json:"result"`   // required
@@ -319,6 +479,43 @@ type ReactivateAccountResponse struct {
 	Standing AccountStandingState `json:"standing"` // required
 }
 
+// The ExamVersion to publish. `id` is supplied by the caller (deterministic-ID generation for a migration run, or freshly generated for a manually-authored version) rather than assigned by the command, so a migration slice can reproduce the same identity across restartable backfill attempts.
+type PublishExamVersionRequest struct {
+	ID               string               `json:"id"`               // required
+	ExamDefinitionID string               `json:"examDefinitionId"` // required
+	Sections         []ExamVersionSection `json:"sections"`         // required
+}
+
+// The published ExamVersion, echoed in full for read-your-writes (§R6).
+type PublishExamVersionResponse struct {
+	ExamVersion ExamVersion `json:"examVersion"` // required
+}
+
+// The CurriculumVersion to publish. `id` is caller-supplied (deterministic per §M13.2 for a migration run) so a restartable backfill can reproduce the same identity.
+type PublishCurriculumVersionRequest struct {
+	ID       string              `json:"id"`       // required
+	Subjects []CurriculumSubject `json:"subjects"` // required
+}
+
+// The published CurriculumVersion, echoed in full for read-your-writes (§R6).
+type PublishCurriculumVersionResponse struct {
+	CurriculumVersion CurriculumVersion `json:"curriculumVersion"` // required
+}
+
+// The Preparation to create. `id` is caller-supplied so a `migration_baseline` backfill can reproduce the deterministic identity described in §M13.4 across restarts; a `user_created` Preparation supplies a freshly generated ID.
+type CreatePreparationRequest struct {
+	ID                  string            `json:"id"`                  // required
+	UserID              string            `json:"userId"`              // required
+	ExamVersionID       string            `json:"examVersionId"`       // required
+	CurriculumVersionID string            `json:"curriculumVersionId"` // required
+	Origin              PreparationOrigin `json:"origin"`              // required
+}
+
+// The created Preparation, echoed in full for read-your-writes (§R6).
+type CreatePreparationResponse struct {
+	Preparation Preparation `json:"preparation"` // required
+}
+
 // Query parameters. `today` defaults to the server's current date when omitted.
 type GetDueReviewsSummaryRequest struct {
 	Today *string `json:"today,omitempty"` // optional
@@ -329,4 +526,34 @@ type GetDueReviewsSummaryResponse struct {
 	OverdueCount     int64    `json:"overdueCount"`     // required
 	TotalActiveCount int64    `json:"totalActiveCount"` // required
 	Items            []SrItem `json:"items"`            // required
+}
+
+// The ExamVersion to fetch.
+type GetExamVersionRequest struct {
+	ID string `json:"id"` // required
+}
+
+// The requested ExamVersion.
+type GetExamVersionResponse struct {
+	ExamVersion ExamVersion `json:"examVersion"` // required
+}
+
+// The CurriculumVersion to fetch.
+type GetCurriculumVersionRequest struct {
+	ID string `json:"id"` // required
+}
+
+// The requested CurriculumVersion.
+type GetCurriculumVersionResponse struct {
+	CurriculumVersion CurriculumVersion `json:"curriculumVersion"` // required
+}
+
+// The Preparation to fetch.
+type GetPreparationRequest struct {
+	ID string `json:"id"` // required
+}
+
+// The requested Preparation.
+type GetPreparationResponse struct {
+	Preparation Preparation `json:"preparation"` // required
 }

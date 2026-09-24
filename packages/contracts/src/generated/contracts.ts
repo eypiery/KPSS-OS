@@ -201,6 +201,106 @@ export type SrReviewResult = 'unuttum' | 'kismen' | 'hatirladim';
  * Item status after applying the review (a review never freezes an item).
  */
 export type SrStatusAfterReview = 'aktif' | 'kalici';
+/**
+ * Provenance discriminant (§M13.4 `preparation.origin = MIGRATION_BASELINE`). `migration_baseline` marks the exactly-one migrated Preparation created for an existing learner at cutover (never fabricated history for a learner who never existed); `user_created` marks any Preparation a user creates themselves after migration.
+ */
+export type PreparationOrigin = 'migration_baseline' | 'user_created';
+/**
+ * EventEnvelope narrowed to the `examCatalog.examVersionPublished` fact, in the strict enriched new-producer shape (M9.2).
+ */
+export type ExamVersionPublishedEvent = EventEnvelope & {
+  type: ExamVersionPublishedEventType;
+  version: ExamVersionPublishedEnvelopeVersion;
+  payload: ExamVersionPublishedPayload;
+  /**
+   * New producer — REQUIRED, strict bounded LineageId (§O10).
+   */
+  correlationId: string;
+  /**
+   * New producer — REQUIRED key; `null` only at a genuine root. NEVER equal to this event's own `eventId`; NEVER equal to `correlationId` (§O10).
+   */
+  causationId: string | null;
+  /**
+   * New producer — REQUIRED (§C9 aggregate_type). Always "examVersion" for this event.
+   */
+  aggregateType: 'examVersion';
+  /**
+   * New producer — REQUIRED (§C9 aggregate_id). The published ExamVersion's `id`.
+   */
+  aggregateId: string;
+};
+/**
+ * Discriminant literal for this event contract.
+ */
+export type ExamVersionPublishedEventType = 'examCatalog.examVersionPublished';
+/**
+ * Envelope contract version — MAJOR must equal this contract's x-contract.version (1).
+ */
+export type ExamVersionPublishedEnvelopeVersion = string;
+/**
+ * EventEnvelope narrowed to the `curriculum.curriculumVersionPublished` fact, in the strict enriched new-producer shape (M9.2).
+ */
+export type CurriculumVersionPublishedEvent = EventEnvelope & {
+  type: CurriculumVersionPublishedEventType;
+  version: CurriculumVersionPublishedEnvelopeVersion;
+  payload: CurriculumVersionPublishedPayload;
+  /**
+   * New producer — REQUIRED, strict bounded LineageId (§O10).
+   */
+  correlationId: string;
+  /**
+   * New producer — REQUIRED key; `null` only at a genuine root. NEVER equal to this event's own `eventId`; NEVER equal to `correlationId` (§O10).
+   */
+  causationId: string | null;
+  /**
+   * New producer — REQUIRED (§C9 aggregate_type). Always "curriculumVersion" for this event.
+   */
+  aggregateType: 'curriculumVersion';
+  /**
+   * New producer — REQUIRED (§C9 aggregate_id). The published CurriculumVersion's `id`.
+   */
+  aggregateId: string;
+};
+/**
+ * Discriminant literal for this event contract.
+ */
+export type CurriculumVersionPublishedEventType = 'curriculum.curriculumVersionPublished';
+/**
+ * Envelope contract version — MAJOR must equal this contract's x-contract.version (1).
+ */
+export type CurriculumVersionPublishedEnvelopeVersion = string;
+/**
+ * EventEnvelope narrowed to the `preparation.preparationCreated` fact, in the strict enriched new-producer shape (M9.2).
+ */
+export type PreparationCreatedEvent = EventEnvelope & {
+  type: PreparationCreatedEventType;
+  version: PreparationCreatedEnvelopeVersion;
+  payload: PreparationCreatedPayload;
+  /**
+   * New producer — REQUIRED, strict bounded LineageId (§O10).
+   */
+  correlationId: string;
+  /**
+   * New producer — REQUIRED key; `null` only at a genuine root. NEVER equal to this event's own `eventId`; NEVER equal to `correlationId` (§O10).
+   */
+  causationId: string | null;
+  /**
+   * New producer — REQUIRED (§C9 aggregate_type). Always "preparation" for this event.
+   */
+  aggregateType: 'preparation';
+  /**
+   * New producer — REQUIRED (§C9 aggregate_id). The created Preparation's `id`.
+   */
+  aggregateId: string;
+};
+/**
+ * Discriminant literal for this event contract.
+ */
+export type PreparationCreatedEventType = 'preparation.preparationCreated';
+/**
+ * Envelope contract version — MAJOR must equal this contract's x-contract.version (1).
+ */
+export type PreparationCreatedEnvelopeVersion = string;
 
 /**
  * Aggregate root for the KPSS-OS language-neutral contract pipeline (M9.1 / M11 deliverable 1). Code generators (TypeScript / Java / Kotlin / Go) run against a resolved bundle of THIS document; every named contract type comes from the modular schema resources under shared/ events/ commands/ queries/, referenced by canonical absolute $id. This aggregate object is a generation + coverage vehicle only — it is never instantiated at runtime. Every canonical schema resource MUST be reachable from here (contracts/codegen/registry.mjs enforces exact coverage).
@@ -224,6 +324,21 @@ export interface KpssNeutralContracts {
   reactivateAccountResponse: ReactivateAccountResponse;
   getDueReviewsSummaryRequest: GetDueReviewsSummaryRequest;
   getDueReviewsSummaryResponse: GetDueReviewsSummaryResponse;
+  publishExamVersionRequest: PublishExamVersionRequest;
+  publishExamVersionResponse: PublishExamVersionResponse;
+  publishCurriculumVersionRequest: PublishCurriculumVersionRequest;
+  publishCurriculumVersionResponse: PublishCurriculumVersionResponse;
+  createPreparationRequest: CreatePreparationRequest;
+  createPreparationResponse: CreatePreparationResponse;
+  getExamVersionRequest: GetExamVersionRequest;
+  getExamVersionResponse: GetExamVersionResponse;
+  getCurriculumVersionRequest: GetCurriculumVersionRequest;
+  getCurriculumVersionResponse: GetCurriculumVersionResponse;
+  getPreparationRequest: GetPreparationRequest;
+  getPreparationResponse: GetPreparationResponse;
+  examVersionPublishedEvent: ExamVersionPublishedEvent;
+  curriculumVersionPublishedEvent: CurriculumVersionPublishedEvent;
+  preparationCreatedEvent: PreparationCreatedEvent;
 }
 /**
  * Tolerant-reader envelope shape. Accepts a legacy (pre-M9.2) 7-field envelope AND an enriched one. The generic `version` accepts any MAJOR.MINOR.PATCH; a concrete event contract pins its envelope MAJOR to its own x-contract.version (see events/*.json). Every M9.2 field is optional here; a new producer emits EnrichedEventEnvelope.
@@ -497,4 +612,305 @@ export interface GetDueReviewsSummaryResponse {
    * The due items themselves.
    */
   items: SrItem[];
+}
+/**
+ * The ExamVersion to publish. `id` is supplied by the caller (deterministic-ID generation for a migration run, or freshly generated for a manually-authored version) rather than assigned by the command, so a migration slice can reproduce the same identity across restartable backfill attempts.
+ */
+export interface PublishExamVersionRequest {
+  /**
+   * The ExamVersion identity to publish under. Publication must fail if this ID already exists (immutability — no republish).
+   */
+  id: string;
+  /**
+   * The existing ExamDefinition this version belongs to.
+   */
+  examDefinitionId: string;
+  /**
+   * The section layout to publish, ordered by `order`.
+   *
+   * @minItems 1
+   */
+  sections: [ExamVersionSection, ...ExamVersionSection[]];
+}
+/**
+ * One section of an ExamVersion's layout — the exam-version-owned data legacy `subjects` rows currently carry (§M13.1: `exam_question_count`, `category`, `sortOrder` all relocate here, never to Curriculum Registry).
+ */
+export interface ExamVersionSection {
+  /**
+   * Cross-context reference to a `CurriculumSubject.id` (see curriculum.v1.json). ID-only — never a database foreign key; Exam Catalog and Curriculum Registry never share a schema or a direct DB relationship (§M13 datastore ownership).
+   */
+  curriculumSubjectId: string;
+  /**
+   * Relocated from legacy `subjects.exam_question_count` (§M13.1). Exam-version-scoped, not a Curriculum Registry fact.
+   */
+  questionCount: number;
+  /**
+   * Relocated from legacy `subjects.category` (§M13.1: 'category is exam-version data'). A free-form label (e.g. the current KPSS values "gy"/"gk" are exam-version data for the KPSS ExamVersion specifically, not a platform-wide enum a different exam family must also use).
+   */
+  categoryGroup: string;
+  /**
+   * Relocated from legacy `subjects.sortOrder` (§M13.1), scoped to this ExamVersion's section layout.
+   */
+  order: number;
+}
+/**
+ * The published ExamVersion, echoed in full for read-your-writes (§R6).
+ */
+export interface PublishExamVersionResponse {
+  examVersion: ExamVersion;
+}
+/**
+ * A published, immutable exam version (§M13: 'immutable publish: ... ExamVersion pinned'). No draft state is represented — existence of an ExamVersion value means it is published. `Preparation` (see preparation.v1.json) pins one ExamVersion by ID for its lifetime.
+ */
+export interface ExamVersion {
+  /**
+   * Version-scoped identity. Immutable once published; a new revision is a new ExamVersion, never a mutation of this one.
+   */
+  id: string;
+  /**
+   * Reference to the owning `ExamDefinition.id`. Same bounded context (Exam Catalog); may become a real foreign key in a later persistence slice, but this contract represents it as a plain ID.
+   */
+  examDefinitionId: string;
+  /**
+   * When this version was published. Set once; never updated (immutability invariant).
+   */
+  publishedAt: string;
+  /**
+   * The exam's section layout for this version, ordered by `order`. Every section must reference a real CurriculumSubject by ID.
+   *
+   * @minItems 1
+   */
+  sections: [ExamVersionSection, ...ExamVersionSection[]];
+}
+/**
+ * The CurriculumVersion to publish. `id` is caller-supplied (deterministic per §M13.2 for a migration run) so a restartable backfill can reproduce the same identity.
+ */
+export interface PublishCurriculumVersionRequest {
+  /**
+   * The CurriculumVersion identity to publish under. Publication must fail if this ID already exists (immutability — no republish).
+   */
+  id: string;
+  /**
+   * The subject/topic tree to publish, ordered by `order`.
+   *
+   * @minItems 1
+   */
+  subjects: [CurriculumSubject, ...CurriculumSubject[]];
+}
+/**
+ * One subject within a CurriculumVersion. Carries no question-count or category field — those are ExamVersion data (§M13.1); this type is exam-family-neutral curriculum structure only.
+ */
+export interface CurriculumSubject {
+  /**
+   * Deterministic `curriculum_subject_id` (§M13.2).
+   */
+  id: string;
+  /**
+   * The legacy `subjects.id` this record maps from, if any (§M13.2 `legacy_subject_id -> curriculum_subject_id`). `null` for a subject with no legacy counterpart.
+   */
+  legacySubjectId: string | null;
+  /**
+   * Preserved verbatim from the legacy `subjects.name` at migration, or set directly for a post-migration subject.
+   */
+  name: string;
+  /**
+   * Preserved verbatim from legacy `subjects.sortOrder` at migration (§M13.2).
+   */
+  order: number;
+  /**
+   * This subject's topics, ordered by `order`. May be empty for a newly-created subject with no topics yet.
+   */
+  topics: CurriculumTopic[];
+}
+/**
+ * One topic within a CurriculumSubject, at a specific CurriculumVersion. Immutable once its parent CurriculumVersion is published.
+ */
+export interface CurriculumTopic {
+  /**
+   * Deterministic `curriculum_topic_id` (§M13.2). Stable across re-generation of the same source data.
+   */
+  id: string;
+  /**
+   * The legacy `subjects.id` this topic's parent maps from, if any (compatibility-window mapping, §M13.2). `null` for a topic with no legacy counterpart.
+   */
+  legacySubjectId: string | null;
+  /**
+   * The legacy `topics.id` this record maps from, if any (§M13.2 `legacy_topic_id -> curriculum_topic_id`). `null` for a topic with no legacy counterpart.
+   */
+  legacyTopicId: string | null;
+  /**
+   * Preserved verbatim from the legacy `topics.name` at migration (§M13.2 'no loss of ordering or mappings'), or set directly for a post-migration topic.
+   */
+  name: string;
+  /**
+   * Preserved verbatim from legacy `topics.sortOrder` at migration (§M13.2), scoped within its parent CurriculumSubject.
+   */
+  order: number;
+}
+/**
+ * The published CurriculumVersion, echoed in full for read-your-writes (§R6).
+ */
+export interface PublishCurriculumVersionResponse {
+  curriculumVersion: CurriculumVersion;
+}
+/**
+ * A published, immutable curriculum version (§M13: 'immutable publish: CurriculumVersion v1'). No draft state is represented — existence of a CurriculumVersion value means it is published.
+ */
+export interface CurriculumVersion {
+  /**
+   * Deterministic `curriculum_version_id` (§M13.2). Immutable once published; a new revision is a new CurriculumVersion.
+   */
+  id: string;
+  /**
+   * When this version was published. Set once; never updated.
+   */
+  publishedAt: string;
+  /**
+   * This version's subject tree, ordered by `order`.
+   *
+   * @minItems 1
+   */
+  subjects: [CurriculumSubject, ...CurriculumSubject[]];
+}
+/**
+ * The Preparation to create. `id` is caller-supplied so a `migration_baseline` backfill can reproduce the deterministic identity described in §M13.4 across restarts; a `user_created` Preparation supplies a freshly generated ID.
+ */
+export interface CreatePreparationRequest {
+  /**
+   * The Preparation identity to create. Creation must fail if this ID already exists.
+   */
+  id: string;
+  /**
+   * The owning learner's Supabase Auth `sub`.
+   */
+  userId: string;
+  /**
+   * The ExamVersion to pin. Must reference an already-published ExamVersion.
+   */
+  examVersionId: string;
+  /**
+   * The CurriculumVersion to pin. Must reference an already-published CurriculumVersion.
+   */
+  curriculumVersionId: string;
+  origin: PreparationOrigin;
+}
+/**
+ * The created Preparation, echoed in full for read-your-writes (§R6).
+ */
+export interface CreatePreparationResponse {
+  preparation: Preparation;
+}
+/**
+ * A learner's scoped exam preparation, pinned to one immutable ExamVersion and one immutable CurriculumVersion for its lifetime (§M13.4 'pin ExamVersion(KPSS current) + CurriculumVersion(v1)'). A user may own many Preparation values; this type carries no field that would make 'exactly one per user' a schema-level invariant.
+ */
+export interface Preparation {
+  /**
+   * `preparationId`. For a `migration_baseline` Preparation this is deterministic per (userId, examDefinition, curriculumVersion) (§M13.4); for a `user_created` Preparation it is freshly generated.
+   */
+  id: string;
+  /**
+   * The owning learner's Supabase Auth `sub`. Plain UUID value; not a foreign key. Supabase Auth remains the sole identity authority — this field does not transfer or imply any identity ownership.
+   */
+  userId: string;
+  /**
+   * Cross-context reference to the pinned `ExamVersion.id` (see exam-catalog.v1.json). ID-only; immutable for this Preparation's lifetime.
+   */
+  examVersionId: string;
+  /**
+   * Cross-context reference to the pinned `CurriculumVersion.id` (see curriculum.v1.json). ID-only; immutable for this Preparation's lifetime.
+   */
+  curriculumVersionId: string;
+  origin: PreparationOrigin;
+  /**
+   * When this Preparation was created. For `migration_baseline`, the migration run time, not a fabricated historical date (§M13.4 'no fabrication').
+   */
+  createdAt: string;
+}
+/**
+ * The ExamVersion to fetch.
+ */
+export interface GetExamVersionRequest {
+  /**
+   * The ExamVersion identity.
+   */
+  id: string;
+}
+/**
+ * The requested ExamVersion.
+ */
+export interface GetExamVersionResponse {
+  examVersion: ExamVersion;
+}
+/**
+ * The CurriculumVersion to fetch.
+ */
+export interface GetCurriculumVersionRequest {
+  /**
+   * The CurriculumVersion identity.
+   */
+  id: string;
+}
+/**
+ * The requested CurriculumVersion.
+ */
+export interface GetCurriculumVersionResponse {
+  curriculumVersion: CurriculumVersion;
+}
+/**
+ * The Preparation to fetch.
+ */
+export interface GetPreparationRequest {
+  /**
+   * The Preparation identity.
+   */
+  id: string;
+}
+/**
+ * The requested Preparation.
+ */
+export interface GetPreparationResponse {
+  preparation: Preparation;
+}
+/**
+ * Bounded payload: stable identifiers only (§C9.1). The publication time is the envelope `occurredAt`.
+ */
+export interface ExamVersionPublishedPayload {
+  /**
+   * The newly-published ExamVersion's identity.
+   */
+  examVersionId: string;
+  /**
+   * The owning ExamDefinition's identity.
+   */
+  examDefinitionId: string;
+}
+/**
+ * Bounded payload: stable identifiers only (§C9.1). The publication time is the envelope `occurredAt`.
+ */
+export interface CurriculumVersionPublishedPayload {
+  /**
+   * The newly-published CurriculumVersion's identity.
+   */
+  curriculumVersionId: string;
+}
+/**
+ * Bounded payload: stable identifiers only (§C9.1). The creation time is the envelope `occurredAt`.
+ */
+export interface PreparationCreatedPayload {
+  /**
+   * The newly-created Preparation's identity.
+   */
+  preparationId: string;
+  /**
+   * The owning learner's Supabase Auth `sub`.
+   */
+  userId: string;
+  /**
+   * The pinned ExamVersion's identity.
+   */
+  examVersionId: string;
+  /**
+   * The pinned CurriculumVersion's identity.
+   */
+  curriculumVersionId: string;
 }

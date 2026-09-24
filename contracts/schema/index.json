@@ -22,7 +22,22 @@
     "reactivateAccountRequest": { "$ref": "https://contracts.kpss-os.dev/schema/commands/account.reactivate.v1.json#/$defs/ReactivateAccountRequest" },
     "reactivateAccountResponse": { "$ref": "https://contracts.kpss-os.dev/schema/commands/account.reactivate.v1.json#/$defs/ReactivateAccountResponse" },
     "getDueReviewsSummaryRequest": { "$ref": "https://contracts.kpss-os.dev/schema/queries/progress.get-due-reviews-summary.v1.json#/$defs/GetDueReviewsSummaryRequest" },
-    "getDueReviewsSummaryResponse": { "$ref": "https://contracts.kpss-os.dev/schema/queries/progress.get-due-reviews-summary.v1.json#/$defs/GetDueReviewsSummaryResponse" }
+    "getDueReviewsSummaryResponse": { "$ref": "https://contracts.kpss-os.dev/schema/queries/progress.get-due-reviews-summary.v1.json#/$defs/GetDueReviewsSummaryResponse" },
+    "publishExamVersionRequest": { "$ref": "https://contracts.kpss-os.dev/schema/commands/exam-catalog.publish-exam-version.v1.json#/$defs/PublishExamVersionRequest" },
+    "publishExamVersionResponse": { "$ref": "https://contracts.kpss-os.dev/schema/commands/exam-catalog.publish-exam-version.v1.json#/$defs/PublishExamVersionResponse" },
+    "publishCurriculumVersionRequest": { "$ref": "https://contracts.kpss-os.dev/schema/commands/curriculum.publish-curriculum-version.v1.json#/$defs/PublishCurriculumVersionRequest" },
+    "publishCurriculumVersionResponse": { "$ref": "https://contracts.kpss-os.dev/schema/commands/curriculum.publish-curriculum-version.v1.json#/$defs/PublishCurriculumVersionResponse" },
+    "createPreparationRequest": { "$ref": "https://contracts.kpss-os.dev/schema/commands/preparation.create-preparation.v1.json#/$defs/CreatePreparationRequest" },
+    "createPreparationResponse": { "$ref": "https://contracts.kpss-os.dev/schema/commands/preparation.create-preparation.v1.json#/$defs/CreatePreparationResponse" },
+    "getExamVersionRequest": { "$ref": "https://contracts.kpss-os.dev/schema/queries/exam-catalog.get-exam-version.v1.json#/$defs/GetExamVersionRequest" },
+    "getExamVersionResponse": { "$ref": "https://contracts.kpss-os.dev/schema/queries/exam-catalog.get-exam-version.v1.json#/$defs/GetExamVersionResponse" },
+    "getCurriculumVersionRequest": { "$ref": "https://contracts.kpss-os.dev/schema/queries/curriculum.get-curriculum-version.v1.json#/$defs/GetCurriculumVersionRequest" },
+    "getCurriculumVersionResponse": { "$ref": "https://contracts.kpss-os.dev/schema/queries/curriculum.get-curriculum-version.v1.json#/$defs/GetCurriculumVersionResponse" },
+    "getPreparationRequest": { "$ref": "https://contracts.kpss-os.dev/schema/queries/preparation.get-preparation.v1.json#/$defs/GetPreparationRequest" },
+    "getPreparationResponse": { "$ref": "https://contracts.kpss-os.dev/schema/queries/preparation.get-preparation.v1.json#/$defs/GetPreparationResponse" },
+    "examVersionPublishedEvent": { "$ref": "https://contracts.kpss-os.dev/schema/events/exam-version-published.v1.json#/$defs/ExamVersionPublishedEvent" },
+    "curriculumVersionPublishedEvent": { "$ref": "https://contracts.kpss-os.dev/schema/events/curriculum-version-published.v1.json#/$defs/CurriculumVersionPublishedEvent" },
+    "preparationCreatedEvent": { "$ref": "https://contracts.kpss-os.dev/schema/events/preparation-created.v1.json#/$defs/PreparationCreatedEvent" }
   },
   "required": [
     "eventEnvelope",
@@ -42,6 +57,21 @@
     "reactivateAccountRequest",
     "reactivateAccountResponse",
     "getDueReviewsSummaryRequest",
-    "getDueReviewsSummaryResponse"
+    "getDueReviewsSummaryResponse",
+    "publishExamVersionRequest",
+    "publishExamVersionResponse",
+    "publishCurriculumVersionRequest",
+    "publishCurriculumVersionResponse",
+    "createPreparationRequest",
+    "createPreparationResponse",
+    "getExamVersionRequest",
+    "getExamVersionResponse",
+    "getCurriculumVersionRequest",
+    "getCurriculumVersionResponse",
+    "getPreparationRequest",
+    "getPreparationResponse",
+    "examVersionPublishedEvent",
+    "curriculumVersionPublishedEvent",
+    "preparationCreatedEvent"
   ]
 }

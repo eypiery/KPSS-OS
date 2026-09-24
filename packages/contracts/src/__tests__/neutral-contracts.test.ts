@@ -916,21 +916,37 @@ describe("neutral contract pipeline — version metadata + exposure", () => {
     // M9.1/M9.2: eventEnvelope + srItem(shared) + study.session.completed v1/v2 + submitSrReview + getDueReviewsSummary.
     // W2-A (§M12.4 Stage 1): + account.standing(shared) + account.registered / account.status.changed /
     // account.deletion_requested (events) + requestAccountDeletion / suspendAccount / reactivateAccount (commands).
-    expect(generated.NEUTRAL_CONTRACT_MANIFEST.length).toBe(13);
+    // W3-A (§M13, neutral contracts only): + examCatalog.examVersion / curriculum.curriculumVersion /
+    // preparation.preparation (shared) + examVersionPublished / curriculumVersionPublished / preparationCreated
+    // (events) + publishExamVersion / publishCurriculumVersion / createPreparation (commands) +
+    // getExamVersion / getCurriculumVersion / getPreparation (queries).
+    expect(generated.NEUTRAL_CONTRACT_MANIFEST.length).toBe(25);
     expect(NEUTRAL_CONTRACT_MANIFEST.map((e) => e.kind).sort()).toEqual([
       "command", // progress.submitSrReview
       "command", // account.requestAccountDeletion
       "command", // account.suspendAccount
       "command", // account.reactivateAccount
+      "command", // examCatalog.publishExamVersion
+      "command", // curriculum.publishCurriculumVersion
+      "command", // preparation.createPreparation
       "event", // study.session.completed v1 (historical Core)
       "event", // study.session.completed v2 (Progress) — one eventType, two contract majors
       "event", // account.registered
       "event", // account.status.changed
       "event", // account.deletion_requested
+      "event", // examCatalog.examVersionPublished
+      "event", // curriculum.curriculumVersionPublished
+      "event", // preparation.preparationCreated
       "event-envelope",
-      "query",
+      "query", // progress.getDueReviewsSummary
+      "query", // examCatalog.getExamVersion
+      "query", // curriculum.getCurriculumVersion
+      "query", // preparation.getPreparation
       "shared", // progress.srItem
       "shared", // account.standing
+      "shared", // examCatalog.examVersion
+      "shared", // curriculum.curriculumVersion
+      "shared", // preparation.preparation
     ]);
   });
 
@@ -1650,5 +1666,246 @@ describe("neutral contract pipeline — study.session.completed v1/v2 coexistenc
     expect(isStudySessionCompletedV2Payload({ studySessionId: UUID_A, userId: UUID_B, subjectId: "matematik", topicId: "paragraf" })).toBe(true);
     expect(isStudySessionCompletedV2Payload({ studySessionId: UUID_A, userId: UUID_B, subjectId: "matematik", topicId: null })).toBe(false);
     expect(isStudySessionCompletedV2Payload({ studySessionId: "not-a-uuid", userId: UUID_B, subjectId: "matematik", topicId: "paragraf" })).toBe(false);
+  });
+});
+
+describe("neutral contract pipeline — W3-A domain vocabulary (§M13, contract-only)", () => {
+  const EXAM_CATALOG = "shared/exam-catalog.v1.json";
+  const CURRICULUM = "shared/curriculum.v1.json";
+  const PREPARATION = "shared/preparation.v1.json";
+
+  const examDefinition = { id: UUID_A, code: "kpss", name: "KPSS" };
+  const examVersionSection = { curriculumSubjectId: UUID_B, questionCount: 40, categoryGroup: "gy", order: 0 };
+  const examVersion = { id: UUID_C, examDefinitionId: UUID_A, publishedAt: "2026-09-07T12:00:00.000Z", sections: [examVersionSection] };
+
+  const curriculumTopic = { id: UUID_A, legacySubjectId: null, legacyTopicId: null, name: "Kesirler", order: 0 };
+  const curriculumSubject = { id: UUID_B, legacySubjectId: null, name: "Matematik", order: 0, topics: [curriculumTopic] };
+  const curriculumVersion = { id: UUID_C, publishedAt: "2026-09-07T12:00:00.000Z", subjects: [curriculumSubject] };
+
+  const preparation = {
+    id: UUID_A,
+    userId: UUID_B,
+    examVersionId: UUID_C,
+    curriculumVersionId: UUID_C,
+    origin: "user_created",
+    createdAt: "2026-09-07T12:00:00.000Z",
+  };
+
+  // --- ExamDefinition / ExamVersion ------------------------------------------
+
+  it("ExamDefinition requires a stable lowercase snake_case code", async () => {
+    const { def } = await resolveGraph();
+    const examDef = def(EXAM_CATALOG, "ExamDefinition");
+    expect(examDef(examDefinition)).toBe(true);
+    expect(examDef({ ...examDefinition, code: "KPSS" })).toBe(false); // must be lowercase
+    expect(examDef({ ...examDefinition, code: "1kpss" })).toBe(false); // must start a-z
+    expect(examDef({ ...examDefinition, code: "" })).toBe(false);
+    expect(examDef({ id: UUID_A, code: "kpss" })).toBe(false); // name missing
+  });
+
+  it("ExamVersion section layout carries questionCount/categoryGroup/order — relocated off legacy subjects (§M13.1)", async () => {
+    const { def } = await resolveGraph();
+    const version = def(EXAM_CATALOG, "ExamVersion");
+    expect(version(examVersion), JSON.stringify(version.errors)).toBe(true);
+    expect(version({ ...examVersion, sections: [] })).toBe(false); // minItems 1
+    expect(version({ ...examVersion, sections: undefined })).toBe(false);
+    const section = def(EXAM_CATALOG, "ExamVersionSection");
+    expect(section({ ...examVersionSection, questionCount: 0 })).toBe(false); // minimum 1
+    expect(section({ ...examVersionSection, order: -1 })).toBe(false); // minimum 0
+    expect(section({ curriculumSubjectId: UUID_B, questionCount: 1, categoryGroup: "gy" })).toBe(false); // order missing
+  });
+
+  it("ExamVersion is immutable-on-publish only — no draft/archived/deprecated lifecycle field exists", async () => {
+    const reg = await loadRegistry();
+    const mod = reg.byId.get("https://contracts.kpss-os.dev/schema/shared/exam-catalog.v1.json")!;
+    const props = Object.keys(mod.doc.$defs.ExamVersion.properties);
+    expect(props.sort()).toEqual(["examDefinitionId", "id", "publishedAt", "sections"].sort());
+  });
+
+  // --- CurriculumVersion subject/topic hierarchy -----------------------------
+
+  it("CurriculumVersion models a subject -> topic hierarchy with nullable legacy mapping ids", async () => {
+    const { def } = await resolveGraph();
+    const version = def(CURRICULUM, "CurriculumVersion");
+    expect(version(curriculumVersion), JSON.stringify(version.errors)).toBe(true);
+    expect(version({ ...curriculumVersion, subjects: [] })).toBe(false); // minItems 1
+    const subject = def(CURRICULUM, "CurriculumSubject");
+    expect(subject({ ...curriculumSubject, topics: [] })).toBe(true); // a new subject MAY have zero topics yet
+    expect(subject({ ...curriculumSubject, legacySubjectId: UUID_A })).toBe(true); // a migrated subject
+    expect(subject({ ...curriculumSubject, legacySubjectId: undefined })).toBe(false); // key required, even though nullable
+    const topic = def(CURRICULUM, "CurriculumTopic");
+    expect(topic(curriculumTopic)).toBe(true);
+    expect(topic({ ...curriculumTopic, legacyTopicId: "not-a-uuid" })).toBe(false);
+  });
+
+  it("CurriculumSubject/Topic/Version carry no question-count, category, weight, or Concept reference (§M13.1 ownership boundary)", async () => {
+    const reg = await loadRegistry();
+    const mod = reg.byId.get("https://contracts.kpss-os.dev/schema/shared/curriculum.v1.json")!;
+    for (const name of ["CurriculumSubject", "CurriculumTopic", "CurriculumVersion"]) {
+      const props = Object.keys(mod.doc.$defs[name].properties);
+      expect(props, name).not.toContain("questionCount");
+      expect(props, name).not.toContain("category");
+      expect(props, name).not.toContain("weight");
+      expect(props, name).not.toContain("conceptId");
+    }
+    // Curriculum Registry did NOT absorb Concept ownership — no such resource is registered at all.
+    expect(reg.byId.has("https://contracts.kpss-os.dev/schema/shared/concept.v1.json")).toBe(false);
+  });
+
+  // --- Preparation: no accidental single-Preparation invariant ---------------
+
+  it("Preparation carries no selected/current/default flag that would imply exactly-one-per-user", async () => {
+    const reg = await loadRegistry();
+    const mod = reg.byId.get("https://contracts.kpss-os.dev/schema/shared/preparation.v1.json")!;
+    const props = Object.keys(mod.doc.$defs.Preparation.properties);
+    for (const forbidden of ["selected", "current", "isDefault", "isSelected", "isCurrent", "active"]) {
+      expect(props, forbidden).not.toContain(forbidden);
+    }
+  });
+
+  it("a user MAY own many Preparation values — two distinct Preparations for the same userId both validate independently", async () => {
+    const { def } = await resolveGraph();
+    const validate = def(PREPARATION, "Preparation");
+    const first = { ...preparation, id: UUID_A, origin: "user_created" };
+    const second = { ...preparation, id: UUID_C, origin: "user_created" }; // same userId, different id
+    expect(validate(first)).toBe(true);
+    expect(validate(second)).toBe(true); // the schema has no notion of `first` at all — proves no singleton coupling
+  });
+
+  it("PreparationOrigin is exactly {migration_baseline, user_created} — no other provenance value", async () => {
+    const { def } = await resolveGraph();
+    const origin = def(PREPARATION, "PreparationOrigin");
+    expect(origin("migration_baseline")).toBe(true);
+    expect(origin("user_created")).toBe(true);
+    expect(origin("admin_created")).toBe(false);
+    expect(origin("")).toBe(false);
+  });
+
+  it("Preparation requires userId + a pinned ExamVersion + a pinned CurriculumVersion reference", async () => {
+    const { def } = await resolveGraph();
+    const validate = def(PREPARATION, "Preparation");
+    expect(validate({ ...preparation, examVersionId: undefined })).toBe(false);
+    expect(validate({ ...preparation, curriculumVersionId: undefined })).toBe(false);
+    expect(validate({ ...preparation, userId: undefined })).toBe(false);
+  });
+
+  // --- new-producer strict enriched envelope compatibility for the 3 new events
+
+  const W3A_EVENTS = [
+    {
+      module: "events/exam-version-published.v1.json",
+      defName: "ExamVersionPublishedEvent",
+      aggregateType: "examVersion",
+      eventType: "examCatalog.examVersionPublished",
+      payload: { examVersionId: UUID_A, examDefinitionId: UUID_B },
+    },
+    {
+      module: "events/curriculum-version-published.v1.json",
+      defName: "CurriculumVersionPublishedEvent",
+      aggregateType: "curriculumVersion",
+      eventType: "curriculum.curriculumVersionPublished",
+      payload: { curriculumVersionId: UUID_A },
+    },
+    {
+      module: "events/preparation-created.v1.json",
+      defName: "PreparationCreatedEvent",
+      aggregateType: "preparation",
+      eventType: "preparation.preparationCreated",
+      payload: { preparationId: UUID_A, userId: UUID_B, examVersionId: UUID_C, curriculumVersionId: UUID_A },
+    },
+  ] as const;
+
+  it.each(W3A_EVENTS)(
+    "$eventType is a strict enriched new-producer event (correlationId/causationId/aggregate identity REQUIRED)",
+    async ({ module, defName, aggregateType, eventType, payload }) => {
+      const { def } = await resolveGraph();
+      const validate = def(module, defName);
+      const base = {
+        eventId: UUID_A,
+        type: eventType,
+        version: "1.0.0",
+        occurredAt: "2026-09-24T12:00:00.000Z",
+        traceId: "root-op-1",
+        producer: "test-producer",
+        payload,
+        correlationId: "root-op-1",
+        causationId: null as string | null,
+        aggregateType,
+        aggregateId: UUID_A,
+      };
+      expect(validate(base), JSON.stringify(validate.errors)).toBe(true);
+      expect(validate({ ...base, correlationId: undefined })).toBe(false);
+      expect(validate({ ...base, causationId: undefined })).toBe(false); // required KEY; only its VALUE may be null
+      expect(validate({ ...base, aggregateType: undefined })).toBe(false);
+      expect(validate({ ...base, aggregateType: "wrong" })).toBe(false); // const-pinned per event
+      expect(validate({ ...base, aggregateId: undefined })).toBe(false);
+      expect(validate({ ...base, correlationId: "has spaces" })).toBe(false); // strict LineageId
+      expect(validate({ ...base, type: "wrong.discriminant" })).toBe(false);
+      expect(validate({ ...base, version: "2.0.0" })).toBe(false); // MAJOR pinned to 1
+    },
+  );
+
+  // --- command / query request+response wrappers ------------------------------
+
+  it("PublishExamVersion / PublishCurriculumVersion / CreatePreparation commands validate a full round trip", async () => {
+    const { def } = await resolveGraph();
+    const publishExam = def("commands/exam-catalog.publish-exam-version.v1.json", "PublishExamVersionRequest");
+    expect(publishExam({ id: examVersion.id, examDefinitionId: examVersion.examDefinitionId, sections: examVersion.sections })).toBe(true);
+    expect(publishExam({ id: examVersion.id, examDefinitionId: examVersion.examDefinitionId, sections: [] })).toBe(false); // minItems 1
+    const publishExamRes = def("commands/exam-catalog.publish-exam-version.v1.json", "PublishExamVersionResponse");
+    expect(publishExamRes({ examVersion })).toBe(true);
+
+    const publishCurriculum = def("commands/curriculum.publish-curriculum-version.v1.json", "PublishCurriculumVersionRequest");
+    expect(publishCurriculum({ id: curriculumVersion.id, subjects: curriculumVersion.subjects })).toBe(true);
+    expect(publishCurriculum({ id: curriculumVersion.id, subjects: [] })).toBe(false); // minItems 1
+    const publishCurriculumRes = def("commands/curriculum.publish-curriculum-version.v1.json", "PublishCurriculumVersionResponse");
+    expect(publishCurriculumRes({ curriculumVersion })).toBe(true);
+
+    const createPrep = def("commands/preparation.create-preparation.v1.json", "CreatePreparationRequest");
+    expect(createPrep({ id: preparation.id, userId: preparation.userId, examVersionId: preparation.examVersionId, curriculumVersionId: preparation.curriculumVersionId, origin: preparation.origin })).toBe(true);
+    expect(createPrep({ id: preparation.id, userId: preparation.userId, examVersionId: preparation.examVersionId, curriculumVersionId: preparation.curriculumVersionId, origin: "admin_created" })).toBe(false);
+    const createPrepRes = def("commands/preparation.create-preparation.v1.json", "CreatePreparationResponse");
+    expect(createPrepRes({ preparation })).toBe(true);
+  });
+
+  it("GetExamVersion / GetCurriculumVersion / GetPreparation queries validate an id-only request and a full response", async () => {
+    const { def } = await resolveGraph();
+    const getExam = def("queries/exam-catalog.get-exam-version.v1.json", "GetExamVersionRequest");
+    expect(getExam({ id: examVersion.id })).toBe(true);
+    expect(getExam({})).toBe(false);
+    const getExamRes = def("queries/exam-catalog.get-exam-version.v1.json", "GetExamVersionResponse");
+    expect(getExamRes({ examVersion })).toBe(true);
+
+    const getCurriculum = def("queries/curriculum.get-curriculum-version.v1.json", "GetCurriculumVersionRequest");
+    expect(getCurriculum({ id: curriculumVersion.id })).toBe(true);
+    const getCurriculumRes = def("queries/curriculum.get-curriculum-version.v1.json", "GetCurriculumVersionResponse");
+    expect(getCurriculumRes({ curriculumVersion })).toBe(true);
+
+    const getPrep = def("queries/preparation.get-preparation.v1.json", "GetPreparationRequest");
+    expect(getPrep({ id: preparation.id })).toBe(true);
+    const getPrepRes = def("queries/preparation.get-preparation.v1.json", "GetPreparationResponse");
+    expect(getPrepRes({ preparation })).toBe(true);
+  });
+
+  // --- generated-target parity spot-check (TS/Java/Kotlin/Go all carry the new vocabulary)
+
+  it("the new vocabulary is generated into every neutral target (TS/Java/Kotlin/Go)", async () => {
+    const ts = await readFile(path.join(REPO_ROOT, "packages/contracts/src/generated/contracts.ts"), "utf8");
+    for (const name of ["ExamDefinition", "ExamVersion", "ExamVersionSection", "CurriculumVersion", "CurriculumSubject", "CurriculumTopic", "Preparation", "PreparationOrigin"]) {
+      expect(ts, name).toMatch(new RegExp(`\\b${name}\\b`));
+    }
+    const go = await readFile(path.join(REPO_ROOT, "contracts/generated/go/contracts.go"), "utf8");
+    expect(go).toMatch(/type ExamVersion struct/);
+    expect(go).toMatch(/type CurriculumVersion struct/);
+    expect(go).toMatch(/type Preparation struct/);
+    const kt = await readFile(path.join(REPO_ROOT, "contracts/generated/kotlin/Contracts.kt"), "utf8");
+    expect(kt).toMatch(/data class ExamVersion\(/);
+    expect(kt).toMatch(/data class CurriculumVersion\(/);
+    expect(kt).toMatch(/data class Preparation\(/);
+    const javaDir = path.join(REPO_ROOT, "contracts/generated/java/dev/kpssos/contracts/generated");
+    for (const cls of ["ExamVersion", "CurriculumVersion", "Preparation", "PreparationCreatedEvent", "ExamVersionPublishedEvent", "CurriculumVersionPublishedEvent"]) {
+      const src = await readFile(path.join(javaDir, `${cls}.java`), "utf8");
+      expect(src, cls).toMatch(new RegExp(`class ${cls}\\b`));
+    }
   });
 });

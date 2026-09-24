@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.kpss-os.dev/schema/queries/exam-catalog.get-exam-version.v1.json",
+  "title": "examCatalog.getExamVersion query (v1)",
+  "description": "Query: fetch a single published ExamVersion by ID (MIGRATION_ROADMAP §M13.1/§M13.5). W3-A defines the contract only: no route, no handler, no runtime, no persistence exists yet — Target owner: Spring Exam Catalog (§M13.5), which does not exist yet.",
+  "x-contract": {
+    "kind": "query",
+    "name": "examCatalog.getExamVersion",
+    "version": 1,
+    "transport": "NOT BOUND — W3-A is contract-only (MIGRATION_ROADMAP §M13, execution-governance §M8.1).",
+    "compatibility": "tolerant-reader"
+  },
+  "$defs": {
+    "GetExamVersionRequest": {
+      "title": "GetExamVersionRequest",
+      "type": "object",
+      "description": "The ExamVersion to fetch.",
+      "properties": {
+        "id": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "The ExamVersion identity."
+        }
+      },
+      "required": ["id"]
+    },
+    "GetExamVersionResponse": {
+      "title": "GetExamVersionResponse",
+      "type": "object",
+      "description": "The requested ExamVersion.",
+      "properties": {
+        "examVersion": { "$ref": "https://contracts.kpss-os.dev/schema/shared/exam-catalog.v1.json#/$defs/ExamVersion" }
+      },
+      "required": ["examVersion"]
+    }
+  }
+}

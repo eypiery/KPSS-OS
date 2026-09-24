@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.kpss-os.dev/schema/events/curriculum-version-published.v1.json",
+  "title": "CurriculumVersionPublishedEvent contract (v1)",
+  "description": "Emitted when a new CurriculumVersion is published (MIGRATION_ROADMAP §M13.2/§M13.5). New producer — the enriched envelope shape is REQUIRED (M9.2). W3-A defines the contract only: no producer wiring, no consumer, no Curriculum Registry runtime exists yet.",
+  "x-contract": {
+    "kind": "event",
+    "name": "curriculum.curriculumVersionPublished",
+    "version": 1,
+    "eventType": "curriculum.curriculumVersionPublished",
+    "aggregateType": "curriculumVersion",
+    "producer": "platform-curriculum",
+    "compatibility": "tolerant-reader",
+    "envelopeMajor": 1,
+    "source": "NOT YET IMPLEMENTED. Would be emitted by the Spring Curriculum Registry module (§M13.5), which does not exist yet — via the same transactional-outbox mechanism already proven in platform-account's OutboxRelay (Wave 1)."
+  },
+  "$ref": "#/$defs/CurriculumVersionPublishedEvent",
+  "$defs": {
+    "CurriculumVersionPublishedEvent": {
+      "title": "CurriculumVersionPublishedEvent",
+      "type": "object",
+      "description": "EventEnvelope narrowed to the `curriculum.curriculumVersionPublished` fact, in the strict enriched new-producer shape (M9.2).",
+      "allOf": [
+        { "$ref": "https://contracts.kpss-os.dev/schema/shared/event-envelope.v1.json#/$defs/EventEnvelope" },
+        {
+          "properties": {
+            "type": { "$ref": "#/$defs/CurriculumVersionPublishedEventType" },
+            "version": { "$ref": "#/$defs/CurriculumVersionPublishedEnvelopeVersion" },
+            "payload": { "$ref": "#/$defs/CurriculumVersionPublishedPayload" },
+            "correlationId": {
+              "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/LineageId",
+              "description": "New producer — REQUIRED, strict bounded LineageId (§O10)."
+            },
+            "causationId": {
+              "type": ["string", "null"],
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "New producer — REQUIRED key; `null` only at a genuine root. NEVER equal to this event's own `eventId`; NEVER equal to `correlationId` (§O10)."
+            },
+            "aggregateType": {
+              "type": "string",
+              "const": "curriculumVersion",
+              "description": "New producer — REQUIRED (§C9 aggregate_type). Always \"curriculumVersion\" for this event."
+            },
+            "aggregateId": {
+              "type": "string",
+              "minLength": 1,
+              "description": "New producer — REQUIRED (§C9 aggregate_id). The published CurriculumVersion's `id`."
+            }
+          },
+          "required": ["type", "version", "payload", "correlationId", "causationId", "aggregateType", "aggregateId"]
+        }
+      ]
+    },
+    "CurriculumVersionPublishedEventType": {
+      "title": "CurriculumVersionPublishedEventType",
+      "type": "string",
+      "const": "curriculum.curriculumVersionPublished",
+      "description": "Discriminant literal for this event contract."
+    },
+    "CurriculumVersionPublishedEnvelopeVersion": {
+      "title": "CurriculumVersionPublishedEnvelopeVersion",
+      "type": "string",
+      "pattern": "^1\\.\\d+\\.\\d+$",
+      "description": "Envelope contract version — MAJOR must equal this contract's x-contract.version (1)."
+    },
+    "CurriculumVersionPublishedPayload": {
+      "title": "CurriculumVersionPublishedPayload",
+      "type": "object",
+      "description": "Bounded payload: stable identifiers only (§C9.1). The publication time is the envelope `occurredAt`.",
+      "properties": {
+        "curriculumVersionId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "The newly-published CurriculumVersion's identity."
+        }
+      },
+      "required": ["curriculumVersionId"]
+    }
+  }
+}

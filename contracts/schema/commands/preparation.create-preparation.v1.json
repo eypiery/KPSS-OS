@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.kpss-os.dev/schema/commands/preparation.create-preparation.v1.json",
+  "title": "preparation.createPreparation command (v1)",
+  "description": "Creates a Preparation for a learner, pinning one immutable ExamVersion and one immutable CurriculumVersion (MIGRATION_ROADMAP §M13.4). Covers BOTH the `migration_baseline` case (exactly one, created once per existing learner at cutover — §M13.4 'do not fabricate multiple historical Preparations the data cannot prove') and the `user_created` case (a learner creating an additional Preparation after migration). This command carries no 'is this the user's only/current Preparation' semantic — the backend permits many Preparations per user from the first call. W3-A defines the contract only: no route, no handler, no runtime, no backfill exists yet.",
+  "x-contract": {
+    "kind": "command",
+    "name": "preparation.createPreparation",
+    "version": 1,
+    "transport": "NOT BOUND — W3-A is contract-only (MIGRATION_ROADMAP §M13, execution-governance §M8.1). Target owner: Spring Preparation (§M13.5), which does not exist yet.",
+    "retrySafety": "NOT GUARANTEED by this contract-only slice. Deterministic-ID idempotency for the migration_baseline case (§M13.4) belongs to the Preparation persistence/backfill slice (W3-D), which does not exist yet.",
+    "compatibility": "tolerant-reader"
+  },
+  "$defs": {
+    "CreatePreparationRequest": {
+      "title": "CreatePreparationRequest",
+      "type": "object",
+      "description": "The Preparation to create. `id` is caller-supplied so a `migration_baseline` backfill can reproduce the deterministic identity described in §M13.4 across restarts; a `user_created` Preparation supplies a freshly generated ID.",
+      "properties": {
+        "id": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "The Preparation identity to create. Creation must fail if this ID already exists."
+        },
+        "userId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "The owning learner's Supabase Auth `sub`."
+        },
+        "examVersionId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "The ExamVersion to pin. Must reference an already-published ExamVersion."
+        },
+        "curriculumVersionId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "The CurriculumVersion to pin. Must reference an already-published CurriculumVersion."
+        },
+        "origin": { "$ref": "https://contracts.kpss-os.dev/schema/shared/preparation.v1.json#/$defs/PreparationOrigin" }
+      },
+      "required": ["id", "userId", "examVersionId", "curriculumVersionId", "origin"]
+    },
+    "CreatePreparationResponse": {
+      "title": "CreatePreparationResponse",
+      "type": "object",
+      "description": "The created Preparation, echoed in full for read-your-writes (§R6).",
+      "properties": {
+        "preparation": { "$ref": "https://contracts.kpss-os.dev/schema/shared/preparation.v1.json#/$defs/Preparation" }
+      },
+      "required": ["preparation"]
+    }
+  }
+}

@@ -1,0 +1,93 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.kpss-os.dev/schema/events/preparation-created.v1.json",
+  "title": "PreparationCreatedEvent contract (v1)",
+  "description": "Emitted when a new Preparation is created — either a `migration_baseline` (§M13.4) or a `user_created` Preparation. New producer — the enriched envelope shape is REQUIRED (M9.2). W3-A defines the contract only: no producer wiring, no consumer, no Preparation runtime exists yet.",
+  "x-contract": {
+    "kind": "event",
+    "name": "preparation.preparationCreated",
+    "version": 1,
+    "eventType": "preparation.preparationCreated",
+    "aggregateType": "preparation",
+    "producer": "platform-preparation",
+    "compatibility": "tolerant-reader",
+    "envelopeMajor": 1,
+    "source": "NOT YET IMPLEMENTED. Would be emitted by the Spring Preparation module (§M13.5), which does not exist yet — via the same transactional-outbox mechanism already proven in platform-account's OutboxRelay (Wave 1)."
+  },
+  "$ref": "#/$defs/PreparationCreatedEvent",
+  "$defs": {
+    "PreparationCreatedEvent": {
+      "title": "PreparationCreatedEvent",
+      "type": "object",
+      "description": "EventEnvelope narrowed to the `preparation.preparationCreated` fact, in the strict enriched new-producer shape (M9.2).",
+      "allOf": [
+        { "$ref": "https://contracts.kpss-os.dev/schema/shared/event-envelope.v1.json#/$defs/EventEnvelope" },
+        {
+          "properties": {
+            "type": { "$ref": "#/$defs/PreparationCreatedEventType" },
+            "version": { "$ref": "#/$defs/PreparationCreatedEnvelopeVersion" },
+            "payload": { "$ref": "#/$defs/PreparationCreatedPayload" },
+            "correlationId": {
+              "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/LineageId",
+              "description": "New producer — REQUIRED, strict bounded LineageId (§O10)."
+            },
+            "causationId": {
+              "type": ["string", "null"],
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "New producer — REQUIRED key; `null` only at a genuine root. NEVER equal to this event's own `eventId`; NEVER equal to `correlationId` (§O10)."
+            },
+            "aggregateType": {
+              "type": "string",
+              "const": "preparation",
+              "description": "New producer — REQUIRED (§C9 aggregate_type). Always \"preparation\" for this event."
+            },
+            "aggregateId": {
+              "type": "string",
+              "minLength": 1,
+              "description": "New producer — REQUIRED (§C9 aggregate_id). The created Preparation's `id`."
+            }
+          },
+          "required": ["type", "version", "payload", "correlationId", "causationId", "aggregateType", "aggregateId"]
+        }
+      ]
+    },
+    "PreparationCreatedEventType": {
+      "title": "PreparationCreatedEventType",
+      "type": "string",
+      "const": "preparation.preparationCreated",
+      "description": "Discriminant literal for this event contract."
+    },
+    "PreparationCreatedEnvelopeVersion": {
+      "title": "PreparationCreatedEnvelopeVersion",
+      "type": "string",
+      "pattern": "^1\\.\\d+\\.\\d+$",
+      "description": "Envelope contract version — MAJOR must equal this contract's x-contract.version (1)."
+    },
+    "PreparationCreatedPayload": {
+      "title": "PreparationCreatedPayload",
+      "type": "object",
+      "description": "Bounded payload: stable identifiers only (§C9.1). The creation time is the envelope `occurredAt`.",
+      "properties": {
+        "preparationId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "The newly-created Preparation's identity."
+        },
+        "userId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "The owning learner's Supabase Auth `sub`."
+        },
+        "examVersionId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "The pinned ExamVersion's identity."
+        },
+        "curriculumVersionId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "The pinned CurriculumVersion's identity."
+        }
+      },
+      "required": ["preparationId", "userId", "examVersionId", "curriculumVersionId"]
+    }
+  }
+}

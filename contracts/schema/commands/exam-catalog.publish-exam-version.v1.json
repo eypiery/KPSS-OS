@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.kpss-os.dev/schema/commands/exam-catalog.publish-exam-version.v1.json",
+  "title": "examCatalog.publishExamVersion command (v1)",
+  "description": "Publishes a new immutable ExamVersion for an existing ExamDefinition (MIGRATION_ROADMAP §M13.1 / §M13.5 'Exam Catalog | none -> Spring Exam Catalog | greenfield; publish the KPSS ExamVersion'). ExamDefinition creation/seeding itself is a migration-time concern (Wave 3 slice W3-C), not a public command surface in W3-A — this command assumes the target ExamDefinition already exists and is referenced by ID. Once published, the resulting ExamVersion is immutable; there is no separate update/republish command because §M13 defines no mutation path for a published version, only a new version. W3-A defines the contract only: no route, no handler, no runtime, no persistence exists yet.",
+  "x-contract": {
+    "kind": "command",
+    "name": "examCatalog.publishExamVersion",
+    "version": 1,
+    "transport": "NOT BOUND — W3-A is contract-only (MIGRATION_ROADMAP §M13, execution-governance §M8.1). Target owner: Spring Exam Catalog (§M13.5), which does not exist yet.",
+    "retrySafety": "NOT GUARANTEED by this contract-only slice. Idempotency semantics belong to the Exam Catalog persistence slice (W3-C), which does not exist yet.",
+    "compatibility": "tolerant-reader"
+  },
+  "$defs": {
+    "PublishExamVersionRequest": {
+      "title": "PublishExamVersionRequest",
+      "type": "object",
+      "description": "The ExamVersion to publish. `id` is supplied by the caller (deterministic-ID generation for a migration run, or freshly generated for a manually-authored version) rather than assigned by the command, so a migration slice can reproduce the same identity across restartable backfill attempts.",
+      "properties": {
+        "id": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "The ExamVersion identity to publish under. Publication must fail if this ID already exists (immutability — no republish)."
+        },
+        "examDefinitionId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "The existing ExamDefinition this version belongs to."
+        },
+        "sections": {
+          "type": "array",
+          "items": { "$ref": "https://contracts.kpss-os.dev/schema/shared/exam-catalog.v1.json#/$defs/ExamVersionSection" },
+          "minItems": 1,
+          "description": "The section layout to publish, ordered by `order`."
+        }
+      },
+      "required": ["id", "examDefinitionId", "sections"]
+    },
+    "PublishExamVersionResponse": {
+      "title": "PublishExamVersionResponse",
+      "type": "object",
+      "description": "The published ExamVersion, echoed in full for read-your-writes (§R6).",
+      "properties": {
+        "examVersion": { "$ref": "https://contracts.kpss-os.dev/schema/shared/exam-catalog.v1.json#/$defs/ExamVersion" }
+      },
+      "required": ["examVersion"]
+    }
+  }
+}

@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.kpss-os.dev/schema/commands/curriculum.publish-curriculum-version.v1.json",
+  "title": "curriculum.publishCurriculumVersion command (v1)",
+  "description": "Publishes a new immutable CurriculumVersion (MIGRATION_ROADMAP §M13.2 / §M13.5 'Curriculum Registry | Core subjects/topics (mutable) -> Spring Curriculum Registry | strangler: Core tree -> published CurriculumVersion'). Once published, the resulting CurriculumVersion is immutable; a later curriculum change is a new CurriculumVersion, never a mutation of this one. W3-A defines the contract only: no route, no handler, no runtime, no migration exists yet.",
+  "x-contract": {
+    "kind": "command",
+    "name": "curriculum.publishCurriculumVersion",
+    "version": 1,
+    "transport": "NOT BOUND — W3-A is contract-only (MIGRATION_ROADMAP §M13, execution-governance §M8.1). Target owner: Spring Curriculum Registry (§M13.5), which does not exist yet.",
+    "retrySafety": "NOT GUARANTEED by this contract-only slice. Idempotency and the node-for-node legacy reconciliation (§M13.2) belong to the Curriculum Registry persistence slice (W3-B), which does not exist yet.",
+    "compatibility": "tolerant-reader"
+  },
+  "$defs": {
+    "PublishCurriculumVersionRequest": {
+      "title": "PublishCurriculumVersionRequest",
+      "type": "object",
+      "description": "The CurriculumVersion to publish. `id` is caller-supplied (deterministic per §M13.2 for a migration run) so a restartable backfill can reproduce the same identity.",
+      "properties": {
+        "id": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "The CurriculumVersion identity to publish under. Publication must fail if this ID already exists (immutability — no republish)."
+        },
+        "subjects": {
+          "type": "array",
+          "items": { "$ref": "https://contracts.kpss-os.dev/schema/shared/curriculum.v1.json#/$defs/CurriculumSubject" },
+          "minItems": 1,
+          "description": "The subject/topic tree to publish, ordered by `order`."
+        }
+      },
+      "required": ["id", "subjects"]
+    },
+    "PublishCurriculumVersionResponse": {
+      "title": "PublishCurriculumVersionResponse",
+      "type": "object",
+      "description": "The published CurriculumVersion, echoed in full for read-your-writes (§R6).",
+      "properties": {
+        "curriculumVersion": { "$ref": "https://contracts.kpss-os.dev/schema/shared/curriculum.v1.json#/$defs/CurriculumVersion" }
+      },
+      "required": ["curriculumVersion"]
+    }
+  }
+}

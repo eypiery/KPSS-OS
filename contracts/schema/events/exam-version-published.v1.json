@@ -1,0 +1,85 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.kpss-os.dev/schema/events/exam-version-published.v1.json",
+  "title": "ExamVersionPublishedEvent contract (v1)",
+  "description": "Emitted when a new ExamVersion is published (MIGRATION_ROADMAP §M13.1/§M13.5). New producer — the enriched envelope shape is REQUIRED (M9.2), matching every other new-producer contract in this repository (e.g. account-registered.v1.json). W3-A defines the contract only: no producer wiring, no consumer, no Exam Catalog runtime exists yet.",
+  "x-contract": {
+    "kind": "event",
+    "name": "examCatalog.examVersionPublished",
+    "version": 1,
+    "eventType": "examCatalog.examVersionPublished",
+    "aggregateType": "examVersion",
+    "producer": "platform-exam-catalog",
+    "compatibility": "tolerant-reader",
+    "envelopeMajor": 1,
+    "source": "NOT YET IMPLEMENTED. Would be emitted by the Spring Exam Catalog module (§M13.5), which does not exist yet — via the same transactional-outbox mechanism already proven in platform-account's OutboxRelay (Wave 1)."
+  },
+  "$ref": "#/$defs/ExamVersionPublishedEvent",
+  "$defs": {
+    "ExamVersionPublishedEvent": {
+      "title": "ExamVersionPublishedEvent",
+      "type": "object",
+      "description": "EventEnvelope narrowed to the `examCatalog.examVersionPublished` fact, in the strict enriched new-producer shape (M9.2).",
+      "allOf": [
+        { "$ref": "https://contracts.kpss-os.dev/schema/shared/event-envelope.v1.json#/$defs/EventEnvelope" },
+        {
+          "properties": {
+            "type": { "$ref": "#/$defs/ExamVersionPublishedEventType" },
+            "version": { "$ref": "#/$defs/ExamVersionPublishedEnvelopeVersion" },
+            "payload": { "$ref": "#/$defs/ExamVersionPublishedPayload" },
+            "correlationId": {
+              "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/LineageId",
+              "description": "New producer — REQUIRED, strict bounded LineageId (§O10)."
+            },
+            "causationId": {
+              "type": ["string", "null"],
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "New producer — REQUIRED key; `null` only at a genuine root. NEVER equal to this event's own `eventId`; NEVER equal to `correlationId` (§O10)."
+            },
+            "aggregateType": {
+              "type": "string",
+              "const": "examVersion",
+              "description": "New producer — REQUIRED (§C9 aggregate_type). Always \"examVersion\" for this event."
+            },
+            "aggregateId": {
+              "type": "string",
+              "minLength": 1,
+              "description": "New producer — REQUIRED (§C9 aggregate_id). The published ExamVersion's `id`."
+            }
+          },
+          "required": ["type", "version", "payload", "correlationId", "causationId", "aggregateType", "aggregateId"]
+        }
+      ]
+    },
+    "ExamVersionPublishedEventType": {
+      "title": "ExamVersionPublishedEventType",
+      "type": "string",
+      "const": "examCatalog.examVersionPublished",
+      "description": "Discriminant literal for this event contract."
+    },
+    "ExamVersionPublishedEnvelopeVersion": {
+      "title": "ExamVersionPublishedEnvelopeVersion",
+      "type": "string",
+      "pattern": "^1\\.\\d+\\.\\d+$",
+      "description": "Envelope contract version — MAJOR must equal this contract's x-contract.version (1)."
+    },
+    "ExamVersionPublishedPayload": {
+      "title": "ExamVersionPublishedPayload",
+      "type": "object",
+      "description": "Bounded payload: stable identifiers only (§C9.1). The publication time is the envelope `occurredAt`.",
+      "properties": {
+        "examVersionId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "The newly-published ExamVersion's identity."
+        },
+        "examDefinitionId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "The owning ExamDefinition's identity."
+        }
+      },
+      "required": ["examVersionId", "examDefinitionId"]
+    }
+  }
+}

@@ -1,0 +1,107 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.kpss-os.dev/schema/shared/curriculum.v1.json",
+  "title": "CurriculumRegistry shared vocabulary (v1)",
+  "description": "Wave 3 (MIGRATION_ROADMAP §M13.2) Curriculum Registry value types — the strangler target for the legacy `subjects`/`topics` tables. `CurriculumVersion` is immutable once published (§M13: 'immutable publish: CurriculumVersion v1'); `curriculumSubjectId` / `curriculumTopicId` are the deterministic identities §M13.2 requires ('the migration generates stable curriculum_version_id / curriculum_subject_id / curriculum_topic_id'). `legacySubjectId` / `legacyTopicId` carry the compatibility-window mapping (§M13.2: 'a legacy_topic_id -> curriculum_topic_id mapping table, retained for the compatibility window') — nullable, because a subject/topic created after migration has no legacy counterpart. No numeric 'weight' field is modeled here: §M13.1 assigns question-count/weight data to `ExamVersion` (exam-catalog.v1.json), not to Curriculum Registry, so duplicating it here would blur the ownership boundary both §M13.1 and this slice's own instructions insist stay unambiguous. `CurriculumTopic` carries no Concept reference — Topic<->Concept mapping is Curriculum-Registry-owned governance data (§M13.3) prepared in a later slice (W3-E), and Concept itself remains Knowledge Engine's (Wave 5) to define; this contract must not and does not create a Concept type. W3-A defines vocabulary only: no persistence, no Spring module, no migration exists yet.",
+  "x-contract": {
+    "kind": "shared",
+    "name": "curriculum.curriculumVersion",
+    "version": 1,
+    "compatibility": "tolerant-reader",
+    "source": "MIGRATION_ROADMAP §M13.2. Contract-only at W3-A: no Curriculum Registry table, schema, role, or runtime exists yet."
+  },
+  "$defs": {
+    "CurriculumTopic": {
+      "title": "CurriculumTopic",
+      "type": "object",
+      "description": "One topic within a CurriculumSubject, at a specific CurriculumVersion. Immutable once its parent CurriculumVersion is published.",
+      "properties": {
+        "id": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "Deterministic `curriculum_topic_id` (§M13.2). Stable across re-generation of the same source data."
+        },
+        "legacySubjectId": {
+          "description": "The legacy `subjects.id` this topic's parent maps from, if any (compatibility-window mapping, §M13.2). `null` for a topic with no legacy counterpart.",
+          "oneOf": [
+            { "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid" },
+            { "type": "null" }
+          ]
+        },
+        "legacyTopicId": {
+          "description": "The legacy `topics.id` this record maps from, if any (§M13.2 `legacy_topic_id -> curriculum_topic_id`). `null` for a topic with no legacy counterpart.",
+          "oneOf": [
+            { "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid" },
+            { "type": "null" }
+          ]
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Preserved verbatim from the legacy `topics.name` at migration (§M13.2 'no loss of ordering or mappings'), or set directly for a post-migration topic."
+        },
+        "order": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Preserved verbatim from legacy `topics.sortOrder` at migration (§M13.2), scoped within its parent CurriculumSubject."
+        }
+      },
+      "required": ["id", "legacySubjectId", "legacyTopicId", "name", "order"]
+    },
+    "CurriculumSubject": {
+      "title": "CurriculumSubject",
+      "type": "object",
+      "description": "One subject within a CurriculumVersion. Carries no question-count or category field — those are ExamVersion data (§M13.1); this type is exam-family-neutral curriculum structure only.",
+      "properties": {
+        "id": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "Deterministic `curriculum_subject_id` (§M13.2)."
+        },
+        "legacySubjectId": {
+          "description": "The legacy `subjects.id` this record maps from, if any (§M13.2 `legacy_subject_id -> curriculum_subject_id`). `null` for a subject with no legacy counterpart.",
+          "oneOf": [
+            { "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid" },
+            { "type": "null" }
+          ]
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Preserved verbatim from the legacy `subjects.name` at migration, or set directly for a post-migration subject."
+        },
+        "order": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Preserved verbatim from legacy `subjects.sortOrder` at migration (§M13.2)."
+        },
+        "topics": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/CurriculumTopic" },
+          "description": "This subject's topics, ordered by `order`. May be empty for a newly-created subject with no topics yet."
+        }
+      },
+      "required": ["id", "legacySubjectId", "name", "order", "topics"]
+    },
+    "CurriculumVersion": {
+      "title": "CurriculumVersion",
+      "type": "object",
+      "description": "A published, immutable curriculum version (§M13: 'immutable publish: CurriculumVersion v1'). No draft state is represented — existence of a CurriculumVersion value means it is published.",
+      "properties": {
+        "id": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "Deterministic `curriculum_version_id` (§M13.2). Immutable once published; a new revision is a new CurriculumVersion."
+        },
+        "publishedAt": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/IsoDateTime",
+          "description": "When this version was published. Set once; never updated."
+        },
+        "subjects": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/CurriculumSubject" },
+          "minItems": 1,
+          "description": "This version's subject tree, ordered by `order`."
+        }
+      },
+      "required": ["id", "publishedAt", "subjects"]
+    }
+  }
+}

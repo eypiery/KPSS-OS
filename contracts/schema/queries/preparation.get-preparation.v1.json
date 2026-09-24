@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.kpss-os.dev/schema/queries/preparation.get-preparation.v1.json",
+  "title": "preparation.getPreparation query (v1)",
+  "description": "Query: fetch a single Preparation by ID (MIGRATION_ROADMAP §M13.4/§M13.5). W3-A defines the contract only: no route, no handler, no runtime, no backfill exists yet — Target owner: Spring Preparation (§M13.5), which does not exist yet.",
+  "x-contract": {
+    "kind": "query",
+    "name": "preparation.getPreparation",
+    "version": 1,
+    "transport": "NOT BOUND — W3-A is contract-only (MIGRATION_ROADMAP §M13, execution-governance §M8.1).",
+    "compatibility": "tolerant-reader"
+  },
+  "$defs": {
+    "GetPreparationRequest": {
+      "title": "GetPreparationRequest",
+      "type": "object",
+      "description": "The Preparation to fetch.",
+      "properties": {
+        "id": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "The Preparation identity."
+        }
+      },
+      "required": ["id"]
+    },
+    "GetPreparationResponse": {
+      "title": "GetPreparationResponse",
+      "type": "object",
+      "description": "The requested Preparation.",
+      "properties": {
+        "preparation": { "$ref": "https://contracts.kpss-os.dev/schema/shared/preparation.v1.json#/$defs/Preparation" }
+      },
+      "required": ["preparation"]
+    }
+  }
+}

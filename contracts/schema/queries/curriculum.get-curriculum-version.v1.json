@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.kpss-os.dev/schema/queries/curriculum.get-curriculum-version.v1.json",
+  "title": "curriculum.getCurriculumVersion query (v1)",
+  "description": "Query: fetch a single published CurriculumVersion by ID (MIGRATION_ROADMAP §M13.2/§M13.5). W3-A defines the contract only: no route, no handler, no runtime, no migration exists yet — Target owner: Spring Curriculum Registry (§M13.5), which does not exist yet.",
+  "x-contract": {
+    "kind": "query",
+    "name": "curriculum.getCurriculumVersion",
+    "version": 1,
+    "transport": "NOT BOUND — W3-A is contract-only (MIGRATION_ROADMAP §M13, execution-governance §M8.1).",
+    "compatibility": "tolerant-reader"
+  },
+  "$defs": {
+    "GetCurriculumVersionRequest": {
+      "title": "GetCurriculumVersionRequest",
+      "type": "object",
+      "description": "The CurriculumVersion to fetch.",
+      "properties": {
+        "id": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "The CurriculumVersion identity."
+        }
+      },
+      "required": ["id"]
+    },
+    "GetCurriculumVersionResponse": {
+      "title": "GetCurriculumVersionResponse",
+      "type": "object",
+      "description": "The requested CurriculumVersion.",
+      "properties": {
+        "curriculumVersion": { "$ref": "https://contracts.kpss-os.dev/schema/shared/curriculum.v1.json#/$defs/CurriculumVersion" }
+      },
+      "required": ["curriculumVersion"]
+    }
+  }
+}

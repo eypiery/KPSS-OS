@@ -86,6 +86,65 @@ export const NEUTRAL_CONTRACT_MANIFEST: readonly NeutralContractManifestEntry[] 
     ]
   },
   {
+    "module": "shared/exam-catalog.v1.json",
+    "schemaId": "https://contracts.kpss-os.dev/schema/shared/exam-catalog.v1.json",
+    "kind": "shared",
+    "name": "examCatalog.examVersion",
+    "version": 1,
+    "compatibility": "tolerant-reader",
+    "milestone": null,
+    "eventType": null,
+    "envelopeMajor": null,
+    "enrichedType": null,
+    "transport": null,
+    "retrySafety": null,
+    "legacyTypes": [],
+    "defs": [
+      "ExamDefinition",
+      "ExamVersion",
+      "ExamVersionSection"
+    ]
+  },
+  {
+    "module": "shared/curriculum.v1.json",
+    "schemaId": "https://contracts.kpss-os.dev/schema/shared/curriculum.v1.json",
+    "kind": "shared",
+    "name": "curriculum.curriculumVersion",
+    "version": 1,
+    "compatibility": "tolerant-reader",
+    "milestone": null,
+    "eventType": null,
+    "envelopeMajor": null,
+    "enrichedType": null,
+    "transport": null,
+    "retrySafety": null,
+    "legacyTypes": [],
+    "defs": [
+      "CurriculumSubject",
+      "CurriculumTopic",
+      "CurriculumVersion"
+    ]
+  },
+  {
+    "module": "shared/preparation.v1.json",
+    "schemaId": "https://contracts.kpss-os.dev/schema/shared/preparation.v1.json",
+    "kind": "shared",
+    "name": "preparation.preparation",
+    "version": 1,
+    "compatibility": "tolerant-reader",
+    "milestone": null,
+    "eventType": null,
+    "envelopeMajor": null,
+    "enrichedType": null,
+    "transport": null,
+    "retrySafety": null,
+    "legacyTypes": [],
+    "defs": [
+      "Preparation",
+      "PreparationOrigin"
+    ]
+  },
+  {
     "module": "events/study-session-completed.v1.json",
     "schemaId": "https://contracts.kpss-os.dev/schema/events/study-session-completed.v1.json",
     "kind": "event",
@@ -193,6 +252,69 @@ export const NEUTRAL_CONTRACT_MANIFEST: readonly NeutralContractManifestEntry[] 
     ]
   },
   {
+    "module": "events/exam-version-published.v1.json",
+    "schemaId": "https://contracts.kpss-os.dev/schema/events/exam-version-published.v1.json",
+    "kind": "event",
+    "name": "examCatalog.examVersionPublished",
+    "version": 1,
+    "compatibility": "tolerant-reader",
+    "milestone": null,
+    "eventType": "examCatalog.examVersionPublished",
+    "envelopeMajor": 1,
+    "enrichedType": null,
+    "transport": null,
+    "retrySafety": null,
+    "legacyTypes": [],
+    "defs": [
+      "ExamVersionPublishedEnvelopeVersion",
+      "ExamVersionPublishedEvent",
+      "ExamVersionPublishedEventType",
+      "ExamVersionPublishedPayload"
+    ]
+  },
+  {
+    "module": "events/curriculum-version-published.v1.json",
+    "schemaId": "https://contracts.kpss-os.dev/schema/events/curriculum-version-published.v1.json",
+    "kind": "event",
+    "name": "curriculum.curriculumVersionPublished",
+    "version": 1,
+    "compatibility": "tolerant-reader",
+    "milestone": null,
+    "eventType": "curriculum.curriculumVersionPublished",
+    "envelopeMajor": 1,
+    "enrichedType": null,
+    "transport": null,
+    "retrySafety": null,
+    "legacyTypes": [],
+    "defs": [
+      "CurriculumVersionPublishedEnvelopeVersion",
+      "CurriculumVersionPublishedEvent",
+      "CurriculumVersionPublishedEventType",
+      "CurriculumVersionPublishedPayload"
+    ]
+  },
+  {
+    "module": "events/preparation-created.v1.json",
+    "schemaId": "https://contracts.kpss-os.dev/schema/events/preparation-created.v1.json",
+    "kind": "event",
+    "name": "preparation.preparationCreated",
+    "version": 1,
+    "compatibility": "tolerant-reader",
+    "milestone": null,
+    "eventType": "preparation.preparationCreated",
+    "envelopeMajor": 1,
+    "enrichedType": null,
+    "transport": null,
+    "retrySafety": null,
+    "legacyTypes": [],
+    "defs": [
+      "PreparationCreatedEnvelopeVersion",
+      "PreparationCreatedEvent",
+      "PreparationCreatedEventType",
+      "PreparationCreatedPayload"
+    ]
+  },
+  {
     "module": "commands/progress.submit-sr-review.v1.json",
     "schemaId": "https://contracts.kpss-os.dev/schema/commands/progress.submit-sr-review.v1.json",
     "kind": "command",
@@ -273,6 +395,63 @@ export const NEUTRAL_CONTRACT_MANIFEST: readonly NeutralContractManifestEntry[] 
     ]
   },
   {
+    "module": "commands/exam-catalog.publish-exam-version.v1.json",
+    "schemaId": "https://contracts.kpss-os.dev/schema/commands/exam-catalog.publish-exam-version.v1.json",
+    "kind": "command",
+    "name": "examCatalog.publishExamVersion",
+    "version": 1,
+    "compatibility": "tolerant-reader",
+    "milestone": null,
+    "eventType": null,
+    "envelopeMajor": null,
+    "enrichedType": null,
+    "transport": "NOT BOUND — W3-A is contract-only (MIGRATION_ROADMAP §M13, execution-governance §M8.1). Target owner: Spring Exam Catalog (§M13.5), which does not exist yet.",
+    "retrySafety": "NOT GUARANTEED by this contract-only slice. Idempotency semantics belong to the Exam Catalog persistence slice (W3-C), which does not exist yet.",
+    "legacyTypes": [],
+    "defs": [
+      "PublishExamVersionRequest",
+      "PublishExamVersionResponse"
+    ]
+  },
+  {
+    "module": "commands/curriculum.publish-curriculum-version.v1.json",
+    "schemaId": "https://contracts.kpss-os.dev/schema/commands/curriculum.publish-curriculum-version.v1.json",
+    "kind": "command",
+    "name": "curriculum.publishCurriculumVersion",
+    "version": 1,
+    "compatibility": "tolerant-reader",
+    "milestone": null,
+    "eventType": null,
+    "envelopeMajor": null,
+    "enrichedType": null,
+    "transport": "NOT BOUND — W3-A is contract-only (MIGRATION_ROADMAP §M13, execution-governance §M8.1). Target owner: Spring Curriculum Registry (§M13.5), which does not exist yet.",
+    "retrySafety": "NOT GUARANTEED by this contract-only slice. Idempotency and the node-for-node legacy reconciliation (§M13.2) belong to the Curriculum Registry persistence slice (W3-B), which does not exist yet.",
+    "legacyTypes": [],
+    "defs": [
+      "PublishCurriculumVersionRequest",
+      "PublishCurriculumVersionResponse"
+    ]
+  },
+  {
+    "module": "commands/preparation.create-preparation.v1.json",
+    "schemaId": "https://contracts.kpss-os.dev/schema/commands/preparation.create-preparation.v1.json",
+    "kind": "command",
+    "name": "preparation.createPreparation",
+    "version": 1,
+    "compatibility": "tolerant-reader",
+    "milestone": null,
+    "eventType": null,
+    "envelopeMajor": null,
+    "enrichedType": null,
+    "transport": "NOT BOUND — W3-A is contract-only (MIGRATION_ROADMAP §M13, execution-governance §M8.1). Target owner: Spring Preparation (§M13.5), which does not exist yet.",
+    "retrySafety": "NOT GUARANTEED by this contract-only slice. Deterministic-ID idempotency for the migration_baseline case (§M13.4) belongs to the Preparation persistence/backfill slice (W3-D), which does not exist yet.",
+    "legacyTypes": [],
+    "defs": [
+      "CreatePreparationRequest",
+      "CreatePreparationResponse"
+    ]
+  },
+  {
     "module": "queries/progress.get-due-reviews-summary.v1.json",
     "schemaId": "https://contracts.kpss-os.dev/schema/queries/progress.get-due-reviews-summary.v1.json",
     "kind": "query",
@@ -291,6 +470,63 @@ export const NEUTRAL_CONTRACT_MANIFEST: readonly NeutralContractManifestEntry[] 
     "defs": [
       "GetDueReviewsSummaryRequest",
       "GetDueReviewsSummaryResponse"
+    ]
+  },
+  {
+    "module": "queries/exam-catalog.get-exam-version.v1.json",
+    "schemaId": "https://contracts.kpss-os.dev/schema/queries/exam-catalog.get-exam-version.v1.json",
+    "kind": "query",
+    "name": "examCatalog.getExamVersion",
+    "version": 1,
+    "compatibility": "tolerant-reader",
+    "milestone": null,
+    "eventType": null,
+    "envelopeMajor": null,
+    "enrichedType": null,
+    "transport": "NOT BOUND — W3-A is contract-only (MIGRATION_ROADMAP §M13, execution-governance §M8.1).",
+    "retrySafety": null,
+    "legacyTypes": [],
+    "defs": [
+      "GetExamVersionRequest",
+      "GetExamVersionResponse"
+    ]
+  },
+  {
+    "module": "queries/curriculum.get-curriculum-version.v1.json",
+    "schemaId": "https://contracts.kpss-os.dev/schema/queries/curriculum.get-curriculum-version.v1.json",
+    "kind": "query",
+    "name": "curriculum.getCurriculumVersion",
+    "version": 1,
+    "compatibility": "tolerant-reader",
+    "milestone": null,
+    "eventType": null,
+    "envelopeMajor": null,
+    "enrichedType": null,
+    "transport": "NOT BOUND — W3-A is contract-only (MIGRATION_ROADMAP §M13, execution-governance §M8.1).",
+    "retrySafety": null,
+    "legacyTypes": [],
+    "defs": [
+      "GetCurriculumVersionRequest",
+      "GetCurriculumVersionResponse"
+    ]
+  },
+  {
+    "module": "queries/preparation.get-preparation.v1.json",
+    "schemaId": "https://contracts.kpss-os.dev/schema/queries/preparation.get-preparation.v1.json",
+    "kind": "query",
+    "name": "preparation.getPreparation",
+    "version": 1,
+    "compatibility": "tolerant-reader",
+    "milestone": null,
+    "eventType": null,
+    "envelopeMajor": null,
+    "enrichedType": null,
+    "transport": "NOT BOUND — W3-A is contract-only (MIGRATION_ROADMAP §M13, execution-governance §M8.1).",
+    "retrySafety": null,
+    "legacyTypes": [],
+    "defs": [
+      "GetPreparationRequest",
+      "GetPreparationResponse"
     ]
   }
 ] as const;

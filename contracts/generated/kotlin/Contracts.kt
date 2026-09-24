@@ -108,6 +108,76 @@ enum class AccountStandingState(val wireValue: String) {
     }
 }
 
+// The stable exam-family identity, independent of any particular version. Carries no mutable lifecycle field — an exam family's identity does not change; only its versions do.
+data class ExamDefinition(
+    val id: String, // required
+    val code: String, // required
+    val name: String // required
+)
+
+// One section of an ExamVersion's layout — the exam-version-owned data legacy `subjects` rows currently carry (§M13.1: `exam_question_count`, `category`, `sortOrder` all relocate here, never to Curriculum Registry).
+data class ExamVersionSection(
+    val curriculumSubjectId: String, // required
+    val questionCount: Long, // required
+    val categoryGroup: String, // required
+    val order: Long // required
+)
+
+// A published, immutable exam version (§M13: 'immutable publish: ... ExamVersion pinned'). No draft state is represented — existence of an ExamVersion value means it is published. `Preparation` (see preparation.v1.json) pins one ExamVersion by ID for its lifetime.
+data class ExamVersion(
+    val id: String, // required
+    val examDefinitionId: String, // required
+    val publishedAt: String, // required
+    val sections: List<ExamVersionSection> // required
+)
+
+// One topic within a CurriculumSubject, at a specific CurriculumVersion. Immutable once its parent CurriculumVersion is published.
+data class CurriculumTopic(
+    val id: String, // required
+    val legacySubjectId: Any?, // required
+    val legacyTopicId: Any?, // required
+    val name: String, // required
+    val order: Long // required
+)
+
+// One subject within a CurriculumVersion. Carries no question-count or category field — those are ExamVersion data (§M13.1); this type is exam-family-neutral curriculum structure only.
+data class CurriculumSubject(
+    val id: String, // required
+    val legacySubjectId: Any?, // required
+    val name: String, // required
+    val order: Long, // required
+    val topics: List<CurriculumTopic> // required
+)
+
+// A published, immutable curriculum version (§M13: 'immutable publish: CurriculumVersion v1'). No draft state is represented — existence of a CurriculumVersion value means it is published.
+data class CurriculumVersion(
+    val id: String, // required
+    val publishedAt: String, // required
+    val subjects: List<CurriculumSubject> // required
+)
+
+// Provenance discriminant (§M13.4 `preparation.origin = MIGRATION_BASELINE`). `migration_baseline` marks the exactly-one migrated Preparation created for an existing learner at cutover (never fabricated history for a learner who never existed); `user_created` marks any Preparation a user creates themselves after migration.
+enum class PreparationOrigin(val wireValue: String) {
+    MigrationBaseline("migration_baseline"),
+    UserCreated("user_created");
+
+    companion object {
+        fun fromWire(value: String): PreparationOrigin =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown PreparationOrigin wire value: $value")
+    }
+}
+
+// A learner's scoped exam preparation, pinned to one immutable ExamVersion and one immutable CurriculumVersion for its lifetime (§M13.4 'pin ExamVersion(KPSS current) + CurriculumVersion(v1)'). A user may own many Preparation values; this type carries no field that would make 'exactly one per user' a schema-level invariant.
+data class Preparation(
+    val id: String, // required
+    val userId: String, // required
+    val examVersionId: String, // required
+    val curriculumVersionId: String, // required
+    val origin: PreparationOrigin, // required
+    val createdAt: String // required
+)
+
 // EventEnvelope narrowed to the study.session.completed fact. The envelope MAJOR is pinned to this contract's x-contract.version (1); MINOR/PATCH may still evolve within major 1.
 data class StudySessionCompletedEvent(
     val eventId: String, // required
@@ -300,6 +370,112 @@ data class AccountDeletionRequestedPayload(
     val userId: String // required
 )
 
+// EventEnvelope narrowed to the `examCatalog.examVersionPublished` fact, in the strict enriched new-producer shape (M9.2).
+data class ExamVersionPublishedEvent(
+    val eventId: String, // required
+    val type: ExamVersionPublishedEventType, // required
+    val version: String, // required
+    val occurredAt: String, // required
+    val traceId: String, // required
+    val producer: String, // required
+    val payload: ExamVersionPublishedPayload, // required
+    val correlationId: String, // required
+    val causationId: String?, // required, nullable
+    val aggregateType: String, // required
+    val aggregateId: String, // required
+    val aggregateVersion: Long? = null, // optional
+    val traceparent: String? = null, // optional
+    val tracestate: String? = null // optional
+)
+
+// Discriminant literal for this event contract.
+enum class ExamVersionPublishedEventType(val wireValue: String) {
+    ExamCatalogExamVersionPublished("examCatalog.examVersionPublished");
+
+    companion object {
+        fun fromWire(value: String): ExamVersionPublishedEventType =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown ExamVersionPublishedEventType wire value: $value")
+    }
+}
+
+// Bounded payload: stable identifiers only (§C9.1). The publication time is the envelope `occurredAt`.
+data class ExamVersionPublishedPayload(
+    val examVersionId: String, // required
+    val examDefinitionId: String // required
+)
+
+// EventEnvelope narrowed to the `curriculum.curriculumVersionPublished` fact, in the strict enriched new-producer shape (M9.2).
+data class CurriculumVersionPublishedEvent(
+    val eventId: String, // required
+    val type: CurriculumVersionPublishedEventType, // required
+    val version: String, // required
+    val occurredAt: String, // required
+    val traceId: String, // required
+    val producer: String, // required
+    val payload: CurriculumVersionPublishedPayload, // required
+    val correlationId: String, // required
+    val causationId: String?, // required, nullable
+    val aggregateType: String, // required
+    val aggregateId: String, // required
+    val aggregateVersion: Long? = null, // optional
+    val traceparent: String? = null, // optional
+    val tracestate: String? = null // optional
+)
+
+// Discriminant literal for this event contract.
+enum class CurriculumVersionPublishedEventType(val wireValue: String) {
+    CurriculumCurriculumVersionPublished("curriculum.curriculumVersionPublished");
+
+    companion object {
+        fun fromWire(value: String): CurriculumVersionPublishedEventType =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown CurriculumVersionPublishedEventType wire value: $value")
+    }
+}
+
+// Bounded payload: stable identifiers only (§C9.1). The publication time is the envelope `occurredAt`.
+data class CurriculumVersionPublishedPayload(
+    val curriculumVersionId: String // required
+)
+
+// EventEnvelope narrowed to the `preparation.preparationCreated` fact, in the strict enriched new-producer shape (M9.2).
+data class PreparationCreatedEvent(
+    val eventId: String, // required
+    val type: PreparationCreatedEventType, // required
+    val version: String, // required
+    val occurredAt: String, // required
+    val traceId: String, // required
+    val producer: String, // required
+    val payload: PreparationCreatedPayload, // required
+    val correlationId: String, // required
+    val causationId: String?, // required, nullable
+    val aggregateType: String, // required
+    val aggregateId: String, // required
+    val aggregateVersion: Long? = null, // optional
+    val traceparent: String? = null, // optional
+    val tracestate: String? = null // optional
+)
+
+// Discriminant literal for this event contract.
+enum class PreparationCreatedEventType(val wireValue: String) {
+    PreparationPreparationCreated("preparation.preparationCreated");
+
+    companion object {
+        fun fromWire(value: String): PreparationCreatedEventType =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown PreparationCreatedEventType wire value: $value")
+    }
+}
+
+// Bounded payload: stable identifiers only (§C9.1). The creation time is the envelope `occurredAt`.
+data class PreparationCreatedPayload(
+    val preparationId: String, // required
+    val userId: String, // required
+    val examVersionId: String, // required
+    val curriculumVersionId: String // required
+)
+
 data class SubmitSrReviewRequest(
     val srItemId: String, // required
     val result: SrReviewResult // required
@@ -366,6 +542,43 @@ data class ReactivateAccountResponse(
     val standing: AccountStandingState // required
 )
 
+// The ExamVersion to publish. `id` is supplied by the caller (deterministic-ID generation for a migration run, or freshly generated for a manually-authored version) rather than assigned by the command, so a migration slice can reproduce the same identity across restartable backfill attempts.
+data class PublishExamVersionRequest(
+    val id: String, // required
+    val examDefinitionId: String, // required
+    val sections: List<ExamVersionSection> // required
+)
+
+// The published ExamVersion, echoed in full for read-your-writes (§R6).
+data class PublishExamVersionResponse(
+    val examVersion: ExamVersion // required
+)
+
+// The CurriculumVersion to publish. `id` is caller-supplied (deterministic per §M13.2 for a migration run) so a restartable backfill can reproduce the same identity.
+data class PublishCurriculumVersionRequest(
+    val id: String, // required
+    val subjects: List<CurriculumSubject> // required
+)
+
+// The published CurriculumVersion, echoed in full for read-your-writes (§R6).
+data class PublishCurriculumVersionResponse(
+    val curriculumVersion: CurriculumVersion // required
+)
+
+// The Preparation to create. `id` is caller-supplied so a `migration_baseline` backfill can reproduce the deterministic identity described in §M13.4 across restarts; a `user_created` Preparation supplies a freshly generated ID.
+data class CreatePreparationRequest(
+    val id: String, // required
+    val userId: String, // required
+    val examVersionId: String, // required
+    val curriculumVersionId: String, // required
+    val origin: PreparationOrigin // required
+)
+
+// The created Preparation, echoed in full for read-your-writes (§R6).
+data class CreatePreparationResponse(
+    val preparation: Preparation // required
+)
+
 // Query parameters. `today` defaults to the server's current date when omitted.
 data class GetDueReviewsSummaryRequest(
     val today: String? = null // optional
@@ -376,4 +589,34 @@ data class GetDueReviewsSummaryResponse(
     val overdueCount: Long, // required
     val totalActiveCount: Long, // required
     val items: List<SrItem> // required
+)
+
+// The ExamVersion to fetch.
+data class GetExamVersionRequest(
+    val id: String // required
+)
+
+// The requested ExamVersion.
+data class GetExamVersionResponse(
+    val examVersion: ExamVersion // required
+)
+
+// The CurriculumVersion to fetch.
+data class GetCurriculumVersionRequest(
+    val id: String // required
+)
+
+// The requested CurriculumVersion.
+data class GetCurriculumVersionResponse(
+    val curriculumVersion: CurriculumVersion // required
+)
+
+// The Preparation to fetch.
+data class GetPreparationRequest(
+    val id: String // required
+)
+
+// The requested Preparation.
+data class GetPreparationResponse(
+    val preparation: Preparation // required
 )
