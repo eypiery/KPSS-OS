@@ -4,10 +4,20 @@ Subordinate implementation document for `MIGRATION_ROADMAP.md` §M9.6 ("Spring
 introduction strategy"). It records the **foundation baseline** the roadmap requires
 *before the first Spring bounded context* and the **skeleton** that proves it locally.
 
-> **Status: candidate `DEV_READY`.** A runnable Spring modular-monolith skeleton with
+> **Status: `DEV_READY` — PASS, CLOSED.** A runnable Spring modular-monolith skeleton with
 > **no business context**. NON-AUTHORITATIVE — no Node owner changes, no traffic cutover,
 > no production deployment, no `EXTERNAL_CERTIFIED` claim. `docs/architecture/*` (the
 > CLOSED target architecture) is unchanged by this work.
+>
+> **Closure basis (local, current-branch, clean execution — not a provider/cloud claim):**
+> `container-smoke.sh` full pass (build, non-root, image secret scan, `/health/live`,
+> `/health/ready`, Account Lifecycle context health with no leak, graceful SIGTERM,
+> production-shaped container with dedicated migration credential, production probe
+> fence, migration/runtime network-boundedness against a stalling peer, JDBC
+> `?socketTimeout=0` override rejected on both the migration and runtime URLs);
+> `platform-foundation` 104/104, `platform-account` 109/109, `platform-app` 32 unit +
+> `AuthProbeIT` 7/7 + `ObservabilityIT` 3/3 all green on a clean build. This closes local
+> `DEV_READY` only — it is not, and must not be read as, `EXTERNAL_CERTIFIED` evidence.
 >
 > **Failure-boundary hardening** (targeted adversarial-audit remediation) is folded in —
 > R1 worker completion-generation provenance, R2 enforceable relay/backbone finite bounds,
