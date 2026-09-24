@@ -32,6 +32,13 @@
       <artifactId>platform-account</artifactId>
       <version>${project.version}</version>
     </dependency>
+    <!-- The Curriculum Registry bounded context (Wave 3 W3-B) — a sibling JAR module in the
+         SAME modular monolith — @Import-ed by PlatformApplication, its beans gated on config. -->
+    <dependency>
+      <groupId>dev.kpssos.platform</groupId>
+      <artifactId>platform-curriculum</artifactId>
+      <version>${project.version}</version>
+    </dependency>
 
     <!-- test -->
     <dependency>

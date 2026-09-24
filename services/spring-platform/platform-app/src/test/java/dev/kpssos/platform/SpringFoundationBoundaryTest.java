@@ -14,8 +14,9 @@ import com.tngtech.archunit.lang.ArchRule;
  * §M28). Comments are not the enforcement — these rules are.
  *
  * <p>Wave 2 W2-B added the first business bounded context, Account Lifecycle
- * ({@code dev.kpssos.platform.account}). The "no business context" rule now bans every
- * <b>other</b> context; a dedicated rule keeps Account Lifecycle inside its lane.
+ * ({@code dev.kpssos.platform.account}). Wave 3 W3-B added the second, Curriculum Registry
+ * ({@code dev.kpssos.platform.curriculum}). The "no business context" rule now bans every
+ * <b>other</b> context; a dedicated rule keeps each provisioned context inside its own lane.
  */
 @AnalyzeClasses(packages = "dev.kpssos.platform", importOptions = com.tngtech.archunit.core.importer.ImportOption.DoNotIncludeTests.class)
 class SpringFoundationBoundaryTest {
@@ -27,7 +28,7 @@ class SpringFoundationBoundaryTest {
               clazz.getPackageName().startsWith("dev.kpssos.platform")
                   || clazz.getPackageName().startsWith("dev.kpssos.contracts.generated"));
 
-  /** No Wave-3+ Spring business context exists yet — only the foundation + Account Lifecycle. */
+  /** No Wave-4+ Spring business context exists yet — only the foundation + Account Lifecycle + Curriculum Registry. */
   @ArchTest
   static final ArchRule no_business_context_package =
       noClasses()
@@ -36,14 +37,15 @@ class SpringFoundationBoundaryTest {
               "..platform.preparation..",
               "..platform.examcatalog..",
               "..platform.catalog..",
-              "..platform.curriculum..",
               "..platform.knowledgeengine..",
               "..platform.knowledge..",
               "..platform.questionbank..",
               "..platform.learning..",
               "..platform.planner..",
               "..platform.assessment..")
-          .because("only Account Lifecycle (Wave 2 W2-B) is provisioned; every later context starts at its own wave");
+          .because(
+              "only Account Lifecycle (Wave 2 W2-B) and Curriculum Registry (Wave 3 W3-B) are"
+                  + " provisioned; every later context starts at its own wave");
 
   /**
    * Account Lifecycle ({@code ..platform.account..}) may depend on the foundation, the
@@ -74,6 +76,35 @@ class SpringFoundationBoundaryTest {
                   + " it never reaches into the app or a sibling context");
 
   /**
+   * Curriculum Registry ({@code ..platform.curriculum..}) may depend on the foundation, the
+   * generated neutral contracts and its own package — never the app, never a sibling business
+   * context's internals (§M28). In particular it must not reach into Account Lifecycle, and
+   * must not create Exam Catalog / Preparation persistence (those are later slices, W3-C/W3-D).
+   */
+  @ArchTest
+  static final ArchRule curriculum_registry_stays_in_its_lane =
+      noClasses()
+          .that()
+          .resideInAPackage("..platform.curriculum..")
+          .should()
+          .dependOnClassesThat()
+          .resideInAnyPackage(
+              "..platform.app..",
+              "..platform.account..",
+              "..platform.preparation..",
+              "..platform.examcatalog..",
+              "..platform.catalog..",
+              "..platform.knowledgeengine..",
+              "..platform.knowledge..",
+              "..platform.questionbank..",
+              "..platform.learning..",
+              "..platform.planner..",
+              "..platform.assessment..")
+          .because(
+              "a bounded context depends only on the foundation + published contracts + itself (§M28);"
+                  + " it never reaches into the app or a sibling context");
+
+  /**
    * W2-B is provisioning only — Account Lifecycle exposes NO command authority. No HTTP
    * controller lives in its package (a public account command / cutover route is a later
    * stage, §M12.4 Stage 6+).
@@ -88,6 +119,21 @@ class SpringFoundationBoundaryTest {
           .orShould()
           .beAnnotatedWith(org.springframework.stereotype.Controller.class)
           .because("W2-B has no account command authority — no public authoritative account route");
+
+  /**
+   * W3-B is provisioning + local import/publish only — Curriculum Registry exposes NO public
+   * HTTP command authority (the neutral contract commands/queries are wired by a later slice).
+   */
+  @ArchTest
+  static final ArchRule curriculum_registry_has_no_http_controller =
+      noClasses()
+          .that()
+          .resideInAPackage("..platform.curriculum..")
+          .should()
+          .beAnnotatedWith(org.springframework.web.bind.annotation.RestController.class)
+          .orShould()
+          .beAnnotatedWith(org.springframework.stereotype.Controller.class)
+          .because("W3-B has no public HTTP command route for Curriculum Registry");
 
   /** The ONLY cross-package dev.kpssos dependency is the generated neutral contracts (M9.1). */
   @ArchTest
@@ -123,7 +169,7 @@ class SpringFoundationBoundaryTest {
           .resideInAPackage("..platform.foundation..")
           .should()
           .dependOnClassesThat()
-          .resideInAPackage("..platform.account..")
+          .resideInAnyPackage("..platform.account..", "..platform.curriculum..")
           .because("technical primitives never depend on a business context (§M9.6)");
 
   /** No cross-context / any-schema data-access shortcut helper. */

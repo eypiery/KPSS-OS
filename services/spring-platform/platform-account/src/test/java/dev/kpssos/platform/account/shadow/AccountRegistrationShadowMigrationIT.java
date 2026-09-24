@@ -38,8 +38,8 @@ class AccountRegistrationShadowMigrationIT {
     try {
       Flyway flyway = flyway(url);
       MigrateResult result = flyway.migrate();
-      assertThat(result.migrationsExecuted).isEqualTo(8);
-      assertThat(result.targetSchemaVersion).isEqualTo("008");
+      assertThat(result.migrationsExecuted).isEqualTo(9);
+      assertThat(result.targetSchemaVersion).isEqualTo("009");
       assertThatCode(flyway::validate).doesNotThrowAnyException();
 
       JdbcClient jdbc =
@@ -51,7 +51,7 @@ class AccountRegistrationShadowMigrationIT {
                           + " ORDER BY installed_rank")
                   .query(String.class)
                   .list())
-          .containsExactly("001", "002", "003", "004", "005", "006", "007", "008");
+          .containsExactly("001", "002", "003", "004", "005", "006", "007", "008", "009");
 
       assertThat(
               jdbc.sql(
@@ -92,8 +92,8 @@ class AccountRegistrationShadowMigrationIT {
           .migrate();
 
       MigrateResult upgrade = flyway(url).migrate();
-      assertThat(upgrade.migrationsExecuted).isEqualTo(3);
-      assertThat(upgrade.targetSchemaVersion).isEqualTo("008");
+      assertThat(upgrade.migrationsExecuted).isEqualTo(4); // V006..V009
+      assertThat(upgrade.targetSchemaVersion).isEqualTo("009");
 
       MigrateResult again = flyway(url).migrate();
       assertThat(again.migrationsExecuted).isZero();
@@ -116,8 +116,8 @@ class AccountRegistrationShadowMigrationIT {
           .migrate();
 
       MigrateResult upgrade = flyway(url).migrate();
-      assertThat(upgrade.migrationsExecuted).isEqualTo(2);
-      assertThat(upgrade.targetSchemaVersion).isEqualTo("008");
+      assertThat(upgrade.migrationsExecuted).isEqualTo(3); // V007..V009
+      assertThat(upgrade.targetSchemaVersion).isEqualTo("009");
 
       MigrateResult again = flyway(url).migrate();
       assertThat(again.migrationsExecuted).isZero();
@@ -148,9 +148,9 @@ class AccountRegistrationShadowMigrationIT {
               .filter(name -> name.startsWith("V") && name.endsWith(".sql"))
               .sorted()
               .toList();
-      assertThat(names).allMatch(name -> name.matches("V00[1-8]__.*\\.sql")).hasSize(8);
-      assertThat(names.get(7)).startsWith("V008__");
-      assertThat(names).noneMatch(name -> name.matches("V00[9]__.*") || name.matches("V0[1-9][0-9]__.*"));
+      assertThat(names).allMatch(name -> name.matches("V00[1-9]__.*\\.sql")).hasSize(9);
+      assertThat(names.get(8)).startsWith("V009__");
+      assertThat(names).noneMatch(name -> name.matches("V0[1-9][0-9]__.*"));
     }
   }
 }
