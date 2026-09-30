@@ -68,15 +68,20 @@ class CurriculumRegistryArchTest {
               "Curriculum Registry uses its own bounded-context datasource config, never the"
                   + " generic spring.datasource");
 
-  /** No Concept entity, no Concept table reference, no Topic<->Concept population logic (§M13.3 is a later slice). */
+  /**
+   * NARROWED in W3-E (was: no class name may contain "Concept"). Curriculum Registry now owns the
+   * Topic -> Concept MAPPING (§M13.3), so mapping types and the ID-only reference legitimately carry the
+   * word; what stays forbidden is owning a CONCEPT. The rules are defined in {@link
+   * CurriculumConceptOwnershipRules} and proven to still catch leaks by {@link ConceptOwnershipGuardTest}.
+   */
   @ArchTest
-  static final ArchRule no_concept_ownership =
-      noClasses()
-          .that()
-          .resideInAPackage("dev.kpssos.platform.curriculum..")
-          .should()
-          .haveSimpleNameContaining("Concept")
-          .because("Concept identity remains Knowledge Engine's (Wave 5) to define — W3-B creates no Concept type");
+  static final ArchRule no_concept_ownership = CurriculumConceptOwnershipRules.CONCEPT_NAMED_TYPES_ARE_ID_ONLY_REFERENCES_OR_MAPPING_TYPES;
+
+  @ArchTest
+  static final ArchRule no_concept_aggregate_repository_service_or_lifecycle = CurriculumConceptOwnershipRules.NO_CONCEPT_AGGREGATE_REPOSITORY_SERVICE_OR_LIFECYCLE;
+
+  @ArchTest
+  static final ArchRule no_knowledge_engine_dependency = CurriculumConceptOwnershipRules.NO_KNOWLEDGE_ENGINE_DEPENDENCY;
 
   /** No Exam Catalog persistence — ExamDefinition/ExamVersion/section-layout are W3-C's slice, not W3-B's. */
   @ArchTest

@@ -87,6 +87,23 @@ public class CurriculumRegistryModule {
     return new CurriculumPublicationService(curriculumRegistryRepository, legacyCurriculumSource);
   }
 
+  /** Topic -> Concept mapping persistence (W3-E) — this context's own schema only, append-only, no Concept table. */
+  @Bean
+  public TopicConceptMappingRepository topicConceptMappingRepository(ContextBoundDataSource curriculumRegistryDataSource) {
+    return new PostgresTopicConceptMappingRepository(curriculumRegistryDataSource.dataSource());
+  }
+
+  /**
+   * The mapping governance workflow + the explicit-version lookup seam. There is deliberately NO {@link
+   * ConceptCatalogView} bean: no production adapter exists (the Spring Knowledge Engine is Wave 5), so a
+   * caller of {@code seal} must supply the view. Nothing consumes the lookup yet.
+   */
+  @Bean
+  public TopicConceptMappingService topicConceptMappingService(
+      TopicConceptMappingRepository topicConceptMappingRepository, CurriculumRegistryRepository curriculumRegistryRepository) {
+    return new TopicConceptMappingService(topicConceptMappingRepository, curriculumRegistryRepository, java.time.Clock.systemUTC());
+  }
+
   @Bean
   public CurriculumRegistryPersistenceProbe curriculumRegistryPersistenceProbe(
       ContextBoundDataSource curriculumRegistryDataSource, StructuredLogger structuredLogger, OpenTelemetry openTelemetry) {

@@ -33,7 +33,17 @@ class CurriculumRegistrySchemaIT {
               .query(String.class)
               .list();
       assertThat(tables)
-          .containsExactly("curriculum_subject", "curriculum_topic", "curriculum_version", "platform_outbox");
+          .containsExactly(
+              "curriculum_subject",
+              "curriculum_topic",
+              "curriculum_version",
+              "platform_outbox",
+              // W3-E (V012): the Topic -> Concept MAPPING governance tables — Curriculum-owned, append-only
+              "topic_concept_mapping",
+              "topic_concept_mapping_entry",
+              "topic_concept_mapping_link",
+              "topic_concept_mapping_review",
+              "topic_concept_mapping_seal");
 
       // Verified against the REAL committed migration set (MigrationInventory), never a
       // hardcoded list (MIGRATION-INVENTORY TEST POLICY, Wave 3 W3-C).
@@ -133,7 +143,7 @@ class CurriculumRegistrySchemaIT {
   }
 
   @Test
-  void thereIsNoForeignKeyToAnySiblingSchemaNoConceptColumnNoExamCatalogColumn() {
+  void thereIsNoForeignKeyToAnySiblingSchemaConceptIsOnlyAnIdOnlyLinkColumnNoExamCatalogColumn() {
     try (CurriculumRegistryProvisioning p = CurriculumRegistryProvisioning.migratedWithoutRuntimeRole()) {
       JdbcClient jdbc = JdbcClient.create(p.ownerConnection());
       // The only FKs are internal to curriculum_registry itself (subject->version, topic->subject).
@@ -150,7 +160,16 @@ class CurriculumRegistrySchemaIT {
                   "SELECT lower(column_name) FROM information_schema.columns WHERE table_schema = 'curriculum_registry'")
               .query(String.class)
               .list();
-      assertThat(columns).noneMatch(c -> c.contains("concept"));
+      // NARROWED in W3-E (was: no column may mention "concept"). Curriculum Registry now owns the Topic->Concept
+      // MAPPING, so exactly two concept-named columns exist — `concept_id` (an ID-only reference, link table only)
+      // and the seal's `needs_concept_topic_count` (a validation COUNT, not Concept data). Anything else that would
+      // make Curriculum a Concept OWNER is still refused — see conceptOwnershipViolations and the negative tests.
+      assertThat(conceptOwnershipViolations(jdbc)).as("Curriculum Registry owns the mapping, never the Concept").isEmpty();
+      assertThat(
+              jdbc.sql("SELECT table_name || '.' || lower(column_name) FROM information_schema.columns WHERE table_schema = 'curriculum_registry' AND lower(column_name) LIKE '%concept%' ORDER BY 1")
+                  .query(String.class)
+                  .list())
+          .containsExactly("topic_concept_mapping_link.concept_id", "topic_concept_mapping_seal.needs_concept_topic_count");
       assertThat(columns).doesNotContain("category", "exam_question_count", "question_count");
     }
   }
@@ -169,6 +188,59 @@ class CurriculumRegistrySchemaIT {
                       .param(id)
                       .update())
           .hasStackTraceContaining("curriculum_version_pkey");
+    }
+  }
+
+  /** The only concept-named columns Curriculum Registry may have: an ID-only reference and a validation count. */
+  private static final List<String> ALLOWED_CONCEPT_COLUMNS = List.of("topic_concept_mapping_link.concept_id", "topic_concept_mapping_seal.needs_concept_topic_count");
+
+  /**
+   * Everything that would make Curriculum Registry own a Concept: a concept-named table that is not a mapping
+   * table, a concept-named column outside the allow-list (name / status / alias / redirect / subject ...), a
+   * second table carrying {@code concept_id}, or a Knowledge Engine schema. Empty means the boundary holds.
+   */
+  private static List<String> conceptOwnershipViolations(JdbcClient jdbc) {
+    List<String> violations = new java.util.ArrayList<>();
+    for (String table :
+        jdbc.sql("SELECT table_name FROM information_schema.tables WHERE table_schema = 'curriculum_registry' AND table_name LIKE '%concept%' ORDER BY 1").query(String.class).list()) {
+      if (!table.startsWith("topic_concept_mapping")) violations.add("concept table: " + table);
+    }
+    for (String column :
+        jdbc.sql("SELECT table_name || '.' || lower(column_name) FROM information_schema.columns WHERE table_schema = 'curriculum_registry' AND lower(column_name) LIKE '%concept%' ORDER BY 1").query(String.class).list()) {
+      if (!ALLOWED_CONCEPT_COLUMNS.contains(column)) violations.add("concept column: " + column);
+    }
+    if (jdbc.sql("SELECT count(*)::int FROM information_schema.schemata WHERE schema_name = 'knowledge_engine'").query(Integer.class).single() > 0) {
+      violations.add("knowledge_engine schema present");
+    }
+    return violations;
+  }
+
+  /**
+   * The NARROWED guard must still bite. Each deliberate leak is applied to a DISPOSABLE database and the same
+   * violation logic must report it — so narrowing the W3-B "no concept" assertion did not open a hole.
+   */
+  @Test
+  void theNarrowedConceptGuardStillCatchesEveryKindOfOwnershipLeak() {
+    String[][] leaks = {
+      {"CREATE TABLE curriculum_registry.concept (id UUID PRIMARY KEY)", "concept table: concept"},
+      {"CREATE TABLE curriculum_registry.concept_alias (id UUID PRIMARY KEY)", "concept table: concept_alias"},
+      {"CREATE TABLE curriculum_registry.concept_registry (id UUID PRIMARY KEY)", "concept table: concept_registry"},
+      {"ALTER TABLE curriculum_registry.topic_concept_mapping_link ADD COLUMN concept_name TEXT", "concept column: topic_concept_mapping_link.concept_name"},
+      {"ALTER TABLE curriculum_registry.topic_concept_mapping_link ADD COLUMN concept_status TEXT", "concept column: topic_concept_mapping_link.concept_status"},
+      {"ALTER TABLE curriculum_registry.topic_concept_mapping_link ADD COLUMN concept_redirect_id UUID", "concept column: topic_concept_mapping_link.concept_redirect_id"},
+      {"ALTER TABLE curriculum_registry.curriculum_topic ADD COLUMN concept_id UUID", "concept column: curriculum_topic.concept_id"},
+      {"ALTER TABLE curriculum_registry.topic_concept_mapping_entry ADD COLUMN concept_id UUID", "concept column: topic_concept_mapping_entry.concept_id"},
+      {"CREATE SCHEMA knowledge_engine", "knowledge_engine schema present"}
+    };
+    for (String[] leak : leaks) {
+      try (CurriculumRegistryProvisioning p = CurriculumRegistryProvisioning.migratedWithoutRuntimeRole()) {
+        JdbcClient jdbc = JdbcClient.create(p.ownerConnection());
+        assertThat(conceptOwnershipViolations(jdbc)).as("a clean schema has no violation before the leak").isEmpty();
+
+        jdbc.sql(leak[0]).update();
+
+        assertThat(conceptOwnershipViolations(jdbc)).as("the guard must catch: %s", leak[0]).contains(leak[1]);
+      }
     }
   }
 }

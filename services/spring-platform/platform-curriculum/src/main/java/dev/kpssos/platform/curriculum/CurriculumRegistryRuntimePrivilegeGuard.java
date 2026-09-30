@@ -21,25 +21,47 @@ import org.springframework.jdbc.core.JdbcTemplate;
  */
 public final class CurriculumRegistryRuntimePrivilegeGuard implements ApplicationRunner, Ordered {
 
-  private static final String VERIFY_SQL =
-      "SELECT"
-          + "  has_schema_privilege('curriculum_registry', 'USAGE')"
-          + "  AND COALESCE(has_table_privilege(to_regclass('curriculum_registry.curriculum_version'), 'SELECT'), false)"
-          + "  AND COALESCE(has_table_privilege(to_regclass('curriculum_registry.curriculum_version'), 'INSERT'), false)"
-          + "  AND NOT COALESCE(has_table_privilege(to_regclass('curriculum_registry.curriculum_version'), 'UPDATE'), false)"
-          + "  AND NOT COALESCE(has_table_privilege(to_regclass('curriculum_registry.curriculum_version'), 'DELETE'), false)"
-          + "  AND COALESCE(has_table_privilege(to_regclass('curriculum_registry.curriculum_subject'), 'SELECT'), false)"
-          + "  AND COALESCE(has_table_privilege(to_regclass('curriculum_registry.curriculum_subject'), 'INSERT'), false)"
-          + "  AND NOT COALESCE(has_table_privilege(to_regclass('curriculum_registry.curriculum_subject'), 'UPDATE'), false)"
-          + "  AND NOT COALESCE(has_table_privilege(to_regclass('curriculum_registry.curriculum_subject'), 'DELETE'), false)"
-          + "  AND COALESCE(has_table_privilege(to_regclass('curriculum_registry.curriculum_topic'), 'SELECT'), false)"
-          + "  AND COALESCE(has_table_privilege(to_regclass('curriculum_registry.curriculum_topic'), 'INSERT'), false)"
-          + "  AND NOT COALESCE(has_table_privilege(to_regclass('curriculum_registry.curriculum_topic'), 'UPDATE'), false)"
-          + "  AND NOT COALESCE(has_table_privilege(to_regclass('curriculum_registry.curriculum_topic'), 'DELETE'), false)"
-          + "  AND COALESCE(has_table_privilege(to_regclass('curriculum_registry.platform_outbox'), 'SELECT'), false)"
-          + "  AND COALESCE(has_table_privilege(to_regclass('curriculum_registry.platform_outbox'), 'INSERT'), false)"
-          + "  AND COALESCE(has_table_privilege(to_regclass('curriculum_registry.platform_outbox'), 'UPDATE'), false)"
-          + "  AND NOT COALESCE(has_table_privilege(to_regclass('curriculum_registry.platform_outbox'), 'DELETE'), false)";
+  private static final String VERIFY_SQL = buildVerifySql();
+
+  /**
+   * The canonical boundary: the three curriculum tree tables AND the five Topic -> Concept mapping
+   * tables (W3-E, V012) are append-only — SELECT + INSERT only, never UPDATE or DELETE; the outbox
+   * additionally needs UPDATE (relay mark-processed / mark-failed) but never DELETE.
+   */
+  private static String buildVerifySql() {
+    StringBuilder sql = new StringBuilder("SELECT has_schema_privilege('curriculum_registry', 'USAGE')");
+    for (String table :
+        new String[] {
+          "curriculum_version",
+          "curriculum_subject",
+          "curriculum_topic",
+          "topic_concept_mapping",
+          "topic_concept_mapping_entry",
+          "topic_concept_mapping_link",
+          "topic_concept_mapping_review",
+          "topic_concept_mapping_seal"
+        }) {
+      privilege(sql, table, "SELECT", true);
+      privilege(sql, table, "INSERT", true);
+      privilege(sql, table, "UPDATE", false);
+      privilege(sql, table, "DELETE", false);
+    }
+    privilege(sql, "platform_outbox", "SELECT", true);
+    privilege(sql, "platform_outbox", "INSERT", true);
+    privilege(sql, "platform_outbox", "UPDATE", true);
+    privilege(sql, "platform_outbox", "DELETE", false);
+    return sql.toString();
+  }
+
+  private static void privilege(StringBuilder sql, String table, String privilege, boolean expected) {
+    sql.append("  AND ")
+        .append(expected ? "" : "NOT ")
+        .append("COALESCE(has_table_privilege(to_regclass('curriculum_registry.")
+        .append(table)
+        .append("'), '")
+        .append(privilege)
+        .append("'), false)");
+  }
 
   private final ContextBoundDataSource dataSource;
   private final StructuredLogger log;
@@ -77,8 +99,9 @@ public final class CurriculumRegistryRuntimePrivilegeGuard implements Applicatio
       throw new PlatformConfigurationException(
           "the Curriculum Registry runtime role does not match its canonical least-privilege"
               + " boundary (expected: schema USAGE + SELECT/INSERT on the version/subject/topic"
-              + " tables + SELECT/INSERT/UPDATE on the outbox table + NO UPDATE/DELETE on the"
-              + " immutable curriculum tables + NO DELETE on the outbox table). Provision the"
+              + " tables and on the five topic-concept-mapping tables + SELECT/INSERT/UPDATE on"
+              + " the outbox table + NO UPDATE/DELETE on any immutable curriculum or mapping"
+              + " table + NO DELETE on the outbox table). Provision the"
               + " role BEFORE running the platform migrations, or run the migrations again after"
               + " the role exists, and restart.");
     }
