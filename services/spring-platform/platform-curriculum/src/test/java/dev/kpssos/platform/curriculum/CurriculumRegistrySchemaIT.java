@@ -3,6 +3,7 @@ package dev.kpssos.platform.curriculum;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import dev.kpssos.platform.foundation.testsupport.MigrationInventory;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -34,14 +35,16 @@ class CurriculumRegistrySchemaIT {
       assertThat(tables)
           .containsExactly("curriculum_subject", "curriculum_topic", "curriculum_version", "platform_outbox");
 
-      List<String> versions =
-          jdbc.sql(
-                  "SELECT version FROM flyway_schema_history WHERE version IS NOT NULL AND success"
-                      + " ORDER BY installed_rank")
-              .query(String.class)
-              .list();
-      assertThat(versions)
-          .containsExactly("001", "002", "003", "004", "005", "006", "007", "008", "009");
+      // Verified against the REAL committed migration set (MigrationInventory), never a
+      // hardcoded list (MIGRATION-INVENTORY TEST POLICY, Wave 3 W3-C).
+      List<String> expected = MigrationInventory.versionNumbers().stream().map(v -> String.format("%03d", v)).toList();
+      assertThat(
+              jdbc.sql(
+                      "SELECT version FROM flyway_schema_history WHERE version IS NOT NULL AND success"
+                          + " ORDER BY installed_rank")
+                  .query(String.class)
+                  .list())
+          .containsExactlyElementsOf(expected);
     }
   }
 

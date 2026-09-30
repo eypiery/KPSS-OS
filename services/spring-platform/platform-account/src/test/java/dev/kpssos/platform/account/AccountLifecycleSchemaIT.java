@@ -3,6 +3,7 @@ package dev.kpssos.platform.account;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import dev.kpssos.platform.foundation.testsupport.MigrationInventory;
 import dev.kpssos.platform.foundation.testsupport.PostgresSupport;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -42,17 +43,18 @@ class AccountLifecycleSchemaIT {
               "staff_allowlist_entry",
               "staff_allowlist_transition");
 
-      // history carries exactly V001 + ... + V008 (Account Lifecycle) + V009 (Curriculum
-      // Registry, Wave 3 W3-B) — flyway_schema_history is one shared ledger in `public` for
-      // every migration on the classpath, regardless of which schema each one targets.
+      // flyway_schema_history is one shared ledger in `public` for every migration on the
+      // classpath, regardless of which schema each one targets — verified against the REAL
+      // committed migration set (MigrationInventory), never a hardcoded list/count (a hardcoded
+      // list goes stale on every legitimate new-context provisioning migration).
       List<String> versions =
           jdbc.sql(
                   "SELECT version FROM flyway_schema_history WHERE version IS NOT NULL AND success"
                       + " ORDER BY installed_rank")
               .query(String.class)
               .list();
-      assertThat(versions)
-          .containsExactly("001", "002", "003", "004", "005", "006", "007", "008", "009");
+      List<String> expected = MigrationInventory.versionNumbers().stream().map(v -> String.format("%03d", v)).toList();
+      assertThat(versions).containsExactlyElementsOf(expected);
     }
   }
 
@@ -79,8 +81,9 @@ class AccountLifecycleSchemaIT {
                 .cleanDisabled(true)
                 .load()
                 .migrate();
-        assertThat(result.migrationsExecuted).isEqualTo(7); // V003..V009
-        assertThat(result.targetSchemaVersion).isEqualTo("009");
+        // V003..head — real committed count minus the 2 already-applied foundation migrations.
+        assertThat(result.migrationsExecuted).isEqualTo(MigrationInventory.count() - 2);
+        assertThat(result.targetSchemaVersion).isEqualTo(MigrationInventory.headVersionPadded());
 
         long tables =
             PostgresSupport.scalar(

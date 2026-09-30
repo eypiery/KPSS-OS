@@ -1,0 +1,83 @@
+package dev.kpssos.platform.foundation.migration;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import dev.kpssos.platform.foundation.testsupport.MigrationInventory;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+
+/**
+ * "No existing migration is rewritten" (MIGRATION-INVENTORY TEST POLICY, Wave 3 W3-C) as a real,
+ * Docker-free invariant. Flyway itself only detects a rewritten migration against an ALREADY
+ * migrated database; a fresh-database test can never see it. This pins the SHA-256 of every
+ * closed historical migration (line endings normalised — the repository has had CR-terminated
+ * line drift before) so a silent edit to V001..V010 fails CI.
+ *
+ * <p>The pinned set only ever GROWS: a new forward migration adds one entry when its slice
+ * closes; an existing entry is never edited. Deliberately NOT a count — a new migration above the
+ * pinned history is legitimate and needs no change here beyond its own pin.
+ */
+class MigrationHistoryImmutabilityTest {
+
+  /** file name -> SHA-256 (hex) of the LF-normalised content. Append-only. */
+  private static final Map<String, String> PINNED = new LinkedHashMap<>();
+
+  static {
+    PINNED.put("V001__foundation_baseline.sql", "10f336d394ab1b0e8b9d2dc7dceaa966280ca836f224a9e41f3603a02e11ce3b");
+    PINNED.put("V002__hardening_failure_boundaries.sql", "c7831763426a37ce50d180b9bb3f2011fe2033df97f0c4e26a952992eee42fe0");
+    PINNED.put("V003__provision_account_lifecycle.sql", "453963af5f64b8a3a25339f7e7eb0a19e43b3758fa8e70afb2268aa0be77c8ea");
+    PINNED.put("V004__account_lifecycle_mutation_boundary.sql", "da19958d4c64c0ffc11750bab8c0e1d3cfdaa250fb7ad8bd845a221955a01d1e");
+    PINNED.put("V005__account_lifecycle_initialization_backfill.sql", "9363328b3ad73a2050dfd9ff4f7f2acbf99ec8221e309fb43da2df39de02d573");
+    PINNED.put("V006__account_lifecycle_registration_shadow.sql", "6fdca3e3da1e15becd0cc7020bdff19446f3c322492018ce07ba8c3ff37ded07");
+    PINNED.put("V007__account_lifecycle_shadow_hardening.sql", "53624e117d6191868147126a1157bfb0f99cb3654be9589087842d74409ed1f4");
+    PINNED.put("V008__account_lifecycle_staff_allowlist.sql", "752fb926a05b2631a5336cc9967f81c796f0e3982ad926f8b132eca25035b286");
+    PINNED.put("V009__provision_curriculum_registry.sql", "3a55c7cb3175ad81f4721226a55aab9d24b837e0d72d90acf0908545d3ffe77d");
+    PINNED.put("V010__provision_exam_catalog.sql", "16e9a21d1c650fc3457c406e4b0879e66c5d2930cd762208020644c83faf6fcb");
+  }
+
+  @Test
+  void everyPinnedHistoricalMigrationIsPresentAndUnmodified() throws IOException {
+    Path dir = MigrationInventory.directory();
+    for (Map.Entry<String, String> pinned : PINNED.entrySet()) {
+      Path file = dir.resolve(pinned.getKey());
+      assertThat(file).as("historical migration %s must remain present under its original name", pinned.getKey()).isRegularFile();
+      assertThat(sha256(normalise(Files.readString(file, StandardCharsets.UTF_8))))
+          .as("%s was REWRITTEN — migrations are forward-only; add a new V<nnn> instead", pinned.getKey())
+          .isEqualTo(pinned.getValue());
+    }
+  }
+
+  @Test
+  void anyMigrationNotPinnedMustLandAboveTheClosedHistory() {
+    int highestPinned =
+        PINNED.keySet().stream().mapToInt(name -> Integer.parseInt(name.substring(1, name.indexOf("__")))).max().orElseThrow();
+    List<String> unpinned = MigrationInventory.fileNames().stream().filter(name -> !PINNED.containsKey(name)).toList();
+    for (String name : unpinned) {
+      int version = Integer.parseInt(name.substring(1, name.indexOf("__")));
+      assertThat(version)
+          .as("%s is not pinned, so it must be a NEW forward migration above the closed history (V%03d)", name, highestPinned)
+          .isGreaterThan(highestPinned);
+    }
+  }
+
+  private static String normalise(String text) {
+    return text.replace("\r\n", "\n").replace("\r", "\n");
+  }
+
+  private static String sha256(String text) {
+    try {
+      return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8)));
+    } catch (NoSuchAlgorithmException e) {
+      throw new IllegalStateException(e);
+    }
+  }
+}

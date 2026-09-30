@@ -49,7 +49,8 @@ class NoForbiddenSourceTokensTest {
     // Run from either the reactor root or a module dir.
     List<Path> roots = new ArrayList<>();
     for (String module :
-        List.of("platform-foundation", "platform-account", "platform-curriculum", "platform-app")) {
+        List.of(
+            "platform-foundation", "platform-account", "platform-curriculum", "platform-exam-catalog", "platform-app")) {
       roots.add(moduleRoot.resolve(module + "/src/main"));
       roots.add(moduleRoot.resolve("../" + module + "/src/main"));
     }

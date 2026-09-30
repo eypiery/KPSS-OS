@@ -3,12 +3,9 @@ package dev.kpssos.platform.account.init;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 
+import dev.kpssos.platform.foundation.testsupport.MigrationInventory;
 import dev.kpssos.platform.foundation.testsupport.PostgresSupport;
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.List;
-import java.util.stream.Stream;
 import org.flywaydb.core.Flyway;
 import org.flywaydb.core.api.output.MigrateResult;
 import org.junit.jupiter.api.Test;
@@ -38,20 +35,21 @@ class AccountInitializationMigrationIT {
     try {
       Flyway flyway = flyway(url);
       MigrateResult result = flyway.migrate();
-      assertThat(result.migrationsExecuted).isEqualTo(9);
-      assertThat(result.targetSchemaVersion).isEqualTo("009");
+      assertThat(result.migrationsExecuted).isEqualTo(MigrationInventory.count());
+      assertThat(result.targetSchemaVersion).isEqualTo(MigrationInventory.headVersionPadded());
       assertThatCode(flyway::validate).doesNotThrowAnyException();
 
       JdbcClient jdbc =
           JdbcClient.create(
               PostgresSupport.dataSource(url, PostgresSupport.adminUser(), PostgresSupport.adminPassword()));
+      List<String> expected = MigrationInventory.versionNumbers().stream().map(v -> String.format("%03d", v)).toList();
       assertThat(
               jdbc.sql(
                       "SELECT version FROM flyway_schema_history WHERE version IS NOT NULL AND success"
                           + " ORDER BY installed_rank")
                   .query(String.class)
                   .list())
-          .containsExactly("001", "002", "003", "004", "005", "006", "007", "008", "009");
+          .containsExactlyElementsOf(expected);
 
       assertThat(
               jdbc.sql(
@@ -99,8 +97,9 @@ class AccountInitializationMigrationIT {
           .migrate();
 
       MigrateResult upgrade = flyway(url).migrate();
-      assertThat(upgrade.migrationsExecuted).isEqualTo(5); // V005..V009
-      assertThat(upgrade.targetSchemaVersion).isEqualTo("009");
+      // V005..head — real committed count minus the 4 already-applied migrations.
+      assertThat(upgrade.migrationsExecuted).isEqualTo(MigrationInventory.count() - 4);
+      assertThat(upgrade.targetSchemaVersion).isEqualTo(MigrationInventory.headVersionPadded());
 
       MigrateResult again = flyway(url).migrate();
       assertThat(again.migrationsExecuted).isZero();
@@ -110,32 +109,20 @@ class AccountInitializationMigrationIT {
   }
 
   @Test
-  void theCommittedMigrationSetIsExactlyV001ThroughHead() throws IOException {
-    Path here = Path.of("").toAbsolutePath();
-    Path migrations = null;
-    for (Path candidate :
-        List.of(
-            here.resolve("../platform-foundation/src/main/resources/db/migration"),
-            here.resolve("platform-foundation/src/main/resources/db/migration"))) {
-      if (Files.isDirectory(candidate)) {
-        migrations = candidate;
-        break;
-      }
-    }
-    assertThat(migrations).as("located the committed migration directory").isNotNull();
-
-    try (Stream<Path> files = Files.list(migrations)) {
-      List<String> names =
-          files
-              .map(path -> path.getFileName().toString())
-              .filter(name -> name.startsWith("V") && name.endsWith(".sql"))
-              .sorted()
-              .toList();
-      assertThat(names)
-          .allMatch(name -> name.matches("V00[1-9]__.*\\.sql"))
-          .hasSize(9);
-      assertThat(names.get(8)).startsWith("V009__");
-      assertThat(names).noneMatch(name -> name.matches("V0[1-9][0-9]__.*"));
-    }
+  void theCommittedMigrationSetIsMonotonicContiguousAndNeverRewritesV001ThroughV004() {
+    List<String> names = MigrationInventory.fileNames();
+    assertThat(names).allMatch(name -> name.matches("V\\d{3}__.*\\.sql"));
+    // strictly monotonic, contiguous version numbers — no gaps, no duplicates, no retroactive
+    // renumbering (MIGRATION-INVENTORY TEST POLICY: never a hardcoded total).
+    List<Integer> versions = MigrationInventory.versionNumbers();
+    assertThat(versions).isEqualTo(java.util.stream.IntStream.rangeClosed(1, versions.size()).boxed().toList());
+    // W2-C's own historical migrations stay present under their exact original names.
+    assertThat(names)
+        .contains(
+            "V001__foundation_baseline.sql",
+            "V002__hardening_failure_boundaries.sql",
+            "V003__provision_account_lifecycle.sql",
+            "V004__account_lifecycle_mutation_boundary.sql",
+            "V005__account_lifecycle_initialization_backfill.sql");
   }
 }

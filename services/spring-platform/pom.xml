@@ -36,6 +36,7 @@
     <module>platform-foundation</module>
     <module>platform-account</module>
     <module>platform-curriculum</module>
+    <module>platform-exam-catalog</module>
     <module>platform-app</module>
   </modules>
 

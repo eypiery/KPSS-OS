@@ -1,0 +1,44 @@
+{
+  "_meta": {
+    "source": "docs/master-program/KPSS_OS_topics_v1_0.json",
+    "scope": "Exam-owned subject fields only (exam_question_count, category, sort_order), keyed by the stable subject key. Subject names, colors and the whole topic hierarchy are Curriculum Registry data and are deliberately NOT carried here (MIGRATION_ROADMAP M13.1)."
+  },
+  "subjects": [
+    {
+      "key": "turkce",
+      "category": "gy",
+      "exam_question_count": 30,
+      "sort_order": 1
+    },
+    {
+      "key": "matematik",
+      "category": "gy",
+      "exam_question_count": 30,
+      "sort_order": 2
+    },
+    {
+      "key": "tarih",
+      "category": "gk",
+      "exam_question_count": 27,
+      "sort_order": 3
+    },
+    {
+      "key": "cografya",
+      "category": "gk",
+      "exam_question_count": 18,
+      "sort_order": 4
+    },
+    {
+      "key": "vatandaslik",
+      "category": "gk",
+      "exam_question_count": 9,
+      "sort_order": 5
+    },
+    {
+      "key": "guncel",
+      "category": "gk",
+      "exam_question_count": 6,
+      "sort_order": 6
+    }
+  ]
+}
