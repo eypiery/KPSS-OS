@@ -280,3 +280,16 @@ export type _NegSrItem = Expect<Equal<neutral.SrItem, { id: string }>>;
 // prettier-ignore
 // @ts-expect-error — the command response is not the same shape as the request
 export type _NegCommandShapes = Expect<Equal<neutral.SubmitSrReviewRequest, neutral.SubmitSrReviewResponse>>;
+
+// --- W3-F: the selected-Preparation request is EXACT-EMPTY (MIGRATION_ROADMAP §M13.4) ----------------------------
+// The request carries no client-controlled input. A plain `interface X {}` would accept ANY object in TypeScript, so
+// the generator emits an explicitly-closed empty object as `Record<string, never>`: `{}` compiles, every extra property
+// does not. These locks make `npm run typecheck` fail if the generator ever regresses to a permissive empty type.
+
+export type _SelectedPreparationRequestIsExactEmpty = Expect<Equal<neutral.GetSelectedPreparationRequest, Record<string, never>>>;
+// prettier-ignore
+// @ts-expect-error — an identity-like property is NOT assignable to the exact-empty request
+export type _NegSelectedPreparationRequestUserId = Expect<Assignable<{ userId: string }, neutral.GetSelectedPreparationRequest>>;
+// prettier-ignore
+// @ts-expect-error — an ARBITRARY property is rejected too: the guarantee is exact-empty, not a banned-name list
+export type _NegSelectedPreparationRequestAnything = Expect<Assignable<{ anything: string }, neutral.GetSelectedPreparationRequest>>;

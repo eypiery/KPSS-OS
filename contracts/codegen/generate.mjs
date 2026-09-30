@@ -74,8 +74,27 @@ const rel = (p) => path.relative(REPO_ROOT, p).replace(/\\/g, "/");
 // targets
 // ---------------------------------------------------------------------------
 
+/**
+ * EXACT-EMPTY objects. A `$defs` object that the schema EXPLICITLY closes (`additionalProperties: false`) and that
+ * declares no property at all is an exact-empty contract object — e.g. an authenticated-context query request whose
+ * security invariant forbids any client-controlled selector. In TypeScript `interface X {}` accepts ANY object, so such
+ * a type is emitted as `Record<string, never>`: `{}` compiles, every extra property does not.
+ *
+ * Deliberately narrow. Repository schemas are open by default (tolerant reader, contracts/VERSIONING.md), so this keys
+ * off the explicit standard keyword and touches nothing else. Java / Kotlin / Go need no equivalent: a fieldless object
+ * is already a fieldless class / struct there, and the IR ignores `additionalProperties`.
+ */
+function markExactEmptyObjects(bundled) {
+  for (const def of Object.values(bundled.$defs ?? {})) {
+    if (def && def.type === "object" && def.additionalProperties === false && Object.keys(def.properties ?? {}).length === 0) {
+      def.tsType = "Record<string, never>";
+    }
+  }
+  return bundled;
+}
+
 async function generateTypeScript(bundled) {
-  const body = await compileTs(structuredClone(bundled), ROOT_TYPE_NAME, {
+  const body = await compileTs(markExactEmptyObjects(structuredClone(bundled)), ROOT_TYPE_NAME, {
     bannerComment: "",
     additionalProperties: false,
     declareExternallyReferenced: true,

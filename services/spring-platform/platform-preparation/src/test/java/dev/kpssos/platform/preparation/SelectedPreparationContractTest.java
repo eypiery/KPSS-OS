@@ -151,12 +151,21 @@ class SelectedPreparationContractTest {
     assertThat(contractFieldsOf(request)).isEmpty();
   }
 
+  /**
+   * Structural only — Java has no JSON Schema validator in this module. The RUNTIME proof that every extra key is
+   * rejected is the TypeScript suite, which runs the actual compiled Ajv validator against hostile payloads; this test
+   * pins that the schema Java conforms to is the CLOSED, exact-empty one (an open empty object would accept any key).
+   */
   @Test
-  void the_neutral_schema_request_declares_no_property_and_no_requirement() {
+  void the_neutral_schema_request_is_closed_and_declares_no_property_and_no_requirement() {
     JsonNode request = SCHEMA.get("$defs").get("GetSelectedPreparationRequest");
 
     assertThat(request.get("properties").size()).isZero();
     assertThat(request.get("required").size()).isZero();
+    assertThat(request.has("additionalProperties")).as("explicitly closed").isTrue();
+    assertThat(request.get("additionalProperties").isBoolean() && !request.get("additionalProperties").asBoolean())
+        .as("additionalProperties must be exactly false")
+        .isTrue();
   }
 
   @Test

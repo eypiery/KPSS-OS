@@ -75,6 +75,26 @@ Consumers **must** ignore unknown fields and tolerate absent optional fields. Th
 canonical schemas are deliberately open (`additionalProperties` unset) so a v1
 validator still accepts a v1.1 document.
 
+### Explicit exception — a closed (exact-empty) authenticated-context request
+
+The open-schema default above is a compatibility policy for **evolvable** contracts.
+A request contract whose security invariant forbids any client-controlled selector —
+its subject is the authenticated principal, so it deliberately carries no field
+(today only `preparation.getSelectedPreparation`'s request) — may **explicitly** set
+`additionalProperties: false` on that one object:
+
+- the object is **exact-empty**: `{}` is valid and ANY property is invalid (rejected,
+  not ignored) — a banned-name list is not the guarantee;
+- the generated TypeScript type is `Record<string, never>` (a plain `interface X {}`
+  would accept any object); Java / Kotlin / Go need no equivalent — a fieldless
+  class / struct already has no field to set;
+- a field added to such a request later is a **deliberate contract change**
+  (new versioned file + governance), never an additive compatible one.
+
+The exception is per-object and explicit. It does **not** change the tolerant-reader
+rule for any other contract: a conformance test asserts this request is the only
+schema in the tree that sets `additionalProperties`.
+
 ## Breaking change — NEW versioned file
 
 - remove or rename a field, or make an optional field required;

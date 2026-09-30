@@ -14,6 +14,7 @@
 import { readFile, readdir } from "node:fs/promises";
 import path from "node:path";
 
+import ts from "typescript";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import { loadRegistry, assertRegistryCoverage, SCHEMA_ROOT } from "../../../../contracts/codegen/registry.mjs";
@@ -47,16 +48,20 @@ async function readJson<T>(file: string): Promise<T> {
 }
 
 /**
- * THE REQUEST-SHAPE GUARD. The selected-Preparation request must carry NO client-controlled identity: the
- * subject is the authenticated principal, never an input. Returns every way the given request schema
- * violates that — empty means it is safe. Deliberately strict: the request may declare NO property at all
- * (a future canonical change to that would have to edit this guard on purpose, not by accident).
+ * THE STRUCTURAL REQUEST-SHAPE GUARD (schema drift). The selected-Preparation request must carry NO
+ * client-controlled identity: the subject is the authenticated principal, never an input. Returns every way the given
+ * request schema violates that — empty means it is safe. Deliberately strict: the request may declare NO property at
+ * all AND must be explicitly CLOSED (`additionalProperties: false`), because an open empty object would accept any key.
+ *
+ * This guard inspects a schema document; it is a SUPPLEMENT, not the proof. The proof that nothing can be smuggled in is
+ * the tests that run the ACTUAL compiled validator and the actual TypeScript compiler against hostile input.
  */
 const IDENTITY_LIKE =
   /^(user[_-]?id|owner[_-]?id|subject([_-]?id)?|principal([_-]?id)?|sub|account[_-]?id|learner[_-]?id|jwt|token|access[_-]?token|authori[sz]ation|x-user-id)$/i;
 
-function requestShapeViolations(request: { properties?: Record<string, unknown>; required?: string[] }): string[] {
+function requestShapeViolations(request: { properties?: Record<string, unknown>; required?: string[]; additionalProperties?: unknown }): string[] {
   const violations: string[] = [];
+  if (request.additionalProperties !== false) violations.push("request is not closed (additionalProperties must be false)");
   for (const name of Object.keys(request.properties ?? {})) {
     violations.push(IDENTITY_LIKE.test(name) ? `client-controlled identity field '${name}'` : `unexpected request field '${name}'`);
   }
@@ -67,7 +72,7 @@ function requestShapeViolations(request: { properties?: Record<string, unknown>;
 let schema: {
   $id: string;
   "x-contract": Record<string, unknown>;
-  $defs: Record<string, { properties?: Record<string, { $ref?: string }>; required?: string[]; enum?: string[] }>;
+  $defs: Record<string, { properties?: Record<string, { $ref?: string }>; required?: string[]; enum?: string[]; additionalProperties?: boolean }>;
 };
 let golden: Golden;
 
@@ -130,34 +135,167 @@ describe("W3-F — the contract exists, is indexed and is current", () => {
 });
 
 // ---------------------------------------------------------------------------------------------------------
-describe("W3-F — the request carries no client-controlled identity", () => {
-  it("the request schema declares no property and no requirement", () => {
+describe("W3-F — the request is an EXACT-EMPTY request: no client-controlled input of any kind", () => {
+  const SYNTHETIC_ID = "00000000-0000-4000-8000-0000000e0001";
+
+  // ---- (1) the ACTUAL compiled schema validator — the one repository conformance tooling uses (Ajv 2020) ----------
+  describe("the actual compiled schema validator", () => {
+    async function validator() {
+      const { def } = await resolveGraph();
+      return def(QUERY, "GetSelectedPreparationRequest");
+    }
+
+    it("accepts the empty object", async () => {
+      expect((await validator())({})).toBe(true);
+    });
+
+    it.each([
+      ["userId", SYNTHETIC_ID],
+      ["user_id", SYNTHETIC_ID],
+      ["ownerId", SYNTHETIC_ID],
+      ["principalId", SYNTHETIC_ID],
+      ["subject", SYNTHETIC_ID],
+      ["sub", SYNTHETIC_ID],
+      ["token", "synthetic"],
+      ["authorization", "Bearer synthetic"],
+      ["x-user-id", SYNTHETIC_ID],
+    ])("REJECTS a request carrying the named identity field '%s'", async (key, value) => {
+      expect((await validator())({ [key]: value })).toBe(false);
+    });
+
+    it("REJECTS an ARBITRARY key — the guarantee is an exact-empty request, not a banned-name list", async () => {
+      const validate = await validator();
+      for (const key of ["randomFutureSelector", "anything", "preparationId", "selector", "", "user"]) {
+        expect(validate({ [key]: "x" }), `key '${key}'`).toBe(false);
+      }
+    });
+
+    it("REJECTS the empty object as soon as ANY property sits beside it, however many", async () => {
+      expect((await validator())({ a: 1, b: 2, c: null })).toBe(false);
+    });
+
+    it("REJECTS every non-object payload", async () => {
+      const validate = await validator();
+      for (const payload of [null, [], "x", 0, true]) expect(validate(payload), JSON.stringify(payload)).toBe(false);
+    });
+  });
+
+  // ---- (2) the ACTUAL TypeScript compiler, against the generated request type --------------------------------------
+  describe("the actual TypeScript compiler", () => {
+    const FIXTURE = path.join(REPO_ROOT, "packages/contracts/src/__w3f_request_typing_fixture__.ts").split(path.sep).join("/");
+    const norm = (file: string) => file.split(path.sep).join("/");
+
+    /** Type-checks a VIRTUAL module placed next to the generated types, with strict settings; returns its diagnostics. */
+    function check(source: string): Array<{ line: number; code: number; message: string }> {
+      const options: ts.CompilerOptions = {
+        strict: true,
+        noEmit: true,
+        target: ts.ScriptTarget.ES2022,
+        module: ts.ModuleKind.ESNext,
+        moduleResolution: ts.ModuleResolutionKind.Bundler,
+        skipLibCheck: true,
+        types: [],
+      };
+      const host = ts.createCompilerHost(options);
+      const getSourceFile = host.getSourceFile.bind(host);
+      const fileExists = host.fileExists.bind(host);
+      const readFileOnHost = host.readFile.bind(host);
+      host.getSourceFile = (fileName, languageVersionOrOptions, ...rest) =>
+        norm(fileName) === FIXTURE ? ts.createSourceFile(fileName, source, languageVersionOrOptions) : getSourceFile(fileName, languageVersionOrOptions, ...rest);
+      host.fileExists = (fileName) => norm(fileName) === FIXTURE || fileExists(fileName);
+      host.readFile = (fileName) => (norm(fileName) === FIXTURE ? source : readFileOnHost(fileName));
+      const program = ts.createProgram([FIXTURE], options, host);
+      return ts
+        .getPreEmitDiagnostics(program)
+        .filter((d) => d.file && norm(d.file.fileName) === FIXTURE)
+        .map((d) => ({
+          line: d.file!.getLineAndCharacterOfPosition(d.start ?? 0).line + 1,
+          code: d.code,
+          message: ts.flattenDiagnosticMessageText(d.messageText, " "),
+        }));
+    }
+
+    const SOURCE = [
+      'import type { GetSelectedPreparationRequest } from "./generated/contracts";', // line 1
+      "export const ok: GetSelectedPreparationRequest = {};", // line 2
+      'export const badUserId: GetSelectedPreparationRequest = { userId: "attacker" };', // line 3
+      'export const badAnything: GetSelectedPreparationRequest = { anything: "x" };', // line 4
+      'const hostile = { user_id: "attacker" };', // line 5
+      "export const badNonFresh: GetSelectedPreparationRequest = hostile;", // line 6
+    ].join("\n");
+
+    it("`{}` type-checks as GetSelectedPreparationRequest, and the generated module really resolves", () => {
+      const diagnostics = check(SOURCE);
+      expect(diagnostics.filter((d) => d.line === 1 || d.line === 2), JSON.stringify(diagnostics)).toEqual([]);
+    }, 60_000);
+
+    it("`{ userId: 'attacker' }` does NOT type-check as GetSelectedPreparationRequest", () => {
+      expect(check(SOURCE).filter((d) => d.line === 3).map((d) => d.code)).toEqual([2322]);
+    }, 60_000);
+
+    it("`{ anything: 'x' }` does NOT type-check — an arbitrary property is rejected, not only identity-named ones", () => {
+      expect(check(SOURCE).filter((d) => d.line === 4).map((d) => d.code)).toEqual([2322]);
+    }, 60_000);
+
+    it("an already-built (non-fresh) object carrying an extra property does NOT type-check either", () => {
+      expect(check(SOURCE).filter((d) => d.line === 6).map((d) => d.code)).toEqual([2322]);
+    }, 60_000);
+
+    it("controls: the harness reports real errors, and the OLD permissive empty interface would have accepted the hostile object", () => {
+      expect(check('export const control: number = "x";').map((d) => d.code)).toEqual([2322]); // not vacuous
+      expect(check('interface Open {}\nexport const a: Open = { userId: "attacker" };')).toEqual([]); // the F-01 defect
+    }, 60_000);
+
+    it("the generated module declares the request as the exact-empty alias — and ONLY that one request", async () => {
+      const tsSource = await readFile(path.join(REPO_ROOT, "packages/contracts/src/generated/contracts.ts"), "utf8");
+      expect(tsSource).toMatch(/export type GetSelectedPreparationRequest = Record<string, never>;/);
+      expect(tsSource.match(/= Record<string, never>;/g)).toHaveLength(1);
+      expect(tsSource).toMatch(/export interface GetPreparationRequest \{/); // an ordinary request stays an open interface
+    });
+  });
+
+  // ---- (3) structural supplements (schema drift) — NOT the proof ------------------------------------------------
+  it("the request schema is CLOSED, declares no property and no requirement", () => {
     const request = schema.$defs.GetSelectedPreparationRequest;
     expect(requestShapeViolations(request)).toEqual([]);
+    expect(request.additionalProperties).toBe(false);
     expect(Object.keys(request.properties ?? {})).toEqual([]);
     expect(request.required ?? []).toEqual([]);
   });
 
-  it("the generated TypeScript request type is the empty object — nothing to set", () => {
-    const req: generated.GetSelectedPreparationRequest = {};
-    expect(Object.keys(req)).toEqual([]);
+  it("the closure is the ONLY explicit `additionalProperties` in the whole neutral schema tree — every other contract stays open (tolerant reader)", async () => {
+    const reg = await loadRegistry();
+    const explicit: string[] = [];
+    const walk = (node: unknown, where: string): void => {
+      if (node === null || typeof node !== "object") return;
+      if (Array.isArray(node)) {
+        node.forEach((child, i) => walk(child, `${where}[${i}]`));
+        return;
+      }
+      const obj = node as Record<string, unknown>;
+      if ("additionalProperties" in obj) explicit.push(`${where}=${JSON.stringify(obj.additionalProperties)}`);
+      for (const [key, child] of Object.entries(obj)) walk(child, `${where}/${key}`);
+    };
+    for (const m of reg.modules) walk(m.doc, m.relpath);
+    expect(explicit).toEqual([`${QUERY}/$defs/GetSelectedPreparationRequest=false`]);
   });
 
-  it("an empty request validates", async () => {
-    const { def } = await resolveGraph();
-    expect(def(QUERY, "GetSelectedPreparationRequest")({})).toBe(true);
-  });
-
-  it("the guard BITES: every kind of identity drift is reported as a violation", () => {
+  it("the structural guard BITES: identity drift, extra fields, required fields and a MISSING closure are all reported", () => {
     for (const drift of ["userId", "user_id", "ownerId", "subject", "principalId", "sub", "accountId", "token", "authorization", "x-user-id"]) {
-      const drifted = { properties: { [drift]: { type: "string" } }, required: [drift] };
-      const violations = requestShapeViolations(drifted);
+      const violations = requestShapeViolations({ additionalProperties: false, properties: { [drift]: { type: "string" } }, required: [drift] });
       expect(violations.some((v) => v.includes(`client-controlled identity field '${drift}'`)), drift).toBe(true);
       expect(violations.some((v) => v.includes(`required request field '${drift}'`)), drift).toBe(true);
     }
-    // even an innocent-looking extra field is refused: this contract's request has NO fields
-    expect(requestShapeViolations({ properties: { preparationId: {} } })).toEqual(["unexpected request field 'preparationId'"]);
-    expect(requestShapeViolations({ properties: { selector: {} } })).toEqual(["unexpected request field 'selector'"]);
+    // an innocent-looking extra field is refused: this contract's request has NO fields
+    expect(requestShapeViolations({ additionalProperties: false, properties: { preparationId: {} } })).toEqual(["unexpected request field 'preparationId'"]);
+    // THE F-01 DEFECT ITSELF: an empty but OPEN object accepts any key — it must be reported
+    expect(requestShapeViolations({ properties: {}, required: [] })).toEqual(["request is not closed (additionalProperties must be false)"]);
+    expect(requestShapeViolations({ additionalProperties: true, properties: {} })).toEqual(["request is not closed (additionalProperties must be false)"]);
+  });
+
+  it("the generated TypeScript request type accepts `{}`", () => {
+    const req: generated.GetSelectedPreparationRequest = {};
+    expect(Object.keys(req)).toEqual([]);
   });
 });
 

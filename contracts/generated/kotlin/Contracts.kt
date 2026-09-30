@@ -621,7 +621,7 @@ data class GetPreparationResponse(
     val preparation: Preparation // required
 )
 
-// Deliberately carries NO field. The subject of the query is the authenticated caller — the verified end-user principal (`sub`), established by the runtime's authentication, never by a client-supplied value. There is no user identifier, owner identifier, token or selector here, so there is no impersonation surface and nothing a caller could spoof.
+// Deliberately carries NO field. The subject of the query is the authenticated caller — the verified end-user principal (`sub`), established by the runtime's authentication, never by a client-supplied value. There is no user identifier, owner identifier, token or selector here, so there is no impersonation surface and nothing a caller could spoof. The object is deliberately CLOSED (`additionalProperties: false`): it is an EXACT-EMPTY request, so ANY property — not merely a banned name — makes it invalid. This is an explicit, narrow exception to the repository's open-schema (tolerant-reader) default, justified by the security invariant that a selected-Preparation request carries no client-controlled selector; a future field here is a deliberate contract change, never an additive one.
 class GetSelectedPreparationRequest
 
 // The caller's selected Preparation, in the one accepted canonical Preparation representation (shared/preparation.v1.json) — its pinned `examVersionId` / `curriculumVersionId` travel with it. A caller with no resolvable selected Preparation does NOT receive a success: the query fails closed with GetSelectedPreparationFailureCode.
