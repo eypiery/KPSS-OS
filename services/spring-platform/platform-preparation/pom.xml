@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>dev.kpssos.platform</groupId>
+    <artifactId>spring-platform-parent</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+  </parent>
+
+  <artifactId>platform-preparation</artifactId>
+  <name>KPSS-OS Spring Platform — Preparation</name>
+  <description>
+    The Preparation bounded context (MIGRATION_ROADMAP §M13.4 / §M13.5, Wave 3 W3-D). A JAR
+    module inside the modular monolith — NOT a separate Spring Boot application, NOT a separate
+    deployable. It owns the Preparation aggregate, the selected-Preparation pointer, the
+    legacy_user -> preparation_id compatibility map and the baseline-migration checkpoint in its
+    OWN logical schema (`preparation`) behind a context-bound, search-path-pinned,
+    non-privileged DB role.
+
+    W3-D provisions the context: schema, migration/runtime privilege seam, many-Preparations-per-
+    user persistence, the deterministic restartable LOCAL baseline migration (one
+    migration_baseline Preparation per confirmed learner), the selected-pointer compatibility
+    resolution seam, local reconciliation, and PreparationCreated event publication through the
+    existing transactional-outbox convention. `examVersionId` / `curriculumVersionId` are ID-only
+    cross-context pins — Preparation never queries Exam Catalog or Curriculum Registry.
+    NON-AUTHORITATIVE: no production cutover, no Learning-owned data, no provider connection.
+  </description>
+
+  <dependencies>
+    <dependency>
+      <groupId>dev.kpssos.platform</groupId>
+      <artifactId>platform-foundation</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+    <!-- Explicit SQL only (JdbcClient + HikariCP). No JPA / Hibernate — auto-DDL is impossible
+         by construction. Transitive from platform-foundation, declared for clarity. -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-jdbc</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.postgresql</groupId>
+      <artifactId>postgresql</artifactId>
+    </dependency>
+
+    <!-- test -->
+    <dependency>
+      <groupId>dev.kpssos.platform</groupId>
+      <artifactId>platform-foundation</artifactId>
+      <version>${project.version}</version>
+      <type>test-jar</type>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-test</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.testcontainers</groupId>
+      <artifactId>postgresql</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.testcontainers</groupId>
+      <artifactId>junit-jupiter</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>io.opentelemetry</groupId>
+      <artifactId>opentelemetry-sdk-testing</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.tngtech.archunit</groupId>
+      <artifactId>archunit-junit5</artifactId>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+</project>

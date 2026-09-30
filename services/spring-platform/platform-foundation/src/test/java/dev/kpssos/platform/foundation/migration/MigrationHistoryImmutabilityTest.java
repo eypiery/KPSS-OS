@@ -20,7 +20,7 @@ import org.junit.jupiter.api.Test;
  * Docker-free invariant. Flyway itself only detects a rewritten migration against an ALREADY
  * migrated database; a fresh-database test can never see it. This pins the SHA-256 of every
  * closed historical migration (line endings normalised — the repository has had CR-terminated
- * line drift before) so a silent edit to V001..V010 fails CI.
+ * line drift before) so a silent edit to V001..V011 fails CI.
  *
  * <p>The pinned set only ever GROWS: a new forward migration adds one entry when its slice
  * closes; an existing entry is never edited. Deliberately NOT a count — a new migration above the
@@ -42,6 +42,7 @@ class MigrationHistoryImmutabilityTest {
     PINNED.put("V008__account_lifecycle_staff_allowlist.sql", "752fb926a05b2631a5336cc9967f81c796f0e3982ad926f8b132eca25035b286");
     PINNED.put("V009__provision_curriculum_registry.sql", "3a55c7cb3175ad81f4721226a55aab9d24b837e0d72d90acf0908545d3ffe77d");
     PINNED.put("V010__provision_exam_catalog.sql", "16e9a21d1c650fc3457c406e4b0879e66c5d2930cd762208020644c83faf6fcb");
+    PINNED.put("V011__provision_preparation.sql", "1e03401bb59563408e68a5e42ccf5cbc6dc6e84b6f85c845905ff9a3a5575f08");
   }
 
   @Test

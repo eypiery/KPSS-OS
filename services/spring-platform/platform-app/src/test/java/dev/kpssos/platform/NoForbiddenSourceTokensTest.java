@@ -50,7 +50,12 @@ class NoForbiddenSourceTokensTest {
     List<Path> roots = new ArrayList<>();
     for (String module :
         List.of(
-            "platform-foundation", "platform-account", "platform-curriculum", "platform-exam-catalog", "platform-app")) {
+            "platform-foundation",
+            "platform-account",
+            "platform-curriculum",
+            "platform-exam-catalog",
+            "platform-preparation",
+            "platform-app")) {
       roots.add(moduleRoot.resolve(module + "/src/main"));
       roots.add(moduleRoot.resolve("../" + module + "/src/main"));
     }

@@ -4,6 +4,7 @@ import dev.kpssos.platform.account.AccountLifecycleModule;
 import dev.kpssos.platform.curriculum.CurriculumRegistryModule;
 import dev.kpssos.platform.examcatalog.ExamCatalogModule;
 import dev.kpssos.platform.foundation.FoundationModule;
+import dev.kpssos.platform.preparation.PreparationModule;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.context.annotation.Import;
@@ -13,9 +14,9 @@ import org.springframework.context.annotation.Import;
  *
  * <p>It imports the technical {@link FoundationModule} and the business bounded contexts:
  * {@link AccountLifecycleModule} (Wave 2 W2-B), {@link CurriculumRegistryModule} (Wave 3 W3-B),
- * and {@link ExamCatalogModule} (Wave 3 W3-C) — sibling JAR modules in the SAME monolith, each
- * with its own {@code @Configuration}, its own logical schema, its own non-privileged DB role
- * and its own datastore boundary. Each context's beans are gated on its own {@code
+ * {@link ExamCatalogModule} (Wave 3 W3-C) and {@link PreparationModule} (Wave 3 W3-D) — sibling
+ * JAR modules in the SAME monolith, each with its own {@code @Configuration}, its own logical
+ * schema, its own non-privileged DB role and its own datastore boundary. Each context's beans are gated on its own {@code
  * kpss.platform.<context>.datasource.jdbc-url}; absent = that context is not wired. No
  * cross-context table reference.
  *
@@ -24,7 +25,13 @@ import org.springframework.context.annotation.Import;
  * cutover.
  */
 @SpringBootApplication
-@Import({FoundationModule.class, AccountLifecycleModule.class, CurriculumRegistryModule.class, ExamCatalogModule.class})
+@Import({
+  FoundationModule.class,
+  AccountLifecycleModule.class,
+  CurriculumRegistryModule.class,
+  ExamCatalogModule.class,
+  PreparationModule.class
+})
 public class PlatformApplication {
 
   public static void main(String[] args) {
