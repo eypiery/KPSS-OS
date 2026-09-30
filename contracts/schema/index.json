@@ -35,6 +35,9 @@
     "getCurriculumVersionResponse": { "$ref": "https://contracts.kpss-os.dev/schema/queries/curriculum.get-curriculum-version.v1.json#/$defs/GetCurriculumVersionResponse" },
     "getPreparationRequest": { "$ref": "https://contracts.kpss-os.dev/schema/queries/preparation.get-preparation.v1.json#/$defs/GetPreparationRequest" },
     "getPreparationResponse": { "$ref": "https://contracts.kpss-os.dev/schema/queries/preparation.get-preparation.v1.json#/$defs/GetPreparationResponse" },
+    "getSelectedPreparationRequest": { "$ref": "https://contracts.kpss-os.dev/schema/queries/preparation.get-selected-preparation.v1.json#/$defs/GetSelectedPreparationRequest" },
+    "getSelectedPreparationResponse": { "$ref": "https://contracts.kpss-os.dev/schema/queries/preparation.get-selected-preparation.v1.json#/$defs/GetSelectedPreparationResponse" },
+    "getSelectedPreparationFailureCode": { "$ref": "https://contracts.kpss-os.dev/schema/queries/preparation.get-selected-preparation.v1.json#/$defs/GetSelectedPreparationFailureCode" },
     "examVersionPublishedEvent": { "$ref": "https://contracts.kpss-os.dev/schema/events/exam-version-published.v1.json#/$defs/ExamVersionPublishedEvent" },
     "curriculumVersionPublishedEvent": { "$ref": "https://contracts.kpss-os.dev/schema/events/curriculum-version-published.v1.json#/$defs/CurriculumVersionPublishedEvent" },
     "preparationCreatedEvent": { "$ref": "https://contracts.kpss-os.dev/schema/events/preparation-created.v1.json#/$defs/PreparationCreatedEvent" }
@@ -70,6 +73,9 @@
     "getCurriculumVersionResponse",
     "getPreparationRequest",
     "getPreparationResponse",
+    "getSelectedPreparationRequest",
+    "getSelectedPreparationResponse",
+    "getSelectedPreparationFailureCode",
     "examVersionPublishedEvent",
     "curriculumVersionPublishedEvent",
     "preparationCreatedEvent"

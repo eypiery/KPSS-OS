@@ -528,5 +528,25 @@ export const NEUTRAL_CONTRACT_MANIFEST: readonly NeutralContractManifestEntry[] 
       "GetPreparationRequest",
       "GetPreparationResponse"
     ]
+  },
+  {
+    "module": "queries/preparation.get-selected-preparation.v1.json",
+    "schemaId": "https://contracts.kpss-os.dev/schema/queries/preparation.get-selected-preparation.v1.json",
+    "kind": "query",
+    "name": "preparation.getSelectedPreparation",
+    "version": 1,
+    "compatibility": "tolerant-reader",
+    "milestone": null,
+    "eventType": null,
+    "envelopeMajor": null,
+    "enrichedType": null,
+    "transport": "NOT BOUND — W3-F is contract-only (MIGRATION_ROADMAP §M13.4, execution-governance §M8.1). No route, client, base URL or status mapping is defined.",
+    "retrySafety": null,
+    "legacyTypes": [],
+    "defs": [
+      "GetSelectedPreparationFailureCode",
+      "GetSelectedPreparationRequest",
+      "GetSelectedPreparationResponse"
+    ]
   }
 ] as const;

@@ -920,7 +920,8 @@ describe("neutral contract pipeline — version metadata + exposure", () => {
     // preparation.preparation (shared) + examVersionPublished / curriculumVersionPublished / preparationCreated
     // (events) + publishExamVersion / publishCurriculumVersion / createPreparation (commands) +
     // getExamVersion / getCurriculumVersion / getPreparation (queries).
-    expect(generated.NEUTRAL_CONTRACT_MANIFEST.length).toBe(25);
+    // W3-F (§M13.4, contract-only): + preparation.getSelectedPreparation (query).
+    expect(generated.NEUTRAL_CONTRACT_MANIFEST.length).toBe(26);
     expect(NEUTRAL_CONTRACT_MANIFEST.map((e) => e.kind).sort()).toEqual([
       "command", // progress.submitSrReview
       "command", // account.requestAccountDeletion
@@ -942,6 +943,7 @@ describe("neutral contract pipeline — version metadata + exposure", () => {
       "query", // examCatalog.getExamVersion
       "query", // curriculum.getCurriculumVersion
       "query", // preparation.getPreparation
+      "query", // preparation.getSelectedPreparation (W3-F)
       "shared", // progress.srItem
       "shared", // account.standing
       "shared", // examCatalog.examVersion

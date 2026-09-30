@@ -28,6 +28,7 @@ contracts/
   generated/                       GENERATED — DO NOT EDIT. Committed for drift + orphan detection.
     java/dev/kpssos/contracts/generated/*.java   one public type per file (valid Java layout)
     kotlin/Contracts.kt   go/contracts.go   manifest.json
+  conformance/                     language-neutral GOLDEN vectors read by BOTH the Java and TypeScript suites
   VERSIONING.md                    contract evolution + envelope-major rules
 ```
 

@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.kpss-os.dev/schema/queries/preparation.get-selected-preparation.v1.json",
+  "title": "preparation.getSelectedPreparation query (v1)",
+  "description": "Query: the authenticated caller's currently selected Preparation (MIGRATION_ROADMAP §M13.4 — the first step of the user-scoped→Preparation compatibility adapter: resolve user_id → selected preparation_id; PLATFORM_ARCHITECTURE §FTA8 / §R5 — the selected pointer is Preparation-owned, read synchronously (Class A)). W3-F defines the contract only: no route, no handler, no client, no transport and no forwarding exists. The selected pointer is UI convenience routing state — it is NOT identity, NOT permission, NOT authorization (§SEC17); a consumer MUST NOT treat a resolved Preparation as proof that the caller may act on it. Target owner: Spring Preparation (§M13.5).",
+  "x-contract": {
+    "kind": "query",
+    "name": "preparation.getSelectedPreparation",
+    "version": 1,
+    "transport": "NOT BOUND — W3-F is contract-only (MIGRATION_ROADMAP §M13.4, execution-governance §M8.1). No route, client, base URL or status mapping is defined.",
+    "compatibility": "tolerant-reader"
+  },
+  "$defs": {
+    "GetSelectedPreparationRequest": {
+      "title": "GetSelectedPreparationRequest",
+      "type": "object",
+      "description": "Deliberately carries NO field. The subject of the query is the authenticated caller — the verified end-user principal (`sub`), established by the runtime's authentication, never by a client-supplied value. There is no user identifier, owner identifier, token or selector here, so there is no impersonation surface and nothing a caller could spoof.",
+      "properties": {},
+      "required": []
+    },
+    "GetSelectedPreparationResponse": {
+      "title": "GetSelectedPreparationResponse",
+      "type": "object",
+      "description": "The caller's selected Preparation, in the one accepted canonical Preparation representation (shared/preparation.v1.json) — its pinned `examVersionId` / `curriculumVersionId` travel with it. A caller with no resolvable selected Preparation does NOT receive a success: the query fails closed with GetSelectedPreparationFailureCode.",
+      "properties": {
+        "preparation": { "$ref": "https://contracts.kpss-os.dev/schema/shared/preparation.v1.json#/$defs/Preparation" }
+      },
+      "required": ["preparation"]
+    },
+    "GetSelectedPreparationFailureCode": {
+      "title": "GetSelectedPreparationFailureCode",
+      "type": "string",
+      "enum": ["NO_SELECTED_PREPARATION"],
+      "description": "The typed failure of this query, carried as the stable `code` of the repository's canonical error taxonomy (Spring PlatformException / ApiError; Node ServiceError detail code) under the `NOT_FOUND` category. `NO_SELECTED_PREPARATION`: the caller has no resolvable selected Preparation (no pointer, or a pointer that does not target a Preparation the caller owns). Never an empty success, never a deterministic-baseline / first / newest Preparation fallback."
+    }
+  }
+}

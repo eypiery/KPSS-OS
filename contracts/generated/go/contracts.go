@@ -557,3 +557,19 @@ type GetPreparationRequest struct {
 type GetPreparationResponse struct {
 	Preparation Preparation `json:"preparation"` // required
 }
+
+// Deliberately carries NO field. The subject of the query is the authenticated caller — the verified end-user principal (`sub`), established by the runtime's authentication, never by a client-supplied value. There is no user identifier, owner identifier, token or selector here, so there is no impersonation surface and nothing a caller could spoof.
+type GetSelectedPreparationRequest struct {
+}
+
+// The caller's selected Preparation, in the one accepted canonical Preparation representation (shared/preparation.v1.json) — its pinned `examVersionId` / `curriculumVersionId` travel with it. A caller with no resolvable selected Preparation does NOT receive a success: the query fails closed with GetSelectedPreparationFailureCode.
+type GetSelectedPreparationResponse struct {
+	Preparation Preparation `json:"preparation"` // required
+}
+
+// The typed failure of this query, carried as the stable `code` of the repository's canonical error taxonomy (Spring PlatformException / ApiError; Node ServiceError detail code) under the `NOT_FOUND` category. `NO_SELECTED_PREPARATION`: the caller has no resolvable selected Preparation (no pointer, or a pointer that does not target a Preparation the caller owns). Never an empty success, never a deterministic-baseline / first / newest Preparation fallback.
+type GetSelectedPreparationFailureCode string
+
+const (
+	GetSelectedPreparationFailureCodeNOSELECTEDPREPARATION GetSelectedPreparationFailureCode = "NO_SELECTED_PREPARATION"
+)

@@ -1,0 +1,357 @@
+/**
+ * @fileoverview W3-F — `preparation.getSelectedPreparation` (MIGRATION_ROADMAP §M13.4): the neutral,
+ * transport-UNBOUND contract for "authenticated user → selected Preparation", and its cross-runtime
+ * conformance.
+ *
+ * Contract-only. There is NO Node→Spring client, NO route, NO base URL and NO BFF call site here — the
+ * tests below prove that stays true. The golden vectors are the SAME language-neutral file the Java suite
+ * reads (`contracts/conformance/preparation.get-selected-preparation.v1.golden.json`), so
+ * Java representation = generated neutral contract = TypeScript interpretation.
+ *
+ * Hermetic: no network, no DB, synthetic identifiers only.
+ */
+
+import { readFile, readdir } from "node:fs/promises";
+import path from "node:path";
+
+import { beforeAll, describe, expect, it } from "vitest";
+
+import { loadRegistry, assertRegistryCoverage, SCHEMA_ROOT } from "../../../../contracts/codegen/registry.mjs";
+import { resolveGraph } from "../../../../contracts/codegen/resolve.mjs";
+import { auditGenerated, generateRelative, REPO_ROOT } from "../../../../contracts/codegen/generate.mjs";
+import { createNotFoundError } from "../errors.js";
+import { generated } from "../index.js";
+import { NEUTRAL_CONTRACT_MANIFEST } from "../generated/index.js";
+
+const QUERY = "queries/preparation.get-selected-preparation.v1.json";
+const QUERY_ID = "https://contracts.kpss-os.dev/schema/queries/preparation.get-selected-preparation.v1.json";
+const PREPARATION_REF = "https://contracts.kpss-os.dev/schema/shared/preparation.v1.json#/$defs/Preparation";
+const GOLDEN = path.join(REPO_ROOT, "contracts/conformance/preparation.get-selected-preparation.v1.golden.json");
+const SYNTHETIC_UUID_PREFIX = "00000000-0000-4000-8000-0000000";
+
+interface Vector {
+  name: string;
+  request: Record<string, unknown>;
+  domain?: Record<string, string>;
+  response?: { preparation: Record<string, string> };
+  failure?: { category: string; code: string };
+}
+interface Golden {
+  contract: string;
+  contractVersion: number;
+  vectors: Vector[];
+}
+
+async function readJson<T>(file: string): Promise<T> {
+  return JSON.parse(await readFile(file, "utf8")) as T;
+}
+
+/**
+ * THE REQUEST-SHAPE GUARD. The selected-Preparation request must carry NO client-controlled identity: the
+ * subject is the authenticated principal, never an input. Returns every way the given request schema
+ * violates that — empty means it is safe. Deliberately strict: the request may declare NO property at all
+ * (a future canonical change to that would have to edit this guard on purpose, not by accident).
+ */
+const IDENTITY_LIKE =
+  /^(user[_-]?id|owner[_-]?id|subject([_-]?id)?|principal([_-]?id)?|sub|account[_-]?id|learner[_-]?id|jwt|token|access[_-]?token|authori[sz]ation|x-user-id)$/i;
+
+function requestShapeViolations(request: { properties?: Record<string, unknown>; required?: string[] }): string[] {
+  const violations: string[] = [];
+  for (const name of Object.keys(request.properties ?? {})) {
+    violations.push(IDENTITY_LIKE.test(name) ? `client-controlled identity field '${name}'` : `unexpected request field '${name}'`);
+  }
+  for (const name of request.required ?? []) violations.push(`required request field '${name}'`);
+  return violations;
+}
+
+let schema: {
+  $id: string;
+  "x-contract": Record<string, unknown>;
+  $defs: Record<string, { properties?: Record<string, { $ref?: string }>; required?: string[]; enum?: string[] }>;
+};
+let golden: Golden;
+
+beforeAll(async () => {
+  schema = await readJson(path.join(SCHEMA_ROOT, QUERY));
+  golden = await readJson<Golden>(GOLDEN);
+});
+
+// ---------------------------------------------------------------------------------------------------------
+describe("W3-F — the contract exists, is indexed and is current", () => {
+  it("the schema is registered, reachable from index.json and covered by the registry", async () => {
+    const reg = await loadRegistry();
+    expect(reg.byId.has(QUERY_ID)).toBe(true);
+    expect(() => assertRegistryCoverage(reg)).not.toThrow();
+
+    const index = await readJson<{ properties: Record<string, { $ref: string }>; required: string[] }>(path.join(SCHEMA_ROOT, "index.json"));
+    for (const [key, def] of [
+      ["getSelectedPreparationRequest", "GetSelectedPreparationRequest"],
+      ["getSelectedPreparationResponse", "GetSelectedPreparationResponse"],
+      ["getSelectedPreparationFailureCode", "GetSelectedPreparationFailureCode"],
+    ] as const) {
+      expect(index.properties[key]?.$ref, key).toBe(`${QUERY_ID}#/$defs/${def}`);
+      expect(index.required, key).toContain(key);
+    }
+  });
+
+  it("the manifest carries the contract as a version-1 query", () => {
+    const entry = NEUTRAL_CONTRACT_MANIFEST.find((e) => e.name === "preparation.getSelectedPreparation");
+    expect(entry).toBeDefined();
+    expect(entry?.kind).toBe("query");
+    expect(entry?.version).toBe(1);
+    expect(entry?.schemaId).toBe(QUERY_ID);
+    expect(entry?.defs).toEqual(["GetSelectedPreparationFailureCode", "GetSelectedPreparationRequest", "GetSelectedPreparationResponse"]);
+  });
+
+  it("every generated target is present, current and orphan-free (generated output matches the schema)", async () => {
+    const expected = await generateRelative();
+    expect(await auditGenerated(expected)).toEqual([]);
+  });
+
+  it("the new types are generated into every neutral target (TS / Java / Kotlin / Go)", async () => {
+    const ts = await readFile(path.join(REPO_ROOT, "packages/contracts/src/generated/contracts.ts"), "utf8");
+    for (const name of ["GetSelectedPreparationRequest", "GetSelectedPreparationResponse", "GetSelectedPreparationFailureCode"]) {
+      expect(ts, name).toMatch(new RegExp(`\\b${name}\\b`));
+    }
+    const kt = await readFile(path.join(REPO_ROOT, "contracts/generated/kotlin/Contracts.kt"), "utf8");
+    expect(kt).toMatch(/^class GetSelectedPreparationRequest$/m); // fieldless → a plain class (a zero-parameter data class is invalid Kotlin)
+    expect(kt).not.toMatch(/data class GetSelectedPreparationRequest\(/);
+    expect(kt).toMatch(/data class GetSelectedPreparationResponse\(/);
+    expect(kt).toMatch(/enum class GetSelectedPreparationFailureCode\(/);
+    const go = await readFile(path.join(REPO_ROOT, "contracts/generated/go/contracts.go"), "utf8");
+    expect(go).toMatch(/type GetSelectedPreparationRequest struct \{\s*\}/);
+    expect(go).toMatch(/type GetSelectedPreparationResponse struct/);
+    expect(go).toMatch(/GetSelectedPreparationFailureCodeNOSELECTEDPREPARATION\s+GetSelectedPreparationFailureCode = "NO_SELECTED_PREPARATION"/);
+    const javaDir = path.join(REPO_ROOT, "contracts/generated/java/dev/kpssos/contracts/generated");
+    for (const cls of ["GetSelectedPreparationRequest", "GetSelectedPreparationResponse", "GetSelectedPreparationFailureCode"]) {
+      expect(await readFile(path.join(javaDir, `${cls}.java`), "utf8"), cls).toMatch(new RegExp(`(class|enum) ${cls}\\b`));
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------
+describe("W3-F — the request carries no client-controlled identity", () => {
+  it("the request schema declares no property and no requirement", () => {
+    const request = schema.$defs.GetSelectedPreparationRequest;
+    expect(requestShapeViolations(request)).toEqual([]);
+    expect(Object.keys(request.properties ?? {})).toEqual([]);
+    expect(request.required ?? []).toEqual([]);
+  });
+
+  it("the generated TypeScript request type is the empty object — nothing to set", () => {
+    const req: generated.GetSelectedPreparationRequest = {};
+    expect(Object.keys(req)).toEqual([]);
+  });
+
+  it("an empty request validates", async () => {
+    const { def } = await resolveGraph();
+    expect(def(QUERY, "GetSelectedPreparationRequest")({})).toBe(true);
+  });
+
+  it("the guard BITES: every kind of identity drift is reported as a violation", () => {
+    for (const drift of ["userId", "user_id", "ownerId", "subject", "principalId", "sub", "accountId", "token", "authorization", "x-user-id"]) {
+      const drifted = { properties: { [drift]: { type: "string" } }, required: [drift] };
+      const violations = requestShapeViolations(drifted);
+      expect(violations.some((v) => v.includes(`client-controlled identity field '${drift}'`)), drift).toBe(true);
+      expect(violations.some((v) => v.includes(`required request field '${drift}'`)), drift).toBe(true);
+    }
+    // even an innocent-looking extra field is refused: this contract's request has NO fields
+    expect(requestShapeViolations({ properties: { preparationId: {} } })).toEqual(["unexpected request field 'preparationId'"]);
+    expect(requestShapeViolations({ properties: { selector: {} } })).toEqual(["unexpected request field 'selector'"]);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------
+describe("W3-F — the response is the one accepted Preparation representation", () => {
+  it("exposes exactly `preparation`, by reference to the shared Preparation — no second DTO", () => {
+    const response = schema.$defs.GetSelectedPreparationResponse;
+    expect(Object.keys(response.properties ?? {})).toEqual(["preparation"]);
+    expect(response.properties?.preparation.$ref).toBe(PREPARATION_REF);
+    expect(response.required).toEqual(["preparation"]);
+  });
+
+  it("the shared Preparation carries the six accepted fields and no speculative one", async () => {
+    const shared = await readJson<{ $defs: { Preparation: { properties: Record<string, unknown>; required: string[] } } }>(
+      path.join(SCHEMA_ROOT, "shared/preparation.v1.json"),
+    );
+    expect(Object.keys(shared.$defs.Preparation.properties).sort()).toEqual(["createdAt", "curriculumVersionId", "examVersionId", "id", "origin", "userId"]);
+  });
+
+  it("the response requires examVersionId, curriculumVersionId, origin and createdAt (a missing one is invalid)", async () => {
+    const { def } = await resolveGraph();
+    const validate = def(QUERY, "GetSelectedPreparationResponse");
+    const good = golden.vectors[0].response!;
+    expect(validate(good)).toBe(true);
+    for (const field of ["id", "userId", "examVersionId", "curriculumVersionId", "origin", "createdAt"]) {
+      const withoutField: Record<string, string> = { ...good.preparation };
+      delete withoutField[field];
+      expect(validate({ preparation: withoutField }), `without ${field}`).toBe(false);
+    }
+    expect(validate({})).toBe(false); // never an empty success
+    expect(validate({ preparation: null })).toBe(false);
+  });
+
+  it("the typed failure is exactly one code", () => {
+    expect(schema.$defs.GetSelectedPreparationFailureCode.enum).toEqual(["NO_SELECTED_PREPARATION"]);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------
+describe("W3-F — golden vectors: TypeScript interprets exactly what Java produced", () => {
+  const preparationVectors = () => golden.vectors.filter((v) => v.response);
+
+  it("the vector file is for this contract and uses only obviously synthetic identifiers", async () => {
+    expect(golden.contract).toBe("preparation.getSelectedPreparation");
+    expect(golden.contractVersion).toBe(1);
+    const text = await readFile(GOLDEN, "utf8");
+    const uuids = text.match(/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}/g) ?? [];
+    expect(uuids.length).toBeGreaterThan(0);
+    for (const u of uuids) expect(u.toLowerCase().startsWith(SYNTHETIC_UUID_PREFIX), u).toBe(true);
+    expect(golden.vectors.map((v) => v.name)).toEqual(["selected-user-created", "selected-migration-baseline-distinct", "no-selected-preparation"]);
+  });
+
+  it("every request vector is the empty object", () => {
+    for (const v of golden.vectors) expect(v.request, v.name).toEqual({});
+  });
+
+  it("each Preparation response vector validates against the neutral schema", async () => {
+    const { def } = await resolveGraph();
+    const validate = def(QUERY, "GetSelectedPreparationResponse");
+    for (const v of preparationVectors()) expect(validate(v.response), v.name).toBe(true);
+  });
+
+  it("the generated TypeScript type reconstructs every vector exactly — no field lost, none invented", () => {
+    for (const v of preparationVectors()) {
+      const p = v.response!.preparation;
+      // typed construction: adding/removing a contract field breaks `npm run typecheck` here
+      const typed: generated.GetSelectedPreparationResponse = {
+        preparation: {
+          id: p.id,
+          userId: p.userId,
+          examVersionId: p.examVersionId,
+          curriculumVersionId: p.curriculumVersionId,
+          origin: p.origin as generated.PreparationOrigin,
+          createdAt: p.createdAt,
+        },
+      };
+      expect(JSON.parse(JSON.stringify(typed)), v.name).toEqual(v.response);
+    }
+  });
+
+  it("the vector's response is the domain Preparation, field for field (examVersionId / curriculumVersionId / origin / createdAt preserved)", () => {
+    for (const v of preparationVectors()) {
+      for (const field of ["id", "userId", "examVersionId", "curriculumVersionId", "origin", "createdAt"]) {
+        expect(v.response!.preparation[field], `${v.name}.${field}`).toBe(v.domain![field]);
+      }
+    }
+  });
+
+  it("the two Preparation vectors differ in every field, so no value is hard-coded", () => {
+    const [a, b] = preparationVectors().map((v) => v.response!.preparation);
+    for (const field of ["id", "userId", "examVersionId", "curriculumVersionId", "origin", "createdAt"]) {
+      expect(a[field], field).not.toBe(b[field]);
+    }
+  });
+
+  it("migration provenance never appears in the neutral response", () => {
+    for (const v of preparationVectors()) expect(JSON.stringify(v.response)).not.toMatch(/migrated|kpss-single-user/);
+  });
+
+  it("the typed failure vector is the contract's failure code under the NOT_FOUND category of the canonical taxonomy", () => {
+    const failure = golden.vectors.find((v) => v.name === "no-selected-preparation")!.failure!;
+    const code: generated.GetSelectedPreparationFailureCode = failure.code as generated.GetSelectedPreparationFailureCode;
+    expect(code).toBe("NO_SELECTED_PREPARATION");
+    expect(schema.$defs.GetSelectedPreparationFailureCode.enum).toEqual([failure.code]);
+    // the Node error taxonomy names the same category (code only — no transport status is asserted)
+    expect(createNotFoundError("x").code).toBe(failure.category);
+    expect(failure.category).toBe("NOT_FOUND");
+    expect(golden.vectors.find((v) => v.name === "no-selected-preparation")!.response).toBeUndefined(); // a failure is never a success body
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------
+describe("W3-F — the transport stays UNBOUND and nothing in the BFF changed", () => {
+  it("the contract declares transport NOT BOUND and defines no route, method or status", () => {
+    const xc = schema["x-contract"];
+    expect(String(xc.transport)).toMatch(/^NOT BOUND/);
+    expect(xc.kind).toBe("query");
+    expect(xc.name).toBe("preparation.getSelectedPreparation");
+    for (const forbidden of ["route", "path", "url", "endpoint", "method", "status", "statusCode", "baseUrl", "rpc", "grpc"]) {
+      expect(Object.keys(xc), forbidden).not.toContain(forbidden);
+    }
+    const manifestEntry = NEUTRAL_CONTRACT_MANIFEST.find((e) => e.name === "preparation.getSelectedPreparation");
+    expect(String(manifestEntry?.transport)).toMatch(/^NOT BOUND/);
+  });
+
+  async function walk(dir: string, into: string[] = []): Promise<string[]> {
+    for (const entry of await readdir(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        if (entry.name === "node_modules" || entry.name === "__tests__") continue;
+        await walk(full, into);
+      } else if (/\.(ts|tsx)$/.test(entry.name) && !/\.test\./.test(entry.name)) {
+        into.push(full);
+      }
+    }
+    return into;
+  }
+
+  it("no BFF file (actions / app / api-edge / application) references the selected-Preparation contract", async () => {
+    const offenders: string[] = [];
+    for (const dir of ["src/actions", "src/app", "src/lib/api-edge", "src/application", "src/features"]) {
+      for (const file of await walk(path.join(REPO_ROOT, dir))) {
+        if (/getSelectedPreparation|GetSelectedPreparation|get-selected-preparation|selectedPreparation/i.test(await readFile(file, "utf8"))) {
+          offenders.push(path.relative(REPO_ROOT, file));
+        }
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
+
+  it("there is no Node→Spring preparation client or base URL configuration", async () => {
+    const apiEdge = await readdir(path.join(REPO_ROOT, "src/lib/api-edge"));
+    expect(apiEdge.filter((f) => /prepar|spring/i.test(f))).toEqual([]);
+    for (const file of await walk(path.join(REPO_ROOT, "src/lib"))) {
+      expect(await readFile(file, "utf8"), path.relative(REPO_ROOT, file)).not.toMatch(/SPRING_(API|PLATFORM|BASE)[A-Z_]*URL|PREPARATION_(API|SERVICE)[A-Z_]*/);
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------
+describe("W3-F — the M19/M20 fence: no learner-state schema or service knows about preparation_id", () => {
+  // KEY-like usage only (preparation_id / preparationId / preparation-id). The bare English word is deliberately NOT
+  // matched: progress-api mentions "Preparation" in comments about FUTURE workflows — that is not a learner key.
+  const PREPARATION_KEY = /preparation[_-]?id/i;
+
+  async function scan(dirs: string[], pattern: RegExp): Promise<string[]> {
+    const hits: string[] = [];
+    async function visit(dir: string) {
+      let entries;
+      try {
+        entries = await readdir(dir, { withFileTypes: true });
+      } catch {
+        return;
+      }
+      for (const entry of entries) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) {
+          if (entry.name === "node_modules" || entry.name === "dist" || entry.name === "__tests__") continue;
+          await visit(full);
+        } else if (/\.(ts|tsx|sql|mjs|json)$/.test(entry.name) && !/\.test\./.test(entry.name)) {
+          if (pattern.test(await readFile(full, "utf8"))) hits.push(path.relative(REPO_ROOT, full));
+        }
+      }
+    }
+    for (const d of dirs) await visit(path.join(REPO_ROOT, d));
+    return hits;
+  }
+
+  it("no Node DB schema or migration mentions a preparation key", async () => {
+    expect(await scan(["src/db"], PREPARATION_KEY)).toEqual([]);
+  });
+
+  it("no learner service (progress / planner / exams / analytics / settings) accepts or stores a preparation key", async () => {
+    const services = ["progress-api", "planner-api", "exams-api", "analytics-api", "settings-api"].map((s) => `services/${s}/src`);
+    expect(await scan(services, PREPARATION_KEY)).toEqual([]);
+  });
+});

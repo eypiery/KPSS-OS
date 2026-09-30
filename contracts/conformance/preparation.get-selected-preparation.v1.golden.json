@@ -1,0 +1,60 @@
+{
+  "contract": "preparation.getSelectedPreparation",
+  "contractVersion": 1,
+  "note": "Language-neutral GOLDEN conformance vectors (W3-F). The SAME file is read by the Java suite (platform-preparation: SelectedPreparationContractTest) and the TypeScript suite (packages/contracts: selected-preparation-contract.test.ts). Every identifier is obviously synthetic (prefix 00000000-0000-4000-8000-0000000). No real user id, provider data or token appears here. `domain` is the accepted W3-D Preparation as the Spring domain holds it; `response` is the exact wire form the neutral contract defines; `failure` is the typed failure carried in the canonical error taxonomy.",
+  "vectors": [
+    {
+      "name": "selected-user-created",
+      "request": {},
+      "domain": {
+        "id": "00000000-0000-4000-8000-0000000f0001",
+        "userId": "00000000-0000-4000-8000-0000000e0001",
+        "examVersionId": "00000000-0000-4000-8000-0000000a0001",
+        "curriculumVersionId": "00000000-0000-4000-8000-0000000b0001",
+        "origin": "user_created",
+        "createdAt": "2026-09-07T12:00:00.123456Z"
+      },
+      "response": {
+        "preparation": {
+          "id": "00000000-0000-4000-8000-0000000f0001",
+          "userId": "00000000-0000-4000-8000-0000000e0001",
+          "examVersionId": "00000000-0000-4000-8000-0000000a0001",
+          "curriculumVersionId": "00000000-0000-4000-8000-0000000b0001",
+          "origin": "user_created",
+          "createdAt": "2026-09-07T12:00:00.123456Z"
+        }
+      }
+    },
+    {
+      "name": "selected-migration-baseline-distinct",
+      "request": {},
+      "domain": {
+        "id": "00000000-0000-4000-8000-0000000f0002",
+        "userId": "00000000-0000-4000-8000-0000000e0002",
+        "examVersionId": "00000000-0000-4000-8000-0000000a0002",
+        "curriculumVersionId": "00000000-0000-4000-8000-0000000b0002",
+        "origin": "migration_baseline",
+        "createdAt": "2026-09-30T08:15:30.500Z",
+        "migratedFrom": "kpss-single-user-v1"
+      },
+      "response": {
+        "preparation": {
+          "id": "00000000-0000-4000-8000-0000000f0002",
+          "userId": "00000000-0000-4000-8000-0000000e0002",
+          "examVersionId": "00000000-0000-4000-8000-0000000a0002",
+          "curriculumVersionId": "00000000-0000-4000-8000-0000000b0002",
+          "origin": "migration_baseline",
+          "createdAt": "2026-09-30T08:15:30.500Z"
+        }
+      }
+    },
+    {
+      "name": "no-selected-preparation",
+      "request": {},
+      "failure": {
+        "category": "NOT_FOUND",
+        "code": "NO_SELECTED_PREPARATION"
+      }
+    }
+  ]
+}

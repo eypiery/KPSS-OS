@@ -209,6 +209,11 @@ function emitKotlin(ir, banner) {
       out.push(`    val ALLOWED: LongArray = longArrayOf(${t.values.join(", ")})`);
       out.push(`    fun isValid(value: Long): Boolean = ALLOWED.any { it == value }`);
       out.push("}", "");
+    } else if (t.kind === "object" && t.fields.length === 0) {
+      // A FIELDLESS contract object (e.g. an authenticated-context query request that deliberately carries no
+      // client-controlled input). Kotlin forbids a zero-parameter `data class`; a plain class is the valid form.
+      out.push(...docLines(t.doc, "// "));
+      out.push(`class ${t.name}`, "");
     } else if (t.kind === "object") {
       out.push(...docLines(t.doc, "// "));
       out.push(`data class ${t.name}(`);

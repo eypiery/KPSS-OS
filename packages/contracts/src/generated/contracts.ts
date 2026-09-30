@@ -206,6 +206,10 @@ export type SrStatusAfterReview = 'aktif' | 'kalici';
  */
 export type PreparationOrigin = 'migration_baseline' | 'user_created';
 /**
+ * The typed failure of this query, carried as the stable `code` of the repository's canonical error taxonomy (Spring PlatformException / ApiError; Node ServiceError detail code) under the `NOT_FOUND` category. `NO_SELECTED_PREPARATION`: the caller has no resolvable selected Preparation (no pointer, or a pointer that does not target a Preparation the caller owns). Never an empty success, never a deterministic-baseline / first / newest Preparation fallback.
+ */
+export type GetSelectedPreparationFailureCode = 'NO_SELECTED_PREPARATION';
+/**
  * EventEnvelope narrowed to the `examCatalog.examVersionPublished` fact, in the strict enriched new-producer shape (M9.2).
  */
 export type ExamVersionPublishedEvent = EventEnvelope & {
@@ -336,6 +340,9 @@ export interface KpssNeutralContracts {
   getCurriculumVersionResponse: GetCurriculumVersionResponse;
   getPreparationRequest: GetPreparationRequest;
   getPreparationResponse: GetPreparationResponse;
+  getSelectedPreparationRequest: GetSelectedPreparationRequest;
+  getSelectedPreparationResponse: GetSelectedPreparationResponse;
+  getSelectedPreparationFailureCode: GetSelectedPreparationFailureCode;
   examVersionPublishedEvent: ExamVersionPublishedEvent;
   curriculumVersionPublishedEvent: CurriculumVersionPublishedEvent;
   preparationCreatedEvent: PreparationCreatedEvent;
@@ -869,6 +876,16 @@ export interface GetPreparationRequest {
  * The requested Preparation.
  */
 export interface GetPreparationResponse {
+  preparation: Preparation;
+}
+/**
+ * Deliberately carries NO field. The subject of the query is the authenticated caller — the verified end-user principal (`sub`), established by the runtime's authentication, never by a client-supplied value. There is no user identifier, owner identifier, token or selector here, so there is no impersonation surface and nothing a caller could spoof.
+ */
+export interface GetSelectedPreparationRequest {}
+/**
+ * The caller's selected Preparation, in the one accepted canonical Preparation representation (shared/preparation.v1.json) — its pinned `examVersionId` / `curriculumVersionId` travel with it. A caller with no resolvable selected Preparation does NOT receive a success: the query fails closed with GetSelectedPreparationFailureCode.
+ */
+export interface GetSelectedPreparationResponse {
   preparation: Preparation;
 }
 /**

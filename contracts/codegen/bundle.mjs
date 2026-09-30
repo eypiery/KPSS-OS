@@ -50,6 +50,7 @@ export const MODULE_ORDER = [
   "queries/exam-catalog.get-exam-version.v1.json",
   "queries/curriculum.get-curriculum-version.v1.json",
   "queries/preparation.get-preparation.v1.json",
+  "queries/preparation.get-selected-preparation.v1.json",
 ];
 
 /**
