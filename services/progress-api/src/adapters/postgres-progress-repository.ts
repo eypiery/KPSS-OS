@@ -33,14 +33,24 @@ import type {
 } from "@kpss/contracts";
 // W0-C3 hardening — an owner-scoped miss is a 404 (ServiceError), not a bare
 // Error; HttpServer.sendError maps a non-ServiceError to a generic 500.
-import { createNotFoundError } from "@kpss/contracts";
+import {
+  createBadRequestError,
+  createNotFoundError,
+  isStudySessionSnapshotItem,
+  isStudySessionSnapshotLimit,
+  STUDY_SESSION_SNAPSHOT_MAX_LIMIT,
+  type GetStudySessionSnapshotRequest,
+  type GetStudySessionSnapshotResponse,
+} from "@kpss/contracts";
 import type {
   IProgressBackupRepository,
   IProgressRepository,
   ISpacedRepetitionRepository,
   IStudySessionRepository,
+  IStudySessionSourceRepository,
   IWrongAnswerRepository,
   ProgressRepositories,
+  StudySessionMutationOptions,
 } from "../domain/types.js";
 import { addDaysToDate, srStepToLevelScore, transitionSrItem } from "../domain/sr-ladder.js";
 import { calculateMasteryScore } from "../domain/mastery-calculator.js";
@@ -52,6 +62,24 @@ import {
 } from "../events/materialize-study-session-completed.js";
 import { createRootStudySessionEventContext } from "../events/event-write-context.js";
 import type { CreateStudySessionOptions } from "../domain/types.js";
+// W4-A — the Progress study-session projection source contract.
+import {
+  allocateStudySessionStreamSequences,
+  lockStudySessionStream,
+  readStudySessionStreamSequence,
+} from "../events/study-session-stream.js";
+import { insertProgressOutboxEvent } from "../events/progress-outbox-writer.js";
+import { materializeStudySessionChangedV1 } from "../events/materialize-study-session-changed.js";
+import { computeStudySessionNetDifference, studySessionStateFromRow } from "../events/study-session-state.js";
+import {
+  StudySessionSnapshotStaleError,
+  decodeStudySessionSnapshotCursor,
+  encodeStudySessionSnapshotCursor,
+} from "../domain/study-session-snapshot.js";
+import {
+  createStudySessionOwnershipConflictError,
+  validateImportedStudySessions,
+} from "../domain/study-session-import.js";
 
 
 function parseMasteryComponents(val: unknown): MasteryComponentsDto | null {
@@ -155,6 +183,7 @@ export class PostgresProgressRepository
     IWrongAnswerRepository,
     ISpacedRepetitionRepository,
     IStudySessionRepository,
+    IStudySessionSourceRepository,
     IProgressBackupRepository
 {
 
@@ -671,11 +700,15 @@ export class PostgresProgressRepository
     // freshly minted LineageId. The correlation id is NEVER the aggregate id.
     const eventContext = options?.eventContext ?? createRootStudySessionEventContext();
 
-    // §M9.3 — the authoritative `study_sessions` mutation AND its
-    // `study.session.completed` v2 outbox event commit in ONE local transaction.
-    // If event materialization or the outbox insert throws, the session row is
-    // never committed (no dual write).
+    // §M9.3 + W4-A — the authoritative `study_sessions` mutation, the learner
+    // stream-sequence allocation, the `study.session.completed` v2 occurrence event
+    // AND the `study.session.changed` v1 state event commit in ONE local
+    // transaction. If any step throws (incl. event materialization) everything
+    // rolls back: the session, the sequence increment and both outbox rows.
     const row = await this.sql.begin(async (tx) => {
+      // W4-A LOCK ORDER: the learner's stream row FIRST, then `study_sessions` rows.
+      const sequence = await allocateStudySessionStreamSequences(tx, userId, 1);
+
       const inserted = await tx`
         INSERT INTO study_sessions (
           user_id, date, subject_id, topic_id, task_id,
@@ -686,7 +719,7 @@ export class PostgresProgressRepository
           ${input.questionCount}, ${input.correct}, ${input.wrong}, ${input.blank},
           ${input.durationMin ?? null}, ${input.source ?? null}
         )
-        RETURNING *
+        RETURNING *, date::text AS date_text
       `;
       const sessionRow = inserted[0];
 
@@ -710,6 +743,20 @@ export class PostgresProgressRepository
           ${STUDY_SESSION_AGGREGATE_TYPE}, ${event.aggregateId}, ${JSON.stringify(event)}::jsonb
         )
       `;
+
+      // W4-A — the projection-source state event, ordered by the learner stream.
+      const changed = materializeStudySessionChangedV1(
+        {
+          userId: String(sessionRow.user_id),
+          state: studySessionStateFromRow({ ...sessionRow, date: sessionRow.date_text }),
+          deleted: false,
+          streamSequence: sequence.last,
+          eventId: randomUUID(),
+          occurredAt,
+        },
+        eventContext,
+      );
+      await insertProgressOutboxEvent(tx, changed);
 
       return sessionRow;
     });
@@ -736,65 +783,183 @@ export class PostgresProgressRepository
   async updateStudySession(
     userId: string,
     input: UpdateStudySessionRequest,
+    options?: StudySessionMutationOptions,
   ): Promise<StudySessionMutationImpact> {
-    const [existing] = await this.sql<{ date: string; task_id: string | null }[]>`
-      SELECT date::text as date, task_id
-      FROM study_sessions
-      WHERE id = ${input.id}::uuid AND user_id = ${userId}::uuid
-    `;
-
-    if (!existing) {
-      throw createNotFoundError("Kayıt bulunamadı.");
-    }
-
+    const occurredAt = new Date().toISOString();
+    const eventContext = options?.eventContext ?? createRootStudySessionEventContext();
     const taskId = input.taskId ? input.taskId : null;
 
-    const rows = await this.sql<{ date: string; task_id: string | null }[]>`
-      UPDATE study_sessions SET
-        subject_id = ${input.subjectId},
-        topic_id = ${input.topicId},
-        task_id = ${taskId},
-        question_count = ${input.questionCount},
-        correct = ${input.correct},
-        wrong = ${input.wrong},
-        blank = ${input.blank},
-        duration_min = ${input.durationMin ?? null},
-        source = ${input.source ?? null}
-      WHERE id = ${input.id}::uuid AND user_id = ${userId}::uuid
-      RETURNING date::text as date, task_id
-    `;
+    // W4-A — one authoritative transaction: stream sequence + row update +
+    // `study.session.changed` v1. A missing target throws INSIDE the transaction, so
+    // the sequence increment rolls back and no event persists.
+    return this.sql.begin(async (tx) => {
+      // W4-A LOCK ORDER: the learner's stream row FIRST, then the session row.
+      const sequence = await allocateStudySessionStreamSequences(tx, userId, 1);
 
-    const updated = rows[0];
-    const affectedTaskIds = Array.from(
-      new Set([existing.task_id, updated.task_id].filter(Boolean) as string[]),
-    );
-    const affectedDates = Array.from(
-      new Set([existing.date, updated.date].filter(Boolean) as string[]),
-    );
+      const [existing] = await tx<{ date: string; task_id: string | null }[]>`
+        SELECT date::text as date, task_id
+        FROM study_sessions
+        WHERE id = ${input.id}::uuid AND user_id = ${userId}::uuid
+        FOR UPDATE
+      `;
 
-    return { affectedTaskIds, affectedDates };
+      if (!existing) {
+        throw createNotFoundError("Kayıt bulunamadı.");
+      }
+
+      const rows = await tx`
+        UPDATE study_sessions SET
+          subject_id = ${input.subjectId},
+          topic_id = ${input.topicId},
+          task_id = ${taskId},
+          question_count = ${input.questionCount},
+          correct = ${input.correct},
+          wrong = ${input.wrong},
+          blank = ${input.blank},
+          duration_min = ${input.durationMin ?? null},
+          source = ${input.source ?? null}
+        WHERE id = ${input.id}::uuid AND user_id = ${userId}::uuid
+        RETURNING id, date::text AS date, subject_id, topic_id, task_id,
+                  question_count, correct, wrong, blank, duration_min
+      `;
+
+      const updated = rows[0];
+
+      const changed = materializeStudySessionChangedV1(
+        {
+          userId,
+          state: studySessionStateFromRow(updated),
+          deleted: false,
+          streamSequence: sequence.last,
+          eventId: randomUUID(),
+          occurredAt,
+        },
+        eventContext,
+      );
+      await insertProgressOutboxEvent(tx, changed);
+
+      const updatedTaskId = updated.task_id ? String(updated.task_id) : null;
+      const updatedDate = String(updated.date);
+      const affectedTaskIds = Array.from(
+        new Set([existing.task_id, updatedTaskId].filter(Boolean) as string[]),
+      );
+      const affectedDates = Array.from(
+        new Set([existing.date, updatedDate].filter(Boolean) as string[]),
+      );
+
+      return { affectedTaskIds, affectedDates };
+    });
   }
 
-  async deleteStudySession(userId: string, id: string): Promise<StudySessionMutationImpact> {
-    const [existing] = await this.sql<{ date: string; task_id: string | null }[]>`
-      SELECT date::text as date, task_id
-      FROM study_sessions
-      WHERE id = ${id}::uuid AND user_id = ${userId}::uuid
-    `;
+  async deleteStudySession(
+    userId: string,
+    id: string,
+    options?: StudySessionMutationOptions,
+  ): Promise<StudySessionMutationImpact> {
+    const occurredAt = new Date().toISOString();
+    const eventContext = options?.eventContext ?? createRootStudySessionEventContext();
 
-    if (!existing) {
-      throw createNotFoundError("Kayıt bulunamadı.");
+    // W4-A — one authoritative transaction: stream sequence + row delete +
+    // `study.session.changed` v1 (`deleted: true`, carrying the session's LAST
+    // state). A missing target throws inside the transaction: no committed sequence.
+    return this.sql.begin(async (tx) => {
+      // W4-A LOCK ORDER: the learner's stream row FIRST, then the session row.
+      const sequence = await allocateStudySessionStreamSequences(tx, userId, 1);
+
+      const [existing] = await tx`
+        SELECT id, date::text AS date, subject_id, topic_id, task_id,
+               question_count, correct, wrong, blank, duration_min
+        FROM study_sessions
+        WHERE id = ${id}::uuid AND user_id = ${userId}::uuid
+        FOR UPDATE
+      `;
+
+      if (!existing) {
+        throw createNotFoundError("Kayıt bulunamadı.");
+      }
+
+      await tx`
+        DELETE FROM study_sessions
+        WHERE id = ${id}::uuid AND user_id = ${userId}::uuid
+      `;
+
+      const changed = materializeStudySessionChangedV1(
+        {
+          userId,
+          state: studySessionStateFromRow(existing),
+          deleted: true,
+          streamSequence: sequence.last,
+          eventId: randomUUID(),
+          occurredAt,
+        },
+        eventContext,
+      );
+      await insertProgressOutboxEvent(tx, changed);
+
+      const affectedTaskIds = existing.task_id ? [String(existing.task_id)] : [];
+      const affectedDates = existing.date ? [String(existing.date)] : [];
+
+      return { affectedTaskIds, affectedDates };
+    });
+  }
+
+  // ============================================================================
+  // W4-A — SOURCE SNAPSHOT (`progress.getStudySessionSnapshot` v1, §R10)
+  // ============================================================================
+
+  async getStudySessionSnapshot(request: GetStudySessionSnapshotRequest): Promise<GetStudySessionSnapshotResponse> {
+    const userId = request.userId;
+    if (request.limit !== undefined && !isStudySessionSnapshotLimit(request.limit)) {
+      throw createBadRequestError("limit 1-200 arasında bir tam sayı olmalıdır.");
     }
+    const limit = request.limit ?? STUDY_SESSION_SNAPSHOT_MAX_LIMIT;
+    // Strictly parse AND user-bind the cursor before touching the database.
+    const cursor = request.cursor === undefined ? null : decodeStudySessionSnapshotCursor(request.cursor, userId);
 
-    await this.sql`
-      DELETE FROM study_sessions
-      WHERE id = ${id}::uuid AND user_id = ${userId}::uuid
-    `;
+    // Each page is ONE REPEATABLE READ READ ONLY transaction: the watermark W and the
+    // page rows are read from the SAME MVCC snapshot. The learner stream sequence
+    // commits atomically with every study-session mutation, so every mutation visible
+    // in this snapshot has sequence <= W and every later one has sequence > W.
+    return this.sql.begin("isolation level repeatable read read only", async (tx) => {
+      const w = await readStudySessionStreamSequence(tx, userId);
+      if (cursor !== null && cursor.w !== w) {
+        // The stream moved since the snapshot began: never stitch pages from different states.
+        throw new StudySessionSnapshotStaleError();
+      }
 
-    const affectedTaskIds = existing.task_id ? [existing.task_id] : [];
-    const affectedDates = existing.date ? [existing.date] : [];
+      const rows =
+        cursor === null
+          ? await tx`
+              SELECT id, date::text AS date, subject_id, topic_id,
+                     question_count, correct, wrong, blank, duration_min
+              FROM study_sessions
+              WHERE user_id = ${userId}::uuid
+              ORDER BY id ASC
+              LIMIT ${limit + 1}
+            `
+          : await tx`
+              SELECT id, date::text AS date, subject_id, topic_id,
+                     question_count, correct, wrong, blank, duration_min
+              FROM study_sessions
+              WHERE user_id = ${userId}::uuid AND id > ${cursor.after}::uuid
+              ORDER BY id ASC
+              LIMIT ${limit + 1}
+            `;
 
-    return { affectedTaskIds, affectedDates };
+      const items = rows.slice(0, limit).map((r) => studySessionStateFromRow(r));
+      for (const item of items) {
+        if (!isStudySessionSnapshotItem(item)) {
+          // Fail closed — never emit a row the neutral contract cannot represent.
+          throw new Error("getStudySessionSnapshot: a study_sessions row is not representable under snapshot contract v1");
+        }
+      }
+      const nextCursor =
+        rows.length > limit
+          ? encodeStudySessionSnapshotCursor({ userId, after: items[items.length - 1].studySessionId, w })
+          : null;
+
+      return { userId, streamSequence: w, items, nextCursor };
+    });
   }
 
   // ============================================================================
@@ -966,7 +1131,11 @@ export class PostgresProgressRepository
     };
   }
 
-  async importBackup(userId: string, data: ProgressImportRequest): Promise<ProgressImportResponse> {
+  async importBackup(
+    userId: string,
+    data: ProgressImportRequest,
+    options?: StudySessionMutationOptions,
+  ): Promise<ProgressImportResponse> {
     const counts = {
       userTopicProgress: 0,
       wrongAnswers: 0,
@@ -975,7 +1144,42 @@ export class PostgresProgressRepository
       studySessions: 0,
     };
 
+    // W4-A — validate the incoming study sessions against the contract field domain
+    // BEFORE any database work (a state the source contract cannot represent is rejected
+    // up front). ONE root operation: every `study.session.changed` event of this
+    // import shares one correlationId.
+    const { providedIds } = validateImportedStudySessions(data.studySessions);
+    const occurredAt = new Date().toISOString();
+    const eventContext = options?.eventContext ?? createRootStudySessionEventContext();
+
     await this.sql.begin(async (tx) => {
+      // W4-A LOCK ORDER: the learner's stream row FIRST (it serializes every runtime
+      // study-session writer of this learner), then `study_sessions` rows in ascending id.
+      await lockStudySessionStream(tx, userId);
+
+      // W4-A OWNER IMMUTABILITY: a session id that belongs to ANOTHER learner rejects the
+      // WHOLE import — no delete, no insert, no owner change, no sequence, no outbox row
+      // (this transaction rolls back). The guarded upsert below re-asserts it atomically.
+      if (providedIds.length > 0) {
+        const foreign = await tx`
+          SELECT id FROM study_sessions
+          WHERE user_id <> ${userId}::uuid
+            AND id IN (SELECT jsonb_array_elements_text(${tx.json(providedIds)}::jsonb)::uuid)
+          LIMIT 1
+        `;
+        if (foreign.length > 0) throw createStudySessionOwnershipConflictError();
+      }
+
+      // W4-A — the learner's authoritative study-session state BEFORE the replacement.
+      const beforeRows = await tx`
+        SELECT id, date::text AS date, subject_id, topic_id,
+               question_count, correct, wrong, blank, duration_min
+        FROM study_sessions
+        WHERE user_id = ${userId}::uuid
+        ORDER BY id
+        FOR UPDATE
+      `;
+
       // 1. Delete in safe cascade order
       await tx`DELETE FROM sr_reviews WHERE user_id = ${userId}::uuid`;
       await tx`DELETE FROM sr_items WHERE user_id = ${userId}::uuid`;
@@ -1006,11 +1210,16 @@ export class PostgresProgressRepository
       // 3. study_sessions
       if (data.studySessions && data.studySessions.length > 0) {
         for (const ss of data.studySessions) {
-          await tx`
+          // The existing semantics are kept: a missing id is server-generated; a repeated id
+          // inside one payload is resolved in array order (the later occurrence's fields win,
+          // the first occurrence's created_at is kept). W4-A: the upsert never changes an
+          // existing row's OWNER — a conflicting row of another learner updates nothing and
+          // the whole import is rejected below.
+          const inserted = await tx`
             INSERT INTO study_sessions (
               id, user_id, date, subject_id, topic_id, task_id, question_count, correct, wrong, blank, duration_min, source, created_at
             ) VALUES (
-              ${ss.id ? ss.id : this.sql`gen_random_uuid()`}::uuid,
+              ${ss.id ? ss.id : randomUUID()}::uuid,
               ${userId}::uuid,
               ${ss.date}::date,
               ${ss.subjectId},
@@ -1025,7 +1234,6 @@ export class PostgresProgressRepository
               ${ss.createdAt ? new Date(ss.createdAt) : new Date()}
             )
             ON CONFLICT (id) DO UPDATE SET
-              user_id = EXCLUDED.user_id,
               date = EXCLUDED.date,
               subject_id = EXCLUDED.subject_id,
               topic_id = EXCLUDED.topic_id,
@@ -1036,7 +1244,10 @@ export class PostgresProgressRepository
               blank = EXCLUDED.blank,
               duration_min = EXCLUDED.duration_min,
               source = EXCLUDED.source
+            WHERE study_sessions.user_id = EXCLUDED.user_id
+            RETURNING id
           `;
+          if (inserted.length !== 1) throw createStudySessionOwnershipConflictError();
           counts.studySessions++;
         }
       }
@@ -1142,6 +1353,39 @@ export class PostgresProgressRepository
         }
       }
 
+      // W4-A — the NET DIFFERENCE between the learner's study sessions before and after this
+      // replacement becomes one `study.session.changed` event per ACTUAL change (unchanged
+      // sessions emit nothing), in ascending studySessionId order, each with its own
+      // consecutive learner stream sequence, all in THIS transaction. An import is a state
+      // reconciliation, not a replay of user actions: no `study.session.completed` is emitted.
+      const afterRows = await tx`
+        SELECT id, date::text AS date, subject_id, topic_id,
+               question_count, correct, wrong, blank, duration_min
+        FROM study_sessions
+        WHERE user_id = ${userId}::uuid
+        ORDER BY id
+      `;
+      const changes = computeStudySessionNetDifference(
+        beforeRows.map((r) => studySessionStateFromRow(r)),
+        afterRows.map((r) => studySessionStateFromRow(r)),
+      );
+      if (changes.length > 0) {
+        const sequences = await allocateStudySessionStreamSequences(tx, userId, changes.length);
+        for (let i = 0; i < changes.length; i++) {
+          const event = materializeStudySessionChangedV1(
+            {
+              userId,
+              state: changes[i].state,
+              deleted: changes[i].deleted,
+              streamSequence: sequences.first + i,
+              eventId: randomUUID(),
+              occurredAt,
+            },
+            eventContext,
+          );
+          await insertProgressOutboxEvent(tx, event);
+        }
+      }
     });
 
     return { success: true, counts };
@@ -1262,6 +1506,7 @@ export function createPostgresProgressRepositories(sql: postgres.Sql): ProgressR
     wrongAnswers: repo,
     sr: repo,
     studySessions: repo,
+    studySessionSource: repo,
     backup: repo,
     system: repo,
   };

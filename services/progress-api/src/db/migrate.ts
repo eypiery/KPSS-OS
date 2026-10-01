@@ -206,6 +206,25 @@ export async function runProgressMigrations(sql: postgres.Sql): Promise<void> {
         WHERE processed_at IS NULL;
     `;
 
+    // 6b. Learner study-session stream position (W4-A — the Progress study-session
+    // PROJECTION SOURCE CONTRACT; MIGRATION_ROADMAP §M14 Step 1, PLATFORM_ARCHITECTURE
+    // §C9/§C10/§R9/§R10). ONE row per learner: `last_sequence` is the producer-owned
+    // ordering signal of the learner's `study.session.changed` stream — every runtime
+    // `study_sessions` mutation locks this row and advances it IN THE SAME transaction
+    // (create/update/delete/import), so it is a real committed-mutation counter:
+    // gapless, rolled back with the mutation, commit-ordered per learner (the row
+    // lock serializes a learner's writers) and independent between learners. It is
+    // also the snapshot watermark W (`progress.getStudySessionSnapshot`). A learner
+    // with no row is at 0 (state that predates the stream — no history fabricated).
+    // NOT a per-session revision, NOT a tombstone, NO cross-domain FK, NO preparation id.
+    await tx`
+      CREATE TABLE IF NOT EXISTS study_session_stream (
+          user_id UUID PRIMARY KEY,
+          last_sequence BIGINT NOT NULL,
+          CONSTRAINT chk_study_session_stream_last_sequence CHECK (last_sequence >= 0)
+      );
+    `;
+
     // 7. Progress durable work-queue + durable-workflow capability
     // (MIGRATION_ROADMAP §M9.4 — the reusable per-logical-DB pattern; this is the
     // pilot INSTANCE, Progress-owned). `work_queue` / `workflow_instance` /

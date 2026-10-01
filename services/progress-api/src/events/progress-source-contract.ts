@@ -3,10 +3,11 @@
  * audit gap R4).
  *
  * The shared backbone stays generic (§J30 — any valid strict
- * `EnrichedEventEnvelope`). But the CURRENT Progress source outbox pilot has
- * exactly ONE approved producer contract — `study.session.completed` v2 — so the
- * relay validates every claimed source row against an explicit CONTRACT REGISTRY
- * BEFORE handing it to the backbone. An unsupported / corrupt / metadata-
+ * `EnrichedEventEnvelope`). But the Progress source outbox has an explicit,
+ * closed set of approved producer contracts — `study.session.completed` v2 (the
+ * M9.3 pilot) and, since W4-A, `study.session.changed` v1 (the projection source
+ * fact) — so the relay validates every claimed source row against an explicit
+ * CONTRACT REGISTRY BEFORE handing it to the backbone. An unsupported / corrupt / metadata-
  * inconsistent row is never transported; it stays unprocessed for remediation.
  *
  * Future approved Progress event contracts are added to `SOURCE_CONTRACTS` — the
@@ -19,7 +20,10 @@
  */
 
 import {
+  validateStudySessionChangedEvent,
   validateStudySessionCompletedV2Event,
+  STUDY_SESSION_CHANGED_AGGREGATE_TYPE,
+  STUDY_SESSION_CHANGED_EVENT_TYPE,
   STUDY_SESSION_COMPLETED_EVENT_TYPE,
 } from "@kpss/contracts";
 import { PROGRESS_EVENT_PRODUCER, STUDY_SESSION_AGGREGATE_TYPE } from "./materialize-study-session-completed.js";
@@ -30,6 +34,8 @@ export interface ProgressSourceContract {
   eventType: string;
   /** True for a `contract_version` this pilot is approved to transport. */
   isApprovedVersion(version: string): boolean;
+  /** The approved contract major(s), for the rejection message (e.g. `v2`). */
+  approvedMajorLabel: string;
   expectedProducer: string;
   expectedAggregateType: string;
   /** Full concrete-contract validation of the persisted envelope. */
@@ -39,13 +45,31 @@ export interface ProgressSourceContract {
 const STUDY_SESSION_COMPLETED_V2: ProgressSourceContract = {
   eventType: STUDY_SESSION_COMPLETED_EVENT_TYPE,
   isApprovedVersion: (v) => /^2\.\d+\.\d+$/.test(v),
+  approvedMajorLabel: "v2",
   expectedProducer: PROGRESS_EVENT_PRODUCER,
   expectedAggregateType: STUDY_SESSION_AGGREGATE_TYPE,
   validateEnvelope: (e) => validateStudySessionCompletedV2Event(e),
 };
 
+/**
+ * W4-A — the projection source fact. Beyond the concrete v1 contract, the fence
+ * asserts the cross-field rule JSON Schema cannot express: the stream key
+ * (`aggregateId`) is the owning learner (`payload.userId`).
+ */
+const STUDY_SESSION_CHANGED_V1: ProgressSourceContract = {
+  eventType: STUDY_SESSION_CHANGED_EVENT_TYPE,
+  isApprovedVersion: (v) => /^1\.\d+\.\d+$/.test(v),
+  approvedMajorLabel: "v1",
+  expectedProducer: PROGRESS_EVENT_PRODUCER,
+  expectedAggregateType: STUDY_SESSION_CHANGED_AGGREGATE_TYPE,
+  validateEnvelope: (e) => validateStudySessionChangedEvent(e) && e.aggregateId === e.payload.userId,
+};
+
 /** The approved Progress source contracts. Add new ones HERE — never loosen the fence. */
-export const SOURCE_CONTRACTS: readonly ProgressSourceContract[] = [STUDY_SESSION_COMPLETED_V2];
+export const SOURCE_CONTRACTS: readonly ProgressSourceContract[] = [
+  STUDY_SESSION_COMPLETED_V2,
+  STUDY_SESSION_CHANGED_V1,
+];
 
 export type SourceRowCheck = { ok: true } | { ok: false; reason: string };
 
@@ -63,7 +87,7 @@ export function checkProgressSourceRow(row: OutboxRow): SourceRowCheck {
   if (!contract.isApprovedVersion(row.contractVersion)) {
     return {
       ok: false,
-      reason: `unsupported ${row.eventType} contract_version ${JSON.stringify(row.contractVersion)} (this pilot transports v2 only)`,
+      reason: `unsupported ${row.eventType} contract_version ${JSON.stringify(row.contractVersion)} (this pilot transports ${contract.approvedMajorLabel} only)`,
     };
   }
 

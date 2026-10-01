@@ -309,6 +309,63 @@ export type PreparationCreatedEventType = 'preparation.preparationCreated';
  * Envelope contract version — MAJOR must equal this contract's x-contract.version (1).
  */
 export type PreparationCreatedEnvelopeVersion = string;
+/**
+ * The strict enriched-producer shape for `study.session.changed` v1: the tolerant `EventEnvelope` base plus the always-present lineage + aggregate identity a new producer must emit, PLUS a REQUIRED `aggregateVersion` (the learner stream sequence, >= 1). The envelope MAJOR is pinned to this contract's x-contract.version (1).
+ */
+export type StudySessionChangedEvent = EventEnvelope & {
+  type: StudySessionChangedEventType;
+  version: StudySessionChangedEnvelopeVersion;
+  payload: StudySessionChangedPayload;
+  /**
+   * New producer — REQUIRED, strict bounded LineageId (§O10). All events of one import operation share one correlationId.
+   */
+  correlationId: string;
+  /**
+   * New producer — REQUIRED key; `null` only at a genuine root. NEVER equal to this event's own `eventId`; NEVER equal to `correlationId` (§O10).
+   */
+  causationId: string | null;
+  aggregateType: StudySessionChangedAggregateType;
+  /**
+   * New producer — REQUIRED (§C9 aggregate_id; the §C10 ordering / partition key). The owning learner's user id (a UUID) — the stream key. It always equals `payload.userId`; the study session itself is identified by `payload.studySessionId`.
+   */
+  aggregateId: string;
+  /**
+   * REQUIRED (§C9 aggregate_version / §C10 stream_sequence — the same signal). The learner study-session stream sequence assigned by the producer in the same local transaction as the mutation: the first committed mutation of a learner is 1, every further committed mutation is exactly the previous value + 1, and a rolled-back mutation consumes nothing. A consumer MUST use it for ordering, idempotency (a value <= last applied is a duplicate) and gap detection (a value > last applied + 1 is a GAP — see the event description; this event is NOT safe to apply across a gap).
+   */
+  aggregateVersion: number;
+};
+/**
+ * Discriminant literal for this event contract — the semantic fact 'the authoritative state of a study session changed'. Distinct from `study.session.completed` (the occurrence fact).
+ */
+export type StudySessionChangedEventType = 'study.session.changed';
+/**
+ * Envelope contract version — MAJOR must equal this contract's x-contract.version (1); e.g. 1.0.0, 1.7.3.
+ */
+export type StudySessionChangedEnvelopeVersion = string;
+/**
+ * Canonical `@kpss/curriculum` subject key (`study_sessions.subject_id`). NOT a UUID.
+ */
+export type StudySessionChangedCurriculumKey = string;
+/**
+ * Canonical `@kpss/curriculum` topic key (`study_sessions.topic_id`). REQUIRED, never null. NOT a UUID.
+ */
+export type StudySessionChangedCurriculumKey1 = string;
+/**
+ * Discriminant literal for the ordered aggregate: the learner's set of study sessions. Not the per-session aggregate `study_session` that `study.session.completed` uses.
+ */
+export type StudySessionChangedAggregateType = 'learner_study_sessions';
+/**
+ * Canonical `@kpss/curriculum` subject key.
+ */
+export type StudySessionChangedCurriculumKey2 = string;
+/**
+ * Canonical `@kpss/curriculum` topic key.
+ */
+export type StudySessionChangedCurriculumKey3 = string;
+/**
+ * The typed failures of this query, carried as the stable `code` of the repository's canonical error taxonomy (Node ServiceError detail code). `SNAPSHOT_STALE`: a continuation page was requested after the learner's stream sequence moved past the sequence the cursor was issued at — the snapshot is no longer a single consistent state; the caller MUST restart from the first page. `INVALID_CURSOR`: the cursor is malformed, of an unsupported version, or was issued for a different learner. Never a silent stitch of pages from different source states.
+ */
+export type GetStudySessionSnapshotFailureCode = 'SNAPSHOT_STALE' | 'INVALID_CURSOR';
 
 /**
  * Aggregate root for the KPSS-OS language-neutral contract pipeline (M9.1 / M11 deliverable 1). Code generators (TypeScript / Java / Kotlin / Go) run against a resolved bundle of THIS document; every named contract type comes from the modular schema resources under shared/ events/ commands/ queries/, referenced by canonical absolute $id. This aggregate object is a generation + coverage vehicle only — it is never instantiated at runtime. Every canonical schema resource MUST be reachable from here (contracts/codegen/registry.mjs enforces exact coverage).
@@ -350,6 +407,10 @@ export interface KpssNeutralContracts {
   examVersionPublishedEvent: ExamVersionPublishedEvent;
   curriculumVersionPublishedEvent: CurriculumVersionPublishedEvent;
   preparationCreatedEvent: PreparationCreatedEvent;
+  studySessionChangedEvent: StudySessionChangedEvent;
+  getStudySessionSnapshotRequest: GetStudySessionSnapshotRequest;
+  getStudySessionSnapshotResponse: GetStudySessionSnapshotResponse;
+  getStudySessionSnapshotFailureCode: GetStudySessionSnapshotFailureCode;
 }
 /**
  * Tolerant-reader envelope shape. Accepts a legacy (pre-M9.2) 7-field envelope AND an enriched one. The generic `version` accepts any MAJOR.MINOR.PATCH; a concrete event contract pins its envelope MAJOR to its own x-contract.version (see events/*.json). Every M9.2 field is optional here; a new producer emits EnrichedEventEnvelope.
@@ -930,4 +991,120 @@ export interface PreparationCreatedPayload {
    * The pinned CurriculumVersion's identity.
    */
   curriculumVersionId: string;
+}
+/**
+ * The COMPLETE projection-relevant authoritative state of ONE study session AFTER a committed mutation, plus its removal flag. `deleted=false`: the session exists and has exactly this state. `deleted=true`: the session no longer exists and the state fields carry the session's LAST authoritative projection-relevant state immediately before the removal (so a consumer needs no prior state to apply it). The field set is exactly the one a `progress.getStudySessionSnapshot` item carries. Deliberately NOT carried: the planner task link, the free-text source, the creation timestamp, any other column and any Preparation data.
+ */
+export interface StudySessionChangedPayload {
+  /**
+   * Owning learner (verified sub). Equals the envelope `aggregateId`; never changes for a given `studySessionId`.
+   */
+  userId: string;
+  /**
+   * The `progress-api` `study_sessions` row id.
+   */
+  studySessionId: string;
+  /**
+   * `true` when the mutation removed the session; the remaining fields then carry its last state.
+   */
+  deleted: boolean;
+  /**
+   * The study date of the session (`study_sessions.date`) — the date the learner studied, which may be back-dated; NOT the time the row was written.
+   */
+  date: string;
+  subjectId: StudySessionChangedCurriculumKey;
+  topicId: StudySessionChangedCurriculumKey1;
+  /**
+   * Total questions in the session (`study_sessions.question_count`, SMALLINT). Always equals correct + wrong + blank.
+   */
+  questionCount: number;
+  /**
+   * Correct answers (`study_sessions.correct`).
+   */
+  correct: number;
+  /**
+   * Wrong answers (`study_sessions.wrong`).
+   */
+  wrong: number;
+  /**
+   * Blank answers (`study_sessions.blank`).
+   */
+  blank: number;
+  /**
+   * Study duration in minutes (`study_sessions.duration_min`, SMALLINT nullable). `null` only when the authoritative row has no duration.
+   */
+  durationMin: number | null;
+}
+/**
+ * The learner whose source slice is requested, plus the continuation cursor and page size. `userId` is accepted only from an authenticated internal service caller. `cursor` is opaque, versioned and bound to the same `userId` it was issued for: a cursor presented for a different learner, a malformed cursor or an unsupported cursor version is rejected with INVALID_CURSOR. Pagination is keyset (stable ascending `studySessionId`), never offset.
+ */
+export interface GetStudySessionSnapshotRequest {
+  /**
+   * The learner whose study sessions are snapshotted (the stream key). Strict UUID.
+   */
+  userId: string;
+  /**
+   * Opaque continuation cursor returned as `nextCursor` by the previous page for the SAME learner. Omit for the first page. Callers must not parse or construct it.
+   */
+  cursor?: string;
+  /**
+   * Maximum items in this page. The 1–200 bound reuses the existing accepted `GET /v1/study-sessions` page bound; when omitted the maximum (200) applies.
+   */
+  limit?: number;
+}
+/**
+ * One page of the learner's authoritative study sessions in ascending `studySessionId` order, with the stream sequence the page is consistent with. Every page of one complete snapshot carries the SAME `streamSequence`; a page whose sequence differs is never returned (SNAPSHOT_STALE instead).
+ */
+export interface GetStudySessionSnapshotResponse {
+  /**
+   * The learner this page belongs to (echo of the request).
+   */
+  userId: string;
+  /**
+   * The source watermark W: the learner's study-session stream sequence observed in the same REPEATABLE READ transaction as the page rows. 0 means the stream has not started for this learner (the page rows are the pre-stream authoritative baseline). The tail to attach is every `study.session.changed` event with `aggregateVersion` > W.
+   */
+  streamSequence: number;
+  /**
+   * The study sessions of this page, ascending `studySessionId`. Empty for a learner with no sessions.
+   */
+  items: StudySessionSnapshotItem[];
+  /**
+   * Opaque cursor for the next page, or `null` on the final page.
+   */
+  nextCursor: string | null;
+}
+/**
+ * The projection-relevant authoritative state of one existing study session — exactly the non-deleted `study.session.changed` payload state field set (`studySessionId`, `date`, `subjectId`, `topicId`, `questionCount`, `correct`, `wrong`, `blank`, `durationMin`) without the event-only `userId` / `deleted` fields. No task link, no free-text source, no preparation id.
+ */
+export interface StudySessionSnapshotItem {
+  /**
+   * The `progress-api` `study_sessions` row id.
+   */
+  studySessionId: string;
+  /**
+   * The study date of the session (`study_sessions.date`).
+   */
+  date: string;
+  subjectId: StudySessionChangedCurriculumKey2;
+  topicId: StudySessionChangedCurriculumKey3;
+  /**
+   * Total questions (= correct + wrong + blank).
+   */
+  questionCount: number;
+  /**
+   * Correct answers.
+   */
+  correct: number;
+  /**
+   * Wrong answers.
+   */
+  wrong: number;
+  /**
+   * Blank answers.
+   */
+  blank: number;
+  /**
+   * Study duration in minutes, or `null` when the authoritative row has none.
+   */
+  durationMin: number | null;
 }

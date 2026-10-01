@@ -225,6 +225,53 @@ type StudySessionCompletedV2Payload struct {
 	TopicID        string `json:"topicId"`        // required
 }
 
+// The strict enriched-producer shape for `study.session.changed` v1: the tolerant `EventEnvelope` base plus the always-present lineage + aggregate identity a new producer must emit, PLUS a REQUIRED `aggregateVersion` (the learner stream sequence, >= 1). The envelope MAJOR is pinned to this contract's x-contract.version (1).
+type StudySessionChangedEvent struct {
+	EventID          string                           `json:"eventId"`               // required
+	Type             StudySessionChangedEventType     `json:"type"`                  // required
+	Version          string                           `json:"version"`               // required
+	OccurredAt       string                           `json:"occurredAt"`            // required
+	TraceID          string                           `json:"traceId"`               // required
+	Producer         string                           `json:"producer"`              // required
+	Payload          StudySessionChangedPayload       `json:"payload"`               // required
+	CorrelationID    string                           `json:"correlationId"`         // required
+	CausationID      *string                          `json:"causationId"`           // required, nullable
+	AggregateType    StudySessionChangedAggregateType `json:"aggregateType"`         // required
+	AggregateID      string                           `json:"aggregateId"`           // required
+	AggregateVersion int64                            `json:"aggregateVersion"`      // required
+	Traceparent      *string                          `json:"traceparent,omitempty"` // optional
+	Tracestate       *string                          `json:"tracestate,omitempty"`  // optional
+}
+
+// Discriminant literal for this event contract — the semantic fact 'the authoritative state of a study session changed'. Distinct from `study.session.completed` (the occurrence fact).
+type StudySessionChangedEventType string
+
+const (
+	StudySessionChangedEventTypeStudySessionChanged StudySessionChangedEventType = "study.session.changed"
+)
+
+// Discriminant literal for the ordered aggregate: the learner's set of study sessions. Not the per-session aggregate `study_session` that `study.session.completed` uses.
+type StudySessionChangedAggregateType string
+
+const (
+	StudySessionChangedAggregateTypeLearnerStudySessions StudySessionChangedAggregateType = "learner_study_sessions"
+)
+
+// The COMPLETE projection-relevant authoritative state of ONE study session AFTER a committed mutation, plus its removal flag. `deleted=false`: the session exists and has exactly this state. `deleted=true`: the session no longer exists and the state fields carry the session's LAST authoritative projection-relevant state immediately before the removal (so a consumer needs no prior state to apply it). The field set is exactly the one a `progress.getStudySessionSnapshot` item carries. Deliberately NOT carried: the planner task link, the free-text source, the creation timestamp, any other column and any Preparation data.
+type StudySessionChangedPayload struct {
+	UserID         string `json:"userId"`         // required
+	StudySessionID string `json:"studySessionId"` // required
+	Deleted        bool   `json:"deleted"`        // required
+	Date           string `json:"date"`           // required
+	SubjectID      string `json:"subjectId"`      // required
+	TopicID        string `json:"topicId"`        // required
+	QuestionCount  int64  `json:"questionCount"`  // required
+	Correct        int64  `json:"correct"`        // required
+	Wrong          int64  `json:"wrong"`          // required
+	Blank          int64  `json:"blank"`          // required
+	DurationMin    *int64 `json:"durationMin"`    // required, nullable
+}
+
 // EventEnvelope narrowed to the `account.registered` fact, in the strict enriched new-producer shape (M9.2): the tolerant `EventEnvelope` base plus the always-present lineage + aggregate identity a new producer must emit. `aggregateVersion` stays optional. The envelope MAJOR is pinned to this contract's x-contract.version (1).
 type AccountRegisteredEvent struct {
 	EventID          string                     `json:"eventId"`                    // required
@@ -527,6 +574,42 @@ type GetDueReviewsSummaryResponse struct {
 	TotalActiveCount int64    `json:"totalActiveCount"` // required
 	Items            []SrItem `json:"items"`            // required
 }
+
+// The learner whose source slice is requested, plus the continuation cursor and page size. `userId` is accepted only from an authenticated internal service caller. `cursor` is opaque, versioned and bound to the same `userId` it was issued for: a cursor presented for a different learner, a malformed cursor or an unsupported cursor version is rejected with INVALID_CURSOR. Pagination is keyset (stable ascending `studySessionId`), never offset.
+type GetStudySessionSnapshotRequest struct {
+	UserID string  `json:"userId"`           // required
+	Cursor *string `json:"cursor,omitempty"` // optional
+	Limit  *int64  `json:"limit,omitempty"`  // optional
+}
+
+// One page of the learner's authoritative study sessions in ascending `studySessionId` order, with the stream sequence the page is consistent with. Every page of one complete snapshot carries the SAME `streamSequence`; a page whose sequence differs is never returned (SNAPSHOT_STALE instead).
+type GetStudySessionSnapshotResponse struct {
+	UserID         string                     `json:"userId"`         // required
+	StreamSequence int64                      `json:"streamSequence"` // required
+	Items          []StudySessionSnapshotItem `json:"items"`          // required
+	NextCursor     *string                    `json:"nextCursor"`     // required, nullable
+}
+
+// The projection-relevant authoritative state of one existing study session — exactly the non-deleted `study.session.changed` payload state field set (`studySessionId`, `date`, `subjectId`, `topicId`, `questionCount`, `correct`, `wrong`, `blank`, `durationMin`) without the event-only `userId` / `deleted` fields. No task link, no free-text source, no preparation id.
+type StudySessionSnapshotItem struct {
+	StudySessionID string `json:"studySessionId"` // required
+	Date           string `json:"date"`           // required
+	SubjectID      string `json:"subjectId"`      // required
+	TopicID        string `json:"topicId"`        // required
+	QuestionCount  int64  `json:"questionCount"`  // required
+	Correct        int64  `json:"correct"`        // required
+	Wrong          int64  `json:"wrong"`          // required
+	Blank          int64  `json:"blank"`          // required
+	DurationMin    *int64 `json:"durationMin"`    // required, nullable
+}
+
+// The typed failures of this query, carried as the stable `code` of the repository's canonical error taxonomy (Node ServiceError detail code). `SNAPSHOT_STALE`: a continuation page was requested after the learner's stream sequence moved past the sequence the cursor was issued at — the snapshot is no longer a single consistent state; the caller MUST restart from the first page. `INVALID_CURSOR`: the cursor is malformed, of an unsupported version, or was issued for a different learner. Never a silent stitch of pages from different source states.
+type GetStudySessionSnapshotFailureCode string
+
+const (
+	GetStudySessionSnapshotFailureCodeSNAPSHOTSTALE GetStudySessionSnapshotFailureCode = "SNAPSHOT_STALE"
+	GetStudySessionSnapshotFailureCodeINVALIDCURSOR GetStudySessionSnapshotFailureCode = "INVALID_CURSOR"
+)
 
 // The ExamVersion to fetch.
 type GetExamVersionRequest struct {

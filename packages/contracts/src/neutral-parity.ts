@@ -27,6 +27,13 @@ import type {
   SubmitSrReviewRequest as LegacySubmitSrReviewRequest,
   SubmitSrReviewResponse as LegacySubmitSrReviewResponse,
 } from "./progress.js";
+import type {
+  GetStudySessionSnapshotRequest as W4aGetSnapshotRequest,
+  GetStudySessionSnapshotResponse as W4aGetSnapshotResponse,
+  StudySessionChangedPayload as W4aChangedPayload,
+  StudySessionSnapshotFailureCode as W4aSnapshotFailureCode,
+  StudySessionSnapshotItem as W4aSnapshotItem,
+} from "./study-session-changed-events.js";
 import type * as neutral from "./generated/index.js";
 
 // --- assertion helpers -----------------------------------------------------
@@ -293,3 +300,50 @@ export type _NegSelectedPreparationRequestUserId = Expect<Assignable<{ userId: s
 // prettier-ignore
 // @ts-expect-error — an ARBITRARY property is rejected too: the guarantee is exact-empty, not a banned-name list
 export type _NegSelectedPreparationRequestAnything = Expect<Assignable<{ anything: string }, neutral.GetSelectedPreparationRequest>>;
+
+// --- W4-A: the Progress study-session projection source contract (MIGRATION_ROADMAP §M14 Step 1, §R8–§R10) ---------
+// `study.session.changed` v1 is an ORDERED-stream event: the learner study-session stream sequence is the REQUIRED
+// `aggregateVersion`; the payload field set is exactly the declared projection-relevant state (no task link, no
+// free-text source, no preparation id); the snapshot item is the same state without the event-only fields.
+
+export type _W4aChangedPayload = Expect<Equal<W4aChangedPayload, neutral.StudySessionChangedPayload>>;
+export type _W4aSnapshotItem = Expect<Equal<W4aSnapshotItem, neutral.StudySessionSnapshotItem>>;
+export type _W4aSnapshotRequest = Expect<Equal<W4aGetSnapshotRequest, neutral.GetStudySessionSnapshotRequest>>;
+export type _W4aSnapshotResponse = Expect<Equal<W4aGetSnapshotResponse, neutral.GetStudySessionSnapshotResponse>>;
+export type _W4aSnapshotFailureCode = Expect<Equal<W4aSnapshotFailureCode, neutral.GetStudySessionSnapshotFailureCode>>;
+export type _W4aChangedEventType = Expect<Equal<neutral.StudySessionChangedEvent["type"], "study.session.changed">>;
+export type _W4aChangedAggregateType = Expect<
+  Equal<neutral.StudySessionChangedEvent["aggregateType"], "learner_study_sessions">
+>;
+export type _W4aChangedAggregateVersionRequired = Expect<Equal<neutral.StudySessionChangedEvent["aggregateVersion"], number>>;
+export type _W4aChangedPayloadKeys = Expect<
+  Equal<
+    keyof neutral.StudySessionChangedPayload,
+    | "userId"
+    | "studySessionId"
+    | "deleted"
+    | "date"
+    | "subjectId"
+    | "topicId"
+    | "questionCount"
+    | "correct"
+    | "wrong"
+    | "blank"
+    | "durationMin"
+  >
+>;
+export type _W4aSnapshotItemKeys = Expect<
+  Equal<
+    keyof neutral.StudySessionSnapshotItem,
+    "studySessionId" | "date" | "subjectId" | "topicId" | "questionCount" | "correct" | "wrong" | "blank" | "durationMin"
+  >
+>;
+// prettier-ignore
+// @ts-expect-error — `aggregateVersion` is REQUIRED on study.session.changed (an event without it is not assignable)
+export type _NegW4aChangedOmitsAggregateVersion = Expect<Assignable<Omit<neutral.StudySessionChangedEvent, "aggregateVersion">, neutral.StudySessionChangedEvent>>;
+// prettier-ignore
+// @ts-expect-error — the payload carries NO task link: adding `taskId` makes the key set differ
+export type _NegW4aChangedPayloadTaskId = Expect<Equal<keyof neutral.StudySessionChangedPayload, keyof neutral.StudySessionChangedPayload | "taskId">>;
+// prettier-ignore
+// @ts-expect-error — the snapshot item carries NO preparation id
+export type _NegW4aSnapshotItemPreparationId = Expect<Equal<keyof neutral.StudySessionSnapshotItem, keyof neutral.StudySessionSnapshotItem | "preparationId">>;

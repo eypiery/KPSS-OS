@@ -14,6 +14,7 @@ import {
 } from "@kpss/contracts";
 import { HttpServer, RequestContext, requireAuthenticatedUser } from "@kpss/service-core";
 import type { IProgressBackupRepository, IProgressRepository } from "../domain/types.js";
+import { mutationOptionsFromRequest } from "./study-session-event-context.js";
 
 export function registerProgressRoutes(
   server: HttpServer,
@@ -83,7 +84,7 @@ export function registerProgressRoutes(
       if (!body || typeof body !== "object") {
         throw createBadRequestError("Geçersiz yedek verisi.");
       }
-      return backupRepo.importBackup(userId, body);
+      return backupRepo.importBackup(userId, body, mutationOptionsFromRequest(ctx));
     });
   }
 }

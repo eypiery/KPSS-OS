@@ -6,6 +6,8 @@
 import type {
   CreateStudySessionRequest,
   CreateStudySessionResponse,
+  GetStudySessionSnapshotRequest,
+  GetStudySessionSnapshotResponse,
   CreateWrongAnswerRequest,
   MasteryComponentsDto,
   ProgressAiContextDto,
@@ -70,6 +72,16 @@ export interface CreateStudySessionOptions {
   eventContext?: import("../events/event-write-context.js").StudySessionEventContext | null;
 }
 
+/**
+ * Transport-neutral options for a study-session MUTATION (update / delete /
+ * import): the request lineage the `study.session.changed` events are stamped
+ * with. When absent the mutation is its own root operation. The repository never
+ * sees headers / a RequestContext.
+ */
+export interface StudySessionMutationOptions {
+  eventContext?: import("../events/event-write-context.js").StudySessionEventContext | null;
+}
+
 export interface IStudySessionRepository {
   listStudySessions(userId: string, options?: { limit?: number; date?: string; taskId?: string }): Promise<StudySessionDto[]>;
   getTaskQuestionCount(userId: string, taskId: string): Promise<number>;
@@ -83,13 +95,38 @@ export interface IStudySessionRepository {
     input: CreateStudySessionRequest,
     options?: CreateStudySessionOptions,
   ): Promise<CreateStudySessionResponse>;
-  updateStudySession(userId: string, input: UpdateStudySessionRequest): Promise<StudySessionMutationImpact>;
-  deleteStudySession(userId: string, id: string): Promise<StudySessionMutationImpact>;
+  updateStudySession(
+    userId: string,
+    input: UpdateStudySessionRequest,
+    options?: StudySessionMutationOptions,
+  ): Promise<StudySessionMutationImpact>;
+  deleteStudySession(
+    userId: string,
+    id: string,
+    options?: StudySessionMutationOptions,
+  ): Promise<StudySessionMutationImpact>;
+}
+
+/**
+ * W4-A — the Progress-owned SOURCE SNAPSHOT of one learner's study sessions
+ * (`progress.getStudySessionSnapshot` v1; PLATFORM_ARCHITECTURE §R10). Optional
+ * capability: only the durable PostgreSQL adapter can provide a consistent
+ * snapshot + learner stream sequence, so the in-memory adapter does not.
+ *
+ * Throws `StudySessionSnapshotStaleError` / `StudySessionSnapshotInvalidCursorError`
+ * (typed domain outcomes; the transport maps them).
+ */
+export interface IStudySessionSourceRepository {
+  getStudySessionSnapshot(request: GetStudySessionSnapshotRequest): Promise<GetStudySessionSnapshotResponse>;
 }
 
 export interface IProgressBackupRepository {
   exportBackup(userId: string): Promise<ProgressBackupDto>;
-  importBackup(userId: string, data: ProgressImportRequest): Promise<ProgressImportResponse>;
+  importBackup(
+    userId: string,
+    data: ProgressImportRequest,
+    options?: StudySessionMutationOptions,
+  ): Promise<ProgressImportResponse>;
   getAiContext(userId: string, today: string): Promise<ProgressAiContextDto>;
   getPriorityCandidates(today: string): Promise<string[]>;
   /**
@@ -105,6 +142,8 @@ export interface ProgressRepositories {
   wrongAnswers: IWrongAnswerRepository;
   sr: ISpacedRepetitionRepository;
   studySessions: IStudySessionRepository;
+  /** W4-A — the durable source snapshot capability (PostgreSQL adapter only). */
+  studySessionSource?: IStudySessionSourceRepository;
   backup: IProgressBackupRepository;
   system: IProgressBackupRepository;
 }

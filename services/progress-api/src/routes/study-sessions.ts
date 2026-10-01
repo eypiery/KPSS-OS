@@ -16,6 +16,7 @@ import {
 } from "@kpss/contracts";
 import { HttpServer, RequestContext, requireAuthenticatedUser } from "@kpss/service-core";
 import type { IStudySessionRepository } from "../domain/types.js";
+import { mutationOptionsFromRequest } from "./study-session-event-context.js";
 
 export function registerStudySessionRoutes(server: HttpServer, repo: IStudySessionRepository): void {
   // GET /v1/study-sessions
@@ -146,18 +147,22 @@ export function registerStudySessionRoutes(server: HttpServer, repo: IStudySessi
     }
 
     try {
-      const impact = await repo.updateStudySession(userId, {
-        id,
-        subjectId: String(body.subjectId),
-        topicId: String(body.topicId),
-        taskId: body.taskId ? String(body.taskId) : null,
-        questionCount: body.questionCount,
-        correct: body.correct ?? 0,
-        wrong: body.wrong ?? 0,
-        blank: body.blank ?? 0,
-        durationMin: body.durationMin ?? null,
-        source: body.source ? String(body.source) : null,
-      });
+      const impact = await repo.updateStudySession(
+        userId,
+        {
+          id,
+          subjectId: String(body.subjectId),
+          topicId: String(body.topicId),
+          taskId: body.taskId ? String(body.taskId) : null,
+          questionCount: body.questionCount,
+          correct: body.correct ?? 0,
+          wrong: body.wrong ?? 0,
+          blank: body.blank ?? 0,
+          durationMin: body.durationMin ?? null,
+          source: body.source ? String(body.source) : null,
+        },
+        mutationOptionsFromRequest(ctx),
+      );
       return { success: true, impact };
     } catch {
       throw createNotFoundError("Çalışma kaydı bulunamadı.");
@@ -174,7 +179,7 @@ export function registerStudySessionRoutes(server: HttpServer, repo: IStudySessi
     }
 
     try {
-      const impact = await repo.deleteStudySession(userId, id);
+      const impact = await repo.deleteStudySession(userId, id, mutationOptionsFromRequest(ctx));
       return { success: true, impact };
     } catch {
       throw createNotFoundError("Çalışma kaydı bulunamadı.");

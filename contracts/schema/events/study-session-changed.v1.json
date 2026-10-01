@@ -1,0 +1,145 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.kpss-os.dev/schema/events/study-session-changed.v1.json",
+  "title": "StudySessionChangedEvent contract (v1)",
+  "description": "The projection-source fact the extracted Progress service (`kpss-progress-api`) emits whenever the authoritative state of ONE study session changes — a session is added, changed or removed (W4-A, MIGRATION_ROADMAP §M14 Step 1 / PLATFORM_ARCHITECTURE §R8–§R10). It is a NEW semantic fact, NOT a payload major of `study.session.completed`: `completed` is the immutable occurrence 'a study session was logged' and can never express a change or a removal; `changed` is the state-after fact a projection consumer needs (precedent: `account.status.changed`, `social.follow.changed`). The two are distinct facts and are emitted side by side on a create. The event is an ordered stream: the aggregate is the LEARNER's set of study sessions (`aggregateType` `learner_study_sessions`, `aggregateId` = the learner's user id) and `aggregateVersion` is the producer-owned learner study-session stream sequence, assigned in the SAME local transaction as the mutation (§C9 / §C10). It is a real committed-mutation counter — never derived from `published_at`, `created_at`, `event_id`, relay or receipt order, a database global sequence or a transaction timestamp. This event does NOT use the §R9 self-contained-replacement exception: although its payload is the complete projection-relevant state of one session, it does not replace the learner's whole aggregate, so a consumer whose last applied sequence is N and that receives N+2 MUST treat N+1 as MISSING (a GAP) — it must not apply N+2 across the gap, it must pause that learner's stream and reconcile from the source snapshot (`progress.getStudySessionSnapshot`). A removal and a later reintroduction of the same session id are two ordinary events on the same stream with increasing sequences; no per-session revision or tombstone exists or is needed. The payload carries no task link, no free-text source, no Preparation data and no other row content (§C9.1).",
+  "x-contract": {
+    "kind": "event",
+    "name": "study.session.changed",
+    "version": 1,
+    "eventType": "study.session.changed",
+    "aggregateType": "learner_study_sessions",
+    "producer": "kpss-progress-api",
+    "compatibility": "tolerant-reader",
+    "envelopeMajor": 1,
+    "source": "services/progress-api/src/adapters/postgres-progress-repository.ts :: createStudySession / updateStudySession / deleteStudySession / importBackup (every runtime `study_sessions` mutation; the event is written to the Progress-owned `domain_outbox` in the SAME transaction as the mutation and the learner stream sequence allocation). Out-of-band writers (`scripts/backfill-curriculum-identity.ts`, a database restore) intentionally bypass the stream and require a consumer re-snapshot."
+  },
+  "$ref": "#/$defs/StudySessionChangedEvent",
+  "$defs": {
+    "StudySessionChangedEvent": {
+      "title": "StudySessionChangedEvent",
+      "description": "The strict enriched-producer shape for `study.session.changed` v1: the tolerant `EventEnvelope` base plus the always-present lineage + aggregate identity a new producer must emit, PLUS a REQUIRED `aggregateVersion` (the learner stream sequence, >= 1). The envelope MAJOR is pinned to this contract's x-contract.version (1).",
+      "type": "object",
+      "allOf": [
+        { "$ref": "https://contracts.kpss-os.dev/schema/shared/event-envelope.v1.json#/$defs/EventEnvelope" },
+        {
+          "properties": {
+            "type": { "$ref": "#/$defs/StudySessionChangedEventType" },
+            "version": { "$ref": "#/$defs/StudySessionChangedEnvelopeVersion" },
+            "payload": { "$ref": "#/$defs/StudySessionChangedPayload" },
+            "correlationId": {
+              "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/LineageId",
+              "description": "New producer — REQUIRED, strict bounded LineageId (§O10). All events of one import operation share one correlationId."
+            },
+            "causationId": {
+              "type": ["string", "null"],
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "New producer — REQUIRED key; `null` only at a genuine root. NEVER equal to this event's own `eventId`; NEVER equal to `correlationId` (§O10)."
+            },
+            "aggregateType": { "$ref": "#/$defs/StudySessionChangedAggregateType" },
+            "aggregateId": {
+              "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+              "description": "New producer — REQUIRED (§C9 aggregate_id; the §C10 ordering / partition key). The owning learner's user id (a UUID) — the stream key. It always equals `payload.userId`; the study session itself is identified by `payload.studySessionId`."
+            },
+            "aggregateVersion": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "REQUIRED (§C9 aggregate_version / §C10 stream_sequence — the same signal). The learner study-session stream sequence assigned by the producer in the same local transaction as the mutation: the first committed mutation of a learner is 1, every further committed mutation is exactly the previous value + 1, and a rolled-back mutation consumes nothing. A consumer MUST use it for ordering, idempotency (a value <= last applied is a duplicate) and gap detection (a value > last applied + 1 is a GAP — see the event description; this event is NOT safe to apply across a gap)."
+            }
+          },
+          "required": ["type", "version", "payload", "correlationId", "causationId", "aggregateType", "aggregateId", "aggregateVersion"]
+        }
+      ]
+    },
+    "StudySessionChangedEventType": {
+      "title": "StudySessionChangedEventType",
+      "type": "string",
+      "const": "study.session.changed",
+      "description": "Discriminant literal for this event contract — the semantic fact 'the authoritative state of a study session changed'. Distinct from `study.session.completed` (the occurrence fact)."
+    },
+    "StudySessionChangedEnvelopeVersion": {
+      "title": "StudySessionChangedEnvelopeVersion",
+      "type": "string",
+      "pattern": "^1\\.\\d+\\.\\d+$",
+      "description": "Envelope contract version — MAJOR must equal this contract's x-contract.version (1); e.g. 1.0.0, 1.7.3."
+    },
+    "StudySessionChangedAggregateType": {
+      "title": "StudySessionChangedAggregateType",
+      "type": "string",
+      "const": "learner_study_sessions",
+      "description": "Discriminant literal for the ordered aggregate: the learner's set of study sessions. Not the per-session aggregate `study_session` that `study.session.completed` uses."
+    },
+    "StudySessionChangedPayload": {
+      "title": "StudySessionChangedPayload",
+      "type": "object",
+      "description": "The COMPLETE projection-relevant authoritative state of ONE study session AFTER a committed mutation, plus its removal flag. `deleted=false`: the session exists and has exactly this state. `deleted=true`: the session no longer exists and the state fields carry the session's LAST authoritative projection-relevant state immediately before the removal (so a consumer needs no prior state to apply it). The field set is exactly the one a `progress.getStudySessionSnapshot` item carries. Deliberately NOT carried: the planner task link, the free-text source, the creation timestamp, any other column and any Preparation data.",
+      "properties": {
+        "userId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "Owning learner (verified sub). Equals the envelope `aggregateId`; never changes for a given `studySessionId`."
+        },
+        "studySessionId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "The `progress-api` `study_sessions` row id."
+        },
+        "deleted": {
+          "type": "boolean",
+          "description": "`true` when the mutation removed the session; the remaining fields then carry its last state."
+        },
+        "date": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/IsoDate",
+          "description": "The study date of the session (`study_sessions.date`) — the date the learner studied, which may be back-dated; NOT the time the row was written."
+        },
+        "subjectId": {
+          "$ref": "#/$defs/StudySessionChangedCurriculumKey",
+          "description": "Canonical `@kpss/curriculum` subject key (`study_sessions.subject_id`). NOT a UUID."
+        },
+        "topicId": {
+          "$ref": "#/$defs/StudySessionChangedCurriculumKey",
+          "description": "Canonical `@kpss/curriculum` topic key (`study_sessions.topic_id`). REQUIRED, never null. NOT a UUID."
+        },
+        "questionCount": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 32767,
+          "description": "Total questions in the session (`study_sessions.question_count`, SMALLINT). Always equals correct + wrong + blank."
+        },
+        "correct": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 32767,
+          "description": "Correct answers (`study_sessions.correct`)."
+        },
+        "wrong": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 32767,
+          "description": "Wrong answers (`study_sessions.wrong`)."
+        },
+        "blank": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 32767,
+          "description": "Blank answers (`study_sessions.blank`)."
+        },
+        "durationMin": {
+          "type": ["integer", "null"],
+          "minimum": 0,
+          "maximum": 32767,
+          "description": "Study duration in minutes (`study_sessions.duration_min`, SMALLINT nullable). `null` only when the authoritative row has no duration."
+        }
+      },
+      "required": ["userId", "studySessionId", "deleted", "date", "subjectId", "topicId", "questionCount", "correct", "wrong", "blank", "durationMin"]
+    },
+    "StudySessionChangedCurriculumKey": {
+      "title": "StudySessionChangedCurriculumKey",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[a-z][a-z0-9_-]*$",
+      "description": "The stable cross-runtime WIRE identity domain for a canonical curriculum key: a bounded lowercase slug (1-128 chars, `^[a-z][a-z0-9_-]*$`) — the same domain `study.session.completed` v2 uses. Canonical curriculum membership is validated by the application (`@kpss/curriculum`); this contract fixes only the wire shape."
+    }
+  }
+}

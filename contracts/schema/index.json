@@ -40,7 +40,11 @@
     "getSelectedPreparationFailureCode": { "$ref": "https://contracts.kpss-os.dev/schema/queries/preparation.get-selected-preparation.v1.json#/$defs/GetSelectedPreparationFailureCode" },
     "examVersionPublishedEvent": { "$ref": "https://contracts.kpss-os.dev/schema/events/exam-version-published.v1.json#/$defs/ExamVersionPublishedEvent" },
     "curriculumVersionPublishedEvent": { "$ref": "https://contracts.kpss-os.dev/schema/events/curriculum-version-published.v1.json#/$defs/CurriculumVersionPublishedEvent" },
-    "preparationCreatedEvent": { "$ref": "https://contracts.kpss-os.dev/schema/events/preparation-created.v1.json#/$defs/PreparationCreatedEvent" }
+    "preparationCreatedEvent": { "$ref": "https://contracts.kpss-os.dev/schema/events/preparation-created.v1.json#/$defs/PreparationCreatedEvent" },
+    "studySessionChangedEvent": { "$ref": "https://contracts.kpss-os.dev/schema/events/study-session-changed.v1.json#/$defs/StudySessionChangedEvent" },
+    "getStudySessionSnapshotRequest": { "$ref": "https://contracts.kpss-os.dev/schema/queries/progress.get-study-session-snapshot.v1.json#/$defs/GetStudySessionSnapshotRequest" },
+    "getStudySessionSnapshotResponse": { "$ref": "https://contracts.kpss-os.dev/schema/queries/progress.get-study-session-snapshot.v1.json#/$defs/GetStudySessionSnapshotResponse" },
+    "getStudySessionSnapshotFailureCode": { "$ref": "https://contracts.kpss-os.dev/schema/queries/progress.get-study-session-snapshot.v1.json#/$defs/GetStudySessionSnapshotFailureCode" }
   },
   "required": [
     "eventEnvelope",
@@ -78,6 +82,10 @@
     "getSelectedPreparationFailureCode",
     "examVersionPublishedEvent",
     "curriculumVersionPublishedEvent",
-    "preparationCreatedEvent"
+    "preparationCreatedEvent",
+    "studySessionChangedEvent",
+    "getStudySessionSnapshotRequest",
+    "getStudySessionSnapshotResponse",
+    "getStudySessionSnapshotFailureCode"
   ]
 }

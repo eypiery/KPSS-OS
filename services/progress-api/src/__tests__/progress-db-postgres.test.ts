@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import type { TestPostgresInstance } from "./test-pg-helper.js";
 import { createTestProgressDatabase } from "./test-pg-helper.js";
@@ -263,11 +264,14 @@ describe("PROGRESS-DB-A: Progress DB Real PostgreSQL Persistence Proofs", () => 
   it("14. Proof: importBackup transactional round-trip restores complete state in PostgreSQL", async () => {
     const backup = await repos.backup.exportBackup(USER_A);
     
-    // Import into fresh user C
+    // Import into fresh user C.
+    // W4-A: a study-session id that already belongs to ANOTHER learner can never be reassigned
+    // by an import (the whole import is rejected — pinned in study-session-source-contract.test.ts),
+    // so a backup carried to a different learner brings its sessions in with FRESH ids.
     const USER_C = "33333333-0000-4000-8000-000000000003";
     const res = await repos.backup.importBackup(USER_C, {
       userTopicProgress: backup.userTopicProgress,
-      studySessions: backup.studySessions,
+      studySessions: backup.studySessions.map((s) => ({ ...s, id: randomUUID(), userId: USER_C })),
       wrongAnswers: backup.wrongAnswers,
       srItems: backup.srItems,
       srReviews: backup.srReviews,

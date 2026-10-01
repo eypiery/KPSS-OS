@@ -252,6 +252,61 @@ data class StudySessionCompletedV2Payload(
     val topicId: String // required
 )
 
+// The strict enriched-producer shape for `study.session.changed` v1: the tolerant `EventEnvelope` base plus the always-present lineage + aggregate identity a new producer must emit, PLUS a REQUIRED `aggregateVersion` (the learner stream sequence, >= 1). The envelope MAJOR is pinned to this contract's x-contract.version (1).
+data class StudySessionChangedEvent(
+    val eventId: String, // required
+    val type: StudySessionChangedEventType, // required
+    val version: String, // required
+    val occurredAt: String, // required
+    val traceId: String, // required
+    val producer: String, // required
+    val payload: StudySessionChangedPayload, // required
+    val correlationId: String, // required
+    val causationId: String?, // required, nullable
+    val aggregateType: StudySessionChangedAggregateType, // required
+    val aggregateId: String, // required
+    val aggregateVersion: Long, // required
+    val traceparent: String? = null, // optional
+    val tracestate: String? = null // optional
+)
+
+// Discriminant literal for this event contract — the semantic fact 'the authoritative state of a study session changed'. Distinct from `study.session.completed` (the occurrence fact).
+enum class StudySessionChangedEventType(val wireValue: String) {
+    StudySessionChanged("study.session.changed");
+
+    companion object {
+        fun fromWire(value: String): StudySessionChangedEventType =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown StudySessionChangedEventType wire value: $value")
+    }
+}
+
+// Discriminant literal for the ordered aggregate: the learner's set of study sessions. Not the per-session aggregate `study_session` that `study.session.completed` uses.
+enum class StudySessionChangedAggregateType(val wireValue: String) {
+    LearnerStudySessions("learner_study_sessions");
+
+    companion object {
+        fun fromWire(value: String): StudySessionChangedAggregateType =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown StudySessionChangedAggregateType wire value: $value")
+    }
+}
+
+// The COMPLETE projection-relevant authoritative state of ONE study session AFTER a committed mutation, plus its removal flag. `deleted=false`: the session exists and has exactly this state. `deleted=true`: the session no longer exists and the state fields carry the session's LAST authoritative projection-relevant state immediately before the removal (so a consumer needs no prior state to apply it). The field set is exactly the one a `progress.getStudySessionSnapshot` item carries. Deliberately NOT carried: the planner task link, the free-text source, the creation timestamp, any other column and any Preparation data.
+data class StudySessionChangedPayload(
+    val userId: String, // required
+    val studySessionId: String, // required
+    val deleted: Boolean, // required
+    val date: String, // required
+    val subjectId: String, // required
+    val topicId: String, // required
+    val questionCount: Long, // required
+    val correct: Long, // required
+    val wrong: Long, // required
+    val blank: Long, // required
+    val durationMin: Long? // required, nullable
+)
+
 // EventEnvelope narrowed to the `account.registered` fact, in the strict enriched new-producer shape (M9.2): the tolerant `EventEnvelope` base plus the always-present lineage + aggregate identity a new producer must emit. `aggregateVersion` stays optional. The envelope MAJOR is pinned to this contract's x-contract.version (1).
 data class AccountRegisteredEvent(
     val eventId: String, // required
@@ -590,6 +645,46 @@ data class GetDueReviewsSummaryResponse(
     val totalActiveCount: Long, // required
     val items: List<SrItem> // required
 )
+
+// The learner whose source slice is requested, plus the continuation cursor and page size. `userId` is accepted only from an authenticated internal service caller. `cursor` is opaque, versioned and bound to the same `userId` it was issued for: a cursor presented for a different learner, a malformed cursor or an unsupported cursor version is rejected with INVALID_CURSOR. Pagination is keyset (stable ascending `studySessionId`), never offset.
+data class GetStudySessionSnapshotRequest(
+    val userId: String, // required
+    val cursor: String? = null, // optional
+    val limit: Long? = null // optional
+)
+
+// One page of the learner's authoritative study sessions in ascending `studySessionId` order, with the stream sequence the page is consistent with. Every page of one complete snapshot carries the SAME `streamSequence`; a page whose sequence differs is never returned (SNAPSHOT_STALE instead).
+data class GetStudySessionSnapshotResponse(
+    val userId: String, // required
+    val streamSequence: Long, // required
+    val items: List<StudySessionSnapshotItem>, // required
+    val nextCursor: String? // required, nullable
+)
+
+// The projection-relevant authoritative state of one existing study session — exactly the non-deleted `study.session.changed` payload state field set (`studySessionId`, `date`, `subjectId`, `topicId`, `questionCount`, `correct`, `wrong`, `blank`, `durationMin`) without the event-only `userId` / `deleted` fields. No task link, no free-text source, no preparation id.
+data class StudySessionSnapshotItem(
+    val studySessionId: String, // required
+    val date: String, // required
+    val subjectId: String, // required
+    val topicId: String, // required
+    val questionCount: Long, // required
+    val correct: Long, // required
+    val wrong: Long, // required
+    val blank: Long, // required
+    val durationMin: Long? // required, nullable
+)
+
+// The typed failures of this query, carried as the stable `code` of the repository's canonical error taxonomy (Node ServiceError detail code). `SNAPSHOT_STALE`: a continuation page was requested after the learner's stream sequence moved past the sequence the cursor was issued at — the snapshot is no longer a single consistent state; the caller MUST restart from the first page. `INVALID_CURSOR`: the cursor is malformed, of an unsupported version, or was issued for a different learner. Never a silent stitch of pages from different source states.
+enum class GetStudySessionSnapshotFailureCode(val wireValue: String) {
+    SNAPSHOTSTALE("SNAPSHOT_STALE"),
+    INVALIDCURSOR("INVALID_CURSOR");
+
+    companion object {
+        fun fromWire(value: String): GetStudySessionSnapshotFailureCode =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown GetStudySessionSnapshotFailureCode wire value: $value")
+    }
+}
 
 // The ExamVersion to fetch.
 data class GetExamVersionRequest(

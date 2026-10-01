@@ -129,6 +129,17 @@ beforeAll(async () => {
   dbInstance = await createTestProgressDatabase();
   backboneInstance = await createTestEventBackbone();
   repos = createPostgresProgressRepositories(dbInstance.sql);
+  // W4-A — since W4-A a create ALSO writes a `study.session.changed` v1 outbox row. These
+  // M9.3 tests pin the relay / transport / consumer mechanics of the accepted
+  // `study.session.completed` v2 pipeline, ONE occurrence row per create, so their
+  // producer isolates that occurrence event. The changed event, its relay path and the
+  // fence are pinned in `study-session-source-contract.test.ts`.
+  const createWithChangedEventIsolated = repos.studySessions.createStudySession.bind(repos.studySessions);
+  repos.studySessions.createStudySession = async (...args) => {
+    const res = await createWithChangedEventIsolated(...args);
+    await dbInstance.sql`DELETE FROM domain_outbox WHERE event_type = 'study.session.changed'`;
+    return res;
+  };
   realBackbone = new PostgresEventBackbone(backboneInstance.sql);
 });
 

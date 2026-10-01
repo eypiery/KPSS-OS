@@ -7,8 +7,13 @@
  */
 
 import {
+  ServiceError,
   createBadRequestError,
+  isGetStudySessionSnapshotRequest,
+  isStudySessionSnapshotLimit,
   type BatchTaskQuestionCountResponse,
+  type GetStudySessionSnapshotRequest,
+  type GetStudySessionSnapshotResponse,
   type ProgressAiContextDto,
   type ProgressCronInsightInputsResponse,
   type ProgressCronMasteryResponse,
@@ -22,11 +27,60 @@ import {
   RequestContext,
   hasValidServiceAuth,
   requireAuthenticatedUser,
+  requireServiceAuth,
   type ServiceAuthPolicy,
 } from "@kpss/service-core";
 import type { ProgressRepositories } from "../domain/types.js";
+import {
+  StudySessionSnapshotInvalidCursorError,
+  StudySessionSnapshotStaleError,
+} from "../domain/study-session-snapshot.js";
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** The opaque cursor bound of the neutral snapshot contract (`cursor.maxLength`). */
+const SNAPSHOT_CURSOR_MAX_LENGTH = 512;
+
+/** Parse + strictly validate the snapshot query string into the neutral request. */
+function parseStudySessionSnapshotQuery(query: Record<string, string> | undefined): GetStudySessionSnapshotRequest {
+  const q = query ?? {};
+  const request: GetStudySessionSnapshotRequest = { userId: String(q.userId ?? "") };
+  if (q.cursor !== undefined) {
+    if (q.cursor.length < 1 || q.cursor.length > SNAPSHOT_CURSOR_MAX_LENGTH) {
+      throw createBadRequestError("cursor geçersiz.");
+    }
+    request.cursor = q.cursor;
+  }
+  if (q.limit !== undefined) {
+    const n = /^\d+$/.test(q.limit) ? Number(q.limit) : Number.NaN;
+    if (!isStudySessionSnapshotLimit(n)) throw createBadRequestError("limit 1-200 arasında bir tam sayı olmalıdır.");
+    request.limit = n;
+  }
+  if (!isGetStudySessionSnapshotRequest(request)) {
+    throw createBadRequestError("userId (UUID) zorunludur.");
+  }
+  return request;
+}
+
+/**
+ * Transport mapping of the neutral snapshot outcomes onto the repository error
+ * taxonomy (the neutral contract fixes NO status): SNAPSHOT_STALE -> CONFLICT,
+ * INVALID_CURSOR -> BAD_REQUEST; the stable code travels as the error detail code.
+ */
+function mapStudySessionSnapshotError(err: unknown): unknown {
+  if (err instanceof StudySessionSnapshotStaleError) {
+    return new ServiceError({
+      code: "CONFLICT",
+      statusCode: 409,
+      message: err.message,
+      details: [{ code: err.code, message: err.message }],
+    });
+  }
+  if (err instanceof StudySessionSnapshotInvalidCursorError) {
+    return createBadRequestError(err.message, [{ field: "cursor", code: err.code, message: err.message }]);
+  }
+  return err;
+}
 
 
 export function registerInternalProgressRoutes(
@@ -153,4 +207,27 @@ export function registerInternalProgressRoutes(
       return { priorityUserIds };
     },
   );
+
+  // W4-A — the Progress-owned SOURCE SNAPSHOT of ONE learner's study sessions
+  // (`progress.getStudySessionSnapshot` v1; PLATFORM_ARCHITECTURE §R10). INTERNAL
+  // service-authenticated callers ONLY (the existing Progress workload authentication,
+  // fail-closed — NOT the mixed user-JWT-or-service `resolveActor`): the learner is named
+  // explicitly by the trusted projection / rebuild worker and is never taken from an
+  // end-user JWT or an x-user-id style header. Never a browser / BFF route. Registered
+  // only where the durable PostgreSQL source capability exists.
+  const studySessionSource = repositories.studySessionSource;
+  if (studySessionSource) {
+    server.get(
+      "/v1/internal/progress/study-sessions/snapshot",
+      async (ctx: RequestContext): Promise<GetStudySessionSnapshotResponse> => {
+        requireServiceAuth(ctx, serviceAuthPolicy);
+        const request = parseStudySessionSnapshotQuery(ctx.query);
+        try {
+          return await studySessionSource.getStudySessionSnapshot(request);
+        } catch (err) {
+          throw mapStudySessionSnapshotError(err);
+        }
+      },
+    );
+  }
 }

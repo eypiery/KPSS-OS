@@ -188,6 +188,29 @@ export const NEUTRAL_CONTRACT_MANIFEST: readonly NeutralContractManifestEntry[] 
     ]
   },
   {
+    "module": "events/study-session-changed.v1.json",
+    "schemaId": "https://contracts.kpss-os.dev/schema/events/study-session-changed.v1.json",
+    "kind": "event",
+    "name": "study.session.changed",
+    "version": 1,
+    "compatibility": "tolerant-reader",
+    "milestone": null,
+    "eventType": "study.session.changed",
+    "envelopeMajor": 1,
+    "enrichedType": null,
+    "transport": null,
+    "retrySafety": null,
+    "legacyTypes": [],
+    "defs": [
+      "StudySessionChangedAggregateType",
+      "StudySessionChangedCurriculumKey",
+      "StudySessionChangedEnvelopeVersion",
+      "StudySessionChangedEvent",
+      "StudySessionChangedEventType",
+      "StudySessionChangedPayload"
+    ]
+  },
+  {
     "module": "events/account-registered.v1.json",
     "schemaId": "https://contracts.kpss-os.dev/schema/events/account-registered.v1.json",
     "kind": "event",
@@ -470,6 +493,27 @@ export const NEUTRAL_CONTRACT_MANIFEST: readonly NeutralContractManifestEntry[] 
     "defs": [
       "GetDueReviewsSummaryRequest",
       "GetDueReviewsSummaryResponse"
+    ]
+  },
+  {
+    "module": "queries/progress.get-study-session-snapshot.v1.json",
+    "schemaId": "https://contracts.kpss-os.dev/schema/queries/progress.get-study-session-snapshot.v1.json",
+    "kind": "query",
+    "name": "progress.getStudySessionSnapshot",
+    "version": 1,
+    "compatibility": "tolerant-reader",
+    "milestone": null,
+    "eventType": null,
+    "envelopeMajor": null,
+    "enrichedType": null,
+    "transport": "GET /v1/internal/progress/study-sessions/snapshot — internal service-authenticated callers only (the existing Progress internal-route workload authentication); never a browser, BFF or end-user route. The neutral contract does not fix an HTTP status: the transport adapter maps GetStudySessionSnapshotFailureCode to the repository's error taxonomy.",
+    "retrySafety": null,
+    "legacyTypes": [],
+    "defs": [
+      "GetStudySessionSnapshotFailureCode",
+      "GetStudySessionSnapshotRequest",
+      "GetStudySessionSnapshotResponse",
+      "StudySessionSnapshotItem"
     ]
   },
   {
