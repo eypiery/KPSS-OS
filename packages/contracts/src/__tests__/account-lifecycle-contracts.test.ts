@@ -692,7 +692,11 @@ describe("W2 BOUNDARY — the contract is the authority; the Spring implementati
       path.join(REPO_ROOT, SPRING, "platform-app/src/main/java/dev/kpssos/platform/app/PlatformApplication.java"),
       "utf8",
     );
-    expect(app).toMatch(/@Import\(\{FoundationModule\.class, AccountLifecycleModule\.class\}\)/);
+    // The W2-B intent: the ONE Spring Boot app wires the Foundation AND the Account Lifecycle context (not the foundation
+    // alone). Later waves legitimately import MORE modules (W3-B / W3-C / W3-D), so this checks required MEMBERSHIP of the
+    // @Import list — never an exact list, and never a bare mention of a name elsewhere in the file (its `import`
+    // statements and Javadoc name the modules too).
+    expect(missingRequiredModules(app), "PlatformApplication must @Import FoundationModule and AccountLifecycleModule").toEqual([]);
     // still exactly one @SpringBootApplication (checked by the ArchUnit rule too)
     const parentPom = await fs.readFile(path.join(REPO_ROOT, SPRING, "pom.xml"), "utf8");
     expect(parentPom).toMatch(/<module>platform-account<\/module>/);
@@ -705,6 +709,58 @@ describe("W2 BOUNDARY — the contract is the authority; the Spring implementati
         );
       }
     }
+  });
+
+  describe("W2-B @Import membership helper — REQUIRED membership, not an exact list (synthetic, in-memory sources)", () => {
+    /** A synthetic PlatformApplication. Its `import` statements AND Javadoc name BOTH modules, whatever the @Import says. */
+    const javaApp = (importAnnotation: string): string =>
+      [
+        "package dev.kpssos.platform.app;",
+        "import dev.kpssos.platform.account.AccountLifecycleModule;",
+        "import dev.kpssos.platform.foundation.FoundationModule;",
+        "/** It imports {@link FoundationModule} and {@link AccountLifecycleModule}. */",
+        "@SpringBootApplication",
+        importAnnotation,
+        "public class PlatformApplication {}",
+      ].join("\n");
+
+    it("REQUIRE_FOUNDATION_MODULE: dropping FoundationModule fails even though its import statement and Javadoc still name it", () => {
+      expect(missingRequiredModules(javaApp("@Import({AccountLifecycleModule.class})"))).toEqual(["FoundationModule"]);
+      expect(missingRequiredModules(javaApp("@Import({AccountLifecycleModule.class, CurriculumRegistryModule.class})"))).toEqual(["FoundationModule"]);
+    });
+
+    it("REQUIRE_ACCOUNT_LIFECYCLE_MODULE: dropping AccountLifecycleModule fails even though its import statement and Javadoc still name it", () => {
+      expect(missingRequiredModules(javaApp("@Import({FoundationModule.class})"))).toEqual(["AccountLifecycleModule"]);
+      expect(missingRequiredModules(javaApp("@Import({FoundationModule.class, PreparationModule.class})"))).toEqual(["AccountLifecycleModule"]);
+    });
+
+    it("both modules missing are both reported, and a file with no @Import at all fails on both", () => {
+      expect(missingRequiredModules(javaApp("@Import({ExamCatalogModule.class})"))).toEqual(["FoundationModule", "AccountLifecycleModule"]);
+      expect(missingRequiredModules(javaApp(""))).toEqual(["FoundationModule", "AccountLifecycleModule"]);
+    });
+
+    it("ALLOW_ADDITIONAL_LEGITIMATE_MODULES: extra modules never fail it — any order, any formatting", () => {
+      const accepted = [
+        "@Import({FoundationModule.class, AccountLifecycleModule.class})", // the historical W2-B shape
+        "@Import({FoundationModule.class, AccountLifecycleModule.class, CurriculumRegistryModule.class})",
+        "@Import({AccountLifecycleModule.class, SomethingElseModule.class, FoundationModule.class})", // reordered
+        "@Import({\n  FoundationModule.class,\n  AccountLifecycleModule.class,\n  CurriculumRegistryModule.class,\n  ExamCatalogModule.class,\n  PreparationModule.class\n})", // the real multi-line shape
+        "@Import({\n  FoundationModule.class,\n  AccountLifecycleModule.class,\n})", // trailing comma
+        "@Import(value = {FoundationModule.class, AccountLifecycleModule.class, FutureWaveModule.class})",
+        "@Import({dev.kpssos.platform.foundation.FoundationModule.class, dev.kpssos.platform.account.AccountLifecycleModule.class})", // fully qualified
+      ];
+      for (const annotation of accepted) expect(missingRequiredModules(javaApp(annotation)), annotation).toEqual([]);
+    });
+
+    it("no false positive: a module that is only commented out inside the list, or only named in a comment, does NOT count", () => {
+      expect(missingRequiredModules(javaApp("@Import({FoundationModule.class, /* AccountLifecycleModule.class, */ CurriculumRegistryModule.class})"))).toEqual(["AccountLifecycleModule"]);
+      expect(missingRequiredModules(javaApp("@Import({FoundationModule.class,\n  // AccountLifecycleModule.class,\n  CurriculumRegistryModule.class})"))).toEqual(["AccountLifecycleModule"]);
+      // an @Import that only appears INSIDE a comment is not an annotation
+      expect(missingRequiredModules(["/* @Import({FoundationModule.class, AccountLifecycleModule.class}) */", "public class PlatformApplication {}"].join("\n"))).toEqual([
+        "FoundationModule",
+        "AccountLifecycleModule",
+      ]);
+    });
   });
 
   it("the Spring context consumes the generated neutral contract enum — it defines no second standing vocabulary", async () => {
@@ -874,6 +930,35 @@ function stripDescriptions(node: unknown): unknown {
 function extractJsonPropertyKeys(rawJson: string): string[] {
   const doc = JSON.parse(rawJson);
   return collectPropertyNames(doc.$defs ?? {});
+}
+
+/**
+ * Java line / block / Javadoc comments removed, so a module name that is merely MENTIONED in a comment can never be
+ * mistaken for an imported one. The `@Import` list holds class literals only — no string literals to protect.
+ */
+function stripJavaComments(source: string): string {
+  return source.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/\/\/[^\n]*/g, " ");
+}
+
+/**
+ * The simple class names listed by a Spring `@Import(...)` annotation: `@Import({ A.class, B.class })`, the
+ * `value = { ... }` form or the single `@Import(A.class)` form — single-line or multi-line, trailing comma or not,
+ * simple or fully-qualified. BOUNDED parsing: only the annotation's own argument is read, never the rest of the file
+ * (whose `import` statements and Javadoc `{@link ...}` also name the modules).
+ */
+function importedModules(javaSource: string): string[] {
+  const annotation = /@Import\s*\(\s*(?:value\s*=\s*)?(\{[^}]*\}|[\w.]+\.class)\s*\)/.exec(stripJavaComments(javaSource));
+  if (!annotation) return [];
+  return [...annotation[1].matchAll(/([\w.]+)\.class/g)].map((m) => m[1].split(".").pop() as string);
+}
+
+/** The modules the ONE Spring Boot app must import (W2-B). Any ADDITIONAL legitimate module is allowed. */
+const REQUIRED_APP_MODULES = ["FoundationModule", "AccountLifecycleModule"] as const;
+
+/** Which required modules the given Java source does NOT import (empty = all present). */
+function missingRequiredModules(javaSource: string): string[] {
+  const imported = new Set(importedModules(javaSource));
+  return REQUIRED_APP_MODULES.filter((module) => !imported.has(module));
 }
 
 async function* walk(dir: string): AsyncGenerator<string> {
