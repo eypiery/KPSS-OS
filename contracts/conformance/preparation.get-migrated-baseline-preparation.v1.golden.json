@@ -1,0 +1,98 @@
+{
+  "contract": "preparation.getMigratedBaselinePreparation",
+  "contractVersion": 1,
+  "note": "Language-neutral GOLDEN conformance vectors (W4-C). The SAME file is read by the Java suite (platform-preparation: MigratedBaselinePreparationContractTest) and the TypeScript suite (packages/contracts: migrated-baseline-preparation-contract.test.ts). Every identifier is obviously synthetic (prefix 00000000-0000-4000-8000-0000000). No real user id, provider data, credential or token appears here. `domain` is what the Preparation owner resolved from its persisted migration records (the learner and the baseline Preparation's id); `response` is the exact wire form the neutral contract defines (identity + provenance only); `failure` is the typed failure carried in the canonical error taxonomy. `rejectedRequests` / `rejectedResponses` are payloads the contract's validator must refuse.",
+  "vectors": [
+    {
+      "name": "valid-baseline",
+      "request": { "userId": "00000000-0000-4000-8000-0000000e0001" },
+      "domain": {
+        "userId": "00000000-0000-4000-8000-0000000e0001",
+        "preparationId": "00000000-0000-4000-8000-0000000f0001"
+      },
+      "response": {
+        "userId": "00000000-0000-4000-8000-0000000e0001",
+        "preparationId": "00000000-0000-4000-8000-0000000f0001",
+        "origin": "migration_baseline"
+      }
+    },
+    {
+      "name": "valid-baseline-second-learner",
+      "request": { "userId": "00000000-0000-4000-8000-0000000e0002" },
+      "domain": {
+        "userId": "00000000-0000-4000-8000-0000000e0002",
+        "preparationId": "00000000-0000-4000-8000-0000000f0002"
+      },
+      "response": {
+        "userId": "00000000-0000-4000-8000-0000000e0002",
+        "preparationId": "00000000-0000-4000-8000-0000000f0002",
+        "origin": "migration_baseline"
+      }
+    },
+    {
+      "name": "no-migrated-baseline-preparation",
+      "request": { "userId": "00000000-0000-4000-8000-0000000e0003" },
+      "failure": {
+        "category": "NOT_FOUND",
+        "code": "NO_MIGRATED_BASELINE_PREPARATION"
+      }
+    },
+    {
+      "name": "migration-baseline-integrity-violation",
+      "request": { "userId": "00000000-0000-4000-8000-0000000e0004" },
+      "failure": {
+        "category": "CONFLICT",
+        "code": "MIGRATION_BASELINE_INTEGRITY_VIOLATION"
+      }
+    }
+  ],
+  "rejectedRequests": [
+    { "name": "missing-user-id", "request": {} },
+    { "name": "malformed-user-id", "request": { "userId": "not-a-uuid" } },
+    { "name": "empty-user-id", "request": { "userId": "" } },
+    { "name": "non-string-user-id", "request": { "userId": 42 } },
+    { "name": "null-user-id", "request": { "userId": null } },
+    { "name": "uuid-with-trailing-text", "request": { "userId": "00000000-0000-4000-8000-0000000e0001x" } },
+    { "name": "two-uuids-joined", "request": { "userId": "00000000-0000-4000-8000-0000000e0001,00000000-0000-4000-8000-0000000e0002" } }
+  ],
+  "rejectedResponses": [
+    {
+      "name": "user-created-origin",
+      "response": {
+        "userId": "00000000-0000-4000-8000-0000000e0001",
+        "preparationId": "00000000-0000-4000-8000-0000000f0001",
+        "origin": "user_created"
+      }
+    },
+    {
+      "name": "missing-origin",
+      "response": {
+        "userId": "00000000-0000-4000-8000-0000000e0001",
+        "preparationId": "00000000-0000-4000-8000-0000000f0001"
+      }
+    },
+    {
+      "name": "missing-preparation-id",
+      "response": {
+        "userId": "00000000-0000-4000-8000-0000000e0001",
+        "origin": "migration_baseline"
+      }
+    },
+    {
+      "name": "missing-user-id",
+      "response": {
+        "preparationId": "00000000-0000-4000-8000-0000000f0001",
+        "origin": "migration_baseline"
+      }
+    },
+    {
+      "name": "malformed-preparation-id",
+      "response": {
+        "userId": "00000000-0000-4000-8000-0000000e0001",
+        "preparationId": "not-a-uuid",
+        "origin": "migration_baseline"
+      }
+    },
+    { "name": "empty-success", "response": {} }
+  ]
+}

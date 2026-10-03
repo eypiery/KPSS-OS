@@ -39,13 +39,20 @@ public class PostgresPreparationRepository implements PreparationRepository {
   private final JdbcClient jdbc;
   private final OutboxStore outboxStore;
   private final TransactionTemplate tx;
+  /** One consistent snapshot for the multi-statement baseline-evidence read (W4-C). */
+  private final TransactionTemplate snapshotRead;
 
   public PostgresPreparationRepository(DataSource dataSource, OutboxStore outboxStore) {
     this.jdbc = JdbcClient.create(dataSource);
     this.outboxStore = outboxStore;
-    this.tx = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
+    DataSourceTransactionManager transactionManager = new DataSourceTransactionManager(dataSource);
+    this.tx = new TransactionTemplate(transactionManager);
     this.tx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     this.tx.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+    this.snapshotRead = new TransactionTemplate(transactionManager);
+    this.snapshotRead.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+    this.snapshotRead.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+    this.snapshotRead.setReadOnly(true);
   }
 
   // ---- reads --------------------------------------------------------------------------------
@@ -101,6 +108,41 @@ public class PostgresPreparationRepository implements PreparationRepository {
         .param(migratedFrom)
         .query(Long.class)
         .single();
+  }
+
+  @Override
+  public BaselineEvidence findBaselineEvidence(UUID userId) {
+    String baseline = PreparationOrigin.MigrationBaseline.wireValue();
+    return snapshotRead.execute(
+        status -> {
+          Optional<MapRecord> map =
+              jdbc.sql("SELECT user_id, preparation_id, origin, migrated_from FROM preparation.legacy_user_preparation_map WHERE user_id = ?::uuid")
+                  .param(userId.toString())
+                  .query(
+                      (rs, n) ->
+                          new MapRecord(
+                              UUID.fromString(rs.getString("user_id")),
+                              UUID.fromString(rs.getString("preparation_id")),
+                              rs.getString("origin"),
+                              rs.getString("migrated_from")))
+                  .optional();
+          List<PreparationRecord> baselines =
+              jdbc.sql(
+                      "SELECT " + RAW_COLUMNS + " FROM preparation.preparation WHERE user_id = ?::uuid AND origin = ? ORDER BY id")
+                  .params(userId.toString(), baseline)
+                  .query(PostgresPreparationRepository::mapRaw)
+                  .list();
+          // the row the map points at — whatever its owner or origin — so a map aimed at the wrong row is visible
+          Optional<PreparationRecord> mapped =
+              jdbc.sql(
+                      "SELECT "
+                          + RAW_COLUMNS
+                          + " FROM preparation.preparation WHERE id = (SELECT preparation_id FROM preparation.legacy_user_preparation_map WHERE user_id = ?::uuid)")
+                  .param(userId.toString())
+                  .query(PostgresPreparationRepository::mapRaw)
+                  .optional();
+          return new BaselineEvidence(map, baselines, mapped);
+        });
   }
 
   @Override
@@ -337,6 +379,20 @@ public class PostgresPreparationRepository implements PreparationRepository {
         PreparationOrigin.fromWire(rs.getString("origin")),
         rs.getObject("created_at", OffsetDateTime.class).toInstant(),
         provenance);
+  }
+
+  private static final String RAW_COLUMNS = "id, user_id, exam_version_id, curriculum_version_id, origin, migrated_at, migrated_from";
+
+  private static PreparationRecord mapRaw(ResultSet rs, int rowNum) throws SQLException {
+    OffsetDateTime migratedAt = rs.getObject("migrated_at", OffsetDateTime.class);
+    return new PreparationRecord(
+        UUID.fromString(rs.getString("id")),
+        UUID.fromString(rs.getString("user_id")),
+        UUID.fromString(rs.getString("exam_version_id")),
+        UUID.fromString(rs.getString("curriculum_version_id")),
+        rs.getString("origin"),
+        migratedAt == null ? null : migratedAt.toInstant(),
+        rs.getString("migrated_from"));
   }
 
   private static BaselineCheckpoint mapCheckpoint(ResultSet rs, int rowNum) throws SQLException {

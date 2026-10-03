@@ -1,0 +1,96 @@
+package dev.kpssos.platform;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.tngtech.archunit.core.domain.JavaClass;
+import com.tngtech.archunit.core.importer.ClassFileImporter;
+import com.tngtech.archunit.core.importer.ImportOption;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.stream.Collectors;
+import org.junit.jupiter.api.Test;
+
+/**
+ * W4-C — the structural (non-ArchUnit-engine) half of the Preparation transport fence. Kept in its OWN class because a class
+ * annotated {@code @AnalyzeClasses} runs on the ArchUnit engine, which never executes plain {@code @Test} methods. The
+ * ArchUnit rules live in {@link PreparationTransportFenceTest}.
+ */
+class PreparationTransportStructureTest {
+
+  /** The set of REST controllers in the whole Spring platform is closed and known. */
+  @Test
+  void theOnlyRestControllersInThePlatformAreHealthTheGatedProbeAndTheOneBaselineAdapter() {
+    Set<String> controllers =
+        new ClassFileImporter()
+            .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
+            .importPackages("dev.kpssos.platform")
+            .stream()
+            .filter(c -> c.isAnnotatedWith(org.springframework.web.bind.annotation.RestController.class) || c.isAnnotatedWith(org.springframework.stereotype.Controller.class))
+            .map(JavaClass::getName)
+            .collect(Collectors.toCollection(TreeSet::new));
+
+    assertThat(controllers)
+        .containsExactly(
+            "dev.kpssos.platform.app.preparation.MigratedBaselinePreparationController",
+            "dev.kpssos.platform.app.probe.AuthProbeController",
+            "dev.kpssos.platform.foundation.health.HealthController");
+  }
+
+  /** The anti-weakening guard: the two accepted "no controller in Preparation" rules still exist, unedited in substance. */
+  @Test
+  void theAcceptedNoControllerRulesForPreparationAreStillPresent() throws IOException {
+    Path moduleRoot = locate("platform-preparation/src/test/java/dev/kpssos/platform/preparation/PreparationArchTest.java");
+    String module = Files.readString(moduleRoot);
+    assertThat(module)
+        .contains("static final ArchRule no_http_controller")
+        .contains("org.springframework.web.bind.annotation.RestController.class")
+        .contains("org.springframework.stereotype.Controller.class")
+        .contains("no public authoritative Preparation route in W3-D");
+
+    String app = Files.readString(locate("platform-app/src/test/java/dev/kpssos/platform/SpringFoundationBoundaryTest.java"));
+    assertThat(app)
+        .contains("static final ArchRule preparation_has_no_http_controller")
+        .contains("W3-D has no public HTTP command route for Preparation")
+        .contains("static final ArchRule preparation_stays_in_its_lane");
+  }
+
+  /** Source-level backstop: no main source of the application module names a create / select entry point. */
+  @Test
+  void noApplicationMainSourceMentionsACreateOrSelectEntryPoint() throws IOException {
+    Path appMain = locate("platform-app/src/main/java");
+    List<String> offenders;
+    try (var files = Files.walk(appMain)) {
+      offenders =
+          files
+              .filter(f -> f.toString().endsWith(".java"))
+              .filter(
+                  f -> {
+                    try {
+                      String text = Files.readString(f);
+                      return text.contains("createPreparation") || text.contains("selectPreparation") || text.contains("createUserPreparation") || text.contains("applyBaselineBatch");
+                    } catch (IOException e) {
+                      throw new IllegalStateException(e);
+                    }
+                  })
+              .map(Path::toString)
+              .toList();
+    }
+    assertThat(offenders).isEmpty();
+  }
+
+  private static Path locate(String relative) {
+    Path dir = Path.of("").toAbsolutePath();
+    while (dir != null) {
+      Path candidate = dir.resolve(relative);
+      if (Files.exists(candidate)) return candidate;
+      Path sibling = dir.resolve("services/spring-platform").resolve(relative);
+      if (Files.exists(sibling)) return sibling;
+      dir = dir.getParent();
+    }
+    throw new IllegalStateException("cannot locate " + relative + " from " + Path.of("").toAbsolutePath());
+  }
+}

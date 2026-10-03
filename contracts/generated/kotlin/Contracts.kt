@@ -734,3 +734,38 @@ enum class GetSelectedPreparationFailureCode(val wireValue: String) {
                 ?: throw IllegalArgumentException("unknown GetSelectedPreparationFailureCode wire value: $value")
     }
 }
+
+// The learner whose migrated baseline Preparation is requested. `userId` is accepted ONLY from an authenticated, allowlisted internal workload (never from a browser, an end-user token or a forwarded identity header). No other field selects or filters the answer: a consumer cannot ask for 'the selected', 'the newest' or a specific Preparation through this query.
+data class GetMigratedBaselinePreparationRequest(
+    val userId: String // required
+)
+
+// The identity and provenance of the learner's migrated baseline Preparation — nothing else. It deliberately carries no full Preparation, no selected pointer, no ExamVersion/CurriculumVersion pins, no timestamps and no migration metadata: the consumer needs the attribution key and proof that it is the baseline, no more. A consumer that later needs pins reads them through an owner contract, not from this response.
+data class GetMigratedBaselinePreparationResponse(
+    val userId: String, // required
+    val preparationId: String, // required
+    val origin: MigratedBaselinePreparationOrigin // required
+)
+
+// The provenance discriminant, constrained to exactly `migration_baseline` (the `migration_baseline` value of preparation.v1 PreparationOrigin). A `user_created` Preparation is unrepresentable in this response: this query can never return one.
+enum class MigratedBaselinePreparationOrigin(val wireValue: String) {
+    MigrationBaseline("migration_baseline");
+
+    companion object {
+        fun fromWire(value: String): MigratedBaselinePreparationOrigin =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown MigratedBaselinePreparationOrigin wire value: $value")
+    }
+}
+
+// The typed failures of this query, carried as the stable `code` of the repository's canonical error taxonomy (Spring PlatformException / ApiError; Node ServiceError detail code). `NO_MIGRATED_BASELINE_PREPARATION` (NOT_FOUND): the authoritative migration state proves there is no migrated baseline for this user — never a fallback to the selected, oldest, newest or any other Preparation, never a deterministic-id calculation. `MIGRATION_BASELINE_INTEGRITY_VIOLATION` (CONFLICT): the persisted Preparation / migration records contradict the §M13.4 invariants (a missing or disagreeing compatibility record, a non-baseline target, more than one baseline, or provenance that does not match the accepted baseline definition) — fail closed: the caller MUST NOT retry as if transient and MUST NOT pick a candidate. A malformed `userId` and authentication/authorization failures are NOT contract failure codes: they use the shared VALIDATION and auth taxonomy.
+enum class GetMigratedBaselinePreparationFailureCode(val wireValue: String) {
+    NOMIGRATEDBASELINEPREPARATION("NO_MIGRATED_BASELINE_PREPARATION"),
+    MIGRATIONBASELINEINTEGRITYVIOLATION("MIGRATION_BASELINE_INTEGRITY_VIOLATION");
+
+    companion object {
+        fun fromWire(value: String): GetMigratedBaselinePreparationFailureCode =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown GetMigratedBaselinePreparationFailureCode wire value: $value")
+    }
+}

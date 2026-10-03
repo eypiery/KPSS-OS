@@ -9,6 +9,7 @@ import dev.kpssos.platform.foundation.outbox.OutboxStore;
 import dev.kpssos.platform.foundation.persistence.ContextBoundDataSource;
 import io.opentelemetry.api.OpenTelemetry;
 import java.time.Clock;
+import java.util.Map;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -111,6 +112,25 @@ public class PreparationModule {
   @Bean
   public PreparationCompatibilityAdapter preparationCompatibilityAdapter(PreparationRepository preparationRepository) {
     return new PreparationCompatibilityAdapter(preparationRepository);
+  }
+
+  /**
+   * The W4-C owner query {@code preparation.getMigratedBaselinePreparation}: the persisted migrated baseline, validated.
+   * Domain logic only — there is NO controller here (the module's no-controller rule is unchanged); the thin internal GET
+   * adapter lives in {@code platform-app}. The integrity hook logs the bounded reason code only, never an identifier.
+   */
+  @Bean
+  public MigratedBaselinePreparationQuery migratedBaselinePreparationQuery(
+      PreparationRepository preparationRepository, BaselineTarget preparationBaselineTarget, StructuredLogger structuredLogger) {
+    return new MigratedBaselinePreparationQuery(
+        preparationRepository,
+        preparationBaselineTarget,
+        reason ->
+            structuredLogger.error(
+                "preparation.migrated_baseline.integrity_violation",
+                "migrated baseline Preparation records are inconsistent",
+                null,
+                Map.of("reason", reason.name())));
   }
 
   @Bean

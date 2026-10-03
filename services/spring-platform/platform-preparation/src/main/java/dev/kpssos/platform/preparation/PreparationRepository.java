@@ -32,6 +32,14 @@ public interface PreparationRepository {
   Optional<BaselineCheckpoint> findCheckpoint(String runKey);
 
   /**
+   * The persisted migration evidence for ONE learner, read in a single consistent snapshot so a concurrent
+   * baseline commit can never produce a torn read that looks like corruption (W4-C). It is raw evidence only —
+   * the verdict (absent / valid / contradictory) belongs to {@link MigratedBaselinePreparationQuery}. Read-only;
+   * never creates, repairs or selects anything.
+   */
+  BaselineEvidence findBaselineEvidence(UUID userId);
+
+  /**
    * Persists a NEW user-created Preparation and appends exactly one outbox row for {@code
    * createdEvent} in ONE local transaction (state mutation + outbox record, §M9.3).
    *
@@ -70,6 +78,19 @@ public interface PreparationRepository {
   record BaselineCandidate(Preparation preparation, OutboxEnvelope createdEvent) {}
 
   record BaselineBatchOutcome(int created, int alreadyMigrated, int pointersRepaired) {}
+
+  /** The {@code legacy_user_preparation_map} row, raw. */
+  record MapRecord(UUID userId, UUID preparationId, String origin, String migratedFrom) {}
+
+  /** A {@code preparation.preparation} row, raw (unvalidated strings, so a corrupt row can be judged rather than rejected on load). */
+  record PreparationRecord(
+      UUID id, UUID userId, UUID examVersionId, UUID curriculumVersionId, String origin, Instant migratedAt, String migratedFrom) {}
+
+  /**
+   * One learner's migration evidence: the compatibility-map row (if any), every {@code migration_baseline} Preparation the
+   * learner owns, and the Preparation the map points at (any owner, any origin — so a map aimed at the wrong row is visible).
+   */
+  record BaselineEvidence(Optional<MapRecord> map, List<PreparationRecord> baselinePreparations, Optional<PreparationRecord> mappedPreparation) {}
 
   /** The persisted cursor of a baseline run. */
   record BaselineCheckpoint(

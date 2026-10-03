@@ -1,6 +1,6 @@
 {
   "pipeline": "kpss-neutral-contracts",
-  "contractCount": 28,
+  "contractCount": 29,
   "contracts": [
     {
       "module": "shared/event-envelope.v1.json",
@@ -571,6 +571,27 @@
         "GetSelectedPreparationFailureCode",
         "GetSelectedPreparationRequest",
         "GetSelectedPreparationResponse"
+      ]
+    },
+    {
+      "module": "queries/preparation.get-migrated-baseline-preparation.v1.json",
+      "schemaId": "https://contracts.kpss-os.dev/schema/queries/preparation.get-migrated-baseline-preparation.v1.json",
+      "kind": "query",
+      "name": "preparation.getMigratedBaselinePreparation",
+      "version": 1,
+      "compatibility": "tolerant-reader",
+      "milestone": null,
+      "eventType": null,
+      "envelopeMajor": null,
+      "enrichedType": null,
+      "transport": "GET /v1/internal/preparation/migrated-baseline?userId=<uuid> — internal, workload-authenticated callers only (the existing M9.5 Stage-1 pair-credential workload authentication) AND only the explicitly allowlisted Read API workload; never a browser, BFF or end-user route. The neutral contract does not fix an HTTP status: the transport adapter maps GetMigratedBaselinePreparationFailureCode to the repository's error taxonomy (NO_MIGRATED_BASELINE_PREPARATION -> NOT_FOUND, MIGRATION_BASELINE_INTEGRITY_VIOLATION -> CONFLICT).",
+      "retrySafety": null,
+      "legacyTypes": [],
+      "defs": [
+        "GetMigratedBaselinePreparationFailureCode",
+        "GetMigratedBaselinePreparationRequest",
+        "GetMigratedBaselinePreparationResponse",
+        "MigratedBaselinePreparationOrigin"
       ]
     }
   ]

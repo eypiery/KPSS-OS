@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.kpss-os.dev/schema/queries/preparation.get-migrated-baseline-preparation.v1.json",
+  "title": "preparation.getMigratedBaselinePreparation query (v1)",
+  "description": "Query: the Preparation a legacy learner was MIGRATED into (W4-C; MIGRATION_ROADMAP §M13.4 'recorded in a legacy_user -> preparation_id map', 'origin = MIGRATION_BASELINE'; PLATFORM_ARCHITECTURE §R4 — a cross-domain operational projection reads domain events and snapshot/backfill contracts, 'never another domain's DB'). It exists so a trusted internal consumer (the Read API & Operational Projections capability) can attach historical, user-scoped legacy learner state to the ONE migrated baseline Preparation WITHOUT re-deriving Preparation identity, WITHOUT reading the Preparation database and WITHOUT using the selected pointer. AUTHORITY: Spring Preparation is the only authority. The answer is the Preparation-owned persisted legacy_user -> preparation_id compatibility record, cross-checked against the Preparation-owned `migration_baseline` Preparation row it points at; it is never inferred from creation time, row order, the selected pointer, exam/curriculum values, an event, or a deterministic-id calculation. IDENTITY: unlike `preparation.getSelectedPreparation`, the request names the learner explicitly because the caller is a trusted internal WORKLOAD acting for the system, not the end user; that identity is only ever accepted from an authenticated, explicitly allowlisted internal workload and must never become a client- or browser-trusted identity. The query is authorization-neutral with respect to the subject: it grants no permission, and a resolved Preparation is zero authority (§SEC17). MINIMAL: the response carries identity and provenance only — never a full Preparation, the selected pointer, pins, timestamps or migration metadata. TRUTHFUL: `NO_MIGRATED_BASELINE_PREPARATION` means exactly 'Preparation has no migrated baseline for this user' (an account that was never migrated — e.g. one with no legacy learner-state — gets this; it does NOT assert anything about the user's Progress state). `MIGRATION_BASELINE_INTEGRITY_VIOLATION` means the persisted records contradict the §M13.4 invariants; the query fails closed, never chooses among candidates and never repairs. SCOPE: this contract solves ONLY historical baseline attribution. It says nothing about which Preparation a FUTURE write belongs to once a user may hold several; per-write attribution is a later Learning/migration concern (§M18.3 / M19 / M20) and is NOT claimed here.",
+  "x-contract": {
+    "kind": "query",
+    "name": "preparation.getMigratedBaselinePreparation",
+    "version": 1,
+    "transport": "GET /v1/internal/preparation/migrated-baseline?userId=<uuid> — internal, workload-authenticated callers only (the existing M9.5 Stage-1 pair-credential workload authentication) AND only the explicitly allowlisted Read API workload; never a browser, BFF or end-user route. The neutral contract does not fix an HTTP status: the transport adapter maps GetMigratedBaselinePreparationFailureCode to the repository's error taxonomy (NO_MIGRATED_BASELINE_PREPARATION -> NOT_FOUND, MIGRATION_BASELINE_INTEGRITY_VIOLATION -> CONFLICT).",
+    "compatibility": "tolerant-reader"
+  },
+  "$defs": {
+    "GetMigratedBaselinePreparationRequest": {
+      "title": "GetMigratedBaselinePreparationRequest",
+      "type": "object",
+      "description": "The learner whose migrated baseline Preparation is requested. `userId` is accepted ONLY from an authenticated, allowlisted internal workload (never from a browser, an end-user token or a forwarded identity header). No other field selects or filters the answer: a consumer cannot ask for 'the selected', 'the newest' or a specific Preparation through this query.",
+      "properties": {
+        "userId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "The learner (the canonical Supabase Auth `sub`) the migrated baseline belongs to. Strict UUID."
+        }
+      },
+      "required": ["userId"]
+    },
+    "GetMigratedBaselinePreparationResponse": {
+      "title": "GetMigratedBaselinePreparationResponse",
+      "type": "object",
+      "description": "The identity and provenance of the learner's migrated baseline Preparation — nothing else. It deliberately carries no full Preparation, no selected pointer, no ExamVersion/CurriculumVersion pins, no timestamps and no migration metadata: the consumer needs the attribution key and proof that it is the baseline, no more. A consumer that later needs pins reads them through an owner contract, not from this response.",
+      "properties": {
+        "userId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "The learner this answer belongs to (echo of the request) — lets a consumer assert it never mixed two answers up."
+        },
+        "preparationId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "The persisted `preparationId` of the learner's migrated baseline Preparation, exactly as the Preparation owner holds it. A consumer MUST treat it as an opaque identifier and MUST NOT recompute or validate it by re-deriving it."
+        },
+        "origin": { "$ref": "#/$defs/MigratedBaselinePreparationOrigin" }
+      },
+      "required": ["userId", "preparationId", "origin"]
+    },
+    "MigratedBaselinePreparationOrigin": {
+      "title": "MigratedBaselinePreparationOrigin",
+      "type": "string",
+      "const": "migration_baseline",
+      "description": "The provenance discriminant, constrained to exactly `migration_baseline` (the `migration_baseline` value of preparation.v1 PreparationOrigin). A `user_created` Preparation is unrepresentable in this response: this query can never return one."
+    },
+    "GetMigratedBaselinePreparationFailureCode": {
+      "title": "GetMigratedBaselinePreparationFailureCode",
+      "type": "string",
+      "enum": ["NO_MIGRATED_BASELINE_PREPARATION", "MIGRATION_BASELINE_INTEGRITY_VIOLATION"],
+      "description": "The typed failures of this query, carried as the stable `code` of the repository's canonical error taxonomy (Spring PlatformException / ApiError; Node ServiceError detail code). `NO_MIGRATED_BASELINE_PREPARATION` (NOT_FOUND): the authoritative migration state proves there is no migrated baseline for this user — never a fallback to the selected, oldest, newest or any other Preparation, never a deterministic-id calculation. `MIGRATION_BASELINE_INTEGRITY_VIOLATION` (CONFLICT): the persisted Preparation / migration records contradict the §M13.4 invariants (a missing or disagreeing compatibility record, a non-baseline target, more than one baseline, or provenance that does not match the accepted baseline definition) — fail closed: the caller MUST NOT retry as if transient and MUST NOT pick a candidate. A malformed `userId` and authentication/authorization failures are NOT contract failure codes: they use the shared VALIDATION and auth taxonomy."
+    }
+  }
+}

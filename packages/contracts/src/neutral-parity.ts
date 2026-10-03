@@ -347,3 +347,24 @@ export type _NegW4aChangedPayloadTaskId = Expect<Equal<keyof neutral.StudySessio
 // prettier-ignore
 // @ts-expect-error — the snapshot item carries NO preparation id
 export type _NegW4aSnapshotItemPreparationId = Expect<Equal<keyof neutral.StudySessionSnapshotItem, keyof neutral.StudySessionSnapshotItem | "preparationId">>;
+
+// --- W4-C: the migrated-baseline Preparation resolution contract (MIGRATION_ROADMAP §M13.4, §R4) ---------------------
+// IDENTITY + PROVENANCE ONLY. The response carries exactly `userId`, `preparationId` and a `migration_baseline` origin —
+// never a full Preparation, the selected pointer, pins, timestamps or migration metadata; the request carries exactly the
+// learner (`userId`) and no selector. `user_created` is unrepresentable in the response.
+
+export type _W4cResponseKeys = Expect<Equal<keyof neutral.GetMigratedBaselinePreparationResponse, "userId" | "preparationId" | "origin">>;
+export type _W4cRequestKeys = Expect<Equal<keyof neutral.GetMigratedBaselinePreparationRequest, "userId">>;
+export type _W4cOriginIsExactlyMigrationBaseline = Expect<Equal<neutral.MigratedBaselinePreparationOrigin, "migration_baseline">>;
+export type _W4cFailureCodes = Expect<
+  Equal<neutral.GetMigratedBaselinePreparationFailureCode, "NO_MIGRATED_BASELINE_PREPARATION" | "MIGRATION_BASELINE_INTEGRITY_VIOLATION">
+>;
+// prettier-ignore
+// @ts-expect-error — a `user_created` origin is NOT assignable: this query can never return one
+export type _NegW4cUserCreatedOrigin = Expect<Assignable<{ userId: string; preparationId: string; origin: "user_created" }, neutral.GetMigratedBaselinePreparationResponse>>;
+// prettier-ignore
+// @ts-expect-error — the response carries NO ExamVersion pin (no full-Preparation leakage): the key set would differ
+export type _NegW4cResponseExamVersion = Expect<Equal<keyof neutral.GetMigratedBaselinePreparationResponse, keyof neutral.GetMigratedBaselinePreparationResponse | "examVersionId">>;
+// prettier-ignore
+// @ts-expect-error — the request has NO selector: a `preparationId` / `selected` key would change the key set
+export type _NegW4cRequestSelector = Expect<Equal<keyof neutral.GetMigratedBaselinePreparationRequest, keyof neutral.GetMigratedBaselinePreparationRequest | "preparationId">>;
