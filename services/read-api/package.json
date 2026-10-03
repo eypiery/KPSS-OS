@@ -1,0 +1,21 @@
+{
+  "name": "@kpss/read-api",
+  "version": "0.1.0",
+  "description": "KPSS-OS Read API & Operational Projections — the Node capability that owns the durable L4 operational read store and the reliable ordered-stream projection consumer substrate (PLATFORM_ARCHITECTURE §R4 / §R8–§R10)",
+  "main": "dist/index.js",
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "db:migrate": "tsx src/db/migrate.ts"
+  },
+  "dependencies": {
+    "@kpss/contracts": "*",
+    "postgres": "^3.4.5"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.4",
+    "tsx": "^4.19.3",
+    "typescript": "^5.7.3",
+    "vitest": "^3.0.5"
+  }
+}

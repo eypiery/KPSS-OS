@@ -443,6 +443,9 @@ export const allServiceDbUrls = [
   "TEST_ANALYTICS_DATABASE_URL",
   "AI_DATABASE_URL",
   "TEST_AI_DATABASE_URL",
+  // W4-B — the Read API & Operational Projections capability's OWN L4 operational read store.
+  "READ_API_DATABASE_URL",
+  "TEST_READ_API_DATABASE_URL",
 ];
 
 export const dbConnectionOwnership: DbConnectionOwner[] = [
@@ -499,6 +502,15 @@ export const dbConnectionOwnership: DbConnectionOwner[] = [
     label: "Game service database",
     envVars: ["GAME_DATABASE_URL", "TEST_GAME_DATABASE_URL"],
     allowedPathPrefixes: ["services/game-api/"],
+  },
+  {
+    // W4-B — "Read API & Operational Projections" (PLATFORM_ARCHITECTURE §R4): its own durable L4
+    // operational read store, a DISTINCT logical database from every domain and from the event
+    // backbone. Only `services/read-api/` may name these variables.
+    ownerKey: "read-api",
+    label: "Read API operational read store (L4) database",
+    envVars: ["READ_API_DATABASE_URL", "TEST_READ_API_DATABASE_URL"],
+    allowedPathPrefixes: ["services/read-api/"],
   },
 ];
 

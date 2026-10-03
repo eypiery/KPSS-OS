@@ -236,6 +236,7 @@ describe("Architecture Boundaries & Anti-Corruption Layer Guards", () => {
         "GAME_DATABASE_URL",
         "PLANNER_DATABASE_URL",
         "PROGRESS_DATABASE_URL",
+        "READ_API_DATABASE_URL",
         "SETTINGS_DATABASE_URL",
         "SOCIAL_DATABASE_URL",
         "TEST_AI_DATABASE_URL",
@@ -245,6 +246,7 @@ describe("Architecture Boundaries & Anti-Corruption Layer Guards", () => {
         "TEST_GAME_DATABASE_URL",
         "TEST_PLANNER_DATABASE_URL",
         "TEST_PROGRESS_DATABASE_URL",
+        "TEST_READ_API_DATABASE_URL",
         "TEST_SETTINGS_DATABASE_URL",
         "TEST_SOCIAL_DATABASE_URL",
       ]);
