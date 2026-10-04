@@ -923,7 +923,8 @@ describe("neutral contract pipeline — version metadata + exposure", () => {
     // W3-F (§M13.4, contract-only): + preparation.getSelectedPreparation (query).
     // W4-A (§M14 Step 1): + study.session.changed (event) + progress.getStudySessionSnapshot (query).
     // W4-C (§M13.4): + preparation.getMigratedBaselinePreparation (query) — owner-side internal GET; no consumer yet.
-    expect(generated.NEUTRAL_CONTRACT_MANIFEST.length).toBe(29);
+    // W4-G (§M40.1): + account.getMaterializationEligibility (query) — owner-side internal GET; no consumer yet.
+    expect(generated.NEUTRAL_CONTRACT_MANIFEST.length).toBe(30);
     expect(NEUTRAL_CONTRACT_MANIFEST.map((e) => e.kind).sort()).toEqual([
       "command", // progress.submitSrReview
       "command", // account.requestAccountDeletion
@@ -949,6 +950,7 @@ describe("neutral contract pipeline — version metadata + exposure", () => {
       "query", // preparation.getSelectedPreparation (W3-F)
       "query", // progress.getStudySessionSnapshot (W4-A)
       "query", // preparation.getMigratedBaselinePreparation (W4-C)
+      "query", // account.getMaterializationEligibility (W4-G)
       "shared", // progress.srItem
       "shared", // account.standing
       "shared", // examCatalog.examVersion

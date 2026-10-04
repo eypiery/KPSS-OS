@@ -369,6 +369,30 @@ export type _NegW4cResponseExamVersion = Expect<Equal<keyof neutral.GetMigratedB
 // @ts-expect-error — the request has NO selector: a `preparationId` / `selected` key would change the key set
 export type _NegW4cRequestSelector = Expect<Equal<keyof neutral.GetMigratedBaselinePreparationRequest, keyof neutral.GetMigratedBaselinePreparationRequest | "preparationId">>;
 
+// --- W4-G: the Account Lifecycle materialization-eligibility contract (MIGRATION_ROADMAP §M40.1, §M32) -----------------
+// ONE MINIMAL FACT. The response carries exactly the learner echo and `eligible: true` — never an AccountStanding, a
+// standing value, a statusVersion, timestamps or any metadata; the request carries exactly the learner (`userId`) and no
+// selector. A refusal is a typed failure, never `eligible: false` (unrepresentable in the generated TypeScript type).
+
+export type _W4gResponseKeys = Expect<Equal<keyof neutral.GetMaterializationEligibilityResponse, "userId" | "eligible">>;
+export type _W4gRequestKeys = Expect<Equal<keyof neutral.GetMaterializationEligibilityRequest, "userId">>;
+export type _W4gEligibleIsExactlyTrue = Expect<Equal<neutral.GetMaterializationEligibilityResponse["eligible"], true>>;
+export type _W4gFailureCodes = Expect<
+  Equal<neutral.GetMaterializationEligibilityFailureCode, "MATERIALIZATION_NOT_ELIGIBLE" | "MATERIALIZATION_ELIGIBILITY_NOT_ESTABLISHED">
+>;
+// prettier-ignore
+// @ts-expect-error — `eligible: false` is NOT assignable: a refusal is a typed failure, never a negative success
+export type _NegW4gEligibleFalse = Expect<Assignable<{ userId: string; eligible: false }, neutral.GetMaterializationEligibilityResponse>>;
+// prettier-ignore
+// @ts-expect-error — the response carries NO standing: the key set would differ
+export type _NegW4gResponseStanding = Expect<Equal<keyof neutral.GetMaterializationEligibilityResponse, keyof neutral.GetMaterializationEligibilityResponse | "standing">>;
+// prettier-ignore
+// @ts-expect-error — the response carries NO statusVersion: the key set would differ
+export type _NegW4gResponseStatusVersion = Expect<Equal<keyof neutral.GetMaterializationEligibilityResponse, keyof neutral.GetMaterializationEligibilityResponse | "statusVersion">>;
+// prettier-ignore
+// @ts-expect-error — the request has NO selector: a `preparationId` / `cursor` key would change the key set
+export type _NegW4gRequestSelector = Expect<Equal<keyof neutral.GetMaterializationEligibilityRequest, keyof neutral.GetMaterializationEligibilityRequest | "preparationId">>;
+
 // --- W4-D: the runtime guard module stays typed by the GENERATED contract (no hand-copied DTO) --------------------
 import type {
   isGetMigratedBaselinePreparationRequest as W4dRequestGuard,

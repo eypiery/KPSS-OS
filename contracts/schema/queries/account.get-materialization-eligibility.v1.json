@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.kpss-os.dev/schema/queries/account.get-materialization-eligibility.v1.json",
+  "title": "account.getMaterializationEligibility query (v1)",
+  "description": "Query: may this learner CURRENTLY be materialized into a derived / read-model store? (W4-G; MIGRATION_ROADMAP §M40.1 'the deletion tombstone / status is authoritative and queryable by migration tooling', §M32 'every batch checks the Account Lifecycle deletion tombstone / status and excludes pending_deletion / terminated users', Risk R14; PLATFORM_ARCHITECTURE §FTA6 'Account Lifecycle is authoritative for global account standing'). It exists so a trusted internal consumer (the Read API & Operational Projections capability) can honour the no-resurrection invariant — deleted or pending-deletion learner data is never re-created by a backfill / snapshot attach / rebuild — WITHOUT reading the Account Lifecycle database, WITHOUT inferring deletion from another domain, an event that has no producer yet, a local fence, Supabase Auth state or the absence of data. AUTHORITY: Spring Account Lifecycle is the only authority; the answer is its own persisted AccountStanding for this learner, classified by ONE explicit owner policy (pending_deletion and terminated are NOT materializable; active and suspended are; any standing the policy has not explicitly classified fails closed). MINIMAL: the answer is a single fact. It deliberately exposes no AccountStanding, no standing value, no statusVersion, no timestamps, no transition history, no reason and no profile / PII — a consumer needs 'may I materialize', no more, and the two refusals do not reveal which deletion state the account is in. IDENTITY: the request names the learner explicitly because the caller is a trusted internal WORKLOAD acting for the system, not the end user; that identity is only ever accepted from an authenticated, explicitly allowlisted internal workload and must never become a client- or browser-trusted identity. The query grants no permission and is not an access decision: eligibility to be MATERIALIZED says nothing about whether the account may operate (§SEC5 — standing for access propagates by events + bounded revalidation, which this query is not). FAIL CLOSED: an account with NO authoritative standing is NOT eligible and is NEVER treated as active; the query never creates a standing, never falls back to another source and never repairs. STAGE REALITY: Account Lifecycle has not reached its production authority cutover (§M12.4 Stage 7) and its existing-user initialization (§M12.2) may not have covered every learner yet; this contract provides the correct owner seam, it does NOT claim complete historical coverage — until a learner has an authoritative standing the truthful answer is 'not established' and the consumer must not materialize. SCOPE: this contract solves ONLY the materialization / no-resurrection check. It is not an account-status read model, not a deletion workflow, not an event, and it says nothing about Preparation or learner state.",
+  "x-contract": {
+    "kind": "query",
+    "name": "account.getMaterializationEligibility",
+    "version": 1,
+    "transport": "GET /v1/internal/account-lifecycle/materialization-eligibility?userId=<uuid> — internal, workload-authenticated callers only (the existing M9.5 Stage-1 pair-credential workload authentication) AND only the explicitly allowlisted Read API workload; never a browser, BFF or end-user route. The neutral contract does not fix an HTTP status: the transport adapter maps GetMaterializationEligibilityFailureCode to the repository's error taxonomy (MATERIALIZATION_NOT_ELIGIBLE -> CONFLICT, MATERIALIZATION_ELIGIBILITY_NOT_ESTABLISHED -> NOT_FOUND).",
+    "compatibility": "tolerant-reader"
+  },
+  "$defs": {
+    "GetMaterializationEligibilityRequest": {
+      "title": "GetMaterializationEligibilityRequest",
+      "type": "object",
+      "description": "The learner whose materialization eligibility is requested. `userId` is accepted ONLY from an authenticated, allowlisted internal workload (never from a browser, an end-user token or a forwarded identity header). No other field selects, filters or widens the answer.",
+      "properties": {
+        "userId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "The learner (the canonical Supabase Auth `sub`) whose Account Lifecycle standing decides the answer. Strict UUID."
+        }
+      },
+      "required": ["userId"]
+    },
+    "GetMaterializationEligibilityResponse": {
+      "title": "GetMaterializationEligibilityResponse",
+      "type": "object",
+      "description": "The one positive fact: this learner MAY be materialized. It is returned ONLY when the owner's policy classifies the learner's authoritative standing as materializable; every other situation is a typed failure, never `eligible: false`. It deliberately carries no standing, no statusVersion, no timestamps and no metadata.",
+      "properties": {
+        "userId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "The learner this answer belongs to (echo of the request) — lets a consumer assert it never mixed two answers up."
+        },
+        "eligible": {
+          "type": "boolean",
+          "const": true,
+          "description": "Always `true` in a successful response: a learner that may not be materialized (or whose eligibility is not established) is reported by a typed failure, so a consumer MUST treat any other value, or its absence, as an invalid response and MUST NOT materialize."
+        }
+      },
+      "required": ["userId", "eligible"]
+    },
+    "GetMaterializationEligibilityFailureCode": {
+      "title": "GetMaterializationEligibilityFailureCode",
+      "type": "string",
+      "enum": ["MATERIALIZATION_NOT_ELIGIBLE", "MATERIALIZATION_ELIGIBILITY_NOT_ESTABLISHED"],
+      "description": "The typed failures of this query, carried as the stable `code` of the repository's canonical error taxonomy (Spring PlatformException / ApiError; Node ServiceError detail code). `MATERIALIZATION_NOT_ELIGIBLE` (CONFLICT): the authoritative standing is one the owner policy does not allow to be materialized (today: pending_deletion and terminated — the deletion tombstone is set); it does NOT reveal which. The caller MUST NOT materialize, backfill or resurrect, and MUST NOT retry as if transient. `MATERIALIZATION_ELIGIBILITY_NOT_ESTABLISHED` (NOT_FOUND): the owner holds NO authoritative standing for this learner (never initialized, or unknown) — fail closed; it does NOT assert that the learner does not exist or is not deleted, and the owner never creates or infers one. The caller MUST NOT materialize; it may re-ask later, after Account Lifecycle has established a standing. A malformed `userId` and authentication / authorization failures are NOT contract failure codes: they use the shared VALIDATION and auth taxonomy."
+    }
+  }
+}

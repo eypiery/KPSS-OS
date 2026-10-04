@@ -683,3 +683,22 @@ const (
 	GetMigratedBaselinePreparationFailureCodeNOMIGRATEDBASELINEPREPARATION       GetMigratedBaselinePreparationFailureCode = "NO_MIGRATED_BASELINE_PREPARATION"
 	GetMigratedBaselinePreparationFailureCodeMIGRATIONBASELINEINTEGRITYVIOLATION GetMigratedBaselinePreparationFailureCode = "MIGRATION_BASELINE_INTEGRITY_VIOLATION"
 )
+
+// The learner whose materialization eligibility is requested. `userId` is accepted ONLY from an authenticated, allowlisted internal workload (never from a browser, an end-user token or a forwarded identity header). No other field selects, filters or widens the answer.
+type GetMaterializationEligibilityRequest struct {
+	UserID string `json:"userId"` // required
+}
+
+// The one positive fact: this learner MAY be materialized. It is returned ONLY when the owner's policy classifies the learner's authoritative standing as materializable; every other situation is a typed failure, never `eligible: false`. It deliberately carries no standing, no statusVersion, no timestamps and no metadata.
+type GetMaterializationEligibilityResponse struct {
+	UserID   string `json:"userId"`   // required
+	Eligible bool   `json:"eligible"` // required
+}
+
+// The typed failures of this query, carried as the stable `code` of the repository's canonical error taxonomy (Spring PlatformException / ApiError; Node ServiceError detail code). `MATERIALIZATION_NOT_ELIGIBLE` (CONFLICT): the authoritative standing is one the owner policy does not allow to be materialized (today: pending_deletion and terminated — the deletion tombstone is set); it does NOT reveal which. The caller MUST NOT materialize, backfill or resurrect, and MUST NOT retry as if transient. `MATERIALIZATION_ELIGIBILITY_NOT_ESTABLISHED` (NOT_FOUND): the owner holds NO authoritative standing for this learner (never initialized, or unknown) — fail closed; it does NOT assert that the learner does not exist or is not deleted, and the owner never creates or infers one. The caller MUST NOT materialize; it may re-ask later, after Account Lifecycle has established a standing. A malformed `userId` and authentication / authorization failures are NOT contract failure codes: they use the shared VALIDATION and auth taxonomy.
+type GetMaterializationEligibilityFailureCode string
+
+const (
+	GetMaterializationEligibilityFailureCodeMATERIALIZATIONNOTELIGIBLE               GetMaterializationEligibilityFailureCode = "MATERIALIZATION_NOT_ELIGIBLE"
+	GetMaterializationEligibilityFailureCodeMATERIALIZATIONELIGIBILITYNOTESTABLISHED GetMaterializationEligibilityFailureCode = "MATERIALIZATION_ELIGIBILITY_NOT_ESTABLISHED"
+)

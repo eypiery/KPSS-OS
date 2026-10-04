@@ -613,5 +613,25 @@ export const NEUTRAL_CONTRACT_MANIFEST: readonly NeutralContractManifestEntry[] 
       "GetMigratedBaselinePreparationResponse",
       "MigratedBaselinePreparationOrigin"
     ]
+  },
+  {
+    "module": "queries/account.get-materialization-eligibility.v1.json",
+    "schemaId": "https://contracts.kpss-os.dev/schema/queries/account.get-materialization-eligibility.v1.json",
+    "kind": "query",
+    "name": "account.getMaterializationEligibility",
+    "version": 1,
+    "compatibility": "tolerant-reader",
+    "milestone": null,
+    "eventType": null,
+    "envelopeMajor": null,
+    "enrichedType": null,
+    "transport": "GET /v1/internal/account-lifecycle/materialization-eligibility?userId=<uuid> — internal, workload-authenticated callers only (the existing M9.5 Stage-1 pair-credential workload authentication) AND only the explicitly allowlisted Read API workload; never a browser, BFF or end-user route. The neutral contract does not fix an HTTP status: the transport adapter maps GetMaterializationEligibilityFailureCode to the repository's error taxonomy (MATERIALIZATION_NOT_ELIGIBLE -> CONFLICT, MATERIALIZATION_ELIGIBILITY_NOT_ESTABLISHED -> NOT_FOUND).",
+    "retrySafety": null,
+    "legacyTypes": [],
+    "defs": [
+      "GetMaterializationEligibilityFailureCode",
+      "GetMaterializationEligibilityRequest",
+      "GetMaterializationEligibilityResponse"
+    ]
   }
 ] as const;

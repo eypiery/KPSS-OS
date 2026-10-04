@@ -1,0 +1,55 @@
+{
+  "contract": "account.getMaterializationEligibility",
+  "contractVersion": 1,
+  "note": "Language-neutral GOLDEN conformance vectors (W4-G). The SAME file is read by the Java suite (platform-account: MaterializationEligibilityContractTest) and the TypeScript suite (packages/contracts: account-materialization-eligibility-contract.test.ts). Every identifier is obviously synthetic (prefix 00000000-0000-4000-8000-0000000). No real user id, email, credential or token appears here. `domain.standing` is what the Account Lifecycle owner holds for the learner (the wire literal of its AccountStanding, or null when it holds NO standing row) and is INTERNAL fixture data: it never appears on the wire. `response` is the exact wire form the neutral contract defines (the learner echo and the single positive fact); `failure` is the typed failure carried in the canonical error taxonomy. Both refusals (pending_deletion, terminated) deliberately map to the SAME code so a consumer cannot learn which deletion state the account is in. `rejectedRequests` / `rejectedResponses` are payloads the contract's validator must refuse — in particular `eligible: false` is unrepresentable (a refusal is a typed failure, never a negative success).",
+  "vectors": [
+    {
+      "name": "eligible-active",
+      "request": { "userId": "00000000-0000-4000-8000-0000000a0001" },
+      "domain": { "userId": "00000000-0000-4000-8000-0000000a0001", "standing": "active" },
+      "response": { "userId": "00000000-0000-4000-8000-0000000a0001", "eligible": true }
+    },
+    {
+      "name": "eligible-suspended",
+      "request": { "userId": "00000000-0000-4000-8000-0000000a0002" },
+      "domain": { "userId": "00000000-0000-4000-8000-0000000a0002", "standing": "suspended" },
+      "response": { "userId": "00000000-0000-4000-8000-0000000a0002", "eligible": true }
+    },
+    {
+      "name": "not-eligible-pending-deletion",
+      "request": { "userId": "00000000-0000-4000-8000-0000000a0003" },
+      "domain": { "userId": "00000000-0000-4000-8000-0000000a0003", "standing": "pending_deletion" },
+      "failure": { "category": "CONFLICT", "code": "MATERIALIZATION_NOT_ELIGIBLE" }
+    },
+    {
+      "name": "not-eligible-terminated",
+      "request": { "userId": "00000000-0000-4000-8000-0000000a0004" },
+      "domain": { "userId": "00000000-0000-4000-8000-0000000a0004", "standing": "terminated" },
+      "failure": { "category": "CONFLICT", "code": "MATERIALIZATION_NOT_ELIGIBLE" }
+    },
+    {
+      "name": "eligibility-not-established",
+      "request": { "userId": "00000000-0000-4000-8000-0000000a0005" },
+      "domain": { "userId": "00000000-0000-4000-8000-0000000a0005", "standing": null },
+      "failure": { "category": "NOT_FOUND", "code": "MATERIALIZATION_ELIGIBILITY_NOT_ESTABLISHED" }
+    }
+  ],
+  "rejectedRequests": [
+    { "name": "missing-user-id", "request": {} },
+    { "name": "malformed-user-id", "request": { "userId": "not-a-uuid" } },
+    { "name": "empty-user-id", "request": { "userId": "" } },
+    { "name": "non-string-user-id", "request": { "userId": 42 } },
+    { "name": "null-user-id", "request": { "userId": null } },
+    { "name": "uuid-with-trailing-text", "request": { "userId": "00000000-0000-4000-8000-0000000a0001x" } },
+    { "name": "two-uuids-joined", "request": { "userId": "00000000-0000-4000-8000-0000000a000100000000-0000-4000-8000-0000000a0002" } }
+  ],
+  "rejectedResponses": [
+    { "name": "eligible-false", "response": { "userId": "00000000-0000-4000-8000-0000000a0001", "eligible": false } },
+    { "name": "missing-eligible", "response": { "userId": "00000000-0000-4000-8000-0000000a0001" } },
+    { "name": "eligible-as-string", "response": { "userId": "00000000-0000-4000-8000-0000000a0001", "eligible": "true" } },
+    { "name": "eligible-null", "response": { "userId": "00000000-0000-4000-8000-0000000a0001", "eligible": null } },
+    { "name": "missing-user-id", "response": { "eligible": true } },
+    { "name": "malformed-user-id", "response": { "userId": "not-a-uuid", "eligible": true } },
+    { "name": "empty-success", "response": {} }
+  ]
+}

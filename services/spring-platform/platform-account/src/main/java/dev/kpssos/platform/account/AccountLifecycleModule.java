@@ -71,6 +71,17 @@ public class AccountLifecycleModule {
     return new PostgresAccountStandingRepository(accountLifecycleDataSource.dataSource());
   }
 
+  /**
+   * W4-G — the owner's materialization-eligibility query ("may this learner be materialized into a derived store?"). A
+   * read-only seam over the SAME {@code accountStandingRepository} and the one explicit owner policy; it is wired
+   * exactly where the authoritative Account Lifecycle datasource is wired and nowhere else, so a deployment that does
+   * not run Account Lifecycle has neither the query nor (in platform-app) its route.
+   */
+  @Bean
+  public MaterializationEligibilityQuery materializationEligibilityQuery(AccountStandingRepository accountStandingRepository) {
+    return new MaterializationEligibilityQuery(accountStandingRepository, MaterializationEligibilityPolicy.standard());
+  }
+
   @Bean
   public AccountLifecyclePersistenceProbe accountLifecyclePersistenceProbe(
       ContextBoundDataSource accountLifecycleDataSource, StructuredLogger structuredLogger, OpenTelemetry openTelemetry) {

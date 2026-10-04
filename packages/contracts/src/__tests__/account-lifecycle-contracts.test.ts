@@ -108,10 +108,12 @@ describe("W2-A Account Lifecycle — canonical registry + coverage", () => {
       "event:account.deletion_requested", // §M40.1 / §FTA35 tombstone + workflow trigger
       "event:account.registered", // §M12.2 lazy-init trigger
       "event:account.status.changed", // §M12.1 / §FTA6 backbone standing event
+      "query:account.getMaterializationEligibility", // W4-G §M40.1 — ONE minimal fact (may this learner be materialized?), never the standing
       "shared:account.standing", // §FTA6 / §M12.1 AccountStanding representation
     ]);
     // No `account.terminated` / `account.deletion_completed` / `account.deleted` event, no
-    // TerminateAccount / CancelAccountDeletion command, no GetAccountStanding query.
+    // TerminateAccount / CancelAccountDeletion command, no GetAccountStanding query (W4-G's query exposes only the
+    // materialization-eligibility fact — never the standing value or its version).
     const names = accountEntries.map((e) => e.name);
     for (const forbidden of [
       "account.terminated",

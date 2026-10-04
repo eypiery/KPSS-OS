@@ -264,7 +264,7 @@ describe("W4-C — the temporary legacy-tail → baseline compatibility fence (N
     expect(routeFiles.map(rel).filter((f) => /prepar/i.test(f.replace(/notlar\/.*/i, "")))).toEqual([]);
   });
 
-  it("A5 — Spring exposes exactly health, the gated probe and the ONE read-only baseline route: no create, select or list controller", async () => {
+  it("A5 — Spring exposes exactly health, the gated probe, the ONE read-only baseline route and the ONE read-only Account Lifecycle eligibility route: no create, select or list controller", async () => {
     const javaMain = await walk(path.join(REPO, "services/spring-platform"), (f) => f.endsWith(".java") && f.split(path.sep).join("/").includes("/src/main/java/"));
     expect(javaMain.length).toBeGreaterThan(60);
     const controllers: string[] = [];
@@ -275,8 +275,18 @@ describe("W4-C — the temporary legacy-tail → baseline compatibility fence (N
     expect(controllers.sort(), "A5 broke: a new Spring controller exists — check it cannot create/select a Preparation").toEqual([
       "AuthProbeController.java",
       "HealthController.java",
+      "MaterializationEligibilityController.java", // W4-G: the one read-only Account Lifecycle eligibility GET (platform-app, workload-only)
       "MigratedBaselinePreparationController.java",
     ]);
+    // W4-G: the eligibility adapter is a single GET, in the application module — never a write verb, never in the domain module
+    const eligibility = javaMain.find((f) => f.endsWith("MaterializationEligibilityController.java"))!;
+    expect(eligibility.split(path.sep).join("/")).toContain("/platform-app/src/main/java/dev/kpssos/platform/app/account/");
+    const eligibilityText = await readFile(eligibility, "utf8");
+    expect(eligibilityText.match(/@GetMapping/g)).toHaveLength(1);
+    expect(eligibilityText).not.toMatch(/@(Post|Put|Patch|Delete|Request)Mapping/);
+    for (const f of javaMain.filter((x) => x.split(path.sep).join("/").includes("/platform-account/"))) {
+      expect(await readFile(f, "utf8"), rel(f)).not.toMatch(/^\s*@(RestController|Controller|RequestMapping)\b/m);
+    }
     const adapter = javaMain.find((f) => f.endsWith("MigratedBaselinePreparationController.java"))!;
     const text = await readFile(adapter, "utf8");
     expect(text.match(/@GetMapping/g)).toHaveLength(1);

@@ -58,6 +58,36 @@ is a `DEFERRED_EXTERNAL_GATE`.
   through the foundation OTel SDK, labelled only by a bounded `outcome` ∈ `{ok, unreachable}`
   — never a `user_id` / UUID / `status_version`.
 
+## W4-G — the materialization-eligibility owner seam
+
+A **read-only** answer to one question — *may this learner currently be materialized into a derived / read-model
+store?* — so a future backfill / snapshot attach / rebuild can honour the no-resurrection invariant
+(`MIGRATION_ROADMAP` §M40.1 / §M32, risk R14) without reading this database and without inferring deletion from any other
+source. Contract: `account.getMaterializationEligibility` v1
+(`contracts/schema/queries/account.get-materialization-eligibility.v1.json`).
+
+- **Authority.** Only this context: the learner's persisted `AccountStanding` via `findByUserId`, classified by ONE explicit
+  policy (`MaterializationEligibilityPolicy`). Never derived from Read API / Progress / Preparation, an event, a local
+  fence, Supabase Auth state, the absence of data, or a string heuristic.
+- **Classification.** `active` and `suspended` → eligible (a suspension restricts what the account may *do*; it deletes
+  nothing). `pending_deletion` and `terminated` → not eligible. Any standing the table does not name fails closed — there is
+  no default-eligible branch, no ordinal and no name-shape rule — and a test asserts the table names every constant of the
+  generated enum, so a new state cannot be added without an explicit decision.
+- **Three outcomes.** `{userId, eligible: true}` · `MATERIALIZATION_NOT_ELIGIBLE` (CONFLICT; one code for both deletion
+  states, so the caller cannot learn which) · `MATERIALIZATION_ELIGIBILITY_NOT_ESTABLISHED` (NOT_FOUND; the owner holds no
+  standing — never treated as `active`, never created, never repaired). Nothing about the standing, its version, timestamps
+  or the learner's profile is ever returned.
+- **Transport** lives in `platform-app`, not here (this module still has no controller):
+  `GET /v1/internal/account-lifecycle/materialization-eligibility?userId=<uuid>`, present only where
+  `kpss.platform.account.datasource.jdbc-url` is wired. Stage-1 workload authentication, then an explicit caller allowlist of
+  exactly `read-api` (the Stage-0 universal-secret principal and every other workload are refused, with one identical
+  `403`), decided on the authenticated principal — never a raw header — and **before** the standing is read. The credential
+  is the existing Spring platform pair credential; no new secret exists.
+- **Stage reality.** Account Lifecycle is pre-cutover (§M12.4 Stage 7) and its existing-user initialization may not have
+  covered every learner, so *not established* is an honest, expected answer for a learner this context has not yet
+  initialized. This seam is the correct place to ask; it does **not** claim complete historical coverage.
+- **Not here:** no migration or SQL, no `account.*` event producer, no Read API client or bootstrap logic.
+
 ## What W2-B does NOT do
 
 No account command authority (no HTTP controller), no authoritative `account.*` event
@@ -93,3 +123,10 @@ Real PostgreSQL 17 (Testcontainers): `AccountLifecycleSchemaIT`,
 `StaffAllowlistRepositoryIT` (grant/revoke, CAS, and — mandatory — atomic entry + transition +
 outbox commit, including outbox-failure-rolls-back-the-mutation fault injection) and, under
 `stage6/`, `PostgresStaffCohortPortIT`.
+
+W4-G adds `MaterializationEligibilityPolicyTest`, `MaterializationEligibilityQueryTest`,
+`MaterializationEligibilityContractTest` (golden vectors shared with the TypeScript suite),
+`MaterializationEligibilityArchTest` and `MaterializationEligibilityQueryIT` (real PostgreSQL 17, through the
+runtime role); the transport is covered in `platform-app` by `MaterializationEligibilityTransportTest`,
+`MaterializationEligibilityTransportIT`, `MaterializationEligibilityRouteAbsentIT` and the
+`AccountMaterializationTransport*` fences.

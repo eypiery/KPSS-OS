@@ -769,3 +769,26 @@ enum class GetMigratedBaselinePreparationFailureCode(val wireValue: String) {
                 ?: throw IllegalArgumentException("unknown GetMigratedBaselinePreparationFailureCode wire value: $value")
     }
 }
+
+// The learner whose materialization eligibility is requested. `userId` is accepted ONLY from an authenticated, allowlisted internal workload (never from a browser, an end-user token or a forwarded identity header). No other field selects, filters or widens the answer.
+data class GetMaterializationEligibilityRequest(
+    val userId: String // required
+)
+
+// The one positive fact: this learner MAY be materialized. It is returned ONLY when the owner's policy classifies the learner's authoritative standing as materializable; every other situation is a typed failure, never `eligible: false`. It deliberately carries no standing, no statusVersion, no timestamps and no metadata.
+data class GetMaterializationEligibilityResponse(
+    val userId: String, // required
+    val eligible: Boolean // required
+)
+
+// The typed failures of this query, carried as the stable `code` of the repository's canonical error taxonomy (Spring PlatformException / ApiError; Node ServiceError detail code). `MATERIALIZATION_NOT_ELIGIBLE` (CONFLICT): the authoritative standing is one the owner policy does not allow to be materialized (today: pending_deletion and terminated — the deletion tombstone is set); it does NOT reveal which. The caller MUST NOT materialize, backfill or resurrect, and MUST NOT retry as if transient. `MATERIALIZATION_ELIGIBILITY_NOT_ESTABLISHED` (NOT_FOUND): the owner holds NO authoritative standing for this learner (never initialized, or unknown) — fail closed; it does NOT assert that the learner does not exist or is not deleted, and the owner never creates or infers one. The caller MUST NOT materialize; it may re-ask later, after Account Lifecycle has established a standing. A malformed `userId` and authentication / authorization failures are NOT contract failure codes: they use the shared VALIDATION and auth taxonomy.
+enum class GetMaterializationEligibilityFailureCode(val wireValue: String) {
+    MATERIALIZATIONNOTELIGIBLE("MATERIALIZATION_NOT_ELIGIBLE"),
+    MATERIALIZATIONELIGIBILITYNOTESTABLISHED("MATERIALIZATION_ELIGIBILITY_NOT_ESTABLISHED");
+
+    companion object {
+        fun fromWire(value: String): GetMaterializationEligibilityFailureCode =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown GetMaterializationEligibilityFailureCode wire value: $value")
+    }
+}

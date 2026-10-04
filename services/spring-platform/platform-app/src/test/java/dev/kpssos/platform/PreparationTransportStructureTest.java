@@ -21,9 +21,13 @@ import org.junit.jupiter.api.Test;
  */
 class PreparationTransportStructureTest {
 
-  /** The set of REST controllers in the whole Spring platform is closed and known. */
+  /**
+   * The set of REST controllers in the whole Spring platform is closed and known. W4-G added exactly ONE name — the
+   * read-only Account Lifecycle materialization-eligibility adapter (see {@code AccountMaterializationTransportFenceTest}
+   * / {@code AccountMaterializationTransportStructureTest}, which pin that adapter's own shape).
+   */
   @Test
-  void theOnlyRestControllersInThePlatformAreHealthTheGatedProbeAndTheOneBaselineAdapter() {
+  void theOnlyRestControllersInThePlatformAreHealthTheGatedProbeTheBaselineAdapterAndTheEligibilityAdapter() {
     Set<String> controllers =
         new ClassFileImporter()
             .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
@@ -35,6 +39,7 @@ class PreparationTransportStructureTest {
 
     assertThat(controllers)
         .containsExactly(
+            "dev.kpssos.platform.app.account.MaterializationEligibilityController",
             "dev.kpssos.platform.app.preparation.MigratedBaselinePreparationController",
             "dev.kpssos.platform.app.probe.AuthProbeController",
             "dev.kpssos.platform.foundation.health.HealthController");
