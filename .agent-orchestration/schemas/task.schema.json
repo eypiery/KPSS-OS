@@ -1,0 +1,50 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Orchestration task",
+  "type": "object",
+  "required": ["id", "wave", "title", "description", "status", "dependencies", "assignedAgent", "allowedFiles", "acceptanceCriteria", "attemptCount", "createdAt", "startedAt", "completedAt", "commitHash", "blocker"],
+  "additionalProperties": true,
+  "properties": {
+    "id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{1,60}$" },
+    "wave": { "type": "integer", "minimum": 0, "maximum": 13 },
+    "slice": { "type": ["string", "null"], "pattern": "^W[0-9]+-[A-Z]$" },
+    "title": { "type": "string", "minLength": 3 },
+    "description": { "type": "string", "minLength": 10 },
+    "status": { "enum": ["pending", "ready", "running", "review", "testing", "failed", "blocked", "done"] },
+    "dependencies": { "type": "array", "items": { "type": "string" } },
+    "assignedAgent": { "type": ["string", "null"] },
+    "complexity": { "enum": ["standard", "sensitive"] },
+    "allowedFiles": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
+    "acceptanceCriteria": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 5 } },
+    "source": {
+      "type": "object",
+      "properties": {
+        "file": { "type": "string" },
+        "sha256": { "type": "string" },
+        "section": { "type": "string" }
+      }
+    },
+    "gateProfile": { "enum": ["docs", "code", "spring", "contracts"] },
+    "attemptCount": { "type": "integer", "minimum": 0 },
+    "createdAt": { "type": "string" },
+    "startedAt": { "type": ["string", "null"] },
+    "completedAt": { "type": ["string", "null"] },
+    "commitHash": { "type": ["string", "null"] },
+    "blocker": {
+      "type": ["object", "null"],
+      "properties": {
+        "reason": { "type": "string" },
+        "category": { "type": "string" },
+        "error": { "type": "string" },
+        "attemptsTried": { "type": "array" },
+        "files": { "type": "array" },
+        "recommendedHumanDecision": { "type": "string" },
+        "at": { "type": "string" }
+      }
+    },
+    "notBefore": { "type": ["string", "null"] },
+    "lastFeedback": { "type": ["string", "null"] },
+    "branch": { "type": ["string", "null"] },
+    "history": { "type": "array" }
+  }
+}

@@ -1,0 +1,215 @@
+{
+  "$comment": "Control-plane configuration. Human-owned. Agents never edit this file (it is on the forbidden-path list of every task).",
+  "version": 1,
+  "target": {
+    "$comment": "repo=null -> the main checkout of the repository that contains this control worktree. baseRef=null -> HEAD of that checkout at first start, then pinned in state/base.json.",
+    "repo": null,
+    "baseRef": null,
+    "integrationBranch": "agents/integration",
+    "taskBranchPrefix": "agents/task/",
+    "worktreeRoot": "C:/Projects/.agent-wt/kpss",
+    "slotPrefix": "slot-"
+  },
+  "sourceOfTruth": {
+    "$comment": "Read from the pinned base ref (committed content), never from a working tree. Hashes are recorded when a plan is approved; any change afterwards blocks the run.",
+    "roadmap": "docs/architecture/MIGRATION_ROADMAP.md",
+    "waveHeading": "^## M(\\d+)\\. Wave (\\d+) — (.+)$",
+    "companions": [
+      "docs/architecture/PLATFORM_ARCHITECTURE.md",
+      "docs/architecture/DEFERRED_EXTERNAL_GATES.md"
+    ],
+    "ruleFiles": [
+      "AGENTS.md",
+      "CLAUDE.md",
+      "GEMINI.md"
+    ],
+    "activeWaveOverride": null
+  },
+  "concurrency": {
+    "$comment": "Conservative first stage: 1 orchestrator loop, max 2 implementers, 1 verification pipeline. Raise implementers only after a clean unattended night.",
+    "implementers": 2,
+    "verifiers": 1
+  },
+  "retry": {
+    "maxAttempts": 3,
+    "providerBackoffMinutes": [
+      2,
+      5,
+      15,
+      30
+    ],
+    "$comment": "attempt 1: analyse + fix; attempt 2: different approach (feedback says so); attempt 3: last controlled attempt, then BLOCKED."
+  },
+  "timeouts": {
+    "plannerMinutes": 25,
+    "implementerMinutes": 60,
+    "testerMinutes": 30,
+    "reviewerMinutes": 20,
+    "specGuardianMinutes": 20,
+    "leaseMinutes": 20,
+    "leaseRenewSeconds": 120,
+    "gracefulStopMinutes": 10
+  },
+  "providers": {
+    "$comment": "transport: 'canvas' = Agent Server REST API behind Agent Canvas (visible in the UI); 'cli' = direct headless CLI. Commands point at PINNED local installs; no npx at run time.",
+    "claude": {
+      "enabled": true,
+      "transport": "canvas",
+      "fallbackTransport": "cli",
+      "acp": {
+        "server": "claude-code",
+        "package": "@agentclientprotocol/claude-agent-acp",
+        "entry": "dist/index.js",
+        "model": "sonnet",
+        "modes": {
+          "read": "plan",
+          "write": "bypassPermissions"
+        }
+      },
+      "cli": {
+        "model": "sonnet"
+      }
+    },
+    "codex": {
+      "enabled": true,
+      "transport": "canvas",
+      "fallbackTransport": "cli",
+      "acp": {
+        "server": "codex",
+        "package": "@agentclientprotocol/codex-acp",
+        "entry": "dist/index.js",
+        "model": "gpt-5.6-sol",
+        "modes": {
+          "read": "read-only",
+          "write": "agent-full-access"
+        }
+      },
+      "cli": {
+        "model": null
+      }
+    },
+    "gemini": {
+      "enabled": true,
+      "engine": "agy",
+      "$comment": "Gemini models are reached through the Google Antigravity CLI (`agy`). Gemini CLI (@google/gemini-cli) was discontinued for individual accounts (IneligibleTierError: 'migrate to the Antigravity suite'), so Agent Canvas' built-in gemini-cli ACP provider cannot be used. agy has no ACP mode, so this provider runs headless (stream-json) and does not appear in the Canvas UI; it is still dispatched, gated and reported by the orchestrator.",
+      "transport": "agy",
+      "fallbackTransport": null,
+      "agy": {
+        "model": "gemini-3.1-pro-high"
+      }
+    }
+  },
+  "roles": {
+    "$comment": "Provider preference order per role (first available wins; later entries are the rate-limit/unavailability fallback). Fallback NEVER changes task scope. Reviewer/spec-guardian prefer a provider different from the implementer's.",
+    "planner": {
+      "providers": [
+        "claude",
+        "codex"
+      ],
+      "mode": "read"
+    },
+    "implementer": {
+      "providers": [
+        "codex",
+        "claude"
+      ],
+      "providersSensitive": [
+        "claude",
+        "codex"
+      ],
+      "mode": "write"
+    },
+    "tester": {
+      "providers": [
+        "codex",
+        "claude"
+      ],
+      "mode": "write-tests",
+      "preferDifferentFromImplementer": true
+    },
+    "reviewer": {
+      "providers": [
+        "gemini",
+        "claude",
+        "codex"
+      ],
+      "mode": "read",
+      "preferDifferentFromImplementer": true
+    },
+    "specGuardian": {
+      "providers": [
+        "gemini",
+        "claude",
+        "codex"
+      ],
+      "mode": "read",
+      "preferDifferentFromImplementer": true
+    }
+  },
+  "git": {
+    "$comment": "Commits are local and atomic per accepted task. Nothing is ever pushed, merged into a user branch, or deployed.",
+    "commitOnPass": true,
+    "push": false,
+    "mergeToUserBranches": false,
+    "commitTrailer": "Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"
+  },
+  "safety": {
+    "forbiddenPaths": [
+      ".env*",
+      "**/.env*",
+      ".mcp.json",
+      ".github/workflows/**",
+      "vercel.json",
+      ".vercelignore",
+      ".claude/**",
+      ".codex/**",
+      ".gemini/**",
+      ".agents/**",
+      ".agent-orchestration/**",
+      "AGENTS.md",
+      "CLAUDE.md",
+      "GEMINI.md",
+      "docs/architecture/MIGRATION_ROADMAP.md",
+      "docs/architecture/PLATFORM_ARCHITECTURE.md",
+      "docs/architecture/DEFERRED_EXTERNAL_GATES.md",
+      "package-lock.json",
+      "**/package-lock.json",
+      "package.json",
+      "**/package.json",
+      "**/pom.xml",
+      "**/mvnw*",
+      "**/.mvn/**"
+    ],
+    "appendOnlyPaths": [
+      "**/db/migrations/**",
+      "**/db/migration/**",
+      "**/migrations/**",
+      "contracts/conformance/**"
+    ],
+    "forbidTestWeakening": true,
+    "maxChangedFilesPerTask": 40,
+    "maxDiffLinesPerTask": 4000,
+    "blockOnSecretLikeContent": true,
+    "$comment": "package.json / lockfiles / pom.xml are forbidden by default: a task that genuinely needs a dependency change is BLOCKED for a human decision. Add an explicit exception to a task's allowedFiles only via plan approval."
+  },
+  "night": {
+    "enabled": true,
+    "maxWallClockHours": 9,
+    "stopOnConsecutiveBlocked": 3,
+    "stopOnConsecutiveProviderOutages": 4,
+    "pollSeconds": 20
+  },
+  "canvas": {
+    "version": "1.24.0",
+    "url": "http://127.0.0.1:8000/",
+    "requiredForTransport": true,
+    "keepConversations": 10
+  },
+  "install": {
+    "$comment": "Exact versions installed by `npm run agents:canvas:install` into %USERPROFILE%.agent-orchestration (outside the repo). Canvas 1.24.0 bundles agent-server 1.49.6; its tested ACP pins are claude-agent-acp 0.63.0 / codex-acp 1.10.0 — Claude 0.85.1 is newer and was verified to work. Gemini is NOT installed from npm: it uses the already-installed Antigravity CLI (agy).",
+    "providers": [
+      "@agentclientprotocol/claude-agent-acp@0.85.1",
+      "@agentclientprotocol/codex-acp@1.10.0"
+    ]
+  }
+}

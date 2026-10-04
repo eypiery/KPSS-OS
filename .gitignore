@@ -56,3 +56,15 @@ design-lab/
 scripts-tmp*
 .claude/settings.local.json
 
+
+# agent orchestration — runtime state is durable on disk but never committed
+.agent-orchestration/state/*
+!.agent-orchestration/state/.gitkeep
+.agent-orchestration/queue/*
+!.agent-orchestration/queue/.gitkeep
+.agent-orchestration/reports/*
+!.agent-orchestration/reports/.gitkeep
+.agent-orchestration/logs/*
+!.agent-orchestration/logs/.gitkeep
+.agent-orchestration/locks/*
+!.agent-orchestration/locks/.gitkeep

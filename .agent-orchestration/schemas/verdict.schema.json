@@ -1,0 +1,73 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Role verdicts (reviewer / spec-guardian / tester / implementer result envelopes)",
+  "definitions": {
+    "reviewer": {
+      "type": "object",
+      "required": ["verdict", "findings"],
+      "properties": {
+        "verdict": { "enum": ["APPROVE", "CHANGES_REQUESTED", "BLOCK"] },
+        "summary": { "type": "string" },
+        "findings": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["severity", "message"],
+            "properties": {
+              "severity": { "enum": ["blocker", "major", "minor", "nit"] },
+              "category": { "enum": ["correctness", "maintainability", "security", "regression", "architecture", "other"] },
+              "file": { "type": "string" },
+              "line": { "type": "integer" },
+              "message": { "type": "string", "minLength": 3 }
+            }
+          }
+        }
+      }
+    },
+    "specGuardian": {
+      "type": "object",
+      "required": ["verdict", "criteria"],
+      "properties": {
+        "verdict": { "enum": ["ACCEPT", "REJECT", "BLOCK"] },
+        "summary": { "type": "string" },
+        "criteria": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["criterion", "met"],
+            "properties": {
+              "criterion": { "type": "string" },
+              "met": { "type": "boolean" },
+              "evidence": { "type": "string" }
+            }
+          }
+        },
+        "outOfScope": { "type": "array", "items": { "type": "string" } },
+        "mdDeviations": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "implementer": {
+      "type": "object",
+      "required": ["status"],
+      "properties": {
+        "status": { "enum": ["done", "blocked"] },
+        "summary": { "type": "string" },
+        "filesChanged": { "type": "array", "items": { "type": "string" } },
+        "blocker": { "type": "string" },
+        "notes": { "type": "string" }
+      }
+    },
+    "tester": {
+      "type": "object",
+      "required": ["status"],
+      "properties": {
+        "status": { "enum": ["pass", "fail", "blocked"] },
+        "summary": { "type": "string" },
+        "testsAdded": { "type": "array", "items": { "type": "string" } },
+        "commandsRun": { "type": "array", "items": { "type": "string" } },
+        "failures": { "type": "array", "items": { "type": "string" } }
+      }
+    }
+  }
+}

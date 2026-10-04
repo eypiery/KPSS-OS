@@ -1,0 +1,280 @@
+#!/usr/bin/env node
+// agent-orchestration CLI  —  npm run agents:<command>  (see docs/AGENT_ORCHESTRATION.md)
+import fs from "node:fs";
+import path from "node:path";
+import { spawnSync } from "node:child_process";
+import { loadConfig } from "./lib/config.mjs";
+import { dirs } from "./lib/paths.mjs";
+import { readJson, writeJsonAtomic, nowIso } from "./lib/store.mjs";
+import { preflight } from "./lib/preflight.mjs";
+import { startRunner, requestStop, readRunner, stopFile } from "./lib/runner.mjs";
+import { statusSnapshot, taskTable } from "./lib/report.mjs";
+import { analyze } from "./lib/waves.mjs";
+import { resolveBase } from "./lib/worktrees.mjs";
+import { planWave, approvePlan } from "./lib/plan.mjs";
+import { addTask, listTasks, loadTask, transition, summarize } from "./lib/tasks.mjs";
+import { healthReport, runRole } from "./lib/dispatch.mjs";
+import { disposeConversations } from "./lib/providers.mjs";
+import { aoHome } from "./lib/env.mjs";
+import * as canvas from "./canvas/canvas.mjs";
+
+const [, , cmd = "help", ...rest] = process.argv;
+
+function parseArgs(argv) {
+  const flags = {};
+  const pos = [];
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a.startsWith("--")) {
+      const [k, v] = a.slice(2).split("=");
+      if (v !== undefined) flags[k] = v;
+      else if (argv[i + 1] && !argv[i + 1].startsWith("--")) flags[k] = argv[++i];
+      else flags[k] = true;
+    } else pos.push(a);
+  }
+  return { flags, pos };
+}
+const { flags, pos } = parseArgs(rest);
+const log = (m = "") => console.log(m);
+const json = (o) => log(JSON.stringify(o, null, 2));
+
+const HELP = `
+agent orchestration — control plane for Claude / Codex / Gemini over Agent Canvas
+
+  agents:preflight            check every precondition (git safety, Canvas, providers, gates, disk)
+  agents:status               active wave, running tasks, queue counts, provider health
+  agents:start [--dry-run]    preflight → load queue → dispatch (night mode); local commits only
+  agents:stop  [--now]        graceful shutdown (finish safe point, re-queue the rest)
+  agents:report               latest run report
+  agents:waves                wave graph + progress evidence parsed from the roadmap
+  agents:plan -- --wave N [--slice W4-G]    planner role → proposal (needs authorization.json entry)
+  agents:approve -- <planId>  import an approved proposal into the queue
+  agents:unblock -- <taskId>  human decision taken: put a blocked task back in the queue
+  agents:tasks                list queue
+  agents:enqueue -- --file task.json        add one hand-written task
+  agents:providers [-- --test]              provider availability (+ "return exactly X_OK" smoke tests)
+  agents:canvas:<install|init|start|stop|status|verify>   Agent Canvas lifecycle (127.0.0.1 only)
+  agents:selftest             full safe end-to-end test on a throw-away repository
+  agents:uninstall [--yes]    stop Canvas, remove slots; with --yes also delete ${aoHome()}
+`;
+
+async function main() {
+  switch (cmd) {
+    case "help":
+    case "--help":
+      return log(HELP);
+
+    case "preflight": {
+      const cfg = loadConfig();
+      log("PREFLIGHT");
+      const r = await preflight(cfg, { log, offline: !!flags.offline });
+      log(r.ok ? "\nRESULT: OK" : "\nRESULT: FAILED");
+      process.exitCode = r.ok ? 0 : 1;
+      return;
+    }
+
+    case "status": {
+      const cfg = loadConfig();
+      const s = statusSnapshot(cfg);
+      if (flags.json) return json(s);
+      const base = (() => { try { return resolveBase(cfg); } catch { return null; } })();
+      const analysis = base ? analyze(cfg, base.sha) : null;
+      log(`ACTIVE WAVE : ${analysis ? `${analysis.active} — ${analysis.waves.find((w) => w.wave === analysis.active)?.title}` : "?"}`);
+      log(`RUNNER      : ${s.runner ? `running (pid ${s.runner.pid}, up since ${s.runner.startedAt}, heartbeat ${s.runner.heartbeatAt})${s.runner.stopping ? " · STOPPING" : ""}` : "not running"}`);
+      if (s.runner?.active?.length) for (const a of s.runner.active) log(`  ▶ ${a.id}  step=${a.step}  slot-${a.slot}`);
+      const m = s.summary;
+      log(`QUEUE       : ${m.total} total · done ${m.done} · running ${m.running + m.testing + m.review} · ready ${m.ready} · pending ${m.pending} · failed ${m.failed} · BLOCKED ${m.blocked}`);
+      log(`PLANS       : ${s.plans.length ? s.plans.map((p) => `${p.planId} (${p.tasks} tasks)`).join(", ") : "none approved"}`);
+      const h = healthReport(cfg);
+      for (const [k, v] of Object.entries(h)) log(`PROVIDER    : ${k.padEnd(7)} ${v.available ? "available" : "UNAVAILABLE — " + v.reason}${v.cooldown ? ` · cooldown until ${v.cooldown.until} (${v.cooldown.kind})` : ""}`);
+      const st = await canvas.status();
+      log(`CANVAS      : ${st.healthy ? `healthy ${st.url} (v${st.version})` : "not running"}`);
+      if (m.total) log("\n" + taskTable(s.tasks));
+      return;
+    }
+
+    case "start": {
+      const cfg = loadConfig();
+      const r = await startRunner(cfg, { dryRun: !!flags["dry-run"], log });
+      if (!r.started) process.exitCode = r.reason === "dry-run" ? 0 : 1;
+      if (r.reason === "dry-run") log("dry-run: preflight passed, nothing dispatched");
+      return;
+    }
+
+    case "stop": {
+      requestStop({ now: !!flags.now });
+      log(`stop marker written (${stopFile()})${flags.now ? " — immediate" : " — graceful"}`);
+      if (flags.wait !== false) {
+        const deadline = Date.now() + 15 * 60_000;
+        while (Date.now() < deadline) {
+          const r = readRunner();
+          if (!r?.pid || (r.heartbeatAt && Date.now() - Date.parse(r.heartbeatAt) > 90_000)) {
+            log("runner is stopped");
+            return;
+          }
+          await new Promise((res) => setTimeout(res, 3000));
+        }
+        log("runner still winding down; check `agents:status`");
+      }
+      return;
+    }
+
+    case "report": {
+      const f = path.join(dirs.reports, "latest.md");
+      if (!fs.existsSync(f)) return log("no run report yet. Queue summary:\n" + JSON.stringify(summarize(), null, 2));
+      return log(fs.readFileSync(f, "utf8"));
+    }
+
+    case "waves": {
+      const cfg = loadConfig();
+      const base = resolveBase(cfg);
+      const a = analyze(cfg, base.sha);
+      if (flags.json) return json({ active: a.active, waves: a.waves.map(({ exitGate, ...w }) => w), deps: a.deps });
+      log(`roadmap ${cfg.orch.sourceOfTruth.roadmap} @ ${base.sha.slice(0, 7)} · sha256 ${a.roadmapSha256.slice(0, 12)}… · active wave ${a.active}`);
+      for (const w of a.waves) {
+        log(`W${String(w.wave).padStart(2)}  ${w.state.padEnd(52)} ${w.title}`);
+        if (w.slices.length) log(`      slices seen in git: ${w.slices.map((s) => s.slice.split("-")[1]).join(" ")}   hard prereqs: ${w.hardPrereqs.map((p) => "W" + p).join(",") || "-"}`);
+      }
+      return;
+    }
+
+    case "plan": {
+      const cfg = loadConfig();
+      const wave = Number(flags.wave);
+      if (!Number.isInteger(wave)) throw new Error("usage: agents:plan -- --wave <n> [--slice W4-G]");
+      const r = await planWave(cfg, { wave, slice: flags.slice ?? null, log });
+      json(r);
+      await disposeConversations();
+      return;
+    }
+
+    case "approve": {
+      const cfg = loadConfig();
+      if (!pos[0]) throw new Error("usage: agents:approve -- <planId>");
+      return json(approvePlan(cfg, pos[0], { log }));
+    }
+
+    case "unblock": {
+      loadConfig();
+      const t = loadTask(pos[0]);
+      if (t.status !== "blocked") throw new Error(`${t.id} is ${t.status}, not blocked`);
+      transition(t, "ready", { attemptCount: 0, blocker: null, notBefore: null }, `unblocked by human at ${nowIso()}`);
+      return log(`${t.id} is back in the queue (attempt counter reset)`);
+    }
+
+    case "tasks":
+      loadConfig();
+      return log(taskTable(listTasks()));
+
+    case "enqueue": {
+      loadConfig();
+      const input = JSON.parse(fs.readFileSync(path.resolve(String(flags.file)), "utf8"));
+      return json(addTask(input));
+    }
+
+    case "providers": {
+      const cfg = loadConfig();
+      const h = healthReport(cfg);
+      json(h);
+      if (flags.test) {
+        const targets = pos.length ? pos : ["claude", "codex", "gemini"];
+        const results = [];
+        for (const name of targets) {
+          const token = `${name.toUpperCase()}_OK`;
+          const scratch = path.join(aoHome(), "scratch", "acp-smoke");
+          fs.mkdirSync(scratch, { recursive: true });
+          const one = { ...cfg, orch: { ...cfg.orch, roles: { ...cfg.orch.roles, smoke: { providers: [name], mode: "read" } } } };
+          const t0 = Date.now();
+          const r = await runRole(one, "smoke", { cwd: scratch, prompt: `Return exactly ${token} and nothing else. Do not use any tools.`, timeoutMs: 180_000, tag: { smoke: name } });
+          const clean = (r.text ?? "").replace(/Warning:[^\n]*\n*/g, "").trim();
+          const pass = r.ok && clean.includes(token);
+          results.push({ provider: name, pass, transport: r.transport, seconds: Math.round((Date.now() - t0) / 1000), answer: clean.slice(0, 80), error: r.ok ? undefined : (r.error ?? "outage")?.slice(0, 200) });
+        }
+        await disposeConversations();
+        log("\nSMOKE TESTS");
+        for (const r of results) log(`  ${r.pass ? "PASS" : "FAIL"}  ${r.provider.padEnd(7)} via ${r.transport ?? "-"} in ${r.seconds}s ${r.pass ? "" : "— " + (r.error ?? r.answer)}`);
+        process.exitCode = results.every((r) => r.pass) ? 0 : 1;
+      }
+      return;
+    }
+
+    case "canvas": {
+      const sub = pos[0] ?? "status";
+      if (sub === "install") return installCanvas();
+      if (sub === "init") return log(`created: ${canvas.init().join(", ") || "(already present)"}`);
+      if (sub === "start") {
+        const r = await canvas.start({ onProgress: log });
+        log(r.alreadyRunning ? "already running" : "started");
+        const b = await canvas.verifyBinding();
+        log(`localhost-only: ${b.ok ? "VERIFIED" : "FAILED — " + JSON.stringify(b.exposed.concat(b.reachableOnLan))}`);
+        log("open: http://127.0.0.1:8000/  (paste the API key when asked: `npm run agents:canvas:key` copies it to the clipboard)");
+        process.exitCode = b.ok ? 0 : 1;
+        return;
+      }
+      if (sub === "stop") return json(await canvas.stop());
+      if (sub === "status") return json(await canvas.status());
+      if (sub === "verify") {
+        const b = await canvas.verifyBinding();
+        json(b);
+        process.exitCode = b.ok ? 0 : 1;
+        return;
+      }
+      if (sub === "key") {
+        // copy to clipboard without ever printing the value
+        const r = spawnSync("clip.exe", { input: canvas.canvasApiKey(), windowsHide: true });
+        return log(r.status === 0 ? "API key copied to the clipboard (not printed)." : "clipboard unavailable");
+      }
+      throw new Error("usage: agents:canvas:<install|init|start|stop|status|verify|key>");
+    }
+
+    case "selftest": {
+      const { runSelfTest } = await import("./selftest.mjs");
+      const ok = await runSelfTest({ log, flags });
+      process.exitCode = ok ? 0 : 1;
+      return;
+    }
+
+    case "uninstall": {
+      const cfg = loadConfig();
+      await canvas.stop().catch(() => {});
+      const { git } = await import("./lib/proc.mjs");
+      for (const n of [1, 2, 3, 4]) {
+        const slot = path.join(cfg.worktreeRoot, `${cfg.orch.target.slotPrefix}${n}`);
+        if (fs.existsSync(slot)) git(cfg.repo, ["worktree", "remove", "--force", slot], { allowFail: true });
+      }
+      log("slots removed. Integration branch and task branches were kept (delete with git branch -D agents/integration …).");
+      if (flags.yes) {
+        fs.rmSync(aoHome(), { recursive: true, force: true });
+        log(`deleted ${aoHome()} (Canvas install, provider adapters, secrets).`);
+      } else log(`kept ${aoHome()} — pass --yes to delete Canvas, adapters and secrets as well.`);
+      return;
+    }
+
+    default:
+      log(`unknown command "${cmd}"\n${HELP}`);
+      process.exitCode = 2;
+  }
+}
+
+function installCanvas() {
+  const cfg = loadConfig();
+  const home = aoHome();
+  const npm = path.join(path.dirname(process.execPath), "node_modules", "npm", "bin", "npm-cli.js");
+  const run = (prefix, pkgs) => {
+    fs.mkdirSync(prefix, { recursive: true });
+    const pj = path.join(prefix, "package.json");
+    if (!fs.existsSync(pj)) fs.writeFileSync(pj, JSON.stringify({ name: path.basename(prefix), private: true, version: "0.0.0" }));
+    const r = spawnSync(process.execPath, [npm, "install", "--prefix", prefix, "--no-audit", "--no-fund", "--save-exact", "--ignore-scripts", ...pkgs], { stdio: "inherit" });
+    if (r.status !== 0) throw new Error(`npm install failed for ${pkgs.join(" ")}`);
+  };
+  run(path.join(home, "canvas"), [`@openhands/agent-canvas@${cfg.orch.canvas.version}`]);
+  run(path.join(home, "providers"), cfg.orch.install.providers);
+  canvas.init();
+  log("installed (pinned versions). Next: npm run agents:canvas:start");
+}
+
+main().catch((e) => {
+  console.error(`ERROR: ${e.message}`);
+  if (process.env.AO_DEBUG) console.error(e.stack);
+  process.exitCode = 1;
+});

@@ -1,0 +1,87 @@
+{
+  "$comment": "Every command below is a REAL script from package.json / scripts/ / ci.yml (verified at setup time against HEAD f84052c). Nothing here is invented. Levels: task (every task) -> wave (before a wave can be called complete) -> final (before anything is handed to a human). Gates run with a scrubbed environment: no Supabase/DB secrets, so only hermetic checks are automated; DB-backed integration suites stay in the 'external' list.",
+  "version": 1,
+
+  "levels": ["task", "wave", "final"],
+
+  "gates": {
+    "lint-changed": {
+      "level": "task",
+      "$comment": "package.json: \"lint\": \"eslint\" — scoped to the files this task changed so a task is not blamed for unrelated debt.",
+      "run": ["npx", "--no-install", "eslint", "--no-warn-ignored", "{changedLintable}"],
+      "when": { "anyChanged": ["**/*.ts", "**/*.tsx", "**/*.js", "**/*.mjs", "**/*.cjs"], "excluding": ["contracts/generated/**", "packages/contracts/src/generated/**", "**/dist/**", ".agent-orchestration/**"] },
+      "timeoutMinutes": 10
+    },
+    "typecheck": {
+      "level": "task",
+      "$comment": "package.json: \"typecheck\": \"tsc --noEmit\"",
+      "run": ["npm", "run", "typecheck", "--silent"],
+      "when": { "anyChanged": ["**/*.ts", "**/*.tsx", "tsconfig*.json"] },
+      "timeoutMinutes": 20
+    },
+    "unit-related": {
+      "level": "task",
+      "$comment": "vitest (package.json: \"test\": \"vitest run\"), restricted to tests related to the changed files; vitest.config.ts already excludes *.integration.test.ts so no DB is touched.",
+      "run": ["npx", "--no-install", "vitest", "run", "--passWithNoTests", "--changed", "{baseRef}"],
+      "when": { "anyChanged": ["src/**", "packages/**", "services/**/*.ts", "services/**/*.tsx", "scripts/**", "contracts/**"], "excluding": ["services/spring-platform/**"] },
+      "timeoutMinutes": 25
+    },
+    "boundaries": {
+      "level": "task",
+      "$comment": "package.json: \"test:boundaries\": \"tsx scripts/check-core-runtime-boundaries.ts\" (cross-context DB-access / authority guard)",
+      "run": ["npm", "run", "test:boundaries", "--silent"],
+      "when": { "anyChanged": ["src/**", "services/**", "packages/**", "scripts/check-core-runtime-boundaries.ts"], "excluding": ["services/spring-platform/**"] },
+      "timeoutMinutes": 10
+    },
+    "contracts-check": {
+      "level": "task",
+      "$comment": "package.json: \"contracts:check\": \"node contracts/codegen/generate.mjs --check\" (generated contract drift)",
+      "run": ["npm", "run", "contracts:check", "--silent"],
+      "when": { "anyChanged": ["contracts/**", "packages/contracts/**"] },
+      "timeoutMinutes": 10
+    },
+    "spring-check": {
+      "level": "task",
+      "$comment": "package.json: \"spring:check\": compile + unit + ArchUnit (no Docker). Needs JDK 21 (JAVA_HOME is forwarded).",
+      "run": ["npm", "run", "spring:check", "--silent"],
+      "when": { "anyChanged": ["services/spring-platform/**"] },
+      "timeoutMinutes": 30
+    },
+
+    "full-unit": {
+      "level": "wave",
+      "$comment": "ci.yml: `npm test` (full vitest run, hermetic config)",
+      "run": ["npm", "test", "--silent"],
+      "timeoutMinutes": 40
+    },
+    "full-typecheck": { "level": "wave", "run": ["npm", "run", "typecheck", "--silent"], "timeoutMinutes": 20 },
+    "full-lint": { "level": "wave", "$comment": "ci.yml: `npm run lint`", "run": ["npm", "run", "lint", "--silent"], "timeoutMinutes": 20 },
+    "full-boundaries": { "level": "wave", "run": ["npm", "run", "test:boundaries", "--silent"], "timeoutMinutes": 10 },
+    "journeys": { "level": "wave", "$comment": "ci.yml G3 gate: vitest journey-harness", "run": ["npx", "--no-install", "vitest", "run", "src/test/migration/journey-harness.test.ts"], "timeoutMinutes": 15 },
+    "security-gate": { "level": "wave", "$comment": "package.json: test:security-gate", "run": ["npm", "run", "test:security-gate", "--silent"], "timeoutMinutes": 20 },
+    "contracts-check-full": { "level": "wave", "run": ["npm", "run", "contracts:check", "--silent"], "timeoutMinutes": 10 },
+    "curriculum-check": { "level": "wave", "run": ["npm", "run", "curriculum:check", "--silent"], "timeoutMinutes": 10 },
+    "spring-check-full": { "level": "wave", "run": ["npm", "run", "spring:check", "--silent"], "when": { "anyChanged": ["services/spring-platform/**"] }, "timeoutMinutes": 40 },
+    "build": { "level": "wave", "$comment": "ci.yml: `npm run build` (next build)", "run": ["npm", "run", "build", "--silent"], "timeoutMinutes": 30 },
+
+    "e2e": { "level": "final", "$comment": "package.json: \"test:e2e\": \"playwright test\" (needs browsers + a running app; run only at FINAL)", "run": ["npm", "run", "test:e2e", "--silent"], "timeoutMinutes": 60 },
+    "spring-verify": { "level": "final", "$comment": "`npm run spring:test` = mvn verify with Testcontainers; needs Docker Desktop running", "run": ["npm", "run", "spring:test", "--silent"], "when": { "anyChanged": ["services/spring-platform/**"] }, "timeoutMinutes": 90 }
+  },
+
+  "profiles": {
+    "docs":      { "task": ["boundaries"] },
+    "code":      { "task": ["lint-changed", "typecheck", "unit-related", "boundaries"] },
+    "contracts": { "task": ["lint-changed", "typecheck", "contracts-check", "unit-related", "boundaries"] },
+    "spring":    { "task": ["spring-check", "contracts-check"] }
+  },
+
+  "external": {
+    "$comment": "Never automated, never counted as passed. A task whose acceptance criteria REQUIRE one of these is BLOCKED for a human (local evidence is never converted into external certification — see docs/architecture/DEFERRED_EXTERNAL_GATES.md).",
+    "items": [
+      "npm run test:integration (needs a real Supabase TEST project / DB credentials)",
+      "Production or staging Supabase migrations / DB resets",
+      "Hosted CI, provider backups, restore drills, production-readonly RED observation",
+      "Any step needing production credentials"
+    ]
+  }
+}

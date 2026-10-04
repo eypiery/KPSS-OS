@@ -1,0 +1,15 @@
+{
+  "$comment": "HUMAN-OWNED. The project governs work in slices that the project owner authorizes one by one (e.g. W4-G is NOT authorized unless listed here). The planner refuses to plan, and the orchestrator refuses to run, anything that is not covered by an entry. Agents can never edit this file. Add an entry only when you actually authorize that slice.",
+  "version": 1,
+  "mode": "explicit",
+  "authorized": [],
+  "example": {
+    "wave": 4,
+    "slice": "W4-G",
+    "scope": "One sentence describing exactly what is authorized (the planner must not exceed it).",
+    "approvedBy": "project-owner",
+    "approvedAt": "2026-10-04T00:00:00Z",
+    "maxTasks": 12,
+    "sourceDocs": ["services/spring-platform/platform-account/README.md"]
+  }
+}
