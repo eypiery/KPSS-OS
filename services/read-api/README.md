@@ -1,4 +1,4 @@
-# @kpss/read-api — Read API & Operational Projections (W4-B substrate, W4-D Preparation source client)
+# @kpss/read-api — Read API & Operational Projections (W4-B substrate, W4-D Preparation + W4-F Progress source clients)
 
 The Node capability **"Read API & Operational Projections"** (PLATFORM_ARCHITECTURE §R4) as a distinct
 service, separate from `analytics-api` (the sealed Insights context), from Progress and from the BFF.
@@ -8,9 +8,10 @@ operational projection needs before it may exist. It is **local, hermetic and no
 with a **test-only** projector. It is a library: there is **no HTTP server, no worker loop, no process
 entrypoint and no production subscription** here.
 
-**Slice W4-D adds exactly one outbound capability**: a stateless client of the Spring Preparation owner's
-migrated-baseline resolution (`src/sources/`, below). It only _asks and classifies_; nothing composes it
-yet, and it writes no L4 state.
+**Slices W4-D and W4-F add exactly two outbound capabilities**: a stateless client of the Spring Preparation
+owner's migrated-baseline resolution (W4-D) and a stateless, **one-page-per-call** client of the Progress
+owner's study-session snapshot (W4-F), both under `src/sources/` (below). They only _ask and classify_;
+nothing composes them yet, and they write no L4 state.
 
 ## What it is
 
@@ -28,6 +29,7 @@ yet, and it writes no L4 state.
 | Backbone adapter | `src/backbone/*` | `BackboneReader` (explicit subscription, receipts = transport acks only) and `consumeBatchOnce` (**ack strictly after the L4 commit**). |
 | Source HTTP helper | `src/sources/http-source-client.ts` | The **only** place an owner is called from (the package's single `fetch`). Stage-1 workload headers via `@kpss/service-core`, per-attempt `AbortSignal.timeout`, bounded retry of transient failures only, byte-capped JSON read, lineage propagation, no redirect following. |
 | Preparation client | `src/sources/preparation-baseline-client.ts` | `resolveMigratedBaseline(userId)` → one of six distinct results (below). Consumes `preparation.getMigratedBaselinePreparation` v1 through the strict runtime guard in `@kpss/contracts`. |
+| Progress snapshot client | `src/sources/progress-snapshot-client.ts` | `fetchStudySessionSnapshotPage({ userId, cursor?, limit?, context? })` → **one** page outcome per call (below). Consumes `progress.getStudySessionSnapshot` v1 through the W4-A runtime guards in `@kpss/contracts`. |
 
 ## The rules it enforces
 
@@ -75,16 +77,46 @@ thrown (only a non-UUID `userId` — a caller bug — throws). An optional obser
 Retry pacing is injected (`delay`); the default waits for nothing, because backoff policy belongs to whoever
 composes a runner and this package ships no timer.
 
+## The Progress snapshot source client (W4-F)
+
+`fetchStudySessionSnapshotPage(...)` asks the Progress owner (`GET /v1/internal/progress/study-sessions/snapshot`,
+authorized by Progress for caller `read-api` only) for **one page** of a learner's authoritative study sessions and
+returns **one of six results, never merged**:
+
+| Result | When |
+|---|---|
+| `PAGE` | `200` whose body is the contract's page (accepted runtime guard), echoes the requested learner, holds no more items than the page limit and lists them strictly ascending by `studySessionId`. `streamSequence` (the watermark W) is returned unchanged. An empty learner is a normal page (`items = []`, `nextCursor = null`) — there is no "no snapshot" state. |
+| `SNAPSHOT_STALE` | Exactly Progress's typed combination: `409` + `CONFLICT` + detail code `SNAPSHOT_STALE`. **Returned to the caller; never retried, never restarted here.** |
+| `INVALID_CURSOR` | Exactly `400` + `BAD_REQUEST` + detail code `INVALID_CURSOR`. Never retried; the cursor is never discarded or regenerated. |
+| `AUTH_CONFIG_FAILURE` | `401` / `403` — a credential or allowlist configuration problem. Not retried. |
+| `INVALID_RESPONSE` | Anything untrustworthy: a malformed or oversized body, a payload that is not the contract, a wrong echo, an order or page-size violation, **a `409` or `400` that is not the exact typed combination** (Progress's own validation `400`s carry no detail code), a `404` (route absent — not "no snapshot"), any other status. Not retried, never repaired. |
+| `UNAVAILABLE` | A network error, a timeout or a transient 5xx (`500/502/503/504`) on every configured attempt. |
+
+It is **stateless and one page per call**: no loop over pages, no stale restart, no cross-page watermark comparison
+(that belongs to the orchestrator that will compose it — Progress owns cursor and snapshot consistency), no
+Preparation involvement, no L4 access. The **cursor is opaque**: validated for the contract's string/length rule and
+forwarded byte-for-byte, never decoded. `limit` is the contract's optional 1–200, forwarded only when supplied
+(Progress applies its default of 200 otherwise). **The client never checks the learner's deletion fence** — that
+belongs to the future orchestration / attach boundary (the L4 engine re-checks its local fence inside the attach
+transaction; canon requires every backfill batch to also check the Account Lifecycle tombstone).
+
+A default page can be larger than the shared 64 KiB response default (a worst-case contract-valid 200-item page is
+about 88 KiB), so this client passes its **own** bound — `PROGRESS_SNAPSHOT_MAX_RESPONSE_BYTES` (128 KiB), derived from the
+contract's maximum and pinned by a test — through the helper's `maxResponseBytes` option. The helper's default stays
+64 KiB (the Preparation client keeps it) and every per-client bound stays under a hard 1 MiB ceiling in code; there is
+no environment-driven cap.
+
 ## What it deliberately does NOT contain (later, separately authorized slices)
 
 No `LearnerHomeReadModel`, no real Progress / `study.session.changed` projection, no source binding, no
-runner or worker loop, no Progress snapshot client or any second owner client, no bootstrap /
-attribution orchestration, no `preparation_id` in any checkpoint or L4 table, no BFF route, no dashboard
-serving, no routing flag / comparison mode / RYW overlay, no rebuild workflow, no user-roster
+runner or worker loop, no third owner client, no multi-page / stale-restart / bootstrap / attribution
+orchestration and no composition of the two clients, no `preparation_id` in any checkpoint or L4 table, no BFF route,
+no dashboard serving, no routing flag / comparison mode / RYW overlay, no rebuild workflow, no user-roster
 enumeration, no new neutral contract, no Spring migration.
 `src/__tests__/scope-fence.test.ts` fails if any of that appears: outbound HTTP only under `src/sources/`,
-`fetch` only in the shared helper, Preparation vocabulary only in the approved client, and no L4 coupling
-or state in the sources layer.
+`fetch` only in the shared helper, each owner's vocabulary only in its own approved client (and each owner's
+configuration names only in `config.ts`), exactly two owner routes, exactly four files in the sources layer, no
+composition of the clients, and no L4 coupling or state in the sources layer.
 
 ## Configuration
 
@@ -101,8 +133,15 @@ no default and no fallback** (a missing or invalid one fails closed):
 |---|---|
 | `KPSS_PLATFORM_API_BASE_URL` | The platform's internal API (http/https, no embedded credentials, query or fragment). |
 | `KPSS_PLATFORM_SERVICE_SECRET` | The Stage-1 **pair** credential of caller `read-api` for **this destination only** — never the platform's Stage-0 universal secret, never another owner's credential. |
-| `READ_API_SOURCE_TIMEOUT_MS` | Per-attempt deadline, a positive integer. |
-| `READ_API_SOURCE_MAX_ATTEMPTS` | Total attempts per call including the first (`1` = no retry); a safety ceiling rejects absurd values. |
+| `READ_API_SOURCE_TIMEOUT_MS` | Per-attempt deadline, a positive integer. **Shared by every owner.** |
+| `READ_API_SOURCE_MAX_ATTEMPTS` | Total attempts per call including the first (`1` = no retry); a safety ceiling rejects absurd values. **Shared by every owner.** |
+
+The Progress snapshot client adds two more server-only settings, **required with no default and no fallback**:
+
+| Variable | Use |
+|---|---|
+| `PROGRESS_API_BASE_URL` | The Progress API (http/https, no embedded credentials, query or fragment; a base path prefix is kept). The repository's established name for this location. |
+| `READ_API_PROGRESS_SERVICE_SECRET` | The Stage-1 **pair** credential of caller `read-api` for **Progress only**. Deliberately **not** `PROGRESS_SERVICE_SECRET`: that name means Progress's own Stage-0 universal secret in Progress's process. It must **differ** from `KPSS_PLATFORM_SERVICE_SECRET` (one distinct pair credential per destination); a deployment registers `read-api → <this credential>` in Progress's `PROGRESS_SERVICE_AUTH_CALLERS_JSON`. |
 
 ```bash
 npm run db:migrate --workspace @kpss/read-api   # idempotent, forward-only, Node migration

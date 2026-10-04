@@ -1,12 +1,14 @@
 /**
  * @fileoverview STRUCTURAL scope fences of the Read API package.
  *
- * W4-B made the package a source-agnostic consumer-reliability substrate; W4-D adds exactly ONE outbound
- * capability on top of it — the Preparation migrated-baseline source client under `src/sources/`. These
- * tests fail loudly if anything beyond that appears in the package (a real stream binding, a runner, a
- * server, a Progress snapshot client, a second owner client, a fetch outside the shared helper, L4 coupling
- * in the source layer, a new contract or a new Spring migration), and pin the database-ownership /
- * zero-fallback rules. The W4-B bans were NARROWED to the approved files, never dropped.
+ * W4-B made the package a source-agnostic consumer-reliability substrate; W4-D added ONE outbound
+ * capability on top of it — the Preparation migrated-baseline source client under `src/sources/` — and W4-F
+ * adds the SECOND: the one-page Progress snapshot source client. These tests fail loudly if anything beyond
+ * those two appears in the package (a real stream binding, a runner, a server, a third owner client, a
+ * composition of the two clients, a fetch outside the shared helper, L4 coupling in the source layer, a new
+ * contract or a new Spring migration), and pin the database-ownership / zero-fallback rules. Every earlier
+ * ban was NARROWED to exact approved files, never dropped; the two-client set is a slice fence, not
+ * permanent architecture.
  */
 
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
@@ -46,6 +48,8 @@ const sources = shippedSources();
 const SOURCES_DIR = "src/sources/";
 const HTTP_HELPER = "src/sources/http-source-client.ts";
 const PREPARATION_CLIENT = "src/sources/preparation-baseline-client.ts";
+const PROGRESS_CLIENT = "src/sources/progress-snapshot-client.ts";
+const CONFIG = "src/config.ts";
 const BARREL = "src/index.ts";
 
 /** A scan with a PER-FILE transform and exemption (the barrel is scanned without its `./sources/` re-exports). */
@@ -76,14 +80,62 @@ describe("W4-B scope fence — nothing beyond the substrate", () => {
   it("sees the shipped sources (guard against a vacuous scan)", () => {
     expect(sources.length).toBeGreaterThanOrEqual(15);
     expect(sources.map((s) => s.file)).toEqual(
-      expect.arrayContaining(["src/projection/apply-engine.ts", "src/backbone/consumer-batch.ts", "src/config.ts", "src/db/migrate.ts", HTTP_HELPER, PREPARATION_CLIENT]),
+      expect.arrayContaining(["src/projection/apply-engine.ts", "src/backbone/consumer-batch.ts", "src/config.ts", "src/db/migrate.ts", HTTP_HELPER, PREPARATION_CLIENT, PROGRESS_CLIENT]),
     );
   });
 
-  it("binds NO Progress stream or snapshot and no learner read model: that vocabulary appears NOWHERE in shipped code", () => {
-    const banned =
-      /study[._]session|session\.changed|LearnerHome|learner_home|progress_snapshot|ProgressSnapshot|getStudySessionSnapshot|\/v1\/internal\/progress|SNAPSHOT_STALE|INVALID_CURSOR|PROGRESS_API_BASE_URL|PROGRESS_SERVICE_SECRET/i;
-    expect(scan(banned)).toEqual([]);
+  // The Progress vocabulary in THREE exact tiers (each detector is proven to bite further below).
+  /** Banned EVERYWHERE: event binding, the learner read model, and the AMBIGUOUS bare Progress secret name. */
+  const PROGRESS_BANNED_EVERYWHERE =
+    /study\.session|session\.changed|STUDY_SESSION_CHANGED|StudySessionChanged|study_session_changed|LearnerHome|learner_home|(?<![A-Z0-9_])PROGRESS_SERVICE_SECRET/i;
+  /** The Progress snapshot contract vocabulary: ONLY in the approved Progress client (and the barrel's re-export of it). */
+  const PROGRESS_SNAPSHOT_VOCAB =
+    /progress_snapshot|ProgressSnapshot|StudySessionSnapshot|study_session_snapshot|getStudySessionSnapshot|\/v1\/internal\/progress|SNAPSHOT_STALE|INVALID_CURSOR/i;
+  /** The Progress destination's configuration names: ONLY in config.ts. */
+  const PROGRESS_ENV_NAMES = /PROGRESS_API_BASE_URL|READ_API_PROGRESS_SERVICE_SECRET/;
+
+  it("binds NO Progress event and no learner read model, and never uses the ambiguous bare Progress secret name — anywhere", () => {
+    expect(scan(PROGRESS_BANNED_EVERYWHERE)).toEqual([]);
+  });
+
+  it("the Progress snapshot vocabulary lives ONLY in the approved Progress client (and the barrel's re-export of it)", () => {
+    expect(scan(PROGRESS_SNAPSHOT_VOCAB, { skip: (f) => f === PROGRESS_CLIENT, transform: withoutSourcesReexports })).toEqual([]);
+    // non-vacuous: the approved client really carries it and spells the owner route exactly once …
+    const client = sources.find((s) => s.file === PROGRESS_CLIENT)!;
+    expect(client.code).toMatch(/SNAPSHOT_STALE/);
+    expect(client.code).toMatch(/INVALID_CURSOR/);
+    expect(client.code.match(/\/v1\/internal\/progress\/study-sessions\/snapshot/g)).toHaveLength(1);
+    // … and the barrel really re-exports it (so the strip removed something)
+    const barrel = sources.find((s) => s.file === BARREL)!;
+    expect(barrel.code).toMatch(/createProgressSnapshotClient/);
+    expect(withoutSourcesReexports(BARREL, barrel.code)).not.toMatch(/createProgressSnapshotClient/);
+  });
+
+  it("the Progress base URL and destination credential names live ONLY in config.ts", () => {
+    expect(scan(PROGRESS_ENV_NAMES, { skip: (f) => f === CONFIG })).toEqual([]);
+    const config = sources.find((s) => s.file === CONFIG)!;
+    expect(config.code).toMatch(/PROGRESS_API_BASE_URL/);
+    expect(config.code).toMatch(/READ_API_PROGRESS_SERVICE_SECRET/);
+  });
+
+  it("…and those three detectors BITE: each fires on its own vocabulary, the destination credential name is NOT the ambiguous bare one", () => {
+    // tier 1 — the bare Progress secret name is flagged, the destination credential (which contains it as a substring) is not
+    for (const positive of ["process.env.PROGRESS_SERVICE_SECRET", 'const n = "PROGRESS_SERVICE_SECRET";', "env.progress_service_secret", "study.session.changed", "session.changed", "STUDY_SESSION_CHANGED_EVENT_TYPE", "validateStudySessionChangedEvent(e)", "LearnerHomeReadModel"]) {
+      expect(PROGRESS_BANNED_EVERYWHERE.test(positive), positive).toBe(true);
+    }
+    for (const negative of ["READ_API_PROGRESS_SERVICE_SECRET", "KPSS_PLATFORM_SERVICE_SECRET", "STUDY_SESSION_SNAPSHOT_FAILURE_CODES", "StudySessionSnapshotPageRequest", "isGetStudySessionSnapshotResponse"]) {
+      expect(PROGRESS_BANNED_EVERYWHERE.test(negative), negative).toBe(false);
+    }
+    // tier 2 — the snapshot contract vocabulary (including the contract's STUDY_SESSION_SNAPSHOT_* constants)
+    for (const positive of ['"/v1/internal/progress/study-sessions/snapshot"', "SNAPSHOT_STALE", "INVALID_CURSOR", "getStudySessionSnapshot", "STUDY_SESSION_SNAPSHOT_MAX_LIMIT", "createProgressSnapshotClient"]) {
+      expect(PROGRESS_SNAPSHOT_VOCAB.test(positive), positive).toBe(true);
+    }
+    for (const negative of ["createMigratedBaselineClient", "MigratedBaselineResolution", "resolveMigratedBaseline(userId)", "createSourceHttpClient"]) {
+      expect(PROGRESS_SNAPSHOT_VOCAB.test(negative), negative).toBe(false);
+    }
+    // tier 3 — the destination's configuration names
+    for (const positive of ["env.PROGRESS_API_BASE_URL", "READ_API_PROGRESS_SERVICE_SECRET"]) expect(PROGRESS_ENV_NAMES.test(positive), positive).toBe(true);
+    for (const negative of ["KPSS_PLATFORM_API_BASE_URL", "KPSS_PLATFORM_SERVICE_SECRET", "READ_API_SOURCE_TIMEOUT_MS"]) expect(PROGRESS_ENV_NAMES.test(negative), negative).toBe(false);
   });
 
   // the operation names are matched as WHOLE words, so a look-alike identifier is not flagged and a real create/select name is
@@ -124,9 +176,9 @@ describe("W4-B scope fence — nothing beyond the substrate", () => {
     expect(withoutSourcesReexports(BARREL, barrel.code)).not.toMatch(/MIGRATED_BASELINE_PREPARATION_PATH/);
   });
 
-  it("calls exactly ONE owner route in the whole package: the accepted migrated-baseline GET", () => {
+  it("calls exactly TWO owner routes in the whole package: the migrated-baseline GET and the Progress snapshot GET — a third fails", () => {
     const routes = new Set(sources.flatMap((s) => s.code.match(/\/v1\/internal\/[A-Za-z0-9_\-/]*/g) ?? []));
-    expect([...routes]).toEqual(["/v1/internal/preparation/migrated-baseline"]);
+    expect([...routes].sort()).toEqual(["/v1/internal/preparation/migrated-baseline", "/v1/internal/progress/study-sessions/snapshot"]);
   });
 
   it("ships no HTTP server, route, listener or BFF endpoint", () => {
@@ -149,8 +201,66 @@ describe("W4-B scope fence — nothing beyond the substrate", () => {
     expect(scan(/from\s+["'](?:\.\.?\/)+(?:[a-z-]+\/)*sources\//, { skip: (f) => f.startsWith(SOURCES_DIR) || f === BARREL })).toEqual([]);
   });
 
-  it("the sources layer is EXACTLY the approved capability: the helper, the shared errors and the Preparation client", () => {
-    expect(sources.map((s) => s.file).filter((f) => f.startsWith(SOURCES_DIR)).sort()).toEqual([HTTP_HELPER, PREPARATION_CLIENT, "src/sources/source-errors.ts"]);
+  it("the sources layer is EXACTLY the approved capability: the helper, the shared errors and the two owner clients (a W4-F slice fence)", () => {
+    expect(sources.map((s) => s.file).filter((f) => f.startsWith(SOURCES_DIR)).sort()).toEqual([HTTP_HELPER, PREPARATION_CLIENT, PROGRESS_CLIENT, "src/sources/source-errors.ts"]);
+  });
+
+  it("the two owner clients are NOT composed: neither knows the other, and nothing but the barrel imports both", () => {
+    const progress = sources.find((s) => s.file === PROGRESS_CLIENT)!.code;
+    const preparation = sources.find((s) => s.file === PREPARATION_CLIENT)!.code;
+    expect(progress, "the Progress client must carry no Preparation vocabulary, id or import").not.toMatch(/preparation/i);
+    expect(preparation, "the Preparation client must carry no Progress vocabulary or import").not.toMatch(/progress/i);
+    for (const s of sources) {
+      if (/preparation-baseline-client/.test(s.code) && /progress-snapshot-client/.test(s.code)) expect(s.file, "only the barrel may name both clients").toBe(BARREL);
+    }
+  });
+
+  // The responsibility boundary and the cursor opacity of the Progress client, as structural detectors (each proven to bite).
+  /** One logical request per call: no loop, no recursion, no cursor reset, no cursor taken from a response. */
+  const PAGE_ORCHESTRATION = /\bwhile\b|\bdo\s*\{|\.fetchStudySessionSnapshotPage\(|cursor\s*:\s*undefined|delete\s+[\w.]+\.cursor|cursor\s*[:=]\s*[\w.]*\bnextCursor\b/;
+  /** Every right-hand side assigned to a request cursor field, other than the caller's own cursor passed straight through. */
+  const foreignCursorAssignments = (code: string): string[] =>
+    [...code.matchAll(/\b(?:query|request)\.cursor\s*=\s*([^;]+);/g)].map((m) => m[1].trim()).filter((rhs) => rhs !== "request.cursor");
+  /** The cursor is opaque: no decode / encode / parse primitive may exist in the client. */
+  const CURSOR_DECODING = /\bBuffer\b|\batob\b|\btoa\b|\bbtoa\b|base64|JSON\.parse|decodeURIComponent|encodeURIComponent|\bTextDecoder\b|\bTextEncoder\b/;
+
+  it("the Progress client is ONE page per call and treats the cursor as opaque — no loop, no restart, no decoding", () => {
+    const client = sources.find((s) => s.file === PROGRESS_CLIENT)!.code;
+    expect(client.match(/\.getJson\(/g), "exactly one owner request per call").toHaveLength(1);
+    expect(client.match(PAGE_ORCHESTRATION)).toBeNull();
+    expect(client.match(CURSOR_DECODING)).toBeNull();
+    // the cursor only ever travels verbatim from the caller's request into the query
+    expect(client.match(/query\.cursor\s*=\s*request\.cursor\s*;/g)).toHaveLength(1);
+    expect(foreignCursorAssignments(client)).toEqual([]);
+  });
+
+  it("…and those two detectors BITE on a synthetic restart / loop / decode, and pass the well-formed shape", () => {
+    for (const positive of [
+      "while (page.nextCursor) { page = await this.next(page.nextCursor); }",
+      "return this.fetchStudySessionSnapshotPage({ ...request, cursor: undefined });",
+      "const again = await client.fetchStudySessionSnapshotPage({ userId });",
+      "delete request.cursor;",
+      "const next = { userId, cursor: page.nextCursor };",
+      "do { x(); } while (more);",
+    ]) {
+      expect(PAGE_ORCHESTRATION.test(positive), positive).toBe(true);
+    }
+    expect(PAGE_ORCHESTRATION.test("if (request.cursor !== undefined) query.cursor = request.cursor;")).toBe(false);
+    // …a cursor taken from anything but the caller's own request is flagged, however the whitespace is spelled
+    expect(foreignCursorAssignments("query.cursor = page.nextCursor;")).toEqual(["page.nextCursor"]);
+    expect(foreignCursorAssignments("query.cursor   =   previous.nextCursor ;")).toEqual(["previous.nextCursor"]);
+    expect(foreignCursorAssignments("query.cursor = request.cursor;")).toEqual([]);
+    for (const positive of [
+      'Buffer.from(cursor, "base64url")',
+      "JSON.parse(decoded)",
+      "atob(cursor)",
+      "decodeURIComponent(cursor)",
+      'cursor.toString("base64")',
+      "new TextDecoder().decode(bytes)",
+    ]) {
+      expect(CURSOR_DECODING.test(positive), positive).toBe(true);
+    }
+    expect(CURSOR_DECODING.test("query.cursor = request.cursor;")).toBe(false);
   });
 
   it("ships no worker loop, scheduler, timer or process entrypoint (consumption is a bounded function, not a worker)", () => {
@@ -186,7 +296,7 @@ describe("W4-B scope fence — nothing beyond the substrate", () => {
 
   it("the sources layer has NO L4 coupling: siblings only, no store / engine / backbone / env, and the L4 layers do not import it", () => {
     const layer = sources.filter((s) => s.file.startsWith(SOURCES_DIR));
-    expect(layer).toHaveLength(3);
+    expect(layer).toHaveLength(4);
     for (const s of layer) {
       for (const m of s.code.matchAll(/(?:from|import)\s+["'](\.[^"']*)["']/g)) {
         expect(m[1], `${s.file} imports ${m[1]}`).toMatch(/^\.\/[a-z-]+\.js$/);
@@ -255,6 +365,19 @@ describe("W4-B scope fence — nothing beyond the substrate", () => {
       for (const f of walk(base)) {
         if (!/\.(ts|tsx|js|mjs|cjs|json|yml|yaml|env)$/.test(f)) continue;
         expect(readFileSync(f, "utf8"), relative(repoRoot, f)).not.toMatch(/READ_API_DATABASE_URL/);
+      }
+    }
+  });
+
+  it("no other service names the Read API's Progress credential variable (single owner; Progress registers read-api in its own registry)", () => {
+    const servicesDir = join(repoRoot, "services");
+    for (const svc of readdirSync(servicesDir)) {
+      if (svc === "read-api" || svc === "spring-platform") continue;
+      const base = join(servicesDir, svc);
+      if (!statSync(base).isDirectory()) continue;
+      for (const f of walk(base)) {
+        if (!/\.(ts|tsx|js|mjs|cjs|json|yml|yaml|env)$/.test(f)) continue;
+        expect(readFileSync(f, "utf8"), relative(repoRoot, f)).not.toMatch(/READ_API_PROGRESS_SERVICE_SECRET/);
       }
     }
   });

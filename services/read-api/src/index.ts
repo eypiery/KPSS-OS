@@ -13,12 +13,16 @@ export {
   resolvePlatformApiBaseUrl,
   resolvePlatformServiceSecret,
   resolvePlatformSourceConfig,
+  resolveProgressApiBaseUrl,
+  resolveProgressSourceConfig,
+  resolveReadApiProgressServiceSecret,
   resolveSourceMaxAttempts,
   resolveSourceTimeoutMs,
 } from "./config.js";
-export type { PlatformSourceConfig, ReadApiRuntimeConfig } from "./config.js";
+export type { PlatformSourceConfig, ProgressSourceConfig, ReadApiRuntimeConfig } from "./config.js";
 export {
   MAX_SOURCE_RESPONSE_BYTES,
+  MAX_SOURCE_RESPONSE_BYTES_CEILING,
   SOURCE_CALLER_ID,
   buildSourceUrl,
   createSourceHttpClient,
@@ -39,6 +43,18 @@ export {
   type MigratedBaselineOutcomeLabel,
   type MigratedBaselineResolution,
 } from "./sources/preparation-baseline-client.js";
+export {
+  PROGRESS_SNAPSHOT_MAX_RESPONSE_BYTES,
+  PROGRESS_SNAPSHOT_PATH,
+  createProgressSnapshotClient,
+  type ProgressSnapshotClient,
+  type ProgressSnapshotClientOptions,
+  type ProgressSnapshotInvalidReason,
+  type ProgressSnapshotObservation,
+  type ProgressSnapshotOutcomeLabel,
+  type StudySessionSnapshotPageRequest,
+  type StudySessionSnapshotPageResult,
+} from "./sources/progress-snapshot-client.js";
 export { SourceClientUsageError, isRetryableStatus, type SourceTransportFailureReason } from "./sources/source-errors.js";
 export { createReadApiDbClient, createBackboneClient, checkReadApiDbHealth } from "./db/client.js";
 export { runReadApiMigrations, migrateReadApiDb } from "./db/migrate.js";

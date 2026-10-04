@@ -24,6 +24,14 @@
  *
  * They are read ONLY through the resolvers below, so a service that does not call an owner
  * never needs them.
+ *
+ * W4-F adds the Progress destination (same ZERO-FALLBACK rules; timeout and attempts are SHARED):
+ *
+ *   PROGRESS_API_BASE_URL              where the Progress API lives (the repository's established name for it)
+ *   READ_API_PROGRESS_SERVICE_SECRET   the Stage-1 PAIR credential of caller `read-api` for Progress ONLY. It is
+ *                                      deliberately NOT named `PROGRESS_SERVICE_SECRET`: that name means Progress's OWN
+ *                                      Stage-0 universal secret in Progress's process, and must never be conflated with
+ *                                      a credential this capability holds. The two destination credentials must differ.
  */
 
 export type EnvRecord = Record<string, string | undefined>;
@@ -128,30 +136,55 @@ function positiveIntegerSetting(env: EnvRecord, resolver: string, name: string, 
   return value;
 }
 
-/** The platform API base URL: an http(s) URL with no embedded credentials, query or fragment. */
-export function resolvePlatformApiBaseUrl(env: EnvRecord = process.env): string {
-  const raw = requiredSetting(env, "resolvePlatformApiBaseUrl", "KPSS_PLATFORM_API_BASE_URL");
+/** An owner base URL: an http(s) URL with no embedded credentials, query or fragment. A base path prefix is kept. */
+function requiredBaseUrl(env: EnvRecord, resolver: string, name: string): string {
+  const raw = requiredSetting(env, resolver, name);
   let url: URL;
   try {
     url = new URL(raw);
   } catch {
-    throw new Error("resolvePlatformApiBaseUrl: KPSS_PLATFORM_API_BASE_URL is not a valid URL.");
+    throw new Error(`${resolver}: ${name} is not a valid URL.`);
   }
   if (url.protocol !== "http:" && url.protocol !== "https:") {
-    throw new Error("resolvePlatformApiBaseUrl: KPSS_PLATFORM_API_BASE_URL must be an http(s) URL.");
+    throw new Error(`${resolver}: ${name} must be an http(s) URL.`);
   }
   if (url.username || url.password) {
-    throw new Error("resolvePlatformApiBaseUrl: KPSS_PLATFORM_API_BASE_URL must not embed credentials.");
+    throw new Error(`${resolver}: ${name} must not embed credentials.`);
   }
   if (url.search || url.hash) {
-    throw new Error("resolvePlatformApiBaseUrl: KPSS_PLATFORM_API_BASE_URL must not carry a query or a fragment.");
+    throw new Error(`${resolver}: ${name} must not carry a query or a fragment.`);
   }
   return raw;
 }
 
+const PLATFORM_CREDENTIAL_ENV = "KPSS_PLATFORM_SERVICE_SECRET";
+const PROGRESS_CREDENTIAL_ENV = "READ_API_PROGRESS_SERVICE_SECRET";
+
+/**
+ * M9.5 — one DISTINCT pair credential per destination. When both destination credentials are configured they must differ
+ * (after the same trimming): one secret that opens two owners is exactly what Stage 1 removes. Checked from BOTH resolvers
+ * so neither can be configured equal to the other; the message names the variables, never a value.
+ */
+function assertDistinctDestinationCredentials(env: EnvRecord, resolver: string): void {
+  const platform = env[PLATFORM_CREDENTIAL_ENV]?.trim();
+  const progress = env[PROGRESS_CREDENTIAL_ENV]?.trim();
+  if (platform && progress && platform === progress) {
+    throw new Error(
+      `${resolver}: ${PROGRESS_CREDENTIAL_ENV} and ${PLATFORM_CREDENTIAL_ENV} must be different credentials (one distinct pair credential per destination).`,
+    );
+  }
+}
+
+/** The platform API base URL. */
+export function resolvePlatformApiBaseUrl(env: EnvRecord = process.env): string {
+  return requiredBaseUrl(env, "resolvePlatformApiBaseUrl", "KPSS_PLATFORM_API_BASE_URL");
+}
+
 /** The Stage-1 pair credential of caller `read-api` for the platform destination only. */
 export function resolvePlatformServiceSecret(env: EnvRecord = process.env): string {
-  return requiredSetting(env, "resolvePlatformServiceSecret", "KPSS_PLATFORM_SERVICE_SECRET");
+  const secret = requiredSetting(env, "resolvePlatformServiceSecret", PLATFORM_CREDENTIAL_ENV);
+  assertDistinctDestinationCredentials(env, "resolvePlatformServiceSecret");
+  return secret;
 }
 
 export function resolveSourceTimeoutMs(env: EnvRecord = process.env): number {
@@ -167,6 +200,42 @@ export function resolvePlatformSourceConfig(env: EnvRecord = process.env): Platf
   return {
     baseUrl: resolvePlatformApiBaseUrl(env),
     credential: resolvePlatformServiceSecret(env),
+    timeoutMs: resolveSourceTimeoutMs(env),
+    maxAttempts: resolveSourceMaxAttempts(env),
+  };
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// W4-F — the Progress destination (same rules; the timeout and the attempt bound are SHARED with the platform source)
+// ---------------------------------------------------------------------------------------------------------
+
+export interface ProgressSourceConfig {
+  readonly baseUrl: string;
+  readonly credential: string;
+  readonly timeoutMs: number;
+  readonly maxAttempts: number;
+}
+
+/** The Progress API base URL. */
+export function resolveProgressApiBaseUrl(env: EnvRecord = process.env): string {
+  return requiredBaseUrl(env, "resolveProgressApiBaseUrl", "PROGRESS_API_BASE_URL");
+}
+
+/**
+ * The Stage-1 pair credential of caller `read-api` for the Progress destination only. Never Progress's own Stage-0 universal
+ * secret, never the platform destination's credential, never a generic name.
+ */
+export function resolveReadApiProgressServiceSecret(env: EnvRecord = process.env): string {
+  const secret = requiredSetting(env, "resolveReadApiProgressServiceSecret", PROGRESS_CREDENTIAL_ENV);
+  assertDistinctDestinationCredentials(env, "resolveReadApiProgressServiceSecret");
+  return secret;
+}
+
+/** Everything the Progress snapshot source client needs; any missing or invalid setting fails closed. */
+export function resolveProgressSourceConfig(env: EnvRecord = process.env): ProgressSourceConfig {
+  return {
+    baseUrl: resolveProgressApiBaseUrl(env),
+    credential: resolveReadApiProgressServiceSecret(env),
     timeoutMs: resolveSourceTimeoutMs(env),
     maxAttempts: resolveSourceMaxAttempts(env),
   };

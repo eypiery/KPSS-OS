@@ -42,10 +42,18 @@ import { SourceClientUsageError, isRetryableStatus, type SourceTransportFailureR
 export const SOURCE_CALLER_ID = "read-api" as const;
 
 /**
- * Upper bound on the response bytes read from an owner. It bounds memory, not behaviour: the answers read through this
- * helper are tiny JSON documents, and anything larger is treated as an unusable body rather than buffered.
+ * The DEFAULT upper bound on the response bytes read from an owner. It bounds memory, not behaviour: the answers read
+ * through this helper are small JSON documents, and anything larger is treated as an unusable body rather than buffered.
+ * A client whose contract-valid answer can legitimately be larger (a full snapshot page) raises ITS OWN bound through
+ * {@link SourceHttpClientOptions.maxResponseBytes}; this default never changes, so every other client keeps its tight cap.
  */
 export const MAX_SOURCE_RESPONSE_BYTES = 64 * 1024;
+
+/**
+ * The hard technical ceiling any per-client bound must stay under. It exists so that "raise the cap" can never turn into
+ * "no cap": a larger value is a construction error, and there is deliberately no environment-driven way to set one.
+ */
+export const MAX_SOURCE_RESPONSE_BYTES_CEILING = 1024 * 1024;
 
 /** The accepted lineage context a caller may hand over. Every field is optional and is validated before use. */
 export interface SourceTraceContext {
@@ -67,6 +75,12 @@ export interface SourceHttpClientOptions {
   readonly maxAttempts: number;
   /** Resolves before retry number `retry` (1-based). Defaults to no wait. */
   readonly delay?: (retry: number) => Promise<void>;
+  /**
+   * This client's response-body bound in bytes (a positive integer up to {@link MAX_SOURCE_RESPONSE_BYTES_CEILING}).
+   * Defaults to {@link MAX_SOURCE_RESPONSE_BYTES}. Chosen in code by the owner-specific client from its contract's
+   * maximum — never from the environment.
+   */
+  readonly maxResponseBytes?: number;
 }
 
 export interface SourceGetRequest {
@@ -132,8 +146,8 @@ function traceHeaders(trace: SourceTraceContext | undefined): Record<string, str
   return headers;
 }
 
-/** Reads at most {@link MAX_SOURCE_RESPONSE_BYTES} of the body and classifies it; never returns raw text. */
-async function readBoundedBody(response: Response): Promise<SourceBody> {
+/** Reads at most `maxBytes` of the body and classifies it; never returns raw text. The stream is cancelled once the bound is exceeded. */
+async function readBoundedBody(response: Response, maxBytes: number): Promise<SourceBody> {
   const reader = response.body?.getReader();
   if (!reader) return { state: "empty" };
   const chunks: Uint8Array[] = [];
@@ -142,7 +156,7 @@ async function readBoundedBody(response: Response): Promise<SourceBody> {
   let step = await reader.read();
   while (!step.done) {
     total += step.value.byteLength;
-    if (total > MAX_SOURCE_RESPONSE_BYTES) {
+    if (total > maxBytes) {
       await reader.cancel().catch(() => undefined);
       return { state: "too_large" };
     }
@@ -174,6 +188,10 @@ async function discardBody(response: Response): Promise<void> {
 export function createSourceHttpClient(options: SourceHttpClientOptions): SourceHttpClient {
   if (!isPositiveInteger(options.timeoutMs)) throw new SourceClientUsageError("A source client needs a positive integer timeout.");
   if (!isPositiveInteger(options.maxAttempts)) throw new SourceClientUsageError("A source client needs a positive integer attempt bound.");
+  const maxResponseBytes = options.maxResponseBytes ?? MAX_SOURCE_RESPONSE_BYTES;
+  if (!isPositiveInteger(maxResponseBytes) || maxResponseBytes > MAX_SOURCE_RESPONSE_BYTES_CEILING) {
+    throw new SourceClientUsageError("A source client's response bound must be a positive integer within the hard ceiling.");
+  }
   buildSourceUrl(options.baseUrl, "/"); // fails closed on an unparsable base URL
   createServiceAuthHeaders({ callerId: SOURCE_CALLER_ID, credential: options.credential }); // fails closed on an empty credential
 
@@ -193,7 +211,7 @@ export function createSourceHttpClient(options: SourceHttpClientOptions): Source
       return { kind: "failed", reason: "server_error" };
     }
     try {
-      return { kind: "response", status: response.status, body: await readBoundedBody(response) };
+      return { kind: "response", status: response.status, body: await readBoundedBody(response, maxResponseBytes) };
     } catch {
       return { kind: "failed", reason: signal.aborted ? "timeout" : "network" };
     }
