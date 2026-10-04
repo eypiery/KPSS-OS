@@ -168,16 +168,24 @@ export async function start({ waitMs = 6 * 60_000, onProgress = () => {} } = {})
 
   init();
   fs.mkdirSync(runDir(), { recursive: true });
-  const out = fs.openSync(logFile(), "a");
-  const child = spawn(process.execPath, [entryPoint(), "--public", "--port", String(INGRESS_PORT)], {
-    cwd: installDir(),
-    env: buildEnv(),
-    detached: true,
-    windowsHide: true,
-    stdio: ["ignore", out, out],
-  });
-  child.unref();
-  fs.writeFileSync(pidFile(), String(child.pid));
+  // Launch through PowerShell Start-Process: the stack gets its OWN hidden console, so a Ctrl+C / console
+  // close delivered to whatever shell started us (seen once: exit 0xC000013A) cannot take it down.
+  // Secrets travel in the environment block of the short-lived powershell process, never on a command line.
+  // No pipes are used: Start-Process with redirection lets the child inherit powershell's std handles, and a
+  // piped spawnSync would then wait for the whole stack to exit. The PID comes back through a file instead.
+  const q = (v) => v.replace(/'/g, "''");
+  const pidTmp = path.join(runDir(), "canvas.launch.pid");
+  fs.rmSync(pidTmp, { force: true });
+  const script =
+    "$p = Start-Process -FilePath '" + q(process.execPath) + "' -ArgumentList @('" + q(entryPoint()) + "','--public','--port','" + INGRESS_PORT + "') " +
+    "-WorkingDirectory '" + q(installDir()) + "' -WindowStyle Hidden -PassThru " +
+    "-RedirectStandardOutput '" + q(logFile()) + "' -RedirectStandardError '" + q(path.join(runDir(), "canvas.err.log")) + "'; " +
+    "Set-Content -Path '" + q(pidTmp) + "' -Value $p.Id -Encoding ascii";
+  spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script], { env: buildEnv(), stdio: "ignore", windowsHide: true, timeout: 60_000 });
+  const pid = Number(fs.existsSync(pidTmp) ? fs.readFileSync(pidTmp, "utf8").trim() : 0);
+  if (!pid) throw new Error("could not launch Agent Canvas (no pid reported by Start-Process)");
+  const child = { pid };
+  fs.writeFileSync(pidFile(), String(pid));
 
   const deadline = Date.now() + waitMs;
   let last = 0;

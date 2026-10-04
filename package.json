@@ -95,7 +95,15 @@
     "agents:canvas:stop": "node .agent-orchestration/scripts/ao.mjs canvas stop",
     "agents:canvas:status": "node .agent-orchestration/scripts/ao.mjs canvas status",
     "agents:canvas:verify": "node .agent-orchestration/scripts/ao.mjs canvas verify",
-    "agents:canvas:key": "node .agent-orchestration/scripts/ao.mjs canvas key"
+    "agents:canvas:key": "node .agent-orchestration/scripts/ao.mjs canvas key",
+    "agents:preautopilot": "node .agent-orchestration/scripts/ao.mjs preautopilot",
+    "agents:rebase-base": "node .agent-orchestration/scripts/ao.mjs rebase-base",
+    "agents:sandbox:build": "node .agent-orchestration/scripts/ao.mjs sandbox build",
+    "agents:sandbox:up": "node .agent-orchestration/scripts/ao.mjs sandbox up",
+    "agents:sandbox:down": "node .agent-orchestration/scripts/ao.mjs sandbox down",
+    "agents:sandbox:status": "node .agent-orchestration/scripts/ao.mjs sandbox status",
+    "agents:sandbox:login": "node .agent-orchestration/scripts/ao.mjs sandbox login",
+    "agents:sandbox:test": "node .agent-orchestration/scripts/ao.mjs sandbox test"
   },
   "dependencies": {
     "@base-ui/react": "^1.6.0",

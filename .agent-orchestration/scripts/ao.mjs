@@ -17,6 +17,8 @@ import { healthReport, runRole } from "./lib/dispatch.mjs";
 import { disposeConversations } from "./lib/providers.mjs";
 import { aoHome } from "./lib/env.mjs";
 import * as canvas from "./canvas/canvas.mjs";
+import * as dk from "./lib/docker.mjs";
+import { fileURLToPath } from "node:url";
 
 const [, , cmd = "help", ...rest] = process.argv;
 
@@ -234,6 +236,60 @@ async function main() {
       return;
     }
 
+    case "rebase-base": {
+      const cfg = loadConfig();
+      const r0 = readRunner();
+      if (r0?.pid && r0.heartbeatAt && Date.now() - Date.parse(r0.heartbeatAt) < 90_000) throw new Error("a runner is active; stop it first");
+      const open = listTasks().filter((t) => ["running", "testing", "review"].includes(t.status));
+      if (open.length) throw new Error(`tasks in flight: ${open.map((t) => t.id).join(", ")}`);
+      const to = String(flags.to ?? pos[0] ?? "");
+      if (!to) throw new Error("usage: agents:rebase-base -- --to <commit-or-branch>");
+      const { rebaseBase } = await import("./lib/worktrees.mjs");
+      const r = rebaseBase(cfg, to);
+      return log(r.changed ? `base moved ${r.from.slice(0, 7)} → ${r.sha.slice(0, 7)} (integration branch followed)` : "base already at " + r.sha.slice(0, 7));
+    }
+
+    case "sandbox": {
+      const cfg = loadConfig();
+      const sub = pos[0] ?? "status";
+      const sandboxDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "sandbox");
+      if (sub === "build") return dk.buildImage(cfg, sandboxDir, { log });
+      if (sub === "up") {
+        dk.ensureContainer(cfg, { log });
+        const bad = dk.auditContainer(cfg).filter((c) => !c.ok);
+        log(bad.length ? "container is UP but fails the hardening audit: " + bad.map((c) => c.name).join(", ") : "container is up and passes the hardening audit");
+        process.exitCode = bad.length ? 1 : 0;
+        return;
+      }
+      if (sub === "down") {
+        dk.removeContainer(cfg);
+        return log("container removed (volumes with slots and logins were kept; delete with: docker volume rm " + Object.values(cfg.orch.sandbox.volumes).join(" ") + ")");
+      }
+      if (sub === "status") {
+        const audit = dk.dockerAvailable() ? dk.auditContainer(cfg) : [{ ok: false, name: "docker", detail: "daemon not reachable" }];
+        return json({ image: dk.imagePresent(cfg), audit, logins: audit.every((c) => c.ok) ? dk.loginState(cfg) : null });
+      }
+      if (sub === "login") {
+        const who = pos[1];
+        if (!["claude", "codex"].includes(who)) throw new Error("usage: agents:sandbox:login -- <claude|codex>");
+        dk.ensureContainer(cfg, { log });
+        const inner = who === "claude" ? ["claude"] : ["codex", "login", "--device-auth"];
+        const cmdline = ["docker", "exec", "-it", "-e", "HOME=/home/agent", cfg.orch.sandbox.container, ...inner];
+        log("Run this in an INTERACTIVE terminal (it needs a TTY), complete the browser login, then exit:\n\n  " + cmdline.join(" ") + (who === "claude" ? "\n\n(in Claude Code type /login, finish in the browser, paste the code back, then /exit)" : "") + "\n");
+        if (process.stdin.isTTY && !flags.print) {
+          const { spawnSync: ss } = await import("node:child_process");
+          ss(cmdline[0], cmdline.slice(1), { stdio: "inherit" });
+        }
+        return;
+      }
+      if (sub === "test") {
+        const { runSandboxTest } = await import("./sandbox-test.mjs");
+        process.exitCode = (await runSandboxTest({ cfg, log, flags })) ? 0 : 1;
+        return;
+      }
+      throw new Error("usage: agents:sandbox:<build|up|down|status|login|test>");
+    }
+
     case "gatecheck": {
       // Prove the quality gates work on the REAL repository inside a slot: make a harmless whitespace
       // edit to `--touch <file>`, run the task-level profile, then restore the slot. Nothing is committed.
@@ -244,18 +300,67 @@ async function main() {
       const { runGates, profileGateIds, levelGateIds } = await import("./lib/gates.mjs");
       wl.resolveBase(cfg);
       wl.ensureIntegration(cfg);
-      const slot = wl.ensureSlot(cfg, 1);
-      const prep = wl.prepareSlot(cfg, slot, { id: "gatecheck" });
+      const slotN = Number(flags.slot ?? 1);
+      const slot = wl.ensureSlot(cfg, slotN);
+      const { git: gitCmd } = await import("./lib/proc.mjs");
+      let base;
+      let changed;
+      if (flags.ref) {
+        // verify an exact commit (e.g. a snapshot of uncommitted work) without touching any user checkout
+        wl.assertOwnedSlot(cfg, slot);
+        base = String(flags.base ?? wl.integrationTip(cfg));
+        let target = String(flags.ref);
+        if (dk.isDocker(cfg)) {
+          const vref = "refs/ao/verify/" + String(flags.tag ?? "adhoc");
+          gitCmd(cfg.repo, ["update-ref", vref, target]);
+          const bundle = dk.sendBundle(cfg, wl.integrationRef(cfg), [vref]);
+          dk.sanitizeSlot(slot);
+          gitCmd(slot, ["fetch", "--quiet", "--no-tags", bundle, "+" + vref + ":" + vref]);
+          gitCmd(slot, ["fetch", "--quiet", "--no-tags", bundle, "+" + wl.integrationRef(cfg) + ":refs/ao/host-integration"]);
+        }
+        gitCmd(slot, ["checkout", "--force", "--detach", target]);
+        gitCmd(slot, ["clean", "-fd"]);
+        changed = gitCmd(slot, ["diff", "--name-status", "-M", base, target]).stdout.split("\n").filter(Boolean).map((l) => l.split("\t").pop());
+      } else {
+        const prep = wl.prepareSlot(cfg, slot, { id: "gatecheck" });
+        base = prep.base;
+        if (dk.isDocker(cfg)) throw new Error("--touch mode is host-only; use --ref in the sandbox");
+        fs.appendFileSync(path.join(slot, touch), "\n");
+        changed = [touch];
+      }
       await wl.ensureDeps(cfg, slot, { log });
-      const file = path.join(slot, touch);
-      fs.appendFileSync(file, "\n");
-      const ids = flags.level === "wave" ? levelGateIds(cfg, "wave") : profileGateIds(cfg, { gateProfile: profile }, "task");
-      log(`gate check on ${slot} (base ${prep.base.slice(0, 7)}), touched ${touch}, gates: ${ids.join(", ")}`);
-      const r = await runGates(cfg, { cwd: slot, ids, changed: [touch], baseSha: prep.base, logDir: path.join(dirs.reports, "gatecheck"), onGate: (id, st) => log(`  ${id}: ${st}`) });
-      for (const g of r.results) log(`  ${g.skipped ? "SKIP" : g.ok ? "PASS" : "FAIL"} ${g.id}${g.durationMs ? ` (${Math.round(g.durationMs / 1000)}s)` : ""}${g.skipped ? " — " + g.reason : ""}`);
-      if (!r.ok) log(`\n${r.failed.tail}`);
-      wl.releaseSlot(cfg, slot);
-      process.exitCode = r.ok ? 0 : 1;
+      const ids = flags.gates
+        ? String(flags.gates).split(",")
+        : flags.level === "wave"
+          ? levelGateIds(cfg, "wave")
+          : flags.level === "final"
+            ? levelGateIds(cfg, "final")
+            : profileGateIds(cfg, { gateProfile: profile }, "task");
+      log(`gate check on ${slot} (base ${base.slice(0, 7)}${flags.ref ? ", ref " + String(flags.ref).slice(0, 7) : ", touched " + touch}), ${changed.length} changed file(s), gates: ${ids.join(", ")}`);
+      const logDir = path.join(dirs.reports, "gatecheck", String(flags.tag ?? "adhoc"));
+      let all = [];
+      let ok = true;
+      for (const id of ids) {
+        // keep going after a failure so one run yields the complete picture
+        const r = await runGates(cfg, { cwd: slot, ids: [id], changed, baseSha: base, logDir, onGate: (g, st) => log(`  ${g}: ${st}`) });
+        all = all.concat(r.results);
+        if (!r.ok) {
+          ok = false;
+          log(`\n${r.failed.tail}\n`);
+        }
+      }
+      for (const g of all) log(`  ${g.skipped ? "SKIP" : g.ok ? "PASS" : "FAIL"} ${g.id}${g.durationMs ? ` (${Math.round(g.durationMs / 1000)}s)` : ""}${g.skipped ? " — " + g.reason : ""}${g.externalTests?.length ? ` [EXTERNAL in sandbox: ${g.externalTests.length} Docker-dependent test class(es) + all *IT: ${g.externalTests.join(", ")}]` : ""}`);
+      fs.mkdirSync(logDir, { recursive: true });
+      fs.writeFileSync(path.join(logDir, "summary.json"), JSON.stringify({ at: new Date().toISOString(), ref: flags.ref ?? null, base, ok, results: all.map(({ tail, ...x }) => x) }, null, 2));
+      if (!flags.keep) wl.releaseSlot(cfg, slot);
+      process.exitCode = ok ? 0 : 1;
+      return;
+    }
+
+    case "preautopilot": {
+      const cfg = loadConfig();
+      const { runPreAutopilot } = await import("./preautopilot.mjs");
+      process.exitCode = (await runPreAutopilot({ cfg, log })) ? 0 : 1;
       return;
     }
 

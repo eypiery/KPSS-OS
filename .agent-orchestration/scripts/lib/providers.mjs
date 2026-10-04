@@ -9,7 +9,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { run } from "./proc.mjs";
+import { run, remoteSync, isRemotePath } from "./proc.mjs";
+import * as dk from "./docker.mjs";
 import { agentEnv, aoHome, userHome } from "./env.mjs";
 import { ensureDir } from "./store.mjs";
 import * as canvas from "../canvas/canvas.mjs";
@@ -72,11 +73,35 @@ function claudeExe() {
   return fs.existsSync(p) ? p : "claude";
 }
 
+let loginCache = { at: 0, v: null };
+function containerLogins(cfg) {
+  if (Date.now() - loginCache.at > 30_000) loginCache = { at: Date.now(), v: dk.loginState(cfg) };
+  return loginCache.v;
+}
+
+/** Where the Gemini (agy) role runs when the sandbox is on: an EMPTY workspace on the host, read-only mode. */
+export function policyWorkspace() {
+  return ensureDir(path.join(aoHome(), "sandbox", "empty-ws"));
+}
+
 export function providerStatus(cfg, name) {
   const p = cfg.orch.providers[name];
   if (!p) return { name, available: false, reason: "not configured" };
   if (p.transport === "mock") return { name, available: true, transport: "mock" };
   if (!p.enabled) return { name, available: false, reason: "disabled in config" };
+  if (dk.isDocker(cfg)) {
+    if (p.engine === "agy") {
+      // agy keeps its login in the Windows Credential Manager, so it cannot live in the Linux container. It is
+      // used for READ-ONLY roles only, from an empty workspace, headless (tool permissions auto-denied).
+      return agyLoggedIn()
+        ? { name, available: true, transports: ["agy"], engine: "agy", isolation: "policy (headless plan mode, empty workspace; not kernel-enforced)", readOnlyOnly: true }
+        : { name, available: false, reason: "agy (Antigravity) is not logged in on the host", needsLogin: true };
+    }
+    const ok = !!containerLogins(cfg)?.[name];
+    return ok
+      ? { name, available: true, transports: ["cli"], isolation: "docker container" }
+      : { name, available: false, reason: "not logged in inside the sandbox container — run: npm run agents:sandbox:login -- " + name, needsLogin: true };
+  }
   const loggedIn = CREDS[name]?.() ?? false;
   if (!loggedIn) return { name, available: false, reason: "not logged in (subscription login missing)", needsLogin: true };
   if (p.engine === "agy") return { name, available: true, transports: ["agy"], engine: "agy" };
@@ -188,7 +213,53 @@ export async function disposeConversations() {
   while (created.length) await cl.deleteConversation(created.shift()).catch(() => {});
 }
 
+/** claude / codex CLI inside the sandbox container (the container IS the sandbox; permission prompts are off). */
+async function viaCliContainer(cfg, name, { cwd, prompt, mode, timeoutMs, logDir, tag }) {
+  const p = cfg.orch.providers[name];
+  const read = mode === "read";
+  const started = Date.now();
+  let argv;
+  let parse;
+  let last = null;
+  if (name === "claude") {
+    argv = ["claude", "-p", "--output-format", "json", "--no-session-persistence", "--permission-mode", read ? "plan" : "bypassPermissions"];
+    if (p.cli?.model) argv.push("--model", p.cli.model);
+    parse = (r) => {
+      try {
+        const j = JSON.parse(r.stdout);
+        return { text: j.result ?? "", isError: !!j.is_error };
+      } catch {
+        return r.stdout;
+      }
+    };
+  } else if (name === "codex") {
+    last = "/tmp/codex-last-" + process.pid + "-" + Date.now() + ".txt";
+    argv = ["codex", "exec", "-C", cwd, "--skip-git-repo-check", "--dangerously-bypass-approvals-and-sandbox", "-o", last];
+    if (p.cli?.model) argv.push("-m", p.cli.model);
+    argv.push("-");
+    parse = () => remoteSync(cwd, ["cat", last]).stdout || "";
+  } else {
+    return { ok: false, errorKind: "unavailable", error: "no container CLI transport for " + name };
+  }
+  const [file, ...rest] = argv;
+  const r = await run(file, rest, {
+    cwd,
+    remoteEnv: { HOME: "/home/agent", NO_COLOR: "1", CI: "1", DISABLE_AUTOUPDATER: "1" },
+    input: prompt,
+    timeoutMs,
+    logFile: logDir ? path.join(logDir, (tag?.role ?? "agent") + "-" + name + "-container.log") : undefined,
+  });
+  if (r.timedOut) return { ok: false, errorKind: "timeout", error: "agent exceeded " + Math.round(timeoutMs / 60000) + " min" };
+  const parsed = parse(r);
+  if (last) remoteSync(cwd, ["rm", "-f", last]);
+  const text = typeof parsed === "string" ? parsed : parsed.text;
+  const failed = r.code !== 0 || (typeof parsed === "object" && parsed.isError);
+  if (failed) return { ok: false, errorKind: classifyError(r.stderr + "\n" + text), error: (r.stderr + "\n" + text).trim().slice(0, 800), text };
+  return { ok: true, text, transport: "container-cli", durationMs: Date.now() - started };
+}
+
 async function viaCli(cfg, name, { cwd, prompt, mode, timeoutMs, logDir, tag }) {
+  if (isRemotePath(cwd)) return viaCliContainer(cfg, name, { cwd, prompt, mode, timeoutMs, logDir, tag });
   const p = cfg.orch.providers[name];
   const read = mode === "read";
   const started = Date.now();
@@ -232,6 +303,10 @@ async function viaAgy(cfg, name, { cwd, prompt, mode, timeoutMs, logDir, tag }) 
   const exe = agyExe();
   if (!exe) return { ok: false, errorKind: "unavailable", error: "agy (Antigravity CLI) not installed" };
   const read = mode === "read";
+  if (dk.isDocker(cfg)) {
+    if (!read) return { ok: false, errorKind: "unavailable", error: "agy is read-only inside the sandbox policy (its login lives in the Windows Credential Manager, so it cannot be containerised)" };
+    cwd = policyWorkspace(); // an EMPTY directory: nothing of the repo or the host is in its workspace
+  }
   const args = ["--input-format", "stream-json", "--output-format", "stream-json", "--print=", "--mode", read ? "plan" : "accept-edits"];
   if (!read) args.push("--dangerously-skip-permissions"); // headless cannot ask; the slot is isolated and scope-guarded
   if (p.agy?.model) args.push("--model", p.agy.model);
@@ -278,7 +353,7 @@ export async function runOnProvider(cfg, name, args) {
   if (spec.transport === "mock") return { provider: name, ...(await viaMock(cfg, name, args)) };
   const status = providerStatus(cfg, name);
   if (!status.available) return { provider: name, ok: false, errorKind: status.needsLogin ? "auth" : "unavailable", error: status.reason };
-  const order = [spec.transport, spec.fallbackTransport].filter(Boolean);
+  const order = dk.isDocker(cfg) ? [spec.engine === "agy" ? "agy" : "cli"] : [spec.transport, spec.fallbackTransport].filter(Boolean);
   let last;
   for (const t of order) {
     if (!status.transports.includes(t)) continue;

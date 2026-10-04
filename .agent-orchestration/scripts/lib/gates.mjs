@@ -2,7 +2,9 @@
 // Fail-fast, hermetic (scrubbed env), logs per gate, and never "fixes" anything by itself.
 import fs from "node:fs";
 import path from "node:path";
-import { run } from "./proc.mjs";
+import { run, isRemotePath } from "./proc.mjs";
+import { sanitizeSlot } from "./docker.mjs";
+import { slotJoin } from "./slotfs.mjs";
 import { agentEnv } from "./env.mjs";
 import { matchesAny } from "./glob.mjs";
 import { ensureDir } from "./store.mjs";
@@ -18,9 +20,10 @@ export function nodeTool(name) {
   return file;
 }
 
-function resolveCommand(argv) {
+function resolveCommand(argv, remote) {
   const [cmd, ...rest] = argv;
-  if (cmd === "npm" || cmd === "npx") return { file: process.execPath, args: [nodeTool(cmd), ...rest] };
+  // inside the sandbox container npm/npx are on PATH; on the host they are .cmd shims, so run their JS entry via node
+  if (!remote && (cmd === "npm" || cmd === "npx")) return { file: process.execPath, args: [nodeTool(cmd), ...rest] };
   return { file: cmd, args: rest };
 }
 
@@ -60,24 +63,41 @@ export async function runGates(cfg, { cwd, ids, changed, baseSha, logDir, onGate
       results.push({ id, skipped: true, reason: "no matching changed files" });
       continue;
     }
-    const argv = expand(gate.run, { changed, baseSha, lintExcluding: gate.when?.excluding ?? [] });
+    if (gate.external) {
+      results.push({ id, skipped: true, external: true, reason: "EXTERNAL_GATE — " + gate.external });
+      continue;
+    }
+    const remote = isRemotePath(cwd);
+    if (remote && gate.hostDockerOnly) {
+      results.push({ id, skipped: true, external: true, reason: "needs the host Docker daemon (Testcontainers) — EXTERNAL_GATE, run it manually on the developer machine" });
+      continue;
+    }
+    const argv = expand(remote && gate.runLinux ? gate.runLinux : gate.run, { changed, baseSha, lintExcluding: gate.when?.excluding ?? [] });
     if (!argv) {
       results.push({ id, skipped: true, reason: "nothing to lint" });
       continue;
     }
-    const { file, args } = resolveCommand(argv);
+    const { file, args } = resolveCommand(argv, remote);
     const logFile = path.join(logDir, `gate-${id}.log`);
     fs.rmSync(logFile, { force: true });
     onGate(id, "start");
-    const r = await run(file, args, {
-      cwd,
-      env: agentEnv({ AO_GATE: id }),
-      timeoutMs: minutes(gate.timeoutMinutes ?? 20),
-      logFile,
-    });
+    let r;
+    try {
+      r = await run(file, args, {
+        cwd: gate.cwd ? slotJoin(cwd, gate.cwd) : cwd,
+        env: remote ? undefined : agentEnv({ AO_GATE: id }),
+        remoteEnv: { CI: "1", AO_GATE: id, FORCE_COLOR: "0", ...Object.fromEntries(Object.entries(gate.env ?? {}).filter(([k]) => !k.startsWith("$"))) },
+        timeoutMs: minutes(gate.timeoutMinutes ?? 20),
+        logFile,
+      });
+    } finally {
+      if (remote) sanitizeSlot(cwd); // agent-authored code just ran here: never trust the repo config afterwards
+    }
     const ok = r.code === 0 && !r.timedOut;
     const tail = `${r.stdout}\n${r.stderr}`.trim().split("\n").slice(-60).join("\n").slice(-6000);
     const res = { id, ok, code: r.code, timedOut: r.timedOut, durationMs: r.durationMs, logFile, command: argv.join(" ").slice(0, 400), tail: ok ? "" : tail };
+    const ext = /^AO_EXTERNAL_TESTS: (.+)$/m.exec(`${r.stdout}`);
+    if (ext) res.externalTests = ext[1].split(",").map((s) => s.trim()).filter(Boolean);
     results.push(res);
     onGate(id, ok ? "pass" : "fail");
     if (!ok) return { ok: false, results, failed: res };

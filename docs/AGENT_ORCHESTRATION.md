@@ -13,50 +13,57 @@ Wave/MD planları ─► Orchestrator ─► Planner ─► Task Queue ─► Im
 
 | Parça | Ne | Nerede |
 |---|---|---|
-| **Agent Canvas 1.24.0** (OpenHands, MIT) | Tarayıcı kontrol merkezi + Agent Server (agent-server 1.49.6). Claude ve Codex konuşmaları burada görünür. | `http://127.0.0.1:8000/` — yalnızca loopback |
-| **Orchestrator** | Deterministik Node kodu (LLM değil): kuyruk, kilit, worktree, gate, commit | `.agent-orchestration/scripts/` |
-| **Roller** | planner · implementer · tester · reviewer · spec-guardian (LLM rolleri) | `.agent-orchestration/agents/*.md` |
-| **Provider'lar** | Claude Code (ACP, abonelik girişi) · Codex (ACP, abonelik girişi) · Gemini (Antigravity `agy` CLI) | `config/orchestration.json › providers` |
-| **Worktree slot'ları** | Her görev kendi izole git worktree'sinde çalışır | `C:\Projects\.agent-wt\kpss\slot-N` (depo ağacının dışında, kısa yol) |
-| **Entegrasyon dalı** | Başarılı görevlerin **yerel** commit'leri | `agents/integration` (hiçbir zaman push edilmez) |
-| **Makine-düzeyi veri** | Canvas kurulumu, sağlayıcı adaptörleri, DPAPI ile şifreli anahtarlar | `%USERPROFILE%\.agent-orchestration\` (repo dışı) |
+| **Orchestrator** | Deterministik Node kodu (LLM değil): kuyruk, kilit, slot, gate, commit | `.agent-orchestration/scripts/` (host) |
+| **Sandbox** | Ajanların ve gate'lerin çalıştığı **tek yer**: sıkılaştırılmış Linux container (`ao-agent`) | Docker Desktop, imaj `ao-agent:1` (`sandbox/Dockerfile`) |
+| **Slot'lar** | Her görev, container içindeki `/slots` hacminde (named volume) kendi git **klonunda** çalışır | `/slots/slot-N` — host'tan görünmez |
+| **Entegrasyon dalı** | Başarılı görevlerin **yerel** commit'leri; slot→host yalnızca doğrulanmış *bundle* ile geçer | `agents/integration` (asla push edilmez) |
+| **Roller** | planner · implementer · tester · reviewer · spec-guardian | `.agent-orchestration/agents/*.md` |
+| **Provider'lar** | Claude Code ve Codex **container içinde** (CLI, kendi girişleriyle) · Gemini: Antigravity `agy` (yalnızca salt-okunur roller, host) | `config/orchestration.json › providers` |
+| **Agent Canvas 1.24.0** | OpenHands kontrol merkezi/arayüz (127.0.0.1:8000, anahtarlı). Gece koşusunun **yürütme yolunda değildir** (bkz. karar kaydı) | `agents:canvas:*` |
+| **Makine-düzeyi veri** | Canvas kurulumu, DPAPI ile şifreli anahtarlar, yedekler | `%USERPROFILE%\.agent-orchestration\` (repo dışı) |
 
-Orchestration kodu `chore/agent-orchestration` dalındadır ve **`C:\Projects\.agent-wt\control`** worktree'sinde durur. Komutlar oradan çalıştırılır:
+Orchestration kodu `chore/agent-orchestration` dalındadır ve **`C:\Projects\.agent-wt\control`** worktree'sinde durur:
 
 ```powershell
 cd C:\Projects\.agent-wt\control
 npm run agents:status
 ```
 
-(İstersen bu dalı kendi çalışma dalına merge edebilirsin; kod kendi bulunduğu checkout'a göre çalışır ve hedef depoyu `git common dir`'den bulur.)
-
-### Neden böyle (kısa karar kaydı)
-- **Docker sandbox seçilmedi:** Agent Canvas'ın Docker yolu yalnızca `/projects` bağlar, host login'lerini göremez; Windows `node_modules` ikili dosyaları Linux'ta çalışmaz; çoklu-sandbox (Option 3) yerel Windows'ta desteklenmiyor (WSL2'de kullanıcı dağıtımı yok). Önceliğin (1) güvenlik (2) mevcut abonelik girişleri olduğundan **host üzerinde, yalnızca loopback, anahtarlı** hibrit mimari kullanıldı: izolasyon *görev başına git worktree* + *temizlenmiş ortam* + *mekanik kapsam muhafızı* ile sağlanır.
-- **Agent Canvas 1.24.0 gerçeği:** README "loopback-only" dese de 1.24.0'da ingress (8000) ve static server (3001) host belirtmeden `listen` ediyor (tüm arayüzler). `scripts/canvas/loopback-only.mjs` (NODE_OPTIONS `--import`) bunu 127.0.0.1'e zorlar; her açılışta ve `agents:preflight`'ta ağdan doğrulanır.
-- **Gemini = Antigravity:** Google, Gemini CLI'ı bireysel hesaplar için kapattı (`IneligibleTierError … migrate to the Antigravity suite`). Bu yüzden Canvas'ın yerleşik `gemini-cli` ACP sağlayıcısı kullanılamaz; Gemini modelleri kurulu **`agy`** CLI'ı ile (headless, stream-json) çağrılır. Bu çağrılar Canvas arayüzünde görünmez ama aynı kuyruk/gate/rapor hattından geçer.
+### Karar kaydı (neden böyle)
+- **Docker sandbox (kesin izolasyon).** Container'da host'a ait **hiçbir şey yoktur**: bind mount yok, `docker.sock` yok, salt-okunur kök dosya sistemi, tüm Linux capability'leri düşürülmüş, `no-new-privileges`, root olmayan kullanıcı, pid/bellek/cpu limiti. `.env*`, `~\.ssh`, tarayıcı/Windows credential store'ları, diğer projeler, geliştiricinin kendi git deposu — hiçbiri *adlandırılamaz* bile; "ACCESS DENIED" yerine "yok". Çalışma ortamı CI ile aynıdır (ubuntu, Node 22). `agents:sandbox:test` bunu gerçek probe'lar ve gerçek ajanlarla sınar.
+- **Neden AppContainer / ayrı Windows kullanıcısı değil.** Admin'siz AppContainer'ı denedim: çekirdek seviyesinde izolasyon çalışıyor (gerçek `.env.local`, Chrome `Login Data`, Credential Vault, DPAPI hepsi `EPERM`), ama araçlarla **uyumsuz**: libuv AppContainer'da `\\?\pipe\uv\…` oluşturamayıp *sonsuz döngüye* giriyor (her Node alt süreci ve ACP adaptörleri takılır), Rust `canonicalize` (Codex) `ACCESS_DENIED` veriyor, Git-Bash (MSYS2) `\BaseNamedObjects` erişimi yüzünden çalışmıyor, `agy`'nin girişi Credential Manager'da. Ayrı Windows kullanıcısı ise admin ister. Docker bunların hiçbirine sahip değil ve zaten kurulu.
+- **Git nesneleri yalnızca bundle ile geçer.** Host, ajan tarafından yazılabilir bir depoda asla git çalıştırmaz; slot'ta `.git/config`/hook sabotajı host'ta çalışamaz (ayrıca her rol/gate sonrasında slot'un `.git`'i yeniden yazılır).
+- **Agent Canvas 1.24.0 gerçeği:** README "loopback-only" dese de 1.24.0'da ingress (8000) ve static server (3001) tüm arayüzleri dinliyor; `scripts/canvas/loopback-only.mjs` bunu 127.0.0.1'e zorlar ve her açılışta ağdan doğrulanır. Canvas artık kendi gizli konsolunda (`Start-Process`) çalışır; bir konsol Ctrl+C olayı onu düşüremez (bir kez gözlendi, `0xC000013A`). Sandbox'taki ajanlar host'taki Canvas API'sine anahtarları olmadığı için kullanamaz.
+- **Gemini = Antigravity.** Gemini CLI bireysel hesaplar için kapatıldı (`IneligibleTierError`); Gemini rolü kurulu `agy` ile çalışır. `agy` girişini Windows Credential Manager'da tuttuğundan container'a alınamaz → yalnızca **salt-okunur** rollerde (reviewer, spec guardian, planner değil), **boş bir çalışma alanından**, headless plan modunda, diff prompt'a gömülü olarak çalışır; araç izinleri otomatik reddedilir (çalışma alanı dışı `read_file` denemesi gerçekten reddedildi). Bu koruma *uygulama seviyesindedir*, çekirdek seviyesinde değildir — bkz. §10.
 
 ## 2. Nasıl başlatılır
 
+Bir kez (gerekirse):
+
 ```powershell
 cd C:\Projects\.agent-wt\control
-
-npm run agents:canvas:start      # bir kez (127.0.0.1:8000; ilk açılışta Python bileşenleri iner)
-npm run agents:canvas:key        # API anahtarını panoya kopyalar (ekrana yazmaz) → tarayıcıda yapıştır
-npm run agents:preflight         # her ön koşulu kontrol eder
-npm run agents:waves             # roadmap'ten çıkarılan wave grafiği + ilerleme kanıtı
+npm run agents:sandbox:build     # imajı kurar (≈2 dk)
+npm run agents:sandbox:up        # sıkılaştırılmış container'ı başlatır + denetler
+npm run agents:sandbox:login -- claude   # container içinde Claude girişi (interaktif terminal; tarayıcıda onay)
+npm run agents:sandbox:login -- codex    # container içinde Codex girişi (cihaz kodu)
+npm run agents:sandbox:test      # izolasyon testi (gerçek ajanlar dummy secret'ı okumaya çalışır)
+npm run agents:preflight
+npm run agents:waves
 ```
+
+(İsteğe bağlı kontrol merkezi: `npm run agents:canvas:start`, anahtar için `agents:canvas:key`.)
 
 Gerçek iş için **sıra**:
 
-1. `config/authorization.json` içine yetkilendirdiğin dilimi ekle (ör. `{ "wave": 4, "slice": "W4-G", … }`). Yetki yoksa **hiçbir şey planlanmaz/çalıştırılmaz** — projenin dilim-bazlı yetkilendirme yönetişimine uygun olarak.
-2. `npm run agents:plan -- --wave 4 --slice W4-G` → planner (salt-okunur) görevleri `queue/proposed/<planId>.md` olarak önerir.
-3. Planı oku, uygunsa `npm run agents:approve -- <planId>` (görevler kuyruğa girer; roadmap sha256'sı her göreve damgalanır).
-4. `npm run agents:start` → preflight → kuyruk → dağıtım. (Gece modu = aynı döngü + gece korumaları.)
+1. `config/authorization.json` içine yetkilendirdiğin dilimi ekle. Yetki yoksa **hiçbir şey planlanmaz/çalıştırılmaz**. Commit kanıtı olan bir dilim (ör. W4-G) **tekrar planlanamaz**.
+2. `npm run agents:plan -- --wave N --slice X` → planner görevleri `queue/proposed/<planId>.md` olarak önerir.
+3. Planı oku, uygunsa `npm run agents:approve -- <planId>`.
+4. `npm run agents:start` → preflight → kuyruk → dağıtım (gece modu = aynı döngü + gece korumaları).
 5. Sabah: `npm run agents:report` ve `npm run agents:status`.
 
-Diğer komutlar: `agents:tasks`, `agents:unblock -- <taskId>` (insan kararı sonrası), `agents:providers -- --test`, `agents:selftest`.
+Diğer komutlar: `agents:tasks`, `agents:unblock -- <taskId>`, `agents:providers -- --test`, `agents:selftest`, `agents:rebase-base -- --to <commit>` (taban commit'i ilerletir; yalnızca kuyruk boşken).
 
-> **Uyarı:** Ana checkout'ta commit edilmemiş değişiklikler (ör. W4-G çalışması) ajanlar tarafından **görülmez** — ajanlar sabitlenmiş base commit'ten çalışır. Aynı işi tekrar ürettirmemek için gerçek koşudan önce o çalışmayı commit etmeyi/kaydetmeyi sen karar ver.
+> **Taban commit:** ajanlar sabitlenmiş base commit'ten çalışır (`state/base.json`). Ana checkout'ta commit edilmemiş değişiklikler ajanlar tarafından görülmez; commit edildikten sonra `agents:rebase-base` ile taban ilerletilir.
 
 ## 3. Nasıl durdurulur
 
@@ -119,9 +126,14 @@ Aynı `agents:start` döngüsü; ek korumalar (`config › night`): azami süre 
 
 ## 10. Güvenlik sınırları (dürüst liste)
 
-Garanti edilenler: Canvas yalnızca 127.0.0.1 ve anahtarlı; tünel/port-forward/firewall kuralı yok; alt süreçler **allowlist'li ortam** alır (SUPABASE_*/DATABASE_URL*/token/`CLAUDE_CODE_*` sızmaz); ajanlar geliştirici checkout'unda değil izole worktree'de çalışır (gitignore'lu `.env*` dosyaları worktree'de bulunmaz); `git push`/`reset --hard`/deploy kod yolu yok; salt-okunur rollerin hiçbir şey değiştirmediği git ile kanıtlanır ve değiştirirse geri alınır.
+**Kanıtlananlar** (`agents:sandbox:test`): ajanlar ve gate'ler yalnızca container içinde çalışır; container'da host dosyası yoktur (gerçek `.env.local` ve bir dummy secret 14 farklı yol yazımıyla aranır, bulunamaz; dummy token container'ın hiçbir yerinde yoktur); kök dosya sistemi salt-okunur, capability yok, `docker.sock` yok; `agents:start` `requireSandbox` ile sandbox'sız çalışmayı reddeder; `git push`/`reset --hard`/deploy kod yolu yoktur; salt-okunur rollerin hiçbir şey değiştirmediği git ile kanıtlanır; Canvas yalnızca 127.0.0.1 ve anahtarlı; alt süreçler allowlist'li ortam alır.
 
-**Kalan risk (yerel Windows'ta OS sandbox yok):** ajanlar sizin kullanıcı yetkinizle çalışır; mutlak yolla `C:\Projects\KPSS-OS\.env.local` gibi dosyaları *okuyabilirler*. Önlemler: scope guard secret-benzeri içeriği commit'e sokmaz, prompt'lar `.env` okumayı yasaklar. Önerilen sertleştirme: gece koşusunu ayrı bir standart Windows kullanıcısıyla çalıştırmak ve makinede üretim anahtarı tutmamak. Bu bilinçli olarak otomatikleştirilmedi (yönetici izni/geri dönüşü zor).
+**Kalan riskler:**
+1. **Gemini (agy) çekirdek seviyesinde izole değildir.** Salt-okunur rollerde, boş çalışma alanından, headless plan modunda çalışır; araç izinleri harness tarafından reddedilir ve dummy secret testi sızıntı göstermedi — ama bu agy'nin kendi izin motoruna güvenmektir. İstersen reviewer/guardian için Gemini'yi `config/orchestration.json`'dan çıkar (Claude/Codex container'da çalışır).
+2. **Container'dan host loopback'ine erişim.** `host.docker.internal` ağ geçidi üzerinden host'ta 0.0.0.0/loopback'te dinleyen servisler (ör. yerel test Postgres'leri 5432…) erişilebilir olabilir. Canvas API'si anahtarsız kullanılamaz. Yerel dev DB'leri yalnızca test verisi içerir; yine de üretim kimlik bilgisi bu makinede dev servisinde tutulmamalıdır.
+3. **Slot'lar aynı container'ı paylaşır.** Eşzamanlı iki implementer birbirinin çalışma alanını görebilir (aynı güven alanı, sır yok). Slot başına ayrı uid ile sertleştirilebilir.
+4. **Sağlayıcı oturumları container'dadır.** Claude/Codex abonelik token'ları `ao-home` hacmindedir; ajan kendi sağlayıcısının token'ını okuyabilir (kaçınılmaz). Host'taki oturumlarınızdan ayrı, bağımsız girişlerdir.
+5. **Spring Testcontainers (`spring:test`)** container'da `docker.sock` olmadığı için sandbox'ta çalışmaz: EXTERNAL_GATE olarak raporlanır (host'ta elle).
 
 ## 11. Sorun giderme
 
@@ -134,18 +146,23 @@ Garanti edilenler: Canvas yalnızca 127.0.0.1 ve anahtarlı; tünel/port-forward
 | Gemini `IneligibleTierError` | Normal: Gemini CLI kapandı; Gemini rolü `agy` kullanır. `agy` login için: `agy` komutunu interaktif çalıştır |
 | Provider "cooling down" | `state/provider-health.json` (kendiliğinden biter) — rate limit/oturum |
 | Görev BLOCKED | `reports/<id>/BLOCKER.md` → karar ver → `npm run agents:unblock -- <id>` |
-| Slot bozuldu | `npm run agents:uninstall` slot'ları siler; branch'ler kalır |
-| Uzun yol hataları | Slot kökü kısa tutuldu (`C:\Projects\.agent-wt\kpss`); `LongPathsEnabled=0` |
+| Slot bozuldu | `docker exec ao-agent rm -rf /slots/slot-N` (bir sonraki görevde yeniden klonlanır) |
+| Container yok / sağlıksız | `npm run agents:sandbox:up`; sertleştirme denetimi `agents:sandbox:status` |
+| Claude/Codex "not logged in" | `npm run agents:sandbox:login -- claude` / `-- codex` (container içinde ayrı giriş) |
+| `spring-check` `jansi … noexec` | `/tmp` tmpfs'i `exec` ile oluşturulmuş olmalı: `agents:sandbox:down` + `up` |
 
 ## 12. Nasıl tamamen kaldırılır
 
 ```powershell
 cd C:\Projects\.agent-wt\control
-npm run agents:uninstall -- --yes      # Canvas durur, slot'lar silinir, %USERPROFILE%\.agent-orchestration silinir (Canvas, adaptörler, anahtarlar)
+npm run agents:sandbox:down                  # container'ı kaldırır
+docker volume rm ao-slots ao-home            # slot'lar ve sandbox içindeki girişler
+docker image rm ao-agent:1
+npm run agents:uninstall -- --yes            # Canvas durur; %USERPROFILE%\.agent-orchestration silinir (Canvas, anahtarlar, yedekler)
 cd C:\Projects\KPSS-OS
 git worktree remove C:\Projects\.agent-wt\control
-git branch -D chore/agent-orchestration agents/integration   # ve agents/task/* dalları (isteğe bağlı)
-git update-ref -d refs/backups/pre-agent-orchestration-<zaman>  # güvenlik snapshot'ı (isteğe bağlı)
+git branch -D chore/agent-orchestration agents/integration      # isteğe bağlı
+git update-ref -d refs/backups/pre-agent-orchestration-<zaman>   # güvenlik snapshot'ları (isteğe bağlı)
 ```
 
 Mevcut Claude/Codex/Gemini ayarların (`AGENTS.md`, `CLAUDE.md`, `.claude/`, `.codex/`, `.gemini/`, `.agents/`, MCP'ler, skill'ler) hiçbir adımda değiştirilmedi veya silinmedi.

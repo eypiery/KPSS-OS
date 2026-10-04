@@ -11,6 +11,7 @@ import { currentBranch, resolveBase } from "./worktrees.mjs";
 import { providerStatus } from "./providers.mjs";
 import { healthReport, providerOrder, providerCooldown, realKeys } from "./dispatch.mjs";
 import * as canvas from "../canvas/canvas.mjs";
+import * as dk from "./docker.mjs";
 
 const PROTECTED_BRANCHES = ["main", "master", "production", "prod", "release"];
 
@@ -81,8 +82,29 @@ export async function preflight(cfg, { log = () => {}, offline = false } = {}) {
   const queued = fs.existsSync(tasksDir) ? fs.readdirSync(tasksDir).filter((f) => f.endsWith(".json")).length : 0;
   add("ok", "queue", `${queued} task(s) in queue`);
 
+  /* ---- sandbox (where agents and gates run) ------------------------------------------ */
+  const sb = cfg.orch.sandbox ?? { mode: "none" };
+  if (sb.requireSandbox && !dk.isDocker(cfg)) add("fail", "sandbox", "sandbox.requireSandbox is true but sandbox.mode is not 'docker': agents would run with the developer's full user rights");
+  if (dk.isDocker(cfg)) {
+    if (!dk.dockerAvailable()) add("fail", "sandbox-docker", "Docker daemon is not reachable — start Docker Desktop");
+    else if (!dk.imagePresent(cfg)) add("fail", "sandbox-image", `image ${sb.image} missing — run: npm run agents:sandbox:build`);
+    else {
+      try {
+        dk.ensureContainer(cfg);
+        const audit = dk.auditContainer(cfg);
+        const bad = audit.filter((c) => !c.ok);
+        add(bad.length ? "fail" : "ok", "sandbox-hardening", bad.length ? "FAILED: " + bad.map((c) => `${c.name} (${c.detail})`).join("; ") : `container ${sb.container}: ${audit.map((c) => c.name).slice(1, 8).join(", ")}`);
+        const logins = dk.loginState(cfg);
+        for (const [who, ok] of Object.entries(logins)) add(ok ? "ok" : "warn", `sandbox-login:${who}`, ok ? "logged in inside the container" : `NOT logged in inside the container — run: npm run agents:sandbox:login -- ${who}`);
+      } catch (e) {
+        add("fail", "sandbox-container", e.message);
+      }
+    }
+    add("warn", "sandbox-gemini", "Gemini/agy cannot be containerised (login lives in the Windows Credential Manager): READ-ONLY roles only, empty workspace, headless plan mode — application-level, not kernel-enforced isolation");
+  }
+
   /* ---- Agent Canvas ---------------------------------------------------------------- */
-  const usesCanvas = realKeys(cfg.orch.providers).map((k) => cfg.orch.providers[k]).some((p) => p.transport === "canvas" && p.enabled);
+  const usesCanvas = !dk.isDocker(cfg) && realKeys(cfg.orch.providers).map((k) => cfg.orch.providers[k]).some((p) => p.transport === "canvas" && p.enabled);
   if (usesCanvas && !offline) {
     const v = canvas.installedVersion();
     add(v === cfg.orch.canvas.version ? "ok" : "fail", "canvas-install", `installed ${v ?? "none"}, expected ${cfg.orch.canvas.version}`);

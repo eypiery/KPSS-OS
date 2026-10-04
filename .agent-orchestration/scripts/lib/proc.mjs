@@ -4,6 +4,41 @@ import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 
+/**
+ * Remote execution (Docker sandbox). When a working directory lives under `prefix` (e.g. "/slots/"), the
+ * command is NOT run on the host: it is run inside the sandbox container through `docker exec`. Callers keep
+ * using run()/git() unchanged — the routing is decided purely by the path.
+ */
+let remote = null;
+export function setRemote(r) {
+  remote = r;
+}
+export const isRemotePath = (p) => !!remote && typeof p === "string" && p.startsWith(remote.prefix);
+export const remoteInfo = () => remote;
+
+function dockerExecArgs(cwd, argv, { env = {}, input = false, timeoutMs = 0 } = {}) {
+  const args = ["exec"];
+  if (input) args.push("-i");
+  args.push("-w", cwd);
+  for (const [k, v] of Object.entries(env)) if (v !== undefined && v !== null) args.push("-e", `${k}=${v}`);
+  args.push(remote.container);
+  // docker never kills an exec'd process when the client dies, so the time limit lives inside the container
+  if (timeoutMs > 0) args.push("timeout", "-k", "20", String(Math.ceil(timeoutMs / 1000)));
+  args.push(...argv);
+  return args;
+}
+
+/** Synchronous exec inside the sandbox container (used for short git/file operations). */
+export function remoteSync(cwd, argv, { input, env, timeoutMs = 120_000, binary = false } = {}) {
+  const r = spawnSync("docker", dockerExecArgs(cwd, argv, { env, input: input !== undefined, timeoutMs }), {
+    encoding: binary ? null : "utf8",
+    input,
+    windowsHide: true,
+    maxBuffer: 256 * 1024 * 1024,
+  });
+  return r;
+}
+
 export function killTree(pid) {
   if (!pid) return;
   try {
@@ -35,7 +70,15 @@ export function isAlive(pid) {
  * @returns {Promise<{code:number|null, signal:string|null, timedOut:boolean, stdout:string, stderr:string, durationMs:number}>}
  */
 export function run(cmd, args = [], o = {}) {
-  const { cwd, env, input, timeoutMs = 0, logFile, maxBuffer = 4_000_000, shell = false } = o;
+  let { cwd, env, input, timeoutMs = 0, logFile, maxBuffer = 4_000_000, shell = false } = o;
+  if (isRemotePath(cwd)) {
+    // execute inside the sandbox container; host env is deliberately NOT forwarded
+    args = dockerExecArgs(cwd, [cmd, ...args], { env: o.remoteEnv ?? {}, input: input !== undefined, timeoutMs });
+    cmd = "docker";
+    cwd = undefined;
+    env = process.env;
+    shell = false;
+  }
   return new Promise((resolve) => {
     const started = Date.now();
     let stdout = "";
@@ -85,6 +128,15 @@ export function run(cmd, args = [], o = {}) {
 
 /** Synchronous git helper (git is fast and we want strict ordering around worktree ops). */
 export function git(cwd, args, { allowFail = false, input } = {}) {
+  if (isRemotePath(cwd)) {
+    // hooks and fsmonitor are neutralised for every orchestrator-run git command inside a slot
+    const gargs = ["git", "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "-c", "core.quotepath=false", "-c", "protocol.ext.allow=never", ...args];
+    const rr = remoteSync(cwd, gargs, { input });
+    if (rr.status !== 0 && !allowFail) {
+      throw new Error(`git ${args.join(" ")} failed (${rr.status}) in ${cwd}: ${(rr.stderr || rr.stdout || "").trim()}`);
+    }
+    return { code: rr.status, stdout: (rr.stdout || "").trimEnd(), stderr: (rr.stderr || "").trimEnd() };
+  }
   const r = spawnSync("git", ["-c", "core.longpaths=true", "-c", "core.quotepath=false", ...args], {
     cwd,
     encoding: "utf8",

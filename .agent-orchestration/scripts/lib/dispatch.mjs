@@ -8,6 +8,8 @@ import { providerStatus, runOnProvider, extractResult } from "./providers.mjs";
 import { assertValid, validate } from "./validate.mjs";
 import { minutes } from "./config.mjs";
 import { logEvent } from "./tasks.mjs";
+import * as dk from "./docker.mjs";
+import { isRemotePath } from "./proc.mjs";
 
 const healthFile = () => path.join(dirs.state, "provider-health.json");
 const readHealth = () => readJson(healthFile(), {});
@@ -62,6 +64,8 @@ export function providerOrder(cfg, roleKey, { sensitive = false, avoid = null } 
   const role = cfg.orch.roles[roleKey];
   const base = sensitive && role.providersSensitive ? role.providersSensitive : role.providers;
   let list = base.filter((p) => cfg.orch.providers[p]?.enabled !== false);
+  // the Gemini/agy engine cannot be containerised: inside the sandbox policy it only ever takes READ-ONLY roles
+  if (dk.isDocker(cfg) && role.mode !== "read") list = list.filter((p) => cfg.orch.providers[p]?.engine !== "agy");
   if (avoid && role.preferDifferentFromImplementer) {
     list = [...list.filter((p) => p !== avoid), ...list.filter((p) => p === avoid)];
   }
@@ -74,6 +78,14 @@ export function providerOrder(cfg, roleKey, { sensitive = false, avoid = null } 
  * @returns {Promise<{ok:boolean, provider?:string, result?:any, text?:string, outage?:boolean, retryAfterMs?:number, error?:string, errorKind?:string, tried:object[]}>}
  */
 export async function runRole(cfg, roleKey, opts) {
+  try {
+    return await runRoleInner(cfg, roleKey, opts);
+  } finally {
+    if (isRemotePath(opts.cwd)) dk.sanitizeSlot(opts.cwd); // agent code just ran in this slot: re-assert trust in its .git
+  }
+}
+
+async function runRoleInner(cfg, roleKey, opts) {
   const order = providerOrder(cfg, roleKey, { sensitive: opts.sensitive, avoid: opts.avoid });
   const tried = [];
   const readOnly = cfg.orch.roles[roleKey].mode === "read";
@@ -115,16 +127,16 @@ export async function runRole(cfg, roleKey, opts) {
         return { ok: false, provider, errorKind: r.errorKind, error: r.error, text: r.text, tried };
       }
       markHealthy(provider);
-      if (!opts.resultSchema) return { ok: true, provider, text: r.text, tried, transport: r.transport };
+      if (!opts.resultSchema) return { ok: true, provider, text: r.text, tried, transport: r.transport, independent: opts.avoid ? provider !== opts.avoid : null };
       const ex = extractResult(r.text);
       if (ex.ok) {
         const errs = validate(opts.resultSchema, ex.value);
-        if (!errs.length) return { ok: true, provider, result: ex.value, text: r.text, tried, transport: r.transport };
+        if (!errs.length) return { ok: true, provider, result: ex.value, text: r.text, tried, transport: r.transport, independent: opts.avoid ? provider !== opts.avoid : null };
         tried.push({ provider, resultInvalid: errs.slice(0, 3) });
       } else tried.push({ provider, resultInvalid: ex.error });
       if (!(readOnly || opts.requireResult)) {
         // write role: the git diff is the evidence; a missing/invalid result block is not fatal
-        return { ok: true, provider, result: null, text: r.text, tried, transport: r.transport, resultMissing: true };
+        return { ok: true, provider, result: null, text: r.text, tried, transport: r.transport, resultMissing: true, independent: opts.avoid ? provider !== opts.avoid : null };
       }
     }
   }

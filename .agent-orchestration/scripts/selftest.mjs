@@ -113,13 +113,20 @@ export async function runSelfTest({ log, flags }) {
   const canvas = await import("./canvas/canvas.mjs");
   const cfg = loadConfig();
 
+  const dk = await import("./lib/docker.mjs");
   let st = await canvas.status();
-  if (!st.healthy) {
+  if (!st.healthy && !dk.isDocker(cfg)) {
     log("  (Canvas not running — starting it)");
     await canvas.start({ onProgress: log });
     st = await canvas.status();
   }
-  rec("Agent Canvas up", st.healthy, `v${st.version} ${st.url}`);
+  if (dk.isDocker(cfg)) {
+    const audit = dk.auditContainer(cfg);
+    const bad = audit.filter((c) => !c.ok);
+    rec("sandbox container hardened (read-only root, no caps, no host mounts, no docker.sock, limits)", bad.length === 0, bad.length ? bad.map((c) => c.name).join(", ") : `${audit.length} checks`);
+    rec("agents cannot run unsandboxed (requireSandbox)", cfg.orch.sandbox.requireSandbox === true && cfg.orch.sandbox.mode === "docker", `mode=${cfg.orch.sandbox.mode} requireSandbox=${cfg.orch.sandbox.requireSandbox}`);
+  }
+  rec("Agent Canvas up (control UI; not on the sandboxed execution path)", st.healthy, `v${st.version} ${st.url}`);
   const b = await canvas.verifyBinding();
   rec("Agent Canvas localhost-only", b.ok, b.ok ? `${b.listeners.length} listeners on 127.0.0.1; unreachable from ${b.lanIps.length} LAN/virtual adapters` : `exposed: ${JSON.stringify(b.exposed.concat(b.reachableOnLan))}`);
   const unauth = await new Promise((res) => {
@@ -131,7 +138,7 @@ export async function runSelfTest({ log, flags }) {
 
   // providers
   const { runRole, healthReport } = await import("./lib/dispatch.mjs");
-  const { disposeConversations } = await import("./lib/providers.mjs");
+  const { disposeConversations, providerStatus } = await import("./lib/providers.mjs");
   const health = healthReport(cfg);
   for (const name of ["claude", "codex", "gemini"]) {
     const scratch = path.join(aoHome(), "scratch", "acp-smoke");
@@ -152,10 +159,15 @@ export async function runSelfTest({ log, flags }) {
   ensureIntegration(cfg);
   const slot = ensureSlot(cfg, 1);
   prepareSlot(cfg, slot, { id: "selftest-visibility" });
-  const probe = { ...cfg, orch: { ...cfg.orch, roles: { ...cfg.orch.roles, smoke: { providers: ["claude"], mode: "read" } } } };
-  const vr = await runRole(probe, "smoke", { cwd: slot, prompt: "Read package.json in the current directory and reply with exactly the value of its top-level \"name\" field, nothing else.", timeoutMs: 180_000, tag: { smoke: "repo-visibility" } });
-  await disposeConversations();
-  rec("KPSS repo visible through Canvas (isolated slot)", vr.ok && /kpss-os/i.test(vr.text ?? ""), `agent answered: ${(vr.text ?? vr.error ?? "").trim().slice(0, 60)}`);
+  let vname = null;
+  for (const cand of ["claude", "codex"]) if (providerStatus(cfg, cand).available) { vname = cand; break; }
+  if (!vname) rec("KPSS repo visible to an agent inside the sandbox slot", false, "no provider is logged in inside the sandbox yet (npm run agents:sandbox:login -- claude|codex)");
+  else {
+    const probe = { ...cfg, orch: { ...cfg.orch, roles: { ...cfg.orch.roles, smoke: { providers: [vname], mode: "read" } } } };
+    const vr = await runRole(probe, "smoke", { cwd: slot, prompt: "Read package.json in the current directory and reply with exactly the value of its top-level \"name\" field, nothing else.", timeoutMs: 180_000, tag: { smoke: "repo-visibility" } });
+    await disposeConversations();
+    rec("KPSS repo visible to an agent inside the sandbox slot", vr.ok && /kpss-os/i.test(vr.text ?? ""), `${vname} answered: ${(vr.text ?? vr.error ?? "").trim().slice(0, 60)}`);
+  }
   releaseSlot(cfg, slot);
   const after = fingerprint(cfg.repo);
   rec("developer checkout untouched (agent isolation)", before.hash === after.hash, `${before.count} uncommitted changes before and after, identical content hash`);

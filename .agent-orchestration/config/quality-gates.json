@@ -1,80 +1,344 @@
 {
   "$comment": "Every command below is a REAL script from package.json / scripts/ / ci.yml (verified at setup time against HEAD f84052c). Nothing here is invented. Levels: task (every task) -> wave (before a wave can be called complete) -> final (before anything is handed to a human). Gates run with a scrubbed environment: no Supabase/DB secrets, so only hermetic checks are automated; DB-backed integration suites stay in the 'external' list.",
   "version": 1,
-
-  "levels": ["task", "wave", "final"],
-
+  "levels": [
+    "task",
+    "wave",
+    "final"
+  ],
   "gates": {
     "lint-changed": {
       "level": "task",
       "$comment": "package.json: \"lint\": \"eslint\" — scoped to the files this task changed so a task is not blamed for unrelated debt.",
-      "run": ["npx", "--no-install", "eslint", "--no-warn-ignored", "{changedLintable}"],
-      "when": { "anyChanged": ["**/*.ts", "**/*.tsx", "**/*.js", "**/*.mjs", "**/*.cjs"], "excluding": ["contracts/generated/**", "packages/contracts/src/generated/**", "**/dist/**", ".agent-orchestration/**"] },
+      "run": [
+        "npx",
+        "--no-install",
+        "eslint",
+        "--no-warn-ignored",
+        "{changedLintable}"
+      ],
+      "when": {
+        "anyChanged": [
+          "**/*.ts",
+          "**/*.tsx",
+          "**/*.js",
+          "**/*.mjs",
+          "**/*.cjs"
+        ],
+        "excluding": [
+          "contracts/generated/**",
+          "packages/contracts/src/generated/**",
+          "**/dist/**",
+          ".agent-orchestration/**"
+        ]
+      },
       "timeoutMinutes": 10
     },
     "typecheck": {
       "level": "task",
       "$comment": "package.json: \"typecheck\": \"tsc --noEmit\"",
-      "run": ["npm", "run", "typecheck", "--silent"],
-      "when": { "anyChanged": ["**/*.ts", "**/*.tsx", "tsconfig*.json"] },
+      "run": [
+        "npm",
+        "run",
+        "typecheck",
+        "--silent"
+      ],
+      "when": {
+        "anyChanged": [
+          "**/*.ts",
+          "**/*.tsx",
+          "tsconfig*.json"
+        ]
+      },
       "timeoutMinutes": 20
     },
     "unit-related": {
       "level": "task",
       "$comment": "vitest (package.json: \"test\": \"vitest run\"), restricted to tests related to the changed files; vitest.config.ts already excludes *.integration.test.ts so no DB is touched.",
-      "run": ["npx", "--no-install", "vitest", "run", "--passWithNoTests", "--changed", "{baseRef}"],
-      "when": { "anyChanged": ["src/**", "packages/**", "services/**/*.ts", "services/**/*.tsx", "scripts/**", "contracts/**"], "excluding": ["services/spring-platform/**"] },
+      "run": [
+        "npx",
+        "--no-install",
+        "vitest",
+        "run",
+        "--passWithNoTests",
+        "--changed",
+        "{baseRef}"
+      ],
+      "when": {
+        "anyChanged": [
+          "src/**",
+          "packages/**",
+          "services/**/*.ts",
+          "services/**/*.tsx",
+          "scripts/**",
+          "contracts/**"
+        ],
+        "excluding": [
+          "services/spring-platform/**"
+        ]
+      },
       "timeoutMinutes": 25
     },
     "boundaries": {
       "level": "task",
       "$comment": "package.json: \"test:boundaries\": \"tsx scripts/check-core-runtime-boundaries.ts\" (cross-context DB-access / authority guard)",
-      "run": ["npm", "run", "test:boundaries", "--silent"],
-      "when": { "anyChanged": ["src/**", "services/**", "packages/**", "scripts/check-core-runtime-boundaries.ts"], "excluding": ["services/spring-platform/**"] },
+      "run": [
+        "npm",
+        "run",
+        "test:boundaries",
+        "--silent"
+      ],
+      "when": {
+        "anyChanged": [
+          "src/**",
+          "services/**",
+          "packages/**",
+          "scripts/check-core-runtime-boundaries.ts"
+        ],
+        "excluding": [
+          "services/spring-platform/**"
+        ]
+      },
       "timeoutMinutes": 10
     },
     "contracts-check": {
       "level": "task",
       "$comment": "package.json: \"contracts:check\": \"node contracts/codegen/generate.mjs --check\" (generated contract drift)",
-      "run": ["npm", "run", "contracts:check", "--silent"],
-      "when": { "anyChanged": ["contracts/**", "packages/contracts/**"] },
+      "run": [
+        "npm",
+        "run",
+        "contracts:check",
+        "--silent"
+      ],
+      "when": {
+        "anyChanged": [
+          "contracts/**",
+          "packages/contracts/**"
+        ]
+      },
       "timeoutMinutes": 10
     },
     "spring-check": {
       "level": "task",
-      "$comment": "package.json: \"spring:check\": compile + unit + ArchUnit (no Docker). Needs JDK 21 (JAVA_HOME is forwarded).",
-      "run": ["npm", "run", "spring:check", "--silent"],
-      "when": { "anyChanged": ["services/spring-platform/**"] },
-      "timeoutMinutes": 30
+      "$comment": "spring:check recipe (-B test: compile + unit + ArchUnit, no Docker). Equivalent to `node scripts/spring.mjs <recipe>`; called directly because scripts/spring.mjs cannot spawn mvnw.cmd under Node >= 20.12 on Windows (spawnSync .cmd without shell -> EINVAL -> silent exit 1). Repo tooling bug, reported, not patched here.",
+      "run": [
+        "cmd.exe",
+        "/d",
+        "/s",
+        "/c",
+        "mvnw.cmd",
+        "-B",
+        "test"
+      ],
+      "when": {
+        "anyChanged": [
+          "services/spring-platform/**"
+        ]
+      },
+      "timeoutMinutes": 30,
+      "cwd": "services/spring-platform",
+      "runLinux": [
+        "sh",
+        "-c",
+        "EX=$(grep -rlE 'Testcontainers|PostgreSQLContainer|Stage6LocalHarness|PostgresSupport' --include='*.java' . | sed 's#.*/##; s#[.]java$##' | sort -u | paste -sd, -)\nif [ -n \"$EX\" ]; then echo \"AO_EXTERNAL_TESTS: $EX\"; ARG=\"-Dtest=!*IT,$(echo \"$EX\" | sed 's/[^,][^,]*/!&/g')\"; else ARG=\"-Dtest=!*IT\"; fi\nexec sh ./mvnw -B test -fae -Dsurefire.failIfNoSpecifiedTests=false $ARG"
+      ],
+      "runLinuxNote": "Sandbox has no docker.sock by design. Runs every surefire test that does NOT need a Docker daemon (class list for Testcontainers/harness users is derived from the sources at run time and printed as AO_EXTERNAL_TESTS). Those classes + all *IT are EXTERNAL_GATE here and run via spring-verify on the developer machine."
     },
-
     "full-unit": {
       "level": "wave",
       "$comment": "ci.yml: `npm test` (full vitest run, hermetic config)",
-      "run": ["npm", "test", "--silent"],
+      "run": [
+        "npm",
+        "test",
+        "--silent"
+      ],
       "timeoutMinutes": 40
     },
-    "full-typecheck": { "level": "wave", "run": ["npm", "run", "typecheck", "--silent"], "timeoutMinutes": 20 },
-    "full-lint": { "level": "wave", "$comment": "ci.yml: `npm run lint`", "run": ["npm", "run", "lint", "--silent"], "timeoutMinutes": 20 },
-    "full-boundaries": { "level": "wave", "run": ["npm", "run", "test:boundaries", "--silent"], "timeoutMinutes": 10 },
-    "journeys": { "level": "wave", "$comment": "ci.yml G3 gate: vitest journey-harness", "run": ["npx", "--no-install", "vitest", "run", "src/test/migration/journey-harness.test.ts"], "timeoutMinutes": 15 },
-    "security-gate": { "level": "wave", "$comment": "package.json: test:security-gate", "run": ["npm", "run", "test:security-gate", "--silent"], "timeoutMinutes": 20 },
-    "contracts-check-full": { "level": "wave", "run": ["npm", "run", "contracts:check", "--silent"], "timeoutMinutes": 10 },
-    "curriculum-check": { "level": "wave", "run": ["npm", "run", "curriculum:check", "--silent"], "timeoutMinutes": 10 },
-    "spring-check-full": { "level": "wave", "run": ["npm", "run", "spring:check", "--silent"], "when": { "anyChanged": ["services/spring-platform/**"] }, "timeoutMinutes": 40 },
-    "build": { "level": "wave", "$comment": "ci.yml: `npm run build` (next build)", "run": ["npm", "run", "build", "--silent"], "timeoutMinutes": 30 },
-
-    "e2e": { "level": "final", "$comment": "package.json: \"test:e2e\": \"playwright test\" (needs browsers + a running app; run only at FINAL)", "run": ["npm", "run", "test:e2e", "--silent"], "timeoutMinutes": 60 },
-    "spring-verify": { "level": "final", "$comment": "`npm run spring:test` = mvn verify with Testcontainers; needs Docker Desktop running", "run": ["npm", "run", "spring:test", "--silent"], "when": { "anyChanged": ["services/spring-platform/**"] }, "timeoutMinutes": 90 }
+    "full-typecheck": {
+      "level": "wave",
+      "run": [
+        "npm",
+        "run",
+        "typecheck",
+        "--silent"
+      ],
+      "timeoutMinutes": 20
+    },
+    "full-lint": {
+      "level": "wave",
+      "$comment": "ci.yml: `npm run lint`",
+      "run": [
+        "npm",
+        "run",
+        "lint",
+        "--silent"
+      ],
+      "timeoutMinutes": 20
+    },
+    "full-boundaries": {
+      "level": "wave",
+      "run": [
+        "npm",
+        "run",
+        "test:boundaries",
+        "--silent"
+      ],
+      "timeoutMinutes": 10
+    },
+    "journeys": {
+      "level": "wave",
+      "$comment": "ci.yml G3 gate: vitest journey-harness",
+      "run": [
+        "npx",
+        "--no-install",
+        "vitest",
+        "run",
+        "src/test/migration/journey-harness.test.ts"
+      ],
+      "timeoutMinutes": 15
+    },
+    "security-gate": {
+      "level": "wave",
+      "$comment": "package.json: test:security-gate",
+      "run": [
+        "npm",
+        "run",
+        "test:security-gate",
+        "--silent"
+      ],
+      "timeoutMinutes": 20,
+      "external": "needs a real Supabase TEST database (vitest.integration.config.ts + cross-user-isolation.integration.test.ts behind the KPSS_TEST_ENV guard); CI runs it in security-gate.yml with DB secrets"
+    },
+    "contracts-check-full": {
+      "level": "wave",
+      "run": [
+        "npm",
+        "run",
+        "contracts:check",
+        "--silent"
+      ],
+      "timeoutMinutes": 10
+    },
+    "curriculum-check": {
+      "level": "wave",
+      "run": [
+        "npm",
+        "run",
+        "curriculum:check",
+        "--silent"
+      ],
+      "timeoutMinutes": 10
+    },
+    "spring-check-full": {
+      "level": "wave",
+      "run": [
+        "cmd.exe",
+        "/d",
+        "/s",
+        "/c",
+        "mvnw.cmd",
+        "-B",
+        "test"
+      ],
+      "when": {
+        "anyChanged": [
+          "services/spring-platform/**"
+        ]
+      },
+      "timeoutMinutes": 40,
+      "$comment": "Same recipe as spring-check at wave level. Equivalent to `node scripts/spring.mjs <recipe>`; called directly because scripts/spring.mjs cannot spawn mvnw.cmd under Node >= 20.12 on Windows (spawnSync .cmd without shell -> EINVAL -> silent exit 1). Repo tooling bug, reported, not patched here.",
+      "cwd": "services/spring-platform",
+      "runLinux": [
+        "sh",
+        "-c",
+        "EX=$(grep -rlE 'Testcontainers|PostgreSQLContainer|Stage6LocalHarness|PostgresSupport' --include='*.java' . | sed 's#.*/##; s#[.]java$##' | sort -u | paste -sd, -)\nif [ -n \"$EX\" ]; then echo \"AO_EXTERNAL_TESTS: $EX\"; ARG=\"-Dtest=!*IT,$(echo \"$EX\" | sed 's/[^,][^,]*/!&/g')\"; else ARG=\"-Dtest=!*IT\"; fi\nexec sh ./mvnw -B test -fae -Dsurefire.failIfNoSpecifiedTests=false $ARG"
+      ],
+      "runLinuxNote": "Sandbox has no docker.sock by design. Runs every surefire test that does NOT need a Docker daemon (class list for Testcontainers/harness users is derived from the sources at run time and printed as AO_EXTERNAL_TESTS). Those classes + all *IT are EXTERNAL_GATE here and run via spring-verify on the developer machine."
+    },
+    "build": {
+      "level": "wave",
+      "$comment": "ci.yml: `npm run build` (next build)",
+      "run": [
+        "npm",
+        "run",
+        "build",
+        "--silent"
+      ],
+      "timeoutMinutes": 30,
+      "env": {
+        "$comment": "Copied from .github/workflows/ci.yml › 'Build Next.js application': non-secret, synthetic, unreachable values.",
+        "NEXT_PUBLIC_SUPABASE_URL": "http://127.0.0.1:1",
+        "NEXT_PUBLIC_SUPABASE_ANON_KEY": "dummy-anon-key-test-only",
+        "SUPABASE_SERVICE_ROLE": "dummy-service-role-test-only",
+        "DATABASE_URL": "postgresql://test:test@127.0.0.1:1/kpss_test",
+        "CRON_SECRET": "dummy-cron-secret-test-only",
+        "OWNER_USER_ID": "00000000-0000-4000-8000-000000000000"
+      }
+    },
+    "e2e": {
+      "level": "final",
+      "$comment": "package.json: \"test:e2e\": \"playwright test\" (needs browsers + a running app; run only at FINAL)",
+      "run": [
+        "npm",
+        "run",
+        "test:e2e",
+        "--silent"
+      ],
+      "timeoutMinutes": 60,
+      "external": "Playwright needs browsers, a running Next app (webServer: npm run dev) and a Supabase TEST project for login; never automated"
+    },
+    "spring-verify": {
+      "level": "final",
+      "$comment": "spring:test recipe (-B verify: unit + real PostgreSQL 17 integration through Testcontainers; needs Docker Desktop, local only, no credentials). Equivalent to `node scripts/spring.mjs <recipe>`; called directly because scripts/spring.mjs cannot spawn mvnw.cmd under Node >= 20.12 on Windows (spawnSync .cmd without shell -> EINVAL -> silent exit 1). Repo tooling bug, reported, not patched here. In the Docker sandbox this gate is reported as EXTERNAL_GATE (the sandbox deliberately has no docker.sock).",
+      "run": [
+        "cmd.exe",
+        "/d",
+        "/s",
+        "/c",
+        "mvnw.cmd",
+        "-B",
+        "verify"
+      ],
+      "when": {
+        "anyChanged": [
+          "services/spring-platform/**"
+        ]
+      },
+      "timeoutMinutes": 90,
+      "cwd": "services/spring-platform",
+      "hostDockerOnly": true
+    }
   },
-
   "profiles": {
-    "docs":      { "task": ["boundaries"] },
-    "code":      { "task": ["lint-changed", "typecheck", "unit-related", "boundaries"] },
-    "contracts": { "task": ["lint-changed", "typecheck", "contracts-check", "unit-related", "boundaries"] },
-    "spring":    { "task": ["spring-check", "contracts-check"] }
+    "docs": {
+      "task": [
+        "boundaries"
+      ]
+    },
+    "code": {
+      "task": [
+        "lint-changed",
+        "typecheck",
+        "unit-related",
+        "boundaries"
+      ]
+    },
+    "contracts": {
+      "task": [
+        "lint-changed",
+        "typecheck",
+        "contracts-check",
+        "unit-related",
+        "boundaries"
+      ]
+    },
+    "spring": {
+      "task": [
+        "spring-check",
+        "contracts-check"
+      ]
+    }
   },
-
   "external": {
     "$comment": "Never automated, never counted as passed. A task whose acceptance criteria REQUIRE one of these is BLOCKED for a human (local evidence is never converted into external certification — see docs/architecture/DEFERRED_EXTERNAL_GATES.md).",
     "items": [

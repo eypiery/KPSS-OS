@@ -45,7 +45,7 @@ export function lintProposal(cfg, proposal, auth) {
   return problems;
 }
 
-export async function planWave(cfg, { wave, slice = null, log = console.log }) {
+export async function planWave(cfg, { wave, slice = null, allowReplan = false, log = console.log }) {
   const auth = findAuthorization(cfg, wave, slice);
   if (!auth) {
     throw new Error(
@@ -58,6 +58,11 @@ export async function planWave(cfg, { wave, slice = null, log = console.log }) {
   assertWaveRunnable(analysis, wave);
   const section = analysis.sections.find((s) => s.wave === wave);
   const w = analysis.waves.find((x) => x.wave === wave);
+  // A slice that already has commits at the pinned base was implemented: never plan it a second time.
+  if (slice && w.slices.some((s) => s.slice === slice) && !allowReplan) {
+    const hit = w.slices.find((s) => s.slice === slice);
+    throw new Error(`${slice} already has commit evidence at the pinned base (${hit.hash}: ${hit.subject}). Refusing to plan it again — its work exists and must not be regenerated.`);
+  }
 
   const docs = (auth.sourceDocs ?? []).map((f) => `### ${f}\n\n${clip(readAtRef(cfg.repo, base.sha, f), 30_000, f)}`).join("\n\n") || "(none)";
   const evidence = w.slices.map((s) => `- ${s.slice} @ ${s.hash}: ${s.subject}`).join("\n") || "(no slice commits yet)";

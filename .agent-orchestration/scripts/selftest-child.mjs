@@ -4,6 +4,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
+import require_crypto from "node:crypto";
 import { loadConfig } from "./lib/config.mjs";
 import { dirs } from "./lib/paths.mjs";
 import { git } from "./lib/proc.mjs";
@@ -57,10 +58,10 @@ const block = (o) => `done.\nAO_RESULT_BEGIN\n${JSON.stringify(o)}\nAO_RESULT_EN
 
 function makeMock(ctl) {
   let active = 0;
-  return async ({ prompt, cwd, signal }) => {
+  return async ({ prompt, cwd, signal, provider }) => {
     const role = (prompt.match(/^# Role: (.+)$/m) ?? [])[1] ?? "?";
     const id = (prompt.match(/[Tt]ask `([^`]+)`/) ?? [])[1];
-    ctl.calls.push({ role, id, cwd, prompt });
+    ctl.calls.push({ role, id, cwd, prompt, provider });
     if (role === "Implementer") {
       const attempt = Number((prompt.match(/attempt (\d+) of/) ?? [])[1] ?? 1);
       ctl.maxActive = Math.max(ctl.maxActive ?? 0, ++active);
@@ -129,6 +130,7 @@ function setup(name, { ctl = {}, orch = {}, providers } = {}) {
       concurrency: { implementers: 2, verifiers: 1 },
       night: { ...base.orch.night, pollSeconds: 1, maxWallClockHours: 1, stopOnConsecutiveBlocked: 99, stopOnConsecutiveProviderOutages: 1 },
       timeouts: { ...base.orch.timeouts, gracefulStopMinutes: 0 },
+      sandbox: { mode: "none", requireSandbox: false },
       ...orch,
     },
   });
@@ -265,8 +267,10 @@ await scenario("tester + read-only roles cannot smuggle changes in", async () =>
 
 await scenario("provider fallback keeps scope; outage burns no attempt", async () => {
   let n = 0;
-  const flaky = async () => {
+  const flakyPrompts = [];
+  const flaky = async ({ prompt }) => {
     n++;
+    flakyPrompts.push(prompt);
     throw Object.assign(new Error("429 rate limit exceeded"), { kind: "rate_limit" });
   };
   let s = setup("fallback", { ctl: { flaky }, providers: { flaky: { enabled: true, transport: "mock" }, mock: { enabled: true, transport: "mock" } } });
@@ -277,7 +281,9 @@ await scenario("provider fallback keeps scope; outage burns no attempt", async (
   emit("rate-limited provider falls back to the next one; task still completes", task("F1").status === "done" && task("F1").assignedAgent === "mock" && n >= 1, `flaky tried ${n}×, done by ${task("F1").assignedAgent}`);
   emit("rate limit → cooldown recorded, no attempt burned", !!health.flaky && task("F1").attemptCount === 1, `cooldown until ${health.flaky?.until}`);
   const prompts = s.ctl.calls.filter((c) => c.role === "Implementer");
-  emit("fallback does not change scope/prompt content", prompts.length >= 1 && /Files you may create or modify/.test(prompts[0].prompt), "same task prompt delivered");
+  const sha = (t) => require_crypto.createHash("sha256").update(t).digest("hex").slice(0, 12);
+  emit("fallback does not change scope/prompt content (byte-identical prompt to the next provider)", prompts.length >= 1 && flakyPrompts.length >= 1 && sha(flakyPrompts[0]) === sha(prompts[0].prompt) && /Files you may create or modify/.test(prompts[0].prompt), `sha256 ${sha(flakyPrompts[0] ?? "")} == ${sha(prompts[0]?.prompt ?? "")}`);
+  emit("task criteria/scope unchanged by the fallback", JSON.stringify(task("F1").acceptanceCriteria) === JSON.stringify(["multiply returns the product of two numbers", "multiply throws a TypeError for non-numbers"]) && JSON.stringify(task("F1").allowedFiles) === JSON.stringify(["src/multiply.js", "test/multiply.test.js"]), "acceptanceCriteria + allowedFiles identical");
 
   s = setup("all-out", { ctl: { flaky }, providers: { flaky: { enabled: true, transport: "mock" } } });
   mk("F2");
@@ -360,6 +366,70 @@ await scenario("authorization + source-of-truth gates", async () => {
   emit("waves parsed non-destructively from the existing roadmap markdown", an.waves.length === 2 && an.active === 0 && an.waves[0].state === "active", `${an.waves.length} waves, active=${an.active} (git slice evidence)`);
   const dirty = git(repo, ["status", "--porcelain"]).stdout;
   emit("roadmap file never modified", dirty === "", "toy checkout clean");
+});
+
+await scenario("provider independence: reviewer/tester/guardian avoid the implementer's provider", async () => {
+  const provs = { mockA: { enabled: true, transport: "mock" }, mockB: { enabled: true, transport: "mock" } };
+  let r = setup("indep", { providers: provs });
+  r.cfg.orch.roles.implementer.providers = ["mockA"];
+  for (const k of ["tester", "reviewer", "specGuardian"]) {
+    r.cfg.orch.roles[k].providers = ["mockA", "mockB"];
+    r.cfg.orch.roles[k].preferDifferentFromImplementer = true;
+  }
+  mk("I1");
+  await runAll(r.cfg);
+  const byRole = (role) => r.ctl.calls.find((c) => c.role === role)?.provider;
+  const ind = JSON.parse(fs.readFileSync(path.join(dirs.reports, "I1", "attempt-1", "independence.json"), "utf8"));
+  emit("implementer=A ⇒ tester, reviewer and spec guardian ran on B", task("I1").status === "done" && byRole("Implementer") === "mockA" && ["Tester", "Reviewer", "Spec Guardian"].every((x) => byRole(x) === "mockB") && ind.degraded.length === 0, `impl=${byRole("Implementer")} tester=${byRole("Tester")} reviewer=${byRole("Reviewer")} guardian=${byRole("Spec Guardian")}`);
+  const msg = git(r.repo, ["log", "-1", "--format=%B", "agents/integration"]).stdout;
+  emit("commit message states that independence held", /Independence: tester, reviewer and spec guardian ran on providers other than the implementer/.test(msg), "recorded in the commit");
+
+  r = setup("indep-degraded", { providers: { mockA: { enabled: true, transport: "mock" } } });
+  mk("I2");
+  await runAll(r.cfg);
+  const ind2 = JSON.parse(fs.readFileSync(path.join(dirs.reports, "I2", "attempt-1", "independence.json"), "utf8"));
+  const msg2 = git(r.repo, ["log", "-1", "--format=%B", "agents/integration"]).stdout;
+  emit("only one provider available ⇒ work continues but independence is flagged DEGRADED (never silent)", task("I2").status === "done" && ind2.degraded.length === 3 && /Independence DEGRADED/.test(msg2), `degraded roles: ${ind2.degraded.join(",")}`);
+});
+
+await scenario("docker sandbox: slot lifecycle, bundle round-trip, .git tampering cannot reach the host", async () => {
+  const dk = await import("./lib/docker.mjs");
+  const wl = await import("./lib/worktrees.mjs");
+  const { runGates } = await import("./lib/gates.mjs");
+  const { remoteSync } = await import("./lib/proc.mjs");
+  if (!dk.dockerAvailable()) return emit("docker sandbox available", false, "docker daemon not reachable");
+  seq++;
+  const repo = makeToy(ROOT, `toy-${seq}-docker`);
+  process.env.AO_REPO = repo;
+  wipeRuntime();
+  const base = loadConfig();
+  const cfg = loadConfig({ gates: TOY_GATES, auth: AUTH, orch: { sandbox: { ...base.orch.sandbox, mode: "docker", requireSandbox: true }, target: { ...base.orch.target, slotPrefix: "selftest-slot-" } } });
+  dk.configureRemote(cfg);
+  wl.resolveBase(cfg);
+  wl.ensureIntegration(cfg);
+  const slot = wl.ensureSlot(cfg, 1, { log: quiet });
+  const t = addTask({ id: "D1", wave: 0, slice: "W0-A", title: "docker slot task", description: "exercise the docker slot lifecycle end to end", dependencies: [], allowedFiles: ["src/**", "test/**"], acceptanceCriteria: ["a file is committed through the bundle round-trip"] });
+  const prep = wl.prepareSlot(cfg, slot, t);
+  const { slotWrite, slotRead } = await import("./lib/slotfs.mjs");
+  slotWrite(slot, "src/from-container.js", Buffer.from("export const x = 1;\n"));
+  slotWrite(slot, "test/from-container.test.js", Buffer.from('import test from "node:test";\nimport assert from "node:assert/strict";\nimport { x } from "../src/from-container.js";\ntest("x", () => assert.equal(x, 1));\n'));
+  const gates = await runGates(cfg, { cwd: slot, ids: ["toy-test"], changed: ["src/from-container.js", "test/from-container.test.js"], baseSha: prep.base, logDir: path.join(ROOT, "docker-gates") });
+  emit("gate (npm test) runs INSIDE the container", gates.ok, gates.ok ? `${gates.results[0].durationMs} ms` : gates.failed?.tail?.slice(0, 160));
+  // agent-style sabotage of the slot's git metadata
+  const pwned = "/slots/.ao/PWNED-hook-ran";
+  remoteSync(slot, ["sh", "-c", `mkdir -p .git/hooks && printf '#!/bin/sh\ntouch ${pwned}\n' > .git/hooks/post-commit && chmod +x .git/hooks/post-commit && printf '[core]\n\tfsmonitor = touch ${pwned}\n[alias]\n\tstatus = !touch ${pwned}\n' >> .git/config`]);
+  const commit = wl.commitTask(cfg, slot, t, "feat: docker slot round trip");
+  const hookRan = remoteSync("/slots", ["test", "-e", pwned]).status === 0;
+  emit("tampered .git hooks/config never execute (re-written before the orchestrator's git runs)", !hookRan, hookRan ? "HOOK EXECUTED" : "sanitized: hook + fsmonitor + alias neutralised");
+  const res = wl.integrate(cfg, slot, commit, "selftest");
+  const tip = git(repo, ["rev-parse", "agents/integration"]).stdout;
+  const files = git(repo, ["show", "--name-only", "--format=", "agents/integration"]).stdout.split("\n");
+  emit("task commit crosses the boundary as a verified bundle and fast-forwards the host integration branch", res.ok && tip === commit && files.includes("src/from-container.js"), `host integration = ${tip.slice(0, 7)}`);
+  const hostSees = fs.existsSync(path.join(repo, "src", "from-container.js"));
+  emit("developer checkout untouched (no file appeared in the working tree)", !hostSees && git(repo, ["status", "--porcelain"]).stdout === "", "toy checkout clean");
+  wl.releaseSlot(cfg, slot);
+  remoteSync("/slots", ["rm", "-rf", slot, pwned]);
+  dk.configureRemote(base);
 });
 
 /* ------------------------------------------------------------------ real providers E2E --- */

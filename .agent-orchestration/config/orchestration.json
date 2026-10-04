@@ -211,5 +211,19 @@
       "@agentclientprotocol/claude-agent-acp@0.85.1",
       "@agentclientprotocol/codex-acp@1.10.0"
     ]
+  },
+  "sandbox": {
+    "$comment": "Agents and quality gates run ONLY inside this hardened Linux container (no host bind mounts, read-only root, no capabilities, no docker.sock). requireSandbox=true makes `agents:start` refuse to run anything unsandboxed. Gemini (agy) cannot be containerised (its login is in the Windows Credential Manager) and is limited to READ-ONLY roles from an empty workspace.",
+    "mode": "docker",
+    "requireSandbox": true,
+    "container": "ao-agent",
+    "image": "ao-agent:1",
+    "volumes": {
+      "slots": "ao-slots",
+      "home": "ao-home"
+    },
+    "memory": "10g",
+    "cpus": 8,
+    "pidsLimit": 4096
   }
 }

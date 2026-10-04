@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { dirs, mainCheckout } from "./paths.mjs";
 import { readJson } from "./store.mjs";
+import { configureRemote } from "./docker.mjs";
 
 export function loadConfig(overrides = {}) {
   const orch = readJson(path.join(dirs.config, "orchestration.json"));
@@ -15,7 +16,9 @@ export function loadConfig(overrides = {}) {
   const repo = path.resolve(process.env.AO_REPO || overrides.repo || merged.target.repo || mainCheckout());
   if (!fs.existsSync(path.join(repo, ".git"))) throw new Error(`target repo is not a git checkout: ${repo}`);
   const worktreeRoot = path.resolve(process.env.AO_WORKTREE_ROOT || overrides.worktreeRoot || merged.target.worktreeRoot);
-  return { orch: merged, gates: overrides.gates ?? gates, auth: overrides.auth ?? auth, repo, worktreeRoot };
+  const cfg = { orch: merged, gates: overrides.gates ?? gates, auth: overrides.auth ?? auth, repo, worktreeRoot };
+  configureRemote(cfg); // docker mode: slot paths (/slots/...) are executed inside the sandbox container
+  return cfg;
 }
 
 export const minutes = (m) => Math.round(m * 60_000);

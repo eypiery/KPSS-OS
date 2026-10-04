@@ -275,6 +275,22 @@ export async function processTask(ctx, claim, slotN) {
     record(task, "reviewer", { provider: rev.provider, result: rev.result, tried: rev.tried });
     record(task, "spec-guardian", { provider: guard.provider, result: guard.result, tried: guard.tried });
 
+    // Independence: the provider that wrote the code should not be the one that tests, reviews or approves it.
+    const independence = {
+      implementer: implementerProvider,
+      tester: { provider: tester.provider, independent: tester.independent },
+      reviewer: { provider: rev.provider, independent: rev.independent },
+      specGuardian: { provider: guard.provider, independent: guard.independent },
+    };
+    const degraded = Object.entries(independence).filter(([k, v]) => k !== "implementer" && v.independent === false).map(([k]) => k);
+    independence.degraded = degraded;
+    record(task, "independence", independence);
+    if (degraded.length) {
+      log(`[${task.id}] WARNING independence degraded — same provider (${implementerProvider}) also acted as: ${degraded.join(", ")} (no other provider was available)`);
+      logEvent("independence.degraded", { id: task.id, roles: degraded, provider: implementerProvider });
+    }
+    ctx.lastIndependence = independence;
+
     if (rev.result.verdict === "BLOCK") throw new StepFailure("block", `Reviewer BLOCK: ${rev.result.summary ?? ""}\n${fmtFindings(rev.result.findings)}`, { category: "reviewer-block", recommended: "A reviewer found a must-not-ship issue; read the findings and decide." });
     if (guard.result.verdict === "BLOCK") throw new StepFailure("block", `Spec Guardian BLOCK: ${guard.result.summary ?? ""}`, { category: "spec-ambiguity-or-external-gate", recommended: "The spec needs a human decision, or an external gate is required by the criteria." });
     const unmet = guard.result.criteria.filter((c) => !c.met);
@@ -301,7 +317,7 @@ export async function processTask(ctx, claim, slotN) {
 
     /* ------------------------------------------------------------ commit + integrate */
     step("commit");
-    let commit = commitTask(cfg, slot, task, commitMessage(task, [rev.provider, guard.provider]));
+    let commit = commitTask(cfg, slot, task, commitMessage(task, { tester: tester.provider, reviewer: rev.provider, guardian: guard.provider, degraded }));
     for (let i = 0; i < 3; i++) {
       const r = integrate(cfg, slot, commit, `task-${task.id}`);
       if (r.ok) {
@@ -339,14 +355,15 @@ function fmtFindings(findings = []) {
   return findings.map((f) => `- [${f.severity}${f.category ? "/" + f.category : ""}] ${f.file ?? ""}${f.line ? ":" + f.line : ""} ${f.message}`).join("\n");
 }
 
-function commitMessage(task, verifiers) {
+function commitMessage(task, who) {
   const head = `feat(wave-${task.wave}): ${task.slice ? task.slice + " " : ""}${task.title} [${task.id}]`;
   const body = [
     "",
     "Acceptance criteria (all verified by the orchestration pipeline):",
     ...task.acceptanceCriteria.map((c) => `- ${c}`),
     "",
-    `Pipeline: implementer=${task.assignedAgent} · gates=${task.gateProfile} · reviewer/spec-guardian=${verifiers.join("/")} · attempt ${task.attemptCount}`,
+    `Pipeline: implementer=${task.assignedAgent} · tester=${who.tester} · reviewer=${who.reviewer} · spec-guardian=${who.guardian} · gates=${task.gateProfile} · attempt ${task.attemptCount}`,
+    who.degraded?.length ? `Independence DEGRADED for: ${who.degraded.join(", ")} (same provider as the implementer; no alternative was available)` : "Independence: tester, reviewer and spec guardian ran on providers other than the implementer.",
     "Local commit only — not pushed, not deployed.",
   ];
   return `${head}\n${body.join("\n")}`;
