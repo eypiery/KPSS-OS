@@ -1308,8 +1308,14 @@ describe("W4-A — snapshot @ W + tail converges to the authoritative state (sel
 
 // ---------------------------------------------------------------------------------------------------------
 describe("W4-A — the internal snapshot route: authentication, scoping and transport mapping", () => {
-  const CALLER = "w4a-projection-test";
+  // W4-E: the route authorizes the CALLER, so the snapshot's one legitimate consumer (read-api) is the caller under test and the
+  // registry carries other registered workloads too. The snapshot assertions below are unchanged; the caller-authorization
+  // matrix lives in snapshot-caller-authorization.test.ts.
+  const CALLER = "read-api";
   const CRED = "synthetic-w4a-projection-to-progress-credential";
+  const PLANNER_CRED = "synthetic-w4a-planner-to-progress-credential";
+  const CORE_CRED = "synthetic-w4a-core-to-progress-credential";
+  const REGISTRY = JSON.stringify({ [CALLER]: CRED, "planner-api": PLANNER_CRED, core: CORE_CRED });
   const OTHER_CRED = "synthetic-w4a-other-credential";
   const LEGACY = "synthetic-w4a-legacy-shared-secret";
   const USER_A = "11111111-aaaa-4000-8000-0000000a0001";
@@ -1332,7 +1338,7 @@ describe("W4-A — the internal snapshot route: authentication, scoping and tran
         port: 0,
         environment: "test",
         serviceName: "kpss-progress-w4a-test",
-        serviceAuthCallersJson: JSON.stringify({ [CALLER]: CRED }),
+        serviceAuthCallersJson: REGISTRY,
         serviceSecret: LEGACY,
       },
       verifier,
@@ -1350,7 +1356,7 @@ describe("W4-A — the internal snapshot route: authentication, scoping and tran
     await app.close();
   });
 
-  it("serves a registered internal caller; the body conforms to the neutral response and carries W", async () => {
+  it("serves the allowlisted read-api caller; the body conforms to the neutral response and carries W", async () => {
     await db.sql`DELETE FROM study_sessions WHERE user_id = ${USER_A}::uuid`;
     await db.sql`DELETE FROM study_session_stream WHERE user_id = ${USER_A}::uuid`;
     await repos.backup.importBackup(USER_A, { studySessions: [dto(USER_A), dto(USER_A)] });
@@ -1413,7 +1419,7 @@ describe("W4-A — the internal snapshot route: authentication, scoping and tran
 
   it("is not registered where there is no durable source capability (in-memory repositories)", async () => {
     const memApp = createProgressApp({
-      config: { port: 0, environment: "test", serviceName: "kpss-progress-w4a-mem", serviceAuthCallersJson: JSON.stringify({ [CALLER]: CRED }), serviceSecret: LEGACY },
+      config: { port: 0, environment: "test", serviceName: "kpss-progress-w4a-mem", serviceAuthCallersJson: REGISTRY, serviceSecret: LEGACY },
       repositories: createInMemoryProgressRepositories(),
     });
     try {

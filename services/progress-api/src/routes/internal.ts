@@ -27,10 +27,10 @@ import {
   RequestContext,
   hasValidServiceAuth,
   requireAuthenticatedUser,
-  requireServiceAuth,
   type ServiceAuthPolicy,
 } from "@kpss/service-core";
 import type { ProgressRepositories } from "../domain/types.js";
+import { requireProgressSnapshotCaller } from "./snapshot-caller-policy.js";
 import {
   StudySessionSnapshotInvalidCursorError,
   StudySessionSnapshotStaleError,
@@ -215,12 +215,16 @@ export function registerInternalProgressRoutes(
   // explicitly by the trusted projection / rebuild worker and is never taken from an
   // end-user JWT or an x-user-id style header. Never a browser / BFF route. Registered
   // only where the durable PostgreSQL source capability exists.
+  //
+  // W4-E — authentication alone is NOT enough: only the allowlisted Read API workload may
+  // call it (`snapshot-caller-policy.ts`). Authorization runs BEFORE the query is parsed and
+  // before the snapshot is read, so a denied caller learns nothing about the source state.
   const studySessionSource = repositories.studySessionSource;
   if (studySessionSource) {
     server.get(
       "/v1/internal/progress/study-sessions/snapshot",
       async (ctx: RequestContext): Promise<GetStudySessionSnapshotResponse> => {
-        requireServiceAuth(ctx, serviceAuthPolicy);
+        requireProgressSnapshotCaller(ctx, serviceAuthPolicy);
         const request = parseStudySessionSnapshotQuery(ctx.query);
         try {
           return await studySessionSource.getStudySessionSnapshot(request);
