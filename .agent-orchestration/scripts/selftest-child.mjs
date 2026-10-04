@@ -349,6 +349,13 @@ await scenario("authorization + source-of-truth gates", async () => {
     msg = e.message;
   }
   emit("wave order enforced (non-active wave cannot be planned, even if authorized)", /not the active wave/.test(msg), msg.slice(0, 120));
+  msg = "";
+  try {
+    await planWave(cfg, { wave: 0, slice: "W0-A", log: quiet });
+  } catch (e) {
+    msg = e.message;
+  }
+  emit("a slice that already has commit evidence cannot be re-planned (finished work is never regenerated)", /commit evidence/.test(msg) && /Refusing to plan it again/.test(msg), msg.slice(0, 120));
   // tampered plan → approval refused
   const plansDir = path.join(dirs.queue, "proposed");
   fs.mkdirSync(plansDir, { recursive: true });
@@ -452,7 +459,8 @@ if (REAL) {
       },
     });
     const t0 = Date.now();
-    const plan = await planWave(cfg, { wave: 0, slice: "W0-A", log: say });
+    // the toy repo's seed commit names W0-A only so that wave 0 is the active wave; the guard itself is covered above
+    const plan = await planWave(cfg, { wave: 0, slice: "W0-A", allowReplan: true, log: say });
     emit("REAL planner produced a lint-clean plan from the roadmap", plan.planId && !plan.problems?.length && plan.tasks >= 1, `${plan.tasks} task(s), ${Math.round((Date.now() - t0) / 1000)}s`);
     if (!plan.planId || plan.problems?.length) return;
     approvePlan(cfg, plan.planId, { log: say });
