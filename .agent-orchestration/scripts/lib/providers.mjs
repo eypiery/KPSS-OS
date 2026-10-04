@@ -1,6 +1,7 @@
 // Provider availability + execution. Two real transports and one test double:
 //   canvas : Agent Server REST API behind Agent Canvas (ACP over pinned local adapters)
-//   cli    : direct headless CLI (claude -p / codex exec / gemini -p)
+//   cli    : direct headless CLI (claude -p / codex exec)
+//   agy    : Antigravity CLI (Gemini models), headless stream-json
 //   mock   : deterministic in-process handler (selftest only)
 //
 // Errors are CLASSIFIED so the dispatcher can tell "the provider is unavailable / rate-limited"
@@ -59,7 +60,6 @@ function adapterEntry(spec) {
 }
 
 function cliEntry(name) {
-  if (name === "gemini") return path.join(providersDir(), "@google", "gemini-cli", "bundle", "gemini.js");
   if (name === "codex") {
     const g = path.join(process.env.APPDATA ?? "", "npm", "node_modules", "@openai", "codex", "bin", "codex.js");
     return fs.existsSync(g) ? g : null;
@@ -215,17 +215,7 @@ async function viaCli(cfg, name, { cwd, prompt, mode, timeoutMs, logDir, tag }) 
     if (p.cli?.model) args.splice(2, 0, "-m", p.cli.model);
     parse = () => (fs.existsSync(out) ? fs.readFileSync(out, "utf8") : "");
   } else {
-    file = process.execPath;
-    args = [cliEntry("gemini"), "--skip-trust", "--approval-mode", read ? "plan" : "yolo", "-o", "json", "-p", "Follow the instructions given on stdin exactly."];
-    if (p.cli?.model) args.push("-m", p.cli.model);
-    parse = (r) => {
-      try {
-        const j = JSON.parse(r.stdout);
-        return { text: j.response ?? j.result ?? r.stdout, isError: !!j.error };
-      } catch {
-        return r.stdout;
-      }
-    };
+    return { ok: false, errorKind: "unavailable", error: `no CLI transport for ${name}` };
   }
   const r = await run(file, args, { cwd, env: agentEnv(), input: prompt, timeoutMs, logFile: logDir ? path.join(logDir, `${tag?.role ?? "agent"}-${name}-cli.log`) : undefined });
   if (r.timedOut) return { ok: false, errorKind: "timeout", error: `agent exceeded ${Math.round(timeoutMs / 60000)} min` };
@@ -275,7 +265,7 @@ async function viaMock(cfg, name, args) {
   const handler = cfg.mockHandlers?.[name];
   if (!handler) return { ok: false, errorKind: "unavailable", error: `no mock handler for ${name}` };
   try {
-    const text = await handler(args);
+    const text = await handler({ ...args, provider: name });
     return { ok: true, text, transport: "mock", durationMs: 1 };
   } catch (e) {
     return { ok: false, errorKind: e.kind ?? "agent_error", error: String(e.message) };

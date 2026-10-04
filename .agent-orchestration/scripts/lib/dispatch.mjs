@@ -17,7 +17,17 @@ function markOutage(provider, kind, detail, cfg) {
   const prev = h[provider] ?? { strikes: 0 };
   const steps = cfg.orch.retry.providerBackoffMinutes;
   const strikes = (prev.strikes ?? 0) + 1;
-  const wait = kind === "unsupported" ? 24 * 60 : kind === "auth" ? 30 : steps[Math.min(strikes - 1, steps.length - 1)];
+  let wait = kind === "unsupported" ? 24 * 60 : kind === "auth" ? 30 : steps[Math.min(strikes - 1, steps.length - 1)];
+  // Subscription limits say when they reset ("resets 12:40am (Europe/Istanbul)"): sleep until then (max 8 h).
+  const reset = kind === "rate_limit" ? String(detail).match(/resets?\s+(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)/i) : null;
+  if (reset) {
+    let h = Number(reset[1]) % 12 + (reset[3].toLowerCase() === "pm" ? 12 : 0);
+    const target = new Date();
+    target.setHours(h, Number(reset[2] ?? 0), 30, 0);
+    if (target.getTime() <= Date.now()) target.setDate(target.getDate() + 1);
+    const mins = Math.ceil((target.getTime() - Date.now()) / 60_000);
+    if (mins > wait && mins <= 8 * 60) wait = mins;
+  }
   h[provider] = { kind, detail: String(detail).slice(0, 300), strikes, until: new Date(Date.now() + minutes(wait)).toISOString(), at: nowIso() };
   writeJsonAtomic(healthFile(), h);
   logEvent("provider.outage", { provider, kind, waitMinutes: wait });

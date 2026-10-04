@@ -234,6 +234,36 @@ async function main() {
       return;
     }
 
+    case "gatecheck": {
+      // Prove the quality gates work on the REAL repository inside a slot: make a harmless whitespace
+      // edit to `--touch <file>`, run the task-level profile, then restore the slot. Nothing is committed.
+      const cfg = loadConfig();
+      const touch = String(flags.touch ?? "src/domain/net.ts");
+      const profile = String(flags.profile ?? "code");
+      const wl = await import("./lib/worktrees.mjs");
+      const { runGates, profileGateIds, levelGateIds } = await import("./lib/gates.mjs");
+      wl.resolveBase(cfg);
+      wl.ensureIntegration(cfg);
+      const slot = wl.ensureSlot(cfg, 1);
+      const prep = wl.prepareSlot(cfg, slot, { id: "gatecheck" });
+      await wl.ensureDeps(cfg, slot, { log });
+      const file = path.join(slot, touch);
+      fs.appendFileSync(file, "\n");
+      const ids = flags.level === "wave" ? levelGateIds(cfg, "wave") : profileGateIds(cfg, { gateProfile: profile }, "task");
+      log(`gate check on ${slot} (base ${prep.base.slice(0, 7)}), touched ${touch}, gates: ${ids.join(", ")}`);
+      const r = await runGates(cfg, { cwd: slot, ids, changed: [touch], baseSha: prep.base, logDir: path.join(dirs.reports, "gatecheck"), onGate: (id, st) => log(`  ${id}: ${st}`) });
+      for (const g of r.results) log(`  ${g.skipped ? "SKIP" : g.ok ? "PASS" : "FAIL"} ${g.id}${g.durationMs ? ` (${Math.round(g.durationMs / 1000)}s)` : ""}${g.skipped ? " — " + g.reason : ""}`);
+      if (!r.ok) log(`\n${r.failed.tail}`);
+      wl.releaseSlot(cfg, slot);
+      process.exitCode = r.ok ? 0 : 1;
+      return;
+    }
+
+    case "selftest-child": {
+      await import("./selftest-child.mjs");
+      return;
+    }
+
     case "uninstall": {
       const cfg = loadConfig();
       await canvas.stop().catch(() => {});

@@ -70,7 +70,7 @@ export async function startRunner(cfg, { dryRun = false, log = console.log } = {
 
   const base = resolveBase(cfg);
   ensureIntegration(cfg);
-  const orphans = recoverOrphans();
+  const orphans = recoverOrphans(cfg.orch.retry.maxAttempts);
   if (orphans.length) log(`recovered ${orphans.length} orphaned task(s): ${orphans.join(", ")}`);
 
   const analysis = analyze(cfg, base.sha);

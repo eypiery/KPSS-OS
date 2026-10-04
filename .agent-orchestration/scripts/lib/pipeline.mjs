@@ -214,7 +214,7 @@ export async function processTask(ctx, claim, slotN) {
     if (tester.errorKind === "aborted") throw new StepFailure("requeue", "aborted by stop request");
     if (tester.outage) throw new StepFailure("outage", tester.error, { retryAfterMs: tester.retryAfterMs });
     if (!tester.ok) throw new StepFailure("retry", `Tester role failed (${tester.errorKind}): ${tester.error}`, { provider: implementerProvider });
-    record(task, "tester", { provider: tester.provider, result: tester.result });
+    record(task, "tester", { provider: tester.provider, result: tester.result, tried: tester.tried });
     // the tester may only add/extend test files that the plan allows; undo anything else
     const touched = diffAgainstSnapshot(slot, base, before);
     const illegal = touched.filter((p) => !(isTestFile(p) && matchesAny(task.allowedFiles, p)));
@@ -272,8 +272,8 @@ export async function processTask(ctx, claim, slotN) {
       if (r.outage) throw new StepFailure("outage", r.error, { retryAfterMs: r.retryAfterMs });
       if (!r.ok) throw new StepFailure("retry", `${name} could not produce a verdict: ${r.error}`, { provider: implementerProvider });
     }
-    record(task, "reviewer", { provider: rev.provider, result: rev.result });
-    record(task, "spec-guardian", { provider: guard.provider, result: guard.result });
+    record(task, "reviewer", { provider: rev.provider, result: rev.result, tried: rev.tried });
+    record(task, "spec-guardian", { provider: guard.provider, result: guard.result, tried: guard.tried });
 
     if (rev.result.verdict === "BLOCK") throw new StepFailure("block", `Reviewer BLOCK: ${rev.result.summary ?? ""}\n${fmtFindings(rev.result.findings)}`, { category: "reviewer-block", recommended: "A reviewer found a must-not-ship issue; read the findings and decide." });
     if (guard.result.verdict === "BLOCK") throw new StepFailure("block", `Spec Guardian BLOCK: ${guard.result.summary ?? ""}`, { category: "spec-ambiguity-or-external-gate", recommended: "The spec needs a human decision, or an external gate is required by the criteria." });

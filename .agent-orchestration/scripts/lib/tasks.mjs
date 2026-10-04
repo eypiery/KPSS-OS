@@ -164,8 +164,11 @@ export function claimNext(owner, ttlMs, { accept = () => true } = {}) {
   return null;
 }
 
-/** After a crash: tasks stuck in an active state whose lease is gone go back to `failed`. */
-export function recoverOrphans() {
+/**
+ * After a crash: tasks stuck in an active state whose lease is gone. The interrupted attempt counts
+ * as a failed attempt; the task is re-queued (ready) unless its attempts are exhausted (blocked).
+ */
+export function recoverOrphans(maxAttempts = 3) {
   const recovered = [];
   for (const t of listTasks()) {
     if (!["running", "testing", "review"].includes(t.status)) continue;
@@ -173,7 +176,12 @@ export function recoverOrphans() {
     const cur = lock.read();
     const alive = cur && Date.parse(cur.expiresAt) > Date.now();
     if (alive) continue;
-    transition(t, "failed", { lastFeedback: "orchestrator process died while this task was active; restart from a clean slot" }, "orphan recovery");
+    transition(t, "failed", { lastFeedback: "The orchestrator process died while this task was active. Start again from a clean worktree." }, "orphan recovery");
+    if (t.attemptCount >= maxAttempts) {
+      transition(t, "blocked", { blocker: { reason: "orchestrator crashed during the final attempt", category: "crash", error: t.lastFeedback, attemptsTried: [], files: [], recommendedHumanDecision: "Inspect reports/<task>/ and unblock when satisfied.", at: nowIso() } }, "orphan recovery: attempts exhausted");
+    } else {
+      transition(t, "ready", {}, "orphan recovery: re-queued");
+    }
     try {
       fs.rmSync(lock.file, { force: true });
     } catch {

@@ -96,9 +96,26 @@ export async function ensureDeps(cfg, slot, { log = () => {}, timeoutMs = 20 * 6
     env: agentEnv(),
     timeoutMs,
   });
-  if (r.code !== 0) throw new Error(`npm ci failed in ${slot}: ${(r.stderr || r.stdout).slice(-800)}`);
+  if (r.code === 0) {
+    fs.writeFileSync(stamp, want);
+    return { installed: true, durationMs: r.durationMs };
+  }
+  // The repository's own lockfile can be out of sync with package.json at a given commit (seen at
+  // f84052c: `npm ci` fails with EUSAGE). Fall back to `npm install` (lockfile-first resolution),
+  // then undo any tracked-file rewrite inside the slot so the lockfile never leaks into a task diff.
+  const drift = /EUSAGE|in sync|Missing: .* from lock file/i.test(`${r.stderr}\n${r.stdout}`);
+  if (!drift) throw new Error(`npm ci failed in ${slot}: ${(r.stderr || r.stdout).slice(-800)}`);
+  log(`lockfile drift at this commit — falling back to npm install in ${slot}`);
+  const r2 = await run(process.execPath, [nodeTool("npm"), "install", "--ignore-scripts", "--no-audit", "--no-fund", "--prefer-offline"], {
+    cwd: slot,
+    env: agentEnv(),
+    timeoutMs,
+  });
+  const rewritten = git(slot, ["status", "--porcelain", "--untracked-files=no"]).stdout.split("\n").filter(Boolean).map((l) => l.slice(3));
+  for (const f of rewritten) git(slot, ["checkout", "--force", "--", f], { allowFail: true });
+  if (r2.code !== 0) throw new Error(`npm install fallback failed in ${slot}: ${(r2.stderr || r2.stdout).slice(-800)}`);
   fs.writeFileSync(stamp, want);
-  return { installed: true, durationMs: r.durationMs };
+  return { installed: true, driftFallback: true, restored: rewritten, durationMs: r.durationMs + r2.durationMs };
 }
 
 /** Put a slot on a fresh task branch at the current integration tip. Destructive, slot-only. */
