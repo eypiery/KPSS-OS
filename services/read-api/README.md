@@ -1,4 +1,4 @@
-# @kpss/read-api — Read API & Operational Projections (W4-B substrate)
+# @kpss/read-api — Read API & Operational Projections (W4-B substrate, W4-D Preparation source client)
 
 The Node capability **"Read API & Operational Projections"** (PLATFORM_ARCHITECTURE §R4) as a distinct
 service, separate from `analytics-api` (the sealed Insights context), from Progress and from the BFF.
@@ -7,6 +7,10 @@ service, separate from `analytics-api` (the sealed Insights context), from Progr
 operational projection needs before it may exist. It is **local, hermetic and non-authoritative**, proven
 with a **test-only** projector. It is a library: there is **no HTTP server, no worker loop, no process
 entrypoint and no production subscription** here.
+
+**Slice W4-D adds exactly one outbound capability**: a stateless client of the Spring Preparation owner's
+migrated-baseline resolution (`src/sources/`, below). It only _asks and classifies_; nothing composes it
+yet, and it writes no L4 state.
 
 ## What it is
 
@@ -22,6 +26,8 @@ entrypoint and no production subscription** here.
 | Purge | `src/projection/subject-fence.ts` | `fenceAndPurgeUser` + the structural `L4_TABLE_INVENTORY`. |
 | Freshness | `src/projection/observability.ts` | `getProjectionStats` (low-cardinality) and `getStreamFreshness` (keyed). |
 | Backbone adapter | `src/backbone/*` | `BackboneReader` (explicit subscription, receipts = transport acks only) and `consumeBatchOnce` (**ack strictly after the L4 commit**). |
+| Source HTTP helper | `src/sources/http-source-client.ts` | The **only** place an owner is called from (the package's single `fetch`). Stage-1 workload headers via `@kpss/service-core`, per-attempt `AbortSignal.timeout`, bounded retry of transient failures only, byte-capped JSON read, lineage propagation, no redirect following. |
+| Preparation client | `src/sources/preparation-baseline-client.ts` | `resolveMigratedBaseline(userId)` → one of six distinct results (below). Consumes `preparation.getMigratedBaselinePreparation` v1 through the strict runtime guard in `@kpss/contracts`. |
 
 ## The rules it enforces
 
@@ -47,13 +53,38 @@ entrypoint and no production subscription** here.
   one), persists the fence, deletes the user's checkpoints / buffer / quarantine / registered
   projection data, and no late event can recreate any of it.
 
+## The Preparation source client (W4-D)
+
+`resolveMigratedBaseline(userId)` asks the Preparation owner (`GET /v1/internal/preparation/migrated-baseline?userId=`)
+for the persisted migrated-baseline Preparation and returns **one of six results, never merged**:
+
+| Result | When |
+|---|---|
+| `SUCCESS` | `200` whose body is the contract's response, whose `userId` echoes the request and whose `origin` is exactly `migration_baseline`. |
+| `NO_BASELINE` | `404` carrying the owner's **typed** `NO_MIGRATED_BASELINE_PREPARATION` (category `NOT_FOUND`). Terminal. |
+| `INTEGRITY_VIOLATION` | `409` carrying the **typed** `MIGRATION_BASELINE_INTEGRITY_VIOLATION` (category `CONFLICT`). Terminal; never "no baseline", never another Preparation. |
+| `AUTH_CONFIG_FAILURE` | `401` / `403` — a credential or allowlist problem. Not retried. |
+| `INVALID_RESPONSE` | Anything untrustworthy: malformed / oversized body, a payload that is not the contract, a wrong echo, **a `404` without the typed code (wrong URL / absent route — never "no baseline")**, any other status. Not retried, never repaired. |
+| `UNAVAILABLE` | A network error, a timeout or a transient 5xx (`500/502/503/504`) on every configured attempt. |
+
+It never asks for a selected / newest / oldest Preparation, never derives or caches the id, and never touches
+the L4 store: the id exists only in the owner's answer and in the returned value. Outcomes are returned, not
+thrown (only a non-UUID `userId` — a caller bug — throws). An optional observer receives bounded labels only
+(`owner`, `operation`, `outcome`, `attempts`); never a learner id, Preparation id, query or credential.
+
+Retry pacing is injected (`delay`); the default waits for nothing, because backoff policy belongs to whoever
+composes a runner and this package ships no timer.
+
 ## What it deliberately does NOT contain (later, separately authorized slices)
 
 No `LearnerHomeReadModel`, no real Progress / `study.session.changed` projection, no source binding, no
-runner or worker loop, no snapshot HTTP client, no Preparation lookup / baseline resolution /
-`preparation_id`, no BFF route, no dashboard serving, no routing flag / comparison mode / RYW overlay,
-no rebuild workflow, no user-roster enumeration, no new neutral contract, no Spring migration.
-`src/__tests__/scope-fence.test.ts` fails if any of that appears.
+runner or worker loop, no Progress snapshot client or any second owner client, no bootstrap /
+attribution orchestration, no `preparation_id` in any checkpoint or L4 table, no BFF route, no dashboard
+serving, no routing flag / comparison mode / RYW overlay, no rebuild workflow, no user-roster
+enumeration, no new neutral contract, no Spring migration.
+`src/__tests__/scope-fence.test.ts` fails if any of that appears: outbound HTTP only under `src/sources/`,
+`fetch` only in the shared helper, Preparation vocabulary only in the approved client, and no L4 coupling
+or state in the sources layer.
 
 ## Configuration
 
@@ -62,6 +93,16 @@ no rebuild workflow, no user-roster enumeration, no new neutral contract, no Spr
 | `READ_API_DATABASE_URL` | The L4 store. **Required, no fallback.** Must be a distinct logical database. |
 | `EVENT_BACKBONE_DATABASE_URL` | The event-backbone **transport** database (consumption only). **Required to consume, no fallback.** |
 | `TEST_READ_API_DATABASE_URL` | Local disposable PostgreSQL for the live test lane. |
+
+The Preparation source client has its own server-only settings. **All four are required to build the client, with
+no default and no fallback** (a missing or invalid one fails closed):
+
+| Variable | Use |
+|---|---|
+| `KPSS_PLATFORM_API_BASE_URL` | The platform's internal API (http/https, no embedded credentials, query or fragment). |
+| `KPSS_PLATFORM_SERVICE_SECRET` | The Stage-1 **pair** credential of caller `read-api` for **this destination only** — never the platform's Stage-0 universal secret, never another owner's credential. |
+| `READ_API_SOURCE_TIMEOUT_MS` | Per-attempt deadline, a positive integer. |
+| `READ_API_SOURCE_MAX_ATTEMPTS` | Total attempts per call including the first (`1` = no retry); a safety ceiling rejects absurd values. |
 
 ```bash
 npm run db:migrate --workspace @kpss/read-api   # idempotent, forward-only, Node migration

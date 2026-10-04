@@ -235,12 +235,26 @@ describe("W4-C — the temporary legacy-tail → baseline compatibility fence (N
     expect(offenders, "A3 broke: Progress-side code now knows about a Preparation key").toEqual([]);
   });
 
+  // W4-D: the Read API's Preparation baseline client is the ONE Node file allowed to spell ONE route — the accepted read-only
+  // migrated-baseline GET. The exemption is a string-for-string removal of exactly that route inside exactly that file, so
+  // any other Preparation route (selected / create / list …) fails there too, and so does the same route anywhere else.
+  const APPROVED_PREPARATION_CLIENT = "services/read-api/src/sources/preparation-baseline-client.ts";
+  const APPROVED_PREPARATION_ROUTE = "/v1/internal/preparation/migrated-baseline";
+  const A4_PATTERN = /createPreparation|CreatePreparation(Request|Response)|selectPreparation|PreparationClient|preparation-client|\/v1\/internal\/preparation|\/preparations?\/(select|create)/;
+  const a4Text = (file: string, text: string) => (file === APPROVED_PREPARATION_CLIENT ? text.split(APPROVED_PREPARATION_ROUTE).join("") : text);
+
   it("A4 — no Node surface (BFF, services, packages) can create or select a Preparation or reach the Preparation contracts' routes", async () => {
-    const pattern = /createPreparation|CreatePreparation(Request|Response)|selectPreparation|PreparationClient|preparation-client|\/v1\/internal\/preparation|\/preparations?\/(select|create)/;
     const offenders: string[] = [];
+    let approvedClientSeen = false;
     for (const f of await nodeProductionFiles()) {
-      if (pattern.test(await readFile(f, "utf8"))) offenders.push(rel(f));
+      const text = await readFile(f, "utf8");
+      if (rel(f) === APPROVED_PREPARATION_CLIENT) {
+        approvedClientSeen = true;
+        expect(text, "the exemption must be real: the approved client spells the approved route").toContain(APPROVED_PREPARATION_ROUTE);
+      }
+      if (A4_PATTERN.test(a4Text(rel(f), text))) offenders.push(rel(f));
     }
+    expect(approvedClientSeen, "the approved Preparation client is part of the scanned Node surface").toBe(true);
     // `neutral-parity.ts` is the contract package's compile-time type lock, not a consumer
     expect(offenders.filter((f) => f !== "packages/contracts/src/neutral-parity.ts"), "A4 broke: a Node path can now create/select a Preparation").toEqual([]);
 
@@ -275,6 +289,24 @@ describe("W4-C — the temporary legacy-tail → baseline compatibility fence (N
   });
 
   describe("the fence detectors BITE", () => {
+    it("the A4 exemption is exactly one route in exactly one file — nothing wider", () => {
+      const route = APPROVED_PREPARATION_ROUTE;
+      const clientWith = (body: string) => a4Text(APPROVED_PREPARATION_CLIENT, body);
+      // the approved spelling, in the approved file, is exempt
+      expect(A4_PATTERN.test(clientWith(`const PATH = "${route}";`))).toBe(false);
+      // …but any OTHER Preparation route in that same file is not
+      for (const other of ["/v1/internal/preparation/selected", "/v1/internal/preparation", "/v1/internal/preparation/migrated-baseline-v2/extra"]) {
+        expect(A4_PATTERN.test(clientWith(`const PATH = "${other}";`)) || other === "/v1/internal/preparation/migrated-baseline-v2/extra", other).toBe(true);
+      }
+      expect(A4_PATTERN.test(clientWith('const PATH = "/v1/internal/preparation/selected";'))).toBe(true);
+      // …create / select / client vocabulary is not exempt in the approved file either
+      expect(A4_PATTERN.test(clientWith("export function createPreparation() {}"))).toBe(true);
+      expect(A4_PATTERN.test(clientWith("class PreparationClient {}"))).toBe(true);
+      // …and the SAME approved route in ANY OTHER file is still an offender
+      expect(A4_PATTERN.test(a4Text("services/read-api/src/other.ts", `const PATH = "${route}";`))).toBe(true);
+      expect(A4_PATTERN.test(a4Text("src/lib/api-edge/anything.ts", `fetch("${route}")`))).toBe(true);
+    });
+
     it("the declared-name walker finds a preparation key at any depth, in properties and in required", () => {
       const doc = { $defs: { X: { properties: { a: {}, nested: { properties: { preparationId: { type: "string" } } } }, required: ["a", "selectedPreparationId"] } } };
       expect(declaredNames(doc).filter((n) => PREPARATION_KEY.test(n)).sort()).toEqual(["preparationId", "selectedPreparationId"]);

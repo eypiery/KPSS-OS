@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@kpss/contracts": "*",
+    "@kpss/service-core": "*",
     "postgres": "^3.4.5"
   },
   "devDependencies": {

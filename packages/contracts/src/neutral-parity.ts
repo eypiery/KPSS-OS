@@ -368,3 +368,22 @@ export type _NegW4cResponseExamVersion = Expect<Equal<keyof neutral.GetMigratedB
 // prettier-ignore
 // @ts-expect-error — the request has NO selector: a `preparationId` / `selected` key would change the key set
 export type _NegW4cRequestSelector = Expect<Equal<keyof neutral.GetMigratedBaselinePreparationRequest, keyof neutral.GetMigratedBaselinePreparationRequest | "preparationId">>;
+
+// --- W4-D: the runtime guard module stays typed by the GENERATED contract (no hand-copied DTO) --------------------
+import type {
+  isGetMigratedBaselinePreparationRequest as W4dRequestGuard,
+  isGetMigratedBaselinePreparationResponse as W4dResponseGuard,
+  MIGRATED_BASELINE_PREPARATION_FAILURE_CODES as W4dFailureCodes,
+  MIGRATED_BASELINE_PREPARATION_ORIGIN as W4dOrigin,
+} from "./migrated-baseline-preparation.js";
+
+export type _W4dFailureCodesMatchGenerated = Expect<
+  Equal<(typeof W4dFailureCodes)[number], neutral.GetMigratedBaselinePreparationFailureCode>
+>;
+export type _W4dOriginMatchesGenerated = Expect<Equal<typeof W4dOrigin, neutral.MigratedBaselinePreparationOrigin>>;
+export type _W4dResponseGuardNarrowsToGenerated = Expect<
+  Equal<typeof W4dResponseGuard extends (v: unknown) => v is infer R ? R : never, neutral.GetMigratedBaselinePreparationResponse>
+>;
+export type _W4dRequestGuardNarrowsToGenerated = Expect<
+  Equal<typeof W4dRequestGuard extends (v: unknown) => v is infer R ? R : never, neutral.GetMigratedBaselinePreparationRequest>
+>;

@@ -1,8 +1,12 @@
 /**
- * @fileoverview W4-B — STRUCTURAL scope fences. W4-B is the source-agnostic consumer-reliability
- * substrate: these tests fail loudly if anything beyond it appears in the package (a real source
- * binding, a runner, a server, a snapshot client, Preparation attribution, a new contract or a new
- * Spring migration), and pin the database-ownership / zero-fallback rules.
+ * @fileoverview STRUCTURAL scope fences of the Read API package.
+ *
+ * W4-B made the package a source-agnostic consumer-reliability substrate; W4-D adds exactly ONE outbound
+ * capability on top of it — the Preparation migrated-baseline source client under `src/sources/`. These
+ * tests fail loudly if anything beyond that appears in the package (a real stream binding, a runner, a
+ * server, a Progress snapshot client, a second owner client, a fetch outside the shared helper, L4 coupling
+ * in the source layer, a new contract or a new Spring migration), and pin the database-ownership /
+ * zero-fallback rules. The W4-B bans were NARROWED to the approved files, never dropped.
  */
 
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
@@ -38,6 +42,26 @@ function shippedSources(): Array<{ file: string; code: string }> {
 
 const sources = shippedSources();
 
+/** The W4-D approved source-client capability: the ONLY place an owner is called from. */
+const SOURCES_DIR = "src/sources/";
+const HTTP_HELPER = "src/sources/http-source-client.ts";
+const PREPARATION_CLIENT = "src/sources/preparation-baseline-client.ts";
+const BARREL = "src/index.ts";
+
+/** A scan with a PER-FILE transform and exemption (the barrel is scanned without its `./sources/` re-exports). */
+function scan(re: RegExp, opts: { skip?: (file: string) => boolean; transform?: (file: string, code: string) => string } = {}): string[] {
+  return sources
+    .filter((s) => !(opts.skip?.(s.file) ?? false))
+    .flatMap((s) => {
+      const m = (opts.transform ? opts.transform(s.file, s.code) : s.code).match(re);
+      return m ? [`${s.file}: ${m[0]}`] : [];
+    });
+}
+
+/** The barrel's `export … from "./sources/…"` statements only re-export the approved capability; they are not use. */
+const withoutSourcesReexports = (file: string, code: string): string =>
+  file === BARREL ? code.replace(/export\s*(?:type\s*)?\{[^}]*\}\s*from\s*["']\.\/sources\/[^"']+["'];?/g, "") : code;
+
 /** Every shipped file whose (comment-free) code matches — a readable failure instead of a source dump. */
 function offenders(re: RegExp, applies: (file: string) => boolean = () => true, transform: (code: string) => string = (c) => c): string[] {
   return sources
@@ -50,20 +74,83 @@ function offenders(re: RegExp, applies: (file: string) => boolean = () => true, 
 
 describe("W4-B scope fence — nothing beyond the substrate", () => {
   it("sees the shipped sources (guard against a vacuous scan)", () => {
-    expect(sources.length).toBeGreaterThanOrEqual(12);
+    expect(sources.length).toBeGreaterThanOrEqual(15);
     expect(sources.map((s) => s.file)).toEqual(
-      expect.arrayContaining(["src/projection/apply-engine.ts", "src/backbone/consumer-batch.ts", "src/config.ts", "src/db/migrate.ts"]),
+      expect.arrayContaining(["src/projection/apply-engine.ts", "src/backbone/consumer-batch.ts", "src/config.ts", "src/db/migrate.ts", HTTP_HELPER, PREPARATION_CLIENT]),
     );
   });
 
-  it("binds NO real source: no study-session / learner-home / Progress / Preparation vocabulary in shipped code", () => {
-    const banned = /study[._]session|session\.changed|LearnerHome|learner_home|preparation[_-]?id|preparationId|selectedPreparation|PreparationBaseline|progress_snapshot|ProgressSnapshot/i;
-    expect(offenders(banned)).toEqual([]);
+  it("binds NO Progress stream or snapshot and no learner read model: that vocabulary appears NOWHERE in shipped code", () => {
+    const banned =
+      /study[._]session|session\.changed|LearnerHome|learner_home|progress_snapshot|ProgressSnapshot|getStudySessionSnapshot|\/v1\/internal\/progress|SNAPSHOT_STALE|INVALID_CURSOR|PROGRESS_API_BASE_URL|PROGRESS_SERVICE_SECRET/i;
+    expect(scan(banned)).toEqual([]);
   });
 
-  it("ships no HTTP server, route, BFF endpoint or outbound HTTP client (no snapshot client)", () => {
-    const banned = /\bcreateServer\b|from\s+["'](?:node:)?https?["']|\bexpress\b|\bfastify\b|\bhono\b|\.listen\(|\bfetch\(|\baxios\b|\bundici\b|\bXMLHttpRequest\b|\bRestClient\b|\bWebClient\b/;
-    expect(offenders(banned)).toEqual([]);
+  // the operation names are matched as WHOLE words, so a look-alike identifier is not flagged and a real create/select name is
+  const SELECT_OR_CREATE_PREPARATION =
+    /selectedPreparation|selected[_-]?preparation|getSelectedPreparation|\bcreatePreparation(?:Request|Response|Command)?\b|\bselectPreparation(?:Request|Response|Command)?\b|\/preparations?\/(?:select|create)|preparation\/selected/i;
+
+  it("the selected / create / select Preparation vocabulary is banned EVERYWHERE, the approved client included", () => {
+    expect(scan(SELECT_OR_CREATE_PREPARATION)).toEqual([]);
+  });
+
+  it("…and that ban BITES: each operation name is flagged, the approved factory is not", () => {
+    for (const positive of [
+      "getSelectedPreparation(userId)",
+      "const selectedPreparation = x",
+      "createPreparation(req)",
+      "selectPreparation(id)",
+      "type CreatePreparationRequest = {}",
+      'fetch("/v1/preparations/select")',
+      'const p = "/v1/internal/preparation/selected"',
+    ]) {
+      expect(SELECT_OR_CREATE_PREPARATION.test(positive), positive).toBe(true);
+    }
+    for (const negative of ["createMigratedBaselineClient(options)", "MigratedBaselineClient", "resolveMigratedBaseline(userId)"]) {
+      expect(SELECT_OR_CREATE_PREPARATION.test(negative), negative).toBe(false);
+    }
+  });
+
+  it("the migrated-baseline vocabulary lives ONLY in the approved Preparation client (and the barrel's re-export of it)", () => {
+    const banned = /preparation[_-]?id|preparationId|PreparationBaseline|MigratedBaseline|migrated-baseline|\/v1\/internal\/preparation/i;
+    expect(scan(banned, { skip: (f) => f === PREPARATION_CLIENT, transform: withoutSourcesReexports })).toEqual([]);
+    // non-vacuous: the approved client really carries it, and spells the owner route exactly once
+    const client = sources.find((s) => s.file === PREPARATION_CLIENT)!;
+    expect(client.code).toMatch(/preparationId/);
+    expect(client.code.match(/\/v1\/internal\/preparation\/migrated-baseline/g)).toHaveLength(1);
+    // and the barrel really re-exports it (so the strip above removed something)
+    const barrel = sources.find((s) => s.file === BARREL)!;
+    expect(barrel.code).toMatch(/MIGRATED_BASELINE_PREPARATION_PATH/);
+    expect(withoutSourcesReexports(BARREL, barrel.code)).not.toMatch(/MIGRATED_BASELINE_PREPARATION_PATH/);
+  });
+
+  it("calls exactly ONE owner route in the whole package: the accepted migrated-baseline GET", () => {
+    const routes = new Set(sources.flatMap((s) => s.code.match(/\/v1\/internal\/[A-Za-z0-9_\-/]*/g) ?? []));
+    expect([...routes]).toEqual(["/v1/internal/preparation/migrated-baseline"]);
+  });
+
+  it("ships no HTTP server, route, listener or BFF endpoint", () => {
+    const banned = /\bcreateServer\b|from\s+["'](?:node:)?https?["']|\bexpress\b|\bfastify\b|\bhono\b|\.listen\(|\bRestClient\b|\bWebClient\b/;
+    expect(scan(banned)).toEqual([]);
+  });
+
+  it("outbound HTTP exists ONLY as the single fetch call of the shared helper under src/sources/", () => {
+    // no fetch anywhere else — not even a reference that is not a call
+    expect(scan(/\bfetch\b/, { skip: (f) => f === HTTP_HELPER })).toEqual([]);
+    // no ad-hoc client library or raw socket anywhere, the helper included
+    expect(scan(/\baxios\b|\bundici\b|\bXMLHttpRequest\b|\bnode-fetch\b|\bsuperagent\b|\bWebSocket\b|\bnew\s+Request\s*\(|from\s+["']node:(?:https?|http2|net|tls|dgram)["']/)).toEqual([]);
+    // non-vacuous: the helper really is the one place, with exactly one call
+    const helper = sources.find((s) => s.file === HTTP_HELPER)!;
+    expect(helper.code.match(/\bfetch\(/g)).toHaveLength(1);
+  });
+
+  it("only the sources layer builds an owner HTTP client; nothing outside it (the barrel's re-export aside) uses one", () => {
+    expect(scan(/createSourceHttpClient|createServiceAuthHeaders|SOURCE_CALLER_ID/, { skip: (f) => f.startsWith(SOURCES_DIR), transform: withoutSourcesReexports })).toEqual([]);
+    expect(scan(/from\s+["'](?:\.\.?\/)+(?:[a-z-]+\/)*sources\//, { skip: (f) => f.startsWith(SOURCES_DIR) || f === BARREL })).toEqual([]);
+  });
+
+  it("the sources layer is EXACTLY the approved capability: the helper, the shared errors and the Preparation client", () => {
+    expect(sources.map((s) => s.file).filter((f) => f.startsWith(SOURCES_DIR)).sort()).toEqual([HTTP_HELPER, PREPARATION_CLIENT, "src/sources/source-errors.ts"]);
   });
 
   it("ships no worker loop, scheduler, timer or process entrypoint (consumption is a bounded function, not a worker)", () => {
@@ -79,7 +166,7 @@ describe("W4-B scope fence — nothing beyond the substrate", () => {
     }
   });
 
-  it("imports nothing from another service (no progress-api / analytics-api / BFF / spring code) and only @kpss/contracts", () => {
+  it("imports nothing from another service; @kpss/service-core only inside the shared helper, postgres never in the sources layer", () => {
     for (const s of sources) {
       const imports = [...s.code.matchAll(/(?:from|import)\s+["']([^"']+)["']/g)].map((m) => m[1]);
       for (const spec of imports) {
@@ -87,9 +174,40 @@ describe("W4-B scope fence — nothing beyond the substrate", () => {
           expect(spec, `${s.file} -> ${spec}`).not.toMatch(/\.\.\/\.\.\/(?!src)/); // never leaves the package
           continue;
         }
-        expect(["postgres", "@kpss/contracts"].includes(spec) || spec.startsWith("node:"), `${s.file} imports ${spec}`).toBe(true);
+        const allowed =
+          spec === "@kpss/contracts" ||
+          spec.startsWith("node:") ||
+          (spec === "postgres" && !s.file.startsWith(SOURCES_DIR)) ||
+          (spec === "@kpss/service-core" && s.file === HTTP_HELPER);
+        expect(allowed, `${s.file} imports ${spec}`).toBe(true);
       }
     }
+  });
+
+  it("the sources layer has NO L4 coupling: siblings only, no store / engine / backbone / env, and the L4 layers do not import it", () => {
+    const layer = sources.filter((s) => s.file.startsWith(SOURCES_DIR));
+    expect(layer).toHaveLength(3);
+    for (const s of layer) {
+      for (const m of s.code.matchAll(/(?:from|import)\s+["'](\.[^"']*)["']/g)) {
+        expect(m[1], `${s.file} imports ${m[1]}`).toMatch(/^\.\/[a-z-]+\.js$/);
+      }
+    }
+    expect(
+      scan(/apply-engine|checkpoint-store|gap-buffer|quarantine|subject-fence|attachSnapshotAtWatermark|event_backbone|EVENT_BACKBONE|READ_API_DATABASE_URL|createReadApiDbClient|createBackboneClient|BackboneReader|consumeBatchOnce|process\.env/, {
+        skip: (f) => !f.startsWith(SOURCES_DIR),
+      }),
+    ).toEqual([]);
+    // nothing composes the client yet (no bootstrap): no file outside sources/ and the barrel imports it
+    for (const s of sources.filter((x) => !x.file.startsWith(SOURCES_DIR) && x.file !== BARREL)) {
+      expect(s.code, s.file).not.toMatch(/from\s+["'][^"']*\/sources\//);
+    }
+  });
+
+  it("the sources layer is STATELESS and derives nothing: no cache, no mutable module state, no UUID / hashing machinery", () => {
+    const inLayer = { skip: (f: string) => !f.startsWith(SOURCES_DIR) };
+    expect(scan(/\bnew\s+(?:Map|WeakMap|WeakRef)\b|\blocalStorage\b|\bcache\b|\bmemo(?:ize|ise)?\b/i, inLayer)).toEqual([]);
+    expect(scan(/^(?:export\s+)?(?:let|var)\s/m, inLayer)).toEqual([]);
+    expect(scan(/from\s+["'](?:node:)?crypto["']|from\s+["']uuid["']|\brandomUUID\b|\bcreateHash\b|\buuidv[345]\b/, inLayer)).toEqual([]);
   });
 
   it("reaches no foreign database: no Progress / analytics / Spring / generic DATABASE_URL access in shipped code", () => {
@@ -110,9 +228,9 @@ describe("W4-B scope fence — nothing beyond the substrate", () => {
     expect(files.filter((f) => f.endsWith(".sql") || f.endsWith(".schema.json") || f.includes("contracts/"))).toEqual([]);
   });
 
-  it("declares exactly the two runtime dependencies it needs", () => {
+  it("declares exactly the three runtime dependencies it needs (service-core only for the Stage-1 workload headers)", () => {
     const pkg = JSON.parse(readFileSync(join(pkgRoot, "package.json"), "utf8"));
-    expect(Object.keys(pkg.dependencies).sort()).toEqual(["@kpss/contracts", "postgres"]);
+    expect(Object.keys(pkg.dependencies).sort()).toEqual(["@kpss/contracts", "@kpss/service-core", "postgres"]);
     expect(pkg.name).toBe("@kpss/read-api");
   });
 

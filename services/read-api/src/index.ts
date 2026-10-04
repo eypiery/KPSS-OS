@@ -5,8 +5,41 @@
  * starts consuming events here, and no real source is bound.
  */
 
-export { resolveReadApiConfig, resolveReadApiDatabaseUrl, resolveEventBackboneDatabaseUrl } from "./config.js";
-export type { ReadApiRuntimeConfig } from "./config.js";
+export {
+  MAX_SOURCE_ATTEMPTS_CEILING,
+  resolveReadApiConfig,
+  resolveReadApiDatabaseUrl,
+  resolveEventBackboneDatabaseUrl,
+  resolvePlatformApiBaseUrl,
+  resolvePlatformServiceSecret,
+  resolvePlatformSourceConfig,
+  resolveSourceMaxAttempts,
+  resolveSourceTimeoutMs,
+} from "./config.js";
+export type { PlatformSourceConfig, ReadApiRuntimeConfig } from "./config.js";
+export {
+  MAX_SOURCE_RESPONSE_BYTES,
+  SOURCE_CALLER_ID,
+  buildSourceUrl,
+  createSourceHttpClient,
+  type SourceBody,
+  type SourceGetRequest,
+  type SourceHttpClient,
+  type SourceHttpClientOptions,
+  type SourceHttpResult,
+  type SourceTraceContext,
+} from "./sources/http-source-client.js";
+export {
+  MIGRATED_BASELINE_PREPARATION_PATH,
+  createMigratedBaselineClient,
+  type InvalidResponseReason,
+  type MigratedBaselineClient,
+  type MigratedBaselineClientOptions,
+  type MigratedBaselineObservation,
+  type MigratedBaselineOutcomeLabel,
+  type MigratedBaselineResolution,
+} from "./sources/preparation-baseline-client.js";
+export { SourceClientUsageError, isRetryableStatus, type SourceTransportFailureReason } from "./sources/source-errors.js";
 export { createReadApiDbClient, createBackboneClient, checkReadApiDbHealth } from "./db/client.js";
 export { runReadApiMigrations, migrateReadApiDb } from "./db/migrate.js";
 

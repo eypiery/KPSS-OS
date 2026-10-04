@@ -11,6 +11,19 @@
  * Never a fallback to another service's database (`DATABASE_URL`,
  * `PROGRESS_DATABASE_URL`, `ANALYTICS_DATABASE_URL`, …): there is no Progress DB,
  * Spring DB or analytics DB access anywhere in this package.
+ *
+ * W4-D adds the OUTBOUND source-client settings for the Spring platform's Preparation
+ * owner (also ZERO-FALLBACK, server-only, no default value of any kind):
+ *
+ *   KPSS_PLATFORM_API_BASE_URL     where the platform's internal API lives
+ *   KPSS_PLATFORM_SERVICE_SECRET   the Stage-1 PAIR credential of caller `read-api` for THAT
+ *                                  destination only (never the platform's Stage-0 universal
+ *                                  secret, never another owner's credential)
+ *   READ_API_SOURCE_TIMEOUT_MS     per-attempt deadline
+ *   READ_API_SOURCE_MAX_ATTEMPTS   total attempts per call, including the first
+ *
+ * They are read ONLY through the resolvers below, so a service that does not call an owner
+ * never needs them.
  */
 
 export type EnvRecord = Record<string, string | undefined>;
@@ -77,4 +90,84 @@ export function resolveReadApiConfig(env: EnvRecord = process.env): ReadApiRunti
     }
   }
   return { readApiDatabaseUrl, eventBackboneDatabaseUrl };
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// W4-D — outbound SOURCE client configuration (the platform's Preparation owner)
+// ---------------------------------------------------------------------------------------------------------
+
+/**
+ * Fail-closed sanity rails on a CONFIGURED value. They are not defaults and not recommendations: a timer cannot exceed
+ * the runtime's own limit, and an attempt count so large it is effectively unbounded would make "bounded retry" a fiction.
+ */
+const MAX_TIMEOUT_MS = 2_147_483_647;
+export const MAX_SOURCE_ATTEMPTS_CEILING = 10;
+
+export interface PlatformSourceConfig {
+  readonly baseUrl: string;
+  readonly credential: string;
+  readonly timeoutMs: number;
+  readonly maxAttempts: number;
+}
+
+/** A trimmed, non-empty value of exactly this variable — never a fallback to another one. Messages never echo a value. */
+function requiredSetting(env: EnvRecord, resolver: string, name: string): string {
+  const value = env[name]?.trim();
+  if (!value) {
+    throw new Error(`${resolver}: ${name} is required (zero fallback: no default and no other variable is consulted).`);
+  }
+  return value;
+}
+
+function positiveIntegerSetting(env: EnvRecord, resolver: string, name: string, max: number): number {
+  const raw = requiredSetting(env, resolver, name);
+  const value = /^[1-9]\d*$/.test(raw) ? Number(raw) : Number.NaN;
+  if (!Number.isSafeInteger(value) || value > max) {
+    throw new Error(`${resolver}: ${name} must be a positive integer no greater than ${max}.`);
+  }
+  return value;
+}
+
+/** The platform API base URL: an http(s) URL with no embedded credentials, query or fragment. */
+export function resolvePlatformApiBaseUrl(env: EnvRecord = process.env): string {
+  const raw = requiredSetting(env, "resolvePlatformApiBaseUrl", "KPSS_PLATFORM_API_BASE_URL");
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    throw new Error("resolvePlatformApiBaseUrl: KPSS_PLATFORM_API_BASE_URL is not a valid URL.");
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") {
+    throw new Error("resolvePlatformApiBaseUrl: KPSS_PLATFORM_API_BASE_URL must be an http(s) URL.");
+  }
+  if (url.username || url.password) {
+    throw new Error("resolvePlatformApiBaseUrl: KPSS_PLATFORM_API_BASE_URL must not embed credentials.");
+  }
+  if (url.search || url.hash) {
+    throw new Error("resolvePlatformApiBaseUrl: KPSS_PLATFORM_API_BASE_URL must not carry a query or a fragment.");
+  }
+  return raw;
+}
+
+/** The Stage-1 pair credential of caller `read-api` for the platform destination only. */
+export function resolvePlatformServiceSecret(env: EnvRecord = process.env): string {
+  return requiredSetting(env, "resolvePlatformServiceSecret", "KPSS_PLATFORM_SERVICE_SECRET");
+}
+
+export function resolveSourceTimeoutMs(env: EnvRecord = process.env): number {
+  return positiveIntegerSetting(env, "resolveSourceTimeoutMs", "READ_API_SOURCE_TIMEOUT_MS", MAX_TIMEOUT_MS);
+}
+
+export function resolveSourceMaxAttempts(env: EnvRecord = process.env): number {
+  return positiveIntegerSetting(env, "resolveSourceMaxAttempts", "READ_API_SOURCE_MAX_ATTEMPTS", MAX_SOURCE_ATTEMPTS_CEILING);
+}
+
+/** Everything the platform (Preparation) source client needs; any missing or invalid setting fails closed. */
+export function resolvePlatformSourceConfig(env: EnvRecord = process.env): PlatformSourceConfig {
+  return {
+    baseUrl: resolvePlatformApiBaseUrl(env),
+    credential: resolvePlatformServiceSecret(env),
+    timeoutMs: resolveSourceTimeoutMs(env),
+    maxAttempts: resolveSourceMaxAttempts(env),
+  };
 }

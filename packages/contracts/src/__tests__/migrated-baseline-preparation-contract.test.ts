@@ -3,10 +3,11 @@
  * contract for "trusted internal workload + learner → the persisted MIGRATION_BASELINE Preparation", and its
  * cross-runtime conformance.
  *
- * OWNER-SIDE ONLY. The owner (Spring Preparation) binds one internal GET transport; there is NO Node client, NO base URL
- * and NO consumer here — the tests below prove that stays true. The golden vectors are the SAME language-neutral file the
- * Java suite reads (`contracts/conformance/preparation.get-migrated-baseline-preparation.v1.golden.json`), so
- * Java representation = generated neutral contract = TypeScript interpretation. No live Node→Spring call is made.
+ * The OWNER (Spring Preparation) binds one internal GET transport. W4-C shipped it with NO Node consumer; W4-D adds exactly
+ * ONE — the Read API's Preparation baseline client — plus this package's runtime guard. The tests below pin that allowlist
+ * EXACTLY: any other Node file naming the contract fails. The golden vectors are the SAME language-neutral file the Java
+ * suite reads (`contracts/conformance/preparation.get-migrated-baseline-preparation.v1.golden.json`), so Java
+ * representation = generated neutral contract = TypeScript interpretation. No live Node→Spring call is made here.
  *
  * Hermetic: no network, no DB, synthetic identifiers only.
  */
@@ -360,7 +361,7 @@ describe("W4-C — existing Preparation contracts are untouched", () => {
 });
 
 // ---------------------------------------------------------------------------------------------------------
-describe("W4-C — the transport is the owner's internal GET; no Node client or consumer exists", () => {
+describe("W4-C / W4-D — the transport is the owner's internal GET; exactly one Node consumer is approved", () => {
   it("the contract binds exactly one internal workload-only GET route and defines no HTTP status", () => {
     const xc = schema["x-contract"];
     const transport = String(xc.transport);
@@ -392,25 +393,41 @@ describe("W4-C — the transport is the owner's internal GET; no Node client or 
     return into;
   }
 
-  it("NO Node production surface (BFF, services, packages) references the new contract — it has no consumer yet", async () => {
+  it("the contract is named by EXACTLY the approved files: this package's guard and lock, and the Read API's one Preparation client", async () => {
     const token = /getMigratedBaselinePreparation|GetMigratedBaselinePreparation|MigratedBaselinePreparation|migrated-baseline|migratedBaseline/;
     const offenders: string[] = [];
     for (const dir of ["src", "services", "packages", "scripts"]) {
       for (const file of await walk(path.join(REPO_ROOT, dir))) {
         // `scripts/` legitimately hosts the codegen / boundary tooling that never names a contract by token
-        if (token.test(await readFile(file, "utf8"))) offenders.push(path.relative(REPO_ROOT, file));
+        if (token.test(await readFile(file, "utf8"))) offenders.push(path.relative(REPO_ROOT, file).replaceAll("\\", "/"));
       }
     }
-    // the only file that may name it is the neutral-parity compile-time lock (a contract-package source, not a consumer)
-    expect(offenders.filter((f) => !f.replaceAll("\\", "/").endsWith("packages/contracts/src/neutral-parity.ts"))).toEqual([]);
+    // equality (not "subset"): every approved file must really name it AND nothing else may — the BFF, the other
+    // services, the other packages, scripts and the rest of the Read API (config, L4 layers, the helper) stay out
+    expect(offenders.sort()).toEqual([
+      "packages/contracts/src/index.ts", // the barrel re-export of the runtime guard
+      "packages/contracts/src/migrated-baseline-preparation.ts", // the runtime guard (the W4-A pattern)
+      "packages/contracts/src/neutral-parity.ts", // the compile-time lock
+      // (the Read API barrel re-exports the client under its own names and does not name the contract itself)
+      "services/read-api/src/sources/preparation-baseline-client.ts", // the ONE consumer
+    ]);
   });
 
-  it("the Read API gains no Preparation client, base URL, dependency or contract use", async () => {
+  it("the Read API consumes it through one approved client: three dependencies, one owner route, one auth site, no other owner's variables", async () => {
     const pkg = await readJson<{ dependencies: Record<string, string> }>(path.join(REPO_ROOT, "services/read-api/package.json"));
-    expect(Object.keys(pkg.dependencies).sort()).toEqual(["@kpss/contracts", "postgres"]);
-    for (const file of await walk(path.join(REPO_ROOT, "services/read-api/src"))) {
+    expect(Object.keys(pkg.dependencies).sort()).toEqual(["@kpss/contracts", "@kpss/service-core", "postgres"]);
+    const files = await walk(path.join(REPO_ROOT, "services/read-api/src"));
+    expect(files.length).toBeGreaterThan(15);
+    for (const file of files) {
+      const name = path.relative(REPO_ROOT, file).replaceAll("\\", "/");
       const text = await readFile(file, "utf8");
-      expect(text, file).not.toMatch(/PREPARATION_(BASE_URL|API|SERVICE)|\/v1\/internal\/preparation|createServiceAuthHeaders|MigratedBaseline/);
+      expect(text, name).not.toMatch(/PREPARATION_(BASE_URL|API|SERVICE)/);
+      if (name !== "services/read-api/src/sources/preparation-baseline-client.ts") {
+        expect(text, name).not.toMatch(/\/v1\/internal\/preparation/);
+      }
+      if (name !== "services/read-api/src/sources/http-source-client.ts" && name !== "services/read-api/src/index.ts") {
+        expect(text, name).not.toMatch(/createServiceAuthHeaders/);
+      }
     }
   });
 });
