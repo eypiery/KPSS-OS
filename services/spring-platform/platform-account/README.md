@@ -86,7 +86,7 @@ source. Contract: `account.getMaterializationEligibility` v1
 - **Stage reality.** Account Lifecycle is pre-cutover (§M12.4 Stage 7) and its existing-user initialization may not have
   covered every learner, so *not established* is an honest, expected answer for a learner this context has not yet
   initialized. This seam is the correct place to ask; it does **not** claim complete historical coverage.
-- **Not here:** no migration or SQL, no `account.*` event producer, no Read API client or bootstrap logic.
+- **Not here:** no migration or SQL, no `account.*` event producer, and no bootstrap logic (the Read API consumer exists in `services/read-api` as slice W4-H).
 
 ## What W2-B does NOT do
 

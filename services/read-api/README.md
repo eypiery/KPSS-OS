@@ -1,4 +1,4 @@
-# @kpss/read-api — Read API & Operational Projections (W4-B substrate, W4-D Preparation + W4-F Progress source clients)
+# @kpss/read-api — Read API & Operational Projections (W4-B substrate, W4-D Preparation + W4-F Progress + W4-H Account source clients)
 
 The Node capability **"Read API & Operational Projections"** (PLATFORM_ARCHITECTURE §R4) as a distinct
 service, separate from `analytics-api` (the sealed Insights context), from Progress and from the BFF.
@@ -8,9 +8,10 @@ operational projection needs before it may exist. It is **local, hermetic and no
 with a **test-only** projector. It is a library: there is **no HTTP server, no worker loop, no process
 entrypoint and no production subscription** here.
 
-**Slices W4-D and W4-F add exactly two outbound capabilities**: a stateless client of the Spring Preparation
-owner's migrated-baseline resolution (W4-D) and a stateless, **one-page-per-call** client of the Progress
-owner's study-session snapshot (W4-F), both under `src/sources/` (below). They only _ask and classify_;
+**Slices W4-D, W4-F and W4-H add three outbound capabilities**: a stateless client of the Spring Preparation
+owner's migrated-baseline resolution (W4-D), a stateless, **one-page-per-call** client of the Progress
+owner's study-session snapshot (W4-F), and a stateless client of the Spring Account owner's
+materialization-eligibility query (W4-H), all under `src/sources/` (below). They only _ask and classify_;
 nothing composes them yet, and they write no L4 state.
 
 ## What it is
@@ -30,6 +31,7 @@ nothing composes them yet, and they write no L4 state.
 | Source HTTP helper | `src/sources/http-source-client.ts` | The **only** place an owner is called from (the package's single `fetch`). Stage-1 workload headers via `@kpss/service-core`, per-attempt `AbortSignal.timeout`, bounded retry of transient failures only, byte-capped JSON read, lineage propagation, no redirect following. |
 | Preparation client | `src/sources/preparation-baseline-client.ts` | `resolveMigratedBaseline(userId)` → one of six distinct results (below). Consumes `preparation.getMigratedBaselinePreparation` v1 through the strict runtime guard in `@kpss/contracts`. |
 | Progress snapshot client | `src/sources/progress-snapshot-client.ts` | `fetchStudySessionSnapshotPage({ userId, cursor?, limit?, context? })` → **one** page outcome per call (below). Consumes `progress.getStudySessionSnapshot` v1 through the W4-A runtime guards in `@kpss/contracts`. |
+| Account materialization client | `src/sources/account-materialization-client.ts` | `createMaterializationEligibilityClient(options)` returning `resolveMaterializationEligibility(userId, trace?)` → one of six distinct results (below). Consumes `account.getMaterializationEligibility` v1 through the strict runtime guard in `@kpss/contracts`. |
 
 ## The rules it enforces
 
@@ -106,17 +108,47 @@ contract's maximum and pinned by a test — through the helper's `maxResponseByt
 64 KiB (the Preparation client keeps it) and every per-client bound stays under a hard 1 MiB ceiling in code; there is
 no environment-driven cap.
 
+## The Account materialization-eligibility source client (W4-H)
+
+`createMaterializationEligibilityClient(options)` creates a stateless client whose
+`resolveMaterializationEligibility(userId, trace?)` asks the Account owner
+(`GET /v1/internal/account-lifecycle/materialization-eligibility?userId=`, authorized by the platform
+for caller `read-api` only) whether a learner may currently be materialized into a derived or read-model
+store and returns **one of six results, never merged**:
+
+| Result | When |
+|---|---|
+| `ELIGIBLE` | `200` whose body is the contract's response (`{ userId, eligible: true }`), validated through the `@kpss/contracts` runtime guard, echoing the requested `userId`. Authoritative and terminal: the learner is in good standing (`active` or `suspended`) and may currently be materialized into derived stores. |
+| `NOT_ELIGIBLE` | `409` carrying the owner's **typed** `MATERIALIZATION_NOT_ELIGIBLE` (category `CONFLICT`). Terminal; the learner is `pending_deletion` or `terminated` and must never be materialized (the no-resurrection invariant §M40.1 / §M32). Never treated as eligible, never retried. |
+| `NOT_ESTABLISHED` | `404` carrying the owner's **typed** `MATERIALIZATION_ELIGIBILITY_NOT_ESTABLISHED` (category `NOT_FOUND`). Terminal; the owner holds no standing for this learner (never treated as active/eligible, never created, never repaired). |
+| `AUTH_CONFIG_FAILURE` | `401` / `403` — a credential or allowlist configuration problem (e.g. caller `read-api` not allowed). Not retried. |
+| `INVALID_RESPONSE` | Anything untrustworthy: a malformed or oversized body, a payload failing contract validation, a wrong echo, **a `404` or `409` without the exact typed combination (e.g. absent route `404` — never "not established")**, any other status. Not retried, never repaired. |
+| `UNAVAILABLE` | A network error, a timeout or a transient 5xx (`500/502/503/504`) on every configured attempt. |
+
+The client requires **exact typed matching**: `MATERIALIZATION_NOT_ELIGIBLE` on `409` and `MATERIALIZATION_ELIGIBILITY_NOT_ESTABLISHED`
+on `404`. Any untyped `404` (such as a route-absent or reverse-proxy `404`) or untyped `409` is classified strictly as
+`INVALID_RESPONSE` — never mistaken for "not established" or "not eligible".
+
+It is completely stateless and read-only: it writes no L4 state, performs **no caching**, assumes **no default eligibility**,
+and derives nothing from other contexts (Preparation, Progress, local fences, Supabase Auth state, or absence of data). The
+learner's eligibility exists only in the owner's authoritative answer.
+
+The client reuses the Spring platform destination configuration and pair credential:
+`KPSS_PLATFORM_API_BASE_URL` and `KPSS_PLATFORM_SERVICE_SECRET`, alongside the shared `READ_API_SOURCE_TIMEOUT_MS`
+and `READ_API_SOURCE_MAX_ATTEMPTS`. It adds **no new environment variable, configuration key or secret**.
+
 ## What it deliberately does NOT contain (later, separately authorized slices)
 
-No `LearnerHomeReadModel`, no real Progress / `study.session.changed` projection, no source binding, no
-runner or worker loop, no third owner client, no multi-page / stale-restart / bootstrap / attribution
-orchestration and no composition of the two clients, no `preparation_id` in any checkpoint or L4 table, no BFF route,
+A third owner client (W4-H) now exists under `src/sources/`, but there is still no `LearnerHomeReadModel`,
+no real Progress / `study.session.changed` projection, no source binding, no runner or worker loop,
+no multi-page / stale-restart / bootstrap / attribution orchestration and no composition of the three clients,
+no L4 write, no `preparation_id` in any checkpoint or L4 table, no BFF route,
 no dashboard serving, no routing flag / comparison mode / RYW overlay, no rebuild workflow, no user-roster
 enumeration, no new neutral contract, no Spring migration.
 `src/__tests__/scope-fence.test.ts` fails if any of that appears: outbound HTTP only under `src/sources/`,
 `fetch` only in the shared helper, each owner's vocabulary only in its own approved client (and each owner's
-configuration names only in `config.ts`), exactly two owner routes, exactly four files in the sources layer, no
-composition of the clients, and no L4 coupling or state in the sources layer.
+configuration names only in `config.ts`), exactly three owner routes, no composition of the clients, and no L4
+coupling or state in the sources layer.
 
 ## Configuration
 
@@ -142,6 +174,10 @@ The Progress snapshot client adds two more server-only settings, **required with
 |---|---|
 | `PROGRESS_API_BASE_URL` | The Progress API (http/https, no embedded credentials, query or fragment; a base path prefix is kept). The repository's established name for this location. |
 | `READ_API_PROGRESS_SERVICE_SECRET` | The Stage-1 **pair** credential of caller `read-api` for **Progress only**. Deliberately **not** `PROGRESS_SERVICE_SECRET`: that name means Progress's own Stage-0 universal secret in Progress's process. It must **differ** from `KPSS_PLATFORM_SERVICE_SECRET` (one distinct pair credential per destination); a deployment registers `read-api → <this credential>` in Progress's `PROGRESS_SERVICE_AUTH_CALLERS_JSON`. |
+
+The Account materialization-eligibility client (W4-H) calls the platform internal API destination and reuses
+`KPSS_PLATFORM_API_BASE_URL` and `KPSS_PLATFORM_SERVICE_SECRET` along with the shared timeout and retry variables;
+it adds no new environment variable, configuration key or secret.
 
 ```bash
 npm run db:migrate --workspace @kpss/read-api   # idempotent, forward-only, Node migration
