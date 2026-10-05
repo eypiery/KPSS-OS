@@ -363,5 +363,20 @@
     "$comment": "Lead Engineer review of a plan: maxRevisions = how many times the planner is re-run with the Lead's issues; requireForApproval = a plan the Lead has not reviewed (provider unavailable) needs --accept-lead-issues.",
     "maxRevisions": 1,
     "requireForApproval": true
+  },
+  "continuous": {
+    "$comment": "Continuous supervisor (agents:continue). Bounded: proposal revisions and plan attempts before a HARD BLOCK; provider outages only back off (no attempt spent) and pause after maxOutageHours; the supervisor lease is renewed every heartbeatSeconds. Limits on slices/tasks/wave transitions are HUMAN-owned in authorization.json > continuous.",
+    "maxSliceRevisions": 2,
+    "maxPlanAttempts": 2,
+    "outageBackoffMinutes": [
+      2,
+      5,
+      15,
+      30
+    ],
+    "maxOutageHours": 8,
+    "leaseMinutes": 3,
+    "heartbeatSeconds": 30,
+    "napSeconds": 5
   }
 }

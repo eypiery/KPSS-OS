@@ -536,6 +536,16 @@ Bir workbook sayfasını tamamlamadan önce sor:
 
 Bunlardan biri ciddi biçimde başarısızsa işi final sayma.
 
+## Agent orchestration — "devam et" / "dur" / "durum"
+
+Bu üç ifade, kullanıcının mesajı **yalnızca** bu ifadeden oluşuyorsa ve konuşmada yarım kalmış başka bir iş yoksa, `C:\Projects\.agent-wt\control` içindeki orchestrator komutlarıdır (ayrıntı: `docs/AGENT_ORCHESTRATION.md` §9a):
+
+- **devam et** → `npm run agents:continue` (insan onaylı continuous session'ı aç/devam ettir; supervisor arka planda çalışır). Ardından `agents:status` çıktısını kısaca raporla.
+- **dur** → `npm run agents:stop` (graceful stop; SAFE FOR HUMAN TAKEOVER raporunu ilet).
+- **durum** → `npm run agents:status` (hiçbir şeyi durdurmaz).
+
+Konuşmada senin yarım kalmış başka bir görevin varken gelen "devam et" o görevi sürdürmek anlamına gelebilir: emin değilsen tek soru sor. Bu komutlar asla push / merge / deploy yapmaz; `authorization.json` veya roadmap'i değiştirmez; continuous session'ı yalnızca kullanıcının bu açık komutu açar.
+
 ## graphify
 
 This project has a knowledge graph at graphify-out/ with god nodes, community structure, and cross-file relationships.

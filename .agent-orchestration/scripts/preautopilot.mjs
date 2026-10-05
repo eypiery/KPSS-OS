@@ -29,7 +29,20 @@ export async function runPreAutopilot({ cfg, log }) {
   const dirty = git(cfg.repo, ["status", "--porcelain"]).stdout.split("\n").filter(Boolean);
   const w4g = git(cfg.repo, ["log", "--format=%H", "--grep=W4-G", "-n", "1", head]).stdout;
   add("pinned base == current project HEAD", base.sha === head, `base ${base.sha.slice(0, 7)} · HEAD ${head.slice(0, 7)} · branch ${wl.currentBranch(cfg.repo)}`);
-  add("agents/integration starts at the base (no stray agent commits)", wl.integrationTip(cfg) === base.sha, wl.integrationTip(cfg).slice(0, 7));
+  {
+    // continuous mode accumulates finished slices on the integration branch: every commit after the base must be an
+    // orchestrator commit of a task that is DONE in the queue — anything else is a stray commit
+    const tip = wl.integrationTip(cfg);
+    const descends = git(cfg.repo, ["merge-base", "--is-ancestor", base.sha, tip], { allowFail: true }).code === 0;
+    const commits = tip === base.sha ? [] : git(cfg.repo, ["log", "--format=%H%x09%an%x09%s", `${base.sha}..${tip}`]).stdout.split("\n").filter(Boolean);
+    const { listTasks } = await import("./lib/tasks.mjs");
+    const doneByCommit = new Map(listTasks().filter((t) => t.status === "done" && t.commitHash).map((t) => [t.commitHash, t.id]));
+    const stray = commits.filter((l) => {
+      const [h, author] = l.split("\t");
+      return author !== "agent-orchestration" || !doneByCommit.has(h);
+    });
+    add("agents/integration = base + only orchestrator commits of DONE tasks (no stray commits)", descends && stray.length === 0, `${tip.slice(0, 7)} · ${commits.length} agent commit(s) after the base${stray.length ? ` · STRAY: ${stray.map((l) => l.slice(0, 7)).join(", ")}` : ""}`);
+  }
   add("W4-G work is committed and contained in the base (cannot be regenerated)", !!w4g && git(cfg.repo, ["merge-base", "--is-ancestor", w4g, base.sha], { allowFail: true }).code === 0, w4g ? w4g.slice(0, 7) : "no W4-G commit found");
   const stray = dirty.filter((l) => !/dashboard(-full)?\.png|take-dashboard-screenshot\.ts|tatus --short/.test(l));
   add("no uncommitted project work is hidden from the agents", stray.length === 0, stray.length ? stray.slice(0, 4).join("; ") : `only ${dirty.length} unrelated artefact(s) left untracked`);

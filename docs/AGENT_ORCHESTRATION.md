@@ -156,7 +156,7 @@ Sandbox içinde ajanlar dosya yazabilir, terminal kullanabilir, bağımlılıkla
 - Kaynak: `docs/architecture/MIGRATION_ROADMAP.md` (+ `PLATFORM_ARCHITECTURE.md`, `DEFERRED_EXTERNAL_GATES.md`). **Sabitlenmiş base commit'ten** okunur; çalışma ağacından değil.
 - Adaptör (`lib/waves.mjs`) roadmap'in *kendi* başlıklarından 14 wave'i, §M7 mermaid grafiğinden bağımlılıkları, git commit konularından (`W4-F` gibi) ilerleme kanıtını çıkarır. Hiçbir MD yeniden biçimlendirilmez.
 - Kurallar: wave sırası atlanamaz; aktif wave dışında plan yapılamaz; MD'de olmayan büyük özellik eklenemez; acceptance kriteri başarısızsa görev `done` olamaz; ajanlar roadmap/yönetişim dosyalarını **değiştiremez** (mekanik yasak); plan onayından sonra roadmap hash'i değişirse koşu durur.
-- Wave "kapandı" ilanını **insan** verir: çıkış kapıları harici sertifikasyon içerir (`DEV_READY` ≠ `EXTERNAL_CERTIFIED`). Orchestrator yalnızca "tüm görevler done + wave gate'leri yeşil → insan kapanışına hazır" der.
+- Wave "kapandı" ilanını **insan** verir: çıkış kapıları harici sertifikasyon içerir (`DEV_READY` ≠ `EXTERNAL_CERTIFIED`). Orchestrator yalnızca "tüm görevler done + wave gate'leri yeşil → insan kapanışına hazır" der. Sürekli modda (§9a) bir sonraki wave'in **yerel** geliştirmesine geçiş, roadmap §M8.1'in izin verdiği tek şeydir: `DEV_READY(N)` (wave gate'leri entegrasyon ucunda yeşil + Lead onayı) → `LOCAL_IMPLEMENTATION(N+1)`. `EXTERNAL_CERTIFIED` ve her türlü production cutover insanda kalır.
 
 ## 7. Quality gate'ler
 
@@ -178,6 +178,28 @@ Deneme 1: nedeni analiz et, düzelt. Deneme 2: *farklı yaklaşım* (geri bildir
 ## 9. Gece modu
 
 Aynı `agents:start` döngüsü; ek korumalar (`config › night`): azami süre (9 sa), art arda 3 BLOCKED'da dur, sağlayıcıların tümü kapalıysa güvenle dur, her başarılı görev için atomik yerel commit. **Push yok, main'e merge yok, deploy yok, production migration yok** — bunlar için kod yolu yoktur.
+
+## 9a. Sürekli otonom mod — "devam et" / "dur" / "durum"
+
+| Kullanıcı | Komut | Ne olur |
+|---|---|---|
+| **devam et** | `npm run agents:continue` | İnsan onaylı bir *continuous session* açılır (veya devam ettirilir) ve supervisor arka planda başlar. Önce kuyruktaki iş biter; sonra sıradaki dilim bulunur, yetkilendirilir, planlanır, çalıştırılır; dilim bitince bir sonrakine geçilir. |
+| **dur** | `npm run agents:stop` | Graceful stop: yeni görev alınmaz, uçuştaki atomik adım güvenli noktaya gelir, lease'ler bırakılır, session `PAUSED` olur, kuyruk korunur; sonunda **SAFE FOR HUMAN TAKEOVER** raporu. Tekrar "devam et" kaldığı yerden sürdürür (yapılmış iş tekrar üretilmez). |
+| **durum** | `npm run agents:status` | Hiçbir şeyi durdurmadan `AUTOPILOT STATUS` raporu (session, wave/slice/görev, sağlayıcı çağrıları, retry/eskalasyon, cooldown, son commit, blocker, sıradaki eylem, çalışma ağacı güvenliği). |
+
+`npm run agents:continue -- --dry-run` hiçbir şeyi yetkilendirmeden/başlatmadan sıradaki dilimi (öneri + Lead kararı) raporlar. `--foreground` supervisor'ı aynı terminalde çalıştırır.
+
+**Yetki modeli.** `config/authorization.json › continuous` insanın *standing policy*'sidir (açık/kapalı, oturum başına ≤ dilim, dilim başına ≤ görev, wave geçişi). Kendi başına hiçbir şey yetkilendirmez. Session'ı **yalnızca** sahibin komutu (`agents:continue`) açar; supervisor süreci (`AO_SUPERVISOR=1`) ve ajan süreçleri (`AO_AGENT_PROCESS=1`, hem host'taki agy hem container ortamı) bunu yapamaz. Her otomatik dilim yetkisi `state/continuous/authorizations.json`'a `parentContinuousSessionId`, `derivedBy` (öneren + Lead), Lead kararı, roadmap alıntıları, kaynak dokümanlar, kapsam, kabul kriterleri ve zaman damgasıyla yazılır; yalnızca ebeveyn insan oturumu *RUNNING* iken geçerlidir. İnsan oturum defteri: `state/continuous/sessions.jsonl`; iterasyon geçmişi: `history.jsonl`.
+
+**Döngü** (`lib/supervisor.mjs`): kuyruk → (BLOCKED görev = dur) → dilim bitti → entegrasyon ucunda yeniden analiz (roadmap hash değiştiyse tam yeniden analiz) → **keşif** (`lib/discovery.mjs`: planner rolü — önce Gemini — coverage listesi + ilk bağımlılık-güvenli eksik parça) → **mekanik kontrol** (dilim kimliği commit kanıtından *hesaplanır*; wave = aktif wave; her roadmap alıntısı wave bölümünde birebir bulunmalı; kaynak dokümanlar mevcut; boyut politika içinde; production/credential/sertifikasyon isteği = HARD BLOCK) → **Lead Engineer (Claude)** `ACCEPT | REVISE | BLOCK` (REVISE sınırlı: `continuous.maxSliceRevisions`) → türetilmiş yetki → mevcut `planWave` (Gemini planner + Lead plan incelemesi + lint) → `approvePlan` (asla `--accept-lead-issues` yok; sınırlı `maxPlanAttempts`) → mevcut runner (gate'ler, retry, bağımsızlık, commit — değişmedi) → tekrar.
+
+**Wave geçişi.** Öneren `WAVE_COMPLETE` der → coverage'ın tamamı COMPLETE olmalı (mekanik) → `state/wave-N-gate.json` entegrasyon ucunda `ok` olmalı → Lead `ACCEPT` → yalnızca **roadmap'teki kanonik sonraki wave** (§M7 önkoşulları sağlanmış) — atlama ve uydurma wave imkânsız; politika ve oturum başına geçiş bütçesi geçerli.
+
+**Yalnızca bu durumlarda durur (HARD BLOCKER → session `BLOCKED`):** belirsiz spec (Lead onaylı), production credential/DB/deploy ihtiyacı, insan yapacak harici sertifikasyon, kontrollü retry sonrası BLOCKED görev, güvenli bağımlılık sırası yok, roadmap–kod çelişkisi, güvenlik ihlali, deterministik koruma reddi (preflight, plan lint, sınırlı revizyon sonu). Sağlayıcı rate-limit/oturum/erişilemezlik **blocker değildir**: deneme hakkı yakılmaz, sanal-zamanlı back-off (≥ 60 s, `outageBackoffMinutes`), `maxOutageHours` sonra `PAUSED`. Oturum bütçesi dolunca da `PAUSED` ("devam et" yeni oturum açar).
+
+**Çökme/yeniden başlatma.** Supervisor lease'i (`locks/supervisor.lock`) ve session heartbeat'i kalıcıdır; süresi geçmiş lease devralınır, runner yetim görevleri kurtarır, yetkisi verilmiş ama planlanmamış dilim yeniden önerilmez (planlanır), commit kanıtı olan dilim planlanamaz, onaylı plan iki kez içe alınamaz.
+
+**Entegrasyon dalı.** Sürekli modda tamamlanan dilimler `agents/integration` üzerinde birikir (yerel, push yok). Keşif ve planlama kanıt olarak entegrasyon ucunu kullanır (`planWave({ ref })`); preautopilot "integration = base + yalnızca DONE görevlerin orchestrator commit'leri" kuralını doğrular.
 
 ## 10. Güvenlik sınırları (dürüst liste)
 

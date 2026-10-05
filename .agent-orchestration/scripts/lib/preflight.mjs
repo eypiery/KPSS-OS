@@ -79,6 +79,13 @@ export async function preflight(cfg, { log = () => {}, offline = false } = {}) {
   /* ---- authorization / queue ------------------------------------------------------- */
   const authCount = cfg.auth.authorized?.length ?? 0;
   add(authCount ? "ok" : "warn", "authorization", authCount ? cfg.auth.authorized.map((a) => `W${a.wave}${a.slice ? "/" + a.slice : ""}`).join(", ") + " authorized" : "no wave/slice authorized yet — nothing will be planned or run (by design)");
+  {
+    const C = await import("./continuous.mjs");
+    const pol = C.continuousPolicy(cfg);
+    const s = C.activeSession();
+    const derived = C.validDerivedAuthorizations();
+    add("ok", "continuous", pol ? `standing policy enabled (≤ ${pol.maxSlicesPerSession} slices/session, ≤ ${pol.maxTasksPerSlice} tasks/slice, wave transition ${pol.allowWaveTransition ? "allowed" : "human only"}); session ${s ? `${s.sessionId} RUNNING (granted by ${s.grantedBy}); ${derived.length} derived slice authorization(s)` : "none active"}` : "continuous mode disabled by the owner");
+  }
   const tasksDir = path.join(dirs.queue, "tasks");
   const queued = fs.existsSync(tasksDir) ? fs.readdirSync(tasksDir).filter((f) => f.endsWith(".json")).length : 0;
   add("ok", "queue", `${queued} task(s) in queue`);

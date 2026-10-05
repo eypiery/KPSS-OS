@@ -8,7 +8,7 @@ import { dirs } from "./lib/paths.mjs";
 import { readJson, writeJsonAtomic, nowIso } from "./lib/store.mjs";
 import { preflight } from "./lib/preflight.mjs";
 import { startRunner, requestStop, readRunner, stopFile } from "./lib/runner.mjs";
-import { statusSnapshot, taskTable } from "./lib/report.mjs";
+import { statusSnapshot, taskTable, autopilotStatus, renderAutopilotStatus } from "./lib/report.mjs";
 import { analyze } from "./lib/waves.mjs";
 import { resolveBase } from "./lib/worktrees.mjs";
 import { planWave, approvePlan } from "./lib/plan.mjs";
@@ -48,7 +48,10 @@ agent orchestration — control plane for Claude / Codex / Gemini over Agent Can
   agents:preflight            check every precondition (git safety, Canvas, providers, gates, disk)
   agents:status               active wave, running tasks, queue counts, provider health
   agents:start [--dry-run]    preflight → load queue → dispatch (night mode); local commits only
-  agents:stop  [--now]        graceful shutdown (finish safe point, re-queue the rest)
+  agents:stop  [--now]        graceful shutdown (finish safe point, re-queue the rest); also pauses a continuous session
+  agents:continue [--dry-run|--foreground]   "devam et": open/resume the HUMAN-granted continuous session and start the
+                              supervisor in the background (it plans, runs and continues slice after slice until "dur"
+                              or a hard blocker). --dry-run: show what it would do next, authorize/start nothing
   agents:report               latest run report
   agents:waves                wave graph + progress evidence parsed from the roadmap
   agents:plan -- --wave N [--slice W4-G]    planner role → proposal (needs authorization.json entry)
@@ -82,7 +85,7 @@ async function main() {
     case "status": {
       const cfg = loadConfig();
       const s = statusSnapshot(cfg);
-      if (flags.json) return json(s);
+      if (flags.json) return json({ ...s, autopilot: await autopilotStatus(cfg) });
       const base = (() => { try { return resolveBase(cfg); } catch { return null; } })();
       const analysis = base ? analyze(cfg, base.sha) : null;
       log(`ACTIVE WAVE : ${analysis ? `${analysis.active} — ${analysis.waves.find((w) => w.wave === analysis.active)?.title}` : "?"}`);
@@ -96,6 +99,73 @@ async function main() {
       const st = await canvas.status();
       log(`CANVAS      : ${st.healthy ? `healthy ${st.url} (v${st.version})` : "not running"}`);
       if (m.total) log("\n" + taskTable(s.tasks));
+      log("\n" + renderAutopilotStatus(await autopilotStatus(cfg)));
+      return;
+    }
+
+    case "continue": {
+      const cfg = loadConfig();
+      const C = await import("./lib/continuous.mjs");
+      const { runSupervisor } = await import("./lib/supervisor.mjs");
+      if (flags["dry-run"]) {
+        // nothing is granted, authorized, planned or started: analysis + proposal + Lead review only
+        const r = await runSupervisor(cfg, { log, dryRun: true });
+        await disposeConversations();
+        const rep = r.report;
+        if (!rep) return json(r);
+        log("\nCONTINUOUS SUPERVISOR DRY RUN");
+        log("============================\n");
+        log(`Current Wave: ${rep.currentWave} (active by evidence: ${rep.activeWave})`);
+        log(`Last completed slice: ${rep.lastCompletedSlice ?? "-"}  (all: ${rep.completedSlices.join(", ") || "-"})`);
+        log("Detected remaining requirements:");
+        for (const c of rep.coverage.filter((x) => x.status !== "COMPLETE")) log(`  - [${c.status}] ${c.requirement}${c.evidence ? ` — ${c.evidence}` : ""}`);
+        log(`Proposed next slice: ${rep.proposedSlice ? `${rep.proposedSlice.id} — ${rep.proposedSlice.title}\n  scope: ${rep.proposedSlice.scope}\n  maxTasks: ${rep.proposedSlice.maxTasks}` : rep.proposerVerdict}`);
+        log(`Lead Engineer: ${rep.lead ? `${rep.lead.verdict} — ${rep.lead.summary}` : "-"}`);
+        log(`Would authorize: ${rep.outcome}${rep.halt ? ` (${rep.halt.category ?? rep.halt.kind}: ${rep.halt.reason})` : ""}`);
+        log("Would continue after completion: yes — re-analyse the evidence at the new integration tip and propose the next slice");
+        const reportFile = path.join(dirs.reports, "continuous", "dry-run.json");
+        fs.mkdirSync(path.dirname(reportFile), { recursive: true });
+        fs.writeFileSync(reportFile, JSON.stringify({ at: nowIso(), ...rep }, null, 2));
+        log(`\n(full report: ${reportFile})`);
+        return;
+      }
+      const live = C.liveSupervisor();
+      if (live) {
+        log(`a supervisor is already running (pid ${live.pid}) — nothing to start; status:\n`);
+        return log(renderAutopilotStatus(await autopilotStatus(cfg)));
+      }
+      // the CLI invocation IS the owner's command ("devam et"); supervisor / agent processes are refused inside grantSession
+      const session = C.grantSession(cfg, { grantText: String(flags.grant ?? "devam et"), grantedBy: String(flags.by ?? "project-owner"), channel: String(flags.channel ?? "cli") });
+      log(`continuous session ${session.sessionId} granted by ${session.grantedBy} ("${session.grantText}")`);
+      if (flags.foreground) {
+        process.env.AO_SUPERVISOR = "1";
+        const r = await runSupervisor(cfg, { log });
+        return json(r);
+      }
+      const logDir = path.join(dirs.reports, "continuous");
+      fs.mkdirSync(logDir, { recursive: true });
+      const logFile = path.join(logDir, `${session.sessionId}.log`);
+      const out = fs.openSync(logFile, "a");
+      const { spawn } = await import("node:child_process");
+      const child = spawn(process.execPath, [fileURLToPath(import.meta.url), "supervise"], { detached: true, windowsHide: true, stdio: ["ignore", out, out], env: { ...process.env, AO_SUPERVISOR: "1" } });
+      child.unref();
+      const deadline = Date.now() + 30_000;
+      while (Date.now() < deadline && !C.liveSupervisor()) await new Promise((r) => setTimeout(r, 500));
+      const sup = C.liveSupervisor();
+      log(sup ? `supervisor running in the background (pid ${sup.pid}); log: ${logFile}` : `supervisor did not report in 30 s — check ${logFile}`);
+      log('say "durum" (agents:status) to watch it, "dur" (agents:stop) to stop it gracefully.');
+      process.exitCode = sup ? 0 : 1;
+      return;
+    }
+
+    case "supervise": {
+      // internal: the detached background process started by `agents:continue` (never grants anything itself)
+      if (process.env.AO_SUPERVISOR !== "1") throw new Error("internal command — use agents:continue");
+      const cfg = loadConfig();
+      const { runSupervisor } = await import("./lib/supervisor.mjs");
+      log(`[${nowIso()}] supervisor pid ${process.pid} starting`);
+      const r = await runSupervisor(cfg, { log: (m) => log(`[${nowIso()}] ${m}`) });
+      log(`[${nowIso()}] supervisor finished: ${JSON.stringify(r)}`);
       return;
     }
 
@@ -108,19 +178,29 @@ async function main() {
     }
 
     case "stop": {
+      const C = await import("./lib/continuous.mjs");
+      const session = C.readSession();
+      const supervising = !!C.liveSupervisor();
+      if (session && (session.status === "RUNNING" || supervising)) C.requestSessionStop('stop requested by the owner ("dur")');
       requestStop({ now: !!flags.now });
-      log(`stop marker written (${stopFile()})${flags.now ? " — immediate" : " — graceful"}`);
+      log(`stop marker written (${stopFile()})${flags.now ? " — immediate" : " — graceful"}${session ? ` · continuous session ${session.sessionId} asked to pause` : ""}`);
       if (flags.wait !== false) {
-        const deadline = Date.now() + 15 * 60_000;
-        while (Date.now() < deadline) {
+        const runnerAlive = () => {
           const r = readRunner();
-          if (!r?.pid || (r.heartbeatAt && Date.now() - Date.parse(r.heartbeatAt) > 90_000)) {
-            log("runner is stopped");
-            return;
-          }
-          await new Promise((res) => setTimeout(res, 3000));
+          return !!r?.pid && !(r.heartbeatAt && Date.now() - Date.parse(r.heartbeatAt) > 90_000);
+        };
+        const deadline = Date.now() + 15 * 60_000;
+        while (Date.now() < deadline && (runnerAlive() || C.liveSupervisor())) await new Promise((res) => setTimeout(res, 3000));
+        if (runnerAlive() || C.liveSupervisor()) {
+          log("still winding down (an atomic step is finishing); check `agents:status`");
+          return;
         }
-        log("runner still winding down; check `agents:status`");
+        // nobody is running any more: a session left RUNNING (crashed supervisor) is paused here
+        const s = C.readSession();
+        if (s && s.status === "RUNNING") C.pauseSession('stopped by the owner ("dur")');
+        if (s) C.updateSession({ stopRequested: false });
+        fs.rmSync(stopFile(), { force: true });
+        log(takeoverReport(C));
       }
       return;
     }
@@ -417,6 +497,38 @@ async function main() {
       log(`unknown command "${cmd}"\n${HELP}`);
       process.exitCode = 2;
   }
+}
+
+/** "dur" final check: everything that must hold before a human takes over. */
+function takeoverReport(C) {
+  const tasks = listTasks();
+  const inflight = tasks.filter((t) => ["running", "testing", "review"].includes(t.status));
+  const locksDir = dirs.locks;
+  const liveLeases = fs.existsSync(locksDir)
+    ? fs.readdirSync(locksDir).filter((f) => f.endsWith(".lock")).filter((f) => {
+        const l = readJson(path.join(locksDir, f), null);
+        return l && Date.parse(l.expiresAt) > Date.now();
+      })
+    : [];
+  const r = readRunner();
+  const s = C.readSession();
+  const checks = [
+    ["no runner process alive", !r?.pid],
+    ["no supervisor alive", !C.liveSupervisor()],
+    ["no task in flight (running/testing/review)", inflight.length === 0],
+    ["no live task/runner/integration lease", liveLeases.length === 0],
+    ["continuous session not running", !s || s.status !== "RUNNING"],
+  ];
+  const sum = summarize(tasks);
+  const ok = checks.every(([, v]) => v);
+  return [
+    "",
+    ok ? "SAFE FOR HUMAN TAKEOVER" : "NOT YET SAFE — see the failing check",
+    "=======================",
+    ...checks.map(([n, v]) => `  ${v ? "✓" : "✗"} ${n}`),
+    `  queue preserved: ${sum.total} task(s) · done ${sum.done} · ready ${sum.ready + sum.pending} · blocked ${sum.blocked}`,
+    `  session: ${s ? `${s.sessionId} ${s.status}` : "none"} — "devam et" resumes from this state`,
+  ].join("\n");
 }
 
 function installCanvas() {

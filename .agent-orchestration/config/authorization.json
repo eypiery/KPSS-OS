@@ -2,7 +2,32 @@
   "$comment": "HUMAN-OWNED. The project governs work in slices that the project owner authorizes one by one (e.g. W4-G is NOT authorized unless listed here). The planner refuses to plan, and the orchestrator refuses to run, anything that is not covered by an entry. Agents can never edit this file. Add an entry only when you actually authorize that slice.",
   "version": 1,
   "mode": "explicit",
-  "authorized": [],
+  "authorized": [
+    {
+      "wave": 4,
+      "slice": "W4-H",
+      "scope": "Stateless read-only Read API source client for account.getMaterializationEligibility v1 with six distinct outcomes, exact typed-failure matching, shared http-source-client and existing platform credential configuration, W4-G contract runtime guard, and exact fence evolution; no composition, bootstrap, L4 write, caching, worker, read model, contract/schema/Flyway/Spring production change.",
+      "approvedBy": "project-owner",
+      "approvedAt": "2026-10-05T10:25:01Z",
+      "maxTasks": 6,
+      "sourceDocs": [
+        "docs/architecture/MIGRATION_ROADMAP.md",
+        "docs/architecture/PLATFORM_ARCHITECTURE.md",
+        "services/read-api/README.md",
+        "services/spring-platform/platform-account/README.md"
+      ]
+    }
+  ],
+  "continuous": {
+    "$comment": "HUMAN-OWNED standing policy for continuous mode. It authorizes NOTHING by itself: only the owner's explicit command (\"devam et\" → npm run agents:continue) opens a session, and only while that session is RUNNING may the supervisor derive slice authorizations — each one Lead-accepted, mechanically validated, bounded by these limits and recorded with its parent session id in state/continuous/. Set enabled=false to make continuous mode impossible.",
+    "enabled": true,
+    "grantedBy": "project-owner",
+    "policyApprovedAt": "2026-10-05T12:00:00Z",
+    "maxSlicesPerSession": 10,
+    "maxTasksPerSlice": 6,
+    "allowWaveTransition": true,
+    "maxWaveTransitionsPerSession": 1
+  },
   "example": {
     "wave": 4,
     "slice": "W4-G",

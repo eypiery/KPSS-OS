@@ -6,8 +6,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { dirs } from "./paths.mjs";
 import { ensureDir, nowIso, readJson, writeJsonAtomic } from "./store.mjs";
-import { analyze, assertWaveRunnable, readAtRef, sha256 } from "./waves.mjs";
-import { ensureIntegration, ensureSlot, prepareSlot, releaseSlot, resolveBase } from "./worktrees.mjs";
+import { analyze, assertWaveRunnable, assertWaveTransition, readAtRef, sha256 } from "./waves.mjs";
+import { ensureIntegration, ensureSlot, integrationTip, prepareSlot, releaseSlot, resolveBase } from "./worktrees.mjs";
+import { git } from "./proc.mjs";
 import { runRole } from "./dispatch.mjs";
 import { buildPrompt, clip } from "./roles.mjs";
 import { validate } from "./validate.mjs";
@@ -17,12 +18,26 @@ import { matchesAny } from "./glob.mjs";
 import { excerptFor, fileTreeFor, globPlausible, limitsOf, treePaths } from "./context.mjs";
 import { leadReviewPlan } from "./lead.mjs";
 import { routeTask } from "./router.mjs";
+import { validDerivedAuthorizations } from "./continuous.mjs";
 
 const plansDir = () => ensureDir(path.join(dirs.queue, "proposed"));
 const approvedFile = () => path.join(ensureDir(dirs.state), "approved-plans.json");
 
+/**
+ * The owner's explicit entries (config/authorization.json) first; then slice authorizations a continuous supervisor derived
+ * under a still-active HUMAN-granted session (continuous.mjs). Nothing else authorizes anything.
+ */
 export function findAuthorization(cfg, wave, slice) {
-  return (cfg.auth.authorized ?? []).find((a) => a.wave === wave && (slice ? a.slice === slice : true));
+  const match = (a) => a.wave === wave && (slice ? a.slice === slice : true);
+  return (cfg.auth.authorized ?? []).find(match) ?? (slice ? validDerivedAuthorizations().find(match) : undefined);
+}
+
+/** A plan's evidence ref must be a commit the integration line really contains (the pinned base or a later agent commit). */
+function assertEvidenceRef(cfg, base, ref) {
+  if (ref === base.sha) return;
+  const onBase = git(cfg.repo, ["merge-base", "--is-ancestor", base.sha, ref], { allowFail: true }).code === 0;
+  const onIntegration = git(cfg.repo, ["merge-base", "--is-ancestor", ref, integrationTip(cfg)], { allowFail: true }).code === 0;
+  if (!onBase || !onIntegration) throw new Error(`evidence ref ${String(ref).slice(0, 7)} is not between the pinned base and the integration tip`);
 }
 
 const TOO_BROAD = [/^\*\*(\/\*+)?$/, /^\*+$/, /^(src|services|packages|docs|scripts|contracts)\/\*\*(\/\*+)?$/];
@@ -71,7 +86,11 @@ function applyLead(cfg, proposal, lead, baseSha) {
   }
 }
 
-export async function planWave(cfg, { wave, slice = null, allowReplan = false, log = console.log }) {
+/**
+ * @param ref  commit whose roadmap / evidence / tree the plan is made against. Default: the pinned base. The continuous
+ *             supervisor passes the integration tip so slices the agents already committed count as evidence.
+ */
+export async function planWave(cfg, { wave, slice = null, allowReplan = false, ref = null, log = console.log }) {
   const auth = findAuthorization(cfg, wave, slice);
   if (!auth) {
     throw new Error(
@@ -80,23 +99,27 @@ export async function planWave(cfg, { wave, slice = null, allowReplan = false, l
   }
   const base = resolveBase(cfg);
   ensureIntegration(cfg);
-  const analysis = analyze(cfg, base.sha);
-  assertWaveRunnable(analysis, wave);
+  const refSha = ref ? git(cfg.repo, ["rev-parse", "--verify", `${ref}^{commit}`]).stdout : base.sha;
+  assertEvidenceRef(cfg, base, refSha);
+  const analysis = analyze(cfg, refSha);
+  // a verified transition only matters until the new wave has its first commit (then it simply is the active wave)
+  if (auth.waveTransition && auth.waveTransition.to === wave && analysis.active !== wave) assertWaveTransition(analysis, auth.waveTransition);
+  else assertWaveRunnable(analysis, wave);
   const section = analysis.sections.find((s) => s.wave === wave);
   const w = analysis.waves.find((x) => x.wave === wave);
   // A slice that already has commits at the pinned base was implemented: never plan it a second time.
   if (slice && w.slices.some((s) => s.slice === slice) && !allowReplan) {
     const hit = w.slices.find((s) => s.slice === slice);
-    throw new Error(`${slice} already has commit evidence at the pinned base (${hit.hash}: ${hit.subject}). Refusing to plan it again — its work exists and must not be regenerated.`);
+    throw new Error(`${slice} already has commit evidence at ${refSha === base.sha ? "the pinned base" : "the evidence ref"} (${hit.hash}: ${hit.subject}). Refusing to plan it again — its work exists and must not be regenerated.`);
   }
 
   const lim = limitsOf(cfg);
   const sliceCtx = { title: auth.scope ?? "", acceptanceCriteria: [], slice: auth.slice ?? null };
   const docs =
-    (auth.sourceDocs ?? []).map((f) => `### ${f}\n\n${excerptFor(sliceCtx, readAtRef(cfg.repo, base.sha, f), lim.docExcerptChars)}`).join("\n\n") || "(none)";
+    (auth.sourceDocs ?? []).map((f) => `### ${f}\n\n${excerptFor(sliceCtx, readAtRef(cfg.repo, refSha, f), lim.docExcerptChars)}`).join("\n\n") || "(none)";
   const evidence = w.slices.map((s) => `- ${s.slice} @ ${s.hash}: ${s.subject}`).join("\n") || "(no slice commits yet)";
   const waveText = excerptFor(sliceCtx, section.text, lim.plannerWaveChars ?? 40_000);
-  const repoMap = fileTreeFor(cfg, base.sha, `${section.text}\n${docs}`, lim.treeChars);
+  const repoMap = fileTreeFor(cfg, refSha,`${section.text}\n${docs}`, lim.treeChars);
   const logDir = ensureDir(path.join(dirs.reports, `plan-w${wave}${slice ? "-" + slice : ""}`));
 
   const slot = ensureSlot(cfg, 1);
@@ -131,7 +154,7 @@ export async function planWave(cfg, { wave, slice = null, allowReplan = false, l
 
     log(`planning wave ${wave}${slice ? "/" + slice : ""} with the planner role …`);
     let { proposal, provider: planner } = await plan("");
-    let problems = lintProposal(cfg, proposal, auth, { baseSha: base.sha });
+    let problems = lintProposal(cfg, proposal, auth, { baseSha: refSha });
     log(`  planner (${planner}) proposed ${proposal.tasks.length} task(s)${problems.length ? ` · ${problems.length} lint problem(s)` : ""} → Lead Engineer review`);
 
     let lead = await leadReviewPlan(cfg, { proposal, auth, waveText: section.text, slot, lintProblems: problems, logDir });
@@ -145,10 +168,10 @@ export async function planWave(cfg, { wave, slice = null, allowReplan = false, l
         log(`  revision failed (${e.message}); keeping the first proposal, flagged for the human`);
         break;
       }
-      problems = lintProposal(cfg, proposal, auth, { baseSha: base.sha });
+      problems = lintProposal(cfg, proposal, auth, { baseSha: refSha });
       lead = await leadReviewPlan(cfg, { proposal, auth, waveText: section.text, slot, lintProblems: problems, logDir });
     }
-    applyLead(cfg, proposal, lead, base.sha);
+    applyLead(cfg, proposal, lead, refSha);
 
     const planId = `plan-w${wave}${slice ? "-" + slice : ""}-${Date.now().toString(36)}`;
     const leadRec = lead.ok ? { provider: lead.provider, verdict: lead.verdict, summary: lead.summary, issues: lead.issues } : { skipped: true, reason: lead.reason };
@@ -161,6 +184,9 @@ export async function planWave(cfg, { wave, slice = null, allowReplan = false, l
       planner,
       lead: leadRec,
       baseSha: base.sha,
+      evidenceRef: refSha,
+      approvedBy: auth.approvedBy,
+      parentContinuousSessionId: auth.parentContinuousSessionId ?? null,
       roadmapFile: cfg.orch.sourceOfTruth.roadmap,
       roadmapSha256: analysis.roadmapSha256,
       problems,
@@ -223,10 +249,12 @@ export function approvePlan(cfg, planId, { log = console.log, acceptLeadIssues =
   const auth = findAuthorization(cfg, rec.wave, rec.slice);
   if (!auth) throw new Error("authorization for this wave/slice no longer exists");
   const base = resolveBase(cfg);
-  const problems = lintProposal(cfg, rec.proposal, auth, { baseSha: base.sha });
+  const refSha = rec.evidenceRef ?? base.sha;
+  assertEvidenceRef(cfg, base, refSha);
+  const problems = lintProposal(cfg, rec.proposal, auth, { baseSha: refSha });
   if (problems.length) throw new Error(`plan has problems:\n  - ${problems.join("\n  - ")}`);
   // the roadmap must still be exactly what the planner saw
-  const nowSha = sha256(readAtRef(cfg.repo, base.sha, rec.roadmapFile));
+  const nowSha = sha256(readAtRef(cfg.repo, refSha, rec.roadmapFile));
   if (nowSha !== rec.roadmapSha256) throw new Error("the roadmap changed since this plan was proposed; re-plan");
   // the Lead Engineer's verdict is advisory, but ignoring it must be a conscious human decision
   if (rec.lead?.verdict === "REVISE" && !acceptLeadIssues) {

@@ -48,7 +48,11 @@ export function readRunner() {
   return readJson(runnerFile(), null);
 }
 
-export async function startRunner(cfg, { dryRun = false, log = console.log } = {}) {
+/**
+ * @param shouldStop optional callback polled with the STOP marker (the continuous supervisor passes its session's "dur"
+ *                   flag, because a runner start clears a stale STOP marker)
+ */
+export async function startRunner(cfg, { dryRun = false, log = console.log, shouldStop = null } = {}) {
   const owner = `runner-${os.hostname()}-${process.pid}`;
   const lock = runnerLock(owner);
   const startedAt = Date.now();
@@ -140,7 +144,7 @@ export async function startRunner(cfg, { dryRun = false, log = console.log } = {
   try {
     for (;;) {
       // stop marker
-      const stop = readJson(stopFile(), null);
+      const stop = readJson(stopFile(), null) ?? (shouldStop?.() ? { now: false } : null);
       if (stop && !stopping) {
         stopping = true;
         stopDeadline = stop.now ? Date.now() : Date.now() + minutes(cfg.orch.timeouts.gracefulStopMinutes);
@@ -242,6 +246,8 @@ export async function startRunner(cfg, { dryRun = false, log = console.log } = {
 }
 
 async function runWaveGate(cfg, ctx, tasks, log) {
+  // the queue keeps finished slices of earlier waves after a continuous wave transition: label by the newest wave
+  const wave = Math.max(...tasks.map((t) => t.wave));
   const slotN = 1;
   const slot = ensureSlot(cfg, slotN);
   const base = integrationTip(cfg);
@@ -250,11 +256,11 @@ async function runWaveGate(cfg, ctx, tasks, log) {
   const baseSha = resolveBase(cfg).sha;
   const changed = changedFiles(slot, baseSha).filter((f) => f.status !== "D").map((f) => f.path);
   const ids = levelGateIds(cfg, "wave");
-  const logDir = ensureDir(path.join(dirs.reports, `wave-${tasks[0].wave}-gate`));
-  log(`wave ${tasks[0].wave}: all ${tasks.length} tasks done → running ${ids.length} wave gates at ${base.slice(0, 7)}`);
+  const logDir = ensureDir(path.join(dirs.reports, `wave-${wave}-gate`));
+  log(`wave ${wave}: all ${tasks.length} tasks done → running ${ids.length} wave gates at ${base.slice(0, 7)}`);
   const r = await runGates(cfg, { cwd: slot, ids, changed, baseSha, logDir, onGate: (id, st) => log(`  wave gate ${id}: ${st}`) });
   releaseSlot(cfg, slot);
-  const summary = { at: nowIso(), wave: tasks[0].wave, ok: r.ok, results: r.results.map(({ tail, ...x }) => x), failed: r.failed ? formatGateFailure(r.failed) : null };
-  writeJsonAtomic(path.join(dirs.state, `wave-${tasks[0].wave}-gate.json`), summary);
+  const summary = { at: nowIso(), wave: wave, sha: base, ok: r.ok, results: r.results.map(({ tail, ...x }) => x), failed: r.failed ? formatGateFailure(r.failed) : null };
+  writeJsonAtomic(path.join(dirs.state, `wave-${wave}-gate.json`), summary);
   return summary;
 }

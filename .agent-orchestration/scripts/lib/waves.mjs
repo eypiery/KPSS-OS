@@ -98,6 +98,34 @@ export function waveSection(analysis, wave) {
   return s;
 }
 
+/**
+ * The canonical successor of `wave`: the next wave section in roadmap order, provided all of its hard prerequisites
+ * (§M7 graph) are ≤ `wave`. null when the roadmap has no further wave (or the successor still depends on a later one).
+ * Waves are never invented: only sections that exist in the roadmap can be returned.
+ */
+export function nextCanonicalWave(analysis, wave) {
+  const order = analysis.sections.map((s) => s.wave);
+  const i = order.indexOf(wave);
+  if (i === -1 || i === order.length - 1) return null;
+  const next = order[i + 1];
+  const w = analysis.waves.find((x) => x.wave === next);
+  if (w.hardPrereqs.some((p) => p > wave)) return null;
+  return next;
+}
+
+/**
+ * A continuous supervisor may start the next wave only through a recorded, verified transition: exactly
+ * active → nextCanonicalWave(active). Anything else (a skip, a backwards move, an invented wave) is refused.
+ */
+export function assertWaveTransition(analysis, transition) {
+  const { from, to } = transition ?? {};
+  if (from !== analysis.active) throw new Error(`wave transition ${from} → ${to} does not start at the active wave ${analysis.active}`);
+  const next = nextCanonicalWave(analysis, from);
+  if (next === null || to !== next) throw new Error(`wave transition ${from} → ${to} is not the canonical next wave (${next ?? "none"}); skipping is not allowed`);
+  if (!transition.verifiedAt || transition.leadVerdict !== "ACCEPT" || transition.gateOk !== true) throw new Error(`wave transition ${from} → ${to} has not been verified (wave gate + Lead Engineer)`);
+  return analysis.waves.find((x) => x.wave === to);
+}
+
 /** The orchestrator may only work the active wave, and only once its hard prerequisites are closed. */
 export function assertWaveRunnable(analysis, wave) {
   if (wave !== analysis.active) {

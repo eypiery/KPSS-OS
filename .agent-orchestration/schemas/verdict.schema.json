@@ -263,6 +263,218 @@
           "type": "string"
         }
       }
+    },
+    "sliceProposal": {
+      "type": "object",
+      "required": [
+        "verdict",
+        "summary",
+        "coverage"
+      ],
+      "properties": {
+        "verdict": {
+          "enum": [
+            "PROPOSE",
+            "WAVE_COMPLETE",
+            "BLOCK"
+          ]
+        },
+        "summary": {
+          "type": "string"
+        },
+        "coverage": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "requirement",
+              "status"
+            ],
+            "properties": {
+              "requirement": {
+                "type": "string"
+              },
+              "status": {
+                "enum": [
+                  "COMPLETE",
+                  "PARTIAL",
+                  "NOT_STARTED"
+                ]
+              },
+              "evidence": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "slice": {
+          "type": "object",
+          "required": [
+            "id",
+            "wave",
+            "title",
+            "scope",
+            "acceptanceCriteria",
+            "roadmapEvidence",
+            "sourceDocs",
+            "maxTasks"
+          ],
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "wave": {
+              "type": "integer"
+            },
+            "title": {
+              "type": "string"
+            },
+            "scope": {
+              "type": "string"
+            },
+            "rationale": {
+              "type": "string"
+            },
+            "acceptanceCriteria": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1,
+              "maxItems": 12
+            },
+            "excluded": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "roadmapEvidence": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1,
+              "maxItems": 8
+            },
+            "sourceDocs": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1,
+              "maxItems": 8
+            },
+            "maxTasks": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 12
+            },
+            "requires": {
+              "type": "object",
+              "properties": {
+                "productionDeploy": {
+                  "type": "boolean"
+                },
+                "productionDatabase": {
+                  "type": "boolean"
+                },
+                "productionCredential": {
+                  "type": "boolean"
+                },
+                "externalCertification": {
+                  "type": "boolean"
+                },
+                "secret": {
+                  "type": "boolean"
+                },
+                "humanDecision": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        },
+        "blocker": {
+          "type": "object",
+          "required": [
+            "category",
+            "reason"
+          ],
+          "properties": {
+            "category": {
+              "enum": [
+                "ambiguous-spec",
+                "production-action",
+                "production-credential",
+                "external-certification",
+                "dependency-order",
+                "spec-code-conflict",
+                "security",
+                "other"
+              ]
+            },
+            "reason": {
+              "type": "string"
+            },
+            "humanDecision": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "leadSlice": {
+      "type": "object",
+      "required": [
+        "verdict",
+        "summary"
+      ],
+      "properties": {
+        "verdict": {
+          "enum": [
+            "ACCEPT",
+            "REVISE",
+            "BLOCK"
+          ]
+        },
+        "summary": {
+          "type": "string"
+        },
+        "issues": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "blocker": {
+          "type": "object",
+          "required": [
+            "category",
+            "reason"
+          ],
+          "properties": {
+            "category": {
+              "enum": [
+                "ambiguous-spec",
+                "production-action",
+                "production-credential",
+                "external-certification",
+                "dependency-order",
+                "spec-code-conflict",
+                "security",
+                "other"
+              ]
+            },
+            "reason": {
+              "type": "string"
+            },
+            "humanDecision": {
+              "type": "string"
+            }
+          }
+        }
+      }
     }
   }
 }

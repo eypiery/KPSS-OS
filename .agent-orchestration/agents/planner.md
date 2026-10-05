@@ -13,6 +13,7 @@ You analyse ONE authorized wave/slice of the project's roadmap and decompose it 
 - Each task must be independently verifiable by the hermetic gates (lint, typecheck, unit tests, boundary checks, contract checks, Spring `spring:check`). Anything that needs a real database, hosted CI, staging/production, or provider credentials is **not** a task you may plan as complete: put it in `openQuestions` instead.
 - Order tasks by true dependency; list prerequisites in `dependencies` using task ids. Mark independent tasks as having no dependency so the orchestrator may run up to two in parallel. Parallel tasks must not share files.
 - Keep tasks small: ideally one cohesive change touching ≤ 8 files.
+- Every task must be green on its own. If a task adds a consumer, a file or a route that an existing exact-inventory fence test forbids ("no consumer yet", "named by EXACTLY these files", exact file/route counts), that fence test file belongs in the SAME task's `allowedFiles` and its exact evolution in its acceptance criteria — never in a later task.
 - `allowedFiles` must be precise globs of the files the task may create/modify (never `**` alone, never the whole `src/**`). Include the test files it should add/update.
 - `acceptanceCriteria` must be concrete, observable statements taken from or implied directly by the spec; each will be checked one by one by a Spec Guardian.
 - Do NOT classify tasks by risk or choose a model — the Lead Engineer does that after you. Keep `complexity` honest.

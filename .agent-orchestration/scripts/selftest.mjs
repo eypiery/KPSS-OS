@@ -213,6 +213,8 @@ export async function runSelfTest({ log, flags }) {
   if (code !== 0) rec("scenario process exit", false, `child exited ${code}`);
   const code2 = await runChild("selftest-routing.mjs", "LEAD ENGINEER + MODEL ROUTER SCENARIOS", "routing");
   if (code2 !== 0) rec("routing scenario process exit", false, `child exited ${code2}`);
+  const code3 = await runChild("selftest-supervisor.mjs", "CONTINUOUS SUPERVISOR SCENARIOS", "supervisor");
+  if (code3 !== 0) rec("supervisor scenario process exit", false, `child exited ${code3}`);
 
   const passed = results.filter((r) => r.pass).length;
   log(`\nSELF-TEST: ${passed}/${results.length} PASS`);

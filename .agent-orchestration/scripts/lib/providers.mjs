@@ -266,7 +266,7 @@ async function viaCliContainer(cfg, name, args) {
   const [file, ...rest] = argv;
   const r = await run(file, rest, {
     cwd,
-    remoteEnv: { HOME: "/home/agent", NO_COLOR: "1", CI: "1", DISABLE_AUTOUPDATER: "1" },
+    remoteEnv: { HOME: "/home/agent", NO_COLOR: "1", CI: "1", DISABLE_AUTOUPDATER: "1", AO_AGENT_PROCESS: "1" },
     input: prompt,
     timeoutMs,
     logFile: logDir ? path.join(logDir, (tag?.role ?? "agent") + "-" + name + "-container.log") : undefined,

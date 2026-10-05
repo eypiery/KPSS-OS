@@ -42,7 +42,8 @@ export function agentEnv(extra = {}) {
       throw new Error(`refusing to forward secret-looking variable "${name}" to an agent/gate process`);
     }
   }
-  return scrubbedEnv({ CI: "1", FORCE_COLOR: "0", ...extra });
+  // AO_AGENT_PROCESS marks every agent/gate process tree: such a process can never open a continuous session (continuous.mjs)
+  return scrubbedEnv({ CI: "1", FORCE_COLOR: "0", ...extra, AO_AGENT_PROCESS: "1" });
 }
 
 export function userHome() {

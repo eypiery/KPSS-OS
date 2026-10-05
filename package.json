@@ -76,6 +76,7 @@
     "red:baseline": "tsx scripts/capture-red-baseline.ts",
     "wave0:validate": "npm run typecheck && npm run lint && npm run test:boundaries && npm test",
     "agents:start": "node .agent-orchestration/scripts/ao.mjs start",
+    "agents:continue": "node .agent-orchestration/scripts/ao.mjs continue",
     "agents:status": "node .agent-orchestration/scripts/ao.mjs status",
     "agents:stop": "node .agent-orchestration/scripts/ao.mjs stop",
     "agents:report": "node .agent-orchestration/scripts/ao.mjs report",
