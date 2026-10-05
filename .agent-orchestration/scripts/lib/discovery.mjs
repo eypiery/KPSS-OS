@@ -34,7 +34,8 @@ export function gatherEvidence(cfg, ref, wave, { bodyChars = 2200, maxFiles = 40
     for (const m of subject.matchAll(re)) {
       const id = `W${wave}-${m[1]}`;
       const s = slices.get(id) ?? { slice: id, commits: [] };
-      if (!s.commits.some((c) => c.hash === hash)) s.commits.push({ hash: hash.slice(0, 10), subject: subject.slice(0, 200), body: (body ?? "").trim(), files: null });
+      // a subject may name its slice more than once ("W4-H … [W4-H-T01]"): one evidence entry per commit
+      if (!s.commits.some((c) => c.hash === hash.slice(0, 10))) s.commits.push({ hash: hash.slice(0, 10), subject: subject.slice(0, 200), body: (body ?? "").trim(), files: null });
       slices.set(id, s);
     }
   }

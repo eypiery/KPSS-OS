@@ -604,6 +604,13 @@ await scenario("cloud review fixes: plan-review failure, stuck queue, owner kill
   }
   emit("continuous.enabled=false on disk stops a RUNNING supervisor at its next safe point: the queued task finishes, nothing new is discovered or authorized", r.exit === "paused" && /switched off by the owner/.test(r.reason ?? "") && loadTask("W0-B-T01").status === "done" && byMode(s.ctl, "discovery").length === 0 && C.derivedAuthorizations().length === 0 && /disabled by the owner/.test(derive), `exit=${r.exit} discovery=${byMode(s.ctl, "discovery").length} derive="${derive.slice(0, 50)}"`);
 
+  // (5) commit evidence lists each commit once, even when its subject names the slice twice (orchestrator subjects do)
+  s = setup("evidence-dedupe");
+  gitc(s.repo, "commit", "-q", "--allow-empty", "-m", "feat(wave-0): W0-A follow-up for the W0-A helper [W0-A-T01]");
+  const evA = D.gatherEvidence(s.cfg, git(s.repo, ["rev-parse", "HEAD"]).stdout, 0).find((x) => x.slice === "W0-A");
+  const hashes = evA?.commits.map((c) => c.hash) ?? [];
+  emit("commit evidence lists every commit once even when its subject names the slice several times", hashes.length === git(s.repo, ["log", "--format=%H", "--grep=W0-A", "HEAD"]).stdout.split("\n").filter(Boolean).length && new Set(hashes).size === hashes.length, `W0-A commits: ${hashes.join(", ")}`);
+
   // (4) provider independence: in continuous mode the proposer/planner is never the Lead's provider
   const withGemini = { providers: { claude: { enabled: true, transport: "mock" }, gemini: { enabled: true, transport: "mock" }, codex: { enabled: true, transport: "mock" } } };
   s = setup("indep-ok", { cont: { independentProposer: true }, orch: withGemini });
