@@ -17,6 +17,11 @@ import { matchesAny } from "./glob.mjs";
 import { ensureSlot, prepareSlot, releaseSlot, ensureDeps, changedFiles, diffText, commitTask, integrate } from "./worktrees.mjs";
 import { captureTree, diffAgainstSnapshot, restorePaths } from "./tree.mjs";
 import { readAtRef, sha256 } from "./waves.mjs";
+import { routeTask, beginExecution, endExecution, dropExecution, failuresByProvider, isPatchProvider } from "./router.mjs";
+import { buildFileContext, limitsOf, specFor, clipText } from "./context.mjs";
+import { PATCH_FORMAT_HELP } from "./patch.mjs";
+import { leadTriage } from "./lead.mjs";
+import { diffStat } from "./worktrees.mjs";
 
 const verdictSchema = () => readJson(path.join(dirs.schemas, "verdict.schema.json"));
 const sub = (name) => ({ ...verdictSchema(), ...verdictSchema().definitions[name], definitions: verdictSchema().definitions });
@@ -127,6 +132,7 @@ export async function processTask(ctx, claim, slotN) {
   let slot;
   let base;
   let implementerProvider = null;
+  let route = null;
 
   try {
     task.attemptCount += 1;
@@ -142,27 +148,63 @@ export async function processTask(ctx, claim, slotN) {
     await ensureDeps(cfg, slot, { log: (m) => log(`[${task.id}] ${m}`) });
 
     const spec = ctx.spec(task.wave);
-    const specExcerpt = clip(spec.text, 50_000, "roadmap section");
+    const lim = limitsOf(cfg);
+    // every model gets only the part of the wave text that concerns THIS task (the guardian a larger slice: fidelity is its job)
+    const specExcerpt = specFor(task, spec.text, lim.specExcerptChars);
+    const specForReviewer = specFor(task, spec.text, lim.reviewerSpecChars);
+    const specForGuardian = specFor(task, spec.text, lim.guardianSpecChars);
+
+    /* ------------------------------------------------------------ route ------------ */
+    // class → provider order. The Lead Engineer's classification is raised (never lowered) by the deterministic risk floor;
+    // failures of an earlier attempt may already have escalated the task (Gemini/Codex ×2 → Claude).
+    route = routeTask(cfg, task);
+    let fileCtx = null;
+    if (route.order.some((p) => isPatchProvider(cfg, p))) {
+      fileCtx = buildFileContext(cfg, slot, task);
+      if (fileCtx.tooLarge.length) {
+        route = routeTask(cfg, task, { noPatch: true });
+        route.notes.push(`not shown to a provider without tools: ${fileCtx.tooLarge.join("; ")}`);
+      }
+    }
+    record(task, "routing", { ...route, filesInContext: fileCtx?.files ?? [], contextChars: fileCtx?.chars ?? 0 });
+    log(`[${task.id}] class ${route.class} (${route.source}, floor ${route.floor}) → ${route.order.join(" → ")}${route.notes.length ? " · " + route.notes.join("; ") : ""}`);
 
     /* ------------------------------------------------------------ implement -------- */
     step("implement");
+    const feedback = feedbackBlock(task, lim);
+    const prevPatch = (provider) => {
+      const p = path.join(dirs.reports, task.id, `attempt-${task.attemptCount - 1}`, `implementer-${provider}.patch.txt`);
+      return task.attemptCount > 1 && fs.existsSync(p)
+        ? `## Your previous patch (it did NOT pass — fix the findings above, do not just repeat it)\n\`\`\`\n${clipText(fs.readFileSync(p, "utf8"), 30_000, "previous patch")}\n\`\`\`\n`
+        : "";
+    };
+    const hints = task.contextFiles?.length ? `### Files worth reading first (conventions / neighbours)\n${task.contextFiles.map((x) => `- ${x}`).join("\n")}\n` : "";
     const impl = await runRole(cfg, "implementer", {
       cwd: slot,
-      prompt: buildPrompt("implementer", taskVars(task, { maxAttempts, specExcerpt, feedback: feedbackBlock(task) })),
+      prompt: (provider, { patchMode }) =>
+        patchMode
+          ? buildPrompt("implementer-patch", taskVars(task, { maxAttempts, specExcerpt, feedback, fileContext: fileCtx?.text ?? "", patchFormat: PATCH_FORMAT_HELP, previousPatch: prevPatch(provider) }))
+          : buildPrompt("implementer", taskVars(task, { maxAttempts, specExcerpt, feedback, contextHints: hints })),
       mode: "write",
       timeoutMs: minutes(cfg.orch.timeouts.implementerMinutes),
       logDir: attemptDir(task),
       tag: { task: task.id, attempt: String(task.attemptCount) },
-      sensitive: task.complexity === "sensitive",
+      order: route.order,
+      modelHint: route.modelHint,
+      stickyProvider: true,
+      patch: { allowed: task.allowedFiles },
       resultSchema: sub("implementer"),
       signal: ctx.signal,
     });
     if (impl.errorKind === "aborted") throw new StepFailure("requeue", "aborted by stop request");
     if (impl.outage) throw new StepFailure("outage", impl.error, { retryAfterMs: impl.retryAfterMs });
+    if (impl.provider) {
+      implementerProvider = impl.provider;
+      beginExecution(task, task.attemptCount, impl.provider, route.class); // from here on a failure is THIS provider's failure
+    }
     if (!impl.ok) throw new StepFailure("retry", `Implementer run failed (${impl.errorKind}): ${impl.error}`, { provider: impl.provider });
-    implementerProvider = impl.provider;
     task.assignedAgent = impl.provider;
-    record(task, "implementer", { provider: impl.provider, result: impl.result, resultMissing: !!impl.resultMissing, tried: impl.tried });
+    record(task, "implementer", { provider: impl.provider, class: route.class, result: impl.result, resultMissing: !!impl.resultMissing, patch: impl.patch ?? null, tried: impl.tried });
     if (impl.result?.status === "blocked") {
       throw new StepFailure("block", impl.result.blocker ?? "implementer reported blocked", { category: "implementer-blocked", recommended: "Read the blocker, decide, then unblock (or amend the plan)." });
     }
@@ -201,7 +243,14 @@ export async function processTask(ctx, claim, slotN) {
     const filesNow = changedFiles(slot, base);
     const tester = await runRole(cfg, "tester", {
       cwd: slot,
-      prompt: buildPrompt("tester", taskVars(task, { baseSha: base, changedFiles: filesNow.map((f) => `${f.status} ${f.path}`).join("\n"), gateSummary: gateSummary(gates.results) })),
+      prompt: (provider, { patchMode }) => {
+        const vars = { baseSha: base, changedFiles: filesNow.map((f) => `${f.status} ${f.path}`).join("\n"), gateSummary: gateSummary(gates.results) };
+        if (!patchMode) return buildPrompt("tester", taskVars(task, vars));
+        // a tester without tools sees the diff and the test files, and answers with test files as a patch
+        const ctxT = buildFileContext(cfg, slot, task, { filter: isTestFile });
+        return buildPrompt("tester-patch", taskVars(task, { ...vars, diff: clip(diffText(slot, base, { maxBytes: lim.diffChars }), lim.diffChars, "diff"), fileContext: ctxT.text, patchFormat: PATCH_FORMAT_HELP }));
+      },
+      patch: { allowed: task.allowedFiles, accept: isTestFile, optional: true },
       mode: "write",
       timeoutMs: minutes(cfg.orch.timeouts.testerMinutes),
       logDir: attemptDir(task),
@@ -235,13 +284,14 @@ export async function processTask(ctx, claim, slotN) {
     /* ------------------------------------------------------------ reviewer ∥ spec guardian */
     transition(task, "review", {}, "reviewer + spec guardian");
     step("review");
-    const diff = clip(diffText(slot, base, { maxBytes: 300_000 }), 300_000, "diff");
-    const roVars = taskVars(task, { baseSha: base, diff, gateSummary: gateSummary(gates.results), specExcerpt });
+    const diff = clip(diffText(slot, base, { maxBytes: lim.diffChars }), lim.diffChars, "diff");
+    const revVars = taskVars(task, { baseSha: base, diff, gateSummary: gateSummary(gates.results), specExcerpt: specForReviewer });
+    const guardVars = taskVars(task, { baseSha: base, diff, gateSummary: gateSummary(gates.results), specExcerpt: specForGuardian });
     const snapRO = captureTree(slot, base);
     const [rev, guard] = await Promise.all([
       runRole(cfg, "reviewer", {
         cwd: slot,
-        prompt: buildPrompt("reviewer", roVars),
+        prompt: buildPrompt("reviewer", revVars),
         timeoutMs: minutes(cfg.orch.timeouts.reviewerMinutes),
         logDir: attemptDir(task),
         tag: { task: task.id, attempt: String(task.attemptCount) },
@@ -251,7 +301,7 @@ export async function processTask(ctx, claim, slotN) {
       }),
       runRole(cfg, "specGuardian", {
         cwd: slot,
-        prompt: buildPrompt("spec-guardian", roVars),
+        prompt: buildPrompt("spec-guardian", guardVars),
         timeoutMs: minutes(cfg.orch.timeouts.specGuardianMinutes),
         logDir: attemptDir(task),
         tag: { task: task.id, attempt: String(task.attemptCount) },
@@ -317,11 +367,12 @@ export async function processTask(ctx, claim, slotN) {
 
     /* ------------------------------------------------------------ commit + integrate */
     step("commit");
-    let commit = commitTask(cfg, slot, task, commitMessage(task, { tester: tester.provider, reviewer: rev.provider, guardian: guard.provider, degraded }));
+    let commit = commitTask(cfg, slot, task, commitMessage(task, { tester: tester.provider, reviewer: rev.provider, guardian: guard.provider, degraded, cls: route.class }), base);
     for (let i = 0; i < 3; i++) {
       const r = integrate(cfg, slot, commit, `task-${task.id}`);
       if (r.ok) {
         record(task, "outcome", { outcome: "done", commit: r.commit, provider: implementerProvider });
+        endExecution(task, task.attemptCount, "done");
         transition(task, "done", { commitHash: r.commit, completedAt: nowIso(), blocker: null, lastFeedback: null }, `committed ${r.commit.slice(0, 7)}`);
         logEvent("task.done", { id: task.id, commit: r.commit, provider: implementerProvider });
         log(`[${task.id}] DONE → ${r.commit.slice(0, 7)} on ${cfg.orch.target.integrationBranch}`);
@@ -338,7 +389,7 @@ export async function processTask(ctx, claim, slotN) {
     }
     throw new StepFailure("retry", "Could not integrate after several attempts (integration branch kept moving).", { provider: implementerProvider });
   } catch (err) {
-    return handleFailure(ctx, task, err, implementerProvider);
+    return await handleFailure(ctx, task, err, implementerProvider, { route, slot, base });
   } finally {
     clearInterval(renew);
     try {
@@ -362,14 +413,14 @@ function commitMessage(task, who) {
     "Acceptance criteria (all verified by the orchestration pipeline):",
     ...task.acceptanceCriteria.map((c) => `- ${c}`),
     "",
-    `Pipeline: implementer=${task.assignedAgent} · tester=${who.tester} · reviewer=${who.reviewer} · spec-guardian=${who.guardian} · gates=${task.gateProfile} · attempt ${task.attemptCount}`,
+    `Pipeline: class=${who.cls ?? "-"} · implementer=${task.assignedAgent} · tester=${who.tester} · reviewer=${who.reviewer} · spec-guardian=${who.guardian} · gates=${task.gateProfile} · attempt ${task.attemptCount}`,
     who.degraded?.length ? `Independence DEGRADED for: ${who.degraded.join(", ")} (same provider as the implementer; no alternative was available)` : "Independence: tester, reviewer and spec guardian ran on providers other than the implementer.",
     "Local commit only — not pushed, not deployed.",
   ];
   return `${head}\n${body.join("\n")}`;
 }
 
-function handleFailure(ctx, task, err, provider) {
+async function handleFailure(ctx, task, err, provider, { route = null, slot = null, base = null } = {}) {
   const { cfg, log } = ctx;
   const maxAttempts = cfg.orch.retry.maxAttempts;
   if (!(err instanceof StepFailure)) {
@@ -380,12 +431,15 @@ function handleFailure(ctx, task, err, provider) {
   log(`[${task.id}] ${err.kind.toUpperCase()} — ${err.feedback.split("\n")[0].slice(0, 160)}`);
 
   if (err.kind === "requeue" || err.kind === "outage") {
-    // not the task's fault: refund the attempt, put it back
+    // not the task's fault, and not the provider's: refund the attempt, forget the execution, put the task back
+    dropExecution(task, task.attemptCount);
     const patch = { attemptCount: Math.max(0, task.attemptCount - 1), notBefore: err.retryAfterMs ? new Date(Date.now() + err.retryAfterMs).toISOString() : null };
     transition(task, "ready", patch, err.kind === "outage" ? "provider outage — retry later" : "stop requested — requeued");
     return { outcome: err.kind, retryAfterMs: err.retryAfterMs };
   }
-  record(task, "outcome", { outcome: err.kind === "block" ? "blocked" : "failed", provider: err.provider ?? provider, feedback: err.feedback.slice(0, 6000) });
+  const failedProvider = err.provider ?? provider;
+  if (failedProvider) endExecution(task, task.attemptCount, err.kind === "block" ? "blocked" : "failed");
+  record(task, "outcome", { outcome: err.kind === "block" ? "blocked" : "failed", provider: failedProvider, feedback: err.feedback.slice(0, 6000) });
   if (err.kind === "block") {
     applyBlock(task, { category: err.category ?? "blocked", reason: err.feedback.split("\n")[0], error: err.feedback, recommended: err.recommended ?? "Review the blocker report and decide how to proceed." });
     return { outcome: "blocked" };
@@ -400,7 +454,41 @@ function handleFailure(ctx, task, err, provider) {
     });
     return { outcome: "blocked" };
   }
-  transition(task, "failed", { lastFeedback: err.feedback }, `attempt ${task.attemptCount} failed`);
+
+  /* ---- Lead Engineer triage — only where the quota is worth spending ---------------------------------------
+     (1) the provider has just reached its failure limit on this task (Gemini/Codex ×2 → Claude takes over), or
+     (2) Claude itself failed (independent findings → the Lead picks a NEW approach).
+     A first Gemini/Codex failure is plain feedback to the same provider. The triage text only ADDS guidance: the
+     escalation itself is mechanical (router.mjs) and nothing here can extend the attempt limit or skip a gate. */
+  let feedback = err.feedback;
+  const rule = cfg.orch.routing?.escalation?.[failedProvider];
+  const escalatingNow = !!rule && (failuresByProvider(task)[failedProvider] ?? 0) >= rule.afterFailures;
+  if (slot && failedProvider && cfg.orch.routing?.leadTriage?.enabled !== false && (escalatingNow || failedProvider === "claude")) {
+    const next = routeTask(cfg, task);
+    const t = await leadTriage(cfg, {
+      task,
+      failure: err.feedback,
+      failedProvider,
+      escalatingNow,
+      next,
+      diffStat: base ? diffStat(slot, base).text : "",
+      slot,
+      logDir: attemptDir(task),
+      signal: ctx.signal,
+    });
+    if (t.ok) {
+      record(task, "lead-triage", { provider: t.provider, ...t.result });
+      logEvent("lead.triage", { id: task.id, decision: t.result.decision, failedProvider });
+      log(`[${task.id}] Lead Engineer (${t.provider}) triage: ${t.result.decision} — ${(t.result.rootCause ?? "").split("\n")[0].slice(0, 140)}`);
+      feedback = `${err.feedback}\n\n## Lead Engineer triage (${t.result.decision})\nRoot cause: ${t.result.rootCause ?? "n/a"}\n${t.result.guidance}`;
+      if (t.result.decision === "TAKEOVER" && failedProvider !== "claude") task.takeover = { to: "claude", reason: (t.result.rootCause ?? "Lead triage").slice(0, 200), at: nowIso() };
+      if (t.result.decision === "BLOCK") {
+        applyBlock(task, { category: "lead-block", reason: `Lead Engineer: ${(t.result.rootCause ?? "cannot be completed within scope").split("\n")[0]}`, error: feedback, recommended: t.result.guidance });
+        return { outcome: "blocked" };
+      }
+    } else log(`[${task.id}] Lead triage unavailable (${t.reason}) — continuing with the mechanical escalation only`);
+  }
+  transition(task, "failed", { lastFeedback: feedback }, `attempt ${task.attemptCount} failed`);
   transition(task, "ready", {}, "retry with feedback");
   return { outcome: "retry" };
 }

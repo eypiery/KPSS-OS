@@ -18,6 +18,8 @@ import { disposeConversations } from "./lib/providers.mjs";
 import { aoHome } from "./lib/env.mjs";
 import * as canvas from "./canvas/canvas.mjs";
 import * as dk from "./lib/docker.mjs";
+import { readUsage, forecastUsage, DEFAULT_MIX, SECURITY_HEAVY_MIX } from "./lib/usage.mjs";
+import { routeTask, validateRouting } from "./lib/router.mjs";
 import { fileURLToPath } from "node:url";
 
 const [, , cmd = "help", ...rest] = process.argv;
@@ -52,6 +54,8 @@ agent orchestration — control plane for Claude / Codex / Gemini over Agent Can
   agents:plan -- --wave N [--slice W4-G]    planner role → proposal (needs authorization.json entry)
   agents:approve -- <planId>  import an approved proposal into the queue
   agents:unblock -- <taskId>  human decision taken: put a blocked task back in the queue
+  agents:route [-- <taskId>]  routing policy audit, or how one task would be routed (class, floor, provider order)
+  agents:usage                provider usage so far + the expected Claude/Gemini/Codex balance
   agents:tasks                list queue
   agents:enqueue -- --file task.json        add one hand-written task
   agents:providers [-- --test]              provider availability (+ "return exactly X_OK" smoke tests)
@@ -153,7 +157,7 @@ async function main() {
     case "approve": {
       const cfg = loadConfig();
       if (!pos[0]) throw new Error("usage: agents:approve -- <planId>");
-      return json(approvePlan(cfg, pos[0], { log }));
+      return json(approvePlan(cfg, pos[0], { log, acceptLeadIssues: !!flags["accept-lead-issues"] }));
     }
 
     case "unblock": {
@@ -234,6 +238,30 @@ async function main() {
       const ok = await runSelfTest({ log, flags });
       process.exitCode = ok ? 0 : 1;
       return;
+    }
+
+    case "usage": {
+      const cfg = loadConfig();
+      const u = readUsage();
+      const tasks = listTasks();
+      const mix = {};
+      for (const t of tasks) {
+        const c = routeTask(cfg, t).class;
+        mix[c] = (mix[c] ?? 0) + 1;
+      }
+      return json({ measured: u, forecastForQueue: tasks.length ? { mix, sharePct: forecastUsage(cfg, mix) } : null, forecast: { balancedMix: { mix: DEFAULT_MIX, sharePct: forecastUsage(cfg, DEFAULT_MIX) }, securityHeavyMix: { mix: SECURITY_HEAVY_MIX, sharePct: forecastUsage(cfg, SECURITY_HEAVY_MIX) }, note: "estimates of limit consumption, not measurements" } });
+    }
+
+    case "route": {
+      const cfg = loadConfig();
+      if (!pos[0]) {
+        const rv = validateRouting(cfg);
+        for (const x of rv) log(`  ${x.ok ? "PASS" : "FAIL"}  ${x.name}${x.detail ? " — " + x.detail : ""}`);
+        process.exitCode = rv.every((x) => x.ok) ? 0 : 1;
+        return;
+      }
+      const t = loadTask(pos[0]);
+      return json(routeTask(cfg, t));
     }
 
     case "rebase-base": {

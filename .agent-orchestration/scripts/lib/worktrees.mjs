@@ -229,8 +229,11 @@ export function diffStat(slot, baseSha) {
 
 /* ---------------------------------------------------------------- commit + integrate --- */
 
-export function commitTask(cfg, slot, task, message) {
+export function commitTask(cfg, slot, task, message, base = null) {
   if (dk.isDocker(cfg)) dk.sanitizeSlot(slot);
+  // Agents may commit locally inside their slot. The orchestrator's commit is the only authoritative one: squash whatever the
+  // agent committed into the working tree (soft reset keeps every change) so the task always lands as ONE atomic commit.
+  if (base) git(slot, ["reset", "--soft", base], { allowFail: true });
   git(slot, ["add", "-A"]);
   const status = git(slot, ["status", "--porcelain"]).stdout;
   if (!status) throw new Error("nothing to commit");

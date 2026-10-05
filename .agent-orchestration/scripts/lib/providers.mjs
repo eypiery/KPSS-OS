@@ -18,7 +18,7 @@ import * as cl from "../canvas/client.mjs";
 
 export const providersDir = () => path.join(aoHome(), "providers", "node_modules");
 
-const RATE_LIMIT = /rate.?limit|usage limit|quota|\b429\b|too many requests|overloaded|capacity|credit balance|try again (?:later|in)|exceeded your/i;
+const RATE_LIMIT = /rate.?limit|(?:usage|session) limit|quota|\b429\b|too many requests|overloaded|capacity|credit balance|try again (?:later|in)|exceeded your/i;
 const AUTH = /not logged in|please (?:log ?in|run .*login)|\blogin required\b|unauthori[sz]ed|\b401\b|authentication (?:failed|required)|invalid api key|no auth|set an auth method|oauth|credentials? (?:not found|missing|expired)|refresh token/i;
 const UNAVAILABLE = /ECONNREFUSED|ENOTFOUND|ETIMEDOUT|EAI_AGAIN|socket hang up|service unavailable|\b50[234]\b|ACPSpawnError|ACPStartupTimeout|ACPInitError|FileNotFoundError/i;
 
@@ -45,15 +45,32 @@ export function agyExe() {
   return fs.existsSync(p) ? p : null;
 }
 
-let agyCache = { at: 0, ok: false };
+let agyCache = { at: 0, ok: false, models: [] };
 /** agy has no credential file we can stat; ask it (cheap `agy models`), cached for 10 minutes. */
 export function agyLoggedIn() {
   const exe = agyExe();
   if (!exe) return false;
   if (Date.now() - agyCache.at < 600_000) return agyCache.ok;
   const r = spawnSync(exe, ["models"], { encoding: "utf8", windowsHide: true, timeout: 25_000, env: agentEnv() });
-  agyCache = { at: Date.now(), ok: r.status === 0 && /gemini/i.test(r.stdout ?? "") };
+  const models = (r.stdout ?? "")
+    .split("\n")
+    .map((l) => l.split(/\s+/)[0])
+    .filter((id) => /^[a-z0-9][a-z0-9.-]+$/i.test(id) && id !== "Fetching");
+  agyCache = { at: Date.now(), ok: r.status === 0 && /gemini/i.test(r.stdout ?? ""), models };
   return agyCache.ok;
+}
+
+/** model IDs the logged-in Antigravity account can use right now (from `agy models`) */
+export function agyModels() {
+  agyLoggedIn();
+  return agyCache.models;
+}
+
+/** the pinned model for a call: config.providers.<name>.agy.models[hint] → .model */
+export function pinnedModel(cfg, name, hint) {
+  const p = cfg.orch.providers[name];
+  const m = p?.agy ?? p?.cli;
+  return m?.models?.[hint] ?? m?.model ?? null;
 }
 
 function adapterEntry(spec) {
@@ -94,7 +111,7 @@ export function providerStatus(cfg, name) {
       // agy keeps its login in the Windows Credential Manager, so it cannot live in the Linux container. It is
       // used for READ-ONLY roles only, from an empty workspace, headless (tool permissions auto-denied).
       return agyLoggedIn()
-        ? { name, available: true, transports: ["agy"], engine: "agy", isolation: "policy (headless plan mode, empty workspace; not kernel-enforced)", readOnlyOnly: true }
+        ? { name, available: true, transports: ["agy"], engine: "agy", isolation: "policy (headless plan mode, empty workspace; no slot access — writes go through patch mode)", writeMode: "patch", readOnlyOnly: true }
         : { name, available: false, reason: "agy (Antigravity) is not logged in on the host", needsLogin: true };
     }
     const ok = !!containerLogins(cfg)?.[name];
@@ -214,7 +231,8 @@ export async function disposeConversations() {
 }
 
 /** claude / codex CLI inside the sandbox container (the container IS the sandbox; permission prompts are off). */
-async function viaCliContainer(cfg, name, { cwd, prompt, mode, timeoutMs, logDir, tag }) {
+async function viaCliContainer(cfg, name, args) {
+  const { cwd, prompt, mode, timeoutMs, logDir, tag } = args;
   const p = cfg.orch.providers[name];
   const read = mode === "read";
   const started = Date.now();
@@ -223,7 +241,8 @@ async function viaCliContainer(cfg, name, { cwd, prompt, mode, timeoutMs, logDir
   let last = null;
   if (name === "claude") {
     argv = ["claude", "-p", "--output-format", "json", "--no-session-persistence", "--permission-mode", read ? "plan" : "bypassPermissions"];
-    if (p.cli?.model) argv.push("--model", p.cli.model);
+    const cm = pinnedModel(cfg, name, args.modelHint);
+    if (cm) argv.push("--model", cm);
     parse = (r) => {
       try {
         const j = JSON.parse(r.stdout);
@@ -235,7 +254,8 @@ async function viaCliContainer(cfg, name, { cwd, prompt, mode, timeoutMs, logDir
   } else if (name === "codex") {
     last = "/tmp/codex-last-" + process.pid + "-" + Date.now() + ".txt";
     argv = ["codex", "exec", "-C", cwd, "--skip-git-repo-check", "--dangerously-bypass-approvals-and-sandbox", "-o", last];
-    if (p.cli?.model) argv.push("-m", p.cli.model);
+    const xm = pinnedModel(cfg, name, args.modelHint);
+    if (xm) argv.push("-m", xm);
     argv.push("-");
     parse = () => remoteSync(cwd, ["cat", last]).stdout || "";
   } else {
@@ -258,8 +278,8 @@ async function viaCliContainer(cfg, name, { cwd, prompt, mode, timeoutMs, logDir
   return { ok: true, text, transport: "container-cli", durationMs: Date.now() - started };
 }
 
-async function viaCli(cfg, name, { cwd, prompt, mode, timeoutMs, logDir, tag }) {
-  if (isRemotePath(cwd)) return viaCliContainer(cfg, name, { cwd, prompt, mode, timeoutMs, logDir, tag });
+async function viaCli(cfg, name, { cwd, prompt, mode, timeoutMs, logDir, tag, modelHint }) {
+  if (isRemotePath(cwd)) return viaCliContainer(cfg, name, { cwd, prompt, mode, timeoutMs, logDir, tag, modelHint });
   const p = cfg.orch.providers[name];
   const read = mode === "read";
   const started = Date.now();
@@ -298,7 +318,7 @@ async function viaCli(cfg, name, { cwd, prompt, mode, timeoutMs, logDir, tag }) 
 }
 
 /** Antigravity CLI (Gemini models), headless, prompt delivered as one stream-json message on stdin. */
-async function viaAgy(cfg, name, { cwd, prompt, mode, timeoutMs, logDir, tag }) {
+async function viaAgy(cfg, name, { cwd, prompt, mode, timeoutMs, logDir, tag, modelHint }) {
   const p = cfg.orch.providers[name];
   const exe = agyExe();
   if (!exe) return { ok: false, errorKind: "unavailable", error: "agy (Antigravity CLI) not installed" };
@@ -309,7 +329,8 @@ async function viaAgy(cfg, name, { cwd, prompt, mode, timeoutMs, logDir, tag }) 
   }
   const args = ["--input-format", "stream-json", "--output-format", "stream-json", "--print=", "--mode", read ? "plan" : "accept-edits"];
   if (!read) args.push("--dangerously-skip-permissions"); // headless cannot ask; the slot is isolated and scope-guarded
-  if (p.agy?.model) args.push("--model", p.agy.model);
+  const model = pinnedModel(cfg, name, modelHint);
+  if (model) args.push("--model", model);
   const started = Date.now();
   const r = await run(exe, args, {
     cwd,

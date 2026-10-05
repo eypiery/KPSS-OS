@@ -48,10 +48,13 @@
     "specGuardianMinutes": 20,
     "leaseMinutes": 20,
     "leaseRenewSeconds": 120,
-    "gracefulStopMinutes": 10
+    "gracefulStopMinutes": 10,
+    "leadMinutes": 20
   },
   "providers": {
-    "$comment": "transport: 'canvas' = Agent Server REST API behind Agent Canvas (visible in the UI); 'cli' = direct headless CLI. Commands point at PINNED local installs; no npx at run time.",
+    "$comment": {
+      "roles": "claude = Lead Engineer + HIGH/CRITICAL implementer; gemini (3.8) = main helper (planner, reviewer, spec guardian, LOW/MEDIUM implementer via patch mode, second-opinion tester); codex = scarce specialist (CODEX_SPECIALIST tasks, last-resort fallback)."
+    },
     "claude": {
       "enabled": true,
       "transport": "canvas",
@@ -67,7 +70,7 @@
         }
       },
       "cli": {
-        "model": "sonnet"
+        "model": "claude-sonnet-5-5"
       }
     },
     "codex": {
@@ -85,7 +88,7 @@
         }
       },
       "cli": {
-        "model": null
+        "model": "gpt-6.1-sol"
       }
     },
     "gemini": {
@@ -95,25 +98,34 @@
       "transport": "agy",
       "fallbackTransport": null,
       "agy": {
-        "model": "gemini-3.1-pro-high"
-      }
+        "$comment": "IDs come from `agy models` (verified, 2026-10-05). An unknown ID is rejected by agy, so a wrong pin fails loudly instead of silently using another model. 'Gemini 3.8' = the 3.8 Flash family; standard = High effort, light = Medium effort (LOW-class implementation).",
+        "model": "gemini-3.8-flash-high",
+        "models": {
+          "standard": "gemini-3.8-flash-high",
+          "light": "gemini-3.8-flash-medium"
+        }
+      },
+      "writeMode": "patch"
     }
   },
   "roles": {
-    "$comment": "Provider preference order per role (first available wins; later entries are the rate-limit/unavailability fallback). Fallback NEVER changes task scope. Reviewer/spec-guardian prefer a provider different from the implementer's.",
+    "$comment": "Provider preference order per role (first available wins; later entries are the rate-limit/unavailability fallback). Fallback NEVER changes task scope. Implementer order is decided per task by `routing` (class → provider); the list here is only the fallback when routing has nothing for a task. Tester/reviewer/spec guardian prefer a provider different from the implementer's (routing.byImplementer for the tester).",
+    "lead": {
+      "providers": [
+        "claude"
+      ],
+      "mode": "read"
+    },
     "planner": {
       "providers": [
-        "claude",
-        "codex"
+        "gemini",
+        "claude"
       ],
       "mode": "read"
     },
     "implementer": {
       "providers": [
-        "codex",
-        "claude"
-      ],
-      "providersSensitive": [
+        "gemini",
         "claude",
         "codex"
       ],
@@ -121,8 +133,9 @@
     },
     "tester": {
       "providers": [
-        "codex",
-        "claude"
+        "claude",
+        "gemini",
+        "codex"
       ],
       "mode": "write-tests",
       "preferDifferentFromImplementer": true
@@ -225,5 +238,132 @@
     "memory": "10g",
     "cpus": 8,
     "pidsLimit": 4096
+  },
+  "routing": {
+    "$comment": "Task router. The Lead Engineer (Claude) proposes a class per task; the deterministic risk floor below can only RAISE it. Class → who implements (first available wins; HIGH/CRITICAL deliberately have no weaker fallback: they wait for Claude). Escalation is mechanical. Targets: Claude 35-45%, Gemini 45-55%, Codex 5-15% (soft, not a quota).",
+    "defaultClass": "MEDIUM",
+    "implementer": {
+      "LOW": [
+        "gemini",
+        "codex",
+        "claude"
+      ],
+      "MEDIUM": [
+        "gemini",
+        "claude"
+      ],
+      "HIGH": [
+        "claude"
+      ],
+      "CRITICAL": [
+        "claude"
+      ],
+      "CODEX_SPECIALIST": [
+        "codex",
+        "gemini",
+        "claude"
+      ]
+    },
+    "byImplementer": {
+      "tester": {
+        "gemini": [
+          "claude",
+          "codex"
+        ],
+        "claude": [
+          "gemini",
+          "codex"
+        ],
+        "codex": [
+          "claude",
+          "gemini"
+        ]
+      }
+    },
+    "escalation": {
+      "$comment": "A provider that failed this many attempts on a task is replaced by `to` for the rest of that task. Gemini #1 → Gemini again with the findings; Gemini #2 → Lead triage + Claude. Codex #1 → one controlled retry; Codex #2 → Lead triage + Claude. Claude failure → independent findings + Lead triage → new approach. The total attempt limit (retry.maxAttempts) is unchanged.",
+      "gemini": {
+        "afterFailures": 2,
+        "to": "claude"
+      },
+      "codex": {
+        "afterFailures": 2,
+        "to": "claude"
+      }
+    },
+    "leadTriage": {
+      "enabled": true
+    },
+    "risk": {
+      "$comment": "Deterministic floor. Applied to the task's allowedFiles (glob stands for a path of that shape), its title + acceptance criteria, and its size. The Lead can classify higher, never lower.",
+      "critical": {
+        "paths": [
+          "**/migrations/**",
+          "**/db/migration/**",
+          "supabase/**",
+          "**/*.sql",
+          "**/auth/**",
+          "**/auth.*",
+          "**/*-auth.*",
+          "**/*.auth.*",
+          "**/rls/**",
+          "**/security/**",
+          "**/*secret*",
+          "**/*credential*",
+          "middleware.*",
+          "**/middleware.*"
+        ],
+        "keywords": [
+          "\\bRLS\\b|row[- ]level security",
+          "\\bauth(?:n|z)\\b|\\bauthori[sz]|\\bauthenticat",
+          "\\b(?:service[- ]role|privilege\\w*|tenant isolation|cross-user)\\b"
+        ]
+      },
+      "high": {
+        "paths": [
+          "contracts/**",
+          "**/outbox/**",
+          "**/*authority*",
+          "**/*transaction*",
+          "**/*concurren*",
+          "**/persistence/**"
+        ],
+        "keywords": [
+          "\\b(?:concurren\\w*|race condition|deadlock|idempoten\\w*|transaction\\w*|isolation level)\\b",
+          "\\barchitecture\\b|\\bcross-(?:module|service|context)\\b",
+          "\\bsingle authoritative writer\\b"
+        ],
+        "crossModuleUnits": 3,
+        "allowedFilesOver": 12
+      }
+    },
+    "codexSpecialist": {
+      "$comment": "Narrow mechanical work only (≤ 3 files, no ** globs, risk floor LOW). The Lead may also classify a task CODEX_SPECIALIST; the same limits apply.",
+      "autoRoute": true,
+      "maxAllowedFiles": 3,
+      "testOnly": true,
+      "keywords": [
+        "\\b(?:lint|eslint|prettier|typecheck|type[- ]?(?:script )?(?:error|fix)|rename|codemod|mechanical|typo|formatting)\\b"
+      ]
+    }
+  },
+  "limits": {
+    "$comment": "Per-call context budget in characters. Each call gets: task + criteria + the RELEVANT part of the wave text + the files it must touch + the diff + earlier findings.",
+    "specExcerptChars": 14000,
+    "reviewerSpecChars": 8000,
+    "guardianSpecChars": 30000,
+    "leadSpecChars": 20000,
+    "docExcerptChars": 12000,
+    "contextFileChars": 60000,
+    "contextTotalChars": 150000,
+    "diffChars": 120000,
+    "feedbackChars": 8000,
+    "treeChars": 40000,
+    "plannerWaveChars": 40000
+  },
+  "lead": {
+    "$comment": "Lead Engineer review of a plan: maxRevisions = how many times the planner is re-run with the Lead's issues; requireForApproval = a plan the Lead has not reviewed (provider unavailable) needs --accept-lead-issues.",
+    "maxRevisions": 1,
+    "requireForApproval": true
   }
 }

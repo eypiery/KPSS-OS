@@ -45,6 +45,10 @@ export function newTask(input) {
     acceptanceCriteria: input.acceptanceCriteria,
     source: input.source ?? {},
     gateProfile: input.gateProfile ?? "code",
+    classification: input.classification ?? null, // { proposed, source: "lead"|"planner", reason } — the router adds the deterministic floor
+    contextFiles: input.contextFiles ?? [],
+    executions: [], // [{ attempt, provider, class, outcome }] — drives the Gemini/Codex → Claude escalation
+    takeover: null, // set when the Lead Engineer takes the task over
     attemptCount: 0,
     createdAt: nowIso(),
     startedAt: null,
@@ -176,6 +180,8 @@ export function recoverOrphans(maxAttempts = 3) {
     const cur = lock.read();
     const alive = cur && Date.parse(cur.expiresAt) > Date.now();
     if (alive) continue;
+    // a crash is not the provider's failure: it must not count towards the Gemini/Codex → Claude escalation
+    t.executions = (t.executions ?? []).map((e) => (e.outcome === "running" ? { ...e, outcome: "crashed" } : e));
     transition(t, "failed", { lastFeedback: "The orchestrator process died while this task was active. Start again from a clean worktree." }, "orphan recovery");
     if (t.attemptCount >= maxAttempts) {
       transition(t, "blocked", { blocker: { reason: "orchestrator crashed during the final attempt", category: "crash", error: t.lastFeedback, attemptsTried: [], files: [], recommendedHumanDecision: "Inspect reports/<task>/ and unblock when satisfied.", at: nowIso() } }, "orphan recovery: attempts exhausted");

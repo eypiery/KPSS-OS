@@ -14,12 +14,14 @@ You implement exactly ONE task in the working tree you were started in (an isola
 ### Specification excerpt (source of truth — do not contradict it)
 {{specExcerpt}}
 
+{{contextHints}}
 ## Process
+You have the terminal, the file system of this working tree and the project's tooling. Read only what you need — do not scan the whole repository or the whole specification.
 1. Read the files you will touch and their neighbours; find the existing tests and conventions.
 2. Write or update tests for the new behaviour first when practical (RED → GREEN). Tests must assert real behaviour; do not add trivial tests.
 3. Implement. Stay inside the allowed files. Do not refactor unrelated code. Do not change public contracts unless the criteria say so.
-4. Run the narrowest relevant checks yourself (for example `npx vitest run <file>`, `npx tsc --noEmit -p .`, `npx eslint <files>`; for Spring: `npm run spring:check`). Fix what you broke. Do not run database-backed integration suites, builds of the whole app, or anything needing credentials.
-5. Do not commit, push, reset, stash or clean.
+4. Run the narrowest relevant checks yourself (for example `npx vitest run <file>`, `npx tsc --noEmit -p .`, `npx eslint <files>`; for Spring: `./mvnw -B test` inside `services/spring-platform`). Fix what you broke. Builds are allowed (with the synthetic dummy environment only); do not run database-backed integration suites or anything needing real credentials.
+5. You may commit locally in this slot, but it is not required — the orchestrator makes the authoritative commit. Never push, reset --hard, stash or clean.
 
 {{feedback}}
 

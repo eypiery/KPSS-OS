@@ -42,7 +42,7 @@ export function taskVars(task, extra = {}) {
   };
 }
 
-export function feedbackBlock(task) {
+export function feedbackBlock(task, lim = {}) {
   if (!task.lastFeedback) return "";
   const approach =
     task.attemptCount === 2
@@ -50,7 +50,7 @@ export function feedbackBlock(task) {
       : task.attemptCount >= 3
         ? "This is the LAST attempt. Be conservative and precise; if it cannot be done within scope, report `blocked` with the exact reason."
         : "";
-  return `## Feedback from the previous attempt (fix exactly this)\n${clip(task.lastFeedback, 12_000, "feedback")}\n${approach}\n`;
+  return `## Feedback from the previous attempt (fix exactly this)\n${clip(task.lastFeedback, lim.feedbackChars ?? 12_000, "feedback")}\n${approach}\n`;
 }
 
 export const gateSummary = (results) =>

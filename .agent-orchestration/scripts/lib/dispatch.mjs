@@ -10,6 +10,10 @@ import { minutes } from "./config.mjs";
 import { logEvent } from "./tasks.mjs";
 import * as dk from "./docker.mjs";
 import { isRemotePath } from "./proc.mjs";
+import { extractPatch, applyPatch } from "./patch.mjs";
+import { preferredByImplementer } from "./router.mjs";
+import { ensureDir } from "./store.mjs";
+import fs from "node:fs";
 
 const healthFile = () => path.join(dirs.state, "provider-health.json");
 const readHealth = () => readJson(healthFile(), {});
@@ -60,21 +64,32 @@ export function healthReport(cfg) {
   return out;
 }
 
+/** The Gemini/agy engine cannot be containerised: inside the sandbox policy it only runs read-only roles, or write roles through PATCH mode. */
+function capable(cfg, role, list) {
+  if (dk.isDocker(cfg) && role.mode !== "read") return list.filter((p) => cfg.orch.providers[p]?.engine !== "agy" || cfg.orch.providers[p]?.writeMode === "patch");
+  return list;
+}
+
 export function providerOrder(cfg, roleKey, { sensitive = false, avoid = null } = {}) {
   const role = cfg.orch.roles[roleKey];
   const base = sensitive && role.providersSensitive ? role.providersSensitive : role.providers;
-  let list = base.filter((p) => cfg.orch.providers[p]?.enabled !== false);
-  // the Gemini/agy engine cannot be containerised: inside the sandbox policy it only ever takes READ-ONLY roles
-  if (dk.isDocker(cfg) && role.mode !== "read") list = list.filter((p) => cfg.orch.providers[p]?.engine !== "agy");
+  let list = capable(cfg, role, base.filter((p) => cfg.orch.providers[p]?.enabled !== false));
   if (avoid && role.preferDifferentFromImplementer) {
-    list = [...list.filter((p) => p !== avoid), ...list.filter((p) => p === avoid)];
+    // another provider than the one that wrote the code goes first (explicit preference map when configured);
+    // the implementer's own provider stays LAST — allowed only when nobody else is healthy, and then flagged DEGRADED
+    const pref = preferredByImplementer(cfg, roleKey, avoid);
+    const head = pref ? pref.filter((p) => list.includes(p)) : [];
+    const rest = list.filter((p) => !head.includes(p) && p !== avoid);
+    list = [...head, ...rest, ...list.filter((p) => p === avoid)];
   }
   return list;
 }
 
 /**
  * @param roleKey  planner | implementer | tester | reviewer | specGuardian
- * @param opts     { cwd, prompt, mode, timeoutMs, logDir, tag, sensitive, avoid, resultSchema?, signal, requireResult }
+ * @param opts     { cwd, prompt (string | (provider,{patchMode})=>string), mode, timeoutMs, logDir, tag, sensitive, avoid, resultSchema?, signal, requireResult,
+ *                   order?: explicit provider order (the router's, for the implementer), modelHint?, stickyProvider?: a provider that fails to deliver
+ *                   keeps the failure (no silent hand-over to the next one), patch?: { allowed, accept, optional } for patch-mode providers }
  * @returns {Promise<{ok:boolean, provider?:string, result?:any, text?:string, outage?:boolean, retryAfterMs?:number, error?:string, errorKind?:string, tried:object[]}>}
  */
 export async function runRole(cfg, roleKey, opts) {
@@ -85,10 +100,54 @@ export async function runRole(cfg, roleKey, opts) {
   }
 }
 
+/**
+ * Judge ONE provider reply: result block (schema-checked) and, for patch-mode providers, the patch (applied to the slot,
+ * all-or-nothing). Returns { result, patch, problem, resultMissing }; a problem means "ask the same provider again".
+ */
+function settle(opts, roleKey, provider, r, patchMode, resultRequired) {
+  let result = null;
+  let resultProblem = null;
+  if (opts.resultSchema) {
+    const ex = extractResult(r.text);
+    if (ex.ok) {
+      const errs = validate(opts.resultSchema, ex.value);
+      if (errs.length) resultProblem = `the AO_RESULT JSON does not match the required schema: ${errs.slice(0, 3).join("; ")}`;
+      else result = ex.value;
+    } else resultProblem = ex.error;
+  }
+  if (resultProblem && resultRequired) return { problem: `your previous reply did not end with a valid AO_RESULT_BEGIN … AO_RESULT_END JSON block (${resultProblem}). End with exactly that block.` };
+
+  let patch = null;
+  if (patchMode && result?.status !== "blocked") {
+    const px = extractPatch(r.text);
+    if (px.raw !== undefined && opts.logDir) {
+      try {
+        ensureDir(opts.logDir);
+        fs.writeFileSync(path.join(opts.logDir, `${roleKey}-${provider}.patch.txt`), px.raw);
+      } catch {
+        /* the patch file is an audit aid only */
+      }
+    }
+    const optional = !!opts.patch?.optional;
+    if (!px.ok && (px.present || !optional)) return { problem: `your reply contains no usable patch (${px.error}). Send the changes as ONE AO_PATCH_BEGIN … AO_PATCH_END block in the exact format described above.` };
+    if (px.ok && px.ops.length === 0 && !optional) return { problem: "the patch block is empty — send the changes as FILE / NEWFILE / DELETE blocks." };
+    if (px.ok && px.ops.length) {
+      const ap = applyPatch(opts.cwd, px.ops, { allowed: opts.patch?.allowed, accept: opts.patch?.accept });
+      if (!ap.ok) return { problem: `your patch was rejected and NOTHING was applied:\n- ${ap.errors.join("\n- ")}\nSend the COMPLETE corrected patch.` };
+      patch = { applied: ap.applied };
+    }
+  }
+  return { result, patch, resultMissing: !!resultProblem };
+}
+
 async function runRoleInner(cfg, roleKey, opts) {
-  const order = providerOrder(cfg, roleKey, { sensitive: opts.sensitive, avoid: opts.avoid });
+  const role = cfg.orch.roles[roleKey];
+  const readOnly = role.mode === "read";
+  const order = opts.order
+    ? capable(cfg, role, opts.order.filter((p) => cfg.orch.providers[p]?.enabled !== false))
+    : providerOrder(cfg, roleKey, { sensitive: opts.sensitive, avoid: opts.avoid });
   const tried = [];
-  const readOnly = cfg.orch.roles[roleKey].mode === "read";
+  const resultRequired = readOnly || !!opts.requireResult;
   let soonest = Infinity;
 
   for (const provider of order) {
@@ -103,41 +162,53 @@ async function runRoleInner(cfg, roleKey, opts) {
       tried.push({ provider, skipped: status.reason });
       continue;
     }
-    // up to 3 tries per provider for "no valid result block" on read-only roles
-    const formatTries = readOnly || opts.requireResult ? 3 : 1;
+    // a provider WITHOUT slot access (Gemini/agy) writes through patch mode: it is called read-only and its patch is applied here
+    const patchMode = cfg.orch.providers[provider].writeMode === "patch" && !readOnly;
+    // up to 3 tries per provider for a missing/invalid result block (read roles) or an unusable patch (patch mode)
+    const formatTries = resultRequired || patchMode ? 3 : 1;
+    let reminder = "";
+    let lastProblem = "";
+    let lastText = "";
+    let wentDown = false; // left the loop because the provider is unavailable — that is an outage, never a failed attempt
     for (let i = 0; i < formatTries; i++) {
+      const base = typeof opts.prompt === "function" ? opts.prompt(provider, { patchMode }) : opts.prompt;
+      const t0 = Date.now();
       const r = await runOnProvider(cfg, provider, {
         cwd: opts.cwd,
-        prompt: i === 0 ? opts.prompt : `${opts.prompt}\n\nREMINDER: your previous reply did not end with a valid AO_RESULT_BEGIN … AO_RESULT_END JSON block. End with exactly that block.`,
-        mode: readOnly ? "read" : opts.mode ?? "write",
+        prompt: i === 0 ? base : `${base}\n\nREMINDER: ${reminder}`,
+        mode: patchMode || readOnly ? "read" : opts.mode ?? "write",
         timeoutMs: opts.timeoutMs,
         logDir: opts.logDir,
         tag: { ...opts.tag, role: roleKey },
         signal: opts.signal,
+        modelHint: opts.modelHint,
       });
       tried.push({ provider, ok: r.ok, errorKind: r.errorKind, transport: r.transport, error: r.error?.slice(0, 200) });
+      logEvent("provider.call", { provider, role: roleKey, ok: r.ok, errorKind: r.errorKind ?? null, ms: Date.now() - t0, patchMode, ...(opts.tag?.task ? { task: opts.tag.task } : {}) });
       if (!r.ok) {
         if (r.errorKind === "aborted") return { ok: false, errorKind: "aborted", error: r.error, tried };
         if (["rate_limit", "auth", "unavailable", "unsupported"].includes(r.errorKind)) {
           const o = markOutage(provider, r.errorKind, r.error, cfg);
           soonest = Math.min(soonest, Date.parse(o.until) - Date.now());
+          wentDown = true;
           break; // next provider
         }
         if (readOnly) break; // timeout / agent error on a read role: try another provider
         return { ok: false, provider, errorKind: r.errorKind, error: r.error, text: r.text, tried };
       }
       markHealthy(provider);
-      if (!opts.resultSchema) return { ok: true, provider, text: r.text, tried, transport: r.transport, independent: opts.avoid ? provider !== opts.avoid : null };
-      const ex = extractResult(r.text);
-      if (ex.ok) {
-        const errs = validate(opts.resultSchema, ex.value);
-        if (!errs.length) return { ok: true, provider, result: ex.value, text: r.text, tried, transport: r.transport, independent: opts.avoid ? provider !== opts.avoid : null };
-        tried.push({ provider, resultInvalid: errs.slice(0, 3) });
-      } else tried.push({ provider, resultInvalid: ex.error });
-      if (!(readOnly || opts.requireResult)) {
-        // write role: the git diff is the evidence; a missing/invalid result block is not fatal
-        return { ok: true, provider, result: null, text: r.text, tried, transport: r.transport, resultMissing: true, independent: opts.avoid ? provider !== opts.avoid : null };
-      }
+      lastText = r.text;
+      const j = settle(opts, roleKey, provider, r, patchMode, resultRequired);
+      const independent = opts.avoid ? provider !== opts.avoid : null;
+      if (!j.problem) return { ok: true, provider, result: j.result, text: r.text, tried, transport: r.transport, patch: j.patch ?? null, independent, ...(j.resultMissing ? { resultMissing: true } : {}) };
+      lastProblem = j.problem;
+      reminder = j.problem;
+      tried.push({ provider, formatProblem: j.problem.slice(0, 200) });
+    }
+    if (opts.stickyProvider && patchMode && !wentDown && lastProblem) {
+      // the implementer could not deliver a usable patch: that is ITS failed attempt (counts towards escalation), not a reason to
+      // silently spend another provider's quota inside the same attempt
+      return { ok: false, provider, errorKind: "agent_error", error: `${provider} did not deliver a usable result after 3 tries: ${lastProblem}`.slice(0, 800), text: lastText, tried };
     }
   }
   const everyOutage = tried.every((t) => t.skipped || ["rate_limit", "auth", "unavailable", "unsupported"].includes(t.errorKind));

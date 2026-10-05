@@ -1,7 +1,7 @@
-// Planning + approval. The planner (a read-only model role) decomposes ONE authorized wave/slice
-// into tasks; we validate the proposal mechanically; a human (or an explicit `autoApprove`
-// authorization) approves it; only then does anything enter the queue. The roadmap itself is
-// never edited — its sha256 at approval time is stamped on every task.
+// Planning + approval. The planner (a read-only model role — Gemini first) decomposes ONE authorized wave/slice
+// into tasks; we validate the proposal mechanically; the Lead Engineer (Claude) reviews it and classifies every task;
+// a human (or an explicit `autoApprove` authorization) approves it; only then does anything enter the queue.
+// The roadmap itself is never edited — its sha256 at approval time is stamped on every task.
 import fs from "node:fs";
 import path from "node:path";
 import { dirs } from "./paths.mjs";
@@ -14,6 +14,9 @@ import { validate } from "./validate.mjs";
 import { addTask, dependencyCycle, listTasks } from "./tasks.mjs";
 import { minutes } from "./config.mjs";
 import { matchesAny } from "./glob.mjs";
+import { excerptFor, fileTreeFor, globPlausible, limitsOf, treePaths } from "./context.mjs";
+import { leadReviewPlan } from "./lead.mjs";
+import { routeTask } from "./router.mjs";
 
 const plansDir = () => ensureDir(path.join(dirs.queue, "proposed"));
 const approvedFile = () => path.join(ensureDir(dirs.state), "approved-plans.json");
@@ -23,26 +26,49 @@ export function findAuthorization(cfg, wave, slice) {
 }
 
 const TOO_BROAD = [/^\*\*(\/\*+)?$/, /^\*+$/, /^(src|services|packages|docs|scripts|contracts)\/\*\*(\/\*+)?$/];
+const MANIFEST = /^(?:.*\/)?(?:package\.json|package-lock\.json)$/;
 
-export function lintProposal(cfg, proposal, auth) {
+/**
+ * @param opts { baseSha } when given, every allowedFiles glob / contextFile is also checked against the real tree at that
+ *             commit — a planner without file tools (Gemini) must not be able to invent paths.
+ */
+export function lintProposal(cfg, proposal, auth, { baseSha = null } = {}) {
   const problems = [];
   const ids = new Set();
   for (const t of proposal.tasks) {
     if (ids.has(t.id)) problems.push(`duplicate task id ${t.id}`);
     ids.add(t.id);
   }
+  const tree = baseSha ? treePaths(cfg, baseSha) : null;
   for (const t of proposal.tasks) {
     for (const d of t.dependencies) if (!ids.has(d)) problems.push(`${t.id}: dependency ${d} is not in the plan`);
     for (const g of t.allowedFiles) {
       if (TOO_BROAD.some((re) => re.test(g))) problems.push(`${t.id}: allowedFiles pattern "${g}" is too broad`);
-      if (matchesAny(cfg.orch.safety.forbiddenPaths, g.replace(/\*+/g, "x")) ) problems.push(`${t.id}: allowedFiles pattern "${g}" targets a forbidden path`);
+      // dependency manifests are a human decision: only an authorization that says so (allowDependencyChanges) may list them, literally
+      const manifestOk = auth?.allowDependencyChanges === true && MANIFEST.test(g) && !/[*?{]/.test(g);
+      if (!manifestOk && matchesAny(cfg.orch.safety.forbiddenPaths, g.replace(/\*+/g, "x"))) problems.push(`${t.id}: allowedFiles pattern "${g}" targets a forbidden path`);
+      if (tree && !globPlausible(cfg, baseSha, g)) problems.push(`${t.id}: allowedFiles "${g}" points at a directory that does not exist at the base commit (invented path?)`);
     }
+    if (tree) for (const c of t.contextFiles ?? []) if (!tree.fileSet.has(c)) problems.push(`${t.id}: contextFiles entry "${c}" does not exist at the base commit`);
     if (auth?.slice && !t.id.startsWith(auth.slice)) problems.push(`${t.id}: id must start with the authorized slice "${auth.slice}"`);
   }
   if (auth?.maxTasks && proposal.tasks.length > auth.maxTasks) problems.push(`${proposal.tasks.length} tasks exceeds the authorized maxTasks ${auth.maxTasks}`);
   const cyc = dependencyCycle(proposal.tasks);
   if (cyc) problems.push(`dependency cycle: ${cyc.join(" → ")}`);
   return problems;
+}
+
+/** the Lead's classification + context hints become part of each proposed task; the router's verdict is previewed for the human */
+function applyLead(cfg, proposal, lead, baseSha) {
+  const tree = treePaths(cfg, baseSha);
+  for (const t of proposal.tasks) {
+    const c = lead?.ok ? lead.tasks.get(t.id) : null;
+    t.classification = c ? { proposed: c.class, source: "lead", reason: c.reason ?? "" } : null;
+    const hints = [...(t.contextFiles ?? []), ...(c?.contextFiles ?? [])];
+    t.contextFiles = [...new Set(hints)].filter((p) => tree.fileSet.has(p)).slice(0, 4);
+    const r = routeTask(cfg, { ...t, executions: [], takeover: null });
+    t.routingPreview = { class: r.class, order: r.order, floor: r.floor, notes: r.reasons.filter((x) => /raised|refused|rule|CRITICAL|HIGH/.test(x)) };
+  }
 }
 
 export async function planWave(cfg, { wave, slice = null, allowReplan = false, log = console.log }) {
@@ -64,39 +90,76 @@ export async function planWave(cfg, { wave, slice = null, allowReplan = false, l
     throw new Error(`${slice} already has commit evidence at the pinned base (${hit.hash}: ${hit.subject}). Refusing to plan it again — its work exists and must not be regenerated.`);
   }
 
-  const docs = (auth.sourceDocs ?? []).map((f) => `### ${f}\n\n${clip(readAtRef(cfg.repo, base.sha, f), 30_000, f)}`).join("\n\n") || "(none)";
+  const lim = limitsOf(cfg);
+  const sliceCtx = { title: auth.scope ?? "", acceptanceCriteria: [], slice: auth.slice ?? null };
+  const docs =
+    (auth.sourceDocs ?? []).map((f) => `### ${f}\n\n${excerptFor(sliceCtx, readAtRef(cfg.repo, base.sha, f), lim.docExcerptChars)}`).join("\n\n") || "(none)";
   const evidence = w.slices.map((s) => `- ${s.slice} @ ${s.hash}: ${s.subject}`).join("\n") || "(no slice commits yet)";
+  const waveText = excerptFor(sliceCtx, section.text, lim.plannerWaveChars ?? 40_000);
+  const repoMap = fileTreeFor(cfg, base.sha, `${section.text}\n${docs}`, lim.treeChars);
+  const logDir = ensureDir(path.join(dirs.reports, `plan-w${wave}${slice ? "-" + slice : ""}`));
 
   const slot = ensureSlot(cfg, 1);
   prepareSlot(cfg, slot, { id: "planning" });
   try {
+    const plan = async (revision) => {
+      const res = await runRole(cfg, "planner", {
+        cwd: slot,
+        prompt: (provider) =>
+          buildPrompt("planner", {
+            authorization: `Authorized by ${auth.approvedBy} at ${auth.approvedAt}: ${auth.scope}\nSlice: ${auth.slice ?? "whole wave"} · max tasks: ${auth.maxTasks ?? "n/a"}`,
+            waveText,
+            sourceDocs: docs,
+            evidence,
+            repoMap,
+            revision,
+            toolPolicy:
+              provider === "gemini"
+                ? "## Tool policy\nYou MUST NOT call any tool, command, shell, browser, resource, subagent or file operation. The supplied specification excerpts, evidence and repository map are your complete input. Produce the requested AO_RESULT directly."
+                : "## Tool policy\nYou may use read-only file tools only when the supplied repository map is insufficient. Never modify files or run broad repository scans.",
+          }),
+        timeoutMs: minutes(cfg.orch.timeouts.plannerMinutes),
+        logDir,
+        tag: { plan: `w${wave}${slice ? "-" + slice : ""}` },
+        resultSchema: readJson(path.join(dirs.schemas, "plan.schema.json")),
+        requireResult: true,
+      });
+      if (!res.ok) throw new Error(`planner failed: ${res.error ?? "no provider available"}`);
+      if (res.result.wave !== wave) throw new Error(`planner returned wave ${res.result.wave}, expected ${wave}`);
+      return { proposal: res.result, provider: res.provider };
+    };
+
     log(`planning wave ${wave}${slice ? "/" + slice : ""} with the planner role …`);
-    const res = await runRole(cfg, "planner", {
-      cwd: slot,
-      prompt: buildPrompt("planner", {
-        authorization: `Authorized by ${auth.approvedBy} at ${auth.approvedAt}: ${auth.scope}\nSlice: ${auth.slice ?? "whole wave"} · max tasks: ${auth.maxTasks ?? "n/a"}`,
-        waveText: clip(section.text, 60_000, "wave section"),
-        sourceDocs: docs,
-        evidence,
-      }),
-      timeoutMs: minutes(cfg.orch.timeouts.plannerMinutes),
-      logDir: ensureDir(path.join(dirs.reports, `plan-w${wave}${slice ? "-" + slice : ""}`)),
-      tag: { plan: `w${wave}${slice ? "-" + slice : ""}` },
-      resultSchema: readJson(path.join(dirs.schemas, "plan.schema.json")),
-      requireResult: true,
-    });
-    if (!res.ok) throw new Error(`planner failed: ${res.error ?? "no provider available"}`);
-    const proposal = res.result;
-    if (proposal.wave !== wave) throw new Error(`planner returned wave ${proposal.wave}, expected ${wave}`);
-    const problems = lintProposal(cfg, proposal, auth);
+    let { proposal, provider: planner } = await plan("");
+    let problems = lintProposal(cfg, proposal, auth, { baseSha: base.sha });
+    log(`  planner (${planner}) proposed ${proposal.tasks.length} task(s)${problems.length ? ` · ${problems.length} lint problem(s)` : ""} → Lead Engineer review`);
+
+    let lead = await leadReviewPlan(cfg, { proposal, auth, waveText: section.text, slot, lintProblems: problems, logDir });
+    const rounds = cfg.orch.lead?.maxRevisions ?? 1;
+    for (let round = 0; round < rounds && lead.ok && lead.verdict === "REVISE"; round++) {
+      log(`  Lead Engineer (${lead.provider}) asks for a revision: ${lead.issues.slice(0, 3).join(" | ")} → planner runs once more`);
+      const revision = `## Revision requested by the Lead Engineer (fix exactly these points, change nothing else)\n${[...lead.issues, ...problems].map((x) => `- ${x}`).join("\n")}\n\n### Your previous proposal\n${JSON.stringify(proposal)}`;
+      try {
+        ({ proposal, provider: planner } = await plan(revision));
+      } catch (e) {
+        log(`  revision failed (${e.message}); keeping the first proposal, flagged for the human`);
+        break;
+      }
+      problems = lintProposal(cfg, proposal, auth, { baseSha: base.sha });
+      lead = await leadReviewPlan(cfg, { proposal, auth, waveText: section.text, slot, lintProblems: problems, logDir });
+    }
+    applyLead(cfg, proposal, lead, base.sha);
+
     const planId = `plan-w${wave}${slice ? "-" + slice : ""}-${Date.now().toString(36)}`;
+    const leadRec = lead.ok ? { provider: lead.provider, verdict: lead.verdict, summary: lead.summary, issues: lead.issues } : { skipped: true, reason: lead.reason };
     const record = {
       planId,
       status: "proposed",
       wave,
       slice,
       createdAt: nowIso(),
-      planner: res.provider,
+      planner,
+      lead: leadRec,
       baseSha: base.sha,
       roadmapFile: cfg.orch.sourceOfTruth.roadmap,
       roadmapSha256: analysis.roadmapSha256,
@@ -105,12 +168,12 @@ export async function planWave(cfg, { wave, slice = null, allowReplan = false, l
     };
     writeJsonAtomic(path.join(plansDir(), `${planId}.json`), record);
     fs.writeFileSync(path.join(plansDir(), `${planId}.md`), renderPlan(record));
-    log(`proposal ${planId}: ${proposal.tasks.length} task(s)${problems.length ? ` · ${problems.length} PROBLEM(S) — fix before approval` : " · lint clean"}`);
-    if (auth.autoApprove && !problems.length) {
+    log(`proposal ${planId}: ${proposal.tasks.length} task(s)${problems.length ? ` · ${problems.length} PROBLEM(S) — fix before approval` : " · lint clean"} · Lead: ${lead.ok ? lead.verdict : "skipped (" + lead.reason + ")"}`);
+    if (auth.autoApprove && !problems.length && lead.ok && lead.verdict === "OK") {
       log("authorization has autoApprove=true → approving");
       return { planId, ...approvePlan(cfg, planId, { log }) };
     }
-    return { planId, problems, tasks: proposal.tasks.length, file: path.join(plansDir(), `${planId}.md`) };
+    return { planId, problems, tasks: proposal.tasks.length, lead: leadRec, file: path.join(plansDir(), `${planId}.md`) };
   } finally {
     releaseSlot(cfg, slot);
   }
@@ -118,22 +181,32 @@ export async function planWave(cfg, { wave, slice = null, allowReplan = false, l
 
 export function renderPlan(r) {
   const p = r.proposal;
+  const lead = r.lead;
   return [
     `# ${r.planId} — wave ${r.wave}${r.slice ? "/" + r.slice : ""} (${r.status})`,
     "",
     p.summary ?? "",
     "",
+    ...(lead
+      ? [
+          `## Lead Engineer review: ${lead.skipped ? `SKIPPED — ${lead.reason}` : `${lead.verdict} (${lead.provider})`}`,
+          ...(lead.summary ? [lead.summary] : []),
+          ...(lead.issues?.length ? lead.issues.map((x) => `- ${x}`) : []),
+          "",
+        ]
+      : []),
     ...(r.problems.length ? ["## PROBLEMS (plan cannot be approved)", ...r.problems.map((x) => `- ${x}`), ""] : []),
     ...(p.openQuestions?.length ? ["## Open questions for the project owner", ...p.openQuestions.map((x) => `- ${x}`), ""] : []),
     "## Tasks",
     ...p.tasks.flatMap((t) => [
-      `### ${t.id} — ${t.title}  \`${t.complexity ?? "standard"}\` \`${t.gateProfile ?? "code"}\``,
-      `depends on: ${t.dependencies.join(", ") || "—"}`,
+      `### ${t.id} — ${t.title}  \`${t.routingPreview?.class ?? t.classification?.proposed ?? "unclassified"}\` → ${(t.routingPreview?.order ?? []).join(" → ") || "—"}  \`${t.gateProfile ?? "code"}\``,
+      `depends on: ${t.dependencies.join(", ") || "—"}${t.classification?.reason ? ` · class reason: ${t.classification.reason}` : ""}${t.routingPreview?.notes?.length ? ` · ${t.routingPreview.notes.join("; ")}` : ""}`,
       "",
       t.description,
       "",
       "**allowed files**",
       ...t.allowedFiles.map((f) => `- \`${f}\``),
+      ...(t.contextFiles?.length ? ["**context files (read-only)**", ...t.contextFiles.map((f) => `- \`${f}\``)] : []),
       "**acceptance criteria**",
       ...t.acceptanceCriteria.map((c) => `- ${c}`),
       "",
@@ -142,19 +215,26 @@ export function renderPlan(r) {
   ].join("\n");
 }
 
-export function approvePlan(cfg, planId, { log = console.log } = {}) {
+export function approvePlan(cfg, planId, { log = console.log, acceptLeadIssues = false } = {}) {
   const file = path.join(plansDir(), `${planId}.json`);
   const rec = readJson(file, null);
   if (!rec) throw new Error(`unknown plan ${planId}`);
   if (rec.status === "approved") throw new Error(`${planId} is already approved`);
   const auth = findAuthorization(cfg, rec.wave, rec.slice);
   if (!auth) throw new Error("authorization for this wave/slice no longer exists");
-  const problems = lintProposal(cfg, rec.proposal, auth);
+  const base = resolveBase(cfg);
+  const problems = lintProposal(cfg, rec.proposal, auth, { baseSha: base.sha });
   if (problems.length) throw new Error(`plan has problems:\n  - ${problems.join("\n  - ")}`);
   // the roadmap must still be exactly what the planner saw
-  const base = resolveBase(cfg);
   const nowSha = sha256(readAtRef(cfg.repo, base.sha, rec.roadmapFile));
   if (nowSha !== rec.roadmapSha256) throw new Error("the roadmap changed since this plan was proposed; re-plan");
+  // the Lead Engineer's verdict is advisory, but ignoring it must be a conscious human decision
+  if (rec.lead?.verdict === "REVISE" && !acceptLeadIssues) {
+    throw new Error(`the Lead Engineer asked for a revision of this plan:\n  - ${(rec.lead.issues ?? []).join("\n  - ")}\nre-plan, or approve with --accept-lead-issues after reading them`);
+  }
+  if (!rec.lead?.verdict && (cfg.orch.lead?.requireForApproval ?? false) && !acceptLeadIssues) {
+    throw new Error("the Lead Engineer has not reviewed this plan (it was unavailable at planning time): re-plan, or approve with --accept-lead-issues");
+  }
   const existing = new Set(listTasks().map((t) => t.id));
   let added = 0;
   for (const t of rec.proposal.tasks) {
@@ -170,6 +250,8 @@ export function approvePlan(cfg, planId, { log = console.log } = {}) {
       gateProfile: t.gateProfile ?? "code",
       allowedFiles: t.allowedFiles,
       acceptanceCriteria: t.acceptanceCriteria,
+      classification: t.classification ?? null,
+      contextFiles: t.contextFiles ?? [],
       source: { file: rec.roadmapFile, sha256: rec.roadmapSha256, section: (t.sourceRefs ?? []).join("; ") },
     });
     added++;

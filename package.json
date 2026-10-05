@@ -97,6 +97,8 @@
     "agents:canvas:verify": "node .agent-orchestration/scripts/ao.mjs canvas verify",
     "agents:canvas:key": "node .agent-orchestration/scripts/ao.mjs canvas key",
     "agents:preautopilot": "node .agent-orchestration/scripts/ao.mjs preautopilot",
+    "agents:route": "node .agent-orchestration/scripts/ao.mjs route",
+    "agents:usage": "node .agent-orchestration/scripts/ao.mjs usage",
     "agents:rebase-base": "node .agent-orchestration/scripts/ao.mjs rebase-base",
     "agents:sandbox:build": "node .agent-orchestration/scripts/ao.mjs sandbox build",
     "agents:sandbox:up": "node .agent-orchestration/scripts/ao.mjs sandbox up",

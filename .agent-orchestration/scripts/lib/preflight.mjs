@@ -8,7 +8,8 @@ import { dirs } from "./paths.mjs";
 import { readJson } from "./store.mjs";
 import { analyze, readAtRef } from "./waves.mjs";
 import { currentBranch, resolveBase } from "./worktrees.mjs";
-import { providerStatus } from "./providers.mjs";
+import { providerStatus, agyLoggedIn, agyModels } from "./providers.mjs";
+import { validateRouting } from "./router.mjs";
 import { healthReport, providerOrder, providerCooldown, realKeys } from "./dispatch.mjs";
 import * as canvas from "../canvas/canvas.mjs";
 import * as dk from "./docker.mjs";
@@ -100,7 +101,7 @@ export async function preflight(cfg, { log = () => {}, offline = false } = {}) {
         add("fail", "sandbox-container", e.message);
       }
     }
-    add("warn", "sandbox-gemini", "Gemini/agy cannot be containerised (login lives in the Windows Credential Manager): READ-ONLY roles only, empty workspace, headless plan mode — application-level, not kernel-enforced isolation");
+    add("warn", "sandbox-gemini", "Gemini/agy cannot be containerised (login lives in the Windows Credential Manager): it never touches a slot — it reads text only (empty workspace, headless plan mode) and its work arrives as a PATCH that the orchestrator validates and applies; application-level, not kernel-enforced isolation");
   }
 
   /* ---- Agent Canvas ---------------------------------------------------------------- */
@@ -127,7 +128,24 @@ export async function preflight(cfg, { log = () => {}, offline = false } = {}) {
   }
   for (const role of realKeys(cfg.orch.roles)) {
     const order = providerOrder(cfg, role).filter((p) => providerStatus(cfg, p).available && !providerCooldown(p));
-    add(order.length ? "ok" : "fail", `role:${role}`, order.length ? `available providers: ${order.join(" → ")}` : "NO available provider for this role");
+    // the Lead Engineer is advisory (plan review, triage): without it an approved queue still runs on the mechanical rules,
+    // and work that needs Claude (HIGH/CRITICAL) simply waits as an outage — so a missing Lead is a warning, not a blocker
+    const missing = role === "lead" ? "warn" : "fail";
+    add(order.length ? "ok" : missing, `role:${role}`, order.length ? `available providers: ${order.join(" → ")}` : role === "lead" ? "no Lead Engineer provider available: plans cannot be reviewed/classified and failures are not triaged (mechanical routing and escalation still apply)" : "NO available provider for this role");
+  }
+
+  /* ---- routing policy + model pins ---------------------------------------------------- */
+  // the policy audit describes the production provider set; a mock-only configuration (self-test) has nothing to audit
+  const realProviders = realKeys(cfg.orch.providers).filter((k) => cfg.orch.providers[k].transport !== "mock");
+  const rv = realProviders.length ? validateRouting(cfg) : [];
+  const badRouting = rv.filter((x) => !x.ok);
+  if (rv.length) add(badRouting.length ? "fail" : "ok", "routing-policy", badRouting.length ? `violated: ${badRouting.map((x) => x.name + (x.detail ? ` (${x.detail})` : "")).join("; ")}` : `${rv.length} policy checks (Lead = Claude · Gemini first for planning/review/spec · Codex never the default · Gemini/Codex ×2 → Claude)`);
+  const gem = cfg.orch.providers.gemini;
+  if (gem?.enabled !== false && gem?.agy && agyLoggedIn()) {
+    const have = new Set(agyModels());
+    const want = [...new Set([gem.agy.models?.standard, gem.agy.models?.light, gem.agy.model].filter(Boolean))];
+    const missing = want.filter((m) => !have.has(m));
+    add(missing.length ? "fail" : "ok", "gemini-model-pin", missing.length ? `pinned Gemini model(s) not offered by \`agy models\`: ${missing.join(", ")}` : `${want.join(" + ")} are offered by this Antigravity account`);
   }
 
   /* ---- environment ------------------------------------------------------------------ */

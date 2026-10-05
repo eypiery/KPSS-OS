@@ -152,6 +152,16 @@ export async function runSelfTest({ log, flags }) {
   }
   await disposeConversations();
 
+  // routing policy as configured + the pinned model identifiers really exist on this account
+  const { validateRouting } = await import("./lib/router.mjs");
+  const { agyModels, pinnedModel } = await import("./lib/providers.mjs");
+  const rv = validateRouting(cfg);
+  rec("routing policy audit: Lead = Claude, Gemini first for planning/review/spec, Codex never the default, Gemini/Codex ×2 → Claude", rv.every((x) => x.ok), rv.every((x) => x.ok) ? `${rv.length} checks` : rv.filter((x) => !x.ok).map((x) => x.name).join("; "));
+  const pins = [pinnedModel(cfg, "gemini", "standard"), pinnedModel(cfg, "gemini", "light")];
+  const offered = new Set(agyModels());
+  rec("pinned Gemini 3.8 model IDs are real identifiers offered by this Antigravity account", pins.every((m) => m && offered.has(m)), `${pins.join(" + ")}`);
+  rec("Claude and Codex model pins are explicit", !!pinnedModel(cfg, "claude") && !!pinnedModel(cfg, "codex"), `claude ${pinnedModel(cfg, "claude")} · codex ${pinnedModel(cfg, "codex")}`);
+
   // real repo visible through Canvas + isolation of the developer checkout
   const { ensureIntegration, ensureSlot, prepareSlot, releaseSlot, resolveBase } = await import("./lib/worktrees.mjs");
   const before = fingerprint(cfg.repo);
@@ -173,31 +183,36 @@ export async function runSelfTest({ log, flags }) {
   rec("developer checkout untouched (agent isolation)", before.hash === after.hash, `${before.count} uncommitted changes before and after, identical content hash`);
 
   /* ---- child: isolated scenarios -------------------------------------------------- */
-  log("\nISOLATED SCENARIOS (throw-away repo, own queue/state/worktrees)");
-  const runtime = path.join(root, "runtime");
-  fs.mkdirSync(runtime, { recursive: true });
-  const code = await new Promise((resolve) => {
-    const child = spawn(process.execPath, [AO, "selftest-child", ...(flags.real ? ["--real"] : [])], {
-      env: { ...process.env, AO_RUNTIME_DIR: runtime, AO_SELFTEST_ROOT: root, AO_WORKTREE_ROOT: path.join(root, "wt") },
-      stdio: ["ignore", "pipe", "pipe"],
+  const runChild = (script, label, tag) =>
+    new Promise((resolve) => {
+      log(`\n${label} (throw-away repo, own queue/state/worktrees)`);
+      const runtime = path.join(root, `runtime-${tag}`);
+      fs.mkdirSync(runtime, { recursive: true });
+      const child = spawn(process.execPath, [path.join(HERE, script), ...(flags.real ? ["--real"] : [])], {
+        env: { ...process.env, AO_RUNTIME_DIR: runtime, AO_SELFTEST_ROOT: path.join(root, tag), AO_WORKTREE_ROOT: path.join(root, `wt-${tag}`) },
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+      fs.mkdirSync(path.join(root, tag), { recursive: true });
+      let buf = "";
+      child.stdout.on("data", (d) => {
+        buf += d;
+        let i;
+        while ((i = buf.indexOf("\n")) >= 0) {
+          const line = buf.slice(0, i);
+          buf = buf.slice(i + 1);
+          if (line.startsWith("@@RESULT ")) {
+            const r = JSON.parse(line.slice(9));
+            rec(r.name, r.pass, r.detail);
+          } else if (line.trim()) log(`    · ${line.slice(0, 220)}`);
+        }
+      });
+      child.stderr.on("data", (d) => log(`    ! ${String(d).trim().slice(0, 300)}`));
+      child.on("close", resolve);
     });
-    let buf = "";
-    child.stdout.on("data", (d) => {
-      buf += d;
-      let i;
-      while ((i = buf.indexOf("\n")) >= 0) {
-        const line = buf.slice(0, i);
-        buf = buf.slice(i + 1);
-        if (line.startsWith("@@RESULT ")) {
-          const r = JSON.parse(line.slice(9));
-          rec(r.name, r.pass, r.detail);
-        } else if (line.trim()) log(`    · ${line.slice(0, 220)}`);
-      }
-    });
-    child.stderr.on("data", (d) => log(`    ! ${String(d).trim().slice(0, 300)}`));
-    child.on("close", resolve);
-  });
+  const code = await runChild("selftest-child.mjs", "ISOLATED SCENARIOS", "core");
   if (code !== 0) rec("scenario process exit", false, `child exited ${code}`);
+  const code2 = await runChild("selftest-routing.mjs", "LEAD ENGINEER + MODEL ROUTER SCENARIOS", "routing");
+  if (code2 !== 0) rec("routing scenario process exit", false, `child exited ${code2}`);
 
   const passed = results.filter((r) => r.pass).length;
   log(`\nSELF-TEST: ${passed}/${results.length} PASS`);
