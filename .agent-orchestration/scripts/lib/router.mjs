@@ -133,11 +133,10 @@ export function routeTask(cfg, task, { noPatch = false } = {}) {
   const roleList = cfg.orch.roles.implementer.providers.filter((p) => configured(cfg, p));
   const table = rt?.implementer?.[cls.class];
   let order = (table ?? roleList).filter((p) => configured(cfg, p));
-  if (!order.length) {
-    // HIGH/CRITICAL are never handed to a weaker model because Claude is disabled: the empty order is refused by the
-    // pipeline (BLOCKED for a human). Other classes fall back to the implementer role list.
-    if (table && rank(cls.class) >= rank("HIGH")) notes.push(`no configured provider for class ${cls.class} (${table.join(", ")}) — nothing weaker is substituted`);
-    else order = roleList;
+  if (table && !order.length) {
+    // A class table is an allowlist, even when all its providers are disabled. In particular,
+    // LOW/MEDIUM must never recover through a generic Codex fallback; the pipeline blocks an empty order.
+    notes.push(`no configured provider for class ${cls.class} (${table.join(", ")}) — no provider outside the class is substituted`);
   }
 
   const to = task.takeover?.to ?? "claude";
@@ -189,11 +188,11 @@ export function validateRouting(cfg) {
   add(first("planner") === "gemini", "Planner primary = Gemini", (roles.planner?.providers ?? []).join(" → "));
   add(first("reviewer") === "gemini" && roles.reviewer.providers[1] === "claude" && roles.reviewer.providers.at(-1) === "codex", "Reviewer: Gemini → Claude → (Codex last resort)", roles.reviewer.providers.join(" → "));
   add(first("specGuardian") === "gemini" && roles.specGuardian.providers[1] === "claude" && roles.specGuardian.providers.at(-1) === "codex", "Spec Guardian: Gemini → Claude → (Codex last resort)", roles.specGuardian.providers.join(" → "));
-  add(first("implementer") !== "codex", "Codex is not the default implementer", roles.implementer.providers.join(" → "));
-  for (const c of ["LOW", "MEDIUM"]) add(rt.implementer?.[c]?.[0] === "gemini", `${c} → Gemini first`, (rt.implementer?.[c] ?? []).join(" → "));
-  for (const c of ["HIGH", "CRITICAL"]) add(rt.implementer?.[c]?.[0] === "claude", `${c} → Claude first`, (rt.implementer?.[c] ?? []).join(" → "));
-  add(rt.implementer?.CODEX_SPECIALIST?.[0] === "codex", "CODEX_SPECIALIST → Codex", (rt.implementer?.CODEX_SPECIALIST ?? []).join(" → "));
-  add(["LOW", "MEDIUM", "HIGH", "CRITICAL"].every((c) => rt.implementer?.[c]?.[0] !== "codex"), "Codex is first in no general class");
+  add(roles.implementer.providers.join(",") === "gemini,claude", "General implementer fallback: Gemini → Claude (no Codex)", roles.implementer.providers.join(" → "));
+  for (const c of ["LOW", "MEDIUM"]) add(rt.implementer?.[c]?.join(",") === "gemini,claude", `${c} → Gemini → Claude only`, (rt.implementer?.[c] ?? []).join(" → "));
+  for (const c of ["HIGH", "CRITICAL"]) add(rt.implementer?.[c]?.join(",") === "claude", `${c} → Claude only`, (rt.implementer?.[c] ?? []).join(" → "));
+  add(rt.implementer?.CODEX_SPECIALIST?.join(",") === "codex,gemini,claude", "CODEX_SPECIALIST → Codex → Gemini → Claude", (rt.implementer?.CODEX_SPECIALIST ?? []).join(" → "));
+  add(["LOW", "MEDIUM", "HIGH", "CRITICAL"].every((c) => !rt.implementer?.[c]?.includes("codex")), "Codex implements only CODEX_SPECIALIST tasks");
   add(rt.escalation?.gemini?.to === "claude" && rt.escalation.gemini.afterFailures === 2, "Gemini fails twice → Claude takes over");
   add(rt.escalation?.codex?.to === "claude" && rt.escalation.codex.afterFailures === 2, "Codex fails twice → Claude takes over");
   for (const [impl, want] of [["gemini", "claude"], ["claude", "gemini"], ["codex", "claude"]]) {

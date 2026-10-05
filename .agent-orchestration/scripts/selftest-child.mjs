@@ -127,6 +127,9 @@ function setup(name, { ctl = {}, orch = {}, providers } = {}) {
     orch: {
       providers: provs,
       roles,
+      // Core queue/gate scenarios use synthetic provider names (mock, flaky, mockA/B).
+      // Do not inherit production class allowlists; selftest-routing exercises those unchanged.
+      routing: null,
       concurrency: { implementers: 2, verifiers: 1 },
       night: { ...base.orch.night, pollSeconds: 1, maxWallClockHours: 1, stopOnConsecutiveBlocked: 99, stopOnConsecutiveProviderOutages: 1 },
       timeouts: { ...base.orch.timeouts, gracefulStopMinutes: 0 },

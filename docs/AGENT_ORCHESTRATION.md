@@ -99,13 +99,15 @@ Durdurulan görev `ready`'ye döner ve **deneme hakkı iade edilir**; geçmiş `
 
 | Sınıf | Ne | Kim yazar |
 |---|---|---|
-| `LOW` | rutin: metin, basit bileşen/CRUD, küçük yardımcı, dokümantasyon | **Gemini** (`gemini-3.8-flash-medium`) → codex → claude |
+| `LOW` | rutin: metin, basit bileşen/CRUD, küçük yardımcı, dokümantasyon | **Gemini** (`gemini-3.8-flash-medium`) → claude |
 | `MEDIUM` | tek modül içinde olağan özellik, net spec | **Gemini** (`gemini-3.8-flash-high`) → claude |
 | `HIGH` | mimari, zor bug, eşzamanlılık/idempotency, çapraz-modül refactor | **Claude** (başka yedek yok: Claude'u bekler) |
 | `CRITICAL` | auth, RLS, yetki sınırı, secret, DB mimarisi, migration, tenant izolasyonu | **Claude** (başka yedek yok) |
 | `CODEX_SPECIALIST` | ≤ 3 dosyalık dar, mekanik iş: lint/type fix, rename, çok dar bugfix, kısa test | **Codex** → gemini → claude |
 
-**Kim sınıflandırır:** Lead Engineer plan incelemesinde her göreve sınıf atar. Üstüne **deterministik bir risk tabanı** vardır (`routing.risk`): auth/security/migration/`.sql` yolları → en az CRITICAL; RLS/yetkilendirme ifadeleri → CRITICAL; eşzamanlılık/mimari/sözleşme/çapraz-modül/`sensitive` → en az HIGH. Etkin sınıf = **max(taban, Lead önerisi)**: bir model sınıfı tabanın altına **indiremez**. `CODEX_SPECIALIST` geniş kapsam veya riskli alan için reddedilir; lint/type-fix veya yalnızca-test görevleri Lead olmadan da Codex'e gider. Sınıflandırılmamış görev varsayılanı `MEDIUM` (Gemini) — Codex hiçbir sınıfta ilk sıra değildir.
+Codex normal LOW/MEDIUM implementasyonunda yedek değildir; genel implementer listesi de Gemini → Claude'dur. Sınıf listesindeki sağlayıcıların tümü kapalıysa görev başka bir sağlayıcıya düşürülmez. Codex yalnız `CODEX_SPECIALIST` implementasyonunda seçilir; bağımsız tester/reviewer/spec guardian kuralları değişmez. Yaklaşık %66 Claude kullanım tahmini şimdilik kabul edilir; optimizasyon gerçek unattended run verisine dayanacaktır.
+
+**Kim sınıflandırır:** Lead Engineer plan incelemesinde her göreve sınıf atar. Üstüne **deterministik bir risk tabanı** vardır (`routing.risk`): auth/security/migration/`.sql` yolları → en az CRITICAL; RLS/yetkilendirme ifadeleri → CRITICAL; eşzamanlılık/mimari/sözleşme/çapraz-modül/`sensitive` → en az HIGH. Etkin sınıf = **max(taban, Lead önerisi)**: bir model sınıfı tabanın altına **indiremez**. `CODEX_SPECIALIST` geniş kapsam veya riskli alan için reddedilir; lint/type-fix veya yalnızca-test görevleri Lead olmadan da Codex'e gider. Sınıflandırılmamış görev varsayılanı `MEDIUM` (Gemini) — Codex yalnız `CODEX_SPECIALIST` sınıfında ilk sıradadır.
 
 ### Eskalasyon (mekanik; toplam deneme sınırı = 3, değişmez)
 

@@ -222,6 +222,41 @@ await scenario("routing table + roles (production config)", async () => {
   emit("Codex is not the default implementer (role list starts with Gemini; unclassified default class routes to Gemini)", cfg.orch.roles.implementer.providers[0] === "gemini" && cfg.orch.routing.implementer[cfg.orch.routing.defaultClass][0] === "gemini", `role order ${cfg.orch.roles.implementer.providers.join(" → ")}`);
 });
 
+await scenario("LOW implementation policy: Codex stays specialist-only", async () => {
+  setupRouted("low-policy");
+  const cfg = loadConfig();
+  const expected = { LOW: ["gemini", "claude"], MEDIUM: ["gemini", "claude"], HIGH: ["claude"], CRITICAL: ["claude"], CODEX_SPECIALIST: ["codex", "gemini", "claude"] };
+  const T = (cls) => ({ title: "Add helper", allowedFiles: ["src/a.js", "test/a.test.js"], acceptanceCriteria: ["returns a value"], classification: lead(cls), executions: [] });
+  emit("every implementation class has the exact owner-approved order", Object.entries(expected).every(([cls, want]) => JSON.stringify(routeTask(cfg, T(cls)).order) === JSON.stringify(want)));
+  const stale = structuredClone(cfg);
+  stale.orch.routing.implementer.LOW = ["gemini", "codex", "claude"];
+  emit("routing audit rejects the old LOW Codex fallback", validateRouting(stale).some((r) => !r.ok));
+  const defaultCodex = structuredClone(cfg);
+  defaultCodex.orch.roles.implementer.providers.push("codex");
+  emit("routing audit rejects Codex in the general implementer fallback", validateRouting(defaultCodex).some((r) => !r.ok));
+  for (const cls of Object.keys(expected)) {
+    let safe = true;
+    for (let mask = 0; mask < 8; mask++) {
+      const subset = structuredClone(cfg);
+      ["gemini", "claude", "codex"].forEach((p, i) => { subset.orch.providers[p].enabled = !!(mask & (1 << i)); });
+      const want = expected[cls].filter((p) => subset.orch.providers[p].enabled);
+      for (const noPatch of [false, true]) {
+        const order = routeTask(subset, T(cls), { noPatch }).order;
+        safe &&= noPatch ? order.every((p) => want.includes(p) && p !== "gemini") : JSON.stringify(order) === JSON.stringify(want);
+      }
+    }
+    emit(`${cls}: all provider enablement combinations preserve the class allowlist (including noPatch)`, safe);
+  }
+  let s = setupRouted("low-outage", { ctl: { down: new Set(["gemini"]) } });
+  mk("L1", { classification: lead("LOW") });
+  await runAll(s.cfg);
+  emit("LOW with Gemini unavailable falls back to Claude, never Codex", task("L1").status === "done" && seqOf(s.ctl, "L1").join(",") === "claude", seqOf(s.ctl, "L1").join(","));
+  s = setupRouted("low-both-out", { ctl: { down: new Set(["gemini", "claude"]) } });
+  mk("L2", { classification: lead("LOW") });
+  await runAll(s.cfg);
+  emit("LOW with Gemini and Claude unavailable waits without spending an attempt or using Codex", task("L2").status === "ready" && task("L2").attemptCount === 0 && seqOf(s.ctl, "L2").length === 0, `status=${task("L2").status} attempts=${task("L2").attemptCount}`);
+});
+
 await scenario("task router: class → implementing provider", async () => {
   const table = [
     ["LOW", "gemini", "LOW task → Gemini"],

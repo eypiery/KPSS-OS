@@ -126,8 +126,7 @@
     "implementer": {
       "providers": [
         "gemini",
-        "claude",
-        "codex"
+        "claude"
       ],
       "mode": "write"
     },
@@ -245,7 +244,6 @@
     "implementer": {
       "LOW": [
         "gemini",
-        "codex",
         "claude"
       ],
       "MEDIUM": [
