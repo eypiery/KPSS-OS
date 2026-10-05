@@ -167,7 +167,14 @@ export async function processTask(ctx, claim, slotN) {
       }
     }
     record(task, "routing", { ...route, filesInContext: fileCtx?.files ?? [], contextChars: fileCtx?.chars ?? 0 });
-    log(`[${task.id}] class ${route.class} (${route.source}, floor ${route.floor}) → ${route.order.join(" → ")}${route.notes.length ? " · " + route.notes.join("; ") : ""}`);
+    log(`[${task.id}] class ${route.class} (${route.source}, floor ${route.floor}) → ${route.order.join(" → ") || "(nobody)"}${route.notes.length ? " · " + route.notes.join("; ") : ""}`);
+    if (!route.order.length) {
+      // configuration, not an outage: the provider this class/escalation requires is not configured — never substitute a weaker one
+      throw new StepFailure("block", `No configured provider may implement this task (class ${route.class}): ${route.notes.join("; ") || "routing table is empty for this class"}`, {
+        category: "no-eligible-provider",
+        recommended: "Enable the provider the routing table requires for this class (Claude for HIGH/CRITICAL and for escalations), then unblock.",
+      });
+    }
 
     /* ------------------------------------------------------------ implement -------- */
     step("implement");
@@ -262,7 +269,7 @@ export async function processTask(ctx, claim, slotN) {
     });
     if (tester.errorKind === "aborted") throw new StepFailure("requeue", "aborted by stop request");
     if (tester.outage) throw new StepFailure("outage", tester.error, { retryAfterMs: tester.retryAfterMs });
-    if (!tester.ok) throw new StepFailure("retry", `Tester role failed (${tester.errorKind}): ${tester.error}`, { provider: implementerProvider });
+    if (!tester.ok) throw new StepFailure("retry", `Tester role failed (${tester.errorKind}): ${tester.error}`, { provider: implementerProvider, infra: true });
     record(task, "tester", { provider: tester.provider, result: tester.result, tried: tester.tried });
     // the tester may only add/extend test files that the plan allows; undo anything else
     const touched = diffAgainstSnapshot(slot, base, before);
@@ -320,7 +327,7 @@ export async function processTask(ctx, claim, slotN) {
     for (const [name, r] of [["reviewer", rev], ["spec guardian", guard]]) {
       if (r.errorKind === "aborted") throw new StepFailure("requeue", "aborted by stop request");
       if (r.outage) throw new StepFailure("outage", r.error, { retryAfterMs: r.retryAfterMs });
-      if (!r.ok) throw new StepFailure("retry", `${name} could not produce a verdict: ${r.error}`, { provider: implementerProvider });
+      if (!r.ok) throw new StepFailure("retry", `${name} could not produce a verdict: ${r.error}`, { provider: implementerProvider, infra: true });
     }
     record(task, "reviewer", { provider: rev.provider, result: rev.result, tried: rev.tried });
     record(task, "spec-guardian", { provider: guard.provider, result: guard.result, tried: guard.tried });
@@ -378,7 +385,7 @@ export async function processTask(ctx, claim, slotN) {
         log(`[${task.id}] DONE → ${r.commit.slice(0, 7)} on ${cfg.orch.target.integrationBranch}`);
         return { outcome: "done" };
       }
-      if (r.reason === "conflict") throw new StepFailure("retry", "The change conflicts with work integrated by another task meanwhile. Re-implement on top of the current integration tip.", { provider: implementerProvider });
+      if (r.reason === "conflict") throw new StepFailure("retry", "The change conflicts with work integrated by another task meanwhile. Re-implement on top of the current integration tip.", { provider: implementerProvider, infra: true });
       if (r.reason === "needs-regate") {
         base = ctx.integrationTip();
         step("regate");
@@ -387,7 +394,7 @@ export async function processTask(ctx, claim, slotN) {
       }
       if (r.reason === "busy") await new Promise((res) => setTimeout(res, 3000));
     }
-    throw new StepFailure("retry", "Could not integrate after several attempts (integration branch kept moving).", { provider: implementerProvider });
+    throw new StepFailure("retry", "Could not integrate after several attempts (integration branch kept moving).", { provider: implementerProvider, infra: true });
   } catch (err) {
     return await handleFailure(ctx, task, err, implementerProvider, { route, slot, base });
   } finally {
@@ -425,7 +432,7 @@ async function handleFailure(ctx, task, err, provider, { route = null, slot = nu
   const maxAttempts = cfg.orch.retry.maxAttempts;
   if (!(err instanceof StepFailure)) {
     // unexpected exception: treat as a failed attempt with a clear message (never swallow)
-    err = new StepFailure("retry", `Orchestrator error: ${err.stack ?? err.message}`, { provider });
+    err = new StepFailure("retry", `Orchestrator error: ${err.stack ?? err.message}`, { provider, infra: true });
   }
   logEvent("task.failure", { id: task.id, kind: err.kind, attempt: task.attemptCount, message: err.feedback.slice(0, 300) });
   log(`[${task.id}] ${err.kind.toUpperCase()} — ${err.feedback.split("\n")[0].slice(0, 160)}`);
@@ -438,8 +445,10 @@ async function handleFailure(ctx, task, err, provider, { route = null, slot = nu
     return { outcome: err.kind, retryAfterMs: err.retryAfterMs };
   }
   const failedProvider = err.provider ?? provider;
-  if (failedProvider) endExecution(task, task.attemptCount, err.kind === "block" ? "blocked" : "failed");
-  record(task, "outcome", { outcome: err.kind === "block" ? "blocked" : "failed", provider: failedProvider, feedback: err.feedback.slice(0, 6000) });
+  // only a REAL implementation failure counts towards the Gemini/Codex → Claude escalation; an orchestrator error, a verifier
+  // that could not answer or an integration race still costs the attempt (no endless loop) but is not the implementer's failure
+  if (failedProvider) endExecution(task, task.attemptCount, err.kind === "block" ? "blocked" : err.infra ? "infra-error" : "failed");
+  record(task, "outcome", { outcome: err.kind === "block" ? "blocked" : err.infra ? "infra-error" : "failed", provider: failedProvider, feedback: err.feedback.slice(0, 6000) });
   if (err.kind === "block") {
     applyBlock(task, { category: err.category ?? "blocked", reason: err.feedback.split("\n")[0], error: err.feedback, recommended: err.recommended ?? "Review the blocker report and decide how to proceed." });
     return { outcome: "blocked" };
@@ -463,7 +472,7 @@ async function handleFailure(ctx, task, err, provider, { route = null, slot = nu
   let feedback = err.feedback;
   const rule = cfg.orch.routing?.escalation?.[failedProvider];
   const escalatingNow = !!rule && (failuresByProvider(task)[failedProvider] ?? 0) >= rule.afterFailures;
-  if (slot && failedProvider && cfg.orch.routing?.leadTriage?.enabled !== false && (escalatingNow || failedProvider === "claude")) {
+  if (slot && failedProvider && !err.infra && cfg.orch.routing?.leadTriage?.enabled !== false && (escalatingNow || failedProvider === "claude")) {
     const next = routeTask(cfg, task);
     const t = await leadTriage(cfg, {
       task,

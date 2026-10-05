@@ -14,9 +14,12 @@ const LINTABLE = ["**/*.ts", "**/*.tsx", "**/*.js", "**/*.mjs", "**/*.cjs"];
 
 /** npm/npx are .cmd shims on Windows; run their JS entry with node directly (no shell, no quoting issues). */
 export function nodeTool(name) {
-  const dir = path.join(path.dirname(process.execPath), "node_modules", "npm", "bin");
-  const file = path.join(dir, name === "npm" ? "npm-cli.js" : "npx-cli.js");
-  if (!fs.existsSync(file)) throw new Error(`cannot locate ${name} entry at ${file}`);
+  const entry = name === "npm" ? "npm-cli.js" : "npx-cli.js";
+  const bin = path.dirname(process.execPath);
+  // Windows: <node dir>/node_modules/npm · POSIX installs: <prefix>/lib/node_modules/npm
+  const candidates = [path.join(bin, "node_modules", "npm", "bin", entry), path.join(bin, "..", "lib", "node_modules", "npm", "bin", entry)];
+  const file = candidates.find((f) => fs.existsSync(f));
+  if (!file) throw new Error(`cannot locate ${name} entry at ${candidates.join(" or ")}`);
   return file;
 }
 

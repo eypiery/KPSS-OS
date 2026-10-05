@@ -117,7 +117,9 @@ Durdurulan görev `ready`'ye döner ve **deneme hakkı iade edilir**; geçmiş `
 | Codex 2. hata | **Lead triage** → Claude devralır |
 | Claude hatası | bağımsız tester/reviewer/guardian bulguları + **Lead triage** → Claude **yeni yaklaşım** |
 | Lead `BLOCK` der | görev insan için BLOCKED (bir modelin görevi götürebileceği tek "güvenli" yön) |
-| rate-limit / auth / ulaşılamaz | deneme **yakılmaz**; sıradaki sağlayıcı; HIGH/CRITICAL Claude'u bekler |
+| rate-limit / auth / ulaşılamaz | deneme **yakılmaz**; sıradaki sağlayıcı; HIGH/CRITICAL Claude'u bekler (session / weekly / N-hour limit, `RESOURCE_EXHAUSTED` ifadeleri dahil) |
+| orchestrator hatası, tester/reviewer/guardian karar üretemedi, entegrasyon çakışması | deneme harcanır ama **implementer hatası sayılmaz** (`infra-error`): Gemini/Codex → Claude eskalasyonunu tetiklemez, Lead triage çağrılmaz |
+| sınıfın/eskalasyonun gerektirdiği sağlayıcı config'de yok (ör. Claude kapalı) | görev **BLOCKED** (`no-eligible-provider`); HIGH/CRITICAL veya devralma asla daha zayıf modele düşmez |
 
 Lead **asla**: sınıfı tabanın altına indiremez, `allowedFiles`/kriter/gate/deneme sınırını değiştiremez, plan onaylayamaz, hiçbir görevi `done` yapamaz, tester/reviewer/guardian'ı atlatamaz. Lead yalnızca **plan başına bir kez** ve **eskalasyon noktalarında** çağrılır (Claude kotası korunur); ulaşılamazsa mekanik kurallar tek başına işler.
 

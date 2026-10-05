@@ -131,24 +131,32 @@ export function routeTask(cfg, task, { noPatch = false } = {}) {
   const cls = effectiveClass(cfg, task);
   const notes = [];
   const roleList = cfg.orch.roles.implementer.providers.filter((p) => configured(cfg, p));
-  let order = (rt?.implementer?.[cls.class] ?? roleList).filter((p) => configured(cfg, p));
-  if (!order.length) order = roleList;
+  const table = rt?.implementer?.[cls.class];
+  let order = (table ?? roleList).filter((p) => configured(cfg, p));
+  if (!order.length) {
+    // HIGH/CRITICAL are never handed to a weaker model because Claude is disabled: the empty order is refused by the
+    // pipeline (BLOCKED for a human). Other classes fall back to the implementer role list.
+    if (table && rank(cls.class) >= rank("HIGH")) notes.push(`no configured provider for class ${cls.class} (${table.join(", ")}) — nothing weaker is substituted`);
+    else order = roleList;
+  }
 
   const to = task.takeover?.to ?? "claude";
-  if (task.takeover && configured(cfg, to)) {
+  if (task.takeover) {
     // A takeover is an authority escalation, not a preference hint. If the Lead provider is
-    // unavailable, keep the task queued for it instead of silently handing the work back down.
-    order = [to];
+    // unavailable, keep the task queued for it instead of silently handing the work back down
+    // (and if it is not configured at all, the empty order BLOCKS the task for a human).
+    order = configured(cfg, to) ? [to] : [];
     notes.push(`Lead Engineer took the task over (${task.takeover.reason ?? "triage"})`);
   }
   let escalated = null;
   const fails = failuresByProvider(task);
   for (const [prov, rule] of Object.entries(rt?.escalation ?? {})) {
-    if (prov.startsWith("$") || !rule?.afterFailures || !rule.to || !configured(cfg, rule.to)) continue;
+    if (prov.startsWith("$") || !rule?.afterFailures || !rule.to) continue;
     if ((fails[prov] ?? 0) >= rule.afterFailures) {
       // Two real implementation failures transfer the task to the configured authority for the
       // rest of the task. An outage refunds the attempt and waits; it must not downgrade again.
-      order = [rule.to];
+      // If that authority is not configured at all the order is empty (BLOCKED) — never a third try by `prov`.
+      order = configured(cfg, rule.to) ? [rule.to] : [];
       escalated = { from: prov, to: rule.to, failures: fails[prov] };
       notes.push(`${prov} failed ${fails[prov]}× → escalated to ${rule.to}`);
     }

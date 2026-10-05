@@ -18,7 +18,9 @@ import * as cl from "../canvas/client.mjs";
 
 export const providersDir = () => path.join(aoHome(), "providers", "node_modules");
 
-const RATE_LIMIT = /rate.?limit|(?:usage|session) limit|quota|\b429\b|too many requests|overloaded|capacity|credit balance|try again (?:later|in)|exceeded your/i;
+// subscription limits come in several wordings ("session limit", "weekly limit", "5-hour limit reached", "hit your … limit",
+// Gemini's RESOURCE_EXHAUSTED); any of them is an outage that must not burn a task attempt
+const RATE_LIMIT = /rate.?limit|(?:usage|session|weekly|daily|hourly|monthly|\d+[- ]hour)(?: \w+)? limit|limit (?:reached|exceeded)|hit your [\w -]{0,30}limit|resource[_ ]exhausted|quota|\b429\b|too many requests|overloaded|capacity|credit balance|try again (?:later|in)|exceeded your/i;
 const AUTH = /not logged in|please (?:log ?in|run .*login)|\blogin required\b|unauthori[sz]ed|\b401\b|authentication (?:failed|required)|invalid api key|no auth|set an auth method|oauth|credentials? (?:not found|missing|expired)|refresh token/i;
 const UNAVAILABLE = /ECONNREFUSED|ENOTFOUND|ETIMEDOUT|EAI_AGAIN|socket hang up|service unavailable|\b50[234]\b|ACPSpawnError|ACPStartupTimeout|ACPInitError|FileNotFoundError/i;
 

@@ -126,6 +126,7 @@ function makeMock(ctl) {
       writeFeature(cwd, fn, { failingTest: b === "bad-test" });
       return block({ status: "done", summary: `implemented ${fn}`, filesChanged: files });
     }
+    if (role === "Tester" && ctl.testerSilent?.has(id)) return "the tester crashed before writing a verdict";
     if (role === "Tester") return block({ status: "pass", summary: "criteria covered", testsAdded: [], commandsRun: patchMode ? [] : ["node --test"], failures: [] });
     const criteria = [...(prompt.match(/### Acceptance criteria[^\n]*\n((?:- .*\n?)+)/) ?? [, ""])[1].matchAll(/^- (.+)$/gm)].map((m) => m[1]);
     if (role === "Reviewer") return block({ verdict: "APPROVE", summary: "ok", findings: [] });
@@ -321,6 +322,9 @@ await scenario("failure escalation (Gemini ×2 → Claude, Codex ×2 → Claude,
 
 await scenario("provider outage: no attempt burned, no silent downgrade", async () => {
   emit("Claude CLI session-limit response is classified as a rate limit (outage, never an implementation failure)", classifyError("You've hit your session limit · resets 3:50am (Europe/Istanbul)") === "rate_limit", "real Claude CLI limit wording");
+  const limitWordings = ["You've hit your weekly limit · resets Oct 9, 4pm", "5-hour limit reached ∙ resets 3am", "Opus weekly limit reached", "Claude AI usage limit reached|1760000000", "429 RESOURCE_EXHAUSTED", "Quota exceeded for model gemini-3.8-flash-high"];
+  const realErrors = ["TypeError: x is not a function", "AssertionError: expected 3 to equal 4"];
+  emit("weekly / N-hour / usage-limit and RESOURCE_EXHAUSTED wordings are outages; ordinary agent errors are not", limitWordings.every((t) => classifyError(t) === "rate_limit") && realErrors.every((t) => classifyError(t) === "agent_error"), limitWordings.map((t) => `${classifyError(t)}`).join(","));
 
   let s = setupRouted("out-gemini", { ctl: { down: new Set(["gemini"]) } });
   mk("O1", { classification: lead("MEDIUM") });
@@ -344,6 +348,30 @@ await scenario("provider outage: no attempt burned, no silent downgrade", async 
   await runAll(s.cfg);
   const t4 = task("O4");
   emit("Codex fails twice → Claude takeover is exclusive: a Claude outage waits instead of falling back to Gemini", t4.status === "ready" && t4.attemptCount === 2 && seqOf(s.ctl, "O4").join(",") === "codex,codex", `status=${t4.status} attempts=${t4.attemptCount} providers=${seqOf(s.ctl, "O4").join(",")}`);
+});
+
+await scenario("only REAL implementation failures escalate; no silent downgrade when Claude is not configured", async () => {
+  // a verifier that cannot answer is not the implementer's failure: the attempt is spent, but Gemini is not escalated
+  let s = setupRouted("infra-not-impl", { ctl: { testerSilent: new Set(["N1"]) } });
+  mk("N1", { classification: lead("MEDIUM") });
+  await runAll(s.cfg);
+  let t = task("N1");
+  const triage = by(s.ctl, "Lead Engineer", "N1").filter((c) => c.mode === "triage");
+  emit("a tester that cannot produce a verdict is NOT counted as a Gemini implementation failure (no Claude escalation, no Lead triage)", t.status === "blocked" && t.attemptCount === 3 && seqOf(s.ctl, "N1").join(",") === "gemini,gemini,gemini" && t.executions.every((e) => e.outcome === "infra-error") && triage.length === 0, `providers=${seqOf(s.ctl, "N1").join(",")} executions=${t.executions.map((e) => `${e.provider}:${e.outcome}`).join(",")} triage=${triage.length}`);
+
+  // HIGH/CRITICAL never fall back to Gemini/Codex — not even when Claude is disabled in config
+  s = setupRouted("high-no-claude", { disable: ["claude"] });
+  mk("N2", { classification: lead("HIGH") });
+  await runAll(s.cfg);
+  t = task("N2");
+  emit("HIGH task with Claude not configured → BLOCKED (no-eligible-provider), never implemented by Gemini/Codex", t.status === "blocked" && t.blocker?.category === "no-eligible-provider" && by(s.ctl, "Implementer", "N2").length === 0, `status=${t.status} category=${t.blocker?.category} implementer calls=${by(s.ctl, "Implementer", "N2").length}`);
+
+  // the Gemini ×2 escalation target missing → BLOCKED instead of a third Gemini attempt
+  s = setupRouted("esc-no-claude", { disable: ["claude"], ctl: { behavior: { N3: "bad-test" } } });
+  mk("N3", { classification: lead("MEDIUM") });
+  await runAll(s.cfg);
+  t = task("N3");
+  emit("Gemini failed twice and Claude is not configured → BLOCKED, Gemini is not given a third attempt", t.status === "blocked" && t.blocker?.category === "no-eligible-provider" && seqOf(s.ctl, "N3").join(",") === "gemini,gemini", `status=${t.status} category=${t.blocker?.category} providers=${seqOf(s.ctl, "N3").join(",")}`);
 });
 
 await scenario("deterministic authority: the orchestrator decides, models only advise", async () => {
