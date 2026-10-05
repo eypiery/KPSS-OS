@@ -72,6 +72,17 @@ const FEATURES = {
 
 const gitc = (repo, ...a) => git(repo, ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", ...a]);
 
+/** A toy repo whose W0-A evidence is REAL (multiply + its test committed) — a real Lead checks the code, not just the subject. */
+function supToy(name) {
+  const repo = makeToy(ROOT, name);
+  fs.writeFileSync(path.join(repo, "docs", "architecture", "MIGRATION_ROADMAP.md"), ROADMAP);
+  gitc(repo, "commit", "-qam", "docs: supervisor toy roadmap");
+  fs.writeFileSync(path.join(repo, "src", "math.js"), "export function add(a, b) {\n  return a + b;\n}\n\nexport function multiply(a, b) {\n  return a * b;\n}\n");
+  fs.writeFileSync(path.join(repo, "test", "math.test.js"), 'import test from "node:test";\nimport assert from "node:assert/strict";\nimport { add, multiply } from "../src/math.js";\ntest("add", () => assert.equal(add(2, 3), 5));\ntest("multiply", () => assert.equal(multiply(3, 4), 12));\n');
+  gitc(repo, "commit", "-qam", "feat(toy): W0-A multiply(a, b) in src/math.js with a unit test");
+  return repo;
+}
+
 function wipeRuntime() {
   for (const d of [dirs.state, dirs.queue, dirs.reports, dirs.logs, dirs.locks]) {
     fs.rmSync(d, { recursive: true, force: true });
@@ -161,9 +172,7 @@ function makeMock(ctl) {
 let seq = 0;
 function setup(name, { ctl = {}, cont = {}, policy = {}, orch = {} } = {}) {
   seq++;
-  const repo = makeToy(ROOT, `sup-${seq}-${name}`);
-  fs.writeFileSync(path.join(repo, "docs", "architecture", "MIGRATION_ROADMAP.md"), ROADMAP);
-  gitc(repo, "commit", "-qam", "docs: supervisor toy roadmap");
+  const repo = supToy(`sup-${seq}-${name}`);
   process.env.AO_REPO = repo;
   process.env.AO_WORKTREE_ROOT = path.join(ROOT, `wt-sup-${seq}`);
   wipeRuntime();
@@ -564,9 +573,7 @@ await scenario("roadmap change forces re-analysis", async () => {
 if (REAL) {
   await scenario("REAL discovery dry run (Gemini proposer + Claude Lead) on the toy repo", async () => {
     seq++;
-    const repo = makeToy(ROOT, `sup-${seq}-real`);
-    fs.writeFileSync(path.join(repo, "docs", "architecture", "MIGRATION_ROADMAP.md"), ROADMAP);
-    gitc(repo, "commit", "-qam", "docs: supervisor toy roadmap");
+    const repo = supToy(`sup-${seq}-real`);
     process.env.AO_REPO = repo;
     process.env.AO_WORKTREE_ROOT = path.join(ROOT, `wt-sup-${seq}-real`);
     wipeRuntime();

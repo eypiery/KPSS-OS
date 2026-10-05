@@ -26,6 +26,8 @@ Verify the claim against the roadmap and the evidence. Open repository files onl
 - For a `WAVE_COMPLETE` claim: is every requirement of the wave really implemented by evidence, and is the wave's local `DEV_READY` exit gate met? Is there a hard external dependency that makes local work on the next wave unsafe? (External certification may stay deferred; production cutover never happens here.)
 - For a `BLOCK` claim: is it a real hard blocker (needs a human product/architecture decision, production credentials/database/deploy, external certification, no safe dependency order, roadmap contradicts code)? If the work can proceed safely, answer REVISE with the reason.
 
+The next slice id is fixed by the orchestrator from the commit evidence and cannot be changed by a revision. If you find that a slice WITH commit evidence is not really implemented in the code (evidence and code disagree), that is a roadmap/code conflict a human must resolve: answer `BLOCK` with category `spec-code-conflict` — not `REVISE`.
+
 Verdict:
 - `ACCEPT` — the claim is right as stated.
 - `REVISE` — the claim is wrong or not atomic enough; list every precise reason in `issues` (the proposer receives them).
