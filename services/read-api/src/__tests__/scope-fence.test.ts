@@ -49,6 +49,7 @@ const SOURCES_DIR = "src/sources/";
 const HTTP_HELPER = "src/sources/http-source-client.ts";
 const PREPARATION_CLIENT = "src/sources/preparation-baseline-client.ts";
 const PROGRESS_CLIENT = "src/sources/progress-snapshot-client.ts";
+const ACCOUNT_CLIENT = "src/sources/account-materialization-client.ts";
 const CONFIG = "src/config.ts";
 const BARREL = "src/index.ts";
 
@@ -176,9 +177,38 @@ describe("W4-B scope fence — nothing beyond the substrate", () => {
     expect(withoutSourcesReexports(BARREL, barrel.code)).not.toMatch(/MIGRATED_BASELINE_PREPARATION_PATH/);
   });
 
-  it("calls exactly TWO owner routes in the whole package: the migrated-baseline GET and the Progress snapshot GET — a third fails", () => {
+  /** The Account materialization-eligibility vocabulary: ONLY in the approved Account client (and the barrel's re-export of it). */
+  const ACCOUNT_ELIGIBILITY_VOCAB =
+    /materialization[_-]?eligib|MaterializationEligib|MATERIALIZATION_NOT_ELIGIBLE|MATERIALIZATION_ELIGIBILITY|account-lifecycle|\/v1\/internal\/account/i;
+
+  it("the Account materialization-eligibility vocabulary lives ONLY in the approved Account client (and the barrel's re-export of it)", () => {
+    expect(scan(ACCOUNT_ELIGIBILITY_VOCAB, { skip: (f) => f === ACCOUNT_CLIENT, transform: withoutSourcesReexports })).toEqual([]);
+    // non-vacuous: the approved client really carries it and spells the owner route exactly once …
+    const client = sources.find((s) => s.file === ACCOUNT_CLIENT)!;
+    expect(client.code).toMatch(/MATERIALIZATION_NOT_ELIGIBLE/);
+    expect(client.code.match(/\/v1\/internal\/account-lifecycle\/materialization-eligibility/g)).toHaveLength(1);
+    // … and the barrel really re-exports it (so the strip removed something)
+    const barrel = sources.find((s) => s.file === BARREL)!;
+    expect(barrel.code).toMatch(/createMaterializationEligibilityClient/);
+    expect(withoutSourcesReexports(BARREL, barrel.code)).not.toMatch(/createMaterializationEligibilityClient/);
+  });
+
+  it("…and that detector BITES on its own vocabulary and passes the other owners' clients", () => {
+    for (const positive of ['"/v1/internal/account-lifecycle/materialization-eligibility"', "MATERIALIZATION_NOT_ELIGIBLE", "MATERIALIZATION_ELIGIBILITY_NOT_ESTABLISHED", "isGetMaterializationEligibilityResponse", "createMaterializationEligibilityClient", "materialization-eligibility"]) {
+      expect(ACCOUNT_ELIGIBILITY_VOCAB.test(positive), positive).toBe(true);
+    }
+    for (const negative of ["createMigratedBaselineClient", "createProgressSnapshotClient", "createSourceHttpClient", "KPSS_PLATFORM_API_BASE_URL"]) {
+      expect(ACCOUNT_ELIGIBILITY_VOCAB.test(negative), negative).toBe(false);
+    }
+  });
+
+  it("calls exactly THREE owner routes in the whole package: the migrated-baseline GET, the Progress snapshot GET and the Account materialization-eligibility GET — a fourth fails", () => {
     const routes = new Set(sources.flatMap((s) => s.code.match(/\/v1\/internal\/[A-Za-z0-9_\-/]*/g) ?? []));
-    expect([...routes].sort()).toEqual(["/v1/internal/preparation/migrated-baseline", "/v1/internal/progress/study-sessions/snapshot"]);
+    expect([...routes].sort()).toEqual([
+      "/v1/internal/account-lifecycle/materialization-eligibility",
+      "/v1/internal/preparation/migrated-baseline",
+      "/v1/internal/progress/study-sessions/snapshot",
+    ]);
   });
 
   it("ships no HTTP server, route, listener or BFF endpoint", () => {
@@ -201,17 +231,22 @@ describe("W4-B scope fence — nothing beyond the substrate", () => {
     expect(scan(/from\s+["'](?:\.\.?\/)+(?:[a-z-]+\/)*sources\//, { skip: (f) => f.startsWith(SOURCES_DIR) || f === BARREL })).toEqual([]);
   });
 
-  it("the sources layer is EXACTLY the approved capability: the helper, the shared errors and the two owner clients (a W4-F slice fence)", () => {
-    expect(sources.map((s) => s.file).filter((f) => f.startsWith(SOURCES_DIR)).sort()).toEqual([HTTP_HELPER, PREPARATION_CLIENT, PROGRESS_CLIENT, "src/sources/source-errors.ts"]);
+  it("the sources layer is EXACTLY the approved capability: the helper, the shared errors and the three owner clients (a W4-H slice fence)", () => {
+    expect(sources.map((s) => s.file).filter((f) => f.startsWith(SOURCES_DIR)).sort()).toEqual([ACCOUNT_CLIENT, HTTP_HELPER, PREPARATION_CLIENT, PROGRESS_CLIENT, "src/sources/source-errors.ts"]);
   });
 
-  it("the two owner clients are NOT composed: neither knows the other, and nothing but the barrel imports both", () => {
+  it("the three owner clients are NOT composed: none knows another, and nothing but the barrel imports more than one", () => {
     const progress = sources.find((s) => s.file === PROGRESS_CLIENT)!.code;
     const preparation = sources.find((s) => s.file === PREPARATION_CLIENT)!.code;
+    const account = sources.find((s) => s.file === ACCOUNT_CLIENT)!.code;
+    expect(account, "the Account client must carry no Preparation / migrated-baseline / Progress vocabulary or import").not.toMatch(/preparation|migrated[_-]?baseline|progress/i);
+    expect(preparation, "the Preparation client must carry no Account vocabulary or import").not.toMatch(/account|materialization/i);
+    expect(progress, "the Progress client must carry no Account vocabulary or import").not.toMatch(/account|materialization/i);
     expect(progress, "the Progress client must carry no Preparation vocabulary, id or import").not.toMatch(/preparation/i);
     expect(preparation, "the Preparation client must carry no Progress vocabulary or import").not.toMatch(/progress/i);
     for (const s of sources) {
-      if (/preparation-baseline-client/.test(s.code) && /progress-snapshot-client/.test(s.code)) expect(s.file, "only the barrel may name both clients").toBe(BARREL);
+      const named = [/preparation-baseline-client/, /progress-snapshot-client/, /account-materialization-client/].filter((re) => re.test(s.code));
+      if (named.length > 1) expect(s.file, "only the barrel may name more than one client").toBe(BARREL);
     }
   });
 
@@ -296,7 +331,7 @@ describe("W4-B scope fence — nothing beyond the substrate", () => {
 
   it("the sources layer has NO L4 coupling: siblings only, no store / engine / backbone / env, and the L4 layers do not import it", () => {
     const layer = sources.filter((s) => s.file.startsWith(SOURCES_DIR));
-    expect(layer).toHaveLength(4);
+    expect(layer).toHaveLength(5);
     for (const s of layer) {
       for (const m of s.code.matchAll(/(?:from|import)\s+["'](\.[^"']*)["']/g)) {
         expect(m[1], `${s.file} imports ${m[1]}`).toMatch(/^\.\/[a-z-]+\.js$/);

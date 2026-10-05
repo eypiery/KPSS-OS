@@ -34,6 +34,16 @@ export {
   type SourceTraceContext,
 } from "./sources/http-source-client.js";
 export {
+  ACCOUNT_MATERIALIZATION_ELIGIBILITY_PATH,
+  createMaterializationEligibilityClient,
+  type MaterializationEligibilityClient,
+  type MaterializationEligibilityClientOptions,
+  type MaterializationEligibilityObservation,
+  type MaterializationEligibilityResolution,
+  type MaterializationInvalidReason,
+  type MaterializationOutcomeLabel,
+} from "./sources/account-materialization-client.js";
+export {
   MIGRATED_BASELINE_PREPARATION_PATH,
   createMigratedBaselineClient,
   type InvalidResponseReason,

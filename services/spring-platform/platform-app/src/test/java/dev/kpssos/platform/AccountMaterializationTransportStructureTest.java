@@ -179,7 +179,7 @@ class AccountMaterializationTransportStructureTest {
     }
   }
 
-  /** No Read API / Node production code consumes the new route yet (the caller is a LATER slice). */
+  /** Exactly ONE Read API production file consumes the route: the stateless source client. Any other file naming it fails. */
   @Test
   void noReadApiClientExistsYet() throws IOException {
     Path readApiSrc = locate("platform-app").getParent().getParent().resolve("read-api/src"); // services/read-api/src
@@ -198,10 +198,11 @@ class AccountMaterializationTransportStructureTest {
                       throw new IllegalStateException(e);
                     }
                   })
-              .map(Path::toString)
+              .map(f -> readApiSrc.getParent().getParent().getParent().relativize(f).toString().replace('\\', '/'))
+              .sorted()
               .toList();
     }
-    assertThat(offenders).isEmpty();
+    assertThat(offenders).containsExactly("services/read-api/src/sources/account-materialization-client.ts");
   }
 
   // ---- helpers ---------------------------------------------------------------------------------------------------------------

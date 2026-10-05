@@ -383,6 +383,7 @@ describe("W4-G — the transport is the owner's internal GET; NO Node consumer e
     expect(offenders.sort()).toEqual([
       "packages/contracts/src/account-materialization-eligibility.ts", // the runtime guard
       "packages/contracts/src/index.ts", // the barrel re-export of the runtime guard
+      "services/read-api/src/sources/account-materialization-client.ts", // the one Node consumer (the Read API source client)
     ]);
   });
 });
