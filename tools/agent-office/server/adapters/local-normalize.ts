@@ -104,13 +104,51 @@ const ROLE_BY_KEY: Record<string, Role> = {
   planner: "PLANNER",
 };
 
-/** Pipeline step (runner.json › active[].step) → the role keys that run during it. Deterministic steps map to none. */
+/**
+ * Pipeline step (runner.json › active[].step, or the task status when that is fresher, see inFlight) → the role keys
+ * that run during it. Deterministic steps map to none.
+ */
 export function roleKeysForStep(step: string | null | undefined): string[] {
   if (!step) return [];
-  if (step === "implement") return ["implementer"];
-  if (step === "tester") return ["tester"];
+  if (step === "implement" || step === "running") return ["implementer"];
+  if (step === "tester" || step === "testing") return ["tester"];
   if (step === "review") return ["reviewer", "specGuardian"];
   return [];
+}
+
+type ActiveEntry = NonNullable<RawRunner["active"]>[number];
+const IN_FLIGHT_STATUSES = ["running", "testing", "review"];
+/** How far along the pipeline a runner step or a task status is (pipeline.mjs order; status → its first step). */
+function stage(stepOrStatus: string | null | undefined): number {
+  const v = stepOrStatus ?? "";
+  if (v === "claimed") return 0;
+  if (v === "prepare") return 1;
+  if (v === "running" || v === "implement") return 2;
+  if (v === "scope") return 3;
+  if (v === "testing" || v.startsWith("gate")) return 4;
+  if (v === "tester") return 5;
+  if (v === "review") return 6;
+  if (v === "source-check") return 7;
+  if (v === "commit") return 8;
+  if (v === "regate") return 9;
+  return -1;
+}
+
+/**
+ * The tasks in flight. runner.json is rewritten only every 15 s and when a task finishes (runner.mjs › heartbeat), while
+ * a task file is rewritten on every transition (tasks.mjs › transition). So, while the runner is alive, a task file in
+ * running/testing/review that runner.json does not list yet is in flight too, and a task whose status is further along
+ * than its listed step shows the status. Neither guesses: the status is the task's own record.
+ */
+export function inFlight(listed: ActiveEntry[], tasks: RawTask[]): ActiveEntry[] {
+  const byId = new Map(tasks.map((t) => [t.id, t]));
+  const out = listed.map((a) => {
+    const status = byId.get(a.id)?.status;
+    return status && IN_FLIGHT_STATUSES.includes(status) && stage(status) > stage(a.step) ? { ...a, step: status } : a;
+  });
+  const ids = new Set(listed.map((a) => a.id));
+  for (const t of tasks) if (IN_FLIGHT_STATUSES.includes(t.status) && !ids.has(t.id)) out.push({ id: t.id, step: t.status, slot: null, since: t.startedAt ?? null });
+  return out;
 }
 
 /* ---------------------------------------------------------------- events ----------------------- */
@@ -156,7 +194,10 @@ export function mapOrchestratorEvent(rec: Record<string, unknown>, id: string, m
       if (to === "done") return [{ ...common, event: "TASK_DONE" }];
       if (to === "blocked") return [{ ...common, event: "BLOCKED" }];
       if (to === "failed") return [{ ...common, event: "TASK_FAILED" }];
-      if (to === "ready" && rec.from === "pending") return []; // dependency promotion: TASK_QUEUED already covers it
+      // running → ready is a requeue (pipeline.mjs: provider outage or stop request; the attempt is refunded)
+      if (to === "ready" && rec.from === "running") return [{ ...common, event: "TASK_QUEUED", message: note ? `requeued: ${note}` : "requeued" }];
+      // pending → ready (dependency promotion) and failed → ready (retry with feedback) add nothing: TASK_QUEUED,
+      // TASK_FAILED and the next attempt's RETRY already cover them
       return [];
     }
     case "task.done":
@@ -267,6 +308,8 @@ export interface LocalState {
 /** A role log is "live" while the provider keeps writing to it. */
 export const LIVE_LOG_MS = 10 * 60_000;
 const RUNNER_ALIVE_MS = 90_000; // report.mjs › statusSnapshot uses the same window
+/** How long a freshly granted session may run without a supervisor lease before it counts as STOPPED. */
+export const SUPERVISOR_START_GRACE_MS = 60_000;
 
 export function buildSnapshot(st: LocalState): Snapshot {
   const s = emptySnapshot("local", st.label, new Date(st.now));
@@ -282,11 +325,14 @@ export function buildSnapshot(st: LocalState): Snapshot {
   // supervisor
   let status: Snapshot["supervisor"]["status"] = "IDLE";
   if (sess) {
-    if (sess.status === "RUNNING") status = leaseAlive ? "RUNNING" : "STOPPED";
+    // `agents:continue` writes the RUNNING session first and spawns the supervisor afterwards; until the supervisor's
+    // first heartbeat (continuous.mjs › grantSession → supervisor.mjs › beat) there is no lease yet. That window is STARTING.
+    const starting = sess.status === "RUNNING" && !leaseAlive && !st.supervisorLease && !sess.lastHeartbeat && !!sess.startedAt && st.now - Date.parse(sess.startedAt) < SUPERVISOR_START_GRACE_MS;
+    if (sess.status === "RUNNING") status = leaseAlive ? "RUNNING" : starting ? "STARTING" : "STOPPED";
     else if (sess.status === "PAUSED") status = "PAUSED";
     else if (sess.status === "BLOCKED") status = "BLOCKED";
     else status = "UNKNOWN";
-    if (sess.status === "RUNNING" && !leaseAlive) s.source.diagnostics.push("session.json says RUNNING but the supervisor lease is not fresh (crashed or not started)");
+    if (status === "STOPPED") s.source.diagnostics.push("session.json says RUNNING but the supervisor lease is not fresh (crashed or not started)");
   }
   s.supervisor = {
     status,
@@ -303,13 +349,13 @@ export function buildSnapshot(st: LocalState): Snapshot {
   s.session = {
     id: sess?.sessionId ?? null,
     startedAt,
-    uptimeMs: startedAt && endAt !== null && Number.isFinite(endAt) ? Math.max(0, endAt - Date.parse(startedAt)) : null,
+    uptimeMs: startedAt && endAt !== null && Number.isFinite(endAt) ? Math.max(0, Math.round(endAt - Date.parse(startedAt))) : null,
     iterations: sess?.iterations ?? null,
     completedSlices: sess?.completedSlices ?? [],
   };
 
   // work
-  const active = runnerAlive ? (st.runner?.active ?? []) : [];
+  const active = runnerAlive ? inFlight(st.runner?.active ?? [], st.tasks) : [];
   const first = active[0];
   const firstTask = first ? st.tasks.find((t) => t.id === first.id) : undefined;
   s.work = {
@@ -396,7 +442,11 @@ function providerState(st: LocalState, id: ProviderId, active: NonNullable<RawRu
       const newest = logs.filter((l) => l.roleKey === k).sort((x, y) => y.mtimeMs - x.mtimeMs)[0];
       if (newest?.provider === id) roleKey = k;
     }
-    if (!roleKey && a.step === "implement" && task) {
+    // Lead triage runs after a failed attempt without its own runner step (pipeline.mjs › leadTriage writes
+    // lead-<provider>-*.log into the same attempt directory): it holds the role while its log is the newest live one
+    const newestLog = [...logs].sort((x, y) => y.mtimeMs - x.mtimeMs)[0];
+    if (newestLog?.roleKey === "lead") roleKey = newestLog.provider === id ? "lead" : null;
+    if (!roleKey && (a.step === "implement" || a.step === "running") && task) {
       const exec = (task.executions ?? []).find((e) => e.attempt === task.attemptCount && e.outcome === "running");
       if (exec?.provider === id) roleKey = "implementer";
     }
@@ -439,6 +489,7 @@ function nextAction(s: Snapshot, sess: RawSession | null): string | null {
   if (s.supervisor.status === "PAUSED") return 'Paused — the owner resumes with "devam et"';
   if (s.supervisor.stopRequested) return "Graceful stop: finishing the in-flight step, claiming nothing new";
   if (s.supervisor.status === "STOPPED") return 'Supervisor is not alive — the owner resumes with "devam et"';
+  if (s.supervisor.status === "STARTING") return "Supervisor starting: waiting for its first heartbeat";
   if (sess?.phase === "COOLDOWN" && sess.cooldownUntil) return `Back-off until ${sess.cooldownUntil}${sess.cooldownReason ? ` (${sess.cooldownReason})` : ""}`;
   if (s.work.task && s.work.step) {
     const order = ["prepare", "implement", "scope", "gates", "tester", "review", "source-check", "commit", "regate"];

@@ -1,10 +1,12 @@
 # Source map
 
 Every field the Agent Office shows, and where it really comes from in **local mode**
-(`DATA_SOURCE=local`, `KPSS_ORCHESTRATION_ROOT=<checkout>/.agent-orchestration`).
+(`DATA_SOURCE=local`). The root is `KPSS_ORCHESTRATION_ROOT` when set, otherwise this
+checkout's own `.agent-orchestration` directory (`server/config.ts › IN_REPO_ORCHESTRATION_ROOT`).
 
-The orchestrator these paths belong to lives on branch `cloud/supervisor-handoff-20261005`
-(`scripts/ao.mjs`, `.agent-orchestration/scripts/*.mjs`). The office reads those files with
+The orchestrator these paths belong to ships on the same branch as this tool
+(`cloud/agent-office-v1`, based on `cloud/supervisor-handoff-20261005`):
+`.agent-orchestration/scripts/ao.mjs` and `.agent-orchestration/scripts/lib/*.mjs`. The office reads those files with
 its own read-only code. It does not import the orchestrator's libraries, because several of
 them create directories or files as a side effect (for example `tasks.mjs › tasksDir()`
 calls `ensureDir`).
@@ -26,13 +28,13 @@ invents a value.
 
 | Field | Source | Notes |
 |---|---|---|
-| Supervisor status | `state/continuous/session.json › status` + `locks/supervisor.lock › expiresAt` | `RUNNING` only while the lease is fresh, otherwise `STOPPED` (crashed or not started). `PAUSED`, `BLOCKED` pass through. No session file → `IDLE`. |
+| Supervisor status | `state/continuous/session.json › status` + `locks/supervisor.lock › expiresAt` | `RUNNING` only while the lease is fresh. A RUNNING session with no lease and no `lastHeartbeat` that is younger than 60 s is `STARTING` (`agents:continue` writes the session before it spawns the supervisor). Otherwise `STOPPED` (crashed or not started). `PAUSED`, `BLOCKED` pass through. No session file → `IDLE`. |
 | Phase | `session.json › phase` | `DISCOVERING`, `PLANNING`, `RUNNING_QUEUE`, `COOLDOWN`, … |
 | Session id | `session.json › sessionId` | |
 | Uptime | `session.json › startedAt` → now (or `stoppedAt`) | |
 | Wave | active task's `wave` → `session.json › currentWave` → `state/runner.json › activeWave` | |
 | Slice | active task's `slice` → `session.json › activeSlice` | |
-| Task | `state/runner.json › active[0].id` while the runner heartbeat is < 90 s old | same window as `report.mjs › statusSnapshot` |
+| Task, step | `state/runner.json › active[0].{id,step}` while the runner heartbeat is < 90 s old (same window as `report.mjs › statusSnapshot`), plus `queue/tasks/*.json › status` | runner.json is rewritten only every 15 s and when a task finishes (`runner.mjs › heartbeat`); task files change on every transition. So while the runner is alive, a task in `running`/`testing`/`review` that runner.json does not list yet is in flight too, and a status further along than the listed step replaces the step (`local-normalize.ts › inFlight`). |
 | Stop requested | `session.json › stopRequested` or the `state/STOP` marker | |
 
 ## Providers (Crew strips, pixel characters, drawer)
@@ -41,7 +43,7 @@ invents a value.
 |---|---|---|
 | health `UNAVAILABLE` | `config/orchestration.json › providers.<id>.enabled === false` | |
 | health `COOLDOWN`, cooldownUntil, cooldownReason | `state/provider-health.json › <id>.until / kind` while `until` is in the future | |
-| health `WORKING`, role, task, startedAt | a **live** role log (written in the last 10 min) of an active runner step: `reports/<task>/attempt-<n>/<roleKey>-<provider>-{cli,container,agy}.log`; fallback for `implement`: `queue/tasks/<task>.json › executions[]` with `outcome: "running"` | step → role: `implement` → implementer, `tester` → tester, `review` → reviewer + specGuardian (parallel) |
+| health `WORKING`, role, task, startedAt | a **live** role log (written in the last 10 min) of an active runner step: `reports/<task>/attempt-<n>/<roleKey>-<provider>-{cli,container,agy}.log` (`providers.mjs`, `tag.role` = the role key); fallback for `implement`: `queue/tasks/<task>.json › executions[]` with `outcome: "running"` (`router.mjs › beginExecution`) | step → role: `implement` → implementer, `tester` → tester, `review` → reviewer + specGuardian (parallel). Lead triage (`pipeline.mjs › leadTriage`) has no runner step of its own: while a `lead-*` log is the newest live log of the attempt, its provider holds the LEAD role. |
 | role during discovery / planning | live logs under `reports/continuous/discovery-w<wave>/` and `reports/plan-w<wave>-<slice>/` while `session.phase` is `DISCOVERING` / `PLANNING` | `lead-*` → LEAD, otherwise PROPOSER (discovery) or PLANNER (planning) |
 | health `READY` | the provider's last `provider.call` in `state/events.jsonl` succeeded | otherwise `UNKNOWN`; the orchestrator has no health probe |
 | attempt / maxAttempts | `queue/tasks/<task>.json › attemptCount` / `config/orchestration.json › retry.maxAttempts` | |
@@ -88,7 +90,7 @@ changes, which carry `metadata.derivedFrom`.
 
 | Office event | Source |
 |---|---|
-| TASK_CREATED | `task.created` |
+| TASK_QUEUED | `task.created`; `task.transition` running → ready (a requeue after a provider outage or a stop request, message `requeued: <note>`) |
 | IMPLEMENTATION_STARTED / TEST_STARTED / REVIEW_STARTED … | `task.transition`, and derived from `runner.json › active[].step` changes |
 | RETRY | `task.transition` to running with `attempt > 1` |
 | COMMIT_CREATED | `task.done` with a commit hash |
@@ -108,7 +110,26 @@ changes, which carry `metadata.derivedFrom`.
 | GRACEFUL_STOP_STARTED | derived from the `state/STOP` marker |
 | SPEC_ACCEPTED / SPEC_REJECTED, TEST_PASSED, REVIEW_PASSED | **UNAVAILABLE** as discrete events; the orchestrator records the outcome inside the task, so the office only shows the next step starting |
 
-Malformed lines are dropped and counted (`source.diagnostics`), never shown.
+`task.transition` pending → ready (dependency promotion) and failed → ready (retry with feedback) map to
+nothing: TASK_QUEUED, TASK_FAILED and the next attempt's RETRY already say it.
+
+Malformed lines are dropped and counted (`source.diagnostics`), never shown. Both logs are append-only, so
+their first bytes never change; if they do, the file was replaced (a wiped runtime) and the tail restarts
+instead of continuing mid-line.
+
+## How this map is verified
+
+- `tests/orchestrator-contract.test.ts` writes state with the orchestrator's **own** exported writers
+  (`continuous.mjs › grantSession / updateSession / recordHistory / blockSession`, `tasks.mjs › addTask /
+  transition / logEvent`, `router.mjs › beginExecution / endExecution`, `store.mjs › LeaseLock`) into a
+  throw-away `AO_RUNTIME_DIR`, then checks what the local adapter shows. Only `runner.json` and
+  `provider-health.json` are written by hand there, because their writers are not exported; the test copies
+  their literal shapes from `runner.mjs` and `dispatch.mjs`. The test skips itself on a checkout without the
+  orchestrator.
+- Before V1, the orchestrator's own self-test scenarios (`selftest-child.mjs`, `selftest-supervisor.mjs`, real
+  pipeline with mock providers) were run in an isolated runtime and their state was captured 171 times and replayed
+  through the adapter: every snapshot passed the schema, no line was malformed, and the only unmapped records were
+  the two silent transitions above and calls from the self-test's mock provider names.
 
 ## Handoff
 

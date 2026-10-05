@@ -54,6 +54,53 @@ describe("local adapter — snapshot normalization", () => {
     expect(s.providers.gemini).toMatchObject({ role: null, activity: "IDLE" });
   });
 
+  it("gives the role to the Lead while its triage log is the newest live log of the attempt", async () => {
+    const fx = defaultFixture();
+    fx.runner!.active = [{ id: "W4-H-T02", step: "tester", slot: 1, since: iso(-30_000) }];
+    fx.roleLogs = [
+      { dir: ["reports", "W4-H-T02", "attempt-2"], name: "tester-codex-container.log", mtime: NOW - 20_000 },
+      { dir: ["reports", "W4-H-T02", "attempt-2"], name: "lead-claude-container.log", mtime: NOW - 2_000 },
+    ];
+    fx.health = {};
+    const { snapshot: s } = await adapterFor(makeRoot(fx)).refresh();
+    expect(s.providers.claude).toMatchObject({ role: "LEAD", health: "WORKING", task: "W4-H-T02" });
+    expect(s.providers.codex).toMatchObject({ role: null, activity: "IDLE" });
+  });
+
+  it("reads a freshly granted session without a supervisor lease as STARTING, not STOPPED", async () => {
+    const fx = defaultFixture();
+    fx.session = { ...fx.session!, startedAt: iso(-5_000), lastHeartbeat: null, phase: "IDLE" };
+    fx.supervisorLeaseExpires = null;
+    fx.runner = null;
+    const { snapshot: s } = await adapterFor(makeRoot(fx)).refresh();
+    expect(s.supervisor.status).toBe("STARTING");
+    expect(s.source.state).toBe("ONLINE");
+    fx.session = { ...fx.session!, startedAt: iso(-120_000) };
+    const late = await adapterFor(makeRoot(fx)).refresh();
+    expect(late.snapshot.supervisor.status).toBe("STOPPED");
+  });
+
+  it("uses the task file when runner.json (rewritten only every 15 s) has not caught up yet", async () => {
+    const fx = defaultFixture();
+    // claimed a moment ago: runner.json still lists nothing, but the task file is already running with its execution
+    fx.runner!.active = [];
+    fx.roleLogs = [];
+    fx.health = {};
+    const fresh = await adapterFor(makeRoot(fx)).refresh();
+    expect(fresh.snapshot.work).toMatchObject({ task: "W4-H-T02", step: "running", attempt: 2 });
+    expect(fresh.snapshot.providers.gemini).toMatchObject({ role: "IMPLEMENTER", task: "W4-H-T02", worktree: null });
+    // listed at "implement", but the task file has moved on to review: the status wins, the implementer is released
+    fx.runner!.active = [{ id: "W4-H-T02", step: "implement", slot: 1, since: iso(-60_000) }];
+    fx.tasks = fx.tasks!.map((t) => (t.id === "W4-H-T02" ? { ...t, status: "review" } : t));
+    const moved = await adapterFor(makeRoot(fx)).refresh();
+    expect(moved.snapshot.work).toMatchObject({ task: "W4-H-T02", step: "review" });
+    expect(moved.snapshot.providers.gemini).toMatchObject({ role: null, activity: "IDLE" });
+    // a dead runner's leftovers are not work in flight
+    fx.runner!.heartbeatAt = iso(-120_000);
+    const dead = await adapterFor(makeRoot(fx)).refresh();
+    expect(dead.snapshot.work.task).toBeNull();
+  });
+
   it("marks a Lead takeover only from the task's real takeover record", async () => {
     const fx = defaultFixture();
     fx.tasks = [task("W4-H-T02", { status: "running", attemptCount: 3, takeover: { to: "claude", reason: "Lead triage", at: iso(-5_000) }, executions: [{ attempt: 3, provider: "claude", outcome: "running" }] })];
@@ -122,6 +169,27 @@ describe("local adapter — events", () => {
     expect(third.events.map((e) => e.event)).toEqual(["ESCALATION"]);
     expect(third.events[0]).toMatchObject({ fromProvider: "gemini", toProvider: "claude", task: "W4-H-T02" });
     expect(first.events.length).toBeGreaterThan(0);
+  });
+
+  it("re-reads a log that was replaced by a longer one instead of cutting its lines in half", async () => {
+    const root = makeRoot();
+    const a = adapterFor(root);
+    await a.refresh();
+    const file = path.join(root, "state", "events.jsonl");
+    const fresh = Array.from({ length: 40 }, (_, i) => JSON.stringify({ at: iso(2_000 + i), type: "task.created", id: `W5-A-T${String(i).padStart(2, "0")}`, wave: 5 })).join("\n") + "\n";
+    expect(fresh.length).toBeGreaterThan(fs.statSync(file).size);
+    fs.writeFileSync(file, fresh);
+    const { snapshot, events } = await a.refresh();
+    expect(a.malformed.events).toBe(0);
+    expect(events.filter((e) => e.event === "TASK_QUEUED")).toHaveLength(40);
+    expect(snapshot.source.diagnostics.join(" ")).toMatch(/events\.jsonl was replaced/);
+  });
+
+  it("maps a requeue (running → ready) and keeps silent transitions silent", () => {
+    const requeue = mapOrchestratorEvent({ at: iso(0), type: "task.transition", id: "T", from: "running", to: "ready", note: "stop requested — requeued" }, "r", 3);
+    expect(requeue).toMatchObject([{ event: "TASK_QUEUED", task: "T", message: "requeued: stop requested — requeued" }]);
+    expect(mapOrchestratorEvent({ at: iso(0), type: "task.transition", id: "T", from: "failed", to: "ready", note: "retry with feedback" }, "f", 3)).toEqual([]);
+    expect(mapOrchestratorEvent({ at: iso(0), type: "task.transition", id: "T", from: "pending", to: "ready" }, "p", 3)).toEqual([]);
   });
 
   it("skips malformed lines with a diagnostic instead of failing", async () => {

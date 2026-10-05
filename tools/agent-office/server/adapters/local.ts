@@ -20,6 +20,7 @@ import {
   RawTaskSchema,
   buildSnapshot,
   eventId,
+  inFlight,
   mapHistoryEvent,
   mapOrchestratorEvent,
   parseRoleLogName,
@@ -41,12 +42,14 @@ type Diag = string[];
 export class JsonlTail {
   private offset = -1;
   private partial = "";
+  private head = "";
   constructor(private readonly file: () => string | null) {}
 
   read(diag: Diag): string[] {
     const f = this.file();
     if (!f || !fs.existsSync(f)) {
       this.offset = -1;
+      this.head = "";
       return [];
     }
     const size = fs.statSync(f).size;
@@ -55,12 +58,20 @@ export class JsonlTail {
       // first read: only the tail, and the first (probably partial) line of that tail is dropped
       this.offset = Math.max(0, size - FIRST_READ_TAIL_BYTES);
       skipFirst = this.offset > 0;
+      this.partial = "";
+      this.head = headOf(f);
     }
-    if (size < this.offset) {
-      diag.push(`${path.basename(f)} shrank (rotated or truncated) — re-reading from the start`);
-      this.offset = 0;
+    // The orchestrator only appends, so the file's first bytes never change (they can only grow up to HEAD_BYTES).
+    // If they do, the file was replaced (a wiped runtime, or a new log already longer than our offset), and
+    // continuing at the old offset would cut lines in half.
+    const head = headOf(f);
+    if (size < this.offset || !head.startsWith(this.head)) {
+      diag.push(`${path.basename(f)} ${size < this.offset ? "shrank" : "was replaced"} (rotated or truncated) — re-reading it`);
+      this.offset = Math.max(0, size - FIRST_READ_TAIL_BYTES);
+      skipFirst = this.offset > 0;
       this.partial = "";
     }
+    this.head = head;
     if (size === this.offset) return [];
     const fd = fs.openSync(f, "r");
     try {
@@ -237,7 +248,7 @@ export class LocalAdapter implements OrchestratorAdapter {
 
     // role logs of the active attempts and of supervisor-level discovery/planning
     const roleLogs: Record<string, RoleLog[]> = {};
-    for (const a of runner?.active ?? []) {
+    for (const a of inFlight(runner?.active ?? [], this.tasks)) {
       const t = this.tasks.find((x) => x.id === a.id);
       if (t && SAFE_ID.test(a.id)) roleLogs[a.id] = this.roleLogsIn(["reports", a.id, `attempt-${t.attemptCount ?? 0}`]);
     }
@@ -391,6 +402,20 @@ export class LocalAdapter implements OrchestratorAdapter {
 
   subscribe(listener: (u: AdapterUpdate) => void): () => void {
     return this.listeners.add(listener);
+  }
+}
+
+const HEAD_BYTES = 256;
+
+/** The first bytes of a file: the identity of an append-only log. */
+function headOf(file: string): string {
+  const fd = fs.openSync(file, "r");
+  try {
+    const buf = Buffer.alloc(HEAD_BYTES);
+    const n = fs.readSync(fd, buf, 0, HEAD_BYTES, 0);
+    return buf.subarray(0, n).toString("latin1");
+  } finally {
+    fs.closeSync(fd);
   }
 }
 

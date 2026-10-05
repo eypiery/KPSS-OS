@@ -4,10 +4,11 @@ import path from "node:path";
 import http from "node:http";
 import net from "node:net";
 import type { AddressInfo } from "node:net";
+import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { redactDeep, redactString } from "../shared/redact";
 import { PathRejected, assertSafeId, realInside, resolveInside } from "../server/safe-path";
-import { ConfigError, LOOPBACK_HOST, loadConfig } from "../server/config";
+import { ConfigError, IN_REPO_ORCHESTRATION_ROOT, LOOPBACK_HOST, loadConfig } from "../server/config";
 import { GIT_ALLOWLIST, execGit, isSafeRef, revParse } from "../server/git";
 import { createOfficeServer, isAllowedHost, parseCursor } from "../server/http";
 import { DemoAdapter } from "../server/adapters/demo";
@@ -80,9 +81,17 @@ describe("localhost-only config", () => {
   });
 
   it("requires KPSS_ORCHESTRATION_ROOT for local mode and rejects unknown sources", () => {
-    expect(() => loadConfig({ DATA_SOURCE: "local" })).toThrow(/KPSS_ORCHESTRATION_ROOT/);
+    expect(() => loadConfig({ DATA_SOURCE: "local" }, null)).toThrow(/KPSS_ORCHESTRATION_ROOT/);
+    expect(() => loadConfig({ DATA_SOURCE: "local" }, "/nonexistent/.agent-orchestration")).toThrow(/KPSS_ORCHESTRATION_ROOT/);
     expect(() => loadConfig({ DATA_SOURCE: "prod" })).toThrow(ConfigError);
     expect(loadConfig({ DATA_SOURCE: "local", KPSS_ORCHESTRATION_ROOT: "/x/.agent-orchestration" }).orchestrationRoot).toBe(path.resolve("/x/.agent-orchestration"));
+  });
+
+  it("defaults local mode to this checkout's own .agent-orchestration when it has one", () => {
+    const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..", ".agent-orchestration");
+    expect(IN_REPO_ORCHESTRATION_ROOT).toBe(root);
+    if (fs.existsSync(root)) expect(loadConfig({ DATA_SOURCE: "local" }).orchestrationRoot).toBe(root);
+    expect(loadConfig({ DATA_SOURCE: "local", KPSS_ORCHESTRATION_ROOT: "/y/.agent-orchestration" }).orchestrationRoot).toBe(path.resolve("/y/.agent-orchestration"));
   });
 
   it("rejects privileged or invalid ports", () => {

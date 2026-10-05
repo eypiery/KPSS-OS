@@ -780,7 +780,7 @@ button {
     overflow: visible;
   }
   .stage {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .office {
     height: 60vw;
@@ -788,6 +788,61 @@ button {
   }
   .topbar {
     flex-wrap: wrap;
+    row-gap: 10px;
+  }
+  /* one column that may shrink below its content's width (otherwise the top bar widens the whole page) */
+  .app {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .topbar__facts {
+    order: 3;
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+  .fact:first-child {
+    border-left: 0;
+    padding-left: 0;
+  }
+  .fact dd {
+    overflow: visible;
+  }
+}
+
+@media (max-width: 640px) {
+  .topbar {
+    padding: 8px 12px;
+  }
+  .ev {
+    grid-template-columns: 62px minmax(0, 1fr);
+    gap: 0 10px;
+    padding: 4px 12px;
+    line-height: 1.4;
+  }
+  .ev__who {
+    grid-column: 2;
+  }
+  .ev__type,
+  .ev__detail {
+    grid-column: 2;
+    overflow-wrap: anywhere;
+  }
+  .ev__time {
+    grid-row: span 3;
+  }
+  .stream__bar {
+    flex-wrap: wrap;
+    padding: 8px 12px;
+  }
+  .filters {
+    flex-wrap: wrap;
+  }
+  .strip__cells {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .queue {
+    flex-wrap: wrap;
+    gap: 8px 14px;
   }
 }
 

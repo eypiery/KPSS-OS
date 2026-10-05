@@ -17,7 +17,8 @@ This is developer tooling. It is not part of the KPSS-OS web application, has it
 cd tools/agent-office && npm ci        # once
 
 npm run demo                            # scripted demo story, DEMO DATA badge
-KPSS_ORCHESTRATION_ROOT=/path/to/KPSS-OS/.agent-orchestration npm run local
+npm run local                           # this checkout's own .agent-orchestration
+KPSS_ORCHESTRATION_ROOT=/path/to/control-worktree/.agent-orchestration npm run local
 ```
 
 From the repo root the same commands are `npm run agent-office:install`,
@@ -29,7 +30,7 @@ Open http://127.0.0.1:4317.
 | Variable | Default | Meaning |
 |---|---|---|
 | `DATA_SOURCE` | `demo` | `demo` or `local` |
-| `KPSS_ORCHESTRATION_ROOT` | — | required for `local`; the `.agent-orchestration` directory of a checkout that has the supervisor (branch `cloud/supervisor-handoff-20261005` today) |
+| `KPSS_ORCHESTRATION_ROOT` | this checkout's `.agent-orchestration` | `local` only; point it at the control worktree the supervisor actually runs from if that is a different checkout |
 | `AGENT_OFFICE_PORT` | `4317` | 1024–65535 |
 | `AGENT_OFFICE_HOST` | `127.0.0.1` | only loopback values are accepted |
 | `AGENT_OFFICE_POLL_MS` | `1500` | local-mode poll interval |
@@ -86,7 +87,7 @@ local mode.
 - If the root is missing, is not a directory, or lacks `config/orchestration.json` or
   `scripts/ao.mjs`, the office shows **SOURCE OFFLINE** with the reason. It does not crash.
 - A corrupt or oversized file is skipped and listed as a diagnostic (**DEGRADED**).
-- A session that says RUNNING with a stale supervisor lease is shown as **STOPPED**.
+- A session that says RUNNING with a stale supervisor lease is shown as **STOPPED** (or **STARTING** during the first minute after the owner's grant, before the supervisor's first heartbeat).
 
 Every field and its source file is listed in [docs/SOURCE_MAP.md](docs/SOURCE_MAP.md).
 Values the orchestrator does not record (tokens, cost, quota, plan usage, structured

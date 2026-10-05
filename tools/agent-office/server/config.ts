@@ -1,6 +1,8 @@
 // Runtime configuration. Only non-secret values come from the environment: the data source, a loopback port,
 // and the PATH of the orchestration directory. The bind address is not configurable.
+import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 export const LOOPBACK_HOST = "127.0.0.1";
 export const DEFAULT_PORT = 4317;
@@ -20,9 +22,15 @@ export interface OfficeConfig {
 
 export class ConfigError extends Error {}
 
+/**
+ * The orchestration directory of the checkout this tool lives in (tools/agent-office → ../../.agent-orchestration).
+ * On a branch that carries the supervisor, local mode reads it without any configuration.
+ */
+export const IN_REPO_ORCHESTRATION_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..", ".agent-orchestration");
+
 const LOOPBACK_NAMES = new Set(["127.0.0.1", "localhost", "::1"]);
 
-export function loadConfig(env: NodeJS.ProcessEnv = process.env): OfficeConfig {
+export function loadConfig(env: NodeJS.ProcessEnv = process.env, inRepoRoot: string | null = IN_REPO_ORCHESTRATION_ROOT): OfficeConfig {
   const dataSource = (env.DATA_SOURCE ?? "demo").trim().toLowerCase();
   if (dataSource !== "demo" && dataSource !== "local") throw new ConfigError(`DATA_SOURCE must be "demo" or "local" (got "${dataSource}")`);
 
@@ -35,8 +43,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): OfficeConfig {
 
   let orchestrationRoot: string | null = null;
   if (dataSource === "local") {
-    const raw = env.KPSS_ORCHESTRATION_ROOT?.trim();
-    if (!raw) throw new ConfigError("DATA_SOURCE=local needs KPSS_ORCHESTRATION_ROOT (path of the .agent-orchestration directory)");
+    const raw = env.KPSS_ORCHESTRATION_ROOT?.trim() || (inRepoRoot && fs.existsSync(inRepoRoot) ? inRepoRoot : "");
+    if (!raw) throw new ConfigError("DATA_SOURCE=local needs KPSS_ORCHESTRATION_ROOT (path of the .agent-orchestration directory); this checkout has none of its own");
     if (raw.includes("\0")) throw new ConfigError("KPSS_ORCHESTRATION_ROOT contains a NUL byte");
     orchestrationRoot = path.resolve(raw);
   }

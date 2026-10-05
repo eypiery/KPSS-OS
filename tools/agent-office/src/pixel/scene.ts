@@ -36,17 +36,18 @@ const SHARED_SPOTS: Record<Exclude<Station, "desk" | "floor">, Point[]> = {
   lounge: [{ x: 30, y: 164 }, { x: 50, y: 165 }, { x: 70, y: 164 }],
 };
 
-/** Floor points an idle character strolls between (deterministic schedule; purely visual). */
-const FLOOR: Point[] = [
-  { x: 104, y: 150 },
-  { x: 130, y: 140 },
-  { x: 160, y: 152 },
-  { x: 196, y: 144 },
-  { x: 222, y: 154 },
-  { x: 118, y: 160 },
-  { x: 182, y: 162 },
-  { x: 60, y: 150 },
-];
+/**
+ * Floor points an idle character strolls between (deterministic schedule; purely visual). Each provider keeps to its
+ * own lane in front of its desk, so idle characters never stop on top of each other and their name tags stay legible.
+ */
+const FLOOR_LANES: Record<ProviderId, Point[]> = {
+  claude: [{ x: 104, y: 150 }, { x: 126, y: 160 }, { x: 114, y: 142 }],
+  gemini: [{ x: 152, y: 146 }, { x: 172, y: 158 }, { x: 160, y: 164 }],
+  codex: [{ x: 198, y: 150 }, { x: 222, y: 156 }, { x: 208, y: 142 }],
+};
+
+/** Smallest horizontal gap between two lanes, in logical pixels (a name tag is ~17 px wide). */
+export const MIN_LANE_GAP = 24;
 
 export const COFFEE: Point = { x: 54, y: 118 };
 export const RACK: Point = { x: 224, y: 26 };
@@ -61,8 +62,8 @@ export function targetFor(p: ProviderId, station: Station, t: number): Point {
   const i = PROVIDER_ORDER.indexOf(p);
   if (station === "desk") return seatOf(p);
   if (station === "floor") {
-    const slot = Math.floor(t / 7000) + i * 3;
-    return FLOOR[slot % FLOOR.length]!;
+    const lane = FLOOR_LANES[p];
+    return lane[(Math.floor(t / 7000) + i) % lane.length]!;
   }
   return SHARED_SPOTS[station][i]!;
 }

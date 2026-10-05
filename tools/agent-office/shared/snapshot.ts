@@ -2,7 +2,7 @@
 import { z } from "zod";
 import { OfficeEventSchema, ProviderIdSchema, RoleSchema, type ProviderId } from "./events";
 
-export const SUPERVISOR_STATUSES = ["RUNNING", "PAUSED", "BLOCKED", "STOPPED", "IDLE", "UNKNOWN"] as const;
+export const SUPERVISOR_STATUSES = ["RUNNING", "STARTING", "PAUSED", "BLOCKED", "STOPPED", "IDLE", "UNKNOWN"] as const;
 export const PROVIDER_HEALTH = ["READY", "WORKING", "COOLDOWN", "UNAVAILABLE", "UNKNOWN"] as const;
 
 /** What a provider is doing right now; drives both the provider card and the pixel character. */

@@ -62,7 +62,7 @@ export function TopBar({ snapshot: s, connection, now }: Props) {
 }
 
 export function statusTone(status: Snapshot["supervisor"]["status"]): "ok" | "warn" | "error" | "neutral" {
-  if (status === "RUNNING") return "ok";
+  if (status === "RUNNING" || status === "STARTING") return "ok";
   if (status === "BLOCKED") return "error";
   if (status === "PAUSED" || status === "STOPPED") return "warn";
   return "neutral";

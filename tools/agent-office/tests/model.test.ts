@@ -198,3 +198,13 @@ describe("pixel office state mapping", () => {
     expect(office([e], T0 + 10_000).commitFlash).toBeNull();
   });
 });
+
+describe("pixel office floor plan", () => {
+  it("keeps idle characters in separate lanes so their name tags never stack", async () => {
+    const { MIN_LANE_GAP, PROVIDER_ORDER, targetFor } = await import("../src/pixel/scene");
+    for (let t = 0; t < 120_000; t += 500) {
+      const xs = PROVIDER_ORDER.map((p) => targetFor(p, "floor", t).x);
+      for (let a = 0; a < xs.length; a++) for (let b = a + 1; b < xs.length; b++) expect(Math.abs(xs[a]! - xs[b]!)).toBeGreaterThanOrEqual(MIN_LANE_GAP);
+    }
+  });
+});
