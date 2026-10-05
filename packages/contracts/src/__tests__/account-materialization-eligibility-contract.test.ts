@@ -355,7 +355,7 @@ describe("W4-G — the transport is the owner's internal GET; NO Node consumer e
     expect(names).not.toContain("account.getAccountStanding");
   });
 
-  it("no Node production source, config or package names the contract or its route (the Read API caller is a LATER slice)", async () => {
+  it("the contract is named by EXACTLY the approved Node production files: this package's runtime guard and its barrel re-export (the Read API caller is a LATER slice)", async () => {
     const roots = ["services", "packages"].map((r) => path.join(REPO_ROOT, r));
     const offenders: string[] = [];
     const markers = [ROUTE, "materialization-eligibility", CONTRACT_NAME, "GetMaterializationEligibility", "MATERIALIZATION_NOT_ELIGIBLE", "MATERIALIZATION_ELIGIBILITY_NOT_ESTABLISHED"];
@@ -379,6 +379,10 @@ describe("W4-G — the transport is the owner's internal GET; NO Node consumer e
       }
     }
     for (const root of roots) await walk(root);
-    expect(offenders).toEqual([]);
+    // equality (not "subset"): every approved file must really name it AND nothing else may
+    expect(offenders.sort()).toEqual([
+      "packages/contracts/src/account-materialization-eligibility.ts", // the runtime guard
+      "packages/contracts/src/index.ts", // the barrel re-export of the runtime guard
+    ]);
   });
 });

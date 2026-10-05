@@ -19,6 +19,7 @@ export * from "./events.js";
 export * from "./study-session-events.js";
 export * from "./study-session-changed-events.js";
 export * from "./migrated-baseline-preparation.js";
+export * from "./account-materialization-eligibility.js";
 export * from "./auth.js";
 export * from "./game.js";
 export * from "./resilience.js";
