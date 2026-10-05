@@ -16,7 +16,8 @@ export function loadConfig(overrides = {}) {
   const repo = path.resolve(process.env.AO_REPO || overrides.repo || merged.target.repo || mainCheckout());
   if (!fs.existsSync(path.join(repo, ".git"))) throw new Error(`target repo is not a git checkout: ${repo}`);
   const worktreeRoot = path.resolve(process.env.AO_WORKTREE_ROOT || overrides.worktreeRoot || merged.target.worktreeRoot);
-  const cfg = { orch: merged, gates: overrides.gates ?? gates, auth: overrides.auth ?? auth, repo, worktreeRoot };
+  // authFile: where the human-owned authorization lives on disk (null when a caller supplies `auth` in memory, e.g. the self-test)
+  const cfg = { orch: merged, gates: overrides.gates ?? gates, auth: overrides.auth ?? auth, authFile: overrides.auth ? null : path.join(dirs.config, "authorization.json"), repo, worktreeRoot };
   configureRemote(cfg); // docker mode: slot paths (/slots/...) are executed inside the sandbox container
   return cfg;
 }

@@ -32,6 +32,16 @@ export const supervisorSettings = (cfg) => ({ ...DEFAULTS, ...(cfg.orch.continuo
 
 const realSleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+/**
+ * Continuous mode has no human between a proposal/plan and the queue, so the proposer/planner must be a different provider
+ * from the Lead Engineer that reviews it (no Claude-proposes / Claude-accepts). null = rule switched off.
+ */
+export function independentPlanners(cfg, set = supervisorSettings(cfg)) {
+  if (set.independentProposer === false) return null;
+  const lead = new Set(cfg.orch.roles.lead?.providers ?? []);
+  return cfg.orch.roles.planner.providers.filter((p) => !lead.has(p) && cfg.orch.providers[p] && cfg.orch.providers[p].enabled !== false);
+}
+
 /** A hard stop of the loop with a reason; `kind` = blocked | paused | done. */
 class Halt extends Error {
   constructor(kind, info) {
@@ -118,6 +128,7 @@ export async function runSupervisor(cfg, { log = console.log, deps = {}, dryRun 
   try {
     for (let it = 0; it < maxIterations; it++) {
       if (stopNow()) throw new Halt("paused", { reason: C.readSession()?.stopReason ?? "stop requested by the owner" });
+      if (!C.policyNow(cfg)) throw new Halt("paused", { reason: "continuous mode was switched off by the owner (authorization.json › continuous.enabled) — nothing new is authorized" });
       C.updateSession({ iterations: (C.readSession().iterations ?? 0) + 1, lastSafePoint: nowIso() });
 
       /* ---- 1/2: the existing queue first ------------------------------------------------- */
@@ -147,6 +158,12 @@ export async function runSupervisor(cfg, { log = console.log, deps = {}, dryRun 
         if (r.waveGate && r.waveGate.ok === false) throw new Halt("blocked", { category: "wave-gate-failed", reason: `wave gates failed after the slice: ${String(r.waveGate.failed ?? "").slice(0, 400)}` });
         tasks = listTasks();
         if (tasks.some((t) => t.status === "blocked")) continue; // next iteration turns it into a hard blocker
+        // the runner only leaves open tasks behind on a wall-clock limit (re-run is fine); anything else means nothing in the
+        // queue can progress (e.g. a dependency that does not exist) — re-starting it at once would be a busy loop
+        const stuck = tasks.filter((t) => !["done", "blocked"].includes(t.status));
+        if (stuck.length && r.exitReason !== "wall-clock-limit") {
+          throw new Halt("blocked", { category: "queue-stuck", reason: `the runner exited (${r.exitReason}) leaving ${stuck.length} open task(s) it cannot progress: ${stuck.map((t) => `${t.id} (${t.status})`).join(", ").slice(0, 400)}`, humanDecision: "inspect the queue (agents:tasks): an open task waits on something that can never become ready; fix the queue, then say \"devam et\"" });
+        }
         const finished = [...new Set(open.map((t) => t.slice))].filter((s) => tasks.filter((t) => t.slice === s).every((t) => t.status === "done"));
         if (finished.length) {
           const s = C.readSession();
@@ -243,6 +260,11 @@ export async function discoverOnce(cfg, d, { log, policy, set, session, dryRun }
   }
 
   const expectedId = D.expectedNextSliceId(wave, evidence, [...derived, ...(cfg.auth.authorized ?? [])]);
+  const plannerOrder = independentPlanners(cfg, set);
+  if (plannerOrder && !plannerOrder.length) {
+    const halt = { kind: "blocked", category: "no-independent-proposer", reason: `no planner provider other than the Lead Engineer (${(cfg.orch.roles.lead?.providers ?? []).join(", ")}) is configured — the Lead cannot review its own proposal`, humanDecision: "enable an independent planner provider (Gemini) or set orchestration.json › continuous.independentProposer=false consciously" };
+    return dryRun ? { report: report({ analysis, wave, evidence, proposal: null, mech: null, lead: null, outcome: "WOULD BLOCK", halt }) } : { halt };
+  }
   const ctx = { wave, sectionText: section.text, evidence, expectedId, ref: tip, session, policy };
   const lease = d.slotFor();
   let revision = "";
@@ -250,7 +272,7 @@ export async function discoverOnce(cfg, d, { log, policy, set, session, dryRun }
   try {
     for (let round = 1; round <= rounds; round++) {
       log(`[supervisor] discovery round ${round}/${rounds} for wave ${wave} (next id ${expectedId ?? "none"})`);
-      const prop = await d.propose({ ...ctx, revision, slot: lease.slot, logDir: ensureDir(path.join(dirs.reports, "continuous", `discovery-w${wave}`)) });
+      const prop = await d.propose({ ...ctx, revision, plannerOrder, slot: lease.slot, logDir: ensureDir(path.join(dirs.reports, "continuous", `discovery-w${wave}`)) });
       if (!prop.ok) {
         if (prop.outage) return { outage: "the proposer (planner role) is unavailable", retryAfterMs: prop.retryAfterMs };
         revision = `- your previous answer was unusable: ${prop.error ?? "no valid AO_RESULT"}`;
@@ -346,7 +368,7 @@ async function planAndApprove(cfg, d, { log, set, auth, backoff }) {
     if (C.stopRequested()) return { halt: { kind: "paused", reason: "stop requested before planning" } };
     let r;
     try {
-      r = await d.plan({ wave: auth.wave, slice: auth.slice, ref: integrationTip(cfg), log });
+      r = await d.plan({ wave: auth.wave, slice: auth.slice, ref: integrationTip(cfg), plannerOrder: independentPlanners(cfg, set), log });
     } catch (e) {
       if (/already has commit evidence/.test(e.message)) {
         C.recordHistory({ type: "slice.duplicate-prevented", slice: auth.slice, reason: e.message });
@@ -358,8 +380,15 @@ async function planAndApprove(cfg, d, { log, set, auth, backoff }) {
       }
       return { halt: { kind: "blocked", category: "plan-refused", reason: `planning ${auth.slice} was refused by a deterministic guard: ${e.message.slice(0, 500)}` } };
     }
+    if (r.lead?.skipped && r.lead.outage) {
+      await backoff("the Lead Engineer could not review the plan (provider unavailable)");
+      continue; // an outage does not spend a plan attempt
+    }
     if (r.lead?.skipped) {
-      await backoff("the Lead Engineer could not review the plan");
+      // not an outage (no valid review / no lead role): a spent plan attempt, never an endless re-plan loop
+      lastProblem = `the Lead Engineer did not review the plan: ${r.lead.reason ?? "?"}`;
+      C.recordHistory({ type: "plan.rejected", slice: auth.slice, planId: r.planId, attempt: i, problems: [lastProblem], leadVerdict: null });
+      i++;
       continue;
     }
     if (r.problems?.length || r.lead?.verdict === "REVISE") {

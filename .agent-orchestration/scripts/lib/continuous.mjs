@@ -33,6 +33,15 @@ export function continuousPolicy(cfg) {
 }
 
 /**
+ * The standing policy as the owner has it NOW: re-read from authorization.json on disk (a running supervisor must honour
+ * `continuous.enabled=false` at its next safe point, not only at process start). An unreadable file counts as disabled.
+ */
+export function policyNow(cfg) {
+  if (!cfg.authFile) return continuousPolicy(cfg);
+  return continuousPolicy({ auth: readJson(cfg.authFile, null) ?? {} });
+}
+
+/**
  * Processes that must never be able to open a session: the supervisor itself and anything the orchestrator starts for an
  * agent (agentEnv() marks those with AO_AGENT_PROCESS). Agents in the sandbox container cannot reach the host CLI at all.
  */
@@ -147,7 +156,7 @@ export function deriveAuthorization(cfg, entry) {
   const session = activeSession();
   if (!session) throw new Error("no active human-granted continuous session: a slice cannot be authorized automatically");
   const policy = continuousPolicy(cfg);
-  if (!policy) throw new Error("continuous policy disabled");
+  if (!policy || !policyNow(cfg)) throw new Error("continuous policy disabled by the owner (authorization.json › continuous.enabled)");
   if (!Number.isInteger(entry.wave) || !/^W\d+-[A-Z]$/.test(entry.slice ?? "")) throw new Error(`invalid derived slice id ${entry.slice}`);
   if (!(entry.maxTasks >= 1 && entry.maxTasks <= policy.maxTasksPerSlice)) throw new Error(`maxTasks ${entry.maxTasks} outside the standing policy (1..${policy.maxTasksPerSlice})`);
   if (entry.leadVerdict?.verdict !== "ACCEPT") throw new Error("a derived authorization needs the Lead Engineer's ACCEPT");

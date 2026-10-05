@@ -365,7 +365,7 @@
     "requireForApproval": true
   },
   "continuous": {
-    "$comment": "Continuous supervisor (agents:continue). Bounded: proposal revisions and plan attempts before a HARD BLOCK; provider outages only back off (no attempt spent) and pause after maxOutageHours; the supervisor lease is renewed every heartbeatSeconds. Limits on slices/tasks/wave transitions are HUMAN-owned in authorization.json > continuous.",
+    "$comment": "Continuous supervisor (agents:continue). Bounded: proposal revisions and plan attempts before a HARD BLOCK; provider outages only back off (no attempt spent) and pause after maxOutageHours; the supervisor lease is renewed every heartbeatSeconds. independentProposer: no human sits between an automatic proposal/plan and the queue, so the slice proposer and the planner must be a provider other than the Lead Engineer that reviews them (Gemini down → back off, never Claude reviewing Claude). Limits on slices/tasks/wave transitions are HUMAN-owned in authorization.json > continuous.",
     "maxSliceRevisions": 2,
     "maxPlanAttempts": 2,
     "outageBackoffMinutes": [
@@ -377,6 +377,7 @@
     "maxOutageHours": 8,
     "leaseMinutes": 3,
     "heartbeatSeconds": 30,
-    "napSeconds": 5
+    "napSeconds": 5,
+    "independentProposer": true
   }
 }

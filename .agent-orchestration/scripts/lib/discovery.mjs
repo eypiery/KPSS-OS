@@ -155,10 +155,11 @@ function authorityText(session, policy) {
     : `DRY RUN — nothing will be authorized. Standing policy: ≤ ${policy.maxTasksPerSlice} tasks per slice; local, non-authoritative work only.`;
 }
 
-export async function proposeSlice(cfg, { wave, sectionText, evidence, expectedId, ref, session, policy, revision = "", slot, logDir, signal }) {
+export async function proposeSlice(cfg, { wave, sectionText, evidence, expectedId, ref, session, policy, revision = "", slot, logDir, signal, plannerOrder = null }) {
   const lim = limitsOf(cfg);
   return runRole(cfg, "planner", {
     cwd: slot,
+    ...(plannerOrder ? { order: plannerOrder } : {}),
     prompt: (provider) =>
       buildPrompt("slice-discovery", {
         toolPolicy:

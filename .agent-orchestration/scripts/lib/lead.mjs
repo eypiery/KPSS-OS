@@ -21,7 +21,7 @@ const hasLead = (cfg) => !!cfg.orch.roles.lead;
 
 /**
  * @returns {Promise<{ok:true, provider:string, verdict:"OK"|"REVISE", summary:string, issues:string[], tasks:Map<string,{class:string, reason?:string, contextFiles:string[]}>}
- *                  | {ok:false, skipped:true, reason:string}>}
+ *                  | {ok:false, skipped:true, outage?:boolean, reason:string}>}
  */
 export async function leadReviewPlan(cfg, { proposal, auth, waveText, slot, lintProblems = [], logDir, signal }) {
   if (!hasLead(cfg)) return { ok: false, skipped: true, reason: "no lead role configured" };
@@ -56,7 +56,7 @@ export async function leadReviewPlan(cfg, { proposal, auth, waveText, slot, lint
     requireResult: true,
     signal,
   });
-  if (!res.ok) return { ok: false, skipped: true, reason: res.outage ? "the Lead Engineer provider is unavailable right now" : res.error ?? "lead review failed" };
+  if (!res.ok) return { ok: false, skipped: true, outage: !!res.outage, reason: res.outage ? "the Lead Engineer provider is unavailable right now" : res.error ?? "lead review failed" };
   const known = new Set(proposal.tasks.map((t) => t.id));
   const issues = [...(res.result.issues ?? [])];
   const tasks = new Map();

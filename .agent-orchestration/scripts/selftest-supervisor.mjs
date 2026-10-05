@@ -19,6 +19,7 @@ import { disposeConversations } from "./lib/providers.mjs";
 import * as C from "./lib/continuous.mjs";
 import * as D from "./lib/discovery.mjs";
 import { runSupervisor } from "./lib/supervisor.mjs";
+import { startRunner } from "./lib/runner.mjs";
 import { makeToy, TOY_GATES } from "./selftest.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -187,7 +188,8 @@ function setup(name, { ctl = {}, cont = {}, policy = {}, orch = {} } = {}) {
       night: { ...base.orch.night, pollSeconds: 1, maxWallClockHours: 1, stopOnConsecutiveBlocked: 99, stopOnConsecutiveProviderOutages: 1 },
       timeouts: { ...base.orch.timeouts, gracefulStopMinutes: 1 },
       sandbox: { mode: "none", requireSandbox: false },
-      continuous: { ...(base.orch.continuous ?? {}), napSeconds: 5, ...cont },
+      // the harness has no Gemini (claude/codex mocks only): the production independent-proposer rule is covered by its own scenario
+      continuous: { ...(base.orch.continuous ?? {}), napSeconds: 5, independentProposer: false, ...cont },
       ...orch,
     },
   });
@@ -557,6 +559,69 @@ await scenario("provider outages: back-off without spending attempts, no busy lo
   const r = await sup(s.cfg, s.ctl, { maxIterations: 50, deps: { propose: async () => (proposals++, { ok: false, outage: true, retryAfterMs: 60_000 }) } });
   emit("during a provider cooldown there is no busy loop: every retry waits ≥ 60 s (virtual), naps are bounded", proposals >= 2 && s.ctl.slept >= (proposals - 1) * 60_000 && s.ctl.naps <= (s.ctl.slept / 5000) + proposals, `proposals=${proposals} slept=${Math.round(s.ctl.slept / 1000)}s naps=${s.ctl.naps}`);
   emit("a long outage PAUSES the session (not BLOCKED, not a hard blocker)", r.exit === "paused" && /providers unavailable/.test(r.reason ?? "") && C.readSession().status === "PAUSED", r.reason?.slice(0, 80));
+});
+
+await scenario("cloud review fixes: plan-review failure, stuck queue, owner kill switch, independent proposer", async () => {
+  // (1) the Lead could not review a plan for a reason that is NOT an outage → a spent plan attempt, never an endless re-plan/back-off loop
+  let s = setup("lead-plan-fail");
+  grant(s.cfg);
+  let plans = 0;
+  let approved = 0;
+  let r = await sup(s.cfg, s.ctl, { maxIterations: 3, deps: { plan: async () => (plans++, { planId: "p-x", problems: [], lead: { skipped: true, outage: false, reason: "the Lead returned no valid AO_RESULT" } }), approve: () => (approved++, { added: 1 }) } });
+  emit("a Lead plan review that failed (not an outage) spends a bounded plan attempt → BLOCK, no back-off loop, nothing approved", r.exit === "blocked" && r.blocker?.category === "plan-not-approvable" && plans === 2 && approved === 0 && s.ctl.slept === 0, `plans=${plans} slept=${s.ctl.slept} exit=${r.exit}`);
+  s = setup("lead-plan-outage", { cont: { maxOutageHours: 0.05 } });
+  grant(s.cfg);
+  plans = 0;
+  r = await sup(s.cfg, s.ctl, { maxIterations: 3, deps: { plan: async () => (plans++, { planId: "p-y", problems: [], lead: { skipped: true, outage: true, reason: "the Lead Engineer provider is unavailable right now" } }), approve: () => ({ added: 1 }) } });
+  emit("a Lead plan review lost to an OUTAGE only backs off (no plan attempt spent) and pauses after the outage budget", r.exit === "paused" && plans >= 2 && s.ctl.slept >= 60_000, `plans=${plans} slept=${Math.round(s.ctl.slept / 1000)}s exit=${r.exit}`);
+
+  // (2) open tasks the runner cannot progress (missing dependency) → hard blocker, never an immediate re-start loop
+  s = setup("queue-stuck");
+  grant(s.cfg);
+  addTask({ id: "W0-B-T01", wave: 0, slice: "W0-B", title: "Add subtract", description: "Add the subtract helper with tests.", dependencies: ["W0-B-T99"], allowedFiles: ["src/subtract.js", "test/subtract.test.js"], acceptanceCriteria: ["subtract works"] });
+  let runs = 0;
+  r = await sup(s.cfg, s.ctl, { maxIterations: 8, deps: { runQueue: (o) => (runs++, startRunner(s.cfg, o)) } });
+  emit("a queue the runner cannot progress (dependency that does not exist) → BLOCKED queue-stuck after ONE runner pass (no busy loop)", r.exit === "blocked" && r.blocker?.category === "queue-stuck" && runs === 1 && byMode(s.ctl, "discovery").length === 0, `runner passes=${runs} exit=${r.exit} category=${r.blocker?.category}`);
+
+  // (3) the owner's kill switch (authorization.json › continuous.enabled=false) is honoured by a RUNNING supervisor
+  s = setup("kill-switch");
+  const authFile = path.join(ROOT, `auth-${seq}.json`);
+  fs.writeFileSync(authFile, JSON.stringify(s.cfg.auth));
+  s.cfg.authFile = authFile; // as if loaded from disk
+  grant(s.cfg);
+  s.cfg.auth = { ...s.cfg.auth, authorized: [{ wave: 0, slice: "W0-B", scope: "x", approvedBy: "project-owner", approvedAt: "2026-10-05T00:00:00Z", maxTasks: 2 }] };
+  const p = await planWave(s.cfg, { wave: 0, slice: "W0-B", log: quiet });
+  approvePlan(s.cfg, p.planId, { log: quiet });
+  s.cfg.auth = { ...s.cfg.auth, authorized: [] };
+  s.ctl.onImplement = () => fs.writeFileSync(authFile, JSON.stringify({ ...JSON.parse(fs.readFileSync(authFile, "utf8")), continuous: { ...POLICY, enabled: false } }));
+  r = await sup(s.cfg, s.ctl, { maxIterations: 4 });
+  let derive = "";
+  try {
+    grant(s.cfg); // even under a live human grant, a disabled policy on disk authorizes nothing
+    C.deriveAuthorization(s.cfg, { wave: 0, slice: "W0-C", maxTasks: 1, leadVerdict: { verdict: "ACCEPT" } });
+  } catch (e) {
+    derive = e.message;
+  }
+  emit("continuous.enabled=false on disk stops a RUNNING supervisor at its next safe point: the queued task finishes, nothing new is discovered or authorized", r.exit === "paused" && /switched off by the owner/.test(r.reason ?? "") && loadTask("W0-B-T01").status === "done" && byMode(s.ctl, "discovery").length === 0 && C.derivedAuthorizations().length === 0 && /disabled by the owner/.test(derive), `exit=${r.exit} discovery=${byMode(s.ctl, "discovery").length} derive="${derive.slice(0, 50)}"`);
+
+  // (4) provider independence: in continuous mode the proposer/planner is never the Lead's provider
+  const withGemini = { providers: { claude: { enabled: true, transport: "mock" }, gemini: { enabled: true, transport: "mock" }, codex: { enabled: true, transport: "mock" } } };
+  s = setup("indep-ok", { cont: { independentProposer: true }, orch: withGemini });
+  s.cfg.mockHandlers.gemini = s.cfg.mockHandlers.claude;
+  grant(s.cfg);
+  await sup(s.cfg, s.ctl, { maxIterations: 1 });
+  const da = C.derivedAuthorizations()[0];
+  const planRec = fs.readdirSync(path.join(dirs.queue, "proposed")).filter((f) => f.endsWith(".json")).map((f) => readJson(path.join(dirs.queue, "proposed", f)))[0];
+  emit("independent proposer: Gemini proposes and plans, Claude (Lead) reviews — recorded in the authorization and the plan", da?.derivedBy?.proposer === "gemini" && da?.derivedBy?.leadEngineer === "claude" && byMode(s.ctl, "discovery").every((c) => c.provider === "gemini") && planRec?.planner === "gemini" && planRec?.lead?.provider === "claude", `proposer=${da?.derivedBy?.proposer} planner=${planRec?.planner} lead=${planRec?.lead?.provider}`);
+  s = setup("indep-down", { cont: { independentProposer: true, maxOutageHours: 0.05 }, orch: withGemini, ctl: { down: new Set(["gemini"]) } });
+  s.cfg.mockHandlers.gemini = s.cfg.mockHandlers.claude;
+  grant(s.cfg);
+  r = await sup(s.cfg, s.ctl, { maxIterations: 20 });
+  emit("Gemini unavailable → the supervisor backs off; Claude never proposes a slice it would then review itself", r.exit === "paused" && byMode(s.ctl, "discovery").length === 0 && byMode(s.ctl, "slice-review").length === 0 && C.derivedAuthorizations().length === 0 && s.ctl.slept >= 60_000, `exit=${r.exit} proposals=${byMode(s.ctl, "discovery").length} slept=${Math.round(s.ctl.slept / 1000)}s`);
+  s = setup("indep-none", { cont: { independentProposer: true } });
+  grant(s.cfg);
+  r = await sup(s.cfg, s.ctl, { maxIterations: 2 });
+  emit("no planner provider other than the Lead configured → BLOCKED no-independent-proposer (never silent self-review)", r.exit === "blocked" && r.blocker?.category === "no-independent-proposer" && byMode(s.ctl, "discovery").length === 0, r.blocker?.reason?.slice(0, 90));
 });
 
 await scenario("roadmap change forces re-analysis", async () => {

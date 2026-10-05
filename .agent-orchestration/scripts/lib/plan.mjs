@@ -89,8 +89,9 @@ function applyLead(cfg, proposal, lead, baseSha) {
 /**
  * @param ref  commit whose roadmap / evidence / tree the plan is made against. Default: the pinned base. The continuous
  *             supervisor passes the integration tip so slices the agents already committed count as evidence.
+ * @param plannerOrder  optional explicit planner provider order (the continuous supervisor excludes the Lead's provider)
  */
-export async function planWave(cfg, { wave, slice = null, allowReplan = false, ref = null, log = console.log }) {
+export async function planWave(cfg, { wave, slice = null, allowReplan = false, ref = null, plannerOrder = null, log = console.log }) {
   const auth = findAuthorization(cfg, wave, slice);
   if (!auth) {
     throw new Error(
@@ -128,6 +129,7 @@ export async function planWave(cfg, { wave, slice = null, allowReplan = false, r
     const plan = async (revision) => {
       const res = await runRole(cfg, "planner", {
         cwd: slot,
+        ...(plannerOrder ? { order: plannerOrder } : {}),
         prompt: (provider) =>
           buildPrompt("planner", {
             authorization: `Authorized by ${auth.approvedBy} at ${auth.approvedAt}: ${auth.scope}\nSlice: ${auth.slice ?? "whole wave"} · max tasks: ${auth.maxTasks ?? "n/a"}`,
@@ -174,7 +176,7 @@ export async function planWave(cfg, { wave, slice = null, allowReplan = false, r
     applyLead(cfg, proposal, lead, refSha);
 
     const planId = `plan-w${wave}${slice ? "-" + slice : ""}-${Date.now().toString(36)}`;
-    const leadRec = lead.ok ? { provider: lead.provider, verdict: lead.verdict, summary: lead.summary, issues: lead.issues } : { skipped: true, reason: lead.reason };
+    const leadRec = lead.ok ? { provider: lead.provider, verdict: lead.verdict, summary: lead.summary, issues: lead.issues } : { skipped: true, reason: lead.reason, outage: !!lead.outage };
     const record = {
       planId,
       status: "proposed",
