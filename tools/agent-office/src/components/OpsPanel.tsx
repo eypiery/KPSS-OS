@@ -1,6 +1,6 @@
 import { PROVIDERS, type OfficeEvent, type ProviderId } from "../../shared/events";
 import { PROVIDER_TITLES, type ProviderState, type Snapshot } from "../../shared/snapshot";
-import { NA, clock, duration, eventDetail, num, shortSha } from "../lib/format";
+import { NA, clock, duration, eventDetail, humanize, num, shortSha } from "../lib/format";
 
 interface Props {
   snapshot: Snapshot;
@@ -10,33 +10,25 @@ interface Props {
 }
 
 export function OpsPanel({ snapshot: s, events, now, onSelect }: Props) {
+  const handoff = s.handoffs.at(-1) ?? null;
+  const next = s.nextAction ?? (s.nextExpectedAction ? { kind: "PIPELINE" as const, text: s.nextExpectedAction } : null);
   return (
     <section className="ops" aria-label="Operations">
+      <div className={`next next--${(next?.kind ?? "IDLE").toLowerCase()}`}>
+        <span className="label">Next expected</span>
+        {next ? <span className="next__kind">{humanize(next.kind)}</span> : null}
+        <span className="next__text">{next?.text ?? "No evidence of a next step yet"}</span>
+      </div>
+
       <h2 className="ops__heading">Crew</h2>
       <ol className="strips">
         {PROVIDERS.map((p) => (
           <li key={p}>
-            <ProviderStrip id={p} state={s.providers[p]} last={lastEventFor(events, p)} now={now} onSelect={onSelect} />
+            <ProviderStrip id={p} state={s.providers[p]} blocked={s.blocker?.provider === p} last={lastEventFor(events, p)} now={now} onSelect={onSelect} />
           </li>
         ))}
       </ol>
 
-      {s.blocker ? (
-        <div className="blocker" role="alert">
-          <div className="blocker__head">
-            <span className="blocker__sign" aria-hidden="true">!</span>
-            Blocked{s.blocker.category ? <small> · {s.blocker.category}</small> : null}
-          </div>
-          <p className="blocker__reason">{s.blocker.reason}</p>
-          {s.blocker.humanDecision ? <p className="blocker__decision">{s.blocker.humanDecision}</p> : null}
-          {s.blocker.tasks.length ? <p className="blocker__tasks">{s.blocker.tasks.join(", ")}</p> : null}
-        </div>
-      ) : null}
-
-      <div className="next">
-        <span className="label">Next expected</span>
-        <span className="next__text">{s.nextExpectedAction ?? "Nothing scheduled"}</span>
-      </div>
 
       <div className="ops__grid">
         <div className="gauge-block">
@@ -80,6 +72,22 @@ export function OpsPanel({ snapshot: s, events, now, onSelect }: Props) {
             </dd>
           </dl>
         </div>
+        <div className="gauge-block gauge-block--wide">
+          <h3 className="label">Latest handoff</h3>
+          {handoff ? (
+            <button type="button" className="handoff-row" onClick={() => onSelect(handoff.provider)}>
+              <span className="mono">{handoff.taskId}</span>
+              <span className={`who--${handoff.provider}`}>{handoff.provider.toUpperCase()}</span>
+              <span>{handoff.status}</span>
+              <span className="muted">
+                {handoff.changedFiles.length} file(s) · {handoff.tests.filter((t) => t.status === "pass").length}/{handoff.tests.length} checks pass
+                {handoff.commit ? ` · ${handoff.commit.slice(0, 7)}` : ""}
+              </span>
+            </button>
+          ) : (
+            <p className="muted small">Handoff unavailable — no attempt record yet.</p>
+          )}
+        </div>
       </div>
     </section>
   );
@@ -102,28 +110,38 @@ export function lastEventFor(events: readonly OfficeEvent[], p: ProviderId): Off
   return null;
 }
 
-function ProviderStrip({ id, state: st, last, now, onSelect }: { id: ProviderId; state: ProviderState; last: OfficeEvent | null; now: number; onSelect: (p: ProviderId) => void }) {
+export function activityTone(activity: ProviderState["activity"]): "error" | "warn" | "ok" | "neutral" | "work" {
+  if (activity === "BLOCKED") return "error";
+  if (activity === "RETRYING" || activity === "COOLDOWN") return "warn";
+  if (activity === "DONE") return "ok";
+  if (activity === "IDLE" || activity === "WAITING") return "neutral";
+  return "work";
+}
+
+function ProviderStrip({ id, state: st, blocked, last, now, onSelect }: { id: ProviderId; state: ProviderState; blocked: boolean; last: OfficeEvent | null; now: number; onSelect: (p: ProviderId) => void }) {
   const cooldownLeft = st.cooldownUntil ? Date.parse(st.cooldownUntil) - now : null;
-  const activityTone =
-    st.activity === "BLOCKED" ? "error" : st.activity === "RETRYING" || st.activity === "COOLDOWN" ? "warn" : st.activity === "DONE" ? "ok" : st.activity === "IDLE" ? "neutral" : "work";
+  const activity = blocked ? "BLOCKED" : st.activity;
+  const roleSince = st.roleStartedAt ?? (st.role ? st.startedAt : null);
   return (
-    <button type="button" className={`strip strip--${id}`} onClick={() => onSelect(id)} aria-label={`${id} details`}>
+    <button type="button" className={`strip strip--${id}${blocked ? " strip--blocked" : ""}`} onClick={() => onSelect(id)} aria-label={`${id} details`}>
       <span className="strip__tab" aria-hidden="true" />
       <span className="strip__who">
         <span className="strip__name">{id.toUpperCase()}</span>
         <span className="strip__title">{PROVIDER_TITLES[id]}</span>
       </span>
-      <span className={`strip__activity tone-${activityTone}`}>
-        {st.activity === "IMPLEMENTING" ? "IMPLEMENTING" : st.activity}
+      <span className={`strip__activity tone-${activityTone(activity)}`}>
+        {humanize(activity)}
         {st.takeover ? <em className="takeover">TAKEOVER</em> : null}
       </span>
       <span className="strip__cells">
-        <Cell k="Role" v={st.role ? st.role.replace("_", " ") : "—"} />
+        <Cell k="Role" v={st.role ? humanize(st.role) : "—"} />
         <Cell k="Task" v={st.task ?? "—"} mono />
+        <Cell k="Slice" v={st.slice ?? "—"} mono />
         <Cell k="Attempt" v={st.attempt != null ? `${st.attempt}${st.maxAttempts ? `/${st.maxAttempts}` : ""}` : "—"} mono />
         <Cell k="Health" v={st.health} />
         <Cell k="Cooldown" v={cooldownLeft != null && cooldownLeft > 0 ? duration(cooldownLeft) : "—"} mono tone={cooldownLeft && cooldownLeft > 0 ? "warn" : undefined} />
         <Cell k="Calls" v={num(st.callsThisSession)} mono />
+        <Cell k="In role" v={roleSince ? duration(now - Date.parse(roleSince)) : "—"} mono />
       </span>
       <span className="strip__last">
         {last ? (
@@ -143,7 +161,9 @@ function Cell({ k, v, mono, tone }: { k: string; v: string; mono?: boolean; tone
   return (
     <span className={`cell${tone ? ` tone-${tone}` : ""}`}>
       <span className="cell__k">{k}</span>
-      <span className={`cell__v${mono ? " mono" : ""}`}>{v}</span>
+      <span className={`cell__v${mono ? " mono" : ""}`} title={v}>
+        {v}
+      </span>
     </span>
   );
 }

@@ -5,7 +5,7 @@ Every field the Agent Office shows, and where it really comes from in **local mo
 checkout's own `.agent-orchestration` directory (`server/config.ts › IN_REPO_ORCHESTRATION_ROOT`).
 
 The orchestrator these paths belong to ships on the same branch as this tool
-(`cloud/agent-office-v1`, based on `cloud/supervisor-handoff-20261005`):
+(`cloud/agent-office-v2`, based on `cloud/agent-office-v1` → `cloud/supervisor-handoff-20261005`):
 `.agent-orchestration/scripts/ao.mjs` and `.agent-orchestration/scripts/lib/*.mjs`. The office reads those files with
 its own read-only code. It does not import the orchestrator's libraries, because several of
 them create directories or files as a side effect (for example `tasks.mjs › tasksDir()`
@@ -36,6 +36,8 @@ invents a value.
 | Slice | active task's `slice` → `session.json › activeSlice` | |
 | Task, step | `state/runner.json › active[0].{id,step}` while the runner heartbeat is < 90 s old (same window as `report.mjs › statusSnapshot`), plus `queue/tasks/*.json › status` | runner.json is rewritten only every 15 s and when a task finishes (`runner.mjs › heartbeat`); task files change on every transition. So while the runner is alive, a task in `running`/`testing`/`review` that runner.json does not list yet is in flight too, and a status further along than the listed step replaces the step (`local-normalize.ts › inFlight`). |
 | Stop requested | `session.json › stopRequested` or the `state/STOP` marker | |
+| Session stopped at (V2) | `session.json › stoppedAt` when the session is not RUNNING | the LIVE window's end |
+| Runner alive (V2) | `state/runner.json › heartbeatAt` < 90 s | used by GRACEFUL STOP's "something to stop" check |
 
 ## Providers (Crew strips, pixel characters, drawer)
 
@@ -50,8 +52,11 @@ invents a value.
 | RETRYING | implementer with `attemptCount > 1` and no takeover | |
 | takeover | `queue/tasks/<task>.json › takeover.to === <provider>` | Lead triage `TAKEOVER` |
 | worktree | `state/runner.json › active[].slot` → `slot-<n>` | the absolute worktree path is not shown |
+| slice (V2) | the held task's `queue/tasks/<task>.json › slice`; during discovery/planning `session.json › activeSlice` | |
+| time in current role (V2) | **birth time** of the live role log that gave the role | `proc.mjs › run` opens the log (flags `"a"`) before the provider starts, so its creation time is when the role began; `null` (shown `—`) where the filesystem records no birth time |
 | callsThisSession | count of `provider.call` events in `state/events.jsonl` since `session.startedAt` | |
 | latest event, last N events | normalized event stream (below) | |
+| callsThisSession | count of `provider.call` events in `state/events.jsonl` from `session.startedAt` to `session.stoppedAt` (+5 s) | V2 bounds it by the stop time: a later dry run's calls are not this session's |
 | tokens, cost, remaining quota, plan usage, allowance | **UNAVAILABLE** | always `N/A` |
 | raw prompts, CLI transcripts | **not shown on purpose** | role logs are only listed (name + mtime), never read |
 
@@ -80,7 +85,12 @@ Only `rev-parse` and `log` are allowed (`server/git.ts › GIT_ALLOWLIST`), run 
 | Field | Source |
 |---|---|
 | blocker | `session.json › blocker {category, reason, humanDecision, tasks, at}` when `status = BLOCKED`, otherwise the first task with `status = blocked` (`blocker.reason`, `blocker.recommendedHumanDecision`) |
-| next expected action | rule-based from the fields above: blocker → human decision; paused/stopped → owner resumes; `COOLDOWN` → back-off until; active task → next pipeline step (`prepare → implement → scope → gates → tester → review → source-check → commit → regate`); `DISCOVERING` / `PLANNING` → the lead review that follows |
+| blocker wave / slice (V2) | the blocked task's `wave`/`slice`; else `session.json › currentWave` / `activeSlice`; for a Lead BLOCK (`reason` starts with `Lead Engineer BLOCK`, `supervisor.mjs › discoverOnce`) the slice of the same session's non-dry-run `history.jsonl › slice.lead` record with `verdict: BLOCK` |
+| blocker provider (V2) | task blocker → the task's execution with `outcome: "blocked"`, else its last execution (`router.mjs › endExecution`); Lead BLOCK → that `slice.lead` record's `provider`; otherwise none |
+| next expected action (`nextExpectedAction`, V1 contract) | rule-based from the fields above, unchanged from V1: blocker → human decision; paused/stopped → owner resumes; `COOLDOWN` → back-off until; active task → next pipeline step (`prepare → implement → scope → gates → tester → review → source-check → commit → regate`); `DISCOVERING` / `PLANNING` → the lead review that follows |
+| next action kind + text (`nextAction`, V2) | `BLOCKED` (human decision) · `STOPPING` (stop requested while running) · `PAUSED` (`pauseReason`) · `STOPPED` · `STARTING` · `COOLDOWN` (`session.json › cooldownUntil/Reason`) · `WAITING_FOR_PROVIDER` / `LEAD_REVIEW` (the provider holding a role on the in-flight task, from its live role log) · `PIPELINE` (deterministic next step) · `DISCOVERING` / `PLANNING` / `LEAD_REVIEW` (phase + live discovery/plan logs) · `RETRY_SCHEDULED` (a `ready` task with `attemptCount ≥ 1`, `notBefore` if in the future) · `QUEUE_EMPTY` (running, no open task) · `READY_TO_CONTINUE` / `WAITING_FOR_USER` (no session; `authorization.json › continuous.enabled` true / false) · `IDLE` |
+| owner policy (V2) | `config/authorization.json › continuous.enabled` (only this key is read; `null` when the file is missing) |
+| last dry run (V2) | `reports/continuous/dry-run.json › at, currentWave, outcome, proposedSlice.id, halt.category/kind, halt.reason` (written by `ao.mjs › continue --dry-run`) — shown only in HISTORY view |
 
 ## Events
 
@@ -107,6 +117,10 @@ changes, which carry `metadata.derivedFrom`.
 | WAVE_CHANGED / ROADMAP_CHANGED | `wave.transition`, `roadmap.changed` |
 | WARNING | `independence.degraded`, `readonly.violation`, `slice.duplicate-prevented` |
 | CHECKPOINT_CREATED, WORKTREE_CREATED | derived from runner steps |
+| AGENT_ASSIGNED (V2) | derived: a new role log `reports/<task>/attempt-<n>/<role>-<provider>-<transport>.log` appearing for an in-flight task (timestamp = its birth time). When the attempt's previous role log belongs to another provider, the event carries `fromProvider → toProvider` (the task moved between them) |
+| ESCALATION (V2, derived) | `reports/<task>/attempt-<n>/routing.json › escalated {from, to, failures}` (`router.mjs › routeTask`, recorded by `pipeline.mjs`), once per task and pair, skipped when `lead.triage` TAKEOVER already reported the same hand-over |
+| SUPERVISOR_ALIVE (V2) | derived: `locks/supervisor.lock › acquiredAt` of a fresh lease for the RUNNING session (the supervisor's first heartbeat; STARTING → RUNNING) |
+| HANDOFF_CREATED | a future canonical `handoff.created` record (`docs/FUTURE_ORCHESTRATOR_CHANGE.md`); not written by the orchestrator yet |
 | GRACEFUL_STOP_STARTED | derived from the `state/STOP` marker |
 | SPEC_ACCEPTED / SPEC_REJECTED, TEST_PASSED, REVIEW_PASSED | **UNAVAILABLE** as discrete events; the orchestrator records the outcome inside the task, so the office only shows the next step starting |
 
@@ -131,9 +145,40 @@ instead of continuing mid-line.
   through the adapter: every snapshot passed the schema, no line was malformed, and the only unmapped records were
   the two silent transitions above and calls from the self-test's mock provider names.
 
-## Handoff
+## LIVE vs HISTORY (V2)
+
+| Evidence (strongest first) | Source |
+|---|---|
+| dry-run mark | `history.jsonl` discovery records (`slice.proposed`, `slice.lead`) written while their session was not running: the adapter replays `session.granted` / `session.paused` / `session.blocked` in order (`local.ts › SessionTracker`); `sessionId: null` = no session file at all. Only `discoverOnce` writes these records, and it runs inside a running session or as `agents:continue --dry-run` |
+| session id | `history.jsonl › sessionId` (stamped by `continuous.mjs › recordHistory`), `SUPERVISOR_ALIVE › metadata.sessionId` |
+| time window | the current session's `startedAt` → `stoppedAt` (+5 s) or now while it runs |
+
+With no `session.json` nothing is LIVE. A record with no evidence is HISTORY.
+
+## Handoff (V2)
 
 The structured handoff `{taskId, provider, role, status, changedFiles, tests, commit,
-decisions, risks, reviewerNeeds, nextDependency}` is **UNAVAILABLE** in local mode: the
-orchestrator writes no such record. The drawer says "Handoff unavailable". Only demo mode
-emits `HANDOFF_CREATED`.
+decisions, risks, reviewerNeeds, nextDependency}` is normalized for the 8 most recently active
+tasks (in-flight first) from their latest attempt directory (or the previous attempt when the
+latest has no record yet), re-read only when the directory's mtime changes:
+
+| Field | Source (`reports/<task>/attempt-<n>/…`) |
+|---|---|
+| provider | `implementer.json › provider`, else `outcome.json › provider` (must be claude / gemini / codex) |
+| status | `outcome.json › outcome`, else `implementer.json › result.status` (`done` → `implemented`) |
+| changedFiles | the integrated commit's files (`git log -1 --name-only`, only the allowlisted `log`) when the task is done; else `implementer.json › patch.applied[].path`; else the implementer's own `result.filesChanged` |
+| tests | `gates-*.json › results[] {id, ok, skipped}` (latest wins) + `tester.json › result.status` |
+| commit | `outcome.json › commit`, else the task's `commitHash` |
+| decisions | `routing.json` (class, provider order, `escalated`), `lead-triage.json › decision/approach`, `implementer.json › result.notes` (first line) |
+| risks | `reviewer.json › result.findings` (blocker/major/minor, first line), `spec-guardian.json › outOfScope / mdDeviations`, `independence.json › degraded` |
+| reviewerNeeds | blocker/major findings of a `CHANGES_REQUESTED` review, unmet spec criteria |
+| nextDependency | the first not-done task in `queue/tasks/` whose `dependencies` include this task |
+| failure | the first line of `outcome.json › feedback` for a non-done outcome |
+
+Without task, provider and status there is no handoff: the drawer says "Handoff unavailable".
+Model-written text is clipped to one line; role logs (transcripts, prompts) are never read.
+
+## Control plane reads (V2)
+
+`<control checkout>/package.json` (the three `agents:*` scripts) and the existence of
+`<control checkout>/.agent-orchestration/scripts/ao.mjs` — see `docs/CONTROL_PLANE.md`.

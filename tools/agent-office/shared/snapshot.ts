@@ -1,6 +1,7 @@
 // Normalized snapshot contract. A field the source does not provide is null — never estimated.
 import { z } from "zod";
 import { OfficeEventSchema, ProviderIdSchema, RoleSchema, type ProviderId } from "./events";
+import { ControlStateSchema } from "./control";
 
 export const SUPERVISOR_STATUSES = ["RUNNING", "STARTING", "PAUSED", "BLOCKED", "STOPPED", "IDLE", "UNKNOWN"] as const;
 export const PROVIDER_HEALTH = ["READY", "WORKING", "COOLDOWN", "UNAVAILABLE", "UNKNOWN"] as const;
@@ -13,6 +14,7 @@ export const ACTIVITIES = [
   "TESTING",
   "REVIEWING",
   "SPEC_GUARDIAN",
+  "LEAD_REVIEW",
   "WAITING",
   "RETRYING",
   "COOLDOWN",
@@ -39,10 +41,18 @@ export const ProviderStateSchema = z.object({
   takeover: z.boolean(),
   worktree: z.string().nullable(),
   lastEventId: z.string().nullable(),
+  /** Slice of the task the provider works on. */
+  slice: z.string().nullable(),
+  /** When the provider took its current role (local: birth time of the live role log; demo: the start event). */
+  roleStartedAt: iso.nullable(),
 });
 export type ProviderState = z.infer<typeof ProviderStateSchema>;
 
-/** Future structured handoff (context diet). No source produces it yet; the UI shows "Handoff unavailable". */
+/**
+ * Structured handoff (context diet). Local mode normalizes it from the orchestrator's per-attempt records
+ * (reports/<task>/attempt-<n>/*.json); a future canonical `handoff.created` event maps to the same shape. When the
+ * critical fields (task, provider, status) are missing, there is no handoff and the UI says "Handoff unavailable".
+ */
 export const HandoffSchema = z.object({
   taskId: z.string(),
   provider: ProviderIdSchema,
@@ -55,6 +65,11 @@ export const HandoffSchema = z.object({
   risks: z.array(z.string()),
   reviewerNeeds: z.array(z.string()),
   nextDependency: z.string().nullable(),
+  /** Optional provenance: attempt number and the record the values were read from. */
+  attempt: z.number().int().nonnegative().nullable().optional(),
+  at: iso.nullable().optional(),
+  failure: z.string().nullable().optional(),
+  derivedFrom: z.string().optional(),
 });
 export type Handoff = z.infer<typeof HandoffSchema>;
 
@@ -64,7 +79,46 @@ export const BlockerSchema = z.object({
   humanDecision: z.string().nullable(),
   tasks: z.array(z.string()),
   at: iso.nullable(),
+  /** Context the source really records; null when it does not. */
+  wave: z.union([z.number().int(), z.string()]).nullable().optional(),
+  slice: z.string().nullable().optional(),
+  /** The provider the blocker is attributable to (the task's blocked execution, or the Lead that issued a BLOCK). */
+  provider: ProviderIdSchema.nullable().optional(),
 });
+export type Blocker = z.infer<typeof BlockerSchema>;
+
+/** What happens next, as a kind the UI can style plus a sentence built only from real state. */
+export const NEXT_ACTION_KINDS = [
+  "BLOCKED",
+  "PAUSED",
+  "STOPPING",
+  "STOPPED",
+  "STARTING",
+  "COOLDOWN",
+  "DISCOVERING",
+  "LEAD_REVIEW",
+  "PLANNING",
+  "WAITING_FOR_PROVIDER",
+  "PIPELINE",
+  "RETRY_SCHEDULED",
+  "QUEUE_EMPTY",
+  "READY_TO_CONTINUE",
+  "WAITING_FOR_USER",
+  "IDLE",
+] as const;
+export const NextActionSchema = z.object({ kind: z.enum(NEXT_ACTION_KINDS), text: z.string() });
+export type NextAction = z.infer<typeof NextActionSchema>;
+
+/** The last `agents:continue --dry-run` report (reports/continuous/dry-run.json); history, never live state. */
+export const DryRunSchema = z.object({
+  at: iso,
+  wave: z.union([z.number().int(), z.string()]).nullable(),
+  outcome: z.string().nullable(),
+  proposedSlice: z.string().nullable(),
+  haltCategory: z.string().nullable(),
+  haltReason: z.string().nullable(),
+});
+export type DryRun = z.infer<typeof DryRunSchema>;
 
 export const SourceSchema = z.object({
   mode: z.enum(["demo", "local"]),
@@ -83,10 +137,14 @@ export const SnapshotSchema = z.object({
     heartbeatAt: iso.nullable(),
     alive: z.boolean().nullable(),
     stopRequested: z.boolean().nullable(),
+    /** Whether the runner (task dispatcher) heartbeat is fresh; null when the source cannot tell. */
+    runnerAlive: z.boolean().nullable().optional(),
   }),
   session: z.object({
     id: z.string().nullable(),
     startedAt: iso.nullable(),
+    /** When the current session stopped (paused / blocked); null while it runs or when unknown. */
+    stoppedAt: iso.nullable().optional(),
     uptimeMs: count.nullable(),
     iterations: count.nullable(),
     completedSlices: z.array(z.string()),
@@ -128,13 +186,18 @@ export const SnapshotSchema = z.object({
   }),
   blocker: BlockerSchema.nullable(),
   nextExpectedAction: z.string().nullable(),
+  nextAction: NextActionSchema.nullable().optional(),
   handoffs: z.array(HandoffSchema),
+  /** Owner policy the control plane needs: config/authorization.json › continuous.enabled (null = unknown). */
+  policy: z.object({ continuousEnabled: z.boolean().nullable() }).optional(),
+  history: z.object({ lastDryRun: DryRunSchema.nullable() }).optional(),
 });
 export type Snapshot = z.infer<typeof SnapshotSchema>;
 
 export const StreamMessageSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("snapshot"), snapshot: SnapshotSchema }),
   z.object({ type: z.literal("events"), events: z.array(OfficeEventSchema), cursor: z.string().nullable() }),
+  z.object({ type: z.literal("control"), control: ControlStateSchema }),
 ]);
 export type StreamMessage = z.infer<typeof StreamMessageSchema>;
 
@@ -153,14 +216,16 @@ export function emptyProvider(): ProviderState {
     takeover: false,
     worktree: null,
     lastEventId: null,
+    slice: null,
+    roleStartedAt: null,
   };
 }
 
 export function emptySnapshot(mode: "demo" | "local", label: string, now = new Date()): Snapshot {
   return {
     source: { mode, state: "OFFLINE", label, diagnostics: [], readAt: now.toISOString() },
-    supervisor: { status: "UNKNOWN", phase: null, heartbeatAt: null, alive: null, stopRequested: null },
-    session: { id: null, startedAt: null, uptimeMs: null, iterations: null, completedSlices: [] },
+    supervisor: { status: "UNKNOWN", phase: null, heartbeatAt: null, alive: null, stopRequested: null, runnerAlive: null },
+    session: { id: null, startedAt: null, stoppedAt: null, uptimeMs: null, iterations: null, completedSlices: [] },
     work: { wave: null, slice: null, task: null, taskTitle: null, step: null, attempt: null, maxAttempts: null },
     queue: null,
     providers: { claude: emptyProvider(), gemini: emptyProvider(), codex: emptyProvider() },
@@ -168,7 +233,10 @@ export function emptySnapshot(mode: "demo" | "local", label: string, now = new D
     git: { latestCommit: null, latestCommitSubject: null, latestCommitAt: null, integrationHead: null, integrationBranch: null },
     blocker: null,
     nextExpectedAction: null,
+    nextAction: null,
     handoffs: [],
+    policy: { continuousEnabled: null },
+    history: { lastDryRun: null },
   };
 }
 
@@ -189,8 +257,9 @@ export function activityForRole(role: z.infer<typeof RoleSchema> | null): Activi
     case "TESTER":
       return "TESTING";
     case "REVIEWER":
-    case "LEAD":
       return "REVIEWING";
+    case "LEAD":
+      return "LEAD_REVIEW";
     case "SPEC_GUARDIAN":
       return "SPEC_GUARDIAN";
     default:

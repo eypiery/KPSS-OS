@@ -17,6 +17,8 @@ export type Role = z.infer<typeof RoleSchema>;
 
 export const EVENT_TYPES = [
   "SUPERVISOR_STARTED",
+  /** The supervisor's first heartbeat after a grant (local: its lease appeared); STARTING → RUNNING. */
+  "SUPERVISOR_ALIVE",
   "SUPERVISOR_RESUMED",
   "SUPERVISOR_PAUSED",
   "SUPERVISOR_STOPPED",
@@ -110,6 +112,8 @@ export const ERROR_EVENTS: ReadonlySet<EventType> = new Set([
   "PLAN_REJECTED",
 ]);
 export const GIT_EVENTS: ReadonlySet<EventType> = new Set(["COMMIT_CREATED", "CHECKPOINT_CREATED", "WORKTREE_CREATED", "HANDOFF_CREATED"]);
+/** Events that move a task packet from one provider to another (only with real from/to providers). */
+export const HANDOFF_EVENTS: ReadonlySet<EventType> = new Set(["ESCALATION", "AGENT_ASSIGNED", "HANDOFF_CREATED"]);
 
 export interface EventParseResult {
   events: OfficeEvent[];

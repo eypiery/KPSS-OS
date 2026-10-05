@@ -2,6 +2,7 @@
 // reconnect and de-duplication behaviour is unit-tested without a browser.
 import { StreamMessageSchema, type Snapshot } from "../../shared/snapshot";
 import { compareEvents, type OfficeEvent } from "../../shared/events";
+import type { ControlState } from "../../shared/control";
 
 export const CLIENT_MAX_EVENTS = 500;
 
@@ -10,6 +11,8 @@ export type ConnectionState = "connecting" | "open" | "reconnecting";
 export interface StreamState {
   snapshot: Snapshot | null;
   events: OfficeEvent[];
+  /** Control-plane state (null until the bridge sends it; read-only bridges never do). */
+  control: ControlState | null;
   connection: ConnectionState;
   malformed: number;
   reconnects: number;
@@ -45,7 +48,7 @@ export function mergeEvents(current: readonly OfficeEvent[], incoming: readonly 
 }
 
 export class StreamClient {
-  private state: StreamState = { snapshot: null, events: [], connection: "connecting", malformed: 0, reconnects: 0 };
+  private state: StreamState = { snapshot: null, events: [], control: null, connection: "connecting", malformed: 0, reconnects: 0 };
   private source: EventSourceLike | null = null;
   private attempt = 0;
   private closed = false;
@@ -77,6 +80,7 @@ export class StreamClient {
     const handle = (e: { data: string }) => this.receive(e.data);
     src.addEventListener("snapshot", handle);
     src.addEventListener("events", handle);
+    src.addEventListener("control", handle);
   }
 
   close(): void {
@@ -98,6 +102,7 @@ export class StreamClient {
     }
     const msg = parsed.data;
     if (msg.type === "snapshot") this.set({ snapshot: msg.snapshot, connection: "open" });
+    else if (msg.type === "control") this.set({ control: msg.control, connection: "open" });
     else this.set({ events: mergeEvents(this.state.events, msg.events, this.opts.maxEvents ?? CLIENT_MAX_EVENTS), connection: "open" });
   }
 

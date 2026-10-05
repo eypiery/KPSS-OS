@@ -18,6 +18,8 @@ export interface OfficeConfig {
   pollMs: number;
   demoSpeed: number;
   maxEvents: number;
+  /** "off" runs the V1 read-only office (no control endpoints at all). */
+  control: "on" | "off";
 }
 
 export class ConfigError extends Error {}
@@ -52,7 +54,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, inRepoRoot: str
   const pollMs = clampInt(env.AGENT_OFFICE_POLL_MS, 1500, 250, 60_000);
   const demoSpeed = Math.min(10, Math.max(0.25, Number(env.DEMO_SPEED ?? 1) || 1));
   const maxEvents = clampInt(env.AGENT_OFFICE_MAX_EVENTS, 1000, 50, 5000);
-  return { dataSource, host: LOOPBACK_HOST, port, orchestrationRoot, pollMs, demoSpeed, maxEvents };
+  const controlRaw = (env.AGENT_OFFICE_CONTROL ?? "on").trim().toLowerCase();
+  if (controlRaw !== "on" && controlRaw !== "off") throw new ConfigError(`AGENT_OFFICE_CONTROL must be "on" or "off" (got "${controlRaw}")`);
+  return { dataSource, host: LOOPBACK_HOST, port, orchestrationRoot, pollMs, demoSpeed, maxEvents, control: controlRaw };
 }
 
 function clampInt(raw: string | undefined, fallback: number, min: number, max: number): number {

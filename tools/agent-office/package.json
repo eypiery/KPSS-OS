@@ -1,8 +1,8 @@
 {
   "name": "kpss-agent-office",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
-  "description": "Read-only observability tool for the KPSS-OS multi-agent orchestration (developer tooling, not part of the KPSS-OS application).",
+  "description": "Local control room for the KPSS-OS multi-agent orchestration: read-only observability plus an allowlisted CONTINUE / STATUS / GRACEFUL STOP surface over the canonical CLI (developer tooling, not part of the KPSS-OS application).",
   "type": "module",
   "engines": {
     "node": ">=20"

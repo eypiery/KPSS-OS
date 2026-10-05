@@ -38,3 +38,11 @@ export async function commitInfo(run: GitRunner, cwd: string, sha: string): Prom
   const [at, subject] = out.split("\x1f");
   return at && subject !== undefined ? { at, subject: subject.slice(0, 200) } : null;
 }
+
+/** Files of one commit (`git log -1 --name-only`), for the structured handoff. Uses only the allowlisted `log`. */
+export async function commitFiles(run: GitRunner, cwd: string, sha: string, max = 60): Promise<string[] | null> {
+  if (!/^[0-9a-f]{7,40}$/.test(sha)) return null;
+  const out = await run(["log", "-1", "--name-only", "--format=", sha, "--"], cwd);
+  if (out === null) return null;
+  return out.split("\n").map((l) => l.trim()).filter(Boolean).slice(0, max);
+}

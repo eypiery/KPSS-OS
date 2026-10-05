@@ -41,3 +41,25 @@ export function eventDetail(e: OfficeEvent): string {
   if (e.message && !parts.includes(e.message) && !(/^attempt \d/.test(e.message) && parts.some((p) => p.startsWith("attempt ")))) parts.push(e.message);
   return parts.join(" · ");
 }
+
+/** 00:32:18 — uptime / elapsed in a fixed-width clock form. */
+export function hms(ms: number | null | undefined): string {
+  if (ms == null) return NA;
+  const s = Math.floor(Math.max(0, ms) / 1000);
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${p(Math.floor(s / 3600))}:${p(Math.floor((s % 3600) / 60))}:${p(s % 60)}`;
+}
+
+/** "W4" for a numeric wave, the raw value otherwise. */
+export function waveLabel(w: number | string | null | undefined): string {
+  if (w === null || w === undefined || w === "") return "—";
+  return typeof w === "number" || /^\d+$/.test(w) ? `W${w}` : String(w);
+}
+
+/** The task id without its slice prefix (W4-I-T02 → T02) when it has one. */
+export function shortTask(task: string | null | undefined, slice: string | null | undefined): string {
+  if (!task) return "—";
+  return slice && task.startsWith(`${slice}-`) ? task.slice(slice.length + 1) : task;
+}
+
+export const humanize = (s: string) => s.replace(/_/g, " ");

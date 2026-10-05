@@ -25,6 +25,8 @@ const FINISHES = new Set<OfficeEvent["event"]>([
   "SLICE_PROPOSED",
 ]);
 
+const ENDS_WITH_VERDICT = new Set<OfficeEvent["event"]>(["TEST_FAILED", "REVIEW_BLOCKED", "SPEC_REJECTED"]);
+
 function bump(n: number | null, by = 1): number {
   return Math.max(0, (n ?? 0) + by);
 }
@@ -50,7 +52,9 @@ export function applyEvent(prev: Snapshot, ev: OfficeEvent): Snapshot {
       activity: activityForRole(startRole),
       health: "WORKING",
       task: ev.task ?? prov(p).task,
+      slice: ev.slice ?? s.work.slice ?? prov(p).slice,
       startedAt: ev.timestamp,
+      roleStartedAt: ev.timestamp,
       attempt: ev.attempt ?? null,
       maxAttempts: ev.maxAttempts ?? null,
       takeover: ev.metadata?.takeover === true,
@@ -61,23 +65,43 @@ export function applyEvent(prev: Snapshot, ev: OfficeEvent): Snapshot {
     s.work.step = startRole;
   } else if (FINISHES.has(ev.event) && p) {
     touch(p, { activity: "DONE", health: "READY", ...(ev.event === "TASK_DONE" ? { takeover: false } : {}) });
+  } else if (ENDS_WITH_VERDICT.has(ev.event) && p) {
+    // a verifier that returned a failing verdict has finished its role; the task goes back to the implementer
+    touch(p, { activity: "IDLE", health: "READY", role: null, roleStartedAt: null });
   }
 
   switch (ev.event) {
     case "SUPERVISOR_STARTED":
-    case "SUPERVISOR_RESUMED":
+    case "SUPERVISOR_RESUMED": {
+      // a grant writes the session first; the supervisor is RUNNING once it reports (SUPERVISOR_ALIVE)
+      const starting = ev.status === "STARTING";
+      s.supervisor.status = starting ? "STARTING" : "RUNNING";
+      s.supervisor.alive = !starting;
+      s.supervisor.stopRequested = false;
+      s.supervisor.heartbeatAt = starting ? null : ev.timestamp;
+      s.session.startedAt ??= ev.timestamp;
+      s.session.stoppedAt = null;
+      if (typeof ev.metadata?.sessionId === "string") s.session.id = ev.metadata.sessionId;
+      break;
+    }
+    case "SUPERVISOR_ALIVE":
       s.supervisor.status = "RUNNING";
       s.supervisor.alive = true;
       s.supervisor.heartbeatAt = ev.timestamp;
-      s.session.startedAt ??= ev.timestamp;
-      if (typeof ev.metadata?.sessionId === "string") s.session.id = ev.metadata.sessionId;
       break;
     case "SUPERVISOR_PAUSED":
       s.supervisor.status = "PAUSED";
+      s.supervisor.alive = false;
+      s.supervisor.stopRequested = false;
+      s.session.stoppedAt = ev.timestamp;
       break;
     case "SUPERVISOR_STOPPED":
       s.supervisor.status = "STOPPED";
       s.supervisor.alive = false;
+      s.supervisor.stopRequested = false;
+      s.session.stoppedAt = ev.timestamp;
+      // nothing is in flight once the supervisor has stopped at a safe point
+      s.work = { ...s.work, task: null, taskTitle: null, step: null, attempt: null, maxAttempts: null };
       break;
     case "GRACEFUL_STOP_STARTED":
       s.supervisor.stopRequested = true;
@@ -85,7 +109,9 @@ export function applyEvent(prev: Snapshot, ev: OfficeEvent): Snapshot {
     case "TASK_QUEUED":
       if (s.queue) {
         s.queue.ready = bump(s.queue.ready);
-        s.queue.total = bump(s.queue.total);
+        // a requeue (stop request / provider outage) moves a running task back; a new task adds one
+        if (/^requeued/.test(ev.message ?? "")) s.queue.running = bump(s.queue.running, -1);
+        else s.queue.total = bump(s.queue.total);
       }
       break;
     case "TASK_STARTED":
@@ -100,16 +126,22 @@ export function applyEvent(prev: Snapshot, ev: OfficeEvent): Snapshot {
         s.queue.done = bump(s.queue.done);
       }
       break;
+    case "AGENT_ASSIGNED":
+      // the task moved from one provider to another: the previous holder has handed it over
+      if (ev.fromProvider && ev.fromProvider !== p && prov(ev.fromProvider).activity !== "COOLDOWN") {
+        touch(ev.fromProvider, { activity: "IDLE", health: "READY", role: null, task: null, slice: null, attempt: null, maxAttempts: null, startedAt: null, roleStartedAt: null, takeover: false });
+      }
+      break;
     case "RETRY":
       s.metrics.retries = bump(s.metrics.retries);
-      if (p) touch(p, { activity: "RETRYING", health: "WORKING", attempt: ev.attempt ?? prov(p).attempt, maxAttempts: ev.maxAttempts ?? prov(p).maxAttempts, task: ev.task ?? prov(p).task });
+      if (p) touch(p, { activity: "RETRYING", health: "WORKING", attempt: ev.attempt ?? prov(p).attempt, maxAttempts: ev.maxAttempts ?? prov(p).maxAttempts, task: ev.task ?? prov(p).task, slice: ev.slice ?? s.work.slice });
       break;
     case "ESCALATION": {
       s.metrics.escalations = bump(s.metrics.escalations);
       const from = ev.fromProvider;
       const to = ev.toProvider;
-      if (from) touch(from, { activity: "IDLE", health: "READY", role: null, task: null, attempt: null, maxAttempts: null, startedAt: null, takeover: false });
-      if (to) touch(to, { activity: "WAITING", health: "WORKING", role: null, task: ev.task ?? null, attempt: ev.attempt ?? null, maxAttempts: ev.maxAttempts ?? null, takeover: true });
+      if (from) touch(from, { activity: "IDLE", health: "READY", role: null, task: null, slice: null, attempt: null, maxAttempts: null, startedAt: null, roleStartedAt: null, takeover: false });
+      if (to) touch(to, { activity: "WAITING", health: "WORKING", role: null, task: ev.task ?? null, slice: ev.slice ?? s.work.slice, attempt: ev.attempt ?? null, maxAttempts: ev.maxAttempts ?? null, roleStartedAt: null, takeover: true });
       break;
     }
     case "COMMIT_CREATED":
@@ -125,7 +157,7 @@ export function applyEvent(prev: Snapshot, ev: OfficeEvent): Snapshot {
       if (p) touch(p, { callsThisSession: bump(prov(p).callsThisSession) });
       break;
     case "PROVIDER_READY":
-      if (p) touch(p, { health: "READY", activity: "IDLE", role: null, task: null, attempt: null, maxAttempts: null, startedAt: null, cooldownUntil: null, cooldownReason: null, takeover: false });
+      if (p) touch(p, { health: "READY", activity: "IDLE", role: null, task: null, slice: null, attempt: null, maxAttempts: null, startedAt: null, roleStartedAt: null, cooldownUntil: null, cooldownReason: null, takeover: false, worktree: null });
       break;
     case "PROVIDER_UNAVAILABLE":
       if (p) touch(p, { health: "UNAVAILABLE", activity: "IDLE" });
@@ -133,26 +165,37 @@ export function applyEvent(prev: Snapshot, ev: OfficeEvent): Snapshot {
     case "PROVIDER_COOLDOWN":
       if (p) {
         const until = typeof ev.metadata?.until === "string" ? ev.metadata.until : null;
-        touch(p, { health: "COOLDOWN", activity: "COOLDOWN", cooldownUntil: until, cooldownReason: ev.message ?? null, role: null, task: null, attempt: null, maxAttempts: null, takeover: false });
+        touch(p, { health: "COOLDOWN", activity: "COOLDOWN", cooldownUntil: until, cooldownReason: ev.message ?? null, role: null, task: null, slice: null, attempt: null, maxAttempts: null, roleStartedAt: null, takeover: false, worktree: null });
       }
       break;
     case "BLOCKED":
     case "QUEUE_STUCK":
-    case "LEAD_BLOCKED":
+    case "LEAD_BLOCKED": {
+      const reason = ev.message ?? ev.event;
+      // the supervisor's BLOCKED repeats the Lead's reason: keep the provider the Lead's event attributed it to
+      const sameAsBefore = s.blocker?.reason === reason ? s.blocker : null;
       s.blocker = {
         category: typeof ev.metadata?.category === "string" ? ev.metadata.category : ev.event === "QUEUE_STUCK" ? "queue-stuck" : null,
-        reason: ev.message ?? ev.event,
+        reason,
         humanDecision: typeof ev.metadata?.humanDecision === "string" ? ev.metadata.humanDecision : null,
         tasks: ev.task ? [ev.task] : [],
-        at: ev.timestamp,
+        at: sameAsBefore?.at ?? ev.timestamp,
+        wave: ev.wave ?? s.work.wave,
+        slice: ev.slice ?? sameAsBefore?.slice ?? s.work.slice,
+        provider: p ?? sameAsBefore?.provider ?? null,
       };
       if (p) touch(p, { activity: "BLOCKED" });
       if (ev.task && s.queue && ev.event === "BLOCKED") {
         s.queue.running = bump(s.queue.running, -1);
         s.queue.blocked = bump(s.queue.blocked);
       }
-      if (ev.provider === "supervisor" || ev.event === "QUEUE_STUCK") s.supervisor.status = "BLOCKED";
+      if (ev.provider === "supervisor" || ev.event === "QUEUE_STUCK") {
+        s.supervisor.status = "BLOCKED";
+        s.supervisor.alive = false;
+        s.session.stoppedAt = ev.timestamp;
+      }
       break;
+    }
     case "SLICE_DONE":
       if (ev.slice && !s.session.completedSlices.includes(ev.slice)) s.session.completedSlices.push(ev.slice);
       break;

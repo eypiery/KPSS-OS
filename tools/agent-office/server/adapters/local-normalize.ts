@@ -3,7 +3,7 @@
 import crypto from "node:crypto";
 import { z } from "zod";
 import { PROVIDERS, type OfficeEvent, type ProviderId, type Role } from "../../shared/events";
-import { activityForRole, emptySnapshot, type ProviderState, type Snapshot } from "../../shared/snapshot";
+import { HandoffSchema, activityForRole, emptySnapshot, type DryRun, type Handoff, type NextAction, type ProviderState, type Snapshot } from "../../shared/snapshot";
 
 /* ---------------------------------------------------------------- raw record schemas (loose) ---- */
 
@@ -33,7 +33,7 @@ export const RawSessionSchema = z
   .passthrough();
 export type RawSession = z.infer<typeof RawSessionSchema>;
 
-export const RawLeaseSchema = z.object({ owner: optStr, pid: z.number().nullable().optional(), expiresAt: str }).passthrough();
+export const RawLeaseSchema = z.object({ owner: optStr, pid: z.number().nullable().optional(), acquiredAt: optStr, expiresAt: str }).passthrough();
 
 export const RawRunnerSchema = z
   .object({
@@ -60,6 +60,8 @@ export const RawTaskSchema = z
     completedAt: optStr,
     commitHash: optStr,
     branch: optStr,
+    dependencies: z.array(str).optional(),
+    notBefore: optStr,
     executions: z.array(z.object({ attempt: z.number(), provider: str, class: optStr, outcome: optStr, at: optStr }).passthrough()).optional(),
     takeover: z.object({ to: str, reason: optStr, at: optStr }).passthrough().nullable().optional(),
     blocker: z.object({ reason: optStr, category: optStr, recommendedHumanDecision: optStr, at: optStr }).passthrough().nullable().optional(),
@@ -79,6 +81,34 @@ export const RawConfigSchema = z
   .passthrough();
 export type RawConfig = z.infer<typeof RawConfigSchema>;
 
+/** config/authorization.json — only the owner's continuous-mode switch is read. */
+export const RawAuthorizationSchema = z.object({ continuous: z.object({ enabled: z.boolean().optional() }).passthrough().nullable().optional() }).passthrough();
+
+/** reports/continuous/dry-run.json (ao.mjs › continue --dry-run) — only the summary keys are read. */
+export const RawDryRunSchema = z
+  .object({
+    at: str,
+    currentWave: z.union([z.number(), str]).nullable().optional(),
+    outcome: optStr,
+    proposedSlice: z.object({ id: optStr }).passthrough().nullable().optional(),
+    halt: z.object({ category: optStr, kind: optStr, reason: optStr }).passthrough().nullable().optional(),
+  })
+  .passthrough();
+
+export function toDryRun(raw: z.infer<typeof RawDryRunSchema> | null): DryRun | null {
+  if (!raw) return null;
+  const at = isoOrNull(raw.at);
+  if (!at) return null;
+  return {
+    at,
+    wave: raw.currentWave ?? null,
+    outcome: raw.outcome ?? null,
+    proposedSlice: raw.proposedSlice?.id ?? null,
+    haltCategory: raw.halt?.category ?? raw.halt?.kind ?? null,
+    haltReason: raw.halt?.reason ? raw.halt.reason.slice(0, 400) : null,
+  };
+}
+
 /* ---------------------------------------------------------------- role logs -------------------- */
 
 /** `<roleKey>-<provider>-<transport>.log`, written by providers.mjs while a role runs. */
@@ -88,12 +118,20 @@ export interface RoleLog {
   roleKey: string;
   provider: ProviderId;
   mtimeMs: number;
+  /**
+   * When the log was created = when the provider took the role (proc.mjs › run opens it with flags "a" before the
+   * provider process starts). null where the filesystem does not record a birth time.
+   */
+  birthMs?: number | null;
+  name?: string;
 }
 
-export function parseRoleLogName(name: string, mtimeMs: number): RoleLog | null {
+export function parseRoleLogName(name: string, mtimeMs: number, birthMs: number | null = null): RoleLog | null {
   const m = ROLE_LOG.exec(name);
-  return m ? { roleKey: m[1]!, provider: m[2] as ProviderId, mtimeMs } : null;
+  return m ? { roleKey: m[1]!, provider: m[2] as ProviderId, mtimeMs, birthMs, name } : null;
 }
+
+export const roleOfKey = (key: string): Role | null => ROLE_BY_KEY[key] ?? null;
 
 const ROLE_BY_KEY: Record<string, Role> = {
   implementer: "IMPLEMENTER",
@@ -228,6 +266,13 @@ export function mapOrchestratorEvent(rec: Record<string, unknown>, id: string, m
       return [{ ...b, event: "RUNNER_STARTED", provider: "system", wave: asInt(rec.wave), metadata: meta }];
     case "runner.stop":
       return [{ ...b, event: "RUNNER_STOPPED", provider: "system", message: asStr(rec.reason), metadata: meta }];
+    case "handoff.created": {
+      // FUTURE canonical record (docs/FUTURE_ORCHESTRATOR_CHANGE.md); the orchestrator does not write it yet
+      const h = HandoffSchema.safeParse(rec.handoff);
+      if (!h.success) return [];
+      const to = isProvider(rec.to) ? rec.to : null;
+      return [{ ...b, event: "HANDOFF_CREATED", provider: h.data.provider, role: h.data.role, task: h.data.taskId, commit: h.data.commit && /^[0-9a-f]{4,64}$/i.test(h.data.commit) ? h.data.commit : null, fromProvider: to ? h.data.provider : null, toProvider: to, metadata: { ...meta, handoff: h.data } }];
+    }
     case "independence.degraded":
     case "readonly.violation":
       return [{ ...b, event: "WARNING", provider: "system", task, message: String(rec.type), metadata: meta }];
@@ -303,6 +348,12 @@ export interface LocalState {
   /** provider.call counts since the session start, and the last call's outcome. */
   calls: Partial<Record<ProviderId, { calls: number; lastOk: boolean | null }>>;
   git: { integrationHead: string | null; subject: string | null; at: string | null };
+  /** config/authorization.json › continuous.enabled (null = file missing/unreadable). */
+  continuousEnabled?: boolean | null;
+  lastDryRun?: DryRun | null;
+  handoffs?: Handoff[];
+  /** The latest real (not dry-run) Lead BLOCK verdict from history.jsonl › slice.lead. */
+  leadBlock?: { sessionId: string | null; slice: string | null; provider: ProviderId | null; at: string } | null;
 }
 
 /** A role log is "live" while the provider keeps writing to it. */
@@ -340,6 +391,7 @@ export function buildSnapshot(st: LocalState): Snapshot {
     heartbeatAt: isoOrNull(sess?.lastHeartbeat),
     alive: sess ? leaseAlive : null,
     stopRequested: sess ? !!sess.stopRequested || st.stopMarker : st.stopMarker,
+    runnerAlive,
   };
   if (s.source.diagnostics.length && s.source.state === "ONLINE") s.source.state = "DEGRADED";
 
@@ -349,6 +401,7 @@ export function buildSnapshot(st: LocalState): Snapshot {
   s.session = {
     id: sess?.sessionId ?? null,
     startedAt,
+    stoppedAt: sess?.status === "RUNNING" ? null : isoOrNull(sess?.stoppedAt),
     uptimeMs: startedAt && endAt !== null && Number.isFinite(endAt) ? Math.max(0, Math.round(endAt - Date.parse(startedAt))) : null,
     iterations: sess?.iterations ?? null,
     completedSlices: sess?.completedSlices ?? [],
@@ -393,14 +446,50 @@ export function buildSnapshot(st: LocalState): Snapshot {
 
   // blocker: the session's hard blocker first, otherwise the first BLOCKED task
   if (sess?.status === "BLOCKED" && sess.blocker?.reason) {
-    s.blocker = { category: sess.blocker.category ?? null, reason: sess.blocker.reason, humanDecision: sess.blocker.humanDecision ?? null, tasks: sess.blocker.tasks ?? [], at: isoOrNull(sess.blocker.at) };
+    const tasks = sess.blocker.tasks ?? [];
+    const blockedTask = tasks.length ? st.tasks.find((t) => t.id === tasks[0]) : undefined;
+    // supervisor.mjs › discoverOnce words a Lead BLOCK as "Lead Engineer BLOCK: …"; the matching slice.lead record of
+    // the same session names the slice and the Lead's provider
+    const lead = st.leadBlock && st.leadBlock.sessionId === sess.sessionId && /^Lead Engineer BLOCK/.test(sess.blocker.reason) ? st.leadBlock : null;
+    s.blocker = {
+      category: sess.blocker.category ?? null,
+      reason: sess.blocker.reason,
+      humanDecision: sess.blocker.humanDecision ?? null,
+      tasks,
+      at: isoOrNull(sess.blocker.at),
+      wave: blockedTask?.wave ?? sess.currentWave ?? null,
+      slice: blockedTask?.slice ?? sess.activeSlice ?? lead?.slice ?? null,
+      provider: blockedTask ? blockedProvider(blockedTask) : (lead?.provider ?? null),
+    };
   } else {
     const bt = st.tasks.filter((t) => t.status === "blocked");
-    if (bt[0]) s.blocker = { category: bt[0].blocker?.category ?? null, reason: bt[0].blocker?.reason ?? `${bt[0].id} is BLOCKED`, humanDecision: bt[0].blocker?.recommendedHumanDecision ?? null, tasks: bt.map((t) => t.id), at: isoOrNull(bt[0].blocker?.at) };
+    if (bt[0]) {
+      s.blocker = {
+        category: bt[0].blocker?.category ?? null,
+        reason: bt[0].blocker?.reason ?? `${bt[0].id} is BLOCKED`,
+        humanDecision: bt[0].blocker?.recommendedHumanDecision ?? null,
+        tasks: bt.map((t) => t.id),
+        at: isoOrNull(bt[0].blocker?.at),
+        wave: bt[0].wave ?? null,
+        slice: bt[0].slice ?? null,
+        provider: blockedProvider(bt[0]),
+      };
+    }
   }
 
-  s.nextExpectedAction = nextAction(s, sess);
+  s.policy = { continuousEnabled: st.continuousEnabled ?? null };
+  s.history = { lastDryRun: st.lastDryRun ?? null };
+  s.handoffs = st.handoffs ?? [];
+  s.nextAction = nextAction(s, sess, st, active);
+  s.nextExpectedAction = legacyNextAction(s, sess);
   return s;
+}
+
+/** The provider that ran the blocked attempt: the execution recorded as "blocked", else the last execution. */
+function blockedProvider(t: RawTask): ProviderId | null {
+  const ex = t.executions ?? [];
+  const p = ex.find((e) => e.outcome === "blocked")?.provider ?? ex.at(-1)?.provider ?? null;
+  return isProvider(p) ? p : null;
 }
 
 function providerState(st: LocalState, id: ProviderId, active: NonNullable<RawRunner["active"]>, maxAttempts: number | null): ProviderState {
@@ -418,6 +507,8 @@ function providerState(st: LocalState, id: ProviderId, active: NonNullable<RawRu
     takeover: false,
     worktree: null,
     lastEventId: null,
+    slice: null,
+    roleStartedAt: null,
   };
   const enabled = (st.config?.providers?.[id] as { enabled?: boolean } | undefined)?.enabled;
   if (enabled === false) {
@@ -438,14 +529,21 @@ function providerState(st: LocalState, id: ProviderId, active: NonNullable<RawRu
     const keys = roleKeysForStep(a.step);
     const logs = (st.roleLogs[a.id] ?? []).filter((l) => st.now - l.mtimeMs < LIVE_LOG_MS);
     let roleKey: string | null = null;
+    let roleLog: RoleLog | undefined;
     for (const k of keys) {
       const newest = logs.filter((l) => l.roleKey === k).sort((x, y) => y.mtimeMs - x.mtimeMs)[0];
-      if (newest?.provider === id) roleKey = k;
+      if (newest?.provider === id) {
+        roleKey = k;
+        roleLog = newest;
+      }
     }
     // Lead triage runs after a failed attempt without its own runner step (pipeline.mjs › leadTriage writes
     // lead-<provider>-*.log into the same attempt directory): it holds the role while its log is the newest live one
     const newestLog = [...logs].sort((x, y) => y.mtimeMs - x.mtimeMs)[0];
-    if (newestLog?.roleKey === "lead") roleKey = newestLog.provider === id ? "lead" : null;
+    if (newestLog?.roleKey === "lead") {
+      roleKey = newestLog.provider === id ? "lead" : null;
+      roleLog = roleKey ? newestLog : undefined;
+    }
     if (!roleKey && (a.step === "implement" || a.step === "running") && task) {
       const exec = (task.executions ?? []).find((e) => e.attempt === task.attemptCount && e.outcome === "running");
       if (exec?.provider === id) roleKey = "implementer";
@@ -456,7 +554,9 @@ function providerState(st: LocalState, id: ProviderId, active: NonNullable<RawRu
     p.activity = p.activity === "COOLDOWN" ? "COOLDOWN" : activityForRole(role);
     p.health = p.health === "COOLDOWN" ? "COOLDOWN" : "WORKING";
     p.task = a.id;
+    p.slice = task?.slice ?? null;
     p.startedAt = isoOrNull(a.since);
+    p.roleStartedAt = roleLog?.birthMs ? new Date(roleLog.birthMs).toISOString() : null;
     p.attempt = task?.attemptCount ?? null;
     p.maxAttempts = maxAttempts;
     p.takeover = task?.takeover?.to === id && role === "IMPLEMENTER";
@@ -473,6 +573,8 @@ function providerState(st: LocalState, id: ProviderId, active: NonNullable<RawRu
     p.role = role;
     p.activity = activityForRole(role);
     p.health = "WORKING";
+    p.slice = st.session?.activeSlice ?? null;
+    p.roleStartedAt = supLogs[0].birthMs ? new Date(supLogs[0].birthMs).toISOString() : null;
     return p;
   }
 
@@ -484,7 +586,8 @@ function providerState(st: LocalState, id: ProviderId, active: NonNullable<RawRu
   return p;
 }
 
-function nextAction(s: Snapshot, sess: RawSession | null): string | null {
+/** V1 contract of `nextExpectedAction`, kept verbatim for existing consumers; the V2 UI reads `nextAction`. */
+export function legacyNextAction(s: Snapshot, sess: RawSession | null): string | null {
   if (s.supervisor.status === "BLOCKED") return s.blocker?.humanDecision ? `Human decision: ${s.blocker.humanDecision}` : "Human decision needed (see the blocker)";
   if (s.supervisor.status === "PAUSED") return 'Paused — the owner resumes with "devam et"';
   if (s.supervisor.stopRequested) return "Graceful stop: finishing the in-flight step, claiming nothing new";
@@ -502,6 +605,69 @@ function nextAction(s: Snapshot, sess: RawSession | null): string | null {
   if (sess?.phase === "PLANNING") return "Planning the authorized slice → Lead plan review";
   if (s.supervisor.status === "RUNNING") return "Supervisor at a safe point (next iteration)";
   return null;
+}
+
+const cap = (p: string) => p.charAt(0).toUpperCase() + p.slice(1);
+const hhmm = (iso: string) => new Date(iso).toISOString().slice(11, 16) + " UTC";
+const STEP_ORDER = ["prepare", "implement", "scope", "gates", "tester", "review", "source-check", "commit", "regate"];
+const STEP_VERB: Record<string, string> = { implement: "implementing", running: "implementing", tester: "testing", testing: "testing", review: "reviewing" };
+
+/** The next thing that happens, from real state only; each branch names the record that justifies it. */
+export function nextAction(s: Snapshot, sess: RawSession | null, st: LocalState, active: NonNullable<RawRunner["active"]>): NextAction | null {
+  const status = s.supervisor.status;
+  if (status === "BLOCKED") return { kind: "BLOCKED", text: s.blocker?.humanDecision ? `Human decision: ${s.blocker.humanDecision}` : "Waiting for a human decision (see the blocker)" };
+  if (s.supervisor.stopRequested && (status === "RUNNING" || status === "STARTING" || s.supervisor.runnerAlive)) return { kind: "STOPPING", text: "Graceful stop: the current step finishes at a safe point; nothing new is claimed" };
+  if (status === "PAUSED") return { kind: "PAUSED", text: `Paused${sess?.pauseReason ? ` (${sess.pauseReason.slice(0, 160)})` : ""} — the owner resumes with "devam et"` };
+  if (status === "STOPPED") return { kind: "STOPPED", text: 'Supervisor is not alive (crashed or not started) — the owner resumes with "devam et"' };
+  if (status === "STARTING") return { kind: "STARTING", text: "Supervisor starting: waiting for its first heartbeat" };
+  if (sess?.phase === "COOLDOWN" && sess.cooldownUntil) return { kind: "COOLDOWN", text: `Provider cooldown until ${hhmm(sess.cooldownUntil)}${sess.cooldownReason ? ` — ${sess.cooldownReason.slice(0, 120)}` : ""}` };
+
+  // a task in flight: who it waits for (a provider holding a role) or which deterministic step comes next
+  const first = active[0];
+  if (first && s.work.task) {
+    const holder = (["claude", "gemini", "codex"] as const).find((p) => s.providers[p].task === first.id && s.providers[p].role);
+    const att = s.work.attempt != null ? ` (attempt ${s.work.attempt}${s.work.maxAttempts ? `/${s.work.maxAttempts}` : ""})` : "";
+    if (holder) {
+      const role = s.providers[holder].role;
+      const verb = role === "LEAD" ? "Lead triage of" : (STEP_VERB[first.step ?? ""] ?? role?.toLowerCase().replace("_", " ") ?? "working on");
+      return { kind: role === "LEAD" ? "LEAD_REVIEW" : "WAITING_FOR_PROVIDER", text: `Waiting for ${cap(holder)}: ${verb} ${first.id}${att}` };
+    }
+    const cur = (first.step ?? "").startsWith("gate") ? "gates" : (first.step ?? "");
+    const i = STEP_ORDER.indexOf(cur === "running" ? "implement" : cur === "testing" ? "gates" : cur);
+    const next = i >= 0 && i < STEP_ORDER.length - 1 ? STEP_ORDER[i + 1] : null;
+    return { kind: "PIPELINE", text: next ? `${first.id}: ${cur} → ${next}` : `${first.id}: ${cur}` };
+  }
+
+  const phase = sess?.phase;
+  if (status === "RUNNING" && (phase === "DISCOVERING" || phase === "PLANNING")) {
+    const lead = (["claude", "gemini", "codex"] as const).find((p) => s.providers[p].role === "LEAD");
+    if (lead) return { kind: "LEAD_REVIEW", text: `Lead review (${cap(lead)}) of the ${phase === "DISCOVERING" ? "proposed slice" : "plan"}` };
+    const worker = (["claude", "gemini", "codex"] as const).find((p) => s.providers[p].role === "PROPOSER" || s.providers[p].role === "PLANNER");
+    return phase === "DISCOVERING"
+      ? { kind: "DISCOVERING", text: `Discovering the next slice${worker ? ` (${cap(worker)} proposing)` : ""} → Lead review` }
+      : { kind: "PLANNING", text: `Planning ${sess?.activeSlice ?? "the authorized slice"}${worker ? ` (${cap(worker)})` : ""} → Lead plan review` };
+  }
+
+  const ready = st.tasks.filter((t) => t.status === "ready");
+  const retry = ready.find((t) => (t.attemptCount ?? 0) >= 1);
+  const open = st.tasks.filter((t) => !["done", "blocked"].includes(t.status));
+  const blockedTasks = st.tasks.filter((t) => t.status === "blocked");
+  if (status === "RUNNING") {
+    if (retry) {
+      const nb = (retry as { notBefore?: unknown }).notBefore;
+      const after = typeof nb === "string" && Date.parse(nb) > st.now ? ` after ${hhmm(nb)} (provider back-off)` : "";
+      const max = st.config?.retry?.maxAttempts;
+      return { kind: "RETRY_SCHEDULED", text: `Retry scheduled: ${retry.id} attempt ${(retry.attemptCount ?? 0) + 1}${max ? `/${max}` : ""}${after}` };
+    }
+    if (open.length) return { kind: "PIPELINE", text: `${open.length} open task(s) — the runner claims ${ready[0]?.id ?? "the next ready task"} next` };
+    return { kind: "QUEUE_EMPTY", text: "Queue empty — the supervisor discovers the next slice" };
+  }
+
+  // no running session
+  if (blockedTasks.length) return { kind: "BLOCKED", text: `${blockedTasks.length} task(s) BLOCKED — decide, then agents:unblock (CLI)` };
+  if (st.continuousEnabled === false) return { kind: "WAITING_FOR_USER", text: "Continuous mode is switched off by the owner (authorization.json › continuous.enabled)" };
+  if (st.continuousEnabled === true) return { kind: "READY_TO_CONTINUE", text: `Ready to continue — "devam et" starts a new session${open.length ? ` (${open.length} queued task(s) run first)` : ""}` };
+  return { kind: "IDLE", text: "No session" };
 }
 
 function isoOrNull(v: string | null | undefined): string | null {

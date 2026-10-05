@@ -1,12 +1,18 @@
 # KPSS-OS Agent Office
 
-A local, read-only window onto the KPSS-OS multi-agent autopilot: a pixel office where the
-three providers (Claude, Gemini, Codex) visibly work, next to an operations dashboard and a
-live event stream.
+A local control room for the KPSS-OS multi-agent autopilot: a pixel office where the three
+providers (Claude, Gemini, Codex) visibly work, an operations dashboard, a LIVE / HISTORY
+event timeline, and an optional, tightly allowlisted control surface (CONTINUE, STATUS,
+GRACEFUL STOP).
 
-**This application is NOT the orchestration authority.** The supervisor (`scripts/ao.mjs`
-and `.agent-orchestration/`) decides everything. The office only reads its state files and
-draws them. It cannot start, stop, authorize, claim, retry, commit, push or change anything.
+**This application is NOT the orchestration authority.** The deterministic orchestrator and
+its continuous supervisor (`.agent-orchestration/scripts/ao.mjs`) decide everything. The
+office reads their state files and draws them. Its only way to *act* is to run one of three
+existing, official CLI entrypoints — `npm run agents:continue`, `npm run agents:stop`,
+`npm run agents:status` — exactly as the owner would in a terminal, with every orchestrator
+guard still in force. It cannot authorize, claim, retry, commit, push, merge, deploy, edit
+configuration or run anything else. The CLI keeps working exactly as before; the dashboard
+is an optional surface, not a replacement.
 
 This is developer tooling. It is not part of the KPSS-OS web application, has its own
 `package.json`, and is excluded from the app's typecheck, lint and build.
@@ -16,155 +22,254 @@ This is developer tooling. It is not part of the KPSS-OS web application, has it
 ```bash
 cd tools/agent-office && npm ci        # once
 
-npm run demo                            # scripted demo story, DEMO DATA badge
+npm run demo                            # scripted demo story, DEMO DATA badge, nothing executed
 npm run local                           # this checkout's own .agent-orchestration
 KPSS_ORCHESTRATION_ROOT=/path/to/control-worktree/.agent-orchestration npm run local
 ```
 
-From the repo root the same commands are `npm run agent-office:install`,
-`npm run agent-office:demo` and `npm run agent-office:local` (`npm run agent-office` uses
-`DATA_SOURCE`, default demo).
+From the repo root: `npm run agent-office:install`, `npm run agent-office:demo`,
+`npm run agent-office:local` (`npm run agent-office` uses `DATA_SOURCE`, default demo).
 
 Open http://127.0.0.1:4317.
 
 | Variable | Default | Meaning |
 |---|---|---|
 | `DATA_SOURCE` | `demo` | `demo` or `local` |
-| `KPSS_ORCHESTRATION_ROOT` | this checkout's `.agent-orchestration` | `local` only; point it at the control worktree the supervisor actually runs from if that is a different checkout |
+| `KPSS_ORCHESTRATION_ROOT` | this checkout's `.agent-orchestration` | `local` only; the `.agent-orchestration` directory of the control checkout the supervisor runs from. Its parent directory is the **control checkout** whose `npm run agents:*` scripts the control plane runs |
+| `AGENT_OFFICE_CONTROL` | `on` | `off` = the V1 read-only office: no control endpoints at all |
 | `AGENT_OFFICE_PORT` | `4317` | 1024–65535 |
 | `AGENT_OFFICE_HOST` | `127.0.0.1` | only loopback values are accepted |
 | `AGENT_OFFICE_POLL_MS` | `1500` | local-mode poll interval |
 | `DEMO_SPEED` | `1` | demo playback speed |
+
+On Windows the control checkout is typically `C:\Projects\.agent-wt\control`, so
+`KPSS_ORCHESTRATION_ROOT=C:\Projects\.agent-wt\control\.agent-orchestration`. The variable
+is a path only — never a secret.
 
 For UI work: `npm run dev:server` and `npm run dev:ui` (Vite proxies `/api` to the bridge).
 
 ## Architecture
 
 ```
-supervisor (ao.mjs, .agent-orchestration/*)      ← the only authority
-        │  files on disk (read-only)
-        ▼
-server/adapters/local.ts ─┐                       server/adapters/demo.ts
-  checks root, tails       │  OrchestratorAdapter   scripted story,
-  JSONL, polls JSON,       ├─ getSnapshot           metadata.demo = true
-  read-only git            │  getSession / getTasks
-        │                  │  getProviders
-        ▼                  │  getEventsSince(cursor)
-local-normalize.ts        │  subscribe
-  Zod-validated Snapshot  ─┘
-  + canonical OfficeEvents
-        │
-        ▼
-server/http.ts   127.0.0.1 only · GET/HEAD only · SSE /api/stream
-        │
+CONTINUOUS SUPERVISOR + ORCHESTRATOR  (ao.mjs, .agent-orchestration/*)   ← the only authority
+        │ state files (read-only)                    ▲ npm run agents:continue | agents:stop | agents:status
+        ▼                                            │ (verified canonical scripts, fixed argv, no shell)
+READ PATH  server/adapters/local.ts                 CONTROL PATH  server/control/*
+  checks root, tails JSONL, polls JSON,               commands.ts  compile-time allowlist + script check
+  read-only git (rev-parse, log)                      plane.ts     state checks, single-flight, audit
+  local-normalize.ts / handoff.ts                     guard.ts     loopback · Host · Origin · JSON · token
+        │ Zod-validated Snapshot + canonical events   runner.ts    spawn (no shell), bounded, redacted
+        ▼                                            │
+server/http.ts  127.0.0.1 only · GET read API · SSE /api/stream · 3 POST control endpoints
         ▼
 src/  React UI
-  shared/office.ts  deriveOffice(snapshot, events, now) → characters, packets, flashes
-  PixelOffice (canvas) · OpsPanel · EventStream · AgentDrawer
+  TopBar (status, session, wave/slice, task, uptime, LIVE, VIEW, controls)
+  Banners (blocker, safe stop, history) · PixelOffice (canvas) · OpsPanel · EventStream · AgentDrawer
+  shared/office.ts  deriveOffice(snapshot, events, now) → characters, stations, packets, mood
 ```
 
-- `shared/` holds the contract used by both sides: `events.ts` (event types + Zod schema),
-  `snapshot.ts`, `reducer.ts` (demo only) and `office.ts` (pure visual mapping).
-- The browser connects to `/api/stream` (Server-Sent Events). It receives a snapshot and
-  new events, validates both with Zod, keeps at most 500 events, and reconnects with
-  exponential backoff (1 s → 15 s), resuming from the last event id.
+- `shared/` is the contract used by both sides: `events.ts` (canonical events), `snapshot.ts`,
+  `control.ts` (control contract, kept apart from the event stream), `scope.ts` (LIVE vs
+  HISTORY), `office.ts` (pure visual mapping), `reducer.ts` (demo only).
+- The browser connects to `/api/stream` (Server-Sent Events): snapshots, new events and
+  control-plane state, all validated with Zod. It keeps at most 500 events and reconnects with
+  exponential backoff, resuming from the last event id.
+
+## LIVE vs HISTORY
+
+The top bar shows the session status and a **VIEW: LIVE / HISTORY** switch; the timeline has
+`ALL / LIVE / HISTORY` scope chips.
+
+- **LIVE** = events of the *current* continuous session only (`session.json › sessionId`).
+- **HISTORY** = earlier sessions, dry runs, and records written while no session ran. Every
+  history row carries a `HISTORY` badge; detected dry-run records also carry `DRY RUN`. In
+  HISTORY view a banner says so and names the last dry run (`reports/continuous/dry-run.json`).
+  The office, crew and top bar always show the current state.
+
+Evidence, strongest first (`shared/scope.ts`): an explicit dry-run mark → the session id the
+orchestrator stamped on the record → the record's time inside the current session's window.
+A record with no evidence is HISTORY. Dry runs are detected exactly: discovery records
+(`slice.proposed`, `slice.lead`) are written only by `discoverOnce`, which runs either inside
+a running session or as `agents:continue --dry-run`; one written while no session was running
+is a dry run (`server/adapters/local.ts › SessionTracker`). The orchestrator stamps those with
+the *ended* session's id (`recordHistory` reads the current `session.json`), which is why the
+id alone was misleading in V1.
+
+## Control plane (CONTINUE · STATUS · GRACEFUL STOP)
+
+| Button | Runs | Enabled when | Confirmation |
+|---|---|---|---|
+| **CONTINUE** | `npm run agents:continue` | no supervisor running or starting, no stop under way, no BLOCKED task in the queue, owner policy not off, source readable | *Start autonomous development?* with wave, last slice and next expected action; a BLOCKED session also needs “I have taken the human decision this blocker needs” |
+| **STATUS** | `npm run agents:status` | not already running (≥ 3 s apart) | none; output opens in a read-only sheet |
+| **GRACEFUL STOP** | `npm run agents:stop` | a supervisor/runner is active or a crashed session is still marked running; no stop already requested | *Request safe stop?* — the current task reaches a safe point |
+
+- Before anything runs, `<control checkout>/package.json` must map `agents:continue`,
+  `agents:stop` and `agents:status` to the orchestrator's canonical command line **verbatim**,
+  with no `pre`/`post` hooks. Otherwise control shows **CONTROL UNAVAILABLE** and runs nothing.
+- npm is started as `node npm-cli.js run <script>` in the control checkout: no shell, fixed
+  argv, `npm_*` variables of the office's own npm stripped (so `npm --prefix tools/agent-office
+  run local` can never redirect it to the office's package.json).
+- Ten clicks start one supervisor: each action is single-flight, the plane refuses CONTINUE
+  while one runs (`CONTINUE IN PROGRESS`), while the supervisor runs (`ALREADY RUNNING`) and
+  for 45 s after the CLI reported a start (`ALREADY STARTING`); a second stop is
+  `STOP ALREADY REQUESTED`. The orchestrator's own lease guards still apply on top.
+- No kill, ever: `agents:stop` waits up to 15 minutes for a safe point by itself. The UI shows
+  **STOPPING SAFELY…** until the CLI exits, then **SAFE FOR HUMAN TAKEOVER** (or what the CLI
+  reported instead).
+- Every request is audited (`CONTROL_<ACTION>_REQUESTED | ACCEPTED | REJECTED | COMPLETED |
+  FAILED`) in memory and in `.local/control-audit.jsonl` (git-ignored), shown in the timeline
+  under **CONTROL** — never mixed into the orchestrator's event stream.
+- Demo mode has the same buttons, but nothing is executed: the demo story reacts and every
+  result says DEMO.
+
+Details and the threat model: [docs/CONTROL_PLANE.md](docs/CONTROL_PLANE.md).
 
 ## Demo mode
 
-`DATA_SOURCE=demo` replays a ~80 second story in a loop: slice discovery, plan, Gemini
-implements, Claude's tests fail twice, Lead triage escalates Gemini → Claude, Claude takes
-over, review and spec guard pass, commit, a structured handoff, a Claude cooldown, two more
-tasks, slice done, and finally a Lead block that pauses the session.
+`DATA_SOURCE=demo` replays a ~100 s story in a loop: supervisor STARTING → Gemini plans at the
+PLAN board → Claude's Lead review at the lead desk → Gemini implements at its desk → Claude
+tests at the QA bench → TEST_FAILED → Gemini retries → second failure → Lead triage →
+ESCALATION with a task packet flying Gemini → Claude → Claude implements (takeover) → Gemini
+reviews, Codex guards the spec → COMMIT → TASK_DONE → structured handoff → Claude COOLDOWN in
+the break room while Gemini and Codex continue → SLICE_DONE → everyone idle → next discovery →
+Lead BLOCK → BLOCKED banner and red alert → PAUSED → loop. CONTINUE / STOP / STATUS work on
+the story (STOP shows the safe-stop flow and ends STOPPED).
 
-Every demo event has an id `demo-…` and `metadata.demo = true`, and the top bar shows a
-**DEMO DATA** badge. The local adapter never loads demo code, so demo data cannot appear in
-local mode.
+Every demo event has an id `demo-…` and `metadata.demo = true`, each loop is its own
+`demo-session-n`, and the top bar shows **DEMO DATA**. The local adapter never loads demo
+code, so demo data cannot appear in local mode.
 
 ## Local mode
 
 `DATA_SOURCE=local` reads `KPSS_ORCHESTRATION_ROOT`:
 
-- If the root is missing, is not a directory, or lacks `config/orchestration.json` or
-  `scripts/ao.mjs`, the office shows **SOURCE OFFLINE** with the reason. It does not crash.
+- Missing root or missing `config/orchestration.json` / `scripts/ao.mjs` → **SOURCE OFFLINE**
+  with the reason. It does not crash.
 - A corrupt or oversized file is skipped and listed as a diagnostic (**DEGRADED**).
-- A session that says RUNNING with a stale supervisor lease is shown as **STOPPED** (or **STARTING** during the first minute after the owner's grant, before the supervisor's first heartbeat).
+- A session that says RUNNING with a stale supervisor lease is **STOPPED** (or **STARTING**
+  during the first minute after the owner's grant).
 
-Every field and its source file is listed in [docs/SOURCE_MAP.md](docs/SOURCE_MAP.md).
-Values the orchestrator does not record (tokens, cost, quota, plan usage, structured
-handoffs) are shown as `N/A` or "Handoff unavailable", never estimated.
+Every field and its source file is listed in [docs/SOURCE_MAP.md](docs/SOURCE_MAP.md). Values
+the orchestrator does not record (tokens, cost, quota, plan usage) are `N/A`, never estimated.
 
-## Security model
+## Pixel office
 
-- Binds `127.0.0.1` only. Any other `AGENT_OFFICE_HOST` is refused at startup.
-- Rejects requests whose `Host` or `Origin` is not loopback (DNS-rebinding guard).
-- Only `GET`/`HEAD`; everything else is `405`. Fixed endpoints: `/api/health`,
-  `/api/snapshot`, `/api/events?since=`, `/api/tasks`, `/api/stream`. No endpoint takes a
-  path, file name, command or git argument.
-- File access goes through `server/safe-path.ts`: no `..`, no absolute segments, no NUL,
-  symlinks must stay inside the root, and credential-like names (`.env*`, `credentials*`,
-  `*.pem`, `*.key`, `id_*`, `auth.json`, `tokens.json`, cookies, secrets) are refused even
-  inside the root. Task ids from state files are validated before they become paths.
-- Git: only `rev-parse` and `log`, through `execFile` (no shell), with validated refs, a
-  timeout and a scrubbed environment.
-- Everything sent to the browser passes `shared/redact.ts` (API keys, GitHub/Google/Slack/AWS
-  tokens, JWTs, bearer/basic auth, URL credentials, `KEY=value` secrets; secret-named fields
-  are dropped). Role logs, prompts and transcripts are never read, only their names and
-  times.
-- Strict CSP (`default-src 'self'`, no inline scripts), `X-Content-Type-Options`,
-  `frame-ancestors 'none'`, no CORS headers.
+Each character is a **provider** with a fixed identity (name, colours, desk, name plate); the
+**role** is dynamic and decides where in the office the character goes. There are no fake
+Tester / Reviewer / Spec Guardian characters.
 
-## Event model
-
-`shared/events.ts` defines the canonical events, from `SUPERVISOR_STARTED` to
-`GRACEFUL_STOP_STARTED`, with the fields `id, timestamp, event, provider, role, wave, slice,
-task, attempt, maxAttempts, status, message, worktree, commit, fromProvider, toProvider,
-metadata`. `parseEvents` validates each one; a malformed event is dropped and reported as a
-diagnostic, and the rest still load. Events are ordered by timestamp, then id, and
-deduplicated by id on both server and client.
-
-## Pixel mappings
-
-Each character is a **provider**, not a role. Roles move between providers; the character
-walks to the station of the role it holds right now.
-
-| Visual state | Station | Bubble |
+| Role / state | Area | Pose / indicator |
 |---|---|---|
-| IDLE | office floor | — |
-| PLANNING | plan board | plan |
-| IMPLEMENTING | own desk, screen lit | code |
-| TESTING | QA bench | test |
-| REVIEWING | review shelves | review |
-| SPEC_GUARDIAN | spec lectern | spec |
-| WAITING | own desk | wait |
-| RETRYING | own desk | try n/max |
-| COOLDOWN | break room | m:ss countdown |
-| BLOCKED | own desk, red | blocked |
-| DONE | own desk | done |
-| ESCALATION | own desk | takeover |
+| PLANNER, PROPOSER (PLANNING) | PLAN board | pointing at the board (the board's cards are the real queue: ready / running / done / blocked) |
+| IMPLEMENTER (IMPLEMENTING) | own desk on the DEV FLOOR | typing, screen lit |
+| TESTER (TESTING) | QA BENCH | at the bench, test bars animate |
+| REVIEWER (REVIEWING) | REVIEW room | reading a document |
+| SPEC_GUARDIAN | SPEC lectern | reading the spec |
+| LEAD (Lead review / triage) | LEAD DESK (review room) | behind the lead desk, lamp on |
+| WAITING | own desk | clock bubble |
+| RETRYING | own desk | yellow `try n/max` |
+| COOLDOWN | BREAK area | coffee, `m:ss` countdown when the until is known |
+| BLOCKED | where it stands | red alert, `! blocked` |
+| DONE | where it finished | brief check sparkle |
+| ESCALATION | own desk | `takeover`, packet arrives |
+| IDLE | desk → stroll → break, on a deterministic schedule | never a working pose |
 
-A handoff packet flies between desks only on a real `ESCALATION` or `HANDOFF_CREATED` event.
-A commit flash shows only on a real `COMMIT_CREATED`. Under `prefers-reduced-motion`
-characters move instantly and effects are drawn without animation; all information stays in the text panels.
+Workers walk through the doorways between rooms. The room itself carries the supervisor's
+real state: a wall sign (RUNNING, STARTING, SAFE STOP, PAUSED, STOPPED, BLOCKED, IDLE,
+OFFLINE), warm lights while running, dimmed lights when paused/stopped/idle, a red alarm lamp
+and red edge when blocked, and FINISHING tags on workers completing their step during a
+graceful stop. A task packet flies desk to desk only on a real `ESCALATION`,
+`AGENT_ASSIGNED` (with a previous holder) or `HANDOFF_CREATED` event; a commit chip rises
+from the server rack only on a real `COMMIT_CREATED`. The wall clock shows the viewer's real
+time. Under `prefers-reduced-motion` nothing walks, blinks or flies; all information stays in
+the text panels.
+
+The canvas renders at ~30 fps with a cached static layer, fits the stage at any size (V1 used
+integer-only scaling), and on phones becomes a sideways-pannable window so the workers stay
+legible.
 
 ## Operations dashboard
 
-- **Top bar:** session status and phase, wave, slice, task, uptime, data-source badge,
-  connection state.
-- **Crew:** one strip per provider with role, task, attempt, health, cooldown, calls this
-  session and the latest event. Click a strip or a character for the drawer.
-- **Drawer:** provider, role, state, wave, slice, task, attempt, worktree, started, elapsed,
-  latest event, the last events, the structured handoff, and usage (`N/A`).
-- **Blocker**, **next expected action**, **queue**, **metrics** (retries, escalations,
-  commits) and **git** (latest commit, integration HEAD).
-- **Live events:** filters ALL / CLAUDE / GEMINI / CODEX / ERRORS / GIT / SUPERVISOR.
+- **Top bar:** KPSS-OS AUTOPILOT, LIVE indicator (or HISTORY VIEW), status + phase, session
+  id, wave / slice, task, uptime, VIEW switch, control buttons, data-source badge.
+- **Banners:** SOURCE OFFLINE / DEGRADED; **BLOCKED** (wave / slice, reason, category, task,
+  provider, since, recommended next action — only the fields the source records);
+  **STOPPING SAFELY… / SAFE FOR HUMAN TAKEOVER**; **HISTORY VIEW**; control feedback
+  (e.g. `ALREADY RUNNING`).
+- **Crew cards:** provider, role, state, task, slice, attempt, health, cooldown, calls, time in
+  the current role, latest event. Click a card or a character for the drawer.
+- **Next expected:** a kind (WAITING FOR PROVIDER, LEAD REVIEW, RETRY SCHEDULED, COOLDOWN,
+  DISCOVERING, PLANNING, QUEUE EMPTY, READY TO CONTINUE, BLOCKED, PAUSED, STOPPING, …) and a
+  sentence built only from evidence.
+- **Queue, metrics** (retries, escalations, commits), **git** (latest commit, integration HEAD),
+  **latest handoff**.
+- **Agent drawer:** provider, role, state, wave, slice, task, attempt / max, worktree, started,
+  elapsed, time in role, health, cooldown, calls, commit, latest event, the last 20 relevant
+  events (with HISTORY / DRY RUN badges), and the structured handoff. Never raw prompts, model
+  transcripts or log contents.
+- **Timeline:** `ALL · LIVE · HISTORY` and `CLAUDE · GEMINI · CODEX · ERRORS · GIT · CONTROL ·
+  SUPERVISOR`, search by task id / slice id / commit prefix, newest/oldest toggle, at most 300
+  rows rendered from the 500 kept.
+
+### Structured handoff (context diet)
+
+`{taskId, provider, role, status, changedFiles, tests, commit, decisions, risks,
+reviewerNeeds, nextDependency}` is normalized from the records the pipeline already writes per
+attempt (`reports/<task>/attempt-<n>/implementer.json, gates-*.json, tester.json,
+reviewer.json, spec-guardian.json, lead-triage.json, routing.json, independence.json,
+outcome.json`) plus the integrated commit's file list. Model-written text is clipped to one
+line. Without task, provider and status there is no handoff and the UI says
+**Handoff unavailable**. A future canonical `handoff.created` record is already mapped
+(see [docs/FUTURE_ORCHESTRATOR_CHANGE.md](docs/FUTURE_ORCHESTRATOR_CHANGE.md)).
+
+## Security model
+
+- Binds `127.0.0.1` only; any other `AGENT_OFFICE_HOST` is refused at startup. Requests from a
+  non-loopback peer are refused.
+- `Host` must be loopback (DNS-rebinding guard); a cross-origin `Origin` is refused.
+- READ PATH: `GET`/`HEAD` only on `/api/health`, `/api/snapshot`, `/api/events?since=`,
+  `/api/tasks`, `/api/stream`, `/api/control` (state + token), `/api/control/status` (last
+  status output). No endpoint takes a path, file name, command or git argument.
+- CONTROL PATH: exactly `POST /api/control/continue|stop|status`, byte-exact paths, and each
+  request must have a loopback peer and Host, the office page's own `Origin`,
+  `Sec-Fetch-Site: same-origin` when sent, `Content-Type: application/json`, the per-start
+  `x-agent-office-token`, no query string, and a ≤ 256-byte body that is exactly
+  `{"confirm":true}` (CONTINUE: optionally `"acknowledgeBlocker":true`; STATUS: `{}`).
+  Anything else is 400/403/404/405/413/415 and nothing runs. No CORS headers are ever sent.
+- File access goes through `server/safe-path.ts`: no `..`, no absolute segments, no NUL,
+  symlinks must stay inside the root, credential-like names are refused even inside it. The
+  control plane reads exactly two fixed files (`package.json`, `.agent-orchestration/scripts/
+  ao.mjs`) and writes exactly one (`.local/control-audit.jsonl`).
+- Git: only `rev-parse` and `log`, through `execFile` (no shell), validated refs, timeout,
+  scrubbed environment.
+- Everything sent to the browser — snapshots, events, CLI output, audit messages — passes
+  `shared/redact.ts`. Role logs, prompts and transcripts are never read, only their names and
+  times.
+- Strict CSP (`default-src 'self'`, no inline scripts), `X-Content-Type-Options`,
+  `frame-ancestors 'none'`.
+
+## Event model
+
+`shared/events.ts` defines the canonical events, from `SUPERVISOR_STARTED` /
+`SUPERVISOR_ALIVE` to `GRACEFUL_STOP_STARTED`, with the fields `id, timestamp, event,
+provider, role, wave, slice, task, attempt, maxAttempts, status, message, worktree, commit,
+fromProvider, toProvider, metadata`. `parseEvents` validates each one; a malformed event is
+dropped and reported as a diagnostic. Events are ordered by timestamp, then id, and
+deduplicated by id on both server and client. Events the office derives from observed records
+(runner steps, role logs, routing records, the STOP marker, the supervisor lease) carry
+`metadata.derivedFrom`.
 
 ## Tests
 
 ```bash
-npm test          # vitest: adapters, model, security, stream client, UI render
+npm test          # vitest: V1 suite unchanged + V2 (scope, movement, handoff, control, UI)
 npm run typecheck
 npm run build
 ```
+
+The control tests run CONTINUE only with a fake runner. STOP and STATUS also run the real
+canonical CLI end to end, against a throw-away `AO_RUNTIME_DIR`, and assert that the
+repository's own runtime is untouched.
 
 ## Troubleshooting
 
@@ -172,6 +277,10 @@ npm run build
 |---|---|
 | `SOURCE OFFLINE` | `KPSS_ORCHESTRATION_ROOT` is wrong, or the checkout has no supervisor yet (`config/orchestration.json`, `scripts/ao.mjs`) |
 | `DEGRADED` with diagnostics | a state file is corrupt, oversized, or the session says RUNNING without a live lease |
+| `CONTROL UNAVAILABLE` | the control checkout's `package.json` lacks the canonical `agents:*` scripts (or wraps them in hooks), or npm was not found next to Node; hover the chip for the reason |
+| `READ-ONLY` | started with `AGENT_OFFICE_CONTROL=off` |
+| CONTINUE disabled | hover it: already running, a stop is under way, BLOCKED tasks need `agents:unblock` from the CLI, or continuous mode is off in `authorization.json` |
+| LIVE timeline empty | no current session; switch to HISTORY |
 | every provider `UNKNOWN` | no `provider.call` events this session yet |
 | git `N/A` | the integration branch does not exist locally |
 | page shows 403 | open it as `127.0.0.1` or `localhost`, not through another host name |

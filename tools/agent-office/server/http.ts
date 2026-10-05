@@ -1,11 +1,16 @@
-// Loopback-only HTTP server: GET-only JSON API, one SSE stream, and the built UI. No endpoint accepts a path,
-// a command, a git argument or a body; the only client input is an event cursor validated against SAFE_ID.
+// Loopback-only HTTP server. READ PATH: GET-only JSON API, one SSE stream and the built UI; no read endpoint accepts a
+// path, a command, a git argument or a body (the only input is an event cursor validated against SAFE_ID).
+// CONTROL PATH (separate module, server/control/*): exactly three POST endpoints — continue, stop, status — each
+// mapped at compile time to one canonical orchestrator CLI, behind the guards in control/guard.ts.
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
 import type { OrchestratorAdapter } from "./adapter";
 import { LOOPBACK_HOST } from "./config";
 import { PathRejected, SAFE_ID, resolveInside } from "./safe-path";
+import { CONTROL_ACTIONS, type ControlAction } from "../shared/control";
+import type { ControlPlane } from "./control/plane";
+import { guardControlRequest, isLoopbackAddress, readJsonBody } from "./control/guard";
 
 const MIME: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -35,7 +40,13 @@ export interface ServerOptions {
   adapter: OrchestratorAdapter;
   port: number;
   distDir: string;
+  /** The control plane; absent/null = read-only office (V1 behaviour). */
+  control?: ControlPlane | null;
+  /** Per-start token every control POST must carry (served only to same-origin pages by GET /api/control). */
+  controlToken?: string;
 }
+
+const CONTROL_PATH = /^\/api\/control\/(continue|stop|status)$/;
 
 /** Host header allowlist — blocks DNS-rebinding pages from reading the API through a hostile domain. */
 export function isAllowedHost(host: string | undefined, port: number): boolean {
@@ -53,7 +64,7 @@ export function parseCursor(raw: string | null | undefined): string | null {
   return SAFE_ID.test(raw) ? raw : null;
 }
 
-export function createOfficeServer({ adapter, port, distDir }: ServerOptions): http.Server {
+export function createOfficeServer({ adapter, port, distDir, control = null, controlToken = "" }: ServerOptions): http.Server {
   let streams = 0;
 
   const send = (res: http.ServerResponse, status: number, body: unknown) => {
@@ -62,15 +73,19 @@ export function createOfficeServer({ adapter, port, distDir }: ServerOptions): h
   };
 
   const server = http.createServer((req, res) => {
+    if (!isLoopbackAddress(req.socket.remoteAddress)) return send(res, 403, { error: "loopback clients only" });
     if (!isAllowedHost(req.headers.host, port) || !isAllowedOrigin(req.headers.origin, port)) return send(res, 403, { error: "forbidden host or origin" });
+    const url = new URL(req.url ?? "/", `http://${LOOPBACK_HOST}:${port}`);
+
+    if (url.pathname === "/api/control" || url.pathname.startsWith("/api/control/")) return handleControl(req, res, url);
     if (req.method !== "GET" && req.method !== "HEAD") {
       res.setHeader("Allow", "GET, HEAD");
       return send(res, 405, { error: "read-only: only GET is supported" });
     }
-    const url = new URL(req.url ?? "/", `http://${LOOPBACK_HOST}:${port}`);
 
     switch (url.pathname) {
       case "/api/health":
+        // the READ path's health (V1 contract); the control plane reports itself at /api/control
         return send(res, 200, { ok: true, mode: adapter.mode, readOnly: true });
       case "/api/snapshot":
         return send(res, 200, adapter.getSnapshot());
@@ -88,15 +103,29 @@ export function createOfficeServer({ adapter, port, distDir }: ServerOptions): h
         write("snapshot", { type: "snapshot", snapshot: adapter.getSnapshot() });
         const backlog = adapter.getEventsSince(cursor);
         write("events", { type: "events", events: backlog.events, cursor: backlog.cursor }, backlog.cursor);
+        // control state changes with the snapshot (availability) and with control actions; sent only when it changed
+        let lastControl = "";
+        const pushControl = () => {
+          if (!control) return;
+          const json = JSON.stringify({ type: "control", control: control.state() });
+          if (json !== lastControl) {
+            lastControl = json;
+            res.write(`event: control\ndata: ${json}\n\n`);
+          }
+        };
+        pushControl();
         const off = adapter.subscribe((u) => {
           write("snapshot", { type: "snapshot", snapshot: u.snapshot });
           if (u.events.length) write("events", { type: "events", events: u.events, cursor: u.events.at(-1)?.id ?? null }, u.events.at(-1)?.id);
+          pushControl();
         });
+        const offControl = control?.subscribe(pushControl) ?? (() => {});
         const beat = setInterval(() => res.write(": keep-alive\n\n"), HEARTBEAT_MS);
         req.on("close", () => {
           streams--;
           clearInterval(beat);
           off();
+          offControl();
         });
         return;
       }
@@ -105,6 +134,37 @@ export function createOfficeServer({ adapter, port, distDir }: ServerOptions): h
         return serveStatic(url.pathname, res, distDir);
     }
   });
+  /** /api/control[/…]: GET state (and the token) for the office page; POST one of the three allowlisted actions. */
+  function handleControl(req: http.IncomingMessage, res: http.ServerResponse, url: URL): void {
+    if (url.pathname === "/api/control" || url.pathname === "/api/control/status") {
+      if (req.method === "GET" || req.method === "HEAD") {
+        if (!control) return send(res, 200, { mode: "off", available: false, reason: "this office runs read-only (AGENT_OFFICE_CONTROL=off)" });
+        const state = control.state();
+        // the token only goes to /api/control: same-origin pages can read it, cross-origin pages cannot (no CORS)
+        return send(res, 200, url.pathname === "/api/control" ? { ...state, token: controlToken } : { last: state.last.status, inFlight: state.inFlight.status, command: state.commands.status });
+      }
+    }
+    // control paths must be byte-exact: no dot segments, no encoded characters, no trailing slash tricks
+    const rawPath = (req.url ?? "").split("?")[0];
+    if (rawPath !== url.pathname) return send(res, 400, { error: "non-canonical control path" });
+    const m = CONTROL_PATH.exec(url.pathname);
+    if (!m) return send(res, 404, { error: "unknown control endpoint" });
+    if (req.method !== "POST") {
+      res.setHeader("Allow", url.pathname === "/api/control/status" ? "GET, HEAD, POST" : "POST");
+      return send(res, 405, { error: "control actions are POST only" });
+    }
+    if (!control) return send(res, 503, { error: "control is off: this office runs read-only" });
+    const action = m[1] as ControlAction;
+    if (!(CONTROL_ACTIONS as readonly string[]).includes(action)) return send(res, 404, { error: "unknown control endpoint" });
+    const g = guardControlRequest(req, port, controlToken);
+    if (!g.ok) return send(res, g.status, { error: g.error });
+    void readJsonBody(req).then((b) => {
+      if (!b.ok) return send(res, b.status ?? 400, { error: b.error });
+      const r = control.request(action, b.value);
+      send(res, r.status, r.response);
+    });
+  }
+
   server.headersTimeout = 10_000;
   server.requestTimeout = 15_000;
   return server;
