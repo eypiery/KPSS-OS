@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import type { Snapshot } from "../../shared/snapshot";
 import type { ConnectionState } from "../lib/stream-client";
 import { duration, hms, shortTask, waveLabel } from "../lib/format";
+import { STATUS_TR } from "../lib/tr";
 
 export type View = "LIVE" | "HISTORY" | "ALL";
 
@@ -29,27 +30,27 @@ export function TopBar({ snapshot: s, connection, now, view = "LIVE", onView, co
 
       {view === "HISTORY" ? (
         <span className="livepill livepill--history" role="status">
-          HISTORY VIEW
+          GEÇMİŞ GÖRÜNÜMÜ
         </span>
       ) : (
-        <span className={`livepill${live ? " is-live" : ""}`} title={live ? "Streaming from the local bridge" : "Not streaming"}>
+        <span className={`livepill${live ? " is-live" : ""}`} title={live ? "Yerel köprüden canlı akış" : "Akış yok"}>
           <span className="livepill__dot" aria-hidden="true" />
-          {live ? "LIVE" : connection === "connecting" ? "CONNECTING" : "RECONNECTING"}
+          {live ? "CANLI" : connection === "connecting" ? "BAĞLANIYOR" : "YENİDEN BAĞLANIYOR"}
         </span>
       )}
 
       <dl className="topbar__facts">
         <div className={`fact fact--status tone-${statusTone(s.supervisor.status)}`}>
-          <dt>Status</dt>
+          <dt>Durum</dt>
           <dd>
             <span className="dot" aria-hidden="true" />
-            {s.supervisor.status}
+            {STATUS_TR[s.supervisor.status]}
             {s.supervisor.phase && s.supervisor.phase !== s.supervisor.status ? <small> · {s.supervisor.phase}</small> : null}
           </dd>
         </div>
         <div className="fact fact--session">
-          <dt>Session</dt>
-          <dd className="mono" title={s.session.id ?? "no session"}>
+          <dt>Oturum</dt>
+          <dd className="mono" title={s.session.id ?? "oturum yok"}>
             {s.session.id ?? "—"}
           </dd>
         </div>
@@ -60,13 +61,13 @@ export function TopBar({ snapshot: s, connection, now, view = "LIVE", onView, co
           </dd>
         </div>
         <div className="fact">
-          <dt>Task</dt>
+          <dt>Görev</dt>
           <dd className="mono" title={s.work.task ?? undefined}>
             {shortTask(s.work.task, s.work.slice)}
           </dd>
         </div>
         <div className="fact">
-          <dt>Uptime</dt>
+          <dt>Süre</dt>
           <dd className="mono" title={uptime == null ? undefined : duration(uptime)}>
             {uptime == null ? "N/A" : hms(uptime)}
           </dd>
@@ -75,13 +76,13 @@ export function TopBar({ snapshot: s, connection, now, view = "LIVE", onView, co
 
       <div className="topbar__right">
       {onView ? (
-        <div className="viewswitch" role="radiogroup" aria-label="View">
+        <div className="viewswitch" role="radiogroup" aria-label="Görünüm">
           <span className="viewswitch__label" aria-hidden="true">
-            View
+            Görünüm
           </span>
           {(["LIVE", "HISTORY"] as const).map((v) => (
             <button key={v} type="button" role="radio" aria-checked={view === v} className={`viewswitch__opt${view === v ? " is-on" : ""}`} onClick={() => onView(v)}>
-              {v}
+              {v === "LIVE" ? "CANLI" : "GEÇMİŞ"}
             </button>
           ))}
         </div>
@@ -91,16 +92,16 @@ export function TopBar({ snapshot: s, connection, now, view = "LIVE", onView, co
 
       <div className="topbar__source">
         {s.source.mode === "demo" ? (
-          <span className="badge badge--demo" title="Scripted demo story — not a real orchestrator">
+          <span className="badge badge--demo" title="Senaryolu demo — gerçek bir orkestratör değil">
             DEMO DATA
           </span>
         ) : (
-          <span className={`badge badge--${sourceTone}`} title={s.source.diagnostics.join("\n") || "Reading the local orchestrator"}>
-            {s.source.state === "OFFLINE" ? "SOURCE OFFLINE" : `LOCAL · ${s.source.state}`}
+          <span className={`badge badge--${sourceTone}`} title={s.source.diagnostics.join("\n") || "Yerel orkestratör okunuyor"}>
+            {s.source.state === "OFFLINE" ? "KAYNAK ÇEVRİMDIŞI" : `LOCAL · ${s.source.state === "ONLINE" ? "ÇEVRİMİÇİ" : "KISMİ"}`}
           </span>
         )}
-        <span className={`conn conn--${connection}`} title="Connection to the local bridge">
-          {connection === "open" ? "live" : connection === "connecting" ? "connecting…" : "reconnecting…"}
+        <span className={`conn conn--${connection}`} title="Yerel köprü bağlantısı">
+          {connection === "open" ? "bağlı" : connection === "connecting" ? "bağlanıyor…" : "yeniden bağlanıyor…"}
         </span>
       </div>
       </div>

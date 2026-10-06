@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import type { OfficeEvent, ProviderId } from "../shared/events";
+import type { OfficeEvent } from "../shared/events";
 import type { ControlState } from "../shared/control";
 import type { Snapshot } from "../shared/snapshot";
 import { scopeContext, splitByScope } from "../shared/scope";
@@ -8,6 +8,7 @@ import { TopBar, type View } from "./components/TopBar";
 import { PixelOffice } from "./components/PixelOffice";
 import { OpsPanel } from "./components/OpsPanel";
 import { EventStream } from "./components/EventStream";
+import { MessageFeed } from "./components/MessageFeed";
 import { AgentDrawer } from "./components/AgentDrawer";
 import { BlockerBanner, HistoryBanner, SourceBanner, StopBanner } from "./components/Banners";
 import { ControlBar, StatusSheet, type ControlFeedback } from "./components/Controls";
@@ -33,6 +34,15 @@ function useNow(ms = 1000): number {
 }
 
 const VIEW_KEY = "agent-office:view";
+const LOWER_KEY = "agent-office:lower";
+type Lower = "messages" | "events";
+function readLower(): Lower {
+  try {
+    return window.localStorage.getItem(LOWER_KEY) === "events" ? "events" : "messages";
+  } catch {
+    return "messages";
+  }
+}
 function readView(): View {
   try {
     const v = window.localStorage.getItem(VIEW_KEY);
@@ -48,7 +58,7 @@ export function App() {
     return (
       <main className="boot">
         <p className="boot__title">KPSS-OS AUTOPILOT</p>
-        <p className="muted">{connection === "reconnecting" ? "The local bridge is not answering — retrying." : "Connecting to the local bridge…"}</p>
+        <p className="muted">{connection === "reconnecting" ? "Yerel köprü yanıt vermiyor — yeniden deneniyor." : "Yerel köprüye bağlanılıyor…"}</p>
       </main>
     );
   }
@@ -65,7 +75,17 @@ interface OfficeProps {
 }
 
 export function Office({ snapshot, events, connection, control = null, initialNow, initialView }: OfficeProps) {
-  const [selected, setSelected] = useState<ProviderId | null>(null);
+  /** The selected actor: "manager", a worker instance (gemini#2) or a provider. */
+  const [selected, setSelected] = useState<string | null>(null);
+  const [lower, setLowerState] = useState<Lower>(() => (typeof window === "undefined" ? "messages" : readLower()));
+  const setLower = useCallback((l: Lower) => {
+    setLowerState(l);
+    try {
+      window.localStorage.setItem(LOWER_KEY, l);
+    } catch {
+      /* a per-viewer convenience only */
+    }
+  }, []);
   const [view, setViewState] = useState<View>(() => initialView ?? (typeof window === "undefined" ? "LIVE" : readView()));
   const [statusOpen, setStatusOpen] = useState(false);
   const [feedback, setFeedback] = useState<ControlFeedback | null>(null);
@@ -91,7 +111,10 @@ export function Office({ snapshot, events, connection, control = null, initialNo
   // the scope boundary only changes with the session, not with every snapshot
   const sc = scopeContext(snapshot);
   const scopeCtx = useMemo(() => sc, [sc.sessionId, sc.startedAt, sc.stoppedAt, sc.running]); // eslint-disable-line react-hooks/exhaustive-deps
-  const historyCount = useMemo(() => splitByScope(events, scopeCtx).history.length, [events, scopeCtx]);
+  const split = useMemo(() => splitByScope(events, scopeCtx), [events, scopeCtx]);
+  const historyCount = split.history.length;
+  // the team conversation follows the view: LIVE shows the current session's messages only
+  const liveEvents = split.live;
   const audit = control?.audit ?? [];
 
   return (
@@ -113,7 +136,7 @@ export function Office({ snapshot, events, connection, control = null, initialNo
           <div className={`banner banner--feedback tone-${feedback.tone}`} role="status" aria-live="polite">
             <strong>{feedback.headline}</strong>
             {feedback.message ? ` — ${feedback.message}` : ""}
-            <button type="button" className="banner__dismiss" onClick={() => setFeedback(null)} aria-label="Dismiss">
+            <button type="button" className="banner__dismiss" onClick={() => setFeedback(null)} aria-label="Kapat">
               ×
             </button>
           </div>
@@ -123,8 +146,19 @@ export function Office({ snapshot, events, connection, control = null, initialNo
         <PixelOffice snapshot={snapshot} events={events} selected={selected} onSelect={setSelected} stopInFlight={!!control?.inFlight.stop} />
         <OpsPanel snapshot={snapshot} events={events} now={now} onSelect={setSelected} />
       </main>
-      <EventStream events={events} audit={audit} scopeCtx={scopeCtx} scope={view as ScopeFilter} onScope={(s) => setView(s)} />
-      {selected ? <AgentDrawer provider={selected} snapshot={snapshot} events={events} now={now} onClose={close} scopeCtx={scopeCtx} /> : null}
+      <div className={`lower lower--${lower}`}>
+        <div className="lower__tabs" role="tablist" aria-label="Alt panel">
+          <button type="button" role="tab" aria-selected={lower === "messages"} className={`filter${lower === "messages" ? " is-on" : ""}`} onClick={() => setLower("messages")}>
+            EKİP YAZIŞMASI
+          </button>
+          <button type="button" role="tab" aria-selected={lower === "events"} className={`filter${lower === "events" ? " is-on" : ""}`} onClick={() => setLower("events")}>
+            OLAY AKIŞI
+          </button>
+        </div>
+        <MessageFeed className="lower__msgs" snapshot={snapshot} events={view === "HISTORY" ? events : liveEvents} onSelect={setSelected} />
+        <EventStream className="lower__events" events={events} audit={audit} scopeCtx={scopeCtx} scope={view as ScopeFilter} onScope={(s) => setView(s)} />
+      </div>
+      {selected ? <AgentDrawer actor={selected} snapshot={snapshot} events={events} now={now} onClose={close} scopeCtx={scopeCtx} /> : null}
       {statusOpen ? <StatusSheet control={control} onClose={closeStatus} /> : null}
     </div>
   );

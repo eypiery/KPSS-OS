@@ -18,9 +18,9 @@ describe("UI basic render", () => {
     expect(html).toContain("KPSS-OS");
     expect(html).toContain("AUTOPILOT");
     expect(html).toContain("DEMO DATA");
-    for (const p of ["CLAUDE", "GEMINI", "CODEX"]) expect(html).toContain(p);
-    for (const k of ["Ready", "Running", "Done", "Blocked", "Retries", "Escalations", "Commits", "Latest commit", "Integration HEAD", "Next expected"]) expect(html).toContain(k);
-    for (const f of ["ALL", "ERRORS", "GIT", "SUPERVISOR"]) expect(html).toContain(`>${f}<`);
+    for (const p of ["CLAUDE", "GEMINI", "CODEX", "CLAUDE MANAGER"]) expect(html).toContain(p);
+    for (const k of ["Hazır", "Çalışan", "Biten", "Blocked", "Retry", "Escalation", "Commit", "Son commit", "Integration HEAD", "Sıradaki adım", "Ekip yazışması"]) expect(html).toContain(k);
+    for (const f of ["TÜMÜ", "HATALAR", "GIT", "SUPERVISOR"]) expect(html).toContain(`>${f}<`);
     expect(html).toContain("<canvas");
   });
 
@@ -29,23 +29,23 @@ describe("UI basic render", () => {
     s.source.diagnostics = ["KPSS_ORCHESTRATION_ROOT does not exist"];
     const html = renderToStaticMarkup(<Office snapshot={s} events={[]} connection="open" initialNow={Date.now()} />);
     expect(html).not.toContain("DEMO DATA");
-    expect(html).toContain("SOURCE OFFLINE");
+    expect(html).toContain("KAYNAK ÇEVRİMDIŞI");
     expect(html).toContain("N/A");
   });
 
-  it("drawer shows N/A usage and 'Handoff unavailable' without a real handoff", () => {
+  it("drawer shows N/A usage and 'Handoff yok' without a real handoff", () => {
     const s = emptySnapshot("local", "x");
-    const html = renderToStaticMarkup(<AgentDrawer provider="codex" snapshot={s} events={[]} now={Date.now()} onClose={() => {}} />);
-    expect(html).toContain("Handoff unavailable");
-    expect(html).toContain("Tokens N/A");
+    const html = renderToStaticMarkup(<AgentDrawer actor="codex" snapshot={s} events={[]} now={Date.now()} onClose={() => {}} />);
+    expect(html).toContain("Handoff yok");
+    expect(html).toContain("Token N/A");
     expect(html).not.toMatch(/prompt/i);
   });
 
   it("drawer shows a structured handoff when the source provides one", () => {
     const { snapshot, events } = demoState(38);
-    const html = renderToStaticMarkup(<AgentDrawer provider="claude" snapshot={snapshot} events={events} now={Date.now()} onClose={() => {}} />);
+    const html = renderToStaticMarkup(<AgentDrawer actor="claude#1" snapshot={snapshot} events={events} now={Date.now()} onClose={() => {}} />);
     expect(html).toContain("DEMO-T01");
-    expect(html).toContain("Changed files");
-    expect(html).not.toContain("Handoff unavailable");
+    expect(html).toContain("Değişen dosyalar");
+    expect(html).not.toContain("Handoff yok");
   });
 });

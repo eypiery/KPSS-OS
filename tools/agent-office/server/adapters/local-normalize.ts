@@ -2,8 +2,8 @@
 // Nothing here touches the filesystem; local.ts reads, this module maps. Unknown or missing data stays null.
 import crypto from "node:crypto";
 import { z } from "zod";
-import { PROVIDERS, type OfficeEvent, type ProviderId, type Role } from "../../shared/events";
-import { HandoffSchema, activityForRole, emptySnapshot, type DryRun, type Handoff, type NextAction, type ProviderState, type Snapshot } from "../../shared/snapshot";
+import { PROVIDERS, WORKER_ID, type OfficeEvent, type ProviderId, type Role } from "../../shared/events";
+import { HandoffSchema, activityForRole, emptySnapshot, type DryRun, type GovernorState, type Handoff, type NextAction, type ProviderState, type RunnerActive, type Snapshot } from "../../shared/snapshot";
 
 /* ---------------------------------------------------------------- raw record schemas (loose) ---- */
 
@@ -42,7 +42,7 @@ export const RawRunnerSchema = z
     heartbeatAt: optStr,
     stopping: z.boolean().optional(),
     activeWave: z.union([z.number(), str]).nullable().optional(),
-    active: z.array(z.object({ id: str, step: optStr, slot: z.union([z.number(), str]).nullable().optional(), since: optStr }).passthrough()).optional(),
+    active: z.array(z.object({ id: str, step: optStr, slot: z.union([z.number(), str]).nullable().optional(), since: optStr, provider: optStr, worker: optStr }).passthrough()).optional(),
   })
   .passthrough();
 export type RawRunner = z.infer<typeof RawRunnerSchema>;
@@ -193,6 +193,14 @@ export function inFlight(listed: ActiveEntry[], tasks: RawTask[]): ActiveEntry[]
 
 const isProvider = (p: unknown): p is ProviderId => typeof p === "string" && (PROVIDERS as readonly string[]).includes(p);
 const asStr = (v: unknown): string | null => (typeof v === "string" ? v : null);
+/** A worker instance id exactly as the governor writes it (gemini#2); anything else is dropped. */
+export const asWorker = (v: unknown): string | null => (typeof v === "string" && WORKER_ID.test(v) ? v : null);
+/** One short line of model-written text (a summary, a reason): first line only, clipped — never a transcript. */
+const oneLine = (v: unknown, max = 200): string | null => {
+  if (typeof v !== "string") return null;
+  const first = v.split("\n").find((l) => l.trim())?.trim() ?? "";
+  return first ? (first.length > max ? `${first.slice(0, max - 1)}…` : first) : null;
+};
 const asInt = (v: unknown): number | null => (typeof v === "number" && Number.isInteger(v) && v >= 0 ? v : null);
 
 export function eventId(source: string, line: string): string {
@@ -260,7 +268,7 @@ export function mapOrchestratorEvent(rec: Record<string, unknown>, id: string, m
         : [];
     case "provider.call":
       return isProvider(rec.provider)
-        ? [{ ...b, event: "PROVIDER_CALL", provider: rec.provider, role: ROLE_BY_KEY[asStr(rec.role) ?? ""] ?? null, task: asStr(rec.task), status: rec.ok ? "ok" : asStr(rec.errorKind) ?? "failed", metadata: { ...meta, ms: rec.ms } }]
+        ? [{ ...b, event: "PROVIDER_CALL", provider: rec.provider, role: ROLE_BY_KEY[asStr(rec.role) ?? ""] ?? null, task: asStr(rec.task), worker: asWorker(rec.worker), status: rec.ok ? "ok" : asStr(rec.errorKind) ?? "failed", metadata: { ...meta, ms: rec.ms, ...(typeof rec.depth === "string" ? { depth: rec.depth } : {}) } }]
         : [];
     case "runner.start":
       return [{ ...b, event: "RUNNER_STARTED", provider: "system", wave: asInt(rec.wave), metadata: meta }];
@@ -271,8 +279,14 @@ export function mapOrchestratorEvent(rec: Record<string, unknown>, id: string, m
       const h = HandoffSchema.safeParse(rec.handoff);
       if (!h.success) return [];
       const to = isProvider(rec.to) ? rec.to : null;
-      return [{ ...b, event: "HANDOFF_CREATED", provider: h.data.provider, role: h.data.role, task: h.data.taskId, commit: h.data.commit && /^[0-9a-f]{4,64}$/i.test(h.data.commit) ? h.data.commit : null, fromProvider: to ? h.data.provider : null, toProvider: to, metadata: { ...meta, handoff: h.data } }];
+      // the Manager-era record also carries the worker, a one-line summary and who works next (lib/handoff.mjs)
+      const raw = (rec.handoff ?? {}) as { worker?: { id?: unknown; depth?: unknown }; summary?: unknown; next?: { action?: unknown; to?: unknown } };
+      const next = raw.next && typeof raw.next.action === "string" && /^(none|retry|escalate|takeover|human)$/.test(raw.next.action) ? { action: raw.next.action, to: isProvider(raw.next.to) ? raw.next.to : null } : null;
+      return [{ ...b, event: "HANDOFF_CREATED", provider: h.data.provider, role: h.data.role, task: h.data.taskId, attempt: h.data.attempt ?? null, worker: asWorker(raw.worker?.id), commit: h.data.commit && /^[0-9a-f]{4,64}$/i.test(h.data.commit) ? h.data.commit : null, fromProvider: to ? h.data.provider : null, toProvider: to, metadata: { ...meta, handoff: h.data, ...(next ? { next } : {}), ...(oneLine(raw.summary) ? { summary: oneLine(raw.summary) } : {}), ...(typeof raw.worker?.depth === "string" ? { depth: raw.worker.depth } : {}) } }];
     }
+    case "governor.wait":
+      // the Budget/Limit Governor held a ready task back (lib/governor.mjs › noteWait): a wait, never a failure
+      return task ? [{ ...b, event: "GOVERNOR_WAIT", provider: "system", task, status: asStr(rec.kind), message: oneLine(rec.reason, 300), metadata: { ...meta, kind: rec.kind } }] : [];
     case "independence.degraded":
     case "readonly.violation":
       return [{ ...b, event: "WARNING", provider: "system", task, message: String(rec.type), metadata: meta }];
@@ -352,6 +366,8 @@ export interface LocalState {
   continuousEnabled?: boolean | null;
   lastDryRun?: DryRun | null;
   handoffs?: Handoff[];
+  /** V3: the Budget/Limit Governor state (null = no governor block in the orchestrator's config). */
+  governor?: GovernorState | null;
   /** The latest real (not dry-run) Lead BLOCK verdict from history.jsonl › slice.lead. */
   leadBlock?: { sessionId: string | null; slice: string | null; provider: ProviderId | null; at: string } | null;
 }
@@ -480,6 +496,9 @@ export function buildSnapshot(st: LocalState): Snapshot {
   s.policy = { continuousEnabled: st.continuousEnabled ?? null };
   s.history = { lastDryRun: st.lastDryRun ?? null };
   s.handoffs = st.handoffs ?? [];
+  s.governor = st.governor ?? null;
+  s.runnerActive = runnerAlive ? runnerActiveOf(st.runner?.active ?? [], st.tasks) : [];
+  s.taskTitles = taskTitles(st.tasks);
   s.nextAction = nextAction(s, sess, st, active);
   s.nextExpectedAction = legacyNextAction(s, sess);
   return s;
@@ -610,27 +629,29 @@ export function legacyNextAction(s: Snapshot, sess: RawSession | null): string |
 const cap = (p: string) => p.charAt(0).toUpperCase() + p.slice(1);
 const hhmm = (iso: string) => new Date(iso).toISOString().slice(11, 16) + " UTC";
 const STEP_ORDER = ["prepare", "implement", "scope", "gates", "tester", "review", "source-check", "commit", "regate"];
-const STEP_VERB: Record<string, string> = { implement: "implementing", running: "implementing", tester: "testing", testing: "testing", review: "reviewing" };
+const STEP_VERB: Record<string, string> = { implement: "uyguluyor", running: "uyguluyor", tester: "test ediyor", testing: "test ediyor", review: "inceliyor" };
+const ROLE_VERB: Record<string, string> = { IMPLEMENTER: "uyguluyor", TESTER: "test ediyor", REVIEWER: "inceliyor", SPEC_GUARDIAN: "spec kontrolü yapıyor", PLANNER: "planlıyor", PROPOSER: "öneriyor" };
 
 /** The next thing that happens, from real state only; each branch names the record that justifies it. */
 export function nextAction(s: Snapshot, sess: RawSession | null, st: LocalState, active: NonNullable<RawRunner["active"]>): NextAction | null {
   const status = s.supervisor.status;
-  if (status === "BLOCKED") return { kind: "BLOCKED", text: s.blocker?.humanDecision ? `Human decision: ${s.blocker.humanDecision}` : "Waiting for a human decision (see the blocker)" };
-  if (s.supervisor.stopRequested && (status === "RUNNING" || status === "STARTING" || s.supervisor.runnerAlive)) return { kind: "STOPPING", text: "Graceful stop: the current step finishes at a safe point; nothing new is claimed" };
-  if (status === "PAUSED") return { kind: "PAUSED", text: `Paused${sess?.pauseReason ? ` (${sess.pauseReason.slice(0, 160)})` : ""} — the owner resumes with "devam et"` };
-  if (status === "STOPPED") return { kind: "STOPPED", text: 'Supervisor is not alive (crashed or not started) — the owner resumes with "devam et"' };
-  if (status === "STARTING") return { kind: "STARTING", text: "Supervisor starting: waiting for its first heartbeat" };
-  if (sess?.phase === "COOLDOWN" && sess.cooldownUntil) return { kind: "COOLDOWN", text: `Provider cooldown until ${hhmm(sess.cooldownUntil)}${sess.cooldownReason ? ` — ${sess.cooldownReason.slice(0, 120)}` : ""}` };
+  if (status === "BLOCKED") return { kind: "BLOCKED", text: s.blocker?.humanDecision ? `İnsan kararı: ${s.blocker.humanDecision}` : "İnsan kararı bekleniyor (engele bakın)" };
+  if (s.supervisor.stopRequested && (status === "RUNNING" || status === "STARTING" || s.supervisor.runnerAlive)) return { kind: "STOPPING", text: "Güvenli durdurma: mevcut adım güvenli noktada biter; yeni iş alınmaz" };
+  if (status === "PAUSED") return { kind: "PAUSED", text: `Duraklatıldı${sess?.pauseReason ? ` (${sess.pauseReason.slice(0, 160)})` : ""} — sahibi "devam et" ile sürdürür` };
+  if (status === "STOPPED") return { kind: "STOPPED", text: 'Supervisor çalışmıyor (çöktü ya da başlatılmadı) — sahibi "devam et" ile sürdürür' };
+  if (status === "STARTING") return { kind: "STARTING", text: "Supervisor başlıyor: ilk heartbeat bekleniyor" };
+  if (sess?.phase === "COOLDOWN" && sess.cooldownUntil) return { kind: "COOLDOWN", text: `Provider cooldown: ${hhmm(sess.cooldownUntil)} saatine kadar${sess.cooldownReason ? ` — ${sess.cooldownReason.slice(0, 120)}` : ""}` };
 
   // a task in flight: who it waits for (a provider holding a role) or which deterministic step comes next
   const first = active[0];
   if (first && s.work.task) {
     const holder = (["claude", "gemini", "codex"] as const).find((p) => s.providers[p].task === first.id && s.providers[p].role);
-    const att = s.work.attempt != null ? ` (attempt ${s.work.attempt}${s.work.maxAttempts ? `/${s.work.maxAttempts}` : ""})` : "";
+    const att = s.work.attempt != null ? ` (deneme ${s.work.attempt}${s.work.maxAttempts ? `/${s.work.maxAttempts}` : ""})` : "";
     if (holder) {
       const role = s.providers[holder].role;
-      const verb = role === "LEAD" ? "Lead triage of" : (STEP_VERB[first.step ?? ""] ?? role?.toLowerCase().replace("_", " ") ?? "working on");
-      return { kind: role === "LEAD" ? "LEAD_REVIEW" : "WAITING_FOR_PROVIDER", text: `Waiting for ${cap(holder)}: ${verb} ${first.id}${att}` };
+      if (role === "LEAD") return { kind: "LEAD_REVIEW", text: `Claude Manager triage yapıyor: ${first.id}${att}` };
+      const verb = STEP_VERB[first.step ?? ""] ?? (role ? ROLE_VERB[role] : null) ?? "çalışıyor";
+      return { kind: "WAITING_FOR_PROVIDER", text: `${cap(holder)} bekleniyor: ${first.id} ${verb}${att}` };
     }
     const cur = (first.step ?? "").startsWith("gate") ? "gates" : (first.step ?? "");
     const i = STEP_ORDER.indexOf(cur === "running" ? "implement" : cur === "testing" ? "gates" : cur);
@@ -641,11 +662,11 @@ export function nextAction(s: Snapshot, sess: RawSession | null, st: LocalState,
   const phase = sess?.phase;
   if (status === "RUNNING" && (phase === "DISCOVERING" || phase === "PLANNING")) {
     const lead = (["claude", "gemini", "codex"] as const).find((p) => s.providers[p].role === "LEAD");
-    if (lead) return { kind: "LEAD_REVIEW", text: `Lead review (${cap(lead)}) of the ${phase === "DISCOVERING" ? "proposed slice" : "plan"}` };
+    if (lead) return { kind: "LEAD_REVIEW", text: `Claude Manager ${phase === "DISCOVERING" ? "önerilen slice'ı" : "planı"} inceliyor${lead === "claude" ? "" : ` (${cap(lead)})`}` };
     const worker = (["claude", "gemini", "codex"] as const).find((p) => s.providers[p].role === "PROPOSER" || s.providers[p].role === "PLANNER");
     return phase === "DISCOVERING"
-      ? { kind: "DISCOVERING", text: `Discovering the next slice${worker ? ` (${cap(worker)} proposing)` : ""} → Lead review` }
-      : { kind: "PLANNING", text: `Planning ${sess?.activeSlice ?? "the authorized slice"}${worker ? ` (${cap(worker)})` : ""} → Lead plan review` };
+      ? { kind: "DISCOVERING", text: `Sonraki slice aranıyor${worker ? ` (${cap(worker)} öneriyor)` : ""} → Manager incelemesi` }
+      : { kind: "PLANNING", text: `${sess?.activeSlice ?? "Yetkili slice"} planlanıyor${worker ? ` (${cap(worker)})` : ""} → Manager plan incelemesi` };
   }
 
   const ready = st.tasks.filter((t) => t.status === "ready");
@@ -655,19 +676,19 @@ export function nextAction(s: Snapshot, sess: RawSession | null, st: LocalState,
   if (status === "RUNNING") {
     if (retry) {
       const nb = (retry as { notBefore?: unknown }).notBefore;
-      const after = typeof nb === "string" && Date.parse(nb) > st.now ? ` after ${hhmm(nb)} (provider back-off)` : "";
+      const after = typeof nb === "string" && Date.parse(nb) > st.now ? `, ${hhmm(nb)} sonrası (provider back-off)` : "";
       const max = st.config?.retry?.maxAttempts;
-      return { kind: "RETRY_SCHEDULED", text: `Retry scheduled: ${retry.id} attempt ${(retry.attemptCount ?? 0) + 1}${max ? `/${max}` : ""}${after}` };
+      return { kind: "RETRY_SCHEDULED", text: `Retry planlandı: ${retry.id} deneme ${(retry.attemptCount ?? 0) + 1}${max ? `/${max}` : ""}${after}` };
     }
-    if (open.length) return { kind: "PIPELINE", text: `${open.length} open task(s) — the runner claims ${ready[0]?.id ?? "the next ready task"} next` };
-    return { kind: "QUEUE_EMPTY", text: "Queue empty — the supervisor discovers the next slice" };
+    if (open.length) return { kind: "PIPELINE", text: `${open.length} açık görev — runner sıradaki olarak ${ready[0]?.id ?? "hazır görevi"} alır` };
+    return { kind: "QUEUE_EMPTY", text: "Kuyruk boş — supervisor sonraki slice'ı arar" };
   }
 
   // no running session
-  if (blockedTasks.length) return { kind: "BLOCKED", text: `${blockedTasks.length} task(s) BLOCKED — decide, then agents:unblock (CLI)` };
-  if (st.continuousEnabled === false) return { kind: "WAITING_FOR_USER", text: "Continuous mode is switched off by the owner (authorization.json › continuous.enabled)" };
-  if (st.continuousEnabled === true) return { kind: "READY_TO_CONTINUE", text: `Ready to continue — "devam et" starts a new session${open.length ? ` (${open.length} queued task(s) run first)` : ""}` };
-  return { kind: "IDLE", text: "No session" };
+  if (blockedTasks.length) return { kind: "BLOCKED", text: `${blockedTasks.length} görev BLOCKED — karar verin, sonra agents:unblock (CLI)` };
+  if (st.continuousEnabled === false) return { kind: "WAITING_FOR_USER", text: "Continuous mod sahibi tarafından kapalı (authorization.json › continuous.enabled)" };
+  if (st.continuousEnabled === true) return { kind: "READY_TO_CONTINUE", text: `Devam etmeye hazır — "devam et" yeni oturum başlatır${open.length ? ` (önce kuyruktaki ${open.length} görev çalışır)` : ""}` };
+  return { kind: "IDLE", text: "Oturum yok" };
 }
 
 function isoOrNull(v: string | null | undefined): string | null {
@@ -675,3 +696,23 @@ function isoOrNull(v: string | null | undefined): string | null {
   const t = Date.parse(v);
   return Number.isNaN(t) ? null : new Date(t).toISOString();
 }
+
+/** runner.json › active[] as the office shows it (worker/provider only when the orchestrator records them). */
+export function runnerActiveOf(active: NonNullable<RawRunner["active"]>, tasks: RawTask[]): RunnerActive[] {
+  return inFlight(active, tasks)
+    .slice(0, 16)
+    .map((a) => {
+      const worker = asWorker(a.worker);
+      const provider = isProvider(a.provider) ? a.provider : worker ? (worker.split("#")[0] as ProviderId) : null;
+      const since = typeof a.since === "string" && !Number.isNaN(Date.parse(a.since)) ? new Date(Date.parse(a.since)).toISOString() : null;
+      return { task: a.id, worker, provider, step: typeof a.step === "string" ? a.step.slice(0, 40) : null, slot: a.slot != null ? `slot-${a.slot}` : null, since };
+    });
+}
+
+/** The real task titles (the task message the team shows), bounded. */
+export function taskTitles(tasks: RawTask[]): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const t of tasks.slice(-300)) if (typeof t.title === "string" && t.title.trim()) out[t.id] = t.title.trim().slice(0, 160);
+  return out;
+}
+

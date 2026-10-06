@@ -6,6 +6,10 @@ import type { ProviderId } from "../../shared/events";
 import type { BubbleIcon, CharacterModel, HandoffPacket, OfficeModel, OfficeMood, Tone } from "../../shared/office";
 import { BOARD, COFFEE, DESKS, DESK_W, H, RACK, ROOMS, W, WALL_H, seatOf, type Point } from "./scene";
 
+/** The Claude Manager's colours: Claude's own look plus brass — command, not another engineer. */
+export const MANAGER_GOLD = "#EBCB6B";
+export const MANAGER_GOLD_DARK = "#A88A3A";
+
 type Ctx = CanvasRenderingContext2D;
 
 export const PIXEL_FONT = "'Pixelify Sans', 'Silkscreen', monospace";
@@ -139,20 +143,20 @@ export function drawStatic(ctx: Ctx) {
     r(ctx, wx + 1, 4, 26, 8, C.sky);
     r(ctx, wx + 13, 4, 1, 8, C.partition);
   }
-  text(ctx, "KPSS-OS · AGENT OFFICE", 4, 11, 6, C.label, "left", 600);
+  text(ctx, "KPSS-OS · AJAN OFİSİ", 4, 11, 6, C.label, "left", 600);
 
   // plan board frame (cards are dynamic)
   r(ctx, BOARD.x - 1, BOARD.y - 1, BOARD.w + 2, BOARD.h + 2, "#8C7A66");
   r(ctx, BOARD.x, BOARD.y, BOARD.w, BOARD.h, "#E9E4D8");
   for (let i = 1; i < 4; i++) r(ctx, BOARD.x + (BOARD.w / 4) * i, BOARD.y + 2, 1, BOARD.h - 4, "#CFC6B4");
-  const cols = ["READY", "RUN", "DONE", "BLKD"];
+  const cols = ["HAZIR", "İŞTE", "BİTTİ", "BLOK"];
   cols.forEach((c, i) => text(ctx, c, BOARD.x + (BOARD.w / 4) * i + BOARD.w / 8, BOARD.y + 6, 4, "#6B5A48", "center"));
   r(ctx, 30, 58, 14, 3, "#6B442D"); // marker tray
 
-  // a rug under the open floor where idle workers stroll
-  r(ctx, 88, 112, 106, 46, "#4E3527");
-  r(ctx, 90, 114, 102, 42, "#573B2C");
-  for (let x = 94; x < 190; x += 8) r(ctx, x, 114, 1, 42, "#5E4131");
+  // a rug under the open floor where idle workers stroll (in front of the second desk row)
+  r(ctx, 88, 140, 104, 36, "#4E3527");
+  r(ctx, 90, 142, 100, 32, "#573B2C");
+  for (let x = 94; x < 188; x += 8) r(ctx, x, 142, 1, 32, "#5E4131");
   // desks
   for (const p of ["claude", "gemini", "codex"] as ProviderId[]) drawDesk(ctx, p);
   // dev floor props: plant, water cooler, server rack body
@@ -193,8 +197,17 @@ export function drawStatic(ctx: Ctx) {
   r(ctx, 226, 136, 20, 5, C.paper);
   r(ctx, 235, 136, 1, 5, "#B9AE98");
 
-  // lead desk back panel (front is a prop, drawn over the Lead)
+  // the Manager's office: desk back panel (the front is drawn over the Manager), a brass-framed org chart on the
+  // wall (one node above three) and a brass threshold — the only room in the office trimmed in the Manager's colour
   r(ctx, 274, 134, 36, 3, "#2C2236");
+  r(ctx, 266, 125, 15, 11, MANAGER_GOLD_DARK);
+  r(ctx, 267, 126, 13, 9, "#2A2236");
+  r(ctx, 272, 127, 3, 2, MANAGER_GOLD);
+  r(ctx, 273, 129, 1, 2, MANAGER_GOLD_DARK);
+  r(ctx, 269, 131, 9, 1, MANAGER_GOLD_DARK);
+  for (const nx of [269, 273, 277]) r(ctx, nx, 132, 2, 2, "#9DB2FF");
+  r(ctx, 264, 179, 56, 1, MANAGER_GOLD_DARK);
+  r(ctx, 300, 113, 16, 1, MANAGER_GOLD);
 
   // lounge: couch, coffee machine, plant, side table, small window
   r(ctx, 8, 140, 42, 7, "#7A4E5E");
@@ -210,17 +223,22 @@ export function drawStatic(ctx: Ctx) {
   r(ctx, 54, 150, 12, 3, C.deskTop);
   r(ctx, 58, 153, 4, 6, C.deskEdge);
 
-  // room labels on small plates (readable at any scale)
+  // room labels on small plates (readable at any scale); the Manager's office plate is brass
   for (const room of Object.values(ROOMS)) {
     const w = Math.ceil(measure(ctx, room.label, 5, 600)) + 6;
-    ctx.fillStyle = "rgba(14, 11, 22, 0.55)";
+    const lead = room === ROOMS.lead;
+    ctx.fillStyle = lead ? MANAGER_GOLD : "rgba(14, 11, 22, 0.55)";
     ctx.fillRect(room.x + 2, room.y + 2, w, 8);
-    text(ctx, room.label, room.x + 5, room.y + 8, 5, C.label, "left", 600);
+    text(ctx, room.label, room.x + 5, room.y + 8, 5, lead ? "#2A1A08" : C.label, "left", 600);
   }
 }
 
 function drawDesk(ctx: Ctx, p: ProviderId) {
-  const d = DESKS[p];
+  drawDeskAt(ctx, p, DESKS[p]);
+}
+
+/** A worker desk at any position (V3: the second row is drawn only for instances that exist). */
+export function drawDeskAt(ctx: Ctx, p: ProviderId, d: Point) {
   const look = LOOK[p];
   // floor mat in the provider's colour: whose desk this is reads from across the room
   ctx.fillStyle = `${look.accent}2e`;
@@ -258,17 +276,19 @@ export interface Ambient {
   queue: { ready: number; running: number; done: number; blocked: number } | null;
   /** Wall clock (the viewer's real local time). */
   clock: Date;
+  /** V3: every drawn worker desk and whether its instance is typing at it (replaces `working` for the monitors). */
+  desks?: { p: ProviderId; at: Point; working: boolean }[];
 }
 
 const MOOD_SIGN: Record<OfficeMood, { text: string; color: string }> = {
-  RUNNING: { text: "● RUNNING", color: C.ok },
-  STARTING: { text: "STARTING", color: C.ok },
-  STOPPING: { text: "SAFE STOP", color: C.warn },
-  PAUSED: { text: "PAUSED", color: C.warn },
-  STOPPED: { text: "STOPPED", color: "#AEB6C8" },
+  RUNNING: { text: "● ÇALIŞIYOR", color: C.ok },
+  STARTING: { text: "BAŞLIYOR", color: C.ok },
+  STOPPING: { text: "GÜVENLİ DUR", color: C.warn },
+  PAUSED: { text: "DURAKLADI", color: C.warn },
+  STOPPED: { text: "DURDU", color: "#AEB6C8" },
   BLOCKED: { text: "BLOCKED", color: C.error },
-  IDLE: { text: "IDLE", color: "#AEB6C8" },
-  OFFLINE: { text: "OFFLINE", color: "#7D8698" },
+  IDLE: { text: "BOŞTA", color: "#AEB6C8" },
+  OFFLINE: { text: "ÇEVRİMDIŞI", color: "#7D8698" },
 };
 
 export function drawAmbient(ctx: Ctx, a: Ambient) {
@@ -317,9 +337,9 @@ export function drawAmbient(ctx: Ctx, a: Ambient) {
   } else r(ctx, 305, 6, 7, 6, "#4A3A3A");
 
   // desk monitors
-  for (const p of ["claude", "gemini", "codex"] as ProviderId[]) {
-    const d = DESKS[p];
-    if (a.working[p]) {
+  const monitors = a.desks ?? (["claude", "gemini", "codex"] as ProviderId[]).map((p) => ({ p, at: DESKS[p], working: a.working[p] }));
+  for (const { p, at: d, working } of monitors) {
+    if (working) {
       r(ctx, d.x + 9, d.y - 12, 16, 9, C.screenOn);
       const scroll = motion ? Math.floor(t / 170) : 0;
       for (let i = 0; i < 4; i++) {
@@ -455,9 +475,9 @@ export function poseFor(c: CharacterModel, moving: boolean, seated: boolean): Po
 
 const BACK_POSES: ReadonlySet<Pose> = new Set(["type", "sit", "plan"]);
 
-/** A 16×30 worker. `at` is the feet position. */
-export function drawCharacter(ctx: Ctx, p: ProviderId, at: Point, pose: Pose, t: number, facing: -1 | 1, opts: { selected: boolean; motion: boolean; alarm: boolean }) {
-  const L = LOOK[p];
+/** A 16×30 worker. `at` is the feet position. `manager` dresses Claude as the Claude Manager (brass crown + sash). */
+export function drawCharacter(ctx: Ctx, p: ProviderId, at: Point, pose: Pose, t: number, facing: -1 | 1, opts: { selected: boolean; motion: boolean; alarm: boolean; manager?: boolean }) {
+  const L = opts.manager ? { ...LOOK[p], shirt: "#3B3150", shirtDark: "#2A2140", accent: MANAGER_GOLD, detail: MANAGER_GOLD } : LOOK[p];
   const x = Math.round(at.x) - 8;
   const y = Math.round(at.y);
   const f = opts.motion ? Math.floor(t / 170) % 2 : 0;
@@ -547,7 +567,20 @@ export function drawCharacter(ctx: Ctx, p: ProviderId, at: Point, pose: Pose, t:
   }
 
   // provider signature details
-  if (p === "claude") {
+  if (opts.manager) {
+    // brass crown over the hair, a sash across the jacket, a gold collar: the one figure dressed for command
+    r(ctx, x + 4, y - 30, 8, 2, MANAGER_GOLD);
+    r(ctx, x + 4, y - 32, 1, 2, MANAGER_GOLD);
+    r(ctx, x + 7, y - 33, 2, 3, MANAGER_GOLD);
+    r(ctx, x + 11, y - 32, 1, 2, MANAGER_GOLD);
+    r(ctx, x + 7, y - 31, 2, 1, "#E05A47");
+    r(ctx, x + 5, y - 18, 6, 1, MANAGER_GOLD);
+    if (!back) {
+      for (let i = 0; i < 6; i++) r(ctx, x + 4 + i, y - 17 + i, 2, 1, MANAGER_GOLD_DARK);
+      r(ctx, x + 5, y - 24, 3, 1, "#2A2140"); // Claude's glasses
+      r(ctx, x + 9, y - 24, 3, 1, "#2A2140");
+    }
+  } else if (p === "claude") {
     r(ctx, x + 5, y - 18, 6, 1, L.detail); // collar
     if (!back) {
       r(ctx, x + 5, y - 24, 3, 1, "#2A2140"); // glasses
@@ -576,7 +609,10 @@ export function drawCharacter(ctx: Ctx, p: ProviderId, at: Point, pose: Pose, t:
 
 /** A desk chair in front of a seated provider (drawn after the character so it hides the legs). */
 export function drawChair(ctx: Ctx, p: ProviderId) {
-  const s = seatOf(p);
+  drawChairAt(ctx, seatOf(p));
+}
+
+export function drawChairAt(ctx: Ctx, s: Point) {
   const x = Math.round(s.x);
   const y = Math.round(s.y);
   r(ctx, x - 6, y - 14, 12, 8, C.chair);
@@ -650,20 +686,24 @@ export function drawBubble(ctx: Ctx, at: Point, label: string, tone: Tone, icon:
 
 const PLATE_TONE: Record<Tone, string> = { neutral: "#AEB6C8", work: "#DDE3EC", warn: "#F2B84B", error: "#FF8A84", ok: "#6BD49A" };
 
-/** Name plate under the feet: provider name (its colour) + current state; readable on any floor. */
-export function drawNamePlate(ctx: Ctx, p: ProviderId, at: Point, state: string, tone: Tone, selected: boolean) {
-  const L = LOOK[p];
-  const name = p.toUpperCase();
+/**
+ * Name plate under the feet: provider name (its colour) + current state; readable on any floor. V3 passes the
+ * instance name (GEMINI#2) and, for the Claude Manager, a brass plate.
+ */
+export function drawNamePlate(ctx: Ctx, p: ProviderId, at: Point, state: string, tone: Tone, selected: boolean, opts: { name?: string; gold?: boolean } = {}) {
+  const L = opts.gold ? { ...LOOK[p], accent: MANAGER_GOLD } : LOOK[p];
+  const name = opts.name ?? p.toUpperCase();
   const nw = measure(ctx, name, 6, 600);
   const sw = measure(ctx, state, 5, 400);
   const w = Math.ceil(Math.max(nw, sw)) + 8;
   const x = clamp(Math.round(at.x - w / 2), 1, W - w - 1);
   const y = Math.min(Math.round(at.y + 3), H - 17);
   const cx = x + w / 2;
-  ctx.fillStyle = selected ? "rgba(20, 16, 34, 0.95)" : "rgba(14, 11, 22, 0.82)";
+  ctx.fillStyle = opts.gold ? (selected ? "rgba(52, 38, 10, 0.97)" : "rgba(40, 29, 8, 0.92)") : selected ? "rgba(20, 16, 34, 0.95)" : "rgba(14, 11, 22, 0.82)";
   ctx.fillRect(x, y, w, 15);
   ctx.fillRect(x + 1, y - 1, w - 2, 17);
-  r(ctx, x + 1, y - 1, w - 2, 1, selected ? L.accent : `${L.accent}88`);
+  r(ctx, x + 1, y - 1, w - 2, 1, selected || opts.gold ? L.accent : `${L.accent}88`);
+  if (opts.gold) r(ctx, x + 1, y + 15, w - 2, 1, MANAGER_GOLD_DARK);
   text(ctx, name, cx, y + 6, 6, L.accent, "center", 600);
   text(ctx, state, cx, y + 13, 5, PLATE_TONE[tone], "center", 400);
 }
@@ -684,6 +724,24 @@ export function drawPacket(ctx: Ctx, pk: HandoffPacket, motion: boolean) {
   r(ctx, p.x - 4, p.y - 1, 9, 10, "rgba(0,0,0,0.3)");
   r(ctx, p.x - 4, p.y - 2, 8, 10, "#F4EFE2");
   r(ctx, p.x - 4, p.y - 2, 8, 2, LOOK[pk.from].accent);
+  for (let i = 0; i < 3; i++) r(ctx, p.x - 3, p.y + 2 + i * 2, 6, 1, "#8C7A66");
+}
+
+/** V3: a task packet flying between two actors (assignment down to a worker, handoff/result up to the Manager). */
+export function drawPacketBetween(ctx: Ctx, a: Point, b: Point, accent: string, progress: number, motion: boolean) {
+  const k = motion ? Math.min(1, Math.max(0, progress)) : 1;
+  const ease = k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
+  const pos = (kk: number) => ({ x: a.x + (b.x - a.x) * kk, y: a.y + (b.y - a.y) * kk - Math.sin(Math.PI * kk) * 16 });
+  if (motion) {
+    for (let i = 1; i <= 4; i++) {
+      const pp = pos(Math.max(0, ease - i * 0.05));
+      r(ctx, pp.x, pp.y + 4, 2, 2, `rgba(242, 184, 75, ${0.55 - i * 0.12})`);
+    }
+  }
+  const p = pos(ease);
+  r(ctx, p.x - 4, p.y - 1, 9, 10, "rgba(0,0,0,0.3)");
+  r(ctx, p.x - 4, p.y - 2, 8, 10, "#F4EFE2");
+  r(ctx, p.x - 4, p.y - 2, 8, 2, accent);
   for (let i = 0; i < 3; i++) r(ctx, p.x - 3, p.y + 2 + i * 2, 6, 1, "#8C7A66");
 }
 

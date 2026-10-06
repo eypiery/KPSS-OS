@@ -3,6 +3,7 @@ import type { OfficeEvent } from "../../shared/events";
 import type { ControlAuditEvent } from "../../shared/control";
 import type { ScopeContext } from "../../shared/scope";
 import { clock, eventDetail, humanize } from "../lib/format";
+import { FILTER_TR } from "../lib/timeline";
 import { CATEGORY_FILTERS, SCOPE_FILTERS, buildTimeline, filterTimeline, type CategoryFilter, type ScopeFilter, type TimelineItem } from "../lib/timeline";
 
 export { FILTERS } from "../lib/timeline";
@@ -27,11 +28,12 @@ interface Props {
   scopeCtx?: ScopeContext;
   scope?: ScopeFilter;
   onScope?: (s: ScopeFilter) => void;
+  className?: string;
 }
 
 const NO_SESSION: ScopeContext = { sessionId: null, startedAt: null, stoppedAt: null, running: false };
 
-export function EventStream({ events, audit = [], scopeCtx = NO_SESSION, scope: scopeProp, onScope }: Props) {
+export function EventStream({ events, audit = [], scopeCtx = NO_SESSION, scope: scopeProp, onScope, className = "" }: Props) {
   const [ownScope, setOwnScope] = useState<ScopeFilter>("ALL");
   const scope = scopeProp ?? ownScope;
   const setScope = onScope ?? setOwnScope;
@@ -44,29 +46,29 @@ export function EventStream({ events, audit = [], scopeCtx = NO_SESSION, scope: 
   const counts = useMemo(() => ({ live: all.filter((i) => i.scope === "live").length, history: all.filter((i) => i.scope === "history").length }), [all]);
 
   return (
-    <section className={`stream stream--${scope.toLowerCase()}`} aria-label="Event timeline">
+    <section className={`stream stream--${scope.toLowerCase()}${className ? ` ${className}` : ""}`} aria-label="Olay akışı">
       <div className="stream__bar">
-        <h2 className="stream__title">{scope === "HISTORY" ? "History" : scope === "LIVE" ? "Live events" : "All events"}</h2>
-        <div className="filters" role="radiogroup" aria-label="Scope">
+        <h2 className="stream__title">{scope === "HISTORY" ? "Geçmiş olaylar" : scope === "LIVE" ? "Canlı olaylar" : "Tüm olaylar"}</h2>
+        <div className="filters" role="radiogroup" aria-label="Kapsam">
           {SCOPE_FILTERS.map((f) => (
             <button key={f} type="button" role="radio" aria-checked={scope === f} className={`filter filter--scope${scope === f ? " is-on" : ""}`} onClick={() => setScope(f)}>
-              {f}
+              {FILTER_TR[f]}
             </button>
           ))}
         </div>
-        <div className="filters" role="group" aria-label="Category">
+        <div className="filters" role="group" aria-label="Kategori">
           {CATEGORY_FILTERS.map((f) => (
             <button key={f} type="button" aria-pressed={category === f} className={`filter${category === f ? " is-on" : ""}`} onClick={() => setCategory(category === f ? null : f)}>
-              {f}
+              {FILTER_TR[f]}
             </button>
           ))}
         </div>
-        <input className="stream__search" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="task / slice / sha" aria-label="Search by task id, slice id or commit prefix" spellCheck={false} />
-        <button type="button" className="filter" onClick={() => setOrder(order === "newest" ? "oldest" : "newest")} aria-label={`Order: ${order} first. Toggle`}>
-          {order === "newest" ? "NEWEST ↓" : "OLDEST ↓"}
+        <input className="stream__search" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="görev / slice / sha" aria-label="Görev, slice ya da commit önekiyle ara" spellCheck={false} />
+        <button type="button" className="filter" onClick={() => setOrder(order === "newest" ? "oldest" : "newest")} aria-label={`Sıra: önce ${order === "newest" ? "en yeni" : "en eski"}. Değiştir`}>
+          {order === "newest" ? "EN YENİ ↓" : "EN ESKİ ↓"}
         </button>
         <span className="stream__count muted">
-          {counts.live} live · {counts.history} history · {rows.length} shown
+          {counts.live} canlı · {counts.history} geçmiş · {rows.length} gösteriliyor
         </span>
       </div>
       <ol className="stream__list" aria-live={scope === "HISTORY" ? "off" : "polite"} aria-relevant="additions">
@@ -76,15 +78,15 @@ export function EventStream({ events, audit = [], scopeCtx = NO_SESSION, scope: 
           <li className="ev ev--empty muted">
             {scope === "LIVE" && !scopeCtx.sessionId ? (
               <>
-                No live session — the stream shows the current session only.{" "}
+                Canlı oturum yok — akış yalnız güncel oturumu gösterir.{" "}
                 {counts.history ? (
                   <button type="button" className="linklike" onClick={() => setScope("HISTORY")}>
-                    Show {counts.history} history record(s)
+                    {counts.history} geçmiş kaydı göster
                   </button>
                 ) : null}
               </>
             ) : (
-              "No events match these filters."
+              "Bu filtrelere uyan olay yok."
             )}
           </li>
         )}
@@ -101,7 +103,7 @@ function Row({ item }: { item: TimelineItem }) {
         <time className="ev__time" dateTime={c.timestamp}>
           {clock(c.timestamp)}
         </time>
-        <span className="ev__who who--control">CONTROL</span>
+        <span className="ev__who who--control">KONTROL</span>
         <span className="ev__type">{c.event}</span>
         <span className="ev__detail">
           {c.demo ? <span className="tag tag--demo">DEMO</span> : null}
@@ -120,7 +122,7 @@ function Row({ item }: { item: TimelineItem }) {
       <span className={`ev__who who--${e.provider ?? "system"}`}>{(e.provider ?? "system").toUpperCase()}</span>
       <span className="ev__type">{e.event}</span>
       <span className="ev__detail">
-        {item.scope === "history" ? <span className="tag tag--history">HISTORY</span> : null}
+        {item.scope === "history" ? <span className="tag tag--history">GEÇMİŞ</span> : null}
         {item.dryRun ? <span className="tag tag--dry">DRY RUN</span> : null}
         {eventDetail(e)}
       </span>

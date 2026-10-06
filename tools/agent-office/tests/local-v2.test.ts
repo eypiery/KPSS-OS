@@ -80,7 +80,7 @@ describe("LIVE vs HISTORY evidence: the W4-I dry run", () => {
     const { snapshot: s } = await adapterFor(makeRoot(scenario())).refresh();
     expect(s.supervisor.status).toBe("BLOCKED");
     expect(s.blocker).toMatchObject({ category: "other", slice: "W4-I", provider: "claude", wave: 4, humanDecision: "decide which source is authoritative" });
-    expect(s.nextAction).toEqual({ kind: "BLOCKED", text: "Human decision: decide which source is authoritative" });
+    expect(s.nextAction).toEqual({ kind: "BLOCKED", text: "İnsan kararı: decide which source is authoritative" });
     expect(s.session.stoppedAt).toBe(iso(-200_000));
   });
 
@@ -249,14 +249,14 @@ describe("next expected action kinds (evidence only)", () => {
   };
 
   it("waiting for the provider that holds the role", async () => {
-    expect((await next(defaultFixture())).nextAction).toEqual({ kind: "WAITING_FOR_PROVIDER", text: "Waiting for Gemini: implementing W4-H-T02 (attempt 2/3)" });
+    expect((await next(defaultFixture())).nextAction).toEqual({ kind: "WAITING_FOR_PROVIDER", text: "Gemini bekleniyor: W4-H-T02 uyguluyor (deneme 2/3)" });
   });
 
   it("retry scheduled, queue empty", async () => {
     const fx = defaultFixture();
     fx.runner = null;
     fx.tasks = [task("W4-H-T03", { status: "ready", attemptCount: 1 })];
-    expect((await next(fx)).nextAction).toEqual({ kind: "RETRY_SCHEDULED", text: "Retry scheduled: W4-H-T03 attempt 2/3" });
+    expect((await next(fx)).nextAction).toEqual({ kind: "RETRY_SCHEDULED", text: "Retry planlandı: W4-H-T03 deneme 2/3" });
     fx.tasks = [task("W4-H-T03", { status: "done", attemptCount: 1 })];
     expect((await next(fx)).nextAction?.kind).toBe("QUEUE_EMPTY");
   });
@@ -292,7 +292,7 @@ describe("next expected action kinds (evidence only)", () => {
     disc.roleLogs = [{ dir: ["reports", "continuous", "discovery-w4"], name: "lead-claude-cli.log", mtime: NOW - 3_000 }];
     const s = await next(disc);
     expect(s.providers.claude).toMatchObject({ role: "LEAD", activity: "LEAD_REVIEW" });
-    expect(s.nextAction).toEqual({ kind: "LEAD_REVIEW", text: "Lead review (Claude) of the proposed slice" });
+    expect(s.nextAction).toEqual({ kind: "LEAD_REVIEW", text: "Claude Manager önerilen slice'ı inceliyor" });
   });
 
   it("a blocked task is attributed to the provider of its blocked execution", async () => {

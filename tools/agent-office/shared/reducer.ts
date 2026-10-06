@@ -70,6 +70,8 @@ export function applyEvent(prev: Snapshot, ev: OfficeEvent): Snapshot {
     touch(p, { activity: "IDLE", health: "READY", role: null, roleStartedAt: null });
   }
 
+  trackWorkers(s, ev, p);
+
   switch (ev.event) {
     case "SUPERVISOR_STARTED":
     case "SUPERVISOR_RESUMED": {
@@ -209,3 +211,32 @@ export function applyEvent(prev: Snapshot, ev: OfficeEvent): Snapshot {
   }
   return s;
 }
+
+const STEP_BY_EVENT: Partial<Record<OfficeEvent["event"], string>> = { IMPLEMENTATION_STARTED: "implement", TEST_STARTED: "tester", REVIEW_STARTED: "review", SPEC_REVIEW_STARTED: "review" };
+
+/**
+ * runnerActive as the runner would list it: a task is held by the worker instance that implements it (events with a
+ * `worker`) from its implementation start until it is done, blocked, re-queued, escalated, or the supervisor stops.
+ */
+function trackWorkers(s: Snapshot, ev: OfficeEvent, p: ProviderId | null): void {
+  const list = (s.runnerActive ??= []);
+  const at = ev.task ? list.findIndex((a) => a.task === ev.task) : -1;
+  if (ev.event === "SUPERVISOR_STOPPED") {
+    s.runnerActive = [];
+    return;
+  }
+  if (!ev.task) return;
+  if (ev.event === "TASK_DONE" || (ev.event === "BLOCKED" && ev.provider !== "supervisor") || ev.event === "ESCALATION" || (ev.event === "TASK_QUEUED" && /^requeued/.test(ev.message ?? ""))) {
+    if (at !== -1) list.splice(at, 1);
+    return;
+  }
+  if ((ev.event === "IMPLEMENTATION_STARTED" || (ev.event === "AGENT_ASSIGNED" && ev.role === "IMPLEMENTER")) && ev.worker && p) {
+    const entry = { task: ev.task, worker: ev.worker, provider: p, step: "implement", slot: ev.worktree ?? (at !== -1 ? list[at]!.slot : null), since: at !== -1 && list[at]!.worker === ev.worker ? list[at]!.since : ev.timestamp };
+    if (at !== -1) list[at] = entry;
+    else list.push(entry);
+    return;
+  }
+  const step = STEP_BY_EVENT[ev.event];
+  if (step && at !== -1) list[at] = { ...list[at]!, step };
+}
+

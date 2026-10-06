@@ -11,6 +11,19 @@ export const CATEGORY_FILTERS = ["CLAUDE", "GEMINI", "CODEX", "ERRORS", "GIT", "
 export type CategoryFilter = (typeof CATEGORY_FILTERS)[number];
 /** The filter row as the spec lists it: ALL LIVE HISTORY CLAUDE GEMINI CODEX ERRORS GIT CONTROL SUPERVISOR. */
 export const FILTERS = [...SCOPE_FILTERS, ...CATEGORY_FILTERS] as const;
+/** What the filter row shows (Turkish; provider and git names stay as they are). */
+export const FILTER_TR: Record<(typeof FILTERS)[number], string> = {
+  ALL: "TÜMÜ",
+  LIVE: "CANLI",
+  HISTORY: "GEÇMİŞ",
+  CLAUDE: "CLAUDE",
+  GEMINI: "GEMINI",
+  CODEX: "CODEX",
+  ERRORS: "HATALAR",
+  GIT: "GIT",
+  CONTROL: "KONTROL",
+  SUPERVISOR: "SUPERVISOR",
+};
 
 export type TimelineItem =
   | { kind: "event"; id: string; timestamp: string; t: number; event: OfficeEvent; scope: "live" | "history"; dryRun: boolean }

@@ -11,6 +11,16 @@ export const ACTORS = [...PROVIDERS, "system", "supervisor"] as const;
 export const ActorSchema = z.enum(ACTORS);
 export type Actor = z.infer<typeof ActorSchema>;
 
+/** A worker instance of a provider, as the Budget/Limit Governor names it (runner.json › active[].worker): gemini#2. */
+export const WORKER_ID = /^(claude|gemini|codex)#\d{1,2}$/;
+export const WorkerIdSchema = z.string().regex(WORKER_ID);
+export function workerProvider(id: string): ProviderId | null {
+  return WORKER_ID.test(id) ? (id.split("#")[0] as ProviderId) : null;
+}
+export function workerNumber(id: string): number {
+  return WORKER_ID.test(id) ? Number(id.split("#")[1]) : 0;
+}
+
 export const ROLES = ["LEAD", "PLANNER", "IMPLEMENTER", "TESTER", "REVIEWER", "SPEC_GUARDIAN", "PROPOSER"] as const;
 export const RoleSchema = z.enum(ROLES);
 export type Role = z.infer<typeof RoleSchema>;
@@ -66,6 +76,8 @@ export const EVENT_TYPES = [
   "BLOCKED",
   "GRACEFUL_STOP_STARTED",
   "ROADMAP_CHANGED",
+  /** The Budget/Limit Governor holds a ready task back (worker cap, cooldown, internal budget, independence). */
+  "GOVERNOR_WAIT",
   "WARNING",
 ] as const;
 export const EventTypeSchema = z.enum(EVENT_TYPES);
@@ -91,6 +103,8 @@ export const OfficeEventSchema = z.object({
   commit: z.string().regex(/^[0-9a-f]{4,64}$/i).nullable().optional(),
   fromProvider: ProviderIdSchema.nullable().optional(),
   toProvider: ProviderIdSchema.nullable().optional(),
+  /** The worker instance that did this (implementer calls, handoffs) — Budget/Limit Governor era orchestrators only. */
+  worker: WorkerIdSchema.nullable().optional(),
   metadata: z.record(z.string(), z.unknown()).optional(),
 });
 export type OfficeEvent = z.infer<typeof OfficeEventSchema>;

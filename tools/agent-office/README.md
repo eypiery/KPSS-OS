@@ -222,6 +222,41 @@ line. Without task, provider and status there is no handoff and the UI says
 **Handoff unavailable**. A future canonical `handoff.created` record is already mapped
 (see [docs/FUTURE_ORCHESTRATOR_CHANGE.md](docs/FUTURE_ORCHESTRATOR_CHANGE.md)).
 
+## V3: Claude Manager, worker instances, Governor, team conversation
+
+The dashboard is in Turkish; technical words the team uses as-is (slice, task, handoff, review,
+cooldown, retry, commit, worker, BLOCKED) stay in English. The bridge protocol (event names,
+control codes, CLI output) stays English and is translated in `src/lib/tr.ts` only.
+
+- **Claude Manager** (`shared/team.ts › deriveTeam`): one, read-only — it decides (slice/plan
+  review, triage: retry / takeover / BLOCK), it never writes code. It has its own office in the
+  pixel plan (YÖNETİCİ, brass trim, crown and sash) and its own brass card on the panel; it never
+  walks to a worker desk. Its state comes only from `LEAD_*` / triage events.
+- **Worker instances**: `claude#1`, `gemini#1`, `gemini#2`, `codex#1` … — as many as the
+  Governor's worker cap (`config › governor.workers`) or as the records actually show, never
+  invented. The holder of a task comes from `runner.json › active[].worker` (local) or the event's
+  `worker`; a verifier role runs on a free instance of its provider. Each instance is ACTIVE /
+  IDLE / COOLDOWN / BLOCKED; the pools count them plus the tasks the Governor holds back. In the
+  office, instance #n sits in desk row n (two rows drawn; #3+ are listed on the panel).
+- **Budget/Limit Governor** (`shared/governor.ts`, a read-only mirror of
+  `scripts/lib/governor.mjs`): measured provider CALLS in the rolling window
+  (`state/budget/calls.jsonl`) against the orchestrator's **internal conservative limits** —
+  never a subscription quota, never tokens, never an estimate. Levels OK → CONSERVE →
+  MANAGER_ONLY → EXHAUSTED, the Manager reserve, live cooldowns (`state/provider-health.json`)
+  and the waits of open tasks (`state/governor.json`). A provider without a configured limit shows
+  its count and "limit yok". An orchestrator without a `governor` block shows "Governor kaydı yok".
+- **Team conversation** (`deriveMessages`): who gave whom what and who answered —
+  Manager → worker assignments, worker → Manager results and handoffs, escalations, Manager
+  decisions, Governor waits/cooldowns, blocks addressed to the human. Every line is built from
+  event fields plus the real task title (`queue/tasks/*.json › title`) and the handoff's own
+  one-line `summary`; nothing is a model's reasoning, prompt or transcript (model-written text is
+  cut to its first line, ≤ 200 chars). Wide screens show it beside the event stream; narrower
+  ones switch between them with tabs.
+
+Local mode reads three more files, all read-only: `state/budget/calls.jsonl` (its newest 512 KB,
+re-read only when it changed), `state/governor.json`, and the `governor` block of
+`config/orchestration.json`. The control surface is unchanged from V2.
+
 ## Security model
 
 - Binds `127.0.0.1` only; any other `AGENT_OFFICE_HOST` is refused at startup. Requests from a
@@ -262,7 +297,7 @@ deduplicated by id on both server and client. Events the office derives from obs
 ## Tests
 
 ```bash
-npm test          # vitest: V1 suite unchanged + V2 (scope, movement, handoff, control, UI)
+npm test          # vitest: V1 + V2 suites + V3 (governor, instances, Manager, conversation, office)
 npm run typecheck
 npm run build
 ```

@@ -1,32 +1,38 @@
 import { useEffect, useRef } from "react";
-import { PROVIDERS, type OfficeEvent, type ProviderId } from "../../shared/events";
-import { deriveOffice } from "../../shared/office";
+import type { OfficeEvent } from "../../shared/events";
+import { deriveCrew, type ActorModel } from "../../shared/crew";
 import type { Snapshot } from "../../shared/snapshot";
-import { DESKS, H, W, atSeat, hitTest, routeBetween, seatOf, stepToward, targetFor, type Point } from "../pixel/scene";
+import { deriveTeam } from "../../shared/team";
+import { GOVERNOR_POINT, H, W, atWorkerSeat, deskOf, hitTestActors, routeBetween, stepToward, workerSeat, workerTarget, type Point } from "../pixel/scene";
 import {
   LEAD_DESK_DEPTH,
+  LOOK,
+  MANAGER_GOLD,
   drawAmbient,
   drawBubble,
-  drawChair,
+  drawChairAt,
   drawCharacter,
   drawCommitFlash,
+  drawDeskAt,
   drawDone,
   drawFinishing,
   drawLeadDeskFront,
   drawLighting,
   drawMood,
   drawNamePlate,
-  drawPacket,
+  drawPacketBetween,
   drawStatic,
   poseFor,
+  text,
 } from "../pixel/draw";
 import { useReducedMotion } from "../lib/useReducedMotion";
 
 interface Props {
   snapshot: Snapshot;
   events: OfficeEvent[];
-  selected: ProviderId | null;
-  onSelect: (p: ProviderId) => void;
+  /** The selected actor: "manager", a worker instance (gemini#2) or a provider. */
+  selected: string | null;
+  onSelect: (id: string) => void;
   /** A graceful stop requested through the control plane is still running. */
   stopInFlight?: boolean;
 }
@@ -44,9 +50,9 @@ export function PixelOffice({ snapshot, events, selected, onSelect, stopInFlight
   const live = useRef({ snapshot, events, selected, stopInFlight });
   live.current = { snapshot, events, selected, stopInFlight };
   const reduced = useReducedMotion();
-  const positions = useRef<Record<ProviderId, Point> | null>(null);
-  /** Per worker: where it is heading and the doorway waypoints still ahead. */
-  const routes = useRef<Partial<Record<ProviderId, { target: Point; queue: Point[] }>>>({});
+  /** Per actor (manager / worker instance): where it stands, where it is heading and the doorway waypoints ahead. */
+  const positions = useRef<Record<string, Point>>({});
+  const routes = useRef<Record<string, { target: Point; queue: Point[] }>>({});
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -91,8 +97,11 @@ export function PixelOffice({ snapshot, events, selected, onSelect, stopInFlight
     ro.observe(wrap);
     const phoneMq = window.matchMedia?.(PHONE_QUERY);
     phoneMq?.addEventListener("change", resize);
-    // labels use the pixel font: rebuild the static layer once the font has loaded
-    void document.fonts?.ready.then(() => buildStatic());
+    // labels use the pixel font (Turkish letters live in its latin-ext subset): rebuild the static layer once loaded
+    void Promise.all([document.fonts?.load(`600 6px 'Pixelify Sans'`, "YÖNETİCİ GELİŞTİRME ÇŞĞÜ"), document.fonts?.ready]).then(() => buildStatic(), () => buildStatic());
+
+    const targetOf = (a: ActorModel, now: number, current?: Point): Point => (a.manager ? workerTarget(a.provider, 1, "lead", now) : workerTarget(a.provider, a.n, a.station, now, current));
+    const seatedAt = (a: ActorModel, at: Point) => !a.manager && atWorkerSeat(a.provider, a.n, at);
 
     let raf = 0;
     let last = performance.now();
@@ -105,87 +114,99 @@ export function PixelOffice({ snapshot, events, selected, onSelect, stopInFlight
       last = nowPerf;
       const now = Date.now();
       const { snapshot: snap, events: evs, selected: sel, stopInFlight: stopping } = live.current;
-      const model = deriveOffice(snap, evs, now, { stopInFlight: stopping });
+      const crew = deriveCrew(snap, evs, now, { stopInFlight: stopping });
       const motion = !reduced;
+      const actors = [crew.manager, ...crew.workers];
 
-      const pos = (positions.current ??= Object.fromEntries(PROVIDERS.map((p) => [p, targetFor(p, model.characters[p].station, now)])) as Record<ProviderId, Point>);
-      const moving: Record<ProviderId, boolean> = { claude: false, gemini: false, codex: false };
-      const facing: Record<ProviderId, -1 | 1> = { claude: 1, gemini: 1, codex: 1 };
-      for (const p of PROVIDERS) {
-        const route = routes.current[p];
+      const pos = positions.current;
+      for (const id of Object.keys(pos)) if (!actors.some((a) => a.id === id)) delete pos[id];
+      const moving: Record<string, boolean> = {};
+      const facing: Record<string, -1 | 1> = {};
+      for (const a of actors) {
+        pos[a.id] ??= targetOf(a, now);
+        const route = routes.current[a.id];
         // "here" (blocked / just finished) keeps the destination the worker was already heading to, never a mid-walk stop
-        const target = model.characters[p].station === "here" ? (route?.target ?? pos[p]) : targetFor(p, model.characters[p].station, now, pos[p]);
-        if (!route || route.target.x !== target.x || route.target.y !== target.y) routes.current[p] = { target, queue: routeBetween(pos[p], target) };
-        const r = routes.current[p]!;
+        const target = a.station === "here" ? (route?.target ?? pos[a.id]!) : targetOf(a, now, pos[a.id]);
+        if (!route || route.target.x !== target.x || route.target.y !== target.y) routes.current[a.id] = { target, queue: routeBetween(pos[a.id]!, target) };
+        const r = routes.current[a.id]!;
+        facing[a.id] = 1;
+        moving[a.id] = false;
         if (!motion) {
-          pos[p] = target;
+          pos[a.id] = target;
           r.queue = [];
           continue;
         }
         const next = r.queue[0];
         if (!next) continue;
-        const st = stepToward(pos[p], next, dt);
-        pos[p] = st.pos;
-        facing[p] = st.facing;
+        const st = stepToward(pos[a.id]!, next, dt);
+        pos[a.id] = st.pos;
+        facing[a.id] = st.facing;
         if (!st.moving) r.queue.shift();
-        moving[p] = r.queue.length > 0;
+        moving[a.id] = r.queue.length > 0;
       }
-      const seated = Object.fromEntries(PROVIDERS.map((p) => [p, !moving[p] && atSeat(p, pos[p])])) as Record<ProviderId, boolean>;
+      const seated = Object.fromEntries(actors.map((a) => [a.id, !moving[a.id] && seatedAt(a, pos[a.id]!)]));
 
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.imageSmoothingEnabled = false;
       if (staticLayer) ctx.drawImage(staticLayer, 0, 0);
       ctx.setTransform(scale, 0, 0, scale, 0, 0);
 
-      const vis = PROVIDERS.map((p) => model.characters[p].visual);
-      drawLighting(ctx, model.mood);
+      // second-row desks exist only for instances the governor allows (or the runner shows)
+      for (const w of crew.workers) if (w.n > 1) drawDeskAt(ctx, w.provider, deskOf(w.provider, w.n)!);
+
+      const vis = actors.map((a) => a.visual);
+      drawLighting(ctx, crew.mood);
       drawAmbient(ctx, {
         t: now,
         motion,
-        mood: model.mood,
-        working: Object.fromEntries(PROVIDERS.map((p) => [p, seated[p] && ["CODING", "RETRYING", "ESCALATION"].includes(model.characters[p].visual)])) as Record<ProviderId, boolean>,
+        mood: crew.mood,
+        working: { claude: false, gemini: false, codex: false },
+        desks: crew.workers.map((w) => ({ p: w.provider, at: deskOf(w.provider, w.n)!, working: !!seated[w.id] && ["CODING", "RETRYING", "ESCALATION"].includes(w.visual) })),
         activePlan: vis.includes("PLANNING"),
         activeQa: vis.includes("TESTING"),
         activeReview: vis.includes("REVIEWING"),
         activeSpec: vis.includes("SPEC_GUARDIAN"),
-        activeLead: vis.includes("LEAD_REVIEW"),
-        cooling: vis.includes("COOLDOWN") || PROVIDERS.some((p) => model.characters[p].idleSpot === "lounge"),
+        activeLead: crew.manager.visual === "LEAD_REVIEW",
+        cooling: vis.includes("COOLDOWN") || crew.workers.some((w) => w.idleSpot === "lounge"),
         queue: snap.queue,
         clock: new Date(now),
       });
 
-      // depth-sorted: characters, the chairs in front of the desks, the Lead's desk front
+      // depth-sorted: characters, the chairs in front of the desks, the Manager's desk front
       type Item = { depth: number; draw: () => void };
       const items: Item[] = [];
-      for (const p of PROVIDERS) {
-        const c = model.characters[p];
+      actors.forEach((a, i) => {
         items.push({
-          depth: pos[p].y,
-          draw: () => drawCharacter(ctx, p, pos[p], poseFor(c, moving[p], seated[p]), now + PROVIDERS.indexOf(p) * 97, facing[p], { selected: sel === p, motion, alarm: c.visual === "BLOCKED" }),
+          depth: pos[a.id]!.y,
+          draw: () => drawCharacter(ctx, a.provider, pos[a.id]!, poseFor(asCharacter(a), !!moving[a.id], !!seated[a.id]), now + i * 97, facing[a.id] ?? 1, { selected: isSelected(sel, a), motion, alarm: a.visual === "BLOCKED", manager: a.manager }),
         });
-        items.push({ depth: seatOf(p).y + 0.5, draw: () => drawChair(ctx, p) });
-      }
+        if (!a.manager) items.push({ depth: workerSeat(a.provider, a.n).y + 0.5, draw: () => drawChairAt(ctx, workerSeat(a.provider, a.n)) });
+      });
       items.push({ depth: LEAD_DESK_DEPTH, draw: () => drawLeadDeskFront(ctx) });
       for (const it of items.sort((a, b) => a.depth - b.depth)) it.draw();
 
-      drawMood(ctx, model.mood, now, motion);
-      for (const pk of model.packets) drawPacket(ctx, pk, motion);
-      if (model.commitFlash) drawCommitFlash(ctx, model.commitFlash, now, motion);
+      drawMood(ctx, crew.mood, now, motion);
+      const head = (id: string): Point | null => (id === "governor" ? GOVERNOR_POINT : pos[id] ? { x: pos[id]!.x, y: pos[id]!.y - 34 } : null);
+      for (const pk of crew.packets) {
+        const a = head(pk.from);
+        const b = head(pk.to);
+        if (a && b) drawPacketBetween(ctx, a, b, pk.color === "governor" || pk.color === "manager" ? MANAGER_GOLD : LOOK[pk.color].accent, pk.progress, motion);
+      }
+      if (crew.commitFlash) drawCommitFlash(ctx, crew.commitFlash, now, motion);
+      if (crew.hidden > 0) text(ctx, `+${crew.hidden} worker (panelde)`, 202, 176, 5, "#AEB6C8", "right");
 
-      const order = [...PROVIDERS].sort((a, b) => pos[a].y - pos[b].y);
-      for (const p of order) {
-        const c = model.characters[p];
-        if (c.bubble && !moving[p]) {
-          const anchor = seated[p] ? { x: pos[p].x, y: DESKS[p].y + 14 } : pos[p];
-          drawBubble(ctx, anchor, c.bubble, c.tone, c.icon, now, motion);
+      const order = [...actors].sort((a, b) => pos[a.id]!.y - pos[b.id]!.y);
+      for (const a of order) {
+        const at = pos[a.id]!;
+        if (a.bubble && !moving[a.id]) {
+          // the Manager's bubble floats above its crown
+          const anchor = seated[a.id] ? { x: at.x, y: deskOf(a.provider, a.n)!.y + 14 } : a.manager ? { x: at.x, y: at.y - 5 } : at;
+          drawBubble(ctx, anchor, a.bubble, a.tone, a.icon, now, motion);
         }
-        if (c.doneFresh && !moving[p]) drawDone(ctx, pos[p], now, motion);
-        if (c.finishing && !moving[p]) drawFinishing(ctx, pos[p]);
+        if (a.doneFresh && !moving[a.id]) drawDone(ctx, at, now, motion);
+        if (a.finishing && !moving[a.id]) drawFinishing(ctx, at);
       }
-      for (const p of order) {
-        const c = model.characters[p];
-        drawNamePlate(ctx, p, pos[p], c.label, c.tone, sel === p);
-      }
+      for (const a of order) drawNamePlate(ctx, a.provider, pos[a.id]!, a.label, a.tone, isSelected(sel, a), a.manager ? { name: "CLAUDE MANAGER", gold: true } : { name: a.id.toUpperCase() });
     };
     raf = requestAnimationFrame(frame);
 
@@ -195,12 +216,12 @@ export function PixelOffice({ snapshot, events, selected, onSelect, stopInFlight
     };
     const onClick = (e: MouseEvent) => {
       const { x, y } = toLogical(e);
-      const hit = positions.current ? hitTest(positions.current, x, y) : null;
+      const hit = hitTestActors(positions.current, x, y);
       if (hit) onSelect(hit);
     };
     const onMove = (e: MouseEvent) => {
       const { x, y } = toLogical(e);
-      canvas.style.cursor = positions.current && hitTest(positions.current, x, y) ? "pointer" : "default";
+      canvas.style.cursor = hitTestActors(positions.current, x, y) ? "pointer" : "default";
     };
     canvas.addEventListener("click", onClick);
     canvas.addEventListener("mousemove", onMove);
@@ -213,18 +234,22 @@ export function PixelOffice({ snapshot, events, selected, onSelect, stopInFlight
     };
   }, [reduced, onSelect]);
 
-  const summary = PROVIDERS.map((p) => `${p}: ${snapshot.providers[p].activity.toLowerCase().replace("_", " ")}${snapshot.providers[p].task ? ` on ${snapshot.providers[p].task}` : ""}`).join("; ");
+  const team = deriveTeam(snapshot, events, Date.now());
+  const summary = [
+    `Claude Manager: ${team.manager.doing ?? "izliyor"}`,
+    ...team.workers.map((w) => `${w.id}: ${w.state.toLowerCase()}${w.task ? ` (${w.task})` : ""}`),
+  ].join("; ");
 
   return (
-    <section className="office" aria-label="Pixel office">
+    <section className="office" aria-label="Piksel ofis">
       <div className="office__stage" ref={wrapRef}>
-        <canvas ref={canvasRef} className="office__canvas" role="img" aria-label={`Office view (supervisor ${snapshot.supervisor.status.toLowerCase()}). ${summary}`} />
+        <canvas ref={canvasRef} className="office__canvas" role="img" aria-label={`Ofis görünümü (supervisor ${snapshot.supervisor.status.toLowerCase()}). ${summary}`} />
       </div>
       <ul className="sr-only">
-        {PROVIDERS.map((p) => (
-          <li key={p}>
-            <button type="button" onClick={() => onSelect(p)}>
-              Open {p} details
+        {["manager", ...team.workers.map((w) => w.id)].map((id) => (
+          <li key={id}>
+            <button type="button" onClick={() => onSelect(id)}>
+              {id === "manager" ? "Claude Manager" : id} ayrıntılarını aç
             </button>
           </li>
         ))}
@@ -232,3 +257,15 @@ export function PixelOffice({ snapshot, events, selected, onSelect, stopInFlight
     </section>
   );
 }
+
+/** A selection names an actor, or a provider (then all of its instances are highlighted). */
+function isSelected(sel: string | null, a: ActorModel): boolean {
+  if (!sel) return false;
+  return sel === a.id || (!a.manager && sel === a.provider);
+}
+
+/** The V2 pose rules read a character model; an actor carries the same fields. */
+function asCharacter(a: ActorModel) {
+  return { visual: a.visual, idleSpot: a.idleSpot } as Parameters<typeof poseFor>[0];
+}
+

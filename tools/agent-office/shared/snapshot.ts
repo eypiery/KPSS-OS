@@ -1,6 +1,6 @@
 // Normalized snapshot contract. A field the source does not provide is null — never estimated.
 import { z } from "zod";
-import { OfficeEventSchema, ProviderIdSchema, RoleSchema, type ProviderId } from "./events";
+import { OfficeEventSchema, ProviderIdSchema, RoleSchema, WorkerIdSchema, type ProviderId } from "./events";
 import { ControlStateSchema } from "./control";
 
 export const SUPERVISOR_STATUSES = ["RUNNING", "STARTING", "PAUSED", "BLOCKED", "STOPPED", "IDLE", "UNKNOWN"] as const;
@@ -120,6 +120,57 @@ export const DryRunSchema = z.object({
 });
 export type DryRun = z.infer<typeof DryRunSchema>;
 
+/** Budget levels of the Budget/Limit Governor (orchestrator lib/governor.mjs). */
+export const BUDGET_LEVELS = ["OK", "CONSERVE", "MANAGER_ONLY", "EXHAUSTED"] as const;
+
+export const GovernorProviderSchema = z.object({
+  /** Measured provider calls in the rolling window (state/budget/calls.jsonl) — calls, not tokens. */
+  used: count,
+  managerUsed: count,
+  workerUsed: count,
+  /** The INTERNAL conservative limit (config › governor.budget); null = no limit configured. Never a subscription quota. */
+  cap: count.nullable(),
+  reserve: count,
+  conserveAt: count.nullable(),
+  level: z.enum(BUDGET_LEVELS),
+  /** Max concurrent implementer workers of this provider (config › governor.workers); null = only the slot count. */
+  workerCap: count.nullable(),
+  /** When a worker call fits under the limit again (null = it fits now / no limit). */
+  workerRoomAt: iso.nullable(),
+  cooldownUntil: iso.nullable(),
+  cooldownReason: z.string().nullable(),
+});
+export type GovernorProvider = z.infer<typeof GovernorProviderSchema>;
+
+/**
+ * What the Budget/Limit Governor enforces right now, read-only. `limitKind` is always "internal-conservative": these
+ * limits are the owner's deliberately low internal ceiling, NOT a provider's subscription quota (which nobody here knows).
+ */
+export const GovernorStateSchema = z.object({
+  limitKind: z.literal("internal-conservative"),
+  windowHours: z.number().positive(),
+  conserveProvider: ProviderIdSchema,
+  conserving: z.boolean(),
+  /** Total implementer slots (config › concurrency.implementers). */
+  slots: count.nullable(),
+  claudeFallbackAfterMinutes: z.number().nonnegative().nullable(),
+  providers: z.object({ claude: GovernorProviderSchema, gemini: GovernorProviderSchema, codex: GovernorProviderSchema }),
+  /** Ready tasks the governor holds back, with its reason (state/governor.json). */
+  waits: z.array(z.object({ task: z.string(), kind: z.string(), reason: z.string(), at: iso.nullable() })).max(50),
+});
+export type GovernorState = z.infer<typeof GovernorStateSchema>;
+
+/** One running worker (runner.json › active[]): the task it holds, its instance id when the orchestrator records it. */
+export const RunnerActiveSchema = z.object({
+  task: z.string(),
+  worker: WorkerIdSchema.nullable(),
+  provider: ProviderIdSchema.nullable(),
+  step: z.string().nullable(),
+  slot: z.string().nullable(),
+  since: iso.nullable(),
+});
+export type RunnerActive = z.infer<typeof RunnerActiveSchema>;
+
 export const SourceSchema = z.object({
   mode: z.enum(["demo", "local"]),
   state: z.enum(["ONLINE", "OFFLINE", "DEGRADED"]),
@@ -191,6 +242,12 @@ export const SnapshotSchema = z.object({
   /** Owner policy the control plane needs: config/authorization.json › continuous.enabled (null = unknown). */
   policy: z.object({ continuousEnabled: z.boolean().nullable() }).optional(),
   history: z.object({ lastDryRun: DryRunSchema.nullable() }).optional(),
+  /** V3: the Budget/Limit Governor's state (null = the orchestrator has no governor block, i.e. pre-Manager). */
+  governor: GovernorStateSchema.nullable().optional(),
+  /** V3: workers in flight (empty when the runner is not alive). */
+  runnerActive: z.array(RunnerActiveSchema).optional(),
+  /** V3: the real task titles (queue/tasks/*.json › title), bounded — the "task message" the team shows. */
+  taskTitles: z.record(z.string(), z.string()).optional(),
 });
 export type Snapshot = z.infer<typeof SnapshotSchema>;
 
@@ -237,13 +294,17 @@ export function emptySnapshot(mode: "demo" | "local", label: string, now = new D
     handoffs: [],
     policy: { continuousEnabled: null },
     history: { lastDryRun: null },
+    governor: null,
+    runnerActive: [],
+    taskTitles: {},
   };
 }
 
+/** What each provider's WORKERS do (the Claude Manager is a separate, read-only role — see shared/team.ts). */
 export const PROVIDER_TITLES: Record<ProviderId, string> = {
-  claude: "Lead Engineer",
-  gemini: "Planner / Engineer",
-  codex: "Specialist",
+  claude: "Kıdemli mühendis · HIGH/CRITICAL",
+  gemini: "Mühendis · plan, LOW/MEDIUM",
+  codex: "Uzman · dar mekanik işler",
 };
 
 /** Role → the activity a provider shows while it holds that role. */

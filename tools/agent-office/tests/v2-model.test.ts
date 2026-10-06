@@ -93,8 +93,8 @@ describe("provider movement mappings (role → office area)", () => {
 
   it("the provider is the identity, the role is dynamic: Claude implementing (takeover), Gemini reviewing", () => {
     const m = office([ev({ event: "IMPLEMENTATION_STARTED", provider: "claude", metadata: { takeover: true } }), ev({ event: "REVIEW_STARTED", provider: "gemini" })]);
-    expect(m.characters.claude).toMatchObject({ visual: "CODING", label: "IMPLEMENTING · TAKEOVER", title: "Lead Engineer" });
-    expect(m.characters.gemini).toMatchObject({ visual: "REVIEWING", label: "REVIEWING", title: "Planner / Engineer" });
+    expect(m.characters.claude).toMatchObject({ visual: "CODING", label: "IMPLEMENTING · TAKEOVER", title: "Kıdemli mühendis · HIGH/CRITICAL" });
+    expect(m.characters.gemini).toMatchObject({ visual: "REVIEWING", label: "REVIEWING", title: "Mühendis · plan, LOW/MEDIUM" });
     expect(Object.keys(m.characters)).toEqual(["claude", "gemini", "codex"]);
   });
 

@@ -4,8 +4,9 @@
 // directories as a side effect of reading (e.g. tasks.mjs › tasksDir → ensureDir), which would break read-only.
 import fs from "node:fs";
 import path from "node:path";
-import { PROVIDERS, type OfficeEvent, type ProviderId } from "../../shared/events";
-import type { Handoff, Snapshot } from "../../shared/snapshot";
+import { PROVIDERS, WORKER_ID, type OfficeEvent, type ProviderId } from "../../shared/events";
+import type { GovernorState, Handoff, Snapshot } from "../../shared/snapshot";
+import { RawGovernorConfigSchema, computeGovernor, ledgerCall, type LedgerCall } from "../../shared/governor";
 import { redactDeep } from "../../shared/redact";
 import { EventStore } from "../event-store";
 import { Listeners, type AdapterUpdate, type OrchestratorAdapter, type TaskSummary } from "../adapter";
@@ -33,7 +34,7 @@ import {
   type RawTask,
   type RoleLog,
 } from "./local-normalize";
-import type { z } from "zod";
+import { z } from "zod";
 
 /** Files that must exist for the source to count as an orchestration root. */
 export const REQUIRED = ["config/orchestration.json", "scripts/ao.mjs"] as const;
@@ -108,6 +109,8 @@ export class LocalAdapter implements OrchestratorAdapter {
   private readonly listeners = new Listeners<AdapterUpdate>();
   private readonly eventsTail: JsonlTail;
   private readonly historyTail: JsonlTail;
+  /** Budget/Limit Governor ledger (its newest LEDGER_TAIL_BYTES), re-read only when the file changed. */
+  private ledger: { stamp: string; calls: LedgerCall[] } = { stamp: "", calls: [] };
   private snapshot: Snapshot;
   private tasks: RawTask[] = [];
   private timer: NodeJS.Timeout | null = null;
@@ -297,6 +300,7 @@ export class LocalAdapter implements OrchestratorAdapter {
     const continuousEnabled = auth ? auth.continuous?.enabled === true : null;
     const lastDryRun = toDryRun(this.readJson(RawDryRunSchema, diag, "reports", "continuous", "dry-run.json"));
     const handoffs = await this.readHandoffs(runner, diag);
+    const governor = this.readGovernor(config, health, now, diag);
 
     this.snapshot = redactDeep(
       buildSnapshot({
@@ -318,9 +322,70 @@ export class LocalAdapter implements OrchestratorAdapter {
         lastDryRun,
         handoffs,
         leadBlock: this.leadBlock,
+        governor,
       }),
     );
     return { snapshot: this.snapshot, events: res.added };
+  }
+
+  /**
+   * The Budget/Limit Governor as the orchestrator sees it: its config block, the measured-call ledger, live provider
+   * cooldowns and the waits it recorded for open tasks. Null for an orchestrator from before the Claude Manager.
+   */
+  private readGovernor(config: z.infer<typeof RawConfigSchema> | null, health: z.infer<typeof RawHealthSchema> | null, now: number, diag: Diag): GovernorState | null {
+    const cfg = RawGovernorConfigSchema.safeParse((config as Record<string, unknown> | null)?.governor);
+    if (!cfg.success) return null;
+    const calls = this.readLedger(diag);
+    const cooldowns: Partial<Record<ProviderId, { until: string; reason: string | null }>> = {};
+    for (const p of PROVIDERS) {
+      const h = health?.[p];
+      if (h && !Number.isNaN(Date.parse(h.until))) cooldowns[p] = { until: new Date(h.until).toISOString(), reason: h.kind ?? null };
+    }
+    const open = new Set(this.tasks.filter((t) => t.status !== "done").map((t) => t.id));
+    const rawWaits = this.readJson(RawGovernorWaitsSchema, diag, "state", "governor.json")?.waits ?? {};
+    const waits = Object.entries(rawWaits)
+      .filter(([id, w]) => open.has(id) && !Number.isNaN(Date.parse(w.at)))
+      .map(([id, w]) => ({ task: id, kind: w.kind ?? "wait", reason: (w.reason ?? "").slice(0, 300), at: new Date(w.at).toISOString() }))
+      .sort((a, b) => b.at.localeCompare(a.at));
+    const roles = (config as { roles?: { lead?: { providers?: unknown[] } } } | null)?.roles;
+    const lead = roles?.lead?.providers?.[0];
+    const slots = (config as { concurrency?: { implementers?: unknown } } | null)?.concurrency?.implementers;
+    return computeGovernor({
+      config: cfg.data,
+      managerProvider: isProviderId(lead) ? lead : null,
+      slots: Number.isInteger(slots) && (slots as number) >= 1 ? (slots as number) : null,
+      calls,
+      cooldowns,
+      waits,
+      now,
+    });
+  }
+
+  /** state/budget/calls.jsonl: append-only, so its newest bytes hold every call of any window the governor uses. */
+  private readLedger(diag: Diag): LedgerCall[] {
+    const f = this.file("state", "budget", "calls.jsonl");
+    if (!f) return [];
+    try {
+      const st = fs.statSync(f);
+      const stamp = `${st.size}:${st.mtimeMs}`;
+      if (stamp === this.ledger.stamp) return this.ledger.calls;
+      const start = Math.max(0, st.size - LEDGER_TAIL_BYTES);
+      const fd = fs.openSync(f, "r");
+      const buf = Buffer.alloc(st.size - start);
+      try {
+        fs.readSync(fd, buf, 0, buf.length, start);
+      } finally {
+        fs.closeSync(fd);
+      }
+      const lines = buf.toString("utf8").split("\n");
+      if (start > 0) lines.shift(); // a partial first line
+      const calls = lines.map((l) => (l.trim() ? ledgerCall(parseLine(l)) : null)).filter((c): c is LedgerCall => c !== null);
+      this.ledger = { stamp, calls };
+      return calls;
+    } catch (e) {
+      diag.push(`state/budget/calls.jsonl is unreadable (${(e as NodeJS.ErrnoException).code ?? "error"})`);
+      return this.ledger.calls;
+    }
   }
 
   private readTasks(diag: Diag): RawTask[] {
@@ -527,6 +592,7 @@ export class LocalAdapter implements OrchestratorAdapter {
           task: a.id,
           attempt: t?.attemptCount ?? null,
           worktree: a.slot != null ? `slot-${a.slot}` : null,
+          worker: typeof a.worker === "string" && WORKER_ID.test(a.worker) ? a.worker : null,
           message: `step: ${step}`,
           metadata: { derivedFrom: "runner.json › active[].step" },
         });
@@ -595,6 +661,13 @@ export class LocalAdapter implements OrchestratorAdapter {
 }
 
 const HEAD_BYTES = 256;
+/** Newest ledger bytes read (~3000 calls: far more than any internal per-window limit). */
+const LEDGER_TAIL_BYTES = 512 * 1024;
+
+/** state/governor.json (governor.mjs › recordWait): the last wait per task. */
+const RawGovernorWaitsSchema = z
+  .object({ waits: z.record(z.string(), z.object({ kind: z.string().optional(), reason: z.string().optional(), at: z.string() }).passthrough()).optional() })
+  .passthrough();
 
 /** The first bytes of a file: the identity of an append-only log. */
 function headOf(file: string): string {

@@ -5,6 +5,7 @@ import type { ControlAction, ControlResponse, ControlState } from "../../shared/
 import type { Snapshot } from "../../shared/snapshot";
 import { sendControl, type ControlBody } from "../lib/control-client";
 import { clock, waveLabel } from "../lib/format";
+import { OUTCOME_TR, STATUS_TR, controlFeedbackTr, reasonTr } from "../lib/tr";
 
 export interface ControlFeedback {
   tone: "ok" | "warn" | "error";
@@ -28,8 +29,8 @@ export function ControlBar({ control, snapshot, onFeedback, onOpenStatus }: BarP
   if (control.mode === "off") {
     return (
       <div className="controls">
-        <span className="controls__readonly" title="Started with AGENT_OFFICE_CONTROL=off">
-          READ-ONLY
+        <span className="controls__readonly" title="AGENT_OFFICE_CONTROL=off ile başlatıldı">
+          SALT OKUNUR
         </span>
       </div>
     );
@@ -39,9 +40,10 @@ export function ControlBar({ control, snapshot, onFeedback, onOpenStatus }: BarP
     setBusy(action);
     try {
       const r: ControlResponse = await sendControl(action, body);
-      onFeedback({ tone: r.accepted ? "ok" : r.code === "ALREADY_RUNNING" || r.code === "STOP_ALREADY_REQUESTED" ? "warn" : "error", headline: r.headline, message: r.message, at: Date.now() });
+      const tr = controlFeedbackTr(r);
+      onFeedback({ tone: r.accepted ? "ok" : r.code === "ALREADY_RUNNING" || r.code === "STOP_ALREADY_REQUESTED" ? "warn" : "error", headline: tr.headline, message: tr.message, at: Date.now() });
     } catch {
-      onFeedback({ tone: "error", headline: "BRIDGE UNREACHABLE", message: "The request did not reach the local bridge.", at: Date.now() });
+      onFeedback({ tone: "error", headline: "KÖPRÜYE ULAŞILAMADI", message: "İstek yerel köprüye ulaşmadı.", at: Date.now() });
     } finally {
       setBusy(null);
     }
@@ -54,47 +56,47 @@ export function ControlBar({ control, snapshot, onFeedback, onOpenStatus }: BarP
   const demo = control.mode === "demo";
 
   return (
-    <div className="controls" aria-label="Autopilot controls">
+    <div className="controls" aria-label="Autopilot kontrolleri">
       {!control.available ? (
         <span className="controls__readonly" title={control.reason ?? undefined}>
-          CONTROL UNAVAILABLE
+          KONTROL KULLANILAMIYOR
         </span>
       ) : null}
       <button
         type="button"
         className="ctl ctl--continue"
         disabled={!a.continue.enabled || busy !== null || starting}
-        title={a.continue.enabled ? `Runs ${control.commands.continue}${demo ? " (demo: nothing is executed)" : ""}` : (a.continue.reason ?? undefined)}
+        title={a.continue.enabled ? `Çalıştırır: ${control.commands.continue}${demo ? " (demo: hiçbir şey çalıştırılmaz)" : ""}` : (reasonTr(a.continue.code, a.continue.reason) ?? undefined)}
         onClick={() => setConfirm("continue")}
       >
         <span className="ctl__glyph" aria-hidden="true">
           ▶
         </span>
-        {starting ? "STARTING…" : "CONTINUE"}
+        {starting ? "BAŞLIYOR…" : "DEVAM ET"}
       </button>
       <button
         type="button"
         className="ctl ctl--status"
         disabled={!a.status.enabled || busy !== null || reading}
-        title={a.status.enabled ? `Runs ${control.commands.status} (read-only)` : (a.status.reason ?? undefined)}
+        title={a.status.enabled ? `Çalıştırır: ${control.commands.status} (salt okunur)` : (reasonTr(a.status.code, a.status.reason) ?? undefined)}
         onClick={() => {
           onOpenStatus();
           void send("status", {});
         }}
       >
-        {reading ? "READING…" : "STATUS"}
+        {reading ? "OKUNUYOR…" : "DURUM"}
       </button>
       <button
         type="button"
         className={`ctl ctl--stop${stopping ? " is-stopping" : ""}`}
         disabled={!a.stop.enabled || busy !== null || stopping}
-        title={a.stop.enabled ? `Runs ${control.commands.stop}` : (a.stop.reason ?? undefined)}
+        title={a.stop.enabled ? `Çalıştırır: ${control.commands.stop}` : (reasonTr(a.stop.code, a.stop.reason) ?? undefined)}
         onClick={() => setConfirm("stop")}
       >
         <span className="ctl__glyph" aria-hidden="true">
           ■
         </span>
-        {stopping ? "STOPPING SAFELY…" : "GRACEFUL STOP"}
+        {stopping ? "GÜVENLİ DURDURULUYOR…" : "DUR (GÜVENLİ)"}
       </button>
 
       {confirm === "continue" ? (
@@ -175,15 +177,15 @@ function Current({ snapshot: s }: { snapshot: Snapshot }) {
         <dd className="mono">{waveLabel(s.work.wave)}</dd>
       </div>
       <div>
-        <dt>Last slice</dt>
+        <dt>Son slice</dt>
         <dd className="mono">{last ?? "—"}</dd>
       </div>
       <div>
-        <dt>Session</dt>
-        <dd>{s.supervisor.status}</dd>
+        <dt>Oturum</dt>
+        <dd>{STATUS_TR[s.supervisor.status]}</dd>
       </div>
       <div className="modal__facts-wide">
-        <dt>Next expected</dt>
+        <dt>Sıradaki adım</dt>
         <dd>{s.nextAction?.text ?? s.nextExpectedAction ?? "—"}</dd>
       </div>
     </dl>
@@ -196,35 +198,35 @@ export function ContinueModal({ snapshot, control, onCancel, onConfirm }: { snap
   const demo = control.mode === "demo";
   return (
     <Modal
-      title="Start autonomous development?"
+      title="Otonom geliştirme başlatılsın mı?"
       tone="go"
       onCancel={onCancel}
       actions={
         <>
           <button type="button" className="btn" data-autofocus onClick={onCancel}>
-            Cancel
+            Vazgeç
           </button>
           <button type="button" className="btn btn--go" disabled={needsAck && !ack} onClick={() => onConfirm(needsAck)}>
-            Start
+            Başlat
           </button>
         </>
       }
     >
-      <p className="modal__lead">Current:</p>
+      <p className="modal__lead">Şu an:</p>
       <Current snapshot={snapshot} />
       {needsAck && snapshot.blocker ? (
         <div className="modal__warn">
-          <strong>The last session is BLOCKED.</strong> {snapshot.blocker.reason}
+          <strong>Son oturum BLOCKED.</strong> {snapshot.blocker.reason}
           <label className="modal__check">
-            <input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} /> I have taken the human decision this blocker needs
+            <input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} /> Bu engelin gerektirdiği insan kararını verdim
           </label>
         </div>
       ) : null}
       <p className="modal__cmd">
-        Runs <code>{control.commands.continue}</code>
-        {demo ? <strong className="modal__demo"> DEMO — nothing is executed</strong> : null}
+        Çalıştırır: <code>{control.commands.continue}</code>
+        {demo ? <strong className="modal__demo"> DEMO — hiçbir şey çalıştırılmaz</strong> : null}
       </p>
-      <p className="muted small">The supervisor decides everything from here; its own authorization guards still apply. GRACEFUL STOP or “dur” stops it.</p>
+      <p className="muted small">Buradan sonra her şeye supervisor karar verir; kendi yetki korumaları geçerli kalır. DUR (GÜVENLİ) ya da “dur” onu durdurur.</p>
     </Modal>
   );
 }
@@ -232,27 +234,27 @@ export function ContinueModal({ snapshot, control, onCancel, onConfirm }: { snap
 export function StopModal({ snapshot, control, onCancel, onConfirm }: { snapshot: Snapshot; control: ControlState; onCancel: () => void; onConfirm: () => void }) {
   return (
     <Modal
-      title="Request safe stop?"
+      title="Güvenli durdurma istensin mi?"
       tone="stop"
       onCancel={onCancel}
       actions={
         <>
           <button type="button" className="btn" data-autofocus onClick={onCancel}>
-            Cancel
+            Vazgeç
           </button>
           <button type="button" className="btn btn--stop" onClick={onConfirm}>
-            Stop Safely
+            Güvenle durdur
           </button>
         </>
       }
     >
-      <p className="modal__lead">Current task will be allowed to reach a safe point.</p>
+      <p className="modal__lead">Mevcut görevin güvenli bir noktaya ulaşmasına izin verilir.</p>
       <Current snapshot={snapshot} />
       <p className="modal__cmd">
-        Runs <code>{control.commands.stop}</code>
-        {control.mode === "demo" ? <strong className="modal__demo"> DEMO — nothing is executed</strong> : null}
+        Çalıştırır: <code>{control.commands.stop}</code>
+        {control.mode === "demo" ? <strong className="modal__demo"> DEMO — hiçbir şey çalıştırılmaz</strong> : null}
       </p>
-      <p className="muted small">Nothing new is claimed; in-flight work finishes or is re-queued by the orchestrator. No process is killed. The CLI waits up to 15 minutes for a safe point.</p>
+      <p className="muted small">Yeni iş alınmaz; uçuştaki iş biter ya da orkestratör onu kuyruğa geri koyar. Hiçbir süreç öldürülmez. CLI güvenli nokta için en çok 15 dakika bekler.</p>
     </Modal>
   );
 }
@@ -273,24 +275,24 @@ export function StatusSheet({ control, onClose }: { control: ControlState | null
     <div className="drawer-backdrop" onClick={onClose}>
       <aside className="drawer drawer--status" role="dialog" aria-modal="true" aria-labelledby="status-title" onClick={(e) => e.stopPropagation()}>
         <header className="drawer__head">
-          <h2 id="status-title">STATUS</h2>
+          <h2 id="status-title">DURUM</h2>
           <button ref={closeRef} type="button" className="drawer__close" onClick={onClose}>
-            Close
+            Kapat
           </button>
         </header>
         <p className="muted small">
-          Output of <code>{control?.commands.status ?? "npm run agents:status"}</code> — read-only{last?.demo ? "; DEMO: nothing was executed" : ""}.
+          <code>{control?.commands.status ?? "npm run agents:status"}</code> çıktısı — salt okunur{last?.demo ? "; DEMO: hiçbir şey çalıştırılmadı" : ""}. CLI çıktısı orkestratörün kendi dilindedir (İngilizce).
         </p>
-        {running ? <p className="status__running">Running…</p> : null}
+        {running ? <p className="status__running">Çalışıyor…</p> : null}
         {last ? (
           <>
             <p className="small mono muted">
-              {clock(last.startedAt)} → {clock(last.finishedAt)} · exit {last.exitCode ?? "—"} · {last.outcome ?? "—"}
+              {clock(last.startedAt)} → {clock(last.finishedAt)} · çıkış {last.exitCode ?? "—"} · {last.outcome ? OUTCOME_TR[last.outcome] : "—"}
             </p>
-            <pre className="status__out">{last.output || "(no output)"}</pre>
+            <pre className="status__out">{last.output || "(çıktı yok)"}</pre>
           </>
         ) : !running ? (
-          <p className="muted">No status has been read yet.</p>
+          <p className="muted">Henüz durum okunmadı.</p>
         ) : null}
       </aside>
     </div>
