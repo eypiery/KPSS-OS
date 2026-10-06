@@ -67,6 +67,22 @@ function scan(re: RegExp, opts: { skip?: (file: string) => boolean; transform?: 
 const withoutSourcesReexports = (file: string, code: string): string =>
   file === BARREL ? code.replace(/export\s*(?:type\s*)?\{[^}]*\}\s*from\s*["']\.\/sources\/[^"']+["'];?/g, "") : code;
 
+/** W4-I's local L4 attachment helper may use these exact contract/helper identifiers; it is not an HTTP client. */
+const STUDY_SESSION_SNAPSHOT_HELPER = "src/projection/study-session-snapshot.ts";
+const STUDY_SESSION_SNAPSHOT_ALLOWED_IDENTIFIERS = [
+  "AttachStudySessionSnapshotOptions",
+  "StudySessionSnapshotItem",
+  "isStudySessionSnapshotItem",
+  "attachStudySessionSnapshot",
+] as const;
+const withoutApprovedStudySessionSnapshotVocabulary = (file: string, code: string): string => {
+  if (file !== STUDY_SESSION_SNAPSHOT_HELPER) return code;
+  const exactIdentifiers = new RegExp(`\\b(?:${STUDY_SESSION_SNAPSHOT_ALLOWED_IDENTIFIERS.join("|")})\\b`, "g");
+  return code.replace(exactIdentifiers, "");
+};
+const withoutApprovedSnapshotSourcesVocabulary = (file: string, code: string): string =>
+  withoutSourcesReexports(file, withoutApprovedStudySessionSnapshotVocabulary(file, code));
+
 /** Every shipped file whose (comment-free) code matches — a readable failure instead of a source dump. */
 function offenders(re: RegExp, applies: (file: string) => boolean = () => true, transform: (code: string) => string = (c) => c): string[] {
   return sources
@@ -123,7 +139,7 @@ describe("W4-B scope fence — nothing beyond the substrate", () => {
   });
 
   it("the Progress snapshot vocabulary lives ONLY in the approved Progress client (and the barrel's re-export of it)", () => {
-    expect(scan(PROGRESS_SNAPSHOT_VOCAB, { skip: (f) => f === PROGRESS_CLIENT, transform: withoutSourcesReexports })).toEqual([]);
+    expect(scan(PROGRESS_SNAPSHOT_VOCAB, { skip: (f) => f === PROGRESS_CLIENT, transform: withoutApprovedSnapshotSourcesVocabulary })).toEqual([]);
     // non-vacuous: the approved client really carries it and spells the owner route exactly once …
     const client = sources.find((s) => s.file === PROGRESS_CLIENT)!;
     expect(client.code).toMatch(/SNAPSHOT_STALE/);
@@ -133,6 +149,26 @@ describe("W4-B scope fence — nothing beyond the substrate", () => {
     const barrel = sources.find((s) => s.file === BARREL)!;
     expect(barrel.code).toMatch(/createProgressSnapshotClient/);
     expect(withoutSourcesReexports(BARREL, barrel.code)).not.toMatch(/createProgressSnapshotClient/);
+  });
+
+  it("allows only the named local W4-I snapshot identifiers in the exact helper file; other snapshot vocabulary remains fenced", () => {
+    const helper = sources.find((s) => s.file === STUDY_SESSION_SNAPSHOT_HELPER)!;
+    expect(helper).toBeDefined();
+    for (const identifier of STUDY_SESSION_SNAPSHOT_ALLOWED_IDENTIFIERS) expect(helper.code).toContain(identifier);
+    expect(STUDY_SESSION_SNAPSHOT_ALLOWED_IDENTIFIERS.every((identifier) => !/[*?]/.test(identifier))).toBe(true);
+
+    const allowed = "type StudySessionSnapshotItem = unknown; attachStudySessionSnapshot()";
+    expect(withoutApprovedStudySessionSnapshotVocabulary(STUDY_SESSION_SNAPSHOT_HELPER, allowed)).toBe("type  = unknown; ()");
+    expect(PROGRESS_SNAPSHOT_VOCAB.test(withoutApprovedStudySessionSnapshotVocabulary("src/projection/other.ts", allowed))).toBe(true);
+    const stillForbidden = "getStudySessionSnapshot()";
+    expect(PROGRESS_SNAPSHOT_VOCAB.test(withoutApprovedStudySessionSnapshotVocabulary(STUDY_SESSION_SNAPSHOT_HELPER, stillForbidden))).toBe(true);
+    expect(scan(PROGRESS_SNAPSHOT_VOCAB, { skip: (f) => f === PROGRESS_CLIENT, transform: withoutApprovedSnapshotSourcesVocabulary })).toEqual([]);
+
+    // These independent hard fences still scan this helper without a file skip or vocabulary transform.
+    expect(scan(/\bfetch\b/, { skip: (f) => f === HTTP_HELPER })).toEqual([]);
+    expect(scan(/createSourceHttpClient|createServiceAuthHeaders|SOURCE_CALLER_ID/, { skip: (f) => f.startsWith(SOURCES_DIR), transform: withoutSourcesReexports })).toEqual([]);
+    expect(scan(PROGRESS_BARE_SECRET)).toEqual([]);
+    expect(scan(PROGRESS_ENV_NAMES, { skip: (f) => f === CONFIG })).toEqual([]);
   });
 
   it("the Progress base URL and destination credential names live ONLY in config.ts", () => {
