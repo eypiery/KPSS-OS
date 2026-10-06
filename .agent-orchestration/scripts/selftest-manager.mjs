@@ -73,6 +73,10 @@ await scenario("governor policy + budget ledger", async () => {
   const set = G.governorSettings(s.cfg);
   emit("Claude is protected by default: one Claude worker at a time, a measured call budget with a Manager reserve", set.workers.claude === 1 && set.budget.claude?.callsPerWindow > 0 && set.budget.claude.managerReserve > 0 && set.budget.claude.managerReserve < set.budget.claude.callsPerWindow && set.workers.gemini >= 2, JSON.stringify({ workers: set.workers, claude: set.budget.claude }));
 
+  const cb = G.budgetOf(s.cfg, "claude");
+  const line = G.renderBudgetLine(G.governorSnapshot(s.cfg));
+  emit("budget numbers are labelled INTERNAL conservative limits, never presented as the subscription quota", cb.limitKind === "internal-conservative" && G.budgetOf(s.cfg, "gemini").limitKind === null && /internal limits, not subscription quotas/.test(line) && !/remaining quota|quota left/i.test(line), line.slice(0, 120));
+
   s = world("ledger", { governor: SMALL });
   G.recordCall({ provider: "claude", role: "implementer", ok: true });
   G.recordCall({ provider: "claude", role: "reviewer", ok: false, errorKind: "agent_error" });

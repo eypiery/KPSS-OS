@@ -184,9 +184,11 @@ Manager yoksa/ulaşılamazsa görevler deterministik varsayılanlarla (`dispatch
 
 Sınıf varsayılanı: LOW → light, diğerleri → standard. LOW işinin doğrulayıcıları light çalışır. **Effort bayrakları yalnız preflight kurulu CLI'ın `--help` çıktısında gördüyse geçirilir** (`state/provider-caps.json`); aksi hâlde hiçbir bayrak eklenmez (eski davranış), böylece desteklemeyen bir CLI deneme yakmaz.
 
-### Bütçe (ölçülen çağrılar — token değil)
+### Bütçe — iç muhafazakâr limit, abonelik kotası DEĞİL
 
-`state/budget/calls.jsonl`: sağlayıcıya **ulaşan** her çağrı (ok / agent error / timeout). Rate-limit / auth / outage yanıtları iş yapmadığı için sayılmaz. Gerçek abonelik kotası gözlemlenemez; bu sınırlar onun altında tutulan, insanın belirlediği bir tavandır (`config › governor.budget`, 5 saatlik kayan pencere).
+> **Önemli:** `governor.budget` sayıları (ör. Claude 60 çağrı / 5 sa, rezerv 8) **gerçek abonelik kotası değildir** ve onu tahmin etmez. Gerçek kota gözlemlenemez. Bunlar insanın belirlediği, bilinçli olarak düşük tutulan **iç muhafazakâr limitlerdir**. Gerçek bir kota/rate-limit yine sağlayıcı hatası olarak gelir ve bu limitlerden bağımsız olarak outage (cooldown) olarak işlenir. `agents:budget`, `agents:status` ve preflight bunları "internal limit" diye gösterir; `--json` çıktısında `limitKind: "internal-conservative"` alanı vardır.
+
+`state/budget/calls.jsonl`: sağlayıcıya **ulaşan** her çağrı (ok / agent error / timeout). Rate-limit / auth / outage yanıtları iş yapmadığı için sayılmaz. Sayım token değil çağrıdır (`config › governor.budget`, 5 saatlik kayan pencere).
 
 | Seviye | Ne zaman | Sonuç |
 |---|---|---|

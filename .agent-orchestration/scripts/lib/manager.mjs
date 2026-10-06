@@ -35,7 +35,7 @@ export function policyBrief(cfg) {
     `- Worker caps (parallel implementer workers per provider, human-owned): ${caps || "only the slot count"}; total slots ${cfg.orch.concurrency.implementers}.`,
     `- Allowed workers per class: ${table}. A worker outside this list is refused.`,
     `- Depth: ${DEPTHS.join(" | ")}. Default by class: ${Object.entries(set.depth.defaultByClass).map(([c, d]) => `${c} ${d}`).join(", ")}. deep only for HIGH/CRITICAL; HIGH/CRITICAL never light.`,
-    `- ${cp} budget (measured calls, rolling ${set.windowHours} h): ${b.limited ? `${b.used}/${b.cap} used — ${b.level}${b.level !== "OK" ? " → keep Claude for HIGH/CRITICAL work only" : ""}` : "unlimited"}.`,
+    `- ${cp} internal budget (a conservative INTERNAL limit, not the subscription quota; measured calls, rolling ${set.windowHours} h): ${b.limited ? `${b.used}/${b.cap} used — ${b.level}${b.level !== "OK" ? " → keep Claude for HIGH/CRITICAL work only" : ""}` : "unlimited"}.`,
     "- Parallel work must be independent: no shared files, no dependency between the tasks.",
   ].join("\n");
 }

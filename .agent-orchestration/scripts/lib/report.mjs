@@ -152,7 +152,7 @@ export function renderAutopilotStatus(a) {
     `Codex calls: ${a.calls.codex}`,
     ...(a.budget
       ? [
-          `Budget (measured calls / ${a.budget.windowHours} h window): ${Object.entries(a.budget.providers).map(([p, b]) => `${p} ${b.used}${b.limited ? `/${b.cap} ${b.level}` : ""}`).join(" · ")}${a.budget.conserving ? ` — ${a.budget.conserveProvider} CONSERVING (kept off LOW/MEDIUM work)` : ""}`,
+          `Internal budget (conservative internal limits, NOT subscription quotas; measured calls / ${a.budget.windowHours} h): ${Object.entries(a.budget.providers).map(([p, b]) => `${p} ${b.used}${b.limited ? `/${b.cap} ${b.level}` : ""}`).join(" · ")}${a.budget.conserving ? ` — ${a.budget.conserveProvider} CONSERVING (kept off LOW/MEDIUM work)` : ""}`,
           `Workers: ${Object.entries(a.budget.providers).map(([p, b]) => `${p} ${b.workers.active}/${b.workers.cap ?? a.budget.slots}`).join(" · ")} (slots ${a.budget.slots})`,
         ]
       : []),

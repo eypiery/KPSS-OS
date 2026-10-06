@@ -2,8 +2,10 @@
 // decides whether that is allowed right now. Nothing a model says can raise a limit here.
 //
 //   ledger      every provider call that reached a provider (state/budget/calls.jsonl), rolling window per provider
-//   budget      human-owned caps per provider (config › governor.budget): OK → CONSERVE → MANAGER_ONLY → EXHAUSTED
-//               (the Manager's provider keeps a reserve so the Manager can still decide when workers are out of calls)
+//   budget      human-owned INTERNAL CONSERVATIVE LIMITS per provider (config › governor.budget) — NOT the providers'
+//               subscription quotas, which are not observable: OK → CONSERVE → MANAGER_ONLY → EXHAUSTED (the Manager's
+//               provider keeps a reserve so the Manager can still decide when workers are out of calls). A real quota or
+//               rate limit still arrives as a provider error and is handled as an outage, independently of these limits.
 //   conserve    while Claude is conserving: LOW/MEDIUM work never falls back to (or is assigned to) Claude, Codex verifies
 //               Gemini's work before Claude does, and Claude's depth is capped
 //   workers     one task = one worker = one slot; per-provider caps (Claude 1 by default); parallel only when the work is
@@ -116,8 +118,9 @@ export function callsInWindow(cfg, provider, now = Date.now()) {
 }
 
 /**
- * Where a provider stands in its rolling window. Counts are measured calls, not tokens: the real subscription quota is
- * not observable, so the caps are a self-imposed ceiling below it.
+ * Where a provider stands against its INTERNAL conservative limit in the rolling window. Counts are measured calls, not
+ * tokens. These limits are NOT the subscription quota (nothing here knows or estimates that quota): they are a deliberately
+ * low internal ceiling the owner sets in config › governor.budget. `limitKind` says so for every consumer.
  */
 export function budgetOf(cfg, provider, now = Date.now()) {
   const set = governorSettings(cfg);
@@ -126,7 +129,7 @@ export function budgetOf(cfg, provider, now = Date.now()) {
   const managerUsed = calls.filter((c) => c.kind === "manager").length;
   const base = { provider, windowHours: set.windowHours, used: calls.length, managerUsed, workerUsed: calls.length - managerUsed };
   const b = set.budget[provider];
-  if (!b?.callsPerWindow) return { ...base, limited: false, level: "OK", cap: null, reserve: 0, conserveAt: null, workerRoomAt: null, managerRoomAt: null };
+  if (!b?.callsPerWindow) return { ...base, limited: false, limitKind: null, level: "OK", cap: null, reserve: 0, conserveAt: null, workerRoomAt: null, managerRoomAt: null };
   const cap = b.callsPerWindow;
   const reserve = b.managerReserve ?? 0;
   const conserveAt = Math.ceil((cap * (b.conserveAtPercent ?? 100)) / 100);
@@ -135,16 +138,16 @@ export function budgetOf(cfg, provider, now = Date.now()) {
   const times = calls.map((c) => Date.parse(c.at)).sort((a, b) => a - b);
   // room for one more call under `limit` once the (used - limit + 1)-th oldest call has left the window
   const roomAt = (limit) => (used < limit ? null : new Date(times[used - limit] + win).toISOString());
-  return { ...base, limited: true, cap, reserve, conserveAt, level, workerRoomAt: roomAt(cap - reserve), managerRoomAt: roomAt(cap), conserveEndsAt: roomAt(conserveAt) };
+  return { ...base, limited: true, limitKind: "internal-conservative", cap, reserve, conserveAt, level, workerRoomAt: roomAt(cap - reserve), managerRoomAt: roomAt(cap), conserveEndsAt: roomAt(conserveAt) };
 }
 
 /** May this role call this provider now? A refusal carries retryAfterMs and must be treated as an outage (no attempt). */
 export function admitCall(cfg, provider, roleKey, now = Date.now()) {
   const b = budgetOf(cfg, provider, now);
   if (!b.limited) return { ok: true, budget: b };
-  if (b.level === "EXHAUSTED") return { ok: false, budget: b, reason: `budget: ${provider} used ${b.used}/${b.cap} calls in ${b.windowHours} h`, retryAfterMs: Math.max(60_000, Date.parse(b.managerRoomAt) - now) };
+  if (b.level === "EXHAUSTED") return { ok: false, budget: b, reason: `internal budget: ${provider} used ${b.used}/${b.cap} calls of its internal limit in ${b.windowHours} h (not the subscription quota)`, retryAfterMs: Math.max(60_000, Date.parse(b.managerRoomAt) - now) };
   if (b.level === "MANAGER_ONLY" && !isManagerRole(roleKey)) {
-    return { ok: false, budget: b, reason: `budget: ${provider} worker calls used up (${b.used}/${b.cap} in ${b.windowHours} h; ${b.reserve} kept for the Claude Manager)`, retryAfterMs: Math.max(60_000, Date.parse(b.workerRoomAt) - now) };
+    return { ok: false, budget: b, reason: `internal budget: ${provider} worker calls used up (${b.used}/${b.cap} of the internal limit in ${b.windowHours} h; ${b.reserve} kept for the Claude Manager; not the subscription quota)`, retryAfterMs: Math.max(60_000, Date.parse(b.workerRoomAt) - now) };
   }
   return { ok: true, budget: b };
 }
@@ -542,7 +545,7 @@ export function governorSnapshot(cfg, { now = Date.now(), active = [] } = {}) {
 }
 
 export function renderBudgetLine(snap) {
-  return Object.entries(snap.providers)
+  return "internal limits, not subscription quotas — " + Object.entries(snap.providers)
     .map(([p, b]) => `${p} ${b.used}${b.limited ? `/${b.cap}` : ""}${b.limited ? ` ${b.level}` : ""}${b.reserve ? ` (reserve ${b.reserve})` : ""} · workers ${b.workers.active}/${b.workers.cap ?? snap.slots}`)
     .join(" | ");
 }

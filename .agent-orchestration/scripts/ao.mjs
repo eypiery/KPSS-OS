@@ -343,9 +343,9 @@ async function main() {
       const G = await import("./lib/governor.mjs");
       const snap = G.governorSnapshot(cfg, { active: readRunner()?.active ?? [] });
       if (flags.json) return json(snap);
-      log(`BUDGET / LIMIT GOVERNOR  (measured provider calls in a rolling ${snap.windowHours} h window — not tokens)`);
+      log(`BUDGET / LIMIT GOVERNOR  (INTERNAL conservative limits — NOT your subscription quotas; measured provider calls in a rolling ${snap.windowHours} h window, not tokens)`);
       for (const [p, b] of Object.entries(snap.providers)) {
-        const lim = b.limited ? `${b.used}/${b.cap} · ${b.level}${b.reserve ? ` · reserve ${b.reserve} for the Claude Manager` : ""}${b.workerRoomAt ? ` · workers free again ${b.workerRoomAt}` : ""}` : `${b.used} · no cap`;
+        const lim = b.limited ? `${b.used}/${b.cap} internal limit · ${b.level}${b.reserve ? ` · reserve ${b.reserve} for the Claude Manager` : ""}${b.workerRoomAt ? ` · workers free again ${b.workerRoomAt}` : ""}` : `${b.used} · no cap`;
         log(`  ${p.padEnd(7)} ${lim} · manager ${b.managerUsed} / worker ${b.workerUsed} · workers ${b.workers.active}/${b.workers.cap ?? snap.slots}${b.cooldown ? ` · cooldown until ${b.cooldown.until} (${b.cooldown.kind})` : ""}`);
       }
       log(snap.conserving ? `\n${snap.conserveProvider} is CONSERVING: kept off LOW/MEDIUM work, Codex verifies Gemini's work first, depth capped.` : `\n${snap.conserveProvider} is not conserving.`);

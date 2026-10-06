@@ -400,7 +400,7 @@
     "independentProposer": true
   },
   "governor": {
-    "$comment": "HUMAN-OWNED Budget/Limit Governor policy (scripts/lib/governor.mjs, deterministic). The Claude Manager decides decomposition, worker, depth and parallelism; every decision is clamped to this block and nothing a model says can raise a limit. Budgets are MEASURED provider CALLS in a rolling window (state/budget/calls.jsonl), not tokens: the real subscription quota is not observable, so these caps are a self-imposed ceiling below it. A refused call or a waiting task never spends an attempt.",
+    "$comment": "HUMAN-OWNED Budget/Limit Governor policy (scripts/lib/governor.mjs, deterministic). The Claude Manager decides decomposition, worker, depth and parallelism; every decision is clamped to this block and nothing a model says can raise a limit. The budget numbers are INTERNAL CONSERVATIVE LIMITS, NOT the providers' subscription quotas: the real quotas are not observable and nothing here estimates them. They count MEASURED provider CALLS in a rolling window (state/budget/calls.jsonl), not tokens, and are deliberately low. A real quota or rate limit still arrives as a provider error and is handled as an outage (cooldown) on its own. A refused call or a waiting task never spends an attempt.",
     "windowHours": 5,
     "idleWaitMinutes": 10,
     "workers": {
@@ -410,7 +410,7 @@
       "codex": 1
     },
     "budget": {
-      "$comment": "callsPerWindow: hard ceiling per window. managerReserve: calls only the Claude Manager may use once workers have used the rest. conserveAtPercent: from here on Claude is kept off LOW/MEDIUM/specialist work, Codex verifies Gemini's work before Claude, and Claude's depth is capped.",
+      "$comment": "Internal conservative limits — NOT subscription quotas. callsPerWindow: internal ceiling of measured calls per window. managerReserve: calls only the Claude Manager may use once workers have used the rest. conserveAtPercent: from here on Claude is kept off LOW/MEDIUM/specialist work, Codex verifies Gemini's work before Claude, and Claude's depth is capped.",
       "claude": {
         "callsPerWindow": 60,
         "managerReserve": 8,
