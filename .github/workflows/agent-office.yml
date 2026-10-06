@@ -1,0 +1,41 @@
+name: Agent Office (developer tool)
+
+# Read-only observability tool in tools/agent-office. It has its own
+# package.json and is excluded from the app's typecheck, lint and build,
+# so it is validated here, only when its files change, or when the orchestrator
+# record writers it reads change (tests/orchestrator-contract.test.ts).
+
+on:
+  push:
+    branches: [main]
+    paths: ["tools/agent-office/**", ".agent-orchestration/scripts/lib/**", ".agent-orchestration/config/orchestration.json", ".github/workflows/agent-office.yml"]
+  pull_request:
+    branches: [main]
+    paths: ["tools/agent-office/**", ".agent-orchestration/scripts/lib/**", ".agent-orchestration/config/orchestration.json", ".github/workflows/agent-office.yml"]
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agent-office-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: typecheck · test · build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: tools/agent-office
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: tools/agent-office/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build

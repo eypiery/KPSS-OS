@@ -1,0 +1,39 @@
+{
+  "name": "kpss-agent-office",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Local control room for the KPSS-OS multi-agent orchestration: read-only observability plus an allowlisted CONTINUE / STATUS / GRACEFUL STOP surface over the canonical CLI (developer tooling, not part of the KPSS-OS application).",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "vite build",
+    "office": "npm run build && tsx server/main.ts",
+    "demo": "npm run build && cross-env DATA_SOURCE=demo tsx server/main.ts",
+    "local": "npm run build && cross-env DATA_SOURCE=local tsx server/main.ts",
+    "dev:server": "cross-env DATA_SOURCE=demo tsx watch server/main.ts",
+    "dev:ui": "vite",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@fontsource-variable/instrument-sans": "^5.3.0",
+    "@fontsource/jetbrains-mono": "^5.3.0",
+    "@fontsource/pixelify-sans": "^5.3.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "zod": "^4.6.5"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.5",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.1.2",
+    "cross-env": "^10.1.0",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3",
+    "vite": "^8.1.3",
+    "vitest": "^5.0.3"
+  }
+}
