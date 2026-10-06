@@ -20,6 +20,7 @@ import { minutes } from "./config.mjs";
 import { preflight } from "./preflight.mjs";
 import { writeRunReport } from "./report.mjs";
 import { disposeConversations } from "./providers.mjs";
+import * as G from "./governor.mjs";
 
 export const stopFile = () => path.join(dirs.state, "STOP");
 export const runnerFile = () => path.join(dirs.state, "runner.json");
@@ -27,17 +28,6 @@ const runnerLock = (owner) => new LeaseLock(path.join(ensureDir(dirs.locks), "ru
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-function staticPrefix(glob) {
-  const i = glob.search(/[*?{[]/);
-  return (i === -1 ? glob : glob.slice(0, i)).replace(/\\/g, "/");
-}
-function mayOverlap(a, b) {
-  return a.some((x) => b.some((y) => {
-    const px = staticPrefix(x);
-    const py = staticPrefix(y);
-    return px.startsWith(py) || py.startsWith(px);
-  }));
-}
 
 export function requestStop({ now = false } = {}) {
   ensureDir(dirs.state);
@@ -90,11 +80,15 @@ export async function startRunner(cfg, { dryRun = false, log = console.log, shou
   spec.ref = base.sha;
 
   const abort = new AbortController();
-  const active = new Map(); // taskId -> { step, startedAt, slot, allowedFiles }
+  const active = new Map(); // taskId -> { step, startedAt, slot, provider, worker }
   const freeSlots = Array.from({ length: cfg.orch.concurrency.implementers }, (_, i) => i + 1);
+  // the Budget/Limit Governor's worker floor: one task = one worker = one slot, per-provider caps, independent work only
+  const pool = new G.WorkerPool(cfg, cfg.orch.concurrency.implementers);
+  const gov = G.governorSettings(cfg);
   const ctx = {
     cfg,
     log,
+    pool,
     signal: abort.signal,
     verifySem: new Semaphore(cfg.orch.concurrency.verifiers),
     spec,
@@ -115,7 +109,7 @@ export async function startRunner(cfg, { dryRun = false, log = console.log, shou
       stopping: stopping,
       activeWave: analysis.active,
       base: base.sha,
-      active: [...active].map(([id, a]) => ({ id, step: a.step, slot: a.slot, since: new Date(a.startedAt).toISOString() })),
+      active: [...active].map(([id, a]) => ({ id, step: a.step, slot: a.slot, provider: pool.get(id)?.provider ?? a.provider ?? null, worker: pool.get(id)?.workerId ?? null, since: new Date(a.startedAt).toISOString() })),
       summary: summarize(),
     });
   };
@@ -141,6 +135,7 @@ export async function startRunner(cfg, { dryRun = false, log = console.log, shou
   heartbeat();
 
   let exitReason = "queue-drained";
+  let retryAfterMs = null;
   try {
     for (;;) {
       // stop marker
@@ -178,13 +173,33 @@ export async function startRunner(cfg, { dryRun = false, log = console.log, shou
 
       if (!stopping) {
         resolveReadiness();
+        const waits = new Map();
         while (freeSlots.length) {
+          // the governor admits a task BEFORE any slot or agent is opened: independence, worker caps, cooldowns, budget
+          const admitted = new Map();
           const claim = claimNext(owner, minutes(cfg.orch.timeouts.leaseMinutes), {
-            accept: (t) => ![...active.values()].some((a) => mayOverlap(a.allowedFiles, t.allowedFiles)),
+            accept: (t) => {
+              const a = G.admitTask(cfg, t, { pool });
+              if (!a.ok) {
+                waits.set(t.id, a);
+                G.noteWait(t.id, a);
+                return false;
+              }
+              admitted.set(t.id, a);
+              return true;
+            },
           });
           if (!claim) break;
+          const a = admitted.get(claim.task.id);
+          const seat = pool.reserve({ id: claim.task.id, allowedFiles: claim.task.allowedFiles, workers: claim.task.dispatch?.workers ?? null }, a.provider ?? "unrouted", { exclusive: a.exclusive });
+          if (!seat.ok) {
+            claim.lock.release();
+            break;
+          }
+          G.clearWait(claim.task.id);
           const slotN = freeSlots.shift();
-          active.set(claim.task.id, { step: "claimed", startedAt: Date.now(), slot: slotN, allowedFiles: claim.task.allowedFiles });
+          active.set(claim.task.id, { step: "claimed", startedAt: Date.now(), slot: slotN, provider: a.provider });
+          if (seat.workerId) log(`[${claim.task.id}] worker ${seat.workerId} (slot-${slotN})`);
           processTask(ctx, claim, slotN)
             .then((res) => {
               outcomes.push({ id: claim.task.id, ...res });
@@ -193,14 +208,35 @@ export async function startRunner(cfg, { dryRun = false, log = console.log, shou
                 consecutiveBlocked = 0;
                 outageStreak = 0;
               }
-              if (res.outcome === "outage") outageStreak++;
+              if (res.outcome === "outage") {
+                outageStreak++;
+                if (res.retryAfterMs) retryAfterMs = res.retryAfterMs;
+              }
             })
             .catch((e) => log(`[${claim.task.id}] pipeline crashed: ${e.stack}`))
             .finally(() => {
+              pool.release(claim.task.id);
               active.delete(claim.task.id);
               freeSlots.push(slotN);
               heartbeat();
             });
+        }
+        // Nothing runs and every ready task waits for a provider (cooldown / budget): a long wait is handed back to the
+        // caller (the supervisor backs off and shows COOLDOWN) instead of idling here; a short one is simply polled.
+        if (!active.size) {
+          const now = Date.now();
+          const ready = listTasks().filter((t) => t.status === "ready");
+          const deferred = ready.filter((t) => t.notBefore && Date.parse(t.notBefore) > now);
+          const avail = ready.filter((t) => waits.get(t.id)?.kind === "availability");
+          if (ready.length && deferred.length + avail.length === ready.length) {
+            const soonest = Math.min(...deferred.map((t) => Date.parse(t.notBefore) - now), ...avail.map((t) => waits.get(t.id).retryAfterMs ?? 60_000));
+            if (soonest > minutes(gov.idleWaitMinutes)) {
+              exitReason = "provider-outage";
+              retryAfterMs = soonest;
+              log(`every ready task waits for a provider (${[...avail.map((t) => `${t.id}: ${waits.get(t.id).reason}`), ...deferred.map((t) => `${t.id}: back-off until ${t.notBefore}`)].join("; ").slice(0, 400)}) — handing back for ${Math.round(soonest / 60_000)} min`);
+              break;
+            }
+          }
         }
       }
 
@@ -234,7 +270,7 @@ export async function startRunner(cfg, { dryRun = false, log = console.log, shou
     const report = writeRunReport(cfg, { startedAt, exitReason, outcomes, waveGate, analysis, base });
     log(`runner finished: ${exitReason} · report ${report.file}`);
     logEvent("runner.stop", { reason: exitReason });
-    return { started: true, exitReason, report: report.file, waveGate };
+    return { started: true, exitReason, report: report.file, waveGate, ...(exitReason === "provider-outage" && retryAfterMs ? { retryAfterMs } : {}) };
   } finally {
     clearInterval(hbTimer);
     process.off("SIGINT", onSignal);

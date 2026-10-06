@@ -20,7 +20,9 @@ import { readAtRef, sha256 } from "./waves.mjs";
 import { routeTask, beginExecution, endExecution, dropExecution, failuresByProvider, isPatchProvider } from "./router.mjs";
 import { buildFileContext, limitsOf, specFor, clipText } from "./context.mjs";
 import { PATCH_FORMAT_HELP } from "./patch.mjs";
-import { leadTriage } from "./lead.mjs";
+import { managerTriage } from "./manager.mjs";
+import * as G from "./governor.mjs";
+import { buildHandoff, writeHandoff, handoffBlock, nextDependencyOf } from "./handoff.mjs";
 import { diffStat } from "./worktrees.mjs";
 
 const verdictSchema = () => readJson(path.join(dirs.schemas, "verdict.schema.json"));
@@ -133,6 +135,7 @@ export async function processTask(ctx, claim, slotN) {
   let base;
   let implementerProvider = null;
   let route = null;
+  const hand = {}; // what this worker did — becomes the structured handoff when the attempt ends
 
   try {
     task.attemptCount += 1;
@@ -166,8 +169,16 @@ export async function processTask(ctx, claim, slotN) {
         route.notes.push(`not shown to a provider without tools: ${fileCtx.tooLarge.join("; ")}`);
       }
     }
-    record(task, "routing", { ...route, filesInContext: fileCtx?.files ?? [], contextChars: fileCtx?.chars ?? 0 });
+    const configuredOrder = route.order.length;
+    route = G.governRoute(cfg, task, route); // the Budget/Limit Governor: Claude is kept off LOW/MEDIUM work while it conserves
+    const workerId = () => ctx.pool?.get(task.id)?.workerId ?? null;
+    record(task, "routing", { ...route, dispatch: task.dispatch ?? null, worker: workerId(), filesInContext: fileCtx?.files ?? [], contextChars: fileCtx?.chars ?? 0 });
     log(`[${task.id}] class ${route.class} (${route.source}, floor ${route.floor}) → ${route.order.join(" → ") || "(nobody)"}${route.notes.length ? " · " + route.notes.join("; ") : ""}`);
+    if (configuredOrder && !route.order.length) {
+      // a budget wait, not a configuration gap: refund the attempt and retry when Claude stops conserving
+      const c = G.conserving(cfg);
+      throw new StepFailure("outage", `Budget/Limit Governor: ${route.notes.at(-1) ?? "no worker within budget"}`, { retryAfterMs: Math.max(60_000, Date.parse(c?.conserveEndsAt ?? new Date().toISOString()) - Date.now()) });
+    }
     if (!route.order.length) {
       // configuration, not an outage: the provider this class/escalation requires is not configured — never substitute a weaker one
       throw new StepFailure("block", `No configured provider may implement this task (class ${route.class}): ${route.notes.join("; ") || "routing table is empty for this class"}`, {
@@ -178,7 +189,7 @@ export async function processTask(ctx, claim, slotN) {
 
     /* ------------------------------------------------------------ implement -------- */
     step("implement");
-    const feedback = feedbackBlock(task, lim);
+    const feedback = `${feedbackBlock(task, lim)}${handoffBlock(task)}`;
     const prevPatch = (provider) => {
       const p = path.join(dirs.reports, task.id, `attempt-${task.attemptCount - 1}`, `implementer-${provider}.patch.txt`);
       return task.attemptCount > 1 && fs.existsSync(p)
@@ -197,7 +208,14 @@ export async function processTask(ctx, claim, slotN) {
       logDir: attemptDir(task),
       tag: { task: task.id, attempt: String(task.attemptCount) },
       order: route.order,
-      modelHint: route.modelHint,
+      depth: (p) => G.depthFor(cfg, task, p, { role: "implementer", cls: route.class }).depth,
+      worker: workerId,
+      admit: (p) => {
+        const f = G.claudeFallback(cfg, task, route, p);
+        if (!f.ok) return f;
+        if (ctx.pool && !ctx.pool.switch(task.id, p)) return { ok: false, reason: `no free ${p} worker (worker cap)`, retryAfterMs: 60_000 };
+        return { ok: true };
+      },
       stickyProvider: true,
       patch: { allowed: task.allowedFiles },
       resultSchema: sub("implementer"),
@@ -207,11 +225,13 @@ export async function processTask(ctx, claim, slotN) {
     if (impl.outage) throw new StepFailure("outage", impl.error, { retryAfterMs: impl.retryAfterMs });
     if (impl.provider) {
       implementerProvider = impl.provider;
-      beginExecution(task, task.attemptCount, impl.provider, route.class); // from here on a failure is THIS provider's failure
+      beginExecution(task, task.attemptCount, impl.provider, route.class, { worker: impl.worker ?? workerId(), depth: impl.depth ?? null }); // from here on a failure is THIS provider's failure
+      Object.assign(hand, { provider: impl.provider, worker: { id: impl.worker ?? workerId(), depth: impl.depth ?? null, model: impl.model ?? null } });
     }
     if (!impl.ok) throw new StepFailure("retry", `Implementer run failed (${impl.errorKind}): ${impl.error}`, { provider: impl.provider });
     task.assignedAgent = impl.provider;
-    record(task, "implementer", { provider: impl.provider, class: route.class, result: impl.result, resultMissing: !!impl.resultMissing, patch: impl.patch ?? null, tried: impl.tried });
+    record(task, "implementer", { provider: impl.provider, worker: impl.worker ?? null, depth: impl.depth ?? null, model: impl.model ?? null, class: route.class, result: impl.result, resultMissing: !!impl.resultMissing, patch: impl.patch ?? null, tried: impl.tried });
+    Object.assign(hand, { summary: impl.result?.summary ?? null, notes: impl.result?.notes ?? null });
     if (impl.result?.status === "blocked") {
       throw new StepFailure("block", impl.result.blocker ?? "implementer reported blocked", { category: "implementer-blocked", recommended: "Read the blocker, decide, then unblock (or amend the plan)." });
     }
@@ -239,6 +259,7 @@ export async function processTask(ctx, claim, slotN) {
         runGates(cfg, { cwd: slot, ids, changed, baseSha: base, logDir: path.join(attemptDir(task), "gates"), onGate: (id, st) => step(`gate:${id}:${st}`) }),
       );
       record(task, `gates-${label}`, { ok: r.ok, results: r.results.map(({ tail, ...x }) => x) });
+      hand.gates = r.results.map(({ id, ok, skipped }) => ({ id, ok, skipped }));
       if (!r.ok) throw new StepFailure("retry", formatGateFailure(r.failed), { provider: implementerProvider });
       return r;
     };
@@ -263,6 +284,8 @@ export async function processTask(ctx, claim, slotN) {
       logDir: attemptDir(task),
       tag: { task: task.id, attempt: String(task.attemptCount) },
       avoid: implementerProvider,
+      order: G.verifierOrder(cfg, "tester", implementerProvider, route.class),
+      depth: (p) => G.depthFor(cfg, task, p, { role: "tester", cls: route.class }).depth,
       resultSchema: sub("tester"),
       requireResult: true,
       signal: ctx.signal,
@@ -270,7 +293,8 @@ export async function processTask(ctx, claim, slotN) {
     if (tester.errorKind === "aborted") throw new StepFailure("requeue", "aborted by stop request");
     if (tester.outage) throw new StepFailure("outage", tester.error, { retryAfterMs: tester.retryAfterMs });
     if (!tester.ok) throw new StepFailure("retry", `Tester role failed (${tester.errorKind}): ${tester.error}`, { provider: implementerProvider, infra: true });
-    record(task, "tester", { provider: tester.provider, result: tester.result, tried: tester.tried });
+    record(task, "tester", { provider: tester.provider, depth: tester.depth ?? null, result: tester.result, tried: tester.tried });
+    hand.tester = { provider: tester.provider, status: tester.result?.status ?? null };
     // the tester may only add/extend test files that the plan allows; undo anything else
     const touched = diffAgainstSnapshot(slot, base, before);
     const illegal = touched.filter((p) => !(isTestFile(p) && matchesAny(task.allowedFiles, p)));
@@ -303,6 +327,8 @@ export async function processTask(ctx, claim, slotN) {
         logDir: attemptDir(task),
         tag: { task: task.id, attempt: String(task.attemptCount) },
         avoid: implementerProvider,
+        order: G.verifierOrder(cfg, "reviewer", implementerProvider, route.class),
+        depth: (p) => G.depthFor(cfg, task, p, { role: "reviewer", cls: route.class }).depth,
         resultSchema: sub("reviewer"),
         signal: ctx.signal,
       }),
@@ -313,6 +339,8 @@ export async function processTask(ctx, claim, slotN) {
         logDir: attemptDir(task),
         tag: { task: task.id, attempt: String(task.attemptCount) },
         avoid: implementerProvider,
+        order: G.verifierOrder(cfg, "specGuardian", implementerProvider, route.class),
+        depth: (p) => G.depthFor(cfg, task, p, { role: "specGuardian", cls: route.class }).depth,
         resultSchema: sub("specGuardian"),
         signal: ctx.signal,
       }),
@@ -329,8 +357,9 @@ export async function processTask(ctx, claim, slotN) {
       if (r.outage) throw new StepFailure("outage", r.error, { retryAfterMs: r.retryAfterMs });
       if (!r.ok) throw new StepFailure("retry", `${name} could not produce a verdict: ${r.error}`, { provider: implementerProvider, infra: true });
     }
-    record(task, "reviewer", { provider: rev.provider, result: rev.result, tried: rev.tried });
-    record(task, "spec-guardian", { provider: guard.provider, result: guard.result, tried: guard.tried });
+    record(task, "reviewer", { provider: rev.provider, depth: rev.depth ?? null, result: rev.result, tried: rev.tried });
+    record(task, "spec-guardian", { provider: guard.provider, depth: guard.depth ?? null, result: guard.result, tried: guard.tried });
+    Object.assign(hand, { reviewer: rev.result, guardian: guard.result });
 
     // Independence: the provider that wrote the code should not be the one that tests, reviews or approves it.
     const independence = {
@@ -374,6 +403,7 @@ export async function processTask(ctx, claim, slotN) {
 
     /* ------------------------------------------------------------ commit + integrate */
     step("commit");
+    hand.changedFiles = changedFiles(slot, base).map((f) => f.path);
     let commit = commitTask(cfg, slot, task, commitMessage(task, { tester: tester.provider, reviewer: rev.provider, guardian: guard.provider, degraded, cls: route.class }), base);
     for (let i = 0; i < 3; i++) {
       const r = integrate(cfg, slot, commit, `task-${task.id}`);
@@ -382,6 +412,7 @@ export async function processTask(ctx, claim, slotN) {
         endExecution(task, task.attemptCount, "done");
         transition(task, "done", { commitHash: r.commit, completedAt: nowIso(), blocker: null, lastFeedback: null }, `committed ${r.commit.slice(0, 7)}`);
         logEvent("task.done", { id: task.id, commit: r.commit, provider: implementerProvider });
+        writeHandoff(task, buildHandoff(task, { ...hand, status: "done", commit: r.commit, decisions: handDecisions(task, route), nextDependency: nextDependencyOf(task.id), next: { action: "none", to: null } }), { log });
         log(`[${task.id}] DONE → ${r.commit.slice(0, 7)} on ${cfg.orch.target.integrationBranch}`);
         return { outcome: "done" };
       }
@@ -396,7 +427,7 @@ export async function processTask(ctx, claim, slotN) {
     }
     throw new StepFailure("retry", "Could not integrate after several attempts (integration branch kept moving).", { provider: implementerProvider, infra: true });
   } catch (err) {
-    return await handleFailure(ctx, task, err, implementerProvider, { route, slot, base });
+    return await handleFailure(ctx, task, err, implementerProvider, { route, slot, base, hand });
   } finally {
     clearInterval(renew);
     try {
@@ -407,6 +438,17 @@ export async function processTask(ctx, claim, slotN) {
     claim.lock.release();
     step("idle");
   }
+}
+
+/** decisions that shaped this attempt, for the handoff (routing, escalation, the Manager's dispatch) */
+function handDecisions(task, route) {
+  const out = [];
+  if (route?.class) out.push(`Routed as ${route.class}${route.order?.length ? ` → ${route.order.join(" → ")}` : ""}`);
+  if (route?.escalated) out.push(`Escalated ${route.escalated.from} → ${route.escalated.to} after ${route.escalated.failures} failure(s)`);
+  if (task.takeover) out.push(`Takeover by ${task.takeover.to}: ${task.takeover.reason ?? ""}`);
+  if (task.dispatch) out.push(`Claude Manager dispatch: worker ${task.dispatch.worker ?? "by class"}, depth ${task.dispatch.depth ?? "by class"}${task.dispatch.parallel === false ? ", runs alone" : ""}`);
+  if (route?.conserved) out.push("Claude was conserving its budget: kept off this task");
+  return out;
 }
 
 function fmtFindings(findings = []) {
@@ -427,7 +469,7 @@ function commitMessage(task, who) {
   return `${head}\n${body.join("\n")}`;
 }
 
-async function handleFailure(ctx, task, err, provider, { route = null, slot = null, base = null } = {}) {
+async function handleFailure(ctx, task, err, provider, { route = null, slot = null, base = null, hand = {} } = {}) {
   const { cfg, log } = ctx;
   const maxAttempts = cfg.orch.retry.maxAttempts;
   if (!(err instanceof StepFailure)) {
@@ -449,8 +491,11 @@ async function handleFailure(ctx, task, err, provider, { route = null, slot = nu
   // that could not answer or an integration race still costs the attempt (no endless loop) but is not the implementer's failure
   if (failedProvider) endExecution(task, task.attemptCount, err.kind === "block" ? "blocked" : err.infra ? "infra-error" : "failed");
   record(task, "outcome", { outcome: err.kind === "block" ? "blocked" : err.infra ? "infra-error" : "failed", provider: failedProvider, feedback: err.feedback.slice(0, 6000) });
+  const handoff = (status, next, extra = {}) =>
+    writeHandoff(task, buildHandoff(task, { ...hand, provider: hand.provider ?? failedProvider, status, failure: err.feedback, decisions: [...handDecisions(task, route), ...(extra.decisions ?? [])], nextDependency: nextDependencyOf(task.id), next }), { log });
   if (err.kind === "block") {
     applyBlock(task, { category: err.category ?? "blocked", reason: err.feedback.split("\n")[0], error: err.feedback, recommended: err.recommended ?? "Review the blocker report and decide how to proceed." });
+    handoff("blocked", { action: "human", to: null });
     return { outcome: "blocked" };
   }
   if (task.attemptCount >= maxAttempts) {
@@ -461,6 +506,7 @@ async function handleFailure(ctx, task, err, provider, { route = null, slot = nu
       error: err.feedback,
       recommended: "Read the per-attempt reports under reports/<task>/, then either fix the plan/spec ambiguity, split the task, or implement it manually.",
     });
+    handoff(err.infra ? "infra-error" : "failed", { action: "human", to: null });
     return { outcome: "blocked" };
   }
 
@@ -470,11 +516,12 @@ async function handleFailure(ctx, task, err, provider, { route = null, slot = nu
      A first Gemini/Codex failure is plain feedback to the same provider. The triage text only ADDS guidance: the
      escalation itself is mechanical (router.mjs) and nothing here can extend the attempt limit or skip a gate. */
   let feedback = err.feedback;
+  let triageNote = null;
   const rule = cfg.orch.routing?.escalation?.[failedProvider];
   const escalatingNow = !!rule && (failuresByProvider(task)[failedProvider] ?? 0) >= rule.afterFailures;
   if (slot && failedProvider && !err.infra && cfg.orch.routing?.leadTriage?.enabled !== false && (escalatingNow || failedProvider === "claude")) {
     const next = routeTask(cfg, task);
-    const t = await leadTriage(cfg, {
+    const t = await managerTriage(cfg, {
       task,
       failure: err.feedback,
       failedProvider,
@@ -488,16 +535,23 @@ async function handleFailure(ctx, task, err, provider, { route = null, slot = nu
     if (t.ok) {
       record(task, "lead-triage", { provider: t.provider, ...t.result });
       logEvent("lead.triage", { id: task.id, decision: t.result.decision, failedProvider });
-      log(`[${task.id}] Lead Engineer (${t.provider}) triage: ${t.result.decision} — ${(t.result.rootCause ?? "").split("\n")[0].slice(0, 140)}`);
-      feedback = `${err.feedback}\n\n## Lead Engineer triage (${t.result.decision})\nRoot cause: ${t.result.rootCause ?? "n/a"}\n${t.result.guidance}`;
-      if (t.result.decision === "TAKEOVER" && failedProvider !== "claude") task.takeover = { to: "claude", reason: (t.result.rootCause ?? "Lead triage").slice(0, 200), at: nowIso() };
+      log(`[${task.id}] Claude Manager (${t.provider}) triage: ${t.result.decision} — ${(t.result.rootCause ?? "").split("\n")[0].slice(0, 140)}`);
+      feedback = `${err.feedback}\n\n## Lead Engineer triage by the Claude Manager (${t.result.decision})\nRoot cause: ${t.result.rootCause ?? "n/a"}\n${t.result.guidance}`;
+      triageNote = `Claude Manager triage: ${t.result.decision}${t.result.approach ? ` — ${t.result.approach}` : ""}${t.result.depth ? ` (next depth ${t.result.depth})` : ""}`;
+      if (t.result.decision === "TAKEOVER" && failedProvider !== "claude") task.takeover = { to: "claude", reason: (t.result.rootCause ?? "Manager triage").slice(0, 200), at: nowIso() };
+      // the Manager may ask for another depth for the next attempt; the governor clamps it when the attempt starts
+      if (t.result.depth) task.dispatch = { worker: null, parallel: true, ...(task.dispatch ?? {}), depth: t.result.depth, depthBy: "manager-triage" };
       if (t.result.decision === "BLOCK") {
-        applyBlock(task, { category: "lead-block", reason: `Lead Engineer: ${(t.result.rootCause ?? "cannot be completed within scope").split("\n")[0]}`, error: feedback, recommended: t.result.guidance });
+        applyBlock(task, { category: "lead-block", reason: `Claude Manager: ${(t.result.rootCause ?? "cannot be completed within scope").split("\n")[0]}`, error: feedback, recommended: t.result.guidance });
+        handoff("failed", { action: "human", to: null }, { decisions: [triageNote] });
         return { outcome: "blocked" };
       }
-    } else log(`[${task.id}] Lead triage unavailable (${t.reason}) — continuing with the mechanical escalation only`);
+    } else log(`[${task.id}] Claude Manager triage unavailable (${t.reason}) — continuing with the mechanical escalation only`);
   }
   transition(task, "failed", { lastFeedback: feedback }, `attempt ${task.attemptCount} failed`);
   transition(task, "ready", {}, "retry with feedback");
+  const nextRoute = G.governRoute(cfg, task, routeTask(cfg, task));
+  const to = nextRoute.order[0] ?? null;
+  handoff(err.infra ? "infra-error" : "failed", { action: task.takeover && to === task.takeover.to ? "takeover" : nextRoute.escalated ? "escalate" : "retry", to }, { decisions: triageNote ? [triageNote] : [] });
   return { outcome: "retry" };
 }

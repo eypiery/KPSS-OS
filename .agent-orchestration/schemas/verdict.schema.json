@@ -232,6 +232,99 @@
                   "type": "string"
                 },
                 "maxItems": 8
+              },
+              "worker": {
+                "enum": [
+                  "claude",
+                  "gemini",
+                  "codex",
+                  null
+                ]
+              },
+              "depth": {
+                "enum": [
+                  "light",
+                  "standard",
+                  "deep",
+                  null
+                ]
+              },
+              "parallel": {
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        "workers": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 16
+          }
+        },
+        "splits": {
+          "type": "array",
+          "maxItems": 10,
+          "items": {
+            "type": "object",
+            "required": [
+              "task",
+              "parts"
+            ],
+            "properties": {
+              "task": {
+                "type": "string"
+              },
+              "parts": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 8,
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "suffix",
+                    "title",
+                    "description",
+                    "allowedFiles",
+                    "acceptanceCriteria"
+                  ],
+                  "properties": {
+                    "suffix": {
+                      "type": "string",
+                      "pattern": "^[a-z]$"
+                    },
+                    "title": {
+                      "type": "string",
+                      "minLength": 3
+                    },
+                    "description": {
+                      "type": "string",
+                      "minLength": 10
+                    },
+                    "allowedFiles": {
+                      "type": "array",
+                      "minItems": 1,
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "acceptanceCriteria": {
+                      "type": "array",
+                      "minItems": 1,
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "after": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "pattern": "^[a-z]$"
+                      }
+                    }
+                  }
+                }
               }
             }
           }
@@ -261,6 +354,14 @@
         },
         "approach": {
           "type": "string"
+        },
+        "depth": {
+          "enum": [
+            "light",
+            "standard",
+            "deep",
+            null
+          ]
         }
       }
     },

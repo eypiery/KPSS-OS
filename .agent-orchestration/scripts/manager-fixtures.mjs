@@ -20,7 +20,9 @@ export const FILES = {
   modulo: { src: "src/modulo.js", test: "test/modulo.test.js", code: "export function modulo(a, b) {\n  return a % b;\n}\n", body: "assert.equal(modulo(7, 3), 1);" },
   session: { src: "src/lib/auth/session.js", test: "test/auth/session.test.js", imp: "../../src/lib/auth/session.js", code: "export function session(a) {\n  return a;\n}\n", body: "assert.equal(session(1), 1);" },
   token: { src: "src/lib/auth/token.js", test: "test/auth/token.test.js", imp: "../../src/lib/auth/token.js", code: "export function token(a) {\n  return a;\n}\n", body: "assert.equal(token(2), 2);" },
+  sessiondoc: { src: "docs/session.md", doc: true, code: "# session()\n\nReturns its argument unchanged.\n" },
 };
+const filesOf = (fn) => (FILES[fn].doc ? [FILES[fn].src] : [FILES[fn].src, FILES[fn].test]);
 
 export const testSource = (fn, failing = false) => {
   const f = FILES[fn];
@@ -29,14 +31,15 @@ export const testSource = (fn, failing = false) => {
 
 export function writeFeature(cwd, fn, { failingTest = false } = {}) {
   const f = FILES[fn];
-  for (const rel of [f.src, f.test]) fs.mkdirSync(path.dirname(path.join(cwd, rel)), { recursive: true });
+  for (const rel of filesOf(fn)) fs.mkdirSync(path.dirname(path.join(cwd, rel)), { recursive: true });
   fs.writeFileSync(path.join(cwd, f.src), f.code);
-  fs.writeFileSync(path.join(cwd, f.test), testSource(fn, failingTest));
+  if (!f.doc) fs.writeFileSync(path.join(cwd, f.test), testSource(fn, failingTest));
 }
 
 export const patchText = (fn, { failingTest = false } = {}) => {
   const f = FILES[fn];
-  return `AO_PATCH_BEGIN\nNEWFILE ${f.src}\n<<<<<<< CONTENT\n${f.code}>>>>>>> END\nNEWFILE ${f.test}\n<<<<<<< CONTENT\n${testSource(fn, failingTest)}>>>>>>> END\nAO_PATCH_END`;
+  const test = f.doc ? "" : `NEWFILE ${f.test}\n<<<<<<< CONTENT\n${testSource(fn, failingTest)}>>>>>>> END\n`;
+  return `AO_PATCH_BEGIN\nNEWFILE ${f.src}\n<<<<<<< CONTENT\n${f.code}>>>>>>> END\n${test}AO_PATCH_END`;
 };
 
 export const block = (o) => `done.\nAO_RESULT_BEGIN\n${JSON.stringify(o)}\nAO_RESULT_END`;
@@ -92,6 +95,10 @@ export function makeMock(ctl) {
     const call = { role, id, provider, attempt, patchMode, leadMode, prompt, cwd, worker: tag.worker ?? null, depth, model: profile?.model ?? null, effort: profile?.effort ?? null, mode, at: Date.now() };
     ctl.calls.push(call);
     if (ctl.down?.has(provider) || (ctl.downRole && ctl.downRole[provider] === role)) throw Object.assign(new Error("429 rate limit exceeded"), { kind: "rate_limit" });
+    if (role === "Implementer" && ctl.limitOnce?.[id] === provider && !ctl.limited?.has(id)) {
+      (ctl.limited ??= new Set()).add(id);
+      throw Object.assign(new Error("429 rate limit exceeded (simulated once)"), { kind: "rate_limit" });
+    }
 
     if (lead) {
       if (leadMode === "plan") {
@@ -118,7 +125,7 @@ export function makeMock(ctl) {
         const spec = ctl.behavior[id] ?? ctl.behavior.default ?? "good";
         const b = typeof spec === "function" ? spec(attempt, provider) : spec;
         const fn = ctl.fn[id] ?? "multiply";
-        const files = [FILES[fn].src, FILES[fn].test];
+        const files = filesOf(fn);
         if (patchMode) return `${patchText(fn, { failingTest: b === "bad-test" })}\n${block({ status: "done", summary: `implemented ${fn}`, filesChanged: files, notes: `NOTE-${id}-${attempt}` })}`;
         writeFeature(cwd, fn, { failingTest: b === "bad-test" });
         return block({ status: "done", summary: `implemented ${fn}`, filesChanged: files, notes: `NOTE-${id}-${attempt}` });

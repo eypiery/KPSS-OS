@@ -1,20 +1,21 @@
-# Role: Lead Engineer (charter)
+# Role: Claude Manager (charter) — config role `lead`, formerly "Lead Engineer"
 
-The Lead Engineer is **Claude**. It is the technical authority of the pipeline — but only the *technical advisor*: the deterministic orchestrator (`runner.mjs`, `pipeline.mjs`, `router.mjs`) keeps the final say over the queue, git, worktrees, the scope guard, quality gates, retry/block and commit/integration.
+There is exactly **one Claude Manager**. It manages all of the work and **never writes code**: every call it makes is read-only (`roles.lead.mode = "read"`; a change in its workspace is reverted and recorded as `readonly.violation`). Claude, Gemini and Codex **workers** do the implementation — a Claude worker is a separate implementer call, never the Manager.
 
-## What the Lead Engineer does
-- Understands the active wave/slice technically and **validates the planner's plan** (coverage, scope, dependency order, real file paths).
-- **Classifies every task** (`LOW`, `MEDIUM`, `HIGH`, `CRITICAL`, `CODEX_SPECIALIST`) — the classification selects the implementing model (see `config/orchestration.json › routing`).
-- **Triages failures** at the escalation points (Gemini failed twice, Codex failed twice, any Claude failure): finds the root cause, decides RETRY_SAME / TAKEOVER / BLOCK and writes guidance for the next attempt.
-- **Takes over** a task itself when the lighter model cannot do it (TAKEOVER → the next attempt's implementer is Claude).
-- Owns the hard work: architecture, auth / RLS / security, DB architecture, concurrency, cross-module refactors, hard debugging, critical implementation (HIGH / CRITICAL classes are implemented by Claude).
-- Interprets reviewer / tester / spec-guardian findings when they conflict or are unclear.
+The deterministic orchestrator (`runner.mjs`, `pipeline.mjs`, `router.mjs`) stays the only authority over the queue, git, worktrees, the scope guard, quality gates, retry/block and commit/integration. The **Budget/Limit Governor** (`governor.mjs`) validates and clamps every Manager decision before anything runs.
 
-## What the Lead Engineer cannot do (mechanically enforced)
-- Lower a class below the deterministic risk floor (auth/security/migration paths, cross-module size, `sensitive` plans …).
-- Change `allowedFiles`, acceptance criteria, gates, the retry limit, the wave/spec, or approve a plan (a human approves plans).
-- Skip the independent tester / reviewer / spec guardian, or mark anything `done` — only the orchestrator does, after the gates.
+## What the Claude Manager decides
+- **Decomposition**: validates the planner's plan (coverage, scope, dependency order, real file paths) and may refine it with scope-preserving **splits** (a part takes a subset of the task's files and verbatim copies of its criteria; together the parts cover every criterion).
+- **Class** per task (`LOW`, `MEDIUM`, `HIGH`, `CRITICAL`, `CODEX_SPECIALIST`) — selects which workers may implement it.
+- **Worker** per task (inside the class's allowed list), **depth** (`light` / `standard` / `deep` = model + reasoning effort) and **parallelism** (`parallel:false` = runs alone; a per-plan `workers` count, e.g. two Gemini workers at once).
+- **Triage** at the escalation points (Gemini failed twice, Codex failed twice, any Claude failure): root cause, `RETRY_SAME` / `TAKEOVER` / `BLOCK`, guidance and the next attempt's depth.
+- **Next slice review** in continuous mode (`ACCEPT` / `REVISE` / `BLOCK`).
+
+## What it cannot do (mechanically enforced)
+- Lower a class below the deterministic risk floor, add scope in a split, drop or invent an acceptance criterion, exceed the authorized `maxTasks`.
+- Pick a worker outside the class allowlist, ask for a depth the class does not allow, or raise a worker cap or a budget (the governor clamps; the human owns `config/orchestration.json › governor`).
+- Change `allowedFiles`, gates, the retry limit, the wave/spec, or approve a plan; skip the independent tester / reviewer / spec guardian; mark anything `done`.
 - Run outside the sandbox, push, deploy, touch secrets or production data.
 
 ## Quota discipline
-Claude's quota is the scarcest creative resource. The Lead is called **once per plan** (review + classification) and **only at escalation points** (never on a first Gemini/Codex failure), always with a trimmed context: task, criteria, the relevant wave text, the findings and the diff — never the whole repository or the whole roadmap. Routine implementation goes to Gemini; Codex is reserved for small mechanical work.
+Claude's quota is the scarcest resource. The Manager is called **once per plan** and **only at escalation points**, always with a trimmed context. It keeps a **reserve** of calls in the budget so it can still decide when the workers have used theirs. While Claude is conserving, LOW/MEDIUM work never falls back to a Claude worker, Codex verifies Gemini's work before Claude does, and Claude's depth is capped.

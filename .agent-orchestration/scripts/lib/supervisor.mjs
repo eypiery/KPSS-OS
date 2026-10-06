@@ -151,7 +151,8 @@ export async function runSupervisor(cfg, { log = console.log, deps = {}, dryRun 
         }
         if (r.exitReason === "stopped") throw new Halt("paused", { reason: "stopped at a safe point (runner drained its in-flight work)" });
         if (r.exitReason === "provider-outage") {
-          await backoff("all providers repeatedly unavailable during the run");
+          // provider cooldowns or the Budget/Limit Governor (budget window full): wait, never spend an attempt
+          await backoff("the providers this queue needs are unavailable or out of budget", r.retryAfterMs ?? null);
           continue;
         }
         healthy();

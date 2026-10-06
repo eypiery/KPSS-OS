@@ -69,6 +69,7 @@ export async function autopilotStatus(cfg) {
   const { git } = await import("./proc.mjs");
   const wl = await import("./worktrees.mjs");
   const { healthReport } = await import("./dispatch.mjs");
+  const G = await import("./governor.mjs");
   const s = C.readSession();
   const sup = C.liveSupervisor();
   const snap = statusSnapshot(cfg);
@@ -95,14 +96,15 @@ export async function autopilotStatus(cfg) {
   const sm = snap.summary;
   let state = s ? s.status : "NONE";
   if (s?.status === "RUNNING" && !sup) state = "RUNNING (supervisor not alive — crashed or not started; say \"devam et\" to resume)";
-  const active = snap.runner?.active?.map((a) => `${a.id} (${a.step}, slot-${a.slot})`) ?? [];
+  const active = snap.runner?.active?.map((a) => `${a.id} (${a.step}, slot-${a.slot}${a.worker ? `, ${a.worker}` : ""})`) ?? [];
+  const budget = G.governorSnapshot(cfg, { active: snap.runner?.active ?? [] });
   const next = !s
     ? 'no session — say "devam et" to start continuous mode'
     : s.status === "BLOCKED"
       ? "human decision needed (see Current blocker), then \"devam et\""
       : s.status === "PAUSED"
         ? '"devam et" resumes from the saved state'
-        : { RUNNING_QUEUE: "finish the queued tasks of the active slice", DISCOVERING: "decide the next slice (proposer → Lead Engineer)", PLANNING: "plan + approve the authorized slice", COOLDOWN: `wait for providers (until ${s.cooldownUntil ?? "?"})`, IDLE: "next supervisor iteration" }[s.phase] ?? s.phase;
+        : { RUNNING_QUEUE: "finish the queued tasks of the active slice", DISCOVERING: "decide the next slice (proposer → Claude Manager)", PLANNING: "plan + approve the authorized slice", COOLDOWN: `wait for providers (until ${s.cooldownUntil ?? "?"})`, IDLE: "next supervisor iteration" }[s.phase] ?? s.phase;
   const elapsedMs = s?.startedAt ? (s.stoppedAt && s.status !== "RUNNING" ? Date.parse(s.stoppedAt) : Date.now()) - Date.parse(s.startedAt) : 0;
   return {
     session: s,
@@ -114,6 +116,7 @@ export async function autopilotStatus(cfg) {
     completedThisSession: s?.completedSlices ?? [],
     tasks: { done: sm.done, running: sm.running + sm.testing + sm.review, ready: sm.ready + sm.pending, blocked: sm.blocked },
     calls: { claude: calls("claude"), gemini: calls("gemini"), codex: calls("codex") },
+    budget,
     retries,
     escalations,
     cooldowns,
@@ -147,6 +150,12 @@ export function renderAutopilotStatus(a) {
     `Claude calls: ${a.calls.claude}`,
     `Gemini calls: ${a.calls.gemini}`,
     `Codex calls: ${a.calls.codex}`,
+    ...(a.budget
+      ? [
+          `Budget (measured calls / ${a.budget.windowHours} h window): ${Object.entries(a.budget.providers).map(([p, b]) => `${p} ${b.used}${b.limited ? `/${b.cap} ${b.level}` : ""}`).join(" · ")}${a.budget.conserving ? ` — ${a.budget.conserveProvider} CONSERVING (kept off LOW/MEDIUM work)` : ""}`,
+          `Workers: ${Object.entries(a.budget.providers).map(([p, b]) => `${p} ${b.workers.active}/${b.workers.cap ?? a.budget.slots}`).join(" · ")} (slots ${a.budget.slots})`,
+        ]
+      : []),
     "",
     `Retries: ${a.retries}`,
     `Escalations: ${a.escalations}`,

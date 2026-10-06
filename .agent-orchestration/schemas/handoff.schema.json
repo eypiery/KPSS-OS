@@ -1,0 +1,47 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Worker handoff — the short, structured note a worker leaves when its attempt ends (reports/<task>/attempt-<n>/handoff.json, event handoff.created)",
+  "type": "object",
+  "required": ["taskId", "attempt", "at", "provider", "role", "status", "worker", "summary", "changedFiles", "tests", "commit", "decisions", "risks", "reviewerNeeds", "nextDependency", "failure", "next"],
+  "additionalProperties": false,
+  "properties": {
+    "taskId": { "type": "string", "minLength": 1 },
+    "attempt": { "type": "integer", "minimum": 1 },
+    "at": { "type": "string", "minLength": 10 },
+    "provider": { "enum": ["claude", "gemini", "codex"] },
+    "role": { "const": "IMPLEMENTER" },
+    "status": { "enum": ["done", "failed", "blocked", "infra-error"] },
+    "worker": {
+      "type": "object",
+      "required": ["id", "depth"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": ["string", "null"] },
+        "depth": { "enum": ["light", "standard", "deep", null] },
+        "model": { "type": ["string", "null"] }
+      }
+    },
+    "summary": { "type": ["string", "null"] },
+    "changedFiles": { "type": "array", "maxItems": 60, "items": { "type": "string" } },
+    "tests": {
+      "type": "array",
+      "maxItems": 30,
+      "items": { "type": "object", "required": ["name", "status"], "additionalProperties": false, "properties": { "name": { "type": "string" }, "status": { "type": "string" } } }
+    },
+    "commit": { "type": ["string", "null"] },
+    "decisions": { "type": "array", "maxItems": 8, "items": { "type": "string" } },
+    "risks": { "type": "array", "maxItems": 12, "items": { "type": "string" } },
+    "reviewerNeeds": { "type": "array", "maxItems": 12, "items": { "type": "string" } },
+    "nextDependency": { "type": ["string", "null"] },
+    "failure": { "type": ["string", "null"] },
+    "next": {
+      "type": "object",
+      "required": ["action", "to"],
+      "additionalProperties": false,
+      "properties": {
+        "action": { "enum": ["none", "retry", "escalate", "takeover", "human"] },
+        "to": { "enum": ["claude", "gemini", "codex", null] }
+      }
+    }
+  }
+}

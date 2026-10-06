@@ -11,6 +11,7 @@ import { matchesAny } from "./glob.mjs";
 import { nowIso } from "./store.mjs";
 import { saveTask } from "./tasks.mjs";
 import { isTestFile } from "./scope.mjs";
+import * as dk from "./docker.mjs";
 
 export const CLASSES = ["LOW", "MEDIUM", "HIGH", "CRITICAL", "CODEX_SPECIALIST"];
 const LADDER = ["LOW", "MEDIUM", "HIGH", "CRITICAL"];
@@ -97,9 +98,9 @@ export function effectiveClass(cfg, task) {
 
 /* ------------------------------------------------------------------------------ executions ------ */
 
-export function beginExecution(task, attempt, provider, cls) {
+export function beginExecution(task, attempt, provider, cls, extra = {}) {
   task.executions = (task.executions ?? []).filter((e) => e.attempt !== attempt);
-  task.executions.push({ attempt, provider, class: cls, outcome: "running", at: nowIso() });
+  task.executions.push({ attempt, provider, class: cls, outcome: "running", at: nowIso(), ...extra });
   saveTask(task);
 }
 export function endExecution(task, attempt, outcome) {
@@ -139,6 +140,13 @@ export function routeTask(cfg, task, { noPatch = false } = {}) {
     notes.push(`no configured provider for class ${cls.class} (${table.join(", ")}) — no provider outside the class is substituted`);
   }
 
+  // the Claude Manager's worker choice reorders INSIDE the class allowlist only (the governor rejected anything else at plan time)
+  const want = task.dispatch?.worker ?? null;
+  if (want && order.includes(want) && order[0] !== want) {
+    order = [want, ...order.filter((p) => p !== want)];
+    notes.push(`Claude Manager assigned ${want}`);
+  }
+
   const to = task.takeover?.to ?? "claude";
   if (task.takeover) {
     // A takeover is an authority escalation, not a preference hint. If the Lead provider is
@@ -172,6 +180,28 @@ export function routeTask(cfg, task, { noPatch = false } = {}) {
 /** explicit tester/reviewer preference per implementer provider (config.routing.byImplementer[role][implementer]) */
 export function preferredByImplementer(cfg, roleKey, implementer) {
   return routing(cfg)?.byImplementer?.[roleKey]?.[implementer] ?? null;
+}
+
+/** The Gemini/agy engine cannot be containerised: inside the sandbox policy it only runs read-only roles, or write roles through PATCH mode. */
+export function capable(cfg, role, list) {
+  if (dk.isDocker(cfg) && role.mode !== "read") return list.filter((p) => cfg.orch.providers[p]?.engine !== "agy" || cfg.orch.providers[p]?.writeMode === "patch");
+  return list;
+}
+
+/** Provider order for a role; with `avoid` (the implementer) a different provider goes first and the implementer's own stays last. */
+export function providerOrder(cfg, roleKey, { sensitive = false, avoid = null } = {}) {
+  const role = cfg.orch.roles[roleKey];
+  const base = sensitive && role.providersSensitive ? role.providersSensitive : role.providers;
+  let list = capable(cfg, role, base.filter((p) => cfg.orch.providers[p]?.enabled !== false));
+  if (avoid && role.preferDifferentFromImplementer) {
+    // another provider than the one that wrote the code goes first (explicit preference map when configured);
+    // the implementer's own provider stays LAST — allowed only when nobody else is healthy, and then flagged DEGRADED
+    const pref = preferredByImplementer(cfg, roleKey, avoid);
+    const head = pref ? pref.filter((p) => list.includes(p)) : [];
+    const rest = list.filter((p) => !head.includes(p) && p !== avoid);
+    list = [...head, ...rest, ...list.filter((p) => p === avoid)];
+  }
+  return list;
 }
 
 /* ------------------------------------------------------------------------------ audit ------------ */

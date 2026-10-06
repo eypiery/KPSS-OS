@@ -17,7 +17,9 @@ Wave/MD planları ─► Orchestrator ─► Planner ─► Task Queue ─► Im
 | **Sandbox** | Ajanların ve gate'lerin çalıştığı **tek yer**: sıkılaştırılmış Linux container (`ao-agent`) | Docker Desktop, imaj `ao-agent:1` (`sandbox/Dockerfile`) |
 | **Slot'lar** | Her görev, container içindeki `/slots` hacminde (named volume) kendi git **klonunda** çalışır | `/slots/slot-N` — host'tan görünmez |
 | **Entegrasyon dalı** | Başarılı görevlerin **yerel** commit'leri; slot→host yalnızca doğrulanmış *bundle* ile geçer | `agents/integration` (asla push edilmez) |
-| **Roller** | planner · implementer · tester · reviewer · spec-guardian | `.agent-orchestration/agents/*.md` |
+| **Claude Manager** | Tek yönetici: işi parçalar, görevi hangi worker'ın yapacağını, model/reasoning derinliğini ve paralelliği seçer; **kod yazmaz** (salt-okunur) | `lib/manager.mjs`, `agents/lead-*.md` (config rol anahtarı `lead`) |
+| **Budget/Limit Governor** | Deterministik bütçe/limit otoritesi: Manager'ın her kararını doğrular ve sınırlar; ölçülen çağrı defteri, worker sınırları, Claude koruması | `lib/governor.mjs`, `config › governor` |
+| **Roller** | planner · implementer · tester · reviewer · spec-guardian (worker'lar) | `.agent-orchestration/agents/*.md` |
 | **Provider'lar** | **Claude = Lead Engineer** (container CLI, `claude-sonnet-5-5`) · **Gemini 3.8 = ana yardımcı** (Antigravity `agy`, host; `gemini-3.8-flash-high` / `-medium`) · **Codex = sınırlı uzman** (container CLI, `gpt-6.1-sol`) | `config/orchestration.json › providers, roles, routing` |
 | **Agent Canvas 1.24.0** | OpenHands kontrol merkezi/arayüz (127.0.0.1:8000, anahtarlı). Gece koşusunun **yürütme yolunda değildir** (bkz. karar kaydı) | `agents:canvas:*` |
 | **Makine-düzeyi veri** | Canvas kurulumu, DPAPI ile şifreli anahtarlar, yedekler | `%USERPROFILE%\.agent-orchestration\` (repo dışı) |
@@ -61,6 +63,8 @@ Gerçek iş için **sıra**:
 4. `npm run agents:start` → preflight → kuyruk → dağıtım (gece modu = aynı döngü + gece korumaları).
 5. Sabah: `npm run agents:report` ve `npm run agents:status`.
 
+Claude Manager + Budget/Limit Governor: `agents:budget` (pencere içindeki ölçülen çağrılar, seviye, Manager rezervi, worker sınırları), `agents:dispatch [-- <planId>]` (Manager'ın plan kararları ya da kuyruktaki her açık görev için şu an ne olurdu — model çağrısı yok), `agents:manager:dryrun` (gerçek sağlayıcı/kuyruk olmadan çevrimdışı uçtan uca simülasyon). Ayrıntı: §5b.
+
 Diğer komutlar: `agents:tasks`, `agents:unblock -- <taskId>`, `agents:providers -- --test`, `agents:selftest`, `agents:rebase-base -- --to <commit>` (taban commit'i ilerletir; yalnızca kuyruk boşken), `agents:route` (yönlendirme politikası denetimi) ve `agents:route -- <taskId>` (o görev nasıl yönlendirilir: sınıf, risk tabanı, sağlayıcı sırası), `agents:usage` (sağlayıcı kullanımı + beklenen denge), `agents:approve -- <planId> --accept-lead-issues` (Lead'in REVISE/eksik incelemesini bilinçli kabul).
 
 > **Taban commit:** ajanlar sabitlenmiş base commit'ten çalışır (`state/base.json`). Ana checkout'ta commit edilmemiş değişiklikler ajanlar tarafından görülmez; commit edildikten sonra `agents:rebase-base` ile taban ilerletilir.
@@ -83,7 +87,9 @@ Durdurulan görev `ready`'ye döner ve **deneme hakkı iade edilir**; geçmiş `
 - ACP komutları `npx`'e değil **sabitlenmiş yerel kuruluma** işaret eder (Windows'ta Python `npx.cmd`'yi başlatamaz; ayrıca çalışma anında ağdan paket çekilmez). Sürümler: `claude-agent-acp 0.85.1`, `codex-acp 1.10.0`.
 - Codex modeli `gpt-5.6-sol`: `config.toml`'daki `gpt-6-sol` bu ACP istemcisiyle ChatGPT hesabında reddedilir (doğrulandı); `config/orchestration.json › providers.codex.acp.model` ile değiştirilebilir.
 
-## 5. Roller, Lead Engineer ve model yönlendirici
+## 5. Roller, Claude Manager (eski adıyla Lead Engineer) ve model yönlendirici
+
+> Aşağıdaki tablolarda "Lead Engineer" geçen her yer artık **Claude Manager**'dır (config rol anahtarı `lead` uyumluluk için korunur). Manager'ın yeni yetkileri ve Budget/Limit Governor için bkz. §5b.
 
 | Rol | Sorumluluk | Yetki | Provider sırası |
 |---|---|---|---|
@@ -150,6 +156,67 @@ Sandbox içinde ajanlar dosya yazabilir, terminal kullanabilir, bağımlılıkla
 ### Kullanım dengesi
 
 `npm run agents:usage` ölçülen sağlayıcı çağrılarını (`provider.call` olayları) ve model-tabanlı tahmini gösterir. **Doğal gerilim:** katı bağımsızlık kuralı nedeniyle Gemini'nin yazdığı her görevin tester/reviewer/guardian'ı Claude'a düşer; LOW/MEDIUM iş arttıkça Claude'un *kontrol* yükü artar. Dengeyi değiştirmek isterseniz tek satırlık kolu: `routing.byImplementer.reviewer.gemini` / `specGuardian.gemini` / `tester.gemini` listesine `"codex"` eklemek (Codex kotasını kullanır).
+
+## 5b. Claude Manager + Budget/Limit Governor
+
+**Tek bir Claude Manager** tüm işi yönetir ve **kod yazmaz**: her çağrısı salt-okunurdur (`roles.lead.mode = "read"`); planlama slot'unda bir değişiklik yaparsa git ile tespit edilir, geri alınır ve `readonly.violation` olarak kaydedilir. Kodu **worker'lar** yazar: Claude, Gemini ve Codex. Bir Claude worker'ı ayrı bir implementer çağrısıdır, asla Manager değildir. **Deterministik orchestrator tek otorite olarak kalır**; Manager karar verir, **Budget/Limit Governor** (`lib/governor.mjs`) her kararı mekanik olarak doğrular ve sınırlar — bir modelin söylediği hiçbir şey bir limiti yükseltemez.
+
+### Manager ne karar verir (plan başına TEK Claude çağrısı)
+
+| Karar | Ne | Governor'ın sınırı |
+|---|---|---|
+| **Parçalama** (`splits`) | Planner'ın bir görevini 2–4 parçaya böler (ör. riskli auth dosyası Claude'a, docs kısmı Gemini'ye) | Parça yalnız ebeveynin `allowedFiles` **alt kümesini** ve kabul kriterlerinin **birebir kopyalarını** alabilir; parçalar tüm kriterleri kapsamalı; döngü yok; yetkili `maxTasks` aşılamaz. Parça başlığı ebeveyn başlığını taşır → risk tabanı düşmez |
+| **Sınıf** | LOW…CRITICAL, CODEX_SPECIALIST | Deterministik risk tabanının altına inemez (değişmedi) |
+| **Worker** (`worker`) | Görevi hangi sağlayıcı yazar | Yalnız sınıfın allowlist'i içinden (ör. MEDIUM için Codex reddedilir, CRITICAL için Gemini reddedilir) |
+| **Derinlik** (`depth`) | `light` / `standard` / `deep` = model + reasoning effort | Sınıfa göre kırpılır: deep yalnız HIGH/CRITICAL; HIGH/CRITICAL asla light |
+| **Paralellik** (`parallel`, plan düzeyi `workers`) | `parallel:false` = tek başına çalışır; ör. `{gemini: 2}` | İnsan sınırlarının üstüne çıkamaz |
+| **Triage** | Eskalasyon noktalarında RETRY_SAME / TAKEOVER / BLOCK + sonraki denemenin derinliği | Deneme limiti, kapılar, kapsam değişmez |
+
+Manager yoksa/ulaşılamazsa görevler deterministik varsayılanlarla (`dispatch = null`) çalışır. Kararlar ve Governor'ın kabul/kırpma/ret listesi `queue/proposed/<planId>.json › manager.governor` ve plan `.md` dosyasında görünür (`agents:dispatch -- <planId>`).
+
+### Derinlik → model / reasoning
+
+| depth | Gemini (agy) | Claude CLI | Codex CLI |
+|---|---|---|---|
+| light | `gemini-3.8-flash-medium` | `--effort low` | `-c model_reasoning_effort="low"` |
+| standard | `gemini-3.8-flash-high` | (bayrak yok = CLI varsayılanı; eski davranış) | (override yok) |
+| deep | `gemini-3.8-flash-high` (daha derin pin yok) | `--effort high` | `-c model_reasoning_effort="high"` |
+
+Sınıf varsayılanı: LOW → light, diğerleri → standard. LOW işinin doğrulayıcıları light çalışır. **Effort bayrakları yalnız preflight kurulu CLI'ın `--help` çıktısında gördüyse geçirilir** (`state/provider-caps.json`); aksi hâlde hiçbir bayrak eklenmez (eski davranış), böylece desteklemeyen bir CLI deneme yakmaz.
+
+### Bütçe (ölçülen çağrılar — token değil)
+
+`state/budget/calls.jsonl`: sağlayıcıya **ulaşan** her çağrı (ok / agent error / timeout). Rate-limit / auth / outage yanıtları iş yapmadığı için sayılmaz. Gerçek abonelik kotası gözlemlenemez; bu sınırlar onun altında tutulan, insanın belirlediği bir tavandır (`config › governor.budget`, 5 saatlik kayan pencere).
+
+| Seviye | Ne zaman | Sonuç |
+|---|---|---|
+| OK | < `conserveAtPercent` | normal |
+| CONSERVE | Claude ≥ %60 (60 çağrıda 36) | Claude LOW/MEDIUM/specialist işe **verilmez/düşülmez**; Gemini'nin işini önce **Codex** doğrular; Claude derinliği en fazla standard |
+| MANAGER_ONLY | ≥ cap − rezerv (52/60) | Worker çağrıları durur; **8 çağrılık rezerv yalnız Claude Manager içindir** (karar verebilsin diye) |
+| EXHAUSTED | ≥ cap | Kimse çağıramaz; pencere boşalınca devam |
+
+Bütçe beklemesi **outage semantiğindedir**: deneme yakılmaz, execution kaydedilmez, daha zayıf modele düşülmez; runner işi supervisor'a geri verir ve supervisor ne zaman yer açılacağını bilerek bekler (COOLDOWN).
+
+### Claude koruması (her zaman)
+
+- **Claude worker sınırı 1**, Gemini 2, Codex 1 (`governor.workers`; toplam = `concurrency.implementers`). Dolu bir sınır **o worker'ı bekler** — işi başka sağlayıcıya, özellikle Claude'a taşımaz.
+- **Kısa cooldown Claude'a taşınmaz:** LOW/MEDIUM/specialist iş, gitmesi gereken ucuz worker yalnız **en az `claudeFallbackAfterMinutes` (10 dk)** kullanılamıyorsa Claude worker'ına geçer (gerçek kesinti, ör. kota saatler sonra sıfırlanıyor). Birkaç dakikalık rate-limit cooldown'u **beklenir** (deneme yakılmaz). `0` = eski davranış (hemen Claude).
+  > **Davranış değişikliği:** önceden "Gemini 429 → aynı denemede Claude" idi. Şimdi kısa cooldown'da Gemini beklenir; iki mevcut routing self-test'inin kurulumu buna göre "uzun kesinti" olarak güncellendi.
+- Takeover, eskalasyon ve HIGH/CRITICAL iş Claude'u bekler; asla daha zayıf modele düşmez (değişmedi).
+
+### Worker'lar: paralellik, ayrı bağlam, ayrı worktree
+
+- Bir görev = bir worker = bir slot (`/slots/slot-N`, ayrı git klonu). Worker kimlikleri `gemini#1`, `gemini#2`, `claude#1` … (runner.json, olaylar, defter, execution kayıtları).
+- **Paralellik yalnız bağımsız işte:** dosya kümeleri çakışmayan ve bağımlılık ilişkisi olmayan görevler; `parallel:false` görev tek başına çalışır. Kabul, **slot hazırlanmadan ve ajan açılmadan önce** yapılır (`admitTask`): çakışma, sınır, cooldown veya bütçe varsa görev bekler — boşuna ajan/slot açılmaz.
+- **Ayrı bağlam:** her çağrı yeni bir süreçtir (`--no-session-persistence`, yeni `codex exec`, yeni agy çalıştırması); her prompt yalnız kendi görevini taşır. Her Gemini worker'ı/rolü kendi **boş** çalışma alanını alır (`empty-ws/<worker>-<rol>`, her çağrıdan önce silinir).
+
+### Yapılandırılmış handoff
+
+Her biten deneme (done / failed / blocked) kısa bir kayıt bırakır: `reports/<görev>/attempt-<n>/handoff.json` (`schemas/handoff.schema.json`) ve `state/events.jsonl › handoff.created`. İçerik: kim çalıştı (worker, derinlik, model), değişen dosyalar, kapıların ve bağımsız tester'ın sonucu, commit, reviewer riskleri / beklentileri, başarısızlık satırı, açılan sonraki görev ve **sonraki worker** (`next: retry | escalate | takeover | human`). Model metni tek satıra kırpılır; prompt/transcript/patch kopyalanmaz. Sonraki deneme ham log yerine bu handoff'u alır. Alan adları Agent Office'in kanonik handoff okumasıyla aynıdır.
+
+### Doğrulama
+
+`agents:selftest` artık dördüncü bir izole senaryo kümesi çalıştırır: **CLAUDE MANAGER + BUDGET/LIMIT GOVERNOR** (`scripts/selftest-manager.mjs`, üretim routing/rol/governor politikası + mock sağlayıcılar). `agents:manager:dryrun` aynı kuralları gerçekçi bir dilim üzerinde uçtan uca gösterir (gerçek sağlayıcı çağrısı 0, gerçek kuyruk dokunulmaz).
 
 ## 6. Wave sistemi (source of truth)
 
@@ -222,6 +289,7 @@ Aynı `agents:start` döngüsü; ek korumalar (`config › night`): azami süre 
 | Codex "model not supported" | `providers.codex.acp.model` değerini `agents:providers` ile listelenen çalışan bir modele çevir |
 | Gemini `IneligibleTierError` | Normal: Gemini CLI kapandı; Gemini rolü `agy` kullanır. `agy` login için: `agy` komutunu interaktif çalıştır |
 | Provider "cooling down" | `state/provider-health.json` (kendiliğinden biter) — rate limit/oturum |
+| Görev başlamıyor, "waits (…)" | `npm run agents:dispatch` — Governor'ın bekleme nedeni (çakışma, worker sınırı, cooldown, bütçe); `npm run agents:budget` — pencere ve seviyeler |
 | Görev BLOCKED | `reports/<id>/BLOCKER.md` → karar ver → `npm run agents:unblock -- <id>` |
 | Slot bozuldu | `docker exec ao-agent rm -rf /slots/slot-N` (bir sonraki görevde yeniden klonlanır) |
 | Container yok / sağlıksız | `npm run agents:sandbox:up`; sertleştirme denetimi `agents:sandbox:status` |

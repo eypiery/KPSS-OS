@@ -46,6 +46,8 @@ export function newTask(input) {
     source: input.source ?? {},
     gateProfile: input.gateProfile ?? "code",
     classification: input.classification ?? null, // { proposed, source: "lead"|"planner", reason } — the router adds the deterministic floor
+    dispatch: input.dispatch ?? null, // the Claude Manager's { worker, depth, parallel, workers } after the governor's clamps (null = defaults)
+    ...(input.splitFrom ? { splitFrom: input.splitFrom } : {}), // a scope-preserving part of a planner task (Claude Manager split)
     contextFiles: input.contextFiles ?? [],
     executions: [], // [{ attempt, provider, class, outcome }] — drives the Gemini/Codex → Claude escalation
     takeover: null, // set when the Lead Engineer takes the task over

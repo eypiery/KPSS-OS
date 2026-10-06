@@ -1,6 +1,8 @@
 // Planning + approval. The planner (a read-only model role — Gemini first) decomposes ONE authorized wave/slice
-// into tasks; we validate the proposal mechanically; the Lead Engineer (Claude) reviews it and classifies every task;
-// a human (or an explicit `autoApprove` authorization) approves it; only then does anything enter the queue.
+// into tasks; we validate the proposal mechanically; the Claude Manager reviews it, may refine it (scope-preserving
+// splits) and decides class / worker / depth / parallelism for every task; the Budget/Limit Governor validates and
+// clamps those decisions; a human (or an explicit `autoApprove` authorization) approves it; only then does anything
+// enter the queue.
 // The roadmap itself is never edited — its sha256 at approval time is stamped on every task.
 import fs from "node:fs";
 import path from "node:path";
@@ -16,7 +18,10 @@ import { addTask, dependencyCycle, listTasks } from "./tasks.mjs";
 import { minutes } from "./config.mjs";
 import { matchesAny } from "./glob.mjs";
 import { excerptFor, fileTreeFor, globPlausible, limitsOf, treePaths } from "./context.mjs";
-import { leadReviewPlan } from "./lead.mjs";
+import { managerReviewPlan } from "./manager.mjs";
+import { reviewDispatch } from "./governor.mjs";
+import { captureTree, diffAgainstSnapshot, restorePaths } from "./tree.mjs";
+import { logEvent } from "./tasks.mjs";
 import { routeTask } from "./router.mjs";
 import { validDerivedAuthorizations } from "./continuous.mjs";
 
@@ -73,17 +78,35 @@ export function lintProposal(cfg, proposal, auth, { baseSha = null } = {}) {
   return problems;
 }
 
-/** the Lead's classification + context hints become part of each proposed task; the router's verdict is previewed for the human */
-function applyLead(cfg, proposal, lead, baseSha) {
+/**
+ * The Claude Manager's decisions become part of the proposal — but only through the Budget/Limit Governor, which applies
+ * scope-preserving splits and clamps class / worker / depth / parallelism. Context hints are kept to real files; the
+ * router's verdict is previewed for the human. Returns { proposal, report } (report = what the governor accepted,
+ * clamped or refused).
+ */
+function applyManager(cfg, proposal, manager, baseSha, auth) {
+  const { proposal: out, report } = reviewDispatch(cfg, proposal, manager?.ok ? manager : null, auth, { baseSha });
   const tree = treePaths(cfg, baseSha);
-  for (const t of proposal.tasks) {
-    const c = lead?.ok ? lead.tasks.get(t.id) : null;
-    t.classification = c ? { proposed: c.class, source: "lead", reason: c.reason ?? "" } : null;
+  for (const t of out.tasks) {
+    const c = manager?.ok ? manager.tasks.get(t.id) ?? (t.splitFrom ? manager.tasks.get(t.splitFrom) : null) : null;
     const hints = [...(t.contextFiles ?? []), ...(c?.contextFiles ?? [])];
     t.contextFiles = [...new Set(hints)].filter((p) => tree.fileSet.has(p)).slice(0, 4);
     const r = routeTask(cfg, { ...t, executions: [], takeover: null });
     t.routingPreview = { class: r.class, order: r.order, floor: r.floor, notes: r.reasons.filter((x) => /raised|refused|rule|CRITICAL|HIGH/.test(x)) };
   }
+  return { proposal: out, report };
+}
+
+/** The Claude Manager never writes code: prove from git that its call changed nothing in the planning slot; undo if it did. */
+async function readOnlyManager(slot, base, run) {
+  const before = captureTree(slot, base);
+  const res = await run();
+  const touched = diffAgainstSnapshot(slot, base, before);
+  if (touched.length) {
+    restorePaths(slot, base, before, touched);
+    logEvent("readonly.violation", { role: "lead", phase: "plan-review", files: touched });
+  }
+  return { res, touched };
 }
 
 /**
@@ -124,7 +147,13 @@ export async function planWave(cfg, { wave, slice = null, allowReplan = false, r
   const logDir = ensureDir(path.join(dirs.reports, `plan-w${wave}${slice ? "-" + slice : ""}`));
 
   const slot = ensureSlot(cfg, 1);
-  prepareSlot(cfg, slot, { id: "planning" });
+  const prep = prepareSlot(cfg, slot, { id: "planning" });
+  const violations = [];
+  const review = async (proposal, lintProblems) => {
+    const { res, touched } = await readOnlyManager(slot, prep.base, () => managerReviewPlan(cfg, { proposal, auth, waveText: section.text, slot, lintProblems, logDir }));
+    violations.push(...touched);
+    return res;
+  };
   try {
     const plan = async (revision) => {
       const res = await runRole(cfg, "planner", {
@@ -157,12 +186,12 @@ export async function planWave(cfg, { wave, slice = null, allowReplan = false, r
     log(`planning wave ${wave}${slice ? "/" + slice : ""} with the planner role …`);
     let { proposal, provider: planner } = await plan("");
     let problems = lintProposal(cfg, proposal, auth, { baseSha: refSha });
-    log(`  planner (${planner}) proposed ${proposal.tasks.length} task(s)${problems.length ? ` · ${problems.length} lint problem(s)` : ""} → Lead Engineer review`);
+    log(`  planner (${planner}) proposed ${proposal.tasks.length} task(s)${problems.length ? ` · ${problems.length} lint problem(s)` : ""} → Claude Manager review`);
 
-    let lead = await leadReviewPlan(cfg, { proposal, auth, waveText: section.text, slot, lintProblems: problems, logDir });
+    let lead = await review(proposal, problems);
     const rounds = cfg.orch.lead?.maxRevisions ?? 1;
     for (let round = 0; round < rounds && lead.ok && lead.verdict === "REVISE"; round++) {
-      log(`  Lead Engineer (${lead.provider}) asks for a revision: ${lead.issues.slice(0, 3).join(" | ")} → planner runs once more`);
+      log(`  Claude Manager (${lead.provider}) asks for a revision: ${lead.issues.slice(0, 3).join(" | ")} → planner runs once more`);
       const revision = `## Revision requested by the Lead Engineer (fix exactly these points, change nothing else)\n${[...lead.issues, ...problems].map((x) => `- ${x}`).join("\n")}\n\n### Your previous proposal\n${JSON.stringify(proposal)}`;
       try {
         ({ proposal, provider: planner } = await plan(revision));
@@ -171,12 +200,18 @@ export async function planWave(cfg, { wave, slice = null, allowReplan = false, r
         break;
       }
       problems = lintProposal(cfg, proposal, auth, { baseSha: refSha });
-      lead = await leadReviewPlan(cfg, { proposal, auth, waveText: section.text, slot, lintProblems: problems, logDir });
+      lead = await review(proposal, problems);
     }
-    applyLead(cfg, proposal, lead, refSha);
+    const plannerProposal = proposal;
+    const applied = applyManager(cfg, proposal, lead, refSha, auth);
+    proposal = applied.proposal;
+    problems = lintProposal(cfg, proposal, auth, { baseSha: refSha });
+    const g = applied.report;
+    if (lead.ok) log(`  Claude Manager dispatch → governor: ${g.splits.applied.length} split(s) applied, ${g.splits.rejected.length} refused · ${g.clamped.length} clamp(s) · ${g.rejected.length} refusal(s)`);
 
     const planId = `plan-w${wave}${slice ? "-" + slice : ""}-${Date.now().toString(36)}`;
     const leadRec = lead.ok ? { provider: lead.provider, verdict: lead.verdict, summary: lead.summary, issues: lead.issues } : { skipped: true, reason: lead.reason, outage: !!lead.outage };
+    const managerRec = { decidedBy: lead.ok ? lead.provider : null, governor: g, readOnlyViolation: violations };
     const record = {
       planId,
       status: "proposed",
@@ -185,6 +220,7 @@ export async function planWave(cfg, { wave, slice = null, allowReplan = false, r
       createdAt: nowIso(),
       planner,
       lead: leadRec,
+      manager: managerRec,
       baseSha: base.sha,
       evidenceRef: refSha,
       approvedBy: auth.approvedBy,
@@ -193,10 +229,11 @@ export async function planWave(cfg, { wave, slice = null, allowReplan = false, r
       roadmapSha256: analysis.roadmapSha256,
       problems,
       proposal,
+      ...(plannerProposal !== proposal && g.splits.applied.length ? { plannerProposal } : {}),
     };
     writeJsonAtomic(path.join(plansDir(), `${planId}.json`), record);
     fs.writeFileSync(path.join(plansDir(), `${planId}.md`), renderPlan(record));
-    log(`proposal ${planId}: ${proposal.tasks.length} task(s)${problems.length ? ` · ${problems.length} PROBLEM(S) — fix before approval` : " · lint clean"} · Lead: ${lead.ok ? lead.verdict : "skipped (" + lead.reason + ")"}`);
+    log(`proposal ${planId}: ${proposal.tasks.length} task(s)${problems.length ? ` · ${problems.length} PROBLEM(S) — fix before approval` : " · lint clean"} · Claude Manager: ${lead.ok ? lead.verdict : "skipped (" + lead.reason + ")"}`);
     if (auth.autoApprove && !problems.length && lead.ok && lead.verdict === "OK") {
       log("authorization has autoApprove=true → approving");
       return { planId, ...approvePlan(cfg, planId, { log }) };
@@ -217,9 +254,21 @@ export function renderPlan(r) {
     "",
     ...(lead
       ? [
-          `## Lead Engineer review: ${lead.skipped ? `SKIPPED — ${lead.reason}` : `${lead.verdict} (${lead.provider})`}`,
+          `## Claude Manager review: ${lead.skipped ? `SKIPPED — ${lead.reason}` : `${lead.verdict} (${lead.provider})`}`,
           ...(lead.summary ? [lead.summary] : []),
           ...(lead.issues?.length ? lead.issues.map((x) => `- ${x}`) : []),
+          "",
+        ]
+      : []),
+    ...(r.manager?.governor
+      ? [
+          "## Budget/Limit Governor on the Manager's dispatch",
+          ...r.manager.governor.splits.applied.map((x) => `- split ${x.task} → ${x.parts.join(", ")}`),
+          ...r.manager.governor.splits.rejected.map((x) => `- split of ${x.task} REFUSED: ${x.reason}`),
+          ...r.manager.governor.clamped.map((x) => `- clamped: ${x}`),
+          ...r.manager.governor.rejected.map((x) => `- refused: ${x}`),
+          ...(r.manager.governor.workers ? [`- parallel workers for this plan: ${Object.entries(r.manager.governor.workers).map(([p, n]) => `${p} ×${n}`).join(", ")}`] : []),
+          ...(r.manager.readOnlyViolation?.length ? [`- WARNING: the Manager changed ${r.manager.readOnlyViolation.join(", ")} in its read-only workspace — reverted`] : []),
           "",
         ]
       : []),
@@ -229,6 +278,7 @@ export function renderPlan(r) {
     ...p.tasks.flatMap((t) => [
       `### ${t.id} — ${t.title}  \`${t.routingPreview?.class ?? t.classification?.proposed ?? "unclassified"}\` → ${(t.routingPreview?.order ?? []).join(" → ") || "—"}  \`${t.gateProfile ?? "code"}\``,
       `depends on: ${t.dependencies.join(", ") || "—"}${t.classification?.reason ? ` · class reason: ${t.classification.reason}` : ""}${t.routingPreview?.notes?.length ? ` · ${t.routingPreview.notes.join("; ")}` : ""}`,
+      ...(t.dispatch ? [`dispatch: worker ${t.dispatch.worker ?? "by class"} · depth ${t.dispatch.depth ?? "by class"} · ${t.dispatch.parallel === false ? "runs alone" : "may run in parallel"}${t.splitFrom ? ` · split from ${t.splitFrom}` : ""}`] : t.splitFrom ? [`split from ${t.splitFrom}`] : []),
       "",
       t.description,
       "",
@@ -258,7 +308,7 @@ export function approvePlan(cfg, planId, { log = console.log, acceptLeadIssues =
   // the roadmap must still be exactly what the planner saw
   const nowSha = sha256(readAtRef(cfg.repo, refSha, rec.roadmapFile));
   if (nowSha !== rec.roadmapSha256) throw new Error("the roadmap changed since this plan was proposed; re-plan");
-  // the Lead Engineer's verdict is advisory, but ignoring it must be a conscious human decision
+  // the Claude Manager's verdict is advisory, but ignoring it must be a conscious human decision
   if (rec.lead?.verdict === "REVISE" && !acceptLeadIssues) {
     throw new Error(`the Lead Engineer asked for a revision of this plan:\n  - ${(rec.lead.issues ?? []).join("\n  - ")}\nre-plan, or approve with --accept-lead-issues after reading them`);
   }
@@ -281,6 +331,8 @@ export function approvePlan(cfg, planId, { log = console.log, acceptLeadIssues =
       allowedFiles: t.allowedFiles,
       acceptanceCriteria: t.acceptanceCriteria,
       classification: t.classification ?? null,
+      dispatch: t.dispatch ?? null,
+      ...(t.splitFrom ? { splitFrom: t.splitFrom } : {}),
       contextFiles: t.contextFiles ?? [],
       source: { file: rec.roadmapFile, sha256: rec.roadmapSha256, section: (t.sourceRefs ?? []).join("; ") },
     });

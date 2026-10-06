@@ -70,7 +70,16 @@
         }
       },
       "cli": {
-        "model": "claude-sonnet-5-5"
+        "model": "claude-sonnet-5-5",
+        "profiles": {
+          "$comment": "Depth → reasoning effort for the Claude CLI (--effort). 'standard' passes no flag (the CLI default). An effort flag is passed only after preflight saw it in the installed CLI's --help (state/provider-caps.json).",
+          "light": {
+            "effort": "low"
+          },
+          "deep": {
+            "effort": "high"
+          }
+        }
       }
     },
     "codex": {
@@ -88,7 +97,16 @@
         }
       },
       "cli": {
-        "model": "gpt-6.1-sol"
+        "model": "gpt-6.1-sol",
+        "profiles": {
+          "$comment": "Depth → reasoning effort for Codex (-c model_reasoning_effort=…). 'standard' passes no override. Same capability rule as Claude.",
+          "light": {
+            "effort": "low"
+          },
+          "deep": {
+            "effort": "high"
+          }
+        }
       }
     },
     "gemini": {
@@ -114,7 +132,8 @@
       "providers": [
         "claude"
       ],
-      "mode": "read"
+      "mode": "read",
+      "$comment": "Claude Manager (formerly 'Lead Engineer'; role key kept for compatibility). Read-only: it plans, decomposes, assigns workers/depth/parallelism and triages — it never writes code. Claude workers are separate implementer calls."
     },
     "planner": {
       "providers": [
@@ -379,5 +398,67 @@
     "heartbeatSeconds": 30,
     "napSeconds": 5,
     "independentProposer": true
+  },
+  "governor": {
+    "$comment": "HUMAN-OWNED Budget/Limit Governor policy (scripts/lib/governor.mjs, deterministic). The Claude Manager decides decomposition, worker, depth and parallelism; every decision is clamped to this block and nothing a model says can raise a limit. Budgets are MEASURED provider CALLS in a rolling window (state/budget/calls.jsonl), not tokens: the real subscription quota is not observable, so these caps are a self-imposed ceiling below it. A refused call or a waiting task never spends an attempt.",
+    "windowHours": 5,
+    "idleWaitMinutes": 10,
+    "workers": {
+      "$comment": "Max concurrent implementer workers per provider (one task = one worker = one slot). The total is concurrency.implementers. A full cap WAITS for that provider; it never spills work onto Claude.",
+      "claude": 1,
+      "gemini": 2,
+      "codex": 1
+    },
+    "budget": {
+      "$comment": "callsPerWindow: hard ceiling per window. managerReserve: calls only the Claude Manager may use once workers have used the rest. conserveAtPercent: from here on Claude is kept off LOW/MEDIUM/specialist work, Codex verifies Gemini's work before Claude, and Claude's depth is capped.",
+      "claude": {
+        "callsPerWindow": 60,
+        "managerReserve": 8,
+        "conserveAtPercent": 60
+      },
+      "codex": {
+        "callsPerWindow": 30
+      }
+    },
+    "conserve": {
+      "$comment": "keepOffClasses/verifiersPrefer/maxDepth apply while Claude is at or over conserveAtPercent. claudeFallbackAfterMinutes applies ALWAYS: LOW/MEDIUM/specialist work moves to a Claude worker only when the cheaper worker it was meant for is unavailable for at least this long (a real outage, e.g. a quota reset hours away); a shorter rate-limit cooldown is waited out (no attempt is spent). 0 = fall back to Claude at once (the pre-governor behaviour).",
+      "keepOffClasses": [
+        "LOW",
+        "MEDIUM",
+        "CODEX_SPECIALIST"
+      ],
+      "verifiersPrefer": [
+        "codex"
+      ],
+      "maxDepth": "standard",
+      "claudeFallbackAfterMinutes": 10
+    },
+    "depth": {
+      "$comment": "light | standard | deep → providers.<p>.agy.models / cli.profiles. The Manager may choose per task; deep only for HIGH/CRITICAL, never light for HIGH/CRITICAL. Verifiers of LOW work run light.",
+      "defaultByClass": {
+        "LOW": "light",
+        "MEDIUM": "standard",
+        "HIGH": "standard",
+        "CRITICAL": "standard",
+        "CODEX_SPECIALIST": "standard"
+      },
+      "minByClass": {
+        "HIGH": "standard",
+        "CRITICAL": "standard"
+      },
+      "maxByClass": {
+        "LOW": "standard",
+        "MEDIUM": "standard",
+        "CODEX_SPECIALIST": "standard"
+      },
+      "lightVerificationClasses": [
+        "LOW"
+      ]
+    },
+    "manager": {
+      "$comment": "Scope-preserving decomposition by the Claude Manager: a split part may only take a subset of the parent's allowedFiles and verbatim copies of its acceptance criteria (all of them covered); the authorized maxTasks still applies.",
+      "maxSplitsPerPlan": 3,
+      "maxPartsPerSplit": 4
+    }
   }
 }

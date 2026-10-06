@@ -16,6 +16,7 @@ import { effectiveClass, minimumClass, routeTask, validateRouting, forecastUsage
 import { extractPatch, applyPatch } from "./lib/patch.mjs";
 import { excerptFor } from "./lib/context.mjs";
 import { readUsage } from "./lib/usage.mjs";
+import { writeJsonAtomic } from "./lib/store.mjs";
 import { providerOrder } from "./lib/dispatch.mjs";
 import { classifyError } from "./lib/providers.mjs";
 
@@ -191,6 +192,8 @@ const mk = (id, over = {}) =>
   });
 
 const lead = (cls, reason = "test") => ({ proposed: cls, source: "lead", reason });
+/** a provider that is out for an hour (e.g. its quota resets later) — long enough for the governor to let Claude take over */
+const longOutage = (p) => writeJsonAtomic(path.join(dirs.state, "provider-health.json"), { [p]: { kind: "rate_limit", detail: "quota exhausted, resets in 1 h", strikes: 3, until: new Date(Date.now() + 60 * 60_000).toISOString(), at: new Date().toISOString() } });
 const runAll = (cfg) => startRunner(cfg, { log: process.env.AO_TEST_LOG ? say : quiet }); // AO_TEST_LOG=1 prints the runner log
 const task = (id) => loadTask(id);
 const by = (ctl, role, id) => ctl.calls.filter((c) => c.role === role && (!id || c.id === id));
@@ -247,10 +250,13 @@ await scenario("LOW implementation policy: Codex stays specialist-only", async (
     }
     emit(`${cls}: all provider enablement combinations preserve the class allowlist (including noPatch)`, safe);
   }
+  // Budget/Limit Governor: Claude takes LOW/MEDIUM work over only when Gemini is out for a LONG time (here: 60 min);
+  // a short rate-limit cooldown is waited out instead (selftest-manager covers that side)
   let s = setupRouted("low-outage", { ctl: { down: new Set(["gemini"]) } });
+  longOutage("gemini");
   mk("L1", { classification: lead("LOW") });
   await runAll(s.cfg);
-  emit("LOW with Gemini unavailable falls back to Claude, never Codex", task("L1").status === "done" && seqOf(s.ctl, "L1").join(",") === "claude", seqOf(s.ctl, "L1").join(","));
+  emit("LOW with Gemini unavailable (long outage) falls back to Claude, never Codex", task("L1").status === "done" && seqOf(s.ctl, "L1").join(",") === "claude", seqOf(s.ctl, "L1").join(","));
   s = setupRouted("low-both-out", { ctl: { down: new Set(["gemini", "claude"]) } });
   mk("L2", { classification: lead("LOW") });
   await runAll(s.cfg);
@@ -362,9 +368,10 @@ await scenario("provider outage: no attempt burned, no silent downgrade", async 
   emit("weekly / N-hour / usage-limit and RESOURCE_EXHAUSTED wordings are outages; ordinary agent errors are not", limitWordings.every((t) => classifyError(t) === "rate_limit") && realErrors.every((t) => classifyError(t) === "agent_error"), limitWordings.map((t) => `${classifyError(t)}`).join(","));
 
   let s = setupRouted("out-gemini", { ctl: { down: new Set(["gemini"]) } });
+  longOutage("gemini");
   mk("O1", { classification: lead("MEDIUM") });
   await runAll(s.cfg);
-  emit("Gemini rate-limited → falls back to Claude inside the same attempt; no attempt burned, no failure recorded against Gemini", task("O1").status === "done" && task("O1").attemptCount === 1 && task("O1").executions.length === 1 && task("O1").executions[0].provider === "claude", `provider=${task("O1").executions[0]?.provider} attempts=${task("O1").attemptCount}`);
+  emit("Gemini out for a long time → Claude takes the work; no attempt burned, no failure recorded against Gemini", task("O1").status === "done" && task("O1").attemptCount === 1 && task("O1").executions.length === 1 && task("O1").executions[0].provider === "claude", `provider=${task("O1").executions[0]?.provider} attempts=${task("O1").attemptCount}`);
 
   s = setupRouted("out-claude", { ctl: { down: new Set(["claude"]) } });
   mk("O2", { classification: lead("CRITICAL") });

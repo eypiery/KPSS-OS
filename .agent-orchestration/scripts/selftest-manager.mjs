@@ -9,7 +9,7 @@ import path from "node:path";
 import { loadConfig } from "./lib/config.mjs";
 import { dirs } from "./lib/paths.mjs";
 import { readJson, writeJsonAtomic } from "./lib/store.mjs";
-import { addTask, listTasks, loadTask } from "./lib/tasks.mjs";
+import { addTask, listTasks, loadTask, saveTask } from "./lib/tasks.mjs";
 import { startRunner } from "./lib/runner.mjs";
 import { planWave, approvePlan } from "./lib/plan.mjs";
 import { effectiveClass, routeTask } from "./lib/router.mjs";
@@ -113,13 +113,13 @@ await scenario("governor routing, verifiers and depth", async () => {
   const take = G.governRoute(s.cfg, t("LOW", { takeover: { to: "claude", reason: "x" } }), routeTask(s.cfg, t("LOW", { takeover: { to: "claude", reason: "x" } })));
   emit("Claude conserving: LOW/MEDIUM never fall back to (or get assigned) Claude; HIGH/CRITICAL and takeovers keep Claude", before.order.join(",") === "gemini,claude" && low.order.join(",") === "gemini" && med.order.join(",") === "gemini" && crit.order.join(",") === "claude" && take.order.join(",") === "claude", `fresh ${before.order} · LOW ${low.order} · MEDIUM(manager→claude) ${med.order} · CRITICAL ${crit.order} · takeover ${take.order}`);
   const vNow = ["tester", "reviewer", "specGuardian"].map((r) => G.verifierOrder(s.cfg, r, "gemini", "LOW"));
-  const s2 = world("route-fresh", { governor: SMALL });
+  const conserving = G.depthFor(s.cfg, t("CRITICAL", { dispatch: { depth: "deep" } }), "claude", { role: "implementer", cls: "CRITICAL" }).depth;
+  const s2 = world("route-fresh", { governor: SMALL }); // a fresh world wipes the shared runtime (and so the ledger above)
   const vFresh = G.verifierOrder(s2.cfg, "tester", "gemini", "LOW");
   emit("verifiers prefer Codex over Claude while Claude is conserving (never the implementer's own provider first)", vNow.every((o) => o[0] === "codex" && o.indexOf("claude") > 0 && o.at(-1) === "gemini") && vFresh[0] === "claude", `conserving: ${vNow.map((o) => o.join("→")).join(" | ")} · fresh tester: ${vFresh.join("→")}`);
 
   const d = (c, depth, provider, role = "implementer", cfg = s2.cfg) => G.depthFor(cfg, t(c, depth ? { dispatch: { depth } } : {}), provider, { role, cls: c }).depth;
   const table = [d("LOW", null, "gemini"), d("MEDIUM", null, "gemini"), d("HIGH", null, "claude"), d("CRITICAL", "deep", "claude"), d("LOW", "deep", "gemini"), d("HIGH", "light", "claude"), d("LOW", null, "claude", "tester"), d("HIGH", null, "gemini", "reviewer")];
-  const conserving = d("CRITICAL", "deep", "claude", "implementer", s.cfg);
   emit("depth: class defaults; the Manager's choice is clamped (deep only for HIGH/CRITICAL, never light for HIGH/CRITICAL); LOW work is verified light; Claude capped while conserving", table.join(",") === "light,standard,standard,deep,standard,standard,light,standard" && conserving === "standard", `${table.join(",")} · conserving CRITICAL deep → ${conserving}`);
 
   const p = (n, depth) => profileFor(s2.cfg, n, depth);
@@ -334,6 +334,18 @@ await scenario("budget + cooldown never burn attempts", async () => {
   r = await runAll(s.cfg);
   emit("while the only eligible worker cools down, no slot and no agent is opened at all", s.ctl.calls.length === n && task("L1").attemptCount === 0 && r.exitReason === "provider-outage" && r.retryAfterMs > 0, `${s.ctl.calls.length - n} new call(s) · retry in ${Math.round((r.retryAfterMs ?? 0) / 1000)}s`);
 
+  s = world("short-cooldown", { governor: { idleWaitMinutes: 0 }, ctl: { down: new Set(["gemini"]) } });
+  mk("S1", { fnName: "multiply", classification: cls("MEDIUM") });
+  r = await runAll(s.cfg);
+  t = task("S1");
+  const shortImpl = by(s.ctl, "Implementer").map((c) => c.provider);
+  emit("Gemini briefly rate-limited (minutes): MEDIUM work WAITS for Gemini — no Claude worker, no attempt spent (Claude is not burned on a short cooldown)", t.status === "ready" && t.attemptCount === 0 && (t.executions ?? []).length === 0 && shortImpl.join(",") === "gemini" && r.exitReason === "provider-outage", `implementers ${shortImpl.join(",")} · status ${t.status} attempts ${t.attemptCount}`);
+  writeJsonAtomic(path.join(dirs.state, "provider-health.json"), { gemini: { kind: "rate_limit", strikes: 3, until: new Date(Date.now() + 90 * 60_000).toISOString(), at: new Date().toISOString() } });
+  saveTask({ ...task("S1"), notBefore: null }); // the short back-off has passed; Gemini is now out for 90 min
+  r = await runAll(s.cfg);
+  t = task("S1");
+  emit("Gemini out for a long time (90 min, e.g. quota reset): the same work moves to a Claude worker — still no attempt spent on the outage", t.status === "done" && t.attemptCount === 1 && t.executions.map((e) => e.provider).join(",") === "claude", `executions ${t.executions.map((e) => `${e.provider}:${e.outcome}`).join(",")}`);
+
   s = world("conserve-verify", { governor: SMALL });
   preload("claude", 6);
   mk("V1", { fnName: "multiply", classification: cls("LOW") });
@@ -348,7 +360,9 @@ await scenario("budget + cooldown never burn attempts", async () => {
   t = task("K1");
   emit("Claude worker budget used up: a CRITICAL task waits (no attempt, no execution, never a weaker model) and the run reports when Claude frees up", t.status === "ready" && t.attemptCount === 0 && (t.executions ?? []).length === 0 && !s.ctl.calls.length && r.exitReason === "provider-outage" && r.retryAfterMs > 3 * H && G.admitCall(s.cfg, "claude", "lead").ok, `exit ${r.exitReason} · retry in ${Math.round((r.retryAfterMs ?? 0) / 60000)} min · manager still admitted: ${G.admitCall(s.cfg, "claude", "lead").ok}`);
 
-  s = world("verify-outage", { ctl: { downRole: { claude: "Tester", codex: "Tester" } } });
+  // every verifier other than the implementer's own provider down AND the implementer's provider too: with only the
+  // implementer left, the existing policy would verify DEGRADED; with nobody left the attempt must be refunded
+  s = world("verify-outage", { ctl: { downRole: { claude: "Tester", codex: "Tester", gemini: "Tester" } } });
   mk("R1", { fnName: "multiply", classification: cls("LOW") });
   r = await runAll(s.cfg);
   t = task("R1");

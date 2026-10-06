@@ -12,7 +12,8 @@ import { spawnSync } from "node:child_process";
 import { run, remoteSync, isRemotePath } from "./proc.mjs";
 import * as dk from "./docker.mjs";
 import { agentEnv, aoHome, userHome } from "./env.mjs";
-import { ensureDir } from "./store.mjs";
+import { ensureDir, readJson, writeJsonAtomic, nowIso } from "./store.mjs";
+import { dirs } from "./paths.mjs";
 import * as canvas from "../canvas/canvas.mjs";
 import * as cl from "../canvas/client.mjs";
 
@@ -75,6 +76,71 @@ export function pinnedModel(cfg, name, hint) {
   return m?.models?.[hint] ?? m?.model ?? null;
 }
 
+const PROFILE_DEPTHS = ["light", "standard", "deep"];
+
+/**
+ * Depth (light | standard | deep, decided by the Claude Manager and clamped by the governor) → the concrete model and
+ * reasoning effort of one provider. Gemini/agy: the effort is part of the model id (agy.models[depth]; no deep model
+ * pinned → standard). Claude/Codex: cli.model with cli.profiles[depth] = { model?, effort? } (null effort = the CLI default).
+ */
+export function profileFor(cfg, name, depth) {
+  const p = cfg.orch.providers[name] ?? {};
+  const d = PROFILE_DEPTHS.includes(depth) ? depth : "standard";
+  if (p.agy) {
+    const m = p.agy.models ?? {};
+    return { depth: d, model: m[d] ?? m.standard ?? p.agy.model ?? null, effort: null };
+  }
+  const prof = p.cli?.profiles?.[d] ?? {};
+  return { depth: d, model: prof.model ?? p.cli?.model ?? null, effort: prof.effort ?? null };
+}
+
+/* ---- which optional flags the installed CLIs understand (written by preflight; unknown = do not pass them) ---- */
+
+const capsFile = () => path.join(dirs.state, "provider-caps.json");
+export const cliCaps = () => readJson(capsFile(), {});
+
+/** Probe `--help` of the provider CLIs once (preflight). An effort flag is only ever passed when its CLI documents it. */
+export function detectCliCaps(cfg) {
+  const help = (argv) => {
+    try {
+      const r = dk.isDocker(cfg)
+        ? dk.docker(["exec", cfg.orch.sandbox.container, ...argv], { timeoutMs: 30_000 })
+        : spawnSync(argv[0] === "claude" ? claudeExe() : process.execPath, argv[0] === "claude" ? argv.slice(1) : [cliEntry("codex"), ...argv.slice(1)], { encoding: "utf8", windowsHide: true, timeout: 30_000, env: agentEnv() });
+      return `${r.stdout ?? ""}\n${r.stderr ?? ""}`;
+    } catch {
+      return "";
+    }
+  };
+  const caps = { checkedAt: nowIso() };
+  if (cfg.orch.providers.claude?.enabled !== false && cfg.orch.providers.claude?.transport !== "mock") caps.claude = { effort: /--effort\b/.test(help(["claude", "--help"])) };
+  if (cfg.orch.providers.codex?.enabled !== false && cfg.orch.providers.codex?.transport !== "mock" && (dk.isDocker(cfg) || cliEntry("codex"))) caps.codex = { reasoningEffort: /(?:-c,\s*)?--config\b/.test(help(["codex", "exec", "--help"])) };
+  writeJsonAtomic(capsFile(), caps);
+  return caps;
+}
+
+/**
+ * Argument vector (without the executable) for one headless CLI call. Pure: the self-test checks exactly what a worker gets.
+ * claude: --model always explicit, --effort only when the profile sets one AND the installed CLI supports it.
+ * codex:  -m always explicit, -c model_reasoning_effort="…" under the same two conditions.
+ */
+export function cliArgs(cfg, name, { read = false, depth = "standard", cwd = ".", outFile = null, container = false, caps = cliCaps() } = {}) {
+  const prof = profileFor(cfg, name, depth);
+  if (name === "claude") {
+    const a = ["-p", "--output-format", "json", "--no-session-persistence", "--permission-mode", read ? "plan" : "bypassPermissions"];
+    if (prof.model) a.push("--model", prof.model);
+    if (prof.effort && caps?.claude?.effort) a.push("--effort", prof.effort);
+    return a;
+  }
+  if (name === "codex") {
+    const a = container ? ["exec", "-C", cwd, "--skip-git-repo-check", "--dangerously-bypass-approvals-and-sandbox", "-o", outFile] : ["exec", "-C", cwd, "-s", read ? "read-only" : "workspace-write", "--skip-git-repo-check", "-o", outFile];
+    if (prof.model) a.push("-m", prof.model);
+    if (prof.effort && caps?.codex?.reasoningEffort) a.push("-c", `model_reasoning_effort="${prof.effort}"`);
+    a.push("-");
+    return a;
+  }
+  throw new Error(`no CLI argument builder for ${name}`);
+}
+
 function adapterEntry(spec) {
   return path.join(providersDir(), ...spec.package.split("/"), spec.entry);
 }
@@ -98,9 +164,14 @@ function containerLogins(cfg) {
   return loginCache.v;
 }
 
-/** Where the Gemini (agy) role runs when the sandbox is on: an EMPTY workspace on the host, read-only mode. */
-export function policyWorkspace() {
-  return ensureDir(path.join(aoHome(), "sandbox", "empty-ws"));
+/**
+ * Where a Gemini (agy) call runs when the sandbox is on: an EMPTY workspace on the host, read-only mode. One directory per
+ * worker/role, emptied before every call, so parallel Gemini workers never share a context and nothing carries over.
+ */
+export function policyWorkspace(key = "shared") {
+  const dir = path.join(aoHome(), "sandbox", "empty-ws", String(key).replace(/[^A-Za-z0-9-]+/g, "-").slice(0, 60) || "shared");
+  fs.rmSync(dir, { recursive: true, force: true });
+  return ensureDir(dir);
 }
 
 export function providerStatus(cfg, name) {
@@ -235,16 +306,13 @@ export async function disposeConversations() {
 /** claude / codex CLI inside the sandbox container (the container IS the sandbox; permission prompts are off). */
 async function viaCliContainer(cfg, name, args) {
   const { cwd, prompt, mode, timeoutMs, logDir, tag } = args;
-  const p = cfg.orch.providers[name];
   const read = mode === "read";
   const started = Date.now();
   let argv;
   let parse;
   let last = null;
   if (name === "claude") {
-    argv = ["claude", "-p", "--output-format", "json", "--no-session-persistence", "--permission-mode", read ? "plan" : "bypassPermissions"];
-    const cm = pinnedModel(cfg, name, args.modelHint);
-    if (cm) argv.push("--model", cm);
+    argv = ["claude", ...cliArgs(cfg, name, { read, depth: args.depth ?? args.modelHint, container: true })];
     parse = (r) => {
       try {
         const j = JSON.parse(r.stdout);
@@ -255,10 +323,7 @@ async function viaCliContainer(cfg, name, args) {
     };
   } else if (name === "codex") {
     last = "/tmp/codex-last-" + process.pid + "-" + Date.now() + ".txt";
-    argv = ["codex", "exec", "-C", cwd, "--skip-git-repo-check", "--dangerously-bypass-approvals-and-sandbox", "-o", last];
-    const xm = pinnedModel(cfg, name, args.modelHint);
-    if (xm) argv.push("-m", xm);
-    argv.push("-");
+    argv = ["codex", ...cliArgs(cfg, name, { read, depth: args.depth ?? args.modelHint, cwd, outFile: last, container: true })];
     parse = () => remoteSync(cwd, ["cat", last]).stdout || "";
   } else {
     return { ok: false, errorKind: "unavailable", error: "no container CLI transport for " + name };
@@ -280,9 +345,8 @@ async function viaCliContainer(cfg, name, args) {
   return { ok: true, text, transport: "container-cli", durationMs: Date.now() - started };
 }
 
-async function viaCli(cfg, name, { cwd, prompt, mode, timeoutMs, logDir, tag, modelHint }) {
-  if (isRemotePath(cwd)) return viaCliContainer(cfg, name, { cwd, prompt, mode, timeoutMs, logDir, tag, modelHint });
-  const p = cfg.orch.providers[name];
+async function viaCli(cfg, name, { cwd, prompt, mode, timeoutMs, logDir, tag, modelHint, depth }) {
+  if (isRemotePath(cwd)) return viaCliContainer(cfg, name, { cwd, prompt, mode, timeoutMs, logDir, tag, modelHint, depth });
   const read = mode === "read";
   const started = Date.now();
   let file;
@@ -290,8 +354,7 @@ async function viaCli(cfg, name, { cwd, prompt, mode, timeoutMs, logDir, tag, mo
   let parse = (r) => r.stdout;
   if (name === "claude") {
     file = claudeExe();
-    args = ["-p", "--output-format", "json", "--no-session-persistence", "--permission-mode", read ? "plan" : "bypassPermissions"];
-    if (p.cli?.model) args.push("--model", p.cli.model);
+    args = cliArgs(cfg, name, { read, depth: depth ?? modelHint });
     parse = (r) => {
       try {
         const j = JSON.parse(r.stdout);
@@ -304,8 +367,7 @@ async function viaCli(cfg, name, { cwd, prompt, mode, timeoutMs, logDir, tag, mo
     const entry = cliEntry("codex");
     file = process.execPath;
     const out = path.join(ensureDir(logDir ?? path.join(aoHome(), "run")), `codex-last-${process.pid}-${Date.now()}.txt`);
-    args = [entry, "exec", "-C", cwd, "-s", read ? "read-only" : "workspace-write", "--skip-git-repo-check", "-o", out, "-"];
-    if (p.cli?.model) args.splice(2, 0, "-m", p.cli.model);
+    args = [entry, ...cliArgs(cfg, name, { read, depth: depth ?? modelHint, cwd, outFile: out })];
     parse = () => (fs.existsSync(out) ? fs.readFileSync(out, "utf8") : "");
   } else {
     return { ok: false, errorKind: "unavailable", error: `no CLI transport for ${name}` };
@@ -320,18 +382,18 @@ async function viaCli(cfg, name, { cwd, prompt, mode, timeoutMs, logDir, tag, mo
 }
 
 /** Antigravity CLI (Gemini models), headless, prompt delivered as one stream-json message on stdin. */
-async function viaAgy(cfg, name, { cwd, prompt, mode, timeoutMs, logDir, tag, modelHint }) {
+async function viaAgy(cfg, name, { cwd, prompt, mode, timeoutMs, logDir, tag, modelHint, depth }) {
   const p = cfg.orch.providers[name];
   const exe = agyExe();
   if (!exe) return { ok: false, errorKind: "unavailable", error: "agy (Antigravity CLI) not installed" };
   const read = mode === "read";
   if (dk.isDocker(cfg)) {
     if (!read) return { ok: false, errorKind: "unavailable", error: "agy is read-only inside the sandbox policy (its login lives in the Windows Credential Manager, so it cannot be containerised)" };
-    cwd = policyWorkspace(); // an EMPTY directory: nothing of the repo or the host is in its workspace
+    cwd = policyWorkspace(`${tag?.worker ?? tag?.task ?? tag?.plan ?? tag?.lead ?? "ao"}-${tag?.role ?? "agent"}`); // an EMPTY directory per worker/role: nothing of the repo, the host or another worker is in it
   }
   const args = ["--input-format", "stream-json", "--output-format", "stream-json", "--print=", "--mode", read ? "plan" : "accept-edits"];
   if (!read) args.push("--dangerously-skip-permissions"); // headless cannot ask; the slot is isolated and scope-guarded
-  const model = pinnedModel(cfg, name, modelHint);
+  const model = profileFor(cfg, name, depth ?? modelHint).model;
   if (model) args.push("--model", model);
   const started = Date.now();
   const r = await run(exe, args, {
@@ -363,7 +425,7 @@ async function viaMock(cfg, name, args) {
   const handler = cfg.mockHandlers?.[name];
   if (!handler) return { ok: false, errorKind: "unavailable", error: `no mock handler for ${name}` };
   try {
-    const text = await handler({ ...args, provider: name });
+    const text = await handler({ ...args, provider: name, profile: profileFor(cfg, name, args.depth ?? args.modelHint) });
     return { ok: true, text, transport: "mock", durationMs: 1 };
   } catch (e) {
     return { ok: false, errorKind: e.kind ?? "agent_error", error: String(e.message) };
@@ -373,7 +435,8 @@ async function viaMock(cfg, name, args) {
 /** Run one agent turn on ONE provider (no fallback here — see dispatch.mjs). */
 export async function runOnProvider(cfg, name, args) {
   const spec = cfg.orch.providers[name];
-  if (spec.transport === "mock") return { provider: name, ...(await viaMock(cfg, name, args)) };
+  const prof = profileFor(cfg, name, args.depth ?? args.modelHint);
+  if (spec.transport === "mock") return { provider: name, model: prof.model, effort: prof.effort, ...(await viaMock(cfg, name, args)) };
   const status = providerStatus(cfg, name);
   if (!status.available) return { provider: name, ok: false, errorKind: status.needsLogin ? "auth" : "unavailable", error: status.reason };
   const order = dk.isDocker(cfg) ? [spec.engine === "agy" ? "agy" : "cli"] : [spec.transport, spec.fallbackTransport].filter(Boolean);
@@ -381,7 +444,7 @@ export async function runOnProvider(cfg, name, args) {
   for (const t of order) {
     if (!status.transports.includes(t)) continue;
     const r = t === "canvas" ? await viaCanvas(cfg, name, args) : t === "agy" ? await viaAgy(cfg, name, args) : await viaCli(cfg, name, args);
-    last = { provider: name, ...r };
+    last = { provider: name, model: prof.model, effort: prof.effort, ...r };
     if (r.ok) return last;
     // only fall through to the other transport for infrastructure-type failures
     if (!["unavailable", "timeout"].includes(r.errorKind) || r.errorKind === "timeout") return last;

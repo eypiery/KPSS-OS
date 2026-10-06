@@ -59,6 +59,12 @@ agent orchestration — control plane for Claude / Codex / Gemini over Agent Can
   agents:unblock -- <taskId>  human decision taken: put a blocked task back in the queue
   agents:route [-- <taskId>]  routing policy audit, or how one task would be routed (class, floor, provider order)
   agents:usage                provider usage so far + the expected Claude/Gemini/Codex balance
+  agents:budget [-- --json]   Budget/Limit Governor: calls per provider in the rolling window, levels, Manager reserve,
+                              worker caps, cooldowns (read-only)
+  agents:dispatch [-- <planId>]   what the Claude Manager decided (plan) or what the governor would do with each open
+                              task right now: class, worker, depth, start / wait reason (read-only, no model call)
+  agents:manager:dryrun       OFFLINE dry run of Manager + Governor + parallel workers + handoffs on a throw-away toy repo
+                              (mock providers; the real queue/state/slots are never touched)
   agents:tasks                list queue
   agents:enqueue -- --file task.json        add one hand-written task
   agents:providers [-- --test]              provider availability (+ "return exactly X_OK" smoke tests)
@@ -330,6 +336,68 @@ async function main() {
         mix[c] = (mix[c] ?? 0) + 1;
       }
       return json({ measured: u, forecastForQueue: tasks.length ? { mix, sharePct: forecastUsage(cfg, mix) } : null, forecast: { balancedMix: { mix: DEFAULT_MIX, sharePct: forecastUsage(cfg, DEFAULT_MIX) }, securityHeavyMix: { mix: SECURITY_HEAVY_MIX, sharePct: forecastUsage(cfg, SECURITY_HEAVY_MIX) }, note: "estimates of limit consumption, not measurements" } });
+    }
+
+    case "budget": {
+      const cfg = loadConfig();
+      const G = await import("./lib/governor.mjs");
+      const snap = G.governorSnapshot(cfg, { active: readRunner()?.active ?? [] });
+      if (flags.json) return json(snap);
+      log(`BUDGET / LIMIT GOVERNOR  (measured provider calls in a rolling ${snap.windowHours} h window — not tokens)`);
+      for (const [p, b] of Object.entries(snap.providers)) {
+        const lim = b.limited ? `${b.used}/${b.cap} · ${b.level}${b.reserve ? ` · reserve ${b.reserve} for the Claude Manager` : ""}${b.workerRoomAt ? ` · workers free again ${b.workerRoomAt}` : ""}` : `${b.used} · no cap`;
+        log(`  ${p.padEnd(7)} ${lim} · manager ${b.managerUsed} / worker ${b.workerUsed} · workers ${b.workers.active}/${b.workers.cap ?? snap.slots}${b.cooldown ? ` · cooldown until ${b.cooldown.until} (${b.cooldown.kind})` : ""}`);
+      }
+      log(snap.conserving ? `\n${snap.conserveProvider} is CONSERVING: kept off LOW/MEDIUM work, Codex verifies Gemini's work first, depth capped.` : `\n${snap.conserveProvider} is not conserving.`);
+      const waits = readJson(path.join(dirs.state, "governor.json"), { waits: {} }).waits;
+      const open = new Set(listTasks().filter((t) => !["done", "blocked"].includes(t.status)).map((t) => t.id));
+      const live = Object.entries(waits).filter(([id]) => open.has(id));
+      if (live.length) log(`\nwaiting tasks:\n${live.map(([id, w]) => `  ${id}: ${w.kind} — ${w.reason}`).join("\n")}`);
+      return;
+    }
+
+    case "dispatch": {
+      const cfg = loadConfig();
+      const G = await import("./lib/governor.mjs");
+      if (pos[0]) {
+        const rec = readJson(path.join(dirs.queue, "proposed", `${pos[0]}.json`), null);
+        if (!rec) throw new Error(`unknown plan ${pos[0]}`);
+        const g = rec.manager?.governor;
+        log(`${rec.planId}: Claude Manager ${rec.lead?.skipped ? `SKIPPED (${rec.lead.reason})` : `${rec.lead?.verdict} (${rec.lead?.provider})`}`);
+        for (const x of g?.splits?.applied ?? []) log(`  split ${x.task} → ${x.parts.join(", ")}`);
+        for (const x of g?.splits?.rejected ?? []) log(`  split of ${x.task} REFUSED: ${x.reason}`);
+        for (const x of g?.clamped ?? []) log(`  clamped: ${x}`);
+        for (const x of g?.rejected ?? []) log(`  refused: ${x}`);
+        for (const t of rec.proposal.tasks) log(`  ${t.id}  ${t.routingPreview?.class ?? "?"} → ${(t.routingPreview?.order ?? []).join(" → ") || "-"}  worker ${t.dispatch?.worker ?? "by class"} · depth ${t.dispatch?.depth ?? "by class"} · ${t.dispatch?.parallel === false ? "alone" : "parallel ok"}${t.splitFrom ? ` · split from ${t.splitFrom}` : ""}`);
+        return;
+      }
+      const runner = readRunner();
+      const pool = new G.WorkerPool(cfg, cfg.orch.concurrency.implementers);
+      for (const a of runner?.pid ? runner.active ?? [] : []) {
+        const t = listTasks().find((x) => x.id === a.id);
+        if (t) pool.reserve({ id: t.id, allowedFiles: t.allowedFiles, workers: t.dispatch?.workers ?? null }, a.provider ?? "unrouted", { exclusive: t.dispatch?.parallel === false });
+      }
+      const open = listTasks().filter((t) => !["done", "blocked"].includes(t.status));
+      if (!open.length) return log("no open task in the queue — nothing to dispatch");
+      log(`open tasks (${open.length}) · ${pool.size} worker(s) running · read-only preview, nothing is started`);
+      for (const t of open) {
+        const route = G.governRoute(cfg, t, routeTask(cfg, t));
+        const p = route.order[0] ?? null;
+        const depth = p ? G.depthFor(cfg, t, p, { cls: route.class }).depth : "-";
+        const verdict = pool.get(t.id) ? `RUNNING as ${pool.get(t.id).workerId}` : t.status !== "ready" ? `${t.status.toUpperCase()} (dependencies / state)` : t.notBefore && Date.parse(t.notBefore) > Date.now() ? `BACK-OFF until ${t.notBefore}` : (() => {
+          const a = G.admitTask(cfg, t, { pool });
+          return a.ok ? `would start on ${a.provider ?? "(blocked: no configured worker)"}` : `WAITS (${a.kind}): ${a.reason}`;
+        })();
+        log(`  ${t.id.padEnd(12)} ${route.class.padEnd(16)} ${route.order.join(" → ") || "-"} · depth ${depth} · ${verdict}`);
+      }
+      return;
+    }
+
+    case "manager:dryrun":
+    case "manager-dryrun": {
+      const child = spawnSync(process.execPath, [path.join(path.dirname(fileURLToPath(import.meta.url)), "manager-dryrun.mjs"), ...rest], { stdio: "inherit", env: { ...process.env, AO_DRYRUN_CHILD: "" } });
+      process.exitCode = child.status ?? 1;
+      return;
     }
 
     case "route": {

@@ -8,7 +8,8 @@ import { dirs } from "./paths.mjs";
 import { readJson } from "./store.mjs";
 import { analyze, readAtRef } from "./waves.mjs";
 import { currentBranch, resolveBase } from "./worktrees.mjs";
-import { providerStatus, agyLoggedIn, agyModels } from "./providers.mjs";
+import { providerStatus, agyLoggedIn, agyModels, detectCliCaps } from "./providers.mjs";
+import { validateGovernor, governorSnapshot, renderBudgetLine } from "./governor.mjs";
 import { validateRouting } from "./router.mjs";
 import { healthReport, providerOrder, providerCooldown, realKeys } from "./dispatch.mjs";
 import * as canvas from "../canvas/canvas.mjs";
@@ -147,6 +148,17 @@ export async function preflight(cfg, { log = () => {}, offline = false } = {}) {
   const rv = realProviders.length ? validateRouting(cfg) : [];
   const badRouting = rv.filter((x) => !x.ok);
   if (rv.length) add(badRouting.length ? "fail" : "ok", "routing-policy", badRouting.length ? `violated: ${badRouting.map((x) => x.name + (x.detail ? ` (${x.detail})` : "")).join("; ")}` : `${rv.length} policy checks (Lead = Claude · Gemini first for planning/review/spec · Codex never the default · Gemini/Codex ×2 → Claude)`);
+  /* ---- Claude Manager + Budget/Limit Governor ------------------------------------------ */
+  const gv = validateGovernor(cfg);
+  const badGov = gv.filter((x) => !x.ok);
+  add(badGov.length ? "fail" : "ok", "governor-policy", badGov.length ? `violated: ${badGov.map((x) => x.name + (x.detail ? ` (${x.detail})` : "")).join("; ")}` : `${gv.length} checks (Claude Manager read-only · worker caps · budget + Manager reserve · depth tables)`);
+  add("ok", "budget", renderBudgetLine(governorSnapshot(cfg)));
+  if (realProviders.length && !offline) {
+    const caps = detectCliCaps(cfg);
+    const flags = [caps.claude ? `claude --effort ${caps.claude.effort ? "supported" : "NOT supported (effort profiles ignored)"}` : null, caps.codex ? `codex reasoning effort ${caps.codex.reasoningEffort ? "supported" : "NOT supported (effort profiles ignored)"}` : null].filter(Boolean);
+    if (flags.length) add("ok", "cli-capabilities", flags.join(" · "));
+  }
+
   const gem = cfg.orch.providers.gemini;
   if (gem?.enabled !== false && gem?.agy && agyLoggedIn()) {
     const have = new Set(agyModels());
