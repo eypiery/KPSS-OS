@@ -95,8 +95,31 @@ describe("W4-B scope fence — nothing beyond the substrate", () => {
   /** The Progress destination's configuration names: ONLY in config.ts. */
   const PROGRESS_ENV_NAMES = /PROGRESS_API_BASE_URL|READ_API_PROGRESS_SERVICE_SECRET/;
 
-  it("binds NO Progress event and no learner read model, and never uses the ambiguous bare Progress secret name — anywhere", () => {
-    expect(scan(PROGRESS_BANNED_EVERYWHERE)).toEqual([]);
+  /** The bare Progress secret name: banned in EVERY file, no exemption. */
+  const PROGRESS_BARE_SECRET = /(?<![A-Z0-9_])PROGRESS_SERVICE_SECRET/i;
+  /** W4-I exact-file allow-list for the study-session / LearnerHome vocabulary (never a glob). */
+  const STUDY_SESSION_VOCAB_FILES = [
+    "src/db/migrate.ts",
+    "src/projection/subject-fence.ts",
+    "src/projection/study-session-projector.ts",
+    "src/projection/study-session-snapshot.ts",
+  ];
+  const allowsStudySessionVocab = (f: string): boolean => STUDY_SESSION_VOCAB_FILES.includes(f);
+
+  it("binds NO Progress event and no learner read model outside the exact approved files, and never uses the ambiguous bare Progress secret name — anywhere", () => {
+    expect(scan(PROGRESS_BANNED_EVERYWHERE, { skip: allowsStudySessionVocab })).toEqual([]);
+    expect(scan(PROGRESS_BARE_SECRET)).toEqual([]);
+  });
+
+  it("…the study-session allow-list names exact files only and BITES on a non-listed file", () => {
+    expect(STUDY_SESSION_VOCAB_FILES.every((f) => !/[*?]/.test(f))).toBe(true);
+    expect(allowsStudySessionVocab("src/projection/apply-engine.ts")).toBe(false);
+    expect(allowsStudySessionVocab("src/projection/learner-home-other.ts")).toBe(false);
+    const flagged = [{ file: "src/projection/apply-engine.ts", code: "CREATE TABLE learner_home_study_sessions" }]
+      .filter((s) => !allowsStudySessionVocab(s.file) && PROGRESS_BANNED_EVERYWHERE.test(s.code));
+    expect(flagged).toHaveLength(1);
+    // the bare secret is never exempt, even inside an allow-listed file
+    expect(PROGRESS_BARE_SECRET.test("process.env.PROGRESS_SERVICE_SECRET")).toBe(true);
   });
 
   it("the Progress snapshot vocabulary lives ONLY in the approved Progress client (and the barrel's re-export of it)", () => {

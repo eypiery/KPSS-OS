@@ -153,6 +153,33 @@ export async function runReadApiMigrations(sql: postgres.Sql): Promise<void> {
           fenced_at TIMESTAMPTZ NOT NULL DEFAULT now()
       );
     `;
+
+    // E. LearnerHome study-session rows (append-only). Keyed by the projection VERSION so a rebuild
+    // writes beside the live version; the watermark is the checkpoint's, not a column here.
+    await tx`
+      CREATE TABLE IF NOT EXISTS learner_home_study_sessions (
+          projection_version INTEGER NOT NULL,
+          user_id UUID NOT NULL,
+          session_id UUID NOT NULL,
+          topic_id TEXT NOT NULL,
+          subject_id TEXT NOT NULL,
+          correct_count INTEGER NOT NULL,
+          wrong_count INTEGER NOT NULL,
+          blank_count INTEGER NOT NULL,
+          duration_seconds INTEGER,
+          completed_at TIMESTAMPTZ NOT NULL,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+          PRIMARY KEY (projection_version, user_id, session_id),
+          CONSTRAINT chk_learner_home_study_sessions_version CHECK (projection_version >= 1),
+          CONSTRAINT chk_learner_home_study_sessions_counts CHECK (correct_count >= 0 AND wrong_count >= 0 AND blank_count >= 0),
+          CONSTRAINT chk_learner_home_study_sessions_duration CHECK (duration_seconds IS NULL OR duration_seconds >= 0)
+      );
+    `;
+    await tx`
+      CREATE INDEX IF NOT EXISTS idx_learner_home_study_sessions_user
+        ON learner_home_study_sessions (projection_version, user_id);
+    `;
   });
 }
 

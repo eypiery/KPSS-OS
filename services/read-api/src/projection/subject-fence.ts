@@ -35,6 +35,7 @@ export const L4_TABLE_INVENTORY = {
     category: "PURGED_BY_USER_ID",
     note: "routable quarantine rows carry user_id + the validated envelope; unroutable rows carry NO user data and are not user-attributable",
   },
+  learner_home_study_sessions: { category: "PURGED_BY_USER_ID", note: "LearnerHome study-session read-model rows (keyed by projection version + user)" },
   projection_subject_fence: { category: "RETAINED_FENCE", note: "the local anti-resurrection fence itself — retained on purpose" },
 } as const;
 
@@ -74,6 +75,7 @@ export async function fenceAndPurgeUser(sql: postgres.Sql, userId: string, optio
     const buffered = await tx`DELETE FROM projection_gap_buffer WHERE user_id = ${userId}::uuid RETURNING sequence`;
     const quarantined = await tx`DELETE FROM projection_quarantine WHERE user_id = ${userId}::uuid RETURNING event_id`;
     const checkpoints = await tx`DELETE FROM projection_checkpoints WHERE user_id = ${userId}::uuid RETURNING source_stream`;
+    await tx`DELETE FROM learner_home_study_sessions WHERE user_id = ${userId}::uuid`;
     for (const purge of options.purgers ?? []) await purge(tx, userId);
     await options.beforeCommit?.();
     return {
