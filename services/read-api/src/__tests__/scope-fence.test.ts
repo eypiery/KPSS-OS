@@ -53,6 +53,17 @@ const ACCOUNT_CLIENT = "src/sources/account-materialization-client.ts";
 const CONFIG = "src/config.ts";
 const BARREL = "src/index.ts";
 
+/** W4-J exact-file allow-list for the bootstrap components (never a glob); the only files that may compose the owner clients' vocabulary. */
+const BOOTSTRAP_FILES = [
+  "src/bootstrap/types.ts",
+  "src/bootstrap/precondition-resolver.ts",
+  "src/bootstrap/progress-snapshot-fetcher.ts",
+  "src/bootstrap/l4-snapshot-attacher.ts",
+  "src/bootstrap/study-session-bootstrap-orchestrator.ts",
+  "src/bootstrap/index.ts",
+];
+const allowsBootstrap = (f: string): boolean => BOOTSTRAP_FILES.includes(f);
+
 /** A scan with a PER-FILE transform and exemption (the barrel is scanned without its `./sources/` re-exports). */
 function scan(re: RegExp, opts: { skip?: (file: string) => boolean; transform?: (file: string, code: string) => string } = {}): string[] {
   return sources
@@ -139,7 +150,7 @@ describe("W4-B scope fence — nothing beyond the substrate", () => {
   });
 
   it("the Progress snapshot vocabulary lives ONLY in the approved Progress client (and the barrel's re-export of it)", () => {
-    expect(scan(PROGRESS_SNAPSHOT_VOCAB, { skip: (f) => f === PROGRESS_CLIENT, transform: withoutApprovedSnapshotSourcesVocabulary })).toEqual([]);
+    expect(scan(PROGRESS_SNAPSHOT_VOCAB, { skip: (f) => f === PROGRESS_CLIENT || allowsBootstrap(f), transform: withoutApprovedSnapshotSourcesVocabulary })).toEqual([]);
     // non-vacuous: the approved client really carries it and spells the owner route exactly once …
     const client = sources.find((s) => s.file === PROGRESS_CLIENT)!;
     expect(client.code).toMatch(/SNAPSHOT_STALE/);
@@ -162,13 +173,32 @@ describe("W4-B scope fence — nothing beyond the substrate", () => {
     expect(PROGRESS_SNAPSHOT_VOCAB.test(withoutApprovedStudySessionSnapshotVocabulary("src/projection/other.ts", allowed))).toBe(true);
     const stillForbidden = "getStudySessionSnapshot()";
     expect(PROGRESS_SNAPSHOT_VOCAB.test(withoutApprovedStudySessionSnapshotVocabulary(STUDY_SESSION_SNAPSHOT_HELPER, stillForbidden))).toBe(true);
-    expect(scan(PROGRESS_SNAPSHOT_VOCAB, { skip: (f) => f === PROGRESS_CLIENT, transform: withoutApprovedSnapshotSourcesVocabulary })).toEqual([]);
+    expect(scan(PROGRESS_SNAPSHOT_VOCAB, { skip: (f) => f === PROGRESS_CLIENT || allowsBootstrap(f), transform: withoutApprovedSnapshotSourcesVocabulary })).toEqual([]);
 
     // These independent hard fences still scan this helper without a file skip or vocabulary transform.
     expect(scan(/\bfetch\b/, { skip: (f) => f === HTTP_HELPER })).toEqual([]);
     expect(scan(/createSourceHttpClient|createServiceAuthHeaders|SOURCE_CALLER_ID/, { skip: (f) => f.startsWith(SOURCES_DIR), transform: withoutSourcesReexports })).toEqual([]);
     expect(scan(PROGRESS_BARE_SECRET)).toEqual([]);
     expect(scan(PROGRESS_ENV_NAMES, { skip: (f) => f === CONFIG })).toEqual([]);
+  });
+
+  it("the W4-J bootstrap allow-list names exact files only, stays inside src/bootstrap/, and BITES on any other file", () => {
+    expect(BOOTSTRAP_FILES).toEqual([
+      "src/bootstrap/types.ts",
+      "src/bootstrap/precondition-resolver.ts",
+      "src/bootstrap/progress-snapshot-fetcher.ts",
+      "src/bootstrap/l4-snapshot-attacher.ts",
+      "src/bootstrap/study-session-bootstrap-orchestrator.ts",
+      "src/bootstrap/index.ts",
+    ]);
+    expect(BOOTSTRAP_FILES.every((f) => /^src\/bootstrap\/[a-z0-9-]+\.ts$/.test(f) && !/[*?]/.test(f))).toBe(true);
+    for (const f of BOOTSTRAP_FILES) expect(allowsBootstrap(f)).toBe(true);
+    expect(allowsBootstrap("src/bootstrap/extra.ts")).toBe(false);
+    expect(allowsBootstrap("src/projection/apply-engine.ts")).toBe(false);
+    // nothing outside the allow-list may live in src/bootstrap/
+    expect(sources.map((s) => s.file).filter((f) => f.startsWith("src/bootstrap/") && !allowsBootstrap(f))).toEqual([]);
+    // the allowance does not exempt the independent hard fences
+    expect(scan(PROGRESS_BANNED_EVERYWHERE, { skip: allowsStudySessionVocab }).filter((o) => allowsBootstrap(o.split(":")[0]))).toEqual([]);
   });
 
   it("the Progress base URL and destination credential names live ONLY in config.ts", () => {
@@ -225,7 +255,7 @@ describe("W4-B scope fence — nothing beyond the substrate", () => {
 
   it("the migrated-baseline vocabulary lives ONLY in the approved Preparation client (and the barrel's re-export of it)", () => {
     const banned = /preparation[_-]?id|preparationId|PreparationBaseline|MigratedBaseline|migrated-baseline|\/v1\/internal\/preparation/i;
-    expect(scan(banned, { skip: (f) => f === PREPARATION_CLIENT, transform: withoutSourcesReexports })).toEqual([]);
+    expect(scan(banned, { skip: (f) => f === PREPARATION_CLIENT || allowsBootstrap(f), transform: withoutSourcesReexports })).toEqual([]);
     // non-vacuous: the approved client really carries it, and spells the owner route exactly once
     const client = sources.find((s) => s.file === PREPARATION_CLIENT)!;
     expect(client.code).toMatch(/preparationId/);
@@ -287,7 +317,7 @@ describe("W4-B scope fence — nothing beyond the substrate", () => {
 
   it("only the sources layer builds an owner HTTP client; nothing outside it (the barrel's re-export aside) uses one", () => {
     expect(scan(/createSourceHttpClient|createServiceAuthHeaders|SOURCE_CALLER_ID/, { skip: (f) => f.startsWith(SOURCES_DIR), transform: withoutSourcesReexports })).toEqual([]);
-    expect(scan(/from\s+["'](?:\.\.?\/)+(?:[a-z-]+\/)*sources\//, { skip: (f) => f.startsWith(SOURCES_DIR) || f === BARREL })).toEqual([]);
+    expect(scan(/from\s+["'](?:\.\.?\/)+(?:[a-z-]+\/)*sources\//, { skip: (f) => f.startsWith(SOURCES_DIR) || f === BARREL || allowsBootstrap(f) })).toEqual([]);
   });
 
   it("the sources layer is EXACTLY the approved capability: the helper, the shared errors and the three owner clients (a W4-H slice fence)", () => {
@@ -402,7 +432,7 @@ describe("W4-B scope fence — nothing beyond the substrate", () => {
       }),
     ).toEqual([]);
     // nothing composes the client yet (no bootstrap): no file outside sources/ and the barrel imports it
-    for (const s of sources.filter((x) => !x.file.startsWith(SOURCES_DIR) && x.file !== BARREL)) {
+    for (const s of sources.filter((x) => !x.file.startsWith(SOURCES_DIR) && x.file !== BARREL && !allowsBootstrap(x.file))) {
       expect(s.code, s.file).not.toMatch(/from\s+["'][^"']*\/sources\//);
     }
   });
