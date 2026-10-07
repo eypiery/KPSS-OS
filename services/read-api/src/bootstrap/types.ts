@@ -13,7 +13,7 @@ export type LearnerAccountEligibility =
   | { readonly status: "eligible"; readonly userId: string }
   | { readonly status: "ineligible"; readonly userId: string; readonly reason: string };
 
-/** Preparation owner verdict: the migrated-baseline preparation of the learner, or its absence. */
+/** Preparation owner verdict: the learner's stored baseline preparation, or its absence. */
 export type PreparationBaselineResult =
   | { readonly status: "resolved"; readonly userId: string; readonly preparationId: string }
   | { readonly status: "absent"; readonly userId: string };
