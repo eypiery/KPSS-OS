@@ -1,0 +1,53 @@
+// Runtime configuration. Only non-secret values come from the environment: the data source, a loopback port,
+// and the PATH of the orchestration directory. The bind address is not configurable.
+import path from "node:path";
+
+export const LOOPBACK_HOST = "127.0.0.1";
+export const DEFAULT_PORT = 4317;
+
+export type DataSource = "demo" | "local";
+
+export interface OfficeConfig {
+  dataSource: DataSource;
+  host: typeof LOOPBACK_HOST;
+  port: number;
+  /** Absolute path of the `.agent-orchestration` directory (local mode only). */
+  orchestrationRoot: string | null;
+  pollMs: number;
+  demoSpeed: number;
+  maxEvents: number;
+}
+
+export class ConfigError extends Error {}
+
+const LOOPBACK_NAMES = new Set(["127.0.0.1", "localhost", "::1"]);
+
+export function loadConfig(env: NodeJS.ProcessEnv = process.env): OfficeConfig {
+  const dataSource = (env.DATA_SOURCE ?? "demo").trim().toLowerCase();
+  if (dataSource !== "demo" && dataSource !== "local") throw new ConfigError(`DATA_SOURCE must be "demo" or "local" (got "${dataSource}")`);
+
+  // HOST exists only so a mistaken attempt to expose the tool fails loudly instead of being silently ignored.
+  const host = env.AGENT_OFFICE_HOST?.trim();
+  if (host && !LOOPBACK_NAMES.has(host)) throw new ConfigError(`Agent Office binds to ${LOOPBACK_HOST} only; refusing AGENT_OFFICE_HOST=${host}`);
+
+  const port = env.AGENT_OFFICE_PORT ? Number(env.AGENT_OFFICE_PORT) : DEFAULT_PORT;
+  if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new ConfigError(`AGENT_OFFICE_PORT must be an integer between 1024 and 65535`);
+
+  let orchestrationRoot: string | null = null;
+  if (dataSource === "local") {
+    const raw = env.KPSS_ORCHESTRATION_ROOT?.trim();
+    if (!raw) throw new ConfigError("DATA_SOURCE=local needs KPSS_ORCHESTRATION_ROOT (path of the .agent-orchestration directory)");
+    if (raw.includes("\0")) throw new ConfigError("KPSS_ORCHESTRATION_ROOT contains a NUL byte");
+    orchestrationRoot = path.resolve(raw);
+  }
+
+  const pollMs = clampInt(env.AGENT_OFFICE_POLL_MS, 1500, 250, 60_000);
+  const demoSpeed = Math.min(10, Math.max(0.25, Number(env.DEMO_SPEED ?? 1) || 1));
+  const maxEvents = clampInt(env.AGENT_OFFICE_MAX_EVENTS, 1000, 50, 5000);
+  return { dataSource, host: LOOPBACK_HOST, port, orchestrationRoot, pollMs, demoSpeed, maxEvents };
+}
+
+function clampInt(raw: string | undefined, fallback: number, min: number, max: number): number {
+  const n = raw === undefined ? fallback : Number(raw);
+  return Number.isFinite(n) ? Math.min(max, Math.max(min, Math.round(n))) : fallback;
+}
