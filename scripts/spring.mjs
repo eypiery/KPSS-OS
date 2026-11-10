@@ -40,7 +40,18 @@ const RECIPES = {
 };
 
 function run(cmd, args, opts = {}) {
-  const result = spawnSync(cmd, args, { stdio: "inherit", cwd: SPRING_DIR, ...opts });
+  // Node >= 18.20.2 / 20.12.2 refuses to spawn `.cmd`/`.bat` files without a shell on
+  // Windows (EINVAL, CVE-2024-27980), so the Maven Wrapper must go through cmd.exe there.
+  // Arguments are fixed recipe strings or explicit `--` passthrough, never untrusted input.
+  const needsShell = isWindows && /\.(cmd|bat)$/i.test(cmd);
+  const quote = (s) => (/^[\w.:=/\\-]+$/.test(s) ? s : `"${s.replace(/"/g, '""')}"`);
+  const result = needsShell
+    ? spawnSync([`"${cmd}"`, ...args.map(quote)].join(" "), { stdio: "inherit", cwd: SPRING_DIR, shell: true, ...opts })
+    : spawnSync(cmd, args, { stdio: "inherit", cwd: SPRING_DIR, ...opts });
+  if (result.error) {
+    console.error(`spring: failed to start ${cmd}: ${result.error.message}`);
+    process.exit(1);
+  }
   if (result.status !== 0) {
     process.exit(result.status ?? 1);
   }
