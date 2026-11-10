@@ -236,7 +236,7 @@ describe("W4-C — the temporary legacy-tail → baseline compatibility fence (N
     const offenders: string[] = [];
     for (const f of files) if (pattern.test(await readFile(f, "utf8"))) offenders.push(rel(f));
     expect(offenders, "A3 broke: Progress-side code now knows about a Preparation key").toEqual([]);
-  });
+  }, REPO_SCAN_TIMEOUT_MS);
 
   // W4-D: the Read API's Preparation baseline client is the ONE Node file allowed to spell ONE route — the accepted read-only
   // migrated-baseline GET. The exemption is a string-for-string removal of exactly that route inside exactly that file, so
@@ -265,7 +265,7 @@ describe("W4-C — the temporary legacy-tail → baseline compatibility fence (N
     const routeFiles = [...(await walk(path.join(REPO, "src/app"), (f) => NODE_SOURCE.test(f))), ...(await walk(path.join(REPO, "src/actions"), (f) => NODE_SOURCE.test(f)))];
     expect(routeFiles.length).toBeGreaterThan(20);
     expect(routeFiles.map(rel).filter((f) => /prepar/i.test(f.replace(/notlar\/.*/i, "")))).toEqual([]);
-  });
+  }, REPO_SCAN_TIMEOUT_MS);
 
   it("A5 — Spring exposes exactly health, the gated probe, the ONE read-only baseline route and the ONE read-only Account Lifecycle eligibility route: no create, select or list controller", async () => {
     const javaMain = await walk(path.join(REPO, "services/spring-platform"), (f) => f.endsWith(".java") && f.split(path.sep).join("/").includes("/src/main/java/"));

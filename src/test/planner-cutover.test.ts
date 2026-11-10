@@ -128,12 +128,14 @@ describe("PLANNER-CUTOVER-A: application-path integration", () => {
     await expect(client.declareRestDay(TOKEN_B, day1A!.id)).rejects.toThrow();
   });
 
-  it("the Planner DB the flow writes to holds only program_days + tasks", async () => {
+  it("the Planner DB the flow writes to holds only program_days + tasks (+ W4-L source tables domain_outbox, planner_stream)", async () => {
     const tables = await db.sql<{ table_name: string }[]>`
       SELECT table_name FROM information_schema.tables
       WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
     `;
     const names = tables.map((t) => t.table_name).sort();
-    expect(names).toEqual(["program_days", "tasks"]);
+    // W4-L (docs/architecture/W4L_PLANNER_SOURCE.md §3): Planner owns its event source —
+    // a transactional outbox and the per-learner sequence row. Nothing else is allowed.
+    expect(names).toEqual(["domain_outbox", "planner_stream", "program_days", "tasks"]);
   });
 });
