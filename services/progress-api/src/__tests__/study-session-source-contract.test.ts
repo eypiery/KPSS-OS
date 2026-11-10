@@ -1059,7 +1059,7 @@ describe("W4-A — source-write-path regression guard + out-of-band inventory", 
     for (const name of readdirSync(dir)) {
       const full = path.join(dir, name);
       if (statSync(full).isDirectory()) {
-        if (name === "__tests__" || name === "node_modules" || name === "dist") continue;
+        if (name === "__tests__" || name === "node_modules" || name === "dist" || name === "target") continue;
         walk(full, out);
       } else if (name.endsWith(".ts") && !name.endsWith(".test.ts")) out.push(full);
     }

@@ -559,18 +559,18 @@ export const dynamicEnvAccessExceptions: DynamicEnvAccessException[] = [
 // HELPER UTILITIES
 // ============================================================================
 
+/** Directories never scanned: dependencies, build/test output and local tooling artefacts (none hold shipped TS sources). */
+const SKIPPED_DIRS = new Set(["node_modules", "dist", ".next", "__tests__", "target", "coverage", "graphify-out", ".worktrees"]);
+
 export function getAllTsFiles(dirPath: string, arrayOfFiles: string[] = []): string[] {
   if (!fs.existsSync(dirPath)) return arrayOfFiles;
 
-  const files = fs.readdirSync(dirPath);
-
-  for (const file of files) {
-    const fullPath = path.join(dirPath, file);
-    if (fs.statSync(fullPath).isDirectory()) {
-      if (file !== "node_modules" && file !== "dist" && file !== ".next" && file !== "__tests__") {
-        getAllTsFiles(fullPath, arrayOfFiles);
-      }
-    } else if (file.endsWith(".ts") || file.endsWith(".tsx")) {
+  // withFileTypes avoids one stat() per entry, which dominates the scan time on Windows.
+  for (const entry of fs.readdirSync(dirPath, { withFileTypes: true })) {
+    const fullPath = path.join(dirPath, entry.name);
+    if (entry.isDirectory()) {
+      if (!SKIPPED_DIRS.has(entry.name)) getAllTsFiles(fullPath, arrayOfFiles);
+    } else if (entry.name.endsWith(".ts") || entry.name.endsWith(".tsx")) {
       arrayOfFiles.push(fullPath);
     }
   }

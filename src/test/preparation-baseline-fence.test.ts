@@ -27,6 +27,9 @@ const REPO = path.resolve(__dirname, "../..");
 const SCHEMA = path.join(REPO, "contracts/schema");
 
 // -------------------------------------------------------------------------------------------------------------------
+/** Whole-repo scans read thousands of files; under a fully parallel suite on Windows they need more than the 30s default. */
+const REPO_SCAN_TIMEOUT_MS = 120_000;
+
 // file walking
 // -------------------------------------------------------------------------------------------------------------------
 
@@ -129,7 +132,7 @@ describe("W4-C — no Node-side derivation of the migrated baseline Preparation 
       if (signals.length > 0) offenders.push(`${rel(file)}: ${signals.join("; ")}`);
     }
     expect(offenders).toEqual([]);
-  });
+  }, REPO_SCAN_TIMEOUT_MS);
 
   describe("the detector BITES (each signal fires on a synthetic positive, none on look-alikes)", () => {
     const POSITIVES: Array<[string, string]> = [

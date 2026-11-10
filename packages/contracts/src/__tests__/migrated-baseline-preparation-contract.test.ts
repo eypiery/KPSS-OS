@@ -384,7 +384,7 @@ describe("W4-C / W4-D — the transport is the owner's internal GET; exactly one
     for (const entry of entries) {
       const full = path.join(dir, entry.name);
       if (entry.isDirectory()) {
-        if (["node_modules", "dist", "__tests__", "generated"].includes(entry.name)) continue;
+        if (["node_modules", "dist", "__tests__", "generated", "target"].includes(entry.name)) continue;
         await walk(full, into);
       } else if (/\.(ts|tsx|mjs)$/.test(entry.name) && !/\.test\./.test(entry.name)) {
         into.push(full);

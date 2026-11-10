@@ -425,7 +425,7 @@ describe("W3-F — the transport stays UNBOUND and nothing in the BFF changed", 
     for (const entry of await readdir(dir, { withFileTypes: true })) {
       const full = path.join(dir, entry.name);
       if (entry.isDirectory()) {
-        if (entry.name === "node_modules" || entry.name === "__tests__") continue;
+        if (entry.name === "node_modules" || entry.name === "__tests__" || entry.name === "target") continue;
         await walk(full, into);
       } else if (/\.(ts|tsx)$/.test(entry.name) && !/\.test\./.test(entry.name)) {
         into.push(full);
@@ -473,7 +473,7 @@ describe("W3-F — the M19/M20 fence: no learner-state schema or service knows a
       for (const entry of entries) {
         const full = path.join(dir, entry.name);
         if (entry.isDirectory()) {
-          if (entry.name === "node_modules" || entry.name === "dist" || entry.name === "__tests__") continue;
+          if (entry.name === "node_modules" || entry.name === "dist" || entry.name === "__tests__" || entry.name === "target") continue;
           await visit(full);
         } else if (/\.(ts|tsx|sql|mjs|json)$/.test(entry.name) && !/\.test\./.test(entry.name)) {
           if (pattern.test(await readFile(full, "utf8"))) hits.push(path.relative(REPO_ROOT, full));

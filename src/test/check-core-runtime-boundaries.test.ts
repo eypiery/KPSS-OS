@@ -21,7 +21,7 @@ describe("Core Runtime Boundary Checker Script (scripts/check-core-runtime-bound
     expect(result.passed).toBe(true);
     expect(result.unexpectedViolations).toHaveLength(0);
     expect(result.totalFilesScanned).toBeGreaterThan(50);
-  });
+  }, 120_000); // a whole-repo scan; the 30s default is too tight under a fully parallel suite on Windows
 
   it("should correctly classify sealed domains (Planner, Settings, Insights, Social, Exams, Progress, AI)", () => {
     expect(domainDefinitions.planner.status).toBe("SEALED");
