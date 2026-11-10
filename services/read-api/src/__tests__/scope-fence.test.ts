@@ -64,6 +64,16 @@ const BOOTSTRAP_FILES = [
 ];
 const allowsBootstrap = (f: string): boolean => BOOTSTRAP_FILES.includes(f);
 
+/**
+ * W4-K exact-file runtime allow-list (never a glob). The composition root is the ONLY file outside sources/ and the barrel
+ * that may wire the owner clients (and so name their vocabulary); the production source binding may name the Progress
+ * event; the runner entry is the ONLY process-level file besides the migration CLI.
+ */
+const COMPOSITION_ROOT = "src/runtime/composition.ts";
+const STUDY_SESSION_SOURCE = "src/projection/study-session-source.ts";
+const RUNNER_ENTRY = "src/runner-index.ts";
+const RUNTIME_FILES = [COMPOSITION_ROOT, STUDY_SESSION_SOURCE, RUNNER_ENTRY, "src/runtime/projection-runner.ts", "src/runtime/warming-learners.ts"];
+
 /** A scan with a PER-FILE transform and exemption (the barrel is scanned without its `./sources/` re-exports). */
 function scan(re: RegExp, opts: { skip?: (file: string) => boolean; transform?: (file: string, code: string) => string } = {}): string[] {
   return sources
@@ -130,6 +140,8 @@ describe("W4-B scope fence — nothing beyond the substrate", () => {
     "src/projection/subject-fence.ts",
     "src/projection/study-session-projector.ts",
     "src/projection/study-session-snapshot.ts",
+    STUDY_SESSION_SOURCE,
+    COMPOSITION_ROOT,
   ];
   const allowsStudySessionVocab = (f: string): boolean => STUDY_SESSION_VOCAB_FILES.includes(f);
 
@@ -150,7 +162,7 @@ describe("W4-B scope fence — nothing beyond the substrate", () => {
   });
 
   it("the Progress snapshot vocabulary lives ONLY in the approved Progress client (and the barrel's re-export of it)", () => {
-    expect(scan(PROGRESS_SNAPSHOT_VOCAB, { skip: (f) => f === PROGRESS_CLIENT || allowsBootstrap(f), transform: withoutApprovedSnapshotSourcesVocabulary })).toEqual([]);
+    expect(scan(PROGRESS_SNAPSHOT_VOCAB, { skip: (f) => f === PROGRESS_CLIENT || allowsBootstrap(f) || f === COMPOSITION_ROOT, transform: withoutApprovedSnapshotSourcesVocabulary })).toEqual([]);
     // non-vacuous: the approved client really carries it and spells the owner route exactly once …
     const client = sources.find((s) => s.file === PROGRESS_CLIENT)!;
     expect(client.code).toMatch(/SNAPSHOT_STALE/);
@@ -173,7 +185,7 @@ describe("W4-B scope fence — nothing beyond the substrate", () => {
     expect(PROGRESS_SNAPSHOT_VOCAB.test(withoutApprovedStudySessionSnapshotVocabulary("src/projection/other.ts", allowed))).toBe(true);
     const stillForbidden = "getStudySessionSnapshot()";
     expect(PROGRESS_SNAPSHOT_VOCAB.test(withoutApprovedStudySessionSnapshotVocabulary(STUDY_SESSION_SNAPSHOT_HELPER, stillForbidden))).toBe(true);
-    expect(scan(PROGRESS_SNAPSHOT_VOCAB, { skip: (f) => f === PROGRESS_CLIENT || allowsBootstrap(f), transform: withoutApprovedSnapshotSourcesVocabulary })).toEqual([]);
+    expect(scan(PROGRESS_SNAPSHOT_VOCAB, { skip: (f) => f === PROGRESS_CLIENT || allowsBootstrap(f) || f === COMPOSITION_ROOT, transform: withoutApprovedSnapshotSourcesVocabulary })).toEqual([]);
 
     // These independent hard fences still scan this helper without a file skip or vocabulary transform.
     expect(scan(/\bfetch\b/, { skip: (f) => f === HTTP_HELPER })).toEqual([]);
@@ -255,7 +267,7 @@ describe("W4-B scope fence — nothing beyond the substrate", () => {
 
   it("the migrated-baseline vocabulary lives ONLY in the approved Preparation client (and the barrel's re-export of it)", () => {
     const banned = /preparation[_-]?id|preparationId|PreparationBaseline|MigratedBaseline|migrated-baseline|\/v1\/internal\/preparation/i;
-    expect(scan(banned, { skip: (f) => f === PREPARATION_CLIENT || allowsBootstrap(f), transform: withoutSourcesReexports })).toEqual([]);
+    expect(scan(banned, { skip: (f) => f === PREPARATION_CLIENT || allowsBootstrap(f) || f === COMPOSITION_ROOT, transform: withoutSourcesReexports })).toEqual([]);
     // non-vacuous: the approved client really carries it, and spells the owner route exactly once
     const client = sources.find((s) => s.file === PREPARATION_CLIENT)!;
     expect(client.code).toMatch(/preparationId/);
@@ -271,7 +283,7 @@ describe("W4-B scope fence — nothing beyond the substrate", () => {
     /materialization[_-]?eligib|MaterializationEligib|MATERIALIZATION_NOT_ELIGIBLE|MATERIALIZATION_ELIGIBILITY|account-lifecycle|\/v1\/internal\/account/i;
 
   it("the Account materialization-eligibility vocabulary lives ONLY in the approved Account client (and the barrel's re-export of it)", () => {
-    expect(scan(ACCOUNT_ELIGIBILITY_VOCAB, { skip: (f) => f === ACCOUNT_CLIENT, transform: withoutSourcesReexports })).toEqual([]);
+    expect(scan(ACCOUNT_ELIGIBILITY_VOCAB, { skip: (f) => f === ACCOUNT_CLIENT || f === COMPOSITION_ROOT, transform: withoutSourcesReexports })).toEqual([]);
     // non-vacuous: the approved client really carries it and spells the owner route exactly once …
     const client = sources.find((s) => s.file === ACCOUNT_CLIENT)!;
     expect(client.code).toMatch(/MATERIALIZATION_NOT_ELIGIBLE/);
@@ -317,7 +329,7 @@ describe("W4-B scope fence — nothing beyond the substrate", () => {
 
   it("only the sources layer builds an owner HTTP client; nothing outside it (the barrel's re-export aside) uses one", () => {
     expect(scan(/createSourceHttpClient|createServiceAuthHeaders|SOURCE_CALLER_ID/, { skip: (f) => f.startsWith(SOURCES_DIR), transform: withoutSourcesReexports })).toEqual([]);
-    expect(scan(/from\s+["'](?:\.\.?\/)+(?:[a-z-]+\/)*sources\//, { skip: (f) => f.startsWith(SOURCES_DIR) || f === BARREL || allowsBootstrap(f) })).toEqual([]);
+    expect(scan(/from\s+["'](?:\.\.?\/)+(?:[a-z-]+\/)*sources\//, { skip: (f) => f.startsWith(SOURCES_DIR) || f === BARREL || allowsBootstrap(f) || f === COMPOSITION_ROOT })).toEqual([]);
   });
 
   it("the sources layer is EXACTLY the approved capability: the helper, the shared errors and the three owner clients (a W4-H slice fence)", () => {
@@ -335,7 +347,7 @@ describe("W4-B scope fence — nothing beyond the substrate", () => {
     expect(preparation, "the Preparation client must carry no Progress vocabulary or import").not.toMatch(/progress/i);
     for (const s of sources) {
       const named = [/preparation-baseline-client/, /progress-snapshot-client/, /account-materialization-client/].filter((re) => re.test(s.code));
-      if (named.length > 1) expect(s.file, "only the barrel may name more than one client").toBe(BARREL);
+      if (named.length > 1) expect([BARREL, COMPOSITION_ROOT], "only the barrel and the composition root may name more than one client").toContain(s.file);
     }
   });
 
@@ -388,10 +400,11 @@ describe("W4-B scope fence — nothing beyond the substrate", () => {
   });
 
   it("ships no worker loop, scheduler, timer or process entrypoint (consumption is a bounded function, not a worker)", () => {
-    const banned = /\bsetInterval\b|\bsetTimeout\b|while\s*\(\s*true\s*\)|for\s*\(\s*;\s*;\s*\)|\bnode-cron\b|\bcron\b|process\.on\(/;
+    const banned = /\bsetInterval\b|\bsetTimeout\b|while\s*\(\s*true\s*\)|for\s*\(\s*;\s*;\s*\)|\bnode-cron\b|\bcron\b/;
     expect(offenders(banned)).toEqual([]);
-    // the ONLY process-level code is the standard DB-migration CLI guard every Node service has
-    expect(offenders(/process\.exit/, (f) => f !== "src/db/migrate.ts")).toEqual([]);
+    // signal handling and process exit exist ONLY in the W4-K runner entry (and the standard DB-migration CLI guard)
+    expect(offenders(/process\.on\(/, (f) => f !== RUNNER_ENTRY)).toEqual([]);
+    expect(offenders(/process\.exit/, (f) => f !== "src/db/migrate.ts" && f !== RUNNER_ENTRY)).toEqual([]);
     const pkg = JSON.parse(readFileSync(join(pkgRoot, "package.json"), "utf8"));
     expect(pkg.bin).toBeUndefined();
     expect(Object.keys(pkg.scripts)).not.toEqual(expect.arrayContaining(["start", "serve", "worker", "dev"]));
@@ -431,8 +444,8 @@ describe("W4-B scope fence — nothing beyond the substrate", () => {
         skip: (f) => !f.startsWith(SOURCES_DIR),
       }),
     ).toEqual([]);
-    // nothing composes the client yet (no bootstrap): no file outside sources/ and the barrel imports it
-    for (const s of sources.filter((x) => !x.file.startsWith(SOURCES_DIR) && x.file !== BARREL && !allowsBootstrap(x.file))) {
+    // only the bootstrap components and the W4-K composition root import the clients: no other file outside sources/ and the barrel
+    for (const s of sources.filter((x) => !x.file.startsWith(SOURCES_DIR) && x.file !== BARREL && !allowsBootstrap(x.file) && x.file !== COMPOSITION_ROOT)) {
       expect(s.code, s.file).not.toMatch(/from\s+["'][^"']*\/sources\//);
     }
   });
@@ -512,6 +525,48 @@ describe("W4-B scope fence — nothing beyond the substrate", () => {
     expect(text).toMatch(/envVars:\s*\["READ_API_DATABASE_URL",\s*"TEST_READ_API_DATABASE_URL"\]/);
     expect(text).toMatch(/allowedPathPrefixes:\s*\["services\/read-api\/"\]/);
     expect(text).toMatch(/"READ_API_DATABASE_URL",\s*\n\s*"TEST_READ_API_DATABASE_URL",\s*\n\];/);
+  });
+});
+
+describe("W4-K runtime fence — one composition root, one entry point, nothing else", () => {
+  it("the runtime allow-list names exact files only and every listed file ships", () => {
+    expect(RUNTIME_FILES.every((f) => !/[*?]/.test(f))).toBe(true);
+    expect(sources.map((s) => s.file)).toEqual(expect.arrayContaining(RUNTIME_FILES));
+    // nothing else lives in src/runtime/
+    expect(sources.map((s) => s.file).filter((f) => f.startsWith("src/runtime/") && !RUNTIME_FILES.includes(f))).toEqual([]);
+  });
+
+  it("the composition root is the ONLY non-barrel file that wires more than one owner client — and it wires all three", () => {
+    const multi = sources
+      .filter((s) => [/preparation-baseline-client/, /progress-snapshot-client/, /account-materialization-client/].filter((re) => re.test(s.code)).length > 1)
+      .map((s) => s.file)
+      .sort();
+    expect(multi).toEqual([COMPOSITION_ROOT, BARREL].sort());
+    const root = sources.find((s) => s.file === COMPOSITION_ROOT)!.code;
+    for (const factory of ["createMaterializationEligibilityClient", "createMigratedBaselineClient", "createProgressSnapshotClient"]) expect(root).toMatch(new RegExp(`\\b${factory}\\(`));
+  });
+
+  it("the runner entry only composes: it imports config, migrations, the composition root and the runner — and reads no env itself", () => {
+    const entry = sources.find((s) => s.file === RUNNER_ENTRY)!.code;
+    const imports = [...entry.matchAll(/from\s+["']([^"']+)["']/g)].map((m) => m[1]).sort();
+    expect(imports).toEqual(["./config.js", "./db/migrate.js", "./runtime/composition.js", "./runtime/projection-runner.js"]);
+    expect(entry).not.toMatch(/process\.env/);
+  });
+
+  it("waits / timers exist ONLY in the runner loop, the approved snapshot retry pacing and the runner's shutdown grace (and the HTTP request deadline)", () => {
+    const TIMERS = /\bscheduler\.wait\b|timers\/promises|\bAbortSignal\.timeout\b/;
+    // the runner loop, the snapshot restart pacing, the runner's shutdown grace and the shared HTTP helper's per-request deadline
+    const allowed = ["src/runtime/projection-runner.ts", "src/bootstrap/progress-snapshot-fetcher.ts", RUNNER_ENTRY, HTTP_HELPER];
+    expect(offenders(TIMERS, (f) => !allowed.includes(f))).toEqual([]);
+    // non-vacuous: every approved file really uses one, and the detector bites on a synthetic offender
+    for (const f of allowed) expect(sources.find((s) => s.file === f)!.code).toMatch(TIMERS);
+    expect(TIMERS.test('import { scheduler } from "node:timers/promises"; await scheduler.wait(5);')).toBe(true);
+  });
+
+  it("…and those detectors BITE: a signal handler or an exit anywhere else is flagged", () => {
+    const synthetic = [{ file: "src/runtime/projection-runner.ts", code: "process.on('SIGTERM', stop); process.exit(0);" }];
+    expect(synthetic.filter((s) => s.file !== RUNNER_ENTRY && /process\.on\(/.test(s.code))).toHaveLength(1);
+    expect(synthetic.filter((s) => s.file !== RUNNER_ENTRY && s.file !== "src/db/migrate.ts" && /process\.exit/.test(s.code))).toHaveLength(1);
   });
 });
 

@@ -6,7 +6,8 @@
   "type": "module",
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "db:migrate": "tsx src/db/migrate.ts"
+    "db:migrate": "tsx src/db/migrate.ts",
+    "runner": "tsx src/runner-index.ts"
   },
   "dependencies": {
     "@kpss/contracts": "*",

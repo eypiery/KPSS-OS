@@ -1,4 +1,4 @@
-# @kpss/read-api — Read API & Operational Projections (W4-B substrate, W4-D Preparation + W4-F Progress + W4-H Account source clients)
+# @kpss/read-api — Read API & Operational Projections (W4-B substrate, W4-D/F/H source clients, W4-J bootstrap, W4-K runtime)
 
 The Node capability **"Read API & Operational Projections"** (PLATFORM_ARCHITECTURE §R4) as a distinct
 service, separate from `analytics-api` (the sealed Insights context), from Progress and from the BFF.
@@ -11,8 +11,34 @@ entrypoint and no production subscription** here.
 **Slices W4-D, W4-F and W4-H add three outbound capabilities**: a stateless client of the Spring Preparation
 owner's migrated-baseline resolution (W4-D), a stateless, **one-page-per-call** client of the Progress
 owner's study-session snapshot (W4-F), and a stateless client of the Spring Account owner's
-materialization-eligibility query (W4-H), all under `src/sources/` (below). They only _ask and classify_;
-nothing composes them yet, and they write no L4 state.
+materialization-eligibility query (W4-H), all under `src/sources/` (below). They only _ask and classify_
+and write no L4 state.
+
+**Slice W4-J** composes them, through structural ports, into the per-learner historical bootstrap
+(`src/bootstrap/`): preconditions → every snapshot page at one watermark → one all-or-nothing L4 attach.
+
+**Slice W4-K adds the runtime** (`src/runtime/`, `src/runner-index.ts`, below): the first and only place the
+real backbone, the L4 store, the `study.session.changed` v1 source and the three owner clients are wired
+together, run as a dedicated worker process.
+
+## The runtime (W4-K)
+
+```bash
+npm run runner --workspace @kpss/read-api   # a dedicated worker process; SIGTERM / SIGINT stop it gracefully
+```
+
+- **Composition root** (`src/runtime/composition.ts`): the ONLY file outside `src/sources/` and the barrel that
+  wires the owner clients; configured explicitly from the fail-closed resolvers in `config.ts`.
+- **Source** (`src/projection/study-session-source.ts`): Progress `study.session.changed` v1, one ordered stream
+  per learner, `SNAPSHOT_REQUIRED` — a learner's first event buffers (stream `WARMING`) until the baseline exists.
+- **Runner** (`src/runtime/projection-runner.ts`): one bounded backbone pass at a time (apply in L4, ack after
+  commit); at most every `bootstrapIntervalMs` a bootstrap sweep over a bounded batch of `WARMING` learners
+  (`src/runtime/warming-learners.ts`) runs the W4-J orchestrator, after which the buffered tail drains in order.
+  A learner whose bootstrap did not attach (ineligible, no baseline, owner unavailable) backs off exponentially
+  with a cap, so it neither starves the others nor is hammered. Idle and failure waits are bounded and abort at once.
+- The event-backbone schema is owned and migrated by its producer (Progress), never by this worker.
+- Proven end to end in `src/__tests__/runtime-end-to-end.test.ts` (backbone event → `WARMING` → bootstrap over
+  HTTP against stand-in owners → baseline attached, tail drained → live).
 
 ## What it is
 
@@ -139,15 +165,14 @@ and `READ_API_SOURCE_MAX_ATTEMPTS`. It adds **no new environment variable, confi
 
 ## What it deliberately does NOT contain (later, separately authorized slices)
 
-A third owner client (W4-H) now exists under `src/sources/`, but there is still no `LearnerHomeReadModel`,
-no real Progress / `study.session.changed` projection, no source binding, no runner or worker loop,
-no multi-page / stale-restart / bootstrap / attribution orchestration and no composition of the three clients,
-no L4 write, no `preparation_id` in any checkpoint or L4 table, no BFF route,
-no dashboard serving, no routing flag / comparison mode / RYW overlay, no rebuild workflow, no user-roster
-enumeration, no new neutral contract, no Spring migration.
+There is still no `LearnerHomeReadModel` aggregate, no Planner / Assessment source, no `preparation_id` in any
+checkpoint or L4 table, no HTTP server or BFF route, no dashboard serving, no routing flag / comparison mode /
+RYW overlay, no rebuild workflow, no user-roster enumeration (a learner enters the projection with its first
+event), no new neutral contract and no Spring migration (see `docs/architecture/WAVE4_REMAINING_PLAN.md`).
 `src/__tests__/scope-fence.test.ts` fails if any of that appears: outbound HTTP only under `src/sources/`,
 `fetch` only in the shared helper, each owner's vocabulary only in its own approved client (and each owner's
-configuration names only in `config.ts`), exactly three owner routes, no composition of the clients, and no L4
+configuration names only in `config.ts`), exactly three owner routes, client composition only in the W4-J
+bootstrap and the W4-K composition root, signal handling / process exit only in the runner entry, and no L4
 coupling or state in the sources layer.
 
 ## Configuration

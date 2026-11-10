@@ -10,6 +10,21 @@ import postgres from "postgres";
 export interface ReadApiDbOptions {
   max?: number;
   connectTimeoutSec?: number;
+  /** Session `statement_timeout` (worker safety: a blocked statement fails instead of hanging the worker). */
+  statementTimeoutMs?: number;
+  /** Session `lock_timeout` (worker safety). */
+  lockTimeoutMs?: number;
+}
+
+/** Session runtime parameters for the optional worker-safety timeouts (absent → server defaults, as before). */
+function sessionParameters(options?: ReadApiDbOptions): { connection?: Record<string, string> } {
+  const connection: Record<string, string> = {};
+  for (const [key, value] of [["statement_timeout", options?.statementTimeoutMs], ["lock_timeout", options?.lockTimeoutMs]] as const) {
+    if (value === undefined) continue;
+    if (!Number.isSafeInteger(value) || value < 1) throw new Error(`createReadApiDbClient: ${key} must be a positive integer of milliseconds.`);
+    connection[key] = String(value);
+  }
+  return Object.keys(connection).length > 0 ? { connection } : {};
 }
 
 /** The L4 operational read store client. `prepare: false` — same discipline as the other Node services. */
@@ -21,6 +36,7 @@ export function createReadApiDbClient(databaseUrl: string, options?: ReadApiDbOp
     max: options?.max ?? 10,
     connect_timeout: options?.connectTimeoutSec ?? 5,
     prepare: false,
+    ...sessionParameters(options),
   });
 }
 
@@ -33,6 +49,7 @@ export function createBackboneClient(databaseUrl: string, options?: ReadApiDbOpt
     max: options?.max ?? 2,
     connect_timeout: options?.connectTimeoutSec ?? 5,
     prepare: false,
+    ...sessionParameters(options),
   });
 }
 

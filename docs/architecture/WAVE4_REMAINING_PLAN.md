@@ -11,7 +11,7 @@ Normative sources: `MIGRATION_ROADMAP.md` §M14 (Wave 4) and §M8.1 (DEV_READY),
 
 | M14 step | State | Evidence |
 |---|---|---|
-| 1 Projection shadow build | **Partial — study sessions only** | W4-A source contract, W4-B L4 store + ordered apply engine, W4-C…H owner clients (Preparation baseline, Progress snapshot, Account eligibility), W4-I study-session projector + replace-at-watermark attach, W4-J historical bootstrap (T01–T04) |
+| 1 Projection shadow build | **Partial — study sessions only, running end to end** | W4-A source contract, W4-B L4 store + ordered apply engine, W4-C…H owner clients (Preparation baseline, Progress snapshot, Account eligibility), W4-I study-session projector + replace-at-watermark attach, W4-J historical bootstrap (T01–T04), W4-K runtime (composition root, worker entry, consume loop + WARMING bootstrap sweep) |
 | 2 Comparison | Not started | — |
 | 3 Per-tile rollout | Not started | — |
 | 4 Causal RYW | Not started | — |
@@ -37,7 +37,8 @@ export contract + the watermark for it").
 Each slice is closed only after: targeted + full unit tests, typecheck, lint, boundaries, contracts check, the Spring
 gate when Spring is touched, an independent Claude review with adversarial verification, then commit + push.
 
-1. **W4-K — Read API runtime.** A composition root that binds the real event backbone reader, the Progress source and the
+1. ~~**W4-K — Read API runtime.**~~ **Done** (worker `npm run runner -w @kpss/read-api`; learners enter with their first
+   event — a historical user roster for learners with no new event is still open and belongs to W4-T's rebuild). A composition root that binds the real event backbone reader, the Progress source and the
    W4-J bootstrap orchestrator into a bounded, resumable consumption runner (one process entrypoint, graceful shutdown,
    lag/health observability). Evolves the read-api scope fence deliberately (it currently forbids any entrypoint).
 2. **W4-L — Planner as a projection source.** `planner-api` transactional outbox (same pattern as the Progress M9.3
