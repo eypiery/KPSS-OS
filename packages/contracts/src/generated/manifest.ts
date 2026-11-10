@@ -211,6 +211,32 @@ export const NEUTRAL_CONTRACT_MANIFEST: readonly NeutralContractManifestEntry[] 
     ]
   },
   {
+    "module": "events/planner-day-changed.v1.json",
+    "schemaId": "https://contracts.kpss-os.dev/schema/events/planner-day-changed.v1.json",
+    "kind": "event",
+    "name": "planner.day.changed",
+    "version": 1,
+    "compatibility": "tolerant-reader",
+    "milestone": null,
+    "eventType": "planner.day.changed",
+    "envelopeMajor": 1,
+    "enrichedType": null,
+    "transport": null,
+    "retrySafety": null,
+    "legacyTypes": [],
+    "defs": [
+      "PlannerDayChangedAggregateType",
+      "PlannerDayChangedEnvelopeVersion",
+      "PlannerDayChangedEvent",
+      "PlannerDayChangedEventType",
+      "PlannerDayState",
+      "PlannerPhase",
+      "PlannerTaskState",
+      "PlannerTaskStatus",
+      "PlannerTaskType"
+    ]
+  },
+  {
     "module": "events/account-registered.v1.json",
     "schemaId": "https://contracts.kpss-os.dev/schema/events/account-registered.v1.json",
     "kind": "event",
@@ -514,6 +540,26 @@ export const NEUTRAL_CONTRACT_MANIFEST: readonly NeutralContractManifestEntry[] 
       "GetStudySessionSnapshotRequest",
       "GetStudySessionSnapshotResponse",
       "StudySessionSnapshotItem"
+    ]
+  },
+  {
+    "module": "queries/planner.get-day-snapshot.v1.json",
+    "schemaId": "https://contracts.kpss-os.dev/schema/queries/planner.get-day-snapshot.v1.json",
+    "kind": "query",
+    "name": "planner.getDaySnapshot",
+    "version": 1,
+    "compatibility": "tolerant-reader",
+    "milestone": null,
+    "eventType": null,
+    "envelopeMajor": null,
+    "enrichedType": null,
+    "transport": "GET /v1/internal/planner/days/snapshot?userId=&cursor=&limit= — internal service-authenticated callers only (the Planner internal-route workload authentication; caller `read-api` registered in PLANNER_SERVICE_AUTH_CALLERS_JSON); never a browser, BFF or end-user route. The neutral contract does not fix an HTTP status: the transport adapter maps GetPlannerDaySnapshotFailureCode to the repository's error taxonomy.",
+    "retrySafety": null,
+    "legacyTypes": [],
+    "defs": [
+      "GetPlannerDaySnapshotFailureCode",
+      "GetPlannerDaySnapshotRequest",
+      "GetPlannerDaySnapshotResponse"
     ]
   },
   {

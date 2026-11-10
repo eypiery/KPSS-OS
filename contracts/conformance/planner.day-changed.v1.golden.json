@@ -1,0 +1,168 @@
+{
+  "contract": "planner.day.changed + planner.getDaySnapshot",
+  "contractVersion": 1,
+  "note": "Language-neutral GOLDEN conformance vectors (W4-L, docs/architecture/W4L_PLANNER_SOURCE.md §2). Read by the TypeScript contract suite (packages/contracts: planner-day-source-contract.test.ts); the Planner producer (services/planner-api) and the read-api consumer may read the SAME file to prove they build / accept exactly these shapes. Every identifier is obviously synthetic (prefix 00000000-0000-4000-8000-0000000). No real user id, title or credential appears here. `validDays` are complete `PlannerDayState` values (the event payload and one snapshot day). `rejectedDays` are day values the closed schema must refuse (each `mutation` is applied to `validDays[0]`; `taskMutation` to its first task). `validSnapshotRequests` / `rejectedSnapshotRequests` and `rejectedSnapshotResponses` cover the query.",
+  "validDays": [
+    {
+      "name": "day-with-two-tasks",
+      "day": {
+        "userId": "00000000-0000-4000-8000-0000000b0001",
+        "programDayId": "00000000-0000-4000-8000-0000000b1001",
+        "date": "2026-11-11",
+        "dayNumber": 12,
+        "phase": "gelisim",
+        "isBuffer": false,
+        "isRestDay": false,
+        "isExamDay": false,
+        "closed": false,
+        "tasks": [
+          {
+            "taskId": "00000000-0000-4000-8000-0000000b2001",
+            "type": "konu_calisma",
+            "status": "bekliyor",
+            "title": "Paragraf — ana düşünce",
+            "subjectKey": "turkce",
+            "topicKey": "paragraf",
+            "targetQuestions": null,
+            "carried": false,
+            "sortOrder": 0
+          },
+          {
+            "taskId": "00000000-0000-4000-8000-0000000b2002",
+            "type": "soru_cozumu",
+            "status": "tamamlandi",
+            "title": "Problemler — 40 soru",
+            "subjectKey": "matematik",
+            "topicKey": null,
+            "targetQuestions": 40,
+            "carried": true,
+            "sortOrder": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "sealed-rest-day-without-tasks",
+      "day": {
+        "userId": "00000000-0000-4000-8000-0000000b0001",
+        "programDayId": "00000000-0000-4000-8000-0000000b1002",
+        "date": "2026-11-12",
+        "dayNumber": 13,
+        "phase": "gelisim",
+        "isBuffer": false,
+        "isRestDay": true,
+        "isExamDay": false,
+        "closed": true,
+        "tasks": []
+      }
+    },
+    {
+      "name": "exam-day-boundaries",
+      "day": {
+        "userId": "00000000-0000-4000-8000-0000000b0002",
+        "programDayId": "00000000-0000-4000-8000-0000000b1003",
+        "date": "2028-02-29",
+        "dayNumber": 82,
+        "phase": "sinav",
+        "isBuffer": true,
+        "isRestDay": false,
+        "isExamDay": true,
+        "closed": false,
+        "tasks": [
+          {
+            "taskId": "00000000-0000-4000-8000-0000000b2003",
+            "type": "deneme",
+            "status": "iptal",
+            "title": "x",
+            "subjectKey": null,
+            "topicKey": null,
+            "targetQuestions": 32767,
+            "carried": false,
+            "sortOrder": -32768
+          },
+          {
+            "taskId": "00000000-0000-4000-8000-0000000b2004",
+            "type": "yanlis_analizi",
+            "status": "devredildi",
+            "title": "Yanlış analizi",
+            "subjectKey": "matematik",
+            "topicKey": "",
+            "targetQuestions": 0,
+            "carried": true,
+            "sortOrder": 32767
+          }
+        ]
+      }
+    },
+    {
+      "name": "task-at-the-contract-maxima",
+      "day": {
+        "userId": "00000000-0000-4000-8000-0000000b0003",
+        "programDayId": "00000000-0000-4000-8000-0000000b1004",
+        "date": "2026-09-07",
+        "dayNumber": 40,
+        "phase": "gelisim",
+        "isBuffer": false,
+        "isRestDay": false,
+        "isExamDay": false,
+        "closed": true,
+        "tasks": [
+          {
+            "taskId": "00000000-0000-4000-8000-0000000b2005",
+            "type": "deneme_analizi",
+            "status": "tamamlandi",
+            "title": "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+            "subjectKey": "ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss",
+            "topicKey": "pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp",
+            "targetQuestions": 120,
+            "carried": false,
+            "sortOrder": 0
+          }
+        ]
+      }
+    }
+  ],
+  "rejectedDays": [
+    { "name": "day-note-is-not-carried", "mutation": { "note": "free text" } },
+    { "name": "day-closed-at-is-not-carried", "mutation": { "closedAt": "2026-11-11T20:00:00.000Z" } },
+    { "name": "day-edit-note-is-not-carried", "mutation": { "editNote": "free text" } },
+    { "name": "day-number-zero", "mutation": { "dayNumber": 0 } },
+    { "name": "day-number-83", "mutation": { "dayNumber": 83 } },
+    { "name": "unknown-phase", "mutation": { "phase": "tatil" } },
+    { "name": "not-a-calendar-date", "mutation": { "date": "2026-02-30" } },
+    { "name": "closed-not-boolean", "mutation": { "closed": "false" } },
+    { "name": "tasks-null", "mutation": { "tasks": null } },
+    { "name": "task-cancel-note-is-not-carried", "taskMutation": { "cancelNote": "free text" } },
+    { "name": "task-carried-from-id-is-not-carried", "taskMutation": { "carriedFromTaskId": "00000000-0000-4000-8000-0000000b2009" } },
+    { "name": "task-completed-at-is-not-carried", "taskMutation": { "completedAt": "2026-11-11T20:00:00.000Z" } },
+    { "name": "task-unknown-type", "taskMutation": { "type": "okuma" } },
+    { "name": "task-unknown-status", "taskMutation": { "status": "silindi" } },
+    { "name": "task-empty-title", "taskMutation": { "title": "" } },
+    { "name": "task-title-201-chars", "taskMutation": { "title": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" } },
+    { "name": "task-subject-key-129-chars", "taskMutation": { "subjectKey": "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk" } },
+    { "name": "task-topic-key-129-chars", "taskMutation": { "topicKey": "ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt" } },
+    { "name": "task-negative-target", "taskMutation": { "targetQuestions": -1 } },
+    { "name": "task-sort-order-above-smallint", "taskMutation": { "sortOrder": 32768 } }
+  ],
+  "validSnapshotRequests": [
+    { "userId": "00000000-0000-4000-8000-0000000b0001" },
+    { "userId": "00000000-0000-4000-8000-0000000b0001", "cursor": "opaque", "limit": 100 },
+    { "userId": "00000000-0000-4000-8000-0000000b0001", "limit": 1 }
+  ],
+  "rejectedSnapshotRequests": [
+    {},
+    { "userId": "not-a-uuid" },
+    { "userId": "00000000-0000-4000-8000-0000000b0001", "limit": 0 },
+    { "userId": "00000000-0000-4000-8000-0000000b0001", "limit": 101 },
+    { "userId": "00000000-0000-4000-8000-0000000b0001", "limit": 1.5 },
+    { "userId": "00000000-0000-4000-8000-0000000b0001", "cursor": "" }
+  ],
+  "rejectedSnapshotResponses": [
+    { "userId": "00000000-0000-4000-8000-0000000b0001", "streamSequence": -1, "days": [], "nextCursor": null },
+    { "userId": "00000000-0000-4000-8000-0000000b0001", "streamSequence": 0, "days": [], "nextCursor": "" },
+    { "userId": "00000000-0000-4000-8000-0000000b0001", "streamSequence": 0, "days": [] },
+    { "userId": "00000000-0000-4000-8000-0000000b0001", "streamSequence": 0, "nextCursor": null },
+    { "userId": "00000000-0000-4000-8000-0000000b0001", "streamSequence": 1.5, "days": [], "nextCursor": null },
+    { "userId": "00000000-0000-4000-8000-0000000b0001", "streamSequence": 3, "days": [{ "note": "not a day" }], "nextCursor": null }
+  ]
+}

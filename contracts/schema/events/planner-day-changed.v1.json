@@ -1,0 +1,178 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.kpss-os.dev/schema/events/planner-day-changed.v1.json",
+  "title": "PlannerDayChangedEvent contract (v1)",
+  "description": "The projection-source fact the Planner service (`kpss-planner-api`) emits whenever the authoritative state of ONE program day of a learner changes — the day itself or any of its tasks (W4-L, docs/architecture/W4L_PLANNER_SOURCE.md; PLATFORM_ARCHITECTURE §R8–§R10). Every planner write emits, in the SAME local transaction as the write, exactly one event per program day it changed (ascending by date); a write that changes nothing emits nothing. The payload is the day's COMPLETE state after the write: the day fields plus ALL of its tasks. The event is an ordered stream: the aggregate is the LEARNER's planner days (`aggregateType` `learner_planner_days`, `aggregateId` = the learner's user id) and `aggregateVersion` is the producer-owned gapless per-learner planner stream sequence (`planner_stream.last_sequence`), allocated in the SAME local transaction as the write (§C9 / §C10) — exactly as the Progress `study_session_stream`. It is a real committed-write counter — never derived from `published_at`, `created_at`, `event_id`, relay or receipt order, a database global sequence or a transaction timestamp. This event does NOT use the §R9 self-contained-replacement exception: although its payload is the complete state of one program day, it does not replace the learner's whole aggregate, so a consumer whose last applied sequence is N and that receives N+2 MUST treat N+1 as MISSING (a GAP) — it must not apply N+2 across the gap, it must pause that learner's stream and reconcile from the source snapshot (`planner.getDaySnapshot`). Data minimisation: the payload carries no free text beyond the task `title` (no day `note`, no `edit_note`, no `cancel_note`), no timestamps (no `closed_at`, `edited_at`, `completed_at`, `created_at`, `updated_at`), no carry-chain ids and no Preparation data. The day and task objects are deliberately CLOSED (`additionalProperties: false`) so that no such column can ever ride along unnoticed; a field added to either is a deliberate contract change (a new versioned file), never an additive one (contracts/VERSIONING.md, explicit closed projection-state exception).",
+  "x-contract": {
+    "kind": "event",
+    "name": "planner.day.changed",
+    "version": 1,
+    "eventType": "planner.day.changed",
+    "aggregateType": "learner_planner_days",
+    "producer": "kpss-planner-api",
+    "compatibility": "tolerant-reader",
+    "envelopeMajor": 1,
+    "source": "services/planner-api/src/events/materialize-planner-day-changed.ts (reads the day + its tasks inside the write transaction, builds and validates the event; a validation failure rolls the write back), called from every runtime planner write path — setTaskStatus / declareRestDay / ensureProvisioned / carryOverPendingTasks / sealDay / reconcileTasks / appendTask / importProgram. The event is written to the Planner-owned `domain_outbox` in the SAME transaction as the write and the per-learner `planner_stream` sequence allocation (services/planner-api/src/events/planner-stream.ts). Out-of-band writers (a database restore, a manual backfill) intentionally bypass the stream and require a consumer re-snapshot."
+  },
+  "$ref": "#/$defs/PlannerDayChangedEvent",
+  "$defs": {
+    "PlannerDayChangedEvent": {
+      "title": "PlannerDayChangedEvent",
+      "description": "The strict enriched-producer shape for `planner.day.changed` v1: the tolerant `EventEnvelope` base plus the always-present lineage + aggregate identity a new producer must emit, PLUS a REQUIRED `aggregateVersion` (the learner planner stream sequence, >= 1). The envelope MAJOR is pinned to this contract's x-contract.version (1).",
+      "type": "object",
+      "allOf": [
+        { "$ref": "https://contracts.kpss-os.dev/schema/shared/event-envelope.v1.json#/$defs/EventEnvelope" },
+        {
+          "properties": {
+            "type": { "$ref": "#/$defs/PlannerDayChangedEventType" },
+            "version": { "$ref": "#/$defs/PlannerDayChangedEnvelopeVersion" },
+            "payload": { "$ref": "#/$defs/PlannerDayState" },
+            "correlationId": {
+              "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/LineageId",
+              "description": "New producer — REQUIRED, strict bounded LineageId (§O10). All events of one planner write (one per changed program day) share one correlationId."
+            },
+            "causationId": {
+              "type": ["string", "null"],
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "New producer — REQUIRED key; `null` only at a genuine root. NEVER equal to this event's own `eventId`; NEVER equal to `correlationId` (§O10)."
+            },
+            "aggregateType": { "$ref": "#/$defs/PlannerDayChangedAggregateType" },
+            "aggregateId": {
+              "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+              "description": "New producer — REQUIRED (§C9 aggregate_id; the §C10 ordering / partition key). The owning learner's user id (a UUID) — the stream key. It always equals `payload.userId` (a cross-field rule JSON Schema cannot express: the producer materializer and the relay fence assert it); the program day itself is identified by `payload.programDayId`."
+            },
+            "aggregateVersion": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "REQUIRED (§C9 aggregate_version / §C10 stream_sequence — the same signal). The learner planner stream sequence assigned by the producer in the same local transaction as the write: the first committed changed day of a learner is 1, every further committed changed day is exactly the previous value + 1 (a write changing n days allocates n consecutive values, ascending by date), and a rolled-back write consumes nothing. A consumer MUST use it for ordering, idempotency (a value <= last applied is a duplicate) and gap detection (a value > last applied + 1 is a GAP — see the event description; this event is NOT safe to apply across a gap)."
+            }
+          },
+          "required": ["type", "version", "payload", "correlationId", "causationId", "aggregateType", "aggregateId", "aggregateVersion"]
+        }
+      ]
+    },
+    "PlannerDayChangedEventType": {
+      "title": "PlannerDayChangedEventType",
+      "type": "string",
+      "const": "planner.day.changed",
+      "description": "Discriminant literal for this event contract — the semantic fact 'the authoritative state of one program day of a learner changed'."
+    },
+    "PlannerDayChangedEnvelopeVersion": {
+      "title": "PlannerDayChangedEnvelopeVersion",
+      "type": "string",
+      "pattern": "^1\\.\\d+\\.\\d+$",
+      "description": "Envelope contract version — MAJOR must equal this contract's x-contract.version (1); e.g. 1.0.0, 1.7.3."
+    },
+    "PlannerDayChangedAggregateType": {
+      "title": "PlannerDayChangedAggregateType",
+      "type": "string",
+      "const": "learner_planner_days",
+      "description": "Discriminant literal for the ordered aggregate: the learner's set of planner program days."
+    },
+    "PlannerPhase": {
+      "title": "PlannerPhase",
+      "type": "string",
+      "enum": ["temel", "gelisim", "deneme", "taper", "sinav"],
+      "description": "The program phase of a day — exactly the `program_days_phase_check` set of the planner DDL."
+    },
+    "PlannerTaskType": {
+      "title": "PlannerTaskType",
+      "type": "string",
+      "enum": ["konu_calisma", "soru_cozumu", "tekrar", "deneme", "deneme_analizi", "yanlis_analizi"],
+      "description": "The task type — exactly the `tasks_type_check` set of the planner DDL."
+    },
+    "PlannerTaskStatus": {
+      "title": "PlannerTaskStatus",
+      "type": "string",
+      "enum": ["bekliyor", "tamamlandi", "devredildi", "iptal"],
+      "description": "The task status — exactly the `tasks_status_check` set of the planner DDL."
+    },
+    "PlannerDayState": {
+      "title": "PlannerDayState",
+      "type": "object",
+      "description": "The COMPLETE projection-relevant authoritative state of ONE program day of a learner AFTER a committed write: the day fields plus ALL of its tasks. It is the `planner.day.changed` payload and, unchanged, one `planner.getDaySnapshot` day. CLOSED (`additionalProperties: false`): deliberately NOT carried — the day `note`, `edited_at`, `edit_note`, `closed_at` (only the derived `closed` flag), `created_at`, `updated_at`, any other column and any Preparation data.",
+      "properties": {
+        "userId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "Owning learner (`program_days.user_id`). Equals the envelope `aggregateId`; never changes for a given `programDayId`."
+        },
+        "programDayId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "The `planner-api` `program_days` row id."
+        },
+        "date": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/IsoDate",
+          "description": "The calendar date of the program day (`program_days.date`); unique per learner."
+        },
+        "dayNumber": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 82,
+          "description": "The program day number (`program_days.day_number`, CHECK BETWEEN 1 AND 82)."
+        },
+        "phase": { "$ref": "#/$defs/PlannerPhase", "description": "The program phase (`program_days.phase`)." },
+        "isBuffer": { "type": "boolean", "description": "`program_days.is_buffer`." },
+        "isRestDay": { "type": "boolean", "description": "`program_days.is_rest_day`." },
+        "isExamDay": { "type": "boolean", "description": "`program_days.is_exam_day`." },
+        "closed": { "type": "boolean", "description": "`true` iff the day is sealed (`program_days.closed_at IS NOT NULL`). The seal timestamp itself is not carried." },
+        "tasks": {
+          "type": "array",
+          "maxItems": 100,
+          "description": "ALL tasks of this day (an empty array when the day has none), ordered by `sortOrder` ascending, then `taskId` ascending. At most 100.",
+          "items": { "$ref": "#/$defs/PlannerTaskState" }
+        }
+      },
+      "required": ["userId", "programDayId", "date", "dayNumber", "phase", "isBuffer", "isRestDay", "isExamDay", "closed", "tasks"],
+      "additionalProperties": false
+    },
+    "PlannerTaskState": {
+      "title": "PlannerTaskState",
+      "type": "object",
+      "description": "The projection-relevant authoritative state of ONE task of a program day. CLOSED (`additionalProperties: false`): deliberately NOT carried — `cancel_note`, `carried_from_task_id` (only the derived `carried` flag), `carry_count`, `completed_at`, `created_at`, `updated_at`, the owning user / day ids (the enclosing day carries them) and any other column.",
+      "properties": {
+        "taskId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "The `planner-api` `tasks` row id."
+        },
+        "type": { "$ref": "#/$defs/PlannerTaskType", "description": "The task type (`tasks.type`)." },
+        "status": { "$ref": "#/$defs/PlannerTaskStatus", "description": "The task status (`tasks.status`)." },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "The task title (`tasks.title`), 1–200 characters (Unicode code points) — the ONLY free text this contract carries. The Planner refuses a NEW longer (or empty) title with a 400 at every entry point (append, import) before any write (W4-L D1); a title stored before this contract existed is truncated to its first 200 code points on the wire (the owner's row is unchanged; W4-L D5)."
+        },
+        "subjectKey": {
+          "type": ["string", "null"],
+          "maxLength": 128,
+          "description": "Canonical `@kpss/curriculum` subject key (`tasks.subject_key`), or `null` when the task has no subject. Curriculum membership is enforced by the planner DDL / application; this contract fixes only the bounded wire shape."
+        },
+        "topicKey": {
+          "type": ["string", "null"],
+          "maxLength": 128,
+          "description": "Canonical `@kpss/curriculum` topic key (`tasks.topic_key`), or `null` when the task has no topic."
+        },
+        "targetQuestions": {
+          "type": ["integer", "null"],
+          "minimum": 0,
+          "maximum": 32767,
+          "description": "Target question count (`tasks.target_questions`, SMALLINT nullable, CHECK >= 0), or `null`."
+        },
+        "carried": {
+          "type": "boolean",
+          "description": "`true` iff the task was carried over from an earlier day (`tasks.carried_from_task_id IS NOT NULL`). The source task id is not carried."
+        },
+        "sortOrder": {
+          "type": "integer",
+          "minimum": -32768,
+          "maximum": 32767,
+          "description": "Display order within the day (`tasks.sort_order`, SMALLINT)."
+        }
+      },
+      "required": ["taskId", "type", "status", "title", "subjectKey", "topicKey", "targetQuestions", "carried", "sortOrder"],
+      "additionalProperties": false
+    }
+  }
+}

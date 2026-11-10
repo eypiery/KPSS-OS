@@ -411,7 +411,7 @@ describe("W4-C / W4-D — the transport is the owner's internal GET; exactly one
       // (the Read API barrel re-exports the client under its own names and does not name the contract itself)
       "services/read-api/src/sources/preparation-baseline-client.ts", // the ONE consumer
     ]);
-  });
+  }, 120_000); // a whole-repo scan: the 30s default is too tight under the fully parallel suite
 
   it("the Read API consumes it through one approved client: three dependencies, one owner route, one auth site, no other owner's variables", async () => {
     const pkg = await readJson<{ dependencies: Record<string, string> }>(path.join(REPO_ROOT, "services/read-api/package.json"));

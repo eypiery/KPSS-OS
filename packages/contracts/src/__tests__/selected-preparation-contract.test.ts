@@ -263,7 +263,7 @@ describe("W3-F — the request is an EXACT-EMPTY request: no client-controlled i
     expect(request.required ?? []).toEqual([]);
   });
 
-  it("the closure is the ONLY explicit `additionalProperties` in the whole neutral schema tree — every other contract stays open (tolerant reader)", async () => {
+  it("the closure is the ONLY explicit `additionalProperties` in the whole neutral schema tree besides the two exact-approved W4-L closed projection-state objects — every other contract stays open (tolerant reader)", async () => {
     const reg = await loadRegistry();
     const explicit: string[] = [];
     const walk = (node: unknown, where: string): void => {
@@ -277,7 +277,15 @@ describe("W3-F — the request is an EXACT-EMPTY request: no client-controlled i
       for (const [key, child] of Object.entries(obj)) walk(child, `${where}/${key}`);
     };
     for (const m of reg.modules) walk(m.doc, m.relpath);
-    expect(explicit).toEqual([`${QUERY}/$defs/GetSelectedPreparationRequest=false`]);
+    // W4-L (docs/architecture/W4L_PLANNER_SOURCE.md §2.1, contracts/VERSIONING.md "closed projection state"): exactly
+    // the planner day + task objects of `planner.day.changed` v1 are closed as well — by exact module + def, nothing wider.
+    expect(explicit.sort()).toEqual(
+      [
+        "events/planner-day-changed.v1.json/$defs/PlannerDayState=false",
+        "events/planner-day-changed.v1.json/$defs/PlannerTaskState=false",
+        `${QUERY}/$defs/GetSelectedPreparationRequest=false`,
+      ].sort(),
+    );
   });
 
   it("the structural guard BITES: identity drift, extra fields, required fields and a MISSING closure are all reported", () => {

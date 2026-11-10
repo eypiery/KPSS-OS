@@ -272,6 +272,98 @@ type StudySessionChangedPayload struct {
 	DurationMin    *int64 `json:"durationMin"`    // required, nullable
 }
 
+// The strict enriched-producer shape for `planner.day.changed` v1: the tolerant `EventEnvelope` base plus the always-present lineage + aggregate identity a new producer must emit, PLUS a REQUIRED `aggregateVersion` (the learner planner stream sequence, >= 1). The envelope MAJOR is pinned to this contract's x-contract.version (1).
+type PlannerDayChangedEvent struct {
+	EventID          string                         `json:"eventId"`               // required
+	Type             PlannerDayChangedEventType     `json:"type"`                  // required
+	Version          string                         `json:"version"`               // required
+	OccurredAt       string                         `json:"occurredAt"`            // required
+	TraceID          string                         `json:"traceId"`               // required
+	Producer         string                         `json:"producer"`              // required
+	Payload          PlannerDayState                `json:"payload"`               // required
+	CorrelationID    string                         `json:"correlationId"`         // required
+	CausationID      *string                        `json:"causationId"`           // required, nullable
+	AggregateType    PlannerDayChangedAggregateType `json:"aggregateType"`         // required
+	AggregateID      string                         `json:"aggregateId"`           // required
+	AggregateVersion int64                          `json:"aggregateVersion"`      // required
+	Traceparent      *string                        `json:"traceparent,omitempty"` // optional
+	Tracestate       *string                        `json:"tracestate,omitempty"`  // optional
+}
+
+// Discriminant literal for this event contract — the semantic fact 'the authoritative state of one program day of a learner changed'.
+type PlannerDayChangedEventType string
+
+const (
+	PlannerDayChangedEventTypePlannerDayChanged PlannerDayChangedEventType = "planner.day.changed"
+)
+
+// Discriminant literal for the ordered aggregate: the learner's set of planner program days.
+type PlannerDayChangedAggregateType string
+
+const (
+	PlannerDayChangedAggregateTypeLearnerPlannerDays PlannerDayChangedAggregateType = "learner_planner_days"
+)
+
+// The program phase of a day — exactly the `program_days_phase_check` set of the planner DDL.
+type PlannerPhase string
+
+const (
+	PlannerPhaseTemel   PlannerPhase = "temel"
+	PlannerPhaseGelisim PlannerPhase = "gelisim"
+	PlannerPhaseDeneme  PlannerPhase = "deneme"
+	PlannerPhaseTaper   PlannerPhase = "taper"
+	PlannerPhaseSinav   PlannerPhase = "sinav"
+)
+
+// The task type — exactly the `tasks_type_check` set of the planner DDL.
+type PlannerTaskType string
+
+const (
+	PlannerTaskTypeKonuCalisma   PlannerTaskType = "konu_calisma"
+	PlannerTaskTypeSoruCozumu    PlannerTaskType = "soru_cozumu"
+	PlannerTaskTypeTekrar        PlannerTaskType = "tekrar"
+	PlannerTaskTypeDeneme        PlannerTaskType = "deneme"
+	PlannerTaskTypeDenemeAnalizi PlannerTaskType = "deneme_analizi"
+	PlannerTaskTypeYanlisAnalizi PlannerTaskType = "yanlis_analizi"
+)
+
+// The task status — exactly the `tasks_status_check` set of the planner DDL.
+type PlannerTaskStatus string
+
+const (
+	PlannerTaskStatusBekliyor   PlannerTaskStatus = "bekliyor"
+	PlannerTaskStatusTamamlandi PlannerTaskStatus = "tamamlandi"
+	PlannerTaskStatusDevredildi PlannerTaskStatus = "devredildi"
+	PlannerTaskStatusIptal      PlannerTaskStatus = "iptal"
+)
+
+// The COMPLETE projection-relevant authoritative state of ONE program day of a learner AFTER a committed write: the day fields plus ALL of its tasks. It is the `planner.day.changed` payload and, unchanged, one `planner.getDaySnapshot` day. CLOSED (`additionalProperties: false`): deliberately NOT carried — the day `note`, `edited_at`, `edit_note`, `closed_at` (only the derived `closed` flag), `created_at`, `updated_at`, any other column and any Preparation data.
+type PlannerDayState struct {
+	UserID       string             `json:"userId"`       // required
+	ProgramDayID string             `json:"programDayId"` // required
+	Date         string             `json:"date"`         // required
+	DayNumber    int64              `json:"dayNumber"`    // required
+	Phase        PlannerPhase       `json:"phase"`        // required
+	IsBuffer     bool               `json:"isBuffer"`     // required
+	IsRestDay    bool               `json:"isRestDay"`    // required
+	IsExamDay    bool               `json:"isExamDay"`    // required
+	Closed       bool               `json:"closed"`       // required
+	Tasks        []PlannerTaskState `json:"tasks"`        // required
+}
+
+// The projection-relevant authoritative state of ONE task of a program day. CLOSED (`additionalProperties: false`): deliberately NOT carried — `cancel_note`, `carried_from_task_id` (only the derived `carried` flag), `carry_count`, `completed_at`, `created_at`, `updated_at`, the owning user / day ids (the enclosing day carries them) and any other column.
+type PlannerTaskState struct {
+	TaskID          string            `json:"taskId"`          // required
+	Type            PlannerTaskType   `json:"type"`            // required
+	Status          PlannerTaskStatus `json:"status"`          // required
+	Title           string            `json:"title"`           // required
+	SubjectKey      *string           `json:"subjectKey"`      // required, nullable
+	TopicKey        *string           `json:"topicKey"`        // required, nullable
+	TargetQuestions *int64            `json:"targetQuestions"` // required, nullable
+	Carried         bool              `json:"carried"`         // required
+	SortOrder       int64             `json:"sortOrder"`       // required
+}
+
 // EventEnvelope narrowed to the `account.registered` fact, in the strict enriched new-producer shape (M9.2): the tolerant `EventEnvelope` base plus the always-present lineage + aggregate identity a new producer must emit. `aggregateVersion` stays optional. The envelope MAJOR is pinned to this contract's x-contract.version (1).
 type AccountRegisteredEvent struct {
 	EventID          string                     `json:"eventId"`                    // required
@@ -609,6 +701,29 @@ type GetStudySessionSnapshotFailureCode string
 const (
 	GetStudySessionSnapshotFailureCodeSNAPSHOTSTALE GetStudySessionSnapshotFailureCode = "SNAPSHOT_STALE"
 	GetStudySessionSnapshotFailureCodeINVALIDCURSOR GetStudySessionSnapshotFailureCode = "INVALID_CURSOR"
+)
+
+// The learner whose planner source slice is requested, plus the continuation cursor and page size. `userId` is accepted only from an authenticated internal service caller. `cursor` is opaque, versioned and bound to the same `userId` and the same W it was issued for: a cursor presented for a different learner, a malformed cursor or an unsupported cursor version is rejected with INVALID_CURSOR.
+type GetPlannerDaySnapshotRequest struct {
+	UserID string  `json:"userId"`           // required
+	Cursor *string `json:"cursor,omitempty"` // optional
+	Limit  *int64  `json:"limit,omitempty"`  // optional
+}
+
+// One page of the learner's authoritative program days in ascending `date` order, each with all of its tasks, with the stream sequence the page is consistent with. Every page of one complete snapshot carries the SAME `streamSequence`; a page whose sequence differs is never returned (SNAPSHOT_STALE instead).
+type GetPlannerDaySnapshotResponse struct {
+	UserID         string            `json:"userId"`         // required
+	StreamSequence int64             `json:"streamSequence"` // required
+	Days           []PlannerDayState `json:"days"`           // required
+	NextCursor     *string           `json:"nextCursor"`     // required, nullable
+}
+
+// The typed failures of this query, carried as the stable `code` of the repository's canonical error taxonomy (Node ServiceError detail code). `SNAPSHOT_STALE`: a continuation page was requested after the learner's planner stream sequence moved past the sequence the cursor was issued at — the snapshot is no longer a single consistent state; the caller MUST restart from the first page. `INVALID_CURSOR`: the cursor is malformed, of an unsupported version, or was issued for a different learner. Never a silent stitch of pages from different source states.
+type GetPlannerDaySnapshotFailureCode string
+
+const (
+	GetPlannerDaySnapshotFailureCodeSNAPSHOTSTALE GetPlannerDaySnapshotFailureCode = "SNAPSHOT_STALE"
+	GetPlannerDaySnapshotFailureCodeINVALIDCURSOR GetPlannerDaySnapshotFailureCode = "INVALID_CURSOR"
 )
 
 // The ExamVersion to fetch.

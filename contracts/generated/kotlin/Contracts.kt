@@ -307,6 +307,118 @@ data class StudySessionChangedPayload(
     val durationMin: Long? // required, nullable
 )
 
+// The strict enriched-producer shape for `planner.day.changed` v1: the tolerant `EventEnvelope` base plus the always-present lineage + aggregate identity a new producer must emit, PLUS a REQUIRED `aggregateVersion` (the learner planner stream sequence, >= 1). The envelope MAJOR is pinned to this contract's x-contract.version (1).
+data class PlannerDayChangedEvent(
+    val eventId: String, // required
+    val type: PlannerDayChangedEventType, // required
+    val version: String, // required
+    val occurredAt: String, // required
+    val traceId: String, // required
+    val producer: String, // required
+    val payload: PlannerDayState, // required
+    val correlationId: String, // required
+    val causationId: String?, // required, nullable
+    val aggregateType: PlannerDayChangedAggregateType, // required
+    val aggregateId: String, // required
+    val aggregateVersion: Long, // required
+    val traceparent: String? = null, // optional
+    val tracestate: String? = null // optional
+)
+
+// Discriminant literal for this event contract — the semantic fact 'the authoritative state of one program day of a learner changed'.
+enum class PlannerDayChangedEventType(val wireValue: String) {
+    PlannerDayChanged("planner.day.changed");
+
+    companion object {
+        fun fromWire(value: String): PlannerDayChangedEventType =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown PlannerDayChangedEventType wire value: $value")
+    }
+}
+
+// Discriminant literal for the ordered aggregate: the learner's set of planner program days.
+enum class PlannerDayChangedAggregateType(val wireValue: String) {
+    LearnerPlannerDays("learner_planner_days");
+
+    companion object {
+        fun fromWire(value: String): PlannerDayChangedAggregateType =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown PlannerDayChangedAggregateType wire value: $value")
+    }
+}
+
+// The program phase of a day — exactly the `program_days_phase_check` set of the planner DDL.
+enum class PlannerPhase(val wireValue: String) {
+    Temel("temel"),
+    Gelisim("gelisim"),
+    Deneme("deneme"),
+    Taper("taper"),
+    Sinav("sinav");
+
+    companion object {
+        fun fromWire(value: String): PlannerPhase =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown PlannerPhase wire value: $value")
+    }
+}
+
+// The task type — exactly the `tasks_type_check` set of the planner DDL.
+enum class PlannerTaskType(val wireValue: String) {
+    KonuCalisma("konu_calisma"),
+    SoruCozumu("soru_cozumu"),
+    Tekrar("tekrar"),
+    Deneme("deneme"),
+    DenemeAnalizi("deneme_analizi"),
+    YanlisAnalizi("yanlis_analizi");
+
+    companion object {
+        fun fromWire(value: String): PlannerTaskType =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown PlannerTaskType wire value: $value")
+    }
+}
+
+// The task status — exactly the `tasks_status_check` set of the planner DDL.
+enum class PlannerTaskStatus(val wireValue: String) {
+    Bekliyor("bekliyor"),
+    Tamamlandi("tamamlandi"),
+    Devredildi("devredildi"),
+    Iptal("iptal");
+
+    companion object {
+        fun fromWire(value: String): PlannerTaskStatus =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown PlannerTaskStatus wire value: $value")
+    }
+}
+
+// The COMPLETE projection-relevant authoritative state of ONE program day of a learner AFTER a committed write: the day fields plus ALL of its tasks. It is the `planner.day.changed` payload and, unchanged, one `planner.getDaySnapshot` day. CLOSED (`additionalProperties: false`): deliberately NOT carried — the day `note`, `edited_at`, `edit_note`, `closed_at` (only the derived `closed` flag), `created_at`, `updated_at`, any other column and any Preparation data.
+data class PlannerDayState(
+    val userId: String, // required
+    val programDayId: String, // required
+    val date: String, // required
+    val dayNumber: Long, // required
+    val phase: PlannerPhase, // required
+    val isBuffer: Boolean, // required
+    val isRestDay: Boolean, // required
+    val isExamDay: Boolean, // required
+    val closed: Boolean, // required
+    val tasks: List<PlannerTaskState> // required
+)
+
+// The projection-relevant authoritative state of ONE task of a program day. CLOSED (`additionalProperties: false`): deliberately NOT carried — `cancel_note`, `carried_from_task_id` (only the derived `carried` flag), `carry_count`, `completed_at`, `created_at`, `updated_at`, the owning user / day ids (the enclosing day carries them) and any other column.
+data class PlannerTaskState(
+    val taskId: String, // required
+    val type: PlannerTaskType, // required
+    val status: PlannerTaskStatus, // required
+    val title: String, // required
+    val subjectKey: String?, // required, nullable
+    val topicKey: String?, // required, nullable
+    val targetQuestions: Long?, // required, nullable
+    val carried: Boolean, // required
+    val sortOrder: Long // required
+)
+
 // EventEnvelope narrowed to the `account.registered` fact, in the strict enriched new-producer shape (M9.2): the tolerant `EventEnvelope` base plus the always-present lineage + aggregate identity a new producer must emit. `aggregateVersion` stays optional. The envelope MAJOR is pinned to this contract's x-contract.version (1).
 data class AccountRegisteredEvent(
     val eventId: String, // required
@@ -683,6 +795,33 @@ enum class GetStudySessionSnapshotFailureCode(val wireValue: String) {
         fun fromWire(value: String): GetStudySessionSnapshotFailureCode =
             values().firstOrNull { it.wireValue == value }
                 ?: throw IllegalArgumentException("unknown GetStudySessionSnapshotFailureCode wire value: $value")
+    }
+}
+
+// The learner whose planner source slice is requested, plus the continuation cursor and page size. `userId` is accepted only from an authenticated internal service caller. `cursor` is opaque, versioned and bound to the same `userId` and the same W it was issued for: a cursor presented for a different learner, a malformed cursor or an unsupported cursor version is rejected with INVALID_CURSOR.
+data class GetPlannerDaySnapshotRequest(
+    val userId: String, // required
+    val cursor: String? = null, // optional
+    val limit: Long? = null // optional
+)
+
+// One page of the learner's authoritative program days in ascending `date` order, each with all of its tasks, with the stream sequence the page is consistent with. Every page of one complete snapshot carries the SAME `streamSequence`; a page whose sequence differs is never returned (SNAPSHOT_STALE instead).
+data class GetPlannerDaySnapshotResponse(
+    val userId: String, // required
+    val streamSequence: Long, // required
+    val days: List<PlannerDayState>, // required
+    val nextCursor: String? // required, nullable
+)
+
+// The typed failures of this query, carried as the stable `code` of the repository's canonical error taxonomy (Node ServiceError detail code). `SNAPSHOT_STALE`: a continuation page was requested after the learner's planner stream sequence moved past the sequence the cursor was issued at — the snapshot is no longer a single consistent state; the caller MUST restart from the first page. `INVALID_CURSOR`: the cursor is malformed, of an unsupported version, or was issued for a different learner. Never a silent stitch of pages from different source states.
+enum class GetPlannerDaySnapshotFailureCode(val wireValue: String) {
+    SNAPSHOTSTALE("SNAPSHOT_STALE"),
+    INVALIDCURSOR("INVALID_CURSOR");
+
+    companion object {
+        fun fromWire(value: String): GetPlannerDaySnapshotFailureCode =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown GetPlannerDaySnapshotFailureCode wire value: $value")
     }
 }
 

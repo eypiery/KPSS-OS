@@ -50,7 +50,11 @@
     "studySessionChangedEvent": { "$ref": "https://contracts.kpss-os.dev/schema/events/study-session-changed.v1.json#/$defs/StudySessionChangedEvent" },
     "getStudySessionSnapshotRequest": { "$ref": "https://contracts.kpss-os.dev/schema/queries/progress.get-study-session-snapshot.v1.json#/$defs/GetStudySessionSnapshotRequest" },
     "getStudySessionSnapshotResponse": { "$ref": "https://contracts.kpss-os.dev/schema/queries/progress.get-study-session-snapshot.v1.json#/$defs/GetStudySessionSnapshotResponse" },
-    "getStudySessionSnapshotFailureCode": { "$ref": "https://contracts.kpss-os.dev/schema/queries/progress.get-study-session-snapshot.v1.json#/$defs/GetStudySessionSnapshotFailureCode" }
+    "getStudySessionSnapshotFailureCode": { "$ref": "https://contracts.kpss-os.dev/schema/queries/progress.get-study-session-snapshot.v1.json#/$defs/GetStudySessionSnapshotFailureCode" },
+    "plannerDayChangedEvent": { "$ref": "https://contracts.kpss-os.dev/schema/events/planner-day-changed.v1.json#/$defs/PlannerDayChangedEvent" },
+    "getPlannerDaySnapshotRequest": { "$ref": "https://contracts.kpss-os.dev/schema/queries/planner.get-day-snapshot.v1.json#/$defs/GetPlannerDaySnapshotRequest" },
+    "getPlannerDaySnapshotResponse": { "$ref": "https://contracts.kpss-os.dev/schema/queries/planner.get-day-snapshot.v1.json#/$defs/GetPlannerDaySnapshotResponse" },
+    "getPlannerDaySnapshotFailureCode": { "$ref": "https://contracts.kpss-os.dev/schema/queries/planner.get-day-snapshot.v1.json#/$defs/GetPlannerDaySnapshotFailureCode" }
   },
   "required": [
     "eventEnvelope",
@@ -98,6 +102,10 @@
     "studySessionChangedEvent",
     "getStudySessionSnapshotRequest",
     "getStudySessionSnapshotResponse",
-    "getStudySessionSnapshotFailureCode"
+    "getStudySessionSnapshotFailureCode",
+    "plannerDayChangedEvent",
+    "getPlannerDaySnapshotRequest",
+    "getPlannerDaySnapshotResponse",
+    "getPlannerDaySnapshotFailureCode"
   ]
 }

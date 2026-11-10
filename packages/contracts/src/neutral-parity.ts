@@ -34,6 +34,27 @@ import type {
   StudySessionSnapshotFailureCode as W4aSnapshotFailureCode,
   StudySessionSnapshotItem as W4aSnapshotItem,
 } from "./study-session-changed-events.js";
+import type {
+  PLANNER_DAY_PHASES as W4lPhases,
+  PLANNER_DAY_SNAPSHOT_FAILURE_CODES as W4lFailureCodes,
+  PLANNER_TASK_STATUSES as W4lTaskStatuses,
+  PLANNER_TASK_TYPES as W4lTaskTypes,
+  PlannerDayChangedEvent as W4lChangedEvent,
+  PlannerDaySnapshotFailureCode as W4lSnapshotFailureCode,
+  PlannerDaySnapshotRequest as W4lSnapshotRequest,
+  PlannerDaySnapshotResponse as W4lSnapshotResponse,
+  PlannerDayState as W4lDayState,
+  PlannerTaskState as W4lTaskState,
+  isPlannerDayState as W4lDayStateGuard,
+  isPlannerDaySnapshotRequest as W4lRequestGuard,
+  isPlannerDaySnapshotResponse as W4lResponseGuard,
+  validatePlannerDayChangedEvent as W4lEventGuard,
+} from "./planner-day-changed-events.js";
+import type {
+  PlannerPhase as LegacyPlannerPhase,
+  PlannerTaskStatus as LegacyPlannerTaskStatus,
+  PlannerTaskType as LegacyPlannerTaskType,
+} from "./planner.js";
 import type * as neutral from "./generated/index.js";
 
 // --- assertion helpers -----------------------------------------------------
@@ -411,3 +432,68 @@ export type _W4dResponseGuardNarrowsToGenerated = Expect<
 export type _W4dRequestGuardNarrowsToGenerated = Expect<
   Equal<typeof W4dRequestGuard extends (v: unknown) => v is infer R ? R : never, neutral.GetMigratedBaselinePreparationRequest>
 >;
+
+// --- W4-L: the Planner projection source contract (docs/architecture/W4L_PLANNER_SOURCE.md §2, §R8–§R10) ------------
+// `planner.day.changed` v1 is an ORDERED-stream event (one per changed program day, the day's COMPLETE state): the
+// learner planner stream sequence is the REQUIRED `aggregateVersion`; the day / task key sets are exactly the declared
+// projection state (no note / edit_note / cancel_note, no timestamps, no carry-chain id); a snapshot page carries the
+// SAME `PlannerDayState`. The enum domains are the hand-written planner DTO enums (= the planner DDL CHECK sets).
+
+export type _W4lDayState = Expect<Equal<W4lDayState, neutral.PlannerDayState>>;
+export type _W4lTaskState = Expect<Equal<W4lTaskState, neutral.PlannerTaskState>>;
+export type _W4lSnapshotRequest = Expect<Equal<W4lSnapshotRequest, neutral.GetPlannerDaySnapshotRequest>>;
+export type _W4lSnapshotResponse = Expect<Equal<W4lSnapshotResponse, neutral.GetPlannerDaySnapshotResponse>>;
+export type _W4lSnapshotFailureCode = Expect<Equal<W4lSnapshotFailureCode, neutral.GetPlannerDaySnapshotFailureCode>>;
+export type _W4lFailureCodesConst = Expect<Equal<(typeof W4lFailureCodes)[number], neutral.GetPlannerDaySnapshotFailureCode>>;
+export type _W4lPhase = Expect<Equal<LegacyPlannerPhase, neutral.PlannerPhase>>;
+export type _W4lTaskType = Expect<Equal<LegacyPlannerTaskType, neutral.PlannerTaskType>>;
+export type _W4lTaskStatus = Expect<Equal<LegacyPlannerTaskStatus, neutral.PlannerTaskStatus>>;
+export type _W4lPhasesConst = Expect<Equal<(typeof W4lPhases)[number], neutral.PlannerPhase>>;
+export type _W4lTaskTypesConst = Expect<Equal<(typeof W4lTaskTypes)[number], neutral.PlannerTaskType>>;
+export type _W4lTaskStatusesConst = Expect<Equal<(typeof W4lTaskStatuses)[number], neutral.PlannerTaskStatus>>;
+export type _W4lChangedEventType = Expect<Equal<neutral.PlannerDayChangedEvent["type"], "planner.day.changed">>;
+export type _W4lChangedAggregateType = Expect<Equal<neutral.PlannerDayChangedEvent["aggregateType"], "learner_planner_days">>;
+export type _W4lChangedAggregateVersionRequired = Expect<Equal<neutral.PlannerDayChangedEvent["aggregateVersion"], number>>;
+export type _W4lChangedPayload = Expect<Equal<neutral.PlannerDayChangedEvent["payload"], neutral.PlannerDayState>>;
+export type _W4lChangedEventIsEnriched = Expect<
+  Assignable<neutral.PlannerDayChangedEvent, LegacyEnrichedEventEnvelope<neutral.PlannerDayState>>
+>;
+export type _W4lHandWrittenEventIsGenerated = Expect<Assignable<W4lChangedEvent, neutral.PlannerDayChangedEvent>>;
+export type _W4lDayStateKeys = Expect<
+  Equal<
+    keyof neutral.PlannerDayState,
+    "userId" | "programDayId" | "date" | "dayNumber" | "phase" | "isBuffer" | "isRestDay" | "isExamDay" | "closed" | "tasks"
+  >
+>;
+export type _W4lTaskStateKeys = Expect<
+  Equal<
+    keyof neutral.PlannerTaskState,
+    "taskId" | "type" | "status" | "title" | "subjectKey" | "topicKey" | "targetQuestions" | "carried" | "sortOrder"
+  >
+>;
+export type _W4lDayGuardNarrows = Expect<Equal<typeof W4lDayStateGuard extends (v: unknown) => v is infer R ? R : never, W4lDayState>>;
+export type _W4lEventGuardNarrows = Expect<Equal<typeof W4lEventGuard extends (v: unknown) => v is infer R ? R : never, W4lChangedEvent>>;
+export type _W4lRequestGuardNarrows = Expect<
+  Equal<typeof W4lRequestGuard extends (v: unknown) => v is infer R ? R : never, neutral.GetPlannerDaySnapshotRequest>
+>;
+export type _W4lResponseGuardNarrows = Expect<
+  Equal<typeof W4lResponseGuard extends (v: unknown) => v is infer R ? R : never, neutral.GetPlannerDaySnapshotResponse>
+>;
+// prettier-ignore
+// @ts-expect-error — `aggregateVersion` is REQUIRED on planner.day.changed (an event without it is not assignable)
+export type _NegW4lChangedOmitsAggregateVersion = Expect<Assignable<Omit<neutral.PlannerDayChangedEvent, "aggregateVersion">, neutral.PlannerDayChangedEvent>>;
+// prettier-ignore
+// @ts-expect-error — the day carries NO free-text note: adding `note` makes the key set differ
+export type _NegW4lDayStateNote = Expect<Equal<keyof neutral.PlannerDayState, keyof neutral.PlannerDayState | "note">>;
+// prettier-ignore
+// @ts-expect-error — the day carries NO seal timestamp (only the derived `closed` flag)
+export type _NegW4lDayStateClosedAt = Expect<Equal<keyof neutral.PlannerDayState, keyof neutral.PlannerDayState | "closedAt">>;
+// prettier-ignore
+// @ts-expect-error — the task carries NO cancel note
+export type _NegW4lTaskStateCancelNote = Expect<Equal<keyof neutral.PlannerTaskState, keyof neutral.PlannerTaskState | "cancelNote">>;
+// prettier-ignore
+// @ts-expect-error — the task carries NO carry-chain id (only the derived `carried` flag)
+export type _NegW4lTaskStateCarriedFrom = Expect<Equal<keyof neutral.PlannerTaskState, keyof neutral.PlannerTaskState | "carriedFromTaskId">>;
+// prettier-ignore
+// @ts-expect-error — the phase domain is closed: an unknown phase is not a PlannerPhase
+export type _NegW4lPhaseUnknown = Expect<Assignable<"tatil", neutral.PlannerPhase>>;

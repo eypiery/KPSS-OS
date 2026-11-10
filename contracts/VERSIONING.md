@@ -93,7 +93,28 @@ its subject is the authenticated principal, so it deliberately carries no field
 
 The exception is per-object and explicit. It does **not** change the tolerant-reader
 rule for any other contract: a conformance test asserts this request is the only
-schema in the tree that sets `additionalProperties`.
+schema in the tree that sets `additionalProperties`, besides the closed
+projection-state objects below.
+
+### Explicit exception — closed projection-state objects (W4-L)
+
+`docs/architecture/W4L_PLANNER_SOURCE.md` §2.1 requires the `planner.day.changed` v1
+day (`PlannerDayState`) and task (`PlannerTaskState`) objects to carry **no
+additional properties**: they are a data-minimised copy of planner rows (no free
+text beyond the task title, no timestamps, no carry-chain ids), and closing them
+guarantees no such column can ride along unnoticed. Exactly these two `$defs` of
+`events/planner-day-changed.v1.json` set `additionalProperties: false`:
+
+- any undeclared key in a day or task is **rejected**, not ignored (the
+  hand-written predicates in `packages/contracts/src/planner-day-changed-events.ts`
+  are parity-locked to the Ajv validators);
+- the event envelope and the `planner.getDaySnapshot` request / response objects
+  stay open (tolerant reader);
+- a field added to a day or a task later is a **deliberate contract change** (new
+  versioned file, `planner-day-changed.v2.json`), never an additive one.
+
+The conformance test (`selected-preparation-contract.test.ts`) pins the complete
+list of explicit `additionalProperties` by exact module + `$def`.
 
 ## Breaking change — NEW versioned file
 
