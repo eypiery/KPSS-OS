@@ -1,0 +1,68 @@
+# Wave 4 — Remaining Execution Plan
+
+Status date: 2026-11-10. Owner of this plan: the KPSS-OS finish mode (Claude only, work in the main checkout,
+QA-pass → commit → push to the private `origin/main`).
+
+Normative sources: `MIGRATION_ROADMAP.md` §M14 (Wave 4) and §M8.1 (DEV_READY), `PLATFORM_ARCHITECTURE.md`
+§R6 (causal RYW), §R8–§R10 (projection pipeline, gaps, rebuild), §J15 (rebuild orchestration), §J16 (outbox relay),
+§J17 (bounded handlers). This file only sequences the remaining work; it adds no new rule.
+
+## Where Wave 4 stands
+
+| M14 step | State | Evidence |
+|---|---|---|
+| 1 Projection shadow build | **Partial — study sessions only** | W4-A source contract, W4-B L4 store + ordered apply engine, W4-C…H owner clients (Preparation baseline, Progress snapshot, Account eligibility), W4-I study-session projector + replace-at-watermark attach, W4-J historical bootstrap (T01–T04) |
+| 2 Comparison | Not started | — |
+| 3 Per-tile rollout | Not started | — |
+| 4 Causal RYW | Not started | — |
+| 5 Cutover | Not started | dashboard still fans out (`src/app/(app)/dashboard-data.ts`) |
+| §J15 rebuild workflow | Not started | — |
+
+Today only `progress-api` has a transactional outbox. The dashboard reads four owners:
+
+| Dashboard value | Current source |
+|---|---|
+| today's tasks, program overview, week task totals / question target | `planner-api` (`getToday`, `getProgramOverview`, `getRangeSummary`) |
+| due reviews (at-risk topics), week question actuals | `progress-api` (`getDueReviews`, `getDailyActivity`) |
+| recent exams | `exams-api` (`listExams`) |
+| top active insight | `analytics-api` (`listActiveInsights`) |
+| discipline score, streak | derived daily metrics (`src/lib/derived-daily-metrics.ts`) |
+
+So the projection cannot serve the whole dashboard until Planner and Assessment publish ordered events and expose
+snapshot contracts, exactly as §R10 requires ("each source domain that supports projection rebuild exposes a snapshot /
+export contract + the watermark for it").
+
+## Remaining slices, in order
+
+Each slice is closed only after: targeted + full unit tests, typecheck, lint, boundaries, contracts check, the Spring
+gate when Spring is touched, an independent Claude review with adversarial verification, then commit + push.
+
+1. **W4-K — Read API runtime.** A composition root that binds the real event backbone reader, the Progress source and the
+   W4-J bootstrap orchestrator into a bounded, resumable consumption runner (one process entrypoint, graceful shutdown,
+   lag/health observability). Evolves the read-api scope fence deliberately (it currently forbids any entrypoint).
+2. **W4-L — Planner as a projection source.** `planner-api` transactional outbox (same pattern as the Progress M9.3
+   pilot), ordered `planner.*` event contract(s) in `contracts/schema`, an owner snapshot route with watermark, a
+   read-api source client, a projector and snapshot attach for the planner tiles.
+3. **W4-M — Assessment as a projection source.** The same for `exams-api` (`assessment.*` events, snapshot route,
+   client, projector) for the recent-exams tile.
+4. **W4-N — Remaining tiles.** Due reviews / week activity from Progress, the active insight from Analytics, and the
+   derived discipline score / streak — each either projected from an owner event + snapshot or kept as an explicit,
+   documented fan-out fallback tile.
+5. **W4-O — LearnerHomeReadModel.** The `LearnerHomeReadModel(user_id, preparation_id)` aggregate over the per-source
+   L4 tables (preparation_id added to L4 — today it is a bootstrap precondition only) and a read route for the BFF.
+6. **W4-P — Comparison (M14 step 2).** Per dashboard load, compute projection value vs fan-out value and log structured
+   mismatches without business-ID labels.
+7. **W4-Q — Per-tile routing flags (step 3).** Serve a tile from the projection once its mismatch rate is clean;
+   rollback = flag back to fan-out.
+8. **W4-R — Causal read-your-writes (step 4, §R6).** Command responses carry `{stream, stream_sequence, mini-view}`;
+   the BFF overlays when the projection watermark is behind the client high-water.
+9. **W4-S — Cutover (step 5).** All tiles from the projection; fan-out becomes a selective authoritative fallback only.
+10. **W4-T — Projection rebuild workflow (§J15).** Versioned `v_next` build, per-source snapshot + tail attach,
+    validation, atomic read-pointer cutover, `v_old` retirement.
+11. **Wave 4 DEV_READY closure** (§M8.1): clean local run of every gate with counts, a closure record like the
+    Wave 1 one (`535f7a3`), explicitly non-`EXTERNAL_CERTIFIED`.
+
+## Deferred external gates (unchanged, not blocking DEV_READY)
+
+The hosted security gate (needs a real Supabase TEST DB / GitHub Actions billing), staging, and real-data validation
+stay listed in `DEFERRED_EXTERNAL_GATES.md`; they are required before a production cutover, not before DEV_READY.
