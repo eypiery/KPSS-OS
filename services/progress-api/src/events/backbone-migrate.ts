@@ -25,8 +25,16 @@ export async function runEventBackboneMigrations(sql: postgres.Sql): Promise<voi
           envelope JSONB NOT NULL,
           envelope_hash TEXT NOT NULL,
           published_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-          CONSTRAINT chk_backbone_envelope_size CHECK (pg_column_size(envelope) <= 8192)
+          CONSTRAINT chk_backbone_envelope_size CHECK (pg_column_size(envelope) <= 262144)
       );
+    `;
+    // W4-L D1 (docs/architecture/W4L_PLANNER_SOURCE.md §6): the envelope bound is 262 144 bytes (a complete planner
+    // day can exceed the former 8 KiB). Both producers' migrators (Progress AND Planner) run this SAME idempotent
+    // statement on the shared backbone, so an existing table converges to the same constraint whichever runs first.
+    await tx`
+      ALTER TABLE event_backbone.messages
+        DROP CONSTRAINT IF EXISTS chk_backbone_envelope_size,
+        ADD CONSTRAINT chk_backbone_envelope_size CHECK (pg_column_size(envelope) <= 262144);
     `;
     await tx`
       CREATE INDEX IF NOT EXISTS idx_backbone_messages_published_at

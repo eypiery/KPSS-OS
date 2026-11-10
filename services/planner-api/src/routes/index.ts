@@ -7,13 +7,21 @@ import type { PlannerServiceConfig } from "../config.js";
 import type { IPlannerClock } from "../domain/clock.js";
 import type {
   IPlannerCurriculumProvider,
+  IPlannerDaySnapshotSource,
   IPlannerProgressProvider,
   IPlannerRepository,
   IPlannerSettingsProvider,
 } from "../domain/types.js";
+import { registerPlannerDaySnapshotRoute } from "./day-snapshot.js";
 import { registerHealthRoutes, type HealthRouteOptions } from "./health.js";
 import { registerMetaRoutes } from "./meta.js";
 import { registerPlannerRoutes } from "./planner.js";
+
+/** W4-L — only a repository with the durable snapshot capability (PostgreSQL) serves the day snapshot. */
+function asDaySnapshotSource(repository: IPlannerRepository): IPlannerDaySnapshotSource | undefined {
+  const candidate = repository as IPlannerRepository & Partial<IPlannerDaySnapshotSource>;
+  return typeof candidate.getDaySnapshot === "function" ? (candidate as IPlannerDaySnapshotSource) : undefined;
+}
 
 export function registerRoutes(
   server: HttpServer,
@@ -26,6 +34,11 @@ export function registerRoutes(
   startTime: number,
   healthOptions?: HealthRouteOptions,
 ): void {
+  const serviceAuthPolicy = createServiceAuthPolicy({
+    registryJson: config.serviceAuthCallersJson,
+    legacySecret: config.serviceSecret,
+    configName: "PLANNER_SERVICE_AUTH_CALLERS_JSON",
+  });
   registerHealthRoutes(server, healthOptions);
   registerMetaRoutes(server, config, startTime);
   registerPlannerRoutes(
@@ -35,10 +48,10 @@ export function registerRoutes(
     curriculumProvider,
     settingsProvider,
     progressProvider,
-    createServiceAuthPolicy({
-      registryJson: config.serviceAuthCallersJson,
-      legacySecret: config.serviceSecret,
-      configName: "PLANNER_SERVICE_AUTH_CALLERS_JSON",
-    }),
+    serviceAuthPolicy,
   );
+  const daySnapshotSource = asDaySnapshotSource(repository);
+  if (daySnapshotSource) {
+    registerPlannerDaySnapshotRoute(server, daySnapshotSource, serviceAuthPolicy);
+  }
 }

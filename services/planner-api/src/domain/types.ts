@@ -18,8 +18,33 @@ import type {
   PlannerReconcileTasksResponse,
   PlannerTaskDto,
   PlannerTodayDto,
+  PlannerDaySnapshotRequest,
+  PlannerDaySnapshotResponse,
   SetTaskStatusRequest,
 } from "@kpss/contracts";
+import type { PlannerEventContext } from "../events/event-write-context.js";
+
+/**
+ * W4-L — transport-neutral options of a planner WRITE: the ingress lineage its
+ * `planner.day.changed` events are stamped with. When absent the write is its own
+ * root operation. The repository never sees headers / a RequestContext.
+ */
+export interface PlannerMutationOptions {
+  eventContext?: PlannerEventContext | null;
+}
+
+/**
+ * W4-L — the Planner-owned SOURCE SNAPSHOT of one learner's planner days
+ * (`planner.getDaySnapshot` v1; PLATFORM_ARCHITECTURE §R10). Optional capability:
+ * only the durable PostgreSQL adapter can provide a consistent snapshot + learner
+ * stream sequence, so the in-memory adapter does not.
+ *
+ * Throws `PlannerDaySnapshotStaleError` / `PlannerDaySnapshotInvalidCursorError`
+ * (typed domain outcomes; the transport maps them).
+ */
+export interface IPlannerDaySnapshotSource {
+  getDaySnapshot(request: PlannerDaySnapshotRequest): Promise<PlannerDaySnapshotResponse>;
+}
 
 /**
  * Resolves the canonical program's subject/topic references to canonical
@@ -47,20 +72,27 @@ export interface IPlannerRepository {
   getProgramDay(userId: string, dayNumber: number): Promise<PlannerProgramDayDto | null>;
   getProgramDayByDate(userId: string, date: string): Promise<PlannerProgramDayDto | null>;
   getToday(userId: string, todayDate: string): Promise<PlannerTodayDto>;
-  setTaskStatus(userId: string, taskId: string, input: SetTaskStatusRequest): Promise<PlannerTaskDto>;
-  declareRestDay(userId: string, programDayId: string): Promise<void>;
+  setTaskStatus(
+    userId: string,
+    taskId: string,
+    input: SetTaskStatusRequest,
+    options?: PlannerMutationOptions,
+  ): Promise<PlannerTaskDto>;
+  declareRestDay(userId: string, programDayId: string, options?: PlannerMutationOptions): Promise<void>;
   ensureProvisioned(
     userId: string,
     provisioningDate: string,
     curriculumProvider: IPlannerCurriculumProvider,
+    options?: PlannerMutationOptions,
   ): Promise<EnsureProgramProvisionedResponse>;
   carryOverPendingTasks(
     userId: string,
     closingDate: string,
     progressProvider: IPlannerProgressProvider,
     authToken?: string,
+    options?: PlannerMutationOptions,
   ): Promise<number>;
-  sealDay(userId: string, closingDate: string): Promise<boolean>;
+  sealDay(userId: string, closingDate: string, options?: PlannerMutationOptions): Promise<boolean>;
 
   /**
    * Cross-user backlog discovery for the nightly closing: overdue
@@ -85,6 +117,7 @@ export interface IPlannerRepository {
     taskIds: string[],
     progressProvider: IPlannerProgressProvider,
     authToken?: string,
+    options?: PlannerMutationOptions,
   ): Promise<PlannerReconcileTasksResponse>;
 
   /** Planner-owned raw inputs for the daily_metrics resnapshot formula. */
@@ -107,11 +140,20 @@ export interface IPlannerRepository {
   ): Promise<PlannerCarryBlockedTaskDto[]>;
 
   /** Append a single Planner-owned task to a program day (default: today). */
-  appendTask(userId: string, todayDate: string, input: PlannerAppendTaskRequest): Promise<PlannerTaskDto>;
+  appendTask(
+    userId: string,
+    todayDate: string,
+    input: PlannerAppendTaskRequest,
+    options?: PlannerMutationOptions,
+  ): Promise<PlannerTaskDto>;
 
   /** Full user-scoped snapshot for backup/export. */
   exportProgram(userId: string): Promise<PlannerProgramExportDto>;
 
   /** Transactional restore of a user-scoped snapshot (preserves ids + carry lineage). */
-  importProgram(userId: string, days: PlannerProgramDayDto[]): Promise<PlannerProgramImportResponse>;
+  importProgram(
+    userId: string,
+    days: PlannerProgramDayDto[],
+    options?: PlannerMutationOptions,
+  ): Promise<PlannerProgramImportResponse>;
 }

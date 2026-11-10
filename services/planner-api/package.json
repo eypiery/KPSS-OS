@@ -7,7 +7,9 @@
   "scripts": {
     "dev": "tsx watch src/index.ts",
     "build": "tsc -p tsconfig.json",
-    "start": "node dist/index.js"
+    "start": "node dist/index.js",
+    "relay": "tsx src/relay-index.ts",
+    "relay:start": "node dist/relay-index.js"
   },
   "dependencies": {
     "@kpss/contracts": "*",

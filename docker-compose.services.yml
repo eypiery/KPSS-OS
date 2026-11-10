@@ -341,6 +341,15 @@ services:
       - SETTINGS_API_BASE_URL=http://settings-api:3008
       - CONTENT_API_BASE_URL=http://content-api:3004
       - PROGRESS_API_BASE_URL=http://progress-api:3005
+      # W4-L D4 — Stage-1 caller registry: `read-api` is the ONLY caller of the internal planner day snapshot
+      # route (GET /v1/internal/planner/days/snapshot). The credential is a LOCAL-DEV placeholder; override
+      # READ_API_PLANNER_SERVICE_SECRET in your shell / .env (the read-api reads the SAME variable as its pair
+      # credential for Planner). Never a production value.
+      #   Not wired here (documented, not added): there is no `read-api` service in this file (run its projection
+      #   worker with `npm run runner -w @kpss/read-api` and PLANNER_API_BASE_URL=http://localhost:3009 plus the same
+      #   READ_API_PLANNER_SERVICE_SECRET), and the Progress relay has no compose service either, so the planner
+      #   relay worker (`npm run relay -w @kpss/planner-api`, needs EVENT_BACKBONE_DATABASE_URL) is not added.
+      - 'PLANNER_SERVICE_AUTH_CALLERS_JSON={"read-api":"${READ_API_PLANNER_SERVICE_SECRET:-local-dev-only-read-api-to-planner-placeholder}"}'
     depends_on:
       planner-db:
         condition: service_healthy

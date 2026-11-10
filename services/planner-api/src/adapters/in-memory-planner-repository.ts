@@ -30,6 +30,7 @@ import type {
   IPlannerRepository,
 } from "../domain/types.js";
 import { decideTaskCarry, shouldMoveForRestDay } from "../domain/carryover.js";
+import { PlannerDayTaskLimitError, remainingDayTaskCapacity } from "../domain/day-task-capacity.js";
 import { resolveCanonicalRefs } from "../domain/curriculum-resolution.js";
 
 export class InMemoryPlannerRepository implements IPlannerRepository {
@@ -152,6 +153,13 @@ export class InMemoryPlannerRepository implements IPlannerRepository {
     return updated;
   }
 
+  /** W4-L D6 — every task of the day, whatever its status. */
+  private dayTaskCount(userId: string, programDayId: string): number {
+    let n = 0;
+    for (const t of this.tasks.values()) if (t.userId === userId && t.programDayId === programDayId) n++;
+    return n;
+  }
+
   async declareRestDay(userId: string, programDayId: string): Promise<void> {
     const day = this.programDays.get(programDayId);
     if (!day || day.userId !== userId) {
@@ -174,8 +182,12 @@ export class InMemoryPlannerRepository implements IPlannerRepository {
     const pendingTasks = Array.from(this.tasks.values()).filter(
       (t) => t.userId === userId && t.programDayId === day.id && shouldMoveForRestDay(t.status),
     );
+    // W4-L D6 — move only as many tasks as fit into the next day; the rest stay `bekliyor` here.
+    let capacity = remainingDayTaskCapacity(this.dayTaskCount(userId, nextDay.id));
 
-    for (const t of pendingTasks) {
+    for (const t of pendingTasks.sort((a, b) => a.sortOrder - b.sortOrder || (a.id < b.id ? -1 : 1))) {
+      if (capacity === 0) break;
+      capacity--;
       t.status = "devredildi";
       this.tasks.set(t.id, t);
 
@@ -286,9 +298,11 @@ export class InMemoryPlannerRepository implements IPlannerRepository {
     );
     if (!nextDay) return 0;
 
-    const pending = Array.from(this.tasks.values()).filter(
-      (t) => t.userId === userId && t.programDayId === day.id && t.status === "bekliyor",
-    );
+    const pending = Array.from(this.tasks.values())
+      .filter((t) => t.userId === userId && t.programDayId === day.id && t.status === "bekliyor")
+      .sort((a, b) => a.sortOrder - b.sortOrder || (a.id < b.id ? -1 : 1));
+    // W4-L D6 — move only as many tasks as fit into the next day; the rest stay `bekliyor` in the closing day.
+    let capacity = remainingDayTaskCapacity(this.dayTaskCount(userId, nextDay.id));
 
     let carriedCount = 0;
     for (const task of pending) {
@@ -306,6 +320,8 @@ export class InMemoryPlannerRepository implements IPlannerRepository {
       });
 
       if (decision.action === "carry") {
+        if (capacity === 0) continue;
+        capacity--;
         task.status = "devredildi";
         this.tasks.set(task.id, task);
 
@@ -572,6 +588,7 @@ export class InMemoryPlannerRepository implements IPlannerRepository {
       const existing = dayTasks.find((t) => t.type === input.type && t.title === input.title);
       if (existing) return existing;
     }
+    if (remainingDayTaskCapacity(dayTasks.length) === 0) throw new PlannerDayTaskLimitError(day.id); // W4-L D6
     const maxSort = dayTasks.reduce((m, t) => Math.max(m, t.sortOrder), 0);
 
     const id = randomUUID();

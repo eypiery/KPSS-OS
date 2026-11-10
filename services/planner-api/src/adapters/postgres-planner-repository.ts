@@ -24,7 +24,14 @@ import type {
   PlannerTaskStatus,
   PlannerTaskType,
   PlannerTodayDto,
+  PlannerDaySnapshotRequest,
+  PlannerDaySnapshotResponse,
   SetTaskStatusRequest,
+} from "@kpss/contracts";
+import {
+  PLANNER_DAY_SNAPSHOT_MAX_LIMIT,
+  isPlannerDaySnapshotLimit,
+  isPlannerDaySnapshotResponse,
 } from "@kpss/contracts";
 import {
   EXAM_DATE,
@@ -34,11 +41,27 @@ import {
 } from "@kpss/planner-program";
 import type {
   IPlannerCurriculumProvider,
+  IPlannerDaySnapshotSource,
   IPlannerProgressProvider,
   IPlannerRepository,
+  PlannerMutationOptions,
 } from "../domain/types.js";
 import { decideTaskCarry } from "../domain/carryover.js";
+import { PlannerDayTaskLimitError, PLANNER_DAY_TASK_LIMIT, remainingDayTaskCapacity } from "../domain/day-task-capacity.js";
 import { resolveCanonicalRefs } from "../domain/curriculum-resolution.js";
+import {
+  PlannerDaySnapshotStaleError,
+  decodePlannerDaySnapshotCursor,
+  encodePlannerDaySnapshotCursor,
+} from "../domain/planner-day-snapshot.js";
+import { createRootPlannerEventContext, type PlannerEventContext } from "../events/event-write-context.js";
+import { emitPlannerDayChanges } from "../events/planner-day-change-emitter.js";
+import {
+  plannerDayStateFromRows,
+  readPlannerTaskRowsByDay,
+  type PlannerDayStateRow,
+} from "../events/planner-day-state.js";
+import { readPlannerStreamSequence } from "../events/planner-stream.js";
 
 interface DbProgramDayRow {
   id: string;
@@ -109,7 +132,53 @@ function mapProgramDayRow(row: DbProgramDayRow, tasks: PlannerTaskDto[] = []): P
   };
 }
 
-export class PostgresPlannerRepository implements IPlannerRepository {
+/**
+ * W4-L — the lineage a write stamps its `planner.day.changed` events with: the
+ * caller's ingress lineage, or a genuine NEW root operation when there is none.
+ */
+function eventContextOf(options?: PlannerMutationOptions): PlannerEventContext {
+  return options?.eventContext ?? createRootPlannerEventContext();
+}
+
+/**
+ * W4-L D6 — lock a program day row for the rest of the transaction (so concurrent writers that add tasks to the
+ * same day serialize) and return how many tasks it holds (every status — the event carries all of them).
+ */
+async function lockDayAndCountTasks(tx: postgres.TransactionSql, userId: string, programDayId: string): Promise<number> {
+  await tx`SELECT id FROM program_days WHERE id = ${programDayId}::uuid AND user_id = ${userId}::uuid FOR UPDATE`;
+  const [{ n }] = await tx<{ n: number }[]>`
+    SELECT count(*)::int AS n FROM tasks WHERE program_day_id = ${programDayId}::uuid AND user_id = ${userId}::uuid
+  `;
+  return Number(n);
+}
+
+/**
+ * W4-L D6 — the carry plan into a target day: which source tasks ALREADY have their carried copy there (they are
+ * marked carried again without taking a slot — the idempotent re-run case) and how many new copies still fit.
+ */
+async function carryPlanInto(
+  tx: postgres.TransactionSql,
+  userId: string,
+  targetDayId: string,
+  sourceTaskIds: readonly string[],
+): Promise<{ alreadyCarried: Set<string>; capacity: number }> {
+  const capacity = remainingDayTaskCapacity(await lockDayAndCountTasks(tx, userId, targetDayId));
+  if (sourceTaskIds.length === 0) return { alreadyCarried: new Set(), capacity };
+  const copies = await tx<{ carried_from_task_id: string }[]>`
+    SELECT carried_from_task_id::text AS carried_from_task_id FROM tasks
+    WHERE program_day_id = ${targetDayId}::uuid AND user_id = ${userId}::uuid
+      AND carried_from_task_id = ANY(${[...sourceTaskIds]}::uuid[])
+  `;
+  return { alreadyCarried: new Set(copies.map((c) => String(c.carried_from_task_id).toLowerCase())), capacity };
+}
+
+/**
+ * Every WRITE below is ONE transaction that, after its row writes, emits exactly one
+ * `planner.day.changed` v1 outbox row per DISTINCT program day it actually changed
+ * (ascending `date`, gapless learner stream sequences — `emitPlannerDayChanges`).
+ * A write that changes nothing emits nothing; a failed emission rolls the write back.
+ */
+export class PostgresPlannerRepository implements IPlannerRepository, IPlannerDaySnapshotSource {
   constructor(private readonly sql: postgres.Sql) {}
 
   async getProgramOverview(userId: string): Promise<PlannerProgramOverviewDto> {
@@ -235,26 +304,44 @@ export class PostgresPlannerRepository implements IPlannerRepository {
     userId: string,
     taskId: string,
     input: SetTaskStatusRequest,
+    options?: PlannerMutationOptions,
   ): Promise<PlannerTaskDto> {
     const cancelNote = input.status === "iptal" ? input.cancelNote : null;
+    const eventContext = eventContextOf(options);
 
-    const rows = await this.sql<DbTaskRow[]>`
-      UPDATE tasks SET
-        status = ${input.status},
-        cancel_note = ${cancelNote},
-        completed_at = CASE WHEN ${input.status} = 'tamamlandi' THEN NOW() ELSE NULL END
-      WHERE id = ${taskId}::uuid AND user_id = ${userId}::uuid
-      RETURNING id, program_day_id, user_id, subject_key, topic_key, type, title, target_questions, status, cancel_note, carried_from_task_id, carry_count, sort_order, completed_at::text, created_at::text
-    `;
+    return this.sql.begin(async (tx) => {
+      // Lock the task row and read its status BEFORE the write: the projected day
+      // state only changes when the status does (cancel_note / completed_at are not
+      // part of the planner.day.changed payload).
+      const before = await tx<{ status: string }[]>`
+        SELECT status FROM tasks
+        WHERE id = ${taskId}::uuid AND user_id = ${userId}::uuid
+        FOR UPDATE
+      `;
+      if (before.length === 0) {
+        throw new Error("Görev bulunamadı.");
+      }
 
-    if (rows.length === 0) {
-      throw new Error("Görev bulunamadı.");
-    }
+      const rows = await tx<DbTaskRow[]>`
+        UPDATE tasks SET
+          status = ${input.status},
+          cancel_note = ${cancelNote},
+          completed_at = CASE WHEN ${input.status} = 'tamamlandi' THEN NOW() ELSE NULL END
+        WHERE id = ${taskId}::uuid AND user_id = ${userId}::uuid
+        RETURNING id, program_day_id, user_id, subject_key, topic_key, type, title, target_questions, status, cancel_note, carried_from_task_id, carry_count, sort_order, completed_at::text, created_at::text
+      `;
+      if (rows.length === 0) {
+        throw new Error("Görev bulunamadı.");
+      }
 
-    return mapTaskRow(rows[0]);
+      const changedDays = before[0].status === rows[0].status ? [] : [rows[0].program_day_id];
+      await emitPlannerDayChanges(tx, { userId, programDayIds: changedDays, context: eventContext });
+      return mapTaskRow(rows[0]);
+    });
   }
 
-  async declareRestDay(userId: string, programDayId: string): Promise<void> {
+  async declareRestDay(userId: string, programDayId: string, options?: PlannerMutationOptions): Promise<void> {
+    const eventContext = eventContextOf(options);
     return this.sql.begin(async (tx) => {
       const dayRows = await tx<{ id: string; day_number: number; is_rest_day: boolean }[]>`
         SELECT id, day_number, is_rest_day
@@ -293,11 +380,25 @@ export class PostgresPlannerRepository implements IPlannerRepository {
         SELECT id, subject_key, topic_key, type, title, target_questions, status, sort_order
         FROM tasks
         WHERE program_day_id = ${day.id}::uuid AND user_id = ${userId}::uuid AND status = 'bekliyor'
+        ORDER BY sort_order ASC, id ASC
       `;
 
+      // The day itself always changed (is_rest_day false -> true, and its carried tasks
+      // become devredildi below); the next day only when a carried task was really inserted.
+      const changedDays: string[] = [day.id];
+
       if (pendingTasks.length > 0) {
+        // W4-L D6 — move only as many tasks as fit into the next day; the rest stay `bekliyor` here.
+        const plan = await carryPlanInto(tx, userId, nextDayId, pendingTasks.map((t) => t.id));
+        let capacity = plan.capacity;
+        const carriedIds: string[] = [];
         for (const t of pendingTasks) {
-          await tx`
+          if (plan.alreadyCarried.has(String(t.id).toLowerCase())) {
+            carriedIds.push(t.id);
+            continue;
+          }
+          if (capacity === 0) continue;
+          const inserted = await tx<{ id: string }[]>`
             INSERT INTO tasks (
               user_id, program_day_id, subject_key, topic_key, type, title, target_questions, status, carried_from_task_id, carry_count, sort_order
             ) VALUES (
@@ -314,15 +415,24 @@ export class PostgresPlannerRepository implements IPlannerRepository {
               ${t.sort_order}
             )
             ON CONFLICT (user_id, carried_from_task_id, program_day_id) WHERE carried_from_task_id IS NOT NULL DO NOTHING
+            RETURNING id
           `;
+          if (inserted.length > 0) {
+            changedDays.push(nextDayId);
+            capacity--;
+          }
+          carriedIds.push(t.id);
         }
 
-        const taskIds = pendingTasks.map((t) => t.id);
-        await tx`
-          UPDATE tasks SET status = 'devredildi'
-          WHERE id = ANY(${taskIds}::uuid[]) AND user_id = ${userId}::uuid
-        `;
+        if (carriedIds.length > 0) {
+          await tx`
+            UPDATE tasks SET status = 'devredildi'
+            WHERE id = ANY(${carriedIds}::uuid[]) AND user_id = ${userId}::uuid
+          `;
+        }
       }
+
+      await emitPlannerDayChanges(tx, { userId, programDayIds: changedDays, context: eventContext });
     });
   }
 
@@ -330,7 +440,9 @@ export class PostgresPlannerRepository implements IPlannerRepository {
     userId: string,
     provisioningDate: string,
     curriculumProvider: IPlannerCurriculumProvider,
+    options?: PlannerMutationOptions,
   ): Promise<EnsureProgramProvisionedResponse> {
+    const eventContext = eventContextOf(options);
     return this.sql.begin(async (tx) => {
       // Transaction advisory lock for concurrency serialization
       await tx`SELECT pg_advisory_xact_lock(hashtextextended(${'program-provisioning:' + userId}, 0))`;
@@ -353,9 +465,13 @@ export class PostgresPlannerRepository implements IPlannerRepository {
         return { status: "outside_exam_window" };
       }
 
+      // Every program day a row was really inserted for / into (ON CONFLICT DO NOTHING
+      // inserts that inserted nothing do not count).
+      const changedDays = new Set<string>();
+
       // 1. Insert program_days
       for (const d of slice) {
-        await tx`
+        const insertedDay = await tx<{ id: string }[]>`
           INSERT INTO program_days (
             user_id, date, day_number, phase, is_buffer, is_exam_day, note
           ) VALUES (
@@ -368,7 +484,9 @@ export class PostgresPlannerRepository implements IPlannerRepository {
             ${d.note}
           )
           ON CONFLICT (user_id, date) DO NOTHING
+          RETURNING id
         `;
+        if (insertedDay.length > 0) changedDays.add(insertedDay[0].id);
       }
 
       const insertedDays = await tx<{ id: string; date: string }[]>`
@@ -386,7 +504,7 @@ export class PostgresPlannerRepository implements IPlannerRepository {
         for (const t of d.tasks) {
           const { subjectKey, topicKey } = resolveCanonicalRefs(curriculumProvider, t);
 
-          await tx`
+          const insertedTask = await tx<{ id: string }[]>`
             INSERT INTO tasks (
               user_id, program_day_id, subject_key, topic_key, type, title, target_questions, sort_order
             ) VALUES (
@@ -400,10 +518,14 @@ export class PostgresPlannerRepository implements IPlannerRepository {
               ${t.sortOrder}
             )
             ON CONFLICT (user_id, program_day_id, sort_order) WHERE carried_from_task_id IS NULL DO NOTHING
+            RETURNING id
           `;
+          if (insertedTask.length > 0) changedDays.add(dayId);
           tasksCreated++;
         }
       }
+
+      await emitPlannerDayChanges(tx, { userId, programDayIds: changedDays, context: eventContext });
 
       return {
         status: "provisioned",
@@ -418,7 +540,9 @@ export class PostgresPlannerRepository implements IPlannerRepository {
     closingDate: string,
     progressProvider: IPlannerProgressProvider,
     authToken?: string,
+    options?: PlannerMutationOptions,
   ): Promise<number> {
+    const eventContext = eventContextOf(options);
     return this.sql.begin(async (tx) => {
       const dayRows = await tx<{ id: string; day_number: number }[]>`
         SELECT id, day_number FROM program_days
@@ -450,6 +574,7 @@ export class PostgresPlannerRepository implements IPlannerRepository {
         SELECT id, subject_key, topic_key, type, title, target_questions, status, carry_count, sort_order
         FROM tasks
         WHERE program_day_id = ${day.id}::uuid AND user_id = ${userId}::uuid AND status = 'bekliyor'
+        ORDER BY sort_order ASC, id ASC
       `;
 
       if (pending.length === 0) return 0;
@@ -464,6 +589,10 @@ export class PostgresPlannerRepository implements IPlannerRepository {
 
       const carriedTaskIds: string[] = [];
       let carriedCount = 0;
+      const changedDays = new Set<string>();
+      // W4-L D6 — move only as many tasks as fit into the next day; the rest stay `bekliyor` in the closing day.
+      const plan = await carryPlanInto(tx, userId, nextDayId, pending.map((t) => t.id));
+      let capacity = plan.capacity;
 
       for (const t of pending) {
         const completedQuestions = questionCounts.get(t.id) ?? 0;
@@ -477,8 +606,14 @@ export class PostgresPlannerRepository implements IPlannerRepository {
         });
 
         if (decision.action === "carry") {
+          if (plan.alreadyCarried.has(String(t.id).toLowerCase())) {
+            carriedTaskIds.push(t.id);
+            carriedCount++;
+            continue;
+          }
+          if (capacity === 0) continue;
           carriedTaskIds.push(t.id);
-          await tx`
+          const inserted = await tx<{ id: string }[]>`
             INSERT INTO tasks (
               user_id, program_day_id, subject_key, topic_key, type, title, target_questions, status, carried_from_task_id, carry_count, sort_order
             ) VALUES (
@@ -495,29 +630,42 @@ export class PostgresPlannerRepository implements IPlannerRepository {
               ${t.sort_order}
             )
             ON CONFLICT (user_id, carried_from_task_id, program_day_id) WHERE carried_from_task_id IS NOT NULL DO NOTHING
+            RETURNING id
           `;
+          if (inserted.length > 0) {
+            changedDays.add(nextDayId);
+            capacity--;
+          }
           carriedCount++;
         }
       }
 
       if (carriedTaskIds.length > 0) {
-        await tx`
+        const marked = await tx<{ id: string }[]>`
           UPDATE tasks SET status = 'devredildi'
-          WHERE id = ANY(${carriedTaskIds}::uuid[]) AND user_id = ${userId}::uuid
+          WHERE id = ANY(${carriedTaskIds}::uuid[]) AND user_id = ${userId}::uuid AND status <> 'devredildi'
+          RETURNING id
         `;
+        if (marked.length > 0) changedDays.add(day.id);
       }
 
+      await emitPlannerDayChanges(tx, { userId, programDayIds: changedDays, context: eventContext });
       return carriedCount;
     });
   }
 
-  async sealDay(userId: string, closingDate: string): Promise<boolean> {
-    const rows = await this.sql<{ id: string }[]>`
-      UPDATE program_days SET closed_at = NOW()
-      WHERE user_id = ${userId}::uuid AND date = ${closingDate}::date AND closed_at IS NULL
-      RETURNING id
-    `;
-    return rows.length > 0;
+  async sealDay(userId: string, closingDate: string, options?: PlannerMutationOptions): Promise<boolean> {
+    const eventContext = eventContextOf(options);
+    return this.sql.begin(async (tx) => {
+      const rows = await tx<{ id: string }[]>`
+        UPDATE program_days SET closed_at = NOW()
+        WHERE user_id = ${userId}::uuid AND date = ${closingDate}::date AND closed_at IS NULL
+        RETURNING id
+      `;
+      // An already-sealed (or absent) day changes nothing and emits nothing.
+      await emitPlannerDayChanges(tx, { userId, programDayIds: rows.map((r) => r.id), context: eventContext });
+      return rows.length > 0;
+    });
   }
 
   async getPendingClosures(
@@ -548,10 +696,14 @@ export class PostgresPlannerRepository implements IPlannerRepository {
     taskIds: string[],
     progressProvider: IPlannerProgressProvider,
     authToken?: string,
+    options?: PlannerMutationOptions,
   ): Promise<PlannerReconcileTasksResponse> {
     const uniqueIds = [...new Set(taskIds.filter(Boolean))];
     if (uniqueIds.length === 0) return { reconciled: [], affectedDates: [] };
+    const eventContext = eventContextOf(options);
 
+    // Read + the authoritative Progress totals OUTSIDE the write transaction (no row
+    // lock is held across the cross-service call) ...
     const rows = await this.sql<
       { id: string; status: string; type: string; target_questions: number | null; date: string }[]
     >`
@@ -568,38 +720,52 @@ export class PostgresPlannerRepository implements IPlannerRepository {
       ? await progressProvider.getBatchTaskQuestionCounts(userId, soruIds, authToken)
       : new Map<string, number>();
 
-    const reconciled: PlannerReconciledTaskDto[] = [];
-    const affectedDates = new Set<string>();
+    // ... then ONE write transaction whose status-guarded updates report exactly the
+    // rows they changed; one planner.day.changed per changed program day.
+    return this.sql.begin(async (tx) => {
+      const reconciled: PlannerReconciledTaskDto[] = [];
+      const affectedDates = new Set<string>();
+      const changedDays = new Set<string>();
 
-    for (const r of rows) {
-      let status = r.status as PlannerTaskStatus;
-      let changed = false;
+      for (const r of rows) {
+        let status = r.status as PlannerTaskStatus;
+        let changed = false;
 
-      if (r.type === "soru_cozumu" && r.target_questions !== null) {
-        const total = counts.get(r.id) ?? 0;
-        const shouldComplete = total >= Number(r.target_questions);
-        if (shouldComplete && r.status !== "tamamlandi") {
-          await this.sql`
-            UPDATE tasks SET status = 'tamamlandi', completed_at = NOW()
-            WHERE id = ${r.id}::uuid AND user_id = ${userId}::uuid
-          `;
-          status = "tamamlandi";
-          changed = true;
-        } else if (!shouldComplete && r.status === "tamamlandi") {
-          await this.sql`
-            UPDATE tasks SET status = 'bekliyor', completed_at = NULL
-            WHERE id = ${r.id}::uuid AND user_id = ${userId}::uuid
-          `;
-          status = "bekliyor";
-          changed = true;
+        if (r.type === "soru_cozumu" && r.target_questions !== null) {
+          const total = counts.get(r.id) ?? 0;
+          const shouldComplete = total >= Number(r.target_questions);
+          if (shouldComplete && r.status !== "tamamlandi") {
+            const updated = await tx<{ program_day_id: string }[]>`
+              UPDATE tasks SET status = 'tamamlandi', completed_at = NOW()
+              WHERE id = ${r.id}::uuid AND user_id = ${userId}::uuid AND status <> 'tamamlandi'
+              RETURNING program_day_id
+            `;
+            status = "tamamlandi";
+            if (updated.length > 0) {
+              changed = true;
+              changedDays.add(updated[0].program_day_id);
+            }
+          } else if (!shouldComplete && r.status === "tamamlandi") {
+            const updated = await tx<{ program_day_id: string }[]>`
+              UPDATE tasks SET status = 'bekliyor', completed_at = NULL
+              WHERE id = ${r.id}::uuid AND user_id = ${userId}::uuid AND status = 'tamamlandi'
+              RETURNING program_day_id
+            `;
+            if (updated.length > 0) {
+              status = "bekliyor";
+              changed = true;
+              changedDays.add(updated[0].program_day_id);
+            }
+          }
         }
+
+        reconciled.push({ taskId: r.id, status, changed });
+        if (changed) affectedDates.add(r.date);
       }
 
-      reconciled.push({ taskId: r.id, status, changed });
-      if (changed) affectedDates.add(r.date);
-    }
-
-    return { reconciled, affectedDates: [...affectedDates] };
+      await emitPlannerDayChanges(tx, { userId, programDayIds: changedDays, context: eventContext });
+      return { reconciled, affectedDates: [...affectedDates] };
+    });
   }
 
   async getDayMetricsInput(userId: string, date: string): Promise<PlannerDayMetricsInputDto> {
@@ -786,47 +952,58 @@ export class PostgresPlannerRepository implements IPlannerRepository {
     userId: string,
     todayDate: string,
     input: PlannerAppendTaskRequest,
+    options?: PlannerMutationOptions,
   ): Promise<PlannerTaskDto> {
     const targetDate = input.date ?? todayDate;
-    const [day] = await this.sql<{ id: string }[]>`
-      SELECT id FROM program_days
-      WHERE user_id = ${userId}::uuid AND date = ${targetDate}::date
-      LIMIT 1
-    `;
-    if (!day) throw new Error("Program günü bulunamadı.");
-
-    if (input.dedupeByTitle) {
-      const [existing] = await this.sql<DbTaskRow[]>`
-        SELECT id, program_day_id, user_id, subject_key, topic_key, type, title, target_questions, status, cancel_note, carried_from_task_id, carry_count, sort_order, completed_at::text, created_at::text
-        FROM tasks
-        WHERE user_id = ${userId}::uuid AND program_day_id = ${day.id}::uuid
-          AND type = ${input.type} AND title = ${input.title}
+    const eventContext = eventContextOf(options);
+    return this.sql.begin(async (tx) => {
+      const [day] = await tx<{ id: string }[]>`
+        SELECT id FROM program_days
+        WHERE user_id = ${userId}::uuid AND date = ${targetDate}::date
         LIMIT 1
       `;
-      if (existing) return mapTaskRow(existing);
-    }
+      if (!day) throw new Error("Program günü bulunamadı.");
+      // W4-L D6 — lock the day (concurrent appends serialize) and count its tasks BEFORE any insert.
+      const dayTaskCount = await lockDayAndCountTasks(tx, userId, day.id);
 
-    const [{ max_sort: maxSort }] = await this.sql<{ max_sort: number }[]>`
-      SELECT coalesce(max(sort_order), 0)::int as max_sort
-      FROM tasks WHERE program_day_id = ${day.id}::uuid AND user_id = ${userId}::uuid
-    `;
+      if (input.dedupeByTitle) {
+        const [existing] = await tx<DbTaskRow[]>`
+          SELECT id, program_day_id, user_id, subject_key, topic_key, type, title, target_questions, status, cancel_note, carried_from_task_id, carry_count, sort_order, completed_at::text, created_at::text
+          FROM tasks
+          WHERE user_id = ${userId}::uuid AND program_day_id = ${day.id}::uuid
+            AND type = ${input.type} AND title = ${input.title}
+          LIMIT 1
+        `;
+        // A dedupe hit changes nothing and emits nothing.
+        if (existing) return mapTaskRow(existing);
+      }
+      if (remainingDayTaskCapacity(dayTaskCount) === 0) {
+        throw new PlannerDayTaskLimitError(String(day.id).toLowerCase());
+      }
 
-    const rows = await this.sql<DbTaskRow[]>`
-      INSERT INTO tasks (
-        user_id, program_day_id, subject_key, topic_key, type, title, target_questions, sort_order
-      ) VALUES (
-        ${userId}::uuid,
-        ${day.id}::uuid,
-        ${input.subjectKey ?? null},
-        ${input.topicKey ?? null},
-        ${input.type},
-        ${input.title},
-        ${input.targetQuestions ?? null},
-        ${Number(maxSort ?? 0) + 1}
-      )
-      RETURNING id, program_day_id, user_id, subject_key, topic_key, type, title, target_questions, status, cancel_note, carried_from_task_id, carry_count, sort_order, completed_at::text, created_at::text
-    `;
-    return mapTaskRow(rows[0]);
+      const [{ max_sort: maxSort }] = await tx<{ max_sort: number }[]>`
+        SELECT coalesce(max(sort_order), 0)::int as max_sort
+        FROM tasks WHERE program_day_id = ${day.id}::uuid AND user_id = ${userId}::uuid
+      `;
+
+      const rows = await tx<DbTaskRow[]>`
+        INSERT INTO tasks (
+          user_id, program_day_id, subject_key, topic_key, type, title, target_questions, sort_order
+        ) VALUES (
+          ${userId}::uuid,
+          ${day.id}::uuid,
+          ${input.subjectKey ?? null},
+          ${input.topicKey ?? null},
+          ${input.type},
+          ${input.title},
+          ${input.targetQuestions ?? null},
+          ${Number(maxSort ?? 0) + 1}
+        )
+        RETURNING id, program_day_id, user_id, subject_key, topic_key, type, title, target_questions, status, cancel_note, carried_from_task_id, carry_count, sort_order, completed_at::text, created_at::text
+      `;
+      await emitPlannerDayChanges(tx, { userId, programDayIds: [rows[0].program_day_id], context: eventContext });
+      return mapTaskRow(rows[0]);
+    });
   }
 
   async exportProgram(userId: string): Promise<PlannerProgramExportDto> {
@@ -855,8 +1032,13 @@ export class PostgresPlannerRepository implements IPlannerRepository {
   async importProgram(
     userId: string,
     days: PlannerProgramDayDto[],
+    options?: PlannerMutationOptions,
   ): Promise<PlannerProgramImportResponse> {
+    const eventContext = eventContextOf(options);
     return this.sql.begin(async (tx) => {
+      // Every program day a day row or a task row was really inserted for (ON CONFLICT
+      // DO NOTHING inserts that inserted nothing do not count — a re-import emits nothing).
+      const changedDays = new Set<string>();
       let daysImported = 0;
       for (const d of days) {
         const res = await tx`
@@ -869,7 +1051,10 @@ export class PostgresPlannerRepository implements IPlannerRepository {
           ON CONFLICT (id) DO NOTHING
           RETURNING id
         `;
-        if (res.length > 0) daysImported++;
+        if (res.length > 0) {
+          daysImported++;
+          changedDays.add(String(res[0].id));
+        }
       }
 
       const allTasks = days.flatMap((d) => d.tasks.map((t) => ({ ...t, programDayId: d.id })));
@@ -891,12 +1076,89 @@ export class PostgresPlannerRepository implements IPlannerRepository {
             ${t.carryCount}, ${t.sortOrder}, ${t.completedAt ?? null}
           )
           ON CONFLICT (id) DO NOTHING
-          RETURNING id
+          RETURNING id, program_day_id
         `;
-        if (res.length > 0) tasksImported++;
+        if (res.length > 0) {
+          tasksImported++;
+          changedDays.add(String(res[0].program_day_id));
+        }
       }
 
+      // W4-L D6 — the route refused any payload day over the limit before this transaction opened; an import that
+      // MERGES tasks into a day that already holds tasks could still push it past the limit: refuse it here, before
+      // the event is materialized, so the whole import rolls back with a typed error (never an event-time failure).
+      for (const programDayId of changedDays) {
+        if ((await lockDayAndCountTasks(tx, userId, programDayId)) > PLANNER_DAY_TASK_LIMIT) {
+          throw new PlannerDayTaskLimitError(String(programDayId).toLowerCase());
+        }
+      }
+
+      await emitPlannerDayChanges(tx, { userId, programDayIds: changedDays, context: eventContext });
       return { daysImported, tasksImported };
+    });
+  }
+
+  // ============================================================================
+  // W4-L — SOURCE SNAPSHOT (`planner.getDaySnapshot` v1, §R10)
+  // ============================================================================
+
+  async getDaySnapshot(request: PlannerDaySnapshotRequest): Promise<PlannerDaySnapshotResponse> {
+    const userId = request.userId.toLowerCase();
+    if (request.limit !== undefined && !isPlannerDaySnapshotLimit(request.limit)) {
+      throw new Error("getDaySnapshot: limit must be an integer within the snapshot bounds");
+    }
+    const limit = request.limit ?? PLANNER_DAY_SNAPSHOT_MAX_LIMIT;
+    // Strictly parse AND user-bind the cursor before touching the database.
+    const cursor = request.cursor === undefined ? null : decodePlannerDaySnapshotCursor(request.cursor, userId);
+
+    // Each page is ONE REPEATABLE READ READ ONLY transaction: the watermark W and the
+    // page rows come from the SAME MVCC snapshot. The learner planner stream commits
+    // atomically with every planner write, so every change visible here has sequence
+    // <= W and every later one has sequence > W.
+    return this.sql.begin("isolation level repeatable read read only", async (tx) => {
+      const w = await readPlannerStreamSequence(tx, userId);
+      if (cursor !== null && cursor.w !== w) {
+        // The stream moved since the snapshot began: never stitch pages from different states.
+        throw new PlannerDaySnapshotStaleError();
+      }
+
+      const dayRows =
+        cursor === null
+          ? await tx<PlannerDayStateRow[]>`
+              SELECT id, user_id, date::text AS date, day_number, phase, is_buffer, is_rest_day, is_exam_day,
+                     (closed_at IS NOT NULL) AS closed
+              FROM program_days
+              WHERE user_id = ${userId}::uuid
+                AND date BETWEEN '0001-01-01'::date AND '9999-12-31'::date -- W4-L D8: representable days only
+              ORDER BY date ASC
+              LIMIT ${limit + 1}
+            `
+          : await tx<PlannerDayStateRow[]>`
+              SELECT id, user_id, date::text AS date, day_number, phase, is_buffer, is_rest_day, is_exam_day,
+                     (closed_at IS NOT NULL) AS closed
+              FROM program_days
+              WHERE user_id = ${userId}::uuid AND date > ${cursor.afterDate}::date
+                AND date BETWEEN '0001-01-01'::date AND '9999-12-31'::date -- W4-L D8: representable days only
+              ORDER BY date ASC
+              LIMIT ${limit + 1}
+            `;
+
+      const pageRows = dayRows.slice(0, limit);
+      const tasksByDay = await readPlannerTaskRowsByDay(
+        tx,
+        userId,
+        pageRows.map((d) => d.id),
+      );
+      const days = pageRows.map((d) => plannerDayStateFromRows(d, tasksByDay.get(String(d.id).toLowerCase()) ?? []));
+      const nextCursor =
+        dayRows.length > limit ? encodePlannerDaySnapshotCursor({ userId, afterDate: days[days.length - 1].date, w }) : null;
+
+      const response: PlannerDaySnapshotResponse = { userId, streamSequence: w, days, nextCursor };
+      if (!isPlannerDaySnapshotResponse(response)) {
+        // Fail closed — never emit a page the neutral contract cannot represent.
+        throw new Error("getDaySnapshot: planner state is not representable under snapshot contract v1");
+      }
+      return response;
     });
   }
 }

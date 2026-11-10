@@ -5,6 +5,7 @@
  */
 
 import {
+  ServiceError,
   createBadRequestError,
   createForbiddenError,
   createNotFoundError,
@@ -26,6 +27,7 @@ import {
   type PlannerTaskDto,
   type PlannerTodayDto,
   type SetTaskStatusRequest,
+  isPlannerIsoDate,
 } from "@kpss/contracts";
 import {
   HttpServer,
@@ -41,8 +43,29 @@ import type {
   IPlannerRepository,
   IPlannerSettingsProvider,
 } from "../domain/types.js";
+import { plannerTaskInputProblem } from "../domain/task-input-bounds.js";
+import {
+  PLANNER_DAY_TASK_LIMIT,
+  PLANNER_DAY_TASK_LIMIT_REACHED,
+  PlannerDayTaskLimitError,
+  exceedsDayTaskLimit,
+} from "../domain/day-task-capacity.js";
+import { mutationOptionsFromRequest } from "./planner-event-context.js";
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * W4-L D6 — a write that would leave a program day with more than 100 tasks is a 409 CONFLICT carrying the stable
+ * typed detail code `PLANNER_DAY_TASK_LIMIT_REACHED` (the day's current state conflicts with the request).
+ */
+function dayTaskLimitConflict(err: PlannerDayTaskLimitError): ServiceError {
+  return new ServiceError({
+    code: "CONFLICT",
+    statusCode: 409,
+    message: err.message,
+    details: [{ field: "programDayId", code: err.code, message: `${err.programDayId}: limit ${err.limit}` }],
+  });
+}
 const UUID_RE = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
 
 export function registerPlannerRoutes(
@@ -130,7 +153,7 @@ export function registerPlannerRoutes(
     }
 
     try {
-      return await repository.setTaskStatus(userId, taskId, body as SetTaskStatusRequest);
+      return await repository.setTaskStatus(userId, taskId, body as SetTaskStatusRequest, mutationOptionsFromRequest(ctx));
     } catch {
       throw createNotFoundError("Görev bulunamadı.");
     }
@@ -145,7 +168,7 @@ export function registerPlannerRoutes(
     }
 
     try {
-      await repository.declareRestDay(userId, programDayId);
+      await repository.declareRestDay(userId, programDayId, mutationOptionsFromRequest(ctx));
       return { ok: true };
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "Dinlenme günü ilan edilemedi.";
@@ -167,7 +190,7 @@ export function registerPlannerRoutes(
         await settingsProvider.ensureDefaultSettings(token).catch(() => {});
       }
 
-      return repository.ensureProvisioned(userId, provisioningDate, curriculumProvider);
+      return repository.ensureProvisioned(userId, provisioningDate, curriculumProvider, mutationOptionsFromRequest(ctx));
     },
   );
 
@@ -181,7 +204,7 @@ export function registerPlannerRoutes(
       if (!Array.isArray(body?.taskIds)) {
         throw createBadRequestError("taskIds dizisi zorunludur.");
       }
-      return repository.reconcileTasks(userId, body!.taskIds, progressProvider, authToken);
+      return repository.reconcileTasks(userId, body!.taskIds, progressProvider, authToken, mutationOptionsFromRequest(ctx));
     },
   );
 
@@ -259,13 +282,25 @@ export function registerPlannerRoutes(
     if (!body?.type || !body?.title || typeof body.title !== "string" || body.title.trim().length === 0) {
       throw createBadRequestError("type ve title zorunludur.");
     }
+    // W4-L D1 / D5 — `planner.day.changed` v1 bounds title (1–200 code points) and the catalog keys (<= 128);
+    // refuse a violation up front (400, nothing written) instead of failing at event materialization.
+    const inputProblem = plannerTaskInputProblem(body);
+    if (inputProblem) {
+      throw createBadRequestError(inputProblem);
+    }
     if (body.date && !DATE_RE.test(body.date)) {
       throw createBadRequestError("Geçersiz tarih.");
     }
 
     try {
-      return await repository.appendTask(userId, clock.getToday(), body as PlannerAppendTaskRequest);
+      return await repository.appendTask(
+        userId,
+        clock.getToday(),
+        body as PlannerAppendTaskRequest,
+        mutationOptionsFromRequest(ctx),
+      );
     } catch (err) {
+      if (err instanceof PlannerDayTaskLimitError) throw dayTaskLimitConflict(err);
       throw createBadRequestError(err instanceof Error ? err.message : "Görev eklenemedi.");
     }
   });
@@ -285,7 +320,36 @@ export function registerPlannerRoutes(
       if (!Array.isArray(body?.days)) {
         throw createBadRequestError("days dizisi zorunludur.");
       }
-      return repository.importProgram(userId, body!.days);
+      // W4-L D1 — every imported task title / catalog key is checked BEFORE the import transaction opens:
+      // one violation refuses the whole import (400) and nothing is written or emitted.
+      for (const day of body!.days) {
+        if (typeof day !== "object" || day === null || !Array.isArray(day.tasks)) {
+          throw createBadRequestError("Her gün için tasks dizisi zorunludur.");
+        }
+        // W4-L D8 — a malformed date (e.g. a five-digit year PostgreSQL would still accept) is refused here, not at event time.
+        // (year 0000 is a valid ISO calendar pattern but not a PostgreSQL date: the earliest storable day is 0001-01-01)
+        if (!isPlannerIsoDate(day.date) || day.date < "0001-01-01") {
+          const message = "Geçersiz gün tarihi (YYYY-MM-DD).";
+          throw createBadRequestError(message, [{ field: "days[].date", code: "INVALID_DATE", message }]);
+        }
+        // W4-L D6 — a day may hold at most 100 tasks: refused before any write.
+        if (exceedsDayTaskLimit(day.tasks.length)) {
+          const message = `Bir program gününde en fazla ${PLANNER_DAY_TASK_LIMIT} görev olabilir.`;
+          throw createBadRequestError(message, [{ field: "days[].tasks", code: PLANNER_DAY_TASK_LIMIT_REACHED, message }]);
+        }
+        for (const task of day.tasks) {
+          const inputProblem = typeof task === "object" && task !== null ? plannerTaskInputProblem(task) : "Geçersiz görev.";
+          if (inputProblem) {
+            throw createBadRequestError(inputProblem);
+          }
+        }
+      }
+      try {
+        return await repository.importProgram(userId, body!.days, mutationOptionsFromRequest(ctx));
+      } catch (err) {
+        if (err instanceof PlannerDayTaskLimitError) throw dayTaskLimitConflict(err);
+        throw err;
+      }
     },
   );
 
@@ -305,6 +369,7 @@ export function registerPlannerRoutes(
         closingDate,
         progressProvider,
         authToken,
+        mutationOptionsFromRequest(ctx),
       );
       return { carriedCount };
     },
@@ -321,7 +386,7 @@ export function registerPlannerRoutes(
       const body = ctx.body as { userId?: string } | undefined;
       const { userId } = resolveActor(ctx, body?.userId ?? ctx.query?.userId);
 
-      const sealed = await repository.sealDay(userId, closingDate);
+      const sealed = await repository.sealDay(userId, closingDate, mutationOptionsFromRequest(ctx));
       return { sealed };
     },
   );
@@ -359,7 +424,7 @@ export function registerPlannerRoutes(
         throw createBadRequestError("programDayId ve userId zorunludur.");
       }
       try {
-        await repository.declareRestDay(body.userId, programDayId);
+        await repository.declareRestDay(body.userId, programDayId, mutationOptionsFromRequest(ctx));
         return { ok: true };
       } catch (err) {
         throw createBadRequestError(err instanceof Error ? err.message : "Dinlenme günü ilan edilemedi.");
