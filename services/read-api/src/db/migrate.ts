@@ -14,8 +14,8 @@
  *   projection_quarantine      consumer-owned poison isolation / re-drive state
  *   projection_subject_fence   LOCAL anti-resurrection fence for a purged user
  *
- * There is deliberately NO read-model table here — no LearnerHomeReadModel and no
- * projection rows of any real source. There is NO consumer inbox (ordered streams
+ * W4-I / W4-L append the LearnerHome rows of the two bound sources (sections E and F); there
+ * is still no generic LearnerHomeReadModel table. There is NO consumer inbox (ordered streams
  * are naturally idempotent through `last_applied_sequence`), NO preparation id and
  * NO cross-domain foreign key.
  */
@@ -70,8 +70,8 @@ export async function runReadApiMigrations(sql: postgres.Sql): Promise<void> {
 
     // B. Durable gap buffer. Identity INCLUDES the sequence so a redelivered or reordered copy
     // can never create a second row. Holds the bounded, already-validated envelope (the same
-    // 8192-byte bound as the backbone) so the event can be replayed once the gap heals — never
-    // a source-domain row.
+    // bound as the backbone — 262 144 bytes since W4-L D1 as amended, section G) so the event can be replayed
+    // once the gap heals — never a source-domain row.
     await tx`
       CREATE TABLE IF NOT EXISTS projection_gap_buffer (
           projection_name TEXT NOT NULL,
@@ -179,6 +179,94 @@ export async function runReadApiMigrations(sql: postgres.Sql): Promise<void> {
     await tx`
       CREATE INDEX IF NOT EXISTS idx_learner_home_study_sessions_user
         ON learner_home_study_sessions (projection_version, user_id);
+    `;
+
+    // F. LearnerHome planner rows (W4-L, append-only). One row per program day and one per task, keyed by the projection
+    // VERSION + learner + the owner's id, so a rebuild writes beside the live version; the watermark is the checkpoint's.
+    // The CHECKs mirror the closed `planner.day.changed` v1 day / task domain (no free text beyond the title, no timestamps
+    // of the source). A task belongs to exactly one day of the same learner and version; the writers keep that (no FK: the
+    // L4 schema keeps foreign keys inside the projection_* substrate).
+    await tx`
+      CREATE TABLE IF NOT EXISTS learner_home_planner_days (
+          projection_version INTEGER NOT NULL,
+          user_id UUID NOT NULL,
+          program_day_id UUID NOT NULL,
+          day_date DATE NOT NULL,
+          day_number SMALLINT NOT NULL,
+          phase TEXT NOT NULL,
+          is_buffer BOOLEAN NOT NULL,
+          is_rest_day BOOLEAN NOT NULL,
+          is_exam_day BOOLEAN NOT NULL,
+          closed BOOLEAN NOT NULL,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+          PRIMARY KEY (projection_version, user_id, program_day_id),
+          CONSTRAINT chk_learner_home_planner_days_version CHECK (projection_version >= 1),
+          CONSTRAINT chk_learner_home_planner_days_number CHECK (day_number BETWEEN 1 AND 82),
+          CONSTRAINT chk_learner_home_planner_days_phase CHECK (phase IN ('temel', 'gelisim', 'deneme', 'taper', 'sinav'))
+      );
+    `;
+    await tx`
+      CREATE INDEX IF NOT EXISTS idx_learner_home_planner_days_user
+        ON learner_home_planner_days (projection_version, user_id, day_date);
+    `;
+    await tx`
+      CREATE TABLE IF NOT EXISTS learner_home_planner_tasks (
+          projection_version INTEGER NOT NULL,
+          user_id UUID NOT NULL,
+          task_id UUID NOT NULL,
+          program_day_id UUID NOT NULL,
+          task_type TEXT NOT NULL,
+          status TEXT NOT NULL,
+          title TEXT NOT NULL,
+          subject_key TEXT,
+          topic_key TEXT,
+          target_questions INTEGER,
+          carried BOOLEAN NOT NULL,
+          sort_order INTEGER NOT NULL,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+          PRIMARY KEY (projection_version, user_id, task_id),
+          CONSTRAINT chk_learner_home_planner_tasks_version CHECK (projection_version >= 1),
+          CONSTRAINT chk_learner_home_planner_tasks_type CHECK (
+            task_type IN ('konu_calisma', 'soru_cozumu', 'tekrar', 'deneme', 'deneme_analizi', 'yanlis_analizi')
+          ),
+          CONSTRAINT chk_learner_home_planner_tasks_status CHECK (status IN ('bekliyor', 'tamamlandi', 'devredildi', 'iptal')),
+          CONSTRAINT chk_learner_home_planner_tasks_title CHECK (char_length(title) BETWEEN 1 AND 200),
+          CONSTRAINT chk_learner_home_planner_tasks_keys CHECK (
+            (subject_key IS NULL OR char_length(subject_key) <= 128) AND (topic_key IS NULL OR char_length(topic_key) <= 128)
+          ),
+          CONSTRAINT chk_learner_home_planner_tasks_target CHECK (target_questions IS NULL OR target_questions BETWEEN 0 AND 32767),
+          CONSTRAINT chk_learner_home_planner_tasks_sort CHECK (sort_order BETWEEN -32768 AND 32767)
+      );
+    `;
+    await tx`
+      CREATE INDEX IF NOT EXISTS idx_learner_home_planner_tasks_day
+        ON learner_home_planner_tasks (projection_version, user_id, program_day_id);
+    `;
+
+    // G. W4-L D1 (docs/architecture/W4L_PLANNER_SOURCE.md §6) — the envelope bound of the gap buffer and of the
+    // quarantine follows the backbone's: 262 144 bytes (D1 as amended in §6.1 — one `planner.day.changed` event carries a
+    // complete program day and may exceed the former 8 KiB and the interim 64 KiB). Append-only and idempotent: the same named constraints are replaced in place.
+    await tx`
+      ALTER TABLE projection_gap_buffer
+        DROP CONSTRAINT IF EXISTS chk_projection_gap_buffer_envelope_size,
+        ADD CONSTRAINT chk_projection_gap_buffer_envelope_size CHECK (pg_column_size(envelope) <= 262144);
+    `;
+    await tx`
+      ALTER TABLE projection_quarantine
+        DROP CONSTRAINT IF EXISTS chk_projection_quarantine_envelope_size,
+        ADD CONSTRAINT chk_projection_quarantine_envelope_size CHECK (envelope IS NULL OR pg_column_size(envelope) <= 262144);
+    `;
+    // H. W4-L D5 (§6.1) — the task key bounds follow the contract back to <= 128 (the owner's identifier width); the title
+    // stays 1..200 (the producer truncates a longer stored title on the wire). Idempotent: a store created under the interim
+    // 64-character key bound converges to the same named constraint.
+    await tx`
+      ALTER TABLE learner_home_planner_tasks
+        DROP CONSTRAINT IF EXISTS chk_learner_home_planner_tasks_keys,
+        ADD CONSTRAINT chk_learner_home_planner_tasks_keys CHECK (
+          (subject_key IS NULL OR char_length(subject_key) <= 128) AND (topic_key IS NULL OR char_length(topic_key) <= 128)
+        );
     `;
   });
 }

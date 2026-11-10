@@ -32,6 +32,12 @@
  *                                      deliberately NOT named `PROGRESS_SERVICE_SECRET`: that name means Progress's OWN
  *                                      Stage-0 universal secret in Progress's process, and must never be conflated with
  *                                      a credential this capability holds. The two destination credentials must differ.
+ *
+ * W4-L adds the Planner destination (same ZERO-FALLBACK rules; timeout and attempts are SHARED):
+ *
+ *   PLANNER_API_BASE_URL               where the Planner API lives
+ *   READ_API_PLANNER_SERVICE_SECRET    the Stage-1 PAIR credential of caller `read-api` for Planner ONLY (never Planner's own
+ *                                      Stage-0 secret). Every configured destination credential must differ from every other.
  */
 
 export type EnvRecord = Record<string, string | undefined>;
@@ -159,19 +165,27 @@ function requiredBaseUrl(env: EnvRecord, resolver: string, name: string): string
 
 const PLATFORM_CREDENTIAL_ENV = "KPSS_PLATFORM_SERVICE_SECRET";
 const PROGRESS_CREDENTIAL_ENV = "READ_API_PROGRESS_SERVICE_SECRET";
+const PLANNER_CREDENTIAL_ENV = "READ_API_PLANNER_SERVICE_SECRET";
+
+/** Every destination credential this capability holds, in a fixed order (one distinct pair credential per destination). */
+const DESTINATION_CREDENTIAL_ENVS = [PLATFORM_CREDENTIAL_ENV, PROGRESS_CREDENTIAL_ENV, PLANNER_CREDENTIAL_ENV] as const;
 
 /**
- * M9.5 — one DISTINCT pair credential per destination. When both destination credentials are configured they must differ
- * (after the same trimming): one secret that opens two owners is exactly what Stage 1 removes. Checked from BOTH resolvers
- * so neither can be configured equal to the other; the message names the variables, never a value.
+ * M9.5 — one DISTINCT pair credential per destination. When two destination credentials are configured they must differ
+ * (after the same trimming): one secret that opens two owners is exactly what Stage 1 removes. Checked from EVERY credential
+ * resolver so none can be configured equal to another; the message names the variables, never a value.
  */
 function assertDistinctDestinationCredentials(env: EnvRecord, resolver: string): void {
-  const platform = env[PLATFORM_CREDENTIAL_ENV]?.trim();
-  const progress = env[PROGRESS_CREDENTIAL_ENV]?.trim();
-  if (platform && progress && platform === progress) {
-    throw new Error(
-      `${resolver}: ${PROGRESS_CREDENTIAL_ENV} and ${PLATFORM_CREDENTIAL_ENV} must be different credentials (one distinct pair credential per destination).`,
-    );
+  for (let i = 0; i < DESTINATION_CREDENTIAL_ENVS.length; i += 1) {
+    for (let j = i + 1; j < DESTINATION_CREDENTIAL_ENVS.length; j += 1) {
+      const first = env[DESTINATION_CREDENTIAL_ENVS[i]]?.trim();
+      const second = env[DESTINATION_CREDENTIAL_ENVS[j]]?.trim();
+      if (first && second && first === second) {
+        throw new Error(
+          `${resolver}: ${DESTINATION_CREDENTIAL_ENVS[j]} and ${DESTINATION_CREDENTIAL_ENVS[i]} must be different credentials (one distinct pair credential per destination).`,
+        );
+      }
+    }
   }
 }
 
@@ -236,6 +250,42 @@ export function resolveProgressSourceConfig(env: EnvRecord = process.env): Progr
   return {
     baseUrl: resolveProgressApiBaseUrl(env),
     credential: resolveReadApiProgressServiceSecret(env),
+    timeoutMs: resolveSourceTimeoutMs(env),
+    maxAttempts: resolveSourceMaxAttempts(env),
+  };
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// W4-L — the Planner destination (same rules; the timeout and the attempt bound are SHARED with the other sources)
+// ---------------------------------------------------------------------------------------------------------
+
+export interface PlannerSourceConfig {
+  readonly baseUrl: string;
+  readonly credential: string;
+  readonly timeoutMs: number;
+  readonly maxAttempts: number;
+}
+
+/** The Planner API base URL. */
+export function resolvePlannerApiBaseUrl(env: EnvRecord = process.env): string {
+  return requiredBaseUrl(env, "resolvePlannerApiBaseUrl", "PLANNER_API_BASE_URL");
+}
+
+/**
+ * The Stage-1 pair credential of caller `read-api` for the Planner destination only. Never Planner's own Stage-0 secret, never
+ * another destination's credential, never a generic name.
+ */
+export function resolveReadApiPlannerServiceSecret(env: EnvRecord = process.env): string {
+  const secret = requiredSetting(env, "resolveReadApiPlannerServiceSecret", PLANNER_CREDENTIAL_ENV);
+  assertDistinctDestinationCredentials(env, "resolveReadApiPlannerServiceSecret");
+  return secret;
+}
+
+/** Everything the Planner snapshot source client needs; any missing or invalid setting fails closed. */
+export function resolvePlannerSourceConfig(env: EnvRecord = process.env): PlannerSourceConfig {
+  return {
+    baseUrl: resolvePlannerApiBaseUrl(env),
+    credential: resolveReadApiPlannerServiceSecret(env),
     timeoutMs: resolveSourceTimeoutMs(env),
     maxAttempts: resolveSourceMaxAttempts(env),
   };

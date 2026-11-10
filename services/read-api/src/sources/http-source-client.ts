@@ -55,6 +55,22 @@ export const MAX_SOURCE_RESPONSE_BYTES = 64 * 1024;
  */
 export const MAX_SOURCE_RESPONSE_BYTES_CEILING = 1024 * 1024;
 
+/**
+ * The ONE wider ceiling (W4-L D7, docs/architecture/W4L_PLANNER_SOURCE.md §6.1): only the Planner day-snapshot client may
+ * select it — through {@link SourceHttpClientOptions.responseBoundCeiling} `"extended"`, in code — because one planner
+ * page carries whole program days (each with up to 100 tasks). Every other client stays under
+ * {@link MAX_SOURCE_RESPONSE_BYTES_CEILING}. Still a hard ceiling: it can never become "no cap".
+ */
+export const MAX_SOURCE_RESPONSE_BYTES_EXTENDED_CEILING = 8 * 1024 * 1024;
+
+/** Which hard ceiling bounds a client's `maxResponseBytes`. */
+export type SourceResponseBoundCeiling = "default" | "extended";
+
+const RESPONSE_BOUND_CEILINGS: Readonly<Record<SourceResponseBoundCeiling, number>> = {
+  default: MAX_SOURCE_RESPONSE_BYTES_CEILING,
+  extended: MAX_SOURCE_RESPONSE_BYTES_EXTENDED_CEILING,
+};
+
 /** The accepted lineage context a caller may hand over. Every field is optional and is validated before use. */
 export interface SourceTraceContext {
   readonly requestId?: string | null;
@@ -81,6 +97,12 @@ export interface SourceHttpClientOptions {
    * maximum — never from the environment.
    */
   readonly maxResponseBytes?: number;
+  /**
+   * The hard ceiling `maxResponseBytes` is checked against. Defaults to `"default"`
+   * ({@link MAX_SOURCE_RESPONSE_BYTES_CEILING}); `"extended"` ({@link MAX_SOURCE_RESPONSE_BYTES_EXTENDED_CEILING})
+   * is reserved for the Planner day-snapshot client (a test pins that no other source module selects it).
+   */
+  readonly responseBoundCeiling?: SourceResponseBoundCeiling;
 }
 
 export interface SourceGetRequest {
@@ -189,7 +211,9 @@ export function createSourceHttpClient(options: SourceHttpClientOptions): Source
   if (!isPositiveInteger(options.timeoutMs)) throw new SourceClientUsageError("A source client needs a positive integer timeout.");
   if (!isPositiveInteger(options.maxAttempts)) throw new SourceClientUsageError("A source client needs a positive integer attempt bound.");
   const maxResponseBytes = options.maxResponseBytes ?? MAX_SOURCE_RESPONSE_BYTES;
-  if (!isPositiveInteger(maxResponseBytes) || maxResponseBytes > MAX_SOURCE_RESPONSE_BYTES_CEILING) {
+  const ceiling = RESPONSE_BOUND_CEILINGS[options.responseBoundCeiling ?? "default"];
+  if (ceiling === undefined) throw new SourceClientUsageError("A source client's response-bound ceiling must be a known one.");
+  if (!isPositiveInteger(maxResponseBytes) || maxResponseBytes > ceiling) {
     throw new SourceClientUsageError("A source client's response bound must be a positive integer within the hard ceiling.");
   }
   buildSourceUrl(options.baseUrl, "/"); // fails closed on an unparsable base URL

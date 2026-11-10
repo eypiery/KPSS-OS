@@ -101,8 +101,8 @@ export async function createTestL4Database(): Promise<TestDb> {
 
 /**
  * The accepted Node backbone transport schema, as the reader depends on it. It is pinned to the
- * producer's own DDL by `backbone-reader.test.ts` (which reads that file as TEXT — nothing is
- * imported from `progress-api`).
+ * producers' own DDL (Progress AND Planner, W4-L D1: envelope bound 262 144 bytes) by `backbone-reader.test.ts`
+ * (which reads those files as TEXT — nothing is imported from `progress-api` / `planner-api`).
  */
 export const BACKBONE_TRANSPORT_DDL = [
   `CREATE SCHEMA IF NOT EXISTS event_backbone`,
@@ -116,8 +116,11 @@ export const BACKBONE_TRANSPORT_DDL = [
       envelope JSONB NOT NULL,
       envelope_hash TEXT NOT NULL,
       published_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-      CONSTRAINT chk_backbone_envelope_size CHECK (pg_column_size(envelope) <= 8192)
+      CONSTRAINT chk_backbone_envelope_size CHECK (pg_column_size(envelope) <= 262144)
   )`,
+  `ALTER TABLE event_backbone.messages
+      DROP CONSTRAINT IF EXISTS chk_backbone_envelope_size,
+      ADD CONSTRAINT chk_backbone_envelope_size CHECK (pg_column_size(envelope) <= 262144)`,
   `CREATE INDEX IF NOT EXISTS idx_backbone_messages_published_at ON event_backbone.messages (published_at, event_id)`,
   `CREATE TABLE IF NOT EXISTS event_backbone.consumer_receipts (
       consumer_name TEXT NOT NULL,

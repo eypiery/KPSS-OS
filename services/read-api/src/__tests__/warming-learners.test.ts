@@ -79,12 +79,16 @@ describe("listWarmingLearners", () => {
 });
 
 describe("composition wiring", () => {
-  it("runnerOptionsFor hands every runtime duty and the stats hook to the runner", async () => {
+  it("runnerOptionsFor hands every runtime duty, EVERY source's bootstrap target and the stats hook to the runner", async () => {
     const calls: string[] = [];
+    const targetOf = (source: string) => ({
+      source,
+      listWarmingLearners: async (limit: number, exclude: readonly string[]) => (calls.push(`${source}:list:${limit}:${exclude.length}`), []),
+      bootstrapLearner: async (userId: string) => (calls.push(`${source}:boot:${userId}`), { status: "skipped_no_baseline" as const, userId }),
+    });
     const runtime = {
       consume: async () => (calls.push("consume"), { fetched: 0, acked: 0, byOutcome: {} }),
-      listWarmingLearners: async (limit: number, exclude?: readonly string[]) => (calls.push(`list:${limit}:${exclude?.length ?? -1}`), []),
-      orchestrator: { bootstrapLearner: async (r: { userId: string }) => (calls.push(`boot:${r.userId}`), { status: "skipped_no_baseline", userId: r.userId }) },
+      bootstrapTargets: [targetOf("progress.study_sessions"), targetOf("planner.days")],
       projectionStats: async () => (calls.push("stats"), {}),
     } as unknown as ReadApiRuntime;
     const signal = new AbortController().signal;
@@ -92,11 +96,21 @@ describe("composition wiring", () => {
     const o = runnerOptionsFor(runtime, signal, logger);
     expect(o.signal).toBe(signal);
     expect(o.logger).toBe(logger);
+    expect(o.bootstrapTargets.map((t) => t.source)).toEqual(["progress.study_sessions", "planner.days"]);
     await o.consume();
-    await o.listWarmingLearners(7, [U1]);
-    await o.bootstrapLearner(U2);
+    for (const t of o.bootstrapTargets) {
+      await t.listWarmingLearners(7, [U1]);
+      await t.bootstrapLearner(U2);
+    }
     await o.projectionStats?.();
-    expect(calls).toEqual(["consume", "list:7:1", `boot:${U2}`, "stats"]);
+    expect(calls).toEqual([
+      "consume",
+      "progress.study_sessions:list:7:1",
+      `progress.study_sessions:boot:${U2}`,
+      "planner.days:list:7:1",
+      `planner.days:boot:${U2}`,
+      "stats",
+    ]);
   });
 
   it("the runtime pools refuse an invalid worker-safety timeout instead of silently ignoring it", () => {

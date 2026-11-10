@@ -26,13 +26,18 @@ afterAll(async () => {
 const sub = (eventType: string, contractMajor = 1) => ({ eventType, contractMajor });
 
 describe("W4-B backbone reader — transport DDL pin", () => {
-  it("the transport schema the reader depends on is byte-for-byte (modulo whitespace) the producer's own migration", () => {
+  it("the transport schema the reader depends on is byte-for-byte (modulo whitespace) BOTH producers' own migrations", () => {
     const here = dirname(fileURLToPath(import.meta.url));
-    const producer = readFileSync(resolve(here, "../../../progress-api/src/events/backbone-migrate.ts"), "utf8");
     const norm = (s: string) => s.replace(/\s+/g, " ").replace(/\s*;\s*$/, "").replace(/\( /g, "(").replace(/ \)/g, ")").trim();
-    const statements = [...producer.matchAll(/await tx`\s*([\s\S]*?)\s*`;/g)].map((m) => norm(m[1]));
-    expect(statements.length).toBe(BACKBONE_TRANSPORT_DDL.length);
-    expect(BACKBONE_TRANSPORT_DDL.map(norm)).toEqual(statements);
+    // the Progress AND the Planner relay migrate the SAME shared backbone (W4-L D1: both converge on the 262 144-byte bound)
+    for (const producerFile of ["../../../progress-api/src/events/backbone-migrate.ts", "../../../planner-api/src/events/backbone-migrate.ts"]) {
+      const producer = readFileSync(resolve(here, producerFile), "utf8");
+      const statements = [...producer.matchAll(/await tx`\s*([\s\S]*?)\s*`;/g)].map((m) => norm(m[1]));
+      expect(statements.length, producerFile).toBe(BACKBONE_TRANSPORT_DDL.length);
+      expect(BACKBONE_TRANSPORT_DDL.map(norm), producerFile).toEqual(statements);
+    }
+    expect(BACKBONE_TRANSPORT_DDL.filter((ddl) => /pg_column_size\(envelope\) <= 262144/.test(ddl))).toHaveLength(2);
+    expect(BACKBONE_TRANSPORT_DDL.join("\n")).not.toMatch(/8192/);
   });
 
   it("the reader never writes anything but a consumer receipt (no retention, no pruning, no message mutation)", () => {

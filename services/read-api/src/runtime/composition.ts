@@ -1,6 +1,8 @@
 /**
- * @fileoverview W4-K — the Read API composition root: the ONE place that binds the real backbone, the L4 store, the
- * Progress study-session source and the three owner clients into a runnable projection.
+ * @fileoverview W4-K — the Read API composition root: the ONE place that binds the real backbone, the L4 store, the ordered
+ * sources and the owner clients into a runnable projection. W4-L binds the SECOND source: the Planner day stream next to the
+ * Progress study-session stream, each with its own projector, snapshot client, fetcher adapter, attacher and orchestrator,
+ * all sharing the one backbone pass, the one precondition resolver and the one L4 projection identity.
  *
  * Everything is configured explicitly from the fail-closed resolvers in `config.ts`; nothing here reads the
  * environment itself. The owner clients stay uncomposed with one another — only this root wires them, through the
@@ -9,24 +11,32 @@
 
 import type postgres from "postgres";
 import { BackboneReader } from "../backbone/backbone-reader.js";
-import { consumeBatchOnce } from "../backbone/consumer-batch.js";
+import { consumeBatchOnce, type BoundSource } from "../backbone/consumer-batch.js";
 import {
   createL4SnapshotAttacher,
+  createPlannerSnapshotAttacher,
+  createPlannerSnapshotFetcher,
   createPreconditionResolver,
   createProgressSnapshotFetcher,
+  createSourceBootstrapOrchestrator,
   createStudySessionBootstrapOrchestrator,
+  type SourceBootstrapOrchestrator,
   type StudySessionBootstrapOrchestrator,
 } from "../bootstrap/index.js";
-import type { PlatformSourceConfig, ProgressSourceConfig } from "../config.js";
+import type { PlannerSourceConfig, PlatformSourceConfig, ProgressSourceConfig } from "../config.js";
 import { createReadApiDbClient, createBackboneClient } from "../db/client.js";
 import type { RetryPolicy } from "../projection/model.js";
 import { getProjectionStats } from "../projection/observability.js";
+import type { OrderedSourceBinding } from "../projection/ordered-source.js";
+import { createPlannerDayProjector } from "../projection/planner-day-projector.js";
+import { PLANNER_DAYS_SOURCE_NAME, plannerDaysSourceBinding } from "../projection/planner-days-source.js";
 import { createStudySessionProjector } from "../projection/study-session-projector.js";
 import { LEARNER_HOME_PROJECTION, STUDY_SESSIONS_SOURCE_NAME, studySessionsSourceBinding } from "../projection/study-session-source.js";
 import { createMaterializationEligibilityClient } from "../sources/account-materialization-client.js";
+import { createPlannerSnapshotClient } from "../sources/planner-snapshot-client.js";
 import { createMigratedBaselineClient } from "../sources/preparation-baseline-client.js";
 import { createProgressSnapshotClient } from "../sources/progress-snapshot-client.js";
-import type { ConsumePassResult, ProjectionRunnerOptions, RunnerLogger } from "./projection-runner.js";
+import type { BootstrapTarget, ConsumePassResult, ProjectionRunnerOptions, RunnerLogger } from "./projection-runner.js";
 import { listWarmingLearners } from "./warming-learners.js";
 
 /** The backbone consumer identity of this runtime (its receipts are keyed by it). */
@@ -41,6 +51,7 @@ export interface ReadApiRuntimeSettings {
   readonly eventBackboneDatabaseUrl: string;
   readonly platform: PlatformSourceConfig;
   readonly progress: ProgressSourceConfig;
+  readonly planner: PlannerSourceConfig;
   /** In-L4 apply retry policy. Default 3 attempts. */
   readonly retry?: RetryPolicy;
   /** Backbone messages per pass. Default 100. */
@@ -53,17 +64,32 @@ export interface ReadApiRuntimeParts {
   readonly backbone: postgres.Sql;
   readonly platform: PlatformSourceConfig;
   readonly progress: ProgressSourceConfig;
+  readonly planner: PlannerSourceConfig;
   readonly retry?: RetryPolicy;
   readonly batchSize?: number;
 }
 
+/** The sources this runtime binds, in a fixed order. */
+export const RUNTIME_SOURCE_NAMES = [STUDY_SESSIONS_SOURCE_NAME, PLANNER_DAYS_SOURCE_NAME] as const;
+export type RuntimeSourceName = (typeof RUNTIME_SOURCE_NAMES)[number];
+
 export interface ReadApiRuntime {
   readonly l4: postgres.Sql;
   readonly backbone: postgres.Sql;
+  /** The study-session historical bootstrap (W4-J). */
   readonly orchestrator: StudySessionBootstrapOrchestrator;
+  /** The planner historical bootstrap (W4-L). */
+  readonly plannerOrchestrator: SourceBootstrapOrchestrator;
+  /** One bootstrap duty per SNAPSHOT_REQUIRED source, for the runner's sweep. */
+  readonly bootstrapTargets: readonly BootstrapTarget[];
+  /** One bounded backbone pass over EVERY bound source. */
   consume(): Promise<ConsumePassResult>;
-  listWarmingLearners(limit: number, exclude?: readonly string[]): Promise<string[]>;
-  /** Aggregate projection health: L4 counts / lags / ages plus the backbone backlog of this consumer (no identifiers). */
+  /** WARMING learners of one source (default: the study sessions). */
+  listWarmingLearners(limit: number, exclude?: readonly string[], sourceName?: RuntimeSourceName): Promise<string[]>;
+  /**
+   * Aggregate projection health: L4 counts / lags / ages plus the backbone backlog of this consumer, overall and per source
+   * (`bySource`, keyed by the low-cardinality source name). No identifiers.
+   */
   projectionStats(): Promise<Record<string, unknown>>;
   close(): Promise<void>;
 }
@@ -73,41 +99,80 @@ export function composeReadApiRuntime(parts: ReadApiRuntimeParts): ReadApiRuntim
   const retry = parts.retry ?? { maxAttempts: 3 };
   const batchSize = parts.batchSize ?? 100;
   const reader = new BackboneReader(backbone, READ_API_CONSUMER_NAME);
-  const binding = studySessionsSourceBinding();
-  const projector = createStudySessionProjector(LEARNER_HOME_PROJECTION);
+  const studySessions = studySessionsSourceBinding();
+  const plannerDays = plannerDaysSourceBinding();
+  const bound: readonly BoundSource[] = [
+    { binding: studySessions, projector: createStudySessionProjector(LEARNER_HOME_PROJECTION) },
+    { binding: plannerDays, projector: createPlannerDayProjector(LEARNER_HOME_PROJECTION) },
+  ];
 
   const eligibilityClient = createMaterializationEligibilityClient({ ...parts.platform });
   const baselineClient = createMigratedBaselineClient({ ...parts.platform });
-  const pageClient = createProgressSnapshotClient({ ...parts.progress });
+  const progressPages = createProgressSnapshotClient({ ...parts.progress });
+  const plannerPages = createPlannerSnapshotClient({ ...parts.planner });
+
+  // ONE precondition resolver: eligibility and the baseline gate apply to the learner, whatever the source
+  const preconditions = createPreconditionResolver({
+    eligibility: { check: (userId) => eligibilityClient.resolveMaterializationEligibility(userId) },
+    baseline: { resolve: (userId) => baselineClient.resolveMigratedBaseline(userId) },
+  });
 
   const orchestrator = createStudySessionBootstrapOrchestrator({
-    preconditions: createPreconditionResolver({
-      eligibility: { check: (userId) => eligibilityClient.resolveMaterializationEligibility(userId) },
-      baseline: { resolve: (userId) => baselineClient.resolveMigratedBaseline(userId) },
-    }),
-    fetcher: createProgressSnapshotFetcher({ client: pageClient }),
+    preconditions,
+    fetcher: createProgressSnapshotFetcher({ client: progressPages }),
     attacher: createL4SnapshotAttacher({
       sql: l4,
       projection: LEARNER_HOME_PROJECTION,
       sourceName: STUDY_SESSIONS_SOURCE_NAME,
-      bootstrapMode: binding.bootstrapMode,
+      bootstrapMode: studySessions.bootstrapMode,
       retry,
     }),
   });
+
+  const plannerOrchestrator = createSourceBootstrapOrchestrator({
+    preconditions,
+    fetcher: createPlannerSnapshotFetcher({ client: plannerPages }),
+    attacher: createPlannerSnapshotAttacher({
+      sql: l4,
+      projection: LEARNER_HOME_PROJECTION,
+      sourceName: PLANNER_DAYS_SOURCE_NAME,
+      bootstrapMode: plannerDays.bootstrapMode,
+      retry,
+    }),
+  });
+
+  const warming = (sourceName: RuntimeSourceName) => (limit: number, exclude: readonly string[] = []) =>
+    listWarmingLearners(l4, { projection: LEARNER_HOME_PROJECTION, sourceName, limit, excludeUserIds: exclude });
+
+  const bootstrapTargets: readonly BootstrapTarget[] = [
+    { source: STUDY_SESSIONS_SOURCE_NAME, listWarmingLearners: warming(STUDY_SESSIONS_SOURCE_NAME), bootstrapLearner: (userId) => orchestrator.bootstrapLearner({ userId }) },
+    { source: PLANNER_DAYS_SOURCE_NAME, listWarmingLearners: warming(PLANNER_DAYS_SOURCE_NAME), bootstrapLearner: (userId) => plannerOrchestrator.bootstrapLearner({ userId }) },
+  ];
+
+  async function sourceStats(binding: OrderedSourceBinding): Promise<Record<string, unknown>> {
+    const [stats, backlog] = await Promise.all([
+      getProjectionStats(l4, { projectionName: LEARNER_HOME_PROJECTION.name, projectionVersion: LEARNER_HOME_PROJECTION.version, sourceName: binding.sourceName }),
+      reader.backlog([binding.subscription]),
+    ]);
+    return { ...stats, backbonePending: backlog.pendingCount, backboneOldestPendingAgeSeconds: backlog.oldestPendingAgeSeconds };
+  }
 
   return {
     l4,
     backbone,
     orchestrator,
-    consume: () => consumeBatchOnce({ reader, l4, projection: LEARNER_HOME_PROJECTION, sources: [{ binding, projector }], retry, batchSize }),
-    listWarmingLearners: (limit, exclude = []) =>
-      listWarmingLearners(l4, { projection: LEARNER_HOME_PROJECTION, sourceName: STUDY_SESSIONS_SOURCE_NAME, limit, excludeUserIds: exclude }),
+    plannerOrchestrator,
+    bootstrapTargets,
+    consume: () => consumeBatchOnce({ reader, l4, projection: LEARNER_HOME_PROJECTION, sources: bound, retry, batchSize }),
+    listWarmingLearners: (limit, exclude = [], sourceName = STUDY_SESSIONS_SOURCE_NAME) => warming(sourceName)(limit, exclude),
     projectionStats: async () => {
-      const [l4Stats, backlog] = await Promise.all([
+      const [l4Stats, backlog, ...perSource] = await Promise.all([
         getProjectionStats(l4, { projectionName: LEARNER_HOME_PROJECTION.name, projectionVersion: LEARNER_HOME_PROJECTION.version }),
-        reader.backlog([binding.subscription]),
+        reader.backlog(bound.map((s) => s.binding.subscription)),
+        ...bound.map((s) => sourceStats(s.binding)),
       ]);
-      return { ...l4Stats, backbonePending: backlog.pendingCount, backboneOldestPendingAgeSeconds: backlog.oldestPendingAgeSeconds };
+      const bySource = Object.fromEntries(bound.map((s, i) => [s.binding.sourceName, perSource[i]]));
+      return { ...l4Stats, backbonePending: backlog.pendingCount, backboneOldestPendingAgeSeconds: backlog.oldestPendingAgeSeconds, bySource };
     },
     async close() {
       await Promise.allSettled([l4.end({ timeout: 3 }), backbone.end({ timeout: 3 })]);
@@ -115,14 +180,13 @@ export function composeReadApiRuntime(parts: ReadApiRuntimeParts): ReadApiRuntim
   };
 }
 
-/** The runner options for a composed runtime: every duty and the observability hook come from the runtime itself. */
+/** The runner options for a composed runtime: every duty, each source's bootstrap and the observability hook come from it. */
 export function runnerOptionsFor(runtime: ReadApiRuntime, signal: AbortSignal, logger: RunnerLogger): ProjectionRunnerOptions {
   return {
     signal,
     logger,
     consume: runtime.consume,
-    listWarmingLearners: (limit, exclude) => runtime.listWarmingLearners(limit, exclude),
-    bootstrapLearner: (userId) => runtime.orchestrator.bootstrapLearner({ userId }),
+    bootstrapTargets: runtime.bootstrapTargets,
     projectionStats: runtime.projectionStats,
   };
 }
@@ -135,6 +199,7 @@ export function createReadApiRuntime(settings: ReadApiRuntimeSettings): ReadApiR
     backbone: createBackboneClient(settings.eventBackboneDatabaseUrl, timeouts),
     platform: settings.platform,
     progress: settings.progress,
+    planner: settings.planner,
     ...(settings.retry === undefined ? {} : { retry: settings.retry }),
     ...(settings.batchSize === undefined ? {} : { batchSize: settings.batchSize }),
   });

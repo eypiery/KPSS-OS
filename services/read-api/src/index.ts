@@ -13,16 +13,20 @@ export {
   resolvePlatformApiBaseUrl,
   resolvePlatformServiceSecret,
   resolvePlatformSourceConfig,
+  resolvePlannerApiBaseUrl,
+  resolvePlannerSourceConfig,
   resolveProgressApiBaseUrl,
   resolveProgressSourceConfig,
+  resolveReadApiPlannerServiceSecret,
   resolveReadApiProgressServiceSecret,
   resolveSourceMaxAttempts,
   resolveSourceTimeoutMs,
 } from "./config.js";
-export type { PlatformSourceConfig, ProgressSourceConfig, ReadApiRuntimeConfig } from "./config.js";
+export type { PlannerSourceConfig, PlatformSourceConfig, ProgressSourceConfig, ReadApiRuntimeConfig } from "./config.js";
 export {
   MAX_SOURCE_RESPONSE_BYTES,
   MAX_SOURCE_RESPONSE_BYTES_CEILING,
+  MAX_SOURCE_RESPONSE_BYTES_EXTENDED_CEILING,
   SOURCE_CALLER_ID,
   buildSourceUrl,
   createSourceHttpClient,
@@ -31,6 +35,7 @@ export {
   type SourceHttpClient,
   type SourceHttpClientOptions,
   type SourceHttpResult,
+  type SourceResponseBoundCeiling,
   type SourceTraceContext,
 } from "./sources/http-source-client.js";
 export {
@@ -65,6 +70,18 @@ export {
   type StudySessionSnapshotPageRequest,
   type StudySessionSnapshotPageResult,
 } from "./sources/progress-snapshot-client.js";
+export {
+  PLANNER_SNAPSHOT_MAX_RESPONSE_BYTES,
+  PLANNER_SNAPSHOT_PATH,
+  createPlannerSnapshotClient,
+  type PlannerDaySnapshotPageRequest,
+  type PlannerDaySnapshotPageResult,
+  type PlannerSnapshotClient,
+  type PlannerSnapshotClientOptions,
+  type PlannerSnapshotInvalidReason,
+  type PlannerSnapshotObservation,
+  type PlannerSnapshotOutcomeLabel,
+} from "./sources/planner-snapshot-client.js";
 export { SourceClientUsageError, isRetryableStatus, type SourceTransportFailureReason } from "./sources/source-errors.js";
 export { createReadApiDbClient, createBackboneClient, checkReadApiDbHealth } from "./db/client.js";
 export { runReadApiMigrations, migrateReadApiDb } from "./db/migrate.js";

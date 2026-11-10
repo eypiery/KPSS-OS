@@ -1,6 +1,7 @@
 /**
- * @fileoverview W4-J domain types for historical study-session bootstrap orchestration: learner eligibility,
- * baseline preparation resolution, progress snapshot pagination / watermark, and atomic L4 attachment.
+ * @fileoverview W4-J domain types for historical bootstrap orchestration: learner eligibility, baseline preparation
+ * resolution, snapshot pagination / watermark, and atomic L4 attachment. W4-L made the payload and the watermark generic over
+ * the source (study sessions, planner days); the W4-J names remain for the study-session surface.
  *
  * Types and pure invariant guards only — no I/O, no owner call, no L4 access. Every status union is a
  * discriminated union on `status`, so a consumer must narrow before reading variant fields.
@@ -19,11 +20,14 @@ export type PreparationBaselineResult =
   | { readonly status: "resolved"; readonly userId: string; readonly preparationId: string }
   | { readonly status: "absent"; readonly userId: string };
 
-/** Position of a snapshot on its source stream; compared by the L4 store to refuse regressions. */
-export interface ProgressSnapshotWatermark {
+/** Position of a snapshot on its source stream; compared by the L4 store to refuse regressions (any ordered source). */
+export interface SnapshotWatermark {
   readonly stream: string;
   readonly streamSequence: number;
 }
+
+/** The W4-J name of {@link SnapshotWatermark}, kept for the study-session surface. */
+export type ProgressSnapshotWatermark = SnapshotWatermark;
 
 /** One page of a paginated snapshot. `nextCursor` is opaque and null on the last page. */
 export interface PaginatedSnapshotPage {
@@ -32,13 +36,16 @@ export interface PaginatedSnapshotPage {
   readonly nextCursor: string | null;
 }
 
-/** The fully assembled snapshot handed to the atomic L4 attachment. */
-export interface StudySessionSnapshotPayload {
+/** The fully assembled snapshot of ONE source handed to the atomic L4 attachment (W4-L: generic over the source's item). */
+export interface SourceSnapshotPayload<TItem> {
   readonly userId: string;
   readonly preparationId: string;
-  readonly watermark: ProgressSnapshotWatermark;
-  readonly items: readonly StudySessionSnapshotItem[];
+  readonly watermark: SnapshotWatermark;
+  readonly items: readonly TItem[];
 }
+
+/** The study-session snapshot payload (W4-J). */
+export type StudySessionSnapshotPayload = SourceSnapshotPayload<StudySessionSnapshotItem>;
 
 export const BOOTSTRAP_FAILURE_CODES = [
   "ELIGIBILITY_UNAVAILABLE",
@@ -88,13 +95,18 @@ export function assertPaginatedSnapshotPage(v: unknown): asserts v is PaginatedS
   if (p.nextCursor !== null && !isNonEmptyString(p.nextCursor)) throw new BootstrapInvariantError("nextCursor must be null or a non-empty opaque string");
 }
 
-export function assertStudySessionSnapshotPayload(v: unknown): asserts v is StudySessionSnapshotPayload {
+/** Structural guard of any source's payload (the items themselves are validated by the source's L4 attach helper). */
+export function assertSourceSnapshotPayload(v: unknown): asserts v is SourceSnapshotPayload<unknown> {
   if (typeof v !== "object" || v === null) throw new BootstrapInvariantError("snapshot payload must be an object");
   const p = v as Record<string, unknown>;
   if (!isNonEmptyString(p.userId)) throw new BootstrapInvariantError("payload userId must be a non-empty string");
   if (!isNonEmptyString(p.preparationId)) throw new BootstrapInvariantError("payload preparationId must be a non-empty string");
   assertProgressSnapshotWatermark(p.watermark);
   if (!Array.isArray(p.items)) throw new BootstrapInvariantError("payload items must be an array");
+}
+
+export function assertStudySessionSnapshotPayload(v: unknown): asserts v is StudySessionSnapshotPayload {
+  assertSourceSnapshotPayload(v);
 }
 
 /** Pages of one snapshot must all sit at the same watermark; a drift means the pagination is no longer one snapshot. */

@@ -1,4 +1,4 @@
-# @kpss/read-api — Read API & Operational Projections (W4-B substrate, W4-D/F/H source clients, W4-J bootstrap, W4-K runtime)
+# @kpss/read-api — Read API & Operational Projections (W4-B substrate, W4-D/F/H source clients, W4-J bootstrap, W4-K runtime, W4-L Planner source)
 
 The Node capability **"Read API & Operational Projections"** (PLATFORM_ARCHITECTURE §R4) as a distinct
 service, separate from `analytics-api` (the sealed Insights context), from Progress and from the BFF.
@@ -21,6 +21,9 @@ and write no L4 state.
 real backbone, the L4 store, the `study.session.changed` v1 source and the three owner clients are wired
 together, run as a dedicated worker process.
 
+**Slice W4-L binds the second ordered source**: the Planner `planner.day.changed` v1 stream, its one-page snapshot
+client, its L4 rows and its historical bootstrap, composed beside the study sessions in the same runtime (below).
+
 ## The runtime (W4-K)
 
 ```bash
@@ -39,6 +42,47 @@ npm run runner --workspace @kpss/read-api   # a dedicated worker process; SIGTER
 - The event-backbone schema is owned and migrated by its producer (Progress), never by this worker.
 - Proven end to end in `src/__tests__/runtime-end-to-end.test.ts` (backbone event → `WARMING` → bootstrap over
   HTTP against stand-in owners → baseline attached, tail drained → live).
+
+## The Planner source (W4-L)
+
+Spec: `docs/architecture/W4L_PLANNER_SOURCE.md` §4. The Planner is the second `SNAPSHOT_REQUIRED` ordered source; it
+follows the Progress precedent file for file.
+
+- **Snapshot client** (`src/sources/planner-snapshot-client.ts`): `planner.getDaySnapshot` v1 over
+  `GET /v1/internal/planner/days/snapshot?userId=&cursor=&limit=`, ONE page per call, through the shared helper
+  (fixed caller `read-api`, the Planner pair credential). Typed outcomes like the Progress client: `PAGE`,
+  `SNAPSHOT_STALE` (409 + `CONFLICT` + detail), `INVALID_CURSOR` (400 + `BAD_REQUEST` + detail), `AUTH_CONFIG_FAILURE`,
+  `INVALID_RESPONSE` (malformed, not the contract's strict page — closed day / task objects —, another learner on the
+  page or on any day, more days than the limit, days not strictly ascending by date, untyped 400 / 409 / 404, other
+  status) and `UNAVAILABLE`. The cursor is opaque; `limit` (1–100 days) is forwarded only when given. The response bound
+  is **8 MiB** (W4-L D7): the helper's wider hard ceiling, which only this client may select (every other client stays
+  under the 1 MiB ceiling). The bootstrap fetcher asks for **10 days per page**; a contract-worst-case 10-day page
+  (100 tasks a day, 200-code-point 4-byte titles, 128-character keys) is pinned well under the bound, and an over-bound
+  page fails closed.
+- **L4 rows** (`src/db/migrate.ts`, append-only section F): `learner_home_planner_days` (PK `projection_version`,
+  `user_id`, `program_day_id`) and `learner_home_planner_tasks` (PK `projection_version`, `user_id`, `task_id`), with
+  CHECKs mirroring the closed contract domain (title 1–200 code points, keys ≤ 128 — section H converges the interim
+  64); both are registered in `L4_TABLE_INVENTORY` and purged by user id. The gap buffer / quarantine envelope bound is
+  262 144 bytes (section G, W4-L D1 as amended).
+- **Projector** (`src/projection/planner-day-projector.ts`): each event carries the day's COMPLETE state, so it upserts
+  the day row and replaces that day's tasks in the engine's transaction (a task id held by another day is re-homed).
+  An invalid envelope, an owner / sequence / event-id mismatch or a duplicate task id is poison.
+- **Snapshot attach** (`src/projection/planner-day-snapshot.ts`): replace-at-watermark of the learner's whole planner
+  state through the generic `attachSnapshotAtWatermark` (same rows as the projector writes).
+- **Binding** (`src/projection/planner-days-source.ts`): source `planner.days`, `planner.day.changed` major 1,
+  `PRODUCER_SEQUENCE`, `SNAPSHOT_REQUIRED`, stream = `aggregateId`, owner = `payload.userId`.
+- **Bootstrap**: the paged traversal is ONE core (`src/bootstrap/paged-snapshot-fetcher.ts`) with a Progress adapter
+  (unchanged public surface) and a Planner adapter (`planner-snapshot-fetcher.ts`); the attacher core is generic with a
+  study-session and a planner binding (`planner-snapshot-attacher.ts`); the orchestrator is one per-source component
+  (`source-bootstrap-orchestrator.ts`) that the study-session orchestrator now delegates to. Both sources share the one
+  precondition resolver (Account eligibility, then the Preparation baseline gate).
+- **Runtime**: the composition root binds BOTH sources into the one backbone pass and exposes one bootstrap target per
+  source (`runtime.bootstrapTargets`). The runner takes `bootstrapTargets: [{ source, listWarmingLearners,
+  bootstrapLearner }]`; each sweep lists every source's `WARMING` learners, interleaves them (the leading source rotates
+  per sweep, so a slow source cannot spend every budget), and backs off per **source + learner**. A source whose listing
+  throws is skipped for that sweep only. `projectionStats()` adds `bySource` (keyed by the source name; counts only).
+- The end-to-end test drives a `planner.day.changed` event and a stand-in Planner owner (the §2.2 route, paginated)
+  through buffering, bootstrap and live application next to the study sessions, also through the runner loop.
 
 ## What it is
 
@@ -165,13 +209,13 @@ and `READ_API_SOURCE_MAX_ATTEMPTS`. It adds **no new environment variable, confi
 
 ## What it deliberately does NOT contain (later, separately authorized slices)
 
-There is still no `LearnerHomeReadModel` aggregate, no Planner / Assessment source, no `preparation_id` in any
+There is still no `LearnerHomeReadModel` aggregate, no Assessment source, no `preparation_id` in any
 checkpoint or L4 table, no HTTP server or BFF route, no dashboard serving, no routing flag / comparison mode /
 RYW overlay, no rebuild workflow, no user-roster enumeration (a learner enters the projection with its first
 event), no new neutral contract and no Spring migration (see `docs/architecture/WAVE4_REMAINING_PLAN.md`).
 `src/__tests__/scope-fence.test.ts` fails if any of that appears: outbound HTTP only under `src/sources/`,
 `fetch` only in the shared helper, each owner's vocabulary only in its own approved client (and each owner's
-configuration names only in `config.ts`), exactly three owner routes, client composition only in the W4-J
+configuration names only in `config.ts`), exactly four owner routes, client composition only in the W4-J
 bootstrap and the W4-K composition root, signal handling / process exit only in the runner entry, and no L4
 coupling or state in the sources layer.
 
@@ -199,6 +243,13 @@ The Progress snapshot client adds two more server-only settings, **required with
 |---|---|
 | `PROGRESS_API_BASE_URL` | The Progress API (http/https, no embedded credentials, query or fragment; a base path prefix is kept). The repository's established name for this location. |
 | `READ_API_PROGRESS_SERVICE_SECRET` | The Stage-1 **pair** credential of caller `read-api` for **Progress only**. Deliberately **not** `PROGRESS_SERVICE_SECRET`: that name means Progress's own Stage-0 universal secret in Progress's process. It must **differ** from `KPSS_PLATFORM_SERVICE_SECRET` (one distinct pair credential per destination); a deployment registers `read-api → <this credential>` in Progress's `PROGRESS_SERVICE_AUTH_CALLERS_JSON`. |
+
+The Planner snapshot client (W4-L) adds two more server-only settings, **required with no default and no fallback**:
+
+| Variable | Use |
+|---|---|
+| `PLANNER_API_BASE_URL` | The Planner API (http/https, no embedded credentials, query or fragment; a base path prefix is kept). |
+| `READ_API_PLANNER_SERVICE_SECRET` | The Stage-1 **pair** credential of caller `read-api` for **Planner only** — never Planner's own Stage-0 secret. It must **differ** from both `KPSS_PLATFORM_SERVICE_SECRET` and `READ_API_PROGRESS_SERVICE_SECRET` (checked from every resolver); a deployment registers `read-api → <this credential>` in Planner's `PLANNER_SERVICE_AUTH_CALLERS_JSON`. |
 
 The Account materialization-eligibility client (W4-H) calls the platform internal API destination and reuses
 `KPSS_PLATFORM_API_BASE_URL` and `KPSS_PLATFORM_SERVICE_SECRET` along with the shared timeout and retry variables;

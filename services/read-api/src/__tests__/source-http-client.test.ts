@@ -7,6 +7,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
+  MAX_SOURCE_RESPONSE_BYTES_EXTENDED_CEILING,
   MAX_SOURCE_RESPONSE_BYTES,
   MAX_SOURCE_RESPONSE_BYTES_CEILING,
   SourceClientUsageError,
@@ -81,5 +82,20 @@ describe("W4-F helper — a per-client response bound", () => {
     for (const bad of [MAX_SOURCE_RESPONSE_BYTES_CEILING + 1, Number.MAX_SAFE_INTEGER, Number.POSITIVE_INFINITY, 0, -1, 1.5, Number.NaN]) {
       expect(() => createSourceHttpClient({ ...base, maxResponseBytes: bad }), String(bad)).toThrow(SourceClientUsageError);
     }
+  });
+
+  it("W4-L D7: the wider planner-snapshot ceiling (8 MiB) applies ONLY when selected explicitly; it is still a hard ceiling", () => {
+    const base = { baseUrl: "http://127.0.0.1:1", credential: SECRET, timeoutMs: 100, maxAttempts: 1 };
+    expect(MAX_SOURCE_RESPONSE_BYTES_EXTENDED_CEILING).toBe(8 * 1024 * 1024);
+    // without selecting it, anything above the 1 MiB ceiling is still refused
+    expect(() => createSourceHttpClient({ ...base, maxResponseBytes: MAX_SOURCE_RESPONSE_BYTES_CEILING + 1 })).toThrow(SourceClientUsageError);
+    expect(() => createSourceHttpClient({ ...base, maxResponseBytes: MAX_SOURCE_RESPONSE_BYTES_EXTENDED_CEILING, responseBoundCeiling: "default" })).toThrow(
+      SourceClientUsageError,
+    );
+    // selected: up to and including 8 MiB, never above
+    const planner = { ...base, responseBoundCeiling: "extended" as const };
+    expect(() => createSourceHttpClient({ ...planner, maxResponseBytes: MAX_SOURCE_RESPONSE_BYTES_EXTENDED_CEILING })).not.toThrow();
+    expect(() => createSourceHttpClient({ ...planner, maxResponseBytes: MAX_SOURCE_RESPONSE_BYTES_EXTENDED_CEILING + 1 })).toThrow(SourceClientUsageError);
+    expect(() => createSourceHttpClient({ ...planner, maxResponseBytes: Number.POSITIVE_INFINITY })).toThrow(SourceClientUsageError);
   });
 });

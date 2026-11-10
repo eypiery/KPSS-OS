@@ -1,6 +1,8 @@
 /**
- * @fileoverview W4-J public surface of the historical study-session bootstrap: domain types, the three components and
- * the orchestrator that composes them. Library exports only; no worker, scheduler or entrypoint.
+ * @fileoverview W4-J public surface of the historical bootstrap: domain types, the three components and the orchestrator that
+ * composes them. W4-L generalised them per source (one paged-snapshot core with a Progress and a Planner adapter, one attacher
+ * core with a study-session and a planner binding, one per-source orchestrator). Library exports only; no worker, scheduler or
+ * entrypoint.
  */
 
 export {
@@ -9,6 +11,7 @@ export {
   assertConsistentPageWatermarks,
   assertPaginatedSnapshotPage,
   assertProgressSnapshotWatermark,
+  assertSourceSnapshotPayload,
   assertStudySessionSnapshotPayload,
   isAttached,
   isProgressSnapshotWatermark,
@@ -18,6 +21,8 @@ export {
   type PaginatedSnapshotPage,
   type PreparationBaselineResult,
   type ProgressSnapshotWatermark,
+  type SnapshotWatermark,
+  type SourceSnapshotPayload,
   type StudySessionSnapshotPayload,
 } from "./types.js";
 export {
@@ -33,6 +38,16 @@ export {
   DEFAULT_MAX_PAGES,
   DEFAULT_MAX_STALE_RESTARTS,
   DEFAULT_STALE_BACKOFF_MS,
+  createPagedSnapshotFetcher,
+  type PagedSnapshotFetchRequest,
+  type PagedSnapshotFetchResult,
+  type PagedSnapshotFetcher,
+  type PagedSnapshotFetcherTuning,
+  type SnapshotPageOutcome,
+  type SnapshotPageRequest,
+  type SnapshotPageSource,
+} from "./paged-snapshot-fetcher.js";
+export {
   createProgressSnapshotFetcher,
   type ProgressSnapshotFetchRequest,
   type ProgressSnapshotFetchResult,
@@ -40,12 +55,37 @@ export {
   type ProgressSnapshotFetcherOptions,
 } from "./progress-snapshot-fetcher.js";
 export {
+  PLANNER_SNAPSHOT_PAGE_DAYS,
+  createPlannerSnapshotFetcher,
+  type PlannerSnapshotFetchResult,
+  type PlannerSnapshotFetcher,
+  type PlannerSnapshotFetcherOptions,
+} from "./planner-snapshot-fetcher.js";
+export {
   createL4SnapshotAttacher,
+  createSourceL4SnapshotAttacher,
   type L4AttachFunction,
   type L4SnapshotAttachResult,
   type L4SnapshotAttacher,
   type L4SnapshotAttacherOptions,
+  type SourceL4AttachFunction,
+  type SourceL4AttachRequest,
+  type SourceL4SnapshotAttacher,
+  type SourceL4SnapshotAttacherOptions,
 } from "./l4-snapshot-attacher.js";
+export {
+  createPlannerSnapshotAttacher,
+  type PlannerL4AttachFunction,
+  type PlannerSnapshotAttacher,
+  type PlannerSnapshotAttacherOptions,
+} from "./planner-snapshot-attacher.js";
+export {
+  createSourceBootstrapOrchestrator,
+  type SourceBootstrapOrchestrator,
+  type SourceBootstrapOrchestratorDeps,
+  type SourceBootstrapRequest,
+  type SourceSnapshotFetcher,
+} from "./source-bootstrap-orchestrator.js";
 export {
   createStudySessionBootstrapOrchestrator,
   type StudySessionBootstrapOrchestrator,

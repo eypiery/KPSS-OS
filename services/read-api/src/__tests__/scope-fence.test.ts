@@ -9,6 +9,12 @@
  * contract or a new Spring migration), and pin the database-ownership / zero-fallback rules. Every earlier
  * ban was NARROWED to exact approved files, never dropped; the two-client set is a slice fence, not
  * permanent architecture.
+ *
+ * W4-L adds the Planner source the same way, by EXACT files only: the one-page Planner snapshot client (its contract
+ * vocabulary lives only there, in the bootstrap allow-list and in the composition root), the Planner destination names only
+ * in config.ts, the `planner.day.changed` binding / projector / snapshot helper / L4 tables only in their exact files, a
+ * FOURTH owner route, the generalised paged-snapshot core as the bootstrap's only timer, and the runtime wiring both sources.
+ * Every new allowance is proven to bite.
  */
 
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
@@ -49,6 +55,7 @@ const SOURCES_DIR = "src/sources/";
 const HTTP_HELPER = "src/sources/http-source-client.ts";
 const PREPARATION_CLIENT = "src/sources/preparation-baseline-client.ts";
 const PROGRESS_CLIENT = "src/sources/progress-snapshot-client.ts";
+const PLANNER_CLIENT = "src/sources/planner-snapshot-client.ts";
 const ACCOUNT_CLIENT = "src/sources/account-materialization-client.ts";
 const CONFIG = "src/config.ts";
 const BARREL = "src/index.ts";
@@ -61,6 +68,11 @@ const BOOTSTRAP_FILES = [
   "src/bootstrap/l4-snapshot-attacher.ts",
   "src/bootstrap/study-session-bootstrap-orchestrator.ts",
   "src/bootstrap/index.ts",
+  // W4-L: the generalised paged-snapshot core, the Planner adapter and attacher, and the per-source orchestrator
+  "src/bootstrap/paged-snapshot-fetcher.ts",
+  "src/bootstrap/planner-snapshot-fetcher.ts",
+  "src/bootstrap/planner-snapshot-attacher.ts",
+  "src/bootstrap/source-bootstrap-orchestrator.ts",
 ];
 const allowsBootstrap = (f: string): boolean => BOOTSTRAP_FILES.includes(f);
 
@@ -71,8 +83,10 @@ const allowsBootstrap = (f: string): boolean => BOOTSTRAP_FILES.includes(f);
  */
 const COMPOSITION_ROOT = "src/runtime/composition.ts";
 const STUDY_SESSION_SOURCE = "src/projection/study-session-source.ts";
+/** W4-L: the production Planner source binding (the only file that may subscribe to the Planner event). */
+const PLANNER_DAYS_SOURCE = "src/projection/planner-days-source.ts";
 const RUNNER_ENTRY = "src/runner-index.ts";
-const RUNTIME_FILES = [COMPOSITION_ROOT, STUDY_SESSION_SOURCE, RUNNER_ENTRY, "src/runtime/projection-runner.ts", "src/runtime/warming-learners.ts"];
+const RUNTIME_FILES = [COMPOSITION_ROOT, STUDY_SESSION_SOURCE, PLANNER_DAYS_SOURCE, RUNNER_ENTRY, "src/runtime/projection-runner.ts", "src/runtime/warming-learners.ts"];
 
 /** A scan with a PER-FILE transform and exemption (the barrel is scanned without its `./sources/` re-exports). */
 function scan(re: RegExp, opts: { skip?: (file: string) => boolean; transform?: (file: string, code: string) => string } = {}): string[] {
@@ -101,8 +115,24 @@ const withoutApprovedStudySessionSnapshotVocabulary = (file: string, code: strin
   const exactIdentifiers = new RegExp(`\\b(?:${STUDY_SESSION_SNAPSHOT_ALLOWED_IDENTIFIERS.join("|")})\\b`, "g");
   return code.replace(exactIdentifiers, "");
 };
+/**
+ * W4-L: the Planner client legitimately names the two snapshot failure codes its OWN contract shares with Progress
+ * (`SNAPSHOT_STALE`, `INVALID_CURSOR`, also spelled as its lower-case outcome labels). Exactly those two tokens are stripped,
+ * and only in that exact file, before the Progress snapshot scan; every other Progress snapshot word stays fenced there.
+ */
+const SHARED_SNAPSHOT_FAILURE_CODES = /\b(?:SNAPSHOT_STALE|INVALID_CURSOR)\b/gi;
+const withoutPlannerSharedFailureCodes = (file: string, code: string): string =>
+  file === PLANNER_CLIENT ? code.replace(SHARED_SNAPSHOT_FAILURE_CODES, "") : code;
 const withoutApprovedSnapshotSourcesVocabulary = (file: string, code: string): string =>
-  withoutSourcesReexports(file, withoutApprovedStudySessionSnapshotVocabulary(file, code));
+  withoutSourcesReexports(file, withoutPlannerSharedFailureCodes(file, withoutApprovedStudySessionSnapshotVocabulary(file, code)));
+
+/** W4-L's local L4 attachment helper may use these exact identifiers of its own name; it is not an HTTP client. */
+const PLANNER_SNAPSHOT_HELPER = "src/projection/planner-day-snapshot.ts";
+const PLANNER_SNAPSHOT_HELPER_ALLOWED_IDENTIFIERS = ["AttachPlannerDaySnapshotOptions", "attachPlannerDaySnapshot"] as const;
+const withoutApprovedPlannerSnapshotHelperVocabulary = (file: string, code: string): string =>
+  file === PLANNER_SNAPSHOT_HELPER ? code.replace(new RegExp(`\\b(?:${PLANNER_SNAPSHOT_HELPER_ALLOWED_IDENTIFIERS.join("|")})\\b`, "g"), "") : code;
+const withoutApprovedPlannerSnapshotVocabulary = (file: string, code: string): string =>
+  withoutSourcesReexports(file, withoutApprovedPlannerSnapshotHelperVocabulary(file, code));
 
 /** Every shipped file whose (comment-free) code matches — a readable failure instead of a source dump. */
 function offenders(re: RegExp, applies: (file: string) => boolean = () => true, transform: (code: string) => string = (c) => c): string[] {
@@ -142,6 +172,9 @@ describe("W4-B scope fence — nothing beyond the substrate", () => {
     "src/projection/study-session-snapshot.ts",
     STUDY_SESSION_SOURCE,
     COMPOSITION_ROOT,
+    // W4-L: the planner projector and snapshot helper write the `learner_home_planner_*` read-model rows
+    "src/projection/planner-day-projector.ts",
+    "src/projection/planner-day-snapshot.ts",
   ];
   const allowsStudySessionVocab = (f: string): boolean => STUDY_SESSION_VOCAB_FILES.includes(f);
 
@@ -202,7 +235,13 @@ describe("W4-B scope fence — nothing beyond the substrate", () => {
       "src/bootstrap/l4-snapshot-attacher.ts",
       "src/bootstrap/study-session-bootstrap-orchestrator.ts",
       "src/bootstrap/index.ts",
+      "src/bootstrap/paged-snapshot-fetcher.ts",
+      "src/bootstrap/planner-snapshot-fetcher.ts",
+      "src/bootstrap/planner-snapshot-attacher.ts",
+      "src/bootstrap/source-bootstrap-orchestrator.ts",
     ]);
+    // every listed file ships (no stale allowance)
+    for (const f of BOOTSTRAP_FILES) expect(sources.map((s) => s.file), f).toContain(f);
     expect(BOOTSTRAP_FILES.every((f) => /^src\/bootstrap\/[a-z0-9-]+\.ts$/.test(f) && !/[*?]/.test(f))).toBe(true);
     for (const f of BOOTSTRAP_FILES) expect(allowsBootstrap(f)).toBe(true);
     expect(allowsBootstrap("src/bootstrap/extra.ts")).toBe(false);
@@ -303,10 +342,11 @@ describe("W4-B scope fence — nothing beyond the substrate", () => {
     }
   });
 
-  it("calls exactly THREE owner routes in the whole package: the migrated-baseline GET, the Progress snapshot GET and the Account materialization-eligibility GET — a fourth fails", () => {
+  it("calls exactly FOUR owner routes in the whole package: the migrated-baseline GET, the Progress snapshot GET, the Account materialization-eligibility GET and the Planner day snapshot GET — a fifth fails", () => {
     const routes = new Set(sources.flatMap((s) => s.code.match(/\/v1\/internal\/[A-Za-z0-9_\-/]*/g) ?? []));
     expect([...routes].sort()).toEqual([
       "/v1/internal/account-lifecycle/materialization-eligibility",
+      "/v1/internal/planner/days/snapshot",
       "/v1/internal/preparation/migrated-baseline",
       "/v1/internal/progress/study-sessions/snapshot",
     ]);
@@ -332,21 +372,26 @@ describe("W4-B scope fence — nothing beyond the substrate", () => {
     expect(scan(/from\s+["'](?:\.\.?\/)+(?:[a-z-]+\/)*sources\//, { skip: (f) => f.startsWith(SOURCES_DIR) || f === BARREL || allowsBootstrap(f) || f === COMPOSITION_ROOT })).toEqual([]);
   });
 
-  it("the sources layer is EXACTLY the approved capability: the helper, the shared errors and the three owner clients (a W4-H slice fence)", () => {
-    expect(sources.map((s) => s.file).filter((f) => f.startsWith(SOURCES_DIR)).sort()).toEqual([ACCOUNT_CLIENT, HTTP_HELPER, PREPARATION_CLIENT, PROGRESS_CLIENT, "src/sources/source-errors.ts"]);
+  it("the sources layer is EXACTLY the approved capability: the helper, the shared errors and the four owner clients (a W4-L slice fence)", () => {
+    expect(sources.map((s) => s.file).filter((f) => f.startsWith(SOURCES_DIR)).sort()).toEqual([ACCOUNT_CLIENT, HTTP_HELPER, PLANNER_CLIENT, PREPARATION_CLIENT, PROGRESS_CLIENT, "src/sources/source-errors.ts"]);
   });
 
-  it("the three owner clients are NOT composed: none knows another, and nothing but the barrel imports more than one", () => {
+  it("the four owner clients are NOT composed: none knows another, and nothing but the barrel imports more than one", () => {
     const progress = sources.find((s) => s.file === PROGRESS_CLIENT)!.code;
     const preparation = sources.find((s) => s.file === PREPARATION_CLIENT)!.code;
     const account = sources.find((s) => s.file === ACCOUNT_CLIENT)!.code;
+    const planner = sources.find((s) => s.file === PLANNER_CLIENT)!.code;
+    expect(planner, "the Planner client must carry no Account / Preparation / Progress vocabulary or import").not.toMatch(/account|materialization|preparation|progress/i);
+    for (const [name, code] of [["Account", account], ["Preparation", preparation], ["Progress", progress]] as const) {
+      expect(code, `the ${name} client must carry no Planner vocabulary or import`).not.toMatch(/planner/i);
+    }
     expect(account, "the Account client must carry no Preparation / migrated-baseline / Progress vocabulary or import").not.toMatch(/preparation|migrated[_-]?baseline|progress/i);
     expect(preparation, "the Preparation client must carry no Account vocabulary or import").not.toMatch(/account|materialization/i);
     expect(progress, "the Progress client must carry no Account vocabulary or import").not.toMatch(/account|materialization/i);
     expect(progress, "the Progress client must carry no Preparation vocabulary, id or import").not.toMatch(/preparation/i);
     expect(preparation, "the Preparation client must carry no Progress vocabulary or import").not.toMatch(/progress/i);
     for (const s of sources) {
-      const named = [/preparation-baseline-client/, /progress-snapshot-client/, /account-materialization-client/].filter((re) => re.test(s.code));
+      const named = [/preparation-baseline-client/, /progress-snapshot-client/, /account-materialization-client/, /planner-snapshot-client/].filter((re) => re.test(s.code));
       if (named.length > 1) expect([BARREL, COMPOSITION_ROOT], "only the barrel and the composition root may name more than one client").toContain(s.file);
     }
   });
@@ -433,7 +478,7 @@ describe("W4-B scope fence — nothing beyond the substrate", () => {
 
   it("the sources layer has NO L4 coupling: siblings only, no store / engine / backbone / env, and the L4 layers do not import it", () => {
     const layer = sources.filter((s) => s.file.startsWith(SOURCES_DIR));
-    expect(layer).toHaveLength(5);
+    expect(layer).toHaveLength(6);
     for (const s of layer) {
       for (const m of s.code.matchAll(/(?:from|import)\s+["'](\.[^"']*)["']/g)) {
         expect(m[1], `${s.file} imports ${m[1]}`).toMatch(/^\.\/[a-z-]+\.js$/);
@@ -519,12 +564,130 @@ describe("W4-B scope fence — nothing beyond the substrate", () => {
     }
   });
 
+  it("no other service names the Read API's Planner credential variable (single owner; Planner registers read-api in its own registry)", () => {
+    const servicesDir = join(repoRoot, "services");
+    for (const svc of readdirSync(servicesDir)) {
+      if (svc === "read-api" || svc === "spring-platform") continue;
+      const base = join(servicesDir, svc);
+      if (!statSync(base).isDirectory()) continue;
+      for (const f of walk(base)) {
+        if (!/\.(ts|tsx|js|mjs|cjs|json|yml|yaml|env)$/.test(f)) continue;
+        expect(readFileSync(f, "utf8"), relative(repoRoot, f)).not.toMatch(/READ_API_PLANNER_SERVICE_SECRET/);
+      }
+    }
+  });
+
   it("registers read-api as the SOLE owner of its database variables in the boundary tooling", () => {
     const text = readFileSync(join(repoRoot, "scripts/check-core-runtime-boundaries.ts"), "utf8");
     expect(text).toMatch(/ownerKey:\s*"read-api"/);
     expect(text).toMatch(/envVars:\s*\["READ_API_DATABASE_URL",\s*"TEST_READ_API_DATABASE_URL"\]/);
     expect(text).toMatch(/allowedPathPrefixes:\s*\["services\/read-api\/"\]/);
     expect(text).toMatch(/"READ_API_DATABASE_URL",\s*\n\s*"TEST_READ_API_DATABASE_URL",\s*\n\];/);
+  });
+});
+
+describe("W4-L Planner fence — the second source by exact files only", () => {
+  /** Banned EVERYWHERE but the exact read-model / binding files: the Planner event and the planner L4 tables. */
+  const PLANNER_BANNED_EVERYWHERE = /planner\.day\.changed|PLANNER_DAY_CHANGED|PlannerDayChanged|planner_day_changed|learner_home_planner/i;
+  const PLANNER_VOCAB_FILES = [
+    "src/db/migrate.ts",
+    "src/projection/subject-fence.ts",
+    "src/projection/planner-day-projector.ts",
+    "src/projection/planner-day-snapshot.ts",
+    PLANNER_DAYS_SOURCE,
+  ];
+  const allowsPlannerVocab = (f: string): boolean => PLANNER_VOCAB_FILES.includes(f);
+  /** The Planner snapshot contract / client vocabulary: ONLY in the Planner client, the bootstrap allow-list and the composition root. */
+  const PLANNER_SNAPSHOT_VOCAB = /planner_snapshot|PlannerSnapshot|PlannerDaySnapshot|planner_day_snapshot|getDaySnapshot|\/v1\/internal\/planner|PLANNER_DAY_SNAPSHOT/i;
+  /** The Planner destination's configuration names: ONLY in config.ts. */
+  const PLANNER_ENV_NAMES = /PLANNER_API_BASE_URL|READ_API_PLANNER_SERVICE_SECRET/;
+  /** The Planner's OWN Stage-0 secret name: banned in EVERY file, no exemption. */
+  const PLANNER_BARE_SECRET = /(?<![A-Z0-9_])PLANNER_SERVICE_SECRET/i;
+  const PLANNER_PAGE_ORCHESTRATION = /\bwhile\b|\bdo\s*\{|\.fetchPlannerDaySnapshotPage\(|cursor\s*:\s*undefined|delete\s+[\w.]+\.cursor|cursor\s*[:=]\s*[\w.]*\bnextCursor\b/;
+  const CURSOR_DECODING = /\bBuffer\b|\batob\b|\btoa\b|\bbtoa\b|base64|JSON\.parse|decodeURIComponent|encodeURIComponent|\bTextDecoder\b|\bTextEncoder\b/;
+  const foreignCursorAssignments = (code: string): string[] =>
+    [...code.matchAll(/\b(?:query|request)\.cursor\s*=\s*([^;]+);/g)].map((m) => m[1].trim()).filter((rhs) => rhs !== "request.cursor");
+
+  it("the Planner event and the planner L4 tables appear ONLY in the exact read-model / binding files", () => {
+    expect(scan(PLANNER_BANNED_EVERYWHERE, { skip: allowsPlannerVocab })).toEqual([]);
+    expect(PLANNER_VOCAB_FILES.every((f) => !/[*?]/.test(f))).toBe(true);
+    // non-vacuous: each allowed file really carries it
+    for (const f of PLANNER_VOCAB_FILES) expect(sources.find((s) => s.file === f)!.code, f).toMatch(PLANNER_BANNED_EVERYWHERE);
+    // only the binding subscribes to the event type
+    expect(scan(/PLANNER_DAY_CHANGED_EVENT_TYPE/, { skip: (f) => f === PLANNER_DAYS_SOURCE })).toEqual([]);
+  });
+
+  it("the Planner snapshot vocabulary lives ONLY in the Planner client, the bootstrap allow-list and the composition root (and the barrel's re-export)", () => {
+    expect(scan(PLANNER_SNAPSHOT_VOCAB, { skip: (f) => f === PLANNER_CLIENT || allowsBootstrap(f) || f === COMPOSITION_ROOT, transform: withoutApprovedPlannerSnapshotVocabulary })).toEqual([]);
+    const client = sources.find((s) => s.file === PLANNER_CLIENT)!;
+    expect(client.code.match(/\/v1\/internal\/planner\/days\/snapshot/g)).toHaveLength(1);
+    expect(client.code).toMatch(/isPlannerDaySnapshotResponse/);
+    const barrel = sources.find((s) => s.file === BARREL)!;
+    expect(barrel.code).toMatch(/createPlannerSnapshotClient/);
+    expect(withoutSourcesReexports(BARREL, barrel.code)).not.toMatch(/createPlannerSnapshotClient/);
+    // the helper allowance is exact identifiers in the exact file
+    const helper = sources.find((s) => s.file === PLANNER_SNAPSHOT_HELPER)!;
+    for (const identifier of PLANNER_SNAPSHOT_HELPER_ALLOWED_IDENTIFIERS) expect(helper.code).toContain(identifier);
+  });
+
+  it("the Planner base URL and destination credential names live ONLY in config.ts, and the Planner's own secret name nowhere", () => {
+    expect(scan(PLANNER_ENV_NAMES, { skip: (f) => f === CONFIG })).toEqual([]);
+    expect(scan(PLANNER_BARE_SECRET)).toEqual([]);
+    const config = sources.find((s) => s.file === CONFIG)!;
+    expect(config.code).toMatch(/PLANNER_API_BASE_URL/);
+    expect(config.code).toMatch(/READ_API_PLANNER_SERVICE_SECRET/);
+  });
+
+  it("the Planner client is ONE page per call and treats the cursor as opaque — no loop, no restart, no decoding", () => {
+    const client = sources.find((s) => s.file === PLANNER_CLIENT)!.code;
+    expect(client.match(/\.getJson\(/g), "exactly one owner request per call").toHaveLength(1);
+    expect(client.match(PLANNER_PAGE_ORCHESTRATION)).toBeNull();
+    expect(client.match(CURSOR_DECODING)).toBeNull();
+    expect(client.match(/query\.cursor\s*=\s*request\.cursor\s*;/g)).toHaveLength(1);
+    expect(foreignCursorAssignments(client)).toEqual([]);
+  });
+
+  it("…and every W4-L detector and allowance BITES", () => {
+    // the planner event / read model outside an allowed file
+    expect(allowsPlannerVocab("src/projection/apply-engine.ts")).toBe(false);
+    expect(allowsPlannerVocab(COMPOSITION_ROOT)).toBe(false);
+    for (const positive of ["planner.day.changed", "PLANNER_DAY_CHANGED_EVENT_TYPE", "validatePlannerDayChangedEvent(e)", "DELETE FROM learner_home_planner_days"]) {
+      expect(PLANNER_BANNED_EVERYWHERE.test(positive), positive).toBe(true);
+    }
+    for (const negative of ["planner.days", "PlannerDayState", "createPlannerDayProjector", "PLANNER_DAYS_SOURCE_NAME"]) {
+      expect(PLANNER_BANNED_EVERYWHERE.test(negative), negative).toBe(false);
+    }
+    // the snapshot vocabulary; the helper strip is exact (identifiers, file)
+    for (const positive of ['"/v1/internal/planner/days/snapshot"', "isPlannerDaySnapshotResponse", "PLANNER_DAY_SNAPSHOT_MAX_LIMIT", "createPlannerSnapshotClient", "planner.getDaySnapshot"]) {
+      expect(PLANNER_SNAPSHOT_VOCAB.test(positive), positive).toBe(true);
+    }
+    expect(PLANNER_SNAPSHOT_VOCAB.test(withoutApprovedPlannerSnapshotHelperVocabulary(PLANNER_SNAPSHOT_HELPER, "attachPlannerDaySnapshot(sql, o)"))).toBe(false);
+    expect(PLANNER_SNAPSHOT_VOCAB.test(withoutApprovedPlannerSnapshotHelperVocabulary(PLANNER_SNAPSHOT_HELPER, "isPlannerDaySnapshotResponse(x)"))).toBe(true);
+    expect(PLANNER_SNAPSHOT_VOCAB.test(withoutApprovedPlannerSnapshotHelperVocabulary("src/projection/other.ts", "attachPlannerDaySnapshot(sql, o)"))).toBe(true);
+    // the Progress snapshot scan strips ONLY the two shared failure codes, ONLY in the Planner client
+    expect(withoutPlannerSharedFailureCodes(PLANNER_CLIENT, "SNAPSHOT_STALE INVALID_CURSOR")).toBe(" ");
+    expect(withoutPlannerSharedFailureCodes(PLANNER_CLIENT, '"snapshot_stale" | "invalid_cursor"')).toBe('"" | ""');
+    expect(withoutPlannerSharedFailureCodes(PLANNER_CLIENT, "progress_snapshot")).toBe("progress_snapshot");
+    expect(withoutPlannerSharedFailureCodes("src/runtime/composition.ts", "SNAPSHOT_STALE")).toBe("SNAPSHOT_STALE");
+    expect(/getStudySessionSnapshot/.test(withoutPlannerSharedFailureCodes(PLANNER_CLIENT, "getStudySessionSnapshot()"))).toBe(true);
+    // env names and the bare secret
+    for (const positive of ["env.PLANNER_API_BASE_URL", "READ_API_PLANNER_SERVICE_SECRET"]) expect(PLANNER_ENV_NAMES.test(positive), positive).toBe(true);
+    for (const negative of ["PROGRESS_API_BASE_URL", "KPSS_PLATFORM_SERVICE_SECRET", "READ_API_SOURCE_TIMEOUT_MS"]) expect(PLANNER_ENV_NAMES.test(negative), negative).toBe(false);
+    expect(PLANNER_BARE_SECRET.test("process.env.PLANNER_SERVICE_SECRET")).toBe(true);
+    expect(PLANNER_BARE_SECRET.test("READ_API_PLANNER_SERVICE_SECRET")).toBe(false);
+    // the one-page discipline
+    for (const positive of [
+      "while (page.nextCursor) { page = await this.next(page.nextCursor); }",
+      "return this.fetchPlannerDaySnapshotPage({ ...request, cursor: undefined });",
+      "const next = { userId, cursor: page.nextCursor };",
+    ]) {
+      expect(PLANNER_PAGE_ORCHESTRATION.test(positive), positive).toBe(true);
+    }
+    expect(PLANNER_PAGE_ORCHESTRATION.test("if (request.cursor !== undefined) query.cursor = request.cursor;")).toBe(false);
+    // the four-client composition rule flags a non-root file wiring the Planner client with another
+    const synthetic = [{ file: "src/runtime/projection-runner.ts", code: 'import "../sources/planner-snapshot-client.js"; import "../sources/progress-snapshot-client.js";' }];
+    const multi = synthetic.filter((x) => [/progress-snapshot-client/, /planner-snapshot-client/].filter((re) => re.test(x.code)).length > 1 && ![BARREL, COMPOSITION_ROOT].includes(x.file));
+    expect(multi).toHaveLength(1);
   });
 });
 
@@ -536,14 +699,19 @@ describe("W4-K runtime fence — one composition root, one entry point, nothing 
     expect(sources.map((s) => s.file).filter((f) => f.startsWith("src/runtime/") && !RUNTIME_FILES.includes(f))).toEqual([]);
   });
 
-  it("the composition root is the ONLY non-barrel file that wires more than one owner client — and it wires all three", () => {
+  it("the composition root is the ONLY non-barrel file that wires more than one owner client — and it wires all four", () => {
     const multi = sources
-      .filter((s) => [/preparation-baseline-client/, /progress-snapshot-client/, /account-materialization-client/].filter((re) => re.test(s.code)).length > 1)
+      .filter((s) => [/preparation-baseline-client/, /progress-snapshot-client/, /account-materialization-client/, /planner-snapshot-client/].filter((re) => re.test(s.code)).length > 1)
       .map((s) => s.file)
       .sort();
     expect(multi).toEqual([COMPOSITION_ROOT, BARREL].sort());
     const root = sources.find((s) => s.file === COMPOSITION_ROOT)!.code;
-    for (const factory of ["createMaterializationEligibilityClient", "createMigratedBaselineClient", "createProgressSnapshotClient"]) expect(root).toMatch(new RegExp(`\\b${factory}\\(`));
+    for (const factory of ["createMaterializationEligibilityClient", "createMigratedBaselineClient", "createProgressSnapshotClient", "createPlannerSnapshotClient"]) expect(root).toMatch(new RegExp(`\\b${factory}\\(`));
+    // …and it binds BOTH ordered sources into the one consume pass and gives each its own bootstrap target
+    expect(root).toMatch(/\bstudySessionsSourceBinding\(/);
+    expect(root).toMatch(/\bplannerDaysSourceBinding\(/);
+    expect(root).toMatch(/source:\s*STUDY_SESSIONS_SOURCE_NAME/);
+    expect(root).toMatch(/source:\s*PLANNER_DAYS_SOURCE_NAME/);
   });
 
   it("the runner entry only composes: it imports config, migrations, the composition root and the runner — and reads no env itself", () => {
@@ -556,11 +724,17 @@ describe("W4-K runtime fence — one composition root, one entry point, nothing 
   it("waits / timers exist ONLY in the runner loop, the approved snapshot retry pacing and the runner's shutdown grace (and the HTTP request deadline)", () => {
     const TIMERS = /\bscheduler\.wait\b|timers\/promises|\bAbortSignal\.timeout\b/;
     // the runner loop, the snapshot restart pacing, the runner's shutdown grace and the shared HTTP helper's per-request deadline
-    const allowed = ["src/runtime/projection-runner.ts", "src/bootstrap/progress-snapshot-fetcher.ts", RUNNER_ENTRY, HTTP_HELPER];
+    // (W4-L: the restart pacing moved, unchanged, from the Progress fetcher into the ONE paged-snapshot core both adapters use)
+    const allowed = ["src/runtime/projection-runner.ts", "src/bootstrap/paged-snapshot-fetcher.ts", RUNNER_ENTRY, HTTP_HELPER];
     expect(offenders(TIMERS, (f) => !allowed.includes(f))).toEqual([]);
     // non-vacuous: every approved file really uses one, and the detector bites on a synthetic offender
     for (const f of allowed) expect(sources.find((s) => s.file === f)!.code).toMatch(TIMERS);
     expect(TIMERS.test('import { scheduler } from "node:timers/promises"; await scheduler.wait(5);')).toBe(true);
+    // the adapters own no timer of their own: a wait in either is flagged
+    for (const adapter of ["src/bootstrap/progress-snapshot-fetcher.ts", "src/bootstrap/planner-snapshot-fetcher.ts"]) {
+      expect(allowed.includes(adapter), adapter).toBe(false);
+      expect(sources.find((x) => x.file === adapter)!.code, adapter).not.toMatch(TIMERS);
+    }
   });
 
   it("…and those detectors BITE: a signal handler or an exit anywhere else is flagged", () => {

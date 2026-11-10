@@ -36,6 +36,8 @@ export const L4_TABLE_INVENTORY = {
     note: "routable quarantine rows carry user_id + the validated envelope; unroutable rows carry NO user data and are not user-attributable",
   },
   learner_home_study_sessions: { category: "PURGED_BY_USER_ID", note: "LearnerHome study-session read-model rows (keyed by projection version + user)" },
+  learner_home_planner_days: { category: "PURGED_BY_USER_ID", note: "LearnerHome planner program-day rows (keyed by projection version + user)" },
+  learner_home_planner_tasks: { category: "PURGED_BY_USER_ID", note: "LearnerHome planner task rows (keyed by projection version + user)" },
   projection_subject_fence: { category: "RETAINED_FENCE", note: "the local anti-resurrection fence itself — retained on purpose" },
 } as const;
 
@@ -76,6 +78,8 @@ export async function fenceAndPurgeUser(sql: postgres.Sql, userId: string, optio
     const quarantined = await tx`DELETE FROM projection_quarantine WHERE user_id = ${userId}::uuid RETURNING event_id`;
     const checkpoints = await tx`DELETE FROM projection_checkpoints WHERE user_id = ${userId}::uuid RETURNING source_stream`;
     await tx`DELETE FROM learner_home_study_sessions WHERE user_id = ${userId}::uuid`;
+    await tx`DELETE FROM learner_home_planner_tasks WHERE user_id = ${userId}::uuid`;
+    await tx`DELETE FROM learner_home_planner_days WHERE user_id = ${userId}::uuid`;
     for (const purge of options.purgers ?? []) await purge(tx, userId);
     await options.beforeCommit?.();
     return {

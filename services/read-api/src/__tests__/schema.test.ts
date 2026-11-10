@@ -21,11 +21,13 @@ afterAll(async () => {
 const NON_TEST = `table_name NOT LIKE 'w4b\\_test\\_%'`;
 
 describe("W4-B L4 schema", () => {
-  it("is exactly the four projection tables plus the LearnerHome study-session table — and NO generic consumer inbox", async () => {
+  it("is exactly the four projection tables plus the LearnerHome study-session and planner tables — and NO generic consumer inbox", async () => {
     const rows = await db.sql.unsafe(`
       SELECT table_name FROM information_schema.tables
       WHERE table_schema = current_schema() AND table_type = 'BASE TABLE' AND ${NON_TEST} ORDER BY table_name`);
     expect(rows.map((r) => String(r.table_name))).toEqual([
+      "learner_home_planner_days",
+      "learner_home_planner_tasks",
       "learner_home_study_sessions",
       "projection_checkpoints",
       "projection_gap_buffer",
@@ -54,6 +56,56 @@ describe("W4-B L4 schema", () => {
     );
     const idx = await db.sql.unsafe(`SELECT indexdef FROM pg_indexes WHERE schemaname = current_schema() AND indexname = 'idx_learner_home_study_sessions_user'`);
     expect(String(idx[0]?.indexdef)).toMatch(/\(projection_version, user_id\)/);
+  });
+
+  it("W4-L planner tables: version-keyed composite PKs, exact column sets (no watermark, no free text but the title), user indexes", async () => {
+    const pkOf = async (table: string) =>
+      (
+        await db.sql.unsafe(`
+          SELECT a.attname FROM pg_index i
+          JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = ANY(i.indkey)
+          WHERE i.indrelid = '${table}'::regclass AND i.indisprimary ORDER BY array_position(i.indkey::int[], a.attnum)`)
+      ).map((r) => String(r.attname));
+    const colsOf = async (table: string) =>
+      (await db.sql.unsafe(`SELECT column_name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = '${table}'`))
+        .map((c) => String(c.column_name))
+        .sort();
+    expect(await pkOf("learner_home_planner_days")).toEqual(["projection_version", "user_id", "program_day_id"]);
+    expect(await pkOf("learner_home_planner_tasks")).toEqual(["projection_version", "user_id", "task_id"]);
+    expect(await colsOf("learner_home_planner_days")).toEqual(
+      ["closed", "created_at", "day_date", "day_number", "is_buffer", "is_exam_day", "is_rest_day", "phase", "program_day_id", "projection_version", "updated_at", "user_id"],
+    );
+    expect(await colsOf("learner_home_planner_tasks")).toEqual(
+      ["carried", "created_at", "program_day_id", "projection_version", "sort_order", "status", "subject_key", "target_questions", "task_id", "task_type", "title", "topic_key", "updated_at", "user_id"],
+    );
+    const idx = await db.sql.unsafe(`SELECT indexname, indexdef FROM pg_indexes WHERE schemaname = current_schema() AND indexname IN ('idx_learner_home_planner_days_user', 'idx_learner_home_planner_tasks_day') ORDER BY indexname`);
+    expect(idx.map((r) => String(r.indexdef))).toEqual([expect.stringMatching(/\(projection_version, user_id, day_date\)/), expect.stringMatching(/\(projection_version, user_id, program_day_id\)/)]);
+  });
+
+  it("W4-L planner tables refuse values outside the closed day / task domain", async () => {
+    const user = randomUUID();
+    const day = (over: Record<string, string> = {}) => {
+      const v = { projection_version: "1", user_id: `'${user}'`, program_day_id: `'${randomUUID()}'`, day_date: "'2026-09-07'", day_number: "1", phase: "'temel'", is_buffer: "false", is_rest_day: "false", is_exam_day: "false", closed: "false", ...over };
+      return `INSERT INTO learner_home_planner_days (${Object.keys(v).join(",")}) VALUES (${Object.values(v).join(",")})`;
+    };
+    const task = (over: Record<string, string> = {}) => {
+      const v = { projection_version: "1", user_id: `'${user}'`, task_id: `'${randomUUID()}'`, program_day_id: `'${randomUUID()}'`, task_type: "'tekrar'", status: "'bekliyor'", title: "'t'", carried: "false", sort_order: "0", ...over };
+      return `INSERT INTO learner_home_planner_tasks (${Object.keys(v).join(",")}) VALUES (${Object.values(v).join(",")})`;
+    };
+    await db.sql.unsafe(day());
+    await db.sql.unsafe(task());
+    // W4-L D5: the boundary values are accepted (title 200 code points, keys 128 — over the interim 64)
+    await db.sql.unsafe(task({ title: `'${"\u{1F4DA}".repeat(200)}'`, subject_key: `'${"k".repeat(128)}'`, topic_key: `'${"t".repeat(128)}'` }));
+    const badDays: Array<Record<string, string>> = [{ day_number: "0" }, { day_number: "83" }, { phase: "'other'" }, { projection_version: "0" }];
+    for (const bad of badDays) {
+      await expect(db.sql.unsafe(day(bad)), JSON.stringify(bad)).rejects.toThrow();
+    }
+    const badTasks: Array<Record<string, string>> = [{ task_type: "'other'" }, { status: "'done'" }, { title: "''" }, { title: `'${"x".repeat(201)}'` }, { subject_key: `'${"k".repeat(129)}'` }, { topic_key: `'${"t".repeat(129)}'` }, { title: `'${"\u{1F4DA}".repeat(201)}'` }, { target_questions: "-1" }, { target_questions: "32768" }, { sort_order: "32768" }];
+    for (const bad of badTasks) {
+      await expect(db.sql.unsafe(task(bad)), JSON.stringify(bad)).rejects.toThrow();
+    }
+    await db.sql.unsafe(`DELETE FROM learner_home_planner_tasks WHERE user_id = '${user}'`);
+    await db.sql.unsafe(`DELETE FROM learner_home_planner_days WHERE user_id = '${user}'`);
   });
 
   it("exports a connection-owning migrate entry that refuses to run without its own URL", async () => {
@@ -120,8 +172,59 @@ describe("W4-B L4 schema", () => {
     const ins = (seq: number, env: string) => `INSERT INTO projection_gap_buffer (projection_name, projection_version, source_name, source_stream, sequence, event_id, envelope)
                     VALUES ('${p.name}', 1, '${SOURCE}', '${stream}', ${seq}, '${randomUUID()}', '${env}'::jsonb)`;
     await expect(db.sql.unsafe(ins(0, '{"a":1}'))).rejects.toThrow();
-    await expect(db.sql.unsafe(ins(2, JSON.stringify({ pad: "x".repeat(9000) })))).rejects.toThrow();
+    // W4-L D1 (amended §6.1): the bound is 262 144 bytes — a 9 000-byte envelope (over the former 8 KiB) and a
+    // 70 000-byte one (over the interim 64 KiB) are accepted, a 270 000-byte one is not
+    await expect(db.sql.unsafe(ins(5, JSON.stringify({ pad: "x".repeat(270_000) })))).rejects.toThrow();
+    await db.sql.unsafe(ins(4, JSON.stringify({ pad: "x".repeat(70_000) })));
+    await db.sql.unsafe(ins(3, JSON.stringify({ pad: "x".repeat(9000) })));
     await db.sql.unsafe(ins(2, '{"a":1}'));
     await expect(db.sql.unsafe(ins(2, '{"a":2}'))).rejects.toThrow(); // one buffered row per (stream, sequence)
+  });
+
+  it("W4-L D1: the quarantine envelope bound is 262 144 bytes too", async () => {
+    const p = uniqueProjection();
+    const stream = randomUUID();
+    await db.sql.unsafe(`INSERT INTO projection_checkpoints (projection_name, projection_version, source_name, source_stream, bootstrap_mode, stream_state, baseline_attached, last_applied_sequence, highest_seen_sequence)
+                          VALUES ('${p.name}', 1, '${SOURCE}', '${stream}', 'FROM_ZERO', 'LIVE', true, 0, 0)`);
+    const ins = (seq: number, env: string) => `INSERT INTO projection_quarantine (projection_name, projection_version, source_name, event_id, source_stream, sequence, error_code, state, attempt_count, envelope)
+                    VALUES ('${p.name}', 1, '${SOURCE}', '${randomUUID()}', '${stream}', ${seq}, 'POISON', 'QUARANTINED', 1, '${env}'::jsonb)`;
+    await expect(db.sql.unsafe(ins(3, JSON.stringify({ pad: "x".repeat(270_000) })))).rejects.toThrow();
+    await db.sql.unsafe(ins(2, JSON.stringify({ pad: "x".repeat(70_000) })));
+    await db.sql.unsafe(ins(1, JSON.stringify({ pad: "x".repeat(9000) })));
+  });
+
+  it("W4-L D1: a store migrated under the former 8 KiB bounds converges to 262 144 bytes on the next (idempotent) run", async () => {
+    const bounds = async () =>
+      (await db.sql<{ conname: string; def: string }[]>`
+        SELECT conname, pg_get_constraintdef(oid) AS def FROM pg_constraint
+        WHERE conname IN ('chk_projection_gap_buffer_envelope_size', 'chk_projection_quarantine_envelope_size') ORDER BY conname
+      `).map((r) => `${r.conname}: ${r.def}`);
+    // simulate a pre-D1 store: the same named constraints at the former 8 KiB bound (NOT VALID keeps the simulation
+    // independent of rows other tests buffered above 8 KiB)
+    await db.sql.unsafe(`ALTER TABLE projection_gap_buffer DROP CONSTRAINT chk_projection_gap_buffer_envelope_size,
+                           ADD CONSTRAINT chk_projection_gap_buffer_envelope_size CHECK (pg_column_size(envelope) <= 8192) NOT VALID`);
+    await db.sql.unsafe(`ALTER TABLE projection_quarantine DROP CONSTRAINT chk_projection_quarantine_envelope_size,
+                           ADD CONSTRAINT chk_projection_quarantine_envelope_size CHECK (envelope IS NULL OR pg_column_size(envelope) <= 8192) NOT VALID`);
+    expect((await bounds()).join("\n")).toMatch(/8192/);
+    await runReadApiMigrations(db.sql);
+    const after = await bounds();
+    expect(after).toHaveLength(2);
+    expect(after.every((b) => b.includes("262144") && !b.includes("8192") && !b.includes("65536"))).toBe(true);
+  });
+
+  it("W4-L D5: a store created under the interim 64-character key bound converges to 128 on the next (idempotent) run", async () => {
+    const keysDef = async () =>
+      (await db.sql<{ def: string }[]>`
+        SELECT pg_get_constraintdef(oid) AS def FROM pg_constraint WHERE conname = 'chk_learner_home_planner_tasks_keys'
+      `).map((r) => r.def);
+    await db.sql.unsafe(`ALTER TABLE learner_home_planner_tasks DROP CONSTRAINT chk_learner_home_planner_tasks_keys,
+                           ADD CONSTRAINT chk_learner_home_planner_tasks_keys CHECK (
+                             (subject_key IS NULL OR char_length(subject_key) <= 64) AND (topic_key IS NULL OR char_length(topic_key) <= 64)) NOT VALID`);
+    expect((await keysDef()).join("\n")).toMatch(/<= 64/);
+    await runReadApiMigrations(db.sql);
+    const after = await keysDef();
+    expect(after).toHaveLength(1);
+    expect(after[0]).toMatch(/<= 128/);
+    expect(after[0]).not.toMatch(/<= 64\b/);
   });
 });

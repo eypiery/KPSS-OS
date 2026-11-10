@@ -1,12 +1,16 @@
 /**
  * W4-K — runProjectionLoop over scripted duties and a virtual clock: idle / failure sleeps, immediate re-pass when work
  * was found, the bootstrap sweep cadence, per-learner capped backoff (no starvation, no hammering) and prompt shutdown.
+ * W4-L — the sweep covers a LIST of bootstrap targets (one per source): the single-target suites below run through a
+ * one-target list unchanged, and the multi-source suite proves backoff keyed by source + learner, interleaving, rotation and
+ * per-target failure isolation.
  */
 
 import { describe, expect, it } from "vitest";
-import { abortableSleep, runProjectionLoop, type ConsumePassResult, type ProjectionRunnerOptions } from "../runtime/projection-runner.js";
+import { abortableSleep, runProjectionLoop, type BootstrapTarget, type ConsumePassResult, type ProjectionRunnerOptions } from "../runtime/projection-runner.js";
 import type { StudySessionBootstrapResult } from "../bootstrap/index.js";
 import { studySessionsSourceBinding, STUDY_SESSIONS_SOURCE_NAME, LEARNER_HOME_PROJECTION } from "../projection/study-session-source.js";
+import { plannerDaysSourceBinding, PLANNER_DAYS_SOURCE_NAME } from "../projection/planner-days-source.js";
 
 const A = "00000000-0000-4000-8000-00000000000a";
 const B = "00000000-0000-4000-8000-00000000000b";
@@ -14,14 +18,32 @@ const EMPTY: ConsumePassResult = { fetched: 0, acked: 0, byOutcome: {} };
 const attached = (userId: string): StudySessionBootstrapResult => ({ status: "attached", userId, preparationId: "p", watermark: { stream: userId, streamSequence: 1 }, itemCount: 0, streamState: "LIVE" });
 const failed = (userId: string): StudySessionBootstrapResult => ({ status: "failed", userId, code: "SNAPSHOT_UNAVAILABLE", message: "m" });
 
-/** A loop driven by a virtual clock: every sleep advances time, and the run stops after `maxSteps` consume passes. */
-function harness(over: Partial<ProjectionRunnerOptions> & { passes?: ConsumePassResult[]; warming?: () => string[]; maxSteps?: number } = {}) {
+type SingleTargetDuties = Pick<BootstrapTarget, "listWarmingLearners" | "bootstrapLearner">;
+
+/**
+ * A loop driven by a virtual clock: every sleep advances time, and the run stops after `maxSteps` consume passes. The
+ * single-target duties (`listWarmingLearners` / `bootstrapLearner`) become ONE bootstrap target unless `bootstrapTargets` is
+ * given explicitly.
+ */
+function harness(over: Partial<ProjectionRunnerOptions> & Partial<SingleTargetDuties> & { passes?: ConsumePassResult[]; warming?: () => string[]; maxSteps?: number } = {}) {
   let clock = 0;
   const sleeps: number[] = [];
   const bootstraps: Array<{ at: number; userId: string }> = [];
   const controller = new AbortController();
   const passes = [...(over.passes ?? [])];
   let steps = 0;
+  const { listWarmingLearners, bootstrapLearner, ...runnerOver } = over;
+  const target: BootstrapTarget = {
+    source: STUDY_SESSIONS_SOURCE_NAME,
+    // honours the real contract: oldest-first, skipping `exclude`, at most `limit`
+    listWarmingLearners: listWarmingLearners ?? (async (limit, exclude) => (over.warming ? over.warming() : []).filter((u) => !exclude.includes(u)).slice(0, limit)),
+    bootstrapLearner:
+      bootstrapLearner ??
+      (async (userId) => {
+        bootstraps.push({ at: clock, userId });
+        return attached(userId);
+      }),
+  };
   const options: ProjectionRunnerOptions = {
     signal: controller.signal,
     now: () => clock,
@@ -37,13 +59,8 @@ function harness(over: Partial<ProjectionRunnerOptions> & { passes?: ConsumePass
       clock += 1;
       return passes.shift() ?? EMPTY;
     },
-    // honours the real contract: oldest-first, skipping `exclude`, at most `limit`
-    listWarmingLearners: async (limit, exclude) => (over.warming ? over.warming() : []).filter((u) => !exclude.includes(u)).slice(0, limit),
-    bootstrapLearner: async (userId) => {
-      bootstraps.push({ at: clock, userId });
-      return attached(userId);
-    },
-    ...over,
+    bootstrapTargets: [target],
+    ...runnerOver,
   };
   return { options, sleeps, bootstraps, controller, run: () => runProjectionLoop(options), clock: () => clock };
 }
@@ -304,6 +321,132 @@ describe("bootstrap sweep — fairness, budget and shutdown", () => {
   });
 });
 
+describe("bootstrap sweep — several sources (W4-L)", () => {
+  const S = STUDY_SESSIONS_SOURCE_NAME;
+  const P = PLANNER_DAYS_SOURCE_NAME;
+  const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+
+  /** A scripted target: lists `warming()` (honouring `exclude` / `limit`) and records every bootstrap with the clock. */
+  function target(source: string, h: () => { clock: () => number }, log: Array<{ source: string; userId: string; at: number }>, opts: { warming: () => string[]; result?: (userId: string) => StudySessionBootstrapResult; list?: BootstrapTarget["listWarmingLearners"] }): BootstrapTarget {
+    return {
+      source,
+      listWarmingLearners: opts.list ?? (async (limit, exclude) => opts.warming().filter((u) => !exclude.includes(u)).slice(0, limit)),
+      bootstrapLearner: async (userId) => {
+        log.push({ source, userId, at: h().clock() });
+        return (opts.result ?? attached)(userId);
+      },
+    };
+  }
+
+  it("rejects an empty target list and duplicate source names", async () => {
+    await expect(harness({ bootstrapTargets: [] }).run()).rejects.toBeInstanceOf(RangeError);
+    const t: BootstrapTarget = { source: S, listWarmingLearners: async () => [], bootstrapLearner: async (u) => attached(u) };
+    await expect(harness({ bootstrapTargets: [t, { ...t }] }).run()).rejects.toBeInstanceOf(RangeError);
+    await expect(harness({ bootstrapTargets: [t, { ...t, source: "" }] }).run()).rejects.toBeInstanceOf(RangeError);
+  });
+
+  it("every sweep covers every source, and each source's learners go to THAT source's orchestrator", async () => {
+    const log: Array<{ source: string; userId: string; at: number }> = [];
+    const studyWarming = [A];
+    const plannerWarming = [A, B];
+    const h: ReturnType<typeof harness> = harness({
+      maxSteps: 1,
+      bootstrapTargets: [
+        target(S, () => h, log, { warming: () => studyWarming }),
+        target(P, () => h, log, { warming: () => plannerWarming }),
+      ],
+    });
+    const summary = await h.run();
+    expect(log.map((l) => `${l.source}:${l.userId}`).sort()).toEqual([`${P}:${A}`, `${P}:${B}`, `${S}:${A}`].sort());
+    expect(summary).toMatchObject({ sweeps: 1, bootstrapped: 3 });
+  });
+
+  it("backoff is keyed by source + learner: a learner failing on one source is not delayed on another, and is not retried early on the failing one", async () => {
+    const log: Array<{ source: string; userId: string; at: number }> = [];
+    const plannerWarming = [A];
+    const h: ReturnType<typeof harness> = harness({
+      maxSteps: 60,
+      idleSleepMs: 10,
+      bootstrapIntervalMs: 1,
+      learnerRetryBaseMs: 100,
+      learnerRetryMaxMs: 400,
+      bootstrapTargets: [
+        // A never attaches on the study-session source …
+        target(S, () => h, log, { warming: () => [A], result: (u) => failed(u) }),
+        // … but attaches on the planner source in the very first sweep, then leaves that WARMING set
+        target(P, () => h, log, {
+          warming: () => plannerWarming,
+          result: (u) => {
+            plannerWarming.length = 0;
+            return attached(u);
+          },
+        }),
+      ],
+    });
+    const summary = await h.run();
+    const planner = log.filter((l) => l.source === P);
+    expect(planner).toEqual([{ source: P, userId: A, at: 0 }]); // first sweep, not held back by the study-session failure
+    const studyTimes = log.filter((l) => l.source === S).map((l) => l.at);
+    const gaps = studyTimes.slice(1).map((t, i) => t - studyTimes[i]);
+    expect(studyTimes.length).toBeGreaterThanOrEqual(3);
+    expect(gaps[0]).toBeGreaterThanOrEqual(100);
+    expect(gaps[1]).toBeGreaterThanOrEqual(200);
+    expect(summary.bootstrapped).toBe(1);
+  });
+
+  it("interleaves the sources and rotates the leading one, so a tight budget still gives every source a turn", async () => {
+    const log: Array<{ source: string; userId: string; at: number }> = [];
+    const many = Array.from({ length: 10 }, (_, i) => uuid(i + 1));
+    const costly = (source: string): BootstrapTarget => {
+      const t = target(source, () => h, log, { warming: () => many, result: (u) => failed(u) });
+      return {
+        ...t,
+        bootstrapLearner: async (u) => {
+          const r = await t.bootstrapLearner(u);
+          void h.options.sleep?.(30, new AbortController().signal); // each owner round-trip costs 30 virtual ms ≥ the budget
+          return r;
+        },
+      };
+    };
+    // `costly` reads `h` only when a bootstrap runs, i.e. after this initialisation
+    const h: ReturnType<typeof harness> = harness({ maxSteps: 4, idleSleepMs: 10, bootstrapIntervalMs: 1, sweepBudgetMs: 25, learnerRetryBaseMs: 60_000, bootstrapTargets: [costly(S), costly(P)] });
+    await h.run();
+    // one learner per sweep (the budget stops the second); the leading source alternates sweep by sweep
+    expect(log.map((l) => l.source).slice(0, 4)).toEqual([S, P, S, P]);
+  });
+
+  it("a source whose listing throws is skipped for that sweep; the other source is still bootstrapped and consumption goes on", async () => {
+    const log: Array<{ source: string; userId: string; at: number }> = [];
+    const errors: Array<{ event: string; fields?: Record<string, unknown> }> = [];
+    const h: ReturnType<typeof harness> = harness({
+      maxSteps: 3,
+      logger: { info() {}, warn() {}, error: (event, fields) => errors.push({ event, fields }) },
+      bootstrapTargets: [
+        target(S, () => h, log, { warming: () => [A], list: async () => Promise.reject(new Error("db down")) }),
+        target(P, () => h, log, { warming: () => [B] }),
+      ],
+    });
+    const summary = await h.run();
+    expect(log).toEqual([{ source: P, userId: B, at: 0 }]);
+    expect(summary.passes).toBe(3);
+    expect(errors).toContainEqual({ event: "bootstrap_listing_error", fields: { source: S, error: "Error" } });
+    expect(errors.some((e) => e.event === "bootstrap_sweep_error")).toBe(false);
+  });
+
+  it("labels a non-attached bootstrap with its (low-cardinality) source, never a learner", async () => {
+    const warned: Array<{ event: string; fields?: Record<string, unknown> }> = [];
+    const log: Array<{ source: string; userId: string; at: number }> = [];
+    const h: ReturnType<typeof harness> = harness({
+      maxSteps: 1,
+      logger: { info() {}, warn: (event, fields) => warned.push({ event, fields }), error() {} },
+      bootstrapTargets: [target(P, () => h, log, { warming: () => [A], result: (u) => failed(u) })],
+    });
+    await h.run();
+    expect(warned).toContainEqual({ event: "bootstrap_not_attached", fields: { source: P, status: "failed", code: "SNAPSHOT_UNAVAILABLE" } });
+    expect(JSON.stringify(warned)).not.toContain(A);
+  });
+});
+
 describe("observability", () => {
   it("logs aggregate projection stats on each sweep; a failing stats query is a warning, never a stop", async () => {
     const logged: Array<{ event: string; fields?: Record<string, unknown> }> = [];
@@ -341,6 +484,21 @@ describe("abortableSleep", () => {
     expect(Date.now() - started).toBeLessThan(1_000);
     await abortableSleep(0, new AbortController().signal);
     await abortableSleep(10, c.signal);
+  });
+});
+
+describe("planner source binding (W4-L)", () => {
+  it("binds exactly planner.day.changed v1, SNAPSHOT_REQUIRED, owned by the producer-validated payload.userId, one stream per learner", () => {
+    const b = plannerDaysSourceBinding();
+    expect(b.sourceName).toBe("planner.days");
+    expect(b.sourceName).toBe(PLANNER_DAYS_SOURCE_NAME);
+    expect(b.subscription).toEqual({ eventType: "planner.day.changed", contractMajor: 1 });
+    expect(b.bootstrapMode).toBe("SNAPSHOT_REQUIRED");
+    expect(b.orderingModel).toBe("PRODUCER_SEQUENCE");
+    expect(b.userIdOf({ payload: { userId: A } })).toBe(A);
+    expect(b.userIdOf({ payload: { userId: 7 } })).toBeNull();
+    expect(b.userIdOf({})).toBeNull();
+    expect(b.streamOf({ aggregateId: A })).toBe(A);
   });
 });
 

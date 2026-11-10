@@ -47,6 +47,8 @@ export interface ProjectionStats {
 export interface StatsFilter {
   readonly projectionName?: string;
   readonly projectionVersion?: number;
+  /** W4-L: restrict to ONE source of the projection (a low-cardinality source name, never an identifier). */
+  readonly sourceName?: string;
 }
 
 function num(v: unknown): number {
@@ -65,8 +67,10 @@ export async function getProjectionStats(sql: postgres.Sql, filter: StatsFilter 
   if (filter.projectionVersion !== undefined && filter.projectionName === undefined) {
     throw new InvalidProjectionInputError("a projection version filter requires a projection name");
   }
+  if (filter.sourceName !== undefined) assertSourceName(filter.sourceName);
   const name = filter.projectionName ?? null;
   const version = filter.projectionVersion ?? null;
+  const source = filter.sourceName ?? null;
 
   const [c] = await sql`
     SELECT
@@ -85,6 +89,7 @@ export async function getProjectionStats(sql: postgres.Sql, filter: StatsFilter 
     FROM projection_checkpoints
     WHERE (${name}::text IS NULL OR projection_name = ${name})
       AND (${version}::int IS NULL OR projection_version = ${version})
+      AND (${source}::text IS NULL OR source_name = ${source})
   `;
   const [b] = await sql`
     SELECT
@@ -97,6 +102,7 @@ export async function getProjectionStats(sql: postgres.Sql, filter: StatsFilter 
      AND c.source_name = b.source_name AND c.source_stream = b.source_stream
     WHERE (${name}::text IS NULL OR b.projection_name = ${name})
       AND (${version}::int IS NULL OR b.projection_version = ${version})
+      AND (${source}::text IS NULL OR b.source_name = ${source})
   `;
   const [q] = await sql`
     SELECT
@@ -107,6 +113,7 @@ export async function getProjectionStats(sql: postgres.Sql, filter: StatsFilter 
     WHERE state = 'QUARANTINED'
       AND (${name}::text IS NULL OR projection_name = ${name})
       AND (${version}::int IS NULL OR projection_version = ${version})
+      AND (${source}::text IS NULL OR source_name = ${source})
   `;
 
   const gap = num(c.gap);
