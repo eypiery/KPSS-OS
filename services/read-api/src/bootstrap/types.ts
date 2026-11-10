@@ -7,6 +7,7 @@
  */
 
 import type { StudySessionSnapshotItem } from "@kpss/contracts";
+import type { StreamState } from "../projection/model.js";
 
 /** Account owner verdict on whether the learner may be materialized. */
 export type LearnerAccountEligibility =
@@ -50,9 +51,12 @@ export type BootstrapFailureCode = (typeof BOOTSTRAP_FAILURE_CODES)[number];
 
 /** Terminal outcome of one learner's bootstrap; `status` is the discriminant. */
 export type BootstrapOrchestrationResult =
-  | { readonly status: "attached"; readonly userId: string; readonly preparationId: string; readonly watermark: ProgressSnapshotWatermark; readonly itemCount: number }
+  /** `streamState` is the L4 stream state after the tail drain (QUARANTINED means the baseline landed but a later event is held). */
+  | { readonly status: "attached"; readonly userId: string; readonly preparationId: string; readonly watermark: ProgressSnapshotWatermark; readonly itemCount: number; readonly streamState: StreamState }
   | { readonly status: "skipped_ineligible"; readonly userId: string; readonly reason: string }
   | { readonly status: "skipped_no_baseline"; readonly userId: string }
+  /** The learner is fenced (purged) in L4, so the store wrote nothing. */
+  | { readonly status: "skipped_fenced"; readonly userId: string; readonly preparationId: string }
   | { readonly status: "failed"; readonly userId: string; readonly code: BootstrapFailureCode; readonly message: string };
 
 /** Raised when a bootstrap value violates its structural invariant. */

@@ -32,7 +32,7 @@ function fakeStore(failOnWrite = false) {
     if (failOnWrite) throw Object.assign(new Error("connection string leaked"), { name: "PostgresError" });
     committed.rows = staged;
     committed.watermark = o.watermark;
-    return { outcome: "ATTACHED", watermark: o.watermark, appliedThrough: o.watermark, drained: 0, streamState: "OPEN", blockedBy: null } as never;
+    return { outcome: "ATTACHED", watermark: o.watermark, appliedThrough: o.watermark, drained: 0, streamState: "LIVE", blockedBy: null } as never;
   };
   return { committed, calls, attach };
 }
@@ -43,7 +43,7 @@ describe("attachment", () => {
   it("passes the complete snapshot with the learner stream and watermark to the store in one call", async () => {
     const store = fakeStore();
     const r = await make(store.attach).attachSnapshot(payload());
-    expect(r).toEqual({ status: "attached", userId: USER, watermark: { stream: USER, streamSequence: 7 }, itemCount: 2 });
+    expect(r).toEqual({ status: "attached", userId: USER, watermark: { stream: USER, streamSequence: 7 }, itemCount: 2, streamState: "LIVE" });
     expect(store.calls).toHaveLength(1);
     expect(store.calls[0]).toMatchObject({ projection, sourceName: "progress", sourceStream: USER, userId: USER, bootstrapMode: "SNAPSHOT_REQUIRED", watermark: 7, retry: { maxAttempts: 2 } });
     expect(store.calls[0].items).toHaveLength(2);
@@ -68,6 +68,17 @@ describe("attachment", () => {
   it("reports a fenced learner without claiming an attachment", async () => {
     const r = await make(async () => ({ outcome: "FENCED" })).attachSnapshot(payload());
     expect(r).toEqual({ status: "fenced", userId: USER });
+  });
+
+  it("carries the post-drain stream state: a baseline whose tail drain is held by a quarantine is not reported as LIVE", async () => {
+    const attach: L4AttachFunction = async () =>
+      ({ outcome: "ATTACHED", watermark: 7, appliedThrough: 8, drained: 1, streamState: "QUARANTINED", blockedBy: { eventId: "e", reason: "poison" } }) as never;
+    expect(await make(attach).attachSnapshot(payload())).toMatchObject({ status: "attached", streamState: "QUARANTINED" });
+  });
+
+  it("an outcome the attacher does not know is a failure, never a silent attachment", async () => {
+    const r = await make(async () => ({ outcome: "SOMETHING_NEW" }) as never).attachSnapshot(payload());
+    expect(r).toMatchObject({ status: "failed", code: "ATTACHMENT_FAILED" });
   });
 });
 

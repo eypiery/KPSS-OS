@@ -3,6 +3,9 @@
  * driven by a scripted in-memory client (no network; the client's own behaviour is covered by its W4-F tests).
  */
 
+import { execFileSync } from "node:child_process";
+import { dirname, join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 import type { StudySessionSnapshotItem } from "@kpss/contracts";
 import { BootstrapInvariantError } from "../bootstrap/types.js";
@@ -91,6 +94,18 @@ describe("watermark verification", () => {
     expect(r).toMatchObject({ status: "complete", attempts: 3, watermark: { streamSequence: 9 } });
   });
 
+  it("a drift restart raises the high-water: a later, lower consistent snapshot is refused as stale", async () => {
+    const { fetcher } = make([page(5, [1], "c1"), page(6, [2], null), page(5, [1], null), page(6, [1], null)]);
+    expect(await fetcher.fetchSnapshot({ userId: USER })).toMatchObject({ status: "complete", attempts: 3, watermark: { streamSequence: 6 } });
+  });
+
+  it("forwards the caller's trace context on every page request", async () => {
+    const { fetcher, calls } = make([page(4, [1], "c1"), page(4, [2], null)]);
+    await fetcher.fetchSnapshot({ userId: USER, context: { requestId: "r1" } });
+    expect(calls).toHaveLength(2);
+    expect(calls.every((c) => c.context?.requestId === "r1")).toBe(true);
+  });
+
   it("throws on a caller bug: a non-UUID learner or an invalid floor", async () => {
     const { fetcher } = make([]);
     await expect(fetcher.fetchSnapshot({ userId: "nope" })).rejects.toBeInstanceOf(BootstrapInvariantError);
@@ -114,6 +129,18 @@ describe("stale retry", () => {
     expect(delays).toEqual([10, 20]);
   });
 
+  it("the backoff doubles on every restart (exponential, not linear)", async () => {
+    const stale = { outcome: "SNAPSHOT_STALE" } as StudySessionSnapshotPageResult;
+    const { fetcher, delays } = make([stale, stale, stale, page(2, [1], null)], { staleBackoffMs: 100 });
+    expect(await fetcher.fetchSnapshot({ userId: USER })).toMatchObject({ status: "complete", attempts: 4 });
+    expect(delays).toEqual([100, 200, 400]);
+  });
+
+  it("maxPages is inclusive: a snapshot of exactly maxPages pages completes", async () => {
+    const { fetcher } = make([page(3, [1], "a"), page(3, [2], null)], { maxPages: 2 });
+    expect(await fetcher.fetchSnapshot({ userId: USER })).toMatchObject({ status: "complete", items: [item(1), item(2)] });
+  });
+
   it("maxStaleRestarts: 0 means a single attempt and no delay", async () => {
     const { fetcher, calls, delays } = make([{ outcome: "SNAPSHOT_STALE" }], { maxStaleRestarts: 0 });
     expect(await fetcher.fetchSnapshot({ userId: USER })).toMatchObject({ status: "failed", code: "SNAPSHOT_WATERMARK_DRIFT" });
@@ -135,5 +162,27 @@ describe("stale retry", () => {
     expect(() => createProgressSnapshotFetcher({ client, maxPages: 0 })).toThrow(BootstrapInvariantError);
     expect(() => createProgressSnapshotFetcher({ client, maxStaleRestarts: 11 })).toThrow(BootstrapInvariantError);
     expect(() => createProgressSnapshotFetcher({ client, maxStaleRestarts: 10, staleBackoffMs: 5000 })).toThrow(BootstrapInvariantError);
+    expect(() => createProgressSnapshotFetcher({ client, maxStaleRestarts: 10, staleBackoffMs: 1 })).not.toThrow();
+    for (const pageLimit of [0, 201, 1.5, Number.NaN]) {
+      expect(() => createProgressSnapshotFetcher({ client, pageLimit }), String(pageLimit)).toThrow(BootstrapInvariantError);
+    }
+    expect(() => createProgressSnapshotFetcher({ client, pageLimit: 1 })).not.toThrow();
+    expect(() => createProgressSnapshotFetcher({ client, pageLimit: 200 })).not.toThrow();
   });
+
+  it("the default backoff keeps the event loop alive: a one-shot process with no other handle does not exit mid-restart", () => {
+    // A child process whose ONLY pending work is the fetcher's own backoff wait. An unref'd timer would let it exit
+    // before the restart, printing nothing.
+    const here = dirname(fileURLToPath(import.meta.url));
+    const fetcherUrl = pathToFileURL(join(here, "..", "bootstrap", "progress-snapshot-fetcher.ts")).href;
+    const script = [
+      `import { createProgressSnapshotFetcher } from ${JSON.stringify(fetcherUrl)};`,
+      `const answers = [{ outcome: "SNAPSHOT_STALE" }, { outcome: "PAGE", userId: "${USER}", streamSequence: 1, items: [], nextCursor: null }];`,
+      `const fetcher = createProgressSnapshotFetcher({ client: { fetchStudySessionSnapshotPage: async () => answers.shift() }, staleBackoffMs: 300 });`,
+      `const r = await fetcher.fetchSnapshot({ userId: "${USER}" });`,
+      `console.log("OUTCOME:" + r.status + ":" + r.attempts);`,
+    ].join("\n");
+    const out = execFileSync(process.execPath, ["--import", "tsx", "--input-type=module", "-e", script], { encoding: "utf8", timeout: 30_000 });
+    expect(out).toContain("OUTCOME:complete:2");
+  }, 40_000);
 });

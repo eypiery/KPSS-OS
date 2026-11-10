@@ -87,13 +87,14 @@ describe("status discriminants", () => {
 
   it("only the `attached` result is the L4-writing outcome", () => {
     const results: BootstrapOrchestrationResult[] = [
-      { status: "attached", userId: "u", preparationId: "p", watermark: wm, itemCount: 2 },
+      { status: "attached", userId: "u", preparationId: "p", watermark: wm, itemCount: 2, streamState: "LIVE" },
       { status: "skipped_ineligible", userId: "u", reason: "r" },
       { status: "skipped_no_baseline", userId: "u" },
+      { status: "skipped_fenced", userId: "u", preparationId: "p" },
       { status: "failed", userId: "u", code: "SNAPSHOT_UNAVAILABLE", message: "m" },
     ];
-    expect(results.map(isAttached)).toEqual([true, false, false, false]);
-    expect(new Set(results.map((r) => r.status)).size).toBe(4);
+    expect(results.map(isAttached)).toEqual([true, false, false, false, false]);
+    expect(new Set(results.map((r) => r.status)).size).toBe(5);
   });
 });
 

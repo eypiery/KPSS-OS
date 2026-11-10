@@ -13,7 +13,7 @@ import {
   attachStudySessionSnapshot,
   type AttachStudySessionSnapshotOptions,
 } from "../projection/study-session-snapshot.js";
-import type { BootstrapMode, ProjectionIdentity, RetryPolicy } from "../projection/model.js";
+import type { BootstrapMode, ProjectionIdentity, RetryPolicy, StreamState } from "../projection/model.js";
 import { assertStudySessionSnapshotPayload, type ProgressSnapshotWatermark, type StudySessionSnapshotPayload } from "./types.js";
 
 export type L4AttachFunction = (sql: postgres.Sql, options: AttachStudySessionSnapshotOptions) => Promise<AttachOutcome>;
@@ -29,7 +29,8 @@ export interface L4SnapshotAttacherOptions {
 }
 
 export type L4SnapshotAttachResult =
-  | { readonly status: "attached"; readonly userId: string; readonly watermark: ProgressSnapshotWatermark; readonly itemCount: number }
+  /** `streamState` is the stream state after the tail drain; QUARANTINED means the baseline landed but a buffered event is held. */
+  | { readonly status: "attached"; readonly userId: string; readonly watermark: ProgressSnapshotWatermark; readonly itemCount: number; readonly streamState: StreamState }
   /** The learner is fenced (purged): nothing was written. */
   | { readonly status: "fenced"; readonly userId: string }
   | { readonly status: "failed"; readonly userId: string; readonly code: "ATTACHMENT_FAILED"; readonly message: string };
@@ -56,8 +57,16 @@ export function createL4SnapshotAttacher(options: L4SnapshotAttacherOptions): L4
           items: payload.items,
           retry: options.retry,
         });
-        if (outcome.outcome === "FENCED") return { status: "fenced", userId };
-        return { status: "attached", userId, watermark: payload.watermark, itemCount: payload.items.length };
+        switch (outcome.outcome) {
+          case "FENCED":
+            return { status: "fenced", userId };
+          case "ATTACHED":
+            return { status: "attached", userId, watermark: payload.watermark, itemCount: payload.items.length, streamState: outcome.streamState };
+          default: {
+            const unknown: never = outcome;
+            return { status: "failed", userId, code: "ATTACHMENT_FAILED", message: `L4 attachment returned an unknown outcome (${String((unknown as { outcome?: unknown }).outcome)})` };
+          }
+        }
       } catch (error) {
         const name = error instanceof Error ? error.name : "UnknownError";
         return { status: "failed", userId, code: "ATTACHMENT_FAILED", message: `L4 attachment failed (${name})` };

@@ -13,7 +13,8 @@
  * only a caller bug (an invalid option or learner id) throws.
  */
 
-import type { StudySessionSnapshotItem } from "@kpss/contracts";
+import { scheduler } from "node:timers/promises";
+import { STUDY_SESSION_SNAPSHOT_MAX_LIMIT, type StudySessionSnapshotItem } from "@kpss/contracts";
 import type { ProgressSnapshotClient, StudySessionSnapshotPageResult } from "../sources/progress-snapshot-client.js";
 import type { SourceTraceContext } from "../sources/http-source-client.js";
 import { BootstrapInvariantError, type BootstrapFailureCode, type ProgressSnapshotWatermark } from "./types.js";
@@ -62,12 +63,14 @@ type AttemptOutcome =
   | { readonly kind: "failed"; readonly message: string };
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-/** A bounded one-shot pause; unlike a polling loop this settles once and owns no background worker. */
+/**
+ * A bounded one-shot pause that KEEPS the event loop alive: a one-shot bootstrap job with no other open handle must not
+ * exit silently in the middle of a stale-restart backoff (an unref'd timer, e.g. `AbortSignal.timeout`, would allow that).
+ * It settles once and owns no background worker.
+ */
 const realDelay = async (ms: number): Promise<void> => {
   if (ms <= 0) return;
-  const signal = AbortSignal.timeout(ms);
-  if (signal.aborted) return;
-  await new Promise<void>((resolve) => signal.addEventListener("abort", () => resolve(), { once: true }));
+  await scheduler.wait(ms);
 };
 
 function assertNonNegativeInteger(name: string, value: number): void {
@@ -91,6 +94,9 @@ export function createProgressSnapshotFetcher(options: ProgressSnapshotFetcherOp
     throw new BootstrapInvariantError(`the configured stale retry backoff must total at most ${MAX_TOTAL_STALE_WAIT_MS}ms`);
   }
   if (!Number.isSafeInteger(maxPages) || maxPages < 1) throw new BootstrapInvariantError("maxPages must be a positive safe integer");
+  if (options.pageLimit !== undefined && (!Number.isSafeInteger(options.pageLimit) || options.pageLimit < 1 || options.pageLimit > STUDY_SESSION_SNAPSHOT_MAX_LIMIT)) {
+    throw new BootstrapInvariantError(`pageLimit must be an integer from 1 to ${STUDY_SESSION_SNAPSHOT_MAX_LIMIT}`);
+  }
 
   async function runAttempt(userId: string, floor: number, context: SourceTraceContext | undefined): Promise<AttemptOutcome> {
     const items: StudySessionSnapshotItem[] = [];
