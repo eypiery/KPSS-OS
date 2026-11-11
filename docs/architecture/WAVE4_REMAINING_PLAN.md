@@ -10,6 +10,10 @@ Normative sources: `MIGRATION_ROADMAP.md` §M14 (Wave 4) and §M8.1 (DEV_READY),
 > **Wave 4 status: `DEV_READY` — PASS, CLOSED (2026-11-11).** Local closure only — NOT `EXTERNAL_CERTIFIED(4)`.
 > Basis, gate counts and the deferred external items: "Wave 4 DEV_READY closure" below and
 > `DEFERRED_EXTERNAL_GATES.md` §4A.
+>
+> **Prerequisite note (added 2026-11-11):** this closure was recorded before any `DEV_READY(3)` record. Wave 3 is
+> now recorded `DEV_READY — PARTIAL` (`WAVE3_CLOSURE.md`), so the §M8.1 prerequisite for Wave 4 local work is not
+> PASS. Accepting or rejecting that out-of-order state is owner action `W3-OWN-3`.
 
 ## Where Wave 4 stands
 

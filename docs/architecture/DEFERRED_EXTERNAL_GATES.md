@@ -7,7 +7,7 @@
 | **Target Architecture** | **UNCHANGED / CLOSED.** This document changes nothing in `PLATFORM_ARCHITECTURE.md`. Bounded-context ownership, runtime ownership, the Preparation / Learning models, Question Bank / Content Delivery / Assessment boundaries, AI ownership, Go Realtime Game ownership, database ownership, the security model, event/outbox semantics, the §M8 state machine, writer fencing, rollback semantics, deletion-resurrection protections, migration-credential retirement, and the no-fabricated-history rule are all untouched. |
 | **Purpose** | Track the real external / cloud / provider / hosted-CI **certification gates that are intentionally deferred** while development proceeds at zero infrastructure cost, and record exactly what each gate needs before it can be certified. |
 | **Hard rule** | **This document NEVER converts local evidence into external certification.** A local drill result is recorded under `localStatus` only. `externalStatus` moves to `CLOSED` / `CERTIFIED` **only** with real external evidence, attached and independently re-audited. |
-| **Companion of** | `MIGRATION_ROADMAP.md` §M8.1 (execution governance gates — `DEV_READY` / `EXTERNAL_CERTIFIED`), §M10 (Wave 0), §M11 (Wave 1), §M12.4 (Wave 2 — Account Lifecycle Stage 6), §M14 (Wave 4 — Read / Projection Decoupling). |
+| **Companion of** | `MIGRATION_ROADMAP.md` §M8.1 (execution governance gates — `DEV_READY` / `EXTERNAL_CERTIFIED`), §M10 (Wave 0), §M11 (Wave 1), §M12 (Wave 2 — Account Lifecycle, Stages 2–4 and Stage 6), §M13 (Wave 3 — Exam Catalog / Curriculum Registry / Preparation), §M14 (Wave 4 — Read / Projection Decoupling). |
 | **Safety** | Documentation / governance only. No application code, schema, migration, RLS, Supabase, dependency, Docker, CI, or infrastructure change is made by this document. No secret values appear here — secret **names** only. |
 
 ---
@@ -239,6 +239,36 @@ them):
 7. Live operational evidence (§4.2) is collected while Stage 6 runs.
 8. The "canary clean" exit gate (§4.3) is evaluated against that evidence.
 9. Only if §4.3 passes may progression toward Stage 7 be considered.
+
+### 4.0 Wave 2 Stages 2–4 external gates and wave-level status (added 2026-11-11)
+
+> Wave-level status: **`DEV_READY(2)` — PARTIAL** (closure record: `WAVE2_CLOSURE.md`). Three local §M12
+> requirements are not met (platform-global restrictions, the full transition matrix, the cross-runtime
+> registration proof); they are local gaps / owner actions, **not** external gates, and are listed there, not
+> here. The three gates below cover the external halves of §M12.4 Stages 2–4. All are
+> **`blockingForDevelopment: NO`** and **`blockingForProductionCutover: YES`**; none may be marked `CERTIFIED`
+> without real, attached, independently re-audited external evidence.
+
+| Field | `W2-EXT-STAGE2-DEPLOYED` | `W2-EXT-STAGE3-REAL-ENUMERATION` | `W2-EXT-STAGE4-LIVE-SHADOW` |
+|---|---|---|---|
+| `wave` | Wave 2 — Account Lifecycle (§M12.4 Stage 2) | Wave 2 (§M12.2, §M12.4 Stage 3) | Wave 2 (§M12.2, §M12.3, §M12.4 Stage 4, §M12.5) |
+| `requirement` | The Spring platform with the Account Lifecycle context runs **deployed in a non-production environment** with its own schema / role, `/health/ready` and OTel green ("deployed non-prod"). | A real, certified Supabase Auth **administrative identity-enumeration adapter** (replacing `SyntheticIdentityEnumeration`) and a real **identity-confirmation adapter** for `IdentityConfirmationPort` (lazy init); the backfill runs against the real enumeration and reaches 100 % enumeration ↔ standing parity with zero unexplained gaps. | The real `account.registered` producer path (the Supabase sign-up trigger of migration 0053 in the real Core DB, or an approved Auth hook) + a deployed relay feed the deployed shadow consumer; the projection propagates to a canary over a real clean window; the `AccountReconciliationRunner` runs continuously as a deployed job with the divergence alert wired to real monitoring. |
+| `localStatus` | `PASS` (Testcontainers ITs, local container smoke) | `PASS` for the mechanism (synthetic enumeration / confirmation, restartable, tombstone-safe, race ITs) | `IN_PROGRESS` — each runtime is proven locally, but the Node producer → Spring consumer cross-runtime proof is missing (`WAVE2_CLOSURE.md` gap 3) |
+| `externalStatus` | `OPEN_DEPLOYED_ENV_REQUIRED` | `OPEN_EXTERNAL_INFRA_REQUIRED` | `OPEN_DEPLOYED_ENV_REQUIRED` |
+| `blockingForDevelopment` | `NO` (per §M8.1) | `NO` (per §M8.1) | `NO` (per §M8.1) |
+| `blockingForProductionCutover` | `YES` | `YES` | `YES` |
+| `requiredInfrastructure` | A non-production deployment target and PostgreSQL for the platform. | Supabase project admin access through an approved admin / export interface (never a direct `auth.users` query). | The deployed Stage-2 target, the real Core DB trigger, a backbone database, monitoring for the divergence alert. |
+| `requiredSecretNames` | `KPSS_PLATFORM_DB_URL`, `KPSS_PLATFORM_DB_USER`, `KPSS_PLATFORM_DB_PASSWORD`, `KPSS_PLATFORM_MIGRATION_DB_URL`, `KPSS_PLATFORM_MIGRATION_DB_USER`, `KPSS_PLATFORM_MIGRATION_DB_PASSWORD` (names only) | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE` — held only by the approved enumeration adapter, never by the Account Lifecycle runtime (names only) | `EVENT_BACKBONE_DATABASE_URL`, `DATABASE_URL` (names only) |
+| `requiredEvidence` | Deployment manifest + commit SHA; health / OTel observations. | Adapter certification record; enumeration run log with cursor checkpoints; parity report (counts only, no identities). | Relay lag + consumer receipt counts over a defined window; reconciliation gap-count series; one triggered and acknowledged divergence alert. |
+| `estimatedExecutionSteps` | 1. Provision (human approval, cost). 2. Deploy. 3. Observe health / OTel. 4. Attach. 5. Re-audit. | 1. Approve the admin interface (human). 2. Implement + certify the adapters. 3. Run the backfill. 4. Attach parity. 5. Re-audit. | 1. Certify `W2-EXT-STAGE2-DEPLOYED`. 2. Deploy the producer path, relay and runner. 3. Observe a clean window. 4. Attach. 5. Re-audit. |
+| `dependencyGateIds` | *(none)* | `W2-EXT-STAGE2-DEPLOYED` | `W2-EXT-STAGE2-DEPLOYED`, `W2-EXT-STAGE3-REAL-ENUMERATION` |
+| `status` | `DEFERRED` | `DEFERRED` | `DEFERRED` |
+| `lastVerifiedAt` | 2026-11-11 | 2026-11-11 | 2026-11-11 |
+
+**Low findings — mechanism update (2026-11-11, not a closure).** The working tree adds local mechanisms for the
+three Low findings carried in §4.1 (receipt payload digest + conflicting-replay rejection; projection rejection of a
+same-version different standing; clean-window rejection counting with a minimum volume). Per §4.1 these findings stay
+**Low / open** until real operational evidence closes them; the table in §4.1 is unchanged.
 
 ### 4.1 `W2-EXT-STAGE6-CANARY` — Account Lifecycle Stage 6, PRE-EXECUTION external certification
 
@@ -619,6 +649,48 @@ produce.
 | `dependencyGateIds` | `W4-EXT-HOSTED-CI`, `W4-EXT-DEPLOYED-PIPELINE`, `W4-EXT-LIVE-PG-LANES` |
 | `status` | `DEFERRED` |
 | `lastVerifiedAt` | 2026-11-11 |
+
+---
+
+## 4B. Current Wave-3 deferred external gates
+
+> Wave 3 (`MIGRATION_ROADMAP.md` §M13 — Exam Catalog / Curriculum Registry /
+> Preparation) is recorded **`DEV_READY` — PARTIAL** on 2026-11-11 (closure
+> record: `WAVE3_CLOSURE.md`). Two §M13.5 exit-gate items are unmet **local**
+> requirements — the reviewed topic↔concept mapping (owner actions `W3-OWN-1`,
+> `W3-OWN-2`) and the §M13.4 baseline / selected-pointer / adapter round trip:
+> the cross-runtime proof (`W3-N6`) is missing, and the Node adapter only
+> RESOLVES the selection — no user-scoped BFF learner endpoint forwards through
+> it yet (`W3-N7`). Those are not external gates and are tracked in the closure
+> record. Note: Wave 4 was closed `DEV_READY` while `DEV_READY(3)` is not
+> PASS (owner action `W3-OWN-3`); `WAVE5_KE_QB_PLAN.md` requires `DEV_READY(3)`
+> before W5-A, which is therefore **not yet satisfied**.
+>
+> The five gates below are **`blockingForDevelopment: NO`** under §M8.1 and
+> **`blockingForProductionCutover: YES`**. None may be marked `CERTIFIED` without
+> real, attached, independently re-audited external evidence.
+
+| Field | `W3-EXT-PUBLICATION` | `W3-EXT-LEGACY-IDS` | `W3-EXT-BASELINE-BACKFILL` | `W3-EXT-CORE-READONLY` | `W3-EXT-HOSTED-CI` |
+|---|---|---|---|---|---|
+| `wave` | Wave 3 (§M13.2, §M13.5) | Wave 3 (§M13.2) | Wave 3 (§M13.4) | Wave 3 (§M13.5) | Wave 3 |
+| `requirement` | KPSS `ExamVersion` + `CurriculumVersion v1` published and immutable in a **deployed** platform database (not only in Testcontainers / the local bootstrap). | The `legacy_topic_id → curriculum_topic_id` map is filled from the **real provider Core** `subjects` / `topics` ids (exporter run against the provider DB through an approved read-only path) and the node-for-node reconciliation against that real tree is clean. | The baseline Preparation backfill runs against **real learners** (real legacy owner evidence routes, real workload credentials): exactly one migrated Preparation per learner with state, selected pointer set, and the BFF adapter (`SELECTED_PREPARATION_ADAPTER`) round-trips in the real Next.js runtime. | Core `subjects` / `topics` are **read-only at the database level** in the real Core DB (production writer fencing, §M35); the code-level guard in `check-core-runtime-boundaries.ts` is local evidence only. | The Wave 3 gate set (typecheck, lint, boundaries, contracts, curriculum check, the `w3-*` suites and the Spring verify) runs green on a hosted CI runner. |
+| `localStatus` | `PASS` | `IN_PROGRESS` — exporter, snapshot source, map and reconciler each tested; the end-to-end run on one local DB is part of `W3-N6` | `IN_PROGRESS` — each runtime proven, cross-runtime proof `W3-N6` missing; the Node adapter resolves the selection only and no user-scoped BFF learner endpoint forwards through it (`W3-N7`); the Spring selected route is an opt-in flag until `W3-OWN-4` | `PASS` (code guard + test; covers named, aliased and namespace imports and table objects interpolated into raw SQL) | `PASS` for the counts in `WAVE3_CLOSURE.md` (with the PARTIAL caveat) |
+| `externalStatus` | `OPEN_DEPLOYED_ENV_REQUIRED` | `OPEN_EXTERNAL_INFRA_REQUIRED` | `OPEN_DEPLOYED_ENV_REQUIRED` | `OPEN_DEPLOYED_ENV_REQUIRED` | `OPEN_BLOCKED_EXTERNAL_BILLING` |
+| `blockingForDevelopment` | `NO` | `NO` | `NO` | `NO` | `NO` |
+| `blockingForProductionCutover` | `YES` | `YES` | `YES` | `YES` | `YES` |
+| `requiredInfrastructure` | Deployed platform + PostgreSQL (`W2-EXT-STAGE2-DEPLOYED` target). | Read-only access to the provider Core DB. | Deployed platform with the selected route bound (`W3-OWN-4`; today the opt-in `KPSS_PLATFORM_PREPARATION_SELECTED_ROUTE_ENABLED`), deployed Progress / Planner / Exams owners, BFF. | Production Core DB change window. | GitHub Actions hosted runner with Docker. |
+| `requiredSecretNames` | `KPSS_PLATFORM_DB_URL`, `KPSS_PLATFORM_MIGRATION_DB_URL` (names only) | `DATABASE_URL` (read-only role; names only) | `SPRING_PLATFORM_BASE_URL`, `SPRING_PLATFORM_CORE_SERVICE_SECRET`, `KPSS_PLATFORM_SERVICE_AUTH_CALLERS_JSON` (names only) | `DATABASE_URL` (migration role; names only) | *(none new)* |
+| `requiredEvidence` | Publication log + version ids + immutability check output. | Snapshot export digest (no row data), map coverage counts, reconciliation report. | Backfill run log with checkpoints, per-learner counts (no identities), adapter round-trip observations. | Applied grant / trigger change and a refused write. | Hosted run URL, SHA, counts. |
+| `estimatedExecutionSteps` | 1. Certify the deployed target. 2. Run publish. 3. Attach. 4. Re-audit. | 1. Approve read-only access (human). 2. Export. 3. Build map + reconcile. 4. Attach. 5. Re-audit. | 1. Close `W3-N6` and `W3-N7` locally. 2. Deploy. 3. Run backfill. 4. Attach. 5. Re-audit + governance approval. | 1. Governance approval. 2. Apply fencing. 3. Attach. 4. Re-audit. | 1. Unlock billing. 2. Run CI. 3. Attach. 4. Re-audit. |
+| `dependencyGateIds` | `W2-EXT-STAGE2-DEPLOYED` | *(none)* | `W3-EXT-PUBLICATION`, `W3-EXT-LEGACY-IDS` | `W3-EXT-LEGACY-IDS`, `W3-EXT-BASELINE-BACKFILL` | `W0-EXT-E1` (same billing unlock) |
+| `status` | `DEFERRED` | `DEFERRED` | `DEFERRED` | `DEFERRED` | `DEFERRED` |
+| `lastVerifiedAt` | 2026-11-11 | 2026-11-11 | 2026-11-11 | 2026-11-11 | 2026-11-11 |
+
+**Owner actions recorded for Waves 2 and 3 (NEEDS_HUMAN — not external gates, not done):** `W2-OWN-1` … `W2-OWN-4`
+(`WAVE2_CLOSURE.md`) and `W3-OWN-1` … `W3-OWN-4` (`WAVE3_CLOSURE.md`): the standing transition matrix, the
+restriction vocabulary, the Stage-6 policy values and alert levels, the reviewed topic↔concept mapping and its
+carve-out decision, acceptance of the out-of-order Wave 4 closure, binding the selected-Preparation contract
+transport, and approval of both closures once their local gaps are closed.
 
 ---
 
