@@ -4,31 +4,61 @@
  */
 
 import type postgres from "postgres";
-import type {
-  CreateExamRequest,
-  ExamDto,
-  ExamListResponse,
-  ExamSubjectResultDto,
-  ExamSummaryDto,
-  ExamTopicResultDto,
-  ExamsAiContextDto,
-  ExamsBackupDto,
-  ExamsImportRequest,
-  ExamsImportResponse,
-  ExamsTrendInputsResponse,
-  UpdateExamRequest,
+import {
+  ASSESSMENT_EXAM_SNAPSHOT_MAX_LIMIT,
+  isAssessmentExamSnapshotLimit,
+  isAssessmentExamSnapshotResponse,
+  type AssessmentExamSnapshotRequest,
+  type AssessmentExamSnapshotResponse,
+  type CreateExamRequest,
+  type ExamDto,
+  type ExamListResponse,
+  type ExamSubjectResultDto,
+  type ExamSummaryDto,
+  type ExamTopicResultDto,
+  type ExamsAiContextDto,
+  type ExamsBackupDto,
+  type ExamsImportRequest,
+  type ExamsImportResponse,
+  type ExamsTrendInputsResponse,
+  type UpdateExamRequest,
 } from "@kpss/contracts";
-import type { IExamsRepository } from "../domain/types.js";
+import type { ExamsMutationOptions, IExamSnapshotSource, IExamsRepository } from "../domain/types.js";
 import { calculateNet } from "../domain/net-calculator.js";
+import {
+  ExamSnapshotStaleError,
+  decodeExamSnapshotCursor,
+  encodeExamSnapshotCursor,
+} from "../domain/exam-snapshot.js";
+import { createRootExamsEventContext, type ExamsEventContext } from "../events/event-write-context.js";
+import { emitExamChanges } from "../events/exam-change-emitter.js";
+import {
+  REPRESENTABLE_EXAM_TYPES,
+  examLiveStateFromRows,
+  isRepresentableExamRow,
+  readExamSubjectRowsByExam,
+  type ExamStateRow,
+} from "../events/exam-state.js";
+import { readExamsStreamSequence } from "../events/exams-stream.js";
 
 function toIso(value: unknown): string {
   return value instanceof Date ? value.toISOString() : String(value);
 }
 
-export class PostgresExamsRepository implements IExamsRepository {
+/** W4-M — the lineage a write stamps on its events: the caller's, or a genuine new root operation. */
+function eventContextOf(options: ExamsMutationOptions | undefined): ExamsEventContext {
+  return options?.eventContext ?? createRootExamsEventContext();
+}
+
+export class PostgresExamsRepository implements IExamsRepository, IExamSnapshotSource {
   constructor(private sql: postgres.Sql) {}
 
-  async createExam(userId: string, data: CreateExamRequest): Promise<{ id: string }> {
+  /**
+   * W4-M — every write below emits, in its OWN transaction, one `assessment.exam.changed` v1 event per exam it changed
+   * (`events/exam-change-emitter.ts`); a write that changes nothing emits nothing.
+   */
+  async createExam(userId: string, data: CreateExamRequest, options?: ExamsMutationOptions): Promise<{ id: string }> {
+    const context = eventContextOf(options);
     return this.sql.begin(async (tx) => {
       const [inserted] = await tx<{ id: string }[]>`
         INSERT INTO exams (
@@ -102,6 +132,7 @@ export class PostgresExamsRepository implements IExamsRepository {
         }
       }
 
+      await emitExamChanges(tx, { userId, upsertedExamIds: [inserted.id], context });
       return { id: inserted.id };
     });
   }
@@ -255,7 +286,13 @@ export class PostgresExamsRepository implements IExamsRepository {
     return { items, totalCount };
   }
 
-  async updateExam(userId: string, id: string, data: UpdateExamRequest): Promise<boolean> {
+  async updateExam(
+    userId: string,
+    id: string,
+    data: UpdateExamRequest,
+    options?: ExamsMutationOptions,
+  ): Promise<boolean> {
+    const context = eventContextOf(options);
     return this.sql.begin(async (tx) => {
       const [updated] = await tx<{ id: string }[]>`
         UPDATE exams
@@ -331,18 +368,24 @@ export class PostgresExamsRepository implements IExamsRepository {
         }
       }
 
+      await emitExamChanges(tx, { userId, upsertedExamIds: [updated.id], context });
       return true;
     });
   }
 
-  async deleteExam(userId: string, id: string): Promise<boolean> {
-    const deleted = await this.sql<{ id: string }[]>`
-      DELETE FROM exams
-      WHERE id = ${id} AND user_id = ${userId}
-      RETURNING id
-    `;
-
-    return deleted.length > 0;
+  async deleteExam(userId: string, id: string, options?: ExamsMutationOptions): Promise<boolean> {
+    const context = eventContextOf(options);
+    return this.sql.begin(async (tx) => {
+      const deleted = await tx<{ id: string }[]>`
+        DELETE FROM exams
+        WHERE id = ${id} AND user_id = ${userId}
+        RETURNING id
+      `;
+      if (deleted.length === 0) return false;
+      // W4-M — a delete emits the exam's TOMBSTONE (`deleted: true`) in the same transaction.
+      await emitExamChanges(tx, { userId, deletedExamIds: deleted.map((r) => r.id), context });
+      return true;
+    });
   }
 
   // ==========================================================================
@@ -410,17 +453,28 @@ export class PostgresExamsRepository implements IExamsRepository {
     };
   }
 
-  async importBackup(userId: string, data: ExamsImportRequest): Promise<ExamsImportResponse> {
+  async importBackup(
+    userId: string,
+    data: ExamsImportRequest,
+    options?: ExamsMutationOptions,
+  ): Promise<ExamsImportResponse> {
     const exams = data.exams ?? [];
     const subjectResults = data.examSubjectResults ?? [];
     const topicResults = data.examTopicResults ?? [];
+    const context = eventContextOf(options);
 
     const counts = await this.sql.begin(async (tx) => {
       // Wipe the caller's slice (children first — CASCADE would also cover it).
       await tx`DELETE FROM exam_topic_results WHERE user_id = ${userId}`;
       await tx`DELETE FROM exam_subject_results WHERE user_id = ${userId}`;
-      await tx`DELETE FROM exams WHERE user_id = ${userId}`;
+      // W4-M (§6 D1) — the exams this restore replaces are exactly the rows THIS delete removed (RETURNING): each one
+      // NOT re-inserted below gets a tombstone. Under READ COMMITTED every statement takes a fresh snapshot, so an
+      // earlier SELECT would miss an exam a concurrent createExam committed in between (deleted here, never
+      // tombstoned). The stream lock stays LAST (exams-stream.ts lock order).
+      const previous = await tx<{ id: string }[]>`DELETE FROM exams WHERE user_id = ${userId} RETURNING id::text AS id`;
 
+      // §6 D4 — `createdAt` (the contract's ordering tie-breaker) is bound as TEXT and cast in SQL, so its
+      // microseconds survive: a parameter the server types as timestamptz goes through postgres.js's Date serializer.
       for (const e of exams) {
         await tx`
           INSERT INTO exams (
@@ -430,7 +484,7 @@ export class PostgresExamsRepository implements IExamsRepository {
             ${e.id}::uuid, ${userId}, COALESCE(${e.date ?? null}, CURRENT_DATE), ${e.name},
             ${e.publisher ?? null}, ${e.type}, ${e.durationMin ?? null}, ${e.totalQuestions},
             ${e.note ?? null},
-            COALESCE(${e.createdAt ?? null}, NOW()), COALESCE(${e.updatedAt ?? null}, NOW())
+            COALESCE(${e.createdAt ?? null}::text::timestamptz, NOW()), COALESCE(${e.updatedAt ?? null}, NOW())
           )
         `;
       }
@@ -459,6 +513,15 @@ export class PostgresExamsRepository implements IExamsRepository {
           )
         `;
       }
+
+      // W4-M — one event per exam actually inserted (its complete state after the restore) and one tombstone per
+      // previous exam the restore removed; an exam re-inserted under the same id is a single live event.
+      await emitExamChanges(tx, {
+        userId,
+        upsertedExamIds: exams.map((e) => e.id),
+        deletedExamIds: previous.map((r) => r.id),
+        context,
+      });
 
       return {
         exams: exams.length,
@@ -532,6 +595,103 @@ export class PostgresExamsRepository implements IExamsRepository {
         durationMin: r.duration_min !== null ? Number(r.duration_min) : null,
       })),
     };
+  }
+
+  // ==========================================================================
+  // W4-M — SOURCE SNAPSHOT (`assessment.getExamSnapshot` v1, §R10)
+  // ==========================================================================
+
+  async getExamSnapshot(request: AssessmentExamSnapshotRequest): Promise<AssessmentExamSnapshotResponse> {
+    const userId = request.userId.toLowerCase();
+    if (request.limit !== undefined && !isAssessmentExamSnapshotLimit(request.limit)) {
+      throw new Error("getExamSnapshot: limit must be an integer within the snapshot bounds");
+    }
+    const limit = request.limit ?? ASSESSMENT_EXAM_SNAPSHOT_MAX_LIMIT;
+    // Strictly parse AND user-bind the cursor before touching the database.
+    const cursor = request.cursor === undefined ? null : decodeExamSnapshotCursor(request.cursor, userId);
+    const types = [...REPRESENTABLE_EXAM_TYPES];
+
+    // Each page is ONE REPEATABLE READ READ ONLY transaction: the watermark W and the page rows come from the SAME
+    // MVCC snapshot. The learner exams stream commits atomically with every exams write, so every change visible here
+    // has sequence <= W and every later one has sequence > W.
+    return this.sql.begin("isolation level repeatable read read only", async (tx) => {
+      const w = await readExamsStreamSequence(tx, userId);
+      if (cursor !== null && cursor.w !== w) {
+        // The stream moved since the snapshot began: never stitch pages from different states.
+        throw new ExamSnapshotStaleError();
+      }
+
+      // Live exams only (a deleted exam is simply absent); representable exams only (W4-M legacy rule — the same
+      // bounds as `exam-state.ts`); keyset order `date` DESC, `created_at` DESC, `id` ASC.
+      const examRows =
+        cursor === null
+          ? await tx<ExamStateRow[]>`
+              SELECT id::text AS id, user_id::text AS user_id,
+                     to_char(date, 'YYYY-MM-DD') AS date,
+                     to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at,
+                     type, total_questions, TRUE AS representable
+              FROM exams
+              WHERE user_id = ${userId}::uuid
+                AND date BETWEEN DATE '0001-01-01' AND DATE '9999-12-31'
+                AND created_at >= TIMESTAMPTZ '0001-01-01 00:00:00+00'
+                AND created_at <= TIMESTAMPTZ '9999-12-31 23:59:59.999999+00'
+                AND type = ANY(${types}::text[])
+              ORDER BY date DESC, created_at DESC, id ASC
+              LIMIT ${limit + 1}
+            `
+          : // §6 D4 — the cursor's microsecond `createdAt` is bound as TEXT and cast in SQL: a parameter the server
+            // types as timestamptz goes through postgres.js's Date serializer, which cuts it to milliseconds.
+            await tx<ExamStateRow[]>`
+              SELECT id::text AS id, user_id::text AS user_id,
+                     to_char(date, 'YYYY-MM-DD') AS date,
+                     to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at,
+                     type, total_questions, TRUE AS representable
+              FROM exams
+              WHERE user_id = ${userId}::uuid
+                AND date BETWEEN DATE '0001-01-01' AND DATE '9999-12-31'
+                AND created_at >= TIMESTAMPTZ '0001-01-01 00:00:00+00'
+                AND created_at <= TIMESTAMPTZ '9999-12-31 23:59:59.999999+00'
+                AND type = ANY(${types}::text[])
+                AND (
+                  date < ${cursor.afterDate}::date
+                  OR (date = ${cursor.afterDate}::date AND created_at < ${cursor.afterCreatedAt}::text::timestamptz)
+                  OR (date = ${cursor.afterDate}::date AND created_at = ${cursor.afterCreatedAt}::text::timestamptz
+                      AND id > ${cursor.afterExamId}::uuid)
+                )
+              ORDER BY date DESC, created_at DESC, id ASC
+              LIMIT ${limit + 1}
+            `;
+
+      const pageRows = examRows.slice(0, limit).filter(isRepresentableExamRow);
+      if (pageRows.length !== Math.min(examRows.length, limit)) {
+        // Fail closed — the SQL bounds and the wire checks disagree (never silently drop a row mid-page).
+        throw new Error("getExamSnapshot: an exam row passed the SQL bounds but is not representable");
+      }
+      const subjectsByExam = await readExamSubjectRowsByExam(
+        tx,
+        userId,
+        pageRows.map((r) => String(r.id).toLowerCase()),
+      );
+      const exams = pageRows.map((r) => examLiveStateFromRows(r, subjectsByExam.get(String(r.id).toLowerCase()) ?? []));
+      const last = exams[exams.length - 1];
+      const nextCursor =
+        examRows.length > limit && last
+          ? encodeExamSnapshotCursor({
+              userId,
+              afterDate: last.date,
+              afterCreatedAt: last.createdAt,
+              afterExamId: last.examId,
+              w,
+            })
+          : null;
+
+      const response: AssessmentExamSnapshotResponse = { userId, streamSequence: w, exams, nextCursor };
+      if (!isAssessmentExamSnapshotResponse(response)) {
+        // Fail closed — never emit a page the neutral contract cannot represent.
+        throw new Error("getExamSnapshot: exams state is not representable under snapshot contract v1");
+      }
+      return response;
+    });
   }
 }
 

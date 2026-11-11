@@ -64,8 +64,22 @@ function createPglitePostgresAdapter(pglite: PGlite): postgres.Sql {
     return { __is_json_param: true, value: val };
   };
 
-  sqlObj.begin = async (callback: (tx: postgres.Sql) => Promise<unknown>) => {
-    await pglite.exec("BEGIN");
+  sqlObj.unsafe = async (query: string, params: unknown[] = []) => {
+    const result = await pglite.query(query, params);
+    return result.rows as unknown as postgres.RowList<postgres.Row[]>;
+  };
+
+  // `postgres`-compatible `.begin([options], fn)`: W4-M passes
+  // "isolation level repeatable read read only" for the snapshot read transaction.
+  sqlObj.begin = async (
+    optionsOrCallback: string | ((tx: postgres.Sql) => Promise<unknown>),
+    maybeCallback?: (tx: postgres.Sql) => Promise<unknown>,
+  ) => {
+    const options = typeof optionsOrCallback === "string" ? optionsOrCallback : "";
+    const callback = (typeof optionsOrCallback === "string" ? maybeCallback : optionsOrCallback) as (
+      tx: postgres.Sql,
+    ) => Promise<unknown>;
+    await pglite.exec(options ? `BEGIN ${options}` : "BEGIN");
     try {
       const res = await callback(sqlObj as unknown as postgres.Sql);
       await pglite.exec("COMMIT");

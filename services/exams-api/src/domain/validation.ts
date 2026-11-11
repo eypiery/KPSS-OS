@@ -3,6 +3,7 @@
  * Validates inputs for exam creation, updates, and query filters.
  */
 
+import { isAssessmentIsoDate } from "@kpss/contracts";
 import { z } from "zod";
 
 export const examSubjectResultSchema = z.object({
@@ -75,7 +76,47 @@ export const examListFiltersSchema = z.object({
 // EXAMS-RESIDUAL-SERVICE-SEAM-A — backup import shape guard
 // ---------------------------------------------------------------------------
 
-const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Geçersiz tarih (YYYY-AA-GG).");
+/**
+ * W4-M §6 D3 (mirrors W4-L D8) — a restored exam `date` must be a real calendar date with a year in 0001–9999: the
+ * `YYYY-MM-DD` shape alone would let `2025-02-30` or `0000-01-01` reach the database (a server error at insert).
+ */
+const isoDate = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "Geçersiz tarih (YYYY-AA-GG).")
+  .refine((value) => isAssessmentIsoDate(value) && !value.startsWith("0000"), "Geçersiz tarih (YYYY-AA-GG).");
+
+const BACKUP_TIMESTAMP_RE =
+  /^(\d{4})-(\d{2})-(\d{2})[Tt ](\d{2}):(\d{2}):(\d{2})(?:\.\d{1,6})?(?:([Zz])|([+-])(\d{2})(?::?(\d{2}))?)$/;
+const MIN_REPRESENTABLE_INSTANT_MS = Date.parse("0001-01-01T00:00:00Z");
+const MAX_REPRESENTABLE_SECOND_MS = Date.parse("9999-12-31T23:59:59Z");
+
+/**
+ * W4-M §6 D3 — true iff `value` is an RFC 3339 timestamp (`T` or space separator, `Z` or a numeric offset up to ±15:59,
+ * at most six fraction digits) on a real calendar date whose UTC instant lies within 0001-01-01T00:00:00Z ..
+ * 9999-12-31T23:59:59.999999Z — exactly what the `assessment.exam.changed` contract can carry as `createdAt`. A restore
+ * can therefore never store an exam the projection source would have to drop (`infinity`, a BC or five-digit year, an
+ * offset that pushes the instant past year 9999).
+ */
+export function isRepresentableBackupTimestamp(value: string): boolean {
+  const m = BACKUP_TIMESTAMP_RE.exec(value);
+  if (!m) return false;
+  const [year, month, day, hour, minute, second] = m.slice(1, 7).map(Number);
+  if (year < 1 || !isAssessmentIsoDate(`${m[1]}-${m[2]}-${m[3]}`)) return false;
+  if (hour > 23 || minute > 59 || second > 59) return false;
+  let offsetMinutes = 0;
+  if (m[7] === undefined) {
+    const offsetHours = Number(m[9]);
+    const offsetMins = m[10] === undefined ? 0 : Number(m[10]);
+    if (offsetHours > 15 || offsetMins > 59) return false;
+    offsetMinutes = (m[8] === "-" ? -1 : 1) * (offsetHours * 60 + offsetMins);
+  }
+  const local = new Date(0);
+  local.setUTCFullYear(year, month - 1, day);
+  local.setUTCHours(hour, minute, second, 0);
+  // Whole seconds only: at most six fraction digits can never round the instant into the next second.
+  const instantMs = local.getTime() - offsetMinutes * 60000;
+  return instantMs >= MIN_REPRESENTABLE_INSTANT_MS && instantMs <= MAX_REPRESENTABLE_SECOND_MS;
+}
 
 const examBackupRowSchema = z.object({
   id: z.string().uuid("Geçersiz deneme kimliği."),
@@ -87,7 +128,10 @@ const examBackupRowSchema = z.object({
   durationMin: z.number().int().positive().nullable().optional().default(null),
   totalQuestions: z.number().int().positive(),
   note: z.string().max(1000).nullable().optional().default(null),
-  createdAt: z.string().optional(),
+  createdAt: z
+    .string()
+    .refine(isRepresentableBackupTimestamp, "Geçersiz oluşturulma zamanı (RFC 3339, yıl 0001–9999).")
+    .optional(),
   updatedAt: z.string().optional(),
 });
 

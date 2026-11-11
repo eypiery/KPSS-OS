@@ -22,6 +22,7 @@ import {
   examsImportSchema,
   updateExamSchema,
 } from "../domain/validation.js";
+import { mutationOptionsFromRequest } from "./exams-event-context.js";
 
 export function registerExamsRoutes(server: HttpServer, repository: IExamsRepository): void {
   // 1. List user exams
@@ -47,7 +48,7 @@ export function registerExamsRoutes(server: HttpServer, repository: IExamsReposi
       const issues = parsed.error.issues.map((i) => i.message).join(", ");
       throw createBadRequestError(`Geçersiz yedek verisi: ${issues}`);
     }
-    return repository.importBackup(userId, parsed.data);
+    return repository.importBackup(userId, parsed.data, mutationOptionsFromRequest(ctx));
   });
 
   // 2. Get single exam by ID (with subject and topic results)
@@ -76,7 +77,7 @@ export function registerExamsRoutes(server: HttpServer, repository: IExamsReposi
       throw createBadRequestError(`Geçersiz deneme verisi: ${issues}`);
     }
 
-    return repository.createExam(userId, parseResult.data);
+    return repository.createExam(userId, parseResult.data, mutationOptionsFromRequest(ctx));
   });
 
   // 4. Update an existing practice exam
@@ -93,7 +94,7 @@ export function registerExamsRoutes(server: HttpServer, repository: IExamsReposi
       throw createBadRequestError(`Geçersiz deneme verisi: ${issues}`);
     }
 
-    const success = await repository.updateExam(userId, id, parseResult.data);
+    const success = await repository.updateExam(userId, id, parseResult.data, mutationOptionsFromRequest(ctx));
     if (!success) {
       throw createNotFoundError("Deneme bulunamadı veya güncelleme yetkiniz yok.");
     }
@@ -109,7 +110,7 @@ export function registerExamsRoutes(server: HttpServer, repository: IExamsReposi
       throw createBadRequestError("Geçersiz deneme kimliği.");
     }
 
-    const success = await repository.deleteExam(userId, id);
+    const success = await repository.deleteExam(userId, id, mutationOptionsFromRequest(ctx));
     if (!success) {
       throw createNotFoundError("Deneme bulunamadı veya silme yetkiniz yok.");
     }

@@ -3,6 +3,8 @@
  */
 
 import type {
+  AssessmentExamSnapshotRequest,
+  AssessmentExamSnapshotResponse,
   CreateExamRequest,
   ExamDto,
   ExamListResponse,
@@ -13,16 +15,36 @@ import type {
   ExamsTrendInputsResponse,
   UpdateExamRequest,
 } from "@kpss/contracts";
+import type { ExamsEventContext } from "../events/event-write-context.js";
+
+/**
+ * W4-M — transport-neutral options of an exams WRITE: the ingress lineage its `assessment.exam.changed` events are
+ * stamped with. When absent the write is its own root operation. The repository never sees headers / a RequestContext.
+ */
+export interface ExamsMutationOptions {
+  eventContext?: ExamsEventContext | null;
+}
+
+/**
+ * W4-M — the Exams-owned SOURCE SNAPSHOT of one learner's live exams (`assessment.getExamSnapshot` v1;
+ * PLATFORM_ARCHITECTURE §R10). Optional capability: only the durable PostgreSQL adapter can provide a consistent
+ * snapshot + learner stream sequence, so the in-memory adapter does not.
+ *
+ * Throws `ExamSnapshotStaleError` / `ExamSnapshotInvalidCursorError` (typed domain outcomes; the transport maps them).
+ */
+export interface IExamSnapshotSource {
+  getExamSnapshot(request: AssessmentExamSnapshotRequest): Promise<AssessmentExamSnapshotResponse>;
+}
 
 export interface IExamsRepository {
-  createExam(userId: string, data: CreateExamRequest): Promise<{ id: string }>;
+  createExam(userId: string, data: CreateExamRequest, options?: ExamsMutationOptions): Promise<{ id: string }>;
   getExamById(userId: string, id: string): Promise<ExamDto | null>;
   listExams(
     userId: string,
     options?: { limit?: number; offset?: number },
   ): Promise<ExamListResponse>;
-  updateExam(userId: string, id: string, data: UpdateExamRequest): Promise<boolean>;
-  deleteExam(userId: string, id: string): Promise<boolean>;
+  updateExam(userId: string, id: string, data: UpdateExamRequest, options?: ExamsMutationOptions): Promise<boolean>;
+  deleteExam(userId: string, id: string, options?: ExamsMutationOptions): Promise<boolean>;
 
   // ---- EXAMS-RESIDUAL-SERVICE-SEAM-A ----
   /** Full user-owned backup slice (exams + subject + topic results), ids preserved. */
@@ -32,7 +54,7 @@ export interface IExamsRepository {
    * is bound to `userId` (verified JWT sub); any backup-supplied userId is ignored.
    * An invalid row rolls the entire Exams slice back.
    */
-  importBackup(userId: string, data: ExamsImportRequest): Promise<ExamsImportResponse>;
+  importBackup(userId: string, data: ExamsImportRequest, options?: ExamsMutationOptions): Promise<ExamsImportResponse>;
   /** Nightly-cron R2/R3 (`evaluateExamTrendRule`) inputs — `genel_deneme` only. */
   getCronTrendInputs(userId: string): Promise<ExamsTrendInputsResponse>;
   /** AI Coach context — recent exams (all types), newest first. */
