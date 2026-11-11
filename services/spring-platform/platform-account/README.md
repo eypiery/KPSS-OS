@@ -88,6 +88,44 @@ source. Contract: `account.getMaterializationEligibility` v1
   initialized. This seam is the correct place to ask; it does **not** claim complete historical coverage.
 - **Not here:** no migration or SQL, no `account.*` event producer, and no bootstrap logic (the Read API consumer exists in `services/read-api` as slice W4-H).
 
+## Wave 2 DEV_READY gap closure (V013, local only)
+
+All four are LOCAL, composition-absent capabilities (no bean, no route, no scheduler — pinned by
+`AccountLifecycleGapClosureArchTest`). Account Lifecycle stays `LEGACY_AUTHORITY`.
+
+- **S1 — `account.status.changed` producer.** `V013` replaces the body of `apply_standing_transition` (same signature
+  and result): the same call now also appends one `account_lifecycle.outbox` row with the strict M9.2 envelope
+  (`aggregateVersion` = the new `status_version`, `payload.change` ∈ suspended / reactivated / deletion_requested /
+  terminated). A rolled-back transition leaves no row. `events.AccountEventOutboxStore` adapts the context outbox to
+  the UNCHANGED Wave-1 `OutboxRelay` through three `SECURITY DEFINER` relay primitives that only ever see `account.*`
+  rows (the V008 staff allow-list audit intent is never claimed). A strict inbound correlation id is handed over as the
+  transaction-local setting `kpss.account_correlation_id`; otherwise the event is a root (`correlationId = eventId`).
+- **S2 — `RequestAccountDeletion`, narrow rule only.** `request_account_deletion` performs only
+  `active -> pending_deletion` (SQLSTATE `AS003` and no write for every other standing) and records
+  `account.status.changed (deletion_requested)` + `account.deletion_requested` with one shared correlation id.
+  `deletion.RequestAccountDeletionService` authorizes only the account's own `UserPrincipal`; a repeat is an idempotent
+  no-op. The wider transition matrix (suspended → pending_deletion, cancellation, reactivation of terminated, direct
+  termination, staff/admin deletion) is an OPEN owner decision and is not encoded.
+- **S3 — lazy initialization.** `lazy.LazyAccountStandingInitializer` + the provider-neutral `IdentityConfirmationPort`
+  (CONFIRMED / UNCONFIRMED / INDETERMINATE). Only a confirmed unknown `sub` gets `bootstrap_active_standing`; anything
+  else is denied with no write. No provider adapter exists in `src/main` (EXTERNAL).
+- **S4 — continuous reconciliation runner.** `init.AccountReconciliationRunner`, disabled by default, one bounded pass
+  per call, bounded gap-count telemetry + one divergence signal per diverged pass; it never repairs. Alert thresholds
+  are an owner decision.
+- **S5 — Low-finding mechanisms.** The registration receipt stores `payload_digest`; the digest-bound
+  `consume_account_registration(text, uuid, uuid, text, text)` refuses a conflicting replay (`AD006`) and the V006
+  4-arg call refuses a replay with a different user id. The accepted containment action is unchanged: revoking the
+  V006 4-arg overload stops BOTH paths (the digest-bound overload refuses a session without EXECUTE on it);
+  `RegistrationShadowRuntimeGuard` requires EXECUTE on both. The test-only canary projection rejects the same version with a
+  different standing (fails closed), and `DrainSummary.isCleanWindow(minVolume)` counts rejections and observed volume
+  (the minimum volume itself is Policy Decision Register item 4).
+
+Privileges: the SAME owner reconcilers converge everything (`reconcile_runtime_privileges()` and
+`reconcile_shadow_privileges()` were replaced with extended bodies); the backfill role and PUBLIC gain nothing. Tests:
+`AccountStatusEventProducerIT`, `CanaryProjectionFromRealCommandsIT`, `RequestAccountDeletionIT`,
+`RequestAccountDeletionServiceTest`, `LazyAccountStandingInitializerTest`, `LazyInitializationRaceIT`,
+`AccountReconciliationRunnerIT`, `RegistrationReceiptPayloadBindingIT`, `V013PrivilegeMatrixIT`.
+
 ## What W2-B does NOT do
 
 No account command authority (no HTTP controller), no authoritative `account.*` event
@@ -102,7 +140,7 @@ CAS `applyTransition` used only to prove version + audit atomicity. No generic
 
 1. Provision the login role `kpss_account_lifecycle_app` (or set
    `KPSS_PLATFORM_ACCOUNT_DATASOURCE_USERNAME` to your chosen name).
-2. Run the platform migrations (`V001 → V008`) with the migration credential. Each schema
+2. Run the platform migrations (`V001 → V013`) with the migration credential. Each schema
    migration's conditional `GRANT` / reconciler block (`V003`/`V004`/`V008`) wires the role
    automatically when it exists; if the role is created **after** migrating, run
    `SELECT account_lifecycle.reconcile_runtime_privileges()` and

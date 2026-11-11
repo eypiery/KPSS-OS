@@ -24,7 +24,9 @@ class PreparationTransportStructureTest {
   /**
    * The set of REST controllers in the whole Spring platform is closed and known. W4-G added exactly ONE name — the
    * read-only Account Lifecycle materialization-eligibility adapter (see {@code AccountMaterializationTransportFenceTest}
-   * / {@code AccountMaterializationTransportStructureTest}, which pin that adapter's own shape).
+   * / {@code AccountMaterializationTransportStructureTest}, which pin that adapter's own shape). Wave 3 gap S3 added
+   * exactly ONE more — the GET-only, BFF-workload + delegated-user selected-Preparation adapter (pinned by
+   * {@code PreparationTransportFenceTest} and {@code SelectedPreparationTransportIT}).
    */
   @Test
   void theOnlyRestControllersInThePlatformAreHealthTheGatedProbeTheBaselineAdapterAndTheEligibilityAdapter() {
@@ -41,8 +43,33 @@ class PreparationTransportStructureTest {
         .containsExactly(
             "dev.kpssos.platform.app.account.MaterializationEligibilityController",
             "dev.kpssos.platform.app.preparation.MigratedBaselinePreparationController",
+            "dev.kpssos.platform.app.preparation.SelectedPreparationController",
             "dev.kpssos.platform.app.probe.AuthProbeController",
             "dev.kpssos.platform.foundation.health.HealthController");
+  }
+
+  /**
+   * W3-OWN-4 is open: the contract {@code preparation.get-selected-preparation.v1.json} still declares its transport NOT
+   * BOUND, so the selected-Preparation route must be OFF unless explicitly opted in — gated by BOTH the Preparation
+   * datasource AND the boolean flag, which must be {@code true} to match and must NOT match when missing.
+   */
+  @Test
+  void theSelectedPreparationRouteIsAnExplicitOptIn_offByDefault() {
+    Class<?> controller = dev.kpssos.platform.app.preparation.SelectedPreparationController.class;
+    var datasource = controller.getAnnotation(org.springframework.boot.autoconfigure.condition.ConditionalOnProperty.class);
+    assertThat(datasource).isNotNull();
+    assertThat(datasource.prefix()).isEqualTo("kpss.platform.preparation.datasource");
+    assertThat(datasource.name()).containsExactly("jdbc-url");
+
+    var flag = controller.getAnnotation(org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty.class);
+    assertThat(flag).as("the selected route must be gated by an explicit opt-in flag until W3-OWN-4").isNotNull();
+    assertThat(flag.name()).containsExactly("kpss.platform.preparation.selected-route.enabled");
+    assertThat(flag.value()).isEmpty();
+    assertThat(flag.prefix()).isEmpty();
+    assertThat(flag.havingValue()).isTrue();
+    assertThat(flag.matchIfMissing()).as("missing flag = route absent").isFalse();
+    assertThat(dev.kpssos.platform.app.preparation.SelectedPreparationController.ENABLED_PROPERTY)
+        .isEqualTo("kpss.platform.preparation.selected-route.enabled");
   }
 
   /** The anti-weakening guard: the two accepted "no controller in Preparation" rules still exist, unedited in substance. */

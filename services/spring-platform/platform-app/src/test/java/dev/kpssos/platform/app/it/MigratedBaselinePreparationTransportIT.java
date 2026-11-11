@@ -289,7 +289,6 @@ class MigratedBaselinePreparationTransportIT {
             "/v1/internal/preparation/select",
             "/v1/internal/preparation/list",
             "/v1/internal/preparation/create",
-            "/v1/internal/preparation/selected",
             "/v1/preparations",
             "/preparations",
             "/preparation",
@@ -298,6 +297,15 @@ class MigratedBaselinePreparationTransportIT {
         ResponseEntity<String> r = exchange(method, path + "?userId=" + user, readApi());
         assertThat(r.getStatusCode().value()).as(method + " " + path).isEqualTo(404);
       }
+    }
+    // Wave 3 gap S3 added /v1/internal/preparation/selected (BFF workload + a delegated user ONLY), but behind an explicit
+    // opt-in flag (kpss.platform.preparation.selected-route.enabled, default OFF) until the contract transport is bound
+    // (owner action W3-OWN-4). This context wires Preparation WITHOUT the flag, so the route does not exist: 404 for
+    // every verb, and nothing leaks. With the flag on, the Read API workload is a 403 there (SelectedPreparationTransportIT).
+    for (HttpMethod method : List.of(HttpMethod.GET, HttpMethod.POST)) {
+      ResponseEntity<String> selected = exchange(method, "/v1/internal/preparation/selected?userId=" + user, readApi());
+      assertThat(selected.getStatusCode().value()).as(method + " selected route without the opt-in flag").isEqualTo(404);
+      assertThat(selected.getBody() == null ? "" : selected.getBody()).doesNotContain(TARGET.baselinePreparationId(user).toString());
     }
   }
 

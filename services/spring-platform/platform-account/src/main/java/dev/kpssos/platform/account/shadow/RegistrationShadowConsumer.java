@@ -115,7 +115,23 @@ public final class RegistrationShadowConsumer {
 
       ShadowConsumeOutcome outcome;
       try {
-        outcome = store.consume(consumerName, validated.eventId(), validated.userId(), BOOTSTRAP_REASON);
+        outcome =
+            store.consume(
+                consumerName,
+                validated.eventId(),
+                validated.userId(),
+                BOOTSTRAP_REASON,
+                RegistrationPayloadDigest.of(message.envelopeJson()));
+      } catch (RegistrationReceiptConflictException conflictingReplay) {
+        // The database refused a replay of a receipted event id with a different payload and
+        // wrote nothing. Retrying can never succeed: count it as a rejection (so a clean-window
+        // read can never miss it) and move past THIS row only.
+        RegistrationEventRejection.Reason reason = RegistrationEventRejection.Reason.CONFLICTING_REPLAY;
+        telemetry.rejected(reason);
+        byReason.merge(reason, 1, Integer::sum);
+        rejected++;
+        working = BackboneCursor.at(message.appendXid(), UUID.fromString(message.eventId()));
+        continue;
       } catch (RuntimeException handlerFailure) {
         // The transaction rolled back: NO receipt, NO partial effect. Do NOT advance past this
         // message — halt the batch so a later pass retries it (at-least-once).
@@ -154,6 +170,9 @@ public final class RegistrationShadowConsumer {
    */
   public DrainSummary drainToQuiescence(int batchSize, int maxPasses) {
     int passes = 0;
+    int examined = 0;
+    Map<RegistrationEventRejection.Reason, Integer> rejectionsByReason =
+        new EnumMap<>(RegistrationEventRejection.Reason.class);
     int consumed = 0;
     int duplicates = 0;
     int created = 0;
@@ -164,6 +183,8 @@ public final class RegistrationShadowConsumer {
     while (passes < Math.max(1, maxPasses)) {
       RegistrationShadowResult pass = drainOnce(batchSize);
       passes++;
+      examined += pass.examined();
+      pass.rejectionsByReason().forEach((reason, count) -> rejectionsByReason.merge(reason, count, Integer::sum));
       consumed += pass.consumed();
       duplicates += pass.duplicates();
       created += pass.bootstrapCreated();
@@ -183,7 +204,8 @@ public final class RegistrationShadowConsumer {
         sleepQuietly(25);
       }
     }
-    return new DrainSummary(passes, consumed, duplicates, created, existing, rejected, failed, halted, backlog());
+    return new DrainSummary(
+        passes, consumed, duplicates, created, existing, rejected, failed, halted, backlog(), examined, rejectionsByReason);
   }
 
   private static void sleepQuietly(long millis) {
@@ -194,7 +216,15 @@ public final class RegistrationShadowConsumer {
     }
   }
 
-  /** Aggregate of a {@link #drainToQuiescence} run. */
+  /**
+   * Aggregate of a {@link #drainToQuiescence} run — the LOCAL clean-window evidence.
+   *
+   * <p>{@code examined} is the observed message volume and {@code rejectionsByReason} the bounded
+   * rejection taxonomy (Wave 2 gap S5 — {@code W2_D_CLEAN_WINDOW_REJECTION_BLINDNESS}): a window
+   * whose backlog drained to zero only because every message was rejected is NOT clean, and a
+   * window that saw too little traffic is NOT clean either. The minimum meaningful volume is an
+   * owner policy decision (Stage-6 Policy Decision Register item 4) — the caller supplies it.
+   */
   public record DrainSummary(
       int passes,
       int consumed,
@@ -204,5 +234,27 @@ public final class RegistrationShadowConsumer {
       int rejected,
       int failed,
       boolean haltedOnFailure,
-      long backlogRemaining) {}
+      long backlogRemaining,
+      int examined,
+      Map<RegistrationEventRejection.Reason, Integer> rejectionsByReason) {
+
+    public DrainSummary {
+      rejectionsByReason = Map.copyOf(rejectionsByReason);
+    }
+
+    /**
+     * True iff the window drained completely with zero rejections, zero failures, no halt, AND
+     * observed at least {@code minimumObservedVolume} messages.
+     */
+    public boolean isCleanWindow(long minimumObservedVolume) {
+      if (minimumObservedVolume < 1) {
+        throw new IllegalArgumentException("a clean window needs a positive minimum observed volume");
+      }
+      return backlogRemaining == 0
+          && !haltedOnFailure
+          && rejected == 0
+          && failed == 0
+          && examined >= minimumObservedVolume;
+    }
+  }
 }

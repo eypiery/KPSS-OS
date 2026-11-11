@@ -44,6 +44,7 @@ class MigrationHistoryImmutabilityTest {
     PINNED.put("V010__provision_exam_catalog.sql", "16e9a21d1c650fc3457c406e4b0879e66c5d2930cd762208020644c83faf6fcb");
     PINNED.put("V011__provision_preparation.sql", "1e03401bb59563408e68a5e42ccf5cbc6dc6e84b6f85c845905ff9a3a5575f08");
     PINNED.put("V012__curriculum_topic_concept_mapping.sql", "8bcd9d6f517873f1141fed69047d4badcd63fae0d519523ba4da336da5f3a793");
+    PINNED.put("V013__account_lifecycle_status_events_and_deletion_request.sql", "6abf5ea9f05bd1d7b55b847784d6a838db3ce406c59420b21d0a31b4075b3e6e");
   }
 
   @Test

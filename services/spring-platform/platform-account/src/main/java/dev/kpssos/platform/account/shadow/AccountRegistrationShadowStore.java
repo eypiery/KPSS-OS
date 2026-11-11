@@ -17,6 +17,20 @@ public interface AccountRegistrationShadowStore {
    */
   ShadowConsumeOutcome consume(ShadowConsumerName consumer, UUID eventId, UUID userId, String reason);
 
+  /**
+   * Payload-bound consumption (Wave 2 gap S5 — {@code W2_D_RECEIPT_CONFLICTING_PAYLOAD_MASKING}):
+   * the receipt records {@code payloadDigest} (SHA-256 hex of the canonical envelope), and a
+   * replay of an already receipted {@code event_id} whose digest or user id differs is refused
+   * with {@link RegistrationReceiptConflictException} — never acknowledged as a duplicate.
+   *
+   * <p>The default delegates to the digest-unaware call (a test double); the PostgreSQL adapter
+   * overrides it with the digest-bound database path.
+   */
+  default ShadowConsumeOutcome consume(
+      ShadowConsumerName consumer, UUID eventId, UUID userId, String reason, String payloadDigest) {
+    return consume(consumer, eventId, userId, reason);
+  }
+
   boolean hasReceipt(ShadowConsumerName consumer, UUID eventId);
 
   long receiptCount(ShadowConsumerName consumer);

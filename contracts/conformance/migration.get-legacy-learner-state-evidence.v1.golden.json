@@ -1,0 +1,130 @@
+{
+  "contract": "migration.getLegacyLearnerStateEvidence",
+  "contractVersion": 1,
+  "note": "Language-neutral GOLDEN conformance vectors (W3-N1). Read by the TypeScript suite (packages/contracts: legacy-learner-state-evidence-contract.test.ts) and intended for the Spring HttpLegacyLearnerSource suite (Wave 3 S2). Every identifier is obviously synthetic (prefix 00000000-0000-4000-8000-0000000). No real user id, provider data, credential or token appears here. `response` is the exact wire form one owner returns for `request`; `confirmedLearners` is what a consumer that merges ALL vectors of the same page position across the three owners derives (userId -> union of labels, canonical order). `rejectedRequests` / `rejectedResponses` are payloads the contract's validator must refuse.",
+  "vectors": [
+    {
+      "name": "progress-first-page-full",
+      "request": { "limit": 2 },
+      "response": {
+        "owner": "progress",
+        "learners": [
+          { "userId": "00000000-0000-4000-8000-0000000a0001", "datasets": ["USER_TOPIC_PROGRESS", "STUDY_SESSIONS"] },
+          { "userId": "00000000-0000-4000-8000-0000000a0002", "datasets": ["WRONG_ANSWERS", "SR_ITEMS", "SR_REVIEWS"] }
+        ],
+        "nextAfterUserId": "00000000-0000-4000-8000-0000000a0002"
+      }
+    },
+    {
+      "name": "progress-last-page",
+      "request": { "afterUserId": "00000000-0000-4000-8000-0000000a0002", "limit": 2 },
+      "response": {
+        "owner": "progress",
+        "learners": [{ "userId": "00000000-0000-4000-8000-0000000a0004", "datasets": ["STUDY_SESSIONS"] }],
+        "nextAfterUserId": null
+      }
+    },
+    {
+      "name": "planner-single-page",
+      "request": {},
+      "response": {
+        "owner": "planner",
+        "learners": [
+          { "userId": "00000000-0000-4000-8000-0000000a0002", "datasets": ["PROGRAM_DAYS", "TASKS"] },
+          { "userId": "00000000-0000-4000-8000-0000000a0003", "datasets": ["PROGRAM_DAYS"] }
+        ],
+        "nextAfterUserId": null
+      }
+    },
+    {
+      "name": "assessment-single-page",
+      "request": { "limit": 500 },
+      "response": {
+        "owner": "assessment",
+        "learners": [
+          { "userId": "00000000-0000-4000-8000-0000000a0003", "datasets": ["EXAMS", "EXAM_SUBJECT_RESULTS", "EXAM_TOPIC_RESULTS"] }
+        ],
+        "nextAfterUserId": null
+      }
+    },
+    {
+      "name": "assessment-empty-after-cursor",
+      "request": { "afterUserId": "00000000-0000-4000-8000-0000000a0003" },
+      "response": { "owner": "assessment", "learners": [], "nextAfterUserId": null }
+    }
+  ],
+  "confirmedLearners": [
+    { "userId": "00000000-0000-4000-8000-0000000a0001", "stateEvidence": ["USER_TOPIC_PROGRESS", "STUDY_SESSIONS"] },
+    { "userId": "00000000-0000-4000-8000-0000000a0002", "stateEvidence": ["WRONG_ANSWERS", "SR_ITEMS", "SR_REVIEWS", "PROGRAM_DAYS", "TASKS"] },
+    { "userId": "00000000-0000-4000-8000-0000000a0003", "stateEvidence": ["PROGRAM_DAYS", "EXAMS", "EXAM_SUBJECT_RESULTS", "EXAM_TOPIC_RESULTS"] },
+    { "userId": "00000000-0000-4000-8000-0000000a0004", "stateEvidence": ["STUDY_SESSIONS"] }
+  ],
+  "rejectedRequests": [
+    { "name": "malformed-cursor", "request": { "afterUserId": "not-a-uuid" } },
+    { "name": "numeric-cursor", "request": { "afterUserId": 7 } },
+    { "name": "limit-zero", "request": { "limit": 0 } },
+    { "name": "limit-too-large", "request": { "limit": 501 } },
+    { "name": "limit-fraction", "request": { "limit": 1.5 } },
+    { "name": "limit-string", "request": { "limit": "10" } },
+    { "name": "not-an-object", "request": "afterUserId=x" }
+  ],
+  "rejectedResponses": [
+    { "name": "unknown-owner", "response": { "owner": "settings", "learners": [], "nextAfterUserId": null } },
+    { "name": "missing-cursor-key", "response": { "owner": "planner", "learners": [] } },
+    {
+      "name": "foreign-dataset-label",
+      "response": { "owner": "planner", "learners": [{ "userId": "00000000-0000-4000-8000-0000000a0001", "datasets": ["EXAMS"] }], "nextAfterUserId": null }
+    },
+    {
+      "name": "account-is-not-evidence",
+      "response": { "owner": "progress", "learners": [{ "userId": "00000000-0000-4000-8000-0000000a0001", "datasets": ["PROFILES"] }], "nextAfterUserId": null }
+    },
+    {
+      "name": "empty-evidence",
+      "response": { "owner": "progress", "learners": [{ "userId": "00000000-0000-4000-8000-0000000a0001", "datasets": [] }], "nextAfterUserId": null }
+    },
+    {
+      "name": "duplicate-label",
+      "response": { "owner": "planner", "learners": [{ "userId": "00000000-0000-4000-8000-0000000a0001", "datasets": ["TASKS", "TASKS"] }], "nextAfterUserId": null }
+    },
+    {
+      "name": "non-canonical-label-order",
+      "response": { "owner": "planner", "learners": [{ "userId": "00000000-0000-4000-8000-0000000a0001", "datasets": ["TASKS", "PROGRAM_DAYS"] }], "nextAfterUserId": null }
+    },
+    {
+      "name": "descending-learners",
+      "response": {
+        "owner": "planner",
+        "learners": [
+          { "userId": "00000000-0000-4000-8000-0000000a0002", "datasets": ["TASKS"] },
+          { "userId": "00000000-0000-4000-8000-0000000a0001", "datasets": ["TASKS"] }
+        ],
+        "nextAfterUserId": null
+      }
+    },
+    {
+      "name": "repeated-learner",
+      "response": {
+        "owner": "planner",
+        "learners": [
+          { "userId": "00000000-0000-4000-8000-0000000a0001", "datasets": ["TASKS"] },
+          { "userId": "00000000-0000-4000-8000-0000000a0001", "datasets": ["PROGRAM_DAYS"] }
+        ],
+        "nextAfterUserId": null
+      }
+    },
+    {
+      "name": "cursor-not-last-learner",
+      "response": {
+        "owner": "planner",
+        "learners": [{ "userId": "00000000-0000-4000-8000-0000000a0001", "datasets": ["TASKS"] }],
+        "nextAfterUserId": "00000000-0000-4000-8000-0000000a0009"
+      }
+    },
+    { "name": "cursor-on-empty-page", "response": { "owner": "planner", "learners": [], "nextAfterUserId": "00000000-0000-4000-8000-0000000a0001" } },
+    {
+      "name": "malformed-user-id",
+      "response": { "owner": "planner", "learners": [{ "userId": "user-1", "datasets": ["TASKS"] }], "nextAfterUserId": null }
+    }
+  ]
+}

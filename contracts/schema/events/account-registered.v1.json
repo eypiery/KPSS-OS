@@ -12,7 +12,7 @@
     "producer": "kpss-core",
     "compatibility": "tolerant-reader",
     "envelopeMajor": 1,
-    "source": "NOT YET IMPLEMENTED. The identity-registration propagation edge (Supabase Auth sign-up currently lands in the Node monolith — src/app/(auth)/kayit) will emit this; W2-A wires no producer. MIGRATION_ROADMAP §M12.2 / §M12.4 Stage 1."
+    "source": "LOCAL PRODUCER ONLY (W2-N1): the Core profile bootstrap trigger `handle_new_user()` (src/db/migrations/0053) writes the fact to the Core domain_outbox in the same transaction as the profile, and the composition-absent Core relay (src/lib/account-lifecycle/registration-relay.ts) publishes it to the local platform event backbone. The real Supabase Auth-hook producer and any production rollout remain EXTERNAL. MIGRATION_ROADMAP §M12.2 / §M12.4 Stage 4."
   },
   "$ref": "#/$defs/AccountRegisteredEvent",
   "$defs": {

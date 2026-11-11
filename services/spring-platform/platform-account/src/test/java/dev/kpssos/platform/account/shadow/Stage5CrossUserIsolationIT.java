@@ -111,12 +111,12 @@ class Stage5CrossUserIsolationIT {
   void aSharedEventIdWithConflictingUsersNeverCreatesTheSecondUsersStanding() {
     // Two DIFFERENT transport rows (each its own backbone primary key) whose ENVELOPE JSON
     // both claim the SAME internal eventId (the consumer's dedup key is (consumer_name,
-    // event_id) on that internal field, not the transport row). This is the accepted,
-    // documented Low finding W2_D_RECEIPT_CONFLICTING_PAYLOAD_MASKING boundary: the fast
-    // dedup path does not cross-check the recorded receipt's user_id against a later
-    // colliding claim. Stage 5 proves the SAFETY property that finding does NOT violate:
-    // the second (conflicting) user's standing is NEVER created, and the first user's
-    // standing is never touched by the collision. Not remediated here (out of Stage-5 scope).
+    // event_id) on that internal field, not the transport row). Stage 5 proved the SAFETY
+    // property: the second (conflicting) user's standing is NEVER created, and the first user's
+    // standing is never touched by the collision. Since V013 (Wave 2 gap S5 — the mechanism for
+    // the Low finding W2_D_RECEIPT_CONFLICTING_PAYLOAD_MASKING) the colliding claim is no longer
+    // MASKED as a harmless duplicate: it is refused and counted as a CONFLICTING_REPLAY rejection.
+    // Every safety assertion below is unchanged; only the masking expectation was inverted.
     UUID sharedEventId = UUID.randomUUID();
     UUID userX = RegistrationEventFixtures.deterministicUser(520);
     UUID userY = RegistrationEventFixtures.deterministicUser(521);
@@ -130,7 +130,10 @@ class Stage5CrossUserIsolationIT {
 
     assertThat(summary.haltedOnFailure()).isFalse();
     assertThat(summary.bootstrapCreated()).as("exactly one bootstrap effect for the shared eventId").isEqualTo(1);
-    assertThat(summary.duplicates()).as("the colliding second claim is a duplicate, not a second mutation").isEqualTo(1);
+    assertThat(summary.duplicates()).as("the colliding second claim is NOT masked as a duplicate").isZero();
+    assertThat(summary.rejected()).as("the colliding second claim is refused, not a second mutation").isEqualTo(1);
+    assertThat(summary.rejectionsByReason()).containsEntry(RegistrationEventRejection.Reason.CONFLICTING_REPLAY, 1);
+    assertThat(summary.isCleanWindow(1)).as("a window with a conflicting replay is never clean").isFalse();
     assertThat(standingRows()).as("only ONE standing row exists in the whole database").isEqualTo(1);
     assertThat(receipts()).isEqualTo(1);
 

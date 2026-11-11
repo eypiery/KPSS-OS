@@ -29,7 +29,14 @@ final class CanaryStandingProjection {
     APPLIED,
     DUPLICATE,
     STALE,
-    GAP
+    GAP,
+    /**
+     * The SAME version arrived again with a DIFFERENT standing (Wave 2 gap S5 —
+     * {@code W2_D_CANARY_PROJECTION_CONFLICTING_STANDING_MASKING}). Never treated as a harmless
+     * duplicate: the projection keeps the first-seen value but marks the account CONFLICTED, and a
+     * conflicted account fails closed (DENY) until the projection is rebuilt.
+     */
+    CONFLICT
   }
 
   enum AccessDecision {
@@ -37,7 +44,7 @@ final class CanaryStandingProjection {
     DENY
   }
 
-  private record Projected(long version, String standing, boolean gapped) {}
+  private record Projected(long version, String standing, boolean gapped, boolean conflicted) {}
 
   private static final String EVENT_TYPE = "account.status.changed";
 
@@ -101,18 +108,21 @@ final class CanaryStandingProjection {
     Projected current = state.get(userId);
     Disposition disposition;
     if (current == null) {
-      state.put(userId, new Projected(version, standing, false));
+      state.put(userId, new Projected(version, standing, false, false));
       disposition = Disposition.APPLIED;
+    } else if (version == current.version() && !standing.equals(current.standing())) {
+      state.put(userId, new Projected(current.version(), current.standing(), current.gapped(), true));
+      disposition = Disposition.CONFLICT;
     } else if (version == current.version()) {
       disposition = Disposition.DUPLICATE;
     } else if (version < current.version()) {
       disposition = Disposition.STALE; // never overwrite newer projection state with a stale event
-    } else if (version == current.version() + 1 && !current.gapped()) {
-      state.put(userId, new Projected(version, standing, false));
+    } else if (version == current.version() + 1 && !current.gapped() && !current.conflicted()) {
+      state.put(userId, new Projected(version, standing, false, false));
       disposition = Disposition.APPLIED;
     } else {
       // a future version that reveals a gap — do NOT silently apply across it (§C10)
-      state.put(userId, new Projected(current.version(), current.standing(), true));
+      state.put(userId, new Projected(current.version(), current.standing(), true, current.conflicted()));
       disposition = Disposition.GAP;
     }
     telemetry.projectionEvent(disposition.name().toLowerCase(java.util.Locale.ROOT));
@@ -134,6 +144,11 @@ final class CanaryStandingProjection {
     return p != null && p.gapped();
   }
 
+  boolean isConflicted(UUID userId) {
+    Projected p = state.get(userId);
+    return p != null && p.conflicted();
+  }
+
   void markUnavailable() {
     this.available = false;
   }
@@ -144,7 +159,7 @@ final class CanaryStandingProjection {
       return AccessDecision.DENY;
     }
     Projected p = state.get(userId);
-    if (p == null || p.gapped()) {
+    if (p == null || p.gapped() || p.conflicted()) {
       return AccessDecision.DENY;
     }
     return "active".equals(p.standing()) ? AccessDecision.ALLOW : AccessDecision.DENY;

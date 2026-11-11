@@ -409,11 +409,29 @@ class SelectedPreparationContractTest {
     assertThat(offenders).isEmpty();
   }
 
+  /**
+   * W3-F shipped the query with NO runtime bean (transport not bound). Wave 3 gap S3 binds exactly ONE transport, so the
+   * fence now pins that binding instead of its absence: the module registers the query once, and the ONLY main source
+   * outside this module that names it is the fenced platform-app {@code SelectedPreparationController}
+   * (whose shape is pinned by {@code PreparationTransportFenceTest} / {@code SelectedPreparationTransportIT}).
+   */
   @Test
-  void the_query_is_not_registered_as_a_runtime_bean_so_no_production_adapter_exists() throws IOException {
+  void the_query_is_registered_once_and_bound_by_exactly_one_fenced_transport() throws IOException {
     String module = Files.readString(REPO.resolve("services/spring-platform/platform-preparation/src/main/java/dev/kpssos/platform/preparation/PreparationModule.java"), StandardCharsets.UTF_8);
+    assertThat(module.indexOf("new SelectedPreparationQuery(")).isGreaterThanOrEqualTo(0);
+    assertThat(module.indexOf("new SelectedPreparationQuery(")).isEqualTo(module.lastIndexOf("new SelectedPreparationQuery("));
 
-    assertThat(module).doesNotContain("SelectedPreparationQuery");
+    List<String> users = new ArrayList<>();
+    for (String module2 : List.of("platform-app", "platform-account", "platform-curriculum", "platform-exam-catalog", "platform-foundation")) {
+      Path main = REPO.resolve("services/spring-platform/" + module2 + "/src/main/java");
+      if (!Files.isDirectory(main)) continue;
+      try (Stream<Path> files = Files.walk(main)) {
+        for (Path file : (Iterable<Path>) files.filter(p -> p.toString().endsWith(".java"))::iterator) {
+          if (Files.readString(file, StandardCharsets.UTF_8).contains("SelectedPreparationQuery")) users.add(file.getFileName().toString());
+        }
+      }
+    }
+    assertThat(users).containsExactly("SelectedPreparationController.java");
   }
 
   @Test

@@ -169,13 +169,19 @@ class AccountMaterializationTransportStructureTest {
 
   // ---- nothing else came along ------------------------------------------------------------------------------------------------
 
-  /** W4-G adds no SQL: the Flyway inventory is still exactly V001–V012. */
+  /**
+   * W4-G adds no SQL: the Flyway inventory as of W4-G — exactly V001–V012 — is unchanged, and every later migration is
+   * a NEW forward version above it (V013 = the Wave 2 DEV_READY gap closure, not W4-G). The pinned content of every
+   * historical file is guarded by {@code MigrationHistoryImmutabilityTest}.
+   */
   @Test
   void noMigrationWasAdded() throws IOException {
     Path migrations = locate("platform-foundation/src/main/resources/db/migration");
     try (var files = Files.list(migrations)) {
       List<String> versions = files.map(f -> f.getFileName().toString()).filter(n -> n.startsWith("V")).map(n -> n.substring(0, n.indexOf("__"))).sorted().toList();
-      assertThat(versions).containsExactly("V001", "V002", "V003", "V004", "V005", "V006", "V007", "V008", "V009", "V010", "V011", "V012");
+      List<String> w4gEra = versions.stream().filter(v -> Integer.parseInt(v.substring(1)) <= 12).toList();
+      assertThat(w4gEra).containsExactly("V001", "V002", "V003", "V004", "V005", "V006", "V007", "V008", "V009", "V010", "V011", "V012");
+      assertThat(versions.subList(w4gEra.size(), versions.size())).allSatisfy(v -> assertThat(Integer.parseInt(v.substring(1))).isGreaterThan(12));
     }
   }
 

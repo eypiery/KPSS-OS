@@ -1490,3 +1490,55 @@ data class LearnerHomeTiles(
     val disciplineScore: LearnerHomeDisciplineScoreTile, // required
     val streak: LearnerHomeStreakTile // required
 )
+
+// The page position and size. Nothing names a learner: the query enumerates; it never answers for one specific user.
+data class GetLegacyLearnerStateEvidenceRequest(
+    val afterUserId: String? = null, // optional
+    val limit: Long? = null // optional
+)
+
+// One page of learner-state evidence from ONE owner.
+data class GetLegacyLearnerStateEvidenceResponse(
+    val owner: LegacyLearnerStateOwner, // required
+    val learners: List<LegacyLearnerStateEvidence>, // required
+    val nextAfterUserId: String? // required, nullable
+)
+
+// One learner and the labels of the owner's datasets that hold at least one of that learner's rows. Nothing else — no row, no count, no timestamp.
+data class LegacyLearnerStateEvidence(
+    val userId: String, // required
+    val datasets: List<LegacyLearnerStateDataset> // required
+)
+
+// The responding legacy owner: `progress` (progress-api: USER_TOPIC_PROGRESS, STUDY_SESSIONS, WRONG_ANSWERS, SR_ITEMS, SR_REVIEWS), `planner` (planner-api: PROGRAM_DAYS, TASKS), `assessment` (exams-api: EXAMS, EXAM_SUBJECT_RESULTS, EXAM_TOPIC_RESULTS).
+enum class LegacyLearnerStateOwner(val wireValue: String) {
+    Progress("progress"),
+    Planner("planner"),
+    Assessment("assessment");
+
+    companion object {
+        fun fromWire(value: String): LegacyLearnerStateOwner =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown LegacyLearnerStateOwner wire value: $value")
+    }
+}
+
+// The legacy datasets whose rows PROVE a learner has KPSS learner-state — exactly the Spring `LegacyLearnerStateDataset` enum (platform-preparation), in its order. Deliberately NOT here: auth.users / profiles (an account, not a learner), settings / preferences, derived insights / daily metrics and content tables.
+enum class LegacyLearnerStateDataset(val wireValue: String) {
+    USERTOPICPROGRESS("USER_TOPIC_PROGRESS"),
+    STUDYSESSIONS("STUDY_SESSIONS"),
+    WRONGANSWERS("WRONG_ANSWERS"),
+    SRITEMS("SR_ITEMS"),
+    SRREVIEWS("SR_REVIEWS"),
+    PROGRAMDAYS("PROGRAM_DAYS"),
+    TASKS("TASKS"),
+    EXAMS("EXAMS"),
+    EXAMSUBJECTRESULTS("EXAM_SUBJECT_RESULTS"),
+    EXAMTOPICRESULTS("EXAM_TOPIC_RESULTS");
+
+    companion object {
+        fun fromWire(value: String): LegacyLearnerStateDataset =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown LegacyLearnerStateDataset wire value: $value")
+    }
+}

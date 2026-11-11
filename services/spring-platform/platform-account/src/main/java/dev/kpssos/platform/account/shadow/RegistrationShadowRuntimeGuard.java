@@ -11,7 +11,9 @@ import org.springframework.jdbc.core.JdbcTemplate;
  * runtime datasource, that the runtime role holds EXACTLY its canonical W2-D capability:
  *
  * <ul>
- *   <li>EXECUTE on {@code account_lifecycle.consume_account_registration(text,uuid,uuid,text)};
+ *   <li>EXECUTE on {@code account_lifecycle.consume_account_registration(text,uuid,uuid,text)} and on its
+ *       V013 digest-bound overload {@code (text,uuid,uuid,text,text)} — an operator containing the
+ *       consume path revokes BOTH;
  *   <li>SELECT on {@code account_lifecycle.account_registration_receipt};
  *   <li>NO raw {@code INSERT} / {@code UPDATE} / {@code DELETE} on that receipt;
  *   <li>NO EXECUTE on the SECURITY DEFINER routine
@@ -36,6 +38,9 @@ public final class RegistrationShadowRuntimeGuard {
       "SELECT"
           + "      COALESCE(has_function_privilege("
           + "        to_regprocedure('account_lifecycle.consume_account_registration(text,uuid,uuid,text)'), 'EXECUTE'), false)"
+          // V013 — the digest-bound consume path the store uses (W2_D_RECEIPT_CONFLICTING_PAYLOAD_MASKING).
+          + "  AND COALESCE(has_function_privilege("
+          + "        to_regprocedure('account_lifecycle.consume_account_registration(text,uuid,uuid,text,text)'), 'EXECUTE'), false)"
           + "  AND COALESCE(has_table_privilege(to_regclass('account_lifecycle.account_registration_receipt'), 'SELECT'), false)"
           + "  AND NOT COALESCE(has_table_privilege(to_regclass('account_lifecycle.account_registration_receipt'), 'INSERT'), false)"
           + "  AND NOT COALESCE(has_table_privilege(to_regclass('account_lifecycle.account_registration_receipt'), 'UPDATE'), false)"

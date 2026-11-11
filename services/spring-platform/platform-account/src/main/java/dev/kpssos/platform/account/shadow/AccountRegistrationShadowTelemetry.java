@@ -81,7 +81,7 @@ public final class AccountRegistrationShadowTelemetry {
     log.info("account.registration_shadow.batch", "Account Lifecycle registration shadow drain " + outcome, fields);
   }
 
-  /** {@code disposition ∈ {applied, duplicate, stale, gap}} — local canary projection ordering. */
+  /** {@code disposition ∈ {applied, duplicate, stale, gap, conflict}} — local canary projection ordering. */
   public void projectionEvent(String disposition) {
     projectionEvents.add(1, Attributes.of(DISPOSITION, disposition));
   }

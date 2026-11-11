@@ -26,6 +26,8 @@ public final class AccountInitializationTelemetry {
   private final LongCounter batches;
   private final LongCounter rejections;
   private final LongCounter reconciliationGaps;
+  private final LongCounter reconciliationRuns;
+  private final LongCounter divergenceSignals;
 
   public AccountInitializationTelemetry(OpenTelemetry openTelemetry, StructuredLogger log) {
     this.log = log;
@@ -49,6 +51,16 @@ public final class AccountInitializationTelemetry {
         meter
             .counterBuilder("account_lifecycle.reconciliation.gap")
             .setDescription("Reconciliation gaps observed (never repaired), by gap class")
+            .build();
+    this.reconciliationRuns =
+        meter
+            .counterBuilder("account_lifecycle.reconciliation.run")
+            .setDescription("Continuous reconciliation runner passes, by bounded outcome")
+            .build();
+    this.divergenceSignals =
+        meter
+            .counterBuilder("account_lifecycle.reconciliation.divergence")
+            .setDescription("Reconciliation passes that found standing diverging from the identity enumeration")
             .build();
   }
 
@@ -86,6 +98,32 @@ public final class AccountInitializationTelemetry {
     if (count > 0) {
       reconciliationGaps.add(count, Attributes.of(GAP_CLASS, gapClass));
     }
+  }
+
+  /**
+   * One {@link AccountReconciliationRunner} pass. {@code outcome ∈ {disabled, clean, diverged,
+   * failed}}; the per-class gap counts are carried by {@link #reconciliationGap} (a bounded enum
+   * label). Nothing here names a subject.
+   */
+  void reconciliationRun(String outcome) {
+    reconciliationRuns.add(1, Attributes.of(OUTCOME, outcome));
+  }
+
+  /**
+   * The divergence signal: emitted once per diverged pass, with the bounded per-class counts in
+   * the structured log only (class labels are a closed enum; no subject, no sample). The alert
+   * THRESHOLD on this signal is an owner decision, not encoded here.
+   */
+  void reconciliationDivergence(long totalGaps, Map<String, Long> gapCountsByClass) {
+    divergenceSignals.add(1);
+    Map<String, Object> fields = new LinkedHashMap<>();
+    fields.put("schema", "account_lifecycle");
+    fields.put("gap_count", totalGaps);
+    gapCountsByClass.forEach((gapClass, count) -> fields.put("gap_" + gapClass, count));
+    log.warn(
+        "account.reconciliation.divergence",
+        "Account Lifecycle standing diverges from the authorized identity enumeration (nothing repaired)",
+        fields);
   }
 
   void reconciliationSummary(long enumeratedTotal, long standingTotal, long totalGaps) {

@@ -133,6 +133,16 @@ public class PreparationModule {
                 Map.of("reason", reason.name())));
   }
 
+  /**
+   * The W3-F {@code preparation.getSelectedPreparation} query over the compatibility adapter (Wave 3 gap S3). Domain
+   * mapping only — the thin internal GET transport lives in {@code platform-app}; the selected pointer stays UI
+   * convenience routing state, never authorization.
+   */
+  @Bean
+  public SelectedPreparationQuery selectedPreparationQuery(PreparationCompatibilityAdapter preparationCompatibilityAdapter) {
+    return new SelectedPreparationQuery(preparationCompatibilityAdapter);
+  }
+
   @Bean
   public PreparationReconciliationService preparationReconciliationService(
       PreparationRepository preparationRepository, PreparationCompatibilityAdapter adapter, BaselineTarget preparationBaselineTarget) {

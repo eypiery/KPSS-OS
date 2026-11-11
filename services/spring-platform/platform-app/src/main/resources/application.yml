@@ -102,6 +102,20 @@ kpss:
       reservation-ttl: 5m
     probe:
       auth-probe-enabled: ${KPSS_PLATFORM_PROBE_ENABLED:false}
+    # Local Wave 3 bootstrap (dev.kpssos.platform.app.bootstrap) — NO keys are declared here on purpose: it is
+    # disabled by default and wired ONLY when ALL hold: KPSS_PLATFORM_BOOTSTRAP_LOCAL_ENABLED=true, a strict
+    # non-production kpss.platform.environment (local/test/dev/development) and the Curriculum Registry, Exam Catalog
+    # and Preparation contexts are all configured. It then runs once at startup: curriculum publish -> exam publish ->
+    # Preparation baseline migration -> the three reconcilers, and prints the report. Keys (relaxed binding):
+    #   KPSS_PLATFORM_BOOTSTRAP_LOCAL_BATCH_SIZE (default 100), _CORRELATION_ID (default local-bootstrap),
+    #   _CURRICULUM_SNAPSHOT_PATH (optional LOCAL Core snapshot from scripts/export-curriculum-snapshot.ts),
+    #   _LEARNER_SOURCE_PROGRESS_BASE_URL / _PLANNER_BASE_URL / _EXAMS_BASE_URL (the three legacy owners),
+    #   _LEARNER_SOURCE_CALLER_ID (default platform-preparation), _LEARNER_SOURCE_CREDENTIAL (the Stage-1 pair
+    #   credential — environment only, never committed), _LEARNER_SOURCE_CONNECT_TIMEOUT / _REQUEST_TIMEOUT.
+    # Selected-Preparation route GET /v1/internal/preparation/selected (Wave 3 gap S3) — NO key declared here: it is
+    # OFF unless KPSS_PLATFORM_PREPARATION_SELECTED_ROUTE_ENABLED=true AND the Preparation context is configured. The
+    # contract preparation.get-selected-preparation.v1.json still declares its transport NOT BOUND; binding it is the
+    # open owner decision W3-OWN-4 (WAVE3_CLOSURE.md), so the route is a local / test opt-in only.
     # Account Lifecycle bounded context (Wave 2 W2-B, §M12 / §M28) — NO keys are declared
     # here on purpose (same discipline as the foundation event backbone): the module
     # (dev.kpssos.platform.account.AccountLifecycleModule) is

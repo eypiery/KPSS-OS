@@ -30,7 +30,12 @@ public class RegistrationEventRejection extends PlatformException {
     INVALID_TIMESTAMP,
     INVALID_TRACEPARENT,
     INVALID_TRACESTATE,
-    INVALID_AGGREGATE_VERSION
+    INVALID_AGGREGATE_VERSION,
+    /**
+     * A structurally valid message whose {@code event_id} was already receipted with a DIFFERENT
+     * payload — refused by the database, counted here (Wave 2 gap S5), never a silent duplicate.
+     */
+    CONFLICTING_REPLAY
   }
 
   private final transient Reason reason;

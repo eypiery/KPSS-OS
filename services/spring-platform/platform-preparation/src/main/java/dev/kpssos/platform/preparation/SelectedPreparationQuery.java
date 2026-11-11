@@ -14,7 +14,9 @@ import java.util.UUID;
  * ({@code contracts/schema/queries/preparation.get-selected-preparation.v1.json}, W3-F).
  *
  * <p><b>This is a pure mapping layer, not a transport.</b> There is no controller, route, client or
- * network surface here and none is bound anywhere: the contract's transport stays {@code NOT BOUND}.
+ * network surface here. Wave 3 gap S3 binds exactly ONE transport for it, outside this module: the
+ * internal {@code GET /v1/internal/preparation/selected} adapter in {@code platform-app} (BFF workload
+ * + a delegated, directly verified end-user token).
  * A future, separately authorized binding would pass the verified principal into {@link
  * #execute(UUID)}; nothing in this class reads a request, a header or a token.
  *

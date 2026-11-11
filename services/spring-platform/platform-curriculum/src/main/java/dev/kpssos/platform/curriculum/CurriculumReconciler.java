@@ -21,6 +21,32 @@ public final class CurriculumReconciler {
 
   private CurriculumReconciler() {}
 
+  /**
+   * Node-for-node reconciliation against a LOCAL Core snapshot (Wave 3 gap S4): the tree
+   * comparison of {@link #reconcile}, PLUS every Core row the exporter could not resolve to a
+   * canonical key, reported as a mismatch and counted on the legacy side — an unmapped Core node
+   * can never silently drop out of the comparison.
+   */
+  public static CurriculumReconciliationReport reconcileSnapshot(CurriculumVersion imported, SnapshotLegacyCurriculumSource snapshot) {
+    LegacyCurriculumSource.LegacyCurriculumTree tree = snapshot.load();
+    CurriculumReconciliationReport base = reconcile(imported, tree);
+    List<String> unresolved = snapshot.unresolvedNodes();
+    if (unresolved.isEmpty()) {
+      return base;
+    }
+    List<String> mismatches = new ArrayList<>(base.mismatches());
+    mismatches.addAll(unresolved);
+    long unresolvedSubjects = unresolved.stream().filter(m -> m.startsWith("legacy subject")).count();
+    long unresolvedTopics = unresolved.size() - unresolvedSubjects;
+    return new CurriculumReconciliationReport(
+        base.legacySubjectCount() + (int) unresolvedSubjects,
+        base.importedSubjectCount(),
+        base.legacyTopicCount() + (int) unresolvedTopics,
+        base.importedTopicCount(),
+        mismatches,
+        base.ownershipSplitFields());
+  }
+
   public static CurriculumReconciliationReport reconcile(
       CurriculumVersion imported, LegacyCurriculumSource.LegacyCurriculumTree legacy) {
     List<String> mismatches = new ArrayList<>();
@@ -82,11 +108,40 @@ public final class CurriculumReconciler {
               "topic '" + legacySubject.key() + "/" + legacyTopic.key() + "': order mismatch legacy="
                   + legacyTopic.sortOrder() + " imported=" + importedTopic.order());
         }
+        // Legacy provenance is compared only when BOTH sides carry it (the canonical-JSON import
+        // honestly carries none); two different known ids are a real mismatch, never ignored.
+        if (legacyTopic.legacyTopicId() != null
+            && importedTopic.legacyTopicId() != null
+            && !legacyTopic.legacyTopicId().equals(importedTopic.legacyTopicId())) {
+          mismatches.add("topic '" + legacySubject.key() + "/" + legacyTopic.key() + "': legacy topic id mismatch");
+        }
+      }
+
+      // Reverse pass (Wave 3 gap S4): an imported topic the legacy tree does not have is an EXTRA
+      // node, reported by identity — not only as a count difference.
+      for (CurriculumTopic importedTopic : importedSubject.topics()) {
+        boolean known =
+            legacySubject.topics().stream()
+                .anyMatch(
+                    t -> CurriculumIdentity.topicId(legacy.curriculumVersionMarker(), legacySubject.key(), t.key())
+                        .equals(importedTopic.id()));
+        if (!known) {
+          mismatches.add(
+              "topic '" + legacySubject.key() + "/" + importedTopic.name()
+                  + "': imported topic has no counterpart in the legacy tree");
+        }
       }
     }
 
     for (CurriculumSubject importedSubject : imported.subjects()) {
       importedTopicCount += importedSubject.topics().size();
+      boolean known =
+          legacy.subjects().stream()
+              .anyMatch(
+                  s -> CurriculumIdentity.subjectId(legacy.curriculumVersionMarker(), s.key()).equals(importedSubject.id()));
+      if (!known) {
+        mismatches.add("subject '" + importedSubject.name() + "': imported subject has no counterpart in the legacy tree");
+      }
     }
 
     return new CurriculumReconciliationReport(

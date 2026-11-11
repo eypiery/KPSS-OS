@@ -1,0 +1,31 @@
+{
+  "contract": "account.registered",
+  "contractVersion": 1,
+  "note": "Language-neutral GOLDEN vector (W2-N1): the exact M9.2 envelope the Core registration relay (src/lib/account-lifecycle/registration-relay.ts) publishes to platform_event_backbone for the given persisted Core domain_outbox row. Read by the TypeScript suite (src/test/w2-account-registered-producer.test.ts), which proves the relay produces it byte for byte and that it satisfies the neutral AccountRegisteredEvent schema; intended for the Spring registration shadow consumer suite (RegistrationEventValidator / RegistrationShadowConsumer) as its producer-side input. Synthetic identifiers only (prefix 00000000-0000-4000-8000-0000000).",
+  "vectors": [
+    {
+      "name": "root-registration",
+      "outboxRow": {
+        "id": "00000000-0000-4000-8000-0000000b0001",
+        "eventType": "account.registered",
+        "aggregateType": "account",
+        "aggregateId": "00000000-0000-4000-8000-0000000a0001",
+        "payload": { "userId": "00000000-0000-4000-8000-0000000a0001" },
+        "createdAt": "2026-11-11T09:30:00.123Z"
+      },
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000000b0001",
+        "type": "account.registered",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-11T09:30:00.123Z",
+        "traceId": "acct-reg-000000000000400080000000000b0001",
+        "producer": "kpss-core",
+        "payload": { "userId": "00000000-0000-4000-8000-0000000a0001" },
+        "correlationId": "acct-reg-000000000000400080000000000b0001",
+        "causationId": null,
+        "aggregateType": "account",
+        "aggregateId": "00000000-0000-4000-8000-0000000a0001"
+      }
+    }
+  ]
+}

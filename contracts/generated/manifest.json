@@ -1,6 +1,6 @@
 {
   "pipeline": "kpss-neutral-contracts",
-  "contractCount": 39,
+  "contractCount": 40,
   "contracts": [
     {
       "module": "shared/event-envelope.v1.json",
@@ -836,6 +836,28 @@
         "LearnerHomeWarmingTile",
         "LearnerHomeWeekSummary",
         "LearnerHomeWeekSummaryTile"
+      ]
+    },
+    {
+      "module": "queries/migration.get-legacy-learner-state-evidence.v1.json",
+      "schemaId": "https://contracts.kpss-os.dev/schema/queries/migration.get-legacy-learner-state-evidence.v1.json",
+      "kind": "query",
+      "name": "migration.getLegacyLearnerStateEvidence",
+      "version": 1,
+      "compatibility": "tolerant-reader",
+      "milestone": null,
+      "eventType": null,
+      "envelopeMajor": null,
+      "enrichedType": null,
+      "transport": "GET /v1/internal/{progress|planner|exams}/learner-state-evidence?afterUserId=&limit= — served by each legacy learner-state owner; internal workload-authenticated callers only (the owner's Stage-1 pair-credential registry) AND only the allowlisted Preparation migration workload `platform-preparation`; that workload's credential unlocks NO other internal route of the owner (central service-core ceiling). Never a browser, BFF or end-user route. A malformed `afterUserId` / `limit` is a VALIDATION failure; the contract defines no typed failure and fixes no HTTP status.",
+      "retrySafety": null,
+      "legacyTypes": [],
+      "defs": [
+        "GetLegacyLearnerStateEvidenceRequest",
+        "GetLegacyLearnerStateEvidenceResponse",
+        "LegacyLearnerStateDataset",
+        "LegacyLearnerStateEvidence",
+        "LegacyLearnerStateOwner"
       ]
     }
   ]

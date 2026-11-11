@@ -71,7 +71,23 @@ public final class AccountLifecycleRuntimePrivilegeGuard implements ApplicationR
           + "  AND COALESCE(has_function_privilege("
           + "        to_regprocedure('account_lifecycle.grant_staff_allowlist_standing(uuid,text,text)'), 'EXECUTE'), false)"
           + "  AND COALESCE(has_function_privilege("
-          + "        to_regprocedure('account_lifecycle.revoke_staff_allowlist_standing(uuid,bigint,text,text)'), 'EXECUTE'), false)";
+          + "        to_regprocedure('account_lifecycle.revoke_staff_allowlist_standing(uuid,bigint,text,text)'), 'EXECUTE'), false)"
+          // V013 — the narrow deletion request + the account.* event relay seams (EXECUTE only),
+          // and NO direct EXECUTE on the internal transition / event-append helpers.
+          + "  AND COALESCE(has_function_privilege("
+          + "        to_regprocedure('account_lifecycle.request_account_deletion(uuid,bigint,text)'), 'EXECUTE'), false)"
+          + "  AND COALESCE(has_function_privilege("
+          + "        to_regprocedure('account_lifecycle.claim_account_event_outbox(integer)'), 'EXECUTE'), false)"
+          + "  AND COALESCE(has_function_privilege("
+          + "        to_regprocedure('account_lifecycle.mark_account_event_outbox_processed(uuid)'), 'EXECUTE'), false)"
+          + "  AND COALESCE(has_function_privilege("
+          + "        to_regprocedure('account_lifecycle.mark_account_event_outbox_failed(uuid,text)'), 'EXECUTE'), false)"
+          + "  AND NOT COALESCE(has_function_privilege("
+          + "        to_regprocedure('account_lifecycle.transition_standing_with_event(uuid,bigint,text,text,text)'), 'EXECUTE'), true)"
+          + "  AND NOT COALESCE(has_function_privilege("
+          + "        to_regprocedure('account_lifecycle.append_account_status_changed(uuid,text,bigint,text)'), 'EXECUTE'), true)"
+          + "  AND NOT COALESCE(has_function_privilege("
+          + "        to_regprocedure('account_lifecycle.append_account_deletion_requested(uuid,text)'), 'EXECUTE'), true)";
 
   private final ContextBoundDataSource dataSource;
   private final StructuredLogger log;
@@ -129,7 +145,9 @@ public final class AccountLifecycleRuntimePrivilegeGuard implements ApplicationR
               + " boundary (expected: schema USAGE + SELECT on the standing / transition /"
               + " staff-allowlist-entry / staff-allowlist-transition / outbox tables + EXECUTE"
               + " on bootstrap_active_standing / apply_standing_transition /"
-              + " grant_staff_allowlist_standing / revoke_staff_allowlist_standing + NO raw"
+              + " grant_staff_allowlist_standing / revoke_staff_allowlist_standing /"
+              + " request_account_deletion / the account-event relay primitives + NO EXECUTE on the"
+              + " internal transition / event-append helpers + NO raw"
               + " INSERT/UPDATE/DELETE on any of those tables). Provision the role BEFORE"
               + " running the platform migrations, or run"
               + " `SELECT account_lifecycle.reconcile_runtime_privileges()` and"

@@ -86,14 +86,19 @@ public class PostgresAccountStandingRepository implements AccountStandingReposit
       // expected + 1, appends exactly one immutable transition row and returns the standing —
       // atomically. A stale expected version raises SQLSTATE AS001 and the newer standing is
       // never overwritten.
+      // Since V013 the primitive also appends the account.status.changed outbox row in the same
+      // call; a strict inbound correlation id is handed to it transaction-locally (it falls back
+      // to the event's own id — a root operation — when there is none).
       return tx.execute(
-          status ->
-              jdbc.sql(
-                      "SELECT user_id, standing, status_version, created_at, updated_at"
-                          + " FROM account_lifecycle.apply_standing_transition(?::uuid, ?, ?, ?)")
-                  .params(userId.toString(), expectedVersion, newStanding.wireValue(), reason)
-                  .query(PostgresAccountStandingRepository::mapStanding)
-                  .single());
+          status -> {
+            AccountEventCorrelation.bindToCurrentTransaction(jdbc);
+            return jdbc.sql(
+                    "SELECT user_id, standing, status_version, created_at, updated_at"
+                        + " FROM account_lifecycle.apply_standing_transition(?::uuid, ?, ?, ?)")
+                .params(userId.toString(), expectedVersion, newStanding.wireValue(), reason)
+                .query(PostgresAccountStandingRepository::mapStanding)
+                .single();
+          });
     } catch (DataAccessException failure) {
       if (isStaleStandingVersion(failure)) {
         throw new StaleAccountStandingVersionException(

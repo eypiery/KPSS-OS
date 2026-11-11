@@ -68,7 +68,12 @@
     "getInsightSnapshotResponse": { "$ref": "https://contracts.kpss-os.dev/schema/queries/analytics.get-insight-snapshot.v1.json#/$defs/GetInsightSnapshotResponse" },
     "getInsightSnapshotFailureCode": { "$ref": "https://contracts.kpss-os.dev/schema/queries/analytics.get-insight-snapshot.v1.json#/$defs/GetInsightSnapshotFailureCode" },
     "getLearnerHomeRequest": { "$ref": "https://contracts.kpss-os.dev/schema/queries/read-api.get-learner-home.v1.json#/$defs/GetLearnerHomeRequest" },
-    "getLearnerHomeResponse": { "$ref": "https://contracts.kpss-os.dev/schema/queries/read-api.get-learner-home.v1.json#/$defs/GetLearnerHomeResponse" }
+    "getLearnerHomeResponse": { "$ref": "https://contracts.kpss-os.dev/schema/queries/read-api.get-learner-home.v1.json#/$defs/GetLearnerHomeResponse" },
+    "getLegacyLearnerStateEvidenceRequest": { "$ref": "https://contracts.kpss-os.dev/schema/queries/migration.get-legacy-learner-state-evidence.v1.json#/$defs/GetLegacyLearnerStateEvidenceRequest" },
+    "getLegacyLearnerStateEvidenceResponse": { "$ref": "https://contracts.kpss-os.dev/schema/queries/migration.get-legacy-learner-state-evidence.v1.json#/$defs/GetLegacyLearnerStateEvidenceResponse" },
+    "legacyLearnerStateEvidence": { "$ref": "https://contracts.kpss-os.dev/schema/queries/migration.get-legacy-learner-state-evidence.v1.json#/$defs/LegacyLearnerStateEvidence" },
+    "legacyLearnerStateOwner": { "$ref": "https://contracts.kpss-os.dev/schema/queries/migration.get-legacy-learner-state-evidence.v1.json#/$defs/LegacyLearnerStateOwner" },
+    "legacyLearnerStateDataset": { "$ref": "https://contracts.kpss-os.dev/schema/queries/migration.get-legacy-learner-state-evidence.v1.json#/$defs/LegacyLearnerStateDataset" }
   },
   "required": [
     "eventEnvelope",
@@ -134,6 +139,11 @@
     "getInsightSnapshotResponse",
     "getInsightSnapshotFailureCode",
     "getLearnerHomeRequest",
-    "getLearnerHomeResponse"
+    "getLearnerHomeResponse",
+    "getLegacyLearnerStateEvidenceRequest",
+    "getLegacyLearnerStateEvidenceResponse",
+    "legacyLearnerStateEvidence",
+    "legacyLearnerStateOwner",
+    "legacyLearnerStateDataset"
   ]
 }

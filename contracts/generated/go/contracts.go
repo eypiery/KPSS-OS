@@ -1312,3 +1312,47 @@ type LearnerHomeTiles struct {
 	DisciplineScore  LearnerHomeDisciplineScoreTile  `json:"disciplineScore"`  // required
 	Streak           LearnerHomeStreakTile           `json:"streak"`           // required
 }
+
+// The page position and size. Nothing names a learner: the query enumerates; it never answers for one specific user.
+type GetLegacyLearnerStateEvidenceRequest struct {
+	AfterUserID *string `json:"afterUserId,omitempty"` // optional
+	Limit       *int64  `json:"limit,omitempty"`       // optional
+}
+
+// One page of learner-state evidence from ONE owner.
+type GetLegacyLearnerStateEvidenceResponse struct {
+	Owner           LegacyLearnerStateOwner      `json:"owner"`           // required
+	Learners        []LegacyLearnerStateEvidence `json:"learners"`        // required
+	NextAfterUserID *string                      `json:"nextAfterUserId"` // required, nullable
+}
+
+// One learner and the labels of the owner's datasets that hold at least one of that learner's rows. Nothing else — no row, no count, no timestamp.
+type LegacyLearnerStateEvidence struct {
+	UserID   string                      `json:"userId"`   // required
+	Datasets []LegacyLearnerStateDataset `json:"datasets"` // required
+}
+
+// The responding legacy owner: `progress` (progress-api: USER_TOPIC_PROGRESS, STUDY_SESSIONS, WRONG_ANSWERS, SR_ITEMS, SR_REVIEWS), `planner` (planner-api: PROGRAM_DAYS, TASKS), `assessment` (exams-api: EXAMS, EXAM_SUBJECT_RESULTS, EXAM_TOPIC_RESULTS).
+type LegacyLearnerStateOwner string
+
+const (
+	LegacyLearnerStateOwnerProgress   LegacyLearnerStateOwner = "progress"
+	LegacyLearnerStateOwnerPlanner    LegacyLearnerStateOwner = "planner"
+	LegacyLearnerStateOwnerAssessment LegacyLearnerStateOwner = "assessment"
+)
+
+// The legacy datasets whose rows PROVE a learner has KPSS learner-state — exactly the Spring `LegacyLearnerStateDataset` enum (platform-preparation), in its order. Deliberately NOT here: auth.users / profiles (an account, not a learner), settings / preferences, derived insights / daily metrics and content tables.
+type LegacyLearnerStateDataset string
+
+const (
+	LegacyLearnerStateDatasetUSERTOPICPROGRESS  LegacyLearnerStateDataset = "USER_TOPIC_PROGRESS"
+	LegacyLearnerStateDatasetSTUDYSESSIONS      LegacyLearnerStateDataset = "STUDY_SESSIONS"
+	LegacyLearnerStateDatasetWRONGANSWERS       LegacyLearnerStateDataset = "WRONG_ANSWERS"
+	LegacyLearnerStateDatasetSRITEMS            LegacyLearnerStateDataset = "SR_ITEMS"
+	LegacyLearnerStateDatasetSRREVIEWS          LegacyLearnerStateDataset = "SR_REVIEWS"
+	LegacyLearnerStateDatasetPROGRAMDAYS        LegacyLearnerStateDataset = "PROGRAM_DAYS"
+	LegacyLearnerStateDatasetTASKS              LegacyLearnerStateDataset = "TASKS"
+	LegacyLearnerStateDatasetEXAMS              LegacyLearnerStateDataset = "EXAMS"
+	LegacyLearnerStateDatasetEXAMSUBJECTRESULTS LegacyLearnerStateDataset = "EXAM_SUBJECT_RESULTS"
+	LegacyLearnerStateDatasetEXAMTOPICRESULTS   LegacyLearnerStateDataset = "EXAM_TOPIC_RESULTS"
+)
