@@ -4,6 +4,7 @@
  * cross-user isolation, and transactional backup import/export.
  */
 
+import { randomUUID } from "node:crypto";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import type { TestAnalyticsPostgresInstance } from "./test-pg-helper.js";
 import { createTestAnalyticsDatabase } from "./test-pg-helper.js";
@@ -265,15 +266,28 @@ describe("INSIGHTS-DB-FOUNDATION-A: Dedicated Analytics PostgreSQL Persistence P
     expect(backup.userId).toBe(USER_A);
     expect(backup.insights.length).toBeGreaterThanOrEqual(1);
 
+    // W4-N §6 owner immutability (domain/insight-import.ts): an insight id that belongs to ANOTHER learner can never be
+    // taken over by an import — carried as-is, USER_A's backup is refused for USER_C as a whole (409, typed code) and
+    // nothing moves; with FRESH ids it is restored and USER_A keeps every insight.
     const USER_C = "33333333-3333-4333-8333-333333333333";
+    const refused = await repo.importBackup(USER_C, { insights: backup.insights }).then(
+      () => undefined,
+      (e: unknown) => e as { statusCode?: number; details?: Array<{ code?: string }> },
+    );
+    expect(refused?.statusCode).toBe(409);
+    expect(refused?.details?.[0]?.code).toBe("INSIGHT_OWNERSHIP_CONFLICT");
+    expect(await repo.listInsights(USER_C)).toEqual([]);
+
     const importRes = await repo.importBackup(USER_C, {
-      insights: backup.insights,
+      insights: backup.insights.map((i) => ({ ...i, id: randomUUID(), userId: USER_C })),
     });
     expect(importRes.success).toBe(true);
     expect(importRes.counts.insights).toBe(backup.insights.length);
 
     const userCList = await repo.listInsights(USER_C);
     expect(userCList.length).toBe(backup.insights.length);
+    const after = await repo.exportBackup(USER_A);
+    expect(after.insights.map((i) => i.id).sort()).toEqual(backup.insights.map((i) => i.id).sort());
   });
 
   it("14. Proof: importBackup rolls back transaction if invalid row fails constraint", async () => {

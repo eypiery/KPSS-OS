@@ -11,6 +11,7 @@ import type {
   InsightsImportResponse,
 } from "@kpss/contracts";
 import type { IInsightsRepository, InsightListOptions } from "../domain/types.js";
+import { createInsightOwnershipConflictError } from "../domain/insight-import.js";
 
 export class InMemoryInsightsRepository implements IInsightsRepository {
   private readonly insights = new Map<string, InsightDto>();
@@ -214,6 +215,13 @@ export class InMemoryInsightsRepository implements IInsightsRepository {
   }
 
   async importBackup(userId: string, data: InsightsImportRequest): Promise<InsightsImportResponse> {
+    // W4-N owner immutability (domain/insight-import.ts) — same rule as the PostgreSQL repository: an id held by ANOTHER
+    // learner rejects the WHOLE import before anything changes.
+    for (const ins of data.insights ?? []) {
+      const holder = ins.id ? this.insights.get(ins.id) : undefined;
+      if (holder && holder.userId !== userId) throw createInsightOwnershipConflictError();
+    }
+
     // Delete existing
     for (const [k, v] of this.insights.entries()) {
       if (v.userId === userId) this.insights.delete(k);

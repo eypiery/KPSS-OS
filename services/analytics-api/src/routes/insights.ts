@@ -19,6 +19,7 @@ import {
 } from "@kpss/contracts";
 import { HttpServer, RequestContext, requireAuthenticatedUser } from "@kpss/service-core";
 import type { IAnalyticsReader, IInsightsRepository } from "../domain/types.js";
+import { mutationOptionsFromRequest } from "./insights-event-context.js";
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const UUID_RE = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
@@ -75,7 +76,7 @@ export function registerInsightRoutes(
     if (!body || !Array.isArray(body.insights)) {
       throw createBadRequestError("insights dizisi zorunludur.");
     }
-    return repo.importBackup(userId, { insights: body.insights });
+    return repo.importBackup(userId, { insights: body.insights }, mutationOptionsFromRequest(ctx));
   });
 
   server.get("/v1/insights/:id", async (ctx: RequestContext) => {
@@ -91,7 +92,7 @@ export function registerInsightRoutes(
     const { userId } = requireAuthenticatedUser(ctx);
     const id = ctx.params?.id ?? "";
     if (!UUID_RE.test(id)) throw createBadRequestError("Geçersiz içgörü kimliği.");
-    const ok = await repo.markInsightRead(userId, id);
+    const ok = await repo.markInsightRead(userId, id, undefined, mutationOptionsFromRequest(ctx));
     if (!ok) throw createNotFoundError("İçgörü bulunamadı.");
     return { ok: true };
   });
@@ -100,7 +101,7 @@ export function registerInsightRoutes(
     const { userId } = requireAuthenticatedUser(ctx);
     const id = ctx.params?.id ?? "";
     if (!UUID_RE.test(id)) throw createBadRequestError("Geçersiz içgörü kimliği.");
-    const ok = await repo.archiveInsight(userId, id);
+    const ok = await repo.archiveInsight(userId, id, undefined, mutationOptionsFromRequest(ctx));
     if (!ok) throw createNotFoundError("İçgörü bulunamadı.");
     return { ok: true };
   });

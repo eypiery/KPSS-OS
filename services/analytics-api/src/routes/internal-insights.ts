@@ -19,6 +19,7 @@ import {
   requireServiceAuth,
 } from "@kpss/service-core";
 import type { IInsightsRepository } from "../domain/types.js";
+import { mutationOptionsFromRequest } from "./insights-event-context.js";
 
 const UUID_RE = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
 
@@ -53,7 +54,11 @@ export function registerInternalInsightRoutes(
         throw createBadRequestError("signals dizisi zorunludur.");
       }
       const evaluatedTopicIds = Array.isArray(body.evaluatedTopicIds) ? body.evaluatedTopicIds : [];
-      return repo.reconcileInsights(body.userId, { signals: body.signals, evaluatedTopicIds });
+      return repo.reconcileInsights(
+        body.userId,
+        { signals: body.signals, evaluatedTopicIds },
+        mutationOptionsFromRequest(ctx),
+      );
     },
   );
 }
