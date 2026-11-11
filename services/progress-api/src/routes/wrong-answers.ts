@@ -4,7 +4,10 @@
 
 import {
   createBadRequestError,
+  createCausalWriteRecorder,
   createNotFoundError,
+  withCausalWrite,
+  type WithCausalWrite,
   type CreateWrongAnswerRequest,
   type SetWrongAnswerPhotoRequest,
   type SetWrongAnswerPhotoResponse,
@@ -67,7 +70,9 @@ export function registerWrongAnswerRoutes(server: HttpServer, repo: IWrongAnswer
   });
 
   // POST /v1/wrong-answers
-  server.post("/v1/wrong-answers", async (ctx: RequestContext): Promise<{ id: string }> => {
+  // W4-R: additively reports `causal` (the caller's `review.item.changed` of the auto-created SR item,
+  // `progress.review_items`) — the item feeds the dashboard's review tiles once it is due.
+  server.post("/v1/wrong-answers", async (ctx: RequestContext): Promise<WithCausalWrite<{ id: string }>> => {
     const { userId } = requireAuthenticatedUser(ctx);
     const body = ctx.body as Partial<CreateWrongAnswerRequest> | undefined;
 
@@ -75,7 +80,8 @@ export function registerWrongAnswerRoutes(server: HttpServer, repo: IWrongAnswer
       throw createBadRequestError("Eksik veya geçersiz form verisi.");
     }
 
-    return repo.createWrongAnswer(userId, {
+    const causal = createCausalWriteRecorder();
+    const created = await repo.createWrongAnswer(userId, {
       subjectId: String(body.subjectId),
       topicId: String(body.topicId),
       source: body.source ? String(body.source) : null,
@@ -84,7 +90,8 @@ export function registerWrongAnswerRoutes(server: HttpServer, repo: IWrongAnswer
       correctReasoning: String(body.correctReasoning),
       tags: Array.isArray(body.tags) ? body.tags.map(String) : [],
       photoPath: body.photoPath ? String(body.photoPath) : null,
-    }, mutationOptionsFromRequest(ctx));
+    }, mutationOptionsFromRequest(ctx, causal));
+    return withCausalWrite({ id: created.id }, causal);
   });
 
   // PUT /v1/wrong-answers/:id
@@ -112,7 +119,9 @@ export function registerWrongAnswerRoutes(server: HttpServer, repo: IWrongAnswer
   });
 
   // DELETE /v1/wrong-answers/:id
-  server.delete("/v1/wrong-answers/:id", async (ctx: RequestContext): Promise<{ ok: boolean }> => {
+  // W4-R: additively reports `causal` (the caller's last `review.item.changed` tombstone) when the delete removed due-able
+  // review items of the caller — they feed the dashboard's at-risk and review-count tiles. Nothing removed: no field.
+  server.delete("/v1/wrong-answers/:id", async (ctx: RequestContext): Promise<WithCausalWrite<{ ok: boolean }>> => {
     const { userId } = requireAuthenticatedUser(ctx);
     const id = ctx.params?.id;
 
@@ -120,7 +129,8 @@ export function registerWrongAnswerRoutes(server: HttpServer, repo: IWrongAnswer
       throw createBadRequestError("Geçersiz kayıt kimliği.");
     }
 
-    await repo.deleteWrongAnswer(userId, id, mutationOptionsFromRequest(ctx));
-    return { ok: true };
+    const causal = createCausalWriteRecorder();
+    await repo.deleteWrongAnswer(userId, id, mutationOptionsFromRequest(ctx, causal));
+    return withCausalWrite({ ok: true }, causal);
   });
 }

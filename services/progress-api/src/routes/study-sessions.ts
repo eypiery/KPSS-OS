@@ -5,7 +5,10 @@
 
 import {
   createBadRequestError,
+  createCausalWriteRecorder,
   createNotFoundError,
+  withCausalWrite,
+  type WithCausalWrite,
   type CreateStudySessionRequest,
   type CreateStudySessionResponse,
   type DeleteStudySessionResponse,
@@ -70,8 +73,8 @@ export function registerStudySessionRoutes(server: HttpServer, repo: IStudySessi
     },
   );
 
-  // POST /v1/study-sessions
-  server.post("/v1/study-sessions", async (ctx: RequestContext): Promise<CreateStudySessionResponse> => {
+  // POST /v1/study-sessions — W4-R: additively reports `causal` (the creation's `study.session.changed` event).
+  server.post("/v1/study-sessions", async (ctx: RequestContext): Promise<WithCausalWrite<CreateStudySessionResponse>> => {
     const { userId } = requireAuthenticatedUser(ctx);
     const body = ctx.body as Partial<CreateStudySessionRequest> | undefined;
 
@@ -99,7 +102,8 @@ export function registerStudySessionRoutes(server: HttpServer, repo: IStudySessi
       throw createBadRequestError("Süre negatif olamaz.");
     }
 
-    return repo.createStudySession(
+    const causal = createCausalWriteRecorder();
+    const created = await repo.createStudySession(
       userId,
       {
         subjectId: String(body.subjectId),
@@ -115,6 +119,7 @@ export function registerStudySessionRoutes(server: HttpServer, repo: IStudySessi
       },
       // §M9.3 — thread ONLY the transport-neutral request lineage computed once
       // at ingress; the repository never sees headers / RequestContext.
+      // W4-R — plus the per-request causal recorder.
       ctx.lineage
         ? {
             eventContext: {
@@ -123,13 +128,15 @@ export function registerStudySessionRoutes(server: HttpServer, repo: IStudySessi
               traceparent: ctx.lineage.traceparent,
               tracestate: ctx.lineage.tracestate,
             },
+            causal,
           }
-        : undefined,
+        : { causal },
     );
+    return withCausalWrite(created, causal);
   });
 
-  // PUT /v1/study-sessions/:id
-  server.put("/v1/study-sessions/:id", async (ctx: RequestContext): Promise<UpdateStudySessionResponse> => {
+  // PUT /v1/study-sessions/:id — W4-R: additively reports `causal`.
+  server.put("/v1/study-sessions/:id", async (ctx: RequestContext): Promise<WithCausalWrite<UpdateStudySessionResponse>> => {
     const { userId } = requireAuthenticatedUser(ctx);
     const id = ctx.params?.id;
     const body = ctx.body as Partial<UpdateStudySessionRequest> | undefined;
@@ -147,6 +154,7 @@ export function registerStudySessionRoutes(server: HttpServer, repo: IStudySessi
     }
 
     try {
+      const causal = createCausalWriteRecorder();
       const impact = await repo.updateStudySession(
         userId,
         {
@@ -161,16 +169,16 @@ export function registerStudySessionRoutes(server: HttpServer, repo: IStudySessi
           durationMin: body.durationMin ?? null,
           source: body.source ? String(body.source) : null,
         },
-        mutationOptionsFromRequest(ctx),
+        mutationOptionsFromRequest(ctx, causal),
       );
-      return { success: true, impact };
+      return withCausalWrite({ success: true, impact }, causal);
     } catch {
       throw createNotFoundError("Çalışma kaydı bulunamadı.");
     }
   });
 
-  // DELETE /v1/study-sessions/:id
-  server.delete("/v1/study-sessions/:id", async (ctx: RequestContext): Promise<DeleteStudySessionResponse> => {
+  // DELETE /v1/study-sessions/:id — W4-R: additively reports `causal`.
+  server.delete("/v1/study-sessions/:id", async (ctx: RequestContext): Promise<WithCausalWrite<DeleteStudySessionResponse>> => {
     const { userId } = requireAuthenticatedUser(ctx);
     const id = ctx.params?.id;
 
@@ -179,8 +187,9 @@ export function registerStudySessionRoutes(server: HttpServer, repo: IStudySessi
     }
 
     try {
-      const impact = await repo.deleteStudySession(userId, id, mutationOptionsFromRequest(ctx));
-      return { success: true, impact };
+      const causal = createCausalWriteRecorder();
+      const impact = await repo.deleteStudySession(userId, id, mutationOptionsFromRequest(ctx, causal));
+      return withCausalWrite({ success: true, impact }, causal);
     } catch {
       throw createNotFoundError("Çalışma kaydı bulunamadı.");
     }

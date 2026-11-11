@@ -2,7 +2,9 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import type { CausalWriteToken } from "@kpss/contracts";
 import { CANONICAL_TOPICS } from "@kpss/curriculum";
+import { recordCausalWrite } from "@/lib/causal-highwater";
 import { getAuthenticatedUser, getAuthenticatedUserToken } from "@/lib/supabase/server";
 import { progressServiceClient } from "@/lib/api-edge/progress-client";
 import { assertWriteRateLimit, toActionResultError } from "@/lib/rate-limit";
@@ -34,8 +36,14 @@ export async function setTopicCompleted(
 
     await assertWriteRateLimit(user.id, "study_progress_write");
 
-    const res = await progressServiceClient.setTopicCompleted(token, parsed.data.topicId);
+    // W4-R — a completion that created the topic's review item reports its causal position; it joins the session's
+    // highwater (never blocks: the command already committed). An already active item reports nothing.
+    let causal: CausalWriteToken | undefined;
+    const res = await progressServiceClient.setTopicCompleted(token, parsed.data.topicId, (position) => {
+      causal = position;
+    });
     if (!res) return { ok: false, error: "İlerleme servisine ulaşılamadı." };
+    await recordCausalWrite(user.id, causal);
 
     revalidatePath("/analiz/konular");
     revalidatePath(`/analiz/konular/${parsed.data.topicId}`);

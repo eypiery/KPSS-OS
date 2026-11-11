@@ -23,7 +23,7 @@ import type {
   TrendMetricsDto,
   WeeklyReportMetricsDto,
 } from "@kpss/contracts";
-import { HEADER_REQUEST_ID } from "@kpss/contracts";
+import { HEADER_REQUEST_ID, causalWriteOf, type CausalWriteToken, type WithCausalWrite } from "@kpss/contracts";
 import { correlationHeadersFor } from "@/lib/observability/request-lineage";
 import { currentRequestLineage } from "@/lib/observability/next-lineage";
 import { createCoreServiceAuthHeaders } from "./service-credentials";
@@ -232,21 +232,27 @@ export class AnalyticsServiceClient {
   }
 
   /** Mutations surface failure so the action can report it (no silent success). */
-  public async markInsightRead(authToken: string, id: string): Promise<boolean> {
-    const res = await this.call<{ ok: boolean }>(`/v1/insights/${encodeURIComponent(id)}/read`, {
+  /** W4-R: `onCausalWrite` receives the validated `causal` position of a successful write (never called otherwise). */
+  public async markInsightRead(authToken: string, id: string, onCausalWrite?: (token: CausalWriteToken) => void): Promise<boolean> {
+    const res = await this.call<WithCausalWrite<{ ok: boolean }>>(`/v1/insights/${encodeURIComponent(id)}/read`, {
       method: "POST",
       authToken,
       body: {},
     });
+    const token = res.ok ? causalWriteOf(res) : undefined;
+    if (token !== undefined) onCausalWrite?.(token);
     return res.ok;
   }
 
-  public async archiveInsight(authToken: string, id: string): Promise<boolean> {
-    const res = await this.call<{ ok: boolean }>(`/v1/insights/${encodeURIComponent(id)}/archive`, {
+  /** W4-R: `onCausalWrite` receives the validated `causal` position of a successful write (never called otherwise). */
+  public async archiveInsight(authToken: string, id: string, onCausalWrite?: (token: CausalWriteToken) => void): Promise<boolean> {
+    const res = await this.call<WithCausalWrite<{ ok: boolean }>>(`/v1/insights/${encodeURIComponent(id)}/archive`, {
       method: "POST",
       authToken,
       body: {},
     });
+    const token = res.ok ? causalWriteOf(res) : undefined;
+    if (token !== undefined) onCausalWrite?.(token);
     return res.ok;
   }
 

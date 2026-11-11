@@ -46,6 +46,7 @@ import type {
   IPlannerRepository,
   PlannerMutationOptions,
 } from "../domain/types.js";
+import { PLANNER_CAUSAL_STREAM } from "../domain/types.js";
 import { decideTaskCarry } from "../domain/carryover.js";
 import { PlannerDayTaskLimitError, PLANNER_DAY_TASK_LIMIT, remainingDayTaskCapacity } from "../domain/day-task-capacity.js";
 import { resolveCanonicalRefs } from "../domain/curriculum-resolution.js";
@@ -335,7 +336,8 @@ export class PostgresPlannerRepository implements IPlannerRepository, IPlannerDa
       }
 
       const changedDays = before[0].status === rows[0].status ? [] : [rows[0].program_day_id];
-      await emitPlannerDayChanges(tx, { userId, programDayIds: changedDays, context: eventContext });
+      const events = await emitPlannerDayChanges(tx, { userId, programDayIds: changedDays, context: eventContext });
+      options?.causal?.recordEvents(PLANNER_CAUSAL_STREAM, events);
       return mapTaskRow(rows[0]);
     });
   }
@@ -432,7 +434,8 @@ export class PostgresPlannerRepository implements IPlannerRepository, IPlannerDa
         }
       }
 
-      await emitPlannerDayChanges(tx, { userId, programDayIds: changedDays, context: eventContext });
+      const events = await emitPlannerDayChanges(tx, { userId, programDayIds: changedDays, context: eventContext });
+      options?.causal?.recordEvents(PLANNER_CAUSAL_STREAM, events);
     });
   }
 
@@ -1001,7 +1004,10 @@ export class PostgresPlannerRepository implements IPlannerRepository, IPlannerDa
         )
         RETURNING id, program_day_id, user_id, subject_key, topic_key, type, title, target_questions, status, cancel_note, carried_from_task_id, carry_count, sort_order, completed_at::text, created_at::text
       `;
-      await emitPlannerDayChanges(tx, { userId, programDayIds: [rows[0].program_day_id], context: eventContext });
+      const events = await emitPlannerDayChanges(tx, { userId, programDayIds: [rows[0].program_day_id], context: eventContext });
+      // W4-R — the appended day's `planner.day.changed` is the command's causal position (a dedupe hit above emits and
+      // records nothing).
+      options?.causal?.recordEvents(PLANNER_CAUSAL_STREAM, events);
       return mapTaskRow(rows[0]);
     });
   }

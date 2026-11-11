@@ -33,6 +33,7 @@ import {
   type PlannerTaskDto,
   type PlannerTodayDto,
   type SetTaskStatusRequest,
+  type WithCausalWrite,
 } from "@kpss/contracts";
 import { correlationHeadersFor } from "@/lib/observability/request-lineage";
 import { currentRequestLineage } from "@/lib/observability/next-lineage";
@@ -188,20 +189,22 @@ export class PlannerServiceClient {
 
   // ---- user mutations ----
 
+  /** W4-R: the body may carry the additive `causal` position (read it with `causalWriteOf`, never trust it unvalidated). */
   setTaskStatus(
     authToken: string,
     taskId: string,
     input: SetTaskStatusRequest,
-  ): Promise<PlannerTaskDto> {
-    return this.call<PlannerTaskDto>(`/v1/planner/tasks/${encodeURIComponent(taskId)}/status`, {
+  ): Promise<WithCausalWrite<PlannerTaskDto>> {
+    return this.call<WithCausalWrite<PlannerTaskDto>>(`/v1/planner/tasks/${encodeURIComponent(taskId)}/status`, {
       method: "POST",
       authToken,
       body: input,
     });
   }
 
-  declareRestDay(authToken: string, programDayId: string): Promise<{ ok: boolean }> {
-    return this.call<{ ok: boolean }>(
+  /** W4-R: the body may carry the additive `causal` position. */
+  declareRestDay(authToken: string, programDayId: string): Promise<WithCausalWrite<{ ok: boolean }>> {
+    return this.call<WithCausalWrite<{ ok: boolean }>>(
       `/v1/planner/program-days/${encodeURIComponent(programDayId)}/rest`,
       { method: "POST", authToken, body: {} },
     );
@@ -218,8 +221,9 @@ export class PlannerServiceClient {
     });
   }
 
-  appendTask(authToken: string, input: PlannerAppendTaskRequest): Promise<PlannerTaskDto> {
-    return this.call<PlannerTaskDto>("/v1/planner/tasks/append", {
+  /** W4-R: the body may carry the additive `causal` position (read it with `causalWriteOf`, never trust it unvalidated). */
+  appendTask(authToken: string, input: PlannerAppendTaskRequest): Promise<WithCausalWrite<PlannerTaskDto>> {
+    return this.call<WithCausalWrite<PlannerTaskDto>>("/v1/planner/tasks/append", {
       method: "POST",
       authToken,
       body: input,

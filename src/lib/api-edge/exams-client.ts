@@ -7,7 +7,7 @@
  */
 
 import "server-only";
-import { HEADER_REQUEST_ID } from "@kpss/contracts";
+import { HEADER_REQUEST_ID, causalWriteOf, type CausalWriteToken, type WithCausalWrite } from "@kpss/contracts";
 import { correlationHeadersFor } from "@/lib/observability/request-lineage";
 import { currentRequestLineage } from "@/lib/observability/next-lineage";
 import { createCoreServiceAuthHeaders } from "./service-credentials";
@@ -135,9 +135,10 @@ export class ExamsServiceClient {
   public async createExam(
     authToken: string,
     payload: CreateExamRequest,
-  ): Promise<{ id: string } | null> {
+  ): Promise<WithCausalWrite<{ id: string }> | null> {
     try {
-      return await this.call<{ id: string }>("/v1/exams", {
+      // W4-R: the body may carry the additive `causal` position (read it with `causalWriteOf`).
+      return await this.call<WithCausalWrite<{ id: string }>>("/v1/exams", {
         method: "POST",
         body: JSON.stringify(payload),
         authToken,
@@ -147,30 +148,39 @@ export class ExamsServiceClient {
     }
   }
 
+  /** W4-R: `onCausalWrite` receives the validated `causal` position of a successful update (never called otherwise). */
   public async updateExam(
     authToken: string,
     id: string,
     payload: UpdateExamRequest,
+    onCausalWrite?: (token: CausalWriteToken) => void,
   ): Promise<boolean> {
     try {
-      const res = await this.call<{ success: boolean }>(`/v1/exams/${encodeURIComponent(id)}`, {
+      const res = await this.call<WithCausalWrite<{ success: boolean }>>(`/v1/exams/${encodeURIComponent(id)}`, {
         method: "PUT",
         body: JSON.stringify(payload),
         authToken,
       });
-      return res?.success ?? false;
+      const success = res?.success ?? false;
+      const token = success ? causalWriteOf(res) : undefined;
+      if (token !== undefined) onCausalWrite?.(token);
+      return success;
     } catch {
       return false;
     }
   }
 
-  public async deleteExam(authToken: string, id: string): Promise<boolean> {
+  /** W4-R: `onCausalWrite` receives the validated `causal` position of a successful delete (never called otherwise). */
+  public async deleteExam(authToken: string, id: string, onCausalWrite?: (token: CausalWriteToken) => void): Promise<boolean> {
     try {
-      const res = await this.call<{ success: boolean }>(`/v1/exams/${encodeURIComponent(id)}`, {
+      const res = await this.call<WithCausalWrite<{ success: boolean }>>(`/v1/exams/${encodeURIComponent(id)}`, {
         method: "DELETE",
         authToken,
       });
-      return res?.success ?? false;
+      const success = res?.success ?? false;
+      const token = success ? causalWriteOf(res) : undefined;
+      if (token !== undefined) onCausalWrite?.(token);
+      return success;
     } catch {
       return false;
     }

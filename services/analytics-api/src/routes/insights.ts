@@ -9,7 +9,10 @@
 
 import {
   createBadRequestError,
+  createCausalWriteRecorder,
   createNotFoundError,
+  withCausalWrite,
+  type WithCausalWrite,
   type InsightMutationResponse,
   type InsightsBackupDto,
   type InsightsImportRequest,
@@ -88,21 +91,25 @@ export function registerInsightRoutes(
     return insight;
   });
 
-  server.post("/v1/insights/:id/read", async (ctx: RequestContext): Promise<InsightMutationResponse> => {
+  // W4-R: mark-read / archive additively report `causal` (the last `insight.changed` event the write committed; none
+  // when the insight was already in that status).
+  server.post("/v1/insights/:id/read", async (ctx: RequestContext): Promise<WithCausalWrite<InsightMutationResponse>> => {
     const { userId } = requireAuthenticatedUser(ctx);
     const id = ctx.params?.id ?? "";
     if (!UUID_RE.test(id)) throw createBadRequestError("Geçersiz içgörü kimliği.");
-    const ok = await repo.markInsightRead(userId, id, undefined, mutationOptionsFromRequest(ctx));
+    const causal = createCausalWriteRecorder();
+    const ok = await repo.markInsightRead(userId, id, undefined, mutationOptionsFromRequest(ctx, causal));
     if (!ok) throw createNotFoundError("İçgörü bulunamadı.");
-    return { ok: true };
+    return withCausalWrite({ ok: true }, causal);
   });
 
-  server.post("/v1/insights/:id/archive", async (ctx: RequestContext): Promise<InsightMutationResponse> => {
+  server.post("/v1/insights/:id/archive", async (ctx: RequestContext): Promise<WithCausalWrite<InsightMutationResponse>> => {
     const { userId } = requireAuthenticatedUser(ctx);
     const id = ctx.params?.id ?? "";
     if (!UUID_RE.test(id)) throw createBadRequestError("Geçersiz içgörü kimliği.");
-    const ok = await repo.archiveInsight(userId, id, undefined, mutationOptionsFromRequest(ctx));
+    const causal = createCausalWriteRecorder();
+    const ok = await repo.archiveInsight(userId, id, undefined, mutationOptionsFromRequest(ctx, causal));
     if (!ok) throw createNotFoundError("İçgörü bulunamadı.");
-    return { ok: true };
+    return withCausalWrite({ ok: true }, causal);
   });
 }

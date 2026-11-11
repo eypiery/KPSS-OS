@@ -5,7 +5,9 @@
 
 import type {
   AnalyticsSummaryDto,
+  CausalWriteRecorder,
   CreateInsightInput,
+  LearnerHomeSourceName,
   InsightDto,
   InsightSnapshotRequest,
   InsightSnapshotResponse,
@@ -73,7 +75,18 @@ export interface InsightListOptions {
  */
 export interface InsightMutationOptions {
   eventContext?: AnalyticsEventContext | null;
+  /**
+   * W4-R — receives the stream position of the `insight.changed` events the write's transaction committed (the route
+   * reports the last one as `causal`). Only mark-read / archive record into it; nothing when nothing was emitted.
+   */
+  causal?: CausalWriteRecorder;
 }
+
+/**
+ * W4-R — the read-api source (`projection_checkpoints.source_name`) of the learner insights stream: the `stream` an
+ * insight command reports in its additive `causal` response field.
+ */
+export const INSIGHTS_CAUSAL_STREAM = "analytics.insights" satisfies LearnerHomeSourceName;
 
 /**
  * W4-N — the Analytics-owned SOURCE SNAPSHOT of one learner's insights (`analytics.getInsightSnapshot` v1;

@@ -1028,6 +1028,7 @@ export function checkCoreRuntimeBoundaries(projectRoot?: string): BoundaryCheckR
     "ai-client",
     "content-client",
     "service-credentials",
+    "read-api-client",
   ];
 
   const leakPatterns = [
@@ -1046,6 +1047,10 @@ export function checkCoreRuntimeBoundaries(projectRoot?: string): BoundaryCheckR
     /AI_SERVICE_SECRET/,
     /CONTENT_SERVICE_SECRET/,
     /SERVICE_AUTH_CALLERS_JSON/,
+    /READ_API_SERVICE_SECRET/,
+    /READ_API_BASE_URL/,
+    /CAUSAL_HIGHWATER_SECRET/,
+    /@\/lib\/causal-highwater/,
     /analytics-api:/,
     /progress-api:/,
     /planner-api:/,
@@ -1053,7 +1058,9 @@ export function checkCoreRuntimeBoundaries(projectRoot?: string): BoundaryCheckR
     /exams-api:/,
     /social-api:/,
     /ai-api:/,
+    /read-api:/,
     /\b:300[1-9]\b/,
+    /\b:3010\b/,
   ];
 
   for (const filePath of clientFiles) {

@@ -26,6 +26,7 @@ export * from "./migrated-baseline-preparation.js";
 export * from "./account-materialization-eligibility.js";
 export * from "./learner-home-metrics.js";
 export * from "./learner-home-read-model.js";
+export * from "./learner-home-causal.js";
 export * from "./auth.js";
 export * from "./game.js";
 export * from "./resilience.js";

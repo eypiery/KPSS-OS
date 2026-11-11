@@ -378,3 +378,66 @@ describe("W4-O read-api client — the source file keeps the edge-client boundar
     expect(text).toContain('cache: "no-store"');
   });
 });
+
+describe("W4-R read-api client — the causal highwater", () => {
+  it("without a highwater it sends no causal parameter and returns no causalCoverage (a stray server field is dropped)", async () => {
+    reply = { body: { ...readyResponse(), causalCoverage: [{ source: "planner.days", highwater: 1, covered: true }] } };
+    const result = await client().getLearnerHome(USER_ID, []);
+    expect([...new URL(seen[0].url ?? "", baseUrl).searchParams.keys()]).toEqual(["userId"]);
+    expect(result).toEqual(readyResponse());
+    expect(result && Object.prototype.hasOwnProperty.call(result, "causalCoverage")).toBe(false);
+  });
+
+  it("sends the canonical wire form and returns the reported coverage, one entry per highwater source", async () => {
+    const coverage = [
+      { source: "planner.days", highwater: 11, covered: true },
+      { source: "progress.review_items", highwater: 99, covered: false },
+    ];
+    reply = { body: { ...readyResponse(), causalCoverage: coverage } };
+    const result = await client().getLearnerHome(USER_ID, [
+      { stream: "progress.review_items", streamSequence: 99 },
+      { stream: "planner.days", streamSequence: 11 },
+    ]);
+    const url = new URL(seen[0].url ?? "", baseUrl);
+    expect([...url.searchParams.keys()]).toEqual(["userId", "causal"]);
+    expect(url.searchParams.get("causal")).toBe("planner.days:11,progress.review_items:99");
+    expect(result?.causalCoverage).toEqual(coverage);
+    expect(result?.tiles).toEqual(readyResponse().tiles);
+  });
+
+  it("fails SAFE: a missing, malformed, duplicated or lower-highwater report marks that source NOT covered", async () => {
+    const highwater = [
+      { stream: "progress.study_sessions", streamSequence: 5 },
+      { stream: "planner.days", streamSequence: 11 },
+      { stream: "assessment.exams", streamSequence: 3 },
+      { stream: "analytics.insights", streamSequence: 2 },
+    ] as const;
+    reply = {
+      body: {
+        ...readyResponse(),
+        causalCoverage: [
+          { source: "progress.study_sessions", highwater: 5, covered: "yes" }, // malformed
+          { source: "planner.days", highwater: 11, covered: true }, // duplicated
+          { source: "planner.days", highwater: 11, covered: true },
+          { source: "assessment.exams", highwater: 2, covered: true }, // for a LOWER highwater
+          // analytics.insights: missing
+        ],
+      },
+    };
+    const result = await client().getLearnerHome(USER_ID, highwater);
+    expect(result?.causalCoverage).toEqual([
+      { source: "progress.study_sessions", highwater: 5, covered: false },
+      { source: "planner.days", highwater: 11, covered: false },
+      { source: "assessment.exams", highwater: 3, covered: false },
+      { source: "analytics.insights", highwater: 2, covered: false },
+    ]);
+    reply = { body: readyResponse() }; // an older read-api that ignores the parameter
+    const old = await client().getLearnerHome(USER_ID, [{ stream: "planner.days", streamSequence: 1 }]);
+    expect(old?.causalCoverage).toEqual([{ source: "planner.days", highwater: 1, covered: false }]);
+  });
+
+  it("a failing read with a highwater is still null, never a throw", async () => {
+    reply = { status: 400, body: { success: false } };
+    expect(await client().getLearnerHome(USER_ID, [{ stream: "planner.days", streamSequence: 1 }])).toBeNull();
+  });
+});

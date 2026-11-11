@@ -30,7 +30,16 @@ import type {
   UpdateWrongAnswerRequest,
   UserProgressOverviewDto,
   WrongAnswerDto,
+  CausalWriteRecorder,
+  LearnerHomeSourceName,
 } from "@kpss/contracts";
+
+/**
+ * W4-R — the read-api sources (`projection_checkpoints.source_name`) of the two Progress learner streams: the `stream` a
+ * Progress command reports in its additive `causal` response field.
+ */
+export const STUDY_SESSIONS_CAUSAL_STREAM = "progress.study_sessions" satisfies LearnerHomeSourceName;
+export const REVIEW_ITEMS_CAUSAL_STREAM = "progress.review_items" satisfies LearnerHomeSourceName;
 
 export interface IProgressRepository {
   getTopicProgress(userId: string, topicId: string): Promise<TopicProgressDto | null>;
@@ -90,6 +99,8 @@ export interface ISpacedRepetitionRepository {
 export interface CreateStudySessionOptions {
   now?: Date;
   eventContext?: import("../events/event-write-context.js").StudySessionEventContext | null;
+  /** W4-R — receives the stream position of the `study.session.changed` event the creation committed. */
+  causal?: CausalWriteRecorder;
 }
 
 /**
@@ -100,6 +111,11 @@ export interface CreateStudySessionOptions {
  */
 export interface StudySessionMutationOptions {
   eventContext?: import("../events/event-write-context.js").StudySessionEventContext | null;
+  /**
+   * W4-R — receives the stream position of the source events the write's transaction committed (the route reports the
+   * last one as `causal`). Only the commands of W4-R record into it; nothing is recorded when nothing was emitted.
+   */
+  causal?: CausalWriteRecorder;
 }
 
 /**

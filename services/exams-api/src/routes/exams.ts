@@ -4,7 +4,10 @@
 
 import {
   createBadRequestError,
+  createCausalWriteRecorder,
   createNotFoundError,
+  withCausalWrite,
+  type WithCausalWrite,
   type ExamDto,
   type ExamListResponse,
   type ExamsBackupDto,
@@ -68,7 +71,8 @@ export function registerExamsRoutes(server: HttpServer, repository: IExamsReposi
   });
 
   // 3. Create a new practice exam
-  server.post("/v1/exams", async (ctx: RequestContext): Promise<{ id: string }> => {
+  // W4-R: commands 3–5 additively report `causal` (the last `assessment.exam.changed` event the write committed).
+  server.post("/v1/exams", async (ctx: RequestContext): Promise<WithCausalWrite<{ id: string }>> => {
     const { userId } = requireAuthenticatedUser(ctx);
 
     const parseResult = createExamSchema.safeParse(ctx.body);
@@ -77,11 +81,13 @@ export function registerExamsRoutes(server: HttpServer, repository: IExamsReposi
       throw createBadRequestError(`Geçersiz deneme verisi: ${issues}`);
     }
 
-    return repository.createExam(userId, parseResult.data, mutationOptionsFromRequest(ctx));
+    const causal = createCausalWriteRecorder();
+    const created = await repository.createExam(userId, parseResult.data, mutationOptionsFromRequest(ctx, causal));
+    return withCausalWrite(created, causal);
   });
 
   // 4. Update an existing practice exam
-  server.put("/v1/exams/:id", async (ctx: RequestContext): Promise<{ success: boolean }> => {
+  server.put("/v1/exams/:id", async (ctx: RequestContext): Promise<WithCausalWrite<{ success: boolean }>> => {
     const { userId } = requireAuthenticatedUser(ctx);
     const id = ctx.params?.id;
     if (!id) {
@@ -94,27 +100,29 @@ export function registerExamsRoutes(server: HttpServer, repository: IExamsReposi
       throw createBadRequestError(`Geçersiz deneme verisi: ${issues}`);
     }
 
-    const success = await repository.updateExam(userId, id, parseResult.data, mutationOptionsFromRequest(ctx));
+    const causal = createCausalWriteRecorder();
+    const success = await repository.updateExam(userId, id, parseResult.data, mutationOptionsFromRequest(ctx, causal));
     if (!success) {
       throw createNotFoundError("Deneme bulunamadı veya güncelleme yetkiniz yok.");
     }
 
-    return { success: true };
+    return withCausalWrite({ success: true }, causal);
   });
 
   // 5. Delete a practice exam
-  server.delete("/v1/exams/:id", async (ctx: RequestContext): Promise<{ success: boolean }> => {
+  server.delete("/v1/exams/:id", async (ctx: RequestContext): Promise<WithCausalWrite<{ success: boolean }>> => {
     const { userId } = requireAuthenticatedUser(ctx);
     const id = ctx.params?.id;
     if (!id) {
       throw createBadRequestError("Geçersiz deneme kimliği.");
     }
 
-    const success = await repository.deleteExam(userId, id, mutationOptionsFromRequest(ctx));
+    const causal = createCausalWriteRecorder();
+    const success = await repository.deleteExam(userId, id, mutationOptionsFromRequest(ctx, causal));
     if (!success) {
       throw createNotFoundError("Deneme bulunamadı veya silme yetkiniz yok.");
     }
 
-    return { success: true };
+    return withCausalWrite({ success: true }, causal);
   });
 }

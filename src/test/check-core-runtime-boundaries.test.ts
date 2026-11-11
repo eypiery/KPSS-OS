@@ -116,6 +116,76 @@ describe("Core Runtime Boundary Checker Script (scripts/check-core-runtime-bound
     }
   });
 
+  it("W4-O/W4-P: the Read API edge client and its configuration never reach a client component", () => {
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "kpss-bound-read-api-client-"));
+    try {
+      const compDir = path.join(tempDir, "src/components");
+      fs.mkdirSync(compDir, { recursive: true });
+      fs.writeFileSync(
+        path.join(compDir, "illegal-read-api-import.tsx"),
+        `"use client";\nimport { readApiServiceClient } from "@/lib/api-edge/read-api-client";\nexport function C() { return null; }\n`,
+        "utf-8"
+      );
+      fs.writeFileSync(
+        path.join(compDir, "illegal-read-api-env.tsx"),
+        `"use client";\nexport const secret = process.env.READ_API_SERVICE_SECRET;\nexport const url = process.env.READ_API_BASE_URL;\n`,
+        "utf-8"
+      );
+      fs.writeFileSync(
+        path.join(compDir, "illegal-read-api-host.tsx"),
+        `"use client";\nexport const host = "http://read-api:3010";\n`,
+        "utf-8"
+      );
+
+      const result = checkCoreRuntimeBoundaries(tempDir);
+      expect(result.passed).toBe(false);
+      for (const file of ["illegal-read-api-import.tsx", "illegal-read-api-env.tsx", "illegal-read-api-host.tsx"]) {
+        const violation = result.unexpectedViolations.find((v) => v.file.includes(file));
+        expect(violation, file).toBeDefined();
+        expect(violation?.category, file).toBe("CLIENT_SECRET_LEAK");
+      }
+    } finally {
+      if (fs.existsSync(tempDir)) {
+        fs.rmSync(tempDir, { recursive: true, force: true });
+      }
+    }
+  });
+
+  it("W4-R: the causal-highwater module and its signing secret never reach a client component", () => {
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "kpss-bound-causal-highwater-"));
+    try {
+      const compDir = path.join(tempDir, "src/components");
+      fs.mkdirSync(compDir, { recursive: true });
+      fs.writeFileSync(
+        path.join(compDir, "illegal-causal-import.tsx"),
+        `"use client";
+import { readCausalHighwater } from "@/lib/causal-highwater";
+export function C() { return null; }
+`,
+        "utf-8"
+      );
+      fs.writeFileSync(
+        path.join(compDir, "illegal-causal-secret.tsx"),
+        `"use client";
+export const secret = process.env.CAUSAL_HIGHWATER_SECRET;
+`,
+        "utf-8"
+      );
+
+      const result = checkCoreRuntimeBoundaries(tempDir);
+      expect(result.passed).toBe(false);
+      for (const file of ["illegal-causal-import.tsx", "illegal-causal-secret.tsx"]) {
+        const violation = result.unexpectedViolations.find((v) => v.file.includes(file));
+        expect(violation, file).toBeDefined();
+        expect(violation?.category, file).toBe("CLIENT_SECRET_LEAK");
+      }
+    } finally {
+      if (fs.existsSync(tempDir)) {
+        fs.rmSync(tempDir, { recursive: true, force: true });
+      }
+    }
+  });
+
   it("hard-fails direct service-auth headers and single-secret route guards", () => {
     const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "kpss-bound-service-auth-"));
     try {

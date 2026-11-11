@@ -2,6 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { causalWriteOf } from "@kpss/contracts";
+import { recordCausalWrite } from "@/lib/causal-highwater";
 import { getAuthenticatedUser, getAuthenticatedUserToken } from "@/lib/supabase/server";
 import { plannerServiceClient } from "@/lib/api-edge/planner-client";
 import type { ActionResult } from "./study-sessions";
@@ -29,7 +31,9 @@ export async function declareRestDay(
 
     await assertWriteRateLimit(user.id, "study_progress_write");
 
-    await plannerServiceClient.declareRestDay(token, parsed.data.programDayId);
+    const declared = await plannerServiceClient.declareRestDay(token, parsed.data.programDayId);
+    // W4-R — the session's causal highwater (never blocks: the command already committed).
+    await recordCausalWrite(user.id, causalWriteOf(declared));
 
     revalidatePath("/program");
     revalidatePath("/gunluk");

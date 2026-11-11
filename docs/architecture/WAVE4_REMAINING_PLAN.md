@@ -11,17 +11,19 @@ Normative sources: `MIGRATION_ROADMAP.md` §M14 (Wave 4) and §M8.1 (DEV_READY),
 
 | M14 step | State | Evidence |
 |---|---|---|
-| 1 Projection shadow build | **Done locally — all five dashboard sources end to end, composed into the LearnerHome read model behind a read route; the dashboard does not read it yet** | W4-A source contract, W4-B L4 store + ordered apply engine, W4-C…H owner clients (Preparation baseline, Progress snapshot, Account eligibility), W4-I study-session projector + replace-at-watermark attach, W4-J historical bootstrap (T01–T04), W4-K runtime (composition root, worker entry, consume loop + WARMING bootstrap sweep), W4-L Planner source, W4-M Assessment source, W4-N Progress review-item + Analytics insight sources, W4-O LearnerHome read model + `GET /v1/internal/learner-home` + BFF client + equivalence proof |
-| 2 Comparison | Not started | — |
-| 3 Per-tile rollout | Not started | — |
-| 4 Causal RYW | Not started | — |
-| 5 Cutover | Not started | dashboard still fans out (`src/app/(app)/dashboard-data.ts`) |
+| 1 Projection shadow build | **Done locally — all five dashboard sources end to end, composed into the LearnerHome read model behind a read route (served to the dashboard since W4-S)** | W4-A source contract, W4-B L4 store + ordered apply engine, W4-C…H owner clients (Preparation baseline, Progress snapshot, Account eligibility), W4-I study-session projector + replace-at-watermark attach, W4-J historical bootstrap (T01–T04), W4-K runtime (composition root, worker entry, consume loop + WARMING bootstrap sweep), W4-L Planner source, W4-M Assessment source, W4-N Progress review-item + Analytics insight sources, W4-O LearnerHome read model + `GET /v1/internal/learner-home` + BFF client + equivalence proof |
+| 2 Comparison | **Done locally (not committed)** | W4-P `LEARNER_HOME_COMPARE` (`src/lib/learner-home/compare*.ts`), background per-tile comparison with the bounded W4-O allowlist and value-free logs |
+| 3 Per-tile rollout | **Done locally (not committed)** | W4-Q `LEARNER_HOME_TILES` (`src/lib/learner-home/routing.ts`), per-tile read-model routing with selective fan-out fallback |
+| 4 Causal RYW | **Done locally (not committed)** | W4-R causal tokens on 13 owner commands (incl. task append and wrong-answer delete), `causalCoverage` on the read route, signed highwater cookie (`src/lib/causal-highwater.ts`) |
+| 5 Cutover | **Done locally (not committed)** | W4-S: `LEARNER_HOME_TILES` unset = all nine tiles from the read model; `LEARNER_HOME_TILES=` (empty) or a list = rollback; real-environment cutover stays behind `EXTERNAL_CERTIFIED(4)` |
 | §J15 rebuild workflow | Not started | — |
 
 `progress-api` (study sessions, and review items since W4-N), `planner-api` (W4-L), `exams-api` (W4-M) and
-`analytics-api` (W4-N) have a transactional outbox. The dashboard still reads four owners by fan-out:
+`analytics-api` (W4-N) have a transactional outbox. Since W4-S the dashboard reads the LearnerHome read model by
+default; the four-owner fan-out below remains only as the selective per-tile fallback (read model unavailable, tile
+warming, source behind the session's own write) and as the rollback (`LEARNER_HOME_TILES=`):
 
-| Dashboard value | Current source |
+| Dashboard value | Fan-out source (fallback / rollback) |
 |---|---|
 | today's tasks, program overview, week task totals / question target | `planner-api` (`getToday`, `getProgramOverview`, `getRangeSummary`) |
 | due reviews (at-risk topics), week question actuals | `progress-api` (`getDueReviews`, `getDailyActivity`) |
@@ -29,9 +31,8 @@ Normative sources: `MIGRATION_ROADMAP.md` §M14 (Wave 4) and §M8.1 (DEV_READY),
 | top active insight | `analytics-api` (`listActiveInsights`) |
 | discipline score, streak | derived daily metrics (`src/lib/derived-daily-metrics.ts`) |
 
-So the projection cannot serve the whole dashboard until Planner and Assessment publish ordered events and expose
-snapshot contracts, exactly as §R10 requires ("each source domain that supports projection rebuild exposes a snapshot /
-export contract + the watermark for it").
+Every one of these owners now publishes ordered events and exposes a snapshot contract, as §R10 requires ("each
+source domain that supports projection rebuild exposes a snapshot / export contract + the watermark for it").
 
 ## Remaining slices, in order
 
@@ -88,13 +89,31 @@ gate when Spring is touched, an independent Claude review with adversarial verif
    the env docs, and the core-runtime boundary script does not yet list the read-api client and its secrets;
    `dashboard-data.ts` still carries its own inline copies of the week, due-count, at-risk and exam/insight selection
    rules (switched to the shared helpers with W4-P/W4-Q); no live-Postgres run of the read route yet.
-6. **W4-P — Comparison (M14 step 2).** Per dashboard load, compute projection value vs fan-out value and log structured
-   mismatches without business-ID labels.
-7. **W4-Q — Per-tile routing flags (step 3).** Serve a tile from the projection once its mismatch rate is clean;
-   rollback = flag back to fan-out.
-8. **W4-R — Causal read-your-writes (step 4, §R6).** Command responses carry `{stream, stream_sequence, mini-view}`;
-   the BFF overlays when the projection watermark is behind the client high-water.
-9. **W4-S — Cutover (step 5).** All tiles from the projection; fan-out becomes a selective authoritative fallback only.
+6. ~~**W4-P — Comparison (M14 step 2).**~~ **Done locally, not committed** (`W4O_TO_W4T_READ_PATH.md` "W4-P
+   decisions"): `LEARNER_HOME_COMPARE` (`off` | `sample:N` | `on`; default `on` only in development, unparseable =
+   `off`), started from `getDashboardCore` and never awaited; tile-by-tile comparison in the dashboard's shape with the
+   four W4-O differences classed `allowed` within strict bounds; mismatch classes `presence` / `length` / `membership` /
+   `order` / `value`; log lines carry tile, field path and class only; in-process counters per tile and per run.
+7. ~~**W4-Q — Per-tile routing flags (step 3).**~~ **Done locally, not committed** ("W4-Q decisions"):
+   `LEARNER_HOME_TILES` comma list; a listed tile uses the read model and falls back to its fan-out value when the read
+   model is missing, throws or the tile is warming; the core fan-out is skipped only when all five core tiles come from
+   the read model; routing counters per tile. Local wiring: compose `read-api-db` / `read-api-server` (3010) / opt-in
+   `read-api-worker`, exams-api caller list (`core`, `read-api`), boundary script blocks the read-api client and its
+   secrets in client components, `.env.example` (gitignored by `.env*`: needs `git add -f`). This closes the W4-O
+   open items on compose wiring, env docs and the boundary script.
+8. ~~**W4-R — Causal read-your-writes (step 4, §R6).**~~ **Done locally, not committed** ("W4-R decisions"): 11
+   owner commands return `causal: { stream, streamSequence }` (absent when nothing was emitted); the read route takes
+   an optional strict `causal` query and reports `causalCoverage` from the same snapshot; the BFF keeps a signed,
+   learner-bound, httpOnly highwater cookie (`CAUSAL_HIGHWATER_SECRET`) and serves a behind tile from its group's
+   authoritative fallback (no mini-view, no full fan-out, no waiting). Open: the study-session follow-up planner
+   reconcile reports no position; same-request cookie visibility in Next 15 not verified.
+9. ~~**W4-S — Cutover (step 5).**~~ **Done locally, not committed** ("W4-S decisions"): `LEARNER_HOME_TILES` unset =
+   all nine tiles from the read model; the fan-out is only the selective fallback of W4-Q/W4-R. Rollback without a code
+   change: `LEARNER_HOME_TILES=` (empty) restores the full fan-out, a list keeps only the listed tiles; a list of only
+   unknown names serves no tile. Compare mode is unchanged and still available. The W4-O equivalence proof pins the
+   rollback value for its fan-out side and then proves the cutover default end to end over the real read route. A
+   real-environment cutover stays behind `EXTERNAL_CERTIFIED(4)`; the live-local-stack run with compare at zero
+   mismatches belongs to the DEV_READY closure below.
 10. **W4-T — Projection rebuild workflow (§J15).** Versioned `v_next` build, per-source snapshot + tail attach,
     validation, atomic read-pointer cutover, `v_old` retirement.
 11. **Wave 4 DEV_READY closure** (§M8.1): clean local run of every gate with counts, a closure record like the

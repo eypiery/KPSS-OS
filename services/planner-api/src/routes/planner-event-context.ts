@@ -7,11 +7,16 @@
  * HTTP headers or a RequestContext. Without a lineage the write is its own root.
  */
 
+import type { CausalWriteRecorder } from "@kpss/contracts";
 import type { RequestContext } from "@kpss/service-core";
 import type { PlannerMutationOptions } from "../domain/types.js";
 
-export function mutationOptionsFromRequest(ctx: RequestContext): PlannerMutationOptions | undefined {
-  return ctx.lineage
+/**
+ * W4-R: a route that reports its write's causal position passes its per-request `causal` recorder; the options then
+ * always exist (the lineage stays optional), otherwise the result is exactly the lineage-only bag as before.
+ */
+export function mutationOptionsFromRequest(ctx: RequestContext, causal?: CausalWriteRecorder): PlannerMutationOptions | undefined {
+  const lineage = ctx.lineage
     ? {
         eventContext: {
           correlationId: ctx.lineage.correlationId,
@@ -21,4 +26,6 @@ export function mutationOptionsFromRequest(ctx: RequestContext): PlannerMutation
         },
       }
     : undefined;
+  if (causal === undefined) return lineage;
+  return { ...lineage, causal };
 }

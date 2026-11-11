@@ -21,8 +21,16 @@ import type {
   PlannerDaySnapshotRequest,
   PlannerDaySnapshotResponse,
   SetTaskStatusRequest,
+  CausalWriteRecorder,
+  LearnerHomeSourceName,
 } from "@kpss/contracts";
 import type { PlannerEventContext } from "../events/event-write-context.js";
+
+/**
+ * W4-R — the read-api source (`projection_checkpoints.source_name`) of the learner planner stream: the `stream` a planner
+ * command reports in its additive `causal` response field.
+ */
+export const PLANNER_CAUSAL_STREAM = "planner.days" satisfies LearnerHomeSourceName;
 
 /**
  * W4-L — transport-neutral options of a planner WRITE: the ingress lineage its
@@ -31,6 +39,12 @@ import type { PlannerEventContext } from "../events/event-write-context.js";
  */
 export interface PlannerMutationOptions {
   eventContext?: PlannerEventContext | null;
+  /**
+   * W4-R — receives the stream position of the `planner.day.changed` events the write's transaction committed (the
+   * route reports the last one as `causal`). Only the commands of W4-R record into it; nothing is recorded when the
+   * write emitted nothing.
+   */
+  causal?: CausalWriteRecorder;
 }
 
 /**

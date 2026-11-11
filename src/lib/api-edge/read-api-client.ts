@@ -5,6 +5,10 @@
  * credential. One read, `GET /v1/internal/learner-home?userId=` (query `readApi.getLearnerHome` v1, caller `core`),
  * authenticated with the Core service identity (`createCoreServiceAuthHeaders`).
  *
+ * W4-R: an optional causal highwater (the session's own committed writes) is passed as the `causal` query parameter; the
+ * returned response then carries `causalCoverage` with exactly one entry per highwater source, reconciled fail-safe
+ * (a missing / malformed report marks that source NOT covered, so its tiles fall back instead of hiding the write).
+ *
  * Failure isolation: ANY failure — missing credential, invalid user id, unreachable service, timeout, non-2xx, a body
  * that is not JSON, a body that fails the `@kpss/contracts` predicate, or a response for a different learner — yields
  * `null`. The dashboard then keeps (or falls back to) its fan-out values; this client never throws to its caller.
@@ -14,10 +18,15 @@ import "server-only";
 
 import {
   HEADER_REQUEST_ID,
+  LEARNER_HOME_CAUSAL_QUERY_PARAM,
   LEARNER_HOME_ROUTE_PATH,
+  formatLearnerHomeCausalHighwater,
   isLearnerHomeRequest,
   isLearnerHomeResponse,
-  type LearnerHomeResponse,
+  normalizeCausalHighwater,
+  reconcileLearnerHomeCausalCoverage,
+  type LearnerHomeCausalHighwater,
+  type LearnerHomeCausalResponse,
 } from "@kpss/contracts";
 import { correlationHeadersFor } from "@/lib/observability/request-lineage";
 import { currentRequestLineage } from "@/lib/observability/next-lineage";
@@ -90,16 +99,23 @@ export class ReadApiServiceClient {
    * The LearnerHome read model of `userId` (query `readApi.getLearnerHome` v1), or `null` when it is unavailable or
    * does not satisfy the contract. A returned value is always a contract-valid response for exactly this learner;
    * individual tiles may still be `warming` (the caller then serves its fallback for those tiles).
+   *
+   * W4-R: with a non-empty `highwater` the response carries `causalCoverage` (one reconciled entry per highwater source);
+   * without one it never does (a stray server field is dropped).
    */
-  public async getLearnerHome(userId: string): Promise<LearnerHomeResponse | null> {
+  public async getLearnerHome(userId: string, highwater?: LearnerHomeCausalHighwater): Promise<LearnerHomeCausalResponse | null> {
     const request = { userId };
     if (!isLearnerHomeRequest(request)) return null;
+    const causal = normalizeCausalHighwater(highwater ?? []);
     try {
-      const query = new URLSearchParams(request).toString();
-      const body = await this.call(`${LEARNER_HOME_ROUTE_PATH}?${query}`);
+      const params = new URLSearchParams(request);
+      if (causal.length > 0) params.set(LEARNER_HOME_CAUSAL_QUERY_PARAM, formatLearnerHomeCausalHighwater(causal));
+      const body = await this.call(`${LEARNER_HOME_ROUTE_PATH}?${params.toString()}`);
       if (!isLearnerHomeResponse(body)) return null;
       if (body.userId.toLowerCase() !== userId.toLowerCase()) return null;
-      return body;
+      const { causalCoverage: reported, ...home } = body as LearnerHomeCausalResponse;
+      if (causal.length === 0) return home;
+      return { ...home, causalCoverage: reconcileLearnerHomeCausalCoverage(reported, causal) };
     } catch {
       return null;
     }

@@ -1,6 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { causalWriteOf } from "@kpss/contracts";
+import { recordCausalWrite } from "@/lib/causal-highwater";
 import { getAuthenticatedUser, getAuthenticatedUserToken } from "@/lib/supabase/server";
 import { plannerServiceClient } from "@/lib/api-edge/planner-client";
 import { setTaskStatusSchema, type SetTaskStatusInput } from "@/application/task-schemas";
@@ -31,7 +33,9 @@ export async function setTaskStatus(input: SetTaskStatusInput): Promise<ActionRe
         ? { status: "iptal" as const, cancelNote: parsed.data.cancelNote }
         : { status: parsed.data.status };
 
-    await plannerServiceClient.setTaskStatus(token, parsed.data.taskId, body);
+    const updated = await plannerServiceClient.setTaskStatus(token, parsed.data.taskId, body);
+    // W4-R — the session's causal highwater (never blocks: the command already committed).
+    await recordCausalWrite(user.id, causalWriteOf(updated));
 
     revalidatePath("/gunluk");
     revalidatePath("/program");

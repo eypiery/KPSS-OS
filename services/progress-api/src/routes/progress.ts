@@ -4,7 +4,10 @@
 
 import {
   createBadRequestError,
+  createCausalWriteRecorder,
   createNotFoundError,
+  withCausalWrite,
+  type WithCausalWrite,
   type ProgressBackupDto,
   type ProgressImportRequest,
   type ProgressImportResponse,
@@ -53,7 +56,7 @@ export function registerProgressRoutes(
   // POST /v1/progress/topics/:topicId/complete
   server.post(
     "/v1/progress/topics/:topicId/complete",
-    async (ctx: RequestContext): Promise<SetTopicCompletedResponse> => {
+    async (ctx: RequestContext): Promise<WithCausalWrite<SetTopicCompletedResponse>> => {
       const { userId } = requireAuthenticatedUser(ctx);
       const topicId = ctx.params?.topicId;
 
@@ -62,12 +65,18 @@ export function registerProgressRoutes(
       }
 
       // W4-N — the request lineage is stamped on the created SR item's `review.item.changed` event.
-      const result = await repo.setTopicCompleted(userId, topicId.trim(), mutationOptionsFromRequest(ctx));
-      return {
-        topicId: topicId.trim(),
-        isCompleted: result.isCompleted,
-        srItemCreated: result.srItemCreated,
-      };
+      // W4-R — additively reports `causal` (`progress.review_items`) when the completion created the topic's SR item;
+      // an already active item emits nothing and reports nothing.
+      const causal = createCausalWriteRecorder();
+      const result = await repo.setTopicCompleted(userId, topicId.trim(), mutationOptionsFromRequest(ctx, causal));
+      return withCausalWrite(
+        {
+          topicId: topicId.trim(),
+          isCompleted: result.isCompleted,
+          srItemCreated: result.srItemCreated,
+        },
+        causal,
+      );
     },
   );
 

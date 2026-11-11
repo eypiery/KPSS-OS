@@ -28,6 +28,9 @@ import {
   type PlannerTodayDto,
   type SetTaskStatusRequest,
   isPlannerIsoDate,
+  createCausalWriteRecorder,
+  withCausalWrite,
+  type WithCausalWrite,
 } from "@kpss/contracts";
 import {
   HttpServer,
@@ -127,7 +130,9 @@ export function registerPlannerRoutes(
   });
 
   // 4. Set Task Status
-  server.post("/v1/planner/tasks/:id/status", async (ctx: RequestContext): Promise<PlannerTaskDto> => {
+  // W4-R: additively reports `causal` — the position of the last `planner.day.changed` event the write committed (none
+  // when the status did not change).
+  server.post("/v1/planner/tasks/:id/status", async (ctx: RequestContext): Promise<WithCausalWrite<PlannerTaskDto>> => {
     const { userId } = requireAuthenticatedUser(ctx);
     const taskId = ctx.params?.id;
     if (!taskId) {
@@ -153,14 +158,17 @@ export function registerPlannerRoutes(
     }
 
     try {
-      return await repository.setTaskStatus(userId, taskId, body as SetTaskStatusRequest, mutationOptionsFromRequest(ctx));
+      const causal = createCausalWriteRecorder();
+      const task = await repository.setTaskStatus(userId, taskId, body as SetTaskStatusRequest, mutationOptionsFromRequest(ctx, causal));
+      return withCausalWrite(task, causal);
     } catch {
       throw createNotFoundError("Görev bulunamadı.");
     }
   });
 
   // 5. Declare Rest Day
-  server.post("/v1/planner/program-days/:id/rest", async (ctx: RequestContext): Promise<{ ok: boolean }> => {
+  // W4-R: additively reports `causal` (the last `planner.day.changed` event of the declaration).
+  server.post("/v1/planner/program-days/:id/rest", async (ctx: RequestContext): Promise<WithCausalWrite<{ ok: boolean }>> => {
     const { userId } = requireAuthenticatedUser(ctx);
     const programDayId = ctx.params?.id;
     if (!programDayId) {
@@ -168,8 +176,9 @@ export function registerPlannerRoutes(
     }
 
     try {
-      await repository.declareRestDay(userId, programDayId, mutationOptionsFromRequest(ctx));
-      return { ok: true };
+      const causal = createCausalWriteRecorder();
+      await repository.declareRestDay(userId, programDayId, mutationOptionsFromRequest(ctx, causal));
+      return withCausalWrite({ ok: true }, causal);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "Dinlenme günü ilan edilemedi.";
       throw createBadRequestError(message);
@@ -275,7 +284,9 @@ export function registerPlannerRoutes(
   );
 
   // 10. Append a Planner-owned task (e.g. exam-analysis task)
-  server.post("/v1/planner/tasks/append", async (ctx: RequestContext): Promise<PlannerTaskDto> => {
+  // W4-R: additively reports `causal` (the appended day's `planner.day.changed`); a dedupe hit emits nothing and carries
+  // no field. createExam's follow-up append changes today's tasks, so the BFF records it.
+  server.post("/v1/planner/tasks/append", async (ctx: RequestContext): Promise<WithCausalWrite<PlannerTaskDto>> => {
     const body = ctx.body as (Partial<PlannerAppendTaskRequest> & { userId?: string }) | undefined;
     const { userId } = resolveActor(ctx, body?.userId);
 
@@ -293,12 +304,14 @@ export function registerPlannerRoutes(
     }
 
     try {
-      return await repository.appendTask(
+      const causal = createCausalWriteRecorder();
+      const task = await repository.appendTask(
         userId,
         clock.getToday(),
         body as PlannerAppendTaskRequest,
-        mutationOptionsFromRequest(ctx),
+        mutationOptionsFromRequest(ctx, causal),
       );
+      return withCausalWrite(task, causal);
     } catch (err) {
       if (err instanceof PlannerDayTaskLimitError) throw dayTaskLimitConflict(err);
       throw createBadRequestError(err instanceof Error ? err.message : "Görev eklenemedi.");

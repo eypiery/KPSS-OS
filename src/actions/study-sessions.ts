@@ -4,7 +4,8 @@ import { revalidatePath } from "next/cache";
 import { getAuthenticatedUser, getAuthenticatedUserToken } from "@/lib/supabase/server";
 import { progressServiceClient } from "@/lib/api-edge/progress-client";
 import { reconcilePlannerTasks } from "@/lib/temporary-progress-planner-reconcile";
-import type { StudySessionMutationImpact } from "@kpss/contracts";
+import { causalWriteOf, type StudySessionMutationImpact } from "@kpss/contracts";
+import { recordCausalWrite } from "@/lib/causal-highwater";
 import { assertWriteRateLimit, toActionResultError } from "@/lib/rate-limit";
 import {
   quickLogSchema,
@@ -69,6 +70,8 @@ export async function createStudySession(
     });
 
     if (!result) return { ok: false, error: "Çalışma kaydı servisine ulaşılamadı." };
+    // W4-R — the session's causal highwater (never blocks: the command already committed).
+    await recordCausalWrite(user.id, causalWriteOf(result));
 
     // Planner task-completion reconciliation only (Core daily_metrics no longer resnapshotted here (DAILY-METRICS-NONCRON-CUTOVER-A))
     await orchestrateStudySessionSideEffects(token, result.impact);
@@ -123,6 +126,7 @@ export async function updateStudySession(
     });
 
     if (!result || !result.success) return { ok: false, error: "Çalışma kaydı servisine ulaşılamadı." };
+    await recordCausalWrite(user.id, causalWriteOf(result));
 
     // Planner task-completion reconciliation only (Core daily_metrics no longer resnapshotted here (DAILY-METRICS-NONCRON-CUTOVER-A))
     await orchestrateStudySessionSideEffects(token, result.impact);
@@ -145,6 +149,7 @@ export async function deleteStudySession(id: string): Promise<ActionResult<null>
 
     const result = await progressServiceClient.deleteStudySession(token, id);
     if (!result || !result.success) return { ok: false, error: "Çalışma kaydı servisine ulaşılamadı." };
+    await recordCausalWrite(user.id, causalWriteOf(result));
 
     // Planner task-completion reconciliation only (Core daily_metrics no longer resnapshotted here (DAILY-METRICS-NONCRON-CUTOVER-A))
     await orchestrateStudySessionSideEffects(token, result.impact);

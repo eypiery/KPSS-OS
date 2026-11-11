@@ -11,6 +11,8 @@ import "server-only";
 
 import {
   HEADER_REQUEST_ID,
+  causalWriteOf,
+  type CausalWriteToken,
   type TopicProgressDto,
   type UserProgressOverviewDto,
   type SetTopicCompletedResponse,
@@ -36,6 +38,7 @@ import {
   type ProgressCronSrDebtResponse,
   type ProgressPriorityCandidatesResponse,
   type ProgressMetaDto,
+  type WithCausalWrite,
 } from "@kpss/contracts";
 import { correlationHeadersFor } from "@/lib/observability/request-lineage";
 import { currentRequestLineage } from "@/lib/observability/next-lineage";
@@ -297,16 +300,26 @@ export class ProgressServiceClient {
     }
   }
 
+  /**
+   * W4-R: `onCausalWrite` receives the validated `causal` position of a successful completion that created the topic's
+   * review item (never called otherwise: no position, a malformed one, `isCompleted` not true, or a failed request). The
+   * returned body never carries the position.
+   */
   public async setTopicCompleted(
     authToken: string,
     topicId: string,
+    onCausalWrite?: (token: CausalWriteToken) => void,
   ): Promise<SetTopicCompletedResponse | null> {
     try {
-      return await this.fetchWithTimeout<SetTopicCompletedResponse>(
+      const res = await this.fetchWithTimeout<WithCausalWrite<SetTopicCompletedResponse>>(
         `/v1/progress/topics/${encodeURIComponent(topicId)}/complete`,
         { method: "POST" },
         authToken,
       );
+      if (res === null || typeof res !== "object") return res;
+      const token = res.isCompleted === true ? causalWriteOf(res) : undefined;
+      if (token !== undefined) onCausalWrite?.(token);
+      return { topicId: res.topicId, isCompleted: res.isCompleted, srItemCreated: res.srItemCreated };
     } catch {
       return null;
     }
@@ -376,16 +389,26 @@ export class ProgressServiceClient {
     );
   }
 
+  /**
+   * W4-R: `onCausalWrite` receives the validated `causal` position of a successful create (the auto-created review
+   * item's event; never called otherwise: no position, a malformed one, no created id, or a failed request). The returned
+   * body is `{ id }` only, never the position.
+   */
   public async createWrongAnswer(
     authToken: string,
     input: CreateWrongAnswerRequest,
+    onCausalWrite?: (token: CausalWriteToken) => void,
   ): Promise<{ id: string } | null> {
     try {
-      return await this.fetchWithTimeout<{ id: string }>(
+      const res = await this.fetchWithTimeout<WithCausalWrite<{ id: string }>>(
         "/v1/wrong-answers",
         { method: "POST", body: JSON.stringify(input) },
         authToken,
       );
+      if (res === null || typeof res !== "object") return res;
+      const token = typeof res.id === "string" && res.id.length > 0 ? causalWriteOf(res) : undefined;
+      if (token !== undefined) onCausalWrite?.(token);
+      return { id: res.id };
     } catch {
       return null;
     }
@@ -408,13 +431,23 @@ export class ProgressServiceClient {
     }
   }
 
-  public async deleteWrongAnswer(authToken: string, id: string): Promise<boolean> {
+  /**
+   * W4-R: `onCausalWrite` receives the validated `causal` position of a successful delete that removed review items of
+   * the learner (never called otherwise: no position, a malformed one, `ok` not true, or a failed request).
+   */
+  public async deleteWrongAnswer(
+    authToken: string,
+    id: string,
+    onCausalWrite?: (token: CausalWriteToken) => void,
+  ): Promise<boolean> {
     try {
-      await this.fetchWithTimeout(
+      const res = await this.fetchWithTimeout<WithCausalWrite<{ ok: boolean }>>(
         `/v1/wrong-answers/${encodeURIComponent(id)}`,
         { method: "DELETE" },
         authToken,
       );
+      const token = res?.ok === true ? causalWriteOf(res) : undefined;
+      if (token !== undefined) onCausalWrite?.(token);
       return true;
     } catch {
       return false;
@@ -458,9 +491,10 @@ export class ProgressServiceClient {
   public async submitReview(
     authToken: string,
     input: SubmitSrReviewRequest,
-  ): Promise<SubmitSrReviewResponse | null> {
+  ): Promise<WithCausalWrite<SubmitSrReviewResponse> | null> {
     try {
-      return await this.fetchWithTimeout<SubmitSrReviewResponse>(
+      // W4-R: the body may carry the additive `causal` position (read it with `causalWriteOf`).
+      return await this.fetchWithTimeout<WithCausalWrite<SubmitSrReviewResponse>>(
         "/v1/reviews/submit",
         { method: "POST", body: JSON.stringify(input) },
         authToken,
@@ -552,9 +586,9 @@ export class ProgressServiceClient {
   public async createStudySession(
     authToken: string,
     input: CreateStudySessionRequest,
-  ): Promise<CreateStudySessionResponse | null> {
+  ): Promise<WithCausalWrite<CreateStudySessionResponse> | null> {
     try {
-      return await this.fetchWithTimeout<CreateStudySessionResponse>(
+      return await this.fetchWithTimeout<WithCausalWrite<CreateStudySessionResponse>>(
         "/v1/study-sessions",
         { method: "POST", body: JSON.stringify(input) },
         authToken,
@@ -568,9 +602,9 @@ export class ProgressServiceClient {
     authToken: string,
     id: string,
     input: Omit<CreateStudySessionRequest, "date">,
-  ): Promise<UpdateStudySessionResponse | null> {
+  ): Promise<WithCausalWrite<UpdateStudySessionResponse> | null> {
     try {
-      return await this.fetchWithTimeout<UpdateStudySessionResponse>(
+      return await this.fetchWithTimeout<WithCausalWrite<UpdateStudySessionResponse>>(
         `/v1/study-sessions/${encodeURIComponent(id)}`,
         { method: "PUT", body: JSON.stringify({ ...input, id }) },
         authToken,
@@ -583,9 +617,9 @@ export class ProgressServiceClient {
   public async deleteStudySession(
     authToken: string,
     id: string,
-  ): Promise<DeleteStudySessionResponse | null> {
+  ): Promise<WithCausalWrite<DeleteStudySessionResponse> | null> {
     try {
-      return await this.fetchWithTimeout<DeleteStudySessionResponse>(
+      return await this.fetchWithTimeout<WithCausalWrite<DeleteStudySessionResponse>>(
         `/v1/study-sessions/${encodeURIComponent(id)}`,
         { method: "DELETE" },
         authToken,

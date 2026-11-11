@@ -173,9 +173,8 @@ services:
       # destination, one pair credential, one caller entry; endpoint allowlist in routes/snapshot-caller-policy.ts).
       # The credential is a LOCAL-DEV placeholder; override READ_API_PROGRESS_SERVICE_SECRET in your shell / .env (the
       # read-api reads the SAME variable as its pair credential for Progress). Never a production value.
-      #   Not wired here (documented, not added): there is no `read-api` service in this file (run its projection
-      #   worker with `npm run runner -w @kpss/read-api` and PROGRESS_API_BASE_URL=http://localhost:3005 plus the same
-      #   READ_API_PROGRESS_SERVICE_SECRET), and there is no relay service either: the Progress relay worker (one
+      #   The read-api projection worker is the opt-in `read-api-worker` service below (profile `read-api-worker`; it
+      #   reads the same READ_API_PROGRESS_SERVICE_SECRET). There is no relay service: the Progress relay worker (one
       #   worker drains the Progress outbox — study-session AND review-item events) runs with
       #   `npm run relay -w @kpss/progress-api` and needs EVENT_BACKBONE_DATABASE_URL (a DISTINCT logical database)
       #   plus PROGRESS_DATABASE_URL=postgresql://kpss_progress_user:kpss_progress_password@localhost:5435/kpss_progress_db.
@@ -234,9 +233,8 @@ services:
       #     READ_API_ANALYTICS_SERVICE_SECRET (the read-api reads the SAME variable).
       # Both values are LOCAL-DEV placeholders unless overridden in your shell / .env; they must differ from each other
       # (the registry refuses a shared credential and the service fails closed at start-up). Never production values.
-      #   Not wired here (documented, not added): there is no `read-api` service in this file (run its projection
-      #   worker with `npm run runner -w @kpss/read-api` and ANALYTICS_API_BASE_URL=http://localhost:3006 plus the same
-      #   READ_API_ANALYTICS_SERVICE_SECRET), and there is no relay service either: the Analytics relay worker
+      #   The read-api projection worker is the opt-in `read-api-worker` service below (profile `read-api-worker`; it
+      #   reads the same READ_API_ANALYTICS_SERVICE_SECRET). There is no relay service: the Analytics relay worker
       #   (`npm run relay -w @kpss/analytics-api`) needs EVENT_BACKBONE_DATABASE_URL (a DISTINCT logical database) plus
       #   ANALYTICS_DATABASE_URL=postgresql://kpss_analytics_user:kpss_analytics_password@localhost:5439/kpss_analytics_db.
       - 'ANALYTICS_SERVICE_AUTH_CALLERS_JSON={"core":"${ANALYTICS_SERVICE_SECRET:-local-dev-only-core-to-analytics-placeholder}","read-api":"${READ_API_ANALYTICS_SERVICE_SECRET:-local-dev-only-read-api-to-analytics-placeholder}"}'
@@ -284,6 +282,16 @@ services:
       - EXAMS_API_ENV=development
       - EXAMS_DATABASE_URL=postgresql://kpss_exams_user:kpss_exams_password@exams-db:5432/kpss_exams_db
       - EXAMS_SERVICE_SECRET=${EXAMS_SERVICE_SECRET:-}
+      # W4-M / W4-Q — Stage-1 caller registry (it REPLACES the Stage-0 EXAMS_SERVICE_SECRET path while set), the same
+      # shape as Analytics:
+      #   - `core` keeps its existing routes: the BFF sends caller `core` with EXAMS_SERVICE_SECRET, so the SAME variable is
+      #     registered for it;
+      #   - `read-api` is the ONLY caller of the internal exam snapshot route (GET /v1/internal/exams/snapshot; endpoint
+      #     allowlist in routes/snapshot-caller-policy.ts) with its own pair credential READ_API_EXAMS_SERVICE_SECRET (the
+      #     read-api worker reads the SAME variable).
+      # Both values are LOCAL-DEV placeholders unless overridden in your shell / .env; they must differ from each other.
+      # Never production values.
+      - 'EXAMS_SERVICE_AUTH_CALLERS_JSON={"core":"${EXAMS_SERVICE_SECRET:-local-dev-only-core-to-exams-placeholder}","read-api":"${READ_API_EXAMS_SERVICE_SECRET:-local-dev-only-read-api-to-exams-placeholder}"}'
     depends_on:
       exams-db:
         condition: service_healthy
@@ -373,10 +381,9 @@ services:
       # route (GET /v1/internal/planner/days/snapshot). The credential is a LOCAL-DEV placeholder; override
       # READ_API_PLANNER_SERVICE_SECRET in your shell / .env (the read-api reads the SAME variable as its pair
       # credential for Planner). Never a production value.
-      #   Not wired here (documented, not added): there is no `read-api` service in this file (run its projection
-      #   worker with `npm run runner -w @kpss/read-api` and PLANNER_API_BASE_URL=http://localhost:3009 plus the same
-      #   READ_API_PLANNER_SERVICE_SECRET), and the Progress relay has no compose service either, so the planner
-      #   relay worker (`npm run relay -w @kpss/planner-api`, needs EVENT_BACKBONE_DATABASE_URL) is not added.
+      #   The read-api projection worker is the opt-in `read-api-worker` service below (profile `read-api-worker`; it
+      #   reads the same READ_API_PLANNER_SERVICE_SECRET). The Progress relay has no compose service, so the planner
+      #   relay worker (`npm run relay -w @kpss/planner-api`, needs EVENT_BACKBONE_DATABASE_URL) is not added either.
       - 'PLANNER_SERVICE_AUTH_CALLERS_JSON={"read-api":"${READ_API_PLANNER_SERVICE_SECRET:-local-dev-only-read-api-to-planner-placeholder}"}'
     depends_on:
       planner-db:
@@ -394,6 +401,110 @@ services:
       retries: 3
     restart: unless-stopped
 
+  # W4-O / W4-P / W4-Q — Read API & Operational Projections (services/read-api): its OWN L4 operational read store, a read
+  # server (GET /v1/internal/learner-home for caller `core`, the BFF) and a projection worker, as two processes.
+  read-api-db:
+    image: postgres:17-alpine
+    container_name: kpss-read-api-db
+    environment:
+      POSTGRES_DB: kpss_read_api_db
+      POSTGRES_USER: kpss_read_api_user
+      POSTGRES_PASSWORD: kpss_read_api_password
+    ports:
+      - "5440:5432"
+    volumes:
+      - read-api-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kpss_read_api_user -d kpss_read_api_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  # The read server: health + the LearnerHome route only. It never migrates (W4-O D3): /health/ready answers 503 until the
+  # worker (or `npm run db:migrate -w @kpss/read-api`) has created the L4 schema, so it may start before the worker.
+  # The Next BFF (not a compose service) reaches it with READ_API_BASE_URL=http://localhost:3010 and sends caller `core`
+  # with READ_API_SERVICE_SECRET; the SAME variable is registered here for `core`. LOCAL-DEV placeholder unless overridden in
+  # your shell / .env; never a production value. The BFF's rollout flags (LEARNER_HOME_COMPARE, LEARNER_HOME_TILES) are
+  # BFF-side settings and are not read by any service in this file.
+  read-api-server:
+    build:
+      context: .
+      dockerfile_inline: &read_api_dockerfile |
+        FROM node:20-alpine
+        WORKDIR /app
+        COPY package.json package-lock.json* ./
+        COPY packages/contracts/package.json ./packages/contracts/
+        COPY packages/service-core/package.json ./packages/service-core/
+        COPY services/read-api/package.json ./services/read-api/
+        RUN npm ci --workspace=packages/contracts --workspace=packages/service-core --workspace=services/read-api
+        COPY tsconfig.json ./
+        COPY packages/contracts ./packages/contracts
+        COPY packages/service-core ./packages/service-core
+        COPY services/read-api ./services/read-api
+    container_name: kpss-read-api-server
+    command: ["npm", "run", "serve", "-w", "@kpss/read-api"]
+    ports:
+      - "3010:3010"
+    environment:
+      - NODE_ENV=development
+      - READ_API_PORT=3010
+      - READ_API_DATABASE_URL=postgresql://kpss_read_api_user:kpss_read_api_password@read-api-db:5432/kpss_read_api_db
+      - 'READ_API_SERVICE_AUTH_CALLERS_JSON={"core":"${READ_API_SERVICE_SECRET:-local-dev-only-core-to-read-api-placeholder}"}'
+    depends_on:
+      read-api-db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:3010/health/live"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+    restart: unless-stopped
+
+  # The projection worker (`npm run runner`): migrates the L4 schema at start, consumes the event backbone and bootstraps
+  # learners through the owners' internal snapshot routes. Fail closed on any missing setting. Two inputs are NOT provided
+  # by this file and must come from your shell / .env: EVENT_BACKBONE_DATABASE_URL (a DISTINCT logical database, written by
+  # the owners' relay workers, which have no compose service) and KPSS_PLATFORM_API_BASE_URL (the Spring platform's
+  # internal API; no compose service either). Hence the opt-in profile:
+  #   docker compose -f docker-compose.services.yml --profile read-api-worker up read-api-worker
+  # Every pair credential below defaults to the SAME local-dev placeholder its owner registers for caller `read-api` in this
+  # file (Progress, Planner, Exams, Analytics); each must differ from every other. Never production values.
+  read-api-worker:
+    profiles: ["read-api-worker"]
+    build:
+      context: .
+      dockerfile_inline: *read_api_dockerfile
+    container_name: kpss-read-api-worker
+    command: ["npm", "run", "runner", "-w", "@kpss/read-api"]
+    environment:
+      - NODE_ENV=development
+      - READ_API_DATABASE_URL=postgresql://kpss_read_api_user:kpss_read_api_password@read-api-db:5432/kpss_read_api_db
+      - EVENT_BACKBONE_DATABASE_URL=${EVENT_BACKBONE_DATABASE_URL:-}
+      - KPSS_PLATFORM_API_BASE_URL=${KPSS_PLATFORM_API_BASE_URL:-}
+      - KPSS_PLATFORM_SERVICE_SECRET=${KPSS_PLATFORM_SERVICE_SECRET:-local-dev-only-read-api-to-platform-placeholder}
+      - READ_API_SOURCE_TIMEOUT_MS=${READ_API_SOURCE_TIMEOUT_MS:-5000}
+      - READ_API_SOURCE_MAX_ATTEMPTS=${READ_API_SOURCE_MAX_ATTEMPTS:-3}
+      - PROGRESS_API_BASE_URL=http://progress-api:3005
+      - READ_API_PROGRESS_SERVICE_SECRET=${READ_API_PROGRESS_SERVICE_SECRET:-local-dev-only-read-api-to-progress-placeholder}
+      - PLANNER_API_BASE_URL=http://planner-api:3009
+      - READ_API_PLANNER_SERVICE_SECRET=${READ_API_PLANNER_SERVICE_SECRET:-local-dev-only-read-api-to-planner-placeholder}
+      - EXAMS_API_BASE_URL=http://exams-api:3007
+      - READ_API_EXAMS_SERVICE_SECRET=${READ_API_EXAMS_SERVICE_SECRET:-local-dev-only-read-api-to-exams-placeholder}
+      - ANALYTICS_API_BASE_URL=http://analytics-api:3006
+      - READ_API_ANALYTICS_SERVICE_SECRET=${READ_API_ANALYTICS_SERVICE_SECRET:-local-dev-only-read-api-to-analytics-placeholder}
+    depends_on:
+      read-api-db:
+        condition: service_healthy
+      progress-api:
+        condition: service_started
+      planner-api:
+        condition: service_started
+      exams-api:
+        condition: service_started
+      analytics-api:
+        condition: service_started
+    restart: unless-stopped
+
 volumes:
   game-db-data:
   social-db-data:
@@ -403,4 +514,5 @@ volumes:
   settings-db-data:
   analytics-db-data:
   ai-db-data:
+  read-api-db-data:
 

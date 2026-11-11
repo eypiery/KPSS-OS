@@ -30,6 +30,7 @@ import type {
   UpdateWrongAnswerRequest,
   UserProgressOverviewDto,
   WrongAnswerDto,
+  CausalWriteRecorder,
 } from "@kpss/contracts";
 // W0-C3 hardening — an owner-scoped miss is a 404 (ServiceError), not a bare
 // Error; HttpServer.sendError maps a non-ServiceError to a generic 500.
@@ -69,6 +70,7 @@ import {
 } from "../events/materialize-study-session-completed.js";
 import { createRootStudySessionEventContext } from "../events/event-write-context.js";
 import type { CreateStudySessionOptions } from "../domain/types.js";
+import { REVIEW_ITEMS_CAUSAL_STREAM, STUDY_SESSIONS_CAUSAL_STREAM } from "../domain/types.js";
 // W4-A — the Progress study-session projection source contract.
 import {
   allocateStudySessionStreamSequences,
@@ -284,6 +286,9 @@ export class PostgresProgressRepository
           { refType: "konu", topicId, nextReviewDate: addDaysToDate(today, 1) },
           eventContext,
           occurredAt,
+          // W4-R — the created item's `review.item.changed` is the caller's causal position (an already active item:
+          // nothing emitted, nothing reported).
+          options?.causal,
         );
         srItemCreated = true;
       }
@@ -433,6 +438,8 @@ export class PostgresProgressRepository
         { refType: "yanlis", wrongAnswerId: id, nextReviewDate: addDaysToDate(today, 1) },
         eventContext,
         occurredAt,
+        // W4-R — the created item's `review.item.changed` is the caller's causal position.
+        options?.causal,
       );
 
       return { id };
@@ -527,13 +534,17 @@ export class PostgresProgressRepository
       `;
 
       const caller = userId.toLowerCase();
-      await emitReviewItemChanges(tx, {
+      const events = await emitReviewItemChanges(tx, {
         userId,
         deletedIds: removed.filter((r) => String(r.user_id).toLowerCase() === caller).map((r) => String(r.id)),
         context: eventContext,
         occurredAt,
       });
       await emitForeignReviewItemTombstones(tx, userId, removed, eventContext, occurredAt);
+      // W4-R — only the CALLER's own tombstones are its causal position (a foreign owner's stream is not this
+      // session's); a wrong answer without linked items emits nothing and reports nothing. Recorded after every
+      // emission step of the attempt, so a retried attempt records the committed attempt's position.
+      options?.causal?.recordEvents(REVIEW_ITEMS_CAUSAL_STREAM, events);
     }));
   }
 
@@ -586,6 +597,8 @@ export class PostgresProgressRepository
   /**
    * W4-N — insert one SR item and emit its `review.item.changed` event inside the CALLER's transaction (createSrItem,
    * setTopicCompleted, createWrongAnswer). The caller has already locked the learner's review-item stream row.
+   * W4-R: `causal` (setTopicCompleted, createWrongAnswer) receives the emitted event's position — always the caller's
+   * own stream, since the item is inserted for `userId`.
    */
   private async createSrItemInTransaction(
     tx: postgres.TransactionSql,
@@ -593,6 +606,7 @@ export class PostgresProgressRepository
     input: { refType: SrRefType; topicId?: string; wrongAnswerId?: string; nextReviewDate: string },
     eventContext: StudySessionEventContext,
     occurredAt: string,
+    causal?: CausalWriteRecorder,
   ): Promise<SrItemDto> {
     const waId = input.wrongAnswerId ? input.wrongAnswerId : null;
 
@@ -607,12 +621,13 @@ export class PostgresProgressRepository
       RETURNING *
     `;
 
-    await emitReviewItemChanges(tx, {
+    const events = await emitReviewItemChanges(tx, {
       userId,
       upsertedIds: [String(rows[0].id)],
       context: eventContext,
       occurredAt,
     });
+    causal?.recordEvents(REVIEW_ITEMS_CAUSAL_STREAM, events);
 
     return mapSrItemRow(rows[0]);
   }
@@ -698,12 +713,13 @@ export class PostgresProgressRepository
       }
 
       // 4. W4-N — the item's state after the transition.
-      await emitReviewItemChanges(tx, {
+      const events = await emitReviewItemChanges(tx, {
         userId,
         upsertedIds: [String(itemRow.id)],
         context: eventContext,
         occurredAt,
       });
+      options?.causal?.recordEvents(REVIEW_ITEMS_CAUSAL_STREAM, events);
 
       const response: SubmitSrReviewResponse = {
         srItemId,
@@ -916,6 +932,7 @@ export class PostgresProgressRepository
         eventContext,
       );
       await insertProgressOutboxEvent(tx, changed);
+      options?.causal?.recordEvents(STUDY_SESSIONS_CAUSAL_STREAM, [changed]);
 
       return sessionRow;
     });
@@ -996,6 +1013,7 @@ export class PostgresProgressRepository
         eventContext,
       );
       await insertProgressOutboxEvent(tx, changed);
+      options?.causal?.recordEvents(STUDY_SESSIONS_CAUSAL_STREAM, [changed]);
 
       const updatedTaskId = updated.task_id ? String(updated.task_id) : null;
       const updatedDate = String(updated.date);
@@ -1054,6 +1072,7 @@ export class PostgresProgressRepository
         eventContext,
       );
       await insertProgressOutboxEvent(tx, changed);
+      options?.causal?.recordEvents(STUDY_SESSIONS_CAUSAL_STREAM, [changed]);
 
       const affectedTaskIds = existing.task_id ? [String(existing.task_id)] : [];
       const affectedDates = existing.date ? [String(existing.date)] : [];

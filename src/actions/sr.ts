@@ -2,6 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { causalWriteOf } from "@kpss/contracts";
+import { recordCausalWrite } from "@/lib/causal-highwater";
 import { getAuthenticatedUser, getAuthenticatedUserToken } from "@/lib/supabase/server";
 import { progressServiceClient } from "@/lib/api-edge/progress-client";
 import { assertWriteRateLimit, toActionResultError } from "@/lib/rate-limit";
@@ -45,10 +47,22 @@ export async function submitReview(
     });
 
     if (!summary) return { ok: false, error: "Tekrar servisine ulaşılamadı." };
+    // W4-R — the session's causal highwater (never blocks: the command already committed).
+    await recordCausalWrite(user.id, causalWriteOf(summary));
 
     revalidatePath("/tekrarlar");
     revalidatePath("/gunluk");
-    return { ok: true, data: summary };
+    // The causal position stays on the server: the client receives exactly the review summary.
+    return {
+      ok: true,
+      data: {
+        srItemId: summary.srItemId,
+        stepBefore: summary.stepBefore,
+        stepAfter: summary.stepAfter,
+        statusAfter: summary.statusAfter,
+        nextReviewDate: summary.nextReviewDate,
+      },
+    };
   } catch (err) {
     return toActionResultError(err, "Tekrar kaydedilemedi.", "submitReview");
   }

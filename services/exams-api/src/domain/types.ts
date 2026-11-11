@@ -14,8 +14,16 @@ import type {
   ExamsImportResponse,
   ExamsTrendInputsResponse,
   UpdateExamRequest,
+  CausalWriteRecorder,
+  LearnerHomeSourceName,
 } from "@kpss/contracts";
 import type { ExamsEventContext } from "../events/event-write-context.js";
+
+/**
+ * W4-R — the read-api source (`projection_checkpoints.source_name`) of the learner exams stream: the `stream` an exams
+ * command reports in its additive `causal` response field.
+ */
+export const EXAMS_CAUSAL_STREAM = "assessment.exams" satisfies LearnerHomeSourceName;
 
 /**
  * W4-M — transport-neutral options of an exams WRITE: the ingress lineage its `assessment.exam.changed` events are
@@ -23,6 +31,11 @@ import type { ExamsEventContext } from "../events/event-write-context.js";
  */
 export interface ExamsMutationOptions {
   eventContext?: ExamsEventContext | null;
+  /**
+   * W4-R — receives the stream position of the `assessment.exam.changed` events the write's transaction committed (the
+   * route reports the last one as `causal`). Only the commands of W4-R record into it.
+   */
+  causal?: CausalWriteRecorder;
 }
 
 /**

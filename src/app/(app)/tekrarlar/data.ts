@@ -71,17 +71,25 @@ export async function getTekrarlarData(): Promise<TekrarlarData> {
 }
 
 /**
- * Dashboard review count indicator.
+ * Dashboard review count indicator, with whether Progress actually answered (`ok: false` = the 0 is an outage fallback,
+ * not "nothing due"; the W4-P comparison excuses that load instead of counting a mismatch).
  */
-export async function getReviewQueueCount(): Promise<number> {
+export async function getReviewQueueCountRead(): Promise<{ value: number; ok: boolean }> {
   const token = await getAuthenticatedUserToken();
-  if (!token) return 0;
+  if (!token) return { value: 0, ok: false };
 
   try {
     const dueRes = await progressServiceClient.getDueReviews(token);
-    if (!dueRes) return 0;
-    return dueRes.dueTodayCount + dueRes.overdueCount;
+    if (!dueRes) return { value: 0, ok: false };
+    return { value: dueRes.dueTodayCount + dueRes.overdueCount, ok: true };
   } catch {
-    return 0;
+    return { value: 0, ok: false };
   }
+}
+
+/**
+ * Dashboard review count indicator.
+ */
+export async function getReviewQueueCount(): Promise<number> {
+  return (await getReviewQueueCountRead()).value;
 }

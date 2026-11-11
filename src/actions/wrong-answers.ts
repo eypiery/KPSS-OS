@@ -1,6 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import type { CausalWriteToken } from "@kpss/contracts";
+import { recordCausalWrite } from "@/lib/causal-highwater";
 import { getAuthenticatedUser, getAuthenticatedUserToken } from "@/lib/supabase/server";
 import { progressServiceClient } from "@/lib/api-edge/progress-client";
 import { assertWriteRateLimit, toActionResultError } from "@/lib/rate-limit";
@@ -33,20 +35,30 @@ export async function createWrongAnswer(
 
     await assertWriteRateLimit(user.id, "study_progress_write");
 
-    const result = await progressServiceClient.createWrongAnswer(token, {
-      subjectId: parsed.data.subjectId,
-      topicId: parsed.data.topicId,
-      source: parsed.data.source ?? null,
-      difficulty: parsed.data.difficulty,
-      mistakeReason: parsed.data.mistakeReason,
-      correctReasoning: parsed.data.correctReasoning,
-      tags: parsed.data.tags,
-    });
+    // W4-R — the create inserts the wrong answer's review item (a dashboard review input once due): its causal position
+    // joins the session's highwater (never blocks: the command already committed).
+    let causal: CausalWriteToken | undefined;
+    const result = await progressServiceClient.createWrongAnswer(
+      token,
+      {
+        subjectId: parsed.data.subjectId,
+        topicId: parsed.data.topicId,
+        source: parsed.data.source ?? null,
+        difficulty: parsed.data.difficulty,
+        mistakeReason: parsed.data.mistakeReason,
+        correctReasoning: parsed.data.correctReasoning,
+        tags: parsed.data.tags,
+      },
+      (position) => {
+        causal = position;
+      },
+    );
 
     if (!result) return { ok: false, error: "İlerleme servisine ulaşılamadı." };
+    await recordCausalWrite(user.id, causal);
 
     revalidatePath("/yanlislar");
-    return { ok: true, data: result };
+    return { ok: true, data: { id: result.id } };
   } catch (err) {
     return toActionResultError(err, "Kayıt başarısız.", "createWrongAnswer");
   }
@@ -94,8 +106,14 @@ export async function deleteWrongAnswer(id: string): Promise<ActionResult<null>>
 
     await assertWriteRateLimit(user.id, "study_progress_write");
 
-    const ok = await progressServiceClient.deleteWrongAnswer(token, id);
+    // W4-R — the delete removes the wrong answer's review items (the dashboard's at-risk and review-count inputs):
+    // its causal position joins the session's highwater (never blocks: the command already committed).
+    let causal: CausalWriteToken | undefined;
+    const ok = await progressServiceClient.deleteWrongAnswer(token, id, (position) => {
+      causal = position;
+    });
     if (!ok) return { ok: false, error: "İlerleme servisine ulaşılamadı." };
+    await recordCausalWrite(user.id, causal);
 
     revalidatePath("/yanlislar");
     return { ok: true, data: null };

@@ -25,6 +25,17 @@
  *     Asserted: equal at 2 decimals (the fixture's nets are exact, so they are also bit-equal here).
  *  4. `streak` — the read model's value is a number; the fan-out's is `number | null` only for its error path.
  *
+ * The fan-out side runs with `LEARNER_HOME_TILES=` (the W4-S explicit rollback value: no tile routed). A final step then
+ * unsets the flag (the W4-S cutover default) and proves the SAME dashboard getters serve every tile from this real read
+ * route through the real BFF client, and that `LEARNER_HOME_TILES=` switches back to the fan-out.
+ *
+ * W4-S cutover e2e (steps 9–10, still the default = every tile routed): a real Exams command through the real edge client
+ * returns its `causal` position, which the REAL `recordCausalWrite` stores in the session cookie (an in-memory
+ * `next/headers` jar). With that event deliberately NOT relayed, ONLY `examTrend` falls back (to the owner's new value) and
+ * every other tile stays on the read model; the background comparison (LEARNER_HOME_COMPARE=on) classifies the behind tile
+ * as `warming`, never a mismatch. After relay + consume the tile is back on the read model, and the comparison of the
+ * caught-up fixture reports ZERO non-allowlisted mismatches (the only non-`match` is the allowlisted review double count).
+ *
  * Clock: `Date` is faked at 2026-07-25T09:00:00Z (12:00 in Europe/Istanbul — the same calendar date in UTC and TRT, so
  * Progress's UTC `today` default and the TRT dashboard/read-model `today` agree), advancing with real time; the Planner
  * clock is the same date. Placement: a root test (`src/test/`), because a service test must not import another service
@@ -38,6 +49,7 @@ import { TestTokenVerifier } from "@kpss/service-core";
 import {
   LEARNER_HOME_SOURCE_NAMES,
   LEARNER_HOME_TILE_NAMES,
+  causalWriteOf,
   type CreateExamRequest,
   type CreateInsightInput,
   type LearnerHomeResponse,
@@ -96,10 +108,32 @@ vi.mock("@/lib/supabase/server", () => ({
   getAuthenticatedUserToken: async () => (session.token ? session.token : null),
 }));
 
+// W4-R session cookie jar (steps 9–10): the REAL `@/lib/causal-highwater` signs / verifies its cookie through this jar.
+// `headers()` behaves as outside a request scope (the request-lineage seam then mints its synthetic root, as before).
+const cookieJar = vi.hoisted(() => new Map<string, string>());
+vi.mock("next/headers", () => ({
+  cookies: async () => ({
+    get: (name: string) => {
+      const value = cookieJar.get(name);
+      return value === undefined ? undefined : { name, value };
+    },
+    set: (name: string, value: string) => {
+      cookieJar.set(name, value);
+    },
+  }),
+  headers: async () => {
+    throw new Error("outside a request scope");
+  },
+}));
+
 // The BFF code under comparison (imported after the mock is registered; vi.mock is hoisted).
 import { getActiveInsight, getDashboardCore, getExamTrend, getProgramStartInfo, getReviewQueueCount } from "@/app/(app)/dashboard-data";
 import { readApiServiceClient } from "@/lib/api-edge/read-api-client";
 import { progressServiceClient } from "@/lib/api-edge/progress-client";
+import { examsServiceClient } from "@/lib/api-edge/exams-client";
+import { CAUSAL_HIGHWATER_SOURCE_COOKIES, readCausalHighwater, recordCausalWrite } from "@/lib/causal-highwater";
+import { getLearnerHomeRoutingCounters, resetLearnerHomeRoutingCounters } from "@/lib/learner-home/routing";
+import { getLearnerHomeCompareCounters, resetLearnerHomeCompareCounters, type LearnerHomeCompareCounters } from "@/lib/learner-home/compare";
 import { trtToday } from "@/lib/trt-date";
 
 const FIXED_NOW = new Date("2026-07-25T09:00:00.000Z");
@@ -122,6 +156,8 @@ const ENV_KEYS = [
   "ANALYTICS_API_BASE_URL",
   "READ_API_BASE_URL",
   "READ_API_SERVICE_SECRET",
+  "LEARNER_HOME_TILES",
+  "LEARNER_HOME_COMPARE",
 ] as const;
 
 const userId = randomUUID(); // random per run so a persistent live lane never mixes runs; the fixture CONTENT is fixed
@@ -243,6 +279,11 @@ beforeAll(async () => {
   process.env.ANALYTICS_API_BASE_URL = bases.analytics;
   process.env.READ_API_BASE_URL = baseOf(readPort.port);
   process.env.READ_API_SERVICE_SECRET = CORE_TO_READ_API;
+  // W4-S: an unset LEARNER_HOME_TILES now serves every tile from the read model. This proof compares the FAN-OUT against
+  // the read model, so it pins the explicit rollback value (no tile routed): the getters below are the pure fan-out.
+  process.env.LEARNER_HOME_TILES = "";
+  process.env.LEARNER_HOME_COMPARE = "off"; // steps 9–10 switch it on explicitly
+  cookieJar.clear();
   session.userId = userId;
   session.token = USER_TOKEN;
 
@@ -251,6 +292,8 @@ beforeAll(async () => {
 
 afterAll(async () => {
   vi.useRealTimers();
+  vi.restoreAllMocks();
+  cookieJar.clear();
   session.userId = "";
   session.token = "";
   for (const key of ENV_KEYS) {
@@ -531,5 +574,130 @@ describe("W4-O — LearnerHome read model ≡ dashboard fan-out for a determinis
     expect(overdue).toBe(3);
     expect(reviewQueueCount).toBe(readCount + overdue);
     expect(reviewQueueCount).toBe(7);
+
+    // ---- 8. W4-S cutover, end to end: LEARNER_HOME_TILES unset → the SAME getters serve every tile from the real read
+    // route through the real BFF client (the double-count fix makes the switch observable); `=` (empty) rolls back. ------
+    delete process.env.LEARNER_HOME_TILES;
+    const [cutCore, cutProgramStart, cutExamTrend, cutActiveInsight, cutReviewQueueCount] = await Promise.all([
+      getDashboardCore(),
+      getProgramStartInfo(),
+      getExamTrend(),
+      getActiveInsight(),
+      getReviewQueueCount(),
+    ]);
+    expect(cutReviewQueueCount).toBe(readCount); // 4, not the fan-out's 7
+    expect(cutCore.todayTasks).toEqual(ready(t.todayTasks, "todayTasks"));
+    expect(cutCore.weekSummary).toEqual(ready(t.weekSummary, "weekSummary"));
+    expect(cutCore.disciplineScore).toBe(ready(t.disciplineScore, "disciplineScore"));
+    expect(cutCore.streak).toBe(6);
+    expect(cutCore.atRiskTopics).toEqual(atRisk.map((a) => ({ id: a.id, label: atRiskLabel(a.topicId) })));
+    expect(cutProgramStart).toEqual(ready(t.programStart, "programStart"));
+    expect(cutExamTrend).toEqual(trend);
+    expect(cutActiveInsight).toEqual(ready(t.activeInsight, "activeInsight"));
+
+    process.env.LEARNER_HOME_TILES = "";
+    expect(await getReviewQueueCount()).toBe(7); // rollback: the fan-out again
+
+    // ---- 9. W4-S default + W4-R: a source deliberately BEHIND the session's own write -------------------------------
+    // A real Exams command through the real edge client; its `causal` position goes into the session cookie exactly as
+    // the server action records it. The event stays UNRELAYED, so the read model's `assessment.exams` watermark is behind.
+    delete process.env.LEARNER_HOME_TILES;
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const examE = await examsServiceClient.createExam(
+      USER_TOKEN,
+      examRequest(TODAY, "E", [{ subjectId: "turkce", correct: 27, wrong: 0, blank: 3 }, { subjectId: "matematik", correct: 28, wrong: 0, blank: 2 }]),
+    );
+    const causal = causalWriteOf(examE);
+    expect(causal).toEqual({ stream: "assessment.exams", streamSequence: await readExamsStreamSequence(examsDb.sql, userId) });
+    await recordCausalWrite(userId, causal);
+    expect(cookieJar.has(CAUSAL_HIGHWATER_SOURCE_COOKIES["assessment.exams"])).toBe(true); // its own source cookie
+    expect(await readCausalHighwater(userId)).toEqual([causal]);
+    const ownerTrend = { latestNet: 27 + 28, previousNet: 28 + 20 - 2 }; // the owner's authoritative trend after E
+
+    // The real read route reports the exams source NOT covered; its tile itself is still ready (the stale value).
+    const behindHome = await readApiServiceClient.getLearnerHome(userId, causal ? [causal] : []);
+    expect(behindHome?.causalCoverage).toEqual([{ source: "assessment.exams", highwater: causal?.streamSequence, covered: false }]);
+    expect(behindHome?.tiles.examTrend).toEqual({ status: "ready", value: trend });
+
+    resetLearnerHomeRoutingCounters();
+    resetLearnerHomeCompareCounters();
+    process.env.LEARNER_HOME_COMPARE = "on";
+    const [behindCore, behindProgramStart, behindExamTrend, behindActiveInsight, behindReviewQueueCount] = await Promise.all([
+      getDashboardCore(),
+      getProgramStartInfo(),
+      getExamTrend(),
+      getActiveInsight(),
+      getReviewQueueCount(),
+    ]);
+    // ONLY the affected tile falls back (to the owner's new value) …
+    expect(behindExamTrend).toEqual(ownerTrend);
+    expect(behindExamTrend).not.toEqual(trend);
+    // … every other tile stays on the read model (the review count is the read model's 4, not the fan-out's 7).
+    expect(behindReviewQueueCount).toBe(readCount);
+    expect(behindCore).toEqual(cutCore);
+    expect(behindProgramStart).toEqual(cutProgramStart);
+    expect(behindActiveInsight).toEqual(cutActiveInsight);
+    const behindRouting = getLearnerHomeRoutingCounters();
+    expect(behindRouting.examTrend).toEqual({ readModel: 0, fallbackUnavailable: 0, fallbackWarming: 0, fallbackBehind: 1 });
+    for (const name of LEARNER_HOME_TILE_NAMES.filter((n) => n !== "examTrend")) {
+      expect(behindRouting[name], name).toEqual({ readModel: 1, fallbackUnavailable: 0, fallbackWarming: 0, fallbackBehind: 0 });
+    }
+
+    // The background comparison of that load: the behind tile is `warming`, never a mismatch.
+    const settledCompare = async (): Promise<LearnerHomeCompareCounters> => {
+      await vi.waitFor(() => expect(getLearnerHomeCompareCounters().runs.completed + getLearnerHomeCompareCounters().runs.failed).toBe(1), {
+        timeout: 30_000,
+        interval: 50,
+      });
+      return getLearnerHomeCompareCounters();
+    };
+    const behindCompare = await settledCompare();
+    expect(behindCompare.runs).toEqual({ started: 1, completed: 1, skippedDayBoundary: 0, failed: 0 });
+    expect(behindCompare.tiles.examTrend).toEqual({ samples: 1, matches: 0, allowed: 0, mismatches: 0, warming: 1, unavailable: 0, fanOutUnavailable: 0 });
+    for (const name of LEARNER_HOME_TILE_NAMES) expect(behindCompare.tiles[name].mismatches, name).toBe(0);
+
+    // ---- 10. caught up: relay + consume → the tile is back on the read model; compare = zero non-allowlisted mismatches
+    process.env.LEARNER_HOME_COMPARE = "off";
+    expect(await relayAll()).toBeGreaterThan(0);
+    const caughtUp = await consumeAll();
+    expect(Object.keys(caughtUp).every((o) => o === "APPLIED"), JSON.stringify(caughtUp)).toBe(true);
+    const coveredHome = await readApiServiceClient.getLearnerHome(userId, causal ? [causal] : []);
+    expect(coveredHome?.causalCoverage).toEqual([{ source: "assessment.exams", highwater: causal?.streamSequence, covered: true }]);
+    expect(coveredHome?.tiles.examTrend).toEqual({ status: "ready", value: ownerTrend });
+
+    resetLearnerHomeRoutingCounters();
+    resetLearnerHomeCompareCounters();
+    process.env.LEARNER_HOME_COMPARE = "on";
+    const [fullCore, , fullExamTrend, , fullReviewQueueCount] = await Promise.all([
+      getDashboardCore(),
+      getProgramStartInfo(),
+      getExamTrend(),
+      getActiveInsight(),
+      getReviewQueueCount(),
+    ]);
+    expect(fullExamTrend).toEqual(ownerTrend);
+    expect(fullReviewQueueCount).toBe(readCount);
+    expect(fullCore).toEqual(cutCore);
+    const fullRouting = getLearnerHomeRoutingCounters();
+    for (const name of LEARNER_HOME_TILE_NAMES) {
+      expect(fullRouting[name], name).toEqual({ readModel: 1, fallbackUnavailable: 0, fallbackWarming: 0, fallbackBehind: 0 });
+    }
+
+    const fullCompare = await settledCompare();
+    expect(fullCompare.runs).toEqual({ started: 1, completed: 1, skippedDayBoundary: 0, failed: 0 });
+    for (const name of LEARNER_HOME_TILE_NAMES) {
+      const c = fullCompare.tiles[name];
+      expect(c.samples, name).toBe(1);
+      expect([c.mismatches, c.warming, c.unavailable], name).toEqual([0, 0, 0]);
+      // The ONLY allowlisted difference this fixture exercises: the review queue double count (4 vs 7).
+      expect(c.allowed, name).toBe(name === "reviewQueueCount" ? 1 : 0);
+    }
+    process.env.LEARNER_HOME_COMPARE = "off";
+
+    // No compare mismatch / unavailable / failure line was logged, and no logged line carries the learner id.
+    const lines = warn.mock.calls.map((args) => args.map(String).join(" "));
+    expect(lines.filter((l) => /learner_home\.compare\.(mismatch|unavailable|failed)/.test(l))).toEqual([]);
+    expect(lines.filter((l) => l.toLowerCase().includes(userId.toLowerCase()))).toEqual([]);
+    warn.mockRestore();
   }, 240_000);
 });

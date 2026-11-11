@@ -4,7 +4,10 @@
 
 import {
   createBadRequestError,
+  createCausalWriteRecorder,
   generated,
+  withCausalWrite,
+  type WithCausalWrite,
   type ActiveReviewTopicIdsResponse,
   type DueReviewsSummaryDto,
   type SrReviewResult,
@@ -59,7 +62,8 @@ export function registerReviewRoutes(server: HttpServer, repo: ISpacedRepetition
   });
 
   // POST /v1/reviews/submit
-  server.post("/v1/reviews/submit", async (ctx: RequestContext): Promise<SubmitSrReviewResponse> => {
+  // W4-R: additively reports `causal` (the item's `review.item.changed` event) — the neutral response type is unchanged.
+  server.post("/v1/reviews/submit", async (ctx: RequestContext): Promise<WithCausalWrite<SubmitSrReviewResponse>> => {
     const { userId } = requireAuthenticatedUser(ctx);
     const body = ctx.body as Partial<SubmitSrReviewRequest> | undefined;
 
@@ -74,12 +78,13 @@ export function registerReviewRoutes(server: HttpServer, repo: ISpacedRepetition
 
     const today = new Date().toISOString().slice(0, 10);
     // W4-N — the request lineage is stamped on the item's `review.item.changed` event.
-    const response = await repo.recordReview(userId, String(body.srItemId), result, today, mutationOptionsFromRequest(ctx));
+    const causal = createCausalWriteRecorder();
+    const response = await repo.recordReview(userId, String(body.srItemId), result, today, mutationOptionsFromRequest(ctx, causal));
 
     // M9.1 shadow: the generated neutral-IDL response type must accept the exact
     // shape this route already returns. Compile-time only.
     response satisfies generated.SubmitSrReviewResponse;
 
-    return response;
+    return withCausalWrite(response, causal);
   });
 }

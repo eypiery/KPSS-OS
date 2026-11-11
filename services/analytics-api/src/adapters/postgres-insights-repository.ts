@@ -22,6 +22,7 @@ import type {
   InsightListOptions,
   InsightMutationOptions,
 } from "../domain/types.js";
+import { INSIGHTS_CAUSAL_STREAM } from "../domain/types.js";
 import {
   decodeInsightSnapshotCursor,
   encodeInsightSnapshotCursor,
@@ -370,7 +371,8 @@ export class PostgresInsightsRepository implements IInsightsRepository, IInsight
         WHERE id = ${id}::uuid AND user_id = ${userId}::uuid
         RETURNING id::text AS id
       `;
-      await emitInsightChanges(tx, { userId, before, changedInsightIds: idsOf(updated), context });
+      const events = await emitInsightChanges(tx, { userId, before, changedInsightIds: idsOf(updated), context });
+      options?.causal?.recordEvents(INSIGHTS_CAUSAL_STREAM, events);
       return updated.length > 0;
     });
   }

@@ -9,8 +9,12 @@
  *    names a learner explicitly, so whoever may call it may read any learner's home (§SEC10 / §SEC12); every other
  *    authenticated workload gets the SAME 403 message as an invalid credential. The decision uses the principal
  *    authentication RETURNED, never the raw `x-service-caller` header.
- *  - VALIDATION: exactly one query parameter, `userId`, a strict UUID (the contract predicate) — otherwise 400. Auth runs
+ *  - VALIDATION: exactly one `userId`, a strict UUID (the contract predicate), and at most one optional `causal` (W4-R, the
+ *    caller's causal highwater in the strict `@kpss/contracts` wire form) — any other parameter or shape is 400. Auth runs
  *    first, so an unauthenticated caller learns nothing about the request shape.
+ *  - W4-R CAUSAL COVERAGE (§R6 step 4): with a `causal` highwater the response additionally carries `causalCoverage` — per
+ *    highwater source, whether the learner's applied watermark (the same `sources[].watermark` the response reports, read
+ *    in the same snapshot) is at or past it. Nothing else changes: the route never waits for the projection to catch up.
  *  - A learner behind the local anti-resurrection fence is 404; an unknown (not yet bootstrapped) learner is a 200 whose
  *    every tile is `warming` (the contract's unresolved-Preparation rule), never an error.
  *  - Errors never echo the learner id.
@@ -18,11 +22,15 @@
 
 import {
   LEARNER_HOME_CALLER,
+  LEARNER_HOME_CAUSAL_QUERY_PARAM,
   LEARNER_HOME_ROUTE_PATH,
+  computeLearnerHomeCausalCoverage,
   createBadRequestError,
   createForbiddenError,
   createNotFoundError,
   isLearnerHomeRequest,
+  parseLearnerHomeCausalHighwater,
+  type LearnerHomeCausalResponse,
 } from "@kpss/contracts";
 import { requireServiceAuth, type HttpServer, type RequestContext, type ServiceAuthPolicy, type ServicePrincipal } from "@kpss/service-core";
 import type postgres from "postgres";
@@ -54,14 +62,19 @@ export interface LearnerHomeRouteDeps {
 }
 
 export function registerLearnerHomeRoute(server: HttpServer, deps: LearnerHomeRouteDeps): void {
-  server.get(LEARNER_HOME_ROUTE_PATH, async (ctx: RequestContext) => {
+  server.get(LEARNER_HOME_ROUTE_PATH, async (ctx: RequestContext): Promise<LearnerHomeCausalResponse> => {
     requireLearnerHomeCaller(ctx, deps.policy);
 
     const names = [...ctx.url.searchParams.keys()];
     const userIds = ctx.url.searchParams.getAll("userId");
     const request = { userId: userIds[0] };
-    if (names.some((n) => n !== "userId") || userIds.length !== 1 || !isLearnerHomeRequest(request)) {
+    if (names.some((n) => n !== "userId" && n !== LEARNER_HOME_CAUSAL_QUERY_PARAM) || userIds.length !== 1 || !isLearnerHomeRequest(request)) {
       throw createBadRequestError("Query must be exactly one userId, a UUID.", ctx.requestId);
+    }
+    const causalParams = ctx.url.searchParams.getAll(LEARNER_HOME_CAUSAL_QUERY_PARAM);
+    const highwater = causalParams.length === 0 ? null : parseLearnerHomeCausalHighwater(causalParams[0]);
+    if (causalParams.length > 1 || (causalParams.length === 1 && highwater === null)) {
+      throw createBadRequestError("causal must be one highwater of source:sequence entries.", ctx.requestId);
     }
 
     const outcome = await readLearnerHome(deps.sql, request.userId, {
@@ -70,6 +83,7 @@ export function registerLearnerHomeRoute(server: HttpServer, deps: LearnerHomeRo
     });
     if (outcome.status === "fenced") throw createNotFoundError("Learner home is not available.", ctx.requestId);
     ctx.res.setHeader("Cache-Control", "no-store");
-    return outcome.response;
+    if (highwater === null) return outcome.response;
+    return { ...outcome.response, causalCoverage: computeLearnerHomeCausalCoverage(outcome.response.sources, highwater) };
   });
 }

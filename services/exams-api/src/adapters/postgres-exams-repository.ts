@@ -24,6 +24,7 @@ import {
   type UpdateExamRequest,
 } from "@kpss/contracts";
 import type { ExamsMutationOptions, IExamSnapshotSource, IExamsRepository } from "../domain/types.js";
+import { EXAMS_CAUSAL_STREAM } from "../domain/types.js";
 import { calculateNet } from "../domain/net-calculator.js";
 import {
   ExamSnapshotStaleError,
@@ -132,7 +133,8 @@ export class PostgresExamsRepository implements IExamsRepository, IExamSnapshotS
         }
       }
 
-      await emitExamChanges(tx, { userId, upsertedExamIds: [inserted.id], context });
+      const events = await emitExamChanges(tx, { userId, upsertedExamIds: [inserted.id], context });
+      options?.causal?.recordEvents(EXAMS_CAUSAL_STREAM, events);
       return { id: inserted.id };
     });
   }
@@ -368,7 +370,8 @@ export class PostgresExamsRepository implements IExamsRepository, IExamSnapshotS
         }
       }
 
-      await emitExamChanges(tx, { userId, upsertedExamIds: [updated.id], context });
+      const events = await emitExamChanges(tx, { userId, upsertedExamIds: [updated.id], context });
+      options?.causal?.recordEvents(EXAMS_CAUSAL_STREAM, events);
       return true;
     });
   }
@@ -383,7 +386,8 @@ export class PostgresExamsRepository implements IExamsRepository, IExamSnapshotS
       `;
       if (deleted.length === 0) return false;
       // W4-M — a delete emits the exam's TOMBSTONE (`deleted: true`) in the same transaction.
-      await emitExamChanges(tx, { userId, deletedExamIds: deleted.map((r) => r.id), context });
+      const events = await emitExamChanges(tx, { userId, deletedExamIds: deleted.map((r) => r.id), context });
+      options?.causal?.recordEvents(EXAMS_CAUSAL_STREAM, events);
       return true;
     });
   }
