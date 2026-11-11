@@ -233,6 +233,17 @@ describe("W4-B fenceAndPurgeUser — structural purge inventory", () => {
     }
   });
 
+  it("W4-T: every NO_USER_DATA table really has NO user_id column (and the category is used only for the pointer and the rebuild record)", async () => {
+    const noUser = Object.entries(L4_TABLE_INVENTORY).filter(([, v]) => v.category === "NO_USER_DATA").map(([k]) => k).sort();
+    expect(noUser).toEqual(["projection_pointer", "projection_rebuilds"]);
+    for (const name of noUser) {
+      const col = await db.sql`
+        SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = ${name} AND column_name = 'user_id'
+      `;
+      expect(col, `${name} must hold no user_id`).toHaveLength(0);
+    }
+  });
+
   it("the only RETAINED_FENCE table is the fence itself", () => {
     const retained = Object.entries(L4_TABLE_INVENTORY).filter(([, v]) => v.category === "RETAINED_FENCE");
     expect(retained.map(([k]) => k)).toEqual(["projection_subject_fence"]);

@@ -26,7 +26,9 @@ import { userGuardKey } from "./checkpoint-store.js";
 /**
  * Every persistent L4 table of the capability, classified for the structural purge-inventory
  * test: a table that may hold user-associated data is either purged by `user_id` or is the
- * deliberately retained fence — a NEW table cannot silently escape purge coverage.
+ * deliberately retained fence — a NEW table cannot silently escape purge coverage. W4-T: a
+ * table that holds NO user data at all (no `user_id` column — pinned by the inventory test) is
+ * `NO_USER_DATA`.
  */
 export const L4_TABLE_INVENTORY = {
   projection_checkpoints: { category: "PURGED_BY_USER_ID", note: "per-stream checkpoint (carries the owning user_id)" },
@@ -43,6 +45,9 @@ export const L4_TABLE_INVENTORY = {
   learner_home_review_items: { category: "PURGED_BY_USER_ID", note: "LearnerHome spaced-repetition review-item rows (keyed by projection version + user)" },
   learner_home_insights: { category: "PURGED_BY_USER_ID", note: "LearnerHome insight rows, display text included (keyed by projection version + user)" },
   learner_home_preparations: { category: "PURGED_BY_USER_ID", note: "LearnerHome owner-stated Preparation scope cache (keyed by projection version + user)" },
+  projection_rebuild_learners: { category: "PURGED_BY_USER_ID", note: "W4-T rebuild resume point: per-learner, per-source snapshot outcome + watermark" },
+  projection_rebuilds: { category: "NO_USER_DATA", note: "W4-T rebuild workflow-state record: versions, state, per-source counts / error codes only" },
+  projection_pointer: { category: "NO_USER_DATA", note: "W4-T read pointer: the served version per projection" },
   projection_subject_fence: { category: "RETAINED_FENCE", note: "the local anti-resurrection fence itself — retained on purpose" },
 } as const;
 
@@ -90,6 +95,7 @@ export async function fenceAndPurgeUser(sql: postgres.Sql, userId: string, optio
     await tx`DELETE FROM learner_home_review_items WHERE user_id = ${userId}::uuid`;
     await tx`DELETE FROM learner_home_insights WHERE user_id = ${userId}::uuid`;
     await tx`DELETE FROM learner_home_preparations WHERE user_id = ${userId}::uuid`;
+    await tx`DELETE FROM projection_rebuild_learners WHERE user_id = ${userId}::uuid`;
     for (const purge of options.purgers ?? []) await purge(tx, userId);
     await options.beforeCommit?.();
     return {

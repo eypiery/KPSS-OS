@@ -22,6 +22,11 @@
  * to the caller's bounded {@link RetryPolicy}, and is then QUARANTINED (consumer-owned
  * isolation: that stream blocks at the poisoned sequence, every other stream keeps
  * flowing) — without invalidating the events already applied in the same transaction.
+ *
+ * VERSION WRITE GUARD (W4-T). Every transaction here that writes rows of a projection version first proves, under the
+ * projection's shared version lock, that the version is still writable (`assertProjectionVersionWritable`: active, or being
+ * built by a rebuild) and throws `ProjectionVersionNotWritableError` otherwise — so after a switch, retire or cancel no
+ * write to a version that stopped being writable can commit, whatever the timing.
  */
 
 import postgres from "postgres";
@@ -43,6 +48,7 @@ import {
   type StreamState,
 } from "./model.js";
 import { InvalidProjectionInputError, PoisonEventError, SnapshotRegressionError } from "./errors.js";
+import { assertProjectionVersionWritable } from "./projection-pointer.js";
 import { sanitizeReason } from "./sanitize.js";
 import {
   acquireUserGuard,
@@ -340,6 +346,7 @@ export async function applyOrderedEvent(sql: postgres.Sql, o: ApplyOptions): Pro
   validateEvent(o.projection, o.event);
   assertRetryPolicy(o.retry);
   return sql.begin(async (tx) => {
+    await assertProjectionVersionWritable(tx, o.projection);
     const result = await applyInTransaction(tx, o);
     await o.hooks?.beforeCommit?.();
     return result;
@@ -392,6 +399,7 @@ export async function attachSnapshotAtWatermark(sql: postgres.Sql, o: AttachOpti
     const addr: StreamAddress = { projection: o.projection, sourceName: o.sourceName, sourceStream: o.sourceStream };
     const ctx: Ctx = { tx, addr, projector: o.projector, retry: o.retry };
 
+    await assertProjectionVersionWritable(tx, o.projection);
     if (await guardAndFence(tx, o.userId)) return { outcome: "FENCED" } as AttachOutcome;
 
     const cp = await lockCheckpoint(tx, addr, o.userId, o.bootstrapMode);
@@ -450,6 +458,7 @@ export async function quarantineUnroutableEvent(sql: postgres.Sql, o: Unroutable
   if (!isUuid(o.eventId)) throw new InvalidProjectionInputError("event id must be a UUID");
   if (!/^[A-Z][A-Z0-9_]{0,63}$/.test(o.errorCode)) throw new InvalidProjectionInputError("error code must be upper snake case");
   await sql.begin(async (tx) => {
+    await assertProjectionVersionWritable(tx, o.projection);
     await upsertQuarantine(tx, {
       projection: o.projection,
       sourceName: o.sourceName,
@@ -492,6 +501,7 @@ export async function redriveQuarantinedEvent(sql: postgres.Sql, o: RedriveOptio
   if (!isUuid(o.eventId)) throw new InvalidProjectionInputError("event id must be a UUID");
 
   return sql.begin(async (tx) => {
+    await assertProjectionVersionWritable(tx, o.projection);
     const q = await getQuarantine(tx, o.projection, o.sourceName, o.eventId, true);
     if (!q) return { outcome: "NOT_FOUND" } as RedriveOutcome;
     if (q.state !== "QUARANTINED") return { outcome: "NOT_QUARANTINED" } as RedriveOutcome;

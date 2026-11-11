@@ -14,7 +14,8 @@
  *   projection_quarantine      consumer-owned poison isolation / re-drive state
  *   projection_subject_fence   LOCAL anti-resurrection fence for a purged user
  *
- * W4-I / W4-L / W4-M / W4-N append the LearnerHome rows of the five bound sources (sections E, F, I, J and K);
+ * W4-I / W4-L / W4-M / W4-N append the LearnerHome rows of the five bound sources (sections E, F, I, J and K); W4-T appends
+ * the rebuild substrate (section M: read pointer, rebuild record, per-learner resume rows);
  * there is still no generic LearnerHomeReadModel table (W4-O composes the tiles at read time). There is NO consumer
  * inbox (ordered streams are naturally idempotent through `last_applied_sequence`) and NO cross-domain foreign key.
  * The source rows carry NO preparation id; W4-O appends ONE owner-stated Preparation scope per learner (section L).
@@ -445,15 +446,96 @@ export async function runReadApiMigrations(sql: postgres.Sql): Promise<void> {
           CONSTRAINT chk_learner_home_preparations_version CHECK (projection_version >= 1)
       );
     `;
+
+    // M. W4-T projection rebuild (docs/architecture/W4O_TO_W4T_READ_PATH.md "W4-T", PLATFORM_ARCHITECTURE §R10 / §J15,
+    // append-only). Three substrate tables, no source vocabulary and no foreign key:
+    //  - projection_pointer: ONE row per projection naming the version the read path and the runtime serve. No row means
+    //    the projection's initial version (1). Switched in ONE transaction by a compare-and-set, so a cutover is never partial.
+    //  - projection_rebuilds: the RebuildProjection workflow-state record (one per attempt): from / to version, state, the
+    //    per-source progress (state, counts, watermark extremes, error code only) and the validation summary (counts only).
+    //    At most ONE open rebuild per projection (the partial unique index); `to_version` is always `from_version + 1`.
+    //  - projection_rebuild_learners: the per-learner, per-source outcome of the snapshot step (the resume point: a learner
+    //    with a row is never fetched again for that source) and the source watermark it was attached at. Purged by user id.
+    //    A FAILED learner (W4-T decision T2) carries its upper-snake failure code, its attempt count and the earliest instant
+    //    it is retried (capped exponential backoff); the operator's explicit `accept-failures` turns it into SKIPPED_ACCEPTED.
+    //  - idx_projection_checkpoints_roster: the rebuild roster's keyset walk (W4-T decision T6) — the distinct learners of
+    //    one projection version in user order, off an index range instead of a full scan per batch.
+    await tx`
+      CREATE TABLE IF NOT EXISTS projection_pointer (
+          projection_name TEXT PRIMARY KEY,
+          active_version INTEGER NOT NULL,
+          previous_version INTEGER,
+          rebuild_id UUID,
+          switched_at TIMESTAMPTZ,
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+          CONSTRAINT chk_projection_pointer_active CHECK (active_version >= 1),
+          CONSTRAINT chk_projection_pointer_previous CHECK (previous_version IS NULL OR previous_version >= 1)
+      );
+    `;
+    await tx`
+      CREATE TABLE IF NOT EXISTS projection_rebuilds (
+          rebuild_id UUID PRIMARY KEY,
+          projection_name TEXT NOT NULL,
+          from_version INTEGER NOT NULL,
+          to_version INTEGER NOT NULL,
+          state TEXT NOT NULL,
+          source_progress JSONB NOT NULL DEFAULT '{}'::jsonb,
+          validation JSONB,
+          error_code TEXT,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+          validated_at TIMESTAMPTZ,
+          switched_at TIMESTAMPTZ,
+          retired_at TIMESTAMPTZ,
+          cancelled_at TIMESTAMPTZ,
+          CONSTRAINT chk_projection_rebuilds_versions CHECK (from_version >= 1 AND to_version = from_version + 1),
+          CONSTRAINT chk_projection_rebuilds_state CHECK (state IN ('SNAPSHOTTING', 'VALIDATING', 'PAUSED', 'SWITCHED', 'RETIRED', 'CANCELLED')),
+          CONSTRAINT chk_projection_rebuilds_error CHECK (error_code IS NULL OR error_code ~ '^[A-Z][A-Z0-9_]{0,63}$')
+      );
+    `;
+    await tx`
+      CREATE UNIQUE INDEX IF NOT EXISTS uq_projection_rebuilds_open
+        ON projection_rebuilds (projection_name) WHERE state IN ('SNAPSHOTTING', 'VALIDATING', 'PAUSED', 'SWITCHED');
+    `;
+    await tx`
+      CREATE TABLE IF NOT EXISTS projection_rebuild_learners (
+          rebuild_id UUID NOT NULL,
+          source_name TEXT NOT NULL,
+          user_id UUID NOT NULL,
+          outcome TEXT NOT NULL,
+          watermark BIGINT,
+          error_code TEXT,
+          attempts INTEGER NOT NULL DEFAULT 1,
+          next_attempt_at TIMESTAMPTZ,
+          recorded_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+          PRIMARY KEY (rebuild_id, source_name, user_id),
+          CONSTRAINT chk_projection_rebuild_learners_outcome CHECK (
+            outcome IN ('ATTACHED', 'SKIPPED_INELIGIBLE', 'SKIPPED_NO_BASELINE', 'SKIPPED_FENCED', 'FAILED', 'SKIPPED_ACCEPTED')
+          ),
+          CONSTRAINT chk_projection_rebuild_learners_watermark CHECK (watermark IS NULL OR watermark >= 0),
+          CONSTRAINT chk_projection_rebuild_learners_error CHECK (error_code IS NULL OR error_code ~ '^[A-Z][A-Z0-9_]{0,63}$'),
+          CONSTRAINT chk_projection_rebuild_learners_failed CHECK ((outcome = 'FAILED') = (next_attempt_at IS NOT NULL) AND (outcome NOT IN ('FAILED', 'SKIPPED_ACCEPTED') OR error_code IS NOT NULL)),
+          CONSTRAINT chk_projection_rebuild_learners_attempts CHECK (attempts >= 1)
+      );
+    `;
+    await tx`
+      CREATE INDEX IF NOT EXISTS idx_projection_rebuild_learners_user
+        ON projection_rebuild_learners (user_id);
+    `;
+    await tx`
+      CREATE INDEX IF NOT EXISTS idx_projection_checkpoints_roster
+        ON projection_checkpoints (projection_name, projection_version, user_id) WHERE user_id IS NOT NULL;
+    `;
   });
 }
 
 /**
  * W4-O — the tables the READ SERVER reads (the read model: checkpoints, the fence, the five source tables, the Preparation
- * scope). The server never migrates: it applies no DDL and takes no catalog lock (the worker / `db:migrate` own the schema),
- * it only checks that these tables exist before it reports ready.
+ * scope; W4-T: the read pointer naming the served version). The server never migrates: it applies no DDL and takes no catalog
+ * lock (the worker / `db:migrate` own the schema), it only checks that these tables exist before it reports ready.
  */
 export const READ_SERVER_SCHEMA_TABLES: readonly string[] = [
+  "projection_pointer",
   "projection_checkpoints",
   "projection_subject_fence",
   "learner_home_study_sessions",
@@ -470,6 +552,30 @@ export const READ_SERVER_SCHEMA_TABLES: readonly string[] = [
 export async function missingReadServerSchemaTables(sql: postgres.Sql): Promise<string[]> {
   const rows = await sql<{ name: string }[]>`
     SELECT t.name FROM jsonb_array_elements_text(${sql.json(READ_SERVER_SCHEMA_TABLES as never)}::jsonb) AS t(name)
+    WHERE to_regclass(t.name) IS NULL
+  `;
+  return rows.map((r) => String(r.name));
+}
+
+/**
+ * W4-T — the relations the rebuild CLI reads and writes: the read-server tables (the pointer and the read model it compares),
+ * the checkpoint substrate it purges, its own workflow record and resume rows, and the roster index (the newest W4-T DDL, so
+ * a store migrated before it is reported unmigrated too). The CLI never migrates (decision T8): like the read server it
+ * runs next to the live worker, so it only checks these exist and refuses otherwise.
+ */
+export const REBUILD_SCHEMA_RELATIONS: readonly string[] = [
+  ...READ_SERVER_SCHEMA_TABLES,
+  "projection_gap_buffer",
+  "projection_quarantine",
+  "projection_rebuilds",
+  "projection_rebuild_learners",
+  "idx_projection_checkpoints_roster",
+];
+
+/** Read-only catalog check (no DDL, no lock beyond a catalog read): the rebuild relations that are still missing. */
+export async function missingRebuildSchemaRelations(sql: postgres.Sql): Promise<string[]> {
+  const rows = await sql<{ name: string }[]>`
+    SELECT t.name FROM jsonb_array_elements_text(${sql.json(REBUILD_SCHEMA_RELATIONS as never)}::jsonb) AS t(name)
     WHERE to_regclass(t.name) IS NULL
   `;
   return rows.map((r) => String(r.name));

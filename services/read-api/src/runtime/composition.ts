@@ -10,6 +10,16 @@
  * re-resolves it for an attached learner that has none (e.g. attached before the scope cache existed), so no learner can
  * stay `warming` forever.
  *
+ * W4-T: the projection VERSION is no longer fixed. Every duty resolves the version the read pointer names
+ * (`projection_pointer`): the bootstrap sweep and the scope repair work on the active version, and the consume pass resolves
+ * its targets AFTER each fetch — the active version plus, while a rebuild builds it, `v_next` (dual-apply). The per-version
+ * wiring (the precondition resolver recording that version's Preparation scope, the five orchestrators and projectors) is
+ * built once per version over the SAME owner clients, and the `RebuildProjection` workflow (`runtime.rebuild`) bootstraps
+ * learners INTO `v_next` through exactly that wiring. Every one of those writes (consume, dual-apply, bootstrap attach, the
+ * Preparation-scope record of the bootstrap and of the scope repair) proves inside its own L4 transaction that its version
+ * is still writable (the version write guard, `projection-pointer.ts`), so a duty that resolved a version just before a
+ * switch, retire or cancel can never write it afterwards.
+ *
  * Everything is configured explicitly from the fail-closed resolvers in `config.ts`; nothing here reads the
  * environment itself. The owner clients stay uncomposed with one another — only this root wires them, through the
  * structural ports of the W4-J components.
@@ -17,7 +27,7 @@
 
 import type postgres from "postgres";
 import { BackboneReader } from "../backbone/backbone-reader.js";
-import { consumeBatchOnce, type BoundSource } from "../backbone/consumer-batch.js";
+import { consumeBatchOnce, type BoundSource, type ConsumerFailpoints, type ConsumeTarget } from "../backbone/consumer-batch.js";
 import {
   createExamsSnapshotAttacher,
   createExamsSnapshotFetcher,
@@ -32,6 +42,8 @@ import {
   createReviewItemSnapshotFetcher,
   createSourceBootstrapOrchestrator,
   createStudySessionBootstrapOrchestrator,
+  type BootstrapOrchestrationResult,
+  type PreconditionResolver,
   type SourceBootstrapOrchestrator,
   type StudySessionBootstrapOrchestrator,
 } from "../bootstrap/index.js";
@@ -40,17 +52,26 @@ import { createReadApiDbClient, createBackboneClient } from "../db/client.js";
 import { createAnalyticsInsightProjector } from "../projection/analytics-insight-projector.js";
 import { ANALYTICS_INSIGHTS_SOURCE_NAME, analyticsInsightsSourceBinding } from "../projection/analytics-insights-source.js";
 import { createAssessmentExamProjector } from "../projection/assessment-exam-projector.js";
-import { listLearnersMissingPreparationScope, recordLearnerHomePreparation } from "../projection/learner-home-read-model.js";
+import { compareLearnerHomeVersions, listLearnersMissingPreparationScope, recordLearnerHomePreparation } from "../projection/learner-home-read-model.js";
 import { ASSESSMENT_EXAMS_SOURCE_NAME, assessmentExamsSourceBinding } from "../projection/assessment-exams-source.js";
-import type { RetryPolicy } from "../projection/model.js";
+import type { ProjectionIdentity, RetryPolicy } from "../projection/model.js";
 import { getProjectionStats } from "../projection/observability.js";
 import type { OrderedSourceBinding } from "../projection/ordered-source.js";
 import { createPlannerDayProjector } from "../projection/planner-day-projector.js";
 import { PLANNER_DAYS_SOURCE_NAME, plannerDaysSourceBinding } from "../projection/planner-days-source.js";
 import { createProgressReviewItemProjector } from "../projection/progress-review-item-projector.js";
 import { PROGRESS_REVIEW_ITEMS_SOURCE_NAME, progressReviewItemsSourceBinding } from "../projection/progress-review-items-source.js";
+import { readActiveProjectionVersion } from "../projection/projection-pointer.js";
 import { createStudySessionProjector } from "../projection/study-session-projector.js";
 import { LEARNER_HOME_PROJECTION, STUDY_SESSIONS_SOURCE_NAME, studySessionsSourceBinding } from "../projection/study-session-source.js";
+import {
+  createProjectionRebuild,
+  readLiveProjectionVersions,
+  type ProjectionRebuild,
+  type RebuildHooks,
+  type RebuildSourcePort,
+  type RebuildTuning,
+} from "../rebuild/projection-rebuild.js";
 import { createMaterializationEligibilityClient } from "../sources/account-materialization-client.js";
 import { createExamsSnapshotClient } from "../sources/exams-snapshot-client.js";
 import { createInsightsSnapshotClient } from "../sources/insights-snapshot-client.js";
@@ -80,6 +101,8 @@ export interface ReadApiRuntimeSettings {
   readonly retry?: RetryPolicy;
   /** Backbone messages per pass. Default 100. */
   readonly batchSize?: number;
+  /** W4-T rebuild tuning (work-list batch, validation sample, optional extra retire delay). */
+  readonly rebuild?: RebuildTuning;
 }
 
 /** The same wiring over already-open database handles (the URL-based factory below opens them). */
@@ -93,6 +116,12 @@ export interface ReadApiRuntimeParts {
   readonly analytics: AnalyticsSourceConfig;
   readonly retry?: RetryPolicy;
   readonly batchSize?: number;
+  /** W4-T rebuild tuning (work-list batch, validation sample, optional extra retire delay). */
+  readonly rebuild?: RebuildTuning;
+  /** W4-T rebuild test seams. */
+  readonly rebuildHooks?: RebuildHooks;
+  /** Consume-pass test seams (crash windows, a pass stalled after its target resolution). */
+  readonly consumeFailpoints?: ConsumerFailpoints;
 }
 
 /**
@@ -114,15 +143,15 @@ export type RuntimeSourceName = (typeof RUNTIME_SOURCE_NAMES)[number];
 export interface ReadApiRuntime {
   readonly l4: postgres.Sql;
   readonly backbone: postgres.Sql;
-  /** The study-session historical bootstrap (W4-J). */
+  /** The study-session historical bootstrap (W4-J), into the ACTIVE version. */
   readonly orchestrator: StudySessionBootstrapOrchestrator;
-  /** The planner historical bootstrap (W4-L). */
+  /** The planner historical bootstrap (W4-L), into the ACTIVE version. */
   readonly plannerOrchestrator: SourceBootstrapOrchestrator;
-  /** The exams historical bootstrap (W4-M). */
+  /** The exams historical bootstrap (W4-M), into the ACTIVE version. */
   readonly examsOrchestrator: SourceBootstrapOrchestrator;
-  /** The review-item historical bootstrap (W4-N). */
+  /** The review-item historical bootstrap (W4-N), into the ACTIVE version. */
   readonly reviewItemsOrchestrator: SourceBootstrapOrchestrator;
-  /** The insight historical bootstrap (W4-N). */
+  /** The insight historical bootstrap (W4-N), into the ACTIVE version. */
   readonly insightsOrchestrator: SourceBootstrapOrchestrator;
   /** One bootstrap duty per SNAPSHOT_REQUIRED source, then the W4-O Preparation-scope repair, for the runner's sweep. */
   readonly bootstrapTargets: readonly BootstrapTarget[];
@@ -131,16 +160,34 @@ export interface ReadApiRuntime {
    * owner's baseline — whose port records the answer). `attached` = the scope is now recorded; anything else is backed off.
    */
   refreshPreparationScope(userId: string): Promise<BootstrapDutyOutcome>;
-  /** One bounded backbone pass over EVERY bound source. */
+  /** One bounded backbone pass over EVERY bound source (W4-T: into the active version and, while built, `v_next`). */
   consume(): Promise<ConsumePassResult>;
-  /** WARMING learners of one source (default: the study sessions). */
+  /** WARMING learners of one source (default: the study sessions) at the ACTIVE version. */
   listWarmingLearners(limit: number, exclude?: readonly string[], sourceName?: RuntimeSourceName): Promise<string[]>;
   /**
-   * Aggregate projection health: L4 counts / lags / ages plus the backbone backlog of this consumer, overall and per source
-   * (`bySource`, keyed by the low-cardinality source name). No identifiers.
+   * Aggregate projection health of the ACTIVE version: L4 counts / lags / ages plus the backbone backlog of this consumer,
+   * overall and per source (`bySource`, keyed by the low-cardinality source name), and the served version. No identifiers.
    */
   projectionStats(): Promise<Record<string, unknown>>;
+  /** W4-T: the `RebuildProjection` workflow of the LearnerHome projection (start / run / switch / cancel / retire / status). */
+  readonly rebuild: ProjectionRebuild;
   close(): Promise<void>;
+}
+
+/**
+ * Everything bound to ONE projection version: its precondition resolver (recording that version's Preparation scope), its five
+ * orchestrators and its five projectors — all over the runtime's one set of owner clients.
+ */
+interface VersionWiring {
+  readonly projection: ProjectionIdentity;
+  readonly preconditions: PreconditionResolver;
+  readonly orchestrator: StudySessionBootstrapOrchestrator;
+  readonly plannerOrchestrator: SourceBootstrapOrchestrator;
+  readonly examsOrchestrator: SourceBootstrapOrchestrator;
+  readonly reviewItemsOrchestrator: SourceBootstrapOrchestrator;
+  readonly insightsOrchestrator: SourceBootstrapOrchestrator;
+  readonly bound: readonly BoundSource[];
+  bootstrapSource(source: RuntimeSourceName, userId: string): Promise<BootstrapOrchestrationResult>;
 }
 
 export function composeReadApiRuntime(parts: ReadApiRuntimeParts): ReadApiRuntime {
@@ -153,13 +200,6 @@ export function composeReadApiRuntime(parts: ReadApiRuntimeParts): ReadApiRuntim
   const assessmentExams = assessmentExamsSourceBinding();
   const reviewItems = progressReviewItemsSourceBinding();
   const insights = analyticsInsightsSourceBinding();
-  const bound: readonly BoundSource[] = [
-    { binding: studySessions, projector: createStudySessionProjector(LEARNER_HOME_PROJECTION) },
-    { binding: plannerDays, projector: createPlannerDayProjector(LEARNER_HOME_PROJECTION) },
-    { binding: assessmentExams, projector: createAssessmentExamProjector(LEARNER_HOME_PROJECTION) },
-    { binding: reviewItems, projector: createProgressReviewItemProjector(LEARNER_HOME_PROJECTION) },
-    { binding: insights, projector: createAnalyticsInsightProjector(LEARNER_HOME_PROJECTION) },
-  ];
 
   const eligibilityClient = createMaterializationEligibilityClient({ ...parts.platform });
   const baselineClient = createMigratedBaselineClient({ ...parts.platform });
@@ -170,86 +210,105 @@ export function composeReadApiRuntime(parts: ReadApiRuntimeParts): ReadApiRuntim
   const reviewItemPages = createReviewItemSnapshotClient({ ...parts.progress });
   const insightPages = createInsightsSnapshotClient({ ...parts.analytics });
 
-  // ONE precondition resolver: eligibility and the baseline gate apply to the learner, whatever the source
-  const preconditions = createPreconditionResolver({
-    eligibility: { check: (userId) => eligibilityClient.resolveMaterializationEligibility(userId) },
-    // W4-O: every owner baseline answer also refreshes the learner's cached LearnerHome Preparation scope (§R5.2) — the
-    // owner's id as stated, never derived; a proven absence clears it. A failed write fails this resolution (retried later).
-    baseline: {
-      resolve: async (userId) => {
-        const answer = await baselineClient.resolveMigratedBaseline(userId);
-        if (answer.outcome === "SUCCESS") await recordLearnerHomePreparation(l4, LEARNER_HOME_PROJECTION, userId, answer.preparationId);
-        else if (answer.outcome === "NO_BASELINE") await recordLearnerHomePreparation(l4, LEARNER_HOME_PROJECTION, userId, null);
-        return answer;
+  function wireVersion(projection: ProjectionIdentity): VersionWiring {
+    // ONE precondition resolver per version: eligibility and the baseline gate apply to the learner, whatever the source
+    const preconditions = createPreconditionResolver({
+      eligibility: { check: (userId) => eligibilityClient.resolveMaterializationEligibility(userId) },
+      // W4-O: every owner baseline answer also refreshes the learner's cached LearnerHome Preparation scope (§R5.2) — the
+      // owner's id as stated, never derived; a proven absence clears it. A failed write fails this resolution (retried later).
+      // W4-T: the scope is recorded at THIS wiring's version (a rebuild records v_next's scope while it bootstraps v_next).
+      baseline: {
+        resolve: async (userId) => {
+          const answer = await baselineClient.resolveMigratedBaseline(userId);
+          if (answer.outcome === "SUCCESS") await recordLearnerHomePreparation(l4, projection, userId, answer.preparationId);
+          else if (answer.outcome === "NO_BASELINE") await recordLearnerHomePreparation(l4, projection, userId, null);
+          return answer;
+        },
       },
-    },
-  });
+    });
 
-  const orchestrator = createStudySessionBootstrapOrchestrator({
-    preconditions,
-    fetcher: createProgressSnapshotFetcher({ client: progressPages }),
-    attacher: createL4SnapshotAttacher({
-      sql: l4,
-      projection: LEARNER_HOME_PROJECTION,
-      sourceName: STUDY_SESSIONS_SOURCE_NAME,
-      bootstrapMode: studySessions.bootstrapMode,
-      retry,
-    }),
-  });
+    const orchestrator = createStudySessionBootstrapOrchestrator({
+      preconditions,
+      fetcher: createProgressSnapshotFetcher({ client: progressPages }),
+      attacher: createL4SnapshotAttacher({ sql: l4, projection, sourceName: STUDY_SESSIONS_SOURCE_NAME, bootstrapMode: studySessions.bootstrapMode, retry }),
+    });
+    const plannerOrchestrator = createSourceBootstrapOrchestrator({
+      preconditions,
+      fetcher: createPlannerSnapshotFetcher({ client: plannerPages }),
+      attacher: createPlannerSnapshotAttacher({ sql: l4, projection, sourceName: PLANNER_DAYS_SOURCE_NAME, bootstrapMode: plannerDays.bootstrapMode, retry }),
+    });
+    const examsOrchestrator = createSourceBootstrapOrchestrator({
+      preconditions,
+      fetcher: createExamsSnapshotFetcher({ client: examPages }),
+      attacher: createExamsSnapshotAttacher({ sql: l4, projection, sourceName: ASSESSMENT_EXAMS_SOURCE_NAME, bootstrapMode: assessmentExams.bootstrapMode, retry }),
+    });
+    const reviewItemsOrchestrator = createSourceBootstrapOrchestrator({
+      preconditions,
+      fetcher: createReviewItemSnapshotFetcher({ client: reviewItemPages }),
+      attacher: createReviewItemSnapshotAttacher({ sql: l4, projection, sourceName: PROGRESS_REVIEW_ITEMS_SOURCE_NAME, bootstrapMode: reviewItems.bootstrapMode, retry }),
+    });
+    const insightsOrchestrator = createSourceBootstrapOrchestrator({
+      preconditions,
+      fetcher: createInsightsSnapshotFetcher({ client: insightPages }),
+      attacher: createInsightsSnapshotAttacher({ sql: l4, projection, sourceName: ANALYTICS_INSIGHTS_SOURCE_NAME, bootstrapMode: insights.bootstrapMode, retry }),
+    });
+    const bySource: Readonly<Record<RuntimeSourceName, SourceBootstrapOrchestrator>> = {
+      [STUDY_SESSIONS_SOURCE_NAME]: orchestrator,
+      [PLANNER_DAYS_SOURCE_NAME]: plannerOrchestrator,
+      [ASSESSMENT_EXAMS_SOURCE_NAME]: examsOrchestrator,
+      [PROGRESS_REVIEW_ITEMS_SOURCE_NAME]: reviewItemsOrchestrator,
+      [ANALYTICS_INSIGHTS_SOURCE_NAME]: insightsOrchestrator,
+    };
+    return {
+      projection,
+      preconditions,
+      orchestrator,
+      plannerOrchestrator,
+      examsOrchestrator,
+      reviewItemsOrchestrator,
+      insightsOrchestrator,
+      bound: [
+        { binding: studySessions, projector: createStudySessionProjector(projection) },
+        { binding: plannerDays, projector: createPlannerDayProjector(projection) },
+        { binding: assessmentExams, projector: createAssessmentExamProjector(projection) },
+        { binding: reviewItems, projector: createProgressReviewItemProjector(projection) },
+        { binding: insights, projector: createAnalyticsInsightProjector(projection) },
+      ],
+      bootstrapSource: (source, userId) => bySource[source].bootstrapLearner({ userId }),
+    };
+  }
 
-  const plannerOrchestrator = createSourceBootstrapOrchestrator({
-    preconditions,
-    fetcher: createPlannerSnapshotFetcher({ client: plannerPages }),
-    attacher: createPlannerSnapshotAttacher({
-      sql: l4,
-      projection: LEARNER_HOME_PROJECTION,
-      sourceName: PLANNER_DAYS_SOURCE_NAME,
-      bootstrapMode: plannerDays.bootstrapMode,
-      retry,
-    }),
+  // the wiring of each version is built once (the owner clients are shared by every version)
+  const wiringByVersion = new Map<number, VersionWiring>();
+  const wiringAt = (version: number): VersionWiring => {
+    const known = wiringByVersion.get(version);
+    if (known) return known;
+    const wiring = wireVersion({ name: LEARNER_HOME_PROJECTION.name, version });
+    wiringByVersion.set(version, wiring);
+    return wiring;
+  };
+  /** W4-T: the version the read pointer names, read at the moment a duty needs it. */
+  const activeProjection = async (): Promise<ProjectionIdentity> => ({
+    name: LEARNER_HOME_PROJECTION.name,
+    version: await readActiveProjectionVersion(l4, LEARNER_HOME_PROJECTION.name, LEARNER_HOME_PROJECTION.version),
   });
+  const active = async (): Promise<VersionWiring> => wiringAt((await activeProjection()).version);
 
-  const examsOrchestrator = createSourceBootstrapOrchestrator({
-    preconditions,
-    fetcher: createExamsSnapshotFetcher({ client: examPages }),
-    attacher: createExamsSnapshotAttacher({
-      sql: l4,
-      projection: LEARNER_HOME_PROJECTION,
-      sourceName: ASSESSMENT_EXAMS_SOURCE_NAME,
-      bootstrapMode: assessmentExams.bootstrapMode,
-      retry,
-    }),
-  });
+  // the public orchestrators bootstrap into the ACTIVE version
+  const orchestrator: StudySessionBootstrapOrchestrator = { bootstrapLearner: async (request) => (await active()).orchestrator.bootstrapLearner(request) };
+  const plannerOrchestrator: SourceBootstrapOrchestrator = { bootstrapLearner: async (request) => (await active()).plannerOrchestrator.bootstrapLearner(request) };
+  const examsOrchestrator: SourceBootstrapOrchestrator = { bootstrapLearner: async (request) => (await active()).examsOrchestrator.bootstrapLearner(request) };
+  const reviewItemsOrchestrator: SourceBootstrapOrchestrator = {
+    bootstrapLearner: async (request) => (await active()).reviewItemsOrchestrator.bootstrapLearner(request),
+  };
+  const insightsOrchestrator: SourceBootstrapOrchestrator = { bootstrapLearner: async (request) => (await active()).insightsOrchestrator.bootstrapLearner(request) };
 
-  const reviewItemsOrchestrator = createSourceBootstrapOrchestrator({
-    preconditions,
-    fetcher: createReviewItemSnapshotFetcher({ client: reviewItemPages }),
-    attacher: createReviewItemSnapshotAttacher({
-      sql: l4,
-      projection: LEARNER_HOME_PROJECTION,
-      sourceName: PROGRESS_REVIEW_ITEMS_SOURCE_NAME,
-      bootstrapMode: reviewItems.bootstrapMode,
-      retry,
-    }),
-  });
-
-  const insightsOrchestrator = createSourceBootstrapOrchestrator({
-    preconditions,
-    fetcher: createInsightsSnapshotFetcher({ client: insightPages }),
-    attacher: createInsightsSnapshotAttacher({
-      sql: l4,
-      projection: LEARNER_HOME_PROJECTION,
-      sourceName: ANALYTICS_INSIGHTS_SOURCE_NAME,
-      bootstrapMode: insights.bootstrapMode,
-      retry,
-    }),
-  });
-
-  const warming = (sourceName: RuntimeSourceName) => (limit: number, exclude: readonly string[] = []) =>
-    listWarmingLearners(l4, { projection: LEARNER_HOME_PROJECTION, sourceName, limit, excludeUserIds: exclude });
+  const warming = (sourceName: RuntimeSourceName) => async (limit: number, exclude: readonly string[] = []) =>
+    listWarmingLearners(l4, { projection: await activeProjection(), sourceName, limit, excludeUserIds: exclude });
 
   // W4-O scope repair: the same resolution the bootstrap runs, for a learner whose sources are already attached
   const refreshPreparationScope = async (userId: string): Promise<BootstrapDutyOutcome> => {
+    const { preconditions } = await active();
     const resolution = await preconditions.resolve(userId);
     switch (resolution.status) {
       case "ready":
@@ -275,18 +334,45 @@ export function composeReadApiRuntime(parts: ReadApiRuntimeParts): ReadApiRuntim
     { source: ANALYTICS_INSIGHTS_SOURCE_NAME, listWarmingLearners: warming(ANALYTICS_INSIGHTS_SOURCE_NAME), bootstrapLearner: (userId) => insightsOrchestrator.bootstrapLearner({ userId }) },
     {
       source: PREPARATION_SCOPE_REPAIR_DUTY,
-      listWarmingLearners: (limit, exclude) => listLearnersMissingPreparationScope(l4, { projection: LEARNER_HOME_PROJECTION, limit, excludeUserIds: exclude }),
+      listWarmingLearners: async (limit, exclude) => listLearnersMissingPreparationScope(l4, { projection: await activeProjection(), limit, excludeUserIds: exclude }),
       bootstrapLearner: refreshPreparationScope,
     },
   ];
 
-  async function sourceStats(binding: OrderedSourceBinding): Promise<Record<string, unknown>> {
+  // W4-T dual-apply: the consume pass's targets, resolved AFTER each fetch — the active version, plus v_next while it is built
+  const consumeTargets = async (): Promise<readonly ConsumeTarget[]> => {
+    const live = await readLiveProjectionVersions(l4, LEARNER_HOME_PROJECTION.name, LEARNER_HOME_PROJECTION.version);
+    const versions = live.building === null ? [live.active] : [live.active, live.building];
+    return versions.map((version) => {
+      const wiring = wiringAt(version);
+      return { projection: wiring.projection, sources: wiring.bound };
+    });
+  };
+
+  const rebuild = createProjectionRebuild({
+    sql: l4,
+    projectionName: LEARNER_HOME_PROJECTION.name,
+    initialVersion: LEARNER_HOME_PROJECTION.version,
+    sources: RUNTIME_SOURCE_NAMES,
+    sourcesAt: (version): readonly RebuildSourcePort[] => {
+      const wiring = wiringAt(version);
+      return RUNTIME_SOURCE_NAMES.map((source) => ({ source, bootstrapLearner: (userId: string) => wiring.bootstrapSource(source, userId) }));
+    },
+    compareLearner: (userId, fromVersion, toVersion, now) => compareLearnerHomeVersions(l4, userId, fromVersion, toVersion, now),
+    ...(parts.rebuild === undefined ? {} : { tuning: parts.rebuild }),
+    ...(parts.rebuildHooks === undefined ? {} : { hooks: parts.rebuildHooks }),
+  });
+
+  async function sourceStats(projection: ProjectionIdentity, binding: OrderedSourceBinding): Promise<Record<string, unknown>> {
     const [stats, backlog] = await Promise.all([
-      getProjectionStats(l4, { projectionName: LEARNER_HOME_PROJECTION.name, projectionVersion: LEARNER_HOME_PROJECTION.version, sourceName: binding.sourceName }),
+      getProjectionStats(l4, { projectionName: projection.name, projectionVersion: projection.version, sourceName: binding.sourceName }),
       reader.backlog([binding.subscription]),
     ]);
     return { ...stats, backbonePending: backlog.pendingCount, backboneOldestPendingAgeSeconds: backlog.oldestPendingAgeSeconds };
   }
+
+  // the fetch filter: every version binds the same five subscriptions
+  const subscriptionSources = wiringAt(LEARNER_HOME_PROJECTION.version).bound;
 
   return {
     l4,
@@ -298,17 +384,36 @@ export function composeReadApiRuntime(parts: ReadApiRuntimeParts): ReadApiRuntim
     insightsOrchestrator,
     bootstrapTargets,
     refreshPreparationScope,
-    consume: () => consumeBatchOnce({ reader, l4, projection: LEARNER_HOME_PROJECTION, sources: bound, retry, batchSize }),
+    consume: () =>
+      consumeBatchOnce({
+        reader,
+        l4,
+        projection: LEARNER_HOME_PROJECTION,
+        sources: subscriptionSources,
+        resolveTargets: consumeTargets,
+        retry,
+        batchSize,
+        ...(parts.consumeFailpoints === undefined ? {} : { failpoints: parts.consumeFailpoints }),
+      }),
     listWarmingLearners: (limit, exclude = [], sourceName = STUDY_SESSIONS_SOURCE_NAME) => warming(sourceName)(limit, exclude),
     projectionStats: async () => {
+      const projection = await activeProjection();
+      const bound = wiringAt(projection.version).bound;
       const [l4Stats, backlog, ...perSource] = await Promise.all([
-        getProjectionStats(l4, { projectionName: LEARNER_HOME_PROJECTION.name, projectionVersion: LEARNER_HOME_PROJECTION.version }),
+        getProjectionStats(l4, { projectionName: projection.name, projectionVersion: projection.version }),
         reader.backlog(bound.map((s) => s.binding.subscription)),
-        ...bound.map((s) => sourceStats(s.binding)),
+        ...bound.map((s) => sourceStats(projection, s.binding)),
       ]);
       const bySource = Object.fromEntries(bound.map((s, i) => [s.binding.sourceName, perSource[i]]));
-      return { ...l4Stats, backbonePending: backlog.pendingCount, backboneOldestPendingAgeSeconds: backlog.oldestPendingAgeSeconds, bySource };
+      return {
+        ...l4Stats,
+        projectionVersion: projection.version,
+        backbonePending: backlog.pendingCount,
+        backboneOldestPendingAgeSeconds: backlog.oldestPendingAgeSeconds,
+        bySource,
+      };
     },
+    rebuild,
     async close() {
       await Promise.allSettled([l4.end({ timeout: 3 }), backbone.end({ timeout: 3 })]);
     },
@@ -339,5 +444,6 @@ export function createReadApiRuntime(settings: ReadApiRuntimeSettings): ReadApiR
     analytics: settings.analytics,
     ...(settings.retry === undefined ? {} : { retry: settings.retry }),
     ...(settings.batchSize === undefined ? {} : { batchSize: settings.batchSize }),
+    ...(settings.rebuild === undefined ? {} : { rebuild: settings.rebuild }),
   });
 }

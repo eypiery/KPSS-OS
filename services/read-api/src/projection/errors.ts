@@ -51,6 +51,19 @@ export class SnapshotRegressionError extends Error {
   }
 }
 
+/**
+ * W4-T: the projection version a write targets is no longer writable — it is neither the version the read pointer names nor
+ * the version a still-building rebuild builds (it was switched away, retired or cancelled). Thrown inside the writer's own L4
+ * transaction, so nothing of that write commits.
+ */
+export class ProjectionVersionNotWritableError extends Error {
+  readonly code = "PROJECTION_VERSION_NOT_WRITABLE" as const;
+  constructor() {
+    super("the target projection version is neither active nor being built");
+    this.name = "ProjectionVersionNotWritableError";
+  }
+}
+
 /** A malformed input to the substrate (identity, source name, stream, retry policy, watermark …). */
 export class InvalidProjectionInputError extends Error {
   readonly code = "INVALID_PROJECTION_INPUT" as const;

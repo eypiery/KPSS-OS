@@ -53,6 +53,7 @@ import type postgres from "postgres";
 import { acquireUserGuard, isUserFenced } from "./checkpoint-store.js";
 import { InvalidProjectionInputError } from "./errors.js";
 import { assertProjectionIdentity, isUuid, type L4Transaction, type ProjectionIdentity } from "./model.js";
+import { assertProjectionVersionWritable, readActiveProjectionVersion } from "./projection-pointer.js";
 import { LEARNER_HOME_PROJECTION } from "./study-session-source.js";
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -75,7 +76,9 @@ export type PreparationScopeWrite = "recorded" | "cleared" | "fenced";
 /**
  * Records the Preparation the Preparation OWNER stated for the learner (`preparationId`), or clears the cached scope when the
  * owner proved there is none (`null`). Takes the SHARED per-user guard and refuses a fenced learner, exactly like every other
- * L4 write, so a purge can never be undone by a late bootstrap. Idempotent; the newest owner answer wins.
+ * L4 write, so a purge can never be undone by a late bootstrap. Idempotent; the newest owner answer wins. W4-T: like every
+ * write of a projection version it first proves the version is still writable (active, or being built by a rebuild) under
+ * the projection's shared version lock, so a stalled scope repair or bootstrap can never write a retired or cancelled version.
  */
 export async function recordLearnerHomePreparation(
   sql: postgres.Sql,
@@ -87,6 +90,7 @@ export async function recordLearnerHomePreparation(
   if (!isUuid(userId)) throw new InvalidProjectionInputError("userId must be a UUID");
   if (preparationId !== null && !isUuid(preparationId)) throw new InvalidProjectionInputError("the Preparation id must be a UUID or null");
   return sql.begin(async (tx) => {
+    await assertProjectionVersionWritable(tx, projection);
     await acquireUserGuard(tx, userId);
     if (await isUserFenced(tx, userId)) return "fenced" as const;
     if (preparationId === null) {
@@ -153,7 +157,10 @@ export async function listLearnersMissingPreparationScope(sql: postgres.Sql, q: 
 // ---------------------------------------------------------------------------------------------------------------------
 
 export interface ReadLearnerHomeOptions {
-  /** Default: the runtime's LearnerHome projection identity. */
+  /**
+   * An explicit projection version (the W4-T rebuild validation reads both versions). Default: the version the read pointer
+   * names (`projection_pointer`, W4-T), read INSIDE the composition's own snapshot — a cutover is seen whole or not at all.
+   */
   readonly projection?: ProjectionIdentity;
   /** The composition instant (default: now). It fixes `asOf` and the Europe/Istanbul `today`. */
   readonly now?: Date;
@@ -441,14 +448,17 @@ export function learnerHomeTileComputers(
  * checkpoints, the Preparation scope and every source's rows). A source is read only when at least one of its tiles is served.
  */
 export async function readLearnerHome(sql: postgres.Sql, userId: string, options: ReadLearnerHomeOptions = {}): Promise<LearnerHomeReadOutcome> {
-  const projection = options.projection ?? LEARNER_HOME_PROJECTION;
-  assertProjectionIdentity(projection);
+  if (options.projection !== undefined) assertProjectionIdentity(options.projection);
   if (!isUuid(userId)) throw new InvalidProjectionInputError("userId must be a UUID");
   const now = options.now ?? new Date();
   const today = istanbulCalendarDate(now);
-  const version = projection.version;
 
   return sql.begin("ISOLATION LEVEL REPEATABLE READ READ ONLY", async (tx): Promise<LearnerHomeReadOutcome> => {
+    const projection: ProjectionIdentity = options.projection ?? {
+      name: LEARNER_HOME_PROJECTION.name,
+      version: await readActiveProjectionVersion(tx, LEARNER_HOME_PROJECTION.name, LEARNER_HOME_PROJECTION.version),
+    };
+    const version = projection.version;
     if (await isUserFenced(tx, userId)) return { status: "fenced" };
     const sources = await readFreshness(tx, projection, userId);
     const preparationId = await readPreparationScope(tx, projection, userId);
@@ -477,4 +487,33 @@ export async function readLearnerHome(sql: postgres.Sql, userId: string, options
     if (!isLearnerHomeResponse(response)) throw new LearnerHomeContractViolationError();
     return { status: "ok", response };
   });
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// W4-T: the rebuild validation's per-learner comparison of two versions
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** EQUAL / DIFFERENT tiles and Preparation scope; IN_FLIGHT when a source's applied position or state differs; FENCED. */
+export type LearnerHomeVersionComparison = "EQUAL" | "DIFFERENT" | "IN_FLIGHT" | "FENCED";
+
+/**
+ * Composes the learner's LearnerHome at BOTH versions with the same instant and compares what the dashboard would see (the
+ * Preparation scope and the nine tiles). A learner whose sources are not at the same watermark and state in both versions is
+ * still catching up (IN_FLIGHT) and is never reported as a mismatch. Read-only.
+ */
+export async function compareLearnerHomeVersions(
+  sql: postgres.Sql,
+  userId: string,
+  fromVersion: number,
+  toVersion: number,
+  now: Date,
+): Promise<LearnerHomeVersionComparison> {
+  const name = LEARNER_HOME_PROJECTION.name;
+  const current = await readLearnerHome(sql, userId, { projection: { name, version: fromVersion }, now });
+  const next = await readLearnerHome(sql, userId, { projection: { name, version: toVersion }, now });
+  if (current.status === "fenced" || next.status === "fenced") return "FENCED";
+  const positions = (r: LearnerHomeResponse) => JSON.stringify(r.sources.map((s) => [s.source, s.watermark, s.streamState]));
+  if (positions(current.response) !== positions(next.response)) return "IN_FLIGHT";
+  const visible = (r: LearnerHomeResponse) => JSON.stringify({ preparationId: r.preparationId, tiles: r.tiles });
+  return visible(current.response) === visible(next.response) ? "EQUAL" : "DIFFERENT";
 }

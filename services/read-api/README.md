@@ -1,4 +1,4 @@
-# @kpss/read-api — Read API & Operational Projections (W4-B substrate, W4-D/F/H source clients, W4-J bootstrap, W4-K runtime, W4-L Planner source, W4-M Assessment source, W4-N review-item and insight sources)
+# @kpss/read-api — Read API & Operational Projections (W4-B substrate, W4-D/F/H source clients, W4-J bootstrap, W4-K runtime, W4-L Planner source, W4-M Assessment source, W4-N review-item and insight sources, W4-O read model, W4-T projection rebuild)
 
 The Node capability **"Read API & Operational Projections"** (PLATFORM_ARCHITECTURE §R4) as a distinct
 service, separate from `analytics-api` (the sealed Insights context), from Progress and from the BFF.
@@ -34,6 +34,11 @@ each with its one-page snapshot client, L4 rows and historical bootstrap, compos
 **Slice W4-O adds the LearnerHome read model and the FIRST inbound HTTP surface** (`src/projection/learner-home-read-model.ts`,
 `src/server/`, `src/server-index.ts`, below): the dashboard tiles composed from the five sources' L4 rows, served to the BFF
 (caller `core`) by a separate read-server process.
+
+**Slice W4-T adds the projection rebuild** (`src/rebuild/projection-rebuild.ts`, `src/projection/projection-pointer.ts`,
+`src/projection/projection-versions.ts`, `src/rebuild-index.ts`, below): `RebuildProjection` builds `v_next` beside the served
+version source by source, dual-applies the live tails, validates, cuts the read pointer over atomically and retires `v_old`
+as a separate step.
 
 ## The runtime (W4-K)
 
@@ -193,7 +198,7 @@ W4-M precedent file for file.
 
 | Piece | Where | Responsibility |
 |---|---|---|
-| Own L4 store | `src/db/migrate.ts` | Four tables of separate responsibility in the capability's **own** PostgreSQL database (`READ_API_DATABASE_URL`, zero fallback). A durable operational store — not a cache. |
+| Own L4 store | `src/db/migrate.ts` | Four tables of separate responsibility in the capability's **own** PostgreSQL database (`READ_API_DATABASE_URL`, zero fallback), the LearnerHome rows (W4-I … W4-O) and the three W4-T rebuild tables. A durable operational store — not a cache. |
 | Checkpoints | `projection_checkpoints` | One row per `(projection_name, projection_version, source_name, source_stream)`: applied watermark, highest seen, `WARMING / LIVE / GAP / QUARANTINED`, `last_applied_at`, `as_of`. |
 | Gap buffer | `projection_gap_buffer` | Durable buffer of ordered events that arrived ahead of the next expected sequence (or before a baseline). Keyed by sequence. |
 | Quarantine | `projection_quarantine` | Consumer-owned poison isolation + re-drive state. Unroutable poison keeps sanitized metadata only. |
@@ -201,6 +206,9 @@ W4-M precedent file for file.
 | Apply engine | `src/projection/apply-engine.ts` | `applyOrderedEvent`, `attachSnapshotAtWatermark`, `quarantineUnroutableEvent`, `redriveQuarantinedEvent`. |
 | Source binding | `src/projection/ordered-source.ts` | Declares an **ordered** source (producer-owned monotonic sequence). Anything else is `UNSUPPORTED_ORDERING_MODEL`. |
 | Purge | `src/projection/subject-fence.ts` | `fenceAndPurgeUser` + the structural `L4_TABLE_INVENTORY`. |
+| Read pointer (W4-T) | `src/projection/projection-pointer.ts` | `projection_pointer`: the version the read model and the runtime serve; one compare-and-set switch. |
+| Version operations (W4-T) | `src/projection/projection-versions.ts` | The registry of version-keyed tables, the purge of one whole version, the per-source row-count comparison. |
+| Rebuild (W4-T) | `src/rebuild/projection-rebuild.ts` | `createProjectionRebuild`: start / run / switch / cancel / retire / status / stats; `readLiveProjectionVersions` (the consume pass's targets). |
 | Freshness | `src/projection/observability.ts` | `getProjectionStats` (low-cardinality) and `getStreamFreshness` (keyed). |
 | Backbone adapter | `src/backbone/*` | `BackboneReader` (explicit subscription, receipts = transport acks only) and `consumeBatchOnce` (**ack strictly after the L4 commit**). |
 | Source HTTP helper | `src/sources/http-source-client.ts` | The **only** place an owner is called from (the package's single `fetch`). Stage-1 workload headers via `@kpss/service-core`, per-attempt `AbortSignal.timeout`, bounded retry of transient failures only, byte-capped JSON read, lineage propagation, no redirect following. |
@@ -316,8 +324,8 @@ and `READ_API_SOURCE_MAX_ATTEMPTS`. It adds **no new environment variable, confi
 
 There is still no `LearnerHomeReadModel` aggregate, no Assessment source, no `preparation_id` in any
 checkpoint or L4 table, no HTTP server or BFF route, no dashboard serving, no routing flag / comparison mode /
-RYW overlay, no rebuild workflow, no user-roster enumeration (a learner enters the projection with its first
-event), no new neutral contract and no Spring migration (see `docs/architecture/WAVE4_REMAINING_PLAN.md`).
+RYW overlay, no owner user-roster query (a learner enters the projection with its first event; the W4-T rebuild's roster
+is the learners already known to L4), no new neutral contract and no Spring migration (see `docs/architecture/WAVE4_REMAINING_PLAN.md`).
 `src/__tests__/scope-fence.test.ts` fails if any of that appears: outbound HTTP only under `src/sources/`,
 `fetch` only in the shared helper, each owner's vocabulary only in its own approved client (and each owner's
 configuration names only in `config.ts`), exactly seven owner routes (W4-N), client composition only in the W4-J
@@ -428,3 +436,110 @@ npm run serve --workspace @kpss/read-api   # its own process, independent of the
   destination credential). The server applies **no** migration (no DDL, no catalog lock that could contend with the
   worker): run `npm run db:migrate` or the runner (which migrates at start) first; until the read model's tables exist,
   `/health/ready` answers 503 `read-api schema not migrated`. So the server can start before or after the worker.
+
+## The projection rebuild (W4-T)
+
+Spec: `docs/architecture/W4O_TO_W4T_READ_PATH.md` "W4-T"; `PLATFORM_ARCHITECTURE.md` §R10 / §J15. `RebuildProjection` is owned by
+read-api and never writes to a source domain: its only owner contact is the existing per-source snapshot bootstrap (the same
+read-only snapshot queries, preconditions included), and its only writes are `v_next` L4 rows, its workflow record, its resume
+rows and — at the cutover — the read pointer.
+
+```bash
+npm run rebuild --workspace @kpss/read-api -- start    # init v_next and run it to the switch, a pause or a failed source
+npm run rebuild --workspace @kpss/read-api -- resume   # continue; re-validates a rebuild PAUSED by a validation failure
+npm run rebuild --workspace @kpss/read-api -- accept-failures  # accept the learners whose bootstrap is FAILED (never retried), continue
+npm run rebuild --workspace @kpss/read-api -- status   # state, per-source progress (counts, watermark extremes, error code), validation
+npm run rebuild --workspace @kpss/read-api -- stats    # aggregate stream stats of the active and the building version
+npm run rebuild --workspace @kpss/read-api -- cancel   # before the switch only: purge v_next, close the record
+npm run rebuild --workspace @kpss/read-api -- retire   # after a confirmed switch: purge v_old (no write to it can commit any more)
+```
+
+The CLI uses the worker's configuration (no new variable) and NEVER migrates: it runs beside the live worker, so like the read
+server it only checks read-only that the schema exists (`missingRebuildSchemaRelations`) and refuses otherwise — run the worker
+or `db:migrate` first. It prints one JSON line of states, versions and counts (exit 0 nothing left to do, 2 refused, 3 paused
+for the operator, 4 a source failed — `resume` retries it, 5 stopped before the switch — SIGINT / SIGTERM; `resume` continues,
+6 another process is already running this rebuild — `runRefused: "RUN_IN_PROGRESS"`, nothing done).
+Decisions: `docs/architecture/W4O_TO_W4T_READ_PATH.md` "W4-T decisions" (T1 … T14).
+
+- **State (migration section M)**: `projection_pointer` (projection → `active_version`, previous version, switching rebuild;
+  no row = version 1), `projection_rebuilds` (the workflow record: from / to version — always `to = from + 1` —, state
+  `SNAPSHOTTING → VALIDATING → (PAUSED) → SWITCHED → RETIRED`, or `CANCELLED`; per-source progress and the validation summary
+  as counts and upper-snake error codes only; at most ONE open rebuild per projection) and `projection_rebuild_learners`
+  (per learner and source: the outcome and the watermark it was attached at — the resume point; a FAILED learner's code,
+  attempt count and next attempt; purged by user id). Every state transition is a compare-and-set on the expected state, so a
+  cancel committed mid-run is never overwritten back to an open state.
+- **Every L4 projection table was already keyed by `projection_version`** (verified structurally: every version-keyed table
+  is in `PROJECTION_VERSION_TABLES` or the checkpoint substrate, so a retired version can leave no row behind).
+- **1. init** (`start`): `from` = the pointer's active version, `to` = from + 1; leftover `v_next` rows of a cancelled attempt
+  and rows of every version below the active one are purged first, in bounded batches, then once more in the init
+  transaction — defence in depth only: no guarded writer can leave such rows behind (see the version write guard below).
+  Idempotent: while a rebuild is open, `start` returns it (`RETIRE_PENDING` while a switched one awaits its retire).
+- **2. snapshot**: per source (in order), for every learner of the ROSTER, the source's own W4-J bootstrap — wired by the
+  composition root to `v_next` (its precondition resolver records `v_next`'s Preparation scope) — attaches the owner snapshot
+  into `v_next` at that source's own watermark. **Roster** = the distinct learners holding a checkpoint of `v_current` or
+  `v_next` (any source), never a fenced one. **Learners never seen by any source are out of scope until an owner roster query
+  exists**: they enter the projection with their first event, exactly as without a rebuild. Each outcome is recorded, so a
+  crashed run resumes at the next learner and no learner is fetched twice for a source; each source pass walks the roster with
+  a keyset cursor off `idx_projection_checkpoints_roster`. A failing learner — or one whose attach left the stream QUARANTINED
+  (`ATTACHED_QUARANTINED`) — is recorded `FAILED` with its code and a capped exponential backoff, and the walk continues;
+  a source with FAILED learners ends `FAILED`, the other sources carry on, and `resume` retries only the learners that are
+  due. A learner that never recovers needs the operator's explicit `accept-failures` (`SKIPPED_ACCEPTED`: never retried,
+  excluded from the validation's missing / blocked counts); without it a FAILED learner attached in `v_current` counts as missing.
+- **3. tails — dual-apply** (chosen over attach-then-catch-up, because the backbone is transient and its receipts are
+  transport acks, not history to replay): while a rebuild is building (`SNAPSHOTTING` / `VALIDATING` / `PAUSED`) the runtime's
+  consume pass applies every message to the active version AND to `v_next` (`resolveTargets`, resolved AFTER each fetch from
+  one statement reading the pointer and the open rebuild; the message is acked only after every target committed). `v_next`
+  streams are `SNAPSHOT_REQUIRED`, so the existing apply engine buffers an event that arrives before the learner's snapshot
+  (`WARMING`) and the attach at W drops the buffered events ≤ W and drains the tail > W in order — the engine's own snapshot +
+  tail + idempotent-overlap rule. Why nothing is lost: a message fetched before the rebuild's init was published (so committed
+  by its owner) before any of the rebuild's snapshots, which therefore cover it; every pass whose fetch follows the init sees
+  the rebuild and applies to `v_next` too.
+- **4. validate**: a catch-up pass over the roster (learners that appeared meanwhile), then per source the row counts of the
+  learners whose streams are attached, `LIVE` and at the same applied watermark in both versions (others are `inFlight`, never a
+  mismatch), the learners attached in `v_current` but missing from `v_next` without a recorded owner skip or operator
+  acceptance, the `v_next` streams attached in both versions that are not provably caught up (`blockedInNext`: QUARANTINED at
+  once; GAP or behind `v_current`'s position after ONE bounded settle and re-check — only `v_current` WARMING or `v_next` LIVE
+  at or past `v_current` is benign; `NEXT_STREAM_BLOCKED`), and a deterministic sample (default 50) compared through the
+  LearnerHome read model at both versions (`compareLearnerHomeVersions`: Preparation scope + tiles; a learner whose positions
+  differ is in flight). Any mismatch → `PAUSED` / `VALIDATION_FAILED`, no cutover; a plain `run` never passes a pause — the
+  operator's `resume` re-validates, `cancel` abandons.
+- **5. switch**: ONE transaction takes the projection's version lock exclusively, locks the record, compare-and-sets the
+  pointer `from → to` and records `SWITCHED` — never
+  partial; a retry is `ALREADY_SWITCHED`; a pointer moved by someone else is `POINTER_CONFLICT` (paused). The read model
+  resolves the pointer INSIDE its own REPEATABLE READ snapshot, so the read route serves the active version throughout and a
+  cutover is a clean switch; the runtime's bootstrap sweep, scope repair and stats follow the pointer as well.
+- **6. retire**: a separate, idempotent step, allowed only when the record is `SWITCHED` and the pointer really names `to`
+  (`retireGraceMs` is only an OPTIONAL extra delay, default 0 — safety does not depend on time); under the exclusive version
+  lock it records `RETIRED`, then purges every `v_old` row (checkpoints, buffer, quarantine, read-model rows, Preparation
+  scope) and the resume rows in bounded batches (a repeat finishes an interrupted purge). A new rebuild can start only after
+  the retire (one open rebuild per projection).
+- **Cancel**: any step before the switch; under the exclusive version lock it closes the record first (from then on no write
+  to `v_next` can commit; the consume pass stops targeting it), then purges `v_next` and the resume rows in bounded batches; a
+  running step stops at the next learner and writes nothing more. After the switch it is `TOO_LATE` (a cutover is never undone
+  by cancel).
+- **The version write guard — retire and cancel are proof-based, not time-based** (`projection-pointer.ts`): every L4 write
+  of a projection version — the consume pass and its dual-apply, every snapshot attach (runner bootstrap and rebuild alike),
+  the quarantine and re-drive, the Preparation-scope record and its repair — first checks INSIDE its own transaction, under
+  the projection's SHARED version lock, that the target is still writable (the active version, or the `to_version` of a
+  rebuild still building it) and aborts otherwise (`ProjectionVersionNotWritableError`). The switch, a cancel and a retire
+  take that lock EXCLUSIVELY first, so they wait for every writer already past the check and every later writer sees their
+  commit: after the switch no write to `v_old` can commit and after a cancel none to `v_next`, whatever the timing of a stalled
+  pass, bootstrap or repair — so the purge is final. A consume pass whose target was refused does not ack the message
+  (`VERSION_NOT_WRITABLE`); the next pass redelivers it to the versions writable then (idempotent by producer sequence).
+- **Single runner**: `run` holds a session-level advisory lock per rebuild id on one reserved connection for its whole
+  duration (freed at its end, or by the server when the process dies); a second concurrent `run` returns at once, changing
+  nothing, with `runRefused: "RUN_IN_PROGRESS"` (CLI exit 6).
+- **Purges** count rows in SQL without returning them and run in batches of `purgeBatchSize` rows per table (default 5 000),
+  each a short transaction that re-checks the version is neither served nor referenced by an open rebuild.
+- Proven in `src/__tests__/projection-rebuild.test.ts` over PGlite with HTTP stand-in owners: the happy path (read route on the
+  active version at every phase), resume after a crash mid-source, one source failing, validation failures (row count and
+  read model) blocking the switch, a pointer conflict, cancel, switch atomicity / idempotency, retire only after a confirmed
+  switch, and events before / after / across the snapshot and a brand-new learner all landing in `v_next`; and the review
+  fixes: QUARANTINED / GAP / behind `v_next` streams blocking (benign lag settling), a persistently failing learner (backoff,
+  operator acceptance), cancels mid-validation and mid-bootstrap staying cancelled, guarded resume rows, bounded purges after
+  the closing state, raw late rows after a cancel / retire swept by the next start, the missing-in-next guard and the catch-up,
+  the CLI exit codes and its read-only schema check; and the proof-based retire / cancel: a consume pass, a bootstrap and a
+  scope repair stalled across the switch + retire (or across a cancel, the rebuild's own in-flight bootstrap included) write
+  nothing to the dead version, the refused message is redelivered, the purge stays complete; the single runner (a concurrent
+  `run` is refused, the lock is freed at the end and after a crash); on the live lane, the switch waiting for an in-flight
+  write of the old version.

@@ -23,7 +23,7 @@ afterAll(async () => {
 const NON_TEST = `table_name NOT LIKE 'w4b\\_test\\_%'`;
 
 describe("W4-B L4 schema", () => {
-  it("is exactly the four projection tables plus the LearnerHome study-session, planner, exam, review-item and insight tables and the W4-O Preparation scope cache — and NO generic consumer inbox", async () => {
+  it("is exactly the four projection tables plus the LearnerHome study-session, planner, exam, review-item and insight tables, the W4-O Preparation scope cache and the three W4-T rebuild tables — and NO generic consumer inbox", async () => {
     const rows = await db.sql.unsafe(`
       SELECT table_name FROM information_schema.tables
       WHERE table_schema = current_schema() AND table_type = 'BASE TABLE' AND ${NON_TEST} ORDER BY table_name`);
@@ -38,9 +38,48 @@ describe("W4-B L4 schema", () => {
       "learner_home_study_sessions",
       "projection_checkpoints",
       "projection_gap_buffer",
+      "projection_pointer",
       "projection_quarantine",
+      "projection_rebuild_learners",
+      "projection_rebuilds",
       "projection_subject_fence",
     ]);
+  });
+
+  it("W4-T rebuild tables: the pointer, the workflow record (one OPEN rebuild per projection, to = from + 1, closed states, upper-snake codes) and the resume rows (closed outcomes)", async () => {
+    const name = `w4t_schema_${randomUUID().slice(0, 8)}`;
+    await expect(db.sql.unsafe(`INSERT INTO projection_pointer (projection_name, active_version) VALUES ('${name}', 0)`)).rejects.toThrow();
+    await db.sql.unsafe(`INSERT INTO projection_pointer (projection_name, active_version) VALUES ('${name}', 1)`);
+    await expect(db.sql.unsafe(`INSERT INTO projection_pointer (projection_name, active_version) VALUES ('${name}', 2)`)).rejects.toThrow();
+    const rebuild = (id: string, state: string, from = 1, to = 2, code = "NULL") =>
+      `INSERT INTO projection_rebuilds (rebuild_id, projection_name, from_version, to_version, state, error_code) VALUES ('${id}', '${name}', ${from}, ${to}, '${state}', ${code})`;
+    await expect(db.sql.unsafe(rebuild(randomUUID(), "SNAPSHOTTING", 1, 3))).rejects.toThrow();
+    await expect(db.sql.unsafe(rebuild(randomUUID(), "SOMETHING"))).rejects.toThrow();
+    await expect(db.sql.unsafe(rebuild(randomUUID(), "PAUSED", 1, 2, "'not a code'"))).rejects.toThrow();
+    const first = randomUUID();
+    await db.sql.unsafe(rebuild(first, "SNAPSHOTTING"));
+    // a second OPEN rebuild of the same projection is refused; a closed one is not
+    await expect(db.sql.unsafe(rebuild(randomUUID(), "VALIDATING"))).rejects.toThrow();
+    await db.sql.unsafe(rebuild(randomUUID(), "CANCELLED"));
+    await expect(db.sql.unsafe(`INSERT INTO projection_rebuild_learners (rebuild_id, source_name, user_id, outcome) VALUES ('${first}', 's', '${randomUUID()}', 'MAYBE')`)).rejects.toThrow();
+    await expect(db.sql.unsafe(`INSERT INTO projection_rebuild_learners (rebuild_id, source_name, user_id, outcome, watermark) VALUES ('${first}', 's', '${randomUUID()}', 'ATTACHED', -1)`)).rejects.toThrow();
+    await db.sql.unsafe(`INSERT INTO projection_rebuild_learners (rebuild_id, source_name, user_id, outcome, watermark) VALUES ('${first}', 's', '${randomUUID()}', 'ATTACHED', 3)`);
+    // W4-T decision T2: a FAILED learner carries an upper-snake code and its next attempt; an accepted one keeps the code
+    const learner = (outcome: string, code: string, nextAt: string) =>
+      `INSERT INTO projection_rebuild_learners (rebuild_id, source_name, user_id, outcome, error_code, next_attempt_at) VALUES ('${first}', 's', '${randomUUID()}', '${outcome}', ${code}, ${nextAt})`;
+    await db.sql.unsafe(learner("FAILED", "'ATTACHMENT_FAILED'", "now()"));
+    await db.sql.unsafe(learner("SKIPPED_ACCEPTED", "'ATTACHMENT_FAILED'", "NULL"));
+    await expect(db.sql.unsafe(learner("FAILED", "NULL", "now()"))).rejects.toThrow(); // a failure without its code
+    await expect(db.sql.unsafe(learner("FAILED", "'ATTACHMENT_FAILED'", "NULL"))).rejects.toThrow(); // a failure never scheduled again
+    await expect(db.sql.unsafe(learner("FAILED", "'owner said no'", "now()"))).rejects.toThrow(); // never an owner message
+    await expect(db.sql.unsafe(learner("ATTACHED", "NULL", "now()"))).rejects.toThrow(); // only a failure is retried
+    await expect(db.sql.unsafe(learner("SKIPPED_ACCEPTED", "NULL", "NULL"))).rejects.toThrow();
+    // W4-T decision T6: the roster's keyset walk runs off (name, version, user) instead of a scan per batch
+    const roster = await db.sql.unsafe(`SELECT indexdef FROM pg_indexes WHERE schemaname = current_schema() AND indexname = 'idx_projection_checkpoints_roster'`);
+    expect(String(roster[0]?.indexdef)).toMatch(/\(projection_name, projection_version, user_id\) WHERE \(user_id IS NOT NULL\)/);
+    await db.sql.unsafe(`DELETE FROM projection_rebuild_learners WHERE rebuild_id = '${first}'`);
+    await db.sql.unsafe(`DELETE FROM projection_rebuilds WHERE projection_name = '${name}'`);
+    await db.sql.unsafe(`DELETE FROM projection_pointer WHERE projection_name = '${name}'`);
   });
 
   it("W4-O learner_home_preparations: one version-keyed scope row per learner (exact PK and columns), UUID ids, version >= 1", async () => {
@@ -71,7 +110,8 @@ describe("W4-B L4 schema", () => {
     await runReadApiMigrations(db.sql);
     if (LIVE_L4_URL) await Promise.all([runReadApiMigrations(db.sql), runReadApiMigrations(db.sql), runReadApiMigrations(db.sql)]);
     const rows = await db.sql.unsafe(`SELECT count(*)::int AS n FROM information_schema.tables WHERE table_schema = current_schema() AND table_name LIKE 'projection\\_%'`);
-    expect(Number(rows[0].n)).toBe(4);
+    // W4-B's four plus W4-T's pointer, rebuild record and resume rows
+    expect(Number(rows[0].n)).toBe(7);
   });
 
   it("learner_home_study_sessions: exact composite PK, column set, no watermark column, user index", async () => {

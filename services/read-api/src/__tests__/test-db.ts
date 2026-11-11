@@ -74,6 +74,15 @@ function createPgliteAdapter(pglite: PGlite): postgres.Sql {
       throw err;
     }
   };
+  // `postgres`-compatible `.reserve()`: the single PGlite connection IS the reserved one (its session-level locks are the
+  // adapter's), so `release()` returns nothing to a pool
+  sqlObj.reserve = async () =>
+    Object.assign((strings: TemplateStringsArray, ...values: unknown[]) => exec(strings, ...values), {
+      json: sqlObj.json,
+      unsafe: sqlObj.unsafe,
+      begin: sqlObj.begin,
+      release: () => undefined,
+    });
   sqlObj.end = async () => {
     await pglite.close();
   };

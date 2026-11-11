@@ -36,6 +36,13 @@
  * `@kpss/service-core` importers besides the shared outbound helper), and ONE more process entry (`src/server-index.ts`,
  * script `serve`). The served route is spelled through the contract constant, never as a literal, so the owner-route
  * inventory stays exactly seven. Every new allowance is proven to bite.
+ *
+ * W4-T adds the projection REBUILD the same way, by EXACT files only: the read pointer (`src/projection/projection-pointer.ts`,
+ * the only writer of `projection_pointer`), the version-wide L4 operations (`src/projection/projection-versions.ts` — the one
+ * new file allowed to name the five sources' tables, for the retire purge and the validation counts), the source-agnostic
+ * workflow (`src/rebuild/projection-rebuild.ts` — no source vocabulary, no owner client, writes only its own record and resume
+ * rows) and ONE more process entry (`src/rebuild-index.ts`, script `rebuild`). The composition root's Preparation-scope
+ * recording is now bound to the wiring's version. Every new allowance is proven to bite.
  */
 
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
@@ -144,6 +151,12 @@ const READ_SERVER = "src/server/read-api-server.ts";
 const LEARNER_HOME_ROUTE = "src/server/learner-home-route.ts";
 const SERVER_ENTRY = "src/server-index.ts";
 const SERVER_FILES: readonly string[] = [READ_SERVER, LEARNER_HOME_ROUTE];
+
+/** W4-T exact files (never a glob): the read pointer, the version-wide L4 operations, the rebuild workflow and its CLI entry. */
+const PROJECTION_POINTER = "src/projection/projection-pointer.ts";
+const PROJECTION_VERSIONS = "src/projection/projection-versions.ts";
+const REBUILD_WORKFLOW = "src/rebuild/projection-rebuild.ts";
+const REBUILD_ENTRY = "src/rebuild-index.ts";
 
 /**
  * W4-O: the Preparation SCOPE names (the `preparation_id` column of `learner_home_preparations` and the response's
@@ -306,6 +319,8 @@ describe("W4-B scope fence — nothing beyond the substrate", () => {
     LEARNER_HOME_READ_MODEL,
     READ_SERVER,
     LEARNER_HOME_ROUTE,
+    // W4-T: the version-wide operations (retire purge, validation counts) name every version-keyed LearnerHome table
+    PROJECTION_VERSIONS,
   ];
   const allowsStudySessionVocab = (f: string): boolean => STUDY_SESSION_VOCAB_FILES.includes(f);
   STUDY_SESSION_VOCAB_FILES_FOR_BITE.push(...STUDY_SESSION_VOCAB_FILES);
@@ -641,15 +656,18 @@ describe("W4-B scope fence — nothing beyond the substrate", () => {
   it("ships no worker loop, scheduler, timer or process entrypoint (consumption is a bounded function, not a worker)", () => {
     const banned = /\bsetInterval\b|\bsetTimeout\b|while\s*\(\s*true\s*\)|for\s*\(\s*;\s*;\s*\)|\bnode-cron\b|\bcron\b/;
     expect(offenders(banned)).toEqual([]);
-    // signal handling and process exit exist ONLY in the W4-K runner entry, the W4-O server entry (and the standard DB-migration CLI guard)
-    expect(offenders(/process\.on\(/, (f) => f !== RUNNER_ENTRY && f !== SERVER_ENTRY)).toEqual([]);
-    expect(offenders(/process\.exit/, (f) => f !== "src/db/migrate.ts" && f !== RUNNER_ENTRY && f !== SERVER_ENTRY)).toEqual([]);
+    // signal handling and process exit exist ONLY in the W4-K runner entry, the W4-O server entry, the W4-T rebuild entry (and the
+    // standard DB-migration CLI guard)
+    expect(offenders(/process\.on\(/, (f) => f !== RUNNER_ENTRY && f !== SERVER_ENTRY && f !== REBUILD_ENTRY)).toEqual([]);
+    expect(offenders(/process\.exit/, (f) => f !== "src/db/migrate.ts" && f !== RUNNER_ENTRY && f !== SERVER_ENTRY && f !== REBUILD_ENTRY)).toEqual([]);
     const pkg = JSON.parse(readFileSync(join(pkgRoot, "package.json"), "utf8"));
     expect(pkg.bin).toBeUndefined();
-    // W4-O: exactly ONE more script — `serve`, the read-server entry; still no start / worker / dev
+    // W4-O: exactly ONE more script — `serve`, the read-server entry; W4-T: ONE more — `rebuild`, the operator CLI; still no
+    // start / worker / dev
     expect(Object.keys(pkg.scripts)).not.toEqual(expect.arrayContaining(["start", "worker", "dev"]));
-    expect(Object.keys(pkg.scripts).sort()).toEqual(["build", "db:migrate", "runner", "serve"]);
+    expect(Object.keys(pkg.scripts).sort()).toEqual(["build", "db:migrate", "rebuild", "runner", "serve"]);
     expect(pkg.scripts.serve).toBe("tsx src/server-index.ts");
+    expect(pkg.scripts.rebuild).toBe("tsx src/rebuild-index.ts");
     for (const entry of ["main.ts", "server.ts", "worker.ts", "app.ts", "runner.ts", "cli.ts"]) {
       expect(existsSync(join(srcRoot, entry)), entry).toBe(false);
     }
@@ -820,6 +838,8 @@ describe("W4-L Planner fence — the second source by exact files only", () => {
     PLANNER_DAYS_SOURCE,
     // W4-O: the read model reads the planner rows
     LEARNER_HOME_READ_MODEL,
+    // W4-T: the version-wide operations purge / count them
+    PROJECTION_VERSIONS,
   ];
   const allowsPlannerVocab = (f: string): boolean => PLANNER_VOCAB_FILES.includes(f);
   /** The Planner snapshot contract / client vocabulary: ONLY in the Planner client, the bootstrap allow-list and the composition root. */
@@ -931,6 +951,8 @@ describe("W4-M Exams fence — the third source by exact files only", () => {
     ASSESSMENT_EXAMS_SOURCE,
     // W4-O: the read model reads the exam rows
     LEARNER_HOME_READ_MODEL,
+    // W4-T: the version-wide operations purge / count them
+    PROJECTION_VERSIONS,
   ];
   const allowsExamsVocab = (f: string): boolean => EXAMS_VOCAB_FILES.includes(f);
   /** The Exams snapshot contract / client vocabulary: ONLY in the Exams client, the bootstrap allow-list and the composition root. */
@@ -1039,6 +1061,8 @@ describe("W4-N review-item and insight fence — the fourth and fifth sources by
     PROGRESS_REVIEW_ITEMS_SOURCE,
     // W4-O: the read model reads the review-item rows
     LEARNER_HOME_READ_MODEL,
+    // W4-T: the version-wide operations purge / count them
+    PROJECTION_VERSIONS,
   ];
   const allowsReviewItemVocab = (f: string): boolean => REVIEW_ITEM_VOCAB_FILES.includes(f);
   /** Banned EVERYWHERE but the exact read-model / binding files: the insight event and its L4 table. */
@@ -1051,6 +1075,8 @@ describe("W4-N review-item and insight fence — the fourth and fifth sources by
     ANALYTICS_INSIGHTS_SOURCE,
     // W4-O: the read model reads the insight rows
     LEARNER_HOME_READ_MODEL,
+    // W4-T: the version-wide operations purge / count them
+    PROJECTION_VERSIONS,
   ];
   const allowsInsightVocab = (f: string): boolean => INSIGHT_VOCAB_FILES.includes(f);
   /** The snapshot contract / client vocabularies: ONLY in their own client, the bootstrap allow-list and the composition root. */
@@ -1277,8 +1303,9 @@ describe("W4-O read surface fence — one read model, one server file, one route
       expect(sources.map((s) => s.file), f).toContain(f);
     }
     expect(sources.map((s) => s.file).filter((f) => f.startsWith("src/server/")).sort()).toEqual([...SERVER_FILES].sort());
-    // the entry is not one of the banned generic names and is the only top-level file besides the barrel, config and the runner
-    expect(sources.map((s) => s.file).filter((f) => /^src\/[^/]+\.ts$/.test(f)).sort()).toEqual([CONFIG, BARREL, RUNNER_ENTRY, SERVER_ENTRY].sort());
+    // the entry is not one of the banned generic names and is the only top-level file besides the barrel, config, the runner and
+    // (W4-T) the rebuild entry
+    expect(sources.map((s) => s.file).filter((f) => /^src\/[^/]+\.ts$/.test(f)).sort()).toEqual([CONFIG, BARREL, RUNNER_ENTRY, SERVER_ENTRY, REBUILD_ENTRY].sort());
   });
 
   it("the server registers EXACTLY the two health probes and the route file EXACTLY the one LearnerHome GET; no other file registers a route", () => {
@@ -1336,12 +1363,18 @@ describe("W4-O read surface fence — one read model, one server file, one route
   it("the Preparation scope cache is written ONLY from the composition root's baseline port (never derived, never from the server)", () => {
     expect(offenders(/\brecordLearnerHomePreparation\(/, (f) => f !== LEARNER_HOME_READ_MODEL && f !== COMPOSITION_ROOT)).toEqual([]);
     const root = sources.find((s) => s.file === COMPOSITION_ROOT)!.code;
-    expect(root).toMatch(/recordLearnerHomePreparation\(l4,\s*LEARNER_HOME_PROJECTION,\s*userId,\s*answer\.preparationId\)/);
-    expect(root).toMatch(/recordLearnerHomePreparation\(l4,\s*LEARNER_HOME_PROJECTION,\s*userId,\s*null\)/);
+    // W4-T: recorded at the version the wiring is built for (the active version, or v_next while a rebuild bootstraps it) —
+    // still only the owner's stated answer, still exactly these two calls
+    expect(root).toMatch(/recordLearnerHomePreparation\(l4,\s*projection,\s*userId,\s*answer\.preparationId\)/);
+    expect(root).toMatch(/recordLearnerHomePreparation\(l4,\s*projection,\s*userId,\s*null\)/);
+    expect(root.match(/\brecordLearnerHomePreparation\(/g)).toHaveLength(2);
     // W4-O finding: the scope-repair work list is consumed ONLY by the composition root, as a runner duty that re-resolves
     // through the SAME precondition resolver (so the scope is still only ever written by the baseline port above)
     expect(offenders(/\blistLearnersMissingPreparationScope\(/, (f) => f !== LEARNER_HOME_READ_MODEL && f !== COMPOSITION_ROOT)).toEqual([]);
-    expect(root).toMatch(/source:\s*PREPARATION_SCOPE_REPAIR_DUTY,\s*listWarmingLearners:\s*\(limit,\s*exclude\)\s*=>\s*listLearnersMissingPreparationScope\(l4,/);
+    // W4-T: the listing resolves the active version first (`async`), then lists at it
+    expect(root).toMatch(
+      /source:\s*PREPARATION_SCOPE_REPAIR_DUTY,\s*listWarmingLearners:\s*async\s*\(limit,\s*exclude\)\s*=>\s*listLearnersMissingPreparationScope\(l4,\s*\{\s*projection:\s*await activeProjection\(\),/,
+    );
     expect(root).toMatch(/const resolution = await preconditions\.resolve\(userId\);/);
   });
 
@@ -1412,6 +1445,145 @@ describe("W4-O read surface fence — one read model, one server file, one route
     // the served route literal would be counted as an eighth owner route by the route-inventory scan
     const routes = new Set(['const P = "/v1/internal/learner-home";'].flatMap((c) => c.match(/\/v1\/internal\/[A-Za-z0-9_\-/]*/g) ?? []));
     expect([...routes]).toEqual(["/v1/internal/learner-home"]);
+  });
+});
+
+describe("W4-T rebuild fence — a pointer file, a version-operations file, a source-agnostic workflow, one more entry", () => {
+  /** A write statement and the table it targets (the W4-O detector, repeated here so the block stands alone). */
+  const WRITE_TARGETS = /\b(?:INSERT\s+INTO|(?<!DO\s)UPDATE|DELETE\s+FROM)\s+([a-z_]+)/gi;
+  const writeTargets = (code: string): string[] => [...code.matchAll(WRITE_TARGETS)].map((m) => m[1]);
+  /** DDL of any kind (the schema belongs to the migration alone). */
+  const DDL = /\b(?:CREATE|ALTER|DROP)\s+(?:TABLE|INDEX|SCHEMA)\b/i;
+  /** Any source / LearnerHome vocabulary: the workflow must stay source-agnostic. */
+  const SOURCE_VOCAB = /learner_home|LearnerHome|study|planner|exam|review_item|reviewItem|insight|preparation/i;
+  /** Owner contact of any kind. */
+  const OWNER_CONTACT = /\/sources\/|\/bootstrap\/|\bfetch\b|\/v1\//;
+  const W4T_FILES: readonly string[] = [PROJECTION_POINTER, PROJECTION_VERSIONS, REBUILD_WORKFLOW, REBUILD_ENTRY];
+  const code = (file: string): string => sources.find((s) => s.file === file)!.code;
+  const importsOf = (text: string): string[] => [...text.matchAll(/from\s+["']([^"']+)["']/g)].map((m) => m[1]).sort();
+  /** A DELETE that returns row columns to the process (W4-T decision T5: purges count, they never materialise rows). */
+  const MATERIALISING_DELETE = /\bRETURNING\s+(?!1\b)[a-z_]+/i;
+  /** Schema migration from the rebuild CLI (W4-T decision T8: it only checks the schema read-only). */
+  const CLI_MIGRATES = /\brunReadApiMigrations\b|\bmigrateReadApiDb\b/;
+  /** The dual-apply targets must be resolved AFTER the fetch (see consumer-batch `resolveTargets`). */
+  const resolvesTargetsAfterFetch = (text: string): boolean => {
+    const fetchAt = text.indexOf(".fetchBatch(");
+    const resolveAt = text.indexOf("resolveTargets()");
+    return fetchAt >= 0 && resolveAt > fetchAt;
+  };
+
+  it("the W4-T files are exact, ship, and nothing else lives in src/rebuild/", () => {
+    for (const f of W4T_FILES) {
+      expect(f, f).not.toMatch(/[*?]/);
+      expect(sources.map((s) => s.file), f).toContain(f);
+    }
+    expect(sources.map((s) => s.file).filter((f) => f.startsWith("src/rebuild/"))).toEqual([REBUILD_WORKFLOW]);
+  });
+
+  it("the workflow is source-agnostic: no source vocabulary, no owner contact, and only the generic substrate imports", () => {
+    const workflow = code(REBUILD_WORKFLOW);
+    expect(workflow).not.toMatch(SOURCE_VOCAB);
+    expect(workflow).not.toMatch(OWNER_CONTACT);
+    expect(importsOf(workflow)).toEqual(
+      [
+        // W4-T decision T7: the resume-row insert takes the learner's SHARED purge guard (the generic substrate's)
+        "../projection/checkpoint-store.js",
+        "../projection/errors.js",
+        "../projection/model.js",
+        "../projection/observability.js",
+        "../projection/projection-pointer.js",
+        "../projection/projection-versions.js",
+        "node:crypto",
+        "postgres",
+      ].sort(),
+    );
+    // the pointer module is generic too
+    expect(code(PROJECTION_POINTER)).not.toMatch(SOURCE_VOCAB);
+    expect(code(PROJECTION_POINTER)).not.toMatch(OWNER_CONTACT);
+  });
+
+  it("the workflow writes ONLY its own record and resume rows; ONLY the pointer module writes the pointer; no DDL outside the migration", () => {
+    expect([...new Set(writeTargets(code(REBUILD_WORKFLOW)))].sort()).toEqual(["projection_rebuild_learners", "projection_rebuilds"]);
+    expect([...new Set(writeTargets(code(PROJECTION_POINTER)))]).toEqual(["projection_pointer"]);
+    const writesOf = (table: string) => sources.filter((s) => writeTargets(s.code).includes(table)).map((s) => s.file).sort();
+    expect(writesOf("projection_pointer")).toEqual([PROJECTION_POINTER]);
+    expect(writesOf("projection_rebuilds")).toEqual([REBUILD_WORKFLOW]);
+    // the resume rows: the workflow, and the user purge (a fenced learner leaves no row behind)
+    expect(writesOf("projection_rebuild_learners")).toEqual([REBUILD_WORKFLOW, "src/projection/subject-fence.ts"].sort());
+    for (const f of W4T_FILES) expect(code(f), f).not.toMatch(DDL);
+    // the version-wide file only DELETEs (purge) and reads (counts)
+    expect(code(PROJECTION_VERSIONS)).not.toMatch(/\bINSERT\s+INTO\b|(?<!DO\s)\bUPDATE\s+[a-z_]+\s+SET\b/i);
+  });
+
+  it("the version purge lives ONLY in projection-versions.ts and is called ONLY by the workflow; the pointer is switched ONLY by the workflow", () => {
+    expect(offenders(/\bpurgeProjectionVersionRows\(/, (f) => f !== PROJECTION_VERSIONS && f !== REBUILD_WORKFLOW)).toEqual([]);
+    expect(code(REBUILD_WORKFLOW)).toMatch(/\bpurgeProjectionVersionRows\(tx,/);
+    // W4-T decision T3: the retired-version sweep has the same single home and single caller
+    expect(offenders(/\bpurgeProjectionVersionsBelow\(/, (f) => f !== PROJECTION_VERSIONS && f !== REBUILD_WORKFLOW)).toEqual([]);
+    expect(code(REBUILD_WORKFLOW)).toMatch(/\bpurgeProjectionVersionsBelow\(tx,/);
+    // W4-T decision T5: a purge counts its deletes and never materialises the deleted rows in the process
+    expect(code(PROJECTION_VERSIONS)).not.toMatch(MATERIALISING_DELETE);
+    // W4-T decision T7: the resume-row insert runs under the learner's purge guard
+    expect(code(REBUILD_WORKFLOW)).toMatch(/\bacquireUserGuard\(tx, userId\)/);
+    expect(offenders(/\bswitchProjectionPointer\(/, (f) => f !== PROJECTION_POINTER && f !== REBUILD_WORKFLOW)).toEqual([]);
+    expect(code(REBUILD_WORKFLOW)).toMatch(/\bswitchProjectionPointer\(tx,/);
+  });
+
+  it("the read model and the runtime READ the pointer: the read model inside its own snapshot, the consume pass after its fetch", () => {
+    expect(code(LEARNER_HOME_READ_MODEL)).toMatch(/readActiveProjectionVersion\(tx,/);
+    const root = code(COMPOSITION_ROOT);
+    expect(root).toMatch(/\breadActiveProjectionVersion\(l4,/);
+    expect(root).toMatch(/\breadLiveProjectionVersions\(l4,/);
+    expect(root).toMatch(/resolveTargets:\s*consumeTargets/);
+    expect(resolvesTargetsAfterFetch(code("src/backbone/consumer-batch.ts"))).toBe(true);
+    // the composition root wires the workflow (and the CLI only through the runtime)
+    expect(root).toMatch(/\bcreateProjectionRebuild\(/);
+    expect(offenders(/\bcreateProjectionRebuild\(/, (f) => f !== COMPOSITION_ROOT && f !== REBUILD_WORKFLOW)).toEqual([]);
+  });
+
+  it("the rebuild entry only composes: config, a read-only schema check, the composition root and the workflow's exit codes — and reads no env itself", () => {
+    const entry = code(REBUILD_ENTRY);
+    expect(importsOf(entry)).toEqual(["./config.js", "./db/migrate.js", "./rebuild/projection-rebuild.js", "./runtime/composition.js"]);
+    expect(entry).toMatch(/import \{ rebuildExitCode, REBUILD_EXIT_CODES \} from "\.\/rebuild\/projection-rebuild\.js";/);
+    // W4-T decision T8: it never migrates beside the live worker — a read-only catalog check, refused when unmigrated
+    expect(entry).toMatch(/import \{ missingRebuildSchemaRelations \} from "\.\/db\/migrate\.js";/);
+    expect(entry).not.toMatch(CLI_MIGRATES);
+    expect(entry).not.toMatch(DDL);
+    expect(entry).not.toMatch(/process\.env/);
+    expect(entry).not.toMatch(OWNER_CONTACT);
+    // it resolves the owner destinations through config.ts like the runner, but names no read-model vocabulary
+    expect(entry).not.toMatch(/learner_home|LearnerHome/i);
+    expect(sources.find((s) => s.file === BARREL)!.code).not.toMatch(/rebuild-index/);
+  });
+
+  it("…and every W4-T detector and allowance BITES", () => {
+    // vocabulary / owner contact in the workflow
+    expect(SOURCE_VOCAB.test("DELETE FROM learner_home_study_sessions")).toBe(true);
+    expect(SOURCE_VOCAB.test("PLANNER_DAYS_SOURCE_NAME")).toBe(true);
+    expect(OWNER_CONTACT.test('import { createProgressSnapshotClient } from "../sources/progress-snapshot-client.js";')).toBe(true);
+    expect(OWNER_CONTACT.test('import { createPreconditionResolver } from "../bootstrap/index.js";')).toBe(true);
+    // write targets: a pointer write from the workflow and a source-table write are both visible
+    expect(writeTargets("UPDATE projection_pointer SET active_version = 2")).toEqual(["projection_pointer"]);
+    expect(writeTargets("INSERT INTO learner_home_insights (a) VALUES (1)")).toEqual(["learner_home_insights"]);
+    expect(DDL.test("await tx`CREATE TABLE IF NOT EXISTS x (a int)`")).toBe(true);
+    // the allow-lists are exact files: a look-alike is not allowed
+    for (const lookAlike of ["src/rebuild/other.ts", "src/projection/projection-versions-v2.ts", "src/rebuild.ts"]) {
+      expect(W4T_FILES.includes(lookAlike), lookAlike).toBe(false);
+    }
+    expect(STUDY_SESSION_VOCAB_FILES_FOR_BITE.includes(REBUILD_WORKFLOW)).toBe(false);
+    expect(STUDY_SESSION_VOCAB_FILES_FOR_BITE.includes(REBUILD_ENTRY)).toBe(false);
+    expect(STUDY_SESSION_VOCAB_FILES_FOR_BITE.includes(PROJECTION_POINTER)).toBe(false);
+    expect(STUDY_SESSION_VOCAB_FILES_FOR_BITE.includes(PROJECTION_VERSIONS)).toBe(true);
+    // the after-fetch order detector bites on a resolution before the fetch
+    expect(resolvesTargetsAfterFetch("const t = await o.resolveTargets(); const m = await o.reader.fetchBatch(s, n);")).toBe(false);
+    expect(resolvesTargetsAfterFetch("const m = await o.reader.fetchBatch(s, n); const t = await o.resolveTargets();")).toBe(true);
+    // a purge that returns row columns, and a migrating CLI, are both visible
+    expect(MATERIALISING_DELETE.test("DELETE FROM projection_gap_buffer WHERE a = $1 RETURNING sequence")).toBe(true);
+    expect(MATERIALISING_DELETE.test("WITH d AS (DELETE FROM t WHERE a = $1 RETURNING 1) SELECT count(*)::int AS n FROM d")).toBe(false);
+    expect(CLI_MIGRATES.test("    await runReadApiMigrations(runtime.l4);")).toBe(true);
+    expect(CLI_MIGRATES.test("const missing = await missingRebuildSchemaRelations(runtime.l4);")).toBe(false);
+    // the entry import list is exact: an owner client import would change it
+    expect(importsOf('import { a } from "./config.js"; import { b } from "./sources/x.js";')).toEqual(["./config.js", "./sources/x.js"]);
   });
 });
 
