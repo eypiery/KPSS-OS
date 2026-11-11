@@ -7,31 +7,11 @@
  * Sıfır-payda kuralı (RT2-13): planlanan görev sayısı 0 ise (buffer günü,
  * ilan edilen dinlenme günü, sınav günü) disiplin hesaplanmaz — gün nötrdür,
  * `null` döner. Çağıran taraf (report.ts) bu günde streak'i kırmaz.
+ *
+ * W4-O — formülün TEK uygulaması artık `@kpss/contracts` içindeki
+ * `learner-home-metrics.ts`'tedir (BFF ve read-api aynı fonksiyonu çağırır;
+ * ikinci bir kopya kayamaz). Bu modül onu yalnızca yeniden dışa aktarır —
+ * mevcut tüm `@/domain/discipline` importları ve testleri değişmeden çalışır.
  */
-export type DisciplineInput = {
-  tasksTotal: number;
-  tasksCompleted: number;
-  questionsTarget: number;
-  questionsActual: number;
-  reviewsDue: number;
-  reviewsDone: number;
-};
-
-function cappedRatio(actual: number, target: number): number {
-  // Hedef 0 ise o bileşen zaten trivially karşılanmış sayılır (bölme-sıfıra
-  // NaN üretmez) — ör. günün SR kuyruğu boşsa tekrar oranı cezalandırmaz.
-  if (target <= 0) return 1;
-  return Math.min(1, actual / target);
-}
-
-export function calculateDisciplineScore(input: DisciplineInput): number | null {
-  if (input.tasksTotal === 0) return null;
-
-  const taskRatio = cappedRatio(input.tasksCompleted, input.tasksTotal);
-  const questionRatio = cappedRatio(input.questionsActual, input.questionsTarget);
-  const reviewRatio = cappedRatio(input.reviewsDone, input.reviewsDue);
-
-  const score = 0.5 * taskRatio + 0.3 * questionRatio + 0.2 * reviewRatio;
-
-  return Math.round(score * 100);
-}
+export { calculateDisciplineScore } from "@kpss/contracts";
+export type { DisciplineInput } from "@kpss/contracts";

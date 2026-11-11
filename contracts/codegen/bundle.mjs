@@ -63,6 +63,7 @@ export const MODULE_ORDER = [
   "queries/preparation.get-selected-preparation.v1.json",
   "queries/preparation.get-migrated-baseline-preparation.v1.json",
   "queries/account.get-materialization-eligibility.v1.json",
+  "queries/read-api.get-learner-home.v1.json",
 ];
 
 /**

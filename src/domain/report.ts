@@ -1,5 +1,8 @@
 import { calculateDisciplineScore } from "./discipline";
 
+export { computeStreakEndingAt } from "@kpss/contracts";
+export type { DayActivityState } from "@kpss/contracts";
+
 /**
  * Bölüm 8 ilke 1 / 10.14 — `daily_metrics` bir günün ham kayıtlarından
  * (`study_sessions`, `tasks`, `sr_reviews`) deterministik olarak yeniden
@@ -55,6 +58,8 @@ export type DailyMetricsSnapshot = {
 };
 
 /**
+ * `computeStreakEndingAt` (yukarıda yeniden dışa aktarılır) — gerekçesi:
+ *
  * P1-G Exit Gate #2 — `deriveDailyMetrics`'in streak alanı `previousStreak`
  * girdisine (yani başka bir günün ÖNCEDEN türetilmiş `daily_metrics`
  * satırına) bağımlıydı — bu, çapraz-gün bir "derived→derived" bağımlılığı
@@ -72,19 +77,12 @@ export type DailyMetricsSnapshot = {
  *
  * `days` programın başlangıcından hedef tarihe kadar (dahil), boşluksuz,
  * ASCENDING sırada beklenir — dönüş değeri son (en yeni) günün streak'idir.
+ *
+ * W4-O — `DayActivityState` ve `computeStreakEndingAt`'in TEK uygulaması artık
+ * `@kpss/contracts` içindeki `learner-home-metrics.ts`'tedir (BFF ve read-api
+ * aynı fonksiyonu çağırır). Bu modülün başındaki yeniden dışa aktarım mevcut
+ * tüm `@/domain/report` importlarını ve testlerini değişmeden çalıştırır.
  */
-export type DayActivityState = { isNeutralDay: boolean; isActive: boolean };
-
-export function computeStreakEndingAt(days: DayActivityState[]): number {
-  let streak = 0;
-  for (let i = days.length - 1; i >= 0; i--) {
-    const day = days[i];
-    if (day.isNeutralDay) continue; // nötr gün seriyi ne kırar ne uzatır — şeffaf geçilir.
-    if (!day.isActive) break; // nötr olmayan, aktivitesiz gün — seri burada kırılır.
-    streak++;
-  }
-  return streak;
-}
 
 export function deriveDailyMetrics(input: DailyRawData): DailyMetricsSnapshot {
   const disciplineScore = input.isNeutralDay

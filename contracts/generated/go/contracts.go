@@ -1137,3 +1137,178 @@ const (
 	GetMaterializationEligibilityFailureCodeMATERIALIZATIONNOTELIGIBLE               GetMaterializationEligibilityFailureCode = "MATERIALIZATION_NOT_ELIGIBLE"
 	GetMaterializationEligibilityFailureCodeMATERIALIZATIONELIGIBILITYNOTESTABLISHED GetMaterializationEligibilityFailureCode = "MATERIALIZATION_ELIGIBILITY_NOT_ESTABLISHED"
 )
+
+// The learner whose home read model is requested. `userId` is accepted only from an authenticated internal service caller (the BFF, after it authenticated the session). The Preparation is NOT a request field: read-api resolves the learner's selected Preparation itself (§R5.2) — a caller can never point the read at another Preparation.
+type GetLearnerHomeRequest struct {
+	UserID string `json:"userId"` // required
+}
+
+// The learner's home read model for ONE Preparation (§R5.2 — never an aggregate across Preparations) with its freshness metadata (§R7): the projection version, the composition instant, the TRT calendar date the tiles were computed for, and per source the applied watermark and stream state.
+type GetLearnerHomeResponse struct {
+	UserID            string                       `json:"userId"`            // required
+	PreparationID     interface{}                  `json:"preparationId"`     // required
+	ProjectionVersion int64                        `json:"projectionVersion"` // required
+	AsOf              string                       `json:"asOf"`              // required
+	Today             string                       `json:"today"`             // required
+	Sources           []LearnerHomeSourceFreshness `json:"sources"`           // required
+	Tiles             LearnerHomeTiles             `json:"tiles"`             // required
+}
+
+// The ordered projection sources a LearnerHome tile is composed from — exactly the read-api source names (`services/read-api/src/projection/*-source.ts`).
+type LearnerHomeSourceName string
+
+const (
+	LearnerHomeSourceNameProgressStudySessions LearnerHomeSourceName = "progress.study_sessions"
+	LearnerHomeSourceNamePlannerDays           LearnerHomeSourceName = "planner.days"
+	LearnerHomeSourceNameAssessmentExams       LearnerHomeSourceName = "assessment.exams"
+	LearnerHomeSourceNameProgressReviewItems   LearnerHomeSourceName = "progress.review_items"
+	LearnerHomeSourceNameAnalyticsInsights     LearnerHomeSourceName = "analytics.insights"
+)
+
+// The learner's stream state of one source in read-api (`projection_checkpoints.stream_state`). WARMING: no baseline applied yet — the dependent tiles are `warming` (§R5.1). LIVE: applied in order. GAP / QUARANTINED: the last applied state is served (a last-known projection, §R5.1) while the stream reconciles.
+type LearnerHomeStreamState string
+
+const (
+	LearnerHomeStreamStateWARMING     LearnerHomeStreamState = "WARMING"
+	LearnerHomeStreamStateLIVE        LearnerHomeStreamState = "LIVE"
+	LearnerHomeStreamStateGAP         LearnerHomeStreamState = "GAP"
+	LearnerHomeStreamStateQUARANTINED LearnerHomeStreamState = "QUARANTINED"
+)
+
+// The freshness of one source for this learner (§R7).
+type LearnerHomeSourceFreshness struct {
+	Source      LearnerHomeSourceName  `json:"source"`      // required
+	Watermark   int64                  `json:"watermark"`   // required
+	StreamState LearnerHomeStreamState `json:"streamState"` // required
+}
+
+// `ready`: the tile carries its `value`. `warming`: a source the tile depends on is WARMING (or the Preparation is not yet resolved) — the tile carries no value and the caller shows a warming state or its own fallback (§R5.1).
+type LearnerHomeTileStatus string
+
+const (
+	LearnerHomeTileStatusReady   LearnerHomeTileStatus = "ready"
+	LearnerHomeTileStatusWarming LearnerHomeTileStatus = "warming"
+)
+
+// The `ready` branch of every tile: `status` is `ready` and `value` is present (its shape is the enclosing tile's `value`).
+type LearnerHomeReadyTile struct {
+	Status string      `json:"status"` // required
+	Value  interface{} `json:"value"`  // required
+}
+
+// The `warming` branch of every tile: `status` is `warming` and there is NO `value` (never a guess).
+type LearnerHomeWarmingTile struct {
+	Status string `json:"status"` // required
+}
+
+// One task of today's program day (dashboard `DashboardTask`).
+type LearnerHomeTask struct {
+	ID     string            `json:"id"`     // required
+	Title  string            `json:"title"`  // required
+	Type   PlannerTaskType   `json:"type"`   // required
+	Status PlannerTaskStatus `json:"status"` // required
+}
+
+// The program has not started yet: its first day lies `startsInDays` (>= 1) days after `today` (dashboard `ProgramStartInfo`).
+type LearnerHomeProgramStart struct {
+	StartsInDays int64  `json:"startsInDays"` // required
+	StartDate    string `json:"startDate"`    // required
+}
+
+// The week window `today-7 .. today-1` (dashboard `WeekSummary`): task totals and questions target from the planner days of the window, questions answered from the study sessions of the window. `reviewsDone` / `reviewsDue` mirror the canonical daily formula, which derives both as 0.
+type LearnerHomeWeekSummary struct {
+	TasksCompleted  int64 `json:"tasksCompleted"`  // required
+	TasksTotal      int64 `json:"tasksTotal"`      // required
+	TasksCarried    int64 `json:"tasksCarried"`    // required
+	QuestionsActual int64 `json:"questionsActual"` // required
+	QuestionsTarget int64 `json:"questionsTarget"` // required
+	ReviewsDone     int64 `json:"reviewsDone"`     // required
+	ReviewsDue      int64 `json:"reviewsDue"`      // required
+}
+
+// One due review item of the 'forgetting risk' tile. The display label is NOT carried: the BFF renders it from `topicId` with the static curriculum catalog exactly as the fan-out does (`<subject> · <topic>`, or a generic label when the key is unknown or null).
+type LearnerHomeAtRiskTopic struct {
+	ID      string  `json:"id"`      // required
+	TopicID *string `json:"topicId"` // required, nullable
+}
+
+// The total net of the latest exam and of the one before it (dashboard `ExamTrend`; newest first by exam date, then creation instant).
+type LearnerHomeExamTrend struct {
+	LatestNet   float64  `json:"latestNet"`   // required
+	PreviousNet *float64 `json:"previousNet"` // required, nullable
+}
+
+// The insight strip: the first `aktif` insight by severity (kritik > uyari > bilgi), then most recent (dashboard `ActiveInsight`).
+type LearnerHomeActiveInsight struct {
+	ID       string          `json:"id"`       // required
+	Title    string          `json:"title"`    // required
+	Body     string          `json:"body"`     // required
+	Severity InsightSeverity `json:"severity"` // required
+}
+
+// Today's tasks (empty when today has no program day). Sources: planner.days.
+type LearnerHomeTodayTasksTile struct {
+	Status LearnerHomeTileStatus `json:"status"`          // required
+	Value  *[]LearnerHomeTask    `json:"value,omitempty"` // optional
+}
+
+// The not-yet-started program notice; `null` when the program has started or has no day. Sources: planner.days.
+type LearnerHomeProgramStartTile struct {
+	Status LearnerHomeTileStatus `json:"status"`          // required
+	Value  interface{}           `json:"value,omitempty"` // optional
+}
+
+// The week summary; `null` when the window has neither a planned task nor a questions target. Sources: planner.days, progress.study_sessions.
+type LearnerHomeWeekSummaryTile struct {
+	Status LearnerHomeTileStatus `json:"status"`          // required
+	Value  interface{}           `json:"value,omitempty"` // optional
+}
+
+// The first 3 due review items (`nextReviewDate <= today`, earliest first). Sources: progress.review_items.
+type LearnerHomeAtRiskTopicsTile struct {
+	Status LearnerHomeTileStatus     `json:"status"`          // required
+	Value  *[]LearnerHomeAtRiskTopic `json:"value,omitempty"` // optional
+}
+
+// The number of due review items, each counted ONCE. Sources: progress.review_items.
+type LearnerHomeReviewQueueCountTile struct {
+	Status LearnerHomeTileStatus `json:"status"`          // required
+	Value  *int64                `json:"value,omitempty"` // optional
+}
+
+// The exam trend; `null` when the learner has no exam. Sources: assessment.exams.
+type LearnerHomeExamTrendTile struct {
+	Status LearnerHomeTileStatus `json:"status"`          // required
+	Value  interface{}           `json:"value,omitempty"` // optional
+}
+
+// The insight strip; `null` when the learner has no `aktif` insight. Sources: analytics.insights.
+type LearnerHomeActiveInsightTile struct {
+	Status LearnerHomeTileStatus `json:"status"`          // required
+	Value  interface{}           `json:"value,omitempty"` // optional
+}
+
+// Today's discipline score (0–100), or `null` on a neutral day or a day without planned tasks. Sources: planner.days, progress.study_sessions.
+type LearnerHomeDisciplineScoreTile struct {
+	Status LearnerHomeTileStatus `json:"status"`          // required
+	Value  *int64                `json:"value,omitempty"` // optional, nullable
+}
+
+// The streak ending today (neutral days are transparent, an inactive non-neutral day breaks it). Sources: planner.days, progress.study_sessions.
+type LearnerHomeStreakTile struct {
+	Status LearnerHomeTileStatus `json:"status"`          // required
+	Value  *int64                `json:"value,omitempty"` // optional
+}
+
+// Every dashboard tile of the read model; each is `{ status: 'ready', value }` or `{ status: 'warming' }`.
+type LearnerHomeTiles struct {
+	TodayTasks       LearnerHomeTodayTasksTile       `json:"todayTasks"`       // required
+	ProgramStart     LearnerHomeProgramStartTile     `json:"programStart"`     // required
+	WeekSummary      LearnerHomeWeekSummaryTile      `json:"weekSummary"`      // required
+	AtRiskTopics     LearnerHomeAtRiskTopicsTile     `json:"atRiskTopics"`     // required
+	ReviewQueueCount LearnerHomeReviewQueueCountTile `json:"reviewQueueCount"` // required
+	ExamTrend        LearnerHomeExamTrendTile        `json:"examTrend"`        // required
+	ActiveInsight    LearnerHomeActiveInsightTile    `json:"activeInsight"`    // required
+	DisciplineScore  LearnerHomeDisciplineScoreTile  `json:"disciplineScore"`  // required
+	Streak           LearnerHomeStreakTile           `json:"streak"`           // required
+}

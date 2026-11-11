@@ -616,6 +616,162 @@ export type InsightChangedAggregateType = 'learner_insights';
  * The typed failures of this query, carried as the stable `code` of the repository's canonical error taxonomy (Node ServiceError detail code). `SNAPSHOT_STALE`: a continuation page was requested after the learner's insight stream sequence moved past the sequence the cursor was issued at — the snapshot is no longer a single consistent state; the caller MUST restart from the first page. `INVALID_CURSOR`: the cursor is malformed, of an unsupported version, or was issued for a different learner. Never a silent stitch of pages from different source states.
  */
 export type GetInsightSnapshotFailureCode = 'SNAPSHOT_STALE' | 'INVALID_CURSOR';
+/**
+ * The source.
+ */
+export type LearnerHomeSourceName =
+  'progress.study_sessions' | 'planner.days' | 'assessment.exams' | 'progress.review_items' | 'analytics.insights';
+/**
+ * The learner's stream state of this source.
+ */
+export type LearnerHomeStreamState = 'WARMING' | 'LIVE' | 'GAP' | 'QUARANTINED';
+/**
+ * Today's tasks.
+ */
+export type LearnerHomeTodayTasksTile = (LearnerHomeReadyTile | LearnerHomeWarmingTile) & {
+  status: LearnerHomeTileStatus;
+  /**
+   * Today's tasks in program order.
+   *
+   * @maxItems 100
+   */
+  value?: LearnerHomeTask[];
+};
+/**
+ * ready | warming.
+ */
+export type LearnerHomeTileStatus = 'ready' | 'warming';
+/**
+ * The task type.
+ */
+export type PlannerTaskType1 =
+  'konu_calisma' | 'soru_cozumu' | 'tekrar' | 'deneme' | 'deneme_analizi' | 'yanlis_analizi';
+/**
+ * The task status.
+ */
+export type PlannerTaskStatus1 = 'bekliyor' | 'tamamlandi' | 'devredildi' | 'iptal';
+/**
+ * The program-not-started notice.
+ */
+export type LearnerHomeProgramStartTile = (LearnerHomeReadyTile | LearnerHomeWarmingTile) & {
+  status: LearnerHomeTileStatus1;
+  /**
+   * The program start, or `null`.
+   */
+  value?: LearnerHomeProgramStart | null;
+};
+/**
+ * ready | warming.
+ */
+export type LearnerHomeTileStatus1 = 'ready' | 'warming';
+/**
+ * The week summary.
+ */
+export type LearnerHomeWeekSummaryTile = (LearnerHomeReadyTile | LearnerHomeWarmingTile) & {
+  status: LearnerHomeTileStatus2;
+  /**
+   * The week summary, or `null`.
+   */
+  value?: LearnerHomeWeekSummary | null;
+};
+/**
+ * ready | warming.
+ */
+export type LearnerHomeTileStatus2 = 'ready' | 'warming';
+/**
+ * The forgetting-risk items.
+ */
+export type LearnerHomeAtRiskTopicsTile = (LearnerHomeReadyTile | LearnerHomeWarmingTile) & {
+  status: LearnerHomeTileStatus3;
+  /**
+   * At most 3 due items.
+   *
+   * @maxItems 3
+   */
+  value?:
+    | []
+    | [LearnerHomeAtRiskTopic]
+    | [LearnerHomeAtRiskTopic, LearnerHomeAtRiskTopic]
+    | [LearnerHomeAtRiskTopic, LearnerHomeAtRiskTopic, LearnerHomeAtRiskTopic];
+};
+/**
+ * ready | warming.
+ */
+export type LearnerHomeTileStatus3 = 'ready' | 'warming';
+/**
+ * The due review count.
+ */
+export type LearnerHomeReviewQueueCountTile = (LearnerHomeReadyTile | LearnerHomeWarmingTile) & {
+  status: LearnerHomeTileStatus4;
+  /**
+   * Due items (`aktif`, `nextReviewDate <= today`).
+   */
+  value?: number;
+};
+/**
+ * ready | warming.
+ */
+export type LearnerHomeTileStatus4 = 'ready' | 'warming';
+/**
+ * The exam trend.
+ */
+export type LearnerHomeExamTrendTile = (LearnerHomeReadyTile | LearnerHomeWarmingTile) & {
+  status: LearnerHomeTileStatus5;
+  /**
+   * The exam trend, or `null`.
+   */
+  value?: LearnerHomeExamTrend | null;
+};
+/**
+ * ready | warming.
+ */
+export type LearnerHomeTileStatus5 = 'ready' | 'warming';
+/**
+ * The insight strip.
+ */
+export type LearnerHomeActiveInsightTile = (LearnerHomeReadyTile | LearnerHomeWarmingTile) & {
+  status: LearnerHomeTileStatus6;
+  /**
+   * The active insight, or `null`.
+   */
+  value?: LearnerHomeActiveInsight | null;
+};
+/**
+ * ready | warming.
+ */
+export type LearnerHomeTileStatus6 = 'ready' | 'warming';
+/**
+ * The insight severity.
+ */
+export type InsightSeverity2 = 'bilgi' | 'uyari' | 'kritik';
+/**
+ * Today's discipline score.
+ */
+export type LearnerHomeDisciplineScoreTile = (LearnerHomeReadyTile | LearnerHomeWarmingTile) & {
+  status: LearnerHomeTileStatus7;
+  /**
+   * The score, or `null`.
+   */
+  value?: number | null;
+};
+/**
+ * ready | warming.
+ */
+export type LearnerHomeTileStatus7 = 'ready' | 'warming';
+/**
+ * The streak.
+ */
+export type LearnerHomeStreakTile = (LearnerHomeReadyTile | LearnerHomeWarmingTile) & {
+  status: LearnerHomeTileStatus8;
+  /**
+   * The streak in days.
+   */
+  value?: number;
+};
+/**
+ * ready | warming.
+ */
+export type LearnerHomeTileStatus8 = 'ready' | 'warming';
 
 /**
  * Aggregate root for the KPSS-OS language-neutral contract pipeline (M9.1 / M11 deliverable 1). Code generators (TypeScript / Java / Kotlin / Go) run against a resolved bundle of THIS document; every named contract type comes from the modular schema resources under shared/ events/ commands/ queries/, referenced by canonical absolute $id. This aggregate object is a generation + coverage vehicle only — it is never instantiated at runtime. Every canonical schema resource MUST be reachable from here (contracts/codegen/registry.mjs enforces exact coverage).
@@ -683,6 +839,8 @@ export interface KpssNeutralContracts {
   getInsightSnapshotRequest: GetInsightSnapshotRequest;
   getInsightSnapshotResponse: GetInsightSnapshotResponse;
   getInsightSnapshotFailureCode: GetInsightSnapshotFailureCode;
+  getLearnerHomeRequest: GetLearnerHomeRequest;
+  getLearnerHomeResponse: GetLearnerHomeResponse;
 }
 /**
  * Tolerant-reader envelope shape. Accepts a legacy (pre-M9.2) 7-field envelope AND an enriched one. The generic `version` accepts any MAJOR.MINOR.PATCH; a concrete event contract pins its envelope MAJOR to its own x-contract.version (see events/*.json). Every M9.2 field is optional here; a new producer emits EnrichedEventEnvelope.
@@ -1966,4 +2124,204 @@ export interface GetInsightSnapshotResponse {
    * Opaque cursor for the next page, or `null` on the final page.
    */
   nextCursor: string | null;
+}
+/**
+ * The learner whose home read model is requested. `userId` is accepted only from an authenticated internal service caller (the BFF, after it authenticated the session). The Preparation is NOT a request field: read-api resolves the learner's selected Preparation itself (§R5.2) — a caller can never point the read at another Preparation.
+ */
+export interface GetLearnerHomeRequest {
+  /**
+   * The learner. Strict UUID.
+   */
+  userId: string;
+}
+/**
+ * The learner's home read model for ONE Preparation (§R5.2 — never an aggregate across Preparations) with its freshness metadata (§R7): the projection version, the composition instant, the TRT calendar date the tiles were computed for, and per source the applied watermark and stream state.
+ */
+export interface GetLearnerHomeResponse {
+  /**
+   * The learner (echo of the request).
+   */
+  userId: string;
+  /**
+   * The Preparation the tiles are scoped to (the learner's selected — today migrated-baseline — Preparation, resolved by read-api, §R5.2), or `null` while it is not yet resolved; then EVERY tile is `warming` (a predicate-level rule JSON Schema does not express).
+   */
+  preparationId: string | null;
+  /**
+   * The LearnerHome projection version the tiles were read from (the `projection_version` of the L4 rows and checkpoints; a rebuild writes version + 1 beside it, §R10).
+   */
+  projectionVersion: number;
+  /**
+   * The instant read-api composed this response, as an RFC 3339 UTC timestamp (`Z`, up to microsecond precision).
+   */
+  asOf: string;
+  /**
+   * The Europe/Istanbul calendar date the tiles were computed for (`today` of the dashboard formulas: today's tasks, the week window `today-7 .. today-1`, due items `nextReviewDate <= today`, program start).
+   */
+  today: string;
+  /**
+   * EXACTLY one freshness entry per LearnerHome source (every `LearnerHomeSourceName` once, in that enum's order) — §R7 per-source watermark / sequence.
+   *
+   * @minItems 5
+   * @maxItems 5
+   */
+  sources: [
+    LearnerHomeSourceFreshness,
+    LearnerHomeSourceFreshness,
+    LearnerHomeSourceFreshness,
+    LearnerHomeSourceFreshness,
+    LearnerHomeSourceFreshness,
+  ];
+  tiles: LearnerHomeTiles;
+}
+/**
+ * The freshness of one source for this learner (§R7).
+ */
+export interface LearnerHomeSourceFreshness {
+  source: LearnerHomeSourceName;
+  /**
+   * The learner's last applied stream sequence of this source (`projection_checkpoints.last_applied_sequence`); 0 when nothing has been applied. The causal read-your-writes check (W4-R, §R6) compares it with a session's write high-water.
+   */
+  watermark: number;
+  streamState: LearnerHomeStreamState;
+}
+/**
+ * The dashboard tiles.
+ */
+export interface LearnerHomeTiles {
+  todayTasks: LearnerHomeTodayTasksTile;
+  programStart: LearnerHomeProgramStartTile;
+  weekSummary: LearnerHomeWeekSummaryTile;
+  atRiskTopics: LearnerHomeAtRiskTopicsTile;
+  reviewQueueCount: LearnerHomeReviewQueueCountTile;
+  examTrend: LearnerHomeExamTrendTile;
+  activeInsight: LearnerHomeActiveInsightTile;
+  disciplineScore: LearnerHomeDisciplineScoreTile;
+  streak: LearnerHomeStreakTile;
+}
+/**
+ * The `ready` branch of every tile: `status` is `ready` and `value` is present (its shape is the enclosing tile's `value`).
+ */
+export interface LearnerHomeReadyTile {
+  /**
+   * Always `ready`.
+   */
+  status: 'ready';
+  /**
+   * The tile value (constrained by the enclosing tile).
+   */
+  value: unknown;
+}
+/**
+ * The `warming` branch of every tile: `status` is `warming` and there is NO `value` (never a guess).
+ */
+export interface LearnerHomeWarmingTile {
+  /**
+   * Always `warming`.
+   */
+  status: 'warming';
+}
+/**
+ * One task of today's program day (dashboard `DashboardTask`).
+ */
+export interface LearnerHomeTask {
+  /**
+   * The Planner task id.
+   */
+  id: string;
+  /**
+   * The task title, 1–200 characters (Unicode code points; the `planner.day.changed` bound).
+   */
+  title: string;
+  type: PlannerTaskType1;
+  status: PlannerTaskStatus1;
+}
+/**
+ * The program has not started yet: its first day lies `startsInDays` (>= 1) days after `today` (dashboard `ProgramStartInfo`).
+ */
+export interface LearnerHomeProgramStart {
+  /**
+   * Whole calendar days from `today` to `startDate`.
+   */
+  startsInDays: number;
+  /**
+   * The date of the program's first day.
+   */
+  startDate: string;
+}
+/**
+ * The week window `today-7 .. today-1` (dashboard `WeekSummary`): task totals and questions target from the planner days of the window, questions answered from the study sessions of the window. `reviewsDone` / `reviewsDue` mirror the canonical daily formula, which derives both as 0.
+ */
+export interface LearnerHomeWeekSummary {
+  /**
+   * Completed tasks in the window.
+   */
+  tasksCompleted: number;
+  /**
+   * Planned tasks in the window.
+   */
+  tasksTotal: number;
+  /**
+   * Carried tasks in the window.
+   */
+  tasksCarried: number;
+  /**
+   * Questions answered in the window.
+   */
+  questionsActual: number;
+  /**
+   * Questions target of the window.
+   */
+  questionsTarget: number;
+  /**
+   * Always 0 today (the canonical daily formula).
+   */
+  reviewsDone: number;
+  /**
+   * Always 0 today (the canonical daily formula).
+   */
+  reviewsDue: number;
+}
+/**
+ * One due review item of the 'forgetting risk' tile. The display label is NOT carried: the BFF renders it from `topicId` with the static curriculum catalog exactly as the fan-out does (`<subject> · <topic>`, or a generic label when the key is unknown or null).
+ */
+export interface LearnerHomeAtRiskTopic {
+  /**
+   * The review item id.
+   */
+  id: string;
+  /**
+   * The canonical `@kpss/curriculum` topic key of the item, or `null`.
+   */
+  topicId: string | null;
+}
+/**
+ * The total net of the latest exam and of the one before it (dashboard `ExamTrend`; newest first by exam date, then creation instant).
+ */
+export interface LearnerHomeExamTrend {
+  /**
+   * Total net of the latest exam (the sum of its subject nets, rounded to two decimals).
+   */
+  latestNet: number;
+  /**
+   * Total net of the previous exam, or `null` when there is only one exam.
+   */
+  previousNet: number | null;
+}
+/**
+ * The insight strip: the first `aktif` insight by severity (kritik > uyari > bilgi), then most recent (dashboard `ActiveInsight`).
+ */
+export interface LearnerHomeActiveInsight {
+  /**
+   * The insight id.
+   */
+  id: string;
+  /**
+   * The display title (the `insight.changed` bound).
+   */
+  title: string;
+  /**
+   * The display body (the `insight.changed` bound).
+   */
+  body: string;
+  severity: InsightSeverity2;
 }

@@ -117,6 +117,27 @@ import type {
   InsightStatus as LegacyInsightStatus,
   InsightType as LegacyInsightType,
 } from "./analytics.js";
+import type {
+  LEARNER_HOME_SOURCE_NAMES as W4oSourceNames,
+  LEARNER_HOME_STREAM_STATES as W4oStreamStates,
+  LEARNER_HOME_TILE_STATUSES as W4oTileStatuses,
+  LearnerHomeActiveInsight as W4oActiveInsight,
+  LearnerHomeAtRiskTopic as W4oAtRiskTopic,
+  LearnerHomeRequest as W4oRequest,
+  LearnerHomeResponse as W4oResponse,
+  LearnerHomeSourceFreshness as W4oSourceFreshness,
+  LearnerHomeTask as W4oTask,
+  LearnerHomeTile as W4oTile,
+  LearnerHomeTileValues as W4oTileValues,
+  LearnerHomeTiles as W4oTiles,
+  isLearnerHomeRequest as W4oRequestGuard,
+  isLearnerHomeResponse as W4oResponseGuard,
+} from "./learner-home-read-model.js";
+import type {
+  LearnerHomeExamTrend as W4oExamTrend,
+  LearnerHomeProgramStart as W4oProgramStart,
+  LearnerHomeWeekSummary as W4oWeekSummary,
+} from "./learner-home-metrics.js";
 import type * as neutral from "./generated/index.js";
 
 // --- assertion helpers -----------------------------------------------------
@@ -797,3 +818,72 @@ export type _NegW4nInsightTombstoneTitle = Expect<Equal<keyof neutral.InsightTom
 // prettier-ignore
 // @ts-expect-error — the severity domain is closed
 export type _NegW4nInsightSeverityUnknown = Expect<Assignable<"acil", neutral.InsightSeverity>>;
+
+// --- W4-O: readApi.getLearnerHome v1 (LearnerHome read model) ----------------------------------------------------------
+// The value objects, the freshness entry, the request and the enums are EXACTLY the generated types. A tile is
+// `{ status: 'ready', value } | { status: 'warming' }`; the generated tile is `(LearnerHomeReadyTile |
+// LearnerHomeWarmingTile) & { status; value? }`: the hand-written tile is assignable to it (checked on 1-tuples —
+// `Assignable` distributes over a union `Sub`), and its `value` minus the optional-property `undefined` and its
+// `status` are exactly the hand-written ones (the reverse assignment fails only on that `undefined`). Where json-schema-to-typescript
+// renders a small `maxItems` as a tuple (the at-risk list, <= 3; `sources`, exactly 5) the hand-written array type is
+// the documented compatible SUPERTYPE: generated -> hand-written is assignable, and the predicates enforce the bound.
+export type _W4oTask = Expect<Equal<W4oTask, neutral.LearnerHomeTask>>;
+export type _W4oAtRiskTopic = Expect<Equal<W4oAtRiskTopic, neutral.LearnerHomeAtRiskTopic>>;
+export type _W4oActiveInsight = Expect<Equal<W4oActiveInsight, neutral.LearnerHomeActiveInsight>>;
+export type _W4oProgramStart = Expect<Equal<W4oProgramStart, neutral.LearnerHomeProgramStart>>;
+export type _W4oWeekSummary = Expect<Equal<W4oWeekSummary, neutral.LearnerHomeWeekSummary>>;
+export type _W4oExamTrend = Expect<Equal<W4oExamTrend, neutral.LearnerHomeExamTrend>>;
+export type _W4oSourceFreshness = Expect<Equal<W4oSourceFreshness, neutral.LearnerHomeSourceFreshness>>;
+export type _W4oRequest = Expect<Equal<W4oRequest, neutral.GetLearnerHomeRequest>>;
+export type _W4oSourceNames = Expect<Equal<(typeof W4oSourceNames)[number], neutral.LearnerHomeSourceName>>;
+export type _W4oStreamStates = Expect<Equal<(typeof W4oStreamStates)[number], neutral.LearnerHomeStreamState>>;
+export type _W4oTileStatuses = Expect<Equal<(typeof W4oTileStatuses)[number], neutral.LearnerHomeTileStatus>>;
+export type _W4oTileKeys = Expect<Equal<keyof W4oTiles, keyof neutral.LearnerHomeTiles>>;
+export type _W4oTodayTasksTile = Expect<Assignable<[W4oTile<W4oTileValues["todayTasks"]>], [neutral.LearnerHomeTodayTasksTile]>>;
+export type _W4oTodayTasksTileValue = Expect<Equal<Exclude<neutral.LearnerHomeTodayTasksTile["value"], undefined>, W4oTileValues["todayTasks"]>>;
+export type _W4oTodayTasksTileStatus = Expect<Equal<neutral.LearnerHomeTodayTasksTile["status"], "ready" | "warming">>;
+export type _W4oProgramStartTile = Expect<Assignable<[W4oTile<W4oTileValues["programStart"]>], [neutral.LearnerHomeProgramStartTile]>>;
+export type _W4oProgramStartTileValue = Expect<Equal<Exclude<neutral.LearnerHomeProgramStartTile["value"], undefined>, W4oTileValues["programStart"]>>;
+export type _W4oProgramStartTileStatus = Expect<Equal<neutral.LearnerHomeProgramStartTile["status"], "ready" | "warming">>;
+export type _W4oWeekSummaryTile = Expect<Assignable<[W4oTile<W4oTileValues["weekSummary"]>], [neutral.LearnerHomeWeekSummaryTile]>>;
+export type _W4oWeekSummaryTileValue = Expect<Equal<Exclude<neutral.LearnerHomeWeekSummaryTile["value"], undefined>, W4oTileValues["weekSummary"]>>;
+export type _W4oWeekSummaryTileStatus = Expect<Equal<neutral.LearnerHomeWeekSummaryTile["status"], "ready" | "warming">>;
+export type _W4oAtRiskTopicsTileValue = Expect<Assignable<[Exclude<neutral.LearnerHomeAtRiskTopicsTile["value"], undefined>], [W4oTileValues["atRiskTopics"]]>>;
+export type _W4oAtRiskTopicsTileStatus = Expect<Equal<neutral.LearnerHomeAtRiskTopicsTile["status"], "ready" | "warming">>;
+export type _W4oReviewQueueCountTile = Expect<Assignable<[W4oTile<W4oTileValues["reviewQueueCount"]>], [neutral.LearnerHomeReviewQueueCountTile]>>;
+export type _W4oReviewQueueCountTileValue = Expect<Equal<Exclude<neutral.LearnerHomeReviewQueueCountTile["value"], undefined>, W4oTileValues["reviewQueueCount"]>>;
+export type _W4oReviewQueueCountTileStatus = Expect<Equal<neutral.LearnerHomeReviewQueueCountTile["status"], "ready" | "warming">>;
+export type _W4oExamTrendTile = Expect<Assignable<[W4oTile<W4oTileValues["examTrend"]>], [neutral.LearnerHomeExamTrendTile]>>;
+export type _W4oExamTrendTileValue = Expect<Equal<Exclude<neutral.LearnerHomeExamTrendTile["value"], undefined>, W4oTileValues["examTrend"]>>;
+export type _W4oExamTrendTileStatus = Expect<Equal<neutral.LearnerHomeExamTrendTile["status"], "ready" | "warming">>;
+export type _W4oActiveInsightTile = Expect<Assignable<[W4oTile<W4oTileValues["activeInsight"]>], [neutral.LearnerHomeActiveInsightTile]>>;
+export type _W4oActiveInsightTileValue = Expect<Equal<Exclude<neutral.LearnerHomeActiveInsightTile["value"], undefined>, W4oTileValues["activeInsight"]>>;
+export type _W4oActiveInsightTileStatus = Expect<Equal<neutral.LearnerHomeActiveInsightTile["status"], "ready" | "warming">>;
+export type _W4oDisciplineScoreTile = Expect<Assignable<[W4oTile<W4oTileValues["disciplineScore"]>], [neutral.LearnerHomeDisciplineScoreTile]>>;
+export type _W4oDisciplineScoreTileValue = Expect<Equal<Exclude<neutral.LearnerHomeDisciplineScoreTile["value"], undefined>, W4oTileValues["disciplineScore"]>>;
+export type _W4oDisciplineScoreTileStatus = Expect<Equal<neutral.LearnerHomeDisciplineScoreTile["status"], "ready" | "warming">>;
+export type _W4oStreakTile = Expect<Assignable<[W4oTile<W4oTileValues["streak"]>], [neutral.LearnerHomeStreakTile]>>;
+export type _W4oStreakTileValue = Expect<Equal<Exclude<neutral.LearnerHomeStreakTile["value"], undefined>, W4oTileValues["streak"]>>;
+export type _W4oStreakTileStatus = Expect<Equal<neutral.LearnerHomeStreakTile["status"], "ready" | "warming">>;
+export type _W4oResponseSources = Expect<Equal<neutral.GetLearnerHomeResponse["sources"][number], W4oSourceFreshness>>;
+export type _W4oResponseSourcesBack = Expect<Assignable<[neutral.GetLearnerHomeResponse["sources"]], [W4oResponse["sources"]]>>;
+export type _W4oResponseScalars = Expect<Equal<Omit<W4oResponse, "sources" | "tiles">, Omit<neutral.GetLearnerHomeResponse, "sources" | "tiles">>>;
+export type _W4oRequestGuardNarrows = Expect<
+  Equal<typeof W4oRequestGuard extends (v: unknown) => v is infer R ? R : never, neutral.GetLearnerHomeRequest>
+>;
+export type _W4oResponseGuardNarrows = Expect<Equal<typeof W4oResponseGuard extends (v: unknown) => v is infer R ? R : never, W4oResponse>>;
+// prettier-ignore
+// @ts-expect-error — a `ready` tile without its value is NOT a tile
+export type _NegW4oReadyWithoutValue = Expect<Assignable<{ status: "ready" }, neutral.LearnerHomeStreakTile>>;
+// prettier-ignore
+// @ts-expect-error — the streak value is a number, never a string
+export type _NegW4oStreakString = Expect<Assignable<{ status: "ready"; value: string }, neutral.LearnerHomeStreakTile>>;
+// prettier-ignore
+// @ts-expect-error — the response always names the Preparation key (null while unresolved)
+export type _NegW4oResponseWithoutPreparation = Expect<Assignable<Omit<neutral.GetLearnerHomeResponse, "preparationId">, neutral.GetLearnerHomeResponse>>;
+// prettier-ignore
+// @ts-expect-error — the request carries no Preparation selector (read-api resolves it)
+export type _NegW4oRequestPreparation = Expect<Equal<keyof neutral.GetLearnerHomeRequest, keyof neutral.GetLearnerHomeRequest | "preparationId">>;
+// prettier-ignore
+// @ts-expect-error — the at-risk topic carries NO display label (the BFF renders it from the topic key)
+export type _NegW4oAtRiskLabel = Expect<Equal<keyof neutral.LearnerHomeAtRiskTopic, keyof neutral.LearnerHomeAtRiskTopic | "label">>;

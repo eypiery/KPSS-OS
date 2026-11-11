@@ -1,0 +1,376 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.kpss-os.dev/schema/queries/read-api.get-learner-home.v1.json",
+  "title": "readApi.getLearnerHome query (v1)",
+  "description": "Query: the LearnerHomeReadModel of ONE learner — the dashboard tiles composed by read-api from its L4 operational projections for the learner's selected (today: migrated-baseline) Preparation, together with the freshness metadata every operational projection must expose (W4-O, docs/architecture/W4O_TO_W4T_READ_PATH.md; PLATFORM_ARCHITECTURE §R5–§R7). Each tile carries exactly the value `src/app/(app)/dashboard-data.ts` produces for it by fan-out, computed with the ONE shared implementation of the pure dashboard formulas (`packages/contracts/src/learner-home-metrics.ts` — discipline score, streak, week summary, due-review count, at-risk selection, active-insight selection, exam trend, program start); the only intended difference is the review-queue count, which counts every due item ONCE (the fan-out counts overdue items twice). A tile whose source stream is WARMING is `{ status: 'warming' }` instead of a guess (§R5.1); otherwise it is `{ status: 'ready', value }`. It is NOT a browser endpoint, NOT an owner (authoritative) read and NOT a rebuild source. INTERNAL / service-caller only: the request names the learner explicitly because the BFF (caller `core`) asks on behalf of the session it has already authenticated; that identity is only ever accepted from an authenticated internal service caller and must never become a client-trusted end-user identity.",
+  "x-contract": {
+    "kind": "query",
+    "name": "readApi.getLearnerHome",
+    "version": 1,
+    "transport": "GET /v1/internal/learner-home?userId= — internal service-authenticated callers only (the read-api internal-route workload authentication; caller `core`, the BFF); never a browser or end-user route. The neutral contract does not fix an HTTP status: the transport adapter maps failures to the repository's error taxonomy.",
+    "compatibility": "tolerant-reader"
+  },
+  "$defs": {
+    "GetLearnerHomeRequest": {
+      "title": "GetLearnerHomeRequest",
+      "type": "object",
+      "description": "The learner whose home read model is requested. `userId` is accepted only from an authenticated internal service caller (the BFF, after it authenticated the session). The Preparation is NOT a request field: read-api resolves the learner's selected Preparation itself (§R5.2) — a caller can never point the read at another Preparation.",
+      "properties": {
+        "userId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "The learner. Strict UUID."
+        }
+      },
+      "required": ["userId"]
+    },
+    "GetLearnerHomeResponse": {
+      "title": "GetLearnerHomeResponse",
+      "type": "object",
+      "description": "The learner's home read model for ONE Preparation (§R5.2 — never an aggregate across Preparations) with its freshness metadata (§R7): the projection version, the composition instant, the TRT calendar date the tiles were computed for, and per source the applied watermark and stream state.",
+      "properties": {
+        "userId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "The learner (echo of the request)."
+        },
+        "preparationId": {
+          "description": "The Preparation the tiles are scoped to (the learner's selected — today migrated-baseline — Preparation, resolved by read-api, §R5.2), or `null` while it is not yet resolved; then EVERY tile is `warming` (a predicate-level rule JSON Schema does not express).",
+          "oneOf": [
+            { "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid" },
+            { "type": "null" }
+          ]
+        },
+        "projectionVersion": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The LearnerHome projection version the tiles were read from (the `projection_version` of the L4 rows and checkpoints; a rebuild writes version + 1 beside it, §R10)."
+        },
+        "asOf": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T([01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(\\.\\d{1,6})?Z$",
+          "description": "The instant read-api composed this response, as an RFC 3339 UTC timestamp (`Z`, up to microsecond precision)."
+        },
+        "today": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/IsoDate",
+          "description": "The Europe/Istanbul calendar date the tiles were computed for (`today` of the dashboard formulas: today's tasks, the week window `today-7 .. today-1`, due items `nextReviewDate <= today`, program start)."
+        },
+        "sources": {
+          "type": "array",
+          "minItems": 5,
+          "maxItems": 5,
+          "description": "EXACTLY one freshness entry per LearnerHome source (every `LearnerHomeSourceName` once, in that enum's order) — §R7 per-source watermark / sequence.",
+          "items": { "$ref": "#/$defs/LearnerHomeSourceFreshness" }
+        },
+        "tiles": {
+          "$ref": "#/$defs/LearnerHomeTiles",
+          "description": "The dashboard tiles."
+        }
+      },
+      "required": ["userId", "preparationId", "projectionVersion", "asOf", "today", "sources", "tiles"]
+    },
+    "LearnerHomeSourceName": {
+      "title": "LearnerHomeSourceName",
+      "type": "string",
+      "enum": ["progress.study_sessions", "planner.days", "assessment.exams", "progress.review_items", "analytics.insights"],
+      "description": "The ordered projection sources a LearnerHome tile is composed from — exactly the read-api source names (`services/read-api/src/projection/*-source.ts`)."
+    },
+    "LearnerHomeStreamState": {
+      "title": "LearnerHomeStreamState",
+      "type": "string",
+      "enum": ["WARMING", "LIVE", "GAP", "QUARANTINED"],
+      "description": "The learner's stream state of one source in read-api (`projection_checkpoints.stream_state`). WARMING: no baseline applied yet — the dependent tiles are `warming` (§R5.1). LIVE: applied in order. GAP / QUARANTINED: the last applied state is served (a last-known projection, §R5.1) while the stream reconciles."
+    },
+    "LearnerHomeSourceFreshness": {
+      "title": "LearnerHomeSourceFreshness",
+      "type": "object",
+      "description": "The freshness of one source for this learner (§R7).",
+      "properties": {
+        "source": {
+          "$ref": "#/$defs/LearnerHomeSourceName",
+          "description": "The source."
+        },
+        "watermark": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The learner's last applied stream sequence of this source (`projection_checkpoints.last_applied_sequence`); 0 when nothing has been applied. The causal read-your-writes check (W4-R, §R6) compares it with a session's write high-water."
+        },
+        "streamState": {
+          "$ref": "#/$defs/LearnerHomeStreamState",
+          "description": "The learner's stream state of this source."
+        }
+      },
+      "required": ["source", "watermark", "streamState"]
+    },
+    "LearnerHomeTileStatus": {
+      "title": "LearnerHomeTileStatus",
+      "type": "string",
+      "enum": ["ready", "warming"],
+      "description": "`ready`: the tile carries its `value`. `warming`: a source the tile depends on is WARMING (or the Preparation is not yet resolved) — the tile carries no value and the caller shows a warming state or its own fallback (§R5.1)."
+    },
+    "LearnerHomeReadyTile": {
+      "title": "LearnerHomeReadyTile",
+      "type": "object",
+      "description": "The `ready` branch of every tile: `status` is `ready` and `value` is present (its shape is the enclosing tile's `value`).",
+      "properties": {
+        "status": { "type": "string", "const": "ready", "description": "Always `ready`." },
+        "value": {
+          "description": "The tile value (constrained by the enclosing tile).",
+          "$comment": "Unconstrained here by design — the enclosing tile's `value` property constrains it. tsType pins the TS target to `unknown`; other targets render an open value.",
+          "tsType": "unknown"
+        }
+      },
+      "required": ["status", "value"]
+    },
+    "LearnerHomeWarmingTile": {
+      "title": "LearnerHomeWarmingTile",
+      "type": "object",
+      "description": "The `warming` branch of every tile: `status` is `warming` and there is NO `value` (never a guess).",
+      "properties": {
+        "status": { "type": "string", "const": "warming", "description": "Always `warming`." }
+      },
+      "required": ["status"],
+      "not": { "required": ["value"] }
+    },
+    "LearnerHomeTask": {
+      "title": "LearnerHomeTask",
+      "type": "object",
+      "description": "One task of today's program day (dashboard `DashboardTask`).",
+      "properties": {
+        "id": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "The Planner task id."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "The task title, 1–200 characters (Unicode code points; the `planner.day.changed` bound)."
+        },
+        "type": {
+          "$ref": "https://contracts.kpss-os.dev/schema/events/planner-day-changed.v1.json#/$defs/PlannerTaskType",
+          "description": "The task type."
+        },
+        "status": {
+          "$ref": "https://contracts.kpss-os.dev/schema/events/planner-day-changed.v1.json#/$defs/PlannerTaskStatus",
+          "description": "The task status."
+        }
+      },
+      "required": ["id", "title", "type", "status"]
+    },
+    "LearnerHomeProgramStart": {
+      "title": "LearnerHomeProgramStart",
+      "type": "object",
+      "description": "The program has not started yet: its first day lies `startsInDays` (>= 1) days after `today` (dashboard `ProgramStartInfo`).",
+      "properties": {
+        "startsInDays": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Whole calendar days from `today` to `startDate`."
+        },
+        "startDate": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/IsoDate",
+          "description": "The date of the program's first day."
+        }
+      },
+      "required": ["startsInDays", "startDate"]
+    },
+    "LearnerHomeWeekSummary": {
+      "title": "LearnerHomeWeekSummary",
+      "type": "object",
+      "description": "The week window `today-7 .. today-1` (dashboard `WeekSummary`): task totals and questions target from the planner days of the window, questions answered from the study sessions of the window. `reviewsDone` / `reviewsDue` mirror the canonical daily formula, which derives both as 0.",
+      "properties": {
+        "tasksCompleted": { "type": "integer", "minimum": 0, "description": "Completed tasks in the window." },
+        "tasksTotal": { "type": "integer", "minimum": 0, "description": "Planned tasks in the window." },
+        "tasksCarried": { "type": "integer", "minimum": 0, "description": "Carried tasks in the window." },
+        "questionsActual": { "type": "integer", "minimum": 0, "description": "Questions answered in the window." },
+        "questionsTarget": { "type": "integer", "minimum": 0, "description": "Questions target of the window." },
+        "reviewsDone": { "type": "integer", "minimum": 0, "description": "Always 0 today (the canonical daily formula)." },
+        "reviewsDue": { "type": "integer", "minimum": 0, "description": "Always 0 today (the canonical daily formula)." }
+      },
+      "required": ["tasksCompleted", "tasksTotal", "tasksCarried", "questionsActual", "questionsTarget", "reviewsDone", "reviewsDue"]
+    },
+    "LearnerHomeAtRiskTopic": {
+      "title": "LearnerHomeAtRiskTopic",
+      "type": "object",
+      "description": "One due review item of the 'forgetting risk' tile. The display label is NOT carried: the BFF renders it from `topicId` with the static curriculum catalog exactly as the fan-out does (`<subject> · <topic>`, or a generic label when the key is unknown or null).",
+      "properties": {
+        "id": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "The review item id."
+        },
+        "topicId": {
+          "type": ["string", "null"],
+          "maxLength": 128,
+          "description": "The canonical `@kpss/curriculum` topic key of the item, or `null`."
+        }
+      },
+      "required": ["id", "topicId"]
+    },
+    "LearnerHomeExamTrend": {
+      "title": "LearnerHomeExamTrend",
+      "type": "object",
+      "description": "The total net of the latest exam and of the one before it (dashboard `ExamTrend`; newest first by exam date, then creation instant).",
+      "properties": {
+        "latestNet": { "type": "number", "description": "Total net of the latest exam (the sum of its subject nets, rounded to two decimals)." },
+        "previousNet": { "type": ["number", "null"], "description": "Total net of the previous exam, or `null` when there is only one exam." }
+      },
+      "required": ["latestNet", "previousNet"]
+    },
+    "LearnerHomeActiveInsight": {
+      "title": "LearnerHomeActiveInsight",
+      "type": "object",
+      "description": "The insight strip: the first `aktif` insight by severity (kritik > uyari > bilgi), then most recent (dashboard `ActiveInsight`).",
+      "properties": {
+        "id": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "The insight id."
+        },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200, "description": "The display title (the `insight.changed` bound)." },
+        "body": { "type": "string", "minLength": 1, "maxLength": 2000, "description": "The display body (the `insight.changed` bound)." },
+        "severity": {
+          "$ref": "https://contracts.kpss-os.dev/schema/events/insight-changed.v1.json#/$defs/InsightSeverity",
+          "description": "The insight severity."
+        }
+      },
+      "required": ["id", "title", "body", "severity"]
+    },
+    "LearnerHomeTodayTasksTile": {
+      "title": "LearnerHomeTodayTasksTile",
+      "type": "object",
+      "description": "Today's tasks (empty when today has no program day). Sources: planner.days.",
+      "properties": {
+        "status": { "$ref": "#/$defs/LearnerHomeTileStatus", "description": "ready | warming." },
+        "value": {
+          "type": "array",
+          "maxItems": 100,
+          "description": "Today's tasks in program order.",
+          "items": { "$ref": "#/$defs/LearnerHomeTask" }
+        }
+      },
+      "required": ["status"],
+      "oneOf": [{ "$ref": "#/$defs/LearnerHomeReadyTile" }, { "$ref": "#/$defs/LearnerHomeWarmingTile" }]
+    },
+    "LearnerHomeProgramStartTile": {
+      "title": "LearnerHomeProgramStartTile",
+      "type": "object",
+      "description": "The not-yet-started program notice; `null` when the program has started or has no day. Sources: planner.days.",
+      "properties": {
+        "status": { "$ref": "#/$defs/LearnerHomeTileStatus", "description": "ready | warming." },
+        "value": {
+          "description": "The program start, or `null`.",
+          "oneOf": [{ "$ref": "#/$defs/LearnerHomeProgramStart" }, { "type": "null" }]
+        }
+      },
+      "required": ["status"],
+      "oneOf": [{ "$ref": "#/$defs/LearnerHomeReadyTile" }, { "$ref": "#/$defs/LearnerHomeWarmingTile" }]
+    },
+    "LearnerHomeWeekSummaryTile": {
+      "title": "LearnerHomeWeekSummaryTile",
+      "type": "object",
+      "description": "The week summary; `null` when the window has neither a planned task nor a questions target. Sources: planner.days, progress.study_sessions.",
+      "properties": {
+        "status": { "$ref": "#/$defs/LearnerHomeTileStatus", "description": "ready | warming." },
+        "value": {
+          "description": "The week summary, or `null`.",
+          "oneOf": [{ "$ref": "#/$defs/LearnerHomeWeekSummary" }, { "type": "null" }]
+        }
+      },
+      "required": ["status"],
+      "oneOf": [{ "$ref": "#/$defs/LearnerHomeReadyTile" }, { "$ref": "#/$defs/LearnerHomeWarmingTile" }]
+    },
+    "LearnerHomeAtRiskTopicsTile": {
+      "title": "LearnerHomeAtRiskTopicsTile",
+      "type": "object",
+      "description": "The first 3 due review items (`nextReviewDate <= today`, earliest first). Sources: progress.review_items.",
+      "properties": {
+        "status": { "$ref": "#/$defs/LearnerHomeTileStatus", "description": "ready | warming." },
+        "value": {
+          "type": "array",
+          "maxItems": 3,
+          "description": "At most 3 due items.",
+          "items": { "$ref": "#/$defs/LearnerHomeAtRiskTopic" }
+        }
+      },
+      "required": ["status"],
+      "oneOf": [{ "$ref": "#/$defs/LearnerHomeReadyTile" }, { "$ref": "#/$defs/LearnerHomeWarmingTile" }]
+    },
+    "LearnerHomeReviewQueueCountTile": {
+      "title": "LearnerHomeReviewQueueCountTile",
+      "type": "object",
+      "description": "The number of due review items, each counted ONCE. Sources: progress.review_items.",
+      "properties": {
+        "status": { "$ref": "#/$defs/LearnerHomeTileStatus", "description": "ready | warming." },
+        "value": { "type": "integer", "minimum": 0, "description": "Due items (`aktif`, `nextReviewDate <= today`)." }
+      },
+      "required": ["status"],
+      "oneOf": [{ "$ref": "#/$defs/LearnerHomeReadyTile" }, { "$ref": "#/$defs/LearnerHomeWarmingTile" }]
+    },
+    "LearnerHomeExamTrendTile": {
+      "title": "LearnerHomeExamTrendTile",
+      "type": "object",
+      "description": "The exam trend; `null` when the learner has no exam. Sources: assessment.exams.",
+      "properties": {
+        "status": { "$ref": "#/$defs/LearnerHomeTileStatus", "description": "ready | warming." },
+        "value": {
+          "description": "The exam trend, or `null`.",
+          "oneOf": [{ "$ref": "#/$defs/LearnerHomeExamTrend" }, { "type": "null" }]
+        }
+      },
+      "required": ["status"],
+      "oneOf": [{ "$ref": "#/$defs/LearnerHomeReadyTile" }, { "$ref": "#/$defs/LearnerHomeWarmingTile" }]
+    },
+    "LearnerHomeActiveInsightTile": {
+      "title": "LearnerHomeActiveInsightTile",
+      "type": "object",
+      "description": "The insight strip; `null` when the learner has no `aktif` insight. Sources: analytics.insights.",
+      "properties": {
+        "status": { "$ref": "#/$defs/LearnerHomeTileStatus", "description": "ready | warming." },
+        "value": {
+          "description": "The active insight, or `null`.",
+          "oneOf": [{ "$ref": "#/$defs/LearnerHomeActiveInsight" }, { "type": "null" }]
+        }
+      },
+      "required": ["status"],
+      "oneOf": [{ "$ref": "#/$defs/LearnerHomeReadyTile" }, { "$ref": "#/$defs/LearnerHomeWarmingTile" }]
+    },
+    "LearnerHomeDisciplineScoreTile": {
+      "title": "LearnerHomeDisciplineScoreTile",
+      "type": "object",
+      "description": "Today's discipline score (0–100), or `null` on a neutral day or a day without planned tasks. Sources: planner.days, progress.study_sessions.",
+      "properties": {
+        "status": { "$ref": "#/$defs/LearnerHomeTileStatus", "description": "ready | warming." },
+        "value": { "type": ["integer", "null"], "minimum": 0, "maximum": 100, "description": "The score, or `null`." }
+      },
+      "required": ["status"],
+      "oneOf": [{ "$ref": "#/$defs/LearnerHomeReadyTile" }, { "$ref": "#/$defs/LearnerHomeWarmingTile" }]
+    },
+    "LearnerHomeStreakTile": {
+      "title": "LearnerHomeStreakTile",
+      "type": "object",
+      "description": "The streak ending today (neutral days are transparent, an inactive non-neutral day breaks it). Sources: planner.days, progress.study_sessions.",
+      "properties": {
+        "status": { "$ref": "#/$defs/LearnerHomeTileStatus", "description": "ready | warming." },
+        "value": { "type": "integer", "minimum": 0, "description": "The streak in days." }
+      },
+      "required": ["status"],
+      "oneOf": [{ "$ref": "#/$defs/LearnerHomeReadyTile" }, { "$ref": "#/$defs/LearnerHomeWarmingTile" }]
+    },
+    "LearnerHomeTiles": {
+      "title": "LearnerHomeTiles",
+      "type": "object",
+      "description": "Every dashboard tile of the read model; each is `{ status: 'ready', value }` or `{ status: 'warming' }`.",
+      "properties": {
+        "todayTasks": { "$ref": "#/$defs/LearnerHomeTodayTasksTile", "description": "Today's tasks." },
+        "programStart": { "$ref": "#/$defs/LearnerHomeProgramStartTile", "description": "The program-not-started notice." },
+        "weekSummary": { "$ref": "#/$defs/LearnerHomeWeekSummaryTile", "description": "The week summary." },
+        "atRiskTopics": { "$ref": "#/$defs/LearnerHomeAtRiskTopicsTile", "description": "The forgetting-risk items." },
+        "reviewQueueCount": { "$ref": "#/$defs/LearnerHomeReviewQueueCountTile", "description": "The due review count." },
+        "examTrend": { "$ref": "#/$defs/LearnerHomeExamTrendTile", "description": "The exam trend." },
+        "activeInsight": { "$ref": "#/$defs/LearnerHomeActiveInsightTile", "description": "The insight strip." },
+        "disciplineScore": { "$ref": "#/$defs/LearnerHomeDisciplineScoreTile", "description": "Today's discipline score." },
+        "streak": { "$ref": "#/$defs/LearnerHomeStreakTile", "description": "The streak." }
+      },
+      "required": ["todayTasks", "programStart", "weekSummary", "atRiskTopics", "reviewQueueCount", "examTrend", "activeInsight", "disciplineScore", "streak"]
+    }
+  }
+}

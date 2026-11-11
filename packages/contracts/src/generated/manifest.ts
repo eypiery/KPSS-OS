@@ -816,5 +816,46 @@ export const NEUTRAL_CONTRACT_MANIFEST: readonly NeutralContractManifestEntry[] 
       "GetMaterializationEligibilityRequest",
       "GetMaterializationEligibilityResponse"
     ]
+  },
+  {
+    "module": "queries/read-api.get-learner-home.v1.json",
+    "schemaId": "https://contracts.kpss-os.dev/schema/queries/read-api.get-learner-home.v1.json",
+    "kind": "query",
+    "name": "readApi.getLearnerHome",
+    "version": 1,
+    "compatibility": "tolerant-reader",
+    "milestone": null,
+    "eventType": null,
+    "envelopeMajor": null,
+    "enrichedType": null,
+    "transport": "GET /v1/internal/learner-home?userId= — internal service-authenticated callers only (the read-api internal-route workload authentication; caller `core`, the BFF); never a browser or end-user route. The neutral contract does not fix an HTTP status: the transport adapter maps failures to the repository's error taxonomy.",
+    "retrySafety": null,
+    "legacyTypes": [],
+    "defs": [
+      "GetLearnerHomeRequest",
+      "GetLearnerHomeResponse",
+      "LearnerHomeActiveInsight",
+      "LearnerHomeActiveInsightTile",
+      "LearnerHomeAtRiskTopic",
+      "LearnerHomeAtRiskTopicsTile",
+      "LearnerHomeDisciplineScoreTile",
+      "LearnerHomeExamTrend",
+      "LearnerHomeExamTrendTile",
+      "LearnerHomeProgramStart",
+      "LearnerHomeProgramStartTile",
+      "LearnerHomeReadyTile",
+      "LearnerHomeReviewQueueCountTile",
+      "LearnerHomeSourceFreshness",
+      "LearnerHomeSourceName",
+      "LearnerHomeStreakTile",
+      "LearnerHomeStreamState",
+      "LearnerHomeTask",
+      "LearnerHomeTileStatus",
+      "LearnerHomeTiles",
+      "LearnerHomeTodayTasksTile",
+      "LearnerHomeWarmingTile",
+      "LearnerHomeWeekSummary",
+      "LearnerHomeWeekSummaryTile"
+    ]
   }
 ] as const;

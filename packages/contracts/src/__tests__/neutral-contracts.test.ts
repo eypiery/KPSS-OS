@@ -930,7 +930,8 @@ describe("neutral contract pipeline — version metadata + exposure", () => {
     // W4-M (W4M_ASSESSMENT_SOURCE §2): + assessment.exam.changed (event) + assessment.getExamSnapshot (query).
     // W4-N (W4N_REMAINING_TILE_SOURCES §1/§2): + review.item.changed / insight.changed (events)
     // + progress.getReviewItemSnapshot / analytics.getInsightSnapshot (queries).
-    expect(generated.NEUTRAL_CONTRACT_MANIFEST.length).toBe(38);
+    // W4-O (W4O_TO_W4T_READ_PATH "W4-O"): + readApi.getLearnerHome (query) — the LearnerHome read model (internal, caller core).
+    expect(generated.NEUTRAL_CONTRACT_MANIFEST.length).toBe(39);
     expect(NEUTRAL_CONTRACT_MANIFEST.map((e) => e.kind).sort()).toEqual([
       "command", // progress.submitSrReview
       "command", // account.requestAccountDeletion
@@ -965,6 +966,7 @@ describe("neutral contract pipeline — version metadata + exposure", () => {
       "query", // assessment.getExamSnapshot (W4-M)
       "query", // progress.getReviewItemSnapshot (W4-N)
       "query", // analytics.getInsightSnapshot (W4-N)
+      "query", // readApi.getLearnerHome (W4-O)
       "shared", // progress.srItem
       "shared", // account.standing
       "shared", // examCatalog.examVersion

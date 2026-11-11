@@ -66,7 +66,9 @@
     "insightChangedEvent": { "$ref": "https://contracts.kpss-os.dev/schema/events/insight-changed.v1.json#/$defs/InsightChangedEvent" },
     "getInsightSnapshotRequest": { "$ref": "https://contracts.kpss-os.dev/schema/queries/analytics.get-insight-snapshot.v1.json#/$defs/GetInsightSnapshotRequest" },
     "getInsightSnapshotResponse": { "$ref": "https://contracts.kpss-os.dev/schema/queries/analytics.get-insight-snapshot.v1.json#/$defs/GetInsightSnapshotResponse" },
-    "getInsightSnapshotFailureCode": { "$ref": "https://contracts.kpss-os.dev/schema/queries/analytics.get-insight-snapshot.v1.json#/$defs/GetInsightSnapshotFailureCode" }
+    "getInsightSnapshotFailureCode": { "$ref": "https://contracts.kpss-os.dev/schema/queries/analytics.get-insight-snapshot.v1.json#/$defs/GetInsightSnapshotFailureCode" },
+    "getLearnerHomeRequest": { "$ref": "https://contracts.kpss-os.dev/schema/queries/read-api.get-learner-home.v1.json#/$defs/GetLearnerHomeRequest" },
+    "getLearnerHomeResponse": { "$ref": "https://contracts.kpss-os.dev/schema/queries/read-api.get-learner-home.v1.json#/$defs/GetLearnerHomeResponse" }
   },
   "required": [
     "eventEnvelope",
@@ -130,6 +132,8 @@
     "insightChangedEvent",
     "getInsightSnapshotRequest",
     "getInsightSnapshotResponse",
-    "getInsightSnapshotFailureCode"
+    "getInsightSnapshotFailureCode",
+    "getLearnerHomeRequest",
+    "getLearnerHomeResponse"
   ]
 }
