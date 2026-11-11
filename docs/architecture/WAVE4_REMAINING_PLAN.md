@@ -11,7 +11,7 @@ Normative sources: `MIGRATION_ROADMAP.md` §M14 (Wave 4) and §M8.1 (DEV_READY),
 
 | M14 step | State | Evidence |
 |---|---|---|
-| 1 Projection shadow build | **Partial — study sessions, planner days, recent exams, review items and insights, running end to end** | W4-A source contract, W4-B L4 store + ordered apply engine, W4-C…H owner clients (Preparation baseline, Progress snapshot, Account eligibility), W4-I study-session projector + replace-at-watermark attach, W4-J historical bootstrap (T01–T04), W4-K runtime (composition root, worker entry, consume loop + WARMING bootstrap sweep), W4-L Planner source, W4-M Assessment source, W4-N Progress review-item + Analytics insight sources |
+| 1 Projection shadow build | **Done locally — all five dashboard sources end to end, composed into the LearnerHome read model behind a read route; the dashboard does not read it yet** | W4-A source contract, W4-B L4 store + ordered apply engine, W4-C…H owner clients (Preparation baseline, Progress snapshot, Account eligibility), W4-I study-session projector + replace-at-watermark attach, W4-J historical bootstrap (T01–T04), W4-K runtime (composition root, worker entry, consume loop + WARMING bootstrap sweep), W4-L Planner source, W4-M Assessment source, W4-N Progress review-item + Analytics insight sources, W4-O LearnerHome read model + `GET /v1/internal/learner-home` + BFF client + equivalence proof |
 | 2 Comparison | Not started | — |
 | 3 Per-tile rollout | Not started | — |
 | 4 Causal RYW | Not started | — |
@@ -69,8 +69,25 @@ gate when Spring is touched, an independent Claude review with adversarial verif
    Local compose registers the read-api caller for Progress and Analytics (placeholders) and documents the relay
    workers and the read-api runner (not added as services). Open: `sr_reviews` still moves owners on import (no event;
    follow-up).
-5. **W4-O — LearnerHomeReadModel.** The `LearnerHomeReadModel(user_id, preparation_id)` aggregate over the per-source
-   L4 tables (preparation_id added to L4 — today it is a bootstrap precondition only) and a read route for the BFF.
+5. ~~**W4-O — LearnerHomeReadModel.**~~ **Done** (`W4O_TO_W4T_READ_PATH.md` "W4-O"): the dashboard formulas are ONE
+   shared implementation in `@kpss/contracts` (`learner-home-metrics.ts`; `src/domain/discipline.ts` / `report.ts`
+   re-export it) and the `readApi.getLearnerHome` v1 contract (`learner-home-read-model.ts`, nine tiles, each `ready` or
+   `warming`, per-source `{ watermark, streamState }`, `projectionVersion`, `asOf`, `today`); read-api
+   `projection/learner-home-read-model.ts` (one REPEATABLE READ snapshot, Europe/Istanbul `today`, warming per §R5.1, the
+   response checked against the contract before it leaves) and the Preparation scope cache `learner_home_preparations`
+   (§R5.2, refreshed by every bootstrap baseline answer, cleared on NO_BASELINE, purged by the subject fence); read-api's
+   first HTTP server (`npm run serve -w @kpss/read-api`: health + the one route, strict Stage-1 caller `core`; a fenced
+   learner is 404, an unknown one 200 with every tile warming); the BFF client `src/lib/api-edge/read-api-client.ts`
+   (null on every failure). Equivalence proof `src/test/w4o-learner-home-equivalence.test.ts`: real writes in all four
+   owners → outboxes → relays → one backbone → read-api runtime (WARMING buffer, bootstrap through every real snapshot
+   route, live events) → the real read route over HTTP through the BFF client, tile by tile equal to the
+   `dashboard-data.ts` fan-out against the same owners' real HTTP apps on a fixed clock. Intentional differences,
+   asserted: `reviewQueueCount` counts each due item once (the fan-out counts overdue items twice), `atRiskTopics`
+   carries `topicId` (the BFF renders the label), exam nets are rounded to 2 decimals. Open: `READ_API_PORT` /
+   `READ_API_SERVICE_AUTH_CALLERS_JSON` / `READ_API_BASE_URL` / `READ_API_SERVICE_SECRET` are not wired into compose or
+   the env docs, and the core-runtime boundary script does not yet list the read-api client and its secrets;
+   `dashboard-data.ts` still carries its own inline copies of the week, due-count, at-risk and exam/insight selection
+   rules (switched to the shared helpers with W4-P/W4-Q); no live-Postgres run of the read route yet.
 6. **W4-P — Comparison (M14 step 2).** Per dashboard load, compute projection value vs fan-out value and log structured
    mismatches without business-ID labels.
 7. **W4-Q — Per-tile routing flags (step 3).** Serve a tile from the projection once its mismatch rate is clean;

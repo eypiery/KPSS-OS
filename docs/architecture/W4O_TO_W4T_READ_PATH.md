@@ -26,6 +26,42 @@ items, insights. These slices turn that into the dashboard's read path, safely a
   per learner via the existing W4-D baseline client and cached in L4 (`learner_home_preparations`), refreshed on
   bootstrap.
 
+### W4-O decisions
+
+Recorded 2026-11-11 from the W4-O review (three confirmed findings, each fixed with a test that fails without the fix).
+
+- **D1 — Preparation-scope repair is a runner duty, not a migration backfill.** The scope can only come from the
+  Preparation owner (never derived), so a SQL backfill cannot fill it. The runtime adds a sixth bootstrap target,
+  `learner_home.preparation_scope` (`PREPARATION_SCOPE_REPAIR_DUTY`). Its work list is `listLearnersMissingPreparationScope`
+  (read model): learners of the projection version with at least one `baseline_attached` checkpoint, no
+  `learner_home_preparations` row and no fence row, oldest first, bounded, with the same exclusion list as every other
+  target. Each listed learner is re-resolved through the SAME precondition resolver as the bootstrap, so the scope is
+  still written only by the composition root's baseline port. `ready` means the duty is done. `ineligible`,
+  `no_baseline` and `failed` are backed off by the runner's capped exponential backoff (at most one owner call per learner
+  every 30 minutes for a learner that stays unresolvable). This covers learners attached by the W4-I..W4-N runtime
+  before the cache existed, and any later loss of the row. The runner's target type is widened to a structural
+  `BootstrapDutyOutcome` (`status`, optional `code`); every W4-J orchestration result already satisfies it.
+- **D2 — One task order for a program day: `sort_order, id`.** A carried task keeps its source task's `sort_order`, and
+  the uniqueness index exempts carried rows, so ties are normal after a daily close. The Planner owner's day reads
+  (`getProgramDay`, `getProgramDayByDate`, which feeds `getToday` and so the fan-out's `todayTasks`) now order by
+  `sort_order ASC, id ASC`. That is the read model's tie-break and the order the planner producer already uses for carry
+  selection. The in-memory repository matches it. No `sort_order` renumbering: carried rows keep their source's
+  position by design. The equivalence fixture now carries day 10's pending tasks onto today and asserts at least one tie.
+- **D3 — The read server never migrates.** `server-index.ts` no longer runs `runReadApiMigrations`. The worker (which
+  migrates at its own start) or `npm run db:migrate` owns the L4 schema. `/health/ready` adds a read-only catalog check
+  (`missingReadServerSchemaTables` over `READ_SERVER_SCHEMA_TABLES`) and answers 503 `read-api schema not migrated` until
+  the read model's tables exist. A passing check is remembered, and a failing one is re-checked. So the server can still
+  start before or after the worker, and it never takes a DDL or advisory lock that competes with the worker. The scope
+  fence pins this: the server entry imports no migration module, and the entry and both server files spell no migration
+  runner and no DDL. A bite test checks that the guard catches the former `await runReadApiMigrations(sql);` line.
+- **D4 — Re-bounded CHECK constraints are replaced only when they differ.** Sections G and H (W4-L D1/D5) used to run
+  `DROP CONSTRAINT IF EXISTS … ADD CONSTRAINT …` on every run. That took ACCESS EXCLUSIVE on worker-written tables and
+  re-validated every row. `CONVERGED_CHECKS` now records each constraint with its catalog rendering
+  (`pg_get_constraintdef`), and the replacement runs only when the constraint is absent or its definition differs (an
+  older bound, or `NOT VALID`). A converged re-run issues no `ALTER TABLE`. Residual, accepted: the runner's own
+  start-up migration still runs `CREATE INDEX IF NOT EXISTS`, which briefly takes a SHARE lock on the indexed tables. It
+  runs once, in the only writer, before its loop.
+
 ## W4-P — Comparison mode (§M14 step 2)
 
 For every dashboard load the BFF computes the fan-out value (as today) AND, in the background (never delaying the
