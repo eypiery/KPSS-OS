@@ -234,6 +234,128 @@ against `v_current` (counts + sampled comparison); atomically switch the read po
 retire `v_current` only after the switch is confirmed. Resumable, cancellable before the switch, step-level
 retryable, status visible; a rebuild never writes to a source domain.
 
+### W4-T decisions
+
+Implementation: `services/read-api/src/rebuild/projection-rebuild.ts`, `src/projection/projection-versions.ts`,
+`src/projection/projection-pointer.ts`, `src/rebuild-index.ts`; operator guide in `services/read-api/README.md`
+("The projection rebuild"). The decisions below came out of the W4-T review; each one has a test that fails without it
+(`src/__tests__/projection-rebuild.test.ts` "W4-T review — …", `schema.test.ts`, the W4-T block of `scope-fence.test.ts`).
+
+- **T1 — Validation blocks a `v_next` stream that is not provably caught up.** IN_FLIGHT used to be counted and ignored,
+  so a `v_next` stream left QUARANTINED (a tail effect that exhausted its retries on `v_next` only), in GAP, or behind
+  forever (events acked into `v_current` only, for example while a worker older than W4-T was still consuming) passed
+  validation and was switched in, with nothing left to repair it. Now, for learners attached in both versions, a
+  difference is tolerated only when it is benign: `v_current` still WARMING, or `v_next` LIVE at or past `v_current`'s
+  position. A QUARANTINED `v_next` stream blocks at once. GAP or behind streams get ONE bounded settle (`settleMs`,
+  default 2 s, a server-side `pg_sleep`, see T11) and are then re-checked against the position `v_current` had at the
+  first check, so a stream that keeps receiving events cannot hide behind a moving target. More than 1 000 such streams
+  in one source block that source outright. A failure shows as `validation.errorCode = NEXT_STREAM_BLOCKED` and
+  `bySource[s].blockedInNext`, and the rebuild pauses for the operator. An attach whose result says the stream is
+  QUARANTINED is never recorded as a clean ATTACHED: it is a FAILED learner (`ATTACHED_QUARANTINED`, T2), and a retry
+  re-snapshots past the held event. Not done: a worker heartbeat or version marker that `start` could check. The
+  stream-position check already catches an event lost to a worker that does not dual-apply. With no events at all,
+  nothing is lost.
+- **T2 — One learner never stalls the rebuild.** A failed learner bootstrap used to stop its source and leave no row, so
+  the same learner came first on every run and blocked the switch forever. Now it gets a `FAILED` resume row (upper-snake
+  `error_code`, `attempts`, `next_attempt_at` with capped exponential backoff, `learnerRetryBaseMs` 30 s doubling up to
+  `learnerRetryMaxMs` 15 min), and the walk continues with the next learner. A source with FAILED learners ends FAILED
+  (`SOURCE_FAILED`, `learnersFailed`), and the run stops before validation, as before. `resume` retries only the learners
+  that are due. The way out for a learner that never recovers is an explicit operator step, `accept-failures`
+  (`run({ acceptFailures: true })`): those rows become `SKIPPED_ACCEPTED`, are never retried by this rebuild, and are left
+  out of `missingInNext` and `blockedInNext`. After the switch, the runner repairs those learners' streams like any
+  warming learner's, and the BFF falls back per tile (W4-Q). Without that step, a FAILED learner that is attached in
+  `v_current` counts as missing, so it is never switched away silently.
+- **T3 — Late `v_old` writes after retire (superseded by T13).** The first fix kept a grace period and let `start` sweep
+  rows a pass stalled past the grace had written into `v_old` after the purge. That was time-based: a long enough stall
+  still wrote a retired version. T13 replaces it with a proof; the grace survives only as the optional `retireGraceMs`
+  extra delay (default 0), and `start`'s sweep of `v_next` and of every version below the active one stays as defence in
+  depth against rows written outside the guarded paths.
+- **T4 — Every transition is a compare-and-set.** State writes used to be unconditional, so a cancel committed during the
+  validation's comparisons, or during the last source's hanging bootstrap, was overwritten back to PAUSED or SNAPSHOTTING.
+  That restarted dual-apply into a purged `v_next`, let a later `resume` switch a cutover the operator had cancelled, and
+  crashed an old CLI on the open-rebuild index. Now `setState` only applies `WHERE state IN (expected)` and returns false
+  when the record has moved on. The per-source progress and the validation summary are written only while the record is
+  SNAPSHOTTING or VALIDATING, and a refused write means "cancelled". Entering VALIDATING clears an older validation
+  summary, so a switch always follows a validation of the current pass. Concurrent runs are now refused outright (T14).
+- **T5 — Purges are bounded and commit the closing state first.** `purgeProjectionVersionRows` used `DELETE … RETURNING`
+  only to count rows, which pulled every deleted row into the CLI's memory, all in one transaction. A cancel's purge also
+  held `v_next` checkpoint rows that the still-dual-applying consume pass then waited on, which stalled freshness of the
+  active version. Now a delete counts in SQL (`WITH d AS (DELETE … RETURNING 1) SELECT count(*)`) and can be bounded
+  (`ctid = ANY(ARRAY(SELECT ctid … LIMIT n))`, over the version-leading primary keys). Cancel and retire commit
+  CANCELLED / RETIRED first, so the pass stops targeting the version, and then purge in batches of `purgeBatchSize`
+  (default 5 000 rows per table) in short transactions. Each batch re-checks, under the workflow's advisory lock, that the
+  version is neither served nor referenced by an open rebuild. The resume rows are deleted in batches too. A repeated
+  cancel or retire (`ALREADY_*`, now with `purged`) finishes an interrupted purge. `start` purges in batches before its
+  init transaction and then purges once more inside it, which is normally empty and closes the window before the insert.
+- **T6 — The roster walk is a keyset walk.** The work list used to re-scan every checkpoint of both versions for each
+  batch, which is quadratic. Now each source pass pages `user_id > cursor` off a new partial index
+  `idx_projection_checkpoints_roster (projection_name, projection_version, user_id)`, one ordered branch per version.
+  Learners that show up behind the cursor are left to the validation's catch-up. The `WORK_LIST_STALLED` guard is gone:
+  the cursor itself guarantees progress.
+- **T7 — Resume rows are guarded.** The insert runs in one transaction that takes the learner's SHARED purge guard
+  (`acquireUserGuard`), reads the record `FOR SHARE`, and inserts only while the record is SNAPSHOTTING or VALIDATING.
+  A cancel or retire (`FOR UPDATE`) and a `fenceAndPurgeUser` (EXCLUSIVE guard) therefore either finish first, and
+  nothing is written, or wait and then delete the row. No resume row outlives its rebuild, and a fenced user keeps no
+  row. On PGlite this is proven sequentially (cancel or fence inside the bootstrap). The cross-connection ordering
+  follows from the locks and is exercised only on the live lane.
+- **T8 — The rebuild CLI never migrates.** The CLI runs beside the live worker. D4 accepted the `CREATE INDEX IF NOT
+  EXISTS` SHARE locks only for the single writer before its loop, so the CLI now does what the read server does (D3):
+  `missingRebuildSchemaRelations` is a read-only catalog check of the read-server tables, the checkpoint substrate, the
+  rebuild tables and the roster index. It refuses with exit 2 when any of them is missing. DDL stays with the worker and
+  `db:migrate`.
+- **T9 — The last safety lines are pinned.** Mutation runs had shown that removing the `missingInNext` clause, the
+  validation's catch-up, or `start`'s `v_next` purge left the whole suite green. Each now has its own test: a lost
+  attached `v_next` stream pauses the rebuild with ROW_COUNT_MISMATCH while the row counts stay equal; a learner first
+  attached after its source's walk is attached by the catch-up; raw `v_next` rows left after a cancel are gone before
+  the next run (a guarded late write cannot happen any more, T13).
+- **T10 — The schema evolves in place.** The W4-T tables are not committed yet, so `projection_rebuild_learners` gains its
+  columns (`error_code`, `attempts`, `next_attempt_at`), the outcomes `FAILED` / `SKIPPED_ACCEPTED` and its CHECKs
+  directly in its `CREATE TABLE`, with no ALTER. A local store migrated with the pre-review W4-T schema must be
+  recreated. The CLI's check reports the missing roster index for such a store.
+- **T11 — The settle wait is server-side.** The package ships no timer (W4-B fence), so the validation settles with
+  `SELECT pg_sleep(…)`. Tests replace the wait with a hook.
+- **T12 — Exit codes.** `0` means nothing is left to do: switched, retired, cancelled, or no rebuild. `2` refused, `3`
+  paused, `4` a source failed. The new `5` means the run returned before the switch for any other reason, above all a
+  SIGINT / SIGTERM stop (which used to exit 0), and it wins over a stale `SOURCE_FAILED` code. `resume` continues the
+  run. The mapping is `rebuildExitCode` in the workflow module and is unit-tested. `6` (T14): another process is already
+  running this rebuild.
+- **T13 — Retire and cancel are proof-based, not time-based (the version write guard).** Every L4 transaction that writes
+  rows of a projection version proves, inside itself and before any write, that its target is still writable: the
+  consume pass and its dual-apply (`applyOrderedEvent`), every snapshot attach of the runner's bootstrap and of the
+  rebuild (`attachSnapshotAtWatermark`), the unroutable quarantine and the re-drive, and the Preparation-scope record of
+  the bootstrap and of the scope repair (`recordLearnerHomePreparation`). `assertProjectionVersionWritable`
+  (`projection-pointer.ts`) takes the projection's SHARED version lock (an advisory transaction lock keyed by the
+  projection — it works before the pointer row exists) and, in one statement after it, accepts only the version the
+  pointer names or the `to_version` of a rebuild still building it from that version (SNAPSHOTTING / VALIDATING /
+  PAUSED); otherwise it throws `ProjectionVersionNotWritableError` and the whole write rolls back. Without a pointer row
+  no switch ever happened, so the served version is the latest rebuild's `from_version`; with no rebuild at all every
+  version is writable (a single-version store behaves as before). The switch, a cancel and a retire take the same lock
+  EXCLUSIVELY first (`lockProjectionVersionWrites`, before any row lock, so no lock cycle with the resume-row or fence
+  locks): they wait for every writer already past the check, and every later writer sees their commit. Hence, after the
+  switch no write to `v_old` can commit and after a cancel none to `v_next`, whatever the timing; RETIRED / CANCELLED is
+  committed under that lock and the bounded purge that follows is final. A consume pass whose target was refused counts
+  `VERSION_NOT_WRITABLE` (`dual.…` for the second target) and does NOT ack the message: the next pass redelivers it to
+  the targets resolved then (each version idempotent by producer sequence), so a stale target set neither writes a dead
+  version nor loses a message. A refused bootstrap attach is an `ATTACHMENT_FAILED` learner (retried at the active
+  version), a refused scope record a `BASELINE_UNAVAILABLE` resolution (backed off). Cost: one shared advisory lock and
+  one small read per write transaction — accepted over T3's time window. Proven: a consume pass stalled after resolving
+  `[v1, v2]` and resumed after the switch AND the retire, a bootstrap and a scope repair stalled at the owner across the
+  switch + retire, and a pass plus the rebuild's own in-flight bootstrap stalled across a cancel all write nothing to the
+  dead version, the purge stays complete and the message is redelivered; a bite run that disables the check fails them.
+  The cross-connection wait (the switch queued behind an uncommitted `v_old` write) is a live-lane test.
+- **T14 — Single runner.** `run` takes a SESSION-level advisory lock keyed by the rebuild id on one reserved connection
+  (`sql.reserve()`) for its whole duration and releases it at the end (also after a crash of the step; the server drops
+  it if the process dies). Because session advisory locks are re-entrant, it first looks the key up in `pg_locks` and
+  refuses when ANY session holds it; two sessions racing past the look-up are still decided by the atomic
+  `pg_try_advisory_lock`. A second concurrent `run` (any of start / resume / accept-failures) therefore returns at once,
+  changes nothing, and reports the record with `runRefused: "RUN_IN_PROGRESS"` — CLI exit `6`. The PGlite test adapter
+  gained `reserve()` (its single connection is the reserved one), so the refusal is proven on the default lane too.
+- **T15 — What the local end-to-end proof does not exercise.** `src/test/w4-dev-ready-e2e.test.ts` runs the four data
+  owners as their real HTTP apps, but the PLATFORM owner — Account materialization eligibility and the Preparation
+  migrated baseline, served by the Spring platform in reality — is a stand-in HTTP owner in that test (fixed answers:
+  eligible, one baseline Preparation), and the dashboard's Supabase session is mocked. The Spring endpoints themselves are
+  covered by the Spring suite and the read-api client tests, not by this end-to-end run.
+
 ## Wave 4 DEV_READY
 
 Every gate green with counts; an end-to-end local proof (all owners + relays + read-api worker + read route + BFF with

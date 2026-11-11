@@ -7,7 +7,7 @@
 | **Target Architecture** | **UNCHANGED / CLOSED.** This document changes nothing in `PLATFORM_ARCHITECTURE.md`. Bounded-context ownership, runtime ownership, the Preparation / Learning models, Question Bank / Content Delivery / Assessment boundaries, AI ownership, Go Realtime Game ownership, database ownership, the security model, event/outbox semantics, the §M8 state machine, writer fencing, rollback semantics, deletion-resurrection protections, migration-credential retirement, and the no-fabricated-history rule are all untouched. |
 | **Purpose** | Track the real external / cloud / provider / hosted-CI **certification gates that are intentionally deferred** while development proceeds at zero infrastructure cost, and record exactly what each gate needs before it can be certified. |
 | **Hard rule** | **This document NEVER converts local evidence into external certification.** A local drill result is recorded under `localStatus` only. `externalStatus` moves to `CLOSED` / `CERTIFIED` **only** with real external evidence, attached and independently re-audited. |
-| **Companion of** | `MIGRATION_ROADMAP.md` §M8.1 (execution governance gates — `DEV_READY` / `EXTERNAL_CERTIFIED`), §M10 (Wave 0), §M11 (Wave 1), §M12.4 (Wave 2 — Account Lifecycle Stage 6). |
+| **Companion of** | `MIGRATION_ROADMAP.md` §M8.1 (execution governance gates — `DEV_READY` / `EXTERNAL_CERTIFIED`), §M10 (Wave 0), §M11 (Wave 1), §M12.4 (Wave 2 — Account Lifecycle Stage 6), §M14 (Wave 4 — Read / Projection Decoupling). |
 | **Safety** | Documentation / governance only. No application code, schema, migration, RLS, Supabase, dependency, Docker, CI, or infrastructure change is made by this document. No secret values appear here — secret **names** only. |
 
 ---
@@ -527,6 +527,98 @@ Every bullet above is a REQUIRED condition; none may be waived to declare
 Policy Decision Register item (§5) and must be resolved before the window
 is observed, not inferred afterward from whatever the window happened to
 produce.
+
+---
+
+## 4A. Current Wave-4 deferred external gates
+
+> Wave 4 (`MIGRATION_ROADMAP.md` §M14 — Read / Projection Decoupling) closed
+> **`DEV_READY` — PASS, CLOSED** on 2026-11-11 (closure record:
+> `WAVE4_REMAINING_PLAN.md` "Wave 4 DEV_READY closure"). That closure is local,
+> hermetic evidence only — **it is NOT `EXTERNAL_CERTIFIED(4)`**. The four gates
+> below are **`blockingForDevelopment: NO`** under §M8.1 (later-wave *local*
+> work may proceed) and **`blockingForProductionCutover: YES`**: no production
+> dashboard cutover to the LearnerHome read model, no real deployment of the
+> owner relays / backbone / read-api worker / read route serving users, and no
+> claim of live-PostgreSQL concurrency safety may rest on the local closure.
+> None may be marked `CERTIFIED` without real, attached, independently
+> re-audited external evidence.
+
+### 4A.1 `W4-EXT-HOSTED-CI` — Wave 4 gates and end-to-end proofs in hosted CI
+
+| Field | Value |
+|---|---|
+| `gateId` | `W4-EXT-HOSTED-CI` |
+| `wave` | Wave 4 — Read / Projection Decoupling (§M14) |
+| `requirement` | The Wave 4 gate set (typecheck, lint, boundaries, contracts check, curriculum check, the full unit suite including the cross-service end-to-end proofs `src/test/w4l-*`, `w4m-*`, `w4n-*`, `w4o-*`, `w4pq-*`, `w4r-*` and `w4-dev-ready-e2e.test.ts`, and the Spring verify) runs green on a **hosted CI runner** at the closing commit, not only on the developer machine. |
+| `localStatus` | `PASS` |
+| `externalStatus` | `OPEN_BLOCKED_EXTERNAL_BILLING` |
+| `blockingForDevelopment` | `NO` (per §M8.1) |
+| `blockingForProductionCutover` | `YES` |
+| `requiredInfrastructure` | A usable GitHub Actions hosted runner (billing / spending limit unlocked), with Docker available for the Spring Testcontainers ITs. |
+| `requiredSecretNames` | *(none new — the suite runs on PGlite / Testcontainers with synthetic credentials)* |
+| `requiredEvidence` | Hosted run URL, commit SHA, per-gate pass/fail with test counts, matching the local closure counts. |
+| `estimatedExecutionSteps` | 1. Unlock hosted-runner billing (human approval). 2. Run the existing CI workflow on the closing commit. 3. Attach run URL + counts here. 4. Independent re-audit. |
+| `dependencyGateIds` | `W0-EXT-E1` (same billing unlock) |
+| `status` | `DEFERRED` |
+| `lastVerifiedAt` | 2026-11-11 |
+
+### 4A.2 `W4-EXT-DEPLOYED-PIPELINE` — Real deployed relays, backbone and read-api
+
+| Field | Value |
+|---|---|
+| `gateId` | `W4-EXT-DEPLOYED-PIPELINE` |
+| `wave` | Wave 4 — Read / Projection Decoupling (§M14) |
+| `requirement` | The four owner relays (Progress, Planner, Exams, Analytics), the shared event backbone, the read-api worker (`runner`), the read route (`serve`) and the rebuild CLI (`rebuild`) run as **real deployed workloads** against real per-service databases, with the Stage-1 workload credentials provisioned, relay and projection lag observable, and one `RebuildProjection` run (start → switch → retire) executed there. |
+| `localStatus` | `PASS` |
+| `externalStatus` | `OPEN_DEPLOYED_ENV_REQUIRED` |
+| `blockingForDevelopment` | `NO` (per §M8.1) |
+| `blockingForProductionCutover` | `YES` |
+| `requiredInfrastructure` | A staging environment: the four owner services and their databases, the backbone database, the read-api database, and the relay / runner / server processes. |
+| `requiredSecretNames` | `READ_API_DATABASE_URL`, `EVENT_BACKBONE_DATABASE_URL`, `READ_API_SERVICE_AUTH_CALLERS_JSON`, `READ_API_SERVICE_SECRET`, `READ_API_PROGRESS_SERVICE_SECRET`, `READ_API_PLANNER_SERVICE_SECRET`, `READ_API_EXAMS_SERVICE_SECRET`, `READ_API_ANALYTICS_SERVICE_SECRET`, `KPSS_PLATFORM_SERVICE_SECRET`, `CAUSAL_HIGHWATER_SECRET` (names only). |
+| `requiredEvidence` | Deployment manifest and commit SHA; relay and projection lag observations over a defined window; the rebuild CLI's JSON status lines for one full rebuild; read-route health. |
+| `estimatedExecutionSteps` | 1. Provision staging (human approval, cost). 2. Deploy the owners, relays, backbone, read-api worker and server. 3. Observe lag and run one rebuild. 4. Attach evidence. 5. Independent re-audit. |
+| `dependencyGateIds` | `W4-EXT-HOSTED-CI` |
+| `status` | `DEFERRED` |
+| `lastVerifiedAt` | 2026-11-11 |
+
+### 4A.3 `W4-EXT-LIVE-PG-LANES` — Live-PostgreSQL concurrency lanes
+
+| Field | Value |
+|---|---|
+| `gateId` | `W4-EXT-LIVE-PG-LANES` |
+| `wave` | Wave 4 — Read / Projection Decoupling (§M14) |
+| `requirement` | The read-api suites (consume / apply engine, bootstrap, read route, W4-T rebuild) and the cross-service end-to-end proofs pass against **real PostgreSQL** (the live lanes), including the cross-connection races the PGlite lane cannot express: concurrent consume passes vs. the rebuild's dual-apply, a cancel or subject fence vs. a running rebuild step (W4-T decision T7), concurrent `run` invocations across processes (T14 single-runner lock), the switch / cancel / retire waiting for an in-flight write of the version they make unwritable (T13 version write guard — one live-lane test exists), and the pointer switch vs. readers. |
+| `localStatus` | `IN_PROGRESS` — the live lanes exist and skip without their database URLs; the closure ran on PGlite (the read-api live-lane tests are skipped); the cross-connection races are covered by the lock / compare-and-set design only. |
+| `externalStatus` | `OPEN_EXTERNAL_INFRA_REQUIRED` |
+| `blockingForDevelopment` | `NO` (per §M8.1) |
+| `blockingForProductionCutover` | `YES` |
+| `requiredInfrastructure` | Real PostgreSQL 17 instances for the read-api store, the backbone and the four owners (a local Docker run is local evidence only; certification needs the CI runner or staging databases). |
+| `requiredSecretNames` | `TEST_READ_API_DATABASE_URL`, `TEST_PROGRESS_DATABASE_URL`, `TEST_PLANNER_DATABASE_URL`, `TEST_EXAMS_DATABASE_URL`, `TEST_ANALYTICS_DATABASE_URL`, `EVENT_BACKBONE_DATABASE_URL` (names only). |
+| `requiredEvidence` | Live-lane run output with zero skips for the Wave 4 suites, the commit SHA, and a concurrency test log for the races above. |
+| `estimatedExecutionSteps` | 1. Provision the databases. 2. Run the live lanes. 3. Add the cross-connection race tests that need a reserved connection. 4. Attach evidence. 5. Independent re-audit. |
+| `dependencyGateIds` | *(none)* |
+| `status` | `DEFERRED` |
+| `lastVerifiedAt` | 2026-11-11 |
+
+### 4A.4 `W4-EXT-DASHBOARD-CUTOVER` — Production cutover of the dashboard to the read model
+
+| Field | Value |
+|---|---|
+| `gateId` | `W4-EXT-DASHBOARD-CUTOVER` |
+| `wave` | Wave 4 — Read / Projection Decoupling (§M14 step 5) |
+| `requirement` | Real users' dashboards are served from the LearnerHome read model (`LEARNER_HOME_TILES` unset) in production only after a real-environment comparison window (`LEARNER_HOME_COMPARE=sample:N` or `on`) shows zero non-allowlisted mismatches across real learners, with causal read-your-writes verified in the real Next.js runtime and the rollback (`LEARNER_HOME_TILES=`) exercised. |
+| `localStatus` | `PASS` |
+| `externalStatus` | `OPEN_DEPENDS_ON_REAL_ARTIFACT` |
+| `blockingForDevelopment` | `NO` (per §M8.1) |
+| `blockingForProductionCutover` | `YES` |
+| `requiredInfrastructure` | `W4-EXT-DEPLOYED-PIPELINE` in staging, then a production deployment of the same pipeline. |
+| `requiredSecretNames` | As `W4-EXT-DEPLOYED-PIPELINE`. |
+| `requiredEvidence` | Compare-mode counters per tile (samples / matches / allowed / mismatches / warming / unavailable) over a defined real window; routing counters; a recorded rollback drill; the real-data validation items already listed under the Wave 0 gates. |
+| `estimatedExecutionSteps` | 1. Certify `W4-EXT-DEPLOYED-PIPELINE`. 2. Run compare mode on real traffic. 3. Roll tiles out per W4-Q with a rollback drill. 4. Attach evidence. 5. Independent re-audit, then a separate governance approval for the cutover. |
+| `dependencyGateIds` | `W4-EXT-HOSTED-CI`, `W4-EXT-DEPLOYED-PIPELINE`, `W4-EXT-LIVE-PG-LANES` |
+| `status` | `DEFERRED` |
+| `lastVerifiedAt` | 2026-11-11 |
 
 ---
 
