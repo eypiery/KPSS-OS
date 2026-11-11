@@ -14,7 +14,6 @@
  */
 
 import { scheduler } from "node:timers/promises";
-import type { BootstrapOrchestrationResult } from "../bootstrap/index.js";
 import { MAX_WARMING_EXCLUSIONS } from "./warming-learners.js";
 
 export interface RunnerLogger {
@@ -29,14 +28,27 @@ export interface ConsumePassResult {
   readonly byOutcome: Readonly<Record<string, number>>;
 }
 
-/** The bootstrap duty of ONE SNAPSHOT_REQUIRED source. */
+/**
+ * What the runner reads from one learner's duty outcome: `attached` completes the duty (the learner leaves the work list);
+ * any other status backs the (duty, learner) pair off, and a `failed` outcome's low-cardinality `code` labels the log. Every
+ * W4-J `BootstrapOrchestrationResult` is one.
+ */
+export interface BootstrapDutyOutcome {
+  readonly status: string;
+  readonly code?: string;
+}
+
+/**
+ * The bootstrap duty of ONE SNAPSHOT_REQUIRED source — or (W4-O) of the LearnerHome Preparation-scope repair, which uses the
+ * same bounded, backed-off sweep for attached learners whose cached scope is missing.
+ */
 export interface BootstrapTarget {
   /** The source's L4 name (a low-cardinality constant; it keys the backoff and labels the logs). */
   readonly source: string;
   /** A bounded batch of this source's learners waiting for a baseline, skipping `exclude` (those currently backing off). */
   readonly listWarmingLearners: (limit: number, exclude: readonly string[]) => Promise<string[]>;
   /** This source's W4-J orchestrator for one learner. */
-  readonly bootstrapLearner: (userId: string) => Promise<BootstrapOrchestrationResult>;
+  readonly bootstrapLearner: (userId: string) => Promise<BootstrapDutyOutcome>;
 }
 
 export interface ProjectionRunnerOptions {
@@ -177,7 +189,7 @@ export async function runProjectionLoop(options: ProjectionRunnerOptions): Promi
         logger?.warn("bootstrap_sweep_budget_spent", { sweepBudgetMs });
         return;
       }
-      let result: BootstrapOrchestrationResult | null = null;
+      let result: BootstrapDutyOutcome | null = null;
       try {
         result = await target.bootstrapLearner(userId);
       } catch (e) {

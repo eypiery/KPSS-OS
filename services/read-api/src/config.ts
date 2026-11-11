@@ -52,6 +52,13 @@
  *   ANALYTICS_API_BASE_URL             where the Analytics API lives
  *   READ_API_ANALYTICS_SERVICE_SECRET  the Stage-1 PAIR credential of caller `read-api` for Analytics ONLY (never Analytics'
  *                                      own Stage-0 secret). Every configured destination credential must differ from every other.
+ *
+ * W4-O adds the INBOUND read server (its own process, `npm run serve`; same ZERO-FALLBACK rules, read only through the
+ * resolvers below, so the projection worker never needs them):
+ *
+ *   READ_API_PORT                        the port the read server listens on
+ *   READ_API_SERVICE_AUTH_CALLERS_JSON   the Stage-1 caller registry of the read server (caller `core`, the BFF); no
+ *                                        Stage-0 legacy secret mode exists for it
  */
 
 export type EnvRecord = Record<string, string | undefined>;
@@ -383,4 +390,61 @@ export function resolveAnalyticsSourceConfig(env: EnvRecord = process.env): Anal
     timeoutMs: resolveSourceTimeoutMs(env),
     maxAttempts: resolveSourceMaxAttempts(env),
   };
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// W4-O — the INBOUND read surface (the first HTTP server of this capability: health + the LearnerHome read route)
+// ---------------------------------------------------------------------------------------------------------
+
+/** The highest TCP port number. */
+const MAX_TCP_PORT = 65_535;
+
+/**
+ * The port the read server listens on (`READ_API_PORT`) — ZERO fallback: required, a positive integer no greater than
+ * 65535. Only the server entry needs it; the projection worker never does.
+ */
+export function resolveReadApiPort(env: EnvRecord = process.env): number {
+  return positiveIntegerSetting(env, "resolveReadApiPort", "READ_API_PORT", MAX_TCP_PORT);
+}
+
+/**
+ * The Stage-1 caller registry of the read server (`READ_API_SERVICE_AUTH_CALLERS_JSON`, a flat JSON object
+ * `{ "<callerId>": "<pair credential>" }`) — ZERO fallback: required and non-empty. There is deliberately NO legacy
+ * shared-secret (Stage-0) mode for this server. The registry is parsed (and a malformed one refused) by the server with
+ * the accepted `@kpss/service-core` parser; this resolver never echoes the value.
+ */
+export function resolveReadApiServiceAuthCallersJson(env: EnvRecord = process.env): string {
+  return requiredSetting(env, "resolveReadApiServiceAuthCallersJson", "READ_API_SERVICE_AUTH_CALLERS_JSON");
+}
+
+export interface ReadApiServerConfig {
+  readonly readApiDatabaseUrl: string;
+  readonly port: number;
+  readonly serviceAuthCallersJson: string;
+}
+
+/**
+ * Everything the read server needs; any missing or invalid setting fails closed. The L4 store must be a distinct logical
+ * database from every other configured `*_DATABASE_URL` (the same rule as the worker's {@link resolveReadApiConfig}); the
+ * server never needs the backbone. The inbound registry must not reuse an OUTBOUND destination credential this capability
+ * holds (one distinct pair credential per directed caller -> callee pair).
+ */
+export function resolveReadApiServerConfig(env: EnvRecord = process.env): ReadApiServerConfig {
+  const readApiDatabaseUrl = resolveReadApiDatabaseUrl(env);
+  const own = logicalDatabase(readApiDatabaseUrl);
+  for (const [name, value] of Object.entries(env)) {
+    if (!value || !name.endsWith("DATABASE_URL")) continue;
+    if (name === "READ_API_DATABASE_URL" || name === "TEST_READ_API_DATABASE_URL") continue;
+    if (logicalDatabase(value) === own) {
+      throw new Error(`resolveReadApiServerConfig: READ_API_DATABASE_URL must not resolve to the same logical database as ${name}.`);
+    }
+  }
+  const serviceAuthCallersJson = resolveReadApiServiceAuthCallersJson(env);
+  for (const name of DESTINATION_CREDENTIAL_ENVS) {
+    const credential = env[name]?.trim();
+    if (credential && serviceAuthCallersJson.includes(JSON.stringify(credential))) {
+      throw new Error(`resolveReadApiServerConfig: READ_API_SERVICE_AUTH_CALLERS_JSON must not reuse the ${name} credential (one distinct pair credential per directed pair).`);
+    }
+  }
+  return { readApiDatabaseUrl, port: resolveReadApiPort(env), serviceAuthCallersJson };
 }

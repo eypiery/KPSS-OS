@@ -337,6 +337,28 @@ describe("PLANNER-DB-A: Study Planner DB PostgreSQL Persistence Proofs", () => {
     expect(day4After!.tasks.every((t) => t.status !== "bekliyor")).toBe(true);
   });
 
+  it("14b. a day read breaks sort_order ties (a carried task reuses its source's sort_order) by task id — the W4-O read model's order", async () => {
+    // A carried task keeps its source task's sort_order and the uniqueness index exempts carried rows, so a day that
+    // received a carry-over holds duplicate sort_orders. Plant one tie whose id order is the REVERSE of insertion order:
+    // the carried row is inserted AFTER the native one but has the lowest possible id.
+    const day5 = await repo.getProgramDay(USER_A, 5);
+    const day3 = await repo.getProgramDay(USER_A, 3);
+    const native = day5!.tasks.find((t) => t.carriedFromTaskId === null)!;
+    const tieId = "00000000-0000-4000-8000-0000000014b0";
+    await dbInstance.sql`
+      INSERT INTO tasks (id, user_id, program_day_id, type, title, status, carried_from_task_id, carry_count, sort_order)
+      VALUES (${tieId}::uuid, ${USER_A}::uuid, ${day5!.id}::uuid, 'tekrar', 'W4-O tie', 'bekliyor', ${day3!.tasks[0].id}::uuid, 1, ${native.sortOrder})
+    `;
+    const byTie = (a: { sortOrder: number; id: string }, b: { sortOrder: number; id: string }) => a.sortOrder - b.sortOrder || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+    for (const day of [await repo.getProgramDay(USER_A, 5), await repo.getProgramDayByDate(USER_A, day5!.date)]) {
+      const ids = day!.tasks.map((t) => t.id);
+      expect(ids).toEqual([...day!.tasks].sort(byTie).map((t) => t.id));
+      expect(ids.indexOf(tieId)).toBeGreaterThanOrEqual(0);
+      expect(ids.indexOf(tieId)).toBeLessThan(ids.indexOf(native.id));
+    }
+    await dbInstance.sql`DELETE FROM tasks WHERE id = ${tieId}::uuid`;
+  });
+
   it("15. Carryover is idempotent: re-running for the same closing date adds nothing", async () => {
     const day5 = await repo.getProgramDay(USER_A, 5);
     const day6Before = await repo.getProgramDay(USER_A, 6);

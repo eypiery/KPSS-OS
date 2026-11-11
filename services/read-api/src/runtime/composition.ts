@@ -5,7 +5,10 @@
  * all sharing the one backbone pass, the one precondition resolver and the one L4 projection identity. W4-M binds the THIRD:
  * the Assessment exam stream, wired the same way. W4-N binds the FOURTH and FIFTH: the Progress review-item stream (a second
  * route of the SAME Progress destination, so its client is configured from the Progress settings) and the Analytics insight
- * stream (its own destination).
+ * stream (its own destination). W4-O: the one baseline port also refreshes the learner's cached LearnerHome Preparation
+ * scope (the read model's §R5.2 gate) from the owner's answer, and a SIXTH runner duty — the Preparation-scope repair —
+ * re-resolves it for an attached learner that has none (e.g. attached before the scope cache existed), so no learner can
+ * stay `warming` forever.
  *
  * Everything is configured explicitly from the fail-closed resolvers in `config.ts`; nothing here reads the
  * environment itself. The owner clients stay uncomposed with one another — only this root wires them, through the
@@ -37,6 +40,7 @@ import { createReadApiDbClient, createBackboneClient } from "../db/client.js";
 import { createAnalyticsInsightProjector } from "../projection/analytics-insight-projector.js";
 import { ANALYTICS_INSIGHTS_SOURCE_NAME, analyticsInsightsSourceBinding } from "../projection/analytics-insights-source.js";
 import { createAssessmentExamProjector } from "../projection/assessment-exam-projector.js";
+import { listLearnersMissingPreparationScope, recordLearnerHomePreparation } from "../projection/learner-home-read-model.js";
 import { ASSESSMENT_EXAMS_SOURCE_NAME, assessmentExamsSourceBinding } from "../projection/assessment-exams-source.js";
 import type { RetryPolicy } from "../projection/model.js";
 import { getProjectionStats } from "../projection/observability.js";
@@ -54,7 +58,7 @@ import { createPlannerSnapshotClient } from "../sources/planner-snapshot-client.
 import { createMigratedBaselineClient } from "../sources/preparation-baseline-client.js";
 import { createProgressSnapshotClient } from "../sources/progress-snapshot-client.js";
 import { createReviewItemSnapshotClient } from "../sources/review-item-snapshot-client.js";
-import type { BootstrapTarget, ConsumePassResult, ProjectionRunnerOptions, RunnerLogger } from "./projection-runner.js";
+import type { BootstrapDutyOutcome, BootstrapTarget, ConsumePassResult, ProjectionRunnerOptions, RunnerLogger } from "./projection-runner.js";
 import { listWarmingLearners } from "./warming-learners.js";
 
 /** The backbone consumer identity of this runtime (its receipts are keyed by it). */
@@ -91,6 +95,12 @@ export interface ReadApiRuntimeParts {
   readonly batchSize?: number;
 }
 
+/**
+ * W4-O: the runner duty that re-resolves the LearnerHome Preparation scope of an attached learner without one. It is not a
+ * source (no stream, no checkpoint); the name only keys the runner's backoff and labels its logs.
+ */
+export const PREPARATION_SCOPE_REPAIR_DUTY = "learner_home.preparation_scope";
+
 /** The sources this runtime binds, in a fixed order. */
 export const RUNTIME_SOURCE_NAMES = [
   STUDY_SESSIONS_SOURCE_NAME,
@@ -114,8 +124,13 @@ export interface ReadApiRuntime {
   readonly reviewItemsOrchestrator: SourceBootstrapOrchestrator;
   /** The insight historical bootstrap (W4-N). */
   readonly insightsOrchestrator: SourceBootstrapOrchestrator;
-  /** One bootstrap duty per SNAPSHOT_REQUIRED source, for the runner's sweep. */
+  /** One bootstrap duty per SNAPSHOT_REQUIRED source, then the W4-O Preparation-scope repair, for the runner's sweep. */
   readonly bootstrapTargets: readonly BootstrapTarget[];
+  /**
+   * W4-O: re-resolves ONE attached learner's Preparation scope through the shared precondition resolver (eligibility, then the
+   * owner's baseline — whose port records the answer). `attached` = the scope is now recorded; anything else is backed off.
+   */
+  refreshPreparationScope(userId: string): Promise<BootstrapDutyOutcome>;
   /** One bounded backbone pass over EVERY bound source. */
   consume(): Promise<ConsumePassResult>;
   /** WARMING learners of one source (default: the study sessions). */
@@ -158,7 +173,16 @@ export function composeReadApiRuntime(parts: ReadApiRuntimeParts): ReadApiRuntim
   // ONE precondition resolver: eligibility and the baseline gate apply to the learner, whatever the source
   const preconditions = createPreconditionResolver({
     eligibility: { check: (userId) => eligibilityClient.resolveMaterializationEligibility(userId) },
-    baseline: { resolve: (userId) => baselineClient.resolveMigratedBaseline(userId) },
+    // W4-O: every owner baseline answer also refreshes the learner's cached LearnerHome Preparation scope (§R5.2) — the
+    // owner's id as stated, never derived; a proven absence clears it. A failed write fails this resolution (retried later).
+    baseline: {
+      resolve: async (userId) => {
+        const answer = await baselineClient.resolveMigratedBaseline(userId);
+        if (answer.outcome === "SUCCESS") await recordLearnerHomePreparation(l4, LEARNER_HOME_PROJECTION, userId, answer.preparationId);
+        else if (answer.outcome === "NO_BASELINE") await recordLearnerHomePreparation(l4, LEARNER_HOME_PROJECTION, userId, null);
+        return answer;
+      },
+    },
   });
 
   const orchestrator = createStudySessionBootstrapOrchestrator({
@@ -224,6 +248,21 @@ export function composeReadApiRuntime(parts: ReadApiRuntimeParts): ReadApiRuntim
   const warming = (sourceName: RuntimeSourceName) => (limit: number, exclude: readonly string[] = []) =>
     listWarmingLearners(l4, { projection: LEARNER_HOME_PROJECTION, sourceName, limit, excludeUserIds: exclude });
 
+  // W4-O scope repair: the same resolution the bootstrap runs, for a learner whose sources are already attached
+  const refreshPreparationScope = async (userId: string): Promise<BootstrapDutyOutcome> => {
+    const resolution = await preconditions.resolve(userId);
+    switch (resolution.status) {
+      case "ready":
+        return { status: "attached" };
+      case "ineligible":
+        return { status: "skipped_ineligible" };
+      case "no_baseline":
+        return { status: "skipped_no_baseline" };
+      default:
+        return { status: "failed", code: resolution.code };
+    }
+  };
+
   const bootstrapTargets: readonly BootstrapTarget[] = [
     { source: STUDY_SESSIONS_SOURCE_NAME, listWarmingLearners: warming(STUDY_SESSIONS_SOURCE_NAME), bootstrapLearner: (userId) => orchestrator.bootstrapLearner({ userId }) },
     { source: PLANNER_DAYS_SOURCE_NAME, listWarmingLearners: warming(PLANNER_DAYS_SOURCE_NAME), bootstrapLearner: (userId) => plannerOrchestrator.bootstrapLearner({ userId }) },
@@ -234,6 +273,11 @@ export function composeReadApiRuntime(parts: ReadApiRuntimeParts): ReadApiRuntim
       bootstrapLearner: (userId) => reviewItemsOrchestrator.bootstrapLearner({ userId }),
     },
     { source: ANALYTICS_INSIGHTS_SOURCE_NAME, listWarmingLearners: warming(ANALYTICS_INSIGHTS_SOURCE_NAME), bootstrapLearner: (userId) => insightsOrchestrator.bootstrapLearner({ userId }) },
+    {
+      source: PREPARATION_SCOPE_REPAIR_DUTY,
+      listWarmingLearners: (limit, exclude) => listLearnersMissingPreparationScope(l4, { projection: LEARNER_HOME_PROJECTION, limit, excludeUserIds: exclude }),
+      bootstrapLearner: refreshPreparationScope,
+    },
   ];
 
   async function sourceStats(binding: OrderedSourceBinding): Promise<Record<string, unknown>> {
@@ -253,6 +297,7 @@ export function composeReadApiRuntime(parts: ReadApiRuntimeParts): ReadApiRuntim
     reviewItemsOrchestrator,
     insightsOrchestrator,
     bootstrapTargets,
+    refreshPreparationScope,
     consume: () => consumeBatchOnce({ reader, l4, projection: LEARNER_HOME_PROJECTION, sources: bound, retry, batchSize }),
     listWarmingLearners: (limit, exclude = [], sourceName = STUDY_SESSIONS_SOURCE_NAME) => warming(sourceName)(limit, exclude),
     projectionStats: async () => {

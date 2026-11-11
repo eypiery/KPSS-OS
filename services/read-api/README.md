@@ -31,6 +31,10 @@ one-page snapshot client, its L4 rows and its historical bootstrap, composed bes
 review items, a second aggregate of the Progress owner) and the Analytics `insight.changed` v1 stream (the insight strip),
 each with its one-page snapshot client, L4 rows and historical bootstrap, composed beside the other three (below).
 
+**Slice W4-O adds the LearnerHome read model and the FIRST inbound HTTP surface** (`src/projection/learner-home-read-model.ts`,
+`src/server/`, `src/server-index.ts`, below): the dashboard tiles composed from the five sources' L4 rows, served to the BFF
+(caller `core`) by a separate read-server process.
+
 ## The runtime (W4-K)
 
 ```bash
@@ -392,3 +396,35 @@ npx vitest run services/read-api --no-file-parallelism
 
 The embedded engine is a single connection and cannot prove concurrency; the A–J matrix in
 `live-concurrency.test.ts` forces its interleavings on real PostgreSQL by holding transactions open.
+
+## The LearnerHome read model and the read server (W4-O)
+
+Spec: `docs/architecture/W4O_TO_W4T_READ_PATH.md` "W4-O"; contract `readApi.getLearnerHome` v1
+(`contracts/schema/queries/read-api.get-learner-home.v1.json`, `@kpss/contracts` `learner-home-read-model.ts`).
+
+```bash
+npm run serve --workspace @kpss/read-api   # its own process, independent of the projection worker
+```
+
+- **Read model** (`src/projection/learner-home-read-model.ts`): for ONE learner, in one read-only REPEATABLE READ
+  transaction, the nine dashboard tiles of `src/app/(app)/dashboard-data.ts` from the L4 rows, with every formula taken from
+  the ONE shared implementation in `@kpss/contracts` (`learner-home-metrics.ts`). `today` is the Europe/Istanbul date; the week
+  is `today-7 .. today-1`; the review queue counts each due item once. Per source it reports the checkpoint watermark and
+  stream state (no checkpoint = `WARMING` at 0); a WARMING source warms exactly its tiles (§R5.1). The response is checked with
+  the contract predicate before it is served.
+- **Preparation scope** (§R5.2): `learner_home_preparations` (migration section L) caches the Preparation the Preparation owner
+  stated; it is written ONLY by the composition root's baseline port on every bootstrap (`recordLearnerHomePreparation`; a
+  proven absence clears it; a fenced learner is never re-created). Without a resolved scope every tile is `warming`. A sixth
+  runner duty, the **Preparation-scope repair** (`learner_home.preparation_scope`), lists attached learners without a scope
+  (`listLearnersMissingPreparationScope` — e.g. learners attached before the cache existed) and re-resolves them through the
+  same precondition resolver, with the runner's usual backoff, so no learner stays `warming` forever.
+- **Server** (`src/server/read-api-server.ts`, `src/server/learner-home-route.ts`): the accepted `@kpss/service-core`
+  `HttpServer` with `GET /health/live`, `GET /health/ready` (L4 ping + read-only schema check) and `GET /v1/internal/learner-home?userId=` only.
+  Strict Stage-1 service auth over `READ_API_SERVICE_AUTH_CALLERS_JSON` (must register `core`; no legacy secret), then an exact
+  allowlist of caller `core`; the projection-read-only `read-api` workload and every other caller get the same 403. Exactly one
+  UUID `userId` (else 400); a fenced learner is 404; an unknown learner is a valid all-warming 200.
+- **Configuration** (zero fallback, `config.ts`): `READ_API_DATABASE_URL`, `READ_API_PORT`,
+  `READ_API_SERVICE_AUTH_CALLERS_JSON` (`resolveReadApiServerConfig`; the inbound registry may not reuse an outbound
+  destination credential). The server applies **no** migration (no DDL, no catalog lock that could contend with the
+  worker): run `npm run db:migrate` or the runner (which migrates at start) first; until the read model's tables exist,
+  `/health/ready` answers 503 `read-api schema not migrated`. So the server can start before or after the worker.

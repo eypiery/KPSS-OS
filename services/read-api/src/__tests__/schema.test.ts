@@ -4,7 +4,9 @@
  */
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type postgres from "postgres";
 import { migrateReadApiDb, runReadApiMigrations } from "../index.js";
+import { CONVERGED_CHECKS } from "../db/migrate.js";
 import { LIVE_L4_URL, createTestL4Database, type TestDb } from "./test-db.js";
 import { SOURCE, uniqueProjection } from "./test-support.js";
 import { randomUUID } from "node:crypto";
@@ -21,7 +23,7 @@ afterAll(async () => {
 const NON_TEST = `table_name NOT LIKE 'w4b\\_test\\_%'`;
 
 describe("W4-B L4 schema", () => {
-  it("is exactly the four projection tables plus the LearnerHome study-session, planner, exam, review-item and insight tables — and NO generic consumer inbox", async () => {
+  it("is exactly the four projection tables plus the LearnerHome study-session, planner, exam, review-item and insight tables and the W4-O Preparation scope cache — and NO generic consumer inbox", async () => {
     const rows = await db.sql.unsafe(`
       SELECT table_name FROM information_schema.tables
       WHERE table_schema = current_schema() AND table_type = 'BASE TABLE' AND ${NON_TEST} ORDER BY table_name`);
@@ -31,6 +33,7 @@ describe("W4-B L4 schema", () => {
       "learner_home_insights",
       "learner_home_planner_days",
       "learner_home_planner_tasks",
+      "learner_home_preparations",
       "learner_home_review_items",
       "learner_home_study_sessions",
       "projection_checkpoints",
@@ -38,6 +41,29 @@ describe("W4-B L4 schema", () => {
       "projection_quarantine",
       "projection_subject_fence",
     ]);
+  });
+
+  it("W4-O learner_home_preparations: one version-keyed scope row per learner (exact PK and columns), UUID ids, version >= 1", async () => {
+    const pk = await db.sql.unsafe(`
+      SELECT a.attname FROM pg_index i JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = ANY(i.indkey)
+      WHERE i.indrelid = 'learner_home_preparations'::regclass AND i.indisprimary ORDER BY array_position(i.indkey::int[], a.attnum)`);
+    expect(pk.map((r) => String(r.attname))).toEqual(["projection_version", "user_id"]);
+    const cols = await db.sql.unsafe(`
+      SELECT column_name, data_type, is_nullable FROM information_schema.columns
+      WHERE table_schema = current_schema() AND table_name = 'learner_home_preparations' ORDER BY ordinal_position`);
+    expect(cols.map((r) => [String(r.column_name), String(r.data_type), String(r.is_nullable)])).toEqual([
+      ["projection_version", "integer", "NO"],
+      ["user_id", "uuid", "NO"],
+      ["preparation_id", "uuid", "NO"],
+      ["resolved_at", "timestamp with time zone", "NO"],
+      ["created_at", "timestamp with time zone", "NO"],
+      ["updated_at", "timestamp with time zone", "NO"],
+    ]);
+    const user = randomUUID();
+    await expect(db.sql.unsafe(`INSERT INTO learner_home_preparations (projection_version, user_id, preparation_id) VALUES (0, '${user}', '${randomUUID()}')`)).rejects.toThrow();
+    await db.sql.unsafe(`INSERT INTO learner_home_preparations (projection_version, user_id, preparation_id) VALUES (1, '${user}', '${randomUUID()}')`);
+    await expect(db.sql.unsafe(`INSERT INTO learner_home_preparations (projection_version, user_id, preparation_id) VALUES (1, '${user}', '${randomUUID()}')`)).rejects.toThrow();
+    await db.sql.unsafe(`DELETE FROM learner_home_preparations WHERE user_id = '${user}'`);
   });
 
   it("the migration is idempotent and re-runnable (also concurrently)", async () => {
@@ -443,5 +469,42 @@ describe("W4-B L4 schema", () => {
     expect(after).toHaveLength(1);
     expect(after[0]).toMatch(/<= 128/);
     expect(after[0]).not.toMatch(/<= 64\b/);
+  });
+
+  it("W4-O: a re-run on a CONVERGED store issues no ALTER TABLE (no ACCESS EXCLUSIVE lock, no rescan of worker tables); only a drifted constraint is replaced", async () => {
+    /** Runs the migration through a transaction wrapper that records every statement text (tagged and unsafe). */
+    const recordedRun = async (): Promise<string[]> => {
+      const log: string[] = [];
+      const wrapped = {
+        begin: (fn: (tx: postgres.TransactionSql) => Promise<unknown>) =>
+          db.sql.begin((tx) => {
+            const recorder = (strings: TemplateStringsArray, ...values: unknown[]) => {
+              log.push(strings.join("$"));
+              return (tx as unknown as (s: TemplateStringsArray, ...v: unknown[]) => unknown)(strings, ...values);
+            };
+            Object.assign(recorder, { json: tx.json, unsafe: (query: string, params?: never[]) => (log.push(query), tx.unsafe(query, params)) });
+            return fn(recorder as unknown as postgres.TransactionSql);
+          }),
+      } as unknown as postgres.Sql;
+      await runReadApiMigrations(wrapped);
+      return log;
+    };
+    const alters = (log: string[]) => log.filter((q) => /\bALTER\s+TABLE\b/i.test(q));
+    await runReadApiMigrations(db.sql); // converge whatever earlier tests left
+    // the catalog renders each converged constraint exactly as recorded, so the skip engages on this engine
+    for (const c of CONVERGED_CHECKS) {
+      const [row] = await db.sql<{ def: string }[]>`SELECT pg_get_constraintdef(oid) AS def FROM pg_constraint WHERE conname = ${c.name}`;
+      expect(row?.def, c.name).toBe(c.definition);
+    }
+    const quiet = await recordedRun();
+    expect(quiet.length).toBeGreaterThan(10); // non-vacuous: the wrapper really saw the migration
+    expect(alters(quiet)).toEqual([]);
+    // one drifted constraint (an interim bound, NOT VALID) → exactly that one is replaced, and it converges
+    await db.sql.unsafe(`ALTER TABLE projection_gap_buffer DROP CONSTRAINT chk_projection_gap_buffer_envelope_size,
+                           ADD CONSTRAINT chk_projection_gap_buffer_envelope_size CHECK (pg_column_size(envelope) <= 65536) NOT VALID`);
+    const drifted = alters(await recordedRun());
+    expect(drifted).toHaveLength(1);
+    expect(drifted[0]).toMatch(/ALTER TABLE projection_gap_buffer DROP CONSTRAINT IF EXISTS chk_projection_gap_buffer_envelope_size/);
+    expect(alters(await recordedRun())).toEqual([]);
   });
 });

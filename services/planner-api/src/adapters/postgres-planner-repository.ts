@@ -243,7 +243,7 @@ export class PostgresPlannerRepository implements IPlannerRepository, IPlannerDa
       SELECT id, program_day_id, user_id, subject_key, topic_key, type, title, target_questions, status, cancel_note, carried_from_task_id, carry_count, sort_order, completed_at::text, created_at::text
       FROM tasks
       WHERE user_id = ${userId}::uuid AND program_day_id = ${dayId}::uuid
-      ORDER BY sort_order ASC
+      ORDER BY sort_order ASC, id ASC
     `;
 
     const tasks = taskRows.map(mapTaskRow);
@@ -265,7 +265,7 @@ export class PostgresPlannerRepository implements IPlannerRepository, IPlannerDa
       SELECT id, program_day_id, user_id, subject_key, topic_key, type, title, target_questions, status, cancel_note, carried_from_task_id, carry_count, sort_order, completed_at::text, created_at::text
       FROM tasks
       WHERE user_id = ${userId}::uuid AND program_day_id = ${dayId}::uuid
-      ORDER BY sort_order ASC
+      ORDER BY sort_order ASC, id ASC
     `;
 
     const tasks = taskRows.map(mapTaskRow);

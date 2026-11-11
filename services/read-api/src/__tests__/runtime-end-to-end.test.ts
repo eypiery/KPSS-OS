@@ -20,6 +20,10 @@
  * insights (every status) are bootstrapped from a local Analytics stand-in owner. Each tail drains and later events apply live —
  * next to the other three sources, through the same backbone pass, and unattended through the runner loop with all five
  * bootstrap targets.
+ *
+ * W4-O — the Preparation-scope repair: a learner whose sources were attached BEFORE the LearnerHome scope cache existed (no
+ * `learner_home_preparations` row, every source LIVE) is on no source's warming list, yet the runner's sixth duty lists it,
+ * re-resolves its scope through the owners and the read model then serves it like any freshly bootstrapped learner.
  */
 
 import { randomUUID } from "node:crypto";
@@ -37,9 +41,10 @@ import {
   type ReviewItemLiveState,
   type ReviewItemState,
 } from "@kpss/contracts";
-import { composeReadApiRuntime, READ_API_CONSUMER_NAME, type ReadApiRuntime } from "../runtime/composition.js";
+import { composeReadApiRuntime, PREPARATION_SCOPE_REPAIR_DUTY, READ_API_CONSUMER_NAME, RUNTIME_SOURCE_NAMES, type ReadApiRuntime } from "../runtime/composition.js";
 import { runProjectionLoop } from "../runtime/projection-runner.js";
 import { LEARNER_HOME_PROJECTION, STUDY_SESSIONS_SOURCE_NAME } from "../projection/study-session-source.js";
+import { readLearnerHome } from "../projection/learner-home-read-model.js";
 import { PLANNER_DAYS_SOURCE_NAME } from "../projection/planner-days-source.js";
 import { ASSESSMENT_EXAMS_SOURCE_NAME } from "../projection/assessment-exams-source.js";
 import { PROGRESS_REVIEW_ITEMS_SOURCE_NAME } from "../projection/progress-review-items-source.js";
@@ -412,6 +417,11 @@ describe("W4-K composed runtime — event → warming → historical bootstrap �
     // 3. the historical bootstrap attaches the snapshot @2 and the buffered event 3 drains in order
     const result = await rt.orchestrator.bootstrapLearner({ userId });
     expect(result).toMatchObject({ status: "attached", preparationId: PREP, watermark: { streamSequence: 2 }, itemCount: 2, streamState: "LIVE" });
+    // W4-O: the owner's baseline answer also refreshed the learner's cached LearnerHome Preparation scope (as stated, never derived)
+    const scope = await l4.sql`SELECT preparation_id::text AS p FROM learner_home_preparations WHERE projection_version = ${LEARNER_HOME_PROJECTION.version} AND user_id = ${userId}::uuid`;
+    expect(scope.map((r) => String(r.p))).toEqual([PREP]);
+    const home = await readLearnerHome(l4.sql, userId);
+    expect(home).toMatchObject({ status: "ok", response: { preparationId: PREP, sources: expect.arrayContaining([{ source: STUDY_SESSIONS_SOURCE_NAME, watermark: 3, streamState: "LIVE" }]) } });
     expect(await sessionsOf(userId)).toEqual([s1, s2, s3].sort());
     expect(await streamOf(userId)).toEqual({ state: "LIVE", lastApplied: 3 });
     expect(await rt.listWarmingLearners(50)).not.toContain(userId);
@@ -504,6 +514,7 @@ describe("W4-L composed runtime — the Planner day stream beside the study sess
       ASSESSMENT_EXAMS_SOURCE_NAME,
       PROGRESS_REVIEW_ITEMS_SOURCE_NAME,
       ANALYTICS_INSIGHTS_SOURCE_NAME,
+      PREPARATION_SCOPE_REPAIR_DUTY, // W4-O: the Preparation-scope repair rides the same sweep, after the five sources
     ]);
 
     // 3. the planner bootstrap attaches the two-page snapshot @2 and the buffered day event 3 drains in order
@@ -857,5 +868,67 @@ describe("W4-N composed runtime — the Progress review-item and the Analytics i
     expect(await insightsOf(userId)).toEqual([]);
     expect(progress.requests.filter((r) => r.query.get("userId") === userId)).toHaveLength(0);
     expect(analytics.requests.filter((r) => r.query.get("userId") === userId)).toHaveLength(0);
+  });
+});
+
+describe("W4-O composed runtime — the Preparation-scope repair for learners attached before the scope cache existed", () => {
+  it("an attached learner WITHOUT a cached scope is on no source's warming list, yet the runner re-resolves it and the read model serves it", async () => {
+    const rt = runtime();
+    const userId = randomUUID();
+    const [s1, s2] = [randomUUID(), randomUUID()].sort();
+    owners.set(userId, { eligible: true, snapshotSequence: 1, sessions: [s1] });
+    await publish(backbone.sql, changedEvent(userId, 2, s2));
+    await rt.consume();
+    expect(await rt.orchestrator.bootstrapLearner({ userId })).toMatchObject({ status: "attached", preparationId: PREP, streamState: "LIVE" });
+    const served = await readLearnerHome(l4.sql, userId);
+    expect(served).toMatchObject({ status: "ok", response: { preparationId: PREP } });
+
+    // the state of a learner attached by the W4-I..W4-N runtime: LIVE checkpoints, no scope row (the table is new in W4-O)
+    await l4.sql`DELETE FROM learner_home_preparations WHERE projection_version = ${LEARNER_HOME_PROJECTION.version} AND user_id = ${userId}::uuid`;
+    const stranded = await readLearnerHome(l4.sql, userId);
+    expect(stranded).toMatchObject({ status: "ok", response: { preparationId: null } });
+    if (stranded.status !== "ok") throw new Error("unreachable");
+    expect(Object.values(stranded.response.tiles).every((t) => t.status === "warming")).toBe(true);
+    // no source bootstrap will ever revisit it …
+    for (const source of RUNTIME_SOURCE_NAMES) expect(await rt.listWarmingLearners(500, [], source), source).not.toContain(userId);
+    // … but the scope-repair duty lists it
+    const repair = rt.bootstrapTargets.find((t) => t.source === PREPARATION_SCOPE_REPAIR_DUTY);
+    expect(repair).toBeDefined();
+    expect(await repair!.listWarmingLearners(500, [])).toContain(userId);
+
+    // an owner answer that is not a baseline leaves it unscoped (and listed, so the runner backs it off and retries)
+    owners.set(userId, { eligible: false, snapshotSequence: 1, sessions: [s1] });
+    expect(await rt.refreshPreparationScope(userId)).toEqual({ status: "skipped_ineligible" });
+    expect(await repair!.listWarmingLearners(500, [])).toContain(userId);
+
+    // the continuous runner repairs it unattended
+    owners.set(userId, { eligible: true, snapshotSequence: 1, sessions: [s1] });
+    const scopeOf = async () =>
+      (await l4.sql`SELECT preparation_id::text AS p FROM learner_home_preparations WHERE projection_version = ${LEARNER_HOME_PROJECTION.version} AND user_id = ${userId}::uuid`).map((r) => String(r.p));
+    const controller = new AbortController();
+    let passes = 0;
+    const summary = await runProjectionLoop({
+      signal: controller.signal,
+      consume: async () => {
+        const r = await rt.consume();
+        passes += 1;
+        if ((await scopeOf()).length > 0 || passes > 30) controller.abort();
+        return r;
+      },
+      bootstrapTargets: rt.bootstrapTargets,
+      bootstrapIntervalMs: 1,
+      idleSleepMs: 5,
+    });
+    expect(await scopeOf()).toEqual([PREP]);
+    expect(summary.bootstrapped).toBeGreaterThanOrEqual(1);
+    expect(passes).toBeLessThanOrEqual(30);
+    expect(await repair!.listWarmingLearners(500, [])).not.toContain(userId);
+
+    // served exactly as before the scope was lost
+    const repaired = await readLearnerHome(l4.sql, userId);
+    if (served.status !== "ok" || repaired.status !== "ok") throw new Error("read model not ok");
+    expect(repaired.response.preparationId).toBe(PREP);
+    expect(repaired.response.tiles).toEqual(served.response.tiles);
+    expect(repaired.response.sources).toEqual(served.response.sources);
   });
 });

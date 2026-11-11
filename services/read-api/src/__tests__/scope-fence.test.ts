@@ -29,6 +29,13 @@
  * wider response-bound ceiling). Each has its binding / projector / snapshot helper / L4 table only in exact files, its
  * adapter / attacher on the generalised cores, a SIXTH and SEVENTH owner route, and the runtime wiring all five sources.
  * Every new allowance is proven to bite.
+ *
+ * W4-O adds the FIRST inbound HTTP surface and the LearnerHome read model the same way, by EXACT files only: the read model
+ * (it may name the five source tables and the Preparation scope column / field), ONE server file (the accepted
+ * `@kpss/service-core` HttpServer — the only `.listen(`, no raw `node:http`) and ONE route file (the only other
+ * `@kpss/service-core` importers besides the shared outbound helper), and ONE more process entry (`src/server-index.ts`,
+ * script `serve`). The served route is spelled through the contract constant, never as a literal, so the owner-route
+ * inventory stays exactly seven. Every new allowance is proven to bite.
  */
 
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
@@ -130,6 +137,29 @@ const RUNTIME_FILES = [
   "src/runtime/projection-runner.ts",
   "src/runtime/warming-learners.ts",
 ];
+
+/** W4-O exact files (never a glob): the LearnerHome read model, the ONE server file, the ONE route file and the server entry. */
+const LEARNER_HOME_READ_MODEL = "src/projection/learner-home-read-model.ts";
+const READ_SERVER = "src/server/read-api-server.ts";
+const LEARNER_HOME_ROUTE = "src/server/learner-home-route.ts";
+const SERVER_ENTRY = "src/server-index.ts";
+const SERVER_FILES: readonly string[] = [READ_SERVER, LEARNER_HOME_ROUTE];
+
+/**
+ * W4-O: the Preparation SCOPE names (the `preparation_id` column of `learner_home_preparations` and the response's
+ * `preparationId` field) are stripped, as exact whole tokens, only in the cache DDL file and the read model before the
+ * migrated-baseline scan; every other baseline word (MigratedBaseline, the owner route, …) stays fenced there.
+ */
+const PREPARATION_SCOPE_FILES: readonly string[] = ["src/db/migrate.ts", LEARNER_HOME_READ_MODEL];
+const PREPARATION_SCOPE_TOKENS = /\bpreparation_id\b|\bpreparationId\b/g;
+const withoutApprovedPreparationScope = (file: string, code: string): string =>
+  PREPARATION_SCOPE_FILES.includes(file) ? code.replace(PREPARATION_SCOPE_TOKENS, "") : code;
+
+/** W4-O: the read server's ONE `server.listen(` call is stripped, only in that exact file, before the HTTP-server scan. */
+const READ_SERVER_LISTEN = "server.listen(";
+const withoutApprovedServerListen = (file: string, code: string): string => (file === READ_SERVER ? code.split(READ_SERVER_LISTEN).join("") : code);
+/** The W4-I..W4-O study-session / LearnerHome allow-list, shared with the W4-O bite test (filled where it is declared). */
+const STUDY_SESSION_VOCAB_FILES_FOR_BITE: string[] = [];
 
 /** A scan with a PER-FILE transform and exemption (the barrel is scanned without its `./sources/` re-exports). */
 function scan(re: RegExp, opts: { skip?: (file: string) => boolean; transform?: (file: string, code: string) => string } = {}): string[] {
@@ -272,8 +302,13 @@ describe("W4-B scope fence — nothing beyond the substrate", () => {
     "src/projection/progress-review-item-snapshot.ts",
     "src/projection/analytics-insight-projector.ts",
     "src/projection/analytics-insight-snapshot.ts",
+    // W4-O: the read model composes the LearnerHome response; the server file and the route file serve it
+    LEARNER_HOME_READ_MODEL,
+    READ_SERVER,
+    LEARNER_HOME_ROUTE,
   ];
   const allowsStudySessionVocab = (f: string): boolean => STUDY_SESSION_VOCAB_FILES.includes(f);
+  STUDY_SESSION_VOCAB_FILES_FOR_BITE.push(...STUDY_SESSION_VOCAB_FILES);
 
   it("binds NO Progress event and no learner read model outside the exact approved files, and never uses the ambiguous bare Progress secret name — anywhere", () => {
     expect(scan(PROGRESS_BANNED_EVERYWHERE, { skip: allowsStudySessionVocab })).toEqual([]);
@@ -409,7 +444,9 @@ describe("W4-B scope fence — nothing beyond the substrate", () => {
 
   it("the migrated-baseline vocabulary lives ONLY in the approved Preparation client (and the barrel's re-export of it)", () => {
     const banned = /preparation[_-]?id|preparationId|PreparationBaseline|MigratedBaseline|migrated-baseline|\/v1\/internal\/preparation/i;
-    expect(scan(banned, { skip: (f) => f === PREPARATION_CLIENT || allowsBootstrap(f) || f === COMPOSITION_ROOT, transform: withoutSourcesReexports })).toEqual([]);
+    expect(
+      scan(banned, { skip: (f) => f === PREPARATION_CLIENT || allowsBootstrap(f) || f === COMPOSITION_ROOT, transform: (f, c) => withoutApprovedPreparationScope(f, withoutSourcesReexports(f, c)) }),
+    ).toEqual([]);
     // non-vacuous: the approved client really carries it, and spells the owner route exactly once
     const client = sources.find((s) => s.file === PREPARATION_CLIENT)!;
     expect(client.code).toMatch(/preparationId/);
@@ -458,9 +495,11 @@ describe("W4-B scope fence — nothing beyond the substrate", () => {
     ]);
   });
 
-  it("ships no HTTP server, route, listener or BFF endpoint", () => {
+  it("ships no HTTP server, route, listener or BFF endpoint beyond the W4-O read server (its one listen call, on the accepted HttpServer)", () => {
     const banned = /\bcreateServer\b|from\s+["'](?:node:)?https?["']|\bexpress\b|\bfastify\b|\bhono\b|\.listen\(|\bRestClient\b|\bWebClient\b/;
-    expect(scan(banned)).toEqual([]);
+    expect(scan(banned, { transform: withoutApprovedServerListen })).toEqual([]);
+    // non-vacuous: the read server really spells exactly that one call
+    expect(sources.find((s) => s.file === READ_SERVER)!.code.split(READ_SERVER_LISTEN)).toHaveLength(2);
   });
 
   it("outbound HTTP exists ONLY as the single fetch call of the shared helper under src/sources/", () => {
@@ -602,18 +641,21 @@ describe("W4-B scope fence — nothing beyond the substrate", () => {
   it("ships no worker loop, scheduler, timer or process entrypoint (consumption is a bounded function, not a worker)", () => {
     const banned = /\bsetInterval\b|\bsetTimeout\b|while\s*\(\s*true\s*\)|for\s*\(\s*;\s*;\s*\)|\bnode-cron\b|\bcron\b/;
     expect(offenders(banned)).toEqual([]);
-    // signal handling and process exit exist ONLY in the W4-K runner entry (and the standard DB-migration CLI guard)
-    expect(offenders(/process\.on\(/, (f) => f !== RUNNER_ENTRY)).toEqual([]);
-    expect(offenders(/process\.exit/, (f) => f !== "src/db/migrate.ts" && f !== RUNNER_ENTRY)).toEqual([]);
+    // signal handling and process exit exist ONLY in the W4-K runner entry, the W4-O server entry (and the standard DB-migration CLI guard)
+    expect(offenders(/process\.on\(/, (f) => f !== RUNNER_ENTRY && f !== SERVER_ENTRY)).toEqual([]);
+    expect(offenders(/process\.exit/, (f) => f !== "src/db/migrate.ts" && f !== RUNNER_ENTRY && f !== SERVER_ENTRY)).toEqual([]);
     const pkg = JSON.parse(readFileSync(join(pkgRoot, "package.json"), "utf8"));
     expect(pkg.bin).toBeUndefined();
-    expect(Object.keys(pkg.scripts)).not.toEqual(expect.arrayContaining(["start", "serve", "worker", "dev"]));
+    // W4-O: exactly ONE more script — `serve`, the read-server entry; still no start / worker / dev
+    expect(Object.keys(pkg.scripts)).not.toEqual(expect.arrayContaining(["start", "worker", "dev"]));
+    expect(Object.keys(pkg.scripts).sort()).toEqual(["build", "db:migrate", "runner", "serve"]);
+    expect(pkg.scripts.serve).toBe("tsx src/server-index.ts");
     for (const entry of ["main.ts", "server.ts", "worker.ts", "app.ts", "runner.ts", "cli.ts"]) {
       expect(existsSync(join(srcRoot, entry)), entry).toBe(false);
     }
   });
 
-  it("imports nothing from another service; @kpss/service-core only inside the shared helper, postgres never in the sources layer", () => {
+  it("imports nothing from another service; @kpss/service-core only inside the shared helper and the two W4-O server files, postgres never in the sources layer", () => {
     for (const s of sources) {
       const imports = [...s.code.matchAll(/(?:from|import)\s+["']([^"']+)["']/g)].map((m) => m[1]);
       for (const spec of imports) {
@@ -625,7 +667,7 @@ describe("W4-B scope fence — nothing beyond the substrate", () => {
           spec === "@kpss/contracts" ||
           spec.startsWith("node:") ||
           (spec === "postgres" && !s.file.startsWith(SOURCES_DIR)) ||
-          (spec === "@kpss/service-core" && s.file === HTTP_HELPER);
+          (spec === "@kpss/service-core" && (s.file === HTTP_HELPER || SERVER_FILES.includes(s.file)));
         expect(allowed, `${s.file} imports ${spec}`).toBe(true);
       }
     }
@@ -776,6 +818,8 @@ describe("W4-L Planner fence — the second source by exact files only", () => {
     "src/projection/planner-day-projector.ts",
     "src/projection/planner-day-snapshot.ts",
     PLANNER_DAYS_SOURCE,
+    // W4-O: the read model reads the planner rows
+    LEARNER_HOME_READ_MODEL,
   ];
   const allowsPlannerVocab = (f: string): boolean => PLANNER_VOCAB_FILES.includes(f);
   /** The Planner snapshot contract / client vocabulary: ONLY in the Planner client, the bootstrap allow-list and the composition root. */
@@ -885,6 +929,8 @@ describe("W4-M Exams fence — the third source by exact files only", () => {
     "src/projection/assessment-exam-projector.ts",
     "src/projection/assessment-exam-snapshot.ts",
     ASSESSMENT_EXAMS_SOURCE,
+    // W4-O: the read model reads the exam rows
+    LEARNER_HOME_READ_MODEL,
   ];
   const allowsExamsVocab = (f: string): boolean => EXAMS_VOCAB_FILES.includes(f);
   /** The Exams snapshot contract / client vocabulary: ONLY in the Exams client, the bootstrap allow-list and the composition root. */
@@ -991,6 +1037,8 @@ describe("W4-N review-item and insight fence — the fourth and fifth sources by
     "src/projection/progress-review-item-projector.ts",
     "src/projection/progress-review-item-snapshot.ts",
     PROGRESS_REVIEW_ITEMS_SOURCE,
+    // W4-O: the read model reads the review-item rows
+    LEARNER_HOME_READ_MODEL,
   ];
   const allowsReviewItemVocab = (f: string): boolean => REVIEW_ITEM_VOCAB_FILES.includes(f);
   /** Banned EVERYWHERE but the exact read-model / binding files: the insight event and its L4 table. */
@@ -1001,6 +1049,8 @@ describe("W4-N review-item and insight fence — the fourth and fifth sources by
     "src/projection/analytics-insight-projector.ts",
     "src/projection/analytics-insight-snapshot.ts",
     ANALYTICS_INSIGHTS_SOURCE,
+    // W4-O: the read model reads the insight rows
+    LEARNER_HOME_READ_MODEL,
   ];
   const allowsInsightVocab = (f: string): boolean => INSIGHT_VOCAB_FILES.includes(f);
   /** The snapshot contract / client vocabularies: ONLY in their own client, the bootstrap allow-list and the composition root. */
@@ -1202,6 +1252,166 @@ describe("W4-K runtime fence — one composition root, one entry point, nothing 
     const synthetic = [{ file: "src/runtime/projection-runner.ts", code: "process.on('SIGTERM', stop); process.exit(0);" }];
     expect(synthetic.filter((s) => s.file !== RUNNER_ENTRY && /process\.on\(/.test(s.code))).toHaveLength(1);
     expect(synthetic.filter((s) => s.file !== RUNNER_ENTRY && s.file !== "src/db/migrate.ts" && /process\.exit/.test(s.code))).toHaveLength(1);
+  });
+});
+
+describe("W4-O read surface fence — one read model, one server file, one route file, one entry", () => {
+  /** Every HTTP route registration verb on a server object. */
+  const ROUTE_REGISTRATION = /\b\w+\.(?:get|post|put|patch|delete)\(\s*([^,]+),/g;
+  const registrations = (code: string): string[] => [...code.matchAll(ROUTE_REGISTRATION)].map((m) => m[1].trim());
+  /** A write statement and the table it targets. */
+  const WRITE_TARGETS = /\b(?:INSERT\s+INTO|(?<!DO\s)UPDATE|DELETE\s+FROM)\s+([a-z_]+)/gi;
+  const writeTargets = (code: string): string[] => [...code.matchAll(WRITE_TARGETS)].map((m) => m[1]);
+  /** SQL text of any kind. */
+  const SQL_TEXT = /\b(?:SELECT|INSERT\s+INTO|UPDATE\s+\w+\s+SET|DELETE\s+FROM)\b/;
+  /** The projection-read-only opt-in of `@kpss/service-core` (only owners' snapshot caller policies may pass it). */
+  const PROJECTION_READ_OPT_IN = /allowProjectionReadCaller/;
+  /** The server's configuration names. */
+  const SERVER_ENV_NAMES = /READ_API_PORT|READ_API_SERVICE_AUTH_CALLERS_JSON/;
+  /** W4-O finding: the read-server process must never migrate — no migration runner, no DDL. */
+  const MIGRATION_OR_DDL = /\brunReadApiMigrations\b|\bmigrateReadApiDb\b|\b(?:CREATE|ALTER|DROP)\s+(?:TABLE|INDEX|SCHEMA)\b|\bpg_advisory/i;
+
+  it("the W4-O files are exact, ship, and nothing else lives in src/server/", () => {
+    for (const f of [LEARNER_HOME_READ_MODEL, ...SERVER_FILES, SERVER_ENTRY]) {
+      expect(f, f).not.toMatch(/[*?]/);
+      expect(sources.map((s) => s.file), f).toContain(f);
+    }
+    expect(sources.map((s) => s.file).filter((f) => f.startsWith("src/server/")).sort()).toEqual([...SERVER_FILES].sort());
+    // the entry is not one of the banned generic names and is the only top-level file besides the barrel, config and the runner
+    expect(sources.map((s) => s.file).filter((f) => /^src\/[^/]+\.ts$/.test(f)).sort()).toEqual([CONFIG, BARREL, RUNNER_ENTRY, SERVER_ENTRY].sort());
+  });
+
+  it("the server registers EXACTLY the two health probes and the route file EXACTLY the one LearnerHome GET; no other file registers a route", () => {
+    const server = sources.find((s) => s.file === READ_SERVER)!.code;
+    const route = sources.find((s) => s.file === LEARNER_HOME_ROUTE)!.code;
+    expect(registrations(server)).toEqual(['"/health/live"', '"/health/ready"']);
+    expect(server.match(/\bregisterLearnerHomeRoute\(/g)).toHaveLength(1);
+    expect(server.match(/\bnew\s+HttpServer\(/g)).toHaveLength(1);
+    expect(registrations(route)).toEqual(["LEARNER_HOME_ROUTE_PATH"]);
+    expect(route).toMatch(/server\.get\(LEARNER_HOME_ROUTE_PATH,/);
+    // the route is spelled through the contract constant only — never a literal path in either file
+    for (const code of [server, route]) expect(code).not.toMatch(/["'`]\/v1\//);
+    // no other shipped file builds a server or registers a route
+    expect(offenders(/\bnew\s+HttpServer\(|\bHttpServer\b/, (f) => !SERVER_FILES.includes(f))).toEqual([]);
+    expect(sources.filter((s) => !SERVER_FILES.includes(s.file) && /\bserver\.(?:get|post|put|patch|delete)\(/.test(s.code)).map((s) => s.file)).toEqual([]);
+  });
+
+  it("the route authorizes exactly caller `core` through the contract constant and never opts into the projection-read-only caller", () => {
+    const route = sources.find((s) => s.file === LEARNER_HOME_ROUTE)!.code;
+    expect(route).toMatch(/new\s+Set\(\[LEARNER_HOME_CALLER\]\)/);
+    expect(route).toMatch(/requireServiceAuth\(ctx,\s*policy\)/);
+    expect(route).toMatch(/isLearnerHomeRequest\(/);
+    expect(offenders(PROJECTION_READ_OPT_IN)).toEqual([]);
+    // strict Stage 1: the server passes no legacy secret, and no file reads a Stage-0 style read-api secret name
+    expect(sources.find((s) => s.file === READ_SERVER)!.code).toMatch(/legacySecret:\s*undefined/);
+    expect(offenders(/READ_API_SERVICE_SECRET\b/)).toEqual([]);
+  });
+
+  it("the server and route files hold NO SQL (they delegate to the read model) and the read model writes ONLY its Preparation scope cache", () => {
+    for (const f of SERVER_FILES) expect(sources.find((s) => s.file === f)!.code, f).not.toMatch(SQL_TEXT);
+    const model = sources.find((s) => s.file === LEARNER_HOME_READ_MODEL)!.code;
+    expect(writeTargets(model).sort()).toEqual(["learner_home_preparations", "learner_home_preparations"]);
+    // non-vacuous: the model really reads all five source tables, the checkpoints and the cache, inside a read-only snapshot
+    for (const table of [
+      "learner_home_study_sessions",
+      "learner_home_planner_days",
+      "learner_home_planner_tasks",
+      "learner_home_exams",
+      "learner_home_exam_subject_results",
+      "learner_home_review_items",
+      "learner_home_insights",
+      "learner_home_preparations",
+      "projection_checkpoints",
+    ]) {
+      expect(model, table).toMatch(new RegExp(`FROM\\s+${table}\\b`));
+    }
+    expect(model).toMatch(/ISOLATION LEVEL REPEATABLE READ READ ONLY/);
+    // the shared formulas are used, not re-implemented
+    for (const fn of ["composeLearnerHomeTiles", "computeStreakEndingAt", "computeLearnerHomeDisciplineScore", "countDueReviewItems", "selectAtRiskReviewItems", "selectActiveInsight", "deriveLearnerHomeWeekSummary", "deriveLearnerHomeExamTrend", "isLearnerHomeResponse"]) {
+      expect(model, fn).toMatch(new RegExp(`\\b${fn}\\(`));
+    }
+    expect(model).not.toMatch(/\b0\.5\s*\*|\b0\.3\s*\*|\b0\.2\s*\*/);
+  });
+
+  it("the Preparation scope cache is written ONLY from the composition root's baseline port (never derived, never from the server)", () => {
+    expect(offenders(/\brecordLearnerHomePreparation\(/, (f) => f !== LEARNER_HOME_READ_MODEL && f !== COMPOSITION_ROOT)).toEqual([]);
+    const root = sources.find((s) => s.file === COMPOSITION_ROOT)!.code;
+    expect(root).toMatch(/recordLearnerHomePreparation\(l4,\s*LEARNER_HOME_PROJECTION,\s*userId,\s*answer\.preparationId\)/);
+    expect(root).toMatch(/recordLearnerHomePreparation\(l4,\s*LEARNER_HOME_PROJECTION,\s*userId,\s*null\)/);
+    // W4-O finding: the scope-repair work list is consumed ONLY by the composition root, as a runner duty that re-resolves
+    // through the SAME precondition resolver (so the scope is still only ever written by the baseline port above)
+    expect(offenders(/\blistLearnersMissingPreparationScope\(/, (f) => f !== LEARNER_HOME_READ_MODEL && f !== COMPOSITION_ROOT)).toEqual([]);
+    expect(root).toMatch(/source:\s*PREPARATION_SCOPE_REPAIR_DUTY,\s*listWarmingLearners:\s*\(limit,\s*exclude\)\s*=>\s*listLearnersMissingPreparationScope\(l4,/);
+    expect(root).toMatch(/const resolution = await preconditions\.resolve\(userId\);/);
+  });
+
+  it("the server entry only composes: config, the L4 client and the server file — NO migrations — and reads no env itself; the barrel exposes no server", () => {
+    const entry = sources.find((s) => s.file === SERVER_ENTRY)!.code;
+    const imports = [...entry.matchAll(/from\s+["']([^"']+)["']/g)].map((m) => m[1]).sort();
+    expect(imports).toEqual(["./config.js", "./db/client.js", "./server/read-api-server.js"]);
+    // W4-O finding (DDL at server start contended with the worker's locks): the server process never migrates — the entry
+    // and both server files hold no migration runner and no DDL; the server only checks, read-only, that the schema exists
+    for (const f of [SERVER_ENTRY, ...SERVER_FILES]) expect(sources.find((s) => s.file === f)!.code, f).not.toMatch(MIGRATION_OR_DDL);
+    const server = sources.find((s) => s.file === READ_SERVER)!.code;
+    expect(server).toMatch(/import \{ missingReadServerSchemaTables \} from "\.\.\/db\/migrate\.js";/);
+    expect([...server.matchAll(/from\s+["']\.\.\/db\/migrate\.js["']/g)]).toHaveLength(1);
+    expect(entry).not.toMatch(/process\.env/);
+    expect(entry).not.toMatch(/createBackboneClient|EVENT_BACKBONE|\/sources\//);
+    const barrel = sources.find((s) => s.file === BARREL)!.code;
+    expect(barrel).not.toMatch(/from\s+["']\.\/server/);
+    expect(barrel).not.toMatch(/server-index/);
+    // the server's configuration names: in config.ts, and the registry NAME only as the server's error label
+    expect(scan(SERVER_ENV_NAMES, { skip: (f) => f === CONFIG || f === READ_SERVER })).toEqual([]);
+    expect(sources.find((s) => s.file === READ_SERVER)!.code).not.toMatch(/READ_API_PORT/);
+  });
+
+  it("…and every W4-O detector and allowance BITES", () => {
+    // the Preparation-scope strip is exact: tokens, files
+    const banned = /preparation[_-]?id|preparationId|PreparationBaseline|MigratedBaseline|migrated-baseline|\/v1\/internal\/preparation/i;
+    expect(banned.test(withoutApprovedPreparationScope("src/db/migrate.ts", "preparation_id UUID NOT NULL"))).toBe(false);
+    expect(banned.test(withoutApprovedPreparationScope(LEARNER_HOME_READ_MODEL, "const preparationId = row.preparation_id;"))).toBe(false);
+    expect(banned.test(withoutApprovedPreparationScope(LEARNER_HOME_READ_MODEL, "createMigratedBaselineClient()"))).toBe(true);
+    expect(banned.test(withoutApprovedPreparationScope("src/db/migrate.ts", '"/v1/internal/preparation/migrated-baseline"'))).toBe(true);
+    expect(banned.test(withoutApprovedPreparationScope(LEARNER_HOME_ROUTE, "const preparationId = x;"))).toBe(true);
+    expect(banned.test(withoutApprovedPreparationScope(READ_SERVER, "preparation_id"))).toBe(true);
+    expect(banned.test(withoutApprovedPreparationScope(LEARNER_HOME_READ_MODEL, "FROM learner_home_preparations"))).toBe(false);
+    expect(banned.test(withoutApprovedPreparationScope(LEARNER_HOME_READ_MODEL, "selectedPreparation_id"))).toBe(true);
+    // the listen strip is exact: one call spelling, one file; a raw node:http server is flagged even there
+    const httpBanned = /\bcreateServer\b|from\s+["'](?:node:)?https?["']|\bexpress\b|\bfastify\b|\bhono\b|\.listen\(|\bRestClient\b|\bWebClient\b/;
+    expect(httpBanned.test(withoutApprovedServerListen(READ_SERVER, "return server.listen(port, host);"))).toBe(false);
+    expect(httpBanned.test(withoutApprovedServerListen(READ_SERVER, 'import { createServer } from "node:http";'))).toBe(true);
+    expect(httpBanned.test(withoutApprovedServerListen(READ_SERVER, "app.listen(3000)"))).toBe(true);
+    expect(httpBanned.test(withoutApprovedServerListen(LEARNER_HOME_ROUTE, "return server.listen(port, host);"))).toBe(true);
+    expect(httpBanned.test(withoutApprovedServerListen(SERVER_ENTRY, "await server.listen(port);"))).toBe(true);
+    // the vocabulary allowances do not extend to the entry or to a look-alike server file
+    expect(STUDY_SESSION_VOCAB_FILES_FOR_BITE.includes(SERVER_ENTRY)).toBe(false);
+    expect(STUDY_SESSION_VOCAB_FILES_FOR_BITE.includes("src/server/learner-home-other-route.ts")).toBe(false);
+    expect(SERVER_FILES.includes("src/server/admin-route.ts")).toBe(false);
+    expect(SERVER_FILES.includes(SERVER_ENTRY)).toBe(false);
+    // the service-core import allowance names exactly three files
+    const mayImportServiceCore = (f: string): boolean => f === HTTP_HELPER || SERVER_FILES.includes(f);
+    expect(mayImportServiceCore(SERVER_ENTRY)).toBe(false);
+    expect(mayImportServiceCore(LEARNER_HOME_READ_MODEL)).toBe(false);
+    expect(mayImportServiceCore(COMPOSITION_ROOT)).toBe(false);
+    // route registrations, write targets, SQL text and the opt-in are each detected
+    expect(registrations('server.get("/health/live", h); server.post("/v1/internal/x", h);')).toEqual(['"/health/live"', '"/v1/internal/x"']);
+    expect(writeTargets("UPDATE learner_home_insights SET title = 'x'")).toEqual(["learner_home_insights"]);
+    expect(writeTargets("DELETE FROM learner_home_review_items WHERE user_id = $1")).toEqual(["learner_home_review_items"]);
+    expect(writeTargets("ON CONFLICT (a) DO UPDATE SET b = EXCLUDED.b")).toEqual([]);
+    expect(SQL_TEXT.test("await sql`SELECT 1`")).toBe(true);
+    expect(PROJECTION_READ_OPT_IN.test("requireServiceAuth(ctx, policy, { allowProjectionReadCaller: true })")).toBe(true);
+    expect(SERVER_ENV_NAMES.test("env.READ_API_PORT")).toBe(true);
+    expect(SERVER_ENV_NAMES.test("READ_API_DATABASE_URL")).toBe(false);
+    // the no-migration detector bites on the former server-entry line and on any DDL / migration lock spelling
+    expect(MIGRATION_OR_DDL.test("    await runReadApiMigrations(sql);")).toBe(true);
+    expect(MIGRATION_OR_DDL.test('import { migrateReadApiDb } from "./db/migrate.js";')).toBe(true);
+    expect(MIGRATION_OR_DDL.test("await sql`ALTER TABLE projection_gap_buffer DROP CONSTRAINT x`")).toBe(true);
+    expect(MIGRATION_OR_DDL.test("await sql`create index if not exists i on t (a)`")).toBe(true);
+    expect(MIGRATION_OR_DDL.test("SELECT pg_advisory_xact_lock(1)")).toBe(true);
+    expect(MIGRATION_OR_DDL.test("const missing = await missingReadServerSchemaTables(options.sql);")).toBe(false);
+    // the served route literal would be counted as an eighth owner route by the route-inventory scan
+    const routes = new Set(['const P = "/v1/internal/learner-home";'].flatMap((c) => c.match(/\/v1\/internal\/[A-Za-z0-9_\-/]*/g) ?? []));
+    expect([...routes]).toEqual(["/v1/internal/learner-home"]);
   });
 });
 

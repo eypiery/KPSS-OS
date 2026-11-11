@@ -12,6 +12,7 @@
  * never a provider or production database.
  */
 
+import { randomUUID } from "node:crypto";
 import { PGlite } from "@electric-sql/pglite";
 import postgres from "postgres";
 import { runReadApiMigrations } from "../db/migrate.js";
@@ -97,6 +98,30 @@ export async function createTestL4Database(): Promise<TestDb> {
   const sql = createPgliteAdapter(pglite);
   await runReadApiMigrations(sql);
   return { sql, engine: "pglite", close: async () => void (await pglite.close()) };
+}
+
+/**
+ * W4-O: an EMPTY L4 store (NO migration applied) — a fresh PGlite, or on the live lane a fresh private schema (the
+ * session's only search_path entry) that is dropped on close. Proves the read server never migrates.
+ */
+export async function createUnmigratedTestL4Database(): Promise<TestDb> {
+  if (LIVE_L4_URL) {
+    const schema = `w4o_unmigrated_${randomUUID().replace(/-/g, "").slice(0, 12)}`;
+    const admin = postgres(LIVE_L4_URL, { max: 1, connect_timeout: 5, prepare: false });
+    await admin.unsafe(`CREATE SCHEMA ${schema}`);
+    const sql = postgres(LIVE_L4_URL, { max: 4, connect_timeout: 5, prepare: false, connection: { search_path: schema } });
+    return {
+      sql,
+      engine: "live-pg",
+      close: async () => {
+        await sql.end({ timeout: 2 });
+        await admin.unsafe(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
+        await admin.end({ timeout: 2 });
+      },
+    };
+  }
+  const pglite = new PGlite();
+  return { sql: createPgliteAdapter(pglite), engine: "pglite", close: async () => void (await pglite.close()) };
 }
 
 /**

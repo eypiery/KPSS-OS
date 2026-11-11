@@ -80,7 +80,7 @@ export class InMemoryPlannerRepository implements IPlannerRepository {
 
     const dayTasks = Array.from(this.tasks.values())
       .filter((t) => t.userId === userId && t.programDayId === day.id)
-      .sort((a, b) => a.sortOrder - b.sortOrder);
+      .sort((a, b) => a.sortOrder - b.sortOrder || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 
     return {
       ...day,
@@ -96,7 +96,7 @@ export class InMemoryPlannerRepository implements IPlannerRepository {
 
     const dayTasks = Array.from(this.tasks.values())
       .filter((t) => t.userId === userId && t.programDayId === day.id)
-      .sort((a, b) => a.sortOrder - b.sortOrder);
+      .sort((a, b) => a.sortOrder - b.sortOrder || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 
     return {
       ...day,

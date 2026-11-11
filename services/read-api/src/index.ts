@@ -2,7 +2,9 @@
  * @fileoverview Public library surface of the Read API & Operational Projections
  * capability (W4-B — the consumer-side reliability SUBSTRATE). A barrel of library
  * exports ONLY: there is no HTTP server, no worker loop and no process entrypoint that
- * starts consuming events here, and no real source is bound.
+ * starts consuming events here, and no real source is bound. (The W4-K worker and the W4-O
+ * read server are separate process entries — `src/runner-index.ts`, `src/server-index.ts` —
+ * and neither they nor the read model are re-exported here.)
  */
 
 export {
@@ -24,7 +26,10 @@ export {
   resolveReadApiAnalyticsServiceSecret,
   resolveReadApiExamsServiceSecret,
   resolveReadApiPlannerServiceSecret,
+  resolveReadApiPort,
   resolveReadApiProgressServiceSecret,
+  resolveReadApiServerConfig,
+  resolveReadApiServiceAuthCallersJson,
   resolveSourceMaxAttempts,
   resolveSourceTimeoutMs,
 } from "./config.js";
@@ -35,6 +40,7 @@ export type {
   PlatformSourceConfig,
   ProgressSourceConfig,
   ReadApiRuntimeConfig,
+  ReadApiServerConfig,
 } from "./config.js";
 export {
   MAX_SOURCE_RESPONSE_BYTES,

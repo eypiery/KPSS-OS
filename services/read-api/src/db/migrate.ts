@@ -15,13 +15,58 @@
  *   projection_subject_fence   LOCAL anti-resurrection fence for a purged user
  *
  * W4-I / W4-L / W4-M / W4-N append the LearnerHome rows of the five bound sources (sections E, F, I, J and K);
- * there is still no generic LearnerHomeReadModel table. There is NO consumer inbox (ordered streams
- * are naturally idempotent through `last_applied_sequence`), NO preparation id and
- * NO cross-domain foreign key.
+ * there is still no generic LearnerHomeReadModel table (W4-O composes the tiles at read time). There is NO consumer
+ * inbox (ordered streams are naturally idempotent through `last_applied_sequence`) and NO cross-domain foreign key.
+ * The source rows carry NO preparation id; W4-O appends ONE owner-stated Preparation scope per learner (section L).
  */
 
 import postgres from "postgres";
 import { resolveReadApiDatabaseUrl } from "../config.js";
+
+/**
+ * A named CHECK constraint that later slices re-bound in place (sections G and H). `definition` is the catalog's own
+ * rendering (`pg_get_constraintdef`) of `check`, so an already-converged store is recognised from the catalog alone.
+ */
+export interface ConvergedCheck {
+  readonly table: string;
+  readonly name: string;
+  readonly check: string;
+  readonly definition: string;
+}
+
+export const CONVERGED_CHECKS: readonly ConvergedCheck[] = [
+  {
+    table: "projection_gap_buffer",
+    name: "chk_projection_gap_buffer_envelope_size",
+    check: "CHECK (pg_column_size(envelope) <= 262144)",
+    definition: "CHECK ((pg_column_size(envelope) <= 262144))",
+  },
+  {
+    table: "projection_quarantine",
+    name: "chk_projection_quarantine_envelope_size",
+    check: "CHECK (envelope IS NULL OR pg_column_size(envelope) <= 262144)",
+    definition: "CHECK (((envelope IS NULL) OR (pg_column_size(envelope) <= 262144)))",
+  },
+  {
+    table: "learner_home_planner_tasks",
+    name: "chk_learner_home_planner_tasks_keys",
+    check: "CHECK ((subject_key IS NULL OR char_length(subject_key) <= 128) AND (topic_key IS NULL OR char_length(topic_key) <= 128))",
+    definition: "CHECK ((((subject_key IS NULL) OR (char_length(subject_key) <= 128)) AND ((topic_key IS NULL) OR (char_length(topic_key) <= 128))))",
+  },
+];
+
+/**
+ * W4-O — replaces a named CHECK only when it is ABSENT or its catalog definition DIFFERS (an older bound, or NOT VALID).
+ * An unconditional DROP/ADD took ACCESS EXCLUSIVE on a worker-written table and rescanned it on EVERY run; a converged
+ * store now costs one catalog read and takes no table lock. The identifiers are the constants above, never input.
+ */
+async function convergeCheckConstraint(tx: postgres.TransactionSql, c: ConvergedCheck): Promise<void> {
+  const current = await tx<{ def: string }[]>`
+    SELECT pg_get_constraintdef(oid) AS def FROM pg_constraint WHERE conrelid = ${c.table}::regclass AND conname = ${c.name}
+  `;
+  if (current.length === 1 && current[0].def === c.definition) return;
+  await tx.unsafe(`ALTER TABLE ${c.table} DROP CONSTRAINT IF EXISTS ${c.name}, ADD CONSTRAINT ${c.name} ${c.check}`);
+}
 
 export async function runReadApiMigrations(sql: postgres.Sql): Promise<void> {
   await sql.begin(async (tx) => {
@@ -247,27 +292,12 @@ export async function runReadApiMigrations(sql: postgres.Sql): Promise<void> {
 
     // G. W4-L D1 (docs/architecture/W4L_PLANNER_SOURCE.md §6) — the envelope bound of the gap buffer and of the
     // quarantine follows the backbone's: 262 144 bytes (D1 as amended in §6.1 — one `planner.day.changed` event carries a
-    // complete program day and may exceed the former 8 KiB and the interim 64 KiB). Append-only and idempotent: the same named constraints are replaced in place.
-    await tx`
-      ALTER TABLE projection_gap_buffer
-        DROP CONSTRAINT IF EXISTS chk_projection_gap_buffer_envelope_size,
-        ADD CONSTRAINT chk_projection_gap_buffer_envelope_size CHECK (pg_column_size(envelope) <= 262144);
-    `;
-    await tx`
-      ALTER TABLE projection_quarantine
-        DROP CONSTRAINT IF EXISTS chk_projection_quarantine_envelope_size,
-        ADD CONSTRAINT chk_projection_quarantine_envelope_size CHECK (envelope IS NULL OR pg_column_size(envelope) <= 262144);
-    `;
+    // complete program day and may exceed the former 8 KiB and the interim 64 KiB). Append-only and idempotent: the same
+    // named constraints are replaced in place — W4-O: ONLY when absent or different (see `CONVERGED_CHECKS`).
     // H. W4-L D5 (§6.1) — the task key bounds follow the contract back to <= 128 (the owner's identifier width); the title
     // stays 1..200 (the producer truncates a longer stored title on the wire). Idempotent: a store created under the interim
     // 64-character key bound converges to the same named constraint.
-    await tx`
-      ALTER TABLE learner_home_planner_tasks
-        DROP CONSTRAINT IF EXISTS chk_learner_home_planner_tasks_keys,
-        ADD CONSTRAINT chk_learner_home_planner_tasks_keys CHECK (
-          (subject_key IS NULL OR char_length(subject_key) <= 128) AND (topic_key IS NULL OR char_length(topic_key) <= 128)
-        );
-    `;
+    for (const check of CONVERGED_CHECKS) await convergeCheckConstraint(tx, check);
 
     // I. LearnerHome exam rows (W4-M, docs/architecture/W4M_ASSESSMENT_SOURCE.md §4, append-only). One row per LIVE practice
     // exam and one per subject result of it, keyed by the projection VERSION + learner + the owner's exam id (+ subject id), so
@@ -397,7 +427,52 @@ export async function runReadApiMigrations(sql: postgres.Sql): Promise<void> {
       CREATE INDEX IF NOT EXISTS idx_learner_home_insights_user
         ON learner_home_insights (projection_version, user_id, insight_created_at DESC, insight_id);
     `;
+
+    // L. LearnerHome Preparation scope cache (W4-O, docs/architecture/W4O_TO_W4T_READ_PATH.md "W4-O", PLATFORM_ARCHITECTURE
+    // §R5.2, append-only). One row per learner at the projection VERSION: the Preparation the learner's tiles are scoped to,
+    // exactly as the Preparation owner stated it (the W4-D baseline answer). It is written ONLY from the bootstrap's
+    // own baseline resolution (refreshed on every bootstrap, never derived here) and read by the LearnerHome read model; no
+    // row means "not resolved yet" and every tile is then served `warming`. Account deletion is covered by `fenceAndPurgeUser`.
+    await tx`
+      CREATE TABLE IF NOT EXISTS learner_home_preparations (
+          projection_version INTEGER NOT NULL,
+          user_id UUID NOT NULL,
+          preparation_id UUID NOT NULL,
+          resolved_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+          created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+          PRIMARY KEY (projection_version, user_id),
+          CONSTRAINT chk_learner_home_preparations_version CHECK (projection_version >= 1)
+      );
+    `;
   });
+}
+
+/**
+ * W4-O — the tables the READ SERVER reads (the read model: checkpoints, the fence, the five source tables, the Preparation
+ * scope). The server never migrates: it applies no DDL and takes no catalog lock (the worker / `db:migrate` own the schema),
+ * it only checks that these tables exist before it reports ready.
+ */
+export const READ_SERVER_SCHEMA_TABLES: readonly string[] = [
+  "projection_checkpoints",
+  "projection_subject_fence",
+  "learner_home_study_sessions",
+  "learner_home_planner_days",
+  "learner_home_planner_tasks",
+  "learner_home_exams",
+  "learner_home_exam_subject_results",
+  "learner_home_review_items",
+  "learner_home_insights",
+  "learner_home_preparations",
+];
+
+/** Read-only catalog check (no DDL, no lock beyond a catalog read): the read-server tables that are still missing. */
+export async function missingReadServerSchemaTables(sql: postgres.Sql): Promise<string[]> {
+  const rows = await sql<{ name: string }[]>`
+    SELECT t.name FROM jsonb_array_elements_text(${sql.json(READ_SERVER_SCHEMA_TABLES as never)}::jsonb) AS t(name)
+    WHERE to_regclass(t.name) IS NULL
+  `;
+  return rows.map((r) => String(r.name));
 }
 
 export async function migrateReadApiDb(): Promise<void> {
