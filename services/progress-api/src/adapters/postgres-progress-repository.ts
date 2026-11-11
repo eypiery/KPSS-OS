@@ -78,6 +78,7 @@ import {
   readStudySessionStreamSequence,
 } from "../events/study-session-stream.js";
 import { insertProgressOutboxEvent } from "../events/progress-outbox-writer.js";
+import { createProgressLearnerStateEvidenceSource } from "./learner-state-evidence.js";
 import { materializeStudySessionChangedV1 } from "../events/materialize-study-session-changed.js";
 import { computeStudySessionNetDifference, studySessionStateFromRow } from "../events/study-session-state.js";
 import {
@@ -1852,6 +1853,7 @@ export function createPostgresProgressRepositories(sql: postgres.Sql): ProgressR
     studySessions: repo,
     studySessionSource: repo,
     reviewItemSource: repo,
+    learnerStateEvidence: createProgressLearnerStateEvidenceSource(sql),
     backup: repo,
     system: repo,
   };

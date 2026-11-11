@@ -238,26 +238,37 @@ describe("W4-C — the temporary legacy-tail → baseline compatibility fence (N
     expect(offenders, "A3 broke: Progress-side code now knows about a Preparation key").toEqual([]);
   }, REPO_SCAN_TIMEOUT_MS);
 
-  // W4-D: the Read API's Preparation baseline client is the ONE Node file allowed to spell ONE route — the accepted read-only
-  // migrated-baseline GET. The exemption is a string-for-string removal of exactly that route inside exactly that file, so
-  // any other Preparation route (selected / create / list …) fails there too, and so does the same route anywhere else.
+  // W4-D: the Read API's Preparation baseline client is allowed to spell ONE route — the accepted read-only migrated-baseline
+  // GET. W3-N2: the flag-gated BFF selected-Preparation adapter is allowed to spell ONE route — the read-only selected GET
+  // (a READ of the pointer; it neither creates nor moves a selection). Each exemption is a string-for-string removal of
+  // exactly ITS route inside exactly ITS file, so any other Preparation route (create / list / the other client's route …)
+  // fails there too, and so does the same route anywhere else.
   const APPROVED_PREPARATION_CLIENT = "services/read-api/src/sources/preparation-baseline-client.ts";
   const APPROVED_PREPARATION_ROUTE = "/v1/internal/preparation/migrated-baseline";
+  const APPROVED_SELECTED_ADAPTER = "src/lib/preparation/selected-preparation.ts";
+  const APPROVED_SELECTED_ROUTE = "/v1/internal/preparation/selected";
+  const APPROVED_ROUTE_BY_FILE: Readonly<Record<string, string>> = {
+    [APPROVED_PREPARATION_CLIENT]: APPROVED_PREPARATION_ROUTE,
+    [APPROVED_SELECTED_ADAPTER]: APPROVED_SELECTED_ROUTE,
+  };
   const A4_PATTERN = /createPreparation|CreatePreparation(Request|Response)|selectPreparation|PreparationClient|preparation-client|\/v1\/internal\/preparation|\/preparations?\/(select|create)/;
-  const a4Text = (file: string, text: string) => (file === APPROVED_PREPARATION_CLIENT ? text.split(APPROVED_PREPARATION_ROUTE).join("") : text);
+  const a4Text = (file: string, text: string) => {
+    const route = Object.prototype.hasOwnProperty.call(APPROVED_ROUTE_BY_FILE, file) ? APPROVED_ROUTE_BY_FILE[file] : undefined;
+    return route === undefined ? text : text.split(route).join("");
+  };
 
   it("A4 — no Node surface (BFF, services, packages) can create or select a Preparation or reach the Preparation contracts' routes", async () => {
     const offenders: string[] = [];
-    let approvedClientSeen = false;
+    const approvedSeen = new Set<string>();
     for (const f of await nodeProductionFiles()) {
       const text = await readFile(f, "utf8");
-      if (rel(f) === APPROVED_PREPARATION_CLIENT) {
-        approvedClientSeen = true;
-        expect(text, "the exemption must be real: the approved client spells the approved route").toContain(APPROVED_PREPARATION_ROUTE);
+      if (Object.prototype.hasOwnProperty.call(APPROVED_ROUTE_BY_FILE, rel(f))) {
+        approvedSeen.add(rel(f));
+        expect(text, "the exemption must be real: the approved file spells its approved route").toContain(APPROVED_ROUTE_BY_FILE[rel(f)]);
       }
       if (A4_PATTERN.test(a4Text(rel(f), text))) offenders.push(rel(f));
     }
-    expect(approvedClientSeen, "the approved Preparation client is part of the scanned Node surface").toBe(true);
+    expect([...approvedSeen].sort(), "both approved Preparation readers are part of the scanned Node surface").toEqual(Object.keys(APPROVED_ROUTE_BY_FILE).sort());
     // `neutral-parity.ts` is the contract package's compile-time type lock, not a consumer
     expect(offenders.filter((f) => f !== "packages/contracts/src/neutral-parity.ts"), "A4 broke: a Node path can now create/select a Preparation").toEqual([]);
 
@@ -267,7 +278,7 @@ describe("W4-C — the temporary legacy-tail → baseline compatibility fence (N
     expect(routeFiles.map(rel).filter((f) => /prepar/i.test(f.replace(/notlar\/.*/i, "")))).toEqual([]);
   }, REPO_SCAN_TIMEOUT_MS);
 
-  it("A5 — Spring exposes exactly health, the gated probe, the ONE read-only baseline route and the ONE read-only Account Lifecycle eligibility route: no create, select or list controller", async () => {
+  it("A5 — Spring exposes exactly health, the gated probe, the ONE read-only baseline route, the ONE read-only selected-pointer route and the ONE read-only Account Lifecycle eligibility route: no create, select or list controller", async () => {
     const javaMain = await walk(path.join(REPO, "services/spring-platform"), (f) => f.endsWith(".java") && f.split(path.sep).join("/").includes("/src/main/java/"));
     expect(javaMain.length).toBeGreaterThan(60);
     const controllers: string[] = [];
@@ -280,7 +291,21 @@ describe("W4-C — the temporary legacy-tail → baseline compatibility fence (N
       "HealthController.java",
       "MaterializationEligibilityController.java", // W4-G: the one read-only Account Lifecycle eligibility GET (platform-app, workload-only)
       "MigratedBaselinePreparationController.java",
+      "SelectedPreparationController.java", // W3-S3: the one read-only selected-pointer GET (platform-app, BFF workload `core` + delegated user)
     ]);
+    // W3-S3: the selected adapter is a single read-only GET of exactly the selected route, in the application module —
+    // it READS the pointer; it never creates, selects (moves) or lists a Preparation, and never runs the baseline migration
+    const selected = javaMain.find((f) => f.endsWith("SelectedPreparationController.java"))!;
+    expect(selected.split(path.sep).join("/")).toContain("/platform-app/src/main/java/dev/kpssos/platform/app/preparation/");
+    const selectedText = await readFile(selected, "utf8");
+    expect(selectedText.match(/@GetMapping/g)).toHaveLength(1);
+    expect(selectedText).not.toMatch(/@(Post|Put|Patch|Delete|Request)Mapping/);
+    expect(selectedText).toContain(`"${APPROVED_SELECTED_ROUTE}"`);
+    expect(selectedText).not.toMatch(/createPreparation|selectPreparation|PreparationService|PreparationRepository|BaselineMigrationService/);
+    // …and until the owner binds the contract transport (W3-OWN-4; the contract still says NOT BOUND) it is an explicit
+    // opt-in: gated by the boolean flag, which must be true and must NOT match when missing
+    expect(selectedText).toMatch(/^@ConditionalOnBooleanProperty\(name = SelectedPreparationController\.ENABLED_PROPERTY, havingValue = true, matchIfMissing = false\)$/m);
+    expect(selectedText).toContain('ENABLED_PROPERTY = "kpss.platform.preparation.selected-route.enabled";');
     // W4-G: the eligibility adapter is a single GET, in the application module — never a write verb, never in the domain module
     const eligibility = javaMain.find((f) => f.endsWith("MaterializationEligibilityController.java"))!;
     expect(eligibility.split(path.sep).join("/")).toContain("/platform-app/src/main/java/dev/kpssos/platform/app/account/");
@@ -318,6 +343,20 @@ describe("W4-C — the temporary legacy-tail → baseline compatibility fence (N
       // …and the SAME approved route in ANY OTHER file is still an offender
       expect(A4_PATTERN.test(a4Text("services/read-api/src/other.ts", `const PATH = "${route}";`))).toBe(true);
       expect(A4_PATTERN.test(a4Text("src/lib/api-edge/anything.ts", `fetch("${route}")`))).toBe(true);
+    });
+
+    it("the W3-N2 exemption is exactly the selected route in exactly the adapter file — nothing wider", () => {
+      const adapterWith = (body: string) => a4Text(APPROVED_SELECTED_ADAPTER, body);
+      expect(A4_PATTERN.test(adapterWith(`const ROUTE = "${APPROVED_SELECTED_ROUTE}";`))).toBe(false);
+      // the OTHER approved route is not exempt in the adapter, and the adapter's route is not exempt in the other client
+      expect(A4_PATTERN.test(adapterWith(`const ROUTE = "${APPROVED_PREPARATION_ROUTE}";`))).toBe(true);
+      expect(A4_PATTERN.test(a4Text(APPROVED_PREPARATION_CLIENT, `const ROUTE = "${APPROVED_SELECTED_ROUTE}";`))).toBe(true);
+      // no create / select vocabulary, no other route, and the same route anywhere else is an offender
+      expect(A4_PATTERN.test(adapterWith('const ROUTE = "/v1/internal/preparation/select";'))).toBe(true);
+      expect(A4_PATTERN.test(adapterWith("export function selectPreparation() {}"))).toBe(true);
+      expect(A4_PATTERN.test(adapterWith("export function createPreparation() {}"))).toBe(true);
+      expect(A4_PATTERN.test(a4Text("src/lib/preparation/other.ts", `fetch("${APPROVED_SELECTED_ROUTE}")`))).toBe(true);
+      expect(A4_PATTERN.test(a4Text("src/app/(app)/page.tsx", `fetch("${APPROVED_SELECTED_ROUTE}")`))).toBe(true);
     });
 
     it("the declared-name walker finds a preparation key at any depth, in properties and in required", () => {

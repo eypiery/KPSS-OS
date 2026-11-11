@@ -864,18 +864,49 @@ describe("W2 BOUNDARY — the contract is the authority; the Spring implementati
     expect(v003).not.toMatch(/INSERT INTO account_lifecycle/i);
   });
 
-  it("W2-B introduces NO account command controller and NO authoritative account.* event producer in the Spring context", async () => {
+  it("W2-B introduces NO account command controller and NO account.* event producer outside the composition-absent W2-S1 events package", async () => {
+    // W2-S1 (§M12.1 "account.status.changed domain events on the backbone") deliberately adds ONE producer seam: the
+    // account outbox store + the foundation-relay factory in `account/events/`. The exemption is exactly those two
+    // files, and they must stay composition-absent (no Spring stereotype / bean / listener / scheduler) and unreferenced
+    // from any other main-source file. Every other account main file keeps the original W2-B fence unchanged.
     const accountDir = path.join(REPO_ROOT, SPRING, "platform-account/src/main");
+    const EVENTS_PKG = "/dev/kpssos/platform/account/events/";
+    const APPROVED_PRODUCER_FILES = ["AccountEventOutboxStore.java", "AccountEventRelays.java"];
+    const PRODUCER = /\b(OutboxStore|OutboxRecord|EventBackbone|OutboxRelay|RelayRunner|ApplicationEventPublisher)\b|@EventListener|\.publish\s*\(/;
+    const producerFiles: string[] = [];
     for await (const f of walk(accountDir)) {
       if (!f.endsWith(".java")) continue;
       const src = await fs.readFile(f, "utf8");
+      const posix = f.split(path.sep).join("/");
       expect(src, `${path.basename(f)}: no HTTP controller`).not.toMatch(/@RestController|@Controller\b|@GetMapping|@PostMapping|@RequestMapping/);
-      // no event-producer wiring — no foundation outbox / backbone / relay, no Spring event publish
-      expect(src, `${path.basename(f)}: no authoritative event producer`).not.toMatch(
-        /\b(OutboxStore|OutboxRecord|EventBackbone|OutboxRelay|RelayRunner|ApplicationEventPublisher)\b|@EventListener|\.publish\s*\(/,
-      );
+      if (posix.includes(EVENTS_PKG)) {
+        expect(APPROVED_PRODUCER_FILES, `${path.basename(f)}: unexpected file in the W2-S1 events package`).toContain(path.basename(f));
+        // composition-absent: never a bean, never a listener / scheduler, never a Spring event publish
+        expect(src, `${path.basename(f)}: W2-S1 producer must stay composition-absent`).not.toMatch(
+          /@(Component|Service|Repository|Configuration|Bean|EventListener|Scheduled|Autowired)\b|ApplicationEventPublisher|@Import\b/,
+        );
+        if (PRODUCER.test(src)) producerFiles.push(path.basename(f));
+      } else {
+        // no event-producer wiring — no foundation outbox / backbone / relay, no Spring event publish
+        expect(src, `${path.basename(f)}: no authoritative event producer`).not.toMatch(PRODUCER);
+        expect(src, `${path.basename(f)}: must not reference the W2-S1 producer seam`).not.toMatch(/\bAccountEvent(OutboxStore|Relays)\b/);
+      }
       // no Supabase Admin / enumeration / service_role
       expect(src, `${path.basename(f)}: no Supabase admin path`).not.toMatch(/service_role|AdminClient|auth\.admin|listUsers\(|enumerateUsers/i);
+    }
+    expect(producerFiles.sort()).toEqual(APPROVED_PRODUCER_FILES);
+    // and no other Spring module's main source wires the seam (it is driven only by integration tests today)
+    for (const mod of ["platform-app", "platform-foundation", "platform-preparation", "platform-curriculum", "platform-exam-catalog"]) {
+      const dir = path.join(REPO_ROOT, SPRING, mod, "src/main");
+      try {
+        await fs.access(dir);
+      } catch {
+        continue;
+      }
+      for await (const f of walk(dir)) {
+        if (!f.endsWith(".java")) continue;
+        expect(await fs.readFile(f, "utf8"), `${mod}/${path.basename(f)}: W2-S1 producer must not be composed`).not.toMatch(/\bAccountEvent(OutboxStore|Relays)\b/);
+      }
     }
   });
 });

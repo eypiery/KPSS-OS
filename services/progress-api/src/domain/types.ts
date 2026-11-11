@@ -3,6 +3,7 @@
  * Isolates persistence and external dependencies from domain logic.
  */
 
+import type { LearnerStateEvidenceSource } from "@kpss/service-core";
 import type {
   CreateStudySessionRequest,
   CreateStudySessionResponse,
@@ -200,6 +201,8 @@ export interface ProgressRepositories {
   studySessionSource?: IStudySessionSourceRepository;
   /** W4-N — the durable review-item source snapshot capability (PostgreSQL adapter only). */
   reviewItemSource?: IReviewItemSourceRepository;
+  /** W3-N1 — learner-state evidence for the Preparation baseline migration (PostgreSQL adapter only). */
+  learnerStateEvidence?: LearnerStateEvidenceSource;
   backup: IProgressBackupRepository;
   system: IProgressBackupRepository;
 }

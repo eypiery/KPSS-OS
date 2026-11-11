@@ -463,12 +463,22 @@ describe("W3-F — the transport stays UNBOUND and nothing in the BFF changed", 
     expect(offenders).toEqual([]);
   });
 
-  it("there is no Node→Spring preparation client or base URL configuration", async () => {
+  it("the ONLY Node→Spring preparation client is the flag-gated W3-N2 selected-Preparation adapter (src/lib/preparation)", async () => {
+    // W3-N2 (MIGRATION_ROADMAP §M13.4) deliberately adds exactly one BFF reader of this contract, outside the BFF
+    // route / action / api-edge surface checked above. Nothing else in src/lib may configure a Spring / Preparation client.
+    const APPROVED = "src/lib/preparation/selected-preparation.ts";
     const apiEdge = await readdir(path.join(REPO_ROOT, "src/lib/api-edge"));
     expect(apiEdge.filter((f) => /prepar|spring/i.test(f))).toEqual([]);
+    const configuring: string[] = [];
     for (const file of await walk(path.join(REPO_ROOT, "src/lib"))) {
-      expect(await readFile(file, "utf8"), path.relative(REPO_ROOT, file)).not.toMatch(/SPRING_(API|PLATFORM|BASE)[A-Z_]*URL|PREPARATION_(API|SERVICE)[A-Z_]*/);
+      if (/SPRING_(API|PLATFORM|BASE)[A-Z_]*URL|PREPARATION_(API|SERVICE)[A-Z_]*/.test(await readFile(file, "utf8"))) {
+        configuring.push(path.relative(REPO_ROOT, file).split(path.sep).join("/"));
+      }
     }
+    expect(configuring).toEqual([APPROVED]);
+    const adapter = await readFile(path.join(REPO_ROOT, APPROVED), "utf8");
+    expect(adapter).toContain('"SELECTED_PREPARATION_ADAPTER"'); // behind a flag
+    expect(adapter).not.toMatch(/userId=|\?userId|x-user-id/i); // no client-controlled identity is ever sent
   });
 });
 

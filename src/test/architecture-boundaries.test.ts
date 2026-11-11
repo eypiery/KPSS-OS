@@ -197,6 +197,42 @@ describe("Architecture Boundaries & Anti-Corruption Layer Guards", () => {
       expect(migrationGovernance["realtime-game"].migrationState).toBe("LEGACY_AUTHORITY");
     });
 
+    it("keeps the Wave 2 / Wave 3 governance notes truthful: local Spring work exists, authority has not moved", () => {
+      // W2-N2 / W3: the notes once said the Spring pilot "has not begun" / "has not been bootstrapped". Local,
+      // non-authoritative Spring modules now exist, so those claims are stale — but nothing about them moved
+      // authority, closed DEV_READY as PASS or certified anything externally. The DEV_READY status a note states must be
+      // the one its wave's closure record states (WAVE2_CLOSURE.md / WAVE3_CLOSURE.md), so the two cannot drift apart.
+      const closureStatus = (wave: 2 | 3): string => {
+        const record = fs.readFileSync(path.resolve(__dirname, `../../docs/architecture/WAVE${wave}_CLOSURE.md`), "utf-8");
+        const match = new RegExp(`Wave ${wave} status: \`DEV_READY\` — ([A-Z]+)`).exec(record);
+        expect(match, `WAVE${wave}_CLOSURE.md must state the wave status`).not.toBeNull();
+        return match ? match[1] : "";
+      };
+      const waveContexts = [
+        ["account-lifecycle", 2],
+        ["preparation", 3],
+        ["exam-catalog", 3],
+        ["curriculum-registry", 3],
+      ] as const;
+      for (const [key, wave] of waveContexts) {
+        const context = migrationGovernance[key];
+        expect(context.migrationState, `${key} must stay LEGACY_AUTHORITY`).toBe("LEGACY_AUTHORITY");
+        expect(context.notes, `${key} notes are stale`).not.toMatch(/has not begun|has not been bootstrapped|exists yet\./i);
+        expect(context.notes, `${key} notes must say the Spring work is local and non-authoritative`).toMatch(/LOCAL \/ DEV only/);
+        expect(context.notes).toMatch(/non-authoritative/);
+        const status = closureStatus(wave);
+        expect(status, `WAVE${wave}_CLOSURE.md records DEV_READY(${wave}) as PARTIAL until its local gaps close`).toBe("PARTIAL");
+        expect(context.notes, `${key} notes must state the recorded DEV_READY(${wave}) status`).toContain(
+          `DEV_READY(${wave}) is ${status} (WAVE${wave}_CLOSURE.md), not PASS`,
+        );
+        expect(context.notes, `${key} notes must not claim a DEV_READY PASS`).not.toMatch(/DEV_READY\([23]\)\s*(?:—|-|=|:|is)?\s*PASS/);
+        expect(context.notes, `${key} notes must not claim a DEV_READY closure`).not.toMatch(/DEV_READY\([23]\)[^.;]*\bCLOSED\b/);
+        expect(context.notes, `${key} notes must not claim external certification`).not.toMatch(/(?<!no stage is )EXTERNAL_CERTIFIED/);
+      }
+      expect(migrationGovernance["account-lifecycle"].notes).toMatch(/Core profiles \+ Supabase Auth stay authoritative/);
+      expect(migrationGovernance["account-lifecycle"].notes).toMatch(/profiles\.ke_role later becomes a Knowledge Engine grant/);
+    });
+
     it("keeps the runtime routing registry as an explicit subset of the canonical governance catalogue", () => {
       expect(MIGRATION_CONTEXT_KEYS.length).toBeLessThan(Object.keys(migrationGovernance).length);
 

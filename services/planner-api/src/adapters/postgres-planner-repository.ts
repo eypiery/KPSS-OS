@@ -63,6 +63,8 @@ import {
   type PlannerDayStateRow,
 } from "../events/planner-day-state.js";
 import { readPlannerStreamSequence } from "../events/planner-stream.js";
+import type { LearnerStateEvidenceRow } from "@kpss/service-core";
+import { createPlannerLearnerStateEvidenceSource } from "./learner-state-evidence.js";
 
 interface DbProgramDayRow {
   id: string;
@@ -181,6 +183,11 @@ async function carryPlanInto(
  */
 export class PostgresPlannerRepository implements IPlannerRepository, IPlannerDaySnapshotSource {
   constructor(private readonly sql: postgres.Sql) {}
+
+  /** W3-N1 — learner-state evidence (`migration.getLegacyLearnerStateEvidence` v1, owner `planner`). Labels only. */
+  listLearnerStateEvidence(afterUserId: string | null, limit: number): Promise<readonly LearnerStateEvidenceRow[]> {
+    return createPlannerLearnerStateEvidenceSource(this.sql).listLearnerStateEvidence(afterUserId, limit);
+  }
 
   async getProgramOverview(userId: string): Promise<PlannerProgramOverviewDto> {
     const days = await this.sql<DbProgramDayRow[]>`

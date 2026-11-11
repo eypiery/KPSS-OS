@@ -2,7 +2,12 @@
  * @fileoverview Route registration orchestrator for Planner API.
  */
 
-import { HttpServer, createServiceAuthPolicy } from "@kpss/service-core";
+import {
+  HttpServer,
+  createServiceAuthPolicy,
+  registerLearnerStateEvidenceRoute,
+  type LearnerStateEvidenceSource,
+} from "@kpss/service-core";
 import type { PlannerServiceConfig } from "../config.js";
 import type { IPlannerClock } from "../domain/clock.js";
 import type {
@@ -21,6 +26,12 @@ import { registerPlannerRoutes } from "./planner.js";
 function asDaySnapshotSource(repository: IPlannerRepository): IPlannerDaySnapshotSource | undefined {
   const candidate = repository as IPlannerRepository & Partial<IPlannerDaySnapshotSource>;
   return typeof candidate.getDaySnapshot === "function" ? (candidate as IPlannerDaySnapshotSource) : undefined;
+}
+
+/** W3-N1 — only a repository with the PostgreSQL learner-state evidence capability serves the evidence route. */
+function asLearnerStateEvidenceSource(repository: IPlannerRepository): LearnerStateEvidenceSource | undefined {
+  const candidate = repository as IPlannerRepository & Partial<LearnerStateEvidenceSource>;
+  return typeof candidate.listLearnerStateEvidence === "function" ? (candidate as LearnerStateEvidenceSource) : undefined;
 }
 
 export function registerRoutes(
@@ -53,5 +64,9 @@ export function registerRoutes(
   const daySnapshotSource = asDaySnapshotSource(repository);
   if (daySnapshotSource) {
     registerPlannerDaySnapshotRoute(server, daySnapshotSource, serviceAuthPolicy);
+  }
+  const evidenceSource = asLearnerStateEvidenceSource(repository);
+  if (evidenceSource) {
+    registerLearnerStateEvidenceRoute(server, "planner", evidenceSource, serviceAuthPolicy);
   }
 }

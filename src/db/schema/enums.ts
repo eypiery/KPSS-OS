@@ -92,4 +92,7 @@ export const domainOutboxEventTypeEnum = pgEnum("domain_outbox_event_type", [
   // moderation-review events unless a real downstream consumer exists" —
   // durum geçişleri şu an hiçbir tüketicisi olmayan bir olay YAYINLAMAZ).
   "social.report.created",
+  // W2-N1 — written by `handle_new_user()` (migration 0053) in the same transaction as the profile; relayed to the
+  // local event backbone by `src/lib/account-lifecycle/registration-relay.ts`.
+  "account.registered",
 ]);

@@ -931,7 +931,8 @@ describe("neutral contract pipeline — version metadata + exposure", () => {
     // W4-N (W4N_REMAINING_TILE_SOURCES §1/§2): + review.item.changed / insight.changed (events)
     // + progress.getReviewItemSnapshot / analytics.getInsightSnapshot (queries).
     // W4-O (W4O_TO_W4T_READ_PATH "W4-O"): + readApi.getLearnerHome (query) — the LearnerHome read model (internal, caller core).
-    expect(generated.NEUTRAL_CONTRACT_MANIFEST.length).toBe(39);
+    // W3-N1 (§M13.4): + migration.getLegacyLearnerStateEvidence (query) — learner-state evidence served by the three legacy owners.
+    expect(generated.NEUTRAL_CONTRACT_MANIFEST.length).toBe(40);
     expect(NEUTRAL_CONTRACT_MANIFEST.map((e) => e.kind).sort()).toEqual([
       "command", // progress.submitSrReview
       "command", // account.requestAccountDeletion
@@ -967,6 +968,7 @@ describe("neutral contract pipeline — version metadata + exposure", () => {
       "query", // progress.getReviewItemSnapshot (W4-N)
       "query", // analytics.getInsightSnapshot (W4-N)
       "query", // readApi.getLearnerHome (W4-O)
+      "query", // migration.getLegacyLearnerStateEvidence (W3-N1)
       "shared", // progress.srItem
       "shared", // account.standing
       "shared", // examCatalog.examVersion

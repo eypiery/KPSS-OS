@@ -887,3 +887,51 @@ export type _NegW4oRequestPreparation = Expect<Equal<keyof neutral.GetLearnerHom
 // prettier-ignore
 // @ts-expect-error — the at-risk topic carries NO display label (the BFF renders it from the topic key)
 export type _NegW4oAtRiskLabel = Expect<Equal<keyof neutral.LearnerHomeAtRiskTopic, keyof neutral.LearnerHomeAtRiskTopic | "label">>;
+
+// --- W3-N1: the legacy learner-state EVIDENCE contract (MIGRATION_ROADMAP §M13.4) -----------------------------------
+// EVIDENCE, NOT DATA. A learner entry carries exactly the learner id and dataset labels — never a row, a count or a
+// timestamp; the request names no learner (it enumerates); the dataset vocabulary is exactly the Spring
+// `LegacyLearnerStateDataset` enum and the runtime constants are typed by the GENERATED contract.
+import type {
+  LEGACY_LEARNER_STATE_DATASETS as W3n1Datasets,
+  LEGACY_LEARNER_STATE_OWNERS as W3n1Owners,
+  isGetLegacyLearnerStateEvidenceRequest as W3n1RequestGuard,
+  isGetLegacyLearnerStateEvidenceResponse as W3n1ResponseGuard,
+} from "./legacy-learner-state-evidence.js";
+
+export type _W3n1RequestKeys = Expect<Equal<keyof neutral.GetLegacyLearnerStateEvidenceRequest, "afterUserId" | "limit">>;
+export type _W3n1ResponseKeys = Expect<Equal<keyof neutral.GetLegacyLearnerStateEvidenceResponse, "owner" | "learners" | "nextAfterUserId">>;
+export type _W3n1EvidenceKeys = Expect<Equal<keyof neutral.LegacyLearnerStateEvidence, "userId" | "datasets">>;
+export type _W3n1Owners = Expect<Equal<neutral.LegacyLearnerStateOwner, "progress" | "planner" | "assessment">>;
+export type _W3n1DatasetsMatchGenerated = Expect<Equal<(typeof W3n1Datasets)[number], neutral.LegacyLearnerStateDataset>>;
+export type _W3n1OwnersMatchGenerated = Expect<Equal<(typeof W3n1Owners)[number], neutral.LegacyLearnerStateOwner>>;
+export type _W3n1RequestGuardNarrows = Expect<
+  Equal<typeof W3n1RequestGuard extends (v: unknown) => v is infer R ? R : never, neutral.GetLegacyLearnerStateEvidenceRequest>
+>;
+export type _W3n1ResponseGuardNarrows = Expect<
+  Equal<typeof W3n1ResponseGuard extends (v: unknown) => v is infer R ? R : never, neutral.GetLegacyLearnerStateEvidenceResponse>
+>;
+// prettier-ignore
+// @ts-expect-error — a learner entry carries NO row count (evidence, not data): the key set would differ
+export type _NegW3n1EvidenceCount = Expect<Equal<keyof neutral.LegacyLearnerStateEvidence, keyof neutral.LegacyLearnerStateEvidence | "rowCount">>;
+// prettier-ignore
+// @ts-expect-error — the request names NO learner: a `userId` key would change the key set
+export type _NegW3n1RequestUser = Expect<Equal<keyof neutral.GetLegacyLearnerStateEvidenceRequest, keyof neutral.GetLegacyLearnerStateEvidenceRequest | "userId">>;
+// prettier-ignore
+// @ts-expect-error — `PROFILES` is not learner-state evidence (an account is not a learner)
+export type _NegW3n1ProfilesDataset = Expect<Assignable<"PROFILES", neutral.LegacyLearnerStateDataset>>;
+
+// --- W3-N2: the selected-Preparation runtime guards are typed by the GENERATED contract ---------------------------
+import type {
+  PREPARATION_ORIGINS as W3n2Origins,
+  SELECTED_PREPARATION_FAILURE_CODES as W3n2FailureCodes,
+  isGetSelectedPreparationResponse as W3n2ResponseGuard,
+  isPreparation as W3n2PreparationGuard,
+} from "./selected-preparation.js";
+
+export type _W3n2OriginsMatchGenerated = Expect<Equal<(typeof W3n2Origins)[number], neutral.PreparationOrigin>>;
+export type _W3n2FailureCodesMatchGenerated = Expect<Equal<(typeof W3n2FailureCodes)[number], neutral.GetSelectedPreparationFailureCode>>;
+export type _W3n2ResponseGuardNarrows = Expect<
+  Equal<typeof W3n2ResponseGuard extends (v: unknown) => v is infer R ? R : never, neutral.GetSelectedPreparationResponse>
+>;
+export type _W3n2PreparationGuardNarrows = Expect<Equal<typeof W3n2PreparationGuard extends (v: unknown) => v is infer R ? R : never, neutral.Preparation>>;

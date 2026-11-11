@@ -2,7 +2,13 @@
  * @fileoverview Main route aggregator for Practice Exams API.
  */
 
-import { HealthCheckManager, HttpServer, type ServiceAuthPolicy } from "@kpss/service-core";
+import {
+  HealthCheckManager,
+  HttpServer,
+  registerLearnerStateEvidenceRoute,
+  type LearnerStateEvidenceSource,
+  type ServiceAuthPolicy,
+} from "@kpss/service-core";
 import type { IExamSnapshotSource, IExamsRepository } from "../domain/types.js";
 import { registerExamSnapshotRoute } from "./exam-snapshot.js";
 import { registerHealthRoutes } from "./health.js";
@@ -14,6 +20,12 @@ import { registerInternalExamsRoutes } from "./internal-exams.js";
 function asExamSnapshotSource(repository: IExamsRepository): IExamSnapshotSource | undefined {
   const candidate = repository as IExamsRepository & Partial<IExamSnapshotSource>;
   return typeof candidate.getExamSnapshot === "function" ? (candidate as IExamSnapshotSource) : undefined;
+}
+
+/** W3-N1 — only a repository with the PostgreSQL learner-state evidence capability serves the evidence route. */
+function asLearnerStateEvidenceSource(repository: IExamsRepository): LearnerStateEvidenceSource | undefined {
+  const candidate = repository as IExamsRepository & Partial<LearnerStateEvidenceSource>;
+  return typeof candidate.listLearnerStateEvidence === "function" ? (candidate as LearnerStateEvidenceSource) : undefined;
 }
 
 export function registerRoutes(
@@ -32,5 +44,9 @@ export function registerRoutes(
   const snapshotSource = asExamSnapshotSource(repository);
   if (snapshotSource) {
     registerExamSnapshotRoute(server, snapshotSource, serviceAuthPolicy);
+  }
+  const evidenceSource = asLearnerStateEvidenceSource(repository);
+  if (evidenceSource) {
+    registerLearnerStateEvidenceRoute(server, "assessment", evidenceSource, serviceAuthPolicy);
   }
 }

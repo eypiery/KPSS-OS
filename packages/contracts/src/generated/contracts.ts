@@ -772,6 +772,24 @@ export type LearnerHomeStreakTile = (LearnerHomeReadyTile | LearnerHomeWarmingTi
  * ready | warming.
  */
 export type LearnerHomeTileStatus8 = 'ready' | 'warming';
+/**
+ * The responding legacy owner: `progress` (progress-api: USER_TOPIC_PROGRESS, STUDY_SESSIONS, WRONG_ANSWERS, SR_ITEMS, SR_REVIEWS), `planner` (planner-api: PROGRAM_DAYS, TASKS), `assessment` (exams-api: EXAMS, EXAM_SUBJECT_RESULTS, EXAM_TOPIC_RESULTS).
+ */
+export type LegacyLearnerStateOwner = 'progress' | 'planner' | 'assessment';
+/**
+ * The legacy datasets whose rows PROVE a learner has KPSS learner-state — exactly the Spring `LegacyLearnerStateDataset` enum (platform-preparation), in its order. Deliberately NOT here: auth.users / profiles (an account, not a learner), settings / preferences, derived insights / daily metrics and content tables.
+ */
+export type LegacyLearnerStateDataset =
+  | 'USER_TOPIC_PROGRESS'
+  | 'STUDY_SESSIONS'
+  | 'WRONG_ANSWERS'
+  | 'SR_ITEMS'
+  | 'SR_REVIEWS'
+  | 'PROGRAM_DAYS'
+  | 'TASKS'
+  | 'EXAMS'
+  | 'EXAM_SUBJECT_RESULTS'
+  | 'EXAM_TOPIC_RESULTS';
 
 /**
  * Aggregate root for the KPSS-OS language-neutral contract pipeline (M9.1 / M11 deliverable 1). Code generators (TypeScript / Java / Kotlin / Go) run against a resolved bundle of THIS document; every named contract type comes from the modular schema resources under shared/ events/ commands/ queries/, referenced by canonical absolute $id. This aggregate object is a generation + coverage vehicle only — it is never instantiated at runtime. Every canonical schema resource MUST be reachable from here (contracts/codegen/registry.mjs enforces exact coverage).
@@ -841,6 +859,11 @@ export interface KpssNeutralContracts {
   getInsightSnapshotFailureCode: GetInsightSnapshotFailureCode;
   getLearnerHomeRequest: GetLearnerHomeRequest;
   getLearnerHomeResponse: GetLearnerHomeResponse;
+  getLegacyLearnerStateEvidenceRequest: GetLegacyLearnerStateEvidenceRequest;
+  getLegacyLearnerStateEvidenceResponse: GetLegacyLearnerStateEvidenceResponse;
+  legacyLearnerStateEvidence: LegacyLearnerStateEvidence;
+  legacyLearnerStateOwner: LegacyLearnerStateOwner;
+  legacyLearnerStateDataset: LegacyLearnerStateDataset;
 }
 /**
  * Tolerant-reader envelope shape. Accepts a legacy (pre-M9.2) 7-field envelope AND an enriched one. The generic `version` accepts any MAJOR.MINOR.PATCH; a concrete event contract pins its envelope MAJOR to its own x-contract.version (see events/*.json). Every M9.2 field is optional here; a new producer emits EnrichedEventEnvelope.
@@ -2324,4 +2347,48 @@ export interface LearnerHomeActiveInsight {
    */
   body: string;
   severity: InsightSeverity2;
+}
+/**
+ * The page position and size. Nothing names a learner: the query enumerates; it never answers for one specific user.
+ */
+export interface GetLegacyLearnerStateEvidenceRequest {
+  /**
+   * Return learners strictly after this `userId` (PostgreSQL uuid order). Omit for the first page; otherwise pass the previous page's `nextAfterUserId`. Strict UUID.
+   */
+  afterUserId?: string;
+  /**
+   * Maximum learners in this page. 1–500; when omitted the maximum (500) applies.
+   */
+  limit?: number;
+}
+/**
+ * One page of learner-state evidence from ONE owner.
+ */
+export interface GetLegacyLearnerStateEvidenceResponse {
+  owner: LegacyLearnerStateOwner;
+  /**
+   * The learners of this page, strictly ascending by `userId` (PostgreSQL uuid order), each at most once. Empty when the owner holds no learner after the cursor.
+   *
+   * @maxItems 500
+   */
+  learners: LegacyLearnerStateEvidence[];
+  /**
+   * The cursor of the next page: the last `userId` of this page when the page is FULL (`learners.length == limit`), `null` when the owner is exhausted. A consumer may also treat an empty page as exhausted.
+   */
+  nextAfterUserId: string | null;
+}
+/**
+ * One learner and the labels of the owner's datasets that hold at least one of that learner's rows. Nothing else — no row, no count, no timestamp.
+ */
+export interface LegacyLearnerStateEvidence {
+  /**
+   * The learner (the canonical Supabase Auth `sub`), exactly as the owner stores `user_id`.
+   */
+  userId: string;
+  /**
+   * Non-empty (a learner without evidence is never listed), duplicate-free, in the canonical `LegacyLearnerStateDataset` enum order, and only labels that belong to the responding `owner`.
+   *
+   * @minItems 1
+   */
+  datasets: [LegacyLearnerStateDataset, ...LegacyLearnerStateDataset[]];
 }

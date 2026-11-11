@@ -41,6 +41,8 @@ import {
   type ExamStateRow,
 } from "../events/exam-state.js";
 import { readExamsStreamSequence } from "../events/exams-stream.js";
+import type { LearnerStateEvidenceRow } from "@kpss/service-core";
+import { createExamsLearnerStateEvidenceSource } from "./learner-state-evidence.js";
 
 function toIso(value: unknown): string {
   return value instanceof Date ? value.toISOString() : String(value);
@@ -53,6 +55,11 @@ function eventContextOf(options: ExamsMutationOptions | undefined): ExamsEventCo
 
 export class PostgresExamsRepository implements IExamsRepository, IExamSnapshotSource {
   constructor(private sql: postgres.Sql) {}
+
+  /** W3-N1 — learner-state evidence (`migration.getLegacyLearnerStateEvidence` v1, owner `assessment`). Labels only. */
+  listLearnerStateEvidence(afterUserId: string | null, limit: number): Promise<readonly LearnerStateEvidenceRow[]> {
+    return createExamsLearnerStateEvidenceSource(this.sql).listLearnerStateEvidence(afterUserId, limit);
+  }
 
   /**
    * W4-M — every write below emits, in its OWN transaction, one `assessment.exam.changed` v1 event per exam it changed

@@ -2,6 +2,7 @@ import { config } from "dotenv";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { settings, subjects } from "../schema/legacy";
+import { SUBJECTS_SEED } from "./subjects-seed";
 
 /**
  * S0 asgari seed: `subjects` (Bölüm 3.1, 6 ders — seed sonrası sabit, RT2-20)
@@ -14,14 +15,8 @@ import { settings, subjects } from "../schema/legacy";
  * olduğundan `OWNER_USER_ID` yalnızca O kısım için gereklidir.
  */
 
-const SUBJECTS_SEED = [
-  { name: "Türkçe", category: "gy" as const, examQuestionCount: 30, color: "blue", sortOrder: 1 },
-  { name: "Matematik", category: "gy" as const, examQuestionCount: 30, color: "violet", sortOrder: 2 },
-  { name: "Tarih", category: "gk" as const, examQuestionCount: 27, color: "amber", sortOrder: 3 },
-  { name: "Coğrafya", category: "gk" as const, examQuestionCount: 18, color: "emerald", sortOrder: 4 },
-  { name: "Vatandaşlık", category: "gk" as const, examQuestionCount: 9, color: "rose", sortOrder: 5 },
-  { name: "Güncel Bilgiler", category: "gk" as const, examQuestionCount: 6, color: "cyan", sortOrder: 6 },
-];
+// The six-subject seed lives in `subjects-seed.ts` so the W3-N4 cross-runtime drift test can read it
+// without running this script (importing this file executes `main()`).
 
 // Toplam soru sayısına (120) oranlı, düzenlenebilir başlangıç hedefi (V7 —
 // puan tahmini yapılmaz; bu yalnızca Ayarlar'dan değiştirilecek bir varsayılandır).

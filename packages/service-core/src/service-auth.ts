@@ -254,6 +254,22 @@ export function isProjectionReadOnlyCaller(callerId: string): boolean {
   return PROJECTION_READ_ONLY_CALLER_IDS.indexOf(callerId) !== -1;
 }
 
+/**
+ * W3-N1 - workloads whose ONLY legitimate access to a legacy learner-state owner
+ * (progress / planner / exams) is that owner's learner-state EVIDENCE route
+ * (`migration.getLegacyLearnerStateEvidence`): the Spring Preparation baseline
+ * migration. They hold an owner pair credential solely for that route; the same
+ * credential must not unlock any other internal route of the owner (SEC10
+ * permission ceiling, SEC12 confused deputy). Exact caller ids, owner-controlled
+ * code, same rules as the projection-read-only ceiling above.
+ */
+export const LEARNER_STATE_EVIDENCE_ONLY_CALLER_IDS: readonly string[] = Object.freeze(["platform-preparation"]);
+
+/** True when `callerId` is a learner-state-evidence-only workload (exact match). */
+export function isLearnerStateEvidenceOnlyCaller(callerId: string): boolean {
+  return LEARNER_STATE_EVIDENCE_ONLY_CALLER_IDS.indexOf(callerId) !== -1;
+}
+
 export interface ServiceAuthOptions {
   /**
    * Explicit, per-call-site opt-in that lets a projection-read-only caller
@@ -262,6 +278,12 @@ export interface ServiceAuthOptions {
    * an invalid credential is. Only the literal `true` opts in.
    */
   readonly allowProjectionReadCaller?: boolean;
+  /**
+   * W3-N1 - explicit, per-call-site opt-in that lets a learner-state-evidence-only
+   * caller authenticate. Only an owner's learner-state evidence caller policy may
+   * pass it. Only the literal `true` opts in.
+   */
+  readonly allowLearnerStateEvidenceCaller?: boolean;
 }
 
 function authenticateWorkload(
@@ -290,6 +312,9 @@ export function authenticateServiceCaller(
   const principal = authenticateWorkload(ctx, policy);
   if (!principal) return false;
   if (isProjectionReadOnlyCaller(principal.callerId) && options.allowProjectionReadCaller !== true) {
+    return false;
+  }
+  if (isLearnerStateEvidenceOnlyCaller(principal.callerId) && options.allowLearnerStateEvidenceCaller !== true) {
     return false;
   }
   return principal;

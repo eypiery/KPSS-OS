@@ -741,10 +741,16 @@ describe("W4-B scope fence — nothing beyond the substrate", () => {
     expect(pkg.name).toBe("@kpss/read-api");
   });
 
-  it("leaves the Spring Flyway chain at V001–V012 (no V013, no new Spring migration)", () => {
+  it("adds no Spring migration for the Read API: the Flyway chain is V001–V012 plus only the Account Lifecycle W2-S1/S2 V013", () => {
     const dir = join(repoRoot, "services/spring-platform/platform-foundation/src/main/resources/db/migration");
-    const versions = readdirSync(dir).filter((f) => /^V\d+__.*\.sql$/.test(f)).map((f) => Number(/^V(\d+)__/.exec(f)![1])).sort((a, b) => a - b);
-    expect(versions).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+    const migrations = readdirSync(dir).filter((f) => /^V\d+__.*\.sql$/.test(f));
+    const versions = migrations.map((f) => Number(/^V(\d+)__/.exec(f)![1])).sort((a, b) => a - b);
+    expect(versions).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
+    // V013 is the Wave 2 Account Lifecycle status-event / deletion-request migration — pinned by name, and it never
+    // touches a Read API / projection object (the read-api owns no Spring migration)
+    const v013 = migrations.filter((f) => f.startsWith("V013__"));
+    expect(v013).toEqual(["V013__account_lifecycle_status_events_and_deletion_request.sql"]);
+    expect(readFileSync(join(dir, v013[0]), "utf8")).not.toMatch(/read[_-]?api|learner_home|projection/i);
     // and no other Spring module ships a migration directory
     const springModules = readdirSync(join(repoRoot, "services/spring-platform")).filter((n) => statSync(join(repoRoot, "services/spring-platform", n)).isDirectory());
     for (const m of springModules) {

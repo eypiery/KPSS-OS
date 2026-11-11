@@ -2,7 +2,7 @@
  * @fileoverview Main router registration for Progress Service.
  */
 
-import { HealthCheckManager, HttpServer, createServiceAuthPolicy } from "@kpss/service-core";
+import { HealthCheckManager, HttpServer, createServiceAuthPolicy, registerLearnerStateEvidenceRoute } from "@kpss/service-core";
 import type { ProgressApiConfig } from "../config.js";
 import type { ProgressRepositories } from "../domain/types.js";
 import { registerHealthRoutes } from "./health.js";
@@ -26,13 +26,14 @@ export function registerRoutes(
   registerWrongAnswerRoutes(server, repositories.wrongAnswers);
   registerReviewRoutes(server, repositories.sr);
   registerStudySessionRoutes(server, repositories.studySessions);
-  registerInternalProgressRoutes(
-    server,
-    repositories,
-    createServiceAuthPolicy({
-      registryJson: config.serviceAuthCallersJson,
-      legacySecret: config.serviceSecret,
-      configName: "PROGRESS_SERVICE_AUTH_CALLERS_JSON",
-    }),
-  );
+  const serviceAuthPolicy = createServiceAuthPolicy({
+    registryJson: config.serviceAuthCallersJson,
+    legacySecret: config.serviceSecret,
+    configName: "PROGRESS_SERVICE_AUTH_CALLERS_JSON",
+  });
+  registerInternalProgressRoutes(server, repositories, serviceAuthPolicy);
+  // W3-N1 — learner-state evidence for the Preparation baseline migration; only where the PostgreSQL source exists.
+  if (repositories.learnerStateEvidence) {
+    registerLearnerStateEvidenceRoute(server, "progress", repositories.learnerStateEvidence, serviceAuthPolicy);
+  }
 }

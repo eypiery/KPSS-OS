@@ -64,28 +64,32 @@ export const migrationGovernance: Record<string, MigrationGovernanceContext> = {
     targetRuntime: "spring",
     migrationState: "LEGACY_AUTHORITY",
     currentAuthority: "Core profiles table / Supabase Auth-adjacent application state",
-    notes: "Spring pilot has not begun; profiles.ke_role later becomes a Knowledge Engine grant.",
+    notes:
+      "Wave 2 Spring pilot is built LOCAL / DEV only (non-authoritative): own schema + role, restartable backfill, event-fed shadow, Stage 5 validation and Stage 6 canary prep. No authority has moved, DEV_READY(2) is PARTIAL (WAVE2_CLOSURE.md), not PASS, and no stage is EXTERNAL_CERTIFIED; Core profiles + Supabase Auth stay authoritative. profiles.ke_role later becomes a Knowledge Engine grant.",
   },
   preparation: {
     label: "Preparation",
     targetRuntime: "spring",
     migrationState: "LEGACY_AUTHORITY",
     currentAuthority: "Core and Node services with single-user KPSS assumptions",
-    notes: "No preparation_id or multi-exam Preparation aggregate exists yet.",
+    notes:
+      "Wave 3 Spring Preparation (many per user, selected pointer, restartable migration_baseline) is built LOCAL / DEV only and is non-authoritative; no Node learner schema carries a preparation_id yet and DEV_READY(3) is PARTIAL (WAVE3_CLOSURE.md), not PASS.",
   },
   "exam-catalog": {
     label: "Exam Catalog",
     targetRuntime: "spring",
     migrationState: "LEGACY_AUTHORITY",
     currentAuthority: "Core curriculum rows and exams-api scoring/result logic",
-    notes: "Target ExamVersion/scoring authority has not been bootstrapped.",
+    notes:
+      "Wave 3 Spring Exam Catalog publishes an immutable KPSS ExamVersion v1 LOCAL / DEV only (non-authoritative); scoring authority stays in exams-api and DEV_READY(3) is PARTIAL (WAVE3_CLOSURE.md), not PASS.",
   },
   "curriculum-registry": {
     label: "Curriculum Registry",
     targetRuntime: "spring",
     migrationState: "LEGACY_AUTHORITY",
     currentAuthority: "Core subjects/topics plus @kpss/curriculum projection",
-    notes: "Target version-scoped curriculum registry has not been bootstrapped.",
+    notes:
+      "Wave 3 Spring Curriculum Registry publishes an immutable CurriculumVersion v1 LOCAL / DEV only (non-authoritative); Core subjects/topics stay authoritative (written only by src/db/seed/**), the reviewed topic->concept mapping does not exist and DEV_READY(3) is PARTIAL (WAVE3_CLOSURE.md), not PASS.",
   },
   "knowledge-engine": {
     label: "Knowledge Engine",
@@ -453,7 +457,8 @@ export const dbConnectionOwnership: DbConnectionOwner[] = [
     ownerKey: "core",
     label: "Core / residual database",
     envVars: ["DATABASE_URL", "TEST_DATABASE_URL", "DATABASE_READ_URL"],
-    allowedPathPrefixes: ["src/", "scripts/check-test-env.ts", "scripts/migrate-test-db.ts"],
+    // W3-N3: the LOCAL-only, read-only Core curriculum snapshot exporter (refuses any non-local DATABASE_URL).
+    allowedPathPrefixes: ["src/", "scripts/check-test-env.ts", "scripts/migrate-test-db.ts", "scripts/export-curriculum-snapshot.ts"],
   },
   {
     ownerKey: "planner",
@@ -820,6 +825,151 @@ function getDbAuditFiles(root: string): string[] {
     .filter((filePath) => normalizeProjectPath(path.relative(root, filePath)) !== "scripts/check-core-runtime-boundaries.ts");
 }
 
+// ============================================================================
+// W3-N5 — CORE CURRICULUM TABLES ARE READ-ONLY OUTSIDE THE SEED
+// ============================================================================
+
+/** The Core curriculum tables Wave 3 treats as read-only reference data (MIGRATION_ROADMAP §M13.2). */
+export const CORE_CURRICULUM_TABLES = ["subjects", "topics"] as const;
+
+/** The only path prefix allowed to write `subjects` / `topics`. */
+export const CORE_CURRICULUM_WRITER_PREFIX = "src/db/seed/";
+
+export interface CurriculumWriteViolation {
+  file: string;
+  category: "CORE_CURRICULUM_WRITE";
+  table: string;
+  detail: string;
+}
+
+const CURRICULUM_RAW_WRITE_RE =
+  /\b(insert\s+into|update|delete\s+from|truncate(?:\s+table)?|merge\s+into|alter\s+table|drop\s+table)\s+(?:only\s+)?(?:"?public"?\s*\.\s*)?"?(subjects|topics)"?(?![\w"])/i;
+
+/**
+ * W3-N5 — flags every write to the Core `subjects` / `topics` tables outside `src/db/seed/**`.
+ *
+ * Wave 3 published the curriculum into the Spring Curriculum Registry / Exam Catalog as immutable versions copied from
+ * the authored source; a Core-side write would silently diverge the two runtimes. Two shapes are detected:
+ *  - drizzle: `.insert(x)` / `.update(x)` / `.delete(x)` where `x` is the `subjects` / `topics` table imported from
+ *    `db/schema` (aliases resolved), or `ns.subjects` / `ns.topics` / `ns["topics"]` where `ns` is a namespace import
+ *    of a `db/schema` module;
+ *  - raw SQL in string / template literals: insert-into / update / delete-from / truncate / merge-into / alter-table /
+ *    drop-table statements on `subjects` / `topics` (optionally `public.`-qualified or quoted), including the drizzle
+ *    form that interpolates the table object (`sql\`update ${topics} set …\``, `${schema.topics}`).
+ *
+ * The DATABASE-level lock (revoking writes from every runtime role) is production writer fencing and stays EXTERNAL;
+ * this is the code-level guard only. Migrations (`.sql`) are schema history, not runtime writers, and are not scanned.
+ */
+export function auditCurriculumTableWrites(filePath: string, content: string): CurriculumWriteViolation[] {
+  const normalized = normalizeProjectPath(filePath);
+  if (normalized.startsWith(CORE_CURRICULUM_WRITER_PREFIX)) return [];
+  const tables = new Set<string>(CORE_CURRICULUM_TABLES);
+  const violations: CurriculumWriteViolation[] = [];
+  const sourceFile = ts.createSourceFile(normalized, content, ts.ScriptTarget.Latest, true);
+
+  // local identifiers bound to the Core curriculum drizzle tables (aliases included), and namespace imports of a Core
+  // drizzle schema module (`import * as schema from "@/db/schema"` → `schema.topics`)
+  const tableBindings = new Map<string, string>();
+  const schemaNamespaces = new Set<string>();
+  for (const statement of sourceFile.statements) {
+    if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) continue;
+    // "@/db/schema", "../db/schema/topics", "../schema/legacy", "./schema" — any Core drizzle schema module
+    if (!/(^|\/)schema(\/|$)/.test(statement.moduleSpecifier.text)) continue;
+    const bindings = statement.importClause?.namedBindings;
+    if (!bindings) continue;
+    if (ts.isNamespaceImport(bindings)) {
+      schemaNamespaces.add(bindings.name.text);
+      continue;
+    }
+    for (const element of bindings.elements) {
+      const imported = (element.propertyName ?? element.name).text;
+      if (tables.has(imported)) tableBindings.set(element.name.text, imported);
+    }
+  }
+
+  /** The Core curriculum table an expression denotes (`topics`, an alias, `schema.topics`, `schema["topics"]`), or null. */
+  function curriculumTableOf(expression: ts.Expression): string | null {
+    let inner: ts.Expression = expression;
+    while (ts.isParenthesizedExpression(inner) || ts.isAsExpression(inner) || ts.isNonNullExpression(inner)) {
+      inner = inner.expression;
+    }
+    if (ts.isIdentifier(inner)) return tableBindings.get(inner.text) ?? null;
+    if (ts.isPropertyAccessExpression(inner) && ts.isIdentifier(inner.expression) && schemaNamespaces.has(inner.expression.text)) {
+      return tables.has(inner.name.text) ? inner.name.text : null;
+    }
+    if (
+      ts.isElementAccessExpression(inner) &&
+      ts.isIdentifier(inner.expression) &&
+      schemaNamespaces.has(inner.expression.text) &&
+      (ts.isStringLiteral(inner.argumentExpression) || ts.isNoSubstitutionTemplateLiteral(inner.argumentExpression))
+    ) {
+      return tables.has(inner.argumentExpression.text) ? inner.argumentExpression.text : null;
+    }
+    return null;
+  }
+
+  // a `${...}` span that interpolates a Core curriculum table (drizzle renders it as the table name) is read as that
+  // name, so `sql\`update ${topics} set …\`` is the same write as `sql\`update topics set …\``; any other span is a `?`
+  function rawSqlText(node: ts.Node): string | null {
+    if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) return node.text;
+    if (ts.isTemplateExpression(node)) {
+      return node.templateSpans.reduce((text, span) => {
+        const table = curriculumTableOf(span.expression);
+        return `${text}${table === null ? " ? " : ` ${table} `}${span.literal.text}`;
+      }, node.head.text);
+    }
+    return null;
+  }
+
+  function visit(node: ts.Node): void {
+    const drizzleTable =
+      ts.isCallExpression(node) &&
+      ts.isPropertyAccessExpression(node.expression) &&
+      ["insert", "update", "delete"].includes(node.expression.name.text) &&
+      node.arguments.length >= 1
+        ? curriculumTableOf(node.arguments[0])
+        : null;
+    if (drizzleTable !== null && ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)) {
+      violations.push({
+        file: normalized,
+        category: "CORE_CURRICULUM_WRITE",
+        table: drizzleTable,
+        detail: `drizzle .${node.expression.name.text}(${node.arguments[0].getText(sourceFile)}) writes Core ${drizzleTable}`,
+      });
+    } else if (
+      ts.isTaggedTemplateExpression(node) ||
+      ts.isStringLiteral(node) ||
+      ts.isNoSubstitutionTemplateLiteral(node) ||
+      ts.isTemplateExpression(node)
+    ) {
+      const text = ts.isTaggedTemplateExpression(node) ? rawSqlText(node.template) : rawSqlText(node);
+      const match = text ? CURRICULUM_RAW_WRITE_RE.exec(text) : null;
+      if (match) {
+        violations.push({
+          file: normalized,
+          category: "CORE_CURRICULUM_WRITE",
+          table: match[2].toLowerCase(),
+          detail: `raw SQL "${match[0].replace(/\s+/g, " ")}" writes Core ${match[2].toLowerCase()}`,
+        });
+      }
+      if (ts.isTaggedTemplateExpression(node)) return; // the template itself was inspected as a whole
+    }
+    ts.forEachChild(node, visit);
+  }
+
+  visit(sourceFile);
+  return violations;
+}
+
+function getCurriculumWriteAuditFiles(root: string): string[] {
+  return [path.join(root, "src"), path.join(root, "services"), path.join(root, "packages"), path.join(root, "scripts")]
+    .flatMap((scanRoot) => getAllTsFiles(scanRoot))
+    .filter((filePath) => /\.tsx?$/.test(filePath))
+    .filter((filePath) => !/[/\\]__tests__[/\\]/.test(filePath) && !/\.test\.tsx?$/.test(filePath))
+    .filter((filePath) => !/[/\\]src[/\\]test[/\\]/.test(filePath))
+    .filter((filePath) => normalizeProjectPath(path.relative(root, filePath)) !== "scripts/check-core-runtime-boundaries.ts");
+}
+
 export interface BoundaryViolation {
   file: string;
   category:
@@ -835,6 +985,7 @@ export interface BoundaryViolation {
     | "SERVICE_AUTH_REGISTRY_MISSING"
     | "SERVICE_AUTH_CALLER_MISSING"
     | "SERVICE_AUTH_UNIVERSAL_CONFIG"
+    | CurriculumWriteViolation["category"]
     | DbConnectionViolation["category"];
   domain: string;
   message: string;
@@ -1306,6 +1457,21 @@ export function checkCoreRuntimeBoundaries(projectRoot?: string): BoundaryCheckR
         category: violation.category,
         domain: violation.owner,
         message: violation.message,
+        detail: violation.detail,
+        isKnownGap: false,
+      });
+    }
+  }
+
+  // W3-N5 — only src/db/seed/** may write the Core curriculum tables (subjects / topics).
+  for (const filePath of getCurriculumWriteAuditFiles(root)) {
+    const relPath = normalizeProjectPath(path.relative(root, filePath));
+    for (const violation of auditCurriculumTableWrites(relPath, fs.readFileSync(filePath, "utf-8"))) {
+      violations.push({
+        file: violation.file,
+        category: violation.category,
+        domain: "curriculum-registry",
+        message: `Core ${violation.table} is read-only outside ${CORE_CURRICULUM_WRITER_PREFIX}** (Wave 3: the curriculum is published into the Spring Curriculum Registry / Exam Catalog).`,
         detail: violation.detail,
         isKnownGap: false,
       });
