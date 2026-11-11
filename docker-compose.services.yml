@@ -168,6 +168,20 @@ services:
       - PROGRESS_API_PORT=3005
       - PROGRESS_API_ENV=development
       - PROGRESS_DATABASE_URL=postgresql://kpss_progress_user:kpss_progress_password@progress-db:5432/kpss_progress_db
+      # W4-E / W4-N — Stage-1 caller registry: `read-api` is the ONLY caller of BOTH internal Progress snapshot routes
+      # (GET /v1/internal/progress/study-sessions/snapshot and GET /v1/internal/progress/review-items/snapshot — one
+      # destination, one pair credential, one caller entry; endpoint allowlist in routes/snapshot-caller-policy.ts).
+      # The credential is a LOCAL-DEV placeholder; override READ_API_PROGRESS_SERVICE_SECRET in your shell / .env (the
+      # read-api reads the SAME variable as its pair credential for Progress). Never a production value.
+      #   Not wired here (documented, not added): there is no `read-api` service in this file (run its projection
+      #   worker with `npm run runner -w @kpss/read-api` and PROGRESS_API_BASE_URL=http://localhost:3005 plus the same
+      #   READ_API_PROGRESS_SERVICE_SECRET), and there is no relay service either: the Progress relay worker (one
+      #   worker drains the Progress outbox — study-session AND review-item events) runs with
+      #   `npm run relay -w @kpss/progress-api` and needs EVENT_BACKBONE_DATABASE_URL (a DISTINCT logical database)
+      #   plus PROGRESS_DATABASE_URL=postgresql://kpss_progress_user:kpss_progress_password@localhost:5435/kpss_progress_db.
+      #   Other Progress callers (core, planner-api) are not registered in this file (as before: no Progress service
+      #   credential was configured here).
+      - 'PROGRESS_SERVICE_AUTH_CALLERS_JSON={"read-api":"${READ_API_PROGRESS_SERVICE_SECRET:-local-dev-only-read-api-to-progress-placeholder}"}'
     depends_on:
       progress-db:
         condition: service_healthy
@@ -212,6 +226,20 @@ services:
       - PROGRESS_API_BASE_URL=http://progress-api:3005
       - ANALYTICS_DATABASE_URL=postgresql://kpss_analytics_user:kpss_analytics_password@analytics-db:5432/kpss_analytics_db
       - ANALYTICS_SERVICE_SECRET=${ANALYTICS_SERVICE_SECRET:-}
+      # W4-N — Stage-1 caller registry (it REPLACES the Stage-0 ANALYTICS_SERVICE_SECRET path while set):
+      #   - `core` keeps its existing internal routes (the nightly reconcile): the BFF sends caller `core` with
+      #     ANALYTICS_SERVICE_SECRET, so the SAME variable is registered for it;
+      #   - `read-api` is the ONLY caller of the internal insight snapshot route (GET /v1/internal/insights/snapshot;
+      #     endpoint allowlist in routes/snapshot-caller-policy.ts) with its own pair credential
+      #     READ_API_ANALYTICS_SERVICE_SECRET (the read-api reads the SAME variable).
+      # Both values are LOCAL-DEV placeholders unless overridden in your shell / .env; they must differ from each other
+      # (the registry refuses a shared credential and the service fails closed at start-up). Never production values.
+      #   Not wired here (documented, not added): there is no `read-api` service in this file (run its projection
+      #   worker with `npm run runner -w @kpss/read-api` and ANALYTICS_API_BASE_URL=http://localhost:3006 plus the same
+      #   READ_API_ANALYTICS_SERVICE_SECRET), and there is no relay service either: the Analytics relay worker
+      #   (`npm run relay -w @kpss/analytics-api`) needs EVENT_BACKBONE_DATABASE_URL (a DISTINCT logical database) plus
+      #   ANALYTICS_DATABASE_URL=postgresql://kpss_analytics_user:kpss_analytics_password@localhost:5439/kpss_analytics_db.
+      - 'ANALYTICS_SERVICE_AUTH_CALLERS_JSON={"core":"${ANALYTICS_SERVICE_SECRET:-local-dev-only-core-to-analytics-placeholder}","read-api":"${READ_API_ANALYTICS_SERVICE_SECRET:-local-dev-only-read-api-to-analytics-placeholder}"}'
     depends_on:
       analytics-db:
         condition: service_healthy

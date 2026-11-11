@@ -11,14 +11,15 @@ Normative sources: `MIGRATION_ROADMAP.md` §M14 (Wave 4) and §M8.1 (DEV_READY),
 
 | M14 step | State | Evidence |
 |---|---|---|
-| 1 Projection shadow build | **Partial — study sessions, planner days and recent exams, running end to end** | W4-A source contract, W4-B L4 store + ordered apply engine, W4-C…H owner clients (Preparation baseline, Progress snapshot, Account eligibility), W4-I study-session projector + replace-at-watermark attach, W4-J historical bootstrap (T01–T04), W4-K runtime (composition root, worker entry, consume loop + WARMING bootstrap sweep), W4-L Planner source, W4-M Assessment source |
+| 1 Projection shadow build | **Partial — study sessions, planner days, recent exams, review items and insights, running end to end** | W4-A source contract, W4-B L4 store + ordered apply engine, W4-C…H owner clients (Preparation baseline, Progress snapshot, Account eligibility), W4-I study-session projector + replace-at-watermark attach, W4-J historical bootstrap (T01–T04), W4-K runtime (composition root, worker entry, consume loop + WARMING bootstrap sweep), W4-L Planner source, W4-M Assessment source, W4-N Progress review-item + Analytics insight sources |
 | 2 Comparison | Not started | — |
 | 3 Per-tile rollout | Not started | — |
 | 4 Causal RYW | Not started | — |
 | 5 Cutover | Not started | dashboard still fans out (`src/app/(app)/dashboard-data.ts`) |
 | §J15 rebuild workflow | Not started | — |
 
-`progress-api`, `planner-api` (W4-L) and `exams-api` (W4-M) have a transactional outbox. The dashboard reads four owners:
+`progress-api` (study sessions, and review items since W4-N), `planner-api` (W4-L), `exams-api` (W4-M) and
+`analytics-api` (W4-N) have a transactional outbox. The dashboard still reads four owners by fan-out:
 
 | Dashboard value | Current source |
 |---|---|
@@ -51,9 +52,23 @@ gate when Spring is touched, an independent Claude review with adversarial verif
    projector / bootstrap / runtime binding (three sources), cross-service e2e (`src/test/w4m-exams-source-e2e.test.ts`).
    Import also tombstones the exams it removes; legacy rows the contract cannot represent degrade or are left out of
    stream and snapshot, never blocking a write. Open: compose wiring of `READ_API_EXAMS_SERVICE_SECRET`.
-4. **W4-N — Remaining tiles.** Due reviews / week activity from Progress, the active insight from Analytics, and the
-   derived discipline score / streak — each either projected from an owner event + snapshot or kept as an explicit,
-   documented fan-out fallback tile.
+4. ~~**W4-N — Remaining tiles.**~~ **Done** (`W4N_REMAINING_TILE_SOURCES.md`): `review.item.changed` v1 (live state
+   or tombstone per SR item, a second Progress aggregate on the existing outbox + relay) +
+   `progress.getReviewItemSnapshot` v1, and `insight.changed` v1 (live state or tombstone per insight) +
+   `analytics.getInsightSnapshot` v1 (Analytics gets its own outbox + per-learner stream + relay + backbone migrator on
+   the shared 262 144 cap); snapshot routes caller
+   `read-api` only; read-api review-item and insight clients / L4 `learner_home_review_items` + `learner_home_insights`
+   / projectors / bootstrap / runtime binding (five sources); cross-service e2e
+   (`src/test/w4n-review-items-source-e2e.test.ts`, `src/test/w4n-insights-source-e2e.test.ts`). Week activity needs
+   no new source (study sessions, W4-I); the derived discipline score / streak are computed from planner days and study
+   sessions in W4-O. Decisions (spec §6 D1–D9): imports never take over another learner's wrong answers, SR items or
+   insights (409 `WRONG_ANSWER_OWNERSHIP_CONFLICT` / `REVIEW_ITEM_OWNERSHIP_CONFLICT` / `INSIGHT_OWNERSHIP_CONFLICT`);
+   one ascending-user-id stream lock order; foreign-learner tombstones for legacy cross-learner links; unrepresentable
+   review items travel as tombstones; display placeholders (`bilinmiyor`, `(başlıksız içgörü)`, `(açıklama yok)`); the
+   Analytics `createdAt` clamp; an insights import tombstones exactly the rows it removed, and the read-api deletes them.
+   Local compose registers the read-api caller for Progress and Analytics (placeholders) and documents the relay
+   workers and the read-api runner (not added as services). Open: `sr_reviews` still moves owners on import (no event;
+   follow-up).
 5. **W4-O — LearnerHomeReadModel.** The `LearnerHomeReadModel(user_id, preparation_id)` aggregate over the per-source
    L4 tables (preparation_id added to L4 — today it is a bootstrap precondition only) and a read route for the BFF.
 6. **W4-P — Comparison (M14 step 2).** Per dashboard load, compute projection value vs fan-out value and log structured

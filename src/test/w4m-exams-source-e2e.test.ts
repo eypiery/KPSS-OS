@@ -10,8 +10,8 @@
  *     → historical bootstrap through the REAL exams snapshot route (HTTP, Stage-1 caller `read-api`)
  *     → L4 `learner_home_exams` / `learner_home_exam_subject_results`, then live exam events (incl. tombstones).
  *
- * Only the Account / Preparation owner (eligibility + migrated baseline) and the unused Progress and Planner
- * destinations are local stand-ins — they are not part of the exams source path.
+ * Only the Account / Preparation owner (eligibility + migrated baseline) and the unused Progress, Planner and Analytics
+ * (W4-N) destinations are local stand-ins — they are not part of the exams source path.
  *
  * Also proves the shared 262 144-byte envelope bound for the exams source: a worst-case exam (64 subject results,
  * 128-character subject ids of 1-, 2- and 4-byte characters, every count / net at its extreme) passes the contract
@@ -68,6 +68,7 @@ let examsApp: ExamsAppInstance;
 let platform: TestOwner;
 let progress: TestOwner;
 let planner: TestOwner;
+let analytics: TestOwner;
 let rt: ReadApiRuntime;
 
 beforeAll(async () => {
@@ -102,6 +103,7 @@ beforeAll(async () => {
   });
   progress = await startTestOwner((_req, res) => json(res, 500, {})); // never reached on the exams path
   planner = await startTestOwner((_req, res) => json(res, 500, {})); // never reached on the exams path
+  analytics = await startTestOwner((_req, res) => json(res, 500, {})); // never reached on the exams path (W4-N source)
 
   rt = composeReadApiRuntime({
     l4: l4.sql,
@@ -110,12 +112,13 @@ beforeAll(async () => {
     progress: { baseUrl: progress.baseUrl, credential: "synthetic-w4m-e2e-progress-credential", ...SOURCE_CONFIG },
     planner: { baseUrl: planner.baseUrl, credential: "synthetic-w4m-e2e-planner-credential", ...SOURCE_CONFIG },
     exams: { baseUrl: examsBase, credential: READ_API_TO_EXAMS, ...SOURCE_CONFIG },
+    analytics: { baseUrl: analytics.baseUrl, credential: "synthetic-w4m-e2e-analytics-credential", ...SOURCE_CONFIG },
     batchSize: 100,
   });
 });
 
 afterAll(async () => {
-  await Promise.allSettled([examsApp?.close(), platform?.close(), progress?.close(), planner?.close()]);
+  await Promise.allSettled([examsApp?.close(), platform?.close(), progress?.close(), planner?.close(), analytics?.close()]);
   await Promise.allSettled([examsDb?.close(), backboneDb?.close(), l4?.close()]);
 });
 
