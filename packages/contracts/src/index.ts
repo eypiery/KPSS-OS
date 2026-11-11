@@ -20,6 +20,8 @@ export * from "./study-session-events.js";
 export * from "./study-session-changed-events.js";
 export * from "./planner-day-changed-events.js";
 export * from "./assessment-exam-changed-events.js";
+export * from "./review-item-changed-events.js";
+export * from "./insight-changed-events.js";
 export * from "./migrated-baseline-preparation.js";
 export * from "./account-materialization-eligibility.js";
 export * from "./auth.js";

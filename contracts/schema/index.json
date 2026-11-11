@@ -58,7 +58,15 @@
     "assessmentExamChangedEvent": { "$ref": "https://contracts.kpss-os.dev/schema/events/assessment-exam-changed.v1.json#/$defs/AssessmentExamChangedEvent" },
     "getAssessmentExamSnapshotRequest": { "$ref": "https://contracts.kpss-os.dev/schema/queries/assessment.get-exam-snapshot.v1.json#/$defs/GetAssessmentExamSnapshotRequest" },
     "getAssessmentExamSnapshotResponse": { "$ref": "https://contracts.kpss-os.dev/schema/queries/assessment.get-exam-snapshot.v1.json#/$defs/GetAssessmentExamSnapshotResponse" },
-    "getAssessmentExamSnapshotFailureCode": { "$ref": "https://contracts.kpss-os.dev/schema/queries/assessment.get-exam-snapshot.v1.json#/$defs/GetAssessmentExamSnapshotFailureCode" }
+    "getAssessmentExamSnapshotFailureCode": { "$ref": "https://contracts.kpss-os.dev/schema/queries/assessment.get-exam-snapshot.v1.json#/$defs/GetAssessmentExamSnapshotFailureCode" },
+    "reviewItemChangedEvent": { "$ref": "https://contracts.kpss-os.dev/schema/events/review-item-changed.v1.json#/$defs/ReviewItemChangedEvent" },
+    "getReviewItemSnapshotRequest": { "$ref": "https://contracts.kpss-os.dev/schema/queries/progress.get-review-item-snapshot.v1.json#/$defs/GetReviewItemSnapshotRequest" },
+    "getReviewItemSnapshotResponse": { "$ref": "https://contracts.kpss-os.dev/schema/queries/progress.get-review-item-snapshot.v1.json#/$defs/GetReviewItemSnapshotResponse" },
+    "getReviewItemSnapshotFailureCode": { "$ref": "https://contracts.kpss-os.dev/schema/queries/progress.get-review-item-snapshot.v1.json#/$defs/GetReviewItemSnapshotFailureCode" },
+    "insightChangedEvent": { "$ref": "https://contracts.kpss-os.dev/schema/events/insight-changed.v1.json#/$defs/InsightChangedEvent" },
+    "getInsightSnapshotRequest": { "$ref": "https://contracts.kpss-os.dev/schema/queries/analytics.get-insight-snapshot.v1.json#/$defs/GetInsightSnapshotRequest" },
+    "getInsightSnapshotResponse": { "$ref": "https://contracts.kpss-os.dev/schema/queries/analytics.get-insight-snapshot.v1.json#/$defs/GetInsightSnapshotResponse" },
+    "getInsightSnapshotFailureCode": { "$ref": "https://contracts.kpss-os.dev/schema/queries/analytics.get-insight-snapshot.v1.json#/$defs/GetInsightSnapshotFailureCode" }
   },
   "required": [
     "eventEnvelope",
@@ -114,6 +122,14 @@
     "assessmentExamChangedEvent",
     "getAssessmentExamSnapshotRequest",
     "getAssessmentExamSnapshotResponse",
-    "getAssessmentExamSnapshotFailureCode"
+    "getAssessmentExamSnapshotFailureCode",
+    "reviewItemChangedEvent",
+    "getReviewItemSnapshotRequest",
+    "getReviewItemSnapshotResponse",
+    "getReviewItemSnapshotFailureCode",
+    "insightChangedEvent",
+    "getInsightSnapshotRequest",
+    "getInsightSnapshotResponse",
+    "getInsightSnapshotFailureCode"
   ]
 }

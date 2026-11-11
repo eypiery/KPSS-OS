@@ -513,6 +513,203 @@ data class AssessmentExamSubjectResult(
     val net: Double // required
 )
 
+// The strict enriched-producer shape for `review.item.changed` v1: the tolerant `EventEnvelope` base plus the always-present lineage + aggregate identity a new producer must emit, PLUS a REQUIRED `aggregateVersion` (the learner review-item stream sequence, >= 1). The envelope MAJOR is pinned to this contract's x-contract.version (1).
+data class ReviewItemChangedEvent(
+    val eventId: String, // required
+    val type: ReviewItemChangedEventType, // required
+    val version: String, // required
+    val occurredAt: String, // required
+    val traceId: String, // required
+    val producer: String, // required
+    val payload: ReviewItemState, // required
+    val correlationId: String, // required
+    val causationId: String?, // required, nullable
+    val aggregateType: ReviewItemChangedAggregateType, // required
+    val aggregateId: String, // required
+    val aggregateVersion: Long, // required
+    val traceparent: String? = null, // optional
+    val tracestate: String? = null // optional
+)
+
+// Discriminant literal for this event contract — the semantic fact 'the authoritative state of one spaced-repetition review item of a learner changed (or the item disappeared)'.
+enum class ReviewItemChangedEventType(val wireValue: String) {
+    ReviewItemChanged("review.item.changed");
+
+    companion object {
+        fun fromWire(value: String): ReviewItemChangedEventType =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown ReviewItemChangedEventType wire value: $value")
+    }
+}
+
+// Discriminant literal for the ordered aggregate: the learner's set of spaced-repetition review items.
+enum class ReviewItemChangedAggregateType(val wireValue: String) {
+    LearnerReviewItems("learner_review_items");
+
+    companion object {
+        fun fromWire(value: String): ReviewItemChangedAggregateType =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown ReviewItemChangedAggregateType wire value: $value")
+    }
+}
+
+// The `review.item.changed` payload: EXACTLY ONE of a LIVE review-item state (`deleted: false`, every field present — `ReviewItemLiveState`) or a TOMBSTONE (`deleted: true`, only `userId`, `reviewItemId` and `deleted` — `ReviewItemTombstone`). The `properties` below are the union of both shapes (so every language target renders one flat record whose live-only fields are optional); the `oneOf` is the authoritative rule: a live state missing a field, a tombstone carrying any live field, `deleted` of any other type and any undeclared key are all rejected.
+data class ReviewItemState(
+    val userId: String, // required
+    val reviewItemId: String, // required
+    val deleted: Boolean, // required
+    val refType: String? = null, // optional
+    val topicId: String? = null, // optional, nullable
+    val wrongAnswerId: String? = null, // optional, nullable
+    val currentStep: Long? = null, // optional
+    val nextReviewDate: String? = null, // optional
+    val status: String? = null, // optional
+    val lapseCount: Long? = null // optional
+)
+
+// The COMPLETE projection-relevant authoritative state of ONE live spaced-repetition review item of a learner AFTER a committed write. It is the live `review.item.changed` payload and, unchanged, one `progress.getReviewItemSnapshot` item. CLOSED (`additionalProperties: false`): deliberately NOT carried — `created_at`, `updated_at`, the review history (`sr_reviews`), any wrong-answer content, any other column and any Preparation data. Legacy owner values the contract cannot represent are degraded by the producer, never by failing the write: an empty `ref_type` / `status` travels as a placeholder, a negative `lapse_count` as 0, and an item whose `next_review_date` has no `YYYY-MM-DD` form is left out.
+data class ReviewItemLiveState(
+    val userId: String, // required
+    val reviewItemId: String, // required
+    val deleted: Boolean, // required
+    val refType: String, // required
+    val topicId: String?, // required, nullable
+    val wrongAnswerId: String?, // required, nullable
+    val currentStep: Long, // required
+    val nextReviewDate: String, // required
+    val status: String, // required
+    val lapseCount: Long // required
+)
+
+// The `review.item.changed` payload after the review item DISAPPEARED (deleted directly, removed by `ON DELETE CASCADE` from its wrong answer, or replaced by a backup import): only the identity and `deleted: true`. CLOSED (`additionalProperties: false`): a tombstone carries no live field at all.
+data class ReviewItemTombstone(
+    val userId: String, // required
+    val reviewItemId: String, // required
+    val deleted: Boolean // required
+)
+
+// The strict enriched-producer shape for `insight.changed` v1: the tolerant `EventEnvelope` base plus the always-present lineage + aggregate identity a new producer must emit, PLUS a REQUIRED `aggregateVersion` (the learner insight stream sequence, >= 1). The envelope MAJOR is pinned to this contract's x-contract.version (1).
+data class InsightChangedEvent(
+    val eventId: String, // required
+    val type: InsightChangedEventType, // required
+    val version: String, // required
+    val occurredAt: String, // required
+    val traceId: String, // required
+    val producer: String, // required
+    val payload: InsightState, // required
+    val correlationId: String, // required
+    val causationId: String?, // required, nullable
+    val aggregateType: InsightChangedAggregateType, // required
+    val aggregateId: String, // required
+    val aggregateVersion: Long, // required
+    val traceparent: String? = null, // optional
+    val tracestate: String? = null // optional
+)
+
+// Discriminant literal for this event contract — the semantic fact 'the authoritative state of one insight of a learner changed (or the insight was removed)'.
+enum class InsightChangedEventType(val wireValue: String) {
+    InsightChanged("insight.changed");
+
+    companion object {
+        fun fromWire(value: String): InsightChangedEventType =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown InsightChangedEventType wire value: $value")
+    }
+}
+
+// Discriminant literal for the ordered aggregate: the learner's set of insights.
+enum class InsightChangedAggregateType(val wireValue: String) {
+    LearnerInsights("learner_insights");
+
+    companion object {
+        fun fromWire(value: String): InsightChangedAggregateType =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown InsightChangedAggregateType wire value: $value")
+    }
+}
+
+// The insight type (`insights.type`, CHECK) — exactly the Analytics domain `InsightType` set.
+enum class InsightType(val wireValue: String) {
+    ZayifKonu("zayif_konu"),
+    DususTrendi("dusus_trendi"),
+    YukselisTrendi("yukselis_trendi"),
+    TekrarBirikimi("tekrar_birikimi"),
+    Davranissal("davranissal"),
+    SureYonetimi("sure_yonetimi"),
+    AgirlikSapmasi("agirlik_sapmasi"),
+    DevirTikanmasi("devir_tikanmasi");
+
+    companion object {
+        fun fromWire(value: String): InsightType =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown InsightType wire value: $value")
+    }
+}
+
+// The insight severity (`insights.severity`, CHECK) — exactly the Analytics domain `InsightSeverity` set.
+enum class InsightSeverity(val wireValue: String) {
+    Bilgi("bilgi"),
+    Uyari("uyari"),
+    Kritik("kritik");
+
+    companion object {
+        fun fromWire(value: String): InsightSeverity =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown InsightSeverity wire value: $value")
+    }
+}
+
+// The insight status (`insights.status`, CHECK) — exactly the Analytics domain `InsightStatus` set.
+enum class InsightStatus(val wireValue: String) {
+    Aktif("aktif"),
+    Okundu("okundu"),
+    Cozuldu("cozuldu"),
+    Arsiv("arsiv");
+
+    companion object {
+        fun fromWire(value: String): InsightStatus =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown InsightStatus wire value: $value")
+    }
+}
+
+// The `insight.changed` payload: EXACTLY ONE of a LIVE insight state (`deleted: false`, every field present — `InsightLiveState`) or a TOMBSTONE (`deleted: true`, only `userId`, `insightId` and `deleted` — `InsightTombstone`). The `properties` below are the union of both shapes (so every language target renders one flat record whose live-only fields are optional); the `oneOf` is the authoritative rule: a live state missing a field, a tombstone carrying any live field, `deleted` of any other type and any undeclared key are all rejected.
+data class InsightState(
+    val userId: String, // required
+    val insightId: String, // required
+    val deleted: Boolean, // required
+    val type: InsightType? = null, // optional
+    val severity: InsightSeverity? = null, // optional
+    val status: InsightStatus? = null, // optional
+    val title: String? = null, // optional
+    val body: String? = null, // optional
+    val subjectId: String? = null, // optional, nullable
+    val topicId: String? = null, // optional, nullable
+    val createdAt: String? = null // optional
+)
+
+// The COMPLETE projection-relevant authoritative state of ONE live insight of a learner AFTER a committed write. It is the live `insight.changed` payload and, unchanged, one `analytics.getInsightSnapshot` insight. CLOSED (`additionalProperties: false`): deliberately NOT carried — `rule_key`, `dedupe_key`, `updated_at`, any other column and any Preparation data.
+data class InsightLiveState(
+    val userId: String, // required
+    val insightId: String, // required
+    val deleted: Boolean, // required
+    val type: InsightType, // required
+    val severity: InsightSeverity, // required
+    val status: InsightStatus, // required
+    val title: String, // required
+    val body: String, // required
+    val subjectId: String?, // required, nullable
+    val topicId: String?, // required, nullable
+    val createdAt: String // required
+)
+
+// The `insight.changed` payload after the insight was REMOVED (a backup import replaced the learner's insights and did not write it back): only the identity and `deleted: true`. CLOSED (`additionalProperties: false`): a tombstone carries no live field at all.
+data class InsightTombstone(
+    val userId: String, // required
+    val insightId: String, // required
+    val deleted: Boolean // required
+)
+
 // EventEnvelope narrowed to the `account.registered` fact, in the strict enriched new-producer shape (M9.2): the tolerant `EventEnvelope` base plus the always-present lineage + aggregate identity a new producer must emit. `aggregateVersion` stays optional. The envelope MAJOR is pinned to this contract's x-contract.version (1).
 data class AccountRegisteredEvent(
     val eventId: String, // required
@@ -943,6 +1140,60 @@ enum class GetAssessmentExamSnapshotFailureCode(val wireValue: String) {
         fun fromWire(value: String): GetAssessmentExamSnapshotFailureCode =
             values().firstOrNull { it.wireValue == value }
                 ?: throw IllegalArgumentException("unknown GetAssessmentExamSnapshotFailureCode wire value: $value")
+    }
+}
+
+// The learner whose review-item source slice is requested, plus the continuation cursor and page size. `userId` is accepted only from an authenticated internal service caller. `cursor` is opaque, versioned and bound to the same `userId` and the same W it was issued for: a cursor presented for a different learner, a malformed cursor or an unsupported cursor version is rejected with INVALID_CURSOR.
+data class GetReviewItemSnapshotRequest(
+    val userId: String, // required
+    val cursor: String? = null, // optional
+    val limit: Long? = null // optional
+)
+
+// One page of the learner's authoritative live review items in snapshot order (`nextReviewDate` ascending, then `reviewItemId` ascending), with the review-item stream sequence the page is consistent with. Every page of one complete snapshot carries the SAME `streamSequence`; a page whose sequence differs is never returned (SNAPSHOT_STALE instead).
+data class GetReviewItemSnapshotResponse(
+    val userId: String, // required
+    val streamSequence: Long, // required
+    val reviewItems: List<ReviewItemLiveState>, // required
+    val nextCursor: String? // required, nullable
+)
+
+// The typed failures of this query, carried as the stable `code` of the repository's canonical error taxonomy (Node ServiceError detail code). `SNAPSHOT_STALE`: a continuation page was requested after the learner's review-item stream sequence moved past the sequence the cursor was issued at — the snapshot is no longer a single consistent state; the caller MUST restart from the first page. `INVALID_CURSOR`: the cursor is malformed, of an unsupported version, or was issued for a different learner. Never a silent stitch of pages from different source states.
+enum class GetReviewItemSnapshotFailureCode(val wireValue: String) {
+    SNAPSHOTSTALE("SNAPSHOT_STALE"),
+    INVALIDCURSOR("INVALID_CURSOR");
+
+    companion object {
+        fun fromWire(value: String): GetReviewItemSnapshotFailureCode =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown GetReviewItemSnapshotFailureCode wire value: $value")
+    }
+}
+
+// The learner whose insight source slice is requested, plus the continuation cursor and page size. `userId` is accepted only from an authenticated internal service caller. `cursor` is opaque, versioned and bound to the same `userId` and the same W it was issued for: a cursor presented for a different learner, a malformed cursor or an unsupported cursor version is rejected with INVALID_CURSOR.
+data class GetInsightSnapshotRequest(
+    val userId: String, // required
+    val cursor: String? = null, // optional
+    val limit: Long? = null // optional
+)
+
+// One page of the learner's authoritative insights (all statuses) in snapshot order (`createdAt` descending, then `insightId` ascending), with the insight stream sequence the page is consistent with. Every page of one complete snapshot carries the SAME `streamSequence`; a page whose sequence differs is never returned (SNAPSHOT_STALE instead).
+data class GetInsightSnapshotResponse(
+    val userId: String, // required
+    val streamSequence: Long, // required
+    val insights: List<InsightLiveState>, // required
+    val nextCursor: String? // required, nullable
+)
+
+// The typed failures of this query, carried as the stable `code` of the repository's canonical error taxonomy (Node ServiceError detail code). `SNAPSHOT_STALE`: a continuation page was requested after the learner's insight stream sequence moved past the sequence the cursor was issued at — the snapshot is no longer a single consistent state; the caller MUST restart from the first page. `INVALID_CURSOR`: the cursor is malformed, of an unsupported version, or was issued for a different learner. Never a silent stitch of pages from different source states.
+enum class GetInsightSnapshotFailureCode(val wireValue: String) {
+    SNAPSHOTSTALE("SNAPSHOT_STALE"),
+    INVALIDCURSOR("INVALID_CURSOR");
+
+    companion object {
+        fun fromWire(value: String): GetInsightSnapshotFailureCode =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown GetInsightSnapshotFailureCode wire value: $value")
     }
 }
 

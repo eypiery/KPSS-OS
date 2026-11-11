@@ -263,7 +263,7 @@ describe("W3-F — the request is an EXACT-EMPTY request: no client-controlled i
     expect(request.required ?? []).toEqual([]);
   });
 
-  it("the closure is the ONLY explicit `additionalProperties` in the whole neutral schema tree besides the exact-approved W4-L / W4-M closed projection-state objects — every other contract stays open (tolerant reader)", async () => {
+  it("the closure is the ONLY explicit `additionalProperties` in the whole neutral schema tree besides the exact-approved W4-L / W4-M / W4-N closed projection-state objects — every other contract stays open (tolerant reader)", async () => {
     const reg = await loadRegistry();
     const explicit: string[] = [];
     const walk = (node: unknown, where: string): void => {
@@ -287,6 +287,11 @@ describe("W3-F — the request is an EXACT-EMPTY request: no client-controlled i
         "events/assessment-exam-changed.v1.json/$defs/AssessmentExamLiveState=false",
         "events/assessment-exam-changed.v1.json/$defs/AssessmentExamTombstone=false",
         "events/assessment-exam-changed.v1.json/$defs/AssessmentExamSubjectResult=false",
+        // W4-N (docs/architecture/W4N_REMAINING_TILE_SOURCES.md §1/§2/§6): the review-item and insight live states / tombstones
+        "events/review-item-changed.v1.json/$defs/ReviewItemLiveState=false",
+        "events/review-item-changed.v1.json/$defs/ReviewItemTombstone=false",
+        "events/insight-changed.v1.json/$defs/InsightLiveState=false",
+        "events/insight-changed.v1.json/$defs/InsightTombstone=false",
         `${QUERY}/$defs/GetSelectedPreparationRequest=false`,
       ].sort(),
     );

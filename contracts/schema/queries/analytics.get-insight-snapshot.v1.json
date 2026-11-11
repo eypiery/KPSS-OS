@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.kpss-os.dev/schema/queries/analytics.get-insight-snapshot.v1.json",
+  "title": "analytics.getInsightSnapshot query (v1)",
+  "description": "Query: a paginated, user-scoped SOURCE SNAPSHOT of one learner's authoritative insights — EVERY insight of the learner, whatever its status — together with the learner insight stream sequence W the snapshot is consistent with (W4-N, docs/architecture/W4N_REMAINING_TILE_SOURCES.md §2; PLATFORM_ARCHITECTURE §R10 — 'source snapshot / export (paginated, scoped by user_id) + the source watermark corresponding to that snapshot'). It is the rebuild source for a projection of `insight.changed`: snapshot @ W + the `insight.changed` tail with `aggregateVersion` > W (+ idempotent overlap: events <= W are already covered and are ignored) = the current authoritative state. It is NOT a user backup/export, NOT a dashboard contract, NOT a browser endpoint and NOT a Preparation contract. INTERNAL / system-caller only: the request names the learner explicitly because a trusted projection / rebuild worker requests one learner's source slice; that identity is only ever accepted from an authenticated internal service caller and must never become a client-trusted end-user identity. Each page is read in ONE REPEATABLE READ READ ONLY transaction together with W (`insight_stream.last_sequence`). Pagination is keyset on `createdAt` descending, then `insightId` ascending, never offset. A continuation page is valid only while the learner's insight stream sequence still equals the sequence the cursor was issued at; otherwise the query fails closed with SNAPSHOT_STALE and the caller restarts from the first page — pages taken at different source states are never stitched. A learner who has insights but no stream yet (state that predates the stream) snapshots at W = 0: the current authoritative baseline before the ordered tail begins; no event history is fabricated. The snapshot carries no rule or dedupe key and no Preparation attribution.",
+  "x-contract": {
+    "kind": "query",
+    "name": "analytics.getInsightSnapshot",
+    "version": 1,
+    "transport": "GET /v1/internal/insights/snapshot?userId=&cursor=&limit= — internal service-authenticated callers only (the Analytics internal-route workload authentication; caller `read-api` registered in ANALYTICS_SERVICE_AUTH_CALLERS_JSON); never a browser, BFF or end-user route. The neutral contract does not fix an HTTP status: the transport adapter maps GetInsightSnapshotFailureCode to the repository's error taxonomy.",
+    "compatibility": "tolerant-reader"
+  },
+  "$defs": {
+    "GetInsightSnapshotRequest": {
+      "title": "GetInsightSnapshotRequest",
+      "type": "object",
+      "description": "The learner whose insight source slice is requested, plus the continuation cursor and page size. `userId` is accepted only from an authenticated internal service caller. `cursor` is opaque, versioned and bound to the same `userId` and the same W it was issued for: a cursor presented for a different learner, a malformed cursor or an unsupported cursor version is rejected with INVALID_CURSOR.",
+      "properties": {
+        "userId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "The learner whose insights are snapshotted (the stream key). Strict UUID."
+        },
+        "cursor": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "description": "Opaque continuation cursor returned as `nextCursor` by the previous page for the SAME learner. Omit for the first page. Callers must not parse or construct it."
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "description": "Maximum insights in this page. 1–100 (an insight carries up to 2200 code points of display text); when omitted the maximum (100) applies."
+        }
+      },
+      "required": ["userId"]
+    },
+    "GetInsightSnapshotResponse": {
+      "title": "GetInsightSnapshotResponse",
+      "type": "object",
+      "description": "One page of the learner's authoritative insights (all statuses) in snapshot order (`createdAt` descending, then `insightId` ascending), with the insight stream sequence the page is consistent with. Every page of one complete snapshot carries the SAME `streamSequence`; a page whose sequence differs is never returned (SNAPSHOT_STALE instead).",
+      "properties": {
+        "userId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "The learner this page belongs to (echo of the request)."
+        },
+        "streamSequence": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The source watermark W: the learner's insight stream sequence observed in the same REPEATABLE READ transaction as the page rows. 0 means the stream has not started for this learner (the page rows are the pre-stream authoritative baseline). The tail to attach is every `insight.changed` event with `aggregateVersion` > W."
+        },
+        "insights": {
+          "type": "array",
+          "maxItems": 100,
+          "description": "The insights of this page in snapshot order, each exactly a live `insight.changed` payload state (`InsightLiveState`, `deleted: false`) — a snapshot never carries a tombstone (a removed insight is simply absent). Empty for a learner with no insights.",
+          "items": { "$ref": "https://contracts.kpss-os.dev/schema/events/insight-changed.v1.json#/$defs/InsightLiveState" }
+        },
+        "nextCursor": {
+          "type": ["string", "null"],
+          "minLength": 1,
+          "maxLength": 512,
+          "description": "Opaque cursor for the next page, or `null` on the final page."
+        }
+      },
+      "required": ["userId", "streamSequence", "insights", "nextCursor"]
+    },
+    "GetInsightSnapshotFailureCode": {
+      "title": "GetInsightSnapshotFailureCode",
+      "type": "string",
+      "enum": ["SNAPSHOT_STALE", "INVALID_CURSOR"],
+      "description": "The typed failures of this query, carried as the stable `code` of the repository's canonical error taxonomy (Node ServiceError detail code). `SNAPSHOT_STALE`: a continuation page was requested after the learner's insight stream sequence moved past the sequence the cursor was issued at — the snapshot is no longer a single consistent state; the caller MUST restart from the first page. `INVALID_CURSOR`: the cursor is malformed, of an unsupported version, or was issued for a different learner. Never a silent stitch of pages from different source states."
+    }
+  }
+}

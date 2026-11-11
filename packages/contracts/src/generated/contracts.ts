@@ -484,6 +484,138 @@ export type AssessmentExamChangedAggregateType = 'learner_exams';
  * The typed failures of this query, carried as the stable `code` of the repository's canonical error taxonomy (Node ServiceError detail code). `SNAPSHOT_STALE`: a continuation page was requested after the learner's exams stream sequence moved past the sequence the cursor was issued at — the snapshot is no longer a single consistent state; the caller MUST restart from the first page. `INVALID_CURSOR`: the cursor is malformed, of an unsupported version, or was issued for a different learner. Never a silent stitch of pages from different source states.
  */
 export type GetAssessmentExamSnapshotFailureCode = 'SNAPSHOT_STALE' | 'INVALID_CURSOR';
+/**
+ * The strict enriched-producer shape for `review.item.changed` v1: the tolerant `EventEnvelope` base plus the always-present lineage + aggregate identity a new producer must emit, PLUS a REQUIRED `aggregateVersion` (the learner review-item stream sequence, >= 1). The envelope MAJOR is pinned to this contract's x-contract.version (1).
+ */
+export type ReviewItemChangedEvent = EventEnvelope & {
+  type: ReviewItemChangedEventType;
+  version: ReviewItemChangedEnvelopeVersion;
+  payload: ReviewItemState;
+  /**
+   * New producer — REQUIRED, strict bounded LineageId (§O10). All events of one Progress write (one per changed review item) share one correlationId.
+   */
+  correlationId: string;
+  /**
+   * New producer — REQUIRED key; `null` only at a genuine root. NEVER equal to this event's own `eventId`; NEVER equal to `correlationId` (§O10).
+   */
+  causationId: string | null;
+  aggregateType: ReviewItemChangedAggregateType;
+  /**
+   * New producer — REQUIRED (§C9 aggregate_id; the §C10 ordering / partition key). The owning learner's user id (a UUID) — the stream key. It always equals `payload.userId` (a cross-field rule JSON Schema cannot express: the producer materializer and the relay fence assert it); the review item itself is identified by `payload.reviewItemId`.
+   */
+  aggregateId: string;
+  /**
+   * REQUIRED (§C9 aggregate_version / §C10 stream_sequence — the same signal). The learner review-item stream sequence assigned by the producer in the same local transaction as the write: the first committed changed review item of a learner is 1, every further committed changed item is exactly the previous value + 1 (a write changing n items allocates n consecutive values), and a rolled-back write consumes nothing. A consumer MUST use it for ordering, idempotency (a value <= last applied is a duplicate) and gap detection (a value > last applied + 1 is a GAP — see the event description; this event is NOT safe to apply across a gap).
+   */
+  aggregateVersion: number;
+};
+/**
+ * Discriminant literal for this event contract — the semantic fact 'the authoritative state of one spaced-repetition review item of a learner changed (or the item disappeared)'.
+ */
+export type ReviewItemChangedEventType = 'review.item.changed';
+/**
+ * Envelope contract version — MAJOR must equal this contract's x-contract.version (1); e.g. 1.0.0, 1.7.3.
+ */
+export type ReviewItemChangedEnvelopeVersion = string;
+/**
+ * The `review.item.changed` payload: EXACTLY ONE of a LIVE review-item state (`deleted: false`, every field present — `ReviewItemLiveState`) or a TOMBSTONE (`deleted: true`, only `userId`, `reviewItemId` and `deleted` — `ReviewItemTombstone`). The `properties` below are the union of both shapes (so every language target renders one flat record whose live-only fields are optional); the `oneOf` is the authoritative rule: a live state missing a field, a tombstone carrying any live field, `deleted` of any other type and any undeclared key are all rejected.
+ */
+export type ReviewItemState = ReviewItemState1 & ReviewItemState2;
+export type ReviewItemState1 = ReviewItemLiveState | ReviewItemTombstone;
+/**
+ * Discriminant literal for the ordered aggregate: the learner's set of spaced-repetition review items.
+ */
+export type ReviewItemChangedAggregateType = 'learner_review_items';
+/**
+ * The typed failures of this query, carried as the stable `code` of the repository's canonical error taxonomy (Node ServiceError detail code). `SNAPSHOT_STALE`: a continuation page was requested after the learner's review-item stream sequence moved past the sequence the cursor was issued at — the snapshot is no longer a single consistent state; the caller MUST restart from the first page. `INVALID_CURSOR`: the cursor is malformed, of an unsupported version, or was issued for a different learner. Never a silent stitch of pages from different source states.
+ */
+export type GetReviewItemSnapshotFailureCode = 'SNAPSHOT_STALE' | 'INVALID_CURSOR';
+/**
+ * The strict enriched-producer shape for `insight.changed` v1: the tolerant `EventEnvelope` base plus the always-present lineage + aggregate identity a new producer must emit, PLUS a REQUIRED `aggregateVersion` (the learner insight stream sequence, >= 1). The envelope MAJOR is pinned to this contract's x-contract.version (1).
+ */
+export type InsightChangedEvent = EventEnvelope & {
+  type: InsightChangedEventType;
+  version: InsightChangedEnvelopeVersion;
+  payload: InsightState;
+  /**
+   * New producer — REQUIRED, strict bounded LineageId (§O10). All events of one Analytics write (one per changed or removed insight) share one correlationId.
+   */
+  correlationId: string;
+  /**
+   * New producer — REQUIRED key; `null` only at a genuine root. NEVER equal to this event's own `eventId`; NEVER equal to `correlationId` (§O10).
+   */
+  causationId: string | null;
+  aggregateType: InsightChangedAggregateType;
+  /**
+   * New producer — REQUIRED (§C9 aggregate_id; the §C10 ordering / partition key). The owning learner's user id (a UUID) — the stream key. It always equals `payload.userId` (a cross-field rule JSON Schema cannot express: the producer materializer and the relay fence assert it); the insight itself is identified by `payload.insightId`.
+   */
+  aggregateId: string;
+  /**
+   * REQUIRED (§C9 aggregate_version / §C10 stream_sequence — the same signal). The learner insight stream sequence assigned by the producer in the same local transaction as the write: the first committed changed insight of a learner is 1, every further committed changed insight is exactly the previous value + 1 (a write changing n insights allocates n consecutive values), and a rolled-back write consumes nothing. A consumer MUST use it for ordering, idempotency (a value <= last applied is a duplicate) and gap detection (a value > last applied + 1 is a GAP — see the event description; this event is NOT safe to apply across a gap).
+   */
+  aggregateVersion: number;
+};
+/**
+ * Discriminant literal for this event contract — the semantic fact 'the authoritative state of one insight of a learner changed (or the insight was removed)'.
+ */
+export type InsightChangedEventType = 'insight.changed';
+/**
+ * Envelope contract version — MAJOR must equal this contract's x-contract.version (1); e.g. 1.0.0, 1.7.3.
+ */
+export type InsightChangedEnvelopeVersion = string;
+/**
+ * The `insight.changed` payload: EXACTLY ONE of a LIVE insight state (`deleted: false`, every field present — `InsightLiveState`) or a TOMBSTONE (`deleted: true`, only `userId`, `insightId` and `deleted` — `InsightTombstone`). The `properties` below are the union of both shapes (so every language target renders one flat record whose live-only fields are optional); the `oneOf` is the authoritative rule: a live state missing a field, a tombstone carrying any live field, `deleted` of any other type and any undeclared key are all rejected.
+ */
+export type InsightState = InsightState1 & InsightState2;
+export type InsightState1 = InsightLiveState | InsightTombstone;
+/**
+ * The insight type (`insights.type`).
+ */
+export type InsightType =
+  | 'zayif_konu'
+  | 'dusus_trendi'
+  | 'yukselis_trendi'
+  | 'tekrar_birikimi'
+  | 'davranissal'
+  | 'sure_yonetimi'
+  | 'agirlik_sapmasi'
+  | 'devir_tikanmasi';
+/**
+ * The insight severity (`insights.severity`).
+ */
+export type InsightSeverity = 'bilgi' | 'uyari' | 'kritik';
+/**
+ * The insight status (`insights.status`).
+ */
+export type InsightStatus = 'aktif' | 'okundu' | 'cozuldu' | 'arsiv';
+/**
+ * Live only. The insight type (`insights.type`).
+ */
+export type InsightType1 =
+  | 'zayif_konu'
+  | 'dusus_trendi'
+  | 'yukselis_trendi'
+  | 'tekrar_birikimi'
+  | 'davranissal'
+  | 'sure_yonetimi'
+  | 'agirlik_sapmasi'
+  | 'devir_tikanmasi';
+/**
+ * Live only. The insight severity (`insights.severity`).
+ */
+export type InsightSeverity1 = 'bilgi' | 'uyari' | 'kritik';
+/**
+ * Live only. The insight status (`insights.status`).
+ */
+export type InsightStatus1 = 'aktif' | 'okundu' | 'cozuldu' | 'arsiv';
+/**
+ * Discriminant literal for the ordered aggregate: the learner's set of insights.
+ */
+export type InsightChangedAggregateType = 'learner_insights';
+/**
+ * The typed failures of this query, carried as the stable `code` of the repository's canonical error taxonomy (Node ServiceError detail code). `SNAPSHOT_STALE`: a continuation page was requested after the learner's insight stream sequence moved past the sequence the cursor was issued at — the snapshot is no longer a single consistent state; the caller MUST restart from the first page. `INVALID_CURSOR`: the cursor is malformed, of an unsupported version, or was issued for a different learner. Never a silent stitch of pages from different source states.
+ */
+export type GetInsightSnapshotFailureCode = 'SNAPSHOT_STALE' | 'INVALID_CURSOR';
 
 /**
  * Aggregate root for the KPSS-OS language-neutral contract pipeline (M9.1 / M11 deliverable 1). Code generators (TypeScript / Java / Kotlin / Go) run against a resolved bundle of THIS document; every named contract type comes from the modular schema resources under shared/ events/ commands/ queries/, referenced by canonical absolute $id. This aggregate object is a generation + coverage vehicle only — it is never instantiated at runtime. Every canonical schema resource MUST be reachable from here (contracts/codegen/registry.mjs enforces exact coverage).
@@ -543,6 +675,14 @@ export interface KpssNeutralContracts {
   getAssessmentExamSnapshotRequest: GetAssessmentExamSnapshotRequest;
   getAssessmentExamSnapshotResponse: GetAssessmentExamSnapshotResponse;
   getAssessmentExamSnapshotFailureCode: GetAssessmentExamSnapshotFailureCode;
+  reviewItemChangedEvent: ReviewItemChangedEvent;
+  getReviewItemSnapshotRequest: GetReviewItemSnapshotRequest;
+  getReviewItemSnapshotResponse: GetReviewItemSnapshotResponse;
+  getReviewItemSnapshotFailureCode: GetReviewItemSnapshotFailureCode;
+  insightChangedEvent: InsightChangedEvent;
+  getInsightSnapshotRequest: GetInsightSnapshotRequest;
+  getInsightSnapshotResponse: GetInsightSnapshotResponse;
+  getInsightSnapshotFailureCode: GetInsightSnapshotFailureCode;
 }
 /**
  * Tolerant-reader envelope shape. Accepts a legacy (pre-M9.2) 7-field envelope AND an enriched one. The generic `version` accepts any MAJOR.MINOR.PATCH; a concrete event contract pins its envelope MAJOR to its own x-contract.version (see events/*.json). Every M9.2 field is optional here; a new producer emits EnrichedEventEnvelope.
@@ -1550,6 +1690,278 @@ export interface GetAssessmentExamSnapshotResponse {
    * @maxItems 100
    */
   exams: AssessmentExamLiveState[];
+  /**
+   * Opaque cursor for the next page, or `null` on the final page.
+   */
+  nextCursor: string | null;
+}
+/**
+ * The COMPLETE projection-relevant authoritative state of ONE live spaced-repetition review item of a learner AFTER a committed write. It is the live `review.item.changed` payload and, unchanged, one `progress.getReviewItemSnapshot` item. CLOSED (`additionalProperties: false`): deliberately NOT carried — `created_at`, `updated_at`, the review history (`sr_reviews`), any wrong-answer content, any other column and any Preparation data. Legacy owner values the contract cannot represent are degraded by the producer, never by failing the write: an empty `ref_type` / `status` travels as a placeholder, a negative `lapse_count` as 0, and an item whose `next_review_date` has no `YYYY-MM-DD` form is left out.
+ */
+export interface ReviewItemLiveState {
+  /**
+   * Owning learner (`sr_items.user_id`).
+   */
+  userId: string;
+  /**
+   * The `progress-api` `sr_items` row id.
+   */
+  reviewItemId: string;
+  /**
+   * Always `false` for a live state.
+   */
+  deleted: false;
+  /**
+   * What the item tracks (`sr_items.ref_type`, VARCHAR(24)), 1–24 characters (Unicode code points); the owner's string, not a closed enum.
+   */
+  refType: string;
+  /**
+   * Canonical `@kpss/curriculum` topic key (`sr_items.topic_id`, VARCHAR(128)), or `null` when the item has no topic.
+   */
+  topicId: string | null;
+  /**
+   * The wrong answer the item tracks (`sr_items.wrong_answer_id`, UUID), or `null`.
+   */
+  wrongAnswerId: string | null;
+  currentStep: SrStep;
+  /**
+   * The date the item is next due (`sr_items.next_review_date`), `YYYY-MM-DD`.
+   */
+  nextReviewDate: string;
+  /**
+   * The item status (`sr_items.status`, VARCHAR(24)), 1–24 characters (Unicode code points); the owner's string, not a closed enum.
+   */
+  status: string;
+  /**
+   * How often the learner lapsed on the item (`sr_items.lapse_count`, SMALLINT).
+   */
+  lapseCount: number;
+}
+/**
+ * The `review.item.changed` payload after the review item DISAPPEARED (deleted directly, removed by `ON DELETE CASCADE` from its wrong answer, or replaced by a backup import): only the identity and `deleted: true`. CLOSED (`additionalProperties: false`): a tombstone carries no live field at all.
+ */
+export interface ReviewItemTombstone {
+  /**
+   * Owning learner of the removed review item.
+   */
+  userId: string;
+  /**
+   * The removed `sr_items` row id.
+   */
+  reviewItemId: string;
+  /**
+   * Always `true` for a tombstone.
+   */
+  deleted: true;
+}
+export interface ReviewItemState2 {
+  /**
+   * Owning learner (`sr_items.user_id`). Equals the envelope `aggregateId`; never changes for a given `reviewItemId`.
+   */
+  userId: string;
+  /**
+   * The `progress-api` `sr_items` row id.
+   */
+  reviewItemId: string;
+  /**
+   * `false` = the item's complete live state; `true` = TOMBSTONE (the item disappeared; only `userId`, `reviewItemId` and `deleted` are present).
+   */
+  deleted: boolean;
+  /**
+   * Live only. What the item tracks (`sr_items.ref_type`, VARCHAR(24)), 1–24 characters (Unicode code points). Carried as the owner's string (the current domain is `konu` / `yanlis`), not as a closed enum, so that every stored value is representable.
+   */
+  refType?: string;
+  /**
+   * Live only. Canonical `@kpss/curriculum` topic key (`sr_items.topic_id`, VARCHAR(128)), or `null` when the item has no topic.
+   */
+  topicId?: string | null;
+  /**
+   * Live only. The wrong answer the item tracks (`sr_items.wrong_answer_id`, UUID), or `null`.
+   */
+  wrongAnswerId?: string | null;
+  currentStep?: SrStep;
+  /**
+   * Live only. The date the item is next due (`sr_items.next_review_date`), `YYYY-MM-DD`.
+   */
+  nextReviewDate?: string;
+  /**
+   * Live only. The item status (`sr_items.status`, VARCHAR(24)), 1–24 characters (Unicode code points). Carried as the owner's string (the current domain is `aktif` / `kalici` / `donduruldu`), not as a closed enum.
+   */
+  status?: string;
+  /**
+   * Live only. How often the learner lapsed on the item (`sr_items.lapse_count`, SMALLINT).
+   */
+  lapseCount?: number;
+}
+/**
+ * The learner whose review-item source slice is requested, plus the continuation cursor and page size. `userId` is accepted only from an authenticated internal service caller. `cursor` is opaque, versioned and bound to the same `userId` and the same W it was issued for: a cursor presented for a different learner, a malformed cursor or an unsupported cursor version is rejected with INVALID_CURSOR.
+ */
+export interface GetReviewItemSnapshotRequest {
+  /**
+   * The learner whose review items are snapshotted (the stream key). Strict UUID.
+   */
+  userId: string;
+  /**
+   * Opaque continuation cursor returned as `nextCursor` by the previous page for the SAME learner. Omit for the first page. Callers must not parse or construct it.
+   */
+  cursor?: string;
+  /**
+   * Maximum review items in this page. 1–200 (the Progress study-session snapshot bound); when omitted the maximum (200) applies.
+   */
+  limit?: number;
+}
+/**
+ * One page of the learner's authoritative live review items in snapshot order (`nextReviewDate` ascending, then `reviewItemId` ascending), with the review-item stream sequence the page is consistent with. Every page of one complete snapshot carries the SAME `streamSequence`; a page whose sequence differs is never returned (SNAPSHOT_STALE instead).
+ */
+export interface GetReviewItemSnapshotResponse {
+  /**
+   * The learner this page belongs to (echo of the request).
+   */
+  userId: string;
+  /**
+   * The source watermark W: the learner's review-item stream sequence observed in the same REPEATABLE READ transaction as the page rows. 0 means the stream has not started for this learner (the page rows are the pre-stream authoritative baseline). The tail to attach is every `review.item.changed` event with `aggregateVersion` > W.
+   */
+  streamSequence: number;
+  /**
+   * The live review items of this page in snapshot order, each exactly the live `review.item.changed` payload state (`ReviewItemLiveState`, `deleted: false`). Never a tombstone. Empty for a learner with no review items.
+   *
+   * @maxItems 200
+   */
+  reviewItems: ReviewItemLiveState[];
+  /**
+   * Opaque cursor for the next page, or `null` on the final page.
+   */
+  nextCursor: string | null;
+}
+/**
+ * The COMPLETE projection-relevant authoritative state of ONE live insight of a learner AFTER a committed write. It is the live `insight.changed` payload and, unchanged, one `analytics.getInsightSnapshot` insight. CLOSED (`additionalProperties: false`): deliberately NOT carried — `rule_key`, `dedupe_key`, `updated_at`, any other column and any Preparation data.
+ */
+export interface InsightLiveState {
+  /**
+   * Owning learner (`insights.user_id`).
+   */
+  userId: string;
+  /**
+   * The `analytics-api` `insights` row id.
+   */
+  insightId: string;
+  /**
+   * Always `false` for a live state.
+   */
+  deleted: false;
+  type: InsightType;
+  severity: InsightSeverity;
+  status: InsightStatus;
+  /**
+   * The display title (`insights.title`, TEXT), 1–200 characters (Unicode code points). A stored title longer than 200 code points is truncated to its first 200 on the wire and an empty one is replaced by a placeholder (the owner's row is unchanged).
+   */
+  title: string;
+  /**
+   * The display body (`insights.body`, TEXT), 1–2000 characters (Unicode code points). A stored body longer than 2000 code points is truncated to its first 2000 on the wire and an empty one is replaced by a placeholder (the owner's row is unchanged).
+   */
+  body: string;
+  /**
+   * Canonical `@kpss/curriculum` subject key (`insights.subject_id`, TEXT), or `null` when the insight has none. A stored key longer than 128 code points is carried as `null` (a truncated key would name a different subject).
+   */
+  subjectId: string | null;
+  /**
+   * Canonical `@kpss/curriculum` topic key (`insights.topic_id`, TEXT), or `null` when the insight has none. A stored key longer than 128 code points is carried as `null`.
+   */
+  topicId: string | null;
+  /**
+   * The insight's creation instant (`insights.created_at`) as an RFC 3339 UTC timestamp (`Z`, up to microsecond precision) — the snapshot ordering key.
+   */
+  createdAt: string;
+}
+/**
+ * The `insight.changed` payload after the insight was REMOVED (a backup import replaced the learner's insights and did not write it back): only the identity and `deleted: true`. CLOSED (`additionalProperties: false`): a tombstone carries no live field at all.
+ */
+export interface InsightTombstone {
+  /**
+   * Owning learner of the removed insight.
+   */
+  userId: string;
+  /**
+   * The removed `insights` row id.
+   */
+  insightId: string;
+  /**
+   * Always `true` for a tombstone.
+   */
+  deleted: true;
+}
+export interface InsightState2 {
+  /**
+   * Owning learner (`insights.user_id`). Equals the envelope `aggregateId`; never changes for a given `insightId`.
+   */
+  userId: string;
+  /**
+   * The `analytics-api` `insights` row id.
+   */
+  insightId: string;
+  /**
+   * `false` = the insight's complete live state; `true` = TOMBSTONE (the insight was removed; only `userId`, `insightId` and `deleted` are present).
+   */
+  deleted: boolean;
+  type?: InsightType1;
+  severity?: InsightSeverity1;
+  status?: InsightStatus1;
+  /**
+   * Live only. The display title (`insights.title`, TEXT), 1–200 characters (Unicode code points). A stored title longer than 200 code points is truncated to its first 200 on the wire and an empty one is replaced by a placeholder (the owner's row is unchanged).
+   */
+  title?: string;
+  /**
+   * Live only. The display body (`insights.body`, TEXT), 1–2000 characters (Unicode code points). A stored body longer than 2000 code points is truncated to its first 2000 on the wire and an empty one is replaced by a placeholder (the owner's row is unchanged).
+   */
+  body?: string;
+  /**
+   * Live only. Canonical `@kpss/curriculum` subject key (`insights.subject_id`, TEXT), or `null` when the insight has none. A stored key longer than 128 code points is carried as `null` (a truncated key would name a different subject).
+   */
+  subjectId?: string | null;
+  /**
+   * Live only. Canonical `@kpss/curriculum` topic key (`insights.topic_id`, TEXT), or `null` when the insight has none. A stored key longer than 128 code points is carried as `null`.
+   */
+  topicId?: string | null;
+  /**
+   * Live only. The insight's creation instant (`insights.created_at`) as an RFC 3339 UTC timestamp (`Z`, up to microsecond precision) — the snapshot ordering key.
+   */
+  createdAt?: string;
+}
+/**
+ * The learner whose insight source slice is requested, plus the continuation cursor and page size. `userId` is accepted only from an authenticated internal service caller. `cursor` is opaque, versioned and bound to the same `userId` and the same W it was issued for: a cursor presented for a different learner, a malformed cursor or an unsupported cursor version is rejected with INVALID_CURSOR.
+ */
+export interface GetInsightSnapshotRequest {
+  /**
+   * The learner whose insights are snapshotted (the stream key). Strict UUID.
+   */
+  userId: string;
+  /**
+   * Opaque continuation cursor returned as `nextCursor` by the previous page for the SAME learner. Omit for the first page. Callers must not parse or construct it.
+   */
+  cursor?: string;
+  /**
+   * Maximum insights in this page. 1–100 (an insight carries up to 2200 code points of display text); when omitted the maximum (100) applies.
+   */
+  limit?: number;
+}
+/**
+ * One page of the learner's authoritative insights (all statuses) in snapshot order (`createdAt` descending, then `insightId` ascending), with the insight stream sequence the page is consistent with. Every page of one complete snapshot carries the SAME `streamSequence`; a page whose sequence differs is never returned (SNAPSHOT_STALE instead).
+ */
+export interface GetInsightSnapshotResponse {
+  /**
+   * The learner this page belongs to (echo of the request).
+   */
+  userId: string;
+  /**
+   * The source watermark W: the learner's insight stream sequence observed in the same REPEATABLE READ transaction as the page rows. 0 means the stream has not started for this learner (the page rows are the pre-stream authoritative baseline). The tail to attach is every `insight.changed` event with `aggregateVersion` > W.
+   */
+  streamSequence: number;
+  /**
+   * The insights of this page in snapshot order, each exactly a live `insight.changed` payload state (`InsightLiveState`, `deleted: false`) — a snapshot never carries a tombstone (a removed insight is simply absent). Empty for a learner with no insights.
+   *
+   * @maxItems 100
+   */
+  insights: InsightLiveState[];
   /**
    * Opaque cursor for the next page, or `null` on the final page.
    */

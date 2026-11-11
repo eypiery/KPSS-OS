@@ -1,6 +1,6 @@
 {
   "pipeline": "kpss-neutral-contracts",
-  "contractCount": 34,
+  "contractCount": 38,
   "contracts": [
     {
       "module": "shared/event-envelope.v1.json",
@@ -240,6 +240,57 @@
         "AssessmentExamSubjectResult",
         "AssessmentExamTombstone",
         "AssessmentExamType"
+      ]
+    },
+    {
+      "module": "events/review-item-changed.v1.json",
+      "schemaId": "https://contracts.kpss-os.dev/schema/events/review-item-changed.v1.json",
+      "kind": "event",
+      "name": "review.item.changed",
+      "version": 1,
+      "compatibility": "tolerant-reader",
+      "milestone": null,
+      "eventType": "review.item.changed",
+      "envelopeMajor": 1,
+      "enrichedType": null,
+      "transport": null,
+      "retrySafety": null,
+      "legacyTypes": [],
+      "defs": [
+        "ReviewItemChangedAggregateType",
+        "ReviewItemChangedEnvelopeVersion",
+        "ReviewItemChangedEvent",
+        "ReviewItemChangedEventType",
+        "ReviewItemLiveState",
+        "ReviewItemState",
+        "ReviewItemTombstone"
+      ]
+    },
+    {
+      "module": "events/insight-changed.v1.json",
+      "schemaId": "https://contracts.kpss-os.dev/schema/events/insight-changed.v1.json",
+      "kind": "event",
+      "name": "insight.changed",
+      "version": 1,
+      "compatibility": "tolerant-reader",
+      "milestone": null,
+      "eventType": "insight.changed",
+      "envelopeMajor": 1,
+      "enrichedType": null,
+      "transport": null,
+      "retrySafety": null,
+      "legacyTypes": [],
+      "defs": [
+        "InsightChangedAggregateType",
+        "InsightChangedEnvelopeVersion",
+        "InsightChangedEvent",
+        "InsightChangedEventType",
+        "InsightLiveState",
+        "InsightSeverity",
+        "InsightState",
+        "InsightStatus",
+        "InsightTombstone",
+        "InsightType"
       ]
     },
     {
@@ -586,6 +637,46 @@
         "GetAssessmentExamSnapshotFailureCode",
         "GetAssessmentExamSnapshotRequest",
         "GetAssessmentExamSnapshotResponse"
+      ]
+    },
+    {
+      "module": "queries/progress.get-review-item-snapshot.v1.json",
+      "schemaId": "https://contracts.kpss-os.dev/schema/queries/progress.get-review-item-snapshot.v1.json",
+      "kind": "query",
+      "name": "progress.getReviewItemSnapshot",
+      "version": 1,
+      "compatibility": "tolerant-reader",
+      "milestone": null,
+      "eventType": null,
+      "envelopeMajor": null,
+      "enrichedType": null,
+      "transport": "GET /v1/internal/progress/review-items/snapshot?userId=&cursor=&limit= — internal service-authenticated callers only (the existing Progress internal-route workload authentication; caller `read-api` registered in PROGRESS_SERVICE_AUTH_CALLERS_JSON); never a browser, BFF or end-user route. The neutral contract does not fix an HTTP status: the transport adapter maps GetReviewItemSnapshotFailureCode to the repository's error taxonomy.",
+      "retrySafety": null,
+      "legacyTypes": [],
+      "defs": [
+        "GetReviewItemSnapshotFailureCode",
+        "GetReviewItemSnapshotRequest",
+        "GetReviewItemSnapshotResponse"
+      ]
+    },
+    {
+      "module": "queries/analytics.get-insight-snapshot.v1.json",
+      "schemaId": "https://contracts.kpss-os.dev/schema/queries/analytics.get-insight-snapshot.v1.json",
+      "kind": "query",
+      "name": "analytics.getInsightSnapshot",
+      "version": 1,
+      "compatibility": "tolerant-reader",
+      "milestone": null,
+      "eventType": null,
+      "envelopeMajor": null,
+      "enrichedType": null,
+      "transport": "GET /v1/internal/insights/snapshot?userId=&cursor=&limit= — internal service-authenticated callers only (the Analytics internal-route workload authentication; caller `read-api` registered in ANALYTICS_SERVICE_AUTH_CALLERS_JSON); never a browser, BFF or end-user route. The neutral contract does not fix an HTTP status: the transport adapter maps GetInsightSnapshotFailureCode to the repository's error taxonomy.",
+      "retrySafety": null,
+      "legacyTypes": [],
+      "defs": [
+        "GetInsightSnapshotFailureCode",
+        "GetInsightSnapshotRequest",
+        "GetInsightSnapshotResponse"
       ]
     },
     {

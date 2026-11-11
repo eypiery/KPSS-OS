@@ -1,0 +1,160 @@
+{
+  "contract": "review.item.changed + progress.getReviewItemSnapshot",
+  "contractVersion": 1,
+  "note": "Language-neutral GOLDEN conformance vectors (W4-N, docs/architecture/W4N_REMAINING_TILE_SOURCES.md §1). Read by the TypeScript contract suite (packages/contracts: review-item-source-contract.test.ts); the Progress producer (services/progress-api) and the read-api consumer may read the SAME file to prove they build / accept exactly these shapes. Every identifier is obviously synthetic (prefix 00000000-0000-4000-8000-0000000). No real user id, topic text or credential appears here. `validItems` are complete live `ReviewItemLiveState` values (a live event payload and one snapshot item); `validTombstones` are `ReviewItemTombstone` payloads. `rejectedItems` are live values the closed schema must refuse (each `mutation` is applied to `validItems[0]`). `rejectedStates` are complete payload values refused as neither a live state nor a tombstone. `validSnapshotRequests` / `rejectedSnapshotRequests` and `rejectedSnapshotResponses` cover the query.",
+  "validItems": [
+    {
+      "name": "konu-item-active",
+      "item": {
+        "userId": "00000000-0000-4000-8000-0000000d0001",
+        "reviewItemId": "00000000-0000-4000-8000-0000000d1001",
+        "deleted": false,
+        "refType": "konu",
+        "topicId": "paragraf",
+        "wrongAnswerId": null,
+        "currentStep": 1,
+        "nextReviewDate": "2026-11-12",
+        "status": "aktif",
+        "lapseCount": 0
+      }
+    },
+    {
+      "name": "yanlis-item-with-wrong-answer-and-topic",
+      "item": {
+        "userId": "00000000-0000-4000-8000-0000000d0001",
+        "reviewItemId": "00000000-0000-4000-8000-0000000d1002",
+        "deleted": false,
+        "refType": "yanlis",
+        "topicId": "denklemler",
+        "wrongAnswerId": "00000000-0000-4000-8000-0000000d2001",
+        "currentStep": 7,
+        "nextReviewDate": "2028-02-29",
+        "status": "aktif",
+        "lapseCount": 2
+      }
+    },
+    {
+      "name": "graduated-item-step-30-no-topic",
+      "item": {
+        "userId": "00000000-0000-4000-8000-0000000d0002",
+        "reviewItemId": "00000000-0000-4000-8000-0000000d1003",
+        "deleted": false,
+        "refType": "yanlis",
+        "topicId": null,
+        "wrongAnswerId": "00000000-0000-4000-8000-0000000d2002",
+        "currentStep": 30,
+        "nextReviewDate": "2026-12-31",
+        "status": "kalici",
+        "lapseCount": 32767
+      }
+    },
+    {
+      "name": "frozen-item-step-14-boundary-strings",
+      "item": {
+        "userId": "00000000-0000-4000-8000-0000000d0002",
+        "reviewItemId": "00000000-0000-4000-8000-0000000d1004",
+        "deleted": false,
+        "refType": "abcdefghijklmnopqrstuvwx",
+        "topicId": "",
+        "wrongAnswerId": null,
+        "currentStep": 14,
+        "nextReviewDate": "2026-01-01",
+        "status": "donduruldu",
+        "lapseCount": 5
+      }
+    },
+    {
+      "name": "unknown-owner-strings-are-representable-step-3",
+      "item": {
+        "userId": "00000000-0000-4000-8000-0000000d0003",
+        "reviewItemId": "00000000-0000-4000-8000-0000000d1005",
+        "deleted": false,
+        "refType": "x",
+        "topicId": "ğüşıöç",
+        "wrongAnswerId": null,
+        "currentStep": 3,
+        "nextReviewDate": "2026-11-11",
+        "status": "beklemede",
+        "lapseCount": 1
+      }
+    }
+  ],
+  "validTombstones": [
+    {
+      "name": "item-removed",
+      "tombstone": { "userId": "00000000-0000-4000-8000-0000000d0001", "reviewItemId": "00000000-0000-4000-8000-0000000d1009", "deleted": true }
+    },
+    {
+      "name": "item-removed-by-wrong-answer-cascade",
+      "tombstone": { "userId": "00000000-0000-4000-8000-0000000d0002", "reviewItemId": "00000000-0000-4000-8000-0000000d1003", "deleted": true }
+    }
+  ],
+  "rejectedItems": [
+    { "name": "step-0", "mutation": { "currentStep": 0 } },
+    { "name": "step-2", "mutation": { "currentStep": 2 } },
+    { "name": "step-60", "mutation": { "currentStep": 60 } },
+    { "name": "step-string", "mutation": { "currentStep": "1" } },
+    { "name": "step-null", "mutation": { "currentStep": null } },
+    { "name": "ref-type-empty", "mutation": { "refType": "" } },
+    { "name": "ref-type-25-chars", "mutation": { "refType": "abcdefghijklmnopqrstuvwxy" } },
+    { "name": "ref-type-null", "mutation": { "refType": null } },
+    { "name": "status-empty", "mutation": { "status": "" } },
+    { "name": "status-25-chars", "mutation": { "status": "abcdefghijklmnopqrstuvwxy" } },
+    { "name": "status-number", "mutation": { "status": 1 } },
+    { "name": "topic-id-129-chars", "mutation": { "topicId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" } },
+    { "name": "topic-id-number", "mutation": { "topicId": 7 } },
+    { "name": "wrong-answer-id-not-uuid", "mutation": { "wrongAnswerId": "not-a-uuid" } },
+    { "name": "wrong-answer-id-urn", "mutation": { "wrongAnswerId": "urn:uuid:00000000-0000-4000-8000-0000000d2001" } },
+    { "name": "wrong-answer-id-empty", "mutation": { "wrongAnswerId": "" } },
+    { "name": "lapse-count-negative", "mutation": { "lapseCount": -1 } },
+    { "name": "lapse-count-32768", "mutation": { "lapseCount": 32768 } },
+    { "name": "lapse-count-fraction", "mutation": { "lapseCount": 1.5 } },
+    { "name": "next-review-date-not-a-date", "mutation": { "nextReviewDate": "2026-02-30" } },
+    { "name": "next-review-date-timestamp", "mutation": { "nextReviewDate": "2026-11-12T00:00:00Z" } },
+    { "name": "next-review-date-five-digit-year", "mutation": { "nextReviewDate": "12026-11-12" } },
+    { "name": "next-review-date-bc", "mutation": { "nextReviewDate": "2026-11-12 BC" } },
+    { "name": "user-id-not-uuid", "mutation": { "userId": "learner-1" } },
+    { "name": "review-item-id-not-uuid", "mutation": { "reviewItemId": "1" } },
+    { "name": "deleted-string", "mutation": { "deleted": "false" } },
+    { "name": "created-at-column", "mutation": { "createdAt": "2026-11-11T09:00:00Z" } },
+    { "name": "updated-at-column", "mutation": { "updatedAt": "2026-11-11T09:00:00Z" } },
+    { "name": "reviews-history", "mutation": { "reviews": [] } },
+    { "name": "preparation-id", "mutation": { "preparationId": "00000000-0000-4000-8000-0000000d3001" } }
+  ],
+  "rejectedStates": [
+    { "name": "empty-object", "state": {} },
+    { "name": "tombstone-without-deleted", "state": { "userId": "00000000-0000-4000-8000-0000000d0001", "reviewItemId": "00000000-0000-4000-8000-0000000d1009" } },
+    { "name": "tombstone-deleted-false", "state": { "userId": "00000000-0000-4000-8000-0000000d0001", "reviewItemId": "00000000-0000-4000-8000-0000000d1009", "deleted": false } },
+    { "name": "tombstone-carrying-status", "state": { "userId": "00000000-0000-4000-8000-0000000d0001", "reviewItemId": "00000000-0000-4000-8000-0000000d1009", "deleted": true, "status": "aktif" } },
+    { "name": "tombstone-carrying-null-topic", "state": { "userId": "00000000-0000-4000-8000-0000000d0001", "reviewItemId": "00000000-0000-4000-8000-0000000d1009", "deleted": true, "topicId": null } },
+    { "name": "tombstone-deleted-one", "state": { "userId": "00000000-0000-4000-8000-0000000d0001", "reviewItemId": "00000000-0000-4000-8000-0000000d1009", "deleted": 1 } },
+    { "name": "tombstone-bad-user", "state": { "userId": "x", "reviewItemId": "00000000-0000-4000-8000-0000000d1009", "deleted": true } },
+    { "name": "live-deleted-true", "state": { "userId": "00000000-0000-4000-8000-0000000d0001", "reviewItemId": "00000000-0000-4000-8000-0000000d1001", "deleted": true, "refType": "konu", "topicId": "paragraf", "wrongAnswerId": null, "currentStep": 1, "nextReviewDate": "2026-11-12", "status": "aktif", "lapseCount": 0 } },
+    { "name": "live-missing-wrong-answer-id", "state": { "userId": "00000000-0000-4000-8000-0000000d0001", "reviewItemId": "00000000-0000-4000-8000-0000000d1001", "deleted": false, "refType": "konu", "topicId": "paragraf", "currentStep": 1, "nextReviewDate": "2026-11-12", "status": "aktif", "lapseCount": 0 } }
+  ],
+  "validSnapshotRequests": [
+    { "userId": "00000000-0000-4000-8000-0000000d0001" },
+    { "userId": "00000000-0000-4000-8000-0000000d0001", "limit": 1 },
+    { "userId": "00000000-0000-4000-8000-0000000d0001", "limit": 200 },
+    { "userId": "00000000-0000-4000-8000-0000000d0001", "cursor": "opaque-cursor", "limit": 100 },
+    { "userId": "00000000-0000-4000-8000-0000000D0001" }
+  ],
+  "rejectedSnapshotRequests": [
+    {},
+    { "userId": "learner-1" },
+    { "userId": "00000000-0000-4000-8000-0000000d0001", "limit": 0 },
+    { "userId": "00000000-0000-4000-8000-0000000d0001", "limit": 201 },
+    { "userId": "00000000-0000-4000-8000-0000000d0001", "limit": 2.5 },
+    { "userId": "00000000-0000-4000-8000-0000000d0001", "limit": "10" },
+    { "userId": "00000000-0000-4000-8000-0000000d0001", "cursor": "" },
+    { "userId": "00000000-0000-4000-8000-0000000d0001", "cursor": null }
+  ],
+  "rejectedSnapshotResponses": [
+    { "userId": "00000000-0000-4000-8000-0000000d0001", "streamSequence": -1, "reviewItems": [], "nextCursor": null },
+    { "userId": "00000000-0000-4000-8000-0000000d0001", "streamSequence": 1.5, "reviewItems": [], "nextCursor": null },
+    { "userId": "00000000-0000-4000-8000-0000000d0001", "streamSequence": 0, "reviewItems": [], "nextCursor": "" },
+    { "userId": "00000000-0000-4000-8000-0000000d0001", "streamSequence": 0, "items": [], "nextCursor": null },
+    { "userId": "00000000-0000-4000-8000-0000000d0001", "streamSequence": 3, "reviewItems": [{ "userId": "00000000-0000-4000-8000-0000000d0001", "reviewItemId": "00000000-0000-4000-8000-0000000d1009", "deleted": true }], "nextCursor": null },
+    { "userId": "nope", "streamSequence": 0, "reviewItems": [], "nextCursor": null }
+  ]
+}

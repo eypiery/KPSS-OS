@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.kpss-os.dev/schema/queries/progress.get-review-item-snapshot.v1.json",
+  "title": "progress.getReviewItemSnapshot query (v1)",
+  "description": "Query: a paginated, user-scoped SOURCE SNAPSHOT of one learner's authoritative spaced-repetition review items — every LIVE item — together with the learner review-item stream sequence W the snapshot is consistent with (W4-N, docs/architecture/W4N_REMAINING_TILE_SOURCES.md §1; PLATFORM_ARCHITECTURE §R10 — 'source snapshot / export (paginated, scoped by user_id) + the source watermark corresponding to that snapshot'). It is the rebuild source for a projection of `review.item.changed`: snapshot @ W + the `review.item.changed` tail with `aggregateVersion` > W (+ idempotent overlap: events <= W are already covered and are ignored) = the current authoritative state. A snapshot carries live items only: a removed item is simply absent (no tombstones), and so is an item the contract cannot represent (a legacy `next_review_date` without a `YYYY-MM-DD` form). It is NOT a user backup/export (`GET /v1/progress/export`), NOT a dashboard contract, NOT a browser endpoint and NOT a Preparation contract. INTERNAL / system-caller only: the request names the learner explicitly because a trusted projection / rebuild worker requests one learner's source slice; that identity is only ever accepted from an authenticated internal service caller and must never become a client-trusted end-user identity. Each page is read in ONE REPEATABLE READ READ ONLY transaction together with W (`review_item_stream.last_sequence`, the review-item stream — not the study-session stream). Pagination is keyset on `nextReviewDate` ascending, then `reviewItemId` ascending, never offset. A continuation page is valid only while the learner's review-item stream sequence still equals the sequence the cursor was issued at; otherwise the query fails closed with SNAPSHOT_STALE and the caller restarts from the first page — pages taken at different source states are never stitched. A learner who has review items but no stream yet (state that predates the stream) snapshots at W = 0: the current authoritative baseline before the ordered tail begins; no event history is fabricated. The snapshot carries no review history and no Preparation attribution.",
+  "x-contract": {
+    "kind": "query",
+    "name": "progress.getReviewItemSnapshot",
+    "version": 1,
+    "transport": "GET /v1/internal/progress/review-items/snapshot?userId=&cursor=&limit= — internal service-authenticated callers only (the existing Progress internal-route workload authentication; caller `read-api` registered in PROGRESS_SERVICE_AUTH_CALLERS_JSON); never a browser, BFF or end-user route. The neutral contract does not fix an HTTP status: the transport adapter maps GetReviewItemSnapshotFailureCode to the repository's error taxonomy.",
+    "compatibility": "tolerant-reader"
+  },
+  "$defs": {
+    "GetReviewItemSnapshotRequest": {
+      "title": "GetReviewItemSnapshotRequest",
+      "type": "object",
+      "description": "The learner whose review-item source slice is requested, plus the continuation cursor and page size. `userId` is accepted only from an authenticated internal service caller. `cursor` is opaque, versioned and bound to the same `userId` and the same W it was issued for: a cursor presented for a different learner, a malformed cursor or an unsupported cursor version is rejected with INVALID_CURSOR.",
+      "properties": {
+        "userId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "The learner whose review items are snapshotted (the stream key). Strict UUID."
+        },
+        "cursor": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "description": "Opaque continuation cursor returned as `nextCursor` by the previous page for the SAME learner. Omit for the first page. Callers must not parse or construct it."
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200,
+          "description": "Maximum review items in this page. 1–200 (the Progress study-session snapshot bound); when omitted the maximum (200) applies."
+        }
+      },
+      "required": ["userId"]
+    },
+    "GetReviewItemSnapshotResponse": {
+      "title": "GetReviewItemSnapshotResponse",
+      "type": "object",
+      "description": "One page of the learner's authoritative live review items in snapshot order (`nextReviewDate` ascending, then `reviewItemId` ascending), with the review-item stream sequence the page is consistent with. Every page of one complete snapshot carries the SAME `streamSequence`; a page whose sequence differs is never returned (SNAPSHOT_STALE instead).",
+      "properties": {
+        "userId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "The learner this page belongs to (echo of the request)."
+        },
+        "streamSequence": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The source watermark W: the learner's review-item stream sequence observed in the same REPEATABLE READ transaction as the page rows. 0 means the stream has not started for this learner (the page rows are the pre-stream authoritative baseline). The tail to attach is every `review.item.changed` event with `aggregateVersion` > W."
+        },
+        "reviewItems": {
+          "type": "array",
+          "maxItems": 200,
+          "description": "The live review items of this page in snapshot order, each exactly the live `review.item.changed` payload state (`ReviewItemLiveState`, `deleted: false`). Never a tombstone. Empty for a learner with no review items.",
+          "items": { "$ref": "https://contracts.kpss-os.dev/schema/events/review-item-changed.v1.json#/$defs/ReviewItemLiveState" }
+        },
+        "nextCursor": {
+          "type": ["string", "null"],
+          "minLength": 1,
+          "maxLength": 512,
+          "description": "Opaque cursor for the next page, or `null` on the final page."
+        }
+      },
+      "required": ["userId", "streamSequence", "reviewItems", "nextCursor"]
+    },
+    "GetReviewItemSnapshotFailureCode": {
+      "title": "GetReviewItemSnapshotFailureCode",
+      "type": "string",
+      "enum": ["SNAPSHOT_STALE", "INVALID_CURSOR"],
+      "description": "The typed failures of this query, carried as the stable `code` of the repository's canonical error taxonomy (Node ServiceError detail code). `SNAPSHOT_STALE`: a continuation page was requested after the learner's review-item stream sequence moved past the sequence the cursor was issued at — the snapshot is no longer a single consistent state; the caller MUST restart from the first page. `INVALID_CURSOR`: the cursor is malformed, of an unsupported version, or was issued for a different learner. Never a silent stitch of pages from different source states."
+    }
+  }
+}

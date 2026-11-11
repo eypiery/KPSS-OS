@@ -75,6 +75,48 @@ import type {
   validateAssessmentExamChangedEvent as W4mEventGuard,
 } from "./assessment-exam-changed-events.js";
 import type { ExamTypeDto as LegacyExamTypeDto } from "./exams.js";
+import type {
+  REVIEW_ITEM_SNAPSHOT_FAILURE_CODES as W4nReviewFailureCodes,
+  REVIEW_ITEM_STEPS as W4nReviewSteps,
+  ReviewItemChangedEvent as W4nReviewChangedEvent,
+  ReviewItemLiveState as W4nReviewLiveState,
+  ReviewItemSnapshotFailureCode as W4nReviewSnapshotFailureCode,
+  ReviewItemSnapshotRequest as W4nReviewSnapshotRequest,
+  ReviewItemSnapshotResponse as W4nReviewSnapshotResponse,
+  ReviewItemState as W4nReviewState,
+  ReviewItemStep as W4nReviewStep,
+  ReviewItemTombstone as W4nReviewTombstone,
+  isReviewItemLiveState as W4nReviewLiveStateGuard,
+  isReviewItemSnapshotRequest as W4nReviewRequestGuard,
+  isReviewItemSnapshotResponse as W4nReviewResponseGuard,
+  isReviewItemState as W4nReviewStateGuard,
+  isReviewItemTombstone as W4nReviewTombstoneGuard,
+  validateReviewItemChangedEvent as W4nReviewEventGuard,
+} from "./review-item-changed-events.js";
+import type {
+  INSIGHT_SEVERITIES as W4nInsightSeverities,
+  INSIGHT_SNAPSHOT_FAILURE_CODES as W4nInsightFailureCodes,
+  INSIGHT_STATUSES as W4nInsightStatuses,
+  INSIGHT_TYPES as W4nInsightTypes,
+  InsightChangedEvent as W4nInsightChangedEvent,
+  InsightLiveState as W4nInsightLiveState,
+  InsightSnapshotFailureCode as W4nInsightSnapshotFailureCode,
+  InsightSnapshotRequest as W4nInsightSnapshotRequest,
+  InsightSnapshotResponse as W4nInsightSnapshotResponse,
+  InsightState as W4nInsightState,
+  InsightTombstone as W4nInsightTombstone,
+  isInsightLiveState as W4nInsightLiveStateGuard,
+  isInsightSnapshotRequest as W4nInsightRequestGuard,
+  isInsightSnapshotResponse as W4nInsightResponseGuard,
+  isInsightState as W4nInsightStateGuard,
+  isInsightTombstone as W4nInsightTombstoneGuard,
+  validateInsightChangedEvent as W4nInsightEventGuard,
+} from "./insight-changed-events.js";
+import type {
+  InsightSeverity as LegacyInsightSeverity,
+  InsightStatus as LegacyInsightStatus,
+  InsightType as LegacyInsightType,
+} from "./analytics.js";
 import type * as neutral from "./generated/index.js";
 
 // --- assertion helpers -----------------------------------------------------
@@ -596,3 +638,162 @@ export type _NegW4mLiveStateTopicResults = Expect<Equal<keyof neutral.Assessment
 // prettier-ignore
 // @ts-expect-error — the exam-type domain is closed: an unknown type is not an AssessmentExamType
 export type _NegW4mExamTypeUnknown = Expect<Assignable<"serbest", neutral.AssessmentExamType>>;
+
+// --- W4-N: the Progress review-item projection source contract (docs/architecture/W4N_REMAINING_TILE_SOURCES.md §1) --
+// `review.item.changed` v1 is an ORDERED-stream event (one per changed SR item) on the SECOND Progress aggregate
+// (`learner_review_items`): the payload is EXACTLY ONE of a closed live state or a closed tombstone (`deleted: true` +
+// the identity). The generated TS renders the schema's `oneOf` as `(Live | Tombstone) & <flat union record>`, mutually
+// assignable with the hand-written discriminated union. `refType` / `status` are the owner's bounded strings (NOT the
+// legacy closed enums); `currentStep` IS the shared `SrStep`.
+
+export type _W4nReviewLiveState = Expect<Equal<W4nReviewLiveState, neutral.ReviewItemLiveState>>;
+export type _W4nReviewTombstone = Expect<Equal<W4nReviewTombstone, neutral.ReviewItemTombstone>>;
+export type _W4nReviewStateIsGenerated = Expect<Assignable<W4nReviewState, neutral.ReviewItemState>>;
+export type _W4nReviewGeneratedIsState = Expect<Assignable<neutral.ReviewItemState, W4nReviewState>>;
+export type _W4nReviewGeneratedOneOf = Expect<Equal<neutral.ReviewItemState1, neutral.ReviewItemLiveState | neutral.ReviewItemTombstone>>;
+export type _W4nReviewSnapshotRequest = Expect<Equal<W4nReviewSnapshotRequest, neutral.GetReviewItemSnapshotRequest>>;
+export type _W4nReviewSnapshotResponse = Expect<Equal<W4nReviewSnapshotResponse, neutral.GetReviewItemSnapshotResponse>>;
+export type _W4nReviewSnapshotFailureCode = Expect<Equal<W4nReviewSnapshotFailureCode, neutral.GetReviewItemSnapshotFailureCode>>;
+export type _W4nReviewFailureCodesConst = Expect<Equal<(typeof W4nReviewFailureCodes)[number], neutral.GetReviewItemSnapshotFailureCode>>;
+export type _W4nReviewStep = Expect<Equal<W4nReviewStep, neutral.SrStep>>;
+export type _W4nReviewStepIsLegacy = Expect<Equal<LegacySrStep, W4nReviewStep>>;
+export type _W4nReviewStepsConst = Expect<Equal<(typeof W4nReviewSteps)[number], neutral.SrStep>>;
+export type _W4nReviewLiveStep = Expect<Equal<neutral.ReviewItemLiveState["currentStep"], neutral.SrStep>>;
+export type _W4nReviewRefTypeIsString = Expect<Equal<neutral.ReviewItemLiveState["refType"], string>>;
+export type _W4nReviewStatusIsString = Expect<Equal<neutral.ReviewItemLiveState["status"], string>>;
+export type _W4nReviewChangedEventType = Expect<Equal<neutral.ReviewItemChangedEvent["type"], "review.item.changed">>;
+export type _W4nReviewChangedAggregateType = Expect<Equal<neutral.ReviewItemChangedEvent["aggregateType"], "learner_review_items">>;
+export type _W4nReviewChangedAggregateVersionRequired = Expect<Equal<neutral.ReviewItemChangedEvent["aggregateVersion"], number>>;
+export type _W4nReviewChangedPayload = Expect<Equal<neutral.ReviewItemChangedEvent["payload"], neutral.ReviewItemState>>;
+export type _W4nReviewChangedEventIsEnriched = Expect<
+  Assignable<neutral.ReviewItemChangedEvent, LegacyEnrichedEventEnvelope<neutral.ReviewItemState>>
+>;
+export type _W4nReviewHandWrittenEventIsGenerated = Expect<Assignable<W4nReviewChangedEvent, neutral.ReviewItemChangedEvent>>;
+export type _W4nReviewLiveStateKeys = Expect<
+  Equal<
+    keyof neutral.ReviewItemLiveState,
+    "userId" | "reviewItemId" | "deleted" | "refType" | "topicId" | "wrongAnswerId" | "currentStep" | "nextReviewDate" | "status" | "lapseCount"
+  >
+>;
+export type _W4nReviewTombstoneKeys = Expect<Equal<keyof neutral.ReviewItemTombstone, "userId" | "reviewItemId" | "deleted">>;
+export type _W4nReviewLiveDeletedFalse = Expect<Equal<neutral.ReviewItemLiveState["deleted"], false>>;
+export type _W4nReviewTombstoneDeletedTrue = Expect<Equal<neutral.ReviewItemTombstone["deleted"], true>>;
+export type _W4nReviewSnapshotItemIsLive = Expect<
+  Equal<neutral.GetReviewItemSnapshotResponse["reviewItems"], neutral.ReviewItemLiveState[]>
+>;
+export type _W4nReviewStateGuardNarrows = Expect<
+  Equal<typeof W4nReviewStateGuard extends (v: unknown) => v is infer R ? R : never, W4nReviewState>
+>;
+export type _W4nReviewLiveGuardNarrows = Expect<
+  Equal<typeof W4nReviewLiveStateGuard extends (v: unknown) => v is infer R ? R : never, W4nReviewLiveState>
+>;
+export type _W4nReviewTombstoneGuardNarrows = Expect<
+  Equal<typeof W4nReviewTombstoneGuard extends (v: unknown) => v is infer R ? R : never, W4nReviewTombstone>
+>;
+export type _W4nReviewEventGuardNarrows = Expect<
+  Equal<typeof W4nReviewEventGuard extends (v: unknown) => v is infer R ? R : never, W4nReviewChangedEvent>
+>;
+export type _W4nReviewRequestGuardNarrows = Expect<
+  Equal<typeof W4nReviewRequestGuard extends (v: unknown) => v is infer R ? R : never, neutral.GetReviewItemSnapshotRequest>
+>;
+export type _W4nReviewResponseGuardNarrows = Expect<
+  Equal<typeof W4nReviewResponseGuard extends (v: unknown) => v is infer R ? R : never, neutral.GetReviewItemSnapshotResponse>
+>;
+// prettier-ignore
+// @ts-expect-error — `aggregateVersion` is REQUIRED on review.item.changed (an event without it is not assignable)
+export type _NegW4nReviewOmitsAggregateVersion = Expect<Assignable<Omit<neutral.ReviewItemChangedEvent, "aggregateVersion">, neutral.ReviewItemChangedEvent>>;
+// prettier-ignore
+// @ts-expect-error — a live state without its live fields is NOT a payload (`deleted: false` requires every live field)
+export type _NegW4nReviewLiveWithoutFields = Expect<Assignable<{ userId: string; reviewItemId: string; deleted: false }, neutral.ReviewItemState>>;
+// prettier-ignore
+// @ts-expect-error — a tombstone is `deleted: true` only
+export type _NegW4nReviewTombstoneDeletedFalse = Expect<Assignable<{ userId: string; reviewItemId: string; deleted: false }, neutral.ReviewItemTombstone>>;
+// prettier-ignore
+// @ts-expect-error — the live state carries NO timestamps
+export type _NegW4nReviewLiveCreatedAt = Expect<Equal<keyof neutral.ReviewItemLiveState, keyof neutral.ReviewItemLiveState | "createdAt">>;
+// prettier-ignore
+// @ts-expect-error — the step domain is closed: 2 is not an SrStep
+export type _NegW4nReviewStepUnknown = Expect<Assignable<2, neutral.ReviewItemLiveState["currentStep"]>>;
+
+// --- W4-N: the Analytics insight projection source contract (docs/architecture/W4N_REMAINING_TILE_SOURCES.md §2) ----
+// `insight.changed` v1 is an ORDERED-stream event (one per changed insight, `learner_insights`); the payload is
+// EXACTLY ONE of a closed live state or a closed tombstone (`deleted: true` + the identity) — the W4-M exams pattern
+// (W4-N §6). The generated TS renders the schema's `oneOf` as `(Live | Tombstone) & <flat union record>`, mutually
+// assignable with the hand-written discriminated union. The snapshot carries live states only. The type / severity /
+// status domains are EXACTLY the hand-written Analytics types.
+
+export type _W4nInsightLiveState = Expect<Equal<W4nInsightLiveState, neutral.InsightLiveState>>;
+export type _W4nInsightTombstone = Expect<Equal<W4nInsightTombstone, neutral.InsightTombstone>>;
+export type _W4nInsightStateIsGenerated = Expect<Assignable<W4nInsightState, neutral.InsightState>>;
+export type _W4nInsightGeneratedIsState = Expect<Assignable<neutral.InsightState, W4nInsightState>>;
+export type _W4nInsightGeneratedOneOf = Expect<Equal<neutral.InsightState1, neutral.InsightLiveState | neutral.InsightTombstone>>;
+export type _W4nInsightSnapshotRequest = Expect<Equal<W4nInsightSnapshotRequest, neutral.GetInsightSnapshotRequest>>;
+export type _W4nInsightSnapshotResponse = Expect<Equal<W4nInsightSnapshotResponse, neutral.GetInsightSnapshotResponse>>;
+export type _W4nInsightSnapshotFailureCode = Expect<Equal<W4nInsightSnapshotFailureCode, neutral.GetInsightSnapshotFailureCode>>;
+export type _W4nInsightFailureCodesConst = Expect<Equal<(typeof W4nInsightFailureCodes)[number], neutral.GetInsightSnapshotFailureCode>>;
+export type _W4nInsightType = Expect<Equal<LegacyInsightType, neutral.InsightType>>;
+export type _W4nInsightSeverity = Expect<Equal<LegacyInsightSeverity, neutral.InsightSeverity>>;
+export type _W4nInsightStatus = Expect<Equal<LegacyInsightStatus, neutral.InsightStatus>>;
+export type _W4nInsightTypesConst = Expect<Equal<(typeof W4nInsightTypes)[number], neutral.InsightType>>;
+export type _W4nInsightSeveritiesConst = Expect<Equal<(typeof W4nInsightSeverities)[number], neutral.InsightSeverity>>;
+export type _W4nInsightStatusesConst = Expect<Equal<(typeof W4nInsightStatuses)[number], neutral.InsightStatus>>;
+export type _W4nInsightChangedEventType = Expect<Equal<neutral.InsightChangedEvent["type"], "insight.changed">>;
+export type _W4nInsightChangedAggregateType = Expect<Equal<neutral.InsightChangedEvent["aggregateType"], "learner_insights">>;
+export type _W4nInsightChangedAggregateVersionRequired = Expect<Equal<neutral.InsightChangedEvent["aggregateVersion"], number>>;
+export type _W4nInsightChangedPayload = Expect<Equal<neutral.InsightChangedEvent["payload"], neutral.InsightState>>;
+export type _W4nInsightChangedEventIsEnriched = Expect<
+  Assignable<neutral.InsightChangedEvent, LegacyEnrichedEventEnvelope<neutral.InsightState>>
+>;
+export type _W4nInsightHandWrittenEventIsGenerated = Expect<Assignable<W4nInsightChangedEvent, neutral.InsightChangedEvent>>;
+export type _W4nInsightLiveStateKeys = Expect<
+  Equal<
+    keyof neutral.InsightLiveState,
+    "userId" | "insightId" | "deleted" | "type" | "severity" | "status" | "title" | "body" | "subjectId" | "topicId" | "createdAt"
+  >
+>;
+export type _W4nInsightTombstoneKeys = Expect<Equal<keyof neutral.InsightTombstone, "userId" | "insightId" | "deleted">>;
+export type _W4nInsightLiveDeletedFalse = Expect<Equal<neutral.InsightLiveState["deleted"], false>>;
+export type _W4nInsightTombstoneDeletedTrue = Expect<Equal<neutral.InsightTombstone["deleted"], true>>;
+export type _W4nInsightSnapshotItemIsLive = Expect<Equal<neutral.GetInsightSnapshotResponse["insights"], neutral.InsightLiveState[]>>;
+export type _W4nInsightStateGuardNarrows = Expect<
+  Equal<typeof W4nInsightStateGuard extends (v: unknown) => v is infer R ? R : never, W4nInsightState>
+>;
+export type _W4nInsightLiveGuardNarrows = Expect<
+  Equal<typeof W4nInsightLiveStateGuard extends (v: unknown) => v is infer R ? R : never, W4nInsightLiveState>
+>;
+export type _W4nInsightTombstoneGuardNarrows = Expect<
+  Equal<typeof W4nInsightTombstoneGuard extends (v: unknown) => v is infer R ? R : never, W4nInsightTombstone>
+>;
+export type _W4nInsightEventGuardNarrows = Expect<
+  Equal<typeof W4nInsightEventGuard extends (v: unknown) => v is infer R ? R : never, W4nInsightChangedEvent>
+>;
+export type _W4nInsightRequestGuardNarrows = Expect<
+  Equal<typeof W4nInsightRequestGuard extends (v: unknown) => v is infer R ? R : never, neutral.GetInsightSnapshotRequest>
+>;
+export type _W4nInsightResponseGuardNarrows = Expect<
+  Equal<typeof W4nInsightResponseGuard extends (v: unknown) => v is infer R ? R : never, neutral.GetInsightSnapshotResponse>
+>;
+// prettier-ignore
+// @ts-expect-error — `aggregateVersion` is REQUIRED on insight.changed (an event without it is not assignable)
+export type _NegW4nInsightOmitsAggregateVersion = Expect<Assignable<Omit<neutral.InsightChangedEvent, "aggregateVersion">, neutral.InsightChangedEvent>>;
+// prettier-ignore
+// @ts-expect-error — the live insight state carries NO rule key
+export type _NegW4nInsightRuleKey = Expect<Equal<keyof neutral.InsightLiveState, keyof neutral.InsightLiveState | "ruleKey">>;
+// prettier-ignore
+// @ts-expect-error — the live insight state carries NO dedupe key
+export type _NegW4nInsightDedupeKey = Expect<Equal<keyof neutral.InsightLiveState, keyof neutral.InsightLiveState | "dedupeKey">>;
+// prettier-ignore
+// @ts-expect-error — the live insight state carries NO updatedAt
+export type _NegW4nInsightUpdatedAt = Expect<Equal<keyof neutral.InsightLiveState, keyof neutral.InsightLiveState | "updatedAt">>;
+// prettier-ignore
+// @ts-expect-error — a live state without its live fields is NOT a payload (`deleted: false` requires every live field)
+export type _NegW4nInsightLiveWithoutFields = Expect<Assignable<{ userId: string; insightId: string; deleted: false }, neutral.InsightState>>;
+// prettier-ignore
+// @ts-expect-error — a tombstone is `deleted: true` only
+export type _NegW4nInsightTombstoneDeletedFalse = Expect<Assignable<{ userId: string; insightId: string; deleted: false }, neutral.InsightTombstone>>;
+// prettier-ignore
+// @ts-expect-error — the tombstone carries NO live field (no title)
+export type _NegW4nInsightTombstoneTitle = Expect<Equal<keyof neutral.InsightTombstone, keyof neutral.InsightTombstone | "title">>;
+// prettier-ignore
+// @ts-expect-error — the severity domain is closed
+export type _NegW4nInsightSeverityUnknown = Expect<Assignable<"acil", neutral.InsightSeverity>>;

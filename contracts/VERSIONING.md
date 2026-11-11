@@ -125,6 +125,26 @@ new versioned file (`assessment-exam-changed.v2.json`). The hand-written predica
 Ajv validators and additionally check the producer guarantees JSON Schema cannot
 express (subject results in code point order, unique, `net` exactly two decimals).
 
+The same exception covers the two W4-N payloads
+(`docs/architecture/W4N_REMAINING_TILE_SOURCES.md` §1/§2):
+
+- `review.item.changed` v1 (`events/review-item-changed.v1.json`): exactly the live
+  review-item state (`ReviewItemLiveState`) and the tombstone (`ReviewItemTombstone`)
+  set `additionalProperties: false` (no `created_at`, `updated_at`, review history or
+  wrong-answer content can ride along). The payload `ReviewItemState` is `oneOf` the
+  two, so it is closed through its branches; a new field is a new versioned file
+  (`review-item-changed.v2.json`).
+- `insight.changed` v1 (`events/insight-changed.v1.json`): exactly the live insight
+  state (`InsightLiveState`) and the tombstone (`InsightTombstone`) set
+  `additionalProperties: false` (no `rule_key`, `dedupe_key` or `updated_at`). The
+  payload `InsightState` is `oneOf` the two, so it is closed through its branches
+  (the W4-M exams pattern; W4-N §6). A new field is a new versioned file
+  (`insight-changed.v2.json`).
+
+Their hand-written predicates (`packages/contracts/src/review-item-changed-events.ts`,
+`packages/contracts/src/insight-changed-events.ts`) are parity-locked to the Ajv
+validators with no documented difference.
+
 The conformance test (`selected-preparation-contract.test.ts`) pins the complete
 list of explicit `additionalProperties` by exact module + `$def`.
 

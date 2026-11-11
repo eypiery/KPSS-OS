@@ -1,0 +1,208 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.kpss-os.dev/schema/events/review-item-changed.v1.json",
+  "title": "ReviewItemChangedEvent contract (v1)",
+  "description": "The projection-source fact the extracted Progress service (`kpss-progress-api`) emits whenever the authoritative state of ONE spaced-repetition review item (`sr_items` row) of a learner changes — an item is created, reviewed (step / due date / status / lapse count move), or disappears (W4-N, docs/architecture/W4N_REMAINING_TILE_SOURCES.md §1; PLATFORM_ARCHITECTURE §R8–§R10). Every Progress write that changes review items emits, in the SAME local transaction as the write, exactly one event per review item it changed; a write that changes nothing emits nothing. The payload is the item's COMPLETE state after the write (`deleted: false`, every live field) or, when the item disappears — a direct delete, a removal through `ON DELETE CASCADE` from its wrong answer, or a backup import that replaces the learner's items — a TOMBSTONE (`deleted: true` with only `userId`, `reviewItemId` and `deleted`). Review items are a SECOND aggregate of the Progress service, next to the study sessions: the event is an ordered stream whose aggregate is the LEARNER's review items (`aggregateType` `learner_review_items`, `aggregateId` = the learner's user id) and `aggregateVersion` is the producer-owned gapless per-learner review-item stream sequence (`review_item_stream.last_sequence`, separate from the study-session stream), allocated in the SAME local transaction as the write (§C9 / §C10). It is a real committed-write counter — never derived from `published_at`, `created_at`, `event_id`, relay or receipt order, a database global sequence or a transaction timestamp. This event does NOT use the §R9 self-contained-replacement exception: although its payload is the complete state of one review item, it does not replace the learner's whole aggregate, so a consumer whose last applied sequence is N and that receives N+2 MUST treat N+1 as MISSING (a GAP) — it must not apply N+2 across the gap, it must pause that learner's stream and reconcile from the source snapshot (`progress.getReviewItemSnapshot`). Data minimisation: the payload carries no review history, no timestamps, no wrong-answer content and no Preparation data. The live state and the tombstone are deliberately CLOSED (`additionalProperties: false`) so that no such column can ever ride along unnoticed; a field added to either is a deliberate contract change (a new versioned file), never an additive one (contracts/VERSIONING.md, explicit closed projection-state exception).",
+  "x-contract": {
+    "kind": "event",
+    "name": "review.item.changed",
+    "version": 1,
+    "eventType": "review.item.changed",
+    "aggregateType": "learner_review_items",
+    "producer": "kpss-progress-api",
+    "compatibility": "tolerant-reader",
+    "envelopeMajor": 1,
+    "source": "services/progress-api/src/events/materialize-review-item-changed.ts (reads the review item inside the write transaction, builds and validates the event; legacy owner values outside the contract are degraded on the wire, never by failing the write), called from every runtime review-item write path — createSrItem (and its callers setTopicCompleted / createWrongAnswer) / recordReview / deleteWrongAnswer (tombstones for the items its ON DELETE CASCADE removes, ids captured by the statement that removed them) / importBackup. The event is written to the Progress-owned outbox in the SAME transaction as the write and the per-learner `review_item_stream` sequence allocation (services/progress-api/src/events/review-item-stream.ts). Out-of-band writers (a database restore, a manual backfill) intentionally bypass the stream and require a consumer re-snapshot."
+  },
+  "$ref": "#/$defs/ReviewItemChangedEvent",
+  "$defs": {
+    "ReviewItemChangedEvent": {
+      "title": "ReviewItemChangedEvent",
+      "description": "The strict enriched-producer shape for `review.item.changed` v1: the tolerant `EventEnvelope` base plus the always-present lineage + aggregate identity a new producer must emit, PLUS a REQUIRED `aggregateVersion` (the learner review-item stream sequence, >= 1). The envelope MAJOR is pinned to this contract's x-contract.version (1).",
+      "type": "object",
+      "allOf": [
+        { "$ref": "https://contracts.kpss-os.dev/schema/shared/event-envelope.v1.json#/$defs/EventEnvelope" },
+        {
+          "properties": {
+            "type": { "$ref": "#/$defs/ReviewItemChangedEventType" },
+            "version": { "$ref": "#/$defs/ReviewItemChangedEnvelopeVersion" },
+            "payload": { "$ref": "#/$defs/ReviewItemState" },
+            "correlationId": {
+              "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/LineageId",
+              "description": "New producer — REQUIRED, strict bounded LineageId (§O10). All events of one Progress write (one per changed review item) share one correlationId."
+            },
+            "causationId": {
+              "type": ["string", "null"],
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "New producer — REQUIRED key; `null` only at a genuine root. NEVER equal to this event's own `eventId`; NEVER equal to `correlationId` (§O10)."
+            },
+            "aggregateType": { "$ref": "#/$defs/ReviewItemChangedAggregateType" },
+            "aggregateId": {
+              "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+              "description": "New producer — REQUIRED (§C9 aggregate_id; the §C10 ordering / partition key). The owning learner's user id (a UUID) — the stream key. It always equals `payload.userId` (a cross-field rule JSON Schema cannot express: the producer materializer and the relay fence assert it); the review item itself is identified by `payload.reviewItemId`."
+            },
+            "aggregateVersion": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "REQUIRED (§C9 aggregate_version / §C10 stream_sequence — the same signal). The learner review-item stream sequence assigned by the producer in the same local transaction as the write: the first committed changed review item of a learner is 1, every further committed changed item is exactly the previous value + 1 (a write changing n items allocates n consecutive values), and a rolled-back write consumes nothing. A consumer MUST use it for ordering, idempotency (a value <= last applied is a duplicate) and gap detection (a value > last applied + 1 is a GAP — see the event description; this event is NOT safe to apply across a gap)."
+            }
+          },
+          "required": ["type", "version", "payload", "correlationId", "causationId", "aggregateType", "aggregateId", "aggregateVersion"]
+        }
+      ]
+    },
+    "ReviewItemChangedEventType": {
+      "title": "ReviewItemChangedEventType",
+      "type": "string",
+      "const": "review.item.changed",
+      "description": "Discriminant literal for this event contract — the semantic fact 'the authoritative state of one spaced-repetition review item of a learner changed (or the item disappeared)'."
+    },
+    "ReviewItemChangedEnvelopeVersion": {
+      "title": "ReviewItemChangedEnvelopeVersion",
+      "type": "string",
+      "pattern": "^1\\.\\d+\\.\\d+$",
+      "description": "Envelope contract version — MAJOR must equal this contract's x-contract.version (1); e.g. 1.0.0, 1.7.3."
+    },
+    "ReviewItemChangedAggregateType": {
+      "title": "ReviewItemChangedAggregateType",
+      "type": "string",
+      "const": "learner_review_items",
+      "description": "Discriminant literal for the ordered aggregate: the learner's set of spaced-repetition review items."
+    },
+    "ReviewItemState": {
+      "title": "ReviewItemState",
+      "type": "object",
+      "description": "The `review.item.changed` payload: EXACTLY ONE of a LIVE review-item state (`deleted: false`, every field present — `ReviewItemLiveState`) or a TOMBSTONE (`deleted: true`, only `userId`, `reviewItemId` and `deleted` — `ReviewItemTombstone`). The `properties` below are the union of both shapes (so every language target renders one flat record whose live-only fields are optional); the `oneOf` is the authoritative rule: a live state missing a field, a tombstone carrying any live field, `deleted` of any other type and any undeclared key are all rejected.",
+      "properties": {
+        "userId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "Owning learner (`sr_items.user_id`). Equals the envelope `aggregateId`; never changes for a given `reviewItemId`."
+        },
+        "reviewItemId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "The `progress-api` `sr_items` row id."
+        },
+        "deleted": {
+          "type": "boolean",
+          "description": "`false` = the item's complete live state; `true` = TOMBSTONE (the item disappeared; only `userId`, `reviewItemId` and `deleted` are present)."
+        },
+        "refType": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24,
+          "description": "Live only. What the item tracks (`sr_items.ref_type`, VARCHAR(24)), 1–24 characters (Unicode code points). Carried as the owner's string (the current domain is `konu` / `yanlis`), not as a closed enum, so that every stored value is representable."
+        },
+        "topicId": {
+          "type": ["string", "null"],
+          "maxLength": 128,
+          "description": "Live only. Canonical `@kpss/curriculum` topic key (`sr_items.topic_id`, VARCHAR(128)), or `null` when the item has no topic."
+        },
+        "wrongAnswerId": {
+          "type": ["string", "null"],
+          "format": "uuid",
+          "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+          "description": "Live only. The wrong answer the item tracks (`sr_items.wrong_answer_id`, UUID), or `null`."
+        },
+        "currentStep": { "$ref": "https://contracts.kpss-os.dev/schema/shared/sr-item.v1.json#/$defs/SrStep" },
+        "nextReviewDate": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/IsoDate",
+          "description": "Live only. The date the item is next due (`sr_items.next_review_date`), `YYYY-MM-DD`."
+        },
+        "status": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24,
+          "description": "Live only. The item status (`sr_items.status`, VARCHAR(24)), 1–24 characters (Unicode code points). Carried as the owner's string (the current domain is `aktif` / `kalici` / `donduruldu`), not as a closed enum."
+        },
+        "lapseCount": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 32767,
+          "description": "Live only. How often the learner lapsed on the item (`sr_items.lapse_count`, SMALLINT)."
+        }
+      },
+      "required": ["userId", "reviewItemId", "deleted"],
+      "oneOf": [{ "$ref": "#/$defs/ReviewItemLiveState" }, { "$ref": "#/$defs/ReviewItemTombstone" }]
+    },
+    "ReviewItemLiveState": {
+      "title": "ReviewItemLiveState",
+      "type": "object",
+      "description": "The COMPLETE projection-relevant authoritative state of ONE live spaced-repetition review item of a learner AFTER a committed write. It is the live `review.item.changed` payload and, unchanged, one `progress.getReviewItemSnapshot` item. CLOSED (`additionalProperties: false`): deliberately NOT carried — `created_at`, `updated_at`, the review history (`sr_reviews`), any wrong-answer content, any other column and any Preparation data. Legacy owner values the contract cannot represent are degraded by the producer, never by failing the write: an empty `ref_type` / `status` travels as a placeholder, a negative `lapse_count` as 0, and an item whose `next_review_date` has no `YYYY-MM-DD` form is left out.",
+      "properties": {
+        "userId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "Owning learner (`sr_items.user_id`)."
+        },
+        "reviewItemId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "The `progress-api` `sr_items` row id."
+        },
+        "deleted": {
+          "type": "boolean",
+          "const": false,
+          "description": "Always `false` for a live state."
+        },
+        "refType": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24,
+          "description": "What the item tracks (`sr_items.ref_type`, VARCHAR(24)), 1–24 characters (Unicode code points); the owner's string, not a closed enum."
+        },
+        "topicId": {
+          "type": ["string", "null"],
+          "maxLength": 128,
+          "description": "Canonical `@kpss/curriculum` topic key (`sr_items.topic_id`, VARCHAR(128)), or `null` when the item has no topic."
+        },
+        "wrongAnswerId": {
+          "type": ["string", "null"],
+          "format": "uuid",
+          "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+          "description": "The wrong answer the item tracks (`sr_items.wrong_answer_id`, UUID), or `null`."
+        },
+        "currentStep": { "$ref": "https://contracts.kpss-os.dev/schema/shared/sr-item.v1.json#/$defs/SrStep" },
+        "nextReviewDate": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/IsoDate",
+          "description": "The date the item is next due (`sr_items.next_review_date`), `YYYY-MM-DD`."
+        },
+        "status": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24,
+          "description": "The item status (`sr_items.status`, VARCHAR(24)), 1–24 characters (Unicode code points); the owner's string, not a closed enum."
+        },
+        "lapseCount": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 32767,
+          "description": "How often the learner lapsed on the item (`sr_items.lapse_count`, SMALLINT)."
+        }
+      },
+      "required": ["userId", "reviewItemId", "deleted", "refType", "topicId", "wrongAnswerId", "currentStep", "nextReviewDate", "status", "lapseCount"],
+      "additionalProperties": false
+    },
+    "ReviewItemTombstone": {
+      "title": "ReviewItemTombstone",
+      "type": "object",
+      "description": "The `review.item.changed` payload after the review item DISAPPEARED (deleted directly, removed by `ON DELETE CASCADE` from its wrong answer, or replaced by a backup import): only the identity and `deleted: true`. CLOSED (`additionalProperties: false`): a tombstone carries no live field at all.",
+      "properties": {
+        "userId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "Owning learner of the removed review item."
+        },
+        "reviewItemId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "The removed `sr_items` row id."
+        },
+        "deleted": {
+          "type": "boolean",
+          "const": true,
+          "description": "Always `true` for a tombstone."
+        }
+      },
+      "required": ["userId", "reviewItemId", "deleted"],
+      "additionalProperties": false
+    }
+  }
+}

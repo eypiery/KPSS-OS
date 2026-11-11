@@ -676,8 +676,10 @@ describe("neutral contract pipeline — M5: Java/Kotlin/Go semantic gates", () =
     expect(fails(() => expect(java.SrReviewResult.replace('"unuttum"', '"UNUTTUM"')).toContain('Unuttum("unuttum")'))).toBe(true);
     // 3. removed Go typed constant
     expect(fails(() => expect(go.replace(/SrReviewResultHatirladim.*\n/, "")).toContain('SrReviewResultHatirladim SrReviewResult = "hatirladim"'))).toBe(true);
-    // 4. broken optional/nullable marker
-    expect(fails(() => expect(go.replace(/(TopicID\s+\*string\s+`json:"topicId,omitempty"`\s+\/\/ optional), nullable/, "$1")).toMatch(/TopicID\s+\*string\s+`json:"topicId,omitempty"`\s+\/\/ optional, nullable/))).toBe(true);
+    // 4. broken optional/nullable marker — applied to EVERY occurrence (`g`): since W4-N the flat
+    //    `ReviewItemState` record also renders an optional nullable `topicId`, so a first-match-only
+    //    mutation would leave a matching line behind and the gate would no longer bite.
+    expect(fails(() => expect(go.replace(/(TopicID\s+\*string\s+`json:"topicId,omitempty"`\s+\/\/ optional), nullable/g, "$1")).toMatch(/TopicID\s+\*string\s+`json:"topicId,omitempty"`\s+\/\/ optional, nullable/))).toBe(true);
     // 5. broken integer allowed set
     expect(fails(() => expect(java.SrStep.replace("{ 1, 3, 7, 14, 30 }", "{ 1, 3, 7 }")).toContain("ALLOWED = { 1, 3, 7, 14, 30 }"))).toBe(true);
   });
@@ -926,7 +928,9 @@ describe("neutral contract pipeline — version metadata + exposure", () => {
     // W4-G (§M40.1): + account.getMaterializationEligibility (query) — owner-side internal GET; no consumer yet.
     // W4-L (W4L_PLANNER_SOURCE §2): + planner.day.changed (event) + planner.getDaySnapshot (query).
     // W4-M (W4M_ASSESSMENT_SOURCE §2): + assessment.exam.changed (event) + assessment.getExamSnapshot (query).
-    expect(generated.NEUTRAL_CONTRACT_MANIFEST.length).toBe(34);
+    // W4-N (W4N_REMAINING_TILE_SOURCES §1/§2): + review.item.changed / insight.changed (events)
+    // + progress.getReviewItemSnapshot / analytics.getInsightSnapshot (queries).
+    expect(generated.NEUTRAL_CONTRACT_MANIFEST.length).toBe(38);
     expect(NEUTRAL_CONTRACT_MANIFEST.map((e) => e.kind).sort()).toEqual([
       "command", // progress.submitSrReview
       "command", // account.requestAccountDeletion
@@ -946,6 +950,8 @@ describe("neutral contract pipeline — version metadata + exposure", () => {
       "event", // preparation.preparationCreated
       "event", // planner.day.changed v1 (W4-L) — ordered learner planner stream, one event per changed program day
       "event", // assessment.exam.changed v1 (W4-M) — ordered learner exams stream, one event per changed exam (tombstone on delete)
+      "event", // review.item.changed v1 (W4-N) — ordered learner review-item stream (Progress), one event per changed SR item (tombstone on removal)
+      "event", // insight.changed v1 (W4-N) — ordered learner insight stream (Analytics), one event per changed insight (live state or tombstone)
       "event-envelope",
       "query", // progress.getDueReviewsSummary
       "query", // examCatalog.getExamVersion
@@ -957,6 +963,8 @@ describe("neutral contract pipeline — version metadata + exposure", () => {
       "query", // account.getMaterializationEligibility (W4-G)
       "query", // planner.getDaySnapshot (W4-L)
       "query", // assessment.getExamSnapshot (W4-M)
+      "query", // progress.getReviewItemSnapshot (W4-N)
+      "query", // analytics.getInsightSnapshot (W4-N)
       "shared", // progress.srItem
       "shared", // account.standing
       "shared", // examCatalog.examVersion

@@ -1,0 +1,317 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.kpss-os.dev/schema/events/insight-changed.v1.json",
+  "title": "InsightChangedEvent contract (v1)",
+  "description": "The projection-source fact the Analytics service (`kpss-analytics-api`) emits whenever the authoritative state of ONE insight (`insights` row) of a learner changes — an insight is created, its content or severity is updated by reconciliation, it is resolved, read or archived, a backup import writes it — or the insight is REMOVED (a backup import replaces the learner's insights) (W4-N, docs/architecture/W4N_REMAINING_TILE_SOURCES.md §2 and §6; PLATFORM_ARCHITECTURE §R8–§R10). Every Analytics write that changes insights emits, in the SAME local transaction as the write, exactly one event per insight whose state actually changed; a write that changes nothing (e.g. a reconciliation that re-derives an identical insight) emits nothing. The payload is the insight's COMPLETE state after the write (`deleted: false`, every live field) or, after the insight was removed, a TOMBSTONE (`deleted: true` with only `userId`, `insightId` and `deleted`) — exactly as `assessment.exam.changed` (an import replaces the learner's insights: a tombstone for every removed insight not written back, a live state for every imported one whose state changed). The event is an ordered stream: the aggregate is the LEARNER's insights (`aggregateType` `learner_insights`, `aggregateId` = the learner's user id) and `aggregateVersion` is the producer-owned gapless per-learner insight stream sequence (`insight_stream.last_sequence`), allocated in the SAME local transaction as the write (§C9 / §C10). It is a real committed-write counter — never derived from `published_at`, `created_at`, `event_id`, relay or receipt order, a database global sequence or a transaction timestamp. This event does NOT use the §R9 self-contained-replacement exception: although its payload is the complete state of one insight, it does not replace the learner's whole aggregate, so a consumer whose last applied sequence is N and that receives N+2 MUST treat N+1 as MISSING (a GAP) — it must not apply N+2 across the gap, it must pause that learner's stream and reconcile from the source snapshot (`analytics.getInsightSnapshot`). The insight strip displays the text, so `title` and `body` travel (bounded) in a live state; the payload carries no rule or dedupe key, no `updated_at` and no Preparation data. The live state and the tombstone are deliberately CLOSED (`additionalProperties: false`) so that no such column can ever ride along unnoticed; a field added to either is a deliberate contract change (a new versioned file), never an additive one (contracts/VERSIONING.md, explicit closed projection-state exception).",
+  "x-contract": {
+    "kind": "event",
+    "name": "insight.changed",
+    "version": 1,
+    "eventType": "insight.changed",
+    "aggregateType": "learner_insights",
+    "producer": "kpss-analytics-api",
+    "compatibility": "tolerant-reader",
+    "envelopeMajor": 1,
+    "source": "services/analytics-api/src/events/materialize-insight-changed.ts (builds and validates the event from the insight row as the write left it, or a tombstone for an insight the write removed; stored values outside the contract are degraded on the wire — display text truncated to its bound, an empty one replaced by a placeholder, an over-long key carried as null — never by failing the write), called from every runtime insight write path — reconcileInsights (upserts and resolves; only rows whose state actually changed) / markRead / archive / importBackup (tombstones for exactly the rows its `DELETE … RETURNING` removed and did not write back). The event is written to the Analytics-owned outbox in the SAME transaction as the write and the per-learner `insight_stream` sequence allocation (services/analytics-api/src/events/insight-stream.ts). Out-of-band writers (a database restore, a manual backfill) intentionally bypass the stream and require a consumer re-snapshot."
+  },
+  "$ref": "#/$defs/InsightChangedEvent",
+  "$defs": {
+    "InsightChangedEvent": {
+      "title": "InsightChangedEvent",
+      "description": "The strict enriched-producer shape for `insight.changed` v1: the tolerant `EventEnvelope` base plus the always-present lineage + aggregate identity a new producer must emit, PLUS a REQUIRED `aggregateVersion` (the learner insight stream sequence, >= 1). The envelope MAJOR is pinned to this contract's x-contract.version (1).",
+      "type": "object",
+      "allOf": [
+        {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/event-envelope.v1.json#/$defs/EventEnvelope"
+        },
+        {
+          "properties": {
+            "type": {
+              "$ref": "#/$defs/InsightChangedEventType"
+            },
+            "version": {
+              "$ref": "#/$defs/InsightChangedEnvelopeVersion"
+            },
+            "payload": {
+              "$ref": "#/$defs/InsightState"
+            },
+            "correlationId": {
+              "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/LineageId",
+              "description": "New producer — REQUIRED, strict bounded LineageId (§O10). All events of one Analytics write (one per changed or removed insight) share one correlationId."
+            },
+            "causationId": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "New producer — REQUIRED key; `null` only at a genuine root. NEVER equal to this event's own `eventId`; NEVER equal to `correlationId` (§O10)."
+            },
+            "aggregateType": {
+              "$ref": "#/$defs/InsightChangedAggregateType"
+            },
+            "aggregateId": {
+              "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+              "description": "New producer — REQUIRED (§C9 aggregate_id; the §C10 ordering / partition key). The owning learner's user id (a UUID) — the stream key. It always equals `payload.userId` (a cross-field rule JSON Schema cannot express: the producer materializer and the relay fence assert it); the insight itself is identified by `payload.insightId`."
+            },
+            "aggregateVersion": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "REQUIRED (§C9 aggregate_version / §C10 stream_sequence — the same signal). The learner insight stream sequence assigned by the producer in the same local transaction as the write: the first committed changed insight of a learner is 1, every further committed changed insight is exactly the previous value + 1 (a write changing n insights allocates n consecutive values), and a rolled-back write consumes nothing. A consumer MUST use it for ordering, idempotency (a value <= last applied is a duplicate) and gap detection (a value > last applied + 1 is a GAP — see the event description; this event is NOT safe to apply across a gap)."
+            }
+          },
+          "required": [
+            "type",
+            "version",
+            "payload",
+            "correlationId",
+            "causationId",
+            "aggregateType",
+            "aggregateId",
+            "aggregateVersion"
+          ]
+        }
+      ]
+    },
+    "InsightChangedEventType": {
+      "title": "InsightChangedEventType",
+      "type": "string",
+      "const": "insight.changed",
+      "description": "Discriminant literal for this event contract — the semantic fact 'the authoritative state of one insight of a learner changed (or the insight was removed)'."
+    },
+    "InsightChangedEnvelopeVersion": {
+      "title": "InsightChangedEnvelopeVersion",
+      "type": "string",
+      "pattern": "^1\\.\\d+\\.\\d+$",
+      "description": "Envelope contract version — MAJOR must equal this contract's x-contract.version (1); e.g. 1.0.0, 1.7.3."
+    },
+    "InsightChangedAggregateType": {
+      "title": "InsightChangedAggregateType",
+      "type": "string",
+      "const": "learner_insights",
+      "description": "Discriminant literal for the ordered aggregate: the learner's set of insights."
+    },
+    "InsightType": {
+      "title": "InsightType",
+      "type": "string",
+      "enum": [
+        "zayif_konu",
+        "dusus_trendi",
+        "yukselis_trendi",
+        "tekrar_birikimi",
+        "davranissal",
+        "sure_yonetimi",
+        "agirlik_sapmasi",
+        "devir_tikanmasi"
+      ],
+      "description": "The insight type (`insights.type`, CHECK) — exactly the Analytics domain `InsightType` set."
+    },
+    "InsightSeverity": {
+      "title": "InsightSeverity",
+      "type": "string",
+      "enum": [
+        "bilgi",
+        "uyari",
+        "kritik"
+      ],
+      "description": "The insight severity (`insights.severity`, CHECK) — exactly the Analytics domain `InsightSeverity` set."
+    },
+    "InsightStatus": {
+      "title": "InsightStatus",
+      "type": "string",
+      "enum": [
+        "aktif",
+        "okundu",
+        "cozuldu",
+        "arsiv"
+      ],
+      "description": "The insight status (`insights.status`, CHECK) — exactly the Analytics domain `InsightStatus` set."
+    },
+    "InsightState": {
+      "title": "InsightState",
+      "type": "object",
+      "description": "The `insight.changed` payload: EXACTLY ONE of a LIVE insight state (`deleted: false`, every field present — `InsightLiveState`) or a TOMBSTONE (`deleted: true`, only `userId`, `insightId` and `deleted` — `InsightTombstone`). The `properties` below are the union of both shapes (so every language target renders one flat record whose live-only fields are optional); the `oneOf` is the authoritative rule: a live state missing a field, a tombstone carrying any live field, `deleted` of any other type and any undeclared key are all rejected.",
+      "properties": {
+        "userId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "Owning learner (`insights.user_id`). Equals the envelope `aggregateId`; never changes for a given `insightId`."
+        },
+        "insightId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "The `analytics-api` `insights` row id."
+        },
+        "deleted": {
+          "type": "boolean",
+          "description": "`false` = the insight's complete live state; `true` = TOMBSTONE (the insight was removed; only `userId`, `insightId` and `deleted` are present)."
+        },
+        "type": {
+          "$ref": "#/$defs/InsightType",
+          "description": "Live only. The insight type (`insights.type`)."
+        },
+        "severity": {
+          "$ref": "#/$defs/InsightSeverity",
+          "description": "Live only. The insight severity (`insights.severity`)."
+        },
+        "status": {
+          "$ref": "#/$defs/InsightStatus",
+          "description": "Live only. The insight status (`insights.status`)."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "Live only. The display title (`insights.title`, TEXT), 1–200 characters (Unicode code points). A stored title longer than 200 code points is truncated to its first 200 on the wire and an empty one is replaced by a placeholder (the owner's row is unchanged)."
+        },
+        "body": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000,
+          "description": "Live only. The display body (`insights.body`, TEXT), 1–2000 characters (Unicode code points). A stored body longer than 2000 code points is truncated to its first 2000 on the wire and an empty one is replaced by a placeholder (the owner's row is unchanged)."
+        },
+        "subjectId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 128,
+          "description": "Live only. Canonical `@kpss/curriculum` subject key (`insights.subject_id`, TEXT), or `null` when the insight has none. A stored key longer than 128 code points is carried as `null` (a truncated key would name a different subject)."
+        },
+        "topicId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 128,
+          "description": "Live only. Canonical `@kpss/curriculum` topic key (`insights.topic_id`, TEXT), or `null` when the insight has none. A stored key longer than 128 code points is carried as `null`."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T([01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(\\.\\d{1,6})?Z$",
+          "description": "Live only. The insight's creation instant (`insights.created_at`) as an RFC 3339 UTC timestamp (`Z`, up to microsecond precision) — the snapshot ordering key."
+        }
+      },
+      "required": [
+        "userId",
+        "insightId",
+        "deleted"
+      ],
+      "oneOf": [
+        {
+          "$ref": "#/$defs/InsightLiveState"
+        },
+        {
+          "$ref": "#/$defs/InsightTombstone"
+        }
+      ]
+    },
+    "InsightLiveState": {
+      "title": "InsightLiveState",
+      "type": "object",
+      "description": "The COMPLETE projection-relevant authoritative state of ONE live insight of a learner AFTER a committed write. It is the live `insight.changed` payload and, unchanged, one `analytics.getInsightSnapshot` insight. CLOSED (`additionalProperties: false`): deliberately NOT carried — `rule_key`, `dedupe_key`, `updated_at`, any other column and any Preparation data.",
+      "properties": {
+        "userId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "Owning learner (`insights.user_id`)."
+        },
+        "insightId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "The `analytics-api` `insights` row id."
+        },
+        "deleted": {
+          "type": "boolean",
+          "const": false,
+          "description": "Always `false` for a live state."
+        },
+        "type": {
+          "$ref": "#/$defs/InsightType",
+          "description": "The insight type (`insights.type`)."
+        },
+        "severity": {
+          "$ref": "#/$defs/InsightSeverity",
+          "description": "The insight severity (`insights.severity`)."
+        },
+        "status": {
+          "$ref": "#/$defs/InsightStatus",
+          "description": "The insight status (`insights.status`)."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "The display title (`insights.title`, TEXT), 1–200 characters (Unicode code points). A stored title longer than 200 code points is truncated to its first 200 on the wire and an empty one is replaced by a placeholder (the owner's row is unchanged)."
+        },
+        "body": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000,
+          "description": "The display body (`insights.body`, TEXT), 1–2000 characters (Unicode code points). A stored body longer than 2000 code points is truncated to its first 2000 on the wire and an empty one is replaced by a placeholder (the owner's row is unchanged)."
+        },
+        "subjectId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 128,
+          "description": "Canonical `@kpss/curriculum` subject key (`insights.subject_id`, TEXT), or `null` when the insight has none. A stored key longer than 128 code points is carried as `null` (a truncated key would name a different subject)."
+        },
+        "topicId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 128,
+          "description": "Canonical `@kpss/curriculum` topic key (`insights.topic_id`, TEXT), or `null` when the insight has none. A stored key longer than 128 code points is carried as `null`."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T([01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(\\.\\d{1,6})?Z$",
+          "description": "The insight's creation instant (`insights.created_at`) as an RFC 3339 UTC timestamp (`Z`, up to microsecond precision) — the snapshot ordering key."
+        }
+      },
+      "required": [
+        "userId",
+        "insightId",
+        "deleted",
+        "type",
+        "severity",
+        "status",
+        "title",
+        "body",
+        "subjectId",
+        "topicId",
+        "createdAt"
+      ],
+      "additionalProperties": false
+    },
+    "InsightTombstone": {
+      "title": "InsightTombstone",
+      "type": "object",
+      "description": "The `insight.changed` payload after the insight was REMOVED (a backup import replaced the learner's insights and did not write it back): only the identity and `deleted: true`. CLOSED (`additionalProperties: false`): a tombstone carries no live field at all.",
+      "properties": {
+        "userId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "Owning learner of the removed insight."
+        },
+        "insightId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "The removed `insights` row id."
+        },
+        "deleted": {
+          "type": "boolean",
+          "const": true,
+          "description": "Always `true` for a tombstone."
+        }
+      },
+      "required": [
+        "userId",
+        "insightId",
+        "deleted"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

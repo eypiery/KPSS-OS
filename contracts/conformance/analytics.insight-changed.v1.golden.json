@@ -1,0 +1,138 @@
+{
+  "contract": "insight.changed + analytics.getInsightSnapshot",
+  "contractVersion": 1,
+  "note": "Language-neutral GOLDEN conformance vectors (W4-N, docs/architecture/W4N_REMAINING_TILE_SOURCES.md §2 and §6). Read by the TypeScript contract suite (packages/contracts: insight-source-contract.test.ts); the Analytics producer (services/analytics-api) and the read-api consumer may read the SAME file to prove they build / accept exactly these shapes. Every identifier is obviously synthetic (prefix 00000000-0000-4000-8000-0000000). No real user id or credential appears here; the display texts are invented. `validInsights` are complete LIVE `InsightLiveState` values (`deleted: false`; an event payload and one snapshot insight). `validTombstones` are valid `InsightTombstone` payloads (`deleted: true` + the identity; an event payload, never a snapshot insight). `rejectedInsights` are values the closed live schema must refuse (each `mutation` is applied to `validInsights[0]`). `rejectedStates` are payloads neither branch of the `oneOf` accepts (tombstones carrying a live field, live states missing fields, malformed flags). `validSnapshotRequests` / `rejectedSnapshotRequests` and `rejectedSnapshotResponses` cover the query.",
+  "validInsights": [
+    {
+      "name": "zayif-konu-active-critical-with-keys",
+      "insight": {
+        "userId": "00000000-0000-4000-8000-0000000e0001",
+        "insightId": "00000000-0000-4000-8000-0000000e1001",
+        "deleted": false,
+        "type": "zayif_konu",
+        "severity": "kritik",
+        "status": "aktif",
+        "title": "Paragraf konusunda doğruluk düşük",
+        "body": "Son iki haftada paragraf sorularında doğruluk oranın %48. Bu konuyu tekrar listene eklemeni öneriyoruz.",
+        "subjectId": "turkce",
+        "topicId": "paragraf",
+        "createdAt": "2026-11-08T17:42:05.123Z"
+      }
+    },
+    {
+      "name": "tekrar-birikimi-read-no-keys-microseconds",
+      "insight": {
+        "userId": "00000000-0000-4000-8000-0000000e0001",
+        "insightId": "00000000-0000-4000-8000-0000000e1002",
+        "deleted": false,
+        "type": "tekrar_birikimi",
+        "severity": "uyari",
+        "status": "okundu",
+        "title": "T",
+        "body": "B",
+        "subjectId": null,
+        "topicId": null,
+        "createdAt": "2028-02-29T00:00:00.000001Z"
+      }
+    },
+    {
+      "name": "yukselis-trendi-resolved-info-subject-only",
+      "insight": {
+        "userId": "00000000-0000-4000-8000-0000000e0002",
+        "insightId": "00000000-0000-4000-8000-0000000e1003",
+        "deleted": false,
+        "type": "yukselis_trendi",
+        "severity": "bilgi",
+        "status": "cozuldu",
+        "title": "Matematikte yükseliş",
+        "body": "Matematik netlerin üç denemedir artıyor.",
+        "subjectId": "matematik",
+        "topicId": null,
+        "createdAt": "2026-01-31T23:59:59Z"
+      }
+    },
+    {
+      "name": "devir-tikanmasi-archived-empty-keys",
+      "insight": {
+        "userId": "00000000-0000-4000-8000-0000000e0002",
+        "insightId": "00000000-0000-4000-8000-0000000e1004",
+        "deleted": false,
+        "type": "devir_tikanmasi",
+        "severity": "uyari",
+        "status": "arsiv",
+        "title": "Devreden görevler birikiyor",
+        "body": "Bu hafta 6 görev bir sonraki güne devretti.",
+        "subjectId": "",
+        "topicId": "",
+        "createdAt": "2026-11-11T09:30:00.5Z"
+      }
+    }
+  ],
+  "validTombstones": [
+    { "name": "removed-insight", "tombstone": { "userId": "00000000-0000-4000-8000-0000000e0001", "insightId": "00000000-0000-4000-8000-0000000e1005", "deleted": true } },
+    { "name": "removed-insight-other-learner", "tombstone": { "userId": "00000000-0000-4000-8000-0000000e0002", "insightId": "00000000-0000-4000-8000-0000000e1001", "deleted": true } }
+  ],
+  "rejectedInsights": [
+    { "name": "type-unknown", "mutation": { "type": "genel" } },
+    { "name": "type-upper-case", "mutation": { "type": "ZAYIF_KONU" } },
+    { "name": "type-null", "mutation": { "type": null } },
+    { "name": "severity-unknown", "mutation": { "severity": "acil" } },
+    { "name": "status-unknown", "mutation": { "status": "silindi" } },
+    { "name": "status-null", "mutation": { "status": null } },
+    { "name": "title-empty", "mutation": { "title": "" } },
+    { "name": "title-null", "mutation": { "title": null } },
+    { "name": "body-empty", "mutation": { "body": "" } },
+    { "name": "body-number", "mutation": { "body": 5 } },
+    { "name": "subject-id-number", "mutation": { "subjectId": 1 } },
+    { "name": "topic-id-array", "mutation": { "topicId": ["paragraf"] } },
+    { "name": "created-at-offset", "mutation": { "createdAt": "2026-11-08T17:42:05+03:00" } },
+    { "name": "created-at-seven-fraction-digits", "mutation": { "createdAt": "2026-11-08T17:42:05.1234567Z" } },
+    { "name": "created-at-date-only", "mutation": { "createdAt": "2026-11-08" } },
+    { "name": "created-at-not-a-day", "mutation": { "createdAt": "2026-02-29T10:00:00Z" } },
+    { "name": "user-id-not-uuid", "mutation": { "userId": "learner-1" } },
+    { "name": "insight-id-not-uuid", "mutation": { "insightId": "1" } },
+    { "name": "rule-key-column", "mutation": { "ruleKey": "weak_topic_v1" } },
+    { "name": "dedupe-key-column", "mutation": { "dedupeKey": "weak_topic_v1:paragraf" } },
+    { "name": "updated-at-column", "mutation": { "updatedAt": "2026-11-11T09:00:00Z" } },
+    { "name": "live-deleted-true", "mutation": { "deleted": true } },
+    { "name": "deleted-string", "mutation": { "deleted": "false" } },
+    { "name": "deleted-null", "mutation": { "deleted": null } },
+    { "name": "preparation-id", "mutation": { "preparationId": "00000000-0000-4000-8000-0000000e3001" } }
+  ],
+  "rejectedStates": [
+    { "name": "empty-object", "state": {} },
+    { "name": "identity-only", "state": { "userId": "00000000-0000-4000-8000-0000000e0001", "insightId": "00000000-0000-4000-8000-0000000e1001" } },
+    { "name": "live-identity-only", "state": { "userId": "00000000-0000-4000-8000-0000000e0001", "insightId": "00000000-0000-4000-8000-0000000e1001", "deleted": false } },
+    { "name": "missing-topic-id", "state": { "userId": "00000000-0000-4000-8000-0000000e0001", "insightId": "00000000-0000-4000-8000-0000000e1001", "deleted": false, "type": "zayif_konu", "severity": "kritik", "status": "aktif", "title": "t", "body": "b", "subjectId": null, "createdAt": "2026-11-08T17:42:05Z" } },
+    { "name": "live-without-deleted", "state": { "userId": "00000000-0000-4000-8000-0000000e0001", "insightId": "00000000-0000-4000-8000-0000000e1001", "type": "zayif_konu", "severity": "kritik", "status": "aktif", "title": "t", "body": "b", "subjectId": null, "topicId": null, "createdAt": "2026-11-08T17:42:05Z" } },
+    { "name": "tombstone-with-title", "state": { "userId": "00000000-0000-4000-8000-0000000e0001", "insightId": "00000000-0000-4000-8000-0000000e1001", "deleted": true, "title": "t" } },
+    { "name": "tombstone-with-status", "state": { "userId": "00000000-0000-4000-8000-0000000e0001", "insightId": "00000000-0000-4000-8000-0000000e1001", "deleted": true, "status": "arsiv" } },
+    { "name": "tombstone-without-insight-id", "state": { "userId": "00000000-0000-4000-8000-0000000e0001", "deleted": true } },
+    { "name": "tombstone-bad-user-id", "state": { "userId": "x", "insightId": "00000000-0000-4000-8000-0000000e1001", "deleted": true } },
+    { "name": "tombstone-deleted-string", "state": { "userId": "00000000-0000-4000-8000-0000000e0001", "insightId": "00000000-0000-4000-8000-0000000e1001", "deleted": "true" } },
+    { "name": "tombstone-extra-key", "state": { "userId": "00000000-0000-4000-8000-0000000e0001", "insightId": "00000000-0000-4000-8000-0000000e1001", "deleted": true, "reason": "import" } }
+  ],
+  "validSnapshotRequests": [
+    { "userId": "00000000-0000-4000-8000-0000000e0001" },
+    { "userId": "00000000-0000-4000-8000-0000000e0001", "limit": 1 },
+    { "userId": "00000000-0000-4000-8000-0000000e0001", "limit": 100 },
+    { "userId": "00000000-0000-4000-8000-0000000e0001", "cursor": "opaque-cursor", "limit": 50 }
+  ],
+  "rejectedSnapshotRequests": [
+    {},
+    { "userId": "learner-1" },
+    { "userId": "00000000-0000-4000-8000-0000000e0001", "limit": 0 },
+    { "userId": "00000000-0000-4000-8000-0000000e0001", "limit": 101 },
+    { "userId": "00000000-0000-4000-8000-0000000e0001", "limit": 2.5 },
+    { "userId": "00000000-0000-4000-8000-0000000e0001", "cursor": "" },
+    { "userId": "00000000-0000-4000-8000-0000000e0001", "cursor": 1 }
+  ],
+  "rejectedSnapshotResponses": [
+    { "userId": "00000000-0000-4000-8000-0000000e0001", "streamSequence": -1, "insights": [], "nextCursor": null },
+    { "userId": "00000000-0000-4000-8000-0000000e0001", "streamSequence": 0.5, "insights": [], "nextCursor": null },
+    { "userId": "00000000-0000-4000-8000-0000000e0001", "streamSequence": 0, "insights": [], "nextCursor": "" },
+    { "userId": "00000000-0000-4000-8000-0000000e0001", "streamSequence": 0, "items": [], "nextCursor": null },
+    { "userId": "00000000-0000-4000-8000-0000000e0001", "streamSequence": 2, "insights": [{ "userId": "00000000-0000-4000-8000-0000000e0001", "insightId": "00000000-0000-4000-8000-0000000e1001", "deleted": true }], "nextCursor": null },
+    { "userId": "nope", "streamSequence": 0, "insights": [], "nextCursor": null }
+  ]
+}

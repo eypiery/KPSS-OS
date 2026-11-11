@@ -446,6 +446,175 @@ type AssessmentExamSubjectResult struct {
 	Net       float64 `json:"net"`       // required
 }
 
+// The strict enriched-producer shape for `review.item.changed` v1: the tolerant `EventEnvelope` base plus the always-present lineage + aggregate identity a new producer must emit, PLUS a REQUIRED `aggregateVersion` (the learner review-item stream sequence, >= 1). The envelope MAJOR is pinned to this contract's x-contract.version (1).
+type ReviewItemChangedEvent struct {
+	EventID          string                         `json:"eventId"`               // required
+	Type             ReviewItemChangedEventType     `json:"type"`                  // required
+	Version          string                         `json:"version"`               // required
+	OccurredAt       string                         `json:"occurredAt"`            // required
+	TraceID          string                         `json:"traceId"`               // required
+	Producer         string                         `json:"producer"`              // required
+	Payload          ReviewItemState                `json:"payload"`               // required
+	CorrelationID    string                         `json:"correlationId"`         // required
+	CausationID      *string                        `json:"causationId"`           // required, nullable
+	AggregateType    ReviewItemChangedAggregateType `json:"aggregateType"`         // required
+	AggregateID      string                         `json:"aggregateId"`           // required
+	AggregateVersion int64                          `json:"aggregateVersion"`      // required
+	Traceparent      *string                        `json:"traceparent,omitempty"` // optional
+	Tracestate       *string                        `json:"tracestate,omitempty"`  // optional
+}
+
+// Discriminant literal for this event contract — the semantic fact 'the authoritative state of one spaced-repetition review item of a learner changed (or the item disappeared)'.
+type ReviewItemChangedEventType string
+
+const (
+	ReviewItemChangedEventTypeReviewItemChanged ReviewItemChangedEventType = "review.item.changed"
+)
+
+// Discriminant literal for the ordered aggregate: the learner's set of spaced-repetition review items.
+type ReviewItemChangedAggregateType string
+
+const (
+	ReviewItemChangedAggregateTypeLearnerReviewItems ReviewItemChangedAggregateType = "learner_review_items"
+)
+
+// The `review.item.changed` payload: EXACTLY ONE of a LIVE review-item state (`deleted: false`, every field present — `ReviewItemLiveState`) or a TOMBSTONE (`deleted: true`, only `userId`, `reviewItemId` and `deleted` — `ReviewItemTombstone`). The `properties` below are the union of both shapes (so every language target renders one flat record whose live-only fields are optional); the `oneOf` is the authoritative rule: a live state missing a field, a tombstone carrying any live field, `deleted` of any other type and any undeclared key are all rejected.
+type ReviewItemState struct {
+	UserID         string  `json:"userId"`                   // required
+	ReviewItemID   string  `json:"reviewItemId"`             // required
+	Deleted        bool    `json:"deleted"`                  // required
+	RefType        *string `json:"refType,omitempty"`        // optional
+	TopicID        *string `json:"topicId,omitempty"`        // optional, nullable
+	WrongAnswerID  *string `json:"wrongAnswerId,omitempty"`  // optional, nullable
+	CurrentStep    *SrStep `json:"currentStep,omitempty"`    // optional
+	NextReviewDate *string `json:"nextReviewDate,omitempty"` // optional
+	Status         *string `json:"status,omitempty"`         // optional
+	LapseCount     *int64  `json:"lapseCount,omitempty"`     // optional
+}
+
+// The COMPLETE projection-relevant authoritative state of ONE live spaced-repetition review item of a learner AFTER a committed write. It is the live `review.item.changed` payload and, unchanged, one `progress.getReviewItemSnapshot` item. CLOSED (`additionalProperties: false`): deliberately NOT carried — `created_at`, `updated_at`, the review history (`sr_reviews`), any wrong-answer content, any other column and any Preparation data. Legacy owner values the contract cannot represent are degraded by the producer, never by failing the write: an empty `ref_type` / `status` travels as a placeholder, a negative `lapse_count` as 0, and an item whose `next_review_date` has no `YYYY-MM-DD` form is left out.
+type ReviewItemLiveState struct {
+	UserID         string  `json:"userId"`         // required
+	ReviewItemID   string  `json:"reviewItemId"`   // required
+	Deleted        bool    `json:"deleted"`        // required
+	RefType        string  `json:"refType"`        // required
+	TopicID        *string `json:"topicId"`        // required, nullable
+	WrongAnswerID  *string `json:"wrongAnswerId"`  // required, nullable
+	CurrentStep    SrStep  `json:"currentStep"`    // required
+	NextReviewDate string  `json:"nextReviewDate"` // required
+	Status         string  `json:"status"`         // required
+	LapseCount     int64   `json:"lapseCount"`     // required
+}
+
+// The `review.item.changed` payload after the review item DISAPPEARED (deleted directly, removed by `ON DELETE CASCADE` from its wrong answer, or replaced by a backup import): only the identity and `deleted: true`. CLOSED (`additionalProperties: false`): a tombstone carries no live field at all.
+type ReviewItemTombstone struct {
+	UserID       string `json:"userId"`       // required
+	ReviewItemID string `json:"reviewItemId"` // required
+	Deleted      bool   `json:"deleted"`      // required
+}
+
+// The strict enriched-producer shape for `insight.changed` v1: the tolerant `EventEnvelope` base plus the always-present lineage + aggregate identity a new producer must emit, PLUS a REQUIRED `aggregateVersion` (the learner insight stream sequence, >= 1). The envelope MAJOR is pinned to this contract's x-contract.version (1).
+type InsightChangedEvent struct {
+	EventID          string                      `json:"eventId"`               // required
+	Type             InsightChangedEventType     `json:"type"`                  // required
+	Version          string                      `json:"version"`               // required
+	OccurredAt       string                      `json:"occurredAt"`            // required
+	TraceID          string                      `json:"traceId"`               // required
+	Producer         string                      `json:"producer"`              // required
+	Payload          InsightState                `json:"payload"`               // required
+	CorrelationID    string                      `json:"correlationId"`         // required
+	CausationID      *string                     `json:"causationId"`           // required, nullable
+	AggregateType    InsightChangedAggregateType `json:"aggregateType"`         // required
+	AggregateID      string                      `json:"aggregateId"`           // required
+	AggregateVersion int64                       `json:"aggregateVersion"`      // required
+	Traceparent      *string                     `json:"traceparent,omitempty"` // optional
+	Tracestate       *string                     `json:"tracestate,omitempty"`  // optional
+}
+
+// Discriminant literal for this event contract — the semantic fact 'the authoritative state of one insight of a learner changed (or the insight was removed)'.
+type InsightChangedEventType string
+
+const (
+	InsightChangedEventTypeInsightChanged InsightChangedEventType = "insight.changed"
+)
+
+// Discriminant literal for the ordered aggregate: the learner's set of insights.
+type InsightChangedAggregateType string
+
+const (
+	InsightChangedAggregateTypeLearnerInsights InsightChangedAggregateType = "learner_insights"
+)
+
+// The insight type (`insights.type`, CHECK) — exactly the Analytics domain `InsightType` set.
+type InsightType string
+
+const (
+	InsightTypeZayifKonu      InsightType = "zayif_konu"
+	InsightTypeDususTrendi    InsightType = "dusus_trendi"
+	InsightTypeYukselisTrendi InsightType = "yukselis_trendi"
+	InsightTypeTekrarBirikimi InsightType = "tekrar_birikimi"
+	InsightTypeDavranissal    InsightType = "davranissal"
+	InsightTypeSureYonetimi   InsightType = "sure_yonetimi"
+	InsightTypeAgirlikSapmasi InsightType = "agirlik_sapmasi"
+	InsightTypeDevirTikanmasi InsightType = "devir_tikanmasi"
+)
+
+// The insight severity (`insights.severity`, CHECK) — exactly the Analytics domain `InsightSeverity` set.
+type InsightSeverity string
+
+const (
+	InsightSeverityBilgi  InsightSeverity = "bilgi"
+	InsightSeverityUyari  InsightSeverity = "uyari"
+	InsightSeverityKritik InsightSeverity = "kritik"
+)
+
+// The insight status (`insights.status`, CHECK) — exactly the Analytics domain `InsightStatus` set.
+type InsightStatus string
+
+const (
+	InsightStatusAktif   InsightStatus = "aktif"
+	InsightStatusOkundu  InsightStatus = "okundu"
+	InsightStatusCozuldu InsightStatus = "cozuldu"
+	InsightStatusArsiv   InsightStatus = "arsiv"
+)
+
+// The `insight.changed` payload: EXACTLY ONE of a LIVE insight state (`deleted: false`, every field present — `InsightLiveState`) or a TOMBSTONE (`deleted: true`, only `userId`, `insightId` and `deleted` — `InsightTombstone`). The `properties` below are the union of both shapes (so every language target renders one flat record whose live-only fields are optional); the `oneOf` is the authoritative rule: a live state missing a field, a tombstone carrying any live field, `deleted` of any other type and any undeclared key are all rejected.
+type InsightState struct {
+	UserID    string           `json:"userId"`              // required
+	InsightID string           `json:"insightId"`           // required
+	Deleted   bool             `json:"deleted"`             // required
+	Type      *InsightType     `json:"type,omitempty"`      // optional
+	Severity  *InsightSeverity `json:"severity,omitempty"`  // optional
+	Status    *InsightStatus   `json:"status,omitempty"`    // optional
+	Title     *string          `json:"title,omitempty"`     // optional
+	Body      *string          `json:"body,omitempty"`      // optional
+	SubjectID *string          `json:"subjectId,omitempty"` // optional, nullable
+	TopicID   *string          `json:"topicId,omitempty"`   // optional, nullable
+	CreatedAt *string          `json:"createdAt,omitempty"` // optional
+}
+
+// The COMPLETE projection-relevant authoritative state of ONE live insight of a learner AFTER a committed write. It is the live `insight.changed` payload and, unchanged, one `analytics.getInsightSnapshot` insight. CLOSED (`additionalProperties: false`): deliberately NOT carried — `rule_key`, `dedupe_key`, `updated_at`, any other column and any Preparation data.
+type InsightLiveState struct {
+	UserID    string          `json:"userId"`    // required
+	InsightID string          `json:"insightId"` // required
+	Deleted   bool            `json:"deleted"`   // required
+	Type      InsightType     `json:"type"`      // required
+	Severity  InsightSeverity `json:"severity"`  // required
+	Status    InsightStatus   `json:"status"`    // required
+	Title     string          `json:"title"`     // required
+	Body      string          `json:"body"`      // required
+	SubjectID *string         `json:"subjectId"` // required, nullable
+	TopicID   *string         `json:"topicId"`   // required, nullable
+	CreatedAt string          `json:"createdAt"` // required
+}
+
+// The `insight.changed` payload after the insight was REMOVED (a backup import replaced the learner's insights and did not write it back): only the identity and `deleted: true`. CLOSED (`additionalProperties: false`): a tombstone carries no live field at all.
+type InsightTombstone struct {
+	UserID    string `json:"userId"`    // required
+	InsightID string `json:"insightId"` // required
+	Deleted   bool   `json:"deleted"`   // required
+}
+
 // EventEnvelope narrowed to the `account.registered` fact, in the strict enriched new-producer shape (M9.2): the tolerant `EventEnvelope` base plus the always-present lineage + aggregate identity a new producer must emit. `aggregateVersion` stays optional. The envelope MAJOR is pinned to this contract's x-contract.version (1).
 type AccountRegisteredEvent struct {
 	EventID          string                     `json:"eventId"`                    // required
@@ -829,6 +998,52 @@ type GetAssessmentExamSnapshotFailureCode string
 const (
 	GetAssessmentExamSnapshotFailureCodeSNAPSHOTSTALE GetAssessmentExamSnapshotFailureCode = "SNAPSHOT_STALE"
 	GetAssessmentExamSnapshotFailureCodeINVALIDCURSOR GetAssessmentExamSnapshotFailureCode = "INVALID_CURSOR"
+)
+
+// The learner whose review-item source slice is requested, plus the continuation cursor and page size. `userId` is accepted only from an authenticated internal service caller. `cursor` is opaque, versioned and bound to the same `userId` and the same W it was issued for: a cursor presented for a different learner, a malformed cursor or an unsupported cursor version is rejected with INVALID_CURSOR.
+type GetReviewItemSnapshotRequest struct {
+	UserID string  `json:"userId"`           // required
+	Cursor *string `json:"cursor,omitempty"` // optional
+	Limit  *int64  `json:"limit,omitempty"`  // optional
+}
+
+// One page of the learner's authoritative live review items in snapshot order (`nextReviewDate` ascending, then `reviewItemId` ascending), with the review-item stream sequence the page is consistent with. Every page of one complete snapshot carries the SAME `streamSequence`; a page whose sequence differs is never returned (SNAPSHOT_STALE instead).
+type GetReviewItemSnapshotResponse struct {
+	UserID         string                `json:"userId"`         // required
+	StreamSequence int64                 `json:"streamSequence"` // required
+	ReviewItems    []ReviewItemLiveState `json:"reviewItems"`    // required
+	NextCursor     *string               `json:"nextCursor"`     // required, nullable
+}
+
+// The typed failures of this query, carried as the stable `code` of the repository's canonical error taxonomy (Node ServiceError detail code). `SNAPSHOT_STALE`: a continuation page was requested after the learner's review-item stream sequence moved past the sequence the cursor was issued at — the snapshot is no longer a single consistent state; the caller MUST restart from the first page. `INVALID_CURSOR`: the cursor is malformed, of an unsupported version, or was issued for a different learner. Never a silent stitch of pages from different source states.
+type GetReviewItemSnapshotFailureCode string
+
+const (
+	GetReviewItemSnapshotFailureCodeSNAPSHOTSTALE GetReviewItemSnapshotFailureCode = "SNAPSHOT_STALE"
+	GetReviewItemSnapshotFailureCodeINVALIDCURSOR GetReviewItemSnapshotFailureCode = "INVALID_CURSOR"
+)
+
+// The learner whose insight source slice is requested, plus the continuation cursor and page size. `userId` is accepted only from an authenticated internal service caller. `cursor` is opaque, versioned and bound to the same `userId` and the same W it was issued for: a cursor presented for a different learner, a malformed cursor or an unsupported cursor version is rejected with INVALID_CURSOR.
+type GetInsightSnapshotRequest struct {
+	UserID string  `json:"userId"`           // required
+	Cursor *string `json:"cursor,omitempty"` // optional
+	Limit  *int64  `json:"limit,omitempty"`  // optional
+}
+
+// One page of the learner's authoritative insights (all statuses) in snapshot order (`createdAt` descending, then `insightId` ascending), with the insight stream sequence the page is consistent with. Every page of one complete snapshot carries the SAME `streamSequence`; a page whose sequence differs is never returned (SNAPSHOT_STALE instead).
+type GetInsightSnapshotResponse struct {
+	UserID         string             `json:"userId"`         // required
+	StreamSequence int64              `json:"streamSequence"` // required
+	Insights       []InsightLiveState `json:"insights"`       // required
+	NextCursor     *string            `json:"nextCursor"`     // required, nullable
+}
+
+// The typed failures of this query, carried as the stable `code` of the repository's canonical error taxonomy (Node ServiceError detail code). `SNAPSHOT_STALE`: a continuation page was requested after the learner's insight stream sequence moved past the sequence the cursor was issued at — the snapshot is no longer a single consistent state; the caller MUST restart from the first page. `INVALID_CURSOR`: the cursor is malformed, of an unsupported version, or was issued for a different learner. Never a silent stitch of pages from different source states.
+type GetInsightSnapshotFailureCode string
+
+const (
+	GetInsightSnapshotFailureCodeSNAPSHOTSTALE GetInsightSnapshotFailureCode = "SNAPSHOT_STALE"
+	GetInsightSnapshotFailureCodeINVALIDCURSOR GetInsightSnapshotFailureCode = "INVALID_CURSOR"
 )
 
 // The ExamVersion to fetch.
