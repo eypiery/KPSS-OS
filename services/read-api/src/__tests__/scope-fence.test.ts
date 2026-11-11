@@ -21,6 +21,14 @@
  * snapshot failure codes), the Exams destination names only in config.ts, the `assessment.exam.changed` binding / projector /
  * snapshot helper / L4 tables only in their exact files, a FIFTH owner route, the Exams adapter / attacher on the generalised
  * cores, and the runtime wiring all three sources. Every new allowance is proven to bite.
+ *
+ * W4-N adds the FOURTH and FIFTH sources the same way, by EXACT files only: the Progress review-item source (a second route of
+ * the SAME Progress destination — its one-page client reuses the Progress settings and adds no variable; inside the Progress
+ * snapshot scan only its own exact route and the two shared failure codes are stripped, so the study-session vocabulary stays
+ * fenced there) and the Analytics insight source (its own destination names only in config.ts; its client may select the
+ * wider response-bound ceiling). Each has its binding / projector / snapshot helper / L4 table only in exact files, its
+ * adapter / attacher on the generalised cores, a SIXTH and SEVENTH owner route, and the runtime wiring all five sources.
+ * Every new allowance is proven to bite.
  */
 
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
@@ -63,6 +71,10 @@ const PREPARATION_CLIENT = "src/sources/preparation-baseline-client.ts";
 const PROGRESS_CLIENT = "src/sources/progress-snapshot-client.ts";
 const PLANNER_CLIENT = "src/sources/planner-snapshot-client.ts";
 const EXAMS_CLIENT = "src/sources/exams-snapshot-client.ts";
+/** W4-N: the Progress review-item snapshot client (the SAME Progress destination, a second route). */
+const REVIEW_ITEM_CLIENT = "src/sources/review-item-snapshot-client.ts";
+/** W4-N: the Analytics insight snapshot client. */
+const INSIGHTS_CLIENT = "src/sources/insights-snapshot-client.ts";
 const ACCOUNT_CLIENT = "src/sources/account-materialization-client.ts";
 const CONFIG = "src/config.ts";
 const BARREL = "src/index.ts";
@@ -83,6 +95,11 @@ const BOOTSTRAP_FILES = [
   // W4-M: the Exams adapter and attacher on the same cores
   "src/bootstrap/exams-snapshot-fetcher.ts",
   "src/bootstrap/exams-snapshot-attacher.ts",
+  // W4-N: the review-item and insight adapters and attachers on the same cores
+  "src/bootstrap/review-item-snapshot-fetcher.ts",
+  "src/bootstrap/review-item-snapshot-attacher.ts",
+  "src/bootstrap/insights-snapshot-fetcher.ts",
+  "src/bootstrap/insights-snapshot-attacher.ts",
 ];
 const allowsBootstrap = (f: string): boolean => BOOTSTRAP_FILES.includes(f);
 
@@ -97,12 +114,18 @@ const STUDY_SESSION_SOURCE = "src/projection/study-session-source.ts";
 const PLANNER_DAYS_SOURCE = "src/projection/planner-days-source.ts";
 /** W4-M: the production Assessment source binding (the only file that may subscribe to the exam event). */
 const ASSESSMENT_EXAMS_SOURCE = "src/projection/assessment-exams-source.ts";
+/** W4-N: the production Progress review-item source binding (the only file that may subscribe to the review-item event). */
+const PROGRESS_REVIEW_ITEMS_SOURCE = "src/projection/progress-review-items-source.ts";
+/** W4-N: the production Analytics insight source binding (the only file that may subscribe to the insight event). */
+const ANALYTICS_INSIGHTS_SOURCE = "src/projection/analytics-insights-source.ts";
 const RUNNER_ENTRY = "src/runner-index.ts";
 const RUNTIME_FILES = [
   COMPOSITION_ROOT,
   STUDY_SESSION_SOURCE,
   PLANNER_DAYS_SOURCE,
   ASSESSMENT_EXAMS_SOURCE,
+  PROGRESS_REVIEW_ITEMS_SOURCE,
+  ANALYTICS_INSIGHTS_SOURCE,
   RUNNER_ENTRY,
   "src/runtime/projection-runner.ts",
   "src/runtime/warming-learners.ts",
@@ -140,13 +163,24 @@ const withoutApprovedStudySessionSnapshotVocabulary = (file: string, code: strin
  * (`SNAPSHOT_STALE`, `INVALID_CURSOR`, also spelled as its lower-case outcome labels). Exactly those two tokens are stripped,
  * and only in that exact file, before the Progress snapshot scan; every other Progress snapshot word stays fenced there.
  * W4-M: the Exams client's contract shares the same two codes; the same two tokens are stripped in that exact file too.
+ * W4-N: so do the review-item and insight contracts; the same two tokens are stripped in those two exact files.
  */
 const SHARED_SNAPSHOT_FAILURE_CODES = /\b(?:SNAPSHOT_STALE|INVALID_CURSOR)\b/gi;
-const SHARED_FAILURE_CODE_CLIENTS: readonly string[] = [PLANNER_CLIENT, EXAMS_CLIENT];
+const SHARED_FAILURE_CODE_CLIENTS: readonly string[] = [PLANNER_CLIENT, EXAMS_CLIENT, REVIEW_ITEM_CLIENT, INSIGHTS_CLIENT];
 const withoutPlannerSharedFailureCodes = (file: string, code: string): string =>
   SHARED_FAILURE_CODE_CLIENTS.includes(file) ? code.replace(SHARED_SNAPSHOT_FAILURE_CODES, "") : code;
+/**
+ * W4-N: the review-item client is a client of the SAME Progress destination, so it spells a `/v1/internal/progress/…` route.
+ * Exactly that one route literal is stripped, and only in that exact file, before the Progress snapshot scan; every
+ * study-session snapshot word (and any other Progress route) stays fenced there.
+ */
+const REVIEW_ITEM_ROUTE = "/v1/internal/progress/review-items/snapshot";
+const withoutApprovedReviewItemRoute = (file: string, code: string): string => (file === REVIEW_ITEM_CLIENT ? code.split(REVIEW_ITEM_ROUTE).join("") : code);
 const withoutApprovedSnapshotSourcesVocabulary = (file: string, code: string): string =>
-  withoutSourcesReexports(file, withoutPlannerSharedFailureCodes(file, withoutApprovedStudySessionSnapshotVocabulary(file, code)));
+  withoutSourcesReexports(
+    file,
+    withoutApprovedReviewItemRoute(file, withoutPlannerSharedFailureCodes(file, withoutApprovedStudySessionSnapshotVocabulary(file, code))),
+  );
 
 /** W4-L's local L4 attachment helper may use these exact identifiers of its own name; it is not an HTTP client. */
 const PLANNER_SNAPSHOT_HELPER = "src/projection/planner-day-snapshot.ts";
@@ -163,6 +197,31 @@ const withoutApprovedExamsSnapshotHelperVocabulary = (file: string, code: string
   file === EXAMS_SNAPSHOT_HELPER ? code.replace(new RegExp(`\\b(?:${EXAMS_SNAPSHOT_HELPER_ALLOWED_IDENTIFIERS.join("|")})\\b`, "g"), "") : code;
 const withoutApprovedExamsSnapshotVocabulary = (file: string, code: string): string =>
   withoutSourcesReexports(file, withoutApprovedExamsSnapshotHelperVocabulary(file, code));
+
+/** W4-N's two local L4 attachment helpers may use these exact identifiers of their own names; neither is an HTTP client. */
+const REVIEW_ITEM_SNAPSHOT_HELPER = "src/projection/progress-review-item-snapshot.ts";
+const REVIEW_ITEM_SNAPSHOT_HELPER_ALLOWED_IDENTIFIERS = ["AttachProgressReviewItemSnapshotOptions", "attachProgressReviewItemSnapshot"] as const;
+const withoutApprovedReviewItemSnapshotHelperVocabulary = (file: string, code: string): string =>
+  file === REVIEW_ITEM_SNAPSHOT_HELPER ? code.replace(new RegExp(`\\b(?:${REVIEW_ITEM_SNAPSHOT_HELPER_ALLOWED_IDENTIFIERS.join("|")})\\b`, "g"), "") : code;
+const withoutApprovedReviewItemSnapshotVocabulary = (file: string, code: string): string =>
+  withoutSourcesReexports(file, withoutApprovedReviewItemSnapshotHelperVocabulary(file, code));
+const INSIGHTS_SNAPSHOT_HELPER = "src/projection/analytics-insight-snapshot.ts";
+const INSIGHTS_SNAPSHOT_HELPER_ALLOWED_IDENTIFIERS = ["AttachAnalyticsInsightSnapshotOptions", "attachAnalyticsInsightSnapshot"] as const;
+const withoutApprovedInsightsSnapshotHelperVocabulary = (file: string, code: string): string =>
+  file === INSIGHTS_SNAPSHOT_HELPER ? code.replace(new RegExp(`\\b(?:${INSIGHTS_SNAPSHOT_HELPER_ALLOWED_IDENTIFIERS.join("|")})\\b`, "g"), "") : code;
+const withoutApprovedInsightsSnapshotVocabulary = (file: string, code: string): string =>
+  withoutSourcesReexports(file, withoutApprovedInsightsSnapshotHelperVocabulary(file, code));
+
+/** The module names of every owner client (W4-N: seven); only the barrel and the composition root may name more than one. */
+const OWNER_CLIENT_MODULES: readonly RegExp[] = [
+  /preparation-baseline-client/,
+  /progress-snapshot-client/,
+  /account-materialization-client/,
+  /planner-snapshot-client/,
+  /exams-snapshot-client/,
+  /review-item-snapshot-client/,
+  /insights-snapshot-client/,
+];
 
 /** Every shipped file whose (comment-free) code matches — a readable failure instead of a source dump. */
 function offenders(re: RegExp, applies: (file: string) => boolean = () => true, transform: (code: string) => string = (c) => c): string[] {
@@ -208,6 +267,11 @@ describe("W4-B scope fence — nothing beyond the substrate", () => {
     // W4-M: the exam projector and snapshot helper write the `learner_home_exam*` read-model rows
     "src/projection/assessment-exam-projector.ts",
     "src/projection/assessment-exam-snapshot.ts",
+    // W4-N: the review-item and insight projectors and snapshot helpers write the `learner_home_review_items` / `learner_home_insights` rows
+    "src/projection/progress-review-item-projector.ts",
+    "src/projection/progress-review-item-snapshot.ts",
+    "src/projection/analytics-insight-projector.ts",
+    "src/projection/analytics-insight-snapshot.ts",
   ];
   const allowsStudySessionVocab = (f: string): boolean => STUDY_SESSION_VOCAB_FILES.includes(f);
 
@@ -274,6 +338,10 @@ describe("W4-B scope fence — nothing beyond the substrate", () => {
       "src/bootstrap/source-bootstrap-orchestrator.ts",
       "src/bootstrap/exams-snapshot-fetcher.ts",
       "src/bootstrap/exams-snapshot-attacher.ts",
+      "src/bootstrap/review-item-snapshot-fetcher.ts",
+      "src/bootstrap/review-item-snapshot-attacher.ts",
+      "src/bootstrap/insights-snapshot-fetcher.ts",
+      "src/bootstrap/insights-snapshot-attacher.ts",
     ]);
     // every listed file ships (no stale allowance)
     for (const f of BOOTSTRAP_FILES) expect(sources.map((s) => s.file), f).toContain(f);
@@ -377,13 +445,15 @@ describe("W4-B scope fence — nothing beyond the substrate", () => {
     }
   });
 
-  it("calls exactly FIVE owner routes in the whole package: the migrated-baseline GET, the Progress snapshot GET, the Account materialization-eligibility GET, the Planner day snapshot GET and the Exams snapshot GET — a sixth fails", () => {
+  it("calls exactly SEVEN owner routes in the whole package: the migrated-baseline GET, the Progress study-session and review-item snapshot GETs, the Account materialization-eligibility GET, the Planner day snapshot GET, the Exams snapshot GET and the Analytics insight snapshot GET — an eighth fails", () => {
     const routes = new Set(sources.flatMap((s) => s.code.match(/\/v1\/internal\/[A-Za-z0-9_\-/]*/g) ?? []));
     expect([...routes].sort()).toEqual([
       "/v1/internal/account-lifecycle/materialization-eligibility",
       "/v1/internal/exams/snapshot",
+      "/v1/internal/insights/snapshot",
       "/v1/internal/planner/days/snapshot",
       "/v1/internal/preparation/migrated-baseline",
+      "/v1/internal/progress/review-items/snapshot",
       "/v1/internal/progress/study-sessions/snapshot",
     ]);
   });
@@ -408,24 +478,38 @@ describe("W4-B scope fence — nothing beyond the substrate", () => {
     expect(scan(/from\s+["'](?:\.\.?\/)+(?:[a-z-]+\/)*sources\//, { skip: (f) => f.startsWith(SOURCES_DIR) || f === BARREL || allowsBootstrap(f) || f === COMPOSITION_ROOT })).toEqual([]);
   });
 
-  it("the sources layer is EXACTLY the approved capability: the helper, the shared errors and the five owner clients (a W4-M slice fence)", () => {
+  it("the sources layer is EXACTLY the approved capability: the helper, the shared errors and the seven owner clients (a W4-N slice fence)", () => {
     expect(sources.map((s) => s.file).filter((f) => f.startsWith(SOURCES_DIR)).sort()).toEqual([
       ACCOUNT_CLIENT,
       EXAMS_CLIENT,
       HTTP_HELPER,
+      INSIGHTS_CLIENT,
       PLANNER_CLIENT,
       PREPARATION_CLIENT,
       PROGRESS_CLIENT,
+      REVIEW_ITEM_CLIENT,
       "src/sources/source-errors.ts",
     ]);
   });
 
-  it("the five owner clients are NOT composed: none knows another, and nothing but the barrel imports more than one", () => {
+  it("the seven owner clients are NOT composed: none knows another, and nothing but the barrel imports more than one", () => {
     const progress = sources.find((s) => s.file === PROGRESS_CLIENT)!.code;
     const preparation = sources.find((s) => s.file === PREPARATION_CLIENT)!.code;
     const account = sources.find((s) => s.file === ACCOUNT_CLIENT)!.code;
     const planner = sources.find((s) => s.file === PLANNER_CLIENT)!.code;
     const exams = sources.find((s) => s.file === EXAMS_CLIENT)!.code;
+    const reviewItems = sources.find((s) => s.file === REVIEW_ITEM_CLIENT)!.code;
+    const insights = sources.find((s) => s.file === INSIGHTS_CLIENT)!.code;
+    // W4-N: the review-item client knows only its own Progress route (never the study sessions); the insight client only Analytics
+    expect(reviewItems, "the review-item client must carry no Account / Preparation / Planner / Exams / Analytics / study-session vocabulary or import").not.toMatch(
+      /account|materialization|preparation|planner|exam|assessment|insight|analytics|study|session/i,
+    );
+    expect(insights, "the insight client must carry no Account / Preparation / Progress / Planner / Exams / review-item vocabulary or import").not.toMatch(
+      /account|materialization|preparation|progress|planner|exam|assessment|review/i,
+    );
+    for (const [name, code] of [["Account", account], ["Preparation", preparation], ["Progress", progress], ["Planner", planner], ["Exams", exams]] as const) {
+      expect(code, `the ${name} client must carry no review-item / insight / Analytics vocabulary or import`).not.toMatch(/review|insight|analytics/i);
+    }
     expect(exams, "the Exams client must carry no Account / Preparation / Progress / Planner vocabulary or import").not.toMatch(/account|materialization|preparation|progress|planner/i);
     for (const [name, code] of [["Account", account], ["Preparation", preparation], ["Progress", progress], ["Planner", planner]] as const) {
       expect(code, `the ${name} client must carry no Exams / Assessment vocabulary or import`).not.toMatch(/exam|assessment/i);
@@ -440,7 +524,7 @@ describe("W4-B scope fence — nothing beyond the substrate", () => {
     expect(progress, "the Progress client must carry no Preparation vocabulary, id or import").not.toMatch(/preparation/i);
     expect(preparation, "the Preparation client must carry no Progress vocabulary or import").not.toMatch(/progress/i);
     for (const s of sources) {
-      const named = [/preparation-baseline-client/, /progress-snapshot-client/, /account-materialization-client/, /planner-snapshot-client/, /exams-snapshot-client/].filter((re) => re.test(s.code));
+      const named = OWNER_CLIENT_MODULES.filter((re) => re.test(s.code));
       if (named.length > 1) expect([BARREL, COMPOSITION_ROOT], "only the barrel and the composition root may name more than one client").toContain(s.file);
     }
   });
@@ -453,6 +537,28 @@ describe("W4-B scope fence — nothing beyond the substrate", () => {
     [...code.matchAll(/\b(?:query|request)\.cursor\s*=\s*([^;]+);/g)].map((m) => m[1].trim()).filter((rhs) => rhs !== "request.cursor");
   /** The cursor is opaque: no decode / encode / parse primitive may exist in the client. */
   const CURSOR_DECODING = /\bBuffer\b|\batob\b|\btoa\b|\bbtoa\b|base64|JSON\.parse|decodeURIComponent|encodeURIComponent|\bTextDecoder\b|\bTextEncoder\b/;
+
+  /** W4-N: the one-page discipline of the two new clients (their own fetch method names). */
+  const REVIEW_ITEM_PAGE_ORCHESTRATION = /\bwhile\b|\bdo\s*\{|\.fetchReviewItemSnapshotPage\(|cursor\s*:\s*undefined|delete\s+[\w.]+\.cursor|cursor\s*[:=]\s*[\w.]*\bnextCursor\b/;
+  const INSIGHTS_PAGE_ORCHESTRATION = /\bwhile\b|\bdo\s*\{|\.fetchInsightSnapshotPage\(|cursor\s*:\s*undefined|delete\s+[\w.]+\.cursor|cursor\s*[:=]\s*[\w.]*\bnextCursor\b/;
+
+  it("W4-N: the review-item and insight clients are ONE page per call and treat the cursor as opaque — no loop, no restart, no decoding", () => {
+    for (const [file, orchestration] of [[REVIEW_ITEM_CLIENT, REVIEW_ITEM_PAGE_ORCHESTRATION], [INSIGHTS_CLIENT, INSIGHTS_PAGE_ORCHESTRATION]] as const) {
+      const client = sources.find((s) => s.file === file)!.code;
+      expect(client.match(/\.getJson\(/g), `${file}: exactly one owner request per call`).toHaveLength(1);
+      expect(client.match(orchestration), file).toBeNull();
+      expect(client.match(CURSOR_DECODING), file).toBeNull();
+      expect(client.match(/query\.cursor\s*=\s*request\.cursor\s*;/g), file).toHaveLength(1);
+      expect(foreignCursorAssignments(client), file).toEqual([]);
+    }
+    // the detectors bite on each client's own restart / loop spelling
+    expect(REVIEW_ITEM_PAGE_ORCHESTRATION.test("return this.fetchReviewItemSnapshotPage({ ...request, cursor: undefined });")).toBe(true);
+    expect(INSIGHTS_PAGE_ORCHESTRATION.test("const again = await client.fetchInsightSnapshotPage({ userId });")).toBe(true);
+    for (const re of [REVIEW_ITEM_PAGE_ORCHESTRATION, INSIGHTS_PAGE_ORCHESTRATION]) {
+      expect(re.test("while (page.nextCursor) { page = await this.next(page.nextCursor); }")).toBe(true);
+      expect(re.test("if (request.cursor !== undefined) query.cursor = request.cursor;")).toBe(false);
+    }
+  });
 
   it("the Progress client is ONE page per call and treats the cursor as opaque — no loop, no restart, no decoding", () => {
     const client = sources.find((s) => s.file === PROGRESS_CLIENT)!.code;
@@ -527,7 +633,7 @@ describe("W4-B scope fence — nothing beyond the substrate", () => {
 
   it("the sources layer has NO L4 coupling: siblings only, no store / engine / backbone / env, and the L4 layers do not import it", () => {
     const layer = sources.filter((s) => s.file.startsWith(SOURCES_DIR));
-    expect(layer).toHaveLength(7);
+    expect(layer).toHaveLength(9);
     for (const s of layer) {
       for (const m of s.code.matchAll(/(?:from|import)\s+["'](\.[^"']*)["']/g)) {
         expect(m[1], `${s.file} imports ${m[1]}`).toMatch(/^\.\/[a-z-]+\.js$/);
@@ -639,6 +745,19 @@ describe("W4-B scope fence — nothing beyond the substrate", () => {
     }
   });
 
+  it("no other service names the Read API's Analytics credential variable (single owner; Analytics registers read-api in its own registry)", () => {
+    const servicesDir = join(repoRoot, "services");
+    for (const svc of readdirSync(servicesDir)) {
+      if (svc === "read-api" || svc === "spring-platform") continue;
+      const base = join(servicesDir, svc);
+      if (!statSync(base).isDirectory()) continue;
+      for (const f of walk(base)) {
+        if (!/\.(ts|tsx|js|mjs|cjs|json|yml|yaml|env)$/.test(f)) continue;
+        expect(readFileSync(f, "utf8"), relative(repoRoot, f)).not.toMatch(/READ_API_ANALYTICS_SERVICE_SECRET/);
+      }
+    }
+  });
+
   it("registers read-api as the SOLE owner of its database variables in the boundary tooling", () => {
     const text = readFileSync(join(repoRoot, "scripts/check-core-runtime-boundaries.ts"), "utf8");
     expect(text).toMatch(/ownerKey:\s*"read-api"/);
@@ -734,7 +853,7 @@ describe("W4-L Planner fence — the second source by exact files only", () => {
     expect(withoutPlannerSharedFailureCodes(EXAMS_CLIENT, "SNAPSHOT_STALE INVALID_CURSOR")).toBe(" ");
     expect(withoutPlannerSharedFailureCodes(EXAMS_CLIENT, "getStudySessionSnapshot()")).toBe("getStudySessionSnapshot()");
     expect(withoutPlannerSharedFailureCodes(PROGRESS_CLIENT, "SNAPSHOT_STALE")).toBe("SNAPSHOT_STALE");
-    expect(SHARED_FAILURE_CODE_CLIENTS).toEqual([PLANNER_CLIENT, EXAMS_CLIENT]);
+    expect(SHARED_FAILURE_CODE_CLIENTS).toEqual([PLANNER_CLIENT, EXAMS_CLIENT, REVIEW_ITEM_CLIENT, INSIGHTS_CLIENT]);
     expect(/getStudySessionSnapshot/.test(withoutPlannerSharedFailureCodes(PLANNER_CLIENT, "getStudySessionSnapshot()"))).toBe(true);
     // env names and the bare secret
     for (const positive of ["env.PLANNER_API_BASE_URL", "READ_API_PLANNER_SERVICE_SECRET"]) expect(PLANNER_ENV_NAMES.test(positive), positive).toBe(true);
@@ -863,6 +982,151 @@ describe("W4-M Exams fence — the third source by exact files only", () => {
   });
 });
 
+describe("W4-N review-item and insight fence — the fourth and fifth sources by exact files only", () => {
+  /** Banned EVERYWHERE but the exact read-model / binding files: the review-item event and its L4 table. */
+  const REVIEW_ITEM_BANNED_EVERYWHERE = /review\.item\.changed|REVIEW_ITEM_CHANGED|ReviewItemChanged|review_item_changed|learner_home_review_items/i;
+  const REVIEW_ITEM_VOCAB_FILES = [
+    "src/db/migrate.ts",
+    "src/projection/subject-fence.ts",
+    "src/projection/progress-review-item-projector.ts",
+    "src/projection/progress-review-item-snapshot.ts",
+    PROGRESS_REVIEW_ITEMS_SOURCE,
+  ];
+  const allowsReviewItemVocab = (f: string): boolean => REVIEW_ITEM_VOCAB_FILES.includes(f);
+  /** Banned EVERYWHERE but the exact read-model / binding files: the insight event and its L4 table. */
+  const INSIGHT_BANNED_EVERYWHERE = /insight\.changed|INSIGHT_CHANGED|InsightChanged|insight_changed|learner_home_insights/i;
+  const INSIGHT_VOCAB_FILES = [
+    "src/db/migrate.ts",
+    "src/projection/subject-fence.ts",
+    "src/projection/analytics-insight-projector.ts",
+    "src/projection/analytics-insight-snapshot.ts",
+    ANALYTICS_INSIGHTS_SOURCE,
+  ];
+  const allowsInsightVocab = (f: string): boolean => INSIGHT_VOCAB_FILES.includes(f);
+  /** The snapshot contract / client vocabularies: ONLY in their own client, the bootstrap allow-list and the composition root. */
+  const REVIEW_ITEM_SNAPSHOT_VOCAB = /review_?items?_snapshot|ReviewItemSnapshot|getReviewItemSnapshot|\/v1\/internal\/progress\/review-items|REVIEW_ITEM_SNAPSHOT/i;
+  const INSIGHTS_SNAPSHOT_VOCAB = /insights?_snapshot|InsightsSnapshot|InsightSnapshot|getInsightSnapshot|\/v1\/internal\/insights|INSIGHT_SNAPSHOT/i;
+  /** The Analytics destination's configuration names: ONLY in config.ts. */
+  const ANALYTICS_ENV_NAMES = /ANALYTICS_API_BASE_URL|READ_API_ANALYTICS_SERVICE_SECRET/;
+  /** The Analytics owner's OWN Stage-0 secret name: banned in EVERY file, no exemption. */
+  const ANALYTICS_BARE_SECRET = /(?<![A-Z0-9_])ANALYTICS_SERVICE_SECRET/i;
+  /** The review-item source reuses the Progress destination: no variable of its own may exist anywhere. */
+  const REVIEW_ITEM_ENV_NAMES = /REVIEW_ITEMS?_API_BASE_URL|READ_API_REVIEW_ITEMS?_SERVICE_SECRET|REVIEW_ITEMS?_SERVICE_SECRET/i;
+
+  it("the review-item / insight events and their L4 tables appear ONLY in the exact read-model / binding files", () => {
+    expect(scan(REVIEW_ITEM_BANNED_EVERYWHERE, { skip: allowsReviewItemVocab })).toEqual([]);
+    expect(scan(INSIGHT_BANNED_EVERYWHERE, { skip: allowsInsightVocab })).toEqual([]);
+    expect([...REVIEW_ITEM_VOCAB_FILES, ...INSIGHT_VOCAB_FILES].every((f) => !/[*?]/.test(f))).toBe(true);
+    // non-vacuous: each allowed file really carries it
+    for (const f of REVIEW_ITEM_VOCAB_FILES) expect(sources.find((s) => s.file === f)!.code, f).toMatch(REVIEW_ITEM_BANNED_EVERYWHERE);
+    for (const f of INSIGHT_VOCAB_FILES) expect(sources.find((s) => s.file === f)!.code, f).toMatch(INSIGHT_BANNED_EVERYWHERE);
+    // only each binding subscribes to its event type
+    expect(scan(/REVIEW_ITEM_CHANGED_EVENT_TYPE/, { skip: (f) => f === PROGRESS_REVIEW_ITEMS_SOURCE })).toEqual([]);
+    expect(scan(/INSIGHT_CHANGED_EVENT_TYPE/, { skip: (f) => f === ANALYTICS_INSIGHTS_SOURCE })).toEqual([]);
+  });
+
+  it("each snapshot vocabulary lives ONLY in its own client, the bootstrap allow-list and the composition root (and the barrel's re-export)", () => {
+    expect(
+      scan(REVIEW_ITEM_SNAPSHOT_VOCAB, { skip: (f) => f === REVIEW_ITEM_CLIENT || allowsBootstrap(f) || f === COMPOSITION_ROOT, transform: withoutApprovedReviewItemSnapshotVocabulary }),
+    ).toEqual([]);
+    expect(
+      scan(INSIGHTS_SNAPSHOT_VOCAB, { skip: (f) => f === INSIGHTS_CLIENT || allowsBootstrap(f) || f === COMPOSITION_ROOT, transform: withoutApprovedInsightsSnapshotVocabulary }),
+    ).toEqual([]);
+    const reviewClient = sources.find((s) => s.file === REVIEW_ITEM_CLIENT)!;
+    expect(reviewClient.code.match(/\/v1\/internal\/progress\/review-items\/snapshot/g)).toHaveLength(1);
+    expect(reviewClient.code).toMatch(/isReviewItemSnapshotResponse/);
+    const insightClient = sources.find((s) => s.file === INSIGHTS_CLIENT)!;
+    expect(insightClient.code.match(/\/v1\/internal\/insights\/snapshot/g)).toHaveLength(1);
+    expect(insightClient.code).toMatch(/isInsightSnapshotResponse/);
+    const barrel = sources.find((s) => s.file === BARREL)!;
+    for (const factory of ["createReviewItemSnapshotClient", "createInsightsSnapshotClient"]) {
+      expect(barrel.code).toMatch(new RegExp(factory));
+      expect(withoutSourcesReexports(BARREL, barrel.code)).not.toMatch(new RegExp(factory));
+    }
+    // the helper allowances are exact identifiers in the exact files
+    const reviewHelper = sources.find((s) => s.file === REVIEW_ITEM_SNAPSHOT_HELPER)!;
+    for (const identifier of REVIEW_ITEM_SNAPSHOT_HELPER_ALLOWED_IDENTIFIERS) expect(reviewHelper.code).toContain(identifier);
+    const insightHelper = sources.find((s) => s.file === INSIGHTS_SNAPSHOT_HELPER)!;
+    for (const identifier of INSIGHTS_SNAPSHOT_HELPER_ALLOWED_IDENTIFIERS) expect(insightHelper.code).toContain(identifier);
+  });
+
+  it("the Analytics names live ONLY in config.ts, the Analytics owner's own secret name nowhere, and the review-item source has NO variable of its own", () => {
+    expect(scan(ANALYTICS_ENV_NAMES, { skip: (f) => f === CONFIG })).toEqual([]);
+    expect(scan(ANALYTICS_BARE_SECRET)).toEqual([]);
+    expect(scan(REVIEW_ITEM_ENV_NAMES)).toEqual([]);
+    const config = sources.find((s) => s.file === CONFIG)!;
+    expect(config.code).toMatch(/ANALYTICS_API_BASE_URL/);
+    expect(config.code).toMatch(/READ_API_ANALYTICS_SERVICE_SECRET/);
+  });
+
+  it("…and every W4-N detector and allowance BITES", () => {
+    // the events / read models outside an allowed file
+    for (const f of ["src/projection/apply-engine.ts", COMPOSITION_ROOT, "src/projection/assessment-exam-projector.ts", ANALYTICS_INSIGHTS_SOURCE]) {
+      expect(allowsReviewItemVocab(f), f).toBe(false);
+    }
+    for (const f of ["src/projection/apply-engine.ts", COMPOSITION_ROOT, "src/projection/progress-review-item-projector.ts", PROGRESS_REVIEW_ITEMS_SOURCE]) {
+      expect(allowsInsightVocab(f), f).toBe(false);
+    }
+    for (const positive of ["review.item.changed", "REVIEW_ITEM_CHANGED_EVENT_TYPE", "validateReviewItemChangedEvent(e)", "DELETE FROM learner_home_review_items"]) {
+      expect(REVIEW_ITEM_BANNED_EVERYWHERE.test(positive), positive).toBe(true);
+    }
+    for (const negative of ["progress.review_items", "ReviewItemLiveState", "createProgressReviewItemProjector", "PROGRESS_REVIEW_ITEMS_SOURCE_NAME", "learner_home_insights"]) {
+      expect(REVIEW_ITEM_BANNED_EVERYWHERE.test(negative), negative).toBe(false);
+    }
+    for (const positive of ["insight.changed", "INSIGHT_CHANGED_EVENT_TYPE", "validateInsightChangedEvent(e)", "UPDATE learner_home_insights SET"]) {
+      expect(INSIGHT_BANNED_EVERYWHERE.test(positive), positive).toBe(true);
+    }
+    for (const negative of ["analytics.insights", "InsightState", "createAnalyticsInsightProjector", "ANALYTICS_INSIGHTS_SOURCE_NAME", "learner_home_review_items"]) {
+      expect(INSIGHT_BANNED_EVERYWHERE.test(negative), negative).toBe(false);
+    }
+    // the snapshot vocabularies; the helper strips are exact (identifiers, file)
+    for (const positive of ['"/v1/internal/progress/review-items/snapshot"', "isReviewItemSnapshotResponse", "REVIEW_ITEM_SNAPSHOT_MAX_LIMIT", "createReviewItemSnapshotClient", "progress.getReviewItemSnapshot"]) {
+      expect(REVIEW_ITEM_SNAPSHOT_VOCAB.test(positive), positive).toBe(true);
+    }
+    for (const positive of ['"/v1/internal/insights/snapshot"', "isInsightSnapshotResponse", "INSIGHT_SNAPSHOT_MAX_LIMIT", "createInsightsSnapshotClient", "analytics.getInsightSnapshot"]) {
+      expect(INSIGHTS_SNAPSHOT_VOCAB.test(positive), positive).toBe(true);
+    }
+    for (const negative of ["createProgressReviewItemProjector", "ReviewItemLiveState", "createExamsSnapshotClient", "isStudySessionSnapshotItem"]) {
+      expect(REVIEW_ITEM_SNAPSHOT_VOCAB.test(negative), negative).toBe(false);
+      expect(INSIGHTS_SNAPSHOT_VOCAB.test(negative), negative).toBe(false);
+    }
+    expect(REVIEW_ITEM_SNAPSHOT_VOCAB.test(withoutApprovedReviewItemSnapshotHelperVocabulary(REVIEW_ITEM_SNAPSHOT_HELPER, "attachProgressReviewItemSnapshot(sql, o)"))).toBe(false);
+    expect(REVIEW_ITEM_SNAPSHOT_VOCAB.test(withoutApprovedReviewItemSnapshotHelperVocabulary(REVIEW_ITEM_SNAPSHOT_HELPER, "isReviewItemSnapshotResponse(x)"))).toBe(true);
+    expect(REVIEW_ITEM_SNAPSHOT_VOCAB.test(withoutApprovedReviewItemSnapshotHelperVocabulary("src/projection/other.ts", "attachProgressReviewItemSnapshot(sql, o)"))).toBe(true);
+    expect(INSIGHTS_SNAPSHOT_VOCAB.test(withoutApprovedInsightsSnapshotHelperVocabulary(INSIGHTS_SNAPSHOT_HELPER, "attachAnalyticsInsightSnapshot(sql, o)"))).toBe(false);
+    expect(INSIGHTS_SNAPSHOT_VOCAB.test(withoutApprovedInsightsSnapshotHelperVocabulary(INSIGHTS_SNAPSHOT_HELPER, "isInsightSnapshotResponse(x)"))).toBe(true);
+    expect(INSIGHTS_SNAPSHOT_VOCAB.test(withoutApprovedInsightsSnapshotHelperVocabulary("src/projection/other.ts", "attachAnalyticsInsightSnapshot(sql, o)"))).toBe(true);
+    // inside the Progress snapshot scan the review-item client loses ONLY its own exact route and the two shared codes
+    const progressScan = (file: string, code: string): boolean => /\/v1\/internal\/progress|SNAPSHOT_STALE|INVALID_CURSOR|getStudySessionSnapshot|StudySessionSnapshot/i.test(withoutApprovedSnapshotSourcesVocabulary(file, code));
+    expect(progressScan(REVIEW_ITEM_CLIENT, '"/v1/internal/progress/review-items/snapshot" SNAPSHOT_STALE INVALID_CURSOR')).toBe(false);
+    expect(progressScan(REVIEW_ITEM_CLIENT, '"/v1/internal/progress/study-sessions/snapshot"')).toBe(true);
+    expect(progressScan(REVIEW_ITEM_CLIENT, "isGetStudySessionSnapshotResponse(page)")).toBe(true);
+    expect(progressScan(INSIGHTS_CLIENT, '"/v1/internal/progress/review-items/snapshot"')).toBe(true);
+    expect(progressScan("src/projection/other.ts", '"/v1/internal/progress/review-items/snapshot"')).toBe(true);
+    // env names and the bare secret
+    for (const positive of ["env.ANALYTICS_API_BASE_URL", "READ_API_ANALYTICS_SERVICE_SECRET"]) expect(ANALYTICS_ENV_NAMES.test(positive), positive).toBe(true);
+    for (const negative of ["ANALYTICS_DATABASE_URL", "READ_API_EXAMS_SERVICE_SECRET", "READ_API_SOURCE_TIMEOUT_MS"]) expect(ANALYTICS_ENV_NAMES.test(negative), negative).toBe(false);
+    expect(ANALYTICS_BARE_SECRET.test("process.env.ANALYTICS_SERVICE_SECRET")).toBe(true);
+    expect(ANALYTICS_BARE_SECRET.test("READ_API_ANALYTICS_SERVICE_SECRET")).toBe(false);
+    for (const positive of ["REVIEW_ITEMS_API_BASE_URL", "READ_API_REVIEW_ITEM_SERVICE_SECRET"]) expect(REVIEW_ITEM_ENV_NAMES.test(positive), positive).toBe(true);
+    expect(REVIEW_ITEM_ENV_NAMES.test("READ_API_PROGRESS_SERVICE_SECRET")).toBe(false);
+    // the seven-client composition rule flags a non-root file wiring a new client with another
+    for (const pair of [
+      'import "../sources/review-item-snapshot-client.js"; import "../sources/progress-snapshot-client.js";',
+      'import "../sources/insights-snapshot-client.js"; import "../sources/exams-snapshot-client.js";',
+    ]) {
+      const synthetic = [{ file: "src/runtime/projection-runner.ts", code: pair }];
+      expect(synthetic.filter((x) => OWNER_CLIENT_MODULES.filter((re) => re.test(x.code)).length > 1 && ![BARREL, COMPOSITION_ROOT].includes(x.file))).toHaveLength(1);
+    }
+    // the bootstrap and runtime allow-lists still bite on a look-alike file
+    expect(allowsBootstrap("src/bootstrap/review-item-snapshot-orchestrator.ts")).toBe(false);
+    expect(allowsBootstrap("src/bootstrap/insight-snapshot-fetcher.ts")).toBe(false);
+    expect(RUNTIME_FILES.includes("src/projection/progress-review-item-projector.ts")).toBe(false);
+    expect(RUNTIME_FILES.includes("src/projection/analytics-insight-projector.ts")).toBe(false);
+    expect(SHARED_FAILURE_CODE_CLIENTS.includes(PROGRESS_CLIENT)).toBe(false);
+  });
+});
+
 describe("W4-K runtime fence — one composition root, one entry point, nothing else", () => {
   it("the runtime allow-list names exact files only and every listed file ships", () => {
     expect(RUNTIME_FILES.every((f) => !/[*?]/.test(f))).toBe(true);
@@ -871,23 +1135,38 @@ describe("W4-K runtime fence — one composition root, one entry point, nothing 
     expect(sources.map((s) => s.file).filter((f) => f.startsWith("src/runtime/") && !RUNTIME_FILES.includes(f))).toEqual([]);
   });
 
-  it("the composition root is the ONLY non-barrel file that wires more than one owner client — and it wires all five", () => {
+  it("the composition root is the ONLY non-barrel file that wires more than one owner client — and it wires all seven", () => {
     const multi = sources
-      .filter((s) => [/preparation-baseline-client/, /progress-snapshot-client/, /account-materialization-client/, /planner-snapshot-client/, /exams-snapshot-client/].filter((re) => re.test(s.code)).length > 1)
+      .filter((s) => OWNER_CLIENT_MODULES.filter((re) => re.test(s.code)).length > 1)
       .map((s) => s.file)
       .sort();
     expect(multi).toEqual([COMPOSITION_ROOT, BARREL].sort());
     const root = sources.find((s) => s.file === COMPOSITION_ROOT)!.code;
-    for (const factory of ["createMaterializationEligibilityClient", "createMigratedBaselineClient", "createProgressSnapshotClient", "createPlannerSnapshotClient", "createExamsSnapshotClient"]) {
+    for (const factory of [
+      "createMaterializationEligibilityClient",
+      "createMigratedBaselineClient",
+      "createProgressSnapshotClient",
+      "createPlannerSnapshotClient",
+      "createExamsSnapshotClient",
+      "createReviewItemSnapshotClient",
+      "createInsightsSnapshotClient",
+    ]) {
       expect(root).toMatch(new RegExp(`\\b${factory}\\(`));
     }
-    // …and it binds ALL THREE ordered sources into the one consume pass and gives each its own bootstrap target
+    // …and it binds ALL FIVE ordered sources into the one consume pass and gives each its own bootstrap target
     expect(root).toMatch(/\bstudySessionsSourceBinding\(/);
     expect(root).toMatch(/\bplannerDaysSourceBinding\(/);
     expect(root).toMatch(/\bassessmentExamsSourceBinding\(/);
+    expect(root).toMatch(/\bprogressReviewItemsSourceBinding\(/);
+    expect(root).toMatch(/\banalyticsInsightsSourceBinding\(/);
     expect(root).toMatch(/source:\s*STUDY_SESSIONS_SOURCE_NAME/);
     expect(root).toMatch(/source:\s*PLANNER_DAYS_SOURCE_NAME/);
     expect(root).toMatch(/source:\s*ASSESSMENT_EXAMS_SOURCE_NAME/);
+    expect(root).toMatch(/source:\s*PROGRESS_REVIEW_ITEMS_SOURCE_NAME/);
+    expect(root).toMatch(/source:\s*ANALYTICS_INSIGHTS_SOURCE_NAME/);
+    // the review-item client is configured from the SAME Progress settings (one destination, one pair credential)
+    expect(root).toMatch(/createReviewItemSnapshotClient\(\{\s*\.\.\.parts\.progress\s*\}\)/);
+    expect(root).toMatch(/createInsightsSnapshotClient\(\{\s*\.\.\.parts\.analytics\s*\}\)/);
   });
 
   it("the runner entry only composes: it imports config, migrations, the composition root and the runner — and reads no env itself", () => {
@@ -907,7 +1186,13 @@ describe("W4-K runtime fence — one composition root, one entry point, nothing 
     for (const f of allowed) expect(sources.find((s) => s.file === f)!.code).toMatch(TIMERS);
     expect(TIMERS.test('import { scheduler } from "node:timers/promises"; await scheduler.wait(5);')).toBe(true);
     // the adapters own no timer of their own: a wait in either is flagged
-    for (const adapter of ["src/bootstrap/progress-snapshot-fetcher.ts", "src/bootstrap/planner-snapshot-fetcher.ts", "src/bootstrap/exams-snapshot-fetcher.ts"]) {
+    for (const adapter of [
+      "src/bootstrap/progress-snapshot-fetcher.ts",
+      "src/bootstrap/planner-snapshot-fetcher.ts",
+      "src/bootstrap/exams-snapshot-fetcher.ts",
+      "src/bootstrap/review-item-snapshot-fetcher.ts",
+      "src/bootstrap/insights-snapshot-fetcher.ts",
+    ]) {
       expect(allowed.includes(adapter), adapter).toBe(false);
       expect(sources.find((x) => x.file === adapter)!.code, adapter).not.toMatch(TIMERS);
     }

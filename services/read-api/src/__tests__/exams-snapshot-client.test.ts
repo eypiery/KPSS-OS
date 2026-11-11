@@ -260,7 +260,7 @@ describe("W4-M exams snapshot client — what a 200 must be", () => {
     );
   });
 
-  it("the bound is the helper's 8 MiB wider ceiling, selected ONLY by the two whole-aggregate snapshot clients; every other client keeps 1 MiB", () => {
+  it("the bound is the helper's 8 MiB wider ceiling, selected ONLY by the three whole-aggregate snapshot clients (W4-N: the insight client too); every other client keeps 1 MiB", () => {
     expect(EXAMS_SNAPSHOT_MAX_RESPONSE_BYTES).toBe(8 * 1024 * 1024);
     expect(EXAMS_SNAPSHOT_MAX_RESPONSE_BYTES).toBe(MAX_SOURCE_RESPONSE_BYTES_EXTENDED_CEILING);
     expect(MAX_SOURCE_RESPONSE_BYTES_CEILING).toBe(1024 * 1024);
@@ -269,7 +269,7 @@ describe("W4-M exams snapshot client — what a 200 must be", () => {
       .filter((f) => f.endsWith(".ts"))
       .filter((f) => /responseBoundCeiling:\s*"extended"/.test(readFileSync(path.join(sourcesDir, f), "utf8")))
       .sort();
-    expect(selecting).toEqual(["exams-snapshot-client.ts", "planner-snapshot-client.ts"]);
+    expect(selecting).toEqual(["exams-snapshot-client.ts", "insights-snapshot-client.ts", "planner-snapshot-client.ts"]);
   });
 
   it("a contract-worst-case 50-exam page (64 results each, 128 four-byte characters per subject id, escaped) fits under the bound", async () => {

@@ -21,15 +21,17 @@ afterAll(async () => {
 const NON_TEST = `table_name NOT LIKE 'w4b\\_test\\_%'`;
 
 describe("W4-B L4 schema", () => {
-  it("is exactly the four projection tables plus the LearnerHome study-session, planner and exam tables — and NO generic consumer inbox", async () => {
+  it("is exactly the four projection tables plus the LearnerHome study-session, planner, exam, review-item and insight tables — and NO generic consumer inbox", async () => {
     const rows = await db.sql.unsafe(`
       SELECT table_name FROM information_schema.tables
       WHERE table_schema = current_schema() AND table_type = 'BASE TABLE' AND ${NON_TEST} ORDER BY table_name`);
     expect(rows.map((r) => String(r.table_name))).toEqual([
       "learner_home_exam_subject_results",
       "learner_home_exams",
+      "learner_home_insights",
       "learner_home_planner_days",
       "learner_home_planner_tasks",
+      "learner_home_review_items",
       "learner_home_study_sessions",
       "projection_checkpoints",
       "projection_gap_buffer",
@@ -183,6 +185,144 @@ describe("W4-B L4 schema", () => {
     await expect(db.sql.unsafe(resultRow({ exam_id: `'${exam}'`, subject_id: "'a'" }))).rejects.toThrow();
     await db.sql.unsafe(`DELETE FROM learner_home_exam_subject_results WHERE user_id = '${user}'`);
     await db.sql.unsafe(`DELETE FROM learner_home_exams WHERE user_id = '${user}'`);
+  });
+
+  it("W4-N review-item and insight tables: version-keyed composite PKs, exact column sets (no watermark, no owner-only fields), read indexes", async () => {
+    const pkOf = async (table: string) =>
+      (
+        await db.sql.unsafe(`
+          SELECT a.attname FROM pg_index i
+          JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = ANY(i.indkey)
+          WHERE i.indrelid = '${table}'::regclass AND i.indisprimary ORDER BY array_position(i.indkey::int[], a.attnum)`)
+      ).map((r) => String(r.attname));
+    const colsOf = async (table: string) =>
+      (await db.sql.unsafe(`SELECT column_name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = '${table}'`))
+        .map((c) => String(c.column_name))
+        .sort();
+    expect(await pkOf("learner_home_review_items")).toEqual(["projection_version", "user_id", "review_item_id"]);
+    expect(await pkOf("learner_home_insights")).toEqual(["projection_version", "user_id", "insight_id"]);
+    expect(await colsOf("learner_home_review_items")).toEqual([
+      "created_at",
+      "current_step",
+      "lapse_count",
+      "next_review_date",
+      "projection_version",
+      "ref_type",
+      "review_item_id",
+      "status",
+      "topic_id",
+      "updated_at",
+      "user_id",
+      "wrong_answer_id",
+    ]);
+    expect(await colsOf("learner_home_insights")).toEqual([
+      "body",
+      "created_at",
+      "insight_created_at",
+      "insight_id",
+      "insight_type",
+      "projection_version",
+      "severity",
+      "status",
+      "subject_id",
+      "title",
+      "topic_id",
+      "updated_at",
+      "user_id",
+    ]);
+    const idx = await db.sql.unsafe(`
+      SELECT indexname, indexdef FROM pg_indexes WHERE schemaname = current_schema()
+      AND indexname IN ('idx_learner_home_review_items_due', 'idx_learner_home_insights_user') ORDER BY indexname`);
+    expect(idx.map((r) => String(r.indexdef))).toEqual([
+      expect.stringMatching(/\(projection_version, user_id, insight_created_at DESC, insight_id\)/),
+      expect.stringMatching(/\(projection_version, user_id, next_review_date, review_item_id\)/),
+    ]);
+  });
+
+  it("W4-N review-item table refuses values outside the closed live-state domain (and accepts its boundaries, unknown owner strings included)", async () => {
+    const user = randomUUID();
+    const row = (over: Record<string, string> = {}) => {
+      const v = {
+        projection_version: "1",
+        user_id: `'${user}'`,
+        review_item_id: `'${randomUUID()}'`,
+        ref_type: "'konu'",
+        current_step: "1",
+        next_review_date: "'2026-09-07'",
+        status: "'aktif'",
+        lapse_count: "0",
+        ...over,
+      };
+      return `INSERT INTO learner_home_review_items (${Object.keys(v).join(",")}) VALUES (${Object.values(v).join(",")})`;
+    };
+    for (const step of ["1", "3", "7", "14", "30"]) await db.sql.unsafe(row({ current_step: step }));
+    // bounded strings, not enums: a value the dashboard does not know is kept; boundaries in code points
+    await db.sql.unsafe(row({ ref_type: `'${"\u{1F4DA}".repeat(24)}'`, status: "'z'", topic_id: `'${"\u{1F4DA}".repeat(128)}'`, lapse_count: "32767" }));
+    await db.sql.unsafe(row({ ref_type: "'x'", status: `'${"s".repeat(24)}'`, topic_id: "''", wrong_answer_id: `'${randomUUID()}'` }));
+    const bad: Array<Record<string, string>> = [
+      { ref_type: "''" },
+      { ref_type: `'${"r".repeat(25)}'` },
+      { status: "''" },
+      { status: `'${"\u{1F4DA}".repeat(25)}'` },
+      { topic_id: `'${"t".repeat(129)}'` },
+      { current_step: "2" },
+      { current_step: "0" },
+      { lapse_count: "-1" },
+      { lapse_count: "32768" },
+      { projection_version: "0" },
+    ];
+    for (const b of bad) {
+      await expect(db.sql.unsafe(row(b)), JSON.stringify(b)).rejects.toThrow();
+    }
+    await db.sql.unsafe(`DELETE FROM learner_home_review_items WHERE user_id = '${user}'`);
+  });
+
+  it("W4-N insight table refuses values outside the closed insight domain (and accepts its boundaries)", async () => {
+    const user = randomUUID();
+    const row = (over: Record<string, string> = {}) => {
+      const v = {
+        projection_version: "1",
+        user_id: `'${user}'`,
+        insight_id: `'${randomUUID()}'`,
+        insight_type: "'zayif_konu'",
+        severity: "'bilgi'",
+        status: "'aktif'",
+        title: "'t'",
+        body: "'b'",
+        insight_created_at: "'2026-09-07T08:30:00.000001Z'",
+        ...over,
+      };
+      return `INSERT INTO learner_home_insights (${Object.keys(v).join(",")}) VALUES (${Object.values(v).join(",")})`;
+    };
+    const types = ["zayif_konu", "dusus_trendi", "yukselis_trendi", "tekrar_birikimi", "davranissal", "sure_yonetimi", "agirlik_sapmasi", "devir_tikanmasi"];
+    for (const t of types) await db.sql.unsafe(row({ insight_type: `'${t}'` }));
+    for (const sev of ["bilgi", "uyari", "kritik"]) await db.sql.unsafe(row({ severity: `'${sev}'` }));
+    for (const st of ["aktif", "okundu", "cozuldu", "arsiv"]) await db.sql.unsafe(row({ status: `'${st}'` }));
+    await db.sql.unsafe(
+      row({
+        title: `'${"\u{1F4DA}".repeat(200)}'`,
+        body: `'${"\u{1F4DA}".repeat(2000)}'`,
+        subject_id: `'${"s".repeat(128)}'`,
+        topic_id: `'${"\u{1F4DA}".repeat(128)}'`,
+      }),
+    );
+    await db.sql.unsafe(row({ subject_id: "''", topic_id: "''" }));
+    const bad: Array<Record<string, string>> = [
+      { insight_type: "'other'" },
+      { severity: "'orta'" },
+      { status: "'silindi'" },
+      { title: "''" },
+      { title: `'${"x".repeat(201)}'` },
+      { body: "''" },
+      { body: `'${"\u{1F4DA}".repeat(2001)}'` },
+      { subject_id: `'${"s".repeat(129)}'` },
+      { topic_id: `'${"t".repeat(129)}'` },
+      { projection_version: "0" },
+    ];
+    for (const b of bad) {
+      await expect(db.sql.unsafe(row(b)), JSON.stringify(b)).rejects.toThrow();
+    }
+    await db.sql.unsafe(`DELETE FROM learner_home_insights WHERE user_id = '${user}'`);
   });
 
   it("exports a connection-owning migrate entry that refuses to run without its own URL", async () => {

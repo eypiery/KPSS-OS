@@ -14,7 +14,7 @@
  *   projection_quarantine      consumer-owned poison isolation / re-drive state
  *   projection_subject_fence   LOCAL anti-resurrection fence for a purged user
  *
- * W4-I / W4-L / W4-M append the LearnerHome rows of the three bound sources (sections E, F and I);
+ * W4-I / W4-L / W4-M / W4-N append the LearnerHome rows of the five bound sources (sections E, F, I, J and K);
  * there is still no generic LearnerHomeReadModel table. There is NO consumer inbox (ordered streams
  * are naturally idempotent through `last_applied_sequence`), NO preparation id and
  * NO cross-domain foreign key.
@@ -318,6 +318,84 @@ export async function runReadApiMigrations(sql: postgres.Sql): Promise<void> {
           ),
           CONSTRAINT chk_learner_home_exam_subject_results_net CHECK (net BETWEEN -999.99 AND 999.99)
       );
+    `;
+
+    // J. LearnerHome review-item rows (W4-N, docs/architecture/W4N_REMAINING_TILE_SOURCES.md §1 / §3, append-only). One row per
+    // LIVE spaced-repetition review item of the Progress owner, keyed by the projection VERSION + learner + the owner's item id,
+    // so a rebuild writes beside the live version; the watermark is the checkpoint's. The CHECKs mirror the closed
+    // `review.item.changed` v1 live state: `ref_type` / `status` are the owner's bounded strings (1..24 code points, NOT closed
+    // enums), `topic_id` may be NULL or any string up to 128 (an empty string included), `current_step` is the closed ladder
+    // and `lapse_count` the owner's SMALLINT range, never negative. A deleted item has no row (a tombstone deletes it). The
+    // index serves the due-queue read (`next_review_date <= today`).
+    await tx`
+      CREATE TABLE IF NOT EXISTS learner_home_review_items (
+          projection_version INTEGER NOT NULL,
+          user_id UUID NOT NULL,
+          review_item_id UUID NOT NULL,
+          ref_type TEXT NOT NULL,
+          topic_id TEXT,
+          wrong_answer_id UUID,
+          current_step SMALLINT NOT NULL,
+          next_review_date DATE NOT NULL,
+          status TEXT NOT NULL,
+          lapse_count INTEGER NOT NULL,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+          PRIMARY KEY (projection_version, user_id, review_item_id),
+          CONSTRAINT chk_learner_home_review_items_version CHECK (projection_version >= 1),
+          CONSTRAINT chk_learner_home_review_items_ref_type CHECK (char_length(ref_type) BETWEEN 1 AND 24),
+          CONSTRAINT chk_learner_home_review_items_topic CHECK (topic_id IS NULL OR char_length(topic_id) <= 128),
+          CONSTRAINT chk_learner_home_review_items_step CHECK (current_step IN (1, 3, 7, 14, 30)),
+          CONSTRAINT chk_learner_home_review_items_status CHECK (char_length(status) BETWEEN 1 AND 24),
+          CONSTRAINT chk_learner_home_review_items_lapses CHECK (lapse_count BETWEEN 0 AND 32767)
+      );
+    `;
+    await tx`
+      CREATE INDEX IF NOT EXISTS idx_learner_home_review_items_due
+        ON learner_home_review_items (projection_version, user_id, next_review_date, review_item_id);
+    `;
+
+    // K. LearnerHome insight rows (W4-N, §2 / §3, append-only). One row per insight of the Analytics owner (every status), keyed
+    // by the projection VERSION + learner + the owner's insight id. The CHECKs mirror the closed `insight.changed` v1 state: the
+    // three closed enums, the display text the strip shows (title 1..200, body 1..2000 code points — the producer degrades a
+    // longer or empty stored value on the wire), the keys NULL or up to 128. `insight_created_at` is the owner's `createdAt`
+    // (the strip's ordering key), distinct from this row's own `created_at`. An insight TOMBSTONE (W4-N §6 — a backup import
+    // removed the insight) deletes its row; account deletion is covered by `fenceAndPurgeUser`.
+    await tx`
+      CREATE TABLE IF NOT EXISTS learner_home_insights (
+          projection_version INTEGER NOT NULL,
+          user_id UUID NOT NULL,
+          insight_id UUID NOT NULL,
+          insight_type TEXT NOT NULL,
+          severity TEXT NOT NULL,
+          status TEXT NOT NULL,
+          title TEXT NOT NULL,
+          body TEXT NOT NULL,
+          subject_id TEXT,
+          topic_id TEXT,
+          insight_created_at TIMESTAMPTZ NOT NULL,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+          PRIMARY KEY (projection_version, user_id, insight_id),
+          CONSTRAINT chk_learner_home_insights_version CHECK (projection_version >= 1),
+          CONSTRAINT chk_learner_home_insights_type CHECK (
+            insight_type IN (
+              'zayif_konu', 'dusus_trendi', 'yukselis_trendi', 'tekrar_birikimi',
+              'davranissal', 'sure_yonetimi', 'agirlik_sapmasi', 'devir_tikanmasi'
+            )
+          ),
+          CONSTRAINT chk_learner_home_insights_severity CHECK (severity IN ('bilgi', 'uyari', 'kritik')),
+          CONSTRAINT chk_learner_home_insights_status CHECK (status IN ('aktif', 'okundu', 'cozuldu', 'arsiv')),
+          CONSTRAINT chk_learner_home_insights_title CHECK (char_length(title) BETWEEN 1 AND 200),
+          CONSTRAINT chk_learner_home_insights_body CHECK (char_length(body) BETWEEN 1 AND 2000),
+          CONSTRAINT chk_learner_home_insights_keys CHECK (
+            (subject_id IS NULL OR char_length(subject_id) <= 128) AND (topic_id IS NULL OR char_length(topic_id) <= 128)
+          )
+      );
+    `;
+    await tx`
+      CREATE INDEX IF NOT EXISTS idx_learner_home_insights_user
+        ON learner_home_insights (projection_version, user_id, insight_created_at DESC, insight_id);
     `;
   });
 }

@@ -2,7 +2,8 @@
  * @fileoverview W4-J public surface of the historical bootstrap: domain types, the three components and the orchestrator that
  * composes them. W4-L generalised them per source (one paged-snapshot core with a Progress and a Planner adapter, one attacher
  * core with a study-session and a planner binding, one per-source orchestrator); W4-M adds the Exams adapter and attacher on the
- * same cores. Library exports only; no worker, scheduler or entrypoint.
+ * same cores, W4-N the Progress review-item and the Analytics insight ones. Library exports only; no worker, scheduler or
+ * entrypoint.
  */
 
 export {
@@ -69,6 +70,20 @@ export {
   type ExamsSnapshotFetcherOptions,
 } from "./exams-snapshot-fetcher.js";
 export {
+  REVIEW_ITEM_SNAPSHOT_PAGE_ITEMS,
+  createReviewItemSnapshotFetcher,
+  type ReviewItemSnapshotFetchResult,
+  type ReviewItemSnapshotFetcher,
+  type ReviewItemSnapshotFetcherOptions,
+} from "./review-item-snapshot-fetcher.js";
+export {
+  INSIGHTS_SNAPSHOT_PAGE_INSIGHTS,
+  createInsightsSnapshotFetcher,
+  type InsightsSnapshotFetchResult,
+  type InsightsSnapshotFetcher,
+  type InsightsSnapshotFetcherOptions,
+} from "./insights-snapshot-fetcher.js";
+export {
   createL4SnapshotAttacher,
   createSourceL4SnapshotAttacher,
   type L4AttachFunction,
@@ -92,6 +107,18 @@ export {
   type ExamsSnapshotAttacher,
   type ExamsSnapshotAttacherOptions,
 } from "./exams-snapshot-attacher.js";
+export {
+  createReviewItemSnapshotAttacher,
+  type ReviewItemL4AttachFunction,
+  type ReviewItemSnapshotAttacher,
+  type ReviewItemSnapshotAttacherOptions,
+} from "./review-item-snapshot-attacher.js";
+export {
+  createInsightsSnapshotAttacher,
+  type InsightsL4AttachFunction,
+  type InsightsSnapshotAttacher,
+  type InsightsSnapshotAttacherOptions,
+} from "./insights-snapshot-attacher.js";
 export {
   createSourceBootstrapOrchestrator,
   type SourceBootstrapOrchestrator,

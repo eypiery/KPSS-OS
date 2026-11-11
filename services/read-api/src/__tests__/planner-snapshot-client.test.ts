@@ -241,17 +241,18 @@ describe("W4-L planner snapshot client — what a 200 must be", () => {
     );
   });
 
-  it("W4-L D7: the bound is 8 MiB — the helper's wider ceiling reserved for this client (and, since W4-M, the Exams snapshot client); every other client keeps the 1 MiB ceiling", () => {
+  it("W4-L D7: the bound is 8 MiB — the helper's wider ceiling reserved for this client (and, since W4-M / W4-N, the Exams and the Analytics insight snapshot clients); every other client keeps the 1 MiB ceiling", () => {
     expect(PLANNER_SNAPSHOT_MAX_RESPONSE_BYTES).toBe(8 * 1024 * 1024);
     expect(PLANNER_SNAPSHOT_MAX_RESPONSE_BYTES).toBe(MAX_SOURCE_RESPONSE_BYTES_EXTENDED_CEILING);
     expect(MAX_SOURCE_RESPONSE_BYTES_CEILING).toBe(1024 * 1024);
-    // only this client and the W4-M Exams snapshot client (exact files) select the wider ceiling (source modules, not tests)
+    // only this client, the W4-M Exams and the W4-N Analytics insight snapshot clients (exact files) select the wider ceiling
+    // (source modules, not tests)
     const sourcesDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "sources");
     const selecting = readdirSync(sourcesDir)
       .filter((f) => f.endsWith(".ts"))
       .filter((f) => /responseBoundCeiling:\s*"extended"/.test(readFileSync(path.join(sourcesDir, f), "utf8")))
       .sort();
-    expect(selecting).toEqual(["exams-snapshot-client.ts", "planner-snapshot-client.ts"]);
+    expect(selecting).toEqual(["exams-snapshot-client.ts", "insights-snapshot-client.ts", "planner-snapshot-client.ts"]);
   });
 
   it("W4-L D7: a contract-worst-case 10-day page (100 tasks a day, 4-byte titles escaped, 128-character keys) fits well under the bound", async () => {

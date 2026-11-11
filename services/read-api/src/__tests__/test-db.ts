@@ -101,9 +101,9 @@ export async function createTestL4Database(): Promise<TestDb> {
 
 /**
  * The accepted Node backbone transport schema, as the reader depends on it. It is pinned to the
- * producers' own DDL (Progress, Planner and — W4-M — Exams; W4-L D1: envelope bound 262 144 bytes) by
+ * producers' own DDL (Progress, Planner, Exams (W4-M) and Analytics (W4-N); W4-L D1: envelope bound 262 144 bytes) by
  * `backbone-reader.test.ts` (which reads those files as TEXT — nothing is imported from `progress-api` / `planner-api` /
- * `exams-api`).
+ * `exams-api` / `analytics-api`).
  */
 export const BACKBONE_TRANSPORT_DDL = [
   `CREATE SCHEMA IF NOT EXISTS event_backbone`,

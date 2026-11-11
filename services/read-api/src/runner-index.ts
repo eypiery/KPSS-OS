@@ -4,11 +4,19 @@
  *   npm run runner -w @kpss/read-api
  *
  * Required configuration (fail closed, no fallbacks — see config.ts and the README): the L4 and backbone database
- * URLs, the platform, Progress, Planner and Exams destinations with their pair credentials, and the shared source timeout / attempt
- * bounds. The event backbone schema is owned and migrated by its producers, never here.
+ * URLs, the platform, Progress, Planner, Exams and Analytics destinations with their pair credentials, and the shared source timeout /
+ * attempt bounds (the Progress destination serves both the study-session and the review-item snapshot). The event backbone schema
+ * is owned and migrated by its producers, never here.
  */
 
-import { resolveExamsSourceConfig, resolvePlannerSourceConfig, resolvePlatformSourceConfig, resolveProgressSourceConfig, resolveReadApiConfig } from "./config.js";
+import {
+  resolveAnalyticsSourceConfig,
+  resolveExamsSourceConfig,
+  resolvePlannerSourceConfig,
+  resolvePlatformSourceConfig,
+  resolveProgressSourceConfig,
+  resolveReadApiConfig,
+} from "./config.js";
 import { runReadApiMigrations } from "./db/migrate.js";
 import { createReadApiRuntime, runnerOptionsFor } from "./runtime/composition.js";
 import { runProjectionLoop, type RunnerLogger } from "./runtime/projection-runner.js";
@@ -41,6 +49,7 @@ async function main(): Promise<void> {
     progress: resolveProgressSourceConfig(),
     planner: resolvePlannerSourceConfig(),
     exams: resolveExamsSourceConfig(),
+    analytics: resolveAnalyticsSourceConfig(),
   });
 
   try {

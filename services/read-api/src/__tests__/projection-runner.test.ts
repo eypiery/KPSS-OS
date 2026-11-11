@@ -5,6 +5,8 @@
  * one-target list unchanged, and the multi-source suite proves backoff keyed by source + learner, interleaving, rotation and
  * per-target failure isolation.
  * W4-M — the runtime binds THREE sources: the rotation is proven over three targets, and the exams binding is pinned.
+ * W4-N — the runtime binds FIVE sources: the rotation is proven over five targets, and the review-item and insight bindings
+ * are pinned.
  */
 
 import { describe, expect, it } from "vitest";
@@ -13,6 +15,8 @@ import type { StudySessionBootstrapResult } from "../bootstrap/index.js";
 import { studySessionsSourceBinding, STUDY_SESSIONS_SOURCE_NAME, LEARNER_HOME_PROJECTION } from "../projection/study-session-source.js";
 import { plannerDaysSourceBinding, PLANNER_DAYS_SOURCE_NAME } from "../projection/planner-days-source.js";
 import { assessmentExamsSourceBinding, ASSESSMENT_EXAMS_SOURCE_NAME } from "../projection/assessment-exams-source.js";
+import { progressReviewItemsSourceBinding, PROGRESS_REVIEW_ITEMS_SOURCE_NAME } from "../projection/progress-review-items-source.js";
+import { analyticsInsightsSourceBinding, ANALYTICS_INSIGHTS_SOURCE_NAME } from "../projection/analytics-insights-source.js";
 
 const A = "00000000-0000-4000-8000-00000000000a";
 const B = "00000000-0000-4000-8000-00000000000b";
@@ -437,6 +441,33 @@ describe("bootstrap sweep — several sources (W4-L)", () => {
     expect(log.map((l) => l.source).slice(0, 6)).toEqual([S, P, E, S, P, E]);
   });
 
+  it("W4-N: with FIVE sources the leading one rotates through all five, so each gets a turn under a tight budget", async () => {
+    const [E, R, I] = [ASSESSMENT_EXAMS_SOURCE_NAME, PROGRESS_REVIEW_ITEMS_SOURCE_NAME, ANALYTICS_INSIGHTS_SOURCE_NAME];
+    const log: Array<{ source: string; userId: string; at: number }> = [];
+    const many = Array.from({ length: 10 }, (_, i) => uuid(i + 1));
+    const costly = (source: string): BootstrapTarget => {
+      const t = target(source, () => h, log, { warming: () => many, result: (u) => failed(u) });
+      return {
+        ...t,
+        bootstrapLearner: async (u) => {
+          const r = await t.bootstrapLearner(u);
+          void h.options.sleep?.(30, new AbortController().signal);
+          return r;
+        },
+      };
+    };
+    const h: ReturnType<typeof harness> = harness({
+      maxSteps: 10,
+      idleSleepMs: 10,
+      bootstrapIntervalMs: 1,
+      sweepBudgetMs: 25,
+      learnerRetryBaseMs: 60_000,
+      bootstrapTargets: [costly(S), costly(P), costly(E), costly(R), costly(I)],
+    });
+    await h.run();
+    expect(log.map((l) => l.source).slice(0, 10)).toEqual([S, P, E, R, I, S, P, E, R, I]);
+  });
+
   it("a source whose listing throws is skipped for that sweep; the other source is still bootstrapped and consumption goes on", async () => {
     const log: Array<{ source: string; userId: string; at: number }> = [];
     const errors: Array<{ event: string; fields?: Record<string, unknown> }> = [];
@@ -521,6 +552,43 @@ describe("planner source binding (W4-L)", () => {
     expect(b.userIdOf({ payload: { userId: 7 } })).toBeNull();
     expect(b.userIdOf({})).toBeNull();
     expect(b.streamOf({ aggregateId: A })).toBe(A);
+  });
+});
+
+describe("review-item and insight source bindings (W4-N)", () => {
+  it("binds exactly review.item.changed v1, SNAPSHOT_REQUIRED, owned by the producer-validated payload.userId (live or tombstone), one stream per learner", () => {
+    const b = progressReviewItemsSourceBinding();
+    expect(b.sourceName).toBe("progress.review_items");
+    expect(b.sourceName).toBe(PROGRESS_REVIEW_ITEMS_SOURCE_NAME);
+    expect(b.subscription).toEqual({ eventType: "review.item.changed", contractMajor: 1 });
+    expect(b.bootstrapMode).toBe("SNAPSHOT_REQUIRED");
+    expect(b.orderingModel).toBe("PRODUCER_SEQUENCE");
+    expect(b.userIdOf({ payload: { userId: A, reviewItemId: B, deleted: true } })).toBe(A);
+    expect(b.userIdOf({ payload: { userId: 7 } })).toBeNull();
+    expect(b.userIdOf({})).toBeNull();
+    expect(b.streamOf({ aggregateId: A })).toBe(A);
+  });
+
+  it("binds exactly insight.changed v1, SNAPSHOT_REQUIRED, owned by the producer-validated payload.userId, one stream per learner", () => {
+    const b = analyticsInsightsSourceBinding();
+    expect(b.sourceName).toBe("analytics.insights");
+    expect(b.sourceName).toBe(ANALYTICS_INSIGHTS_SOURCE_NAME);
+    expect(b.subscription).toEqual({ eventType: "insight.changed", contractMajor: 1 });
+    expect(b.bootstrapMode).toBe("SNAPSHOT_REQUIRED");
+    expect(b.orderingModel).toBe("PRODUCER_SEQUENCE");
+    expect(b.userIdOf({ payload: { userId: B, insightId: A } })).toBe(B);
+    expect(b.userIdOf({ payload: { userId: null } })).toBeNull();
+    expect(b.userIdOf({})).toBeNull();
+    expect(b.streamOf({ aggregateId: B })).toBe(B);
+  });
+
+  it("the five source names are distinct (one checkpoint key per source for the same learner stream)", () => {
+    const names = [STUDY_SESSIONS_SOURCE_NAME, PLANNER_DAYS_SOURCE_NAME, ASSESSMENT_EXAMS_SOURCE_NAME, PROGRESS_REVIEW_ITEMS_SOURCE_NAME, ANALYTICS_INSIGHTS_SOURCE_NAME];
+    expect(new Set(names).size).toBe(5);
+    const events = [studySessionsSourceBinding(), plannerDaysSourceBinding(), assessmentExamsSourceBinding(), progressReviewItemsSourceBinding(), analyticsInsightsSourceBinding()].map(
+      (b) => b.subscription.eventType,
+    );
+    expect(new Set(events).size).toBe(5);
   });
 });
 

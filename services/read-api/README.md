@@ -1,4 +1,4 @@
-# @kpss/read-api — Read API & Operational Projections (W4-B substrate, W4-D/F/H source clients, W4-J bootstrap, W4-K runtime, W4-L Planner source, W4-M Assessment source)
+# @kpss/read-api — Read API & Operational Projections (W4-B substrate, W4-D/F/H source clients, W4-J bootstrap, W4-K runtime, W4-L Planner source, W4-M Assessment source, W4-N review-item and insight sources)
 
 The Node capability **"Read API & Operational Projections"** (PLATFORM_ARCHITECTURE §R4) as a distinct
 service, separate from `analytics-api` (the sealed Insights context), from Progress and from the BFF.
@@ -26,6 +26,10 @@ client, its L4 rows and its historical bootstrap, composed beside the study sess
 
 **Slice W4-M binds the third ordered source**: the Assessment `assessment.exam.changed` v1 stream (practice exams), its
 one-page snapshot client, its L4 rows and its historical bootstrap, composed beside the other two (below).
+
+**Slice W4-N binds the fourth and fifth ordered sources**: the Progress `review.item.changed` v1 stream (spaced-repetition
+review items, a second aggregate of the Progress owner) and the Analytics `insight.changed` v1 stream (the insight strip),
+each with its one-page snapshot client, L4 rows and historical bootstrap, composed beside the other three (below).
 
 ## The runtime (W4-K)
 
@@ -126,6 +130,60 @@ Spec: `docs/architecture/W4M_ASSESSMENT_SOURCE.md` §4. The practice exams of `s
 - The end-to-end test drives `assessment.exam.changed` events (a tombstone included) and a stand-in Exams owner (the
   §2.2 route, paginated, snapshot order) through buffering, bootstrap and live application next to the other two
   sources, also through the runner loop with all three targets.
+
+## The review-item and insight sources (W4-N)
+
+Spec: `docs/architecture/W4N_REMAINING_TILE_SOURCES.md` §3. Both are `SNAPSHOT_REQUIRED` ordered sources that follow the
+W4-M precedent file for file.
+
+- **Snapshot clients**:
+  - `src/sources/review-item-snapshot-client.ts`: `progress.getReviewItemSnapshot` v1 over
+    `GET /v1/internal/progress/review-items/snapshot?userId=&cursor=&limit=` — a **second route of the SAME Progress
+    destination**, so it is configured from the Progress settings (`PROGRESS_API_BASE_URL`, `READ_API_PROGRESS_SERVICE_SECRET`)
+    and adds no variable; it is still its own client, never composed with the study-session one. Live items only, page
+    order `nextReviewDate` ASC then `reviewItemId` ASC, `limit` 1–200. Response bound: the helper's **default 1 MiB**
+    ceiling (a contract-worst-case 200-item page with escaped astral strings, ≈ 0.5 MB, is pinned under it).
+  - `src/sources/insights-snapshot-client.ts`: `analytics.getInsightSnapshot` v1 over
+    `GET /v1/internal/insights/snapshot?userId=&cursor=&limit=` (the Analytics pair credential). Every insight (all
+    statuses), page order `createdAt` DESC (compared as an instant) then `insightId` ASC, `limit` 1–100. The pages carry the
+    strip's display text (title ≤ 200, body ≤ 2 000 code points), so the response bound is the helper's wider **8 MiB**
+    ceiling — now selectable by exactly three clients (Planner, Exams, insights); a contract-worst-case 100-insight page
+    (≈ 3 MB escaped) is pinned between 1 MiB and the bound.
+  - Typed outcomes as the other snapshot clients: `PAGE`, `SNAPSHOT_STALE` (409 + `CONFLICT` + detail), `INVALID_CURSOR`
+    (400 + `BAD_REQUEST` + detail), `AUTH_CONFIG_FAILURE`, `INVALID_RESPONSE` (malformed, not the contract's strict page,
+    another learner on the page or on any item, more items than the limit, not strictly in snapshot order, untyped 400 /
+    409 / 404, other status) and `UNAVAILABLE`. Cursors are opaque.
+- **L4 rows** (`src/db/migrate.ts`, append-only sections J and K):
+  - `learner_home_review_items` (PK `projection_version`, `user_id`, `review_item_id`; `ref_type`, `topic_id`,
+    `wrong_answer_id`, `current_step`, `next_review_date`, `status`, `lapse_count`; index on
+    `(projection_version, user_id, next_review_date, review_item_id)` for the due queue). CHECKs = the contract:
+    `ref_type` / `status` bounded strings of 1–24 code points (NOT closed enums — an owner value the dashboard does not
+    know is kept), `topic_id` NULL or ≤ 128 (empty allowed), step ∈ {1, 3, 7, 14, 30}, lapses 0–32767.
+  - `learner_home_insights` (PK `projection_version`, `user_id`, `insight_id`; `insight_type`, `severity`, `status`,
+    `title`, `body`, `subject_id`, `topic_id`, `insight_created_at` = the owner's `createdAt`; index on
+    `(projection_version, user_id, insight_created_at DESC, insight_id)`). CHECKs = the contract: the three closed enums,
+    title 1–200, body 1–2 000, keys NULL or ≤ 128.
+  - Both are in `L4_TABLE_INVENTORY` and purged by user id (`fenceAndPurgeUser`).
+- **Projectors**: `progress-review-item-projector.ts` (a live state upserts the item; a tombstone deletes it, a no-op for
+  an item the store does not hold) and `analytics-insight-projector.ts` (a live state upserts the insight; a tombstone —
+  W4-N §6, an insights import removed it — deletes it, a no-op for an insight the store does not hold; account deletion
+  is the purge). An invalid envelope, an owner / sequence / event-id mismatch, or a contract-valid value
+  with no SQL form (a year-0000 date / timestamp, a string holding U+0000 — no owner column can hold either) is poison.
+- **Snapshot attach**: `progress-review-item-snapshot.ts` / `analytics-insight-snapshot.ts` — replace-at-watermark of the
+  learner's whole state through the generic `attachSnapshotAtWatermark`, written by the projectors' own upserts.
+- **Bindings**: `progress-review-items-source.ts` (source `progress.review_items`, `review.item.changed` major 1) and
+  `analytics-insights-source.ts` (source `analytics.insights`, `insight.changed` major 1); both `PRODUCER_SEQUENCE`,
+  `SNAPSHOT_REQUIRED`, stream = `aggregateId`, owner = `payload.userId`. The review-item stream of a learner is separate from
+  the same learner's study-session stream (its own checkpoint key).
+- **Bootstrap**: adapters on the one paged-snapshot core (`review-item-snapshot-fetcher.ts`, **200** items per page — the
+  contract maximum; `insights-snapshot-fetcher.ts`, **50** insights per page), bindings of the generic attacher
+  (`review-item-snapshot-attacher.ts`, `insights-snapshot-attacher.ts`) and the per-source orchestrator, sharing the one
+  precondition resolver.
+- **Runtime**: the composition root binds all FIVE sources into the one backbone pass and exposes five bootstrap targets
+  (`runtime.reviewItemsOrchestrator`, `runtime.insightsOrchestrator`); `projectionStats().bySource` has five entries.
+- The end-to-end test drives both event types (a review-item tombstone included) against the Progress stand-in's second
+  route and an Analytics stand-in, through buffering, bootstrap and live application next to the other three sources, also
+  through the runner loop with all five targets.
 
 ## What it is
 
@@ -258,7 +316,7 @@ RYW overlay, no rebuild workflow, no user-roster enumeration (a learner enters t
 event), no new neutral contract and no Spring migration (see `docs/architecture/WAVE4_REMAINING_PLAN.md`).
 `src/__tests__/scope-fence.test.ts` fails if any of that appears: outbound HTTP only under `src/sources/`,
 `fetch` only in the shared helper, each owner's vocabulary only in its own approved client (and each owner's
-configuration names only in `config.ts`), exactly four owner routes, client composition only in the W4-J
+configuration names only in `config.ts`), exactly seven owner routes (W4-N), client composition only in the W4-J
 bootstrap and the W4-K composition root, signal handling / process exit only in the runner entry, and no L4
 coupling or state in the sources layer.
 
@@ -300,6 +358,17 @@ The Exams snapshot client (W4-M) adds two more server-only settings, **required 
 |---|---|
 | `EXAMS_API_BASE_URL` | The Exams API (http/https, no embedded credentials, query or fragment; a base path prefix is kept). |
 | `READ_API_EXAMS_SERVICE_SECRET` | The Stage-1 **pair** credential of caller `read-api` for **Exams only** — never the Exams owner's own Stage-0 secret. It must **differ** from `KPSS_PLATFORM_SERVICE_SECRET`, `READ_API_PROGRESS_SERVICE_SECRET` and `READ_API_PLANNER_SERVICE_SECRET` (checked from every resolver); a deployment registers `read-api → <this credential>` in the Exams owner's `EXAMS_SERVICE_AUTH_CALLERS_JSON`. |
+
+The insight snapshot client (W4-N) adds two more server-only settings, **required with no default and no fallback**:
+
+| Variable | Use |
+|---|---|
+| `ANALYTICS_API_BASE_URL` | The Analytics API (http/https, no embedded credentials, query or fragment; a base path prefix is kept). |
+| `READ_API_ANALYTICS_SERVICE_SECRET` | The Stage-1 **pair** credential of caller `read-api` for **Analytics only** — never the Analytics owner's own Stage-0 secret. It must **differ** from every other destination credential (checked from every resolver); a deployment registers `read-api → <this credential>` in the Analytics owner's `ANALYTICS_SERVICE_AUTH_CALLERS_JSON`. |
+
+The review-item snapshot client (W4-N) is a second route of the **Progress** destination: it reuses
+`PROGRESS_API_BASE_URL` and `READ_API_PROGRESS_SERVICE_SECRET` (Progress's `PROGRESS_SERVICE_AUTH_CALLERS_JSON` entry for
+`read-api` must authorize both snapshot routes) and adds no variable.
 
 The Account materialization-eligibility client (W4-H) calls the platform internal API destination and reuses
 `KPSS_PLATFORM_API_BASE_URL` and `KPSS_PLATFORM_SERVICE_SECRET` along with the shared timeout and retry variables;

@@ -3,7 +3,9 @@
  * sources and the owner clients into a runnable projection. W4-L binds the SECOND source: the Planner day stream next to the
  * Progress study-session stream, each with its own projector, snapshot client, fetcher adapter, attacher and orchestrator,
  * all sharing the one backbone pass, the one precondition resolver and the one L4 projection identity. W4-M binds the THIRD:
- * the Assessment exam stream, wired the same way.
+ * the Assessment exam stream, wired the same way. W4-N binds the FOURTH and FIFTH: the Progress review-item stream (a second
+ * route of the SAME Progress destination, so its client is configured from the Progress settings) and the Analytics insight
+ * stream (its own destination).
  *
  * Everything is configured explicitly from the fail-closed resolvers in `config.ts`; nothing here reads the
  * environment itself. The owner clients stay uncomposed with one another — only this root wires them, through the
@@ -16,18 +18,24 @@ import { consumeBatchOnce, type BoundSource } from "../backbone/consumer-batch.j
 import {
   createExamsSnapshotAttacher,
   createExamsSnapshotFetcher,
+  createInsightsSnapshotAttacher,
+  createInsightsSnapshotFetcher,
   createL4SnapshotAttacher,
   createPlannerSnapshotAttacher,
   createPlannerSnapshotFetcher,
   createPreconditionResolver,
   createProgressSnapshotFetcher,
+  createReviewItemSnapshotAttacher,
+  createReviewItemSnapshotFetcher,
   createSourceBootstrapOrchestrator,
   createStudySessionBootstrapOrchestrator,
   type SourceBootstrapOrchestrator,
   type StudySessionBootstrapOrchestrator,
 } from "../bootstrap/index.js";
-import type { ExamsSourceConfig, PlannerSourceConfig, PlatformSourceConfig, ProgressSourceConfig } from "../config.js";
+import type { AnalyticsSourceConfig, ExamsSourceConfig, PlannerSourceConfig, PlatformSourceConfig, ProgressSourceConfig } from "../config.js";
 import { createReadApiDbClient, createBackboneClient } from "../db/client.js";
+import { createAnalyticsInsightProjector } from "../projection/analytics-insight-projector.js";
+import { ANALYTICS_INSIGHTS_SOURCE_NAME, analyticsInsightsSourceBinding } from "../projection/analytics-insights-source.js";
 import { createAssessmentExamProjector } from "../projection/assessment-exam-projector.js";
 import { ASSESSMENT_EXAMS_SOURCE_NAME, assessmentExamsSourceBinding } from "../projection/assessment-exams-source.js";
 import type { RetryPolicy } from "../projection/model.js";
@@ -35,13 +43,17 @@ import { getProjectionStats } from "../projection/observability.js";
 import type { OrderedSourceBinding } from "../projection/ordered-source.js";
 import { createPlannerDayProjector } from "../projection/planner-day-projector.js";
 import { PLANNER_DAYS_SOURCE_NAME, plannerDaysSourceBinding } from "../projection/planner-days-source.js";
+import { createProgressReviewItemProjector } from "../projection/progress-review-item-projector.js";
+import { PROGRESS_REVIEW_ITEMS_SOURCE_NAME, progressReviewItemsSourceBinding } from "../projection/progress-review-items-source.js";
 import { createStudySessionProjector } from "../projection/study-session-projector.js";
 import { LEARNER_HOME_PROJECTION, STUDY_SESSIONS_SOURCE_NAME, studySessionsSourceBinding } from "../projection/study-session-source.js";
 import { createMaterializationEligibilityClient } from "../sources/account-materialization-client.js";
 import { createExamsSnapshotClient } from "../sources/exams-snapshot-client.js";
+import { createInsightsSnapshotClient } from "../sources/insights-snapshot-client.js";
 import { createPlannerSnapshotClient } from "../sources/planner-snapshot-client.js";
 import { createMigratedBaselineClient } from "../sources/preparation-baseline-client.js";
 import { createProgressSnapshotClient } from "../sources/progress-snapshot-client.js";
+import { createReviewItemSnapshotClient } from "../sources/review-item-snapshot-client.js";
 import type { BootstrapTarget, ConsumePassResult, ProjectionRunnerOptions, RunnerLogger } from "./projection-runner.js";
 import { listWarmingLearners } from "./warming-learners.js";
 
@@ -59,6 +71,7 @@ export interface ReadApiRuntimeSettings {
   readonly progress: ProgressSourceConfig;
   readonly planner: PlannerSourceConfig;
   readonly exams: ExamsSourceConfig;
+  readonly analytics: AnalyticsSourceConfig;
   /** In-L4 apply retry policy. Default 3 attempts. */
   readonly retry?: RetryPolicy;
   /** Backbone messages per pass. Default 100. */
@@ -73,12 +86,19 @@ export interface ReadApiRuntimeParts {
   readonly progress: ProgressSourceConfig;
   readonly planner: PlannerSourceConfig;
   readonly exams: ExamsSourceConfig;
+  readonly analytics: AnalyticsSourceConfig;
   readonly retry?: RetryPolicy;
   readonly batchSize?: number;
 }
 
 /** The sources this runtime binds, in a fixed order. */
-export const RUNTIME_SOURCE_NAMES = [STUDY_SESSIONS_SOURCE_NAME, PLANNER_DAYS_SOURCE_NAME, ASSESSMENT_EXAMS_SOURCE_NAME] as const;
+export const RUNTIME_SOURCE_NAMES = [
+  STUDY_SESSIONS_SOURCE_NAME,
+  PLANNER_DAYS_SOURCE_NAME,
+  ASSESSMENT_EXAMS_SOURCE_NAME,
+  PROGRESS_REVIEW_ITEMS_SOURCE_NAME,
+  ANALYTICS_INSIGHTS_SOURCE_NAME,
+] as const;
 export type RuntimeSourceName = (typeof RUNTIME_SOURCE_NAMES)[number];
 
 export interface ReadApiRuntime {
@@ -90,6 +110,10 @@ export interface ReadApiRuntime {
   readonly plannerOrchestrator: SourceBootstrapOrchestrator;
   /** The exams historical bootstrap (W4-M). */
   readonly examsOrchestrator: SourceBootstrapOrchestrator;
+  /** The review-item historical bootstrap (W4-N). */
+  readonly reviewItemsOrchestrator: SourceBootstrapOrchestrator;
+  /** The insight historical bootstrap (W4-N). */
+  readonly insightsOrchestrator: SourceBootstrapOrchestrator;
   /** One bootstrap duty per SNAPSHOT_REQUIRED source, for the runner's sweep. */
   readonly bootstrapTargets: readonly BootstrapTarget[];
   /** One bounded backbone pass over EVERY bound source. */
@@ -112,10 +136,14 @@ export function composeReadApiRuntime(parts: ReadApiRuntimeParts): ReadApiRuntim
   const studySessions = studySessionsSourceBinding();
   const plannerDays = plannerDaysSourceBinding();
   const assessmentExams = assessmentExamsSourceBinding();
+  const reviewItems = progressReviewItemsSourceBinding();
+  const insights = analyticsInsightsSourceBinding();
   const bound: readonly BoundSource[] = [
     { binding: studySessions, projector: createStudySessionProjector(LEARNER_HOME_PROJECTION) },
     { binding: plannerDays, projector: createPlannerDayProjector(LEARNER_HOME_PROJECTION) },
     { binding: assessmentExams, projector: createAssessmentExamProjector(LEARNER_HOME_PROJECTION) },
+    { binding: reviewItems, projector: createProgressReviewItemProjector(LEARNER_HOME_PROJECTION) },
+    { binding: insights, projector: createAnalyticsInsightProjector(LEARNER_HOME_PROJECTION) },
   ];
 
   const eligibilityClient = createMaterializationEligibilityClient({ ...parts.platform });
@@ -123,6 +151,9 @@ export function composeReadApiRuntime(parts: ReadApiRuntimeParts): ReadApiRuntim
   const progressPages = createProgressSnapshotClient({ ...parts.progress });
   const plannerPages = createPlannerSnapshotClient({ ...parts.planner });
   const examPages = createExamsSnapshotClient({ ...parts.exams });
+  // the review-item snapshot is a second route of the SAME Progress destination: same base URL, same pair credential
+  const reviewItemPages = createReviewItemSnapshotClient({ ...parts.progress });
+  const insightPages = createInsightsSnapshotClient({ ...parts.analytics });
 
   // ONE precondition resolver: eligibility and the baseline gate apply to the learner, whatever the source
   const preconditions = createPreconditionResolver({
@@ -166,6 +197,30 @@ export function composeReadApiRuntime(parts: ReadApiRuntimeParts): ReadApiRuntim
     }),
   });
 
+  const reviewItemsOrchestrator = createSourceBootstrapOrchestrator({
+    preconditions,
+    fetcher: createReviewItemSnapshotFetcher({ client: reviewItemPages }),
+    attacher: createReviewItemSnapshotAttacher({
+      sql: l4,
+      projection: LEARNER_HOME_PROJECTION,
+      sourceName: PROGRESS_REVIEW_ITEMS_SOURCE_NAME,
+      bootstrapMode: reviewItems.bootstrapMode,
+      retry,
+    }),
+  });
+
+  const insightsOrchestrator = createSourceBootstrapOrchestrator({
+    preconditions,
+    fetcher: createInsightsSnapshotFetcher({ client: insightPages }),
+    attacher: createInsightsSnapshotAttacher({
+      sql: l4,
+      projection: LEARNER_HOME_PROJECTION,
+      sourceName: ANALYTICS_INSIGHTS_SOURCE_NAME,
+      bootstrapMode: insights.bootstrapMode,
+      retry,
+    }),
+  });
+
   const warming = (sourceName: RuntimeSourceName) => (limit: number, exclude: readonly string[] = []) =>
     listWarmingLearners(l4, { projection: LEARNER_HOME_PROJECTION, sourceName, limit, excludeUserIds: exclude });
 
@@ -173,6 +228,12 @@ export function composeReadApiRuntime(parts: ReadApiRuntimeParts): ReadApiRuntim
     { source: STUDY_SESSIONS_SOURCE_NAME, listWarmingLearners: warming(STUDY_SESSIONS_SOURCE_NAME), bootstrapLearner: (userId) => orchestrator.bootstrapLearner({ userId }) },
     { source: PLANNER_DAYS_SOURCE_NAME, listWarmingLearners: warming(PLANNER_DAYS_SOURCE_NAME), bootstrapLearner: (userId) => plannerOrchestrator.bootstrapLearner({ userId }) },
     { source: ASSESSMENT_EXAMS_SOURCE_NAME, listWarmingLearners: warming(ASSESSMENT_EXAMS_SOURCE_NAME), bootstrapLearner: (userId) => examsOrchestrator.bootstrapLearner({ userId }) },
+    {
+      source: PROGRESS_REVIEW_ITEMS_SOURCE_NAME,
+      listWarmingLearners: warming(PROGRESS_REVIEW_ITEMS_SOURCE_NAME),
+      bootstrapLearner: (userId) => reviewItemsOrchestrator.bootstrapLearner({ userId }),
+    },
+    { source: ANALYTICS_INSIGHTS_SOURCE_NAME, listWarmingLearners: warming(ANALYTICS_INSIGHTS_SOURCE_NAME), bootstrapLearner: (userId) => insightsOrchestrator.bootstrapLearner({ userId }) },
   ];
 
   async function sourceStats(binding: OrderedSourceBinding): Promise<Record<string, unknown>> {
@@ -189,6 +250,8 @@ export function composeReadApiRuntime(parts: ReadApiRuntimeParts): ReadApiRuntim
     orchestrator,
     plannerOrchestrator,
     examsOrchestrator,
+    reviewItemsOrchestrator,
+    insightsOrchestrator,
     bootstrapTargets,
     consume: () => consumeBatchOnce({ reader, l4, projection: LEARNER_HOME_PROJECTION, sources: bound, retry, batchSize }),
     listWarmingLearners: (limit, exclude = [], sourceName = STUDY_SESSIONS_SOURCE_NAME) => warming(sourceName)(limit, exclude),
@@ -228,6 +291,7 @@ export function createReadApiRuntime(settings: ReadApiRuntimeSettings): ReadApiR
     progress: settings.progress,
     planner: settings.planner,
     exams: settings.exams,
+    analytics: settings.analytics,
     ...(settings.retry === undefined ? {} : { retry: settings.retry }),
     ...(settings.batchSize === undefined ? {} : { batchSize: settings.batchSize }),
   });

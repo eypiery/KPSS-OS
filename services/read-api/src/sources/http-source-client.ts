@@ -56,10 +56,11 @@ export const MAX_SOURCE_RESPONSE_BYTES = 64 * 1024;
 export const MAX_SOURCE_RESPONSE_BYTES_CEILING = 1024 * 1024;
 
 /**
- * The ONE wider ceiling (W4-L D7, docs/architecture/W4L_PLANNER_SOURCE.md §6.1): only the two whole-aggregate snapshot
+ * The ONE wider ceiling (W4-L D7, docs/architecture/W4L_PLANNER_SOURCE.md §6.1): only the three whole-aggregate snapshot
  * clients may select it — through {@link SourceHttpClientOptions.responseBoundCeiling} `"extended"`, in code — the Planner
- * day-snapshot client (one page carries whole program days, each with up to 100 tasks) and, since W4-M, the Exams snapshot
- * client (one page carries whole exams, each with up to 64 subject results). Every other client stays under
+ * day-snapshot client (one page carries whole program days, each with up to 100 tasks), since W4-M the Exams snapshot client
+ * (one page carries whole exams, each with up to 64 subject results) and, since W4-N, the Analytics insight snapshot client
+ * (one page carries every insight's display text: up to 200 + 2 000 code points each). Every other client stays under
  * {@link MAX_SOURCE_RESPONSE_BYTES_CEILING}. Still a hard ceiling: it can never become "no cap".
  */
 export const MAX_SOURCE_RESPONSE_BYTES_EXTENDED_CEILING = 8 * 1024 * 1024;
@@ -101,8 +102,8 @@ export interface SourceHttpClientOptions {
   /**
    * The hard ceiling `maxResponseBytes` is checked against. Defaults to `"default"`
    * ({@link MAX_SOURCE_RESPONSE_BYTES_CEILING}); `"extended"` ({@link MAX_SOURCE_RESPONSE_BYTES_EXTENDED_CEILING})
-   * is reserved for the Planner day-snapshot and the Exams snapshot clients (a test pins that no other source module
-   * selects it).
+   * is reserved for the Planner day-snapshot, the Exams snapshot and the Analytics insight snapshot clients (a test pins
+   * that no other source module selects it).
    */
   readonly responseBoundCeiling?: SourceResponseBoundCeiling;
 }

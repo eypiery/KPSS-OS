@@ -44,6 +44,14 @@
  *   EXAMS_API_BASE_URL                 where the Exams API lives
  *   READ_API_EXAMS_SERVICE_SECRET      the Stage-1 PAIR credential of caller `read-api` for Exams ONLY (never Exams' own
  *                                      Stage-0 secret). Every configured destination credential must differ from every other.
+ *
+ * W4-N adds the Analytics destination (same ZERO-FALLBACK rules; timeout and attempts are SHARED). The W4-N Progress
+ * review-item snapshot is a second route of the SAME Progress destination, so it reuses `PROGRESS_API_BASE_URL` /
+ * `READ_API_PROGRESS_SERVICE_SECRET` (one destination, one pair credential) and adds no variable:
+ *
+ *   ANALYTICS_API_BASE_URL             where the Analytics API lives
+ *   READ_API_ANALYTICS_SERVICE_SECRET  the Stage-1 PAIR credential of caller `read-api` for Analytics ONLY (never Analytics'
+ *                                      own Stage-0 secret). Every configured destination credential must differ from every other.
  */
 
 export type EnvRecord = Record<string, string | undefined>;
@@ -173,9 +181,16 @@ const PLATFORM_CREDENTIAL_ENV = "KPSS_PLATFORM_SERVICE_SECRET";
 const PROGRESS_CREDENTIAL_ENV = "READ_API_PROGRESS_SERVICE_SECRET";
 const PLANNER_CREDENTIAL_ENV = "READ_API_PLANNER_SERVICE_SECRET";
 const EXAMS_CREDENTIAL_ENV = "READ_API_EXAMS_SERVICE_SECRET";
+const ANALYTICS_CREDENTIAL_ENV = "READ_API_ANALYTICS_SERVICE_SECRET";
 
 /** Every destination credential this capability holds, in a fixed order (one distinct pair credential per destination). */
-const DESTINATION_CREDENTIAL_ENVS = [PLATFORM_CREDENTIAL_ENV, PROGRESS_CREDENTIAL_ENV, PLANNER_CREDENTIAL_ENV, EXAMS_CREDENTIAL_ENV] as const;
+const DESTINATION_CREDENTIAL_ENVS = [
+  PLATFORM_CREDENTIAL_ENV,
+  PROGRESS_CREDENTIAL_ENV,
+  PLANNER_CREDENTIAL_ENV,
+  EXAMS_CREDENTIAL_ENV,
+  ANALYTICS_CREDENTIAL_ENV,
+] as const;
 
 /**
  * M9.5 — one DISTINCT pair credential per destination. When two destination credentials are configured they must differ
@@ -329,6 +344,42 @@ export function resolveExamsSourceConfig(env: EnvRecord = process.env): ExamsSou
   return {
     baseUrl: resolveExamsApiBaseUrl(env),
     credential: resolveReadApiExamsServiceSecret(env),
+    timeoutMs: resolveSourceTimeoutMs(env),
+    maxAttempts: resolveSourceMaxAttempts(env),
+  };
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// W4-N — the Analytics destination (same rules; the timeout and the attempt bound are SHARED with the other sources)
+// ---------------------------------------------------------------------------------------------------------
+
+export interface AnalyticsSourceConfig {
+  readonly baseUrl: string;
+  readonly credential: string;
+  readonly timeoutMs: number;
+  readonly maxAttempts: number;
+}
+
+/** The Analytics API base URL. */
+export function resolveAnalyticsApiBaseUrl(env: EnvRecord = process.env): string {
+  return requiredBaseUrl(env, "resolveAnalyticsApiBaseUrl", "ANALYTICS_API_BASE_URL");
+}
+
+/**
+ * The Stage-1 pair credential of caller `read-api` for the Analytics destination only. Never Analytics' own Stage-0 secret,
+ * never another destination's credential, never a generic name.
+ */
+export function resolveReadApiAnalyticsServiceSecret(env: EnvRecord = process.env): string {
+  const secret = requiredSetting(env, "resolveReadApiAnalyticsServiceSecret", ANALYTICS_CREDENTIAL_ENV);
+  assertDistinctDestinationCredentials(env, "resolveReadApiAnalyticsServiceSecret");
+  return secret;
+}
+
+/** Everything the Analytics insight snapshot source client needs; any missing or invalid setting fails closed. */
+export function resolveAnalyticsSourceConfig(env: EnvRecord = process.env): AnalyticsSourceConfig {
+  return {
+    baseUrl: resolveAnalyticsApiBaseUrl(env),
+    credential: resolveReadApiAnalyticsServiceSecret(env),
     timeoutMs: resolveSourceTimeoutMs(env),
     maxAttempts: resolveSourceMaxAttempts(env),
   };

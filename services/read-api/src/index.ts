@@ -7,6 +7,8 @@
 
 export {
   MAX_SOURCE_ATTEMPTS_CEILING,
+  resolveAnalyticsApiBaseUrl,
+  resolveAnalyticsSourceConfig,
   resolveReadApiConfig,
   resolveReadApiDatabaseUrl,
   resolveEventBackboneDatabaseUrl,
@@ -19,13 +21,21 @@ export {
   resolvePlannerSourceConfig,
   resolveProgressApiBaseUrl,
   resolveProgressSourceConfig,
+  resolveReadApiAnalyticsServiceSecret,
   resolveReadApiExamsServiceSecret,
   resolveReadApiPlannerServiceSecret,
   resolveReadApiProgressServiceSecret,
   resolveSourceMaxAttempts,
   resolveSourceTimeoutMs,
 } from "./config.js";
-export type { ExamsSourceConfig, PlannerSourceConfig, PlatformSourceConfig, ProgressSourceConfig, ReadApiRuntimeConfig } from "./config.js";
+export type {
+  AnalyticsSourceConfig,
+  ExamsSourceConfig,
+  PlannerSourceConfig,
+  PlatformSourceConfig,
+  ProgressSourceConfig,
+  ReadApiRuntimeConfig,
+} from "./config.js";
 export {
   MAX_SOURCE_RESPONSE_BYTES,
   MAX_SOURCE_RESPONSE_BYTES_CEILING,
@@ -97,6 +107,30 @@ export {
   type ExamsSnapshotObservation,
   type ExamsSnapshotOutcomeLabel,
 } from "./sources/exams-snapshot-client.js";
+export {
+  REVIEW_ITEM_SNAPSHOT_MAX_RESPONSE_BYTES,
+  REVIEW_ITEM_SNAPSHOT_PATH,
+  createReviewItemSnapshotClient,
+  type ReviewItemSnapshotClient,
+  type ReviewItemSnapshotClientOptions,
+  type ReviewItemSnapshotInvalidReason,
+  type ReviewItemSnapshotObservation,
+  type ReviewItemSnapshotOutcomeLabel,
+  type ReviewItemSnapshotPageRequest,
+  type ReviewItemSnapshotPageResult,
+} from "./sources/review-item-snapshot-client.js";
+export {
+  INSIGHTS_SNAPSHOT_MAX_RESPONSE_BYTES,
+  INSIGHTS_SNAPSHOT_PATH,
+  createInsightsSnapshotClient,
+  type InsightsSnapshotClient,
+  type InsightsSnapshotClientOptions,
+  type InsightsSnapshotInvalidReason,
+  type InsightsSnapshotObservation,
+  type InsightsSnapshotOutcomeLabel,
+  type InsightsSnapshotPageRequest,
+  type InsightsSnapshotPageResult,
+} from "./sources/insights-snapshot-client.js";
 export { SourceClientUsageError, isRetryableStatus, type SourceTransportFailureReason } from "./sources/source-errors.js";
 export { createReadApiDbClient, createBackboneClient, checkReadApiDbHealth } from "./db/client.js";
 export { runReadApiMigrations, migrateReadApiDb } from "./db/migrate.js";

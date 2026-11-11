@@ -29,12 +29,13 @@ describe("W4-B backbone reader — transport DDL pin", () => {
   it("the transport schema the reader depends on is byte-for-byte (modulo whitespace) EVERY producer's own migration", () => {
     const here = dirname(fileURLToPath(import.meta.url));
     const norm = (s: string) => s.replace(/\s+/g, " ").replace(/\s*;\s*$/, "").replace(/\( /g, "(").replace(/ \)/g, ")").trim();
-    // the Progress, the Planner and (W4-M) the Exams relay migrate the SAME shared backbone (W4-L D1: all converge on the
-    // 262 144-byte bound with the same constraint name and DROP / ADD statement)
+    // the Progress, the Planner, (W4-M) the Exams and (W4-N) the Analytics relay migrate the SAME shared backbone (W4-L D1: all
+    // converge on the 262 144-byte bound with the same constraint name and DROP / ADD statement)
     for (const producerFile of [
       "../../../progress-api/src/events/backbone-migrate.ts",
       "../../../planner-api/src/events/backbone-migrate.ts",
       "../../../exams-api/src/events/backbone-migrate.ts",
+      "../../../analytics-api/src/events/backbone-migrate.ts",
     ]) {
       const producer = readFileSync(resolve(here, producerFile), "utf8");
       const statements = [...producer.matchAll(/await tx`\s*([\s\S]*?)\s*`;/g)].map((m) => norm(m[1]));
