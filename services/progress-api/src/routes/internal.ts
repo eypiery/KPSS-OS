@@ -10,6 +10,8 @@ import {
   ServiceError,
   createBadRequestError,
   isGetStudySessionSnapshotRequest,
+  isReviewItemSnapshotLimit,
+  isReviewItemSnapshotRequest,
   isStudySessionSnapshotLimit,
   type BatchTaskQuestionCountResponse,
   type GetStudySessionSnapshotRequest,
@@ -19,6 +21,8 @@ import {
   type ProgressCronMasteryResponse,
   type ProgressCronSrDebtResponse,
   type ProgressPriorityCandidatesResponse,
+  type ReviewItemSnapshotRequest,
+  type ReviewItemSnapshotResponse,
   type StudyDailyActivityResponse,
   type StudyDaySessionTotalsDto,
 } from "@kpss/contracts";
@@ -35,6 +39,10 @@ import {
   StudySessionSnapshotInvalidCursorError,
   StudySessionSnapshotStaleError,
 } from "../domain/study-session-snapshot.js";
+import {
+  ReviewItemSnapshotInvalidCursorError,
+  ReviewItemSnapshotStaleError,
+} from "../domain/review-item-snapshot.js";
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -62,13 +70,34 @@ function parseStudySessionSnapshotQuery(query: Record<string, string> | undefine
   return request;
 }
 
+/** W4-N — parse + strictly validate the review-item snapshot query string (same shape as the study-session one). */
+function parseReviewItemSnapshotQuery(query: Record<string, string> | undefined): ReviewItemSnapshotRequest {
+  const q = query ?? {};
+  const request: ReviewItemSnapshotRequest = { userId: String(q.userId ?? "") };
+  if (q.cursor !== undefined) {
+    if (q.cursor.length < 1 || q.cursor.length > SNAPSHOT_CURSOR_MAX_LENGTH) {
+      throw createBadRequestError("cursor geçersiz.");
+    }
+    request.cursor = q.cursor;
+  }
+  if (q.limit !== undefined) {
+    const n = /^\d+$/.test(q.limit) ? Number(q.limit) : Number.NaN;
+    if (!isReviewItemSnapshotLimit(n)) throw createBadRequestError("limit 1-200 arasında bir tam sayı olmalıdır.");
+    request.limit = n;
+  }
+  if (!isReviewItemSnapshotRequest(request)) {
+    throw createBadRequestError("userId (UUID) zorunludur.");
+  }
+  return request;
+}
+
 /**
  * Transport mapping of the neutral snapshot outcomes onto the repository error
  * taxonomy (the neutral contract fixes NO status): SNAPSHOT_STALE -> CONFLICT,
  * INVALID_CURSOR -> BAD_REQUEST; the stable code travels as the error detail code.
  */
 function mapStudySessionSnapshotError(err: unknown): unknown {
-  if (err instanceof StudySessionSnapshotStaleError) {
+  if (err instanceof StudySessionSnapshotStaleError || err instanceof ReviewItemSnapshotStaleError) {
     return new ServiceError({
       code: "CONFLICT",
       statusCode: 409,
@@ -76,7 +105,7 @@ function mapStudySessionSnapshotError(err: unknown): unknown {
       details: [{ code: err.code, message: err.message }],
     });
   }
-  if (err instanceof StudySessionSnapshotInvalidCursorError) {
+  if (err instanceof StudySessionSnapshotInvalidCursorError || err instanceof ReviewItemSnapshotInvalidCursorError) {
     return createBadRequestError(err.message, [{ field: "cursor", code: err.code, message: err.message }]);
   }
   return err;
@@ -228,6 +257,26 @@ export function registerInternalProgressRoutes(
         const request = parseStudySessionSnapshotQuery(ctx.query);
         try {
           return await studySessionSource.getStudySessionSnapshot(request);
+        } catch (err) {
+          throw mapStudySessionSnapshotError(err);
+        }
+      },
+    );
+  }
+
+  // W4-N — the Progress-owned SOURCE SNAPSHOT of ONE learner's live review items (`progress.getReviewItemSnapshot`
+  // v1). Same caller policy (only the allowlisted read-api workload, authorized BEFORE the query is parsed), same
+  // cursor / staleness / error shape (409 CONFLICT + SNAPSHOT_STALE, 400 BAD_REQUEST + INVALID_CURSOR) as the
+  // study-session snapshot. Registered only where the durable PostgreSQL source capability exists.
+  const reviewItemSource = repositories.reviewItemSource;
+  if (reviewItemSource) {
+    server.get(
+      "/v1/internal/progress/review-items/snapshot",
+      async (ctx: RequestContext): Promise<ReviewItemSnapshotResponse> => {
+        requireProgressSnapshotCaller(ctx, serviceAuthPolicy);
+        const request = parseReviewItemSnapshotQuery(ctx.query);
+        try {
+          return await reviewItemSource.getReviewItemSnapshot(request);
         } catch (err) {
           throw mapStudySessionSnapshotError(err);
         }

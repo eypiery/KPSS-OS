@@ -14,6 +14,7 @@ import {
 } from "@kpss/contracts";
 import { HttpServer, RequestContext, requireAuthenticatedUser } from "@kpss/service-core";
 import type { IWrongAnswerRepository } from "../domain/types.js";
+import { mutationOptionsFromRequest } from "./study-session-event-context.js";
 
 export function registerWrongAnswerRoutes(server: HttpServer, repo: IWrongAnswerRepository): void {
   // GET /v1/wrong-answers  (optional ?ids=a,b,c for a bounded batch read)
@@ -83,7 +84,7 @@ export function registerWrongAnswerRoutes(server: HttpServer, repo: IWrongAnswer
       correctReasoning: String(body.correctReasoning),
       tags: Array.isArray(body.tags) ? body.tags.map(String) : [],
       photoPath: body.photoPath ? String(body.photoPath) : null,
-    });
+    }, mutationOptionsFromRequest(ctx));
   });
 
   // PUT /v1/wrong-answers/:id
@@ -119,7 +120,7 @@ export function registerWrongAnswerRoutes(server: HttpServer, repo: IWrongAnswer
       throw createBadRequestError("Geçersiz kayıt kimliği.");
     }
 
-    await repo.deleteWrongAnswer(userId, id);
+    await repo.deleteWrongAnswer(userId, id, mutationOptionsFromRequest(ctx));
     return { ok: true };
   });
 }

@@ -225,6 +225,24 @@ export async function runProgressMigrations(sql: postgres.Sql): Promise<void> {
       );
     `;
 
+    // 6c. Learner review-item stream position (W4-N — the Progress review-item
+    // PROJECTION SOURCE CONTRACT, `review.item.changed` v1;
+    // docs/architecture/W4N_REMAINING_TILE_SOURCES.md §1). The SECOND per-learner
+    // stream of this database, separate from `study_session_stream`: ONE row per
+    // learner, `last_sequence` is the producer-owned ordering signal of the learner's
+    // `review.item.changed` stream and the snapshot watermark W
+    // (`progress.getReviewItemSnapshot`). Every runtime `sr_items` write path locks
+    // this row FIRST and advances it in the SAME transaction by exactly the number of
+    // events it emits (gapless, rolled back with the write, commit-ordered per
+    // learner). A learner with no row is at 0. NO cross-domain FK.
+    await tx`
+      CREATE TABLE IF NOT EXISTS review_item_stream (
+          user_id UUID PRIMARY KEY,
+          last_sequence BIGINT NOT NULL,
+          CONSTRAINT chk_review_item_stream_last_sequence CHECK (last_sequence >= 0)
+      );
+    `;
+
     // 7. Progress durable work-queue + durable-workflow capability
     // (MIGRATION_ROADMAP §M9.4 — the reusable per-logical-DB pattern; this is the
     // pilot INSTANCE, Progress-owned). `work_queue` / `workflow_instance` /

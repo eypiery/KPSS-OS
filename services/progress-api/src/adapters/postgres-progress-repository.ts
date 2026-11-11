@@ -36,20 +36,27 @@ import type {
 import {
   createBadRequestError,
   createNotFoundError,
+  isReviewItemSnapshotLimit,
   isStudySessionSnapshotItem,
   isStudySessionSnapshotLimit,
+  REVIEW_ITEM_SNAPSHOT_MAX_LIMIT,
   STUDY_SESSION_SNAPSHOT_MAX_LIMIT,
   type GetStudySessionSnapshotRequest,
   type GetStudySessionSnapshotResponse,
+  type ReviewItemLiveState,
+  type ReviewItemSnapshotRequest,
+  type ReviewItemSnapshotResponse,
 } from "@kpss/contracts";
 import type {
   IProgressBackupRepository,
   IProgressRepository,
+  IReviewItemSourceRepository,
   ISpacedRepetitionRepository,
   IStudySessionRepository,
   IStudySessionSourceRepository,
   IWrongAnswerRepository,
   ProgressRepositories,
+  ReviewItemMutationOptions,
   StudySessionMutationOptions,
 } from "../domain/types.js";
 import { addDaysToDate, srStepToLevelScore, transitionSrItem } from "../domain/sr-ladder.js";
@@ -80,6 +87,26 @@ import {
   createStudySessionOwnershipConflictError,
   validateImportedStudySessions,
 } from "../domain/study-session-import.js";
+import type { StudySessionEventContext } from "../events/event-write-context.js";
+// W4-N — the Progress review-item projection source contract (`review.item.changed` v1).
+import {
+  assertReviewItemOwnersLocked,
+  lockReviewItemStream,
+  lockReviewItemStreams,
+  readReviewItemStreamSequence,
+  withReviewItemOwnerRetry,
+} from "../events/review-item-stream.js";
+import { emitForeignReviewItemTombstones, emitReviewItemChanges } from "../events/review-item-change-emitter.js";
+import { computeReviewItemNetDifference, reviewItemStateFromRow } from "../events/review-item-state.js";
+import {
+  ReviewItemSnapshotStaleError,
+  decodeReviewItemSnapshotCursor,
+  encodeReviewItemSnapshotCursor,
+} from "../domain/review-item-snapshot.js";
+import {
+  createReviewItemOwnershipConflictError,
+  createWrongAnswerOwnershipConflictError,
+} from "../domain/review-item-import.js";
 
 
 function parseMasteryComponents(val: unknown): MasteryComponentsDto | null {
@@ -184,6 +211,7 @@ export class PostgresProgressRepository
     ISpacedRepetitionRepository,
     IStudySessionRepository,
     IStudySessionSourceRepository,
+    IReviewItemSourceRepository,
     IProgressBackupRepository
 {
 
@@ -211,42 +239,57 @@ export class PostgresProgressRepository
     return rows.map(mapTopicProgressRow);
   }
 
-  async setTopicCompleted(userId: string, topicId: string): Promise<{ isCompleted: boolean; srItemCreated?: boolean }> {
-    const rows = await this.sql`
-      INSERT INTO user_topic_progress (
-        user_id, topic_id, is_completed, mastery_input_version, updated_at
-      ) VALUES (
-        ${userId}::uuid, ${topicId}, TRUE, 1, NOW()
-      )
-      ON CONFLICT (user_id, topic_id)
-      DO UPDATE SET
-        is_completed = TRUE,
-        mastery_input_version = user_topic_progress.mastery_input_version + 1,
-        updated_at = NOW()
-      RETURNING *
-    `;
+  async setTopicCompleted(
+    userId: string,
+    topicId: string,
+    options?: ReviewItemMutationOptions,
+  ): Promise<{ isCompleted: boolean; srItemCreated?: boolean }> {
+    const occurredAt = new Date().toISOString();
+    const eventContext = options?.eventContext ?? createRootStudySessionEventContext();
 
-    // Check if active SR item exists for this topic
-    const existingSr = await this.sql`
-      SELECT id FROM sr_items
-      WHERE user_id = ${userId}::uuid
-        AND ref_type = 'konu'
-        AND topic_id = ${topicId}
-        AND status = 'aktif'
-    `;
+    // W4-N — the topic flag, the (conditional) SR item and its `review.item.changed` event commit in ONE transaction.
+    return this.sql.begin(async (tx) => {
+      // W4-N LOCK ORDER: the learner's review-item stream row FIRST (it also serializes the existence check below).
+      await lockReviewItemStream(tx, userId);
 
-    let srItemCreated = false;
-    if (existingSr.length === 0) {
-      const today = new Date().toISOString().slice(0, 10);
-      await this.createSrItem(userId, {
-        refType: "konu",
-        topicId,
-        nextReviewDate: addDaysToDate(today, 1),
-      });
-      srItemCreated = true;
-    }
+      const rows = await tx`
+        INSERT INTO user_topic_progress (
+          user_id, topic_id, is_completed, mastery_input_version, updated_at
+        ) VALUES (
+          ${userId}::uuid, ${topicId}, TRUE, 1, NOW()
+        )
+        ON CONFLICT (user_id, topic_id)
+        DO UPDATE SET
+          is_completed = TRUE,
+          mastery_input_version = user_topic_progress.mastery_input_version + 1,
+          updated_at = NOW()
+        RETURNING *
+      `;
 
-    return { isCompleted: rows.length > 0, srItemCreated };
+      // Check if active SR item exists for this topic
+      const existingSr = await tx`
+        SELECT id FROM sr_items
+        WHERE user_id = ${userId}::uuid
+          AND ref_type = 'konu'
+          AND topic_id = ${topicId}
+          AND status = 'aktif'
+      `;
+
+      let srItemCreated = false;
+      if (existingSr.length === 0) {
+        const today = new Date().toISOString().slice(0, 10);
+        await this.createSrItemInTransaction(
+          tx,
+          userId,
+          { refType: "konu", topicId, nextReviewDate: addDaysToDate(today, 1) },
+          eventContext,
+          occurredAt,
+        );
+        srItemCreated = true;
+      }
+
+      return { isCompleted: rows.length > 0, srItemCreated };
+    });
   }
 
   async updateMastery(userId: string, topicId: string, score: number, components?: MasteryComponentsDto): Promise<void> {
@@ -353,33 +396,47 @@ export class PostgresProgressRepository
     return mapWrongAnswerRow(rows[0]);
   }
 
-  async createWrongAnswer(userId: string, input: CreateWrongAnswerRequest): Promise<{ id: string }> {
+  async createWrongAnswer(
+    userId: string,
+    input: CreateWrongAnswerRequest,
+    options?: ReviewItemMutationOptions,
+  ): Promise<{ id: string }> {
     const tagsArray = input.tags ?? [];
+    const occurredAt = new Date().toISOString();
+    const eventContext = options?.eventContext ?? createRootStudySessionEventContext();
 
-    const rows = await this.sql`
-      INSERT INTO wrong_answers (
-        user_id, subject_id, topic_id, photo_path, source, difficulty,
-        mistake_reason, correct_reasoning, tags, status, consecutive_correct
-      ) VALUES (
-        ${userId}::uuid, ${input.subjectId}, ${input.topicId},
-        ${input.photoPath ?? null}, ${input.source ?? null},
-        ${input.difficulty ?? "orta"}, ${input.mistakeReason},
-        ${input.correctReasoning}, ${tagsArray}, 'acik', 0
-      )
-      RETURNING id, created_at
-    `;
+    // W4-N — the wrong answer, its SR item and the item's `review.item.changed` event commit in ONE transaction.
+    return this.sql.begin(async (tx) => {
+      // W4-N LOCK ORDER: the learner's review-item stream row FIRST.
+      await lockReviewItemStream(tx, userId);
 
-    const id = String(rows[0].id);
+      const rows = await tx`
+        INSERT INTO wrong_answers (
+          user_id, subject_id, topic_id, photo_path, source, difficulty,
+          mistake_reason, correct_reasoning, tags, status, consecutive_correct
+        ) VALUES (
+          ${userId}::uuid, ${input.subjectId}, ${input.topicId},
+          ${input.photoPath ?? null}, ${input.source ?? null},
+          ${input.difficulty ?? "orta"}, ${input.mistakeReason},
+          ${input.correctReasoning}, ${tagsArray}, 'acik', 0
+        )
+        RETURNING id, created_at
+      `;
 
-    // Auto-create active SR item for wrong answer
-    const today = new Date().toISOString().slice(0, 10);
-    await this.createSrItem(userId, {
-      refType: "yanlis",
-      wrongAnswerId: id,
-      nextReviewDate: addDaysToDate(today, 1),
+      const id = String(rows[0].id);
+
+      // Auto-create active SR item for wrong answer
+      const today = new Date().toISOString().slice(0, 10);
+      await this.createSrItemInTransaction(
+        tx,
+        userId,
+        { refType: "yanlis", wrongAnswerId: id, nextReviewDate: addDaysToDate(today, 1) },
+        eventContext,
+        occurredAt,
+      );
+
+      return { id };
     });
-
-    return { id };
   }
 
   async setPhotoPath(userId: string, id: string, photoPath: string | null): Promise<boolean> {
@@ -413,22 +470,71 @@ export class PostgresProgressRepository
     }
   }
 
-  async deleteWrongAnswer(userId: string, id: string): Promise<void> {
-    // Delete linked SR items first
-    await this.sql`
-      DELETE FROM sr_items
-      WHERE wrong_answer_id = ${id}::uuid AND user_id = ${userId}::uuid
-    `;
+  async deleteWrongAnswer(userId: string, id: string, options?: ReviewItemMutationOptions): Promise<void> {
+    const occurredAt = new Date().toISOString();
+    const eventContext = options?.eventContext ?? createRootStudySessionEventContext();
 
-    const rows = await this.sql`
-      DELETE FROM wrong_answers
-      WHERE id = ${id}::uuid AND user_id = ${userId}::uuid
-      RETURNING id
-    `;
+    // W4-N — the wrong answer, every SR item linked to it (exactly the rows its ON DELETE CASCADE would remove) and
+    // one tombstone per removed item commit in ONE transaction. A missing / foreign wrong answer throws NOT_FOUND
+    // inside the transaction: nothing is removed and no sequence is consumed.
+    await withReviewItemOwnerRetry((knownOwners) => this.sql.begin(async (tx) => {
+      // W4-N LOCK ORDER (§6 D2): learn the owners of the items linked to the wrong answer (a plain read, no lock), then
+      // lock EVERY involved learner's review-item stream row — the caller's and any foreign owner's — in ascending
+      // order, BEFORE any wrong_answers / sr_items row lock (the order recordReview, every other writer and any
+      // concurrent multi-stream writer share, so no lock cycle can form).
+      const linkedOwners = await tx<{ user_id: string }[]>`
+        SELECT DISTINCT s.user_id FROM sr_items s
+        JOIN wrong_answers w ON w.id = s.wrong_answer_id
+        WHERE w.id = ${id}::uuid AND w.user_id = ${userId}::uuid
+      `;
+      const lockedStreams = await lockReviewItemStreams(tx, [
+        userId,
+        ...knownOwners,
+        ...linkedOwners.map((r) => String(r.user_id)),
+      ]);
 
-    if (rows.length === 0) {
-      throw createNotFoundError("Kayıt bulunamadı.");
-    }
+      // Locking the wrong answer blocks any concurrent new link to it (an FK check takes KEY SHARE on it), so the
+      // removal below is the complete set the cascade would remove.
+      const owned = await tx`
+        SELECT id FROM wrong_answers
+        WHERE id = ${id}::uuid AND user_id = ${userId}::uuid
+        FOR UPDATE
+      `;
+      if (owned.length === 0) {
+        throw createNotFoundError("Kayıt bulunamadı.");
+      }
+
+      // Under the wrong-answer lock the owner set is final: an owner whose stream was not locked up front (a link that
+      // appeared after the read above) aborts this attempt before any row is touched, and it is retried (§6 D2).
+      const ownersNow = await tx<{ user_id: string }[]>`
+        SELECT DISTINCT user_id FROM sr_items WHERE wrong_answer_id = ${id}::uuid
+      `;
+      assertReviewItemOwnersLocked(lockedStreams, ownersNow.map((r) => String(r.user_id)));
+
+      // The tombstone set comes from the statement that removed the rows (lessons h / i). It includes items of
+      // ANOTHER learner linked to this wrong answer (legacy / out-of-band cross-learner links — no runtime path
+      // creates one, §6 D1) — the cascade would remove those too.
+      const removed = await tx<{ id: string; user_id: string }[]>`
+        DELETE FROM sr_items
+        WHERE wrong_answer_id = ${id}::uuid
+        RETURNING id, user_id
+      `;
+      assertReviewItemOwnersLocked(lockedStreams, removed.map((r) => String(r.user_id)));
+
+      await tx`
+        DELETE FROM wrong_answers
+        WHERE id = ${id}::uuid AND user_id = ${userId}::uuid
+      `;
+
+      const caller = userId.toLowerCase();
+      await emitReviewItemChanges(tx, {
+        userId,
+        deletedIds: removed.filter((r) => String(r.user_id).toLowerCase() === caller).map((r) => String(r.id)),
+        context: eventContext,
+        occurredAt,
+      });
+      await emitForeignReviewItemTombstones(tx, userId, removed, eventContext, occurredAt);
+    }));
   }
 
   // ==========================================
@@ -466,10 +572,31 @@ export class PostgresProgressRepository
   async createSrItem(
     userId: string,
     input: { refType: SrRefType; topicId?: string; wrongAnswerId?: string; nextReviewDate: string },
+    options?: ReviewItemMutationOptions,
+  ): Promise<SrItemDto> {
+    const occurredAt = new Date().toISOString();
+    const eventContext = options?.eventContext ?? createRootStudySessionEventContext();
+    return this.sql.begin(async (tx) => {
+      // W4-N LOCK ORDER: the learner's review-item stream row FIRST.
+      await lockReviewItemStream(tx, userId);
+      return this.createSrItemInTransaction(tx, userId, input, eventContext, occurredAt);
+    });
+  }
+
+  /**
+   * W4-N — insert one SR item and emit its `review.item.changed` event inside the CALLER's transaction (createSrItem,
+   * setTopicCompleted, createWrongAnswer). The caller has already locked the learner's review-item stream row.
+   */
+  private async createSrItemInTransaction(
+    tx: postgres.TransactionSql,
+    userId: string,
+    input: { refType: SrRefType; topicId?: string; wrongAnswerId?: string; nextReviewDate: string },
+    eventContext: StudySessionEventContext,
+    occurredAt: string,
   ): Promise<SrItemDto> {
     const waId = input.wrongAnswerId ? input.wrongAnswerId : null;
 
-    const rows = await this.sql`
+    const rows = await tx`
       INSERT INTO sr_items (
         user_id, ref_type, topic_id, wrong_answer_id, current_step, next_review_date, status, lapse_count
       ) VALUES (
@@ -480,6 +607,13 @@ export class PostgresProgressRepository
       RETURNING *
     `;
 
+    await emitReviewItemChanges(tx, {
+      userId,
+      upsertedIds: [String(rows[0].id)],
+      context: eventContext,
+      occurredAt,
+    });
+
     return mapSrItemRow(rows[0]);
   }
 
@@ -488,24 +622,40 @@ export class PostgresProgressRepository
     srItemId: string,
     result: SrReviewResult,
     today = new Date().toISOString().slice(0, 10),
+    options?: ReviewItemMutationOptions,
   ): Promise<SubmitSrReviewResponse> {
-    const [itemRow] = await this.sql`
-      SELECT * FROM sr_items
-      WHERE id = ${srItemId}::uuid AND user_id = ${userId}::uuid AND status = 'aktif'
-    `;
+    const occurredAt = new Date().toISOString();
+    const eventContext = options?.eventContext ?? createRootStudySessionEventContext();
 
-    if (!itemRow) {
-      throw new Error("Aktif tekrar maddesi bulunamadı.");
-    }
+    // W4-N — the review history row, the SR item transition, the wrong-answer counter and the item's
+    // `review.item.changed` event commit in ONE transaction; the item is read under its row lock.
+    return this.sql.begin(async (tx) => {
+      // W4-N LOCK ORDER: the learner's review-item stream row FIRST, then the item row.
+      await lockReviewItemStream(tx, userId);
 
-    const item = mapSrItemRow(itemRow);
-    const transition = transitionSrItem({
-      currentStep: item.currentStep,
-      today,
-      result,
-    });
+      const [itemRow] = await tx`
+        SELECT * FROM sr_items
+        WHERE id = ${srItemId}::uuid AND user_id = ${userId}::uuid AND status = 'aktif'
+        FOR UPDATE
+      `;
 
-    await this.sql.begin(async (tx) => {
+      if (!itemRow) {
+        throw new Error("Aktif tekrar maddesi bulunamadı.");
+      }
+
+      // Only the fields the transition needs are read (not the DTO mapper: a legacy `next_review_date` such as
+      // `infinity` / BC has no ISO form and must not block a review — W4-N lesson a).
+      const item = {
+        currentStep: Number(itemRow.current_step) as SrStep,
+        refType: String(itemRow.ref_type),
+        wrongAnswerId: itemRow.wrong_answer_id ? String(itemRow.wrong_answer_id) : null,
+      };
+      const transition = transitionSrItem({
+        currentStep: item.currentStep,
+        today,
+        result,
+      });
+
       // 1. Insert review history
       await tx`
         INSERT INTO sr_reviews (
@@ -546,15 +696,24 @@ export class PostgresProgressRepository
           `;
         }
       }
-    });
 
-    return {
-      srItemId,
-      stepBefore: item.currentStep,
-      stepAfter: transition.stepAfter,
-      statusAfter: transition.statusAfter,
-      nextReviewDate: transition.nextReviewDate,
-    };
+      // 4. W4-N — the item's state after the transition.
+      await emitReviewItemChanges(tx, {
+        userId,
+        upsertedIds: [String(itemRow.id)],
+        context: eventContext,
+        occurredAt,
+      });
+
+      const response: SubmitSrReviewResponse = {
+        srItemId,
+        stepBefore: item.currentStep,
+        stepAfter: transition.stepAfter,
+        statusAfter: transition.statusAfter,
+        nextReviewDate: transition.nextReviewDate,
+      };
+      return response;
+    });
   }
 
   // ==========================================
@@ -963,6 +1122,75 @@ export class PostgresProgressRepository
   }
 
   // ============================================================================
+  // W4-N — REVIEW-ITEM SOURCE SNAPSHOT (`progress.getReviewItemSnapshot` v1)
+  // ============================================================================
+
+  async getReviewItemSnapshot(request: ReviewItemSnapshotRequest): Promise<ReviewItemSnapshotResponse> {
+    const userId = request.userId;
+    if (request.limit !== undefined && !isReviewItemSnapshotLimit(request.limit)) {
+      throw createBadRequestError("limit 1-200 arasında bir tam sayı olmalıdır.");
+    }
+    const limit = request.limit ?? REVIEW_ITEM_SNAPSHOT_MAX_LIMIT;
+    // Strictly parse AND user-bind the cursor before touching the database.
+    const cursor = request.cursor === undefined ? null : decodeReviewItemSnapshotCursor(request.cursor, userId);
+
+    // Each page is ONE REPEATABLE READ READ ONLY transaction: the watermark W (the REVIEW-ITEM stream) and the page
+    // rows come from the SAME MVCC snapshot; every review-item write commits its sequence with its rows.
+    return this.sql.begin("isolation level repeatable read read only", async (tx) => {
+      const w = await readReviewItemStreamSequence(tx, userId);
+      if (cursor !== null && cursor.w !== w) {
+        // The stream moved since the snapshot began: never stitch pages from different states.
+        throw new ReviewItemSnapshotStaleError();
+      }
+
+      // Live, REPRESENTABLE items only (the same rule as the shared row mapping: a ladder step and a date in
+      // 0001..9999); keyset on (next_review_date, id) ascending.
+      const rows =
+        cursor === null
+          ? await tx`
+              SELECT id, user_id, ref_type, topic_id, wrong_answer_id, current_step,
+                     to_char(next_review_date, 'YYYY-MM-DD') AS next_review_date,
+                     status, lapse_count
+              FROM sr_items
+              WHERE user_id = ${userId}::uuid
+                AND current_step IN (1, 3, 7, 14, 30)
+                AND next_review_date BETWEEN DATE '0001-01-01' AND DATE '9999-12-31'
+              ORDER BY next_review_date ASC, id ASC
+              LIMIT ${limit + 1}
+            `
+          : await tx`
+              SELECT id, user_id, ref_type, topic_id, wrong_answer_id, current_step,
+                     to_char(next_review_date, 'YYYY-MM-DD') AS next_review_date,
+                     status, lapse_count
+              FROM sr_items
+              WHERE user_id = ${userId}::uuid
+                AND current_step IN (1, 3, 7, 14, 30)
+                AND next_review_date BETWEEN DATE '0001-01-01' AND DATE '9999-12-31'
+                AND (next_review_date, id) > (${cursor.date}::text::date, ${cursor.after}::uuid)
+              ORDER BY next_review_date ASC, id ASC
+              LIMIT ${limit + 1}
+            `;
+
+      const reviewItems: ReviewItemLiveState[] = [];
+      for (const row of rows.slice(0, limit)) {
+        const state = reviewItemStateFromRow(row);
+        if (state.deleted) {
+          // Unreachable: the WHERE clause above is exactly the mapping's representability rule.
+          throw new Error("getReviewItemSnapshot: the snapshot filter and the row mapping disagree");
+        }
+        reviewItems.push(state);
+      }
+      const last = reviewItems[reviewItems.length - 1];
+      const nextCursor =
+        rows.length > limit && last
+          ? encodeReviewItemSnapshotCursor({ userId, date: last.nextReviewDate, after: last.reviewItemId, w })
+          : null;
+
+      return { userId, streamSequence: w, reviewItems, nextCursor };
+    });
+  }
+
+  // ============================================================================
   // CRON / MASTERY REFRESH & SR DEBT
 
   // ============================================================================
@@ -1152,10 +1380,32 @@ export class PostgresProgressRepository
     const occurredAt = new Date().toISOString();
     const eventContext = options?.eventContext ?? createRootStudySessionEventContext();
 
-    await this.sql.begin(async (tx) => {
+    // W4-N §6 D2 — one attempt is one whole transaction; an owner-set change under the wrong-answer lock rolls it back
+    // and retries it with the larger owner set (the counts restart with it).
+    await withReviewItemOwnerRetry((knownOwners) => this.sql.begin(async (tx) => {
+      counts.userTopicProgress = 0;
+      counts.wrongAnswers = 0;
+      counts.srItems = 0;
+      counts.srReviews = 0;
+      counts.studySessions = 0;
+
       // W4-A LOCK ORDER: the learner's stream row FIRST (it serializes every runtime
       // study-session writer of this learner), then `study_sessions` rows in ascending id.
       await lockStudySessionStream(tx, userId);
+      // W4-N LOCK ORDER: then the review-item stream rows of the learner AND of every OTHER learner whose items link
+      // to this learner's wrong answers (learned by a plain read, no lock), all in ascending order (§6 D2), before any
+      // sr_items / wrong_answers row. (Only the import takes both stream kinds, always study-session first, so the two
+      // never form a cycle; every multi-stream review-item writer locks in the same ascending order.)
+      const linkedForeignOwners = await tx<{ user_id: string }[]>`
+        SELECT DISTINCT s.user_id FROM sr_items s
+        JOIN wrong_answers w ON w.id = s.wrong_answer_id
+        WHERE w.user_id = ${userId}::uuid AND s.user_id <> ${userId}::uuid
+      `;
+      const lockedReviewStreams = await lockReviewItemStreams(tx, [
+        userId,
+        ...knownOwners,
+        ...linkedForeignOwners.map((r) => String(r.user_id)),
+      ]);
 
       // W4-A OWNER IMMUTABILITY: a session id that belongs to ANOTHER learner rejects the
       // WHOLE import — no delete, no insert, no owner change, no sequence, no outbox row
@@ -1182,7 +1432,33 @@ export class PostgresProgressRepository
 
       // 1. Delete in safe cascade order
       await tx`DELETE FROM sr_reviews WHERE user_id = ${userId}::uuid`;
-      await tx`DELETE FROM sr_items WHERE user_id = ${userId}::uuid`;
+      // W4-N — the learner's review items BEFORE the replacement, taken from the statement that removed them
+      // (lessons h / i), with the shared state columns (see events/review-item-state.ts).
+      const removedReviewItems = await tx`
+        DELETE FROM sr_items WHERE user_id = ${userId}::uuid
+        RETURNING id, user_id, ref_type, topic_id, wrong_answer_id, current_step,
+                  CASE WHEN next_review_date BETWEEN DATE '0001-01-01' AND DATE '9999-12-31'
+                       THEN to_char(next_review_date, 'YYYY-MM-DD') END AS next_review_date,
+                  status, lapse_count
+      `;
+      // W4-N — items of ANOTHER learner linked to this learner's wrong answers (legacy / out-of-band cross-learner
+      // links; no runtime path creates one, §6 D1) are removed by the wrong-answer delete's ON DELETE CASCADE. Lock
+      // the wrong answers first (no new link can appear), check every owner's stream was locked up front (else this
+      // attempt is retried, §6 D2), then remove those items explicitly so the tombstone set comes from the removing
+      // statement.
+      await tx`SELECT id FROM wrong_answers WHERE user_id = ${userId}::uuid ORDER BY id FOR UPDATE`;
+      const foreignOwnersNow = await tx<{ user_id: string }[]>`
+        SELECT DISTINCT s.user_id FROM sr_items s
+        JOIN wrong_answers w ON w.id = s.wrong_answer_id
+        WHERE w.user_id = ${userId}::uuid
+      `;
+      assertReviewItemOwnersLocked(lockedReviewStreams, foreignOwnersNow.map((r) => String(r.user_id)));
+      const removedForeignReviewItems = await tx<{ id: string; user_id: string }[]>`
+        DELETE FROM sr_items
+        WHERE wrong_answer_id IN (SELECT id FROM wrong_answers WHERE user_id = ${userId}::uuid)
+        RETURNING id, user_id
+      `;
+      assertReviewItemOwnersLocked(lockedReviewStreams, removedForeignReviewItems.map((r) => String(r.user_id)));
       await tx`DELETE FROM wrong_answers WHERE user_id = ${userId}::uuid`;
       await tx`DELETE FROM study_sessions WHERE user_id = ${userId}::uuid`;
       await tx`DELETE FROM user_topic_progress WHERE user_id = ${userId}::uuid`;
@@ -1255,7 +1531,12 @@ export class PostgresProgressRepository
       // 4. wrong_answers
       if (data.wrongAnswers && data.wrongAnswers.length > 0) {
         for (const wa of data.wrongAnswers) {
-          await tx`
+          // W4-N OWNER IMMUTABILITY (§6 D1): the upsert never changes an existing row's OWNER. It used to move another
+          // learner's wrong answer here (`user_id = EXCLUDED.user_id`), leaving that learner's SR items linked to a
+          // wrong answer of this learner — a later delete / import of this learner then cascaded through the link and
+          // wiped the other learner's review items. A conflicting row of another learner updates nothing and the
+          // WHOLE import is rejected (409, domain/review-item-import.ts). (This learner's own rows were deleted above.)
+          const upsertedWrongAnswer = await tx`
             INSERT INTO wrong_answers (
               id, user_id, subject_id, topic_id, photo_path, source, difficulty, mistake_reason, correct_reasoning, tags, status, consecutive_correct, exam_id, created_at, updated_at
             ) VALUES (
@@ -1276,7 +1557,6 @@ export class PostgresProgressRepository
               ${wa.updatedAt ? new Date(wa.updatedAt) : new Date()}
             )
             ON CONFLICT (id) DO UPDATE SET
-              user_id = EXCLUDED.user_id,
               subject_id = EXCLUDED.subject_id,
               topic_id = EXCLUDED.topic_id,
               photo_path = EXCLUDED.photo_path,
@@ -1289,7 +1569,10 @@ export class PostgresProgressRepository
               consecutive_correct = EXCLUDED.consecutive_correct,
               exam_id = EXCLUDED.exam_id,
               updated_at = EXCLUDED.updated_at
+            WHERE wrong_answers.user_id = EXCLUDED.user_id
+            RETURNING id
           `;
+          if (upsertedWrongAnswer.length !== 1) throw createWrongAnswerOwnershipConflictError();
           counts.wrongAnswers++;
         }
       }
@@ -1297,7 +1580,10 @@ export class PostgresProgressRepository
       // 5. sr_items
       if (data.srItems && data.srItems.length > 0) {
         for (const si of data.srItems) {
-          await tx`
+          // W4-N OWNER IMMUTABILITY: the upsert never changes an existing row's OWNER (it used to move another
+          // learner's item here silently, with no event on that learner's stream). A conflicting row of another
+          // learner updates nothing and the WHOLE import is rejected (domain/review-item-import.ts).
+          const upserted = await tx`
             INSERT INTO sr_items (
               id, user_id, ref_type, topic_id, wrong_answer_id, current_step, next_review_date, status, lapse_count, created_at
             ) VALUES (
@@ -1313,7 +1599,6 @@ export class PostgresProgressRepository
               ${si.createdAt ? new Date(si.createdAt) : new Date()}
             )
             ON CONFLICT (id) DO UPDATE SET
-              user_id = EXCLUDED.user_id,
               ref_type = EXCLUDED.ref_type,
               topic_id = EXCLUDED.topic_id,
               wrong_answer_id = EXCLUDED.wrong_answer_id,
@@ -1321,9 +1606,24 @@ export class PostgresProgressRepository
               next_review_date = EXCLUDED.next_review_date,
               status = EXCLUDED.status,
               lapse_count = EXCLUDED.lapse_count
+            WHERE sr_items.user_id = EXCLUDED.user_id
+            RETURNING id
           `;
+          if (upserted.length !== 1) throw createReviewItemOwnershipConflictError();
           counts.srItems++;
         }
+
+        // W4-N OWNER IMMUTABILITY (§6 D1): an imported SR item may link only to a wrong answer of THIS learner — a link
+        // to another learner's wrong answer is exactly the cross-learner link a later delete of that wrong answer
+        // would cascade through. Checked AFTER the inserts: each insert's FK check holds the linked wrong-answer row
+        // (KEY SHARE) until commit, so the owner seen here cannot change and the row cannot disappear.
+        const foreignLinks = await tx`
+          SELECT 1 FROM sr_items s
+          JOIN wrong_answers w ON w.id = s.wrong_answer_id
+          WHERE s.user_id = ${userId}::uuid AND w.user_id <> ${userId}::uuid
+          LIMIT 1
+        `;
+        if (foreignLinks.length > 0) throw createWrongAnswerOwnershipConflictError();
       }
 
       // 6. sr_reviews
@@ -1386,7 +1686,32 @@ export class PostgresProgressRepository
           await insertProgressOutboxEvent(tx, event);
         }
       }
-    });
+
+      // W4-N — the NET DIFFERENCE of the learner's review items before and after the replacement: one
+      // `review.item.changed` event per item whose wire state changed (tombstones for removed items first), each with
+      // its own consecutive review-item stream sequence; unchanged items emit nothing. Then the tombstones of the
+      // foreign items the wrong-answer cascade removed, on their owners' streams.
+      const afterReviewItems = await tx`
+        SELECT id, user_id, ref_type, topic_id, wrong_answer_id, current_step,
+               CASE WHEN next_review_date BETWEEN DATE '0001-01-01' AND DATE '9999-12-31'
+                    THEN to_char(next_review_date, 'YYYY-MM-DD') END AS next_review_date,
+               status, lapse_count
+        FROM sr_items
+        WHERE user_id = ${userId}::uuid
+      `;
+      const reviewItemDiff = computeReviewItemNetDifference(
+        removedReviewItems.map((r) => reviewItemStateFromRow(r)),
+        afterReviewItems.map((r) => reviewItemStateFromRow(r)),
+      );
+      await emitReviewItemChanges(tx, {
+        userId,
+        upsertedIds: reviewItemDiff.upsertedIds,
+        deletedIds: reviewItemDiff.deletedIds,
+        context: eventContext,
+        occurredAt,
+      });
+      await emitForeignReviewItemTombstones(tx, userId, removedForeignReviewItems, eventContext, occurredAt);
+    }));
 
     return { success: true, counts };
   }
@@ -1507,6 +1832,7 @@ export function createPostgresProgressRepositories(sql: postgres.Sql): ProgressR
     sr: repo,
     studySessions: repo,
     studySessionSource: repo,
+    reviewItemSource: repo,
     backup: repo,
     system: repo,
   };

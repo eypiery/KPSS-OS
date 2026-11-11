@@ -5,8 +5,9 @@
  * The shared backbone stays generic (§J30 — any valid strict
  * `EnrichedEventEnvelope`). But the Progress source outbox has an explicit,
  * closed set of approved producer contracts — `study.session.completed` v2 (the
- * M9.3 pilot) and, since W4-A, `study.session.changed` v1 (the projection source
- * fact) — so the relay validates every claimed source row against an explicit
+ * M9.3 pilot), since W4-A `study.session.changed` v1 (the study-session projection
+ * source fact) and, since W4-N, `review.item.changed` v1 (the review-item projection
+ * source fact, the SECOND Progress aggregate on the same outbox) — so the relay validates every claimed source row against an explicit
  * CONTRACT REGISTRY BEFORE handing it to the backbone. An unsupported / corrupt / metadata-
  * inconsistent row is never transported; it stays unprocessed for remediation.
  *
@@ -20,7 +21,10 @@
  */
 
 import {
+  validateReviewItemChangedEvent,
   validateStudySessionChangedEvent,
+  REVIEW_ITEM_CHANGED_AGGREGATE_TYPE,
+  REVIEW_ITEM_CHANGED_EVENT_TYPE,
   validateStudySessionCompletedV2Event,
   STUDY_SESSION_CHANGED_AGGREGATE_TYPE,
   STUDY_SESSION_CHANGED_EVENT_TYPE,
@@ -65,10 +69,25 @@ const STUDY_SESSION_CHANGED_V1: ProgressSourceContract = {
   validateEnvelope: (e) => validateStudySessionChangedEvent(e) && e.aggregateId === e.payload.userId,
 };
 
+/**
+ * W4-N — the review-item projection source fact (`learner_review_items` stream). Same cross-field rule as the
+ * study-session fact: the stream key (`aggregateId`) is the owning learner (`payload.userId`), for a live state and a
+ * tombstone alike.
+ */
+const REVIEW_ITEM_CHANGED_V1: ProgressSourceContract = {
+  eventType: REVIEW_ITEM_CHANGED_EVENT_TYPE,
+  isApprovedVersion: (v) => /^1\.\d+\.\d+$/.test(v),
+  approvedMajorLabel: "v1",
+  expectedProducer: PROGRESS_EVENT_PRODUCER,
+  expectedAggregateType: REVIEW_ITEM_CHANGED_AGGREGATE_TYPE,
+  validateEnvelope: (e) => validateReviewItemChangedEvent(e) && e.aggregateId === e.payload.userId,
+};
+
 /** The approved Progress source contracts. Add new ones HERE — never loosen the fence. */
 export const SOURCE_CONTRACTS: readonly ProgressSourceContract[] = [
   STUDY_SESSION_COMPLETED_V2,
   STUDY_SESSION_CHANGED_V1,
+  REVIEW_ITEM_CHANGED_V1,
 ];
 
 export type SourceRowCheck = { ok: true } | { ok: false; reason: string };

@@ -970,8 +970,13 @@ describe("W4-A — relay allow-list fence (SOURCE_CONTRACTS)", () => {
     await backbone.sql`DELETE FROM event_backbone.messages`;
   });
 
-  it("registers study.session.changed v1 next to completed v2, and nothing else", () => {
-    expect(SOURCE_CONTRACTS.map((c) => c.eventType).sort()).toEqual(["study.session.changed", "study.session.completed"]);
+  it("registers study.session.changed v1 next to completed v2 (and, since W4-N, review.item.changed v1), and nothing else", () => {
+    // Evolved by exact entry: W4-N adds exactly `review.item.changed` (proven in review-item-source-relay.test.ts).
+    expect(SOURCE_CONTRACTS.map((c) => c.eventType).sort()).toEqual([
+      "review.item.changed",
+      "study.session.changed",
+      "study.session.completed",
+    ]);
     const changed = SOURCE_CONTRACTS.find((c) => c.eventType === "study.session.changed")!;
     expect(changed.isApprovedVersion("1.0.0")).toBe(true);
     expect(changed.isApprovedVersion("2.0.0")).toBe(false);

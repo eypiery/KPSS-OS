@@ -8,6 +8,8 @@ import type {
   CreateStudySessionResponse,
   GetStudySessionSnapshotRequest,
   GetStudySessionSnapshotResponse,
+  ReviewItemSnapshotRequest,
+  ReviewItemSnapshotResponse,
   CreateWrongAnswerRequest,
   MasteryComponentsDto,
   ProgressAiContextDto,
@@ -33,7 +35,11 @@ import type {
 export interface IProgressRepository {
   getTopicProgress(userId: string, topicId: string): Promise<TopicProgressDto | null>;
   listUserTopicProgress(userId: string): Promise<TopicProgressDto[]>;
-  setTopicCompleted(userId: string, topicId: string): Promise<{ isCompleted: boolean; srItemCreated?: boolean }>;
+  setTopicCompleted(
+    userId: string,
+    topicId: string,
+    options?: ReviewItemMutationOptions,
+  ): Promise<{ isCompleted: boolean; srItemCreated?: boolean }>;
   updateMastery(userId: string, topicId: string, score: number, components?: MasteryComponentsDto): Promise<void>;
   getUserOverview(userId: string): Promise<UserProgressOverviewDto>;
   runCronMastery(userId: string): Promise<ProgressCronMasteryResponse>;
@@ -45,11 +51,15 @@ export interface IWrongAnswerRepository {
     options?: { status?: string; subjectId?: string; limit?: number; ids?: string[] },
   ): Promise<WrongAnswerDto[]>;
   getWrongAnswer(userId: string, id: string): Promise<WrongAnswerDto | null>;
-  createWrongAnswer(userId: string, input: CreateWrongAnswerRequest): Promise<{ id: string }>;
+  createWrongAnswer(
+    userId: string,
+    input: CreateWrongAnswerRequest,
+    options?: ReviewItemMutationOptions,
+  ): Promise<{ id: string }>;
   updateWrongAnswer(userId: string, input: UpdateWrongAnswerRequest): Promise<void>;
   /** PROGRESS-WORKBOOK-PHOTO-RESIDUAL-A — set/clear `photo_path` only. false = not the caller's row. */
   setPhotoPath(userId: string, id: string, photoPath: string | null): Promise<boolean>;
-  deleteWrongAnswer(userId: string, id: string): Promise<void>;
+  deleteWrongAnswer(userId: string, id: string, options?: ReviewItemMutationOptions): Promise<void>;
 }
 
 export interface ISpacedRepetitionRepository {
@@ -57,8 +67,18 @@ export interface ISpacedRepetitionRepository {
   /** PROGRESS-WORKBOOK-PHOTO-RESIDUAL-A — distinct topic ids of ACTIVE `konu` SR items. */
   listActiveTopicIds(userId: string): Promise<string[]>;
   getSrItem(userId: string, id: string): Promise<SrItemDto | null>;
-  createSrItem(userId: string, input: { refType: SrRefType; topicId?: string; wrongAnswerId?: string; nextReviewDate: string }): Promise<SrItemDto>;
-  recordReview(userId: string, srItemId: string, result: SrReviewResult, today: string): Promise<SubmitSrReviewResponse>;
+  createSrItem(
+    userId: string,
+    input: { refType: SrRefType; topicId?: string; wrongAnswerId?: string; nextReviewDate: string },
+    options?: ReviewItemMutationOptions,
+  ): Promise<SrItemDto>;
+  recordReview(
+    userId: string,
+    srItemId: string,
+    result: SrReviewResult,
+    today: string,
+    options?: ReviewItemMutationOptions,
+  ): Promise<SubmitSrReviewResponse>;
   getSrDebt(userId: string, today: string): Promise<ProgressCronSrDebtResponse>;
 }
 
@@ -81,6 +101,13 @@ export interface CreateStudySessionOptions {
 export interface StudySessionMutationOptions {
   eventContext?: import("../events/event-write-context.js").StudySessionEventContext | null;
 }
+
+/**
+ * W4-N — transport-neutral options for a review-item (`sr_items`) write: the request lineage its
+ * `review.item.changed` events are stamped with (the same bag as a study-session mutation). When absent the write is
+ * its own root operation.
+ */
+export type ReviewItemMutationOptions = StudySessionMutationOptions;
 
 export interface IStudySessionRepository {
   listStudySessions(userId: string, options?: { limit?: number; date?: string; taskId?: string }): Promise<StudySessionDto[]>;
@@ -120,6 +147,17 @@ export interface IStudySessionSourceRepository {
   getStudySessionSnapshot(request: GetStudySessionSnapshotRequest): Promise<GetStudySessionSnapshotResponse>;
 }
 
+/**
+ * W4-N — the Progress-owned SOURCE SNAPSHOT of one learner's live review items (`progress.getReviewItemSnapshot` v1).
+ * Optional capability: only the durable PostgreSQL adapter provides it.
+ *
+ * Throws `ReviewItemSnapshotStaleError` / `ReviewItemSnapshotInvalidCursorError` (typed domain outcomes; the transport
+ * maps them).
+ */
+export interface IReviewItemSourceRepository {
+  getReviewItemSnapshot(request: ReviewItemSnapshotRequest): Promise<ReviewItemSnapshotResponse>;
+}
+
 export interface IProgressBackupRepository {
   exportBackup(userId: string): Promise<ProgressBackupDto>;
   importBackup(
@@ -144,6 +182,8 @@ export interface ProgressRepositories {
   studySessions: IStudySessionRepository;
   /** W4-A — the durable source snapshot capability (PostgreSQL adapter only). */
   studySessionSource?: IStudySessionSourceRepository;
+  /** W4-N — the durable review-item source snapshot capability (PostgreSQL adapter only). */
+  reviewItemSource?: IReviewItemSourceRepository;
   backup: IProgressBackupRepository;
   system: IProgressBackupRepository;
 }

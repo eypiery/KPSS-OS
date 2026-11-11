@@ -268,13 +268,25 @@ describe("PROGRESS-DB-A: Progress DB Real PostgreSQL Persistence Proofs", () => 
     // W4-A: a study-session id that already belongs to ANOTHER learner can never be reassigned
     // by an import (the whole import is rejected — pinned in study-session-source-contract.test.ts),
     // so a backup carried to a different learner brings its sessions in with FRESH ids.
+    // W4-N: the same owner immutability holds for SR items (`domain/review-item-import.ts` — an item id of another
+    // learner rejects the whole import, pinned in review-item-source-producer.test.ts), so the carried SR items get
+    // FRESH ids too and their review history follows them. W4-N §6 D1: wrong answers too (an id of another learner
+    // rejects the whole import, and so does an SR item linked to another learner's wrong answer), so the carried
+    // wrong answers get FRESH ids and the carried SR items link to those.
     const USER_C = "33333333-0000-4000-8000-000000000003";
+    const freshSrItemIds = new Map(backup.srItems.map((si) => [si.id, randomUUID()] as const));
+    const freshWrongAnswerIds = new Map(backup.wrongAnswers.map((wa) => [wa.id, randomUUID()] as const));
     const res = await repos.backup.importBackup(USER_C, {
       userTopicProgress: backup.userTopicProgress,
       studySessions: backup.studySessions.map((s) => ({ ...s, id: randomUUID(), userId: USER_C })),
-      wrongAnswers: backup.wrongAnswers,
-      srItems: backup.srItems,
-      srReviews: backup.srReviews,
+      wrongAnswers: backup.wrongAnswers.map((wa) => ({ ...wa, id: freshWrongAnswerIds.get(wa.id)!, userId: USER_C })),
+      srItems: backup.srItems.map((si) => ({
+        ...si,
+        id: freshSrItemIds.get(si.id)!,
+        userId: USER_C,
+        wrongAnswerId: si.wrongAnswerId ? (freshWrongAnswerIds.get(si.wrongAnswerId) ?? si.wrongAnswerId) : si.wrongAnswerId,
+      })),
+      srReviews: backup.srReviews.map((r) => ({ ...r, srItemId: freshSrItemIds.get(r.srItemId) ?? r.srItemId })),
     });
     expect(res.success).toBe(true);
     expect(res.counts.userTopicProgress).toBe(backup.userTopicProgress.length);
@@ -285,6 +297,10 @@ describe("PROGRESS-DB-A: Progress DB Real PostgreSQL Persistence Proofs", () => 
     // Verify user C has restored entities
     const userCOverview = await repos.progress.getUserOverview(USER_C);
     expect(userCOverview.totalCompletedTopics).toBe(backup.userTopicProgress.filter((t) => t.isCompleted).length);
+    // ... and USER_A still owns every wrong answer and SR item of the export (nothing was moved to USER_C)
+    const after = await repos.backup.exportBackup(USER_A);
+    expect(after.wrongAnswers.map((wa) => wa.id).sort()).toEqual(backup.wrongAnswers.map((wa) => wa.id).sort());
+    expect(after.srItems.map((si) => si.id).sort()).toEqual(backup.srItems.map((si) => si.id).sort());
   });
 
   it("15. Proof: importBackup rolls back transaction if an invalid row fails", async () => {

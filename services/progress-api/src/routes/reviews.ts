@@ -13,6 +13,7 @@ import {
 } from "@kpss/contracts";
 import { HttpServer, RequestContext, requireAuthenticatedUser } from "@kpss/service-core";
 import type { ISpacedRepetitionRepository } from "../domain/types.js";
+import { mutationOptionsFromRequest } from "./study-session-event-context.js";
 
 /**
  * M9.1 / M11 shadow consumption (roadmap §M9.1, DEV_READY Wave 1).
@@ -72,7 +73,8 @@ export function registerReviewRoutes(server: HttpServer, repo: ISpacedRepetition
     }
 
     const today = new Date().toISOString().slice(0, 10);
-    const response = await repo.recordReview(userId, String(body.srItemId), result, today);
+    // W4-N — the request lineage is stamped on the item's `review.item.changed` event.
+    const response = await repo.recordReview(userId, String(body.srItemId), result, today, mutationOptionsFromRequest(ctx));
 
     // M9.1 shadow: the generated neutral-IDL response type must accept the exact
     // shape this route already returns. Compile-time only.

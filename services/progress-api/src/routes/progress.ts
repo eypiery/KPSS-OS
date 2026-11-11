@@ -61,7 +61,8 @@ export function registerProgressRoutes(
         throw createBadRequestError("Geçersiz konu kimliği.");
       }
 
-      const result = await repo.setTopicCompleted(userId, topicId.trim());
+      // W4-N — the request lineage is stamped on the created SR item's `review.item.changed` event.
+      const result = await repo.setTopicCompleted(userId, topicId.trim(), mutationOptionsFromRequest(ctx));
       return {
         topicId: topicId.trim(),
         isCompleted: result.isCompleted,
