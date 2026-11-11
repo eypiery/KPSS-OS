@@ -102,7 +102,28 @@ describe("W4-E policy — the decision is on the AUTHENTICATED principal's calle
 const here = dirname(fileURLToPath(import.meta.url));
 const srcRoot = resolve(here, "..");
 const SNAPSHOT_PATH = "/v1/internal/progress/study-sessions/snapshot";
+/** W4-N — the second Progress snapshot route (review items), under the SAME caller policy. */
+const REVIEW_ITEM_SNAPSHOT_PATH = "/v1/internal/progress/review-items/snapshot";
 const INTERNAL = "routes/internal.ts";
+
+/** One snapshot route: its path, its query parser and its source read — each checked by the same detector. */
+interface SnapshotRouteSpec {
+  path: string;
+  parse: string;
+  read: string;
+}
+const STUDY_SESSION_ROUTE: SnapshotRouteSpec = {
+  path: SNAPSHOT_PATH,
+  parse: "parseStudySessionSnapshotQuery(",
+  read: "getStudySessionSnapshot(",
+};
+const REVIEW_ITEM_ROUTE: SnapshotRouteSpec = {
+  path: REVIEW_ITEM_SNAPSHOT_PATH,
+  parse: "parseReviewItemSnapshotQuery(",
+  read: "getReviewItemSnapshot(",
+};
+/** The EXACT set of snapshot routes the Progress service may register (evolved by exact entry, W4-N). */
+const ALLOWED_SNAPSHOT_ROUTES: readonly string[] = [SNAPSHOT_PATH, REVIEW_ITEM_SNAPSHOT_PATH];
 const POLICY = "routes/snapshot-caller-policy.ts";
 
 function walk(dir: string, out: string[] = []): string[] {
@@ -145,13 +166,13 @@ function routeBlock(code: string, path: string): string | null {
 }
 
 /** Everything the snapshot handler must satisfy; each violation is a readable sentence. */
-function checkSnapshotRoute(internalCode: string): string[] {
+function checkSnapshotRoute(internalCode: string, route: SnapshotRouteSpec = STUDY_SESSION_ROUTE): string[] {
   const violations: string[] = [];
-  const block = routeBlock(internalCode, SNAPSHOT_PATH);
+  const block = routeBlock(internalCode, route.path);
   if (!block) return ["the snapshot route is not registered in routes/internal.ts"];
   const policyAt = block.indexOf("requireProgressSnapshotCaller(");
-  const parseAt = block.indexOf("parseStudySessionSnapshotQuery(");
-  const readAt = block.indexOf("getStudySessionSnapshot(");
+  const parseAt = block.indexOf(route.parse);
+  const readAt = block.indexOf(route.read);
   if (policyAt < 0) violations.push("the snapshot handler does not call the route-specific caller policy");
   if (readAt < 0) violations.push("the snapshot handler does not read the snapshot (guard would be vacuous)");
   if (policyAt >= 0 && parseAt >= 0 && policyAt > parseAt) violations.push("the policy runs AFTER the query is parsed");
@@ -164,12 +185,24 @@ function checkSnapshotRoute(internalCode: string): string[] {
   return violations;
 }
 
+/** Every `server.<verb>("…snapshot…")` registration in the given sources, as `file: path`. */
+function snapshotRegistrations(sources: ReadonlyArray<{ file: string; code: string }>): string[] {
+  const found: string[] = [];
+  for (const p of sources) {
+    for (const m of p.code.matchAll(/server\.(?:get|post|put|patch|delete)\(\s*["'`]([^"'`]+)["'`]/g)) {
+      if (/snapshot/i.test(m[1])) found.push(`${p.file}: ${m[1]}`);
+    }
+  }
+  return found.sort();
+}
+
 /** The policy must stay a tiny exact-match allowlist of exactly read-api. */
 function checkPolicy(policyCode: string): string[] {
   const violations: string[] = [];
   if (!/PROGRESS_SNAPSHOT_READ_API_CALLER_ID\s*=\s*"read-api"/.test(policyCode)) violations.push("the allowed caller id constant is not exactly read-api");
   if (!/new Set\(\[PROGRESS_SNAPSHOT_READ_API_CALLER_ID\]\)/.test(policyCode)) violations.push("the allowlist is not exactly [read-api]");
-  if (!/requireServiceAuth\(ctx, policy\)/.test(policyCode)) violations.push("the policy does not run the unchanged authentication first");
+  // W4-N D10 — the unchanged authentication, with the explicit projection-read-caller opt-in (the ONLY place it may appear)
+  if (!/requireServiceAuth\(ctx, policy, \{ allowProjectionReadCaller: true \}\)/.test(policyCode)) violations.push("the policy does not run the unchanged authentication (with the projection snapshot opt-in) first");
   if (!/\.callerId\b/.test(policyCode) || /headers/.test(policyCode)) violations.push("the policy must decide on principal.callerId, never on raw headers");
   if (/stage0-legacy/.test(policyCode)) violations.push("the policy names stage0-legacy (it must simply not be allowlisted)");
   if (/\*|startsWith|endsWith|RegExp|\.test\(|\.includes\(|\.match\(|process\.env|return\s+true|\|\|\s*true/.test(policyCode)) {
@@ -201,15 +234,23 @@ describe("W4-E structural guard — the snapshot route cannot silently revert to
     expect(checkPolicy(sourceOf(POLICY))).toEqual([]);
   });
 
-  it("G — no alternate snapshot endpoint exists: no other route registration mentions a snapshot, and the source is read only by the one handler", () => {
-    for (const p of production) {
-      for (const m of p.code.matchAll(/server\.(?:get|post|put|patch|delete)\(\s*["'`]([^"'`]+)["'`]/g)) {
-        if (/snapshot/i.test(m[1])) expect(`${p.file}: ${m[1]}`).toBe(`${INTERNAL}: ${SNAPSHOT_PATH}`);
-      }
-    }
+  it("G — no alternate snapshot endpoint exists: the ONLY snapshot registrations are the exact allowed routes in routes/internal.ts, and each source is read only by its one handler", () => {
+    expect(snapshotRegistrations(production)).toEqual(ALLOWED_SNAPSHOT_ROUTES.map((path) => `${INTERNAL}: ${path}`).sort());
     const readers = production.filter((p) => p.code.includes(".getStudySessionSnapshot(")).map((p) => p.file);
     expect(readers).toEqual([INTERNAL]);
     expect(sourceOf(INTERNAL).match(/\.getStudySessionSnapshot\(/g)).toHaveLength(1);
+    // W4-N — the review-item source likewise
+    const reviewReaders = production.filter((p) => p.code.includes(".getReviewItemSnapshot(")).map((p) => p.file);
+    expect(reviewReaders).toEqual([INTERNAL]);
+    expect(sourceOf(INTERNAL).match(/\.getReviewItemSnapshot\(/g)).toHaveLength(1);
+  });
+
+  it("W4-N — the review-item snapshot handler obeys the SAME rules (policy → parse → read, nothing else), exactly once", () => {
+    const registrations = production.flatMap((p) =>
+      p.code.split(`"${REVIEW_ITEM_SNAPSHOT_PATH}"`).length - 1 > 0 ? [`${p.file} x${p.code.split(`"${REVIEW_ITEM_SNAPSHOT_PATH}"`).length - 1}`] : [],
+    );
+    expect(registrations).toEqual([`${INTERNAL} x1`]);
+    expect(checkSnapshotRoute(sourceOf(INTERNAL), REVIEW_ITEM_ROUTE)).toEqual([]);
   });
 
   describe("the detectors BITE (each fires on a synthetic regression, none on the real code)", () => {
@@ -230,6 +271,18 @@ describe("W4-E structural guard — the snapshot route cannot silently revert to
       expect(checkSnapshotRoute("// nothing registered here\n")).toEqual(["the snapshot route is not registered in routes/internal.ts"]);
     });
 
+    it("W4-N — flags a review-item handler with a missing policy / policy after parse, and an unexpected extra snapshot route", () => {
+      const reviewHandler = (body: string) => `server.get("${REVIEW_ITEM_SNAPSHOT_PATH}", async (ctx) => {\n${body}\n});`;
+      const goodReview = reviewHandler("requireProgressSnapshotCaller(ctx, policy);\nconst request = parseReviewItemSnapshotQuery(ctx.query);\nreturn await source.getReviewItemSnapshot(request);");
+      expect(checkSnapshotRoute(goodReview, REVIEW_ITEM_ROUTE)).toEqual([]);
+      expect(checkSnapshotRoute(reviewHandler("const request = parseReviewItemSnapshotQuery(ctx.query);\nreturn await source.getReviewItemSnapshot(request);"), REVIEW_ITEM_ROUTE).join()).toMatch(/does not call the route-specific caller policy/);
+      expect(checkSnapshotRoute(reviewHandler("const request = parseReviewItemSnapshotQuery(ctx.query);\nrequireProgressSnapshotCaller(ctx, policy);\nreturn await source.getReviewItemSnapshot(request);"), REVIEW_ITEM_ROUTE).join()).toMatch(/AFTER the query is parsed/);
+      expect(checkSnapshotRoute(reviewHandler("requireServiceAuth(ctx, policy);\nreturn await source.getReviewItemSnapshot({ userId: 'x' });"), REVIEW_ITEM_ROUTE).length).toBeGreaterThan(0);
+      const extra = [...production, { file: "routes/extra.ts", code: 'server.get("/v1/internal/progress/insights/snapshot", h);' }];
+      expect(snapshotRegistrations(extra)).not.toEqual(ALLOWED_SNAPSHOT_ROUTES.map((path) => `${INTERNAL}: ${path}`).sort());
+      expect(snapshotRegistrations(extra)).toContain("routes/extra.ts: /v1/internal/progress/insights/snapshot");
+    });
+
     it("flags a bare requireServiceAuth( elsewhere in the file even when the handler itself looks fine", () => {
       expect(checkSnapshotRoute(`${good}\nrequireServiceAuth(ctx, policy);`).join()).toMatch(/bare requireServiceAuth/);
     });
@@ -238,7 +291,7 @@ describe("W4-E structural guard — the snapshot route cannot silently revert to
       'export const PROGRESS_SNAPSHOT_READ_API_CALLER_ID = "read-api";',
       "const ALLOWED_PROGRESS_SNAPSHOT_CALLERS = new Set([PROGRESS_SNAPSHOT_READ_API_CALLER_ID]);",
       "export function requireProgressSnapshotCaller(ctx, policy) {",
-      "  const principal = requireServiceAuth(ctx, policy);",
+      "  const principal = requireServiceAuth(ctx, policy, { allowProjectionReadCaller: true });",
       "  if (!ALLOWED_PROGRESS_SNAPSHOT_CALLERS.has(principal.callerId)) throw createForbiddenError(DENIAL_MESSAGE, ctx.requestId);",
       "  return principal;",
       "}",
@@ -257,7 +310,9 @@ describe("W4-E structural guard — the snapshot route cannot silently revert to
       flagged(goodPolicy.replace('"read-api";', '"read-api"; // allowed\nconst STAGE0 = "stage0-legacy";'));
       flagged(goodPolicy.replace("if (!ALLOWED_PROGRESS_SNAPSHOT_CALLERS.has(principal.callerId))", "if (false)").replace("return principal;", "return true;"));
       flagged(goodPolicy.replace("principal.callerId", 'String(ctx.req.headers["x-service-caller"])'));
-      flagged(goodPolicy.replace("requireServiceAuth(ctx, policy)", "undefined"));
+      flagged(goodPolicy.replace("requireServiceAuth(ctx, policy, { allowProjectionReadCaller: true })", "undefined"));
+      // W4-N D10 — dropping the opt-in (read-api would then be refused centrally) is flagged too
+      flagged(goodPolicy.replace("requireServiceAuth(ctx, policy, { allowProjectionReadCaller: true })", "requireServiceAuth(ctx, policy)"));
     });
   });
 });

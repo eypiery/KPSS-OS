@@ -238,7 +238,33 @@ function authenticateStage1(
   return Object.freeze({ type: "service" as const, callerId });
 }
 
-export function authenticateServiceCaller(
+/**
+ * W4-N D10 - projection workloads whose ONLY legitimate access to an owner is
+ * that owner's projection SNAPSHOT route(s). They hold an owner pair credential
+ * solely so those snapshot routes can authenticate them; that credential must
+ * not unlock any other internal route of the owner (SEC10 permission ceiling,
+ * SEC12 confused deputy). Exact caller ids only: no prefix, no pattern, and
+ * owner-controlled code rather than configuration, so a deployment cannot widen
+ * or narrow it silently.
+ */
+export const PROJECTION_READ_ONLY_CALLER_IDS: readonly string[] = Object.freeze(["read-api"]);
+
+/** True when `callerId` is a projection-read-only workload (exact match). */
+export function isProjectionReadOnlyCaller(callerId: string): boolean {
+  return PROJECTION_READ_ONLY_CALLER_IDS.indexOf(callerId) !== -1;
+}
+
+export interface ServiceAuthOptions {
+  /**
+   * Explicit, per-call-site opt-in that lets a projection-read-only caller
+   * authenticate. Only an owner's projection snapshot caller policy may pass it;
+   * every other call site leaves it unset and such callers are denied exactly as
+   * an invalid credential is. Only the literal `true` opts in.
+   */
+  readonly allowProjectionReadCaller?: boolean;
+}
+
+function authenticateWorkload(
   ctx: RequestContext,
   policy: ServiceAuthPolicy,
 ): ServicePrincipal | false {
@@ -251,12 +277,33 @@ export function authenticateServiceCaller(
 }
 
 /**
+ * Authenticates the workload and applies the central projection-read-only
+ * ceiling: a projection-read-only principal is reported as NOT authenticated
+ * unless the call site opted in. The decision uses the principal authentication
+ * returned, never the raw caller header (Stage 0 never yields such a principal).
+ */
+export function authenticateServiceCaller(
+  ctx: RequestContext,
+  policy: ServiceAuthPolicy,
+  options: ServiceAuthOptions = {},
+): ServicePrincipal | false {
+  const principal = authenticateWorkload(ctx, policy);
+  if (!principal) return false;
+  if (isProjectionReadOnlyCaller(principal.callerId) && options.allowProjectionReadCaller !== true) {
+    return false;
+  }
+  return principal;
+}
+
+/**
  * Fail-closed workload guard. Error text intentionally does not distinguish an
- * unknown caller from a wrong credential and never contains credential values.
+ * unknown caller, a wrong credential or a projection-read-only caller outside
+ * its snapshot opt-in, and never contains credential values.
  */
 export function requireServiceAuth(
   ctx: RequestContext,
   policy: ServiceAuthPolicy,
+  options: ServiceAuthOptions = {},
 ): ServicePrincipal {
   if (policy.mode === "unavailable") {
     throw createForbiddenError(
@@ -265,19 +312,24 @@ export function requireServiceAuth(
     );
   }
 
-  const principal = authenticateServiceCaller(ctx, policy);
+  const principal = authenticateServiceCaller(ctx, policy, options);
   if (!principal) {
     throw createForbiddenError("Invalid service authentication credential.", ctx.requestId);
   }
   return principal;
 }
 
-/** For mixed user-JWT OR workload-auth routes. Returns the principal on success. */
+/**
+ * For mixed user-JWT OR workload-auth routes. Returns the principal on success.
+ * A projection-read-only caller is never accepted here unless opted in, so it
+ * falls through to the route's user-auth path like an invalid credential.
+ */
 export function hasValidServiceAuth(
   ctx: RequestContext,
   policy: ServiceAuthPolicy,
+  options: ServiceAuthOptions = {},
 ): ServicePrincipal | false {
-  return authenticateServiceCaller(ctx, policy);
+  return authenticateServiceCaller(ctx, policy, options);
 }
 
 /**

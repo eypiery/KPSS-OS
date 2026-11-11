@@ -43,11 +43,16 @@ const DENIAL_MESSAGE = "Invalid service authentication credential.";
 /**
  * Authenticates the caller (unchanged), then authorizes it for the snapshot route.
  *
+ * W4-N D10: snapshot caller policies are the ONLY call sites that opt in with
+ * `{ allowProjectionReadCaller: true }`. Every other internal route of this owner
+ * refuses the projection-read-only `read-api` workload centrally in
+ * `@kpss/service-core` (same 403 message as an invalid credential).
+ *
  * @throws ServiceError 403 FORBIDDEN — not authenticated, or authenticated but not an allowlisted caller
  * @returns the authenticated principal of the allowlisted workload
  */
 export function requireProgressSnapshotCaller(ctx: RequestContext, policy: ServiceAuthPolicy): ServicePrincipal {
-  const principal = requireServiceAuth(ctx, policy);
+  const principal = requireServiceAuth(ctx, policy, { allowProjectionReadCaller: true });
   if (!ALLOWED_PROGRESS_SNAPSHOT_CALLERS.has(principal.callerId)) {
     throw createForbiddenError(DENIAL_MESSAGE, ctx.requestId);
   }
