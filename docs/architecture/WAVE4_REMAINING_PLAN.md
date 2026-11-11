@@ -1,6 +1,6 @@
 # Wave 4 — Remaining Execution Plan
 
-Status date: 2026-11-10. Owner of this plan: the KPSS-OS finish mode (Claude only, work in the main checkout,
+Status date: 2026-11-11. Owner of this plan: the KPSS-OS finish mode (Claude only, work in the main checkout,
 QA-pass → commit → push to the private `origin/main`).
 
 Normative sources: `MIGRATION_ROADMAP.md` §M14 (Wave 4) and §M8.1 (DEV_READY), `PLATFORM_ARCHITECTURE.md`
@@ -11,14 +11,14 @@ Normative sources: `MIGRATION_ROADMAP.md` §M14 (Wave 4) and §M8.1 (DEV_READY),
 
 | M14 step | State | Evidence |
 |---|---|---|
-| 1 Projection shadow build | **Partial — study sessions only, running end to end** | W4-A source contract, W4-B L4 store + ordered apply engine, W4-C…H owner clients (Preparation baseline, Progress snapshot, Account eligibility), W4-I study-session projector + replace-at-watermark attach, W4-J historical bootstrap (T01–T04), W4-K runtime (composition root, worker entry, consume loop + WARMING bootstrap sweep) |
+| 1 Projection shadow build | **Partial — study sessions, planner days and recent exams, running end to end** | W4-A source contract, W4-B L4 store + ordered apply engine, W4-C…H owner clients (Preparation baseline, Progress snapshot, Account eligibility), W4-I study-session projector + replace-at-watermark attach, W4-J historical bootstrap (T01–T04), W4-K runtime (composition root, worker entry, consume loop + WARMING bootstrap sweep), W4-L Planner source, W4-M Assessment source |
 | 2 Comparison | Not started | — |
 | 3 Per-tile rollout | Not started | — |
 | 4 Causal RYW | Not started | — |
 | 5 Cutover | Not started | dashboard still fans out (`src/app/(app)/dashboard-data.ts`) |
 | §J15 rebuild workflow | Not started | — |
 
-Today only `progress-api` has a transactional outbox. The dashboard reads four owners:
+`progress-api`, `planner-api` (W4-L) and `exams-api` (W4-M) have a transactional outbox. The dashboard reads four owners:
 
 | Dashboard value | Current source |
 |---|---|
@@ -41,11 +41,16 @@ gate when Spring is touched, an independent Claude review with adversarial verif
    event — a historical user roster for learners with no new event is still open and belongs to W4-T's rebuild). A composition root that binds the real event backbone reader, the Progress source and the
    W4-J bootstrap orchestrator into a bounded, resumable consumption runner (one process entrypoint, graceful shutdown,
    lag/health observability). Evolves the read-api scope fence deliberately (it currently forbids any entrypoint).
-2. **W4-L — Planner as a projection source.** `planner-api` transactional outbox (same pattern as the Progress M9.3
-   pilot), ordered `planner.*` event contract(s) in `contracts/schema`, an owner snapshot route with watermark, a
-   read-api source client, a projector and snapshot attach for the planner tiles.
-3. **W4-M — Assessment as a projection source.** The same for `exams-api` (`assessment.*` events, snapshot route,
-   client, projector) for the recent-exams tile.
+2. ~~**W4-L — Planner as a projection source.**~~ **Done** (`W4L_PLANNER_SOURCE.md`, decisions §6–§6.2):
+   `planner.day.changed` v1 + `planner.getDaySnapshot` v1, planner outbox + per-learner stream + relay + day snapshot
+   route, read-api planner client / L4 days + tasks / projector / bootstrap / runtime binding, cross-service e2e
+   (`src/test/w4l-planner-source-e2e.test.ts`). The shared envelope cap is 262 144 bytes (D1 amended).
+3. ~~**W4-M — Assessment as a projection source.**~~ **Done** (`W4M_ASSESSMENT_SOURCE.md`): `assessment.exam.changed`
+   v1 (live state or tombstone per exam) + `assessment.getExamSnapshot` v1, exams outbox + per-learner stream + relay +
+   snapshot route (caller `read-api` only), read-api exams client / L4 `learner_home_exams` + subject results /
+   projector / bootstrap / runtime binding (three sources), cross-service e2e (`src/test/w4m-exams-source-e2e.test.ts`).
+   Import also tombstones the exams it removes; legacy rows the contract cannot represent degrade or are left out of
+   stream and snapshot, never blocking a write. Open: compose wiring of `READ_API_EXAMS_SERVICE_SECRET`.
 4. **W4-N — Remaining tiles.** Due reviews / week activity from Progress, the active insight from Analytics, and the
    derived discipline score / streak — each either projected from an owner event + snapshot or kept as an explicit,
    documented fan-out fallback tile.

@@ -10,8 +10,8 @@
  *     → historical bootstrap through the REAL planner snapshot route (HTTP, Stage-1 caller `read-api`)
  *     → L4 `learner_home_planner_days` / `learner_home_planner_tasks`, then live day events.
  *
- * Only the Account / Preparation owner (eligibility + migrated baseline) and the unused Progress destination are local
- * stand-ins — they are not part of the Planner source path.
+ * Only the Account / Preparation owner (eligibility + migrated baseline) and the unused Progress and Exams (W4-M)
+ * destinations are local stand-ins — they are not part of the Planner source path.
  *
  * Also proves W4-L D1 (amended, §6.1): a worst-case planner day (100 tasks, every field at its maximum — 200-code-point
  * titles of 1-, 2- and 4-byte characters, 128-character keys) passes the contract validator and is admitted by the
@@ -72,6 +72,7 @@ let backbone: PostgresEventBackbone;
 let plannerApp: PlannerAppInstance;
 let platform: TestOwner;
 let progress: TestOwner;
+let exams: TestOwner;
 let rt: ReadApiRuntime;
 
 beforeAll(async () => {
@@ -109,6 +110,7 @@ beforeAll(async () => {
     return json(res, 500, {});
   });
   progress = await startTestOwner((_req, res) => json(res, 500, {})); // never reached on the planner path
+  exams = await startTestOwner((_req, res) => json(res, 500, {})); // never reached on the planner path (W4-M source)
 
   rt = composeReadApiRuntime({
     l4: l4.sql,
@@ -116,12 +118,13 @@ beforeAll(async () => {
     platform: { baseUrl: platform.baseUrl, credential: "synthetic-w4l-e2e-platform-credential", ...SOURCE_CONFIG },
     progress: { baseUrl: progress.baseUrl, credential: "synthetic-w4l-e2e-progress-credential", ...SOURCE_CONFIG },
     planner: { baseUrl: plannerBase, credential: READ_API_TO_PLANNER, ...SOURCE_CONFIG },
+    exams: { baseUrl: exams.baseUrl, credential: "synthetic-w4l-e2e-exams-credential", ...SOURCE_CONFIG },
     batchSize: 100,
   });
 });
 
 afterAll(async () => {
-  await Promise.allSettled([plannerApp?.close(), platform?.close(), progress?.close()]);
+  await Promise.allSettled([plannerApp?.close(), platform?.close(), progress?.close(), exams?.close()]);
   await Promise.allSettled([plannerDb?.close(), backboneDb?.close(), l4?.close()]);
 });
 
