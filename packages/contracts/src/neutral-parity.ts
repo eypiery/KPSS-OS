@@ -55,6 +55,26 @@ import type {
   PlannerTaskStatus as LegacyPlannerTaskStatus,
   PlannerTaskType as LegacyPlannerTaskType,
 } from "./planner.js";
+import type {
+  ASSESSMENT_EXAM_SNAPSHOT_FAILURE_CODES as W4mFailureCodes,
+  ASSESSMENT_EXAM_TYPES as W4mExamTypes,
+  AssessmentExamChangedEvent as W4mChangedEvent,
+  AssessmentExamLiveState as W4mLiveState,
+  AssessmentExamSnapshotFailureCode as W4mSnapshotFailureCode,
+  AssessmentExamSnapshotRequest as W4mSnapshotRequest,
+  AssessmentExamSnapshotResponse as W4mSnapshotResponse,
+  AssessmentExamState as W4mState,
+  AssessmentExamSubjectResult as W4mSubjectResult,
+  AssessmentExamTombstone as W4mTombstone,
+  AssessmentExamType as W4mExamType,
+  isAssessmentExamLiveState as W4mLiveStateGuard,
+  isAssessmentExamSnapshotRequest as W4mRequestGuard,
+  isAssessmentExamSnapshotResponse as W4mResponseGuard,
+  isAssessmentExamState as W4mStateGuard,
+  isAssessmentExamTombstone as W4mTombstoneGuard,
+  validateAssessmentExamChangedEvent as W4mEventGuard,
+} from "./assessment-exam-changed-events.js";
+import type { ExamTypeDto as LegacyExamTypeDto } from "./exams.js";
 import type * as neutral from "./generated/index.js";
 
 // --- assertion helpers -----------------------------------------------------
@@ -497,3 +517,82 @@ export type _NegW4lTaskStateCarriedFrom = Expect<Equal<keyof neutral.PlannerTask
 // prettier-ignore
 // @ts-expect-error — the phase domain is closed: an unknown phase is not a PlannerPhase
 export type _NegW4lPhaseUnknown = Expect<Assignable<"tatil", neutral.PlannerPhase>>;
+
+// --- W4-M: the Assessment (practice exams) projection source contract (docs/architecture/W4M_ASSESSMENT_SOURCE.md §2) --
+// `assessment.exam.changed` v1 is an ORDERED-stream event (one per changed exam): the payload is EXACTLY ONE of a closed
+// live state (the exam's COMPLETE state, no free text, no topic results) or a closed tombstone (`deleted: true` + the
+// identity). The generated TS renders the schema's `oneOf` as `(Live | Tombstone) & <flat union record>`, which is
+// mutually assignable with the hand-written discriminated union. A snapshot page carries the SAME live state. The
+// exam-type domain is the hand-written Exams `ExamTypeDto`.
+
+export type _W4mLiveState = Expect<Equal<W4mLiveState, neutral.AssessmentExamLiveState>>;
+export type _W4mTombstone = Expect<Equal<W4mTombstone, neutral.AssessmentExamTombstone>>;
+export type _W4mSubjectResult = Expect<Equal<W4mSubjectResult, neutral.AssessmentExamSubjectResult>>;
+export type _W4mStateIsGenerated = Expect<Assignable<W4mState, neutral.AssessmentExamState>>;
+export type _W4mGeneratedIsState = Expect<Assignable<neutral.AssessmentExamState, W4mState>>;
+export type _W4mGeneratedOneOf = Expect<Equal<neutral.AssessmentExamState1, neutral.AssessmentExamLiveState | neutral.AssessmentExamTombstone>>;
+export type _W4mSnapshotRequest = Expect<Equal<W4mSnapshotRequest, neutral.GetAssessmentExamSnapshotRequest>>;
+export type _W4mSnapshotResponse = Expect<Equal<W4mSnapshotResponse, neutral.GetAssessmentExamSnapshotResponse>>;
+export type _W4mSnapshotFailureCode = Expect<Equal<W4mSnapshotFailureCode, neutral.GetAssessmentExamSnapshotFailureCode>>;
+export type _W4mFailureCodesConst = Expect<Equal<(typeof W4mFailureCodes)[number], neutral.GetAssessmentExamSnapshotFailureCode>>;
+export type _W4mExamType = Expect<Equal<W4mExamType, neutral.AssessmentExamType>>;
+export type _W4mExamTypeIsLegacy = Expect<Equal<LegacyExamTypeDto, neutral.AssessmentExamType>>;
+export type _W4mExamTypesConst = Expect<Equal<(typeof W4mExamTypes)[number], neutral.AssessmentExamType>>;
+export type _W4mChangedEventType = Expect<Equal<neutral.AssessmentExamChangedEvent["type"], "assessment.exam.changed">>;
+export type _W4mChangedAggregateType = Expect<Equal<neutral.AssessmentExamChangedEvent["aggregateType"], "learner_exams">>;
+export type _W4mChangedAggregateVersionRequired = Expect<Equal<neutral.AssessmentExamChangedEvent["aggregateVersion"], number>>;
+export type _W4mChangedPayload = Expect<Equal<neutral.AssessmentExamChangedEvent["payload"], neutral.AssessmentExamState>>;
+export type _W4mChangedEventIsEnriched = Expect<
+  Assignable<neutral.AssessmentExamChangedEvent, LegacyEnrichedEventEnvelope<neutral.AssessmentExamState>>
+>;
+export type _W4mHandWrittenEventIsGenerated = Expect<Assignable<W4mChangedEvent, neutral.AssessmentExamChangedEvent>>;
+export type _W4mLiveStateKeys = Expect<
+  Equal<
+    keyof neutral.AssessmentExamLiveState,
+    "userId" | "examId" | "deleted" | "date" | "createdAt" | "type" | "totalQuestions" | "subjectResults"
+  >
+>;
+export type _W4mTombstoneKeys = Expect<Equal<keyof neutral.AssessmentExamTombstone, "userId" | "examId" | "deleted">>;
+export type _W4mSubjectResultKeys = Expect<
+  Equal<keyof neutral.AssessmentExamSubjectResult, "subjectId" | "correct" | "wrong" | "blank" | "net">
+>;
+export type _W4mLiveDeletedFalse = Expect<Equal<neutral.AssessmentExamLiveState["deleted"], false>>;
+export type _W4mTombstoneDeletedTrue = Expect<Equal<neutral.AssessmentExamTombstone["deleted"], true>>;
+export type _W4mSnapshotItemIsLive = Expect<
+  Equal<neutral.GetAssessmentExamSnapshotResponse["exams"], neutral.AssessmentExamLiveState[]>
+>;
+export type _W4mStateGuardNarrows = Expect<Equal<typeof W4mStateGuard extends (v: unknown) => v is infer R ? R : never, W4mState>>;
+export type _W4mLiveGuardNarrows = Expect<
+  Equal<typeof W4mLiveStateGuard extends (v: unknown) => v is infer R ? R : never, W4mLiveState>
+>;
+export type _W4mTombstoneGuardNarrows = Expect<
+  Equal<typeof W4mTombstoneGuard extends (v: unknown) => v is infer R ? R : never, W4mTombstone>
+>;
+export type _W4mEventGuardNarrows = Expect<Equal<typeof W4mEventGuard extends (v: unknown) => v is infer R ? R : never, W4mChangedEvent>>;
+export type _W4mRequestGuardNarrows = Expect<
+  Equal<typeof W4mRequestGuard extends (v: unknown) => v is infer R ? R : never, neutral.GetAssessmentExamSnapshotRequest>
+>;
+export type _W4mResponseGuardNarrows = Expect<
+  Equal<typeof W4mResponseGuard extends (v: unknown) => v is infer R ? R : never, neutral.GetAssessmentExamSnapshotResponse>
+>;
+// prettier-ignore
+// @ts-expect-error — `aggregateVersion` is REQUIRED on assessment.exam.changed (an event without it is not assignable)
+export type _NegW4mChangedOmitsAggregateVersion = Expect<Assignable<Omit<neutral.AssessmentExamChangedEvent, "aggregateVersion">, neutral.AssessmentExamChangedEvent>>;
+// prettier-ignore
+// @ts-expect-error — a live state without its live fields is NOT a payload (`deleted: false` requires every live field)
+export type _NegW4mLiveWithoutFields = Expect<Assignable<{ userId: string; examId: string; deleted: false }, neutral.AssessmentExamState>>;
+// prettier-ignore
+// @ts-expect-error — a tombstone is `deleted: true` only
+export type _NegW4mTombstoneDeletedFalse = Expect<Assignable<{ userId: string; examId: string; deleted: false }, neutral.AssessmentExamTombstone>>;
+// prettier-ignore
+// @ts-expect-error — the live state carries NO free-text name
+export type _NegW4mLiveStateName = Expect<Equal<keyof neutral.AssessmentExamLiveState, keyof neutral.AssessmentExamLiveState | "name">>;
+// prettier-ignore
+// @ts-expect-error — the live state carries NO free-text note
+export type _NegW4mLiveStateNote = Expect<Equal<keyof neutral.AssessmentExamLiveState, keyof neutral.AssessmentExamLiveState | "note">>;
+// prettier-ignore
+// @ts-expect-error — the live state carries NO topic results (a later v2 may add them)
+export type _NegW4mLiveStateTopicResults = Expect<Equal<keyof neutral.AssessmentExamLiveState, keyof neutral.AssessmentExamLiveState | "topicResults">>;
+// prettier-ignore
+// @ts-expect-error — the exam-type domain is closed: an unknown type is not an AssessmentExamType
+export type _NegW4mExamTypeUnknown = Expect<Assignable<"serbest", neutral.AssessmentExamType>>;

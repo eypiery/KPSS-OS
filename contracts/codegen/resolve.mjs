@@ -25,7 +25,11 @@ export async function resolveGraph({ validateCoverage = true } = {}) {
   const registry = await loadRegistry();
   if (validateCoverage) assertRegistryCoverage(registry);
 
-  const ajv = new Ajv2020({ strict: false, allErrors: true, validateFormats: true });
+  // `multipleOfPrecision`: Draft 2020-12 `multipleOf` on binary floating point (the only use is the W4-M
+  // `assessment.exam.changed` net score, `multipleOf: 0.01` within -999.99..999.99) must be checked with a tolerance —
+  // without it `0.29 / 0.01 = 28.999999999999996` and Ajv rejects a valid two-decimal value. The largest error over
+  // every cent value of that range is ~1.5e-11, so 1e-9 accepts all of them while still rejecting any third decimal.
+  const ajv = new Ajv2020({ strict: false, allErrors: true, validateFormats: true, multipleOfPrecision: 9 });
   addFormats(ajv);
 
   // Register every resource by its own canonical $id (standard URI resolution).

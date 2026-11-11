@@ -1,0 +1,172 @@
+{
+  "contract": "assessment.exam.changed + assessment.getExamSnapshot",
+  "contractVersion": 1,
+  "note": "Language-neutral GOLDEN conformance vectors (W4-M, docs/architecture/W4M_ASSESSMENT_SOURCE.md §2). Read by the TypeScript contract suite (packages/contracts: assessment-exam-source-contract.test.ts); the Exams producer (services/exams-api) and the read-api consumer may read the SAME file to prove they build / accept exactly these shapes. Every identifier is obviously synthetic (prefix 00000000-0000-4000-8000-0000000). No real user id, exam name or credential appears here. `validExams` are complete live `AssessmentExamLiveState` values (a live event payload and one snapshot exam); `validTombstones` are `AssessmentExamTombstone` payloads. `rejectedExams` are live values the closed schema must refuse (each `mutation` is applied to `validExams[0]`; `subjectResultMutation` to its first subject result). `rejectedStates` are complete payload values refused as neither a live state nor a tombstone. `validNets` / `rejectedNets` pin the NUMERIC(5,2) wire domain of `net`. `producerGuaranteeViolations` are live values the JSON Schema accepts but the producer never emits and the strict predicates reject (subject results out of code point order or duplicated by `subjectId`). `validSnapshotRequests` / `rejectedSnapshotRequests` and `rejectedSnapshotResponses` cover the query.",
+  "validExams": [
+    {
+      "name": "genel-deneme-with-three-subjects",
+      "exam": {
+        "userId": "00000000-0000-4000-8000-0000000c0001",
+        "examId": "00000000-0000-4000-8000-0000000c1001",
+        "deleted": false,
+        "date": "2026-11-08",
+        "createdAt": "2026-11-08T17:42:05.123Z",
+        "type": "genel_deneme",
+        "totalQuestions": 120,
+        "subjectResults": [
+          { "subjectId": "cografya", "correct": 14, "wrong": 3, "blank": 1, "net": 13.25 },
+          { "subjectId": "matematik", "correct": 22, "wrong": 5, "blank": 3, "net": 20.75 },
+          { "subjectId": "turkce", "correct": 27, "wrong": 2, "blank": 1, "net": 26.5 }
+        ]
+      }
+    },
+    {
+      "name": "konu-denemesi-without-subject-results-microsecond-timestamp",
+      "exam": {
+        "userId": "00000000-0000-4000-8000-0000000c0001",
+        "examId": "00000000-0000-4000-8000-0000000c1002",
+        "deleted": false,
+        "date": "2028-02-29",
+        "createdAt": "2028-02-29T00:00:00.000001Z",
+        "type": "konu_denemesi",
+        "totalQuestions": 1,
+        "subjectResults": []
+      }
+    },
+    {
+      "name": "gy-brans-boundaries",
+      "exam": {
+        "userId": "00000000-0000-4000-8000-0000000c0002",
+        "examId": "00000000-0000-4000-8000-0000000c1003",
+        "deleted": false,
+        "date": "2026-01-31",
+        "createdAt": "2026-01-31T23:59:59Z",
+        "type": "gy_brans",
+        "totalQuestions": 32767,
+        "subjectResults": [
+          { "subjectId": "a", "correct": 0, "wrong": 32767, "blank": 0, "net": -999.99 },
+          { "subjectId": "tarih", "correct": 32767, "wrong": 0, "blank": 32767, "net": 999.99 },
+          { "subjectId": "vatandaslik", "correct": 3, "wrong": 1, "blank": 0, "net": 0.29 }
+        ]
+      }
+    },
+    {
+      "name": "gk-brans-zero-net",
+      "exam": {
+        "userId": "00000000-0000-4000-8000-0000000c0002",
+        "examId": "00000000-0000-4000-8000-0000000c1004",
+        "deleted": false,
+        "date": "2026-11-11",
+        "createdAt": "2026-11-11T09:30:00.5Z",
+        "type": "gk_brans",
+        "totalQuestions": 60,
+        "subjectResults": [{ "subjectId": "tarih", "correct": 0, "wrong": 0, "blank": 60, "net": 0 }]
+      }
+    }
+  ],
+  "validTombstones": [
+    {
+      "name": "deleted-exam",
+      "tombstone": { "userId": "00000000-0000-4000-8000-0000000c0001", "examId": "00000000-0000-4000-8000-0000000c1005", "deleted": true }
+    },
+    {
+      "name": "deleted-exam-other-learner",
+      "tombstone": { "userId": "00000000-0000-4000-8000-0000000c0002", "examId": "00000000-0000-4000-8000-0000000c1003", "deleted": true }
+    }
+  ],
+  "rejectedExams": [
+    { "name": "free-text-name", "mutation": { "name": "Deneme 1" } },
+    { "name": "free-text-publisher", "mutation": { "publisher": "Yayinevi" } },
+    { "name": "free-text-note", "mutation": { "note": "x" } },
+    { "name": "duration", "mutation": { "durationMin": 130 } },
+    { "name": "updated-at", "mutation": { "updatedAt": "2026-11-08T17:42:05.123Z" } },
+    { "name": "topic-results", "mutation": { "topicResults": [] } },
+    { "name": "unknown-type", "mutation": { "type": "serbest" } },
+    { "name": "type-upper-case", "mutation": { "type": "GENEL_DENEME" } },
+    { "name": "total-questions-zero", "mutation": { "totalQuestions": 0 } },
+    { "name": "total-questions-over-smallint", "mutation": { "totalQuestions": 32768 } },
+    { "name": "total-questions-fraction", "mutation": { "totalQuestions": 1.5 } },
+    { "name": "deleted-true-with-live-fields", "mutation": { "deleted": true } },
+    { "name": "deleted-string", "mutation": { "deleted": "false" } },
+    { "name": "date-not-calendar", "mutation": { "date": "2026-02-29" } },
+    { "name": "date-wrong-shape", "mutation": { "date": "08/11/2026" } },
+    { "name": "created-at-offset", "mutation": { "createdAt": "2026-11-08T20:42:05.123+03:00" } },
+    { "name": "created-at-lower-case-z", "mutation": { "createdAt": "2026-11-08T17:42:05.123z" } },
+    { "name": "created-at-nanoseconds", "mutation": { "createdAt": "2026-11-08T17:42:05.123456789Z" } },
+    { "name": "created-at-leap-second", "mutation": { "createdAt": "2026-12-31T23:59:60Z" } },
+    { "name": "created-at-hour-24", "mutation": { "createdAt": "2026-11-08T24:00:00Z" } },
+    { "name": "created-at-not-calendar", "mutation": { "createdAt": "2026-02-30T10:00:00Z" } },
+    { "name": "created-at-date-only", "mutation": { "createdAt": "2026-11-08" } },
+    { "name": "bad-user-id", "mutation": { "userId": "x" } },
+    { "name": "bad-exam-id", "mutation": { "examId": "x" } },
+    { "name": "subject-results-not-array", "mutation": { "subjectResults": {} } },
+    { "name": "subject-results-null", "mutation": { "subjectResults": null } },
+    { "name": "subject-result-row-id", "subjectResultMutation": { "id": "00000000-0000-4000-8000-0000000c2001" } },
+    { "name": "subject-result-exam-id", "subjectResultMutation": { "examId": "00000000-0000-4000-8000-0000000c1001" } },
+    { "name": "subject-id-empty", "subjectResultMutation": { "subjectId": "" } },
+    { "name": "subject-id-number", "subjectResultMutation": { "subjectId": 7 } },
+    { "name": "correct-negative", "subjectResultMutation": { "correct": -1 } },
+    { "name": "wrong-over-smallint", "subjectResultMutation": { "wrong": 32768 } },
+    { "name": "blank-fraction", "subjectResultMutation": { "blank": 0.5 } },
+    { "name": "net-three-decimals", "subjectResultMutation": { "net": 13.125 } },
+    { "name": "net-over-numeric-5-2", "subjectResultMutation": { "net": 1000 } },
+    { "name": "net-string", "subjectResultMutation": { "net": "13.25" } },
+    { "name": "net-null", "subjectResultMutation": { "net": null } }
+  ],
+  "rejectedStates": [
+    { "name": "tombstone-with-date", "state": { "userId": "00000000-0000-4000-8000-0000000c0001", "examId": "00000000-0000-4000-8000-0000000c1005", "deleted": true, "date": "2026-11-08" } },
+    { "name": "tombstone-with-empty-subject-results", "state": { "userId": "00000000-0000-4000-8000-0000000c0001", "examId": "00000000-0000-4000-8000-0000000c1005", "deleted": true, "subjectResults": [] } },
+    { "name": "live-identity-only", "state": { "userId": "00000000-0000-4000-8000-0000000c0001", "examId": "00000000-0000-4000-8000-0000000c1005", "deleted": false } },
+    { "name": "tombstone-without-deleted", "state": { "userId": "00000000-0000-4000-8000-0000000c0001", "examId": "00000000-0000-4000-8000-0000000c1005" } },
+    { "name": "tombstone-without-exam-id", "state": { "userId": "00000000-0000-4000-8000-0000000c0001", "deleted": true } },
+    { "name": "tombstone-bad-user-id", "state": { "userId": "x", "examId": "00000000-0000-4000-8000-0000000c1005", "deleted": true } },
+    { "name": "tombstone-deleted-string", "state": { "userId": "00000000-0000-4000-8000-0000000c0001", "examId": "00000000-0000-4000-8000-0000000c1005", "deleted": "true" } },
+    { "name": "tombstone-extra-key", "state": { "userId": "00000000-0000-4000-8000-0000000c0001", "examId": "00000000-0000-4000-8000-0000000c1005", "deleted": true, "reason": "x" } }
+  ],
+  "validNets": [0, 0.01, -0.01, 0.07, 0.29, 0.57, 9.95, 13.25, 26.5, 33.33, 99.99, 100, 123.45, -123.45, 999.99, -999.99],
+  "rejectedNets": [0.001, 0.005, 1.005, 13.125, 999.995, 1000, -1000, 1000.01, -999.991],
+  "producerGuaranteeViolations": [
+    {
+      "name": "subject-results-out-of-order",
+      "subjectResults": [
+        { "subjectId": "turkce", "correct": 1, "wrong": 0, "blank": 0, "net": 1 },
+        { "subjectId": "matematik", "correct": 1, "wrong": 0, "blank": 0, "net": 1 }
+      ]
+    },
+    {
+      "name": "subject-id-duplicated",
+      "subjectResults": [
+        { "subjectId": "matematik", "correct": 1, "wrong": 0, "blank": 0, "net": 1 },
+        { "subjectId": "matematik", "correct": 2, "wrong": 0, "blank": 0, "net": 2 }
+      ]
+    },
+    {
+      "name": "upper-case-sorts-before-lower-case-in-code-point-order",
+      "subjectResults": [
+        { "subjectId": "matematik", "correct": 1, "wrong": 0, "blank": 0, "net": 1 },
+        { "subjectId": "Tarih", "correct": 1, "wrong": 0, "blank": 0, "net": 1 }
+      ]
+    }
+  ],
+  "validSnapshotRequests": [
+    { "userId": "00000000-0000-4000-8000-0000000c0001" },
+    { "userId": "00000000-0000-4000-8000-0000000c0001", "limit": 1 },
+    { "userId": "00000000-0000-4000-8000-0000000c0001", "limit": 50 },
+    { "userId": "00000000-0000-4000-8000-0000000c0001", "limit": 100, "cursor": "opaque-cursor" }
+  ],
+  "rejectedSnapshotRequests": [
+    {},
+    { "userId": "not-a-uuid" },
+    { "userId": "00000000-0000-4000-8000-0000000c0001", "limit": 0 },
+    { "userId": "00000000-0000-4000-8000-0000000c0001", "limit": 101 },
+    { "userId": "00000000-0000-4000-8000-0000000c0001", "limit": 2.5 },
+    { "userId": "00000000-0000-4000-8000-0000000c0001", "cursor": "" }
+  ],
+  "rejectedSnapshotResponses": [
+    { "userId": "00000000-0000-4000-8000-0000000c0001", "streamSequence": -1, "exams": [], "nextCursor": null },
+    { "userId": "00000000-0000-4000-8000-0000000c0001", "streamSequence": 0, "exams": [], "nextCursor": "" },
+    { "userId": "00000000-0000-4000-8000-0000000c0001", "streamSequence": 0, "exams": [] },
+    { "userId": "00000000-0000-4000-8000-0000000c0001", "streamSequence": 1.5, "exams": [], "nextCursor": null },
+    { "userId": "00000000-0000-4000-8000-0000000c0001", "streamSequence": 3, "exams": [{ "userId": "00000000-0000-4000-8000-0000000c0001", "examId": "00000000-0000-4000-8000-0000000c1005", "deleted": true }], "nextCursor": null }
+  ]
+}

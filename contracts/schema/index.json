@@ -54,7 +54,11 @@
     "plannerDayChangedEvent": { "$ref": "https://contracts.kpss-os.dev/schema/events/planner-day-changed.v1.json#/$defs/PlannerDayChangedEvent" },
     "getPlannerDaySnapshotRequest": { "$ref": "https://contracts.kpss-os.dev/schema/queries/planner.get-day-snapshot.v1.json#/$defs/GetPlannerDaySnapshotRequest" },
     "getPlannerDaySnapshotResponse": { "$ref": "https://contracts.kpss-os.dev/schema/queries/planner.get-day-snapshot.v1.json#/$defs/GetPlannerDaySnapshotResponse" },
-    "getPlannerDaySnapshotFailureCode": { "$ref": "https://contracts.kpss-os.dev/schema/queries/planner.get-day-snapshot.v1.json#/$defs/GetPlannerDaySnapshotFailureCode" }
+    "getPlannerDaySnapshotFailureCode": { "$ref": "https://contracts.kpss-os.dev/schema/queries/planner.get-day-snapshot.v1.json#/$defs/GetPlannerDaySnapshotFailureCode" },
+    "assessmentExamChangedEvent": { "$ref": "https://contracts.kpss-os.dev/schema/events/assessment-exam-changed.v1.json#/$defs/AssessmentExamChangedEvent" },
+    "getAssessmentExamSnapshotRequest": { "$ref": "https://contracts.kpss-os.dev/schema/queries/assessment.get-exam-snapshot.v1.json#/$defs/GetAssessmentExamSnapshotRequest" },
+    "getAssessmentExamSnapshotResponse": { "$ref": "https://contracts.kpss-os.dev/schema/queries/assessment.get-exam-snapshot.v1.json#/$defs/GetAssessmentExamSnapshotResponse" },
+    "getAssessmentExamSnapshotFailureCode": { "$ref": "https://contracts.kpss-os.dev/schema/queries/assessment.get-exam-snapshot.v1.json#/$defs/GetAssessmentExamSnapshotFailureCode" }
   },
   "required": [
     "eventEnvelope",
@@ -106,6 +110,10 @@
     "plannerDayChangedEvent",
     "getPlannerDaySnapshotRequest",
     "getPlannerDaySnapshotResponse",
-    "getPlannerDaySnapshotFailureCode"
+    "getPlannerDaySnapshotFailureCode",
+    "assessmentExamChangedEvent",
+    "getAssessmentExamSnapshotRequest",
+    "getAssessmentExamSnapshotResponse",
+    "getAssessmentExamSnapshotFailureCode"
   ]
 }

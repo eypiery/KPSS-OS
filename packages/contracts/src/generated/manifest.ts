@@ -237,6 +237,32 @@ export const NEUTRAL_CONTRACT_MANIFEST: readonly NeutralContractManifestEntry[] 
     ]
   },
   {
+    "module": "events/assessment-exam-changed.v1.json",
+    "schemaId": "https://contracts.kpss-os.dev/schema/events/assessment-exam-changed.v1.json",
+    "kind": "event",
+    "name": "assessment.exam.changed",
+    "version": 1,
+    "compatibility": "tolerant-reader",
+    "milestone": null,
+    "eventType": "assessment.exam.changed",
+    "envelopeMajor": 1,
+    "enrichedType": null,
+    "transport": null,
+    "retrySafety": null,
+    "legacyTypes": [],
+    "defs": [
+      "AssessmentExamChangedAggregateType",
+      "AssessmentExamChangedEnvelopeVersion",
+      "AssessmentExamChangedEvent",
+      "AssessmentExamChangedEventType",
+      "AssessmentExamLiveState",
+      "AssessmentExamState",
+      "AssessmentExamSubjectResult",
+      "AssessmentExamTombstone",
+      "AssessmentExamType"
+    ]
+  },
+  {
     "module": "events/account-registered.v1.json",
     "schemaId": "https://contracts.kpss-os.dev/schema/events/account-registered.v1.json",
     "kind": "event",
@@ -560,6 +586,26 @@ export const NEUTRAL_CONTRACT_MANIFEST: readonly NeutralContractManifestEntry[] 
       "GetPlannerDaySnapshotFailureCode",
       "GetPlannerDaySnapshotRequest",
       "GetPlannerDaySnapshotResponse"
+    ]
+  },
+  {
+    "module": "queries/assessment.get-exam-snapshot.v1.json",
+    "schemaId": "https://contracts.kpss-os.dev/schema/queries/assessment.get-exam-snapshot.v1.json",
+    "kind": "query",
+    "name": "assessment.getExamSnapshot",
+    "version": 1,
+    "compatibility": "tolerant-reader",
+    "milestone": null,
+    "eventType": null,
+    "envelopeMajor": null,
+    "enrichedType": null,
+    "transport": "GET /v1/internal/exams/snapshot?userId=&cursor=&limit= — internal service-authenticated callers only (the Exams internal-route workload authentication; caller `read-api` registered in EXAMS_SERVICE_AUTH_CALLERS_JSON); never a browser, BFF or end-user route. The neutral contract does not fix an HTTP status: the transport adapter maps GetAssessmentExamSnapshotFailureCode to the repository's error taxonomy.",
+    "retrySafety": null,
+    "legacyTypes": [],
+    "defs": [
+      "GetAssessmentExamSnapshotFailureCode",
+      "GetAssessmentExamSnapshotRequest",
+      "GetAssessmentExamSnapshotResponse"
     ]
   },
   {

@@ -263,7 +263,7 @@ describe("W3-F — the request is an EXACT-EMPTY request: no client-controlled i
     expect(request.required ?? []).toEqual([]);
   });
 
-  it("the closure is the ONLY explicit `additionalProperties` in the whole neutral schema tree besides the two exact-approved W4-L closed projection-state objects — every other contract stays open (tolerant reader)", async () => {
+  it("the closure is the ONLY explicit `additionalProperties` in the whole neutral schema tree besides the exact-approved W4-L / W4-M closed projection-state objects — every other contract stays open (tolerant reader)", async () => {
     const reg = await loadRegistry();
     const explicit: string[] = [];
     const walk = (node: unknown, where: string): void => {
@@ -283,6 +283,10 @@ describe("W3-F — the request is an EXACT-EMPTY request: no client-controlled i
       [
         "events/planner-day-changed.v1.json/$defs/PlannerDayState=false",
         "events/planner-day-changed.v1.json/$defs/PlannerTaskState=false",
+        // W4-M (docs/architecture/W4M_ASSESSMENT_SOURCE.md §2.1): the exams live state, tombstone and subject result
+        "events/assessment-exam-changed.v1.json/$defs/AssessmentExamLiveState=false",
+        "events/assessment-exam-changed.v1.json/$defs/AssessmentExamTombstone=false",
+        "events/assessment-exam-changed.v1.json/$defs/AssessmentExamSubjectResult=false",
         `${QUERY}/$defs/GetSelectedPreparationRequest=false`,
       ].sort(),
     );

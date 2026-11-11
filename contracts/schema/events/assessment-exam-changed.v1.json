@@ -1,0 +1,232 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.kpss-os.dev/schema/events/assessment-exam-changed.v1.json",
+  "title": "AssessmentExamChangedEvent contract (v1)",
+  "description": "The projection-source fact the Practice Exams service (`kpss-exams-api`) emits whenever the authoritative state of ONE practice exam of a learner changes — the exam row or any of its subject results — or the exam is deleted (W4-M, docs/architecture/W4M_ASSESSMENT_SOURCE.md; PLATFORM_ARCHITECTURE §R8–§R10). Every exams write emits, in the SAME local transaction as the write, exactly one event per exam it changed; a write that changes nothing emits nothing (an import replaces the learner's exams: a tombstone for every removed exam, a live state for every imported one). The payload is the exam's COMPLETE state after the write (`deleted: false`, the exam fields plus ALL of its subject results) or, after a delete, a TOMBSTONE (`deleted: true` with only `userId`, `examId` and `deleted`). The event is an ordered stream: the aggregate is the LEARNER's practice exams (`aggregateType` `learner_exams`, `aggregateId` = the learner's user id) and `aggregateVersion` is the producer-owned gapless per-learner exams stream sequence (`exams_stream.last_sequence`), allocated in the SAME local transaction as the write (§C9 / §C10) — exactly as the Planner `planner_stream`. It is a real committed-write counter — never derived from `published_at`, `created_at`, `event_id`, relay or receipt order, a database global sequence or a transaction timestamp. This event does NOT use the §R9 self-contained-replacement exception: although its payload is the complete state of one exam, it does not replace the learner's whole aggregate, so a consumer whose last applied sequence is N and that receives N+2 MUST treat N+1 as MISSING (a GAP) — it must not apply N+2 across the gap, it must pause that learner's stream and reconcile from the source snapshot (`assessment.getExamSnapshot`). Data minimisation: the payload carries no free text at all (no exam `name`, `publisher` or `note`), no duration, no `updated_at`, no topic results and no Preparation data. The state, tombstone and subject-result objects are deliberately CLOSED (`additionalProperties: false`) so that no such column can ever ride along unnoticed; a field added to any of them is a deliberate contract change (a new versioned file), never an additive one (contracts/VERSIONING.md, explicit closed projection-state exception).",
+  "x-contract": {
+    "kind": "event",
+    "name": "assessment.exam.changed",
+    "version": 1,
+    "eventType": "assessment.exam.changed",
+    "aggregateType": "learner_exams",
+    "producer": "kpss-exams-api",
+    "compatibility": "tolerant-reader",
+    "envelopeMajor": 1,
+    "source": "services/exams-api/src/events/materialize-exam-changed.ts (reads the exam + its subject results inside the write transaction, builds and validates the event; legacy owner values outside the contract are degraded on the wire, never by failing the write), called from every runtime exams write path — createExam / updateExam / deleteExam / importBackup. The event is written to the Exams-owned `domain_outbox` in the SAME transaction as the write and the per-learner `exams_stream` sequence allocation (services/exams-api/src/events/exams-stream.ts). Out-of-band writers (a database restore, a manual backfill) intentionally bypass the stream and require a consumer re-snapshot."
+  },
+  "$ref": "#/$defs/AssessmentExamChangedEvent",
+  "$defs": {
+    "AssessmentExamChangedEvent": {
+      "title": "AssessmentExamChangedEvent",
+      "description": "The strict enriched-producer shape for `assessment.exam.changed` v1: the tolerant `EventEnvelope` base plus the always-present lineage + aggregate identity a new producer must emit, PLUS a REQUIRED `aggregateVersion` (the learner exams stream sequence, >= 1). The envelope MAJOR is pinned to this contract's x-contract.version (1).",
+      "type": "object",
+      "allOf": [
+        { "$ref": "https://contracts.kpss-os.dev/schema/shared/event-envelope.v1.json#/$defs/EventEnvelope" },
+        {
+          "properties": {
+            "type": { "$ref": "#/$defs/AssessmentExamChangedEventType" },
+            "version": { "$ref": "#/$defs/AssessmentExamChangedEnvelopeVersion" },
+            "payload": { "$ref": "#/$defs/AssessmentExamState" },
+            "correlationId": {
+              "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/LineageId",
+              "description": "New producer — REQUIRED, strict bounded LineageId (§O10). All events of one exams write (one per changed exam) share one correlationId."
+            },
+            "causationId": {
+              "type": ["string", "null"],
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "New producer — REQUIRED key; `null` only at a genuine root. NEVER equal to this event's own `eventId`; NEVER equal to `correlationId` (§O10)."
+            },
+            "aggregateType": { "$ref": "#/$defs/AssessmentExamChangedAggregateType" },
+            "aggregateId": {
+              "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+              "description": "New producer — REQUIRED (§C9 aggregate_id; the §C10 ordering / partition key). The owning learner's user id (a UUID) — the stream key. It always equals `payload.userId` (a cross-field rule JSON Schema cannot express: the producer materializer and the relay fence assert it); the exam itself is identified by `payload.examId`."
+            },
+            "aggregateVersion": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "REQUIRED (§C9 aggregate_version / §C10 stream_sequence — the same signal). The learner exams stream sequence assigned by the producer in the same local transaction as the write: the first committed changed exam of a learner is 1, every further committed changed exam is exactly the previous value + 1 (a write changing n exams allocates n consecutive values), and a rolled-back write consumes nothing. A consumer MUST use it for ordering, idempotency (a value <= last applied is a duplicate) and gap detection (a value > last applied + 1 is a GAP — see the event description; this event is NOT safe to apply across a gap)."
+            }
+          },
+          "required": ["type", "version", "payload", "correlationId", "causationId", "aggregateType", "aggregateId", "aggregateVersion"]
+        }
+      ]
+    },
+    "AssessmentExamChangedEventType": {
+      "title": "AssessmentExamChangedEventType",
+      "type": "string",
+      "const": "assessment.exam.changed",
+      "description": "Discriminant literal for this event contract — the semantic fact 'the authoritative state of one practice exam of a learner changed (or the exam was deleted)'."
+    },
+    "AssessmentExamChangedEnvelopeVersion": {
+      "title": "AssessmentExamChangedEnvelopeVersion",
+      "type": "string",
+      "pattern": "^1\\.\\d+\\.\\d+$",
+      "description": "Envelope contract version — MAJOR must equal this contract's x-contract.version (1); e.g. 1.0.0, 1.7.3."
+    },
+    "AssessmentExamChangedAggregateType": {
+      "title": "AssessmentExamChangedAggregateType",
+      "type": "string",
+      "const": "learner_exams",
+      "description": "Discriminant literal for the ordered aggregate: the learner's set of practice exams."
+    },
+    "AssessmentExamType": {
+      "title": "AssessmentExamType",
+      "type": "string",
+      "enum": ["genel_deneme", "gy_brans", "gk_brans", "konu_denemesi"],
+      "description": "The practice exam type (`exams.type`) — exactly the Exams domain `ExamTypeDto` set. Live states only."
+    },
+    "AssessmentExamState": {
+      "title": "AssessmentExamState",
+      "type": "object",
+      "description": "The `assessment.exam.changed` payload: EXACTLY ONE of a LIVE exam state (`deleted: false`, every field present — `AssessmentExamLiveState`) or a TOMBSTONE (`deleted: true`, only `userId`, `examId` and `deleted` — `AssessmentExamTombstone`). The `properties` below are the union of both shapes (so every language target renders one flat record whose live-only fields are optional); the `oneOf` is the authoritative rule: a live state missing a field, a tombstone carrying any live field, `deleted` of any other type and any undeclared key are all rejected.",
+      "properties": {
+        "userId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "Owning learner (`exams.user_id`). Equals the envelope `aggregateId`; never changes for a given `examId`."
+        },
+        "examId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "The `exams-api` `exams` row id."
+        },
+        "deleted": {
+          "type": "boolean",
+          "description": "`false` = the exam's complete live state; `true` = TOMBSTONE (the exam was deleted; only `userId`, `examId` and `deleted` are present)."
+        },
+        "date": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/IsoDate",
+          "description": "Live only. The exam date (`exams.date`)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T([01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(\\.\\d{1,6})?Z$",
+          "description": "Live only. The exam's creation instant (`exams.created_at`) as an RFC 3339 UTC timestamp (`Z`, up to microsecond precision) — the ordering tie-breaker after `date`."
+        },
+        "type": { "$ref": "#/$defs/AssessmentExamType" },
+        "totalQuestions": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 32767,
+          "description": "Live only. Total question count (`exams.total_questions`, SMALLINT, CHECK > 0)."
+        },
+        "subjectResults": {
+          "type": "array",
+          "maxItems": 64,
+          "description": "Live only. ALL subject results of the exam (an empty array when it has none), ordered by `subjectId` ascending (Unicode code point order — PostgreSQL `COLLATE \"C\"` on UTF-8), at most one per `subjectId` (the owner's UNIQUE (exam_id, subject_id)). At most 64. The order and uniqueness are producer guarantees JSON Schema cannot express; the hand-written predicates check them.",
+          "items": { "$ref": "#/$defs/AssessmentExamSubjectResult" }
+        }
+      },
+      "required": ["userId", "examId", "deleted"],
+      "oneOf": [{ "$ref": "#/$defs/AssessmentExamLiveState" }, { "$ref": "#/$defs/AssessmentExamTombstone" }]
+    },
+    "AssessmentExamLiveState": {
+      "title": "AssessmentExamLiveState",
+      "type": "object",
+      "description": "The COMPLETE projection-relevant authoritative state of ONE live practice exam of a learner AFTER a committed write: the exam fields plus ALL of its subject results. It is the live `assessment.exam.changed` payload and, unchanged, one `assessment.getExamSnapshot` exam. CLOSED (`additionalProperties: false`): deliberately NOT carried — `name`, `publisher`, `note` (free text stays with the owner), `duration_min`, `updated_at`, topic results, any other column and any Preparation data.",
+      "properties": {
+        "userId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "Owning learner (`exams.user_id`)."
+        },
+        "examId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "The `exams-api` `exams` row id."
+        },
+        "deleted": {
+          "type": "boolean",
+          "const": false,
+          "description": "Always `false` for a live state."
+        },
+        "date": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/IsoDate",
+          "description": "The exam date (`exams.date`)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T([01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(\\.\\d{1,6})?Z$",
+          "description": "The exam's creation instant (`exams.created_at`), RFC 3339 UTC (`Z`), up to microsecond precision — the ordering tie-breaker after `date`."
+        },
+        "type": { "$ref": "#/$defs/AssessmentExamType" },
+        "totalQuestions": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 32767,
+          "description": "Total question count (`exams.total_questions`, SMALLINT, CHECK > 0)."
+        },
+        "subjectResults": {
+          "type": "array",
+          "maxItems": 64,
+          "description": "ALL subject results of the exam (possibly empty), ordered by `subjectId` ascending (Unicode code point order), unique by `subjectId`, at most 64 (order and uniqueness: producer guarantees checked by the hand-written predicates).",
+          "items": { "$ref": "#/$defs/AssessmentExamSubjectResult" }
+        }
+      },
+      "required": ["userId", "examId", "deleted", "date", "createdAt", "type", "totalQuestions", "subjectResults"],
+      "additionalProperties": false
+    },
+    "AssessmentExamTombstone": {
+      "title": "AssessmentExamTombstone",
+      "type": "object",
+      "description": "The `assessment.exam.changed` payload after the exam was DELETED: only the identity and `deleted: true`. CLOSED (`additionalProperties: false`): a tombstone carries no live field at all.",
+      "properties": {
+        "userId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "Owning learner of the deleted exam."
+        },
+        "examId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "The deleted `exams` row id."
+        },
+        "deleted": {
+          "type": "boolean",
+          "const": true,
+          "description": "Always `true` for a tombstone."
+        }
+      },
+      "required": ["userId", "examId", "deleted"],
+      "additionalProperties": false
+    },
+    "AssessmentExamSubjectResult": {
+      "title": "AssessmentExamSubjectResult",
+      "type": "object",
+      "description": "The result of ONE subject of a practice exam (`exam_subject_results` row). CLOSED (`additionalProperties: false`): deliberately NOT carried — the row id, the owning user / exam ids (the enclosing exam carries them), `created_at`, `updated_at` and any other column.",
+      "properties": {
+        "subjectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "The subject identifier (`exam_subject_results.subject_id`, VARCHAR(128)), 1–128 characters (Unicode code points)."
+        },
+        "correct": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 32767,
+          "description": "Correct answers (`correct`, SMALLINT, CHECK >= 0)."
+        },
+        "wrong": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 32767,
+          "description": "Wrong answers (`wrong`, SMALLINT, CHECK >= 0)."
+        },
+        "blank": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 32767,
+          "description": "Blank answers (`blank`, SMALLINT, CHECK >= 0)."
+        },
+        "net": {
+          "type": "number",
+          "minimum": -999.99,
+          "maximum": 999.99,
+          "multipleOf": 0.01,
+          "description": "The net score (`net`, NUMERIC(5,2)) as a JSON number with at most two decimals, −999.99..999.99. `multipleOf: 0.01` on binary floating point is necessarily checked with a tolerance by schema validators; the hand-written predicate applies the exact rule (the value is the nearest double of a decimal with at most two fraction digits, e.g. `Number(\"12.25\")`)."
+        }
+      },
+      "required": ["subjectId", "correct", "wrong", "blank", "net"],
+      "additionalProperties": false
+    }
+  }
+}

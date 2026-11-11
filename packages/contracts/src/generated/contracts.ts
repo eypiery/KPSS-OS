@@ -434,6 +434,56 @@ export type PlannerDayChangedAggregateType = 'learner_planner_days';
  * The typed failures of this query, carried as the stable `code` of the repository's canonical error taxonomy (Node ServiceError detail code). `SNAPSHOT_STALE`: a continuation page was requested after the learner's planner stream sequence moved past the sequence the cursor was issued at — the snapshot is no longer a single consistent state; the caller MUST restart from the first page. `INVALID_CURSOR`: the cursor is malformed, of an unsupported version, or was issued for a different learner. Never a silent stitch of pages from different source states.
  */
 export type GetPlannerDaySnapshotFailureCode = 'SNAPSHOT_STALE' | 'INVALID_CURSOR';
+/**
+ * The strict enriched-producer shape for `assessment.exam.changed` v1: the tolerant `EventEnvelope` base plus the always-present lineage + aggregate identity a new producer must emit, PLUS a REQUIRED `aggregateVersion` (the learner exams stream sequence, >= 1). The envelope MAJOR is pinned to this contract's x-contract.version (1).
+ */
+export type AssessmentExamChangedEvent = EventEnvelope & {
+  type: AssessmentExamChangedEventType;
+  version: AssessmentExamChangedEnvelopeVersion;
+  payload: AssessmentExamState;
+  /**
+   * New producer — REQUIRED, strict bounded LineageId (§O10). All events of one exams write (one per changed exam) share one correlationId.
+   */
+  correlationId: string;
+  /**
+   * New producer — REQUIRED key; `null` only at a genuine root. NEVER equal to this event's own `eventId`; NEVER equal to `correlationId` (§O10).
+   */
+  causationId: string | null;
+  aggregateType: AssessmentExamChangedAggregateType;
+  /**
+   * New producer — REQUIRED (§C9 aggregate_id; the §C10 ordering / partition key). The owning learner's user id (a UUID) — the stream key. It always equals `payload.userId` (a cross-field rule JSON Schema cannot express: the producer materializer and the relay fence assert it); the exam itself is identified by `payload.examId`.
+   */
+  aggregateId: string;
+  /**
+   * REQUIRED (§C9 aggregate_version / §C10 stream_sequence — the same signal). The learner exams stream sequence assigned by the producer in the same local transaction as the write: the first committed changed exam of a learner is 1, every further committed changed exam is exactly the previous value + 1 (a write changing n exams allocates n consecutive values), and a rolled-back write consumes nothing. A consumer MUST use it for ordering, idempotency (a value <= last applied is a duplicate) and gap detection (a value > last applied + 1 is a GAP — see the event description; this event is NOT safe to apply across a gap).
+   */
+  aggregateVersion: number;
+};
+/**
+ * Discriminant literal for this event contract — the semantic fact 'the authoritative state of one practice exam of a learner changed (or the exam was deleted)'.
+ */
+export type AssessmentExamChangedEventType = 'assessment.exam.changed';
+/**
+ * Envelope contract version — MAJOR must equal this contract's x-contract.version (1); e.g. 1.0.0, 1.7.3.
+ */
+export type AssessmentExamChangedEnvelopeVersion = string;
+/**
+ * The `assessment.exam.changed` payload: EXACTLY ONE of a LIVE exam state (`deleted: false`, every field present — `AssessmentExamLiveState`) or a TOMBSTONE (`deleted: true`, only `userId`, `examId` and `deleted` — `AssessmentExamTombstone`). The `properties` below are the union of both shapes (so every language target renders one flat record whose live-only fields are optional); the `oneOf` is the authoritative rule: a live state missing a field, a tombstone carrying any live field, `deleted` of any other type and any undeclared key are all rejected.
+ */
+export type AssessmentExamState = AssessmentExamState1 & AssessmentExamState2;
+export type AssessmentExamState1 = AssessmentExamLiveState | AssessmentExamTombstone;
+/**
+ * The practice exam type (`exams.type`) — exactly the Exams domain `ExamTypeDto` set. Live states only.
+ */
+export type AssessmentExamType = 'genel_deneme' | 'gy_brans' | 'gk_brans' | 'konu_denemesi';
+/**
+ * Discriminant literal for the ordered aggregate: the learner's set of practice exams.
+ */
+export type AssessmentExamChangedAggregateType = 'learner_exams';
+/**
+ * The typed failures of this query, carried as the stable `code` of the repository's canonical error taxonomy (Node ServiceError detail code). `SNAPSHOT_STALE`: a continuation page was requested after the learner's exams stream sequence moved past the sequence the cursor was issued at — the snapshot is no longer a single consistent state; the caller MUST restart from the first page. `INVALID_CURSOR`: the cursor is malformed, of an unsupported version, or was issued for a different learner. Never a silent stitch of pages from different source states.
+ */
+export type GetAssessmentExamSnapshotFailureCode = 'SNAPSHOT_STALE' | 'INVALID_CURSOR';
 
 /**
  * Aggregate root for the KPSS-OS language-neutral contract pipeline (M9.1 / M11 deliverable 1). Code generators (TypeScript / Java / Kotlin / Go) run against a resolved bundle of THIS document; every named contract type comes from the modular schema resources under shared/ events/ commands/ queries/, referenced by canonical absolute $id. This aggregate object is a generation + coverage vehicle only — it is never instantiated at runtime. Every canonical schema resource MUST be reachable from here (contracts/codegen/registry.mjs enforces exact coverage).
@@ -489,6 +539,10 @@ export interface KpssNeutralContracts {
   getPlannerDaySnapshotRequest: GetPlannerDaySnapshotRequest;
   getPlannerDaySnapshotResponse: GetPlannerDaySnapshotResponse;
   getPlannerDaySnapshotFailureCode: GetPlannerDaySnapshotFailureCode;
+  assessmentExamChangedEvent: AssessmentExamChangedEvent;
+  getAssessmentExamSnapshotRequest: GetAssessmentExamSnapshotRequest;
+  getAssessmentExamSnapshotResponse: GetAssessmentExamSnapshotResponse;
+  getAssessmentExamSnapshotFailureCode: GetAssessmentExamSnapshotFailureCode;
 }
 /**
  * Tolerant-reader envelope shape. Accepts a legacy (pre-M9.2) 7-field envelope AND an enriched one. The generic `version` accepts any MAJOR.MINOR.PATCH; a concrete event contract pins its envelope MAJOR to its own x-contract.version (see events/*.json). Every M9.2 field is optional here; a new producer emits EnrichedEventEnvelope.
@@ -1345,6 +1399,157 @@ export interface GetPlannerDaySnapshotResponse {
    * @maxItems 100
    */
   days: PlannerDayState[];
+  /**
+   * Opaque cursor for the next page, or `null` on the final page.
+   */
+  nextCursor: string | null;
+}
+/**
+ * The COMPLETE projection-relevant authoritative state of ONE live practice exam of a learner AFTER a committed write: the exam fields plus ALL of its subject results. It is the live `assessment.exam.changed` payload and, unchanged, one `assessment.getExamSnapshot` exam. CLOSED (`additionalProperties: false`): deliberately NOT carried — `name`, `publisher`, `note` (free text stays with the owner), `duration_min`, `updated_at`, topic results, any other column and any Preparation data.
+ */
+export interface AssessmentExamLiveState {
+  /**
+   * Owning learner (`exams.user_id`).
+   */
+  userId: string;
+  /**
+   * The `exams-api` `exams` row id.
+   */
+  examId: string;
+  /**
+   * Always `false` for a live state.
+   */
+  deleted: false;
+  /**
+   * The exam date (`exams.date`).
+   */
+  date: string;
+  /**
+   * The exam's creation instant (`exams.created_at`), RFC 3339 UTC (`Z`), up to microsecond precision — the ordering tie-breaker after `date`.
+   */
+  createdAt: string;
+  type: AssessmentExamType;
+  /**
+   * Total question count (`exams.total_questions`, SMALLINT, CHECK > 0).
+   */
+  totalQuestions: number;
+  /**
+   * ALL subject results of the exam (possibly empty), ordered by `subjectId` ascending (Unicode code point order), unique by `subjectId`, at most 64 (order and uniqueness: producer guarantees checked by the hand-written predicates).
+   *
+   * @maxItems 64
+   */
+  subjectResults: AssessmentExamSubjectResult[];
+}
+/**
+ * The result of ONE subject of a practice exam (`exam_subject_results` row). CLOSED (`additionalProperties: false`): deliberately NOT carried — the row id, the owning user / exam ids (the enclosing exam carries them), `created_at`, `updated_at` and any other column.
+ */
+export interface AssessmentExamSubjectResult {
+  /**
+   * The subject identifier (`exam_subject_results.subject_id`, VARCHAR(128)), 1–128 characters (Unicode code points).
+   */
+  subjectId: string;
+  /**
+   * Correct answers (`correct`, SMALLINT, CHECK >= 0).
+   */
+  correct: number;
+  /**
+   * Wrong answers (`wrong`, SMALLINT, CHECK >= 0).
+   */
+  wrong: number;
+  /**
+   * Blank answers (`blank`, SMALLINT, CHECK >= 0).
+   */
+  blank: number;
+  /**
+   * The net score (`net`, NUMERIC(5,2)) as a JSON number with at most two decimals, −999.99..999.99. `multipleOf: 0.01` on binary floating point is necessarily checked with a tolerance by schema validators; the hand-written predicate applies the exact rule (the value is the nearest double of a decimal with at most two fraction digits, e.g. `Number("12.25")`).
+   */
+  net: number;
+}
+/**
+ * The `assessment.exam.changed` payload after the exam was DELETED: only the identity and `deleted: true`. CLOSED (`additionalProperties: false`): a tombstone carries no live field at all.
+ */
+export interface AssessmentExamTombstone {
+  /**
+   * Owning learner of the deleted exam.
+   */
+  userId: string;
+  /**
+   * The deleted `exams` row id.
+   */
+  examId: string;
+  /**
+   * Always `true` for a tombstone.
+   */
+  deleted: true;
+}
+export interface AssessmentExamState2 {
+  /**
+   * Owning learner (`exams.user_id`). Equals the envelope `aggregateId`; never changes for a given `examId`.
+   */
+  userId: string;
+  /**
+   * The `exams-api` `exams` row id.
+   */
+  examId: string;
+  /**
+   * `false` = the exam's complete live state; `true` = TOMBSTONE (the exam was deleted; only `userId`, `examId` and `deleted` are present).
+   */
+  deleted: boolean;
+  /**
+   * Live only. The exam date (`exams.date`).
+   */
+  date?: string;
+  /**
+   * Live only. The exam's creation instant (`exams.created_at`) as an RFC 3339 UTC timestamp (`Z`, up to microsecond precision) — the ordering tie-breaker after `date`.
+   */
+  createdAt?: string;
+  type?: AssessmentExamType;
+  /**
+   * Live only. Total question count (`exams.total_questions`, SMALLINT, CHECK > 0).
+   */
+  totalQuestions?: number;
+  /**
+   * Live only. ALL subject results of the exam (an empty array when it has none), ordered by `subjectId` ascending (Unicode code point order — PostgreSQL `COLLATE "C"` on UTF-8), at most one per `subjectId` (the owner's UNIQUE (exam_id, subject_id)). At most 64. The order and uniqueness are producer guarantees JSON Schema cannot express; the hand-written predicates check them.
+   *
+   * @maxItems 64
+   */
+  subjectResults?: AssessmentExamSubjectResult[];
+}
+/**
+ * The learner whose exams source slice is requested, plus the continuation cursor and page size. `userId` is accepted only from an authenticated internal service caller. `cursor` is opaque, versioned and bound to the same `userId` and the same W it was issued for: a cursor presented for a different learner, a malformed cursor or an unsupported cursor version is rejected with INVALID_CURSOR.
+ */
+export interface GetAssessmentExamSnapshotRequest {
+  /**
+   * The learner whose exams are snapshotted (the stream key). Strict UUID.
+   */
+  userId: string;
+  /**
+   * Opaque continuation cursor returned as `nextCursor` by the previous page for the SAME learner. Omit for the first page. Callers must not parse or construct it.
+   */
+  cursor?: string;
+  /**
+   * Maximum exams in this page (each with all of its subject results). 1–100; when omitted the maximum (100) applies.
+   */
+  limit?: number;
+}
+/**
+ * One page of the learner's authoritative live exams in snapshot order (`date` descending, `createdAt` descending, `examId` ascending), each with all of its subject results, with the stream sequence the page is consistent with. Every page of one complete snapshot carries the SAME `streamSequence`; a page whose sequence differs is never returned (SNAPSHOT_STALE instead).
+ */
+export interface GetAssessmentExamSnapshotResponse {
+  /**
+   * The learner this page belongs to (echo of the request).
+   */
+  userId: string;
+  /**
+   * The source watermark W: the learner's exams stream sequence observed in the same REPEATABLE READ transaction as the page rows. 0 means the stream has not started for this learner (the page rows are the pre-stream authoritative baseline). The tail to attach is every `assessment.exam.changed` event with `aggregateVersion` > W.
+   */
+  streamSequence: number;
+  /**
+   * The live exams of this page in snapshot order, each exactly the live `assessment.exam.changed` payload state (`AssessmentExamLiveState`, `deleted: false`, subject results included). Never a tombstone. Empty for a learner with no exams.
+   *
+   * @maxItems 100
+   */
+  exams: AssessmentExamLiveState[];
   /**
    * Opaque cursor for the next page, or `null` on the final page.
    */

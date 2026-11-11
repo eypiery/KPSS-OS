@@ -925,7 +925,8 @@ describe("neutral contract pipeline — version metadata + exposure", () => {
     // W4-C (§M13.4): + preparation.getMigratedBaselinePreparation (query) — owner-side internal GET; no consumer yet.
     // W4-G (§M40.1): + account.getMaterializationEligibility (query) — owner-side internal GET; no consumer yet.
     // W4-L (W4L_PLANNER_SOURCE §2): + planner.day.changed (event) + planner.getDaySnapshot (query).
-    expect(generated.NEUTRAL_CONTRACT_MANIFEST.length).toBe(32);
+    // W4-M (W4M_ASSESSMENT_SOURCE §2): + assessment.exam.changed (event) + assessment.getExamSnapshot (query).
+    expect(generated.NEUTRAL_CONTRACT_MANIFEST.length).toBe(34);
     expect(NEUTRAL_CONTRACT_MANIFEST.map((e) => e.kind).sort()).toEqual([
       "command", // progress.submitSrReview
       "command", // account.requestAccountDeletion
@@ -944,6 +945,7 @@ describe("neutral contract pipeline — version metadata + exposure", () => {
       "event", // curriculum.curriculumVersionPublished
       "event", // preparation.preparationCreated
       "event", // planner.day.changed v1 (W4-L) — ordered learner planner stream, one event per changed program day
+      "event", // assessment.exam.changed v1 (W4-M) — ordered learner exams stream, one event per changed exam (tombstone on delete)
       "event-envelope",
       "query", // progress.getDueReviewsSummary
       "query", // examCatalog.getExamVersion
@@ -954,6 +956,7 @@ describe("neutral contract pipeline — version metadata + exposure", () => {
       "query", // preparation.getMigratedBaselinePreparation (W4-C)
       "query", // account.getMaterializationEligibility (W4-G)
       "query", // planner.getDaySnapshot (W4-L)
+      "query", // assessment.getExamSnapshot (W4-M)
       "shared", // progress.srItem
       "shared", // account.standing
       "shared", // examCatalog.examVersion

@@ -419,6 +419,100 @@ data class PlannerTaskState(
     val sortOrder: Long // required
 )
 
+// The strict enriched-producer shape for `assessment.exam.changed` v1: the tolerant `EventEnvelope` base plus the always-present lineage + aggregate identity a new producer must emit, PLUS a REQUIRED `aggregateVersion` (the learner exams stream sequence, >= 1). The envelope MAJOR is pinned to this contract's x-contract.version (1).
+data class AssessmentExamChangedEvent(
+    val eventId: String, // required
+    val type: AssessmentExamChangedEventType, // required
+    val version: String, // required
+    val occurredAt: String, // required
+    val traceId: String, // required
+    val producer: String, // required
+    val payload: AssessmentExamState, // required
+    val correlationId: String, // required
+    val causationId: String?, // required, nullable
+    val aggregateType: AssessmentExamChangedAggregateType, // required
+    val aggregateId: String, // required
+    val aggregateVersion: Long, // required
+    val traceparent: String? = null, // optional
+    val tracestate: String? = null // optional
+)
+
+// Discriminant literal for this event contract — the semantic fact 'the authoritative state of one practice exam of a learner changed (or the exam was deleted)'.
+enum class AssessmentExamChangedEventType(val wireValue: String) {
+    AssessmentExamChanged("assessment.exam.changed");
+
+    companion object {
+        fun fromWire(value: String): AssessmentExamChangedEventType =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown AssessmentExamChangedEventType wire value: $value")
+    }
+}
+
+// Discriminant literal for the ordered aggregate: the learner's set of practice exams.
+enum class AssessmentExamChangedAggregateType(val wireValue: String) {
+    LearnerExams("learner_exams");
+
+    companion object {
+        fun fromWire(value: String): AssessmentExamChangedAggregateType =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown AssessmentExamChangedAggregateType wire value: $value")
+    }
+}
+
+// The practice exam type (`exams.type`) — exactly the Exams domain `ExamTypeDto` set. Live states only.
+enum class AssessmentExamType(val wireValue: String) {
+    GenelDeneme("genel_deneme"),
+    GyBrans("gy_brans"),
+    GkBrans("gk_brans"),
+    KonuDenemesi("konu_denemesi");
+
+    companion object {
+        fun fromWire(value: String): AssessmentExamType =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown AssessmentExamType wire value: $value")
+    }
+}
+
+// The `assessment.exam.changed` payload: EXACTLY ONE of a LIVE exam state (`deleted: false`, every field present — `AssessmentExamLiveState`) or a TOMBSTONE (`deleted: true`, only `userId`, `examId` and `deleted` — `AssessmentExamTombstone`). The `properties` below are the union of both shapes (so every language target renders one flat record whose live-only fields are optional); the `oneOf` is the authoritative rule: a live state missing a field, a tombstone carrying any live field, `deleted` of any other type and any undeclared key are all rejected.
+data class AssessmentExamState(
+    val userId: String, // required
+    val examId: String, // required
+    val deleted: Boolean, // required
+    val date: String? = null, // optional
+    val createdAt: String? = null, // optional
+    val type: AssessmentExamType? = null, // optional
+    val totalQuestions: Long? = null, // optional
+    val subjectResults: List<AssessmentExamSubjectResult>? = null // optional
+)
+
+// The COMPLETE projection-relevant authoritative state of ONE live practice exam of a learner AFTER a committed write: the exam fields plus ALL of its subject results. It is the live `assessment.exam.changed` payload and, unchanged, one `assessment.getExamSnapshot` exam. CLOSED (`additionalProperties: false`): deliberately NOT carried — `name`, `publisher`, `note` (free text stays with the owner), `duration_min`, `updated_at`, topic results, any other column and any Preparation data.
+data class AssessmentExamLiveState(
+    val userId: String, // required
+    val examId: String, // required
+    val deleted: Boolean, // required
+    val date: String, // required
+    val createdAt: String, // required
+    val type: AssessmentExamType, // required
+    val totalQuestions: Long, // required
+    val subjectResults: List<AssessmentExamSubjectResult> // required
+)
+
+// The `assessment.exam.changed` payload after the exam was DELETED: only the identity and `deleted: true`. CLOSED (`additionalProperties: false`): a tombstone carries no live field at all.
+data class AssessmentExamTombstone(
+    val userId: String, // required
+    val examId: String, // required
+    val deleted: Boolean // required
+)
+
+// The result of ONE subject of a practice exam (`exam_subject_results` row). CLOSED (`additionalProperties: false`): deliberately NOT carried — the row id, the owning user / exam ids (the enclosing exam carries them), `created_at`, `updated_at` and any other column.
+data class AssessmentExamSubjectResult(
+    val subjectId: String, // required
+    val correct: Long, // required
+    val wrong: Long, // required
+    val blank: Long, // required
+    val net: Double // required
+)
+
 // EventEnvelope narrowed to the `account.registered` fact, in the strict enriched new-producer shape (M9.2): the tolerant `EventEnvelope` base plus the always-present lineage + aggregate identity a new producer must emit. `aggregateVersion` stays optional. The envelope MAJOR is pinned to this contract's x-contract.version (1).
 data class AccountRegisteredEvent(
     val eventId: String, // required
@@ -822,6 +916,33 @@ enum class GetPlannerDaySnapshotFailureCode(val wireValue: String) {
         fun fromWire(value: String): GetPlannerDaySnapshotFailureCode =
             values().firstOrNull { it.wireValue == value }
                 ?: throw IllegalArgumentException("unknown GetPlannerDaySnapshotFailureCode wire value: $value")
+    }
+}
+
+// The learner whose exams source slice is requested, plus the continuation cursor and page size. `userId` is accepted only from an authenticated internal service caller. `cursor` is opaque, versioned and bound to the same `userId` and the same W it was issued for: a cursor presented for a different learner, a malformed cursor or an unsupported cursor version is rejected with INVALID_CURSOR.
+data class GetAssessmentExamSnapshotRequest(
+    val userId: String, // required
+    val cursor: String? = null, // optional
+    val limit: Long? = null // optional
+)
+
+// One page of the learner's authoritative live exams in snapshot order (`date` descending, `createdAt` descending, `examId` ascending), each with all of its subject results, with the stream sequence the page is consistent with. Every page of one complete snapshot carries the SAME `streamSequence`; a page whose sequence differs is never returned (SNAPSHOT_STALE instead).
+data class GetAssessmentExamSnapshotResponse(
+    val userId: String, // required
+    val streamSequence: Long, // required
+    val exams: List<AssessmentExamLiveState>, // required
+    val nextCursor: String? // required, nullable
+)
+
+// The typed failures of this query, carried as the stable `code` of the repository's canonical error taxonomy (Node ServiceError detail code). `SNAPSHOT_STALE`: a continuation page was requested after the learner's exams stream sequence moved past the sequence the cursor was issued at — the snapshot is no longer a single consistent state; the caller MUST restart from the first page. `INVALID_CURSOR`: the cursor is malformed, of an unsupported version, or was issued for a different learner. Never a silent stitch of pages from different source states.
+enum class GetAssessmentExamSnapshotFailureCode(val wireValue: String) {
+    SNAPSHOTSTALE("SNAPSHOT_STALE"),
+    INVALIDCURSOR("INVALID_CURSOR");
+
+    companion object {
+        fun fromWire(value: String): GetAssessmentExamSnapshotFailureCode =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown GetAssessmentExamSnapshotFailureCode wire value: $value")
     }
 }
 

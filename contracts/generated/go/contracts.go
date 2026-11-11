@@ -364,6 +364,88 @@ type PlannerTaskState struct {
 	SortOrder       int64             `json:"sortOrder"`       // required
 }
 
+// The strict enriched-producer shape for `assessment.exam.changed` v1: the tolerant `EventEnvelope` base plus the always-present lineage + aggregate identity a new producer must emit, PLUS a REQUIRED `aggregateVersion` (the learner exams stream sequence, >= 1). The envelope MAJOR is pinned to this contract's x-contract.version (1).
+type AssessmentExamChangedEvent struct {
+	EventID          string                             `json:"eventId"`               // required
+	Type             AssessmentExamChangedEventType     `json:"type"`                  // required
+	Version          string                             `json:"version"`               // required
+	OccurredAt       string                             `json:"occurredAt"`            // required
+	TraceID          string                             `json:"traceId"`               // required
+	Producer         string                             `json:"producer"`              // required
+	Payload          AssessmentExamState                `json:"payload"`               // required
+	CorrelationID    string                             `json:"correlationId"`         // required
+	CausationID      *string                            `json:"causationId"`           // required, nullable
+	AggregateType    AssessmentExamChangedAggregateType `json:"aggregateType"`         // required
+	AggregateID      string                             `json:"aggregateId"`           // required
+	AggregateVersion int64                              `json:"aggregateVersion"`      // required
+	Traceparent      *string                            `json:"traceparent,omitempty"` // optional
+	Tracestate       *string                            `json:"tracestate,omitempty"`  // optional
+}
+
+// Discriminant literal for this event contract — the semantic fact 'the authoritative state of one practice exam of a learner changed (or the exam was deleted)'.
+type AssessmentExamChangedEventType string
+
+const (
+	AssessmentExamChangedEventTypeAssessmentExamChanged AssessmentExamChangedEventType = "assessment.exam.changed"
+)
+
+// Discriminant literal for the ordered aggregate: the learner's set of practice exams.
+type AssessmentExamChangedAggregateType string
+
+const (
+	AssessmentExamChangedAggregateTypeLearnerExams AssessmentExamChangedAggregateType = "learner_exams"
+)
+
+// The practice exam type (`exams.type`) — exactly the Exams domain `ExamTypeDto` set. Live states only.
+type AssessmentExamType string
+
+const (
+	AssessmentExamTypeGenelDeneme  AssessmentExamType = "genel_deneme"
+	AssessmentExamTypeGyBrans      AssessmentExamType = "gy_brans"
+	AssessmentExamTypeGkBrans      AssessmentExamType = "gk_brans"
+	AssessmentExamTypeKonuDenemesi AssessmentExamType = "konu_denemesi"
+)
+
+// The `assessment.exam.changed` payload: EXACTLY ONE of a LIVE exam state (`deleted: false`, every field present — `AssessmentExamLiveState`) or a TOMBSTONE (`deleted: true`, only `userId`, `examId` and `deleted` — `AssessmentExamTombstone`). The `properties` below are the union of both shapes (so every language target renders one flat record whose live-only fields are optional); the `oneOf` is the authoritative rule: a live state missing a field, a tombstone carrying any live field, `deleted` of any other type and any undeclared key are all rejected.
+type AssessmentExamState struct {
+	UserID         string                         `json:"userId"`                   // required
+	ExamID         string                         `json:"examId"`                   // required
+	Deleted        bool                           `json:"deleted"`                  // required
+	Date           *string                        `json:"date,omitempty"`           // optional
+	CreatedAt      *string                        `json:"createdAt,omitempty"`      // optional
+	Type           *AssessmentExamType            `json:"type,omitempty"`           // optional
+	TotalQuestions *int64                         `json:"totalQuestions,omitempty"` // optional
+	SubjectResults *[]AssessmentExamSubjectResult `json:"subjectResults,omitempty"` // optional
+}
+
+// The COMPLETE projection-relevant authoritative state of ONE live practice exam of a learner AFTER a committed write: the exam fields plus ALL of its subject results. It is the live `assessment.exam.changed` payload and, unchanged, one `assessment.getExamSnapshot` exam. CLOSED (`additionalProperties: false`): deliberately NOT carried — `name`, `publisher`, `note` (free text stays with the owner), `duration_min`, `updated_at`, topic results, any other column and any Preparation data.
+type AssessmentExamLiveState struct {
+	UserID         string                        `json:"userId"`         // required
+	ExamID         string                        `json:"examId"`         // required
+	Deleted        bool                          `json:"deleted"`        // required
+	Date           string                        `json:"date"`           // required
+	CreatedAt      string                        `json:"createdAt"`      // required
+	Type           AssessmentExamType            `json:"type"`           // required
+	TotalQuestions int64                         `json:"totalQuestions"` // required
+	SubjectResults []AssessmentExamSubjectResult `json:"subjectResults"` // required
+}
+
+// The `assessment.exam.changed` payload after the exam was DELETED: only the identity and `deleted: true`. CLOSED (`additionalProperties: false`): a tombstone carries no live field at all.
+type AssessmentExamTombstone struct {
+	UserID  string `json:"userId"`  // required
+	ExamID  string `json:"examId"`  // required
+	Deleted bool   `json:"deleted"` // required
+}
+
+// The result of ONE subject of a practice exam (`exam_subject_results` row). CLOSED (`additionalProperties: false`): deliberately NOT carried — the row id, the owning user / exam ids (the enclosing exam carries them), `created_at`, `updated_at` and any other column.
+type AssessmentExamSubjectResult struct {
+	SubjectID string  `json:"subjectId"` // required
+	Correct   int64   `json:"correct"`   // required
+	Wrong     int64   `json:"wrong"`     // required
+	Blank     int64   `json:"blank"`     // required
+	Net       float64 `json:"net"`       // required
+}
+
 // EventEnvelope narrowed to the `account.registered` fact, in the strict enriched new-producer shape (M9.2): the tolerant `EventEnvelope` base plus the always-present lineage + aggregate identity a new producer must emit. `aggregateVersion` stays optional. The envelope MAJOR is pinned to this contract's x-contract.version (1).
 type AccountRegisteredEvent struct {
 	EventID          string                     `json:"eventId"`                    // required
@@ -724,6 +806,29 @@ type GetPlannerDaySnapshotFailureCode string
 const (
 	GetPlannerDaySnapshotFailureCodeSNAPSHOTSTALE GetPlannerDaySnapshotFailureCode = "SNAPSHOT_STALE"
 	GetPlannerDaySnapshotFailureCodeINVALIDCURSOR GetPlannerDaySnapshotFailureCode = "INVALID_CURSOR"
+)
+
+// The learner whose exams source slice is requested, plus the continuation cursor and page size. `userId` is accepted only from an authenticated internal service caller. `cursor` is opaque, versioned and bound to the same `userId` and the same W it was issued for: a cursor presented for a different learner, a malformed cursor or an unsupported cursor version is rejected with INVALID_CURSOR.
+type GetAssessmentExamSnapshotRequest struct {
+	UserID string  `json:"userId"`           // required
+	Cursor *string `json:"cursor,omitempty"` // optional
+	Limit  *int64  `json:"limit,omitempty"`  // optional
+}
+
+// One page of the learner's authoritative live exams in snapshot order (`date` descending, `createdAt` descending, `examId` ascending), each with all of its subject results, with the stream sequence the page is consistent with. Every page of one complete snapshot carries the SAME `streamSequence`; a page whose sequence differs is never returned (SNAPSHOT_STALE instead).
+type GetAssessmentExamSnapshotResponse struct {
+	UserID         string                    `json:"userId"`         // required
+	StreamSequence int64                     `json:"streamSequence"` // required
+	Exams          []AssessmentExamLiveState `json:"exams"`          // required
+	NextCursor     *string                   `json:"nextCursor"`     // required, nullable
+}
+
+// The typed failures of this query, carried as the stable `code` of the repository's canonical error taxonomy (Node ServiceError detail code). `SNAPSHOT_STALE`: a continuation page was requested after the learner's exams stream sequence moved past the sequence the cursor was issued at — the snapshot is no longer a single consistent state; the caller MUST restart from the first page. `INVALID_CURSOR`: the cursor is malformed, of an unsupported version, or was issued for a different learner. Never a silent stitch of pages from different source states.
+type GetAssessmentExamSnapshotFailureCode string
+
+const (
+	GetAssessmentExamSnapshotFailureCodeSNAPSHOTSTALE GetAssessmentExamSnapshotFailureCode = "SNAPSHOT_STALE"
+	GetAssessmentExamSnapshotFailureCodeINVALIDCURSOR GetAssessmentExamSnapshotFailureCode = "INVALID_CURSOR"
 )
 
 // The ExamVersion to fetch.

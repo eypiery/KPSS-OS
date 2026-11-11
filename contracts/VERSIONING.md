@@ -113,6 +113,18 @@ guarantees no such column can ride along unnoticed. Exactly these two `$defs` of
 - a field added to a day or a task later is a **deliberate contract change** (new
   versioned file, `planner-day-changed.v2.json`), never an additive one.
 
+The same exception covers the W4-M `assessment.exam.changed` v1 payload
+(`docs/architecture/W4M_ASSESSMENT_SOURCE.md` §2.1): exactly the live exam state
+(`AssessmentExamLiveState`), the tombstone (`AssessmentExamTombstone`) and the subject
+result (`AssessmentExamSubjectResult`) of `events/assessment-exam-changed.v1.json` set
+`additionalProperties: false` (no exam name, publisher, note, duration, `updated_at`
+or topic results can ride along). The payload `AssessmentExamState` is `oneOf` the
+live state and the tombstone, so it is closed through its branches; a new field is a
+new versioned file (`assessment-exam-changed.v2.json`). The hand-written predicates in
+`packages/contracts/src/assessment-exam-changed-events.ts` are parity-locked to the
+Ajv validators and additionally check the producer guarantees JSON Schema cannot
+express (subject results in code point order, unique, `net` exactly two decimals).
+
 The conformance test (`selected-preparation-contract.test.ts`) pins the complete
 list of explicit `additionalProperties` by exact module + `$def`.
 
