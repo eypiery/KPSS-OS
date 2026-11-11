@@ -9,8 +9,9 @@
  * that throws unexpectedly is mapped to a typed `failed` outcome for its stage. Failure messages carry only outcome labels and
  * error class names, never a learner, preparation or item identifier.
  *
- * One learner per call, no loop and no scheduling. The runtime composes one orchestrator PER SOURCE (the study-session one and
- * the planner one) over the same precondition resolver; each source's fetcher and attacher stay that source's own.
+ * One learner per call, no loop and no scheduling. The runtime composes one orchestrator PER SOURCE (the study-session one, the
+ * planner one and, since W4-M, the exams one) over the same precondition resolver; each source's fetcher and attacher stay that
+ * source's own.
  *
  * `preparationId` is a precondition gate at this projection version: the L4 rows are keyed by learner only, so the id is
  * returned in the outcome but not persisted (adding it to L4 is M14 follow-up work).

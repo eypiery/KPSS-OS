@@ -1,8 +1,8 @@
 /**
  * @fileoverview W4-J public surface of the historical bootstrap: domain types, the three components and the orchestrator that
  * composes them. W4-L generalised them per source (one paged-snapshot core with a Progress and a Planner adapter, one attacher
- * core with a study-session and a planner binding, one per-source orchestrator). Library exports only; no worker, scheduler or
- * entrypoint.
+ * core with a study-session and a planner binding, one per-source orchestrator); W4-M adds the Exams adapter and attacher on the
+ * same cores. Library exports only; no worker, scheduler or entrypoint.
  */
 
 export {
@@ -62,6 +62,13 @@ export {
   type PlannerSnapshotFetcherOptions,
 } from "./planner-snapshot-fetcher.js";
 export {
+  EXAMS_SNAPSHOT_PAGE_EXAMS,
+  createExamsSnapshotFetcher,
+  type ExamsSnapshotFetchResult,
+  type ExamsSnapshotFetcher,
+  type ExamsSnapshotFetcherOptions,
+} from "./exams-snapshot-fetcher.js";
+export {
   createL4SnapshotAttacher,
   createSourceL4SnapshotAttacher,
   type L4AttachFunction,
@@ -79,6 +86,12 @@ export {
   type PlannerSnapshotAttacher,
   type PlannerSnapshotAttacherOptions,
 } from "./planner-snapshot-attacher.js";
+export {
+  createExamsSnapshotAttacher,
+  type ExamsL4AttachFunction,
+  type ExamsSnapshotAttacher,
+  type ExamsSnapshotAttacherOptions,
+} from "./exams-snapshot-attacher.js";
 export {
   createSourceBootstrapOrchestrator,
   type SourceBootstrapOrchestrator,

@@ -1,4 +1,4 @@
-# @kpss/read-api — Read API & Operational Projections (W4-B substrate, W4-D/F/H source clients, W4-J bootstrap, W4-K runtime, W4-L Planner source)
+# @kpss/read-api — Read API & Operational Projections (W4-B substrate, W4-D/F/H source clients, W4-J bootstrap, W4-K runtime, W4-L Planner source, W4-M Assessment source)
 
 The Node capability **"Read API & Operational Projections"** (PLATFORM_ARCHITECTURE §R4) as a distinct
 service, separate from `analytics-api` (the sealed Insights context), from Progress and from the BFF.
@@ -23,6 +23,9 @@ together, run as a dedicated worker process.
 
 **Slice W4-L binds the second ordered source**: the Planner `planner.day.changed` v1 stream, its one-page snapshot
 client, its L4 rows and its historical bootstrap, composed beside the study sessions in the same runtime (below).
+
+**Slice W4-M binds the third ordered source**: the Assessment `assessment.exam.changed` v1 stream (practice exams), its
+one-page snapshot client, its L4 rows and its historical bootstrap, composed beside the other two (below).
 
 ## The runtime (W4-K)
 
@@ -83,6 +86,46 @@ follows the Progress precedent file for file.
   throws is skipped for that sweep only. `projectionStats()` adds `bySource` (keyed by the source name; counts only).
 - The end-to-end test drives a `planner.day.changed` event and a stand-in Planner owner (the §2.2 route, paginated)
   through buffering, bootstrap and live application next to the study sessions, also through the runner loop.
+
+## The Assessment source (W4-M)
+
+Spec: `docs/architecture/W4M_ASSESSMENT_SOURCE.md` §4. The practice exams of `services/exams-api` are the third
+`SNAPSHOT_REQUIRED` ordered source; they follow the Planner precedent file for file.
+
+- **Snapshot client** (`src/sources/exams-snapshot-client.ts`): `assessment.getExamSnapshot` v1 over
+  `GET /v1/internal/exams/snapshot?userId=&cursor=&limit=`, ONE page per call, through the shared helper (fixed caller
+  `read-api`, the Exams pair credential). Typed outcomes like the Planner client: `PAGE`, `SNAPSHOT_STALE` (409 +
+  `CONFLICT` + detail), `INVALID_CURSOR` (400 + `BAD_REQUEST` + detail), `AUTH_CONFIG_FAILURE`, `INVALID_RESPONSE`
+  (malformed, not the contract's strict page — live exams only, closed exam / subject-result objects, ordered unique
+  results, exact two-decimal `net` —, another learner on the page or on any exam, more exams than the limit, exams not
+  strictly in snapshot order `date` DESC, `createdAt` DESC compared as an instant, `examId` ASC; untyped 400 / 409 /
+  404, other status) and `UNAVAILABLE`. The cursor is opaque; `limit` (1–100 exams) is forwarded only when given. The
+  response bound is the helper's wider **8 MiB** ceiling, which only this client and the Planner client may select. The
+  bootstrap fetcher asks for **50 exams per page** (spec §4.1); a contract-worst-case 50-exam page (64 results each,
+  128 four-byte code points per subject id, JSON-escaped, ≈ 5.2 MB) is pinned under the bound, and an over-bound page
+  fails closed.
+- **L4 rows** (`src/db/migrate.ts`, append-only section I): `learner_home_exams` (PK `projection_version`, `user_id`,
+  `exam_id`; `exam_date`, `exam_created_at` = the owner's `createdAt`, `exam_type`, `total_questions`) and
+  `learner_home_exam_subject_results` (PK `projection_version`, `user_id`, `exam_id`, `subject_id`; `subject_id` in the
+  `"C"` collation so the key order is the contract's code-point order; counts, `net` NUMERIC(5,2)). The CHECKs mirror
+  the closed live state (4 exam types, `totalQuestions` 1–32767, subject id 1–128 code points, counts 0–32767, `net`
+  −999.99..999.99). No free text (name / publisher / note stay with the owner) and no topic results. Both tables are in
+  `L4_TABLE_INVENTORY` and purged by user id.
+- **Projector** (`src/projection/assessment-exam-projector.ts`): a live state upserts the exam row and replaces its
+  subject results (`net` written from the number's decimal text); a tombstone deletes the exam and its results (a
+  no-op for an exam the store does not hold). An invalid envelope, an owner / sequence / event-id mismatch, or a year-0000
+  date / createdAt (valid wire text with no SQL value; no owner can produce one) is poison.
+- **Snapshot attach** (`src/projection/assessment-exam-snapshot.ts`): replace-at-watermark of the learner's whole exam
+  state (live exams only — a deleted exam is simply absent) through the generic `attachSnapshotAtWatermark`.
+- **Binding** (`src/projection/assessment-exams-source.ts`): source `assessment.exams`, `assessment.exam.changed`
+  major 1, `PRODUCER_SEQUENCE`, `SNAPSHOT_REQUIRED`, stream = `aggregateId`, owner = `payload.userId`.
+- **Bootstrap**: an Exams adapter (`exams-snapshot-fetcher.ts`) on the one paged-snapshot core, an exams binding of the
+  generic attacher (`exams-snapshot-attacher.ts`) and the per-source orchestrator, sharing the one precondition resolver.
+- **Runtime**: the composition root binds all THREE sources into the one backbone pass and exposes three bootstrap
+  targets (`runtime.examsOrchestrator` for the exams bootstrap); `projectionStats().bySource` has three entries.
+- The end-to-end test drives `assessment.exam.changed` events (a tombstone included) and a stand-in Exams owner (the
+  §2.2 route, paginated, snapshot order) through buffering, bootstrap and live application next to the other two
+  sources, also through the runner loop with all three targets.
 
 ## What it is
 
@@ -250,6 +293,13 @@ The Planner snapshot client (W4-L) adds two more server-only settings, **require
 |---|---|
 | `PLANNER_API_BASE_URL` | The Planner API (http/https, no embedded credentials, query or fragment; a base path prefix is kept). |
 | `READ_API_PLANNER_SERVICE_SECRET` | The Stage-1 **pair** credential of caller `read-api` for **Planner only** — never Planner's own Stage-0 secret. It must **differ** from both `KPSS_PLATFORM_SERVICE_SECRET` and `READ_API_PROGRESS_SERVICE_SECRET` (checked from every resolver); a deployment registers `read-api → <this credential>` in Planner's `PLANNER_SERVICE_AUTH_CALLERS_JSON`. |
+
+The Exams snapshot client (W4-M) adds two more server-only settings, **required with no default and no fallback**:
+
+| Variable | Use |
+|---|---|
+| `EXAMS_API_BASE_URL` | The Exams API (http/https, no embedded credentials, query or fragment; a base path prefix is kept). |
+| `READ_API_EXAMS_SERVICE_SECRET` | The Stage-1 **pair** credential of caller `read-api` for **Exams only** — never the Exams owner's own Stage-0 secret. It must **differ** from `KPSS_PLATFORM_SERVICE_SECRET`, `READ_API_PROGRESS_SERVICE_SECRET` and `READ_API_PLANNER_SERVICE_SECRET` (checked from every resolver); a deployment registers `read-api → <this credential>` in the Exams owner's `EXAMS_SERVICE_AUTH_CALLERS_JSON`. |
 
 The Account materialization-eligibility client (W4-H) calls the platform internal API destination and reuses
 `KPSS_PLATFORM_API_BASE_URL` and `KPSS_PLATFORM_SERVICE_SECRET` along with the shared timeout and retry variables;

@@ -38,6 +38,8 @@ export const L4_TABLE_INVENTORY = {
   learner_home_study_sessions: { category: "PURGED_BY_USER_ID", note: "LearnerHome study-session read-model rows (keyed by projection version + user)" },
   learner_home_planner_days: { category: "PURGED_BY_USER_ID", note: "LearnerHome planner program-day rows (keyed by projection version + user)" },
   learner_home_planner_tasks: { category: "PURGED_BY_USER_ID", note: "LearnerHome planner task rows (keyed by projection version + user)" },
+  learner_home_exams: { category: "PURGED_BY_USER_ID", note: "LearnerHome practice-exam rows (keyed by projection version + user)" },
+  learner_home_exam_subject_results: { category: "PURGED_BY_USER_ID", note: "LearnerHome exam subject-result rows (keyed by projection version + user)" },
   projection_subject_fence: { category: "RETAINED_FENCE", note: "the local anti-resurrection fence itself — retained on purpose" },
 } as const;
 
@@ -80,6 +82,8 @@ export async function fenceAndPurgeUser(sql: postgres.Sql, userId: string, optio
     await tx`DELETE FROM learner_home_study_sessions WHERE user_id = ${userId}::uuid`;
     await tx`DELETE FROM learner_home_planner_tasks WHERE user_id = ${userId}::uuid`;
     await tx`DELETE FROM learner_home_planner_days WHERE user_id = ${userId}::uuid`;
+    await tx`DELETE FROM learner_home_exam_subject_results WHERE user_id = ${userId}::uuid`;
+    await tx`DELETE FROM learner_home_exams WHERE user_id = ${userId}::uuid`;
     for (const purge of options.purgers ?? []) await purge(tx, userId);
     await options.beforeCommit?.();
     return {

@@ -8,15 +8,29 @@
  * learner, the learner's planner state is bootstrapped from a local Planner stand-in owner over HTTP (the spec §2.2 route,
  * paginated), the buffered day drains and later day events apply live — alongside the study sessions, through the same
  * backbone pass, and unattended through the runner loop with both bootstrap targets.
+ *
+ * W4-M — the THIRD source: an `assessment.exam.changed` v1 event is buffered for a WARMING learner, the learner's live exams
+ * are bootstrapped from a local Exams stand-in owner over HTTP (the spec §2.2 route, paginated, snapshot order), the buffered
+ * tail drains (a tombstone included) and later exam events apply live — next to the other two sources, through the same
+ * backbone pass, and unattended through the runner loop with all three bootstrap targets.
  */
 
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { createEnrichedEventEnvelope, validatePlannerDayChangedEvent, type PlannerDayState } from "@kpss/contracts";
+import {
+  createEnrichedEventEnvelope,
+  validateAssessmentExamChangedEvent,
+  validatePlannerDayChangedEvent,
+  type AssessmentExamLiveState,
+  type AssessmentExamState,
+  type PlannerDayState,
+} from "@kpss/contracts";
 import { composeReadApiRuntime, READ_API_CONSUMER_NAME, type ReadApiRuntime } from "../runtime/composition.js";
 import { runProjectionLoop } from "../runtime/projection-runner.js";
 import { LEARNER_HOME_PROJECTION, STUDY_SESSIONS_SOURCE_NAME } from "../projection/study-session-source.js";
 import { PLANNER_DAYS_SOURCE_NAME } from "../projection/planner-days-source.js";
+import { ASSESSMENT_EXAMS_SOURCE_NAME } from "../projection/assessment-exams-source.js";
+import { EXAMS_SNAPSHOT_PATH } from "../sources/exams-snapshot-client.js";
 import { PLANNER_SNAPSHOT_PATH } from "../sources/planner-snapshot-client.js";
 import { ACCOUNT_MATERIALIZATION_ELIGIBILITY_PATH } from "../sources/account-materialization-client.js";
 import { MIGRATED_BASELINE_PREPARATION_PATH } from "../sources/preparation-baseline-client.js";
@@ -33,8 +47,18 @@ let backbone: TestDb;
 let platform: TestOwner;
 let progress: TestOwner;
 let planner: TestOwner;
+let exams: TestOwner;
 /** What the stand-in owners answer, per learner. */
-const owners = new Map<string, { eligible: boolean; snapshotSequence: number; sessions: string[]; planner?: { snapshotSequence: number; days: PlannerDayState[] } }>();
+const owners = new Map<
+  string,
+  {
+    eligible: boolean;
+    snapshotSequence: number;
+    sessions: string[];
+    planner?: { snapshotSequence: number; days: PlannerDayState[] };
+    exams?: { snapshotSequence: number; exams: AssessmentExamLiveState[] };
+  }
+>();
 
 function session(id: string) {
   return { studySessionId: id, date: "2026-09-07", subjectId: "matematik", topicId: "temel-kavramlar", questionCount: 10, correct: 7, wrong: 2, blank: 1, durationMin: 25 };
@@ -84,6 +108,45 @@ function plannerEvent(userId: string, sequence: number, day: PlannerDayState): R
   return event;
 }
 
+function liveExam(userId: string, examId: string, date: string, createdAt: string, results: Array<[string, number]>): AssessmentExamLiveState {
+  return {
+    userId,
+    examId,
+    deleted: false,
+    date,
+    createdAt,
+    type: "genel_deneme",
+    totalQuestions: 120,
+    subjectResults: results.map(([subjectId, net]) => ({ subjectId, correct: 20, wrong: 4, blank: 6, net })),
+  };
+}
+
+function examEvent(userId: string, sequence: number, state: AssessmentExamState): Record<string, unknown> {
+  const event = createEnrichedEventEnvelope({
+    eventId: randomUUID(),
+    type: "assessment.exam.changed" as never,
+    version: "1.0.0",
+    occurredAt: "2026-09-08T09:00:00.000Z",
+    traceId: "w4m-e2e",
+    producer: "kpss-exams-api",
+    payload: state,
+    aggregateType: "learner_exams",
+    aggregateId: userId,
+    aggregateVersion: sequence,
+    correlationId: "w4m-corr",
+    causationId: null,
+  } as never) as unknown as Record<string, unknown>;
+  expect(validateAssessmentExamChangedEvent(event)).toBe(true); // the stand-in producer emits exactly the contract's event
+  return event;
+}
+
+/** The contract's snapshot order, written out for the stand-in: date DESC, createdAt DESC (all `…Z`, same width here), examId ASC. */
+function snapshotOrder(a: AssessmentExamLiveState, b: AssessmentExamLiveState): number {
+  if (a.date !== b.date) return a.date < b.date ? 1 : -1;
+  if (a.createdAt !== b.createdAt) return a.createdAt < b.createdAt ? 1 : -1;
+  return a.examId < b.examId ? -1 : 1;
+}
+
 beforeAll(async () => {
   l4 = await createTestL4Database();
   backbone = await createTestBackboneDatabase();
@@ -117,10 +180,21 @@ beforeAll(async () => {
     const next = index + 1 < days.length ? `opaque-${index + 1}` : null;
     return json(res, 200, { userId, streamSequence: known.snapshotSequence, days: days.slice(index, index + 1), nextCursor: next });
   });
+  // the Exams stand-in: spec §2.2 route, ONE exam per page (opaque cursor = the next index), snapshot order, W on every page
+  exams = await startTestOwner((req, res) => {
+    const url = new URL(req.url ?? "/", "http://owner.invalid");
+    const userId = (url.searchParams.get("userId") ?? "").toLowerCase();
+    const known = owners.get(userId)?.exams;
+    if (url.pathname !== EXAMS_SNAPSHOT_PATH || !known) return json(res, 500, {});
+    const index = Number(url.searchParams.get("cursor")?.replace("exam-cursor-", "") ?? "0");
+    const ordered = [...known.exams].sort(snapshotOrder);
+    const next = index + 1 < ordered.length ? `exam-cursor-${index + 1}` : null;
+    return json(res, 200, { userId, streamSequence: known.snapshotSequence, exams: ordered.slice(index, index + 1), nextCursor: next });
+  });
 });
 
 afterAll(async () => {
-  await Promise.allSettled([platform?.close(), progress?.close(), planner?.close(), l4?.close(), backbone?.close()]);
+  await Promise.allSettled([platform?.close(), progress?.close(), planner?.close(), exams?.close(), l4?.close(), backbone?.close()]);
 });
 
 function runtime(): ReadApiRuntime {
@@ -130,6 +204,7 @@ function runtime(): ReadApiRuntime {
     platform: { baseUrl: platform.baseUrl, credential: "w4k-test-platform-credential-0001", ...SOURCE_CONFIG },
     progress: { baseUrl: progress.baseUrl, credential: "w4k-test-progress-credential-0001", ...SOURCE_CONFIG },
     planner: { baseUrl: planner.baseUrl, credential: "w4l-test-planner-credential-0001", ...SOURCE_CONFIG },
+    exams: { baseUrl: exams.baseUrl, credential: "w4m-test-exams-credential-0001", ...SOURCE_CONFIG },
     batchSize: 50,
   });
 }
@@ -166,6 +241,25 @@ async function plannerOf(userId: string): Promise<string[]> {
       ORDER BY sort_order, task_id
     `;
     out.push(`${String(day.d)}${day.closed ? "[closed]" : ""}: ${tasks.map((t) => `${String(t.task_id).slice(-2)}=${String(t.status)}`).join(", ")}`);
+  }
+  return out;
+}
+
+/** The learner's projected exams, newest first: `examId-tail date: subject=net, …` (SQL renderings, store key order). */
+async function examsOf(userId: string): Promise<string[]> {
+  const rows = await l4.sql`
+    SELECT exam_id, to_char(exam_date, 'YYYY-MM-DD') AS d FROM learner_home_exams
+    WHERE projection_version = ${LEARNER_HOME_PROJECTION.version} AND user_id = ${userId}::uuid
+    ORDER BY exam_date DESC, exam_created_at DESC, exam_id
+  `;
+  const out: string[] = [];
+  for (const row of rows) {
+    const results = await l4.sql`
+      SELECT subject_id, net::text AS net FROM learner_home_exam_subject_results
+      WHERE projection_version = ${LEARNER_HOME_PROJECTION.version} AND user_id = ${userId}::uuid AND exam_id = ${String(row.exam_id)}::uuid
+      ORDER BY subject_id
+    `;
+    out.push(`${String(row.exam_id).slice(-2)} ${String(row.d)}: ${results.map((r) => `${String(r.subject_id)}=${String(r.net)}`).join(", ")}`);
   }
   return out;
 }
@@ -281,7 +375,7 @@ describe("W4-L composed runtime — the Planner day stream beside the study sess
     // 2. the learner waits on BOTH sources' work lists, each listed by its own source
     expect(await rt.listWarmingLearners(50, [], PLANNER_DAYS_SOURCE_NAME)).toContain(userId);
     expect(await rt.listWarmingLearners(50)).toContain(userId);
-    expect(rt.bootstrapTargets.map((t) => t.source)).toEqual([STUDY_SESSIONS_SOURCE_NAME, PLANNER_DAYS_SOURCE_NAME]);
+    expect(rt.bootstrapTargets.map((t) => t.source)).toEqual([STUDY_SESSIONS_SOURCE_NAME, PLANNER_DAYS_SOURCE_NAME, ASSESSMENT_EXAMS_SOURCE_NAME]);
 
     // 3. the planner bootstrap attaches the two-page snapshot @2 and the buffered day event 3 drains in order
     const result = await rt.plannerOrchestrator.bootstrapLearner({ userId });
@@ -305,7 +399,7 @@ describe("W4-L composed runtime — the Planner day stream beside the study sess
     // 5. stats are reported per source (low-cardinality source names, no identifiers) and the backlog is drained
     const stats = await rt.projectionStats();
     const bySource = stats.bySource as Record<string, Record<string, unknown>>;
-    expect(Object.keys(bySource).sort()).toEqual([PLANNER_DAYS_SOURCE_NAME, STUDY_SESSIONS_SOURCE_NAME].sort());
+    expect(Object.keys(bySource).sort()).toEqual([ASSESSMENT_EXAMS_SOURCE_NAME, PLANNER_DAYS_SOURCE_NAME, STUDY_SESSIONS_SOURCE_NAME].sort());
     expect(bySource[PLANNER_DAYS_SOURCE_NAME]).toMatchObject({ backbonePending: 0 });
     expect(Number(bySource[PLANNER_DAYS_SOURCE_NAME].maxAppliedSequence)).toBeGreaterThanOrEqual(4);
     expect(stats).toMatchObject({ backbonePending: 0 });
@@ -359,5 +453,116 @@ describe("W4-L composed runtime — the Planner day stream beside the study sess
     expect(await rt.plannerOrchestrator.bootstrapLearner({ userId })).toEqual({ status: "skipped_ineligible", userId, reason: "not_eligible" });
     expect(await streamOf(userId, PLANNER_DAYS_SOURCE_NAME)).toMatchObject({ state: "WARMING" });
     expect(await plannerOf(userId)).toEqual([]);
+  });
+});
+
+describe("W4-M composed runtime — the Assessment exam stream as the third source", () => {
+  const id = (n: number) => `00000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
+
+  it("buffers exam events, bootstraps the learner's exams (paginated, snapshot order) over HTTP, drains the tail with a tombstone, then applies exams live", async () => {
+    const rt = runtime();
+    const userId = randomUUID();
+    const [e1, e2, e3] = [id(0xe1), id(0xe2), id(0xe3)];
+    owners.set(userId, {
+      eligible: true,
+      snapshotSequence: 0,
+      sessions: [],
+      exams: {
+        snapshotSequence: 2,
+        exams: [
+          liveExam(userId, e1, "2026-09-05", "2026-09-05T10:00:00Z", [["matematik", 15.5], ["turkce", 20]]),
+          liveExam(userId, e2, "2026-09-07", "2026-09-07T10:00:00Z", [["tarih", 7.25]]),
+        ],
+      },
+    });
+
+    // 1. the first exam events arrive before any baseline: consumed, acked and BUFFERED (WARMING)
+    await publish(backbone.sql, examEvent(userId, 3, liveExam(userId, e3, "2026-09-08", "2026-09-08T18:30:00.25Z", [["cografya", 9.75]])));
+    await publish(backbone.sql, examEvent(userId, 4, { userId, examId: e1, deleted: true }));
+    const pass1 = await rt.consume();
+    expect(pass1.byOutcome).toMatchObject({ BUFFERED_WARMING: 2 });
+    expect(await streamOf(userId, ASSESSMENT_EXAMS_SOURCE_NAME)).toMatchObject({ state: "WARMING" });
+    expect(await examsOf(userId)).toEqual([]);
+    expect(await rt.listWarmingLearners(50, [], ASSESSMENT_EXAMS_SOURCE_NAME)).toContain(userId);
+
+    // 2. the exams bootstrap attaches the two-page snapshot @2 (newest exam first) and the buffered events 3 and 4 drain in order
+    const result = await rt.examsOrchestrator.bootstrapLearner({ userId });
+    expect(result).toMatchObject({ status: "attached", preparationId: PREP, watermark: { stream: userId, streamSequence: 2 }, itemCount: 2, streamState: "LIVE" });
+    const examRequests = exams.requests.filter((r) => r.query.get("userId") === userId);
+    expect(examRequests.map((r) => r.query.get("cursor"))).toEqual([null, "exam-cursor-1"]);
+    expect(examRequests.every((r) => r.query.get("limit") === "50" && r.headers["x-service-auth"] === "w4m-test-exams-credential-0001")).toBe(true);
+    // e3 added by event 3, e1 removed by the tombstone 4
+    expect(await examsOf(userId)).toEqual(["e3 2026-09-08: cografya=9.75", "e2 2026-09-07: tarih=7.25"]);
+    expect(await streamOf(userId, ASSESSMENT_EXAMS_SOURCE_NAME)).toEqual({ state: "LIVE", lastApplied: 4 });
+    expect(await rt.listWarmingLearners(50, [], ASSESSMENT_EXAMS_SOURCE_NAME)).not.toContain(userId);
+
+    // 3. a later exam event applies live: e2's results are REPLACED
+    await publish(backbone.sql, examEvent(userId, 5, liveExam(userId, e2, "2026-09-07", "2026-09-07T10:00:00Z", [["tarih", 8], ["vatandaslik", -1.25]])));
+    const pass2 = await rt.consume();
+    expect(pass2.byOutcome).toMatchObject({ APPLIED: 1 });
+    expect(await examsOf(userId)).toEqual(["e3 2026-09-08: cografya=9.75", "e2 2026-09-07: tarih=8.00, vatandaslik=-1.25"]);
+    expect(await streamOf(userId, ASSESSMENT_EXAMS_SOURCE_NAME)).toEqual({ state: "LIVE", lastApplied: 5 });
+
+    // 4. stats are reported for all THREE sources (no identifiers)
+    const stats = await rt.projectionStats();
+    const bySource = stats.bySource as Record<string, Record<string, unknown>>;
+    expect(Object.keys(bySource).sort()).toEqual([ASSESSMENT_EXAMS_SOURCE_NAME, PLANNER_DAYS_SOURCE_NAME, STUDY_SESSIONS_SOURCE_NAME].sort());
+    expect(bySource[ASSESSMENT_EXAMS_SOURCE_NAME]).toMatchObject({ backbonePending: 0 });
+    expect(Number(bySource[ASSESSMENT_EXAMS_SOURCE_NAME].maxAppliedSequence)).toBeGreaterThanOrEqual(5);
+    expect(JSON.stringify(stats)).not.toContain(userId);
+  });
+
+  it("the continuous runner loop bootstraps ALL THREE sources of a learner unattended and stops promptly on abort", async () => {
+    const rt = runtime();
+    const userId = randomUUID();
+    const [s1, s2] = [randomUUID(), randomUUID()].sort();
+    const e1 = id(0xf1);
+    owners.set(userId, {
+      eligible: true,
+      snapshotSequence: 1,
+      sessions: [s1],
+      planner: { snapshotSequence: 0, days: [] },
+      exams: { snapshotSequence: 0, exams: [] }, // no exams yet: an empty, valid snapshot
+    });
+    await publish(backbone.sql, changedEvent(userId, 2, s2));
+    await publish(backbone.sql, plannerEvent(userId, 1, plannerDay(userId, randomUUID(), "2026-09-07", [task(id(0x31), 0)])));
+    await publish(backbone.sql, examEvent(userId, 1, liveExam(userId, e1, "2026-09-09", "2026-09-09T07:00:00.000001Z", [["matematik", 30]])));
+
+    const controller = new AbortController();
+    let passes = 0;
+    const live = async () =>
+      (await streamOf(userId))?.state === "LIVE" &&
+      (await streamOf(userId, PLANNER_DAYS_SOURCE_NAME))?.state === "LIVE" &&
+      (await streamOf(userId, ASSESSMENT_EXAMS_SOURCE_NAME))?.state === "LIVE";
+    const summary = await runProjectionLoop({
+      signal: controller.signal,
+      consume: async () => {
+        const r = await rt.consume();
+        passes += 1;
+        if ((await live()) || passes > 20) controller.abort();
+        return r;
+      },
+      bootstrapTargets: rt.bootstrapTargets,
+      bootstrapIntervalMs: 1,
+      idleSleepMs: 5,
+    });
+
+    expect(await streamOf(userId, ASSESSMENT_EXAMS_SOURCE_NAME)).toEqual({ state: "LIVE", lastApplied: 1 });
+    expect(await streamOf(userId, PLANNER_DAYS_SOURCE_NAME)).toEqual({ state: "LIVE", lastApplied: 1 });
+    expect(await streamOf(userId)).toEqual({ state: "LIVE", lastApplied: 2 });
+    expect(await examsOf(userId)).toEqual(["f1 2026-09-09: matematik=30.00"]);
+    expect(summary.bootstrapped).toBeGreaterThanOrEqual(3);
+    expect(passes).toBeLessThanOrEqual(20);
+  });
+
+  it("a learner the Account owner states ineligible stays WARMING on the exams source too, with nothing projected", async () => {
+    const rt = runtime();
+    const userId = randomUUID();
+    owners.set(userId, { eligible: false, snapshotSequence: 0, sessions: [], exams: { snapshotSequence: 0, exams: [] } });
+    await publish(backbone.sql, examEvent(userId, 1, liveExam(userId, id(0xf9), "2026-09-07", "2026-09-07T10:00:00Z", [])));
+    await rt.consume();
+    expect(await rt.examsOrchestrator.bootstrapLearner({ userId })).toEqual({ status: "skipped_ineligible", userId, reason: "not_eligible" });
+    expect(await streamOf(userId, ASSESSMENT_EXAMS_SOURCE_NAME)).toMatchObject({ state: "WARMING" });
+    expect(await examsOf(userId)).toEqual([]);
   });
 });

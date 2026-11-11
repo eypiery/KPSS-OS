@@ -10,6 +10,8 @@ export {
   resolveReadApiConfig,
   resolveReadApiDatabaseUrl,
   resolveEventBackboneDatabaseUrl,
+  resolveExamsApiBaseUrl,
+  resolveExamsSourceConfig,
   resolvePlatformApiBaseUrl,
   resolvePlatformServiceSecret,
   resolvePlatformSourceConfig,
@@ -17,12 +19,13 @@ export {
   resolvePlannerSourceConfig,
   resolveProgressApiBaseUrl,
   resolveProgressSourceConfig,
+  resolveReadApiExamsServiceSecret,
   resolveReadApiPlannerServiceSecret,
   resolveReadApiProgressServiceSecret,
   resolveSourceMaxAttempts,
   resolveSourceTimeoutMs,
 } from "./config.js";
-export type { PlannerSourceConfig, PlatformSourceConfig, ProgressSourceConfig, ReadApiRuntimeConfig } from "./config.js";
+export type { ExamsSourceConfig, PlannerSourceConfig, PlatformSourceConfig, ProgressSourceConfig, ReadApiRuntimeConfig } from "./config.js";
 export {
   MAX_SOURCE_RESPONSE_BYTES,
   MAX_SOURCE_RESPONSE_BYTES_CEILING,
@@ -82,6 +85,18 @@ export {
   type PlannerSnapshotObservation,
   type PlannerSnapshotOutcomeLabel,
 } from "./sources/planner-snapshot-client.js";
+export {
+  EXAMS_SNAPSHOT_MAX_RESPONSE_BYTES,
+  EXAMS_SNAPSHOT_PATH,
+  createExamsSnapshotClient,
+  type ExamSnapshotPageRequest,
+  type ExamSnapshotPageResult,
+  type ExamsSnapshotClient,
+  type ExamsSnapshotClientOptions,
+  type ExamsSnapshotInvalidReason,
+  type ExamsSnapshotObservation,
+  type ExamsSnapshotOutcomeLabel,
+} from "./sources/exams-snapshot-client.js";
 export { SourceClientUsageError, isRetryableStatus, type SourceTransportFailureReason } from "./sources/source-errors.js";
 export { createReadApiDbClient, createBackboneClient, checkReadApiDbHealth } from "./db/client.js";
 export { runReadApiMigrations, migrateReadApiDb } from "./db/migrate.js";

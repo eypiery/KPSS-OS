@@ -14,8 +14,8 @@
  *   projection_quarantine      consumer-owned poison isolation / re-drive state
  *   projection_subject_fence   LOCAL anti-resurrection fence for a purged user
  *
- * W4-I / W4-L append the LearnerHome rows of the two bound sources (sections E and F); there
- * is still no generic LearnerHomeReadModel table. There is NO consumer inbox (ordered streams
+ * W4-I / W4-L / W4-M append the LearnerHome rows of the three bound sources (sections E, F and I);
+ * there is still no generic LearnerHomeReadModel table. There is NO consumer inbox (ordered streams
  * are naturally idempotent through `last_applied_sequence`), NO preparation id and
  * NO cross-domain foreign key.
  */
@@ -267,6 +267,57 @@ export async function runReadApiMigrations(sql: postgres.Sql): Promise<void> {
         ADD CONSTRAINT chk_learner_home_planner_tasks_keys CHECK (
           (subject_key IS NULL OR char_length(subject_key) <= 128) AND (topic_key IS NULL OR char_length(topic_key) <= 128)
         );
+    `;
+
+    // I. LearnerHome exam rows (W4-M, docs/architecture/W4M_ASSESSMENT_SOURCE.md §4, append-only). One row per LIVE practice
+    // exam and one per subject result of it, keyed by the projection VERSION + learner + the owner's exam id (+ subject id), so
+    // a rebuild writes beside the live version; the watermark is the checkpoint's. The CHECKs mirror the closed
+    // `assessment.exam.changed` v1 live state (no name / publisher / note: free text stays with the owner; no topic results).
+    // `exam_created_at` is the owner's `createdAt` (the ordering tie-breaker after the date), distinct from this row's own
+    // `created_at`. `subject_id` uses the "C" collation so the key order IS the contract's code-point order. A deleted exam
+    // has no row (a tombstone deletes the exam and its results). A result belongs to exactly one exam of the same learner and
+    // version; the writers keep that (no FK: the L4 schema keeps foreign keys inside the projection_* substrate).
+    await tx`
+      CREATE TABLE IF NOT EXISTS learner_home_exams (
+          projection_version INTEGER NOT NULL,
+          user_id UUID NOT NULL,
+          exam_id UUID NOT NULL,
+          exam_date DATE NOT NULL,
+          exam_created_at TIMESTAMPTZ NOT NULL,
+          exam_type TEXT NOT NULL,
+          total_questions INTEGER NOT NULL,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+          PRIMARY KEY (projection_version, user_id, exam_id),
+          CONSTRAINT chk_learner_home_exams_version CHECK (projection_version >= 1),
+          CONSTRAINT chk_learner_home_exams_type CHECK (exam_type IN ('genel_deneme', 'gy_brans', 'gk_brans', 'konu_denemesi')),
+          CONSTRAINT chk_learner_home_exams_total CHECK (total_questions BETWEEN 1 AND 32767)
+      );
+    `;
+    await tx`
+      CREATE INDEX IF NOT EXISTS idx_learner_home_exams_user
+        ON learner_home_exams (projection_version, user_id, exam_date DESC, exam_created_at DESC, exam_id);
+    `;
+    await tx`
+      CREATE TABLE IF NOT EXISTS learner_home_exam_subject_results (
+          projection_version INTEGER NOT NULL,
+          user_id UUID NOT NULL,
+          exam_id UUID NOT NULL,
+          subject_id TEXT COLLATE "C" NOT NULL,
+          correct INTEGER NOT NULL,
+          wrong INTEGER NOT NULL,
+          blank INTEGER NOT NULL,
+          net NUMERIC(5, 2) NOT NULL,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+          PRIMARY KEY (projection_version, user_id, exam_id, subject_id),
+          CONSTRAINT chk_learner_home_exam_subject_results_version CHECK (projection_version >= 1),
+          CONSTRAINT chk_learner_home_exam_subject_results_subject CHECK (char_length(subject_id) BETWEEN 1 AND 128),
+          CONSTRAINT chk_learner_home_exam_subject_results_counts CHECK (
+            correct BETWEEN 0 AND 32767 AND wrong BETWEEN 0 AND 32767 AND blank BETWEEN 0 AND 32767
+          ),
+          CONSTRAINT chk_learner_home_exam_subject_results_net CHECK (net BETWEEN -999.99 AND 999.99)
+      );
     `;
   });
 }

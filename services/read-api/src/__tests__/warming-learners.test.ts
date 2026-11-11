@@ -88,7 +88,7 @@ describe("composition wiring", () => {
     });
     const runtime = {
       consume: async () => (calls.push("consume"), { fetched: 0, acked: 0, byOutcome: {} }),
-      bootstrapTargets: [targetOf("progress.study_sessions"), targetOf("planner.days")],
+      bootstrapTargets: [targetOf("progress.study_sessions"), targetOf("planner.days"), targetOf("assessment.exams")],
       projectionStats: async () => (calls.push("stats"), {}),
     } as unknown as ReadApiRuntime;
     const signal = new AbortController().signal;
@@ -96,7 +96,7 @@ describe("composition wiring", () => {
     const o = runnerOptionsFor(runtime, signal, logger);
     expect(o.signal).toBe(signal);
     expect(o.logger).toBe(logger);
-    expect(o.bootstrapTargets.map((t) => t.source)).toEqual(["progress.study_sessions", "planner.days"]);
+    expect(o.bootstrapTargets.map((t) => t.source)).toEqual(["progress.study_sessions", "planner.days", "assessment.exams"]);
     await o.consume();
     for (const t of o.bootstrapTargets) {
       await t.listWarmingLearners(7, [U1]);
@@ -109,6 +109,8 @@ describe("composition wiring", () => {
       `progress.study_sessions:boot:${U2}`,
       "planner.days:list:7:1",
       `planner.days:boot:${U2}`,
+      "assessment.exams:list:7:1",
+      `assessment.exams:boot:${U2}`,
       "stats",
     ]);
   });

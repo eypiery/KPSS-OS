@@ -21,11 +21,13 @@ afterAll(async () => {
 const NON_TEST = `table_name NOT LIKE 'w4b\\_test\\_%'`;
 
 describe("W4-B L4 schema", () => {
-  it("is exactly the four projection tables plus the LearnerHome study-session and planner tables — and NO generic consumer inbox", async () => {
+  it("is exactly the four projection tables plus the LearnerHome study-session, planner and exam tables — and NO generic consumer inbox", async () => {
     const rows = await db.sql.unsafe(`
       SELECT table_name FROM information_schema.tables
       WHERE table_schema = current_schema() AND table_type = 'BASE TABLE' AND ${NON_TEST} ORDER BY table_name`);
     expect(rows.map((r) => String(r.table_name))).toEqual([
+      "learner_home_exam_subject_results",
+      "learner_home_exams",
       "learner_home_planner_days",
       "learner_home_planner_tasks",
       "learner_home_study_sessions",
@@ -106,6 +108,81 @@ describe("W4-B L4 schema", () => {
     }
     await db.sql.unsafe(`DELETE FROM learner_home_planner_tasks WHERE user_id = '${user}'`);
     await db.sql.unsafe(`DELETE FROM learner_home_planner_days WHERE user_id = '${user}'`);
+  });
+
+  it("W4-M exam tables: version-keyed composite PKs, exact column sets (no watermark, no free text, no topic results), C-collated subject key, user index", async () => {
+    const pkOf = async (table: string) =>
+      (
+        await db.sql.unsafe(`
+          SELECT a.attname FROM pg_index i
+          JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = ANY(i.indkey)
+          WHERE i.indrelid = '${table}'::regclass AND i.indisprimary ORDER BY array_position(i.indkey::int[], a.attnum)`)
+      ).map((r) => String(r.attname));
+    const colsOf = async (table: string) =>
+      (await db.sql.unsafe(`SELECT column_name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = '${table}'`))
+        .map((c) => String(c.column_name))
+        .sort();
+    expect(await pkOf("learner_home_exams")).toEqual(["projection_version", "user_id", "exam_id"]);
+    expect(await pkOf("learner_home_exam_subject_results")).toEqual(["projection_version", "user_id", "exam_id", "subject_id"]);
+    expect(await colsOf("learner_home_exams")).toEqual(
+      ["created_at", "exam_created_at", "exam_date", "exam_id", "exam_type", "projection_version", "total_questions", "updated_at", "user_id"],
+    );
+    expect(await colsOf("learner_home_exam_subject_results")).toEqual(
+      ["blank", "correct", "created_at", "exam_id", "net", "projection_version", "subject_id", "updated_at", "user_id", "wrong"],
+    );
+    const [subject] = await db.sql.unsafe(`
+      SELECT collation_name, numeric_precision, numeric_scale FROM information_schema.columns
+      WHERE table_schema = current_schema() AND table_name = 'learner_home_exam_subject_results' AND column_name = 'subject_id'`);
+    expect(String(subject.collation_name)).toBe("C");
+    const [net] = await db.sql.unsafe(`
+      SELECT data_type, numeric_precision, numeric_scale FROM information_schema.columns
+      WHERE table_schema = current_schema() AND table_name = 'learner_home_exam_subject_results' AND column_name = 'net'`);
+    expect([String(net.data_type), Number(net.numeric_precision), Number(net.numeric_scale)]).toEqual(["numeric", 5, 2]);
+    const idx = await db.sql.unsafe(`SELECT indexdef FROM pg_indexes WHERE schemaname = current_schema() AND indexname = 'idx_learner_home_exams_user'`);
+    expect(String(idx[0]?.indexdef)).toMatch(/\(projection_version, user_id, exam_date DESC, exam_created_at DESC, exam_id\)/);
+  });
+
+  it("W4-M exam tables refuse values outside the closed live-exam / subject-result domain (and accept its boundaries)", async () => {
+    const user = randomUUID();
+    const examRow = (over: Record<string, string> = {}) => {
+      const v = { projection_version: "1", user_id: `'${user}'`, exam_id: `'${randomUUID()}'`, exam_date: "'2026-09-07'", exam_created_at: "'2026-09-07T08:30:00.000001Z'", exam_type: "'genel_deneme'", total_questions: "120", ...over };
+      return `INSERT INTO learner_home_exams (${Object.keys(v).join(",")}) VALUES (${Object.values(v).join(",")})`;
+    };
+    const resultRow = (over: Record<string, string> = {}) => {
+      const v = { projection_version: "1", user_id: `'${user}'`, exam_id: `'${randomUUID()}'`, subject_id: `'${randomUUID()}'`, correct: "0", wrong: "0", blank: "0", net: "0", ...over };
+      return `INSERT INTO learner_home_exam_subject_results (${Object.keys(v).join(",")}) VALUES (${Object.values(v).join(",")})`;
+    };
+    // every exam type and the boundaries are accepted
+    for (const type of ["genel_deneme", "gy_brans", "gk_brans", "konu_denemesi"]) await db.sql.unsafe(examRow({ exam_type: `'${type}'` }));
+    await db.sql.unsafe(examRow({ total_questions: "1" }));
+    await db.sql.unsafe(examRow({ total_questions: "32767" }));
+    await db.sql.unsafe(resultRow({ subject_id: `'${"\u{1F4DA}".repeat(128)}'`, correct: "32767", wrong: "32767", blank: "32767", net: "999.99" }));
+    await db.sql.unsafe(resultRow({ subject_id: "'x'", net: "-999.99" }));
+    const badExams: Array<Record<string, string>> = [{ exam_type: "'mini_deneme'" }, { total_questions: "0" }, { total_questions: "32768" }, { projection_version: "0" }];
+    for (const bad of badExams) {
+      await expect(db.sql.unsafe(examRow(bad)), JSON.stringify(bad)).rejects.toThrow();
+    }
+    const badResults: Array<Record<string, string>> = [
+      { subject_id: "''" },
+      { subject_id: `'${"s".repeat(129)}'` },
+      { subject_id: `'${"\u{1F4DA}".repeat(129)}'` },
+      { correct: "-1" },
+      { wrong: "32768" },
+      { blank: "-1" },
+      { net: "1000" },
+      { net: "-1000" },
+      { projection_version: "0" },
+    ];
+    for (const bad of badResults) {
+      await expect(db.sql.unsafe(resultRow(bad)), JSON.stringify(bad)).rejects.toThrow();
+    }
+    // one row per (exam, subject): the same subject twice in one exam is refused; "A" and "a" are distinct subjects
+    const exam = randomUUID();
+    await db.sql.unsafe(resultRow({ exam_id: `'${exam}'`, subject_id: "'a'" }));
+    await db.sql.unsafe(resultRow({ exam_id: `'${exam}'`, subject_id: "'A'" }));
+    await expect(db.sql.unsafe(resultRow({ exam_id: `'${exam}'`, subject_id: "'a'" }))).rejects.toThrow();
+    await db.sql.unsafe(`DELETE FROM learner_home_exam_subject_results WHERE user_id = '${user}'`);
+    await db.sql.unsafe(`DELETE FROM learner_home_exams WHERE user_id = '${user}'`);
   });
 
   it("exports a connection-owning migrate entry that refuses to run without its own URL", async () => {

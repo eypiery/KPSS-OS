@@ -38,6 +38,12 @@
  *   PLANNER_API_BASE_URL               where the Planner API lives
  *   READ_API_PLANNER_SERVICE_SECRET    the Stage-1 PAIR credential of caller `read-api` for Planner ONLY (never Planner's own
  *                                      Stage-0 secret). Every configured destination credential must differ from every other.
+ *
+ * W4-M adds the Exams (Assessment) destination (same ZERO-FALLBACK rules; timeout and attempts are SHARED):
+ *
+ *   EXAMS_API_BASE_URL                 where the Exams API lives
+ *   READ_API_EXAMS_SERVICE_SECRET      the Stage-1 PAIR credential of caller `read-api` for Exams ONLY (never Exams' own
+ *                                      Stage-0 secret). Every configured destination credential must differ from every other.
  */
 
 export type EnvRecord = Record<string, string | undefined>;
@@ -166,9 +172,10 @@ function requiredBaseUrl(env: EnvRecord, resolver: string, name: string): string
 const PLATFORM_CREDENTIAL_ENV = "KPSS_PLATFORM_SERVICE_SECRET";
 const PROGRESS_CREDENTIAL_ENV = "READ_API_PROGRESS_SERVICE_SECRET";
 const PLANNER_CREDENTIAL_ENV = "READ_API_PLANNER_SERVICE_SECRET";
+const EXAMS_CREDENTIAL_ENV = "READ_API_EXAMS_SERVICE_SECRET";
 
 /** Every destination credential this capability holds, in a fixed order (one distinct pair credential per destination). */
-const DESTINATION_CREDENTIAL_ENVS = [PLATFORM_CREDENTIAL_ENV, PROGRESS_CREDENTIAL_ENV, PLANNER_CREDENTIAL_ENV] as const;
+const DESTINATION_CREDENTIAL_ENVS = [PLATFORM_CREDENTIAL_ENV, PROGRESS_CREDENTIAL_ENV, PLANNER_CREDENTIAL_ENV, EXAMS_CREDENTIAL_ENV] as const;
 
 /**
  * M9.5 — one DISTINCT pair credential per destination. When two destination credentials are configured they must differ
@@ -286,6 +293,42 @@ export function resolvePlannerSourceConfig(env: EnvRecord = process.env): Planne
   return {
     baseUrl: resolvePlannerApiBaseUrl(env),
     credential: resolveReadApiPlannerServiceSecret(env),
+    timeoutMs: resolveSourceTimeoutMs(env),
+    maxAttempts: resolveSourceMaxAttempts(env),
+  };
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// W4-M — the Exams (Assessment) destination (same rules; the timeout and the attempt bound are SHARED with the other sources)
+// ---------------------------------------------------------------------------------------------------------
+
+export interface ExamsSourceConfig {
+  readonly baseUrl: string;
+  readonly credential: string;
+  readonly timeoutMs: number;
+  readonly maxAttempts: number;
+}
+
+/** The Exams API base URL. */
+export function resolveExamsApiBaseUrl(env: EnvRecord = process.env): string {
+  return requiredBaseUrl(env, "resolveExamsApiBaseUrl", "EXAMS_API_BASE_URL");
+}
+
+/**
+ * The Stage-1 pair credential of caller `read-api` for the Exams destination only. Never Exams' own Stage-0 secret, never
+ * another destination's credential, never a generic name.
+ */
+export function resolveReadApiExamsServiceSecret(env: EnvRecord = process.env): string {
+  const secret = requiredSetting(env, "resolveReadApiExamsServiceSecret", EXAMS_CREDENTIAL_ENV);
+  assertDistinctDestinationCredentials(env, "resolveReadApiExamsServiceSecret");
+  return secret;
+}
+
+/** Everything the Exams snapshot source client needs; any missing or invalid setting fails closed. */
+export function resolveExamsSourceConfig(env: EnvRecord = process.env): ExamsSourceConfig {
+  return {
+    baseUrl: resolveExamsApiBaseUrl(env),
+    credential: resolveReadApiExamsServiceSecret(env),
     timeoutMs: resolveSourceTimeoutMs(env),
     maxAttempts: resolveSourceMaxAttempts(env),
   };
