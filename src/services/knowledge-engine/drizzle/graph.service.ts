@@ -8,6 +8,7 @@ import type { EdgeRejected, GraphService, ProposeEdgeInput } from "../graph.serv
 import type { EdgeRepository } from "@/repositories/knowledge-engine/edge.repository";
 import type { FactNodeRepository } from "@/repositories/knowledge-engine/fact-node.repository";
 import type { Logger } from "@/lib/knowledge-engine/logger";
+import { withKeSavepoint } from "@/repositories/knowledge-engine/drizzle/executor";
 import { PG_CHECK_VIOLATION, pgErrorCode } from "./errors";
 
 /**
@@ -50,7 +51,11 @@ export class DrizzleGraphService implements GraphService {
 
     const entity: Edge = { ...input, id: EdgeId(randomUUID()) };
     try {
-      await this.edgeRepo.insert(entity);
+      // W5-D1a (T3): CHECK ihlali aşağıda YUTULUP `EdgeRejected`e eşlenir.
+      // Ambient bir KE transaction altında (runKeOp) başarısız INSERT bütün
+      // transaction'ı iptal ederdi (25P02); savepoint ihlali yalnızca bu
+      // INSERT'e sınırlar. Ambient yoksa doğrudan çalışır (davranış aynı).
+      await withKeSavepoint(() => this.edgeRepo.insert(entity));
     } catch (error) {
       if (pgErrorCode(error) === PG_CHECK_VIOLATION) {
         this.logger.warn("edge oluşturma reddedildi: ratifiye olmayan tip (M-08)", {

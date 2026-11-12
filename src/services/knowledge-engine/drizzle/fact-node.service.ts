@@ -20,6 +20,7 @@ import type { GraphService } from "../graph.service";
 import type { ReviewService } from "../review.service";
 import type { DuplicateChecker } from "./duplicate-checker";
 import type { Logger } from "@/lib/knowledge-engine/logger";
+import { withKeSavepoint } from "@/repositories/knowledge-engine/drizzle/executor";
 import { formatEntityRef } from "./entity-ref";
 import { classifyVersionBump } from "./semver";
 
@@ -212,21 +213,27 @@ export class DrizzleFactNodeService implements FactNodeService {
     magnitude: "major" | "minor",
   ): Promise<void> {
     try {
-      const dependentBlockIds = await this.graphService.factFanOut(factNodeId);
-      for (const blockId of dependentBlockIds) {
-        const block = await this.blockRepo.findById(blockId);
-        if (!block) continue;
-        await this.staleQueueRepo.enqueue({
-          id: StaleDependencyQueueId(randomUUID()),
-          refSource: formatEntityRef("fact_node", factNodeId),
-          target: formatEntityRef("block", blockId),
-          pinnedVersion,
-          latestVersion,
-          changeMagnitude: magnitude,
-          ownerId: block.domainOwnerId,
-          slaState: magnitude === "major" ? "pending" : "recommended",
-        });
-      }
+      // W5-D1a (T3): fan-out hatası aşağıda YUTULUR. Ambient bir KE
+      // transaction altında (runKeOp) başarısız bir ifade bütün transaction'ı
+      // iptal ederdi (25P02) ve pointer CAS'ı da geri alınırdı; savepoint
+      // hatayı yalnızca fan-out'a sınırlar. Ambient yoksa doğrudan çalışır.
+      await withKeSavepoint(async () => {
+        const dependentBlockIds = await this.graphService.factFanOut(factNodeId);
+        for (const blockId of dependentBlockIds) {
+          const block = await this.blockRepo.findById(blockId);
+          if (!block) continue;
+          await this.staleQueueRepo.enqueue({
+            id: StaleDependencyQueueId(randomUUID()),
+            refSource: formatEntityRef("fact_node", factNodeId),
+            target: formatEntityRef("block", blockId),
+            pinnedVersion,
+            latestVersion,
+            changeMagnitude: magnitude,
+            ownerId: block.domainOwnerId,
+            slaState: magnitude === "major" ? "pending" : "recommended",
+          });
+        }
+      });
     } catch (error) {
       // Architecture §13.3: fan-out ana işlemin ATOMIKLIĞINI bloklamaz.
       this.logger.error(`${magnitude} fact_node değişikliği fan-out başarısız — Stale Queue kuyruklanamadı`, {
