@@ -11,7 +11,12 @@ import java.util.UUID;
  * runtime role has {@code SELECT} + {@code INSERT} only, and a trigger rejects
  * {@code UPDATE} / {@code DELETE}. {@code previousStanding} is {@code null} for the first
  * transition of an account. {@code reason} is a short technical marker (e.g.
- * {@code "bootstrap"}) — NOT free-form business metadata, NOT an actor/profile field.
+ * {@code "bootstrap"}) — NOT free-form business metadata, NOT a profile field.
+ *
+ * <p>{@code actorReference} (V014) is the audited actor of the transitions whose actor the database itself establishes:
+ * {@code "user:<sub>"} (the account owner: deletion request / cancellation), {@code "staff:<sub>"} (explicit staff
+ * termination) or {@code "system"} (termination after the grace window). It is {@code null} for historical rows and for
+ * the generic admin primitive, whose caller is authorized outside the database.
  */
 public record AccountStandingTransition(
     UUID transitionId,
@@ -20,7 +25,20 @@ public record AccountStandingTransition(
     AccountStandingState newStanding,
     long statusVersion,
     String reason,
-    Instant occurredAt) {
+    Instant occurredAt,
+    String actorReference) {
+
+  /** A transition without a database-established actor (historical rows, the generic admin primitive). */
+  public AccountStandingTransition(
+      UUID transitionId,
+      UUID userId,
+      AccountStandingState previousStanding,
+      AccountStandingState newStanding,
+      long statusVersion,
+      String reason,
+      Instant occurredAt) {
+    this(transitionId, userId, previousStanding, newStanding, statusVersion, reason, occurredAt, null);
+  }
 
   public AccountStandingTransition {
     if (userId == null || newStanding == null || reason == null || reason.isBlank()) {

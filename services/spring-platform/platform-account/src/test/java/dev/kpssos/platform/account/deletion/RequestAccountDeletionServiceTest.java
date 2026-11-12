@@ -12,6 +12,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import dev.kpssos.contracts.generated.AccountStandingState;
+import dev.kpssos.platform.account.AccountGloballyLockedException;
 import dev.kpssos.platform.account.AccountStanding;
 import dev.kpssos.platform.account.AccountStandingRepository;
 import dev.kpssos.platform.account.StaleAccountStandingVersionException;
@@ -55,14 +56,25 @@ class RequestAccountDeletionServiceTest {
   }
 
   @Test
-  void onlyActiveMayRequest_everyOtherStandingIsRefusedWithoutCallingTheStore() {
-    for (AccountStandingState state : new AccountStandingState[] {AccountStandingState.Suspended, AccountStandingState.Terminated}) {
+  void aTerminatedAccountIsRefusedWithoutCallingTheStore() {
+    UUID user = UUID.randomUUID();
+    when(repo.findByUserId(user)).thenReturn(Optional.of(standing(user, AccountStandingState.Terminated, 3)));
+    assertThatThrownBy(() -> service.request(new UserPrincipal(user, null, null), user))
+        .isInstanceOf(AccountDeletionRequestNotAllowedException.class);
+    verify(store, never()).requestDeletion(any(), anyLong(), anyString());
+  }
+
+  @Test
+  void activeAndSuspendedMayRequest_W2Own1_withTheCurrentVersionAsTheCasExpectation() {
+    for (AccountStandingState state : new AccountStandingState[] {AccountStandingState.Active, AccountStandingState.Suspended}) {
       UUID user = UUID.randomUUID();
       when(repo.findByUserId(user)).thenReturn(Optional.of(standing(user, state, 3)));
-      assertThatThrownBy(() -> service.request(new UserPrincipal(user, null, null), user))
-          .isInstanceOf(AccountDeletionRequestNotAllowedException.class);
+      when(store.requestDeletion(user, 3, RequestAccountDeletionService.REASON))
+          .thenReturn(standing(user, AccountStandingState.PendingDeletion, 4));
+      RequestAccountDeletionService.Result result = service.request(new UserPrincipal(user, null, null), user);
+      assertThat(result.outcome()).as(state.wireValue()).isEqualTo(RequestAccountDeletionService.Outcome.REQUESTED);
+      assertThat(result.standing().statusVersion()).isEqualTo(4);
     }
-    verify(store, never()).requestDeletion(any(), anyLong(), anyString());
   }
 
   @Test
@@ -72,6 +84,33 @@ class RequestAccountDeletionServiceTest {
     assertThat(service.request(new UserPrincipal(user, null, null), user).outcome())
         .isEqualTo(RequestAccountDeletionService.Outcome.ALREADY_REQUESTED);
     verify(store, never()).requestDeletion(any(), anyLong(), anyString());
+  }
+
+  @Test
+  void aGloballyLockedAccountIsRefused_evenWhereTheAnswerWouldBeTheIdempotentNoOp_W2Own2() {
+    UUID pending = UUID.randomUUID();
+    when(repo.findByUserId(pending)).thenReturn(Optional.of(standing(pending, AccountStandingState.PendingDeletion, 1)));
+    when(repo.isGloballyLocked(pending)).thenReturn(true);
+    assertThatThrownBy(() -> service.request(new UserPrincipal(pending, null, null), pending))
+        .as("never 'already requested' to a locked account")
+        .isInstanceOf(AccountGloballyLockedException.class);
+
+    UUID active = UUID.randomUUID();
+    when(repo.findByUserId(active)).thenReturn(Optional.of(standing(active, AccountStandingState.Active, 0)));
+    when(repo.isGloballyLocked(active)).thenReturn(true);
+    assertThatThrownBy(() -> service.request(new UserPrincipal(active, null, null), active)).isInstanceOf(AccountGloballyLockedException.class);
+    verify(store, never()).requestDeletion(any(), anyLong(), anyString());
+  }
+
+  @Test
+  void aLostRaceAnswersAlreadyRequestedOnlyToAnUnlockedAccount() {
+    UUID user = UUID.randomUUID();
+    when(repo.findByUserId(user))
+        .thenReturn(Optional.of(standing(user, AccountStandingState.Active, 0)))
+        .thenReturn(Optional.of(standing(user, AccountStandingState.PendingDeletion, 1)));
+    when(repo.isGloballyLocked(user)).thenReturn(false).thenReturn(true);
+    when(store.requestDeletion(user, 0, RequestAccountDeletionService.REASON)).thenThrow(new StaleAccountStandingVersionException("stale"));
+    assertThatThrownBy(() -> service.request(new UserPrincipal(user, null, null), user)).isInstanceOf(AccountGloballyLockedException.class);
   }
 
   @Test

@@ -2,12 +2,12 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://contracts.kpss-os.dev/schema/queries/preparation.get-selected-preparation.v1.json",
   "title": "preparation.getSelectedPreparation query (v1)",
-  "description": "Query: the authenticated caller's currently selected Preparation (MIGRATION_ROADMAP §M13.4 — the first step of the user-scoped→Preparation compatibility adapter: resolve user_id → selected preparation_id; PLATFORM_ARCHITECTURE §FTA8 / §R5 — the selected pointer is Preparation-owned, read synchronously (Class A)). W3-F defines the contract only: no route, no handler, no client, no transport and no forwarding exists. The selected pointer is UI convenience routing state — it is NOT identity, NOT permission, NOT authorization (§SEC17); a consumer MUST NOT treat a resolved Preparation as proof that the caller may act on it. Target owner: Spring Preparation (§M13.5).",
+  "description": "Query: the authenticated caller's currently selected Preparation (MIGRATION_ROADMAP §M13.4 — the first step of the user-scoped→Preparation compatibility adapter: resolve user_id → selected preparation_id; PLATFORM_ARCHITECTURE §FTA8 / §R5 — the selected pointer is Preparation-owned, read synchronously (Class A)). W3-F defined the contract; the owner decision W3-OWN-4 (decided 2026-11-11 by delegated owner authority) BINDS its transport to exactly one internal GET of the Spring Preparation owner (see x-contract.transport) for the BFF workload acting for a delegated end user only. The binding adds no field, no selector and no forwarding semantics. The selected pointer is UI convenience routing state — it is NOT identity, NOT permission, NOT authorization (§SEC17); a consumer MUST NOT treat a resolved Preparation as proof that the caller may act on it. Target owner: Spring Preparation (§M13.5).",
   "x-contract": {
     "kind": "query",
     "name": "preparation.getSelectedPreparation",
     "version": 1,
-    "transport": "NOT BOUND — W3-F is contract-only (MIGRATION_ROADMAP §M13.4, execution-governance §M8.1). No route, client, base URL or status mapping is defined.",
+    "transport": "GET /v1/internal/preparation/selected — internal only: BOTH the explicitly allowlisted BFF workload (caller `core`, the existing M9.5 Stage-1 pair-credential workload authentication) AND the delegated end user's own Supabase JWT (`Authorization: Bearer`), verified directly by the resource owner (§SEC12); the subject is only that verified `sub`. The request is exact-empty: any query parameter or body is refused (VALIDATION). Never a browser, end-user-direct or other-workload route. Bound by the owner decision W3-OWN-4 (decided 2026-11-11 by delegated owner authority). The neutral contract does not fix an HTTP status: the transport adapter maps GetSelectedPreparationFailureCode to the repository's error taxonomy (NO_SELECTED_PREPARATION -> NOT_FOUND).",
     "compatibility": "tolerant-reader"
   },
   "$defs": {

@@ -242,10 +242,14 @@ them):
 
 ### 4.0 Wave 2 Stages 2–4 external gates and wave-level status (added 2026-11-11)
 
-> Wave-level status: **`DEV_READY(2)` — PARTIAL** (closure record: `WAVE2_CLOSURE.md`). Three local §M12
-> requirements are not met (platform-global restrictions, the full transition matrix, the cross-runtime
-> registration proof); they are local gaps / owner actions, **not** external gates, and are listed there, not
-> here. The three gates below cover the external halves of §M12.4 Stages 2–4. All are
+> Wave-level status: **`DEV_READY(2)` — PASS, CLOSED (2026-11-11)** (local qualification only, not
+> `EXTERNAL_CERTIFIED(2)`; closure record: `WAVE2_CLOSURE.md`). The three local §M12 gaps of the earlier PARTIAL record
+> are closed: the transition matrix (`W2-OWN-1`) and the restriction vocabulary (`W2-OWN-2`), both built in V014, and the
+> cross-runtime registration proof (`CrossRuntimeRegistrationRelayIT`). The deletion grace window is 30 days by default
+> (`W2-OWN-5`, built in V015 + `kpss.platform.account.deletion.grace-period-days`, validated 1..365 at startup). The
+> closure was approved under `W2-OWN-4` once no NOT MET row remained. All four decided 2026-11-11 by delegated owner
+> authority. The CLOSED status is a local closure only; it certifies nothing external. The three gates below cover the
+> external halves of §M12.4 Stages 2–4. All are
 > **`blockingForDevelopment: NO`** and **`blockingForProductionCutover: YES`**; none may be marked `CERTIFIED`
 > without real, attached, independently re-audited external evidence.
 
@@ -253,7 +257,7 @@ them):
 |---|---|---|---|
 | `wave` | Wave 2 — Account Lifecycle (§M12.4 Stage 2) | Wave 2 (§M12.2, §M12.4 Stage 3) | Wave 2 (§M12.2, §M12.3, §M12.4 Stage 4, §M12.5) |
 | `requirement` | The Spring platform with the Account Lifecycle context runs **deployed in a non-production environment** with its own schema / role, `/health/ready` and OTel green ("deployed non-prod"). | A real, certified Supabase Auth **administrative identity-enumeration adapter** (replacing `SyntheticIdentityEnumeration`) and a real **identity-confirmation adapter** for `IdentityConfirmationPort` (lazy init); the backfill runs against the real enumeration and reaches 100 % enumeration ↔ standing parity with zero unexplained gaps. | The real `account.registered` producer path (the Supabase sign-up trigger of migration 0053 in the real Core DB, or an approved Auth hook) + a deployed relay feed the deployed shadow consumer; the projection propagates to a canary over a real clean window; the `AccountReconciliationRunner` runs continuously as a deployed job with the divergence alert wired to real monitoring. |
-| `localStatus` | `PASS` (Testcontainers ITs, local container smoke) | `PASS` for the mechanism (synthetic enumeration / confirmation, restartable, tombstone-safe, race ITs) | `IN_PROGRESS` — each runtime is proven locally, but the Node producer → Spring consumer cross-runtime proof is missing (`WAVE2_CLOSURE.md` gap 3) |
+| `localStatus` | `PASS` (Testcontainers ITs, local container smoke) | `PASS` for the mechanism (synthetic enumeration / confirmation, restartable, tombstone-safe, race ITs) | `PASS` — each runtime proven locally and across runtimes: `CrossRuntimeRegistrationRelayIT` runs the real Core trigger (0053) and the real Node relay into the backbone and the real Spring consumer on one local PostgreSQL 17 (`WAVE2_CLOSURE.md` gap 3) |
 | `externalStatus` | `OPEN_DEPLOYED_ENV_REQUIRED` | `OPEN_EXTERNAL_INFRA_REQUIRED` | `OPEN_DEPLOYED_ENV_REQUIRED` |
 | `blockingForDevelopment` | `NO` (per §M8.1) | `NO` (per §M8.1) | `NO` (per §M8.1) |
 | `blockingForProductionCutover` | `YES` | `YES` | `YES` |
@@ -655,16 +659,26 @@ produce.
 ## 4B. Current Wave-3 deferred external gates
 
 > Wave 3 (`MIGRATION_ROADMAP.md` §M13 — Exam Catalog / Curriculum Registry /
-> Preparation) is recorded **`DEV_READY` — PARTIAL** on 2026-11-11 (closure
-> record: `WAVE3_CLOSURE.md`). Two §M13.5 exit-gate items are unmet **local**
-> requirements — the reviewed topic↔concept mapping (owner actions `W3-OWN-1`,
-> `W3-OWN-2`) and the §M13.4 baseline / selected-pointer / adapter round trip:
-> the cross-runtime proof (`W3-N6`) is missing, and the Node adapter only
-> RESOLVES the selection — no user-scoped BFF learner endpoint forwards through
-> it yet (`W3-N7`). Those are not external gates and are tracked in the closure
-> record. Note: Wave 4 was closed `DEV_READY` while `DEV_READY(3)` is not
-> PASS (owner action `W3-OWN-3`); `WAVE5_KE_QB_PLAN.md` requires `DEV_READY(3)`
-> before W5-A, which is therefore **not yet satisfied**.
+> Preparation) is recorded **`DEV_READY` — PASS, CLOSED (2026-11-11), topic↔concept
+> mapping carved out by `W3-OWN-1`** (local qualification only, not
+> `EXTERNAL_CERTIFIED(3)`; closure record: `WAVE3_CLOSURE.md`). The §M13.4
+> "user-scoped → Preparation adapter round-trips" item is DONE_LOCAL under
+> `W3-OWN-5` (ACCEPTED, decided 2026-11-11 by delegated owner authority): the
+> compatibility is satisfied locally by the selected-Preparation route plus the BFF
+> adapter binding the preparation scope of LearnerHome. No learner service accepts
+> a Preparation key until M19 / M20 (Wave 7); forwarding the key to them is a
+> **later-wave obligation** (Wave 7), not a Wave 3 item and not an external gate.
+> The reviewed topic↔concept mapping is CARVED OUT (`W3-OWN-1`, decided 2026-11-11
+> by delegated owner authority): it stays deferred, blocks Wave 7 local re-keying,
+> and is a human owner task (`W3-OWN-2`) once the Wave 5 concept source exists. The §M13.4 baseline / selected pointer
+> and the §M13.2 legacy-id map and reconciliation are proven across runtimes
+> (`W3-N6`, `WaveThreeCrossRuntimeE2EIT`; the three Node owners in that run use
+> embedded PGlite, not PostgreSQL 17). The selected route is bound and on by
+> default (`W3-OWN-4`); the BFF adapter has a call site (`W3-N7`) behind the
+> `SELECTED_PREPARATION_ADAPTER` flag, which is off by default. The out-of-order
+> Wave 4 closure is accepted, local only (`W3-OWN-3`). The `WAVE5_KE_QB_PLAN.md`
+> prerequisite "`DEV_READY(3)` before W5-A" is satisfied locally (no external gate
+> below is thereby closed).
 >
 > The five gates below are **`blockingForDevelopment: NO`** under §M8.1 and
 > **`blockingForProductionCutover: YES`**. None may be marked `CERTIFIED` without
@@ -674,23 +688,34 @@ produce.
 |---|---|---|---|---|---|
 | `wave` | Wave 3 (§M13.2, §M13.5) | Wave 3 (§M13.2) | Wave 3 (§M13.4) | Wave 3 (§M13.5) | Wave 3 |
 | `requirement` | KPSS `ExamVersion` + `CurriculumVersion v1` published and immutable in a **deployed** platform database (not only in Testcontainers / the local bootstrap). | The `legacy_topic_id → curriculum_topic_id` map is filled from the **real provider Core** `subjects` / `topics` ids (exporter run against the provider DB through an approved read-only path) and the node-for-node reconciliation against that real tree is clean. | The baseline Preparation backfill runs against **real learners** (real legacy owner evidence routes, real workload credentials): exactly one migrated Preparation per learner with state, selected pointer set, and the BFF adapter (`SELECTED_PREPARATION_ADAPTER`) round-trips in the real Next.js runtime. | Core `subjects` / `topics` are **read-only at the database level** in the real Core DB (production writer fencing, §M35); the code-level guard in `check-core-runtime-boundaries.ts` is local evidence only. | The Wave 3 gate set (typecheck, lint, boundaries, contracts, curriculum check, the `w3-*` suites and the Spring verify) runs green on a hosted CI runner. |
-| `localStatus` | `PASS` | `IN_PROGRESS` — exporter, snapshot source, map and reconciler each tested; the end-to-end run on one local DB is part of `W3-N6` | `IN_PROGRESS` — each runtime proven, cross-runtime proof `W3-N6` missing; the Node adapter resolves the selection only and no user-scoped BFF learner endpoint forwards through it (`W3-N7`); the Spring selected route is an opt-in flag until `W3-OWN-4` | `PASS` (code guard + test; covers named, aliased and namespace imports and table objects interpolated into raw SQL) | `PASS` for the counts in `WAVE3_CLOSURE.md` (with the PARTIAL caveat) |
+| `localStatus` | `PASS` | `PASS` — end to end on one local PostgreSQL 17 (`W3-N6`): local Core DB → real exporter CLI → `SnapshotLegacyCurriculumSource` → map + node-for-node reconciliation; published legacy ids equal the Core row ids | `PASS` for the baseline backfill — end to end (`W3-N6`): real Spring bootstrap over the real Node evidence routes (owner apps on embedded PGlite), one baseline per learner with state. The BFF adapter round-trips through the bound route (on by default, `W3-OWN-4`) into the LearnerHome scope binding (`W3-N7`) with `SELECTED_PREPARATION_ADAPTER` forced on (default off); that scope binding is accepted as the Wave 3 §M13.4 adapter (`W3-OWN-5`, decided 2026-11-11 by delegated owner authority; key forwarding to the learner services is a Wave 7 obligation) | `PASS` (code guard + test; covers named, aliased and namespace imports and table objects interpolated into raw SQL) | `PASS` for the local counts in `WAVE2_CLOSURE.md` "Gate results" (shared Wave 2 / 3 run) |
 | `externalStatus` | `OPEN_DEPLOYED_ENV_REQUIRED` | `OPEN_EXTERNAL_INFRA_REQUIRED` | `OPEN_DEPLOYED_ENV_REQUIRED` | `OPEN_DEPLOYED_ENV_REQUIRED` | `OPEN_BLOCKED_EXTERNAL_BILLING` |
 | `blockingForDevelopment` | `NO` | `NO` | `NO` | `NO` | `NO` |
 | `blockingForProductionCutover` | `YES` | `YES` | `YES` | `YES` | `YES` |
-| `requiredInfrastructure` | Deployed platform + PostgreSQL (`W2-EXT-STAGE2-DEPLOYED` target). | Read-only access to the provider Core DB. | Deployed platform with the selected route bound (`W3-OWN-4`; today the opt-in `KPSS_PLATFORM_PREPARATION_SELECTED_ROUTE_ENABLED`), deployed Progress / Planner / Exams owners, BFF. | Production Core DB change window. | GitHub Actions hosted runner with Docker. |
+| `requiredInfrastructure` | Deployed platform + PostgreSQL (`W2-EXT-STAGE2-DEPLOYED` target). | Read-only access to the provider Core DB. | Deployed platform (selected route bound and on by default since `W3-OWN-4`; `KPSS_PLATFORM_PREPARATION_SELECTED_ROUTE_ENABLED=false` is only a kill switch), deployed Progress / Planner / Exams owners, BFF. | Production Core DB change window. | GitHub Actions hosted runner with Docker. |
 | `requiredSecretNames` | `KPSS_PLATFORM_DB_URL`, `KPSS_PLATFORM_MIGRATION_DB_URL` (names only) | `DATABASE_URL` (read-only role; names only) | `SPRING_PLATFORM_BASE_URL`, `SPRING_PLATFORM_CORE_SERVICE_SECRET`, `KPSS_PLATFORM_SERVICE_AUTH_CALLERS_JSON` (names only) | `DATABASE_URL` (migration role; names only) | *(none new)* |
 | `requiredEvidence` | Publication log + version ids + immutability check output. | Snapshot export digest (no row data), map coverage counts, reconciliation report. | Backfill run log with checkpoints, per-learner counts (no identities), adapter round-trip observations. | Applied grant / trigger change and a refused write. | Hosted run URL, SHA, counts. |
-| `estimatedExecutionSteps` | 1. Certify the deployed target. 2. Run publish. 3. Attach. 4. Re-audit. | 1. Approve read-only access (human). 2. Export. 3. Build map + reconcile. 4. Attach. 5. Re-audit. | 1. Close `W3-N6` and `W3-N7` locally. 2. Deploy. 3. Run backfill. 4. Attach. 5. Re-audit + governance approval. | 1. Governance approval. 2. Apply fencing. 3. Attach. 4. Re-audit. | 1. Unlock billing. 2. Run CI. 3. Attach. 4. Re-audit. |
+| `estimatedExecutionSteps` | 1. Certify the deployed target. 2. Run publish. 3. Attach. 4. Re-audit. | 1. Approve read-only access (human). 2. Export. 3. Build map + reconcile. 4. Attach. 5. Re-audit. | 1. Close `W3-N6` and `W3-N7` locally (done 2026-11-11). 2. Deploy. 3. Run backfill. 4. Attach. 5. Re-audit + governance approval. | 1. Governance approval. 2. Apply fencing. 3. Attach. 4. Re-audit. | 1. Unlock billing. 2. Run CI. 3. Attach. 4. Re-audit. |
 | `dependencyGateIds` | `W2-EXT-STAGE2-DEPLOYED` | *(none)* | `W3-EXT-PUBLICATION`, `W3-EXT-LEGACY-IDS` | `W3-EXT-LEGACY-IDS`, `W3-EXT-BASELINE-BACKFILL` | `W0-EXT-E1` (same billing unlock) |
 | `status` | `DEFERRED` | `DEFERRED` | `DEFERRED` | `DEFERRED` | `DEFERRED` |
 | `lastVerifiedAt` | 2026-11-11 | 2026-11-11 | 2026-11-11 | 2026-11-11 | 2026-11-11 |
 
-**Owner actions recorded for Waves 2 and 3 (NEEDS_HUMAN — not external gates, not done):** `W2-OWN-1` … `W2-OWN-4`
-(`WAVE2_CLOSURE.md`) and `W3-OWN-1` … `W3-OWN-4` (`WAVE3_CLOSURE.md`): the standing transition matrix, the
-restriction vocabulary, the Stage-6 policy values and alert levels, the reviewed topic↔concept mapping and its
-carve-out decision, acceptance of the out-of-order Wave 4 closure, binding the selected-Preparation contract
-transport, and approval of both closures once their local gaps are closed.
+**Owner actions recorded for Waves 2 and 3 (not external gates).** Decided 2026-11-11 by delegated owner authority:
+`W2-OWN-1` (standing transition matrix), `W2-OWN-2` (restriction vocabulary `global_lock` / `step_up_required`),
+`W2-OWN-3` (Stage-6 policy values and divergence alert levels deferred to `EXTERNAL_CERTIFIED`, see §5),
+`W3-OWN-1` (`DEV_READY(3)` closes with the topic↔concept mapping carved out; it blocks Wave 7 local re-keying),
+`W3-OWN-3` (out-of-order Wave 4 closure accepted, local only), `W3-OWN-4` (selected-Preparation transport bound),
+`W2-OWN-5` (the deletion grace window is 30 days by default, configurable 1..365 days with fail-closed startup
+validation; system termination only after it expires), `W2-OWN-4` (the Wave 2 `DEV_READY` closure approved: PASS,
+CLOSED, local only) and `W3-OWN-5` (the §M13.4 scope-binding reading accepted: DONE_LOCAL; Wave 3 PASS, CLOSED with
+the mapping carved out). Still open (NEEDS_HUMAN, not done, not simulated): `W3-OWN-2` (the reviewed topic→concept
+mapping exercise, after the Wave 5 concept source exists; it blocks Wave 7 local re-keying).
+
+**Later-wave obligation recorded by `W3-OWN-5` (not an external gate, not a Wave 3 item).** When the Learning
+re-keying (M19 / M20, Wave 7) makes the Progress / Planner / Exams / Analytics endpoints accept a Preparation key, the
+BFF must forward the selected `preparation_id` to them (key injection, §M13.4 "resolves and forwards"); until then
+every learner call stays user-scoped and only the LearnerHome read is bound to the selected Preparation. Wave 7 may not
+close without it.
 
 ---
 
@@ -702,6 +727,13 @@ decisions** (§M34, §M36) rather than locking them canonically — this
 register records each one so it cannot be silently skipped, invented, or
 forgotten before real Stage-6 execution. **No numeric value is assigned by
 this document.**
+
+**`W2-OWN-3` — decided 2026-11-11 by delegated owner authority:** items 1–8
+below and the reconciliation divergence alert levels are deferred to
+`EXTERNAL_CERTIFIED` — they require real traffic to set. They do not block
+`DEV_READY(2)`; each stays an open value that must be decided, with real
+operational evidence, before `W2-EXT-STAGE6-CANARY` can be certified or any real
+Stage-6 execution begins.
 
 **Canonical approval owner.** Neither `MIGRATION_ROADMAP.md` nor
 `PLATFORM_ARCHITECTURE.md` names an explicit canonical approval authority

@@ -382,13 +382,17 @@ class SelectedPreparationContractTest {
     verify(repo, never()).findById(any());
   }
 
-  // ---- transport stays unbound; nothing exposes the query --------------------------------------------------------
+  // ---- transport bound to exactly the one internal GET (W3-OWN-4); nothing else exposes the query ------------------
 
   @Test
-  void the_contract_transport_is_not_bound() {
+  void the_contract_transport_is_bound_to_exactly_the_one_internal_get() {
     String transport = SCHEMA.get("x-contract").get("transport").asText();
 
-    assertThat(transport).startsWith("NOT BOUND");
+    assertThat(transport).startsWith("GET /v1/internal/preparation/selected — internal only");
+    assertThat(transport).contains("caller `core`").contains("delegated end user").contains("exact-empty");
+    assertThat(transport).contains("NO_SELECTED_PREPARATION -> NOT_FOUND").contains("W3-OWN-4");
+    assertThat(transport).doesNotContain("POST").doesNotContain("PUT").doesNotContain("DELETE").doesNotContain("PATCH");
+    assertThat(transport).doesNotContain("userId=").doesNotContain("x-user-id");
     assertThat(SCHEMA.get("x-contract").get("kind").asText()).isEqualTo("query");
     assertThat(SCHEMA.get("x-contract").get("name").asText()).isEqualTo("preparation.getSelectedPreparation");
   }

@@ -98,8 +98,9 @@ class AccountStatusEventProducerIT {
   void theChangeDiscriminatorCoversEveryTargetStanding() {
     UUID user = UUID.randomUUID();
     repo.bootstrapActive(user, "seed");
-    repo.applyTransition(user, 0, AccountStandingState.PendingDeletion, "s1-test");
-    repo.applyTransition(user, 1, AccountStandingState.Terminated, "s1-test");
+    // V014: pending_deletion / terminated are reachable only through their dedicated primitives (W2-OWN-1)
+    dev.kpssos.platform.account.AccountLifecycleSeeds.requestDeletion(runtime.dataSource(), user);
+    dev.kpssos.platform.account.AccountLifecycleSeeds.terminate(runtime.dataSource(), user);
     List<String> changes = new ArrayList<>();
     for (String json : statusEnvelopes(user)) {
       JsonNode e = AccountEventContract.parse(json);
@@ -224,6 +225,50 @@ class AccountStatusEventProducerIT {
                 .single())
         .isZero();
     assertThat(relay.drainOnce(10).claimed()).isZero();
+  }
+
+  @Test
+  void theRelayAlsoDrainsTheV014Events_cancellationAndRestrictions_inAccountClockOrder() {
+    UUID user = UUID.randomUUID();
+    repo.bootstrapActive(user, "seed");
+    dev.kpssos.platform.account.AccountLifecycleSeeds.requestDeletion(runtime.dataSource(), user); // v1: status + deletion_requested
+    new dev.kpssos.platform.account.deletion.CancelAccountDeletionService(
+            repo,
+            new dev.kpssos.platform.account.deletion.PostgresAccountDeletionLifecycleStore(runtime.dataSource()),
+            dev.kpssos.platform.account.AccountDeletionGracePeriod.standard())
+        .cancel(new dev.kpssos.platform.foundation.auth.UserPrincipal(user, null, null), user); // v2: status + deletion_cancelled
+    UUID staff = dev.kpssos.platform.account.AccountLifecycleSeeds.grantFreshStaff(runtime.dataSource());
+    new dev.kpssos.platform.account.restriction.PostgresAccountRestrictionStore(runtime.dataSource())
+        .change(
+            user,
+            2,
+            dev.kpssos.contracts.generated.AccountRestriction.StepUpRequired,
+            dev.kpssos.contracts.generated.AccountRestrictionChange.Set,
+            staff,
+            "relay"); // v3: restrictions.changed
+
+    Recording backbone = new Recording();
+    OutboxRelay relay = AccountEventRelays.create(runtime, backbone, new ObjectMapper());
+    RelayResult result = relay.drainOnce(20);
+
+    assertThat(result.published()).isEqualTo(5);
+    assertThat(backbone.published)
+        .extracting(OutboxEnvelope::type)
+        .containsExactly(
+            "account.status.changed",
+            "account.deletion_requested",
+            "account.status.changed",
+            "account.deletion_cancelled",
+            "account.restrictions.changed");
+    backbone.published.forEach(NeutralEnvelopes::requireStrict);
+    assertThat(
+            owner
+                .sql("SELECT count(*)::bigint FROM account_lifecycle.outbox WHERE processed_at IS NULL AND event_type LIKE 'staff_allowlist.%'")
+                .query(Long.class)
+                .single())
+        .as("the staff allow-list audit intent of the seeding grant is untouched")
+        .isEqualTo(1);
+    assertThat(relay.drainOnce(20).claimed()).isZero();
   }
 
   @Test

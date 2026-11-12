@@ -17,6 +17,14 @@ public interface AccountStandingRepository {
   Optional<AccountStanding> findByUserId(UUID userId);
 
   /**
+   * Whether the account currently carries the platform-global {@code global_lock} restriction (W2-OWN-2, decided
+   * 2026-11-11 by delegated owner authority: every authenticated action of a locked account is refused). A read only —
+   * restrictions are changed exclusively through the {@code restriction} package. A store failure propagates (callers
+   * fail closed); an account with no restriction row is not locked.
+   */
+  boolean isGloballyLocked(UUID userId);
+
+  /**
    * Fail-closed baseline insert: create an {@code active} standing at {@code status_version
    * 0} plus its first immutable transition row, atomically. If a row ALREADY exists for
    * {@code userId} this is a <b>no-op that preserves the existing standing</b> — a
@@ -31,10 +39,12 @@ public interface AccountStandingRepository {
   AccountStanding bootstrapActive(UUID userId, String reason);
 
   /**
-   * Technical, expected-version (CAS) standing transition — the mechanism a later stage's
-   * domain command will build on; W2-B exposes it only to prove version + audit integrity.
-   * It does NOT validate which transitions are allowed (the state-machine matrix stays an
-   * OPEN domain rule) — it records what it is told, atomically:
+   * Technical, expected-version (CAS) standing transition for the admin suspend / reactivate edges.
+   * Since V014 the database enforces the W2-OWN-1 matrix (decided 2026-11-11 by delegated owner
+   * authority) and this generic primitive performs ONLY {@code active <-> suspended}; every other
+   * request is refused with {@link IllegalAccountStandingTransitionException} and nothing is written.
+   * The deletion request, its cancellation and termination have dedicated primitives
+   * ({@code deletion} package). Atomically:
    *
    * <ul>
    *   <li>requires {@code expectedVersion == } the current durable {@code status_version}

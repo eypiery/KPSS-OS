@@ -1,0 +1,90 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.kpss-os.dev/schema/events/account-deletion-cancelled.v1.json",
+  "title": "AccountDeletionCancelledEvent contract (v1)",
+  "description": "Emitted by Account Lifecycle when the account owner cancels an accepted deletion request inside the grace window, and the account leaves `pending_deletion` back to the standing it had BEFORE the request (`active` or `suspended`). It is the counterpart of `account.deletion_requested`: a consumer that started reacting to the request (the §M40 owner-by-owner deletion workflow, migration tombstone tooling) uses it to stand down. Standing-transition matrix decided by the owner decision W2-OWN-1 (decided 2026-11-11 by delegated owner authority): `pending_deletion -> <prior standing>` is its own audited transition and is ALSO announced by `account.status.changed` (whose `change` discriminator follows the restored standing). This event is NOT a reactivation of a terminated account — `terminated` is final and has no outgoing transition.",
+  "x-contract": {
+    "kind": "event",
+    "name": "account.deletion_cancelled",
+    "version": 1,
+    "eventType": "account.deletion_cancelled",
+    "aggregateType": "account",
+    "producer": "kpss-account-lifecycle",
+    "compatibility": "tolerant-reader",
+    "envelopeMajor": 1,
+    "source": "services/spring-platform V015 :: account_lifecycle.cancel_account_deletion(uuid, bigint, text, integer) (SECURITY DEFINER; replaces the V014 three-argument primitive that V015 drops; the transition row, the account.status.changed row and this row are written in ONE call; the event itself is appended by the V014 internal helper append_account_deletion_cancelled). Composition-absent: Account Lifecycle stays LEGACY_AUTHORITY, no route or scheduler invokes it."
+  },
+  "$ref": "#/$defs/AccountDeletionCancelledEvent",
+  "$defs": {
+    "AccountDeletionCancelledEvent": {
+      "title": "AccountDeletionCancelledEvent",
+      "type": "object",
+      "description": "EventEnvelope narrowed to the `account.deletion_cancelled` fact, in the strict enriched new-producer shape (M9.2), PLUS a REQUIRED `aggregateVersion`: the account status version the cancellation transition wrote (the same per-account sequence `account.status.changed` carries), so a consumer can order a cancellation against the request (whose `account.deletion_requested` from this producer carries the `aggregateVersion` its request transition wrote, V014) and drop a stale replay. It SHARES its `aggregateVersion` (and its `correlationId`) with the paired `account.status.changed` of the same cancellation: both announce the one transition, so a consumer that dedupes or orders by `aggregateVersion` alone must also key on `type`. The envelope MAJOR is pinned to this contract's x-contract.version (1).",
+      "allOf": [
+        { "$ref": "https://contracts.kpss-os.dev/schema/shared/event-envelope.v1.json#/$defs/EventEnvelope" },
+        {
+          "properties": {
+            "type": { "$ref": "#/$defs/AccountDeletionCancelledEventType" },
+            "version": { "$ref": "#/$defs/AccountDeletionCancelledEnvelopeVersion" },
+            "payload": { "$ref": "#/$defs/AccountDeletionCancelledPayload" },
+            "correlationId": {
+              "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/LineageId",
+              "description": "New producer — REQUIRED, strict bounded LineageId (§O10). Shared with the `account.status.changed` row of the same cancellation."
+            },
+            "causationId": {
+              "type": ["string", "null"],
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "New producer — REQUIRED key; `null` only at a genuine root. NEVER equal to this event's own `eventId`; NEVER equal to `correlationId` (§O10)."
+            },
+            "aggregateType": {
+              "type": "string",
+              "minLength": 1,
+              "description": "New producer — REQUIRED (§C9 aggregate_type). Always \"account\" for this event."
+            },
+            "aggregateId": {
+              "type": "string",
+              "minLength": 1,
+              "description": "New producer — REQUIRED (§C9 aggregate_id). The Supabase Auth `sub` (a UUID string) whose deletion request was cancelled."
+            },
+            "aggregateVersion": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "REQUIRED. The account status version written by the cancellation transition (§C9 aggregate_version / §C10 stream_sequence; the same per-account sequence as `account.status.changed`). Equal to the `aggregateVersion` of the paired `account.status.changed` with the same `correlationId`."
+            }
+          },
+          "required": ["type", "version", "payload", "correlationId", "causationId", "aggregateType", "aggregateId", "aggregateVersion"]
+        }
+      ]
+    },
+    "AccountDeletionCancelledEventType": {
+      "title": "AccountDeletionCancelledEventType",
+      "type": "string",
+      "const": "account.deletion_cancelled",
+      "description": "Discriminant literal for this event contract. It is a CANCELLATION of a pending request — never `account.reactivated` / `account.restored` of a terminated account."
+    },
+    "AccountDeletionCancelledEnvelopeVersion": {
+      "title": "AccountDeletionCancelledEnvelopeVersion",
+      "type": "string",
+      "pattern": "^1\\.\\d+\\.\\d+$",
+      "description": "Envelope contract version — MAJOR must equal this contract's x-contract.version (1); e.g. 1.0.0, 1.7.3."
+    },
+    "AccountDeletionCancelledPayload": {
+      "title": "AccountDeletionCancelledPayload",
+      "type": "object",
+      "description": "Bounded payload: stable identifiers + the restored standing only (§C9.1). The cancellation time is the envelope `occurredAt`. No profile data, no credentials, no actor identity.",
+      "properties": {
+        "userId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "The Supabase Auth `sub` whose deletion request was cancelled. Plain UUID value; not a foreign key."
+        },
+        "restoredStanding": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/account-standing.v1.json#/$defs/AccountStandingState",
+          "description": "The standing the account returned to: the standing it had immediately before the deletion request (`active` or `suspended` under the W2-OWN-1 matrix)."
+        }
+      },
+      "required": ["userId", "restoredStanding"]
+    }
+  }
+}

@@ -828,6 +828,102 @@ data class AccountDeletionRequestedPayload(
     val userId: String // required
 )
 
+// EventEnvelope narrowed to the `account.deletion_cancelled` fact, in the strict enriched new-producer shape (M9.2), PLUS a REQUIRED `aggregateVersion`: the account status version the cancellation transition wrote (the same per-account sequence `account.status.changed` carries), so a consumer can order a cancellation against the request (whose `account.deletion_requested` from this producer carries the `aggregateVersion` its request transition wrote, V014) and drop a stale replay. It SHARES its `aggregateVersion` (and its `correlationId`) with the paired `account.status.changed` of the same cancellation: both announce the one transition, so a consumer that dedupes or orders by `aggregateVersion` alone must also key on `type`. The envelope MAJOR is pinned to this contract's x-contract.version (1).
+data class AccountDeletionCancelledEvent(
+    val eventId: String, // required
+    val type: AccountDeletionCancelledEventType, // required
+    val version: String, // required
+    val occurredAt: String, // required
+    val traceId: String, // required
+    val producer: String, // required
+    val payload: AccountDeletionCancelledPayload, // required
+    val correlationId: String, // required
+    val causationId: String?, // required, nullable
+    val aggregateType: String, // required
+    val aggregateId: String, // required
+    val aggregateVersion: Long, // required
+    val traceparent: String? = null, // optional
+    val tracestate: String? = null // optional
+)
+
+// Discriminant literal for this event contract. It is a CANCELLATION of a pending request — never `account.reactivated` / `account.restored` of a terminated account.
+enum class AccountDeletionCancelledEventType(val wireValue: String) {
+    AccountDeletionCancelled("account.deletion_cancelled");
+
+    companion object {
+        fun fromWire(value: String): AccountDeletionCancelledEventType =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown AccountDeletionCancelledEventType wire value: $value")
+    }
+}
+
+// Bounded payload: stable identifiers + the restored standing only (§C9.1). The cancellation time is the envelope `occurredAt`. No profile data, no credentials, no actor identity.
+data class AccountDeletionCancelledPayload(
+    val userId: String, // required
+    val restoredStanding: AccountStandingState // required
+)
+
+// EventEnvelope narrowed to the `account.restrictions.changed` fact, in the strict enriched new-producer shape (M9.2), PLUS a REQUIRED `aggregateVersion`: the per-account status version the change wrote (the same monotonic sequence `account.status.changed` carries — one clock per account). A projection uses it for ordering, idempotency (an already-applied version is a no-op) and stale-event rejection. The envelope MAJOR is pinned to this contract's x-contract.version (1).
+data class AccountRestrictionsChangedEvent(
+    val eventId: String, // required
+    val type: AccountRestrictionsChangedEventType, // required
+    val version: String, // required
+    val occurredAt: String, // required
+    val traceId: String, // required
+    val producer: String, // required
+    val payload: AccountRestrictionsChangedPayload, // required
+    val correlationId: String, // required
+    val causationId: String?, // required, nullable
+    val aggregateType: String, // required
+    val aggregateId: String, // required
+    val aggregateVersion: Long, // required
+    val traceparent: String? = null, // optional
+    val tracestate: String? = null // optional
+)
+
+// Discriminant literal for this event contract.
+enum class AccountRestrictionsChangedEventType(val wireValue: String) {
+    AccountRestrictionsChanged("account.restrictions.changed");
+
+    companion object {
+        fun fromWire(value: String): AccountRestrictionsChangedEventType =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown AccountRestrictionsChangedEventType wire value: $value")
+    }
+}
+
+// The exact platform-global account-security restriction vocabulary (owner decision W2-OWN-2). Exact wire literals; MUST NOT be renamed or extended in v1. `global_lock` = every authenticated action of the account is refused; `step_up_required` = sensitive actions require a recent re-authentication.
+enum class AccountRestriction(val wireValue: String) {
+    GlobalLock("global_lock"),
+    StepUpRequired("step_up_required");
+
+    companion object {
+        fun fromWire(value: String): AccountRestriction =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown AccountRestriction wire value: $value")
+    }
+}
+
+// Which change this event records for `restriction`: `set` (the restriction now applies) or `cleared` (it no longer applies).
+enum class AccountRestrictionChange(val wireValue: String) {
+    Set("set"),
+    Cleared("cleared");
+
+    companion object {
+        fun fromWire(value: String): AccountRestrictionChange =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown AccountRestrictionChange wire value: $value")
+    }
+}
+
+// Bounded payload (§C9.1): sufficient for a downstream security projection to update WITHOUT a synchronous Account Lifecycle lookup. `restriction` + `change` name the one change; `restrictions` is the COMPLETE set of restrictions in force AFTER it (a projection sets its local set to exactly this value).
+data class AccountRestrictionsChangedPayload(
+    val userId: String, // required
+    val restriction: AccountRestriction, // required
+    val change: AccountRestrictionChange, // required
+    val restrictions: List<AccountRestriction> // required
+)
+
 // EventEnvelope narrowed to the `examCatalog.examVersionPublished` fact, in the strict enriched new-producer shape (M9.2).
 data class ExamVersionPublishedEvent(
     val eventId: String, // required

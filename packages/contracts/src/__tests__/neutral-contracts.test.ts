@@ -932,7 +932,9 @@ describe("neutral contract pipeline — version metadata + exposure", () => {
     // + progress.getReviewItemSnapshot / analytics.getInsightSnapshot (queries).
     // W4-O (W4O_TO_W4T_READ_PATH "W4-O"): + readApi.getLearnerHome (query) — the LearnerHome read model (internal, caller core).
     // W3-N1 (§M13.4): + migration.getLegacyLearnerStateEvidence (query) — learner-state evidence served by the three legacy owners.
-    expect(generated.NEUTRAL_CONTRACT_MANIFEST.length).toBe(40);
+    // W2-OWN-1 / W2-OWN-2 (decided 2026-11-11 by delegated owner authority): + account.deletion_cancelled /
+    // account.restrictions.changed (events) — the transition-matrix cancellation and the restriction vocabulary.
+    expect(generated.NEUTRAL_CONTRACT_MANIFEST.length).toBe(42);
     expect(NEUTRAL_CONTRACT_MANIFEST.map((e) => e.kind).sort()).toEqual([
       "command", // progress.submitSrReview
       "command", // account.requestAccountDeletion
@@ -947,6 +949,8 @@ describe("neutral contract pipeline — version metadata + exposure", () => {
       "event", // account.registered
       "event", // account.status.changed
       "event", // account.deletion_requested
+      "event", // account.deletion_cancelled (W2-OWN-1, 2026-11-11)
+      "event", // account.restrictions.changed (W2-OWN-2, 2026-11-11)
       "event", // examCatalog.examVersionPublished
       "event", // curriculum.curriculumVersionPublished
       "event", // preparation.preparationCreated

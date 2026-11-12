@@ -378,6 +378,50 @@ export const NEUTRAL_CONTRACT_MANIFEST: readonly NeutralContractManifestEntry[] 
     ]
   },
   {
+    "module": "events/account-deletion-cancelled.v1.json",
+    "schemaId": "https://contracts.kpss-os.dev/schema/events/account-deletion-cancelled.v1.json",
+    "kind": "event",
+    "name": "account.deletion_cancelled",
+    "version": 1,
+    "compatibility": "tolerant-reader",
+    "milestone": null,
+    "eventType": "account.deletion_cancelled",
+    "envelopeMajor": 1,
+    "enrichedType": null,
+    "transport": null,
+    "retrySafety": null,
+    "legacyTypes": [],
+    "defs": [
+      "AccountDeletionCancelledEnvelopeVersion",
+      "AccountDeletionCancelledEvent",
+      "AccountDeletionCancelledEventType",
+      "AccountDeletionCancelledPayload"
+    ]
+  },
+  {
+    "module": "events/account-restrictions-changed.v1.json",
+    "schemaId": "https://contracts.kpss-os.dev/schema/events/account-restrictions-changed.v1.json",
+    "kind": "event",
+    "name": "account.restrictions.changed",
+    "version": 1,
+    "compatibility": "tolerant-reader",
+    "milestone": null,
+    "eventType": "account.restrictions.changed",
+    "envelopeMajor": 1,
+    "enrichedType": null,
+    "transport": null,
+    "retrySafety": null,
+    "legacyTypes": [],
+    "defs": [
+      "AccountRestriction",
+      "AccountRestrictionChange",
+      "AccountRestrictionsChangedEnvelopeVersion",
+      "AccountRestrictionsChangedEvent",
+      "AccountRestrictionsChangedEventType",
+      "AccountRestrictionsChangedPayload"
+    ]
+  },
+  {
     "module": "events/exam-version-published.v1.json",
     "schemaId": "https://contracts.kpss-os.dev/schema/events/exam-version-published.v1.json",
     "kind": "event",
@@ -767,7 +811,7 @@ export const NEUTRAL_CONTRACT_MANIFEST: readonly NeutralContractManifestEntry[] 
     "eventType": null,
     "envelopeMajor": null,
     "enrichedType": null,
-    "transport": "NOT BOUND — W3-F is contract-only (MIGRATION_ROADMAP §M13.4, execution-governance §M8.1). No route, client, base URL or status mapping is defined.",
+    "transport": "GET /v1/internal/preparation/selected — internal only: BOTH the explicitly allowlisted BFF workload (caller `core`, the existing M9.5 Stage-1 pair-credential workload authentication) AND the delegated end user's own Supabase JWT (`Authorization: Bearer`), verified directly by the resource owner (§SEC12); the subject is only that verified `sub`. The request is exact-empty: any query parameter or body is refused (VALIDATION). Never a browser, end-user-direct or other-workload route. Bound by the owner decision W3-OWN-4 (decided 2026-11-11 by delegated owner authority). The neutral contract does not fix an HTTP status: the transport adapter maps GetSelectedPreparationFailureCode to the repository's error taxonomy (NO_SELECTED_PREPARATION -> NOT_FOUND).",
     "retrySafety": null,
     "legacyTypes": [],
     "defs": [

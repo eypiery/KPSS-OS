@@ -37,21 +37,21 @@ import org.springframework.web.bind.annotation.RestController;
  * A user with no resolvable selection gets the typed {@code NO_SELECTED_PREPARATION} → {@code 404}, never a fallback.
  * The selected pointer is UI convenience routing state: the answer is not authorization to act on the Preparation.
  *
- * <p>The route exists only when BOTH the Preparation context is wired AND the explicit opt-in flag
- * {@value #ENABLED_PROPERTY}{@code =true} (env {@code KPSS_PLATFORM_PREPARATION_SELECTED_ROUTE_ENABLED}) is set; otherwise it
- * is an ordinary 404. The flag is OFF by default because the contract {@code preparation.get-selected-preparation.v1.json}
- * still declares its transport {@code NOT BOUND}: binding it is the open owner decision {@code W3-OWN-4}
- * ({@code WAVE3_CLOSURE.md}). Until that decision, the route is a local / test opt-in only, never a default surface.
+ * <p>The contract {@code preparation.get-selected-preparation.v1.json} BINDS its transport to exactly this route (owner
+ * decision {@code W3-OWN-4}, decided 2026-11-11 by delegated owner authority), so the route is ON BY DEFAULT whenever the
+ * Preparation context is wired. {@value #ENABLED_PROPERTY} (env {@code KPSS_PLATFORM_PREPARATION_SELECTED_ROUTE_ENABLED})
+ * remains only as an operator kill switch: setting it to {@code false} removes the route (an ordinary 404). The binding
+ * widens nothing else — still only the {@code core} workload, still only for a delegated end user.
  */
 @RestController
 @ConditionalOnProperty(prefix = "kpss.platform.preparation.datasource", name = "jdbc-url")
-@ConditionalOnBooleanProperty(name = SelectedPreparationController.ENABLED_PROPERTY, havingValue = true, matchIfMissing = false)
+@ConditionalOnBooleanProperty(name = SelectedPreparationController.ENABLED_PROPERTY, havingValue = true, matchIfMissing = true)
 public class SelectedPreparationController {
 
   /** The one bound route of the contract. */
   public static final String PATH = "/v1/internal/preparation/selected";
 
-  /** The explicit opt-in flag (default OFF) until the contract transport is bound (owner action {@code W3-OWN-4}). */
+  /** The operator kill switch (default ON — the contract transport is bound, owner decision {@code W3-OWN-4}). */
   public static final String ENABLED_PROPERTY = "kpss.platform.preparation.selected-route.enabled";
 
   private final SelectedPreparationCallerPolicy callers;

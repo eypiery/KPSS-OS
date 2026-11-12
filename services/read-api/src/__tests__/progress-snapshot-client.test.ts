@@ -535,7 +535,9 @@ describe("W4-F — timeout and bounded retry (transport only, never logical)", (
   });
 
   it("T18 an owner that never answers hits the deadline each attempt, then UNAVAILABLE (timeout)", async () => {
-    const { client, owner: o } = await setup(() => undefined, { timeoutMs: 40, maxAttempts: 2 });
+    // 300 ms, not 40: under a loaded full-suite run a 40 ms deadline can fire before the test owner has even
+    // accepted the second request, so the client reports 2 attempts while the owner logged only 1.
+    const { client, owner: o } = await setup(() => undefined, { timeoutMs: 300, maxAttempts: 2 });
     expect(await client.fetchStudySessionSnapshotPage({ userId: USER })).toEqual({ outcome: "UNAVAILABLE", reason: "timeout", attempts: 2 });
     expect(o.requests).toHaveLength(2);
   });

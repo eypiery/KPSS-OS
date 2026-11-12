@@ -87,7 +87,36 @@ public final class AccountLifecycleRuntimePrivilegeGuard implements ApplicationR
           + "  AND NOT COALESCE(has_function_privilege("
           + "        to_regprocedure('account_lifecycle.append_account_status_changed(uuid,text,bigint,text)'), 'EXECUTE'), true)"
           + "  AND NOT COALESCE(has_function_privilege("
-          + "        to_regprocedure('account_lifecycle.append_account_deletion_requested(uuid,text)'), 'EXECUTE'), true)";
+          + "        to_regprocedure('account_lifecycle.append_account_deletion_requested(uuid,text)'), 'EXECUTE'), true)"
+          // V014 — the W2-OWN-1 staff termination primitive and the W2-OWN-2 restriction primitive (EXECUTE only),
+          // SELECT-only on the restriction tables, and NO EXECUTE on the new internal transition core / event appenders.
+          // V015 (W2-OWN-5) — the cancellation / system-termination primitives take the validated grace window as an
+          // argument (EXECUTE only); the V014 row-reading overloads and the policy table no longer exist; NO EXECUTE on
+          // the internal window-bound helper.
+          + "  AND COALESCE(has_table_privilege(to_regclass('account_lifecycle.account_restriction'), 'SELECT'), false)"
+          + "  AND COALESCE(has_table_privilege(to_regclass('account_lifecycle.account_restriction_transition'), 'SELECT'), false)"
+          + "  AND NOT COALESCE(has_table_privilege(to_regclass('account_lifecycle.account_restriction'), 'INSERT'), false)"
+          + "  AND NOT COALESCE(has_table_privilege(to_regclass('account_lifecycle.account_restriction'), 'UPDATE'), false)"
+          + "  AND NOT COALESCE(has_table_privilege(to_regclass('account_lifecycle.account_restriction'), 'DELETE'), false)"
+          + "  AND NOT COALESCE(has_table_privilege(to_regclass('account_lifecycle.account_restriction_transition'), 'INSERT'), false)"
+          + "  AND NOT COALESCE(has_table_privilege(to_regclass('account_lifecycle.account_restriction_transition'), 'UPDATE'), false)"
+          + "  AND NOT COALESCE(has_table_privilege(to_regclass('account_lifecycle.account_restriction_transition'), 'DELETE'), false)"
+          + "  AND COALESCE(has_function_privilege("
+          + "        to_regprocedure('account_lifecycle.cancel_account_deletion(uuid,bigint,text,integer)'), 'EXECUTE'), false)"
+          + "  AND COALESCE(has_function_privilege("
+          + "        to_regprocedure('account_lifecycle.terminate_expired_account_deletion(uuid,bigint,text,integer)'), 'EXECUTE'), false)"
+          + "  AND COALESCE(has_function_privilege("
+          + "        to_regprocedure('account_lifecycle.terminate_account_by_staff(uuid,bigint,uuid,text)'), 'EXECUTE'), false)"
+          + "  AND COALESCE(has_function_privilege("
+          + "        to_regprocedure('account_lifecycle.change_account_restriction(uuid,bigint,text,text,uuid,text)'), 'EXECUTE'), false)"
+          + "  AND NOT COALESCE(has_function_privilege("
+          + "        to_regprocedure('account_lifecycle.transition_standing_audited(uuid,bigint,text,text,text,text)'), 'EXECUTE'), true)"
+          + "  AND NOT COALESCE(has_function_privilege("
+          + "        to_regprocedure('account_lifecycle.append_account_deletion_cancelled(uuid,text,bigint,text)'), 'EXECUTE'), true)"
+          + "  AND NOT COALESCE(has_function_privilege("
+          + "        to_regprocedure('account_lifecycle.append_account_restrictions_changed(uuid,text,text,text[],bigint)'), 'EXECUTE'), true)"
+          + "  AND NOT COALESCE(has_function_privilege("
+          + "        to_regprocedure('account_lifecycle.deletion_grace_window(integer)'), 'EXECUTE'), true)";
 
   private final ContextBoundDataSource dataSource;
   private final StructuredLogger log;
@@ -146,7 +175,9 @@ public final class AccountLifecycleRuntimePrivilegeGuard implements ApplicationR
               + " staff-allowlist-entry / staff-allowlist-transition / outbox tables + EXECUTE"
               + " on bootstrap_active_standing / apply_standing_transition /"
               + " grant_staff_allowlist_standing / revoke_staff_allowlist_standing /"
-              + " request_account_deletion / the account-event relay primitives + NO EXECUTE on the"
+              + " request_account_deletion / cancel_account_deletion / terminate_expired_account_deletion /"
+              + " terminate_account_by_staff / change_account_restriction / the account-event relay primitives"
+              + " + SELECT on the restriction tables + NO EXECUTE on the"
               + " internal transition / event-append helpers + NO raw"
               + " INSERT/UPDATE/DELETE on any of those tables). Provision the role BEFORE"
               + " running the platform migrations, or run"

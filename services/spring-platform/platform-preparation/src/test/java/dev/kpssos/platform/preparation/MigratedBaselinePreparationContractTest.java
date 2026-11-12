@@ -228,8 +228,11 @@ class MigratedBaselinePreparationContractTest {
 
   @Test
   void theExistingPreparationContractsKeepTheirUnboundTransport() throws IOException {
+    // W3-OWN-4 (decided 2026-11-11) bound the selected-Preparation transport to its own internal GET — never this route.
+    assertThat(readJson(REPO.resolve("contracts/schema/queries/preparation.get-selected-preparation.v1.json")).get("x-contract").get("transport").asText())
+        .startsWith("GET /v1/internal/preparation/selected ")
+        .doesNotContain("migrated-baseline");
     for (String file : List.of(
-        "contracts/schema/queries/preparation.get-selected-preparation.v1.json",
         "contracts/schema/queries/preparation.get-preparation.v1.json",
         "contracts/schema/commands/preparation.create-preparation.v1.json")) {
       assertThat(readJson(REPO.resolve(file)).get("x-contract").get("transport").asText()).as(file).startsWith("NOT BOUND");

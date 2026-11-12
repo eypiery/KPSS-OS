@@ -22,6 +22,7 @@ import {
 } from "@/lib/learner-home/dashboard-tiles";
 import { readLearnerHomeFlags } from "@/lib/learner-home/flags";
 import { routeLearnerHomeTiles } from "@/lib/learner-home/routing";
+import { readPreparationScopedLearnerHome } from "@/lib/preparation/learner-home-scope";
 import { reportInvalidLearnerHomeFlags, scheduleLearnerHomeComparison } from "@/lib/learner-home/compare-runner";
 import type { LearnerHomeFanOutTiles } from "@/lib/learner-home/compare";
 import { getReviewQueueCountRead as getFanOutReviewQueueCountRead } from "./tekrarlar/data";
@@ -261,12 +262,17 @@ const learnerHomeFlags = cache(() => {
  * The LearnerHome read model of the signed-in learner, fetched at most once per request (`null` = no learner or the read
  * model is unavailable; the edge client never throws). W4-R: the session's causal highwater (its own committed writes)
  * is passed along when there is one, so a tile whose source has not applied it yet falls back (see `routing.ts`).
+ * W3-N7 (§M13.4): with the Preparation adapter flag on, the read is bound to the Spring owner's Preparation choice for
+ * this session — a read model scoped to any other Preparation, or no confirmed choice, is `null` (fan-out), see
+ * `@/lib/preparation/learner-home-scope`. Flag off: unchanged.
  */
 const getLearnerHomeReadModel = cache(async (): Promise<LearnerHomeCausalResponse | null> => {
   const userId = await getOwnerUserId();
   if (!userId) return null;
   const highwater = await readCausalHighwater(userId);
-  return highwater.length > 0 ? readApiServiceClient.getLearnerHome(userId, highwater) : readApiServiceClient.getLearnerHome(userId);
+  return readPreparationScopedLearnerHome(() =>
+    highwater.length > 0 ? readApiServiceClient.getLearnerHome(userId, highwater) : readApiServiceClient.getLearnerHome(userId),
+  );
 });
 
 /**

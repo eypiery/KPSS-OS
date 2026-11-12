@@ -194,6 +194,90 @@ export type AccountDeletionRequestedEventType = 'account.deletion_requested';
  */
 export type AccountDeletionRequestedEnvelopeVersion = string;
 /**
+ * EventEnvelope narrowed to the `account.deletion_cancelled` fact, in the strict enriched new-producer shape (M9.2), PLUS a REQUIRED `aggregateVersion`: the account status version the cancellation transition wrote (the same per-account sequence `account.status.changed` carries), so a consumer can order a cancellation against the request (whose `account.deletion_requested` from this producer carries the `aggregateVersion` its request transition wrote, V014) and drop a stale replay. It SHARES its `aggregateVersion` (and its `correlationId`) with the paired `account.status.changed` of the same cancellation: both announce the one transition, so a consumer that dedupes or orders by `aggregateVersion` alone must also key on `type`. The envelope MAJOR is pinned to this contract's x-contract.version (1).
+ */
+export type AccountDeletionCancelledEvent = EventEnvelope & {
+  type: AccountDeletionCancelledEventType;
+  version: AccountDeletionCancelledEnvelopeVersion;
+  payload: AccountDeletionCancelledPayload;
+  /**
+   * New producer — REQUIRED, strict bounded LineageId (§O10). Shared with the `account.status.changed` row of the same cancellation.
+   */
+  correlationId: string;
+  /**
+   * New producer — REQUIRED key; `null` only at a genuine root. NEVER equal to this event's own `eventId`; NEVER equal to `correlationId` (§O10).
+   */
+  causationId: string | null;
+  /**
+   * New producer — REQUIRED (§C9 aggregate_type). Always "account" for this event.
+   */
+  aggregateType: string;
+  /**
+   * New producer — REQUIRED (§C9 aggregate_id). The Supabase Auth `sub` (a UUID string) whose deletion request was cancelled.
+   */
+  aggregateId: string;
+  /**
+   * REQUIRED. The account status version written by the cancellation transition (§C9 aggregate_version / §C10 stream_sequence; the same per-account sequence as `account.status.changed`). Equal to the `aggregateVersion` of the paired `account.status.changed` with the same `correlationId`.
+   */
+  aggregateVersion: number;
+};
+/**
+ * Discriminant literal for this event contract. It is a CANCELLATION of a pending request — never `account.reactivated` / `account.restored` of a terminated account.
+ */
+export type AccountDeletionCancelledEventType = 'account.deletion_cancelled';
+/**
+ * Envelope contract version — MAJOR must equal this contract's x-contract.version (1); e.g. 1.0.0, 1.7.3.
+ */
+export type AccountDeletionCancelledEnvelopeVersion = string;
+/**
+ * The canonical account-standing state machine values (PLATFORM_ARCHITECTURE §FTA6, MIGRATION_ROADMAP §M12.1). These are exact wire literals and MUST NOT be renamed or extended in v1: `active` = the account operates normally; `suspended` = a platform-global suspension (an admin action; §M12.3); `pending_deletion` = a `RequestAccountDeletion` has been accepted and the deletion tombstone is set (§M12.1 / §M40.1) — the owner-by-owner deletion workflow (§FTA35 / §M40) runs separately and is NOT part of W2-A; `terminated` = the deletion workflow has finalized / tombstoned the account (§FTA35). The concrete transition rules, cancellation semantics, and who may terminate directly are Account Lifecycle domain rules that W2-A does NOT lock (§M12.4).
+ */
+export type AccountStandingState1 = 'active' | 'suspended' | 'pending_deletion' | 'terminated';
+/**
+ * EventEnvelope narrowed to the `account.restrictions.changed` fact, in the strict enriched new-producer shape (M9.2), PLUS a REQUIRED `aggregateVersion`: the per-account status version the change wrote (the same monotonic sequence `account.status.changed` carries — one clock per account). A projection uses it for ordering, idempotency (an already-applied version is a no-op) and stale-event rejection. The envelope MAJOR is pinned to this contract's x-contract.version (1).
+ */
+export type AccountRestrictionsChangedEvent = EventEnvelope & {
+  type: AccountRestrictionsChangedEventType;
+  version: AccountRestrictionsChangedEnvelopeVersion;
+  payload: AccountRestrictionsChangedPayload;
+  /**
+   * New producer — REQUIRED, strict bounded LineageId (§O10).
+   */
+  correlationId: string;
+  /**
+   * New producer — REQUIRED key; `null` only at a genuine root. NEVER equal to this event's own `eventId`; NEVER equal to `correlationId` (§O10).
+   */
+  causationId: string | null;
+  /**
+   * New producer — REQUIRED (§C9 aggregate_type). Always "account" for this event.
+   */
+  aggregateType: string;
+  /**
+   * New producer — REQUIRED (§C9 aggregate_id). The Supabase Auth `sub` (a UUID string) whose restrictions changed.
+   */
+  aggregateId: string;
+  /**
+   * REQUIRED. The per-account status version written by this change (§C9 aggregate_version / §C10 stream_sequence; the same sequence as `account.status.changed`).
+   */
+  aggregateVersion: number;
+};
+/**
+ * Discriminant literal for this event contract.
+ */
+export type AccountRestrictionsChangedEventType = 'account.restrictions.changed';
+/**
+ * Envelope contract version — MAJOR must equal this contract's x-contract.version (1); e.g. 1.0.0, 1.7.3.
+ */
+export type AccountRestrictionsChangedEnvelopeVersion = string;
+/**
+ * The exact platform-global account-security restriction vocabulary (owner decision W2-OWN-2). Exact wire literals; MUST NOT be renamed or extended in v1. `global_lock` = every authenticated action of the account is refused; `step_up_required` = sensitive actions require a recent re-authentication.
+ */
+export type AccountRestriction = 'global_lock' | 'step_up_required';
+/**
+ * Which change this event records for `restriction`: `set` (the restriction now applies) or `cleared` (it no longer applies).
+ */
+export type AccountRestrictionChange = 'set' | 'cleared';
+/**
  * unuttum = forgot, kismen = partial, hatirladim = recalled.
  */
 export type SrReviewResult = 'unuttum' | 'kismen' | 'hatirladim';
@@ -804,6 +888,8 @@ export interface KpssNeutralContracts {
   accountRegisteredEvent: AccountRegisteredEvent;
   accountStatusChangedEvent: AccountStatusChangedEvent;
   accountDeletionRequestedEvent: AccountDeletionRequestedEvent;
+  accountDeletionCancelledEvent: AccountDeletionCancelledEvent;
+  accountRestrictionsChangedEvent: AccountRestrictionsChangedEvent;
   submitSrReviewRequest: SubmitSrReviewRequest;
   submitSrReviewResponse: SubmitSrReviewResponse;
   requestAccountDeletionResponse: RequestAccountDeletionResponse;
@@ -1039,6 +1125,31 @@ export interface AccountDeletionRequestedPayload {
    * The Supabase Auth `sub` whose deletion was requested and which is now in `pending_deletion`. Plain UUID value; not a foreign key.
    */
   userId: string;
+}
+/**
+ * Bounded payload: stable identifiers + the restored standing only (§C9.1). The cancellation time is the envelope `occurredAt`. No profile data, no credentials, no actor identity.
+ */
+export interface AccountDeletionCancelledPayload {
+  /**
+   * The Supabase Auth `sub` whose deletion request was cancelled. Plain UUID value; not a foreign key.
+   */
+  userId: string;
+  restoredStanding: AccountStandingState1;
+}
+/**
+ * Bounded payload (§C9.1): sufficient for a downstream security projection to update WITHOUT a synchronous Account Lifecycle lookup. `restriction` + `change` name the one change; `restrictions` is the COMPLETE set of restrictions in force AFTER it (a projection sets its local set to exactly this value).
+ */
+export interface AccountRestrictionsChangedPayload {
+  /**
+   * The Supabase Auth `sub` whose restrictions changed. Plain UUID value; not a foreign key.
+   */
+  userId: string;
+  restriction: AccountRestriction;
+  change: AccountRestrictionChange;
+  /**
+   * Every restriction in force after this change, in the canonical order of the AccountRestriction enum (empty when none).
+   */
+  restrictions: AccountRestriction[];
 }
 export interface SubmitSrReviewRequest {
   /**

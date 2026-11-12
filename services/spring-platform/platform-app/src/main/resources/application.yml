@@ -113,9 +113,9 @@ kpss:
     #   _LEARNER_SOURCE_CALLER_ID (default platform-preparation), _LEARNER_SOURCE_CREDENTIAL (the Stage-1 pair
     #   credential — environment only, never committed), _LEARNER_SOURCE_CONNECT_TIMEOUT / _REQUEST_TIMEOUT.
     # Selected-Preparation route GET /v1/internal/preparation/selected (Wave 3 gap S3) — NO key declared here: it is
-    # OFF unless KPSS_PLATFORM_PREPARATION_SELECTED_ROUTE_ENABLED=true AND the Preparation context is configured. The
-    # contract preparation.get-selected-preparation.v1.json still declares its transport NOT BOUND; binding it is the
-    # open owner decision W3-OWN-4 (WAVE3_CLOSURE.md), so the route is a local / test opt-in only.
+    # ON whenever the Preparation context is configured, because the contract preparation.get-selected-preparation.v1.json
+    # binds its transport to it (owner decision W3-OWN-4, decided 2026-11-11 by delegated owner authority).
+    # KPSS_PLATFORM_PREPARATION_SELECTED_ROUTE_ENABLED=false is the operator kill switch (route removed -> 404).
     # Account Lifecycle bounded context (Wave 2 W2-B, §M12 / §M28) — NO keys are declared
     # here on purpose (same discipline as the foundation event backbone): the module
     # (dev.kpssos.platform.account.AccountLifecycleModule) is

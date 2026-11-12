@@ -28,7 +28,8 @@ class AccountLifecycleSchemaBindingIT {
             schema,
             4,
             10,
-            30));
+            30),
+        null);
   }
 
   @Test

@@ -49,12 +49,13 @@ class PreparationTransportStructureTest {
   }
 
   /**
-   * W3-OWN-4 is open: the contract {@code preparation.get-selected-preparation.v1.json} still declares its transport NOT
-   * BOUND, so the selected-Preparation route must be OFF unless explicitly opted in — gated by BOTH the Preparation
-   * datasource AND the boolean flag, which must be {@code true} to match and must NOT match when missing.
+   * W3-OWN-4 (decided 2026-11-11 by delegated owner authority): the contract {@code preparation.get-selected-preparation.v1.json}
+   * BINDS its transport to this route, so it is ON by default whenever the Preparation datasource is wired. The boolean
+   * flag survives only as an operator kill switch: it must still be gated on the datasource, match when missing, and an
+   * explicit {@code false} must remove the route ({@code SelectedPreparationKillSwitchIT}).
    */
   @Test
-  void theSelectedPreparationRouteIsAnExplicitOptIn_offByDefault() {
+  void theSelectedPreparationRouteIsBoundByDefault_withAnExplicitKillSwitch() {
     Class<?> controller = dev.kpssos.platform.app.preparation.SelectedPreparationController.class;
     var datasource = controller.getAnnotation(org.springframework.boot.autoconfigure.condition.ConditionalOnProperty.class);
     assertThat(datasource).isNotNull();
@@ -62,12 +63,12 @@ class PreparationTransportStructureTest {
     assertThat(datasource.name()).containsExactly("jdbc-url");
 
     var flag = controller.getAnnotation(org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty.class);
-    assertThat(flag).as("the selected route must be gated by an explicit opt-in flag until W3-OWN-4").isNotNull();
+    assertThat(flag).as("the selected route keeps an explicit operator kill switch").isNotNull();
     assertThat(flag.name()).containsExactly("kpss.platform.preparation.selected-route.enabled");
     assertThat(flag.value()).isEmpty();
     assertThat(flag.prefix()).isEmpty();
     assertThat(flag.havingValue()).isTrue();
-    assertThat(flag.matchIfMissing()).as("missing flag = route absent").isFalse();
+    assertThat(flag.matchIfMissing()).as("missing flag = route bound (W3-OWN-4)").isTrue();
     assertThat(dev.kpssos.platform.app.preparation.SelectedPreparationController.ENABLED_PROPERTY)
         .isEqualTo("kpss.platform.preparation.selected-route.enabled");
   }

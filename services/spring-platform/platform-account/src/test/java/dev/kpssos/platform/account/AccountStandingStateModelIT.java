@@ -72,16 +72,15 @@ class AccountStandingStateModelIT {
       var user = java.util.UUID.randomUUID();
       repo.bootstrapActive(user, "seed");
       long v = 0;
-      for (AccountStandingState target :
-          List.of(
-              AccountStandingState.Suspended,
-              AccountStandingState.Active,
-              AccountStandingState.PendingDeletion,
-              AccountStandingState.Terminated)) {
+      for (AccountStandingState target : List.of(AccountStandingState.Suspended, AccountStandingState.Active)) {
         AccountStanding s = repo.applyTransition(user, v, target, "t");
         assertThat(s.standing()).isEqualTo(target);
         v = s.statusVersion();
       }
+      // V014 (W2-OWN-1): pending_deletion / terminated round-trip through their dedicated primitives
+      assertThat(AccountLifecycleSeeds.requestDeletion(ds.dataSource(), user).standing()).isEqualTo(AccountStandingState.PendingDeletion);
+      assertThat(AccountLifecycleSeeds.terminate(ds.dataSource(), user).standing()).isEqualTo(AccountStandingState.Terminated);
+      assertThat(repo.findByUserId(user).orElseThrow().statusVersion()).isEqualTo(v + 2);
       assertThat(repo.transitionsFor(user)).extracting(AccountStandingTransition::newStanding)
           .containsExactly(
               AccountStandingState.Active,

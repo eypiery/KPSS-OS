@@ -82,6 +82,17 @@ public class AccountLifecycleModule {
     return new MaterializationEligibilityQuery(accountStandingRepository, MaterializationEligibilityPolicy.standard());
   }
 
+  /**
+   * W2-OWN-5 (decided 2026-11-11 by delegated owner authority) — the validated deletion grace window (default 30 days).
+   * Built at startup from {@code kpss.platform.account.deletion.grace-period-days}; an invalid value fails the binding and
+   * aborts startup. No deletion command, sweep or scheduler is wired here: the cancel / terminate services stay
+   * composition-absent and take this value when a later slice composes them.
+   */
+  @Bean
+  public AccountDeletionGracePeriod accountDeletionGracePeriod(AccountLifecycleProperties properties) {
+    return properties.deletion().gracePeriod();
+  }
+
   @Bean
   public AccountLifecyclePersistenceProbe accountLifecyclePersistenceProbe(
       ContextBoundDataSource accountLifecycleDataSource, StructuredLogger structuredLogger, OpenTelemetry openTelemetry) {

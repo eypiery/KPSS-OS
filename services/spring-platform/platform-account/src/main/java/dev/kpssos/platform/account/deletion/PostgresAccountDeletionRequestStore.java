@@ -2,9 +2,10 @@ package dev.kpssos.platform.account.deletion;
 
 import dev.kpssos.contracts.generated.AccountStandingState;
 import dev.kpssos.platform.account.AccountEventCorrelation;
+import dev.kpssos.platform.account.AccountGloballyLockedException;
+import dev.kpssos.platform.account.AccountLifecycleSqlStates;
 import dev.kpssos.platform.account.AccountStanding;
 import dev.kpssos.platform.account.StaleAccountStandingVersionException;
-import java.sql.SQLException;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 import javax.sql.DataSource;
@@ -20,9 +21,6 @@ import org.springframework.transaction.support.TransactionTemplate;
  * runtime role holds no raw DML anywhere. SQLSTATEs are classified, never English messages.
  */
 public final class PostgresAccountDeletionRequestStore implements AccountDeletionRequestStore {
-
-  private static final String STALE_VERSION = "AS001";
-  private static final String NOT_ALLOWED = "AS003";
 
   private final JdbcClient jdbc;
   private final TransactionTemplate tx;
@@ -58,24 +56,18 @@ public final class PostgresAccountDeletionRequestStore implements AccountDeletio
                 .single();
           });
     } catch (DataAccessException failure) {
-      String state = sqlState(failure);
-      if (STALE_VERSION.equals(state)) {
+      String state = AccountLifecycleSqlStates.of(failure);
+      if (AccountLifecycleSqlStates.STALE_VERSION.equals(state)) {
         throw new StaleAccountStandingVersionException(
             "expected account status version " + expectedVersion + " does not match the current standing");
       }
-      if (NOT_ALLOWED.equals(state)) {
+      if (AccountLifecycleSqlStates.NOT_PERMITTED.equals(state)) {
         throw new AccountDeletionRequestNotAllowedException();
+      }
+      if (AccountLifecycleSqlStates.GLOBALLY_LOCKED.equals(state)) {
+        throw new AccountGloballyLockedException();
       }
       throw failure;
     }
-  }
-
-  private static String sqlState(Throwable failure) {
-    for (Throwable t = failure; t != null; t = t.getCause()) {
-      if (t instanceof SQLException sql && sql.getSQLState() != null) {
-        return sql.getSQLState();
-      }
-    }
-    return null;
   }
 }

@@ -214,8 +214,11 @@ describe("W4-C — the temporary legacy-tail → baseline compatibility fence (N
         return xc?.kind !== "shared" && xc?.kind !== "event" && xc?.transport !== undefined && !/^NOT BOUND/.test(xc.transport);
       })
       .map((d) => rel(path.join(REPO, d.file)));
+    // W3-OWN-4 (decided 2026-11-11 by delegated owner authority) bound the read-only selected-pointer GET; still no create
+    // or select (write) transport. The selected pointer conveys zero rights and is not a legacy-tail attribution source.
     expect(bound, "A1 broke: another Preparation contract gained a transport binding — re-evaluate legacy-tail attribution").toEqual([
       "contracts/schema/queries/preparation.get-migrated-baseline-preparation.v1.json",
+      "contracts/schema/queries/preparation.get-selected-preparation.v1.json",
     ]);
   });
 
@@ -302,9 +305,9 @@ describe("W4-C — the temporary legacy-tail → baseline compatibility fence (N
     expect(selectedText).not.toMatch(/@(Post|Put|Patch|Delete|Request)Mapping/);
     expect(selectedText).toContain(`"${APPROVED_SELECTED_ROUTE}"`);
     expect(selectedText).not.toMatch(/createPreparation|selectPreparation|PreparationService|PreparationRepository|BaselineMigrationService/);
-    // …and until the owner binds the contract transport (W3-OWN-4; the contract still says NOT BOUND) it is an explicit
-    // opt-in: gated by the boolean flag, which must be true and must NOT match when missing
-    expect(selectedText).toMatch(/^@ConditionalOnBooleanProperty\(name = SelectedPreparationController\.ENABLED_PROPERTY, havingValue = true, matchIfMissing = false\)$/m);
+    // …W3-OWN-4 (decided 2026-11-11) bound the contract transport: the route is on by default and the boolean flag is only
+    // an operator kill switch (an explicit false removes it; missing = bound)
+    expect(selectedText).toMatch(/^@ConditionalOnBooleanProperty\(name = SelectedPreparationController\.ENABLED_PROPERTY, havingValue = true, matchIfMissing = true\)$/m);
     expect(selectedText).toContain('ENABLED_PROPERTY = "kpss.platform.preparation.selected-route.enabled";');
     // W4-G: the eligibility adapter is a single GET, in the application module — never a write verb, never in the domain module
     const eligibility = javaMain.find((f) => f.endsWith("MaterializationEligibilityController.java"))!;

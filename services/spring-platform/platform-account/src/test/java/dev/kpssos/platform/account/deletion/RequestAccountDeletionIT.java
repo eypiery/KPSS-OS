@@ -99,6 +99,31 @@ class RequestAccountDeletionIT {
     assertThat(s.get("payload").get("standing").asText()).isEqualTo("pending_deletion");
     assertThat(s.get("aggregateVersion").asLong()).isEqualTo(1);
     assertThat(d.get("correlationId").asText()).isEqualTo(s.get("correlationId").asText());
+    assertThat(d.get("aggregateVersion").asLong())
+        .as("account.deletion_requested carries the version its request transition wrote (orderable against a cancellation)")
+        .isEqualTo(s.get("aggregateVersion").asLong())
+        .isEqualTo(result.standing().statusVersion());
+  }
+
+  @Test
+  void aGloballyLockedAccount_evenAlreadyPending_isRefused_neverAnsweredAlreadyRequested_W2Own2() {
+    UUID user = UUID.randomUUID();
+    repo.bootstrapActive(user, "seed");
+    service.request(self(user), user);
+    UUID staff = dev.kpssos.platform.account.AccountLifecycleSeeds.grantFreshStaff(runtime.dataSource());
+    new dev.kpssos.platform.account.restriction.PostgresAccountRestrictionStore(runtime.dataSource())
+        .change(
+            user,
+            1,
+            dev.kpssos.contracts.generated.AccountRestriction.GlobalLock,
+            dev.kpssos.contracts.generated.AccountRestrictionChange.Set,
+            staff,
+            "lock");
+    String before = snapshot();
+
+    assertThatThrownBy(() -> service.request(self(user), user))
+        .isInstanceOf(dev.kpssos.platform.account.AccountGloballyLockedException.class);
+    assertThat(snapshot()).isEqualTo(before);
   }
 
   @Test
@@ -139,31 +164,53 @@ class RequestAccountDeletionIT {
   }
 
   @Test
-  void suspendedAndTerminatedAccountsAreRefused_andNothingIsWritten() {
+  void aSuspendedAccountMayRequestDeletion_W2Own1_withBothEventsAndTheOwnerAsTheAuditedActor() {
     UUID suspended = UUID.randomUUID();
-    UUID terminated = UUID.randomUUID();
     repo.bootstrapActive(suspended, "seed");
     repo.applyTransition(suspended, 0, AccountStandingState.Suspended, "seed");
+
+    RequestAccountDeletionService.Result result = service.request(self(suspended), suspended);
+
+    assertThat(result.outcome()).isEqualTo(RequestAccountDeletionService.Outcome.REQUESTED);
+    assertThat(result.standing().standing()).isEqualTo(AccountStandingState.PendingDeletion);
+    assertThat(result.standing().statusVersion()).isEqualTo(2);
+    var last = repo.transitionsFor(suspended).get(2);
+    assertThat(last.previousStanding()).isEqualTo(AccountStandingState.Suspended);
+    assertThat(last.actorReference()).isEqualTo("user:" + suspended);
+    assertThat(envelopes(suspended, "account.deletion_requested")).hasSize(1);
+    assertThat(AccountEventContract.parse(envelopes(suspended, "account.deletion_requested").get(0)).get("aggregateVersion").asLong())
+        .isEqualTo(2);
+    JsonNode s = AccountEventContract.parse(envelopes(suspended, "account.status.changed").get(1));
+    AccountEventContract.assertStatusChangedParity(s);
+    assertThat(s.get("payload").get("change").asText()).isEqualTo("deletion_requested");
+  }
+
+  @Test
+  void aTerminatedAccountIsRefused_andNothingIsWritten() {
+    UUID terminated = UUID.randomUUID();
     repo.bootstrapActive(terminated, "seed");
-    repo.applyTransition(terminated, 0, AccountStandingState.Terminated, "seed");
+    dev.kpssos.platform.account.AccountLifecycleSeeds.terminate(runtime.dataSource(), terminated);
     String before = snapshot();
 
-    assertThatThrownBy(() -> service.request(self(suspended), suspended)).isInstanceOf(AccountDeletionRequestNotAllowedException.class);
     assertThatThrownBy(() -> service.request(self(terminated), terminated)).isInstanceOf(AccountDeletionRequestNotAllowedException.class);
     assertThat(snapshot()).isEqualTo(before);
   }
 
   @Test
-  void theDatabasePrimitiveItselfRefusesEveryNonActiveStanding_andAStaleVersion() {
-    UUID suspended = UUID.randomUUID();
-    repo.bootstrapActive(suspended, "seed");
-    repo.applyTransition(suspended, 0, AccountStandingState.Suspended, "seed");
+  void theDatabasePrimitiveItselfRefusesPendingAndTerminatedStandings_andAStaleVersion() {
+    UUID pending = UUID.randomUUID();
+    repo.bootstrapActive(pending, "seed");
+    dev.kpssos.platform.account.AccountLifecycleSeeds.requestDeletion(runtime.dataSource(), pending);
+    UUID terminated = UUID.randomUUID();
+    repo.bootstrapActive(terminated, "seed");
+    dev.kpssos.platform.account.AccountLifecycleSeeds.terminate(runtime.dataSource(), terminated);
     UUID active = UUID.randomUUID();
     repo.bootstrapActive(active, "seed");
     PostgresAccountDeletionRequestStore store = new PostgresAccountDeletionRequestStore(runtime.dataSource());
     String before = snapshot();
 
-    assertThatThrownBy(() -> store.requestDeletion(suspended, 1, "direct")).isInstanceOf(AccountDeletionRequestNotAllowedException.class);
+    assertThatThrownBy(() -> store.requestDeletion(pending, 1, "direct")).isInstanceOf(AccountDeletionRequestNotAllowedException.class);
+    assertThatThrownBy(() -> store.requestDeletion(terminated, 2, "direct")).isInstanceOf(AccountDeletionRequestNotAllowedException.class);
     assertThatThrownBy(() -> store.requestDeletion(active, 7, "direct"))
         .isInstanceOf(dev.kpssos.platform.account.StaleAccountStandingVersionException.class);
     assertThatThrownBy(() -> store.requestDeletion(UUID.randomUUID(), 0, "direct"))

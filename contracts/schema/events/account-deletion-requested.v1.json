@@ -12,7 +12,7 @@
     "producer": "kpss-account-lifecycle",
     "compatibility": "tolerant-reader",
     "envelopeMajor": 1,
-    "source": "NOT YET IMPLEMENTED. PLATFORM_ARCHITECTURE §FTA35 ('Account Lifecycle authorizes, commits status = pending_deletion, emits account.deletion_requested') + MIGRATION_ROADMAP §M40.1. W2-A wires no producer and NO deletion workflow (that is §M40 / a later stage) — §M12.4 Stage 1."
+    "source": "services/spring-platform V014 :: account_lifecycle.request_account_deletion (SECURITY DEFINER; the transition row, the account.status.changed row and this row are written in ONE call through the internal helper append_account_deletion_requested(uuid, text), which V014 replaces so the envelope carries aggregateVersion = the status_version that transition wrote). PLATFORM_ARCHITECTURE §FTA35 + MIGRATION_ROADMAP §M40.1. Composition-absent: Account Lifecycle stays LEGACY_AUTHORITY, no route invokes it, and NO deletion workflow consumes it yet (§M40, a later stage)."
   },
   "$ref": "#/$defs/AccountDeletionRequestedEvent",
   "$defs": {

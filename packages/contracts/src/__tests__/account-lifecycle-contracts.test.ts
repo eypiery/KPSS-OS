@@ -39,6 +39,10 @@ const ACCOUNT_STANDING = "shared/account-standing.v1.json";
 const ACCOUNT_REGISTERED = "events/account-registered.v1.json";
 const ACCOUNT_STATUS_CHANGED = "events/account-status-changed.v1.json";
 const ACCOUNT_DELETION_REQUESTED = "events/account-deletion-requested.v1.json";
+// W2-OWN-1 / W2-OWN-2 (decided 2026-11-11 by delegated owner authority).
+const ACCOUNT_DELETION_CANCELLED = "events/account-deletion-cancelled.v1.json";
+const ACCOUNT_RESTRICTIONS_CHANGED = "events/account-restrictions-changed.v1.json";
+const W2_OWN_RESTRICTIONS = ["global_lock", "step_up_required"] as const;
 const CMD_REQUEST_DELETION = "commands/account.request-deletion.v1.json";
 const CMD_SUSPEND = "commands/account.suspend.v1.json";
 const CMD_REACTIVATE = "commands/account.reactivate.v1.json";
@@ -48,6 +52,8 @@ const ACCOUNT_MODULES = [
   ACCOUNT_REGISTERED,
   ACCOUNT_STATUS_CHANGED,
   ACCOUNT_DELETION_REQUESTED,
+  ACCOUNT_DELETION_CANCELLED,
+  ACCOUNT_RESTRICTIONS_CHANGED,
   CMD_REQUEST_DELETION,
   CMD_SUSPEND,
   CMD_REACTIVATE,
@@ -82,7 +88,7 @@ function enrichedEvent(type: string, payload: unknown, over: Record<string, unkn
 // ==========================================================================
 
 describe("W2-A Account Lifecycle — canonical registry + coverage", () => {
-  it("all seven Stage-1 modules are registered with canonical $id + Draft 2020-12", async () => {
+  it("all seven Stage-1 modules + the two W2-OWN events are registered with canonical $id + Draft 2020-12", async () => {
     const reg = await loadRegistry();
     for (const rel of ACCOUNT_MODULES) {
       const mod = reg.byId.get(id(rel));
@@ -105,8 +111,10 @@ describe("W2-A Account Lifecycle — canonical registry + coverage", () => {
       "command:account.reactivateAccount", // §M12.4 Stage 6 "admin suspend/reactivate flows" + §FTA6 `reactivated` discriminator
       "command:account.requestAccountDeletion", // §FTA6 / §FTA35 / §M12.1 "the user-facing RequestAccountDeletion command"
       "command:account.suspendAccount", // §M12.3 / Phase-12 "SuspendAccount command"
+      "event:account.deletion_cancelled", // W2-OWN-1 (2026-11-11): pending_deletion -> prior standing within the grace window
       "event:account.deletion_requested", // §M40.1 / §FTA35 tombstone + workflow trigger
       "event:account.registered", // §M12.2 lazy-init trigger
+      "event:account.restrictions.changed", // W2-OWN-2 (2026-11-11): §M12.1 platform-global restrictions { global_lock, step_up_required }
       "event:account.status.changed", // §M12.1 / §FTA6 backbone standing event
       "query:account.getMaterializationEligibility", // W4-G §M40.1 — ONE minimal fact (may this learner be materialized?), never the standing
       "shared:account.standing", // §FTA6 / §M12.1 AccountStanding representation
@@ -607,6 +615,93 @@ describe("W2-A Account Lifecycle — command contracts (self-service vs administ
   });
 });
 
+describe("W2-OWN-1 / W2-OWN-2 — the deletion-cancellation and restriction events (decided 2026-11-11 by delegated owner authority)", () => {
+  const MODULES = [
+    {
+      rel: ACCOUNT_DELETION_CANCELLED,
+      event: "AccountDeletionCancelledEvent",
+      type: "account.deletion_cancelled",
+      payload: { userId: UUID_A, restoredStanding: "suspended" },
+    },
+    {
+      rel: ACCOUNT_RESTRICTIONS_CHANGED,
+      event: "AccountRestrictionsChangedEvent",
+      type: "account.restrictions.changed",
+      payload: { userId: UUID_A, restriction: "global_lock", change: "set", restrictions: ["global_lock"] },
+    },
+  ] as const;
+
+  it("both compose over the CANONICAL EventEnvelope and are pinned to envelope major 1", async () => {
+    const reg = await loadRegistry();
+    for (const { rel, event } of MODULES) {
+      const mod = reg.byId.get(id(rel))!;
+      expect(mod.doc.$defs[event].allOf[0].$ref, rel).toBe("https://contracts.kpss-os.dev/schema/shared/event-envelope.v1.json#/$defs/EventEnvelope");
+      expect(mod.xContract.version).toBe(1);
+      expect(mod.xContract.envelopeMajor).toBe(1);
+      expect(mod.xContract.producer).toBe("kpss-account-lifecycle");
+      expect(mod.xContract.aggregateType).toBe("account");
+      expect(mod.doc.$defs[`${event.replace(/Event$/, "")}EnvelopeVersion`].pattern).toBe(`^${mod.xContract.version}\\.\\d+\\.\\d+$`);
+    }
+  });
+
+  it("both are the STRICT enriched shape AND require aggregateVersion (one per-account status sequence)", async () => {
+    const { def } = await resolveGraph();
+    for (const { rel, event, type, payload } of MODULES) {
+      const v = def(rel, event);
+      const ok = enrichedEvent(type, payload, { aggregateVersion: 9 });
+      expect(v(ok), `${rel} accepts a well-formed event`).toBe(true);
+      for (const key of ["correlationId", "causationId", "aggregateType", "aggregateId", "aggregateVersion", "payload"]) {
+        const c: Record<string, unknown> = { ...ok };
+        delete c[key];
+        expect(v(c), `${rel} missing ${key}`).toBe(false);
+      }
+      expect(v({ ...ok, aggregateVersion: -1 })).toBe(false);
+      expect(v({ ...ok, version: "2.0.0" })).toBe(false);
+      expect(v({ ...ok, type: "account.status.changed" })).toBe(false);
+    }
+  });
+
+  it("the restriction vocabulary is EXACTLY { global_lock, step_up_required } and the change is EXACTLY { set, cleared }", async () => {
+    const reg = await loadRegistry();
+    const defs = reg.byId.get(id(ACCOUNT_RESTRICTIONS_CHANGED))!.doc.$defs;
+    expect(defs.AccountRestriction.enum).toEqual([...W2_OWN_RESTRICTIONS]);
+    expect(defs.AccountRestrictionChange.enum).toEqual(["set", "cleared"]);
+    const { def } = await resolveGraph();
+    const p = def(ACCOUNT_RESTRICTIONS_CHANGED, "AccountRestrictionsChangedPayload");
+    expect(p({ userId: UUID_A, restriction: "step_up_required", change: "cleared", restrictions: [] })).toBe(true);
+    expect(p({ userId: UUID_A, restriction: "banned", change: "set", restrictions: ["banned"] })).toBe(false);
+    expect(p({ userId: UUID_A, restriction: "global_lock", change: "added", restrictions: ["global_lock"] })).toBe(false);
+    expect(p({ userId: UUID_A, restriction: "global_lock", change: "set", restrictions: ["global_lock", "global_lock"] })).toBe(false);
+    expect(p({ userId: UUID_A, restriction: "global_lock", change: "set" })).toBe(false);
+  });
+
+  it("the payloads carry only canonical semantics — no actor, reason, credential, profile or KE-role field", async () => {
+    const reg = await loadRegistry();
+    expect(Object.keys(reg.byId.get(id(ACCOUNT_DELETION_CANCELLED))!.doc.$defs.AccountDeletionCancelledPayload.properties).sort()).toEqual([
+      "restoredStanding",
+      "userId",
+    ]);
+    expect(Object.keys(reg.byId.get(id(ACCOUNT_RESTRICTIONS_CHANGED))!.doc.$defs.AccountRestrictionsChangedPayload.properties).sort()).toEqual([
+      "change",
+      "restriction",
+      "restrictions",
+      "userId",
+    ]);
+  });
+
+  it("the restored standing reuses the ONE shared standing enum (no second vocabulary)", async () => {
+    const reg = await loadRegistry();
+    const prop = reg.byId.get(id(ACCOUNT_DELETION_CANCELLED))!.doc.$defs.AccountDeletionCancelledPayload.properties.restoredStanding;
+    expect(prop.$ref).toBe("https://contracts.kpss-os.dev/schema/shared/account-standing.v1.json#/$defs/AccountStandingState");
+  });
+
+  it("the v1 standing / status-change vocabularies are UNCHANGED by the owner decisions", async () => {
+    const reg = await loadRegistry();
+    expect(reg.byId.get(id(ACCOUNT_STANDING))!.doc.$defs.AccountStandingState.enum).toEqual([...CANONICAL_STANDING_STATES]);
+    expect(reg.byId.get(id(ACCOUNT_STATUS_CHANGED))!.doc.$defs.AccountStatusChange.enum).toEqual([...FTA6_STATUS_CHANGE_DISCRIMINATOR]);
+  });
+});
+
 describe("W2-A Account Lifecycle — generated targets are current (contract test #4-6, #16)", () => {
   it("the account contracts appear in every generated runtime target", async () => {
     const ts = await fs.readFile(path.join(REPO_ROOT, "packages/contracts/src/generated/contracts.ts"), "utf8");
@@ -638,6 +733,14 @@ describe("W2-A Account Lifecycle — generated targets are current (contract tes
       "AccountDeletionRequestedEvent",
       "AccountDeletionRequestedEventType",
       "AccountDeletionRequestedPayload",
+      "AccountDeletionCancelledEvent",
+      "AccountDeletionCancelledEventType",
+      "AccountDeletionCancelledPayload",
+      "AccountRestrictionsChangedEvent",
+      "AccountRestrictionsChangedEventType",
+      "AccountRestrictionsChangedPayload",
+      "AccountRestriction",
+      "AccountRestrictionChange",
       "RequestAccountDeletionResponse",
       "SuspendAccountRequest",
       "SuspendAccountResponse",

@@ -37,6 +37,7 @@ final class ShadowBackboneHarness implements AutoCloseable {
 
   private final String sourceDb;
   private final String backboneDb;
+  private final String backboneUrl;
   private final HikariDataSource sourceDs;
   private final HikariDataSource backboneAdminDs;
   private final HikariDataSource backboneReaderDs;
@@ -60,6 +61,7 @@ final class ShadowBackboneHarness implements AutoCloseable {
 
     String sourceUrl = PostgresSupport.createDatabase(sourceDb);
     String backboneUrl = PostgresSupport.createDatabase(backboneDb);
+    this.backboneUrl = backboneUrl;
     cleanups.push(() -> PostgresSupport.dropDatabaseIfExists(sourceDb));
     cleanups.push(() -> PostgresSupport.dropDatabaseIfExists(backboneDb));
 
@@ -133,6 +135,11 @@ final class ShadowBackboneHarness implements AutoCloseable {
 
   HikariDataSource backboneReaderDataSource() {
     return backboneReaderDs;
+  }
+
+  /** The JDBC URL of the disposable backbone database (for a cross-runtime producer writing to it). */
+  String backboneJdbcUrl() {
+    return backboneUrl;
   }
 
   HikariDataSource backboneAdminDataSource() {

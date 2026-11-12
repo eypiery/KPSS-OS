@@ -41,6 +41,8 @@ export const MODULE_ORDER = [
   "events/account-registered.v1.json",
   "events/account-status-changed.v1.json",
   "events/account-deletion-requested.v1.json",
+  "events/account-deletion-cancelled.v1.json",
+  "events/account-restrictions-changed.v1.json",
   "events/exam-version-published.v1.json",
   "events/curriculum-version-published.v1.json",
   "events/preparation-created.v1.json",

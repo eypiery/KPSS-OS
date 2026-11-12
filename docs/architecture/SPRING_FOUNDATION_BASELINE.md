@@ -44,7 +44,9 @@ No business context, entity, invariant or command is introduced:
 > *Historical fence of the M9.6 baseline only.* The `NOT_STARTED` lines below describe what this foundation baseline
 > itself did not implement. Account Lifecycle (Wave 2) and Exam Catalog / Curriculum Registry / Preparation (Wave 3)
 > have since been implemented locally and non-authoritatively — current state: `WAVE2_CLOSURE.md`,
-> `WAVE3_CLOSURE.md` (both `DEV_READY — PARTIAL`, not `EXTERNAL_CERTIFIED`).
+> `WAVE3_CLOSURE.md` (Wave 2 `DEV_READY — PASS, CLOSED (2026-11-11)`; Wave 3 `DEV_READY — PASS, CLOSED
+> (2026-11-11)`, topic↔concept mapping carved out by `W3-OWN-1`; both local only — no authority has moved and
+> neither is `EXTERNAL_CERTIFIED`).
 
 - **Account Lifecycle** — `NOT_STARTED` (Wave 2).
 - **Preparation, Exam Catalog, Curriculum Registry, Knowledge Engine, Question Bank,

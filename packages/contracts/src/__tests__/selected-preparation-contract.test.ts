@@ -1,10 +1,8 @@
 /**
- * @fileoverview W3-F — `preparation.getSelectedPreparation` (MIGRATION_ROADMAP §M13.4): the neutral,
- * transport-UNBOUND contract for "authenticated user → selected Preparation", and its cross-runtime
- * conformance.
- *
- * Contract-only. There is NO Node→Spring client, NO route, NO base URL and NO BFF call site here — the
- * tests below prove that stays true. The golden vectors are the SAME language-neutral file the Java suite
+ * @fileoverview W3-F — `preparation.getSelectedPreparation` (MIGRATION_ROADMAP §M13.4): the neutral
+ * contract for "authenticated user → selected Preparation", and its cross-runtime conformance. Its transport
+ * is BOUND to exactly one internal GET of the Spring owner (owner decision W3-OWN-4, decided 2026-11-11 by
+ * delegated owner authority) — the tests below pin that binding and that nothing wider exists. The golden vectors are the SAME language-neutral file the Java suite
  * reads (`contracts/conformance/preparation.get-selected-preparation.v1.golden.json`), so
  * Java representation = generated neutral contract = TypeScript interpretation.
  *
@@ -425,17 +423,25 @@ describe("W3-F — golden vectors: TypeScript interprets exactly what Java produ
 });
 
 // ---------------------------------------------------------------------------------------------------------
-describe("W3-F — the transport stays UNBOUND and nothing in the BFF changed", () => {
-  it("the contract declares transport NOT BOUND and defines no route, method or status", () => {
+describe("W3-F / W3-OWN-4 / W3-N7 — the transport is bound to exactly the one internal GET and the BFF has exactly one consumer (dashboard-data.ts via learner-home-scope.ts)", () => {
+  it("the contract binds exactly the one internal GET (BFF workload + delegated user, exact-empty) and defines no separate route, method or status key", () => {
     const xc = schema["x-contract"];
-    expect(String(xc.transport)).toMatch(/^NOT BOUND/);
+    const transport = String(xc.transport);
+    expect(transport).toMatch(/^GET \/v1\/internal\/preparation\/selected — internal only/);
+    expect(transport).toContain("caller `core`");
+    expect(transport).toContain("delegated end user");
+    expect(transport).toContain("exact-empty");
+    expect(transport).toContain("NO_SELECTED_PREPARATION -> NOT_FOUND");
+    expect(transport).toContain("W3-OWN-4");
+    expect(transport).not.toMatch(/\b(POST|PUT|PATCH|DELETE)\b/);
+    expect(transport).not.toMatch(/userId=|x-user-id/i); // never a client-controlled identity
     expect(xc.kind).toBe("query");
     expect(xc.name).toBe("preparation.getSelectedPreparation");
     for (const forbidden of ["route", "path", "url", "endpoint", "method", "status", "statusCode", "baseUrl", "rpc", "grpc"]) {
       expect(Object.keys(xc), forbidden).not.toContain(forbidden);
     }
     const manifestEntry = NEUTRAL_CONTRACT_MANIFEST.find((e) => e.name === "preparation.getSelectedPreparation");
-    expect(String(manifestEntry?.transport)).toMatch(/^NOT BOUND/);
+    expect(String(manifestEntry?.transport)).toBe(transport);
   });
 
   async function walk(dir: string, into: string[] = []): Promise<string[]> {
@@ -451,21 +457,132 @@ describe("W3-F — the transport stays UNBOUND and nothing in the BFF changed", 
     return into;
   }
 
-  it("no BFF file (actions / app / api-edge / application) references the selected-Preparation contract", async () => {
+  const BFF_DIRS = ["src/actions", "src/app", "src/lib/api-edge", "src/application", "src/features"] as const;
+  const ADAPTER_MODULE = "src/lib/preparation/selected-preparation.ts";
+  const SCOPE_MODULE = "src/lib/preparation/learner-home-scope.ts";
+  const APPROVED_BFF_CONSUMER = "src/app/(app)/dashboard-data.ts";
+
+  const toRepoPath = (abs: string) => path.relative(REPO_ROOT, abs).split(path.sep).join("/");
+
+  /** Resolves one import specifier of `fromRepoPath` to a repo-relative src/ file, or null (package / non-src target). */
+  function resolveSrcImport(fromRepoPath: string, specifier: string, exists: (repoPath: string) => boolean): string | null {
+    let base: string;
+    if (specifier.startsWith("@/")) base = `src/${specifier.slice(2)}`;
+    else if (specifier.startsWith("./") || specifier.startsWith("../")) base = path.posix.join(path.posix.dirname(fromRepoPath), specifier);
+    else return null;
+    if (!base.startsWith("src/")) return null;
+    for (const candidate of [base, `${base}.ts`, `${base}.tsx`, `${base}/index.ts`, `${base}/index.tsx`]) {
+      if (/\.(ts|tsx)$/.test(candidate) && exists(candidate)) return candidate;
+    }
+    return null;
+  }
+
+  /** Static, re-export, `require` and dynamic `import()` edges of every src/ module, read lazily from disk. */
+  function createImportGraph(srcFiles: ReadonlySet<string>) {
+    const cache = new Map<string, Promise<string[]>>();
+    const exists = (repoPath: string) => srcFiles.has(repoPath);
+    const edges = (repoPath: string): Promise<string[]> => {
+      let pending = cache.get(repoPath);
+      if (!pending) {
+        pending = readFile(path.join(REPO_ROOT, repoPath), "utf8").then((source) =>
+          ts
+            .preProcessFile(source, true, true)
+            .importedFiles.map((ref) => resolveSrcImport(repoPath, ref.fileName, exists))
+            .filter((target): target is string => target !== null),
+        );
+        cache.set(repoPath, pending);
+      }
+      return pending;
+    };
+    /** Every src/ module reachable from `start`, never expanding through the modules in `stopAt`. */
+    const reachable = async (start: string, stopAt: ReadonlySet<string>): Promise<Set<string>> => {
+      const seen = new Set<string>();
+      const queue = [start];
+      while (queue.length > 0) {
+        const current = queue.pop()!;
+        for (const next of await edges(current)) {
+          if (seen.has(next)) continue;
+          seen.add(next);
+          if (!stopAt.has(next)) queue.push(next);
+        }
+      }
+      return seen;
+    };
+    return { edges, reachable };
+  }
+
+  async function allSrcModules(): Promise<Set<string>> {
+    const files = new Set<string>();
+    async function visit(dir: string) {
+      for (const entry of await readdir(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) {
+          if (entry.name !== "node_modules") await visit(full);
+        } else if (/\.(ts|tsx)$/.test(entry.name)) {
+          files.add(toRepoPath(full));
+        }
+      }
+    }
+    await visit(path.join(REPO_ROOT, "src"));
+    return files;
+  }
+
+  it("no BFF file (actions / app / api-edge / application / features) names the selected-Preparation contract", async () => {
     const offenders: string[] = [];
-    for (const dir of ["src/actions", "src/app", "src/lib/api-edge", "src/application", "src/features"]) {
+    for (const dir of BFF_DIRS) {
       for (const file of await walk(path.join(REPO_ROOT, dir))) {
         if (/getSelectedPreparation|GetSelectedPreparation|get-selected-preparation|selectedPreparation/i.test(await readFile(file, "utf8"))) {
-          offenders.push(path.relative(REPO_ROOT, file));
+          offenders.push(toRepoPath(file));
         }
       }
     }
     expect(offenders).toEqual([]);
   });
 
+  it("W3-N7 — the ONLY BFF path to the selected-Preparation adapter is dashboard-data.ts → learner-home-scope.ts (import graph, not names)", async () => {
+    // W3-N7 (WAVE3_CLOSURE.md) deliberately gives the BFF page layer exactly one consumer of this contract: the dashboard's
+    // LearnerHome read (`src/app/(app)/dashboard-data.ts`), through the scope binding (`learner-home-scope.ts`), which is
+    // the only importer of the adapter. Imports are followed transitively (static, re-export, require, dynamic import),
+    // so a renamed helper or an intermediate module cannot hide a second consumer.
+    const srcFiles = await allSrcModules();
+    for (const required of [ADAPTER_MODULE, SCOPE_MODULE, APPROVED_BFF_CONSUMER]) expect(srcFiles.has(required), required).toBe(true);
+    const graph = createImportGraph(srcFiles);
+    const contractModules = new Set([ADAPTER_MODULE, SCOPE_MODULE]);
+
+    // (1) the scope binding imports the adapter directly; the approved consumer imports the scope binding, never the adapter
+    expect(await graph.edges(SCOPE_MODULE)).toContain(ADAPTER_MODULE);
+    const consumerEdges = await graph.edges(APPROVED_BFF_CONSUMER);
+    expect(consumerEdges).toContain(SCOPE_MODULE);
+    expect(consumerEdges).not.toContain(ADAPTER_MODULE);
+    // ...and reaches the adapter ONLY through the scope binding
+    expect([...(await graph.reachable(APPROVED_BFF_CONSUMER, new Set([SCOPE_MODULE])))].filter((m) => m === ADAPTER_MODULE)).toEqual([]);
+
+    // (2) no other BFF file reaches either module except by going through the approved consumer
+    const offenders: string[] = [];
+    for (const dir of BFF_DIRS) {
+      for (const file of await walk(path.join(REPO_ROOT, dir))) {
+        const repoPath = toRepoPath(file);
+        if (repoPath === APPROVED_BFF_CONSUMER) continue;
+        const reached = await graph.reachable(repoPath, new Set([APPROVED_BFF_CONSUMER]));
+        for (const target of contractModules) if (reached.has(target)) offenders.push(`${repoPath} -> ${target}`);
+      }
+    }
+    expect(offenders).toEqual([]);
+
+    // (3) outside the BFF, no production module other than the scope binding imports the adapter, and no production
+    //     module other than the approved consumer imports the scope binding (tests / test drivers excluded)
+    const directImporters = new Map<string, string[]>([[ADAPTER_MODULE, []], [SCOPE_MODULE, []]]);
+    for (const file of srcFiles) {
+      if (/(^|\/)(__tests__|test)\//.test(file) || /\.test\.(ts|tsx)$/.test(file)) continue;
+      for (const target of await graph.edges(file)) directImporters.get(target)?.push(file);
+    }
+    expect(directImporters.get(ADAPTER_MODULE)).toEqual([SCOPE_MODULE]);
+    expect(directImporters.get(SCOPE_MODULE)).toEqual([APPROVED_BFF_CONSUMER]);
+  });
+
   it("the ONLY Node→Spring preparation client is the flag-gated W3-N2 selected-Preparation adapter (src/lib/preparation)", async () => {
-    // W3-N2 (MIGRATION_ROADMAP §M13.4) deliberately adds exactly one BFF reader of this contract, outside the BFF
-    // route / action / api-edge surface checked above. Nothing else in src/lib may configure a Spring / Preparation client.
+    // W3-N2 (MIGRATION_ROADMAP §M13.4) adds exactly one Node reader of this contract, in src/lib/preparation; its only BFF
+    // consumer is the W3-N7 dashboard read pinned above. Nothing else in src/lib may configure a Spring / Preparation client.
     const APPROVED = "src/lib/preparation/selected-preparation.ts";
     const apiEdge = await readdir(path.join(REPO_ROOT, "src/lib/api-edge"));
     expect(apiEdge.filter((f) => /prepar|spring/i.test(f))).toEqual([]);

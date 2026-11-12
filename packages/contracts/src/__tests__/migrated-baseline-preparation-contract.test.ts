@@ -334,7 +334,9 @@ describe("W4-C — existing Preparation contracts are untouched", () => {
   // bytes — semantics, wording or transport status — fails here and needs its own, separately authorized contract slice.
   const ACCEPTED: Array<[string, string]> = [
     ["shared/preparation.v1.json", "b79f7f81cf7d76de835bf8ed24433df84d49c00fd00a20d4703d7bc880d0ad7d"],
-    ["queries/preparation.get-selected-preparation.v1.json", "b27094da15ffcaa6630a593cf042e4a14fcef736b401b65ad799b4700f3394b5"],
+    // W3-OWN-4 (decided 2026-11-11 by delegated owner authority) — the one separately authorized change: the transport
+    // binding of the selected-Preparation query (x-contract.transport + the matching description sentence).
+    ["queries/preparation.get-selected-preparation.v1.json", "4d075ff9422d279fd27ac75358199a7755b3e06b8ba76a87b3866f5da95f50ec"],
     ["queries/preparation.get-preparation.v1.json", "287a93503ed69dc81c269b2df5ead688e8baa3a0b0f3cbd8f1db27dda6b7899d"],
     ["commands/preparation.create-preparation.v1.json", "b791a4467f7918f33e906ccb7ba2895ed0a1164e77931210c2230c2839135b05"],
     ["events/preparation-created.v1.json", "9f03a68a41d5566b1aed6fbecf32b9edc8ac9130c2b99058687de904e07261bf"],
@@ -344,12 +346,15 @@ describe("W4-C — existing Preparation contracts are untouched", () => {
     expect(sha256(await readFile(path.join(SCHEMA_ROOT, relpath), "utf8"))).toBe(hash);
   });
 
-  it("createPreparation, getPreparation and getSelectedPreparation keep their transport UNBOUND; only the new query is bound", () => {
-    for (const name of ["preparation.createPreparation", "preparation.getPreparation", "preparation.getSelectedPreparation"]) {
+  it("createPreparation and getPreparation keep their transport UNBOUND; only the baseline query and (W3-OWN-4) the selected query are bound", () => {
+    for (const name of ["preparation.createPreparation", "preparation.getPreparation"]) {
       expect(String(NEUTRAL_CONTRACT_MANIFEST.find((e) => e.name === name)?.transport), name).toMatch(/^NOT BOUND/);
     }
+    expect(String(NEUTRAL_CONTRACT_MANIFEST.find((e) => e.name === "preparation.getSelectedPreparation")?.transport)).toMatch(
+      /^GET \/v1\/internal\/preparation\/selected /,
+    );
     const bound = NEUTRAL_CONTRACT_MANIFEST.filter((e) => e.name.startsWith("preparation.") && !/^NOT BOUND/.test(String(e.transport ?? "NOT BOUND")));
-    expect(bound.map((e) => e.name)).toEqual(["preparation.getMigratedBaselinePreparation"]);
+    expect(bound.map((e) => e.name).sort()).toEqual(["preparation.getMigratedBaselinePreparation", "preparation.getSelectedPreparation"]);
   });
 
   it("the preparationCreated event is NOT the baseline source — its payload carries no provenance", async () => {

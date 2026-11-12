@@ -61,6 +61,17 @@ public class PostgresAccountStandingRepository implements AccountStandingReposit
   }
 
   @Override
+  public boolean isGloballyLocked(UUID userId) {
+    return Boolean.TRUE.equals(
+        jdbc.sql(
+                "SELECT EXISTS (SELECT 1 FROM account_lifecycle.account_restriction"
+                    + " WHERE user_id = ?::uuid AND restriction = 'global_lock')")
+            .param(userId.toString())
+            .query(Boolean.class)
+            .single());
+  }
+
+  @Override
   public AccountStanding bootstrapActive(UUID userId, String reason) {
     // The primitive is atomic: INSERT active@0 + its first transition row, ON CONFLICT DO
     // NOTHING (an existing pending_deletion / terminated row is returned unchanged — never
@@ -106,6 +117,9 @@ public class PostgresAccountStandingRepository implements AccountStandingReposit
                 + expectedVersion
                 + " does not match the current standing");
       }
+      if (AccountLifecycleSqlStates.NOT_PERMITTED.equals(AccountLifecycleSqlStates.of(failure))) {
+        throw new IllegalAccountStandingTransitionException();
+      }
       throw failure;
     }
   }
@@ -114,7 +128,7 @@ public class PostgresAccountStandingRepository implements AccountStandingReposit
   public List<AccountStandingTransition> transitionsFor(UUID userId) {
     return jdbc
         .sql(
-            "SELECT transition_id, user_id, previous_standing, new_standing, status_version, reason, occurred_at"
+            "SELECT transition_id, user_id, previous_standing, new_standing, status_version, reason, occurred_at, actor_reference"
                 + " FROM account_lifecycle.account_standing_transition WHERE user_id = ?::uuid"
                 + " ORDER BY status_version, occurred_at")
         .param(userId.toString())
@@ -127,7 +141,8 @@ public class PostgresAccountStandingRepository implements AccountStandingReposit
                     AccountStandingState.fromWire(rs.getString("new_standing")),
                     rs.getLong("status_version"),
                     rs.getString("reason"),
-                    rs.getObject("occurred_at", OffsetDateTime.class).toInstant()))
+                    rs.getObject("occurred_at", OffsetDateTime.class).toInstant(),
+                    rs.getString("actor_reference")))
         .list();
   }
 

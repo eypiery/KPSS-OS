@@ -65,7 +65,7 @@ export const migrationGovernance: Record<string, MigrationGovernanceContext> = {
     migrationState: "LEGACY_AUTHORITY",
     currentAuthority: "Core profiles table / Supabase Auth-adjacent application state",
     notes:
-      "Wave 2 Spring pilot is built LOCAL / DEV only (non-authoritative): own schema + role, restartable backfill, event-fed shadow, Stage 5 validation and Stage 6 canary prep. No authority has moved, DEV_READY(2) is PARTIAL (WAVE2_CLOSURE.md), not PASS, and no stage is EXTERNAL_CERTIFIED; Core profiles + Supabase Auth stay authoritative. profiles.ke_role later becomes a Knowledge Engine grant.",
+      "Wave 2 Spring pilot is built LOCAL / DEV only (non-authoritative): own schema + role, restartable backfill, event-fed shadow, Stage 5 validation and Stage 6 canary prep. The full standing transition matrix and the global_lock / step_up_required restrictions (W2-OWN-1 / W2-OWN-2), the 30-day default deletion grace window (W2-OWN-5, validated 1..365 at startup) and the Node producer -> Spring consumer registration proof are built locally. No authority has moved, DEV_READY(2) is PASS, CLOSED (WAVE2_CLOSURE.md) as a local qualification only (closure approved under W2-OWN-4, decided 2026-11-11 by delegated owner authority), and no stage is EXTERNAL_CERTIFIED; Core profiles + Supabase Auth stay authoritative. profiles.ke_role later becomes a Knowledge Engine grant.",
   },
   preparation: {
     label: "Preparation",
@@ -73,7 +73,7 @@ export const migrationGovernance: Record<string, MigrationGovernanceContext> = {
     migrationState: "LEGACY_AUTHORITY",
     currentAuthority: "Core and Node services with single-user KPSS assumptions",
     notes:
-      "Wave 3 Spring Preparation (many per user, selected pointer, restartable migration_baseline) is built LOCAL / DEV only and is non-authoritative; no Node learner schema carries a preparation_id yet and DEV_READY(3) is PARTIAL (WAVE3_CLOSURE.md), not PASS.",
+      "Wave 3 Spring Preparation (many per user, selected pointer, restartable migration_baseline) is built LOCAL / DEV only and is non-authoritative; the BFF can bind its LearnerHome read to the selected Preparation over the bound route only behind the default-off SELECTED_PREPARATION_ADAPTER flag, and no Node learner schema carries a preparation_id yet (forwarding the key to the learner services is a Wave 7 / M19-M20 obligation). DEV_READY(3) is PASS, CLOSED (WAVE3_CLOSURE.md) as a local qualification only: the scope-binding reading of the user-scoped -> Preparation adapter was accepted (W3-OWN-5) and the topic->concept mapping is carved out (W3-OWN-1).",
   },
   "exam-catalog": {
     label: "Exam Catalog",
@@ -81,7 +81,7 @@ export const migrationGovernance: Record<string, MigrationGovernanceContext> = {
     migrationState: "LEGACY_AUTHORITY",
     currentAuthority: "Core curriculum rows and exams-api scoring/result logic",
     notes:
-      "Wave 3 Spring Exam Catalog publishes an immutable KPSS ExamVersion v1 LOCAL / DEV only (non-authoritative); scoring authority stays in exams-api and DEV_READY(3) is PARTIAL (WAVE3_CLOSURE.md), not PASS.",
+      "Wave 3 Spring Exam Catalog publishes an immutable KPSS ExamVersion v1 LOCAL / DEV only (non-authoritative); scoring authority stays in exams-api and DEV_READY(3) is PASS, CLOSED (WAVE3_CLOSURE.md) as a local qualification only, with the topic->concept mapping carved out (W3-OWN-1).",
   },
   "curriculum-registry": {
     label: "Curriculum Registry",
@@ -89,7 +89,7 @@ export const migrationGovernance: Record<string, MigrationGovernanceContext> = {
     migrationState: "LEGACY_AUTHORITY",
     currentAuthority: "Core subjects/topics plus @kpss/curriculum projection",
     notes:
-      "Wave 3 Spring Curriculum Registry publishes an immutable CurriculumVersion v1 LOCAL / DEV only (non-authoritative); Core subjects/topics stay authoritative (written only by src/db/seed/**), the reviewed topic->concept mapping does not exist and DEV_READY(3) is PARTIAL (WAVE3_CLOSURE.md), not PASS.",
+      "Wave 3 Spring Curriculum Registry publishes an immutable CurriculumVersion v1 LOCAL / DEV only (non-authoritative); Core subjects/topics stay authoritative (written only by src/db/seed/**), the reviewed topic->concept mapping does not exist (carved out by W3-OWN-1; it is a human owner task, W3-OWN-2, and blocks Wave 7 local re-keying) and DEV_READY(3) is PASS, CLOSED (WAVE3_CLOSURE.md) as a local qualification only.",
   },
   "knowledge-engine": {
     label: "Knowledge Engine",

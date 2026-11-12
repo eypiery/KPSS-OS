@@ -153,6 +153,72 @@ public final class AccountEventContract {
     assertThat(payloadKeys).as("no completion / purge field can masquerade as a finished deletion").containsExactly("userId");
   }
 
+  /** V014 / W2-OWN-1 — {@code account.deletion_cancelled} parity against its canonical schema. */
+  public static void assertDeletionCancelledParity(JsonNode envelope) {
+    JsonNode contract = schema("contracts/schema/events/account-deletion-cancelled.v1.json");
+    JsonNode narrowing = narrowing(contract, "AccountDeletionCancelledEvent");
+    assertEnvelopeBase(envelope);
+    for (String required : textSet(narrowing.get("required"))) {
+      assertThat(envelope.has(required)).as("account.deletion_cancelled requires %s", required).isTrue();
+    }
+    JsonNode defs = contract.get("$defs");
+    assertThat(envelope.get("type").asText()).isEqualTo(defs.get("AccountDeletionCancelledEventType").get("const").asText());
+    assertThat(
+            Pattern.compile(defs.get("AccountDeletionCancelledEnvelopeVersion").get("pattern").asText())
+                .matcher(envelope.get("version").asText())
+                .matches())
+        .isTrue();
+    assertThat(envelope.get("producer").asText()).isEqualTo(contract.get("x-contract").get("producer").asText());
+    assertThat(envelope.get("aggregateType").asText()).isEqualTo(contract.get("x-contract").get("aggregateType").asText());
+    assertThat(envelope.get("aggregateVersion").isIntegralNumber()).isTrue();
+    assertNewProducerLineage(envelope, narrowing.get("properties"));
+    JsonNode payload = envelope.get("payload");
+    Set<String> payloadKeys = new HashSet<>();
+    payload.fieldNames().forEachRemaining(payloadKeys::add);
+    assertThat(payloadKeys).isEqualTo(textSet(defs.get("AccountDeletionCancelledPayload").get("required")));
+    assertThat(payload.get("userId").asText()).isEqualTo(envelope.get("aggregateId").asText());
+    JsonNode standing = schema("contracts/schema/shared/account-standing.v1.json").get("$defs").get("AccountStandingState");
+    assertThat(textSet(standing.get("enum"))).contains(payload.get("restoredStanding").asText());
+  }
+
+  /** V014 / W2-OWN-2 — {@code account.restrictions.changed} parity against its canonical schema. */
+  public static void assertRestrictionsChangedParity(JsonNode envelope) {
+    JsonNode contract = schema("contracts/schema/events/account-restrictions-changed.v1.json");
+    JsonNode narrowing = narrowing(contract, "AccountRestrictionsChangedEvent");
+    assertEnvelopeBase(envelope);
+    for (String required : textSet(narrowing.get("required"))) {
+      assertThat(envelope.has(required)).as("account.restrictions.changed requires %s", required).isTrue();
+    }
+    JsonNode defs = contract.get("$defs");
+    assertThat(envelope.get("type").asText()).isEqualTo(defs.get("AccountRestrictionsChangedEventType").get("const").asText());
+    assertThat(
+            Pattern.compile(defs.get("AccountRestrictionsChangedEnvelopeVersion").get("pattern").asText())
+                .matcher(envelope.get("version").asText())
+                .matches())
+        .isTrue();
+    assertThat(envelope.get("producer").asText()).isEqualTo(contract.get("x-contract").get("producer").asText());
+    assertThat(envelope.get("aggregateType").asText()).isEqualTo(contract.get("x-contract").get("aggregateType").asText());
+    assertThat(envelope.get("aggregateVersion").isIntegralNumber()).isTrue();
+    assertNewProducerLineage(envelope, narrowing.get("properties"));
+    JsonNode payload = envelope.get("payload");
+    Set<String> payloadKeys = new HashSet<>();
+    payload.fieldNames().forEachRemaining(payloadKeys::add);
+    assertThat(payloadKeys).isEqualTo(textSet(defs.get("AccountRestrictionsChangedPayload").get("required")));
+    assertThat(payload.get("userId").asText()).isEqualTo(envelope.get("aggregateId").asText());
+    Set<String> vocabulary = textSet(defs.get("AccountRestriction").get("enum"));
+    assertThat(vocabulary).contains(payload.get("restriction").asText());
+    assertThat(textSet(defs.get("AccountRestrictionChange").get("enum"))).contains(payload.get("change").asText());
+    assertThat(payload.get("restrictions").isArray()).isTrue();
+    Set<String> seen = new HashSet<>();
+    payload.get("restrictions").forEach(r -> {
+      assertThat(vocabulary).contains(r.asText());
+      assertThat(seen.add(r.asText())).as("restrictions are unique").isTrue();
+    });
+    assertThat(seen.contains(payload.get("restriction").asText()))
+        .as("the full set reflects the change")
+        .isEqualTo("set".equals(payload.get("change").asText()));
+  }
+
   public static JsonNode parse(String json) {
     try {
       return MAPPER.readTree(json);

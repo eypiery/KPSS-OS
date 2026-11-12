@@ -24,8 +24,9 @@ import org.springframework.jdbc.core.simple.JdbcClient;
  * {@code request_account_deletion} (V013), in the same call as the standing mutation — there is
  * no Java producer path, so {@link #append} is refused. The runtime role holds {@code SELECT}
  * only on {@code account_lifecycle.outbox}; claiming and marking go through the narrow
- * {@code SECURITY DEFINER} relay primitives, which only ever see the two {@code account.*}
- * event types — the V008 staff allow-list audit-intent rows in the same table are never claimed,
+ * {@code SECURITY DEFINER} relay primitives, which only ever see the four {@code account.*}
+ * event types (V014 added {@code account.deletion_cancelled} / {@code account.restrictions.changed}) —
+ * the V008 staff allow-list audit-intent rows in the same table are never claimed,
  * marked or published by this store.
  *
  * <p>Every call joins the ambient (relay source) transaction, exactly like the foundation store:
@@ -35,7 +36,8 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 public final class AccountEventOutboxStore extends OutboxStore {
 
   /** The only event types this store claims, marks or reports. */
-  public static final Set<String> ACCOUNT_EVENT_TYPES = Set.of("account.status.changed", "account.deletion_requested");
+  public static final Set<String> ACCOUNT_EVENT_TYPES =
+      Set.of("account.status.changed", "account.deletion_requested", "account.deletion_cancelled", "account.restrictions.changed");
 
   private final JdbcClient jdbc;
   private final ObjectMapper objectMapper;
@@ -100,7 +102,8 @@ public final class AccountEventOutboxStore extends OutboxStore {
                    EXTRACT(EPOCH FROM (now() - min(created_at)))::bigint AS age_seconds
             FROM account_lifecycle.outbox
             WHERE processed_at IS NULL
-              AND event_type IN ('account.status.changed', 'account.deletion_requested')
+              AND event_type IN ('account.status.changed', 'account.deletion_requested',
+                                 'account.deletion_cancelled', 'account.restrictions.changed')
             """)
         .query(
             (rs, rowNum) -> {
@@ -126,7 +129,8 @@ public final class AccountEventOutboxStore extends OutboxStore {
                    envelope::text AS envelope_json, attempt_count
             FROM account_lifecycle.outbox
             WHERE event_id = ?::uuid
-              AND event_type IN ('account.status.changed', 'account.deletion_requested')
+              AND event_type IN ('account.status.changed', 'account.deletion_requested',
+                                 'account.deletion_cancelled', 'account.restrictions.changed')
             """)
         .param(eventId)
         .query(

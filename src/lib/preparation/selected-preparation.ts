@@ -17,7 +17,8 @@
  *
  * SCOPE (honest): this resolves the selection only. It does NOT forward a Preparation key to any learner service: every
  * Progress / Planner / Exams call stays user-scoped (the M19/M20 fence); nothing in this module calls a learner service.
- * The selected pointer is UI routing state, not authorization (§SEC17).
+ * The selected pointer is UI routing state, not authorization (§SEC17). Its production call site (W3-N7) is
+ * `./learner-home-scope.ts`, which binds the dashboard's LearnerHome read model to the resolved Preparation.
  *
  * Flag `SELECTED_PREPARATION_ADAPTER`: only the literal `on` (case-insensitive, trimmed) enables it; unset / anything else
  * is `off`, and `off` makes NO network call and reads no session. Configuration: `SPRING_PLATFORM_BASE_URL` (default

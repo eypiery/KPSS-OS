@@ -717,6 +717,86 @@ type AccountDeletionRequestedPayload struct {
 	UserID string `json:"userId"` // required
 }
 
+// EventEnvelope narrowed to the `account.deletion_cancelled` fact, in the strict enriched new-producer shape (M9.2), PLUS a REQUIRED `aggregateVersion`: the account status version the cancellation transition wrote (the same per-account sequence `account.status.changed` carries), so a consumer can order a cancellation against the request (whose `account.deletion_requested` from this producer carries the `aggregateVersion` its request transition wrote, V014) and drop a stale replay. It SHARES its `aggregateVersion` (and its `correlationId`) with the paired `account.status.changed` of the same cancellation: both announce the one transition, so a consumer that dedupes or orders by `aggregateVersion` alone must also key on `type`. The envelope MAJOR is pinned to this contract's x-contract.version (1).
+type AccountDeletionCancelledEvent struct {
+	EventID          string                            `json:"eventId"`               // required
+	Type             AccountDeletionCancelledEventType `json:"type"`                  // required
+	Version          string                            `json:"version"`               // required
+	OccurredAt       string                            `json:"occurredAt"`            // required
+	TraceID          string                            `json:"traceId"`               // required
+	Producer         string                            `json:"producer"`              // required
+	Payload          AccountDeletionCancelledPayload   `json:"payload"`               // required
+	CorrelationID    string                            `json:"correlationId"`         // required
+	CausationID      *string                           `json:"causationId"`           // required, nullable
+	AggregateType    string                            `json:"aggregateType"`         // required
+	AggregateID      string                            `json:"aggregateId"`           // required
+	AggregateVersion int64                             `json:"aggregateVersion"`      // required
+	Traceparent      *string                           `json:"traceparent,omitempty"` // optional
+	Tracestate       *string                           `json:"tracestate,omitempty"`  // optional
+}
+
+// Discriminant literal for this event contract. It is a CANCELLATION of a pending request — never `account.reactivated` / `account.restored` of a terminated account.
+type AccountDeletionCancelledEventType string
+
+const (
+	AccountDeletionCancelledEventTypeAccountDeletionCancelled AccountDeletionCancelledEventType = "account.deletion_cancelled"
+)
+
+// Bounded payload: stable identifiers + the restored standing only (§C9.1). The cancellation time is the envelope `occurredAt`. No profile data, no credentials, no actor identity.
+type AccountDeletionCancelledPayload struct {
+	UserID           string               `json:"userId"`           // required
+	RestoredStanding AccountStandingState `json:"restoredStanding"` // required
+}
+
+// EventEnvelope narrowed to the `account.restrictions.changed` fact, in the strict enriched new-producer shape (M9.2), PLUS a REQUIRED `aggregateVersion`: the per-account status version the change wrote (the same monotonic sequence `account.status.changed` carries — one clock per account). A projection uses it for ordering, idempotency (an already-applied version is a no-op) and stale-event rejection. The envelope MAJOR is pinned to this contract's x-contract.version (1).
+type AccountRestrictionsChangedEvent struct {
+	EventID          string                              `json:"eventId"`               // required
+	Type             AccountRestrictionsChangedEventType `json:"type"`                  // required
+	Version          string                              `json:"version"`               // required
+	OccurredAt       string                              `json:"occurredAt"`            // required
+	TraceID          string                              `json:"traceId"`               // required
+	Producer         string                              `json:"producer"`              // required
+	Payload          AccountRestrictionsChangedPayload   `json:"payload"`               // required
+	CorrelationID    string                              `json:"correlationId"`         // required
+	CausationID      *string                             `json:"causationId"`           // required, nullable
+	AggregateType    string                              `json:"aggregateType"`         // required
+	AggregateID      string                              `json:"aggregateId"`           // required
+	AggregateVersion int64                               `json:"aggregateVersion"`      // required
+	Traceparent      *string                             `json:"traceparent,omitempty"` // optional
+	Tracestate       *string                             `json:"tracestate,omitempty"`  // optional
+}
+
+// Discriminant literal for this event contract.
+type AccountRestrictionsChangedEventType string
+
+const (
+	AccountRestrictionsChangedEventTypeAccountRestrictionsChanged AccountRestrictionsChangedEventType = "account.restrictions.changed"
+)
+
+// The exact platform-global account-security restriction vocabulary (owner decision W2-OWN-2). Exact wire literals; MUST NOT be renamed or extended in v1. `global_lock` = every authenticated action of the account is refused; `step_up_required` = sensitive actions require a recent re-authentication.
+type AccountRestriction string
+
+const (
+	AccountRestrictionGlobalLock     AccountRestriction = "global_lock"
+	AccountRestrictionStepUpRequired AccountRestriction = "step_up_required"
+)
+
+// Which change this event records for `restriction`: `set` (the restriction now applies) or `cleared` (it no longer applies).
+type AccountRestrictionChange string
+
+const (
+	AccountRestrictionChangeSet     AccountRestrictionChange = "set"
+	AccountRestrictionChangeCleared AccountRestrictionChange = "cleared"
+)
+
+// Bounded payload (§C9.1): sufficient for a downstream security projection to update WITHOUT a synchronous Account Lifecycle lookup. `restriction` + `change` name the one change; `restrictions` is the COMPLETE set of restrictions in force AFTER it (a projection sets its local set to exactly this value).
+type AccountRestrictionsChangedPayload struct {
+	UserID       string                   `json:"userId"`       // required
+	Restriction  AccountRestriction       `json:"restriction"`  // required
+	Change       AccountRestrictionChange `json:"change"`       // required
+	Restrictions []AccountRestriction     `json:"restrictions"` // required
+}
+
 // EventEnvelope narrowed to the `examCatalog.examVersionPublished` fact, in the strict enriched new-producer shape (M9.2).
 type ExamVersionPublishedEvent struct {
 	EventID          string                        `json:"eventId"`                    // required

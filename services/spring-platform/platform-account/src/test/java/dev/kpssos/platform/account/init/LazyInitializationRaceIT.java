@@ -94,7 +94,7 @@ class LazyInitializationRaceIT {
   void aTombstonedAccountIsNeverResurrected_evenIfTheProviderStillConfirmsIt() {
     UUID user = UUID.randomUUID();
     repo.bootstrapActive(user, "seed");
-    repo.applyTransition(user, 0, AccountStandingState.PendingDeletion, "seed");
+    dev.kpssos.platform.account.AccountLifecycleSeeds.requestDeletion(runtime.dataSource(), user); // V014: the dedicated primitive
     LazyAccountStandingInitializer lazy =
         new LazyAccountStandingInitializer(repo, new SyntheticIdentityConfirmation().with(user, IdentityConfirmation.CONFIRMED));
 

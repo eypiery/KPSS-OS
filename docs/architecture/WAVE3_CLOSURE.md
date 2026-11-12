@@ -6,130 +6,126 @@ local qualification state of Wave 3 only; it adds no new rule and changes nothin
 normative text of `MIGRATION_ROADMAP.md`. Templates: the Wave 1 closure (`535f7a3`, `SPRING_FOUNDATION_BASELINE.md`)
 and the Wave 4 closure (`WAVE4_REMAINING_PLAN.md` "Wave 4 DEV_READY closure").
 
-> **Wave 3 status: `DEV_READY` — PARTIAL (2026-11-11).** NOT PASS, NOT CLOSED, and NOT `EXTERNAL_CERTIFIED(3)`.
+> **Wave 3 status: `DEV_READY` — PASS, CLOSED (2026-11-11), topic↔concept mapping carved out by `W3-OWN-1`.** A
+> local / hermetic qualification only, NOT `EXTERNAL_CERTIFIED(3)`: every gate in `DEFERRED_EXTERNAL_GATES.md` §4B
+> stays `DEFERRED`, and "CLOSED" here is the local `DEV_READY` closure only. No authority has moved; Exam Catalog,
+> Curriculum Registry and Preparation stay `LEGACY_AUTHORITY`.
 >
-> The three Spring contexts (Curriculum Registry, Exam Catalog, Preparation), their contracts, the KPSS v1
-> publication path, the deterministic ids, the topic↔concept governance gate, the migrated-baseline Preparation
-> logic, the selected-pointer read route (opt-in flag until `W3-OWN-4`), the BFF selection resolver, the legacy
-> learner-state evidence routes, the curriculum snapshot exporter and the Core write guard are all built and tested
-> locally. The BFF piece is a resolver only: it does not forward to any learner endpoint and nothing calls it yet
-> (see item 2). Two §M13.5 exit-gate items are
-> **local requirements that are not met** and are not deferrable under §M8.1 (they are not external / provider / CI
-> evidence):
+> **What changed from PARTIAL:** the §M13.4 exit item "user-scoped → Preparation adapter round-trips" was
+> PENDING_REVIEW because what is built forwards no key: it is a scope binding (the LearnerHome read model is served
+> only when its `preparationId` equals Spring's selection, otherwise the user-scoped fallback), and every Progress /
+> Planner / Exams / Analytics call stays user-scoped. `W3-OWN-5` (decided 2026-11-11 by delegated owner authority)
+> ACCEPTS that reading: §M13.4's user-scoped → Preparation compatibility is satisfied locally by the selected-Preparation
+> route plus the BFF adapter binding the preparation scope of LearnerHome, because no learner service accepts a
+> Preparation key until M19 / M20. Forwarding the key to the learner services is a **later-wave obligation** (Wave 7,
+> recorded here and in `DEFERRED_EXTERNAL_GATES.md` §4B). The row is DONE_LOCAL with that scope note, so under
+> `W3-OWN-1` the status is PASS, CLOSED.
 >
-> 1. **`topic → concept` mapping "generated, reviewed, and validated"** — the governance gate exists (W3-E, V012:
->    proposal / review / seal tables and the seal check), but no reviewed KPSS mapping exists. It needs a human
->    review exercise (owner action `W3-OWN-2`) and a Knowledge Engine concept source (`ConceptCatalogView` has no
->    adapter — Wave 5 work). This cannot be simulated.
-> 2. **"every learner has one migrated Preparation with a resolving selected pointer" and "the user-scoped →
->    Preparation adapter round-trips"** — the baseline and the selected pointer are proven in Spring (ITs against
->    stub owners), and the Node side can resolve the pointer against a stand-in Spring owner. But §M13.4 defines the
->    adapter as one that "resolves user_id → selected preparation_id **and forwards**", and the Node module
->    (`src/lib/preparation/selected-preparation.ts`) does NOT forward: its own header says it calls no learner
->    service, and no production module imports it (only tests). So the adapter half is **not met in Node**, not
->    merely unproven across runtimes. Two pieces of local work are missing: the forwarding wiring of at least one
->    user-scoped BFF learner endpoint through the adapter (`W3-N7`, not built), and the cross-runtime proof (`W3-N6`,
->    `src/test/w3-dev-ready-e2e.test.ts`: real Spring + real local Node owners + disposable learners → local
->    bootstrap → selected pointer → that forwarding endpoint round trip), which has **not been built or run**.
+> The topic↔concept mapping is CARVED OUT by the delegated decision `W3-OWN-1` ("DEV_READY(3) closes with the
+> topic↔concept mapping carved out"). The carved-out mapping stays deferred. It **blocks Wave 7 local re-keying**
+> (§M13.3 "validated before Wave 7") and remains a human owner task once the Wave 5 Knowledge Engine concept source
+> exists (`W3-OWN-2`, a human review exercise that is never simulated).
 >
-> Until both are met (item 1 additionally needs the owner decision `W3-OWN-1` on whether Wave 3 may close with the
-> mapping carved out), Wave 3 may not be recorded as `DEV_READY — PASS`.
+> The other gaps of the earlier PARTIAL record are closed:
+>
+> - **§M13.4 transport** — the selected-Preparation contract transport is BOUND (`W3-OWN-4`) and the Spring route is on
+>   by default. The BFF adapter has a production call site (`W3-N7`), but it stays behind the
+>   `SELECTED_PREPARATION_ADAPTER` flag, which is **off by default** (only the literal `on` enables it). With the flag
+>   unset the dashboard serves the read model unchanged (outcome `unscoped`) and makes no owner call. All §M13.4 adapter
+>   evidence below runs with the flag forced on.
+> - **§M13.4 baseline + selected pointer, §M13.2 legacy-id map + node-for-node reconciliation** — proven across
+>   runtimes by `WaveThreeCrossRuntimeE2EIT` (`W3-N6`): real Spring against the real Node owner HTTP apps (whose
+>   databases are embedded PGlite, not the suite's PostgreSQL 17), the real Node exporter and the real BFF adapter.
+>
+> The out-of-order Wave 4 closure is accepted, local and non-authoritative only (`W3-OWN-3`).
 
-## Governance note — out-of-order closure
+## Delegated owner decisions (decided 2026-11-11 by delegated owner authority)
 
-Wave 4 was recorded `DEV_READY — PASS, CLOSED` (`194d063`) without a `DEV_READY(3)` record. Under the §M8.1
-progression rule, local Wave 4 work needed `DEV_READY(3) = PASS` first. This record does not repair that retroactively:
-`DEV_READY(3)` is PARTIAL, so the Wave 4 closure rests on a prerequisite that is not yet closed. The owner must accept
-or reject that state explicitly (`W3-OWN-3`). `WAVE5_KE_QB_PLAN.md` line 9 already requires `DEV_READY(3)` before
-W5-A; with this record that prerequisite is **not satisfied**.
+| Id | Decision | Effect |
+|---|---|---|
+| `W3-OWN-1` | `DEV_READY(3)` closes with the topic↔concept mapping CARVED OUT. The mapping stays deferred, blocks Wave 7 local re-keying (§M13.3 "validated before Wave 7"), and becomes an owner / human task once the Wave 5 KE concept source exists. **Decided 2026-11-11 by delegated owner authority.** | The M13.3 row below is `CARVED OUT`. Any Wave 7 local slice that re-keys learner state from topics to concepts must first have a sealed, reviewed mapping (V012 seal gate). |
+| `W3-OWN-2` | Unchanged: the reviewed topic→concept mapping is a human review exercise (proposals, review decisions, approval records, seal) after the Wave 5 concept source exists. Never simulated. | Still open (NEEDS_HUMAN), after Wave 5. |
+| `W3-OWN-3` | The out-of-order Wave 4 closure is ACCEPTED (local, non-authoritative only). **Decided 2026-11-11 by delegated owner authority.** | The governance note below is resolved. Wave 4 stays `DEV_READY — PASS, CLOSED`, local only. |
+| `W3-OWN-5` | ACCEPTED: §M13.4's user-scoped → Preparation compatibility is satisfied locally by the selected-Preparation route + the BFF adapter binding the preparation scope of LearnerHome. No learner service accepts a Preparation key until M19 / M20; forwarding the key to them is a later-wave obligation. **Decided 2026-11-11 by delegated owner authority.** | The M13.4 adapter row below is DONE_LOCAL with that scope note; with `W3-OWN-1` the wave status is PASS, CLOSED. The later-wave obligation (BFF forwards the selected `preparation_id` once the Wave 7 learner endpoints accept it; Wave 7 may not close without it) is recorded under "Adapter scope" and in `DEFERRED_EXTERNAL_GATES.md` §4B. Nothing is built or relaxed by this decision: the BFF adapter flag stays off by default and every learner call stays user-scoped. |
+| `W3-OWN-4` | BIND the selected-Preparation contract transport: contract change + generated code + fence updates; the Spring route enabled by default; still only for caller `core` + the delegated user. **Decided 2026-11-11 by delegated owner authority.** | `contracts/schema/queries/preparation.get-selected-preparation.v1.json` binds `GET /v1/internal/preparation/selected` (BFF workload `core` + the delegated user's own token, exact-empty request, `NO_SELECTED_PREPARATION` → NOT_FOUND); generated code regenerated (`contracts:check` current). `SelectedPreparationController` is `@ConditionalOnBooleanProperty(..., matchIfMissing = true)`: on whenever the Preparation datasource is wired; `kpss.platform.preparation.selected-route.enabled=false` is now only a kill switch (`SelectedPreparationKillSwitchIT`). Fences changed by this decision, several of them relaxed (listed in `WAVE2_CLOSURE.md` "Fences and pins changed in this round"): A1 (bound-transport allowlist gains the contract) and A5 (reversed: now requires `matchIfMissing = true`) in `preparation-baseline-fence.test.ts`; the former "transport NOT BOUND" checks and the hash pin in `selected-preparation-contract.test.ts` / `migrated-baseline-preparation-contract.test.ts` and Spring `PreparationTransportStructureTest`, `SelectedPreparationContractTest`, `MigratedBaselinePreparationContractTest` now pin the one bound GET. Extended: the BFF check in `selected-preparation-contract.test.ts` pins exactly one BFF consumer (`dashboard-data.ts` via `learner-home-scope.ts`) by import graph. The BFF adapter flag `SELECTED_PREPARATION_ADAPTER` is not part of this decision and stays off by default. |
 
-Also note: `WAVE5_KE_QB_PLAN.md` plans `V013__provision_knowledge_engine.sql` for W5-A. V013 is now taken by the
-Wave 2 Account Lifecycle migration (`V013__account_lifecycle_status_events_and_deletion_request.sql`, see
-`WAVE2_CLOSURE.md`); W5-A must use the next free version.
+## Governance note — out-of-order closure (resolved)
+
+Wave 4 was recorded `DEV_READY — PASS, CLOSED` (`194d063`) before any `DEV_READY(3)` record existed, against the §M8.1
+progression rule. The owner accepted that state on 2026-11-11 (`W3-OWN-3`, delegated authority), for local,
+non-authoritative work only. `DEV_READY(3)` is now PASS, CLOSED (2026-11-11, `W3-OWN-5` + `W3-OWN-1`), so the
+prerequisite in `WAVE5_KE_QB_PLAN.md` line 9 ("`DEV_READY(3)` before W5-A") is satisfied locally.
+
+`WAVE5_KE_QB_PLAN.md` plans `V013__provision_knowledge_engine.sql` for W5-A. V013, V014 and V015 are taken by the
+Wave 2 Account Lifecycle migrations (`V013__account_lifecycle_status_events_and_deletion_request.sql`,
+`V014__account_lifecycle_transition_matrix_and_restrictions.sql`, `V015__account_lifecycle_deletion_grace_window.sql`);
+W5-A must use the next free version (V016).
 
 ## Exit criteria (§M13)
 
 | §M13 item | Class | Evidence |
 |---|---|---|
 | M13.1 target structures (ExamDefinition / ExamVersion sections, CurriculumVersion, many Preparations per user) | DONE_LOCAL | `3d2a543` vocabulary, `c4c71c1` (+`4e10697`) Curriculum Registry, `24f1e3c` Exam Catalog, `75c39ae` Preparation. Removing Core's `OWNER_USER_ID`, `program_phase` and topic keys belongs to W7 / W8 / W11, not Wave 3. |
-| M13.2 KPSS `ExamVersion` + `CurriculumVersion v1` published and immutable | DONE_LOCAL | V009 / V010 triggers and grants; `CurriculumImportIT`, `ExamCatalogAppIT`, `MigrationHistoryImmutabilityTest`, `WaveThreePinConsistencyTest`. Working tree: `platform-app/.../bootstrap/LocalBootstrapCommand` runs curriculum publish → exam publish → baseline migration → all three reconcilers behind a flag, refused in production (`LocalBootstrapFenceTest`, PG17 `LocalBootstrapIT` run twice, same clean report). Publication in a real environment is `W3-EXT-PUBLICATION`. |
+| M13.2 KPSS `ExamVersion` + `CurriculumVersion v1` published and immutable | DONE_LOCAL · EXTERNAL (deployed publication) | V009 / V010 triggers and grants; `CurriculumImportIT`, `ExamCatalogAppIT`, `MigrationHistoryImmutabilityTest`, `WaveThreePinConsistencyTest`; `LocalBootstrapCommand` (`LocalBootstrapFenceTest`, `LocalBootstrapIT`); `WaveThreeCrossRuntimeE2EIT` (published from the Node-exported Core snapshot, second run publishes nothing). Deployed publication: `W3-EXT-PUBLICATION`. |
 | M13.2 deterministic ids | DONE_LOCAL | `CurriculumIdentity`, `ExamCatalogIdentity`, `PreparationIdentity`. |
-| M13.2 `legacy_topic_id → curriculum_topic_id` map | **NOT MET end to end (`W3-N6`)** (each part tested) · EXTERNAL (real ids) | Working tree: Node `scripts/export-curriculum-snapshot.ts` (local `DATABASE_URL` only, `src/test/w3-export-curriculum-snapshot.test.ts`); Spring `SnapshotLegacyCurriculumSource` + `CurriculumLegacyIdMap` (refuses a partial map; `SnapshotLegacyCurriculumSourceTest`). The two were not run against each other on one local database (part of the W3-N6 gap). Real provider ids: `W3-EXT-LEGACY-IDS`. |
-| M13.2 node-for-node reconciliation | **NOT MET end to end (`W3-N6`)** (reconciler tested) · EXTERNAL (real tree) | Working tree: `CurriculumReconciler` now reconciles against the Core snapshot and detects missing, reordered and extra nodes, Core rows without a canonical key, and conflicting legacy ids; `src/test/w3-curriculum-drift.test.ts` pins the Spring topics JSON byte-identical to `docs/master-program` and the exam sections to `SUBJECTS_SEED` / `curriculum-data.ts`. The reconciler's Spring tests use a hand-built snapshot (`SnapshotLegacyCurriculumSourceTest` writes its own JSON); it has never reconciled a snapshot produced by the Node exporter, so cross-runtime format compatibility is unproven until `W3-N6`. Real-tree reconciliation: `W3-EXT-LEGACY-IDS`. |
-| M13.3 topic ↔ concept mapping generated, reviewed, validated | **NOT MET** (governance DONE_LOCAL; mapping NEEDS_HUMAN) | `604d0d6` / V012 seal gate + review tables. No reviewed KPSS mapping; no KE concept adapter (Wave 5). Owner actions `W3-OWN-1`, `W3-OWN-2`. |
-| M13.4 one migrated Preparation per learner with state + selected pointer resolves | **NOT MET locally end to end** (each runtime DONE_LOCAL) | `75c39ae`, `22de25f` baseline logic. Working tree: Node evidence routes `GET /v1/internal/{progress,planner,exams}/learner-state-evidence` (contract `migration.getLegacyLearnerStateEvidence` v1, caller `platform-preparation` only; `src/test/w3-learner-state-evidence.test.ts`); Spring `HttpLegacyLearnerSource` against a stub HTTP owner (`HttpLegacyLearnerSourceTest`, `LocalBootstrapIT`: no baseline for a learner without state, checkpoint resume). Missing: `W3-N6` cross-runtime run. Production backfill: `W3-EXT-BASELINE-BACKFILL`. |
-| M13.4 user-scoped → Preparation adapter round-trips | **NOT MET** — Spring route DONE_LOCAL (opt-in); Node half NOT MET (resolution only, no forwarding, no call site) | Working tree: Spring `GET /v1/internal/preparation/selected` (`SelectedPreparationController`, BFF workload `core` + delegated user, exact-empty request, `NO_SELECTED_PREPARATION` → 404; `SelectedPreparationTransportIT`). Node `src/lib/preparation/selected-preparation.ts` behind `SELECTED_PREPARATION_ADAPTER=on` (`selected-preparation.test.ts`, `w3-selected-preparation-roundtrip.test.ts` against a stand-in owner) **only resolves the selection**: its header states it forwards no Preparation key to any learner service, and no module under `src/app` or `src/lib` imports `resolveSelectedPreparation` / `requireSelectedPreparation` (only tests do). §M13.4's "resolves user_id → selected preparation_id and forwards" therefore has no Node implementation; the forwarding wiring of at least one user-scoped BFF learner endpoint is `W3-N7`. Contract: `preparation.get-selected-preparation.v1.json` still declares `transport: NOT BOUND`. Binding it is a deliberate contract change (fences A1 in `preparation-baseline-fence.test.ts`, the W3-F `selected-preparation-contract.test.ts` checks and the hash pin in `migrated-baseline-preparation-contract.test.ts`) and waits for `W3-OWN-4`. So that the shipped code does not contradict an open decision, the Spring route is now off by default: it needs the Preparation datasource AND `kpss.platform.preparation.selected-route.enabled=true` (env `KPSS_PLATFORM_PREPARATION_SELECTED_ROUTE_ENABLED`); without the flag it is a plain 404 (`MigratedBaselinePreparationTransportIT`; annotation pinned by `PreparationTransportStructureTest` and fence A5). |
-| M13.5 Core `subjects` / `topics` read-only | DONE_LOCAL (code guard) · EXTERNAL (database) | Working tree: `check-core-runtime-boundaries.ts` now flags writes to these tables outside `src/db/seed/**`: drizzle `.insert/.update/.delete` on the table imported by name, by alias or through a namespace import (`schema.topics`, `schema["topics"]`), and raw SQL that spells the table or interpolates the drizzle table object (`` sql`UPDATE ${topics} …` ``). `src/test/w3-curriculum-write-guard.test.ts` proves each form is caught. The namespace and interpolation forms were missed by the first version of the guard and were added after review. It is a static code guard: dynamic SQL built from runtime strings is not covered. Database-level read-only enforcement is production writer fencing: `W3-EXT-CORE-READONLY`. |
-| M13.5 authority transfer | EXTERNAL | Production cutover; out of scope for `DEV_READY`. Governance metadata unchanged: `exam-catalog`, `curriculum-registry`, `preparation` stay `LEGACY_AUTHORITY` (notes refreshed in `check-core-runtime-boundaries.ts`; they state "DEV_READY(3) is PARTIAL (WAVE3_CLOSURE.md), not PASS"). |
+| M13.2 `legacy_topic_id → curriculum_topic_id` map | DONE_LOCAL (end to end, `W3-N6`) · EXTERNAL (real provider ids) | `WaveThreeCrossRuntimeE2EIT`: a local Core database (every Core migration, catalogue rows from `SUBJECTS_SEED` and `@kpss/curriculum`, random `gen_random_uuid()` ids) → the real exporter CLI `scripts/export-curriculum-snapshot.ts` → `SnapshotLegacyCurriculumSource` → `CurriculumLegacyIdMap`. Every published `curriculum_topic.legacy_topic_id` / `curriculum_subject.legacy_subject_id` equals the Core row ids the exporter read (sets compared exactly); `legacyTopicIdsMapped` equals the Core topic count; zero unresolved rows. Unit level unchanged: `w3-export-curriculum-snapshot.test.ts`, `SnapshotLegacyCurriculumSourceTest`. Real provider ids: `W3-EXT-LEGACY-IDS`. |
+| M13.2 node-for-node reconciliation | DONE_LOCAL (end to end, `W3-N6`) · EXTERNAL (real tree) | `WaveThreeCrossRuntimeE2EIT`: the bootstrap reconciles the published CurriculumVersion against the Node-exported snapshot, `isNodeForNodeMatch()` true, report CLEAN with curriculum source `core-snapshot`. This closes the earlier "format compatibility unproven" caveat. Drift pin `w3-curriculum-drift.test.ts` unchanged. Real-tree reconciliation: `W3-EXT-LEGACY-IDS`. |
+| M13.3 topic ↔ concept mapping generated, reviewed, validated | **CARVED OUT** (`W3-OWN-1`) · governance DONE_LOCAL · mapping NEEDS_HUMAN (`W3-OWN-2`) | `604d0d6` / V012 seal gate + review tables. No reviewed KPSS mapping; no KE concept adapter (Wave 5). Blocks Wave 7 local re-keying. |
+| M13.4 one migrated Preparation per learner with state + selected pointer resolves | DONE_LOCAL (end to end, `W3-N6`) · EXTERNAL (real learners) | `WaveThreeCrossRuntimeE2EIT`: Spring's `HttpLegacyLearnerSource` reads the REAL `GET /v1/internal/{progress,planner,exams}/learner-state-evidence` routes of the real progress-api / planner-api / exams-api HTTP apps (each owner's evidence source is observed to be read). Those three owners run on **embedded PGlite** (`createTest*Database()`), not on the suite's PostgreSQL 17, so the evidence-route SQL is not exercised on real PostgreSQL through postgres.js in this proof (the Wave 2 proof found exactly such a driver difference, `WAVE2_CLOSURE.md` "Gap 3"); the owners' live-PostgreSQL lanes exist but skip without their `TEST_*_DATABASE_URL`. Five disposable learners whose rows are spread over the three owners (first nibbles chosen so uuid order is non-trivial; one learner in all three owners) get exactly one `migration_baseline` Preparation each, with the deterministic id; an account without state gets none; the Preparation reconciliation is exact (5 / 5); a second bootstrap creates nothing. Earlier per-runtime evidence unchanged: `w3-learner-state-evidence.test.ts`, `HttpLegacyLearnerSourceTest`, `LocalBootstrapIT` (checkpoint resume). Production backfill: `W3-EXT-BASELINE-BACKFILL`. |
+| M13.4 user-scoped → Preparation adapter round-trips | DONE_LOCAL (`W3-OWN-5`, scope binding) · later-wave obligation (key forwarding, Wave 7 / M19–M20) · EXTERNAL (real Next.js runtime) | Scope note (`W3-OWN-5`, decided 2026-11-11 by delegated owner authority): the Wave 3 compatibility is the selected-Preparation route plus the BFF adapter binding the preparation scope of LearnerHome; no learner service accepts a Preparation key until M19 / M20, so nothing is forwarded to them, and forwarding is a Wave 7 obligation ("Adapter scope" below). Spring route bound and on by default (`W3-OWN-4`); the BFF adapter is behind `SELECTED_PREPARATION_ADAPTER`, **off by default**, and everything below runs with it forced on. Call site (`W3-N7`): `src/lib/preparation/learner-home-scope.ts`, used by `src/app/(app)/dashboard-data.ts` for the LearnerHome read model (every routed tile and the background comparison). Cross-runtime (`W3-N6`): for every learner the REAL Node adapter (`createSelectedPreparationAdapter`, flag on, real `fetch`) makes exactly one exact-empty GET of the bound Spring route as caller `core` with the session user's own token, gets a body that passes the Node contract guard, resolves the learner's migrated baseline, and the REAL scope binding (`readScopedLearnerHome`) serves the read model scoped to it (`match`). Fail-closed against the real route: stateless account → typed `NO_SELECTED_PREPARATION` → `no_selection`; read model scoped to another Preparation → `mismatch`; another user's token → `user_mismatch`; wrong workload credential → `auth_refused`; no credential → no call. In-BFF wiring with the dashboard module: `src/test/w3n7-preparation-forwarding.test.ts`, `learner-home-scope.test.ts`. Limits of this evidence: the cross-runtime run builds the LearnerHome read model itself (it does not run the real read-api or load the dashboard module), and the three Node owners run on embedded PGlite. See "Adapter scope" below. Real Next.js runtime: `W3-EXT-BASELINE-BACKFILL`. |
+| M13.5 Core `subjects` / `topics` read-only | DONE_LOCAL (code guard) · EXTERNAL (database) | `check-core-runtime-boundaries.ts` flags writes outside `src/db/seed/**` (named, aliased, namespace imports; raw SQL naming or interpolating the table); `src/test/w3-curriculum-write-guard.test.ts`. Static guard only; database-level enforcement: `W3-EXT-CORE-READONLY`. |
+| M13.5 authority transfer | EXTERNAL | Production cutover; out of scope for `DEV_READY`. Governance metadata: `exam-catalog`, `curriculum-registry`, `preparation` stay `LEGACY_AUTHORITY`; their notes in `check-core-runtime-boundaries.ts` state "DEV_READY(3) is PASS, CLOSED (WAVE3_CLOSURE.md) as a local qualification only" and all three name the carve-out (the Preparation note also names the default-off BFF flag, `W3-OWN-5` and the Wave 7 forwarding obligation), pinned by `src/test/architecture-boundaries.test.ts` (PASS allowed only while this table holds no "NOT MET" or "PENDING_REVIEW" row; CLOSED only on top of PASS and only while the `W3-OWN-5` row is recorded as decided; a carve-out named in the status line must be named by every Wave 3 note). |
+
+### Adapter scope (§M13.4) — ACCEPTED (`W3-OWN-5`, decided 2026-11-11 by delegated owner authority)
+
+§M13.4 asks for an adapter that "resolves `user_id → selected preparation_id` and forwards" (its flowchart: an
+"adapter that injects the migrated preparation_id"). Today no Progress, Planner, Exams or Analytics contract or service
+accepts a Preparation key (fences A2 / A3 in `preparation-baseline-fence.test.ts`). Learner state is attached to a
+`preparation_id` only by the Learning re-keying (M19 / M20, Wave 7).
+
+What is built is therefore a **scope binding, not key injection**: the only BFF learner read that knows a Preparation
+(LearnerHome, whose response names its `preparationId`) is served only when that id equals the Spring owner's
+selection, and fails closed to the user-scoped fallback otherwise. Nothing is forwarded to a learner service.
+
+This is a re-reading of the requirement, and the roadmap text argues against it as much as for it: the §M13.4
+rollback row says "drop the migrated Preparation rows + the adapter; learner APIs revert to user-scoped", which
+presumes the adapter made them Preparation-scoped first. (An earlier version of this section paraphrased that row as
+"learner APIs stay user-scoped until Learning cuts over"; that paraphrase was wrong.) No delegated decision covers the
+re-reading: `W3-OWN-4` binds the Spring transport only.
+
+`W3-OWN-5` (decided 2026-11-11 by delegated owner authority) answers it: the scope binding is ACCEPTED as the Wave 3
+adapter. §M13.4's user-scoped → Preparation compatibility is satisfied locally by the selected-Preparation route plus
+the BFF adapter binding the preparation scope of LearnerHome; the row is DONE_LOCAL with that scope note.
+
+**Later-wave obligation (recorded by `W3-OWN-5`).** Key injection follows with Wave 7: once the Learning re-keying
+(M19 / M20) makes the Progress / Planner / Exams / Analytics endpoints accept a Preparation key, the BFF must forward
+the selected `preparation_id` to them ("resolves and forwards"), and the §M13.4 rollback row ("learner APIs revert to
+user-scoped") applies from then on. Wave 7 may not close without it. Until then every learner call stays user-scoped.
+The acceptance does not change any code or fence: the BFF adapter flag `SELECTED_PREPARATION_ADAPTER` stays off by
+default, and the evidence limits listed in the M13.4 row (PGlite owners, test-built read model) stand.
+
+### W3-N6 — how it runs
+
+`services/spring-platform/platform-app/src/test/java/dev/kpssos/platform/app/it/WaveThreeCrossRuntimeE2EIT.java`
+(5 tests, Testcontainers PostgreSQL 17, part of `node scripts/spring.mjs test`). The Node half runs as child
+processes (`src/test/__tests__/cross-runtime/w3-n6-node-driver.ts`, steps `snapshot` and `serve`, through
+`CrossRuntimeNode`). The full Spring application context (Curriculum Registry + Exam Catalog + Preparation + LOCAL
+bootstrap, non-production environment) boots against the Node owners. No property enables the selected route, so the
+run also proves the W3-OWN-4 default. The Node owners (progress-api, planner-api, exams-api) are their real HTTP apps
+over their real schemas, but on **embedded PGlite** (`createTest*Database()` without a `TEST_*_DATABASE_URL`), not on
+the Testcontainers PostgreSQL 17; only the `snapshot` step (Core migrations + exporter) uses PostgreSQL 17. The BFF
+adapter in the child process runs with `SELECTED_PREPARATION_ADAPTER=on` forced by the driver; the default is off. Placement is a Spring IT for the same reason as the Wave 2 proof: neither
+runtime may import the other, and Spring needs the Testcontainers database.
+
+Supplied by the test, not by a runtime: the BFF session (user id and that user's own access token, minted by the
+suite's test JWKS; Supabase issues it in production) and the LearnerHome read model (contract-valid, the test chooses
+its `preparationId`). The real read-api worker is not part of this run, and the dashboard module is not loaded in the
+child process (it needs a Next request scope); its wiring onto the same `readScopedLearnerHome` is proven by
+`w3n7-preparation-forwarding.test.ts`.
 
 ## Gate results (local, `main` checkout on Windows, Docker running — not a provider / cloud / hosted-CI claim)
 
-The gates ran on the working tree at `194d063` plus the uncommitted Wave 2 / Wave 3 gap-closure work (nothing
-committed). See "Gate results" in `WAVE2_CLOSURE.md` — both waves share one run.
-
-| Gate | Command | Result |
-|---|---|---|
-| Typecheck | `npm run -s typecheck` | PASS — exit 0, 0 errors |
-| Lint | `npm run -s lint` | PASS — exit 0, 0 errors, 14 warnings (all pre-existing `no-unused-vars` in 8 files outside Waves 2 / 3) |
-| Core-runtime boundaries | `npm run -s test:boundaries` | PASS — 1797 files scanned, no unexpected violations, 0 residual gaps (includes the new W3-N5 `subjects` / `topics` write guard) |
-| Contracts | `npm run -s contracts:check` | PASS — every generated target present, current and orphan-free |
-| Curriculum | `npm run -s curriculum:check` | PASS — up to date |
-| Unit + cross-service e2e | `npx vitest run --reporter=dot` | PASS — 291 files passed, 1 skipped (292); 4278 tests passed, 26 skipped (4304); final run clean, no reruns. (The first run had 4 failures: 3 fences that encoded an absence the gap closure deliberately changes — fixed narrowly, see below — and 1 transport-timeout test, `progress-snapshot-client.test.ts` T18, which passed alone 45/45 and in the final full run.) |
-| Spring verify (Testcontainers) | `node scripts/spring.mjs test` | PASS — BUILD SUCCESS, 7/7 modules, 1323 tests, 0 failures / errors / skips: foundation 106 + 69, Account Lifecycle 175 + 288, Curriculum Registry 124 + 81, Exam Catalog 31 + 24, Preparation 132 + 85, application 125 + 83 (unit + IT, 12:41 min) |
-
-The skipped tests are the live-PostgreSQL lanes (they skip without their `TEST_*_DATABASE_URL`).
-
-**Fences updated in this closure (each encoded an absence the gap closure deliberately changes; each was narrowed,
-not removed, and new pins were added):**
-
-- `packages/contracts/src/__tests__/account-lifecycle-contracts.test.ts` (W2-B): the "no account.* event producer"
-  rule now exempts exactly `account/events/AccountEventOutboxStore.java` and `AccountEventRelays.java` (W2-S1), which
-  must stay composition-absent (no Spring stereotype / bean / listener / scheduler / `@Import`) and may not be
-  referenced from any other main-source file of any Spring module. Every other account file keeps the original rule;
-  the controller and Supabase-admin rules are unchanged.
-- `src/test/preparation-baseline-fence.test.ts` (A5): the controller list adds `SelectedPreparationController.java`
-  (W3-S3) with pins: in `platform-app/.../app/preparation/`, exactly one `@GetMapping`, no write mapping, spells
-  exactly the selected route, no create / select / baseline-migration vocabulary.
-- `services/read-api/src/__tests__/scope-fence.test.ts`: the Flyway chain is now V001–V013; V013 is pinned by name
-  (`V013__account_lifecycle_status_events_and_deletion_request.sql`) and may not mention a read-api / projection
-  object, so the read-api still owns no Spring migration.
-
-Fence changes made earlier by the build agents (to be reviewed with the commit): Spring
-`PreparationTransportFenceTest`, `PreparationTransportStructureTest`, `MigratedBaselinePreparationTransportIT`,
-`SelectedPreparationContractTest`, `Stage5CrossUserIsolationIT`, `AccountMaterializationTransportStructureTest`,
-`MigrationHistoryImmutabilityTest`; Node `preparation-baseline-fence.test.ts` A4 and
-`selected-preparation-contract.test.ts` (one-file exemptions for the BFF adapter).
-
-**Review corrections (2026-11-11, after an independent review of this record; still working tree, nothing
-committed):**
-
-- M13.4 adapter: the Node half is reclassified **NOT MET** (resolution only, no forwarding, no call site), and the
-  forwarding wiring is added as remaining local work `W3-N7`. The Spring selected route is now behind the default-off
-  flag `kpss.platform.preparation.selected-route.enabled` (`@ConditionalOnBooleanProperty`, `matchIfMissing = false`)
-  until `W3-OWN-4`. `MigratedBaselinePreparationTransportIT` now asserts the route is a 404 for GET and POST when
-  Preparation is wired without the flag. Before, it asserted a 403 for the Read API workload with the route always on;
-  that case is still covered with the flag on by `SelectedPreparationTransportIT`. The annotation is pinned by
-  `PreparationTransportStructureTest` and fence A5. `SelectedPreparationTransportIT` and `LocalBootstrapIT` set the
-  flag.
-- M13.5 write guard: `auditCurriculumTableWrites` missed namespace imports (`schema.topics`) and drizzle table objects
-  interpolated into raw SQL (`` sql`update ${topics} …` ``). Both are now caught, and new cases in
-  `w3-curriculum-write-guard.test.ts` cover them plus their read and look-alike negatives.
-- M13.2: the legacy-id map and node-for-node reconciliation rows say **NOT MET end to end (`W3-N6`)**, and
-  `W3-EXT-LEGACY-IDS` local status is `IN_PROGRESS` (it was `PASS`).
-- Governance notes: the four Wave 2 / Wave 3 notes now say "DEV_READY(n) is PARTIAL (WAVE{n}_CLOSURE.md), not PASS"
-  instead of "no DEV_READY(n) is recorded". `architecture-boundaries.test.ts` now reads the status line of each
-  closure record, requires the note to state that status, and forbids a DEV_READY PASS / CLOSED claim. Before, it
-  required the old wording.
-- Slice commits: `9fa102c` is no longer counted as a W3-F slice.
-
-Re-run after these corrections (same checkout, same Windows host, Docker running; local only): typecheck PASS (exit
-0); lint PASS (0 errors, the same 14 pre-existing warnings); `test:boundaries` PASS (1797 files, no unexpected
-violations, 0 residual gaps); `contracts:check` PASS; `curriculum:check` PASS; `npx vitest run` PASS: 291 files
-passed, 1 skipped; 4281 tests passed, 26 skipped. The first full run had 2 failures: the W4-A / W4-N out-of-band
-`scripts/` writer inventories matched an uppercase SQL keyword in a new comment in `check-core-runtime-boundaries.ts`.
-The comment was lowercased and those inventories are unchanged. `node scripts/spring.mjs test`: BUILD SUCCESS, 7/7
-modules, 1324 tests, 0 failures / errors / skips (application 126 + 83; the other modules match the counts above),
-20:42 min.
+See "Gate results" in `WAVE2_CLOSURE.md`: both waves share one run.
 
 ## Slice commits
 
@@ -141,37 +137,52 @@ modules, 1324 tests, 0 failures / errors / skips (application 126 + 83; the othe
 | W3-D Preparation foundation | `75c39ae` |
 | W3-E topic↔concept governance | `604d0d6` |
 | W3-F selected-Preparation contract | `d2ecaca`, `1f03677` |
-| Gap closure (Spring S1–S4, Node N1–N5) | working tree at this record (not committed) |
+| Gap closure (Spring S1–S4, Node N1–N5) | `97336e9`, `ed6ee53`, record `0a8ee17` |
+| W3-OWN-4 binding, W3-N7 forwarding, W3-N6 cross-runtime proof | working tree at this record (not committed) |
+| W3-OWN-5 acceptance (records only, no code) | working tree at this record (not committed) |
 
-Not a slice: `9fa102c` is a maintenance repair of the W2-B `PlatformApplication` `@Import` membership test, which had
-gone red after W3-B. Its message says it is "not a Wave-3 slice and no architecture or migration progress", so it is
-not counted as Wave 3 evidence.
+Not a slice: `9fa102c` is a maintenance repair of the W2-B `PlatformApplication` `@Import` membership test.
 
-## Owner actions (NEEDS_HUMAN — not done, not simulated)
+## Owner actions
 
-| Id | Action |
-|---|---|
-| `W3-OWN-1` | Decide whether `DEV_READY(3)` may close with the topic↔concept mapping carved out. If yes, it stays deferred and blocks Wave 7 local re-keying (§M13.3 "validated before Wave 7"). |
-| `W3-OWN-2` | Run the reviewed topic→concept mapping exercise (proposals, review decisions, approval records, seal). Requires the Wave 5 KE concept source first. |
-| `W3-OWN-3` | Accept or reject the out-of-order state: Wave 4 closed `DEV_READY` while `DEV_READY(3)` is PARTIAL. |
-| `W3-OWN-4` | Approve binding the selected-Preparation contract transport (contract change + fence updates), or keep it `NOT BOUND` until a later slice. Until decided, the Spring route ships behind the default-off flag `kpss.platform.preparation.selected-route.enabled`, so "keep it `NOT BOUND`" is consistent with what runs by default. |
+| Id | Action | State |
+|---|---|---|
+| `W3-OWN-1` | May `DEV_READY(3)` close with the topic↔concept mapping carved out? | **Decided 2026-11-11 by delegated owner authority:** yes; the mapping blocks Wave 7 local re-keying. |
+| `W3-OWN-2` | Run the reviewed topic→concept mapping exercise. | **Open (NEEDS_HUMAN)**, a human owner task after the Wave 5 KE concept source exists; it blocks Wave 7 local re-keying. Never simulated. |
+| `W3-OWN-3` | Accept or reject the out-of-order Wave 4 closure. | **Decided 2026-11-11 by delegated owner authority:** accepted (local, non-authoritative only). |
+| `W3-OWN-4` | Bind the selected-Preparation contract transport. | **Decided 2026-11-11 by delegated owner authority:** bound; Spring route on by default (the BFF adapter flag stays off by default). |
+| `W3-OWN-5` | Accept or reject the §M13.4 scope-binding reading ("Adapter scope"): is the LearnerHome scope binding the Wave 3 user-scoped → Preparation adapter, with key injection deferred to Wave 7? | **Decided 2026-11-11 by delegated owner authority:** ACCEPTED. The M13.4 row is DONE_LOCAL with the scope note; key forwarding is a Wave 7 obligation; `DEV_READY(3)` is PASS, CLOSED with the mapping carved out. |
 
-## Remaining local work before `DEV_READY(3) — PASS`
+## Remaining work
 
-- `W3-N7`: forwarding wiring for §M13.4. At least one user-scoped BFF learner endpoint must resolve the user's
-  selected Preparation through `src/lib/preparation/selected-preparation.ts` and forward it, so the adapter has a real
-  call site. This has to be designed against the M19/M20 fence, under which learner calls stay user-scoped: it may
-  need an owner decision on which endpoint and what is forwarded. Not built.
-- `W3-N6`: `src/test/w3-dev-ready-e2e.test.ts` — real Spring (local bootstrap + `HttpLegacyLearnerSource` + selected
-  route with its opt-in flag) against the real local Node evidence routes with disposable learners; assert exactly one
-  baseline per learner with state, none without, the selected pointer resolves, and the `W3-N7` forwarding endpoint
-  round-trips through the adapter. Include the exporter → `SnapshotLegacyCurriculumSource` → legacy-id map →
-  reconciler path on the same disposable database (this closes the M13.2 map and reconciliation rows and moves
-  `W3-EXT-LEGACY-IDS` local status from `IN_PROGRESS` to `PASS`).
-- The topic↔concept mapping (after `W3-OWN-1` / `W3-OWN-2`), or the owner's explicit carve-out.
+- Nothing blocks `DEV_READY(3)` — PASS, CLOSED any more.
+- `W3-OWN-2` (human owner task, after Wave 5), required before Wave 7 local re-keying (carved out by `W3-OWN-1`).
+- The Wave 7 obligation recorded by `W3-OWN-5`: forward the selected `preparation_id` to the learner services once
+  M19 / M20 let them accept it.
+- An independent review of the W3-OWN-4 binding, the W3-N7 wiring and the cross-runtime tests.
+- Everything external in `DEFERRED_EXTERNAL_GATES.md` §4B.
 
 ## What is NOT certified (`EXTERNAL_CERTIFIED(3)`)
 
 `DEFERRED_EXTERNAL_GATES.md` §4B: `W3-EXT-PUBLICATION`, `W3-EXT-LEGACY-IDS`, `W3-EXT-BASELINE-BACKFILL`,
 `W3-EXT-CORE-READONLY`, `W3-EXT-HOSTED-CI`. Each is `blockingForDevelopment: NO` and `blockingForProductionCutover:
 YES`. Nothing in this record is, or may be read as, external evidence.
+
+## History
+
+The first record of 2026-11-11 (`0a8ee17`) was `DEV_READY — PARTIAL`: the topic↔concept mapping was not met, the
+Node adapter only resolved the selection with no call site (`W3-N7`), the cross-runtime proof `W3-N6` was not built,
+the selected route was behind a default-off flag pending `W3-OWN-4`, and `W3-EXT-LEGACY-IDS` was `IN_PROGRESS`. Its
+review corrections (default-off flag, write-guard namespace / interpolation forms, NOT MET reclassifications, notes
+wording) are superseded by this record where they conflict; the write-guard additions stand.
+
+A second version of this record (same day, uncommitted) stated `DEV_READY — PASS, CLOSED`. Review found that the
+§M13.4 adapter row rested on an unapproved re-reading of "resolves and forwards" (and misquoted the rollback row), that
+the record did not say the BFF adapter flag is off by default or that the W3-N6 Node owners run on embedded PGlite,
+and that "fences updated, not loosened" hid relaxed pins. A third version corrected those points: the adapter row was
+PENDING_REVIEW (`W3-OWN-5`, then open), so the status was PARTIAL.
+
+This version (same day, uncommitted) records `W3-OWN-5` as decided 2026-11-11 by delegated owner authority (the
+scope-binding reading ACCEPTED, key forwarding a Wave 7 obligation). The M13.4 row moves from PENDING_REVIEW to
+DONE_LOCAL with the scope note, and the status becomes PASS, CLOSED with the mapping carved out by `W3-OWN-1`. No Wave 3
+code changed for this; the gate run is the shared one in `WAVE2_CLOSURE.md`.

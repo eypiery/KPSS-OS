@@ -137,8 +137,7 @@ class LocalBootstrapIT {
     registry.add("kpss.platform.preparation.datasource.jdbc-url", DB::getJdbcUrl);
     registry.add("kpss.platform.preparation.datasource.username", () -> "kpss_preparation_app");
     registry.add("kpss.platform.preparation.datasource.password", () -> PW);
-    // the selected route is an explicit opt-in until the contract transport is bound (W3-OWN-4)
-    registry.add("kpss.platform.preparation.selected-route.enabled", () -> "true");
+    // the selected route is bound and on by default (W3-OWN-4); no kill-switch property is set here
     registry.add("kpss.platform.auth.jwks-uri", () -> "https://kpss-os.test/.well-known/jwks.json");
     registry.add("kpss.platform.auth.issuer", () -> dev.kpssos.platform.foundation.testsupport.JwksTestFixture.ISSUER);
     registry.add("kpss.platform.auth.audience", () -> dev.kpssos.platform.foundation.testsupport.JwksTestFixture.AUDIENCE);

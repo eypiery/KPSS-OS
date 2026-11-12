@@ -17,7 +17,11 @@ import com.tngtech.archunit.lang.ArchRule;
 class AccountLifecycleGapClosureArchTest {
 
   private static final String[] GAP_PACKAGES = {
-    "dev.kpssos.platform.account.events..", "dev.kpssos.platform.account.deletion..", "dev.kpssos.platform.account.lazy.."
+    "dev.kpssos.platform.account.events..",
+    "dev.kpssos.platform.account.deletion..",
+    "dev.kpssos.platform.account.lazy..",
+    // W2-OWN-1 / W2-OWN-2 (decided 2026-11-11): the restriction capability is held to the same rules
+    "dev.kpssos.platform.account.restriction.."
   };
 
   @ArchTest

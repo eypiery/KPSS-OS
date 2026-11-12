@@ -109,12 +109,19 @@ export function canonicalJson(value: unknown): string {
 
 export type PublishOutcome = "PUBLISHED" | "ALREADY_PRESENT";
 
-/** Publishes one envelope to `platform_event_backbone` (the table the Spring foundation provisions). */
+/**
+ * Publishes one envelope to `platform_event_backbone` (the table the Spring foundation provisions).
+ *
+ * The envelope parameter is bound as TEXT and cast in SQL (`$4::text::jsonb`): a driver that serialises `jsonb`
+ * parameters itself (postgres.js JSON-encodes a value bound to a `jsonb` slot) would otherwise store the already
+ * serialised string as a JSON string scalar, which the Spring consumer rightly rejects. Found by the cross-runtime
+ * proof `CrossRuntimeRegistrationRelayIT` (real PostgreSQL + postgres.js); PGlite does not re-encode.
+ */
 export async function publishToPlatformBackbone(backbone: SqlRunner, envelope: AccountRegisteredEnvelope): Promise<PublishOutcome> {
   const canonical = canonicalJson(envelope);
   const inserted = await backbone.query<{ event_id: string }>(
     `INSERT INTO platform_event_backbone (event_id, event_type, canonical_envelope, envelope)
-     VALUES ($1::uuid, $2, $3, $4::jsonb)
+     VALUES ($1::uuid, $2, $3, $4::text::jsonb)
      ON CONFLICT (event_id) DO NOTHING
      RETURNING event_id::text AS event_id`,
     [envelope.eventId, envelope.type, canonical, JSON.stringify(envelope)],

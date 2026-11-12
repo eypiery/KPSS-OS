@@ -320,6 +320,45 @@ export type _AccountDeletionRequestedPayload = Expect<
   Equal<neutral.AccountDeletionRequestedPayload, { userId: string }>
 >;
 
+// W2-OWN-1 / W2-OWN-2 (decided 2026-11-11 by delegated owner authority): the deletion cancellation
+// and the platform-global restriction events. Both are strict enriched envelopes on the account
+// stream and REQUIRE `aggregateVersion` (the same per-account status sequence as account.status.changed).
+export type _AccountDeletionCancelledEventIsEnriched = Expect<
+  Assignable<neutral.AccountDeletionCancelledEvent, LegacyEnrichedEventEnvelope<neutral.AccountDeletionCancelledPayload>>
+>;
+export type _AccountDeletionCancelledDiscriminant = Expect<
+  Equal<neutral.AccountDeletionCancelledEvent['type'], 'account.deletion_cancelled'>
+>;
+export type _AccountDeletionCancelledRequiresAggregateVersion = Expect<
+  Equal<neutral.AccountDeletionCancelledEvent['aggregateVersion'], number>
+>;
+export type _AccountDeletionCancelledPayload = Expect<
+  Equal<neutral.AccountDeletionCancelledPayload, { userId: string; restoredStanding: neutral.AccountStandingState }>
+>;
+// The restriction vocabulary — EXACTLY these two (W2-OWN-2).
+export type _AccountRestriction = Expect<Equal<neutral.AccountRestriction, 'global_lock' | 'step_up_required'>>;
+export type _AccountRestrictionChange = Expect<Equal<neutral.AccountRestrictionChange, 'set' | 'cleared'>>;
+export type _AccountRestrictionsChangedEventIsEnriched = Expect<
+  Assignable<neutral.AccountRestrictionsChangedEvent, LegacyEnrichedEventEnvelope<neutral.AccountRestrictionsChangedPayload>>
+>;
+export type _AccountRestrictionsChangedDiscriminant = Expect<
+  Equal<neutral.AccountRestrictionsChangedEvent['type'], 'account.restrictions.changed'>
+>;
+export type _AccountRestrictionsChangedRequiresAggregateVersion = Expect<
+  Equal<neutral.AccountRestrictionsChangedEvent['aggregateVersion'], number>
+>;
+export type _AccountRestrictionsChangedPayload = Expect<
+  Equal<
+    neutral.AccountRestrictionsChangedPayload,
+    {
+      userId: string;
+      restriction: neutral.AccountRestriction;
+      change: neutral.AccountRestrictionChange;
+      restrictions: neutral.AccountRestriction[];
+    }
+  >
+>;
+
 // Command shapes: admin commands carry only the target id; self-service deletion has no request body.
 export type _SuspendAccountRequest = Expect<Equal<neutral.SuspendAccountRequest, { userId: string }>>;
 export type _ReactivateAccountRequest = Expect<Equal<neutral.ReactivateAccountRequest, { userId: string }>>;

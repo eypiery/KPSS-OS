@@ -17,10 +17,11 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * NOT a schema owner.
  */
 @ConfigurationProperties(prefix = "kpss.platform.account")
-public record AccountLifecycleProperties(Datasource datasource) {
+public record AccountLifecycleProperties(Datasource datasource, Deletion deletion) {
 
   public AccountLifecycleProperties {
     datasource = datasource != null ? datasource : new Datasource(null, null, null, "account_lifecycle", 4, 10, 30);
+    deletion = deletion != null ? deletion : new Deletion(AccountDeletionGracePeriod.DEFAULT_DAYS);
   }
 
   public boolean isConfigured() {
@@ -42,4 +43,20 @@ public record AccountLifecycleProperties(Datasource datasource) {
       @DefaultValue("4") int maxPoolSize,
       @DefaultValue("10") int connectTimeoutSeconds,
       @DefaultValue("30") int socketTimeoutSeconds) {}
+
+  /**
+   * The deletion lifecycle (owner decision W2-OWN-5, decided 2026-11-11 by delegated owner authority).
+   * {@code grace-period-days} defaults to 30 and must be an integer in 1..365: anything else fails the binding, so the
+   * context (and the application) refuses to start rather than run with a shortened, disabled or unbounded window.
+   */
+  public record Deletion(@DefaultValue("30") int gracePeriodDays) {
+
+    public Deletion {
+      new AccountDeletionGracePeriod(gracePeriodDays); // fail closed at bind time
+    }
+
+    public AccountDeletionGracePeriod gracePeriod() {
+      return new AccountDeletionGracePeriod(gracePeriodDays);
+    }
+  }
 }

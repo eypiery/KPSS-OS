@@ -117,10 +117,11 @@ class MaterializationEligibilityQueryIT {
     repository.applyTransition(user, 0, AccountStandingState.Suspended, "suspend");
     assertThat(query.execute(user).getEligible()).isTrue();
 
-    repository.applyTransition(user, 1, AccountStandingState.PendingDeletion, "deletion-requested");
+    // V014 (W2-OWN-1): a suspended account may request deletion; termination goes through its own primitive
+    AccountLifecycleSeeds.requestDeletion(dataSource.dataSource(), user);
     assertThat(refusal(user).code()).isEqualTo("MATERIALIZATION_NOT_ELIGIBLE");
 
-    repository.applyTransition(user, 2, AccountStandingState.Terminated, "deletion-finalized");
+    AccountLifecycleSeeds.terminate(dataSource.dataSource(), user);
     assertThat(refusal(user).code()).isEqualTo("MATERIALIZATION_NOT_ELIGIBLE");
   }
 

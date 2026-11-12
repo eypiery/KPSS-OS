@@ -5,7 +5,7 @@ A JAR module inside the modular monolith — **not** a separate Spring Boot appl
 a separate deployable, **not** a new runtime. `platform-app` `@Import`s
 `AccountLifecycleModule`; a future extraction to its own deployable stays cheap.
 
-Status: **candidate local `DEV_READY`.** NON-AUTHORITATIVE. `EXTERNAL_CERTIFIED` = NO.
+Status: **local `DEV_READY(2)` — PASS, CLOSED (2026-11-11, docs/architecture/WAVE2_CLOSURE.md).** NON-AUTHORITATIVE. `EXTERNAL_CERTIFIED` = NO.
 Account Lifecycle M8 state stays `LEGACY_AUTHORITY`, `targetProvisioned` = `false`. No
 production authority moved; no traffic cut; the canonical Stage-2 "deployed non-prod" gate
 is a `DEFERRED_EXTERNAL_GATE`.
@@ -102,10 +102,44 @@ All four are LOCAL, composition-absent capabilities (no bean, no route, no sched
   transaction-local setting `kpss.account_correlation_id`; otherwise the event is a root (`correlationId = eventId`).
 - **S2 — `RequestAccountDeletion`, narrow rule only.** `request_account_deletion` performs only
   `active -> pending_deletion` (SQLSTATE `AS003` and no write for every other standing) and records
-  `account.status.changed (deletion_requested)` + `account.deletion_requested` with one shared correlation id.
+  `account.status.changed (deletion_requested)` + `account.deletion_requested` with one shared correlation id (since V014
+  `account.deletion_requested` also carries `aggregateVersion` = the version its request transition wrote).
   `deletion.RequestAccountDeletionService` authorizes only the account's own `UserPrincipal`; a repeat is an idempotent
-  no-op. The wider transition matrix (suspended → pending_deletion, cancellation, reactivation of terminated, direct
-  termination, staff/admin deletion) is an OPEN owner decision and is not encoded.
+  no-op. (Superseded in scope by V014 below: the wider matrix is now decided and encoded.)
+- **W2-OWN-1 — the standing transition matrix (V014, decided 2026-11-11 by delegated owner authority).** The ONLY
+  permitted transitions are `active ⇄ suspended` (generic `apply_standing_transition`, now restricted to exactly these
+  two edges), `active | suspended → pending_deletion` (`request_account_deletion`, refused under `global_lock`),
+  `pending_deletion → <the standing before the request>` inside the grace window (`cancel_account_deletion`, the account
+  owner, its own audited transition + `account.status.changed` + `account.deletion_cancelled` v1), and
+  `pending_deletion → terminated` (`terminate_expired_account_deletion` by the system after the grace window, or
+  `terminate_account_by_staff` by an active staff allow-list principal that is not the target and whose OWN account is
+  `active` and not under `global_lock`; no own standing row fails closed, `AS009`). `terminated` is final.
+  The matrix is enforced inside the one audited CAS core (`transition_standing_audited`, SQLSTATE `AS003`). Deletion
+  request, cancellation and termination rows record the audited actor (`user:` / `staff:` / `system`); `active ⇄
+  suspended` rows written by the generic `apply_standing_transition` (and by V013's internal
+  `transition_standing_with_event`) carry a NULL actor, because that caller is authorized outside the database.
+  `AccountStandingTransitionMatrix` is the Java mirror.
+  Services: `deletion.CancelAccountDeletionService`, `deletion.TerminateAccountService` (composition-absent).
+- **W2-OWN-5 — the deletion grace window (V015, decided 2026-11-11 by delegated owner authority).** 30 days by default,
+  configurable through `kpss.platform.account.deletion.grace-period-days` (env `KPSS_PLATFORM_ACCOUNT_DELETION_GRACE_PERIOD_DAYS`),
+  an integer in 1..365; anything else fails the binding and aborts startup (`AccountDeletionGracePeriod`, exposed as a bean
+  by `AccountLifecycleModule`). System termination of a `pending_deletion` account happens only after the window has
+  expired, and the owner's cancellation is accepted only inside it, both measured in the database from the immutable audit
+  row of the accepted request. V015 replaced the V014 row-reading primitives with
+  `cancel_account_deletion(uuid, bigint, text, integer)` and `terminate_expired_account_deletion(uuid, bigint, text, integer)`,
+  which re-check the bound (`AS007`, nothing written), and dropped the never-seeded `account_deletion_policy` table and its
+  `deletion_grace_period()` helper, so the validated property is the only source of the window. Staff termination does not
+  depend on it. No sweep scheduler is wired (composition-absent).
+- **W2-OWN-2 — platform-global restrictions (V014, decided 2026-11-11 by delegated owner authority).** Exactly
+  `global_lock` and `step_up_required`, orthogonal to standing, stored in `account_restriction` with the immutable
+  `account_restriction_transition` audit (actor + reason), versioned on the SAME per-account `status_version` clock,
+  changed only by `change_account_restriction` (active staff principal whose own account is `active` and unlocked, never
+  on its own account, re-checked in the
+  database) which emits `account.restrictions.changed` v1 in the same call. `restriction.ChangeAccountRestrictionService`
+  is the command; `AllowlistAccountStaffAuthority` mirrors the staff rule in Java; `global_lock` also refuses the deletion
+  request / cancellation even where the answer would be an idempotent no-op. `restriction.AccountRestrictionPolicy` is the
+  pure meaning of the vocabulary for the request edge
+  (which owns re-authentication freshness). Composition-absent.
 - **S3 — lazy initialization.** `lazy.LazyAccountStandingInitializer` + the provider-neutral `IdentityConfirmationPort`
   (CONFIRMED / UNCONFIRMED / INDETERMINATE). Only a confirmed unknown `sub` gets `bootstrap_active_standing`; anything
   else is denied with no write. No provider adapter exists in `src/main` (EXTERNAL).

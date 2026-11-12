@@ -79,8 +79,7 @@ class SelectedPreparationTransportIT {
     registry.add("kpss.platform.preparation.datasource.jdbc-url", DB::getJdbcUrl);
     registry.add("kpss.platform.preparation.datasource.username", () -> ROLE);
     registry.add("kpss.platform.preparation.datasource.password", () -> PW);
-    // the route is an explicit opt-in until the contract transport is bound (W3-OWN-4)
-    registry.add("kpss.platform.preparation.selected-route.enabled", () -> "true");
+    // NO kill-switch property: the contract binds the transport (W3-OWN-4), so the route is on by default.
     registry.add("kpss.platform.auth.jwks-uri", () -> "https://kpss-os.test/.well-known/jwks.json");
     registry.add("kpss.platform.auth.issuer", () -> dev.kpssos.platform.foundation.testsupport.JwksTestFixture.ISSUER);
     registry.add("kpss.platform.auth.audience", () -> dev.kpssos.platform.foundation.testsupport.JwksTestFixture.AUDIENCE);

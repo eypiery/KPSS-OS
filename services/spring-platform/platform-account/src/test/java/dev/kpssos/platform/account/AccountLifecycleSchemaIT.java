@@ -33,10 +33,14 @@ class AccountLifecycleSchemaIT {
                       + " WHERE table_schema = 'account_lifecycle' ORDER BY table_name")
               .query(String.class)
               .list();
+      // V014's never-seeded account_deletion_policy is dropped by V015: the grace window is the validated configuration
+      // value (W2-OWN-5, decided 2026-11-11 by delegated owner authority), not a table row
       assertThat(tables)
           .containsExactly(
               "account_initialization_checkpoint",
               "account_registration_receipt",
+              "account_restriction", // V014 (W2-OWN-2): current platform-global restrictions
+              "account_restriction_transition", // V014 (W2-OWN-2): immutable audited restriction changes
               "account_standing",
               "account_standing_transition",
               "outbox",
@@ -95,7 +99,8 @@ class AccountLifecycleSchemaIT {
                 jdbc.sql("SELECT count(*)::int FROM information_schema.tables WHERE table_schema = 'account_lifecycle'")
                     .query(Integer.class)
                     .single())
-            .isEqualTo(7);
+            .as("the same nine tables as a fresh install (V015 dropped V014's never-seeded account_deletion_policy, W2-OWN-5)")
+            .isEqualTo(9);
       } finally {
         PostgresSupport.dropDatabaseIfExists(db2);
       }

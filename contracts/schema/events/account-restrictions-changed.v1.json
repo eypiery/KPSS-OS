@@ -1,0 +1,106 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.kpss-os.dev/schema/events/account-restrictions-changed.v1.json",
+  "title": "AccountRestrictionsChangedEvent contract (v1)",
+  "description": "Emitted by Account Lifecycle whenever an authorized staff / admin principal sets or clears a platform-global account-security restriction (MIGRATION_ROADMAP §M12.1 'platform-global restrictions'; PLATFORM_ARCHITECTURE §FTA6). Restriction vocabulary decided by the owner decision W2-OWN-2 (decided 2026-11-11 by delegated owner authority): exactly `global_lock` (all authenticated actions are refused) and `step_up_required` (sensitive actions require recent re-authentication). Restrictions are ORTHOGONAL to the account standing (any non-terminated standing may carry any restriction), platform-global (not per-context permissions), audited, and versioned on the SAME per-account status sequence as the standing — so a downstream security projection orders standing and restriction facts of one account with one `aggregateVersion`. The payload carries only restriction semantics: no actor, no reason text, no credentials, no profile data.",
+  "x-contract": {
+    "kind": "event",
+    "name": "account.restrictions.changed",
+    "version": 1,
+    "eventType": "account.restrictions.changed",
+    "aggregateType": "account",
+    "producer": "kpss-account-lifecycle",
+    "compatibility": "tolerant-reader",
+    "envelopeMajor": 1,
+    "source": "services/spring-platform V014 :: account_lifecycle.change_account_restriction (SECURITY DEFINER; the restriction state change, its immutable restriction transition row and this outbox row are written in ONE call). Composition-absent: Account Lifecycle stays LEGACY_AUTHORITY, no route invokes it."
+  },
+  "$ref": "#/$defs/AccountRestrictionsChangedEvent",
+  "$defs": {
+    "AccountRestrictionsChangedEvent": {
+      "title": "AccountRestrictionsChangedEvent",
+      "type": "object",
+      "description": "EventEnvelope narrowed to the `account.restrictions.changed` fact, in the strict enriched new-producer shape (M9.2), PLUS a REQUIRED `aggregateVersion`: the per-account status version the change wrote (the same monotonic sequence `account.status.changed` carries — one clock per account). A projection uses it for ordering, idempotency (an already-applied version is a no-op) and stale-event rejection. The envelope MAJOR is pinned to this contract's x-contract.version (1).",
+      "allOf": [
+        { "$ref": "https://contracts.kpss-os.dev/schema/shared/event-envelope.v1.json#/$defs/EventEnvelope" },
+        {
+          "properties": {
+            "type": { "$ref": "#/$defs/AccountRestrictionsChangedEventType" },
+            "version": { "$ref": "#/$defs/AccountRestrictionsChangedEnvelopeVersion" },
+            "payload": { "$ref": "#/$defs/AccountRestrictionsChangedPayload" },
+            "correlationId": {
+              "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/LineageId",
+              "description": "New producer — REQUIRED, strict bounded LineageId (§O10)."
+            },
+            "causationId": {
+              "type": ["string", "null"],
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "New producer — REQUIRED key; `null` only at a genuine root. NEVER equal to this event's own `eventId`; NEVER equal to `correlationId` (§O10)."
+            },
+            "aggregateType": {
+              "type": "string",
+              "minLength": 1,
+              "description": "New producer — REQUIRED (§C9 aggregate_type). Always \"account\" for this event."
+            },
+            "aggregateId": {
+              "type": "string",
+              "minLength": 1,
+              "description": "New producer — REQUIRED (§C9 aggregate_id). The Supabase Auth `sub` (a UUID string) whose restrictions changed."
+            },
+            "aggregateVersion": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "REQUIRED. The per-account status version written by this change (§C9 aggregate_version / §C10 stream_sequence; the same sequence as `account.status.changed`)."
+            }
+          },
+          "required": ["type", "version", "payload", "correlationId", "causationId", "aggregateType", "aggregateId", "aggregateVersion"]
+        }
+      ]
+    },
+    "AccountRestrictionsChangedEventType": {
+      "title": "AccountRestrictionsChangedEventType",
+      "type": "string",
+      "const": "account.restrictions.changed",
+      "description": "Discriminant literal for this event contract."
+    },
+    "AccountRestrictionsChangedEnvelopeVersion": {
+      "title": "AccountRestrictionsChangedEnvelopeVersion",
+      "type": "string",
+      "pattern": "^1\\.\\d+\\.\\d+$",
+      "description": "Envelope contract version — MAJOR must equal this contract's x-contract.version (1); e.g. 1.0.0, 1.7.3."
+    },
+    "AccountRestriction": {
+      "title": "AccountRestriction",
+      "type": "string",
+      "enum": ["global_lock", "step_up_required"],
+      "description": "The exact platform-global account-security restriction vocabulary (owner decision W2-OWN-2). Exact wire literals; MUST NOT be renamed or extended in v1. `global_lock` = every authenticated action of the account is refused; `step_up_required` = sensitive actions require a recent re-authentication."
+    },
+    "AccountRestrictionChange": {
+      "title": "AccountRestrictionChange",
+      "type": "string",
+      "enum": ["set", "cleared"],
+      "description": "Which change this event records for `restriction`: `set` (the restriction now applies) or `cleared` (it no longer applies)."
+    },
+    "AccountRestrictionsChangedPayload": {
+      "title": "AccountRestrictionsChangedPayload",
+      "type": "object",
+      "description": "Bounded payload (§C9.1): sufficient for a downstream security projection to update WITHOUT a synchronous Account Lifecycle lookup. `restriction` + `change` name the one change; `restrictions` is the COMPLETE set of restrictions in force AFTER it (a projection sets its local set to exactly this value).",
+      "properties": {
+        "userId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "The Supabase Auth `sub` whose restrictions changed. Plain UUID value; not a foreign key."
+        },
+        "restriction": { "$ref": "#/$defs/AccountRestriction" },
+        "change": { "$ref": "#/$defs/AccountRestrictionChange" },
+        "restrictions": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/AccountRestriction" },
+          "description": "Every restriction in force after this change, in the canonical order of the AccountRestriction enum (empty when none)."
+        }
+      },
+      "required": ["userId", "restriction", "change", "restrictions"]
+    }
+  }
+}
