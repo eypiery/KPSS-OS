@@ -191,6 +191,46 @@ delegated owner authority — see `docs/architecture/WAVE2_CLOSURE.md`: the matr
 the restriction vocabulary are now fixed, and the two v1 event contracts above were
 added; no command contract was added.)*
 
+## Wave 5 W5-C — Knowledge Engine contracts, `content_hash` and JCS
+
+`docs/architecture/WAVE5_EXECUTION_BRIEF.md` §4 "W5-C" (plan `WAVE5_KE_QB_PLAN.md`
+§2.2 / §2.3, roadmap §M15). Contract surface only: no Core fact producer, no relay, no
+Spring KE runtime is wired by these files. Core stays the KE authority (§M15.1 SHADOW).
+
+| Module | Kind | What it pins |
+|---|---|---|
+| `shared/knowledge-engine.v1.json` | shared | scalars `KeLowerUuid` / `KeSha256Hex` / `KeSemver`; the KE enums, each EXACTLY the Core single source (`src/domain/knowledge-engine/shared/{enums,roles}.ts`); the closed 28-value `KeAuthoringOp` (brief C6); `KeAuthoringTable` (31 Core KE tables + the role mirror, in FK / snapshot order); the four CLOSED published bodies and their `oneOf` on `kind` |
+| `events/knowledge-engine-legacy-mutation-recorded.v1.json` | event | the Core KE fact: one per committed op, one global stream (`aggregateType` `knowledge_engine_authoring`, `aggregateId` `global`, gapless `aggregateVersion`); payload `op, actor, input, generated, effects[], publication?, validationResults?`; producer `kpss-core` |
+| `events/knowledge-engine-content-version-published.v1.json` | event | the Spring ContentVersion event: identity + `contentHash` + kind + sequence + publish time, never the body (brief C12); aggregate = the artifact, `aggregateVersion` = `publishSequence` |
+| `queries/knowledge-engine.get-authoring-snapshot.v1.json` | query | the snapshot page format at watermark W: FK-ordered table pages, the row encoding, `SNAPSHOT_STALE` / `INVALID_CURSOR`; transport **NOT BOUND** (operator files) |
+| `queries/knowledge-engine.get-concept-usability.v1.json` | query | bounded `uniqueItems` ids → per-id lifecycle status, redirect target, `USABLE` / `NOT_USABLE` / `UNKNOWN`; transport **NOT BOUND** |
+
+**`content_hash` (tech-lead decision T4).** `content_hash = lowercase hex sha256 of the
+UTF-8 bytes of the RFC 8785 (JCS) canonical JSON of the KePublishedArtifactBody`. Member
+names sort by UTF-16 code units; strings use the `JSON.stringify` escaping (U+2028 /
+U+2029 literal); numbers are the ECMAScript form of the IEEE 754 double (full RFC 8785
+numbers, not integer-only). Fail closed on a non-finite number, a lone surrogate, U+0000,
+a duplicate member name and `undefined`. TypeScript: `keCanonicalJson()` in
+`packages/contracts/src/knowledge-engine-canonical-json.ts` (no `node:` import) and the
+sha256 / deterministic ContentVersion id in `src/lib/knowledge-engine/content-hash.ts`.
+The Spring `KeCanonicalJson` is a hand-written serializer held to the same goldens.
+
+**Producer size check.** The legacy fact producer checks the **UTF-8 byte length of
+`JSON.stringify(envelope)` ≤ 262 144** before it inserts the fact, and fails closed with
+`ENVELOPE_OVERSIZE` (the op rolls back; a fact is never truncated). The database CHECK is
+only a backstop. An envelope with no RFC 8785 form fails with `NON_CANONICAL_JSON`.
+
+**Golden vectors** (`contracts/conformance/knowledge-engine.*.golden.json`, synthetic ids):
+`content-hash` (canonicalization incl. UTF-16 vs code-point member order, control
+characters, U+2028, the number forms 0.1 / 1.5 / `100.0` / `1.50` / 1e21 / 1e-7 / 5e-324 /
+−0 / 2^53 / 2^53+1, `rejected[]` with codes, all four body kinds with their hashes, and
+the `ContentVersionIdentity` vectors, cross-checked against Java
+`UUID.nameUUIDFromBytes` / `MessageDigest`), plus one golden per contract. Contract
+tests: `packages/contracts/src/__tests__/knowledge-engine-{contracts,canonical-json}.test.ts`,
+`src/lib/knowledge-engine/__tests__/content-hash.test.ts` (+ `neutral-contracts.test.ts`
+and the compile-time locks in `neutral-parity.ts`). The Java `KnowledgeEngineContractTest`
+and `KeCanonicalJsonGoldenTest` follow once the Spring KE module exists.
+
 ## What is NOT in scope here
 
 The outbox relay (M9.3), the work queue (M9.4), workload identity (M9.5), and any

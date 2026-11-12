@@ -1,0 +1,473 @@
+{
+  "contract": "knowledge_engine.content_version.published",
+  "contractVersion": 1,
+  "note": "Language-neutral GOLDEN vectors (W5-C) for the Spring KE ContentVersion publication event: identity + hash, never the body (brief C12). `vectors[].event` are valid envelopes whose `contentVersionId` is the deterministic id and whose `contentHash` is a content-hash golden body hash. `rejected[]` must be refused by the runtime predicate (`schemaValid` = whether the bare JSON Schema already refuses it). `identityMismatch` passes schema and predicate but fails the deterministic-id check (src/lib/knowledge-engine/content-hash.ts `isKeContentVersionIdFor`; Spring ContentVersionIdentity). Synthetic identifiers only.",
+  "vectors": [
+    {
+      "name": "block-baseline",
+      "event": {
+        "eventId": "00000000-0000-4000-8000-0000000ec001",
+        "type": "knowledge_engine.content_version.published",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-12T12:00:00.000Z",
+        "traceId": "ke-backfill-0001",
+        "producer": "platform-knowledge-engine",
+        "payload": {
+          "contentVersionId": "93285e4f-cd70-3ea7-9146-c7344a1406e5",
+          "artifactKind": "block",
+          "artifactId": "00000000-0000-4000-8000-0000000b0001",
+          "publishSequence": 1,
+          "legacySemver": "1.0.0",
+          "contentHash": "8154fb170401fd59fe0fa167a1168fc13ccd5bcb7db80536db336b3d341fd14d",
+          "origin": "MIGRATION_BASELINE",
+          "publishedAt": "2026-11-12T12:00:00.000000Z",
+          "publishedAtSource": "MIGRATION_TIME"
+        },
+        "correlationId": "ke-backfill-0001",
+        "causationId": null,
+        "aggregateType": "knowledge_engine_artifact",
+        "aggregateId": "00000000-0000-4000-8000-0000000b0001",
+        "aggregateVersion": 1
+      },
+      "note": "contentHash = content-hash golden `block-definition`"
+    },
+    {
+      "name": "block-shadow-publish",
+      "event": {
+        "eventId": "00000000-0000-4000-8000-0000000ec002",
+        "type": "knowledge_engine.content_version.published",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-12T12:00:00.000Z",
+        "traceId": "ke-req-0002",
+        "producer": "platform-knowledge-engine",
+        "payload": {
+          "contentVersionId": "eabbf693-e1e6-3212-a466-a31d29a92669",
+          "artifactKind": "block",
+          "artifactId": "00000000-0000-4000-8000-0000000b0001",
+          "publishSequence": 2,
+          "legacySemver": "1.0.0",
+          "contentHash": "8154fb170401fd59fe0fa167a1168fc13ccd5bcb7db80536db336b3d341fd14d",
+          "origin": "LEGACY_SHADOW",
+          "publishedAt": "2026-11-12T10:00:00.5Z",
+          "publishedAtSource": "LEGACY_FACT"
+        },
+        "correlationId": "ke-req-0002",
+        "causationId": "00000000-0000-4000-8000-0000000ee002",
+        "aggregateType": "knowledge_engine_artifact",
+        "aggregateId": "00000000-0000-4000-8000-0000000b0001",
+        "aggregateVersion": 2
+      },
+      "note": "causationId = the legacy fact that published it (legacy golden `block-published-by-lifecycle-transition`); publishedAt = that fact's commit time"
+    },
+    {
+      "name": "concept-baseline-no-semver",
+      "event": {
+        "eventId": "00000000-0000-4000-8000-0000000ec003",
+        "type": "knowledge_engine.content_version.published",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-12T12:00:00.000Z",
+        "traceId": "ke-backfill-0001",
+        "producer": "platform-knowledge-engine",
+        "payload": {
+          "contentVersionId": "9699ddfc-1016-3b94-805f-9e4667b0ecec",
+          "artifactKind": "concept",
+          "artifactId": "00000000-0000-4000-8000-0000000c0001",
+          "publishSequence": 1,
+          "legacySemver": null,
+          "contentHash": "380953b87b3fee220d8cac5aa34aa88bff1ab2b1810ef625ad12957c471e8ba4",
+          "origin": "MIGRATION_BASELINE",
+          "publishedAt": "2026-11-12T12:00:00Z",
+          "publishedAtSource": "MIGRATION_TIME"
+        },
+        "correlationId": "ke-backfill-0001",
+        "causationId": null,
+        "aggregateType": "knowledge_engine_artifact",
+        "aggregateId": "00000000-0000-4000-8000-0000000c0001",
+        "aggregateVersion": 1
+      },
+      "note": "contentHash = content-hash golden `concept`"
+    }
+  ],
+  "rejected": [
+    {
+      "name": "body-smuggled-into-payload",
+      "schemaValid": false,
+      "event": {
+        "eventId": "00000000-0000-4000-8000-0000000ec001",
+        "type": "knowledge_engine.content_version.published",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-12T12:00:00.000Z",
+        "traceId": "ke-backfill-0001",
+        "producer": "platform-knowledge-engine",
+        "payload": {
+          "contentVersionId": "93285e4f-cd70-3ea7-9146-c7344a1406e5",
+          "artifactKind": "block",
+          "artifactId": "00000000-0000-4000-8000-0000000b0001",
+          "publishSequence": 1,
+          "legacySemver": "1.0.0",
+          "contentHash": "8154fb170401fd59fe0fa167a1168fc13ccd5bcb7db80536db336b3d341fd14d",
+          "origin": "MIGRATION_BASELINE",
+          "publishedAt": "2026-11-12T12:00:00.000000Z",
+          "publishedAtSource": "MIGRATION_TIME",
+          "body": {
+            "kind": "block",
+            "artifactId": "00000000-0000-4000-8000-0000000b0001",
+            "type": "definition",
+            "plane": "knowledge",
+            "subject": "vatandaslik",
+            "scope": "KPSS/tr-TR",
+            "supportsRef": null,
+            "version": "1.0.0",
+            "body": {
+              "text": "Anayasa Mahkemesi 15 üyeden oluşur.",
+              "note": "satır ayırıcı\u0007zil",
+              "emphasis": [
+                {
+                  "start": 0,
+                  "end": 17
+                }
+              ],
+              "meta": {
+                "weight": 1.5,
+                "ratio": 0.1,
+                "big": 1e+21,
+                "tiny": 1e-7,
+                "z": null,
+                "a": true
+              }
+            },
+            "learningObjectiveIds": [
+              "00000000-0000-4000-8000-0000000d0001",
+              "00000000-0000-4000-8000-0000000d0002"
+            ],
+            "conceptIds": [
+              "00000000-0000-4000-8000-0000000c0001"
+            ],
+            "factRefs": [
+              {
+                "factNodeId": "00000000-0000-4000-8000-0000000f0001",
+                "resolutionMode": "pinned"
+              }
+            ],
+            "quizAssessmentBlockIds": null
+          }
+        },
+        "correlationId": "ke-backfill-0001",
+        "causationId": null,
+        "aggregateType": "knowledge_engine_artifact",
+        "aggregateId": "00000000-0000-4000-8000-0000000b0001",
+        "aggregateVersion": 1
+      }
+    },
+    {
+      "name": "baseline-with-sequence-2",
+      "schemaValid": true,
+      "event": {
+        "eventId": "00000000-0000-4000-8000-0000000ec001",
+        "type": "knowledge_engine.content_version.published",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-12T12:00:00.000Z",
+        "traceId": "ke-backfill-0001",
+        "producer": "platform-knowledge-engine",
+        "payload": {
+          "contentVersionId": "93285e4f-cd70-3ea7-9146-c7344a1406e5",
+          "artifactKind": "block",
+          "artifactId": "00000000-0000-4000-8000-0000000b0001",
+          "publishSequence": 2,
+          "legacySemver": "1.0.0",
+          "contentHash": "8154fb170401fd59fe0fa167a1168fc13ccd5bcb7db80536db336b3d341fd14d",
+          "origin": "MIGRATION_BASELINE",
+          "publishedAt": "2026-11-12T12:00:00.000000Z",
+          "publishedAtSource": "MIGRATION_TIME"
+        },
+        "correlationId": "ke-backfill-0001",
+        "causationId": null,
+        "aggregateType": "knowledge_engine_artifact",
+        "aggregateId": "00000000-0000-4000-8000-0000000b0001",
+        "aggregateVersion": 2
+      }
+    },
+    {
+      "name": "baseline-with-legacy-fact-time",
+      "schemaValid": true,
+      "event": {
+        "eventId": "00000000-0000-4000-8000-0000000ec001",
+        "type": "knowledge_engine.content_version.published",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-12T12:00:00.000Z",
+        "traceId": "ke-backfill-0001",
+        "producer": "platform-knowledge-engine",
+        "payload": {
+          "contentVersionId": "93285e4f-cd70-3ea7-9146-c7344a1406e5",
+          "artifactKind": "block",
+          "artifactId": "00000000-0000-4000-8000-0000000b0001",
+          "publishSequence": 1,
+          "legacySemver": "1.0.0",
+          "contentHash": "8154fb170401fd59fe0fa167a1168fc13ccd5bcb7db80536db336b3d341fd14d",
+          "origin": "MIGRATION_BASELINE",
+          "publishedAt": "2026-11-12T12:00:00.000000Z",
+          "publishedAtSource": "LEGACY_FACT"
+        },
+        "correlationId": "ke-backfill-0001",
+        "causationId": null,
+        "aggregateType": "knowledge_engine_artifact",
+        "aggregateId": "00000000-0000-4000-8000-0000000b0001",
+        "aggregateVersion": 1
+      }
+    },
+    {
+      "name": "shadow-with-migration-time",
+      "schemaValid": true,
+      "event": {
+        "eventId": "00000000-0000-4000-8000-0000000ec002",
+        "type": "knowledge_engine.content_version.published",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-12T12:00:00.000Z",
+        "traceId": "ke-req-0002",
+        "producer": "platform-knowledge-engine",
+        "payload": {
+          "contentVersionId": "eabbf693-e1e6-3212-a466-a31d29a92669",
+          "artifactKind": "block",
+          "artifactId": "00000000-0000-4000-8000-0000000b0001",
+          "publishSequence": 2,
+          "legacySemver": "1.0.0",
+          "contentHash": "8154fb170401fd59fe0fa167a1168fc13ccd5bcb7db80536db336b3d341fd14d",
+          "origin": "LEGACY_SHADOW",
+          "publishedAt": "2026-11-12T10:00:00.5Z",
+          "publishedAtSource": "MIGRATION_TIME"
+        },
+        "correlationId": "ke-req-0002",
+        "causationId": "00000000-0000-4000-8000-0000000ee002",
+        "aggregateType": "knowledge_engine_artifact",
+        "aggregateId": "00000000-0000-4000-8000-0000000b0001",
+        "aggregateVersion": 2
+      }
+    },
+    {
+      "name": "aggregate-id-not-artifact",
+      "schemaValid": true,
+      "event": {
+        "eventId": "00000000-0000-4000-8000-0000000ec001",
+        "type": "knowledge_engine.content_version.published",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-12T12:00:00.000Z",
+        "traceId": "ke-backfill-0001",
+        "producer": "platform-knowledge-engine",
+        "payload": {
+          "contentVersionId": "93285e4f-cd70-3ea7-9146-c7344a1406e5",
+          "artifactKind": "block",
+          "artifactId": "00000000-0000-4000-8000-0000000b0001",
+          "publishSequence": 1,
+          "legacySemver": "1.0.0",
+          "contentHash": "8154fb170401fd59fe0fa167a1168fc13ccd5bcb7db80536db336b3d341fd14d",
+          "origin": "MIGRATION_BASELINE",
+          "publishedAt": "2026-11-12T12:00:00.000000Z",
+          "publishedAtSource": "MIGRATION_TIME"
+        },
+        "correlationId": "ke-backfill-0001",
+        "causationId": null,
+        "aggregateType": "knowledge_engine_artifact",
+        "aggregateId": "00000000-0000-4000-8000-0000000e0001",
+        "aggregateVersion": 1
+      }
+    },
+    {
+      "name": "aggregate-version-not-sequence",
+      "schemaValid": true,
+      "event": {
+        "eventId": "00000000-0000-4000-8000-0000000ec002",
+        "type": "knowledge_engine.content_version.published",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-12T12:00:00.000Z",
+        "traceId": "ke-req-0002",
+        "producer": "platform-knowledge-engine",
+        "payload": {
+          "contentVersionId": "eabbf693-e1e6-3212-a466-a31d29a92669",
+          "artifactKind": "block",
+          "artifactId": "00000000-0000-4000-8000-0000000b0001",
+          "publishSequence": 2,
+          "legacySemver": "1.0.0",
+          "contentHash": "8154fb170401fd59fe0fa167a1168fc13ccd5bcb7db80536db336b3d341fd14d",
+          "origin": "LEGACY_SHADOW",
+          "publishedAt": "2026-11-12T10:00:00.5Z",
+          "publishedAtSource": "LEGACY_FACT"
+        },
+        "correlationId": "ke-req-0002",
+        "causationId": "00000000-0000-4000-8000-0000000ee002",
+        "aggregateType": "knowledge_engine_artifact",
+        "aggregateId": "00000000-0000-4000-8000-0000000b0001",
+        "aggregateVersion": 1
+      }
+    },
+    {
+      "name": "concept-with-semver",
+      "schemaValid": true,
+      "event": {
+        "eventId": "00000000-0000-4000-8000-0000000ec003",
+        "type": "knowledge_engine.content_version.published",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-12T12:00:00.000Z",
+        "traceId": "ke-backfill-0001",
+        "producer": "platform-knowledge-engine",
+        "payload": {
+          "contentVersionId": "9699ddfc-1016-3b94-805f-9e4667b0ecec",
+          "artifactKind": "concept",
+          "artifactId": "00000000-0000-4000-8000-0000000c0001",
+          "publishSequence": 1,
+          "legacySemver": "1.0.0",
+          "contentHash": "380953b87b3fee220d8cac5aa34aa88bff1ab2b1810ef625ad12957c471e8ba4",
+          "origin": "MIGRATION_BASELINE",
+          "publishedAt": "2026-11-12T12:00:00Z",
+          "publishedAtSource": "MIGRATION_TIME"
+        },
+        "correlationId": "ke-backfill-0001",
+        "causationId": null,
+        "aggregateType": "knowledge_engine_artifact",
+        "aggregateId": "00000000-0000-4000-8000-0000000c0001",
+        "aggregateVersion": 1
+      }
+    },
+    {
+      "name": "block-without-semver",
+      "schemaValid": true,
+      "event": {
+        "eventId": "00000000-0000-4000-8000-0000000ec001",
+        "type": "knowledge_engine.content_version.published",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-12T12:00:00.000Z",
+        "traceId": "ke-backfill-0001",
+        "producer": "platform-knowledge-engine",
+        "payload": {
+          "contentVersionId": "93285e4f-cd70-3ea7-9146-c7344a1406e5",
+          "artifactKind": "block",
+          "artifactId": "00000000-0000-4000-8000-0000000b0001",
+          "publishSequence": 1,
+          "legacySemver": null,
+          "contentHash": "8154fb170401fd59fe0fa167a1168fc13ccd5bcb7db80536db336b3d341fd14d",
+          "origin": "MIGRATION_BASELINE",
+          "publishedAt": "2026-11-12T12:00:00.000000Z",
+          "publishedAtSource": "MIGRATION_TIME"
+        },
+        "correlationId": "ke-backfill-0001",
+        "causationId": null,
+        "aggregateType": "knowledge_engine_artifact",
+        "aggregateId": "00000000-0000-4000-8000-0000000b0001",
+        "aggregateVersion": 1
+      }
+    },
+    {
+      "name": "uppercase-artifact-id",
+      "schemaValid": false,
+      "event": {
+        "eventId": "00000000-0000-4000-8000-0000000ec001",
+        "type": "knowledge_engine.content_version.published",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-12T12:00:00.000Z",
+        "traceId": "ke-backfill-0001",
+        "producer": "platform-knowledge-engine",
+        "payload": {
+          "contentVersionId": "93285e4f-cd70-3ea7-9146-c7344a1406e5",
+          "artifactKind": "block",
+          "artifactId": "00000000-0000-4000-8000-0000000B0001",
+          "publishSequence": 1,
+          "legacySemver": "1.0.0",
+          "contentHash": "8154fb170401fd59fe0fa167a1168fc13ccd5bcb7db80536db336b3d341fd14d",
+          "origin": "MIGRATION_BASELINE",
+          "publishedAt": "2026-11-12T12:00:00.000000Z",
+          "publishedAtSource": "MIGRATION_TIME"
+        },
+        "correlationId": "ke-backfill-0001",
+        "causationId": null,
+        "aggregateType": "knowledge_engine_artifact",
+        "aggregateId": "00000000-0000-4000-8000-0000000B0001",
+        "aggregateVersion": 1
+      }
+    },
+    {
+      "name": "offset-timestamp",
+      "schemaValid": false,
+      "event": {
+        "eventId": "00000000-0000-4000-8000-0000000ec001",
+        "type": "knowledge_engine.content_version.published",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-12T12:00:00.000Z",
+        "traceId": "ke-backfill-0001",
+        "producer": "platform-knowledge-engine",
+        "payload": {
+          "contentVersionId": "93285e4f-cd70-3ea7-9146-c7344a1406e5",
+          "artifactKind": "block",
+          "artifactId": "00000000-0000-4000-8000-0000000b0001",
+          "publishSequence": 1,
+          "legacySemver": "1.0.0",
+          "contentHash": "8154fb170401fd59fe0fa167a1168fc13ccd5bcb7db80536db336b3d341fd14d",
+          "origin": "MIGRATION_BASELINE",
+          "publishedAt": "2026-11-12T15:00:00+03:00",
+          "publishedAtSource": "MIGRATION_TIME"
+        },
+        "correlationId": "ke-backfill-0001",
+        "causationId": null,
+        "aggregateType": "knowledge_engine_artifact",
+        "aggregateId": "00000000-0000-4000-8000-0000000b0001",
+        "aggregateVersion": 1
+      }
+    },
+    {
+      "name": "wrong-aggregate-type",
+      "schemaValid": false,
+      "event": {
+        "eventId": "00000000-0000-4000-8000-0000000ec001",
+        "type": "knowledge_engine.content_version.published",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-12T12:00:00.000Z",
+        "traceId": "ke-backfill-0001",
+        "producer": "platform-knowledge-engine",
+        "payload": {
+          "contentVersionId": "93285e4f-cd70-3ea7-9146-c7344a1406e5",
+          "artifactKind": "block",
+          "artifactId": "00000000-0000-4000-8000-0000000b0001",
+          "publishSequence": 1,
+          "legacySemver": "1.0.0",
+          "contentHash": "8154fb170401fd59fe0fa167a1168fc13ccd5bcb7db80536db336b3d341fd14d",
+          "origin": "MIGRATION_BASELINE",
+          "publishedAt": "2026-11-12T12:00:00.000000Z",
+          "publishedAtSource": "MIGRATION_TIME"
+        },
+        "correlationId": "ke-backfill-0001",
+        "causationId": null,
+        "aggregateType": "knowledge_engine_authoring",
+        "aggregateId": "00000000-0000-4000-8000-0000000b0001",
+        "aggregateVersion": 1
+      }
+    }
+  ],
+  "identityMismatch": {
+    "name": "content-version-id-not-derived",
+    "schemaValid": true,
+    "predicateValid": true,
+    "identityValid": false,
+    "event": {
+      "eventId": "00000000-0000-4000-8000-0000000ec001",
+      "type": "knowledge_engine.content_version.published",
+      "version": "1.0.0",
+      "occurredAt": "2026-11-12T12:00:00.000Z",
+      "traceId": "ke-backfill-0001",
+      "producer": "platform-knowledge-engine",
+      "payload": {
+        "contentVersionId": "eabbf693-e1e6-3212-a466-a31d29a92669",
+        "artifactKind": "block",
+        "artifactId": "00000000-0000-4000-8000-0000000b0001",
+        "publishSequence": 1,
+        "legacySemver": "1.0.0",
+        "contentHash": "8154fb170401fd59fe0fa167a1168fc13ccd5bcb7db80536db336b3d341fd14d",
+        "origin": "MIGRATION_BASELINE",
+        "publishedAt": "2026-11-12T12:00:00.000000Z",
+        "publishedAtSource": "MIGRATION_TIME"
+      },
+      "correlationId": "ke-backfill-0001",
+      "causationId": null,
+      "aggregateType": "knowledge_engine_artifact",
+      "aggregateId": "00000000-0000-4000-8000-0000000b0001",
+      "aggregateVersion": 1
+    }
+  }
+}

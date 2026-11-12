@@ -145,6 +145,34 @@ Their hand-written predicates (`packages/contracts/src/review-item-changed-event
 `packages/contracts/src/insight-changed-events.ts`) are parity-locked to the Ajv
 validators with no documented difference.
 
+### Explicit exception — closed content-hashed bodies and the identity-only ContentVersion payload (W5-C)
+
+`docs/architecture/WAVE5_EXECUTION_BRIEF.md` §4 "W5-C" defines the Knowledge Engine
+`content_hash` as the sha256 of the RFC 8785 canonical JSON of a published artifact
+body. An undeclared key in a body would silently change that hash and break
+Core ↔ Spring publication parity, so exactly these `$defs` of
+`shared/knowledge-engine.v1.json` set `additionalProperties: false`:
+
+- the four published bodies `KePublishedConceptBody`, `KePublishedFactNodeBody`,
+  `KePublishedBlockBody`, `KePublishedPageBody` (every declared field required, SQL
+  NULL as `null`), and their composition rows `KePublishedBlockFactRef` and
+  `KePublishedPageBlock`. The union `KePublishedArtifactBody` is `oneOf` the four,
+  so it is closed through its branches. The one open slot is `block.body` (the Core
+  `block_version.body` jsonb, carried verbatim).
+
+The same exception covers `KeContentVersionPublishedPayload` of
+`events/knowledge-engine-content-version-published.v1.json`: the event is
+identity + hash only (brief C12, the Spring `platform_outbox` 16 KiB CHECK), and
+closing it guarantees the body can never ride along.
+
+A field added to any of these later is a **deliberate contract change** (new versioned
+file and, for a body, a new hash generation), never an additive one. The legacy
+mutation fact, both query contracts and every envelope stay open (tolerant reader).
+The hand-written predicates in `packages/contracts/src/knowledge-engine-contracts.ts`
+are parity-locked to the Ajv validators and additionally check the producer guarantees
+JSON Schema cannot express (sorted id sets, UTF-16-sorted aliases, the quiz list rule,
+effect order and canonical row keys, the origin ↔ publish-time rules).
+
 The conformance test (`selected-preparation-contract.test.ts`) pins the complete
 list of explicit `additionalProperties` by exact module + `$def`.
 

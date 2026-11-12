@@ -1,0 +1,971 @@
+{
+  "contract": "knowledge-engine.content-hash",
+  "contractVersion": 1,
+  "note": "Language-neutral GOLDEN vectors (W5-C; WAVE5_EXECUTION_BRIEF §2 T4) for the Knowledge Engine RFC 8785 (JCS) canonical JSON, content_hash and deterministic ContentVersion id. content_hash = lowercase hex sha256 of the UTF-8 bytes of `canonical`. Read by packages/contracts/src/__tests__/knowledge-engine-canonical-json.test.ts and src/lib/knowledge-engine/__tests__/content-hash.test.ts; the Spring KeCanonicalJsonGoldenTest must reproduce every `canonical` string exactly, every hash, idempotent re-canonicalization of `canonical`, and every rejection code. `inputJson` is JSON TEXT (parse it with duplicate detection and big-decimal numbers, then canonicalize); `body` is a JSON value. Synthetic identifiers only (prefix 00000000-0000-4000-8000-0000000).",
+  "rules": {
+    "memberOrder": "UTF-16 code units (JavaScript default sort / Java String.compareTo), never code points",
+    "strings": "JSON.stringify escaping: \\\" \\\\ \\b \\t \\n \\f \\r; other U+0000..U+001F as \\u00xx lowercase; everything else literal (incl. '/', U+007F, U+2028, U+2029)",
+    "numbers": "IEEE 754 double of the input, then ECMAScript Number.prototype.toString; -0 -> 0; overflow to +/-Infinity is rejected (NON_FINITE_NUMBER); underflow to zero is accepted",
+    "parsing": "strict RFC 8259 text; at most 1000 nesting levels (deeper -> INVALID_JSON); duplicate member names (compared after unescaping) -> DUPLICATE_KEY",
+    "rejectionCodes": [
+      "INVALID_JSON",
+      "DUPLICATE_KEY",
+      "LONE_SURROGATE",
+      "NUL_CHARACTER",
+      "NON_FINITE_NUMBER",
+      "UNSUPPORTED_VALUE"
+    ],
+    "contentVersionId": "UUID.nameUUIDFromBytes(UTF-8(\"kpss-os:knowledge-engine:v1:content-version:\" + artifactKind + \":\" + artifactId + \":\" + publishSequence)) — MD5, version 3, IETF variant"
+  },
+  "canonicalization": [
+    {
+      "name": "whitespace-and-nested-key-order",
+      "inputJson": " { \"b\" : [ 3 , { \"z\" : 1 , \"y\" : 2 } ] ,\n\t\"a\" : { \"d\" : true , \"c\" : null } } ",
+      "canonical": "{\"a\":{\"c\":null,\"d\":true},\"b\":[3,{\"y\":2,\"z\":1}]}",
+      "sha256": "7dbda43d1a8481929f7fce379ae060d318672a11721b900ef8be17bdfd82e9b3"
+    },
+    {
+      "name": "member-names-utf16-not-code-point-order",
+      "inputJson": "{\"\\ue000\":1,\"\\ud83d\\ude00\":2,\"a\":3,\"A\":4,\"\\u00e9\":5,\"10\":6,\"9\":7,\"\":8}",
+      "canonical": "{\"\":8,\"10\":6,\"9\":7,\"A\":4,\"a\":3,\"é\":5,\"😀\":2,\"\":1}",
+      "note": "U+1F600 is the surrogate pair D83D DE00 and sorts BEFORE U+E000 by UTF-16 code units; code-point order would put U+E000 first.",
+      "sha256": "fb0399df9a1e81fd7453784f6c24fb2fe14a07c1c01f5915d28b9422a866f170"
+    },
+    {
+      "name": "control-characters",
+      "inputJson": "[\"\\u0001\\u001F\\b\\t\\n\\u000B\\f\\r\", \"\\\"\\\\\\/\", \"\\u007f\"]",
+      "canonical": "[\"\\u0001\\u001f\\b\\t\\n\\u000b\\f\\r\",\"\\\"\\\\/\",\"\"]",
+      "note": "Controls below U+0020 without a short escape become \\u00xx with LOWERCASE hex; `/` and U+007F are literal.",
+      "sha256": "85ee346054529dc8520b0255f9dd8b862f02838fe86f9e9ad1694dd44f07e9a2"
+    },
+    {
+      "name": "line-and-paragraph-separator-literal",
+      "inputJson": "\"a\\u2028b\\u2029c\"",
+      "canonical": "\"a b c\"",
+      "note": "U+2028 / U+2029 are NOT escaped (RFC 8785 / ECMAScript JSON.stringify).",
+      "sha256": "18c6bee2c10cadf5dec772e4b216f9060a21814a302ce989e183178afcf43e1a"
+    },
+    {
+      "name": "non-ascii-literal",
+      "inputJson": "{\"t\\u00fcrk\\u00e7e\":\"ğüşıöçİ \\u00e9\"}",
+      "canonical": "{\"türkçe\":\"ğüşıöçİ é\"}",
+      "sha256": "46d2f690b96627386eb58331bc6ea041d3b75732bea073fea1d2a27b79e878f2"
+    },
+    {
+      "name": "astral-character-literal",
+      "inputJson": "[\"\\ud83d\\ude00\", \"𝄞\"]",
+      "canonical": "[\"😀\",\"𝄞\"]",
+      "note": "A valid surrogate pair (escaped or raw) is emitted literally — 4 UTF-8 bytes.",
+      "sha256": "136dbf92e0bcfd51d9dc7621727e6ccde968c87c9ef2475312ef1675081cfe69"
+    },
+    {
+      "name": "proto-member-name-is-data",
+      "inputJson": "{\"a\":2,\"__proto__\":1}",
+      "canonical": "{\"__proto__\":1,\"a\":2}",
+      "sha256": "0c4b7a2b4e04ba308e5674b61f20266799172c87f78917e58b19408cbce2121a"
+    },
+    {
+      "name": "empty-containers-and-literals",
+      "inputJson": "{\"o\":{},\"a\":[],\"t\":true,\"f\":false,\"n\":null}",
+      "canonical": "{\"a\":[],\"f\":false,\"n\":null,\"o\":{},\"t\":true}",
+      "sha256": "d54540f64e29451bbaaa55d8bc3247297964620eabc523c71e2c1cc504565e2f"
+    },
+    {
+      "name": "top-level-scalar-string",
+      "inputJson": "\"x\"",
+      "canonical": "\"x\"",
+      "sha256": "ba2df4903a2c14e86dc3bcca58911b44ac1d2514b7227bf6eb08cfb978f55a1b"
+    }
+  ],
+  "numbers": [
+    {
+      "name": "zero",
+      "inputJson": "0",
+      "canonical": "0"
+    },
+    {
+      "name": "negative-zero",
+      "inputJson": "-0",
+      "canonical": "0"
+    },
+    {
+      "name": "negative-zero-fraction",
+      "inputJson": "-0.0",
+      "canonical": "0"
+    },
+    {
+      "name": "one-tenth",
+      "inputJson": "0.1",
+      "canonical": "0.1"
+    },
+    {
+      "name": "one-and-a-half",
+      "inputJson": "1.5",
+      "canonical": "1.5"
+    },
+    {
+      "name": "trailing-fraction-zero",
+      "inputJson": "100.0",
+      "canonical": "100"
+    },
+    {
+      "name": "trailing-zero-digit",
+      "inputJson": "1.50",
+      "canonical": "1.5"
+    },
+    {
+      "name": "trailing-zeros-small",
+      "inputJson": "0.000001000",
+      "canonical": "0.000001"
+    },
+    {
+      "name": "exponent-normalized",
+      "inputJson": "10e-1",
+      "canonical": "1"
+    },
+    {
+      "name": "1e20-plain",
+      "inputJson": "1e20",
+      "canonical": "100000000000000000000"
+    },
+    {
+      "name": "1e21-exponent",
+      "inputJson": "1e21",
+      "canonical": "1e+21"
+    },
+    {
+      "name": "1E21-uppercase-input",
+      "inputJson": "1E21",
+      "canonical": "1e+21"
+    },
+    {
+      "name": "1e23",
+      "inputJson": "1e23",
+      "canonical": "1e+23"
+    },
+    {
+      "name": "1e-6-plain",
+      "inputJson": "1e-6",
+      "canonical": "0.000001"
+    },
+    {
+      "name": "1e-7-exponent",
+      "inputJson": "1e-7",
+      "canonical": "1e-7"
+    },
+    {
+      "name": "1e-7-from-plain-input",
+      "inputJson": "0.0000001",
+      "canonical": "1e-7"
+    },
+    {
+      "name": "2e-3",
+      "inputJson": "2e-3",
+      "canonical": "0.002"
+    },
+    {
+      "name": "negative-small-exponent",
+      "inputJson": "-1.5e-9",
+      "canonical": "-1.5e-9"
+    },
+    {
+      "name": "min-subnormal",
+      "inputJson": "5e-324",
+      "canonical": "5e-324"
+    },
+    {
+      "name": "underflow-to-zero",
+      "inputJson": "1e-400",
+      "canonical": "0"
+    },
+    {
+      "name": "negative-underflow-to-zero",
+      "inputJson": "-1e-400",
+      "canonical": "0"
+    },
+    {
+      "name": "max-double",
+      "inputJson": "1.7976931348623157e308",
+      "canonical": "1.7976931348623157e+308"
+    },
+    {
+      "name": "max-double-rounding-down",
+      "inputJson": "1.7976931348623158e308",
+      "canonical": "1.7976931348623157e+308"
+    },
+    {
+      "name": "two-pow-53",
+      "inputJson": "9007199254740992",
+      "canonical": "9007199254740992"
+    },
+    {
+      "name": "two-pow-53-plus-one-rounds",
+      "inputJson": "9007199254740993",
+      "canonical": "9007199254740992"
+    },
+    {
+      "name": "large-integer-rounds-below-1e21",
+      "inputJson": "123456789012345678901",
+      "canonical": "123456789012345680000"
+    },
+    {
+      "name": "two-pow-68",
+      "inputJson": "295147905179352825856",
+      "canonical": "295147905179352830000"
+    },
+    {
+      "name": "shortest-round-trip",
+      "inputJson": "333333333.33333329",
+      "canonical": "333333333.3333333"
+    },
+    {
+      "name": "decimal-not-binary-exact",
+      "inputJson": "4.35",
+      "canonical": "4.35"
+    }
+  ],
+  "rejected": [
+    {
+      "name": "duplicate-member",
+      "inputJson": "{\"a\":1,\"a\":2}",
+      "code": "DUPLICATE_KEY"
+    },
+    {
+      "name": "duplicate-member-via-escape",
+      "inputJson": "{\"a\":1,\"\\u0061\":2}",
+      "code": "DUPLICATE_KEY"
+    },
+    {
+      "name": "duplicate-member-nested",
+      "inputJson": "{\"x\":{\"k\":1,\"k\":1}}",
+      "code": "DUPLICATE_KEY"
+    },
+    {
+      "name": "lone-high-surrogate",
+      "inputJson": "[\"\\ud800\"]",
+      "code": "LONE_SURROGATE"
+    },
+    {
+      "name": "lone-low-surrogate",
+      "inputJson": "\"\\udc00\"",
+      "code": "LONE_SURROGATE"
+    },
+    {
+      "name": "reversed-surrogate-pair",
+      "inputJson": "\"\\udc00\\ud800\"",
+      "code": "LONE_SURROGATE"
+    },
+    {
+      "name": "lone-surrogate-in-member-name",
+      "inputJson": "{\"\\ud83d\":1}",
+      "code": "LONE_SURROGATE"
+    },
+    {
+      "name": "nul-escaped-in-string",
+      "inputJson": "\"a\\u0000b\"",
+      "code": "NUL_CHARACTER"
+    },
+    {
+      "name": "nul-in-member-name",
+      "inputJson": "{\"\\u0000\":1}",
+      "code": "NUL_CHARACTER"
+    },
+    {
+      "name": "number-overflow",
+      "inputJson": "1e400",
+      "code": "NON_FINITE_NUMBER"
+    },
+    {
+      "name": "negative-number-overflow",
+      "inputJson": "[-1e400]",
+      "code": "NON_FINITE_NUMBER"
+    },
+    {
+      "name": "number-just-above-max-double",
+      "inputJson": "1.7976931348623159e308",
+      "code": "NON_FINITE_NUMBER"
+    },
+    {
+      "name": "nan-literal",
+      "inputJson": "NaN",
+      "code": "INVALID_JSON"
+    },
+    {
+      "name": "infinity-literal",
+      "inputJson": "Infinity",
+      "code": "INVALID_JSON"
+    },
+    {
+      "name": "leading-zero",
+      "inputJson": "01",
+      "code": "INVALID_JSON"
+    },
+    {
+      "name": "leading-plus",
+      "inputJson": "+1",
+      "code": "INVALID_JSON"
+    },
+    {
+      "name": "bare-fraction",
+      "inputJson": ".5",
+      "code": "INVALID_JSON"
+    },
+    {
+      "name": "dangling-decimal-point",
+      "inputJson": "1.",
+      "code": "INVALID_JSON"
+    },
+    {
+      "name": "trailing-comma",
+      "inputJson": "[1,]",
+      "code": "INVALID_JSON"
+    },
+    {
+      "name": "single-quotes",
+      "inputJson": "{'a':1}",
+      "code": "INVALID_JSON"
+    },
+    {
+      "name": "raw-control-character-in-string",
+      "inputJson": "\"a\u0001b\"",
+      "code": "INVALID_JSON"
+    },
+    {
+      "name": "invalid-escape",
+      "inputJson": "\"\\x41\"",
+      "code": "INVALID_JSON"
+    },
+    {
+      "name": "comment",
+      "inputJson": "/*c*/1",
+      "code": "INVALID_JSON"
+    },
+    {
+      "name": "trailing-content",
+      "inputJson": "{} {}",
+      "code": "INVALID_JSON"
+    },
+    {
+      "name": "empty-text",
+      "inputJson": "",
+      "code": "INVALID_JSON"
+    }
+  ],
+  "rejectedValues": [
+    {
+      "name": "nan",
+      "construct": "number NaN",
+      "code": "NON_FINITE_NUMBER"
+    },
+    {
+      "name": "positive-infinity",
+      "construct": "number +Infinity",
+      "code": "NON_FINITE_NUMBER"
+    },
+    {
+      "name": "negative-infinity",
+      "construct": "number -Infinity",
+      "code": "NON_FINITE_NUMBER"
+    },
+    {
+      "name": "undefined-member",
+      "construct": "object member whose value is undefined / absent-but-present (Java: a missing node is never a member)",
+      "code": "UNSUPPORTED_VALUE"
+    },
+    {
+      "name": "undefined-element",
+      "construct": "array element undefined",
+      "code": "UNSUPPORTED_VALUE"
+    },
+    {
+      "name": "lone-surrogate-value",
+      "construct": "string value containing the lone code unit U+D800",
+      "code": "LONE_SURROGATE"
+    },
+    {
+      "name": "nul-value",
+      "construct": "string value containing U+0000",
+      "code": "NUL_CHARACTER"
+    }
+  ],
+  "bodies": [
+    {
+      "name": "concept",
+      "kind": "concept",
+      "note": "aliases sorted by UTF-16 code units ('Y' U+0059 < 'n' U+006E).",
+      "body": {
+        "kind": "concept",
+        "artifactId": "00000000-0000-4000-8000-0000000c0001",
+        "canonicalName": "Anayasa Mahkemesi",
+        "shortDefinition": "Türkiye'de kanunların Anayasa'ya uygunluğunu denetleyen yüksek mahkeme.",
+        "subject": "vatandaslik",
+        "aliases": [
+          "AYM",
+          "Anayasa mahkemesi",
+          "anayasa mahkemesi"
+        ],
+        "redirectToConceptId": null
+      },
+      "canonical": "{\"aliases\":[\"AYM\",\"Anayasa mahkemesi\",\"anayasa mahkemesi\"],\"artifactId\":\"00000000-0000-4000-8000-0000000c0001\",\"canonicalName\":\"Anayasa Mahkemesi\",\"kind\":\"concept\",\"redirectToConceptId\":null,\"shortDefinition\":\"Türkiye'de kanunların Anayasa'ya uygunluğunu denetleyen yüksek mahkeme.\",\"subject\":\"vatandaslik\"}",
+      "contentHash": "380953b87b3fee220d8cac5aa34aa88bff1ab2b1810ef625ad12957c471e8ba4"
+    },
+    {
+      "name": "concept-redirected-utf16-aliases",
+      "kind": "concept",
+      "note": "aliases in UTF-16 order: U+0130 'İ' after ASCII, the U+1F600 alias (D83D…) BEFORE the U+E000 alias.",
+      "body": {
+        "kind": "concept",
+        "artifactId": "00000000-0000-4000-8000-0000000c0002",
+        "canonicalName": "İl",
+        "shortDefinition": "Mülki idare bölümü.",
+        "subject": "turkce",
+        "aliases": [
+          "Il",
+          "il",
+          "İl idaresi",
+          "😀 il",
+          " il"
+        ],
+        "redirectToConceptId": "00000000-0000-4000-8000-0000000c0001"
+      },
+      "canonical": "{\"aliases\":[\"Il\",\"il\",\"İl idaresi\",\"😀 il\",\" il\"],\"artifactId\":\"00000000-0000-4000-8000-0000000c0002\",\"canonicalName\":\"İl\",\"kind\":\"concept\",\"redirectToConceptId\":\"00000000-0000-4000-8000-0000000c0001\",\"shortDefinition\":\"Mülki idare bölümü.\",\"subject\":\"turkce\"}",
+      "contentHash": "91839429b87467e5987d1197b88e47f064a562fbd9ffa57aebfd16e8583470b7"
+    },
+    {
+      "name": "fact-node",
+      "kind": "fact_node",
+      "body": {
+        "kind": "fact_node",
+        "artifactId": "00000000-0000-4000-8000-0000000f0001",
+        "conceptId": "00000000-0000-4000-8000-0000000c0001",
+        "volatilityTier": "slow",
+        "version": "2.1.0",
+        "canonicalValue": "15 üye"
+      },
+      "canonical": "{\"artifactId\":\"00000000-0000-4000-8000-0000000f0001\",\"canonicalValue\":\"15 üye\",\"conceptId\":\"00000000-0000-4000-8000-0000000c0001\",\"kind\":\"fact_node\",\"version\":\"2.1.0\",\"volatilityTier\":\"slow\"}",
+      "contentHash": "61862f50484078adb2663269c71ec15dc8b4700c4ee3543e3994a435772e713d"
+    },
+    {
+      "name": "block-definition",
+      "kind": "block",
+      "note": "the open `body` slot holds numbers (1.5, 0.1, 1e21, 1e-7), U+2028 and a U+0007 control — all canonicalized.",
+      "body": {
+        "kind": "block",
+        "artifactId": "00000000-0000-4000-8000-0000000b0001",
+        "type": "definition",
+        "plane": "knowledge",
+        "subject": "vatandaslik",
+        "scope": "KPSS/tr-TR",
+        "supportsRef": null,
+        "version": "1.0.0",
+        "body": {
+          "text": "Anayasa Mahkemesi 15 üyeden oluşur.",
+          "note": "satır ayırıcı\u0007zil",
+          "emphasis": [
+            {
+              "start": 0,
+              "end": 17
+            }
+          ],
+          "meta": {
+            "weight": 1.5,
+            "ratio": 0.1,
+            "big": 1e+21,
+            "tiny": 1e-7,
+            "z": null,
+            "a": true
+          }
+        },
+        "learningObjectiveIds": [
+          "00000000-0000-4000-8000-0000000d0001",
+          "00000000-0000-4000-8000-0000000d0002"
+        ],
+        "conceptIds": [
+          "00000000-0000-4000-8000-0000000c0001"
+        ],
+        "factRefs": [
+          {
+            "factNodeId": "00000000-0000-4000-8000-0000000f0001",
+            "resolutionMode": "pinned"
+          }
+        ],
+        "quizAssessmentBlockIds": null
+      },
+      "canonical": "{\"artifactId\":\"00000000-0000-4000-8000-0000000b0001\",\"body\":{\"emphasis\":[{\"end\":17,\"start\":0}],\"meta\":{\"a\":true,\"big\":1e+21,\"ratio\":0.1,\"tiny\":1e-7,\"weight\":1.5,\"z\":null},\"note\":\"satır ayırıcı\\u0007zil\",\"text\":\"Anayasa Mahkemesi 15 üyeden oluşur.\"},\"conceptIds\":[\"00000000-0000-4000-8000-0000000c0001\"],\"factRefs\":[{\"factNodeId\":\"00000000-0000-4000-8000-0000000f0001\",\"resolutionMode\":\"pinned\"}],\"kind\":\"block\",\"learningObjectiveIds\":[\"00000000-0000-4000-8000-0000000d0001\",\"00000000-0000-4000-8000-0000000d0002\"],\"plane\":\"knowledge\",\"quizAssessmentBlockIds\":null,\"scope\":\"KPSS/tr-TR\",\"subject\":\"vatandaslik\",\"supportsRef\":null,\"type\":\"definition\",\"version\":\"1.0.0\"}",
+      "contentHash": "8154fb170401fd59fe0fa167a1168fc13ccd5bcb7db80536db336b3d341fd14d"
+    },
+    {
+      "name": "block-quiz-composition-order",
+      "kind": "block",
+      "note": "`quizAssessmentBlockIds` keeps composition order (b0004 before b0003), it is NOT sorted.",
+      "body": {
+        "kind": "block",
+        "artifactId": "00000000-0000-4000-8000-0000000b0002",
+        "type": "quiz",
+        "plane": "meta_content",
+        "subject": "vatandaslik",
+        "scope": "KPSS/tr-TR",
+        "supportsRef": "00000000-0000-4000-8000-0000000b0001",
+        "version": "1.2.0",
+        "body": {
+          "title": "Mini quiz",
+          "instructions": "Soruları sırayla çözün.\nSüre: 5 dk"
+        },
+        "learningObjectiveIds": [],
+        "conceptIds": [],
+        "factRefs": [],
+        "quizAssessmentBlockIds": [
+          "00000000-0000-4000-8000-0000000b0004",
+          "00000000-0000-4000-8000-0000000b0003"
+        ]
+      },
+      "canonical": "{\"artifactId\":\"00000000-0000-4000-8000-0000000b0002\",\"body\":{\"instructions\":\"Soruları sırayla çözün.\\nSüre: 5 dk\",\"title\":\"Mini quiz\"},\"conceptIds\":[],\"factRefs\":[],\"kind\":\"block\",\"learningObjectiveIds\":[],\"plane\":\"meta_content\",\"quizAssessmentBlockIds\":[\"00000000-0000-4000-8000-0000000b0004\",\"00000000-0000-4000-8000-0000000b0003\"],\"scope\":\"KPSS/tr-TR\",\"subject\":\"vatandaslik\",\"supportsRef\":\"00000000-0000-4000-8000-0000000b0001\",\"type\":\"quiz\",\"version\":\"1.2.0\"}",
+      "contentHash": "7b4b9d1af6572e4b5482c1bd78e36681a6b5197e66e462a20a3d59bc46d8a167"
+    },
+    {
+      "name": "page-composition-order",
+      "kind": "page",
+      "note": "`blocks` keeps composition order (position ascending), it is NOT sorted.",
+      "body": {
+        "kind": "page",
+        "artifactId": "00000000-0000-4000-8000-0000000e0001",
+        "scope": "KPSS/tr-TR",
+        "learningObjectiveIds": [
+          "00000000-0000-4000-8000-0000000d0001"
+        ],
+        "blocks": [
+          {
+            "blockId": "00000000-0000-4000-8000-0000000b0002",
+            "blockVersion": "1.2.0",
+            "resolutionMode": "tracking"
+          },
+          {
+            "blockId": "00000000-0000-4000-8000-0000000b0001",
+            "blockVersion": "1.0.0",
+            "resolutionMode": "pinned"
+          }
+        ]
+      },
+      "canonical": "{\"artifactId\":\"00000000-0000-4000-8000-0000000e0001\",\"blocks\":[{\"blockId\":\"00000000-0000-4000-8000-0000000b0002\",\"blockVersion\":\"1.2.0\",\"resolutionMode\":\"tracking\"},{\"blockId\":\"00000000-0000-4000-8000-0000000b0001\",\"blockVersion\":\"1.0.0\",\"resolutionMode\":\"pinned\"}],\"kind\":\"page\",\"learningObjectiveIds\":[\"00000000-0000-4000-8000-0000000d0001\"],\"scope\":\"KPSS/tr-TR\"}",
+      "contentHash": "a0d3fbdf8cb024b328e99a43867f51d2124618717cc50ef83c64ada6e527243b"
+    }
+  ],
+  "rejectedBodies": [
+    {
+      "name": "unsorted-concept-ids",
+      "schemaValid": true,
+      "body": {
+        "kind": "block",
+        "artifactId": "00000000-0000-4000-8000-0000000b0001",
+        "type": "definition",
+        "plane": "knowledge",
+        "subject": "vatandaslik",
+        "scope": "KPSS/tr-TR",
+        "supportsRef": null,
+        "version": "1.0.0",
+        "body": {
+          "text": "Anayasa Mahkemesi 15 üyeden oluşur.",
+          "note": "satır ayırıcı\u0007zil",
+          "emphasis": [
+            {
+              "start": 0,
+              "end": 17
+            }
+          ],
+          "meta": {
+            "weight": 1.5,
+            "ratio": 0.1,
+            "big": 1e+21,
+            "tiny": 1e-7,
+            "z": null,
+            "a": true
+          }
+        },
+        "learningObjectiveIds": [
+          "00000000-0000-4000-8000-0000000d0001",
+          "00000000-0000-4000-8000-0000000d0002"
+        ],
+        "conceptIds": [
+          "00000000-0000-4000-8000-0000000c0002",
+          "00000000-0000-4000-8000-0000000c0001"
+        ],
+        "factRefs": [
+          {
+            "factNodeId": "00000000-0000-4000-8000-0000000f0001",
+            "resolutionMode": "pinned"
+          }
+        ],
+        "quizAssessmentBlockIds": null
+      }
+    },
+    {
+      "name": "duplicate-learning-objective",
+      "schemaValid": false,
+      "body": {
+        "kind": "block",
+        "artifactId": "00000000-0000-4000-8000-0000000b0001",
+        "type": "definition",
+        "plane": "knowledge",
+        "subject": "vatandaslik",
+        "scope": "KPSS/tr-TR",
+        "supportsRef": null,
+        "version": "1.0.0",
+        "body": {
+          "text": "Anayasa Mahkemesi 15 üyeden oluşur.",
+          "note": "satır ayırıcı\u0007zil",
+          "emphasis": [
+            {
+              "start": 0,
+              "end": 17
+            }
+          ],
+          "meta": {
+            "weight": 1.5,
+            "ratio": 0.1,
+            "big": 1e+21,
+            "tiny": 1e-7,
+            "z": null,
+            "a": true
+          }
+        },
+        "learningObjectiveIds": [
+          "00000000-0000-4000-8000-0000000d0001",
+          "00000000-0000-4000-8000-0000000d0001"
+        ],
+        "conceptIds": [
+          "00000000-0000-4000-8000-0000000c0001"
+        ],
+        "factRefs": [
+          {
+            "factNodeId": "00000000-0000-4000-8000-0000000f0001",
+            "resolutionMode": "pinned"
+          }
+        ],
+        "quizAssessmentBlockIds": null
+      }
+    },
+    {
+      "name": "uppercase-artifact-id",
+      "schemaValid": false,
+      "body": {
+        "kind": "fact_node",
+        "artifactId": "00000000-0000-4000-8000-0000000F0001",
+        "conceptId": "00000000-0000-4000-8000-0000000c0001",
+        "volatilityTier": "slow",
+        "version": "2.1.0",
+        "canonicalValue": "15 üye"
+      }
+    },
+    {
+      "name": "undeclared-key",
+      "schemaValid": false,
+      "body": {
+        "kind": "fact_node",
+        "artifactId": "00000000-0000-4000-8000-0000000f0001",
+        "conceptId": "00000000-0000-4000-8000-0000000c0001",
+        "volatilityTier": "slow",
+        "version": "2.1.0",
+        "canonicalValue": "15 üye",
+        "publishedAt": "2026-11-12T00:00:00Z"
+      }
+    },
+    {
+      "name": "missing-field",
+      "schemaValid": false,
+      "body": {
+        "kind": "concept",
+        "artifactId": "00000000-0000-4000-8000-0000000c0001",
+        "canonicalName": "Anayasa Mahkemesi",
+        "shortDefinition": "Türkiye'de kanunların Anayasa'ya uygunluğunu denetleyen yüksek mahkeme.",
+        "subject": "vatandaslik",
+        "aliases": [
+          "AYM",
+          "Anayasa mahkemesi",
+          "anayasa mahkemesi"
+        ]
+      }
+    },
+    {
+      "name": "null-instead-of-empty-alias-list",
+      "schemaValid": false,
+      "body": {
+        "kind": "concept",
+        "artifactId": "00000000-0000-4000-8000-0000000c0001",
+        "canonicalName": "Anayasa Mahkemesi",
+        "shortDefinition": "Türkiye'de kanunların Anayasa'ya uygunluğunu denetleyen yüksek mahkeme.",
+        "subject": "vatandaslik",
+        "aliases": null,
+        "redirectToConceptId": null
+      }
+    },
+    {
+      "name": "aliases-not-utf16-sorted",
+      "schemaValid": true,
+      "body": {
+        "kind": "concept",
+        "artifactId": "00000000-0000-4000-8000-0000000c0002",
+        "canonicalName": "İl",
+        "shortDefinition": "Mülki idare bölümü.",
+        "subject": "turkce",
+        "aliases": [
+          "Il",
+          "il",
+          "İl idaresi",
+          " il",
+          "😀 il"
+        ],
+        "redirectToConceptId": "00000000-0000-4000-8000-0000000c0001"
+      }
+    },
+    {
+      "name": "quiz-list-on-non-quiz-block",
+      "schemaValid": true,
+      "body": {
+        "kind": "block",
+        "artifactId": "00000000-0000-4000-8000-0000000b0001",
+        "type": "definition",
+        "plane": "knowledge",
+        "subject": "vatandaslik",
+        "scope": "KPSS/tr-TR",
+        "supportsRef": null,
+        "version": "1.0.0",
+        "body": {
+          "text": "Anayasa Mahkemesi 15 üyeden oluşur.",
+          "note": "satır ayırıcı\u0007zil",
+          "emphasis": [
+            {
+              "start": 0,
+              "end": 17
+            }
+          ],
+          "meta": {
+            "weight": 1.5,
+            "ratio": 0.1,
+            "big": 1e+21,
+            "tiny": 1e-7,
+            "z": null,
+            "a": true
+          }
+        },
+        "learningObjectiveIds": [
+          "00000000-0000-4000-8000-0000000d0001",
+          "00000000-0000-4000-8000-0000000d0002"
+        ],
+        "conceptIds": [
+          "00000000-0000-4000-8000-0000000c0001"
+        ],
+        "factRefs": [
+          {
+            "factNodeId": "00000000-0000-4000-8000-0000000f0001",
+            "resolutionMode": "pinned"
+          }
+        ],
+        "quizAssessmentBlockIds": []
+      }
+    },
+    {
+      "name": "quiz-block-with-null-list",
+      "schemaValid": true,
+      "body": {
+        "kind": "block",
+        "artifactId": "00000000-0000-4000-8000-0000000b0002",
+        "type": "quiz",
+        "plane": "meta_content",
+        "subject": "vatandaslik",
+        "scope": "KPSS/tr-TR",
+        "supportsRef": "00000000-0000-4000-8000-0000000b0001",
+        "version": "1.2.0",
+        "body": {
+          "title": "Mini quiz",
+          "instructions": "Soruları sırayla çözün.\nSüre: 5 dk"
+        },
+        "learningObjectiveIds": [],
+        "conceptIds": [],
+        "factRefs": [],
+        "quizAssessmentBlockIds": null
+      }
+    },
+    {
+      "name": "fact-refs-unsorted",
+      "schemaValid": true,
+      "body": {
+        "kind": "block",
+        "artifactId": "00000000-0000-4000-8000-0000000b0001",
+        "type": "definition",
+        "plane": "knowledge",
+        "subject": "vatandaslik",
+        "scope": "KPSS/tr-TR",
+        "supportsRef": null,
+        "version": "1.0.0",
+        "body": {
+          "text": "Anayasa Mahkemesi 15 üyeden oluşur.",
+          "note": "satır ayırıcı\u0007zil",
+          "emphasis": [
+            {
+              "start": 0,
+              "end": 17
+            }
+          ],
+          "meta": {
+            "weight": 1.5,
+            "ratio": 0.1,
+            "big": 1e+21,
+            "tiny": 1e-7,
+            "z": null,
+            "a": true
+          }
+        },
+        "learningObjectiveIds": [
+          "00000000-0000-4000-8000-0000000d0001",
+          "00000000-0000-4000-8000-0000000d0002"
+        ],
+        "conceptIds": [
+          "00000000-0000-4000-8000-0000000c0001"
+        ],
+        "factRefs": [
+          {
+            "factNodeId": "00000000-0000-4000-8000-0000000f0002",
+            "resolutionMode": "pinned"
+          },
+          {
+            "factNodeId": "00000000-0000-4000-8000-0000000f0001",
+            "resolutionMode": "tracking"
+          }
+        ],
+        "quizAssessmentBlockIds": null
+      }
+    },
+    {
+      "name": "kind-field-of-other-kind",
+      "schemaValid": false,
+      "body": {
+        "kind": "page",
+        "artifactId": "00000000-0000-4000-8000-0000000e0001",
+        "scope": "KPSS/tr-TR",
+        "learningObjectiveIds": [
+          "00000000-0000-4000-8000-0000000d0001"
+        ],
+        "blocks": [
+          {
+            "blockId": "00000000-0000-4000-8000-0000000b0002",
+            "blockVersion": "1.2.0",
+            "resolutionMode": "tracking"
+          },
+          {
+            "blockId": "00000000-0000-4000-8000-0000000b0001",
+            "blockVersion": "1.0.0",
+            "resolutionMode": "pinned"
+          }
+        ],
+        "version": "1.0.0"
+      }
+    },
+    {
+      "name": "unknown-kind",
+      "schemaValid": false,
+      "body": {
+        "kind": "glossary_entry",
+        "artifactId": "00000000-0000-4000-8000-0000000e0001",
+        "scope": "KPSS/tr-TR",
+        "learningObjectiveIds": [
+          "00000000-0000-4000-8000-0000000d0001"
+        ],
+        "blocks": [
+          {
+            "blockId": "00000000-0000-4000-8000-0000000b0002",
+            "blockVersion": "1.2.0",
+            "resolutionMode": "tracking"
+          },
+          {
+            "blockId": "00000000-0000-4000-8000-0000000b0001",
+            "blockVersion": "1.0.0",
+            "resolutionMode": "pinned"
+          }
+        ]
+      }
+    },
+    {
+      "name": "semver-with-prefix",
+      "schemaValid": false,
+      "body": {
+        "kind": "fact_node",
+        "artifactId": "00000000-0000-4000-8000-0000000f0001",
+        "conceptId": "00000000-0000-4000-8000-0000000c0001",
+        "volatilityTier": "slow",
+        "version": "v2.1.0",
+        "canonicalValue": "15 üye"
+      }
+    },
+    {
+      "name": "page-block-extra-position",
+      "schemaValid": false,
+      "body": {
+        "kind": "page",
+        "artifactId": "00000000-0000-4000-8000-0000000e0001",
+        "scope": "KPSS/tr-TR",
+        "learningObjectiveIds": [
+          "00000000-0000-4000-8000-0000000d0001"
+        ],
+        "blocks": [
+          {
+            "blockId": "00000000-0000-4000-8000-0000000b0001",
+            "blockVersion": "1.0.0",
+            "resolutionMode": "pinned",
+            "position": 0
+          }
+        ]
+      }
+    }
+  ],
+  "contentVersionIdentity": [
+    {
+      "artifactKind": "concept",
+      "artifactId": "00000000-0000-4000-8000-0000000c0001",
+      "publishSequence": 1,
+      "name": "kpss-os:knowledge-engine:v1:content-version:concept:00000000-0000-4000-8000-0000000c0001:1",
+      "contentVersionId": "9699ddfc-1016-3b94-805f-9e4667b0ecec"
+    },
+    {
+      "artifactKind": "fact_node",
+      "artifactId": "00000000-0000-4000-8000-0000000f0001",
+      "publishSequence": 1,
+      "name": "kpss-os:knowledge-engine:v1:content-version:fact_node:00000000-0000-4000-8000-0000000f0001:1",
+      "contentVersionId": "3818ffd1-d0ac-37ba-b108-be8b948fbd4a"
+    },
+    {
+      "artifactKind": "block",
+      "artifactId": "00000000-0000-4000-8000-0000000b0001",
+      "publishSequence": 1,
+      "name": "kpss-os:knowledge-engine:v1:content-version:block:00000000-0000-4000-8000-0000000b0001:1",
+      "contentVersionId": "93285e4f-cd70-3ea7-9146-c7344a1406e5"
+    },
+    {
+      "artifactKind": "block",
+      "artifactId": "00000000-0000-4000-8000-0000000b0001",
+      "publishSequence": 2,
+      "name": "kpss-os:knowledge-engine:v1:content-version:block:00000000-0000-4000-8000-0000000b0001:2",
+      "contentVersionId": "eabbf693-e1e6-3212-a466-a31d29a92669"
+    },
+    {
+      "artifactKind": "page",
+      "artifactId": "00000000-0000-4000-8000-0000000e0001",
+      "publishSequence": 1,
+      "name": "kpss-os:knowledge-engine:v1:content-version:page:00000000-0000-4000-8000-0000000e0001:1",
+      "contentVersionId": "51ed4673-1ee0-3f42-a8cd-b519c1ec8df3"
+    },
+    {
+      "artifactKind": "block",
+      "artifactId": "00000000-0000-4000-8000-0000000b0002",
+      "publishSequence": 10,
+      "name": "kpss-os:knowledge-engine:v1:content-version:block:00000000-0000-4000-8000-0000000b0002:10",
+      "contentVersionId": "d91d3b8b-28af-396c-86df-6b4185bc6cc2"
+    },
+    {
+      "artifactKind": "concept",
+      "artifactId": "ffffffff-ffff-4fff-bfff-ffffffffffff",
+      "publishSequence": 4294967296,
+      "name": "kpss-os:knowledge-engine:v1:content-version:concept:ffffffff-ffff-4fff-bfff-ffffffffffff:4294967296",
+      "contentVersionId": "f4b357ea-3141-3933-8fa2-1a7e3cfa5d9b"
+    }
+  ]
+}

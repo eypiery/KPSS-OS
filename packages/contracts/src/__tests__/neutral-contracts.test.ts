@@ -934,7 +934,9 @@ describe("neutral contract pipeline — version metadata + exposure", () => {
     // W3-N1 (§M13.4): + migration.getLegacyLearnerStateEvidence (query) — learner-state evidence served by the three legacy owners.
     // W2-OWN-1 / W2-OWN-2 (decided 2026-11-11 by delegated owner authority): + account.deletion_cancelled /
     // account.restrictions.changed (events) — the transition-matrix cancellation and the restriction vocabulary.
-    expect(generated.NEUTRAL_CONTRACT_MANIFEST.length).toBe(42);
+    // W5-C (WAVE5_EXECUTION_BRIEF §4): + knowledgeEngine.publishedArtifact (shared) + knowledge_engine.legacy.mutation_recorded /
+    // knowledge_engine.content_version.published (events) + knowledgeEngine.getAuthoringSnapshot / getConceptUsability (queries).
+    expect(generated.NEUTRAL_CONTRACT_MANIFEST.length).toBe(47);
     expect(NEUTRAL_CONTRACT_MANIFEST.map((e) => e.kind).sort()).toEqual([
       "command", // progress.submitSrReview
       "command", // account.requestAccountDeletion
@@ -958,6 +960,8 @@ describe("neutral contract pipeline — version metadata + exposure", () => {
       "event", // assessment.exam.changed v1 (W4-M) — ordered learner exams stream, one event per changed exam (tombstone on delete)
       "event", // review.item.changed v1 (W4-N) — ordered learner review-item stream (Progress), one event per changed SR item (tombstone on removal)
       "event", // insight.changed v1 (W4-N) — ordered learner insight stream (Analytics), one event per changed insight (live state or tombstone)
+      "event", // knowledge_engine.legacy.mutation_recorded v1 (W5-C) — the Core KE fact on the one global authoring stream
+      "event", // knowledge_engine.content_version.published v1 (W5-C) — Spring ContentVersion identity + hash, no body
       "event-envelope",
       "query", // progress.getDueReviewsSummary
       "query", // examCatalog.getExamVersion
@@ -973,11 +977,14 @@ describe("neutral contract pipeline — version metadata + exposure", () => {
       "query", // analytics.getInsightSnapshot (W4-N)
       "query", // readApi.getLearnerHome (W4-O)
       "query", // migration.getLegacyLearnerStateEvidence (W3-N1)
+      "query", // knowledgeEngine.getAuthoringSnapshot (W5-C) — snapshot page format, transport NOT BOUND
+      "query", // knowledgeEngine.getConceptUsability (W5-C) — transport NOT BOUND
       "shared", // progress.srItem
       "shared", // account.standing
       "shared", // examCatalog.examVersion
       "shared", // curriculum.curriculumVersion
       "shared", // preparation.preparation
+      "shared", // knowledgeEngine.publishedArtifact (W5-C)
     ]);
   });
 

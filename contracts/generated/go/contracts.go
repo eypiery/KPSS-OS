@@ -159,6 +159,297 @@ type Preparation struct {
 	CreatedAt           string            `json:"createdAt"`           // required
 }
 
+// KE content lifecycle status (Core `KE_STATUS_VALUES`, Content Spec §17.1), in order.
+type KeStatus string
+
+const (
+	KeStatusDraft      KeStatus = "draft"
+	KeStatusReview     KeStatus = "review"
+	KeStatusApproved   KeStatus = "approved"
+	KeStatusPublished  KeStatus = "published"
+	KeStatusDeprecated KeStatus = "deprecated"
+	KeStatusArchived   KeStatus = "archived"
+)
+
+// The five fixed KE subjects (Core `KE_SUBJECT_VALUES`, Content Spec §7.3 / §10.2), in order.
+type KeSubject string
+
+const (
+	KeSubjectMatematik   KeSubject = "matematik"
+	KeSubjectTarih       KeSubject = "tarih"
+	KeSubjectCografya    KeSubject = "cografya"
+	KeSubjectVatandaslik KeSubject = "vatandaslik"
+	KeSubjectTurkce      KeSubject = "turkce"
+)
+
+// Fact Node volatility tier (Core `VOLATILITY_TIER_VALUES`, Content Spec §19.5).
+type KeVolatilityTier string
+
+const (
+	KeVolatilityTierStable KeVolatilityTier = "stable"
+	KeVolatilityTierSlow   KeVolatilityTier = "slow"
+	KeVolatilityTierFast   KeVolatilityTier = "fast"
+)
+
+// Version-pinning resolution mode (Core `RESOLUTION_MODE_VALUES`, Content Spec §9.4).
+type KeResolutionMode string
+
+const (
+	KeResolutionModePinned   KeResolutionMode = "pinned"
+	KeResolutionModeTracking KeResolutionMode = "tracking"
+)
+
+// Block plane (Core `BLOCK_PLANE_VALUES`, Block Types §5.10).
+type KeBlockPlane string
+
+const (
+	KeBlockPlaneKnowledge   KeBlockPlane = "knowledge"
+	KeBlockPlaneMetaContent KeBlockPlane = "meta_content"
+)
+
+// Review outcome (Core `REVIEW_OUTCOME_VALUES`, Review §17).
+type KeReviewOutcome string
+
+const (
+	KeReviewOutcomeApprove KeReviewOutcome = "approve"
+	KeReviewOutcomeRework  KeReviewOutcome = "rework"
+	KeReviewOutcomeReject  KeReviewOutcome = "reject"
+)
+
+// Validation verdict (Core `VALIDATION_RESULT_KIND_VALUES`, Validation §6).
+type KeValidationResultKind string
+
+const (
+	KeValidationResultKindPass         KeValidationResultKind = "pass"
+	KeValidationResultKindWarn         KeValidationResultKind = "warn"
+	KeValidationResultKindFail         KeValidationResultKind = "fail"
+	KeValidationResultKindNotEvaluated KeValidationResultKind = "not_evaluated"
+)
+
+// Concept lifecycle operation recorded in `concept_lifecycle_event.op` (Core `CONCEPT_LIFECYCLE_OP_VALUES`, Content Spec §7.5).
+type KeConceptLifecycleOp string
+
+const (
+	KeConceptLifecycleOpRename    KeConceptLifecycleOp = "rename"
+	KeConceptLifecycleOpAlias     KeConceptLifecycleOp = "alias"
+	KeConceptLifecycleOpMerge     KeConceptLifecycleOp = "merge"
+	KeConceptLifecycleOpSplit     KeConceptLifecycleOp = "split"
+	KeConceptLifecycleOpDeprecate KeConceptLifecycleOp = "deprecate"
+	KeConceptLifecycleOpRedirect  KeConceptLifecycleOp = "redirect"
+)
+
+// Governance RFC stage (Core `RFC_STAGE_VALUES`, Governance §11), in order.
+type KeRfcStage string
+
+const (
+	KeRfcStageDraft            KeRfcStage = "draft"
+	KeRfcStageReview           KeRfcStage = "review"
+	KeRfcStageConsistencyCheck KeRfcStage = "consistency_check"
+	KeRfcStageDecision         KeRfcStage = "decision"
+	KeRfcStageAdr              KeRfcStage = "adr"
+	KeRfcStageApplyFanOut      KeRfcStage = "apply_fan_out"
+	KeRfcStageRelease          KeRfcStage = "release"
+)
+
+// KE governance role (Core `ROLE_VALUES`, Governance §4), in order. In Wave 5 Core resolves it from the single nullable KE-role column of the Core `profiles` table; the Spring mirror is the multi-row `knowledge_engine_role_grant`.
+type KeRole string
+
+const (
+	KeRoleAuthor             KeRole = "author"
+	KeRoleAiAgent            KeRole = "ai_agent"
+	KeRoleReviewer           KeRole = "reviewer"
+	KeRoleUnitOwner          KeRole = "unit_owner"
+	KeRoleDomainOwner        KeRole = "domain_owner"
+	KeRoleKnowledgeArchitect KeRole = "knowledge_architect"
+	KeRoleDocumentOwner      KeRole = "document_owner"
+	KeRoleReleaseManager     KeRole = "release_manager"
+	KeRoleAuditor            KeRole = "auditor"
+	KeRoleGovernanceBoard    KeRole = "governance_board"
+)
+
+// The four publishable KE artifact kinds — exactly the kinds that receive an immutable ContentVersion (WAVE5_KE_QB_PLAN §2.2 `artifact_kind`).
+type KeArtifactKind string
+
+const (
+	KeArtifactKindConcept  KeArtifactKind = "concept"
+	KeArtifactKindFactNode KeArtifactKind = "fact_node"
+	KeArtifactKindBlock    KeArtifactKind = "block"
+	KeArtifactKindPage     KeArtifactKind = "page"
+)
+
+// How a ContentVersion came to exist: `MIGRATION_BASELINE` = minted by the Spring backfill for an artifact `published` at the snapshot watermark (publish_sequence 1); `LEGACY_SHADOW` = minted by the shadow consumer for a Core publish fact (publish_sequence = last + 1).
+type KeContentVersionOrigin string
+
+const (
+	KeContentVersionOriginMIGRATIONBASELINE KeContentVersionOrigin = "MIGRATION_BASELINE"
+	KeContentVersionOriginLEGACYSHADOW      KeContentVersionOrigin = "LEGACY_SHADOW"
+)
+
+// Where `published_at` comes from: `LEGACY_FACT` = the commit time of the Core legacy mutation fact; `MIGRATION_TIME` = the migration run time (Core stores no publish time — nothing is fabricated, §M15.2).
+type KePublishedAtSource string
+
+const (
+	KePublishedAtSourceLEGACYFACT    KePublishedAtSource = "LEGACY_FACT"
+	KePublishedAtSourceMIGRATIONTIME KePublishedAtSource = "MIGRATION_TIME"
+)
+
+// CLOSED: the 28 Core KE write paths (brief §1 C6), one legacy mutation fact per committed op. There is no `submitForReview` op (it is `lifecycle.transition` draft→review), block publish rides on `lifecycle.transition` approved→published, `openSourceDefectEscalation` writes nothing and the AI pipeline writes nothing, so neither has an op. A new Core write path is a new contract version, never an unlisted string.
+type KeAuthoringOp string
+
+const (
+	KeAuthoringOpConceptCreate               KeAuthoringOp = "concept.create"
+	KeAuthoringOpConceptAddAlias             KeAuthoringOp = "concept.add_alias"
+	KeAuthoringOpConceptRename               KeAuthoringOp = "concept.rename"
+	KeAuthoringOpConceptMerge                KeAuthoringOp = "concept.merge"
+	KeAuthoringOpConceptSplit                KeAuthoringOp = "concept.split"
+	KeAuthoringOpConceptDeprecate            KeAuthoringOp = "concept.deprecate"
+	KeAuthoringOpConceptRedirect             KeAuthoringOp = "concept.redirect"
+	KeAuthoringOpFactNodeCreate              KeAuthoringOp = "fact_node.create"
+	KeAuthoringOpFactNodeCreateVersion       KeAuthoringOp = "fact_node.create_version"
+	KeAuthoringOpFactNodeApproveVersion      KeAuthoringOp = "fact_node.approve_version"
+	KeAuthoringOpFactNodePromoteVersion      KeAuthoringOp = "fact_node.promote_version"
+	KeAuthoringOpBlockCreate                 KeAuthoringOp = "block.create"
+	KeAuthoringOpBlockCreateVersion          KeAuthoringOp = "block.create_version"
+	KeAuthoringOpBlockPromoteUpdateVersion   KeAuthoringOp = "block.promote_update_version"
+	KeAuthoringOpLifecycleTransition         KeAuthoringOp = "lifecycle.transition"
+	KeAuthoringOpPageCompose                 KeAuthoringOp = "page.compose"
+	KeAuthoringOpPageAppendBlock             KeAuthoringOp = "page.append_block"
+	KeAuthoringOpEdgePropose                 KeAuthoringOp = "edge.propose"
+	KeAuthoringOpReviewSubmitOutcome         KeAuthoringOp = "review.submit_outcome"
+	KeAuthoringOpReviewAssertExit            KeAuthoringOp = "review.assert_exit"
+	KeAuthoringOpValidationRun               KeAuthoringOp = "validation.run"
+	KeAuthoringOpGovernanceProposeRfc        KeAuthoringOp = "governance.propose_rfc"
+	KeAuthoringOpGovernanceAdvanceRfcStage   KeAuthoringOp = "governance.advance_rfc_stage"
+	KeAuthoringOpGovernanceRecordAdr         KeAuthoringOp = "governance.record_adr"
+	KeAuthoringOpGovernanceGrantException    KeAuthoringOp = "governance.grant_exception"
+	KeAuthoringOpGovernanceGrantOverride     KeAuthoringOp = "governance.grant_override"
+	KeAuthoringOpGovernanceTransferOwnership KeAuthoringOp = "governance.transfer_ownership"
+	KeAuthoringOpGovernanceRecordAuditLog    KeAuthoringOp = "governance.record_audit_log"
+)
+
+// The 31 Core KE tables (schema `public`, src/db/schema/knowledge-engine/*.ts) plus `profile_role_assignment` — the role mirror: one row `{user_id, role}` per Core profile whose KE-role column is non-null. The enum ORDER is the snapshot page order: every table appears after every table it references by foreign key (the self-reference `block.supports_ref` is resolved by the importer, not by row order). The key columns that identify a row of each table are pinned in packages/contracts/src/knowledge-engine-contracts.ts (`KE_AUTHORING_TABLE_KEY_COLUMNS`) and in the snapshot golden.
+type KeAuthoringTable string
+
+const (
+	KeAuthoringTableConcept                KeAuthoringTable = "concept"
+	KeAuthoringTableConceptAlias           KeAuthoringTable = "concept_alias"
+	KeAuthoringTableConceptRedirect        KeAuthoringTable = "concept_redirect"
+	KeAuthoringTableConceptLifecycleEvent  KeAuthoringTable = "concept_lifecycle_event"
+	KeAuthoringTableLearningObjective      KeAuthoringTable = "learning_objective"
+	KeAuthoringTableFactNode               KeAuthoringTable = "fact_node"
+	KeAuthoringTableFactNodeVersion        KeAuthoringTable = "fact_node_version"
+	KeAuthoringTableBlock                  KeAuthoringTable = "block"
+	KeAuthoringTableBlockVersion           KeAuthoringTable = "block_version"
+	KeAuthoringTableBlockLearningObjective KeAuthoringTable = "block_learning_objective"
+	KeAuthoringTableBlockConcept           KeAuthoringTable = "block_concept"
+	KeAuthoringTableBlockFactRef           KeAuthoringTable = "block_fact_ref"
+	KeAuthoringTablePage                   KeAuthoringTable = "page"
+	KeAuthoringTablePageLearningObjective  KeAuthoringTable = "page_learning_objective"
+	KeAuthoringTablePageBlock              KeAuthoringTable = "page_block"
+	KeAuthoringTableQuizAssessment         KeAuthoringTable = "quiz_assessment"
+	KeAuthoringTableEdge                   KeAuthoringTable = "edge"
+	KeAuthoringTableDerivedSource          KeAuthoringTable = "derived_source"
+	KeAuthoringTableGlossaryEntry          KeAuthoringTable = "glossary_entry"
+	KeAuthoringTableReviewRecord           KeAuthoringTable = "review_record"
+	KeAuthoringTableValidationRule         KeAuthoringTable = "validation_rule"
+	KeAuthoringTableValidationResult       KeAuthoringTable = "validation_result"
+	KeAuthoringTableRfc                    KeAuthoringTable = "rfc"
+	KeAuthoringTableAdr                    KeAuthoringTable = "adr"
+	KeAuthoringTableExceptionRecord        KeAuthoringTable = "exception_record"
+	KeAuthoringTableOverrideRecord         KeAuthoringTable = "override_record"
+	KeAuthoringTableAuditLog               KeAuthoringTable = "audit_log"
+	KeAuthoringTableGovernanceEvent        KeAuthoringTable = "governance_event"
+	KeAuthoringTableStaleDependencyQueue   KeAuthoringTable = "stale_dependency_queue"
+	KeAuthoringTableDuplicateCheck         KeAuthoringTable = "duplicate_check"
+	KeAuthoringTableContentHealthMetric    KeAuthoringTable = "content_health_metric"
+	KeAuthoringTableProfileRoleAssignment  KeAuthoringTable = "profile_role_assignment"
+)
+
+// One `block_fact_ref` row of a published block. CLOSED.
+type KePublishedBlockFactRef struct {
+	FactNodeID     string           `json:"factNodeId"`     // required
+	ResolutionMode KeResolutionMode `json:"resolutionMode"` // required
+}
+
+// One `page_block` composition row of a published page. CLOSED. The row's `position` is not carried: the list order IS the position order.
+type KePublishedPageBlock struct {
+	BlockID        string           `json:"blockId"`        // required
+	BlockVersion   string           `json:"blockVersion"`   // required
+	ResolutionMode KeResolutionMode `json:"resolutionMode"` // required
+}
+
+// Publication output of a concept (`concept` + `concept_alias` + `concept_redirect`). CLOSED; every field required.
+type KePublishedConceptBody struct {
+	Kind                string    `json:"kind"`                // required
+	ArtifactID          string    `json:"artifactId"`          // required
+	CanonicalName       string    `json:"canonicalName"`       // required
+	ShortDefinition     string    `json:"shortDefinition"`     // required
+	Subject             KeSubject `json:"subject"`             // required
+	Aliases             []string  `json:"aliases"`             // required
+	RedirectToConceptID *string   `json:"redirectToConceptId"` // required, nullable
+}
+
+// Publication output of a Fact Node at its `latest_published_version` (`fact_node` + that `fact_node_version` row). CLOSED; every field required.
+type KePublishedFactNodeBody struct {
+	Kind           string           `json:"kind"`           // required
+	ArtifactID     string           `json:"artifactId"`     // required
+	ConceptID      string           `json:"conceptId"`      // required
+	VolatilityTier KeVolatilityTier `json:"volatilityTier"` // required
+	Version        string           `json:"version"`        // required
+	CanonicalValue string           `json:"canonicalValue"` // required
+}
+
+// Publication output of a block at its `latest_published_version`: the header, the version, the version body and the block's composition sets. CLOSED; every field required.
+type KePublishedBlockBody struct {
+	Kind                   string                    `json:"kind"`                   // required
+	ArtifactID             string                    `json:"artifactId"`             // required
+	Type                   string                    `json:"type"`                   // required
+	Plane                  KeBlockPlane              `json:"plane"`                  // required
+	Subject                KeSubject                 `json:"subject"`                // required
+	Scope                  string                    `json:"scope"`                  // required
+	SupportsRef            *string                   `json:"supportsRef"`            // required, nullable
+	Version                string                    `json:"version"`                // required
+	Body                   interface{}               `json:"body"`                   // required
+	LearningObjectiveIds   []string                  `json:"learningObjectiveIds"`   // required
+	ConceptIds             []string                  `json:"conceptIds"`             // required
+	FactRefs               []KePublishedBlockFactRef `json:"factRefs"`               // required
+	QuizAssessmentBlockIds *[]string                 `json:"quizAssessmentBlockIds"` // required, nullable
+}
+
+// Publication output of a page (pages have no version table; Core stores only the status). CLOSED; every field required.
+type KePublishedPageBody struct {
+	Kind                 string                 `json:"kind"`                 // required
+	ArtifactID           string                 `json:"artifactId"`           // required
+	Scope                string                 `json:"scope"`                // required
+	LearningObjectiveIds []string               `json:"learningObjectiveIds"` // required
+	Blocks               []KePublishedPageBlock `json:"blocks"`               // required
+}
+
+// The published body of ONE artifact: EXACTLY ONE of the four closed kind bodies, selected by `kind`. The `properties` below are the union of the four shapes (so every language target renders one flat record whose kind-specific fields are optional); the `oneOf` is the authoritative rule — a body missing a field of its kind, carrying a field of another kind, or carrying any undeclared key is rejected.
+type KePublishedArtifactBody struct {
+	Kind                   KeArtifactKind             `json:"kind"`                             // required
+	ArtifactID             string                     `json:"artifactId"`                       // required
+	CanonicalName          *string                    `json:"canonicalName,omitempty"`          // optional
+	ShortDefinition        *string                    `json:"shortDefinition,omitempty"`        // optional
+	Subject                *KeSubject                 `json:"subject,omitempty"`                // optional
+	Aliases                *[]string                  `json:"aliases,omitempty"`                // optional
+	RedirectToConceptID    *string                    `json:"redirectToConceptId,omitempty"`    // optional, nullable
+	ConceptID              *string                    `json:"conceptId,omitempty"`              // optional
+	VolatilityTier         *KeVolatilityTier          `json:"volatilityTier,omitempty"`         // optional
+	Version                *string                    `json:"version,omitempty"`                // optional
+	CanonicalValue         *string                    `json:"canonicalValue,omitempty"`         // optional
+	Type                   *string                    `json:"type,omitempty"`                   // optional
+	Plane                  *KeBlockPlane              `json:"plane,omitempty"`                  // optional
+	Scope                  *string                    `json:"scope,omitempty"`                  // optional
+	SupportsRef            *string                    `json:"supportsRef,omitempty"`            // optional, nullable
+	Body                   interface{}                `json:"body,omitempty"`                   // optional
+	LearningObjectiveIds   *[]string                  `json:"learningObjectiveIds,omitempty"`   // optional
+	ConceptIds             *[]string                  `json:"conceptIds,omitempty"`             // optional
+	FactRefs               *[]KePublishedBlockFactRef `json:"factRefs,omitempty"`               // optional
+	QuizAssessmentBlockIds *[]string                  `json:"quizAssessmentBlockIds,omitempty"` // optional, nullable
+	Blocks                 *[]KePublishedPageBlock    `json:"blocks,omitempty"`                 // optional
+}
+
 // EventEnvelope narrowed to the study.session.completed fact. The envelope MAJOR is pinned to this contract's x-contract.version (1); MINOR/PATCH may still evolve within major 1.
 type StudySessionCompletedEvent struct {
 	EventID          string                         `json:"eventId"`                    // required
@@ -891,6 +1182,153 @@ type PreparationCreatedPayload struct {
 	CurriculumVersionID string `json:"curriculumVersionId"` // required
 }
 
+// EventEnvelope narrowed to the KE legacy mutation fact, in the strict enriched new-producer shape (M9.2) plus a REQUIRED `aggregateVersion` (the global authoring stream sequence, >= 1). The envelope MAJOR is pinned to this contract's x-contract.version (1). `occurredAt` is the Core commit time of the op — the `published_at` of a `LEGACY_SHADOW` ContentVersion minted from this fact.
+type KeLegacyMutationRecordedEvent struct {
+	EventID          string                            `json:"eventId"`               // required
+	Type             KeLegacyMutationRecordedEventType `json:"type"`                  // required
+	Version          string                            `json:"version"`               // required
+	OccurredAt       string                            `json:"occurredAt"`            // required
+	TraceID          string                            `json:"traceId"`               // required
+	Producer         KeLegacyMutationProducer          `json:"producer"`              // required
+	Payload          KeLegacyMutationPayload           `json:"payload"`               // required
+	CorrelationID    string                            `json:"correlationId"`         // required
+	CausationID      *string                           `json:"causationId"`           // required, nullable
+	AggregateType    KeLegacyMutationAggregateType     `json:"aggregateType"`         // required
+	AggregateID      KeLegacyMutationAggregateId       `json:"aggregateId"`           // required
+	AggregateVersion int64                             `json:"aggregateVersion"`      // required
+	Traceparent      *string                           `json:"traceparent,omitempty"` // optional
+	Tracestate       *string                           `json:"tracestate,omitempty"`  // optional
+}
+
+// Discriminant literal for this event contract.
+type KeLegacyMutationRecordedEventType string
+
+const (
+	KeLegacyMutationRecordedEventTypeKnowledgeEngineLegacyMutationRecorded KeLegacyMutationRecordedEventType = "knowledge_engine.legacy.mutation_recorded"
+)
+
+// The only producer: the Core monolith (it is the KE authority until the §M15.4 cutover).
+type KeLegacyMutationProducer string
+
+const (
+	KeLegacyMutationProducerKpssCore KeLegacyMutationProducer = "kpss-core"
+)
+
+// The one global authoring stream.
+type KeLegacyMutationAggregateType string
+
+const (
+	KeLegacyMutationAggregateTypeKnowledgeEngineAuthoring KeLegacyMutationAggregateType = "knowledge_engine_authoring"
+)
+
+// The one global authoring stream has the fixed id `global`.
+type KeLegacyMutationAggregateId string
+
+const (
+	KeLegacyMutationAggregateIdGlobal KeLegacyMutationAggregateId = "global"
+)
+
+// What ONE committed Core KE op did. `input`, `generated` and `effects` together let Spring replay the op deterministically and prove parity.
+type KeLegacyMutationPayload struct {
+	Op                KeAuthoringOp                `json:"op"`                          // required
+	Actor             KeLegacyMutationActor        `json:"actor"`                       // required
+	Input             interface{}                  `json:"input"`                       // required
+	Generated         interface{}                  `json:"generated"`                   // required
+	Effects           []KeLegacyMutationEffect     `json:"effects"`                     // required
+	Publication       *KeLegacyMutationPublication `json:"publication,omitempty"`       // optional
+	ValidationResults *[]KeLegacyValidationResult  `json:"validationResults,omitempty"` // optional
+}
+
+// The Core-resolved actor of the op.
+type KeLegacyMutationActor struct {
+	UserID string `json:"userId"` // required
+	Role   KeRole `json:"role"`   // required
+}
+
+// One KE row written by the op.
+type KeLegacyMutationEffect struct {
+	Table         KeAuthoringTable `json:"table"`         // required
+	Key           string           `json:"key"`           // required
+	PostStateHash *string          `json:"postStateHash"` // required, nullable
+}
+
+// The artifact the op published and the hash of its published body.
+type KeLegacyMutationPublication struct {
+	Kind       KeArtifactKind `json:"kind"`       // required
+	ArtifactID string         `json:"artifactId"` // required
+	Semver     *string        `json:"semver"`     // required, nullable
+	BodyHash   string         `json:"bodyHash"`   // required
+}
+
+// One Core `validation_result` row written by the op, carried verbatim as evidence.
+type KeLegacyValidationResult struct {
+	ID              string                 `json:"id"`              // required
+	Seq             int64                  `json:"seq"`             // required
+	EntityRef       string                 `json:"entityRef"`       // required
+	Version         *string                `json:"version"`         // required, nullable
+	Overall         KeValidationResultKind `json:"overall"`         // required
+	ViolatedCodes   []string               `json:"violatedCodes"`   // required
+	Loci            []string               `json:"loci"`            // required
+	RegistryVersion string                 `json:"registryVersion"` // required
+}
+
+// Fail-closed outcomes. Producer side (the op rolls back): `ENVELOPE_OVERSIZE` (UTF-8 bytes of JSON.stringify(envelope) > 262144), `NON_CANONICAL_JSON` (the envelope is not RFC 8785-canonicalizable), `INVALID_ENVELOPE`, `INVALID_PAYLOAD`. Consumer side (halt, never skip): `SEQUENCE_GAP` (aggregateVersion > last applied + 1), `SEQUENCE_CONFLICT` (an already-applied aggregateVersion arrives with a different eventId).
+type KeLegacyFactFailureCode string
+
+const (
+	KeLegacyFactFailureCodeENVELOPEOVERSIZE KeLegacyFactFailureCode = "ENVELOPE_OVERSIZE"
+	KeLegacyFactFailureCodeNONCANONICALJSON KeLegacyFactFailureCode = "NON_CANONICAL_JSON"
+	KeLegacyFactFailureCodeINVALIDENVELOPE  KeLegacyFactFailureCode = "INVALID_ENVELOPE"
+	KeLegacyFactFailureCodeINVALIDPAYLOAD   KeLegacyFactFailureCode = "INVALID_PAYLOAD"
+	KeLegacyFactFailureCodeSEQUENCEGAP      KeLegacyFactFailureCode = "SEQUENCE_GAP"
+	KeLegacyFactFailureCodeSEQUENCECONFLICT KeLegacyFactFailureCode = "SEQUENCE_CONFLICT"
+)
+
+// EventEnvelope narrowed to the KE ContentVersion publication fact, in the strict enriched new-producer shape (M9.2) plus a REQUIRED `aggregateVersion`. The aggregate is ONE artifact: `aggregateId` = the artifact id and `aggregateVersion` = the ContentVersion's `publishSequence` (per artifact: 1, 2, 3, … without gaps). The envelope MAJOR is pinned to this contract's x-contract.version (1).
+type KeContentVersionPublishedEvent struct {
+	EventID          string                                 `json:"eventId"`               // required
+	Type             KeContentVersionPublishedEventType     `json:"type"`                  // required
+	Version          string                                 `json:"version"`               // required
+	OccurredAt       string                                 `json:"occurredAt"`            // required
+	TraceID          string                                 `json:"traceId"`               // required
+	Producer         string                                 `json:"producer"`              // required
+	Payload          KeContentVersionPublishedPayload       `json:"payload"`               // required
+	CorrelationID    string                                 `json:"correlationId"`         // required
+	CausationID      *string                                `json:"causationId"`           // required, nullable
+	AggregateType    KeContentVersionPublishedAggregateType `json:"aggregateType"`         // required
+	AggregateID      string                                 `json:"aggregateId"`           // required
+	AggregateVersion int64                                  `json:"aggregateVersion"`      // required
+	Traceparent      *string                                `json:"traceparent,omitempty"` // optional
+	Tracestate       *string                                `json:"tracestate,omitempty"`  // optional
+}
+
+// Discriminant literal for this event contract.
+type KeContentVersionPublishedEventType string
+
+const (
+	KeContentVersionPublishedEventTypeKnowledgeEngineContentVersionPublished KeContentVersionPublishedEventType = "knowledge_engine.content_version.published"
+)
+
+// The aggregate is one KE artifact (its ContentVersion stream).
+type KeContentVersionPublishedAggregateType string
+
+const (
+	KeContentVersionPublishedAggregateTypeKnowledgeEngineArtifact KeContentVersionPublishedAggregateType = "knowledge_engine_artifact"
+)
+
+// The identity and hash of ONE immutable ContentVersion. CLOSED (`additionalProperties: false`): the body, the legacy map row, owner ids and every other column can never ride along.
+type KeContentVersionPublishedPayload struct {
+	ContentVersionID  string                 `json:"contentVersionId"`  // required
+	ArtifactKind      KeArtifactKind         `json:"artifactKind"`      // required
+	ArtifactID        string                 `json:"artifactId"`        // required
+	PublishSequence   int64                  `json:"publishSequence"`   // required
+	LegacySemver      *string                `json:"legacySemver"`      // required, nullable
+	ContentHash       string                 `json:"contentHash"`       // required
+	Origin            KeContentVersionOrigin `json:"origin"`            // required
+	PublishedAt       string                 `json:"publishedAt"`       // required
+	PublishedAtSource KePublishedAtSource    `json:"publishedAtSource"` // required
+}
+
 type SubmitSrReviewRequest struct {
 	SrItemID string         `json:"srItemId"` // required
 	Result   SrReviewResult `json:"result"`   // required
@@ -1435,4 +1873,63 @@ const (
 	LegacyLearnerStateDatasetEXAMS              LegacyLearnerStateDataset = "EXAMS"
 	LegacyLearnerStateDatasetEXAMSUBJECTRESULTS LegacyLearnerStateDataset = "EXAM_SUBJECT_RESULTS"
 	LegacyLearnerStateDatasetEXAMTOPICRESULTS   LegacyLearnerStateDataset = "EXAM_TOPIC_RESULTS"
+)
+
+// The page position. First page: omit `watermark` and `cursor` — the exporter fixes W and returns it. Every following page: pass the `watermark` of the first page AND the previous page's `nextCursor`. A `cursor` without a `watermark`, or a cursor issued for another watermark, is `INVALID_CURSOR`; a watermark the source can no longer serve consistently is `SNAPSHOT_STALE` (restart from the first page).
+type KeGetAuthoringSnapshotRequest struct {
+	Watermark *int64  `json:"watermark,omitempty"` // optional
+	Cursor    *string `json:"cursor,omitempty"`    // optional
+	Limit     *int64  `json:"limit,omitempty"`     // optional
+}
+
+// ONE page: rows of exactly one table at watermark W.
+type KeGetAuthoringSnapshotResponse struct {
+	Watermark      int64            `json:"watermark"`      // required
+	Table          KeAuthoringTable `json:"table"`          // required
+	TableRowOffset int64            `json:"tableRowOffset"` // required
+	Rows           []interface{}    `json:"rows"`           // required
+	NextCursor     *string          `json:"nextCursor"`     // required, nullable
+}
+
+// `SNAPSHOT_STALE` — the source can no longer serve watermark W consistently (the snapshot transaction ended or the export directory belongs to another W): restart from the first page. `INVALID_CURSOR` — the cursor is malformed, was issued for another watermark, or was sent without a watermark.
+type KeAuthoringSnapshotFailureCode string
+
+const (
+	KeAuthoringSnapshotFailureCodeSNAPSHOTSTALE KeAuthoringSnapshotFailureCode = "SNAPSHOT_STALE"
+	KeAuthoringSnapshotFailureCodeINVALIDCURSOR KeAuthoringSnapshotFailureCode = "INVALID_CURSOR"
+)
+
+// The concept ids to check.
+type KeGetConceptUsabilityRequest struct {
+	ConceptIds []string `json:"conceptIds"` // required
+}
+
+// Exactly one entry per requested id.
+type KeGetConceptUsabilityResponse struct {
+	AppliedSequence int64                `json:"appliedSequence"` // required
+	Concepts        []KeConceptUsability `json:"concepts"`        // required
+}
+
+// The verdict for ONE concept id. `lifecycleStatus` is present iff the concept is known.
+type KeConceptUsability struct {
+	ConceptID           string                    `json:"conceptId"`                 // required
+	Usability           KeConceptUsabilityVerdict `json:"usability"`                 // required
+	LifecycleStatus     *KeStatus                 `json:"lifecycleStatus,omitempty"` // optional
+	RedirectToConceptID *string                   `json:"redirectToConceptId"`       // required, nullable
+}
+
+// `USABLE` — the concept exists, its lifecycle status is `published` and it has no redirect. `NOT_USABLE` — the concept exists but is not `published` or is redirected (see `redirectToConceptId`). `UNKNOWN` — no such concept in the KE shadow.
+type KeConceptUsabilityVerdict string
+
+const (
+	KeConceptUsabilityVerdictUSABLE    KeConceptUsabilityVerdict = "USABLE"
+	KeConceptUsabilityVerdictNOTUSABLE KeConceptUsabilityVerdict = "NOT_USABLE"
+	KeConceptUsabilityVerdictUNKNOWN   KeConceptUsabilityVerdict = "UNKNOWN"
+)
+
+// `SHADOW_NOT_READY` — the KE shadow has not completed its baseline backfill, so `UNKNOWN` would be misleading; the caller must not treat any id as unknown.
+type KeConceptUsabilityFailureCode string
+
+const (
+	KeConceptUsabilityFailureCodeSHADOWNOTREADY KeConceptUsabilityFailureCode = "SHADOW_NOT_READY"
 )

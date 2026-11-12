@@ -178,6 +178,357 @@ data class Preparation(
     val createdAt: String // required
 )
 
+// KE content lifecycle status (Core `KE_STATUS_VALUES`, Content Spec §17.1), in order.
+enum class KeStatus(val wireValue: String) {
+    Draft("draft"),
+    Review("review"),
+    Approved("approved"),
+    Published("published"),
+    Deprecated("deprecated"),
+    Archived("archived");
+
+    companion object {
+        fun fromWire(value: String): KeStatus =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown KeStatus wire value: $value")
+    }
+}
+
+// The five fixed KE subjects (Core `KE_SUBJECT_VALUES`, Content Spec §7.3 / §10.2), in order.
+enum class KeSubject(val wireValue: String) {
+    Matematik("matematik"),
+    Tarih("tarih"),
+    Cografya("cografya"),
+    Vatandaslik("vatandaslik"),
+    Turkce("turkce");
+
+    companion object {
+        fun fromWire(value: String): KeSubject =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown KeSubject wire value: $value")
+    }
+}
+
+// Fact Node volatility tier (Core `VOLATILITY_TIER_VALUES`, Content Spec §19.5).
+enum class KeVolatilityTier(val wireValue: String) {
+    Stable("stable"),
+    Slow("slow"),
+    Fast("fast");
+
+    companion object {
+        fun fromWire(value: String): KeVolatilityTier =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown KeVolatilityTier wire value: $value")
+    }
+}
+
+// Version-pinning resolution mode (Core `RESOLUTION_MODE_VALUES`, Content Spec §9.4).
+enum class KeResolutionMode(val wireValue: String) {
+    Pinned("pinned"),
+    Tracking("tracking");
+
+    companion object {
+        fun fromWire(value: String): KeResolutionMode =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown KeResolutionMode wire value: $value")
+    }
+}
+
+// Block plane (Core `BLOCK_PLANE_VALUES`, Block Types §5.10).
+enum class KeBlockPlane(val wireValue: String) {
+    Knowledge("knowledge"),
+    MetaContent("meta_content");
+
+    companion object {
+        fun fromWire(value: String): KeBlockPlane =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown KeBlockPlane wire value: $value")
+    }
+}
+
+// Review outcome (Core `REVIEW_OUTCOME_VALUES`, Review §17).
+enum class KeReviewOutcome(val wireValue: String) {
+    Approve("approve"),
+    Rework("rework"),
+    Reject("reject");
+
+    companion object {
+        fun fromWire(value: String): KeReviewOutcome =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown KeReviewOutcome wire value: $value")
+    }
+}
+
+// Validation verdict (Core `VALIDATION_RESULT_KIND_VALUES`, Validation §6).
+enum class KeValidationResultKind(val wireValue: String) {
+    Pass("pass"),
+    Warn("warn"),
+    Fail("fail"),
+    NotEvaluated("not_evaluated");
+
+    companion object {
+        fun fromWire(value: String): KeValidationResultKind =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown KeValidationResultKind wire value: $value")
+    }
+}
+
+// Concept lifecycle operation recorded in `concept_lifecycle_event.op` (Core `CONCEPT_LIFECYCLE_OP_VALUES`, Content Spec §7.5).
+enum class KeConceptLifecycleOp(val wireValue: String) {
+    Rename("rename"),
+    Alias("alias"),
+    Merge("merge"),
+    Split("split"),
+    Deprecate("deprecate"),
+    Redirect("redirect");
+
+    companion object {
+        fun fromWire(value: String): KeConceptLifecycleOp =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown KeConceptLifecycleOp wire value: $value")
+    }
+}
+
+// Governance RFC stage (Core `RFC_STAGE_VALUES`, Governance §11), in order.
+enum class KeRfcStage(val wireValue: String) {
+    Draft("draft"),
+    Review("review"),
+    ConsistencyCheck("consistency_check"),
+    Decision("decision"),
+    Adr("adr"),
+    ApplyFanOut("apply_fan_out"),
+    Release("release");
+
+    companion object {
+        fun fromWire(value: String): KeRfcStage =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown KeRfcStage wire value: $value")
+    }
+}
+
+// KE governance role (Core `ROLE_VALUES`, Governance §4), in order. In Wave 5 Core resolves it from the single nullable KE-role column of the Core `profiles` table; the Spring mirror is the multi-row `knowledge_engine_role_grant`.
+enum class KeRole(val wireValue: String) {
+    Author("author"),
+    AiAgent("ai_agent"),
+    Reviewer("reviewer"),
+    UnitOwner("unit_owner"),
+    DomainOwner("domain_owner"),
+    KnowledgeArchitect("knowledge_architect"),
+    DocumentOwner("document_owner"),
+    ReleaseManager("release_manager"),
+    Auditor("auditor"),
+    GovernanceBoard("governance_board");
+
+    companion object {
+        fun fromWire(value: String): KeRole =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown KeRole wire value: $value")
+    }
+}
+
+// The four publishable KE artifact kinds — exactly the kinds that receive an immutable ContentVersion (WAVE5_KE_QB_PLAN §2.2 `artifact_kind`).
+enum class KeArtifactKind(val wireValue: String) {
+    Concept("concept"),
+    FactNode("fact_node"),
+    Block("block"),
+    Page("page");
+
+    companion object {
+        fun fromWire(value: String): KeArtifactKind =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown KeArtifactKind wire value: $value")
+    }
+}
+
+// How a ContentVersion came to exist: `MIGRATION_BASELINE` = minted by the Spring backfill for an artifact `published` at the snapshot watermark (publish_sequence 1); `LEGACY_SHADOW` = minted by the shadow consumer for a Core publish fact (publish_sequence = last + 1).
+enum class KeContentVersionOrigin(val wireValue: String) {
+    MIGRATIONBASELINE("MIGRATION_BASELINE"),
+    LEGACYSHADOW("LEGACY_SHADOW");
+
+    companion object {
+        fun fromWire(value: String): KeContentVersionOrigin =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown KeContentVersionOrigin wire value: $value")
+    }
+}
+
+// Where `published_at` comes from: `LEGACY_FACT` = the commit time of the Core legacy mutation fact; `MIGRATION_TIME` = the migration run time (Core stores no publish time — nothing is fabricated, §M15.2).
+enum class KePublishedAtSource(val wireValue: String) {
+    LEGACYFACT("LEGACY_FACT"),
+    MIGRATIONTIME("MIGRATION_TIME");
+
+    companion object {
+        fun fromWire(value: String): KePublishedAtSource =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown KePublishedAtSource wire value: $value")
+    }
+}
+
+// CLOSED: the 28 Core KE write paths (brief §1 C6), one legacy mutation fact per committed op. There is no `submitForReview` op (it is `lifecycle.transition` draft→review), block publish rides on `lifecycle.transition` approved→published, `openSourceDefectEscalation` writes nothing and the AI pipeline writes nothing, so neither has an op. A new Core write path is a new contract version, never an unlisted string.
+enum class KeAuthoringOp(val wireValue: String) {
+    ConceptCreate("concept.create"),
+    ConceptAddAlias("concept.add_alias"),
+    ConceptRename("concept.rename"),
+    ConceptMerge("concept.merge"),
+    ConceptSplit("concept.split"),
+    ConceptDeprecate("concept.deprecate"),
+    ConceptRedirect("concept.redirect"),
+    FactNodeCreate("fact_node.create"),
+    FactNodeCreateVersion("fact_node.create_version"),
+    FactNodeApproveVersion("fact_node.approve_version"),
+    FactNodePromoteVersion("fact_node.promote_version"),
+    BlockCreate("block.create"),
+    BlockCreateVersion("block.create_version"),
+    BlockPromoteUpdateVersion("block.promote_update_version"),
+    LifecycleTransition("lifecycle.transition"),
+    PageCompose("page.compose"),
+    PageAppendBlock("page.append_block"),
+    EdgePropose("edge.propose"),
+    ReviewSubmitOutcome("review.submit_outcome"),
+    ReviewAssertExit("review.assert_exit"),
+    ValidationRun("validation.run"),
+    GovernanceProposeRfc("governance.propose_rfc"),
+    GovernanceAdvanceRfcStage("governance.advance_rfc_stage"),
+    GovernanceRecordAdr("governance.record_adr"),
+    GovernanceGrantException("governance.grant_exception"),
+    GovernanceGrantOverride("governance.grant_override"),
+    GovernanceTransferOwnership("governance.transfer_ownership"),
+    GovernanceRecordAuditLog("governance.record_audit_log");
+
+    companion object {
+        fun fromWire(value: String): KeAuthoringOp =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown KeAuthoringOp wire value: $value")
+    }
+}
+
+// The 31 Core KE tables (schema `public`, src/db/schema/knowledge-engine/*.ts) plus `profile_role_assignment` — the role mirror: one row `{user_id, role}` per Core profile whose KE-role column is non-null. The enum ORDER is the snapshot page order: every table appears after every table it references by foreign key (the self-reference `block.supports_ref` is resolved by the importer, not by row order). The key columns that identify a row of each table are pinned in packages/contracts/src/knowledge-engine-contracts.ts (`KE_AUTHORING_TABLE_KEY_COLUMNS`) and in the snapshot golden.
+enum class KeAuthoringTable(val wireValue: String) {
+    Concept("concept"),
+    ConceptAlias("concept_alias"),
+    ConceptRedirect("concept_redirect"),
+    ConceptLifecycleEvent("concept_lifecycle_event"),
+    LearningObjective("learning_objective"),
+    FactNode("fact_node"),
+    FactNodeVersion("fact_node_version"),
+    Block("block"),
+    BlockVersion("block_version"),
+    BlockLearningObjective("block_learning_objective"),
+    BlockConcept("block_concept"),
+    BlockFactRef("block_fact_ref"),
+    Page("page"),
+    PageLearningObjective("page_learning_objective"),
+    PageBlock("page_block"),
+    QuizAssessment("quiz_assessment"),
+    Edge("edge"),
+    DerivedSource("derived_source"),
+    GlossaryEntry("glossary_entry"),
+    ReviewRecord("review_record"),
+    ValidationRule("validation_rule"),
+    ValidationResult("validation_result"),
+    Rfc("rfc"),
+    Adr("adr"),
+    ExceptionRecord("exception_record"),
+    OverrideRecord("override_record"),
+    AuditLog("audit_log"),
+    GovernanceEvent("governance_event"),
+    StaleDependencyQueue("stale_dependency_queue"),
+    DuplicateCheck("duplicate_check"),
+    ContentHealthMetric("content_health_metric"),
+    ProfileRoleAssignment("profile_role_assignment");
+
+    companion object {
+        fun fromWire(value: String): KeAuthoringTable =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown KeAuthoringTable wire value: $value")
+    }
+}
+
+// One `block_fact_ref` row of a published block. CLOSED.
+data class KePublishedBlockFactRef(
+    val factNodeId: String, // required
+    val resolutionMode: KeResolutionMode // required
+)
+
+// One `page_block` composition row of a published page. CLOSED. The row's `position` is not carried: the list order IS the position order.
+data class KePublishedPageBlock(
+    val blockId: String, // required
+    val blockVersion: String, // required
+    val resolutionMode: KeResolutionMode // required
+)
+
+// Publication output of a concept (`concept` + `concept_alias` + `concept_redirect`). CLOSED; every field required.
+data class KePublishedConceptBody(
+    val kind: String, // required
+    val artifactId: String, // required
+    val canonicalName: String, // required
+    val shortDefinition: String, // required
+    val subject: KeSubject, // required
+    val aliases: List<String>, // required
+    val redirectToConceptId: String? // required, nullable
+)
+
+// Publication output of a Fact Node at its `latest_published_version` (`fact_node` + that `fact_node_version` row). CLOSED; every field required.
+data class KePublishedFactNodeBody(
+    val kind: String, // required
+    val artifactId: String, // required
+    val conceptId: String, // required
+    val volatilityTier: KeVolatilityTier, // required
+    val version: String, // required
+    val canonicalValue: String // required
+)
+
+// Publication output of a block at its `latest_published_version`: the header, the version, the version body and the block's composition sets. CLOSED; every field required.
+data class KePublishedBlockBody(
+    val kind: String, // required
+    val artifactId: String, // required
+    val type: String, // required
+    val plane: KeBlockPlane, // required
+    val subject: KeSubject, // required
+    val scope: String, // required
+    val supportsRef: String?, // required, nullable
+    val version: String, // required
+    val body: Any?, // required
+    val learningObjectiveIds: List<String>, // required
+    val conceptIds: List<String>, // required
+    val factRefs: List<KePublishedBlockFactRef>, // required
+    val quizAssessmentBlockIds: List<String>? // required, nullable
+)
+
+// Publication output of a page (pages have no version table; Core stores only the status). CLOSED; every field required.
+data class KePublishedPageBody(
+    val kind: String, // required
+    val artifactId: String, // required
+    val scope: String, // required
+    val learningObjectiveIds: List<String>, // required
+    val blocks: List<KePublishedPageBlock> // required
+)
+
+// The published body of ONE artifact: EXACTLY ONE of the four closed kind bodies, selected by `kind`. The `properties` below are the union of the four shapes (so every language target renders one flat record whose kind-specific fields are optional); the `oneOf` is the authoritative rule — a body missing a field of its kind, carrying a field of another kind, or carrying any undeclared key is rejected.
+data class KePublishedArtifactBody(
+    val kind: KeArtifactKind, // required
+    val artifactId: String, // required
+    val canonicalName: String? = null, // optional
+    val shortDefinition: String? = null, // optional
+    val subject: KeSubject? = null, // optional
+    val aliases: List<String>? = null, // optional
+    val redirectToConceptId: String? = null, // optional, nullable
+    val conceptId: String? = null, // optional
+    val volatilityTier: KeVolatilityTier? = null, // optional
+    val version: String? = null, // optional
+    val canonicalValue: String? = null, // optional
+    val type: String? = null, // optional
+    val plane: KeBlockPlane? = null, // optional
+    val scope: String? = null, // optional
+    val supportsRef: String? = null, // optional, nullable
+    val body: Any? = null, // optional
+    val learningObjectiveIds: List<String>? = null, // optional
+    val conceptIds: List<String>? = null, // optional
+    val factRefs: List<KePublishedBlockFactRef>? = null, // optional
+    val quizAssessmentBlockIds: List<String>? = null, // optional, nullable
+    val blocks: List<KePublishedPageBlock>? = null // optional
+)
+
 // EventEnvelope narrowed to the study.session.completed fact. The envelope MAJOR is pinned to this contract's x-contract.version (1); MINOR/PATCH may still evolve within major 1.
 data class StudySessionCompletedEvent(
     val eventId: String, // required
@@ -1030,6 +1381,181 @@ data class PreparationCreatedPayload(
     val curriculumVersionId: String // required
 )
 
+// EventEnvelope narrowed to the KE legacy mutation fact, in the strict enriched new-producer shape (M9.2) plus a REQUIRED `aggregateVersion` (the global authoring stream sequence, >= 1). The envelope MAJOR is pinned to this contract's x-contract.version (1). `occurredAt` is the Core commit time of the op — the `published_at` of a `LEGACY_SHADOW` ContentVersion minted from this fact.
+data class KeLegacyMutationRecordedEvent(
+    val eventId: String, // required
+    val type: KeLegacyMutationRecordedEventType, // required
+    val version: String, // required
+    val occurredAt: String, // required
+    val traceId: String, // required
+    val producer: KeLegacyMutationProducer, // required
+    val payload: KeLegacyMutationPayload, // required
+    val correlationId: String, // required
+    val causationId: String?, // required, nullable
+    val aggregateType: KeLegacyMutationAggregateType, // required
+    val aggregateId: KeLegacyMutationAggregateId, // required
+    val aggregateVersion: Long, // required
+    val traceparent: String? = null, // optional
+    val tracestate: String? = null // optional
+)
+
+// Discriminant literal for this event contract.
+enum class KeLegacyMutationRecordedEventType(val wireValue: String) {
+    KnowledgeEngineLegacyMutationRecorded("knowledge_engine.legacy.mutation_recorded");
+
+    companion object {
+        fun fromWire(value: String): KeLegacyMutationRecordedEventType =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown KeLegacyMutationRecordedEventType wire value: $value")
+    }
+}
+
+// The only producer: the Core monolith (it is the KE authority until the §M15.4 cutover).
+enum class KeLegacyMutationProducer(val wireValue: String) {
+    KpssCore("kpss-core");
+
+    companion object {
+        fun fromWire(value: String): KeLegacyMutationProducer =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown KeLegacyMutationProducer wire value: $value")
+    }
+}
+
+// The one global authoring stream.
+enum class KeLegacyMutationAggregateType(val wireValue: String) {
+    KnowledgeEngineAuthoring("knowledge_engine_authoring");
+
+    companion object {
+        fun fromWire(value: String): KeLegacyMutationAggregateType =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown KeLegacyMutationAggregateType wire value: $value")
+    }
+}
+
+// The one global authoring stream has the fixed id `global`.
+enum class KeLegacyMutationAggregateId(val wireValue: String) {
+    Global("global");
+
+    companion object {
+        fun fromWire(value: String): KeLegacyMutationAggregateId =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown KeLegacyMutationAggregateId wire value: $value")
+    }
+}
+
+// What ONE committed Core KE op did. `input`, `generated` and `effects` together let Spring replay the op deterministically and prove parity.
+data class KeLegacyMutationPayload(
+    val op: KeAuthoringOp, // required
+    val actor: KeLegacyMutationActor, // required
+    val input: Any?, // required
+    val generated: Any?, // required
+    val effects: List<KeLegacyMutationEffect>, // required
+    val publication: KeLegacyMutationPublication? = null, // optional
+    val validationResults: List<KeLegacyValidationResult>? = null // optional
+)
+
+// The Core-resolved actor of the op.
+data class KeLegacyMutationActor(
+    val userId: String, // required
+    val role: KeRole // required
+)
+
+// One KE row written by the op.
+data class KeLegacyMutationEffect(
+    val table: KeAuthoringTable, // required
+    val key: String, // required
+    val postStateHash: String? // required, nullable
+)
+
+// The artifact the op published and the hash of its published body.
+data class KeLegacyMutationPublication(
+    val kind: KeArtifactKind, // required
+    val artifactId: String, // required
+    val semver: String?, // required, nullable
+    val bodyHash: String // required
+)
+
+// One Core `validation_result` row written by the op, carried verbatim as evidence.
+data class KeLegacyValidationResult(
+    val id: String, // required
+    val seq: Long, // required
+    val entityRef: String, // required
+    val version: String?, // required, nullable
+    val overall: KeValidationResultKind, // required
+    val violatedCodes: List<String>, // required
+    val loci: List<String>, // required
+    val registryVersion: String // required
+)
+
+// Fail-closed outcomes. Producer side (the op rolls back): `ENVELOPE_OVERSIZE` (UTF-8 bytes of JSON.stringify(envelope) > 262144), `NON_CANONICAL_JSON` (the envelope is not RFC 8785-canonicalizable), `INVALID_ENVELOPE`, `INVALID_PAYLOAD`. Consumer side (halt, never skip): `SEQUENCE_GAP` (aggregateVersion > last applied + 1), `SEQUENCE_CONFLICT` (an already-applied aggregateVersion arrives with a different eventId).
+enum class KeLegacyFactFailureCode(val wireValue: String) {
+    ENVELOPEOVERSIZE("ENVELOPE_OVERSIZE"),
+    NONCANONICALJSON("NON_CANONICAL_JSON"),
+    INVALIDENVELOPE("INVALID_ENVELOPE"),
+    INVALIDPAYLOAD("INVALID_PAYLOAD"),
+    SEQUENCEGAP("SEQUENCE_GAP"),
+    SEQUENCECONFLICT("SEQUENCE_CONFLICT");
+
+    companion object {
+        fun fromWire(value: String): KeLegacyFactFailureCode =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown KeLegacyFactFailureCode wire value: $value")
+    }
+}
+
+// EventEnvelope narrowed to the KE ContentVersion publication fact, in the strict enriched new-producer shape (M9.2) plus a REQUIRED `aggregateVersion`. The aggregate is ONE artifact: `aggregateId` = the artifact id and `aggregateVersion` = the ContentVersion's `publishSequence` (per artifact: 1, 2, 3, … without gaps). The envelope MAJOR is pinned to this contract's x-contract.version (1).
+data class KeContentVersionPublishedEvent(
+    val eventId: String, // required
+    val type: KeContentVersionPublishedEventType, // required
+    val version: String, // required
+    val occurredAt: String, // required
+    val traceId: String, // required
+    val producer: String, // required
+    val payload: KeContentVersionPublishedPayload, // required
+    val correlationId: String, // required
+    val causationId: String?, // required, nullable
+    val aggregateType: KeContentVersionPublishedAggregateType, // required
+    val aggregateId: String, // required
+    val aggregateVersion: Long, // required
+    val traceparent: String? = null, // optional
+    val tracestate: String? = null // optional
+)
+
+// Discriminant literal for this event contract.
+enum class KeContentVersionPublishedEventType(val wireValue: String) {
+    KnowledgeEngineContentVersionPublished("knowledge_engine.content_version.published");
+
+    companion object {
+        fun fromWire(value: String): KeContentVersionPublishedEventType =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown KeContentVersionPublishedEventType wire value: $value")
+    }
+}
+
+// The aggregate is one KE artifact (its ContentVersion stream).
+enum class KeContentVersionPublishedAggregateType(val wireValue: String) {
+    KnowledgeEngineArtifact("knowledge_engine_artifact");
+
+    companion object {
+        fun fromWire(value: String): KeContentVersionPublishedAggregateType =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown KeContentVersionPublishedAggregateType wire value: $value")
+    }
+}
+
+// The identity and hash of ONE immutable ContentVersion. CLOSED (`additionalProperties: false`): the body, the legacy map row, owner ids and every other column can never ride along.
+data class KeContentVersionPublishedPayload(
+    val contentVersionId: String, // required
+    val artifactKind: KeArtifactKind, // required
+    val artifactId: String, // required
+    val publishSequence: Long, // required
+    val legacySemver: String?, // required, nullable
+    val contentHash: String, // required
+    val origin: KeContentVersionOrigin, // required
+    val publishedAt: String, // required
+    val publishedAtSource: KePublishedAtSource // required
+)
+
 data class SubmitSrReviewRequest(
     val srItemId: String, // required
     val result: SrReviewResult // required
@@ -1636,5 +2162,76 @@ enum class LegacyLearnerStateDataset(val wireValue: String) {
         fun fromWire(value: String): LegacyLearnerStateDataset =
             values().firstOrNull { it.wireValue == value }
                 ?: throw IllegalArgumentException("unknown LegacyLearnerStateDataset wire value: $value")
+    }
+}
+
+// The page position. First page: omit `watermark` and `cursor` — the exporter fixes W and returns it. Every following page: pass the `watermark` of the first page AND the previous page's `nextCursor`. A `cursor` without a `watermark`, or a cursor issued for another watermark, is `INVALID_CURSOR`; a watermark the source can no longer serve consistently is `SNAPSHOT_STALE` (restart from the first page).
+data class KeGetAuthoringSnapshotRequest(
+    val watermark: Long? = null, // optional
+    val cursor: String? = null, // optional
+    val limit: Long? = null // optional
+)
+
+// ONE page: rows of exactly one table at watermark W.
+data class KeGetAuthoringSnapshotResponse(
+    val watermark: Long, // required
+    val table: KeAuthoringTable, // required
+    val tableRowOffset: Long, // required
+    val rows: List<Any?>, // required
+    val nextCursor: String? // required, nullable
+)
+
+// `SNAPSHOT_STALE` — the source can no longer serve watermark W consistently (the snapshot transaction ended or the export directory belongs to another W): restart from the first page. `INVALID_CURSOR` — the cursor is malformed, was issued for another watermark, or was sent without a watermark.
+enum class KeAuthoringSnapshotFailureCode(val wireValue: String) {
+    SNAPSHOTSTALE("SNAPSHOT_STALE"),
+    INVALIDCURSOR("INVALID_CURSOR");
+
+    companion object {
+        fun fromWire(value: String): KeAuthoringSnapshotFailureCode =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown KeAuthoringSnapshotFailureCode wire value: $value")
+    }
+}
+
+// The concept ids to check.
+data class KeGetConceptUsabilityRequest(
+    val conceptIds: List<String> // required
+)
+
+// Exactly one entry per requested id.
+data class KeGetConceptUsabilityResponse(
+    val appliedSequence: Long, // required
+    val concepts: List<KeConceptUsability> // required
+)
+
+// The verdict for ONE concept id. `lifecycleStatus` is present iff the concept is known.
+data class KeConceptUsability(
+    val conceptId: String, // required
+    val usability: KeConceptUsabilityVerdict, // required
+    val lifecycleStatus: KeStatus? = null, // optional
+    val redirectToConceptId: String? // required, nullable
+)
+
+// `USABLE` — the concept exists, its lifecycle status is `published` and it has no redirect. `NOT_USABLE` — the concept exists but is not `published` or is redirected (see `redirectToConceptId`). `UNKNOWN` — no such concept in the KE shadow.
+enum class KeConceptUsabilityVerdict(val wireValue: String) {
+    USABLE("USABLE"),
+    NOTUSABLE("NOT_USABLE"),
+    UNKNOWN("UNKNOWN");
+
+    companion object {
+        fun fromWire(value: String): KeConceptUsabilityVerdict =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown KeConceptUsabilityVerdict wire value: $value")
+    }
+}
+
+// `SHADOW_NOT_READY` — the KE shadow has not completed its baseline backfill, so `UNKNOWN` would be misleading; the caller must not treat any id as unknown.
+enum class KeConceptUsabilityFailureCode(val wireValue: String) {
+    SHADOWNOTREADY("SHADOW_NOT_READY");
+
+    companion object {
+        fun fromWire(value: String): KeConceptUsabilityFailureCode =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown KeConceptUsabilityFailureCode wire value: $value")
     }
 }

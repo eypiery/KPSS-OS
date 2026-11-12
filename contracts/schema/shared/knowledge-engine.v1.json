@@ -1,0 +1,355 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.kpss-os.dev/schema/shared/knowledge-engine.v1.json",
+  "title": "Knowledge Engine shared vocabulary and published-artifact bodies (v1)",
+  "description": "W5-C (docs/architecture/WAVE5_EXECUTION_BRIEF.md §4 'W5-C'; WAVE5_KE_QB_PLAN.md §2.2 / §2.3; MIGRATION_ROADMAP §M15.2). The cross-runtime Knowledge Engine (KE) vocabulary shared by the legacy mutation fact, the content-version event and the two KE queries: three bounded scalars, the closed KE enums (each EXACTLY the Core single source in src/domain/knowledge-engine/shared/{enums,roles}.ts, in its order), the closed authoring-operation enum (28 write paths, brief §1 C6), the authoring table list in snapshot (FK) order, and the four PUBLISHED artifact bodies. A published body is the PUBLICATION OUTPUT of one artifact: `content_hash = lowercase hex sha256 of the UTF-8 bytes of the RFC 8785 (JCS) canonical JSON of the body` (tech-lead decision T4; golden vectors contracts/conformance/knowledge-engine.content-hash.v1.golden.json), computed identically by Core (TypeScript, packages/contracts/src/knowledge-engine-canonical-json.ts + src/lib/knowledge-engine/content-hash.ts) and Spring. BODY RULES (every body): every declared field is REQUIRED and no other field is allowed (closed — an extra key would change the hash); a value Core holds as SQL NULL is `null`, never omitted; id lists are SETS sorted ascending by the lowercase UUID text and duplicate-free; `aliases` is sorted by UTF-16 code units (JavaScript default sort / Java String.compareTo) and duplicate-free; the page block list and the quiz assessment list keep their COMPOSITION order (position ascending); `block.body` is the one open slot (the Core block_version.body jsonb, carried verbatim); NO timestamp, owner id, lifecycle status or row-internal metadata is part of a body (ownership transfer or a status flip never changes the hash).",
+  "x-contract": {
+    "kind": "shared",
+    "name": "knowledgeEngine.publishedArtifact",
+    "version": 1,
+    "compatibility": "tolerant-reader",
+    "milestone": "W5-C",
+    "source": "MIGRATION_ROADMAP §M15.2 / WAVE5_KE_QB_PLAN §2.2. Contract-only at W5-C: the Spring KE module (W5-A) and the Core fact producer (W5-D1) consume it later. Enum vocabularies are pinned to the Core single sources by packages/contracts/src/__tests__/knowledge-engine-contracts.test.ts."
+  },
+  "$defs": {
+    "KeLowerUuid": {
+      "title": "KeLowerUuid",
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+      "description": "A UUID in its canonical LOWERCASE hyphenated text form (PostgreSQL `uuid::text`, Java `UUID.toString()`). Uppercase is rejected, never lower-cased into validity: KE ids are hashed and sorted as text, so exactly one spelling is allowed."
+    },
+    "KeSha256Hex": {
+      "title": "KeSha256Hex",
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "A SHA-256 digest as 64 lowercase hex characters."
+    },
+    "KeSemver": {
+      "title": "KeSemver",
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$",
+      "description": "A KE content version MAJOR.MINOR.PATCH (ASCII digits only) — exactly the Core `semanticVersionCheck` format (`^[0-9]+\\.[0-9]+\\.[0-9]+$`)."
+    },
+    "KeStatus": {
+      "title": "KeStatus",
+      "type": "string",
+      "enum": ["draft", "review", "approved", "published", "deprecated", "archived"],
+      "description": "KE content lifecycle status (Core `KE_STATUS_VALUES`, Content Spec §17.1), in order."
+    },
+    "KeSubject": {
+      "title": "KeSubject",
+      "type": "string",
+      "enum": ["matematik", "tarih", "cografya", "vatandaslik", "turkce"],
+      "description": "The five fixed KE subjects (Core `KE_SUBJECT_VALUES`, Content Spec §7.3 / §10.2), in order."
+    },
+    "KeVolatilityTier": {
+      "title": "KeVolatilityTier",
+      "type": "string",
+      "enum": ["stable", "slow", "fast"],
+      "description": "Fact Node volatility tier (Core `VOLATILITY_TIER_VALUES`, Content Spec §19.5)."
+    },
+    "KeResolutionMode": {
+      "title": "KeResolutionMode",
+      "type": "string",
+      "enum": ["pinned", "tracking"],
+      "description": "Version-pinning resolution mode (Core `RESOLUTION_MODE_VALUES`, Content Spec §9.4)."
+    },
+    "KeBlockPlane": {
+      "title": "KeBlockPlane",
+      "type": "string",
+      "enum": ["knowledge", "meta_content"],
+      "description": "Block plane (Core `BLOCK_PLANE_VALUES`, Block Types §5.10)."
+    },
+    "KeReviewOutcome": {
+      "title": "KeReviewOutcome",
+      "type": "string",
+      "enum": ["approve", "rework", "reject"],
+      "description": "Review outcome (Core `REVIEW_OUTCOME_VALUES`, Review §17)."
+    },
+    "KeValidationResultKind": {
+      "title": "KeValidationResultKind",
+      "type": "string",
+      "enum": ["pass", "warn", "fail", "not_evaluated"],
+      "description": "Validation verdict (Core `VALIDATION_RESULT_KIND_VALUES`, Validation §6)."
+    },
+    "KeConceptLifecycleOp": {
+      "title": "KeConceptLifecycleOp",
+      "type": "string",
+      "enum": ["rename", "alias", "merge", "split", "deprecate", "redirect"],
+      "description": "Concept lifecycle operation recorded in `concept_lifecycle_event.op` (Core `CONCEPT_LIFECYCLE_OP_VALUES`, Content Spec §7.5)."
+    },
+    "KeRfcStage": {
+      "title": "KeRfcStage",
+      "type": "string",
+      "enum": ["draft", "review", "consistency_check", "decision", "adr", "apply_fan_out", "release"],
+      "description": "Governance RFC stage (Core `RFC_STAGE_VALUES`, Governance §11), in order."
+    },
+    "KeRole": {
+      "title": "KeRole",
+      "type": "string",
+      "enum": ["author", "ai_agent", "reviewer", "unit_owner", "domain_owner", "knowledge_architect", "document_owner", "release_manager", "auditor", "governance_board"],
+      "description": "KE governance role (Core `ROLE_VALUES`, Governance §4), in order. In Wave 5 Core resolves it from the single nullable KE-role column of the Core `profiles` table; the Spring mirror is the multi-row `knowledge_engine_role_grant`."
+    },
+    "KeArtifactKind": {
+      "title": "KeArtifactKind",
+      "type": "string",
+      "enum": ["concept", "fact_node", "block", "page"],
+      "description": "The four publishable KE artifact kinds — exactly the kinds that receive an immutable ContentVersion (WAVE5_KE_QB_PLAN §2.2 `artifact_kind`)."
+    },
+    "KeContentVersionOrigin": {
+      "title": "KeContentVersionOrigin",
+      "type": "string",
+      "enum": ["MIGRATION_BASELINE", "LEGACY_SHADOW"],
+      "description": "How a ContentVersion came to exist: `MIGRATION_BASELINE` = minted by the Spring backfill for an artifact `published` at the snapshot watermark (publish_sequence 1); `LEGACY_SHADOW` = minted by the shadow consumer for a Core publish fact (publish_sequence = last + 1)."
+    },
+    "KePublishedAtSource": {
+      "title": "KePublishedAtSource",
+      "type": "string",
+      "enum": ["LEGACY_FACT", "MIGRATION_TIME"],
+      "description": "Where `published_at` comes from: `LEGACY_FACT` = the commit time of the Core legacy mutation fact; `MIGRATION_TIME` = the migration run time (Core stores no publish time — nothing is fabricated, §M15.2)."
+    },
+    "KeAuthoringOp": {
+      "title": "KeAuthoringOp",
+      "type": "string",
+      "enum": [
+        "concept.create",
+        "concept.add_alias",
+        "concept.rename",
+        "concept.merge",
+        "concept.split",
+        "concept.deprecate",
+        "concept.redirect",
+        "fact_node.create",
+        "fact_node.create_version",
+        "fact_node.approve_version",
+        "fact_node.promote_version",
+        "block.create",
+        "block.create_version",
+        "block.promote_update_version",
+        "lifecycle.transition",
+        "page.compose",
+        "page.append_block",
+        "edge.propose",
+        "review.submit_outcome",
+        "review.assert_exit",
+        "validation.run",
+        "governance.propose_rfc",
+        "governance.advance_rfc_stage",
+        "governance.record_adr",
+        "governance.grant_exception",
+        "governance.grant_override",
+        "governance.transfer_ownership",
+        "governance.record_audit_log"
+      ],
+      "description": "CLOSED: the 28 Core KE write paths (brief §1 C6), one legacy mutation fact per committed op. There is no `submitForReview` op (it is `lifecycle.transition` draft→review), block publish rides on `lifecycle.transition` approved→published, `openSourceDefectEscalation` writes nothing and the AI pipeline writes nothing, so neither has an op. A new Core write path is a new contract version, never an unlisted string."
+    },
+    "KeAuthoringTable": {
+      "title": "KeAuthoringTable",
+      "type": "string",
+      "enum": [
+        "concept",
+        "concept_alias",
+        "concept_redirect",
+        "concept_lifecycle_event",
+        "learning_objective",
+        "fact_node",
+        "fact_node_version",
+        "block",
+        "block_version",
+        "block_learning_objective",
+        "block_concept",
+        "block_fact_ref",
+        "page",
+        "page_learning_objective",
+        "page_block",
+        "quiz_assessment",
+        "edge",
+        "derived_source",
+        "glossary_entry",
+        "review_record",
+        "validation_rule",
+        "validation_result",
+        "rfc",
+        "adr",
+        "exception_record",
+        "override_record",
+        "audit_log",
+        "governance_event",
+        "stale_dependency_queue",
+        "duplicate_check",
+        "content_health_metric",
+        "profile_role_assignment"
+      ],
+      "description": "The 31 Core KE tables (schema `public`, src/db/schema/knowledge-engine/*.ts) plus `profile_role_assignment` — the role mirror: one row `{user_id, role}` per Core profile whose KE-role column is non-null. The enum ORDER is the snapshot page order: every table appears after every table it references by foreign key (the self-reference `block.supports_ref` is resolved by the importer, not by row order). The key columns that identify a row of each table are pinned in packages/contracts/src/knowledge-engine-contracts.ts (`KE_AUTHORING_TABLE_KEY_COLUMNS`) and in the snapshot golden."
+    },
+    "KePublishedBlockFactRef": {
+      "title": "KePublishedBlockFactRef",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One `block_fact_ref` row of a published block. CLOSED.",
+      "properties": {
+        "factNodeId": { "$ref": "#/$defs/KeLowerUuid", "description": "The referenced Fact Node (`block_fact_ref.fact_node_id`)." },
+        "resolutionMode": { "$ref": "#/$defs/KeResolutionMode", "description": "`block_fact_ref.resolution_mode` (default `pinned`, M-07)." }
+      },
+      "required": ["factNodeId", "resolutionMode"]
+    },
+    "KePublishedPageBlock": {
+      "title": "KePublishedPageBlock",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One `page_block` composition row of a published page. CLOSED. The row's `position` is not carried: the list order IS the position order.",
+      "properties": {
+        "blockId": { "$ref": "#/$defs/KeLowerUuid", "description": "`page_block.block_id`." },
+        "blockVersion": { "$ref": "#/$defs/KeSemver", "description": "The pinned `page_block.block_version`." },
+        "resolutionMode": { "$ref": "#/$defs/KeResolutionMode", "description": "`page_block.resolution_mode`." }
+      },
+      "required": ["blockId", "blockVersion", "resolutionMode"]
+    },
+    "KePublishedConceptBody": {
+      "title": "KePublishedConceptBody",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Publication output of a concept (`concept` + `concept_alias` + `concept_redirect`). CLOSED; every field required.",
+      "properties": {
+        "kind": { "type": "string", "const": "concept", "description": "Discriminant." },
+        "artifactId": { "$ref": "#/$defs/KeLowerUuid", "description": "`concept.id` — the FTA10 stable concept identity." },
+        "canonicalName": { "type": "string", "description": "`concept.canonical_name`, verbatim (no trimming or Unicode normalization)." },
+        "shortDefinition": { "type": "string", "description": "`concept.short_definition`, verbatim." },
+        "subject": { "$ref": "#/$defs/KeSubject", "description": "`concept.subject`." },
+        "aliases": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "type": "string" },
+          "description": "Every `concept_alias.alias` of the concept, verbatim, sorted ascending by UTF-16 code units, duplicate-free; `[]` when it has none."
+        },
+        "redirectToConceptId": {
+          "type": ["string", "null"],
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "`concept_redirect.to_concept_id` where `from_concept_id` is this concept (lowercase UUID), or `null` when it has no redirect."
+        }
+      },
+      "required": ["kind", "artifactId", "canonicalName", "shortDefinition", "subject", "aliases", "redirectToConceptId"]
+    },
+    "KePublishedFactNodeBody": {
+      "title": "KePublishedFactNodeBody",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Publication output of a Fact Node at its `latest_published_version` (`fact_node` + that `fact_node_version` row). CLOSED; every field required.",
+      "properties": {
+        "kind": { "type": "string", "const": "fact_node", "description": "Discriminant." },
+        "artifactId": { "$ref": "#/$defs/KeLowerUuid", "description": "`fact_node.id`." },
+        "conceptId": { "$ref": "#/$defs/KeLowerUuid", "description": "`fact_node.concept_id`." },
+        "volatilityTier": { "$ref": "#/$defs/KeVolatilityTier", "description": "`fact_node.volatility_tier`." },
+        "version": { "$ref": "#/$defs/KeSemver", "description": "The published version (`fact_node.latest_published_version` = `fact_node_version.version`)." },
+        "canonicalValue": { "type": "string", "description": "`fact_node_version.canonical_value` of that version, verbatim." }
+      },
+      "required": ["kind", "artifactId", "conceptId", "volatilityTier", "version", "canonicalValue"]
+    },
+    "KePublishedBlockBody": {
+      "title": "KePublishedBlockBody",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Publication output of a block at its `latest_published_version`: the header, the version, the version body and the block's composition sets. CLOSED; every field required.",
+      "properties": {
+        "kind": { "type": "string", "const": "block", "description": "Discriminant." },
+        "artifactId": { "$ref": "#/$defs/KeLowerUuid", "description": "`block.id`." },
+        "type": { "type": "string", "minLength": 1, "description": "`block.type` — a ratified block type (the Core CHECK registry; Governance can extend it, so it is not a closed enum here)." },
+        "plane": { "$ref": "#/$defs/KeBlockPlane", "description": "`block.plane`." },
+        "subject": { "$ref": "#/$defs/KeSubject", "description": "`block.subject`." },
+        "scope": { "type": "string", "description": "`block.scope` (e.g. `KPSS/tr-TR`), verbatim." },
+        "supportsRef": {
+          "type": ["string", "null"],
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "`block.supports_ref` (lowercase UUID), or `null`."
+        },
+        "version": { "$ref": "#/$defs/KeSemver", "description": "The published version (`block.latest_published_version` = `block_version.version`)." },
+        "body": {
+          "description": "The open slot: `block_version.body` of that version, carried verbatim as JSON (its structure is out of scope of the frozen documents, Content Spec §1.4). It is canonicalized with the rest of the body (RFC 8785), so key order inside it never affects the hash; its numbers follow the RFC 8785 number rules.",
+          "$comment": "Unconstrained by design. tsType pins the TS target to `unknown`; other targets render an open value.",
+          "tsType": "unknown"
+        },
+        "learningObjectiveIds": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/KeLowerUuid" },
+          "description": "Every `block_learning_objective.learning_objective_id` of the block — a set sorted ascending by lowercase UUID text; `[]` when none."
+        },
+        "conceptIds": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/KeLowerUuid" },
+          "description": "Every `block_concept.concept_id` of the block — a set sorted ascending by lowercase UUID text; `[]` when none."
+        },
+        "factRefs": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/KePublishedBlockFactRef" },
+          "description": "Every `block_fact_ref` row of the block, sorted ascending by `factNodeId` (lowercase UUID text), at most one per `factNodeId` (the Core primary key); `[]` when none."
+        },
+        "quizAssessmentBlockIds": {
+          "type": ["array", "null"],
+          "items": { "$ref": "#/$defs/KeLowerUuid" },
+          "description": "For a block whose `type` is `quiz`: every `quiz_assessment.assessment_block_id` of it in COMPOSITION order (`position` ascending, ties broken by the lowercase UUID text), duplicate-free (`[]` when it composes none). For every other block type: `null` (the composition does not exist for it)."
+        }
+      },
+      "required": ["kind", "artifactId", "type", "plane", "subject", "scope", "supportsRef", "version", "body", "learningObjectiveIds", "conceptIds", "factRefs", "quizAssessmentBlockIds"]
+    },
+    "KePublishedPageBody": {
+      "title": "KePublishedPageBody",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Publication output of a page (pages have no version table; Core stores only the status). CLOSED; every field required.",
+      "properties": {
+        "kind": { "type": "string", "const": "page", "description": "Discriminant." },
+        "artifactId": { "$ref": "#/$defs/KeLowerUuid", "description": "`page.id`." },
+        "scope": { "type": "string", "description": "`page.scope`, verbatim." },
+        "learningObjectiveIds": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/KeLowerUuid" },
+          "description": "Every `page_learning_objective.learning_objective_id` of the page — a set sorted ascending by lowercase UUID text; `[]` when none."
+        },
+        "blocks": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/KePublishedPageBlock" },
+          "description": "Every `page_block` row of the page in COMPOSITION order (`position` ascending; the Core primary key makes positions unique); `[]` when the page composes nothing."
+        }
+      },
+      "required": ["kind", "artifactId", "scope", "learningObjectiveIds", "blocks"]
+    },
+    "KePublishedArtifactBody": {
+      "title": "KePublishedArtifactBody",
+      "type": "object",
+      "description": "The published body of ONE artifact: EXACTLY ONE of the four closed kind bodies, selected by `kind`. The `properties` below are the union of the four shapes (so every language target renders one flat record whose kind-specific fields are optional); the `oneOf` is the authoritative rule — a body missing a field of its kind, carrying a field of another kind, or carrying any undeclared key is rejected.",
+      "properties": {
+        "kind": { "$ref": "#/$defs/KeArtifactKind" },
+        "artifactId": { "$ref": "#/$defs/KeLowerUuid" },
+        "canonicalName": { "type": "string", "description": "concept only." },
+        "shortDefinition": { "type": "string", "description": "concept only." },
+        "subject": { "$ref": "#/$defs/KeSubject", "description": "concept and block." },
+        "aliases": { "type": "array", "items": { "type": "string" }, "description": "concept only." },
+        "redirectToConceptId": { "type": ["string", "null"], "description": "concept only." },
+        "conceptId": { "$ref": "#/$defs/KeLowerUuid", "description": "fact_node only." },
+        "volatilityTier": { "$ref": "#/$defs/KeVolatilityTier", "description": "fact_node only." },
+        "version": { "$ref": "#/$defs/KeSemver", "description": "fact_node and block." },
+        "canonicalValue": { "type": "string", "description": "fact_node only." },
+        "type": { "type": "string", "description": "block only." },
+        "plane": { "$ref": "#/$defs/KeBlockPlane", "description": "block only." },
+        "scope": { "type": "string", "description": "block and page." },
+        "supportsRef": { "type": ["string", "null"], "description": "block only." },
+        "body": { "description": "block only — the open slot.", "tsType": "unknown" },
+        "learningObjectiveIds": { "type": "array", "items": { "$ref": "#/$defs/KeLowerUuid" }, "description": "block and page." },
+        "conceptIds": { "type": "array", "items": { "$ref": "#/$defs/KeLowerUuid" }, "description": "block only." },
+        "factRefs": { "type": "array", "items": { "$ref": "#/$defs/KePublishedBlockFactRef" }, "description": "block only." },
+        "quizAssessmentBlockIds": { "type": ["array", "null"], "items": { "$ref": "#/$defs/KeLowerUuid" }, "description": "block only." },
+        "blocks": { "type": "array", "items": { "$ref": "#/$defs/KePublishedPageBlock" }, "description": "page only." }
+      },
+      "required": ["kind", "artifactId"],
+      "oneOf": [
+        { "$ref": "#/$defs/KePublishedConceptBody" },
+        { "$ref": "#/$defs/KePublishedFactNodeBody" },
+        { "$ref": "#/$defs/KePublishedBlockBody" },
+        { "$ref": "#/$defs/KePublishedPageBody" }
+      ]
+    }
+  }
+}

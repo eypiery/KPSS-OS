@@ -1,0 +1,518 @@
+{
+  "contract": "knowledgeEngine.getAuthoringSnapshot",
+  "contractVersion": 1,
+  "note": "Language-neutral GOLDEN vectors (W5-C) for the KE authoring snapshot page format. `tables` is the complete page order (FK order) with each table's key columns — the exporter (W5-E) and the Spring importer (W5-F) must agree on it exactly. `rejectedResponses[].schemaValid` = whether the bare JSON Schema already refuses it (row shape and key columns are predicate guarantees: row items are an open slot). `pages[].rowKeys` / `rowHashes` are the canonical row identity (effects[].key) and the RFC 8785 sha256 row hash (effects[].postStateHash, reconciliation). Cursors are opaque; the strings here are examples only. `failureForRequest` pins the typed failure a well-formed request earns before any read. Synthetic identifiers only.",
+  "tables": [
+    {
+      "table": "concept",
+      "keyColumns": [
+        "id"
+      ]
+    },
+    {
+      "table": "concept_alias",
+      "keyColumns": [
+        "concept_id",
+        "alias"
+      ]
+    },
+    {
+      "table": "concept_redirect",
+      "keyColumns": [
+        "from_concept_id"
+      ]
+    },
+    {
+      "table": "concept_lifecycle_event",
+      "keyColumns": [
+        "id"
+      ]
+    },
+    {
+      "table": "learning_objective",
+      "keyColumns": [
+        "id"
+      ]
+    },
+    {
+      "table": "fact_node",
+      "keyColumns": [
+        "id"
+      ]
+    },
+    {
+      "table": "fact_node_version",
+      "keyColumns": [
+        "fact_node_id",
+        "version"
+      ]
+    },
+    {
+      "table": "block",
+      "keyColumns": [
+        "id"
+      ]
+    },
+    {
+      "table": "block_version",
+      "keyColumns": [
+        "block_id",
+        "version"
+      ]
+    },
+    {
+      "table": "block_learning_objective",
+      "keyColumns": [
+        "block_id",
+        "learning_objective_id"
+      ]
+    },
+    {
+      "table": "block_concept",
+      "keyColumns": [
+        "block_id",
+        "concept_id"
+      ]
+    },
+    {
+      "table": "block_fact_ref",
+      "keyColumns": [
+        "block_id",
+        "fact_node_id"
+      ]
+    },
+    {
+      "table": "page",
+      "keyColumns": [
+        "id"
+      ]
+    },
+    {
+      "table": "page_learning_objective",
+      "keyColumns": [
+        "page_id",
+        "learning_objective_id"
+      ]
+    },
+    {
+      "table": "page_block",
+      "keyColumns": [
+        "page_id",
+        "position"
+      ]
+    },
+    {
+      "table": "quiz_assessment",
+      "keyColumns": [
+        "quiz_block_id",
+        "assessment_block_id"
+      ]
+    },
+    {
+      "table": "edge",
+      "keyColumns": [
+        "id"
+      ]
+    },
+    {
+      "table": "derived_source",
+      "keyColumns": [
+        "derived_block_id",
+        "source_block_id"
+      ]
+    },
+    {
+      "table": "glossary_entry",
+      "keyColumns": [
+        "id"
+      ]
+    },
+    {
+      "table": "review_record",
+      "keyColumns": [
+        "id"
+      ]
+    },
+    {
+      "table": "validation_rule",
+      "keyColumns": [
+        "val_id"
+      ]
+    },
+    {
+      "table": "validation_result",
+      "keyColumns": [
+        "id"
+      ]
+    },
+    {
+      "table": "rfc",
+      "keyColumns": [
+        "id"
+      ]
+    },
+    {
+      "table": "adr",
+      "keyColumns": [
+        "id"
+      ]
+    },
+    {
+      "table": "exception_record",
+      "keyColumns": [
+        "id"
+      ]
+    },
+    {
+      "table": "override_record",
+      "keyColumns": [
+        "id"
+      ]
+    },
+    {
+      "table": "audit_log",
+      "keyColumns": [
+        "id"
+      ]
+    },
+    {
+      "table": "governance_event",
+      "keyColumns": [
+        "id"
+      ]
+    },
+    {
+      "table": "stale_dependency_queue",
+      "keyColumns": [
+        "id"
+      ]
+    },
+    {
+      "table": "duplicate_check",
+      "keyColumns": [
+        "id"
+      ]
+    },
+    {
+      "table": "content_health_metric",
+      "keyColumns": [
+        "id"
+      ]
+    },
+    {
+      "table": "profile_role_assignment",
+      "keyColumns": [
+        "user_id"
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "name": "first-page-concept",
+      "page": {
+        "watermark": 4,
+        "table": "concept",
+        "tableRowOffset": 0,
+        "rows": [
+          {
+            "id": "00000000-0000-4000-8000-0000000c0001",
+            "unit_owner_id": "00000000-0000-4000-8000-0000000a0001",
+            "domain_owner_id": "00000000-0000-4000-8000-0000000a0002",
+            "created_at": "2026-11-12T09:30:00.123456Z",
+            "updated_at": "2026-11-12T09:30:00.123456Z",
+            "canonical_name": "Anayasa Mahkemesi",
+            "short_definition": "Türkiye'de kanunların Anayasa'ya uygunluğunu denetleyen yüksek mahkeme.",
+            "subject": "vatandaslik",
+            "lifecycle_status": "draft"
+          },
+          {
+            "id": "00000000-0000-4000-8000-0000000c0002",
+            "unit_owner_id": "00000000-0000-4000-8000-0000000a0001",
+            "domain_owner_id": "00000000-0000-4000-8000-0000000a0002",
+            "created_at": "2026-11-12T09:35:00.000000Z",
+            "updated_at": "2026-11-12T11:00:00.000000Z",
+            "canonical_name": "İl",
+            "short_definition": "Mülki idare bölümü.",
+            "subject": "turkce",
+            "lifecycle_status": "deprecated"
+          }
+        ],
+        "nextCursor": "c:4:concept:2"
+      },
+      "rowKeys": [
+        "{\"id\":\"00000000-0000-4000-8000-0000000c0001\"}",
+        "{\"id\":\"00000000-0000-4000-8000-0000000c0002\"}"
+      ],
+      "rowHashes": [
+        "3f82891584fa6c46681e91315f7769fdfecf8173ee4030b8e3da951af2ea3bdb",
+        "454d045d227e12afb54d0ef393f957720cb37d63ef8160b5c125a5ada9a649cd"
+      ]
+    },
+    {
+      "name": "composite-key-table",
+      "page": {
+        "watermark": 4,
+        "table": "concept_alias",
+        "tableRowOffset": 0,
+        "rows": [
+          {
+            "concept_id": "00000000-0000-4000-8000-0000000c0001",
+            "alias": "AYM"
+          },
+          {
+            "concept_id": "00000000-0000-4000-8000-0000000c0001",
+            "alias": "Anayasa mahkemesi"
+          },
+          {
+            "concept_id": "00000000-0000-4000-8000-0000000c0001",
+            "alias": "anayasa mahkemesi"
+          }
+        ],
+        "nextCursor": "c:4:concept_alias:3"
+      },
+      "rowKeys": [
+        "{\"alias\":\"AYM\",\"concept_id\":\"00000000-0000-4000-8000-0000000c0001\"}",
+        "{\"alias\":\"Anayasa mahkemesi\",\"concept_id\":\"00000000-0000-4000-8000-0000000c0001\"}",
+        "{\"alias\":\"anayasa mahkemesi\",\"concept_id\":\"00000000-0000-4000-8000-0000000c0001\"}"
+      ],
+      "rowHashes": [
+        "1a96bd3b7231433a2d20a5cba1a3652044c8e5ef42f459a6dee5883e6ec8405d",
+        "36a26991c8dea28ee8744656b1d4fe2de0d3bbdac3a70ea7b4114933143d8d22",
+        "27107b6680fab0a0d3e08470aa941c8533bcaa34c43442827273b5ffc2974f1a"
+      ]
+    },
+    {
+      "name": "empty-table-still-emitted",
+      "page": {
+        "watermark": 4,
+        "table": "derived_source",
+        "tableRowOffset": 0,
+        "rows": [],
+        "nextCursor": "c:4:derived_source:0"
+      },
+      "rowKeys": [],
+      "rowHashes": []
+    },
+    {
+      "name": "last-page-role-mirror",
+      "page": {
+        "watermark": 4,
+        "table": "profile_role_assignment",
+        "tableRowOffset": 0,
+        "rows": [
+          {
+            "user_id": "00000000-0000-4000-8000-0000000a0001",
+            "role": "author"
+          },
+          {
+            "user_id": "00000000-0000-4000-8000-0000000a0002",
+            "role": "reviewer"
+          }
+        ],
+        "nextCursor": null
+      },
+      "rowKeys": [
+        "{\"user_id\":\"00000000-0000-4000-8000-0000000a0001\"}",
+        "{\"user_id\":\"00000000-0000-4000-8000-0000000a0002\"}"
+      ],
+      "rowHashes": [
+        "6150d217d4f828a1d63de423d0bbc9bdbde2cd67c55358a58e0c9a2ac355a4b7",
+        "26b1a189a3b218fc5c0a7609bd11cee8fcaf29b5a671cbec603700b275d86154"
+      ]
+    }
+  ],
+  "requests": [
+    {
+      "name": "first-page",
+      "request": {}
+    },
+    {
+      "name": "first-page-with-limit",
+      "request": {
+        "limit": 500
+      }
+    },
+    {
+      "name": "continuation",
+      "request": {
+        "watermark": 4,
+        "cursor": "c:4:concept:2"
+      }
+    }
+  ],
+  "rejectedRequests": [
+    {
+      "name": "limit-zero",
+      "request": {
+        "limit": 0
+      }
+    },
+    {
+      "name": "limit-above-max",
+      "request": {
+        "limit": 1001
+      }
+    },
+    {
+      "name": "negative-watermark",
+      "request": {
+        "watermark": -1
+      }
+    },
+    {
+      "name": "empty-cursor",
+      "request": {
+        "watermark": 4,
+        "cursor": ""
+      }
+    }
+  ],
+  "rejectedResponses": [
+    {
+      "name": "unknown-table",
+      "schemaValid": false,
+      "response": {
+        "watermark": 4,
+        "table": "profiles",
+        "tableRowOffset": 0,
+        "rows": [
+          {
+            "id": "00000000-0000-4000-8000-0000000c0001",
+            "unit_owner_id": "00000000-0000-4000-8000-0000000a0001",
+            "domain_owner_id": "00000000-0000-4000-8000-0000000a0002",
+            "created_at": "2026-11-12T09:30:00.123456Z",
+            "updated_at": "2026-11-12T09:30:00.123456Z",
+            "canonical_name": "Anayasa Mahkemesi",
+            "short_definition": "Türkiye'de kanunların Anayasa'ya uygunluğunu denetleyen yüksek mahkeme.",
+            "subject": "vatandaslik",
+            "lifecycle_status": "draft"
+          },
+          {
+            "id": "00000000-0000-4000-8000-0000000c0002",
+            "unit_owner_id": "00000000-0000-4000-8000-0000000a0001",
+            "domain_owner_id": "00000000-0000-4000-8000-0000000a0002",
+            "created_at": "2026-11-12T09:35:00.000000Z",
+            "updated_at": "2026-11-12T11:00:00.000000Z",
+            "canonical_name": "İl",
+            "short_definition": "Mülki idare bölümü.",
+            "subject": "turkce",
+            "lifecycle_status": "deprecated"
+          }
+        ],
+        "nextCursor": "c:4:concept:2"
+      }
+    },
+    {
+      "name": "row-without-key-column",
+      "schemaValid": true,
+      "response": {
+        "watermark": 4,
+        "table": "concept_alias",
+        "tableRowOffset": 0,
+        "rows": [
+          {
+            "alias": "AYM"
+          }
+        ],
+        "nextCursor": "c:4:concept_alias:3"
+      }
+    },
+    {
+      "name": "row-not-an-object",
+      "schemaValid": true,
+      "response": {
+        "watermark": 4,
+        "table": "concept",
+        "tableRowOffset": 0,
+        "rows": [
+          [
+            "x"
+          ]
+        ],
+        "nextCursor": "c:4:concept:2"
+      }
+    },
+    {
+      "name": "negative-offset",
+      "schemaValid": false,
+      "response": {
+        "watermark": 4,
+        "table": "concept",
+        "tableRowOffset": -1,
+        "rows": [
+          {
+            "id": "00000000-0000-4000-8000-0000000c0001",
+            "unit_owner_id": "00000000-0000-4000-8000-0000000a0001",
+            "domain_owner_id": "00000000-0000-4000-8000-0000000a0002",
+            "created_at": "2026-11-12T09:30:00.123456Z",
+            "updated_at": "2026-11-12T09:30:00.123456Z",
+            "canonical_name": "Anayasa Mahkemesi",
+            "short_definition": "Türkiye'de kanunların Anayasa'ya uygunluğunu denetleyen yüksek mahkeme.",
+            "subject": "vatandaslik",
+            "lifecycle_status": "draft"
+          },
+          {
+            "id": "00000000-0000-4000-8000-0000000c0002",
+            "unit_owner_id": "00000000-0000-4000-8000-0000000a0001",
+            "domain_owner_id": "00000000-0000-4000-8000-0000000a0002",
+            "created_at": "2026-11-12T09:35:00.000000Z",
+            "updated_at": "2026-11-12T11:00:00.000000Z",
+            "canonical_name": "İl",
+            "short_definition": "Mülki idare bölümü.",
+            "subject": "turkce",
+            "lifecycle_status": "deprecated"
+          }
+        ],
+        "nextCursor": "c:4:concept:2"
+      }
+    },
+    {
+      "name": "empty-next-cursor",
+      "schemaValid": false,
+      "response": {
+        "watermark": 4,
+        "table": "concept",
+        "tableRowOffset": 0,
+        "rows": [
+          {
+            "id": "00000000-0000-4000-8000-0000000c0001",
+            "unit_owner_id": "00000000-0000-4000-8000-0000000a0001",
+            "domain_owner_id": "00000000-0000-4000-8000-0000000a0002",
+            "created_at": "2026-11-12T09:30:00.123456Z",
+            "updated_at": "2026-11-12T09:30:00.123456Z",
+            "canonical_name": "Anayasa Mahkemesi",
+            "short_definition": "Türkiye'de kanunların Anayasa'ya uygunluğunu denetleyen yüksek mahkeme.",
+            "subject": "vatandaslik",
+            "lifecycle_status": "draft"
+          },
+          {
+            "id": "00000000-0000-4000-8000-0000000c0002",
+            "unit_owner_id": "00000000-0000-4000-8000-0000000a0001",
+            "domain_owner_id": "00000000-0000-4000-8000-0000000a0002",
+            "created_at": "2026-11-12T09:35:00.000000Z",
+            "updated_at": "2026-11-12T11:00:00.000000Z",
+            "canonical_name": "İl",
+            "short_definition": "Mülki idare bölümü.",
+            "subject": "turkce",
+            "lifecycle_status": "deprecated"
+          }
+        ],
+        "nextCursor": ""
+      }
+    }
+  ],
+  "failureForRequest": [
+    {
+      "name": "cursor-without-watermark",
+      "request": {
+        "cursor": "c:4:concept:2"
+      },
+      "failure": "INVALID_CURSOR"
+    },
+    {
+      "name": "first-page-no-failure",
+      "request": {},
+      "failure": null
+    }
+  ]
+}

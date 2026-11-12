@@ -31,6 +31,7 @@ export const MODULE_ORDER = [
   "shared/exam-catalog.v1.json",
   "shared/curriculum.v1.json",
   "shared/preparation.v1.json",
+  "shared/knowledge-engine.v1.json",
   "events/study-session-completed.v1.json",
   "events/study-session-completed.v2.json",
   "events/study-session-changed.v1.json",
@@ -46,6 +47,8 @@ export const MODULE_ORDER = [
   "events/exam-version-published.v1.json",
   "events/curriculum-version-published.v1.json",
   "events/preparation-created.v1.json",
+  "events/knowledge-engine-legacy-mutation-recorded.v1.json",
+  "events/knowledge-engine-content-version-published.v1.json",
   "commands/progress.submit-sr-review.v1.json",
   "commands/account.request-deletion.v1.json",
   "commands/account.suspend.v1.json",
@@ -67,6 +70,8 @@ export const MODULE_ORDER = [
   "queries/account.get-materialization-eligibility.v1.json",
   "queries/read-api.get-learner-home.v1.json",
   "queries/migration.get-legacy-learner-state-evidence.v1.json",
+  "queries/knowledge-engine.get-authoring-snapshot.v1.json",
+  "queries/knowledge-engine.get-concept-usability.v1.json",
 ];
 
 /**

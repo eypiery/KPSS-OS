@@ -874,6 +874,371 @@ export type LegacyLearnerStateDataset =
   | 'EXAMS'
   | 'EXAM_SUBJECT_RESULTS'
   | 'EXAM_TOPIC_RESULTS';
+/**
+ * KE content lifecycle status (Core `KE_STATUS_VALUES`, Content Spec §17.1), in order.
+ */
+export type KeStatus = 'draft' | 'review' | 'approved' | 'published' | 'deprecated' | 'archived';
+/**
+ * The five fixed KE subjects (Core `KE_SUBJECT_VALUES`, Content Spec §7.3 / §10.2), in order.
+ */
+export type KeSubject = 'matematik' | 'tarih' | 'cografya' | 'vatandaslik' | 'turkce';
+/**
+ * Fact Node volatility tier (Core `VOLATILITY_TIER_VALUES`, Content Spec §19.5).
+ */
+export type KeVolatilityTier = 'stable' | 'slow' | 'fast';
+/**
+ * Version-pinning resolution mode (Core `RESOLUTION_MODE_VALUES`, Content Spec §9.4).
+ */
+export type KeResolutionMode = 'pinned' | 'tracking';
+/**
+ * Block plane (Core `BLOCK_PLANE_VALUES`, Block Types §5.10).
+ */
+export type KeBlockPlane = 'knowledge' | 'meta_content';
+/**
+ * Review outcome (Core `REVIEW_OUTCOME_VALUES`, Review §17).
+ */
+export type KeReviewOutcome = 'approve' | 'rework' | 'reject';
+/**
+ * Validation verdict (Core `VALIDATION_RESULT_KIND_VALUES`, Validation §6).
+ */
+export type KeValidationResultKind = 'pass' | 'warn' | 'fail' | 'not_evaluated';
+/**
+ * Concept lifecycle operation recorded in `concept_lifecycle_event.op` (Core `CONCEPT_LIFECYCLE_OP_VALUES`, Content Spec §7.5).
+ */
+export type KeConceptLifecycleOp = 'rename' | 'alias' | 'merge' | 'split' | 'deprecate' | 'redirect';
+/**
+ * Governance RFC stage (Core `RFC_STAGE_VALUES`, Governance §11), in order.
+ */
+export type KeRfcStage = 'draft' | 'review' | 'consistency_check' | 'decision' | 'adr' | 'apply_fan_out' | 'release';
+/**
+ * KE governance role (Core `ROLE_VALUES`, Governance §4), in order. In Wave 5 Core resolves it from the single nullable KE-role column of the Core `profiles` table; the Spring mirror is the multi-row `knowledge_engine_role_grant`.
+ */
+export type KeRole =
+  | 'author'
+  | 'ai_agent'
+  | 'reviewer'
+  | 'unit_owner'
+  | 'domain_owner'
+  | 'knowledge_architect'
+  | 'document_owner'
+  | 'release_manager'
+  | 'auditor'
+  | 'governance_board';
+/**
+ * The four publishable KE artifact kinds — exactly the kinds that receive an immutable ContentVersion (WAVE5_KE_QB_PLAN §2.2 `artifact_kind`).
+ */
+export type KeArtifactKind = 'concept' | 'fact_node' | 'block' | 'page';
+/**
+ * How a ContentVersion came to exist: `MIGRATION_BASELINE` = minted by the Spring backfill for an artifact `published` at the snapshot watermark (publish_sequence 1); `LEGACY_SHADOW` = minted by the shadow consumer for a Core publish fact (publish_sequence = last + 1).
+ */
+export type KeContentVersionOrigin = 'MIGRATION_BASELINE' | 'LEGACY_SHADOW';
+/**
+ * Where `published_at` comes from: `LEGACY_FACT` = the commit time of the Core legacy mutation fact; `MIGRATION_TIME` = the migration run time (Core stores no publish time — nothing is fabricated, §M15.2).
+ */
+export type KePublishedAtSource = 'LEGACY_FACT' | 'MIGRATION_TIME';
+/**
+ * CLOSED: the 28 Core KE write paths (brief §1 C6), one legacy mutation fact per committed op. There is no `submitForReview` op (it is `lifecycle.transition` draft→review), block publish rides on `lifecycle.transition` approved→published, `openSourceDefectEscalation` writes nothing and the AI pipeline writes nothing, so neither has an op. A new Core write path is a new contract version, never an unlisted string.
+ */
+export type KeAuthoringOp =
+  | 'concept.create'
+  | 'concept.add_alias'
+  | 'concept.rename'
+  | 'concept.merge'
+  | 'concept.split'
+  | 'concept.deprecate'
+  | 'concept.redirect'
+  | 'fact_node.create'
+  | 'fact_node.create_version'
+  | 'fact_node.approve_version'
+  | 'fact_node.promote_version'
+  | 'block.create'
+  | 'block.create_version'
+  | 'block.promote_update_version'
+  | 'lifecycle.transition'
+  | 'page.compose'
+  | 'page.append_block'
+  | 'edge.propose'
+  | 'review.submit_outcome'
+  | 'review.assert_exit'
+  | 'validation.run'
+  | 'governance.propose_rfc'
+  | 'governance.advance_rfc_stage'
+  | 'governance.record_adr'
+  | 'governance.grant_exception'
+  | 'governance.grant_override'
+  | 'governance.transfer_ownership'
+  | 'governance.record_audit_log';
+/**
+ * The 31 Core KE tables (schema `public`, src/db/schema/knowledge-engine/*.ts) plus `profile_role_assignment` — the role mirror: one row `{user_id, role}` per Core profile whose KE-role column is non-null. The enum ORDER is the snapshot page order: every table appears after every table it references by foreign key (the self-reference `block.supports_ref` is resolved by the importer, not by row order). The key columns that identify a row of each table are pinned in packages/contracts/src/knowledge-engine-contracts.ts (`KE_AUTHORING_TABLE_KEY_COLUMNS`) and in the snapshot golden.
+ */
+export type KeAuthoringTable =
+  | 'concept'
+  | 'concept_alias'
+  | 'concept_redirect'
+  | 'concept_lifecycle_event'
+  | 'learning_objective'
+  | 'fact_node'
+  | 'fact_node_version'
+  | 'block'
+  | 'block_version'
+  | 'block_learning_objective'
+  | 'block_concept'
+  | 'block_fact_ref'
+  | 'page'
+  | 'page_learning_objective'
+  | 'page_block'
+  | 'quiz_assessment'
+  | 'edge'
+  | 'derived_source'
+  | 'glossary_entry'
+  | 'review_record'
+  | 'validation_rule'
+  | 'validation_result'
+  | 'rfc'
+  | 'adr'
+  | 'exception_record'
+  | 'override_record'
+  | 'audit_log'
+  | 'governance_event'
+  | 'stale_dependency_queue'
+  | 'duplicate_check'
+  | 'content_health_metric'
+  | 'profile_role_assignment';
+/**
+ * The published body of ONE artifact: EXACTLY ONE of the four closed kind bodies, selected by `kind`. The `properties` below are the union of the four shapes (so every language target renders one flat record whose kind-specific fields are optional); the `oneOf` is the authoritative rule — a body missing a field of its kind, carrying a field of another kind, or carrying any undeclared key is rejected.
+ */
+export type KePublishedArtifactBody = KePublishedArtifactBody1 & KePublishedArtifactBody2;
+export type KePublishedArtifactBody1 =
+  KePublishedConceptBody | KePublishedFactNodeBody | KePublishedBlockBody | KePublishedPageBody;
+/**
+ * A UUID in its canonical LOWERCASE hyphenated text form (PostgreSQL `uuid::text`, Java `UUID.toString()`). Uppercase is rejected, never lower-cased into validity: KE ids are hashed and sorted as text, so exactly one spelling is allowed.
+ */
+export type KeLowerUuid = string;
+/**
+ * The five fixed KE subjects (Core `KE_SUBJECT_VALUES`, Content Spec §7.3 / §10.2), in order.
+ */
+export type KeSubject1 = 'matematik' | 'tarih' | 'cografya' | 'vatandaslik' | 'turkce';
+/**
+ * A UUID in its canonical LOWERCASE hyphenated text form (PostgreSQL `uuid::text`, Java `UUID.toString()`). Uppercase is rejected, never lower-cased into validity: KE ids are hashed and sorted as text, so exactly one spelling is allowed.
+ */
+export type KeLowerUuid1 = string;
+/**
+ * A UUID in its canonical LOWERCASE hyphenated text form (PostgreSQL `uuid::text`, Java `UUID.toString()`). Uppercase is rejected, never lower-cased into validity: KE ids are hashed and sorted as text, so exactly one spelling is allowed.
+ */
+export type KeLowerUuid2 = string;
+/**
+ * Fact Node volatility tier (Core `VOLATILITY_TIER_VALUES`, Content Spec §19.5).
+ */
+export type KeVolatilityTier1 = 'stable' | 'slow' | 'fast';
+/**
+ * The published version (`fact_node.latest_published_version` = `fact_node_version.version`).
+ */
+export type KeSemver = string;
+/**
+ * A UUID in its canonical LOWERCASE hyphenated text form (PostgreSQL `uuid::text`, Java `UUID.toString()`). Uppercase is rejected, never lower-cased into validity: KE ids are hashed and sorted as text, so exactly one spelling is allowed.
+ */
+export type KeLowerUuid3 = string;
+/**
+ * Block plane (Core `BLOCK_PLANE_VALUES`, Block Types §5.10).
+ */
+export type KeBlockPlane1 = 'knowledge' | 'meta_content';
+/**
+ * The five fixed KE subjects (Core `KE_SUBJECT_VALUES`, Content Spec §7.3 / §10.2), in order.
+ */
+export type KeSubject2 = 'matematik' | 'tarih' | 'cografya' | 'vatandaslik' | 'turkce';
+/**
+ * The published version (`block.latest_published_version` = `block_version.version`).
+ */
+export type KeSemver1 = string;
+/**
+ * A UUID in its canonical LOWERCASE hyphenated text form (PostgreSQL `uuid::text`, Java `UUID.toString()`). Uppercase is rejected, never lower-cased into validity: KE ids are hashed and sorted as text, so exactly one spelling is allowed.
+ */
+export type KeLowerUuid4 = string;
+/**
+ * A UUID in its canonical LOWERCASE hyphenated text form (PostgreSQL `uuid::text`, Java `UUID.toString()`). Uppercase is rejected, never lower-cased into validity: KE ids are hashed and sorted as text, so exactly one spelling is allowed.
+ */
+export type KeLowerUuid5 = string;
+/**
+ * Version-pinning resolution mode (Core `RESOLUTION_MODE_VALUES`, Content Spec §9.4).
+ */
+export type KeResolutionMode1 = 'pinned' | 'tracking';
+/**
+ * A UUID in its canonical LOWERCASE hyphenated text form (PostgreSQL `uuid::text`, Java `UUID.toString()`). Uppercase is rejected, never lower-cased into validity: KE ids are hashed and sorted as text, so exactly one spelling is allowed.
+ */
+export type KeLowerUuid6 = string;
+/**
+ * A UUID in its canonical LOWERCASE hyphenated text form (PostgreSQL `uuid::text`, Java `UUID.toString()`). Uppercase is rejected, never lower-cased into validity: KE ids are hashed and sorted as text, so exactly one spelling is allowed.
+ */
+export type KeLowerUuid7 = string;
+/**
+ * The pinned `page_block.block_version`.
+ */
+export type KeSemver2 = string;
+/**
+ * Version-pinning resolution mode (Core `RESOLUTION_MODE_VALUES`, Content Spec §9.4).
+ */
+export type KeResolutionMode2 = 'pinned' | 'tracking';
+/**
+ * The five fixed KE subjects (Core `KE_SUBJECT_VALUES`, Content Spec §7.3 / §10.2), in order.
+ */
+export type KeSubject3 = 'matematik' | 'tarih' | 'cografya' | 'vatandaslik' | 'turkce';
+/**
+ * A UUID in its canonical LOWERCASE hyphenated text form (PostgreSQL `uuid::text`, Java `UUID.toString()`). Uppercase is rejected, never lower-cased into validity: KE ids are hashed and sorted as text, so exactly one spelling is allowed.
+ */
+export type KeLowerUuid8 = string;
+/**
+ * Fact Node volatility tier (Core `VOLATILITY_TIER_VALUES`, Content Spec §19.5).
+ */
+export type KeVolatilityTier2 = 'stable' | 'slow' | 'fast';
+/**
+ * fact_node and block.
+ */
+export type KeSemver3 = string;
+/**
+ * Block plane (Core `BLOCK_PLANE_VALUES`, Block Types §5.10).
+ */
+export type KeBlockPlane2 = 'knowledge' | 'meta_content';
+/**
+ * EventEnvelope narrowed to the KE legacy mutation fact, in the strict enriched new-producer shape (M9.2) plus a REQUIRED `aggregateVersion` (the global authoring stream sequence, >= 1). The envelope MAJOR is pinned to this contract's x-contract.version (1). `occurredAt` is the Core commit time of the op — the `published_at` of a `LEGACY_SHADOW` ContentVersion minted from this fact.
+ */
+export type KeLegacyMutationRecordedEvent = EventEnvelope & {
+  type: KeLegacyMutationRecordedEventType;
+  version: KeLegacyMutationRecordedEnvelopeVersion;
+  producer: KeLegacyMutationProducer;
+  payload: KeLegacyMutationPayload;
+  /**
+   * New producer — REQUIRED, strict bounded LineageId (§O10): the request lineage of the Core action that ran the op.
+   */
+  correlationId: string;
+  /**
+   * New producer — REQUIRED key; `null` only at a genuine root. NEVER equal to this event's own `eventId`; NEVER equal to `correlationId` (§O10).
+   */
+  causationId: string | null;
+  aggregateType: KeLegacyMutationAggregateType;
+  aggregateId: KeLegacyMutationAggregateId;
+  /**
+   * REQUIRED. The global authoring stream sequence allocated in the op's transaction (`ke_authoring_stream.last_sequence + 1`): gapless across committed ops, a rolled-back op consumes nothing. The consumer's ordering, idempotency and gap-detection key.
+   */
+  aggregateVersion: number;
+};
+/**
+ * Discriminant literal for this event contract.
+ */
+export type KeLegacyMutationRecordedEventType = 'knowledge_engine.legacy.mutation_recorded';
+/**
+ * Envelope contract version — MAJOR must equal this contract's x-contract.version (1); e.g. 1.0.0, 1.7.3.
+ */
+export type KeLegacyMutationRecordedEnvelopeVersion = string;
+/**
+ * The only producer: the Core monolith (it is the KE authority until the §M15.4 cutover).
+ */
+export type KeLegacyMutationProducer = 'kpss-core';
+/**
+ * A UUID in its canonical LOWERCASE hyphenated text form (PostgreSQL `uuid::text`, Java `UUID.toString()`). Uppercase is rejected, never lower-cased into validity: KE ids are hashed and sorted as text, so exactly one spelling is allowed.
+ */
+export type KeLowerUuid9 = string;
+/**
+ * KE governance role (Core `ROLE_VALUES`, Governance §4), in order. In Wave 5 Core resolves it from the single nullable KE-role column of the Core `profiles` table; the Spring mirror is the multi-row `knowledge_engine_role_grant`.
+ */
+export type KeRole1 =
+  | 'author'
+  | 'ai_agent'
+  | 'reviewer'
+  | 'unit_owner'
+  | 'domain_owner'
+  | 'knowledge_architect'
+  | 'document_owner'
+  | 'release_manager'
+  | 'auditor'
+  | 'governance_board';
+/**
+ * The content_hash of the artifact's `KePublishedArtifactBody` after the commit — Spring compares it with the `content_hash` of the ContentVersion it mints.
+ */
+export type KeSha256Hex = string;
+/**
+ * A UUID in its canonical LOWERCASE hyphenated text form (PostgreSQL `uuid::text`, Java `UUID.toString()`). Uppercase is rejected, never lower-cased into validity: KE ids are hashed and sorted as text, so exactly one spelling is allowed.
+ */
+export type KeLowerUuid10 = string;
+/**
+ * The one global authoring stream.
+ */
+export type KeLegacyMutationAggregateType = 'knowledge_engine_authoring';
+/**
+ * The one global authoring stream has the fixed id `global`.
+ */
+export type KeLegacyMutationAggregateId = 'global';
+/**
+ * Fail-closed outcomes. Producer side (the op rolls back): `ENVELOPE_OVERSIZE` (UTF-8 bytes of JSON.stringify(envelope) > 262144), `NON_CANONICAL_JSON` (the envelope is not RFC 8785-canonicalizable), `INVALID_ENVELOPE`, `INVALID_PAYLOAD`. Consumer side (halt, never skip): `SEQUENCE_GAP` (aggregateVersion > last applied + 1), `SEQUENCE_CONFLICT` (an already-applied aggregateVersion arrives with a different eventId).
+ */
+export type KeLegacyFactFailureCode =
+  | 'ENVELOPE_OVERSIZE'
+  | 'NON_CANONICAL_JSON'
+  | 'INVALID_ENVELOPE'
+  | 'INVALID_PAYLOAD'
+  | 'SEQUENCE_GAP'
+  | 'SEQUENCE_CONFLICT';
+/**
+ * EventEnvelope narrowed to the KE ContentVersion publication fact, in the strict enriched new-producer shape (M9.2) plus a REQUIRED `aggregateVersion`. The aggregate is ONE artifact: `aggregateId` = the artifact id and `aggregateVersion` = the ContentVersion's `publishSequence` (per artifact: 1, 2, 3, … without gaps). The envelope MAJOR is pinned to this contract's x-contract.version (1).
+ */
+export type KeContentVersionPublishedEvent = EventEnvelope & {
+  type: KeContentVersionPublishedEventType;
+  version: KeContentVersionPublishedEnvelopeVersion;
+  payload: KeContentVersionPublishedPayload;
+  /**
+   * New producer — REQUIRED, strict bounded LineageId (§O10).
+   */
+  correlationId: string;
+  /**
+   * New producer — REQUIRED key; `null` only at a genuine root (a baseline run). For a `LEGACY_SHADOW` row it is the `eventId` of the legacy mutation fact that published the artifact. NEVER equal to this event's own `eventId`; NEVER equal to `correlationId` (§O10).
+   */
+  causationId: string | null;
+  aggregateType: KeContentVersionPublishedAggregateType;
+  aggregateId: KeLowerUuid12;
+  /**
+   * REQUIRED. Always equals `payload.publishSequence`.
+   */
+  aggregateVersion: number;
+};
+/**
+ * Discriminant literal for this event contract.
+ */
+export type KeContentVersionPublishedEventType = 'knowledge_engine.content_version.published';
+/**
+ * Envelope contract version — MAJOR must equal this contract's x-contract.version (1); e.g. 1.0.0, 1.7.3.
+ */
+export type KeContentVersionPublishedEnvelopeVersion = string;
+/**
+ * A UUID in its canonical LOWERCASE hyphenated text form (PostgreSQL `uuid::text`, Java `UUID.toString()`). Uppercase is rejected, never lower-cased into validity: KE ids are hashed and sorted as text, so exactly one spelling is allowed.
+ */
+export type KeLowerUuid11 = string;
+/**
+ * sha256 of the RFC 8785 canonical JSON of the ContentVersion's `KePublishedArtifactBody`.
+ */
+export type KeSha256Hex1 = string;
+/**
+ * The aggregate is one KE artifact (its ContentVersion stream).
+ */
+export type KeContentVersionPublishedAggregateType = 'knowledge_engine_artifact';
+/**
+ * A UUID in its canonical LOWERCASE hyphenated text form (PostgreSQL `uuid::text`, Java `UUID.toString()`). Uppercase is rejected, never lower-cased into validity: KE ids are hashed and sorted as text, so exactly one spelling is allowed.
+ */
+export type KeLowerUuid12 = string;
+/**
+ * `SNAPSHOT_STALE` — the source can no longer serve watermark W consistently (the snapshot transaction ended or the export directory belongs to another W): restart from the first page. `INVALID_CURSOR` — the cursor is malformed, was issued for another watermark, or was sent without a watermark.
+ */
+export type KeAuthoringSnapshotFailureCode = 'SNAPSHOT_STALE' | 'INVALID_CURSOR';
+/**
+ * `USABLE` — the concept exists, its lifecycle status is `published` and it has no redirect. `NOT_USABLE` — the concept exists but is not `published` or is redirected (see `redirectToConceptId`). `UNKNOWN` — no such concept in the KE shadow.
+ */
+export type KeConceptUsabilityVerdict = 'USABLE' | 'NOT_USABLE' | 'UNKNOWN';
+/**
+ * KE content lifecycle status (Core `KE_STATUS_VALUES`, Content Spec §17.1), in order.
+ */
+export type KeStatus1 = 'draft' | 'review' | 'approved' | 'published' | 'deprecated' | 'archived';
+/**
+ * `SHADOW_NOT_READY` — the KE shadow has not completed its baseline backfill, so `UNKNOWN` would be misleading; the caller must not treat any id as unknown.
+ */
+export type KeConceptUsabilityFailureCode = 'SHADOW_NOT_READY';
 
 /**
  * Aggregate root for the KPSS-OS language-neutral contract pipeline (M9.1 / M11 deliverable 1). Code generators (TypeScript / Java / Kotlin / Go) run against a resolved bundle of THIS document; every named contract type comes from the modular schema resources under shared/ events/ commands/ queries/, referenced by canonical absolute $id. This aggregate object is a generation + coverage vehicle only — it is never instantiated at runtime. Every canonical schema resource MUST be reachable from here (contracts/codegen/registry.mjs enforces exact coverage).
@@ -950,6 +1315,35 @@ export interface KpssNeutralContracts {
   legacyLearnerStateEvidence: LegacyLearnerStateEvidence;
   legacyLearnerStateOwner: LegacyLearnerStateOwner;
   legacyLearnerStateDataset: LegacyLearnerStateDataset;
+  keStatus: KeStatus;
+  keSubject: KeSubject;
+  keVolatilityTier: KeVolatilityTier;
+  keResolutionMode: KeResolutionMode;
+  keBlockPlane: KeBlockPlane;
+  keReviewOutcome: KeReviewOutcome;
+  keValidationResultKind: KeValidationResultKind;
+  keConceptLifecycleOp: KeConceptLifecycleOp;
+  keRfcStage: KeRfcStage;
+  knowledgeEngineRole: KeRole;
+  keArtifactKind: KeArtifactKind;
+  keContentVersionOrigin: KeContentVersionOrigin;
+  kePublishedAtSource: KePublishedAtSource;
+  keAuthoringOp: KeAuthoringOp;
+  keAuthoringTable: KeAuthoringTable;
+  kePublishedArtifactBody: KePublishedArtifactBody;
+  kePublishedConceptBody: KePublishedConceptBody;
+  kePublishedFactNodeBody: KePublishedFactNodeBody;
+  kePublishedBlockBody: KePublishedBlockBody;
+  kePublishedPageBody: KePublishedPageBody;
+  keLegacyMutationRecordedEvent: KeLegacyMutationRecordedEvent;
+  keLegacyFactFailureCode: KeLegacyFactFailureCode;
+  keContentVersionPublishedEvent: KeContentVersionPublishedEvent;
+  keGetAuthoringSnapshotRequest: KeGetAuthoringSnapshotRequest;
+  keGetAuthoringSnapshotResponse: KeGetAuthoringSnapshotResponse;
+  keAuthoringSnapshotFailureCode: KeAuthoringSnapshotFailureCode;
+  keGetConceptUsabilityRequest: KeGetConceptUsabilityRequest;
+  keGetConceptUsabilityResponse: KeGetConceptUsabilityResponse;
+  keConceptUsabilityFailureCode: KeConceptUsabilityFailureCode;
 }
 /**
  * Tolerant-reader envelope shape. Accepts a legacy (pre-M9.2) 7-field envelope AND an enriched one. The generic `version` accepts any MAJOR.MINOR.PATCH; a concrete event contract pins its envelope MAJOR to its own x-contract.version (see events/*.json). Every M9.2 field is optional here; a new producer emits EnrichedEventEnvelope.
@@ -2502,4 +2896,390 @@ export interface LegacyLearnerStateEvidence {
    * @minItems 1
    */
   datasets: [LegacyLearnerStateDataset, ...LegacyLearnerStateDataset[]];
+}
+/**
+ * Publication output of a concept (`concept` + `concept_alias` + `concept_redirect`). CLOSED; every field required.
+ */
+export interface KePublishedConceptBody {
+  /**
+   * Discriminant.
+   */
+  kind: 'concept';
+  artifactId: KeLowerUuid;
+  /**
+   * `concept.canonical_name`, verbatim (no trimming or Unicode normalization).
+   */
+  canonicalName: string;
+  /**
+   * `concept.short_definition`, verbatim.
+   */
+  shortDefinition: string;
+  subject: KeSubject1;
+  /**
+   * Every `concept_alias.alias` of the concept, verbatim, sorted ascending by UTF-16 code units, duplicate-free; `[]` when it has none.
+   */
+  aliases: string[];
+  /**
+   * `concept_redirect.to_concept_id` where `from_concept_id` is this concept (lowercase UUID), or `null` when it has no redirect.
+   */
+  redirectToConceptId: string | null;
+}
+/**
+ * Publication output of a Fact Node at its `latest_published_version` (`fact_node` + that `fact_node_version` row). CLOSED; every field required.
+ */
+export interface KePublishedFactNodeBody {
+  /**
+   * Discriminant.
+   */
+  kind: 'fact_node';
+  artifactId: KeLowerUuid1;
+  conceptId: KeLowerUuid2;
+  volatilityTier: KeVolatilityTier1;
+  version: KeSemver;
+  /**
+   * `fact_node_version.canonical_value` of that version, verbatim.
+   */
+  canonicalValue: string;
+}
+/**
+ * Publication output of a block at its `latest_published_version`: the header, the version, the version body and the block's composition sets. CLOSED; every field required.
+ */
+export interface KePublishedBlockBody {
+  /**
+   * Discriminant.
+   */
+  kind: 'block';
+  artifactId: KeLowerUuid3;
+  /**
+   * `block.type` — a ratified block type (the Core CHECK registry; Governance can extend it, so it is not a closed enum here).
+   */
+  type: string;
+  plane: KeBlockPlane1;
+  subject: KeSubject2;
+  /**
+   * `block.scope` (e.g. `KPSS/tr-TR`), verbatim.
+   */
+  scope: string;
+  /**
+   * `block.supports_ref` (lowercase UUID), or `null`.
+   */
+  supportsRef: string | null;
+  version: KeSemver1;
+  /**
+   * The open slot: `block_version.body` of that version, carried verbatim as JSON (its structure is out of scope of the frozen documents, Content Spec §1.4). It is canonicalized with the rest of the body (RFC 8785), so key order inside it never affects the hash; its numbers follow the RFC 8785 number rules.
+   */
+  body: unknown;
+  /**
+   * Every `block_learning_objective.learning_objective_id` of the block — a set sorted ascending by lowercase UUID text; `[]` when none.
+   */
+  learningObjectiveIds: KeLowerUuid4[];
+  /**
+   * Every `block_concept.concept_id` of the block — a set sorted ascending by lowercase UUID text; `[]` when none.
+   */
+  conceptIds: KeLowerUuid4[];
+  /**
+   * Every `block_fact_ref` row of the block, sorted ascending by `factNodeId` (lowercase UUID text), at most one per `factNodeId` (the Core primary key); `[]` when none.
+   */
+  factRefs: KePublishedBlockFactRef[];
+  /**
+   * For a block whose `type` is `quiz`: every `quiz_assessment.assessment_block_id` of it in COMPOSITION order (`position` ascending, ties broken by the lowercase UUID text), duplicate-free (`[]` when it composes none). For every other block type: `null` (the composition does not exist for it).
+   */
+  quizAssessmentBlockIds: KeLowerUuid4[] | null;
+}
+/**
+ * One `block_fact_ref` row of a published block. CLOSED.
+ */
+export interface KePublishedBlockFactRef {
+  factNodeId: KeLowerUuid5;
+  resolutionMode: KeResolutionMode1;
+}
+/**
+ * Publication output of a page (pages have no version table; Core stores only the status). CLOSED; every field required.
+ */
+export interface KePublishedPageBody {
+  /**
+   * Discriminant.
+   */
+  kind: 'page';
+  artifactId: KeLowerUuid6;
+  /**
+   * `page.scope`, verbatim.
+   */
+  scope: string;
+  /**
+   * Every `page_learning_objective.learning_objective_id` of the page — a set sorted ascending by lowercase UUID text; `[]` when none.
+   */
+  learningObjectiveIds: KeLowerUuid4[];
+  /**
+   * Every `page_block` row of the page in COMPOSITION order (`position` ascending; the Core primary key makes positions unique); `[]` when the page composes nothing.
+   */
+  blocks: KePublishedPageBlock[];
+}
+/**
+ * One `page_block` composition row of a published page. CLOSED. The row's `position` is not carried: the list order IS the position order.
+ */
+export interface KePublishedPageBlock {
+  blockId: KeLowerUuid7;
+  blockVersion: KeSemver2;
+  resolutionMode: KeResolutionMode2;
+}
+export interface KePublishedArtifactBody2 {
+  kind: KeArtifactKind;
+  artifactId: KeLowerUuid4;
+  /**
+   * concept only.
+   */
+  canonicalName?: string;
+  /**
+   * concept only.
+   */
+  shortDefinition?: string;
+  subject?: KeSubject3;
+  /**
+   * concept only.
+   */
+  aliases?: string[];
+  /**
+   * concept only.
+   */
+  redirectToConceptId?: string | null;
+  conceptId?: KeLowerUuid8;
+  volatilityTier?: KeVolatilityTier2;
+  version?: KeSemver3;
+  /**
+   * fact_node only.
+   */
+  canonicalValue?: string;
+  /**
+   * block only.
+   */
+  type?: string;
+  plane?: KeBlockPlane2;
+  /**
+   * block and page.
+   */
+  scope?: string;
+  /**
+   * block only.
+   */
+  supportsRef?: string | null;
+  /**
+   * block only — the open slot.
+   */
+  body?: unknown;
+  /**
+   * block and page.
+   */
+  learningObjectiveIds?: KeLowerUuid4[];
+  /**
+   * block only.
+   */
+  conceptIds?: KeLowerUuid4[];
+  /**
+   * block only.
+   */
+  factRefs?: KePublishedBlockFactRef[];
+  /**
+   * block only.
+   */
+  quizAssessmentBlockIds?: KeLowerUuid4[] | null;
+  /**
+   * page only.
+   */
+  blocks?: KePublishedPageBlock[];
+}
+/**
+ * What ONE committed Core KE op did. `input`, `generated` and `effects` together let Spring replay the op deterministically and prove parity.
+ */
+export interface KeLegacyMutationPayload {
+  op: KeAuthoringOp;
+  actor: KeLegacyMutationActor;
+  /**
+   * REQUIRED JSON object: the op's validated input exactly as the Core service accepted it (op-specific; the per-op shapes are pinned by the Core fact materializer src/application/ke-authoring-facts.ts, W5-D1/D2, and its golden fixtures). Never carries a secret or a credential.
+   */
+  input: {[key: string]: unknown};
+  /**
+   * REQUIRED JSON object: every value Core generated or observed for the op — each generated id, each `created_at` / `updated_at` written, the sequence values, and the CAS-observed prior state the op asserted. Spring uses these verbatim and never generates its own.
+   */
+  generated: {[key: string]: unknown};
+  /**
+   * Every KE row the op inserted, updated or deleted (at least one — every listed op writes), sorted by (`table` in `KeAuthoringTable` order, then `key` by UTF-16 code units), at most one entry per (`table`, `key`).
+   *
+   * @minItems 1
+   */
+  effects: [KeLegacyMutationEffect, ...KeLegacyMutationEffect[]];
+  publication?: KeLegacyMutationPublication;
+  /**
+   * Present iff the op wrote `validation_result` rows (`validation.run`, `review.assert_exit`): those rows, in `seq` order. Spring stores them as evidence (the validation engine is not ported in Wave 5).
+   */
+  validationResults?: KeLegacyValidationResult[];
+}
+/**
+ * The Core-resolved actor of the op.
+ */
+export interface KeLegacyMutationActor {
+  userId: KeLowerUuid9;
+  role: KeRole1;
+}
+/**
+ * One KE row written by the op.
+ */
+export interface KeLegacyMutationEffect {
+  table: KeAuthoringTable;
+  /**
+   * The row identity: the RFC 8785 canonical JSON of the object `{ <key column>: <value> }` over the table's key columns (`KE_AUTHORING_TABLE_KEY_COLUMNS`), values encoded as in the snapshot rows — e.g. `{"id":"00000000-0000-4000-8000-000000000001"}`.
+   */
+  key: string;
+  /**
+   * sha256 (lowercase hex) of the RFC 8785 canonical JSON of the row AFTER the commit, encoded exactly like an authoring-snapshot row (every column, SQL NULL as `null`); `null` when the op deleted the row.
+   */
+  postStateHash: string | null;
+}
+/**
+ * Present iff the op PUBLISHED an artifact (lifecycle `approved→published`, `block.promote_update_version`, `fact_node.promote_version`). Absent otherwise.
+ */
+export interface KeLegacyMutationPublication {
+  kind: KeArtifactKind;
+  artifactId: KeLowerUuid4;
+  /**
+   * The published legacy semver (`latest_published_version`) for a fact node or block; `null` for a concept or page (they have no version).
+   */
+  semver: string | null;
+  bodyHash: KeSha256Hex;
+}
+/**
+ * One Core `validation_result` row written by the op, carried verbatim as evidence.
+ */
+export interface KeLegacyValidationResult {
+  id: KeLowerUuid10;
+  /**
+   * `validation_result.seq` (identity column — the Core 'latest result' order key).
+   */
+  seq: number;
+  /**
+   * `validation_result.entity_ref` (Core entity-ref text).
+   */
+  entityRef: string;
+  /**
+   * `validation_result.version` (nullable since Core migration 0012).
+   */
+  version: string | null;
+  overall: KeValidationResultKind;
+  /**
+   * `validation_result.violated_codes`, in stored order.
+   */
+  violatedCodes: string[];
+  /**
+   * `validation_result.loci`, in stored order.
+   */
+  loci: string[];
+  /**
+   * `validation_result.registry_version`.
+   */
+  registryVersion: string;
+}
+/**
+ * The identity and hash of ONE immutable ContentVersion. CLOSED (`additionalProperties: false`): the body, the legacy map row, owner ids and every other column can never ride along.
+ */
+export interface KeContentVersionPublishedPayload {
+  contentVersionId: KeLowerUuid11;
+  artifactKind: KeArtifactKind;
+  artifactId: KeLowerUuid4;
+  /**
+   * Per-artifact publish sequence: 1 for the baseline, last + 1 for every shadow publish.
+   */
+  publishSequence: number;
+  /**
+   * The Core `latest_published_version` this ContentVersion corresponds to (fact node, block); `null` for a concept or page.
+   */
+  legacySemver: string | null;
+  contentHash: KeSha256Hex1;
+  origin: KeContentVersionOrigin;
+  /**
+   * The ContentVersion `published_at` as an RFC 3339 UTC timestamp (`Z`, up to microseconds).
+   */
+  publishedAt: string;
+  publishedAtSource: KePublishedAtSource;
+}
+/**
+ * The page position. First page: omit `watermark` and `cursor` — the exporter fixes W and returns it. Every following page: pass the `watermark` of the first page AND the previous page's `nextCursor`. A `cursor` without a `watermark`, or a cursor issued for another watermark, is `INVALID_CURSOR`; a watermark the source can no longer serve consistently is `SNAPSHOT_STALE` (restart from the first page).
+ */
+export interface KeGetAuthoringSnapshotRequest {
+  /**
+   * The snapshot watermark W returned by the first page.
+   */
+  watermark?: number;
+  /**
+   * Opaque continuation token from the previous page's `nextCursor`.
+   */
+  cursor?: string;
+  /**
+   * Maximum rows in this page; 1–1000, default 1000. A page never mixes two tables.
+   */
+  limit?: number;
+}
+/**
+ * ONE page: rows of exactly one table at watermark W.
+ */
+export interface KeGetAuthoringSnapshotResponse {
+  /**
+   * The snapshot watermark W (`0` when Core has emitted no fact yet). Identical on every page of one snapshot.
+   */
+  watermark: number;
+  table: KeAuthoringTable;
+  /**
+   * The 0-based index, within the table's full ordered row list at W, of this page's first row — the restart checkpoint.
+   */
+  tableRowOffset: number;
+  /**
+   * The rows of this page in key order. Empty only for a table that has no row at W (every table is emitted at least once, so the importer can assert it saw all 32).
+   *
+   * @maxItems 1000
+   *
+   * Items: One row in the ROW ENCODING of the contract description (every column, keyed by column name).
+   */
+  rows: {[key: string]: unknown}[];
+  /**
+   * The continuation token, or `null` on the LAST page of the snapshot (the last page of `profile_role_assignment`).
+   */
+  nextCursor: string | null;
+}
+/**
+ * The concept ids to check.
+ */
+export interface KeGetConceptUsabilityRequest {
+  /**
+   * 1–500 distinct lowercase concept ids, any order.
+   *
+   * @minItems 1
+   * @maxItems 500
+   */
+  conceptIds: [KeLowerUuid4, ...KeLowerUuid4[]];
+}
+/**
+ * Exactly one entry per requested id.
+ */
+export interface KeGetConceptUsabilityResponse {
+  /**
+   * The last legacy mutation fact `aggregateVersion` the KE shadow had applied when it answered (the snapshot watermark right after the backfill).
+   */
+  appliedSequence: number;
+  /**
+   * One entry per requested id, ascending by `conceptId` (lowercase UUID text) — the same set as the request, never more, never fewer.
+   *
+   * @maxItems 500
+   */
+  concepts: KeConceptUsability[];
+}
+/**
+ * The verdict for ONE concept id. `lifecycleStatus` is present iff the concept is known.
+ */
+export interface KeConceptUsability {
+  conceptId: KeLowerUuid4;
+  usability: KeConceptUsabilityVerdict;
+  lifecycleStatus?: KeStatus1;
+  /**
+   * The single-hop redirect target (`concept_redirect.to_concept_id`), or `null` when there is none or the concept is unknown. A caller holding a redirected id re-points to the target and asks again.
+   */
+  redirectToConceptId: string | null;
 }

@@ -1,0 +1,1372 @@
+{
+  "contract": "knowledge_engine.legacy.mutation_recorded",
+  "contractVersion": 1,
+  "note": "Language-neutral GOLDEN vectors (W5-C) for the Core KE legacy mutation fact. `vectors[].event` are complete valid envelopes; `postStateRows` are the post-commit rows (snapshot ROW ENCODING, null = deleted) whose RFC 8785 sha256 is each effect's postStateHash (key = canonical JSON of the table's key columns). `rejected[].expected` is the producer admission failure (`keLegacyFactAdmissionFailure`); `schemaValid` says whether the bare JSON Schema (Ajv) accepts it — the false-but-rejected cases are producer guarantees JSON Schema cannot express. `oversize` is built by the reader from its base vector. `sequence` pins the consumer's strict-order decision. Intended inputs for the Core producer (W5-D1/D2), the relay (W5-E) and the Spring shadow consumer (W5-H). Synthetic identifiers only (prefix 00000000-0000-4000-8000-0000000).",
+  "maxEnvelopeBytes": 262144,
+  "vectors": [
+    {
+      "name": "concept-create-root",
+      "event": {
+        "eventId": "00000000-0000-4000-8000-0000000ee001",
+        "type": "knowledge_engine.legacy.mutation_recorded",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-12T09:30:00.123Z",
+        "traceId": "ke-req-0001",
+        "producer": "kpss-core",
+        "payload": {
+          "op": "concept.create",
+          "actor": {
+            "userId": "00000000-0000-4000-8000-0000000a0001",
+            "role": "author"
+          },
+          "input": {
+            "canonicalName": "Anayasa Mahkemesi",
+            "shortDefinition": "Türkiye'de kanunların Anayasa'ya uygunluğunu denetleyen yüksek mahkeme.",
+            "subject": "vatandaslik",
+            "aliases": [
+              "AYM",
+              "Anayasa mahkemesi",
+              "anayasa mahkemesi"
+            ]
+          },
+          "generated": {
+            "conceptId": "00000000-0000-4000-8000-0000000c0001",
+            "createdAt": "2026-11-12T09:30:00.123456Z",
+            "updatedAt": "2026-11-12T09:30:00.123456Z",
+            "unitOwnerId": "00000000-0000-4000-8000-0000000a0001",
+            "domainOwnerId": "00000000-0000-4000-8000-0000000a0002"
+          },
+          "effects": [
+            {
+              "table": "concept",
+              "key": "{\"id\":\"00000000-0000-4000-8000-0000000c0001\"}",
+              "postStateHash": "3f82891584fa6c46681e91315f7769fdfecf8173ee4030b8e3da951af2ea3bdb"
+            },
+            {
+              "table": "concept_alias",
+              "key": "{\"alias\":\"AYM\",\"concept_id\":\"00000000-0000-4000-8000-0000000c0001\"}",
+              "postStateHash": "1a96bd3b7231433a2d20a5cba1a3652044c8e5ef42f459a6dee5883e6ec8405d"
+            },
+            {
+              "table": "concept_alias",
+              "key": "{\"alias\":\"Anayasa mahkemesi\",\"concept_id\":\"00000000-0000-4000-8000-0000000c0001\"}",
+              "postStateHash": "36a26991c8dea28ee8744656b1d4fe2de0d3bbdac3a70ea7b4114933143d8d22"
+            },
+            {
+              "table": "concept_alias",
+              "key": "{\"alias\":\"anayasa mahkemesi\",\"concept_id\":\"00000000-0000-4000-8000-0000000c0001\"}",
+              "postStateHash": "27107b6680fab0a0d3e08470aa941c8533bcaa34c43442827273b5ffc2974f1a"
+            }
+          ]
+        },
+        "correlationId": "ke-req-0001",
+        "causationId": null,
+        "aggregateType": "knowledge_engine_authoring",
+        "aggregateId": "global",
+        "aggregateVersion": 1
+      },
+      "postStateRows": [
+        {
+          "table": "concept",
+          "key": "{\"id\":\"00000000-0000-4000-8000-0000000c0001\"}",
+          "row": {
+            "id": "00000000-0000-4000-8000-0000000c0001",
+            "unit_owner_id": "00000000-0000-4000-8000-0000000a0001",
+            "domain_owner_id": "00000000-0000-4000-8000-0000000a0002",
+            "created_at": "2026-11-12T09:30:00.123456Z",
+            "updated_at": "2026-11-12T09:30:00.123456Z",
+            "canonical_name": "Anayasa Mahkemesi",
+            "short_definition": "Türkiye'de kanunların Anayasa'ya uygunluğunu denetleyen yüksek mahkeme.",
+            "subject": "vatandaslik",
+            "lifecycle_status": "draft"
+          }
+        },
+        {
+          "table": "concept_alias",
+          "key": "{\"alias\":\"AYM\",\"concept_id\":\"00000000-0000-4000-8000-0000000c0001\"}",
+          "row": {
+            "concept_id": "00000000-0000-4000-8000-0000000c0001",
+            "alias": "AYM"
+          }
+        },
+        {
+          "table": "concept_alias",
+          "key": "{\"alias\":\"Anayasa mahkemesi\",\"concept_id\":\"00000000-0000-4000-8000-0000000c0001\"}",
+          "row": {
+            "concept_id": "00000000-0000-4000-8000-0000000c0001",
+            "alias": "Anayasa mahkemesi"
+          }
+        },
+        {
+          "table": "concept_alias",
+          "key": "{\"alias\":\"anayasa mahkemesi\",\"concept_id\":\"00000000-0000-4000-8000-0000000c0001\"}",
+          "row": {
+            "concept_id": "00000000-0000-4000-8000-0000000c0001",
+            "alias": "anayasa mahkemesi"
+          }
+        }
+      ]
+    },
+    {
+      "name": "block-published-by-lifecycle-transition",
+      "event": {
+        "eventId": "00000000-0000-4000-8000-0000000ee002",
+        "type": "knowledge_engine.legacy.mutation_recorded",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-12T10:00:00.500Z",
+        "traceId": "ke-req-0002",
+        "producer": "kpss-core",
+        "payload": {
+          "op": "lifecycle.transition",
+          "actor": {
+            "userId": "00000000-0000-4000-8000-0000000a0002",
+            "role": "release_manager"
+          },
+          "input": {
+            "entityKind": "block",
+            "entityId": "00000000-0000-4000-8000-0000000b0001",
+            "from": "approved",
+            "to": "published"
+          },
+          "generated": {
+            "updatedAt": "2026-11-12T10:00:00.500000Z",
+            "observedStatus": "approved",
+            "latestPublishedVersion": "1.0.0"
+          },
+          "effects": [
+            {
+              "table": "block",
+              "key": "{\"id\":\"00000000-0000-4000-8000-0000000b0001\"}",
+              "postStateHash": "73c34726f8dceeb01c66717d6daf41ae05f47430d32f1ffccbbeefd53e9cd91b"
+            }
+          ],
+          "publication": {
+            "kind": "block",
+            "artifactId": "00000000-0000-4000-8000-0000000b0001",
+            "semver": "1.0.0",
+            "bodyHash": "8154fb170401fd59fe0fa167a1168fc13ccd5bcb7db80536db336b3d341fd14d"
+          }
+        },
+        "correlationId": "ke-req-0002",
+        "causationId": null,
+        "aggregateType": "knowledge_engine_authoring",
+        "aggregateId": "global",
+        "aggregateVersion": 2
+      },
+      "postStateRows": [
+        {
+          "table": "block",
+          "key": "{\"id\":\"00000000-0000-4000-8000-0000000b0001\"}",
+          "row": {
+            "id": "00000000-0000-4000-8000-0000000b0001",
+            "unit_owner_id": "00000000-0000-4000-8000-0000000a0001",
+            "domain_owner_id": "00000000-0000-4000-8000-0000000a0002",
+            "created_at": "2026-11-12T09:31:00.000000Z",
+            "updated_at": "2026-11-12T10:00:00.500000Z",
+            "type": "definition",
+            "plane": "knowledge",
+            "subject": "vatandaslik",
+            "status": "published",
+            "scope": "KPSS/tr-TR",
+            "latest_published_version": "1.0.0",
+            "supports_ref": null
+          }
+        }
+      ],
+      "note": "publication.bodyHash = content-hash golden `block-definition`"
+    },
+    {
+      "name": "validation-run-with-results",
+      "event": {
+        "eventId": "00000000-0000-4000-8000-0000000ee003",
+        "type": "knowledge_engine.legacy.mutation_recorded",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-12T10:05:00.000Z",
+        "traceId": "ke-req-0003",
+        "producer": "kpss-core",
+        "payload": {
+          "op": "validation.run",
+          "actor": {
+            "userId": "00000000-0000-4000-8000-0000000a0002",
+            "role": "reviewer"
+          },
+          "input": {
+            "entityRef": "block:00000000-0000-4000-8000-0000000b0001@1.0.0"
+          },
+          "generated": {
+            "validationResultIds": [
+              "00000000-0000-4000-8000-00000009a001"
+            ]
+          },
+          "effects": [
+            {
+              "table": "validation_result",
+              "key": "{\"id\":\"00000000-0000-4000-8000-00000009a001\"}",
+              "postStateHash": "9119b00d283b55819fb549a9f14fc8beaf054f3f410cded729bd8bd426c29469"
+            }
+          ],
+          "validationResults": [
+            {
+              "id": "00000000-0000-4000-8000-00000009a001",
+              "seq": 41,
+              "entityRef": "block:00000000-0000-4000-8000-0000000b0001@1.0.0",
+              "version": null,
+              "overall": "pass",
+              "violatedCodes": [],
+              "loci": [],
+              "registryVersion": "2026.11"
+            }
+          ]
+        },
+        "correlationId": "ke-req-0003",
+        "causationId": null,
+        "aggregateType": "knowledge_engine_authoring",
+        "aggregateId": "global",
+        "aggregateVersion": 3
+      },
+      "postStateRows": [
+        {
+          "table": "validation_result",
+          "key": "{\"id\":\"00000000-0000-4000-8000-00000009a001\"}",
+          "row": {
+            "id": "00000000-0000-4000-8000-00000009a001",
+            "seq": 41,
+            "entity_ref": "block:00000000-0000-4000-8000-0000000b0001@1.0.0",
+            "version": null,
+            "overall": "pass",
+            "violated_codes": [],
+            "loci": [],
+            "registry_version": "2026.11"
+          }
+        }
+      ]
+    },
+    {
+      "name": "concept-merge-with-deleted-row",
+      "event": {
+        "eventId": "00000000-0000-4000-8000-0000000ee004",
+        "type": "knowledge_engine.legacy.mutation_recorded",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-12T11:00:00.000Z",
+        "traceId": "ke-req-0004",
+        "producer": "kpss-core",
+        "payload": {
+          "op": "concept.merge",
+          "actor": {
+            "userId": "00000000-0000-4000-8000-0000000a0002",
+            "role": "knowledge_architect"
+          },
+          "input": {
+            "fromConceptId": "00000000-0000-4000-8000-0000000c0002",
+            "intoConceptId": "00000000-0000-4000-8000-0000000c0001",
+            "reason": "Yinelenen kavram birleştirildi."
+          },
+          "generated": {
+            "lifecycleEventId": "00000000-0000-4000-8000-00000009b001",
+            "updatedAt": "2026-11-12T11:00:00.000000Z",
+            "observedLifecycleStatus": "published"
+          },
+          "effects": [
+            {
+              "table": "concept",
+              "key": "{\"id\":\"00000000-0000-4000-8000-0000000c0002\"}",
+              "postStateHash": "454d045d227e12afb54d0ef393f957720cb37d63ef8160b5c125a5ada9a649cd"
+            },
+            {
+              "table": "concept_redirect",
+              "key": "{\"from_concept_id\":\"00000000-0000-4000-8000-0000000c0002\"}",
+              "postStateHash": "26ddeb8a84fc254063c330991795a4097829efb391929a43d304419dae7782ec"
+            },
+            {
+              "table": "concept_lifecycle_event",
+              "key": "{\"id\":\"00000000-0000-4000-8000-00000009b001\"}",
+              "postStateHash": "35c89468b177ebef129e466325098704653202544f7cddf01587f22a18bfd885"
+            },
+            {
+              "table": "block_concept",
+              "key": "{\"block_id\":\"00000000-0000-4000-8000-0000000b0001\",\"concept_id\":\"00000000-0000-4000-8000-0000000c0002\"}",
+              "postStateHash": null
+            }
+          ]
+        },
+        "correlationId": "ke-req-0004",
+        "causationId": "ke-cause-0004",
+        "aggregateType": "knowledge_engine_authoring",
+        "aggregateId": "global",
+        "aggregateVersion": 4
+      },
+      "postStateRows": [
+        {
+          "table": "concept",
+          "key": "{\"id\":\"00000000-0000-4000-8000-0000000c0002\"}",
+          "row": {
+            "id": "00000000-0000-4000-8000-0000000c0002",
+            "unit_owner_id": "00000000-0000-4000-8000-0000000a0001",
+            "domain_owner_id": "00000000-0000-4000-8000-0000000a0002",
+            "created_at": "2026-11-12T09:35:00.000000Z",
+            "updated_at": "2026-11-12T11:00:00.000000Z",
+            "canonical_name": "İl",
+            "short_definition": "Mülki idare bölümü.",
+            "subject": "turkce",
+            "lifecycle_status": "deprecated"
+          }
+        },
+        {
+          "table": "concept_redirect",
+          "key": "{\"from_concept_id\":\"00000000-0000-4000-8000-0000000c0002\"}",
+          "row": {
+            "from_concept_id": "00000000-0000-4000-8000-0000000c0002",
+            "to_concept_id": "00000000-0000-4000-8000-0000000c0001"
+          }
+        },
+        {
+          "table": "concept_lifecycle_event",
+          "key": "{\"id\":\"00000000-0000-4000-8000-00000009b001\"}",
+          "row": {
+            "id": "00000000-0000-4000-8000-00000009b001",
+            "concept_id": "00000000-0000-4000-8000-0000000c0002",
+            "op": "merge",
+            "payload": {
+              "into": "00000000-0000-4000-8000-0000000c0001"
+            },
+            "actor": "00000000-0000-4000-8000-0000000a0002",
+            "reason": "Yinelenen kavram birleştirildi.",
+            "created_at": "2026-11-12T11:00:00.000000Z"
+          }
+        },
+        {
+          "table": "block_concept",
+          "key": "{\"block_id\":\"00000000-0000-4000-8000-0000000b0001\",\"concept_id\":\"00000000-0000-4000-8000-0000000c0002\"}",
+          "row": null
+        }
+      ],
+      "note": "a deleted composition row has postStateHash null"
+    }
+  ],
+  "rejected": [
+    {
+      "name": "wrong-aggregate-id",
+      "schemaValid": false,
+      "expected": "INVALID_ENVELOPE",
+      "event": {
+        "eventId": "00000000-0000-4000-8000-0000000ee001",
+        "type": "knowledge_engine.legacy.mutation_recorded",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-12T09:30:00.123Z",
+        "traceId": "ke-req-0001",
+        "producer": "kpss-core",
+        "payload": {
+          "op": "concept.create",
+          "actor": {
+            "userId": "00000000-0000-4000-8000-0000000a0001",
+            "role": "author"
+          },
+          "input": {
+            "canonicalName": "Anayasa Mahkemesi",
+            "shortDefinition": "Türkiye'de kanunların Anayasa'ya uygunluğunu denetleyen yüksek mahkeme.",
+            "subject": "vatandaslik",
+            "aliases": [
+              "AYM",
+              "Anayasa mahkemesi",
+              "anayasa mahkemesi"
+            ]
+          },
+          "generated": {
+            "conceptId": "00000000-0000-4000-8000-0000000c0001",
+            "createdAt": "2026-11-12T09:30:00.123456Z",
+            "updatedAt": "2026-11-12T09:30:00.123456Z",
+            "unitOwnerId": "00000000-0000-4000-8000-0000000a0001",
+            "domainOwnerId": "00000000-0000-4000-8000-0000000a0002"
+          },
+          "effects": [
+            {
+              "table": "concept",
+              "key": "{\"id\":\"00000000-0000-4000-8000-0000000c0001\"}",
+              "postStateHash": "3f82891584fa6c46681e91315f7769fdfecf8173ee4030b8e3da951af2ea3bdb"
+            },
+            {
+              "table": "concept_alias",
+              "key": "{\"alias\":\"AYM\",\"concept_id\":\"00000000-0000-4000-8000-0000000c0001\"}",
+              "postStateHash": "1a96bd3b7231433a2d20a5cba1a3652044c8e5ef42f459a6dee5883e6ec8405d"
+            },
+            {
+              "table": "concept_alias",
+              "key": "{\"alias\":\"Anayasa mahkemesi\",\"concept_id\":\"00000000-0000-4000-8000-0000000c0001\"}",
+              "postStateHash": "36a26991c8dea28ee8744656b1d4fe2de0d3bbdac3a70ea7b4114933143d8d22"
+            },
+            {
+              "table": "concept_alias",
+              "key": "{\"alias\":\"anayasa mahkemesi\",\"concept_id\":\"00000000-0000-4000-8000-0000000c0001\"}",
+              "postStateHash": "27107b6680fab0a0d3e08470aa941c8533bcaa34c43442827273b5ffc2974f1a"
+            }
+          ]
+        },
+        "correlationId": "ke-req-0001",
+        "causationId": null,
+        "aggregateType": "knowledge_engine_authoring",
+        "aggregateId": "concept",
+        "aggregateVersion": 1
+      }
+    },
+    {
+      "name": "wrong-producer",
+      "schemaValid": false,
+      "expected": "INVALID_ENVELOPE",
+      "event": {
+        "eventId": "00000000-0000-4000-8000-0000000ee001",
+        "type": "knowledge_engine.legacy.mutation_recorded",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-12T09:30:00.123Z",
+        "traceId": "ke-req-0001",
+        "producer": "kpss-progress-api",
+        "payload": {
+          "op": "concept.create",
+          "actor": {
+            "userId": "00000000-0000-4000-8000-0000000a0001",
+            "role": "author"
+          },
+          "input": {
+            "canonicalName": "Anayasa Mahkemesi",
+            "shortDefinition": "Türkiye'de kanunların Anayasa'ya uygunluğunu denetleyen yüksek mahkeme.",
+            "subject": "vatandaslik",
+            "aliases": [
+              "AYM",
+              "Anayasa mahkemesi",
+              "anayasa mahkemesi"
+            ]
+          },
+          "generated": {
+            "conceptId": "00000000-0000-4000-8000-0000000c0001",
+            "createdAt": "2026-11-12T09:30:00.123456Z",
+            "updatedAt": "2026-11-12T09:30:00.123456Z",
+            "unitOwnerId": "00000000-0000-4000-8000-0000000a0001",
+            "domainOwnerId": "00000000-0000-4000-8000-0000000a0002"
+          },
+          "effects": [
+            {
+              "table": "concept",
+              "key": "{\"id\":\"00000000-0000-4000-8000-0000000c0001\"}",
+              "postStateHash": "3f82891584fa6c46681e91315f7769fdfecf8173ee4030b8e3da951af2ea3bdb"
+            },
+            {
+              "table": "concept_alias",
+              "key": "{\"alias\":\"AYM\",\"concept_id\":\"00000000-0000-4000-8000-0000000c0001\"}",
+              "postStateHash": "1a96bd3b7231433a2d20a5cba1a3652044c8e5ef42f459a6dee5883e6ec8405d"
+            },
+            {
+              "table": "concept_alias",
+              "key": "{\"alias\":\"Anayasa mahkemesi\",\"concept_id\":\"00000000-0000-4000-8000-0000000c0001\"}",
+              "postStateHash": "36a26991c8dea28ee8744656b1d4fe2de0d3bbdac3a70ea7b4114933143d8d22"
+            },
+            {
+              "table": "concept_alias",
+              "key": "{\"alias\":\"anayasa mahkemesi\",\"concept_id\":\"00000000-0000-4000-8000-0000000c0001\"}",
+              "postStateHash": "27107b6680fab0a0d3e08470aa941c8533bcaa34c43442827273b5ffc2974f1a"
+            }
+          ]
+        },
+        "correlationId": "ke-req-0001",
+        "causationId": null,
+        "aggregateType": "knowledge_engine_authoring",
+        "aggregateId": "global",
+        "aggregateVersion": 1
+      }
+    },
+    {
+      "name": "missing-aggregate-version",
+      "schemaValid": false,
+      "expected": "INVALID_ENVELOPE",
+      "event": {
+        "eventId": "00000000-0000-4000-8000-0000000ee001",
+        "type": "knowledge_engine.legacy.mutation_recorded",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-12T09:30:00.123Z",
+        "traceId": "ke-req-0001",
+        "producer": "kpss-core",
+        "payload": {
+          "op": "concept.create",
+          "actor": {
+            "userId": "00000000-0000-4000-8000-0000000a0001",
+            "role": "author"
+          },
+          "input": {
+            "canonicalName": "Anayasa Mahkemesi",
+            "shortDefinition": "Türkiye'de kanunların Anayasa'ya uygunluğunu denetleyen yüksek mahkeme.",
+            "subject": "vatandaslik",
+            "aliases": [
+              "AYM",
+              "Anayasa mahkemesi",
+              "anayasa mahkemesi"
+            ]
+          },
+          "generated": {
+            "conceptId": "00000000-0000-4000-8000-0000000c0001",
+            "createdAt": "2026-11-12T09:30:00.123456Z",
+            "updatedAt": "2026-11-12T09:30:00.123456Z",
+            "unitOwnerId": "00000000-0000-4000-8000-0000000a0001",
+            "domainOwnerId": "00000000-0000-4000-8000-0000000a0002"
+          },
+          "effects": [
+            {
+              "table": "concept",
+              "key": "{\"id\":\"00000000-0000-4000-8000-0000000c0001\"}",
+              "postStateHash": "3f82891584fa6c46681e91315f7769fdfecf8173ee4030b8e3da951af2ea3bdb"
+            },
+            {
+              "table": "concept_alias",
+              "key": "{\"alias\":\"AYM\",\"concept_id\":\"00000000-0000-4000-8000-0000000c0001\"}",
+              "postStateHash": "1a96bd3b7231433a2d20a5cba1a3652044c8e5ef42f459a6dee5883e6ec8405d"
+            },
+            {
+              "table": "concept_alias",
+              "key": "{\"alias\":\"Anayasa mahkemesi\",\"concept_id\":\"00000000-0000-4000-8000-0000000c0001\"}",
+              "postStateHash": "36a26991c8dea28ee8744656b1d4fe2de0d3bbdac3a70ea7b4114933143d8d22"
+            },
+            {
+              "table": "concept_alias",
+              "key": "{\"alias\":\"anayasa mahkemesi\",\"concept_id\":\"00000000-0000-4000-8000-0000000c0001\"}",
+              "postStateHash": "27107b6680fab0a0d3e08470aa941c8533bcaa34c43442827273b5ffc2974f1a"
+            }
+          ]
+        },
+        "correlationId": "ke-req-0001",
+        "causationId": null,
+        "aggregateType": "knowledge_engine_authoring",
+        "aggregateId": "global"
+      }
+    },
+    {
+      "name": "aggregate-version-zero",
+      "schemaValid": false,
+      "expected": "INVALID_ENVELOPE",
+      "event": {
+        "eventId": "00000000-0000-4000-8000-0000000ee001",
+        "type": "knowledge_engine.legacy.mutation_recorded",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-12T09:30:00.123Z",
+        "traceId": "ke-req-0001",
+        "producer": "kpss-core",
+        "payload": {
+          "op": "concept.create",
+          "actor": {
+            "userId": "00000000-0000-4000-8000-0000000a0001",
+            "role": "author"
+          },
+          "input": {
+            "canonicalName": "Anayasa Mahkemesi",
+            "shortDefinition": "Türkiye'de kanunların Anayasa'ya uygunluğunu denetleyen yüksek mahkeme.",
+            "subject": "vatandaslik",
+            "aliases": [
+              "AYM",
+              "Anayasa mahkemesi",
+              "anayasa mahkemesi"
+            ]
+          },
+          "generated": {
+            "conceptId": "00000000-0000-4000-8000-0000000c0001",
+            "createdAt": "2026-11-12T09:30:00.123456Z",
+            "updatedAt": "2026-11-12T09:30:00.123456Z",
+            "unitOwnerId": "00000000-0000-4000-8000-0000000a0001",
+            "domainOwnerId": "00000000-0000-4000-8000-0000000a0002"
+          },
+          "effects": [
+            {
+              "table": "concept",
+              "key": "{\"id\":\"00000000-0000-4000-8000-0000000c0001\"}",
+              "postStateHash": "3f82891584fa6c46681e91315f7769fdfecf8173ee4030b8e3da951af2ea3bdb"
+            },
+            {
+              "table": "concept_alias",
+              "key": "{\"alias\":\"AYM\",\"concept_id\":\"00000000-0000-4000-8000-0000000c0001\"}",
+              "postStateHash": "1a96bd3b7231433a2d20a5cba1a3652044c8e5ef42f459a6dee5883e6ec8405d"
+            },
+            {
+              "table": "concept_alias",
+              "key": "{\"alias\":\"Anayasa mahkemesi\",\"concept_id\":\"00000000-0000-4000-8000-0000000c0001\"}",
+              "postStateHash": "36a26991c8dea28ee8744656b1d4fe2de0d3bbdac3a70ea7b4114933143d8d22"
+            },
+            {
+              "table": "concept_alias",
+              "key": "{\"alias\":\"anayasa mahkemesi\",\"concept_id\":\"00000000-0000-4000-8000-0000000c0001\"}",
+              "postStateHash": "27107b6680fab0a0d3e08470aa941c8533bcaa34c43442827273b5ffc2974f1a"
+            }
+          ]
+        },
+        "correlationId": "ke-req-0001",
+        "causationId": null,
+        "aggregateType": "knowledge_engine_authoring",
+        "aggregateId": "global",
+        "aggregateVersion": 0
+      }
+    },
+    {
+      "name": "envelope-major-2",
+      "schemaValid": false,
+      "expected": "INVALID_ENVELOPE",
+      "event": {
+        "eventId": "00000000-0000-4000-8000-0000000ee001",
+        "type": "knowledge_engine.legacy.mutation_recorded",
+        "version": "2.0.0",
+        "occurredAt": "2026-11-12T09:30:00.123Z",
+        "traceId": "ke-req-0001",
+        "producer": "kpss-core",
+        "payload": {
+          "op": "concept.create",
+          "actor": {
+            "userId": "00000000-0000-4000-8000-0000000a0001",
+            "role": "author"
+          },
+          "input": {
+            "canonicalName": "Anayasa Mahkemesi",
+            "shortDefinition": "Türkiye'de kanunların Anayasa'ya uygunluğunu denetleyen yüksek mahkeme.",
+            "subject": "vatandaslik",
+            "aliases": [
+              "AYM",
+              "Anayasa mahkemesi",
+              "anayasa mahkemesi"
+            ]
+          },
+          "generated": {
+            "conceptId": "00000000-0000-4000-8000-0000000c0001",
+            "createdAt": "2026-11-12T09:30:00.123456Z",
+            "updatedAt": "2026-11-12T09:30:00.123456Z",
+            "unitOwnerId": "00000000-0000-4000-8000-0000000a0001",
+            "domainOwnerId": "00000000-0000-4000-8000-0000000a0002"
+          },
+          "effects": [
+            {
+              "table": "concept",
+              "key": "{\"id\":\"00000000-0000-4000-8000-0000000c0001\"}",
+              "postStateHash": "3f82891584fa6c46681e91315f7769fdfecf8173ee4030b8e3da951af2ea3bdb"
+            },
+            {
+              "table": "concept_alias",
+              "key": "{\"alias\":\"AYM\",\"concept_id\":\"00000000-0000-4000-8000-0000000c0001\"}",
+              "postStateHash": "1a96bd3b7231433a2d20a5cba1a3652044c8e5ef42f459a6dee5883e6ec8405d"
+            },
+            {
+              "table": "concept_alias",
+              "key": "{\"alias\":\"Anayasa mahkemesi\",\"concept_id\":\"00000000-0000-4000-8000-0000000c0001\"}",
+              "postStateHash": "36a26991c8dea28ee8744656b1d4fe2de0d3bbdac3a70ea7b4114933143d8d22"
+            },
+            {
+              "table": "concept_alias",
+              "key": "{\"alias\":\"anayasa mahkemesi\",\"concept_id\":\"00000000-0000-4000-8000-0000000c0001\"}",
+              "postStateHash": "27107b6680fab0a0d3e08470aa941c8533bcaa34c43442827273b5ffc2974f1a"
+            }
+          ]
+        },
+        "correlationId": "ke-req-0001",
+        "causationId": null,
+        "aggregateType": "knowledge_engine_authoring",
+        "aggregateId": "global",
+        "aggregateVersion": 1
+      }
+    },
+    {
+      "name": "unknown-op",
+      "schemaValid": false,
+      "expected": "INVALID_PAYLOAD",
+      "event": {
+        "eventId": "00000000-0000-4000-8000-0000000ee001",
+        "type": "knowledge_engine.legacy.mutation_recorded",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-12T09:30:00.123Z",
+        "traceId": "ke-req-0001",
+        "producer": "kpss-core",
+        "payload": {
+          "op": "block.submit_for_review",
+          "actor": {
+            "userId": "00000000-0000-4000-8000-0000000a0001",
+            "role": "author"
+          },
+          "input": {
+            "canonicalName": "Anayasa Mahkemesi",
+            "shortDefinition": "Türkiye'de kanunların Anayasa'ya uygunluğunu denetleyen yüksek mahkeme.",
+            "subject": "vatandaslik",
+            "aliases": [
+              "AYM",
+              "Anayasa mahkemesi",
+              "anayasa mahkemesi"
+            ]
+          },
+          "generated": {
+            "conceptId": "00000000-0000-4000-8000-0000000c0001",
+            "createdAt": "2026-11-12T09:30:00.123456Z",
+            "updatedAt": "2026-11-12T09:30:00.123456Z",
+            "unitOwnerId": "00000000-0000-4000-8000-0000000a0001",
+            "domainOwnerId": "00000000-0000-4000-8000-0000000a0002"
+          },
+          "effects": [
+            {
+              "table": "concept",
+              "key": "{\"id\":\"00000000-0000-4000-8000-0000000c0001\"}",
+              "postStateHash": "3f82891584fa6c46681e91315f7769fdfecf8173ee4030b8e3da951af2ea3bdb"
+            },
+            {
+              "table": "concept_alias",
+              "key": "{\"alias\":\"AYM\",\"concept_id\":\"00000000-0000-4000-8000-0000000c0001\"}",
+              "postStateHash": "1a96bd3b7231433a2d20a5cba1a3652044c8e5ef42f459a6dee5883e6ec8405d"
+            },
+            {
+              "table": "concept_alias",
+              "key": "{\"alias\":\"Anayasa mahkemesi\",\"concept_id\":\"00000000-0000-4000-8000-0000000c0001\"}",
+              "postStateHash": "36a26991c8dea28ee8744656b1d4fe2de0d3bbdac3a70ea7b4114933143d8d22"
+            },
+            {
+              "table": "concept_alias",
+              "key": "{\"alias\":\"anayasa mahkemesi\",\"concept_id\":\"00000000-0000-4000-8000-0000000c0001\"}",
+              "postStateHash": "27107b6680fab0a0d3e08470aa941c8533bcaa34c43442827273b5ffc2974f1a"
+            }
+          ]
+        },
+        "correlationId": "ke-req-0001",
+        "causationId": null,
+        "aggregateType": "knowledge_engine_authoring",
+        "aggregateId": "global",
+        "aggregateVersion": 1
+      }
+    },
+    {
+      "name": "unknown-role",
+      "schemaValid": false,
+      "expected": "INVALID_PAYLOAD",
+      "event": {
+        "eventId": "00000000-0000-4000-8000-0000000ee001",
+        "type": "knowledge_engine.legacy.mutation_recorded",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-12T09:30:00.123Z",
+        "traceId": "ke-req-0001",
+        "producer": "kpss-core",
+        "payload": {
+          "op": "concept.create",
+          "actor": {
+            "userId": "00000000-0000-4000-8000-0000000a0001",
+            "role": "admin"
+          },
+          "input": {
+            "canonicalName": "Anayasa Mahkemesi",
+            "shortDefinition": "Türkiye'de kanunların Anayasa'ya uygunluğunu denetleyen yüksek mahkeme.",
+            "subject": "vatandaslik",
+            "aliases": [
+              "AYM",
+              "Anayasa mahkemesi",
+              "anayasa mahkemesi"
+            ]
+          },
+          "generated": {
+            "conceptId": "00000000-0000-4000-8000-0000000c0001",
+            "createdAt": "2026-11-12T09:30:00.123456Z",
+            "updatedAt": "2026-11-12T09:30:00.123456Z",
+            "unitOwnerId": "00000000-0000-4000-8000-0000000a0001",
+            "domainOwnerId": "00000000-0000-4000-8000-0000000a0002"
+          },
+          "effects": [
+            {
+              "table": "concept",
+              "key": "{\"id\":\"00000000-0000-4000-8000-0000000c0001\"}",
+              "postStateHash": "3f82891584fa6c46681e91315f7769fdfecf8173ee4030b8e3da951af2ea3bdb"
+            },
+            {
+              "table": "concept_alias",
+              "key": "{\"alias\":\"AYM\",\"concept_id\":\"00000000-0000-4000-8000-0000000c0001\"}",
+              "postStateHash": "1a96bd3b7231433a2d20a5cba1a3652044c8e5ef42f459a6dee5883e6ec8405d"
+            },
+            {
+              "table": "concept_alias",
+              "key": "{\"alias\":\"Anayasa mahkemesi\",\"concept_id\":\"00000000-0000-4000-8000-0000000c0001\"}",
+              "postStateHash": "36a26991c8dea28ee8744656b1d4fe2de0d3bbdac3a70ea7b4114933143d8d22"
+            },
+            {
+              "table": "concept_alias",
+              "key": "{\"alias\":\"anayasa mahkemesi\",\"concept_id\":\"00000000-0000-4000-8000-0000000c0001\"}",
+              "postStateHash": "27107b6680fab0a0d3e08470aa941c8533bcaa34c43442827273b5ffc2974f1a"
+            }
+          ]
+        },
+        "correlationId": "ke-req-0001",
+        "causationId": null,
+        "aggregateType": "knowledge_engine_authoring",
+        "aggregateId": "global",
+        "aggregateVersion": 1
+      }
+    },
+    {
+      "name": "no-effects",
+      "schemaValid": false,
+      "expected": "INVALID_PAYLOAD",
+      "event": {
+        "eventId": "00000000-0000-4000-8000-0000000ee001",
+        "type": "knowledge_engine.legacy.mutation_recorded",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-12T09:30:00.123Z",
+        "traceId": "ke-req-0001",
+        "producer": "kpss-core",
+        "payload": {
+          "op": "concept.create",
+          "actor": {
+            "userId": "00000000-0000-4000-8000-0000000a0001",
+            "role": "author"
+          },
+          "input": {
+            "canonicalName": "Anayasa Mahkemesi",
+            "shortDefinition": "Türkiye'de kanunların Anayasa'ya uygunluğunu denetleyen yüksek mahkeme.",
+            "subject": "vatandaslik",
+            "aliases": [
+              "AYM",
+              "Anayasa mahkemesi",
+              "anayasa mahkemesi"
+            ]
+          },
+          "generated": {
+            "conceptId": "00000000-0000-4000-8000-0000000c0001",
+            "createdAt": "2026-11-12T09:30:00.123456Z",
+            "updatedAt": "2026-11-12T09:30:00.123456Z",
+            "unitOwnerId": "00000000-0000-4000-8000-0000000a0001",
+            "domainOwnerId": "00000000-0000-4000-8000-0000000a0002"
+          },
+          "effects": []
+        },
+        "correlationId": "ke-req-0001",
+        "causationId": null,
+        "aggregateType": "knowledge_engine_authoring",
+        "aggregateId": "global",
+        "aggregateVersion": 1
+      }
+    },
+    {
+      "name": "input-not-an-object",
+      "schemaValid": true,
+      "expected": "INVALID_PAYLOAD",
+      "event": {
+        "eventId": "00000000-0000-4000-8000-0000000ee001",
+        "type": "knowledge_engine.legacy.mutation_recorded",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-12T09:30:00.123Z",
+        "traceId": "ke-req-0001",
+        "producer": "kpss-core",
+        "payload": {
+          "op": "concept.create",
+          "actor": {
+            "userId": "00000000-0000-4000-8000-0000000a0001",
+            "role": "author"
+          },
+          "input": [
+            "x"
+          ],
+          "generated": {
+            "conceptId": "00000000-0000-4000-8000-0000000c0001",
+            "createdAt": "2026-11-12T09:30:00.123456Z",
+            "updatedAt": "2026-11-12T09:30:00.123456Z",
+            "unitOwnerId": "00000000-0000-4000-8000-0000000a0001",
+            "domainOwnerId": "00000000-0000-4000-8000-0000000a0002"
+          },
+          "effects": [
+            {
+              "table": "concept",
+              "key": "{\"id\":\"00000000-0000-4000-8000-0000000c0001\"}",
+              "postStateHash": "3f82891584fa6c46681e91315f7769fdfecf8173ee4030b8e3da951af2ea3bdb"
+            },
+            {
+              "table": "concept_alias",
+              "key": "{\"alias\":\"AYM\",\"concept_id\":\"00000000-0000-4000-8000-0000000c0001\"}",
+              "postStateHash": "1a96bd3b7231433a2d20a5cba1a3652044c8e5ef42f459a6dee5883e6ec8405d"
+            },
+            {
+              "table": "concept_alias",
+              "key": "{\"alias\":\"Anayasa mahkemesi\",\"concept_id\":\"00000000-0000-4000-8000-0000000c0001\"}",
+              "postStateHash": "36a26991c8dea28ee8744656b1d4fe2de0d3bbdac3a70ea7b4114933143d8d22"
+            },
+            {
+              "table": "concept_alias",
+              "key": "{\"alias\":\"anayasa mahkemesi\",\"concept_id\":\"00000000-0000-4000-8000-0000000c0001\"}",
+              "postStateHash": "27107b6680fab0a0d3e08470aa941c8533bcaa34c43442827273b5ffc2974f1a"
+            }
+          ]
+        },
+        "correlationId": "ke-req-0001",
+        "causationId": null,
+        "aggregateType": "knowledge_engine_authoring",
+        "aggregateId": "global",
+        "aggregateVersion": 1
+      }
+    },
+    {
+      "name": "effects-out-of-order",
+      "schemaValid": true,
+      "expected": "INVALID_PAYLOAD",
+      "event": {
+        "eventId": "00000000-0000-4000-8000-0000000ee001",
+        "type": "knowledge_engine.legacy.mutation_recorded",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-12T09:30:00.123Z",
+        "traceId": "ke-req-0001",
+        "producer": "kpss-core",
+        "payload": {
+          "op": "concept.create",
+          "actor": {
+            "userId": "00000000-0000-4000-8000-0000000a0001",
+            "role": "author"
+          },
+          "input": {
+            "canonicalName": "Anayasa Mahkemesi",
+            "shortDefinition": "Türkiye'de kanunların Anayasa'ya uygunluğunu denetleyen yüksek mahkeme.",
+            "subject": "vatandaslik",
+            "aliases": [
+              "AYM",
+              "Anayasa mahkemesi",
+              "anayasa mahkemesi"
+            ]
+          },
+          "generated": {
+            "conceptId": "00000000-0000-4000-8000-0000000c0001",
+            "createdAt": "2026-11-12T09:30:00.123456Z",
+            "updatedAt": "2026-11-12T09:30:00.123456Z",
+            "unitOwnerId": "00000000-0000-4000-8000-0000000a0001",
+            "domainOwnerId": "00000000-0000-4000-8000-0000000a0002"
+          },
+          "effects": [
+            {
+              "table": "concept_alias",
+              "key": "{\"alias\":\"anayasa mahkemesi\",\"concept_id\":\"00000000-0000-4000-8000-0000000c0001\"}",
+              "postStateHash": "27107b6680fab0a0d3e08470aa941c8533bcaa34c43442827273b5ffc2974f1a"
+            },
+            {
+              "table": "concept_alias",
+              "key": "{\"alias\":\"Anayasa mahkemesi\",\"concept_id\":\"00000000-0000-4000-8000-0000000c0001\"}",
+              "postStateHash": "36a26991c8dea28ee8744656b1d4fe2de0d3bbdac3a70ea7b4114933143d8d22"
+            },
+            {
+              "table": "concept_alias",
+              "key": "{\"alias\":\"AYM\",\"concept_id\":\"00000000-0000-4000-8000-0000000c0001\"}",
+              "postStateHash": "1a96bd3b7231433a2d20a5cba1a3652044c8e5ef42f459a6dee5883e6ec8405d"
+            },
+            {
+              "table": "concept",
+              "key": "{\"id\":\"00000000-0000-4000-8000-0000000c0001\"}",
+              "postStateHash": "3f82891584fa6c46681e91315f7769fdfecf8173ee4030b8e3da951af2ea3bdb"
+            }
+          ]
+        },
+        "correlationId": "ke-req-0001",
+        "causationId": null,
+        "aggregateType": "knowledge_engine_authoring",
+        "aggregateId": "global",
+        "aggregateVersion": 1
+      }
+    },
+    {
+      "name": "effect-key-not-canonical",
+      "schemaValid": true,
+      "expected": "INVALID_PAYLOAD",
+      "event": {
+        "eventId": "00000000-0000-4000-8000-0000000ee002",
+        "type": "knowledge_engine.legacy.mutation_recorded",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-12T10:00:00.500Z",
+        "traceId": "ke-req-0002",
+        "producer": "kpss-core",
+        "payload": {
+          "op": "lifecycle.transition",
+          "actor": {
+            "userId": "00000000-0000-4000-8000-0000000a0002",
+            "role": "release_manager"
+          },
+          "input": {
+            "entityKind": "block",
+            "entityId": "00000000-0000-4000-8000-0000000b0001",
+            "from": "approved",
+            "to": "published"
+          },
+          "generated": {
+            "updatedAt": "2026-11-12T10:00:00.500000Z",
+            "observedStatus": "approved",
+            "latestPublishedVersion": "1.0.0"
+          },
+          "effects": [
+            {
+              "table": "block",
+              "key": "{ \"id\": \"00000000-0000-4000-8000-0000000b0001\" }",
+              "postStateHash": "73c34726f8dceeb01c66717d6daf41ae05f47430d32f1ffccbbeefd53e9cd91b"
+            }
+          ],
+          "publication": {
+            "kind": "block",
+            "artifactId": "00000000-0000-4000-8000-0000000b0001",
+            "semver": "1.0.0",
+            "bodyHash": "8154fb170401fd59fe0fa167a1168fc13ccd5bcb7db80536db336b3d341fd14d"
+          }
+        },
+        "correlationId": "ke-req-0002",
+        "causationId": null,
+        "aggregateType": "knowledge_engine_authoring",
+        "aggregateId": "global",
+        "aggregateVersion": 2
+      }
+    },
+    {
+      "name": "effect-key-wrong-columns",
+      "schemaValid": true,
+      "expected": "INVALID_PAYLOAD",
+      "event": {
+        "eventId": "00000000-0000-4000-8000-0000000ee002",
+        "type": "knowledge_engine.legacy.mutation_recorded",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-12T10:00:00.500Z",
+        "traceId": "ke-req-0002",
+        "producer": "kpss-core",
+        "payload": {
+          "op": "lifecycle.transition",
+          "actor": {
+            "userId": "00000000-0000-4000-8000-0000000a0002",
+            "role": "release_manager"
+          },
+          "input": {
+            "entityKind": "block",
+            "entityId": "00000000-0000-4000-8000-0000000b0001",
+            "from": "approved",
+            "to": "published"
+          },
+          "generated": {
+            "updatedAt": "2026-11-12T10:00:00.500000Z",
+            "observedStatus": "approved",
+            "latestPublishedVersion": "1.0.0"
+          },
+          "effects": [
+            {
+              "table": "block",
+              "key": "{\"block_id\":\"00000000-0000-4000-8000-0000000b0001\"}",
+              "postStateHash": "73c34726f8dceeb01c66717d6daf41ae05f47430d32f1ffccbbeefd53e9cd91b"
+            }
+          ],
+          "publication": {
+            "kind": "block",
+            "artifactId": "00000000-0000-4000-8000-0000000b0001",
+            "semver": "1.0.0",
+            "bodyHash": "8154fb170401fd59fe0fa167a1168fc13ccd5bcb7db80536db336b3d341fd14d"
+          }
+        },
+        "correlationId": "ke-req-0002",
+        "causationId": null,
+        "aggregateType": "knowledge_engine_authoring",
+        "aggregateId": "global",
+        "aggregateVersion": 2
+      }
+    },
+    {
+      "name": "publication-on-non-publishing-op",
+      "schemaValid": true,
+      "expected": "INVALID_PAYLOAD",
+      "event": {
+        "eventId": "00000000-0000-4000-8000-0000000ee001",
+        "type": "knowledge_engine.legacy.mutation_recorded",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-12T09:30:00.123Z",
+        "traceId": "ke-req-0001",
+        "producer": "kpss-core",
+        "payload": {
+          "op": "concept.create",
+          "actor": {
+            "userId": "00000000-0000-4000-8000-0000000a0001",
+            "role": "author"
+          },
+          "input": {
+            "canonicalName": "Anayasa Mahkemesi",
+            "shortDefinition": "Türkiye'de kanunların Anayasa'ya uygunluğunu denetleyen yüksek mahkeme.",
+            "subject": "vatandaslik",
+            "aliases": [
+              "AYM",
+              "Anayasa mahkemesi",
+              "anayasa mahkemesi"
+            ]
+          },
+          "generated": {
+            "conceptId": "00000000-0000-4000-8000-0000000c0001",
+            "createdAt": "2026-11-12T09:30:00.123456Z",
+            "updatedAt": "2026-11-12T09:30:00.123456Z",
+            "unitOwnerId": "00000000-0000-4000-8000-0000000a0001",
+            "domainOwnerId": "00000000-0000-4000-8000-0000000a0002"
+          },
+          "effects": [
+            {
+              "table": "concept",
+              "key": "{\"id\":\"00000000-0000-4000-8000-0000000c0001\"}",
+              "postStateHash": "3f82891584fa6c46681e91315f7769fdfecf8173ee4030b8e3da951af2ea3bdb"
+            },
+            {
+              "table": "concept_alias",
+              "key": "{\"alias\":\"AYM\",\"concept_id\":\"00000000-0000-4000-8000-0000000c0001\"}",
+              "postStateHash": "1a96bd3b7231433a2d20a5cba1a3652044c8e5ef42f459a6dee5883e6ec8405d"
+            },
+            {
+              "table": "concept_alias",
+              "key": "{\"alias\":\"Anayasa mahkemesi\",\"concept_id\":\"00000000-0000-4000-8000-0000000c0001\"}",
+              "postStateHash": "36a26991c8dea28ee8744656b1d4fe2de0d3bbdac3a70ea7b4114933143d8d22"
+            },
+            {
+              "table": "concept_alias",
+              "key": "{\"alias\":\"anayasa mahkemesi\",\"concept_id\":\"00000000-0000-4000-8000-0000000c0001\"}",
+              "postStateHash": "27107b6680fab0a0d3e08470aa941c8533bcaa34c43442827273b5ffc2974f1a"
+            }
+          ],
+          "publication": {
+            "kind": "concept",
+            "artifactId": "00000000-0000-4000-8000-0000000c0001",
+            "semver": null,
+            "bodyHash": "380953b87b3fee220d8cac5aa34aa88bff1ab2b1810ef625ad12957c471e8ba4"
+          }
+        },
+        "correlationId": "ke-req-0001",
+        "causationId": null,
+        "aggregateType": "knowledge_engine_authoring",
+        "aggregateId": "global",
+        "aggregateVersion": 1
+      }
+    },
+    {
+      "name": "publication-block-without-semver",
+      "schemaValid": true,
+      "expected": "INVALID_PAYLOAD",
+      "event": {
+        "eventId": "00000000-0000-4000-8000-0000000ee002",
+        "type": "knowledge_engine.legacy.mutation_recorded",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-12T10:00:00.500Z",
+        "traceId": "ke-req-0002",
+        "producer": "kpss-core",
+        "payload": {
+          "op": "lifecycle.transition",
+          "actor": {
+            "userId": "00000000-0000-4000-8000-0000000a0002",
+            "role": "release_manager"
+          },
+          "input": {
+            "entityKind": "block",
+            "entityId": "00000000-0000-4000-8000-0000000b0001",
+            "from": "approved",
+            "to": "published"
+          },
+          "generated": {
+            "updatedAt": "2026-11-12T10:00:00.500000Z",
+            "observedStatus": "approved",
+            "latestPublishedVersion": "1.0.0"
+          },
+          "effects": [
+            {
+              "table": "block",
+              "key": "{\"id\":\"00000000-0000-4000-8000-0000000b0001\"}",
+              "postStateHash": "73c34726f8dceeb01c66717d6daf41ae05f47430d32f1ffccbbeefd53e9cd91b"
+            }
+          ],
+          "publication": {
+            "kind": "block",
+            "artifactId": "00000000-0000-4000-8000-0000000b0001",
+            "semver": null,
+            "bodyHash": "8154fb170401fd59fe0fa167a1168fc13ccd5bcb7db80536db336b3d341fd14d"
+          }
+        },
+        "correlationId": "ke-req-0002",
+        "causationId": null,
+        "aggregateType": "knowledge_engine_authoring",
+        "aggregateId": "global",
+        "aggregateVersion": 2
+      }
+    },
+    {
+      "name": "validation-results-on-other-op",
+      "schemaValid": true,
+      "expected": "INVALID_PAYLOAD",
+      "event": {
+        "eventId": "00000000-0000-4000-8000-0000000ee001",
+        "type": "knowledge_engine.legacy.mutation_recorded",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-12T09:30:00.123Z",
+        "traceId": "ke-req-0001",
+        "producer": "kpss-core",
+        "payload": {
+          "op": "concept.create",
+          "actor": {
+            "userId": "00000000-0000-4000-8000-0000000a0001",
+            "role": "author"
+          },
+          "input": {
+            "canonicalName": "Anayasa Mahkemesi",
+            "shortDefinition": "Türkiye'de kanunların Anayasa'ya uygunluğunu denetleyen yüksek mahkeme.",
+            "subject": "vatandaslik",
+            "aliases": [
+              "AYM",
+              "Anayasa mahkemesi",
+              "anayasa mahkemesi"
+            ]
+          },
+          "generated": {
+            "conceptId": "00000000-0000-4000-8000-0000000c0001",
+            "createdAt": "2026-11-12T09:30:00.123456Z",
+            "updatedAt": "2026-11-12T09:30:00.123456Z",
+            "unitOwnerId": "00000000-0000-4000-8000-0000000a0001",
+            "domainOwnerId": "00000000-0000-4000-8000-0000000a0002"
+          },
+          "effects": [
+            {
+              "table": "concept",
+              "key": "{\"id\":\"00000000-0000-4000-8000-0000000c0001\"}",
+              "postStateHash": "3f82891584fa6c46681e91315f7769fdfecf8173ee4030b8e3da951af2ea3bdb"
+            },
+            {
+              "table": "concept_alias",
+              "key": "{\"alias\":\"AYM\",\"concept_id\":\"00000000-0000-4000-8000-0000000c0001\"}",
+              "postStateHash": "1a96bd3b7231433a2d20a5cba1a3652044c8e5ef42f459a6dee5883e6ec8405d"
+            },
+            {
+              "table": "concept_alias",
+              "key": "{\"alias\":\"Anayasa mahkemesi\",\"concept_id\":\"00000000-0000-4000-8000-0000000c0001\"}",
+              "postStateHash": "36a26991c8dea28ee8744656b1d4fe2de0d3bbdac3a70ea7b4114933143d8d22"
+            },
+            {
+              "table": "concept_alias",
+              "key": "{\"alias\":\"anayasa mahkemesi\",\"concept_id\":\"00000000-0000-4000-8000-0000000c0001\"}",
+              "postStateHash": "27107b6680fab0a0d3e08470aa941c8533bcaa34c43442827273b5ffc2974f1a"
+            }
+          ],
+          "validationResults": [
+            {
+              "id": "00000000-0000-4000-8000-00000009a001",
+              "seq": 41,
+              "entityRef": "block:00000000-0000-4000-8000-0000000b0001@1.0.0",
+              "version": null,
+              "overall": "pass",
+              "violatedCodes": [],
+              "loci": [],
+              "registryVersion": "2026.11"
+            }
+          ]
+        },
+        "correlationId": "ke-req-0001",
+        "causationId": null,
+        "aggregateType": "knowledge_engine_authoring",
+        "aggregateId": "global",
+        "aggregateVersion": 1
+      }
+    },
+    {
+      "name": "post-state-hash-uppercase",
+      "schemaValid": false,
+      "expected": "INVALID_PAYLOAD",
+      "event": {
+        "eventId": "00000000-0000-4000-8000-0000000ee002",
+        "type": "knowledge_engine.legacy.mutation_recorded",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-12T10:00:00.500Z",
+        "traceId": "ke-req-0002",
+        "producer": "kpss-core",
+        "payload": {
+          "op": "lifecycle.transition",
+          "actor": {
+            "userId": "00000000-0000-4000-8000-0000000a0002",
+            "role": "release_manager"
+          },
+          "input": {
+            "entityKind": "block",
+            "entityId": "00000000-0000-4000-8000-0000000b0001",
+            "from": "approved",
+            "to": "published"
+          },
+          "generated": {
+            "updatedAt": "2026-11-12T10:00:00.500000Z",
+            "observedStatus": "approved",
+            "latestPublishedVersion": "1.0.0"
+          },
+          "effects": [
+            {
+              "table": "block",
+              "key": "{\"id\":\"00000000-0000-4000-8000-0000000b0001\"}",
+              "postStateHash": "73C34726F8DCEEB01C66717D6DAF41AE05F47430D32F1FFCCBBEEFD53E9CD91B"
+            }
+          ],
+          "publication": {
+            "kind": "block",
+            "artifactId": "00000000-0000-4000-8000-0000000b0001",
+            "semver": "1.0.0",
+            "bodyHash": "8154fb170401fd59fe0fa167a1168fc13ccd5bcb7db80536db336b3d341fd14d"
+          }
+        },
+        "correlationId": "ke-req-0002",
+        "causationId": null,
+        "aggregateType": "knowledge_engine_authoring",
+        "aggregateId": "global",
+        "aggregateVersion": 2
+      }
+    }
+  ],
+  "oversize": {
+    "name": "oversize-input",
+    "base": "concept-create-root",
+    "pad": {
+      "path": [
+        "payload",
+        "input",
+        "padding"
+      ],
+      "char": "x",
+      "length": 262144
+    },
+    "expected": "ENVELOPE_OVERSIZE",
+    "schemaValid": true
+  },
+  "sequence": [
+    {
+      "name": "next-in-order",
+      "lastApplied": 3,
+      "aggregateVersion": 4,
+      "eventId": "00000000-0000-4000-8000-0000000ee004",
+      "applied": {},
+      "verdict": "APPLY"
+    },
+    {
+      "name": "redelivery-same-event",
+      "lastApplied": 4,
+      "aggregateVersion": 4,
+      "eventId": "00000000-0000-4000-8000-0000000ee004",
+      "applied": {
+        "4": "00000000-0000-4000-8000-0000000ee004"
+      },
+      "verdict": "DUPLICATE"
+    },
+    {
+      "name": "older-redelivery",
+      "lastApplied": 4,
+      "aggregateVersion": 2,
+      "eventId": "00000000-0000-4000-8000-0000000ee002",
+      "applied": {
+        "2": "00000000-0000-4000-8000-0000000ee002"
+      },
+      "verdict": "DUPLICATE"
+    },
+    {
+      "name": "gap",
+      "lastApplied": 2,
+      "aggregateVersion": 4,
+      "eventId": "00000000-0000-4000-8000-0000000ee004",
+      "applied": {},
+      "verdict": "SEQUENCE_GAP"
+    },
+    {
+      "name": "conflict",
+      "lastApplied": 4,
+      "aggregateVersion": 3,
+      "eventId": "00000000-0000-4000-8000-0000000ee0ff",
+      "applied": {
+        "3": "00000000-0000-4000-8000-0000000ee003"
+      },
+      "verdict": "SEQUENCE_CONFLICT"
+    },
+    {
+      "name": "first-fact",
+      "lastApplied": 0,
+      "aggregateVersion": 1,
+      "eventId": "00000000-0000-4000-8000-0000000ee001",
+      "applied": {},
+      "verdict": "APPLY"
+    }
+  ]
+}

@@ -974,3 +974,89 @@ export type _W3n2ResponseGuardNarrows = Expect<
   Equal<typeof W3n2ResponseGuard extends (v: unknown) => v is infer R ? R : never, neutral.GetSelectedPreparationResponse>
 >;
 export type _W3n2PreparationGuardNarrows = Expect<Equal<typeof W3n2PreparationGuard extends (v: unknown) => v is infer R ? R : never, neutral.Preparation>>;
+
+// --- W5-C: Knowledge Engine contracts (WAVE5_EXECUTION_BRIEF §4 "W5-C") -------------------------------------------------
+// The runtime vocabularies are typed by the GENERATED enums (and pinned to the Core single sources by the contract test);
+// the guards narrow to the generated shapes; the four published bodies are exactly the generated closed bodies, and the
+// role-free / body-free / timestamp-free invariants are locked at the type level.
+import type {
+  KE_ARTIFACT_KINDS as W5cArtifactKinds,
+  KE_AUTHORING_OPS as W5cOps,
+  KE_AUTHORING_SNAPSHOT_FAILURE_CODES as W5cSnapshotFailureCodes,
+  KE_AUTHORING_TABLE_KEY_COLUMNS as W5cTableKeys,
+  KE_BLOCK_PLANES as W5cBlockPlanes,
+  KE_CONCEPT_LIFECYCLE_OPS as W5cConceptLifecycleOps,
+  KE_CONCEPT_USABILITY_FAILURE_CODES as W5cUsabilityFailureCodes,
+  KE_CONCEPT_USABILITY_VERDICTS as W5cVerdicts,
+  KE_CONTENT_VERSION_ORIGINS as W5cOrigins,
+  KE_LEGACY_FACT_FAILURE_CODES as W5cFactFailureCodes,
+  KE_PUBLISHED_AT_SOURCES as W5cPublishedAtSources,
+  KE_RESOLUTION_MODES as W5cResolutionModes,
+  KE_REVIEW_OUTCOMES as W5cReviewOutcomes,
+  KE_RFC_STAGES as W5cRfcStages,
+  KE_ROLES as W5cRoles,
+  KE_STATUSES as W5cStatuses,
+  KE_SUBJECTS as W5cSubjects,
+  KE_VALIDATION_RESULT_KINDS as W5cValidationResultKinds,
+  KE_VOLATILITY_TIERS as W5cVolatilityTiers,
+  KePublishedBody as W5cPublishedBody,
+  isKeGetAuthoringSnapshotRequest as W5cSnapshotRequestGuard,
+  isKeGetAuthoringSnapshotResponse as W5cSnapshotResponseGuard,
+  isKeGetConceptUsabilityRequest as W5cUsabilityRequestGuard,
+  isKeGetConceptUsabilityResponse as W5cUsabilityResponseGuard,
+  isKePublishedArtifactBody as W5cBodyGuard,
+  validateKeContentVersionPublishedEvent as W5cPublishedEventGuard,
+  validateKeLegacyMutationRecordedEvent as W5cFactGuard,
+} from "./knowledge-engine-contracts.js";
+
+type W5cGuarded<G> = G extends (v: unknown) => v is infer R ? R : never;
+
+export type _W5cStatuses = Expect<Equal<(typeof W5cStatuses)[number], neutral.KeStatus>>;
+export type _W5cSubjects = Expect<Equal<(typeof W5cSubjects)[number], neutral.KeSubject>>;
+export type _W5cVolatilityTiers = Expect<Equal<(typeof W5cVolatilityTiers)[number], neutral.KeVolatilityTier>>;
+export type _W5cResolutionModes = Expect<Equal<(typeof W5cResolutionModes)[number], neutral.KeResolutionMode>>;
+export type _W5cBlockPlanes = Expect<Equal<(typeof W5cBlockPlanes)[number], neutral.KeBlockPlane>>;
+export type _W5cReviewOutcomes = Expect<Equal<(typeof W5cReviewOutcomes)[number], neutral.KeReviewOutcome>>;
+export type _W5cValidationResultKinds = Expect<Equal<(typeof W5cValidationResultKinds)[number], neutral.KeValidationResultKind>>;
+export type _W5cConceptLifecycleOps = Expect<Equal<(typeof W5cConceptLifecycleOps)[number], neutral.KeConceptLifecycleOp>>;
+export type _W5cRfcStages = Expect<Equal<(typeof W5cRfcStages)[number], neutral.KeRfcStage>>;
+export type _W5cRoles = Expect<Equal<(typeof W5cRoles)[number], neutral.KeRole>>;
+export type _W5cArtifactKinds = Expect<Equal<(typeof W5cArtifactKinds)[number], neutral.KeArtifactKind>>;
+export type _W5cOrigins = Expect<Equal<(typeof W5cOrigins)[number], neutral.KeContentVersionOrigin>>;
+export type _W5cPublishedAtSources = Expect<Equal<(typeof W5cPublishedAtSources)[number], neutral.KePublishedAtSource>>;
+export type _W5cOps = Expect<Equal<(typeof W5cOps)[number], neutral.KeAuthoringOp>>;
+export type _W5cTables = Expect<Equal<keyof typeof W5cTableKeys, neutral.KeAuthoringTable>>;
+export type _W5cFactFailureCodes = Expect<Equal<(typeof W5cFactFailureCodes)[number], neutral.KeLegacyFactFailureCode>>;
+export type _W5cSnapshotFailureCodes = Expect<Equal<(typeof W5cSnapshotFailureCodes)[number], neutral.KeAuthoringSnapshotFailureCode>>;
+export type _W5cVerdicts = Expect<Equal<(typeof W5cVerdicts)[number], neutral.KeConceptUsabilityVerdict>>;
+export type _W5cUsabilityFailureCodes = Expect<Equal<(typeof W5cUsabilityFailureCodes)[number], neutral.KeConceptUsabilityFailureCode>>;
+export type _W5cBodyKinds = Expect<Equal<W5cPublishedBody["kind"], neutral.KeArtifactKind>>;
+export type _W5cBodyIsGeneratedUnion = Expect<Equal<W5cPublishedBody, neutral.KePublishedArtifactBody1>>;
+export type _W5cConceptKeys = Expect<
+  Equal<keyof neutral.KePublishedConceptBody, "kind" | "artifactId" | "canonicalName" | "shortDefinition" | "subject" | "aliases" | "redirectToConceptId">
+>;
+export type _W5cFactNodeKeys = Expect<Equal<keyof neutral.KePublishedFactNodeBody, "kind" | "artifactId" | "conceptId" | "volatilityTier" | "version" | "canonicalValue">>;
+export type _W5cPageKeys = Expect<Equal<keyof neutral.KePublishedPageBody, "kind" | "artifactId" | "scope" | "learningObjectiveIds" | "blocks">>;
+export type _W5cBlockQuizNullable = Expect<Equal<neutral.KePublishedBlockBody["quizAssessmentBlockIds"], string[] | null>>;
+export type _W5cBlockBodyOpen = Expect<Equal<neutral.KePublishedBlockBody["body"], unknown>>;
+export type _W5cBodyGuardNarrows = Expect<Equal<W5cGuarded<typeof W5cBodyGuard>, W5cPublishedBody>>;
+export type _W5cFactGuardNarrows = Expect<Equal<W5cGuarded<typeof W5cFactGuard>, neutral.KeLegacyMutationRecordedEvent>>;
+export type _W5cPublishedGuardNarrows = Expect<Equal<W5cGuarded<typeof W5cPublishedEventGuard>, neutral.KeContentVersionPublishedEvent>>;
+export type _W5cSnapshotRequestGuardNarrows = Expect<Equal<W5cGuarded<typeof W5cSnapshotRequestGuard>, neutral.KeGetAuthoringSnapshotRequest>>;
+export type _W5cSnapshotResponseGuardNarrows = Expect<Equal<W5cGuarded<typeof W5cSnapshotResponseGuard>, neutral.KeGetAuthoringSnapshotResponse>>;
+export type _W5cUsabilityRequestGuardNarrows = Expect<Equal<W5cGuarded<typeof W5cUsabilityRequestGuard>, neutral.KeGetConceptUsabilityRequest>>;
+export type _W5cUsabilityResponseGuardNarrows = Expect<Equal<W5cGuarded<typeof W5cUsabilityResponseGuard>, neutral.KeGetConceptUsabilityResponse>>;
+export type _W5cFactAggregate = Expect<Equal<neutral.KeLegacyMutationRecordedEvent["aggregateId"], "global">>;
+export type _W5cFactProducer = Expect<Equal<neutral.KeLegacyMutationRecordedEvent["producer"], string & "kpss-core">>;
+// prettier-ignore
+// @ts-expect-error — the ContentVersion payload carries NO body (identity + hash only, brief C12)
+export type _NegW5cPublishedBody = Expect<Equal<keyof neutral.KeContentVersionPublishedPayload, keyof neutral.KeContentVersionPublishedPayload | "body">>;
+// prettier-ignore
+// @ts-expect-error — a published body carries no timestamp (the hash never depends on a clock)
+export type _NegW5cBodyTimestamp = Expect<Equal<keyof neutral.KePublishedFactNodeBody, keyof neutral.KePublishedFactNodeBody | "createdAt">>;
+// prettier-ignore
+// @ts-expect-error — `submit_for_review` is not an op (it is lifecycle.transition draft→review, brief C6)
+export type _NegW5cSubmitForReview = Expect<Assignable<"block.submit_for_review", neutral.KeAuthoringOp>>;
+// prettier-ignore
+// @ts-expect-error — the actor role is the closed KE role set, never a free string
+export type _NegW5cActorRole = Expect<Assignable<string, neutral.KeLegacyMutationActor["role"]>>;

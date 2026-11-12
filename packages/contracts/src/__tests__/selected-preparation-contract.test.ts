@@ -261,7 +261,7 @@ describe("W3-F — the request is an EXACT-EMPTY request: no client-controlled i
     expect(request.required ?? []).toEqual([]);
   });
 
-  it("the closure is the ONLY explicit `additionalProperties` in the whole neutral schema tree besides the exact-approved W4-L / W4-M / W4-N closed projection-state objects — every other contract stays open (tolerant reader)", async () => {
+  it("the closure is the ONLY explicit `additionalProperties` in the whole neutral schema tree besides the exact-approved W4-L / W4-M / W4-N closed projection-state objects and the W5-C closed KE bodies / ContentVersion payload — every other contract stays open (tolerant reader)", async () => {
     const reg = await loadRegistry();
     const explicit: string[] = [];
     const walk = (node: unknown, where: string): void => {
@@ -290,6 +290,16 @@ describe("W3-F — the request is an EXACT-EMPTY request: no client-controlled i
         "events/review-item-changed.v1.json/$defs/ReviewItemTombstone=false",
         "events/insight-changed.v1.json/$defs/InsightLiveState=false",
         "events/insight-changed.v1.json/$defs/InsightTombstone=false",
+        // W5-C (WAVE5_EXECUTION_BRIEF §4 "W5-C", contracts/VERSIONING.md "closed content-hashed bodies"): the four published
+        // KE artifact bodies and their composition rows (an extra key would change the content_hash), plus the
+        // identity-only ContentVersion payload (no body can ride along, brief C12)
+        "shared/knowledge-engine.v1.json/$defs/KePublishedConceptBody=false",
+        "shared/knowledge-engine.v1.json/$defs/KePublishedFactNodeBody=false",
+        "shared/knowledge-engine.v1.json/$defs/KePublishedBlockBody=false",
+        "shared/knowledge-engine.v1.json/$defs/KePublishedPageBody=false",
+        "shared/knowledge-engine.v1.json/$defs/KePublishedBlockFactRef=false",
+        "shared/knowledge-engine.v1.json/$defs/KePublishedPageBlock=false",
+        "events/knowledge-engine-content-version-published.v1.json/$defs/KeContentVersionPublishedPayload=false",
         `${QUERY}/$defs/GetSelectedPreparationRequest=false`,
       ].sort(),
     );

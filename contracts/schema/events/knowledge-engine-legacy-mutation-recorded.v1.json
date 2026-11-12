@@ -1,0 +1,197 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.kpss-os.dev/schema/events/knowledge-engine-legacy-mutation-recorded.v1.json",
+  "title": "KeLegacyMutationRecordedEvent contract (v1)",
+  "description": "W5-C (WAVE5_EXECUTION_BRIEF §4 'W5-C'; WAVE5_KE_QB_PLAN §2.3). The Core Knowledge Engine legacy mutation FACT: Core stays the KE authority (§M15.1 SHADOW) and writes exactly ONE fact per committed KE write op (`KeAuthoringOp`, 28 values), in the SAME transaction as the op (Core table `ke_authoring_fact`, W5-D1/D2), on ONE GLOBAL ordered stream (`aggregateType` `knowledge_engine_authoring`, `aggregateId` `global`, gapless `aggregateVersion` from `ke_authoring_stream`) — authoring volume is low and cross-aggregate FK order (concept before block before page) must hold. A Core relay (W5-E) publishes it to the local `platform_event_backbone` (tech-lead decision T1); the Spring KE shadow consumer (W5-H) applies the equivalent Spring op with the ids and clocks from the fact (Spring never generates ids or clocks in shadow mode) and compares per-effect post-state hashes (`effects[].postStateHash`) and the publication body hash. SIZE: the producer MUST check `UTF-8 byte length of JSON.stringify(envelope) <= 262144` before inserting and fail closed with `ENVELOPE_OVERSIZE` (a rolled-back op, never a truncated fact); the database CHECK is only a backstop. CANONICAL JSON: the whole envelope must be RFC 8785-canonicalizable (no non-finite number, lone surrogate, U+0000 or duplicate key), else `NON_CANONICAL_JSON`. ORDER: a consumer applies `aggregateVersion = last + 1` only; `<= last` with the same `eventId` is a duplicate (no-op), `<= last` with a different `eventId` is `SEQUENCE_CONFLICT`, `> last + 1` is `SEQUENCE_GAP` (halt).",
+  "x-contract": {
+    "kind": "event",
+    "name": "knowledge_engine.legacy.mutation_recorded",
+    "version": 1,
+    "eventType": "knowledge_engine.legacy.mutation_recorded",
+    "aggregateType": "knowledge_engine_authoring",
+    "producer": "kpss-core",
+    "compatibility": "tolerant-reader",
+    "envelopeMajor": 1,
+    "milestone": "W5-C",
+    "source": "NOT YET IMPLEMENTED at W5-C (contract only). Producer: the Core KE services inside one transaction per op (`runKeOp`, W5-D1a/D1/D2) writing Core `ke_authoring_fact`; relay: src/application/ke-authoring-relay.ts (W5-E) to platform_event_backbone; consumer: the Spring KE shadow consumer (W5-H)."
+  },
+  "$ref": "#/$defs/KeLegacyMutationRecordedEvent",
+  "$defs": {
+    "KeLegacyMutationRecordedEvent": {
+      "title": "KeLegacyMutationRecordedEvent",
+      "type": "object",
+      "description": "EventEnvelope narrowed to the KE legacy mutation fact, in the strict enriched new-producer shape (M9.2) plus a REQUIRED `aggregateVersion` (the global authoring stream sequence, >= 1). The envelope MAJOR is pinned to this contract's x-contract.version (1). `occurredAt` is the Core commit time of the op — the `published_at` of a `LEGACY_SHADOW` ContentVersion minted from this fact.",
+      "allOf": [
+        { "$ref": "https://contracts.kpss-os.dev/schema/shared/event-envelope.v1.json#/$defs/EventEnvelope" },
+        {
+          "properties": {
+            "type": { "$ref": "#/$defs/KeLegacyMutationRecordedEventType" },
+            "version": { "$ref": "#/$defs/KeLegacyMutationRecordedEnvelopeVersion" },
+            "producer": { "$ref": "#/$defs/KeLegacyMutationProducer" },
+            "payload": { "$ref": "#/$defs/KeLegacyMutationPayload" },
+            "correlationId": {
+              "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/LineageId",
+              "description": "New producer — REQUIRED, strict bounded LineageId (§O10): the request lineage of the Core action that ran the op."
+            },
+            "causationId": {
+              "type": ["string", "null"],
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "New producer — REQUIRED key; `null` only at a genuine root. NEVER equal to this event's own `eventId`; NEVER equal to `correlationId` (§O10)."
+            },
+            "aggregateType": { "$ref": "#/$defs/KeLegacyMutationAggregateType" },
+            "aggregateId": { "$ref": "#/$defs/KeLegacyMutationAggregateId" },
+            "aggregateVersion": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "REQUIRED. The global authoring stream sequence allocated in the op's transaction (`ke_authoring_stream.last_sequence + 1`): gapless across committed ops, a rolled-back op consumes nothing. The consumer's ordering, idempotency and gap-detection key."
+            }
+          },
+          "required": ["type", "version", "producer", "payload", "correlationId", "causationId", "aggregateType", "aggregateId", "aggregateVersion"]
+        }
+      ]
+    },
+    "KeLegacyMutationRecordedEventType": {
+      "title": "KeLegacyMutationRecordedEventType",
+      "type": "string",
+      "const": "knowledge_engine.legacy.mutation_recorded",
+      "description": "Discriminant literal for this event contract."
+    },
+    "KeLegacyMutationRecordedEnvelopeVersion": {
+      "title": "KeLegacyMutationRecordedEnvelopeVersion",
+      "type": "string",
+      "pattern": "^1\\.\\d+\\.\\d+$",
+      "description": "Envelope contract version — MAJOR must equal this contract's x-contract.version (1); e.g. 1.0.0, 1.7.3."
+    },
+    "KeLegacyMutationProducer": {
+      "title": "KeLegacyMutationProducer",
+      "type": "string",
+      "const": "kpss-core",
+      "description": "The only producer: the Core monolith (it is the KE authority until the §M15.4 cutover)."
+    },
+    "KeLegacyMutationAggregateType": {
+      "title": "KeLegacyMutationAggregateType",
+      "type": "string",
+      "const": "knowledge_engine_authoring",
+      "description": "The one global authoring stream."
+    },
+    "KeLegacyMutationAggregateId": {
+      "title": "KeLegacyMutationAggregateId",
+      "type": "string",
+      "const": "global",
+      "description": "The one global authoring stream has the fixed id `global`."
+    },
+    "KeLegacyMutationPayload": {
+      "title": "KeLegacyMutationPayload",
+      "type": "object",
+      "description": "What ONE committed Core KE op did. `input`, `generated` and `effects` together let Spring replay the op deterministically and prove parity.",
+      "properties": {
+        "op": { "$ref": "https://contracts.kpss-os.dev/schema/shared/knowledge-engine.v1.json#/$defs/KeAuthoringOp" },
+        "actor": { "$ref": "#/$defs/KeLegacyMutationActor" },
+        "input": {
+          "description": "REQUIRED JSON object: the op's validated input exactly as the Core service accepted it (op-specific; the per-op shapes are pinned by the Core fact materializer src/application/ke-authoring-facts.ts, W5-D1/D2, and its golden fixtures). Never carries a secret or a credential.",
+          "$comment": "A JSON object slot. tsType pins the TS target to a string-keyed record; other targets render an open value.",
+          "tsType": "{ [key: string]: unknown }"
+        },
+        "generated": {
+          "description": "REQUIRED JSON object: every value Core generated or observed for the op — each generated id, each `created_at` / `updated_at` written, the sequence values, and the CAS-observed prior state the op asserted. Spring uses these verbatim and never generates its own.",
+          "$comment": "A JSON object slot. tsType pins the TS target to a string-keyed record; other targets render an open value.",
+          "tsType": "{ [key: string]: unknown }"
+        },
+        "effects": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/KeLegacyMutationEffect" },
+          "description": "Every KE row the op inserted, updated or deleted (at least one — every listed op writes), sorted by (`table` in `KeAuthoringTable` order, then `key` by UTF-16 code units), at most one entry per (`table`, `key`)."
+        },
+        "publication": {
+          "$ref": "#/$defs/KeLegacyMutationPublication",
+          "description": "Present iff the op PUBLISHED an artifact (lifecycle `approved→published`, `block.promote_update_version`, `fact_node.promote_version`). Absent otherwise."
+        },
+        "validationResults": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/KeLegacyValidationResult" },
+          "description": "Present iff the op wrote `validation_result` rows (`validation.run`, `review.assert_exit`): those rows, in `seq` order. Spring stores them as evidence (the validation engine is not ported in Wave 5)."
+        }
+      },
+      "required": ["op", "actor", "input", "generated", "effects"]
+    },
+    "KeLegacyMutationActor": {
+      "title": "KeLegacyMutationActor",
+      "type": "object",
+      "description": "The Core-resolved actor of the op.",
+      "properties": {
+        "userId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/knowledge-engine.v1.json#/$defs/KeLowerUuid",
+          "description": "The authenticated user (Supabase Auth `sub`) the Core action ran for."
+        },
+        "role": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/knowledge-engine.v1.json#/$defs/KeRole",
+          "description": "The KE role Core authorized the op with. Spring re-checks it against its role-grant mirror; a Spring denial of a Core-accepted op is itself a parity incident."
+        }
+      },
+      "required": ["userId", "role"]
+    },
+    "KeLegacyMutationEffect": {
+      "title": "KeLegacyMutationEffect",
+      "type": "object",
+      "description": "One KE row written by the op.",
+      "properties": {
+        "table": { "$ref": "https://contracts.kpss-os.dev/schema/shared/knowledge-engine.v1.json#/$defs/KeAuthoringTable" },
+        "key": {
+          "type": "string",
+          "minLength": 2,
+          "description": "The row identity: the RFC 8785 canonical JSON of the object `{ <key column>: <value> }` over the table's key columns (`KE_AUTHORING_TABLE_KEY_COLUMNS`), values encoded as in the snapshot rows — e.g. `{\"id\":\"00000000-0000-4000-8000-000000000001\"}`."
+        },
+        "postStateHash": {
+          "type": ["string", "null"],
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "sha256 (lowercase hex) of the RFC 8785 canonical JSON of the row AFTER the commit, encoded exactly like an authoring-snapshot row (every column, SQL NULL as `null`); `null` when the op deleted the row."
+        }
+      },
+      "required": ["table", "key", "postStateHash"]
+    },
+    "KeLegacyMutationPublication": {
+      "title": "KeLegacyMutationPublication",
+      "type": "object",
+      "description": "The artifact the op published and the hash of its published body.",
+      "properties": {
+        "kind": { "$ref": "https://contracts.kpss-os.dev/schema/shared/knowledge-engine.v1.json#/$defs/KeArtifactKind" },
+        "artifactId": { "$ref": "https://contracts.kpss-os.dev/schema/shared/knowledge-engine.v1.json#/$defs/KeLowerUuid" },
+        "semver": {
+          "type": ["string", "null"],
+          "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$",
+          "description": "The published legacy semver (`latest_published_version`) for a fact node or block; `null` for a concept or page (they have no version)."
+        },
+        "bodyHash": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/knowledge-engine.v1.json#/$defs/KeSha256Hex",
+          "description": "The content_hash of the artifact's `KePublishedArtifactBody` after the commit — Spring compares it with the `content_hash` of the ContentVersion it mints."
+        }
+      },
+      "required": ["kind", "artifactId", "semver", "bodyHash"]
+    },
+    "KeLegacyValidationResult": {
+      "title": "KeLegacyValidationResult",
+      "type": "object",
+      "description": "One Core `validation_result` row written by the op, carried verbatim as evidence.",
+      "properties": {
+        "id": { "$ref": "https://contracts.kpss-os.dev/schema/shared/knowledge-engine.v1.json#/$defs/KeLowerUuid", "description": "`validation_result.id`." },
+        "seq": { "type": "integer", "minimum": 1, "description": "`validation_result.seq` (identity column — the Core 'latest result' order key)." },
+        "entityRef": { "type": "string", "minLength": 1, "description": "`validation_result.entity_ref` (Core entity-ref text)." },
+        "version": { "type": ["string", "null"], "description": "`validation_result.version` (nullable since Core migration 0012)." },
+        "overall": { "$ref": "https://contracts.kpss-os.dev/schema/shared/knowledge-engine.v1.json#/$defs/KeValidationResultKind" },
+        "violatedCodes": { "type": "array", "items": { "type": "string" }, "description": "`validation_result.violated_codes`, in stored order." },
+        "loci": { "type": "array", "items": { "type": "string" }, "description": "`validation_result.loci`, in stored order." },
+        "registryVersion": { "type": "string", "description": "`validation_result.registry_version`." }
+      },
+      "required": ["id", "seq", "entityRef", "version", "overall", "violatedCodes", "loci", "registryVersion"]
+    },
+    "KeLegacyFactFailureCode": {
+      "title": "KeLegacyFactFailureCode",
+      "type": "string",
+      "enum": ["ENVELOPE_OVERSIZE", "NON_CANONICAL_JSON", "INVALID_ENVELOPE", "INVALID_PAYLOAD", "SEQUENCE_GAP", "SEQUENCE_CONFLICT"],
+      "description": "Fail-closed outcomes. Producer side (the op rolls back): `ENVELOPE_OVERSIZE` (UTF-8 bytes of JSON.stringify(envelope) > 262144), `NON_CANONICAL_JSON` (the envelope is not RFC 8785-canonicalizable), `INVALID_ENVELOPE`, `INVALID_PAYLOAD`. Consumer side (halt, never skip): `SEQUENCE_GAP` (aggregateVersion > last applied + 1), `SEQUENCE_CONFLICT` (an already-applied aggregateVersion arrives with a different eventId)."
+    }
+  }
+}

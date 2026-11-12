@@ -145,6 +145,48 @@ export const NEUTRAL_CONTRACT_MANIFEST: readonly NeutralContractManifestEntry[] 
     ]
   },
   {
+    "module": "shared/knowledge-engine.v1.json",
+    "schemaId": "https://contracts.kpss-os.dev/schema/shared/knowledge-engine.v1.json",
+    "kind": "shared",
+    "name": "knowledgeEngine.publishedArtifact",
+    "version": 1,
+    "compatibility": "tolerant-reader",
+    "milestone": "W5-C",
+    "eventType": null,
+    "envelopeMajor": null,
+    "enrichedType": null,
+    "transport": null,
+    "retrySafety": null,
+    "legacyTypes": [],
+    "defs": [
+      "KeArtifactKind",
+      "KeAuthoringOp",
+      "KeAuthoringTable",
+      "KeBlockPlane",
+      "KeConceptLifecycleOp",
+      "KeContentVersionOrigin",
+      "KeLowerUuid",
+      "KePublishedArtifactBody",
+      "KePublishedAtSource",
+      "KePublishedBlockBody",
+      "KePublishedBlockFactRef",
+      "KePublishedConceptBody",
+      "KePublishedFactNodeBody",
+      "KePublishedPageBlock",
+      "KePublishedPageBody",
+      "KeResolutionMode",
+      "KeReviewOutcome",
+      "KeRfcStage",
+      "KeRole",
+      "KeSemver",
+      "KeSha256Hex",
+      "KeStatus",
+      "KeSubject",
+      "KeValidationResultKind",
+      "KeVolatilityTier"
+    ]
+  },
+  {
     "module": "events/study-session-completed.v1.json",
     "schemaId": "https://contracts.kpss-os.dev/schema/events/study-session-completed.v1.json",
     "kind": "event",
@@ -482,6 +524,57 @@ export const NEUTRAL_CONTRACT_MANIFEST: readonly NeutralContractManifestEntry[] 
       "PreparationCreatedEvent",
       "PreparationCreatedEventType",
       "PreparationCreatedPayload"
+    ]
+  },
+  {
+    "module": "events/knowledge-engine-legacy-mutation-recorded.v1.json",
+    "schemaId": "https://contracts.kpss-os.dev/schema/events/knowledge-engine-legacy-mutation-recorded.v1.json",
+    "kind": "event",
+    "name": "knowledge_engine.legacy.mutation_recorded",
+    "version": 1,
+    "compatibility": "tolerant-reader",
+    "milestone": "W5-C",
+    "eventType": "knowledge_engine.legacy.mutation_recorded",
+    "envelopeMajor": 1,
+    "enrichedType": null,
+    "transport": null,
+    "retrySafety": null,
+    "legacyTypes": [],
+    "defs": [
+      "KeLegacyFactFailureCode",
+      "KeLegacyMutationActor",
+      "KeLegacyMutationAggregateId",
+      "KeLegacyMutationAggregateType",
+      "KeLegacyMutationEffect",
+      "KeLegacyMutationPayload",
+      "KeLegacyMutationProducer",
+      "KeLegacyMutationPublication",
+      "KeLegacyMutationRecordedEnvelopeVersion",
+      "KeLegacyMutationRecordedEvent",
+      "KeLegacyMutationRecordedEventType",
+      "KeLegacyValidationResult"
+    ]
+  },
+  {
+    "module": "events/knowledge-engine-content-version-published.v1.json",
+    "schemaId": "https://contracts.kpss-os.dev/schema/events/knowledge-engine-content-version-published.v1.json",
+    "kind": "event",
+    "name": "knowledge_engine.content_version.published",
+    "version": 1,
+    "compatibility": "tolerant-reader",
+    "milestone": "W5-C",
+    "eventType": "knowledge_engine.content_version.published",
+    "envelopeMajor": 1,
+    "enrichedType": null,
+    "transport": null,
+    "retrySafety": null,
+    "legacyTypes": [],
+    "defs": [
+      "KeContentVersionPublishedAggregateType",
+      "KeContentVersionPublishedEnvelopeVersion",
+      "KeContentVersionPublishedEvent",
+      "KeContentVersionPublishedEventType",
+      "KeContentVersionPublishedPayload"
     ]
   },
   {
@@ -922,6 +1015,48 @@ export const NEUTRAL_CONTRACT_MANIFEST: readonly NeutralContractManifestEntry[] 
       "LegacyLearnerStateDataset",
       "LegacyLearnerStateEvidence",
       "LegacyLearnerStateOwner"
+    ]
+  },
+  {
+    "module": "queries/knowledge-engine.get-authoring-snapshot.v1.json",
+    "schemaId": "https://contracts.kpss-os.dev/schema/queries/knowledge-engine.get-authoring-snapshot.v1.json",
+    "kind": "query",
+    "name": "knowledgeEngine.getAuthoringSnapshot",
+    "version": 1,
+    "compatibility": "tolerant-reader",
+    "milestone": "W5-C",
+    "eventType": null,
+    "envelopeMajor": null,
+    "enrichedType": null,
+    "transport": "NOT BOUND (Wave 5). The Core CLI exporter writes the pages to an operator-supplied directory; the Spring backfill reads them through `LegacyAuthoringSnapshotSource` (file adapter). No HTTP route, no cross-runtime database connection. A malformed request is a VALIDATION failure; `SNAPSHOT_STALE` / `INVALID_CURSOR` are the typed failures.",
+    "retrySafety": null,
+    "legacyTypes": [],
+    "defs": [
+      "KeAuthoringSnapshotFailureCode",
+      "KeGetAuthoringSnapshotRequest",
+      "KeGetAuthoringSnapshotResponse"
+    ]
+  },
+  {
+    "module": "queries/knowledge-engine.get-concept-usability.v1.json",
+    "schemaId": "https://contracts.kpss-os.dev/schema/queries/knowledge-engine.get-concept-usability.v1.json",
+    "kind": "query",
+    "name": "knowledgeEngine.getConceptUsability",
+    "version": 1,
+    "compatibility": "tolerant-reader",
+    "milestone": "W5-C",
+    "eventType": null,
+    "envelopeMajor": null,
+    "enrichedType": null,
+    "transport": "NOT BOUND (Wave 5). In-process query port of the Spring KE module, consumed by the Curriculum ConceptCatalogView adapter through contract types only. No HTTP route. A malformed request is a VALIDATION failure; `SHADOW_NOT_READY` is the typed failure.",
+    "retrySafety": null,
+    "legacyTypes": [],
+    "defs": [
+      "KeConceptUsability",
+      "KeConceptUsabilityFailureCode",
+      "KeConceptUsabilityVerdict",
+      "KeGetConceptUsabilityRequest",
+      "KeGetConceptUsabilityResponse"
     ]
   }
 ] as const;

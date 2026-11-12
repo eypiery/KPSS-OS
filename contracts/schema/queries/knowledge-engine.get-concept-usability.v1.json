@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.kpss-os.dev/schema/queries/knowledge-engine.get-concept-usability.v1.json",
+  "title": "knowledgeEngine.getConceptUsability query (v1)",
+  "description": "W5-C (WAVE5_EXECUTION_BRIEF §4 'W5-C' / 'W5-J'; WAVE5_KE_QB_PLAN §2.4). Answers, for a bounded set of concept ids, whether each concept may be referenced by another context (Curriculum topic→concept mappings, Question Bank concept tags): its lifecycle status, its redirect target and a usability verdict. Cross-context references stay plain UUIDs validated through this published query only (no foreign key, no read of the KE tables). Served by the Spring KE shadow (W5-J; the Curriculum `ConceptCatalogView` adapter labels the source `spring-ke-shadow`) — LOCAL EVIDENCE ONLY in Wave 5: Core stays the KE authority and a verdict here seals nothing. TRANSPORT NOT BOUND in Wave 5 (in-process port only).",
+  "x-contract": {
+    "kind": "query",
+    "name": "knowledgeEngine.getConceptUsability",
+    "version": 1,
+    "transport": "NOT BOUND (Wave 5). In-process query port of the Spring KE module, consumed by the Curriculum ConceptCatalogView adapter through contract types only. No HTTP route. A malformed request is a VALIDATION failure; `SHADOW_NOT_READY` is the typed failure.",
+    "compatibility": "tolerant-reader",
+    "milestone": "W5-C"
+  },
+  "$defs": {
+    "KeGetConceptUsabilityRequest": {
+      "title": "KeGetConceptUsabilityRequest",
+      "type": "object",
+      "description": "The concept ids to check.",
+      "properties": {
+        "conceptIds": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 500,
+          "uniqueItems": true,
+          "items": { "$ref": "https://contracts.kpss-os.dev/schema/shared/knowledge-engine.v1.json#/$defs/KeLowerUuid" },
+          "description": "1–500 distinct lowercase concept ids, any order."
+        }
+      },
+      "required": ["conceptIds"]
+    },
+    "KeGetConceptUsabilityResponse": {
+      "title": "KeGetConceptUsabilityResponse",
+      "type": "object",
+      "description": "Exactly one entry per requested id.",
+      "properties": {
+        "appliedSequence": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The last legacy mutation fact `aggregateVersion` the KE shadow had applied when it answered (the snapshot watermark right after the backfill)."
+        },
+        "concepts": {
+          "type": "array",
+          "maxItems": 500,
+          "items": { "$ref": "#/$defs/KeConceptUsability" },
+          "description": "One entry per requested id, ascending by `conceptId` (lowercase UUID text) — the same set as the request, never more, never fewer."
+        }
+      },
+      "required": ["appliedSequence", "concepts"]
+    },
+    "KeConceptUsability": {
+      "title": "KeConceptUsability",
+      "type": "object",
+      "description": "The verdict for ONE concept id. `lifecycleStatus` is present iff the concept is known.",
+      "properties": {
+        "conceptId": { "$ref": "https://contracts.kpss-os.dev/schema/shared/knowledge-engine.v1.json#/$defs/KeLowerUuid" },
+        "usability": { "$ref": "#/$defs/KeConceptUsabilityVerdict" },
+        "lifecycleStatus": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/knowledge-engine.v1.json#/$defs/KeStatus",
+          "description": "`concept.lifecycle_status`. Present iff `usability` is not `UNKNOWN`."
+        },
+        "redirectToConceptId": {
+          "type": ["string", "null"],
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The single-hop redirect target (`concept_redirect.to_concept_id`), or `null` when there is none or the concept is unknown. A caller holding a redirected id re-points to the target and asks again."
+        }
+      },
+      "required": ["conceptId", "usability", "redirectToConceptId"]
+    },
+    "KeConceptUsabilityVerdict": {
+      "title": "KeConceptUsabilityVerdict",
+      "type": "string",
+      "enum": ["USABLE", "NOT_USABLE", "UNKNOWN"],
+      "description": "`USABLE` — the concept exists, its lifecycle status is `published` and it has no redirect. `NOT_USABLE` — the concept exists but is not `published` or is redirected (see `redirectToConceptId`). `UNKNOWN` — no such concept in the KE shadow."
+    },
+    "KeConceptUsabilityFailureCode": {
+      "title": "KeConceptUsabilityFailureCode",
+      "type": "string",
+      "enum": ["SHADOW_NOT_READY"],
+      "description": "`SHADOW_NOT_READY` — the KE shadow has not completed its baseline backfill, so `UNKNOWN` would be misleading; the caller must not treat any id as unknown."
+    }
+  }
+}

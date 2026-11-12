@@ -1,0 +1,109 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.kpss-os.dev/schema/events/knowledge-engine-content-version-published.v1.json",
+  "title": "KeContentVersionPublishedEvent contract (v1)",
+  "description": "W5-C (WAVE5_EXECUTION_BRIEF §1 C12 / §4 'W5-C'; WAVE5_KE_QB_PLAN §2.2; FTA17). Emitted by the Spring Knowledge Engine module, through its `platform_outbox` in the SAME transaction as the insert, for every immutable `knowledge_engine.content_version` row it mints (a `MIGRATION_BASELINE` baseline row or a `LEGACY_SHADOW` row). IDENTITY PLUS HASH, NO BODY (C12): the payload is CLOSED and carries the ContentVersion identity, its `contentHash`, the artifact kind, the publish sequence and the publish time only — never the published body, so the envelope stays far below the Spring `platform_outbox` CHECK (`pg_column_size(envelope) <= 16384`). A reader that needs the body reads the ContentVersion by id from its owner. No consumer is bound in Wave 5 (delivery materialization is Wave 6).",
+  "x-contract": {
+    "kind": "event",
+    "name": "knowledge_engine.content_version.published",
+    "version": 1,
+    "eventType": "knowledge_engine.content_version.published",
+    "aggregateType": "knowledge_engine_artifact",
+    "producer": "platform-knowledge-engine",
+    "compatibility": "tolerant-reader",
+    "envelopeMajor": 1,
+    "milestone": "W5-C",
+    "source": "NOT YET IMPLEMENTED at W5-C (contract only). Producer: the Spring KE module's ContentVersion minting (W5-F baseline, W5-G1 shadow publish) via its platform_outbox + the foundation OutboxRelay. No consumer in Wave 5."
+  },
+  "$ref": "#/$defs/KeContentVersionPublishedEvent",
+  "$defs": {
+    "KeContentVersionPublishedEvent": {
+      "title": "KeContentVersionPublishedEvent",
+      "type": "object",
+      "description": "EventEnvelope narrowed to the KE ContentVersion publication fact, in the strict enriched new-producer shape (M9.2) plus a REQUIRED `aggregateVersion`. The aggregate is ONE artifact: `aggregateId` = the artifact id and `aggregateVersion` = the ContentVersion's `publishSequence` (per artifact: 1, 2, 3, … without gaps). The envelope MAJOR is pinned to this contract's x-contract.version (1).",
+      "allOf": [
+        { "$ref": "https://contracts.kpss-os.dev/schema/shared/event-envelope.v1.json#/$defs/EventEnvelope" },
+        {
+          "properties": {
+            "type": { "$ref": "#/$defs/KeContentVersionPublishedEventType" },
+            "version": { "$ref": "#/$defs/KeContentVersionPublishedEnvelopeVersion" },
+            "payload": { "$ref": "#/$defs/KeContentVersionPublishedPayload" },
+            "correlationId": {
+              "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/LineageId",
+              "description": "New producer — REQUIRED, strict bounded LineageId (§O10)."
+            },
+            "causationId": {
+              "type": ["string", "null"],
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "New producer — REQUIRED key; `null` only at a genuine root (a baseline run). For a `LEGACY_SHADOW` row it is the `eventId` of the legacy mutation fact that published the artifact. NEVER equal to this event's own `eventId`; NEVER equal to `correlationId` (§O10)."
+            },
+            "aggregateType": { "$ref": "#/$defs/KeContentVersionPublishedAggregateType" },
+            "aggregateId": {
+              "$ref": "https://contracts.kpss-os.dev/schema/shared/knowledge-engine.v1.json#/$defs/KeLowerUuid",
+              "description": "REQUIRED. The artifact id; always equals `payload.artifactId` (a cross-field rule JSON Schema cannot express — the runtime predicates check it)."
+            },
+            "aggregateVersion": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "REQUIRED. Always equals `payload.publishSequence`."
+            }
+          },
+          "required": ["type", "version", "payload", "correlationId", "causationId", "aggregateType", "aggregateId", "aggregateVersion"]
+        }
+      ]
+    },
+    "KeContentVersionPublishedEventType": {
+      "title": "KeContentVersionPublishedEventType",
+      "type": "string",
+      "const": "knowledge_engine.content_version.published",
+      "description": "Discriminant literal for this event contract."
+    },
+    "KeContentVersionPublishedEnvelopeVersion": {
+      "title": "KeContentVersionPublishedEnvelopeVersion",
+      "type": "string",
+      "pattern": "^1\\.\\d+\\.\\d+$",
+      "description": "Envelope contract version — MAJOR must equal this contract's x-contract.version (1); e.g. 1.0.0, 1.7.3."
+    },
+    "KeContentVersionPublishedAggregateType": {
+      "title": "KeContentVersionPublishedAggregateType",
+      "type": "string",
+      "const": "knowledge_engine_artifact",
+      "description": "The aggregate is one KE artifact (its ContentVersion stream)."
+    },
+    "KeContentVersionPublishedPayload": {
+      "title": "KeContentVersionPublishedPayload",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The identity and hash of ONE immutable ContentVersion. CLOSED (`additionalProperties: false`): the body, the legacy map row, owner ids and every other column can never ride along.",
+      "properties": {
+        "contentVersionId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/knowledge-engine.v1.json#/$defs/KeLowerUuid",
+          "description": "The deterministic ContentVersion id: `UUID.nameUUIDFromBytes(UTF-8(\"kpss-os:knowledge-engine:v1:content-version:\" + artifactKind + \":\" + artifactId + \":\" + publishSequence))` (RFC 4122 name-based, MD5 / version 3; `artifactId` lowercase, `publishSequence` in decimal without leading zeros). Golden vectors: contracts/conformance/knowledge-engine.content-hash.v1.golden.json `contentVersionIdentity`."
+        },
+        "artifactKind": { "$ref": "https://contracts.kpss-os.dev/schema/shared/knowledge-engine.v1.json#/$defs/KeArtifactKind" },
+        "artifactId": { "$ref": "https://contracts.kpss-os.dev/schema/shared/knowledge-engine.v1.json#/$defs/KeLowerUuid" },
+        "publishSequence": { "type": "integer", "minimum": 1, "description": "Per-artifact publish sequence: 1 for the baseline, last + 1 for every shadow publish." },
+        "legacySemver": {
+          "type": ["string", "null"],
+          "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$",
+          "description": "The Core `latest_published_version` this ContentVersion corresponds to (fact node, block); `null` for a concept or page."
+        },
+        "contentHash": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/knowledge-engine.v1.json#/$defs/KeSha256Hex",
+          "description": "sha256 of the RFC 8785 canonical JSON of the ContentVersion's `KePublishedArtifactBody`."
+        },
+        "origin": { "$ref": "https://contracts.kpss-os.dev/schema/shared/knowledge-engine.v1.json#/$defs/KeContentVersionOrigin" },
+        "publishedAt": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T([01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(\\.\\d{1,6})?Z$",
+          "description": "The ContentVersion `published_at` as an RFC 3339 UTC timestamp (`Z`, up to microseconds)."
+        },
+        "publishedAtSource": { "$ref": "https://contracts.kpss-os.dev/schema/shared/knowledge-engine.v1.json#/$defs/KePublishedAtSource" }
+      },
+      "required": ["contentVersionId", "artifactKind", "artifactId", "publishSequence", "legacySemver", "contentHash", "origin", "publishedAt", "publishedAtSource"]
+    }
+  }
+}

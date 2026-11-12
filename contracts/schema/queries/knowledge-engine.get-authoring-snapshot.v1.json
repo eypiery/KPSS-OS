@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.kpss-os.dev/schema/queries/knowledge-engine.get-authoring-snapshot.v1.json",
+  "title": "knowledgeEngine.getAuthoringSnapshot query (v1)",
+  "description": "W5-C (WAVE5_EXECUTION_BRIEF §4 'W5-C'; WAVE5_KE_QB_PLAN §2.3 'Snapshot / backfill'). The page format of the Core Knowledge Engine AUTHORING SNAPSHOT at a fixed WATERMARK W (= Core `ke_authoring_stream.last_sequence` read inside the snapshot transaction): the Core exporter (scripts/ke/export-authoring-snapshot.ts, W5-E) reads every KE table in ONE REPEATABLE READ READ ONLY transaction and writes these pages; the Spring backfill (W5-F) reads them through its provider-neutral `LegacyAuthoringSnapshotSource` port and imports them with ids preserved, then resumes the shadow stream at `aggregateVersion = W + 1`. ORDER: tables in `KeAuthoringTable` order (FK order — a referenced table is always complete before a referencing one starts); within a table, rows ascending by the table's key columns (`KE_AUTHORING_TABLE_KEY_COLUMNS`; uuid compared as lowercase text, text under COLLATE \"C\", integers numerically). ROW ENCODING: a JSON object with EVERY column of the Core row keyed by its column name (snake_case), SQL NULL as `null`; uuid as lowercase text; timestamptz as RFC 3339 UTC with exactly six fractional digits (`2026-11-12T09:30:00.123456Z`); integer / smallint / bigint as JSON numbers (all well below 2^53); boolean; text and pg enums as strings; text[] as an array of strings in stored order; jsonb as its JSON value. The same encoding is hashed for `effects[].postStateHash` and the reconciliation row hashes (RFC 8785 canonical JSON, sha256). REPRODUCIBLE: for a fixed database state the pages are byte-for-byte identical. TRANSPORT NOT BOUND in Wave 5: the pages are operator-supplied files; no HTTP route and no Spring connection to the Core database exist.",
+  "x-contract": {
+    "kind": "query",
+    "name": "knowledgeEngine.getAuthoringSnapshot",
+    "version": 1,
+    "transport": "NOT BOUND (Wave 5). The Core CLI exporter writes the pages to an operator-supplied directory; the Spring backfill reads them through `LegacyAuthoringSnapshotSource` (file adapter). No HTTP route, no cross-runtime database connection. A malformed request is a VALIDATION failure; `SNAPSHOT_STALE` / `INVALID_CURSOR` are the typed failures.",
+    "compatibility": "tolerant-reader",
+    "milestone": "W5-C"
+  },
+  "$defs": {
+    "KeGetAuthoringSnapshotRequest": {
+      "title": "KeGetAuthoringSnapshotRequest",
+      "type": "object",
+      "description": "The page position. First page: omit `watermark` and `cursor` — the exporter fixes W and returns it. Every following page: pass the `watermark` of the first page AND the previous page's `nextCursor`. A `cursor` without a `watermark`, or a cursor issued for another watermark, is `INVALID_CURSOR`; a watermark the source can no longer serve consistently is `SNAPSHOT_STALE` (restart from the first page).",
+      "properties": {
+        "watermark": { "type": "integer", "minimum": 0, "description": "The snapshot watermark W returned by the first page." },
+        "cursor": { "type": "string", "minLength": 1, "maxLength": 512, "description": "Opaque continuation token from the previous page's `nextCursor`." },
+        "limit": { "type": "integer", "minimum": 1, "maximum": 1000, "description": "Maximum rows in this page; 1–1000, default 1000. A page never mixes two tables." }
+      },
+      "required": []
+    },
+    "KeGetAuthoringSnapshotResponse": {
+      "title": "KeGetAuthoringSnapshotResponse",
+      "type": "object",
+      "description": "ONE page: rows of exactly one table at watermark W.",
+      "properties": {
+        "watermark": { "type": "integer", "minimum": 0, "description": "The snapshot watermark W (`0` when Core has emitted no fact yet). Identical on every page of one snapshot." },
+        "table": { "$ref": "https://contracts.kpss-os.dev/schema/shared/knowledge-engine.v1.json#/$defs/KeAuthoringTable" },
+        "tableRowOffset": { "type": "integer", "minimum": 0, "description": "The 0-based index, within the table's full ordered row list at W, of this page's first row — the restart checkpoint." },
+        "rows": {
+          "type": "array",
+          "maxItems": 1000,
+          "items": {
+            "description": "One row in the ROW ENCODING of the contract description (every column, keyed by column name).",
+            "$comment": "A JSON object slot. tsType pins the TS target to a string-keyed record; other targets render an open value.",
+            "tsType": "{ [key: string]: unknown }"
+          },
+          "description": "The rows of this page in key order. Empty only for a table that has no row at W (every table is emitted at least once, so the importer can assert it saw all 32)."
+        },
+        "nextCursor": {
+          "type": ["string", "null"],
+          "minLength": 1,
+          "maxLength": 512,
+          "description": "The continuation token, or `null` on the LAST page of the snapshot (the last page of `profile_role_assignment`)."
+        }
+      },
+      "required": ["watermark", "table", "tableRowOffset", "rows", "nextCursor"]
+    },
+    "KeAuthoringSnapshotFailureCode": {
+      "title": "KeAuthoringSnapshotFailureCode",
+      "type": "string",
+      "enum": ["SNAPSHOT_STALE", "INVALID_CURSOR"],
+      "description": "`SNAPSHOT_STALE` — the source can no longer serve watermark W consistently (the snapshot transaction ended or the export directory belongs to another W): restart from the first page. `INVALID_CURSOR` — the cursor is malformed, was issued for another watermark, or was sent without a watermark."
+    }
+  }
+}
