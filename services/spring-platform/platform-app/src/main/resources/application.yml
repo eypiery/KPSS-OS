@@ -132,3 +132,15 @@ kpss:
     # The context JDBC URL may not carry connect/socket timeouts (foundation-owned finite
     # bounds, ContextBoundDataSource + PostgresJdbcUrlSafety). The schema is provisioned by
     # V003 (run by the migration credential); the runtime login role is provisioned by infra.
+    # Knowledge Engine bounded context (Wave 5 W5-A, §M15 / §M28) — NO keys are declared here on purpose (same
+    # discipline as Account Lifecycle above): dev.kpssos.platform.knowledgeengine.KnowledgeEngineModule is
+    # @ConditionalOnProperty(kpss.platform.knowledgeengine.datasource.jdbc-url) and OFF by default. It is wired ONLY when
+    # KPSS_PLATFORM_KNOWLEDGEENGINE_DATASOURCE_JDBC_URL is set, alongside:
+    #   KPSS_PLATFORM_KNOWLEDGEENGINE_DATASOURCE_USERNAME / _PASSWORD — the context's OWN non-privileged runtime role
+    #       kpss_knowledge_engine_app (V016 matrix: SELECT+INSERT on the graph mirror, column-scoped UPDATE only on the
+    #       CAS / merge-repoint columns, DELETE only on block_concept / edge / stale_dependency_queue). NOT the import-only
+    #       kpss_knowledge_engine_backfill role, NOT the foundation runtime DataSource, NOT a schema owner.
+    #   KPSS_PLATFORM_KNOWLEDGEENGINE_DATASOURCE_SCHEMA                — default and only legal value "knowledge_engine"
+    #   KPSS_PLATFORM_KNOWLEDGEENGINE_DATASOURCE_MAX_POOL_SIZE         — default 4
+    #   KPSS_PLATFORM_KNOWLEDGEENGINE_DATASOURCE_CONNECT_TIMEOUT_SECONDS / _SOCKET_TIMEOUT_SECONDS — default 10 / 30
+    # Readiness key: knowledge_engine. NON-AUTHORITATIVE: Core stays the authoring authority; no route, no backfill run.

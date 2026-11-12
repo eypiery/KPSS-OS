@@ -197,7 +197,12 @@ class CurriculumRegistrySchemaIT {
   /**
    * Everything that would make Curriculum Registry own a Concept: a concept-named table that is not a mapping
    * table, a concept-named column outside the allow-list (name / status / alias / redirect / subject ...), a
-   * second table carrying {@code concept_id}, or a Knowledge Engine schema. Empty means the boundary holds.
+   * second table carrying {@code concept_id}, or a reach into the Knowledge Engine. Empty means the boundary holds.
+   *
+   * <p>NARROWED in Wave 5 W5-A: the {@code knowledge_engine} schema now legitimately EXISTS (V016 — the Knowledge
+   * Engine context owns Concepts). What stays forbidden is Curriculum REACHING it: a foreign key from
+   * {@code curriculum_registry} into {@code knowledge_engine}, or USAGE on that schema for the Curriculum runtime role
+   * (or for PUBLIC, which every role inherits). {@code concept_id} stays an ID-only value.
    */
   private static List<String> conceptOwnershipViolations(JdbcClient jdbc) {
     List<String> violations = new java.util.ArrayList<>();
@@ -209,8 +214,21 @@ class CurriculumRegistrySchemaIT {
         jdbc.sql("SELECT table_name || '.' || lower(column_name) FROM information_schema.columns WHERE table_schema = 'curriculum_registry' AND lower(column_name) LIKE '%concept%' ORDER BY 1").query(String.class).list()) {
       if (!ALLOWED_CONCEPT_COLUMNS.contains(column)) violations.add("concept column: " + column);
     }
-    if (jdbc.sql("SELECT count(*)::int FROM information_schema.schemata WHERE schema_name = 'knowledge_engine'").query(Integer.class).single() > 0) {
-      violations.add("knowledge_engine schema present");
+    if (jdbc.sql(
+            "SELECT count(*)::int FROM pg_constraint c JOIN pg_class t ON t.oid = c.conrelid JOIN pg_namespace tn ON tn.oid = t.relnamespace"
+                + " JOIN pg_class r ON r.oid = c.confrelid JOIN pg_namespace rn ON rn.oid = r.relnamespace"
+                + " WHERE c.contype = 'f' AND tn.nspname = 'curriculum_registry' AND rn.nspname = 'knowledge_engine'")
+        .query(Integer.class).single() > 0) {
+      violations.add("foreign key into knowledge_engine");
+    }
+    // read from the schema ACL (works whether or not the Curriculum runtime role exists in this database's cluster)
+    if (jdbc.sql(
+            "SELECT count(*)::int FROM pg_namespace n CROSS JOIN LATERAL aclexplode(n.nspacl) a"
+                + " LEFT JOIN pg_roles r ON r.oid = a.grantee"
+                + " WHERE n.nspname = 'knowledge_engine' AND a.privilege_type = 'USAGE'"
+                + " AND (a.grantee = 0 OR r.rolname = '" + CurriculumRegistryProvisioning.RUNTIME_ROLE + "')")
+        .query(Integer.class).single() > 0) {
+      violations.add("curriculum runtime role can use knowledge_engine");
     }
     return violations;
   }
@@ -230,7 +248,9 @@ class CurriculumRegistrySchemaIT {
       {"ALTER TABLE curriculum_registry.topic_concept_mapping_link ADD COLUMN concept_redirect_id UUID", "concept column: topic_concept_mapping_link.concept_redirect_id"},
       {"ALTER TABLE curriculum_registry.curriculum_topic ADD COLUMN concept_id UUID", "concept column: curriculum_topic.concept_id"},
       {"ALTER TABLE curriculum_registry.topic_concept_mapping_entry ADD COLUMN concept_id UUID", "concept column: topic_concept_mapping_entry.concept_id"},
-      {"CREATE SCHEMA knowledge_engine", "knowledge_engine schema present"}
+      {"ALTER TABLE curriculum_registry.topic_concept_mapping_link ADD CONSTRAINT leak_fk FOREIGN KEY (concept_id) REFERENCES knowledge_engine.concept (id)",
+        "foreign key into knowledge_engine"},
+      {"GRANT USAGE ON SCHEMA knowledge_engine TO PUBLIC", "curriculum runtime role can use knowledge_engine"}
     };
     for (String[] leak : leaks) {
       try (CurriculumRegistryProvisioning p = CurriculumRegistryProvisioning.migratedWithoutRuntimeRole()) {
@@ -241,6 +261,31 @@ class CurriculumRegistrySchemaIT {
 
         assertThat(conceptOwnershipViolations(jdbc)).as("the guard must catch: %s", leak[0]).contains(leak[1]);
       }
+    }
+  }
+
+  /**
+   * Wave 5 W5-A: with the Curriculum runtime role really provisioned, V016 grants it nothing on the Knowledge Engine
+   * schema — and a USAGE grant to exactly that role is caught by the same narrowed guard.
+   */
+  @Test
+  void theCurriculumRuntimeRoleHasNoUsageOnTheKnowledgeEngineAndAGrantToItIsCaught() {
+    try (CurriculumRegistryProvisioning p = CurriculumRegistryProvisioning.migrated()) {
+      JdbcClient jdbc = JdbcClient.create(p.ownerConnection());
+      assertThat(jdbc.sql("SELECT count(*)::int FROM information_schema.schemata WHERE schema_name = 'knowledge_engine'").query(Integer.class).single())
+          .as("the Knowledge Engine schema exists alongside Curriculum (V016)")
+          .isEqualTo(1);
+      assertThat(
+              jdbc.sql("SELECT has_schema_privilege(?, 'knowledge_engine', 'USAGE')")
+                  .param(CurriculumRegistryProvisioning.RUNTIME_ROLE)
+                  .query(Boolean.class)
+                  .single())
+          .isFalse();
+      assertThat(conceptOwnershipViolations(jdbc)).isEmpty();
+
+      jdbc.sql("GRANT USAGE ON SCHEMA knowledge_engine TO " + CurriculumRegistryProvisioning.RUNTIME_ROLE).update();
+
+      assertThat(conceptOwnershipViolations(jdbc)).contains("curriculum runtime role can use knowledge_engine");
     }
   }
 }

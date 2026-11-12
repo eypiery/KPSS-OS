@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>dev.kpssos.platform</groupId>
+    <artifactId>spring-platform-parent</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+  </parent>
+
+  <artifactId>platform-knowledge-engine</artifactId>
+  <name>KPSS-OS Spring Platform — Knowledge Engine</name>
+  <description>
+    The Knowledge Engine authoring bounded context (MIGRATION_ROADMAP §M15, Wave 5 W5-A). A JAR
+    module inside the modular monolith — NOT a separate Spring Boot application, NOT a separate
+    deployable. It owns the Spring-side mirror of the Core authoring graph (31 tables with the
+    SAME primary keys as Core), the immutable ContentVersion history, the legacy artifact map, the
+    read-only role-grant mirror, the backfill checkpoint and its own transactional outbox, all in
+    its OWN logical schema (`knowledge_engine`) behind context-bound, search-path-pinned,
+    non-privileged DB roles.
+
+    W5-A provisions the context only: schema, migration/runtime privilege seam, readiness, a thin
+    repository seam and the outbox wiring. NON-AUTHORITATIVE: Core stays the authoring authority;
+    no backfill, no shadow consumer, no HTTP route and no provider connection exist here yet.
+  </description>
+
+  <dependencies>
+    <dependency>
+      <groupId>dev.kpssos.platform</groupId>
+      <artifactId>platform-foundation</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+    <!-- Explicit SQL only (JdbcClient + HikariCP). No JPA / Hibernate — auto-DDL is impossible
+         by construction. Transitive from platform-foundation, declared for clarity. -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-jdbc</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.postgresql</groupId>
+      <artifactId>postgresql</artifactId>
+    </dependency>
+
+    <!-- test -->
+    <dependency>
+      <groupId>dev.kpssos.platform</groupId>
+      <artifactId>platform-foundation</artifactId>
+      <version>${project.version}</version>
+      <type>test-jar</type>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-test</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.testcontainers</groupId>
+      <artifactId>postgresql</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.testcontainers</groupId>
+      <artifactId>junit-jupiter</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>io.opentelemetry</groupId>
+      <artifactId>opentelemetry-sdk-testing</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.tngtech.archunit</groupId>
+      <artifactId>archunit-junit5</artifactId>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+</project>

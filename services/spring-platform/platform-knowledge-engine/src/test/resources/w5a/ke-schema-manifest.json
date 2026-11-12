@@ -1,0 +1,1959 @@
+{
+  "generatedBy": "services/spring-platform/scripts/generate-ke-schema-manifest.ts",
+  "source": "src/db/schema/knowledge-engine/*",
+  "tableCount": 31,
+  "tables": [
+    {
+      "name": "adr",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "rfc_id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "id"
+      ],
+      "uniques": [],
+      "foreignKeys": [
+        {
+          "columns": [
+            "rfc_id"
+          ],
+          "foreignTable": "rfc",
+          "foreignColumns": [
+            "id"
+          ],
+          "onDelete": "restrict"
+        }
+      ],
+      "checks": [],
+      "indexes": []
+    },
+    {
+      "name": "audit_log",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "rule_ref",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "actor_id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "action",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "id"
+      ],
+      "uniques": [],
+      "foreignKeys": [
+        {
+          "columns": [
+            "rule_ref"
+          ],
+          "foreignTable": "validation_rule",
+          "foreignColumns": [
+            "val_id"
+          ],
+          "onDelete": "restrict"
+        }
+      ],
+      "checks": [],
+      "indexes": []
+    },
+    {
+      "name": "block",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "unit_owner_id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "domain_owner_id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "notNull": true
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "notNull": true
+        },
+        {
+          "name": "type",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "plane",
+          "type": "text",
+          "notNull": true,
+          "enumValues": [
+            "knowledge",
+            "meta_content"
+          ]
+        },
+        {
+          "name": "subject",
+          "type": "text",
+          "notNull": true,
+          "enumValues": [
+            "matematik",
+            "tarih",
+            "cografya",
+            "vatandaslik",
+            "turkce"
+          ]
+        },
+        {
+          "name": "status",
+          "type": "text",
+          "notNull": true,
+          "enumValues": [
+            "draft",
+            "review",
+            "approved",
+            "published",
+            "deprecated",
+            "archived"
+          ]
+        },
+        {
+          "name": "scope",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "latest_published_version",
+          "type": "text",
+          "notNull": false
+        },
+        {
+          "name": "supports_ref",
+          "type": "uuid",
+          "notNull": false
+        }
+      ],
+      "primaryKey": [
+        "id"
+      ],
+      "uniques": [],
+      "foreignKeys": [
+        {
+          "columns": [
+            "supports_ref"
+          ],
+          "foreignTable": "block",
+          "foreignColumns": [
+            "id"
+          ],
+          "onDelete": "restrict"
+        }
+      ],
+      "checks": [
+        {
+          "name": "block_latest_published_version_format_check",
+          "expression": "\"block\".\"latest_published_version\" IS NULL OR \"block\".\"latest_published_version\" ~ '^[0-9]+\\.[0-9]+\\.[0-9]+$'",
+          "literals": [
+            "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+          ],
+          "operators": [
+            "IS NULL",
+            "~"
+          ],
+          "numbers": []
+        },
+        {
+          "name": "block_type_ratified_check",
+          "expression": "\"block\".\"type\" in ('definition', 'concept', 'explanation', 'rule', 'formula', 'comparison', 'example', 'timeline', 'map_reference', 'procedure', 'assessment', 'summary', 'reference', 'table', 'diagram', 'decision_tree', 'flow', 'visual_note', 'checklist', 'worked_example', 'strategy', 'memory_technique', 'tip', 'quiz', 'question_type', 'prerequisite', 'warning', 'common_mistake')",
+          "literals": [
+            "definition",
+            "concept",
+            "explanation",
+            "rule",
+            "formula",
+            "comparison",
+            "example",
+            "timeline",
+            "map_reference",
+            "procedure",
+            "assessment",
+            "summary",
+            "reference",
+            "table",
+            "diagram",
+            "decision_tree",
+            "flow",
+            "visual_note",
+            "checklist",
+            "worked_example",
+            "strategy",
+            "memory_technique",
+            "tip",
+            "quiz",
+            "question_type",
+            "prerequisite",
+            "warning",
+            "common_mistake"
+          ],
+          "operators": [
+            "IN"
+          ],
+          "numbers": []
+        }
+      ],
+      "indexes": [
+        {
+          "name": "block_status_idx",
+          "columns": [
+            "status"
+          ],
+          "unique": false
+        },
+        {
+          "name": "block_subject_status_idx",
+          "columns": [
+            "subject",
+            "status"
+          ],
+          "unique": false
+        },
+        {
+          "name": "block_type_idx",
+          "columns": [
+            "type"
+          ],
+          "unique": false
+        }
+      ]
+    },
+    {
+      "name": "block_concept",
+      "columns": [
+        {
+          "name": "block_id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "concept_id",
+          "type": "uuid",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "block_id",
+        "concept_id"
+      ],
+      "uniques": [],
+      "foreignKeys": [
+        {
+          "columns": [
+            "block_id"
+          ],
+          "foreignTable": "block",
+          "foreignColumns": [
+            "id"
+          ],
+          "onDelete": "cascade"
+        },
+        {
+          "columns": [
+            "concept_id"
+          ],
+          "foreignTable": "concept",
+          "foreignColumns": [
+            "id"
+          ],
+          "onDelete": "restrict"
+        }
+      ],
+      "checks": [],
+      "indexes": [
+        {
+          "name": "block_concept_concept_id_idx",
+          "columns": [
+            "concept_id"
+          ],
+          "unique": false
+        }
+      ]
+    },
+    {
+      "name": "block_fact_ref",
+      "columns": [
+        {
+          "name": "block_id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "fact_node_id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "resolution_mode",
+          "type": "text",
+          "notNull": true,
+          "enumValues": [
+            "pinned",
+            "tracking"
+          ]
+        }
+      ],
+      "primaryKey": [
+        "block_id",
+        "fact_node_id"
+      ],
+      "uniques": [],
+      "foreignKeys": [
+        {
+          "columns": [
+            "block_id"
+          ],
+          "foreignTable": "block",
+          "foreignColumns": [
+            "id"
+          ],
+          "onDelete": "cascade"
+        },
+        {
+          "columns": [
+            "fact_node_id"
+          ],
+          "foreignTable": "fact_node",
+          "foreignColumns": [
+            "id"
+          ],
+          "onDelete": "restrict"
+        }
+      ],
+      "checks": [],
+      "indexes": [
+        {
+          "name": "block_fact_ref_fact_node_id_idx",
+          "columns": [
+            "fact_node_id"
+          ],
+          "unique": false
+        }
+      ]
+    },
+    {
+      "name": "block_learning_objective",
+      "columns": [
+        {
+          "name": "block_id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "learning_objective_id",
+          "type": "uuid",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "block_id",
+        "learning_objective_id"
+      ],
+      "uniques": [],
+      "foreignKeys": [
+        {
+          "columns": [
+            "block_id"
+          ],
+          "foreignTable": "block",
+          "foreignColumns": [
+            "id"
+          ],
+          "onDelete": "cascade"
+        },
+        {
+          "columns": [
+            "learning_objective_id"
+          ],
+          "foreignTable": "learning_objective",
+          "foreignColumns": [
+            "id"
+          ],
+          "onDelete": "restrict"
+        }
+      ],
+      "checks": [],
+      "indexes": []
+    },
+    {
+      "name": "block_version",
+      "columns": [
+        {
+          "name": "block_id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "version",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "body",
+          "type": "jsonb",
+          "notNull": true
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "notNull": true
+        },
+        {
+          "name": "created_by",
+          "type": "uuid",
+          "notNull": false
+        }
+      ],
+      "primaryKey": [],
+      "uniques": [
+        {
+          "name": "block_version_block_id_version_key",
+          "columns": [
+            "block_id",
+            "version"
+          ]
+        }
+      ],
+      "foreignKeys": [
+        {
+          "columns": [
+            "block_id"
+          ],
+          "foreignTable": "block",
+          "foreignColumns": [
+            "id"
+          ],
+          "onDelete": "restrict"
+        }
+      ],
+      "checks": [
+        {
+          "name": "block_version_version_format_check",
+          "expression": "\"block_version\".\"version\" ~ '^[0-9]+\\.[0-9]+\\.[0-9]+$'",
+          "literals": [
+            "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+          ],
+          "operators": [
+            "~"
+          ],
+          "numbers": []
+        }
+      ],
+      "indexes": []
+    },
+    {
+      "name": "concept",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "unit_owner_id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "domain_owner_id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "notNull": true
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "notNull": true
+        },
+        {
+          "name": "canonical_name",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "short_definition",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "subject",
+          "type": "text",
+          "notNull": true,
+          "enumValues": [
+            "matematik",
+            "tarih",
+            "cografya",
+            "vatandaslik",
+            "turkce"
+          ]
+        },
+        {
+          "name": "lifecycle_status",
+          "type": "text",
+          "notNull": true,
+          "enumValues": [
+            "draft",
+            "review",
+            "approved",
+            "published",
+            "deprecated",
+            "archived"
+          ]
+        }
+      ],
+      "primaryKey": [
+        "id"
+      ],
+      "uniques": [
+        {
+          "name": "concept_canonical_name_subject_key",
+          "columns": [
+            "canonical_name",
+            "subject"
+          ]
+        }
+      ],
+      "foreignKeys": [],
+      "checks": [],
+      "indexes": []
+    },
+    {
+      "name": "concept_alias",
+      "columns": [
+        {
+          "name": "concept_id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "alias",
+          "type": "text",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [],
+      "uniques": [
+        {
+          "name": "concept_alias_concept_id_alias_key",
+          "columns": [
+            "concept_id",
+            "alias"
+          ]
+        }
+      ],
+      "foreignKeys": [
+        {
+          "columns": [
+            "concept_id"
+          ],
+          "foreignTable": "concept",
+          "foreignColumns": [
+            "id"
+          ],
+          "onDelete": "cascade"
+        }
+      ],
+      "checks": [],
+      "indexes": []
+    },
+    {
+      "name": "concept_lifecycle_event",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "concept_id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "op",
+          "type": "text",
+          "notNull": true,
+          "enumValues": [
+            "rename",
+            "alias",
+            "merge",
+            "split",
+            "deprecate",
+            "redirect"
+          ]
+        },
+        {
+          "name": "payload",
+          "type": "jsonb",
+          "notNull": true
+        },
+        {
+          "name": "actor",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "reason",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "id"
+      ],
+      "uniques": [],
+      "foreignKeys": [
+        {
+          "columns": [
+            "concept_id"
+          ],
+          "foreignTable": "concept",
+          "foreignColumns": [
+            "id"
+          ],
+          "onDelete": "restrict"
+        }
+      ],
+      "checks": [],
+      "indexes": [
+        {
+          "name": "concept_lifecycle_event_concept_id_idx",
+          "columns": [
+            "concept_id"
+          ],
+          "unique": false
+        }
+      ]
+    },
+    {
+      "name": "concept_redirect",
+      "columns": [
+        {
+          "name": "from_concept_id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "to_concept_id",
+          "type": "uuid",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "from_concept_id"
+      ],
+      "uniques": [],
+      "foreignKeys": [
+        {
+          "columns": [
+            "from_concept_id"
+          ],
+          "foreignTable": "concept",
+          "foreignColumns": [
+            "id"
+          ],
+          "onDelete": "restrict"
+        },
+        {
+          "columns": [
+            "to_concept_id"
+          ],
+          "foreignTable": "concept",
+          "foreignColumns": [
+            "id"
+          ],
+          "onDelete": "restrict"
+        }
+      ],
+      "checks": [],
+      "indexes": []
+    },
+    {
+      "name": "content_health_metric",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "orphan_count",
+          "type": "integer",
+          "notNull": true
+        },
+        {
+          "name": "ownerless_count",
+          "type": "integer",
+          "notNull": true
+        },
+        {
+          "name": "stale_count",
+          "type": "integer",
+          "notNull": true
+        },
+        {
+          "name": "broken_ref_count",
+          "type": "integer",
+          "notNull": true
+        },
+        {
+          "name": "measured_at",
+          "type": "timestamp with time zone",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "id"
+      ],
+      "uniques": [],
+      "foreignKeys": [],
+      "checks": [],
+      "indexes": []
+    },
+    {
+      "name": "derived_source",
+      "columns": [
+        {
+          "name": "derived_block_id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "source_block_id",
+          "type": "uuid",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "derived_block_id",
+        "source_block_id"
+      ],
+      "uniques": [],
+      "foreignKeys": [
+        {
+          "columns": [
+            "derived_block_id"
+          ],
+          "foreignTable": "block",
+          "foreignColumns": [
+            "id"
+          ],
+          "onDelete": "cascade"
+        },
+        {
+          "columns": [
+            "source_block_id"
+          ],
+          "foreignTable": "block",
+          "foreignColumns": [
+            "id"
+          ],
+          "onDelete": "restrict"
+        }
+      ],
+      "checks": [],
+      "indexes": []
+    },
+    {
+      "name": "duplicate_check",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "outcome",
+          "type": "text",
+          "notNull": true,
+          "enumValues": [
+            "none",
+            "exact",
+            "semantic_soft_gate",
+            "concept_alias"
+          ]
+        }
+      ],
+      "primaryKey": [
+        "id"
+      ],
+      "uniques": [],
+      "foreignKeys": [],
+      "checks": [],
+      "indexes": []
+    },
+    {
+      "name": "edge",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "from_id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "to_id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "edge_type",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "taxonomy_tier",
+          "type": "text",
+          "notNull": true,
+          "enumValues": [
+            "core",
+            "extended"
+          ]
+        }
+      ],
+      "primaryKey": [
+        "id"
+      ],
+      "uniques": [
+        {
+          "name": "edge_from_id_to_id_edge_type_key",
+          "columns": [
+            "from_id",
+            "to_id",
+            "edge_type"
+          ]
+        }
+      ],
+      "foreignKeys": [],
+      "checks": [
+        {
+          "name": "edge_type_ratified_check",
+          "expression": "\"edge\".\"edge_type\" in ('requires', 'relatedTo', 'contradicts', 'elaborates', 'exampleOf', 'misconception', 'formulaOf')",
+          "literals": [
+            "requires",
+            "relatedTo",
+            "contradicts",
+            "elaborates",
+            "exampleOf",
+            "misconception",
+            "formulaOf"
+          ],
+          "operators": [
+            "IN"
+          ],
+          "numbers": []
+        }
+      ],
+      "indexes": [
+        {
+          "name": "edge_from_id_edge_type_idx",
+          "columns": [
+            "from_id",
+            "edge_type"
+          ],
+          "unique": false
+        },
+        {
+          "name": "edge_to_id_edge_type_idx",
+          "columns": [
+            "to_id",
+            "edge_type"
+          ],
+          "unique": false
+        }
+      ]
+    },
+    {
+      "name": "exception_record",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "rule",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "scope",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "reason",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "approver_id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "review_date",
+          "type": "timestamp with time zone",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "id"
+      ],
+      "uniques": [],
+      "foreignKeys": [
+        {
+          "columns": [
+            "rule"
+          ],
+          "foreignTable": "validation_rule",
+          "foreignColumns": [
+            "val_id"
+          ],
+          "onDelete": "restrict"
+        }
+      ],
+      "checks": [],
+      "indexes": []
+    },
+    {
+      "name": "fact_node",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "unit_owner_id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "domain_owner_id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "notNull": true
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "notNull": true
+        },
+        {
+          "name": "concept_id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "volatility_tier",
+          "type": "text",
+          "notNull": true,
+          "enumValues": [
+            "stable",
+            "slow",
+            "fast"
+          ]
+        },
+        {
+          "name": "latest_published_version",
+          "type": "text",
+          "notNull": false
+        }
+      ],
+      "primaryKey": [
+        "id"
+      ],
+      "uniques": [],
+      "foreignKeys": [
+        {
+          "columns": [
+            "concept_id"
+          ],
+          "foreignTable": "concept",
+          "foreignColumns": [
+            "id"
+          ],
+          "onDelete": "restrict"
+        }
+      ],
+      "checks": [
+        {
+          "name": "fact_node_latest_published_version_format_check",
+          "expression": "\"fact_node\".\"latest_published_version\" IS NULL OR \"fact_node\".\"latest_published_version\" ~ '^[0-9]+\\.[0-9]+\\.[0-9]+$'",
+          "literals": [
+            "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+          ],
+          "operators": [
+            "IS NULL",
+            "~"
+          ],
+          "numbers": []
+        }
+      ],
+      "indexes": [
+        {
+          "name": "fact_node_concept_id_idx",
+          "columns": [
+            "concept_id"
+          ],
+          "unique": false
+        },
+        {
+          "name": "fact_node_volatility_tier_idx",
+          "columns": [
+            "volatility_tier"
+          ],
+          "unique": false
+        }
+      ]
+    },
+    {
+      "name": "fact_node_version",
+      "columns": [
+        {
+          "name": "fact_node_id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "version",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "canonical_value",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [],
+      "uniques": [
+        {
+          "name": "fact_node_version_fact_node_id_version_key",
+          "columns": [
+            "fact_node_id",
+            "version"
+          ]
+        }
+      ],
+      "foreignKeys": [
+        {
+          "columns": [
+            "fact_node_id"
+          ],
+          "foreignTable": "fact_node",
+          "foreignColumns": [
+            "id"
+          ],
+          "onDelete": "restrict"
+        }
+      ],
+      "checks": [
+        {
+          "name": "fact_node_version_version_format_check",
+          "expression": "\"fact_node_version\".\"version\" ~ '^[0-9]+\\.[0-9]+\\.[0-9]+$'",
+          "literals": [
+            "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+          ],
+          "operators": [
+            "~"
+          ],
+          "numbers": []
+        }
+      ],
+      "indexes": []
+    },
+    {
+      "name": "glossary_entry",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "surface_term",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "concept_ref",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "role",
+          "type": "text",
+          "notNull": true,
+          "enumValues": [
+            "canonical",
+            "alias"
+          ]
+        },
+        {
+          "name": "scope",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "subject_context",
+          "type": "text",
+          "notNull": true,
+          "enumValues": [
+            "matematik",
+            "tarih",
+            "cografya",
+            "vatandaslik",
+            "turkce"
+          ]
+        }
+      ],
+      "primaryKey": [
+        "id"
+      ],
+      "uniques": [
+        {
+          "name": "glossary_entry_surface_term_scope_subject_context_key",
+          "columns": [
+            "surface_term",
+            "scope",
+            "subject_context"
+          ]
+        }
+      ],
+      "foreignKeys": [
+        {
+          "columns": [
+            "concept_ref"
+          ],
+          "foreignTable": "concept",
+          "foreignColumns": [
+            "id"
+          ],
+          "onDelete": "restrict"
+        }
+      ],
+      "checks": [],
+      "indexes": []
+    },
+    {
+      "name": "governance_event",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "event_type",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "entity_ref",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "actor_user_id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "actor_role",
+          "type": "text",
+          "notNull": true,
+          "enumValues": [
+            "author",
+            "ai_agent",
+            "reviewer",
+            "unit_owner",
+            "domain_owner",
+            "knowledge_architect",
+            "document_owner",
+            "release_manager",
+            "auditor",
+            "governance_board"
+          ]
+        },
+        {
+          "name": "payload",
+          "type": "jsonb",
+          "notNull": true
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "id"
+      ],
+      "uniques": [],
+      "foreignKeys": [],
+      "checks": [],
+      "indexes": []
+    },
+    {
+      "name": "learning_objective",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "unit_owner_id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "domain_owner_id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "notNull": true
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "notNull": true
+        },
+        {
+          "name": "action_verb",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "concept_id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "condition",
+          "type": "text",
+          "notNull": false
+        },
+        {
+          "name": "criterion",
+          "type": "text",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "id"
+      ],
+      "uniques": [],
+      "foreignKeys": [
+        {
+          "columns": [
+            "concept_id"
+          ],
+          "foreignTable": "concept",
+          "foreignColumns": [
+            "id"
+          ],
+          "onDelete": "restrict"
+        }
+      ],
+      "checks": [],
+      "indexes": []
+    },
+    {
+      "name": "override_record",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "rule",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "scope",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "reason",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "approver_id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "review_date",
+          "type": "timestamp with time zone",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "id"
+      ],
+      "uniques": [],
+      "foreignKeys": [
+        {
+          "columns": [
+            "rule"
+          ],
+          "foreignTable": "validation_rule",
+          "foreignColumns": [
+            "val_id"
+          ],
+          "onDelete": "restrict"
+        }
+      ],
+      "checks": [],
+      "indexes": []
+    },
+    {
+      "name": "page",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "unit_owner_id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "domain_owner_id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "notNull": true
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "notNull": true
+        },
+        {
+          "name": "status",
+          "type": "text",
+          "notNull": true,
+          "enumValues": [
+            "draft",
+            "review",
+            "approved",
+            "published",
+            "deprecated",
+            "archived"
+          ]
+        },
+        {
+          "name": "scope",
+          "type": "text",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "id"
+      ],
+      "uniques": [],
+      "foreignKeys": [],
+      "checks": [],
+      "indexes": []
+    },
+    {
+      "name": "page_block",
+      "columns": [
+        {
+          "name": "page_id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "block_id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "block_version",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "position",
+          "type": "smallint",
+          "notNull": true
+        },
+        {
+          "name": "resolution_mode",
+          "type": "text",
+          "notNull": true,
+          "enumValues": [
+            "pinned",
+            "tracking"
+          ]
+        }
+      ],
+      "primaryKey": [
+        "page_id",
+        "position"
+      ],
+      "uniques": [],
+      "foreignKeys": [
+        {
+          "columns": [
+            "block_id"
+          ],
+          "foreignTable": "block",
+          "foreignColumns": [
+            "id"
+          ],
+          "onDelete": "restrict"
+        },
+        {
+          "columns": [
+            "page_id"
+          ],
+          "foreignTable": "page",
+          "foreignColumns": [
+            "id"
+          ],
+          "onDelete": "cascade"
+        }
+      ],
+      "checks": [
+        {
+          "name": "page_block_block_version_format_check",
+          "expression": "\"page_block\".\"block_version\" ~ '^[0-9]+\\.[0-9]+\\.[0-9]+$'",
+          "literals": [
+            "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+          ],
+          "operators": [
+            "~"
+          ],
+          "numbers": []
+        },
+        {
+          "name": "page_block_position_check",
+          "expression": "\"page_block\".\"position\" >= 0",
+          "literals": [],
+          "operators": [
+            ">="
+          ],
+          "numbers": [
+            "0"
+          ]
+        }
+      ],
+      "indexes": []
+    },
+    {
+      "name": "page_learning_objective",
+      "columns": [
+        {
+          "name": "page_id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "learning_objective_id",
+          "type": "uuid",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "page_id",
+        "learning_objective_id"
+      ],
+      "uniques": [],
+      "foreignKeys": [
+        {
+          "columns": [
+            "learning_objective_id"
+          ],
+          "foreignTable": "learning_objective",
+          "foreignColumns": [
+            "id"
+          ],
+          "onDelete": "restrict"
+        },
+        {
+          "columns": [
+            "page_id"
+          ],
+          "foreignTable": "page",
+          "foreignColumns": [
+            "id"
+          ],
+          "onDelete": "cascade"
+        }
+      ],
+      "checks": [],
+      "indexes": []
+    },
+    {
+      "name": "quiz_assessment",
+      "columns": [
+        {
+          "name": "quiz_block_id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "assessment_block_id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "position",
+          "type": "smallint",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "quiz_block_id",
+        "assessment_block_id"
+      ],
+      "uniques": [],
+      "foreignKeys": [
+        {
+          "columns": [
+            "assessment_block_id"
+          ],
+          "foreignTable": "block",
+          "foreignColumns": [
+            "id"
+          ],
+          "onDelete": "restrict"
+        },
+        {
+          "columns": [
+            "quiz_block_id"
+          ],
+          "foreignTable": "block",
+          "foreignColumns": [
+            "id"
+          ],
+          "onDelete": "cascade"
+        }
+      ],
+      "checks": [
+        {
+          "name": "quiz_assessment_position_check",
+          "expression": "\"quiz_assessment\".\"position\" >= 0",
+          "literals": [],
+          "operators": [
+            ">="
+          ],
+          "numbers": [
+            "0"
+          ]
+        }
+      ],
+      "indexes": []
+    },
+    {
+      "name": "review_record",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "content_ref",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "content_version",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "reviewer_id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "outcome",
+          "type": "text",
+          "notNull": true,
+          "enumValues": [
+            "approve",
+            "rework",
+            "reject"
+          ]
+        },
+        {
+          "name": "violated_codes",
+          "type": "text[]",
+          "notNull": true
+        },
+        {
+          "name": "rule_versions",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "id"
+      ],
+      "uniques": [],
+      "foreignKeys": [],
+      "checks": [
+        {
+          "name": "review_record_content_version_format_check",
+          "expression": "\"review_record\".\"content_version\" ~ '^[0-9]+\\.[0-9]+\\.[0-9]+$'",
+          "literals": [
+            "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+          ],
+          "operators": [
+            "~"
+          ],
+          "numbers": []
+        }
+      ],
+      "indexes": []
+    },
+    {
+      "name": "rfc",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "stage",
+          "type": "text",
+          "notNull": true,
+          "enumValues": [
+            "draft",
+            "review",
+            "consistency_check",
+            "decision",
+            "adr",
+            "apply_fan_out",
+            "release"
+          ]
+        },
+        {
+          "name": "proposed_by",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "id"
+      ],
+      "uniques": [],
+      "foreignKeys": [],
+      "checks": [],
+      "indexes": []
+    },
+    {
+      "name": "stale_dependency_queue",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "ref_source",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "target",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "pinned_version",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "latest_version",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "change_magnitude",
+          "type": "text",
+          "notNull": true,
+          "enumValues": [
+            "major",
+            "minor",
+            "patch"
+          ]
+        },
+        {
+          "name": "owner_id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "sla_state",
+          "type": "text",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "id"
+      ],
+      "uniques": [],
+      "foreignKeys": [],
+      "checks": [
+        {
+          "name": "stale_dependency_queue_latest_version_format_check",
+          "expression": "\"stale_dependency_queue\".\"latest_version\" ~ '^[0-9]+\\.[0-9]+\\.[0-9]+$'",
+          "literals": [
+            "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+          ],
+          "operators": [
+            "~"
+          ],
+          "numbers": []
+        },
+        {
+          "name": "stale_dependency_queue_pinned_version_format_check",
+          "expression": "\"stale_dependency_queue\".\"pinned_version\" ~ '^[0-9]+\\.[0-9]+\\.[0-9]+$'",
+          "literals": [
+            "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+          ],
+          "operators": [
+            "~"
+          ],
+          "numbers": []
+        }
+      ],
+      "indexes": [
+        {
+          "name": "stale_dependency_queue_magnitude_owner_idx",
+          "columns": [
+            "change_magnitude",
+            "owner_id"
+          ],
+          "unique": false
+        }
+      ]
+    },
+    {
+      "name": "validation_result",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "seq",
+          "type": "bigint",
+          "notNull": true,
+          "identity": true
+        },
+        {
+          "name": "entity_ref",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "version",
+          "type": "text",
+          "notNull": false
+        },
+        {
+          "name": "overall",
+          "type": "text",
+          "notNull": true,
+          "enumValues": [
+            "pass",
+            "warn",
+            "fail",
+            "not_evaluated"
+          ]
+        },
+        {
+          "name": "violated_codes",
+          "type": "text[]",
+          "notNull": true
+        },
+        {
+          "name": "loci",
+          "type": "text[]",
+          "notNull": true
+        },
+        {
+          "name": "registry_version",
+          "type": "text",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "id"
+      ],
+      "uniques": [],
+      "foreignKeys": [],
+      "checks": [],
+      "indexes": []
+    },
+    {
+      "name": "validation_rule",
+      "columns": [
+        {
+          "name": "val_id",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "source_code",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "level",
+          "type": "text",
+          "notNull": true,
+          "enumValues": [
+            "L1_SYNTAX",
+            "L2_STRUCTURE",
+            "L3_SEMANTIC",
+            "L4_REFERENCE",
+            "L5_GRAPH",
+            "L6_PEDAGOGICAL",
+            "L7_EDITORIAL",
+            "L8_AI",
+            "L9_GOVERNANCE"
+          ]
+        },
+        {
+          "name": "category",
+          "type": "text",
+          "notNull": true,
+          "enumValues": [
+            "mandatory",
+            "warning",
+            "informational"
+          ]
+        },
+        {
+          "name": "overridable",
+          "type": "boolean",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "val_id"
+      ],
+      "uniques": [],
+      "foreignKeys": [],
+      "checks": [
+        {
+          "name": "validation_rule_val_id_format_check",
+          "expression": "\"validation_rule\".\"val_id\" ~ '^VAL-[1-9][0-9]{3}$'",
+          "literals": [
+            "^VAL-[1-9][0-9]{3}$"
+          ],
+          "operators": [
+            "~"
+          ],
+          "numbers": []
+        }
+      ],
+      "indexes": []
+    }
+  ]
+}

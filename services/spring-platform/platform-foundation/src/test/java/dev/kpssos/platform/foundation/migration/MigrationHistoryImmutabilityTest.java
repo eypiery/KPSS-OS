@@ -47,6 +47,8 @@ class MigrationHistoryImmutabilityTest {
     PINNED.put("V013__account_lifecycle_status_events_and_deletion_request.sql", "6abf5ea9f05bd1d7b55b847784d6a838db3ce406c59420b21d0a31b4075b3e6e");
     PINNED.put("V014__account_lifecycle_transition_matrix_and_restrictions.sql", "d7391bffc241ef0449f8202d123de662b291d558258c8c2e7a0968f4317d3883");
     PINNED.put("V015__account_lifecycle_deletion_grace_window.sql", "4922f1ce0dae11fb83933f6e77486cc1e18bbaa7d002ca3047c52f06f90efe9e");
+    // Wave 5 W5-A — Knowledge Engine provisioning (the first Wave 5 migration, brief C1)
+    PINNED.put("V016__provision_knowledge_engine.sql", "a42acb17b5d92b6d1bc9c7ea19a2bc8d19d5b0cc5dc45f3de06a389d6290f8d0");
   }
 
   @Test

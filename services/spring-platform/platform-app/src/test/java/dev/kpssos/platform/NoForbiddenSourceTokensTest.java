@@ -20,6 +20,11 @@ import org.junit.jupiter.api.Test;
  * <p>Wave 2 W2-B: {@code AccountStanding} is now a legitimate Account Lifecycle domain type,
  * so it is no longer forbidden; {@code ke_role} / {@code keRole} are added (Knowledge Engine
  * roles stay a Wave-5 concern), and {@code platform-account/src/main} joins the scan.
+ *
+ * <p>Wave 5 W5-A: {@code platform-knowledge-engine/src/main} joins the scan. The authoring role
+ * tokens stay forbidden there too (brief C11 / T2): the Spring mirror table is named
+ * {@code knowledge_engine_role_grant} and the Core role enum is mirrored as text + CHECK, so
+ * neither literal is ever needed in Spring sources or migration SQL.
  */
 class NoForbiddenSourceTokensTest {
 
@@ -55,6 +60,7 @@ class NoForbiddenSourceTokensTest {
             "platform-curriculum",
             "platform-exam-catalog",
             "platform-preparation",
+            "platform-knowledge-engine",
             "platform-app")) {
       roots.add(moduleRoot.resolve(module + "/src/main"));
       roots.add(moduleRoot.resolve("../" + module + "/src/main"));

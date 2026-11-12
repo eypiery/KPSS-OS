@@ -4,6 +4,7 @@ import dev.kpssos.platform.account.AccountLifecycleModule;
 import dev.kpssos.platform.curriculum.CurriculumRegistryModule;
 import dev.kpssos.platform.examcatalog.ExamCatalogModule;
 import dev.kpssos.platform.foundation.FoundationModule;
+import dev.kpssos.platform.knowledgeengine.KnowledgeEngineModule;
 import dev.kpssos.platform.preparation.PreparationModule;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
@@ -14,7 +15,8 @@ import org.springframework.context.annotation.Import;
  *
  * <p>It imports the technical {@link FoundationModule} and the business bounded contexts:
  * {@link AccountLifecycleModule} (Wave 2 W2-B), {@link CurriculumRegistryModule} (Wave 3 W3-B),
- * {@link ExamCatalogModule} (Wave 3 W3-C) and {@link PreparationModule} (Wave 3 W3-D) — sibling
+ * {@link ExamCatalogModule} (Wave 3 W3-C), {@link PreparationModule} (Wave 3 W3-D) and
+ * {@link KnowledgeEngineModule} (Wave 5 W5-A, non-authoritative, off by default) — sibling
  * JAR modules in the SAME monolith, each with its own {@code @Configuration}, its own logical
  * schema, its own non-privileged DB role and its own datastore boundary. Each context's beans are gated on its own {@code
  * kpss.platform.<context>.datasource.jdbc-url}; absent = that context is not wired. No
@@ -30,7 +32,8 @@ import org.springframework.context.annotation.Import;
   AccountLifecycleModule.class,
   CurriculumRegistryModule.class,
   ExamCatalogModule.class,
-  PreparationModule.class
+  PreparationModule.class,
+  KnowledgeEngineModule.class
 })
 public class PlatformApplication {
 

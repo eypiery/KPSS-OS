@@ -38,6 +38,7 @@
     <module>platform-curriculum</module>
     <module>platform-exam-catalog</module>
     <module>platform-preparation</module>
+    <module>platform-knowledge-engine</module>
     <module>platform-app</module>
   </modules>
 

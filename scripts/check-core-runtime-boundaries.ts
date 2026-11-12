@@ -458,7 +458,15 @@ export const dbConnectionOwnership: DbConnectionOwner[] = [
     label: "Core / residual database",
     envVars: ["DATABASE_URL", "TEST_DATABASE_URL", "DATABASE_READ_URL"],
     // W3-N3: the LOCAL-only, read-only Core curriculum snapshot exporter (refuses any non-local DATABASE_URL).
-    allowedPathPrefixes: ["src/", "scripts/check-test-env.ts", "scripts/migrate-test-db.ts", "scripts/export-curriculum-snapshot.ts"],
+    // W5-A: the build-time KE schema-manifest generator imports only the Core Drizzle KE table definitions
+    // (never opens a connection) to emit the Spring V016 mirror manifest.
+    allowedPathPrefixes: [
+      "src/",
+      "scripts/check-test-env.ts",
+      "scripts/migrate-test-db.ts",
+      "scripts/export-curriculum-snapshot.ts",
+      "services/spring-platform/scripts/generate-ke-schema-manifest.ts",
+    ],
   },
   {
     ownerKey: "planner",

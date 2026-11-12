@@ -1,0 +1,103 @@
+package dev.kpssos.platform.knowledgeengine;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import dev.kpssos.platform.foundation.FoundationProperties;
+import dev.kpssos.platform.foundation.logging.StructuredLogger;
+import dev.kpssos.platform.foundation.outbox.EventBackbone;
+import dev.kpssos.platform.foundation.outbox.OutboxRelay;
+import dev.kpssos.platform.foundation.outbox.OutboxStore;
+import dev.kpssos.platform.foundation.persistence.ContextBoundDataSource;
+import io.opentelemetry.api.OpenTelemetry;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+
+/**
+ * The Knowledge Engine authoring bounded context (MIGRATION_ROADMAP §M15, Wave 5 W5-A).
+ *
+ * <p>{@code @Import}-ed by {@code PlatformApplication}, a sibling module in the SAME modular
+ * monolith — not a separate deployable. Wired only when {@code
+ * kpss.platform.knowledgeengine.datasource.jdbc-url} is present; a deployment without it is
+ * unaffected — no bean, no readiness check. Disabled by default.
+ *
+ * <p>Its datastore is a {@link ContextBoundDataSource} (context {@code "knowledge-engine"}): it
+ * authenticates as the context's OWN non-privileged role ({@code kpss_knowledge_engine_app}) and
+ * pins {@code search_path} to its OWN {@code knowledge_engine} schema. It NEVER injects the
+ * foundation {@code RuntimeDatabase} or a sibling context's datasource, and holds NO grant on a
+ * sibling schema.
+ *
+ * <p>W5-A scope: schema/datastore ownership, the startup privilege guard, readiness, a thin
+ * repository seam and outbox wiring. NON-AUTHORITATIVE: Core stays the authoring authority; there is
+ * no backfill, no shadow consumer, no HTTP route and no provider connection here.
+ */
+@Configuration(proxyBeanMethods = false)
+@ConditionalOnProperty(prefix = "kpss.platform.knowledgeengine.datasource", name = "jdbc-url")
+@EnableConfigurationProperties(KnowledgeEngineProperties.class)
+public class KnowledgeEngineModule {
+
+  /** The {@link ContextBoundDataSource} context name of the runtime pool. */
+  public static final String CONTEXT_NAME = "knowledge-engine";
+
+  @Bean(destroyMethod = "close")
+  public ContextBoundDataSource knowledgeEngineDataSource(KnowledgeEngineProperties properties) {
+    KnowledgeEngineProperties.Datasource ds = properties.datasource();
+    String schema = KnowledgeEngineSchema.requireCanonical(ds.schema());
+    return ContextBoundDataSource.create(
+        new ContextBoundDataSource.Spec(
+            CONTEXT_NAME,
+            ds.jdbcUrl(),
+            schema,
+            ds.username(),
+            ds.password(),
+            ds.maxPoolSize(),
+            ds.connectTimeoutSeconds(),
+            ds.socketTimeoutSeconds()));
+  }
+
+  @Bean
+  public KnowledgeEngineRuntimePrivilegeGuard knowledgeEngineRuntimePrivilegeGuard(
+      ContextBoundDataSource knowledgeEngineDataSource, StructuredLogger structuredLogger) {
+    return new KnowledgeEngineRuntimePrivilegeGuard(knowledgeEngineDataSource, structuredLogger);
+  }
+
+  /** This context's OWN outbox store (§M28 "a future bounded context owns its OWN outbox"). */
+  @Bean
+  public OutboxStore knowledgeEngineOutboxStore(ContextBoundDataSource knowledgeEngineDataSource, ObjectMapper objectMapper) {
+    return new OutboxStore(knowledgeEngineDataSource.jdbc(), objectMapper);
+  }
+
+  @Bean
+  public KnowledgeEngineRepository knowledgeEngineRepository(
+      ContextBoundDataSource knowledgeEngineDataSource, OutboxStore knowledgeEngineOutboxStore) {
+    return new PostgresKnowledgeEngineRepository(knowledgeEngineDataSource.dataSource(), knowledgeEngineOutboxStore);
+  }
+
+  @Bean
+  public KnowledgeEnginePersistenceProbe knowledgeEnginePersistenceProbe(
+      ContextBoundDataSource knowledgeEngineDataSource, StructuredLogger structuredLogger, OpenTelemetry openTelemetry) {
+    return new KnowledgeEnginePersistenceProbe(knowledgeEngineDataSource, structuredLogger, openTelemetry);
+  }
+
+  @Bean
+  public KnowledgeEngineReadinessCheck knowledgeEngineReadinessCheck(KnowledgeEnginePersistenceProbe knowledgeEnginePersistenceProbe) {
+    return new KnowledgeEngineReadinessCheck(knowledgeEnginePersistenceProbe);
+  }
+
+  /** Reuses the EXISTING {@link OutboxRelay} class — no second event backbone is built (§M28). */
+  @Bean
+  @ConditionalOnBean(EventBackbone.class)
+  public OutboxRelay knowledgeEngineOutboxRelay(
+      OutboxStore knowledgeEngineOutboxStore,
+      EventBackbone eventBackbone,
+      ContextBoundDataSource knowledgeEngineDataSource,
+      FoundationProperties properties) {
+    return new OutboxRelay(
+        knowledgeEngineOutboxStore,
+        eventBackbone,
+        new DataSourceTransactionManager(knowledgeEngineDataSource.dataSource()),
+        properties.outbox());
+  }
+}

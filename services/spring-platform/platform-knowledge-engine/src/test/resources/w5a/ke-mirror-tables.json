@@ -1,0 +1,40 @@
+{
+  "comment": "Wave 5 W5-A: the CLOSED set of Core authoring tables mirrored by V016 (same list as KnowledgeEngineSchema.MIRROR_TABLES). coreOnlyTables are Core Drizzle tables that are deliberately NOT mirrored (the W5-D1 producer outbox and stream). Any other PgTable exported from src/db/schema/knowledge-engine fails the manifest generator until it is classified here.",
+  "mirrorTables": [
+    "concept",
+    "concept_alias",
+    "concept_lifecycle_event",
+    "concept_redirect",
+    "glossary_entry",
+    "learning_objective",
+    "fact_node",
+    "fact_node_version",
+    "block",
+    "block_version",
+    "block_learning_objective",
+    "block_concept",
+    "block_fact_ref",
+    "page",
+    "page_learning_objective",
+    "page_block",
+    "quiz_assessment",
+    "derived_source",
+    "edge",
+    "validation_rule",
+    "validation_result",
+    "review_record",
+    "rfc",
+    "adr",
+    "exception_record",
+    "override_record",
+    "audit_log",
+    "governance_event",
+    "stale_dependency_queue",
+    "duplicate_check",
+    "content_health_metric"
+  ],
+  "coreOnlyTables": [
+    "ke_authoring_fact",
+    "ke_authoring_stream"
+  ]
+}

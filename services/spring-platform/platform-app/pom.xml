@@ -53,6 +53,13 @@
       <artifactId>platform-preparation</artifactId>
       <version>${project.version}</version>
     </dependency>
+    <!-- The Knowledge Engine bounded context (Wave 5 W5-A) — a sibling JAR module in the SAME
+         modular monolith — @Import-ed by PlatformApplication, its beans gated on config. -->
+    <dependency>
+      <groupId>dev.kpssos.platform</groupId>
+      <artifactId>platform-knowledge-engine</artifactId>
+      <version>${project.version}</version>
+    </dependency>
 
     <!-- test -->
     <dependency>
