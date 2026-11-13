@@ -49,6 +49,8 @@ class MigrationHistoryImmutabilityTest {
     PINNED.put("V015__account_lifecycle_deletion_grace_window.sql", "4922f1ce0dae11fb83933f6e77486cc1e18bbaa7d002ca3047c52f06f90efe9e");
     // Wave 5 W5-A — Knowledge Engine provisioning (the first Wave 5 migration, brief C1)
     PINNED.put("V016__provision_knowledge_engine.sql", "a42acb17b5d92b6d1bc9c7ea19a2bc8d19d5b0cc5dc45f3de06a389d6290f8d0");
+    // Wave 5 W5-K — Question Bank provisioning (brief C1: V017 = W5-K)
+    PINNED.put("V017__provision_question_bank.sql", "eca99bc912582c256724d05f20c529db45e5204a1a0e96b2602dfaf04fc849ce");
   }
 
   @Test

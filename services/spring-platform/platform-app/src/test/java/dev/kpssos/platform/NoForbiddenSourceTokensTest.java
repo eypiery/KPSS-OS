@@ -25,6 +25,9 @@ import org.junit.jupiter.api.Test;
  * tokens stay forbidden there too (brief C11 / T2): the Spring mirror table is named
  * {@code knowledge_engine_role_grant} and the Core role enum is mirrored as text + CHECK, so
  * neither literal is ever needed in Spring sources or migration SQL.
+ *
+ * <p>Wave 5 W5-K: {@code platform-question-bank/src/main} joins the scan (the Question Bank keeps
+ * its own {@code question_bank_role_grant} log, decision D4 — no Knowledge Engine role coupling).
  */
 class NoForbiddenSourceTokensTest {
 
@@ -61,6 +64,7 @@ class NoForbiddenSourceTokensTest {
             "platform-exam-catalog",
             "platform-preparation",
             "platform-knowledge-engine",
+            "platform-question-bank",
             "platform-app")) {
       roots.add(moduleRoot.resolve(module + "/src/main"));
       roots.add(moduleRoot.resolve("../" + module + "/src/main"));

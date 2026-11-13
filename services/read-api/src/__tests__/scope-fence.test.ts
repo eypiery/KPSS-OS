@@ -741,20 +741,22 @@ describe("W4-B scope fence — nothing beyond the substrate", () => {
     expect(pkg.name).toBe("@kpss/read-api");
   });
 
-  it("adds no Spring migration for the Read API: the Flyway chain is V001–V012, the Account Lifecycle V013 / V014 / V015 and the Knowledge Engine V016", () => {
+  it("adds no Spring migration for the Read API: the Flyway chain is V001–V012, the Account Lifecycle V013 / V014 / V015, the Knowledge Engine V016 and the Question Bank V017", () => {
     const dir = join(repoRoot, "services/spring-platform/platform-foundation/src/main/resources/db/migration");
     const migrations = readdirSync(dir).filter((f) => /^V\d+__.*\.sql$/.test(f));
     const versions = migrations.map((f) => Number(/^V(\d+)__/.exec(f)![1])).sort((a, b) => a - b);
-    expect(versions).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]);
+    expect(versions).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]);
     // V013 is the Wave 2 Account Lifecycle status-event / deletion-request migration and V014 the Account Lifecycle
     // transition matrix + restrictions (W2-OWN-1 / W2-OWN-2, decided 2026-11-11) and V015 the Account Lifecycle deletion grace
-    // window (W2-OWN-5, decided 2026-11-11), and V016 the Wave 5 W5-A Knowledge Engine provisioning — each pinned by name, and none ever touches a Read API / projection object
+    // window (W2-OWN-5, decided 2026-11-11), V016 the Wave 5 W5-A Knowledge Engine provisioning and V017 the Wave 5 W5-K
+    // Question Bank provisioning — each pinned by name, and none ever touches a Read API / projection object
     // (the read-api owns no Spring migration)
     for (const [prefix, name] of [
       ["V013__", "V013__account_lifecycle_status_events_and_deletion_request.sql"],
       ["V014__", "V014__account_lifecycle_transition_matrix_and_restrictions.sql"],
       ["V015__", "V015__account_lifecycle_deletion_grace_window.sql"],
       ["V016__", "V016__provision_knowledge_engine.sql"],
+      ["V017__", "V017__provision_question_bank.sql"],
     ] as const) {
       const pinned = migrations.filter((f) => f.startsWith(prefix));
       expect(pinned).toEqual([name]);

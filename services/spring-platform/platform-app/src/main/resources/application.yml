@@ -144,3 +144,19 @@ kpss:
     #   KPSS_PLATFORM_KNOWLEDGEENGINE_DATASOURCE_MAX_POOL_SIZE         — default 4
     #   KPSS_PLATFORM_KNOWLEDGEENGINE_DATASOURCE_CONNECT_TIMEOUT_SECONDS / _SOCKET_TIMEOUT_SECONDS — default 10 / 30
     # Readiness key: knowledge_engine. NON-AUTHORITATIVE: Core stays the authoring authority; no route, no backfill run.
+    # Question Bank bounded context (Wave 5 W5-K, §M15.3 / §M28) — NO keys are declared here on purpose (same discipline
+    # as above): dev.kpssos.platform.questionbank.QuestionBankModule is
+    # @ConditionalOnProperty(kpss.platform.questionbank.datasource.jdbc-url) and OFF by default. It is wired ONLY when
+    # KPSS_PLATFORM_QUESTIONBANK_DATASOURCE_JDBC_URL is set, alongside:
+    #   KPSS_PLATFORM_QUESTIONBANK_DATASOURCE_USERNAME / _PASSWORD — the context's OWN non-privileged runtime role
+    #       kpss_question_bank_app (V017 matrix: SELECT+INSERT on every table except question_version_secret, which is
+    #       INSERT-only with NO readable column (decision T6), and question_bank_role_grant, which is SELECT-only;
+    #       column-scoped UPDATE only on question (status, updated_at); table UPDATE only on platform_outbox; no DELETE;
+    #       no privilege outside question_bank). NOT the foundation runtime DataSource, NOT a schema owner.
+    #   KPSS_PLATFORM_QUESTIONBANK_DATASOURCE_SCHEMA                — default and only legal value "question_bank"
+    #   KPSS_PLATFORM_QUESTIONBANK_DATASOURCE_MAX_POOL_SIZE         — default 4
+    #   KPSS_PLATFORM_QUESTIONBANK_DATASOURCE_CONNECT_TIMEOUT_SECONDS / _SOCKET_TIMEOUT_SECONDS — default 10 / 30
+    # The OPTIONAL answer-key reader (T6) is wired only when the context is active AND
+    # KPSS_PLATFORM_QUESTIONBANK_SECURE_DATASOURCE_JDBC_URL (+ _USERNAME / _PASSWORD, role kpss_question_bank_secure:
+    # SELECT on question_version_secret and nothing else) is ALSO set. It is not set anywhere by default (its transport
+    # is a later wave) and is never part of readiness. Readiness key: question_bank. No route.

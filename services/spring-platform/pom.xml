@@ -39,6 +39,7 @@
     <module>platform-exam-catalog</module>
     <module>platform-preparation</module>
     <module>platform-knowledge-engine</module>
+    <module>platform-question-bank</module>
     <module>platform-app</module>
   </modules>
 
