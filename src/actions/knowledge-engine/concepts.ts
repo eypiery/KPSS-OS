@@ -4,6 +4,7 @@ import type { Concept } from "@/domain/knowledge-engine/shared/entities";
 import { ConceptId } from "@/domain/knowledge-engine/shared/ids";
 import type { MergeRejected } from "@/services/knowledge-engine/concept.service";
 import type { Result } from "@/domain/knowledge-engine/shared/result";
+import { withKeActor } from "@/application/ke-authoring-facts";
 import { requireKeRole } from "./auth";
 import {
   addConceptAliasCore,
@@ -53,25 +54,25 @@ import {
 export async function createConcept(input: CreateConceptActionInput): Promise<Concept> {
   const parsed = createConceptSchema.parse(input);
   const actor = await requireKeRole();
-  return createConceptCore({ ...parsed, actingAs: actor.role });
+  return withKeActor(actor, () => createConceptCore({ ...parsed, actingAs: actor.role }));
 }
 
 export async function addConceptAlias(input: AddConceptAliasActionInput): Promise<void> {
   const parsed = addConceptAliasSchema.parse(input);
   const actor = await requireKeRole();
-  return addConceptAliasCore({ ...parsed, actingAs: actor.role });
+  return withKeActor(actor, () => addConceptAliasCore({ ...parsed, actingAs: actor.role }));
 }
 
 export async function renameConcept(input: RenameConceptActionInput): Promise<Concept> {
   const parsed = renameConceptSchema.parse(input);
   const actor = await requireKeRole();
-  return renameConceptCore({ ...parsed, actor: actor.userId });
+  return withKeActor(actor, () => renameConceptCore({ ...parsed, actor: actor.userId }));
 }
 
 export async function mergeConcepts(input: MergeConceptsActionInput): Promise<Result<void, MergeRejected>> {
   const parsed = mergeConceptsSchema.parse(input);
   const actor = await requireKeRole();
-  return mergeConceptsCore({ ...parsed, actor: actor.userId });
+  return withKeActor(actor, () => mergeConceptsCore({ ...parsed, actor: actor.userId }));
 }
 
 export async function splitConcept(
@@ -79,17 +80,17 @@ export async function splitConcept(
 ): Promise<{ readonly originalConceptId: ReturnType<typeof ConceptId> }> {
   const parsed = splitConceptSchema.parse(input);
   const actor = await requireKeRole();
-  return splitConceptCore({ ...parsed, actor: actor.userId });
+  return withKeActor(actor, () => splitConceptCore({ ...parsed, actor: actor.userId }));
 }
 
 export async function deprecateConcept(input: DeprecateConceptActionInput): Promise<void> {
   const parsed = deprecateConceptSchema.parse(input);
   const actor = await requireKeRole();
-  return deprecateConceptCore({ ...parsed, actor: actor.userId });
+  return withKeActor(actor, () => deprecateConceptCore({ ...parsed, actor: actor.userId }));
 }
 
 export async function redirectConcept(input: RedirectConceptActionInput): Promise<void> {
   const parsed = redirectConceptSchema.parse(input);
   const actor = await requireKeRole();
-  return redirectConceptCore({ ...parsed, actor: actor.userId });
+  return withKeActor(actor, () => redirectConceptCore({ ...parsed, actor: actor.userId }));
 }

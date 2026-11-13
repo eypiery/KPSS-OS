@@ -5,6 +5,7 @@ import type { KeStatus } from "@/domain/knowledge-engine/shared/enums";
 import type { Result } from "@/domain/knowledge-engine/shared/result";
 import type { BlockCreationRejected, PromotionRejected } from "@/services/knowledge-engine/block.service";
 import type { InvalidTransition } from "@/services/knowledge-engine/lifecycle.service";
+import { withKeActor } from "@/application/ke-authoring-facts";
 import { requireKeRole } from "./auth";
 import { createBlockCore, createBlockVersionCore, promoteBlockUpdateVersionCore, submitBlockForReviewCore } from "./blocks.core";
 import {
@@ -51,13 +52,13 @@ import {
 export async function createBlock(input: CreateBlockActionInput): Promise<Result<Block, BlockCreationRejected>> {
   const parsed = createBlockActionSchema.parse(input);
   const actor = await requireKeRole();
-  return createBlockCore({ ...parsed, actingAs: actor.role });
+  return withKeActor(actor, () => createBlockCore({ ...parsed, actingAs: actor.role }));
 }
 
 export async function createBlockVersion(input: CreateBlockVersionActionInput): Promise<BlockVersion> {
   const parsed = createBlockVersionActionSchema.parse(input);
   const actor = await requireKeRole();
-  return createBlockVersionCore({ ...parsed, createdBy: actor.userId, actingAs: actor.role });
+  return withKeActor(actor, () => createBlockVersionCore({ ...parsed, createdBy: actor.userId, actingAs: actor.role }));
 }
 
 export async function submitBlockForReview(
@@ -65,7 +66,7 @@ export async function submitBlockForReview(
 ): Promise<Result<KeStatus, InvalidTransition>> {
   const parsed = submitBlockForReviewActionSchema.parse(input);
   const actor = await requireKeRole();
-  return submitBlockForReviewCore({ ...parsed, actingAs: actor.role });
+  return withKeActor(actor, () => submitBlockForReviewCore({ ...parsed, actingAs: actor.role }));
 }
 
 /**
@@ -81,5 +82,5 @@ export async function promoteBlockUpdateVersion(
 ): Promise<Result<Block, PromotionRejected>> {
   const parsed = promoteBlockUpdateVersionActionSchema.parse(input);
   const actor = await requireKeRole();
-  return promoteBlockUpdateVersionCore({ ...parsed, actingAs: actor.role });
+  return withKeActor(actor, () => promoteBlockUpdateVersionCore({ ...parsed, actingAs: actor.role }));
 }

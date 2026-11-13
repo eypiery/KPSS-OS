@@ -2,7 +2,7 @@
 
 import type { z } from "zod";
 import type { ValidationRunResult } from "@/domain/knowledge-engine/shared/validation-report";
-import { requireAuthenticatedUser } from "./auth";
+import { requireAuthenticatedUser, resolveKeActorIfAssigned, withKeActorIfAssigned } from "./auth";
 import { runValidationCore, runValidationSchema } from "./validation.core";
 
 /**
@@ -16,6 +16,9 @@ import { runValidationCore, runValidationSchema } from "./validation.core";
  * gerekçe orada).
  */
 export async function runValidation(input: z.infer<typeof runValidationSchema>): Promise<ValidationRunResult> {
-  await requireAuthenticatedUser();
-  return runValidationCore(input);
+  const user = await requireAuthenticatedUser();
+  // W5-D1b — `validation.run` emits an authoring fact but carries no KE-role gate (Architecture §7 "any producer"):
+  // bind the caller's KE actor when they hold one (read-only lookup, authorization unchanged).
+  const actor = await resolveKeActorIfAssigned(user.id);
+  return withKeActorIfAssigned(actor, () => runValidationCore(input));
 }

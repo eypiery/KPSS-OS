@@ -4,6 +4,7 @@ import { profiles } from "@/db/schema";
 import { withRlsDb } from "@/db/rls-client";
 import { getAuthenticatedUser } from "@/lib/supabase/server";
 import { assertWriteRateLimit } from "@/lib/rate-limit";
+import { withKeActor } from "@/application/ke-authoring-facts";
 
 /**
  * Knowledge Engine Server Actions — kimlik doğrulama.
@@ -97,4 +98,26 @@ export async function requireKeRoleAmong(allowed: readonly Role[]): Promise<Auth
     throw new Error(`Bu işlem yalnızca şu rol(ler) için izinlidir: ${allowed.join(", ")}.`);
   }
   return actor;
+}
+
+/**
+ * W5-D1b (brief §7 W2-5) — actor attribution for the KE actions that emit an authoring fact but carry NO KE-role gate
+ * by design (`validation.run`, `review.assert_exit`, `governance.record_audit_log`: "any producer" / audit). It is a
+ * READ-ONLY lookup: unlike `requireKeRole()` it never throws for a missing role and applies no rate limit, so the
+ * actions' authorization behaviour is unchanged. `authenticatedUserId` is ONLY the id `requireAuthenticatedUser()`
+ * returned (never client input).
+ */
+export async function resolveKeActorIfAssigned(authenticatedUserId: string): Promise<AuthorizedActor | null> {
+  const role = await resolveKeRoleForUser(authenticatedUserId);
+  return role ? { userId: authenticatedUserId, role } : null;
+}
+
+/**
+ * Runs `fn` with the KE actor bound (`withKeActor`) when the caller holds a KE role; otherwise runs it unbound, and the
+ * fact recorder falls back to deriving the actor (an unresolvable part becomes the explicit sentinel with
+ * `generated.actorSource = "unresolved"`, never presented as authenticated). Used ONLY by the role-less actions above;
+ * every `requireKeRole()`-gated action binds its actor with `withKeActor` directly.
+ */
+export function withKeActorIfAssigned<T>(actor: AuthorizedActor | null, fn: () => Promise<T>): Promise<T> {
+  return actor ? withKeActor(actor, fn) : fn();
 }

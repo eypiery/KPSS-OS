@@ -4,7 +4,8 @@ import type { Adr, AuditLogEntry, ExceptionRecord, OverrideRecord, Rfc } from "@
 import type { ReleaseType } from "@/domain/knowledge-engine/shared/enums";
 import type { Result } from "@/domain/knowledge-engine/shared/result";
 import type { ExceptionRejected, RfcRejected, TransferOwnershipRejected } from "@/services/knowledge-engine/governance.service";
-import { requireAuthenticatedUser, requireKeRole } from "./auth";
+import { withKeActor } from "@/application/ke-authoring-facts";
+import { requireAuthenticatedUser, requireKeRole, resolveKeActorIfAssigned, withKeActorIfAssigned } from "./auth";
 import { assertWriteRateLimit } from "@/lib/rate-limit";
 import {
   advanceRfcStageCore,
@@ -71,19 +72,19 @@ import {
 export async function proposeRfc(input: ProposeRfcActionInput): Promise<Rfc> {
   proposeRfcActionSchema.parse(input);
   const actor = await requireKeRole();
-  return proposeRfcCore({ proposedBy: actor.userId, actingAs: actor.role });
+  return withKeActor(actor, () => proposeRfcCore({ proposedBy: actor.userId, actingAs: actor.role }));
 }
 
 export async function advanceRfcStage(input: AdvanceRfcStageActionInput): Promise<Result<Rfc, RfcRejected>> {
   const parsed = advanceRfcStageActionSchema.parse(input);
   const actor = await requireKeRole();
-  return advanceRfcStageCore({ rfcId: parsed.rfcId, toStage: parsed.toStage, actingAs: actor.role });
+  return withKeActor(actor, () => advanceRfcStageCore({ rfcId: parsed.rfcId, toStage: parsed.toStage, actingAs: actor.role }));
 }
 
 export async function recordAdr(input: RecordAdrActionInput): Promise<Adr> {
   const parsed = recordAdrActionSchema.parse(input);
   const actor = await requireKeRole();
-  return recordAdrCore({ rfcId: parsed.rfcId, actingAs: actor.role });
+  return withKeActor(actor, () => recordAdrCore({ rfcId: parsed.rfcId, actingAs: actor.role }));
 }
 
 export async function grantException(
@@ -91,13 +92,13 @@ export async function grantException(
 ): Promise<Result<ExceptionRecord, ExceptionRejected>> {
   const parsed = grantExceptionActionSchema.parse(input);
   const actor = await requireKeRole();
-  return grantExceptionCore({ ...parsed, approverId: actor.userId, actingAs: actor.role });
+  return withKeActor(actor, () => grantExceptionCore({ ...parsed, approverId: actor.userId, actingAs: actor.role }));
 }
 
 export async function grantOverride(input: GrantOverrideActionInput): Promise<OverrideRecord> {
   const parsed = grantOverrideActionSchema.parse(input);
   const actor = await requireKeRole();
-  return grantOverrideCore({ ...parsed, approverId: actor.userId, actingAs: actor.role });
+  return withKeActor(actor, () => grantOverrideCore({ ...parsed, approverId: actor.userId, actingAs: actor.role }));
 }
 
 export async function transferOwnership(
@@ -105,7 +106,7 @@ export async function transferOwnership(
 ): Promise<Result<void, TransferOwnershipRejected>> {
   const parsed = transferOwnershipActionSchema.parse(input);
   const actor = await requireKeRole();
-  return transferOwnershipCore({ ...parsed, actorId: actor.userId, actingAs: actor.role });
+  return withKeActor(actor, () => transferOwnershipCore({ ...parsed, actorId: actor.userId, actingAs: actor.role }));
 }
 
 export async function recordAuditLog(input: RecordAuditLogActionInput): Promise<AuditLogEntry> {
@@ -115,7 +116,9 @@ export async function recordAuditLog(input: RecordAuditLogActionInput): Promise<
   // has no KE-role gate, so it does NOT pass through `requireKeRole()`; guard
   // it here so it cannot be used to flood `governance_event`.
   await assertWriteRateLimit(user.id, "ke_mutation");
-  return recordAuditLogCore({ ...parsed, actorId: user.id });
+  // W5-D1b — bind the caller's KE actor for the fact when they hold a KE role (read-only lookup, no new gate).
+  const actor = await resolveKeActorIfAssigned(user.id);
+  return withKeActorIfAssigned(actor, () => recordAuditLogCore({ ...parsed, actorId: user.id }));
 }
 
 export async function determineReleaseType(input: DetermineReleaseTypeActionInput): Promise<ReleaseType> {

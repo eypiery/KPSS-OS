@@ -3,6 +3,7 @@
 import type { Page } from "@/domain/knowledge-engine/shared/entities";
 import type { Result } from "@/domain/knowledge-engine/shared/result";
 import type { PageCompositionRejected } from "@/services/knowledge-engine/page.service";
+import { withKeActor } from "@/application/ke-authoring-facts";
 import { requireKeRole } from "./auth";
 import { appendBlockToPageCore, composePageCore } from "./pages.core";
 import {
@@ -34,7 +35,7 @@ import {
 export async function composePage(input: ComposePageActionInput): Promise<Page> {
   const parsed = composePageActionSchema.parse(input);
   const actor = await requireKeRole();
-  return composePageCore({ ...parsed, actingAs: actor.role });
+  return withKeActor(actor, () => composePageCore({ ...parsed, actingAs: actor.role }));
 }
 
 export async function appendBlockToPage(
@@ -42,5 +43,5 @@ export async function appendBlockToPage(
 ): Promise<Result<void, PageCompositionRejected>> {
   const parsed = appendBlockToPageActionSchema.parse(input);
   const actor = await requireKeRole();
-  return appendBlockToPageCore({ ...parsed, actingAs: actor.role });
+  return withKeActor(actor, () => appendBlockToPageCore({ ...parsed, actingAs: actor.role }));
 }

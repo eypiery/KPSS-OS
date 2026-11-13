@@ -7,7 +7,8 @@ import type {
   ExitGateResult,
   InvalidReviewSubmission,
 } from "@/services/knowledge-engine/review.service";
-import { requireAuthenticatedUser, requireKeRole } from "./auth";
+import { withKeActor } from "@/application/ke-authoring-facts";
+import { requireAuthenticatedUser, requireKeRole, resolveKeActorIfAssigned, withKeActorIfAssigned } from "./auth";
 import {
   assertReviewEntryCore,
   assertReviewExitCore,
@@ -51,8 +52,11 @@ export async function assertReviewEntry(input: AssertReviewEntryActionInput): Pr
 }
 
 export async function assertReviewExit(input: AssertReviewExitActionInput): Promise<ExitGateResult> {
-  await requireAuthenticatedUser();
-  return assertReviewExitCore(input);
+  const user = await requireAuthenticatedUser();
+  // W5-D1b — `review.assert_exit` writes `validation_result` rows (an authoring fact) but has no KE-role gate:
+  // bind the caller's KE actor when they hold one (read-only lookup, authorization unchanged).
+  const actor = await resolveKeActorIfAssigned(user.id);
+  return withKeActorIfAssigned(actor, () => assertReviewExitCore(input));
 }
 
 export async function submitReviewOutcome(
@@ -60,11 +64,11 @@ export async function submitReviewOutcome(
 ): Promise<Result<ReviewRecord, InvalidReviewSubmission>> {
   const parsed = submitReviewOutcomeActionSchema.parse(input);
   const actor = await requireKeRole();
-  return submitReviewOutcomeCore({ ...parsed, reviewerId: actor.userId, actingAs: actor.role });
+  return withKeActor(actor, () => submitReviewOutcomeCore({ ...parsed, reviewerId: actor.userId, actingAs: actor.role }));
 }
 
 export async function openSourceDefectEscalation(input: OpenSourceDefectEscalationActionInput): Promise<void> {
   const parsed = openSourceDefectEscalationActionSchema.parse(input);
   const actor = await requireKeRole();
-  return openSourceDefectEscalationCore({ ...parsed, actingAs: actor.role });
+  return withKeActor(actor, () => openSourceDefectEscalationCore({ ...parsed, actingAs: actor.role }));
 }

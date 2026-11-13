@@ -2,6 +2,7 @@
 
 import type { Edge } from "@/domain/knowledge-engine/shared/entities";
 import type { EdgeRejected } from "@/services/knowledge-engine/graph.service";
+import { withKeActor } from "@/application/ke-authoring-facts";
 import { requireAuthenticatedUser, requireKeRole } from "./auth";
 import { getFactFanOutCore, getLearningPathCore, getPrerequisitesOfCore, proposeEdgeCore } from "./edges.core";
 import {
@@ -40,7 +41,7 @@ export async function proposeEdge(
 ): Promise<{ ok: true; edge: Edge } | { ok: false; error: EdgeRejected }> {
   const parsed = proposeEdgeActionSchema.parse(input);
   const actor = await requireKeRole();
-  return proposeEdgeCore({ ...parsed, actingAs: actor.role });
+  return withKeActor(actor, () => proposeEdgeCore({ ...parsed, actingAs: actor.role }));
 }
 
 export async function getLearningPath(input: LearningPathActionInput): Promise<readonly string[]> {

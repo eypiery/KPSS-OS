@@ -7,6 +7,7 @@ import type {
   FactNodeCreationRejected,
   FactNodePromotionRejected,
 } from "@/services/knowledge-engine/fact-node.service";
+import { withKeActor } from "@/application/ke-authoring-facts";
 import { requireKeRole, requireKeRoleAmong } from "./auth";
 import { approveFactNodeVersionCore, createFactNodeCore, createFactNodeVersionCore, promoteFactNodeVersionCore } from "./facts.core";
 import {
@@ -51,13 +52,13 @@ export async function createFactNode(
 ): Promise<Result<FactNode, FactNodeCreationRejected>> {
   const parsed = createFactNodeActionSchema.parse(input);
   const actor = await requireKeRole();
-  return createFactNodeCore({ ...parsed, actingAs: actor.role });
+  return withKeActor(actor, () => createFactNodeCore({ ...parsed, actingAs: actor.role }));
 }
 
 export async function createFactNodeVersion(input: CreateFactNodeVersionActionInput): Promise<FactNodeVersion> {
   const parsed = createFactNodeVersionActionSchema.parse(input);
   const actor = await requireKeRole();
-  return createFactNodeVersionCore({ ...parsed, actingAs: actor.role });
+  return withKeActor(actor, () => createFactNodeVersionCore({ ...parsed, actingAs: actor.role }));
 }
 
 /**
@@ -78,7 +79,7 @@ export async function approveFactNodeVersion(
 ): Promise<Result<ReviewRecord, FactNodeApprovalRejected>> {
   const parsed = approveFactNodeVersionActionSchema.parse(input);
   const actor = await requireKeRoleAmong(["reviewer"]);
-  return approveFactNodeVersionCore({ ...parsed, reviewerId: actor.userId, actingAs: actor.role });
+  return withKeActor(actor, () => approveFactNodeVersionCore({ ...parsed, reviewerId: actor.userId, actingAs: actor.role }));
 }
 
 /**
@@ -94,5 +95,5 @@ export async function promoteFactNodeVersion(
 ): Promise<Result<FactNode, FactNodePromotionRejected>> {
   const parsed = promoteFactNodeVersionActionSchema.parse(input);
   const actor = await requireKeRole();
-  return promoteFactNodeVersionCore({ ...parsed, actingAs: actor.role });
+  return withKeActor(actor, () => promoteFactNodeVersionCore({ ...parsed, actingAs: actor.role }));
 }
