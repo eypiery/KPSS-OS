@@ -485,3 +485,24 @@ Rules:
 11. **Pool ids are not edit-stable** (step renumbering, sibling-dependent membership). Re-importing at a new revision appends; historical `game_answers.item_id` values resolve only through `legacy_item_map`.
 12. **The `ke_role` model gap.** Core is single-valued and Spring is multi-row; the Wave 5 mirror is 1:1. Widening it needs a Governance RFC.
 13. **Docker dependency.** Every `*IT` and failsafe gate needs Docker Desktop running. PGlite must not be used for concurrency or gapless tests (use the PG17 lane).
+---
+
+## 7. Window decisions (tech lead, recorded during execution)
+
+### After W1 (A, C-ts, D1a)
+- **W1-1:** run the curriculum gate as `mvnw -pl platform-curriculum -am verify` (`-am` is required; without it a stale `platform-foundation` from `~/.m2` is used).
+- **W1-2:** the Supabase TEST project named in `.env.test.local` no longer exists, so Core integration tests skip by default. The KE real-PG17 lane runs against a local throwaway PG17 (migrated + `validation-registry` seeded). The two Supabase-Auth suites (`authz.integration`, governance RLS describe) stay environment-blocked until a TEST project is restored (`DEFERRED_EXTERNAL_GATES` item for W5-O).
+- **W1-3:** `services/spring-platform/scripts/generate-ke-schema-manifest.ts` is added to the Core owner's `allowedPathPrefixes` in `check-core-runtime-boundaries.ts` (it imports Drizzle table definitions only and never opens a connection), not to the tiny cross-DB exception list.
+- **W1-4 (hand-off to F/H):** `legacy_ke_artifact_map` allows one row per `legacy_ref` for life, and `knowledge_engine_role_grant` is a snapshot-per-`recorded_at` log with no revocation/empty-set marker and no runtime INSERT. Either need is a forward migration in the slice that needs it.
+
+### After W2 (B, C-java, D1, K)
+- **W2-1 (D1, fact size):** the exact 262 144-byte limit is a CHECK on `envelope_bytes`; the `envelope` jsonb carries a looser 524 288 backstop, and the W5-E relay re-checks the byte length before publishing. Accepted.
+- **W2-2 (D1, runtime validation):** fact admission uses the committed strict W5-C predicate (`packages/contracts/src/knowledge-engine-contracts.ts`), which is tested against the JSON Schema goldens, instead of a runtime Ajv call. Accepted; Ajv stays a test/contract-tool dependency for this path.
+- **W2-3 (D1, block bodies in facts):** `block.create_version` facts keep the full block body (quiz answer data included). The authoring stream is internal Core→Spring transport, never learner-facing; oversize bodies fail closed with `ENVELOPE_OVERSIZE`. Published events (W5-C) carry hashes only.
+- **W2-4 (D1, rejected promotes):** a rejected `block.promote_update_version` still emits a fact under that op name with only `validation_result` effects; consumers (G1/H) read success from `publication`.
+- **W2-5 (actor attribution, before E/H):** every KE mutation Server Action in `src/actions/knowledge-engine/*.ts` must wrap its `*Core(...)` call in `withKeActor({ userId, role }, …)` using the actor `requireKeRole()` resolved, so no fact carries the sentinel actor with `actorSource='unresolved'`. Assigned to slice **W5-D1b** in W3.
+- **W2-6 (T6 vs W5-M):** option (a). The secret-reading deriver does NOT live in `delivery/`. W5-M puts `QuestionArtifactDeriver` in a new `questionbank/derivation/**` package (owned by M) that is the only reader of the secret repository and writes derived artifacts; `delivery/` reads only derived artifacts. K's `QuestionBankArchTest.delivery_never_depends_on_the_secret_plane` stays as is, and M adds `derivation` to the allowed sibling list only through K's ArchTest in M's registration step.
+- **W2-7 (V017 pinned choices, binding for L/M/N):** extra `secret` sub-package; 0-based option positions; `legacy_item_map` dispositions `QUESTION_VERSION` / `DUPLICATE` / `NOT_IMPORTED` (any other needs a reason); `question_bank_role_grant` is an append-only GRANT/REVOKE event log; owner columns fixed at INSERT; origin composite FK; gapless publishing via `previous_publish_sequence`; `is_learner_option_list` option shape.
+- **W2-8 (D4):** `kpss_question_bank_runtime` has SELECT only on `question_bank_role_grant` (V016 precedent). A governance command that writes grants needs a dedicated writer role in a forward migration.
+- **W2-9 (L):** four-eyes before publish (a published AUTHORED version must reference an approving review of its `source_revision`) is a W5-L application invariant proven by W5-L ITs, not a database constraint.
+- **W2-10:** `canonical/KeEcmaNumberToString` (C) and `domain/ecma/EcmaNumberFormat` (B) are two ES Number-to-String implementations; W5-I adds a cross-test that they agree on the B corpus number cases.
