@@ -1,6 +1,7 @@
 /**
- * W5-E — the KE authoring snapshot exporter against REAL PostgreSQL 17 (the KE test database: every Core migration +
- * validation registry seed). Proven here (brief §4 W5-E "snapshot under concurrent writes: W fixed, stale cursor
+ * W5-E — the KE authoring snapshot exporter against REAL PostgreSQL 17 (a PRIVATE throwaway Core database on the KE
+ * test server, provisioned for this file with every Core migration + the validation registry seed by
+ * `ke-private-core-db.ts`, dropped afterwards). Proven here (brief §4 W5-E "snapshot under concurrent writes: W fixed, stale cursor
  * rejected; byte-reproducible for a fixed DB", §7 W3-6 layout):
  *   - every one of the 32 tables is emitted in the golden FK order, pages are valid `KeGetAuthoringSnapshotResponse`s,
  *     rows ascend by their key columns (uuid / text under COLLATE "C" = UTF-8 byte order, integers numerically), and
@@ -11,8 +12,9 @@
  *   - the stateless page API rejects a continuation once the database moved past W (`SNAPSHOT_STALE`) and a cursor
  *     issued for another watermark (`INVALID_CURSOR`), and reproduces the export page for page when quiet;
  *   - two exports at the same W write byte-identical `page-NNNNNN.json` directories; the T4 number census is clean.
- * Other integration files write KE rows concurrently, so "same W" comparisons retry until two reads see the same W.
- * Without a reachable database every test is SKIPPED, never passed.
+ * Isolation: no other integration file writes to this file's database, so the database is quiet between this file's own
+ * ops and every "same W" comparison is asserted directly (no retry): two reads with no op in between MUST see the same
+ * W. Without a reachable database every test is SKIPPED, never passed.
  */
 
 import fs from "node:fs";
@@ -31,11 +33,9 @@ import {
   type KeGetAuthoringSnapshotResponse,
   type KeLegacyMutationRecordedEvent,
 } from "@kpss/contracts";
-import { db } from "@/db/client";
 import { UserId } from "@/domain/knowledge-engine/shared/ids";
 import { keAuthoringRowHash } from "@/lib/knowledge-engine/content-hash";
-import { keDbAvailable } from "@/repositories/knowledge-engine/drizzle/__tests__/ke-test-db";
-import { createTestWiring } from "@/services/knowledge-engine/drizzle/__tests__/wiring";
+import { sharedKeDbReachable, usePrivateKeCoreDb } from "./ke-private-core-db";
 import {
   KeAuthoringSnapshotError,
   exportKeAuthoringSnapshot,
@@ -46,26 +46,46 @@ import {
 } from "../authoring-snapshot";
 import { exportKeAuthoringSnapshotToDirectory, keSnapshotPageFileName } from "../../../../scripts/ke/export-authoring-snapshot";
 
-const dbReachable = await keDbAvailable();
+// NOTE: nothing imported statically may load `@/db/client` / `@/lib/env` — the shared pool must be built AFTER
+// `DATABASE_URL` points at this file's private Core database (see beforeAll).
+const dbReachable = await sharedKeDbReachable();
 const dbIt = it.skipIf(!dbReachable);
 const GOLDEN = JSON.parse(
   fs.readFileSync(path.resolve(__dirname, "../../../../contracts/conformance/knowledge-engine.get-authoring-snapshot.v1.golden.json"), "utf-8"),
 ) as { pages: { name: string; page: KeGetAuthoringSnapshotResponse; rowHashes: string[] }[] };
 
-const wiring = createTestWiring();
+type Wiring = ReturnType<typeof import("@/services/knowledge-engine/drizzle/__tests__/wiring").createTestWiring>;
+type Db = typeof import("@/db/client").db;
+let wiring: Wiring;
+let db: Db;
+let privateCore: Awaited<ReturnType<typeof usePrivateKeCoreDb>> | undefined;
+let closeSharedPools: (() => Promise<void>) | undefined;
 let client: postgres.Sql;
 let runner: KeSqlRunner;
 const tempDirs: string[] = [];
 
 beforeAll(async () => {
   if (!dbReachable) return;
-  client = postgres(process.env.DATABASE_URL as string, { max: 2, prepare: false, onnotice: () => undefined });
+  privateCore = await usePrivateKeCoreDb("snapshot_core");
+  // DATABASE_URL now names the private Core: the shared pool (and so the services' repositories) is built against it
+  const [{ createTestWiring }, client_, { pgClient }] = await Promise.all([
+    import("@/services/knowledge-engine/drizzle/__tests__/wiring"),
+    import("@/db/client"),
+    import("@/db/pg-client"),
+  ]);
+  db = client_.db;
+  closeSharedPools = () => pgClient.end({ timeout: 1 });
+  const [{ current_database: servicesDb }] = (await db.execute(sql`select current_database()`)) as unknown as { current_database: string }[];
+  if (servicesDb !== privateCore.name) throw new Error(`the KE services write to ${servicesDb}, not to this file's private Core database`);
+  wiring = createTestWiring();
+  client = postgres(privateCore.url, { max: 2, prepare: false, onnotice: () => undefined });
   runner = kePostgresJsRunner(client);
-});
+}, 120_000);
 
 afterAll(async () => {
   for (const dir of tempDirs) fs.rmSync(dir, { recursive: true, force: true });
   await client?.end({ timeout: 1 });
+  await privateCore?.release(closeSharedPools);
 });
 
 async function createConcept(): Promise<string> {
@@ -114,16 +134,6 @@ function compareRows(table: KeAuthoringTable, a: Record<string, unknown>, b: Rec
 
 function rowsOf(pages: KeGetAuthoringSnapshotResponse[], table: KeAuthoringTable): Record<string, unknown>[] {
   return pages.filter((p) => p.table === table).flatMap((p) => p.rows as Record<string, unknown>[]);
-}
-
-/** Retries `fn` until it reports a consistent result (concurrent writers in other files can move W in between). */
-async function untilQuiet<T>(fn: () => Promise<T | undefined>, attempts = 8): Promise<T> {
-  for (let i = 0; i < attempts; i++) {
-    const result = await fn();
-    if (result !== undefined) return result;
-    await new Promise((r) => setTimeout(r, 150));
-  }
-  throw new Error("the database never stayed at one watermark long enough");
 }
 
 describe("W5-E snapshot exporter — real PG17", () => {
@@ -235,36 +245,28 @@ describe("W5-E snapshot exporter — real PG17", () => {
   });
 
   dbIt("the stateless page API reproduces the operator export page for page while the database is quiet", async () => {
-    const { exported, walked } = await untilQuiet(async () => {
-      const { summary, pages } = await exportToMemory(40);
-      const walkedPages: KeGetAuthoringSnapshotResponse[] = [];
-      try {
-        let page = await readKeAuthoringSnapshotPage(runner, { limit: 40 });
-        walkedPages.push(page);
-        while (page.nextCursor !== null) {
-          page = await readKeAuthoringSnapshotPage(runner, { watermark: page.watermark, cursor: page.nextCursor, limit: 40 });
-          walkedPages.push(page);
-        }
-      } catch (error) {
-        if (error instanceof KeAuthoringSnapshotError && error.code === "SNAPSHOT_STALE") return undefined;
-        throw error;
-      }
-      return walkedPages[0].watermark === summary.watermark ? { exported: pages, walked: walkedPages } : undefined;
-    });
+    await createConcept(); // a non-empty stream, then no op until both reads are done (the private database is quiet)
+    const { summary, pages: exported } = await exportToMemory(40);
+    const walked: KeGetAuthoringSnapshotResponse[] = [];
+    let page = await readKeAuthoringSnapshotPage(runner, { limit: 40 });
+    walked.push(page);
+    while (page.nextCursor !== null) {
+      page = await readKeAuthoringSnapshotPage(runner, { watermark: page.watermark, cursor: page.nextCursor, limit: 40 });
+      walked.push(page);
+    }
+    expect(walked[0].watermark).toBe(summary.watermark);
+    expect(exported.length).toBeGreaterThan(1); // a real multi-page walk, cursors included
     expect(walked).toEqual(exported);
   });
 
   dbIt("byte-reproducible: two exports at the same W write identical page-NNNNNN.json directories (W3-6 layout)", async () => {
     const parent = fs.mkdtempSync(path.join(os.tmpdir(), "w5e-snap-"));
     tempDirs.push(parent);
-    let run = 0;
-    const [a, b] = await untilQuiet(async () => {
-      const dirA = path.join(parent, `a${run}`);
-      const dirB = path.join(parent, `b${run++}`);
-      const sa: KeAuthoringSnapshotExport = await exportKeAuthoringSnapshotToDirectory(runner, dirA, { pageSize: 30 });
-      const sb: KeAuthoringSnapshotExport = await exportKeAuthoringSnapshotToDirectory(runner, dirB, { pageSize: 30 });
-      return sa.watermark === sb.watermark ? [{ dir: dirA, summary: sa }, { dir: dirB, summary: sb }] : undefined;
-    });
+    const a = { dir: path.join(parent, "a"), summary: undefined as unknown as KeAuthoringSnapshotExport };
+    const b = { dir: path.join(parent, "b"), summary: undefined as unknown as KeAuthoringSnapshotExport };
+    a.summary = await exportKeAuthoringSnapshotToDirectory(runner, a.dir, { pageSize: 30 });
+    b.summary = await exportKeAuthoringSnapshotToDirectory(runner, b.dir, { pageSize: 30 });
+    expect(b.summary.watermark).toBe(a.summary.watermark); // no op in between on the private database
     const filesA = fs.readdirSync(a.dir).sort();
     expect(filesA).toEqual(fs.readdirSync(b.dir).sort());
     expect(filesA).toEqual(Array.from({ length: a.summary.pageCount }, (_, i) => keSnapshotPageFileName(i)));

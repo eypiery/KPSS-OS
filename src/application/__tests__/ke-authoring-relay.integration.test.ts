@@ -1,8 +1,9 @@
 /**
- * W5-E — the Core KE authoring-fact relay against REAL PostgreSQL 17 (never PGlite): Core = the KE test database
- * (TEST_DATABASE_URL, every Core migration applied + validation registry seeded); backbone = a throwaway database on
- * the same server, created per run with the exact `PostgresEventBackbone.ensureSchema()` DDL of the Spring foundation
- * and dropped afterwards. Facts come from REAL KE ops (`conceptService.create` → `runKeAuthoringOp` → one fact each).
+ * W5-E — the Core KE authoring-fact relay against REAL PostgreSQL 17 (never PGlite): Core = a PRIVATE throwaway
+ * database on the KE test server (TEST_DATABASE_URL), provisioned for this file with every Core migration + the
+ * validation registry seed (`ke-private-core-db.ts`); backbone = a throwaway database on the same server, created per
+ * run with the exact `PostgresEventBackbone.ensureSchema()` DDL of the Spring foundation. Both are dropped afterwards.
+ * Facts come from REAL KE ops (`conceptService.create` → `runKeAuthoringOp` → one fact each).
  *
  * Proven here (brief §4 W5-E "relay IT against a local backbone: dedup, conflict, order"):
  *   - order: every fact reaches the backbone in sequence order, one backbone transaction per fact, read back with the
@@ -18,9 +19,12 @@
  *     stream seeded just below 10 / 100 / 1000 — independent of the shared test database's history and of its gapless
  *     global stream), a drain whose unprocessed facts span 9→10, 99→100 and 999→1000 publishes them all in numeric
  *     order, sequentially and with concurrent drains.
- * Other integration files may append facts to the same Core database at the same time, so assertions are made on this
- * file's own facts plus the global order invariant of the whole backbone. Without a reachable database every test is
- * SKIPPED, never passed.
+ * Isolation: no other integration file writes to this file's Core or backbone databases, so the head-of-line, dedup and
+ * order assertions see only this file's facts. The one server-wide dependency left is the Spring keyset's visibility
+ * horizon (`append_xid < pg_snapshot_xmin(...)`): xids are cluster-wide, so a writer transaction in ANY database on
+ * the server holds it back. `pollAll` therefore waits (bounded) until every committed KE row is below the horizon and
+ * fails with the blocking sessions named, instead of polling an incomplete stream. Without a reachable database every
+ * test is SKIPPED, never passed.
  */
 
 import fs from "node:fs";
@@ -32,14 +36,18 @@ import addFormats from "ajv-formats";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { keCanonicalJson, keParseStrictJson, keUtf8ByteLength, type KeLegacyMutationRecordedEvent } from "@kpss/contracts";
 import { UserId } from "@/domain/knowledge-engine/shared/ids";
-import { keDbAvailable } from "@/repositories/knowledge-engine/drizzle/__tests__/ke-test-db";
-import { createTestWiring } from "@/services/knowledge-engine/drizzle/__tests__/wiring";
+import { sharedKeDatabaseUrl, sharedKeDbReachable, usePrivateKeCoreDb, withDatabase } from "@/lib/knowledge-engine/__tests__/ke-private-core-db";
 import { kePostgresJsRunner, type KeSqlRunner } from "@/lib/knowledge-engine/authoring-snapshot";
 import { drainKeAuthoringFacts, relayKeAuthoringFactsOnce } from "../ke-authoring-relay";
 import { loadRegistry } from "../../../contracts/codegen/registry.mjs";
 
-const dbReachable = await keDbAvailable();
+// NOTE: nothing imported statically may load `@/db/client` / `@/lib/env` — the shared pool must be built AFTER
+// `DATABASE_URL` points at this file's private Core database (see beforeAll).
+const dbReachable = await sharedKeDbReachable();
 const dbIt = it.skipIf(!dbReachable);
+/** Tests that poll the backbone may wait up to XMIN_WAIT_MS for the server-wide visibility horizon. */
+const XMIN_WAIT_MS = 30_000;
+const POLLING_TEST_TIMEOUT_MS = 45_000 + XMIN_WAIT_MS;
 const LEGACY_EVENT_SCHEMA_ID = "https://contracts.kpss-os.dev/schema/events/knowledge-engine-legacy-mutation-recorded.v1.json";
 const KE_EVENT_TYPE = "knowledge_engine.legacy.mutation_recorded";
 const ROOT = path.resolve(__dirname, "../../..");
@@ -60,7 +68,12 @@ const SPRING_POLL = `
   ORDER BY append_xid, event_id
   LIMIT $4`;
 
-const wiring = createTestWiring();
+type Wiring = ReturnType<typeof import("@/services/knowledge-engine/drizzle/__tests__/wiring").createTestWiring>;
+let wiring: Wiring;
+let privateCore: Awaited<ReturnType<typeof usePrivateKeCoreDb>> | undefined;
+let closeSharedPools: (() => Promise<void>) | undefined;
+/** The shared KE test database URL (admin connection for CREATE / DROP DATABASE; captured before the swap). */
+let serverUrl = "";
 type Validate = ((value: unknown) => boolean) & { errors?: unknown };
 let validateWithAjv: Validate;
 let coreSql: postgres.Sql;
@@ -76,16 +89,10 @@ let boundaryBackboneSql: postgres.Sql | undefined;
 let boundaryBackbone: KeSqlRunner;
 const extraClients: postgres.Sql[] = [];
 
+/** This file's private Core database. */
 function databaseUrl(): string {
-  const url = process.env.DATABASE_URL;
-  if (!url) throw new Error("DATABASE_URL is not set by the integration setup");
-  return url;
-}
-
-function withDatabase(url: string, name: string): string {
-  const parsed = new URL(url);
-  parsed.pathname = `/${name}`;
-  return parsed.toString();
+  if (!privateCore) throw new Error("the private Core database is not provisioned");
+  return privateCore.url;
 }
 
 /** PostgresEventBackbone.ensureSchema() (Spring platform-foundation), verbatim. */
@@ -116,18 +123,30 @@ beforeAll(async () => {
   for (const mod of reg.modules) ajv.addSchema(mod.doc);
   validateWithAjv = ajv.getSchema(`${LEGACY_EVENT_SCHEMA_ID}#/$defs/KeLegacyMutationRecordedEvent`) as Validate;
 
-  const url = databaseUrl();
-  coreSql = postgres(url, { max: 2, prepare: false, onnotice: () => undefined });
+  serverUrl = sharedKeDatabaseUrl()!;
+  privateCore = await usePrivateKeCoreDb("relay_core");
+  // DATABASE_URL now names the private Core: the shared pool (and so the services' repositories) is built against it
+  const [{ createTestWiring }, { db }, { pgClient }, { sql: drizzleSql }] = await Promise.all([
+    import("@/services/knowledge-engine/drizzle/__tests__/wiring"),
+    import("@/db/client"),
+    import("@/db/pg-client"),
+    import("drizzle-orm"),
+  ]);
+  closeSharedPools = () => pgClient.end({ timeout: 1 });
+  const [{ current_database: servicesDb }] = (await db.execute(drizzleSql`select current_database()`)) as unknown as { current_database: string }[];
+  if (servicesDb !== privateCore.name) throw new Error(`the KE services write to ${servicesDb}, not to this file's private Core database`);
+  wiring = createTestWiring();
+
+  coreSql = postgres(privateCore.url, { max: 2, prepare: false, onnotice: () => undefined });
   core = kePostgresJsRunner(coreSql);
-  adminSql = postgres(url, { max: 1, prepare: false, onnotice: () => undefined });
+  adminSql = postgres(serverUrl, { max: 1, prepare: false, onnotice: () => undefined });
   backboneDbName = `w5e_relay_bb_${randomUUID().replace(/-/g, "").slice(0, 12)}`;
   await adminSql.unsafe(`CREATE DATABASE ${backboneDbName}`);
-  backboneSql = postgres(withDatabase(url, backboneDbName), { max: 1, prepare: false, onnotice: () => undefined });
+  backboneSql = postgres(withDatabase(serverUrl, backboneDbName), { max: 1, prepare: false, onnotice: () => undefined });
   await ensureBackboneSchema(backboneSql);
   backbone = kePostgresJsRunner(backboneSql);
-  // start from a drained Core stream (facts left by earlier runs / other files go to this fresh backbone first)
-  const drained = await drainKeAuthoringFacts(core, backbone, { batchSize: 500 });
-  if (drained.halt !== null) throw new Error(`the Core test stream is halted before this file ran: ${drained.halt.error}`);
+  const [{ n: initialFacts }] = await coreSql.unsafe<{ n: string }[]>("SELECT count(*)::text AS n FROM ke_authoring_fact");
+  if (initialFacts !== "0") throw new Error(`the private Core stream is not empty: ${initialFacts} facts`);
 }, 120_000);
 
 afterAll(async () => {
@@ -140,6 +159,7 @@ afterAll(async () => {
   if (adminSql && backboneDbName) await adminSql.unsafe(`DROP DATABASE IF EXISTS ${backboneDbName} WITH (FORCE)`);
   if (adminSql && boundaryCoreDbName) await adminSql.unsafe(`DROP DATABASE IF EXISTS ${boundaryCoreDbName} WITH (FORCE)`);
   await adminSql?.end({ timeout: 1 });
+  await privateCore?.release(closeSharedPools);
 });
 
 /** Runs `n` real `concept.create` ops and returns their facts' (sequence, event id). */
@@ -165,7 +185,37 @@ async function createConceptFacts(n: number): Promise<{ sequence: number; eventI
   return out;
 }
 
+/**
+ * The Spring keyset only returns rows below the cluster-wide snapshot xmin. xids are server-wide, so a writer
+ * transaction of ANY session on the server — another test file in another database included — can hold that horizon
+ * back for a moment, and a poll right after a drain would then see committed rows as not yet visible. Wait (bounded)
+ * until every committed KE row of this backbone is below the horizon, then poll exactly as the consumer does. On
+ * timeout this FAILS and names the sessions holding the horizon (never a silent poll of an incomplete stream).
+ */
+async function waitForXminHorizon(bbSql: postgres.Sql, timeoutMs = XMIN_WAIT_MS): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const [row] = await bbSql.unsafe<{ n: string; horizon: string }[]>(
+      `SELECT count(*)::text AS n, pg_snapshot_xmin(pg_current_snapshot())::text AS horizon
+       FROM platform_event_backbone WHERE event_type = $1 AND append_xid >= pg_snapshot_xmin(pg_current_snapshot())`,
+      [KE_EVENT_TYPE],
+    );
+    if (row.n === "0") return;
+    if (Date.now() > deadline) {
+      const holders = await bbSql.unsafe<Record<string, string>[]>(
+        `SELECT pid::text, datname, state, backend_xid::text, (now() - xact_start)::text AS xact_age, left(query, 120) AS query
+         FROM pg_stat_activity WHERE backend_xid IS NOT NULL ORDER BY xact_start`,
+      );
+      throw new Error(
+        `${row.n} committed backbone rows stayed at/above the xmin horizon ${row.horizon} for ${timeoutMs} ms; writer sessions: ${JSON.stringify(holders)}`,
+      );
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+}
+
 async function pollAll(bbSql: postgres.Sql = backboneSql): Promise<{ eventId: string; envelope: KeLegacyMutationRecordedEvent }[]> {
+  await waitForXminHorizon(bbSql);
   const out: { eventId: string; envelope: KeLegacyMutationRecordedEvent }[] = [];
   let cursor = { xid: "0", eventId: "00000000-0000-0000-0000-000000000000" };
   for (;;) {
@@ -207,6 +257,8 @@ describe("W5-E relay — real PG17 Core → platform_event_backbone", () => {
     expect(drained.halt).toBeNull();
     const stream = await pollAll();
     expectStrictlyIncreasingSequences(stream);
+    // the private Core holds only this file's facts: the backbone stream is exactly them, in sequence order
+    expect(stream.map((s) => s.eventId)).toEqual(facts.map((f) => f.eventId));
     const byEventId = new Map(stream.map((s) => [s.eventId, s.envelope]));
     for (const fact of facts) {
       const published = byEventId.get(fact.eventId);
@@ -222,7 +274,7 @@ describe("W5-E relay — real PG17 Core → platform_event_backbone", () => {
       expect(bb.canonical_envelope).toBe(keCanonicalJson(published));
       expect((await factState(fact.sequence)).processed).toBe(true);
     }
-  });
+  }, POLLING_TEST_TIMEOUT_MS);
 
   dbIt("dedup: re-relaying already published facts yields ALREADY_PRESENT and no second row", async () => {
     const facts = await createConceptFacts(3);
@@ -230,13 +282,13 @@ describe("W5-E relay — real PG17 Core → platform_event_backbone", () => {
     await coreSql.unsafe("UPDATE ke_authoring_fact SET processed_at = NULL WHERE sequence = ANY($1::bigint[])", [facts.map((f) => f.sequence)]);
     const again = await drainKeAuthoringFacts(core, backbone);
     expect(again.halt).toBeNull();
-    expect(again.alreadyPresent).toBeGreaterThanOrEqual(3);
+    expect(again.alreadyPresent).toBe(3);
     for (const fact of facts) {
       expect(await onBackbone(fact.eventId)).toBe(1);
       expect((await factState(fact.sequence)).processed).toBe(true);
     }
     expectStrictlyIncreasingSequences(await pollAll());
-  });
+  }, POLLING_TEST_TIMEOUT_MS);
 
   dbIt("conflict: a different envelope under the same event id halts the stream at that fact until resolved", async () => {
     const [before, poisoned, after] = await createConceptFacts(3);
@@ -260,7 +312,7 @@ describe("W5-E relay — real PG17 Core → platform_event_backbone", () => {
     expect(await onBackbone(poisoned.eventId)).toBe(1);
     expect(await onBackbone(after.eventId)).toBe(1);
     expectStrictlyIncreasingSequences(await pollAll());
-  });
+  }, POLLING_TEST_TIMEOUT_MS);
 
   dbIt("W2-1: a stored envelope_bytes that does not match the envelope halts the stream (fail closed)", async () => {
     const [fact] = await createConceptFacts(1);
@@ -305,7 +357,7 @@ describe("W5-E relay — real PG17 Core → platform_event_backbone", () => {
     const positions = [locked.eventId, later.eventId].map((id) => stream.findIndex((s) => s.eventId === id));
     expect(positions[0]).toBeGreaterThanOrEqual(0);
     expect(positions[1]).toBeGreaterThan(positions[0]);
-  });
+  }, POLLING_TEST_TIMEOUT_MS);
 
   dbIt("concurrent drains publish every fact exactly once, in order (single-flight)", async () => {
     const facts = await createConceptFacts(12);
@@ -321,7 +373,7 @@ describe("W5-E relay — real PG17 Core → platform_event_backbone", () => {
     expect(Number(leftover[0].n)).toBe(0);
     for (const fact of facts) expect(await onBackbone(fact.eventId)).toBe(1);
     expectStrictlyIncreasingSequences(await pollAll());
-  });
+  }, POLLING_TEST_TIMEOUT_MS);
 });
 
 describe("W5-E relay — digit-boundary order on real PG17 (throwaway Core stream)", () => {
@@ -396,7 +448,7 @@ describe("W5-E relay — digit-boundary order on real PG17 (throwaway Core strea
     }
     const [left] = await sql.unsafe<{ n: string }[]>("SELECT count(*)::text AS n FROM ke_authoring_fact WHERE processed_at IS NULL");
     expect(Number(left.n)).toBe(0);
-  });
+  }, POLLING_TEST_TIMEOUT_MS);
 
   dbIt("concurrent drains across 99 -> 100 publish every fact exactly once, in order", async () => {
     await boundaryCore();
@@ -412,5 +464,5 @@ describe("W5-E relay — digit-boundary order on real PG17 (throwaway Core strea
     for (const fact of facts) expect(await onBackbone(fact.eventId, boundaryBackboneSql!)).toBe(1);
     const positions = await positionsOf(facts.map((f) => f.eventId));
     for (let i = 1; i < positions.length; i++) expect(positions[i]).toBeGreaterThan(positions[i - 1]);
-  });
+  }, POLLING_TEST_TIMEOUT_MS);
 });
