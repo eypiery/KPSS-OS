@@ -95,8 +95,8 @@ public class CurriculumRegistryModule {
 
   /**
    * The mapping governance workflow + the explicit-version lookup seam. There is deliberately NO {@link
-   * ConceptCatalogView} bean: no production adapter exists (the Spring Knowledge Engine is Wave 5), so a
-   * caller of {@code seal} must supply the view. Nothing consumes the lookup yet.
+   * ConceptCatalogView} bean here: the only adapter, {@code conceptcatalog.SpringKeShadowConceptCatalog}
+   * (W5-J, local evidence only), is not wired as a bean, so a caller of {@code seal} must supply the view. Nothing consumes the lookup yet.
    */
   @Bean
   public TopicConceptMappingService topicConceptMappingService(

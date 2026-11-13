@@ -10,11 +10,10 @@ import java.util.UUID;
  * yes / no / unknown for an id and nothing else (no subject, no name — subject compatibility is not
  * supported by any accepted domain evidence, so it is deliberately absent).
  *
- * <p>THERE IS NO PRODUCTION ADAPTER. The Spring Knowledge Engine and any KE lookup/status contract are
- * Wave 5 (PLATFORM_ARCHITECTURE §FTA10; MIGRATION_ROADMAP §M15). This interface lives in {@code
- * src/main} only so validation has a seam; the ONLY implementations are deterministic synthetic test
- * doubles in {@code src/test}. No network, no foreign-database, no Core-KE access exists or may be
- * added here.
+ * <p>The one adapter is {@code conceptcatalog.SpringKeShadowConceptCatalog} (W5-J, LOCAL EVIDENCE
+ * ONLY, catalog label {@code spring-ke-shadow}): it answers from the Spring Knowledge Engine shadow
+ * through the KE concept-usability query contract types only. Synthetic test doubles in {@code
+ * src/test} remain. No network, no foreign-database, no Core-KE access exists or may be added here.
  */
 public interface ConceptCatalogView {
 

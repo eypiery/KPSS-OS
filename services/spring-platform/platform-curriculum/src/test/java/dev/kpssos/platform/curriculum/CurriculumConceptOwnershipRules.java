@@ -25,7 +25,7 @@ import java.util.function.Predicate;
  * <ul>
  *   <li>ALLOWED: mapping types ({@code TopicConceptMapping*}, {@code TopicConceptResolution}), the
  *       ID-only {@code ConceptRef}, and the consumer-owned read-only seam {@code ConceptCatalogView} /
- *       {@code ConceptUsability};
+ *       {@code ConceptUsability} with its contract-only adapter {@code SpringKeShadowConceptCatalog} (W5-J);
  *   <li>FORBIDDEN: any other type whose name says Concept — a Concept aggregate / entity / repository /
  *       service / registry, alias, redirect, merge, split, creation or lifecycle type;
  *   <li>FORBIDDEN: any dependency on a Knowledge Engine package (no Spring KE implementation, no KE
@@ -36,8 +36,12 @@ final class CurriculumConceptOwnershipRules {
 
   private CurriculumConceptOwnershipRules() {}
 
-  /** Simple names that may contain "Concept": the ID-only reference and the consumer-owned validation seam. */
-  static final Set<String> ALLOWED_CONCEPT_NAMED_TYPES = Set.of("ConceptRef", "ConceptUsability", "ConceptCatalogView", "TopicConceptResolution");
+  /**
+   * Simple names that may contain "Concept": the ID-only reference, the consumer-owned validation seam and
+   * (W5-J) its one read-only adapter {@code conceptcatalog.SpringKeShadowConceptCatalog}, which answers
+   * through the KE concept-usability query contract types only and owns no Concept model.
+   */
+  static final Set<String> ALLOWED_CONCEPT_NAMED_TYPES = Set.of("ConceptRef", "ConceptUsability", "ConceptCatalogView", "TopicConceptResolution", "SpringKeShadowConceptCatalog");
 
   /** Anything that models a Concept as something Curriculum owns. */
   static final String FORBIDDEN_CONCEPT_OWNERSHIP_NAME =
