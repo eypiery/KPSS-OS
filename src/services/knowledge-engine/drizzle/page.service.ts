@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { db } from "@/db/client";
+import { mapKeDeadlockToRetryable, runKeAuthoringOp } from "@/application/ke-authoring-facts";
 import { PageId, type BlockId } from "@/domain/knowledge-engine/shared/ids";
 import type { Page, SemanticVersion } from "@/domain/knowledge-engine/shared/entities";
 import type { ResolutionMode } from "@/domain/knowledge-engine/shared/enums";
@@ -24,10 +24,15 @@ export class DrizzlePageService implements PageService {
     private readonly logger: Logger,
   ) {}
 
+  /** W5-D1: `page.compose`. */
   async compose(input: CreatePageInput, actingAs: Role): Promise<Page> {
-    const now = new Date();
-    const entity: Page = { ...input, id: PageId(randomUUID()), status: "draft", createdAt: now, updatedAt: now };
-    await this.pageRepo.insert(entity);
+    const entity = await runKeAuthoringOp({ op: "page.compose", input: { ...input }, actor: { role: actingAs } }, async (fact) => {
+      const now = new Date();
+      const created: Page = { ...input, id: PageId(randomUUID()), status: "draft", createdAt: now, updatedAt: now };
+      await this.pageRepo.insert(created);
+      fact.touch("page", { id: created.id });
+      return created;
+    });
     this.logger.info("page oluşturuldu", { pageId: entity.id, actingAs });
     return entity;
   }
@@ -69,33 +74,40 @@ export class DrizzlePageService implements PageService {
     resolutionMode: ResolutionMode,
     actingAs: Role,
   ): Promise<Result<void, PageCompositionRejected>> {
-    const result = await withSerializationRetry(this.logger, { pageId, blockId }, () =>
-      db.transaction(
-        async (tx): Promise<Result<void, PageCompositionRejected>> => {
-          const block = await this.blockRepo.findById(blockId, tx);
-          if (!block || !isPublishableStatus(block.status)) {
-            this.logger.warn("page'e blok eklenemedi: blok yayınlanabilir değil", { pageId, blockId, actingAs });
-            return err({ reason: "block_not_publishable" });
-          }
+    // W5-D1: `page.append_block` — one top-level SERIALIZABLE authoring op; the retry re-runs the whole attempt
+    // (fresh transaction, fresh fact recorder, fresh stream sequence).
+    const result = await runKeAuthoringOp(
+      {
+        op: "page.append_block",
+        input: { pageId, blockId, blockVersion, position, resolutionMode },
+        actor: { role: actingAs },
+        isolation: "serializable",
+        retry: (attempt) => withSerializationRetry(this.logger, { pageId, blockId }, () => mapKeDeadlockToRetryable(attempt)),
+      },
+      async (fact): Promise<Result<void, PageCompositionRejected>> => {
+        const block = await this.blockRepo.findById(blockId);
+        if (!block || !isPublishableStatus(block.status)) {
+          this.logger.warn("page'e blok eklenemedi: blok yayınlanabilir değil", { pageId, blockId, actingAs });
+          return err({ reason: "block_not_publishable" });
+        }
 
-          const existingBlocks = await this.pageRepo.listBlocks(pageId, tx);
-          if (existingBlocks.length > 0) {
-            const [contradictsOut, contradictsIn] = await Promise.all([
-              this.edgeRepo.outgoing(blockId, "contradicts", tx),
-              this.edgeRepo.incoming(blockId, "contradicts", tx),
-            ]);
-            const contradictedIds = new Set([...contradictsOut.map((e) => e.toId), ...contradictsIn.map((e) => e.fromId)]);
-            if (existingBlocks.some((pb) => contradictedIds.has(pb.blockId))) {
-              this.logger.warn("page'e blok eklenemedi: contradicts çakışması (M-03)", { pageId, blockId, actingAs });
-              return err({ reason: "contradicts_conflict" });
-            }
+        const existingBlocks = await this.pageRepo.listBlocks(pageId);
+        if (existingBlocks.length > 0) {
+          const [contradictsOut, contradictsIn] = await Promise.all([
+            this.edgeRepo.outgoing(blockId, "contradicts"),
+            this.edgeRepo.incoming(blockId, "contradicts"),
+          ]);
+          const contradictedIds = new Set([...contradictsOut.map((e) => e.toId), ...contradictsIn.map((e) => e.fromId)]);
+          if (existingBlocks.some((pb) => contradictedIds.has(pb.blockId))) {
+            this.logger.warn("page'e blok eklenemedi: contradicts çakışması (M-03)", { pageId, blockId, actingAs });
+            return err({ reason: "contradicts_conflict" });
           }
+        }
 
-          await this.pageRepo.appendBlock({ pageId, blockId, blockVersion, position, resolutionMode }, tx);
-          return ok(undefined);
-        },
-        { isolationLevel: "serializable" },
-      ),
+        await this.pageRepo.appendBlock({ pageId, blockId, blockVersion, position, resolutionMode });
+        fact.touch("page_block", { page_id: pageId, position });
+        return ok(undefined);
+      },
     );
 
     if (result.ok) {

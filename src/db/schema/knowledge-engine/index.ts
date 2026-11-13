@@ -12,4 +12,5 @@ export * from "./operational";
 export * from "./validation";
 export * from "./review";
 export * from "./governance";
+export * from "./authoring-fact";
 export * from "./relations";

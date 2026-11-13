@@ -10,6 +10,7 @@ import type { FactNodeRepository } from "@/repositories/knowledge-engine/fact-no
 import type { Logger } from "@/lib/knowledge-engine/logger";
 import { withKeSavepoint } from "@/repositories/knowledge-engine/drizzle/executor";
 import { PG_CHECK_VIOLATION, pgErrorCode } from "./errors";
+import { runKeAuthoringOp } from "@/application/ke-authoring-facts";
 
 /**
  * `DrizzleGraphService` — `GraphService`in (Sprint 0, frozen) gerçeklemesi.
@@ -31,6 +32,19 @@ export class DrizzleGraphService implements GraphService {
    * teslim raporu §7 — kasıtlı, belgelenmiş basitleştirme).
    */
   async proposeEdge(
+    input: ProposeEdgeInput,
+    actingAs: Role,
+  ): Promise<{ ok: true; edge: Edge } | { ok: false; error: EdgeRejected }> {
+    // W5-D1: `edge.propose` — the M-01 cycle read, the insert and the fact in one transaction. A rejected edge (cycle,
+    // unratified type rolled back to its savepoint) wrote nothing and emits no fact.
+    return runKeAuthoringOp({ op: "edge.propose", input: { ...input }, actor: { role: actingAs } }, async (fact) => {
+      const result = await this.proposeEdgeInOp(input, actingAs);
+      if (result.ok) fact.touch("edge", { id: result.edge.id });
+      return result;
+    });
+  }
+
+  private async proposeEdgeInOp(
     input: ProposeEdgeInput,
     actingAs: Role,
   ): Promise<{ ok: true; edge: Edge } | { ok: false; error: EdgeRejected }> {

@@ -16,6 +16,7 @@ import type { ExitCriterionCode, ReviewService } from "../review.service";
 import type { DuplicateChecker } from "./duplicate-checker";
 import type { Logger } from "@/lib/knowledge-engine/logger";
 import { formatEntityRef } from "./entity-ref";
+import { runKeAuthoringOp } from "@/application/ke-authoring-facts";
 
 /** Block Types §5.13 SUP-02: hedef mevcut değil / `draft` → dangling referans YASAK. */
 const SUPPORTS_REF_VALID_STATUSES = new Set(["approved", "published"]);
@@ -50,7 +51,16 @@ export class DrizzleBlockService implements BlockService {
     private readonly logger: Logger,
   ) {}
 
+  /** W5-D1: `block.create` — the SUP-02 / duplicate reads, the insert and the fact in one transaction. */
   async create(input: CreateBlockInput, actingAs: Role): Promise<Result<Block, BlockCreationRejected>> {
+    return runKeAuthoringOp({ op: "block.create", input: { ...input }, actor: { role: actingAs } }, async (fact) => {
+      const result = await this.createInOp(input, actingAs);
+      if (result.ok) fact.touch("block", { id: result.value.id });
+      return result;
+    });
+  }
+
+  private async createInOp(input: CreateBlockInput, actingAs: Role): Promise<Result<Block, BlockCreationRejected>> {
     if (input.supportsRef !== null) {
       const target = await this.blockRepo.findById(input.supportsRef);
       if (!target || !SUPPORTS_REF_VALID_STATUSES.has(target.status)) {
@@ -92,8 +102,19 @@ export class DrizzleBlockService implements BlockService {
           "yazarsız oluşturulamaz (P2-D.1 çalışma-zamanı koruması, Content Spec §17.3).",
       );
     }
-    const version: BlockVersion = { ...input, blockId: id, createdAt: new Date() };
-    await this.blockRepo.insertVersion(version);
+    // W5-D1: the fact carries the FULL version body (incl. quiz answer data) so the Spring shadow apply can rebuild the
+    // row; C12 limits only the Spring outbox event. A very large body therefore fails closed with ENVELOPE_OVERSIZE
+    // (the version is not created). Body-hash/reference instead of the full body is an open owner/lead decision before
+    // W5-E. The actor `userId` is `input.createdBy` (the frozen signature carries no authenticated caller).
+    const version = await runKeAuthoringOp(
+      { op: "block.create_version", input: { id, input: { ...input } }, actor: { userId: input.createdBy, role: actingAs } },
+      async (fact) => {
+        const created: BlockVersion = { ...input, blockId: id, createdAt: new Date() };
+        await this.blockRepo.insertVersion(created);
+        fact.touch("block_version", { block_id: id, version: created.version });
+        return created;
+      },
+    );
     this.logger.info("block_version oluşturuldu", { blockId: id, version: version.version, actingAs });
     return version;
   }
@@ -131,6 +152,30 @@ export class DrizzleBlockService implements BlockService {
    * için gereksiz karmaşıklık olurdu.
    */
   async promoteUpdateVersion(input: PromoteUpdateVersionInput, actingAs: Role): Promise<Result<Block, PromotionRejected>> {
+    // W5-D1: `block.promote_update_version` — a PUBLISHING op. The exit gate's fresh `validation_result` rows (written
+    // by `ReviewService.assertExitForVersion` → `ValidationService.runForVersion` through the ambient transaction)
+    // are effects of this op even when it is then rejected (they commit either way, exactly as before) and are carried
+    // as evidence in `generated.validationResults`. On success the fact carries `publication`.
+    // CONSUMER NOTE (W5-G1 / W5-H): a REJECTED promotion still emits a fact under this op name, carrying ONLY
+    // `validation_result` effects and NO `publication` / no `block` effect. The op name alone never means "promoted":
+    // a consumer must read success from `publication` (or the `block` effect), never from `op`.
+    // NOTE: `assertExitForVersion` (D2-owned) runs inside the ambient transaction and swallows errors; a swallowed SQL
+    // error would abort the transaction (25P02) and this op then fails closed at finalization instead of returning a
+    // typed rejection. Moving those calls into `withKeSavepoint` is a D2 decision — and the validation rows must then be
+    // declared with `touch()` by id (`carryValidationResults` is rejected across a savepoint).
+    return runKeAuthoringOp({ op: "block.promote_update_version", input: { ...input }, actor: { role: actingAs } }, async (fact) => {
+      fact.prior("latestPublishedVersion", input.expectedCurrentPublishedVersion);
+      fact.carryValidationResults(formatEntityRef("block", input.blockId));
+      const result = await this.promoteUpdateVersionInOp(input, actingAs);
+      if (result.ok) {
+        fact.touch("block", { id: input.blockId });
+        fact.publish("block", input.blockId);
+      }
+      return result;
+    });
+  }
+
+  private async promoteUpdateVersionInOp(input: PromoteUpdateVersionInput, actingAs: Role): Promise<Result<Block, PromotionRejected>> {
     const block = await this.blockRepo.findById(input.blockId);
     if (block === null) {
       this.logger.warn("tanıtım reddedildi: block bulunamadı", { blockId: input.blockId, actingAs });

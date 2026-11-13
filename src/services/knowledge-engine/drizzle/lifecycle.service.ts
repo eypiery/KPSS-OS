@@ -8,6 +8,7 @@ import type { BlockRepository } from "@/repositories/knowledge-engine/block.repo
 import type { PageRepository } from "@/repositories/knowledge-engine/page.repository";
 import type { Logger } from "@/lib/knowledge-engine/logger";
 import { type EntityRefTable, parseEntityRef } from "./entity-ref";
+import { runKeAuthoringOp } from "@/application/ke-authoring-facts";
 
 /**
  * Content Spec §17.1 durum makinesi diyagramının birebir transkripsiyonu:
@@ -86,7 +87,17 @@ export class DrizzleLifecycleService implements LifecycleService {
     }
 
     const parsed = parseEntityRef(entityRef);
-    const applied = await this.updateStatusIfCurrent(parsed.table, parsed.id, from, to);
+    // W5-D1: `lifecycle.transition` — the CAS and its fact in one transaction; `approved→published` is a PUBLISHING
+    // transition (the fact carries the published body's content_hash). A lost CAS wrote nothing: no fact.
+    const applied = await runKeAuthoringOp({ op: "lifecycle.transition", input: { entityRef, from, to }, actor: { role: actingAs } }, async (fact) => {
+      fact.prior("status", from);
+      const updated = await this.updateStatusIfCurrent(parsed.table, parsed.id, from, to);
+      if (updated && (parsed.table === "concept" || parsed.table === "block" || parsed.table === "page")) {
+        fact.touch(parsed.table, { id: parsed.id });
+        if (to === "published") fact.publish(parsed.table, parsed.id);
+      }
+      return updated;
+    });
     if (!applied) {
       this.logger.warn("durum geçişi reddedildi: bayat durum (eşzamanlı yazım)", {
         entityRef,

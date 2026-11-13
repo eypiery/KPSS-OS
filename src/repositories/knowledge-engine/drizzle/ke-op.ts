@@ -35,9 +35,11 @@ import {
  * 40001 bütün transaction'ı iptal eder). İçteki çağrı dıştakinden FARKLI
  * bir `isolation` isterse sessizce zayıflatmak yerine hata fırlatılır.
  *
- * W5-D1a kapsamı: davranış değişikliği yok. Bu yardımcı henüz hiçbir
- * üretim servisinden çağrılmaz; fact emission (son ifade olarak fact
- * INSERT'i) W5-D1'de eklenir.
+ * W5-D1a kapsamı: davranış değişikliği yoktu. W5-D1 itibarıyla üretim
+ * servisleri bunu doğrudan değil, `src/application/ke-authoring-facts.ts`
+ * `runKeAuthoringOp` üzerinden çağırır: o, aynı transaction'ın SON
+ * ifadeleri olarak stream sequence'ını ayırır ve fact'i INSERT eder;
+ * SERIALIZABLE bir op ilk ifadesi olarak stream tablo kilidini alır.
  */
 
 export interface KeOpOptions {

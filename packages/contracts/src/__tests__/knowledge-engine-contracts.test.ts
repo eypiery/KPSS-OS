@@ -268,8 +268,16 @@ describe("W5-C — the KE vocabulary is EXACTLY the Core single source", () => {
     for (const op of KE_AUTHORING_OPS) expect(op).not.toMatch(/submit_for_review|escalat|ai\./);
   });
 
-  it("KeAuthoringTable = the 31 Core Drizzle KE tables + the role mirror, in FK order, with each table's Drizzle key", () => {
-    const drizzleTables = (Object.values(keSchema) as unknown[]).filter((x): x is PgTable => is(x as PgTable, PgTable));
+  it("KeAuthoringTable = the 31 Core Drizzle KE tables + the role mirror, in FK order, with each table's Drizzle key", async () => {
+    // W5-D1: the barrel also exports the core-only fact backbone (ke_authoring_fact / ke_authoring_stream); the W5-A
+    // manifest classifies those as coreOnlyTables (never mirrored, never authoring tables), so they are excluded here.
+    const { coreOnlyTables } = await readJson<{ coreOnlyTables: string[] }>(
+      path.join(REPO_ROOT, "services/spring-platform/platform-knowledge-engine/src/test/resources/w5a/ke-mirror-tables.json"),
+    );
+    expect([...coreOnlyTables].sort()).toEqual(["ke_authoring_fact", "ke_authoring_stream"]);
+    const drizzleTables = (Object.values(keSchema) as unknown[])
+      .filter((x): x is PgTable => is(x as PgTable, PgTable))
+      .filter((t) => !coreOnlyTables.includes(getTableConfig(t).name));
     const configs = new Map(drizzleTables.map((t) => [getTableConfig(t).name, getTableConfig(t)]));
     expect(configs.size).toBe(31);
     expect(docs.shared.$defs.KeAuthoringTable.enum).toEqual(KE_AUTHORING_TABLES);

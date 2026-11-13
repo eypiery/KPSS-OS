@@ -62,6 +62,28 @@ vi.mock("@/db/client", () => ({
   },
 }));
 
+// W5-D1: merge now runs through `runKeAuthoringOp` (stream LOCK TABLE + fact INSERT via `db.execute`). These unit tests
+// prove only the merge logic against in-memory fakes, so the fact producer is a pass-through (no-op recorder); the real
+// fact emission is proven against PostgreSQL in `ke-fact-emission.graph.integration.test.ts`.
+vi.mock("@/application/ke-authoring-facts", () => {
+  const recorder = {
+    touch: () => {},
+    touchWhere: async () => {},
+    touchWrittenInTx: () => {},
+    carryValidationResults: () => {},
+    prior: () => {},
+    note: () => {},
+    publish: () => {},
+  };
+  return {
+    runKeAuthoringOp: async (
+      spec: { retry?: <R>(attempt: () => Promise<R>) => Promise<R> },
+      body: (r: typeof recorder) => Promise<unknown>,
+    ) => (spec.retry ? spec.retry(() => body(recorder)) : body(recorder)),
+    mapKeDeadlockToRetryable: <T>(attempt: () => Promise<T>) => attempt(),
+  };
+});
+
 class NoopLogger implements Logger {
   debug(): void {}
   info(): void {}

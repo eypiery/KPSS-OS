@@ -48,10 +48,20 @@ export type KeTx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 export type KeExecutor = KeDb | KeTx;
 export type KeIsolationLevel = "read uncommitted" | "read committed" | "repeatable read" | "serializable";
 
+/** Bir en dış transaction'ın TÜM frame'lerinin (savepoint'ler dahil) paylaştığı sayaçlar. */
+interface AmbientKeTxCounters {
+  /** Bu transaction içinde şimdiye kadar açılmış `withKeSavepoint` sayısı. */
+  savepoints: number;
+}
+
 interface AmbientKeFrame {
   readonly tx: KeTx;
   /** Bu frame'i açan en dıştaki transaction'ın izolasyonu (savepoint'ler bunu devralır). */
   readonly isolation: KeIsolationLevel | undefined;
+  /** En dıştaki transaction'ın sayaçları (savepoint frame'leri aynı nesneyi paylaşır). */
+  readonly counters: AmbientKeTxCounters;
+  /** W5-D1 — bu frame bir `withKeSavepoint` savepoint'i mi (en dıştaki transaction değil)? */
+  readonly isSavepoint: boolean;
   active: boolean;
 }
 
@@ -91,6 +101,29 @@ export function currentAmbientKeIsolation(): KeIsolationLevel | undefined {
 }
 
 /**
+ * W5-D1 — etkin ambient KE transaction'ında (en dış transaction ve onun
+ * bütün savepoint'leri birlikte) şimdiye kadar açılmış savepoint sayısı;
+ * ambient yoksa 0. `ke-authoring-facts.ts` bunu, `xmin` taramasının
+ * (`touchWrittenInTx` / `carryValidationResults`) bir savepoint içinde
+ * yazılmış satırları GÖREMEYECEĞİ durumu fail-closed yakalamak için kullanır
+ * (savepoint içindeki satırların `xmin`i alt-transaction xid'idir).
+ */
+export function ambientKeSavepointCount(): number {
+  return activeFrame()?.counters.savepoints ?? 0;
+}
+
+/**
+ * W5-D1 — etkin ambient frame bir savepoint mi? (ambient yoksa `false`.) `xmin`
+ * taraması yalnızca EN DIŞTAKİ transaction'ın xid'ini görür; bir authoring op'u
+ * bir savepoint frame'i içinde BAŞLARSA (ör. `withKeSavepoint(() => op())`) onun
+ * kendi tutamacı da savepoint'tir — `ke-authoring-facts.ts` bunu tutamaç
+ * karşılaştırmasıyla değil bu bayrakla yakalar.
+ */
+export function isAmbientKeSavepointFrame(): boolean {
+  return activeFrame()?.isSavepoint ?? false;
+}
+
+/**
  * `fn`'i, `tx` ambient KE transaction olarak bağlıyken çalıştırır. `fn`
  * döndükten (ya da fırlattıktan) sonra frame kapatılır; sızmış bir
  * devam `resolveExecutor()`da `AmbientKeTransactionClosedError` alır.
@@ -101,8 +134,10 @@ export async function runWithAmbientKeTx<T>(
   tx: KeTx,
   fn: () => Promise<T>,
   isolation?: KeIsolationLevel,
+  counters: AmbientKeTxCounters = { savepoints: 0 },
+  isSavepoint = false,
 ): Promise<T> {
-  const frame: AmbientKeFrame = { tx, isolation, active: true };
+  const frame: AmbientKeFrame = { tx, isolation, counters, isSavepoint, active: true };
   try {
     return await ambientStore.run(frame, fn);
   } finally {
@@ -131,7 +166,8 @@ export async function runWithAmbientKeTx<T>(
 export async function withKeSavepoint<T>(fn: () => Promise<T>): Promise<T> {
   const frame = activeFrame();
   if (frame === undefined) return fn();
-  return frame.tx.transaction((savepoint) => runWithAmbientKeTx(savepoint, fn, frame.isolation));
+  frame.counters.savepoints += 1;
+  return frame.tx.transaction((savepoint) => runWithAmbientKeTx(savepoint, fn, frame.isolation, frame.counters, true));
 }
 
 export { db };

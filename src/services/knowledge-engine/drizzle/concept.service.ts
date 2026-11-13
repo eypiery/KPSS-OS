@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { db } from "@/db/client";
+import { mapKeDeadlockToRetryable, runKeAuthoringOp } from "@/application/ke-authoring-facts";
 import { ConceptId, type UserId } from "@/domain/knowledge-engine/shared/ids";
 import type { Concept } from "@/domain/knowledge-engine/shared/entities";
 import type { Role } from "@/domain/knowledge-engine/shared/roles";
@@ -30,16 +30,25 @@ export class DrizzleConceptService implements ConceptService {
     private readonly logger: Logger,
   ) {}
 
+  /** W5-D1: `concept.create` — the insert and its fact in one transaction. */
   async create(input: CreateConceptInput, actingAs: Role): Promise<Concept> {
-    const now = new Date();
-    const entity: Concept = { ...input, id: ConceptId(randomUUID()), lifecycleStatus: "draft", createdAt: now, updatedAt: now };
-    await this.conceptRepo.insert(entity);
+    const entity = await runKeAuthoringOp({ op: "concept.create", input: { ...input }, actor: { role: actingAs } }, async (fact) => {
+      const now = new Date();
+      const created: Concept = { ...input, id: ConceptId(randomUUID()), lifecycleStatus: "draft", createdAt: now, updatedAt: now };
+      await this.conceptRepo.insert(created);
+      fact.touch("concept", { id: created.id });
+      return created;
+    });
     this.logger.info("concept oluşturuldu", { conceptId: entity.id, actingAs });
     return entity;
   }
 
+  /** W5-D1: `concept.add_alias`. */
   async addAlias(conceptId: ConceptId, alias: string, actingAs: Role): Promise<void> {
-    await this.conceptRepo.insertAlias({ conceptId, alias });
+    await runKeAuthoringOp({ op: "concept.add_alias", input: { conceptId, alias }, actor: { role: actingAs } }, async (fact) => {
+      await this.conceptRepo.insertAlias({ conceptId, alias });
+      fact.touch("concept_alias", { concept_id: conceptId, alias });
+    });
     this.logger.info("concept alias eklendi", { conceptId, alias, actingAs });
   }
 }
@@ -114,32 +123,39 @@ export class DrizzleConceptLifecycleService implements ConceptLifecycleService {
    *   şekilde yükselir (yutulmaz), ayrıca ele alınmaz.
    */
   async rename(conceptId: ConceptId, newCanonicalName: string, actor: UserId, reason: string): Promise<Concept> {
-    const current = await this.conceptRepo.findById(conceptId);
-    if (!current) {
-      throw new Error(`ConceptLifecycleService.rename(${conceptId}): concept bulunamadı.`);
-    }
-    const oldCanonicalName = current.canonicalName;
-    await db.transaction(async (tx) => {
-      await this.conceptRepo.insertAlias({ conceptId, alias: oldCanonicalName }, tx);
-      const applied = await this.conceptRepo.updateCanonicalNameIfCurrent(conceptId, oldCanonicalName, newCanonicalName, tx);
-      if (!applied) {
-        throw new Error(
-          `ConceptLifecycleService.rename(${conceptId}): eşzamanlı bir yazıcı canonical_name'i zaten değiştirdi ` +
-            `(beklenen "${oldCanonicalName}" artık güncel değil) — güvenli tarafta kalınıp reddedildi.`,
-        );
-      }
-      await this.conceptRepo.appendLifecycleEvent(
-        {
+    // W5-D1: the read of the current name now runs INSIDE the op's transaction (brief §4 "W5-D1"); the CAS below is
+    // still what makes a concurrent rename lose (read committed re-checks the WHERE against the committed row).
+    const { current, oldCanonicalName } = await runKeAuthoringOp(
+      { op: "concept.rename", input: { conceptId, newCanonicalName, reason }, actor: { userId: actor } },
+      async (fact) => {
+        const found = await this.conceptRepo.findById(conceptId);
+        if (!found) {
+          throw new Error(`ConceptLifecycleService.rename(${conceptId}): concept bulunamadı.`);
+        }
+        const previousName = found.canonicalName;
+        fact.prior("canonicalName", previousName);
+        await this.conceptRepo.insertAlias({ conceptId, alias: previousName });
+        fact.touch("concept_alias", { concept_id: conceptId, alias: previousName });
+        const applied = await this.conceptRepo.updateCanonicalNameIfCurrent(conceptId, previousName, newCanonicalName);
+        if (!applied) {
+          throw new Error(
+            `ConceptLifecycleService.rename(${conceptId}): eşzamanlı bir yazıcı canonical_name'i zaten değiştirdi ` +
+              `(beklenen "${previousName}" artık güncel değil) — güvenli tarafta kalınıp reddedildi.`,
+          );
+        }
+        fact.touch("concept", { id: conceptId });
+        await this.conceptRepo.appendLifecycleEvent({
           conceptId,
           op: "rename",
-          payload: { oldCanonicalName, newCanonicalName },
+          payload: { oldCanonicalName: previousName, newCanonicalName },
           actor,
           reason,
           createdAt: new Date(),
-        },
-        tx,
-      );
-    });
+        });
+        fact.touchWrittenInTx("concept_lifecycle_event", { concept_id: conceptId });
+        return { current: found, oldCanonicalName: previousName };
+      },
+    );
     this.logger.info("concept yeniden adlandırıldı", { conceptId, oldCanonicalName, newCanonicalName, actor });
     return { ...current, canonicalName: newCanonicalName, updatedAt: new Date() };
   }
@@ -202,75 +218,90 @@ export class DrizzleConceptLifecycleService implements ConceptLifecycleService {
       return err({ reason: "same_concept" });
     }
 
-    const result = await withSerializationRetry(this.logger, { losingConceptId, winningConceptId }, () =>
-      db.transaction(
-        async (tx): Promise<Result<void, MergeRejected>> => {
-          const loser = await this.conceptRepo.findById(losingConceptId, tx);
-          if (!loser) return err({ reason: "not_found", which: "losing" });
-          const winner = await this.conceptRepo.findById(winningConceptId, tx);
-          if (!winner) return err({ reason: "not_found", which: "winning" });
+    // W5-D1: one top-level SERIALIZABLE authoring op; the retry re-runs the WHOLE attempt (fresh transaction, fresh
+    // fact recorder, fresh stream sequence), so an aborted attempt leaves no gap. A deadlock against a concurrent
+    // read-committed op (see `KeRetryableDeadlockError`) is retried like a 40001.
+    const result = await runKeAuthoringOp(
+      {
+        op: "concept.merge",
+        input: { losingConceptId, winningConceptId, reason },
+        actor: { userId: actor },
+        isolation: "serializable",
+        retry: (attempt) => withSerializationRetry(this.logger, { losingConceptId, winningConceptId }, () => mapKeDeadlockToRetryable(attempt)),
+      },
+      async (fact): Promise<Result<void, MergeRejected>> => {
+        const loser = await this.conceptRepo.findById(losingConceptId);
+        if (!loser) return err({ reason: "not_found", which: "losing" });
+        const winner = await this.conceptRepo.findById(winningConceptId);
+        if (!winner) return err({ reason: "not_found", which: "winning" });
 
-          if (isTerminalState(loser.lifecycleStatus)) {
-            return err({ reason: "invalid_lifecycle", conceptId: losingConceptId, status: loser.lifecycleStatus });
-          }
-          if (isTerminalState(winner.lifecycleStatus)) {
-            return err({ reason: "invalid_lifecycle", conceptId: winningConceptId, status: winner.lifecycleStatus });
-          }
+        if (isTerminalState(loser.lifecycleStatus)) {
+          return err({ reason: "invalid_lifecycle", conceptId: losingConceptId, status: loser.lifecycleStatus });
+        }
+        if (isTerminalState(winner.lifecycleStatus)) {
+          return err({ reason: "invalid_lifecycle", conceptId: winningConceptId, status: winner.lifecycleStatus });
+        }
 
-          // Kaybedenin TÜM (herhangi bir tipteki) kenarları tek seferde okunur —
-          // hem contradicts_conflict hem graph_conflict (P2-E.2) AYNI sonuçtan türetilir.
-          const [loserOutgoing, loserIncoming] = await Promise.all([
-            this.edgeRepo.outgoing(losingConceptId, undefined, tx),
-            this.edgeRepo.incoming(losingConceptId, undefined, tx),
-          ]);
-          const directEdgesToWinner = [
-            ...loserOutgoing.filter((e) => e.toId === winningConceptId),
-            ...loserIncoming.filter((e) => e.fromId === winningConceptId),
-          ];
-          if (directEdgesToWinner.some((e) => e.edgeType === "contradicts")) {
-            return err({ reason: "contradicts_conflict" });
-          }
-          if (directEdgesToWinner.length > 0) {
-            return err({ reason: "graph_conflict" });
-          }
+        // Kaybedenin TÜM (herhangi bir tipteki) kenarları tek seferde okunur —
+        // hem contradicts_conflict hem graph_conflict (P2-E.2) AYNI sonuçtan türetilir.
+        const [loserOutgoing, loserIncoming] = await Promise.all([
+          this.edgeRepo.outgoing(losingConceptId),
+          this.edgeRepo.incoming(losingConceptId),
+        ]);
+        const directEdgesToWinner = [
+          ...loserOutgoing.filter((e) => e.toId === winningConceptId),
+          ...loserIncoming.filter((e) => e.fromId === winningConceptId),
+        ];
+        if (directEdgesToWinner.some((e) => e.edgeType === "contradicts")) {
+          return err({ reason: "contradicts_conflict" });
+        }
+        if (directEdgesToWinner.length > 0) {
+          return err({ reason: "graph_conflict" });
+        }
 
-          const existingRedirect = await this.conceptRepo.resolveRedirect(losingConceptId, tx);
-          if (existingRedirect && existingRedirect.toConceptId !== winningConceptId) {
-            return err({ reason: "redirect_conflict" });
-          }
+        const existingRedirect = await this.conceptRepo.resolveRedirect(losingConceptId);
+        if (existingRedirect && existingRedirect.toConceptId !== winningConceptId) {
+          return err({ reason: "redirect_conflict" });
+        }
 
-          // --- doğrulama bitti; buradan itibaren mutasyon başlar ---
-          const deprecated = await this.conceptRepo.updateStatusIfCurrent(
-            losingConceptId,
-            loser.lifecycleStatus,
-            "deprecated",
-            tx,
-          );
-          if (!deprecated) return err({ reason: "stale_state" });
+        // --- doğrulama bitti; buradan itibaren mutasyon başlar ---
+        fact.prior("losingConceptStatus", loser.lifecycleStatus);
+        fact.prior("winningConceptStatus", winner.lifecycleStatus);
+        fact.prior("redirectToConceptId", existingRedirect?.toConceptId ?? null);
+        const deprecated = await this.conceptRepo.updateStatusIfCurrent(losingConceptId, loser.lifecycleStatus, "deprecated");
+        if (!deprecated) return err({ reason: "stale_state" });
+        fact.touch("concept", { id: losingConceptId });
 
-          await this.factNodeRepo.repointConcept(losingConceptId, winningConceptId, tx);
-          await this.blockRepo.repointConcept(losingConceptId, winningConceptId, tx);
-          await this.glossaryRepo.repointConcept(losingConceptId, winningConceptId, tx);
-          await this.learningObjectiveRepo.repointConcept(losingConceptId, winningConceptId, tx);
-          await this.edgeRepo.repointConcept(losingConceptId, winningConceptId, tx);
+        // W5-D1: every composition row the repoint re-keys or deletes is captured BEFORE it moves (its old key's
+        // post-state is then `null`); the moved `block_concept` rows get their new key from what this tx wrote.
+        await fact.touchWhere("fact_node", { concept_id: losingConceptId });
+        await fact.touchWhere("block_concept", { concept_id: losingConceptId });
+        await fact.touchWhere("glossary_entry", { concept_ref: losingConceptId });
+        await fact.touchWhere("learning_objective", { concept_id: losingConceptId });
+        await fact.touchWhere("edge", { from_id: losingConceptId });
+        await fact.touchWhere("edge", { to_id: losingConceptId });
 
-          await this.conceptRepo.upsertRedirect({ fromConceptId: losingConceptId, toConceptId: winningConceptId }, tx);
-          await this.conceptRepo.appendLifecycleEvent(
-            {
-              conceptId: losingConceptId,
-              op: "merge",
-              payload: { winningConceptId },
-              actor,
-              reason,
-              createdAt: new Date(),
-            },
-            tx,
-          );
+        await this.factNodeRepo.repointConcept(losingConceptId, winningConceptId);
+        await this.blockRepo.repointConcept(losingConceptId, winningConceptId);
+        await this.glossaryRepo.repointConcept(losingConceptId, winningConceptId);
+        await this.learningObjectiveRepo.repointConcept(losingConceptId, winningConceptId);
+        await this.edgeRepo.repointConcept(losingConceptId, winningConceptId);
+        fact.touchWrittenInTx("block_concept", { concept_id: winningConceptId });
 
-          return ok(undefined);
-        },
-        { isolationLevel: "serializable" },
-      ),
+        await this.conceptRepo.upsertRedirect({ fromConceptId: losingConceptId, toConceptId: winningConceptId });
+        fact.touch("concept_redirect", { from_concept_id: losingConceptId });
+        await this.conceptRepo.appendLifecycleEvent({
+          conceptId: losingConceptId,
+          op: "merge",
+          payload: { winningConceptId },
+          actor,
+          reason,
+          createdAt: new Date(),
+        });
+        fact.touchWrittenInTx("concept_lifecycle_event", { concept_id: losingConceptId });
+
+        return ok(undefined);
+      },
     );
 
     if (result.ok) {
@@ -289,13 +320,16 @@ export class DrizzleConceptLifecycleService implements ConceptLifecycleService {
    * temsil edilebilir — UPDATE gerektirmez.
    */
   async split(conceptId: ConceptId, actor: UserId, reason: string): Promise<{ readonly originalConceptId: ConceptId }> {
-    await this.conceptRepo.appendLifecycleEvent({
-      conceptId,
-      op: "split",
-      payload: {},
-      actor,
-      reason,
-      createdAt: new Date(),
+    await runKeAuthoringOp({ op: "concept.split", input: { conceptId, reason }, actor: { userId: actor } }, async (fact) => {
+      await this.conceptRepo.appendLifecycleEvent({
+        conceptId,
+        op: "split",
+        payload: {},
+        actor,
+        reason,
+        createdAt: new Date(),
+      });
+      fact.touchWrittenInTx("concept_lifecycle_event", { concept_id: conceptId });
     });
     this.logger.info("concept split olayı kaydedildi", { conceptId, actor });
     return { originalConceptId: conceptId };
@@ -312,24 +346,36 @@ export class DrizzleConceptLifecycleService implements ConceptLifecycleService {
    * asla sessizce "başarılı" dönmeyiz.
    */
   async deprecate(conceptId: ConceptId, actor: UserId, reason: string): Promise<void> {
-    const current = await this.conceptRepo.findById(conceptId);
-    if (!current) {
-      throw new Error(`ConceptLifecycleService.deprecate(${conceptId}): concept bulunamadı.`);
-    }
-    await db.transaction(async (tx) => {
-      const applied = await this.conceptRepo.updateStatusIfCurrent(conceptId, current.lifecycleStatus, "deprecated", tx);
-      if (!applied) {
-        throw new Error(
-          `ConceptLifecycleService.deprecate(${conceptId}): eşzamanlı bir yazıcı durumu zaten değiştirdi ` +
-            `(beklenen "${current.lifecycleStatus}" artık güncel değil) — güvenli tarafta kalınıp reddedildi.`,
-        );
-      }
-      await this.conceptRepo.appendLifecycleEvent(
-        { conceptId, op: "deprecate", payload: { previousStatus: current.lifecycleStatus }, actor, reason, createdAt: new Date() },
-        tx,
-      );
-    });
-    this.logger.info("concept deprecated edildi", { conceptId, previousStatus: current.lifecycleStatus, actor });
+    // W5-D1: the read of the current status now runs INSIDE the op's transaction (brief §4 "W5-D1").
+    const previousStatus = await runKeAuthoringOp(
+      { op: "concept.deprecate", input: { conceptId, reason }, actor: { userId: actor } },
+      async (fact) => {
+        const current = await this.conceptRepo.findById(conceptId);
+        if (!current) {
+          throw new Error(`ConceptLifecycleService.deprecate(${conceptId}): concept bulunamadı.`);
+        }
+        fact.prior("lifecycleStatus", current.lifecycleStatus);
+        const applied = await this.conceptRepo.updateStatusIfCurrent(conceptId, current.lifecycleStatus, "deprecated");
+        if (!applied) {
+          throw new Error(
+            `ConceptLifecycleService.deprecate(${conceptId}): eşzamanlı bir yazıcı durumu zaten değiştirdi ` +
+              `(beklenen "${current.lifecycleStatus}" artık güncel değil) — güvenli tarafta kalınıp reddedildi.`,
+          );
+        }
+        fact.touch("concept", { id: conceptId });
+        await this.conceptRepo.appendLifecycleEvent({
+          conceptId,
+          op: "deprecate",
+          payload: { previousStatus: current.lifecycleStatus },
+          actor,
+          reason,
+          createdAt: new Date(),
+        });
+        fact.touchWrittenInTx("concept_lifecycle_event", { concept_id: conceptId });
+        return current.lifecycleStatus;
+      },
+    );
+    this.logger.info("concept deprecated edildi", { conceptId, previousStatus, actor });
   }
 
   /**
@@ -357,30 +403,35 @@ export class DrizzleConceptLifecycleService implements ConceptLifecycleService {
    * (from,to) çiftini alır, bu davranış hiçbir frozen belgede tanımlanmaz.
    */
   async redirect(fromConceptId: ConceptId, toConceptId: ConceptId, actor: UserId, reason: string): Promise<void> {
-    const lookup = await this.buildRedirectLookup(toConceptId);
-    const proposal = classifyRedirectProposal(fromConceptId, toConceptId, lookup);
-    if (proposal.kind === "cycle") {
-      throw new Error(
-        `ConceptLifecycleService.redirect(${fromConceptId} -> ${toConceptId}): döngü tespit edildi (M-09) — ` +
-          `zincir: ${proposal.path.join(" -> ")}.`,
-      );
-    }
-    const finalTarget = proposal.kind === "must_flatten" ? ConceptId(proposal.flattenTo) : toConceptId;
+    // W5-D1: the redirect-chain (cycle / flatten) read now runs INSIDE the op's transaction (brief §4 "W5-D1").
+    const finalTarget = await runKeAuthoringOp(
+      { op: "concept.redirect", input: { fromConceptId, toConceptId, reason }, actor: { userId: actor } },
+      async (fact) => {
+        const lookup = await this.buildRedirectLookup(toConceptId);
+        const proposal = classifyRedirectProposal(fromConceptId, toConceptId, lookup);
+        if (proposal.kind === "cycle") {
+          throw new Error(
+            `ConceptLifecycleService.redirect(${fromConceptId} -> ${toConceptId}): döngü tespit edildi (M-09) — ` +
+              `zincir: ${proposal.path.join(" -> ")}.`,
+          );
+        }
+        const target = proposal.kind === "must_flatten" ? ConceptId(proposal.flattenTo) : toConceptId;
+        fact.note("finalTarget", target);
 
-    await db.transaction(async (tx) => {
-      await this.conceptRepo.upsertRedirect({ fromConceptId, toConceptId: finalTarget }, tx);
-      await this.conceptRepo.appendLifecycleEvent(
-        {
+        await this.conceptRepo.upsertRedirect({ fromConceptId, toConceptId: target });
+        fact.touch("concept_redirect", { from_concept_id: fromConceptId });
+        await this.conceptRepo.appendLifecycleEvent({
           conceptId: fromConceptId,
           op: "redirect",
-          payload: { toConceptId: finalTarget, requestedTarget: toConceptId },
+          payload: { toConceptId: target, requestedTarget: toConceptId },
           actor,
           reason,
           createdAt: new Date(),
-        },
-        tx,
-      );
-    });
+        });
+        fact.touchWrittenInTx("concept_lifecycle_event", { concept_id: fromConceptId });
+        return target;
+      },
+    );
     this.logger.info("concept redirect uygulandı", { fromConceptId, toConceptId: finalTarget, actor });
   }
 

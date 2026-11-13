@@ -21,6 +21,7 @@ import type { ReviewService } from "../review.service";
 import type { DuplicateChecker } from "./duplicate-checker";
 import type { Logger } from "@/lib/knowledge-engine/logger";
 import { withKeSavepoint } from "@/repositories/knowledge-engine/drizzle/executor";
+import { runKeAuthoringOp } from "@/application/ke-authoring-facts";
 import { formatEntityRef } from "./entity-ref";
 import { classifyVersionBump } from "./semver";
 
@@ -44,24 +45,28 @@ export class DrizzleFactNodeService implements FactNodeService {
     private readonly logger: Logger,
   ) {}
 
+  /** W5-D1: `fact_node.create` — the duplicate check, the insert and the fact in one transaction. */
   async create(input: CreateFactNodeInput, actingAs: Role): Promise<Result<FactNode, FactNodeCreationRejected>> {
-    const outcome = await this.duplicateChecker.check({ kind: "fact_node", conceptId: input.conceptId });
-    if (outcome !== "none") {
-      this.logger.warn("fact_node oluşturma reddedildi: duplicate prevention check", { outcome, actingAs });
-      return err({ reason: "duplicate_prevention_check_failed" });
-    }
+    return runKeAuthoringOp({ op: "fact_node.create", input: { ...input }, actor: { role: actingAs } }, async (fact) => {
+      const outcome = await this.duplicateChecker.check({ kind: "fact_node", conceptId: input.conceptId });
+      if (outcome !== "none") {
+        this.logger.warn("fact_node oluşturma reddedildi: duplicate prevention check", { outcome, actingAs });
+        return err({ reason: "duplicate_prevention_check_failed" as const });
+      }
 
-    const now = new Date();
-    const entity: FactNode = {
-      ...input,
-      id: FactNodeId(randomUUID()),
-      latestPublishedVersion: null,
-      createdAt: now,
-      updatedAt: now,
-    };
-    await this.factNodeRepo.insert(entity);
-    this.logger.info("fact_node oluşturuldu", { factNodeId: entity.id, actingAs });
-    return ok(entity);
+      const now = new Date();
+      const entity: FactNode = {
+        ...input,
+        id: FactNodeId(randomUUID()),
+        latestPublishedVersion: null,
+        createdAt: now,
+        updatedAt: now,
+      };
+      await this.factNodeRepo.insert(entity);
+      fact.touch("fact_node", { id: entity.id });
+      this.logger.info("fact_node oluşturuldu", { factNodeId: entity.id, actingAs });
+      return ok(entity);
+    });
   }
 
   /**
@@ -72,6 +77,28 @@ export class DrizzleFactNodeService implements FactNodeService {
    * repo'da var mı denetle, sonra ReviewService'e devret" sırasıyla AYNI.
    */
   async approveVersion(
+    input: FactNodeApprovalInput,
+    actingAs: Role,
+  ): Promise<Result<ReviewRecord, FactNodeApprovalRejected>> {
+    // W5-D1: `fact_node.approve_version`. The review_record is written by `ReviewService.approveFactNodeVersion`
+    // (no `tx` parameter — it joins this op through the ambient KE transaction); its database-generated identity is
+    // picked up from what this transaction wrote.
+    return runKeAuthoringOp(
+      { op: "fact_node.approve_version", input: { ...input }, actor: { userId: input.reviewerId, role: actingAs } },
+      async (fact) => {
+        const result = await this.approveVersionInOp(input, actingAs);
+        if (result.ok) {
+          fact.touchWrittenInTx("review_record", {
+            content_ref: formatEntityRef("fact_node", input.factNodeId),
+            content_version: input.version,
+          });
+        }
+        return result;
+      },
+    );
+  }
+
+  private async approveVersionInOp(
     input: FactNodeApprovalInput,
     actingAs: Role,
   ): Promise<Result<ReviewRecord, FactNodeApprovalRejected>> {
@@ -115,8 +142,15 @@ export class DrizzleFactNodeService implements FactNodeService {
     input: CreateFactNodeVersionInput,
     actingAs: Role,
   ): Promise<FactNodeVersion> {
-    const version: FactNodeVersion = { ...input, factNodeId: id, createdAt: new Date() };
-    await this.factNodeRepo.insertVersion(version);
+    const version = await runKeAuthoringOp(
+      { op: "fact_node.create_version", input: { id, input: { ...input } }, actor: { role: actingAs } },
+      async (fact) => {
+        const created: FactNodeVersion = { ...input, factNodeId: id, createdAt: new Date() };
+        await this.factNodeRepo.insertVersion(created);
+        fact.touch("fact_node_version", { fact_node_id: id, version: created.version });
+        return created;
+      },
+    );
     this.logger.info("fact_node_version oluşturuldu", { factNodeId: id, version: version.version, actingAs });
     return version;
   }
@@ -131,6 +165,24 @@ export class DrizzleFactNodeService implements FactNodeService {
    * bu yüzden ayrı bir EXISTS alt sorgusu EKLENMEDİ.
    */
   async promoteVersion(
+    input: PromoteFactNodeVersionInput,
+    actingAs: Role,
+  ): Promise<Result<FactNode, FactNodePromotionRejected>> {
+    // W5-D1: `fact_node.promote_version` — a PUBLISHING op: on success the fact carries `publication` (the
+    // content_hash of the fact node's published body after the commit). The best-effort fan-out stays inside its
+    // savepoint (W5-D1a) and `stale_dependency_queue` rows are not effects (brief §4 "W5-D1").
+    return runKeAuthoringOp({ op: "fact_node.promote_version", input: { ...input }, actor: { role: actingAs } }, async (fact) => {
+      fact.prior("latestPublishedVersion", input.expectedCurrentPublishedVersion);
+      const result = await this.promoteVersionInOp(input, actingAs);
+      if (result.ok) {
+        fact.touch("fact_node", { id: input.factNodeId });
+        fact.publish("fact_node", input.factNodeId);
+      }
+      return result;
+    });
+  }
+
+  private async promoteVersionInOp(
     input: PromoteFactNodeVersionInput,
     actingAs: Role,
   ): Promise<Result<FactNode, FactNodePromotionRejected>> {

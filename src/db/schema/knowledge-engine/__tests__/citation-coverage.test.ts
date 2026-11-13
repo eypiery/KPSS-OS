@@ -22,7 +22,9 @@ import { describe, expect, it } from "vitest";
  */
 
 const SCHEMA_DIR = join(process.cwd(), "src/db/schema/knowledge-engine");
-const EXCLUDED_FILES = new Set(["common.ts", "enums.ts", "relations.ts", "index.ts"]);
+// W5-D1: authoring-fact.ts holds the core-only fact backbone (ke_authoring_fact / ke_authoring_stream, migration 0054),
+// not frozen-spec content tables, so it is outside this citation-coverage scan.
+const EXCLUDED_FILES = new Set(["common.ts", "enums.ts", "relations.ts", "index.ts", "authoring-fact.ts"]);
 
 interface TableDeclaration {
   readonly file: string;
