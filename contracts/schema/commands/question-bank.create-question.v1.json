@@ -1,0 +1,161 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.kpss-os.dev/schema/commands/question-bank.create-question.v1.json",
+  "title": "questionBank.createQuestion command (v1)",
+  "description": "W5-L (WAVE5_EXECUTION_BRIEF §4 'W5-L'; WAVE5_KE_QB_PLAN §2.4; MIGRATION_ROADMAP §M15.3 / FTA16). Creates an AUTHORED question in the Spring Question Bank: the `question` header in status `draft` plus its first append-only draft revision (revision 1). The acting user (the authenticated principal, resolved by the transport — never a payload field) must hold the Question Bank `author` role and becomes the revision author. This module also hosts the Question Bank AUTHORING VOCABULARY shared by the five question-bank commands and the `question_bank.question_version.published` event: the lowercase id scalar, the subject / status / difficulty / rationale-release vocabularies (each EXACTLY the V017 CHECK list), the draft body, the exam mapping and the command failure codes. The draft is the AUTHORING plane: it carries the answer key (`correctOptionPosition`), the rubric and the rationale, so it is never a learner contract (the learner and published shapes never carry them, see the event).",
+  "x-contract": {
+    "kind": "command",
+    "name": "questionBank.createQuestion",
+    "version": 1,
+    "transport": "NOT BOUND (Wave 5) — in-process application port of the Spring Question Bank module (QuestionBankAuthoringService). No HTTP route. The actor is the authenticated principal supplied by the caller's transport, never a payload field.",
+    "retrySafety": "Fail closed, never duplicated: `questionId` is caller-supplied, so a replay of an applied create is refused with QUESTION_ALREADY_EXISTS and writes nothing.",
+    "compatibility": "tolerant-reader",
+    "milestone": "W5-L"
+  },
+  "$defs": {
+    "QuestionBankCreateQuestionRequest": {
+      "title": "QuestionBankCreateQuestionRequest",
+      "type": "object",
+      "description": "The new question: its caller-supplied identity, its subject, its two owners (fixed at creation; V017) and its first draft.",
+      "properties": {
+        "questionId": { "$ref": "#/$defs/QuestionBankLowerUuid", "description": "The question identity (caller-supplied, so a retried create can never mint a second question)." },
+        "subject": { "$ref": "#/$defs/QuestionBankSubject" },
+        "unitOwnerId": { "$ref": "#/$defs/QuestionBankLowerUuid", "description": "The unit owner (a plain user id, never a foreign key)." },
+        "domainOwnerId": { "$ref": "#/$defs/QuestionBankLowerUuid", "description": "The domain owner (a plain user id, never a foreign key)." },
+        "draft": { "$ref": "#/$defs/QuestionBankDraft" }
+      },
+      "required": ["questionId", "subject", "unitOwnerId", "domainOwnerId", "draft"]
+    },
+    "QuestionBankCreateQuestionResponse": {
+      "title": "QuestionBankCreateQuestionResponse",
+      "type": "object",
+      "description": "The created question's authoring state, echoed for read-your-writes (§R6): status `draft`, latest revision 1.",
+      "properties": {
+        "questionId": { "$ref": "#/$defs/QuestionBankLowerUuid" },
+        "status": { "$ref": "#/$defs/QuestionBankStatus" },
+        "latestRevision": { "type": "integer", "minimum": 1, "description": "The latest draft revision number (1 after a create)." }
+      },
+      "required": ["questionId", "status", "latestRevision"]
+    },
+    "QuestionBankDraft": {
+      "title": "QuestionBankDraft",
+      "type": "object",
+      "description": "One complete authoring draft (stored verbatim-normalized as one append-only `question_draft_revision.body`). AUTHORING PLANE ONLY: it holds the answer key, the rubric and the rationale. Rules JSON Schema cannot express (checked by the runtime predicate and the Spring domain): `correctOptionPosition` < the number of options; option texts pairwise distinct; and, checked by the Spring application at SUBMIT and again at PUBLISH (a draft in progress may still lack them): `conceptIds` non-empty (decision T9 — only a MIGRATION_BASELINE version may carry none) with every id USABLE per `knowledgeEngine.getConceptUsability`, and every exam mapping naming an ExamVersion (`examCatalog.getExamVersion`) one of whose `sections[].curriculumSubjectId` is the mapped subject (brief C14).",
+      "properties": {
+        "stem": { "type": "string", "minLength": 1, "maxLength": 4000, "pattern": "\\S", "description": "The question stem (non-blank)." },
+        "options": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 11,
+          "items": { "$ref": "#/$defs/QuestionBankDraftOption" },
+          "tsType": "QuestionBankDraftOption[]",
+          "$comment": "tsType keeps the TypeScript target a plain array (json-schema-to-typescript would otherwise emit a union of tuples); the bounds stay enforced by the schema and the runtime predicates.",
+          "description": "The ordered answer options (2–11, V017 `is_learner_option_list`). The stored order is the published order; option ids are minted at publish from the version id and the 0-based position, never from correctness."
+        },
+        "correctOptionPosition": { "type": "integer", "minimum": 0, "maximum": 10, "description": "The 0-based position of the single correct option. ANSWER KEY — published only into `question_version_secret`." },
+        "rubric": {
+          "oneOf": [{ "type": "object" }, { "type": "null" }],
+          "description": "An optional grading rubric object (secret plane), or `null`."
+        },
+        "rationale": {
+          "type": ["string", "null"],
+          "minLength": 1,
+          "maxLength": 4000,
+          "pattern": "\\S",
+          "description": "The explanation, or `null`. Released with the question only when `rationaleReleasePolicy` is ALWAYS (decision T7); otherwise it is published only into `question_version_secret.unreleased_rationale`."
+        },
+        "rationaleReleasePolicy": { "$ref": "#/$defs/QuestionBankRationaleReleasePolicy" },
+        "difficulty": {
+          "type": ["string", "null"],
+          "enum": ["kolay", "orta", "zor", null],
+          "description": "The authored difficulty (the V017 vocabulary, see QuestionBankDifficulty), or `null`."
+        },
+        "conceptIds": {
+          "type": "array",
+          "maxItems": 50,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/QuestionBankLowerUuid" },
+          "description": "The Knowledge Engine concepts the question measures (plain ids, validated through the concept usability query; any order — stored ascending)."
+        },
+        "examMappings": {
+          "type": "array",
+          "maxItems": 20,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/QuestionBankExamMapping" },
+          "tsType": "QuestionBankExamMapping[]",
+          "$comment": "tsType keeps the TypeScript target a plain array (json-schema-to-typescript would otherwise emit a union of tuples); the bounds stay enforced by the schema and the runtime predicates.",
+          "description": "The (exam version, curriculum subject) pairs the published version is mapped to (any order — stored ascending)."
+        }
+      },
+      "required": ["stem", "options", "correctOptionPosition", "rubric", "rationale", "rationaleReleasePolicy", "difficulty", "conceptIds", "examMappings"]
+    },
+    "QuestionBankDraftOption": {
+      "title": "QuestionBankDraftOption",
+      "type": "object",
+      "description": "One authored answer option: its text only (no id, no correctness flag — the id is minted at publish, the key is `correctOptionPosition`).",
+      "properties": {
+        "text": { "type": "string", "minLength": 1, "maxLength": 1000, "pattern": "\\S", "description": "The option text (non-blank)." }
+      },
+      "required": ["text"]
+    },
+    "QuestionBankExamMapping": {
+      "title": "QuestionBankExamMapping",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One ID-only exam mapping (V017 `question_exam_mapping`, brief C14: there is no section key). CLOSED: it is also a field of the published event payload, so nothing else may ride along.",
+      "properties": {
+        "examVersionId": { "$ref": "#/$defs/QuestionBankLowerUuid", "description": "A published ExamVersion id (`examCatalog.getExamVersion` request field `id`)." },
+        "curriculumSubjectId": { "$ref": "#/$defs/QuestionBankLowerUuid", "description": "One of that ExamVersion's `sections[].curriculumSubjectId`." }
+      },
+      "required": ["examVersionId", "curriculumSubjectId"]
+    },
+    "QuestionBankLowerUuid": {
+      "title": "QuestionBankLowerUuid",
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+      "description": "A UUID in its canonical LOWERCASE hyphenated text form (PostgreSQL `uuid::text`, Java `UUID.toString()`). Uppercase is rejected, never lower-cased into validity: Question Bank ids are hashed and sorted as text."
+    },
+    "QuestionBankSubject": {
+      "title": "QuestionBankSubject",
+      "type": "string",
+      "enum": ["matematik", "tarih", "cografya", "vatandaslik", "turkce"],
+      "description": "The question subject — exactly the V017 `chk_question_subject` list (the five fixed KE subjects), in order."
+    },
+    "QuestionBankStatus": {
+      "title": "QuestionBankStatus",
+      "type": "string",
+      "enum": ["draft", "review", "approved", "published", "rejected", "deprecated", "archived"],
+      "description": "The question authoring status — exactly the V017 `chk_question_status` list: the KE content vocabulary plus `rejected` (the terminal outcome of a `reject` review). Transitions (W5-L): draft → review (submit); review → approved | draft | rejected (review approve / rework / reject); approved → published (publish); published → draft (revise: a new draft cycle — the published versions stay immutable and live)."
+    },
+    "QuestionBankDifficulty": {
+      "title": "QuestionBankDifficulty",
+      "type": "string",
+      "enum": ["kolay", "orta", "zor"],
+      "description": "The difficulty vocabulary — exactly the V017 `chk_question_version_difficulty` list, in order. A nullable difficulty field restates these values inline plus `null`."
+    },
+    "QuestionBankRationaleReleasePolicy": {
+      "title": "QuestionBankRationaleReleasePolicy",
+      "type": "string",
+      "enum": ["ALWAYS", "AFTER_ANSWER", "NEVER"],
+      "description": "When the rationale may reach a learner — exactly the V017 `chk_question_version_release_policy` list. Only ALWAYS releases it with the question itself (decision T7); AFTER_ANSWER / NEVER keep it in the secret table."
+    },
+    "QuestionBankCommandFailureCode": {
+      "title": "QuestionBankCommandFailureCode",
+      "type": "string",
+      "enum": [
+        "VALIDATION_FAILED",
+        "QUESTION_NOT_FOUND",
+        "QUESTION_ALREADY_EXISTS",
+        "ROLE_NOT_GRANTED",
+        "ILLEGAL_TRANSITION",
+        "STALE_STATE",
+        "FOUR_EYES_VIOLATION",
+        "REVIEW_APPROVAL_MISSING",
+        "CONCEPT_NOT_USABLE",
+        "CONCEPT_USABILITY_UNAVAILABLE",
+        "EXAM_MAPPING_INVALID"
+      ],
+      "description": "The closed typed failures of the five question-bank commands (every failure writes nothing). VALIDATION_FAILED — a malformed request or draft. QUESTION_NOT_FOUND — no such question. QUESTION_ALREADY_EXISTS — the create's `questionId` is taken. ROLE_NOT_GRANTED — the actor lacks the command's Question Bank role (author: create / revise / submit; reviewer: review; release_manager: publish) in the append-only role log. ILLEGAL_TRANSITION — the question's status does not allow the command. STALE_STATE — the request names a revision that is not the latest one, or a concurrent command moved the status first (compare-and-set lost). FOUR_EYES_VIOLATION — the reviewer authored the reviewed revision. REVIEW_APPROVAL_MISSING — publish found no `approve` review of the revision by someone other than its author (the W2-9 four-eyes-before-publish invariant). CONCEPT_NOT_USABLE — a concept id is not USABLE (or none was given for an AUTHORED question, T9). CONCEPT_USABILITY_UNAVAILABLE — the concept usability query is not ready (SHADOW_NOT_READY); nothing is treated as usable. EXAM_MAPPING_INVALID — an exam version is unknown or does not contain the mapped curriculum subject."
+    }
+  }
+}

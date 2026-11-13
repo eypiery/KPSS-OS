@@ -1,0 +1,1544 @@
+{
+  "contract": "questionBank.commands",
+  "contractVersion": 1,
+  "note": "Language-neutral GOLDEN vectors (W5-L) for the five Question Bank authoring commands (create / revise / submit / review / publish). `valid` requests and responses are accepted by the JSON Schema AND the runtime predicates; `rejected` ones are refused by the runtime predicates (`schemaValid` = whether the bare JSON Schema already accepts it — a `true` there is a rule only the predicate checks, e.g. correctOptionPosition < option count, distinct option texts, the review status rule). Commands are open (tolerant reader): an unknown extra field is tolerated; the exam mapping is closed. Synthetic identifiers and text only.",
+  "requests": {
+    "create": {
+      "valid": [
+        {
+          "name": "authored-draft",
+          "request": {
+            "questionId": "00000000-0000-4000-8000-0000000a1001",
+            "subject": "tarih",
+            "unitOwnerId": "00000000-0000-4000-8000-0000000b1003",
+            "domainOwnerId": "00000000-0000-4000-8000-0000000b1004",
+            "draft": {
+              "stem": "Osmanlı Devleti'nin kuruluşu hangi yıla tarihlenir? (sentetik)",
+              "options": [
+                {
+                  "text": "1071"
+                },
+                {
+                  "text": "1299"
+                },
+                {
+                  "text": "1453"
+                },
+                {
+                  "text": "1923"
+                }
+              ],
+              "correctOptionPosition": 1,
+              "rubric": null,
+              "rationale": "Sentetik açıklama: kuruluş tarihi 1299 kabul edilir.",
+              "rationaleReleasePolicy": "ALWAYS",
+              "difficulty": "orta",
+              "conceptIds": [
+                "00000000-0000-4000-8000-0000000c1002",
+                "00000000-0000-4000-8000-0000000c1001"
+              ],
+              "examMappings": [
+                {
+                  "examVersionId": "00000000-0000-4000-8000-0000000d1002",
+                  "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1001"
+                },
+                {
+                  "examVersionId": "00000000-0000-4000-8000-0000000d1001",
+                  "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1002"
+                },
+                {
+                  "examVersionId": "00000000-0000-4000-8000-0000000d1001",
+                  "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1001"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "draft-in-progress-without-concepts-or-mappings",
+          "request": {
+            "questionId": "00000000-0000-4000-8000-0000000a1001",
+            "subject": "tarih",
+            "unitOwnerId": "00000000-0000-4000-8000-0000000b1003",
+            "domainOwnerId": "00000000-0000-4000-8000-0000000b1004",
+            "draft": {
+              "stem": "Osmanlı Devleti'nin kuruluşu hangi yıla tarihlenir? (sentetik)",
+              "options": [
+                {
+                  "text": "1071"
+                },
+                {
+                  "text": "1299"
+                },
+                {
+                  "text": "1453"
+                },
+                {
+                  "text": "1923"
+                }
+              ],
+              "correctOptionPosition": 1,
+              "rubric": null,
+              "rationale": null,
+              "rationaleReleasePolicy": "ALWAYS",
+              "difficulty": null,
+              "conceptIds": [],
+              "examMappings": []
+            }
+          }
+        },
+        {
+          "name": "with-rubric-and-unknown-extra-field",
+          "request": {
+            "questionId": "00000000-0000-4000-8000-0000000a1001",
+            "subject": "tarih",
+            "unitOwnerId": "00000000-0000-4000-8000-0000000b1003",
+            "domainOwnerId": "00000000-0000-4000-8000-0000000b1004",
+            "draft": {
+              "stem": "Escapes: \"quoted\" \\ back\nslash\t\u0001   İıŞşĞğÜüÖöÇç 😀 (synthetic)",
+              "options": [
+                {
+                  "text": "Ä"
+                },
+                {
+                  "text": "Z"
+                },
+                {
+                  "text": "a"
+                },
+                {
+                  "text": "é"
+                },
+                {
+                  "text": "😀"
+                }
+              ],
+              "correctOptionPosition": 4,
+              "rubric": {
+                "criteria": [
+                  "synthetic rubric criterion"
+                ],
+                "maxScore": 1
+              },
+              "rationale": "Synthetic post-answer feedback (never released with the question).",
+              "rationaleReleasePolicy": "AFTER_ANSWER",
+              "difficulty": "zor",
+              "conceptIds": [
+                "00000000-0000-4000-8000-0000000c1003"
+              ],
+              "examMappings": []
+            },
+            "clientNote": "tolerated (open command)"
+          }
+        }
+      ],
+      "rejected": [
+        {
+          "name": "correct-position-out-of-range",
+          "schemaValid": true,
+          "request": {
+            "questionId": "00000000-0000-4000-8000-0000000a1001",
+            "subject": "tarih",
+            "unitOwnerId": "00000000-0000-4000-8000-0000000b1003",
+            "domainOwnerId": "00000000-0000-4000-8000-0000000b1004",
+            "draft": {
+              "stem": "Osmanlı Devleti'nin kuruluşu hangi yıla tarihlenir? (sentetik)",
+              "options": [
+                {
+                  "text": "1071"
+                },
+                {
+                  "text": "1299"
+                },
+                {
+                  "text": "1453"
+                },
+                {
+                  "text": "1923"
+                }
+              ],
+              "correctOptionPosition": 4,
+              "rubric": null,
+              "rationale": "Sentetik açıklama: kuruluş tarihi 1299 kabul edilir.",
+              "rationaleReleasePolicy": "ALWAYS",
+              "difficulty": "orta",
+              "conceptIds": [
+                "00000000-0000-4000-8000-0000000c1002",
+                "00000000-0000-4000-8000-0000000c1001"
+              ],
+              "examMappings": [
+                {
+                  "examVersionId": "00000000-0000-4000-8000-0000000d1002",
+                  "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1001"
+                },
+                {
+                  "examVersionId": "00000000-0000-4000-8000-0000000d1001",
+                  "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1002"
+                },
+                {
+                  "examVersionId": "00000000-0000-4000-8000-0000000d1001",
+                  "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1001"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "one-option",
+          "schemaValid": false,
+          "request": {
+            "questionId": "00000000-0000-4000-8000-0000000a1001",
+            "subject": "tarih",
+            "unitOwnerId": "00000000-0000-4000-8000-0000000b1003",
+            "domainOwnerId": "00000000-0000-4000-8000-0000000b1004",
+            "draft": {
+              "stem": "Osmanlı Devleti'nin kuruluşu hangi yıla tarihlenir? (sentetik)",
+              "options": [
+                {
+                  "text": "x"
+                }
+              ],
+              "correctOptionPosition": 0,
+              "rubric": null,
+              "rationale": "Sentetik açıklama: kuruluş tarihi 1299 kabul edilir.",
+              "rationaleReleasePolicy": "ALWAYS",
+              "difficulty": "orta",
+              "conceptIds": [
+                "00000000-0000-4000-8000-0000000c1002",
+                "00000000-0000-4000-8000-0000000c1001"
+              ],
+              "examMappings": [
+                {
+                  "examVersionId": "00000000-0000-4000-8000-0000000d1002",
+                  "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1001"
+                },
+                {
+                  "examVersionId": "00000000-0000-4000-8000-0000000d1001",
+                  "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1002"
+                },
+                {
+                  "examVersionId": "00000000-0000-4000-8000-0000000d1001",
+                  "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1001"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "twelve-options",
+          "schemaValid": false,
+          "request": {
+            "questionId": "00000000-0000-4000-8000-0000000a1001",
+            "subject": "tarih",
+            "unitOwnerId": "00000000-0000-4000-8000-0000000b1003",
+            "domainOwnerId": "00000000-0000-4000-8000-0000000b1004",
+            "draft": {
+              "stem": "Osmanlı Devleti'nin kuruluşu hangi yıla tarihlenir? (sentetik)",
+              "options": [
+                {
+                  "text": "o0"
+                },
+                {
+                  "text": "o1"
+                },
+                {
+                  "text": "o2"
+                },
+                {
+                  "text": "o3"
+                },
+                {
+                  "text": "o4"
+                },
+                {
+                  "text": "o5"
+                },
+                {
+                  "text": "o6"
+                },
+                {
+                  "text": "o7"
+                },
+                {
+                  "text": "o8"
+                },
+                {
+                  "text": "o9"
+                },
+                {
+                  "text": "o10"
+                },
+                {
+                  "text": "o11"
+                }
+              ],
+              "correctOptionPosition": 1,
+              "rubric": null,
+              "rationale": "Sentetik açıklama: kuruluş tarihi 1299 kabul edilir.",
+              "rationaleReleasePolicy": "ALWAYS",
+              "difficulty": "orta",
+              "conceptIds": [
+                "00000000-0000-4000-8000-0000000c1002",
+                "00000000-0000-4000-8000-0000000c1001"
+              ],
+              "examMappings": [
+                {
+                  "examVersionId": "00000000-0000-4000-8000-0000000d1002",
+                  "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1001"
+                },
+                {
+                  "examVersionId": "00000000-0000-4000-8000-0000000d1001",
+                  "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1002"
+                },
+                {
+                  "examVersionId": "00000000-0000-4000-8000-0000000d1001",
+                  "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1001"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "duplicate-option-texts",
+          "schemaValid": true,
+          "request": {
+            "questionId": "00000000-0000-4000-8000-0000000a1001",
+            "subject": "tarih",
+            "unitOwnerId": "00000000-0000-4000-8000-0000000b1003",
+            "domainOwnerId": "00000000-0000-4000-8000-0000000b1004",
+            "draft": {
+              "stem": "Osmanlı Devleti'nin kuruluşu hangi yıla tarihlenir? (sentetik)",
+              "options": [
+                {
+                  "text": "same"
+                },
+                {
+                  "text": "same"
+                }
+              ],
+              "correctOptionPosition": 0,
+              "rubric": null,
+              "rationale": "Sentetik açıklama: kuruluş tarihi 1299 kabul edilir.",
+              "rationaleReleasePolicy": "ALWAYS",
+              "difficulty": "orta",
+              "conceptIds": [
+                "00000000-0000-4000-8000-0000000c1002",
+                "00000000-0000-4000-8000-0000000c1001"
+              ],
+              "examMappings": [
+                {
+                  "examVersionId": "00000000-0000-4000-8000-0000000d1002",
+                  "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1001"
+                },
+                {
+                  "examVersionId": "00000000-0000-4000-8000-0000000d1001",
+                  "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1002"
+                },
+                {
+                  "examVersionId": "00000000-0000-4000-8000-0000000d1001",
+                  "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1001"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "blank-stem",
+          "schemaValid": false,
+          "request": {
+            "questionId": "00000000-0000-4000-8000-0000000a1001",
+            "subject": "tarih",
+            "unitOwnerId": "00000000-0000-4000-8000-0000000b1003",
+            "domainOwnerId": "00000000-0000-4000-8000-0000000b1004",
+            "draft": {
+              "stem": "  \t",
+              "options": [
+                {
+                  "text": "1071"
+                },
+                {
+                  "text": "1299"
+                },
+                {
+                  "text": "1453"
+                },
+                {
+                  "text": "1923"
+                }
+              ],
+              "correctOptionPosition": 1,
+              "rubric": null,
+              "rationale": "Sentetik açıklama: kuruluş tarihi 1299 kabul edilir.",
+              "rationaleReleasePolicy": "ALWAYS",
+              "difficulty": "orta",
+              "conceptIds": [
+                "00000000-0000-4000-8000-0000000c1002",
+                "00000000-0000-4000-8000-0000000c1001"
+              ],
+              "examMappings": [
+                {
+                  "examVersionId": "00000000-0000-4000-8000-0000000d1002",
+                  "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1001"
+                },
+                {
+                  "examVersionId": "00000000-0000-4000-8000-0000000d1001",
+                  "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1002"
+                },
+                {
+                  "examVersionId": "00000000-0000-4000-8000-0000000d1001",
+                  "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1001"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "blank-option",
+          "schemaValid": false,
+          "request": {
+            "questionId": "00000000-0000-4000-8000-0000000a1001",
+            "subject": "tarih",
+            "unitOwnerId": "00000000-0000-4000-8000-0000000b1003",
+            "domainOwnerId": "00000000-0000-4000-8000-0000000b1004",
+            "draft": {
+              "stem": "Osmanlı Devleti'nin kuruluşu hangi yıla tarihlenir? (sentetik)",
+              "options": [
+                {
+                  "text": "x"
+                },
+                {
+                  "text": "　"
+                }
+              ],
+              "correctOptionPosition": 0,
+              "rubric": null,
+              "rationale": "Sentetik açıklama: kuruluş tarihi 1299 kabul edilir.",
+              "rationaleReleasePolicy": "ALWAYS",
+              "difficulty": "orta",
+              "conceptIds": [
+                "00000000-0000-4000-8000-0000000c1002",
+                "00000000-0000-4000-8000-0000000c1001"
+              ],
+              "examMappings": [
+                {
+                  "examVersionId": "00000000-0000-4000-8000-0000000d1002",
+                  "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1001"
+                },
+                {
+                  "examVersionId": "00000000-0000-4000-8000-0000000d1001",
+                  "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1002"
+                },
+                {
+                  "examVersionId": "00000000-0000-4000-8000-0000000d1001",
+                  "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1001"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "stem-too-long",
+          "schemaValid": false,
+          "request": {
+            "questionId": "00000000-0000-4000-8000-0000000a1001",
+            "subject": "tarih",
+            "unitOwnerId": "00000000-0000-4000-8000-0000000b1003",
+            "domainOwnerId": "00000000-0000-4000-8000-0000000b1004",
+            "draft": {
+              "stem": "şşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşş",
+              "options": [
+                {
+                  "text": "1071"
+                },
+                {
+                  "text": "1299"
+                },
+                {
+                  "text": "1453"
+                },
+                {
+                  "text": "1923"
+                }
+              ],
+              "correctOptionPosition": 1,
+              "rubric": null,
+              "rationale": "Sentetik açıklama: kuruluş tarihi 1299 kabul edilir.",
+              "rationaleReleasePolicy": "ALWAYS",
+              "difficulty": "orta",
+              "conceptIds": [
+                "00000000-0000-4000-8000-0000000c1002",
+                "00000000-0000-4000-8000-0000000c1001"
+              ],
+              "examMappings": [
+                {
+                  "examVersionId": "00000000-0000-4000-8000-0000000d1002",
+                  "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1001"
+                },
+                {
+                  "examVersionId": "00000000-0000-4000-8000-0000000d1001",
+                  "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1002"
+                },
+                {
+                  "examVersionId": "00000000-0000-4000-8000-0000000d1001",
+                  "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1001"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "stem-with-nul",
+          "schemaValid": true,
+          "request": {
+            "questionId": "00000000-0000-4000-8000-0000000a1001",
+            "subject": "tarih",
+            "unitOwnerId": "00000000-0000-4000-8000-0000000b1003",
+            "domainOwnerId": "00000000-0000-4000-8000-0000000b1004",
+            "draft": {
+              "stem": "synthetic\u0000stem",
+              "options": [
+                {
+                  "text": "1071"
+                },
+                {
+                  "text": "1299"
+                },
+                {
+                  "text": "1453"
+                },
+                {
+                  "text": "1923"
+                }
+              ],
+              "correctOptionPosition": 1,
+              "rubric": null,
+              "rationale": "Sentetik açıklama: kuruluş tarihi 1299 kabul edilir.",
+              "rationaleReleasePolicy": "ALWAYS",
+              "difficulty": "orta",
+              "conceptIds": [
+                "00000000-0000-4000-8000-0000000c1002",
+                "00000000-0000-4000-8000-0000000c1001"
+              ],
+              "examMappings": [
+                {
+                  "examVersionId": "00000000-0000-4000-8000-0000000d1002",
+                  "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1001"
+                },
+                {
+                  "examVersionId": "00000000-0000-4000-8000-0000000d1001",
+                  "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1002"
+                },
+                {
+                  "examVersionId": "00000000-0000-4000-8000-0000000d1001",
+                  "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1001"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "option-with-lone-surrogate",
+          "schemaValid": true,
+          "request": {
+            "questionId": "00000000-0000-4000-8000-0000000a1001",
+            "subject": "tarih",
+            "unitOwnerId": "00000000-0000-4000-8000-0000000b1003",
+            "domainOwnerId": "00000000-0000-4000-8000-0000000b1004",
+            "draft": {
+              "stem": "Osmanlı Devleti'nin kuruluşu hangi yıla tarihlenir? (sentetik)",
+              "options": [
+                {
+                  "text": "x"
+                },
+                {
+                  "text": "y\ud800"
+                }
+              ],
+              "correctOptionPosition": 0,
+              "rubric": null,
+              "rationale": "Sentetik açıklama: kuruluş tarihi 1299 kabul edilir.",
+              "rationaleReleasePolicy": "ALWAYS",
+              "difficulty": "orta",
+              "conceptIds": [
+                "00000000-0000-4000-8000-0000000c1002",
+                "00000000-0000-4000-8000-0000000c1001"
+              ],
+              "examMappings": [
+                {
+                  "examVersionId": "00000000-0000-4000-8000-0000000d1002",
+                  "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1001"
+                },
+                {
+                  "examVersionId": "00000000-0000-4000-8000-0000000d1001",
+                  "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1002"
+                },
+                {
+                  "examVersionId": "00000000-0000-4000-8000-0000000d1001",
+                  "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1001"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "rationale-with-lone-low-surrogate",
+          "schemaValid": true,
+          "request": {
+            "questionId": "00000000-0000-4000-8000-0000000a1001",
+            "subject": "tarih",
+            "unitOwnerId": "00000000-0000-4000-8000-0000000b1003",
+            "domainOwnerId": "00000000-0000-4000-8000-0000000b1004",
+            "draft": {
+              "stem": "Osmanlı Devleti'nin kuruluşu hangi yıla tarihlenir? (sentetik)",
+              "options": [
+                {
+                  "text": "1071"
+                },
+                {
+                  "text": "1299"
+                },
+                {
+                  "text": "1453"
+                },
+                {
+                  "text": "1923"
+                }
+              ],
+              "correctOptionPosition": 1,
+              "rubric": null,
+              "rationale": "\udc00 synthetic",
+              "rationaleReleasePolicy": "ALWAYS",
+              "difficulty": "orta",
+              "conceptIds": [
+                "00000000-0000-4000-8000-0000000c1002",
+                "00000000-0000-4000-8000-0000000c1001"
+              ],
+              "examMappings": [
+                {
+                  "examVersionId": "00000000-0000-4000-8000-0000000d1002",
+                  "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1001"
+                },
+                {
+                  "examVersionId": "00000000-0000-4000-8000-0000000d1001",
+                  "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1002"
+                },
+                {
+                  "examVersionId": "00000000-0000-4000-8000-0000000d1001",
+                  "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1001"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "rubric-is-array",
+          "schemaValid": false,
+          "request": {
+            "questionId": "00000000-0000-4000-8000-0000000a1001",
+            "subject": "tarih",
+            "unitOwnerId": "00000000-0000-4000-8000-0000000b1003",
+            "domainOwnerId": "00000000-0000-4000-8000-0000000b1004",
+            "draft": {
+              "stem": "Osmanlı Devleti'nin kuruluşu hangi yıla tarihlenir? (sentetik)",
+              "options": [
+                {
+                  "text": "1071"
+                },
+                {
+                  "text": "1299"
+                },
+                {
+                  "text": "1453"
+                },
+                {
+                  "text": "1923"
+                }
+              ],
+              "correctOptionPosition": 1,
+              "rubric": [
+                "x"
+              ],
+              "rationale": "Sentetik açıklama: kuruluş tarihi 1299 kabul edilir.",
+              "rationaleReleasePolicy": "ALWAYS",
+              "difficulty": "orta",
+              "conceptIds": [
+                "00000000-0000-4000-8000-0000000c1002",
+                "00000000-0000-4000-8000-0000000c1001"
+              ],
+              "examMappings": [
+                {
+                  "examVersionId": "00000000-0000-4000-8000-0000000d1002",
+                  "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1001"
+                },
+                {
+                  "examVersionId": "00000000-0000-4000-8000-0000000d1001",
+                  "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1002"
+                },
+                {
+                  "examVersionId": "00000000-0000-4000-8000-0000000d1001",
+                  "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1001"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "rubric-missing",
+          "schemaValid": false,
+          "request": {
+            "questionId": "00000000-0000-4000-8000-0000000a1001",
+            "subject": "tarih",
+            "unitOwnerId": "00000000-0000-4000-8000-0000000b1003",
+            "domainOwnerId": "00000000-0000-4000-8000-0000000b1004",
+            "draft": {
+              "stem": "Osmanlı Devleti'nin kuruluşu hangi yıla tarihlenir? (sentetik)",
+              "options": [
+                {
+                  "text": "1071"
+                },
+                {
+                  "text": "1299"
+                },
+                {
+                  "text": "1453"
+                },
+                {
+                  "text": "1923"
+                }
+              ],
+              "correctOptionPosition": 1,
+              "rationale": "Sentetik açıklama: kuruluş tarihi 1299 kabul edilir.",
+              "rationaleReleasePolicy": "ALWAYS",
+              "difficulty": "orta",
+              "conceptIds": [
+                "00000000-0000-4000-8000-0000000c1002",
+                "00000000-0000-4000-8000-0000000c1001"
+              ],
+              "examMappings": [
+                {
+                  "examVersionId": "00000000-0000-4000-8000-0000000d1002",
+                  "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1001"
+                },
+                {
+                  "examVersionId": "00000000-0000-4000-8000-0000000d1001",
+                  "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1002"
+                },
+                {
+                  "examVersionId": "00000000-0000-4000-8000-0000000d1001",
+                  "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1001"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "unknown-difficulty",
+          "schemaValid": false,
+          "request": {
+            "questionId": "00000000-0000-4000-8000-0000000a1001",
+            "subject": "tarih",
+            "unitOwnerId": "00000000-0000-4000-8000-0000000b1003",
+            "domainOwnerId": "00000000-0000-4000-8000-0000000b1004",
+            "draft": {
+              "stem": "Osmanlı Devleti'nin kuruluşu hangi yıla tarihlenir? (sentetik)",
+              "options": [
+                {
+                  "text": "1071"
+                },
+                {
+                  "text": "1299"
+                },
+                {
+                  "text": "1453"
+                },
+                {
+                  "text": "1923"
+                }
+              ],
+              "correctOptionPosition": 1,
+              "rubric": null,
+              "rationale": "Sentetik açıklama: kuruluş tarihi 1299 kabul edilir.",
+              "rationaleReleasePolicy": "ALWAYS",
+              "difficulty": "cok-zor",
+              "conceptIds": [
+                "00000000-0000-4000-8000-0000000c1002",
+                "00000000-0000-4000-8000-0000000c1001"
+              ],
+              "examMappings": [
+                {
+                  "examVersionId": "00000000-0000-4000-8000-0000000d1002",
+                  "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1001"
+                },
+                {
+                  "examVersionId": "00000000-0000-4000-8000-0000000d1001",
+                  "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1002"
+                },
+                {
+                  "examVersionId": "00000000-0000-4000-8000-0000000d1001",
+                  "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1001"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "unknown-release-policy",
+          "schemaValid": false,
+          "request": {
+            "questionId": "00000000-0000-4000-8000-0000000a1001",
+            "subject": "tarih",
+            "unitOwnerId": "00000000-0000-4000-8000-0000000b1003",
+            "domainOwnerId": "00000000-0000-4000-8000-0000000b1004",
+            "draft": {
+              "stem": "Osmanlı Devleti'nin kuruluşu hangi yıla tarihlenir? (sentetik)",
+              "options": [
+                {
+                  "text": "1071"
+                },
+                {
+                  "text": "1299"
+                },
+                {
+                  "text": "1453"
+                },
+                {
+                  "text": "1923"
+                }
+              ],
+              "correctOptionPosition": 1,
+              "rubric": null,
+              "rationale": "Sentetik açıklama: kuruluş tarihi 1299 kabul edilir.",
+              "rationaleReleasePolicy": "SOMETIMES",
+              "difficulty": "orta",
+              "conceptIds": [
+                "00000000-0000-4000-8000-0000000c1002",
+                "00000000-0000-4000-8000-0000000c1001"
+              ],
+              "examMappings": [
+                {
+                  "examVersionId": "00000000-0000-4000-8000-0000000d1002",
+                  "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1001"
+                },
+                {
+                  "examVersionId": "00000000-0000-4000-8000-0000000d1001",
+                  "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1002"
+                },
+                {
+                  "examVersionId": "00000000-0000-4000-8000-0000000d1001",
+                  "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1001"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "duplicate-concepts",
+          "schemaValid": false,
+          "request": {
+            "questionId": "00000000-0000-4000-8000-0000000a1001",
+            "subject": "tarih",
+            "unitOwnerId": "00000000-0000-4000-8000-0000000b1003",
+            "domainOwnerId": "00000000-0000-4000-8000-0000000b1004",
+            "draft": {
+              "stem": "Osmanlı Devleti'nin kuruluşu hangi yıla tarihlenir? (sentetik)",
+              "options": [
+                {
+                  "text": "1071"
+                },
+                {
+                  "text": "1299"
+                },
+                {
+                  "text": "1453"
+                },
+                {
+                  "text": "1923"
+                }
+              ],
+              "correctOptionPosition": 1,
+              "rubric": null,
+              "rationale": "Sentetik açıklama: kuruluş tarihi 1299 kabul edilir.",
+              "rationaleReleasePolicy": "ALWAYS",
+              "difficulty": "orta",
+              "conceptIds": [
+                "00000000-0000-4000-8000-0000000c1001",
+                "00000000-0000-4000-8000-0000000c1001"
+              ],
+              "examMappings": [
+                {
+                  "examVersionId": "00000000-0000-4000-8000-0000000d1002",
+                  "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1001"
+                },
+                {
+                  "examVersionId": "00000000-0000-4000-8000-0000000d1001",
+                  "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1002"
+                },
+                {
+                  "examVersionId": "00000000-0000-4000-8000-0000000d1001",
+                  "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1001"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "uppercase-concept",
+          "schemaValid": false,
+          "request": {
+            "questionId": "00000000-0000-4000-8000-0000000a1001",
+            "subject": "tarih",
+            "unitOwnerId": "00000000-0000-4000-8000-0000000b1003",
+            "domainOwnerId": "00000000-0000-4000-8000-0000000b1004",
+            "draft": {
+              "stem": "Osmanlı Devleti'nin kuruluşu hangi yıla tarihlenir? (sentetik)",
+              "options": [
+                {
+                  "text": "1071"
+                },
+                {
+                  "text": "1299"
+                },
+                {
+                  "text": "1453"
+                },
+                {
+                  "text": "1923"
+                }
+              ],
+              "correctOptionPosition": 1,
+              "rubric": null,
+              "rationale": "Sentetik açıklama: kuruluş tarihi 1299 kabul edilir.",
+              "rationaleReleasePolicy": "ALWAYS",
+              "difficulty": "orta",
+              "conceptIds": [
+                "00000000-0000-4000-8000-0000000C1001"
+              ],
+              "examMappings": [
+                {
+                  "examVersionId": "00000000-0000-4000-8000-0000000d1002",
+                  "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1001"
+                },
+                {
+                  "examVersionId": "00000000-0000-4000-8000-0000000d1001",
+                  "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1002"
+                },
+                {
+                  "examVersionId": "00000000-0000-4000-8000-0000000d1001",
+                  "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1001"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "exam-mapping-extra-key",
+          "schemaValid": false,
+          "request": {
+            "questionId": "00000000-0000-4000-8000-0000000a1001",
+            "subject": "tarih",
+            "unitOwnerId": "00000000-0000-4000-8000-0000000b1003",
+            "domainOwnerId": "00000000-0000-4000-8000-0000000b1004",
+            "draft": {
+              "stem": "Osmanlı Devleti'nin kuruluşu hangi yıla tarihlenir? (sentetik)",
+              "options": [
+                {
+                  "text": "1071"
+                },
+                {
+                  "text": "1299"
+                },
+                {
+                  "text": "1453"
+                },
+                {
+                  "text": "1923"
+                }
+              ],
+              "correctOptionPosition": 1,
+              "rubric": null,
+              "rationale": "Sentetik açıklama: kuruluş tarihi 1299 kabul edilir.",
+              "rationaleReleasePolicy": "ALWAYS",
+              "difficulty": "orta",
+              "conceptIds": [
+                "00000000-0000-4000-8000-0000000c1002",
+                "00000000-0000-4000-8000-0000000c1001"
+              ],
+              "examMappings": [
+                {
+                  "examVersionId": "00000000-0000-4000-8000-0000000d1001",
+                  "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1001",
+                  "sectionKey": "x"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "duplicate-exam-mappings",
+          "schemaValid": false,
+          "request": {
+            "questionId": "00000000-0000-4000-8000-0000000a1001",
+            "subject": "tarih",
+            "unitOwnerId": "00000000-0000-4000-8000-0000000b1003",
+            "domainOwnerId": "00000000-0000-4000-8000-0000000b1004",
+            "draft": {
+              "stem": "Osmanlı Devleti'nin kuruluşu hangi yıla tarihlenir? (sentetik)",
+              "options": [
+                {
+                  "text": "1071"
+                },
+                {
+                  "text": "1299"
+                },
+                {
+                  "text": "1453"
+                },
+                {
+                  "text": "1923"
+                }
+              ],
+              "correctOptionPosition": 1,
+              "rubric": null,
+              "rationale": "Sentetik açıklama: kuruluş tarihi 1299 kabul edilir.",
+              "rationaleReleasePolicy": "ALWAYS",
+              "difficulty": "orta",
+              "conceptIds": [
+                "00000000-0000-4000-8000-0000000c1002",
+                "00000000-0000-4000-8000-0000000c1001"
+              ],
+              "examMappings": [
+                {
+                  "examVersionId": "00000000-0000-4000-8000-0000000d1001",
+                  "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1001"
+                },
+                {
+                  "examVersionId": "00000000-0000-4000-8000-0000000d1001",
+                  "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1001"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "unknown-subject",
+          "schemaValid": false,
+          "request": {
+            "questionId": "00000000-0000-4000-8000-0000000a1001",
+            "subject": "felsefe",
+            "unitOwnerId": "00000000-0000-4000-8000-0000000b1003",
+            "domainOwnerId": "00000000-0000-4000-8000-0000000b1004",
+            "draft": {
+              "stem": "Osmanlı Devleti'nin kuruluşu hangi yıla tarihlenir? (sentetik)",
+              "options": [
+                {
+                  "text": "1071"
+                },
+                {
+                  "text": "1299"
+                },
+                {
+                  "text": "1453"
+                },
+                {
+                  "text": "1923"
+                }
+              ],
+              "correctOptionPosition": 1,
+              "rubric": null,
+              "rationale": "Sentetik açıklama: kuruluş tarihi 1299 kabul edilir.",
+              "rationaleReleasePolicy": "ALWAYS",
+              "difficulty": "orta",
+              "conceptIds": [
+                "00000000-0000-4000-8000-0000000c1002",
+                "00000000-0000-4000-8000-0000000c1001"
+              ],
+              "examMappings": [
+                {
+                  "examVersionId": "00000000-0000-4000-8000-0000000d1002",
+                  "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1001"
+                },
+                {
+                  "examVersionId": "00000000-0000-4000-8000-0000000d1001",
+                  "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1002"
+                },
+                {
+                  "examVersionId": "00000000-0000-4000-8000-0000000d1001",
+                  "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1001"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "missing-domain-owner",
+          "schemaValid": false,
+          "request": {
+            "questionId": "00000000-0000-4000-8000-0000000a1001",
+            "subject": "tarih",
+            "unitOwnerId": "00000000-0000-4000-8000-0000000b1003",
+            "draft": {
+              "stem": "Osmanlı Devleti'nin kuruluşu hangi yıla tarihlenir? (sentetik)",
+              "options": [
+                {
+                  "text": "1071"
+                },
+                {
+                  "text": "1299"
+                },
+                {
+                  "text": "1453"
+                },
+                {
+                  "text": "1923"
+                }
+              ],
+              "correctOptionPosition": 1,
+              "rubric": null,
+              "rationale": "Sentetik açıklama: kuruluş tarihi 1299 kabul edilir.",
+              "rationaleReleasePolicy": "ALWAYS",
+              "difficulty": "orta",
+              "conceptIds": [
+                "00000000-0000-4000-8000-0000000c1002",
+                "00000000-0000-4000-8000-0000000c1001"
+              ],
+              "examMappings": [
+                {
+                  "examVersionId": "00000000-0000-4000-8000-0000000d1002",
+                  "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1001"
+                },
+                {
+                  "examVersionId": "00000000-0000-4000-8000-0000000d1001",
+                  "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1002"
+                },
+                {
+                  "examVersionId": "00000000-0000-4000-8000-0000000d1001",
+                  "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1001"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "uppercase-question-id",
+          "schemaValid": false,
+          "request": {
+            "questionId": "00000000-0000-4000-8000-0000000A1001",
+            "subject": "tarih",
+            "unitOwnerId": "00000000-0000-4000-8000-0000000b1003",
+            "domainOwnerId": "00000000-0000-4000-8000-0000000b1004",
+            "draft": {
+              "stem": "Osmanlı Devleti'nin kuruluşu hangi yıla tarihlenir? (sentetik)",
+              "options": [
+                {
+                  "text": "1071"
+                },
+                {
+                  "text": "1299"
+                },
+                {
+                  "text": "1453"
+                },
+                {
+                  "text": "1923"
+                }
+              ],
+              "correctOptionPosition": 1,
+              "rubric": null,
+              "rationale": "Sentetik açıklama: kuruluş tarihi 1299 kabul edilir.",
+              "rationaleReleasePolicy": "ALWAYS",
+              "difficulty": "orta",
+              "conceptIds": [
+                "00000000-0000-4000-8000-0000000c1002",
+                "00000000-0000-4000-8000-0000000c1001"
+              ],
+              "examMappings": [
+                {
+                  "examVersionId": "00000000-0000-4000-8000-0000000d1002",
+                  "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1001"
+                },
+                {
+                  "examVersionId": "00000000-0000-4000-8000-0000000d1001",
+                  "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1002"
+                },
+                {
+                  "examVersionId": "00000000-0000-4000-8000-0000000d1001",
+                  "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1001"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "revise": {
+      "valid": [
+        {
+          "name": "next-revision",
+          "request": {
+            "questionId": "00000000-0000-4000-8000-0000000a1001",
+            "basedOnRevision": 1,
+            "draft": {
+              "stem": "Escapes: \"quoted\" \\ back\nslash\t\u0001   İıŞşĞğÜüÖöÇç 😀 (synthetic)",
+              "options": [
+                {
+                  "text": "Ä"
+                },
+                {
+                  "text": "Z"
+                },
+                {
+                  "text": "a"
+                },
+                {
+                  "text": "é"
+                },
+                {
+                  "text": "😀"
+                }
+              ],
+              "correctOptionPosition": 4,
+              "rubric": {
+                "criteria": [
+                  "synthetic rubric criterion"
+                ],
+                "maxScore": 1
+              },
+              "rationale": "Synthetic post-answer feedback (never released with the question).",
+              "rationaleReleasePolicy": "AFTER_ANSWER",
+              "difficulty": "zor",
+              "conceptIds": [
+                "00000000-0000-4000-8000-0000000c1003"
+              ],
+              "examMappings": []
+            }
+          }
+        }
+      ],
+      "rejected": [
+        {
+          "name": "revision-zero",
+          "schemaValid": false,
+          "request": {
+            "questionId": "00000000-0000-4000-8000-0000000a1001",
+            "basedOnRevision": 0,
+            "draft": {
+              "stem": "Osmanlı Devleti'nin kuruluşu hangi yıla tarihlenir? (sentetik)",
+              "options": [
+                {
+                  "text": "1071"
+                },
+                {
+                  "text": "1299"
+                },
+                {
+                  "text": "1453"
+                },
+                {
+                  "text": "1923"
+                }
+              ],
+              "correctOptionPosition": 1,
+              "rubric": null,
+              "rationale": "Sentetik açıklama: kuruluş tarihi 1299 kabul edilir.",
+              "rationaleReleasePolicy": "ALWAYS",
+              "difficulty": "orta",
+              "conceptIds": [
+                "00000000-0000-4000-8000-0000000c1002",
+                "00000000-0000-4000-8000-0000000c1001"
+              ],
+              "examMappings": [
+                {
+                  "examVersionId": "00000000-0000-4000-8000-0000000d1002",
+                  "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1001"
+                },
+                {
+                  "examVersionId": "00000000-0000-4000-8000-0000000d1001",
+                  "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1002"
+                },
+                {
+                  "examVersionId": "00000000-0000-4000-8000-0000000d1001",
+                  "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1001"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "draft-missing",
+          "schemaValid": false,
+          "request": {
+            "questionId": "00000000-0000-4000-8000-0000000a1001",
+            "basedOnRevision": 1
+          }
+        },
+        {
+          "name": "invalid-draft",
+          "schemaValid": false,
+          "request": {
+            "questionId": "00000000-0000-4000-8000-0000000a1001",
+            "basedOnRevision": 1,
+            "draft": {
+              "stem": "Osmanlı Devleti'nin kuruluşu hangi yıla tarihlenir? (sentetik)",
+              "options": [
+                {
+                  "text": "1071"
+                },
+                {
+                  "text": "1299"
+                },
+                {
+                  "text": "1453"
+                },
+                {
+                  "text": "1923"
+                }
+              ],
+              "correctOptionPosition": -1,
+              "rubric": null,
+              "rationale": "Sentetik açıklama: kuruluş tarihi 1299 kabul edilir.",
+              "rationaleReleasePolicy": "ALWAYS",
+              "difficulty": "orta",
+              "conceptIds": [
+                "00000000-0000-4000-8000-0000000c1002",
+                "00000000-0000-4000-8000-0000000c1001"
+              ],
+              "examMappings": [
+                {
+                  "examVersionId": "00000000-0000-4000-8000-0000000d1002",
+                  "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1001"
+                },
+                {
+                  "examVersionId": "00000000-0000-4000-8000-0000000d1001",
+                  "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1002"
+                },
+                {
+                  "examVersionId": "00000000-0000-4000-8000-0000000d1001",
+                  "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1001"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "submit": {
+      "valid": [
+        {
+          "name": "submit-latest",
+          "request": {
+            "questionId": "00000000-0000-4000-8000-0000000a1001",
+            "revision": 2
+          }
+        }
+      ],
+      "rejected": [
+        {
+          "name": "revision-not-integer",
+          "schemaValid": false,
+          "request": {
+            "questionId": "00000000-0000-4000-8000-0000000a1001",
+            "revision": 1.5
+          }
+        },
+        {
+          "name": "question-missing",
+          "schemaValid": false,
+          "request": {
+            "revision": 1
+          }
+        }
+      ]
+    },
+    "review": {
+      "valid": [
+        {
+          "name": "approve-with-note",
+          "request": {
+            "questionId": "00000000-0000-4000-8000-0000000a1001",
+            "revision": 2,
+            "outcome": "approve",
+            "note": "Synthetic reviewer note."
+          }
+        },
+        {
+          "name": "rework-without-note",
+          "request": {
+            "questionId": "00000000-0000-4000-8000-0000000a1001",
+            "revision": 2,
+            "outcome": "rework",
+            "note": null
+          }
+        }
+      ],
+      "rejected": [
+        {
+          "name": "unknown-outcome",
+          "schemaValid": false,
+          "request": {
+            "questionId": "00000000-0000-4000-8000-0000000a1001",
+            "revision": 2,
+            "outcome": "publish",
+            "note": null
+          }
+        },
+        {
+          "name": "note-key-missing",
+          "schemaValid": false,
+          "request": {
+            "questionId": "00000000-0000-4000-8000-0000000a1001",
+            "revision": 2,
+            "outcome": "approve"
+          }
+        },
+        {
+          "name": "note-too-long",
+          "schemaValid": false,
+          "request": {
+            "questionId": "00000000-0000-4000-8000-0000000a1001",
+            "revision": 2,
+            "outcome": "reject",
+            "note": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          }
+        }
+      ]
+    },
+    "publish": {
+      "valid": [
+        {
+          "name": "publish-approved",
+          "request": {
+            "questionId": "00000000-0000-4000-8000-0000000a1001",
+            "revision": 2
+          }
+        }
+      ],
+      "rejected": [
+        {
+          "name": "revision-negative",
+          "schemaValid": false,
+          "request": {
+            "questionId": "00000000-0000-4000-8000-0000000a1001",
+            "revision": -1
+          }
+        },
+        {
+          "name": "question-id-not-uuid",
+          "schemaValid": false,
+          "request": {
+            "questionId": "q-1",
+            "revision": 1
+          }
+        }
+      ]
+    }
+  },
+  "responses": {
+    "create": {
+      "valid": [
+        {
+          "questionId": "00000000-0000-4000-8000-0000000a1001",
+          "status": "draft",
+          "latestRevision": 1
+        }
+      ],
+      "rejected": [
+        {
+          "name": "unknown-status",
+          "schemaValid": false,
+          "response": {
+            "questionId": "00000000-0000-4000-8000-0000000a1001",
+            "status": "live",
+            "latestRevision": 1
+          }
+        }
+      ]
+    },
+    "revise": {
+      "valid": [
+        {
+          "questionId": "00000000-0000-4000-8000-0000000a1001",
+          "status": "draft",
+          "latestRevision": 2
+        }
+      ],
+      "rejected": [
+        {
+          "name": "revision-one",
+          "schemaValid": false,
+          "response": {
+            "questionId": "00000000-0000-4000-8000-0000000a1001",
+            "status": "draft",
+            "latestRevision": 1
+          }
+        }
+      ]
+    },
+    "submit": {
+      "valid": [
+        {
+          "questionId": "00000000-0000-4000-8000-0000000a1001",
+          "status": "review",
+          "latestRevision": 2
+        }
+      ],
+      "rejected": [
+        {
+          "name": "missing-revision",
+          "schemaValid": false,
+          "response": {
+            "questionId": "00000000-0000-4000-8000-0000000a1001",
+            "status": "review"
+          }
+        }
+      ]
+    },
+    "review": {
+      "valid": [
+        {
+          "reviewId": "00000000-0000-4000-8000-0000000f2001",
+          "questionId": "00000000-0000-4000-8000-0000000a1001",
+          "revision": 2,
+          "outcome": "approve",
+          "status": "approved"
+        }
+      ],
+      "rejected": [
+        {
+          "name": "status-not-the-outcome-status",
+          "schemaValid": true,
+          "response": {
+            "reviewId": "00000000-0000-4000-8000-0000000f2001",
+            "questionId": "00000000-0000-4000-8000-0000000a1001",
+            "revision": 2,
+            "outcome": "reject",
+            "status": "approved"
+          }
+        }
+      ]
+    },
+    "publish": {
+      "valid": [
+        {
+          "questionVersionId": "47ff64db-5dc9-393c-8a9f-64660af1acab",
+          "questionId": "00000000-0000-4000-8000-0000000a1001",
+          "publishSequence": 1,
+          "contentHash": "4c055a82814e5354f26bd777a4ac52a092ed080b82b4e4def2d394140857cf74",
+          "status": "published"
+        }
+      ],
+      "rejected": [
+        {
+          "name": "short-hash",
+          "schemaValid": false,
+          "response": {
+            "questionVersionId": "47ff64db-5dc9-393c-8a9f-64660af1acab",
+            "questionId": "00000000-0000-4000-8000-0000000a1001",
+            "publishSequence": 1,
+            "contentHash": "abc",
+            "status": "published"
+          }
+        }
+      ]
+    }
+  }
+}

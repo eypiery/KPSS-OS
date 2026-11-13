@@ -1329,6 +1329,80 @@ type KeContentVersionPublishedPayload struct {
 	PublishedAtSource KePublishedAtSource    `json:"publishedAtSource"` // required
 }
 
+// EventEnvelope narrowed to the Question Bank publication fact, in the strict enriched new-producer shape (M9.2) plus a REQUIRED `aggregateVersion`. The aggregate is ONE question: `aggregateId` = the question id and `aggregateVersion` = the version's `publishSequence` (per question: 1, 2, 3, … without gaps — V017 enforces it). The envelope MAJOR is pinned to this contract's x-contract.version (1).
+type QuestionBankQuestionVersionPublishedEvent struct {
+	EventID          string                                            `json:"eventId"`               // required
+	Type             QuestionBankQuestionVersionPublishedEventType     `json:"type"`                  // required
+	Version          string                                            `json:"version"`               // required
+	OccurredAt       string                                            `json:"occurredAt"`            // required
+	TraceID          string                                            `json:"traceId"`               // required
+	Producer         string                                            `json:"producer"`              // required
+	Payload          QuestionBankQuestionVersionPublishedPayload       `json:"payload"`               // required
+	CorrelationID    string                                            `json:"correlationId"`         // required
+	CausationID      *string                                           `json:"causationId"`           // required, nullable
+	AggregateType    QuestionBankQuestionVersionPublishedAggregateType `json:"aggregateType"`         // required
+	AggregateID      string                                            `json:"aggregateId"`           // required
+	AggregateVersion int64                                             `json:"aggregateVersion"`      // required
+	Traceparent      *string                                           `json:"traceparent,omitempty"` // optional
+	Tracestate       *string                                           `json:"tracestate,omitempty"`  // optional
+}
+
+// Discriminant literal for this event contract.
+type QuestionBankQuestionVersionPublishedEventType string
+
+const (
+	QuestionBankQuestionVersionPublishedEventTypeQuestionBankQuestionVersionPublished QuestionBankQuestionVersionPublishedEventType = "question_bank.question_version.published"
+)
+
+// The aggregate is one question (its QuestionVersion stream).
+type QuestionBankQuestionVersionPublishedAggregateType string
+
+const (
+	QuestionBankQuestionVersionPublishedAggregateTypeQuestionBankQuestion QuestionBankQuestionVersionPublishedAggregateType = "question_bank_question"
+)
+
+// Where a question / version comes from — exactly the V017 `chk_question_origin` list. MIGRATION_BASELINE is always publish sequence 1 and is the only origin that may carry no concept ids (decision T9).
+type QuestionBankQuestionOrigin string
+
+const (
+	QuestionBankQuestionOriginAUTHORED          QuestionBankQuestionOrigin = "AUTHORED"
+	QuestionBankQuestionOriginMIGRATIONBASELINE QuestionBankQuestionOrigin = "MIGRATION_BASELINE"
+)
+
+// The identity and learner-safe facts of ONE immutable QuestionVersion. CLOSED (`additionalProperties: false`, and every nested object closed): no answer key, rubric, rationale text, correctness marker, stem or option text can ever ride along.
+type QuestionBankQuestionVersionPublishedPayload struct {
+	QuestionVersionID      string                             `json:"questionVersionId"`      // required
+	QuestionID             string                             `json:"questionId"`             // required
+	PublishSequence        int64                              `json:"publishSequence"`        // required
+	Origin                 QuestionBankQuestionOrigin         `json:"origin"`                 // required
+	Subject                QuestionBankSubject                `json:"subject"`                // required
+	Difficulty             *string                            `json:"difficulty"`             // required, nullable
+	ConceptIds             []string                           `json:"conceptIds"`             // required
+	OptionIds              []string                           `json:"optionIds"`              // required
+	ExamMappings           []QuestionBankExamMapping          `json:"examMappings"`           // required
+	RationaleReleasePolicy QuestionBankRationaleReleasePolicy `json:"rationaleReleasePolicy"` // required
+	ContentHash            string                             `json:"contentHash"`            // required
+	PublishedAt            string                             `json:"publishedAt"`            // required
+}
+
+// The CONTENT-HASH INPUT of one QuestionVersion: exactly its learner-safe stored content. NEVER carried in the event. `contentHash` = lowercase hex sha256 of the UTF-8 bytes of the RFC 8785 (JCS) canonical JSON of this object (member names sorted by UTF-16 code units; JSON.stringify string escaping). The answer key, rubric and unreleased rationale are deliberately EXCLUDED: with at most 11 options, a hash over the key would let anyone holding the learner content recover the key by trying each option. CLOSED: an extra member would silently change the hash.
+type QuestionBankPublishedQuestionBody struct {
+	QuestionID             string                             `json:"questionId"`             // required
+	Subject                QuestionBankSubject                `json:"subject"`                // required
+	Stem                   string                             `json:"stem"`                   // required
+	Options                []QuestionBankPublishedOption      `json:"options"`                // required
+	Difficulty             *string                            `json:"difficulty"`             // required, nullable
+	ConceptIds             []string                           `json:"conceptIds"`             // required
+	RationaleReleasePolicy QuestionBankRationaleReleasePolicy `json:"rationaleReleasePolicy"` // required
+	ReleasedRationale      *string                            `json:"releasedRationale"`      // required, nullable
+}
+
+// One published option: exactly the V017 `is_learner_option_list` element shape {id, text} — no correctness marker can exist here.
+type QuestionBankPublishedOption struct {
+	ID   string `json:"id"`   // required
+	Text string `json:"text"` // required
+}
+
 type SubmitSrReviewRequest struct {
 	SrItemID string         `json:"srItemId"` // required
 	Result   SrReviewResult `json:"result"`   // required
@@ -1422,6 +1496,173 @@ type CreatePreparationRequest struct {
 // The created Preparation, echoed in full for read-your-writes (§R6).
 type CreatePreparationResponse struct {
 	Preparation Preparation `json:"preparation"` // required
+}
+
+// The new question: its caller-supplied identity, its subject, its two owners (fixed at creation; V017) and its first draft.
+type QuestionBankCreateQuestionRequest struct {
+	QuestionID    string              `json:"questionId"`    // required
+	Subject       QuestionBankSubject `json:"subject"`       // required
+	UnitOwnerID   string              `json:"unitOwnerId"`   // required
+	DomainOwnerID string              `json:"domainOwnerId"` // required
+	Draft         QuestionBankDraft   `json:"draft"`         // required
+}
+
+// The created question's authoring state, echoed for read-your-writes (§R6): status `draft`, latest revision 1.
+type QuestionBankCreateQuestionResponse struct {
+	QuestionID     string             `json:"questionId"`     // required
+	Status         QuestionBankStatus `json:"status"`         // required
+	LatestRevision int64              `json:"latestRevision"` // required
+}
+
+// One complete authoring draft (stored verbatim-normalized as one append-only `question_draft_revision.body`). AUTHORING PLANE ONLY: it holds the answer key, the rubric and the rationale. Rules JSON Schema cannot express (checked by the runtime predicate and the Spring domain): `correctOptionPosition` < the number of options; option texts pairwise distinct; and, checked by the Spring application at SUBMIT and again at PUBLISH (a draft in progress may still lack them): `conceptIds` non-empty (decision T9 — only a MIGRATION_BASELINE version may carry none) with every id USABLE per `knowledgeEngine.getConceptUsability`, and every exam mapping naming an ExamVersion (`examCatalog.getExamVersion`) one of whose `sections[].curriculumSubjectId` is the mapped subject (brief C14).
+type QuestionBankDraft struct {
+	Stem                   string                             `json:"stem"`                   // required
+	Options                []QuestionBankDraftOption          `json:"options"`                // required
+	CorrectOptionPosition  int64                              `json:"correctOptionPosition"`  // required
+	Rubric                 interface{}                        `json:"rubric"`                 // required
+	Rationale              *string                            `json:"rationale"`              // required, nullable
+	RationaleReleasePolicy QuestionBankRationaleReleasePolicy `json:"rationaleReleasePolicy"` // required
+	Difficulty             *string                            `json:"difficulty"`             // required, nullable
+	ConceptIds             []string                           `json:"conceptIds"`             // required
+	ExamMappings           []QuestionBankExamMapping          `json:"examMappings"`           // required
+}
+
+// One authored answer option: its text only (no id, no correctness flag — the id is minted at publish, the key is `correctOptionPosition`).
+type QuestionBankDraftOption struct {
+	Text string `json:"text"` // required
+}
+
+// One ID-only exam mapping (V017 `question_exam_mapping`, brief C14: there is no section key). CLOSED: it is also a field of the published event payload, so nothing else may ride along.
+type QuestionBankExamMapping struct {
+	ExamVersionID       string `json:"examVersionId"`       // required
+	CurriculumSubjectID string `json:"curriculumSubjectId"` // required
+}
+
+// The question subject — exactly the V017 `chk_question_subject` list (the five fixed KE subjects), in order.
+type QuestionBankSubject string
+
+const (
+	QuestionBankSubjectMatematik   QuestionBankSubject = "matematik"
+	QuestionBankSubjectTarih       QuestionBankSubject = "tarih"
+	QuestionBankSubjectCografya    QuestionBankSubject = "cografya"
+	QuestionBankSubjectVatandaslik QuestionBankSubject = "vatandaslik"
+	QuestionBankSubjectTurkce      QuestionBankSubject = "turkce"
+)
+
+// The question authoring status — exactly the V017 `chk_question_status` list: the KE content vocabulary plus `rejected` (the terminal outcome of a `reject` review). Transitions (W5-L): draft → review (submit); review → approved | draft | rejected (review approve / rework / reject); approved → published (publish); published → draft (revise: a new draft cycle — the published versions stay immutable and live).
+type QuestionBankStatus string
+
+const (
+	QuestionBankStatusDraft      QuestionBankStatus = "draft"
+	QuestionBankStatusReview     QuestionBankStatus = "review"
+	QuestionBankStatusApproved   QuestionBankStatus = "approved"
+	QuestionBankStatusPublished  QuestionBankStatus = "published"
+	QuestionBankStatusRejected   QuestionBankStatus = "rejected"
+	QuestionBankStatusDeprecated QuestionBankStatus = "deprecated"
+	QuestionBankStatusArchived   QuestionBankStatus = "archived"
+)
+
+// The difficulty vocabulary — exactly the V017 `chk_question_version_difficulty` list, in order. A nullable difficulty field restates these values inline plus `null`.
+type QuestionBankDifficulty string
+
+const (
+	QuestionBankDifficultyKolay QuestionBankDifficulty = "kolay"
+	QuestionBankDifficultyOrta  QuestionBankDifficulty = "orta"
+	QuestionBankDifficultyZor   QuestionBankDifficulty = "zor"
+)
+
+// When the rationale may reach a learner — exactly the V017 `chk_question_version_release_policy` list. Only ALWAYS releases it with the question itself (decision T7); AFTER_ANSWER / NEVER keep it in the secret table.
+type QuestionBankRationaleReleasePolicy string
+
+const (
+	QuestionBankRationaleReleasePolicyALWAYS      QuestionBankRationaleReleasePolicy = "ALWAYS"
+	QuestionBankRationaleReleasePolicyAFTERANSWER QuestionBankRationaleReleasePolicy = "AFTER_ANSWER"
+	QuestionBankRationaleReleasePolicyNEVER       QuestionBankRationaleReleasePolicy = "NEVER"
+)
+
+// The closed typed failures of the five question-bank commands (every failure writes nothing). VALIDATION_FAILED — a malformed request or draft. QUESTION_NOT_FOUND — no such question. QUESTION_ALREADY_EXISTS — the create's `questionId` is taken. ROLE_NOT_GRANTED — the actor lacks the command's Question Bank role (author: create / revise / submit; reviewer: review; release_manager: publish) in the append-only role log. ILLEGAL_TRANSITION — the question's status does not allow the command. STALE_STATE — the request names a revision that is not the latest one, or a concurrent command moved the status first (compare-and-set lost). FOUR_EYES_VIOLATION — the reviewer authored the reviewed revision. REVIEW_APPROVAL_MISSING — publish found no `approve` review of the revision by someone other than its author (the W2-9 four-eyes-before-publish invariant). CONCEPT_NOT_USABLE — a concept id is not USABLE (or none was given for an AUTHORED question, T9). CONCEPT_USABILITY_UNAVAILABLE — the concept usability query is not ready (SHADOW_NOT_READY); nothing is treated as usable. EXAM_MAPPING_INVALID — an exam version is unknown or does not contain the mapped curriculum subject.
+type QuestionBankCommandFailureCode string
+
+const (
+	QuestionBankCommandFailureCodeVALIDATIONFAILED            QuestionBankCommandFailureCode = "VALIDATION_FAILED"
+	QuestionBankCommandFailureCodeQUESTIONNOTFOUND            QuestionBankCommandFailureCode = "QUESTION_NOT_FOUND"
+	QuestionBankCommandFailureCodeQUESTIONALREADYEXISTS       QuestionBankCommandFailureCode = "QUESTION_ALREADY_EXISTS"
+	QuestionBankCommandFailureCodeROLENOTGRANTED              QuestionBankCommandFailureCode = "ROLE_NOT_GRANTED"
+	QuestionBankCommandFailureCodeILLEGALTRANSITION           QuestionBankCommandFailureCode = "ILLEGAL_TRANSITION"
+	QuestionBankCommandFailureCodeSTALESTATE                  QuestionBankCommandFailureCode = "STALE_STATE"
+	QuestionBankCommandFailureCodeFOUREYESVIOLATION           QuestionBankCommandFailureCode = "FOUR_EYES_VIOLATION"
+	QuestionBankCommandFailureCodeREVIEWAPPROVALMISSING       QuestionBankCommandFailureCode = "REVIEW_APPROVAL_MISSING"
+	QuestionBankCommandFailureCodeCONCEPTNOTUSABLE            QuestionBankCommandFailureCode = "CONCEPT_NOT_USABLE"
+	QuestionBankCommandFailureCodeCONCEPTUSABILITYUNAVAILABLE QuestionBankCommandFailureCode = "CONCEPT_USABILITY_UNAVAILABLE"
+	QuestionBankCommandFailureCodeEXAMMAPPINGINVALID          QuestionBankCommandFailureCode = "EXAM_MAPPING_INVALID"
+)
+
+// The question to revise, the revision the change is based on, and the complete new draft (a revision is never a patch).
+type QuestionBankReviseQuestionRequest struct {
+	QuestionID      string            `json:"questionId"`      // required
+	BasedOnRevision int64             `json:"basedOnRevision"` // required
+	Draft           QuestionBankDraft `json:"draft"`           // required
+}
+
+// The question's authoring state after the revision: status `draft`, latest revision = basedOnRevision + 1.
+type QuestionBankReviseQuestionResponse struct {
+	QuestionID     string             `json:"questionId"`     // required
+	Status         QuestionBankStatus `json:"status"`         // required
+	LatestRevision int64              `json:"latestRevision"` // required
+}
+
+// The question and the revision being submitted (must be the latest, else STALE_STATE).
+type QuestionBankSubmitQuestionForReviewRequest struct {
+	QuestionID string `json:"questionId"` // required
+	Revision   int64  `json:"revision"`   // required
+}
+
+// The question's authoring state after the submit: status `review`.
+type QuestionBankSubmitQuestionForReviewResponse struct {
+	QuestionID     string             `json:"questionId"`     // required
+	Status         QuestionBankStatus `json:"status"`         // required
+	LatestRevision int64              `json:"latestRevision"` // required
+}
+
+// The question, the revision under review (must be the latest, else STALE_STATE), the outcome and an optional note.
+type QuestionBankReviewQuestionRequest struct {
+	QuestionID string                    `json:"questionId"` // required
+	Revision   int64                     `json:"revision"`   // required
+	Outcome    QuestionBankReviewOutcome `json:"outcome"`    // required
+	Note       *string                   `json:"note"`       // required, nullable
+}
+
+// The recorded review and the question's status after it.
+type QuestionBankReviewQuestionResponse struct {
+	ReviewID   string                    `json:"reviewId"`   // required
+	QuestionID string                    `json:"questionId"` // required
+	Revision   int64                     `json:"revision"`   // required
+	Outcome    QuestionBankReviewOutcome `json:"outcome"`    // required
+	Status     QuestionBankStatus        `json:"status"`     // required
+}
+
+// The KE review vocabulary — exactly the V017 `chk_question_review_outcome` list: approve → approved, rework → draft, reject → rejected.
+type QuestionBankReviewOutcome string
+
+const (
+	QuestionBankReviewOutcomeApprove QuestionBankReviewOutcome = "approve"
+	QuestionBankReviewOutcomeRework  QuestionBankReviewOutcome = "rework"
+	QuestionBankReviewOutcomeReject  QuestionBankReviewOutcome = "reject"
+)
+
+// The question and the approved revision to publish (must be the latest, else STALE_STATE).
+type QuestionBankPublishQuestionRequest struct {
+	QuestionID string `json:"questionId"` // required
+	Revision   int64  `json:"revision"`   // required
+}
+
+// The minted QuestionVersion identity (learner-safe: no answer key) and the question's status after it (`published`).
+type QuestionBankPublishQuestionResponse struct {
+	QuestionVersionID string             `json:"questionVersionId"` // required
+	QuestionID        string             `json:"questionId"`        // required
+	PublishSequence   int64              `json:"publishSequence"`   // required
+	ContentHash       string             `json:"contentHash"`       // required
+	Status            QuestionBankStatus `json:"status"`            // required
 }
 
 // Query parameters. `today` defaults to the server's current date when omitted.

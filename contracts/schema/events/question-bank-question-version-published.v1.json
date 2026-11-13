@@ -1,0 +1,209 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.kpss-os.dev/schema/events/question-bank-question-version-published.v1.json",
+  "title": "QuestionBankQuestionVersionPublishedEvent contract (v1)",
+  "description": "W5-L (WAVE5_EXECUTION_BRIEF §4 'W5-L' / §1 C16; WAVE5_KE_QB_PLAN §2.4; FTA16). Emitted by the Spring Question Bank module, through its own `question_bank.platform_outbox` in the SAME transaction as the insert, for every immutable `question_bank.question_version` it mints (an AUTHORED publish, W5-L; a MIGRATION_BASELINE import, W5-N). IDENTITY PLUS LEARNER-SAFE FIELDS ONLY: the payload is CLOSED at every level and carries the QuestionVersion identity, its content hash, the option ids in stored order, the subject / difficulty / concept / exam-mapping ids and the rationale release policy — never the answer key, the rubric, the rationale text or any correctness marker, and never the stem or option texts (a reader that needs the learner content reads the version by id from its owner; this also keeps the envelope far below the `platform_outbox` CHECK `pg_column_size(envelope) <= 16384`). The W5-M answer-key leak suite scans this event. No consumer is bound in Wave 5. This module also defines the content-hash input `QuestionBankPublishedQuestionBody` (never carried in the event).",
+  "x-contract": {
+    "kind": "event",
+    "name": "question_bank.question_version.published",
+    "version": 1,
+    "eventType": "question_bank.question_version.published",
+    "aggregateType": "question_bank_question",
+    "producer": "platform-question-bank",
+    "compatibility": "tolerant-reader",
+    "envelopeMajor": 1,
+    "milestone": "W5-L",
+    "source": "Spring Question Bank publication (W5-L QuestionBankAuthoringService.publish; W5-N baseline import) via its own question_bank.platform_outbox + the foundation OutboxRelay. No consumer in Wave 5."
+  },
+  "$ref": "#/$defs/QuestionBankQuestionVersionPublishedEvent",
+  "$defs": {
+    "QuestionBankQuestionVersionPublishedEvent": {
+      "title": "QuestionBankQuestionVersionPublishedEvent",
+      "type": "object",
+      "description": "EventEnvelope narrowed to the Question Bank publication fact, in the strict enriched new-producer shape (M9.2) plus a REQUIRED `aggregateVersion`. The aggregate is ONE question: `aggregateId` = the question id and `aggregateVersion` = the version's `publishSequence` (per question: 1, 2, 3, … without gaps — V017 enforces it). The envelope MAJOR is pinned to this contract's x-contract.version (1).",
+      "allOf": [
+        { "$ref": "https://contracts.kpss-os.dev/schema/shared/event-envelope.v1.json#/$defs/EventEnvelope" },
+        {
+          "properties": {
+            "type": { "$ref": "#/$defs/QuestionBankQuestionVersionPublishedEventType" },
+            "version": { "$ref": "#/$defs/QuestionBankQuestionVersionPublishedEnvelopeVersion" },
+            "payload": { "$ref": "#/$defs/QuestionBankQuestionVersionPublishedPayload" },
+            "correlationId": {
+              "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/LineageId",
+              "description": "New producer — REQUIRED, strict bounded LineageId (§O10)."
+            },
+            "causationId": {
+              "type": ["string", "null"],
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "New producer — REQUIRED key; `null` at a genuine root (an authoring publish command or a baseline run). NEVER equal to this event's own `eventId`; NEVER equal to `correlationId` (§O10)."
+            },
+            "aggregateType": { "$ref": "#/$defs/QuestionBankQuestionVersionPublishedAggregateType" },
+            "aggregateId": {
+              "$ref": "https://contracts.kpss-os.dev/schema/commands/question-bank.create-question.v1.json#/$defs/QuestionBankLowerUuid",
+              "description": "REQUIRED. The question id; always equals `payload.questionId` (a cross-field rule JSON Schema cannot express — the runtime predicates check it)."
+            },
+            "aggregateVersion": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "REQUIRED. Always equals `payload.publishSequence`."
+            }
+          },
+          "required": ["type", "version", "payload", "correlationId", "causationId", "aggregateType", "aggregateId", "aggregateVersion"]
+        }
+      ]
+    },
+    "QuestionBankQuestionVersionPublishedEventType": {
+      "title": "QuestionBankQuestionVersionPublishedEventType",
+      "type": "string",
+      "const": "question_bank.question_version.published",
+      "description": "Discriminant literal for this event contract."
+    },
+    "QuestionBankQuestionVersionPublishedEnvelopeVersion": {
+      "title": "QuestionBankQuestionVersionPublishedEnvelopeVersion",
+      "type": "string",
+      "pattern": "^1\\.\\d+\\.\\d+$",
+      "description": "Envelope contract version — MAJOR must equal this contract's x-contract.version (1); e.g. 1.0.0, 1.7.3."
+    },
+    "QuestionBankQuestionVersionPublishedAggregateType": {
+      "title": "QuestionBankQuestionVersionPublishedAggregateType",
+      "type": "string",
+      "const": "question_bank_question",
+      "description": "The aggregate is one question (its QuestionVersion stream)."
+    },
+    "QuestionBankQuestionOrigin": {
+      "title": "QuestionBankQuestionOrigin",
+      "type": "string",
+      "enum": ["AUTHORED", "MIGRATION_BASELINE"],
+      "description": "Where a question / version comes from — exactly the V017 `chk_question_origin` list. MIGRATION_BASELINE is always publish sequence 1 and is the only origin that may carry no concept ids (decision T9)."
+    },
+    "QuestionBankSha256Hex": {
+      "title": "QuestionBankSha256Hex",
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "A SHA-256 digest as 64 lowercase hex characters (V017 `chk_question_version_content_hash`)."
+    },
+    "QuestionBankQuestionVersionPublishedPayload": {
+      "title": "QuestionBankQuestionVersionPublishedPayload",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The identity and learner-safe facts of ONE immutable QuestionVersion. CLOSED (`additionalProperties: false`, and every nested object closed): no answer key, rubric, rationale text, correctness marker, stem or option text can ever ride along.",
+      "properties": {
+        "questionVersionId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/commands/question-bank.create-question.v1.json#/$defs/QuestionBankLowerUuid",
+          "description": "The deterministic version id: `UUID.nameUUIDFromBytes(UTF-8(\"kpss-os:question-bank:v1:question-version:\" + questionId + \":\" + publishSequence))` (RFC 4122 name-based, MD5 / version 3; `questionId` lowercase, `publishSequence` in decimal without leading zeros)."
+        },
+        "questionId": { "$ref": "https://contracts.kpss-os.dev/schema/commands/question-bank.create-question.v1.json#/$defs/QuestionBankLowerUuid" },
+        "publishSequence": { "type": "integer", "minimum": 1, "description": "The gapless per-question publish sequence (1 for a baseline import)." },
+        "origin": { "$ref": "#/$defs/QuestionBankQuestionOrigin" },
+        "subject": { "$ref": "https://contracts.kpss-os.dev/schema/commands/question-bank.create-question.v1.json#/$defs/QuestionBankSubject" },
+        "difficulty": {
+          "type": ["string", "null"],
+          "enum": ["kolay", "orta", "zor", null],
+          "description": "The version difficulty (QuestionBankDifficulty), or `null`."
+        },
+        "conceptIds": {
+          "type": "array",
+          "maxItems": 50,
+          "uniqueItems": true,
+          "items": { "$ref": "https://contracts.kpss-os.dev/schema/commands/question-bank.create-question.v1.json#/$defs/QuestionBankLowerUuid" },
+          "description": "The measured concept ids, strictly ascending (lowercase UUID text). Empty only for MIGRATION_BASELINE (decision T9)."
+        },
+        "optionIds": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 11,
+          "uniqueItems": true,
+          "items": { "$ref": "https://contracts.kpss-os.dev/schema/commands/question-bank.create-question.v1.json#/$defs/QuestionBankLowerUuid" },
+          "tsType": "string[]",
+          "$comment": "tsType keeps the TypeScript target a plain array (json-schema-to-typescript would otherwise emit a union of tuples); the bounds stay enforced by the schema and the runtime predicates.",
+          "description": "The option ids in the stored (published) order: element i = `UUID.nameUUIDFromBytes(UTF-8(\"kpss-os:question-bank:v1:question-option:\" + questionVersionId + \":\" + i))` (0-based). They depend only on the version and the position — never on correctness."
+        },
+        "examMappings": {
+          "type": "array",
+          "maxItems": 20,
+          "uniqueItems": true,
+          "items": { "$ref": "https://contracts.kpss-os.dev/schema/commands/question-bank.create-question.v1.json#/$defs/QuestionBankExamMapping" },
+          "tsType": "QuestionBankExamMapping[]",
+          "$comment": "tsType keeps the TypeScript target a plain array (json-schema-to-typescript would otherwise emit a union of tuples); the bounds stay enforced by the schema and the runtime predicates.",
+          "description": "The version's exam mappings, strictly ascending by (`examVersionId`, `curriculumSubjectId`)."
+        },
+        "rationaleReleasePolicy": { "$ref": "https://contracts.kpss-os.dev/schema/commands/question-bank.create-question.v1.json#/$defs/QuestionBankRationaleReleasePolicy" },
+        "contentHash": {
+          "$ref": "#/$defs/QuestionBankSha256Hex",
+          "description": "sha256 (lowercase hex) of the UTF-8 bytes of the RFC 8785 canonical JSON of the version's QuestionBankPublishedQuestionBody."
+        },
+        "publishedAt": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T([01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(\\.\\d{1,6})?Z$",
+          "description": "The version `published_at` as an RFC 3339 UTC timestamp (`Z`, up to microseconds)."
+        }
+      },
+      "required": [
+        "questionVersionId",
+        "questionId",
+        "publishSequence",
+        "origin",
+        "subject",
+        "difficulty",
+        "conceptIds",
+        "optionIds",
+        "examMappings",
+        "rationaleReleasePolicy",
+        "contentHash",
+        "publishedAt"
+      ]
+    },
+    "QuestionBankPublishedQuestionBody": {
+      "title": "QuestionBankPublishedQuestionBody",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The CONTENT-HASH INPUT of one QuestionVersion: exactly its learner-safe stored content. NEVER carried in the event. `contentHash` = lowercase hex sha256 of the UTF-8 bytes of the RFC 8785 (JCS) canonical JSON of this object (member names sorted by UTF-16 code units; JSON.stringify string escaping). The answer key, rubric and unreleased rationale are deliberately EXCLUDED: with at most 11 options, a hash over the key would let anyone holding the learner content recover the key by trying each option. CLOSED: an extra member would silently change the hash.",
+      "properties": {
+        "questionId": { "$ref": "https://contracts.kpss-os.dev/schema/commands/question-bank.create-question.v1.json#/$defs/QuestionBankLowerUuid" },
+        "subject": { "$ref": "https://contracts.kpss-os.dev/schema/commands/question-bank.create-question.v1.json#/$defs/QuestionBankSubject" },
+        "stem": { "type": "string", "minLength": 1, "description": "`question_version.stem`." },
+        "options": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 11,
+          "items": { "$ref": "#/$defs/QuestionBankPublishedOption" },
+          "tsType": "QuestionBankPublishedOption[]",
+          "$comment": "tsType keeps the TypeScript target a plain array (json-schema-to-typescript would otherwise emit a union of tuples); the bounds stay enforced by the schema and the runtime predicates.",
+          "description": "`question_version.options`: the stored order of {id, text}."
+        },
+        "difficulty": {
+          "type": ["string", "null"],
+          "enum": ["kolay", "orta", "zor", null],
+          "description": "`question_version.difficulty`, or `null`."
+        },
+        "conceptIds": {
+          "type": "array",
+          "maxItems": 50,
+          "uniqueItems": true,
+          "items": { "$ref": "https://contracts.kpss-os.dev/schema/commands/question-bank.create-question.v1.json#/$defs/QuestionBankLowerUuid" },
+          "description": "`question_version.concept_ids`, strictly ascending."
+        },
+        "rationaleReleasePolicy": { "$ref": "https://contracts.kpss-os.dev/schema/commands/question-bank.create-question.v1.json#/$defs/QuestionBankRationaleReleasePolicy" },
+        "releasedRationale": {
+          "type": ["string", "null"],
+          "description": "`question_version.released_rationale`: the rationale when the policy is ALWAYS, otherwise `null` (decision T7)."
+        }
+      },
+      "required": ["questionId", "subject", "stem", "options", "difficulty", "conceptIds", "rationaleReleasePolicy", "releasedRationale"]
+    },
+    "QuestionBankPublishedOption": {
+      "title": "QuestionBankPublishedOption",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One published option: exactly the V017 `is_learner_option_list` element shape {id, text} — no correctness marker can exist here.",
+      "properties": {
+        "id": { "$ref": "https://contracts.kpss-os.dev/schema/commands/question-bank.create-question.v1.json#/$defs/QuestionBankLowerUuid" },
+        "text": { "type": "string", "minLength": 1 }
+      },
+      "required": ["id", "text"]
+    }
+  }
+}

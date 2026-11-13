@@ -1060,3 +1060,84 @@ export type _NegW5cSubmitForReview = Expect<Assignable<"block.submit_for_review"
 // prettier-ignore
 // @ts-expect-error — the actor role is the closed KE role set, never a free string
 export type _NegW5cActorRole = Expect<Assignable<string, neutral.KeLegacyMutationActor["role"]>>;
+
+// --- W5-L: Question Bank authoring contracts (WAVE5_EXECUTION_BRIEF §4 "W5-L") ----------------------------------------
+// The runtime vocabularies are typed by the GENERATED enums (and pinned to the V017 CHECK lists by the contract test);
+// the guards narrow to the generated shapes; the published event payload and the content-hash body are exactly the
+// generated closed objects, and their answer-key-free / text-free invariants are locked at the type level.
+import type {
+  QUESTION_BANK_COMMAND_FAILURE_CODES as W5lFailureCodes,
+  QUESTION_BANK_DIFFICULTIES as W5lDifficulties,
+  QUESTION_BANK_QUESTION_ORIGINS as W5lOrigins,
+  QUESTION_BANK_RATIONALE_RELEASE_POLICIES as W5lPolicies,
+  QUESTION_BANK_REVIEW_OUTCOMES as W5lOutcomes,
+  QUESTION_BANK_STATUSES as W5lStatuses,
+  QUESTION_BANK_SUBJECTS as W5lSubjects,
+  isQuestionBankCreateQuestionRequest as W5lCreateGuard,
+  isQuestionBankDraft as W5lDraftGuard,
+  isQuestionBankPublishQuestionRequest as W5lPublishGuard,
+  isQuestionBankPublishQuestionResponse as W5lPublishResponseGuard,
+  isQuestionBankPublishedQuestionBody as W5lBodyGuard,
+  isQuestionBankReviewQuestionRequest as W5lReviewGuard,
+  isQuestionBankReviseQuestionRequest as W5lReviseGuard,
+  isQuestionBankSubmitQuestionForReviewRequest as W5lSubmitGuard,
+  validateQuestionBankQuestionVersionPublishedEvent as W5lEventGuard,
+} from "./question-bank-contracts.js";
+
+type W5lGuarded<G> = G extends (v: unknown) => v is infer R ? R : never;
+
+export type _W5lSubjects = Expect<Equal<(typeof W5lSubjects)[number], neutral.QuestionBankSubject>>;
+export type _W5lStatuses = Expect<Equal<(typeof W5lStatuses)[number], neutral.QuestionBankStatus>>;
+export type _W5lDifficulties = Expect<Equal<(typeof W5lDifficulties)[number], neutral.QuestionBankDifficulty>>;
+export type _W5lPolicies = Expect<Equal<(typeof W5lPolicies)[number], neutral.QuestionBankRationaleReleasePolicy>>;
+export type _W5lOutcomes = Expect<Equal<(typeof W5lOutcomes)[number], neutral.QuestionBankReviewOutcome>>;
+export type _W5lOrigins = Expect<Equal<(typeof W5lOrigins)[number], neutral.QuestionBankQuestionOrigin>>;
+export type _W5lFailureCodes = Expect<Equal<(typeof W5lFailureCodes)[number], neutral.QuestionBankCommandFailureCode>>;
+export type _W5lDraftGuardNarrows = Expect<Equal<W5lGuarded<typeof W5lDraftGuard>, neutral.QuestionBankDraft>>;
+export type _W5lCreateGuardNarrows = Expect<Equal<W5lGuarded<typeof W5lCreateGuard>, neutral.QuestionBankCreateQuestionRequest>>;
+export type _W5lReviseGuardNarrows = Expect<Equal<W5lGuarded<typeof W5lReviseGuard>, neutral.QuestionBankReviseQuestionRequest>>;
+export type _W5lSubmitGuardNarrows = Expect<Equal<W5lGuarded<typeof W5lSubmitGuard>, neutral.QuestionBankSubmitQuestionForReviewRequest>>;
+export type _W5lReviewGuardNarrows = Expect<Equal<W5lGuarded<typeof W5lReviewGuard>, neutral.QuestionBankReviewQuestionRequest>>;
+export type _W5lPublishGuardNarrows = Expect<Equal<W5lGuarded<typeof W5lPublishGuard>, neutral.QuestionBankPublishQuestionRequest>>;
+export type _W5lPublishResponseGuardNarrows = Expect<Equal<W5lGuarded<typeof W5lPublishResponseGuard>, neutral.QuestionBankPublishQuestionResponse>>;
+export type _W5lBodyGuardNarrows = Expect<Equal<W5lGuarded<typeof W5lBodyGuard>, neutral.QuestionBankPublishedQuestionBody>>;
+export type _W5lEventGuardNarrows = Expect<Equal<W5lGuarded<typeof W5lEventGuard>, neutral.QuestionBankQuestionVersionPublishedEvent>>;
+export type _W5lPayloadKeys = Expect<
+  Equal<
+    keyof neutral.QuestionBankQuestionVersionPublishedPayload,
+    | "questionVersionId"
+    | "questionId"
+    | "publishSequence"
+    | "origin"
+    | "subject"
+    | "difficulty"
+    | "conceptIds"
+    | "optionIds"
+    | "examMappings"
+    | "rationaleReleasePolicy"
+    | "contentHash"
+    | "publishedAt"
+  >
+>;
+export type _W5lBodyKeys = Expect<
+  Equal<
+    keyof neutral.QuestionBankPublishedQuestionBody,
+    "questionId" | "subject" | "stem" | "options" | "difficulty" | "conceptIds" | "rationaleReleasePolicy" | "releasedRationale"
+  >
+>;
+export type _W5lPublishedOptionKeys = Expect<Equal<keyof neutral.QuestionBankPublishedOption, "id" | "text">>;
+export type _W5lExamMappingKeys = Expect<Equal<keyof neutral.QuestionBankExamMapping, "examVersionId" | "curriculumSubjectId">>;
+export type _W5lDifficultyNullable = Expect<Equal<neutral.QuestionBankQuestionVersionPublishedPayload["difficulty"], neutral.QuestionBankDifficulty | null>>;
+export type _W5lEventAggregate = Expect<Equal<neutral.QuestionBankQuestionVersionPublishedEvent["aggregateType"], "question_bank_question">>;
+// prettier-ignore
+// @ts-expect-error — the published event payload carries NO answer key (C16)
+export type _NegW5lPayloadAnswerKey = Expect<Equal<keyof neutral.QuestionBankQuestionVersionPublishedPayload, keyof neutral.QuestionBankQuestionVersionPublishedPayload | "correctOptionId">>;
+// prettier-ignore
+// @ts-expect-error — the published event payload carries NO stem / option text (identity + learner-safe ids only)
+export type _NegW5lPayloadStem = Expect<Equal<keyof neutral.QuestionBankQuestionVersionPublishedPayload, keyof neutral.QuestionBankQuestionVersionPublishedPayload | "stem">>;
+// prettier-ignore
+// @ts-expect-error — a published option carries NO correctness marker
+export type _NegW5lOptionCorrect = Expect<Equal<keyof neutral.QuestionBankPublishedOption, keyof neutral.QuestionBankPublishedOption | "correct">>;
+// prettier-ignore
+// @ts-expect-error — the review outcome is the closed KE review vocabulary, never a free string
+export type _NegW5lOutcome = Expect<Assignable<string, neutral.QuestionBankReviewOutcome>>;

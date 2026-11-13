@@ -578,6 +578,32 @@ export const NEUTRAL_CONTRACT_MANIFEST: readonly NeutralContractManifestEntry[] 
     ]
   },
   {
+    "module": "events/question-bank-question-version-published.v1.json",
+    "schemaId": "https://contracts.kpss-os.dev/schema/events/question-bank-question-version-published.v1.json",
+    "kind": "event",
+    "name": "question_bank.question_version.published",
+    "version": 1,
+    "compatibility": "tolerant-reader",
+    "milestone": "W5-L",
+    "eventType": "question_bank.question_version.published",
+    "envelopeMajor": 1,
+    "enrichedType": null,
+    "transport": null,
+    "retrySafety": null,
+    "legacyTypes": [],
+    "defs": [
+      "QuestionBankPublishedOption",
+      "QuestionBankPublishedQuestionBody",
+      "QuestionBankQuestionOrigin",
+      "QuestionBankQuestionVersionPublishedAggregateType",
+      "QuestionBankQuestionVersionPublishedEnvelopeVersion",
+      "QuestionBankQuestionVersionPublishedEvent",
+      "QuestionBankQuestionVersionPublishedEventType",
+      "QuestionBankQuestionVersionPublishedPayload",
+      "QuestionBankSha256Hex"
+    ]
+  },
+  {
     "module": "commands/progress.submit-sr-review.v1.json",
     "schemaId": "https://contracts.kpss-os.dev/schema/commands/progress.submit-sr-review.v1.json",
     "kind": "command",
@@ -712,6 +738,111 @@ export const NEUTRAL_CONTRACT_MANIFEST: readonly NeutralContractManifestEntry[] 
     "defs": [
       "CreatePreparationRequest",
       "CreatePreparationResponse"
+    ]
+  },
+  {
+    "module": "commands/question-bank.create-question.v1.json",
+    "schemaId": "https://contracts.kpss-os.dev/schema/commands/question-bank.create-question.v1.json",
+    "kind": "command",
+    "name": "questionBank.createQuestion",
+    "version": 1,
+    "compatibility": "tolerant-reader",
+    "milestone": "W5-L",
+    "eventType": null,
+    "envelopeMajor": null,
+    "enrichedType": null,
+    "transport": "NOT BOUND (Wave 5) — in-process application port of the Spring Question Bank module (QuestionBankAuthoringService). No HTTP route. The actor is the authenticated principal supplied by the caller's transport, never a payload field.",
+    "retrySafety": "Fail closed, never duplicated: `questionId` is caller-supplied, so a replay of an applied create is refused with QUESTION_ALREADY_EXISTS and writes nothing.",
+    "legacyTypes": [],
+    "defs": [
+      "QuestionBankCommandFailureCode",
+      "QuestionBankCreateQuestionRequest",
+      "QuestionBankCreateQuestionResponse",
+      "QuestionBankDifficulty",
+      "QuestionBankDraft",
+      "QuestionBankDraftOption",
+      "QuestionBankExamMapping",
+      "QuestionBankLowerUuid",
+      "QuestionBankRationaleReleasePolicy",
+      "QuestionBankStatus",
+      "QuestionBankSubject"
+    ]
+  },
+  {
+    "module": "commands/question-bank.revise-question.v1.json",
+    "schemaId": "https://contracts.kpss-os.dev/schema/commands/question-bank.revise-question.v1.json",
+    "kind": "command",
+    "name": "questionBank.reviseQuestion",
+    "version": 1,
+    "compatibility": "tolerant-reader",
+    "milestone": "W5-L",
+    "eventType": null,
+    "envelopeMajor": null,
+    "enrichedType": null,
+    "transport": "NOT BOUND (Wave 5) — in-process application port of the Spring Question Bank module (QuestionBankAuthoringService). No HTTP route. The actor is the authenticated principal supplied by the caller's transport, never a payload field.",
+    "retrySafety": "Fail closed, never duplicated: a replay names a `basedOnRevision` that is no longer the latest and is refused with STALE_STATE.",
+    "legacyTypes": [],
+    "defs": [
+      "QuestionBankReviseQuestionRequest",
+      "QuestionBankReviseQuestionResponse"
+    ]
+  },
+  {
+    "module": "commands/question-bank.submit-question-for-review.v1.json",
+    "schemaId": "https://contracts.kpss-os.dev/schema/commands/question-bank.submit-question-for-review.v1.json",
+    "kind": "command",
+    "name": "questionBank.submitQuestionForReview",
+    "version": 1,
+    "compatibility": "tolerant-reader",
+    "milestone": "W5-L",
+    "eventType": null,
+    "envelopeMajor": null,
+    "enrichedType": null,
+    "transport": "NOT BOUND (Wave 5) — in-process application port of the Spring Question Bank module (QuestionBankAuthoringService). No HTTP route. The actor is the authenticated principal supplied by the caller's transport, never a payload field.",
+    "retrySafety": "Fail closed, never duplicated: a replay finds the status already moved and is refused with ILLEGAL_TRANSITION.",
+    "legacyTypes": [],
+    "defs": [
+      "QuestionBankSubmitQuestionForReviewRequest",
+      "QuestionBankSubmitQuestionForReviewResponse"
+    ]
+  },
+  {
+    "module": "commands/question-bank.review-question.v1.json",
+    "schemaId": "https://contracts.kpss-os.dev/schema/commands/question-bank.review-question.v1.json",
+    "kind": "command",
+    "name": "questionBank.reviewQuestion",
+    "version": 1,
+    "compatibility": "tolerant-reader",
+    "milestone": "W5-L",
+    "eventType": null,
+    "envelopeMajor": null,
+    "enrichedType": null,
+    "transport": "NOT BOUND (Wave 5) — in-process application port of the Spring Question Bank module (QuestionBankAuthoringService). No HTTP route. The actor is the authenticated principal supplied by the caller's transport, never a payload field.",
+    "retrySafety": "Fail closed, never duplicated: a replay finds the status already moved out of `review` and is refused with ILLEGAL_TRANSITION; the review id is minted by the service.",
+    "legacyTypes": [],
+    "defs": [
+      "QuestionBankReviewOutcome",
+      "QuestionBankReviewQuestionRequest",
+      "QuestionBankReviewQuestionResponse"
+    ]
+  },
+  {
+    "module": "commands/question-bank.publish-question.v1.json",
+    "schemaId": "https://contracts.kpss-os.dev/schema/commands/question-bank.publish-question.v1.json",
+    "kind": "command",
+    "name": "questionBank.publishQuestion",
+    "version": 1,
+    "compatibility": "tolerant-reader",
+    "milestone": "W5-L",
+    "eventType": null,
+    "envelopeMajor": null,
+    "enrichedType": null,
+    "transport": "NOT BOUND (Wave 5) — in-process application port of the Spring Question Bank module (QuestionBankAuthoringService). No HTTP route. The actor is the authenticated principal supplied by the caller's transport, never a payload field.",
+    "retrySafety": "Fail closed, never duplicated: a replay finds the status already `published` and is refused with ILLEGAL_TRANSITION; two concurrent publishes of one approval produce exactly one version (the loser is refused, nothing written).",
+    "legacyTypes": [],
+    "defs": [
+      "QuestionBankPublishQuestionRequest",
+      "QuestionBankPublishQuestionResponse"
     ]
   },
   {

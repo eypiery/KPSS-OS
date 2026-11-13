@@ -936,7 +936,9 @@ describe("neutral contract pipeline — version metadata + exposure", () => {
     // account.restrictions.changed (events) — the transition-matrix cancellation and the restriction vocabulary.
     // W5-C (WAVE5_EXECUTION_BRIEF §4): + knowledgeEngine.publishedArtifact (shared) + knowledge_engine.legacy.mutation_recorded /
     // knowledge_engine.content_version.published (events) + knowledgeEngine.getAuthoringSnapshot / getConceptUsability (queries).
-    expect(generated.NEUTRAL_CONTRACT_MANIFEST.length).toBe(47);
+    // W5-L (WAVE5_EXECUTION_BRIEF §4): + questionBank.createQuestion / reviseQuestion / submitQuestionForReview / reviewQuestion /
+    // publishQuestion (commands, transport NOT BOUND) + question_bank.question_version.published (event).
+    expect(generated.NEUTRAL_CONTRACT_MANIFEST.length).toBe(53);
     expect(NEUTRAL_CONTRACT_MANIFEST.map((e) => e.kind).sort()).toEqual([
       "command", // progress.submitSrReview
       "command", // account.requestAccountDeletion
@@ -945,6 +947,11 @@ describe("neutral contract pipeline — version metadata + exposure", () => {
       "command", // examCatalog.publishExamVersion
       "command", // curriculum.publishCurriculumVersion
       "command", // preparation.createPreparation
+      "command", // questionBank.createQuestion (W5-L) — transport NOT BOUND (in-process Spring QB port)
+      "command", // questionBank.reviseQuestion (W5-L)
+      "command", // questionBank.submitQuestionForReview (W5-L)
+      "command", // questionBank.reviewQuestion (W5-L) — four-eyes
+      "command", // questionBank.publishQuestion (W5-L) — immutable QuestionVersion + secret + outbox in one tx
       "event", // study.session.completed v1 (historical Core)
       "event", // study.session.completed v2 (Progress) — one eventType, two contract majors
       "event", // study.session.changed v1 (W4-A) — a distinct semantic fact on an ordered learner stream
@@ -962,6 +969,7 @@ describe("neutral contract pipeline — version metadata + exposure", () => {
       "event", // insight.changed v1 (W4-N) — ordered learner insight stream (Analytics), one event per changed insight (live state or tombstone)
       "event", // knowledge_engine.legacy.mutation_recorded v1 (W5-C) — the Core KE fact on the one global authoring stream
       "event", // knowledge_engine.content_version.published v1 (W5-C) — Spring ContentVersion identity + hash, no body
+      "event", // question_bank.question_version.published v1 (W5-L) — identity + learner-safe fields, closed, no answer key
       "event-envelope",
       "query", // progress.getDueReviewsSummary
       "query", // examCatalog.getExamVersion

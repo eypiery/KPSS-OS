@@ -231,6 +231,39 @@ tests: `packages/contracts/src/__tests__/knowledge-engine-{contracts,canonical-j
 and the compile-time locks in `neutral-parity.ts`). The Java `KnowledgeEngineContractTest`
 and `KeCanonicalJsonGoldenTest` follow once the Spring KE module exists.
 
+## Wave 5 W5-L — Question Bank authoring commands and the published event
+
+`docs/architecture/WAVE5_EXECUTION_BRIEF.md` §4 "W5-L" (plan `WAVE5_KE_QB_PLAN.md` §2.4,
+roadmap §M15.3 / FTA16; corrections C14 / C15 / C16, decisions T7 / T9 / D4, window decisions
+W2-7 / W2-9). The producer and the command handler are the Spring Question Bank module
+(`platform-question-bank`, application service `QuestionBankAuthoringService`); every
+command transport is **NOT BOUND** (in-process port; the actor is the authenticated principal
+supplied by the caller's transport, never a payload field).
+
+| Module | Kind | What it pins |
+|---|---|---|
+| `commands/question-bank.create-question.v1.json` | command | create an AUTHORED question (status `draft`, revision 1); also the shared authoring vocabulary: `QuestionBankLowerUuid`, subject / status / difficulty / rationale-release vocabularies (each EXACTLY the V017 CHECK list), the draft (authoring plane: it holds `correctOptionPosition`, `rubric`, `rationale`), the closed exam mapping (brief C14) and the 11 typed failure codes |
+| `commands/question-bank.revise-question.v1.json` | command | append revision latest + 1 (`basedOnRevision` optimistic check); `published → draft` starts a new draft cycle |
+| `commands/question-bank.submit-question-for-review.v1.json` | command | `draft → review` for the latest revision |
+| `commands/question-bank.review-question.v1.json` | command | append-only review, four-eyes (reviewer ≠ revision author); approve / rework / reject → approved / draft / rejected |
+| `commands/question-bank.publish-question.v1.json` | command | `approved → published`; mints the immutable QuestionVersion (gapless sequence, deterministic version / option ids), its secret row, its exam mappings and the event in ONE transaction; four-eyes-before-publish (W2-9) |
+| `events/question-bank-question-version-published.v1.json` | event | aggregate = the question (`question_bank_question`, `aggregateVersion` = `publishSequence`); CLOSED payload of identity + learner-safe ids only (no answer key, rubric, rationale, stem or option text); plus the closed content-hash input `QuestionBankPublishedQuestionBody` |
+
+**`contentHash`.** sha256 (lowercase hex) of the UTF-8 bytes of the RFC 8785 canonical JSON
+of the version's `QuestionBankPublishedQuestionBody` — exactly its learner-safe stored content
+(question id, subject, stem, options {id, text} in stored order, difficulty, ascending concept
+ids, release policy, released rationale). The answer key is deliberately excluded: with at most
+11 options a hash over the key would reveal it. TypeScript uses the W5-C `keCanonicalJson`;
+the Spring domain has its own canonical writer held to the same goldens.
+
+**Golden vectors** (`contracts/conformance/question-bank.*.golden.json`, synthetic ids):
+`question-version-published` (identity vectors, three draft → body / canonical / hash /
+payload / secret scenarios, valid and rejected events, rejected bodies, the lifecycle and the
+command roles) and `commands` (valid / rejected requests and responses of all five commands).
+Contract tests: `packages/contracts/src/__tests__/question-bank-contracts.test.ts` (+
+`neutral-contracts.test.ts` and the compile-time locks in `neutral-parity.ts`) and the Java
+`QuestionBankContractTest` in `platform-question-bank`.
+
 ## What is NOT in scope here
 
 The outbox relay (M9.3), the work queue (M9.4), workload identity (M9.5), and any

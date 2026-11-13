@@ -1556,6 +1556,92 @@ data class KeContentVersionPublishedPayload(
     val publishedAtSource: KePublishedAtSource // required
 )
 
+// EventEnvelope narrowed to the Question Bank publication fact, in the strict enriched new-producer shape (M9.2) plus a REQUIRED `aggregateVersion`. The aggregate is ONE question: `aggregateId` = the question id and `aggregateVersion` = the version's `publishSequence` (per question: 1, 2, 3, … without gaps — V017 enforces it). The envelope MAJOR is pinned to this contract's x-contract.version (1).
+data class QuestionBankQuestionVersionPublishedEvent(
+    val eventId: String, // required
+    val type: QuestionBankQuestionVersionPublishedEventType, // required
+    val version: String, // required
+    val occurredAt: String, // required
+    val traceId: String, // required
+    val producer: String, // required
+    val payload: QuestionBankQuestionVersionPublishedPayload, // required
+    val correlationId: String, // required
+    val causationId: String?, // required, nullable
+    val aggregateType: QuestionBankQuestionVersionPublishedAggregateType, // required
+    val aggregateId: String, // required
+    val aggregateVersion: Long, // required
+    val traceparent: String? = null, // optional
+    val tracestate: String? = null // optional
+)
+
+// Discriminant literal for this event contract.
+enum class QuestionBankQuestionVersionPublishedEventType(val wireValue: String) {
+    QuestionBankQuestionVersionPublished("question_bank.question_version.published");
+
+    companion object {
+        fun fromWire(value: String): QuestionBankQuestionVersionPublishedEventType =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown QuestionBankQuestionVersionPublishedEventType wire value: $value")
+    }
+}
+
+// The aggregate is one question (its QuestionVersion stream).
+enum class QuestionBankQuestionVersionPublishedAggregateType(val wireValue: String) {
+    QuestionBankQuestion("question_bank_question");
+
+    companion object {
+        fun fromWire(value: String): QuestionBankQuestionVersionPublishedAggregateType =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown QuestionBankQuestionVersionPublishedAggregateType wire value: $value")
+    }
+}
+
+// Where a question / version comes from — exactly the V017 `chk_question_origin` list. MIGRATION_BASELINE is always publish sequence 1 and is the only origin that may carry no concept ids (decision T9).
+enum class QuestionBankQuestionOrigin(val wireValue: String) {
+    AUTHORED("AUTHORED"),
+    MIGRATIONBASELINE("MIGRATION_BASELINE");
+
+    companion object {
+        fun fromWire(value: String): QuestionBankQuestionOrigin =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown QuestionBankQuestionOrigin wire value: $value")
+    }
+}
+
+// The identity and learner-safe facts of ONE immutable QuestionVersion. CLOSED (`additionalProperties: false`, and every nested object closed): no answer key, rubric, rationale text, correctness marker, stem or option text can ever ride along.
+data class QuestionBankQuestionVersionPublishedPayload(
+    val questionVersionId: String, // required
+    val questionId: String, // required
+    val publishSequence: Long, // required
+    val origin: QuestionBankQuestionOrigin, // required
+    val subject: QuestionBankSubject, // required
+    val difficulty: String?, // required, nullable
+    val conceptIds: List<String>, // required
+    val optionIds: List<String>, // required
+    val examMappings: List<QuestionBankExamMapping>, // required
+    val rationaleReleasePolicy: QuestionBankRationaleReleasePolicy, // required
+    val contentHash: String, // required
+    val publishedAt: String // required
+)
+
+// The CONTENT-HASH INPUT of one QuestionVersion: exactly its learner-safe stored content. NEVER carried in the event. `contentHash` = lowercase hex sha256 of the UTF-8 bytes of the RFC 8785 (JCS) canonical JSON of this object (member names sorted by UTF-16 code units; JSON.stringify string escaping). The answer key, rubric and unreleased rationale are deliberately EXCLUDED: with at most 11 options, a hash over the key would let anyone holding the learner content recover the key by trying each option. CLOSED: an extra member would silently change the hash.
+data class QuestionBankPublishedQuestionBody(
+    val questionId: String, // required
+    val subject: QuestionBankSubject, // required
+    val stem: String, // required
+    val options: List<QuestionBankPublishedOption>, // required
+    val difficulty: String?, // required, nullable
+    val conceptIds: List<String>, // required
+    val rationaleReleasePolicy: QuestionBankRationaleReleasePolicy, // required
+    val releasedRationale: String? // required, nullable
+)
+
+// One published option: exactly the V017 `is_learner_option_list` element shape {id, text} — no correctness marker can exist here.
+data class QuestionBankPublishedOption(
+    val id: String, // required
+    val text: String // required
+)
+
 data class SubmitSrReviewRequest(
     val srItemId: String, // required
     val result: SrReviewResult // required
@@ -1657,6 +1743,197 @@ data class CreatePreparationRequest(
 // The created Preparation, echoed in full for read-your-writes (§R6).
 data class CreatePreparationResponse(
     val preparation: Preparation // required
+)
+
+// The new question: its caller-supplied identity, its subject, its two owners (fixed at creation; V017) and its first draft.
+data class QuestionBankCreateQuestionRequest(
+    val questionId: String, // required
+    val subject: QuestionBankSubject, // required
+    val unitOwnerId: String, // required
+    val domainOwnerId: String, // required
+    val draft: QuestionBankDraft // required
+)
+
+// The created question's authoring state, echoed for read-your-writes (§R6): status `draft`, latest revision 1.
+data class QuestionBankCreateQuestionResponse(
+    val questionId: String, // required
+    val status: QuestionBankStatus, // required
+    val latestRevision: Long // required
+)
+
+// One complete authoring draft (stored verbatim-normalized as one append-only `question_draft_revision.body`). AUTHORING PLANE ONLY: it holds the answer key, the rubric and the rationale. Rules JSON Schema cannot express (checked by the runtime predicate and the Spring domain): `correctOptionPosition` < the number of options; option texts pairwise distinct; and, checked by the Spring application at SUBMIT and again at PUBLISH (a draft in progress may still lack them): `conceptIds` non-empty (decision T9 — only a MIGRATION_BASELINE version may carry none) with every id USABLE per `knowledgeEngine.getConceptUsability`, and every exam mapping naming an ExamVersion (`examCatalog.getExamVersion`) one of whose `sections[].curriculumSubjectId` is the mapped subject (brief C14).
+data class QuestionBankDraft(
+    val stem: String, // required
+    val options: List<QuestionBankDraftOption>, // required
+    val correctOptionPosition: Long, // required
+    val rubric: Any?, // required
+    val rationale: String?, // required, nullable
+    val rationaleReleasePolicy: QuestionBankRationaleReleasePolicy, // required
+    val difficulty: String?, // required, nullable
+    val conceptIds: List<String>, // required
+    val examMappings: List<QuestionBankExamMapping> // required
+)
+
+// One authored answer option: its text only (no id, no correctness flag — the id is minted at publish, the key is `correctOptionPosition`).
+data class QuestionBankDraftOption(
+    val text: String // required
+)
+
+// One ID-only exam mapping (V017 `question_exam_mapping`, brief C14: there is no section key). CLOSED: it is also a field of the published event payload, so nothing else may ride along.
+data class QuestionBankExamMapping(
+    val examVersionId: String, // required
+    val curriculumSubjectId: String // required
+)
+
+// The question subject — exactly the V017 `chk_question_subject` list (the five fixed KE subjects), in order.
+enum class QuestionBankSubject(val wireValue: String) {
+    Matematik("matematik"),
+    Tarih("tarih"),
+    Cografya("cografya"),
+    Vatandaslik("vatandaslik"),
+    Turkce("turkce");
+
+    companion object {
+        fun fromWire(value: String): QuestionBankSubject =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown QuestionBankSubject wire value: $value")
+    }
+}
+
+// The question authoring status — exactly the V017 `chk_question_status` list: the KE content vocabulary plus `rejected` (the terminal outcome of a `reject` review). Transitions (W5-L): draft → review (submit); review → approved | draft | rejected (review approve / rework / reject); approved → published (publish); published → draft (revise: a new draft cycle — the published versions stay immutable and live).
+enum class QuestionBankStatus(val wireValue: String) {
+    Draft("draft"),
+    Review("review"),
+    Approved("approved"),
+    Published("published"),
+    Rejected("rejected"),
+    Deprecated("deprecated"),
+    Archived("archived");
+
+    companion object {
+        fun fromWire(value: String): QuestionBankStatus =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown QuestionBankStatus wire value: $value")
+    }
+}
+
+// The difficulty vocabulary — exactly the V017 `chk_question_version_difficulty` list, in order. A nullable difficulty field restates these values inline plus `null`.
+enum class QuestionBankDifficulty(val wireValue: String) {
+    Kolay("kolay"),
+    Orta("orta"),
+    Zor("zor");
+
+    companion object {
+        fun fromWire(value: String): QuestionBankDifficulty =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown QuestionBankDifficulty wire value: $value")
+    }
+}
+
+// When the rationale may reach a learner — exactly the V017 `chk_question_version_release_policy` list. Only ALWAYS releases it with the question itself (decision T7); AFTER_ANSWER / NEVER keep it in the secret table.
+enum class QuestionBankRationaleReleasePolicy(val wireValue: String) {
+    ALWAYS("ALWAYS"),
+    AFTERANSWER("AFTER_ANSWER"),
+    NEVER("NEVER");
+
+    companion object {
+        fun fromWire(value: String): QuestionBankRationaleReleasePolicy =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown QuestionBankRationaleReleasePolicy wire value: $value")
+    }
+}
+
+// The closed typed failures of the five question-bank commands (every failure writes nothing). VALIDATION_FAILED — a malformed request or draft. QUESTION_NOT_FOUND — no such question. QUESTION_ALREADY_EXISTS — the create's `questionId` is taken. ROLE_NOT_GRANTED — the actor lacks the command's Question Bank role (author: create / revise / submit; reviewer: review; release_manager: publish) in the append-only role log. ILLEGAL_TRANSITION — the question's status does not allow the command. STALE_STATE — the request names a revision that is not the latest one, or a concurrent command moved the status first (compare-and-set lost). FOUR_EYES_VIOLATION — the reviewer authored the reviewed revision. REVIEW_APPROVAL_MISSING — publish found no `approve` review of the revision by someone other than its author (the W2-9 four-eyes-before-publish invariant). CONCEPT_NOT_USABLE — a concept id is not USABLE (or none was given for an AUTHORED question, T9). CONCEPT_USABILITY_UNAVAILABLE — the concept usability query is not ready (SHADOW_NOT_READY); nothing is treated as usable. EXAM_MAPPING_INVALID — an exam version is unknown or does not contain the mapped curriculum subject.
+enum class QuestionBankCommandFailureCode(val wireValue: String) {
+    VALIDATIONFAILED("VALIDATION_FAILED"),
+    QUESTIONNOTFOUND("QUESTION_NOT_FOUND"),
+    QUESTIONALREADYEXISTS("QUESTION_ALREADY_EXISTS"),
+    ROLENOTGRANTED("ROLE_NOT_GRANTED"),
+    ILLEGALTRANSITION("ILLEGAL_TRANSITION"),
+    STALESTATE("STALE_STATE"),
+    FOUREYESVIOLATION("FOUR_EYES_VIOLATION"),
+    REVIEWAPPROVALMISSING("REVIEW_APPROVAL_MISSING"),
+    CONCEPTNOTUSABLE("CONCEPT_NOT_USABLE"),
+    CONCEPTUSABILITYUNAVAILABLE("CONCEPT_USABILITY_UNAVAILABLE"),
+    EXAMMAPPINGINVALID("EXAM_MAPPING_INVALID");
+
+    companion object {
+        fun fromWire(value: String): QuestionBankCommandFailureCode =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown QuestionBankCommandFailureCode wire value: $value")
+    }
+}
+
+// The question to revise, the revision the change is based on, and the complete new draft (a revision is never a patch).
+data class QuestionBankReviseQuestionRequest(
+    val questionId: String, // required
+    val basedOnRevision: Long, // required
+    val draft: QuestionBankDraft // required
+)
+
+// The question's authoring state after the revision: status `draft`, latest revision = basedOnRevision + 1.
+data class QuestionBankReviseQuestionResponse(
+    val questionId: String, // required
+    val status: QuestionBankStatus, // required
+    val latestRevision: Long // required
+)
+
+// The question and the revision being submitted (must be the latest, else STALE_STATE).
+data class QuestionBankSubmitQuestionForReviewRequest(
+    val questionId: String, // required
+    val revision: Long // required
+)
+
+// The question's authoring state after the submit: status `review`.
+data class QuestionBankSubmitQuestionForReviewResponse(
+    val questionId: String, // required
+    val status: QuestionBankStatus, // required
+    val latestRevision: Long // required
+)
+
+// The question, the revision under review (must be the latest, else STALE_STATE), the outcome and an optional note.
+data class QuestionBankReviewQuestionRequest(
+    val questionId: String, // required
+    val revision: Long, // required
+    val outcome: QuestionBankReviewOutcome, // required
+    val note: String? // required, nullable
+)
+
+// The recorded review and the question's status after it.
+data class QuestionBankReviewQuestionResponse(
+    val reviewId: String, // required
+    val questionId: String, // required
+    val revision: Long, // required
+    val outcome: QuestionBankReviewOutcome, // required
+    val status: QuestionBankStatus // required
+)
+
+// The KE review vocabulary — exactly the V017 `chk_question_review_outcome` list: approve → approved, rework → draft, reject → rejected.
+enum class QuestionBankReviewOutcome(val wireValue: String) {
+    Approve("approve"),
+    Rework("rework"),
+    Reject("reject");
+
+    companion object {
+        fun fromWire(value: String): QuestionBankReviewOutcome =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown QuestionBankReviewOutcome wire value: $value")
+    }
+}
+
+// The question and the approved revision to publish (must be the latest, else STALE_STATE).
+data class QuestionBankPublishQuestionRequest(
+    val questionId: String, // required
+    val revision: Long // required
+)
+
+// The minted QuestionVersion identity (learner-safe: no answer key) and the question's status after it (`published`).
+data class QuestionBankPublishQuestionResponse(
+    val questionVersionId: String, // required
+    val questionId: String, // required
+    val publishSequence: Long, // required
+    val contentHash: String, // required
+    val status: QuestionBankStatus // required
 )
 
 // Query parameters. `today` defaults to the server's current date when omitted.

@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.kpss-os.dev/schema/commands/question-bank.revise-question.v1.json",
+  "title": "questionBank.reviseQuestion command (v1)",
+  "description": "W5-L (WAVE5_EXECUTION_BRIEF §4 'W5-L'; WAVE5_KE_QB_PLAN §2.4). Appends a new draft revision (latest + 1) to an AUTHORED question whose status is `draft` (a further draft revision) or `published` (starts a new draft cycle: the status moves published → draft by compare-and-set; every published QuestionVersion stays immutable and live). Optimistic concurrency: `basedOnRevision` must be the latest revision, else STALE_STATE. The acting user must hold the Question Bank `author` role and becomes the new revision's author (four-eyes is enforced at review against the reviewed revision's author).",
+  "x-contract": {
+    "kind": "command",
+    "name": "questionBank.reviseQuestion",
+    "version": 1,
+    "transport": "NOT BOUND (Wave 5) — in-process application port of the Spring Question Bank module (QuestionBankAuthoringService). No HTTP route. The actor is the authenticated principal supplied by the caller's transport, never a payload field.",
+    "retrySafety": "Fail closed, never duplicated: a replay names a `basedOnRevision` that is no longer the latest and is refused with STALE_STATE.",
+    "compatibility": "tolerant-reader",
+    "milestone": "W5-L"
+  },
+  "$defs": {
+    "QuestionBankReviseQuestionRequest": {
+      "title": "QuestionBankReviseQuestionRequest",
+      "type": "object",
+      "description": "The question to revise, the revision the change is based on, and the complete new draft (a revision is never a patch).",
+      "properties": {
+        "questionId": { "$ref": "https://contracts.kpss-os.dev/schema/commands/question-bank.create-question.v1.json#/$defs/QuestionBankLowerUuid" },
+        "basedOnRevision": { "type": "integer", "minimum": 1, "description": "The latest revision the author edited; anything else is STALE_STATE." },
+        "draft": { "$ref": "https://contracts.kpss-os.dev/schema/commands/question-bank.create-question.v1.json#/$defs/QuestionBankDraft" }
+      },
+      "required": ["questionId", "basedOnRevision", "draft"]
+    },
+    "QuestionBankReviseQuestionResponse": {
+      "title": "QuestionBankReviseQuestionResponse",
+      "type": "object",
+      "description": "The question's authoring state after the revision: status `draft`, latest revision = basedOnRevision + 1.",
+      "properties": {
+        "questionId": { "$ref": "https://contracts.kpss-os.dev/schema/commands/question-bank.create-question.v1.json#/$defs/QuestionBankLowerUuid" },
+        "status": { "$ref": "https://contracts.kpss-os.dev/schema/commands/question-bank.create-question.v1.json#/$defs/QuestionBankStatus" },
+        "latestRevision": { "type": "integer", "minimum": 2, "description": "The new latest draft revision number." }
+      },
+      "required": ["questionId", "status", "latestRevision"]
+    }
+  }
+}

@@ -261,7 +261,7 @@ describe("W3-F — the request is an EXACT-EMPTY request: no client-controlled i
     expect(request.required ?? []).toEqual([]);
   });
 
-  it("the closure is the ONLY explicit `additionalProperties` in the whole neutral schema tree besides the exact-approved W4-L / W4-M / W4-N closed projection-state objects and the W5-C closed KE bodies / ContentVersion payload — every other contract stays open (tolerant reader)", async () => {
+  it("the closure is the ONLY explicit `additionalProperties` in the whole neutral schema tree besides the exact-approved W4-L / W4-M / W4-N closed projection-state objects, the W5-C closed KE bodies / ContentVersion payload and the W5-L closed Question Bank event payload / content-hash body / exam mapping — every other contract stays open (tolerant reader)", async () => {
     const reg = await loadRegistry();
     const explicit: string[] = [];
     const walk = (node: unknown, where: string): void => {
@@ -300,6 +300,14 @@ describe("W3-F — the request is an EXACT-EMPTY request: no client-controlled i
         "shared/knowledge-engine.v1.json/$defs/KePublishedBlockFactRef=false",
         "shared/knowledge-engine.v1.json/$defs/KePublishedPageBlock=false",
         "events/knowledge-engine-content-version-published.v1.json/$defs/KeContentVersionPublishedPayload=false",
+        // W5-L (WAVE5_EXECUTION_BRIEF §4 "W5-L" / §1 C16, contracts/VERSIONING.md "closed Question Bank event"): the published
+        // event payload (identity + learner-safe fields: no answer key, rubric, rationale or text can ride along), the
+        // closed content-hash input and its option (an extra key would change the content_hash), and the exam mapping
+        // (a field of that closed payload)
+        "events/question-bank-question-version-published.v1.json/$defs/QuestionBankQuestionVersionPublishedPayload=false",
+        "events/question-bank-question-version-published.v1.json/$defs/QuestionBankPublishedQuestionBody=false",
+        "events/question-bank-question-version-published.v1.json/$defs/QuestionBankPublishedOption=false",
+        "commands/question-bank.create-question.v1.json/$defs/QuestionBankExamMapping=false",
         `${QUERY}/$defs/GetSelectedPreparationRequest=false`,
       ].sort(),
     );

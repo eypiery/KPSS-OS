@@ -26,6 +26,7 @@ export * from "./migrated-baseline-preparation.js";
 export * from "./legacy-learner-state-evidence.js";
 export * from "./knowledge-engine-canonical-json.js";
 export * from "./knowledge-engine-contracts.js";
+export * from "./question-bank-contracts.js";
 export * from "./selected-preparation.js";
 export * from "./account-materialization-eligibility.js";
 export * from "./learner-home-metrics.js";

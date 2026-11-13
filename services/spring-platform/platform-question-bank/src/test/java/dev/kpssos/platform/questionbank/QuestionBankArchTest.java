@@ -66,11 +66,9 @@ class QuestionBankArchTest {
    * <p>Delivery code also never touches the authoring draft plane ({@code QuestionDraftRevision*}):
    * a draft body holds the answer key, rubric and rationale too.
    *
-   * <p>OPEN LEAD DECISION (before W5-M starts): the brief contradicts itself — T6 / plan §2.4(c) bar
-   * {@code delivery -> secret}, while the W5-M spec makes {@code delivery/QuestionArtifactDeriver}
-   * "the only reader of the secret repository". This rule implements T6 as written. Either the
-   * deriver moves out of {@code delivery} and is reached through a port, or this rule gets a named
-   * carve-out for {@code QuestionArtifactDeriver} alone; the decision must be recorded in the brief.
+   * <p>Lead decision W2-6 (WAVE5_EXECUTION_BRIEF §7): this rule stays as written (T6). The secret-reading
+   * {@code QuestionArtifactDeriver} lives in {@code questionbank.derivation} (W5-M), is the only reader of
+   * the secret repository and writes derived artifacts; {@code delivery} reads derived artifacts only.
    */
   @ArchTest
   static final ArchRule delivery_never_depends_on_the_secret_plane =

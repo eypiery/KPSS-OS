@@ -1,0 +1,1808 @@
+{
+  "contract": "question_bank.question_version.published",
+  "contractVersion": 1,
+  "note": "Language-neutral GOLDEN vectors (W5-L) for the Question Bank publication event and its content hash. `identity[]` = the deterministic QuestionVersion / option ids (UUID.nameUUIDFromBytes over the UTF-8 name, RFC 4122 v3). `scenarios[]` = a draft published at a sequence: the CLOSED learner-safe `body` (the content-hash input), its RFC 8785 `canonical` JSON, `contentHash` = sha256(UTF-8(canonical)), the event `payload` and the `secret` row the publish writes (answer key, rubric, unreleased rationale — NEVER in the body or the event). `vectors[].event` are valid envelopes built from the scenarios. `rejected[]` / `bodyRejected[]` must be refused by the runtime predicates (`schemaValid` = whether the bare JSON Schema already accepts it; a `true` there is a cross-field rule only the predicate checks). `identityMismatch` is schema- and predicate-valid but its version id is not the derivation. `lifecycle` = the authoring status machine and the role each command requires. Synthetic identifiers and text only.",
+  "identity": [
+    {
+      "questionId": "00000000-0000-4000-8000-0000000a1001",
+      "publishSequence": 1,
+      "name": "kpss-os:question-bank:v1:question-version:00000000-0000-4000-8000-0000000a1001:1",
+      "questionVersionId": "47ff64db-5dc9-393c-8a9f-64660af1acab",
+      "optionIds": [
+        "89e62092-8bfe-32d4-b0b2-75b044930d23",
+        "b0bfdedf-aa76-3584-b064-b6da3ba066db",
+        "3ddb112f-45ee-3ed6-ad1e-bc82be2f4678",
+        "b7a786b6-2511-3e4a-aa6c-540943d7f9c6",
+        "774a43d2-f9de-3371-bbce-f26869c79008",
+        "1cb39f00-dcbc-3a72-a509-920f75c036b9",
+        "8f90ce2b-8f35-3c47-af43-21cb8ca90731",
+        "f5f58477-37d8-331e-846e-bddbb05e30df",
+        "f2de7e7d-57fd-3b3d-801b-ad377ec9ee06",
+        "88e6e8eb-d2d0-3b0a-a2ff-0f4c0b6e0d80",
+        "319baf61-2f38-3c3a-b567-a79c62a2b78f"
+      ]
+    },
+    {
+      "questionId": "00000000-0000-4000-8000-0000000a1001",
+      "publishSequence": 2,
+      "name": "kpss-os:question-bank:v1:question-version:00000000-0000-4000-8000-0000000a1001:2",
+      "questionVersionId": "59db1d1c-6685-397f-8a7f-48cab3916244",
+      "optionIds": [
+        "43e7ecb5-8972-346c-9633-0d4242c28a91",
+        "32182588-3d80-3654-a8aa-76a24329a748",
+        "2b54aa67-0137-34f2-96d0-0b7e93cd0007",
+        "65b235d2-249e-353a-93c4-c75030113c18",
+        "86655d20-0b75-3b91-a9a4-72d8b1b29fdf",
+        "d6f18482-3d41-3a87-88cc-70c03fb9738d",
+        "34a8fb55-110d-3c64-8f01-098824763d1f",
+        "e7bfd148-4066-341e-ae60-ddc5b9e6c3a7",
+        "86db1632-6f25-35a4-b816-ddffea50e1fe",
+        "8b19721e-52af-3174-b2d4-28725052b9ba",
+        "ef4cc77d-d904-35f7-8776-29acc294decd"
+      ]
+    },
+    {
+      "questionId": "00000000-0000-4000-8000-0000000a1002",
+      "publishSequence": 2,
+      "name": "kpss-os:question-bank:v1:question-version:00000000-0000-4000-8000-0000000a1002:2",
+      "questionVersionId": "5b44d6f6-cab6-3068-b2d8-c41a3f8990ef",
+      "optionIds": [
+        "cae76651-6675-3ce3-a828-0bc555e6ef60",
+        "5d227904-32b8-3e58-ba3e-85aefca52a2f",
+        "df6b4e3d-38c3-3280-a1dc-9713be054960",
+        "00973078-d84e-3e04-9b0d-d41d7f63ddb4",
+        "5326695c-20f5-37d5-80d8-6cf106f53dc4",
+        "86791858-a394-3e52-aa30-f7816d3d8cd8",
+        "aba9bb2f-9c98-363b-a5c1-72d7224b7b03",
+        "5736d0c6-dcd0-3fc0-bcc9-429cfd3d9797",
+        "665ab483-a03f-31f8-9b30-ddbcc0e80993",
+        "bbc6d377-699a-3240-8be5-855110315cda",
+        "5ade5369-0264-347b-b5e2-97b2ba51e996"
+      ]
+    },
+    {
+      "questionId": "00000000-0000-4000-8000-0000000a1fff",
+      "publishSequence": 10,
+      "name": "kpss-os:question-bank:v1:question-version:00000000-0000-4000-8000-0000000a1fff:10",
+      "questionVersionId": "d3d2747f-0ae7-34d3-a449-035ef7b4e191",
+      "optionIds": [
+        "1e317cad-33ed-3754-a0d8-da0b35482a99",
+        "ae21826a-55db-32c6-96ea-11f5a220163e",
+        "8fb0b1a8-f4b8-3b27-8a89-b61c303c3880",
+        "db169999-c0be-3459-b4b8-b5d4118ddd95",
+        "18caa927-562f-3481-a60b-22b47c41b609",
+        "db322ecf-47cc-30f1-8147-68df5602ce70",
+        "b7490e47-876c-3370-8551-a7ce032c37e4",
+        "7bd02461-3c04-3136-91ad-d19a83b75fa6",
+        "eb54df49-edfd-3075-9a74-c6fc7dd0803d",
+        "44ca3243-e2d3-3c2b-a3cb-386d99106707",
+        "045b2c7d-abc5-3424-b70d-d0f22b041d3d"
+      ]
+    }
+  ],
+  "scenarios": [
+    {
+      "name": "authored-always-seq1",
+      "note": "ALWAYS policy: the rationale is released in the body; concept ids and exam mappings arrive unsorted and are published ascending.",
+      "input": {
+        "questionId": "00000000-0000-4000-8000-0000000a1001",
+        "subject": "tarih",
+        "publishSequence": 1,
+        "origin": "AUTHORED",
+        "publishedAt": "2026-11-13T09:30:00.123456Z",
+        "draft": {
+          "stem": "Osmanlı Devleti'nin kuruluşu hangi yıla tarihlenir? (sentetik)",
+          "options": [
+            {
+              "text": "1071"
+            },
+            {
+              "text": "1299"
+            },
+            {
+              "text": "1453"
+            },
+            {
+              "text": "1923"
+            }
+          ],
+          "correctOptionPosition": 1,
+          "rubric": null,
+          "rationale": "Sentetik açıklama: kuruluş tarihi 1299 kabul edilir.",
+          "rationaleReleasePolicy": "ALWAYS",
+          "difficulty": "orta",
+          "conceptIds": [
+            "00000000-0000-4000-8000-0000000c1002",
+            "00000000-0000-4000-8000-0000000c1001"
+          ],
+          "examMappings": [
+            {
+              "examVersionId": "00000000-0000-4000-8000-0000000d1002",
+              "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1001"
+            },
+            {
+              "examVersionId": "00000000-0000-4000-8000-0000000d1001",
+              "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1002"
+            },
+            {
+              "examVersionId": "00000000-0000-4000-8000-0000000d1001",
+              "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1001"
+            }
+          ]
+        }
+      },
+      "body": {
+        "questionId": "00000000-0000-4000-8000-0000000a1001",
+        "subject": "tarih",
+        "stem": "Osmanlı Devleti'nin kuruluşu hangi yıla tarihlenir? (sentetik)",
+        "options": [
+          {
+            "id": "89e62092-8bfe-32d4-b0b2-75b044930d23",
+            "text": "1071"
+          },
+          {
+            "id": "b0bfdedf-aa76-3584-b064-b6da3ba066db",
+            "text": "1299"
+          },
+          {
+            "id": "3ddb112f-45ee-3ed6-ad1e-bc82be2f4678",
+            "text": "1453"
+          },
+          {
+            "id": "b7a786b6-2511-3e4a-aa6c-540943d7f9c6",
+            "text": "1923"
+          }
+        ],
+        "difficulty": "orta",
+        "conceptIds": [
+          "00000000-0000-4000-8000-0000000c1001",
+          "00000000-0000-4000-8000-0000000c1002"
+        ],
+        "rationaleReleasePolicy": "ALWAYS",
+        "releasedRationale": "Sentetik açıklama: kuruluş tarihi 1299 kabul edilir."
+      },
+      "canonical": "{\"conceptIds\":[\"00000000-0000-4000-8000-0000000c1001\",\"00000000-0000-4000-8000-0000000c1002\"],\"difficulty\":\"orta\",\"options\":[{\"id\":\"89e62092-8bfe-32d4-b0b2-75b044930d23\",\"text\":\"1071\"},{\"id\":\"b0bfdedf-aa76-3584-b064-b6da3ba066db\",\"text\":\"1299\"},{\"id\":\"3ddb112f-45ee-3ed6-ad1e-bc82be2f4678\",\"text\":\"1453\"},{\"id\":\"b7a786b6-2511-3e4a-aa6c-540943d7f9c6\",\"text\":\"1923\"}],\"questionId\":\"00000000-0000-4000-8000-0000000a1001\",\"rationaleReleasePolicy\":\"ALWAYS\",\"releasedRationale\":\"Sentetik açıklama: kuruluş tarihi 1299 kabul edilir.\",\"stem\":\"Osmanlı Devleti'nin kuruluşu hangi yıla tarihlenir? (sentetik)\",\"subject\":\"tarih\"}",
+      "contentHash": "4c055a82814e5354f26bd777a4ac52a092ed080b82b4e4def2d394140857cf74",
+      "payload": {
+        "questionVersionId": "47ff64db-5dc9-393c-8a9f-64660af1acab",
+        "questionId": "00000000-0000-4000-8000-0000000a1001",
+        "publishSequence": 1,
+        "origin": "AUTHORED",
+        "subject": "tarih",
+        "difficulty": "orta",
+        "conceptIds": [
+          "00000000-0000-4000-8000-0000000c1001",
+          "00000000-0000-4000-8000-0000000c1002"
+        ],
+        "optionIds": [
+          "89e62092-8bfe-32d4-b0b2-75b044930d23",
+          "b0bfdedf-aa76-3584-b064-b6da3ba066db",
+          "3ddb112f-45ee-3ed6-ad1e-bc82be2f4678",
+          "b7a786b6-2511-3e4a-aa6c-540943d7f9c6"
+        ],
+        "examMappings": [
+          {
+            "examVersionId": "00000000-0000-4000-8000-0000000d1001",
+            "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1001"
+          },
+          {
+            "examVersionId": "00000000-0000-4000-8000-0000000d1001",
+            "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1002"
+          },
+          {
+            "examVersionId": "00000000-0000-4000-8000-0000000d1002",
+            "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1001"
+          }
+        ],
+        "rationaleReleasePolicy": "ALWAYS",
+        "contentHash": "4c055a82814e5354f26bd777a4ac52a092ed080b82b4e4def2d394140857cf74",
+        "publishedAt": "2026-11-13T09:30:00.123456Z"
+      },
+      "secret": {
+        "answerKey": {
+          "correctOptionId": "b0bfdedf-aa76-3584-b064-b6da3ba066db"
+        },
+        "rubric": null,
+        "unreleasedRationale": null
+      }
+    },
+    {
+      "name": "authored-after-answer-seq2",
+      "note": "AFTER_ANSWER policy: releasedRationale is null (the rationale goes to the secret plane); exercises JSON escaping, U+2028, Turkish letters and a surrogate pair.",
+      "input": {
+        "questionId": "00000000-0000-4000-8000-0000000a1002",
+        "subject": "turkce",
+        "publishSequence": 2,
+        "origin": "AUTHORED",
+        "publishedAt": "2026-11-13T11:00:00Z",
+        "draft": {
+          "stem": "Escapes: \"quoted\" \\ back\nslash\t\u0001   İıŞşĞğÜüÖöÇç 😀 (synthetic)",
+          "options": [
+            {
+              "text": "Ä"
+            },
+            {
+              "text": "Z"
+            },
+            {
+              "text": "a"
+            },
+            {
+              "text": "é"
+            },
+            {
+              "text": "😀"
+            }
+          ],
+          "correctOptionPosition": 4,
+          "rubric": {
+            "criteria": [
+              "synthetic rubric criterion"
+            ],
+            "maxScore": 1
+          },
+          "rationale": "Synthetic post-answer feedback (never released with the question).",
+          "rationaleReleasePolicy": "AFTER_ANSWER",
+          "difficulty": "zor",
+          "conceptIds": [
+            "00000000-0000-4000-8000-0000000c1003"
+          ],
+          "examMappings": []
+        }
+      },
+      "body": {
+        "questionId": "00000000-0000-4000-8000-0000000a1002",
+        "subject": "turkce",
+        "stem": "Escapes: \"quoted\" \\ back\nslash\t\u0001   İıŞşĞğÜüÖöÇç 😀 (synthetic)",
+        "options": [
+          {
+            "id": "cae76651-6675-3ce3-a828-0bc555e6ef60",
+            "text": "Ä"
+          },
+          {
+            "id": "5d227904-32b8-3e58-ba3e-85aefca52a2f",
+            "text": "Z"
+          },
+          {
+            "id": "df6b4e3d-38c3-3280-a1dc-9713be054960",
+            "text": "a"
+          },
+          {
+            "id": "00973078-d84e-3e04-9b0d-d41d7f63ddb4",
+            "text": "é"
+          },
+          {
+            "id": "5326695c-20f5-37d5-80d8-6cf106f53dc4",
+            "text": "😀"
+          }
+        ],
+        "difficulty": "zor",
+        "conceptIds": [
+          "00000000-0000-4000-8000-0000000c1003"
+        ],
+        "rationaleReleasePolicy": "AFTER_ANSWER",
+        "releasedRationale": null
+      },
+      "canonical": "{\"conceptIds\":[\"00000000-0000-4000-8000-0000000c1003\"],\"difficulty\":\"zor\",\"options\":[{\"id\":\"cae76651-6675-3ce3-a828-0bc555e6ef60\",\"text\":\"Ä\"},{\"id\":\"5d227904-32b8-3e58-ba3e-85aefca52a2f\",\"text\":\"Z\"},{\"id\":\"df6b4e3d-38c3-3280-a1dc-9713be054960\",\"text\":\"a\"},{\"id\":\"00973078-d84e-3e04-9b0d-d41d7f63ddb4\",\"text\":\"é\"},{\"id\":\"5326695c-20f5-37d5-80d8-6cf106f53dc4\",\"text\":\"😀\"}],\"questionId\":\"00000000-0000-4000-8000-0000000a1002\",\"rationaleReleasePolicy\":\"AFTER_ANSWER\",\"releasedRationale\":null,\"stem\":\"Escapes: \\\"quoted\\\" \\\\ back\\nslash\\t\\u0001   İıŞşĞğÜüÖöÇç 😀 (synthetic)\",\"subject\":\"turkce\"}",
+      "contentHash": "385b0f6afd5df1d546ce6956a7599d0cd6c9b2b24711ab2c4eebe1637e0473d3",
+      "payload": {
+        "questionVersionId": "5b44d6f6-cab6-3068-b2d8-c41a3f8990ef",
+        "questionId": "00000000-0000-4000-8000-0000000a1002",
+        "publishSequence": 2,
+        "origin": "AUTHORED",
+        "subject": "turkce",
+        "difficulty": "zor",
+        "conceptIds": [
+          "00000000-0000-4000-8000-0000000c1003"
+        ],
+        "optionIds": [
+          "cae76651-6675-3ce3-a828-0bc555e6ef60",
+          "5d227904-32b8-3e58-ba3e-85aefca52a2f",
+          "df6b4e3d-38c3-3280-a1dc-9713be054960",
+          "00973078-d84e-3e04-9b0d-d41d7f63ddb4",
+          "5326695c-20f5-37d5-80d8-6cf106f53dc4"
+        ],
+        "examMappings": [],
+        "rationaleReleasePolicy": "AFTER_ANSWER",
+        "contentHash": "385b0f6afd5df1d546ce6956a7599d0cd6c9b2b24711ab2c4eebe1637e0473d3",
+        "publishedAt": "2026-11-13T11:00:00Z"
+      },
+      "secret": {
+        "answerKey": {
+          "correctOptionId": "5326695c-20f5-37d5-80d8-6cf106f53dc4"
+        },
+        "rubric": {
+          "criteria": [
+            "synthetic rubric criterion"
+          ],
+          "maxScore": 1
+        },
+        "unreleasedRationale": "Synthetic post-answer feedback (never released with the question)."
+      }
+    },
+    {
+      "name": "baseline-seq1",
+      "note": "MIGRATION_BASELINE: sequence 1, no concepts (T9), no difficulty, NEVER policy.",
+      "input": {
+        "questionId": "00000000-0000-4000-8000-0000000a1003",
+        "subject": "cografya",
+        "publishSequence": 1,
+        "origin": "MIGRATION_BASELINE",
+        "publishedAt": "2026-11-13T09:30:00.123456Z",
+        "draft": {
+          "stem": "Synthetic baseline stem",
+          "options": [
+            {
+              "text": "A"
+            },
+            {
+              "text": "B"
+            },
+            {
+              "text": "C"
+            }
+          ],
+          "correctOptionPosition": 0,
+          "rubric": null,
+          "rationale": null,
+          "rationaleReleasePolicy": "NEVER",
+          "difficulty": null,
+          "conceptIds": [],
+          "examMappings": []
+        }
+      },
+      "body": {
+        "questionId": "00000000-0000-4000-8000-0000000a1003",
+        "subject": "cografya",
+        "stem": "Synthetic baseline stem",
+        "options": [
+          {
+            "id": "7ef4cda8-94a3-3852-a927-bfdb764c03a9",
+            "text": "A"
+          },
+          {
+            "id": "92d7af16-07d5-3d05-b38e-dc4cf73d4685",
+            "text": "B"
+          },
+          {
+            "id": "499071b9-3dca-3fd7-b8af-c775a4063626",
+            "text": "C"
+          }
+        ],
+        "difficulty": null,
+        "conceptIds": [],
+        "rationaleReleasePolicy": "NEVER",
+        "releasedRationale": null
+      },
+      "canonical": "{\"conceptIds\":[],\"difficulty\":null,\"options\":[{\"id\":\"7ef4cda8-94a3-3852-a927-bfdb764c03a9\",\"text\":\"A\"},{\"id\":\"92d7af16-07d5-3d05-b38e-dc4cf73d4685\",\"text\":\"B\"},{\"id\":\"499071b9-3dca-3fd7-b8af-c775a4063626\",\"text\":\"C\"}],\"questionId\":\"00000000-0000-4000-8000-0000000a1003\",\"rationaleReleasePolicy\":\"NEVER\",\"releasedRationale\":null,\"stem\":\"Synthetic baseline stem\",\"subject\":\"cografya\"}",
+      "contentHash": "1263eff2cf385aa427db8d59d3f96e07d1bc72b5e347e730a0cad58b1add6f87",
+      "payload": {
+        "questionVersionId": "66496cd1-0519-31ca-94ed-85eea217e69e",
+        "questionId": "00000000-0000-4000-8000-0000000a1003",
+        "publishSequence": 1,
+        "origin": "MIGRATION_BASELINE",
+        "subject": "cografya",
+        "difficulty": null,
+        "conceptIds": [],
+        "optionIds": [
+          "7ef4cda8-94a3-3852-a927-bfdb764c03a9",
+          "92d7af16-07d5-3d05-b38e-dc4cf73d4685",
+          "499071b9-3dca-3fd7-b8af-c775a4063626"
+        ],
+        "examMappings": [],
+        "rationaleReleasePolicy": "NEVER",
+        "contentHash": "1263eff2cf385aa427db8d59d3f96e07d1bc72b5e347e730a0cad58b1add6f87",
+        "publishedAt": "2026-11-13T09:30:00.123456Z"
+      },
+      "secret": {
+        "answerKey": {
+          "correctOptionId": "7ef4cda8-94a3-3852-a927-bfdb764c03a9"
+        },
+        "rubric": null,
+        "unreleasedRationale": null
+      }
+    }
+  ],
+  "vectors": [
+    {
+      "name": "authored-always-seq1",
+      "event": {
+        "eventId": "00000000-0000-4000-8000-0000000f1001",
+        "type": "question_bank.question_version.published",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-13T09:30:00.123456Z",
+        "traceId": "qb-publish-0001",
+        "producer": "platform-question-bank",
+        "payload": {
+          "questionVersionId": "47ff64db-5dc9-393c-8a9f-64660af1acab",
+          "questionId": "00000000-0000-4000-8000-0000000a1001",
+          "publishSequence": 1,
+          "origin": "AUTHORED",
+          "subject": "tarih",
+          "difficulty": "orta",
+          "conceptIds": [
+            "00000000-0000-4000-8000-0000000c1001",
+            "00000000-0000-4000-8000-0000000c1002"
+          ],
+          "optionIds": [
+            "89e62092-8bfe-32d4-b0b2-75b044930d23",
+            "b0bfdedf-aa76-3584-b064-b6da3ba066db",
+            "3ddb112f-45ee-3ed6-ad1e-bc82be2f4678",
+            "b7a786b6-2511-3e4a-aa6c-540943d7f9c6"
+          ],
+          "examMappings": [
+            {
+              "examVersionId": "00000000-0000-4000-8000-0000000d1001",
+              "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1001"
+            },
+            {
+              "examVersionId": "00000000-0000-4000-8000-0000000d1001",
+              "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1002"
+            },
+            {
+              "examVersionId": "00000000-0000-4000-8000-0000000d1002",
+              "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1001"
+            }
+          ],
+          "rationaleReleasePolicy": "ALWAYS",
+          "contentHash": "4c055a82814e5354f26bd777a4ac52a092ed080b82b4e4def2d394140857cf74",
+          "publishedAt": "2026-11-13T09:30:00.123456Z"
+        },
+        "correlationId": "qb-publish-0001",
+        "causationId": null,
+        "aggregateType": "question_bank_question",
+        "aggregateId": "00000000-0000-4000-8000-0000000a1001",
+        "aggregateVersion": 1
+      }
+    },
+    {
+      "name": "authored-after-answer-seq2",
+      "event": {
+        "eventId": "00000000-0000-4000-8000-0000000f1002",
+        "type": "question_bank.question_version.published",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-13T11:00:00Z",
+        "traceId": "qb-publish-0002",
+        "producer": "platform-question-bank",
+        "payload": {
+          "questionVersionId": "5b44d6f6-cab6-3068-b2d8-c41a3f8990ef",
+          "questionId": "00000000-0000-4000-8000-0000000a1002",
+          "publishSequence": 2,
+          "origin": "AUTHORED",
+          "subject": "turkce",
+          "difficulty": "zor",
+          "conceptIds": [
+            "00000000-0000-4000-8000-0000000c1003"
+          ],
+          "optionIds": [
+            "cae76651-6675-3ce3-a828-0bc555e6ef60",
+            "5d227904-32b8-3e58-ba3e-85aefca52a2f",
+            "df6b4e3d-38c3-3280-a1dc-9713be054960",
+            "00973078-d84e-3e04-9b0d-d41d7f63ddb4",
+            "5326695c-20f5-37d5-80d8-6cf106f53dc4"
+          ],
+          "examMappings": [],
+          "rationaleReleasePolicy": "AFTER_ANSWER",
+          "contentHash": "385b0f6afd5df1d546ce6956a7599d0cd6c9b2b24711ab2c4eebe1637e0473d3",
+          "publishedAt": "2026-11-13T11:00:00Z"
+        },
+        "correlationId": "qb-publish-0002",
+        "causationId": null,
+        "aggregateType": "question_bank_question",
+        "aggregateId": "00000000-0000-4000-8000-0000000a1002",
+        "aggregateVersion": 2
+      }
+    },
+    {
+      "name": "baseline-seq1",
+      "event": {
+        "eventId": "00000000-0000-4000-8000-0000000f1003",
+        "type": "question_bank.question_version.published",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-13T09:30:00.123456Z",
+        "traceId": "qb-publish-0003",
+        "producer": "platform-question-bank",
+        "payload": {
+          "questionVersionId": "66496cd1-0519-31ca-94ed-85eea217e69e",
+          "questionId": "00000000-0000-4000-8000-0000000a1003",
+          "publishSequence": 1,
+          "origin": "MIGRATION_BASELINE",
+          "subject": "cografya",
+          "difficulty": null,
+          "conceptIds": [],
+          "optionIds": [
+            "7ef4cda8-94a3-3852-a927-bfdb764c03a9",
+            "92d7af16-07d5-3d05-b38e-dc4cf73d4685",
+            "499071b9-3dca-3fd7-b8af-c775a4063626"
+          ],
+          "examMappings": [],
+          "rationaleReleasePolicy": "NEVER",
+          "contentHash": "1263eff2cf385aa427db8d59d3f96e07d1bc72b5e347e730a0cad58b1add6f87",
+          "publishedAt": "2026-11-13T09:30:00.123456Z"
+        },
+        "correlationId": "qb-publish-0003",
+        "causationId": null,
+        "aggregateType": "question_bank_question",
+        "aggregateId": "00000000-0000-4000-8000-0000000a1003",
+        "aggregateVersion": 1
+      }
+    }
+  ],
+  "rejected": [
+    {
+      "name": "answer-key-smuggled-into-payload",
+      "schemaValid": false,
+      "event": {
+        "eventId": "00000000-0000-4000-8000-0000000f1001",
+        "type": "question_bank.question_version.published",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-13T09:30:00.123456Z",
+        "traceId": "qb-publish-0001",
+        "producer": "platform-question-bank",
+        "payload": {
+          "questionVersionId": "47ff64db-5dc9-393c-8a9f-64660af1acab",
+          "questionId": "00000000-0000-4000-8000-0000000a1001",
+          "publishSequence": 1,
+          "origin": "AUTHORED",
+          "subject": "tarih",
+          "difficulty": "orta",
+          "conceptIds": [
+            "00000000-0000-4000-8000-0000000c1001",
+            "00000000-0000-4000-8000-0000000c1002"
+          ],
+          "optionIds": [
+            "89e62092-8bfe-32d4-b0b2-75b044930d23",
+            "b0bfdedf-aa76-3584-b064-b6da3ba066db",
+            "3ddb112f-45ee-3ed6-ad1e-bc82be2f4678",
+            "b7a786b6-2511-3e4a-aa6c-540943d7f9c6"
+          ],
+          "examMappings": [
+            {
+              "examVersionId": "00000000-0000-4000-8000-0000000d1001",
+              "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1001"
+            },
+            {
+              "examVersionId": "00000000-0000-4000-8000-0000000d1001",
+              "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1002"
+            },
+            {
+              "examVersionId": "00000000-0000-4000-8000-0000000d1002",
+              "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1001"
+            }
+          ],
+          "rationaleReleasePolicy": "ALWAYS",
+          "contentHash": "4c055a82814e5354f26bd777a4ac52a092ed080b82b4e4def2d394140857cf74",
+          "publishedAt": "2026-11-13T09:30:00.123456Z",
+          "correctOptionId": "b0bfdedf-aa76-3584-b064-b6da3ba066db"
+        },
+        "correlationId": "qb-publish-0001",
+        "causationId": null,
+        "aggregateType": "question_bank_question",
+        "aggregateId": "00000000-0000-4000-8000-0000000a1001",
+        "aggregateVersion": 1
+      }
+    },
+    {
+      "name": "rationale-smuggled-into-payload",
+      "schemaValid": false,
+      "event": {
+        "eventId": "00000000-0000-4000-8000-0000000f1001",
+        "type": "question_bank.question_version.published",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-13T09:30:00.123456Z",
+        "traceId": "qb-publish-0001",
+        "producer": "platform-question-bank",
+        "payload": {
+          "questionVersionId": "47ff64db-5dc9-393c-8a9f-64660af1acab",
+          "questionId": "00000000-0000-4000-8000-0000000a1001",
+          "publishSequence": 1,
+          "origin": "AUTHORED",
+          "subject": "tarih",
+          "difficulty": "orta",
+          "conceptIds": [
+            "00000000-0000-4000-8000-0000000c1001",
+            "00000000-0000-4000-8000-0000000c1002"
+          ],
+          "optionIds": [
+            "89e62092-8bfe-32d4-b0b2-75b044930d23",
+            "b0bfdedf-aa76-3584-b064-b6da3ba066db",
+            "3ddb112f-45ee-3ed6-ad1e-bc82be2f4678",
+            "b7a786b6-2511-3e4a-aa6c-540943d7f9c6"
+          ],
+          "examMappings": [
+            {
+              "examVersionId": "00000000-0000-4000-8000-0000000d1001",
+              "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1001"
+            },
+            {
+              "examVersionId": "00000000-0000-4000-8000-0000000d1001",
+              "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1002"
+            },
+            {
+              "examVersionId": "00000000-0000-4000-8000-0000000d1002",
+              "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1001"
+            }
+          ],
+          "rationaleReleasePolicy": "ALWAYS",
+          "contentHash": "4c055a82814e5354f26bd777a4ac52a092ed080b82b4e4def2d394140857cf74",
+          "publishedAt": "2026-11-13T09:30:00.123456Z",
+          "releasedRationale": "x"
+        },
+        "correlationId": "qb-publish-0001",
+        "causationId": null,
+        "aggregateType": "question_bank_question",
+        "aggregateId": "00000000-0000-4000-8000-0000000a1001",
+        "aggregateVersion": 1
+      }
+    },
+    {
+      "name": "stem-smuggled-into-payload",
+      "schemaValid": false,
+      "event": {
+        "eventId": "00000000-0000-4000-8000-0000000f1001",
+        "type": "question_bank.question_version.published",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-13T09:30:00.123456Z",
+        "traceId": "qb-publish-0001",
+        "producer": "platform-question-bank",
+        "payload": {
+          "questionVersionId": "47ff64db-5dc9-393c-8a9f-64660af1acab",
+          "questionId": "00000000-0000-4000-8000-0000000a1001",
+          "publishSequence": 1,
+          "origin": "AUTHORED",
+          "subject": "tarih",
+          "difficulty": "orta",
+          "conceptIds": [
+            "00000000-0000-4000-8000-0000000c1001",
+            "00000000-0000-4000-8000-0000000c1002"
+          ],
+          "optionIds": [
+            "89e62092-8bfe-32d4-b0b2-75b044930d23",
+            "b0bfdedf-aa76-3584-b064-b6da3ba066db",
+            "3ddb112f-45ee-3ed6-ad1e-bc82be2f4678",
+            "b7a786b6-2511-3e4a-aa6c-540943d7f9c6"
+          ],
+          "examMappings": [
+            {
+              "examVersionId": "00000000-0000-4000-8000-0000000d1001",
+              "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1001"
+            },
+            {
+              "examVersionId": "00000000-0000-4000-8000-0000000d1001",
+              "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1002"
+            },
+            {
+              "examVersionId": "00000000-0000-4000-8000-0000000d1002",
+              "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1001"
+            }
+          ],
+          "rationaleReleasePolicy": "ALWAYS",
+          "contentHash": "4c055a82814e5354f26bd777a4ac52a092ed080b82b4e4def2d394140857cf74",
+          "publishedAt": "2026-11-13T09:30:00.123456Z",
+          "stem": "x"
+        },
+        "correlationId": "qb-publish-0001",
+        "causationId": null,
+        "aggregateType": "question_bank_question",
+        "aggregateId": "00000000-0000-4000-8000-0000000a1001",
+        "aggregateVersion": 1
+      }
+    },
+    {
+      "name": "exam-mapping-with-extra-key",
+      "schemaValid": false,
+      "event": {
+        "eventId": "00000000-0000-4000-8000-0000000f1001",
+        "type": "question_bank.question_version.published",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-13T09:30:00.123456Z",
+        "traceId": "qb-publish-0001",
+        "producer": "platform-question-bank",
+        "payload": {
+          "questionVersionId": "47ff64db-5dc9-393c-8a9f-64660af1acab",
+          "questionId": "00000000-0000-4000-8000-0000000a1001",
+          "publishSequence": 1,
+          "origin": "AUTHORED",
+          "subject": "tarih",
+          "difficulty": "orta",
+          "conceptIds": [
+            "00000000-0000-4000-8000-0000000c1001",
+            "00000000-0000-4000-8000-0000000c1002"
+          ],
+          "optionIds": [
+            "89e62092-8bfe-32d4-b0b2-75b044930d23",
+            "b0bfdedf-aa76-3584-b064-b6da3ba066db",
+            "3ddb112f-45ee-3ed6-ad1e-bc82be2f4678",
+            "b7a786b6-2511-3e4a-aa6c-540943d7f9c6"
+          ],
+          "examMappings": [
+            {
+              "examVersionId": "00000000-0000-4000-8000-0000000d1001",
+              "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1001",
+              "correct": true
+            }
+          ],
+          "rationaleReleasePolicy": "ALWAYS",
+          "contentHash": "4c055a82814e5354f26bd777a4ac52a092ed080b82b4e4def2d394140857cf74",
+          "publishedAt": "2026-11-13T09:30:00.123456Z"
+        },
+        "correlationId": "qb-publish-0001",
+        "causationId": null,
+        "aggregateType": "question_bank_question",
+        "aggregateId": "00000000-0000-4000-8000-0000000a1001",
+        "aggregateVersion": 1
+      }
+    },
+    {
+      "name": "authored-without-concepts",
+      "schemaValid": true,
+      "event": {
+        "eventId": "00000000-0000-4000-8000-0000000f1001",
+        "type": "question_bank.question_version.published",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-13T09:30:00.123456Z",
+        "traceId": "qb-publish-0001",
+        "producer": "platform-question-bank",
+        "payload": {
+          "questionVersionId": "47ff64db-5dc9-393c-8a9f-64660af1acab",
+          "questionId": "00000000-0000-4000-8000-0000000a1001",
+          "publishSequence": 1,
+          "origin": "AUTHORED",
+          "subject": "tarih",
+          "difficulty": "orta",
+          "conceptIds": [],
+          "optionIds": [
+            "89e62092-8bfe-32d4-b0b2-75b044930d23",
+            "b0bfdedf-aa76-3584-b064-b6da3ba066db",
+            "3ddb112f-45ee-3ed6-ad1e-bc82be2f4678",
+            "b7a786b6-2511-3e4a-aa6c-540943d7f9c6"
+          ],
+          "examMappings": [
+            {
+              "examVersionId": "00000000-0000-4000-8000-0000000d1001",
+              "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1001"
+            },
+            {
+              "examVersionId": "00000000-0000-4000-8000-0000000d1001",
+              "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1002"
+            },
+            {
+              "examVersionId": "00000000-0000-4000-8000-0000000d1002",
+              "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1001"
+            }
+          ],
+          "rationaleReleasePolicy": "ALWAYS",
+          "contentHash": "4c055a82814e5354f26bd777a4ac52a092ed080b82b4e4def2d394140857cf74",
+          "publishedAt": "2026-11-13T09:30:00.123456Z"
+        },
+        "correlationId": "qb-publish-0001",
+        "causationId": null,
+        "aggregateType": "question_bank_question",
+        "aggregateId": "00000000-0000-4000-8000-0000000a1001",
+        "aggregateVersion": 1
+      }
+    },
+    {
+      "name": "baseline-with-sequence-2",
+      "schemaValid": true,
+      "event": {
+        "eventId": "00000000-0000-4000-8000-0000000f1001",
+        "type": "question_bank.question_version.published",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-13T09:30:00.123456Z",
+        "traceId": "qb-publish-0001",
+        "producer": "platform-question-bank",
+        "payload": {
+          "questionVersionId": "47ff64db-5dc9-393c-8a9f-64660af1acab",
+          "questionId": "00000000-0000-4000-8000-0000000a1001",
+          "publishSequence": 2,
+          "origin": "MIGRATION_BASELINE",
+          "subject": "tarih",
+          "difficulty": "orta",
+          "conceptIds": [
+            "00000000-0000-4000-8000-0000000c1001",
+            "00000000-0000-4000-8000-0000000c1002"
+          ],
+          "optionIds": [
+            "89e62092-8bfe-32d4-b0b2-75b044930d23",
+            "b0bfdedf-aa76-3584-b064-b6da3ba066db",
+            "3ddb112f-45ee-3ed6-ad1e-bc82be2f4678",
+            "b7a786b6-2511-3e4a-aa6c-540943d7f9c6"
+          ],
+          "examMappings": [
+            {
+              "examVersionId": "00000000-0000-4000-8000-0000000d1001",
+              "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1001"
+            },
+            {
+              "examVersionId": "00000000-0000-4000-8000-0000000d1001",
+              "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1002"
+            },
+            {
+              "examVersionId": "00000000-0000-4000-8000-0000000d1002",
+              "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1001"
+            }
+          ],
+          "rationaleReleasePolicy": "ALWAYS",
+          "contentHash": "4c055a82814e5354f26bd777a4ac52a092ed080b82b4e4def2d394140857cf74",
+          "publishedAt": "2026-11-13T09:30:00.123456Z"
+        },
+        "correlationId": "qb-publish-0001",
+        "causationId": null,
+        "aggregateType": "question_bank_question",
+        "aggregateId": "00000000-0000-4000-8000-0000000a1001",
+        "aggregateVersion": 2
+      }
+    },
+    {
+      "name": "concepts-not-ascending",
+      "schemaValid": true,
+      "event": {
+        "eventId": "00000000-0000-4000-8000-0000000f1001",
+        "type": "question_bank.question_version.published",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-13T09:30:00.123456Z",
+        "traceId": "qb-publish-0001",
+        "producer": "platform-question-bank",
+        "payload": {
+          "questionVersionId": "47ff64db-5dc9-393c-8a9f-64660af1acab",
+          "questionId": "00000000-0000-4000-8000-0000000a1001",
+          "publishSequence": 1,
+          "origin": "AUTHORED",
+          "subject": "tarih",
+          "difficulty": "orta",
+          "conceptIds": [
+            "00000000-0000-4000-8000-0000000c1002",
+            "00000000-0000-4000-8000-0000000c1001"
+          ],
+          "optionIds": [
+            "89e62092-8bfe-32d4-b0b2-75b044930d23",
+            "b0bfdedf-aa76-3584-b064-b6da3ba066db",
+            "3ddb112f-45ee-3ed6-ad1e-bc82be2f4678",
+            "b7a786b6-2511-3e4a-aa6c-540943d7f9c6"
+          ],
+          "examMappings": [
+            {
+              "examVersionId": "00000000-0000-4000-8000-0000000d1001",
+              "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1001"
+            },
+            {
+              "examVersionId": "00000000-0000-4000-8000-0000000d1001",
+              "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1002"
+            },
+            {
+              "examVersionId": "00000000-0000-4000-8000-0000000d1002",
+              "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1001"
+            }
+          ],
+          "rationaleReleasePolicy": "ALWAYS",
+          "contentHash": "4c055a82814e5354f26bd777a4ac52a092ed080b82b4e4def2d394140857cf74",
+          "publishedAt": "2026-11-13T09:30:00.123456Z"
+        },
+        "correlationId": "qb-publish-0001",
+        "causationId": null,
+        "aggregateType": "question_bank_question",
+        "aggregateId": "00000000-0000-4000-8000-0000000a1001",
+        "aggregateVersion": 1
+      }
+    },
+    {
+      "name": "exam-mappings-not-ascending",
+      "schemaValid": true,
+      "event": {
+        "eventId": "00000000-0000-4000-8000-0000000f1001",
+        "type": "question_bank.question_version.published",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-13T09:30:00.123456Z",
+        "traceId": "qb-publish-0001",
+        "producer": "platform-question-bank",
+        "payload": {
+          "questionVersionId": "47ff64db-5dc9-393c-8a9f-64660af1acab",
+          "questionId": "00000000-0000-4000-8000-0000000a1001",
+          "publishSequence": 1,
+          "origin": "AUTHORED",
+          "subject": "tarih",
+          "difficulty": "orta",
+          "conceptIds": [
+            "00000000-0000-4000-8000-0000000c1001",
+            "00000000-0000-4000-8000-0000000c1002"
+          ],
+          "optionIds": [
+            "89e62092-8bfe-32d4-b0b2-75b044930d23",
+            "b0bfdedf-aa76-3584-b064-b6da3ba066db",
+            "3ddb112f-45ee-3ed6-ad1e-bc82be2f4678",
+            "b7a786b6-2511-3e4a-aa6c-540943d7f9c6"
+          ],
+          "examMappings": [
+            {
+              "examVersionId": "00000000-0000-4000-8000-0000000d1002",
+              "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1001"
+            },
+            {
+              "examVersionId": "00000000-0000-4000-8000-0000000d1001",
+              "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1002"
+            },
+            {
+              "examVersionId": "00000000-0000-4000-8000-0000000d1001",
+              "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1001"
+            }
+          ],
+          "rationaleReleasePolicy": "ALWAYS",
+          "contentHash": "4c055a82814e5354f26bd777a4ac52a092ed080b82b4e4def2d394140857cf74",
+          "publishedAt": "2026-11-13T09:30:00.123456Z"
+        },
+        "correlationId": "qb-publish-0001",
+        "causationId": null,
+        "aggregateType": "question_bank_question",
+        "aggregateId": "00000000-0000-4000-8000-0000000a1001",
+        "aggregateVersion": 1
+      }
+    },
+    {
+      "name": "aggregate-id-not-question",
+      "schemaValid": true,
+      "event": {
+        "eventId": "00000000-0000-4000-8000-0000000f1001",
+        "type": "question_bank.question_version.published",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-13T09:30:00.123456Z",
+        "traceId": "qb-publish-0001",
+        "producer": "platform-question-bank",
+        "payload": {
+          "questionVersionId": "47ff64db-5dc9-393c-8a9f-64660af1acab",
+          "questionId": "00000000-0000-4000-8000-0000000a1001",
+          "publishSequence": 1,
+          "origin": "AUTHORED",
+          "subject": "tarih",
+          "difficulty": "orta",
+          "conceptIds": [
+            "00000000-0000-4000-8000-0000000c1001",
+            "00000000-0000-4000-8000-0000000c1002"
+          ],
+          "optionIds": [
+            "89e62092-8bfe-32d4-b0b2-75b044930d23",
+            "b0bfdedf-aa76-3584-b064-b6da3ba066db",
+            "3ddb112f-45ee-3ed6-ad1e-bc82be2f4678",
+            "b7a786b6-2511-3e4a-aa6c-540943d7f9c6"
+          ],
+          "examMappings": [
+            {
+              "examVersionId": "00000000-0000-4000-8000-0000000d1001",
+              "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1001"
+            },
+            {
+              "examVersionId": "00000000-0000-4000-8000-0000000d1001",
+              "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1002"
+            },
+            {
+              "examVersionId": "00000000-0000-4000-8000-0000000d1002",
+              "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1001"
+            }
+          ],
+          "rationaleReleasePolicy": "ALWAYS",
+          "contentHash": "4c055a82814e5354f26bd777a4ac52a092ed080b82b4e4def2d394140857cf74",
+          "publishedAt": "2026-11-13T09:30:00.123456Z"
+        },
+        "correlationId": "qb-publish-0001",
+        "causationId": null,
+        "aggregateType": "question_bank_question",
+        "aggregateId": "47ff64db-5dc9-393c-8a9f-64660af1acab",
+        "aggregateVersion": 1
+      }
+    },
+    {
+      "name": "aggregate-version-not-sequence",
+      "schemaValid": true,
+      "event": {
+        "eventId": "00000000-0000-4000-8000-0000000f1001",
+        "type": "question_bank.question_version.published",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-13T09:30:00.123456Z",
+        "traceId": "qb-publish-0001",
+        "producer": "platform-question-bank",
+        "payload": {
+          "questionVersionId": "47ff64db-5dc9-393c-8a9f-64660af1acab",
+          "questionId": "00000000-0000-4000-8000-0000000a1001",
+          "publishSequence": 1,
+          "origin": "AUTHORED",
+          "subject": "tarih",
+          "difficulty": "orta",
+          "conceptIds": [
+            "00000000-0000-4000-8000-0000000c1001",
+            "00000000-0000-4000-8000-0000000c1002"
+          ],
+          "optionIds": [
+            "89e62092-8bfe-32d4-b0b2-75b044930d23",
+            "b0bfdedf-aa76-3584-b064-b6da3ba066db",
+            "3ddb112f-45ee-3ed6-ad1e-bc82be2f4678",
+            "b7a786b6-2511-3e4a-aa6c-540943d7f9c6"
+          ],
+          "examMappings": [
+            {
+              "examVersionId": "00000000-0000-4000-8000-0000000d1001",
+              "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1001"
+            },
+            {
+              "examVersionId": "00000000-0000-4000-8000-0000000d1001",
+              "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1002"
+            },
+            {
+              "examVersionId": "00000000-0000-4000-8000-0000000d1002",
+              "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1001"
+            }
+          ],
+          "rationaleReleasePolicy": "ALWAYS",
+          "contentHash": "4c055a82814e5354f26bd777a4ac52a092ed080b82b4e4def2d394140857cf74",
+          "publishedAt": "2026-11-13T09:30:00.123456Z"
+        },
+        "correlationId": "qb-publish-0001",
+        "causationId": null,
+        "aggregateType": "question_bank_question",
+        "aggregateId": "00000000-0000-4000-8000-0000000a1001",
+        "aggregateVersion": 2
+      }
+    },
+    {
+      "name": "one-option-only",
+      "schemaValid": false,
+      "event": {
+        "eventId": "00000000-0000-4000-8000-0000000f1001",
+        "type": "question_bank.question_version.published",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-13T09:30:00.123456Z",
+        "traceId": "qb-publish-0001",
+        "producer": "platform-question-bank",
+        "payload": {
+          "questionVersionId": "47ff64db-5dc9-393c-8a9f-64660af1acab",
+          "questionId": "00000000-0000-4000-8000-0000000a1001",
+          "publishSequence": 1,
+          "origin": "AUTHORED",
+          "subject": "tarih",
+          "difficulty": "orta",
+          "conceptIds": [
+            "00000000-0000-4000-8000-0000000c1001",
+            "00000000-0000-4000-8000-0000000c1002"
+          ],
+          "optionIds": [
+            "89e62092-8bfe-32d4-b0b2-75b044930d23"
+          ],
+          "examMappings": [
+            {
+              "examVersionId": "00000000-0000-4000-8000-0000000d1001",
+              "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1001"
+            },
+            {
+              "examVersionId": "00000000-0000-4000-8000-0000000d1001",
+              "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1002"
+            },
+            {
+              "examVersionId": "00000000-0000-4000-8000-0000000d1002",
+              "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1001"
+            }
+          ],
+          "rationaleReleasePolicy": "ALWAYS",
+          "contentHash": "4c055a82814e5354f26bd777a4ac52a092ed080b82b4e4def2d394140857cf74",
+          "publishedAt": "2026-11-13T09:30:00.123456Z"
+        },
+        "correlationId": "qb-publish-0001",
+        "causationId": null,
+        "aggregateType": "question_bank_question",
+        "aggregateId": "00000000-0000-4000-8000-0000000a1001",
+        "aggregateVersion": 1
+      }
+    },
+    {
+      "name": "duplicate-option-ids",
+      "schemaValid": false,
+      "event": {
+        "eventId": "00000000-0000-4000-8000-0000000f1001",
+        "type": "question_bank.question_version.published",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-13T09:30:00.123456Z",
+        "traceId": "qb-publish-0001",
+        "producer": "platform-question-bank",
+        "payload": {
+          "questionVersionId": "47ff64db-5dc9-393c-8a9f-64660af1acab",
+          "questionId": "00000000-0000-4000-8000-0000000a1001",
+          "publishSequence": 1,
+          "origin": "AUTHORED",
+          "subject": "tarih",
+          "difficulty": "orta",
+          "conceptIds": [
+            "00000000-0000-4000-8000-0000000c1001",
+            "00000000-0000-4000-8000-0000000c1002"
+          ],
+          "optionIds": [
+            "89e62092-8bfe-32d4-b0b2-75b044930d23",
+            "89e62092-8bfe-32d4-b0b2-75b044930d23"
+          ],
+          "examMappings": [
+            {
+              "examVersionId": "00000000-0000-4000-8000-0000000d1001",
+              "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1001"
+            },
+            {
+              "examVersionId": "00000000-0000-4000-8000-0000000d1001",
+              "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1002"
+            },
+            {
+              "examVersionId": "00000000-0000-4000-8000-0000000d1002",
+              "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1001"
+            }
+          ],
+          "rationaleReleasePolicy": "ALWAYS",
+          "contentHash": "4c055a82814e5354f26bd777a4ac52a092ed080b82b4e4def2d394140857cf74",
+          "publishedAt": "2026-11-13T09:30:00.123456Z"
+        },
+        "correlationId": "qb-publish-0001",
+        "causationId": null,
+        "aggregateType": "question_bank_question",
+        "aggregateId": "00000000-0000-4000-8000-0000000a1001",
+        "aggregateVersion": 1
+      }
+    },
+    {
+      "name": "uppercase-question-id",
+      "schemaValid": false,
+      "event": {
+        "eventId": "00000000-0000-4000-8000-0000000f1001",
+        "type": "question_bank.question_version.published",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-13T09:30:00.123456Z",
+        "traceId": "qb-publish-0001",
+        "producer": "platform-question-bank",
+        "payload": {
+          "questionVersionId": "47ff64db-5dc9-393c-8a9f-64660af1acab",
+          "questionId": "00000000-0000-4000-8000-0000000A1001",
+          "publishSequence": 1,
+          "origin": "AUTHORED",
+          "subject": "tarih",
+          "difficulty": "orta",
+          "conceptIds": [
+            "00000000-0000-4000-8000-0000000c1001",
+            "00000000-0000-4000-8000-0000000c1002"
+          ],
+          "optionIds": [
+            "89e62092-8bfe-32d4-b0b2-75b044930d23",
+            "b0bfdedf-aa76-3584-b064-b6da3ba066db",
+            "3ddb112f-45ee-3ed6-ad1e-bc82be2f4678",
+            "b7a786b6-2511-3e4a-aa6c-540943d7f9c6"
+          ],
+          "examMappings": [
+            {
+              "examVersionId": "00000000-0000-4000-8000-0000000d1001",
+              "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1001"
+            },
+            {
+              "examVersionId": "00000000-0000-4000-8000-0000000d1001",
+              "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1002"
+            },
+            {
+              "examVersionId": "00000000-0000-4000-8000-0000000d1002",
+              "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1001"
+            }
+          ],
+          "rationaleReleasePolicy": "ALWAYS",
+          "contentHash": "4c055a82814e5354f26bd777a4ac52a092ed080b82b4e4def2d394140857cf74",
+          "publishedAt": "2026-11-13T09:30:00.123456Z"
+        },
+        "correlationId": "qb-publish-0001",
+        "causationId": null,
+        "aggregateType": "question_bank_question",
+        "aggregateId": "00000000-0000-4000-8000-0000000A1001",
+        "aggregateVersion": 1
+      }
+    },
+    {
+      "name": "offset-published-at",
+      "schemaValid": false,
+      "event": {
+        "eventId": "00000000-0000-4000-8000-0000000f1001",
+        "type": "question_bank.question_version.published",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-13T09:30:00.123456Z",
+        "traceId": "qb-publish-0001",
+        "producer": "platform-question-bank",
+        "payload": {
+          "questionVersionId": "47ff64db-5dc9-393c-8a9f-64660af1acab",
+          "questionId": "00000000-0000-4000-8000-0000000a1001",
+          "publishSequence": 1,
+          "origin": "AUTHORED",
+          "subject": "tarih",
+          "difficulty": "orta",
+          "conceptIds": [
+            "00000000-0000-4000-8000-0000000c1001",
+            "00000000-0000-4000-8000-0000000c1002"
+          ],
+          "optionIds": [
+            "89e62092-8bfe-32d4-b0b2-75b044930d23",
+            "b0bfdedf-aa76-3584-b064-b6da3ba066db",
+            "3ddb112f-45ee-3ed6-ad1e-bc82be2f4678",
+            "b7a786b6-2511-3e4a-aa6c-540943d7f9c6"
+          ],
+          "examMappings": [
+            {
+              "examVersionId": "00000000-0000-4000-8000-0000000d1001",
+              "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1001"
+            },
+            {
+              "examVersionId": "00000000-0000-4000-8000-0000000d1001",
+              "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1002"
+            },
+            {
+              "examVersionId": "00000000-0000-4000-8000-0000000d1002",
+              "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1001"
+            }
+          ],
+          "rationaleReleasePolicy": "ALWAYS",
+          "contentHash": "4c055a82814e5354f26bd777a4ac52a092ed080b82b4e4def2d394140857cf74",
+          "publishedAt": "2026-11-13T12:30:00.123456+03:00"
+        },
+        "correlationId": "qb-publish-0001",
+        "causationId": null,
+        "aggregateType": "question_bank_question",
+        "aggregateId": "00000000-0000-4000-8000-0000000a1001",
+        "aggregateVersion": 1
+      }
+    },
+    {
+      "name": "unknown-difficulty",
+      "schemaValid": false,
+      "event": {
+        "eventId": "00000000-0000-4000-8000-0000000f1001",
+        "type": "question_bank.question_version.published",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-13T09:30:00.123456Z",
+        "traceId": "qb-publish-0001",
+        "producer": "platform-question-bank",
+        "payload": {
+          "questionVersionId": "47ff64db-5dc9-393c-8a9f-64660af1acab",
+          "questionId": "00000000-0000-4000-8000-0000000a1001",
+          "publishSequence": 1,
+          "origin": "AUTHORED",
+          "subject": "tarih",
+          "difficulty": "cok-zor",
+          "conceptIds": [
+            "00000000-0000-4000-8000-0000000c1001",
+            "00000000-0000-4000-8000-0000000c1002"
+          ],
+          "optionIds": [
+            "89e62092-8bfe-32d4-b0b2-75b044930d23",
+            "b0bfdedf-aa76-3584-b064-b6da3ba066db",
+            "3ddb112f-45ee-3ed6-ad1e-bc82be2f4678",
+            "b7a786b6-2511-3e4a-aa6c-540943d7f9c6"
+          ],
+          "examMappings": [
+            {
+              "examVersionId": "00000000-0000-4000-8000-0000000d1001",
+              "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1001"
+            },
+            {
+              "examVersionId": "00000000-0000-4000-8000-0000000d1001",
+              "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1002"
+            },
+            {
+              "examVersionId": "00000000-0000-4000-8000-0000000d1002",
+              "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1001"
+            }
+          ],
+          "rationaleReleasePolicy": "ALWAYS",
+          "contentHash": "4c055a82814e5354f26bd777a4ac52a092ed080b82b4e4def2d394140857cf74",
+          "publishedAt": "2026-11-13T09:30:00.123456Z"
+        },
+        "correlationId": "qb-publish-0001",
+        "causationId": null,
+        "aggregateType": "question_bank_question",
+        "aggregateId": "00000000-0000-4000-8000-0000000a1001",
+        "aggregateVersion": 1
+      }
+    },
+    {
+      "name": "missing-content-hash",
+      "schemaValid": false,
+      "event": {
+        "eventId": "00000000-0000-4000-8000-0000000f1001",
+        "type": "question_bank.question_version.published",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-13T09:30:00.123456Z",
+        "traceId": "qb-publish-0001",
+        "producer": "platform-question-bank",
+        "payload": {
+          "questionVersionId": "47ff64db-5dc9-393c-8a9f-64660af1acab",
+          "questionId": "00000000-0000-4000-8000-0000000a1001",
+          "publishSequence": 1,
+          "origin": "AUTHORED",
+          "subject": "tarih",
+          "difficulty": "orta",
+          "conceptIds": [
+            "00000000-0000-4000-8000-0000000c1001",
+            "00000000-0000-4000-8000-0000000c1002"
+          ],
+          "optionIds": [
+            "89e62092-8bfe-32d4-b0b2-75b044930d23",
+            "b0bfdedf-aa76-3584-b064-b6da3ba066db",
+            "3ddb112f-45ee-3ed6-ad1e-bc82be2f4678",
+            "b7a786b6-2511-3e4a-aa6c-540943d7f9c6"
+          ],
+          "examMappings": [
+            {
+              "examVersionId": "00000000-0000-4000-8000-0000000d1001",
+              "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1001"
+            },
+            {
+              "examVersionId": "00000000-0000-4000-8000-0000000d1001",
+              "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1002"
+            },
+            {
+              "examVersionId": "00000000-0000-4000-8000-0000000d1002",
+              "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1001"
+            }
+          ],
+          "rationaleReleasePolicy": "ALWAYS",
+          "publishedAt": "2026-11-13T09:30:00.123456Z"
+        },
+        "correlationId": "qb-publish-0001",
+        "causationId": null,
+        "aggregateType": "question_bank_question",
+        "aggregateId": "00000000-0000-4000-8000-0000000a1001",
+        "aggregateVersion": 1
+      }
+    },
+    {
+      "name": "wrong-aggregate-type",
+      "schemaValid": false,
+      "event": {
+        "eventId": "00000000-0000-4000-8000-0000000f1001",
+        "type": "question_bank.question_version.published",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-13T09:30:00.123456Z",
+        "traceId": "qb-publish-0001",
+        "producer": "platform-question-bank",
+        "payload": {
+          "questionVersionId": "47ff64db-5dc9-393c-8a9f-64660af1acab",
+          "questionId": "00000000-0000-4000-8000-0000000a1001",
+          "publishSequence": 1,
+          "origin": "AUTHORED",
+          "subject": "tarih",
+          "difficulty": "orta",
+          "conceptIds": [
+            "00000000-0000-4000-8000-0000000c1001",
+            "00000000-0000-4000-8000-0000000c1002"
+          ],
+          "optionIds": [
+            "89e62092-8bfe-32d4-b0b2-75b044930d23",
+            "b0bfdedf-aa76-3584-b064-b6da3ba066db",
+            "3ddb112f-45ee-3ed6-ad1e-bc82be2f4678",
+            "b7a786b6-2511-3e4a-aa6c-540943d7f9c6"
+          ],
+          "examMappings": [
+            {
+              "examVersionId": "00000000-0000-4000-8000-0000000d1001",
+              "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1001"
+            },
+            {
+              "examVersionId": "00000000-0000-4000-8000-0000000d1001",
+              "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1002"
+            },
+            {
+              "examVersionId": "00000000-0000-4000-8000-0000000d1002",
+              "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1001"
+            }
+          ],
+          "rationaleReleasePolicy": "ALWAYS",
+          "contentHash": "4c055a82814e5354f26bd777a4ac52a092ed080b82b4e4def2d394140857cf74",
+          "publishedAt": "2026-11-13T09:30:00.123456Z"
+        },
+        "correlationId": "qb-publish-0001",
+        "causationId": null,
+        "aggregateType": "question_bank_question_version",
+        "aggregateId": "00000000-0000-4000-8000-0000000a1001",
+        "aggregateVersion": 1
+      }
+    },
+    {
+      "name": "wrong-envelope-major",
+      "schemaValid": false,
+      "event": {
+        "eventId": "00000000-0000-4000-8000-0000000f1001",
+        "type": "question_bank.question_version.published",
+        "version": "2.0.0",
+        "occurredAt": "2026-11-13T09:30:00.123456Z",
+        "traceId": "qb-publish-0001",
+        "producer": "platform-question-bank",
+        "payload": {
+          "questionVersionId": "47ff64db-5dc9-393c-8a9f-64660af1acab",
+          "questionId": "00000000-0000-4000-8000-0000000a1001",
+          "publishSequence": 1,
+          "origin": "AUTHORED",
+          "subject": "tarih",
+          "difficulty": "orta",
+          "conceptIds": [
+            "00000000-0000-4000-8000-0000000c1001",
+            "00000000-0000-4000-8000-0000000c1002"
+          ],
+          "optionIds": [
+            "89e62092-8bfe-32d4-b0b2-75b044930d23",
+            "b0bfdedf-aa76-3584-b064-b6da3ba066db",
+            "3ddb112f-45ee-3ed6-ad1e-bc82be2f4678",
+            "b7a786b6-2511-3e4a-aa6c-540943d7f9c6"
+          ],
+          "examMappings": [
+            {
+              "examVersionId": "00000000-0000-4000-8000-0000000d1001",
+              "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1001"
+            },
+            {
+              "examVersionId": "00000000-0000-4000-8000-0000000d1001",
+              "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1002"
+            },
+            {
+              "examVersionId": "00000000-0000-4000-8000-0000000d1002",
+              "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1001"
+            }
+          ],
+          "rationaleReleasePolicy": "ALWAYS",
+          "contentHash": "4c055a82814e5354f26bd777a4ac52a092ed080b82b4e4def2d394140857cf74",
+          "publishedAt": "2026-11-13T09:30:00.123456Z"
+        },
+        "correlationId": "qb-publish-0001",
+        "causationId": null,
+        "aggregateType": "question_bank_question",
+        "aggregateId": "00000000-0000-4000-8000-0000000a1001",
+        "aggregateVersion": 1
+      }
+    },
+    {
+      "name": "missing-aggregate-version",
+      "schemaValid": false,
+      "event": {
+        "eventId": "00000000-0000-4000-8000-0000000f1001",
+        "type": "question_bank.question_version.published",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-13T09:30:00.123456Z",
+        "traceId": "qb-publish-0001",
+        "producer": "platform-question-bank",
+        "payload": {
+          "questionVersionId": "47ff64db-5dc9-393c-8a9f-64660af1acab",
+          "questionId": "00000000-0000-4000-8000-0000000a1001",
+          "publishSequence": 1,
+          "origin": "AUTHORED",
+          "subject": "tarih",
+          "difficulty": "orta",
+          "conceptIds": [
+            "00000000-0000-4000-8000-0000000c1001",
+            "00000000-0000-4000-8000-0000000c1002"
+          ],
+          "optionIds": [
+            "89e62092-8bfe-32d4-b0b2-75b044930d23",
+            "b0bfdedf-aa76-3584-b064-b6da3ba066db",
+            "3ddb112f-45ee-3ed6-ad1e-bc82be2f4678",
+            "b7a786b6-2511-3e4a-aa6c-540943d7f9c6"
+          ],
+          "examMappings": [
+            {
+              "examVersionId": "00000000-0000-4000-8000-0000000d1001",
+              "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1001"
+            },
+            {
+              "examVersionId": "00000000-0000-4000-8000-0000000d1001",
+              "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1002"
+            },
+            {
+              "examVersionId": "00000000-0000-4000-8000-0000000d1002",
+              "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1001"
+            }
+          ],
+          "rationaleReleasePolicy": "ALWAYS",
+          "contentHash": "4c055a82814e5354f26bd777a4ac52a092ed080b82b4e4def2d394140857cf74",
+          "publishedAt": "2026-11-13T09:30:00.123456Z"
+        },
+        "correlationId": "qb-publish-0001",
+        "causationId": null,
+        "aggregateType": "question_bank_question",
+        "aggregateId": "00000000-0000-4000-8000-0000000a1001"
+      }
+    }
+  ],
+  "identityMismatch": {
+    "name": "question-version-id-not-derived",
+    "note": "schema- and predicate-valid, but the version id is not the deterministic derivation (the contract test recomputes it)",
+    "event": {
+      "eventId": "00000000-0000-4000-8000-0000000f1001",
+      "type": "question_bank.question_version.published",
+      "version": "1.0.0",
+      "occurredAt": "2026-11-13T09:30:00.123456Z",
+      "traceId": "qb-publish-0001",
+      "producer": "platform-question-bank",
+      "payload": {
+        "questionVersionId": "59db1d1c-6685-397f-8a7f-48cab3916244",
+        "questionId": "00000000-0000-4000-8000-0000000a1001",
+        "publishSequence": 1,
+        "origin": "AUTHORED",
+        "subject": "tarih",
+        "difficulty": "orta",
+        "conceptIds": [
+          "00000000-0000-4000-8000-0000000c1001",
+          "00000000-0000-4000-8000-0000000c1002"
+        ],
+        "optionIds": [
+          "89e62092-8bfe-32d4-b0b2-75b044930d23",
+          "b0bfdedf-aa76-3584-b064-b6da3ba066db",
+          "3ddb112f-45ee-3ed6-ad1e-bc82be2f4678",
+          "b7a786b6-2511-3e4a-aa6c-540943d7f9c6"
+        ],
+        "examMappings": [
+          {
+            "examVersionId": "00000000-0000-4000-8000-0000000d1001",
+            "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1001"
+          },
+          {
+            "examVersionId": "00000000-0000-4000-8000-0000000d1001",
+            "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1002"
+          },
+          {
+            "examVersionId": "00000000-0000-4000-8000-0000000d1002",
+            "curriculumSubjectId": "00000000-0000-4000-8000-0000000e1001"
+          }
+        ],
+        "rationaleReleasePolicy": "ALWAYS",
+        "contentHash": "4c055a82814e5354f26bd777a4ac52a092ed080b82b4e4def2d394140857cf74",
+        "publishedAt": "2026-11-13T09:30:00.123456Z"
+      },
+      "correlationId": "qb-publish-0001",
+      "causationId": null,
+      "aggregateType": "question_bank_question",
+      "aggregateId": "00000000-0000-4000-8000-0000000a1001",
+      "aggregateVersion": 1
+    }
+  },
+  "bodyRejected": [
+    {
+      "name": "answer-key-in-body",
+      "schemaValid": false,
+      "body": {
+        "questionId": "00000000-0000-4000-8000-0000000a1001",
+        "subject": "tarih",
+        "stem": "Osmanlı Devleti'nin kuruluşu hangi yıla tarihlenir? (sentetik)",
+        "options": [
+          {
+            "id": "89e62092-8bfe-32d4-b0b2-75b044930d23",
+            "text": "1071"
+          },
+          {
+            "id": "b0bfdedf-aa76-3584-b064-b6da3ba066db",
+            "text": "1299"
+          },
+          {
+            "id": "3ddb112f-45ee-3ed6-ad1e-bc82be2f4678",
+            "text": "1453"
+          },
+          {
+            "id": "b7a786b6-2511-3e4a-aa6c-540943d7f9c6",
+            "text": "1923"
+          }
+        ],
+        "difficulty": "orta",
+        "conceptIds": [
+          "00000000-0000-4000-8000-0000000c1001",
+          "00000000-0000-4000-8000-0000000c1002"
+        ],
+        "rationaleReleasePolicy": "ALWAYS",
+        "releasedRationale": "Sentetik açıklama: kuruluş tarihi 1299 kabul edilir.",
+        "correctOptionId": "b0bfdedf-aa76-3584-b064-b6da3ba066db"
+      }
+    },
+    {
+      "name": "correct-flag-on-option",
+      "schemaValid": false,
+      "body": {
+        "questionId": "00000000-0000-4000-8000-0000000a1001",
+        "subject": "tarih",
+        "stem": "Osmanlı Devleti'nin kuruluşu hangi yıla tarihlenir? (sentetik)",
+        "options": [
+          {
+            "id": "89e62092-8bfe-32d4-b0b2-75b044930d23",
+            "text": "1071"
+          },
+          {
+            "id": "b0bfdedf-aa76-3584-b064-b6da3ba066db",
+            "text": "1299",
+            "correct": true
+          },
+          {
+            "id": "3ddb112f-45ee-3ed6-ad1e-bc82be2f4678",
+            "text": "1453"
+          },
+          {
+            "id": "b7a786b6-2511-3e4a-aa6c-540943d7f9c6",
+            "text": "1923"
+          }
+        ],
+        "difficulty": "orta",
+        "conceptIds": [
+          "00000000-0000-4000-8000-0000000c1001",
+          "00000000-0000-4000-8000-0000000c1002"
+        ],
+        "rationaleReleasePolicy": "ALWAYS",
+        "releasedRationale": "Sentetik açıklama: kuruluş tarihi 1299 kabul edilir."
+      }
+    },
+    {
+      "name": "released-rationale-under-after-answer",
+      "schemaValid": true,
+      "body": {
+        "questionId": "00000000-0000-4000-8000-0000000a1001",
+        "subject": "tarih",
+        "stem": "Osmanlı Devleti'nin kuruluşu hangi yıla tarihlenir? (sentetik)",
+        "options": [
+          {
+            "id": "89e62092-8bfe-32d4-b0b2-75b044930d23",
+            "text": "1071"
+          },
+          {
+            "id": "b0bfdedf-aa76-3584-b064-b6da3ba066db",
+            "text": "1299"
+          },
+          {
+            "id": "3ddb112f-45ee-3ed6-ad1e-bc82be2f4678",
+            "text": "1453"
+          },
+          {
+            "id": "b7a786b6-2511-3e4a-aa6c-540943d7f9c6",
+            "text": "1923"
+          }
+        ],
+        "difficulty": "orta",
+        "conceptIds": [
+          "00000000-0000-4000-8000-0000000c1001",
+          "00000000-0000-4000-8000-0000000c1002"
+        ],
+        "rationaleReleasePolicy": "AFTER_ANSWER",
+        "releasedRationale": "Sentetik açıklama: kuruluş tarihi 1299 kabul edilir."
+      }
+    },
+    {
+      "name": "concepts-not-ascending",
+      "schemaValid": true,
+      "body": {
+        "questionId": "00000000-0000-4000-8000-0000000a1001",
+        "subject": "tarih",
+        "stem": "Osmanlı Devleti'nin kuruluşu hangi yıla tarihlenir? (sentetik)",
+        "options": [
+          {
+            "id": "89e62092-8bfe-32d4-b0b2-75b044930d23",
+            "text": "1071"
+          },
+          {
+            "id": "b0bfdedf-aa76-3584-b064-b6da3ba066db",
+            "text": "1299"
+          },
+          {
+            "id": "3ddb112f-45ee-3ed6-ad1e-bc82be2f4678",
+            "text": "1453"
+          },
+          {
+            "id": "b7a786b6-2511-3e4a-aa6c-540943d7f9c6",
+            "text": "1923"
+          }
+        ],
+        "difficulty": "orta",
+        "conceptIds": [
+          "00000000-0000-4000-8000-0000000c1002",
+          "00000000-0000-4000-8000-0000000c1001"
+        ],
+        "rationaleReleasePolicy": "ALWAYS",
+        "releasedRationale": "Sentetik açıklama: kuruluş tarihi 1299 kabul edilir."
+      }
+    },
+    {
+      "name": "duplicate-option-ids",
+      "schemaValid": true,
+      "body": {
+        "questionId": "00000000-0000-4000-8000-0000000a1001",
+        "subject": "tarih",
+        "stem": "Osmanlı Devleti'nin kuruluşu hangi yıla tarihlenir? (sentetik)",
+        "options": [
+          {
+            "id": "89e62092-8bfe-32d4-b0b2-75b044930d23",
+            "text": "1071"
+          },
+          {
+            "id": "89e62092-8bfe-32d4-b0b2-75b044930d23",
+            "text": "1299"
+          }
+        ],
+        "difficulty": "orta",
+        "conceptIds": [
+          "00000000-0000-4000-8000-0000000c1001",
+          "00000000-0000-4000-8000-0000000c1002"
+        ],
+        "rationaleReleasePolicy": "ALWAYS",
+        "releasedRationale": "Sentetik açıklama: kuruluş tarihi 1299 kabul edilir."
+      }
+    },
+    {
+      "name": "missing-released-rationale",
+      "schemaValid": false,
+      "body": {
+        "questionId": "00000000-0000-4000-8000-0000000a1001",
+        "subject": "tarih",
+        "stem": "Osmanlı Devleti'nin kuruluşu hangi yıla tarihlenir? (sentetik)",
+        "options": [
+          {
+            "id": "89e62092-8bfe-32d4-b0b2-75b044930d23",
+            "text": "1071"
+          },
+          {
+            "id": "b0bfdedf-aa76-3584-b064-b6da3ba066db",
+            "text": "1299"
+          },
+          {
+            "id": "3ddb112f-45ee-3ed6-ad1e-bc82be2f4678",
+            "text": "1453"
+          },
+          {
+            "id": "b7a786b6-2511-3e4a-aa6c-540943d7f9c6",
+            "text": "1923"
+          }
+        ],
+        "difficulty": "orta",
+        "conceptIds": [
+          "00000000-0000-4000-8000-0000000c1001",
+          "00000000-0000-4000-8000-0000000c1002"
+        ],
+        "rationaleReleasePolicy": "ALWAYS"
+      }
+    }
+  ],
+  "lifecycle": {
+    "transitions": [
+      {
+        "command": "questionBank.reviseQuestion",
+        "from": "draft",
+        "to": "draft"
+      },
+      {
+        "command": "questionBank.reviseQuestion",
+        "from": "published",
+        "to": "draft"
+      },
+      {
+        "command": "questionBank.submitQuestionForReview",
+        "from": "draft",
+        "to": "review"
+      },
+      {
+        "command": "questionBank.reviewQuestion",
+        "from": "review",
+        "to": "approved",
+        "outcome": "approve"
+      },
+      {
+        "command": "questionBank.reviewQuestion",
+        "from": "review",
+        "to": "draft",
+        "outcome": "rework"
+      },
+      {
+        "command": "questionBank.reviewQuestion",
+        "from": "review",
+        "to": "rejected",
+        "outcome": "reject"
+      },
+      {
+        "command": "questionBank.publishQuestion",
+        "from": "approved",
+        "to": "published"
+      }
+    ],
+    "createStatus": "draft",
+    "commandRoles": {
+      "questionBank.createQuestion": "author",
+      "questionBank.reviseQuestion": "author",
+      "questionBank.submitQuestionForReview": "author",
+      "questionBank.reviewQuestion": "reviewer",
+      "questionBank.publishQuestion": "release_manager"
+    }
+  }
+}

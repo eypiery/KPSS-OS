@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.kpss-os.dev/schema/commands/question-bank.review-question.v1.json",
+  "title": "questionBank.reviewQuestion command (v1)",
+  "description": "W5-L (WAVE5_EXECUTION_BRIEF §4 'W5-L'). Records one append-only review of the revision under review and moves the status by compare-and-set: approve → `approved`, rework → `draft`, reject → `rejected` (terminal). FOUR-EYES: the reviewer must not be the reviewed revision's author (FOUR_EYES_VIOLATION; V017 also refuses it with a CHECK through the composite FK). The acting user must hold the Question Bank `reviewer` role.",
+  "x-contract": {
+    "kind": "command",
+    "name": "questionBank.reviewQuestion",
+    "version": 1,
+    "transport": "NOT BOUND (Wave 5) — in-process application port of the Spring Question Bank module (QuestionBankAuthoringService). No HTTP route. The actor is the authenticated principal supplied by the caller's transport, never a payload field.",
+    "retrySafety": "Fail closed, never duplicated: a replay finds the status already moved out of `review` and is refused with ILLEGAL_TRANSITION; the review id is minted by the service.",
+    "compatibility": "tolerant-reader",
+    "milestone": "W5-L"
+  },
+  "$defs": {
+    "QuestionBankReviewQuestionRequest": {
+      "title": "QuestionBankReviewQuestionRequest",
+      "type": "object",
+      "description": "The question, the revision under review (must be the latest, else STALE_STATE), the outcome and an optional note.",
+      "properties": {
+        "questionId": { "$ref": "https://contracts.kpss-os.dev/schema/commands/question-bank.create-question.v1.json#/$defs/QuestionBankLowerUuid" },
+        "revision": { "type": "integer", "minimum": 1, "description": "The revision under review (the latest)." },
+        "outcome": { "$ref": "#/$defs/QuestionBankReviewOutcome" },
+        "note": { "type": ["string", "null"], "maxLength": 4000, "description": "An optional reviewer note (V017 bound: 4000 characters), or `null`." }
+      },
+      "required": ["questionId", "revision", "outcome", "note"]
+    },
+    "QuestionBankReviewQuestionResponse": {
+      "title": "QuestionBankReviewQuestionResponse",
+      "type": "object",
+      "description": "The recorded review and the question's status after it.",
+      "properties": {
+        "reviewId": { "$ref": "https://contracts.kpss-os.dev/schema/commands/question-bank.create-question.v1.json#/$defs/QuestionBankLowerUuid", "description": "The review row id (minted by the service)." },
+        "questionId": { "$ref": "https://contracts.kpss-os.dev/schema/commands/question-bank.create-question.v1.json#/$defs/QuestionBankLowerUuid" },
+        "revision": { "type": "integer", "minimum": 1, "description": "The reviewed revision." },
+        "outcome": { "$ref": "#/$defs/QuestionBankReviewOutcome" },
+        "status": { "$ref": "https://contracts.kpss-os.dev/schema/commands/question-bank.create-question.v1.json#/$defs/QuestionBankStatus" }
+      },
+      "required": ["reviewId", "questionId", "revision", "outcome", "status"]
+    },
+    "QuestionBankReviewOutcome": {
+      "title": "QuestionBankReviewOutcome",
+      "type": "string",
+      "enum": ["approve", "rework", "reject"],
+      "description": "The KE review vocabulary — exactly the V017 `chk_question_review_outcome` list: approve → approved, rework → draft, reject → rejected."
+    }
+  }
+}

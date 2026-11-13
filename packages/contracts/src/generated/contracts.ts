@@ -1239,6 +1239,123 @@ export type KeStatus1 = 'draft' | 'review' | 'approved' | 'published' | 'depreca
  * `SHADOW_NOT_READY` — the KE shadow has not completed its baseline backfill, so `UNKNOWN` would be misleading; the caller must not treat any id as unknown.
  */
 export type KeConceptUsabilityFailureCode = 'SHADOW_NOT_READY';
+/**
+ * The question identity (caller-supplied, so a retried create can never mint a second question).
+ */
+export type QuestionBankLowerUuid = string;
+/**
+ * The question subject — exactly the V017 `chk_question_subject` list (the five fixed KE subjects), in order.
+ */
+export type QuestionBankSubject = 'matematik' | 'tarih' | 'cografya' | 'vatandaslik' | 'turkce';
+/**
+ * The unit owner (a plain user id, never a foreign key).
+ */
+export type QuestionBankLowerUuid1 = string;
+/**
+ * The domain owner (a plain user id, never a foreign key).
+ */
+export type QuestionBankLowerUuid2 = string;
+/**
+ * When the rationale may reach a learner — exactly the V017 `chk_question_version_release_policy` list. Only ALWAYS releases it with the question itself (decision T7); AFTER_ANSWER / NEVER keep it in the secret table.
+ */
+export type QuestionBankRationaleReleasePolicy = 'ALWAYS' | 'AFTER_ANSWER' | 'NEVER';
+/**
+ * A UUID in its canonical LOWERCASE hyphenated text form (PostgreSQL `uuid::text`, Java `UUID.toString()`). Uppercase is rejected, never lower-cased into validity: Question Bank ids are hashed and sorted as text.
+ */
+export type QuestionBankLowerUuid3 = string;
+/**
+ * The question authoring status — exactly the V017 `chk_question_status` list: the KE content vocabulary plus `rejected` (the terminal outcome of a `reject` review). Transitions (W5-L): draft → review (submit); review → approved | draft | rejected (review approve / rework / reject); approved → published (publish); published → draft (revise: a new draft cycle — the published versions stay immutable and live).
+ */
+export type QuestionBankStatus = 'draft' | 'review' | 'approved' | 'published' | 'rejected' | 'deprecated' | 'archived';
+/**
+ * A UUID in its canonical LOWERCASE hyphenated text form (PostgreSQL `uuid::text`, Java `UUID.toString()`). Uppercase is rejected, never lower-cased into validity: Question Bank ids are hashed and sorted as text.
+ */
+export type QuestionBankLowerUuid4 = string;
+/**
+ * A UUID in its canonical LOWERCASE hyphenated text form (PostgreSQL `uuid::text`, Java `UUID.toString()`). Uppercase is rejected, never lower-cased into validity: Question Bank ids are hashed and sorted as text.
+ */
+export type QuestionBankLowerUuid5 = string;
+/**
+ * The difficulty vocabulary — exactly the V017 `chk_question_version_difficulty` list, in order. A nullable difficulty field restates these values inline plus `null`.
+ */
+export type QuestionBankDifficulty = 'kolay' | 'orta' | 'zor';
+/**
+ * The closed typed failures of the five question-bank commands (every failure writes nothing). VALIDATION_FAILED — a malformed request or draft. QUESTION_NOT_FOUND — no such question. QUESTION_ALREADY_EXISTS — the create's `questionId` is taken. ROLE_NOT_GRANTED — the actor lacks the command's Question Bank role (author: create / revise / submit; reviewer: review; release_manager: publish) in the append-only role log. ILLEGAL_TRANSITION — the question's status does not allow the command. STALE_STATE — the request names a revision that is not the latest one, or a concurrent command moved the status first (compare-and-set lost). FOUR_EYES_VIOLATION — the reviewer authored the reviewed revision. REVIEW_APPROVAL_MISSING — publish found no `approve` review of the revision by someone other than its author (the W2-9 four-eyes-before-publish invariant). CONCEPT_NOT_USABLE — a concept id is not USABLE (or none was given for an AUTHORED question, T9). CONCEPT_USABILITY_UNAVAILABLE — the concept usability query is not ready (SHADOW_NOT_READY); nothing is treated as usable. EXAM_MAPPING_INVALID — an exam version is unknown or does not contain the mapped curriculum subject.
+ */
+export type QuestionBankCommandFailureCode =
+  | 'VALIDATION_FAILED'
+  | 'QUESTION_NOT_FOUND'
+  | 'QUESTION_ALREADY_EXISTS'
+  | 'ROLE_NOT_GRANTED'
+  | 'ILLEGAL_TRANSITION'
+  | 'STALE_STATE'
+  | 'FOUR_EYES_VIOLATION'
+  | 'REVIEW_APPROVAL_MISSING'
+  | 'CONCEPT_NOT_USABLE'
+  | 'CONCEPT_USABILITY_UNAVAILABLE'
+  | 'EXAM_MAPPING_INVALID';
+/**
+ * The KE review vocabulary — exactly the V017 `chk_question_review_outcome` list: approve → approved, rework → draft, reject → rejected.
+ */
+export type QuestionBankReviewOutcome = 'approve' | 'rework' | 'reject';
+/**
+ * A UUID in its canonical LOWERCASE hyphenated text form (PostgreSQL `uuid::text`, Java `UUID.toString()`). Uppercase is rejected, never lower-cased into validity: Question Bank ids are hashed and sorted as text.
+ */
+export type QuestionBankLowerUuid6 = string;
+/**
+ * The version's content hash (sha256 of the RFC 8785 canonical JSON of its QuestionBankPublishedQuestionBody).
+ */
+export type QuestionBankSha256Hex = string;
+/**
+ * EventEnvelope narrowed to the Question Bank publication fact, in the strict enriched new-producer shape (M9.2) plus a REQUIRED `aggregateVersion`. The aggregate is ONE question: `aggregateId` = the question id and `aggregateVersion` = the version's `publishSequence` (per question: 1, 2, 3, … without gaps — V017 enforces it). The envelope MAJOR is pinned to this contract's x-contract.version (1).
+ */
+export type QuestionBankQuestionVersionPublishedEvent = EventEnvelope & {
+  type: QuestionBankQuestionVersionPublishedEventType;
+  version: QuestionBankQuestionVersionPublishedEnvelopeVersion;
+  payload: QuestionBankQuestionVersionPublishedPayload;
+  /**
+   * New producer — REQUIRED, strict bounded LineageId (§O10).
+   */
+  correlationId: string;
+  /**
+   * New producer — REQUIRED key; `null` at a genuine root (an authoring publish command or a baseline run). NEVER equal to this event's own `eventId`; NEVER equal to `correlationId` (§O10).
+   */
+  causationId: string | null;
+  aggregateType: QuestionBankQuestionVersionPublishedAggregateType;
+  aggregateId: QuestionBankLowerUuid8;
+  /**
+   * REQUIRED. Always equals `payload.publishSequence`.
+   */
+  aggregateVersion: number;
+};
+/**
+ * Discriminant literal for this event contract.
+ */
+export type QuestionBankQuestionVersionPublishedEventType = 'question_bank.question_version.published';
+/**
+ * Envelope contract version — MAJOR must equal this contract's x-contract.version (1); e.g. 1.0.0, 1.7.3.
+ */
+export type QuestionBankQuestionVersionPublishedEnvelopeVersion = string;
+/**
+ * A UUID in its canonical LOWERCASE hyphenated text form (PostgreSQL `uuid::text`, Java `UUID.toString()`). Uppercase is rejected, never lower-cased into validity: Question Bank ids are hashed and sorted as text.
+ */
+export type QuestionBankLowerUuid7 = string;
+/**
+ * Where a question / version comes from — exactly the V017 `chk_question_origin` list. MIGRATION_BASELINE is always publish sequence 1 and is the only origin that may carry no concept ids (decision T9).
+ */
+export type QuestionBankQuestionOrigin = 'AUTHORED' | 'MIGRATION_BASELINE';
+/**
+ * sha256 (lowercase hex) of the UTF-8 bytes of the RFC 8785 canonical JSON of the version's QuestionBankPublishedQuestionBody.
+ */
+export type QuestionBankSha256Hex1 = string;
+/**
+ * The aggregate is one question (its QuestionVersion stream).
+ */
+export type QuestionBankQuestionVersionPublishedAggregateType = 'question_bank_question';
+/**
+ * A UUID in its canonical LOWERCASE hyphenated text form (PostgreSQL `uuid::text`, Java `UUID.toString()`). Uppercase is rejected, never lower-cased into validity: Question Bank ids are hashed and sorted as text.
+ */
+export type QuestionBankLowerUuid8 = string;
 
 /**
  * Aggregate root for the KPSS-OS language-neutral contract pipeline (M9.1 / M11 deliverable 1). Code generators (TypeScript / Java / Kotlin / Go) run against a resolved bundle of THIS document; every named contract type comes from the modular schema resources under shared/ events/ commands/ queries/, referenced by canonical absolute $id. This aggregate object is a generation + coverage vehicle only — it is never instantiated at runtime. Every canonical schema resource MUST be reachable from here (contracts/codegen/registry.mjs enforces exact coverage).
@@ -1344,6 +1461,29 @@ export interface KpssNeutralContracts {
   keGetConceptUsabilityRequest: KeGetConceptUsabilityRequest;
   keGetConceptUsabilityResponse: KeGetConceptUsabilityResponse;
   keConceptUsabilityFailureCode: KeConceptUsabilityFailureCode;
+  questionBankCreateQuestionRequest: QuestionBankCreateQuestionRequest;
+  questionBankCreateQuestionResponse: QuestionBankCreateQuestionResponse;
+  questionBankDraft: QuestionBankDraft;
+  questionBankDraftOption: QuestionBankDraftOption;
+  questionBankExamMapping: QuestionBankExamMapping;
+  questionBankPublishedOption: QuestionBankPublishedOption;
+  questionBankSubject: QuestionBankSubject;
+  questionBankStatus: QuestionBankStatus;
+  questionBankDifficulty: QuestionBankDifficulty;
+  questionBankRationaleReleasePolicy: QuestionBankRationaleReleasePolicy;
+  questionBankCommandFailureCode: QuestionBankCommandFailureCode;
+  questionBankReviseQuestionRequest: QuestionBankReviseQuestionRequest;
+  questionBankReviseQuestionResponse: QuestionBankReviseQuestionResponse;
+  questionBankSubmitQuestionForReviewRequest: QuestionBankSubmitQuestionForReviewRequest;
+  questionBankSubmitQuestionForReviewResponse: QuestionBankSubmitQuestionForReviewResponse;
+  questionBankReviewQuestionRequest: QuestionBankReviewQuestionRequest;
+  questionBankReviewQuestionResponse: QuestionBankReviewQuestionResponse;
+  questionBankReviewOutcome: QuestionBankReviewOutcome;
+  questionBankPublishQuestionRequest: QuestionBankPublishQuestionRequest;
+  questionBankPublishQuestionResponse: QuestionBankPublishQuestionResponse;
+  questionBankQuestionVersionPublishedEvent: QuestionBankQuestionVersionPublishedEvent;
+  questionBankQuestionOrigin: QuestionBankQuestionOrigin;
+  questionBankPublishedQuestionBody: QuestionBankPublishedQuestionBody;
 }
 /**
  * Tolerant-reader envelope shape. Accepts a legacy (pre-M9.2) 7-field envelope AND an enriched one. The generic `version` accepts any MAJOR.MINOR.PATCH; a concrete event contract pins its envelope MAJOR to its own x-contract.version (see events/*.json). Every M9.2 field is optional here; a new producer emits EnrichedEventEnvelope.
@@ -3282,4 +3422,262 @@ export interface KeConceptUsability {
    * The single-hop redirect target (`concept_redirect.to_concept_id`), or `null` when there is none or the concept is unknown. A caller holding a redirected id re-points to the target and asks again.
    */
   redirectToConceptId: string | null;
+}
+/**
+ * The new question: its caller-supplied identity, its subject, its two owners (fixed at creation; V017) and its first draft.
+ */
+export interface QuestionBankCreateQuestionRequest {
+  questionId: QuestionBankLowerUuid;
+  subject: QuestionBankSubject;
+  unitOwnerId: QuestionBankLowerUuid1;
+  domainOwnerId: QuestionBankLowerUuid2;
+  draft: QuestionBankDraft;
+}
+/**
+ * One complete authoring draft (stored verbatim-normalized as one append-only `question_draft_revision.body`). AUTHORING PLANE ONLY: it holds the answer key, the rubric and the rationale. Rules JSON Schema cannot express (checked by the runtime predicate and the Spring domain): `correctOptionPosition` < the number of options; option texts pairwise distinct; and, checked by the Spring application at SUBMIT and again at PUBLISH (a draft in progress may still lack them): `conceptIds` non-empty (decision T9 — only a MIGRATION_BASELINE version may carry none) with every id USABLE per `knowledgeEngine.getConceptUsability`, and every exam mapping naming an ExamVersion (`examCatalog.getExamVersion`) one of whose `sections[].curriculumSubjectId` is the mapped subject (brief C14).
+ */
+export interface QuestionBankDraft {
+  /**
+   * The question stem (non-blank).
+   */
+  stem: string;
+  /**
+   * The ordered answer options (2–11, V017 `is_learner_option_list`). The stored order is the published order; option ids are minted at publish from the version id and the 0-based position, never from correctness.
+   *
+   * @minItems 2
+   * @maxItems 11
+   */
+  options: QuestionBankDraftOption[];
+  /**
+   * The 0-based position of the single correct option. ANSWER KEY — published only into `question_version_secret`.
+   */
+  correctOptionPosition: number;
+  /**
+   * An optional grading rubric object (secret plane), or `null`.
+   */
+  rubric: {} | null;
+  /**
+   * The explanation, or `null`. Released with the question only when `rationaleReleasePolicy` is ALWAYS (decision T7); otherwise it is published only into `question_version_secret.unreleased_rationale`.
+   */
+  rationale: string | null;
+  rationaleReleasePolicy: QuestionBankRationaleReleasePolicy;
+  /**
+   * The authored difficulty (the V017 vocabulary, see QuestionBankDifficulty), or `null`.
+   */
+  difficulty: 'kolay' | 'orta' | 'zor' | null;
+  /**
+   * The Knowledge Engine concepts the question measures (plain ids, validated through the concept usability query; any order — stored ascending).
+   *
+   * @maxItems 50
+   */
+  conceptIds: QuestionBankLowerUuid3[];
+  /**
+   * The (exam version, curriculum subject) pairs the published version is mapped to (any order — stored ascending).
+   *
+   * @maxItems 20
+   */
+  examMappings: QuestionBankExamMapping[];
+}
+/**
+ * The created question's authoring state, echoed for read-your-writes (§R6): status `draft`, latest revision 1.
+ */
+export interface QuestionBankCreateQuestionResponse {
+  questionId: QuestionBankLowerUuid3;
+  status: QuestionBankStatus;
+  /**
+   * The latest draft revision number (1 after a create).
+   */
+  latestRevision: number;
+}
+/**
+ * One authored answer option: its text only (no id, no correctness flag — the id is minted at publish, the key is `correctOptionPosition`).
+ */
+export interface QuestionBankDraftOption {
+  /**
+   * The option text (non-blank).
+   */
+  text: string;
+}
+/**
+ * One ID-only exam mapping (V017 `question_exam_mapping`, brief C14: there is no section key). CLOSED: it is also a field of the published event payload, so nothing else may ride along.
+ */
+export interface QuestionBankExamMapping {
+  examVersionId: QuestionBankLowerUuid4;
+  curriculumSubjectId: QuestionBankLowerUuid5;
+}
+/**
+ * One published option: exactly the V017 `is_learner_option_list` element shape {id, text} — no correctness marker can exist here.
+ */
+export interface QuestionBankPublishedOption {
+  id: QuestionBankLowerUuid3;
+  text: string;
+}
+/**
+ * The question to revise, the revision the change is based on, and the complete new draft (a revision is never a patch).
+ */
+export interface QuestionBankReviseQuestionRequest {
+  questionId: QuestionBankLowerUuid3;
+  /**
+   * The latest revision the author edited; anything else is STALE_STATE.
+   */
+  basedOnRevision: number;
+  draft: QuestionBankDraft;
+}
+/**
+ * The question's authoring state after the revision: status `draft`, latest revision = basedOnRevision + 1.
+ */
+export interface QuestionBankReviseQuestionResponse {
+  questionId: QuestionBankLowerUuid3;
+  status: QuestionBankStatus;
+  /**
+   * The new latest draft revision number.
+   */
+  latestRevision: number;
+}
+/**
+ * The question and the revision being submitted (must be the latest, else STALE_STATE).
+ */
+export interface QuestionBankSubmitQuestionForReviewRequest {
+  questionId: QuestionBankLowerUuid3;
+  /**
+   * The latest draft revision — the one the reviewer will judge.
+   */
+  revision: number;
+}
+/**
+ * The question's authoring state after the submit: status `review`.
+ */
+export interface QuestionBankSubmitQuestionForReviewResponse {
+  questionId: QuestionBankLowerUuid3;
+  status: QuestionBankStatus;
+  /**
+   * The latest draft revision number (unchanged by a submit).
+   */
+  latestRevision: number;
+}
+/**
+ * The question, the revision under review (must be the latest, else STALE_STATE), the outcome and an optional note.
+ */
+export interface QuestionBankReviewQuestionRequest {
+  questionId: QuestionBankLowerUuid3;
+  /**
+   * The revision under review (the latest).
+   */
+  revision: number;
+  outcome: QuestionBankReviewOutcome;
+  /**
+   * An optional reviewer note (V017 bound: 4000 characters), or `null`.
+   */
+  note: string | null;
+}
+/**
+ * The recorded review and the question's status after it.
+ */
+export interface QuestionBankReviewQuestionResponse {
+  reviewId: QuestionBankLowerUuid6;
+  questionId: QuestionBankLowerUuid3;
+  /**
+   * The reviewed revision.
+   */
+  revision: number;
+  outcome: QuestionBankReviewOutcome;
+  status: QuestionBankStatus;
+}
+/**
+ * The question and the approved revision to publish (must be the latest, else STALE_STATE).
+ */
+export interface QuestionBankPublishQuestionRequest {
+  questionId: QuestionBankLowerUuid3;
+  /**
+   * The approved latest revision.
+   */
+  revision: number;
+}
+/**
+ * The minted QuestionVersion identity (learner-safe: no answer key) and the question's status after it (`published`).
+ */
+export interface QuestionBankPublishQuestionResponse {
+  questionVersionId: QuestionBankLowerUuid3;
+  questionId: QuestionBankLowerUuid3;
+  /**
+   * The version's gapless per-question publish sequence.
+   */
+  publishSequence: number;
+  contentHash: QuestionBankSha256Hex;
+  status: QuestionBankStatus;
+}
+/**
+ * The identity and learner-safe facts of ONE immutable QuestionVersion. CLOSED (`additionalProperties: false`, and every nested object closed): no answer key, rubric, rationale text, correctness marker, stem or option text can ever ride along.
+ */
+export interface QuestionBankQuestionVersionPublishedPayload {
+  questionVersionId: QuestionBankLowerUuid7;
+  questionId: QuestionBankLowerUuid3;
+  /**
+   * The gapless per-question publish sequence (1 for a baseline import).
+   */
+  publishSequence: number;
+  origin: QuestionBankQuestionOrigin;
+  subject: QuestionBankSubject;
+  /**
+   * The version difficulty (QuestionBankDifficulty), or `null`.
+   */
+  difficulty: 'kolay' | 'orta' | 'zor' | null;
+  /**
+   * The measured concept ids, strictly ascending (lowercase UUID text). Empty only for MIGRATION_BASELINE (decision T9).
+   *
+   * @maxItems 50
+   */
+  conceptIds: QuestionBankLowerUuid3[];
+  /**
+   * The option ids in the stored (published) order: element i = `UUID.nameUUIDFromBytes(UTF-8("kpss-os:question-bank:v1:question-option:" + questionVersionId + ":" + i))` (0-based). They depend only on the version and the position — never on correctness.
+   *
+   * @minItems 2
+   * @maxItems 11
+   */
+  optionIds: string[];
+  /**
+   * The version's exam mappings, strictly ascending by (`examVersionId`, `curriculumSubjectId`).
+   *
+   * @maxItems 20
+   */
+  examMappings: QuestionBankExamMapping[];
+  rationaleReleasePolicy: QuestionBankRationaleReleasePolicy;
+  contentHash: QuestionBankSha256Hex1;
+  /**
+   * The version `published_at` as an RFC 3339 UTC timestamp (`Z`, up to microseconds).
+   */
+  publishedAt: string;
+}
+/**
+ * The CONTENT-HASH INPUT of one QuestionVersion: exactly its learner-safe stored content. NEVER carried in the event. `contentHash` = lowercase hex sha256 of the UTF-8 bytes of the RFC 8785 (JCS) canonical JSON of this object (member names sorted by UTF-16 code units; JSON.stringify string escaping). The answer key, rubric and unreleased rationale are deliberately EXCLUDED: with at most 11 options, a hash over the key would let anyone holding the learner content recover the key by trying each option. CLOSED: an extra member would silently change the hash.
+ */
+export interface QuestionBankPublishedQuestionBody {
+  questionId: QuestionBankLowerUuid3;
+  subject: QuestionBankSubject;
+  /**
+   * `question_version.stem`.
+   */
+  stem: string;
+  /**
+   * `question_version.options`: the stored order of {id, text}.
+   *
+   * @minItems 2
+   * @maxItems 11
+   */
+  options: QuestionBankPublishedOption[];
+  /**
+   * `question_version.difficulty`, or `null`.
+   */
+  difficulty: 'kolay' | 'orta' | 'zor' | null;
+  /**
+   * `question_version.concept_ids`, strictly ascending.
+   *
+   * @maxItems 50
+   */
+  conceptIds: QuestionBankLowerUuid3[];
+  rationaleReleasePolicy: QuestionBankRationaleReleasePolicy;
+  /**
+   * `question_version.released_rationale`: the rationale when the policy is ALWAYS, otherwise `null` (decision T7).
+   */
+  releasedRationale: string | null;
 }

@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.kpss-os.dev/schema/commands/question-bank.submit-question-for-review.v1.json",
+  "title": "questionBank.submitQuestionForReview command (v1)",
+  "description": "W5-L (WAVE5_EXECUTION_BRIEF §4 'W5-L'). Submits the LATEST draft revision of an AUTHORED question for review: status draft → review by compare-and-set (the KE lifecycle transition draft → review; the KE vocabulary has no separate submit operation, brief C6). The acting user must hold the Question Bank `author` role.",
+  "x-contract": {
+    "kind": "command",
+    "name": "questionBank.submitQuestionForReview",
+    "version": 1,
+    "transport": "NOT BOUND (Wave 5) — in-process application port of the Spring Question Bank module (QuestionBankAuthoringService). No HTTP route. The actor is the authenticated principal supplied by the caller's transport, never a payload field.",
+    "retrySafety": "Fail closed, never duplicated: a replay finds the status already moved and is refused with ILLEGAL_TRANSITION.",
+    "compatibility": "tolerant-reader",
+    "milestone": "W5-L"
+  },
+  "$defs": {
+    "QuestionBankSubmitQuestionForReviewRequest": {
+      "title": "QuestionBankSubmitQuestionForReviewRequest",
+      "type": "object",
+      "description": "The question and the revision being submitted (must be the latest, else STALE_STATE).",
+      "properties": {
+        "questionId": { "$ref": "https://contracts.kpss-os.dev/schema/commands/question-bank.create-question.v1.json#/$defs/QuestionBankLowerUuid" },
+        "revision": { "type": "integer", "minimum": 1, "description": "The latest draft revision — the one the reviewer will judge." }
+      },
+      "required": ["questionId", "revision"]
+    },
+    "QuestionBankSubmitQuestionForReviewResponse": {
+      "title": "QuestionBankSubmitQuestionForReviewResponse",
+      "type": "object",
+      "description": "The question's authoring state after the submit: status `review`.",
+      "properties": {
+        "questionId": { "$ref": "https://contracts.kpss-os.dev/schema/commands/question-bank.create-question.v1.json#/$defs/QuestionBankLowerUuid" },
+        "status": { "$ref": "https://contracts.kpss-os.dev/schema/commands/question-bank.create-question.v1.json#/$defs/QuestionBankStatus" },
+        "latestRevision": { "type": "integer", "minimum": 1, "description": "The latest draft revision number (unchanged by a submit)." }
+      },
+      "required": ["questionId", "status", "latestRevision"]
+    }
+  }
+}

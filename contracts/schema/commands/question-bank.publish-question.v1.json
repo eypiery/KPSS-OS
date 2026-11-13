@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.kpss-os.dev/schema/commands/question-bank.publish-question.v1.json",
+  "title": "questionBank.publishQuestion command (v1)",
+  "description": "W5-L (WAVE5_EXECUTION_BRIEF §4 'W5-L'; WAVE5_KE_QB_PLAN §2.4). Publishes the APPROVED latest revision of an AUTHORED question as a new immutable QuestionVersion, in ONE transaction: status approved → published by compare-and-set; publish sequence = latest + 1 (gapless, unique per question); version id = UUID.nameUUIDFromBytes(UTF-8(\"kpss-os:question-bank:v1:question-version:\" + questionId + \":\" + sequence)); option ids = UUID.nameUUIDFromBytes(UTF-8(\"kpss-os:question-bank:v1:question-option:\" + versionId + \":\" + position)) (0-based, never derived from correctness); the learner-safe `question_version` row, the `question_version_secret` row (answer key, rubric, unreleased rationale), the exam mapping rows and the `question_bank.question_version.published` outbox row. FOUR-EYES-BEFORE-PUBLISH (window decision W2-9): the revision must carry an `approve` review by someone other than its author. Concepts (USABLE) and exam mappings are re-validated at publish. The acting user must hold the Question Bank `release_manager` role.",
+  "x-contract": {
+    "kind": "command",
+    "name": "questionBank.publishQuestion",
+    "version": 1,
+    "transport": "NOT BOUND (Wave 5) — in-process application port of the Spring Question Bank module (QuestionBankAuthoringService). No HTTP route. The actor is the authenticated principal supplied by the caller's transport, never a payload field.",
+    "retrySafety": "Fail closed, never duplicated: a replay finds the status already `published` and is refused with ILLEGAL_TRANSITION; two concurrent publishes of one approval produce exactly one version (the loser is refused, nothing written).",
+    "compatibility": "tolerant-reader",
+    "milestone": "W5-L"
+  },
+  "$defs": {
+    "QuestionBankPublishQuestionRequest": {
+      "title": "QuestionBankPublishQuestionRequest",
+      "type": "object",
+      "description": "The question and the approved revision to publish (must be the latest, else STALE_STATE).",
+      "properties": {
+        "questionId": { "$ref": "https://contracts.kpss-os.dev/schema/commands/question-bank.create-question.v1.json#/$defs/QuestionBankLowerUuid" },
+        "revision": { "type": "integer", "minimum": 1, "description": "The approved latest revision." }
+      },
+      "required": ["questionId", "revision"]
+    },
+    "QuestionBankPublishQuestionResponse": {
+      "title": "QuestionBankPublishQuestionResponse",
+      "type": "object",
+      "description": "The minted QuestionVersion identity (learner-safe: no answer key) and the question's status after it (`published`).",
+      "properties": {
+        "questionVersionId": { "$ref": "https://contracts.kpss-os.dev/schema/commands/question-bank.create-question.v1.json#/$defs/QuestionBankLowerUuid" },
+        "questionId": { "$ref": "https://contracts.kpss-os.dev/schema/commands/question-bank.create-question.v1.json#/$defs/QuestionBankLowerUuid" },
+        "publishSequence": { "type": "integer", "minimum": 1, "description": "The version's gapless per-question publish sequence." },
+        "contentHash": {
+          "$ref": "https://contracts.kpss-os.dev/schema/events/question-bank-question-version-published.v1.json#/$defs/QuestionBankSha256Hex",
+          "description": "The version's content hash (sha256 of the RFC 8785 canonical JSON of its QuestionBankPublishedQuestionBody)."
+        },
+        "status": { "$ref": "https://contracts.kpss-os.dev/schema/commands/question-bank.create-question.v1.json#/$defs/QuestionBankStatus" }
+      },
+      "required": ["questionVersionId", "questionId", "publishSequence", "contentHash", "status"]
+    }
+  }
+}

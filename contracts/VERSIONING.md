@@ -173,6 +173,30 @@ are parity-locked to the Ajv validators and additionally check the producer guar
 JSON Schema cannot express (sorted id sets, UTF-16-sorted aliases, the quiz list rule,
 effect order and canonical row keys, the origin ↔ publish-time rules).
 
+### Explicit exception — the closed Question Bank event, its content-hash body and the exam mapping (W5-L)
+
+`docs/architecture/WAVE5_EXECUTION_BRIEF.md` §4 "W5-L" requires the
+`question_bank.question_version.published` v1 event to carry identity plus learner-safe
+fields only, with `additionalProperties: false` (brief C16: the answer-key ban applies to the
+QB event). Exactly these `$defs` are closed:
+
+- `QuestionBankQuestionVersionPublishedPayload` of
+  `events/question-bank-question-version-published.v1.json` — no answer key, rubric,
+  rationale, stem or option text can ever ride along;
+- `QuestionBankPublishedQuestionBody` and `QuestionBankPublishedOption` of the same module —
+  the content-hash input (an extra member would silently change `contentHash`);
+- `QuestionBankExamMapping` of `commands/question-bank.create-question.v1.json` — it is a
+  field of the closed payload.
+
+A field added to any of these later is a **deliberate contract change** (a new versioned file
+and, for the body, a new hash generation), never an additive one. The five command request /
+response objects and the draft stay open (tolerant reader). The hand-written predicates in
+`packages/contracts/src/question-bank-contracts.ts` are parity-locked to the Ajv validators and
+additionally check what JSON Schema cannot express (`correctOptionPosition` below the option
+count, distinct option texts, canonical ascending concept ids and exam mappings, T9 / baseline
+sequence 1, T7 released rationale only under ALWAYS, `aggregateId` / `aggregateVersion` equal
+to the payload identity, the review response status rule).
+
 The conformance test (`selected-preparation-contract.test.ts`) pins the complete
 list of explicit `additionalProperties` by exact module + `$def`.
 
