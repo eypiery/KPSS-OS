@@ -13,7 +13,16 @@ import type { LearningObjectiveRepository } from "@/repositories/knowledge-engin
 import type { ValidationResultRepository } from "@/repositories/knowledge-engine/validation-result.repository";
 import type { ReviewRepository } from "@/repositories/knowledge-engine/review.repository";
 import type { Logger } from "@/lib/knowledge-engine/logger";
+import type { KeAuthoringOpRecorder } from "@/application/ke-authoring-facts";
 import { formatEntityRef, parseEntityRef } from "./entity-ref";
+
+/**
+ * W5-D2 — the fact producer is loaded LAZILY (first op), never at module load: this module must stay importable without
+ * the database client (`DrizzleReviewService` imports this class for its persistence check, and the W5-B differential
+ * corpus generator — `npx tsx services/spring-platform/scripts/generate-ke-differential-corpus.mjs`, plain Node, where
+ * `server-only` throws — imports `DrizzleReviewService`).
+ */
+const loadKeAuthoringFacts = () => import("@/application/ke-authoring-facts");
 
 /**
  * `DrizzleValidationService` — `ValidationService`in (Sprint 0, frozen)
@@ -41,7 +50,20 @@ export class DrizzleValidationService implements ValidationService {
     private readonly logger: Logger,
   ) {}
 
+  /**
+   * W5-D2 — `validation.run`: the snapshot reads, the engine run, the `validation_result` INSERT and the fact in ONE
+   * transaction; the inserted row is declared by id (effect + `validationResults` evidence). Nested inside
+   * `review.assert_exit` it joins that op (recorded in `generated.nestedOps`). A run that throws before the INSERT
+   * (unknown entity, engine refusal) wrote nothing and emits no fact.
+   */
   async runForPhase(entityRef: string, phase: ValidationPhase): Promise<ValidationRunResult> {
+    const { runKeAuthoringOp } = await loadKeAuthoringFacts();
+    return runKeAuthoringOp({ op: "validation.run", input: { entityRef, phase }, actor: {} }, (fact) =>
+      this.runForPhaseInOp(entityRef, phase, fact),
+    );
+  }
+
+  private async runForPhaseInOp(entityRef: string, phase: ValidationPhase, fact: KeAuthoringOpRecorder): Promise<ValidationRunResult> {
     const parsed = parseEntityRef(entityRef);
     const entityData = await this.loadSnapshot(parsed.table, parsed.id);
     if (entityData === null) {
@@ -73,7 +95,7 @@ export class DrizzleValidationService implements ValidationService {
     // sarmalayıcısı korunur: persist BAŞKA bir nedenle reddederse loglanıp
     // aynen fırlatılır.
     try {
-      await this.validationResultRepo.persist(entityRef, result);
+      await fact.recordValidationResultWrites(entityRef, () => this.validationResultRepo.persist(entityRef, result));
     } catch (error) {
       this.logger.error("validation sonucu kalıcı kılınamadı (persist fırlattı)", {
         entityRef,
@@ -94,6 +116,20 @@ export class DrizzleValidationService implements ValidationService {
    * `loadSnapshot`/`persist` DEĞİL.
    */
   async runForVersion(entityRef: string, version: SemanticVersion, phase: ValidationPhase): Promise<ValidationRunResult> {
+    // W5-D2 — `validation.run` (version-targeted), same shape as `runForPhase`. Nested inside
+    // `block.promote_update_version` (through `ReviewService.assertExitForVersion`, in a savepoint) it joins that op.
+    const { runKeAuthoringOp } = await loadKeAuthoringFacts();
+    return runKeAuthoringOp({ op: "validation.run", input: { entityRef, version, phase }, actor: {} }, (fact) =>
+      this.runForVersionInOp(entityRef, version, phase, fact),
+    );
+  }
+
+  private async runForVersionInOp(
+    entityRef: string,
+    version: SemanticVersion,
+    phase: ValidationPhase,
+    fact: KeAuthoringOpRecorder,
+  ): Promise<ValidationRunResult> {
     const parsed = parseEntityRef(entityRef);
     const entityData = await this.loadVersionedSnapshot(parsed.table, parsed.id, version);
     if (entityData === null) {
@@ -115,7 +151,7 @@ export class DrizzleValidationService implements ValidationService {
     this.logger.info("sürüm-etiketli validation çalıştırıldı", { entityRef, version, phase, kind: result.kind });
 
     try {
-      await this.validationResultRepo.persistForVersion(entityRef, version, result);
+      await fact.recordValidationResultWrites(entityRef, () => this.validationResultRepo.persistForVersion(entityRef, version, result));
     } catch (error) {
       this.logger.error("sürüm-etiketli validation sonucu kalıcı kılınamadı (persistForVersion fırlattı)", {
         entityRef,

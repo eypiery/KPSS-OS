@@ -25,9 +25,13 @@
  * Nested ops: an authoring op started while another is active JOINS it (same transaction, no second fact): its effects
  * are merged into the outer op and its op / input / generated values are carried in `generated.nestedOps`. A nested
  * op's publications are recorded ONLY in `generated.nestedOps[].generated.publications`, never lifted into the
- * top-level `publication` (that field belongs to the root op's own kind). No graph op nests a publishing op today;
- * whether a nested publication (e.g. D2 `review.submit_outcome` -> `lifecycle.transition` to published) is lifted or
- * forbidden is an explicit W5-D2 decision.
+ * top-level `publication` (that field belongs to the root op's own kind). W5-D2 DECISION: nested publications are NOT
+ * lifted (and not forbidden): `publication` always describes the root op's own publish, so a consumer reads a nested
+ * one only from `generated.nestedOps[].generated.publications`. No D2 op nests a publishing op: `review.submit_outcome`
+ * only records the reviewer's decision, and the Server Action's follow-up `lifecycle.transition` is its own root op
+ * with its own fact (`ReviewService.outcomeToNextStatus` is pure). D2 ops that DO nest: `review.assert_exit` →
+ * `validation.run`; `block.promote_update_version` → `validation.run` (through `assertExitForVersion`);
+ * `fact_node.approve_version` → `fact_node.approve_version` (the review-service half of the same op).
  *
  * Retries: a SERIALIZABLE op runs under its caller's `withSerializationRetry` (a 40P01 is mapped to a retryable 40001
  * by {@link mapKeDeadlockToRetryable}). A top-level READ COMMITTED op that OPENS its transaction is re-run ONCE when it
@@ -46,6 +50,11 @@
  * silently missed, so both fail closed: declaring one inside a savepoint frame throws, and an op that opened a savepoint
  * — or that was itself started inside a savepoint frame — while such a declaration is pending throws at finalization
  * (the op rolls back) instead of committing a fact with missing effects. Rows with a known key are declared with `touch` instead.
+ * W5-D2: `validation_result` rows are always declared BY ID by their only writer (`recordValidationResultWrites`, which
+ * finds the rows of its own transaction tree — top-level or savepoint — right after the insert), so a savepoint no longer
+ * invalidates `carryValidationResults` (its scan only adds top-level rows to the declared set); only `touchWrittenInTx`
+ * keeps the savepoint guard. Best-effort steps that may fail with a SQL error run in {@link withKeAuthoringSavepoint},
+ * which also rolls the recorder back with the savepoint.
  * The scans are limited to {@link KE_XMIN_SCANNABLE_TABLES}. A ROOT op that JOINS an enclosing transaction which has
  * already written (no production path does this; tests and future D2 compositions may) would otherwise also pick up
  * matching rows the enclosing transaction wrote BEFORE the op started (e.g. a second `concept.split` of the same concept
@@ -70,12 +79,11 @@
  * 262144 CHECK (migration 0054); the database cannot recompute it from the jsonb `envelope`, so a W5-E relay should
  * re-check it and must never treat `envelope::text` length as `envelope_bytes` (accepted deviation, see 0054 header).
  *
- * KNOWN GAP (blocker for W5-E / W5-H parity, outside this module): no Server Action in `src/actions/knowledge-engine/`
- * calls {@link withKeActor} yet, so the role-only ops (concept.create / add_alias, block.create /
- * promote_update_version, fact_node.create / create_version / promote_version, page.compose / append_block,
- * edge.propose, lifecycle.transition) emit the sentinel actor with `generated.actorSource = "unresolved"` from
- * production until each `*Core(...)` mutation is wrapped in `withKeActor({ userId, role }, ...)` with the actor
- * `requireKeRole()` already resolved.
+ * ACTOR ATTRIBUTION (closed by W5-D1b): every KE mutation Server Action in `src/actions/knowledge-engine/` wraps its
+ * `*Core(...)` call in {@link withKeActor} with the actor `requireKeRole()` resolved (enforced by
+ * `ke-actor-attribution.test.ts`). Residual, accepted (brief §7 W3-4): the three role-ungated actions
+ * (validation.run, review.assert_exit, governance.record_audit_log) bind an actor only when the caller holds a KE role;
+ * otherwise their fact records `generated.actorSource = "unresolved"`, which consumers must accept.
  */
 
 import { AsyncLocalStorage } from "node:async_hooks";
@@ -119,6 +127,7 @@ import {
   currentAmbientKeTx,
   isAmbientKeSavepointFrame,
   resolveExecutor,
+  withKeSavepoint,
 } from "@/repositories/knowledge-engine/drizzle/executor";
 import { runKeOp, type KeOpOptions } from "@/repositories/knowledge-engine/drizzle/ke-op";
 
@@ -379,6 +388,48 @@ async function snapshotRowsWrittenEarlierInTx(): Promise<ReadonlyMap<string, str
   return hashes;
 }
 
+/** W5-D2 — the highest `validation_result.seq` of `entityRef` this statement can see (0 when none). */
+async function validationResultSeqFloor(entityRef: string): Promise<number> {
+  const [row] = await rowsOf(sql`select coalesce(max(seq), 0)::text as floor from validation_result where entity_ref = ${entityRef}`);
+  return Number(row?.floor ?? 0);
+}
+
+const XID_MODULUS = "4294967296"; // 2^32: a 32-bit xid is the low half of its 64-bit xid8
+const XID_HALF_RANGE = "2147483648"; // 2^31: modular xid comparison window
+
+/**
+ * W5-D2 — the ids of the `validation_result` rows of `entityRef` with `seq > floor` that THIS transaction tree wrote: the
+ * top-level transaction OR any of its live subtransactions (savepoints). Why not `xmin = pg_current_xact_id()`: a row
+ * inserted inside a savepoint carries the SUBtransaction xid, which no SQL function exposes. Instead:
+ *   - a row is visible to us and its `xmin` is still "in progress" ⇔ it was written by our own transaction tree (rows
+ *     of a concurrent in-progress transaction are invisible; rows of a rolled-back savepoint are invisible);
+ *   - `pg_xact_status` needs a 64-bit xid8, so the 32-bit `xmin` is widened against our top-level xid8: our
+ *     subtransaction xids are allocated AFTER the top-level one, i.e. they are the top-level xid8 plus the modular
+ *     distance `(xmin - top) mod 2^32`, which is < 2^31. A row whose distance is ≥ 2^31 is OLDER than our top-level
+ *     transaction and therefore not ours — it is excluded WITHOUT calling `pg_xact_status` (which would otherwise
+ *     raise "transaction ID is in the future" for a mis-widened xid);
+ *   - the `seq > floor` bound (floor read right before the write) keeps the scan to rows inserted during the write,
+ *     so no ancient (wrapped) `xmin` is ever widened.
+ * A row a concurrent transaction committed in between (read committed) has a "committed" xmin and is excluded.
+ */
+async function validationResultIdsWrittenByThisTransactionSince(entityRef: string, floor: number): Promise<string[]> {
+  const rows = await rowsOf(sql`
+    with top as (select pg_current_xact_id_if_assigned()::text::numeric as xid8),
+    candidate as (
+      select t.id::text as id, t.seq, mod(t.xmin::text::numeric - mod(top.xid8, ${XID_MODULUS}::numeric) + ${XID_MODULUS}::numeric, ${XID_MODULUS}::numeric) as distance, top.xid8 as top_xid8
+      from validation_result t, top
+      where top.xid8 is not null and t.entity_ref = ${entityRef} and t.seq > ${floor}
+    )
+    select id from candidate
+    where case
+      when distance = 0 then true
+      when distance < ${XID_HALF_RANGE}::numeric then pg_xact_status((top_xid8 + distance)::text::xid8) = 'in progress'
+      else false
+    end
+    order by seq`);
+  return rows.map((r) => str(r.id, "id"));
+}
+
 // ---------------------------------------------------------------------------------------------------------------------
 // published bodies (rebuilt from the post-state, closed W5-C body contract)
 // ---------------------------------------------------------------------------------------------------------------------
@@ -502,6 +553,16 @@ export interface KeAuthoringOpRecorder {
   touchWrittenInTx(table: KeAuthoringTable, filter: KeRowKey): void;
   /** At finalization: the `validation_result` rows this transaction wrote for `entityRef` (effects + evidence). */
   carryValidationResults(entityRef: string): void;
+  /**
+   * W5-D2 — runs `write` (which inserts `validation_result` rows for `entityRef`) and declares EXACTLY the rows it
+   * inserted, by id, as effects AND as validation evidence. Savepoint-safe, unlike {@link carryValidationResults}: right
+   * after the write the rows are found as "visible rows of `entityRef` above the pre-write `seq` floor whose `xmin`
+   * belongs to THIS transaction tree (the top-level transaction or one of its subtransactions)", see
+   * {@link validationResultIdsWrittenByThisTransactionSince}. The only `validation_result` writer
+   * (`DrizzleValidationService.runForPhase` / `runForVersion`) declares every row through this; the write-path scan
+   * (`src/test/ke-write-path-scan.test.ts`) enforces that.
+   */
+  recordValidationResultWrites(entityRef: string, write: () => Promise<void>): Promise<void>;
   /** A CAS-observed prior state the op asserted (copied into `generated.prior`). */
   prior(name: string, value: unknown): void;
   /** Any other value the op generated or decided (copied into `generated`). */
@@ -509,6 +570,21 @@ export interface KeAuthoringOpRecorder {
   /** The op published this artifact (only for the publishing ops); the body hash is computed at finalization. */
   publish(kind: KeArtifactKind, artifactId: string): void;
 }
+
+/**
+ * W5-D2 — a recorder that records nothing, for a Drizzle service that runs over IN-MEMORY test doubles (no PostgreSQL
+ * transaction exists, so there is nothing to record a fact in). Production wiring never takes this path.
+ */
+export const KE_NO_FACT_RECORDER: KeAuthoringOpRecorder = Object.freeze({
+  touch: () => {},
+  touchWhere: async () => {},
+  touchWrittenInTx: () => {},
+  carryValidationResults: () => {},
+  recordValidationResultWrites: async (_entityRef: string, write: () => Promise<void>) => write(),
+  prior: () => {},
+  note: () => {},
+  publish: () => {},
+});
 
 interface OpFrame {
   readonly op: KeAuthoringOp;
@@ -537,6 +613,8 @@ interface RootState {
   readonly touched: Map<string, { table: KeAuthoringTable; key: KeRowKey }>;
   readonly writtenInTx: { table: KeAuthoringTable; filter: KeRowKey }[];
   readonly validationRefs: Set<string>;
+  /** W5-D2 — `validation_result` ids declared by {@link KeAuthoringOpRecorder.recordValidationResultWrites}. */
+  readonly declaredValidationIds: Set<string>;
 }
 
 interface ActiveOp {
@@ -567,6 +645,14 @@ function recorderFor(state: RootState, frame: OpFrame): KeAuthoringOpRecorder {
     carryValidationResults(entityRef) {
       assertNotInSavepoint("carryValidationResults");
       state.validationRefs.add(entityRef);
+    },
+    async recordValidationResultWrites(entityRef, write) {
+      const floor = await validationResultSeqFloor(entityRef);
+      await write();
+      for (const id of await validationResultIdsWrittenByThisTransactionSince(entityRef, floor)) {
+        touch("validation_result", { id });
+        state.declaredValidationIds.add(id);
+      }
     },
     prior(name, value) {
       frame.prior[name] = value;
@@ -655,6 +741,7 @@ export async function runKeAuthoringOp<T>(spec: KeAuthoringOpSpec, body: (record
         touched: new Map(),
         writtenInTx: [],
         validationRefs: new Set(),
+        declaredValidationIds: new Set(),
       };
       const result = await opStore.run({ state, frame }, () => body(recorderFor(state, frame)));
       await opStore.run({ state, frame }, () => emitFact(state));
@@ -667,6 +754,63 @@ export async function runKeAuthoringOp<T>(spec: KeAuthoringOpSpec, body: (record
 /** True while a Knowledge Engine authoring op is running in this async context. */
 export function isKeAuthoringOpActive(): boolean {
   return opStore.getStore() !== undefined;
+}
+
+interface FrameSnapshot {
+  readonly frame: OpFrame;
+  readonly prior: Record<string, unknown>;
+  readonly notes: Record<string, unknown>;
+  readonly publications: number;
+}
+
+function snapshotFrame(frame: OpFrame): FrameSnapshot {
+  return { frame, prior: { ...frame.prior }, notes: { ...frame.notes }, publications: frame.publications.length };
+}
+
+function restoreFrame(snapshot: FrameSnapshot): void {
+  const { frame } = snapshot;
+  for (const key of Object.keys(frame.prior)) delete frame.prior[key];
+  Object.assign(frame.prior, snapshot.prior);
+  for (const key of Object.keys(frame.notes)) delete frame.notes[key];
+  Object.assign(frame.notes, snapshot.notes);
+  frame.publications.length = snapshot.publications;
+}
+
+/**
+ * W5-D2 — runs a BEST-EFFORT (error-swallowing) step inside a SAVEPOINT (`withKeSavepoint`) AND keeps the op recorder
+ * consistent with what the savepoint keeps: when the step throws, PostgreSQL rolls the savepoint back, so everything the
+ * step declared to the active authoring op (touched rows, xmin-scan / validation declarations, nested op frames, notes,
+ * priors, publications of the frames that existed before) is rolled back too, and the error is re-thrown for the
+ * caller to swallow. Without an active op it is exactly `withKeSavepoint` (no ambient transaction → `fn()` directly).
+ *
+ * Why: a swallowed SQL error inside the ambient transaction would otherwise abort it (SQLSTATE 25P02), so the op would
+ * fail closed at its next statement instead of returning its typed rejection (the D1 open note on
+ * `ReviewService.assertExitForVersion` inside `block.promote_update_version`).
+ */
+export async function withKeAuthoringSavepoint<T>(fn: () => Promise<T>): Promise<T> {
+  const active = opStore.getStore();
+  if (active === undefined) return withKeSavepoint(fn);
+  const { state } = active;
+  const touched = new Map(state.touched);
+  const writtenInTx = state.writtenInTx.length;
+  const validationRefs = new Set(state.validationRefs);
+  const declaredValidationIds = new Set(state.declaredValidationIds);
+  const nested = state.nested.length;
+  const frames = [state.root, ...state.nested].map(snapshotFrame);
+  try {
+    return await withKeSavepoint(fn);
+  } catch (error) {
+    state.touched.clear();
+    for (const [key, value] of touched) state.touched.set(key, value);
+    state.writtenInTx.length = writtenInTx;
+    state.validationRefs.clear();
+    for (const ref of validationRefs) state.validationRefs.add(ref);
+    state.declaredValidationIds.clear();
+    for (const id of declaredValidationIds) state.declaredValidationIds.add(id);
+    state.nested.length = nested;
+    frames.forEach(restoreFrame);
+    throw error;
+  }
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -700,16 +844,28 @@ function writtenByThisOp(state: RootState, table: KeAuthoringTable, row: Row): b
   return before === undefined || before !== keAuthoringRowHash(row);
 }
 
+/**
+ * The validation evidence of the op: the TOP-LEVEL rows the xmin scan finds for the carried refs
+ * ({@link KeAuthoringOpRecorder.carryValidationResults}) UNION the rows declared by id
+ * ({@link KeAuthoringOpRecorder.recordValidationResultWrites}, savepoint-safe), deduplicated by id, in `seq` order.
+ */
 async function validationResultsWrittenHere(
   state: RootState,
   refs: Iterable<string>,
 ): Promise<{ rows: KeLegacyValidationResult[]; keys: KeRowKey[] }> {
-  const collected: Row[] = [];
+  const byId = new Map<string, Row>();
   for (const entityRef of refs) {
     for (const row of await readKeAuthoringRows("validation_result", { entity_ref: entityRef }, true)) {
-      if (writtenByThisOp(state, "validation_result", row)) collected.push(row);
+      if (writtenByThisOp(state, "validation_result", row)) byId.set(str(row.id, "id"), row);
     }
   }
+  for (const id of state.declaredValidationIds) {
+    if (byId.has(id)) continue;
+    const row = await readKeAuthoringRow("validation_result", { id });
+    if (row === null) throw new Error(`declared validation_result ${id} is not visible at finalization`);
+    byId.set(id, row);
+  }
+  const collected = [...byId.values()];
   collected.sort((a, b) => Number(a.seq) - Number(b.seq));
   return {
     rows: collected.map((r) => ({
@@ -730,7 +886,12 @@ async function emitFact(state: RootState): Promise<void> {
   const { root } = state;
   const recorder = recorderFor(state, root);
 
-  const xminScanPending = state.writtenInTx.length > 0 || state.validationRefs.size > 0;
+  // W5-D2: only `touchWrittenInTx` makes the op's EFFECTS depend on the xmin scan. Validation evidence does not: every
+  // `validation_result` row is declared by id by its only writer (`recordValidationResultWrites`, savepoint-safe — the
+  // write-path scan pins that), and the carried-ref scan below only ADDS top-level rows to that set. So a savepoint
+  // opened while `carryValidationResults` is pending (e.g. `ReviewService.assertExitForVersion`'s best-effort steps
+  // inside `block.promote_update_version`) is fine; `carryValidationResults` itself is still refused INSIDE a savepoint.
+  const xminScanPending = state.writtenInTx.length > 0;
   if (xminScanPending && (state.startedInSavepoint || isAmbientKeSavepointFrame() || ambientKeSavepointCount() > state.savepointsAtStart)) {
     // Fail closed: a row written inside a savepoint (one the op opened, or the one the op itself runs in) carries a
     // subtransaction xid and would be invisible to the xmin scan below — the op would commit with missing effects.
@@ -745,7 +906,9 @@ async function emitFact(state: RootState): Promise<void> {
     }
   }
   const validation =
-    state.validationRefs.size > 0 ? await validationResultsWrittenHere(state, state.validationRefs) : { rows: [], keys: [] };
+    state.validationRefs.size > 0 || state.declaredValidationIds.size > 0
+      ? await validationResultsWrittenHere(state, state.validationRefs)
+      : { rows: [], keys: [] };
   for (const key of validation.keys) recorder.touch("validation_result", key);
 
   if (state.touched.size === 0) return; // the op wrote nothing: no fact

@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import { db } from "@/db/client";
 import {
   AdrId,
   AuditLogId,
@@ -36,13 +35,36 @@ import type { BlockRepository } from "@/repositories/knowledge-engine/block.repo
 import type { PageRepository } from "@/repositories/knowledge-engine/page.repository";
 import type { LearningObjectiveRepository } from "@/repositories/knowledge-engine/learning-objective.repository";
 import type { OwnershipTarget } from "@/repositories/knowledge-engine/ownership";
-import type { KeTransaction } from "@/repositories/knowledge-engine/transaction";
+import { DrizzleGovernanceRepository } from "@/repositories/knowledge-engine/drizzle/governance.repository";
 import type { Logger } from "@/lib/knowledge-engine/logger";
+import {
+  KE_NO_FACT_RECORDER,
+  runKeAuthoringOp,
+  type KeAuthoringOpRecorder,
+  type KeAuthoringOpSpec,
+} from "@/application/ke-authoring-facts";
 import { parseEntityRef, type EntityRefTable, type ParsedEntityRef } from "./entity-ref";
 
 /**
  * `DrizzleGovernanceService` — `GovernanceService`in (Sprint 0, frozen)
  * gerçeklemesi.
+ *
+ * W5-D2 (WAVE5_EXECUTION_BRIEF §4 "W5-D2") — FACT EMISSION. Each of the seven writing methods is ONE authoring op run
+ * through `runKeAuthoringOp` (one transaction; every read the decision depends on, the writes and the fact — inserted
+ * last — commit together or not at all):
+ *   proposeRfc → `governance.propose_rfc` · advanceRfcStage → `governance.advance_rfc_stage` · recordAdr →
+ *   `governance.record_adr` · grantException → `governance.grant_exception` · grantOverride →
+ *   `governance.grant_override` · transferOwnership → `governance.transfer_ownership` · recordAuditLog →
+ *   `governance.record_audit_log`.
+ * Every row id is service-generated, so every effect is declared by key (no xmin scan). A typed rejection, a lost CAS
+ * (`stale_state`) or a thrown precondition (unknown RFC, unknown / non-overridable rule in `grantOverride`) wrote
+ * nothing: no fact. The former explicit `db.transaction(tx)` blocks (exception/override + audit log, ownership CAS +
+ * `governance_event`) are now the op's own transaction (the repositories join it as the ambient KE transaction), and the
+ * reads that ran outside them (`findValidationRuleOverridable`, `findRfcById`) moved inside. `determineReleaseType` is pure.
+ *
+ * PERSISTENCE CHECK — facts exist only on the PostgreSQL stack (`DrizzleGovernanceRepository`, as in the production and
+ * integration wiring). Over in-memory doubles (`governance.service.unit.test.ts`) there is no transaction to record in:
+ * the methods run directly with a no-op recorder.
  */
 export class DrizzleGovernanceService implements GovernanceService {
   constructor(
@@ -55,10 +77,22 @@ export class DrizzleGovernanceService implements GovernanceService {
     private readonly logger: Logger,
   ) {}
 
+  /** W5-D2 — runs `body` as the authoring op `spec` on the PostgreSQL stack; over in-memory doubles, directly. */
+  private authoringOp<T>(spec: KeAuthoringOpSpec, body: (fact: KeAuthoringOpRecorder) => Promise<T>): Promise<T> {
+    return this.governanceRepo instanceof DrizzleGovernanceRepository ? runKeAuthoringOp(spec, body) : body(KE_NO_FACT_RECORDER);
+  }
+
   /** Governance §11.2: RFC her zaman `draft` aşamasında başlar (yedi aşamalı sırının ilk adımı). */
   async proposeRfc(input: ProposeRfcInput, actingAs: Role): Promise<Rfc> {
-    const entity: Rfc = { ...input, id: RfcId(randomUUID()), stage: "draft", createdAt: new Date() };
-    await this.governanceRepo.appendRfc(entity);
+    const entity = await this.authoringOp(
+      { op: "governance.propose_rfc", input: { ...input }, actor: { userId: input.proposedBy, role: actingAs } },
+      async (fact) => {
+        const created: Rfc = { ...input, id: RfcId(randomUUID()), stage: "draft", createdAt: new Date() };
+        await this.governanceRepo.appendRfc(created);
+        fact.touch("rfc", { id: created.id });
+        return created;
+      },
+    );
     this.logger.info("rfc önerildi", { rfcId: entity.id, actingAs });
     return entity;
   }
@@ -79,6 +113,21 @@ export class DrizzleGovernanceService implements GovernanceService {
    * reddi döner — asla sessizce üzerine YAZMAZ, asla "başarılı" dönmez.
    */
   async advanceRfcStage(rfcId: RfcId, toStage: RfcStage, actingAs: Role): Promise<Result<Rfc, RfcRejected>> {
+    // W5-D2: `governance.advance_rfc_stage` — the read, the conditional (CAS) UPDATE and the fact in one transaction;
+    // the CAS-observed stage is `generated.prior.stage`. An invalid transition or a lost CAS wrote nothing: no fact.
+    return this.authoringOp({ op: "governance.advance_rfc_stage", input: { rfcId, toStage }, actor: { role: actingAs } }, async (fact) => {
+      const result = await this.advanceRfcStageInOp(rfcId, toStage, actingAs, fact);
+      if (result.ok) fact.touch("rfc", { id: rfcId });
+      return result;
+    });
+  }
+
+  private async advanceRfcStageInOp(
+    rfcId: RfcId,
+    toStage: RfcStage,
+    actingAs: Role,
+    fact: KeAuthoringOpRecorder,
+  ): Promise<Result<Rfc, RfcRejected>> {
     const current = await this.governanceRepo.findRfcById(rfcId);
     if (!current) {
       throw new Error(`GovernanceService.advanceRfcStage: RFC "${rfcId}" bulunamadı.`);
@@ -87,6 +136,7 @@ export class DrizzleGovernanceService implements GovernanceService {
       this.logger.warn("rfc aşama geçişi reddedildi: sıra dışı geçiş", { rfcId, from: current.stage, to: toStage, actingAs });
       return err({ reason: "invalid_stage_transition", from: current.stage, to: toStage });
     }
+    fact.prior("stage", current.stage);
     const applied = await this.governanceRepo.updateRfcStage(rfcId, current.stage, toStage);
     if (!applied) {
       this.logger.warn("rfc aşama geçişi reddedildi: bayat durum (eşzamanlı yazım)", {
@@ -102,8 +152,12 @@ export class DrizzleGovernanceService implements GovernanceService {
   }
 
   async recordAdr(input: RecordAdrInput, actingAs: Role): Promise<Adr> {
-    const entity: Adr = { ...input, id: AdrId(randomUUID()), createdAt: new Date() };
-    await this.governanceRepo.appendAdr(entity);
+    const entity = await this.authoringOp({ op: "governance.record_adr", input: { ...input }, actor: { role: actingAs } }, async (fact) => {
+      const created: Adr = { ...input, id: AdrId(randomUUID()), createdAt: new Date() };
+      await this.governanceRepo.appendAdr(created);
+      fact.touch("adr", { id: created.id });
+      return created;
+    });
     this.logger.info("adr kaydedildi", { adrId: entity.id, rfcId: entity.rfcId, actingAs });
     return entity;
   }
@@ -135,31 +189,37 @@ export class DrizzleGovernanceService implements GovernanceService {
     input: GrantExceptionInput,
     actingAs: Role,
   ): Promise<Result<ExceptionRecord, ExceptionRejected>> {
-    const overridable = await this.governanceRepo.findValidationRuleOverridable(input.rule);
-    if (overridable === null) {
-      this.logger.warn("exception reddedildi: kural bulunamadı", { rule: input.rule, actingAs });
-      return err({ reason: "rule_not_found", rule: input.rule });
-    }
-    if (!overridable) {
-      this.logger.warn("exception reddedildi: non-overridable kural", { rule: input.rule, actingAs });
-      return err({ reason: "non_overridable_rule", rule: input.rule });
-    }
-    const entity: ExceptionRecord = { ...input, id: ExceptionRecordId(randomUUID()) };
-    await db.transaction(async (tx) => {
-      await this.governanceRepo.appendException(entity, tx);
-      await this.governanceRepo.appendAuditLog(
-        {
-          id: AuditLogId(randomUUID()),
+    // W5-D2: `governance.grant_exception` — the overridable read, the exception + audit-log appends and the fact in ONE
+    // transaction (this op's own transaction replaces the former explicit `db.transaction`). A rejection: no fact.
+    const result = await this.authoringOp(
+      { op: "governance.grant_exception", input: { ...input }, actor: { userId: input.approverId, role: actingAs } },
+      async (fact): Promise<Result<ExceptionRecord, ExceptionRejected>> => {
+        const overridable = await this.governanceRepo.findValidationRuleOverridable(input.rule);
+        if (overridable === null) {
+          this.logger.warn("exception reddedildi: kural bulunamadı", { rule: input.rule, actingAs });
+          return err({ reason: "rule_not_found", rule: input.rule });
+        }
+        if (!overridable) {
+          this.logger.warn("exception reddedildi: non-overridable kural", { rule: input.rule, actingAs });
+          return err({ reason: "non_overridable_rule", rule: input.rule });
+        }
+        const entity: ExceptionRecord = { ...input, id: ExceptionRecordId(randomUUID()) };
+        const auditLogId = AuditLogId(randomUUID());
+        await this.governanceRepo.appendException(entity);
+        await this.governanceRepo.appendAuditLog({
+          id: auditLogId,
           ruleRef: input.rule,
           actorId: input.approverId,
           action: "grant_exception",
           createdAt: new Date(),
-        },
-        tx,
-      );
-    });
-    this.logger.info("exception verildi", { exceptionId: entity.id, rule: input.rule, actingAs });
-    return ok(entity);
+        });
+        fact.touch("exception_record", { id: entity.id });
+        fact.touch("audit_log", { id: auditLogId });
+        return ok(entity);
+      },
+    );
+    if (result.ok) this.logger.info("exception verildi", { exceptionId: result.value.id, rule: input.rule, actingAs });
+    return result;
   }
 
   /**
@@ -176,30 +236,35 @@ export class DrizzleGovernanceService implements GovernanceService {
    * kaydı + audit log `db.transaction()` içinde TEK ATOMİK işlemde yazılır.
    */
   async grantOverride(input: GrantOverrideInput, actingAs: Role): Promise<OverrideRecord> {
-    const overridable = await this.governanceRepo.findValidationRuleOverridable(input.rule);
-    if (overridable === null) {
-      throw new Error(`GovernanceService.grantOverride(rule=${input.rule}): kural bulunamadı.`);
-    }
-    if (!overridable) {
-      throw new Error(
-        `GovernanceService.grantOverride(rule=${input.rule}): non-overridable kural override edilemez ` +
-          "(Validation §12.2.1).",
-      );
-    }
-    const entity: OverrideRecord = { ...input, id: OverrideRecordId(randomUUID()) };
-    await db.transaction(async (tx) => {
-      await this.governanceRepo.appendOverride(entity, tx);
-      await this.governanceRepo.appendAuditLog(
-        {
-          id: AuditLogId(randomUUID()),
+    // W5-D2: `governance.grant_override` — same shape as `grantException`; a thrown precondition rolls back: no fact.
+    const entity = await this.authoringOp(
+      { op: "governance.grant_override", input: { ...input }, actor: { userId: input.approverId, role: actingAs } },
+      async (fact) => {
+        const overridable = await this.governanceRepo.findValidationRuleOverridable(input.rule);
+        if (overridable === null) {
+          throw new Error(`GovernanceService.grantOverride(rule=${input.rule}): kural bulunamadı.`);
+        }
+        if (!overridable) {
+          throw new Error(
+            `GovernanceService.grantOverride(rule=${input.rule}): non-overridable kural override edilemez ` +
+              "(Validation §12.2.1).",
+          );
+        }
+        const created: OverrideRecord = { ...input, id: OverrideRecordId(randomUUID()) };
+        const auditLogId = AuditLogId(randomUUID());
+        await this.governanceRepo.appendOverride(created);
+        await this.governanceRepo.appendAuditLog({
+          id: auditLogId,
           ruleRef: input.rule,
           actorId: input.approverId,
           action: "grant_override",
           createdAt: new Date(),
-        },
-        tx,
-      );
-    });
+        });
+        fact.touch("override_record", { id: created.id });
+        fact.touch("audit_log", { id: auditLogId });
+        return created;
+      },
+    );
     this.logger.info("override verildi", { overrideId: entity.id, rule: input.rule, actingAs });
     return entity;
   }
@@ -265,45 +330,58 @@ export class DrizzleGovernanceService implements GovernanceService {
       return err({ reason: "unsupported_entity" });
     }
 
-    const result = await db.transaction(async (tx): Promise<Result<void, TransferOwnershipRejected>> => {
-      const owned = await this.loadOwnership(parsed.table, parsed.id, tx);
-      if (!owned) {
-        this.logger.warn("sahiplik devri reddedildi: entity bulunamadı", { entityRef, actingAs });
-        return err({ reason: "not_found" });
-      }
+    // W5-D2: `governance.transfer_ownership` — the ownership read, the CAS UPDATE, the `governance_event` INSERT and the
+    // fact in this op's ONE transaction (it replaces the former explicit `db.transaction`; the repositories join it as
+    // the ambient KE transaction). A typed rejection or a lost CAS wrote nothing: no fact.
+    const result = await this.authoringOp(
+      {
+        op: "governance.transfer_ownership",
+        input: { entityRef, fromOwnerId, toOwnerId },
+        actor: { userId: actorId, role: actingAs },
+      },
+      async (fact): Promise<Result<void, TransferOwnershipRejected>> => {
+        const owned = await this.loadOwnership(parsed.table, parsed.id);
+        if (!owned) {
+          this.logger.warn("sahiplik devri reddedildi: entity bulunamadı", { entityRef, actingAs });
+          return err({ reason: "not_found" });
+        }
 
-      const unitMatches = owned.unitOwnerId === fromOwnerId;
-      const domainMatches = owned.domainOwnerId === fromOwnerId;
-      if (!unitMatches && !domainMatches) {
-        this.logger.warn("sahiplik devri reddedildi: fromOwnerId ne unit ne domain sahibiyle eşleşiyor", {
-          entityRef,
-          actingAs,
-        });
-        return err({ reason: "owner_mismatch" });
-      }
-      const target: OwnershipTarget = unitMatches && domainMatches ? "both" : unitMatches ? "unit" : "domain";
+        const unitMatches = owned.unitOwnerId === fromOwnerId;
+        const domainMatches = owned.domainOwnerId === fromOwnerId;
+        if (!unitMatches && !domainMatches) {
+          this.logger.warn("sahiplik devri reddedildi: fromOwnerId ne unit ne domain sahibiyle eşleşiyor", {
+            entityRef,
+            actingAs,
+          });
+          return err({ reason: "owner_mismatch" });
+        }
+        const target: OwnershipTarget = unitMatches && domainMatches ? "both" : unitMatches ? "unit" : "domain";
+        fact.prior("unitOwnerId", owned.unitOwnerId);
+        fact.prior("domainOwnerId", owned.domainOwnerId);
 
-      const applied = await this.transferOwnershipIfCurrent(parsed.table, parsed.id, target, fromOwnerId, toOwnerId, tx);
-      if (!applied) {
-        this.logger.warn("sahiplik devri reddedildi: bayat durum (eşzamanlı yazım)", { entityRef, actingAs });
-        return err({ reason: "stale_state" });
-      }
+        const applied = await this.transferOwnershipIfCurrent(parsed.table, parsed.id, target, fromOwnerId, toOwnerId);
+        if (!applied) {
+          this.logger.warn("sahiplik devri reddedildi: bayat durum (eşzamanlı yazım)", { entityRef, actingAs });
+          return err({ reason: "stale_state" });
+        }
 
-      await this.governanceRepo.appendGovernanceEvent(
-        {
-          id: GovernanceEventId(randomUUID()),
+        const governanceEventId = GovernanceEventId(randomUUID());
+        await this.governanceRepo.appendGovernanceEvent({
+          id: governanceEventId,
           eventType: "transfer_ownership",
           entityRef,
           actorUserId: actorId,
           actorRole: actingAs,
           payload: { fromOwnerId, toOwnerId, ownershipTarget: target },
           createdAt: new Date(),
-        },
-        tx,
-      );
+        });
+        fact.touch(parsed.table, { id: parsed.id });
+        fact.touch("governance_event", { id: governanceEventId });
+        fact.note("ownershipTarget", target);
 
-      return ok(undefined);
-    });
+        return ok(undefined);
+      },
+    );
 
     if (result.ok) {
       this.logger.info("sahiplik devredildi", { entityRef, fromOwnerId, toOwnerId, actorId, actingAs });
@@ -314,19 +392,18 @@ export class DrizzleGovernanceService implements GovernanceService {
   private async loadOwnership(
     table: EntityRefTable,
     id: string,
-    tx: KeTransaction,
   ): Promise<{ readonly unitOwnerId: UserId; readonly domainOwnerId: UserId } | null> {
     switch (table) {
       case "concept":
-        return this.conceptRepo.findById(ConceptId(id), tx);
+        return this.conceptRepo.findById(ConceptId(id));
       case "fact_node":
-        return this.factNodeRepo.findById(FactNodeId(id), tx);
+        return this.factNodeRepo.findById(FactNodeId(id));
       case "block":
-        return this.blockRepo.findById(BlockId(id), tx);
+        return this.blockRepo.findById(BlockId(id));
       case "page":
-        return this.pageRepo.findById(PageId(id), tx);
+        return this.pageRepo.findById(PageId(id));
       case "learning_objective":
-        return this.learningObjectiveRepo.findById(LearningObjectiveId(id), tx);
+        return this.learningObjectiveRepo.findById(LearningObjectiveId(id));
       default:
         return null;
     }
@@ -338,28 +415,31 @@ export class DrizzleGovernanceService implements GovernanceService {
     target: OwnershipTarget,
     fromOwnerId: UserId,
     toOwnerId: UserId,
-    tx: KeTransaction,
   ): Promise<boolean> {
     switch (table) {
       case "concept":
-        return this.conceptRepo.transferOwnershipIfCurrent(ConceptId(id), target, fromOwnerId, toOwnerId, tx);
+        return this.conceptRepo.transferOwnershipIfCurrent(ConceptId(id), target, fromOwnerId, toOwnerId);
       case "fact_node":
-        return this.factNodeRepo.transferOwnershipIfCurrent(FactNodeId(id), target, fromOwnerId, toOwnerId, tx);
+        return this.factNodeRepo.transferOwnershipIfCurrent(FactNodeId(id), target, fromOwnerId, toOwnerId);
       case "block":
-        return this.blockRepo.transferOwnershipIfCurrent(BlockId(id), target, fromOwnerId, toOwnerId, tx);
+        return this.blockRepo.transferOwnershipIfCurrent(BlockId(id), target, fromOwnerId, toOwnerId);
       case "page":
-        return this.pageRepo.transferOwnershipIfCurrent(PageId(id), target, fromOwnerId, toOwnerId, tx);
+        return this.pageRepo.transferOwnershipIfCurrent(PageId(id), target, fromOwnerId, toOwnerId);
       case "learning_objective":
-        return this.learningObjectiveRepo.transferOwnershipIfCurrent(LearningObjectiveId(id), target, fromOwnerId, toOwnerId, tx);
+        return this.learningObjectiveRepo.transferOwnershipIfCurrent(LearningObjectiveId(id), target, fromOwnerId, toOwnerId);
       default:
         return false;
     }
   }
 
+  /** W5-D2: `governance.record_audit_log` — the role is derived from the actor's profile (the signature carries none). */
   async recordAuditLog(input: RecordAuditLogInput): Promise<AuditLogEntry> {
-    const entity: AuditLogEntry = { ...input, id: AuditLogId(randomUUID()), createdAt: new Date() };
-    await this.governanceRepo.appendAuditLog(entity);
-    return entity;
+    return this.authoringOp({ op: "governance.record_audit_log", input: { ...input }, actor: { userId: input.actorId } }, async (fact) => {
+      const entity: AuditLogEntry = { ...input, id: AuditLogId(randomUUID()), createdAt: new Date() };
+      await this.governanceRepo.appendAuditLog(entity);
+      fact.touch("audit_log", { id: entity.id });
+      return entity;
+    });
   }
 
   /** Governance §17.1: boş fan-out → Independent Release; aksi halde Coordinated. */

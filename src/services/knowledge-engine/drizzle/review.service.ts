@@ -22,7 +22,29 @@ import type { ValidationService } from "../validation.service";
 import type { ReviewRepository } from "@/repositories/knowledge-engine/review.repository";
 import type { BlockRepository } from "@/repositories/knowledge-engine/block.repository";
 import type { Logger } from "@/lib/knowledge-engine/logger";
+import type { KeAuthoringOpRecorder, KeAuthoringOpSpec } from "@/application/ke-authoring-facts";
 import { parseEntityRef } from "./entity-ref";
+import { DrizzleValidationService } from "./validation.service";
+
+/**
+ * W5-D2 — the fact producer is loaded LAZILY, only on the PostgreSQL path (see {@link DrizzleReviewService}): this
+ * module must stay importable without the database client, because the W5-B differential corpus generator drives this
+ * class over in-memory fakes in plain Node (`npx tsx …/generate-ke-differential-corpus.mjs`, where `server-only`
+ * throws) and inside vitest.
+ */
+const loadKeAuthoringFacts = () => import("@/application/ke-authoring-facts");
+
+/** The recorder of a run over in-memory doubles: nothing reaches PostgreSQL, so nothing is recorded. */
+const NO_FACT_RECORDER: KeAuthoringOpRecorder = Object.freeze({
+  touch: () => {},
+  touchWhere: async () => {},
+  touchWrittenInTx: () => {},
+  carryValidationResults: () => {},
+  recordValidationResultWrites: async (_entityRef: string, write: () => Promise<void>) => write(),
+  prior: () => {},
+  note: () => {},
+  publish: () => {},
+});
 
 /** Review §9 EX-7 / Content Spec §15.3 — içerik-tutarlılık ailesi, birebir M-03..M-07. */
 const CONTENT_CONSISTENCY_SOURCE_CODES = new Set(["M-03", "M-04", "M-05", "M-06", "M-07"]);
@@ -114,6 +136,27 @@ const EDITORIAL_DOD_LEVEL = "L7_EDITORIAL";
  * yok) — Release Manager + Board onayı gerektiren gerçek YAYIN yetkisi
  * (Governance §17.1) bu görevin KAPSAMI DIŞINDADIR; bu sınıf yalnızca
  * DEĞERLENDİRME yapar, hiçbir yayın/onay eylemi GERÇEKLEŞTİRMEZ.
+ *
+ * W5-D2 (WAVE5_EXECUTION_BRIEF §4 "W5-D2") — FACT EMISSION. Three methods are authoring ops, each run through
+ * `runKeAuthoringOp` (one transaction, the fact inserted last):
+ *   - `submitOutcome`          → `review.submit_outcome` (the `review_record` it appends; a four-eyes rejection wrote
+ *                                nothing and emits no fact);
+ *   - `approveFactNodeVersion` → `fact_node.approve_version` (normally nested inside `FactNodeService.approveVersion`'s
+ *                                op of the same name, which it then joins);
+ *   - `assertExit`             → `review.assert_exit` (the fresh `validation_result` row of its nested `validation.run`,
+ *                                carried as `validationResults`; when the run threw nothing was written: no fact).
+ * `assertExitForVersion` is NOT an op of its own: its only write is `ValidationService.runForVersion` (`validation.run`),
+ * which joins the caller's op (`block.promote_update_version`) or is its own root op.
+ * Every best-effort (error-swallowing) step — the four-eyes author lookup, the validation run, the approval-record reads —
+ * runs in `withKeAuthoringSavepoint` (D1 open note): a swallowed SQL error rolls back only that savepoint, so the op
+ * returns its typed result (e.g. a `not_eligible` promotion) instead of failing closed with 25P02 at its next statement.
+ * `openSourceDefectEscalation` writes nothing (log only) and is not an op; `assertEntry`, `hasApprovedVersion` and
+ * `outcomeToNextStatus` only read.
+ *
+ * PERSISTENCE CHECK — facts and savepoints exist only on the PostgreSQL stack, i.e. when this service is wired to the
+ * `DrizzleValidationService` (production `src/actions/knowledge-engine/wiring.ts` and the integration test wiring). Over
+ * in-memory doubles (the W5-B differential corpus, brief T5) there is no transaction to record in: the methods run
+ * exactly as before W5-D2, with a no-op recorder, and never load the database client.
  */
 export class DrizzleReviewService implements ReviewService {
   constructor(
@@ -123,6 +166,25 @@ export class DrizzleReviewService implements ReviewService {
     private readonly validationRegistry: ValidationRegistry,
     private readonly logger: Logger,
   ) {}
+
+  /** W5-D2 — true on the PostgreSQL stack (see the class doc, "PERSISTENCE CHECK"). */
+  private get recordsFacts(): boolean {
+    return this.validationService instanceof DrizzleValidationService;
+  }
+
+  /** W5-D2 — runs `body` as the authoring op `spec` on the PostgreSQL stack; over in-memory doubles, directly. */
+  private async authoringOp<T>(spec: KeAuthoringOpSpec, body: (fact: KeAuthoringOpRecorder) => Promise<T>): Promise<T> {
+    if (!this.recordsFacts) return body(NO_FACT_RECORDER);
+    const { runKeAuthoringOp } = await loadKeAuthoringFacts();
+    return runKeAuthoringOp(spec, body);
+  }
+
+  /** W5-D2 — a best-effort step whose error the caller swallows: in a savepoint on the PostgreSQL stack. */
+  private async bestEffort<T>(step: () => Promise<T>): Promise<T> {
+    if (!this.recordsFacts) return step();
+    const { withKeAuthoringSavepoint } = await loadKeAuthoringFacts();
+    return withKeAuthoringSavepoint(step);
+  }
 
   async assertEntry(contentRef: string): Promise<EntryGateResult> {
     // EN-1/2/5/6/7: Validation Engine, yazar öz-denetimi çıktısı, Duplicate
@@ -201,11 +263,14 @@ export class DrizzleReviewService implements ReviewService {
   /** `assertExit`in mevcut-durum EX-5'i: `assertExit`in KENDİSİNİN her zaman hedeflediği aynı `block.latest_published_version`. Yalnızca Block için anlamlıdır. */
   private async hasCurrentStateApproval(contentRef: string): Promise<boolean> {
     try {
-      const parsed = parseEntityRef(contentRef);
-      if (parsed.table !== "block") return false;
-      const block = await this.blockRepo.findById(BlockId(parsed.id));
-      if (block === null || block.latestPublishedVersion === null) return false;
-      return await this.hasApprovalRecord(contentRef, block.latestPublishedVersion);
+      // W5-D2: best-effort reads — a SQL error rolls back only this savepoint (see the class doc).
+      return await this.bestEffort(async () => {
+        const parsed = parseEntityRef(contentRef);
+        if (parsed.table !== "block") return false;
+        const block = await this.blockRepo.findById(BlockId(parsed.id));
+        if (block === null || block.latestPublishedVersion === null) return false;
+        return await this.hasApprovalRecord(contentRef, block.latestPublishedVersion);
+      });
     } catch {
       return false;
     }
@@ -233,10 +298,17 @@ export class DrizzleReviewService implements ReviewService {
    * GERÇEK kanıttan hesaplandığı anlamına gelir.
    */
   async assertExit(contentRef: string): Promise<ExitGateResult> {
+    // W5-D2: `review.assert_exit` — the nested `validation.run` declares its `validation_result` row (effect +
+    // `validationResults`); when the run threw, nothing was written and the op emits no fact. The frozen signature
+    // carries no caller identity: the actor comes from `withKeActor` (Server Action) or is `unresolved`.
+    return this.authoringOp({ op: "review.assert_exit", input: { contentRef }, actor: {} }, () => this.assertExitInOp(contentRef));
+  }
+
+  private async assertExitInOp(contentRef: string): Promise<ExitGateResult> {
     const failedCriteria = new Set<ExitCriterionCode>(["EX-2", "EX-3", "EX-6"]);
 
     try {
-      const result = await this.validationService.runForPhase(contentRef, "review");
+      const result = await this.bestEffort(() => this.validationService.runForPhase(contentRef, "review"));
       for (const code of this.validationDerivedFailures(result)) failedCriteria.add(code);
     } catch (error) {
       this.logger.warn("exit gate: validation sonucu üretilemedi (IMPLEMENTATION BLOCKED olabilir) — EX-1/EX-4/EX-7 doğrulanamadı", {
@@ -267,8 +339,10 @@ export class DrizzleReviewService implements ReviewService {
   async assertExitForVersion(contentRef: string, contentVersion: SemanticVersion, phase: ValidationPhase): Promise<ExitGateResult> {
     const failedCriteria = new Set<ExitCriterionCode>(["EX-2", "EX-3", "EX-6"]);
 
+    // W5-D2: both best-effort steps run in savepoints (D1 open note) — inside `block.promote_update_version` a swallowed
+    // SQL error no longer aborts the op's transaction; the promotion is then rejected `not_eligible` (typed).
     try {
-      const result = await this.validationService.runForVersion(contentRef, contentVersion, phase);
+      const result = await this.bestEffort(() => this.validationService.runForVersion(contentRef, contentVersion, phase));
       for (const code of this.validationDerivedFailures(result)) failedCriteria.add(code);
     } catch (error) {
       this.logger.warn(
@@ -287,7 +361,7 @@ export class DrizzleReviewService implements ReviewService {
 
     let hasApproval: boolean;
     try {
-      hasApproval = await this.hasApprovalRecord(contentRef, contentVersion);
+      hasApproval = await this.bestEffort(() => this.hasApprovalRecord(contentRef, contentVersion));
     } catch {
       hasApproval = false;
     }
@@ -351,12 +425,31 @@ export class DrizzleReviewService implements ReviewService {
     input: SubmitReviewOutcomeInput,
     actingAs: Role,
   ): Promise<Result<ReviewRecord, InvalidReviewSubmission>> {
+    // W5-D2: `review.submit_outcome` — the four-eyes read and the `review_record` append in one transaction with the
+    // fact (the record's id is service-generated, so it is declared by key). A rejection wrote nothing: no fact.
+    return this.authoringOp(
+      { op: "review.submit_outcome", input: { ...input }, actor: { userId: input.reviewerId, role: actingAs } },
+      async (fact) => {
+        const result = await this.submitOutcomeInOp(input, actingAs);
+        if (result.ok) fact.touch("review_record", { id: result.value.id });
+        return result;
+      },
+    );
+  }
+
+  private async submitOutcomeInOp(
+    input: SubmitReviewOutcomeInput,
+    actingAs: Role,
+  ): Promise<Result<ReviewRecord, InvalidReviewSubmission>> {
     let authorId: string | null;
     try {
-      const parsedRef = parseEntityRef(input.contentRef);
-      const version =
-        parsedRef.table === "block" ? await this.blockRepo.findVersion(BlockId(parsedRef.id), input.contentVersion) : null;
-      authorId = version?.createdBy ?? null;
+      // W5-D2: best-effort read (its error is swallowed into `author_unknown`) — in a savepoint, see the class doc.
+      authorId = await this.bestEffort(async () => {
+        const parsedRef = parseEntityRef(input.contentRef);
+        const version =
+          parsedRef.table === "block" ? await this.blockRepo.findVersion(BlockId(parsedRef.id), input.contentVersion) : null;
+        return version?.createdBy ?? null;
+      });
     } catch (error) {
       this.logger.warn("review outcome reddedildi: sürüm yazarı aranırken hata oluştu (dört-göz ispatlanamadı)", {
         contentRef: input.contentRef,
@@ -435,6 +528,19 @@ export class DrizzleReviewService implements ReviewService {
    * sürümü İCAT EDİLMEZ.
    */
   async approveFactNodeVersion(input: ApproveFactNodeVersionInput, actingAs: Role): Promise<ReviewRecord> {
+    // W5-D2: `fact_node.approve_version` — normally nested in `FactNodeService.approveVersion`'s op of the same name
+    // (joins it); called directly it is its own root op. The service-generated record id is declared by key.
+    return this.authoringOp(
+      { op: "fact_node.approve_version", input: { ...input }, actor: { userId: input.reviewerId, role: actingAs } },
+      async (fact) => {
+        const record = await this.approveFactNodeVersionInOp(input, actingAs);
+        fact.touch("review_record", { id: record.id });
+        return record;
+      },
+    );
+  }
+
+  private async approveFactNodeVersionInOp(input: ApproveFactNodeVersionInput, actingAs: Role): Promise<ReviewRecord> {
     const record: ReviewRecord = {
       id: ReviewRecordId(randomUUID()),
       contentRef: input.contentRef,
