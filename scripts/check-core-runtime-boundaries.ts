@@ -447,6 +447,8 @@ export const allServiceDbUrls = [
   "TEST_ANALYTICS_DATABASE_URL",
   "AI_DATABASE_URL",
   "TEST_AI_DATABASE_URL",
+  // W5-E — the platform event backbone the KE authoring-fact relay publishes into.
+  "PLATFORM_EVENT_BACKBONE_DATABASE_URL",
   // W4-B — the Read API & Operational Projections capability's OWN L4 operational read store.
   "READ_API_DATABASE_URL",
   "TEST_READ_API_DATABASE_URL",
@@ -466,6 +468,10 @@ export const dbConnectionOwnership: DbConnectionOwner[] = [
       "scripts/migrate-test-db.ts",
       "scripts/export-curriculum-snapshot.ts",
       "services/spring-platform/scripts/generate-ke-schema-manifest.ts",
+      // W5-E: the LOCAL-only KE authoring-fact relay and authoring-snapshot exporter (both refuse a
+      // non-local DATABASE_URL via assertLocalPostgresUrl, like export-curriculum-snapshot.ts).
+      "scripts/ke/export-authoring-snapshot.ts",
+      "scripts/ke/run-authoring-relay.ts",
     ],
   },
   {
@@ -524,6 +530,14 @@ export const dbConnectionOwnership: DbConnectionOwner[] = [
     label: "Read API operational read store (L4) database",
     envVars: ["READ_API_DATABASE_URL", "TEST_READ_API_DATABASE_URL"],
     allowedPathPrefixes: ["services/read-api/"],
+  },
+  {
+    // W5-E — the shared platform event backbone (kpss_platform_backbone) that the KE authoring-fact
+    // relay publishes into. A distinct logical database; only the relay entry point may name it.
+    ownerKey: "platform-event-backbone",
+    label: "Platform event backbone database",
+    envVars: ["PLATFORM_EVENT_BACKBONE_DATABASE_URL"],
+    allowedPathPrefixes: ["scripts/ke/run-authoring-relay.ts"],
   },
 ];
 

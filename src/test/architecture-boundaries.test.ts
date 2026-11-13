@@ -307,6 +307,7 @@ describe("Architecture Boundaries & Anti-Corruption Layer Guards", () => {
         "EXAMS_DATABASE_URL",
         "GAME_DATABASE_URL",
         "PLANNER_DATABASE_URL",
+        "PLATFORM_EVENT_BACKBONE_DATABASE_URL",
         "PROGRESS_DATABASE_URL",
         "READ_API_DATABASE_URL",
         "SETTINGS_DATABASE_URL",
