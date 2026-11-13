@@ -1,21 +1,39 @@
 package dev.kpssos.platform.app.it;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import dev.kpssos.contracts.generated.QuestionBankCommandFailureCode;
 import dev.kpssos.platform.app.PlatformApplication;
+import dev.kpssos.platform.app.questionbank.UnconfiguredExamCatalogLookup;
+import dev.kpssos.platform.app.questionbank.UnconfiguredKnowledgeEngineConceptUsabilityPort;
+import dev.kpssos.platform.app.questionbank.UnconfiguredSecureAnswerKeyReader;
 import dev.kpssos.platform.foundation.health.ReadinessCheck;
 import dev.kpssos.platform.foundation.outbox.OutboxStore;
 import dev.kpssos.platform.foundation.persistence.ContextBoundDataSource;
 import dev.kpssos.platform.questionbank.QuestionBankPersistenceProbe;
 import dev.kpssos.platform.questionbank.QuestionBankRepository;
+import dev.kpssos.platform.questionbank.application.ConceptUsabilityPort;
+import dev.kpssos.platform.questionbank.application.ExamVersionLookup;
+import dev.kpssos.platform.questionbank.application.QuestionBankAuthoringService;
+import dev.kpssos.platform.questionbank.delivery.LearnerQuestionDelivery;
+import dev.kpssos.platform.questionbank.derivation.PostgresQuestionVersionSecretReader;
+import dev.kpssos.platform.questionbank.derivation.QuestionArtifactDeriver;
+import dev.kpssos.platform.questionbank.derivation.QuestionVersionSecretReader;
+import dev.kpssos.platform.questionbank.domain.QuestionBankCommandException;
 import io.opentelemetry.sdk.metrics.data.MetricData;
 import io.opentelemetry.sdk.testing.exporter.InMemoryMetricReader;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.Statement;
+import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.MethodOrderer;
+import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestMethodOrder;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -46,11 +64,17 @@ import org.testcontainers.utility.DockerImageName;
  *   <li>the secure answer-key reader is NOT wired by default (decision T6); when opted in, both guards
  *       pass, every runtime bean stays on the runtime pool and readiness ignores the secure pool;
  *   <li>health output never leaks a URL, a credential or the role name;
- *   <li>no public Question Bank route exists.
+ *   <li>no public Question Bank route exists;
+ *   <li>W5-W: the composition beans (authoring service, artifact deriver, learner delivery) are wired
+ *       behind the same switch; with the Knowledge Engine, the Exam Catalog and the secure reader all
+ *       off, their ports are the FAIL-CLOSED adapters (never the W5-L stub): submit is refused
+ *       CONCEPT_USABILITY_UNAVAILABLE, no exam version is known and no answer key is readable; with the
+ *       secure reader opted in, the deriver reads the answer key through the secure pool.
  * </ul>
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, classes = PlatformApplication.class)
 @Import(QuestionBankAppIT.ItBeans.class)
+@TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 class QuestionBankAppIT {
 
   private static final String QB_ROLE = "kpss_question_bank_app";
@@ -191,7 +215,48 @@ class QuestionBankAppIT {
       assertThat(securedChecks.keySet().stream().filter(k -> k.contains("question_bank") || k.contains("secure")).toList())
           .containsExactly("question_bank");
       assertThat(securedChecks.get("question_bank").toString()).startsWith("ok");
+
+      // W5-W: the deriver's answer-key reader is the secure-pool adapter, and a real read through it succeeds
+      QuestionVersionSecretReader answerKeys = secured.getBean("questionBankAnswerKeyReader", QuestionVersionSecretReader.class);
+      assertThat(answerKeys).isInstanceOf(PostgresQuestionVersionSecretReader.class);
+      assertThat(answerKeys.find(UUID.randomUUID())).isEmpty();
+      assertThat(secured.getBean(QuestionArtifactDeriver.class).derive(UUID.randomUUID())).isEmpty();
+      assertThat(secured.getBeanNamesForType(QuestionBankAuthoringService.class)).containsExactly("questionBankAuthoringService");
     }
+  }
+
+  @Test
+  void theCompositionIsWiredBehindTheSameSwitchWithFailClosedAdaptersWhileItsSiblingsAreOff() {
+    assertThat(context.getBeanNamesForType(QuestionBankAuthoringService.class)).containsExactly("questionBankAuthoringService");
+    assertThat(context.getBean(ConceptUsabilityPort.class)).isInstanceOf(UnconfiguredKnowledgeEngineConceptUsabilityPort.class);
+    assertThat(context.getBean(ExamVersionLookup.class)).isInstanceOf(UnconfiguredExamCatalogLookup.class);
+    assertThat(context.getBean(QuestionVersionSecretReader.class)).isInstanceOf(UnconfiguredSecureAnswerKeyReader.class);
+    assertThat(context.getBeanNamesForType(QuestionArtifactDeriver.class)).containsExactly("questionBankArtifactDeriver");
+    assertThat(context.getBeanNamesForType(LearnerQuestionDelivery.class)).containsExactly("questionBankLearnerQuestionDelivery");
+    // no pool beyond the module's runtime pool: the composition opens no connection of its own
+    assertThat(context.getBeanNamesForType(ContextBoundDataSource.class)).containsExactly("questionBankDataSource");
+    // learner delivery works without the secure plane (unknown version -> empty, no answer-key read)
+    UUID unknown = UUID.randomUUID();
+    assertThat(context.getBean(LearnerQuestionDelivery.class).learnerArtifactJson(unknown)).isEmpty();
+    assertThat(context.getBean(LearnerQuestionDelivery.class).attemptSnapshotJson(unknown)).isEmpty();
+  }
+
+  /** Runs LAST: it commits a draft question, and the other tests assert the migrated schema is still empty. */
+  @Test
+  @Order(Integer.MAX_VALUE)
+  void authoringRefusesSubmitWhileTheKnowledgeEngineIsOff() {
+    QuestionBankRequests.grantRoles(DB.getJdbcUrl(), DB.getUsername(), DB.getPassword());
+    QuestionBankAuthoringService authoring = context.getBean(QuestionBankAuthoringService.class);
+    UUID question = UUID.randomUUID();
+    // create validates no cross-context reference, so it works with every sibling off
+    authoring.create(
+        QuestionBankRequests.as(QuestionBankRequests.AUTHOR),
+        QuestionBankRequests.create(question, QuestionBankRequests.draft(List.of("00000000-0000-4000-8000-0000000c0001"), List.of())));
+    assertThatThrownBy(() -> authoring.submitForReview(QuestionBankRequests.as(QuestionBankRequests.AUTHOR), QuestionBankRequests.submit(question, 1)))
+        .isInstanceOfSatisfying(
+            QuestionBankCommandException.class,
+            e -> assertThat(e.failure()).isEqualTo(QuestionBankCommandFailureCode.CONCEPTUSABILITYUNAVAILABLE));
+    assertThat(questionBankRepository.countRows("question_version")).isZero();
   }
 
   @Test

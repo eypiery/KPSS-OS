@@ -7,7 +7,10 @@ import dev.kpssos.platform.foundation.outbox.EventBackbone;
 import dev.kpssos.platform.foundation.outbox.OutboxRelay;
 import dev.kpssos.platform.foundation.outbox.OutboxStore;
 import dev.kpssos.platform.foundation.persistence.ContextBoundDataSource;
+import dev.kpssos.platform.knowledgeengine.query.ConceptUsabilityQueryService;
+import dev.kpssos.platform.knowledgeengine.query.PostgresConceptUsabilityReadModel;
 import io.opentelemetry.api.OpenTelemetry;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -31,7 +34,16 @@ import org.springframework.jdbc.datasource.DataSourceTransactionManager;
  *
  * <p>W5-A scope: schema/datastore ownership, the startup privilege guard, readiness, a thin
  * repository seam and outbox wiring. NON-AUTHORITATIVE: Core stays the authoring authority; there is
- * no backfill, no shadow consumer, no HTTP route and no provider connection here.
+ * no shadow consumer, no HTTP route and no provider connection here.
+ *
+ * <p>W5-W (WAVE5_EXECUTION_BRIEF §7 W3-9) adds the in-process concept usability query (W5-J): {@link
+ * PostgresConceptUsabilityReadModel} on the runtime pool (read-only, no connection until queried) and
+ * {@link ConceptUsabilityQueryService}. The operator authoring backfill (W5-F) is wired by the
+ * composition root ({@code dev.kpssos.platform.app.knowledgeengine}) behind its own explicit switch
+ * {@code kpss.platform.knowledgeengine.backfill.enabled} — never on a normal boot.
+ *
+ * <p>Every bean binds the runtime pool by an explicit {@code @Qualifier}, never by type, so the
+ * optional import-only backfill pool can never be picked up by a runtime bean.
  */
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnProperty(prefix = "kpss.platform.knowledgeengine.datasource", name = "jdbc-url")
@@ -59,25 +71,29 @@ public class KnowledgeEngineModule {
 
   @Bean
   public KnowledgeEngineRuntimePrivilegeGuard knowledgeEngineRuntimePrivilegeGuard(
-      ContextBoundDataSource knowledgeEngineDataSource, StructuredLogger structuredLogger) {
+      @Qualifier("knowledgeEngineDataSource") ContextBoundDataSource knowledgeEngineDataSource, StructuredLogger structuredLogger) {
     return new KnowledgeEngineRuntimePrivilegeGuard(knowledgeEngineDataSource, structuredLogger);
   }
 
   /** This context's OWN outbox store (§M28 "a future bounded context owns its OWN outbox"). */
   @Bean
-  public OutboxStore knowledgeEngineOutboxStore(ContextBoundDataSource knowledgeEngineDataSource, ObjectMapper objectMapper) {
+  public OutboxStore knowledgeEngineOutboxStore(
+      @Qualifier("knowledgeEngineDataSource") ContextBoundDataSource knowledgeEngineDataSource, ObjectMapper objectMapper) {
     return new OutboxStore(knowledgeEngineDataSource.jdbc(), objectMapper);
   }
 
   @Bean
   public KnowledgeEngineRepository knowledgeEngineRepository(
-      ContextBoundDataSource knowledgeEngineDataSource, OutboxStore knowledgeEngineOutboxStore) {
+      @Qualifier("knowledgeEngineDataSource") ContextBoundDataSource knowledgeEngineDataSource,
+      @Qualifier("knowledgeEngineOutboxStore") OutboxStore knowledgeEngineOutboxStore) {
     return new PostgresKnowledgeEngineRepository(knowledgeEngineDataSource.dataSource(), knowledgeEngineOutboxStore);
   }
 
   @Bean
   public KnowledgeEnginePersistenceProbe knowledgeEnginePersistenceProbe(
-      ContextBoundDataSource knowledgeEngineDataSource, StructuredLogger structuredLogger, OpenTelemetry openTelemetry) {
+      @Qualifier("knowledgeEngineDataSource") ContextBoundDataSource knowledgeEngineDataSource,
+      StructuredLogger structuredLogger,
+      OpenTelemetry openTelemetry) {
     return new KnowledgeEnginePersistenceProbe(knowledgeEngineDataSource, structuredLogger, openTelemetry);
   }
 
@@ -86,13 +102,34 @@ public class KnowledgeEngineModule {
     return new KnowledgeEngineReadinessCheck(knowledgeEnginePersistenceProbe);
   }
 
+  /**
+   * W5-J read seam (W5-W wiring): the context's OWN runtime pool, SELECT only on {@code
+   * backfill_checkpoint} / {@code concept} / {@code concept_redirect}; readiness follows the completed
+   * backfill watermark until W5-H moves it to the shadow consumer's apply cursor (W3-8).
+   */
+  @Bean
+  public PostgresConceptUsabilityReadModel knowledgeEngineConceptUsabilityReadModel(
+      @Qualifier("knowledgeEngineDataSource") ContextBoundDataSource knowledgeEngineDataSource) {
+    return new PostgresConceptUsabilityReadModel(knowledgeEngineDataSource.dataSource());
+  }
+
+  /**
+   * The in-process port behind {@code knowledgeEngine.getConceptUsability} v1 (transport NOT bound in
+   * Wave 5). Consumers outside the context reach it only through the composition root.
+   */
+  @Bean
+  public ConceptUsabilityQueryService knowledgeEngineConceptUsabilityQueryService(
+      PostgresConceptUsabilityReadModel knowledgeEngineConceptUsabilityReadModel) {
+    return new ConceptUsabilityQueryService(knowledgeEngineConceptUsabilityReadModel);
+  }
+
   /** Reuses the EXISTING {@link OutboxRelay} class — no second event backbone is built (§M28). */
   @Bean
   @ConditionalOnBean(EventBackbone.class)
   public OutboxRelay knowledgeEngineOutboxRelay(
-      OutboxStore knowledgeEngineOutboxStore,
+      @Qualifier("knowledgeEngineOutboxStore") OutboxStore knowledgeEngineOutboxStore,
       EventBackbone eventBackbone,
-      ContextBoundDataSource knowledgeEngineDataSource,
+      @Qualifier("knowledgeEngineDataSource") ContextBoundDataSource knowledgeEngineDataSource,
       FoundationProperties properties) {
     return new OutboxRelay(
         knowledgeEngineOutboxStore,

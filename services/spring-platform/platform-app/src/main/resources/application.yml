@@ -143,7 +143,21 @@ kpss:
     #   KPSS_PLATFORM_KNOWLEDGEENGINE_DATASOURCE_SCHEMA                — default and only legal value "knowledge_engine"
     #   KPSS_PLATFORM_KNOWLEDGEENGINE_DATASOURCE_MAX_POOL_SIZE         — default 4
     #   KPSS_PLATFORM_KNOWLEDGEENGINE_DATASOURCE_CONNECT_TIMEOUT_SECONDS / _SOCKET_TIMEOUT_SECONDS — default 10 / 30
-    # Readiness key: knowledge_engine. NON-AUTHORITATIVE: Core stays the authoring authority; no route, no backfill run.
+    # Readiness key: knowledge_engine. NON-AUTHORITATIVE: Core stays the authoring authority; no route.
+    # When the context is wired it also carries the in-process concept usability query (W5-J, wired by W5-W): read-only
+    # on the runtime pool, SHADOW_NOT_READY until a backfill run has completed; no transport is bound.
+    # OPERATOR authoring backfill (W5-F, wired by W5-W in dev.kpssos.platform.app.knowledgeengine) — OFF by default and
+    # never part of a normal boot: wired ONLY when the context is wired AND KPSS_PLATFORM_KNOWLEDGEENGINE_BACKFILL_ENABLED
+    # =true. It then runs ONCE at startup (after the migration and privilege gates) and aborts startup on any refusal
+    # (fail closed; the checkpoint stays, a re-run resumes). Required keys (missing -> startup refused):
+    #   KPSS_PLATFORM_KNOWLEDGEENGINE_BACKFILL_DATASOURCE_JDBC_URL / _USERNAME / _PASSWORD — the import-only role
+    #       kpss_knowledge_engine_backfill (V016: SELECT + INSERT on the mirror, never UPDATE / DELETE); never the runtime
+    #       role. Optional _SCHEMA (only "knowledge_engine"), _MAX_POOL_SIZE (default 4), _CONNECT/_SOCKET_TIMEOUT_SECONDS.
+    #   KPSS_PLATFORM_KNOWLEDGEENGINE_BACKFILL_SNAPSHOT_DIRECTORY — a LOCAL directory of exporter page files
+    #       (scripts/ke/export-authoring-snapshot.ts).
+    #   KPSS_PLATFORM_KNOWLEDGEENGINE_BACKFILL_RUN_KEY — the restartable run key (a completed key is a no-op).
+    #   Optional: _PAGE_LIMIT (1-1000, default 1000), _PUBLICATION_BATCH (default 200).
+    # Setting the backfill datasource keys alone wires nothing and opens no connection.
     # Question Bank bounded context (Wave 5 W5-K, §M15.3 / §M28) — NO keys are declared here on purpose (same discipline
     # as above): dev.kpssos.platform.questionbank.QuestionBankModule is
     # @ConditionalOnProperty(kpss.platform.questionbank.datasource.jdbc-url) and OFF by default. It is wired ONLY when
@@ -160,3 +174,8 @@ kpss:
     # KPSS_PLATFORM_QUESTIONBANK_SECURE_DATASOURCE_JDBC_URL (+ _USERNAME / _PASSWORD, role kpss_question_bank_secure:
     # SELECT on question_version_secret and nothing else) is ALSO set. It is not set anywhere by default (its transport
     # is a later wave) and is never part of readiness. Readiness key: question_bank. No route.
+    # W5-W composition (dev.kpssos.platform.app.questionbank, same switch): the authoring service, the artifact deriver
+    # and learner delivery — in-process seams, no transport. Exam mappings are checked against the in-process Exam
+    # Catalog when that context is wired (else every mapping is refused); concept ids against the in-process Knowledge
+    # Engine query when that context is wired (else every submit/publish is refused CONCEPT_USABILITY_UNAVAILABLE). The
+    # secure grading artifact needs the secure reader above; without it only learner-safe artifacts are derived.

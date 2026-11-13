@@ -24,6 +24,12 @@ import org.springframework.context.annotation.Import;
  * kpss.platform.<context>.datasource.jdbc-url}; absent = that context is not wired. No
  * cross-context table reference.
  *
+ * <p>Wave 5 W5-W: cross-context ports are bridged ONLY here, in the composition root, over the sibling
+ * modules' in-process services and the generated contracts ({@code dev.kpssos.platform.app.questionbank}:
+ * the Question Bank's exam-version and concept-usability ports; {@code
+ * dev.kpssos.platform.app.knowledgeengine}: the operator authoring backfill, behind its own explicit
+ * switch). Every one of them stays behind its context's off-by-default flag.
+ *
  * <p>This application remains NON-AUTHORITATIVE. It owns no production writer, migrates no
  * business data, routes no traffic away from the current Node owners and performs no
  * cutover.

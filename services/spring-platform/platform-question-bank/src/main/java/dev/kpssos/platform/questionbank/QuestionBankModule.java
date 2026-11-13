@@ -40,6 +40,12 @@ import org.springframework.jdbc.datasource.DataSourceTransactionManager;
  *
  * <p>W5-K scope: schema/datastore ownership, the startup privilege guards, readiness, a thin
  * repository seam and outbox wiring. No HTTP route and no provider connection exist here.
+ *
+ * <p>W5-W (WAVE5_EXECUTION_BRIEF §7 W3-9 / W4-9): the application services (authoring, the artifact
+ * deriver, learner delivery) are wired by the composition root ({@code
+ * dev.kpssos.platform.app.questionbank.QuestionBankCompositionConfiguration}) behind this same switch,
+ * because their concept-usability and exam-version ports are implemented over sibling contexts this
+ * module may not depend on (§M28). They bind the pools declared here by the same explicit qualifiers.
  */
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnProperty(prefix = "kpss.platform.questionbank.datasource", name = "jdbc-url")

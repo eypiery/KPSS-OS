@@ -21,6 +21,11 @@ import com.tngtech.archunit.lang.ArchRule;
  * ({@code dev.kpssos.platform.knowledgeengine}). Wave 5 W5-K added the Question Bank
  * ({@code dev.kpssos.platform.questionbank}). The "no business context" rule now bans every
  * <b>other</b> context; a dedicated rule keeps each provisioned context inside its own lane.
+ *
+ * <p>Wave 5 W5-W wired the cross-context ports in the composition root. The {@code *_composition_*}
+ * rules keep that bridge narrow: the Question Bank adapters reach the Knowledge Engine only through
+ * its published query package and the Exam Catalog only through its repository port and records; the
+ * operator backfill is reachable only from its own app package; the W5-L stub port is never wired.
  */
 @AnalyzeClasses(packages = "dev.kpssos.platform", importOptions = com.tngtech.archunit.core.importer.ImportOption.DoNotIncludeTests.class)
 class SpringFoundationBoundaryTest {
@@ -226,6 +231,67 @@ class SpringFoundationBoundaryTest {
           .because(
               "a bounded context depends only on the foundation + published contracts + itself (§M28);"
                   + " it never reaches into the app or a sibling context");
+
+  /**
+   * W5-W: the Question Bank composition adapters bridge to the Knowledge Engine ONLY through its
+   * in-process query package ({@code knowledgeEngine.getConceptUsability} v1), never its graph,
+   * backfill, shadow or persistence internals.
+   */
+  @ArchTest
+  static final ArchRule question_bank_composition_reaches_the_knowledge_engine_only_through_its_query =
+      noClasses()
+          .that()
+          .resideInAPackage("..platform.app.questionbank..")
+          .should()
+          .dependOnClassesThat(
+              DescribedPredicate.describe(
+                  "a Knowledge Engine class outside knowledgeengine.query",
+                  clazz ->
+                      clazz.getPackageName().startsWith("dev.kpssos.platform.knowledgeengine")
+                          && !clazz.getPackageName().startsWith("dev.kpssos.platform.knowledgeengine.query")))
+          .because("W5-W: the concept-usability port is answered by the published KE query only (§M28)");
+
+  /**
+   * W5-W: the Question Bank composition adapters read the Exam Catalog ONLY through its repository
+   * port and its immutable published records — never its publication service, sources or persistence.
+   */
+  @ArchTest
+  static final ArchRule question_bank_composition_reads_the_exam_catalog_only_through_its_repository_port =
+      noClasses()
+          .that()
+          .resideInAPackage("..platform.app.questionbank..")
+          .should()
+          .dependOnClassesThat(
+              DescribedPredicate.describe(
+                  "an Exam Catalog class other than ExamCatalogRepository / ExamVersion / ExamVersionSection",
+                  clazz ->
+                      clazz.getPackageName().startsWith("dev.kpssos.platform.examcatalog")
+                          && !java.util.Set.of("ExamCatalogRepository", "ExamVersion", "ExamVersionSection").contains(clazz.getSimpleName())))
+          .because("W5-W: the exam-version port is a read of published versions only (examCatalog.getExamVersion v1)");
+
+  /** W5-W: the operator backfill is wired and run only by its own composition package — never a route or another adapter. */
+  @ArchTest
+  static final ArchRule only_the_knowledge_engine_composition_reaches_the_backfill =
+      noClasses()
+          .that()
+          .resideInAPackage("..platform.app..")
+          .and()
+          .resideOutsideOfPackage("..platform.app.knowledgeengine..")
+          .should()
+          .dependOnClassesThat()
+          .resideInAPackage("..platform.knowledgeengine.backfill..")
+          .because("W5-W: the authoring backfill is an operator one-shot behind its own switch, never part of normal boot");
+
+  /** W5-W: the W5-L stub concept port is a test double; production wiring never names it. */
+  @ArchTest
+  static final ArchRule the_composition_never_wires_the_stub_concept_port =
+      noClasses()
+          .that()
+          .resideInAPackage("dev.kpssos.platform.app..")
+          .should()
+          .dependOnClassesThat()
+          .haveSimpleName("StubConceptUsabilityPort")
+          .because("W5-W: concept usability comes from the Knowledge Engine query or fails closed, never a fixed stub set");
 
   /**
    * W2-B is provisioning only — Account Lifecycle exposes NO command authority. No HTTP

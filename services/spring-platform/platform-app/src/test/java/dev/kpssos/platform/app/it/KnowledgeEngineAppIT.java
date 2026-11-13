@@ -1,14 +1,26 @@
 package dev.kpssos.platform.app.it;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import dev.kpssos.contracts.generated.KeConceptUsabilityFailureCode;
+import dev.kpssos.contracts.generated.KeGetConceptUsabilityRequest;
 import dev.kpssos.platform.app.PlatformApplication;
+import dev.kpssos.platform.app.knowledgeengine.KnowledgeEngineBackfillRunner;
+import dev.kpssos.platform.foundation.persistence.ContextBoundDataSource;
 import dev.kpssos.platform.knowledgeengine.KnowledgeEngineRepository;
+import dev.kpssos.platform.knowledgeengine.backfill.AuthoringBackfillService;
+import dev.kpssos.platform.knowledgeengine.query.ConceptUsabilityQueryService;
+import dev.kpssos.platform.knowledgeengine.query.ConceptUsabilityUnavailableException;
+import dev.kpssos.platform.knowledgeengine.query.PostgresConceptUsabilityReadModel;
+import dev.kpssos.platform.questionbank.application.ConceptUsabilityPort;
+import dev.kpssos.platform.questionbank.application.QuestionBankAuthoringService;
 import io.opentelemetry.sdk.metrics.data.MetricData;
 import io.opentelemetry.sdk.testing.exporter.InMemoryMetricReader;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.Statement;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
@@ -17,6 +29,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -37,7 +50,11 @@ import org.testcontainers.utility.DockerImageName;
  *       {@code outcome} label only;
  *   <li>the least-privilege startup guard passes against the real migrated schema and role;
  *   <li>health output never leaks a URL, a credential or the role name;
- *   <li>no public Knowledge Engine route exists (Core stays the authoring authority).
+ *   <li>no public Knowledge Engine route exists (Core stays the authoring authority);
+ *   <li>W5-W: the concept usability query is wired on the runtime pool and answers SHADOW_NOT_READY
+ *       while no backfill has completed; the operator backfill is NOT wired on this normal boot even
+ *       though its DataSource keys are configured (no switch -> no bean, no pool); no Question Bank
+ *       composition bean exists while the Question Bank is off.
  * </ul>
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, classes = PlatformApplication.class)
@@ -68,6 +85,7 @@ class KnowledgeEngineAppIT {
   @Autowired TestRestTemplate rest;
   @Autowired InMemoryMetricReader metricReader;
   @Autowired KnowledgeEngineRepository knowledgeEngineRepository;
+  @Autowired ApplicationContext context;
 
   @DynamicPropertySource
   static void props(DynamicPropertyRegistry registry) {
@@ -79,6 +97,11 @@ class KnowledgeEngineAppIT {
     registry.add("kpss.platform.knowledgeengine.datasource.jdbc-url", DB::getJdbcUrl);
     registry.add("kpss.platform.knowledgeengine.datasource.username", () -> KE_ROLE);
     registry.add("kpss.platform.knowledgeengine.datasource.password", () -> KE_PW);
+    // W5-W: the backfill DataSource keys alone must wire nothing (the operator switch is absent)
+    registry.add("kpss.platform.knowledgeengine.backfill.datasource.jdbc-url", DB::getJdbcUrl);
+    registry.add("kpss.platform.knowledgeengine.backfill.datasource.username", () -> "kpss_knowledge_engine_backfill");
+    registry.add("kpss.platform.knowledgeengine.backfill.datasource.password", () -> "syn_never_used_pw");
+    registry.add("kpss.platform.knowledgeengine.backfill.run-key", () -> "w5w-never-run");
     registry.add("kpss.platform.auth.jwks-uri", () -> "https://kpss-os.test/jwks.json");
     registry.add("kpss.platform.auth.issuer", () -> "https://kpss-os.test/auth/v1");
   }
@@ -179,6 +202,33 @@ class KnowledgeEngineAppIT {
               });
     }
     assertThat(found).as("knowledge_engine.persistence.probe metric is exported via the foundation OTel SDK").isTrue();
+  }
+
+  @Test
+  void theConceptUsabilityQueryIsWiredOnTheRuntimePoolAndFailsClosedUntilABackfillCompletes() {
+    assertThat(context.getBeanNamesForType(PostgresConceptUsabilityReadModel.class)).containsExactly("knowledgeEngineConceptUsabilityReadModel");
+    assertThat(context.getBeanNamesForType(ConceptUsabilityQueryService.class)).containsExactly("knowledgeEngineConceptUsabilityQueryService");
+    KeGetConceptUsabilityRequest request = new KeGetConceptUsabilityRequest();
+    request.setConceptIds(List.of("00000000-0000-4000-8000-0000000c0001"));
+    // the real read model against the real, empty, migrated schema: no completed backfill -> SHADOW_NOT_READY, never UNKNOWN
+    assertThatThrownBy(() -> context.getBean(ConceptUsabilityQueryService.class).getConceptUsability(request))
+        .isInstanceOfSatisfying(
+            ConceptUsabilityUnavailableException.class, e -> assertThat(e.failureCode()).isEqualTo(KeConceptUsabilityFailureCode.SHADOWNOTREADY));
+  }
+
+  @Test
+  void theOperatorBackfillIsNeverWiredOnANormalBoot() {
+    assertThat(context.getBeanNamesForType(AuthoringBackfillService.class)).isEmpty();
+    assertThat(context.getBeanNamesForType(KnowledgeEngineBackfillRunner.class)).isEmpty();
+    assertThat(context.containsBean("knowledgeEngineBackfillDataSource")).isFalse();
+    // exactly one context pool exists: the Knowledge Engine runtime pool
+    assertThat(context.getBeanNamesForType(ContextBoundDataSource.class)).containsExactly("knowledgeEngineDataSource");
+  }
+
+  @Test
+  void noQuestionBankCompositionBeanExistsWhileTheQuestionBankIsOff() {
+    assertThat(context.getBeanNamesForType(QuestionBankAuthoringService.class)).isEmpty();
+    assertThat(context.getBeanNamesForType(ConceptUsabilityPort.class)).isEmpty();
   }
 
   private static void sleep() {
