@@ -104,8 +104,13 @@ public class KnowledgeEngineModule {
 
   /**
    * W5-J read seam (W5-W wiring): the context's OWN runtime pool, SELECT only on {@code
-   * backfill_checkpoint} / {@code concept} / {@code concept_redirect}; readiness follows the completed
-   * backfill watermark until W5-H moves it to the shadow consumer's apply cursor (W3-8).
+   * backfill_checkpoint} / {@code concept} / {@code concept_redirect} / the W5-H apply cursor.
+   * Concept-usability readiness follows the W5-H shadow consumer's own apply cursor ({@code
+   * knowledge_engine_apply_cursor}, consumer {@code knowledge-engine-shadow}, stream {@code global}):
+   * ready at its applied sequence while the stream is active and based on the latest completed
+   * backfill run; at the latest completed watermark while the stream is not yet opened; NOT READY
+   * while a backfill run is in progress, the stream is halted, or a newer completed run has not yet
+   * been rebased onto (W3-8).
    */
   @Bean
   public PostgresConceptUsabilityReadModel knowledgeEngineConceptUsabilityReadModel(

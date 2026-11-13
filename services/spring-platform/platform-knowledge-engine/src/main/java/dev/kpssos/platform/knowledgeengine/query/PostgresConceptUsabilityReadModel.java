@@ -1,5 +1,8 @@
 package dev.kpssos.platform.knowledgeengine.query;
 
+import dev.kpssos.platform.knowledgeengine.shadow.KeShadowConsumer;
+import dev.kpssos.platform.knowledgeengine.shadow.KeShadowCursor;
+import dev.kpssos.platform.knowledgeengine.shadow.ShadowConsumerName;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -15,16 +18,26 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * PostgreSQL adapter for {@link ConceptUsabilityReadModel}, bound to the Knowledge Engine context's OWN
  * {@code ContextBoundDataSource} (runtime role, {@code search_path} pinned to {@code knowledge_engine}).
- * It only SELECTs from three V016 tables — {@code backfill_checkpoint}, {@code concept}, {@code
- * concept_redirect} — and never writes.
+ * It only SELECTs from four tables — {@code backfill_checkpoint}, the V018 {@code knowledge_engine_apply_cursor},
+ * {@code concept}, {@code concept_redirect} — and never writes.
  *
- * <p>All three reads run in ONE read-only REPEATABLE READ transaction, so the readiness verdict, the
- * watermark and the rows describe the same instant.
+ * <p>All reads run in ONE read-only REPEATABLE READ transaction, so the readiness verdict, the applied
+ * sequence and the rows describe the same instant.
  *
- * <p>READINESS: the shadow is ready iff at least one backfill run has {@code status = 'completed'} and
- * no run is {@code in_progress} (a re-backfill in flight means the rows are mid-import). Until the
- * shadow consumer (W5-H) records its own apply cursor, {@code appliedSequence} is the highest completed
- * backfill watermark — the contract's "snapshot watermark right after the backfill".
+ * <p>READINESS follows the shadow consumer's OWN apply cursor (W5-H, brief §7 W3-8). The shadow is ready iff
+ * no backfill run is {@code in_progress} (a re-backfill in flight means the rows are mid-import — fail
+ * closed), at least one run is {@code completed}, and the canonical consumer's ({@link
+ * ShadowConsumerName#KNOWLEDGE_ENGINE_SHADOW}) {@code global} stream cursor is either
+ * <ul>
+ *   <li>absent — the consumer has not opened its stream yet, so the mirror is exactly the latest completed
+ *       snapshot and {@code appliedSequence} is that watermark (the position the consumer opens at); or
+ *   <li>{@code active} AND based on the latest completed run — {@code appliedSequence} is the cursor's
+ *       {@code applied_sequence}.
+ * </ul>
+ * A HALTED cursor (a parity incident or a sequence gap) or a cursor still based on an older run (a newer
+ * backfill completed, the stream is not yet rebased onto it) is NOT READY. "Latest completed" = the completed
+ * run with the highest watermark (ties: latest {@code completed_at}, then {@code run_key}) — the same rule
+ * V018's {@code shadow_open_cursor} uses.
  *
  * <p>Ids reach SQL only after contract validation (lowercase UUID text — no comma, no quote), as one
  * bound parameter split server-side and cast to {@code uuid[]}, so the primary-key index serves the
@@ -34,9 +47,13 @@ import org.springframework.transaction.support.TransactionTemplate;
 public final class PostgresConceptUsabilityReadModel implements ConceptUsabilityReadModel {
 
   private static final String READINESS =
-      "SELECT count(*) FILTER (WHERE status = 'in_progress') AS in_progress,"
-          + " max(watermark) FILTER (WHERE status = 'completed') AS watermark"
-          + " FROM knowledge_engine.backfill_checkpoint";
+      "SELECT (SELECT count(*) FROM knowledge_engine.backfill_checkpoint WHERE status = 'in_progress') AS in_progress,"
+          + " l.run_key AS run_key, l.watermark AS watermark,"
+          + " c.base_run_key AS cursor_base_run_key, c.applied_sequence AS cursor_applied_sequence, c.status AS cursor_status"
+          + " FROM (SELECT 1) AS one"
+          + " LEFT JOIN (SELECT b.run_key, b.watermark FROM knowledge_engine.backfill_checkpoint b WHERE b.status = 'completed'"
+          + " ORDER BY b.watermark DESC, b.completed_at DESC, b.run_key DESC LIMIT 1) AS l ON true"
+          + " LEFT JOIN knowledge_engine.knowledge_engine_apply_cursor c ON c.consumer_name = ? AND c.stream_key = ?";
 
   private static final String STATUSES =
       "SELECT id::text AS id, lifecycle_status FROM knowledge_engine.concept"
@@ -63,7 +80,16 @@ public final class PostgresConceptUsabilityReadModel implements ConceptUsability
     this.tx.setReadOnly(true);
   }
 
-  private record Readiness(long inProgress, Long watermark) {}
+  private record Readiness(long inProgress, String runKey, Long watermark, String cursorBaseRunKey, Long cursorAppliedSequence, String cursorStatus) {
+
+    /** The applied sequence the shadow answers at, or {@code null} when it is NOT READY. */
+    Long appliedSequence() {
+      if (inProgress > 0 || runKey == null || watermark == null) return null;
+      if (cursorStatus == null) return watermark; // the stream is not opened yet: the mirror is the snapshot
+      if (!KeShadowCursor.ACTIVE.equals(cursorStatus) || !runKey.equals(cursorBaseRunKey)) return null;
+      return cursorAppliedSequence;
+    }
+  }
 
   @Override
   public Optional<ConceptUsabilitySnapshot> read(Set<String> conceptIds) {
@@ -78,10 +104,20 @@ public final class PostgresConceptUsabilityReadModel implements ConceptUsability
   private Optional<ConceptUsabilitySnapshot> readInSnapshot(String idList) {
     Readiness readiness =
         jdbc.sql(READINESS)
-            .query((rs, n) -> new Readiness(rs.getLong("in_progress"), rs.getObject("watermark", Long.class)))
+            .params(ShadowConsumerName.KNOWLEDGE_ENGINE_SHADOW.value(), KeShadowConsumer.GLOBAL_STREAM)
+            .query(
+                (rs, n) ->
+                    new Readiness(
+                        rs.getLong("in_progress"),
+                        rs.getString("run_key"),
+                        rs.getObject("watermark", Long.class),
+                        rs.getString("cursor_base_run_key"),
+                        rs.getObject("cursor_applied_sequence", Long.class),
+                        rs.getString("cursor_status")))
             .single();
-    if (readiness.inProgress() > 0 || readiness.watermark() == null) return Optional.empty();
-    if (idList.isEmpty()) return Optional.of(new ConceptUsabilitySnapshot(readiness.watermark(), Map.of(), Map.of()));
+    Long appliedSequence = readiness.appliedSequence();
+    if (appliedSequence == null) return Optional.empty();
+    if (idList.isEmpty()) return Optional.of(new ConceptUsabilitySnapshot(appliedSequence, Map.of(), Map.of()));
 
     Map<String, String> statuses = new HashMap<>();
     jdbc.sql(STATUSES).param(idList).query(rs -> {
@@ -91,6 +127,6 @@ public final class PostgresConceptUsabilityReadModel implements ConceptUsability
     jdbc.sql(REDIRECT_CHAINS).param(idList).query(rs -> {
       redirects.put(rs.getString("from_id"), rs.getString("to_id"));
     });
-    return Optional.of(new ConceptUsabilitySnapshot(readiness.watermark(), statuses, redirects));
+    return Optional.of(new ConceptUsabilitySnapshot(appliedSequence, statuses, redirects));
   }
 }

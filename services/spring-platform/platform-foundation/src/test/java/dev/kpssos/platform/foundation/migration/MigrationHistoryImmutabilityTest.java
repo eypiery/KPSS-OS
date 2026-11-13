@@ -51,6 +51,8 @@ class MigrationHistoryImmutabilityTest {
     PINNED.put("V016__provision_knowledge_engine.sql", "a42acb17b5d92b6d1bc9c7ea19a2bc8d19d5b0cc5dc45f3de06a389d6290f8d0");
     // Wave 5 W5-K — Question Bank provisioning (brief C1: V017 = W5-K)
     PINNED.put("V017__provision_question_bank.sql", "eca99bc912582c256724d05f20c529db45e5204a1a0e96b2602dfaf04fc849ce");
+    // Wave 5 W5-H — Knowledge Engine shadow consumer (brief C1: V018 = W5-H)
+    PINNED.put("V018__knowledge_engine_shadow_consumer.sql", "1c08b4bf5e61babdd38a9cbf0d805a2e2bd52ef3386292764131acbf9b03bd44");
   }
 
   @Test

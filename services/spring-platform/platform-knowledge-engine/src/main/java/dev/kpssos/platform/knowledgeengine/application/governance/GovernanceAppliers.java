@@ -221,7 +221,7 @@ public final class GovernanceAppliers {
       } catch (IllegalArgumentException e) {
         throw new InvalidLegacyFactException("input.entityRef is not a <table>:<uuid> entity reference");
       }
-      KeAuthoringTable table = KeAuthoringTable.fromWire(ref.table());
+      KeAuthoringTable table = ownedTable(ref.table());
       String from = scope.inputText("fromOwnerId");
       String to = scope.inputText("toOwnerId");
       KeApplyScope.toUuid(from, "input.fromOwnerId");
@@ -232,6 +232,39 @@ public final class GovernanceAppliers {
       }
       return new Input(
           entityRef, table, KeApplyScope.toUuid(ref.id(), "input.entityRef id"), from, to, scope.priorText("unitOwnerId"), scope.priorText("domainOwnerId"), target);
+    }
+
+    /**
+     * The owned {@link KeAuthoringTable} of an entity reference's table name (brief §7 W5-2): an unknown table name or a
+     * table without owner columns is an invalid fact ({@link InvalidLegacyFactException}), never an unexpected failure.
+     */
+    static KeAuthoringTable ownedTable(String wire) {
+      KeAuthoringTable table;
+      if (wire == null) {
+        throw new InvalidLegacyFactException("input.entityRef names no table");
+      }
+      try {
+        table = KeAuthoringTable.fromWire(wire);
+      } catch (IllegalArgumentException e) {
+        throw new InvalidLegacyFactException("input.entityRef names an unknown table", e);
+      }
+      try {
+        return GovernanceMirror.owned(table);
+      } catch (IllegalArgumentException e) {
+        throw new InvalidLegacyFactException("input.entityRef names a table without owner columns", e);
+      }
+    }
+
+    /**
+     * True iff the mirror owners are exactly the CAS-observed prior owners, compared null-safely (brief §7 W5-2): a NULL
+     * owner on either side is a stale prior state, never an unexpected failure.
+     */
+    static boolean priorOwnersHold(GovernanceMirror.Owners owners, String priorUnit, String priorDomain) {
+      return owners != null
+          && owners.unitOwnerId() != null
+          && owners.domainOwnerId() != null
+          && Objects.equals(lower(owners.unitOwnerId()), lower(priorUnit))
+          && Objects.equals(lower(owners.domainOwnerId()), lower(priorDomain));
     }
 
     /** Core: the column(s) still holding {@code from} — both, unit, domain, or none ({@code owner_mismatch}). */
@@ -253,9 +286,7 @@ public final class GovernanceAppliers {
       GovernanceMirror mirror = new GovernanceMirror(scope);
       Optional<GovernanceMirror.Owners> owners = mirror.owners(in.table(), in.artifactId());
       scope.expectRule(owners.isPresent(), "not_found: the " + in.table().wireValue() + " is not in the mirror");
-      scope.expectPriorState(
-          owners.get().unitOwnerId().equals(lower(in.priorUnit())) && owners.get().domainOwnerId().equals(lower(in.priorDomain())),
-          "the mirror owners differ from generated.prior");
+      scope.expectPriorState(priorOwnersHold(owners.get(), in.priorUnit(), in.priorDomain()), "the mirror owners differ from generated.prior");
       String target = deriveTarget(lower(in.fromOwnerId()), lower(in.priorUnit()), lower(in.priorDomain()));
       scope.expectRule(target != null, "owner_mismatch: fromOwnerId holds neither owner column");
       scope.expectRule(Objects.equals(target, in.target()), "the mirror derives the " + target + " target, Core recorded " + in.target());
@@ -285,7 +316,7 @@ public final class GovernanceAppliers {
     }
 
     private static String lower(String uuid) {
-      return uuid.toLowerCase(java.util.Locale.ROOT);
+      return uuid == null ? null : uuid.toLowerCase(java.util.Locale.ROOT);
     }
   }
 

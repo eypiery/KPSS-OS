@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import dev.kpssos.platform.knowledgeengine.shadow.KeShadowSchema;
 import dev.kpssos.platform.foundation.testsupport.MigrationInventory;
 import dev.kpssos.platform.knowledgeengine.KnowledgeEngineProvisioning.Fixtures;
 import java.io.IOException;
@@ -124,8 +125,11 @@ class KnowledgeEngineSchemaIT {
           .isEqualTo(1);
       List<String> tables =
           jdbc.sql("SELECT table_name FROM information_schema.tables WHERE table_schema = 'knowledge_engine' ORDER BY table_name").query(String.class).list();
-      assertThat(tables).containsExactlyInAnyOrderElementsOf(KnowledgeEngineSchema.allTables());
-      assertThat(tables).hasSize(36);
+      // V016's 36 tables plus the four W5-H shadow consumer tables of V018 (receipt, apply cursor, parity incident / report)
+      List<String> expectedTables = new ArrayList<>(KnowledgeEngineSchema.allTables());
+      expectedTables.addAll(KeShadowSchema.TABLES);
+      assertThat(tables).containsExactlyInAnyOrderElementsOf(expectedTables);
+      assertThat(tables).hasSize(40);
 
       Set<String> manifestTables = new TreeSet<>();
       manifest.path("tables").forEach(t -> manifestTables.add(t.path("name").asText()));
@@ -138,7 +142,7 @@ class KnowledgeEngineSchemaIT {
                   .query(String.class)
                   .list())
           .containsExactlyElementsOf(expected);
-      assertThat(expected).contains("001", "015", "016");
+      assertThat(expected).contains("001", "015", "016", "018");
     }
   }
 
@@ -310,8 +314,8 @@ class KnowledgeEngineSchemaIT {
           .as("no FK from any other schema into the Knowledge Engine")
           .isZero();
       assertThat(jdbc.sql(fkBetweenSchemas + "tn.nspname = 'knowledge_engine' AND rn.nspname = 'knowledge_engine'").query(Long.class).single())
-          .as("exactly the mirror's Core FKs + the map -> content_version link")
-          .isEqualTo(manifestForeignKeyCount() + 1L);
+          .as("exactly the mirror's Core FKs + the map -> content_version link + V018's cursor -> incident and receipt -> cursor")
+          .isEqualTo(manifestForeignKeyCount() + 3L);
     }
   }
 
