@@ -12,18 +12,22 @@ import dev.kpssos.contracts.generated.KeGetConceptUsabilityResponse;
 import dev.kpssos.contracts.generated.QuestionBankCommandFailureCode;
 import dev.kpssos.contracts.generated.QuestionBankPublishQuestionResponse;
 import dev.kpssos.platform.app.PlatformApplication;
+import dev.kpssos.platform.app.curriculum.KnowledgeEngineConceptCatalogs;
 import dev.kpssos.platform.app.knowledgeengine.KnowledgeEngineBackfillRunner;
+import dev.kpssos.platform.app.questionbank.QuestionBankBaselineImportRunner;
 import dev.kpssos.platform.app.questionbank.InProcessExamVersionLookup;
 import dev.kpssos.platform.app.questionbank.KnowledgeEngineConceptUsabilityPort;
 import dev.kpssos.platform.examcatalog.ExamCatalogPublicationService;
 import dev.kpssos.platform.examcatalog.ExamVersion;
 import dev.kpssos.platform.foundation.persistence.ContextBoundDataSource;
+import dev.kpssos.platform.knowledgeengine.KnowledgeEngineBackfillPrivilegeGuard;
 import dev.kpssos.platform.knowledgeengine.backfill.AuthoringBackfillService;
 import dev.kpssos.platform.knowledgeengine.backfill.AuthoringBackfillService.Outcome;
 import dev.kpssos.platform.questionbank.application.ConceptUsabilityPort;
 import dev.kpssos.platform.questionbank.application.ConceptUsabilityUnavailableException;
 import dev.kpssos.platform.questionbank.application.ExamVersionLookup;
 import dev.kpssos.platform.questionbank.application.QuestionBankAuthoringService;
+import dev.kpssos.platform.questionbank.baseline.BaselineQuestionImporter;
 import dev.kpssos.platform.questionbank.delivery.LearnerQuestionDelivery;
 import dev.kpssos.platform.questionbank.derivation.DerivedQuestionArtifacts;
 import dev.kpssos.platform.questionbank.derivation.PostgresQuestionVersionSecretReader;
@@ -185,6 +189,44 @@ class Wave5CompositionAppIT {
     assertThat(context.getBean(ConceptUsabilityPort.class)).isInstanceOf(KnowledgeEngineConceptUsabilityPort.class);
     assertThat(context.getBean(ExamVersionLookup.class)).isInstanceOf(InProcessExamVersionLookup.class);
     assertThat(context.getBean(QuestionVersionSecretReader.class)).isInstanceOf(PostgresQuestionVersionSecretReader.class);
+    // W5-W2: the backfill-role guard rides the backfill wiring; the baseline import and the Curriculum bridge have their
+    // own switches / contexts, which are off here — the Question Bank being wired is not enough
+    assertThat(context.getBeanNamesForType(KnowledgeEngineBackfillPrivilegeGuard.class)).containsExactly("knowledgeEngineBackfillPrivilegeGuard");
+    assertThat(context.getBeanNamesForType(BaselineQuestionImporter.class)).isEmpty();
+    assertThat(context.getBeanNamesForType(QuestionBankBaselineImportRunner.class)).isEmpty();
+    assertThat(context.getBeanNamesForType(KnowledgeEngineConceptCatalogs.class)).isEmpty();
+  }
+
+  @Test
+  void aShadowIntegrityFailureIsLoggedAndCountedBeforeItIsMappedToNotReady() throws Exception {
+    // a redirect cycle is a state Core's M-09 rule forbids: the query fails its integrity check
+    try (Connection c = admin(); Statement s = c.createStatement()) {
+      s.execute(
+          "INSERT INTO knowledge_engine.concept_redirect (from_concept_id, to_concept_id) VALUES ('"
+              + KnowledgeEngineSnapshotPages.DRAFT + "', '" + KnowledgeEngineSnapshotPages.DEPRECATED + "'), ('"
+              + KnowledgeEngineSnapshotPages.DEPRECATED + "', '" + KnowledgeEngineSnapshotPages.DRAFT + "')");
+    }
+    long before = integrityFailures();
+    try {
+      assertThatThrownBy(() -> context.getBean(ConceptUsabilityPort.class).getConceptUsability(usability(KnowledgeEngineSnapshotPages.DRAFT)))
+          .isInstanceOf(ConceptUsabilityUnavailableException.class)
+          .hasCauseInstanceOf(dev.kpssos.platform.knowledgeengine.query.ConceptUsabilityIntegrityException.class);
+      assertThat(integrityFailures()).as("the integrity counter moved before the not-ready mapping").isEqualTo(before + 1);
+    } finally {
+      try (Connection c = admin(); Statement s = c.createStatement()) {
+        s.execute(
+            "DELETE FROM knowledge_engine.concept_redirect WHERE from_concept_id IN ('"
+                + KnowledgeEngineSnapshotPages.DRAFT + "', '" + KnowledgeEngineSnapshotPages.DEPRECATED + "')");
+      }
+    }
+  }
+
+  private long integrityFailures() {
+    return context.getBean(InMemoryMetricReader.class).collectAllMetrics().stream()
+        .filter(m -> m.getName().equals(KnowledgeEngineConceptUsabilityPort.INTEGRITY_METRIC))
+        .flatMap(m -> m.getLongSumData().getPoints().stream())
+        .mapToLong(p -> p.getValue())
+        .sum();
   }
 
   @Test

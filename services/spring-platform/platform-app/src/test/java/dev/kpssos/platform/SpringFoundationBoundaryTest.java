@@ -282,6 +282,48 @@ class SpringFoundationBoundaryTest {
           .resideInAPackage("..platform.knowledgeengine.backfill..")
           .because("W5-W: the authoring backfill is an operator one-shot behind its own switch, never part of normal boot");
 
+  /** W5-W2: the Question Bank baseline import is wired and run only by the Question Bank composition package. */
+  @ArchTest
+  static final ArchRule only_the_question_bank_composition_reaches_the_baseline_import =
+      noClasses()
+          .that()
+          .resideInAPackage("..platform.app..")
+          .and()
+          .resideOutsideOfPackage("..platform.app.questionbank..")
+          .should()
+          .dependOnClassesThat()
+          .resideInAPackage("..platform.questionbank.baseline..")
+          .because("W5-W2: the baseline import is an operator one-shot behind its own switch, never part of normal boot");
+
+  /**
+   * W5-W2: the Curriculum composition bridges to the Knowledge Engine ONLY through its in-process query package
+   * ({@code knowledgeEngine.getConceptUsability} v1); Curriculum itself still never depends on the Knowledge Engine.
+   */
+  @ArchTest
+  static final ArchRule curriculum_composition_reaches_the_knowledge_engine_only_through_its_query =
+      noClasses()
+          .that()
+          .resideInAPackage("..platform.app.curriculum..")
+          .should()
+          .dependOnClassesThat(
+              DescribedPredicate.describe(
+                  "a Knowledge Engine class outside knowledgeengine.query",
+                  clazz ->
+                      clazz.getPackageName().startsWith("dev.kpssos.platform.knowledgeengine")
+                          && !clazz.getPackageName().startsWith("dev.kpssos.platform.knowledgeengine.query")))
+          .because("W5-W2: the concept catalog is answered by the published KE query only (§M28)");
+
+  /** W5-W2: the shadow consumer stays unwired in Wave 5 (brief §7 W6-2 / W6-4) — no app class names it. */
+  @ArchTest
+  static final ArchRule the_composition_never_wires_the_shadow_consumer =
+      noClasses()
+          .that()
+          .resideInAPackage("dev.kpssos.platform.app..")
+          .should()
+          .dependOnClassesThat()
+          .resideInAPackage("..platform.knowledgeengine.shadow..")
+          .because("W5-W2: the Knowledge Engine shadow consumer is not wired in Wave 5 (tests assemble it)");
+
   /** W5-W: the W5-L stub concept port is a test double; production wiring never names it. */
   @ArchTest
   static final ArchRule the_composition_never_wires_the_stub_concept_port =

@@ -2,6 +2,7 @@ package dev.kpssos.platform.app.questionbank;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.kpssos.platform.examcatalog.ExamCatalogRepository;
+import dev.kpssos.platform.foundation.logging.StructuredLogger;
 import dev.kpssos.platform.foundation.outbox.OutboxStore;
 import dev.kpssos.platform.foundation.persistence.ContextBoundDataSource;
 import dev.kpssos.platform.knowledgeengine.query.ConceptUsabilityQueryService;
@@ -13,6 +14,7 @@ import dev.kpssos.platform.questionbank.derivation.PostgresPublishedQuestionVers
 import dev.kpssos.platform.questionbank.derivation.PostgresQuestionVersionSecretReader;
 import dev.kpssos.platform.questionbank.derivation.QuestionArtifactDeriver;
 import dev.kpssos.platform.questionbank.derivation.QuestionVersionSecretReader;
+import io.opentelemetry.api.OpenTelemetry;
 import java.time.Clock;
 import java.util.UUID;
 import org.springframework.beans.factory.ObjectProvider;
@@ -58,9 +60,12 @@ public class QuestionBankCompositionConfiguration {
   }
 
   @Bean
-  public ConceptUsabilityPort questionBankConceptUsabilityPort(ObjectProvider<ConceptUsabilityQueryService> conceptUsabilityQuery) {
+  public ConceptUsabilityPort questionBankConceptUsabilityPort(
+      ObjectProvider<ConceptUsabilityQueryService> conceptUsabilityQuery, StructuredLogger structuredLogger, OpenTelemetry openTelemetry) {
     ConceptUsabilityQueryService query = conceptUsabilityQuery.getIfAvailable();
-    return query != null ? new KnowledgeEngineConceptUsabilityPort(query) : new UnconfiguredKnowledgeEngineConceptUsabilityPort();
+    return query != null
+        ? new KnowledgeEngineConceptUsabilityPort(query, structuredLogger, openTelemetry)
+        : new UnconfiguredKnowledgeEngineConceptUsabilityPort();
   }
 
   @Bean

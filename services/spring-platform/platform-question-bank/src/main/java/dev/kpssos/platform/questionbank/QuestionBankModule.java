@@ -46,6 +46,11 @@ import org.springframework.jdbc.datasource.DataSourceTransactionManager;
  * dev.kpssos.platform.app.questionbank.QuestionBankCompositionConfiguration}) behind this same switch,
  * because their concept-usability and exam-version ports are implemented over sibling contexts this
  * module may not depend on (§M28). They bind the pools declared here by the same explicit qualifiers.
+ *
+ * <p>W5-W2 (§7 W5-8 (a)): the W5-N {@code baseline.BaselineQuestionImporter} is registered by the
+ * composition root ({@code dev.kpssos.platform.app.questionbank.QuestionBankBaselineImportConfiguration})
+ * behind its own explicit operator switch {@code kpss.platform.questionbank.baseline-import.enabled}
+ * (default false) — never on a normal boot, and never merely because this context is wired.
  */
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnProperty(prefix = "kpss.platform.questionbank.datasource", name = "jdbc-url")

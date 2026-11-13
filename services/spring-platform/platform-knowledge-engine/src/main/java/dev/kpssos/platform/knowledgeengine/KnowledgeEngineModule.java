@@ -40,7 +40,10 @@ import org.springframework.jdbc.datasource.DataSourceTransactionManager;
  * PostgresConceptUsabilityReadModel} on the runtime pool (read-only, no connection until queried) and
  * {@link ConceptUsabilityQueryService}. The operator authoring backfill (W5-F) is wired by the
  * composition root ({@code dev.kpssos.platform.app.knowledgeengine}) behind its own explicit switch
- * {@code kpss.platform.knowledgeengine.backfill.enabled} — never on a normal boot.
+ * {@code kpss.platform.knowledgeengine.backfill.enabled} — never on a normal boot. W5-W2 adds the
+ * import-only identity's exact-boundary gate ({@link KnowledgeEngineBackfillPrivilegeGuard}), wired with
+ * the backfill and enforced by its runner before the first import; the W5-H shadow consumer stays
+ * unwired in Wave 5 (brief §7 W6-2 / W6-4).
  *
  * <p>Every bean binds the runtime pool by an explicit {@code @Qualifier}, never by type, so the
  * optional import-only backfill pool can never be picked up by a runtime bean.

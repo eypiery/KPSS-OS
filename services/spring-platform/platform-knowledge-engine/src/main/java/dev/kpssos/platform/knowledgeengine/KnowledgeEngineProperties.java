@@ -15,7 +15,8 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * context is active AND {@code backfill.enabled=true}; it then requires its own import-only
  * DataSource ({@code backfill.datasource.*}, role {@code kpss_knowledge_engine_backfill}), a local
  * exporter snapshot directory and a run key. Setting {@code backfill.datasource.*} alone opens no
- * connection.
+ * connection. Before importing, the runner verifies that identity against its exact V016 boundary
+ * ({@link KnowledgeEngineBackfillPrivilegeGuard}, W5-W2) and refuses to run on any drift.
  */
 @ConfigurationProperties(prefix = "kpss.platform.knowledgeengine")
 public record KnowledgeEngineProperties(Datasource datasource, Backfill backfill) {

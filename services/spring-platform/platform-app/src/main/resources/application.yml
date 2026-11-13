@@ -158,6 +158,12 @@ kpss:
     #   KPSS_PLATFORM_KNOWLEDGEENGINE_BACKFILL_RUN_KEY — the restartable run key (a completed key is a no-op).
     #   Optional: _PAGE_LIMIT (1-1000, default 1000), _PUBLICATION_BATCH (default 200).
     # Setting the backfill datasource keys alone wires nothing and opens no connection.
+    # Before it imports anything the runner checks the import-only role against its EXACT V016 boundary
+    # (KnowledgeEngineBackfillPrivilegeGuard, W5-W2): an under- or over-privileged role (an extra grant, a role
+    # membership, any grant on the V018 shadow objects) aborts startup and nothing is imported.
+    # Curriculum <-> Knowledge Engine bridge (W5-W2, dev.kpssos.platform.app.curriculum): present ONLY when BOTH the
+    # Curriculum Registry and the Knowledge Engine contexts are wired; it hands out SpringKeShadowConceptCatalog views
+    # answered by the in-process KE concept usability query. No key, no route, nothing runs at startup.
     # Question Bank bounded context (Wave 5 W5-K, §M15.3 / §M28) — NO keys are declared here on purpose (same discipline
     # as above): dev.kpssos.platform.questionbank.QuestionBankModule is
     # @ConditionalOnProperty(kpss.platform.questionbank.datasource.jdbc-url) and OFF by default. It is wired ONLY when
@@ -179,3 +185,11 @@ kpss:
     # Catalog when that context is wired (else every mapping is refused); concept ids against the in-process Knowledge
     # Engine query when that context is wired (else every submit/publish is refused CONCEPT_USABILITY_UNAVAILABLE). The
     # secure grading artifact needs the secure reader above; without it only learner-safe artifacts are derived.
+    # OPERATOR baseline import (W5-N importer, wired by W5-W2 in dev.kpssos.platform.app.questionbank) — OFF by default
+    # and never part of a normal boot: wired ONLY when the context is wired AND
+    # KPSS_PLATFORM_QUESTIONBANK_BASELINE_IMPORT_ENABLED=true. It then imports the checked-in @kpss/study-content pool
+    # ONCE at startup through the runtime role above, in one transaction (questions + versions + answer keys + map rows +
+    # one outbox event per version), and aborts startup on any refusal (fail closed, nothing written). Idempotent: an
+    # already-imported revision writes nothing. Optional KPSS_PLATFORM_QUESTIONBANK_BASELINE_IMPORT_RESOURCE names one
+    # classpath file baseline/study-content-pool.<revision>.json (default: the revision baseline/study-content-pool.current
+    # names).

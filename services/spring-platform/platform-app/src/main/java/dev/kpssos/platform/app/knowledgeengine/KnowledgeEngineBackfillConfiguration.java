@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.kpssos.platform.foundation.logging.StructuredLogger;
 import dev.kpssos.platform.foundation.persistence.ContextBoundDataSource;
 import dev.kpssos.platform.foundation.persistence.PlatformConfigurationException;
+import dev.kpssos.platform.knowledgeengine.KnowledgeEngineBackfillPrivilegeGuard;
 import dev.kpssos.platform.knowledgeengine.KnowledgeEngineProperties;
 import dev.kpssos.platform.knowledgeengine.KnowledgeEngineSchema;
 import dev.kpssos.platform.knowledgeengine.backfill.AuthoringBackfillService;
@@ -24,6 +25,9 @@ import org.springframework.context.annotation.Configuration;
  * AuthoringBackfillService#BACKFILL_CONTEXT}, role {@code kpss_knowledge_engine_backfill}, schema pinned to {@code
  * knowledge_engine}). It is never the runtime pool: the runtime beans of {@code KnowledgeEngineModule} bind theirs by
  * qualifier, and this configuration refuses a backfill identity equal to the runtime one.
+ *
+ * <p>The runner verifies the import-only identity against its exact V016 boundary ({@link
+ * KnowledgeEngineBackfillPrivilegeGuard}, WAVE5_EXECUTION_BRIEF §7 W5-8 (b)) before it imports anything.
  *
  * <p>Every required setting is checked before a pool exists; a missing or unusable one aborts startup (fail closed)
  * instead of silently skipping the run the operator asked for.
@@ -84,10 +88,22 @@ public class KnowledgeEngineBackfillConfiguration {
         AuthoringBackfillService.CommitHook.NONE);
   }
 
+  /** The exact-boundary gate of the import-only identity; the runner enforces it before the first import.
+   * Declared after the service so every settings check (page limit, batch) still refuses startup first. */
+  @Bean
+  public KnowledgeEngineBackfillPrivilegeGuard knowledgeEngineBackfillPrivilegeGuard(
+      @Qualifier("knowledgeEngineBackfillDataSource") ContextBoundDataSource knowledgeEngineBackfillDataSource, StructuredLogger structuredLogger) {
+    return new KnowledgeEngineBackfillPrivilegeGuard(knowledgeEngineBackfillDataSource, structuredLogger);
+  }
+
   @Bean
   public KnowledgeEngineBackfillRunner knowledgeEngineBackfillRunner(
-      AuthoringBackfillService knowledgeEngineAuthoringBackfillService, KnowledgeEngineProperties properties, StructuredLogger structuredLogger) {
-    return new KnowledgeEngineBackfillRunner(knowledgeEngineAuthoringBackfillService, requireRunKey(properties.backfill()), structuredLogger);
+      @Qualifier("knowledgeEngineBackfillPrivilegeGuard") KnowledgeEngineBackfillPrivilegeGuard knowledgeEngineBackfillPrivilegeGuard,
+      AuthoringBackfillService knowledgeEngineAuthoringBackfillService,
+      KnowledgeEngineProperties properties,
+      StructuredLogger structuredLogger) {
+    return new KnowledgeEngineBackfillRunner(
+        knowledgeEngineBackfillPrivilegeGuard, knowledgeEngineAuthoringBackfillService, requireRunKey(properties.backfill()), structuredLogger);
   }
 
   private static Path requireSnapshotDirectory(KnowledgeEngineProperties.Backfill backfill) {
