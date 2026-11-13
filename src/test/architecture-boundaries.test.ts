@@ -1275,6 +1275,7 @@ describe("Architecture Boundaries & Anti-Corruption Layer Guards", () => {
       expect(fullResult.passed).toBe(true);
       expect(fullResult.unexpectedViolations).toHaveLength(0);
       expect(fullResult.totalFilesScanned).toBeGreaterThan(1400);
-    });
+      // Whole-repo AST scan: ~12 s alone, over the 30 s default under the full parallel suite.
+    }, 120_000);
   });
 });
