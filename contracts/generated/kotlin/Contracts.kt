@@ -1642,6 +1642,84 @@ data class QuestionBankPublishedOption(
     val text: String // required
 )
 
+// The LEARNER-FACING view of one QuestionVersion (Content Delivery, Node). CLOSED at every level. Carries the question exactly as a learner may see it BEFORE answering: the stem, the options {id, text} in the stored order, the difficulty, the measured concept ids and the rationale only when its release policy is ALWAYS (decision T7). Never the answer key, rubric, unreleased rationale or any correctness marker.
+data class LearnerQuestionArtifact(
+    val questionVersionId: String, // required
+    val subject: QuestionBankSubject, // required
+    val stem: String, // required
+    val options: List<QuestionBankPublishedOption>, // required
+    val difficulty: String?, // required, nullable
+    val conceptIds: List<String>, // required
+    val releasedRationale: String? // required, nullable
+)
+
+// The question as Assessment (Spring) serves it inside an attempt: the learner-safe content pinned by its content hash plus the attempt metadata (question id, publish sequence, release policy — whether post-answer feedback may later be released from the secure plane). CLOSED at every level; no answer-key, rubric or correctness field.
+data class AttemptServingQuestionSnapshot(
+    val questionVersionId: String, // required
+    val questionId: String, // required
+    val publishSequence: Long, // required
+    val contentHash: String, // required
+    val subject: QuestionBankSubject, // required
+    val stem: String, // required
+    val options: List<QuestionBankPublishedOption>, // required
+    val difficulty: String?, // required, nullable
+    val conceptIds: List<String>, // required
+    val rationaleReleasePolicy: QuestionBankRationaleReleasePolicy // required
+)
+
+// SECURE PLANE ONLY (Assessment grading; server-only, never public, never sent to a browser): the answer key, the rubric and both rationales of one QuestionVersion, pinned by its content hash. Derived only by the Question Bank deriver from the secure DataSource (decision T6).
+data class SecureGradingArtifact(
+    val questionVersionId: String, // required
+    val contentHash: String, // required
+    val rationaleReleasePolicy: QuestionBankRationaleReleasePolicy, // required
+    val answerKey: SecureGradingAnswerKey, // required
+    val rubric: Any?, // required
+    val releasedRationale: String?, // required, nullable
+    val unreleasedRationale: String? // required, nullable
+)
+
+// `question_version_secret.answer_key`: the id of the correct option (one of the version's option ids).
+data class SecureGradingAnswerKey(
+    val correctOptionId: String // required
+)
+
+// The learner-safe projection of one published Knowledge Engine `assessment` block (decision D3: `correct_answer` stays in the KE block body; learners get this ALLOW-LIST projection only). Allowed: the block identity and version, the stem, the option texts in the authored order, `measured_lo` and the difficulty, and the block's outgoing edges of the learner edge types. Everything else in the open block body is dropped — `correct_answer`, `answer_rationale`, solution references (`worked_example`), distractor metadata, any per-option correctness marker — and `misconception` edges (which tie a distractor to the misconception it encodes) are dropped too. CLOSED at every level.
+data class KeAssessmentLearnerProjection(
+    val blockId: String, // required
+    val blockType: String, // required
+    val version: String, // required
+    val stem: String, // required
+    val options: List<KeAssessmentLearnerOption>, // required
+    val measuredLo: String?, // required, nullable
+    val difficulty: String?, // required, nullable
+    val edges: List<KeAssessmentLearnerEdge> // required
+)
+
+// One learner-visible option text — no correctness marker can exist here.
+data class KeAssessmentLearnerOption(
+    val text: String // required
+)
+
+// One outgoing learner edge of the assessment block.
+data class KeAssessmentLearnerEdge(
+    val edgeType: KeAssessmentLearnerEdgeType, // required
+    val toId: String // required
+)
+
+// The KE edge types a learner projection keeps — an allow-list of the ratified Core types (Content Spec §3.3). `misconception` is never kept (it encodes which option is a distractor); `contradicts` and `formulaOf` are not assessment learner edges.
+enum class KeAssessmentLearnerEdgeType(val wireValue: String) {
+    Requires("requires"),
+    RelatedTo("relatedTo"),
+    Elaborates("elaborates"),
+    ExampleOf("exampleOf");
+
+    companion object {
+        fun fromWire(value: String): KeAssessmentLearnerEdgeType =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown KeAssessmentLearnerEdgeType wire value: $value")
+    }
+}
+
 data class SubmitSrReviewRequest(
     val srItemId: String, // required
     val result: SrReviewResult // required

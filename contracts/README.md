@@ -264,6 +264,37 @@ Contract tests: `packages/contracts/src/__tests__/question-bank-contracts.test.t
 `neutral-contracts.test.ts` and the compile-time locks in `neutral-parity.ts`) and the Java
 `QuestionBankContractTest` in `platform-question-bank`.
 
+## Wave 5 W5-M — derived question artifacts and the answer-key leak contract
+
+`docs/architecture/WAVE5_EXECUTION_BRIEF.md` §4 "W5-M" (plan `WAVE5_KE_QB_PLAN.md` §2.4,
+roadmap M15.4 exit item "contract test proves no answer-key leakage"; correction C16,
+decisions T6 / T7 / D3, window decision W2-6). One shared module, no transport bound:
+
+| Module | Kind | What it pins |
+|---|---|---|
+| `shared/question-delivery.v1.json` | shared | `LearnerQuestionArtifact` (Content Delivery) and `AttemptServingQuestionSnapshot` (Assessment attempt serving): the two LEARNER-FACING artifacts derived from one QuestionVersion, closed at every level; `SecureGradingArtifact` + `SecureGradingAnswerKey` (secure plane: answer key, rubric, both rationales); `KeAssessmentLearnerProjection` (+ option / edge / edge-type) — the allow-list learner projection of a KE `assessment` block (D3) |
+
+The Spring producer is `questionbank.derivation.QuestionArtifactDeriver` — the only reader of
+`question_version_secret`, through the secure DataSource (T6); `questionbank.delivery` reads
+derived artifacts only (W2-6). V017 has no derived-artifact table, so artifacts are derived on
+read. The KE projection is `knowledgeengine.projection.AssessmentDeliveryProjection`.
+
+**The learner key ban** (C16 — scoped to the learner artifacts and the QB published event,
+never global): no property name matching `answer*`, `correct*`, `is_correct`, `rubric*`,
+`unreleased*`, `answer_rationale`, `solution*`, `grading*`, `explanation*`, `why_wrong`,
+`distractor(s)`, `misconception*`, `scoring*` (case-insensitive) at any depth.
+
+**Golden vectors** (`contracts/conformance/question-delivery.*.golden.json`, synthetic):
+`artifacts` (canary scenarios: published rows, secret rows, event payloads, the three derived
+artifacts, secret sentinels, the every-correct-position permutation set and rejected pairs) and
+`ke-assessment-projection` (blocks + edges with sentinels in stripped material, projections and
+rejected blocks). Leak suite: `packages/contracts/src/__tests__/answer-key-leak.test.ts`,
+`services/content-api/src/__tests__/content-api.test.ts` (public route scan),
+`packages/study-content/src/__tests__/content-drift.test.ts` (test 6) and the Java
+`AnswerKeyLeakContractTest` / `LearnerSafetyTest` / `QuestionArtifactDerivationIT` /
+`QuestionBankArchTest` (`platform-question-bank`) and `AssessmentDeliveryProjectionTest`
+(`platform-knowledge-engine`).
+
 ## What is NOT in scope here
 
 The outbox relay (M9.3), the work queue (M9.4), workload identity (M9.5), and any

@@ -2,6 +2,40 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { createContentApp, type ContentAppInstance } from "../app.js";
 import { ContentServiceClient } from "../../../../src/lib/api-edge/content-client.js";
 import type { ContentHealthResponse } from "@kpss/contracts";
+import { getCatalog, getPlayableLessons, getQuestionPool } from "@kpss/study-content";
+
+/**
+ * W5-M (e) — the public / secure route classification of Content Delivery (WAVE5_EXECUTION_BRIEF §4 "W5-M", M15.4 exit
+ * item "contract test proves no answer-key leakage"). Every registered route is in exactly one class; adding a route
+ * without classifying it fails test 12.
+ */
+const PUBLIC_ROUTES = [
+  "GET /v1/meta",
+  "GET /v1/content/version",
+  "GET /v1/content/catalog",
+  "GET /v1/subjects",
+  "GET /v1/subjects/:slug/topics",
+  "GET /v1/topics/:slug",
+] as const;
+const HEALTH_ROUTES = ["GET /health/live", "GET /health/ready"] as const;
+/** Service-authenticated routes that legitimately return answer material (the Game Engine's authoritative pool). */
+const SECURE_ROUTES = ["POST /v1/internal/game/question-sets"] as const;
+
+/** A key a public Content Delivery response may never carry, at any depth (answer material of the study pool). */
+const FORBIDDEN_PUBLIC_KEY =
+  /^(answer.*|correct.*|is_?correct|challenge.*|why_?wrong|options?|distractors?|explanation.*|prompt|rubric.*|solution.*|grading.*|items?)$/i;
+
+/** Every forbidden key (as a path) and every string value of a JSON value. */
+function scanJson(node: unknown, where = "$", acc: { keys: string[]; strings: Array<[string, string]> } = { keys: [], strings: [] }) {
+  if (Array.isArray(node)) node.forEach((child, i) => scanJson(child, `${where}[${i}]`, acc));
+  else if (node && typeof node === "object") {
+    for (const [k, child] of Object.entries(node)) {
+      if (FORBIDDEN_PUBLIC_KEY.test(k)) acc.keys.push(`${where}.${k}`);
+      scanJson(child, `${where}.${k}`, acc);
+    }
+  } else if (typeof node === "string") acc.strings.push([where, node]);
+  return acc;
+}
 
 describe("CONTENT-SERVICE-EXTRACT-A: Content API Independent Tests", () => {
   let app: ContentAppInstance;
@@ -182,5 +216,75 @@ describe("CONTENT-SERVICE-EXTRACT-A: Content API Independent Tests", () => {
         topicSlug: "nonexistent-topic-xyz",
       }),
     ).rejects.toThrow();
+  });
+it("12. Route classification: every registered route is public, health or secure — nothing unclassified", () => {
+    const registered = [...(app.server as unknown as { routes: Map<string, unknown> }).routes.keys()].sort();
+    expect(registered).toEqual([...PUBLIC_ROUTES, ...HEALTH_ROUTES, ...SECURE_ROUTES].sort());
+    // the secure route is the only POST and the only /internal/ route
+    expect(registered.filter((r) => r.startsWith("POST ") || r.includes("/internal/"))).toEqual([...SECURE_ROUTES]);
+  });
+
+  it("13. Public routes: recursive key AND value scan proves no answer material is served (all 6 routes, every slug)", async () => {
+    const lessons = getPlayableLessons();
+    const pool = getQuestionPool();
+    // the answer material of the corpus: challenge answers / questions, why-wrong feedback, pool answers and prompts,
+    // and the post-answer ("hata") explanations
+    const secretValues = new Set<string>();
+    const secretTexts: string[] = [];
+    for (const l of lessons) {
+      for (const s of l.sections) {
+        if (s.challenge) {
+          secretValues.add(s.challenge.answer);
+          secretValues.add(s.challenge.question);
+        }
+        if (s.whyWrong) {
+          secretValues.add(s.whyWrong);
+          secretTexts.push(s.whyWrong);
+        }
+      }
+    }
+    for (const item of pool) {
+      secretValues.add(item.correct);
+      secretValues.add(item.prompt);
+      if (item.explanation.kind === "hata") {
+        secretValues.add(item.explanation.text);
+        secretTexts.push(item.explanation.text);
+      }
+    }
+    expect(secretValues.size).toBeGreaterThan(400);
+
+    const paths = ["/health/live", "/health/ready", "/v1/meta", "/v1/content/version", "/v1/content/catalog", "/v1/subjects"];
+    for (const subject of getCatalog().subjects) paths.push(`/v1/subjects/${encodeURIComponent(subject.slug)}/topics`);
+    for (const lesson of lessons) paths.push(`/v1/topics/${encodeURIComponent(lesson.topicSlug)}`);
+    expect(paths.length).toBe(6 + 5 + 64);
+
+    const covered = new Set<string>();
+    for (const p of paths) {
+      const res = await fetch(`${baseUrl}${p}`);
+      expect(res.status, p).toBe(200);
+      const body = (await res.json()) as unknown;
+      const { keys, strings } = scanJson(body);
+      expect(keys, `${p} forbidden keys`).toEqual([]);
+      for (const [where, value] of strings) {
+        expect(secretValues.has(value), `${p} ${where} serves answer material`).toBe(false);
+        for (const t of secretTexts) if (t.length >= 20) expect(value.includes(t), `${p} ${where} embeds feedback text`).toBe(false);
+      }
+      covered.add(p.startsWith("/v1/subjects/") ? "GET /v1/subjects/:slug/topics" : p.startsWith("/v1/topics/") ? "GET /v1/topics/:slug" : `GET ${p}`);
+    }
+    expect([...covered].sort()).toEqual([...PUBLIC_ROUTES, ...HEALTH_ROUTES].sort());
+  });
+
+  it("14. Secure route: internal-game is classified secure — service-authenticated, and the scanner BITES on its answer material", async () => {
+    const questionSet = await client.generateQuestionSet({ mode: "karisik", count: 5, runId: "w5m-secure-route-control" });
+    const { keys } = scanJson(questionSet);
+    expect(keys.some((k) => k.endsWith(".correctIndex")), "the positive control must trip the key ban").toBe(true);
+    expect(keys.some((k) => k.endsWith(".explanation"))).toBe(true);
+    // unauthenticated callers never reach it (test 9 covers the missing credential; a wrong one is refused too)
+    const res = await fetch(`${baseUrl}/v1/internal/game/question-sets`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer not-the-service-credential" },
+      body: JSON.stringify({ mode: "karisik", count: 1 }),
+    });
+    expect([401, 403]).toContain(res.status);
   });
 });

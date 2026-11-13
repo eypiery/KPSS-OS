@@ -1356,6 +1356,30 @@ export type QuestionBankQuestionVersionPublishedAggregateType = 'question_bank_q
  * A UUID in its canonical LOWERCASE hyphenated text form (PostgreSQL `uuid::text`, Java `UUID.toString()`). Uppercase is rejected, never lower-cased into validity: Question Bank ids are hashed and sorted as text.
  */
 export type QuestionBankLowerUuid8 = string;
+/**
+ * A UUID in its canonical LOWERCASE hyphenated text form (PostgreSQL `uuid::text`, Java `UUID.toString()`). Uppercase is rejected, never lower-cased into validity: Question Bank ids are hashed and sorted as text.
+ */
+export type QuestionBankLowerUuid9 = string;
+/**
+ * The version content hash (sha256 of the RFC 8785 canonical JSON of its QuestionBankPublishedQuestionBody); an attempt pins exactly this content.
+ */
+export type QuestionBankSha256Hex2 = string;
+/**
+ * A SHA-256 digest as 64 lowercase hex characters (V017 `chk_question_version_content_hash`).
+ */
+export type QuestionBankSha256Hex3 = string;
+/**
+ * A UUID in its canonical LOWERCASE hyphenated text form (PostgreSQL `uuid::text`, Java `UUID.toString()`). Uppercase is rejected, never lower-cased into validity: KE ids are hashed and sorted as text, so exactly one spelling is allowed.
+ */
+export type KeLowerUuid13 = string;
+/**
+ * The published block version.
+ */
+export type KeSemver4 = string;
+/**
+ * The KE edge types a learner projection keeps — an allow-list of the ratified Core types (Content Spec §3.3). `misconception` is never kept (it encodes which option is a distractor); `contradicts` and `formulaOf` are not assessment learner edges.
+ */
+export type KeAssessmentLearnerEdgeType = 'requires' | 'relatedTo' | 'elaborates' | 'exampleOf';
 
 /**
  * Aggregate root for the KPSS-OS language-neutral contract pipeline (M9.1 / M11 deliverable 1). Code generators (TypeScript / Java / Kotlin / Go) run against a resolved bundle of THIS document; every named contract type comes from the modular schema resources under shared/ events/ commands/ queries/, referenced by canonical absolute $id. This aggregate object is a generation + coverage vehicle only — it is never instantiated at runtime. Every canonical schema resource MUST be reachable from here (contracts/codegen/registry.mjs enforces exact coverage).
@@ -1484,6 +1508,14 @@ export interface KpssNeutralContracts {
   questionBankQuestionVersionPublishedEvent: QuestionBankQuestionVersionPublishedEvent;
   questionBankQuestionOrigin: QuestionBankQuestionOrigin;
   questionBankPublishedQuestionBody: QuestionBankPublishedQuestionBody;
+  learnerQuestionArtifact: LearnerQuestionArtifact;
+  attemptServingQuestionSnapshot: AttemptServingQuestionSnapshot;
+  secureGradingArtifact: SecureGradingArtifact;
+  secureGradingAnswerKey: SecureGradingAnswerKey;
+  keAssessmentLearnerProjection: KeAssessmentLearnerProjection;
+  keAssessmentLearnerOption: KeAssessmentLearnerOption;
+  keAssessmentLearnerEdge: KeAssessmentLearnerEdge;
+  keAssessmentLearnerEdgeType: KeAssessmentLearnerEdgeType;
 }
 /**
  * Tolerant-reader envelope shape. Accepts a legacy (pre-M9.2) 7-field envelope AND an enriched one. The generic `version` accepts any MAJOR.MINOR.PATCH; a concrete event contract pins its envelope MAJOR to its own x-contract.version (see events/*.json). Every M9.2 field is optional here; a new producer emits EnrichedEventEnvelope.
@@ -3680,4 +3712,136 @@ export interface QuestionBankPublishedQuestionBody {
    * `question_version.released_rationale`: the rationale when the policy is ALWAYS, otherwise `null` (decision T7).
    */
   releasedRationale: string | null;
+}
+/**
+ * The LEARNER-FACING view of one QuestionVersion (Content Delivery, Node). CLOSED at every level. Carries the question exactly as a learner may see it BEFORE answering: the stem, the options {id, text} in the stored order, the difficulty, the measured concept ids and the rationale only when its release policy is ALWAYS (decision T7). Never the answer key, rubric, unreleased rationale or any correctness marker.
+ */
+export interface LearnerQuestionArtifact {
+  questionVersionId: QuestionBankLowerUuid9;
+  subject: QuestionBankSubject;
+  /**
+   * `question_version.stem`.
+   */
+  stem: string;
+  /**
+   * `question_version.options` in the stored order. Option i's id is the RFC 4122 name-based UUID of (version id, i): it depends only on the version and the position, never on correctness, and the order is never rearranged around the correct option.
+   *
+   * @minItems 2
+   * @maxItems 11
+   */
+  options: QuestionBankPublishedOption[];
+  /**
+   * The version difficulty (QuestionBankDifficulty), or `null`.
+   */
+  difficulty: 'kolay' | 'orta' | 'zor' | null;
+  /**
+   * The measured concept ids, strictly ascending (lowercase UUID text). Empty only for a MIGRATION_BASELINE version (decision T9).
+   *
+   * @maxItems 50
+   */
+  conceptIds: QuestionBankLowerUuid3[];
+  /**
+   * `question_version.released_rationale`: set only under the ALWAYS release policy (decision T7), otherwise `null`. Post-answer feedback is never here.
+   */
+  releasedRationale: string | null;
+}
+/**
+ * The question as Assessment (Spring) serves it inside an attempt: the learner-safe content pinned by its content hash plus the attempt metadata (question id, publish sequence, release policy — whether post-answer feedback may later be released from the secure plane). CLOSED at every level; no answer-key, rubric or correctness field.
+ */
+export interface AttemptServingQuestionSnapshot {
+  questionVersionId: QuestionBankLowerUuid3;
+  questionId: QuestionBankLowerUuid3;
+  /**
+   * The gapless per-question publish sequence.
+   */
+  publishSequence: number;
+  contentHash: QuestionBankSha256Hex2;
+  subject: QuestionBankSubject;
+  stem: string;
+  /**
+   * The stored option order {id, text} (see LearnerQuestionArtifact.options).
+   *
+   * @minItems 2
+   * @maxItems 11
+   */
+  options: QuestionBankPublishedOption[];
+  difficulty: 'kolay' | 'orta' | 'zor' | null;
+  /**
+   * @maxItems 50
+   */
+  conceptIds: QuestionBankLowerUuid3[];
+  rationaleReleasePolicy: QuestionBankRationaleReleasePolicy;
+}
+/**
+ * SECURE PLANE ONLY (Assessment grading; server-only, never public, never sent to a browser): the answer key, the rubric and both rationales of one QuestionVersion, pinned by its content hash. Derived only by the Question Bank deriver from the secure DataSource (decision T6).
+ */
+export interface SecureGradingArtifact {
+  questionVersionId: QuestionBankLowerUuid3;
+  contentHash: QuestionBankSha256Hex3;
+  rationaleReleasePolicy: QuestionBankRationaleReleasePolicy;
+  answerKey: SecureGradingAnswerKey;
+  /**
+   * `question_version_secret.rubric` (a JSON object), or `null`.
+   */
+  rubric: {} | null;
+  /**
+   * `question_version.released_rationale` (ALWAYS policy only), or `null`.
+   */
+  releasedRationale: string | null;
+  /**
+   * `question_version_secret.unreleased_rationale`: the post-answer (AFTER_ANSWER) or never-released (NEVER) rationale, or `null`.
+   */
+  unreleasedRationale: string | null;
+}
+/**
+ * `question_version_secret.answer_key`: the id of the correct option (one of the version's option ids).
+ */
+export interface SecureGradingAnswerKey {
+  correctOptionId: QuestionBankLowerUuid3;
+}
+/**
+ * The learner-safe projection of one published Knowledge Engine `assessment` block (decision D3: `correct_answer` stays in the KE block body; learners get this ALLOW-LIST projection only). Allowed: the block identity and version, the stem, the option texts in the authored order, `measured_lo` and the difficulty, and the block's outgoing edges of the learner edge types. Everything else in the open block body is dropped — `correct_answer`, `answer_rationale`, solution references (`worked_example`), distractor metadata, any per-option correctness marker — and `misconception` edges (which tie a distractor to the misconception it encodes) are dropped too. CLOSED at every level.
+ */
+export interface KeAssessmentLearnerProjection {
+  blockId: KeLowerUuid13;
+  /**
+   * Only the `assessment` block type has a learner projection.
+   */
+  blockType: 'assessment';
+  version: KeSemver4;
+  /**
+   * `body.stem`.
+   */
+  stem: string;
+  /**
+   * The option texts of `body.options` in the authored order (a string option, or the `text` of an object option — every other option member is dropped); `[]` when the body has no options.
+   *
+   * @maxItems 11
+   */
+  options: KeAssessmentLearnerOption[];
+  /**
+   * `body.measured_lo` verbatim, or `null`.
+   */
+  measuredLo: string | null;
+  /**
+   * `body.difficulty` verbatim, or `null`.
+   */
+  difficulty: string | null;
+  /**
+   * The block's OUTGOING edges of a learner edge type, de-duplicated and sorted by (`edgeType`, `toId`) as UTF-16 code units. `misconception` (and every non-learner type) is dropped.
+   */
+  edges: KeAssessmentLearnerEdge[];
+}
+/**
+ * One learner-visible option text — no correctness marker can exist here.
+ */
+export interface KeAssessmentLearnerOption {
+  text: string;
+}
+/**
+ * One outgoing learner edge of the assessment block.
+ */
+export interface KeAssessmentLearnerEdge {
+  edgeType: KeAssessmentLearnerEdgeType;
+  toId: KeLowerUuid4;
 }

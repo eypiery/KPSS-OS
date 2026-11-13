@@ -197,6 +197,22 @@ count, distinct option texts, canonical ascending concept ids and exam mappings,
 sequence 1, T7 released rationale only under ALWAYS, `aggregateId` / `aggregateVersion` equal
 to the payload identity, the review response status rule).
 
+### Explicit exception — the closed question-delivery artifacts (W5-M)
+
+`docs/architecture/WAVE5_EXECUTION_BRIEF.md` §4 "W5-M" requires the learner-facing question
+artifacts to be closed at EVERY level (brief C16: the answer-key ban applies to them). Exactly
+these `$defs` of `shared/question-delivery.v1.json` are closed:
+
+- `LearnerQuestionArtifact`, `AttemptServingQuestionSnapshot` — learner-facing; their options
+  are the closed `QuestionBankPublishedOption`;
+- `KeAssessmentLearnerProjection`, `KeAssessmentLearnerOption`, `KeAssessmentLearnerEdge` —
+  the KE assessment learner projection (D3);
+- `SecureGradingArtifact`, `SecureGradingAnswerKey` — the secure plane (only the `rubric` slot
+  is open).
+
+A field added to any of these later is a **deliberate contract change** (a new versioned file),
+never an additive one: a new learner field must pass the key ban and the canary suite first.
+
 The conformance test (`selected-preparation-contract.test.ts`) pins the complete
 list of explicit `additionalProperties` by exact module + `$def`.
 

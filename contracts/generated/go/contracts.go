@@ -1403,6 +1403,80 @@ type QuestionBankPublishedOption struct {
 	Text string `json:"text"` // required
 }
 
+// The LEARNER-FACING view of one QuestionVersion (Content Delivery, Node). CLOSED at every level. Carries the question exactly as a learner may see it BEFORE answering: the stem, the options {id, text} in the stored order, the difficulty, the measured concept ids and the rationale only when its release policy is ALWAYS (decision T7). Never the answer key, rubric, unreleased rationale or any correctness marker.
+type LearnerQuestionArtifact struct {
+	QuestionVersionID string                        `json:"questionVersionId"` // required
+	Subject           QuestionBankSubject           `json:"subject"`           // required
+	Stem              string                        `json:"stem"`              // required
+	Options           []QuestionBankPublishedOption `json:"options"`           // required
+	Difficulty        *string                       `json:"difficulty"`        // required, nullable
+	ConceptIds        []string                      `json:"conceptIds"`        // required
+	ReleasedRationale *string                       `json:"releasedRationale"` // required, nullable
+}
+
+// The question as Assessment (Spring) serves it inside an attempt: the learner-safe content pinned by its content hash plus the attempt metadata (question id, publish sequence, release policy — whether post-answer feedback may later be released from the secure plane). CLOSED at every level; no answer-key, rubric or correctness field.
+type AttemptServingQuestionSnapshot struct {
+	QuestionVersionID      string                             `json:"questionVersionId"`      // required
+	QuestionID             string                             `json:"questionId"`             // required
+	PublishSequence        int64                              `json:"publishSequence"`        // required
+	ContentHash            string                             `json:"contentHash"`            // required
+	Subject                QuestionBankSubject                `json:"subject"`                // required
+	Stem                   string                             `json:"stem"`                   // required
+	Options                []QuestionBankPublishedOption      `json:"options"`                // required
+	Difficulty             *string                            `json:"difficulty"`             // required, nullable
+	ConceptIds             []string                           `json:"conceptIds"`             // required
+	RationaleReleasePolicy QuestionBankRationaleReleasePolicy `json:"rationaleReleasePolicy"` // required
+}
+
+// SECURE PLANE ONLY (Assessment grading; server-only, never public, never sent to a browser): the answer key, the rubric and both rationales of one QuestionVersion, pinned by its content hash. Derived only by the Question Bank deriver from the secure DataSource (decision T6).
+type SecureGradingArtifact struct {
+	QuestionVersionID      string                             `json:"questionVersionId"`      // required
+	ContentHash            string                             `json:"contentHash"`            // required
+	RationaleReleasePolicy QuestionBankRationaleReleasePolicy `json:"rationaleReleasePolicy"` // required
+	AnswerKey              SecureGradingAnswerKey             `json:"answerKey"`              // required
+	Rubric                 interface{}                        `json:"rubric"`                 // required
+	ReleasedRationale      *string                            `json:"releasedRationale"`      // required, nullable
+	UnreleasedRationale    *string                            `json:"unreleasedRationale"`    // required, nullable
+}
+
+// `question_version_secret.answer_key`: the id of the correct option (one of the version's option ids).
+type SecureGradingAnswerKey struct {
+	CorrectOptionID string `json:"correctOptionId"` // required
+}
+
+// The learner-safe projection of one published Knowledge Engine `assessment` block (decision D3: `correct_answer` stays in the KE block body; learners get this ALLOW-LIST projection only). Allowed: the block identity and version, the stem, the option texts in the authored order, `measured_lo` and the difficulty, and the block's outgoing edges of the learner edge types. Everything else in the open block body is dropped — `correct_answer`, `answer_rationale`, solution references (`worked_example`), distractor metadata, any per-option correctness marker — and `misconception` edges (which tie a distractor to the misconception it encodes) are dropped too. CLOSED at every level.
+type KeAssessmentLearnerProjection struct {
+	BlockID    string                      `json:"blockId"`    // required
+	BlockType  string                      `json:"blockType"`  // required
+	Version    string                      `json:"version"`    // required
+	Stem       string                      `json:"stem"`       // required
+	Options    []KeAssessmentLearnerOption `json:"options"`    // required
+	MeasuredLo *string                     `json:"measuredLo"` // required, nullable
+	Difficulty *string                     `json:"difficulty"` // required, nullable
+	Edges      []KeAssessmentLearnerEdge   `json:"edges"`      // required
+}
+
+// One learner-visible option text — no correctness marker can exist here.
+type KeAssessmentLearnerOption struct {
+	Text string `json:"text"` // required
+}
+
+// One outgoing learner edge of the assessment block.
+type KeAssessmentLearnerEdge struct {
+	EdgeType KeAssessmentLearnerEdgeType `json:"edgeType"` // required
+	ToID     string                      `json:"toId"`     // required
+}
+
+// The KE edge types a learner projection keeps — an allow-list of the ratified Core types (Content Spec §3.3). `misconception` is never kept (it encodes which option is a distractor); `contradicts` and `formulaOf` are not assessment learner edges.
+type KeAssessmentLearnerEdgeType string
+
+const (
+	KeAssessmentLearnerEdgeTypeRequires   KeAssessmentLearnerEdgeType = "requires"
+	KeAssessmentLearnerEdgeTypeRelatedTo  KeAssessmentLearnerEdgeType = "relatedTo"
+	KeAssessmentLearnerEdgeTypeElaborates KeAssessmentLearnerEdgeType = "elaborates"
+	KeAssessmentLearnerEdgeTypeExampleOf  KeAssessmentLearnerEdgeType = "exampleOf"
+)
+
 type SubmitSrReviewRequest struct {
 	SrItemID string         `json:"srItemId"` // required
 	Result   SrReviewResult `json:"result"`   // required

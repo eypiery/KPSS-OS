@@ -938,7 +938,9 @@ describe("neutral contract pipeline — version metadata + exposure", () => {
     // knowledge_engine.content_version.published (events) + knowledgeEngine.getAuthoringSnapshot / getConceptUsability (queries).
     // W5-L (WAVE5_EXECUTION_BRIEF §4): + questionBank.createQuestion / reviseQuestion / submitQuestionForReview / reviewQuestion /
     // publishQuestion (commands, transport NOT BOUND) + question_bank.question_version.published (event).
-    expect(generated.NEUTRAL_CONTRACT_MANIFEST.length).toBe(53);
+    // W5-M (WAVE5_EXECUTION_BRIEF §4): + questionBank.questionDelivery (shared) — the derived learner / attempt / grading
+    // artifacts and the KE assessment learner projection (no transport bound).
+    expect(generated.NEUTRAL_CONTRACT_MANIFEST.length).toBe(54);
     expect(NEUTRAL_CONTRACT_MANIFEST.map((e) => e.kind).sort()).toEqual([
       "command", // progress.submitSrReview
       "command", // account.requestAccountDeletion
@@ -993,6 +995,7 @@ describe("neutral contract pipeline — version metadata + exposure", () => {
       "shared", // curriculum.curriculumVersion
       "shared", // preparation.preparation
       "shared", // knowledgeEngine.publishedArtifact (W5-C)
+      "shared", // questionBank.questionDelivery (W5-M) — derived learner / attempt / grading artifacts + KE learner projection
     ]);
   });
 

@@ -41,8 +41,9 @@ class QuestionBankArchTest {
 
   /**
    * The context's code lives only in its root package and its planned sub-packages: {@code domain} /
-   * {@code application} (W5-L), {@code delivery} (W5-M), {@code baseline} (W5-N) and {@code secret}
-   * (the answer-key plane, T6). Anything else is an unplanned sibling package.
+   * {@code application} (W5-L), {@code delivery} and {@code derivation} (W5-M; lead decision W2-6),
+   * {@code baseline} (W5-N) and {@code secret} (the answer-key plane, T6). Anything else is an unplanned
+   * sibling package.
    */
   @ArchTest
   static final ArchRule has_no_unplanned_sub_package =
@@ -55,6 +56,7 @@ class QuestionBankArchTest {
               "dev.kpssos.platform.questionbank.domain..",
               "dev.kpssos.platform.questionbank.application..",
               "dev.kpssos.platform.questionbank.delivery..",
+              "dev.kpssos.platform.questionbank.derivation..",
               "dev.kpssos.platform.questionbank.baseline..",
               "dev.kpssos.platform.questionbank.secret..")
           .because("the Question Bank's package plan is closed (WAVE5_EXECUTION_BRIEF §3.4)");
@@ -86,6 +88,57 @@ class QuestionBankArchTest {
           .haveSimpleNameStartingWith("QuestionDraftRevision")
           .allowEmptyShould(true)
           .because("decision T6: the answer key (published or draft) never reaches learner delivery code");
+
+  /**
+   * Lead decision W2-6 (W5-M): {@code questionbank.derivation} is the ONLY reader of the answer-key plane. No other
+   * package — root, domain, application, delivery, baseline — may depend on a {@code QuestionVersionSecret*} type (the
+   * secret row, its reader and its Postgres adapter all live in {@code derivation}). The planned {@code secret}
+   * sub-package (T6) is the plane itself and stays allowed.
+   */
+  @ArchTest
+  static final ArchRule only_derivation_reads_the_secret_plane =
+      noClasses()
+          .that()
+          .resideInAPackage("dev.kpssos.platform.questionbank..")
+          .and()
+          .resideOutsideOfPackages("dev.kpssos.platform.questionbank.derivation..", "dev.kpssos.platform.questionbank.secret..")
+          .should()
+          .dependOnClassesThat()
+          .haveSimpleNameStartingWith("QuestionVersionSecret")
+          .because("lead decision W2-6: the deriver in questionbank.derivation is the only reader of the answer key (T6)");
+
+  /**
+   * Lead decision W2-6 (W5-M): learner delivery reads DERIVED artifacts only, through its own port ({@code
+   * LearnerQuestionArtifactSource}); it never depends on the deriver's package, so it cannot name the secure grading
+   * artifact, the secret reader or the secure DataSource adapter. (The dependency runs the other way: the deriver builds
+   * the delivery artifact types and implements the delivery port.)
+   */
+  @ArchTest
+  static final ArchRule delivery_never_depends_on_derivation =
+      noClasses()
+          .that()
+          .resideInAPackage("dev.kpssos.platform.questionbank.delivery..")
+          .should()
+          .dependOnClassesThat()
+          .resideInAPackage("dev.kpssos.platform.questionbank.derivation..")
+          .because("lead decision W2-6: delivery reads derived artifacts only; the secure plane lives in derivation");
+
+  /**
+   * The answer-key derivation never reads the authoring draft plane either: published artifacts come from the immutable
+   * version rows, never from a draft body (which also holds the key).
+   */
+  @ArchTest
+  static final ArchRule derivation_never_reads_the_draft_plane =
+      noClasses()
+          .that()
+          .resideInAPackage("dev.kpssos.platform.questionbank.derivation..")
+          .should()
+          .dependOnClassesThat()
+          .haveSimpleNameStartingWith("QuestionDraftRevision")
+          .orShould()
+          .dependOnClassesThat()
+          .resideInAPackage("dev.kpssos.platform.questionbank.application..")
+          .because("derived artifacts come from immutable published versions only (W5-M)");
 
   /** No HTTP controller — W5-K is provisioning only. */
   @ArchTest

@@ -52,6 +52,9 @@ const SENSITIVE_KEY_TOKENS = [
   "correct_answer",
   "correctanswer",
   "rubric",
+  // W5-M (WAVE5_EXECUTION_BRIEF §4 "W5-M"): the answer-key fields of the study pool and the Question Bank
+  "correctindex",
+  "correctoptionid",
 ];
 
 /** Regexes that flag a VALUE as an obvious secret regardless of its key. */

@@ -127,7 +127,15 @@
     "questionBankPublishQuestionResponse": { "$ref": "https://contracts.kpss-os.dev/schema/commands/question-bank.publish-question.v1.json#/$defs/QuestionBankPublishQuestionResponse" },
     "questionBankQuestionVersionPublishedEvent": { "$ref": "https://contracts.kpss-os.dev/schema/events/question-bank-question-version-published.v1.json#/$defs/QuestionBankQuestionVersionPublishedEvent" },
     "questionBankQuestionOrigin": { "$ref": "https://contracts.kpss-os.dev/schema/events/question-bank-question-version-published.v1.json#/$defs/QuestionBankQuestionOrigin" },
-    "questionBankPublishedQuestionBody": { "$ref": "https://contracts.kpss-os.dev/schema/events/question-bank-question-version-published.v1.json#/$defs/QuestionBankPublishedQuestionBody" }
+    "questionBankPublishedQuestionBody": { "$ref": "https://contracts.kpss-os.dev/schema/events/question-bank-question-version-published.v1.json#/$defs/QuestionBankPublishedQuestionBody" },
+    "learnerQuestionArtifact": { "$ref": "https://contracts.kpss-os.dev/schema/shared/question-delivery.v1.json#/$defs/LearnerQuestionArtifact" },
+    "attemptServingQuestionSnapshot": { "$ref": "https://contracts.kpss-os.dev/schema/shared/question-delivery.v1.json#/$defs/AttemptServingQuestionSnapshot" },
+    "secureGradingArtifact": { "$ref": "https://contracts.kpss-os.dev/schema/shared/question-delivery.v1.json#/$defs/SecureGradingArtifact" },
+    "secureGradingAnswerKey": { "$ref": "https://contracts.kpss-os.dev/schema/shared/question-delivery.v1.json#/$defs/SecureGradingAnswerKey" },
+    "keAssessmentLearnerProjection": { "$ref": "https://contracts.kpss-os.dev/schema/shared/question-delivery.v1.json#/$defs/KeAssessmentLearnerProjection" },
+    "keAssessmentLearnerOption": { "$ref": "https://contracts.kpss-os.dev/schema/shared/question-delivery.v1.json#/$defs/KeAssessmentLearnerOption" },
+    "keAssessmentLearnerEdge": { "$ref": "https://contracts.kpss-os.dev/schema/shared/question-delivery.v1.json#/$defs/KeAssessmentLearnerEdge" },
+    "keAssessmentLearnerEdgeType": { "$ref": "https://contracts.kpss-os.dev/schema/shared/question-delivery.v1.json#/$defs/KeAssessmentLearnerEdgeType" }
   },
   "required": [
     "eventEnvelope",
@@ -252,6 +260,14 @@
     "questionBankPublishQuestionResponse",
     "questionBankQuestionVersionPublishedEvent",
     "questionBankQuestionOrigin",
-    "questionBankPublishedQuestionBody"
+    "questionBankPublishedQuestionBody",
+    "learnerQuestionArtifact",
+    "attemptServingQuestionSnapshot",
+    "secureGradingArtifact",
+    "secureGradingAnswerKey",
+    "keAssessmentLearnerProjection",
+    "keAssessmentLearnerOption",
+    "keAssessmentLearnerEdge",
+    "keAssessmentLearnerEdgeType"
   ]
 }

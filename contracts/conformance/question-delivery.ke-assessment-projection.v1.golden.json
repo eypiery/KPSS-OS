@@ -1,0 +1,575 @@
+{
+  "$comment": "W5-M golden vectors for the KE learner-safe projection of an `assessment` block (decision D3). `block` is a KePublishedBlockBody (its `body` is the open block_version.body), `edges` are KE edge rows {fromId, toId, edgeType}; `projection` is the exact KeAssessmentLearnerProjection. Allow-list: stem, option texts (authored order), measured_lo, difficulty, outgoing requires / relatedTo / elaborates / exampleOf edges (deduplicated, sorted by edgeType then toId as UTF-16). `sentinels` occur only in stripped material (correct_answer, answer_rationale, solution refs, per-option markers, distractor metadata, misconception edge targets) and must never appear in the projection. `rejected` inputs must be refused. Synthetic data only.",
+  "vectors": [
+    {
+      "name": "full-assessment-with-secrets-and-misconception-edges",
+      "block": {
+        "kind": "block",
+        "artifactId": "00000000-0000-4000-8000-0000000ab001",
+        "type": "assessment",
+        "plane": "knowledge",
+        "subject": "cografya",
+        "scope": "KPSS/tr-TR",
+        "supportsRef": null,
+        "version": "1.2.0",
+        "body": {
+          "stem": "Ekvator'un enlem değeri kaçtır? (sentetik)",
+          "measured_lo": "lo-enlem-01",
+          "difficulty": "orta",
+          "correct_answer": "KE-LEAK-CANARY-CORRECT-ANSWER-41be07",
+          "answer_rationale": "KE-LEAK-CANARY-ANSWER-RATIONALE-41be07",
+          "solution_ref": "KE-LEAK-CANARY-SOLUTION-REF-41be07",
+          "worked_example_ref": "KE-LEAK-CANARY-WORKED-EXAMPLE-41be07",
+          "options": [
+            "90°",
+            {
+              "text": "0°",
+              "is_correct": true,
+              "rationale": "KE-LEAK-CANARY-OPTION-RATIONALE-41be07"
+            },
+            {
+              "text": "45°",
+              "misconception": "KE-LEAK-CANARY-OPTION-MISCONCEPTION-41be07"
+            },
+            "180°"
+          ],
+          "distractors": [
+            {
+              "text": "90°",
+              "why_wrong": "KE-LEAK-CANARY-WHY-WRONG-41be07"
+            }
+          ]
+        },
+        "learningObjectiveIds": [],
+        "conceptIds": [],
+        "factRefs": [],
+        "quizAssessmentBlockIds": null
+      },
+      "edges": [
+        {
+          "fromId": "00000000-0000-4000-8000-0000000ab001",
+          "toId": "00000000-0000-4000-8000-0000000ac003",
+          "edgeType": "requires"
+        },
+        {
+          "fromId": "00000000-0000-4000-8000-0000000ab001",
+          "toId": "00000000-0000-4000-8000-0000000add01",
+          "edgeType": "misconception"
+        },
+        {
+          "fromId": "00000000-0000-4000-8000-0000000ab001",
+          "toId": "00000000-0000-4000-8000-0000000ac001",
+          "edgeType": "relatedTo"
+        },
+        {
+          "fromId": "00000000-0000-4000-8000-0000000ab001",
+          "toId": "00000000-0000-4000-8000-0000000ac002",
+          "edgeType": "requires"
+        },
+        {
+          "fromId": "00000000-0000-4000-8000-0000000ab001",
+          "toId": "00000000-0000-4000-8000-0000000ac002",
+          "edgeType": "requires"
+        },
+        {
+          "fromId": "00000000-0000-4000-8000-0000000ab001",
+          "toId": "00000000-0000-4000-8000-0000000ac004",
+          "edgeType": "contradicts"
+        },
+        {
+          "fromId": "00000000-0000-4000-8000-0000000ac005",
+          "toId": "00000000-0000-4000-8000-0000000ab001",
+          "edgeType": "exampleOf"
+        },
+        {
+          "fromId": "00000000-0000-4000-8000-0000000ab001",
+          "toId": "00000000-0000-4000-8000-0000000ac005",
+          "edgeType": "exampleOf"
+        }
+      ],
+      "sentinels": [
+        "KE-LEAK-CANARY-CORRECT-ANSWER-41be07",
+        "KE-LEAK-CANARY-ANSWER-RATIONALE-41be07",
+        "KE-LEAK-CANARY-SOLUTION-REF-41be07",
+        "KE-LEAK-CANARY-WORKED-EXAMPLE-41be07",
+        "KE-LEAK-CANARY-OPTION-RATIONALE-41be07",
+        "KE-LEAK-CANARY-OPTION-MISCONCEPTION-41be07",
+        "KE-LEAK-CANARY-WHY-WRONG-41be07",
+        "00000000-0000-4000-8000-0000000add01",
+        "00000000-0000-4000-8000-0000000ac004"
+      ],
+      "projection": {
+        "blockId": "00000000-0000-4000-8000-0000000ab001",
+        "blockType": "assessment",
+        "version": "1.2.0",
+        "stem": "Ekvator'un enlem değeri kaçtır? (sentetik)",
+        "options": [
+          {
+            "text": "90°"
+          },
+          {
+            "text": "0°"
+          },
+          {
+            "text": "45°"
+          },
+          {
+            "text": "180°"
+          }
+        ],
+        "measuredLo": "lo-enlem-01",
+        "difficulty": "orta",
+        "edges": [
+          {
+            "edgeType": "exampleOf",
+            "toId": "00000000-0000-4000-8000-0000000ac005"
+          },
+          {
+            "edgeType": "relatedTo",
+            "toId": "00000000-0000-4000-8000-0000000ac001"
+          },
+          {
+            "edgeType": "requires",
+            "toId": "00000000-0000-4000-8000-0000000ac002"
+          },
+          {
+            "edgeType": "requires",
+            "toId": "00000000-0000-4000-8000-0000000ac003"
+          }
+        ]
+      }
+    },
+    {
+      "name": "minimal-assessment",
+      "block": {
+        "kind": "block",
+        "artifactId": "00000000-0000-4000-8000-0000000ab002",
+        "type": "assessment",
+        "plane": "knowledge",
+        "subject": "cografya",
+        "scope": "KPSS/tr-TR",
+        "supportsRef": null,
+        "version": "1.2.0",
+        "body": {
+          "stem": "Kısa sentetik kök",
+          "correct_answer": "KE-LEAK-CANARY-MINIMAL-CORRECT-41be07"
+        },
+        "learningObjectiveIds": [],
+        "conceptIds": [],
+        "factRefs": [],
+        "quizAssessmentBlockIds": null
+      },
+      "edges": [],
+      "sentinels": [
+        "KE-LEAK-CANARY-MINIMAL-CORRECT-41be07"
+      ],
+      "projection": {
+        "blockId": "00000000-0000-4000-8000-0000000ab002",
+        "blockType": "assessment",
+        "version": "1.2.0",
+        "stem": "Kısa sentetik kök",
+        "options": [],
+        "measuredLo": null,
+        "difficulty": null,
+        "edges": []
+      }
+    },
+    {
+      "name": "explicit-nulls-and-only-misconception-edges",
+      "block": {
+        "kind": "block",
+        "artifactId": "00000000-0000-4000-8000-0000000ab003",
+        "type": "assessment",
+        "plane": "knowledge",
+        "subject": "cografya",
+        "scope": "KPSS/tr-TR",
+        "supportsRef": null,
+        "version": "1.2.0",
+        "body": {
+          "stem": "Üçüncü sentetik kök",
+          "measured_lo": null,
+          "difficulty": null,
+          "options": [],
+          "answer_rationale": "KE-LEAK-CANARY-NULLS-RATIONALE-41be07"
+        },
+        "learningObjectiveIds": [],
+        "conceptIds": [],
+        "factRefs": [],
+        "quizAssessmentBlockIds": null
+      },
+      "edges": [
+        {
+          "fromId": "00000000-0000-4000-8000-0000000ab003",
+          "toId": "00000000-0000-4000-8000-0000000add01",
+          "edgeType": "misconception"
+        }
+      ],
+      "sentinels": [
+        "KE-LEAK-CANARY-NULLS-RATIONALE-41be07",
+        "00000000-0000-4000-8000-0000000add01"
+      ],
+      "projection": {
+        "blockId": "00000000-0000-4000-8000-0000000ab003",
+        "blockType": "assessment",
+        "version": "1.2.0",
+        "stem": "Üçüncü sentetik kök",
+        "options": [],
+        "measuredLo": null,
+        "difficulty": null,
+        "edges": []
+      }
+    }
+  ],
+  "rejected": [
+    {
+      "name": "quiz-block",
+      "block": {
+        "kind": "block",
+        "artifactId": "00000000-0000-4000-8000-0000000ab004",
+        "type": "quiz",
+        "plane": "knowledge",
+        "subject": "cografya",
+        "scope": "KPSS/tr-TR",
+        "supportsRef": null,
+        "version": "1.2.0",
+        "body": {
+          "stem": "x",
+          "assessment_refs": []
+        },
+        "learningObjectiveIds": [],
+        "conceptIds": [],
+        "factRefs": [],
+        "quizAssessmentBlockIds": null
+      },
+      "edges": []
+    },
+    {
+      "name": "question-type-block",
+      "block": {
+        "kind": "block",
+        "artifactId": "00000000-0000-4000-8000-0000000ab004",
+        "type": "question_type",
+        "plane": "knowledge",
+        "subject": "cografya",
+        "scope": "KPSS/tr-TR",
+        "supportsRef": null,
+        "version": "1.2.0",
+        "body": {
+          "stem": "x"
+        },
+        "learningObjectiveIds": [],
+        "conceptIds": [],
+        "factRefs": [],
+        "quizAssessmentBlockIds": null
+      },
+      "edges": []
+    },
+    {
+      "name": "not-a-block",
+      "block": {
+        "kind": "concept",
+        "artifactId": "00000000-0000-4000-8000-0000000ab004",
+        "type": "assessment",
+        "plane": "knowledge",
+        "subject": "cografya",
+        "scope": "KPSS/tr-TR",
+        "supportsRef": null,
+        "version": "1.2.0",
+        "body": {
+          "stem": "x"
+        },
+        "learningObjectiveIds": [],
+        "conceptIds": [],
+        "factRefs": [],
+        "quizAssessmentBlockIds": null
+      },
+      "edges": []
+    },
+    {
+      "name": "missing-stem",
+      "block": {
+        "kind": "block",
+        "artifactId": "00000000-0000-4000-8000-0000000ab004",
+        "type": "assessment",
+        "plane": "knowledge",
+        "subject": "cografya",
+        "scope": "KPSS/tr-TR",
+        "supportsRef": null,
+        "version": "1.2.0",
+        "body": {
+          "correct_answer": "y"
+        },
+        "learningObjectiveIds": [],
+        "conceptIds": [],
+        "factRefs": [],
+        "quizAssessmentBlockIds": null
+      },
+      "edges": []
+    },
+    {
+      "name": "empty-stem",
+      "block": {
+        "kind": "block",
+        "artifactId": "00000000-0000-4000-8000-0000000ab004",
+        "type": "assessment",
+        "plane": "knowledge",
+        "subject": "cografya",
+        "scope": "KPSS/tr-TR",
+        "supportsRef": null,
+        "version": "1.2.0",
+        "body": {
+          "stem": ""
+        },
+        "learningObjectiveIds": [],
+        "conceptIds": [],
+        "factRefs": [],
+        "quizAssessmentBlockIds": null
+      },
+      "edges": []
+    },
+    {
+      "name": "body-not-object",
+      "block": {
+        "kind": "block",
+        "artifactId": "00000000-0000-4000-8000-0000000ab004",
+        "type": "assessment",
+        "plane": "knowledge",
+        "subject": "cografya",
+        "scope": "KPSS/tr-TR",
+        "supportsRef": null,
+        "version": "1.2.0",
+        "body": [
+          "stem"
+        ],
+        "learningObjectiveIds": [],
+        "conceptIds": [],
+        "factRefs": [],
+        "quizAssessmentBlockIds": null
+      },
+      "edges": []
+    },
+    {
+      "name": "option-without-text",
+      "block": {
+        "kind": "block",
+        "artifactId": "00000000-0000-4000-8000-0000000ab004",
+        "type": "assessment",
+        "plane": "knowledge",
+        "subject": "cografya",
+        "scope": "KPSS/tr-TR",
+        "supportsRef": null,
+        "version": "1.2.0",
+        "body": {
+          "stem": "x",
+          "options": [
+            {
+              "label": "a"
+            }
+          ]
+        },
+        "learningObjectiveIds": [],
+        "conceptIds": [],
+        "factRefs": [],
+        "quizAssessmentBlockIds": null
+      },
+      "edges": []
+    },
+    {
+      "name": "option-empty-text",
+      "block": {
+        "kind": "block",
+        "artifactId": "00000000-0000-4000-8000-0000000ab004",
+        "type": "assessment",
+        "plane": "knowledge",
+        "subject": "cografya",
+        "scope": "KPSS/tr-TR",
+        "supportsRef": null,
+        "version": "1.2.0",
+        "body": {
+          "stem": "x",
+          "options": [
+            ""
+          ]
+        },
+        "learningObjectiveIds": [],
+        "conceptIds": [],
+        "factRefs": [],
+        "quizAssessmentBlockIds": null
+      },
+      "edges": []
+    },
+    {
+      "name": "option-number",
+      "block": {
+        "kind": "block",
+        "artifactId": "00000000-0000-4000-8000-0000000ab004",
+        "type": "assessment",
+        "plane": "knowledge",
+        "subject": "cografya",
+        "scope": "KPSS/tr-TR",
+        "supportsRef": null,
+        "version": "1.2.0",
+        "body": {
+          "stem": "x",
+          "options": [
+            1,
+            2
+          ]
+        },
+        "learningObjectiveIds": [],
+        "conceptIds": [],
+        "factRefs": [],
+        "quizAssessmentBlockIds": null
+      },
+      "edges": []
+    },
+    {
+      "name": "too-many-options",
+      "block": {
+        "kind": "block",
+        "artifactId": "00000000-0000-4000-8000-0000000ab004",
+        "type": "assessment",
+        "plane": "knowledge",
+        "subject": "cografya",
+        "scope": "KPSS/tr-TR",
+        "supportsRef": null,
+        "version": "1.2.0",
+        "body": {
+          "stem": "x",
+          "options": [
+            "o0",
+            "o1",
+            "o2",
+            "o3",
+            "o4",
+            "o5",
+            "o6",
+            "o7",
+            "o8",
+            "o9",
+            "o10",
+            "o11"
+          ]
+        },
+        "learningObjectiveIds": [],
+        "conceptIds": [],
+        "factRefs": [],
+        "quizAssessmentBlockIds": null
+      },
+      "edges": []
+    },
+    {
+      "name": "measured-lo-not-string",
+      "block": {
+        "kind": "block",
+        "artifactId": "00000000-0000-4000-8000-0000000ab004",
+        "type": "assessment",
+        "plane": "knowledge",
+        "subject": "cografya",
+        "scope": "KPSS/tr-TR",
+        "supportsRef": null,
+        "version": "1.2.0",
+        "body": {
+          "stem": "x",
+          "measured_lo": 7
+        },
+        "learningObjectiveIds": [],
+        "conceptIds": [],
+        "factRefs": [],
+        "quizAssessmentBlockIds": null
+      },
+      "edges": []
+    },
+    {
+      "name": "difficulty-not-string",
+      "block": {
+        "kind": "block",
+        "artifactId": "00000000-0000-4000-8000-0000000ab004",
+        "type": "assessment",
+        "plane": "knowledge",
+        "subject": "cografya",
+        "scope": "KPSS/tr-TR",
+        "supportsRef": null,
+        "version": "1.2.0",
+        "body": {
+          "stem": "x",
+          "difficulty": 2
+        },
+        "learningObjectiveIds": [],
+        "conceptIds": [],
+        "factRefs": [],
+        "quizAssessmentBlockIds": null
+      },
+      "edges": []
+    },
+    {
+      "name": "uppercase-block-id",
+      "block": {
+        "kind": "block",
+        "artifactId": "00000000-0000-4000-8000-0000000AB004",
+        "type": "assessment",
+        "plane": "knowledge",
+        "subject": "cografya",
+        "scope": "KPSS/tr-TR",
+        "supportsRef": null,
+        "version": "1.2.0",
+        "body": {
+          "stem": "x"
+        },
+        "learningObjectiveIds": [],
+        "conceptIds": [],
+        "factRefs": [],
+        "quizAssessmentBlockIds": null
+      },
+      "edges": []
+    },
+    {
+      "name": "bad-version",
+      "block": {
+        "kind": "block",
+        "artifactId": "00000000-0000-4000-8000-0000000ab004",
+        "type": "assessment",
+        "plane": "knowledge",
+        "subject": "cografya",
+        "scope": "KPSS/tr-TR",
+        "supportsRef": null,
+        "version": "1.2",
+        "body": {
+          "stem": "x"
+        },
+        "learningObjectiveIds": [],
+        "conceptIds": [],
+        "factRefs": [],
+        "quizAssessmentBlockIds": null
+      },
+      "edges": []
+    },
+    {
+      "name": "edge-with-bad-to-id",
+      "block": {
+        "kind": "block",
+        "artifactId": "00000000-0000-4000-8000-0000000ab004",
+        "type": "assessment",
+        "plane": "knowledge",
+        "subject": "cografya",
+        "scope": "KPSS/tr-TR",
+        "supportsRef": null,
+        "version": "1.2.0",
+        "body": {
+          "stem": "x"
+        },
+        "learningObjectiveIds": [],
+        "conceptIds": [],
+        "factRefs": [],
+        "quizAssessmentBlockIds": null
+      },
+      "edges": [
+        {
+          "fromId": "00000000-0000-4000-8000-0000000ab004",
+          "toId": "not-a-uuid",
+          "edgeType": "requires"
+        }
+      ]
+    }
+  ]
+}

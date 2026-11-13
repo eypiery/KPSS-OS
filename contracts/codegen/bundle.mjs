@@ -50,6 +50,7 @@ export const MODULE_ORDER = [
   "events/knowledge-engine-legacy-mutation-recorded.v1.json",
   "events/knowledge-engine-content-version-published.v1.json",
   "events/question-bank-question-version-published.v1.json",
+  "shared/question-delivery.v1.json",
   "commands/progress.submit-sr-review.v1.json",
   "commands/account.request-deletion.v1.json",
   "commands/account.suspend.v1.json",

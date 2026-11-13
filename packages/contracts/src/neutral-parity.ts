@@ -1141,3 +1141,63 @@ export type _NegW5lOptionCorrect = Expect<Equal<keyof neutral.QuestionBankPublis
 // prettier-ignore
 // @ts-expect-error — the review outcome is the closed KE review vocabulary, never a free string
 export type _NegW5lOutcome = Expect<Assignable<string, neutral.QuestionBankReviewOutcome>>;
+
+// --- W5-M: question delivery artifacts + KE assessment learner projection (WAVE5_EXECUTION_BRIEF §4 "W5-M") ----------
+// The guards narrow to the generated shapes; the two learner artifacts and the KE projection are exactly the generated
+// CLOSED objects, and their answer-key-free invariants are locked at the type level (brief C16). The grading artifact is
+// the secure plane: it DOES carry the answer key.
+import type {
+  KE_ASSESSMENT_LEARNER_EDGE_TYPES as W5mEdgeTypes,
+  deriveQuestionArtifacts as W5mDerive,
+  isAttemptServingQuestionSnapshot as W5mSnapshotGuard,
+  isKeAssessmentLearnerProjection as W5mProjectionGuard,
+  isLearnerQuestionArtifact as W5mLearnerGuard,
+  isSecureGradingArtifact as W5mGradingGuard,
+  projectKeAssessmentForLearner as W5mProject,
+} from "./question-delivery.js";
+
+export type _W5mEdgeTypes = Expect<Equal<(typeof W5mEdgeTypes)[number], neutral.KeAssessmentLearnerEdgeType>>;
+export type _W5mLearnerGuardNarrows = Expect<Equal<W5lGuarded<typeof W5mLearnerGuard>, neutral.LearnerQuestionArtifact>>;
+export type _W5mSnapshotGuardNarrows = Expect<Equal<W5lGuarded<typeof W5mSnapshotGuard>, neutral.AttemptServingQuestionSnapshot>>;
+export type _W5mGradingGuardNarrows = Expect<Equal<W5lGuarded<typeof W5mGradingGuard>, neutral.SecureGradingArtifact>>;
+export type _W5mProjectionGuardNarrows = Expect<Equal<W5lGuarded<typeof W5mProjectionGuard>, neutral.KeAssessmentLearnerProjection>>;
+export type _W5mDeriveLearner = Expect<Equal<ReturnType<typeof W5mDerive>["learner"], neutral.LearnerQuestionArtifact>>;
+export type _W5mDeriveSnapshot = Expect<Equal<ReturnType<typeof W5mDerive>["attemptSnapshot"], neutral.AttemptServingQuestionSnapshot>>;
+export type _W5mDeriveGrading = Expect<Equal<ReturnType<typeof W5mDerive>["grading"], neutral.SecureGradingArtifact>>;
+export type _W5mProjectReturns = Expect<Equal<ReturnType<typeof W5mProject>, neutral.KeAssessmentLearnerProjection>>;
+export type _W5mLearnerKeys = Expect<
+  Equal<keyof neutral.LearnerQuestionArtifact, "questionVersionId" | "subject" | "stem" | "options" | "difficulty" | "conceptIds" | "releasedRationale">
+>;
+export type _W5mSnapshotKeys = Expect<
+  Equal<
+    keyof neutral.AttemptServingQuestionSnapshot,
+    "questionVersionId" | "questionId" | "publishSequence" | "contentHash" | "subject" | "stem" | "options" | "difficulty" | "conceptIds" | "rationaleReleasePolicy"
+  >
+>;
+export type _W5mProjectionKeys = Expect<
+  Equal<keyof neutral.KeAssessmentLearnerProjection, "blockId" | "blockType" | "version" | "stem" | "options" | "measuredLo" | "difficulty" | "edges">
+>;
+export type _W5mProjectionOptionKeys = Expect<Equal<keyof neutral.KeAssessmentLearnerOption, "text">>;
+export type _W5mLearnerOptions = Expect<Equal<neutral.LearnerQuestionArtifact["options"], neutral.QuestionBankPublishedOption[]>>;
+export type _W5mGradingAnswerKey = Expect<Equal<keyof neutral.SecureGradingAnswerKey, "correctOptionId">>;
+// prettier-ignore
+// @ts-expect-error — the learner artifact carries NO answer key (C16)
+export type _NegW5mLearnerAnswerKey = Expect<Equal<keyof neutral.LearnerQuestionArtifact, keyof neutral.LearnerQuestionArtifact | "answerKey">>;
+// prettier-ignore
+// @ts-expect-error — the learner artifact carries NO unreleased rationale (T7)
+export type _NegW5mLearnerUnreleased = Expect<Equal<keyof neutral.LearnerQuestionArtifact, keyof neutral.LearnerQuestionArtifact | "unreleasedRationale">>;
+// prettier-ignore
+// @ts-expect-error — the attempt snapshot carries NO correct option id
+export type _NegW5mSnapshotCorrect = Expect<Equal<keyof neutral.AttemptServingQuestionSnapshot, keyof neutral.AttemptServingQuestionSnapshot | "correctOptionId">>;
+// prettier-ignore
+// @ts-expect-error — the attempt snapshot carries NO rubric
+export type _NegW5mSnapshotRubric = Expect<Equal<keyof neutral.AttemptServingQuestionSnapshot, keyof neutral.AttemptServingQuestionSnapshot | "rubric">>;
+// prettier-ignore
+// @ts-expect-error — the KE projection carries NO correct_answer
+export type _NegW5mProjectionCorrect = Expect<Equal<keyof neutral.KeAssessmentLearnerProjection, keyof neutral.KeAssessmentLearnerProjection | "correct_answer">>;
+// prettier-ignore
+// @ts-expect-error — a projected option carries NO correctness marker
+export type _NegW5mProjectionOptionCorrect = Expect<Equal<keyof neutral.KeAssessmentLearnerOption, keyof neutral.KeAssessmentLearnerOption | "is_correct">>;
+// prettier-ignore
+// @ts-expect-error — a misconception edge never survives the learner projection
+export type _NegW5mProjectionMisconception = Expect<Assignable<"misconception", neutral.KeAssessmentLearnerEdgeType>>;

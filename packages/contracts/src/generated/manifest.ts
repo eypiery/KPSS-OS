@@ -604,6 +604,31 @@ export const NEUTRAL_CONTRACT_MANIFEST: readonly NeutralContractManifestEntry[] 
     ]
   },
   {
+    "module": "shared/question-delivery.v1.json",
+    "schemaId": "https://contracts.kpss-os.dev/schema/shared/question-delivery.v1.json",
+    "kind": "shared",
+    "name": "questionBank.questionDelivery",
+    "version": 1,
+    "compatibility": "tolerant-reader",
+    "milestone": "W5-M",
+    "eventType": null,
+    "envelopeMajor": null,
+    "enrichedType": null,
+    "transport": null,
+    "retrySafety": null,
+    "legacyTypes": [],
+    "defs": [
+      "AttemptServingQuestionSnapshot",
+      "KeAssessmentLearnerEdge",
+      "KeAssessmentLearnerEdgeType",
+      "KeAssessmentLearnerOption",
+      "KeAssessmentLearnerProjection",
+      "LearnerQuestionArtifact",
+      "SecureGradingAnswerKey",
+      "SecureGradingArtifact"
+    ]
+  },
+  {
     "module": "commands/progress.submit-sr-review.v1.json",
     "schemaId": "https://contracts.kpss-os.dev/schema/commands/progress.submit-sr-review.v1.json",
     "kind": "command",

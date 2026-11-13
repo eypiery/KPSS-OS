@@ -308,6 +308,17 @@ describe("W3-F — the request is an EXACT-EMPTY request: no client-controlled i
         "events/question-bank-question-version-published.v1.json/$defs/QuestionBankPublishedQuestionBody=false",
         "events/question-bank-question-version-published.v1.json/$defs/QuestionBankPublishedOption=false",
         "commands/question-bank.create-question.v1.json/$defs/QuestionBankExamMapping=false",
+        // W5-M (WAVE5_EXECUTION_BRIEF §4 "W5-M" / §1 C16, contracts/VERSIONING.md "closed question-delivery artifacts"): the two
+        // learner-facing artifacts and the KE assessment learner projection are closed at EVERY level (no answer key,
+        // correctness marker, rubric or unreleased rationale can ride along); the secure grading artifact and its answer key
+        // are closed too (only the rubric slot is open, secure plane only)
+        "shared/question-delivery.v1.json/$defs/LearnerQuestionArtifact=false",
+        "shared/question-delivery.v1.json/$defs/AttemptServingQuestionSnapshot=false",
+        "shared/question-delivery.v1.json/$defs/SecureGradingArtifact=false",
+        "shared/question-delivery.v1.json/$defs/SecureGradingAnswerKey=false",
+        "shared/question-delivery.v1.json/$defs/KeAssessmentLearnerProjection=false",
+        "shared/question-delivery.v1.json/$defs/KeAssessmentLearnerOption=false",
+        "shared/question-delivery.v1.json/$defs/KeAssessmentLearnerEdge=false",
         `${QUERY}/$defs/GetSelectedPreparationRequest=false`,
       ].sort(),
     );

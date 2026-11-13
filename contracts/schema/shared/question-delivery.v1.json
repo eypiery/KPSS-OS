@@ -1,0 +1,186 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.kpss-os.dev/schema/shared/question-delivery.v1.json",
+  "title": "Question delivery derived artifacts and the KE assessment learner projection (v1)",
+  "description": "W5-M (WAVE5_EXECUTION_BRIEF §4 'W5-M' / §1 C16 / §7 W2-6, decisions T6 / T7 / D3; WAVE5_KE_QB_PLAN §2.4; FTA16 / FTA19). The three artifacts DERIVED from one immutable Question Bank QuestionVersion by the Spring `questionbank.derivation.QuestionArtifactDeriver` (the only reader of `question_bank.question_version_secret`, through the secure DataSource) plus the learner-safe projection of a Knowledge Engine `assessment` block (Spring `knowledgeengine.projection.AssessmentDeliveryProjection`, decision D3). Two artifacts are LEARNER-FACING and CLOSED at every level (`additionalProperties: false` on every object): `LearnerQuestionArtifact` (Content Delivery) and `AttemptServingQuestionSnapshot` (Assessment attempt serving); so is `KeAssessmentLearnerProjection`. None of them can carry an answer key, a correctness marker, a rubric, an unreleased rationale, solution or grading metadata, a distractor list or a misconception link: option ids are the deterministic position ids of the stored order (never derived from correctness) and options are exactly {id, text}. `SecureGradingArtifact` is the SECURE PLANE (server-only, never public): the answer key, the rubric and both rationales. Learner key ban (brief C16: applied to these learner schemas and the QB published event only, never globally): no property name matching `answer*`, `correct*`, `is_correct`, `rubric*`, `unreleased*`, `answer_rationale`, `solution*`, `grading*`, `explanation*`, `why_wrong`, `distractor(s)`, `misconception*`, `scoring*` (case-insensitive) at any depth. Enforced by packages/contracts/src/__tests__/answer-key-leak.test.ts and the Spring leak suite (M15.4 exit item: 'contract test proves no answer-key leakage'). No transport is bound in Wave 5.",
+  "x-contract": {
+    "kind": "shared",
+    "name": "questionBank.questionDelivery",
+    "version": 1,
+    "compatibility": "tolerant-reader",
+    "milestone": "W5-M",
+    "source": "Spring Question Bank derivation (W5-M QuestionArtifactDeriver: learner-safe version row via the runtime DataSource + the answer-key row via the secure DataSource) and the Spring KE AssessmentDeliveryProjection. Contract-only: no route, no consumer in Wave 5. Golden vectors: contracts/conformance/question-delivery.*.golden.json."
+  },
+  "$defs": {
+    "LearnerQuestionArtifact": {
+      "title": "LearnerQuestionArtifact",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The LEARNER-FACING view of one QuestionVersion (Content Delivery, Node). CLOSED at every level. Carries the question exactly as a learner may see it BEFORE answering: the stem, the options {id, text} in the stored order, the difficulty, the measured concept ids and the rationale only when its release policy is ALWAYS (decision T7). Never the answer key, rubric, unreleased rationale or any correctness marker.",
+      "properties": {
+        "questionVersionId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/commands/question-bank.create-question.v1.json#/$defs/QuestionBankLowerUuid",
+          "description": "The immutable QuestionVersion id."
+        },
+        "subject": { "$ref": "https://contracts.kpss-os.dev/schema/commands/question-bank.create-question.v1.json#/$defs/QuestionBankSubject" },
+        "stem": { "type": "string", "minLength": 1, "description": "`question_version.stem`." },
+        "options": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 11,
+          "items": { "$ref": "https://contracts.kpss-os.dev/schema/events/question-bank-question-version-published.v1.json#/$defs/QuestionBankPublishedOption" },
+          "tsType": "QuestionBankPublishedOption[]",
+          "$comment": "tsType keeps the TypeScript target a plain array (json-schema-to-typescript would otherwise emit a union of tuples); the bounds stay enforced by the schema and the runtime predicates.",
+          "description": "`question_version.options` in the stored order. Option i's id is the RFC 4122 name-based UUID of (version id, i): it depends only on the version and the position, never on correctness, and the order is never rearranged around the correct option."
+        },
+        "difficulty": {
+          "type": ["string", "null"],
+          "enum": ["kolay", "orta", "zor", null],
+          "description": "The version difficulty (QuestionBankDifficulty), or `null`."
+        },
+        "conceptIds": {
+          "type": "array",
+          "maxItems": 50,
+          "uniqueItems": true,
+          "items": { "$ref": "https://contracts.kpss-os.dev/schema/commands/question-bank.create-question.v1.json#/$defs/QuestionBankLowerUuid" },
+          "description": "The measured concept ids, strictly ascending (lowercase UUID text). Empty only for a MIGRATION_BASELINE version (decision T9)."
+        },
+        "releasedRationale": {
+          "type": ["string", "null"],
+          "description": "`question_version.released_rationale`: set only under the ALWAYS release policy (decision T7), otherwise `null`. Post-answer feedback is never here."
+        }
+      },
+      "required": ["questionVersionId", "subject", "stem", "options", "difficulty", "conceptIds", "releasedRationale"]
+    },
+    "AttemptServingQuestionSnapshot": {
+      "title": "AttemptServingQuestionSnapshot",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The question as Assessment (Spring) serves it inside an attempt: the learner-safe content pinned by its content hash plus the attempt metadata (question id, publish sequence, release policy — whether post-answer feedback may later be released from the secure plane). CLOSED at every level; no answer-key, rubric or correctness field.",
+      "properties": {
+        "questionVersionId": { "$ref": "https://contracts.kpss-os.dev/schema/commands/question-bank.create-question.v1.json#/$defs/QuestionBankLowerUuid" },
+        "questionId": { "$ref": "https://contracts.kpss-os.dev/schema/commands/question-bank.create-question.v1.json#/$defs/QuestionBankLowerUuid" },
+        "publishSequence": { "type": "integer", "minimum": 1, "description": "The gapless per-question publish sequence." },
+        "contentHash": {
+          "$ref": "https://contracts.kpss-os.dev/schema/events/question-bank-question-version-published.v1.json#/$defs/QuestionBankSha256Hex",
+          "description": "The version content hash (sha256 of the RFC 8785 canonical JSON of its QuestionBankPublishedQuestionBody); an attempt pins exactly this content."
+        },
+        "subject": { "$ref": "https://contracts.kpss-os.dev/schema/commands/question-bank.create-question.v1.json#/$defs/QuestionBankSubject" },
+        "stem": { "type": "string", "minLength": 1 },
+        "options": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 11,
+          "items": { "$ref": "https://contracts.kpss-os.dev/schema/events/question-bank-question-version-published.v1.json#/$defs/QuestionBankPublishedOption" },
+          "tsType": "QuestionBankPublishedOption[]",
+          "$comment": "tsType keeps the TypeScript target a plain array (json-schema-to-typescript would otherwise emit a union of tuples); the bounds stay enforced by the schema and the runtime predicates.",
+          "description": "The stored option order {id, text} (see LearnerQuestionArtifact.options)."
+        },
+        "difficulty": {
+          "type": ["string", "null"],
+          "enum": ["kolay", "orta", "zor", null]
+        },
+        "conceptIds": {
+          "type": "array",
+          "maxItems": 50,
+          "uniqueItems": true,
+          "items": { "$ref": "https://contracts.kpss-os.dev/schema/commands/question-bank.create-question.v1.json#/$defs/QuestionBankLowerUuid" }
+        },
+        "rationaleReleasePolicy": { "$ref": "https://contracts.kpss-os.dev/schema/commands/question-bank.create-question.v1.json#/$defs/QuestionBankRationaleReleasePolicy" }
+      },
+      "required": ["questionVersionId", "questionId", "publishSequence", "contentHash", "subject", "stem", "options", "difficulty", "conceptIds", "rationaleReleasePolicy"]
+    },
+    "SecureGradingArtifact": {
+      "title": "SecureGradingArtifact",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "SECURE PLANE ONLY (Assessment grading; server-only, never public, never sent to a browser): the answer key, the rubric and both rationales of one QuestionVersion, pinned by its content hash. Derived only by the Question Bank deriver from the secure DataSource (decision T6).",
+      "properties": {
+        "questionVersionId": { "$ref": "https://contracts.kpss-os.dev/schema/commands/question-bank.create-question.v1.json#/$defs/QuestionBankLowerUuid" },
+        "contentHash": { "$ref": "https://contracts.kpss-os.dev/schema/events/question-bank-question-version-published.v1.json#/$defs/QuestionBankSha256Hex" },
+        "rationaleReleasePolicy": { "$ref": "https://contracts.kpss-os.dev/schema/commands/question-bank.create-question.v1.json#/$defs/QuestionBankRationaleReleasePolicy" },
+        "answerKey": { "$ref": "#/$defs/SecureGradingAnswerKey" },
+        "rubric": {
+          "oneOf": [{ "type": "object" }, { "type": "null" }],
+          "description": "`question_version_secret.rubric` (a JSON object), or `null`."
+        },
+        "releasedRationale": {
+          "type": ["string", "null"],
+          "description": "`question_version.released_rationale` (ALWAYS policy only), or `null`."
+        },
+        "unreleasedRationale": {
+          "type": ["string", "null"],
+          "description": "`question_version_secret.unreleased_rationale`: the post-answer (AFTER_ANSWER) or never-released (NEVER) rationale, or `null`."
+        }
+      },
+      "required": ["questionVersionId", "contentHash", "rationaleReleasePolicy", "answerKey", "rubric", "releasedRationale", "unreleasedRationale"]
+    },
+    "SecureGradingAnswerKey": {
+      "title": "SecureGradingAnswerKey",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "`question_version_secret.answer_key`: the id of the correct option (one of the version's option ids).",
+      "properties": {
+        "correctOptionId": { "$ref": "https://contracts.kpss-os.dev/schema/commands/question-bank.create-question.v1.json#/$defs/QuestionBankLowerUuid" }
+      },
+      "required": ["correctOptionId"]
+    },
+    "KeAssessmentLearnerProjection": {
+      "title": "KeAssessmentLearnerProjection",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The learner-safe projection of one published Knowledge Engine `assessment` block (decision D3: `correct_answer` stays in the KE block body; learners get this ALLOW-LIST projection only). Allowed: the block identity and version, the stem, the option texts in the authored order, `measured_lo` and the difficulty, and the block's outgoing edges of the learner edge types. Everything else in the open block body is dropped — `correct_answer`, `answer_rationale`, solution references (`worked_example`), distractor metadata, any per-option correctness marker — and `misconception` edges (which tie a distractor to the misconception it encodes) are dropped too. CLOSED at every level.",
+      "properties": {
+        "blockId": { "$ref": "https://contracts.kpss-os.dev/schema/shared/knowledge-engine.v1.json#/$defs/KeLowerUuid", "description": "The KE block id (`block.id`)." },
+        "blockType": { "type": "string", "const": "assessment", "description": "Only the `assessment` block type has a learner projection." },
+        "version": { "$ref": "https://contracts.kpss-os.dev/schema/shared/knowledge-engine.v1.json#/$defs/KeSemver", "description": "The published block version." },
+        "stem": { "type": "string", "minLength": 1, "description": "`body.stem`." },
+        "options": {
+          "type": "array",
+          "maxItems": 11,
+          "items": { "$ref": "#/$defs/KeAssessmentLearnerOption" },
+          "tsType": "KeAssessmentLearnerOption[]",
+          "$comment": "tsType keeps the TypeScript target a plain array (json-schema-to-typescript would otherwise emit a union of tuples); the bounds stay enforced by the schema and the runtime predicates.",
+          "description": "The option texts of `body.options` in the authored order (a string option, or the `text` of an object option — every other option member is dropped); `[]` when the body has no options."
+        },
+        "measuredLo": { "type": ["string", "null"], "description": "`body.measured_lo` verbatim, or `null`." },
+        "difficulty": { "type": ["string", "null"], "description": "`body.difficulty` verbatim, or `null`." },
+        "edges": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/KeAssessmentLearnerEdge" },
+          "tsType": "KeAssessmentLearnerEdge[]",
+          "$comment": "tsType keeps the TypeScript target a plain array.",
+          "description": "The block's OUTGOING edges of a learner edge type, de-duplicated and sorted by (`edgeType`, `toId`) as UTF-16 code units. `misconception` (and every non-learner type) is dropped."
+        }
+      },
+      "required": ["blockId", "blockType", "version", "stem", "options", "measuredLo", "difficulty", "edges"]
+    },
+    "KeAssessmentLearnerOption": {
+      "title": "KeAssessmentLearnerOption",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One learner-visible option text — no correctness marker can exist here.",
+      "properties": {
+        "text": { "type": "string", "minLength": 1 }
+      },
+      "required": ["text"]
+    },
+    "KeAssessmentLearnerEdge": {
+      "title": "KeAssessmentLearnerEdge",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One outgoing learner edge of the assessment block.",
+      "properties": {
+        "edgeType": { "$ref": "#/$defs/KeAssessmentLearnerEdgeType" },
+        "toId": { "$ref": "https://contracts.kpss-os.dev/schema/shared/knowledge-engine.v1.json#/$defs/KeLowerUuid" }
+      },
+      "required": ["edgeType", "toId"]
+    },
+    "KeAssessmentLearnerEdgeType": {
+      "title": "KeAssessmentLearnerEdgeType",
+      "type": "string",
+      "enum": ["requires", "relatedTo", "elaborates", "exampleOf"],
+      "description": "The KE edge types a learner projection keeps — an allow-list of the ratified Core types (Content Spec §3.3). `misconception` is never kept (it encodes which option is a distractor); `contradicts` and `formulaOf` are not assessment learner edges."
+    }
+  }
+}

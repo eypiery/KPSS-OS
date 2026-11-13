@@ -30,13 +30,16 @@ describe("isSensitiveMetadataKey", () => {
       "private_key",
       "answer_key",
       "rubric",
+      "correctIndex",
+      "correct_index",
+      "correctOptionId",
     ]) {
       expect(isSensitiveMetadataKey(key), key).toBe(true);
     }
   });
 
   it("does not flag ordinary keys", () => {
-    for (const key of ["reason", "batchSize", "rowCount", "note", "attempt", "shard", "region"]) {
+    for (const key of ["reason", "batchSize", "rowCount", "note", "attempt", "shard", "region", "correctCount"]) {
       expect(isSensitiveMetadataKey(key), key).toBe(false);
     }
   });
