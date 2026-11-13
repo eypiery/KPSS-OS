@@ -1,0 +1,2909 @@
+{
+  "generatedBy": "services/spring-platform/scripts/generate-ke-op-fixture-corpus.ts",
+  "description": "W5-G1 graph-op fixture corpus: real Core KE facts (W5-D1 producer) recorded against a fresh local PostgreSQL 17, with the pre-op seed rows, the bound role grants and the final row hashes. Regenerate only with the generator.",
+  "roleGrants": [
+    {
+      "userId": "00000000-0000-4000-8000-0000005a0001",
+      "role": "author"
+    },
+    {
+      "userId": "00000000-0000-4000-8000-0000005a0002",
+      "role": "author"
+    },
+    {
+      "userId": "00000000-0000-4000-8000-0000005a0003",
+      "role": "reviewer"
+    },
+    {
+      "userId": "00000000-0000-4000-8000-0000005a0004",
+      "role": "knowledge_architect"
+    },
+    {
+      "userId": "00000000-0000-4000-8000-0000005a0005",
+      "role": "domain_owner"
+    }
+  ],
+  "seed": [
+    {
+      "table": "concept",
+      "row": {
+        "id": "00000000-0000-4000-8000-00000005c001",
+        "subject": "matematik",
+        "created_at": "2026-11-01T08:00:00.000000Z",
+        "updated_at": "2026-11-01T08:00:00.000000Z",
+        "unit_owner_id": "00000000-0000-4000-8000-0000005a0006",
+        "canonical_name": "W5-G1 Seed Kaybeden",
+        "domain_owner_id": "00000000-0000-4000-8000-0000005a0005",
+        "lifecycle_status": "published",
+        "short_definition": "Birleştirilecek kavram."
+      }
+    },
+    {
+      "table": "concept",
+      "row": {
+        "id": "00000000-0000-4000-8000-00000005c002",
+        "subject": "matematik",
+        "created_at": "2026-11-01T08:00:00.000000Z",
+        "updated_at": "2026-11-01T08:00:00.000000Z",
+        "unit_owner_id": "00000000-0000-4000-8000-0000005a0006",
+        "canonical_name": "W5-G1 Seed Kazanan",
+        "domain_owner_id": "00000000-0000-4000-8000-0000005a0005",
+        "lifecycle_status": "published",
+        "short_definition": "Birleşmenin hedefi."
+      }
+    },
+    {
+      "table": "concept",
+      "row": {
+        "id": "00000000-0000-4000-8000-00000005c003",
+        "subject": "matematik",
+        "created_at": "2026-11-01T08:00:00.000000Z",
+        "updated_at": "2026-11-01T08:00:00.000000Z",
+        "unit_owner_id": "00000000-0000-4000-8000-0000005a0006",
+        "canonical_name": "W5-G1 Seed Hedef",
+        "domain_owner_id": "00000000-0000-4000-8000-0000005a0005",
+        "lifecycle_status": "draft",
+        "short_definition": "Kenar hedefi."
+      }
+    },
+    {
+      "table": "concept",
+      "row": {
+        "id": "00000000-0000-4000-8000-00000005c004",
+        "subject": "matematik",
+        "created_at": "2026-11-01T08:00:00.000000Z",
+        "updated_at": "2026-11-01T08:00:00.000000Z",
+        "unit_owner_id": "00000000-0000-4000-8000-0000005a0006",
+        "canonical_name": "W5-G1 Seed Bağlı",
+        "domain_owner_id": "00000000-0000-4000-8000-0000005a0005",
+        "lifecycle_status": "draft",
+        "short_definition": "Blok bağı."
+      }
+    },
+    {
+      "table": "concept_alias",
+      "row": {
+        "alias": "w5g1-seed-alias",
+        "concept_id": "00000000-0000-4000-8000-00000005c001"
+      }
+    },
+    {
+      "table": "learning_objective",
+      "row": {
+        "id": "00000000-0000-4000-8000-00000005d001",
+        "condition": null,
+        "criterion": "Kaybedenin hedefi.",
+        "concept_id": "00000000-0000-4000-8000-00000005c001",
+        "created_at": "2026-11-01T08:00:00.000000Z",
+        "updated_at": "2026-11-01T08:00:00.000000Z",
+        "action_verb": "açıklar",
+        "unit_owner_id": "00000000-0000-4000-8000-0000005a0006",
+        "domain_owner_id": "00000000-0000-4000-8000-0000005a0005"
+      }
+    },
+    {
+      "table": "learning_objective",
+      "row": {
+        "id": "00000000-0000-4000-8000-00000005d002",
+        "condition": "Verilen oranla",
+        "criterion": "Bağlı blok hedefi.",
+        "concept_id": "00000000-0000-4000-8000-00000005c004",
+        "created_at": "2026-11-01T08:00:00.000000Z",
+        "updated_at": "2026-11-01T08:00:00.000000Z",
+        "action_verb": "hesaplar",
+        "unit_owner_id": "00000000-0000-4000-8000-0000005a0006",
+        "domain_owner_id": "00000000-0000-4000-8000-0000005a0005"
+      }
+    },
+    {
+      "table": "fact_node",
+      "row": {
+        "id": "00000000-0000-4000-8000-00000005f001",
+        "concept_id": "00000000-0000-4000-8000-00000005c004",
+        "created_at": "2026-11-01T08:00:00.000000Z",
+        "updated_at": "2026-11-01T08:00:00.000000Z",
+        "unit_owner_id": "00000000-0000-4000-8000-0000005a0006",
+        "domain_owner_id": "00000000-0000-4000-8000-0000005a0005",
+        "volatility_tier": "stable",
+        "latest_published_version": "1.0.0"
+      }
+    },
+    {
+      "table": "fact_node_version",
+      "row": {
+        "version": "1.0.0",
+        "created_at": "2026-11-01T08:00:00.000000Z",
+        "fact_node_id": "00000000-0000-4000-8000-00000005f001",
+        "canonical_value": "Oran iki çokluğun bölümüdür."
+      }
+    },
+    {
+      "table": "block",
+      "row": {
+        "id": "00000000-0000-4000-8000-00000005b001",
+        "type": "definition",
+        "plane": "knowledge",
+        "scope": "KPSS/tr-TR",
+        "status": "published",
+        "subject": "matematik",
+        "created_at": "2026-11-01T08:00:00.000000Z",
+        "updated_at": "2026-11-01T08:00:00.000000Z",
+        "supports_ref": null,
+        "unit_owner_id": "00000000-0000-4000-8000-0000005a0006",
+        "domain_owner_id": "00000000-0000-4000-8000-0000005a0005",
+        "latest_published_version": "1.0.0"
+      }
+    },
+    {
+      "table": "block",
+      "row": {
+        "id": "00000000-0000-4000-8000-00000005b002",
+        "type": "definition",
+        "plane": "knowledge",
+        "scope": "KPSS/tr-TR",
+        "status": "draft",
+        "subject": "matematik",
+        "created_at": "2026-11-01T08:00:00.000000Z",
+        "updated_at": "2026-11-01T08:00:00.000000Z",
+        "supports_ref": null,
+        "unit_owner_id": "00000000-0000-4000-8000-0000005a0006",
+        "domain_owner_id": "00000000-0000-4000-8000-0000005a0005",
+        "latest_published_version": null
+      }
+    },
+    {
+      "table": "block",
+      "row": {
+        "id": "00000000-0000-4000-8000-00000005b003",
+        "type": "example",
+        "plane": "knowledge",
+        "scope": "KPSS/tr-TR",
+        "status": "draft",
+        "subject": "matematik",
+        "created_at": "2026-11-01T08:00:00.000000Z",
+        "updated_at": "2026-11-01T08:00:00.000000Z",
+        "supports_ref": null,
+        "unit_owner_id": "00000000-0000-4000-8000-0000005a0006",
+        "domain_owner_id": "00000000-0000-4000-8000-0000005a0005",
+        "latest_published_version": null
+      }
+    },
+    {
+      "table": "block",
+      "row": {
+        "id": "00000000-0000-4000-8000-00000005b004",
+        "type": "example",
+        "plane": "knowledge",
+        "scope": "KPSS/tr-TR",
+        "status": "draft",
+        "subject": "matematik",
+        "created_at": "2026-11-01T08:00:00.000000Z",
+        "updated_at": "2026-11-01T08:00:00.000000Z",
+        "supports_ref": null,
+        "unit_owner_id": "00000000-0000-4000-8000-0000005a0006",
+        "domain_owner_id": "00000000-0000-4000-8000-0000005a0005",
+        "latest_published_version": null
+      }
+    },
+    {
+      "table": "block_version",
+      "row": {
+        "body": {
+          "text": "Oran: iki çokluğun bölümü."
+        },
+        "version": "1.0.0",
+        "block_id": "00000000-0000-4000-8000-00000005b001",
+        "created_at": "2026-11-01T08:00:00.000000Z",
+        "created_by": "00000000-0000-4000-8000-0000005a0001"
+      }
+    },
+    {
+      "table": "block_version",
+      "row": {
+        "body": {
+          "text": "Oran: aynı birimdeki iki çokluğun bölümü."
+        },
+        "version": "2.0.0",
+        "block_id": "00000000-0000-4000-8000-00000005b001",
+        "created_at": "2026-11-01T08:00:01.000000Z",
+        "created_by": "00000000-0000-4000-8000-0000005a0002"
+      }
+    },
+    {
+      "table": "block_learning_objective",
+      "row": {
+        "block_id": "00000000-0000-4000-8000-00000005b001",
+        "learning_objective_id": "00000000-0000-4000-8000-00000005d002"
+      }
+    },
+    {
+      "table": "block_concept",
+      "row": {
+        "block_id": "00000000-0000-4000-8000-00000005b001",
+        "concept_id": "00000000-0000-4000-8000-00000005c004"
+      }
+    },
+    {
+      "table": "block_concept",
+      "row": {
+        "block_id": "00000000-0000-4000-8000-00000005b003",
+        "concept_id": "00000000-0000-4000-8000-00000005c001"
+      }
+    },
+    {
+      "table": "block_concept",
+      "row": {
+        "block_id": "00000000-0000-4000-8000-00000005b004",
+        "concept_id": "00000000-0000-4000-8000-00000005c001"
+      }
+    },
+    {
+      "table": "block_concept",
+      "row": {
+        "block_id": "00000000-0000-4000-8000-00000005b004",
+        "concept_id": "00000000-0000-4000-8000-00000005c002"
+      }
+    },
+    {
+      "table": "block_fact_ref",
+      "row": {
+        "block_id": "00000000-0000-4000-8000-00000005b001",
+        "fact_node_id": "00000000-0000-4000-8000-00000005f001",
+        "resolution_mode": "pinned"
+      }
+    },
+    {
+      "table": "edge",
+      "row": {
+        "id": "00000000-0000-4000-8000-000000057001",
+        "to_id": "00000000-0000-4000-8000-00000005c003",
+        "from_id": "00000000-0000-4000-8000-00000005c001",
+        "edge_type": "relatedTo",
+        "taxonomy_tier": "core"
+      }
+    },
+    {
+      "table": "edge",
+      "row": {
+        "id": "00000000-0000-4000-8000-000000057002",
+        "to_id": "00000000-0000-4000-8000-00000005c003",
+        "from_id": "00000000-0000-4000-8000-00000005c002",
+        "edge_type": "relatedTo",
+        "taxonomy_tier": "core"
+      }
+    },
+    {
+      "table": "edge",
+      "row": {
+        "id": "00000000-0000-4000-8000-000000057003",
+        "to_id": "00000000-0000-4000-8000-00000005c001",
+        "from_id": "00000000-0000-4000-8000-00000005c003",
+        "edge_type": "elaborates",
+        "taxonomy_tier": "core"
+      }
+    },
+    {
+      "table": "edge",
+      "row": {
+        "id": "00000000-0000-4000-8000-000000057004",
+        "to_id": "00000000-0000-4000-8000-00000005b002",
+        "from_id": "00000000-0000-4000-8000-00000005b001",
+        "edge_type": "relatedTo",
+        "taxonomy_tier": "core"
+      }
+    },
+    {
+      "table": "glossary_entry",
+      "row": {
+        "id": "00000000-0000-4000-8000-00000005e001",
+        "role": "canonical",
+        "scope": "KPSS/tr-TR",
+        "concept_ref": "00000000-0000-4000-8000-00000005c001",
+        "surface_term": "kaybeden terim",
+        "subject_context": "matematik"
+      }
+    },
+    {
+      "table": "review_record",
+      "row": {
+        "id": "00000000-0000-4000-8000-000000058001",
+        "outcome": "approve",
+        "created_at": "2026-11-01T08:00:02.000000Z",
+        "content_ref": "block:00000000-0000-4000-8000-00000005b001",
+        "reviewer_id": "00000000-0000-4000-8000-0000005a0003",
+        "rule_versions": "test-1",
+        "violated_codes": [],
+        "content_version": "2.0.0"
+      }
+    }
+  ],
+  "facts": [
+    {
+      "type": "knowledge_engine.legacy.mutation_recorded",
+      "eventId": "16c2d900-b11e-43b2-80bb-2bbf9fc350ce",
+      "payload": {
+        "op": "concept.create",
+        "actor": {
+          "role": "author",
+          "userId": "00000000-0000-4000-8000-0000005a0001"
+        },
+        "input": {
+          "subject": "matematik",
+          "unitOwnerId": "00000000-0000-4000-8000-0000005a0006",
+          "canonicalName": "W5-G1 Oran",
+          "domainOwnerId": "00000000-0000-4000-8000-0000005a0005",
+          "shortDefinition": "W5-G1 Oran kısa tanımı."
+        },
+        "effects": [
+          {
+            "key": "{\"id\":\"5e735b42-1a11-40fe-bede-fc4c21fa4c8a\"}",
+            "table": "concept",
+            "postStateHash": "7db5800979eaea767b09797cfeb0f1a62a6383896b2dd2910dbe7d7d0576369f"
+          }
+        ],
+        "generated": {
+          "rows": [
+            {
+              "key": "{\"id\":\"5e735b42-1a11-40fe-bede-fc4c21fa4c8a\"}",
+              "table": "concept",
+              "values": {
+                "id": "5e735b42-1a11-40fe-bede-fc4c21fa4c8a",
+                "created_at": "2026-11-13T01:42:01.523000Z",
+                "updated_at": "2026-11-13T01:42:01.523000Z"
+              }
+            }
+          ],
+          "actorSource": "bound"
+        }
+      },
+      "traceId": "w5g1-step-001",
+      "version": "1.0.0",
+      "producer": "kpss-core",
+      "occurredAt": "2026-11-13T01:42:01.535807Z",
+      "aggregateId": "global",
+      "causationId": null,
+      "aggregateType": "knowledge_engine_authoring",
+      "correlationId": "w5g1-step-001",
+      "aggregateVersion": 1
+    },
+    {
+      "type": "knowledge_engine.legacy.mutation_recorded",
+      "eventId": "773fe9dc-7b81-4538-87b3-bd49ab5eda0d",
+      "payload": {
+        "op": "concept.create",
+        "actor": {
+          "role": "author",
+          "userId": "00000000-0000-4000-8000-0000005a0001"
+        },
+        "input": {
+          "subject": "matematik",
+          "unitOwnerId": "00000000-0000-4000-8000-0000005a0006",
+          "canonicalName": "W5-G1 Orantı",
+          "domainOwnerId": "00000000-0000-4000-8000-0000005a0005",
+          "shortDefinition": "W5-G1 Orantı kısa tanımı."
+        },
+        "effects": [
+          {
+            "key": "{\"id\":\"e69aa12f-50b9-4130-8731-74d334fa3a8f\"}",
+            "table": "concept",
+            "postStateHash": "f76f718f06da52c5bff0198f356d6fb1e29e553bd5bc69401081e1326c082586"
+          }
+        ],
+        "generated": {
+          "rows": [
+            {
+              "key": "{\"id\":\"e69aa12f-50b9-4130-8731-74d334fa3a8f\"}",
+              "table": "concept",
+              "values": {
+                "id": "e69aa12f-50b9-4130-8731-74d334fa3a8f",
+                "created_at": "2026-11-13T01:42:01.543000Z",
+                "updated_at": "2026-11-13T01:42:01.543000Z"
+              }
+            }
+          ],
+          "actorSource": "bound"
+        }
+      },
+      "traceId": "w5g1-step-002",
+      "version": "1.0.0",
+      "producer": "kpss-core",
+      "occurredAt": "2026-11-13T01:42:01.548422Z",
+      "aggregateId": "global",
+      "causationId": null,
+      "aggregateType": "knowledge_engine_authoring",
+      "correlationId": "w5g1-step-002",
+      "aggregateVersion": 2
+    },
+    {
+      "type": "knowledge_engine.legacy.mutation_recorded",
+      "eventId": "ae8ab707-c7a0-4026-ba5e-482d6fcb545a",
+      "payload": {
+        "op": "concept.create",
+        "actor": {
+          "role": "author",
+          "userId": "00000000-0000-4000-8000-0000005a0001"
+        },
+        "input": {
+          "subject": "matematik",
+          "unitOwnerId": "00000000-0000-4000-8000-0000005a0006",
+          "canonicalName": "W5-G1 Ters Orantı",
+          "domainOwnerId": "00000000-0000-4000-8000-0000005a0005",
+          "shortDefinition": "W5-G1 Ters Orantı kısa tanımı."
+        },
+        "effects": [
+          {
+            "key": "{\"id\":\"3560f449-4812-4046-933f-1cb6336f03d1\"}",
+            "table": "concept",
+            "postStateHash": "93b608c29c853e720ada2b2deb658d000bde43041ab5e70ddcdd546283848424"
+          }
+        ],
+        "generated": {
+          "rows": [
+            {
+              "key": "{\"id\":\"3560f449-4812-4046-933f-1cb6336f03d1\"}",
+              "table": "concept",
+              "values": {
+                "id": "3560f449-4812-4046-933f-1cb6336f03d1",
+                "created_at": "2026-11-13T01:42:01.552000Z",
+                "updated_at": "2026-11-13T01:42:01.552000Z"
+              }
+            }
+          ],
+          "actorSource": "bound"
+        }
+      },
+      "traceId": "w5g1-step-003",
+      "version": "1.0.0",
+      "producer": "kpss-core",
+      "occurredAt": "2026-11-13T01:42:01.558139Z",
+      "aggregateId": "global",
+      "causationId": null,
+      "aggregateType": "knowledge_engine_authoring",
+      "correlationId": "w5g1-step-003",
+      "aggregateVersion": 3
+    },
+    {
+      "type": "knowledge_engine.legacy.mutation_recorded",
+      "eventId": "161040fa-0eb2-479c-904d-df248b1086c1",
+      "payload": {
+        "op": "concept.create",
+        "actor": {
+          "role": "author",
+          "userId": "00000000-0000-4000-8000-0000005a0001"
+        },
+        "input": {
+          "subject": "matematik",
+          "unitOwnerId": "00000000-0000-4000-8000-0000005a0006",
+          "canonicalName": "W5-G1 Doğru Orantı",
+          "domainOwnerId": "00000000-0000-4000-8000-0000005a0005",
+          "shortDefinition": "W5-G1 Doğru Orantı kısa tanımı."
+        },
+        "effects": [
+          {
+            "key": "{\"id\":\"3e265f29-8ca5-44d9-a2e9-83734b98002c\"}",
+            "table": "concept",
+            "postStateHash": "c9d249c57222e1df590332d48bf02787c3c7b46d4dbaa2342b7af9d1c48b557b"
+          }
+        ],
+        "generated": {
+          "rows": [
+            {
+              "key": "{\"id\":\"3e265f29-8ca5-44d9-a2e9-83734b98002c\"}",
+              "table": "concept",
+              "values": {
+                "id": "3e265f29-8ca5-44d9-a2e9-83734b98002c",
+                "created_at": "2026-11-13T01:42:01.562000Z",
+                "updated_at": "2026-11-13T01:42:01.562000Z"
+              }
+            }
+          ],
+          "actorSource": "bound"
+        }
+      },
+      "traceId": "w5g1-step-004",
+      "version": "1.0.0",
+      "producer": "kpss-core",
+      "occurredAt": "2026-11-13T01:42:01.567879Z",
+      "aggregateId": "global",
+      "causationId": null,
+      "aggregateType": "knowledge_engine_authoring",
+      "correlationId": "w5g1-step-004",
+      "aggregateVersion": 4
+    },
+    {
+      "type": "knowledge_engine.legacy.mutation_recorded",
+      "eventId": "5c78add3-b802-478a-822a-0fef9fb0af67",
+      "payload": {
+        "op": "concept.add_alias",
+        "actor": {
+          "role": "author",
+          "userId": "00000000-0000-4000-8000-0000005a0001"
+        },
+        "input": {
+          "alias": "w5g1-oran-alias",
+          "conceptId": "5e735b42-1a11-40fe-bede-fc4c21fa4c8a"
+        },
+        "effects": [
+          {
+            "key": "{\"alias\":\"w5g1-oran-alias\",\"concept_id\":\"5e735b42-1a11-40fe-bede-fc4c21fa4c8a\"}",
+            "table": "concept_alias",
+            "postStateHash": "a9bf9846c457cbe711bfecab2ab9628a8020f694e5e6ff19b91e6d49d4b53c46"
+          }
+        ],
+        "generated": {
+          "actorSource": "bound"
+        }
+      },
+      "traceId": "w5g1-step-005",
+      "version": "1.0.0",
+      "producer": "kpss-core",
+      "occurredAt": "2026-11-13T01:42:01.578161Z",
+      "aggregateId": "global",
+      "causationId": null,
+      "aggregateType": "knowledge_engine_authoring",
+      "correlationId": "w5g1-step-005",
+      "aggregateVersion": 5
+    },
+    {
+      "type": "knowledge_engine.legacy.mutation_recorded",
+      "eventId": "e0003b33-119e-4ce1-b0dc-14eb1644728d",
+      "payload": {
+        "op": "concept.rename",
+        "actor": {
+          "role": "knowledge_architect",
+          "userId": "00000000-0000-4000-8000-0000005a0004"
+        },
+        "input": {
+          "reason": "Kapsam genişledi.",
+          "conceptId": "5e735b42-1a11-40fe-bede-fc4c21fa4c8a",
+          "newCanonicalName": "W5-G1 Oran ve Orantı"
+        },
+        "effects": [
+          {
+            "key": "{\"id\":\"5e735b42-1a11-40fe-bede-fc4c21fa4c8a\"}",
+            "table": "concept",
+            "postStateHash": "a647367be1766abc7abf08a13a62d824b560bcf74f3e229c1bd0d677bb75a1f6"
+          },
+          {
+            "key": "{\"alias\":\"W5-G1 Oran\",\"concept_id\":\"5e735b42-1a11-40fe-bede-fc4c21fa4c8a\"}",
+            "table": "concept_alias",
+            "postStateHash": "5ec952507e6046871e59b417eba46e735f7f7c0365fc75c420f2f252b9fa2d36"
+          },
+          {
+            "key": "{\"id\":\"bca30322-e8de-4c40-9a04-a00a261de9cd\"}",
+            "table": "concept_lifecycle_event",
+            "postStateHash": "9df59e75a8c79b3fe6d441f05f1133d1c78d78a763be4c7612e09420075f45ab"
+          }
+        ],
+        "generated": {
+          "rows": [
+            {
+              "key": "{\"id\":\"5e735b42-1a11-40fe-bede-fc4c21fa4c8a\"}",
+              "table": "concept",
+              "values": {
+                "id": "5e735b42-1a11-40fe-bede-fc4c21fa4c8a",
+                "created_at": "2026-11-13T01:42:01.523000Z",
+                "updated_at": "2026-11-13T01:42:01.588000Z"
+              }
+            },
+            {
+              "key": "{\"id\":\"bca30322-e8de-4c40-9a04-a00a261de9cd\"}",
+              "table": "concept_lifecycle_event",
+              "values": {
+                "id": "bca30322-e8de-4c40-9a04-a00a261de9cd",
+                "created_at": "2026-11-13T01:42:01.591000Z"
+              }
+            }
+          ],
+          "prior": {
+            "canonicalName": "W5-G1 Oran"
+          },
+          "actorSource": "bound"
+        }
+      },
+      "traceId": "w5g1-step-006",
+      "version": "1.0.0",
+      "producer": "kpss-core",
+      "occurredAt": "2026-11-13T01:42:01.603784Z",
+      "aggregateId": "global",
+      "causationId": null,
+      "aggregateType": "knowledge_engine_authoring",
+      "correlationId": "w5g1-step-006",
+      "aggregateVersion": 6
+    },
+    {
+      "type": "knowledge_engine.legacy.mutation_recorded",
+      "eventId": "753cd137-8c1f-4ac2-94d7-2ff52578155d",
+      "payload": {
+        "op": "concept.split",
+        "actor": {
+          "role": "knowledge_architect",
+          "userId": "00000000-0000-4000-8000-0000005a0004"
+        },
+        "input": {
+          "reason": "İki anlama ayrıldı.",
+          "conceptId": "e69aa12f-50b9-4130-8731-74d334fa3a8f"
+        },
+        "effects": [
+          {
+            "key": "{\"id\":\"d0f10ffc-19f8-4456-b5eb-2a2492283058\"}",
+            "table": "concept_lifecycle_event",
+            "postStateHash": "e9860afe5655939ff4c36a11e28735e302b7d1d341b0d5fb6c99bd403e078a24"
+          }
+        ],
+        "generated": {
+          "rows": [
+            {
+              "key": "{\"id\":\"d0f10ffc-19f8-4456-b5eb-2a2492283058\"}",
+              "table": "concept_lifecycle_event",
+              "values": {
+                "id": "d0f10ffc-19f8-4456-b5eb-2a2492283058",
+                "created_at": "2026-11-13T01:42:01.610000Z"
+              }
+            }
+          ],
+          "actorSource": "bound"
+        }
+      },
+      "traceId": "w5g1-step-007",
+      "version": "1.0.0",
+      "producer": "kpss-core",
+      "occurredAt": "2026-11-13T01:42:01.616739Z",
+      "aggregateId": "global",
+      "causationId": null,
+      "aggregateType": "knowledge_engine_authoring",
+      "correlationId": "w5g1-step-007",
+      "aggregateVersion": 7
+    },
+    {
+      "type": "knowledge_engine.legacy.mutation_recorded",
+      "eventId": "0c33733e-7ff6-4b43-8881-995204d36612",
+      "payload": {
+        "op": "concept.redirect",
+        "actor": {
+          "role": "knowledge_architect",
+          "userId": "00000000-0000-4000-8000-0000005a0004"
+        },
+        "input": {
+          "reason": "Eş anlamlı.",
+          "toConceptId": "e69aa12f-50b9-4130-8731-74d334fa3a8f",
+          "fromConceptId": "3560f449-4812-4046-933f-1cb6336f03d1"
+        },
+        "effects": [
+          {
+            "key": "{\"from_concept_id\":\"3560f449-4812-4046-933f-1cb6336f03d1\"}",
+            "table": "concept_redirect",
+            "postStateHash": "9ef49951b62940935baca8b7b6b659acfe7db0572545ef879f51bc9df12ac5ed"
+          },
+          {
+            "key": "{\"id\":\"d19ccfd5-fad8-45e0-9dd7-78a9856db7aa\"}",
+            "table": "concept_lifecycle_event",
+            "postStateHash": "d1a1dd156a2e8549b78c4f6e6b6a289502f2df58cd813a349686493bb7bc9f2f"
+          }
+        ],
+        "generated": {
+          "rows": [
+            {
+              "key": "{\"id\":\"d19ccfd5-fad8-45e0-9dd7-78a9856db7aa\"}",
+              "table": "concept_lifecycle_event",
+              "values": {
+                "id": "d19ccfd5-fad8-45e0-9dd7-78a9856db7aa",
+                "created_at": "2026-11-13T01:42:01.626000Z"
+              }
+            }
+          ],
+          "actorSource": "bound",
+          "finalTarget": "e69aa12f-50b9-4130-8731-74d334fa3a8f"
+        }
+      },
+      "traceId": "w5g1-step-008",
+      "version": "1.0.0",
+      "producer": "kpss-core",
+      "occurredAt": "2026-11-13T01:42:01.635840Z",
+      "aggregateId": "global",
+      "causationId": null,
+      "aggregateType": "knowledge_engine_authoring",
+      "correlationId": "w5g1-step-008",
+      "aggregateVersion": 8
+    },
+    {
+      "type": "knowledge_engine.legacy.mutation_recorded",
+      "eventId": "e0f1341b-10ff-46b6-9de8-367f547ee50a",
+      "payload": {
+        "op": "concept.redirect",
+        "actor": {
+          "role": "knowledge_architect",
+          "userId": "00000000-0000-4000-8000-0000005a0004"
+        },
+        "input": {
+          "reason": "Zincir düzleştirilir.",
+          "toConceptId": "3560f449-4812-4046-933f-1cb6336f03d1",
+          "fromConceptId": "3e265f29-8ca5-44d9-a2e9-83734b98002c"
+        },
+        "effects": [
+          {
+            "key": "{\"from_concept_id\":\"3e265f29-8ca5-44d9-a2e9-83734b98002c\"}",
+            "table": "concept_redirect",
+            "postStateHash": "6653925d668cbc774d556a03863a135bd29cd3e37ef8a4fd77b96bec65fc9c45"
+          },
+          {
+            "key": "{\"id\":\"484ba687-e41e-4794-b9cd-b086543c6b81\"}",
+            "table": "concept_lifecycle_event",
+            "postStateHash": "baf1749d5ba57cd1669bb8ef1c57ac017e24163b84c30a0d94c0c7c9a06fe3f4"
+          }
+        ],
+        "generated": {
+          "rows": [
+            {
+              "key": "{\"id\":\"484ba687-e41e-4794-b9cd-b086543c6b81\"}",
+              "table": "concept_lifecycle_event",
+              "values": {
+                "id": "484ba687-e41e-4794-b9cd-b086543c6b81",
+                "created_at": "2026-11-13T01:42:01.653000Z"
+              }
+            }
+          ],
+          "actorSource": "bound",
+          "finalTarget": "e69aa12f-50b9-4130-8731-74d334fa3a8f"
+        }
+      },
+      "traceId": "w5g1-step-009",
+      "version": "1.0.0",
+      "producer": "kpss-core",
+      "occurredAt": "2026-11-13T01:42:01.660917Z",
+      "aggregateId": "global",
+      "causationId": null,
+      "aggregateType": "knowledge_engine_authoring",
+      "correlationId": "w5g1-step-009",
+      "aggregateVersion": 9
+    },
+    {
+      "type": "knowledge_engine.legacy.mutation_recorded",
+      "eventId": "b61eca08-58a4-4724-9b14-aee03e601195",
+      "payload": {
+        "op": "lifecycle.transition",
+        "actor": {
+          "role": "author",
+          "userId": "00000000-0000-4000-8000-0000005a0001"
+        },
+        "input": {
+          "to": "review",
+          "from": "draft",
+          "entityRef": "concept:5e735b42-1a11-40fe-bede-fc4c21fa4c8a"
+        },
+        "effects": [
+          {
+            "key": "{\"id\":\"5e735b42-1a11-40fe-bede-fc4c21fa4c8a\"}",
+            "table": "concept",
+            "postStateHash": "e85f53254b781e805b7060c541e16d4a44a8198021773d8018d135f4a49c208e"
+          }
+        ],
+        "generated": {
+          "rows": [
+            {
+              "key": "{\"id\":\"5e735b42-1a11-40fe-bede-fc4c21fa4c8a\"}",
+              "table": "concept",
+              "values": {
+                "id": "5e735b42-1a11-40fe-bede-fc4c21fa4c8a",
+                "created_at": "2026-11-13T01:42:01.523000Z",
+                "updated_at": "2026-11-13T01:42:01.666000Z"
+              }
+            }
+          ],
+          "prior": {
+            "status": "draft"
+          },
+          "actorSource": "bound"
+        }
+      },
+      "traceId": "w5g1-step-010",
+      "version": "1.0.0",
+      "producer": "kpss-core",
+      "occurredAt": "2026-11-13T01:42:01.673361Z",
+      "aggregateId": "global",
+      "causationId": null,
+      "aggregateType": "knowledge_engine_authoring",
+      "correlationId": "w5g1-step-010",
+      "aggregateVersion": 10
+    },
+    {
+      "type": "knowledge_engine.legacy.mutation_recorded",
+      "eventId": "dc00f35f-55e8-4671-95cd-75cb3da2073f",
+      "payload": {
+        "op": "lifecycle.transition",
+        "actor": {
+          "role": "reviewer",
+          "userId": "00000000-0000-4000-8000-0000005a0003"
+        },
+        "input": {
+          "to": "approved",
+          "from": "review",
+          "entityRef": "concept:5e735b42-1a11-40fe-bede-fc4c21fa4c8a"
+        },
+        "effects": [
+          {
+            "key": "{\"id\":\"5e735b42-1a11-40fe-bede-fc4c21fa4c8a\"}",
+            "table": "concept",
+            "postStateHash": "5174a8b56342c47b98c5450ae1938e5eb213ac4460b4ec695ca62b59ed83a008"
+          }
+        ],
+        "generated": {
+          "rows": [
+            {
+              "key": "{\"id\":\"5e735b42-1a11-40fe-bede-fc4c21fa4c8a\"}",
+              "table": "concept",
+              "values": {
+                "id": "5e735b42-1a11-40fe-bede-fc4c21fa4c8a",
+                "created_at": "2026-11-13T01:42:01.523000Z",
+                "updated_at": "2026-11-13T01:42:01.677000Z"
+              }
+            }
+          ],
+          "prior": {
+            "status": "review"
+          },
+          "actorSource": "bound"
+        }
+      },
+      "traceId": "w5g1-step-011",
+      "version": "1.0.0",
+      "producer": "kpss-core",
+      "occurredAt": "2026-11-13T01:42:01.683005Z",
+      "aggregateId": "global",
+      "causationId": null,
+      "aggregateType": "knowledge_engine_authoring",
+      "correlationId": "w5g1-step-011",
+      "aggregateVersion": 11
+    },
+    {
+      "type": "knowledge_engine.legacy.mutation_recorded",
+      "eventId": "f691b220-9cb2-4257-ba2b-43f41b62dcc0",
+      "payload": {
+        "op": "lifecycle.transition",
+        "actor": {
+          "role": "domain_owner",
+          "userId": "00000000-0000-4000-8000-0000005a0005"
+        },
+        "input": {
+          "to": "published",
+          "from": "approved",
+          "entityRef": "concept:5e735b42-1a11-40fe-bede-fc4c21fa4c8a"
+        },
+        "effects": [
+          {
+            "key": "{\"id\":\"5e735b42-1a11-40fe-bede-fc4c21fa4c8a\"}",
+            "table": "concept",
+            "postStateHash": "01b22a6dd95f15eff432630422e40f93108ad702ae4032890b797b62cf363053"
+          }
+        ],
+        "generated": {
+          "rows": [
+            {
+              "key": "{\"id\":\"5e735b42-1a11-40fe-bede-fc4c21fa4c8a\"}",
+              "table": "concept",
+              "values": {
+                "id": "5e735b42-1a11-40fe-bede-fc4c21fa4c8a",
+                "created_at": "2026-11-13T01:42:01.523000Z",
+                "updated_at": "2026-11-13T01:42:01.687000Z"
+              }
+            }
+          ],
+          "prior": {
+            "status": "approved"
+          },
+          "actorSource": "bound"
+        },
+        "publication": {
+          "kind": "concept",
+          "semver": null,
+          "bodyHash": "25478aa044b6f2b79965ef1ba1f0e11f4b8faa5000eb092975fd93e7407a37b3",
+          "artifactId": "5e735b42-1a11-40fe-bede-fc4c21fa4c8a"
+        }
+      },
+      "traceId": "w5g1-step-012",
+      "version": "1.0.0",
+      "producer": "kpss-core",
+      "occurredAt": "2026-11-13T01:42:01.697648Z",
+      "aggregateId": "global",
+      "causationId": null,
+      "aggregateType": "knowledge_engine_authoring",
+      "correlationId": "w5g1-step-012",
+      "aggregateVersion": 12
+    },
+    {
+      "type": "knowledge_engine.legacy.mutation_recorded",
+      "eventId": "4d507a11-5aba-4643-ac73-3521970f5f74",
+      "payload": {
+        "op": "concept.deprecate",
+        "actor": {
+          "role": "domain_owner",
+          "userId": "00000000-0000-4000-8000-0000005a0005"
+        },
+        "input": {
+          "reason": "Kullanımdan kalktı.",
+          "conceptId": "3560f449-4812-4046-933f-1cb6336f03d1"
+        },
+        "effects": [
+          {
+            "key": "{\"id\":\"3560f449-4812-4046-933f-1cb6336f03d1\"}",
+            "table": "concept",
+            "postStateHash": "bcd3c0c9bd6bdf79846e77b09b7595ed65248b99822383238be3fc4be4173859"
+          },
+          {
+            "key": "{\"id\":\"4b7ed270-99f2-4f58-bd7e-30e2464d3c4b\"}",
+            "table": "concept_lifecycle_event",
+            "postStateHash": "54846a18f3063eb4cde13dedd3eba5108ec31bf85761a0281cd775ca982cbc23"
+          }
+        ],
+        "generated": {
+          "rows": [
+            {
+              "key": "{\"id\":\"3560f449-4812-4046-933f-1cb6336f03d1\"}",
+              "table": "concept",
+              "values": {
+                "id": "3560f449-4812-4046-933f-1cb6336f03d1",
+                "created_at": "2026-11-13T01:42:01.552000Z",
+                "updated_at": "2026-11-13T01:42:01.704000Z"
+              }
+            },
+            {
+              "key": "{\"id\":\"4b7ed270-99f2-4f58-bd7e-30e2464d3c4b\"}",
+              "table": "concept_lifecycle_event",
+              "values": {
+                "id": "4b7ed270-99f2-4f58-bd7e-30e2464d3c4b",
+                "created_at": "2026-11-13T01:42:01.705000Z"
+              }
+            }
+          ],
+          "prior": {
+            "lifecycleStatus": "draft"
+          },
+          "actorSource": "bound"
+        }
+      },
+      "traceId": "w5g1-step-013",
+      "version": "1.0.0",
+      "producer": "kpss-core",
+      "occurredAt": "2026-11-13T01:42:01.713588Z",
+      "aggregateId": "global",
+      "causationId": null,
+      "aggregateType": "knowledge_engine_authoring",
+      "correlationId": "w5g1-step-013",
+      "aggregateVersion": 13
+    },
+    {
+      "type": "knowledge_engine.legacy.mutation_recorded",
+      "eventId": "612892b1-4a24-4394-b2a7-9334b4528e68",
+      "payload": {
+        "op": "fact_node.create",
+        "actor": {
+          "role": "author",
+          "userId": "00000000-0000-4000-8000-0000005a0001"
+        },
+        "input": {
+          "conceptId": "5e735b42-1a11-40fe-bede-fc4c21fa4c8a",
+          "unitOwnerId": "00000000-0000-4000-8000-0000005a0006",
+          "domainOwnerId": "00000000-0000-4000-8000-0000005a0005",
+          "volatilityTier": "slow"
+        },
+        "effects": [
+          {
+            "key": "{\"id\":\"3c241981-f22a-403a-b433-fb2530068c87\"}",
+            "table": "fact_node",
+            "postStateHash": "5f5fc03af531903575a1c6a55581e62d5533d0a452e35a691da56c95e22dc720"
+          }
+        ],
+        "generated": {
+          "rows": [
+            {
+              "key": "{\"id\":\"3c241981-f22a-403a-b433-fb2530068c87\"}",
+              "table": "fact_node",
+              "values": {
+                "id": "3c241981-f22a-403a-b433-fb2530068c87",
+                "created_at": "2026-11-13T01:42:01.718000Z",
+                "updated_at": "2026-11-13T01:42:01.718000Z"
+              }
+            }
+          ],
+          "actorSource": "bound"
+        }
+      },
+      "traceId": "w5g1-step-014",
+      "version": "1.0.0",
+      "producer": "kpss-core",
+      "occurredAt": "2026-11-13T01:42:01.723662Z",
+      "aggregateId": "global",
+      "causationId": null,
+      "aggregateType": "knowledge_engine_authoring",
+      "correlationId": "w5g1-step-014",
+      "aggregateVersion": 14
+    },
+    {
+      "type": "knowledge_engine.legacy.mutation_recorded",
+      "eventId": "ffd7fb10-65a1-425d-b82d-4c22308b11d1",
+      "payload": {
+        "op": "fact_node.create_version",
+        "actor": {
+          "role": "author",
+          "userId": "00000000-0000-4000-8000-0000005a0001"
+        },
+        "input": {
+          "id": "3c241981-f22a-403a-b433-fb2530068c87",
+          "input": {
+            "version": "1.0.0",
+            "factNodeId": "3c241981-f22a-403a-b433-fb2530068c87",
+            "canonicalValue": "Oran a/b biçiminde yazılır."
+          }
+        },
+        "effects": [
+          {
+            "key": "{\"fact_node_id\":\"3c241981-f22a-403a-b433-fb2530068c87\",\"version\":\"1.0.0\"}",
+            "table": "fact_node_version",
+            "postStateHash": "807343585d2536aa1fb745b8e3b75f87caf7c4c89990cc73c207cdd70c358970"
+          }
+        ],
+        "generated": {
+          "rows": [
+            {
+              "key": "{\"fact_node_id\":\"3c241981-f22a-403a-b433-fb2530068c87\",\"version\":\"1.0.0\"}",
+              "table": "fact_node_version",
+              "values": {
+                "created_at": "2026-11-13T01:42:01.728000Z"
+              }
+            }
+          ],
+          "actorSource": "bound"
+        }
+      },
+      "traceId": "w5g1-step-015",
+      "version": "1.0.0",
+      "producer": "kpss-core",
+      "occurredAt": "2026-11-13T01:42:01.733004Z",
+      "aggregateId": "global",
+      "causationId": null,
+      "aggregateType": "knowledge_engine_authoring",
+      "correlationId": "w5g1-step-015",
+      "aggregateVersion": 15
+    },
+    {
+      "type": "knowledge_engine.legacy.mutation_recorded",
+      "eventId": "8c2892f9-338b-418a-a620-74e4ee946b41",
+      "payload": {
+        "op": "fact_node.approve_version",
+        "actor": {
+          "role": "reviewer",
+          "userId": "00000000-0000-4000-8000-0000005a0003"
+        },
+        "input": {
+          "version": "1.0.0",
+          "factNodeId": "3c241981-f22a-403a-b433-fb2530068c87",
+          "reviewerId": "00000000-0000-4000-8000-0000005a0003"
+        },
+        "effects": [
+          {
+            "key": "{\"id\":\"953c5d0f-af72-46f1-b2b0-337a56bcacc4\"}",
+            "table": "review_record",
+            "postStateHash": "4b3807ab489050aee9a7ad0c2649feade281ec2a7a42b4e3b61ce7c6a9733592"
+          }
+        ],
+        "generated": {
+          "rows": [
+            {
+              "key": "{\"id\":\"953c5d0f-af72-46f1-b2b0-337a56bcacc4\"}",
+              "table": "review_record",
+              "values": {
+                "id": "953c5d0f-af72-46f1-b2b0-337a56bcacc4",
+                "created_at": "2026-11-13T01:42:01.742000Z"
+              }
+            }
+          ],
+          "nestedOps": [
+            {
+              "op": "fact_node.approve_version",
+              "input": {
+                "contentRef": "fact_node:3c241981-f22a-403a-b433-fb2530068c87",
+                "reviewerId": "00000000-0000-4000-8000-0000005a0003",
+                "contentVersion": "1.0.0"
+              },
+              "generated": {}
+            }
+          ],
+          "actorSource": "bound"
+        }
+      },
+      "traceId": "w5g1-step-016",
+      "version": "1.0.0",
+      "producer": "kpss-core",
+      "occurredAt": "2026-11-13T01:42:01.749732Z",
+      "aggregateId": "global",
+      "causationId": null,
+      "aggregateType": "knowledge_engine_authoring",
+      "correlationId": "w5g1-step-016",
+      "aggregateVersion": 16
+    },
+    {
+      "type": "knowledge_engine.legacy.mutation_recorded",
+      "eventId": "2ea1a3ca-8e55-4c42-a576-86d191dcb80a",
+      "payload": {
+        "op": "fact_node.promote_version",
+        "actor": {
+          "role": "domain_owner",
+          "userId": "00000000-0000-4000-8000-0000005a0005"
+        },
+        "input": {
+          "factNodeId": "3c241981-f22a-403a-b433-fb2530068c87",
+          "candidateVersion": "1.0.0",
+          "expectedCurrentPublishedVersion": null
+        },
+        "effects": [
+          {
+            "key": "{\"id\":\"3c241981-f22a-403a-b433-fb2530068c87\"}",
+            "table": "fact_node",
+            "postStateHash": "c60403d858fa3c71425a9460fe0d66178f5adbf289c72a3f69343ad92e1b2b46"
+          }
+        ],
+        "generated": {
+          "rows": [
+            {
+              "key": "{\"id\":\"3c241981-f22a-403a-b433-fb2530068c87\"}",
+              "table": "fact_node",
+              "values": {
+                "id": "3c241981-f22a-403a-b433-fb2530068c87",
+                "created_at": "2026-11-13T01:42:01.718000Z",
+                "updated_at": "2026-11-13T01:42:01.760000Z"
+              }
+            }
+          ],
+          "prior": {
+            "latestPublishedVersion": null
+          },
+          "actorSource": "bound"
+        },
+        "publication": {
+          "kind": "fact_node",
+          "semver": "1.0.0",
+          "bodyHash": "ad680b1f4d0d57fac882f6337cc11d1c3c4419da9e536030d14d763db2e8dc2e",
+          "artifactId": "3c241981-f22a-403a-b433-fb2530068c87"
+        }
+      },
+      "traceId": "w5g1-step-017",
+      "version": "1.0.0",
+      "producer": "kpss-core",
+      "occurredAt": "2026-11-13T01:42:01.771198Z",
+      "aggregateId": "global",
+      "causationId": null,
+      "aggregateType": "knowledge_engine_authoring",
+      "correlationId": "w5g1-step-017",
+      "aggregateVersion": 17
+    },
+    {
+      "type": "knowledge_engine.legacy.mutation_recorded",
+      "eventId": "7f83e384-93d3-4e1a-8c23-ec2ebd21ba7f",
+      "payload": {
+        "op": "fact_node.create_version",
+        "actor": {
+          "role": "author",
+          "userId": "00000000-0000-4000-8000-0000005a0001"
+        },
+        "input": {
+          "id": "3c241981-f22a-403a-b433-fb2530068c87",
+          "input": {
+            "version": "1.1.0",
+            "factNodeId": "3c241981-f22a-403a-b433-fb2530068c87",
+            "canonicalValue": "Oran a/b ya da a:b biçiminde yazılır."
+          }
+        },
+        "effects": [
+          {
+            "key": "{\"fact_node_id\":\"3c241981-f22a-403a-b433-fb2530068c87\",\"version\":\"1.1.0\"}",
+            "table": "fact_node_version",
+            "postStateHash": "034d2cb54461695387ebc874dd8bd6fec32bc170a3dbdaed2a56ce903608e286"
+          }
+        ],
+        "generated": {
+          "rows": [
+            {
+              "key": "{\"fact_node_id\":\"3c241981-f22a-403a-b433-fb2530068c87\",\"version\":\"1.1.0\"}",
+              "table": "fact_node_version",
+              "values": {
+                "created_at": "2026-11-13T01:42:01.775000Z"
+              }
+            }
+          ],
+          "actorSource": "bound"
+        }
+      },
+      "traceId": "w5g1-step-018",
+      "version": "1.0.0",
+      "producer": "kpss-core",
+      "occurredAt": "2026-11-13T01:42:01.780417Z",
+      "aggregateId": "global",
+      "causationId": null,
+      "aggregateType": "knowledge_engine_authoring",
+      "correlationId": "w5g1-step-018",
+      "aggregateVersion": 18
+    },
+    {
+      "type": "knowledge_engine.legacy.mutation_recorded",
+      "eventId": "1fc63541-1f01-4a47-b99b-3ea38a2938ef",
+      "payload": {
+        "op": "fact_node.approve_version",
+        "actor": {
+          "role": "reviewer",
+          "userId": "00000000-0000-4000-8000-0000005a0003"
+        },
+        "input": {
+          "version": "1.1.0",
+          "factNodeId": "3c241981-f22a-403a-b433-fb2530068c87",
+          "reviewerId": "00000000-0000-4000-8000-0000005a0003"
+        },
+        "effects": [
+          {
+            "key": "{\"id\":\"b2428bf4-a18e-4306-85e0-738a103ca6fa\"}",
+            "table": "review_record",
+            "postStateHash": "8a156a325090de01821e1eaf9742ebd948b62233b23fb6bec094a95e2b748310"
+          }
+        ],
+        "generated": {
+          "rows": [
+            {
+              "key": "{\"id\":\"b2428bf4-a18e-4306-85e0-738a103ca6fa\"}",
+              "table": "review_record",
+              "values": {
+                "id": "b2428bf4-a18e-4306-85e0-738a103ca6fa",
+                "created_at": "2026-11-13T01:42:01.788000Z"
+              }
+            }
+          ],
+          "nestedOps": [
+            {
+              "op": "fact_node.approve_version",
+              "input": {
+                "contentRef": "fact_node:3c241981-f22a-403a-b433-fb2530068c87",
+                "reviewerId": "00000000-0000-4000-8000-0000005a0003",
+                "contentVersion": "1.1.0"
+              },
+              "generated": {}
+            }
+          ],
+          "actorSource": "bound"
+        }
+      },
+      "traceId": "w5g1-step-019",
+      "version": "1.0.0",
+      "producer": "kpss-core",
+      "occurredAt": "2026-11-13T01:42:01.794498Z",
+      "aggregateId": "global",
+      "causationId": null,
+      "aggregateType": "knowledge_engine_authoring",
+      "correlationId": "w5g1-step-019",
+      "aggregateVersion": 19
+    },
+    {
+      "type": "knowledge_engine.legacy.mutation_recorded",
+      "eventId": "bc24ff39-75b7-442f-a9bb-221242f6da53",
+      "payload": {
+        "op": "fact_node.promote_version",
+        "actor": {
+          "role": "domain_owner",
+          "userId": "00000000-0000-4000-8000-0000005a0005"
+        },
+        "input": {
+          "factNodeId": "3c241981-f22a-403a-b433-fb2530068c87",
+          "candidateVersion": "1.1.0",
+          "expectedCurrentPublishedVersion": "1.0.0"
+        },
+        "effects": [
+          {
+            "key": "{\"id\":\"3c241981-f22a-403a-b433-fb2530068c87\"}",
+            "table": "fact_node",
+            "postStateHash": "a38dc8aead5fc98235e7837320364a5b8c4c1e2d8be625c01000264d072b1d6b"
+          }
+        ],
+        "generated": {
+          "rows": [
+            {
+              "key": "{\"id\":\"3c241981-f22a-403a-b433-fb2530068c87\"}",
+              "table": "fact_node",
+              "values": {
+                "id": "3c241981-f22a-403a-b433-fb2530068c87",
+                "created_at": "2026-11-13T01:42:01.718000Z",
+                "updated_at": "2026-11-13T01:42:01.803000Z"
+              }
+            }
+          ],
+          "prior": {
+            "latestPublishedVersion": "1.0.0"
+          },
+          "actorSource": "bound"
+        },
+        "publication": {
+          "kind": "fact_node",
+          "semver": "1.1.0",
+          "bodyHash": "de309758ad304d2deccfa071907b8a484a01508da172da20e928d8326a2b60fb",
+          "artifactId": "3c241981-f22a-403a-b433-fb2530068c87"
+        }
+      },
+      "traceId": "w5g1-step-020",
+      "version": "1.0.0",
+      "producer": "kpss-core",
+      "occurredAt": "2026-11-13T01:42:01.817326Z",
+      "aggregateId": "global",
+      "causationId": null,
+      "aggregateType": "knowledge_engine_authoring",
+      "correlationId": "w5g1-step-020",
+      "aggregateVersion": 20
+    },
+    {
+      "type": "knowledge_engine.legacy.mutation_recorded",
+      "eventId": "86ac9c82-5595-4270-b491-40fce2d76a35",
+      "payload": {
+        "op": "fact_node.create_version",
+        "actor": {
+          "role": "author",
+          "userId": "00000000-0000-4000-8000-0000005a0001"
+        },
+        "input": {
+          "id": "00000000-0000-4000-8000-00000005f001",
+          "input": {
+            "version": "2.0.0",
+            "factNodeId": "00000000-0000-4000-8000-00000005f001",
+            "canonicalValue": "Oran, aynı birimli iki çokluğun bölümüdür."
+          }
+        },
+        "effects": [
+          {
+            "key": "{\"fact_node_id\":\"00000000-0000-4000-8000-00000005f001\",\"version\":\"2.0.0\"}",
+            "table": "fact_node_version",
+            "postStateHash": "797ce7c8a6326eb4fde3a0073e4bcc143e18e8b1bf21d5e08496f779f0ddf66f"
+          }
+        ],
+        "generated": {
+          "rows": [
+            {
+              "key": "{\"fact_node_id\":\"00000000-0000-4000-8000-00000005f001\",\"version\":\"2.0.0\"}",
+              "table": "fact_node_version",
+              "values": {
+                "created_at": "2026-11-13T01:42:01.821000Z"
+              }
+            }
+          ],
+          "actorSource": "bound"
+        }
+      },
+      "traceId": "w5g1-step-021",
+      "version": "1.0.0",
+      "producer": "kpss-core",
+      "occurredAt": "2026-11-13T01:42:01.826802Z",
+      "aggregateId": "global",
+      "causationId": null,
+      "aggregateType": "knowledge_engine_authoring",
+      "correlationId": "w5g1-step-021",
+      "aggregateVersion": 21
+    },
+    {
+      "type": "knowledge_engine.legacy.mutation_recorded",
+      "eventId": "9ed594e5-e047-46e0-aeb0-adb86c57b1f3",
+      "payload": {
+        "op": "fact_node.approve_version",
+        "actor": {
+          "role": "reviewer",
+          "userId": "00000000-0000-4000-8000-0000005a0003"
+        },
+        "input": {
+          "version": "2.0.0",
+          "factNodeId": "00000000-0000-4000-8000-00000005f001",
+          "reviewerId": "00000000-0000-4000-8000-0000005a0003"
+        },
+        "effects": [
+          {
+            "key": "{\"id\":\"c5eb8b4c-cf35-4b0d-b519-9b860e56e512\"}",
+            "table": "review_record",
+            "postStateHash": "447ced865ad6ae28370dd1d517a5e4bd31c51b8e0f58fe7f177972846e79f2b3"
+          }
+        ],
+        "generated": {
+          "rows": [
+            {
+              "key": "{\"id\":\"c5eb8b4c-cf35-4b0d-b519-9b860e56e512\"}",
+              "table": "review_record",
+              "values": {
+                "id": "c5eb8b4c-cf35-4b0d-b519-9b860e56e512",
+                "created_at": "2026-11-13T01:42:01.833000Z"
+              }
+            }
+          ],
+          "nestedOps": [
+            {
+              "op": "fact_node.approve_version",
+              "input": {
+                "contentRef": "fact_node:00000000-0000-4000-8000-00000005f001",
+                "reviewerId": "00000000-0000-4000-8000-0000005a0003",
+                "contentVersion": "2.0.0"
+              },
+              "generated": {}
+            }
+          ],
+          "actorSource": "bound"
+        }
+      },
+      "traceId": "w5g1-step-022",
+      "version": "1.0.0",
+      "producer": "kpss-core",
+      "occurredAt": "2026-11-13T01:42:01.840736Z",
+      "aggregateId": "global",
+      "causationId": null,
+      "aggregateType": "knowledge_engine_authoring",
+      "correlationId": "w5g1-step-022",
+      "aggregateVersion": 22
+    },
+    {
+      "type": "knowledge_engine.legacy.mutation_recorded",
+      "eventId": "c2df9c4b-9acf-4d7b-818f-5d6601c6c8d9",
+      "payload": {
+        "op": "fact_node.promote_version",
+        "actor": {
+          "role": "domain_owner",
+          "userId": "00000000-0000-4000-8000-0000005a0005"
+        },
+        "input": {
+          "factNodeId": "00000000-0000-4000-8000-00000005f001",
+          "candidateVersion": "2.0.0",
+          "expectedCurrentPublishedVersion": "1.0.0"
+        },
+        "effects": [
+          {
+            "key": "{\"id\":\"00000000-0000-4000-8000-00000005f001\"}",
+            "table": "fact_node",
+            "postStateHash": "7ef1583b5496e7ee653f930993014bf671693b3111ee4b09ae0be639b36ae8d8"
+          }
+        ],
+        "generated": {
+          "rows": [
+            {
+              "key": "{\"id\":\"00000000-0000-4000-8000-00000005f001\"}",
+              "table": "fact_node",
+              "values": {
+                "id": "00000000-0000-4000-8000-00000005f001",
+                "created_at": "2026-11-01T08:00:00.000000Z",
+                "updated_at": "2026-11-13T01:42:01.850000Z"
+              }
+            }
+          ],
+          "prior": {
+            "latestPublishedVersion": "1.0.0"
+          },
+          "actorSource": "bound"
+        },
+        "publication": {
+          "kind": "fact_node",
+          "semver": "2.0.0",
+          "bodyHash": "70251d0149b375cf8d1e5eacc13f06b48da369b8a46a89192c9ddfc18ec8f1de",
+          "artifactId": "00000000-0000-4000-8000-00000005f001"
+        }
+      },
+      "traceId": "w5g1-step-023",
+      "version": "1.0.0",
+      "producer": "kpss-core",
+      "occurredAt": "2026-11-13T01:42:01.865049Z",
+      "aggregateId": "global",
+      "causationId": null,
+      "aggregateType": "knowledge_engine_authoring",
+      "correlationId": "w5g1-step-023",
+      "aggregateVersion": 23
+    },
+    {
+      "type": "knowledge_engine.legacy.mutation_recorded",
+      "eventId": "c56c92a8-fcfb-4b0e-a14b-5d38a031db94",
+      "payload": {
+        "op": "block.create",
+        "actor": {
+          "role": "author",
+          "userId": "00000000-0000-4000-8000-0000005a0001"
+        },
+        "input": {
+          "type": "example",
+          "plane": "knowledge",
+          "scope": "KPSS/tr-TR",
+          "status": "draft",
+          "subject": "matematik",
+          "supportsRef": "00000000-0000-4000-8000-00000005b001",
+          "unitOwnerId": "00000000-0000-4000-8000-0000005a0006",
+          "domainOwnerId": "00000000-0000-4000-8000-0000005a0005"
+        },
+        "effects": [
+          {
+            "key": "{\"id\":\"e863e4ee-e8f7-4720-9710-a0679f40baa6\"}",
+            "table": "block",
+            "postStateHash": "f1418624b78022749c68ccc9d3c17f747d5c465da9acf5cc198de9f9287dcc83"
+          }
+        ],
+        "generated": {
+          "rows": [
+            {
+              "key": "{\"id\":\"e863e4ee-e8f7-4720-9710-a0679f40baa6\"}",
+              "table": "block",
+              "values": {
+                "id": "e863e4ee-e8f7-4720-9710-a0679f40baa6",
+                "created_at": "2026-11-13T01:42:01.871000Z",
+                "updated_at": "2026-11-13T01:42:01.871000Z"
+              }
+            }
+          ],
+          "actorSource": "bound"
+        }
+      },
+      "traceId": "w5g1-step-024",
+      "version": "1.0.0",
+      "producer": "kpss-core",
+      "occurredAt": "2026-11-13T01:42:01.876917Z",
+      "aggregateId": "global",
+      "causationId": null,
+      "aggregateType": "knowledge_engine_authoring",
+      "correlationId": "w5g1-step-024",
+      "aggregateVersion": 24
+    },
+    {
+      "type": "knowledge_engine.legacy.mutation_recorded",
+      "eventId": "6a12e47d-8500-4bca-aed6-e2fc54ef05e7",
+      "payload": {
+        "op": "block.create_version",
+        "actor": {
+          "role": "author",
+          "userId": "00000000-0000-4000-8000-0000005a0001"
+        },
+        "input": {
+          "id": "e863e4ee-e8f7-4720-9710-a0679f40baa6",
+          "input": {
+            "body": {
+              "text": "Örnek: 2/4 = 1/2.",
+              "steps": [
+                1,
+                2
+              ]
+            },
+            "blockId": "e863e4ee-e8f7-4720-9710-a0679f40baa6",
+            "version": "1.0.0",
+            "createdBy": "00000000-0000-4000-8000-0000005a0001"
+          }
+        },
+        "effects": [
+          {
+            "key": "{\"block_id\":\"e863e4ee-e8f7-4720-9710-a0679f40baa6\",\"version\":\"1.0.0\"}",
+            "table": "block_version",
+            "postStateHash": "bac5b3658b6d201e2388f95acb7e26c0f6cde3bee43ade6a151c297a3bcb626a"
+          }
+        ],
+        "generated": {
+          "rows": [
+            {
+              "key": "{\"block_id\":\"e863e4ee-e8f7-4720-9710-a0679f40baa6\",\"version\":\"1.0.0\"}",
+              "table": "block_version",
+              "values": {
+                "created_at": "2026-11-13T01:42:01.881000Z"
+              }
+            }
+          ],
+          "actorSource": "bound"
+        }
+      },
+      "traceId": "w5g1-step-025",
+      "version": "1.0.0",
+      "producer": "kpss-core",
+      "occurredAt": "2026-11-13T01:42:01.887288Z",
+      "aggregateId": "global",
+      "causationId": null,
+      "aggregateType": "knowledge_engine_authoring",
+      "correlationId": "w5g1-step-025",
+      "aggregateVersion": 25
+    },
+    {
+      "type": "knowledge_engine.legacy.mutation_recorded",
+      "eventId": "663ef1c5-b7fa-439a-a429-3b8000b4044f",
+      "payload": {
+        "op": "lifecycle.transition",
+        "actor": {
+          "role": "author",
+          "userId": "00000000-0000-4000-8000-0000005a0001"
+        },
+        "input": {
+          "to": "review",
+          "from": "draft",
+          "entityRef": "block:e863e4ee-e8f7-4720-9710-a0679f40baa6"
+        },
+        "effects": [
+          {
+            "key": "{\"id\":\"e863e4ee-e8f7-4720-9710-a0679f40baa6\"}",
+            "table": "block",
+            "postStateHash": "6d0dfc2ebd2a85f4a4f777b4c46d32eb9d25c8da8d2395039ef6820e593d905f"
+          }
+        ],
+        "generated": {
+          "rows": [
+            {
+              "key": "{\"id\":\"e863e4ee-e8f7-4720-9710-a0679f40baa6\"}",
+              "table": "block",
+              "values": {
+                "id": "e863e4ee-e8f7-4720-9710-a0679f40baa6",
+                "created_at": "2026-11-13T01:42:01.871000Z",
+                "updated_at": "2026-11-13T01:42:01.891000Z"
+              }
+            }
+          ],
+          "prior": {
+            "status": "draft"
+          },
+          "actorSource": "bound"
+        }
+      },
+      "traceId": "w5g1-step-026",
+      "version": "1.0.0",
+      "producer": "kpss-core",
+      "occurredAt": "2026-11-13T01:42:01.897302Z",
+      "aggregateId": "global",
+      "causationId": null,
+      "aggregateType": "knowledge_engine_authoring",
+      "correlationId": "w5g1-step-026",
+      "aggregateVersion": 26
+    },
+    {
+      "type": "knowledge_engine.legacy.mutation_recorded",
+      "eventId": "b3d0bf0b-b82d-4a67-bffc-1bc47d267675",
+      "payload": {
+        "op": "lifecycle.transition",
+        "actor": {
+          "role": "reviewer",
+          "userId": "00000000-0000-4000-8000-0000005a0003"
+        },
+        "input": {
+          "to": "approved",
+          "from": "review",
+          "entityRef": "block:e863e4ee-e8f7-4720-9710-a0679f40baa6"
+        },
+        "effects": [
+          {
+            "key": "{\"id\":\"e863e4ee-e8f7-4720-9710-a0679f40baa6\"}",
+            "table": "block",
+            "postStateHash": "67de170cef7ff3a597bcd3c6e0763e40f460c73eb4b69b5d761206e7f8a059f3"
+          }
+        ],
+        "generated": {
+          "rows": [
+            {
+              "key": "{\"id\":\"e863e4ee-e8f7-4720-9710-a0679f40baa6\"}",
+              "table": "block",
+              "values": {
+                "id": "e863e4ee-e8f7-4720-9710-a0679f40baa6",
+                "created_at": "2026-11-13T01:42:01.871000Z",
+                "updated_at": "2026-11-13T01:42:01.902000Z"
+              }
+            }
+          ],
+          "prior": {
+            "status": "review"
+          },
+          "actorSource": "bound"
+        }
+      },
+      "traceId": "w5g1-step-027",
+      "version": "1.0.0",
+      "producer": "kpss-core",
+      "occurredAt": "2026-11-13T01:42:01.907027Z",
+      "aggregateId": "global",
+      "causationId": null,
+      "aggregateType": "knowledge_engine_authoring",
+      "correlationId": "w5g1-step-027",
+      "aggregateVersion": 27
+    },
+    {
+      "type": "knowledge_engine.legacy.mutation_recorded",
+      "eventId": "0c065784-c70c-46ae-a560-ea24515700eb",
+      "payload": {
+        "op": "lifecycle.transition",
+        "actor": {
+          "role": "domain_owner",
+          "userId": "00000000-0000-4000-8000-0000005a0005"
+        },
+        "input": {
+          "to": "published",
+          "from": "approved",
+          "entityRef": "block:e863e4ee-e8f7-4720-9710-a0679f40baa6"
+        },
+        "effects": [
+          {
+            "key": "{\"id\":\"e863e4ee-e8f7-4720-9710-a0679f40baa6\"}",
+            "table": "block",
+            "postStateHash": "5029bf2c6588b06cd49d7a31630b756a3e8faf4c918ac4fbd6f712bcc46e08bf"
+          }
+        ],
+        "generated": {
+          "rows": [
+            {
+              "key": "{\"id\":\"e863e4ee-e8f7-4720-9710-a0679f40baa6\"}",
+              "table": "block",
+              "values": {
+                "id": "e863e4ee-e8f7-4720-9710-a0679f40baa6",
+                "created_at": "2026-11-13T01:42:01.871000Z",
+                "updated_at": "2026-11-13T01:42:01.910000Z"
+              }
+            }
+          ],
+          "prior": {
+            "status": "approved"
+          },
+          "actorSource": "bound"
+        },
+        "publication": {
+          "kind": "block",
+          "semver": "1.0.0",
+          "bodyHash": "4d5b5c64a2816c874d3b39ca4720ff619d454a759fff37e116d9c60475d4601d",
+          "artifactId": "e863e4ee-e8f7-4720-9710-a0679f40baa6"
+        }
+      },
+      "traceId": "w5g1-step-028",
+      "version": "1.0.0",
+      "producer": "kpss-core",
+      "occurredAt": "2026-11-13T01:42:01.925767Z",
+      "aggregateId": "global",
+      "causationId": null,
+      "aggregateType": "knowledge_engine_authoring",
+      "correlationId": "w5g1-step-028",
+      "aggregateVersion": 28
+    },
+    {
+      "type": "knowledge_engine.legacy.mutation_recorded",
+      "eventId": "d7c0b882-b47d-4eed-9c84-afa98c7abfc6",
+      "payload": {
+        "op": "block.create_version",
+        "actor": {
+          "role": "author",
+          "userId": "00000000-0000-4000-8000-0000005a0002"
+        },
+        "input": {
+          "id": "e863e4ee-e8f7-4720-9710-a0679f40baa6",
+          "input": {
+            "body": {
+              "text": "Örnek: 3/6 = 1/2."
+            },
+            "blockId": "e863e4ee-e8f7-4720-9710-a0679f40baa6",
+            "version": "1.1.0",
+            "createdBy": "00000000-0000-4000-8000-0000005a0002"
+          }
+        },
+        "effects": [
+          {
+            "key": "{\"block_id\":\"e863e4ee-e8f7-4720-9710-a0679f40baa6\",\"version\":\"1.1.0\"}",
+            "table": "block_version",
+            "postStateHash": "115589b7ccdcdac1bd9d04684ac5708f1cffc5fdd46b60dfd51ddbb251416705"
+          }
+        ],
+        "generated": {
+          "rows": [
+            {
+              "key": "{\"block_id\":\"e863e4ee-e8f7-4720-9710-a0679f40baa6\",\"version\":\"1.1.0\"}",
+              "table": "block_version",
+              "values": {
+                "created_at": "2026-11-13T01:42:01.930000Z"
+              }
+            }
+          ],
+          "actorSource": "bound"
+        }
+      },
+      "traceId": "w5g1-step-029",
+      "version": "1.0.0",
+      "producer": "kpss-core",
+      "occurredAt": "2026-11-13T01:42:01.935024Z",
+      "aggregateId": "global",
+      "causationId": null,
+      "aggregateType": "knowledge_engine_authoring",
+      "correlationId": "w5g1-step-029",
+      "aggregateVersion": 29
+    },
+    {
+      "type": "knowledge_engine.legacy.mutation_recorded",
+      "eventId": "0770724f-6ecd-42db-9195-97c74a1cc1e9",
+      "payload": {
+        "op": "block.promote_update_version",
+        "actor": {
+          "role": "domain_owner",
+          "userId": "00000000-0000-4000-8000-0000005a0005"
+        },
+        "input": {
+          "blockId": "e863e4ee-e8f7-4720-9710-a0679f40baa6",
+          "candidateVersion": "1.1.0",
+          "expectedCurrentPublishedVersion": "1.0.0"
+        },
+        "effects": [
+          {
+            "key": "{\"id\":\"896169e0-2060-45b7-896f-8aa50ac3633b\"}",
+            "table": "validation_result",
+            "postStateHash": "a3d5ccc2dcdeeb9238da78eec6631331607578f2c1e9e205b829ac3c0a3bf398"
+          }
+        ],
+        "generated": {
+          "rows": [
+            {
+              "key": "{\"id\":\"896169e0-2060-45b7-896f-8aa50ac3633b\"}",
+              "table": "validation_result",
+              "values": {
+                "id": "896169e0-2060-45b7-896f-8aa50ac3633b",
+                "seq": 1
+              }
+            }
+          ],
+          "prior": {
+            "latestPublishedVersion": "1.0.0"
+          },
+          "nestedOps": [
+            {
+              "op": "validation.run",
+              "input": {
+                "phase": "update",
+                "version": "1.1.0",
+                "entityRef": "block:e863e4ee-e8f7-4720-9710-a0679f40baa6"
+              },
+              "generated": {}
+            }
+          ],
+          "actorSource": "bound",
+          "validationResults": [
+            {
+              "id": "896169e0-2060-45b7-896f-8aa50ac3633b",
+              "seq": 1,
+              "loci": [
+                "block:e863e4ee-e8f7-4720-9710-a0679f40baa6",
+                "block:e863e4ee-e8f7-4720-9710-a0679f40baa6",
+                "block:e863e4ee-e8f7-4720-9710-a0679f40baa6",
+                "block:e863e4ee-e8f7-4720-9710-a0679f40baa6#reviewerApproval",
+                "block:e863e4ee-e8f7-4720-9710-a0679f40baa6#humanReviewPending",
+                "block:e863e4ee-e8f7-4720-9710-a0679f40baa6#humanReviewPending",
+                "block:e863e4ee-e8f7-4720-9710-a0679f40baa6#humanReviewPending",
+                "block:e863e4ee-e8f7-4720-9710-a0679f40baa6#humanReviewPending",
+                "block:e863e4ee-e8f7-4720-9710-a0679f40baa6#humanReviewPending",
+                "block:e863e4ee-e8f7-4720-9710-a0679f40baa6#humanReviewPending",
+                "block:e863e4ee-e8f7-4720-9710-a0679f40baa6#humanReviewPending",
+                "block:e863e4ee-e8f7-4720-9710-a0679f40baa6#humanReviewPending",
+                "block:e863e4ee-e8f7-4720-9710-a0679f40baa6#misconceptionReinforcement",
+                "block:e863e4ee-e8f7-4720-9710-a0679f40baa6#factOpinionMix"
+              ],
+              "overall": "fail",
+              "version": "1.1.0",
+              "entityRef": "block:e863e4ee-e8f7-4720-9710-a0679f40baa6",
+              "violatedCodes": [
+                "VAL-5002",
+                "VAL-3002",
+                "VAL-6001",
+                "VAL-7034",
+                "VAL-7017",
+                "VAL-7018",
+                "VAL-7019",
+                "VAL-7020",
+                "VAL-7021",
+                "VAL-7022",
+                "VAL-7023",
+                "VAL-7024",
+                "VAL-7010",
+                "VAL-7008"
+              ],
+              "registryVersion": "validation-rules-1.1.1"
+            }
+          ]
+        }
+      },
+      "traceId": "w5g1-step-030",
+      "version": "1.0.0",
+      "producer": "kpss-core",
+      "occurredAt": "2026-11-13T01:42:01.980838Z",
+      "aggregateId": "global",
+      "causationId": null,
+      "aggregateType": "knowledge_engine_authoring",
+      "correlationId": "w5g1-step-030",
+      "aggregateVersion": 30
+    },
+    {
+      "type": "knowledge_engine.legacy.mutation_recorded",
+      "eventId": "64a73ff9-7fba-43bc-92a7-54a2f202fdd3",
+      "payload": {
+        "op": "page.compose",
+        "actor": {
+          "role": "author",
+          "userId": "00000000-0000-4000-8000-0000005a0001"
+        },
+        "input": {
+          "scope": "KPSS/tr-TR",
+          "unitOwnerId": "00000000-0000-4000-8000-0000005a0006",
+          "domainOwnerId": "00000000-0000-4000-8000-0000005a0005"
+        },
+        "effects": [
+          {
+            "key": "{\"id\":\"dd78b3fb-7b7f-40d2-be52-884b54e4ee4e\"}",
+            "table": "page",
+            "postStateHash": "3bf3f9de0cba83df5e3da40305cc1000c8a41d0fc8e804c3d5496f698018a298"
+          }
+        ],
+        "generated": {
+          "rows": [
+            {
+              "key": "{\"id\":\"dd78b3fb-7b7f-40d2-be52-884b54e4ee4e\"}",
+              "table": "page",
+              "values": {
+                "id": "dd78b3fb-7b7f-40d2-be52-884b54e4ee4e",
+                "created_at": "2026-11-13T01:42:01.986000Z",
+                "updated_at": "2026-11-13T01:42:01.986000Z"
+              }
+            }
+          ],
+          "actorSource": "bound"
+        }
+      },
+      "traceId": "w5g1-step-031",
+      "version": "1.0.0",
+      "producer": "kpss-core",
+      "occurredAt": "2026-11-13T01:42:01.992976Z",
+      "aggregateId": "global",
+      "causationId": null,
+      "aggregateType": "knowledge_engine_authoring",
+      "correlationId": "w5g1-step-031",
+      "aggregateVersion": 31
+    },
+    {
+      "type": "knowledge_engine.legacy.mutation_recorded",
+      "eventId": "95e7df78-f1ca-4bca-b066-2e3f2ff73a72",
+      "payload": {
+        "op": "page.append_block",
+        "actor": {
+          "role": "author",
+          "userId": "00000000-0000-4000-8000-0000005a0001"
+        },
+        "input": {
+          "pageId": "dd78b3fb-7b7f-40d2-be52-884b54e4ee4e",
+          "blockId": "e863e4ee-e8f7-4720-9710-a0679f40baa6",
+          "position": 0,
+          "blockVersion": "1.0.0",
+          "resolutionMode": "pinned"
+        },
+        "effects": [
+          {
+            "key": "{\"page_id\":\"dd78b3fb-7b7f-40d2-be52-884b54e4ee4e\",\"position\":0}",
+            "table": "page_block",
+            "postStateHash": "1747e87811987ab2ef20bc1c3b1ec2813439c4ab0fe114ecedd828f2442d58ab"
+          }
+        ],
+        "generated": {
+          "actorSource": "bound"
+        }
+      },
+      "traceId": "w5g1-step-032",
+      "version": "1.0.0",
+      "producer": "kpss-core",
+      "occurredAt": "2026-11-13T01:42:02.015959Z",
+      "aggregateId": "global",
+      "causationId": null,
+      "aggregateType": "knowledge_engine_authoring",
+      "correlationId": "w5g1-step-032",
+      "aggregateVersion": 32
+    },
+    {
+      "type": "knowledge_engine.legacy.mutation_recorded",
+      "eventId": "c5e9246a-47dd-4dc8-b8eb-df8ab9297ccc",
+      "payload": {
+        "op": "page.append_block",
+        "actor": {
+          "role": "author",
+          "userId": "00000000-0000-4000-8000-0000005a0001"
+        },
+        "input": {
+          "pageId": "dd78b3fb-7b7f-40d2-be52-884b54e4ee4e",
+          "blockId": "00000000-0000-4000-8000-00000005b001",
+          "position": 1,
+          "blockVersion": "1.0.0",
+          "resolutionMode": "tracking"
+        },
+        "effects": [
+          {
+            "key": "{\"page_id\":\"dd78b3fb-7b7f-40d2-be52-884b54e4ee4e\",\"position\":1}",
+            "table": "page_block",
+            "postStateHash": "ae95d1a6f0322ae078800d33c090bb1e9a5feffd39475e31ff388b10676e65ab"
+          }
+        ],
+        "generated": {
+          "actorSource": "bound"
+        }
+      },
+      "traceId": "w5g1-step-033",
+      "version": "1.0.0",
+      "producer": "kpss-core",
+      "occurredAt": "2026-11-13T01:42:02.035393Z",
+      "aggregateId": "global",
+      "causationId": null,
+      "aggregateType": "knowledge_engine_authoring",
+      "correlationId": "w5g1-step-033",
+      "aggregateVersion": 33
+    },
+    {
+      "type": "knowledge_engine.legacy.mutation_recorded",
+      "eventId": "60a2a100-f74e-4b28-a6f3-36c5d5f06cc9",
+      "payload": {
+        "op": "lifecycle.transition",
+        "actor": {
+          "role": "author",
+          "userId": "00000000-0000-4000-8000-0000005a0001"
+        },
+        "input": {
+          "to": "review",
+          "from": "draft",
+          "entityRef": "page:dd78b3fb-7b7f-40d2-be52-884b54e4ee4e"
+        },
+        "effects": [
+          {
+            "key": "{\"id\":\"dd78b3fb-7b7f-40d2-be52-884b54e4ee4e\"}",
+            "table": "page",
+            "postStateHash": "7db923bf70d6c47b9674fce8fecc1acda4b66f83de54843c3ee012e9371e5db9"
+          }
+        ],
+        "generated": {
+          "rows": [
+            {
+              "key": "{\"id\":\"dd78b3fb-7b7f-40d2-be52-884b54e4ee4e\"}",
+              "table": "page",
+              "values": {
+                "id": "dd78b3fb-7b7f-40d2-be52-884b54e4ee4e",
+                "created_at": "2026-11-13T01:42:01.986000Z",
+                "updated_at": "2026-11-13T01:42:02.039000Z"
+              }
+            }
+          ],
+          "prior": {
+            "status": "draft"
+          },
+          "actorSource": "bound"
+        }
+      },
+      "traceId": "w5g1-step-034",
+      "version": "1.0.0",
+      "producer": "kpss-core",
+      "occurredAt": "2026-11-13T01:42:02.045346Z",
+      "aggregateId": "global",
+      "causationId": null,
+      "aggregateType": "knowledge_engine_authoring",
+      "correlationId": "w5g1-step-034",
+      "aggregateVersion": 34
+    },
+    {
+      "type": "knowledge_engine.legacy.mutation_recorded",
+      "eventId": "6ef7ae9c-e0be-4562-b921-2866a1356e48",
+      "payload": {
+        "op": "lifecycle.transition",
+        "actor": {
+          "role": "reviewer",
+          "userId": "00000000-0000-4000-8000-0000005a0003"
+        },
+        "input": {
+          "to": "approved",
+          "from": "review",
+          "entityRef": "page:dd78b3fb-7b7f-40d2-be52-884b54e4ee4e"
+        },
+        "effects": [
+          {
+            "key": "{\"id\":\"dd78b3fb-7b7f-40d2-be52-884b54e4ee4e\"}",
+            "table": "page",
+            "postStateHash": "151d49a476e8a3336bdc983795d6ca7e5f73e0f82065ccbb3b5fedbcfdfc8b1a"
+          }
+        ],
+        "generated": {
+          "rows": [
+            {
+              "key": "{\"id\":\"dd78b3fb-7b7f-40d2-be52-884b54e4ee4e\"}",
+              "table": "page",
+              "values": {
+                "id": "dd78b3fb-7b7f-40d2-be52-884b54e4ee4e",
+                "created_at": "2026-11-13T01:42:01.986000Z",
+                "updated_at": "2026-11-13T01:42:02.051000Z"
+              }
+            }
+          ],
+          "prior": {
+            "status": "review"
+          },
+          "actorSource": "bound"
+        }
+      },
+      "traceId": "w5g1-step-035",
+      "version": "1.0.0",
+      "producer": "kpss-core",
+      "occurredAt": "2026-11-13T01:42:02.057172Z",
+      "aggregateId": "global",
+      "causationId": null,
+      "aggregateType": "knowledge_engine_authoring",
+      "correlationId": "w5g1-step-035",
+      "aggregateVersion": 35
+    },
+    {
+      "type": "knowledge_engine.legacy.mutation_recorded",
+      "eventId": "f0ac7f49-1ad8-42d7-b031-d24e90a67a6f",
+      "payload": {
+        "op": "lifecycle.transition",
+        "actor": {
+          "role": "domain_owner",
+          "userId": "00000000-0000-4000-8000-0000005a0005"
+        },
+        "input": {
+          "to": "published",
+          "from": "approved",
+          "entityRef": "page:dd78b3fb-7b7f-40d2-be52-884b54e4ee4e"
+        },
+        "effects": [
+          {
+            "key": "{\"id\":\"dd78b3fb-7b7f-40d2-be52-884b54e4ee4e\"}",
+            "table": "page",
+            "postStateHash": "c4cf625517f49845ef738f0b86457bd330eb949d35209fbbef35b5c395e5ba70"
+          }
+        ],
+        "generated": {
+          "rows": [
+            {
+              "key": "{\"id\":\"dd78b3fb-7b7f-40d2-be52-884b54e4ee4e\"}",
+              "table": "page",
+              "values": {
+                "id": "dd78b3fb-7b7f-40d2-be52-884b54e4ee4e",
+                "created_at": "2026-11-13T01:42:01.986000Z",
+                "updated_at": "2026-11-13T01:42:02.061000Z"
+              }
+            }
+          ],
+          "prior": {
+            "status": "approved"
+          },
+          "actorSource": "bound"
+        },
+        "publication": {
+          "kind": "page",
+          "semver": null,
+          "bodyHash": "a775588703a4cbefd53f2022cb9d7ce7fa7330b9c2ef4f2f033554cc7bb174f5",
+          "artifactId": "dd78b3fb-7b7f-40d2-be52-884b54e4ee4e"
+        }
+      },
+      "traceId": "w5g1-step-036",
+      "version": "1.0.0",
+      "producer": "kpss-core",
+      "occurredAt": "2026-11-13T01:42:02.070730Z",
+      "aggregateId": "global",
+      "causationId": null,
+      "aggregateType": "knowledge_engine_authoring",
+      "correlationId": "w5g1-step-036",
+      "aggregateVersion": 36
+    },
+    {
+      "type": "knowledge_engine.legacy.mutation_recorded",
+      "eventId": "3d9ab37d-b1f7-4b84-9a87-7ffb8bd9a081",
+      "payload": {
+        "op": "block.promote_update_version",
+        "actor": {
+          "role": "domain_owner",
+          "userId": "00000000-0000-4000-8000-0000005a0005"
+        },
+        "input": {
+          "blockId": "00000000-0000-4000-8000-00000005b001",
+          "candidateVersion": "2.0.0",
+          "expectedCurrentPublishedVersion": "1.0.0"
+        },
+        "effects": [
+          {
+            "key": "{\"id\":\"00000000-0000-4000-8000-00000005b001\"}",
+            "table": "block",
+            "postStateHash": "83f23c6055f4b5876664d5a98dae657cfdf36a02bb78702b20d5dc26ed9c90e8"
+          },
+          {
+            "key": "{\"id\":\"174f29d7-d93f-4d8f-ac80-96e742a2b373\"}",
+            "table": "validation_result",
+            "postStateHash": "4bc8dcb35d62b6053b69738c242631d97e1871e4f62f15184c6ae25f786aaac8"
+          }
+        ],
+        "generated": {
+          "rows": [
+            {
+              "key": "{\"id\":\"00000000-0000-4000-8000-00000005b001\"}",
+              "table": "block",
+              "values": {
+                "id": "00000000-0000-4000-8000-00000005b001",
+                "created_at": "2026-11-01T08:00:00.000000Z",
+                "updated_at": "2026-11-13T01:42:02.101000Z"
+              }
+            },
+            {
+              "key": "{\"id\":\"174f29d7-d93f-4d8f-ac80-96e742a2b373\"}",
+              "table": "validation_result",
+              "values": {
+                "id": "174f29d7-d93f-4d8f-ac80-96e742a2b373",
+                "seq": 2
+              }
+            }
+          ],
+          "prior": {
+            "latestPublishedVersion": "1.0.0"
+          },
+          "nestedOps": [
+            {
+              "op": "validation.run",
+              "input": {
+                "phase": "update",
+                "version": "2.0.0",
+                "entityRef": "block:00000000-0000-4000-8000-00000005b001"
+              },
+              "generated": {}
+            }
+          ],
+          "actorSource": "bound",
+          "validationResults": [
+            {
+              "id": "174f29d7-d93f-4d8f-ac80-96e742a2b373",
+              "seq": 2,
+              "loci": [
+                "block:00000000-0000-4000-8000-00000005b001#humanReviewPending",
+                "block:00000000-0000-4000-8000-00000005b001#humanReviewPending",
+                "block:00000000-0000-4000-8000-00000005b001#humanReviewPending",
+                "block:00000000-0000-4000-8000-00000005b001#humanReviewPending",
+                "block:00000000-0000-4000-8000-00000005b001#humanReviewPending",
+                "block:00000000-0000-4000-8000-00000005b001#humanReviewPending",
+                "block:00000000-0000-4000-8000-00000005b001#humanReviewPending",
+                "block:00000000-0000-4000-8000-00000005b001#humanReviewPending"
+              ],
+              "overall": "pass",
+              "version": "2.0.0",
+              "entityRef": "block:00000000-0000-4000-8000-00000005b001",
+              "violatedCodes": [
+                "VAL-7017",
+                "VAL-7018",
+                "VAL-7019",
+                "VAL-7020",
+                "VAL-7021",
+                "VAL-7022",
+                "VAL-7023",
+                "VAL-7024"
+              ],
+              "registryVersion": "validation-rules-1.1.1"
+            }
+          ]
+        },
+        "publication": {
+          "kind": "block",
+          "semver": "2.0.0",
+          "bodyHash": "e22304ea0a0736c3fd1e4b1de55e041ab132833c0e411f13484eae124ea6a60c",
+          "artifactId": "00000000-0000-4000-8000-00000005b001"
+        }
+      },
+      "traceId": "w5g1-step-037",
+      "version": "1.0.0",
+      "producer": "kpss-core",
+      "occurredAt": "2026-11-13T01:42:02.120564Z",
+      "aggregateId": "global",
+      "causationId": null,
+      "aggregateType": "knowledge_engine_authoring",
+      "correlationId": "w5g1-step-037",
+      "aggregateVersion": 37
+    },
+    {
+      "type": "knowledge_engine.legacy.mutation_recorded",
+      "eventId": "2e91ceda-8f6c-4469-964e-26e6e4eb503b",
+      "payload": {
+        "op": "edge.propose",
+        "actor": {
+          "role": "author",
+          "userId": "00000000-0000-4000-8000-0000005a0001"
+        },
+        "input": {
+          "toId": "e69aa12f-50b9-4130-8731-74d334fa3a8f",
+          "fromId": "5e735b42-1a11-40fe-bede-fc4c21fa4c8a",
+          "edgeType": "requires",
+          "taxonomyTier": "core"
+        },
+        "effects": [
+          {
+            "key": "{\"id\":\"d7d5febb-549d-4f4e-839b-3b409b0f1b94\"}",
+            "table": "edge",
+            "postStateHash": "a41f643183e40cb6b228203e7afa9a06d0863eb1910edfb5c55cde5a9760423d"
+          }
+        ],
+        "generated": {
+          "rows": [
+            {
+              "key": "{\"id\":\"d7d5febb-549d-4f4e-839b-3b409b0f1b94\"}",
+              "table": "edge",
+              "values": {
+                "id": "d7d5febb-549d-4f4e-839b-3b409b0f1b94"
+              }
+            }
+          ],
+          "actorSource": "bound"
+        }
+      },
+      "traceId": "w5g1-step-038",
+      "version": "1.0.0",
+      "producer": "kpss-core",
+      "occurredAt": "2026-11-13T01:42:02.132461Z",
+      "aggregateId": "global",
+      "causationId": null,
+      "aggregateType": "knowledge_engine_authoring",
+      "correlationId": "w5g1-step-038",
+      "aggregateVersion": 38
+    },
+    {
+      "type": "knowledge_engine.legacy.mutation_recorded",
+      "eventId": "ee326b7b-cb4a-408e-8b66-ba0d7f2f9816",
+      "payload": {
+        "op": "edge.propose",
+        "actor": {
+          "role": "author",
+          "userId": "00000000-0000-4000-8000-0000005a0001"
+        },
+        "input": {
+          "toId": "3e265f29-8ca5-44d9-a2e9-83734b98002c",
+          "fromId": "5e735b42-1a11-40fe-bede-fc4c21fa4c8a",
+          "edgeType": "relatedTo",
+          "taxonomyTier": "extended"
+        },
+        "effects": [
+          {
+            "key": "{\"id\":\"d3560045-924e-42da-93b5-46a84e63596c\"}",
+            "table": "edge",
+            "postStateHash": "0f88e46e392baf776f146fdf77808f9ec00888edf637fdb366889f95fe4b80fb"
+          }
+        ],
+        "generated": {
+          "rows": [
+            {
+              "key": "{\"id\":\"d3560045-924e-42da-93b5-46a84e63596c\"}",
+              "table": "edge",
+              "values": {
+                "id": "d3560045-924e-42da-93b5-46a84e63596c"
+              }
+            }
+          ],
+          "actorSource": "bound"
+        }
+      },
+      "traceId": "w5g1-step-040",
+      "version": "1.0.0",
+      "producer": "kpss-core",
+      "occurredAt": "2026-11-13T01:42:02.146722Z",
+      "aggregateId": "global",
+      "causationId": null,
+      "aggregateType": "knowledge_engine_authoring",
+      "correlationId": "w5g1-step-040",
+      "aggregateVersion": 39
+    },
+    {
+      "type": "knowledge_engine.legacy.mutation_recorded",
+      "eventId": "2749e097-1031-4857-ac9d-5f2cdabaee2c",
+      "payload": {
+        "op": "concept.merge",
+        "actor": {
+          "role": "domain_owner",
+          "userId": "00000000-0000-4000-8000-0000005a0005"
+        },
+        "input": {
+          "reason": "Aynı kavram.",
+          "losingConceptId": "00000000-0000-4000-8000-00000005c001",
+          "winningConceptId": "00000000-0000-4000-8000-00000005c002"
+        },
+        "effects": [
+          {
+            "key": "{\"id\":\"00000000-0000-4000-8000-00000005c001\"}",
+            "table": "concept",
+            "postStateHash": "706bc8aec02ff4559911111e2acc96c972e2b2ac9cfee6a93003cd910696f4ff"
+          },
+          {
+            "key": "{\"from_concept_id\":\"00000000-0000-4000-8000-00000005c001\"}",
+            "table": "concept_redirect",
+            "postStateHash": "59c356ec2f9c13351c17f786fbdaba98f73539f29960a953faa5d075a8089664"
+          },
+          {
+            "key": "{\"id\":\"f862403b-4c1e-4efb-9b57-908a4ca447fc\"}",
+            "table": "concept_lifecycle_event",
+            "postStateHash": "15fe6aaf0222684e9d4a2d983bd05db03aa0594a6b44541ab6289e45c74e0fc4"
+          },
+          {
+            "key": "{\"id\":\"00000000-0000-4000-8000-00000005d001\"}",
+            "table": "learning_objective",
+            "postStateHash": "9fbb039e6a2c835fc08316d2aec629693e940a74db68d460f2c95cc1adc02c32"
+          },
+          {
+            "key": "{\"block_id\":\"00000000-0000-4000-8000-00000005b003\",\"concept_id\":\"00000000-0000-4000-8000-00000005c001\"}",
+            "table": "block_concept",
+            "postStateHash": null
+          },
+          {
+            "key": "{\"block_id\":\"00000000-0000-4000-8000-00000005b003\",\"concept_id\":\"00000000-0000-4000-8000-00000005c002\"}",
+            "table": "block_concept",
+            "postStateHash": "dd45bcef4f69a6a2147893ca56eaca33527df4929b0b69b8d52310b893e3195e"
+          },
+          {
+            "key": "{\"block_id\":\"00000000-0000-4000-8000-00000005b004\",\"concept_id\":\"00000000-0000-4000-8000-00000005c001\"}",
+            "table": "block_concept",
+            "postStateHash": null
+          },
+          {
+            "key": "{\"id\":\"00000000-0000-4000-8000-000000057001\"}",
+            "table": "edge",
+            "postStateHash": null
+          },
+          {
+            "key": "{\"id\":\"00000000-0000-4000-8000-000000057003\"}",
+            "table": "edge",
+            "postStateHash": "fd248a934a6a34727e7898072e25bf4270389ffa6c3d9c7add18d964b0f0dd01"
+          },
+          {
+            "key": "{\"id\":\"00000000-0000-4000-8000-00000005e001\"}",
+            "table": "glossary_entry",
+            "postStateHash": "6669c493edfba38979b86df74eaaee7bb8fb32876c808f3572bbc3a34c16eadb"
+          }
+        ],
+        "generated": {
+          "rows": [
+            {
+              "key": "{\"id\":\"00000000-0000-4000-8000-00000005c001\"}",
+              "table": "concept",
+              "values": {
+                "id": "00000000-0000-4000-8000-00000005c001",
+                "created_at": "2026-11-01T08:00:00.000000Z",
+                "updated_at": "2026-11-13T01:42:02.160000Z"
+              }
+            },
+            {
+              "key": "{\"id\":\"f862403b-4c1e-4efb-9b57-908a4ca447fc\"}",
+              "table": "concept_lifecycle_event",
+              "values": {
+                "id": "f862403b-4c1e-4efb-9b57-908a4ca447fc",
+                "created_at": "2026-11-13T01:42:02.192000Z"
+              }
+            },
+            {
+              "key": "{\"id\":\"00000000-0000-4000-8000-00000005d001\"}",
+              "table": "learning_objective",
+              "values": {
+                "id": "00000000-0000-4000-8000-00000005d001",
+                "created_at": "2026-11-01T08:00:00.000000Z",
+                "updated_at": "2026-11-01T08:00:00.000000Z"
+              }
+            },
+            {
+              "key": "{\"id\":\"00000000-0000-4000-8000-000000057003\"}",
+              "table": "edge",
+              "values": {
+                "id": "00000000-0000-4000-8000-000000057003"
+              }
+            },
+            {
+              "key": "{\"id\":\"00000000-0000-4000-8000-00000005e001\"}",
+              "table": "glossary_entry",
+              "values": {
+                "id": "00000000-0000-4000-8000-00000005e001"
+              }
+            }
+          ],
+          "prior": {
+            "losingConceptStatus": "published",
+            "redirectToConceptId": null,
+            "winningConceptStatus": "published"
+          },
+          "actorSource": "bound"
+        }
+      },
+      "traceId": "w5g1-step-041",
+      "version": "1.0.0",
+      "producer": "kpss-core",
+      "occurredAt": "2026-11-13T01:42:02.212898Z",
+      "aggregateId": "global",
+      "causationId": null,
+      "aggregateType": "knowledge_engine_authoring",
+      "correlationId": "w5g1-step-041",
+      "aggregateVersion": 40
+    },
+    {
+      "type": "knowledge_engine.legacy.mutation_recorded",
+      "eventId": "94772dd6-b57f-425b-b3da-fda5fa5747f9",
+      "payload": {
+        "op": "lifecycle.transition",
+        "actor": {
+          "role": "domain_owner",
+          "userId": "00000000-0000-4000-8000-0000005a0005"
+        },
+        "input": {
+          "to": "deprecated",
+          "from": "published",
+          "entityRef": "block:e863e4ee-e8f7-4720-9710-a0679f40baa6"
+        },
+        "effects": [
+          {
+            "key": "{\"id\":\"e863e4ee-e8f7-4720-9710-a0679f40baa6\"}",
+            "table": "block",
+            "postStateHash": "b4cb3dcf4531c55907e47b007d1002e42e14d81a7deace8219bc84ff86b5800c"
+          }
+        ],
+        "generated": {
+          "rows": [
+            {
+              "key": "{\"id\":\"e863e4ee-e8f7-4720-9710-a0679f40baa6\"}",
+              "table": "block",
+              "values": {
+                "id": "e863e4ee-e8f7-4720-9710-a0679f40baa6",
+                "created_at": "2026-11-13T01:42:01.871000Z",
+                "updated_at": "2026-11-13T01:42:02.217000Z"
+              }
+            }
+          ],
+          "prior": {
+            "status": "published"
+          },
+          "actorSource": "bound"
+        }
+      },
+      "traceId": "w5g1-step-042",
+      "version": "1.0.0",
+      "producer": "kpss-core",
+      "occurredAt": "2026-11-13T01:42:02.222461Z",
+      "aggregateId": "global",
+      "causationId": null,
+      "aggregateType": "knowledge_engine_authoring",
+      "correlationId": "w5g1-step-042",
+      "aggregateVersion": 41
+    },
+    {
+      "type": "knowledge_engine.legacy.mutation_recorded",
+      "eventId": "5f2e6eb6-6a64-4a1a-9823-c16ee0859daf",
+      "payload": {
+        "op": "lifecycle.transition",
+        "actor": {
+          "role": "domain_owner",
+          "userId": "00000000-0000-4000-8000-0000005a0005"
+        },
+        "input": {
+          "to": "deprecated",
+          "from": "published",
+          "entityRef": "concept:5e735b42-1a11-40fe-bede-fc4c21fa4c8a"
+        },
+        "effects": [
+          {
+            "key": "{\"id\":\"5e735b42-1a11-40fe-bede-fc4c21fa4c8a\"}",
+            "table": "concept",
+            "postStateHash": "0812564d451bcf05e04331493dc3b46e3085fd69f996ca8caac387b7fba8ea1b"
+          }
+        ],
+        "generated": {
+          "rows": [
+            {
+              "key": "{\"id\":\"5e735b42-1a11-40fe-bede-fc4c21fa4c8a\"}",
+              "table": "concept",
+              "values": {
+                "id": "5e735b42-1a11-40fe-bede-fc4c21fa4c8a",
+                "created_at": "2026-11-13T01:42:01.523000Z",
+                "updated_at": "2026-11-13T01:42:02.227000Z"
+              }
+            }
+          ],
+          "prior": {
+            "status": "published"
+          },
+          "actorSource": "bound"
+        }
+      },
+      "traceId": "w5g1-step-043",
+      "version": "1.0.0",
+      "producer": "kpss-core",
+      "occurredAt": "2026-11-13T01:42:02.232659Z",
+      "aggregateId": "global",
+      "causationId": null,
+      "aggregateType": "knowledge_engine_authoring",
+      "correlationId": "w5g1-step-043",
+      "aggregateVersion": 42
+    }
+  ],
+  "finalRows": [
+    {
+      "table": "concept",
+      "key": "{\"id\":\"00000000-0000-4000-8000-00000005c001\"}",
+      "hash": "706bc8aec02ff4559911111e2acc96c972e2b2ac9cfee6a93003cd910696f4ff"
+    },
+    {
+      "table": "concept",
+      "key": "{\"id\":\"00000000-0000-4000-8000-00000005c002\"}",
+      "hash": "e5e2776faf2e1bdae07c031b0f96c8f248c86ab3c90205e56b88747f17f9213f"
+    },
+    {
+      "table": "concept",
+      "key": "{\"id\":\"00000000-0000-4000-8000-00000005c003\"}",
+      "hash": "0d1d95a16c68e6bc8ec3c32ad96be32ec0c3b05eec721e2bddce365d7e0a4f6d"
+    },
+    {
+      "table": "concept",
+      "key": "{\"id\":\"00000000-0000-4000-8000-00000005c004\"}",
+      "hash": "be50a8d4ab3e51e231742157251ced7b506b2ed26d907563427c02fdd8776e0f"
+    },
+    {
+      "table": "concept",
+      "key": "{\"id\":\"3560f449-4812-4046-933f-1cb6336f03d1\"}",
+      "hash": "bcd3c0c9bd6bdf79846e77b09b7595ed65248b99822383238be3fc4be4173859"
+    },
+    {
+      "table": "concept",
+      "key": "{\"id\":\"3e265f29-8ca5-44d9-a2e9-83734b98002c\"}",
+      "hash": "c9d249c57222e1df590332d48bf02787c3c7b46d4dbaa2342b7af9d1c48b557b"
+    },
+    {
+      "table": "concept",
+      "key": "{\"id\":\"5e735b42-1a11-40fe-bede-fc4c21fa4c8a\"}",
+      "hash": "0812564d451bcf05e04331493dc3b46e3085fd69f996ca8caac387b7fba8ea1b"
+    },
+    {
+      "table": "concept",
+      "key": "{\"id\":\"e69aa12f-50b9-4130-8731-74d334fa3a8f\"}",
+      "hash": "f76f718f06da52c5bff0198f356d6fb1e29e553bd5bc69401081e1326c082586"
+    },
+    {
+      "table": "concept_alias",
+      "key": "{\"alias\":\"W5-G1 Oran\",\"concept_id\":\"5e735b42-1a11-40fe-bede-fc4c21fa4c8a\"}",
+      "hash": "5ec952507e6046871e59b417eba46e735f7f7c0365fc75c420f2f252b9fa2d36"
+    },
+    {
+      "table": "concept_alias",
+      "key": "{\"alias\":\"w5g1-oran-alias\",\"concept_id\":\"5e735b42-1a11-40fe-bede-fc4c21fa4c8a\"}",
+      "hash": "a9bf9846c457cbe711bfecab2ab9628a8020f694e5e6ff19b91e6d49d4b53c46"
+    },
+    {
+      "table": "concept_alias",
+      "key": "{\"alias\":\"w5g1-seed-alias\",\"concept_id\":\"00000000-0000-4000-8000-00000005c001\"}",
+      "hash": "dd3fda882627cc95450cba6f1460daac8181c7c1d9df61c0796a12d2c91a3996"
+    },
+    {
+      "table": "concept_redirect",
+      "key": "{\"from_concept_id\":\"00000000-0000-4000-8000-00000005c001\"}",
+      "hash": "59c356ec2f9c13351c17f786fbdaba98f73539f29960a953faa5d075a8089664"
+    },
+    {
+      "table": "concept_redirect",
+      "key": "{\"from_concept_id\":\"3560f449-4812-4046-933f-1cb6336f03d1\"}",
+      "hash": "9ef49951b62940935baca8b7b6b659acfe7db0572545ef879f51bc9df12ac5ed"
+    },
+    {
+      "table": "concept_redirect",
+      "key": "{\"from_concept_id\":\"3e265f29-8ca5-44d9-a2e9-83734b98002c\"}",
+      "hash": "6653925d668cbc774d556a03863a135bd29cd3e37ef8a4fd77b96bec65fc9c45"
+    },
+    {
+      "table": "concept_lifecycle_event",
+      "key": "{\"id\":\"484ba687-e41e-4794-b9cd-b086543c6b81\"}",
+      "hash": "baf1749d5ba57cd1669bb8ef1c57ac017e24163b84c30a0d94c0c7c9a06fe3f4"
+    },
+    {
+      "table": "concept_lifecycle_event",
+      "key": "{\"id\":\"4b7ed270-99f2-4f58-bd7e-30e2464d3c4b\"}",
+      "hash": "54846a18f3063eb4cde13dedd3eba5108ec31bf85761a0281cd775ca982cbc23"
+    },
+    {
+      "table": "concept_lifecycle_event",
+      "key": "{\"id\":\"bca30322-e8de-4c40-9a04-a00a261de9cd\"}",
+      "hash": "9df59e75a8c79b3fe6d441f05f1133d1c78d78a763be4c7612e09420075f45ab"
+    },
+    {
+      "table": "concept_lifecycle_event",
+      "key": "{\"id\":\"d0f10ffc-19f8-4456-b5eb-2a2492283058\"}",
+      "hash": "e9860afe5655939ff4c36a11e28735e302b7d1d341b0d5fb6c99bd403e078a24"
+    },
+    {
+      "table": "concept_lifecycle_event",
+      "key": "{\"id\":\"d19ccfd5-fad8-45e0-9dd7-78a9856db7aa\"}",
+      "hash": "d1a1dd156a2e8549b78c4f6e6b6a289502f2df58cd813a349686493bb7bc9f2f"
+    },
+    {
+      "table": "concept_lifecycle_event",
+      "key": "{\"id\":\"f862403b-4c1e-4efb-9b57-908a4ca447fc\"}",
+      "hash": "15fe6aaf0222684e9d4a2d983bd05db03aa0594a6b44541ab6289e45c74e0fc4"
+    },
+    {
+      "table": "learning_objective",
+      "key": "{\"id\":\"00000000-0000-4000-8000-00000005d001\"}",
+      "hash": "9fbb039e6a2c835fc08316d2aec629693e940a74db68d460f2c95cc1adc02c32"
+    },
+    {
+      "table": "learning_objective",
+      "key": "{\"id\":\"00000000-0000-4000-8000-00000005d002\"}",
+      "hash": "6f3540b7af16e01a7e36bdf3a3079a36ffb096f5699d23f9a02808eca427f9f7"
+    },
+    {
+      "table": "fact_node",
+      "key": "{\"id\":\"00000000-0000-4000-8000-00000005f001\"}",
+      "hash": "7ef1583b5496e7ee653f930993014bf671693b3111ee4b09ae0be639b36ae8d8"
+    },
+    {
+      "table": "fact_node",
+      "key": "{\"id\":\"3c241981-f22a-403a-b433-fb2530068c87\"}",
+      "hash": "a38dc8aead5fc98235e7837320364a5b8c4c1e2d8be625c01000264d072b1d6b"
+    },
+    {
+      "table": "fact_node_version",
+      "key": "{\"fact_node_id\":\"00000000-0000-4000-8000-00000005f001\",\"version\":\"1.0.0\"}",
+      "hash": "17b0d5ac8c74a097bee25fb0d4da7b76a84604d6cadb5510e0add4d74fcc7b86"
+    },
+    {
+      "table": "fact_node_version",
+      "key": "{\"fact_node_id\":\"00000000-0000-4000-8000-00000005f001\",\"version\":\"2.0.0\"}",
+      "hash": "797ce7c8a6326eb4fde3a0073e4bcc143e18e8b1bf21d5e08496f779f0ddf66f"
+    },
+    {
+      "table": "fact_node_version",
+      "key": "{\"fact_node_id\":\"3c241981-f22a-403a-b433-fb2530068c87\",\"version\":\"1.0.0\"}",
+      "hash": "807343585d2536aa1fb745b8e3b75f87caf7c4c89990cc73c207cdd70c358970"
+    },
+    {
+      "table": "fact_node_version",
+      "key": "{\"fact_node_id\":\"3c241981-f22a-403a-b433-fb2530068c87\",\"version\":\"1.1.0\"}",
+      "hash": "034d2cb54461695387ebc874dd8bd6fec32bc170a3dbdaed2a56ce903608e286"
+    },
+    {
+      "table": "block",
+      "key": "{\"id\":\"00000000-0000-4000-8000-00000005b001\"}",
+      "hash": "83f23c6055f4b5876664d5a98dae657cfdf36a02bb78702b20d5dc26ed9c90e8"
+    },
+    {
+      "table": "block",
+      "key": "{\"id\":\"00000000-0000-4000-8000-00000005b002\"}",
+      "hash": "3cd6f39812fb3292c04499f364b01b8c99f4b78ed8ef6312d82729493dab0a33"
+    },
+    {
+      "table": "block",
+      "key": "{\"id\":\"00000000-0000-4000-8000-00000005b003\"}",
+      "hash": "9ba0df0030dc06fb9ff0631fdb27cb912159e1efef9f9f47019260f31e548d4f"
+    },
+    {
+      "table": "block",
+      "key": "{\"id\":\"00000000-0000-4000-8000-00000005b004\"}",
+      "hash": "dba811d59fcdd9acb950c19043a07c344904c5550a02b482d31f3880d495d357"
+    },
+    {
+      "table": "block",
+      "key": "{\"id\":\"e863e4ee-e8f7-4720-9710-a0679f40baa6\"}",
+      "hash": "b4cb3dcf4531c55907e47b007d1002e42e14d81a7deace8219bc84ff86b5800c"
+    },
+    {
+      "table": "block_version",
+      "key": "{\"block_id\":\"00000000-0000-4000-8000-00000005b001\",\"version\":\"1.0.0\"}",
+      "hash": "68ba68658f7e1802662670ecf5188ef3957b1916bffec2b57b81a5780e89e284"
+    },
+    {
+      "table": "block_version",
+      "key": "{\"block_id\":\"00000000-0000-4000-8000-00000005b001\",\"version\":\"2.0.0\"}",
+      "hash": "909b8c0ffa837131d0333e2c33dbc7386ad56f0de47368f5c28523ac502811e5"
+    },
+    {
+      "table": "block_version",
+      "key": "{\"block_id\":\"e863e4ee-e8f7-4720-9710-a0679f40baa6\",\"version\":\"1.0.0\"}",
+      "hash": "bac5b3658b6d201e2388f95acb7e26c0f6cde3bee43ade6a151c297a3bcb626a"
+    },
+    {
+      "table": "block_version",
+      "key": "{\"block_id\":\"e863e4ee-e8f7-4720-9710-a0679f40baa6\",\"version\":\"1.1.0\"}",
+      "hash": "115589b7ccdcdac1bd9d04684ac5708f1cffc5fdd46b60dfd51ddbb251416705"
+    },
+    {
+      "table": "block_learning_objective",
+      "key": "{\"block_id\":\"00000000-0000-4000-8000-00000005b001\",\"learning_objective_id\":\"00000000-0000-4000-8000-00000005d002\"}",
+      "hash": "ab0b370fee2b525648bdd631105ef8c86314aa91abbbc3dd6b9d3640d2aad9db"
+    },
+    {
+      "table": "block_concept",
+      "key": "{\"block_id\":\"00000000-0000-4000-8000-00000005b001\",\"concept_id\":\"00000000-0000-4000-8000-00000005c004\"}",
+      "hash": "8493c0c218b61406069192e3dee3c87528d85185f8815b9209e2e5c1c807c368"
+    },
+    {
+      "table": "block_concept",
+      "key": "{\"block_id\":\"00000000-0000-4000-8000-00000005b003\",\"concept_id\":\"00000000-0000-4000-8000-00000005c002\"}",
+      "hash": "dd45bcef4f69a6a2147893ca56eaca33527df4929b0b69b8d52310b893e3195e"
+    },
+    {
+      "table": "block_concept",
+      "key": "{\"block_id\":\"00000000-0000-4000-8000-00000005b004\",\"concept_id\":\"00000000-0000-4000-8000-00000005c002\"}",
+      "hash": "cc2c08294bc1c3743424642038f5b11fddefa832cc1591996c50fde2b4660f4b"
+    },
+    {
+      "table": "block_fact_ref",
+      "key": "{\"block_id\":\"00000000-0000-4000-8000-00000005b001\",\"fact_node_id\":\"00000000-0000-4000-8000-00000005f001\"}",
+      "hash": "d187da867765a5770ac912a610b88a6ee4c13e602cc680c0f5edf8db0edd5e49"
+    },
+    {
+      "table": "page",
+      "key": "{\"id\":\"dd78b3fb-7b7f-40d2-be52-884b54e4ee4e\"}",
+      "hash": "c4cf625517f49845ef738f0b86457bd330eb949d35209fbbef35b5c395e5ba70"
+    },
+    {
+      "table": "page_block",
+      "key": "{\"page_id\":\"dd78b3fb-7b7f-40d2-be52-884b54e4ee4e\",\"position\":0}",
+      "hash": "1747e87811987ab2ef20bc1c3b1ec2813439c4ab0fe114ecedd828f2442d58ab"
+    },
+    {
+      "table": "page_block",
+      "key": "{\"page_id\":\"dd78b3fb-7b7f-40d2-be52-884b54e4ee4e\",\"position\":1}",
+      "hash": "ae95d1a6f0322ae078800d33c090bb1e9a5feffd39475e31ff388b10676e65ab"
+    },
+    {
+      "table": "edge",
+      "key": "{\"id\":\"00000000-0000-4000-8000-000000057002\"}",
+      "hash": "96656fa2ff8112f24c19b1b59b5f5fe148ad19ea56f13189dc1db93360b9895a"
+    },
+    {
+      "table": "edge",
+      "key": "{\"id\":\"00000000-0000-4000-8000-000000057003\"}",
+      "hash": "fd248a934a6a34727e7898072e25bf4270389ffa6c3d9c7add18d964b0f0dd01"
+    },
+    {
+      "table": "edge",
+      "key": "{\"id\":\"00000000-0000-4000-8000-000000057004\"}",
+      "hash": "65dd25db67f319412fe93bde2c10781457161a883e6c6175a09e4954fd073075"
+    },
+    {
+      "table": "edge",
+      "key": "{\"id\":\"d3560045-924e-42da-93b5-46a84e63596c\"}",
+      "hash": "0f88e46e392baf776f146fdf77808f9ec00888edf637fdb366889f95fe4b80fb"
+    },
+    {
+      "table": "edge",
+      "key": "{\"id\":\"d7d5febb-549d-4f4e-839b-3b409b0f1b94\"}",
+      "hash": "a41f643183e40cb6b228203e7afa9a06d0863eb1910edfb5c55cde5a9760423d"
+    },
+    {
+      "table": "glossary_entry",
+      "key": "{\"id\":\"00000000-0000-4000-8000-00000005e001\"}",
+      "hash": "6669c493edfba38979b86df74eaaee7bb8fb32876c808f3572bbc3a34c16eadb"
+    },
+    {
+      "table": "review_record",
+      "key": "{\"id\":\"00000000-0000-4000-8000-000000058001\"}",
+      "hash": "f01e5509bd4e8968b18b9697d319448f87def6fda277488064cc86350c12c6c4"
+    },
+    {
+      "table": "review_record",
+      "key": "{\"id\":\"953c5d0f-af72-46f1-b2b0-337a56bcacc4\"}",
+      "hash": "4b3807ab489050aee9a7ad0c2649feade281ec2a7a42b4e3b61ce7c6a9733592"
+    },
+    {
+      "table": "review_record",
+      "key": "{\"id\":\"b2428bf4-a18e-4306-85e0-738a103ca6fa\"}",
+      "hash": "8a156a325090de01821e1eaf9742ebd948b62233b23fb6bec094a95e2b748310"
+    },
+    {
+      "table": "review_record",
+      "key": "{\"id\":\"c5eb8b4c-cf35-4b0d-b519-9b860e56e512\"}",
+      "hash": "447ced865ad6ae28370dd1d517a5e4bd31c51b8e0f58fe7f177972846e79f2b3"
+    },
+    {
+      "table": "validation_result",
+      "key": "{\"id\":\"174f29d7-d93f-4d8f-ac80-96e742a2b373\"}",
+      "hash": "4bc8dcb35d62b6053b69738c242631d97e1871e4f62f15184c6ae25f786aaac8"
+    },
+    {
+      "table": "validation_result",
+      "key": "{\"id\":\"896169e0-2060-45b7-896f-8aa50ac3633b\"}",
+      "hash": "a3d5ccc2dcdeeb9238da78eec6631331607578f2c1e9e205b829ac3c0a3bf398"
+    }
+  ]
+}
