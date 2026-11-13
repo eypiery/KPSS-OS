@@ -20,9 +20,10 @@ import org.springframework.jdbc.core.simple.JdbcClient;
  * The state of ONE apply: the fact, the typed accessors over its {@code input} / {@code generated} members (a missing
  * or malformed value is an {@link InvalidLegacyFactException}), the rows the Spring writes TOUCHED (the Spring side of
  * the effect comparison — the analogue of the Core recorder's {@code touch} / {@code touchWhere}), the artifact the op
- * published, and the {@link GraphMirror} the appliers write through. Not thread-safe; one per apply.
+ * published, and the {@link GraphMirror} the appliers write through. Not thread-safe; one per apply. It is also the
+ * {@link KeApplyScope} handed to the W5-G2 extension appliers and guards of the shared dispatcher.
  */
-final class ApplyContext {
+final class ApplyContext implements KeApplyScope {
 
   /** Core inputs carry uuids as the caller sent them; the database (and every row key) stores them lowercase. */
   private static final Pattern UUID_TEXT = Pattern.compile("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
@@ -40,6 +41,7 @@ final class ApplyContext {
 
   final LegacyMutationFact fact;
   final GraphMirror mirror;
+  private final JdbcClient jdbc;
   private final ObjectNode input;
   private final ObjectNode generated;
   private final Map<String, Touched> touched = new LinkedHashMap<>();
@@ -49,13 +51,15 @@ final class ApplyContext {
     this.fact = Objects.requireNonNull(fact, "fact");
     this.input = fact.input();
     this.generated = fact.generated();
+    this.jdbc = jdbc;
     this.mirror = new GraphMirror(jdbc, this);
   }
 
   // ---- touched rows -------------------------------------------------------------------------------------------------
 
   /** Records that the apply inserted, updated or deleted the row of {@code table} with key-column object {@code key}. */
-  void touch(KeAuthoringTable table, ObjectNode key) {
+  @Override
+  public void touch(KeAuthoringTable table, ObjectNode key) {
     Touched t = new Touched(table, key.deepCopy(), KeCanonicalJson.canonicalize(key));
     touched.putIfAbsent(t.rowId(), t);
   }
@@ -77,7 +81,8 @@ final class ApplyContext {
 
   // ---- input --------------------------------------------------------------------------------------------------------
 
-  JsonNode inputNode(String field) {
+  @Override
+  public JsonNode inputNode(String field) {
     JsonNode value = input.get(field);
     if (value == null) {
       throw new InvalidLegacyFactException("input." + field + " is missing");
@@ -85,28 +90,34 @@ final class ApplyContext {
     return value;
   }
 
-  ObjectNode inputObject(String field) {
+  @Override
+  public ObjectNode inputObject(String field) {
     return LegacyMutationFact.object(inputNode(field), "input." + field);
   }
 
-  String inputText(String field) {
+  @Override
+  public String inputText(String field) {
     return text(input, field, "input");
   }
 
-  String inputTextOrNull(String field) {
+  @Override
+  public String inputTextOrNull(String field) {
     return textOrNull(input, field, "input");
   }
 
-  UUID inputUuid(String field) {
+  @Override
+  public UUID inputUuid(String field) {
     return uuid(input, field, "input");
   }
 
-  UUID inputUuidOrNull(String field) {
+  @Override
+  public UUID inputUuidOrNull(String field) {
     String value = textOrNull(input, field, "input");
     return value == null ? null : toUuid(value, "input." + field);
   }
 
-  int inputInt(String field) {
+  @Override
+  public int inputInt(String field) {
     Long value = LegacyMutationFact.integral(inputNode(field));
     if (value == null || value < Integer.MIN_VALUE || value > Integer.MAX_VALUE) {
       throw new InvalidLegacyFactException("input." + field + " must be an integer");
@@ -117,7 +128,8 @@ final class ApplyContext {
   // ---- generated ----------------------------------------------------------------------------------------------------
 
   /** The generated values ({@code id}, {@code seq}, {@code created_at}, {@code updated_at}) of the row with this key. */
-  ObjectNode generatedRow(KeAuthoringTable table, ObjectNode key) {
+  @Override
+  public ObjectNode generatedRow(KeAuthoringTable table, ObjectNode key) {
     String canonicalKey = KeCanonicalJson.canonicalize(key);
     for (ObjectNode row : generatedRows()) {
       if (table.wireValue().equals(row.path("table").asText(null)) && canonicalKey.equals(row.path("key").asText(null))) {
@@ -128,7 +140,8 @@ final class ApplyContext {
   }
 
   /** The generated values of the ONLY generated row of {@code table} (a row whose key Core generated). */
-  ObjectNode onlyGeneratedRow(KeAuthoringTable table) {
+  @Override
+  public ObjectNode onlyGeneratedRow(KeAuthoringTable table) {
     List<ObjectNode> found = new ArrayList<>();
     for (ObjectNode row : generatedRows()) {
       if (table.wireValue().equals(row.path("table").asText(null))) {
@@ -155,7 +168,8 @@ final class ApplyContext {
   }
 
   /** {@code generated.prior.<name>} — must be present (its value may be JSON {@code null}). */
-  JsonNode prior(String name) {
+  @Override
+  public JsonNode prior(String name) {
     JsonNode prior = generated.get("prior");
     if (prior == null || !prior.isObject() || !prior.has(name)) {
       throw new InvalidLegacyFactException("generated.prior." + name + " is missing");
@@ -163,7 +177,8 @@ final class ApplyContext {
     return prior.get(name);
   }
 
-  String priorTextOrNull(String name) {
+  @Override
+  public String priorTextOrNull(String name) {
     JsonNode value = prior(name);
     if (value.isNull()) {
       return null;
@@ -174,7 +189,8 @@ final class ApplyContext {
     return value.textValue();
   }
 
-  String priorText(String name) {
+  @Override
+  public String priorText(String name) {
     String value = priorTextOrNull(name);
     if (value == null) {
       throw new InvalidLegacyFactException("generated.prior." + name + " must not be null");
@@ -183,8 +199,68 @@ final class ApplyContext {
   }
 
   /** A top-level {@code generated.<name>} text value (an op-specific decision, e.g. {@code finalTarget}). */
-  String generatedText(String name) {
+  @Override
+  public String generatedText(String name) {
     return text(generated, name, "generated");
+  }
+
+  @Override
+  public JsonNode generatedNode(String name) {
+    JsonNode value = generated.get(name);
+    return value == null ? null : value.deepCopy();
+  }
+
+  // ---- the shared apply scope (W5-G2; see KeApplyScope) -------------------------------------------------------------
+
+  @Override
+  public LegacyMutationFact fact() {
+    return fact;
+  }
+
+  @Override
+  public JdbcClient jdbc() {
+    return jdbc;
+  }
+
+  @Override
+  public String generatedTimestamp(ObjectNode values, String column) {
+    return timestamp(values, column);
+  }
+
+  @Override
+  public UUID generatedRowId(ObjectNode values) {
+    return generatedId(values);
+  }
+
+  @Override
+  public void expectPriorState(boolean holds, String detail) {
+    requirePriorState(holds, detail);
+  }
+
+  @Override
+  public void expectRule(boolean holds, String detail) {
+    requireRule(holds, detail);
+  }
+
+  @Override
+  public RuntimeException reject(ParityIncidentKind kind, String detail) {
+    return new ApplyRejected(kind, detail);
+  }
+
+  @Override
+  public void storeValidationEvidence() {
+    BlockAppliers.ValidationEvidence.store(this);
+  }
+
+  @Override
+  public void insertReviewRecord(
+      UUID id, String contentRef, String contentVersion, UUID reviewerId, String outcome, JsonNode violatedCodes, String ruleVersions, String createdAt) {
+    mirror.insertReviewRecord(id, contentRef, contentVersion, reviewerId, outcome, violatedCodes, ruleVersions, createdAt);
+  }
+
+  @Override
+  public boolean hasApproval(String contentRef, String contentVersion) {
+    return mirror.hasApproval(contentRef, contentVersion);
   }
 
   private List<ObjectNode> generatedRows() {

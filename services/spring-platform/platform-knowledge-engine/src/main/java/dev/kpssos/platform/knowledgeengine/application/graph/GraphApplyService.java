@@ -15,8 +15,11 @@ import dev.kpssos.platform.knowledgeengine.canonical.KeCanonicalJson;
 import dev.kpssos.platform.knowledgeengine.canonical.KeCanonicalJsonException;
 import dev.kpssos.platform.knowledgeengine.domain.AuthoringRole;
 import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -90,14 +93,45 @@ public final class GraphApplyService {
   private final AuthoringMirrorStore rows;
   private final RoleGrantCheck roles;
   private final ShadowPublisher publisher;
+  /** The appliers THIS instance dispatches to: the 18 graph appliers, plus any {@link KeOpApplier} extensions. */
+  private final Map<KeAuthoringOp, GraphOpApplier> appliers;
+  private final Map<KeAuthoringOp, List<KeApplyGuard>> guards;
 
   /**
+   * The graph-op apply (W5-G1): only the 18 graph ops; a fact of any other op is refused with
+   * {@link IllegalArgumentException}.
+   *
    * @param runtime the Knowledge Engine runtime DataSource (context {@value KnowledgeEngineModule#CONTEXT_NAME}, the
    *     canonical schema)
    * @param outbox this context's own outbox store over the same DataSource
    */
   public GraphApplyService(ContextBoundDataSource runtime, OutboxStore outbox) {
+    this(runtime, outbox, List.of(), List.of());
+  }
+
+  /**
+   * The SHARED dispatcher (W5-G2): the 18 graph appliers plus the given {@link KeOpApplier} extensions (the review,
+   * validation and governance ops) and {@link KeApplyGuard}s, all under the same transaction, authorization re-check,
+   * shadow publisher and effect verifier. An extension may not take over a graph op, and no op may have two appliers.
+   */
+  public GraphApplyService(
+      ContextBoundDataSource runtime, OutboxStore outbox, Collection<? extends KeOpApplier> extensions, Collection<? extends KeApplyGuard> guards) {
     Objects.requireNonNull(runtime, "runtime");
+    Map<KeAuthoringOp, GraphOpApplier> all = new EnumMap<>(APPLIERS);
+    for (KeOpApplier extension : Objects.requireNonNull(extensions, "extensions")) {
+      if (all.put(extension.op(), new ExtensionApplier(extension)) != null) {
+        throw new IllegalStateException("two appliers for " + extension.op().wireValue());
+      }
+    }
+    this.appliers = Collections.unmodifiableMap(all);
+    Map<KeAuthoringOp, List<KeApplyGuard>> byOp = new EnumMap<>(KeAuthoringOp.class);
+    for (KeApplyGuard guard : Objects.requireNonNull(guards, "guards")) {
+      if (!all.containsKey(guard.op())) {
+        throw new IllegalStateException("a guard for " + guard.op().wireValue() + ", which has no applier");
+      }
+      byOp.computeIfAbsent(guard.op(), op -> new ArrayList<>()).add(guard);
+    }
+    this.guards = Collections.unmodifiableMap(byOp);
     if (!KnowledgeEngineModule.CONTEXT_NAME.equals(runtime.contextName())) {
       throw new IllegalArgumentException("the graph apply runs only on the " + KnowledgeEngineModule.CONTEXT_NAME + " DataSource");
     }
@@ -120,40 +154,70 @@ public final class GraphApplyService {
     return APPLIERS.containsKey(op);
   }
 
+  /** The ops THIS instance applies (the graph ops, plus its extensions). */
+  public Set<KeAuthoringOp> handledOps() {
+    return Collections.unmodifiableSet(EnumSet.copyOf(appliers.keySet()));
+  }
+
   /**
    * Applies one fact.
    *
-   * @throws IllegalArgumentException when the fact is not a graph op ({@link #supports})
+   * <p>No {@link RuntimeException} escapes (brief §7 W4-3, closed in W5-G2): anything the typed catches do not cover —
+   * a defect, a driver or transaction failure — rolls the apply back and becomes an
+   * {@link ParityIncidentKind#UNEXPECTED_FAILURE} incident, so the shadow consumer always gets an outcome to record.
+   * ({@link Error}s still propagate.)
+   *
+   * @throws IllegalArgumentException when this instance has no applier for the fact's op ({@link #handledOps()}) — a
+   *     wiring error, raised before anything runs
    */
   public GraphApplyOutcome apply(LegacyMutationFact fact) {
     Objects.requireNonNull(fact, "fact");
-    GraphOpApplier applier = APPLIERS.get(fact.op());
+    GraphOpApplier applier = appliers.get(fact.op());
     if (applier == null) {
       throw new IllegalArgumentException(fact.op().wireValue() + " is not a graph op (W5-G2 applies it)");
     }
-    return tx.execute(
-        status -> {
-          try {
-            ApplyContext ctx = new ApplyContext(fact, jdbc);
-            authorize(fact, applier);
-            applier.apply(ctx);
-            List<ContentVersionRecord> minted = publisher.settle(ctx, applier);
-            int verified = verify(ctx);
-            return new GraphApplyOutcome.Applied(fact.sequence(), fact.eventId(), fact.op(), verified, minted);
-          } catch (ApplyRejected rejected) {
-            status.setRollbackOnly();
-            return incident(fact, rejected.kind, rejected.getMessage(), rejected.rows);
-          } catch (InvalidLegacyFactException | KeCanonicalJsonException invalid) {
-            status.setRollbackOnly();
-            return incident(fact, ParityIncidentKind.INVALID_FACT, invalid.getMessage(), List.of());
-          } catch (DataAccessException refused) {
-            status.setRollbackOnly();
-            return incident(fact, ParityIncidentKind.APPLY_REJECTED, "the mirror refused a write (SQLSTATE " + sqlState(refused) + ")", List.of());
-          }
-        });
+    try {
+      return tx.execute(
+          status -> {
+            try {
+              ApplyContext ctx = new ApplyContext(fact, jdbc);
+              authorize(fact, applier);
+              applier.apply(ctx);
+              for (KeApplyGuard guard : guards.getOrDefault(fact.op(), List.of())) {
+                guard.check(ctx);
+              }
+              List<ContentVersionRecord> minted = publisher.settle(ctx, applier);
+              int verified = verify(ctx);
+              return new GraphApplyOutcome.Applied(
+                  fact.sequence(), fact.eventId(), fact.op(), verified, minted, "unresolved".equals(fact.actorSource()));
+            } catch (ApplyRejected rejected) {
+              status.setRollbackOnly();
+              return incident(fact, rejected.kind, rejected.getMessage(), rejected.rows);
+            } catch (InvalidLegacyFactException | KeCanonicalJsonException invalid) {
+              status.setRollbackOnly();
+              return incident(fact, ParityIncidentKind.INVALID_FACT, invalid.getMessage(), List.of());
+            } catch (DataAccessException refused) {
+              status.setRollbackOnly();
+              return incident(fact, ParityIncidentKind.APPLY_REJECTED, "the mirror refused a write (SQLSTATE " + sqlState(refused) + ")", List.of());
+            } catch (RuntimeException unexpected) {
+              status.setRollbackOnly();
+              return unexpected(fact, unexpected);
+            }
+          });
+    } catch (RuntimeException unexpected) {
+      // the transaction itself failed (begin / savepoint / commit / rollback): nothing of the apply is kept
+      return unexpected(fact, unexpected);
+    }
+  }
+
+  private static GraphApplyOutcome unexpected(LegacyMutationFact fact, RuntimeException e) {
+    return incident(fact, ParityIncidentKind.UNEXPECTED_FAILURE, "the apply failed unexpectedly (" + e.getClass().getName() + ")", List.of());
   }
 
   private void authorize(LegacyMutationFact fact, GraphOpApplier applier) {
+    if (!applier.roleGated()) {
+      return; // brief §7 W3-4: Core runs this op without a KE-role gate; an unresolved actor is applied and reported
+    }
     AuthoringRole role = fact.actorRole();
     if (!applier.allowedRoles().contains(role)) {
       throw new ApplyRejected(ParityIncidentKind.AUTHORIZATION_DENIED, "role " + role.wire() + " may not run " + fact.op().wireValue());
@@ -205,6 +269,29 @@ public final class GraphApplyService {
   private static GraphApplyOutcome incident(LegacyMutationFact fact, ParityIncidentKind kind, String detail, List<String> rows) {
     return new GraphApplyOutcome.Incident(
         new ParityIncident(kind, fact.op(), fact.sequence(), fact.eventId(), detail == null ? kind.name() : detail, rows));
+  }
+
+  /** A {@link KeOpApplier} extension seen as an applier of this dispatcher (never publishing). */
+  private record ExtensionApplier(KeOpApplier extension) implements GraphOpApplier {
+    @Override
+    public KeAuthoringOp op() {
+      return extension.op();
+    }
+
+    @Override
+    public Set<AuthoringRole> allowedRoles() {
+      return extension.allowedRoles();
+    }
+
+    @Override
+    public boolean roleGated() {
+      return extension.roleGated();
+    }
+
+    @Override
+    public void apply(ApplyContext ctx) {
+      extension.apply(ctx);
+    }
   }
 
   private static String sqlState(DataAccessException e) {

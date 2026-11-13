@@ -17,11 +17,19 @@ public sealed interface GraphApplyOutcome {
    *
    * @param verifiedEffects the number of effect rows whose post-state hash matched
    * @param minted the ContentVersions this op minted ({@code LEGACY_SHADOW}; at most one)
+   * @param actorUnresolved true when Core recorded {@code generated.actorSource = "unresolved"} for this fact — only
+   *     possible for an applied fact of a role-UNGATED op (brief §7 W3-4: applied and counted, never dropped; a
+   *     role-gated op of an unresolved actor is an {@link ParityIncidentKind#AUTHORIZATION_DENIED} incident instead)
    */
-  record Applied(long sequence, String eventId, KeAuthoringOp op, int verifiedEffects, List<ContentVersionRecord> minted)
+  record Applied(long sequence, String eventId, KeAuthoringOp op, int verifiedEffects, List<ContentVersionRecord> minted, boolean actorUnresolved)
       implements GraphApplyOutcome {
     public Applied {
       minted = List.copyOf(minted);
+    }
+
+    /** An applied fact of a resolved actor. */
+    public Applied(long sequence, String eventId, KeAuthoringOp op, int verifiedEffects, List<ContentVersionRecord> minted) {
+      this(sequence, eventId, op, verifiedEffects, minted, false);
     }
 
     @Override

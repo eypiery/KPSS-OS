@@ -25,6 +25,11 @@ interface GraphOpApplier {
     return EnumSet.allOf(AuthoringRole.class);
   }
 
+  /** False for an op Core runs without a KE-role gate (see {@link KeOpApplier#roleGated()}); every graph op is gated. */
+  default boolean roleGated() {
+    return true;
+  }
+
   /** True for the ops that may publish ({@code KE_PUBLISHING_OPS}). */
   default boolean mayPublish() {
     return false;

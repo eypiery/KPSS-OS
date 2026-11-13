@@ -19,5 +19,11 @@ public enum ParityIncidentKind {
   /** A Spring post-state row hash differs from the fact's {@code effects[].postStateHash}, or the touched row sets differ. */
   EFFECT_MISMATCH,
   /** The published body Spring builds does not hash to {@code publication.bodyHash}, or one side published and the other did not. */
-  PUBLICATION_MISMATCH
+  PUBLICATION_MISMATCH,
+  /**
+   * Any other {@link RuntimeException} the apply raised (a defect, an unexpected driver / transaction failure): the
+   * dispatcher's final catch (brief §7 W4-3, closed in W5-G2) — the apply is rolled back and the fact is reported, never
+   * dropped and never thrown at the consumer.
+   */
+  UNEXPECTED_FAILURE
 }

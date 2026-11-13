@@ -3,8 +3,11 @@ import { describe, expect, it } from "vitest";
 import { keAuthoringRowKey, type KeLegacyMutationRecordedEvent } from "@kpss/contracts";
 import { keAuthoringRowHash } from "@/lib/knowledge-engine/content-hash";
 import {
+  CORPUS_G2_PATH,
   CORPUS_PATH,
+  KE_G2_OPS,
   KE_GRAPH_OPS,
+  KE_ROLE_UNGATED_OPS,
   checkKeOpFixtureCorpus,
   renderCorpus,
   type KeOpFixtureCorpus,
@@ -73,5 +76,68 @@ describe("ke-op-fixture-corpus (W5-G1)", () => {
       expect(finals.get(id), id).toBe(keAuthoringRowHash(s.row));
     }
     expect(untouchedSeedRows).toBeGreaterThan(5);
+  });
+});
+
+/**
+ * W5-G2 — freshness of the review / validation / governance op corpus
+ * (services/spring-platform/platform-knowledge-engine/src/test/resources/w5g2/ke-op-fixture-corpus.json; the Spring
+ * ReviewGovernanceApplyCorpusIT replays it). Same rules as above, under the `w5g2` profile: every one of the ten W5-D2
+ * ops, the validation_rule registry seeded, and unresolved-actor facts only for the three role-ungated ops (brief §7
+ * W3-4). Re-record with a fresh `core_ke_test_g2` database:
+ *   DATABASE_URL=postgres://...@127.0.0.1:<port>/core_ke_test_g2 \
+ *     npx tsx --conditions=react-server services/spring-platform/scripts/generate-ke-op-fixture-corpus.ts --corpus=w5g2
+ */
+const g2Text = readFileSync(CORPUS_G2_PATH, "utf8").replace(/\r\n/g, "\n");
+const g2 = JSON.parse(g2Text) as KeOpFixtureCorpus;
+
+describe("ke-op-fixture-corpus (W5-G2)", () => {
+  it("is valid against the current contract under the w5g2 profile, and the w5g1 profile refuses it", () => {
+    expect(checkKeOpFixtureCorpus(g2, "w5g2")).toEqual([]);
+    expect(checkKeOpFixtureCorpus(g2, "w5g1").length).toBeGreaterThan(0);
+    expect(checkKeOpFixtureCorpus(corpus, "w5g2")).toEqual(expect.arrayContaining([expect.stringContaining("no review.submit_outcome fact")]));
+  });
+
+  it("is in the generator's exact rendering", () => {
+    expect(renderCorpus(g2)).toBe(g2Text);
+  });
+
+  it("covers every review / validation / governance op, with unresolved actors only on the role-ungated ops", () => {
+    const ops = new Set(g2.facts.map((f) => f.payload.op));
+    for (const op of KE_G2_OPS) expect(ops.has(op), op).toBe(true);
+    const unresolved = g2.facts.filter((f) => (f.payload.generated as Record<string, unknown>).actorSource === "unresolved").map((f) => f.payload.op);
+    expect([...new Set(unresolved)].sort()).toEqual([...KE_ROLE_UNGATED_OPS].sort());
+  });
+
+  it("records the RFC stage CAS, every ownership target and the review outcomes", () => {
+    const stages = g2.facts
+      .filter((f) => f.payload.op === "governance.advance_rfc_stage")
+      .map((f) => `${((f.payload.generated as { prior: { stage: string } }).prior.stage)}->${(f.payload.input as { toStage: string }).toStage}`);
+    expect(stages).toEqual(
+      expect.arrayContaining(["draft->review", "review->consistency_check", "consistency_check->decision", "decision->adr", "adr->apply_fan_out", "apply_fan_out->release"]),
+    );
+    const targets = g2.facts
+      .filter((f) => f.payload.op === "governance.transfer_ownership")
+      .map((f) => (f.payload.generated as { ownershipTarget: string }).ownershipTarget);
+    expect(new Set(targets)).toEqual(new Set(["unit", "domain", "both"]));
+    const outcomes = g2.facts.filter((f) => f.payload.op === "review.submit_outcome").map((f) => (f.payload.input as { outcome: string }).outcome);
+    expect(new Set(outcomes)).toEqual(new Set(["approve", "rework", "reject"]));
+    const promotion = g2.facts.find((f) => f.payload.op === "block.promote_update_version");
+    expect(promotion?.payload.publication?.kind).toBe("block");
+  });
+
+  it("seeds the registry and keeps the final row hashes consistent with the seed for rows no fact touched", () => {
+    expect(g2.seed.filter((s) => s.table === "validation_rule").length).toBe(91);
+    const touched = new Set(g2.facts.flatMap((f) => f.payload.effects.map((e) => `${e.table}\u0000${e.key}`)));
+    const finals = new Map(g2.finalRows.map((r) => [`${r.table}\u0000${r.key}`, r.hash]));
+    let untouched = 0;
+    for (const s of g2.seed) {
+      if (s.table === "validation_rule") continue;
+      const id = `${s.table}\u0000${keAuthoringRowKey(s.table, s.row as Record<string, string | number>)}`;
+      if (touched.has(id)) continue;
+      untouched += 1;
+      expect(finals.get(id), id).toBe(keAuthoringRowHash(s.row));
+    }
+    expect(untouched).toBeGreaterThan(3);
   });
 });

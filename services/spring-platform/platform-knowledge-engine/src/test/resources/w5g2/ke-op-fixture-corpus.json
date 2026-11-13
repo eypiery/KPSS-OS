@@ -1,0 +1,2954 @@
+{
+  "generatedBy": "services/spring-platform/scripts/generate-ke-op-fixture-corpus.ts --corpus=w5g2",
+  "description": "W5-G2 review/validation/governance op fixture corpus: real Core KE facts (W5-D1/D2 producer) recorded against a fresh local PostgreSQL 17, with the pre-op seed rows (incl. the validation_rule registry), the bound role grants, unresolved-actor facts of the role-ungated ops and the final row hashes. Regenerate only with the generator.",
+  "roleGrants": [
+    {
+      "userId": "00000000-0000-4000-8000-0000005a1001",
+      "role": "author"
+    },
+    {
+      "userId": "00000000-0000-4000-8000-0000005a1002",
+      "role": "author"
+    },
+    {
+      "userId": "00000000-0000-4000-8000-0000005a1003",
+      "role": "reviewer"
+    },
+    {
+      "userId": "00000000-0000-4000-8000-0000005a1004",
+      "role": "knowledge_architect"
+    },
+    {
+      "userId": "00000000-0000-4000-8000-0000005a1005",
+      "role": "domain_owner"
+    },
+    {
+      "userId": "00000000-0000-4000-8000-0000005a1007",
+      "role": "release_manager"
+    },
+    {
+      "userId": "00000000-0000-4000-8000-0000005a1008",
+      "role": "auditor"
+    },
+    {
+      "userId": "00000000-0000-4000-8000-0000005a1009",
+      "role": "governance_board"
+    }
+  ],
+  "seed": [
+    {
+      "table": "concept",
+      "row": {
+        "id": "00000000-0000-4000-8000-00000005c101",
+        "subject": "matematik",
+        "created_at": "2026-11-01T08:00:00.000000Z",
+        "updated_at": "2026-11-01T08:00:00.000000Z",
+        "unit_owner_id": "00000000-0000-4000-8000-0000005a1006",
+        "canonical_name": "W5-G2 Seed Oran",
+        "domain_owner_id": "00000000-0000-4000-8000-0000005a1005",
+        "lifecycle_status": "published",
+        "short_definition": "Gözden geçirilen kavram."
+      }
+    },
+    {
+      "table": "learning_objective",
+      "row": {
+        "id": "00000000-0000-4000-8000-00000005d101",
+        "condition": "Verilen oranla",
+        "criterion": "Oranı hesaplar.",
+        "concept_id": "00000000-0000-4000-8000-00000005c101",
+        "created_at": "2026-11-01T08:00:00.000000Z",
+        "updated_at": "2026-11-01T08:00:00.000000Z",
+        "action_verb": "hesaplar",
+        "unit_owner_id": "00000000-0000-4000-8000-0000005a1006",
+        "domain_owner_id": "00000000-0000-4000-8000-0000005a1006"
+      }
+    },
+    {
+      "table": "fact_node",
+      "row": {
+        "id": "00000000-0000-4000-8000-00000005f101",
+        "concept_id": "00000000-0000-4000-8000-00000005c101",
+        "created_at": "2026-11-01T08:00:00.000000Z",
+        "updated_at": "2026-11-01T08:00:00.000000Z",
+        "unit_owner_id": "00000000-0000-4000-8000-0000005a1006",
+        "domain_owner_id": "00000000-0000-4000-8000-0000005a1005",
+        "volatility_tier": "stable",
+        "latest_published_version": "1.0.0"
+      }
+    },
+    {
+      "table": "fact_node_version",
+      "row": {
+        "version": "1.0.0",
+        "created_at": "2026-11-01T08:00:00.000000Z",
+        "fact_node_id": "00000000-0000-4000-8000-00000005f101",
+        "canonical_value": "Oran iki çokluğun bölümüdür."
+      }
+    },
+    {
+      "table": "block",
+      "row": {
+        "id": "00000000-0000-4000-8000-00000005b101",
+        "type": "definition",
+        "plane": "knowledge",
+        "scope": "KPSS/tr-TR",
+        "status": "published",
+        "subject": "matematik",
+        "created_at": "2026-11-01T08:00:00.000000Z",
+        "updated_at": "2026-11-01T08:00:00.000000Z",
+        "supports_ref": null,
+        "unit_owner_id": "00000000-0000-4000-8000-0000005a1006",
+        "domain_owner_id": "00000000-0000-4000-8000-0000005a1005",
+        "latest_published_version": "1.0.0"
+      }
+    },
+    {
+      "table": "block",
+      "row": {
+        "id": "00000000-0000-4000-8000-00000005b102",
+        "type": "example",
+        "plane": "knowledge",
+        "scope": "KPSS/tr-TR",
+        "status": "review",
+        "subject": "matematik",
+        "created_at": "2026-11-01T08:00:00.000000Z",
+        "updated_at": "2026-11-01T08:00:00.000000Z",
+        "supports_ref": null,
+        "unit_owner_id": "00000000-0000-4000-8000-0000005a1006",
+        "domain_owner_id": "00000000-0000-4000-8000-0000005a1005",
+        "latest_published_version": null
+      }
+    },
+    {
+      "table": "block_version",
+      "row": {
+        "body": {
+          "text": "Oran: iki çokluğun bölümü."
+        },
+        "version": "1.0.0",
+        "block_id": "00000000-0000-4000-8000-00000005b101",
+        "created_at": "2026-11-01T08:00:00.000000Z",
+        "created_by": "00000000-0000-4000-8000-0000005a1001"
+      }
+    },
+    {
+      "table": "block_version",
+      "row": {
+        "body": {
+          "text": "Oran: aynı birimdeki iki çokluğun bölümü."
+        },
+        "version": "2.0.0",
+        "block_id": "00000000-0000-4000-8000-00000005b101",
+        "created_at": "2026-11-01T08:00:01.000000Z",
+        "created_by": "00000000-0000-4000-8000-0000005a1002"
+      }
+    },
+    {
+      "table": "block_version",
+      "row": {
+        "body": {
+          "text": "Örnek: 4/8 = 1/2."
+        },
+        "version": "1.0.0",
+        "block_id": "00000000-0000-4000-8000-00000005b102",
+        "created_at": "2026-11-01T08:00:01.000000Z",
+        "created_by": "00000000-0000-4000-8000-0000005a1001"
+      }
+    },
+    {
+      "table": "block_learning_objective",
+      "row": {
+        "block_id": "00000000-0000-4000-8000-00000005b101",
+        "learning_objective_id": "00000000-0000-4000-8000-00000005d101"
+      }
+    },
+    {
+      "table": "block_concept",
+      "row": {
+        "block_id": "00000000-0000-4000-8000-00000005b101",
+        "concept_id": "00000000-0000-4000-8000-00000005c101"
+      }
+    },
+    {
+      "table": "block_concept",
+      "row": {
+        "block_id": "00000000-0000-4000-8000-00000005b102",
+        "concept_id": "00000000-0000-4000-8000-00000005c101"
+      }
+    },
+    {
+      "table": "block_fact_ref",
+      "row": {
+        "block_id": "00000000-0000-4000-8000-00000005b101",
+        "fact_node_id": "00000000-0000-4000-8000-00000005f101",
+        "resolution_mode": "pinned"
+      }
+    },
+    {
+      "table": "page",
+      "row": {
+        "id": "00000000-0000-4000-8000-000000059101",
+        "scope": "KPSS/tr-TR",
+        "status": "draft",
+        "created_at": "2026-11-01T08:00:00.000000Z",
+        "updated_at": "2026-11-01T08:00:00.000000Z",
+        "unit_owner_id": "00000000-0000-4000-8000-0000005a1006",
+        "domain_owner_id": "00000000-0000-4000-8000-0000005a1005"
+      }
+    },
+    {
+      "table": "edge",
+      "row": {
+        "id": "00000000-0000-4000-8000-000000057101",
+        "to_id": "00000000-0000-4000-8000-00000005b102",
+        "from_id": "00000000-0000-4000-8000-00000005b101",
+        "edge_type": "relatedTo",
+        "taxonomy_tier": "core"
+      }
+    },
+    {
+      "table": "validation_rule",
+      "row": {
+        "level": "L1_SYNTAX",
+        "val_id": "VAL-1001",
+        "category": "mandatory",
+        "overridable": false,
+        "source_code": "S-01"
+      }
+    },
+    {
+      "table": "validation_rule",
+      "row": {
+        "level": "L1_SYNTAX",
+        "val_id": "VAL-1002",
+        "category": "mandatory",
+        "overridable": false,
+        "source_code": "S-02"
+      }
+    },
+    {
+      "table": "validation_rule",
+      "row": {
+        "level": "L1_SYNTAX",
+        "val_id": "VAL-1003",
+        "category": "mandatory",
+        "overridable": false,
+        "source_code": "S-03"
+      }
+    },
+    {
+      "table": "validation_rule",
+      "row": {
+        "level": "L1_SYNTAX",
+        "val_id": "VAL-1004",
+        "category": "mandatory",
+        "overridable": false,
+        "source_code": "S-04"
+      }
+    },
+    {
+      "table": "validation_rule",
+      "row": {
+        "level": "L1_SYNTAX",
+        "val_id": "VAL-1005",
+        "category": "mandatory",
+        "overridable": false,
+        "source_code": "S-05"
+      }
+    },
+    {
+      "table": "validation_rule",
+      "row": {
+        "level": "L2_STRUCTURE",
+        "val_id": "VAL-2001",
+        "category": "mandatory",
+        "overridable": true,
+        "source_code": "BT · PLN-01"
+      }
+    },
+    {
+      "table": "validation_rule",
+      "row": {
+        "level": "L2_STRUCTURE",
+        "val_id": "VAL-2002",
+        "category": "mandatory",
+        "overridable": true,
+        "source_code": "BT · PLN-02"
+      }
+    },
+    {
+      "table": "validation_rule",
+      "row": {
+        "level": "L2_STRUCTURE",
+        "val_id": "VAL-2003",
+        "category": "mandatory",
+        "overridable": true,
+        "source_code": "BT · PRJ-01"
+      }
+    },
+    {
+      "table": "validation_rule",
+      "row": {
+        "level": "L2_STRUCTURE",
+        "val_id": "VAL-2004",
+        "category": "mandatory",
+        "overridable": true,
+        "source_code": "BT · PRJ-02"
+      }
+    },
+    {
+      "table": "validation_rule",
+      "row": {
+        "level": "L2_STRUCTURE",
+        "val_id": "VAL-2005",
+        "category": "mandatory",
+        "overridable": false,
+        "source_code": "BT · nesting"
+      }
+    },
+    {
+      "table": "validation_rule",
+      "row": {
+        "level": "L3_SEMANTIC",
+        "val_id": "VAL-3001",
+        "category": "mandatory",
+        "overridable": true,
+        "source_code": "M-03"
+      }
+    },
+    {
+      "table": "validation_rule",
+      "row": {
+        "level": "L3_SEMANTIC",
+        "val_id": "VAL-3002",
+        "category": "mandatory",
+        "overridable": true,
+        "source_code": "M-04"
+      }
+    },
+    {
+      "table": "validation_rule",
+      "row": {
+        "level": "L3_SEMANTIC",
+        "val_id": "VAL-3003",
+        "category": "mandatory",
+        "overridable": true,
+        "source_code": "M-05"
+      }
+    },
+    {
+      "table": "validation_rule",
+      "row": {
+        "level": "L3_SEMANTIC",
+        "val_id": "VAL-3004",
+        "category": "mandatory",
+        "overridable": false,
+        "source_code": "M-06"
+      }
+    },
+    {
+      "table": "validation_rule",
+      "row": {
+        "level": "L3_SEMANTIC",
+        "val_id": "VAL-3005",
+        "category": "mandatory",
+        "overridable": true,
+        "source_code": "M-09"
+      }
+    },
+    {
+      "table": "validation_rule",
+      "row": {
+        "level": "L4_REFERENCE",
+        "val_id": "VAL-4001",
+        "category": "mandatory",
+        "overridable": true,
+        "source_code": "M-07"
+      }
+    },
+    {
+      "table": "validation_rule",
+      "row": {
+        "level": "L4_REFERENCE",
+        "val_id": "VAL-4002",
+        "category": "mandatory",
+        "overridable": true,
+        "source_code": "M-10"
+      }
+    },
+    {
+      "table": "validation_rule",
+      "row": {
+        "level": "L4_REFERENCE",
+        "val_id": "VAL-4003",
+        "category": "mandatory",
+        "overridable": true,
+        "source_code": "BT · SUP-01"
+      }
+    },
+    {
+      "table": "validation_rule",
+      "row": {
+        "level": "L4_REFERENCE",
+        "val_id": "VAL-4004",
+        "category": "mandatory",
+        "overridable": true,
+        "source_code": "BT · SUP-02"
+      }
+    },
+    {
+      "table": "validation_rule",
+      "row": {
+        "level": "L4_REFERENCE",
+        "val_id": "VAL-4005",
+        "category": "mandatory",
+        "overridable": true,
+        "source_code": "BT · DUP-01"
+      }
+    },
+    {
+      "table": "validation_rule",
+      "row": {
+        "level": "L4_REFERENCE",
+        "val_id": "VAL-4006",
+        "category": "warning",
+        "overridable": true,
+        "source_code": "BT · DUP-02"
+      }
+    },
+    {
+      "table": "validation_rule",
+      "row": {
+        "level": "L4_REFERENCE",
+        "val_id": "VAL-4007",
+        "category": "mandatory",
+        "overridable": true,
+        "source_code": "BT · DRV-01"
+      }
+    },
+    {
+      "table": "validation_rule",
+      "row": {
+        "level": "L4_REFERENCE",
+        "val_id": "VAL-4008",
+        "category": "mandatory",
+        "overridable": true,
+        "source_code": "BT · REF-01"
+      }
+    },
+    {
+      "table": "validation_rule",
+      "row": {
+        "level": "L4_REFERENCE",
+        "val_id": "VAL-4009",
+        "category": "mandatory",
+        "overridable": true,
+        "source_code": "BT · REF-02"
+      }
+    },
+    {
+      "table": "validation_rule",
+      "row": {
+        "level": "L4_REFERENCE",
+        "val_id": "VAL-4010",
+        "category": "mandatory",
+        "overridable": true,
+        "source_code": "BT · REF-03"
+      }
+    },
+    {
+      "table": "validation_rule",
+      "row": {
+        "level": "L4_REFERENCE",
+        "val_id": "VAL-4011",
+        "category": "mandatory",
+        "overridable": true,
+        "source_code": "BT · REF-04"
+      }
+    },
+    {
+      "table": "validation_rule",
+      "row": {
+        "level": "L5_GRAPH",
+        "val_id": "VAL-5001",
+        "category": "mandatory",
+        "overridable": false,
+        "source_code": "M-01"
+      }
+    },
+    {
+      "table": "validation_rule",
+      "row": {
+        "level": "L5_GRAPH",
+        "val_id": "VAL-5002",
+        "category": "mandatory",
+        "overridable": true,
+        "source_code": "M-02"
+      }
+    },
+    {
+      "table": "validation_rule",
+      "row": {
+        "level": "L5_GRAPH",
+        "val_id": "VAL-5003",
+        "category": "mandatory",
+        "overridable": true,
+        "source_code": "M-08"
+      }
+    },
+    {
+      "table": "validation_rule",
+      "row": {
+        "level": "L6_PEDAGOGICAL",
+        "val_id": "VAL-6001",
+        "category": "mandatory",
+        "overridable": true,
+        "source_code": "P-01"
+      }
+    },
+    {
+      "table": "validation_rule",
+      "row": {
+        "level": "L6_PEDAGOGICAL",
+        "val_id": "VAL-6002",
+        "category": "mandatory",
+        "overridable": true,
+        "source_code": "P-02"
+      }
+    },
+    {
+      "table": "validation_rule",
+      "row": {
+        "level": "L6_PEDAGOGICAL",
+        "val_id": "VAL-6003",
+        "category": "warning",
+        "overridable": true,
+        "source_code": "P-03"
+      }
+    },
+    {
+      "table": "validation_rule",
+      "row": {
+        "level": "L6_PEDAGOGICAL",
+        "val_id": "VAL-6004",
+        "category": "mandatory",
+        "overridable": true,
+        "source_code": "P-04"
+      }
+    },
+    {
+      "table": "validation_rule",
+      "row": {
+        "level": "L6_PEDAGOGICAL",
+        "val_id": "VAL-6005",
+        "category": "mandatory",
+        "overridable": true,
+        "source_code": "P-05"
+      }
+    },
+    {
+      "table": "validation_rule",
+      "row": {
+        "level": "L6_PEDAGOGICAL",
+        "val_id": "VAL-6006",
+        "category": "mandatory",
+        "overridable": true,
+        "source_code": "P-06"
+      }
+    },
+    {
+      "table": "validation_rule",
+      "row": {
+        "level": "L7_EDITORIAL",
+        "val_id": "VAL-7001",
+        "category": "mandatory",
+        "overridable": true,
+        "source_code": "EG · F1"
+      }
+    },
+    {
+      "table": "validation_rule",
+      "row": {
+        "level": "L7_EDITORIAL",
+        "val_id": "VAL-7002",
+        "category": "mandatory",
+        "overridable": true,
+        "source_code": "EG · F2"
+      }
+    },
+    {
+      "table": "validation_rule",
+      "row": {
+        "level": "L7_EDITORIAL",
+        "val_id": "VAL-7003",
+        "category": "mandatory",
+        "overridable": true,
+        "source_code": "EG · F3"
+      }
+    },
+    {
+      "table": "validation_rule",
+      "row": {
+        "level": "L7_EDITORIAL",
+        "val_id": "VAL-7004",
+        "category": "mandatory",
+        "overridable": true,
+        "source_code": "EG · F4"
+      }
+    },
+    {
+      "table": "validation_rule",
+      "row": {
+        "level": "L7_EDITORIAL",
+        "val_id": "VAL-7005",
+        "category": "mandatory",
+        "overridable": true,
+        "source_code": "EG · F5"
+      }
+    },
+    {
+      "table": "validation_rule",
+      "row": {
+        "level": "L7_EDITORIAL",
+        "val_id": "VAL-7006",
+        "category": "mandatory",
+        "overridable": true,
+        "source_code": "EG · F6"
+      }
+    },
+    {
+      "table": "validation_rule",
+      "row": {
+        "level": "L7_EDITORIAL",
+        "val_id": "VAL-7007",
+        "category": "mandatory",
+        "overridable": true,
+        "source_code": "EG · F7"
+      }
+    },
+    {
+      "table": "validation_rule",
+      "row": {
+        "level": "L7_EDITORIAL",
+        "val_id": "VAL-7008",
+        "category": "mandatory",
+        "overridable": true,
+        "source_code": "EG · F8"
+      }
+    },
+    {
+      "table": "validation_rule",
+      "row": {
+        "level": "L7_EDITORIAL",
+        "val_id": "VAL-7009",
+        "category": "mandatory",
+        "overridable": true,
+        "source_code": "EG · F9"
+      }
+    },
+    {
+      "table": "validation_rule",
+      "row": {
+        "level": "L7_EDITORIAL",
+        "val_id": "VAL-7010",
+        "category": "mandatory",
+        "overridable": true,
+        "source_code": "EG · F10"
+      }
+    },
+    {
+      "table": "validation_rule",
+      "row": {
+        "level": "L7_EDITORIAL",
+        "val_id": "VAL-7011",
+        "category": "mandatory",
+        "overridable": true,
+        "source_code": "EG · BLACKLIST"
+      }
+    },
+    {
+      "table": "validation_rule",
+      "row": {
+        "level": "L7_EDITORIAL",
+        "val_id": "VAL-7012",
+        "category": "mandatory",
+        "overridable": true,
+        "source_code": "EG · TONE"
+      }
+    },
+    {
+      "table": "validation_rule",
+      "row": {
+        "level": "L7_EDITORIAL",
+        "val_id": "VAL-7013",
+        "category": "mandatory",
+        "overridable": true,
+        "source_code": "EG · VOICE"
+      }
+    },
+    {
+      "table": "validation_rule",
+      "row": {
+        "level": "L7_EDITORIAL",
+        "val_id": "VAL-7014",
+        "category": "mandatory",
+        "overridable": true,
+        "source_code": "EG · SPELLING"
+      }
+    },
+    {
+      "table": "validation_rule",
+      "row": {
+        "level": "L7_EDITORIAL",
+        "val_id": "VAL-7015",
+        "category": "mandatory",
+        "overridable": true,
+        "source_code": "EG · TERM"
+      }
+    },
+    {
+      "table": "validation_rule",
+      "row": {
+        "level": "L7_EDITORIAL",
+        "val_id": "VAL-7016",
+        "category": "mandatory",
+        "overridable": true,
+        "source_code": "EG · ESCAPE"
+      }
+    },
+    {
+      "table": "validation_rule",
+      "row": {
+        "level": "L7_EDITORIAL",
+        "val_id": "VAL-7017",
+        "category": "informational",
+        "overridable": true,
+        "source_code": "EG · ER-1"
+      }
+    },
+    {
+      "table": "validation_rule",
+      "row": {
+        "level": "L7_EDITORIAL",
+        "val_id": "VAL-7018",
+        "category": "informational",
+        "overridable": true,
+        "source_code": "EG · ER-2"
+      }
+    },
+    {
+      "table": "validation_rule",
+      "row": {
+        "level": "L7_EDITORIAL",
+        "val_id": "VAL-7019",
+        "category": "informational",
+        "overridable": true,
+        "source_code": "EG · ER-3"
+      }
+    },
+    {
+      "table": "validation_rule",
+      "row": {
+        "level": "L7_EDITORIAL",
+        "val_id": "VAL-7020",
+        "category": "informational",
+        "overridable": true,
+        "source_code": "EG · ER-4"
+      }
+    },
+    {
+      "table": "validation_rule",
+      "row": {
+        "level": "L7_EDITORIAL",
+        "val_id": "VAL-7021",
+        "category": "informational",
+        "overridable": true,
+        "source_code": "EG · ER-5"
+      }
+    },
+    {
+      "table": "validation_rule",
+      "row": {
+        "level": "L7_EDITORIAL",
+        "val_id": "VAL-7022",
+        "category": "informational",
+        "overridable": true,
+        "source_code": "EG · ER-6"
+      }
+    },
+    {
+      "table": "validation_rule",
+      "row": {
+        "level": "L7_EDITORIAL",
+        "val_id": "VAL-7023",
+        "category": "informational",
+        "overridable": true,
+        "source_code": "EG · ER-7"
+      }
+    },
+    {
+      "table": "validation_rule",
+      "row": {
+        "level": "L7_EDITORIAL",
+        "val_id": "VAL-7024",
+        "category": "informational",
+        "overridable": true,
+        "source_code": "EG · ER-8"
+      }
+    },
+    {
+      "table": "validation_rule",
+      "row": {
+        "level": "L7_EDITORIAL",
+        "val_id": "VAL-7025",
+        "category": "mandatory",
+        "overridable": true,
+        "source_code": "EG · ED-1"
+      }
+    },
+    {
+      "table": "validation_rule",
+      "row": {
+        "level": "L7_EDITORIAL",
+        "val_id": "VAL-7026",
+        "category": "mandatory",
+        "overridable": true,
+        "source_code": "EG · ED-2"
+      }
+    },
+    {
+      "table": "validation_rule",
+      "row": {
+        "level": "L7_EDITORIAL",
+        "val_id": "VAL-7027",
+        "category": "mandatory",
+        "overridable": true,
+        "source_code": "EG · ED-3"
+      }
+    },
+    {
+      "table": "validation_rule",
+      "row": {
+        "level": "L7_EDITORIAL",
+        "val_id": "VAL-7028",
+        "category": "mandatory",
+        "overridable": true,
+        "source_code": "EG · ED-4"
+      }
+    },
+    {
+      "table": "validation_rule",
+      "row": {
+        "level": "L7_EDITORIAL",
+        "val_id": "VAL-7029",
+        "category": "mandatory",
+        "overridable": true,
+        "source_code": "EG · ED-5"
+      }
+    },
+    {
+      "table": "validation_rule",
+      "row": {
+        "level": "L7_EDITORIAL",
+        "val_id": "VAL-7030",
+        "category": "mandatory",
+        "overridable": true,
+        "source_code": "EG · ED-6"
+      }
+    },
+    {
+      "table": "validation_rule",
+      "row": {
+        "level": "L7_EDITORIAL",
+        "val_id": "VAL-7031",
+        "category": "mandatory",
+        "overridable": true,
+        "source_code": "EG · ED-7"
+      }
+    },
+    {
+      "table": "validation_rule",
+      "row": {
+        "level": "L7_EDITORIAL",
+        "val_id": "VAL-7032",
+        "category": "mandatory",
+        "overridable": true,
+        "source_code": "EG · ED-8"
+      }
+    },
+    {
+      "table": "validation_rule",
+      "row": {
+        "level": "L7_EDITORIAL",
+        "val_id": "VAL-7033",
+        "category": "mandatory",
+        "overridable": true,
+        "source_code": "EG · ED-9"
+      }
+    },
+    {
+      "table": "validation_rule",
+      "row": {
+        "level": "L7_EDITORIAL",
+        "val_id": "VAL-7034",
+        "category": "mandatory",
+        "overridable": true,
+        "source_code": "EG · ED-10"
+      }
+    },
+    {
+      "table": "validation_rule",
+      "row": {
+        "level": "L8_AI",
+        "val_id": "VAL-8001",
+        "category": "mandatory",
+        "overridable": true,
+        "source_code": "AI · OC-1"
+      }
+    },
+    {
+      "table": "validation_rule",
+      "row": {
+        "level": "L8_AI",
+        "val_id": "VAL-8002",
+        "category": "mandatory",
+        "overridable": false,
+        "source_code": "AI · OC-2"
+      }
+    },
+    {
+      "table": "validation_rule",
+      "row": {
+        "level": "L8_AI",
+        "val_id": "VAL-8003",
+        "category": "mandatory",
+        "overridable": true,
+        "source_code": "AI · OC-3"
+      }
+    },
+    {
+      "table": "validation_rule",
+      "row": {
+        "level": "L8_AI",
+        "val_id": "VAL-8004",
+        "category": "mandatory",
+        "overridable": true,
+        "source_code": "AI · OC-4"
+      }
+    },
+    {
+      "table": "validation_rule",
+      "row": {
+        "level": "L8_AI",
+        "val_id": "VAL-8005",
+        "category": "mandatory",
+        "overridable": true,
+        "source_code": "AI · OC-5"
+      }
+    },
+    {
+      "table": "validation_rule",
+      "row": {
+        "level": "L8_AI",
+        "val_id": "VAL-8006",
+        "category": "mandatory",
+        "overridable": true,
+        "source_code": "AI · OC-6"
+      }
+    },
+    {
+      "table": "validation_rule",
+      "row": {
+        "level": "L8_AI",
+        "val_id": "VAL-8007",
+        "category": "mandatory",
+        "overridable": true,
+        "source_code": "AI · OC-7"
+      }
+    },
+    {
+      "table": "validation_rule",
+      "row": {
+        "level": "L8_AI",
+        "val_id": "VAL-8008",
+        "category": "mandatory",
+        "overridable": true,
+        "source_code": "AI · OC-8"
+      }
+    },
+    {
+      "table": "validation_rule",
+      "row": {
+        "level": "L8_AI",
+        "val_id": "VAL-8009",
+        "category": "mandatory",
+        "overridable": true,
+        "source_code": "AI · OC-9"
+      }
+    },
+    {
+      "table": "validation_rule",
+      "row": {
+        "level": "L8_AI",
+        "val_id": "VAL-8010",
+        "category": "mandatory",
+        "overridable": true,
+        "source_code": "AI · OC-10"
+      }
+    },
+    {
+      "table": "validation_rule",
+      "row": {
+        "level": "L8_AI",
+        "val_id": "VAL-8011",
+        "category": "mandatory",
+        "overridable": true,
+        "source_code": "AI · PRE-1"
+      }
+    },
+    {
+      "table": "validation_rule",
+      "row": {
+        "level": "L8_AI",
+        "val_id": "VAL-8012",
+        "category": "mandatory",
+        "overridable": true,
+        "source_code": "AI · PRE-2"
+      }
+    },
+    {
+      "table": "validation_rule",
+      "row": {
+        "level": "L8_AI",
+        "val_id": "VAL-8013",
+        "category": "mandatory",
+        "overridable": true,
+        "source_code": "AI · PRE-3"
+      }
+    },
+    {
+      "table": "validation_rule",
+      "row": {
+        "level": "L8_AI",
+        "val_id": "VAL-8014",
+        "category": "mandatory",
+        "overridable": true,
+        "source_code": "AI · PRE-4"
+      }
+    },
+    {
+      "table": "validation_rule",
+      "row": {
+        "level": "L8_AI",
+        "val_id": "VAL-8015",
+        "category": "mandatory",
+        "overridable": true,
+        "source_code": "AI · PRE-5"
+      }
+    },
+    {
+      "table": "validation_rule",
+      "row": {
+        "level": "L8_AI",
+        "val_id": "VAL-8016",
+        "category": "mandatory",
+        "overridable": true,
+        "source_code": "AI · PRE-6"
+      }
+    },
+    {
+      "table": "validation_rule",
+      "row": {
+        "level": "L8_AI",
+        "val_id": "VAL-8017",
+        "category": "mandatory",
+        "overridable": true,
+        "source_code": "AI · PRE-7"
+      }
+    },
+    {
+      "table": "validation_rule",
+      "row": {
+        "level": "L8_AI",
+        "val_id": "VAL-8018",
+        "category": "mandatory",
+        "overridable": true,
+        "source_code": "AI · PRE-8"
+      }
+    },
+    {
+      "table": "validation_rule",
+      "row": {
+        "level": "L8_AI",
+        "val_id": "VAL-8019",
+        "category": "mandatory",
+        "overridable": false,
+        "source_code": "AI · GROUND"
+      }
+    },
+    {
+      "table": "validation_rule",
+      "row": {
+        "level": "L8_AI",
+        "val_id": "VAL-8020",
+        "category": "mandatory",
+        "overridable": false,
+        "source_code": "AI · DERIV"
+      }
+    },
+    {
+      "table": "validation_rule",
+      "row": {
+        "level": "L8_AI",
+        "val_id": "VAL-8021",
+        "category": "mandatory",
+        "overridable": true,
+        "source_code": "AI · TRACE-SCOPE"
+      }
+    },
+    {
+      "table": "validation_rule",
+      "row": {
+        "level": "L8_AI",
+        "val_id": "VAL-8022",
+        "category": "mandatory",
+        "overridable": true,
+        "source_code": "AI · SIGNAL"
+      }
+    }
+  ],
+  "facts": [
+    {
+      "type": "knowledge_engine.legacy.mutation_recorded",
+      "eventId": "46eacd17-0cdb-4938-ae9f-b4552734b57a",
+      "payload": {
+        "op": "validation.run",
+        "actor": {
+          "role": "knowledge_architect",
+          "userId": "00000000-0000-4000-8000-0000005a1004"
+        },
+        "input": {
+          "phase": "review",
+          "entityRef": "block:00000000-0000-4000-8000-00000005b101"
+        },
+        "effects": [
+          {
+            "key": "{\"id\":\"73d11c24-16d0-4bd4-be05-cee069acc75f\"}",
+            "table": "validation_result",
+            "postStateHash": "6be1e57aec6cb22209e1c851251dcc13b60f7ed358fd8599febdb26088413fa2"
+          }
+        ],
+        "generated": {
+          "rows": [
+            {
+              "key": "{\"id\":\"73d11c24-16d0-4bd4-be05-cee069acc75f\"}",
+              "table": "validation_result",
+              "values": {
+                "id": "73d11c24-16d0-4bd4-be05-cee069acc75f",
+                "seq": 1
+              }
+            }
+          ],
+          "actorSource": "bound"
+        },
+        "validationResults": [
+          {
+            "id": "73d11c24-16d0-4bd4-be05-cee069acc75f",
+            "seq": 1,
+            "loci": [
+              "block:00000000-0000-4000-8000-00000005b101#reviewerApproval",
+              "block:00000000-0000-4000-8000-00000005b101#humanReviewPending",
+              "block:00000000-0000-4000-8000-00000005b101#humanReviewPending",
+              "block:00000000-0000-4000-8000-00000005b101#humanReviewPending",
+              "block:00000000-0000-4000-8000-00000005b101#humanReviewPending",
+              "block:00000000-0000-4000-8000-00000005b101#humanReviewPending",
+              "block:00000000-0000-4000-8000-00000005b101#humanReviewPending",
+              "block:00000000-0000-4000-8000-00000005b101#humanReviewPending",
+              "block:00000000-0000-4000-8000-00000005b101#humanReviewPending",
+              "block:00000000-0000-4000-8000-00000005b101#misconceptionReinforcement",
+              "block:00000000-0000-4000-8000-00000005b101#factOpinionMix"
+            ],
+            "overall": "fail",
+            "version": null,
+            "entityRef": "block:00000000-0000-4000-8000-00000005b101",
+            "violatedCodes": [
+              "VAL-7034",
+              "VAL-7017",
+              "VAL-7018",
+              "VAL-7019",
+              "VAL-7020",
+              "VAL-7021",
+              "VAL-7022",
+              "VAL-7023",
+              "VAL-7024",
+              "VAL-7010",
+              "VAL-7008"
+            ],
+            "registryVersion": "validation-rules-1.1.1"
+          }
+        ]
+      },
+      "traceId": "w5g2-step-001",
+      "version": "1.0.0",
+      "producer": "kpss-core",
+      "occurredAt": "2026-11-13T03:09:56.450231Z",
+      "aggregateId": "global",
+      "causationId": null,
+      "aggregateType": "knowledge_engine_authoring",
+      "correlationId": "w5g2-step-001",
+      "aggregateVersion": 1
+    },
+    {
+      "type": "knowledge_engine.legacy.mutation_recorded",
+      "eventId": "14f0094d-92c0-465d-a206-711293e188bd",
+      "payload": {
+        "op": "validation.run",
+        "actor": {
+          "role": "author",
+          "userId": "00000000-0000-0000-0000-000000000000"
+        },
+        "input": {
+          "phase": "draft",
+          "entityRef": "concept:00000000-0000-4000-8000-00000005c101"
+        },
+        "effects": [
+          {
+            "key": "{\"id\":\"9da1a00a-a40f-443b-a1a9-e18251cfad3c\"}",
+            "table": "validation_result",
+            "postStateHash": "1a9e57c503f3f29c44442310d8e45db047735b6ca738432b05d4f8e82cc2d437"
+          }
+        ],
+        "generated": {
+          "rows": [
+            {
+              "key": "{\"id\":\"9da1a00a-a40f-443b-a1a9-e18251cfad3c\"}",
+              "table": "validation_result",
+              "values": {
+                "id": "9da1a00a-a40f-443b-a1a9-e18251cfad3c",
+                "seq": 2
+              }
+            }
+          ],
+          "actorSource": "unresolved"
+        },
+        "validationResults": [
+          {
+            "id": "9da1a00a-a40f-443b-a1a9-e18251cfad3c",
+            "seq": 2,
+            "loci": [],
+            "overall": "pass",
+            "version": null,
+            "entityRef": "concept:00000000-0000-4000-8000-00000005c101",
+            "violatedCodes": [],
+            "registryVersion": "validation-rules-1.1.1"
+          }
+        ]
+      },
+      "traceId": "ke-fact-14f0094d92c0465da206711293e188bd",
+      "version": "1.0.0",
+      "producer": "kpss-core",
+      "occurredAt": "2026-11-13T03:09:56.465886Z",
+      "aggregateId": "global",
+      "causationId": null,
+      "aggregateType": "knowledge_engine_authoring",
+      "correlationId": "ke-fact-14f0094d92c0465da206711293e188bd",
+      "aggregateVersion": 2
+    },
+    {
+      "type": "knowledge_engine.legacy.mutation_recorded",
+      "eventId": "13a9cc0c-d22e-4756-a3ab-90810154b683",
+      "payload": {
+        "op": "validation.run",
+        "actor": {
+          "role": "author",
+          "userId": "00000000-0000-4000-8000-0000005a1001"
+        },
+        "input": {
+          "phase": "update",
+          "version": "2.0.0",
+          "entityRef": "block:00000000-0000-4000-8000-00000005b101"
+        },
+        "effects": [
+          {
+            "key": "{\"id\":\"3c73d465-40ea-4595-9a10-d9d54258f691\"}",
+            "table": "validation_result",
+            "postStateHash": "49380c32ef1b4070b5bbd3ee057589c50dc5485c776f49d4156c4d2339fa4a80"
+          }
+        ],
+        "generated": {
+          "rows": [
+            {
+              "key": "{\"id\":\"3c73d465-40ea-4595-9a10-d9d54258f691\"}",
+              "table": "validation_result",
+              "values": {
+                "id": "3c73d465-40ea-4595-9a10-d9d54258f691",
+                "seq": 3
+              }
+            }
+          ],
+          "actorSource": "bound"
+        },
+        "validationResults": [
+          {
+            "id": "3c73d465-40ea-4595-9a10-d9d54258f691",
+            "seq": 3,
+            "loci": [
+              "block:00000000-0000-4000-8000-00000005b101#reviewerApproval",
+              "block:00000000-0000-4000-8000-00000005b101#humanReviewPending",
+              "block:00000000-0000-4000-8000-00000005b101#humanReviewPending",
+              "block:00000000-0000-4000-8000-00000005b101#humanReviewPending",
+              "block:00000000-0000-4000-8000-00000005b101#humanReviewPending",
+              "block:00000000-0000-4000-8000-00000005b101#humanReviewPending",
+              "block:00000000-0000-4000-8000-00000005b101#humanReviewPending",
+              "block:00000000-0000-4000-8000-00000005b101#humanReviewPending",
+              "block:00000000-0000-4000-8000-00000005b101#humanReviewPending",
+              "block:00000000-0000-4000-8000-00000005b101#misconceptionReinforcement",
+              "block:00000000-0000-4000-8000-00000005b101#factOpinionMix"
+            ],
+            "overall": "fail",
+            "version": "2.0.0",
+            "entityRef": "block:00000000-0000-4000-8000-00000005b101",
+            "violatedCodes": [
+              "VAL-7034",
+              "VAL-7017",
+              "VAL-7018",
+              "VAL-7019",
+              "VAL-7020",
+              "VAL-7021",
+              "VAL-7022",
+              "VAL-7023",
+              "VAL-7024",
+              "VAL-7010",
+              "VAL-7008"
+            ],
+            "registryVersion": "validation-rules-1.1.1"
+          }
+        ]
+      },
+      "traceId": "w5g2-step-002",
+      "version": "1.0.0",
+      "producer": "kpss-core",
+      "occurredAt": "2026-11-13T03:09:56.488597Z",
+      "aggregateId": "global",
+      "causationId": null,
+      "aggregateType": "knowledge_engine_authoring",
+      "correlationId": "w5g2-step-002",
+      "aggregateVersion": 3
+    },
+    {
+      "type": "knowledge_engine.legacy.mutation_recorded",
+      "eventId": "abde6ff6-2969-45ab-b38d-3decc9384309",
+      "payload": {
+        "op": "review.assert_exit",
+        "actor": {
+          "role": "reviewer",
+          "userId": "00000000-0000-4000-8000-0000005a1003"
+        },
+        "input": {
+          "contentRef": "block:00000000-0000-4000-8000-00000005b101"
+        },
+        "effects": [
+          {
+            "key": "{\"id\":\"c33dbb9f-b26a-4d6a-a54f-6f1e98e37f4d\"}",
+            "table": "validation_result",
+            "postStateHash": "fa81cd78a5dd8e6eb4c9f4bb0d8507b552f3e4ace2375267dd647798a8a2c6f2"
+          }
+        ],
+        "generated": {
+          "rows": [
+            {
+              "key": "{\"id\":\"c33dbb9f-b26a-4d6a-a54f-6f1e98e37f4d\"}",
+              "table": "validation_result",
+              "values": {
+                "id": "c33dbb9f-b26a-4d6a-a54f-6f1e98e37f4d",
+                "seq": 4
+              }
+            }
+          ],
+          "nestedOps": [
+            {
+              "op": "validation.run",
+              "input": {
+                "phase": "review",
+                "entityRef": "block:00000000-0000-4000-8000-00000005b101"
+              },
+              "generated": {}
+            }
+          ],
+          "actorSource": "bound"
+        },
+        "validationResults": [
+          {
+            "id": "c33dbb9f-b26a-4d6a-a54f-6f1e98e37f4d",
+            "seq": 4,
+            "loci": [
+              "block:00000000-0000-4000-8000-00000005b101#reviewerApproval",
+              "block:00000000-0000-4000-8000-00000005b101#humanReviewPending",
+              "block:00000000-0000-4000-8000-00000005b101#humanReviewPending",
+              "block:00000000-0000-4000-8000-00000005b101#humanReviewPending",
+              "block:00000000-0000-4000-8000-00000005b101#humanReviewPending",
+              "block:00000000-0000-4000-8000-00000005b101#humanReviewPending",
+              "block:00000000-0000-4000-8000-00000005b101#humanReviewPending",
+              "block:00000000-0000-4000-8000-00000005b101#humanReviewPending",
+              "block:00000000-0000-4000-8000-00000005b101#humanReviewPending",
+              "block:00000000-0000-4000-8000-00000005b101#misconceptionReinforcement",
+              "block:00000000-0000-4000-8000-00000005b101#factOpinionMix"
+            ],
+            "overall": "fail",
+            "version": null,
+            "entityRef": "block:00000000-0000-4000-8000-00000005b101",
+            "violatedCodes": [
+              "VAL-7034",
+              "VAL-7017",
+              "VAL-7018",
+              "VAL-7019",
+              "VAL-7020",
+              "VAL-7021",
+              "VAL-7022",
+              "VAL-7023",
+              "VAL-7024",
+              "VAL-7010",
+              "VAL-7008"
+            ],
+            "registryVersion": "validation-rules-1.1.1"
+          }
+        ]
+      },
+      "traceId": "w5g2-step-003",
+      "version": "1.0.0",
+      "producer": "kpss-core",
+      "occurredAt": "2026-11-13T03:09:56.517182Z",
+      "aggregateId": "global",
+      "causationId": null,
+      "aggregateType": "knowledge_engine_authoring",
+      "correlationId": "w5g2-step-003",
+      "aggregateVersion": 4
+    },
+    {
+      "type": "knowledge_engine.legacy.mutation_recorded",
+      "eventId": "dddf3ca5-9e43-431b-9890-e24548aaa70b",
+      "payload": {
+        "op": "review.assert_exit",
+        "actor": {
+          "role": "author",
+          "userId": "00000000-0000-0000-0000-000000000000"
+        },
+        "input": {
+          "contentRef": "concept:00000000-0000-4000-8000-00000005c101"
+        },
+        "effects": [
+          {
+            "key": "{\"id\":\"9d9d5d76-2dc4-4206-be90-7ee9fd2c7d1c\"}",
+            "table": "validation_result",
+            "postStateHash": "4c630bfca204eadf815132038b19ac2b8a82ceaf6e48359cdb181da0a1412239"
+          }
+        ],
+        "generated": {
+          "rows": [
+            {
+              "key": "{\"id\":\"9d9d5d76-2dc4-4206-be90-7ee9fd2c7d1c\"}",
+              "table": "validation_result",
+              "values": {
+                "id": "9d9d5d76-2dc4-4206-be90-7ee9fd2c7d1c",
+                "seq": 5
+              }
+            }
+          ],
+          "nestedOps": [
+            {
+              "op": "validation.run",
+              "input": {
+                "phase": "review",
+                "entityRef": "concept:00000000-0000-4000-8000-00000005c101"
+              },
+              "generated": {}
+            }
+          ],
+          "actorSource": "unresolved"
+        },
+        "validationResults": [
+          {
+            "id": "9d9d5d76-2dc4-4206-be90-7ee9fd2c7d1c",
+            "seq": 5,
+            "loci": [
+              "concept:00000000-0000-4000-8000-00000005c101#reviewerApproval",
+              "concept:00000000-0000-4000-8000-00000005c101#humanReviewPending",
+              "concept:00000000-0000-4000-8000-00000005c101#humanReviewPending",
+              "concept:00000000-0000-4000-8000-00000005c101#humanReviewPending",
+              "concept:00000000-0000-4000-8000-00000005c101#humanReviewPending",
+              "concept:00000000-0000-4000-8000-00000005c101#humanReviewPending",
+              "concept:00000000-0000-4000-8000-00000005c101#humanReviewPending",
+              "concept:00000000-0000-4000-8000-00000005c101#humanReviewPending",
+              "concept:00000000-0000-4000-8000-00000005c101#humanReviewPending",
+              "concept:00000000-0000-4000-8000-00000005c101#misconceptionReinforcement",
+              "concept:00000000-0000-4000-8000-00000005c101#factOpinionMix"
+            ],
+            "overall": "fail",
+            "version": null,
+            "entityRef": "concept:00000000-0000-4000-8000-00000005c101",
+            "violatedCodes": [
+              "VAL-7034",
+              "VAL-7017",
+              "VAL-7018",
+              "VAL-7019",
+              "VAL-7020",
+              "VAL-7021",
+              "VAL-7022",
+              "VAL-7023",
+              "VAL-7024",
+              "VAL-7010",
+              "VAL-7008"
+            ],
+            "registryVersion": "validation-rules-1.1.1"
+          }
+        ]
+      },
+      "traceId": "ke-fact-dddf3ca59e43431b9890e24548aaa70b",
+      "version": "1.0.0",
+      "producer": "kpss-core",
+      "occurredAt": "2026-11-13T03:09:56.533257Z",
+      "aggregateId": "global",
+      "causationId": null,
+      "aggregateType": "knowledge_engine_authoring",
+      "correlationId": "ke-fact-dddf3ca59e43431b9890e24548aaa70b",
+      "aggregateVersion": 5
+    },
+    {
+      "type": "knowledge_engine.legacy.mutation_recorded",
+      "eventId": "76043208-4cb7-47ac-be6e-e46c101aef59",
+      "payload": {
+        "op": "review.submit_outcome",
+        "actor": {
+          "role": "reviewer",
+          "userId": "00000000-0000-4000-8000-0000005a1003"
+        },
+        "input": {
+          "outcome": "approve",
+          "contentRef": "block:00000000-0000-4000-8000-00000005b101",
+          "reviewerId": "00000000-0000-4000-8000-0000005a1003",
+          "ruleVersions": "validation-rules-1.1.1",
+          "violatedCodes": [],
+          "contentVersion": "2.0.0"
+        },
+        "effects": [
+          {
+            "key": "{\"id\":\"ebe0ac4a-e623-4c7a-93db-be9c2d3e1506\"}",
+            "table": "review_record",
+            "postStateHash": "45668f41399fe52feb58b8a1c5a2a7b351f0e35a3553dde4c5b2ccdde12f55f8"
+          }
+        ],
+        "generated": {
+          "rows": [
+            {
+              "key": "{\"id\":\"ebe0ac4a-e623-4c7a-93db-be9c2d3e1506\"}",
+              "table": "review_record",
+              "values": {
+                "id": "ebe0ac4a-e623-4c7a-93db-be9c2d3e1506",
+                "created_at": "2026-11-13T03:09:56.538000Z"
+              }
+            }
+          ],
+          "actorSource": "bound"
+        }
+      },
+      "traceId": "w5g2-step-004",
+      "version": "1.0.0",
+      "producer": "kpss-core",
+      "occurredAt": "2026-11-13T03:09:56.545848Z",
+      "aggregateId": "global",
+      "causationId": null,
+      "aggregateType": "knowledge_engine_authoring",
+      "correlationId": "w5g2-step-004",
+      "aggregateVersion": 6
+    },
+    {
+      "type": "knowledge_engine.legacy.mutation_recorded",
+      "eventId": "f4300a30-f6c9-4add-be6f-4d354c927a04",
+      "payload": {
+        "op": "review.submit_outcome",
+        "actor": {
+          "role": "reviewer",
+          "userId": "00000000-0000-4000-8000-0000005a1003"
+        },
+        "input": {
+          "outcome": "rework",
+          "contentRef": "block:00000000-0000-4000-8000-00000005b102",
+          "reviewerId": "00000000-0000-4000-8000-0000005a1003",
+          "ruleVersions": "validation-rules-1.1.1",
+          "violatedCodes": [
+            "VAL-7001"
+          ],
+          "contentVersion": "1.0.0"
+        },
+        "effects": [
+          {
+            "key": "{\"id\":\"8a7e3aac-ef16-4291-a46e-dd8b9c79b7d0\"}",
+            "table": "review_record",
+            "postStateHash": "dc5e2a77d4e4da8dace5e82b8b4794ceb397911419b2ec5ff1f55effb2e676ea"
+          }
+        ],
+        "generated": {
+          "rows": [
+            {
+              "key": "{\"id\":\"8a7e3aac-ef16-4291-a46e-dd8b9c79b7d0\"}",
+              "table": "review_record",
+              "values": {
+                "id": "8a7e3aac-ef16-4291-a46e-dd8b9c79b7d0",
+                "created_at": "2026-11-13T03:09:56.551000Z"
+              }
+            }
+          ],
+          "actorSource": "bound"
+        }
+      },
+      "traceId": "w5g2-step-005",
+      "version": "1.0.0",
+      "producer": "kpss-core",
+      "occurredAt": "2026-11-13T03:09:56.557451Z",
+      "aggregateId": "global",
+      "causationId": null,
+      "aggregateType": "knowledge_engine_authoring",
+      "correlationId": "w5g2-step-005",
+      "aggregateVersion": 7
+    },
+    {
+      "type": "knowledge_engine.legacy.mutation_recorded",
+      "eventId": "3dc33acb-f505-404b-91e1-88da9ea073b0",
+      "payload": {
+        "op": "review.submit_outcome",
+        "actor": {
+          "role": "knowledge_architect",
+          "userId": "00000000-0000-4000-8000-0000005a1004"
+        },
+        "input": {
+          "outcome": "reject",
+          "contentRef": "block:00000000-0000-4000-8000-00000005b102",
+          "reviewerId": "00000000-0000-4000-8000-0000005a1004",
+          "ruleVersions": "validation-rules-1.1.1",
+          "violatedCodes": [
+            "VAL-6001",
+            "VAL-7012"
+          ],
+          "contentVersion": "1.0.0"
+        },
+        "effects": [
+          {
+            "key": "{\"id\":\"585df78c-b0b8-466c-a64b-f6695fe52a99\"}",
+            "table": "review_record",
+            "postStateHash": "f93b873491ef427cf6b8ed873879a4ac43915d088d6623d060f67fcdb0a814fb"
+          }
+        ],
+        "generated": {
+          "rows": [
+            {
+              "key": "{\"id\":\"585df78c-b0b8-466c-a64b-f6695fe52a99\"}",
+              "table": "review_record",
+              "values": {
+                "id": "585df78c-b0b8-466c-a64b-f6695fe52a99",
+                "created_at": "2026-11-13T03:09:56.570000Z"
+              }
+            }
+          ],
+          "actorSource": "bound"
+        }
+      },
+      "traceId": "w5g2-step-006",
+      "version": "1.0.0",
+      "producer": "kpss-core",
+      "occurredAt": "2026-11-13T03:09:56.576480Z",
+      "aggregateId": "global",
+      "causationId": null,
+      "aggregateType": "knowledge_engine_authoring",
+      "correlationId": "w5g2-step-006",
+      "aggregateVersion": 8
+    },
+    {
+      "type": "knowledge_engine.legacy.mutation_recorded",
+      "eventId": "20d31e22-e70d-41bb-af91-8eb5e18e49df",
+      "payload": {
+        "op": "block.promote_update_version",
+        "actor": {
+          "role": "domain_owner",
+          "userId": "00000000-0000-4000-8000-0000005a1005"
+        },
+        "input": {
+          "blockId": "00000000-0000-4000-8000-00000005b101",
+          "candidateVersion": "2.0.0",
+          "expectedCurrentPublishedVersion": "1.0.0"
+        },
+        "effects": [
+          {
+            "key": "{\"id\":\"00000000-0000-4000-8000-00000005b101\"}",
+            "table": "block",
+            "postStateHash": "7ad84cda25b03ee7c8de97eaff8f7016fdf604f25ab1c913c51bc62ec75186f8"
+          },
+          {
+            "key": "{\"id\":\"fc06bef9-5cf6-483b-aca3-d3a46e050acf\"}",
+            "table": "validation_result",
+            "postStateHash": "4504b503eeedf2de9cf6aaf0e582e33ecc332df49a5745b2c15578e456b91004"
+          }
+        ],
+        "generated": {
+          "rows": [
+            {
+              "key": "{\"id\":\"00000000-0000-4000-8000-00000005b101\"}",
+              "table": "block",
+              "values": {
+                "id": "00000000-0000-4000-8000-00000005b101",
+                "created_at": "2026-11-01T08:00:00.000000Z",
+                "updated_at": "2026-11-13T03:09:56.610000Z"
+              }
+            },
+            {
+              "key": "{\"id\":\"fc06bef9-5cf6-483b-aca3-d3a46e050acf\"}",
+              "table": "validation_result",
+              "values": {
+                "id": "fc06bef9-5cf6-483b-aca3-d3a46e050acf",
+                "seq": 6
+              }
+            }
+          ],
+          "prior": {
+            "latestPublishedVersion": "1.0.0"
+          },
+          "nestedOps": [
+            {
+              "op": "validation.run",
+              "input": {
+                "phase": "update",
+                "version": "2.0.0",
+                "entityRef": "block:00000000-0000-4000-8000-00000005b101"
+              },
+              "generated": {}
+            }
+          ],
+          "actorSource": "bound",
+          "validationResults": [
+            {
+              "id": "fc06bef9-5cf6-483b-aca3-d3a46e050acf",
+              "seq": 6,
+              "loci": [
+                "block:00000000-0000-4000-8000-00000005b101#humanReviewPending",
+                "block:00000000-0000-4000-8000-00000005b101#humanReviewPending",
+                "block:00000000-0000-4000-8000-00000005b101#humanReviewPending",
+                "block:00000000-0000-4000-8000-00000005b101#humanReviewPending",
+                "block:00000000-0000-4000-8000-00000005b101#humanReviewPending",
+                "block:00000000-0000-4000-8000-00000005b101#humanReviewPending",
+                "block:00000000-0000-4000-8000-00000005b101#humanReviewPending",
+                "block:00000000-0000-4000-8000-00000005b101#humanReviewPending"
+              ],
+              "overall": "pass",
+              "version": "2.0.0",
+              "entityRef": "block:00000000-0000-4000-8000-00000005b101",
+              "violatedCodes": [
+                "VAL-7017",
+                "VAL-7018",
+                "VAL-7019",
+                "VAL-7020",
+                "VAL-7021",
+                "VAL-7022",
+                "VAL-7023",
+                "VAL-7024"
+              ],
+              "registryVersion": "validation-rules-1.1.1"
+            }
+          ]
+        },
+        "publication": {
+          "kind": "block",
+          "semver": "2.0.0",
+          "bodyHash": "a15e58651922670323feeba28a5f9e782f6997517727c79203cdbe094fe42c49",
+          "artifactId": "00000000-0000-4000-8000-00000005b101"
+        }
+      },
+      "traceId": "w5g2-step-009",
+      "version": "1.0.0",
+      "producer": "kpss-core",
+      "occurredAt": "2026-11-13T03:09:56.628818Z",
+      "aggregateId": "global",
+      "causationId": null,
+      "aggregateType": "knowledge_engine_authoring",
+      "correlationId": "w5g2-step-009",
+      "aggregateVersion": 9
+    },
+    {
+      "type": "knowledge_engine.legacy.mutation_recorded",
+      "eventId": "8c52205f-32e4-487d-921e-12eb17e8965d",
+      "payload": {
+        "op": "governance.propose_rfc",
+        "actor": {
+          "role": "knowledge_architect",
+          "userId": "00000000-0000-4000-8000-0000005a1004"
+        },
+        "input": {
+          "proposedBy": "00000000-0000-4000-8000-0000005a1004"
+        },
+        "effects": [
+          {
+            "key": "{\"id\":\"dc55acab-192a-473d-8a3b-27d45758a6c7\"}",
+            "table": "rfc",
+            "postStateHash": "69b1187286450533942c6eb0fc17448c860ac71937aef279e7704e5dba38bf9e"
+          }
+        ],
+        "generated": {
+          "rows": [
+            {
+              "key": "{\"id\":\"dc55acab-192a-473d-8a3b-27d45758a6c7\"}",
+              "table": "rfc",
+              "values": {
+                "id": "dc55acab-192a-473d-8a3b-27d45758a6c7",
+                "created_at": "2026-11-13T03:09:56.631000Z"
+              }
+            }
+          ],
+          "actorSource": "bound"
+        }
+      },
+      "traceId": "w5g2-step-010",
+      "version": "1.0.0",
+      "producer": "kpss-core",
+      "occurredAt": "2026-11-13T03:09:56.638210Z",
+      "aggregateId": "global",
+      "causationId": null,
+      "aggregateType": "knowledge_engine_authoring",
+      "correlationId": "w5g2-step-010",
+      "aggregateVersion": 10
+    },
+    {
+      "type": "knowledge_engine.legacy.mutation_recorded",
+      "eventId": "cc24a191-ce7c-4c86-a484-6293ee26c773",
+      "payload": {
+        "op": "governance.advance_rfc_stage",
+        "actor": {
+          "role": "knowledge_architect",
+          "userId": "00000000-0000-4000-8000-0000005a1004"
+        },
+        "input": {
+          "rfcId": "dc55acab-192a-473d-8a3b-27d45758a6c7",
+          "toStage": "review"
+        },
+        "effects": [
+          {
+            "key": "{\"id\":\"dc55acab-192a-473d-8a3b-27d45758a6c7\"}",
+            "table": "rfc",
+            "postStateHash": "6b45f85eabfa249d17a8ca3d15795c0f369adcae2e7416fdfeb86697e00a7cd0"
+          }
+        ],
+        "generated": {
+          "rows": [
+            {
+              "key": "{\"id\":\"dc55acab-192a-473d-8a3b-27d45758a6c7\"}",
+              "table": "rfc",
+              "values": {
+                "id": "dc55acab-192a-473d-8a3b-27d45758a6c7",
+                "created_at": "2026-11-13T03:09:56.631000Z"
+              }
+            }
+          ],
+          "prior": {
+            "stage": "draft"
+          },
+          "actorSource": "bound"
+        }
+      },
+      "traceId": "w5g2-step-011",
+      "version": "1.0.0",
+      "producer": "kpss-core",
+      "occurredAt": "2026-11-13T03:09:56.648409Z",
+      "aggregateId": "global",
+      "causationId": null,
+      "aggregateType": "knowledge_engine_authoring",
+      "correlationId": "w5g2-step-011",
+      "aggregateVersion": 11
+    },
+    {
+      "type": "knowledge_engine.legacy.mutation_recorded",
+      "eventId": "9d8b9257-fd53-49f2-acb3-4f956d83040e",
+      "payload": {
+        "op": "governance.advance_rfc_stage",
+        "actor": {
+          "role": "knowledge_architect",
+          "userId": "00000000-0000-4000-8000-0000005a1004"
+        },
+        "input": {
+          "rfcId": "dc55acab-192a-473d-8a3b-27d45758a6c7",
+          "toStage": "consistency_check"
+        },
+        "effects": [
+          {
+            "key": "{\"id\":\"dc55acab-192a-473d-8a3b-27d45758a6c7\"}",
+            "table": "rfc",
+            "postStateHash": "0e0c2d29d6153bec988c2a99591da998a133b00ba17e013e39ce077a855f6058"
+          }
+        ],
+        "generated": {
+          "rows": [
+            {
+              "key": "{\"id\":\"dc55acab-192a-473d-8a3b-27d45758a6c7\"}",
+              "table": "rfc",
+              "values": {
+                "id": "dc55acab-192a-473d-8a3b-27d45758a6c7",
+                "created_at": "2026-11-13T03:09:56.631000Z"
+              }
+            }
+          ],
+          "prior": {
+            "stage": "review"
+          },
+          "actorSource": "bound"
+        }
+      },
+      "traceId": "w5g2-step-012",
+      "version": "1.0.0",
+      "producer": "kpss-core",
+      "occurredAt": "2026-11-13T03:09:56.657505Z",
+      "aggregateId": "global",
+      "causationId": null,
+      "aggregateType": "knowledge_engine_authoring",
+      "correlationId": "w5g2-step-012",
+      "aggregateVersion": 12
+    },
+    {
+      "type": "knowledge_engine.legacy.mutation_recorded",
+      "eventId": "02ad89bb-fe23-4027-8f39-a2041e981ac3",
+      "payload": {
+        "op": "governance.advance_rfc_stage",
+        "actor": {
+          "role": "governance_board",
+          "userId": "00000000-0000-4000-8000-0000005a1009"
+        },
+        "input": {
+          "rfcId": "dc55acab-192a-473d-8a3b-27d45758a6c7",
+          "toStage": "decision"
+        },
+        "effects": [
+          {
+            "key": "{\"id\":\"dc55acab-192a-473d-8a3b-27d45758a6c7\"}",
+            "table": "rfc",
+            "postStateHash": "d8cb75385a80bb831b2f7626f462e5e2b0801f31bddf0e06722597c1929a8630"
+          }
+        ],
+        "generated": {
+          "rows": [
+            {
+              "key": "{\"id\":\"dc55acab-192a-473d-8a3b-27d45758a6c7\"}",
+              "table": "rfc",
+              "values": {
+                "id": "dc55acab-192a-473d-8a3b-27d45758a6c7",
+                "created_at": "2026-11-13T03:09:56.631000Z"
+              }
+            }
+          ],
+          "prior": {
+            "stage": "consistency_check"
+          },
+          "actorSource": "bound"
+        }
+      },
+      "traceId": "w5g2-step-013",
+      "version": "1.0.0",
+      "producer": "kpss-core",
+      "occurredAt": "2026-11-13T03:09:56.666351Z",
+      "aggregateId": "global",
+      "causationId": null,
+      "aggregateType": "knowledge_engine_authoring",
+      "correlationId": "w5g2-step-013",
+      "aggregateVersion": 13
+    },
+    {
+      "type": "knowledge_engine.legacy.mutation_recorded",
+      "eventId": "43993701-90cc-41c5-a01f-de95d8b20a63",
+      "payload": {
+        "op": "governance.advance_rfc_stage",
+        "actor": {
+          "role": "governance_board",
+          "userId": "00000000-0000-4000-8000-0000005a1009"
+        },
+        "input": {
+          "rfcId": "dc55acab-192a-473d-8a3b-27d45758a6c7",
+          "toStage": "adr"
+        },
+        "effects": [
+          {
+            "key": "{\"id\":\"dc55acab-192a-473d-8a3b-27d45758a6c7\"}",
+            "table": "rfc",
+            "postStateHash": "69653f96fb57d44a5ac7b5bd9b7fe2e6a8d27be7436c577c0bc7e31dd7e077f5"
+          }
+        ],
+        "generated": {
+          "rows": [
+            {
+              "key": "{\"id\":\"dc55acab-192a-473d-8a3b-27d45758a6c7\"}",
+              "table": "rfc",
+              "values": {
+                "id": "dc55acab-192a-473d-8a3b-27d45758a6c7",
+                "created_at": "2026-11-13T03:09:56.631000Z"
+              }
+            }
+          ],
+          "prior": {
+            "stage": "decision"
+          },
+          "actorSource": "bound"
+        }
+      },
+      "traceId": "w5g2-step-014",
+      "version": "1.0.0",
+      "producer": "kpss-core",
+      "occurredAt": "2026-11-13T03:09:56.675162Z",
+      "aggregateId": "global",
+      "causationId": null,
+      "aggregateType": "knowledge_engine_authoring",
+      "correlationId": "w5g2-step-014",
+      "aggregateVersion": 14
+    },
+    {
+      "type": "knowledge_engine.legacy.mutation_recorded",
+      "eventId": "a23cac94-f38f-49c7-98eb-26ef0df6c4fb",
+      "payload": {
+        "op": "governance.advance_rfc_stage",
+        "actor": {
+          "role": "release_manager",
+          "userId": "00000000-0000-4000-8000-0000005a1007"
+        },
+        "input": {
+          "rfcId": "dc55acab-192a-473d-8a3b-27d45758a6c7",
+          "toStage": "apply_fan_out"
+        },
+        "effects": [
+          {
+            "key": "{\"id\":\"dc55acab-192a-473d-8a3b-27d45758a6c7\"}",
+            "table": "rfc",
+            "postStateHash": "f87cd3b609dd1071e2a1c4803213477e0bf6310aabbde6bc9c6efac6d91ccb1f"
+          }
+        ],
+        "generated": {
+          "rows": [
+            {
+              "key": "{\"id\":\"dc55acab-192a-473d-8a3b-27d45758a6c7\"}",
+              "table": "rfc",
+              "values": {
+                "id": "dc55acab-192a-473d-8a3b-27d45758a6c7",
+                "created_at": "2026-11-13T03:09:56.631000Z"
+              }
+            }
+          ],
+          "prior": {
+            "stage": "adr"
+          },
+          "actorSource": "bound"
+        }
+      },
+      "traceId": "w5g2-step-015",
+      "version": "1.0.0",
+      "producer": "kpss-core",
+      "occurredAt": "2026-11-13T03:09:56.683485Z",
+      "aggregateId": "global",
+      "causationId": null,
+      "aggregateType": "knowledge_engine_authoring",
+      "correlationId": "w5g2-step-015",
+      "aggregateVersion": 15
+    },
+    {
+      "type": "knowledge_engine.legacy.mutation_recorded",
+      "eventId": "891cb011-9f49-40f7-ad6f-07a724dc15c3",
+      "payload": {
+        "op": "governance.advance_rfc_stage",
+        "actor": {
+          "role": "release_manager",
+          "userId": "00000000-0000-4000-8000-0000005a1007"
+        },
+        "input": {
+          "rfcId": "dc55acab-192a-473d-8a3b-27d45758a6c7",
+          "toStage": "release"
+        },
+        "effects": [
+          {
+            "key": "{\"id\":\"dc55acab-192a-473d-8a3b-27d45758a6c7\"}",
+            "table": "rfc",
+            "postStateHash": "85008710fb1ee81515de7f9f1c81b5adf84160d3b61c410430a963389ef8adea"
+          }
+        ],
+        "generated": {
+          "rows": [
+            {
+              "key": "{\"id\":\"dc55acab-192a-473d-8a3b-27d45758a6c7\"}",
+              "table": "rfc",
+              "values": {
+                "id": "dc55acab-192a-473d-8a3b-27d45758a6c7",
+                "created_at": "2026-11-13T03:09:56.631000Z"
+              }
+            }
+          ],
+          "prior": {
+            "stage": "apply_fan_out"
+          },
+          "actorSource": "bound"
+        }
+      },
+      "traceId": "w5g2-step-016",
+      "version": "1.0.0",
+      "producer": "kpss-core",
+      "occurredAt": "2026-11-13T03:09:56.692506Z",
+      "aggregateId": "global",
+      "causationId": null,
+      "aggregateType": "knowledge_engine_authoring",
+      "correlationId": "w5g2-step-016",
+      "aggregateVersion": 16
+    },
+    {
+      "type": "knowledge_engine.legacy.mutation_recorded",
+      "eventId": "3b632c3c-98f5-4967-8018-3594b3b28b37",
+      "payload": {
+        "op": "governance.record_adr",
+        "actor": {
+          "role": "knowledge_architect",
+          "userId": "00000000-0000-4000-8000-0000005a1004"
+        },
+        "input": {
+          "rfcId": "dc55acab-192a-473d-8a3b-27d45758a6c7"
+        },
+        "effects": [
+          {
+            "key": "{\"id\":\"03e501a1-1093-4bdf-a50a-51cb37d1c421\"}",
+            "table": "adr",
+            "postStateHash": "7376ed3e33d109f1659b09bac3d9be48ffbdf5fb805b5cbcce78df26ecf8f3e9"
+          }
+        ],
+        "generated": {
+          "rows": [
+            {
+              "key": "{\"id\":\"03e501a1-1093-4bdf-a50a-51cb37d1c421\"}",
+              "table": "adr",
+              "values": {
+                "id": "03e501a1-1093-4bdf-a50a-51cb37d1c421",
+                "created_at": "2026-11-13T03:09:56.698000Z"
+              }
+            }
+          ],
+          "actorSource": "bound"
+        }
+      },
+      "traceId": "w5g2-step-018",
+      "version": "1.0.0",
+      "producer": "kpss-core",
+      "occurredAt": "2026-11-13T03:09:56.705197Z",
+      "aggregateId": "global",
+      "causationId": null,
+      "aggregateType": "knowledge_engine_authoring",
+      "correlationId": "w5g2-step-018",
+      "aggregateVersion": 17
+    },
+    {
+      "type": "knowledge_engine.legacy.mutation_recorded",
+      "eventId": "99e08235-fc4a-4098-be89-66f82afa4c07",
+      "payload": {
+        "op": "governance.propose_rfc",
+        "actor": {
+          "role": "governance_board",
+          "userId": "00000000-0000-4000-8000-0000005a1009"
+        },
+        "input": {
+          "proposedBy": "00000000-0000-4000-8000-0000005a1009"
+        },
+        "effects": [
+          {
+            "key": "{\"id\":\"b8e54a08-a692-44ef-8661-ab40b316596d\"}",
+            "table": "rfc",
+            "postStateHash": "f1ddcff9c486f6b3a362a484f2d9567a58124ad64c6513b6fcfa173add7b30bc"
+          }
+        ],
+        "generated": {
+          "rows": [
+            {
+              "key": "{\"id\":\"b8e54a08-a692-44ef-8661-ab40b316596d\"}",
+              "table": "rfc",
+              "values": {
+                "id": "b8e54a08-a692-44ef-8661-ab40b316596d",
+                "created_at": "2026-11-13T03:09:56.707000Z"
+              }
+            }
+          ],
+          "actorSource": "bound"
+        }
+      },
+      "traceId": "w5g2-step-019",
+      "version": "1.0.0",
+      "producer": "kpss-core",
+      "occurredAt": "2026-11-13T03:09:56.712381Z",
+      "aggregateId": "global",
+      "causationId": null,
+      "aggregateType": "knowledge_engine_authoring",
+      "correlationId": "w5g2-step-019",
+      "aggregateVersion": 18
+    },
+    {
+      "type": "knowledge_engine.legacy.mutation_recorded",
+      "eventId": "39accdf4-22ce-4bb7-bc97-743ba6c6a5ab",
+      "payload": {
+        "op": "governance.advance_rfc_stage",
+        "actor": {
+          "role": "governance_board",
+          "userId": "00000000-0000-4000-8000-0000005a1009"
+        },
+        "input": {
+          "rfcId": "b8e54a08-a692-44ef-8661-ab40b316596d",
+          "toStage": "review"
+        },
+        "effects": [
+          {
+            "key": "{\"id\":\"b8e54a08-a692-44ef-8661-ab40b316596d\"}",
+            "table": "rfc",
+            "postStateHash": "559ec4cc9932bb93f5c59eb2fe94037c84cb083fb8a8e19ba3ed8249628d6146"
+          }
+        ],
+        "generated": {
+          "rows": [
+            {
+              "key": "{\"id\":\"b8e54a08-a692-44ef-8661-ab40b316596d\"}",
+              "table": "rfc",
+              "values": {
+                "id": "b8e54a08-a692-44ef-8661-ab40b316596d",
+                "created_at": "2026-11-13T03:09:56.707000Z"
+              }
+            }
+          ],
+          "prior": {
+            "stage": "draft"
+          },
+          "actorSource": "bound"
+        }
+      },
+      "traceId": "w5g2-step-020",
+      "version": "1.0.0",
+      "producer": "kpss-core",
+      "occurredAt": "2026-11-13T03:09:56.720883Z",
+      "aggregateId": "global",
+      "causationId": null,
+      "aggregateType": "knowledge_engine_authoring",
+      "correlationId": "w5g2-step-020",
+      "aggregateVersion": 19
+    },
+    {
+      "type": "knowledge_engine.legacy.mutation_recorded",
+      "eventId": "d5712f01-c064-40a2-a0f5-15c2fc850474",
+      "payload": {
+        "op": "governance.grant_exception",
+        "actor": {
+          "role": "release_manager",
+          "userId": "00000000-0000-4000-8000-0000005a1007"
+        },
+        "input": {
+          "rule": "VAL-2001",
+          "scope": "block:00000000-0000-4000-8000-00000005b101",
+          "reason": "Geçici yapı istisnası.",
+          "approverId": "00000000-0000-4000-8000-0000005a1007",
+          "reviewDate": "2027-01-15T09:30:00.000Z"
+        },
+        "effects": [
+          {
+            "key": "{\"id\":\"894a7224-802e-4332-8856-9c346c5c4822\"}",
+            "table": "exception_record",
+            "postStateHash": "d2f4cb45ec597c850fe535ee1486c855cbb5d4555995ea375ab90ad5dcc06107"
+          },
+          {
+            "key": "{\"id\":\"35f130dd-e26a-4c88-8f14-95fa73ee54c7\"}",
+            "table": "audit_log",
+            "postStateHash": "76afcaac2e33d83cb9aebb86656f0fd8175dd817ef4670691ed23aa0e7dfeead"
+          }
+        ],
+        "generated": {
+          "rows": [
+            {
+              "key": "{\"id\":\"894a7224-802e-4332-8856-9c346c5c4822\"}",
+              "table": "exception_record",
+              "values": {
+                "id": "894a7224-802e-4332-8856-9c346c5c4822"
+              }
+            },
+            {
+              "key": "{\"id\":\"35f130dd-e26a-4c88-8f14-95fa73ee54c7\"}",
+              "table": "audit_log",
+              "values": {
+                "id": "35f130dd-e26a-4c88-8f14-95fa73ee54c7",
+                "created_at": "2026-11-13T03:09:56.730000Z"
+              }
+            }
+          ],
+          "actorSource": "bound"
+        }
+      },
+      "traceId": "w5g2-step-022",
+      "version": "1.0.0",
+      "producer": "kpss-core",
+      "occurredAt": "2026-11-13T03:09:56.739162Z",
+      "aggregateId": "global",
+      "causationId": null,
+      "aggregateType": "knowledge_engine_authoring",
+      "correlationId": "w5g2-step-022",
+      "aggregateVersion": 20
+    },
+    {
+      "type": "knowledge_engine.legacy.mutation_recorded",
+      "eventId": "4c949f0f-d57b-4581-a177-eb184ad4e827",
+      "payload": {
+        "op": "governance.grant_override",
+        "actor": {
+          "role": "release_manager",
+          "userId": "00000000-0000-4000-8000-0000005a1007"
+        },
+        "input": {
+          "rule": "VAL-6003",
+          "scope": "block:00000000-0000-4000-8000-00000005b101",
+          "reason": "Pedagojik uyarı bastırıldı.",
+          "approverId": "00000000-0000-4000-8000-0000005a1007",
+          "reviewDate": "2027-01-15T09:30:00.000Z"
+        },
+        "effects": [
+          {
+            "key": "{\"id\":\"db248aa0-53ed-4ba9-9487-89510da6c514\"}",
+            "table": "override_record",
+            "postStateHash": "ab22ce5906984b0c4ffe8f64e6303f507aa3141ec41da70a8220c1ccba14a28e"
+          },
+          {
+            "key": "{\"id\":\"d30ca51b-5cf1-4eb9-b0d9-f4d0093f9627\"}",
+            "table": "audit_log",
+            "postStateHash": "7497b92fdd1a174fce338d8d2ab32dedea30a7b646bca40fb2f5f8542c7e6bb9"
+          }
+        ],
+        "generated": {
+          "rows": [
+            {
+              "key": "{\"id\":\"db248aa0-53ed-4ba9-9487-89510da6c514\"}",
+              "table": "override_record",
+              "values": {
+                "id": "db248aa0-53ed-4ba9-9487-89510da6c514"
+              }
+            },
+            {
+              "key": "{\"id\":\"d30ca51b-5cf1-4eb9-b0d9-f4d0093f9627\"}",
+              "table": "audit_log",
+              "values": {
+                "id": "d30ca51b-5cf1-4eb9-b0d9-f4d0093f9627",
+                "created_at": "2026-11-13T03:09:56.748000Z"
+              }
+            }
+          ],
+          "actorSource": "bound"
+        }
+      },
+      "traceId": "w5g2-step-024",
+      "version": "1.0.0",
+      "producer": "kpss-core",
+      "occurredAt": "2026-11-13T03:09:56.756826Z",
+      "aggregateId": "global",
+      "causationId": null,
+      "aggregateType": "knowledge_engine_authoring",
+      "correlationId": "w5g2-step-024",
+      "aggregateVersion": 21
+    },
+    {
+      "type": "knowledge_engine.legacy.mutation_recorded",
+      "eventId": "42104f86-adbd-4907-a5ed-eb4236187af0",
+      "payload": {
+        "op": "governance.transfer_ownership",
+        "actor": {
+          "role": "domain_owner",
+          "userId": "00000000-0000-4000-8000-0000005a1005"
+        },
+        "input": {
+          "entityRef": "concept:00000000-0000-4000-8000-00000005c101",
+          "toOwnerId": "00000000-0000-4000-8000-0000005a100a",
+          "fromOwnerId": "00000000-0000-4000-8000-0000005a1006"
+        },
+        "effects": [
+          {
+            "key": "{\"id\":\"00000000-0000-4000-8000-00000005c101\"}",
+            "table": "concept",
+            "postStateHash": "32d151a8752764c6bc98ee9f9f3c3cbc921d9b41877c1b8c10362f3e97a0b940"
+          },
+          {
+            "key": "{\"id\":\"ed2621d2-7772-4b7f-87dc-889dfa566b0c\"}",
+            "table": "governance_event",
+            "postStateHash": "bf2f60c24c6dcd67ec93a03b92b1def8568fcf445476b63be7cd5694e68258cb"
+          }
+        ],
+        "generated": {
+          "rows": [
+            {
+              "key": "{\"id\":\"00000000-0000-4000-8000-00000005c101\"}",
+              "table": "concept",
+              "values": {
+                "id": "00000000-0000-4000-8000-00000005c101",
+                "created_at": "2026-11-01T08:00:00.000000Z",
+                "updated_at": "2026-11-13T03:09:56.766000Z"
+              }
+            },
+            {
+              "key": "{\"id\":\"ed2621d2-7772-4b7f-87dc-889dfa566b0c\"}",
+              "table": "governance_event",
+              "values": {
+                "id": "ed2621d2-7772-4b7f-87dc-889dfa566b0c",
+                "created_at": "2026-11-13T03:09:56.767000Z"
+              }
+            }
+          ],
+          "prior": {
+            "unitOwnerId": "00000000-0000-4000-8000-0000005a1006",
+            "domainOwnerId": "00000000-0000-4000-8000-0000005a1005"
+          },
+          "actorSource": "bound",
+          "ownershipTarget": "unit"
+        }
+      },
+      "traceId": "w5g2-step-026",
+      "version": "1.0.0",
+      "producer": "kpss-core",
+      "occurredAt": "2026-11-13T03:09:56.776469Z",
+      "aggregateId": "global",
+      "causationId": null,
+      "aggregateType": "knowledge_engine_authoring",
+      "correlationId": "w5g2-step-026",
+      "aggregateVersion": 22
+    },
+    {
+      "type": "knowledge_engine.legacy.mutation_recorded",
+      "eventId": "d8b3da98-0570-4db4-895c-902635aada02",
+      "payload": {
+        "op": "governance.transfer_ownership",
+        "actor": {
+          "role": "domain_owner",
+          "userId": "00000000-0000-4000-8000-0000005a1005"
+        },
+        "input": {
+          "entityRef": "block:00000000-0000-4000-8000-00000005b101",
+          "toOwnerId": "00000000-0000-4000-8000-0000005a100a",
+          "fromOwnerId": "00000000-0000-4000-8000-0000005a1005"
+        },
+        "effects": [
+          {
+            "key": "{\"id\":\"00000000-0000-4000-8000-00000005b101\"}",
+            "table": "block",
+            "postStateHash": "1e52d3368d64f7d81d5b8477765caea81a44d34ea175b5da2bf828ae69c76a39"
+          },
+          {
+            "key": "{\"id\":\"56c63ea6-2ad7-4bf8-b601-dd38124afd01\"}",
+            "table": "governance_event",
+            "postStateHash": "1a631ccc5f9d4d66838367c3e32a73db38e4f97ec1a522280b9415c74a0e0421"
+          }
+        ],
+        "generated": {
+          "rows": [
+            {
+              "key": "{\"id\":\"00000000-0000-4000-8000-00000005b101\"}",
+              "table": "block",
+              "values": {
+                "id": "00000000-0000-4000-8000-00000005b101",
+                "created_at": "2026-11-01T08:00:00.000000Z",
+                "updated_at": "2026-11-13T03:09:56.781000Z"
+              }
+            },
+            {
+              "key": "{\"id\":\"56c63ea6-2ad7-4bf8-b601-dd38124afd01\"}",
+              "table": "governance_event",
+              "values": {
+                "id": "56c63ea6-2ad7-4bf8-b601-dd38124afd01",
+                "created_at": "2026-11-13T03:09:56.782000Z"
+              }
+            }
+          ],
+          "prior": {
+            "unitOwnerId": "00000000-0000-4000-8000-0000005a1006",
+            "domainOwnerId": "00000000-0000-4000-8000-0000005a1005"
+          },
+          "actorSource": "bound",
+          "ownershipTarget": "domain"
+        }
+      },
+      "traceId": "w5g2-step-027",
+      "version": "1.0.0",
+      "producer": "kpss-core",
+      "occurredAt": "2026-11-13T03:09:56.790413Z",
+      "aggregateId": "global",
+      "causationId": null,
+      "aggregateType": "knowledge_engine_authoring",
+      "correlationId": "w5g2-step-027",
+      "aggregateVersion": 23
+    },
+    {
+      "type": "knowledge_engine.legacy.mutation_recorded",
+      "eventId": "a419df56-d581-461c-a8fa-f85ed254f848",
+      "payload": {
+        "op": "governance.transfer_ownership",
+        "actor": {
+          "role": "domain_owner",
+          "userId": "00000000-0000-4000-8000-0000005a1005"
+        },
+        "input": {
+          "entityRef": "learning_objective:00000000-0000-4000-8000-00000005d101",
+          "toOwnerId": "00000000-0000-4000-8000-0000005a100a",
+          "fromOwnerId": "00000000-0000-4000-8000-0000005a1006"
+        },
+        "effects": [
+          {
+            "key": "{\"id\":\"00000000-0000-4000-8000-00000005d101\"}",
+            "table": "learning_objective",
+            "postStateHash": "73ada0cc21ed708abd33b2e32c77e1163e29419ac9fd911ec8290c359ea0ab71"
+          },
+          {
+            "key": "{\"id\":\"6d5f4263-c9e0-430e-9433-e78892bd671d\"}",
+            "table": "governance_event",
+            "postStateHash": "18d683a5f7105863153544de73f8fc60011eda1e675fb073ba63f0ab5ead3ba8"
+          }
+        ],
+        "generated": {
+          "rows": [
+            {
+              "key": "{\"id\":\"00000000-0000-4000-8000-00000005d101\"}",
+              "table": "learning_objective",
+              "values": {
+                "id": "00000000-0000-4000-8000-00000005d101",
+                "created_at": "2026-11-01T08:00:00.000000Z",
+                "updated_at": "2026-11-13T03:09:56.797000Z"
+              }
+            },
+            {
+              "key": "{\"id\":\"6d5f4263-c9e0-430e-9433-e78892bd671d\"}",
+              "table": "governance_event",
+              "values": {
+                "id": "6d5f4263-c9e0-430e-9433-e78892bd671d",
+                "created_at": "2026-11-13T03:09:56.799000Z"
+              }
+            }
+          ],
+          "prior": {
+            "unitOwnerId": "00000000-0000-4000-8000-0000005a1006",
+            "domainOwnerId": "00000000-0000-4000-8000-0000005a1006"
+          },
+          "actorSource": "bound",
+          "ownershipTarget": "both"
+        }
+      },
+      "traceId": "w5g2-step-028",
+      "version": "1.0.0",
+      "producer": "kpss-core",
+      "occurredAt": "2026-11-13T03:09:56.806808Z",
+      "aggregateId": "global",
+      "causationId": null,
+      "aggregateType": "knowledge_engine_authoring",
+      "correlationId": "w5g2-step-028",
+      "aggregateVersion": 24
+    },
+    {
+      "type": "knowledge_engine.legacy.mutation_recorded",
+      "eventId": "2ca9d690-c0b2-461a-b72a-b053f4413dc2",
+      "payload": {
+        "op": "governance.transfer_ownership",
+        "actor": {
+          "role": "domain_owner",
+          "userId": "00000000-0000-4000-8000-0000005a1005"
+        },
+        "input": {
+          "entityRef": "fact_node:00000000-0000-4000-8000-00000005f101",
+          "toOwnerId": "00000000-0000-4000-8000-0000005a100a",
+          "fromOwnerId": "00000000-0000-4000-8000-0000005a1005"
+        },
+        "effects": [
+          {
+            "key": "{\"id\":\"00000000-0000-4000-8000-00000005f101\"}",
+            "table": "fact_node",
+            "postStateHash": "b9433938eb4dd7949538b9df0627fea2f4d5e234daa313337fae92cfce4a59c5"
+          },
+          {
+            "key": "{\"id\":\"2eeb654b-0b27-429f-91f2-77bcbf6de97d\"}",
+            "table": "governance_event",
+            "postStateHash": "fbeff18fd269be799aa8e80a3713a6876e828cd3dc3a6f2f445550138bf8073e"
+          }
+        ],
+        "generated": {
+          "rows": [
+            {
+              "key": "{\"id\":\"00000000-0000-4000-8000-00000005f101\"}",
+              "table": "fact_node",
+              "values": {
+                "id": "00000000-0000-4000-8000-00000005f101",
+                "created_at": "2026-11-01T08:00:00.000000Z",
+                "updated_at": "2026-11-13T03:09:56.812000Z"
+              }
+            },
+            {
+              "key": "{\"id\":\"2eeb654b-0b27-429f-91f2-77bcbf6de97d\"}",
+              "table": "governance_event",
+              "values": {
+                "id": "2eeb654b-0b27-429f-91f2-77bcbf6de97d",
+                "created_at": "2026-11-13T03:09:56.814000Z"
+              }
+            }
+          ],
+          "prior": {
+            "unitOwnerId": "00000000-0000-4000-8000-0000005a1006",
+            "domainOwnerId": "00000000-0000-4000-8000-0000005a1005"
+          },
+          "actorSource": "bound",
+          "ownershipTarget": "domain"
+        }
+      },
+      "traceId": "w5g2-step-029",
+      "version": "1.0.0",
+      "producer": "kpss-core",
+      "occurredAt": "2026-11-13T03:09:56.822033Z",
+      "aggregateId": "global",
+      "causationId": null,
+      "aggregateType": "knowledge_engine_authoring",
+      "correlationId": "w5g2-step-029",
+      "aggregateVersion": 25
+    },
+    {
+      "type": "knowledge_engine.legacy.mutation_recorded",
+      "eventId": "210f3ff7-094c-4fe6-bce7-f769d16f3ffa",
+      "payload": {
+        "op": "governance.transfer_ownership",
+        "actor": {
+          "role": "domain_owner",
+          "userId": "00000000-0000-4000-8000-0000005a1005"
+        },
+        "input": {
+          "entityRef": "page:00000000-0000-4000-8000-000000059101",
+          "toOwnerId": "00000000-0000-4000-8000-0000005a100a",
+          "fromOwnerId": "00000000-0000-4000-8000-0000005a1006"
+        },
+        "effects": [
+          {
+            "key": "{\"id\":\"00000000-0000-4000-8000-000000059101\"}",
+            "table": "page",
+            "postStateHash": "42c438b189761d681024372f47729158b1d5d88f28fd5cb8918939cae575da4d"
+          },
+          {
+            "key": "{\"id\":\"db27e6ef-ecbb-4afe-b9d1-031a42ca86bd\"}",
+            "table": "governance_event",
+            "postStateHash": "0f549d1ced6fffb196d9205b5cb07e0c8d8671999f40026d05426251d1b6df26"
+          }
+        ],
+        "generated": {
+          "rows": [
+            {
+              "key": "{\"id\":\"00000000-0000-4000-8000-000000059101\"}",
+              "table": "page",
+              "values": {
+                "id": "00000000-0000-4000-8000-000000059101",
+                "created_at": "2026-11-01T08:00:00.000000Z",
+                "updated_at": "2026-11-13T03:09:56.827000Z"
+              }
+            },
+            {
+              "key": "{\"id\":\"db27e6ef-ecbb-4afe-b9d1-031a42ca86bd\"}",
+              "table": "governance_event",
+              "values": {
+                "id": "db27e6ef-ecbb-4afe-b9d1-031a42ca86bd",
+                "created_at": "2026-11-13T03:09:56.829000Z"
+              }
+            }
+          ],
+          "prior": {
+            "unitOwnerId": "00000000-0000-4000-8000-0000005a1006",
+            "domainOwnerId": "00000000-0000-4000-8000-0000005a1005"
+          },
+          "actorSource": "bound",
+          "ownershipTarget": "unit"
+        }
+      },
+      "traceId": "w5g2-step-030",
+      "version": "1.0.0",
+      "producer": "kpss-core",
+      "occurredAt": "2026-11-13T03:09:56.837254Z",
+      "aggregateId": "global",
+      "causationId": null,
+      "aggregateType": "knowledge_engine_authoring",
+      "correlationId": "w5g2-step-030",
+      "aggregateVersion": 26
+    },
+    {
+      "type": "knowledge_engine.legacy.mutation_recorded",
+      "eventId": "8d300a19-1f7e-4687-af87-0d7386c8b45e",
+      "payload": {
+        "op": "governance.record_audit_log",
+        "actor": {
+          "role": "auditor",
+          "userId": "00000000-0000-4000-8000-0000005a1008"
+        },
+        "input": {
+          "action": "audit_review",
+          "actorId": "00000000-0000-4000-8000-0000005a1008",
+          "ruleRef": "VAL-7012"
+        },
+        "effects": [
+          {
+            "key": "{\"id\":\"9de6a9df-4306-4165-9095-92ab242c888f\"}",
+            "table": "audit_log",
+            "postStateHash": "cf0269d8a0ed11cef432187291be8bea794f9d61653675ea96f5fb49d1a3552c"
+          }
+        ],
+        "generated": {
+          "rows": [
+            {
+              "key": "{\"id\":\"9de6a9df-4306-4165-9095-92ab242c888f\"}",
+              "table": "audit_log",
+              "values": {
+                "id": "9de6a9df-4306-4165-9095-92ab242c888f",
+                "created_at": "2026-11-13T03:09:56.846000Z"
+              }
+            }
+          ],
+          "actorSource": "bound"
+        }
+      },
+      "traceId": "w5g2-step-032",
+      "version": "1.0.0",
+      "producer": "kpss-core",
+      "occurredAt": "2026-11-13T03:09:56.851883Z",
+      "aggregateId": "global",
+      "causationId": null,
+      "aggregateType": "knowledge_engine_authoring",
+      "correlationId": "w5g2-step-032",
+      "aggregateVersion": 27
+    },
+    {
+      "type": "knowledge_engine.legacy.mutation_recorded",
+      "eventId": "22f9e8b2-1fb9-4c55-9d4d-903b63eb0b50",
+      "payload": {
+        "op": "governance.record_audit_log",
+        "actor": {
+          "role": "author",
+          "userId": "00000000-0000-4000-8000-0000005a100b"
+        },
+        "input": {
+          "action": "audit_note",
+          "actorId": "00000000-0000-4000-8000-0000005a100b",
+          "ruleRef": "VAL-7013"
+        },
+        "effects": [
+          {
+            "key": "{\"id\":\"5745d99a-ed43-459f-b895-afe52262afe3\"}",
+            "table": "audit_log",
+            "postStateHash": "4667b08ae90559432ce8b0fa6d87edaf261f1e151e2f9bc68171b61a706a6183"
+          }
+        ],
+        "generated": {
+          "rows": [
+            {
+              "key": "{\"id\":\"5745d99a-ed43-459f-b895-afe52262afe3\"}",
+              "table": "audit_log",
+              "values": {
+                "id": "5745d99a-ed43-459f-b895-afe52262afe3",
+                "created_at": "2026-11-13T03:09:56.854000Z"
+              }
+            }
+          ],
+          "actorSource": "unresolved"
+        }
+      },
+      "traceId": "ke-fact-22f9e8b21fb94c559d4d903b63eb0b50",
+      "version": "1.0.0",
+      "producer": "kpss-core",
+      "occurredAt": "2026-11-13T03:09:56.863685Z",
+      "aggregateId": "global",
+      "causationId": null,
+      "aggregateType": "knowledge_engine_authoring",
+      "correlationId": "ke-fact-22f9e8b21fb94c559d4d903b63eb0b50",
+      "aggregateVersion": 28
+    }
+  ],
+  "finalRows": [
+    {
+      "table": "concept",
+      "key": "{\"id\":\"00000000-0000-4000-8000-00000005c101\"}",
+      "hash": "32d151a8752764c6bc98ee9f9f3c3cbc921d9b41877c1b8c10362f3e97a0b940"
+    },
+    {
+      "table": "learning_objective",
+      "key": "{\"id\":\"00000000-0000-4000-8000-00000005d101\"}",
+      "hash": "73ada0cc21ed708abd33b2e32c77e1163e29419ac9fd911ec8290c359ea0ab71"
+    },
+    {
+      "table": "fact_node",
+      "key": "{\"id\":\"00000000-0000-4000-8000-00000005f101\"}",
+      "hash": "b9433938eb4dd7949538b9df0627fea2f4d5e234daa313337fae92cfce4a59c5"
+    },
+    {
+      "table": "fact_node_version",
+      "key": "{\"fact_node_id\":\"00000000-0000-4000-8000-00000005f101\",\"version\":\"1.0.0\"}",
+      "hash": "091914be5e84d2807de4d626bdec5946b7f50f7f49bc63decc4dfeb4023682c9"
+    },
+    {
+      "table": "block",
+      "key": "{\"id\":\"00000000-0000-4000-8000-00000005b101\"}",
+      "hash": "1e52d3368d64f7d81d5b8477765caea81a44d34ea175b5da2bf828ae69c76a39"
+    },
+    {
+      "table": "block",
+      "key": "{\"id\":\"00000000-0000-4000-8000-00000005b102\"}",
+      "hash": "1ee01a3b06f2bed3a21b20a42d812cc63e7245bd6d1d9660ea359cb055b9dc55"
+    },
+    {
+      "table": "block_version",
+      "key": "{\"block_id\":\"00000000-0000-4000-8000-00000005b101\",\"version\":\"1.0.0\"}",
+      "hash": "12cc50f7e354f69e6cec88fdf2460551a33f03991b5cdfca67a92e4bc61e159b"
+    },
+    {
+      "table": "block_version",
+      "key": "{\"block_id\":\"00000000-0000-4000-8000-00000005b101\",\"version\":\"2.0.0\"}",
+      "hash": "530271820663e8adca23235eb883c0c9b55e5cc241dbd45450391a49e08c5da1"
+    },
+    {
+      "table": "block_version",
+      "key": "{\"block_id\":\"00000000-0000-4000-8000-00000005b102\",\"version\":\"1.0.0\"}",
+      "hash": "f715fe4586f44dc49ad88d7d21b0608d8be36753622ff8b30f46dd1274728880"
+    },
+    {
+      "table": "block_learning_objective",
+      "key": "{\"block_id\":\"00000000-0000-4000-8000-00000005b101\",\"learning_objective_id\":\"00000000-0000-4000-8000-00000005d101\"}",
+      "hash": "fbc50e6e41c939416e479edf410a60f0b2673ad5562eff419cdeee3553786de6"
+    },
+    {
+      "table": "block_concept",
+      "key": "{\"block_id\":\"00000000-0000-4000-8000-00000005b101\",\"concept_id\":\"00000000-0000-4000-8000-00000005c101\"}",
+      "hash": "1701cbee7e57f6227e4b86305c15205f2a5ee6374c164069b75473c9f9e58eff"
+    },
+    {
+      "table": "block_concept",
+      "key": "{\"block_id\":\"00000000-0000-4000-8000-00000005b102\",\"concept_id\":\"00000000-0000-4000-8000-00000005c101\"}",
+      "hash": "bb90e95283e3a08da836360597d7514979ca4547b472278719ccb316905cef07"
+    },
+    {
+      "table": "block_fact_ref",
+      "key": "{\"block_id\":\"00000000-0000-4000-8000-00000005b101\",\"fact_node_id\":\"00000000-0000-4000-8000-00000005f101\"}",
+      "hash": "5af88870f989dc00a52287af933bcfdace5c97458ccfc657a95f36f120e25948"
+    },
+    {
+      "table": "page",
+      "key": "{\"id\":\"00000000-0000-4000-8000-000000059101\"}",
+      "hash": "42c438b189761d681024372f47729158b1d5d88f28fd5cb8918939cae575da4d"
+    },
+    {
+      "table": "edge",
+      "key": "{\"id\":\"00000000-0000-4000-8000-000000057101\"}",
+      "hash": "3f9d881874e255c91ed5ef9f51b7b8c76e20d35799fa8203ee304a7e527d8b24"
+    },
+    {
+      "table": "review_record",
+      "key": "{\"id\":\"585df78c-b0b8-466c-a64b-f6695fe52a99\"}",
+      "hash": "f93b873491ef427cf6b8ed873879a4ac43915d088d6623d060f67fcdb0a814fb"
+    },
+    {
+      "table": "review_record",
+      "key": "{\"id\":\"8a7e3aac-ef16-4291-a46e-dd8b9c79b7d0\"}",
+      "hash": "dc5e2a77d4e4da8dace5e82b8b4794ceb397911419b2ec5ff1f55effb2e676ea"
+    },
+    {
+      "table": "review_record",
+      "key": "{\"id\":\"ebe0ac4a-e623-4c7a-93db-be9c2d3e1506\"}",
+      "hash": "45668f41399fe52feb58b8a1c5a2a7b351f0e35a3553dde4c5b2ccdde12f55f8"
+    },
+    {
+      "table": "validation_result",
+      "key": "{\"id\":\"3c73d465-40ea-4595-9a10-d9d54258f691\"}",
+      "hash": "49380c32ef1b4070b5bbd3ee057589c50dc5485c776f49d4156c4d2339fa4a80"
+    },
+    {
+      "table": "validation_result",
+      "key": "{\"id\":\"73d11c24-16d0-4bd4-be05-cee069acc75f\"}",
+      "hash": "6be1e57aec6cb22209e1c851251dcc13b60f7ed358fd8599febdb26088413fa2"
+    },
+    {
+      "table": "validation_result",
+      "key": "{\"id\":\"9d9d5d76-2dc4-4206-be90-7ee9fd2c7d1c\"}",
+      "hash": "4c630bfca204eadf815132038b19ac2b8a82ceaf6e48359cdb181da0a1412239"
+    },
+    {
+      "table": "validation_result",
+      "key": "{\"id\":\"9da1a00a-a40f-443b-a1a9-e18251cfad3c\"}",
+      "hash": "1a9e57c503f3f29c44442310d8e45db047735b6ca738432b05d4f8e82cc2d437"
+    },
+    {
+      "table": "validation_result",
+      "key": "{\"id\":\"c33dbb9f-b26a-4d6a-a54f-6f1e98e37f4d\"}",
+      "hash": "fa81cd78a5dd8e6eb4c9f4bb0d8507b552f3e4ace2375267dd647798a8a2c6f2"
+    },
+    {
+      "table": "validation_result",
+      "key": "{\"id\":\"fc06bef9-5cf6-483b-aca3-d3a46e050acf\"}",
+      "hash": "4504b503eeedf2de9cf6aaf0e582e33ecc332df49a5745b2c15578e456b91004"
+    },
+    {
+      "table": "rfc",
+      "key": "{\"id\":\"b8e54a08-a692-44ef-8661-ab40b316596d\"}",
+      "hash": "559ec4cc9932bb93f5c59eb2fe94037c84cb083fb8a8e19ba3ed8249628d6146"
+    },
+    {
+      "table": "rfc",
+      "key": "{\"id\":\"dc55acab-192a-473d-8a3b-27d45758a6c7\"}",
+      "hash": "85008710fb1ee81515de7f9f1c81b5adf84160d3b61c410430a963389ef8adea"
+    },
+    {
+      "table": "adr",
+      "key": "{\"id\":\"03e501a1-1093-4bdf-a50a-51cb37d1c421\"}",
+      "hash": "7376ed3e33d109f1659b09bac3d9be48ffbdf5fb805b5cbcce78df26ecf8f3e9"
+    },
+    {
+      "table": "exception_record",
+      "key": "{\"id\":\"894a7224-802e-4332-8856-9c346c5c4822\"}",
+      "hash": "d2f4cb45ec597c850fe535ee1486c855cbb5d4555995ea375ab90ad5dcc06107"
+    },
+    {
+      "table": "override_record",
+      "key": "{\"id\":\"db248aa0-53ed-4ba9-9487-89510da6c514\"}",
+      "hash": "ab22ce5906984b0c4ffe8f64e6303f507aa3141ec41da70a8220c1ccba14a28e"
+    },
+    {
+      "table": "audit_log",
+      "key": "{\"id\":\"35f130dd-e26a-4c88-8f14-95fa73ee54c7\"}",
+      "hash": "76afcaac2e33d83cb9aebb86656f0fd8175dd817ef4670691ed23aa0e7dfeead"
+    },
+    {
+      "table": "audit_log",
+      "key": "{\"id\":\"5745d99a-ed43-459f-b895-afe52262afe3\"}",
+      "hash": "4667b08ae90559432ce8b0fa6d87edaf261f1e151e2f9bc68171b61a706a6183"
+    },
+    {
+      "table": "audit_log",
+      "key": "{\"id\":\"9de6a9df-4306-4165-9095-92ab242c888f\"}",
+      "hash": "cf0269d8a0ed11cef432187291be8bea794f9d61653675ea96f5fb49d1a3552c"
+    },
+    {
+      "table": "audit_log",
+      "key": "{\"id\":\"d30ca51b-5cf1-4eb9-b0d9-f4d0093f9627\"}",
+      "hash": "7497b92fdd1a174fce338d8d2ab32dedea30a7b646bca40fb2f5f8542c7e6bb9"
+    },
+    {
+      "table": "governance_event",
+      "key": "{\"id\":\"2eeb654b-0b27-429f-91f2-77bcbf6de97d\"}",
+      "hash": "fbeff18fd269be799aa8e80a3713a6876e828cd3dc3a6f2f445550138bf8073e"
+    },
+    {
+      "table": "governance_event",
+      "key": "{\"id\":\"56c63ea6-2ad7-4bf8-b601-dd38124afd01\"}",
+      "hash": "1a631ccc5f9d4d66838367c3e32a73db38e4f97ec1a522280b9415c74a0e0421"
+    },
+    {
+      "table": "governance_event",
+      "key": "{\"id\":\"6d5f4263-c9e0-430e-9433-e78892bd671d\"}",
+      "hash": "18d683a5f7105863153544de73f8fc60011eda1e675fb073ba63f0ab5ead3ba8"
+    },
+    {
+      "table": "governance_event",
+      "key": "{\"id\":\"db27e6ef-ecbb-4afe-b9d1-031a42ca86bd\"}",
+      "hash": "0f549d1ced6fffb196d9205b5cb07e0c8d8671999f40026d05426251d1b6df26"
+    },
+    {
+      "table": "governance_event",
+      "key": "{\"id\":\"ed2621d2-7772-4b7f-87dc-889dfa566b0c\"}",
+      "hash": "bf2f60c24c6dcd67ec93a03b92b1def8568fcf445476b63be7cd5694e68258cb"
+    }
+  ]
+}
