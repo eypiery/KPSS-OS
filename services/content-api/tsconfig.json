@@ -3,6 +3,7 @@
     "target": "ES2022",
     "module": "NodeNext",
     "moduleResolution": "NodeNext",
+    "rootDir": "../..",
     "outDir": "./dist",
     "declaration": true,
     "strict": true,
@@ -14,6 +15,7 @@
       "@kpss/service-core": ["../../packages/service-core/src/index.ts"],
       "@kpss/service-core/*": ["../../packages/service-core/src/*"],
       "@kpss/study-content": ["../../packages/study-content/src/index.ts"],
+      "@kpss/study-content/pool": ["../../packages/study-content/src/pool.ts"],
       "@kpss/study-content/*": ["../../packages/study-content/src/*"]
     }
   },

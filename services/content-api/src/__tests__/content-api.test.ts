@@ -3,6 +3,7 @@ import { createContentApp, type ContentAppInstance } from "../app.js";
 import { ContentServiceClient } from "../../../../src/lib/api-edge/content-client.js";
 import type { ContentHealthResponse } from "@kpss/contracts";
 import { getCatalog, getPlayableLessons, getQuestionPool } from "@kpss/study-content";
+import { buildPoolSecretValues, scanDeliveryPayload } from "../delivery/http/delivery-scan.js";
 
 /**
  * W5-M (e) — the public / secure route classification of Content Delivery (WAVE5_EXECUTION_BRIEF §4 "W5-M", M15.4 exit
@@ -20,6 +21,16 @@ const PUBLIC_ROUTES = [
 const HEALTH_ROUTES = ["GET /health/live", "GET /health/ready"] as const;
 /** Service-authenticated routes that legitimately return answer material (the Game Engine's authoritative pool). */
 const SECURE_ROUTES = ["POST /v1/internal/game/question-sets"] as const;
+/**
+ * W6-F's version-keyed delivery routes (registered by W6-D's `routes/index.ts`). Public, but classified apart from the
+ * six legacy public routes: KE assessment projections legitimately carry `options`, so they have their own DELIVERY scan
+ * (test 15), not test 13's key ban. No question-version route (D-W6-13).
+ */
+const DELIVERY_ROUTES = [
+  "GET /v1/content/manifest",
+  "GET /v1/content/artifacts/:artifactKey",
+  "GET /v1/content/content-versions/:contentVersionId",
+] as const;
 
 /** A key a public Content Delivery response may never carry, at any depth (answer material of the study pool). */
 const FORBIDDEN_PUBLIC_KEY =
@@ -219,7 +230,7 @@ describe("CONTENT-SERVICE-EXTRACT-A: Content API Independent Tests", () => {
   });
 it("12. Route classification: every registered route is public, health or secure — nothing unclassified", () => {
     const registered = [...(app.server as unknown as { routes: Map<string, unknown> }).routes.keys()].sort();
-    expect(registered).toEqual([...PUBLIC_ROUTES, ...HEALTH_ROUTES, ...SECURE_ROUTES].sort());
+    expect(registered).toEqual([...PUBLIC_ROUTES, ...HEALTH_ROUTES, ...SECURE_ROUTES, ...DELIVERY_ROUTES].sort());
     // the secure route is the only POST and the only /internal/ route
     expect(registered.filter((r) => r.startsWith("POST ") || r.includes("/internal/"))).toEqual([...SECURE_ROUTES]);
   });
@@ -286,5 +297,48 @@ it("12. Route classification: every registered route is public, health or secure
       body: JSON.stringify({ mode: "karisik", count: 1 }),
     });
     expect([401, 403]).toContain(res.status);
+  });
+  it("15. Delivery routes: DELIVERY scan (answer-key ban + sentinel + the test-13 secret values) is clean over the g0 manifest, every public artifact and a lookup miss — and bites", async () => {
+    // the test-13 answer material, built by F's structural helper from the same corpus
+    const secrets = buildPoolSecretValues({ lessons: getPlayableLessons(), pool: getQuestionPool() });
+    expect(secrets.values.size).toBeGreaterThan(400);
+
+    const scanned: string[] = [];
+    const expectClean = (body: unknown, what: string) => {
+      expect(scanDeliveryPayload(body, secrets), `${what} DELIVERY scan`).toEqual([]);
+      scanned.push(what);
+    };
+
+    const manifestRes = await fetch(`${baseUrl}/v1/content/manifest`);
+    expect(manifestRes.status).toBe(200);
+    const manifest = (await manifestRes.json()) as { generationId: string; entries: Array<{ artifactKind: string; artifactKey: string; visibility: string }> };
+    expectClean(manifest, "manifest");
+    // the public projection names no secure entry; g0 = 1 catalog + 64 topics
+    expect(manifest.entries.every((e) => e.visibility === "public")).toBe(true);
+    expect(manifest.entries.filter((e) => e.artifactKind === "catalog")).toHaveLength(1);
+    expect(manifest.entries.filter((e) => e.artifactKind === "topic")).toHaveLength(64);
+
+    for (const entry of manifest.entries) {
+      const res = await fetch(`${baseUrl}/v1/content/artifacts/${entry.artifactKey}`);
+      expect(res.status, entry.artifactKey).toBe(200);
+      expectClean((await res.json()) as unknown, `${entry.artifactKind} artifact`);
+    }
+
+    const miss = await fetch(`${baseUrl}/v1/content/content-versions/00000000-0000-4000-8000-000000000000`);
+    expect(miss.status).toBe(404);
+    expectClean((await miss.json()) as unknown, "content-version lookup miss");
+    expect(scanned).toHaveLength(1 + 65 + 1);
+
+    // the server-only pool is never reachable through the public artifact route (404, never 403)
+    const poolEntry = app.generations.current()!.manifest.entries.find((e) => e.artifactKind === "secure_game_pool")!;
+    expect((await fetch(`${baseUrl}/v1/content/artifacts/${poolEntry.artifactKey}`)).status).toBe(404);
+
+    // bite: a synthetic public artifact carrying a planted pool prompt fails the scan
+    const topicEntry = manifest.entries.find((e) => e.artifactKind === "topic")!;
+    const topic = (await (await fetch(`${baseUrl}/v1/content/artifacts/${topicEntry.artifactKey}`)).json()) as {
+      sections: Array<{ step: number; title: string; rule: string }>;
+    };
+    const planted = { ...topic, sections: [{ ...topic.sections[0]!, rule: getQuestionPool()[0]!.prompt }, ...topic.sections.slice(1)] };
+    expect(scanDeliveryPayload(planted, secrets).map((h) => h.kind)).toContain("SECRET_VALUE");
   });
 });

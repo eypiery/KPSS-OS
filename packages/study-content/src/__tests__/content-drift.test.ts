@@ -25,6 +25,9 @@ import { seedFromString } from "../rng.js";
  *
  * W5-M (test 6): `getPlayableLessons()` carries answer material (challenge
  * answers, why-wrong feedback), so it is never returned by a public route.
+ * W6-D rewrote test 6 for the store-backed content-api: the full lesson list is
+ * read only by the offline g0 builder and the QB baseline exporter, and the
+ * public topic route reads sections from the `topic` artifact.
  */
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../..");
 
@@ -136,9 +139,10 @@ describe("CONTENT-CANONICALITY-CLOSE-A: Canonical Study Content & Drift Verifica
     expect(sections.filter((s) => s.challenge !== null && s.challenge.answer.length > 0).length).toBeGreaterThan(400);
     expect(sections.filter((s) => s.whyWrong !== null).length).toBeGreaterThan(100);
 
-    // every Node production consumer outside this package: the full lesson list is used ONLY by the content-api
-    // readiness check (a count, never a response body)
-    const roots = ["src", "services", "packages"].map((r) => path.join(REPO_ROOT, r));
+    // every Node production consumer outside this package (W6-D): the full lesson list is used ONLY by offline builders —
+    // the W6-A g0 generation builder and the W5 QB baseline exporter. content-api serves from the generation store and
+    // no longer reads the corpus (its readiness check verifies the served generation instead).
+    const roots = ["src", "services", "packages", "scripts"].map((r) => path.join(REPO_ROOT, r));
     const users: string[] = [];
     for (const root of roots) {
       for (const f of await productionSources(root)) {
@@ -147,9 +151,10 @@ describe("CONTENT-CANONICALITY-CLOSE-A: Canonical Study Content & Drift Verifica
         if (/\bgetPlayableLessons\b/.test(await readFile(f, "utf8"))) users.push(rel);
       }
     }
-    expect(users).toEqual(["services/content-api/src/app.ts"]);
-    const app = await readFile(path.join(REPO_ROOT, "services/content-api/src/app.ts"), "utf8");
-    expect(app).toMatch(/const lessons = getPlayableLessons\(\);\s*const pool = getQuestionPool\(\);\s*const ok = lessons\.length > 0 && pool\.length > 0;/);
+    expect(users.sort()).toEqual([
+      "scripts/content-delivery/build-generation-from-study-content.ts",
+      "scripts/qb/export-study-content-pool.ts",
+    ]);
 
     // the public route files never return a lesson (or its sections) wholesale, and never name its answer fields
     const routeDir = path.join(REPO_ROOT, "services/content-api/src/routes");
@@ -159,8 +164,14 @@ describe("CONTENT-CANONICALITY-CLOSE-A: Canonical Study Content & Drift Verifica
       expect(src, name).not.toMatch(/\b(challenge|whyWrong|correctIndex)\b/);
       expect(src, name).not.toMatch(/return\s+(lesson|lessons|lesson\.sections)\s*;/);
     }
-    // the one public reader of a single lesson maps its sections through an explicit allow-list
+    // store-based allow-list: the g0 builder maps every section through the explicit {step, title, rule} allow-list ...
+    const builder = await readFile(path.join(REPO_ROOT, "scripts/content-delivery/build-generation-from-study-content.ts"), "utf8");
+    expect(builder).toMatch(/sections: lesson\.sections\.map\(\(s\) => \(\{\s*step: s\.step,\s*title: s\.title,\s*rule: s\.rule,?\s*\}\)\)/);
+    // ... and content.ts reads topic sections only from the `topic` artifact: no lesson, challenge, why-wrong or
+    // correct-index identifier at all
     const content = await readFile(path.join(routeDir, "content.ts"), "utf8");
-    expect(content).toMatch(/sections: lesson\.sections\.map\(\(s\) => \(\{\s*step: s\.step,\s*title: s\.title,\s*rule: s\.rule,\s*\}\)\)/);
+    expect(content).not.toMatch(/\b(lesson|lessons|challenge|whyWrong|correctIndex)\b/);
+    expect(content).toMatch(/view\.resolve\("topic", topicSlug\)/);
+    expect(content).toMatch(/sections: topic\.sections\.map\(\(s\) => \(\{\s*step: s\.step,\s*title: s\.title,\s*rule: s\.rule,?\s*\}\)\)/);
   });
 });

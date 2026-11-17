@@ -43,6 +43,12 @@ export interface ContentVersionDto {
   revision: string;
   totalQuestions: number;
   totalTopics: number;
+  /**
+   * W6-D (additive, D-W6-8): the id of the content generation that served this version (`g<sequence>-<manifestKey[0:12]>`).
+   * Present on `/v1/content/version` (`$.generationId`) and on `/v1/meta` (`$.contentVersion.generationId`) only;
+   * `revision` stays the legacy study-content revision and is never a cache key (C8).
+   */
+  generationId?: string;
 }
 
 export interface ContentCatalogSummaryDto {
