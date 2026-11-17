@@ -26,7 +26,11 @@ class PreparationTransportStructureTest {
    * read-only Account Lifecycle materialization-eligibility adapter (see {@code AccountMaterializationTransportFenceTest}
    * / {@code AccountMaterializationTransportStructureTest}, which pin that adapter's own shape). Wave 3 gap S3 added
    * exactly ONE more — the GET-only, BFF-workload + delegated-user selected-Preparation adapter (pinned by
-   * {@code PreparationTransportFenceTest} and {@code SelectedPreparationTransportIT}).
+   * {@code PreparationTransportFenceTest} and {@code SelectedPreparationTransportIT}). Wave 6 (WAVE6_EXECUTION_BRIEF §2 T3,
+   * §4 W6-S / W6-T) added exactly TWO more, both internal, content-api-only and OFF BY DEFAULT: the Knowledge Engine
+   * content-version delivery adapter ({@code ContentVersionDeliveryController}, W6-S) and the Question Bank learner-artifact
+   * adapter ({@code LearnerQuestionArtifactController}, W6-T) (pinned by {@code Wave6DeliveryRouteArchTest} / {@code
+   * Wave6LearnerArtifactRouteArchTest} and their AppITs).
    */
   @Test
   void theOnlyRestControllersInThePlatformAreHealthTheGatedProbeTheBaselineAdapterAndTheEligibilityAdapter() {
@@ -42,9 +46,11 @@ class PreparationTransportStructureTest {
     assertThat(controllers)
         .containsExactly(
             "dev.kpssos.platform.app.account.MaterializationEligibilityController",
+            "dev.kpssos.platform.app.knowledgeengine.ContentVersionDeliveryController",
             "dev.kpssos.platform.app.preparation.MigratedBaselinePreparationController",
             "dev.kpssos.platform.app.preparation.SelectedPreparationController",
             "dev.kpssos.platform.app.probe.AuthProbeController",
+            "dev.kpssos.platform.app.questionbank.LearnerQuestionArtifactController",
             "dev.kpssos.platform.foundation.health.HealthController");
   }
 

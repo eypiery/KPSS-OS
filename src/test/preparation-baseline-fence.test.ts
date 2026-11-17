@@ -291,7 +291,9 @@ describe("W4-C — the temporary legacy-tail → baseline compatibility fence (N
     }
     expect(controllers.sort(), "A5 broke: a new Spring controller exists — check it cannot create/select a Preparation").toEqual([
       "AuthProbeController.java",
+      "ContentVersionDeliveryController.java", // W6-S: read-only internal KE content-version delivery GET (off by default, workload-only); no Preparation surface
       "HealthController.java",
+      "LearnerQuestionArtifactController.java", // W6-T: read-only internal QB learner-artifact GET (off by default, workload-only); no Preparation surface
       "MaterializationEligibilityController.java", // W4-G: the one read-only Account Lifecycle eligibility GET (platform-app, workload-only)
       "MigratedBaselinePreparationController.java",
       "SelectedPreparationController.java", // W3-S3: the one read-only selected-pointer GET (platform-app, BFF workload `core` + delegated user)
