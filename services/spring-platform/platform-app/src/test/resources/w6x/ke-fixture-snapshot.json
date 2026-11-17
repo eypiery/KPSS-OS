@@ -1,0 +1,528 @@
+{
+  "note": "W5-F synthetic Core authoring snapshot (synthetic identifiers only). Rows are in the snapshot ROW ENCODING and in contract key order (strings by code point). The published artifacts carry the content-hash golden bodies (contracts/conformance/knowledge-engine.content-hash.v1.golden.json), so every Spring baseline content_hash must equal the golden contentHash listed in expectedContentHashes. block b0003.supports_ref points FORWARD to b0004 (the importer resolves it).",
+  "watermark": 7,
+  "expectedContentHashes": {
+    "concept:00000000-0000-4000-8000-0000000c0001": "380953b87b3fee220d8cac5aa34aa88bff1ab2b1810ef625ad12957c471e8ba4",
+    "concept:00000000-0000-4000-8000-0000000c0002": "91839429b87467e5987d1197b88e47f064a562fbd9ffa57aebfd16e8583470b7",
+    "fact_node:00000000-0000-4000-8000-0000000f0001": "61862f50484078adb2663269c71ec15dc8b4700c4ee3543e3994a435772e713d",
+    "block:00000000-0000-4000-8000-0000000b0001": "8154fb170401fd59fe0fa167a1168fc13ccd5bcb7db80536db336b3d341fd14d",
+    "block:00000000-0000-4000-8000-0000000b0002": "7b4b9d1af6572e4b5482c1bd78e36681a6b5197e66e462a20a3d59bc46d8a167",
+    "page:00000000-0000-4000-8000-0000000e0001": "a0d3fbdf8cb024b328e99a43867f51d2124618717cc50ef83c64ada6e527243b"
+  },
+  "tables": {
+    "concept": [
+      {
+        "id": "00000000-0000-4000-8000-0000000c0001",
+        "unit_owner_id": "00000000-0000-4000-8000-0000000a0001",
+        "domain_owner_id": "00000000-0000-4000-8000-0000000a0002",
+        "created_at": "2026-11-12T09:30:00.123456Z",
+        "updated_at": "2026-11-12T11:00:00.000000Z",
+        "canonical_name": "Anayasa Mahkemesi",
+        "short_definition": "Türkiye'de kanunların Anayasa'ya uygunluğunu denetleyen yüksek mahkeme.",
+        "subject": "vatandaslik",
+        "lifecycle_status": "published"
+      },
+      {
+        "id": "00000000-0000-4000-8000-0000000c0002",
+        "unit_owner_id": "00000000-0000-4000-8000-0000000a0001",
+        "domain_owner_id": "00000000-0000-4000-8000-0000000a0002",
+        "created_at": "2026-11-12T09:30:00.123456Z",
+        "updated_at": "2026-11-12T11:00:00.000000Z",
+        "canonical_name": "İl",
+        "short_definition": "Mülki idare bölümü.",
+        "subject": "turkce",
+        "lifecycle_status": "published"
+      },
+      {
+        "id": "00000000-0000-4000-8000-0000000c0003",
+        "unit_owner_id": "00000000-0000-4000-8000-0000000a0001",
+        "domain_owner_id": "00000000-0000-4000-8000-0000000a0002",
+        "created_at": "2026-11-12T09:30:00.123456Z",
+        "updated_at": "2026-11-12T11:00:00.000000Z",
+        "canonical_name": "Eski kavram",
+        "short_definition": "Kullanımdan kaldırılmış sentetik kavram.",
+        "subject": "tarih",
+        "lifecycle_status": "deprecated"
+      },
+      {
+        "id": "00000000-0000-4000-8000-0000000c0004",
+        "unit_owner_id": "00000000-0000-4000-8000-0000000a0001",
+        "domain_owner_id": "00000000-0000-4000-8000-0000000a0002",
+        "created_at": "2026-11-12T09:30:00.123456Z",
+        "updated_at": "2026-11-12T11:00:00.000000Z",
+        "canonical_name": "Taslak kavram",
+        "short_definition": "Sentetik taslak.",
+        "subject": "cografya",
+        "lifecycle_status": "draft"
+      }
+    ],
+    "concept_alias": [
+      {
+        "concept_id": "00000000-0000-4000-8000-0000000c0001",
+        "alias": "AYM"
+      },
+      {
+        "concept_id": "00000000-0000-4000-8000-0000000c0001",
+        "alias": "Anayasa mahkemesi"
+      },
+      {
+        "concept_id": "00000000-0000-4000-8000-0000000c0001",
+        "alias": "anayasa mahkemesi"
+      },
+      {
+        "concept_id": "00000000-0000-4000-8000-0000000c0002",
+        "alias": "Il"
+      },
+      {
+        "concept_id": "00000000-0000-4000-8000-0000000c0002",
+        "alias": "il"
+      },
+      {
+        "concept_id": "00000000-0000-4000-8000-0000000c0002",
+        "alias": "İl idaresi"
+      },
+      {
+        "concept_id": "00000000-0000-4000-8000-0000000c0002",
+        "alias": " il"
+      },
+      {
+        "concept_id": "00000000-0000-4000-8000-0000000c0002",
+        "alias": "😀 il"
+      }
+    ],
+    "concept_redirect": [
+      {
+        "from_concept_id": "00000000-0000-4000-8000-0000000c0002",
+        "to_concept_id": "00000000-0000-4000-8000-0000000c0001"
+      }
+    ],
+    "concept_lifecycle_event": [
+      {
+        "id": "00000000-0000-4000-8000-000000071001",
+        "concept_id": "00000000-0000-4000-8000-0000000c0003",
+        "op": "deprecate",
+        "payload": {
+          "reason": "synthetic",
+          "n": 1.5
+        },
+        "actor": "00000000-0000-4000-8000-0000000a0001",
+        "reason": "sentetik",
+        "created_at": "2026-11-12T11:00:00.000000Z"
+      }
+    ],
+    "learning_objective": [
+      {
+        "id": "00000000-0000-4000-8000-0000000d0001",
+        "unit_owner_id": "00000000-0000-4000-8000-0000000a0001",
+        "domain_owner_id": "00000000-0000-4000-8000-0000000a0002",
+        "created_at": "2026-11-12T09:30:00.123456Z",
+        "updated_at": "2026-11-12T11:00:00.000000Z",
+        "action_verb": "açıklar",
+        "concept_id": "00000000-0000-4000-8000-0000000c0001",
+        "condition": null,
+        "criterion": "doğru"
+      },
+      {
+        "id": "00000000-0000-4000-8000-0000000d0002",
+        "unit_owner_id": "00000000-0000-4000-8000-0000000a0001",
+        "domain_owner_id": "00000000-0000-4000-8000-0000000a0002",
+        "created_at": "2026-11-12T09:30:00.123456Z",
+        "updated_at": "2026-11-12T11:00:00.000000Z",
+        "action_verb": "listeler",
+        "concept_id": "00000000-0000-4000-8000-0000000c0001",
+        "condition": "kaynakla",
+        "criterion": "eksiksiz"
+      }
+    ],
+    "fact_node": [
+      {
+        "id": "00000000-0000-4000-8000-0000000f0001",
+        "unit_owner_id": "00000000-0000-4000-8000-0000000a0001",
+        "domain_owner_id": "00000000-0000-4000-8000-0000000a0002",
+        "created_at": "2026-11-12T09:30:00.123456Z",
+        "updated_at": "2026-11-12T11:00:00.000000Z",
+        "concept_id": "00000000-0000-4000-8000-0000000c0001",
+        "volatility_tier": "slow",
+        "latest_published_version": "2.1.0"
+      },
+      {
+        "id": "00000000-0000-4000-8000-0000000f0002",
+        "unit_owner_id": "00000000-0000-4000-8000-0000000a0001",
+        "domain_owner_id": "00000000-0000-4000-8000-0000000a0002",
+        "created_at": "2026-11-12T09:30:00.123456Z",
+        "updated_at": "2026-11-12T11:00:00.000000Z",
+        "concept_id": "00000000-0000-4000-8000-0000000c0001",
+        "volatility_tier": "stable",
+        "latest_published_version": null
+      }
+    ],
+    "fact_node_version": [
+      {
+        "fact_node_id": "00000000-0000-4000-8000-0000000f0001",
+        "version": "1.0.0",
+        "canonical_value": "14 üye",
+        "created_at": "2026-11-12T09:30:00.123456Z"
+      },
+      {
+        "fact_node_id": "00000000-0000-4000-8000-0000000f0001",
+        "version": "2.1.0",
+        "canonical_value": "15 üye",
+        "created_at": "2026-11-12T11:00:00.000000Z"
+      },
+      {
+        "fact_node_id": "00000000-0000-4000-8000-0000000f0002",
+        "version": "0.1.0",
+        "canonical_value": "taslak değer",
+        "created_at": "2026-11-12T09:30:00.123456Z"
+      }
+    ],
+    "block": [
+      {
+        "id": "00000000-0000-4000-8000-0000000b0001",
+        "unit_owner_id": "00000000-0000-4000-8000-0000000a0001",
+        "domain_owner_id": "00000000-0000-4000-8000-0000000a0002",
+        "created_at": "2026-11-12T09:30:00.123456Z",
+        "updated_at": "2026-11-12T11:00:00.000000Z",
+        "type": "definition",
+        "plane": "knowledge",
+        "subject": "vatandaslik",
+        "status": "published",
+        "scope": "KPSS/tr-TR",
+        "latest_published_version": "1.0.0",
+        "supports_ref": null
+      },
+      {
+        "id": "00000000-0000-4000-8000-0000000b0002",
+        "unit_owner_id": "00000000-0000-4000-8000-0000000a0001",
+        "domain_owner_id": "00000000-0000-4000-8000-0000000a0002",
+        "created_at": "2026-11-12T09:30:00.123456Z",
+        "updated_at": "2026-11-12T11:00:00.000000Z",
+        "type": "quiz",
+        "plane": "meta_content",
+        "subject": "vatandaslik",
+        "status": "published",
+        "scope": "KPSS/tr-TR",
+        "latest_published_version": "1.2.0",
+        "supports_ref": "00000000-0000-4000-8000-0000000b0001"
+      },
+      {
+        "id": "00000000-0000-4000-8000-0000000b0003",
+        "unit_owner_id": "00000000-0000-4000-8000-0000000a0001",
+        "domain_owner_id": "00000000-0000-4000-8000-0000000a0002",
+        "created_at": "2026-11-12T09:30:00.123456Z",
+        "updated_at": "2026-11-12T11:00:00.000000Z",
+        "type": "assessment",
+        "plane": "knowledge",
+        "subject": "vatandaslik",
+        "status": "approved",
+        "scope": "KPSS/tr-TR",
+        "latest_published_version": null,
+        "supports_ref": "00000000-0000-4000-8000-0000000b0004"
+      },
+      {
+        "id": "00000000-0000-4000-8000-0000000b0004",
+        "unit_owner_id": "00000000-0000-4000-8000-0000000a0001",
+        "domain_owner_id": "00000000-0000-4000-8000-0000000a0002",
+        "created_at": "2026-11-12T09:30:00.123456Z",
+        "updated_at": "2026-11-12T11:00:00.000000Z",
+        "type": "assessment",
+        "plane": "knowledge",
+        "subject": "vatandaslik",
+        "status": "deprecated",
+        "scope": "KPSS/tr-TR",
+        "latest_published_version": "1.0.0",
+        "supports_ref": null
+      }
+    ],
+    "block_version": [
+      {
+        "block_id": "00000000-0000-4000-8000-0000000b0001",
+        "version": "1.0.0",
+        "body": {
+          "text": "Anayasa Mahkemesi 15 üyeden oluşur.",
+          "note": "satır ayırıcı\u0007zil",
+          "emphasis": [
+            {
+              "start": 0,
+              "end": 17
+            }
+          ],
+          "meta": {
+            "weight": 1.5,
+            "ratio": 0.1,
+            "big": 1e+21,
+            "tiny": 1e-7,
+            "z": null,
+            "a": true
+          }
+        },
+        "created_at": "2026-11-12T09:30:00.123456Z",
+        "created_by": "00000000-0000-4000-8000-0000000a0001"
+      },
+      {
+        "block_id": "00000000-0000-4000-8000-0000000b0002",
+        "version": "1.2.0",
+        "body": {
+          "title": "Mini quiz",
+          "instructions": "Soruları sırayla çözün.\nSüre: 5 dk"
+        },
+        "created_at": "2026-11-12T09:30:00.123456Z",
+        "created_by": null
+      },
+      {
+        "block_id": "00000000-0000-4000-8000-0000000b0003",
+        "version": "0.1.0",
+        "body": {
+          "stem": "sentetik soru",
+          "options": [
+            "a",
+            "b"
+          ],
+          "correct": 0
+        },
+        "created_at": "2026-11-12T09:30:00.123456Z",
+        "created_by": "00000000-0000-4000-8000-0000000a0001"
+      },
+      {
+        "block_id": "00000000-0000-4000-8000-0000000b0004",
+        "version": "1.0.0",
+        "body": {
+          "stem": "eski soru"
+        },
+        "created_at": "2026-11-12T09:30:00.123456Z",
+        "created_by": "00000000-0000-4000-8000-0000000a0001"
+      }
+    ],
+    "block_learning_objective": [
+      {
+        "block_id": "00000000-0000-4000-8000-0000000b0001",
+        "learning_objective_id": "00000000-0000-4000-8000-0000000d0001"
+      },
+      {
+        "block_id": "00000000-0000-4000-8000-0000000b0001",
+        "learning_objective_id": "00000000-0000-4000-8000-0000000d0002"
+      }
+    ],
+    "block_concept": [
+      {
+        "block_id": "00000000-0000-4000-8000-0000000b0001",
+        "concept_id": "00000000-0000-4000-8000-0000000c0001"
+      }
+    ],
+    "block_fact_ref": [
+      {
+        "block_id": "00000000-0000-4000-8000-0000000b0001",
+        "fact_node_id": "00000000-0000-4000-8000-0000000f0001",
+        "resolution_mode": "pinned"
+      }
+    ],
+    "page": [
+      {
+        "id": "00000000-0000-4000-8000-0000000e0001",
+        "unit_owner_id": "00000000-0000-4000-8000-0000000a0001",
+        "domain_owner_id": "00000000-0000-4000-8000-0000000a0002",
+        "created_at": "2026-11-12T09:30:00.123456Z",
+        "updated_at": "2026-11-12T11:00:00.000000Z",
+        "status": "published",
+        "scope": "KPSS/tr-TR"
+      },
+      {
+        "id": "00000000-0000-4000-8000-0000000e0002",
+        "unit_owner_id": "00000000-0000-4000-8000-0000000a0001",
+        "domain_owner_id": "00000000-0000-4000-8000-0000000a0002",
+        "created_at": "2026-11-12T09:30:00.123456Z",
+        "updated_at": "2026-11-12T11:00:00.000000Z",
+        "status": "review",
+        "scope": "KPSS/tr-TR"
+      }
+    ],
+    "page_learning_objective": [
+      {
+        "page_id": "00000000-0000-4000-8000-0000000e0001",
+        "learning_objective_id": "00000000-0000-4000-8000-0000000d0001"
+      }
+    ],
+    "page_block": [
+      {
+        "page_id": "00000000-0000-4000-8000-0000000e0001",
+        "position": 0,
+        "block_id": "00000000-0000-4000-8000-0000000b0002",
+        "block_version": "1.2.0",
+        "resolution_mode": "tracking"
+      },
+      {
+        "page_id": "00000000-0000-4000-8000-0000000e0001",
+        "position": 1,
+        "block_id": "00000000-0000-4000-8000-0000000b0001",
+        "block_version": "1.0.0",
+        "resolution_mode": "pinned"
+      }
+    ],
+    "quiz_assessment": [
+      {
+        "quiz_block_id": "00000000-0000-4000-8000-0000000b0002",
+        "assessment_block_id": "00000000-0000-4000-8000-0000000b0003",
+        "position": 1
+      },
+      {
+        "quiz_block_id": "00000000-0000-4000-8000-0000000b0002",
+        "assessment_block_id": "00000000-0000-4000-8000-0000000b0004",
+        "position": 0
+      }
+    ],
+    "edge": [
+      {
+        "id": "00000000-0000-4000-8000-0000000ed001",
+        "from_id": "00000000-0000-4000-8000-0000000c0001",
+        "to_id": "00000000-0000-4000-8000-0000000f0001",
+        "edge_type": "relatedTo",
+        "taxonomy_tier": "core"
+      }
+    ],
+    "derived_source": [],
+    "glossary_entry": [
+      {
+        "id": "00000000-0000-4000-8000-000000091001",
+        "surface_term": "AYM",
+        "concept_ref": "00000000-0000-4000-8000-0000000c0001",
+        "role": "alias",
+        "scope": "KPSS/tr-TR",
+        "subject_context": "vatandaslik"
+      }
+    ],
+    "review_record": [
+      {
+        "id": "00000000-0000-4000-8000-000000072001",
+        "content_ref": "block:00000000-0000-4000-8000-0000000b0001",
+        "content_version": "1.0.0",
+        "reviewer_id": "00000000-0000-4000-8000-0000000a0002",
+        "outcome": "approve",
+        "violated_codes": [],
+        "rule_versions": "reg-1",
+        "created_at": "2026-11-12T11:00:00.000000Z"
+      }
+    ],
+    "validation_rule": [
+      {
+        "val_id": "VAL-1001",
+        "source_code": "SYN-01",
+        "level": "L1_SYNTAX",
+        "category": "mandatory",
+        "overridable": false
+      }
+    ],
+    "validation_result": [
+      {
+        "id": "00000000-0000-4000-8000-000000073001",
+        "seq": 1,
+        "entity_ref": "block:00000000-0000-4000-8000-0000000b0001",
+        "version": "1.0.0",
+        "overall": "warn",
+        "violated_codes": [
+          "VAL-1001"
+        ],
+        "loci": [
+          "body.text",
+          "body.note"
+        ],
+        "registry_version": "reg-1"
+      }
+    ],
+    "rfc": [
+      {
+        "id": "00000000-0000-4000-8000-000000074001",
+        "stage": "decision",
+        "proposed_by": "00000000-0000-4000-8000-0000000a0001",
+        "created_at": "2026-11-12T09:30:00.123456Z"
+      }
+    ],
+    "adr": [
+      {
+        "id": "00000000-0000-4000-8000-000000075001",
+        "rfc_id": "00000000-0000-4000-8000-000000074001",
+        "created_at": "2026-11-12T11:00:00.000000Z"
+      }
+    ],
+    "exception_record": [
+      {
+        "id": "00000000-0000-4000-8000-000000076001",
+        "rule": "VAL-1001",
+        "scope": "block:00000000-0000-4000-8000-0000000b0001",
+        "reason": "sentetik istisna",
+        "approver_id": "00000000-0000-4000-8000-0000000a0002",
+        "review_date": "2026-11-12T11:00:00.000000Z"
+      }
+    ],
+    "override_record": [
+      {
+        "id": "00000000-0000-4000-8000-000000077001",
+        "rule": "VAL-1001",
+        "scope": "block:00000000-0000-4000-8000-0000000b0001",
+        "reason": "sentetik geçersiz kılma",
+        "approver_id": "00000000-0000-4000-8000-0000000a0002",
+        "review_date": "2026-11-12T11:00:00.000000Z"
+      }
+    ],
+    "audit_log": [
+      {
+        "id": "00000000-0000-4000-8000-000000078001",
+        "rule_ref": "VAL-1001",
+        "actor_id": "00000000-0000-4000-8000-0000000a0002",
+        "action": "override",
+        "created_at": "2026-11-12T11:00:00.000000Z"
+      }
+    ],
+    "governance_event": [
+      {
+        "id": "00000000-0000-4000-8000-000000079001",
+        "event_type": "ownership_transfer",
+        "entity_ref": "block:00000000-0000-4000-8000-0000000b0001",
+        "actor_user_id": "00000000-0000-4000-8000-0000000a0001",
+        "actor_role": "unit_owner",
+        "payload": {
+          "from": "00000000-0000-4000-8000-0000000a0001",
+          "to": "00000000-0000-4000-8000-0000000a0002"
+        },
+        "created_at": "2026-11-12T11:00:00.000000Z"
+      }
+    ],
+    "stale_dependency_queue": [
+      {
+        "id": "00000000-0000-4000-8000-00000007a001",
+        "ref_source": "page:00000000-0000-4000-8000-0000000e0001",
+        "target": "block:00000000-0000-4000-8000-0000000b0002",
+        "pinned_version": "1.0.0",
+        "latest_version": "1.2.0",
+        "change_magnitude": "minor",
+        "owner_id": "00000000-0000-4000-8000-0000000a0001",
+        "sla_state": "open"
+      }
+    ],
+    "duplicate_check": [
+      {
+        "id": "00000000-0000-4000-8000-00000007b001",
+        "outcome": "none"
+      }
+    ],
+    "content_health_metric": [
+      {
+        "id": "00000000-0000-4000-8000-00000007c001",
+        "orphan_count": 0,
+        "ownerless_count": 1,
+        "stale_count": 2,
+        "broken_ref_count": 0,
+        "measured_at": "2026-11-12T11:00:00.000000Z"
+      }
+    ],
+    "profile_role_assignment": [
+      {
+        "user_id": "00000000-0000-4000-8000-0000000a0001",
+        "role": "author"
+      },
+      {
+        "user_id": "00000000-0000-4000-8000-0000000a0002",
+        "role": "reviewer"
+      }
+    ]
+  }
+}
