@@ -422,6 +422,63 @@ describe("Architecture Boundaries & Anti-Corruption Layer Guards", () => {
         }),
       ]);
     });
+
+    it("W6-M: inside content-api only src/materializer/config.ts may name the platform event backbone URL", () => {
+      const configPath = "services/content-api/src/materializer/config.ts";
+      const read = "const url = process.env.PLATFORM_EVENT_BACKBONE_DATABASE_URL;";
+      const owner = dbConnectionOwnership.find((entry) => entry.ownerKey === "platform-event-backbone");
+      expect(owner, "platform-event-backbone owner").toBeDefined();
+      // The allowance is the exact file (never a content-api directory prefix): the serving graph stays DB-free.
+      expect(owner!.allowedPathPrefixes).toEqual(["scripts/ke/run-authoring-relay.ts", configPath]);
+
+      expect(auditDbConnectionAccess(configPath, read)).toEqual([]);
+
+      // Any other content-api runtime file naming the variable is a cross-context violation.
+      for (const other of [
+        "services/content-api/src/materializer/materializer.ts",
+        "services/content-api/src/materializer/platform-backbone-reader.ts",
+        "services/content-api/src/materializer-index.ts",
+        "services/content-api/src/config.ts",
+        "services/content-api/src/index.ts",
+        "services/content-api/src/routes/delivery.ts",
+      ]) {
+        expect(auditDbConnectionAccess(other, read), other).toEqual([
+          expect.objectContaining({
+            category: "CROSS_CONTEXT_DB_ENV",
+            owner: "platform-event-backbone",
+            identifier: "PLATFORM_EVENT_BACKBONE_DATABASE_URL",
+            file: other,
+          }),
+        ]);
+      }
+
+      // Bite: with the allowance removed, config.ts itself fails the audit.
+      const index = owner!.allowedPathPrefixes.indexOf(configPath);
+      owner!.allowedPathPrefixes.splice(index, 1);
+      try {
+        expect(auditDbConnectionAccess(configPath, read)).toEqual([
+          expect.objectContaining({ category: "CROSS_CONTEXT_DB_ENV", owner: "platform-event-backbone", file: configPath }),
+        ]);
+      } finally {
+        owner!.allowedPathPrefixes.splice(index, 0, configPath);
+      }
+      expect(owner!.allowedPathPrefixes).toContain(configPath);
+
+      // Real tree: no other non-test content-api file (getAllTsFiles skips __tests__/) names the variable, and every
+      // content-api runtime file passes the DB-ownership audit.
+      const contentApiFiles = getAllTsFiles(path.join(rootDir, "services/content-api/src")).filter(
+        (f) => !/\.test\.tsx?$/.test(f),
+      );
+      expect(contentApiFiles.length).toBeGreaterThan(0);
+      const naming = contentApiFiles
+        .filter((f) => fs.readFileSync(f, "utf-8").includes("PLATFORM_EVENT_BACKBONE_DATABASE_URL"))
+        .map((f) => path.relative(rootDir, f).replace(/\\/g, "/"));
+      expect(naming.filter((f) => f !== configPath)).toEqual([]);
+      for (const f of contentApiFiles) {
+        const rel = path.relative(rootDir, f).replace(/\\/g, "/");
+        expect(auditDbConnectionAccess(rel, fs.readFileSync(f, "utf-8")), rel).toEqual([]);
+      }
+    });
   });
 
   // ==========================================================================

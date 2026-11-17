@@ -534,10 +534,16 @@ export const dbConnectionOwnership: DbConnectionOwner[] = [
   {
     // W5-E — the shared platform event backbone (kpss_platform_backbone) that the KE authoring-fact
     // relay publishes into. A distinct logical database; only the relay entry point may name it.
+    // W6-M — the content-api materializer reads the backbone (read-only use) to build delivery
+    // generations. Only its single env-reading module may name the variable (exact file, not a
+    // prefix of the content-api tree: the HTTP serving graph stays DB-free, W6-E fence).
     ownerKey: "platform-event-backbone",
     label: "Platform event backbone database",
     envVars: ["PLATFORM_EVENT_BACKBONE_DATABASE_URL"],
-    allowedPathPrefixes: ["scripts/ke/run-authoring-relay.ts"],
+    allowedPathPrefixes: [
+      "scripts/ke/run-authoring-relay.ts",
+      "services/content-api/src/materializer/config.ts",
+    ],
   },
 ];
 
