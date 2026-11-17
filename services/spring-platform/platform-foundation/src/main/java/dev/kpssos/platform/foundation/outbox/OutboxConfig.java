@@ -6,6 +6,8 @@ import com.zaxxer.hikari.HikariDataSource;
 import dev.kpssos.platform.foundation.FoundationProperties;
 import dev.kpssos.platform.foundation.logging.StructuredLogger;
 import dev.kpssos.platform.foundation.persistence.PostgresJdbcUrlSafety;
+import javax.sql.DataSource;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -16,12 +18,23 @@ import org.springframework.transaction.PlatformTransactionManager;
  * running API does NOT need the relay (a relay is its own deployable, §DP36) — the
  * integration tests construct {@link OutboxRelay} / {@link PostgresEventBackbone} directly
  * against disposable databases.
+ *
+ * <p>The backbone pool is NOT a default autowire candidate ({@code defaultCandidate = false}): it is
+ * injected only where it is asked for by its qualifier {@value #BACKBONE_DATA_SOURCE}. Before
+ * WAVE6_EXECUTION_BRIEF §7 R1-6(a) it was a plain {@code HikariDataSource} bean, so Spring Boot's
+ * {@code DataSourceAutoConfiguration} ({@code @ConditionalOnMissingBean(DataSource.class)}) backed
+ * off whenever {@code kpss.platform.backbone.jdbc-url} was set, and the backbone pool silently became
+ * THE runtime pool (migration gate, transaction manager, runtime queries). Spring Boot 3.4+ bean
+ * conditions ignore non-default candidates, so the runtime pool is auto-configured beside it.
  */
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnProperty(prefix = "kpss.platform.backbone", name = "jdbc-url")
 public class OutboxConfig {
 
-  @Bean(destroyMethod = "close")
+  /** Bean name and qualifier of the backbone pool. */
+  public static final String BACKBONE_DATA_SOURCE = "backboneDataSource";
+
+  @Bean(name = BACKBONE_DATA_SOURCE, destroyMethod = "close", defaultCandidate = false)
   public HikariDataSource backboneDataSource(FoundationProperties properties) {
     FoundationProperties.Backbone backbone = properties.backbone();
     // §M9.6 event-backbone JDBC-URL timeout-precedence — a URL-embedded connect/socket
@@ -54,7 +67,9 @@ public class OutboxConfig {
   }
 
   @Bean
-  public EventBackbone eventBackbone(HikariDataSource backboneDataSource, ObjectMapper objectMapper,
+  public EventBackbone eventBackbone(
+      @Qualifier(BACKBONE_DATA_SOURCE) DataSource backboneDataSource,
+      ObjectMapper objectMapper,
       FoundationProperties properties) {
     FoundationProperties.Outbox outbox = properties.outbox();
     return new PostgresEventBackbone(
