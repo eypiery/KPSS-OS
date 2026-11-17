@@ -509,3 +509,72 @@ describe("W6-C — the Wave 6 delivery learner schemas are closed and carry no f
     }
   });
 });
+
+// ---------------------------------------------------------------------------------------------------------------------
+// W11-C (WAVE11_EXECUTION_BRIEF §4 "W11-C", test 2): the three Wave 11 schemas and their goldens carry NO answer key.
+// The ban here is the brief's exact one — `correctIndex`, `correctAnswer`, `explanation` — scoped to the Game Core
+// command (whose evidence carries the learner's CHOICE only; correctness is recomputed by the owner from its stored
+// items), the `game.session.completed` payload and the `notification.created` payload. (`correctCount` is a server
+// summary count, not an answer key, so the broader learner-key regex of question delivery does not apply here.)
+describe("W11-C — the Wave 11 schemas and goldens carry no answer key (correctIndex / correctAnswer / explanation)", () => {
+  const W11C_ANSWER_KEY = /^(correctIndex|correctAnswer|correct_answer|correct_index|explanation)$/i;
+  const W11C_ANSWER_KEY_TEXT = /correctIndex|correctAnswer|correct_answer|correct_index|explanation/i;
+  const CMD = "commands/game-core.finalize-session.v1.json";
+  const GAME_EVENT = "events/game-session-completed.v1.json";
+  const NOTIF_EVENT = "events/notification-created.v1.json";
+  const W11C_GOLDENS = [
+    "game-core.finalize-session.v1.golden.json",
+    "game-core.session-completed.v1.golden.json",
+    "game-core.session-completed.v1.max-size.golden.json",
+    "notifications.notification-created.v1.golden.json",
+    "notifications.notification-created.v1.max-size.golden.json",
+  ];
+
+  /** Every object key at any depth of a JSON value. */
+  function allKeys(value: unknown, out: string[] = []): string[] {
+    if (Array.isArray(value)) for (const x of value) allKeys(x, out);
+    else if (value && typeof value === "object") {
+      for (const [k, x] of Object.entries(value as Record<string, unknown>)) {
+        out.push(k);
+        allKeys(x, out);
+      }
+    }
+    return out;
+  }
+
+  it("no property name reachable from the command and event payload roots is an answer key; every root is closed", () => {
+    const roots: Array<[string, string]> = [
+      [CMD, "GameCoreFinalizeSessionRequest"],
+      [CMD, "GameCoreFinalizeSessionResponse"],
+      [CMD, "GameCoreFinalizeSessionFailure"],
+      [GAME_EVENT, "GameSessionCompletedPayload"],
+      [NOTIF_EVENT, "NotificationCreatedPayload"],
+    ];
+    for (const [rel, name] of roots) {
+      const { names, open } = walkSchema(docs.get(id(rel))!.$defs[name]!, id(rel));
+      expect(names.length, name).toBeGreaterThan(2);
+      for (const n of names) expect(leaf(n), `${name}${n}`).not.toMatch(W11C_ANSWER_KEY);
+      // the only open object is the notification params MAP (string values, identifier keys, <= 8 entries)
+      expect(open, name).toEqual(name === "NotificationCreatedPayload" ? ["$.params->NotificationParams"] : []);
+    }
+  });
+
+  it("the three schema files and the five goldens never contain an answer-key token, as a key or as text", async () => {
+    for (const rel of [CMD, GAME_EVENT, NOTIF_EVENT]) {
+      const raw = await readFile(path.join(SCHEMA_ROOT, rel), "utf8");
+      expect(raw, rel).not.toMatch(W11C_ANSWER_KEY_TEXT);
+    }
+    for (const name of W11C_GOLDENS) {
+      const raw = await readFile(path.join(REPO_ROOT, "contracts/conformance", name), "utf8");
+      expect(raw, name).not.toMatch(W11C_ANSWER_KEY_TEXT);
+      expect(allKeys(JSON.parse(raw)).filter((k) => W11C_ANSWER_KEY.test(k)), name).toEqual([]);
+    }
+  });
+
+  it("BITE: the key scan trips on an evidence answer that smuggles the answer key", async () => {
+    const g = await golden("game-core.finalize-session.v1.golden.json");
+    const smuggled = JSON.parse(JSON.stringify(g.validRequests[0].request));
+    smuggled.evidence.answers[0].correctIndex = 2;
+    expect(allKeys(smuggled).filter((k) => W11C_ANSWER_KEY.test(k))).toEqual(["correctIndex"]);
+  });
+});

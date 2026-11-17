@@ -1,0 +1,510 @@
+{
+  "contract": "notification.created",
+  "contractVersion": 1,
+  "note": "Language-neutral GOLDEN vectors (W11-C, WAVE11_EXECUTION_BRIEF §4 'W11-C', D-W11-14) for the notification.created v1 envelope written by the Social outbox (W11-S), published by the Social relay and consumed by Notifications (W11-R). Read by packages/contracts/src/__tests__/notification-created-contract.test.ts. Synthetic identifiers only.",
+  "vectors": [
+    {
+      "name": "comment",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000000d3001",
+        "type": "notification.created",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:31:00.000Z",
+        "traceId": "social-cmt-00000000000040008000000000d1001",
+        "producer": "kpss-social-api",
+        "payload": {
+          "sourceContext": "social",
+          "sourceKey": "social.comment:00000000-0000-4000-8000-0000000d1001",
+          "recipientUserId": "00000000-0000-4000-8000-0000000c2001",
+          "kind": "social.comment",
+          "params": {
+            "actorUserId": "00000000-0000-4000-8000-0000000d2001",
+            "postId": "00000000-0000-4000-8000-0000000d4001"
+          },
+          "occurredAt": "2026-11-18T09:31:00.000Z"
+        },
+        "correlationId": "social-cmt-00000000000040008000000000d1001",
+        "causationId": null,
+        "aggregateType": "notification-source",
+        "aggregateId": "social.comment:00000000-0000-4000-8000-0000000d1001"
+      }
+    },
+    {
+      "name": "follow-empty-params",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000000d3001",
+        "type": "notification.created",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:31:00.000Z",
+        "traceId": "social-cmt-00000000000040008000000000d1001",
+        "producer": "kpss-social-api",
+        "payload": {
+          "sourceContext": "social",
+          "sourceKey": "social.follow:k1",
+          "recipientUserId": "00000000-0000-4000-8000-0000000c2001",
+          "kind": "social.follow",
+          "params": {},
+          "occurredAt": "2026-11-18T09:31:00.000Z"
+        },
+        "correlationId": "social-cmt-00000000000040008000000000d1001",
+        "causationId": null,
+        "aggregateType": "notification-source",
+        "aggregateId": "social.follow:k1"
+      }
+    },
+    {
+      "name": "like-eight-params",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000000d3001",
+        "type": "notification.created",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:31:00.000Z",
+        "traceId": "social-cmt-00000000000040008000000000d1001",
+        "producer": "kpss-social-api",
+        "payload": {
+          "sourceContext": "social",
+          "sourceKey": "social.comment:00000000-0000-4000-8000-0000000d1001",
+          "recipientUserId": "00000000-0000-4000-8000-0000000c2001",
+          "kind": "social.like",
+          "params": {
+            "p0": "v",
+            "p1": "v",
+            "p2": "v",
+            "p3": "v",
+            "p4": "v",
+            "p5": "v",
+            "p6": "v",
+            "p7": "v"
+          },
+          "occurredAt": "2026-11-18T09:31:00.000Z"
+        },
+        "correlationId": "social-cmt-00000000000040008000000000d1001",
+        "causationId": null,
+        "aggregateType": "notification-source",
+        "aggregateId": "social.comment:00000000-0000-4000-8000-0000000d1001"
+      }
+    }
+  ],
+  "rejected": [
+    {
+      "name": "kind-mention",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000000d3001",
+        "type": "notification.created",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:31:00.000Z",
+        "traceId": "social-cmt-00000000000040008000000000d1001",
+        "producer": "kpss-social-api",
+        "payload": {
+          "sourceContext": "social",
+          "sourceKey": "social.comment:00000000-0000-4000-8000-0000000d1001",
+          "recipientUserId": "00000000-0000-4000-8000-0000000c2001",
+          "kind": "mention",
+          "params": {
+            "actorUserId": "00000000-0000-4000-8000-0000000d2001",
+            "postId": "00000000-0000-4000-8000-0000000d4001"
+          },
+          "occurredAt": "2026-11-18T09:31:00.000Z"
+        },
+        "correlationId": "social-cmt-00000000000040008000000000d1001",
+        "causationId": null,
+        "aggregateType": "notification-source",
+        "aggregateId": "social.comment:00000000-0000-4000-8000-0000000d1001"
+      }
+    },
+    {
+      "name": "kind-social-mention",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000000d3001",
+        "type": "notification.created",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:31:00.000Z",
+        "traceId": "social-cmt-00000000000040008000000000d1001",
+        "producer": "kpss-social-api",
+        "payload": {
+          "sourceContext": "social",
+          "sourceKey": "social.comment:00000000-0000-4000-8000-0000000d1001",
+          "recipientUserId": "00000000-0000-4000-8000-0000000c2001",
+          "kind": "social.mention",
+          "params": {
+            "actorUserId": "00000000-0000-4000-8000-0000000d2001",
+            "postId": "00000000-0000-4000-8000-0000000d4001"
+          },
+          "occurredAt": "2026-11-18T09:31:00.000Z"
+        },
+        "correlationId": "social-cmt-00000000000040008000000000d1001",
+        "causationId": null,
+        "aggregateType": "notification-source",
+        "aggregateId": "social.comment:00000000-0000-4000-8000-0000000d1001"
+      }
+    },
+    {
+      "name": "params-nine-entries",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000000d3001",
+        "type": "notification.created",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:31:00.000Z",
+        "traceId": "social-cmt-00000000000040008000000000d1001",
+        "producer": "kpss-social-api",
+        "payload": {
+          "sourceContext": "social",
+          "sourceKey": "social.comment:00000000-0000-4000-8000-0000000d1001",
+          "recipientUserId": "00000000-0000-4000-8000-0000000c2001",
+          "kind": "social.comment",
+          "params": {
+            "p0": "v",
+            "p1": "v",
+            "p2": "v",
+            "p3": "v",
+            "p4": "v",
+            "p5": "v",
+            "p6": "v",
+            "p7": "v",
+            "p8": "v"
+          },
+          "occurredAt": "2026-11-18T09:31:00.000Z"
+        },
+        "correlationId": "social-cmt-00000000000040008000000000d1001",
+        "causationId": null,
+        "aggregateType": "notification-source",
+        "aggregateId": "social.comment:00000000-0000-4000-8000-0000000d1001"
+      }
+    },
+    {
+      "name": "param-value-129",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000000d3001",
+        "type": "notification.created",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:31:00.000Z",
+        "traceId": "social-cmt-00000000000040008000000000d1001",
+        "producer": "kpss-social-api",
+        "payload": {
+          "sourceContext": "social",
+          "sourceKey": "social.comment:00000000-0000-4000-8000-0000000d1001",
+          "recipientUserId": "00000000-0000-4000-8000-0000000c2001",
+          "kind": "social.comment",
+          "params": {
+            "actorName": "€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€"
+          },
+          "occurredAt": "2026-11-18T09:31:00.000Z"
+        },
+        "correlationId": "social-cmt-00000000000040008000000000d1001",
+        "causationId": null,
+        "aggregateType": "notification-source",
+        "aggregateId": "social.comment:00000000-0000-4000-8000-0000000d1001"
+      }
+    },
+    {
+      "name": "param-key-33",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000000d3001",
+        "type": "notification.created",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:31:00.000Z",
+        "traceId": "social-cmt-00000000000040008000000000d1001",
+        "producer": "kpss-social-api",
+        "payload": {
+          "sourceContext": "social",
+          "sourceKey": "social.comment:00000000-0000-4000-8000-0000000d1001",
+          "recipientUserId": "00000000-0000-4000-8000-0000000c2001",
+          "kind": "social.comment",
+          "params": {
+            "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk": "v"
+          },
+          "occurredAt": "2026-11-18T09:31:00.000Z"
+        },
+        "correlationId": "social-cmt-00000000000040008000000000d1001",
+        "causationId": null,
+        "aggregateType": "notification-source",
+        "aggregateId": "social.comment:00000000-0000-4000-8000-0000000d1001"
+      }
+    },
+    {
+      "name": "param-key-not-identifier",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000000d3001",
+        "type": "notification.created",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:31:00.000Z",
+        "traceId": "social-cmt-00000000000040008000000000d1001",
+        "producer": "kpss-social-api",
+        "payload": {
+          "sourceContext": "social",
+          "sourceKey": "social.comment:00000000-0000-4000-8000-0000000d1001",
+          "recipientUserId": "00000000-0000-4000-8000-0000000c2001",
+          "kind": "social.comment",
+          "params": {
+            "actor name": "v"
+          },
+          "occurredAt": "2026-11-18T09:31:00.000Z"
+        },
+        "correlationId": "social-cmt-00000000000040008000000000d1001",
+        "causationId": null,
+        "aggregateType": "notification-source",
+        "aggregateId": "social.comment:00000000-0000-4000-8000-0000000d1001"
+      }
+    },
+    {
+      "name": "param-value-not-string",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000000d3001",
+        "type": "notification.created",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:31:00.000Z",
+        "traceId": "social-cmt-00000000000040008000000000d1001",
+        "producer": "kpss-social-api",
+        "payload": {
+          "sourceContext": "social",
+          "sourceKey": "social.comment:00000000-0000-4000-8000-0000000d1001",
+          "recipientUserId": "00000000-0000-4000-8000-0000000c2001",
+          "kind": "social.comment",
+          "params": {
+            "count": 3
+          },
+          "occurredAt": "2026-11-18T09:31:00.000Z"
+        },
+        "correlationId": "social-cmt-00000000000040008000000000d1001",
+        "causationId": null,
+        "aggregateType": "notification-source",
+        "aggregateId": "social.comment:00000000-0000-4000-8000-0000000d1001"
+      }
+    },
+    {
+      "name": "source-key-129",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000000d3001",
+        "type": "notification.created",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:31:00.000Z",
+        "traceId": "social-cmt-00000000000040008000000000d1001",
+        "producer": "kpss-social-api",
+        "payload": {
+          "sourceContext": "social",
+          "sourceKey": "€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€",
+          "recipientUserId": "00000000-0000-4000-8000-0000000c2001",
+          "kind": "social.comment",
+          "params": {
+            "actorUserId": "00000000-0000-4000-8000-0000000d2001",
+            "postId": "00000000-0000-4000-8000-0000000d4001"
+          },
+          "occurredAt": "2026-11-18T09:31:00.000Z"
+        },
+        "correlationId": "social-cmt-00000000000040008000000000d1001",
+        "causationId": null,
+        "aggregateType": "notification-source",
+        "aggregateId": "social.comment:00000000-0000-4000-8000-0000000d1001"
+      }
+    },
+    {
+      "name": "source-key-empty",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000000d3001",
+        "type": "notification.created",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:31:00.000Z",
+        "traceId": "social-cmt-00000000000040008000000000d1001",
+        "producer": "kpss-social-api",
+        "payload": {
+          "sourceContext": "social",
+          "sourceKey": "",
+          "recipientUserId": "00000000-0000-4000-8000-0000000c2001",
+          "kind": "social.comment",
+          "params": {
+            "actorUserId": "00000000-0000-4000-8000-0000000d2001",
+            "postId": "00000000-0000-4000-8000-0000000d4001"
+          },
+          "occurredAt": "2026-11-18T09:31:00.000Z"
+        },
+        "correlationId": "social-cmt-00000000000040008000000000d1001",
+        "causationId": null,
+        "aggregateType": "notification-source",
+        "aggregateId": "social.comment:00000000-0000-4000-8000-0000000d1001"
+      }
+    },
+    {
+      "name": "unknown-source-context",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000000d3001",
+        "type": "notification.created",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:31:00.000Z",
+        "traceId": "social-cmt-00000000000040008000000000d1001",
+        "producer": "kpss-social-api",
+        "payload": {
+          "sourceContext": "game",
+          "sourceKey": "social.comment:00000000-0000-4000-8000-0000000d1001",
+          "recipientUserId": "00000000-0000-4000-8000-0000000c2001",
+          "kind": "social.comment",
+          "params": {
+            "actorUserId": "00000000-0000-4000-8000-0000000d2001",
+            "postId": "00000000-0000-4000-8000-0000000d4001"
+          },
+          "occurredAt": "2026-11-18T09:31:00.000Z"
+        },
+        "correlationId": "social-cmt-00000000000040008000000000d1001",
+        "causationId": null,
+        "aggregateType": "notification-source",
+        "aggregateId": "social.comment:00000000-0000-4000-8000-0000000d1001"
+      }
+    },
+    {
+      "name": "recipient-not-uuid",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000000d3001",
+        "type": "notification.created",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:31:00.000Z",
+        "traceId": "social-cmt-00000000000040008000000000d1001",
+        "producer": "kpss-social-api",
+        "payload": {
+          "sourceContext": "social",
+          "sourceKey": "social.comment:00000000-0000-4000-8000-0000000d1001",
+          "recipientUserId": "user-1",
+          "kind": "social.comment",
+          "params": {
+            "actorUserId": "00000000-0000-4000-8000-0000000d2001",
+            "postId": "00000000-0000-4000-8000-0000000d4001"
+          },
+          "occurredAt": "2026-11-18T09:31:00.000Z"
+        },
+        "correlationId": "social-cmt-00000000000040008000000000d1001",
+        "causationId": null,
+        "aggregateType": "notification-source",
+        "aggregateId": "social.comment:00000000-0000-4000-8000-0000000d1001"
+      }
+    },
+    {
+      "name": "payload-extra-key",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000000d3001",
+        "type": "notification.created",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:31:00.000Z",
+        "traceId": "social-cmt-00000000000040008000000000d1001",
+        "producer": "kpss-social-api",
+        "payload": {
+          "sourceContext": "social",
+          "sourceKey": "social.comment:00000000-0000-4000-8000-0000000d1001",
+          "recipientUserId": "00000000-0000-4000-8000-0000000c2001",
+          "kind": "social.comment",
+          "params": {
+            "actorUserId": "00000000-0000-4000-8000-0000000d2001",
+            "postId": "00000000-0000-4000-8000-0000000d4001"
+          },
+          "occurredAt": "2026-11-18T09:31:00.000Z",
+          "email": "a@example.invalid"
+        },
+        "correlationId": "social-cmt-00000000000040008000000000d1001",
+        "causationId": null,
+        "aggregateType": "notification-source",
+        "aggregateId": "social.comment:00000000-0000-4000-8000-0000000d1001"
+      }
+    },
+    {
+      "name": "wrong-aggregate-type",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000000d3001",
+        "type": "notification.created",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:31:00.000Z",
+        "traceId": "social-cmt-00000000000040008000000000d1001",
+        "producer": "kpss-social-api",
+        "payload": {
+          "sourceContext": "social",
+          "sourceKey": "social.comment:00000000-0000-4000-8000-0000000d1001",
+          "recipientUserId": "00000000-0000-4000-8000-0000000c2001",
+          "kind": "social.comment",
+          "params": {
+            "actorUserId": "00000000-0000-4000-8000-0000000d2001",
+            "postId": "00000000-0000-4000-8000-0000000d4001"
+          },
+          "occurredAt": "2026-11-18T09:31:00.000Z"
+        },
+        "correlationId": "social-cmt-00000000000040008000000000d1001",
+        "causationId": null,
+        "aggregateType": "notification",
+        "aggregateId": "social.comment:00000000-0000-4000-8000-0000000d1001"
+      }
+    },
+    {
+      "name": "aggregate-id-129",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000000d3001",
+        "type": "notification.created",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:31:00.000Z",
+        "traceId": "social-cmt-00000000000040008000000000d1001",
+        "producer": "kpss-social-api",
+        "payload": {
+          "sourceContext": "social",
+          "sourceKey": "social.comment:00000000-0000-4000-8000-0000000d1001",
+          "recipientUserId": "00000000-0000-4000-8000-0000000c2001",
+          "kind": "social.comment",
+          "params": {
+            "actorUserId": "00000000-0000-4000-8000-0000000d2001",
+            "postId": "00000000-0000-4000-8000-0000000d4001"
+          },
+          "occurredAt": "2026-11-18T09:31:00.000Z"
+        },
+        "correlationId": "social-cmt-00000000000040008000000000d1001",
+        "causationId": null,
+        "aggregateType": "notification-source",
+        "aggregateId": "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk"
+      }
+    },
+    {
+      "name": "version-major-2",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000000d3001",
+        "type": "notification.created",
+        "version": "2.0.0",
+        "occurredAt": "2026-11-18T09:31:00.000Z",
+        "traceId": "social-cmt-00000000000040008000000000d1001",
+        "producer": "kpss-social-api",
+        "payload": {
+          "sourceContext": "social",
+          "sourceKey": "social.comment:00000000-0000-4000-8000-0000000d1001",
+          "recipientUserId": "00000000-0000-4000-8000-0000000c2001",
+          "kind": "social.comment",
+          "params": {
+            "actorUserId": "00000000-0000-4000-8000-0000000d2001",
+            "postId": "00000000-0000-4000-8000-0000000d4001"
+          },
+          "occurredAt": "2026-11-18T09:31:00.000Z"
+        },
+        "correlationId": "social-cmt-00000000000040008000000000d1001",
+        "causationId": null,
+        "aggregateType": "notification-source",
+        "aggregateId": "social.comment:00000000-0000-4000-8000-0000000d1001"
+      }
+    },
+    {
+      "name": "wrong-type",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000000d3001",
+        "type": "notification.sent",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:31:00.000Z",
+        "traceId": "social-cmt-00000000000040008000000000d1001",
+        "producer": "kpss-social-api",
+        "payload": {
+          "sourceContext": "social",
+          "sourceKey": "social.comment:00000000-0000-4000-8000-0000000d1001",
+          "recipientUserId": "00000000-0000-4000-8000-0000000c2001",
+          "kind": "social.comment",
+          "params": {
+            "actorUserId": "00000000-0000-4000-8000-0000000d2001",
+            "postId": "00000000-0000-4000-8000-0000000d4001"
+          },
+          "occurredAt": "2026-11-18T09:31:00.000Z"
+        },
+        "correlationId": "social-cmt-00000000000040008000000000d1001",
+        "causationId": null,
+        "aggregateType": "notification-source",
+        "aggregateId": "social.comment:00000000-0000-4000-8000-0000000d1001"
+      }
+    }
+  ]
+}

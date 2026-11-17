@@ -1642,6 +1642,148 @@ data class QuestionBankPublishedOption(
     val text: String // required
 )
 
+// EventEnvelope narrowed to the `game.session.completed` fact in the strict enriched new-producer shape (M9.2). The envelope MAJOR is pinned to this contract's x-contract.version (1). The envelope stays open (tolerant reader); the payload is closed.
+data class GameSessionCompletedEvent(
+    val eventId: String, // required
+    val type: GameSessionCompletedEventType, // required
+    val version: String, // required
+    val occurredAt: String, // required
+    val traceId: String, // required
+    val producer: String, // required
+    val payload: GameSessionCompletedPayload, // required
+    val correlationId: String, // required
+    val causationId: String?, // required, nullable
+    val aggregateType: GameSessionCompletedAggregateType, // required
+    val aggregateId: String, // required
+    val aggregateVersion: Long? = null, // optional
+    val traceparent: String? = null, // optional
+    val tracestate: String? = null // optional
+)
+
+// Discriminant literal (= `EVENT_TYPES.GAME_SESSION_COMPLETED`).
+enum class GameSessionCompletedEventType(val wireValue: String) {
+    GameSessionCompleted("game.session.completed");
+
+    companion object {
+        fun fromWire(value: String): GameSessionCompletedEventType =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown GameSessionCompletedEventType wire value: $value")
+    }
+}
+
+// The aggregate kind: one game session.
+enum class GameSessionCompletedAggregateType(val wireValue: String) {
+    GameSession("game-session");
+
+    companion object {
+        fun fromWire(value: String): GameSessionCompletedAggregateType =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown GameSessionCompletedAggregateType wire value: $value")
+    }
+}
+
+// The game mode of the session (the hand-written `GameMode`).
+enum class GameSessionCompletedMode(val wireValue: String) {
+    HizliTur("hizli-tur");
+
+    companion object {
+        fun fromWire(value: String): GameSessionCompletedMode =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown GameSessionCompletedMode wire value: $value")
+    }
+}
+
+// Bounded, CLOSED payload: stable identifiers plus the server-computed result summary of the committed finalization (§C9.1). No answers, no answer key, no scope slugs.
+data class GameSessionCompletedPayload(
+    val sessionId: String, // required
+    val userId: String, // required
+    val mode: GameSessionCompletedMode, // required
+    val finalizationVersion: Long, // required
+    val totalScore: Long, // required
+    val correctCount: Long, // required
+    val wrongCount: Long, // required
+    val isPerfect: Boolean, // required
+    val durationMs: Long, // required
+    val completedAt: String // required
+)
+
+// EventEnvelope narrowed to the `notification.created` fact in the strict enriched new-producer shape (M9.2). The envelope MAJOR is pinned to this contract's x-contract.version (1). The envelope stays open (tolerant reader); the payload is closed.
+data class NotificationCreatedEvent(
+    val eventId: String, // required
+    val type: NotificationCreatedEventType, // required
+    val version: String, // required
+    val occurredAt: String, // required
+    val traceId: String, // required
+    val producer: String, // required
+    val payload: NotificationCreatedPayload, // required
+    val correlationId: String, // required
+    val causationId: String?, // required, nullable
+    val aggregateType: NotificationCreatedAggregateType, // required
+    val aggregateId: String, // required
+    val aggregateVersion: Long? = null, // optional
+    val traceparent: String? = null, // optional
+    val tracestate: String? = null // optional
+)
+
+// Discriminant literal for this event contract.
+enum class NotificationCreatedEventType(val wireValue: String) {
+    NotificationCreated("notification.created");
+
+    companion object {
+        fun fromWire(value: String): NotificationCreatedEventType =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown NotificationCreatedEventType wire value: $value")
+    }
+}
+
+// The aggregate kind: the producer-side fact that caused the notification, identified by `sourceKey`.
+enum class NotificationCreatedAggregateType(val wireValue: String) {
+    NotificationSource("notification-source");
+
+    companion object {
+        fun fromWire(value: String): NotificationCreatedAggregateType =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown NotificationCreatedAggregateType wire value: $value")
+    }
+}
+
+// The producing context. v1: `social` only.
+enum class NotificationSourceContext(val wireValue: String) {
+    Social("social");
+
+    companion object {
+        fun fromWire(value: String): NotificationSourceContext =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown NotificationSourceContext wire value: $value")
+    }
+}
+
+// What happened (closed v1 vocabulary, D-W11-14). `mention` has no producer and is excluded.
+enum class NotificationKind(val wireValue: String) {
+    SocialFollow("social.follow"),
+    SocialComment("social.comment"),
+    SocialLike("social.like");
+
+    companion object {
+        fun fromWire(value: String): NotificationKind =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown NotificationKind wire value: $value")
+    }
+}
+
+// Template parameters of the notification: at most 8 entries; each key a 1–32 character ASCII identifier (`^[A-Za-z][A-Za-z0-9_]{0,31}$`), each value a string of at most 128 characters. Never a secret, token, e-mail address or raw content body.
+class NotificationParams
+
+// Bounded, CLOSED payload (§C9.1).
+data class NotificationCreatedPayload(
+    val sourceContext: NotificationSourceContext, // required
+    val sourceKey: String, // required
+    val recipientUserId: String, // required
+    val kind: NotificationKind, // required
+    val params: NotificationParams, // required
+    val occurredAt: String // required
+)
+
 // The LEARNER-FACING view of one QuestionVersion (Content Delivery, Node). CLOSED at every level. Carries the question exactly as a learner may see it BEFORE answering: the stem, the options {id, text} in the stored order, the difficulty, the measured concept ids and the rationale only when its release policy is ALWAYS (decision T7). Never the answer key, rubric, unreleased rationale or any correctness marker.
 data class LearnerQuestionArtifact(
     val questionVersionId: String, // required
@@ -2308,6 +2450,131 @@ data class QuestionBankPublishQuestionResponse(
     val publishSequence: Long, // required
     val contentHash: String, // required
     val status: QuestionBankStatus // required
+)
+
+// The finalization command. On the wire the `{sessionId}` path segment must equal `sessionId`. CLOSED.
+data class GameCoreFinalizeSessionRequest(
+    val sessionId: String, // required
+    val finalizationVersion: Long, // required
+    val source: GameCoreFinalizeSessionSource, // required
+    val evidence: GameCoreFinalizeEvidence, // required
+    val requestedAt: String // required
+)
+
+// Where the finalization comes from. `user-finish` — the bearer-scoped user `/finish` route (evidence built by the server from the stored answers; today's scoring). `realtime-game` — a service caller of the internal route (the server re-scores the evidence in order from its stored items).
+enum class GameCoreFinalizeSessionSource(val wireValue: String) {
+    UserFinish("user-finish"),
+    RealtimeGame("realtime-game");
+
+    companion object {
+        fun fromWire(value: String): GameCoreFinalizeSessionSource =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown GameCoreFinalizeSessionSource wire value: $value")
+    }
+}
+
+// The evidence the finalization is computed from. Its canonical JSON (keys sorted recursively, array order preserved) is the input of `evidenceDigest`. CLOSED.
+data class GameCoreFinalizeEvidence(
+    val answers: List<GameCoreFinalizeEvidenceAnswer> // required
+)
+
+// One answer of the evidence. It carries the CHOICE only, never a correctness flag, points, combo or the answer key: correctness is recomputed by the server from its stored session items. CLOSED.
+data class GameCoreFinalizeEvidenceAnswer(
+    val itemId: String, // required
+    val selectedIndex: Long?, // required, nullable
+    val elapsedMs: Long // required
+)
+
+// `COMMITTED` — this call committed the finalization. `ALREADY_COMMITTED` — an earlier call committed the same `(finalizationVersion, evidenceDigest)` (or, user path only, a result written before migration 0002 exists); the stored result is returned and nothing is written.
+enum class GameCoreFinalizeSessionStatus(val wireValue: String) {
+    COMMITTED("COMMITTED"),
+    ALREADYCOMMITTED("ALREADY_COMMITTED");
+
+    companion object {
+        fun fromWire(value: String): GameCoreFinalizeSessionStatus =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown GameCoreFinalizeSessionStatus wire value: $value")
+    }
+}
+
+// The command result: the stored finalization and its server-computed result. CLOSED.
+data class GameCoreFinalizeSessionResponse(
+    val sessionId: String, // required
+    val finalizationVersion: Long, // required
+    val status: GameCoreFinalizeSessionStatus, // required
+    val evidenceDigest: String, // required
+    val result: GameCoreFinalizeResult // required
+)
+
+// The game mode (the hand-written `GameMode` of @kpss/contracts game.ts).
+enum class GameCoreGameMode(val wireValue: String) {
+    HizliTur("hizli-tur");
+
+    companion object {
+        fun fromWire(value: String): GameCoreGameMode =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown GameCoreGameMode wire value: $value")
+    }
+}
+
+// The session scope kind (the discriminant of the hand-written `GameScope`).
+enum class GameCoreScopeMode(val wireValue: String) {
+    Karisik("karisik"),
+    Ders("ders"),
+    Konu("konu");
+
+    companion object {
+        fun fromWire(value: String): GameCoreScopeMode =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown GameCoreScopeMode wire value: $value")
+    }
+}
+
+// The session scope, as stored on the session (`game_sessions.scope`): `karisik` carries no slug, `ders` carries `subjectSlug`, `konu` carries `subjectSlug` and `topicSlug` (the hand-written `GameScope` union). CLOSED.
+data class GameCoreFinalizeScope(
+    val mode: GameCoreScopeMode, // required
+    val subjectSlug: String? = null, // optional
+    val topicSlug: String? = null // optional
+)
+
+// The server-computed game result (the `game_results` row; field-for-field the hand-written `GameResultDto`). Never computed from client-supplied scores. CLOSED.
+data class GameCoreFinalizeResult(
+    val sessionId: String, // required
+    val userId: String, // required
+    val mode: GameCoreGameMode, // required
+    val scope: GameCoreFinalizeScope, // required
+    val correctCount: Long, // required
+    val wrongCount: Long, // required
+    val accuracy: Long, // required
+    val bestCombo: Long, // required
+    val basePoints: Long, // required
+    val comboPoints: Long, // required
+    val perfectBonus: Long, // required
+    val totalScore: Long, // required
+    val isPerfect: Boolean, // required
+    val durationMs: Long, // required
+    val createdAt: String // required
+)
+
+// The typed failures. `FINALIZATION_CONFLICT` (409) — a different evidence digest under the stored version, any other version after a commit, or (service path) a pre-0002 stored result; carries `storedVersion`. `SESSION_NOT_FOUND` (404) — no such session for the caller. `SESSION_NOT_FINALIZABLE` (409) — the session is `abandoned` or `expired`. `EVIDENCE_INVALID` (400) — the evidence names an item outside the session, repeats an `itemId`, or violates this schema; nothing is written.
+enum class GameCoreFinalizeSessionFailureCode(val wireValue: String) {
+    FINALIZATIONCONFLICT("FINALIZATION_CONFLICT"),
+    SESSIONNOTFOUND("SESSION_NOT_FOUND"),
+    SESSIONNOTFINALIZABLE("SESSION_NOT_FINALIZABLE"),
+    EVIDENCEINVALID("EVIDENCE_INVALID");
+
+    companion object {
+        fun fromWire(value: String): GameCoreFinalizeSessionFailureCode =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown GameCoreFinalizeSessionFailureCode wire value: $value")
+    }
+}
+
+// The typed failure detail of the command. `storedVersion` is present exactly when `code` is `FINALIZATION_CONFLICT`: the stored finalization version, or `null` when the stored result predates migration 0002 (no finalization row). CLOSED.
+data class GameCoreFinalizeSessionFailure(
+    val code: GameCoreFinalizeSessionFailureCode, // required
+    val message: String, // required
+    val storedVersion: Long? = null // optional, nullable
 )
 
 // Query parameters. `today` defaults to the server's current date when omitted.

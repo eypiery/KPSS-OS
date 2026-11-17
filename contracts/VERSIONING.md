@@ -237,6 +237,23 @@ for the store, a new `manifestVersion` / `pointerVersion` literal), never an add
 artifact kind or a visibility change of a kind is likewise a new version (D-W6-13 is
 schema-enforced).
 
+### Explicit exception — the closed Wave 11 command and event payloads (W11-C)
+
+`docs/architecture/WAVE11_EXECUTION_BRIEF.md` §4 "W11-C" fixes these shapes CLOSED
+(`additionalProperties: false`) so that no client-claimed score, correctness flag or answer key can
+ride along and so that the outbox envelope size stays bounded:
+
+- every object `$def` of `commands/game-core.finalize-session.v1.json` (request, evidence, answer,
+  response, result, scope, failure);
+- `GameSessionCompletedPayload` (`events/game-session-completed.v1.json`) and
+  `NotificationCreatedPayload` (`events/notification-created.v1.json`); the only open map is
+  `NotificationParams` (identifier keys, string values, <= 8 entries). The two envelopes stay open
+  (tolerant reader) on top of `EventEnvelope`.
+
+A field added to any of these later is a **deliberate contract change** (a new versioned file), never
+an additive one. A new notification `kind` or `sourceContext` is likewise a new version (the v1
+vocabulary is closed, D-W11-14).
+
 ## Breaking change — NEW versioned file
 
 - remove or rename a field, or make an optional field required;

@@ -649,7 +649,10 @@ describe("neutral contract pipeline — M5: Java/Kotlin/Go semantic gates", () =
     if (onPath("javac")) {
       const out = await mkdtemp(path.join(os.tmpdir(), "kpss-javac-"));
       tmpDirs.push(out);
-      const res = spawnSync("javac", ["-d", out, ...javaFiles], { encoding: "utf8" });
+      // @argfile: the absolute paths of 300+ generated files exceed the Windows 32 767-char command line (W11-C, 2026-11-18)
+      const argFile = path.join(out, "javac-sources.txt");
+      await writeFile(argFile, javaFiles.map((f) => `"${f.split(path.sep).join("/")}"`).join("\n"), "utf8");
+      const res = spawnSync("javac", ["-d", out, `@${argFile}`], { encoding: "utf8" });
       expect(res.status, `javac:\n${res.stderr}`).toBe(0);
     }
     if (onPath("go")) {
@@ -942,7 +945,9 @@ describe("neutral contract pipeline — version metadata + exposure", () => {
     // artifacts and the KE assessment learner projection (no transport bound).
     // W6-C (WAVE6_EXECUTION_BRIEF §4): + knowledgeEngine.deliveryProjection / contentDelivery.generation (shared) +
     // knowledgeEngine.getContentVersionDelivery / questionBank.getLearnerQuestionArtifact (queries, internal GET, off by default).
-    expect(generated.NEUTRAL_CONTRACT_MANIFEST.length).toBe(58);
+    // W11-C (WAVE11_EXECUTION_BRIEF §4): + gameCore.finalizeSession (command, internal route off by default) +
+    // game.session.completed / notification.created (events, platform_event_backbone, relays off by default).
+    expect(generated.NEUTRAL_CONTRACT_MANIFEST.length).toBe(61);
     expect(NEUTRAL_CONTRACT_MANIFEST.map((e) => e.kind).sort()).toEqual([
       "command", // progress.submitSrReview
       "command", // account.requestAccountDeletion
@@ -956,6 +961,7 @@ describe("neutral contract pipeline — version metadata + exposure", () => {
       "command", // questionBank.submitQuestionForReview (W5-L)
       "command", // questionBank.reviewQuestion (W5-L) — four-eyes
       "command", // questionBank.publishQuestion (W5-L) — immutable QuestionVersion + secret + outbox in one tx
+      "command", // gameCore.finalizeSession (W11-C) — transactional, idempotent FinalizeGameSession; internal route off by default
       "event", // study.session.completed v1 (historical Core)
       "event", // study.session.completed v2 (Progress) — one eventType, two contract majors
       "event", // study.session.changed v1 (W4-A) — a distinct semantic fact on an ordered learner stream
@@ -974,6 +980,8 @@ describe("neutral contract pipeline — version metadata + exposure", () => {
       "event", // knowledge_engine.legacy.mutation_recorded v1 (W5-C) — the Core KE fact on the one global authoring stream
       "event", // knowledge_engine.content_version.published v1 (W5-C) — Spring ContentVersion identity + hash, no body
       "event", // question_bank.question_version.published v1 (W5-L) — identity + learner-safe fields, closed, no answer key
+      "event", // game.session.completed v1 (W11-C) — after the FinalizeGameSession commit, via the game outbox
+      "event", // notification.created v1 (W11-C) — Social outbox → platform_event_backbone → Notifications
       "event-envelope",
       "query", // progress.getDueReviewsSummary
       "query", // examCatalog.getExamVersion

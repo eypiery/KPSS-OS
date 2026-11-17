@@ -1275,3 +1275,82 @@ export type _NegW6cQbResponseAnswerKey = Expect<Equal<keyof neutral.QuestionBank
 // prettier-ignore
 // @ts-expect-error — the catalog carries NO question text
 export type _NegW6cCatalogItems = Expect<Equal<keyof neutral.DeliveryCatalogArtifact, keyof neutral.DeliveryCatalogArtifact | "items">>;
+
+// --- W11-C: FinalizeGameSession command + game.session.completed + notification.created (WAVE11_EXECUTION_BRIEF §4 "W11-C")
+// The hand-written mirrors equal (or, where the hand-written shape is a stricter TS union / map, are assignable to and
+// key-equal with) the generated neutral types; the runtime vocabularies equal the generated unions; the predicates
+// narrow to the mirror types; the evidence answer carries the CHOICE only (no answer key, no correctness, no score).
+import type {
+  GAME_CORE_FINALIZE_SESSION_FAILURE_CODES as W11cFailureCodes,
+  GAME_CORE_FINALIZE_SESSION_SOURCES as W11cSources,
+  GAME_CORE_FINALIZE_SESSION_STATUSES as W11cStatuses,
+  GameCoreFinalizeEvidence as W11cEvidence,
+  GameCoreFinalizeEvidenceAnswer as W11cAnswer,
+  GameCoreFinalizeResult as W11cResult,
+  GameCoreFinalizeSessionFailure as W11cFailure,
+  GameCoreFinalizeSessionRequest as W11cRequest,
+  GameCoreFinalizeSessionResponse as W11cResponse,
+  isGameCoreFinalizeSessionFailure as W11cFailureGuard,
+  isGameCoreFinalizeSessionRequest as W11cRequestGuard,
+  isGameCoreFinalizeSessionResponse as W11cResponseGuard,
+} from "./game-finalize-session.js";
+import type {
+  GameSessionCompletedV1Event as W11cGameEvent,
+  GameSessionCompletedV1Payload as W11cGamePayload,
+  validateGameSessionCompletedV1Event as W11cGameEventGuard,
+} from "./game-session-completed-events.js";
+import type {
+  NOTIFICATION_KINDS as W11cKinds,
+  NOTIFICATION_SOURCE_CONTEXTS as W11cSourceContexts,
+  NotificationCreatedV1Event as W11cNotifEvent,
+  NotificationCreatedV1Payload as W11cNotifPayload,
+  validateNotificationCreatedV1Event as W11cNotifEventGuard,
+} from "./notification-created-events.js";
+import type { GameResultDto as W11cLegacyGameResult, GameScope as W11cLegacyScope } from "./game.js";
+
+export type _W11cSources = Expect<Equal<(typeof W11cSources)[number], neutral.GameCoreFinalizeSessionSource>>;
+export type _W11cStatuses = Expect<Equal<(typeof W11cStatuses)[number], neutral.GameCoreFinalizeSessionStatus>>;
+export type _W11cFailureCodes = Expect<Equal<(typeof W11cFailureCodes)[number], neutral.GameCoreFinalizeSessionFailureCode>>;
+export type _W11cKinds = Expect<Equal<(typeof W11cKinds)[number], neutral.NotificationKind>>;
+export type _W11cSourceContexts = Expect<Equal<(typeof W11cSourceContexts)[number], neutral.NotificationSourceContext>>;
+export type _W11cAnswer = Expect<Equal<W11cAnswer, neutral.GameCoreFinalizeEvidenceAnswer>>;
+export type _W11cEvidence = Expect<Equal<W11cEvidence, neutral.GameCoreFinalizeEvidence>>;
+export type _W11cRequest = Expect<Equal<W11cRequest, neutral.GameCoreFinalizeSessionRequest>>;
+export type _W11cFailure = Expect<Equal<W11cFailure, neutral.GameCoreFinalizeSessionFailure>>;
+export type _W11cGamePayload = Expect<Equal<W11cGamePayload, neutral.GameSessionCompletedPayload>>;
+// the result IS the hand-written GameResultDto; its GameScope union is a stricter form of the neutral closed scope object
+export type _W11cResultIsLegacy = Expect<Equal<W11cResult, W11cLegacyGameResult>>;
+export type _W11cResultAssignable = Expect<Assignable<W11cResult, neutral.GameCoreFinalizeResult>>;
+export type _W11cResultKeys = Expect<Equal<keyof W11cResult, keyof neutral.GameCoreFinalizeResult>>;
+export type _W11cScopeAssignable = Expect<Assignable<W11cLegacyScope, neutral.GameCoreFinalizeScope>>;
+export type _W11cResponseAssignable = Expect<Assignable<W11cResponse, neutral.GameCoreFinalizeSessionResponse>>;
+export type _W11cResponseKeys = Expect<Equal<keyof W11cResponse, keyof neutral.GameCoreFinalizeSessionResponse>>;
+// the params map: Record<string, string> is the stricter TS form of the generated index signature
+export type _W11cNotifPayloadAssignable = Expect<Assignable<W11cNotifPayload, neutral.NotificationCreatedPayload>>;
+export type _W11cNotifPayloadKeys = Expect<Equal<keyof W11cNotifPayload, keyof neutral.NotificationCreatedPayload>>;
+export type _W11cGameEventAssignable = Expect<Assignable<W11cGameEvent, neutral.EventEnvelope>>;
+export type _W11cNotifEventAssignable = Expect<Assignable<W11cNotifEvent, neutral.EventEnvelope>>;
+export type _W11cRequestGuardNarrows = Expect<Equal<W5lGuarded<typeof W11cRequestGuard>, W11cRequest>>;
+export type _W11cResponseGuardNarrows = Expect<Equal<W5lGuarded<typeof W11cResponseGuard>, W11cResponse>>;
+export type _W11cFailureGuardNarrows = Expect<Equal<W5lGuarded<typeof W11cFailureGuard>, W11cFailure>>;
+export type _W11cGameEventGuardNarrows = Expect<Equal<W5lGuarded<typeof W11cGameEventGuard>, W11cGameEvent>>;
+export type _W11cNotifEventGuardNarrows = Expect<Equal<W5lGuarded<typeof W11cNotifEventGuard>, W11cNotifEvent>>;
+export type _W11cAnswerKeys = Expect<Equal<keyof neutral.GameCoreFinalizeEvidenceAnswer, "itemId" | "selectedIndex" | "elapsedMs">>;
+export type _W11cGamePayloadKeys = Expect<
+  Equal<
+    keyof neutral.GameSessionCompletedPayload,
+    "sessionId" | "userId" | "mode" | "finalizationVersion" | "totalScore" | "correctCount" | "wrongCount" | "isPerfect" | "durationMs" | "completedAt"
+  >
+>;
+export type _W11cNotifPayloadKeyList = Expect<
+  Equal<keyof neutral.NotificationCreatedPayload, "sourceContext" | "sourceKey" | "recipientUserId" | "kind" | "params" | "occurredAt">
+>;
+// prettier-ignore
+// @ts-expect-error — an evidence answer carries NO answer key (correctness is recomputed by the owner)
+export type _NegW11cAnswerKey = Expect<Equal<keyof neutral.GameCoreFinalizeEvidenceAnswer, keyof neutral.GameCoreFinalizeEvidenceAnswer | "correctIndex">>;
+// prettier-ignore
+// @ts-expect-error — an evidence answer carries NO client-claimed correctness or score
+export type _NegW11cAnswerScore = Expect<Equal<keyof neutral.GameCoreFinalizeEvidenceAnswer, keyof neutral.GameCoreFinalizeEvidenceAnswer | "isCorrect" | "points">>;
+// prettier-ignore
+// @ts-expect-error — `mention` is not a v1 notification kind (no producer, D-W11-14)
+export type _NegW11cMention = Expect<Assignable<"mention", neutral.NotificationKind>>;

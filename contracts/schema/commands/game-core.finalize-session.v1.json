@@ -1,0 +1,223 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.kpss-os.dev/schema/commands/game-core.finalize-session.v1.json",
+  "title": "gameCore.finalizeSession command (v1)",
+  "description": "W11-C (WAVE11_EXECUTION_BRIEF §4 'W11-C' / 'W11-G'; D-W11-12, D-W11-13; MIGRATION_ROADMAP §M25 / §M33 / §M42). The transactional, idempotent `FinalizeGameSession` command of Game Core: ONE finalization per game session, committed in ONE transaction with its `game_results` row and its `game.session.completed` outbox row. EVIDENCE: an ORDERED answer list (array order = answer order; order is significant because combo scoring depends on it). Client scores are NEVER trusted: the server scores from its own stored items. EVIDENCE DIGEST: sha256 over the canonical JSON of the `evidence` object (object keys sorted recursively, ARRAY ORDER PRESERVED); the same answers in a different order have a different digest. DEDUP: one finalization per `sessionId` (first commit wins); a replay with the same `(finalizationVersion, evidenceDigest)` answers `ALREADY_COMMITTED` with the stored result; a different digest under the same version, or any other version after a commit, is `FINALIZATION_CONFLICT` naming the stored version. SOURCES: `user-finish` (the user `/finish` route builds the evidence from the stored answers in repository order and keeps today's scoring) and `realtime-game` (a service caller; the server re-scores in evidence order). FINALIZABLE STATES: `active` and `completed` with no finalization and no result; `abandoned` / `expired` → `SESSION_NOT_FINALIZABLE`. UNIQUE `itemId`: JSON Schema cannot express uniqueness of one property across array items; `uniqueItems` rejects an exact duplicate answer and the runtime predicate (`isGameCoreFinalizeSessionRequest`) and the owner reject any repeated `itemId` (`EVIDENCE_INVALID`). CLOSED (additionalProperties: false) at every level (contracts/VERSIONING.md W11-C exception). The answer key never appears here: an answer carries the choice only.",
+  "x-contract": {
+    "kind": "command",
+    "name": "gameCore.finalizeSession",
+    "version": 1,
+    "transport": "POST /v1/internal/game/sessions/{sessionId}/finalize (game-api, W11-G) — directed internal command, service-authenticated against the caller registry read in services/game-api/src/config.ts from GAME_SERVICE_AUTH_CALLERS_JSON. OFF BY DEFAULT: the route is registered only when GAME_FINALIZE_COMMAND_ENABLED=1; no real caller exists before Go (Wave 12). The user route POST /v1/sessions/{id}/finish (bearer) runs the same command in-process with source `user-finish` and keeps its FinishGameSessionResponse shape. Failure mapping: EVIDENCE_INVALID → 400, SESSION_NOT_FOUND → 404, SESSION_NOT_FINALIZABLE → 409, FINALIZATION_CONFLICT → 409 (carrying `storedVersion`).",
+    "retrySafety": "IDEMPOTENT. One finalization row per sessionId; a retry with the same (finalizationVersion, evidenceDigest) returns ALREADY_COMMITTED with the stored result and writes nothing; a conflicting retry returns FINALIZATION_CONFLICT and writes nothing. The finalization, the result row and the game.session.completed outbox row commit in one transaction or not at all.",
+    "compatibility": "tolerant-reader",
+    "milestone": "W11-C"
+  },
+  "$defs": {
+    "GameCoreFinalizeSessionRequest": {
+      "title": "GameCoreFinalizeSessionRequest",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The finalization command. On the wire the `{sessionId}` path segment must equal `sessionId`. CLOSED.",
+      "properties": {
+        "sessionId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "The game session to finalize (`game_sessions.id`)."
+        },
+        "finalizationVersion": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647,
+          "description": "The finalization version (an integer >= 1; the user path always sends 1). Stored as `game_session_finalizations.finalization_version INT CHECK > 0`."
+        },
+        "source": { "$ref": "#/$defs/GameCoreFinalizeSessionSource" },
+        "evidence": { "$ref": "#/$defs/GameCoreFinalizeEvidence" },
+        "requestedAt": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/IsoDateTime",
+          "description": "When the caller issued the command (ISO-8601 UTC). Informational: never part of the evidence digest, never used for scoring."
+        }
+      },
+      "required": ["sessionId", "finalizationVersion", "source", "evidence", "requestedAt"]
+    },
+    "GameCoreFinalizeSessionSource": {
+      "title": "GameCoreFinalizeSessionSource",
+      "type": "string",
+      "enum": ["user-finish", "realtime-game"],
+      "description": "Where the finalization comes from. `user-finish` — the bearer-scoped user `/finish` route (evidence built by the server from the stored answers; today's scoring). `realtime-game` — a service caller of the internal route (the server re-scores the evidence in order from its stored items)."
+    },
+    "GameCoreFinalizeEvidence": {
+      "title": "GameCoreFinalizeEvidence",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The evidence the finalization is computed from. Its canonical JSON (keys sorted recursively, array order preserved) is the input of `evidenceDigest`. CLOSED.",
+      "properties": {
+        "answers": {
+          "type": "array",
+          "maxItems": 200,
+          "uniqueItems": true,
+          "x-unique-by": "itemId",
+          "items": { "$ref": "#/$defs/GameCoreFinalizeEvidenceAnswer" },
+          "description": "The answers in ANSWER ORDER (array order is significant: combo scoring depends on it). At most 200. Every `itemId` occurs at most once (enforced by the runtime predicate and the owner; JSON Schema rejects only an exact duplicate answer)."
+        }
+      },
+      "required": ["answers"]
+    },
+    "GameCoreFinalizeEvidenceAnswer": {
+      "title": "GameCoreFinalizeEvidenceAnswer",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One answer of the evidence. It carries the CHOICE only, never a correctness flag, points, combo or the answer key: correctness is recomputed by the server from its stored session items. CLOSED.",
+      "properties": {
+        "itemId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "The session item answered (`game_answers.item_id VARCHAR(64)`); must be an item of the session, else `EVIDENCE_INVALID`."
+        },
+        "selectedIndex": {
+          "type": ["integer", "null"],
+          "minimum": -32768,
+          "maximum": 32767,
+          "description": "The selected option index, or `null` for a timeout. The `game_answers.selected_index SMALLINT` domain; an index outside the item's options is simply a wrong answer."
+        },
+        "elapsedMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647,
+          "description": "Milliseconds the learner spent on the item (`game_answers.elapsed_ms INTEGER`, >= 0)."
+        }
+      },
+      "required": ["itemId", "selectedIndex", "elapsedMs"]
+    },
+    "GameCoreFinalizeSessionStatus": {
+      "title": "GameCoreFinalizeSessionStatus",
+      "type": "string",
+      "enum": ["COMMITTED", "ALREADY_COMMITTED"],
+      "description": "`COMMITTED` — this call committed the finalization. `ALREADY_COMMITTED` — an earlier call committed the same `(finalizationVersion, evidenceDigest)` (or, user path only, a result written before migration 0002 exists); the stored result is returned and nothing is written."
+    },
+    "GameCoreEvidenceDigest": {
+      "title": "GameCoreEvidenceDigest",
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "Lower-case hex sha256 of the canonical JSON of the evidence (keys sorted recursively, array order preserved). Stored as `game_session_finalizations.evidence_digest CHAR(64)`."
+    },
+    "GameCoreFinalizeSessionResponse": {
+      "title": "GameCoreFinalizeSessionResponse",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The command result: the stored finalization and its server-computed result. CLOSED.",
+      "properties": {
+        "sessionId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "Echo of the finalized session."
+        },
+        "finalizationVersion": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647,
+          "description": "The STORED finalization version."
+        },
+        "status": { "$ref": "#/$defs/GameCoreFinalizeSessionStatus" },
+        "evidenceDigest": { "$ref": "#/$defs/GameCoreEvidenceDigest" },
+        "result": { "$ref": "#/$defs/GameCoreFinalizeResult" }
+      },
+      "required": ["sessionId", "finalizationVersion", "status", "evidenceDigest", "result"]
+    },
+    "GameCoreGameMode": {
+      "title": "GameCoreGameMode",
+      "type": "string",
+      "enum": ["hizli-tur"],
+      "description": "The game mode (the hand-written `GameMode` of @kpss/contracts game.ts)."
+    },
+    "GameCoreScopeMode": {
+      "title": "GameCoreScopeMode",
+      "type": "string",
+      "enum": ["karisik", "ders", "konu"],
+      "description": "The session scope kind (the discriminant of the hand-written `GameScope`)."
+    },
+    "GameCoreFinalizeScope": {
+      "title": "GameCoreFinalizeScope",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The session scope, as stored on the session (`game_sessions.scope`): `karisik` carries no slug, `ders` carries `subjectSlug`, `konu` carries `subjectSlug` and `topicSlug` (the hand-written `GameScope` union). CLOSED.",
+      "properties": {
+        "mode": { "$ref": "#/$defs/GameCoreScopeMode" },
+        "subjectSlug": { "type": "string", "minLength": 1, "maxLength": 128, "description": "The subject slug (`ders` and `konu` only)." },
+        "topicSlug": { "type": "string", "minLength": 1, "maxLength": 128, "description": "The topic slug (`konu` only)." }
+      },
+      "required": ["mode"],
+      "if": { "properties": { "mode": { "const": "karisik" } } },
+      "then": { "not": { "anyOf": [{ "required": ["subjectSlug"] }, { "required": ["topicSlug"] }] } },
+      "else": {
+        "if": { "properties": { "mode": { "const": "ders" } } },
+        "then": { "required": ["subjectSlug"], "not": { "required": ["topicSlug"] } },
+        "else": { "required": ["subjectSlug", "topicSlug"] }
+      }
+    },
+    "GameCoreFinalizeResult": {
+      "title": "GameCoreFinalizeResult",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The server-computed game result (the `game_results` row; field-for-field the hand-written `GameResultDto`). Never computed from client-supplied scores. CLOSED.",
+      "properties": {
+        "sessionId": { "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid" },
+        "userId": { "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid", "description": "The session owner (Supabase Auth `sub`); a plain value, not a foreign key." },
+        "mode": { "$ref": "#/$defs/GameCoreGameMode" },
+        "scope": { "$ref": "#/$defs/GameCoreFinalizeScope" },
+        "correctCount": { "type": "integer", "minimum": 0, "maximum": 32767, "description": "`correct_count SMALLINT`." },
+        "wrongCount": { "type": "integer", "minimum": 0, "maximum": 32767, "description": "`wrong_count SMALLINT`." },
+        "accuracy": { "type": "integer", "minimum": 0, "maximum": 100, "description": "Rounded percentage of correct answers among the answered items." },
+        "bestCombo": { "type": "integer", "minimum": 0, "maximum": 32767, "description": "`best_combo SMALLINT`." },
+        "basePoints": { "type": "integer", "minimum": 0, "maximum": 2147483647 },
+        "comboPoints": { "type": "integer", "minimum": 0, "maximum": 2147483647 },
+        "perfectBonus": { "type": "integer", "minimum": 0, "maximum": 2147483647 },
+        "totalScore": { "type": "integer", "minimum": 0, "maximum": 2147483647, "description": "`basePoints + comboPoints + perfectBonus`." },
+        "isPerfect": { "type": "boolean" },
+        "durationMs": { "type": "integer", "minimum": 0, "maximum": 2147483647, "description": "Sum of the answers' `elapsedMs`." },
+        "createdAt": { "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/IsoDateTime", "description": "When the result row was written." }
+      },
+      "required": [
+        "sessionId",
+        "userId",
+        "mode",
+        "scope",
+        "correctCount",
+        "wrongCount",
+        "accuracy",
+        "bestCombo",
+        "basePoints",
+        "comboPoints",
+        "perfectBonus",
+        "totalScore",
+        "isPerfect",
+        "durationMs",
+        "createdAt"
+      ]
+    },
+    "GameCoreFinalizeSessionFailureCode": {
+      "title": "GameCoreFinalizeSessionFailureCode",
+      "type": "string",
+      "enum": ["FINALIZATION_CONFLICT", "SESSION_NOT_FOUND", "SESSION_NOT_FINALIZABLE", "EVIDENCE_INVALID"],
+      "description": "The typed failures. `FINALIZATION_CONFLICT` (409) — a different evidence digest under the stored version, any other version after a commit, or (service path) a pre-0002 stored result; carries `storedVersion`. `SESSION_NOT_FOUND` (404) — no such session for the caller. `SESSION_NOT_FINALIZABLE` (409) — the session is `abandoned` or `expired`. `EVIDENCE_INVALID` (400) — the evidence names an item outside the session, repeats an `itemId`, or violates this schema; nothing is written."
+    },
+    "GameCoreFinalizeSessionFailure": {
+      "title": "GameCoreFinalizeSessionFailure",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The typed failure detail of the command. `storedVersion` is present exactly when `code` is `FINALIZATION_CONFLICT`: the stored finalization version, or `null` when the stored result predates migration 0002 (no finalization row). CLOSED.",
+      "properties": {
+        "code": { "$ref": "#/$defs/GameCoreFinalizeSessionFailureCode" },
+        "message": { "type": "string", "minLength": 1, "maxLength": 512, "description": "Human-readable diagnostic; never contains the answer key or another learner's data." },
+        "storedVersion": {
+          "type": ["integer", "null"],
+          "minimum": 1,
+          "maximum": 2147483647,
+          "description": "`FINALIZATION_CONFLICT` only: the stored finalization version, or `null` for a pre-0002 stored result."
+        }
+      },
+      "required": ["code", "message"],
+      "if": { "properties": { "code": { "const": "FINALIZATION_CONFLICT" } } },
+      "then": { "required": ["storedVersion"] },
+      "else": { "not": { "required": ["storedVersion"] } }
+    }
+  }
+}

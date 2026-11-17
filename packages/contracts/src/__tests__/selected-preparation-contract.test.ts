@@ -347,6 +347,19 @@ describe("W3-F — the request is an EXACT-EMPTY request: no client-controlled i
         "queries/knowledge-engine.get-content-version-delivery.v1.json/$defs/KeGetContentVersionDeliveryResponse=false",
         "queries/question-bank.get-learner-question-artifact.v1.json/$defs/QuestionBankGetLearnerQuestionArtifactRequest=false",
         "queries/question-bank.get-learner-question-artifact.v1.json/$defs/QuestionBankGetLearnerQuestionArtifactResponse=false",
+        // W11-C (WAVE11_EXECUTION_BRIEF §4 "W11-C", contracts/VERSIONING.md "closed Wave 11 command and event payloads"):
+        // every object of the FinalizeGameSession command (no client score, correctness or answer key can ride along) and
+        // the two closed event payloads; the notification params map is open only to bounded string values
+        "commands/game-core.finalize-session.v1.json/$defs/GameCoreFinalizeSessionRequest=false",
+        "commands/game-core.finalize-session.v1.json/$defs/GameCoreFinalizeEvidence=false",
+        "commands/game-core.finalize-session.v1.json/$defs/GameCoreFinalizeEvidenceAnswer=false",
+        "commands/game-core.finalize-session.v1.json/$defs/GameCoreFinalizeSessionResponse=false",
+        "commands/game-core.finalize-session.v1.json/$defs/GameCoreFinalizeScope=false",
+        "commands/game-core.finalize-session.v1.json/$defs/GameCoreFinalizeResult=false",
+        "commands/game-core.finalize-session.v1.json/$defs/GameCoreFinalizeSessionFailure=false",
+        "events/game-session-completed.v1.json/$defs/GameSessionCompletedPayload=false",
+        'events/notification-created.v1.json/$defs/NotificationParams={"type":"string","maxLength":128}',
+        "events/notification-created.v1.json/$defs/NotificationCreatedPayload=false",
       ].sort(),
     );
   });

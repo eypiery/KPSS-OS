@@ -50,6 +50,9 @@ export const MODULE_ORDER = [
   "events/knowledge-engine-legacy-mutation-recorded.v1.json",
   "events/knowledge-engine-content-version-published.v1.json",
   "events/question-bank-question-version-published.v1.json",
+  // W11-C (WAVE11_EXECUTION_BRIEF §4): the Game Core completion fact and the Notifications request fact (platform_event_backbone).
+  "events/game-session-completed.v1.json",
+  "events/notification-created.v1.json",
   "shared/question-delivery.v1.json",
   // W6-C (WAVE6_EXECUTION_BRIEF §4): the KE delivery projection bodies + the content-api generation store.
   "shared/knowledge-engine-delivery.v1.json",
@@ -66,6 +69,8 @@ export const MODULE_ORDER = [
   "commands/question-bank.submit-question-for-review.v1.json",
   "commands/question-bank.review-question.v1.json",
   "commands/question-bank.publish-question.v1.json",
+  // W11-C: the transactional, idempotent FinalizeGameSession command (internal route off by default; W11-G).
+  "commands/game-core.finalize-session.v1.json",
   "queries/progress.get-due-reviews-summary.v1.json",
   "queries/progress.get-study-session-snapshot.v1.json",
   "queries/planner.get-day-snapshot.v1.json",

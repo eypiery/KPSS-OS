@@ -171,7 +171,13 @@
     "deliveryGamePoolExplanation": { "$ref": "https://contracts.kpss-os.dev/schema/shared/content-delivery.v1.json#/$defs/DeliveryGamePoolExplanation" },
     "deliveryGamePoolExplanationKind": { "$ref": "https://contracts.kpss-os.dev/schema/shared/content-delivery.v1.json#/$defs/DeliveryGamePoolExplanationKind" },
     "keContentVersionDeliveryArtifact": { "$ref": "https://contracts.kpss-os.dev/schema/shared/content-delivery.v1.json#/$defs/KeContentVersionDeliveryArtifact" },
-    "learnerQuestionDeliveryArtifact": { "$ref": "https://contracts.kpss-os.dev/schema/shared/content-delivery.v1.json#/$defs/LearnerQuestionDeliveryArtifact" }
+    "learnerQuestionDeliveryArtifact": { "$ref": "https://contracts.kpss-os.dev/schema/shared/content-delivery.v1.json#/$defs/LearnerQuestionDeliveryArtifact" },
+    "gameSessionCompletedEvent": { "$ref": "https://contracts.kpss-os.dev/schema/events/game-session-completed.v1.json#/$defs/GameSessionCompletedEvent" },
+    "notificationCreatedEvent": { "$ref": "https://contracts.kpss-os.dev/schema/events/notification-created.v1.json#/$defs/NotificationCreatedEvent" },
+    "gameCoreFinalizeSessionRequest": { "$ref": "https://contracts.kpss-os.dev/schema/commands/game-core.finalize-session.v1.json#/$defs/GameCoreFinalizeSessionRequest" },
+    "gameCoreFinalizeSessionResponse": { "$ref": "https://contracts.kpss-os.dev/schema/commands/game-core.finalize-session.v1.json#/$defs/GameCoreFinalizeSessionResponse" },
+    "gameCoreFinalizeSessionFailure": { "$ref": "https://contracts.kpss-os.dev/schema/commands/game-core.finalize-session.v1.json#/$defs/GameCoreFinalizeSessionFailure" },
+    "gameCoreFinalizeSessionFailureCode": { "$ref": "https://contracts.kpss-os.dev/schema/commands/game-core.finalize-session.v1.json#/$defs/GameCoreFinalizeSessionFailureCode" }
   },
   "required": [
     "eventEnvelope",
@@ -340,6 +346,12 @@
     "deliveryGamePoolExplanation",
     "deliveryGamePoolExplanationKind",
     "keContentVersionDeliveryArtifact",
-    "learnerQuestionDeliveryArtifact"
+    "learnerQuestionDeliveryArtifact",
+    "gameSessionCompletedEvent",
+    "notificationCreatedEvent",
+    "gameCoreFinalizeSessionRequest",
+    "gameCoreFinalizeSessionResponse",
+    "gameCoreFinalizeSessionFailure",
+    "gameCoreFinalizeSessionFailureCode"
   ]
 }

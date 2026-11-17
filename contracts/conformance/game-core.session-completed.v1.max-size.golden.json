@@ -1,0 +1,32 @@
+{
+  "contract": "game.session.completed",
+  "contractVersion": 1,
+  "maxSerializedBytes": 6144,
+  "note": "MAX-SIZE golden (W11-C test 6): every bounded string of the envelope at its maximum length (3-byte UTF-8 characters wherever the pattern allows; ASCII where the pattern is ASCII-only), including the optional traceparent (version 00, its only defined length) and tracestate (512). Its serialized UTF-8 size must stay <= 6144 bytes, under the game_outbox 8192-byte pg_column_size CHECK.",
+  "envelope": {
+    "eventId": "00000000-0000-4000-8000-0000000c3001",
+    "type": "game.session.completed",
+    "version": "1.00000000.00000",
+    "occurredAt": "2026-11-18T09:30:00.120Z",
+    "traceId": "txxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "producer": "kpss-game-api-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "payload": {
+      "sessionId": "00000000-0000-4000-8000-0000000c1001",
+      "userId": "00000000-0000-4000-8000-0000000c2001",
+      "mode": "hizli-tur",
+      "finalizationVersion": 2147483647,
+      "totalScore": 2147483647,
+      "correctCount": 32767,
+      "wrongCount": 32767,
+      "isPerfect": false,
+      "durationMs": 2147483647,
+      "completedAt": "2026-11-18T09:30:00.120Z"
+    },
+    "correlationId": "cxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "causationId": "zxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "aggregateType": "game-session",
+    "aggregateId": "00000000-0000-4000-8000-0000000c1001",
+    "traceparent": "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01",
+    "tracestate": "vendor=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  }
+}

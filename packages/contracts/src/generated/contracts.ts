@@ -1522,6 +1522,126 @@ export type KeContentVersionDeliveryArtifact = KeGetContentVersionDeliveryRespon
  * The `learner_question` artifact (`logicalKey` = the QuestionVersion id): EXACTLY the questionBank.getLearnerQuestionArtifact v1 response, stored verbatim. SERVER-ONLY in Wave 6 (D-W6-13): always `visibility: secure`, stored under `secure/`, no public route serves it. It still carries no answer key (learner key ban applies).
  */
 export type LearnerQuestionDeliveryArtifact = QuestionBankGetLearnerQuestionArtifactResponse;
+/**
+ * EventEnvelope narrowed to the `game.session.completed` fact in the strict enriched new-producer shape (M9.2). The envelope MAJOR is pinned to this contract's x-contract.version (1). The envelope stays open (tolerant reader); the payload is closed.
+ */
+export type GameSessionCompletedEvent = EventEnvelope & {
+  type: GameSessionCompletedEventType;
+  version: GameSessionCompletedEnvelopeVersion;
+  payload: GameSessionCompletedPayload;
+  /**
+   * Legacy correlation seed, bounded for this new producer (the producer stamps it equal to `correlationId`).
+   */
+  traceId: string;
+  /**
+   * The producing service identity (Game Core: "kpss-game-api"); bounded so the envelope size is bounded.
+   */
+  producer: string;
+  /**
+   * New producer — REQUIRED, strict bounded LineageId (§O10).
+   */
+  correlationId: string;
+  /**
+   * New producer — REQUIRED key; `null` only at a genuine root. NEVER equal to `eventId` or `correlationId` (§O10).
+   */
+  causationId: string | null;
+  aggregateType: GameSessionCompletedAggregateType;
+  /**
+   * New producer — REQUIRED. The game session id (= `payload.sessionId`).
+   */
+  aggregateId: string;
+};
+/**
+ * Discriminant literal (= `EVENT_TYPES.GAME_SESSION_COMPLETED`).
+ */
+export type GameSessionCompletedEventType = 'game.session.completed';
+/**
+ * Envelope contract version — MAJOR must equal this contract's x-contract.version (1); a v1 producer stamps 1.0.0.
+ */
+export type GameSessionCompletedEnvelopeVersion = string;
+/**
+ * The game mode of the session (the hand-written `GameMode`).
+ */
+export type GameSessionCompletedMode = 'hizli-tur';
+/**
+ * The aggregate kind: one game session.
+ */
+export type GameSessionCompletedAggregateType = 'game-session';
+/**
+ * EventEnvelope narrowed to the `notification.created` fact in the strict enriched new-producer shape (M9.2). The envelope MAJOR is pinned to this contract's x-contract.version (1). The envelope stays open (tolerant reader); the payload is closed.
+ */
+export type NotificationCreatedEvent = EventEnvelope & {
+  type: NotificationCreatedEventType;
+  version: NotificationCreatedEnvelopeVersion;
+  payload: NotificationCreatedPayload;
+  /**
+   * Legacy correlation seed, bounded for this new producer (the producer stamps it equal to `correlationId`).
+   */
+  traceId: string;
+  /**
+   * The producing service identity (Social: "kpss-social-api"); bounded so the envelope size is bounded.
+   */
+  producer: string;
+  /**
+   * New producer — REQUIRED, strict bounded LineageId (§O10).
+   */
+  correlationId: string;
+  /**
+   * New producer — REQUIRED key; `null` only at a genuine root. NEVER equal to `eventId` or `correlationId` (§O10).
+   */
+  causationId: string | null;
+  aggregateType: NotificationCreatedAggregateType;
+  aggregateId: NotificationSourceKey;
+};
+/**
+ * Discriminant literal for this event contract.
+ */
+export type NotificationCreatedEventType = 'notification.created';
+/**
+ * Envelope contract version — MAJOR must equal this contract's x-contract.version (1); a v1 producer stamps 1.0.0.
+ */
+export type NotificationCreatedEnvelopeVersion = string;
+/**
+ * The producing context. v1: `social` only.
+ */
+export type NotificationSourceContext = 'social';
+/**
+ * Producer-unique key of the causing fact (e.g. the comment id), at most 128 characters. Envelope `aggregateId` = `payload.sourceKey`.
+ */
+export type NotificationSourceKey = string;
+/**
+ * What happened (closed v1 vocabulary, D-W11-14). `mention` has no producer and is excluded.
+ */
+export type NotificationKind = 'social.follow' | 'social.comment' | 'social.like';
+/**
+ * The aggregate kind: the producer-side fact that caused the notification, identified by `sourceKey`.
+ */
+export type NotificationCreatedAggregateType = 'notification-source';
+/**
+ * Where the finalization comes from. `user-finish` — the bearer-scoped user `/finish` route (evidence built by the server from the stored answers; today's scoring). `realtime-game` — a service caller of the internal route (the server re-scores the evidence in order from its stored items).
+ */
+export type GameCoreFinalizeSessionSource = 'user-finish' | 'realtime-game';
+/**
+ * `COMMITTED` — this call committed the finalization. `ALREADY_COMMITTED` — an earlier call committed the same `(finalizationVersion, evidenceDigest)` (or, user path only, a result written before migration 0002 exists); the stored result is returned and nothing is written.
+ */
+export type GameCoreFinalizeSessionStatus = 'COMMITTED' | 'ALREADY_COMMITTED';
+/**
+ * Lower-case hex sha256 of the canonical JSON of the evidence (keys sorted recursively, array order preserved). Stored as `game_session_finalizations.evidence_digest CHAR(64)`.
+ */
+export type GameCoreEvidenceDigest = string;
+/**
+ * The game mode (the hand-written `GameMode` of @kpss/contracts game.ts).
+ */
+export type GameCoreGameMode = 'hizli-tur';
+/**
+ * The session scope kind (the discriminant of the hand-written `GameScope`).
+ */
+export type GameCoreScopeMode = 'karisik' | 'ders' | 'konu';
+/**
+ * The typed failures. `FINALIZATION_CONFLICT` (409) — a different evidence digest under the stored version, any other version after a commit, or (service path) a pre-0002 stored result; carries `storedVersion`. `SESSION_NOT_FOUND` (404) — no such session for the caller. `SESSION_NOT_FINALIZABLE` (409) — the session is `abandoned` or `expired`. `EVIDENCE_INVALID` (400) — the evidence names an item outside the session, repeats an `itemId`, or violates this schema; nothing is written.
+ */
+export type GameCoreFinalizeSessionFailureCode =
+  'FINALIZATION_CONFLICT' | 'SESSION_NOT_FOUND' | 'SESSION_NOT_FINALIZABLE' | 'EVIDENCE_INVALID';
 
 /**
  * Aggregate root for the KPSS-OS language-neutral contract pipeline (M9.1 / M11 deliverable 1). Code generators (TypeScript / Java / Kotlin / Go) run against a resolved bundle of THIS document; every named contract type comes from the modular schema resources under shared/ events/ commands/ queries/, referenced by canonical absolute $id. This aggregate object is a generation + coverage vehicle only — it is never instantiated at runtime. Every canonical schema resource MUST be reachable from here (contracts/codegen/registry.mjs enforces exact coverage).
@@ -1694,6 +1814,12 @@ export interface KpssNeutralContracts {
   deliveryGamePoolExplanationKind: DeliveryGamePoolExplanationKind;
   keContentVersionDeliveryArtifact: KeContentVersionDeliveryArtifact;
   learnerQuestionDeliveryArtifact: LearnerQuestionDeliveryArtifact;
+  gameSessionCompletedEvent: GameSessionCompletedEvent;
+  notificationCreatedEvent: NotificationCreatedEvent;
+  gameCoreFinalizeSessionRequest: GameCoreFinalizeSessionRequest;
+  gameCoreFinalizeSessionResponse: GameCoreFinalizeSessionResponse;
+  gameCoreFinalizeSessionFailure: GameCoreFinalizeSessionFailure;
+  gameCoreFinalizeSessionFailureCode: GameCoreFinalizeSessionFailureCode;
 }
 /**
  * Tolerant-reader envelope shape. Accepts a legacy (pre-M9.2) 7-field envelope AND an enriched one. The generic `version` accepts any MAJOR.MINOR.PATCH; a concrete event contract pins its envelope MAJOR to its own x-contract.version (see events/*.json). Every M9.2 field is optional here; a new producer emits EnrichedEventEnvelope.
@@ -4369,4 +4495,198 @@ export interface DeliveryGamePoolItem {
 export interface DeliveryGamePoolExplanation {
   kind: DeliveryGamePoolExplanationKind;
   text: string;
+}
+/**
+ * Bounded, CLOSED payload: stable identifiers plus the server-computed result summary of the committed finalization (§C9.1). No answers, no answer key, no scope slugs.
+ */
+export interface GameSessionCompletedPayload {
+  /**
+   * The finalized game session.
+   */
+  sessionId: string;
+  /**
+   * The session owner (Supabase Auth `sub`); a plain value, not a foreign key.
+   */
+  userId: string;
+  mode: GameSessionCompletedMode;
+  /**
+   * The committed finalization version.
+   */
+  finalizationVersion: number;
+  /**
+   * The server-computed total score.
+   */
+  totalScore: number;
+  correctCount: number;
+  wrongCount: number;
+  isPerfect: boolean;
+  /**
+   * Sum of the answers' `elapsedMs`.
+   */
+  durationMs: number;
+  /**
+   * The session's `completed_at` after the finalization commit.
+   */
+  completedAt: string;
+}
+/**
+ * Bounded, CLOSED payload (§C9.1).
+ */
+export interface NotificationCreatedPayload {
+  sourceContext: NotificationSourceContext;
+  sourceKey: NotificationSourceKey;
+  /**
+   * The user to notify (Supabase Auth `sub`); a plain value, not a foreign key.
+   */
+  recipientUserId: string;
+  kind: NotificationKind;
+  params: NotificationParams;
+  /**
+   * When the causing fact happened (the producer's committing transaction time).
+   */
+  occurredAt: string;
+}
+/**
+ * Template parameters of the notification: at most 8 entries; each key a 1–32 character ASCII identifier (`^[A-Za-z][A-Za-z0-9_]{0,31}$`), each value a string of at most 128 characters. Never a secret, token, e-mail address or raw content body.
+ */
+export interface NotificationParams {
+  [k: string]: string | undefined;
+}
+/**
+ * The finalization command. On the wire the `{sessionId}` path segment must equal `sessionId`. CLOSED.
+ */
+export interface GameCoreFinalizeSessionRequest {
+  /**
+   * The game session to finalize (`game_sessions.id`).
+   */
+  sessionId: string;
+  /**
+   * The finalization version (an integer >= 1; the user path always sends 1). Stored as `game_session_finalizations.finalization_version INT CHECK > 0`.
+   */
+  finalizationVersion: number;
+  source: GameCoreFinalizeSessionSource;
+  evidence: GameCoreFinalizeEvidence;
+  /**
+   * When the caller issued the command (ISO-8601 UTC). Informational: never part of the evidence digest, never used for scoring.
+   */
+  requestedAt: string;
+}
+/**
+ * The evidence the finalization is computed from. Its canonical JSON (keys sorted recursively, array order preserved) is the input of `evidenceDigest`. CLOSED.
+ */
+export interface GameCoreFinalizeEvidence {
+  /**
+   * The answers in ANSWER ORDER (array order is significant: combo scoring depends on it). At most 200. Every `itemId` occurs at most once (enforced by the runtime predicate and the owner; JSON Schema rejects only an exact duplicate answer).
+   *
+   * @maxItems 200
+   */
+  answers: GameCoreFinalizeEvidenceAnswer[];
+}
+/**
+ * One answer of the evidence. It carries the CHOICE only, never a correctness flag, points, combo or the answer key: correctness is recomputed by the server from its stored session items. CLOSED.
+ */
+export interface GameCoreFinalizeEvidenceAnswer {
+  /**
+   * The session item answered (`game_answers.item_id VARCHAR(64)`); must be an item of the session, else `EVIDENCE_INVALID`.
+   */
+  itemId: string;
+  /**
+   * The selected option index, or `null` for a timeout. The `game_answers.selected_index SMALLINT` domain; an index outside the item's options is simply a wrong answer.
+   */
+  selectedIndex: number | null;
+  /**
+   * Milliseconds the learner spent on the item (`game_answers.elapsed_ms INTEGER`, >= 0).
+   */
+  elapsedMs: number;
+}
+/**
+ * The command result: the stored finalization and its server-computed result. CLOSED.
+ */
+export interface GameCoreFinalizeSessionResponse {
+  /**
+   * Echo of the finalized session.
+   */
+  sessionId: string;
+  /**
+   * The STORED finalization version.
+   */
+  finalizationVersion: number;
+  status: GameCoreFinalizeSessionStatus;
+  evidenceDigest: GameCoreEvidenceDigest;
+  result: GameCoreFinalizeResult;
+}
+/**
+ * The server-computed game result (the `game_results` row; field-for-field the hand-written `GameResultDto`). Never computed from client-supplied scores. CLOSED.
+ */
+export interface GameCoreFinalizeResult {
+  /**
+   * RFC 4122 UUID string. Plain identifier only — never a cross-context foreign key.
+   */
+  sessionId: string;
+  /**
+   * The session owner (Supabase Auth `sub`); a plain value, not a foreign key.
+   */
+  userId: string;
+  mode: GameCoreGameMode;
+  scope: GameCoreFinalizeScope;
+  /**
+   * `correct_count SMALLINT`.
+   */
+  correctCount: number;
+  /**
+   * `wrong_count SMALLINT`.
+   */
+  wrongCount: number;
+  /**
+   * Rounded percentage of correct answers among the answered items.
+   */
+  accuracy: number;
+  /**
+   * `best_combo SMALLINT`.
+   */
+  bestCombo: number;
+  basePoints: number;
+  comboPoints: number;
+  perfectBonus: number;
+  /**
+   * `basePoints + comboPoints + perfectBonus`.
+   */
+  totalScore: number;
+  isPerfect: boolean;
+  /**
+   * Sum of the answers' `elapsedMs`.
+   */
+  durationMs: number;
+  /**
+   * When the result row was written.
+   */
+  createdAt: string;
+}
+/**
+ * The session scope, as stored on the session (`game_sessions.scope`): `karisik` carries no slug, `ders` carries `subjectSlug`, `konu` carries `subjectSlug` and `topicSlug` (the hand-written `GameScope` union). CLOSED.
+ */
+export interface GameCoreFinalizeScope {
+  mode: GameCoreScopeMode;
+  /**
+   * The subject slug (`ders` and `konu` only).
+   */
+  subjectSlug?: string;
+  /**
+   * The topic slug (`konu` only).
+   */
+  topicSlug?: string;
+}
+/**
+ * The typed failure detail of the command. `storedVersion` is present exactly when `code` is `FINALIZATION_CONFLICT`: the stored finalization version, or `null` when the stored result predates migration 0002 (no finalization row). CLOSED.
+ */
+export interface GameCoreFinalizeSessionFailure {
+  code: GameCoreFinalizeSessionFailureCode;
+  /**
+   * Human-readable diagnostic; never contains the answer key or another learner's data.
+   */
+  message: string;
+  /**
+   * `FINALIZATION_CONFLICT` only: the stored finalization version, or `null` for a pre-0002 stored result.
+   */
+  storedVersion?: number | null;
 }

@@ -1,0 +1,416 @@
+{
+  "contract": "game.session.completed",
+  "contractVersion": 1,
+  "note": "Language-neutral GOLDEN vectors (W11-C, WAVE11_EXECUTION_BRIEF §4 'W11-C') for the game.session.completed v1 envelope written by the game outbox (W11-G) and published by the game platform relay (W11-R). Read by packages/contracts/src/__tests__/game-session-completed-contract.test.ts. Synthetic identifiers only.",
+  "vectors": [
+    {
+      "name": "root-finalization",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000000c3001",
+        "type": "game.session.completed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.120Z",
+        "traceId": "game-fin-00000000000040008000000000c1001",
+        "producer": "kpss-game-api",
+        "payload": {
+          "sessionId": "00000000-0000-4000-8000-0000000c1001",
+          "userId": "00000000-0000-4000-8000-0000000c2001",
+          "mode": "hizli-tur",
+          "finalizationVersion": 1,
+          "totalScore": 200,
+          "correctCount": 2,
+          "wrongCount": 1,
+          "isPerfect": false,
+          "durationMs": 22300,
+          "completedAt": "2026-11-18T09:30:00.120Z"
+        },
+        "correlationId": "game-fin-00000000000040008000000000c1001",
+        "causationId": null,
+        "aggregateType": "game-session",
+        "aggregateId": "00000000-0000-4000-8000-0000000c1001"
+      }
+    },
+    {
+      "name": "caused-perfect-run",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000000c3001",
+        "type": "game.session.completed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.120Z",
+        "traceId": "game-fin-00000000000040008000000000c1001",
+        "producer": "kpss-game-api",
+        "payload": {
+          "sessionId": "00000000-0000-4000-8000-0000000c1001",
+          "userId": "00000000-0000-4000-8000-0000000c2001",
+          "mode": "hizli-tur",
+          "finalizationVersion": 1,
+          "totalScore": 2350,
+          "correctCount": 10,
+          "wrongCount": 0,
+          "isPerfect": true,
+          "durationMs": 22300,
+          "completedAt": "2026-11-18T09:30:00.120Z"
+        },
+        "correlationId": "game-fin-00000000000040008000000000c1001",
+        "causationId": "req-finalize-1",
+        "aggregateType": "game-session",
+        "aggregateId": "00000000-0000-4000-8000-0000000c1001"
+      }
+    }
+  ],
+  "rejected": [
+    {
+      "name": "wrong-type",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000000c3001",
+        "type": "game.session.started",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.120Z",
+        "traceId": "game-fin-00000000000040008000000000c1001",
+        "producer": "kpss-game-api",
+        "payload": {
+          "sessionId": "00000000-0000-4000-8000-0000000c1001",
+          "userId": "00000000-0000-4000-8000-0000000c2001",
+          "mode": "hizli-tur",
+          "finalizationVersion": 1,
+          "totalScore": 200,
+          "correctCount": 2,
+          "wrongCount": 1,
+          "isPerfect": false,
+          "durationMs": 22300,
+          "completedAt": "2026-11-18T09:30:00.120Z"
+        },
+        "correlationId": "game-fin-00000000000040008000000000c1001",
+        "causationId": null,
+        "aggregateType": "game-session",
+        "aggregateId": "00000000-0000-4000-8000-0000000c1001"
+      }
+    },
+    {
+      "name": "version-major-2",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000000c3001",
+        "type": "game.session.completed",
+        "version": "2.0.0",
+        "occurredAt": "2026-11-18T09:30:00.120Z",
+        "traceId": "game-fin-00000000000040008000000000c1001",
+        "producer": "kpss-game-api",
+        "payload": {
+          "sessionId": "00000000-0000-4000-8000-0000000c1001",
+          "userId": "00000000-0000-4000-8000-0000000c2001",
+          "mode": "hizli-tur",
+          "finalizationVersion": 1,
+          "totalScore": 200,
+          "correctCount": 2,
+          "wrongCount": 1,
+          "isPerfect": false,
+          "durationMs": 22300,
+          "completedAt": "2026-11-18T09:30:00.120Z"
+        },
+        "correlationId": "game-fin-00000000000040008000000000c1001",
+        "causationId": null,
+        "aggregateType": "game-session",
+        "aggregateId": "00000000-0000-4000-8000-0000000c1001"
+      }
+    },
+    {
+      "name": "wrong-aggregate-type",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000000c3001",
+        "type": "game.session.completed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.120Z",
+        "traceId": "game-fin-00000000000040008000000000c1001",
+        "producer": "kpss-game-api",
+        "payload": {
+          "sessionId": "00000000-0000-4000-8000-0000000c1001",
+          "userId": "00000000-0000-4000-8000-0000000c2001",
+          "mode": "hizli-tur",
+          "finalizationVersion": 1,
+          "totalScore": 200,
+          "correctCount": 2,
+          "wrongCount": 1,
+          "isPerfect": false,
+          "durationMs": 22300,
+          "completedAt": "2026-11-18T09:30:00.120Z"
+        },
+        "correlationId": "game-fin-00000000000040008000000000c1001",
+        "causationId": null,
+        "aggregateType": "game_session",
+        "aggregateId": "00000000-0000-4000-8000-0000000c1001"
+      }
+    },
+    {
+      "name": "aggregate-id-not-uuid",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000000c3001",
+        "type": "game.session.completed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.120Z",
+        "traceId": "game-fin-00000000000040008000000000c1001",
+        "producer": "kpss-game-api",
+        "payload": {
+          "sessionId": "00000000-0000-4000-8000-0000000c1001",
+          "userId": "00000000-0000-4000-8000-0000000c2001",
+          "mode": "hizli-tur",
+          "finalizationVersion": 1,
+          "totalScore": 200,
+          "correctCount": 2,
+          "wrongCount": 1,
+          "isPerfect": false,
+          "durationMs": 22300,
+          "completedAt": "2026-11-18T09:30:00.120Z"
+        },
+        "correlationId": "game-fin-00000000000040008000000000c1001",
+        "causationId": null,
+        "aggregateType": "game-session",
+        "aggregateId": "session-1"
+      }
+    },
+    {
+      "name": "missing-correlation-id",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000000c3001",
+        "type": "game.session.completed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.120Z",
+        "traceId": "game-fin-00000000000040008000000000c1001",
+        "producer": "kpss-game-api",
+        "payload": {
+          "sessionId": "00000000-0000-4000-8000-0000000c1001",
+          "userId": "00000000-0000-4000-8000-0000000c2001",
+          "mode": "hizli-tur",
+          "finalizationVersion": 1,
+          "totalScore": 200,
+          "correctCount": 2,
+          "wrongCount": 1,
+          "isPerfect": false,
+          "durationMs": 22300,
+          "completedAt": "2026-11-18T09:30:00.120Z"
+        },
+        "causationId": null,
+        "aggregateType": "game-session",
+        "aggregateId": "00000000-0000-4000-8000-0000000c1001"
+      }
+    },
+    {
+      "name": "producer-upper-case",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000000c3001",
+        "type": "game.session.completed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.120Z",
+        "traceId": "game-fin-00000000000040008000000000c1001",
+        "producer": "Kpss-Game",
+        "payload": {
+          "sessionId": "00000000-0000-4000-8000-0000000c1001",
+          "userId": "00000000-0000-4000-8000-0000000c2001",
+          "mode": "hizli-tur",
+          "finalizationVersion": 1,
+          "totalScore": 200,
+          "correctCount": 2,
+          "wrongCount": 1,
+          "isPerfect": false,
+          "durationMs": 22300,
+          "completedAt": "2026-11-18T09:30:00.120Z"
+        },
+        "correlationId": "game-fin-00000000000040008000000000c1001",
+        "causationId": null,
+        "aggregateType": "game-session",
+        "aggregateId": "00000000-0000-4000-8000-0000000c1001"
+      }
+    },
+    {
+      "name": "trace-id-unbounded",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000000c3001",
+        "type": "game.session.completed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.120Z",
+        "traceId": "ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+        "producer": "kpss-game-api",
+        "payload": {
+          "sessionId": "00000000-0000-4000-8000-0000000c1001",
+          "userId": "00000000-0000-4000-8000-0000000c2001",
+          "mode": "hizli-tur",
+          "finalizationVersion": 1,
+          "totalScore": 200,
+          "correctCount": 2,
+          "wrongCount": 1,
+          "isPerfect": false,
+          "durationMs": 22300,
+          "completedAt": "2026-11-18T09:30:00.120Z"
+        },
+        "correlationId": "game-fin-00000000000040008000000000c1001",
+        "causationId": null,
+        "aggregateType": "game-session",
+        "aggregateId": "00000000-0000-4000-8000-0000000c1001"
+      }
+    },
+    {
+      "name": "payload-extra-key",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000000c3001",
+        "type": "game.session.completed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.120Z",
+        "traceId": "game-fin-00000000000040008000000000c1001",
+        "producer": "kpss-game-api",
+        "payload": {
+          "sessionId": "00000000-0000-4000-8000-0000000c1001",
+          "userId": "00000000-0000-4000-8000-0000000c2001",
+          "mode": "hizli-tur",
+          "finalizationVersion": 1,
+          "totalScore": 200,
+          "correctCount": 2,
+          "wrongCount": 1,
+          "isPerfect": false,
+          "durationMs": 22300,
+          "completedAt": "2026-11-18T09:30:00.120Z",
+          "scope": {
+            "mode": "karisik"
+          }
+        },
+        "correlationId": "game-fin-00000000000040008000000000c1001",
+        "causationId": null,
+        "aggregateType": "game-session",
+        "aggregateId": "00000000-0000-4000-8000-0000000c1001"
+      }
+    },
+    {
+      "name": "payload-answer-choices",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000000c3001",
+        "type": "game.session.completed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.120Z",
+        "traceId": "game-fin-00000000000040008000000000c1001",
+        "producer": "kpss-game-api",
+        "payload": {
+          "sessionId": "00000000-0000-4000-8000-0000000c1001",
+          "userId": "00000000-0000-4000-8000-0000000c2001",
+          "mode": "hizli-tur",
+          "finalizationVersion": 1,
+          "totalScore": 200,
+          "correctCount": 2,
+          "wrongCount": 1,
+          "isPerfect": false,
+          "durationMs": 22300,
+          "completedAt": "2026-11-18T09:30:00.120Z",
+          "answers": []
+        },
+        "correlationId": "game-fin-00000000000040008000000000c1001",
+        "causationId": null,
+        "aggregateType": "game-session",
+        "aggregateId": "00000000-0000-4000-8000-0000000c1001"
+      }
+    },
+    {
+      "name": "payload-missing-version",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000000c3001",
+        "type": "game.session.completed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.120Z",
+        "traceId": "game-fin-00000000000040008000000000c1001",
+        "producer": "kpss-game-api",
+        "payload": {
+          "sessionId": "00000000-0000-4000-8000-0000000c1001",
+          "userId": "00000000-0000-4000-8000-0000000c2001",
+          "mode": "hizli-tur",
+          "totalScore": 200,
+          "correctCount": 2,
+          "wrongCount": 1,
+          "isPerfect": false,
+          "durationMs": 22300,
+          "completedAt": "2026-11-18T09:30:00.120Z"
+        },
+        "correlationId": "game-fin-00000000000040008000000000c1001",
+        "causationId": null,
+        "aggregateType": "game-session",
+        "aggregateId": "00000000-0000-4000-8000-0000000c1001"
+      }
+    },
+    {
+      "name": "payload-version-zero",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000000c3001",
+        "type": "game.session.completed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.120Z",
+        "traceId": "game-fin-00000000000040008000000000c1001",
+        "producer": "kpss-game-api",
+        "payload": {
+          "sessionId": "00000000-0000-4000-8000-0000000c1001",
+          "userId": "00000000-0000-4000-8000-0000000c2001",
+          "mode": "hizli-tur",
+          "finalizationVersion": 0,
+          "totalScore": 200,
+          "correctCount": 2,
+          "wrongCount": 1,
+          "isPerfect": false,
+          "durationMs": 22300,
+          "completedAt": "2026-11-18T09:30:00.120Z"
+        },
+        "correlationId": "game-fin-00000000000040008000000000c1001",
+        "causationId": null,
+        "aggregateType": "game-session",
+        "aggregateId": "00000000-0000-4000-8000-0000000c1001"
+      }
+    },
+    {
+      "name": "payload-negative-score",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000000c3001",
+        "type": "game.session.completed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.120Z",
+        "traceId": "game-fin-00000000000040008000000000c1001",
+        "producer": "kpss-game-api",
+        "payload": {
+          "sessionId": "00000000-0000-4000-8000-0000000c1001",
+          "userId": "00000000-0000-4000-8000-0000000c2001",
+          "mode": "hizli-tur",
+          "finalizationVersion": 1,
+          "totalScore": -5,
+          "correctCount": 2,
+          "wrongCount": 1,
+          "isPerfect": false,
+          "durationMs": 22300,
+          "completedAt": "2026-11-18T09:30:00.120Z"
+        },
+        "correlationId": "game-fin-00000000000040008000000000c1001",
+        "causationId": null,
+        "aggregateType": "game-session",
+        "aggregateId": "00000000-0000-4000-8000-0000000c1001"
+      }
+    },
+    {
+      "name": "payload-unknown-mode",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000000c3001",
+        "type": "game.session.completed",
+        "version": "1.0.0",
+        "occurredAt": "2026-11-18T09:30:00.120Z",
+        "traceId": "game-fin-00000000000040008000000000c1001",
+        "producer": "kpss-game-api",
+        "payload": {
+          "sessionId": "00000000-0000-4000-8000-0000000c1001",
+          "userId": "00000000-0000-4000-8000-0000000c2001",
+          "mode": "duello",
+          "finalizationVersion": 1,
+          "totalScore": 200,
+          "correctCount": 2,
+          "wrongCount": 1,
+          "isPerfect": false,
+          "durationMs": 22300,
+          "completedAt": "2026-11-18T09:30:00.120Z"
+        },
+        "correlationId": "game-fin-00000000000040008000000000c1001",
+        "causationId": null,
+        "aggregateType": "game-session",
+        "aggregateId": "00000000-0000-4000-8000-0000000c1001"
+      }
+    }
+  ]
+}

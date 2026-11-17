@@ -1,6 +1,6 @@
 {
   "pipeline": "kpss-neutral-contracts",
-  "contractCount": 58,
+  "contractCount": 61,
   "contracts": [
     {
       "module": "shared/event-envelope.v1.json",
@@ -584,6 +584,55 @@
       ]
     },
     {
+      "module": "events/game-session-completed.v1.json",
+      "schemaId": "https://contracts.kpss-os.dev/schema/events/game-session-completed.v1.json",
+      "kind": "event",
+      "name": "game.session.completed",
+      "version": 1,
+      "compatibility": "tolerant-reader",
+      "milestone": "W11-C",
+      "eventType": "game.session.completed",
+      "envelopeMajor": 1,
+      "enrichedType": null,
+      "transport": null,
+      "retrySafety": null,
+      "legacyTypes": [],
+      "defs": [
+        "GameSessionCompletedAggregateType",
+        "GameSessionCompletedEnvelopeVersion",
+        "GameSessionCompletedEvent",
+        "GameSessionCompletedEventType",
+        "GameSessionCompletedMode",
+        "GameSessionCompletedPayload"
+      ]
+    },
+    {
+      "module": "events/notification-created.v1.json",
+      "schemaId": "https://contracts.kpss-os.dev/schema/events/notification-created.v1.json",
+      "kind": "event",
+      "name": "notification.created",
+      "version": 1,
+      "compatibility": "tolerant-reader",
+      "milestone": "W11-C",
+      "eventType": "notification.created",
+      "envelopeMajor": 1,
+      "enrichedType": null,
+      "transport": null,
+      "retrySafety": null,
+      "legacyTypes": [],
+      "defs": [
+        "NotificationCreatedAggregateType",
+        "NotificationCreatedEnvelopeVersion",
+        "NotificationCreatedEvent",
+        "NotificationCreatedEventType",
+        "NotificationCreatedPayload",
+        "NotificationKind",
+        "NotificationParams",
+        "NotificationSourceContext",
+        "NotificationSourceKey"
+      ]
+    },
+    {
       "module": "shared/question-delivery.v1.json",
       "schemaId": "https://contracts.kpss-os.dev/schema/shared/question-delivery.v1.json",
       "kind": "shared",
@@ -913,6 +962,36 @@
       "defs": [
         "QuestionBankPublishQuestionRequest",
         "QuestionBankPublishQuestionResponse"
+      ]
+    },
+    {
+      "module": "commands/game-core.finalize-session.v1.json",
+      "schemaId": "https://contracts.kpss-os.dev/schema/commands/game-core.finalize-session.v1.json",
+      "kind": "command",
+      "name": "gameCore.finalizeSession",
+      "version": 1,
+      "compatibility": "tolerant-reader",
+      "milestone": "W11-C",
+      "eventType": null,
+      "envelopeMajor": null,
+      "enrichedType": null,
+      "transport": "POST /v1/internal/game/sessions/{sessionId}/finalize (game-api, W11-G) — directed internal command, service-authenticated against the caller registry read in services/game-api/src/config.ts from GAME_SERVICE_AUTH_CALLERS_JSON. OFF BY DEFAULT: the route is registered only when GAME_FINALIZE_COMMAND_ENABLED=1; no real caller exists before Go (Wave 12). The user route POST /v1/sessions/{id}/finish (bearer) runs the same command in-process with source `user-finish` and keeps its FinishGameSessionResponse shape. Failure mapping: EVIDENCE_INVALID → 400, SESSION_NOT_FOUND → 404, SESSION_NOT_FINALIZABLE → 409, FINALIZATION_CONFLICT → 409 (carrying `storedVersion`).",
+      "retrySafety": "IDEMPOTENT. One finalization row per sessionId; a retry with the same (finalizationVersion, evidenceDigest) returns ALREADY_COMMITTED with the stored result and writes nothing; a conflicting retry returns FINALIZATION_CONFLICT and writes nothing. The finalization, the result row and the game.session.completed outbox row commit in one transaction or not at all.",
+      "legacyTypes": [],
+      "defs": [
+        "GameCoreEvidenceDigest",
+        "GameCoreFinalizeEvidence",
+        "GameCoreFinalizeEvidenceAnswer",
+        "GameCoreFinalizeResult",
+        "GameCoreFinalizeScope",
+        "GameCoreFinalizeSessionFailure",
+        "GameCoreFinalizeSessionFailureCode",
+        "GameCoreFinalizeSessionRequest",
+        "GameCoreFinalizeSessionResponse",
+        "GameCoreFinalizeSessionSource",
+        "GameCoreFinalizeSessionStatus",
+        "GameCoreGameMode",
+        "GameCoreScopeMode"
       ]
     },
     {

@@ -1,0 +1,1027 @@
+{
+  "contract": "game-core.finalize-session",
+  "contractVersion": 1,
+  "note": "Language-neutral GOLDEN vectors (W11-C, WAVE11_EXECUTION_BRIEF §4 'W11-C', D-W11-13) for the gameCore.finalizeSession v1 command. Read by packages/contracts/src/__tests__/game-finalize-session-contract.test.ts (Ajv against the resolved schema + the hand-written predicates) and intended for the W11-G owner tests. `predicateOnly: true` marks the one rule JSON Schema cannot express (a repeated itemId with different answers): the schema accepts it and the runtime predicate and the owner reject it. Synthetic identifiers only.",
+  "digestRule": "evidenceDigest = lower-case hex sha256 over the UTF-8 canonical JSON of the evidence object: object keys sorted recursively by UTF-16 code unit order, array order PRESERVED, no whitespace, JSON string escaping as JSON.stringify.",
+  "validRequests": [
+    {
+      "name": "user-finish-three-answers",
+      "request": {
+        "sessionId": "00000000-0000-4000-8000-0000000c1001",
+        "finalizationVersion": 1,
+        "source": "user-finish",
+        "evidence": {
+          "answers": [
+            {
+              "itemId": "hizli-tur:tarih:item-01",
+              "selectedIndex": 2,
+              "elapsedMs": 4200
+            },
+            {
+              "itemId": "hizli-tur:tarih:item-02",
+              "selectedIndex": null,
+              "elapsedMs": 15000
+            },
+            {
+              "itemId": "hizli-tur:tarih:item-03",
+              "selectedIndex": 0,
+              "elapsedMs": 3100
+            }
+          ]
+        },
+        "requestedAt": "2026-11-18T09:30:00.000Z"
+      }
+    },
+    {
+      "name": "realtime-game-version-2",
+      "request": {
+        "sessionId": "00000000-0000-4000-8000-0000000c1001",
+        "finalizationVersion": 2,
+        "source": "realtime-game",
+        "evidence": {
+          "answers": [
+            {
+              "itemId": "hizli-tur:tarih:item-01",
+              "selectedIndex": 2,
+              "elapsedMs": 4200
+            },
+            {
+              "itemId": "hizli-tur:tarih:item-02",
+              "selectedIndex": null,
+              "elapsedMs": 15000
+            },
+            {
+              "itemId": "hizli-tur:tarih:item-03",
+              "selectedIndex": 0,
+              "elapsedMs": 3100
+            }
+          ]
+        },
+        "requestedAt": "2026-11-18T09:30:00.000Z"
+      }
+    },
+    {
+      "name": "empty-evidence-finish-early",
+      "request": {
+        "sessionId": "00000000-0000-4000-8000-0000000c1001",
+        "finalizationVersion": 1,
+        "source": "user-finish",
+        "evidence": {
+          "answers": []
+        },
+        "requestedAt": "2026-11-18T09:30:00.000Z"
+      }
+    },
+    {
+      "name": "boundary-values",
+      "request": {
+        "sessionId": "00000000-0000-4000-8000-0000000c1001",
+        "finalizationVersion": 1,
+        "source": "user-finish",
+        "evidence": {
+          "answers": [
+            {
+              "itemId": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+              "selectedIndex": -32768,
+              "elapsedMs": 2147483647
+            }
+          ]
+        },
+        "requestedAt": "2026-11-18T09:30:00.000Z"
+      }
+    }
+  ],
+  "rejectedRequests": [
+    {
+      "name": "version-zero",
+      "request": {
+        "sessionId": "00000000-0000-4000-8000-0000000c1001",
+        "finalizationVersion": 0,
+        "source": "user-finish",
+        "evidence": {
+          "answers": [
+            {
+              "itemId": "hizli-tur:tarih:item-01",
+              "selectedIndex": 2,
+              "elapsedMs": 4200
+            },
+            {
+              "itemId": "hizli-tur:tarih:item-02",
+              "selectedIndex": null,
+              "elapsedMs": 15000
+            },
+            {
+              "itemId": "hizli-tur:tarih:item-03",
+              "selectedIndex": 0,
+              "elapsedMs": 3100
+            }
+          ]
+        },
+        "requestedAt": "2026-11-18T09:30:00.000Z"
+      }
+    },
+    {
+      "name": "version-not-integer",
+      "request": {
+        "sessionId": "00000000-0000-4000-8000-0000000c1001",
+        "finalizationVersion": 1.5,
+        "source": "user-finish",
+        "evidence": {
+          "answers": [
+            {
+              "itemId": "hizli-tur:tarih:item-01",
+              "selectedIndex": 2,
+              "elapsedMs": 4200
+            },
+            {
+              "itemId": "hizli-tur:tarih:item-02",
+              "selectedIndex": null,
+              "elapsedMs": 15000
+            },
+            {
+              "itemId": "hizli-tur:tarih:item-03",
+              "selectedIndex": 0,
+              "elapsedMs": 3100
+            }
+          ]
+        },
+        "requestedAt": "2026-11-18T09:30:00.000Z"
+      }
+    },
+    {
+      "name": "unknown-root-property",
+      "request": {
+        "sessionId": "00000000-0000-4000-8000-0000000c1001",
+        "finalizationVersion": 1,
+        "source": "user-finish",
+        "evidence": {
+          "answers": [
+            {
+              "itemId": "hizli-tur:tarih:item-01",
+              "selectedIndex": 2,
+              "elapsedMs": 4200
+            },
+            {
+              "itemId": "hizli-tur:tarih:item-02",
+              "selectedIndex": null,
+              "elapsedMs": 15000
+            },
+            {
+              "itemId": "hizli-tur:tarih:item-03",
+              "selectedIndex": 0,
+              "elapsedMs": 3100
+            }
+          ]
+        },
+        "requestedAt": "2026-11-18T09:30:00.000Z",
+        "clientScore": 9999
+      }
+    },
+    {
+      "name": "unknown-evidence-property",
+      "request": {
+        "sessionId": "00000000-0000-4000-8000-0000000c1001",
+        "finalizationVersion": 1,
+        "source": "user-finish",
+        "evidence": {
+          "answers": [
+            {
+              "itemId": "hizli-tur:tarih:item-01",
+              "selectedIndex": 2,
+              "elapsedMs": 4200
+            },
+            {
+              "itemId": "hizli-tur:tarih:item-02",
+              "selectedIndex": null,
+              "elapsedMs": 15000
+            },
+            {
+              "itemId": "hizli-tur:tarih:item-03",
+              "selectedIndex": 0,
+              "elapsedMs": 3100
+            }
+          ],
+          "totalScore": 9999
+        },
+        "requestedAt": "2026-11-18T09:30:00.000Z"
+      }
+    },
+    {
+      "name": "answer-carries-correctness",
+      "request": {
+        "sessionId": "00000000-0000-4000-8000-0000000c1001",
+        "finalizationVersion": 1,
+        "source": "user-finish",
+        "evidence": {
+          "answers": [
+            {
+              "itemId": "hizli-tur:tarih:item-01",
+              "selectedIndex": 2,
+              "elapsedMs": 4200,
+              "isCorrect": true
+            }
+          ]
+        },
+        "requestedAt": "2026-11-18T09:30:00.000Z"
+      }
+    },
+    {
+      "name": "exact-duplicate-answer",
+      "request": {
+        "sessionId": "00000000-0000-4000-8000-0000000c1001",
+        "finalizationVersion": 1,
+        "source": "user-finish",
+        "evidence": {
+          "answers": [
+            {
+              "itemId": "hizli-tur:tarih:item-01",
+              "selectedIndex": 2,
+              "elapsedMs": 4200
+            },
+            {
+              "itemId": "hizli-tur:tarih:item-01",
+              "selectedIndex": 2,
+              "elapsedMs": 4200
+            }
+          ]
+        },
+        "requestedAt": "2026-11-18T09:30:00.000Z"
+      }
+    },
+    {
+      "name": "repeated-item-id",
+      "predicateOnly": true,
+      "request": {
+        "sessionId": "00000000-0000-4000-8000-0000000c1001",
+        "finalizationVersion": 1,
+        "source": "user-finish",
+        "evidence": {
+          "answers": [
+            {
+              "itemId": "hizli-tur:tarih:item-01",
+              "selectedIndex": 2,
+              "elapsedMs": 4200
+            },
+            {
+              "itemId": "hizli-tur:tarih:item-01",
+              "selectedIndex": 3,
+              "elapsedMs": 4200
+            }
+          ]
+        },
+        "requestedAt": "2026-11-18T09:30:00.000Z"
+      }
+    },
+    {
+      "name": "unknown-source",
+      "request": {
+        "sessionId": "00000000-0000-4000-8000-0000000c1001",
+        "finalizationVersion": 1,
+        "source": "client",
+        "evidence": {
+          "answers": [
+            {
+              "itemId": "hizli-tur:tarih:item-01",
+              "selectedIndex": 2,
+              "elapsedMs": 4200
+            },
+            {
+              "itemId": "hizli-tur:tarih:item-02",
+              "selectedIndex": null,
+              "elapsedMs": 15000
+            },
+            {
+              "itemId": "hizli-tur:tarih:item-03",
+              "selectedIndex": 0,
+              "elapsedMs": 3100
+            }
+          ]
+        },
+        "requestedAt": "2026-11-18T09:30:00.000Z"
+      }
+    },
+    {
+      "name": "item-id-empty",
+      "request": {
+        "sessionId": "00000000-0000-4000-8000-0000000c1001",
+        "finalizationVersion": 1,
+        "source": "user-finish",
+        "evidence": {
+          "answers": [
+            {
+              "itemId": "",
+              "selectedIndex": 2,
+              "elapsedMs": 4200
+            }
+          ]
+        },
+        "requestedAt": "2026-11-18T09:30:00.000Z"
+      }
+    },
+    {
+      "name": "item-id-65",
+      "request": {
+        "sessionId": "00000000-0000-4000-8000-0000000c1001",
+        "finalizationVersion": 1,
+        "source": "user-finish",
+        "evidence": {
+          "answers": [
+            {
+              "itemId": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+              "selectedIndex": 2,
+              "elapsedMs": 4200
+            }
+          ]
+        },
+        "requestedAt": "2026-11-18T09:30:00.000Z"
+      }
+    },
+    {
+      "name": "selected-index-fraction",
+      "request": {
+        "sessionId": "00000000-0000-4000-8000-0000000c1001",
+        "finalizationVersion": 1,
+        "source": "user-finish",
+        "evidence": {
+          "answers": [
+            {
+              "itemId": "hizli-tur:tarih:item-01",
+              "selectedIndex": 1.5,
+              "elapsedMs": 4200
+            }
+          ]
+        },
+        "requestedAt": "2026-11-18T09:30:00.000Z"
+      }
+    },
+    {
+      "name": "selected-index-above-smallint",
+      "request": {
+        "sessionId": "00000000-0000-4000-8000-0000000c1001",
+        "finalizationVersion": 1,
+        "source": "user-finish",
+        "evidence": {
+          "answers": [
+            {
+              "itemId": "hizli-tur:tarih:item-01",
+              "selectedIndex": 32768,
+              "elapsedMs": 4200
+            }
+          ]
+        },
+        "requestedAt": "2026-11-18T09:30:00.000Z"
+      }
+    },
+    {
+      "name": "elapsed-negative",
+      "request": {
+        "sessionId": "00000000-0000-4000-8000-0000000c1001",
+        "finalizationVersion": 1,
+        "source": "user-finish",
+        "evidence": {
+          "answers": [
+            {
+              "itemId": "hizli-tur:tarih:item-01",
+              "selectedIndex": 2,
+              "elapsedMs": -1
+            }
+          ]
+        },
+        "requestedAt": "2026-11-18T09:30:00.000Z"
+      }
+    },
+    {
+      "name": "missing-selected-index",
+      "request": {
+        "sessionId": "00000000-0000-4000-8000-0000000c1001",
+        "finalizationVersion": 1,
+        "source": "user-finish",
+        "evidence": {
+          "answers": [
+            {
+              "itemId": "a",
+              "elapsedMs": 1
+            }
+          ]
+        },
+        "requestedAt": "2026-11-18T09:30:00.000Z"
+      }
+    },
+    {
+      "name": "session-id-not-uuid",
+      "request": {
+        "sessionId": "session-1",
+        "finalizationVersion": 1,
+        "source": "user-finish",
+        "evidence": {
+          "answers": [
+            {
+              "itemId": "hizli-tur:tarih:item-01",
+              "selectedIndex": 2,
+              "elapsedMs": 4200
+            },
+            {
+              "itemId": "hizli-tur:tarih:item-02",
+              "selectedIndex": null,
+              "elapsedMs": 15000
+            },
+            {
+              "itemId": "hizli-tur:tarih:item-03",
+              "selectedIndex": 0,
+              "elapsedMs": 3100
+            }
+          ]
+        },
+        "requestedAt": "2026-11-18T09:30:00.000Z"
+      }
+    },
+    {
+      "name": "requested-at-not-date-time",
+      "request": {
+        "sessionId": "00000000-0000-4000-8000-0000000c1001",
+        "finalizationVersion": 1,
+        "source": "user-finish",
+        "evidence": {
+          "answers": [
+            {
+              "itemId": "hizli-tur:tarih:item-01",
+              "selectedIndex": 2,
+              "elapsedMs": 4200
+            },
+            {
+              "itemId": "hizli-tur:tarih:item-02",
+              "selectedIndex": null,
+              "elapsedMs": 15000
+            },
+            {
+              "itemId": "hizli-tur:tarih:item-03",
+              "selectedIndex": 0,
+              "elapsedMs": 3100
+            }
+          ]
+        },
+        "requestedAt": "2026-11-18"
+      }
+    },
+    {
+      "name": "missing-evidence",
+      "request": {
+        "sessionId": "00000000-0000-4000-8000-0000000c1001",
+        "finalizationVersion": 1,
+        "source": "user-finish",
+        "requestedAt": "2026-11-18T09:30:00.000Z"
+      }
+    }
+  ],
+  "digestVectors": [
+    {
+      "name": "answer-order",
+      "evidence": {
+        "answers": [
+          {
+            "itemId": "hizli-tur:tarih:item-01",
+            "selectedIndex": 2,
+            "elapsedMs": 4200
+          },
+          {
+            "itemId": "hizli-tur:tarih:item-02",
+            "selectedIndex": null,
+            "elapsedMs": 15000
+          },
+          {
+            "itemId": "hizli-tur:tarih:item-03",
+            "selectedIndex": 0,
+            "elapsedMs": 3100
+          }
+        ]
+      },
+      "evidenceDigest": "5bce9b632eab2a21c97bde65076850453157ce7cda7d986ba84a804e0c849c0b"
+    },
+    {
+      "name": "same-answers-reordered",
+      "evidence": {
+        "answers": [
+          {
+            "itemId": "hizli-tur:tarih:item-03",
+            "selectedIndex": 0,
+            "elapsedMs": 3100
+          },
+          {
+            "itemId": "hizli-tur:tarih:item-01",
+            "selectedIndex": 2,
+            "elapsedMs": 4200
+          },
+          {
+            "itemId": "hizli-tur:tarih:item-02",
+            "selectedIndex": null,
+            "elapsedMs": 15000
+          }
+        ]
+      },
+      "evidenceDigest": "d6b4b239164f56819856acfba33431599961b9aa92ef6a3d41ab429e1548512e"
+    },
+    {
+      "name": "empty",
+      "evidence": {
+        "answers": []
+      },
+      "evidenceDigest": "5a52da6f8f1a906d99b253b3f5dcfa83cfffe519b9e2f9cd4b875e71eaaafaf5"
+    }
+  ],
+  "validResponses": [
+    {
+      "name": "committed",
+      "response": {
+        "sessionId": "00000000-0000-4000-8000-0000000c1001",
+        "finalizationVersion": 1,
+        "status": "COMMITTED",
+        "evidenceDigest": "5bce9b632eab2a21c97bde65076850453157ce7cda7d986ba84a804e0c849c0b",
+        "result": {
+          "sessionId": "00000000-0000-4000-8000-0000000c1001",
+          "userId": "00000000-0000-4000-8000-0000000c2001",
+          "mode": "hizli-tur",
+          "scope": {
+            "mode": "konu",
+            "subjectSlug": "tarih",
+            "topicSlug": "osmanli-kurulus"
+          },
+          "correctCount": 2,
+          "wrongCount": 1,
+          "accuracy": 67,
+          "bestCombo": 1,
+          "basePoints": 200,
+          "comboPoints": 0,
+          "perfectBonus": 0,
+          "totalScore": 200,
+          "isPerfect": false,
+          "durationMs": 22300,
+          "createdAt": "2026-11-18T09:30:00.120Z"
+        }
+      }
+    },
+    {
+      "name": "already-committed-karisik",
+      "response": {
+        "sessionId": "00000000-0000-4000-8000-0000000c1001",
+        "finalizationVersion": 1,
+        "status": "ALREADY_COMMITTED",
+        "evidenceDigest": "5bce9b632eab2a21c97bde65076850453157ce7cda7d986ba84a804e0c849c0b",
+        "result": {
+          "sessionId": "00000000-0000-4000-8000-0000000c1001",
+          "userId": "00000000-0000-4000-8000-0000000c2001",
+          "mode": "hizli-tur",
+          "scope": {
+            "mode": "karisik"
+          },
+          "correctCount": 2,
+          "wrongCount": 1,
+          "accuracy": 67,
+          "bestCombo": 1,
+          "basePoints": 200,
+          "comboPoints": 0,
+          "perfectBonus": 0,
+          "totalScore": 200,
+          "isPerfect": false,
+          "durationMs": 22300,
+          "createdAt": "2026-11-18T09:30:00.120Z"
+        }
+      }
+    },
+    {
+      "name": "committed-ders",
+      "response": {
+        "sessionId": "00000000-0000-4000-8000-0000000c1001",
+        "finalizationVersion": 1,
+        "status": "COMMITTED",
+        "evidenceDigest": "5bce9b632eab2a21c97bde65076850453157ce7cda7d986ba84a804e0c849c0b",
+        "result": {
+          "sessionId": "00000000-0000-4000-8000-0000000c1001",
+          "userId": "00000000-0000-4000-8000-0000000c2001",
+          "mode": "hizli-tur",
+          "scope": {
+            "mode": "ders",
+            "subjectSlug": "tarih"
+          },
+          "correctCount": 2,
+          "wrongCount": 1,
+          "accuracy": 67,
+          "bestCombo": 1,
+          "basePoints": 200,
+          "comboPoints": 0,
+          "perfectBonus": 0,
+          "totalScore": 200,
+          "isPerfect": false,
+          "durationMs": 22300,
+          "createdAt": "2026-11-18T09:30:00.120Z"
+        }
+      }
+    }
+  ],
+  "rejectedResponses": [
+    {
+      "name": "unknown-status",
+      "response": {
+        "sessionId": "00000000-0000-4000-8000-0000000c1001",
+        "finalizationVersion": 1,
+        "status": "PENDING",
+        "evidenceDigest": "5bce9b632eab2a21c97bde65076850453157ce7cda7d986ba84a804e0c849c0b",
+        "result": {
+          "sessionId": "00000000-0000-4000-8000-0000000c1001",
+          "userId": "00000000-0000-4000-8000-0000000c2001",
+          "mode": "hizli-tur",
+          "scope": {
+            "mode": "konu",
+            "subjectSlug": "tarih",
+            "topicSlug": "osmanli-kurulus"
+          },
+          "correctCount": 2,
+          "wrongCount": 1,
+          "accuracy": 67,
+          "bestCombo": 1,
+          "basePoints": 200,
+          "comboPoints": 0,
+          "perfectBonus": 0,
+          "totalScore": 200,
+          "isPerfect": false,
+          "durationMs": 22300,
+          "createdAt": "2026-11-18T09:30:00.120Z"
+        }
+      }
+    },
+    {
+      "name": "digest-upper-case",
+      "response": {
+        "sessionId": "00000000-0000-4000-8000-0000000c1001",
+        "finalizationVersion": 1,
+        "status": "COMMITTED",
+        "evidenceDigest": "5BCE9B632EAB2A21C97BDE65076850453157CE7CDA7D986BA84A804E0C849C0B",
+        "result": {
+          "sessionId": "00000000-0000-4000-8000-0000000c1001",
+          "userId": "00000000-0000-4000-8000-0000000c2001",
+          "mode": "hizli-tur",
+          "scope": {
+            "mode": "konu",
+            "subjectSlug": "tarih",
+            "topicSlug": "osmanli-kurulus"
+          },
+          "correctCount": 2,
+          "wrongCount": 1,
+          "accuracy": 67,
+          "bestCombo": 1,
+          "basePoints": 200,
+          "comboPoints": 0,
+          "perfectBonus": 0,
+          "totalScore": 200,
+          "isPerfect": false,
+          "durationMs": 22300,
+          "createdAt": "2026-11-18T09:30:00.120Z"
+        }
+      }
+    },
+    {
+      "name": "digest-short",
+      "response": {
+        "sessionId": "00000000-0000-4000-8000-0000000c1001",
+        "finalizationVersion": 1,
+        "status": "COMMITTED",
+        "evidenceDigest": "ab",
+        "result": {
+          "sessionId": "00000000-0000-4000-8000-0000000c1001",
+          "userId": "00000000-0000-4000-8000-0000000c2001",
+          "mode": "hizli-tur",
+          "scope": {
+            "mode": "konu",
+            "subjectSlug": "tarih",
+            "topicSlug": "osmanli-kurulus"
+          },
+          "correctCount": 2,
+          "wrongCount": 1,
+          "accuracy": 67,
+          "bestCombo": 1,
+          "basePoints": 200,
+          "comboPoints": 0,
+          "perfectBonus": 0,
+          "totalScore": 200,
+          "isPerfect": false,
+          "durationMs": 22300,
+          "createdAt": "2026-11-18T09:30:00.120Z"
+        }
+      }
+    },
+    {
+      "name": "result-extra-key",
+      "response": {
+        "sessionId": "00000000-0000-4000-8000-0000000c1001",
+        "finalizationVersion": 1,
+        "status": "COMMITTED",
+        "evidenceDigest": "5bce9b632eab2a21c97bde65076850453157ce7cda7d986ba84a804e0c849c0b",
+        "result": {
+          "sessionId": "00000000-0000-4000-8000-0000000c1001",
+          "userId": "00000000-0000-4000-8000-0000000c2001",
+          "mode": "hizli-tur",
+          "scope": {
+            "mode": "konu",
+            "subjectSlug": "tarih",
+            "topicSlug": "osmanli-kurulus"
+          },
+          "correctCount": 2,
+          "wrongCount": 1,
+          "accuracy": 67,
+          "bestCombo": 1,
+          "basePoints": 200,
+          "comboPoints": 0,
+          "perfectBonus": 0,
+          "totalScore": 200,
+          "isPerfect": false,
+          "durationMs": 22300,
+          "createdAt": "2026-11-18T09:30:00.120Z",
+          "rank": 1
+        }
+      }
+    },
+    {
+      "name": "result-accuracy-above-100",
+      "response": {
+        "sessionId": "00000000-0000-4000-8000-0000000c1001",
+        "finalizationVersion": 1,
+        "status": "COMMITTED",
+        "evidenceDigest": "5bce9b632eab2a21c97bde65076850453157ce7cda7d986ba84a804e0c849c0b",
+        "result": {
+          "sessionId": "00000000-0000-4000-8000-0000000c1001",
+          "userId": "00000000-0000-4000-8000-0000000c2001",
+          "mode": "hizli-tur",
+          "scope": {
+            "mode": "konu",
+            "subjectSlug": "tarih",
+            "topicSlug": "osmanli-kurulus"
+          },
+          "correctCount": 2,
+          "wrongCount": 1,
+          "accuracy": 101,
+          "bestCombo": 1,
+          "basePoints": 200,
+          "comboPoints": 0,
+          "perfectBonus": 0,
+          "totalScore": 200,
+          "isPerfect": false,
+          "durationMs": 22300,
+          "createdAt": "2026-11-18T09:30:00.120Z"
+        }
+      }
+    },
+    {
+      "name": "result-negative-score",
+      "response": {
+        "sessionId": "00000000-0000-4000-8000-0000000c1001",
+        "finalizationVersion": 1,
+        "status": "COMMITTED",
+        "evidenceDigest": "5bce9b632eab2a21c97bde65076850453157ce7cda7d986ba84a804e0c849c0b",
+        "result": {
+          "sessionId": "00000000-0000-4000-8000-0000000c1001",
+          "userId": "00000000-0000-4000-8000-0000000c2001",
+          "mode": "hizli-tur",
+          "scope": {
+            "mode": "konu",
+            "subjectSlug": "tarih",
+            "topicSlug": "osmanli-kurulus"
+          },
+          "correctCount": 2,
+          "wrongCount": 1,
+          "accuracy": 67,
+          "bestCombo": 1,
+          "basePoints": 200,
+          "comboPoints": 0,
+          "perfectBonus": 0,
+          "totalScore": -1,
+          "isPerfect": false,
+          "durationMs": 22300,
+          "createdAt": "2026-11-18T09:30:00.120Z"
+        }
+      }
+    },
+    {
+      "name": "scope-karisik-with-slug",
+      "response": {
+        "sessionId": "00000000-0000-4000-8000-0000000c1001",
+        "finalizationVersion": 1,
+        "status": "COMMITTED",
+        "evidenceDigest": "5bce9b632eab2a21c97bde65076850453157ce7cda7d986ba84a804e0c849c0b",
+        "result": {
+          "sessionId": "00000000-0000-4000-8000-0000000c1001",
+          "userId": "00000000-0000-4000-8000-0000000c2001",
+          "mode": "hizli-tur",
+          "scope": {
+            "mode": "karisik",
+            "subjectSlug": "tarih"
+          },
+          "correctCount": 2,
+          "wrongCount": 1,
+          "accuracy": 67,
+          "bestCombo": 1,
+          "basePoints": 200,
+          "comboPoints": 0,
+          "perfectBonus": 0,
+          "totalScore": 200,
+          "isPerfect": false,
+          "durationMs": 22300,
+          "createdAt": "2026-11-18T09:30:00.120Z"
+        }
+      }
+    },
+    {
+      "name": "scope-ders-without-subject",
+      "response": {
+        "sessionId": "00000000-0000-4000-8000-0000000c1001",
+        "finalizationVersion": 1,
+        "status": "COMMITTED",
+        "evidenceDigest": "5bce9b632eab2a21c97bde65076850453157ce7cda7d986ba84a804e0c849c0b",
+        "result": {
+          "sessionId": "00000000-0000-4000-8000-0000000c1001",
+          "userId": "00000000-0000-4000-8000-0000000c2001",
+          "mode": "hizli-tur",
+          "scope": {
+            "mode": "ders"
+          },
+          "correctCount": 2,
+          "wrongCount": 1,
+          "accuracy": 67,
+          "bestCombo": 1,
+          "basePoints": 200,
+          "comboPoints": 0,
+          "perfectBonus": 0,
+          "totalScore": 200,
+          "isPerfect": false,
+          "durationMs": 22300,
+          "createdAt": "2026-11-18T09:30:00.120Z"
+        }
+      }
+    },
+    {
+      "name": "scope-ders-with-topic",
+      "response": {
+        "sessionId": "00000000-0000-4000-8000-0000000c1001",
+        "finalizationVersion": 1,
+        "status": "COMMITTED",
+        "evidenceDigest": "5bce9b632eab2a21c97bde65076850453157ce7cda7d986ba84a804e0c849c0b",
+        "result": {
+          "sessionId": "00000000-0000-4000-8000-0000000c1001",
+          "userId": "00000000-0000-4000-8000-0000000c2001",
+          "mode": "hizli-tur",
+          "scope": {
+            "mode": "ders",
+            "subjectSlug": "tarih",
+            "topicSlug": "t"
+          },
+          "correctCount": 2,
+          "wrongCount": 1,
+          "accuracy": 67,
+          "bestCombo": 1,
+          "basePoints": 200,
+          "comboPoints": 0,
+          "perfectBonus": 0,
+          "totalScore": 200,
+          "isPerfect": false,
+          "durationMs": 22300,
+          "createdAt": "2026-11-18T09:30:00.120Z"
+        }
+      }
+    },
+    {
+      "name": "scope-konu-without-topic",
+      "response": {
+        "sessionId": "00000000-0000-4000-8000-0000000c1001",
+        "finalizationVersion": 1,
+        "status": "COMMITTED",
+        "evidenceDigest": "5bce9b632eab2a21c97bde65076850453157ce7cda7d986ba84a804e0c849c0b",
+        "result": {
+          "sessionId": "00000000-0000-4000-8000-0000000c1001",
+          "userId": "00000000-0000-4000-8000-0000000c2001",
+          "mode": "hizli-tur",
+          "scope": {
+            "mode": "konu",
+            "subjectSlug": "tarih"
+          },
+          "correctCount": 2,
+          "wrongCount": 1,
+          "accuracy": 67,
+          "bestCombo": 1,
+          "basePoints": 200,
+          "comboPoints": 0,
+          "perfectBonus": 0,
+          "totalScore": 200,
+          "isPerfect": false,
+          "durationMs": 22300,
+          "createdAt": "2026-11-18T09:30:00.120Z"
+        }
+      }
+    },
+    {
+      "name": "unknown-mode",
+      "response": {
+        "sessionId": "00000000-0000-4000-8000-0000000c1001",
+        "finalizationVersion": 1,
+        "status": "COMMITTED",
+        "evidenceDigest": "5bce9b632eab2a21c97bde65076850453157ce7cda7d986ba84a804e0c849c0b",
+        "result": {
+          "sessionId": "00000000-0000-4000-8000-0000000c1001",
+          "userId": "00000000-0000-4000-8000-0000000c2001",
+          "mode": "duello",
+          "scope": {
+            "mode": "konu",
+            "subjectSlug": "tarih",
+            "topicSlug": "osmanli-kurulus"
+          },
+          "correctCount": 2,
+          "wrongCount": 1,
+          "accuracy": 67,
+          "bestCombo": 1,
+          "basePoints": 200,
+          "comboPoints": 0,
+          "perfectBonus": 0,
+          "totalScore": 200,
+          "isPerfect": false,
+          "durationMs": 22300,
+          "createdAt": "2026-11-18T09:30:00.120Z"
+        }
+      }
+    }
+  ],
+  "validFailures": [
+    {
+      "name": "conflict-stored-version",
+      "failure": {
+        "code": "FINALIZATION_CONFLICT",
+        "message": "finalization version 1 already committed",
+        "storedVersion": 1
+      }
+    },
+    {
+      "name": "conflict-pre-0002",
+      "failure": {
+        "code": "FINALIZATION_CONFLICT",
+        "message": "result predates finalization",
+        "storedVersion": null
+      }
+    },
+    {
+      "name": "not-found",
+      "failure": {
+        "code": "SESSION_NOT_FOUND",
+        "message": "session not found"
+      }
+    },
+    {
+      "name": "not-finalizable",
+      "failure": {
+        "code": "SESSION_NOT_FINALIZABLE",
+        "message": "session is abandoned"
+      }
+    },
+    {
+      "name": "evidence-invalid",
+      "failure": {
+        "code": "EVIDENCE_INVALID",
+        "message": "item not in session"
+      }
+    }
+  ],
+  "rejectedFailures": [
+    {
+      "name": "conflict-without-stored-version",
+      "failure": {
+        "code": "FINALIZATION_CONFLICT",
+        "message": "conflict"
+      }
+    },
+    {
+      "name": "stored-version-on-other-code",
+      "failure": {
+        "code": "SESSION_NOT_FOUND",
+        "message": "x",
+        "storedVersion": 1
+      }
+    },
+    {
+      "name": "stored-version-zero",
+      "failure": {
+        "code": "FINALIZATION_CONFLICT",
+        "message": "x",
+        "storedVersion": 0
+      }
+    },
+    {
+      "name": "unknown-code",
+      "failure": {
+        "code": "CONFLICT",
+        "message": "x"
+      }
+    },
+    {
+      "name": "empty-message",
+      "failure": {
+        "code": "SESSION_NOT_FOUND",
+        "message": ""
+      }
+    }
+  ]
+}

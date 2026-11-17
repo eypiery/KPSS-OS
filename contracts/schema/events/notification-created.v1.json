@@ -1,0 +1,122 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.kpss-os.dev/schema/events/notification-created.v1.json",
+  "title": "NotificationCreatedEvent contract (v1)",
+  "description": "W11-C (WAVE11_EXECUTION_BRIEF §4 'W11-C'; D-W11-2, D-W11-12, D-W11-14; PLATFORM_ARCHITECTURE §J18). A producing context asks the Notifications context to notify one user. Producer outbox (same transaction as the business action) → relay → `platform_event_backbone` → Notifications consumer (no directed command, no synchronous call). IDEMPOTENCY: Notifications records at most one notification per envelope `eventId` and per `(sourceContext, sourceKey)`. aggregateType `notification-source`, aggregateId = `payload.sourceKey` (a cross-field rule JSON Schema cannot express; the producer and the consumer assert it). v1 vocabulary is CLOSED: the only source is `social`; `kind` is `social.follow` | `social.comment` | `social.like` (`mention` has no producer and is excluded). `params` is a small template map (<= 8 entries, key <= 32 ASCII identifier characters, value <= 128 characters); it never carries a secret, a token, an e-mail address or a raw content body. The payload is CLOSED. SIZE: the envelope is stored in `social_outbox.envelope JSONB CHECK (pg_column_size(envelope) <= 8192)`; every free string is bounded and the max-size golden stays <= 6144 bytes.",
+  "x-contract": {
+    "kind": "event",
+    "name": "notification.created",
+    "version": 1,
+    "eventType": "notification.created",
+    "aggregateType": "notification-source",
+    "producer": "kpss-social-api",
+    "compatibility": "tolerant-reader",
+    "envelopeMajor": 1,
+    "milestone": "W11-C",
+    "source": "CONTRACT ONLY at W11-C. Producer (LOCAL, off by default): Social social-api writes the envelope to its social_outbox in the same transaction as the follow / comment / like (W11-S); the social-api platform relay (W11-R, SOCIAL_PLATFORM_RELAY_ENABLED, off by default) publishes it to platform_event_backbone; the Notifications consumer (W11-R, NOTIFICATIONS_CONSUMER_ENABLED, off by default) records it in the notifications DB. Channels are mock adapters only."
+  },
+  "$ref": "#/$defs/NotificationCreatedEvent",
+  "$defs": {
+    "NotificationCreatedEvent": {
+      "title": "NotificationCreatedEvent",
+      "type": "object",
+      "description": "EventEnvelope narrowed to the `notification.created` fact in the strict enriched new-producer shape (M9.2). The envelope MAJOR is pinned to this contract's x-contract.version (1). The envelope stays open (tolerant reader); the payload is closed.",
+      "allOf": [
+        { "$ref": "https://contracts.kpss-os.dev/schema/shared/event-envelope.v1.json#/$defs/EventEnvelope" },
+        {
+          "properties": {
+            "type": { "$ref": "#/$defs/NotificationCreatedEventType" },
+            "version": { "$ref": "#/$defs/NotificationCreatedEnvelopeVersion" },
+            "payload": { "$ref": "#/$defs/NotificationCreatedPayload" },
+            "traceId": {
+              "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/LineageId",
+              "description": "Legacy correlation seed, bounded for this new producer (the producer stamps it equal to `correlationId`)."
+            },
+            "producer": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[a-z][a-z0-9-]*$",
+              "description": "The producing service identity (Social: \"kpss-social-api\"); bounded so the envelope size is bounded."
+            },
+            "correlationId": {
+              "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/LineageId",
+              "description": "New producer — REQUIRED, strict bounded LineageId (§O10)."
+            },
+            "causationId": {
+              "type": ["string", "null"],
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "New producer — REQUIRED key; `null` only at a genuine root. NEVER equal to `eventId` or `correlationId` (§O10)."
+            },
+            "aggregateType": { "$ref": "#/$defs/NotificationCreatedAggregateType" },
+            "aggregateId": { "$ref": "#/$defs/NotificationSourceKey" }
+          },
+          "required": ["type", "version", "payload", "traceId", "producer", "correlationId", "causationId", "aggregateType", "aggregateId"]
+        }
+      ]
+    },
+    "NotificationCreatedEventType": {
+      "title": "NotificationCreatedEventType",
+      "type": "string",
+      "const": "notification.created",
+      "description": "Discriminant literal for this event contract."
+    },
+    "NotificationCreatedEnvelopeVersion": {
+      "title": "NotificationCreatedEnvelopeVersion",
+      "type": "string",
+      "maxLength": 16,
+      "pattern": "^1\\.\\d+\\.\\d+$",
+      "description": "Envelope contract version — MAJOR must equal this contract's x-contract.version (1); a v1 producer stamps 1.0.0."
+    },
+    "NotificationCreatedAggregateType": {
+      "title": "NotificationCreatedAggregateType",
+      "type": "string",
+      "const": "notification-source",
+      "description": "The aggregate kind: the producer-side fact that caused the notification, identified by `sourceKey`."
+    },
+    "NotificationSourceKey": {
+      "title": "NotificationSourceKey",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "description": "Producer-unique key of the causing fact (e.g. the comment id), at most 128 characters. Envelope `aggregateId` = `payload.sourceKey`."
+    },
+    "NotificationSourceContext": {
+      "title": "NotificationSourceContext",
+      "type": "string",
+      "enum": ["social"],
+      "description": "The producing context. v1: `social` only."
+    },
+    "NotificationKind": {
+      "title": "NotificationKind",
+      "type": "string",
+      "enum": ["social.follow", "social.comment", "social.like"],
+      "description": "What happened (closed v1 vocabulary, D-W11-14). `mention` has no producer and is excluded."
+    },
+    "NotificationParams": {
+      "title": "NotificationParams",
+      "type": "object",
+      "description": "Template parameters of the notification: at most 8 entries; each key a 1–32 character ASCII identifier (`^[A-Za-z][A-Za-z0-9_]{0,31}$`), each value a string of at most 128 characters. Never a secret, token, e-mail address or raw content body.",
+      "maxProperties": 8,
+      "propertyNames": { "pattern": "^[A-Za-z][A-Za-z0-9_]{0,31}$" },
+      "additionalProperties": { "type": "string", "maxLength": 128 }
+    },
+    "NotificationCreatedPayload": {
+      "title": "NotificationCreatedPayload",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Bounded, CLOSED payload (§C9.1).",
+      "properties": {
+        "sourceContext": { "$ref": "#/$defs/NotificationSourceContext" },
+        "sourceKey": { "$ref": "#/$defs/NotificationSourceKey" },
+        "recipientUserId": { "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid", "description": "The user to notify (Supabase Auth `sub`); a plain value, not a foreign key." },
+        "kind": { "$ref": "#/$defs/NotificationKind" },
+        "params": { "$ref": "#/$defs/NotificationParams" },
+        "occurredAt": { "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/IsoDateTime", "description": "When the causing fact happened (the producer's committing transaction time)." }
+      },
+      "required": ["sourceContext", "sourceKey", "recipientUserId", "kind", "params", "occurredAt"]
+    }
+  }
+}

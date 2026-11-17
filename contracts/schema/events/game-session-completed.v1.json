@@ -1,0 +1,108 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.kpss-os.dev/schema/events/game-session-completed.v1.json",
+  "title": "GameSessionCompletedEvent contract (v1)",
+  "description": "W11-C (WAVE11_EXECUTION_BRIEF §4 'W11-C'; D-W11-12; PLATFORM_ARCHITECTURE §FTA24). Emitted by Game Core exactly once per game session, AFTER the commit of its `FinalizeGameSession` (gameCore.finalizeSession v1): the finalization, the `game_results` row and one `game_outbox` row carrying this envelope commit in one transaction; a relay publishes the outbox row to `platform_event_backbone` afterwards. The wire name equals the existing `EVENT_TYPES.GAME_SESSION_COMPLETED` constant. The payload is CLOSED and carries stable identifiers and the server-computed summary only: no answers, no answer key, no scope slugs, no item text. aggregateType `game-session`, aggregateId = `payload.sessionId` (a cross-field rule JSON Schema cannot express; the producer asserts it). Not an ordered stream: `aggregateVersion` stays optional and is NOT the finalization version. SIZE: the envelope is stored in `game_outbox.envelope JSONB CHECK (pg_column_size(envelope) <= 8192)`; every free string of this contract is bounded (`traceId`/`correlationId`/`causationId` LineageId, `producer` <= 64, `version` <= 16) and the max-size golden stays <= 6144 bytes.",
+  "x-contract": {
+    "kind": "event",
+    "name": "game.session.completed",
+    "version": 1,
+    "eventType": "game.session.completed",
+    "aggregateType": "game-session",
+    "producer": "kpss-game-api",
+    "compatibility": "tolerant-reader",
+    "envelopeMajor": 1,
+    "milestone": "W11-C",
+    "source": "CONTRACT ONLY at W11-C. Producer (LOCAL, off by default): Game Core game-api writes the envelope to its game_outbox in the same transaction as the finalization (W11-G); the game-api platform relay (W11-R, GAME_PLATFORM_RELAY_ENABLED, off by default) publishes it to platform_event_backbone. No consumer in Wave 11; Go (Wave 12) and later contexts subscribe by exact type."
+  },
+  "$ref": "#/$defs/GameSessionCompletedEvent",
+  "$defs": {
+    "GameSessionCompletedEvent": {
+      "title": "GameSessionCompletedEvent",
+      "type": "object",
+      "description": "EventEnvelope narrowed to the `game.session.completed` fact in the strict enriched new-producer shape (M9.2). The envelope MAJOR is pinned to this contract's x-contract.version (1). The envelope stays open (tolerant reader); the payload is closed.",
+      "allOf": [
+        { "$ref": "https://contracts.kpss-os.dev/schema/shared/event-envelope.v1.json#/$defs/EventEnvelope" },
+        {
+          "properties": {
+            "type": { "$ref": "#/$defs/GameSessionCompletedEventType" },
+            "version": { "$ref": "#/$defs/GameSessionCompletedEnvelopeVersion" },
+            "payload": { "$ref": "#/$defs/GameSessionCompletedPayload" },
+            "traceId": {
+              "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/LineageId",
+              "description": "Legacy correlation seed, bounded for this new producer (the producer stamps it equal to `correlationId`)."
+            },
+            "producer": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[a-z][a-z0-9-]*$",
+              "description": "The producing service identity (Game Core: \"kpss-game-api\"); bounded so the envelope size is bounded."
+            },
+            "correlationId": {
+              "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/LineageId",
+              "description": "New producer — REQUIRED, strict bounded LineageId (§O10)."
+            },
+            "causationId": {
+              "type": ["string", "null"],
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "New producer — REQUIRED key; `null` only at a genuine root. NEVER equal to `eventId` or `correlationId` (§O10)."
+            },
+            "aggregateType": { "$ref": "#/$defs/GameSessionCompletedAggregateType" },
+            "aggregateId": {
+              "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+              "description": "New producer — REQUIRED. The game session id (= `payload.sessionId`)."
+            }
+          },
+          "required": ["type", "version", "payload", "traceId", "producer", "correlationId", "causationId", "aggregateType", "aggregateId"]
+        }
+      ]
+    },
+    "GameSessionCompletedEventType": {
+      "title": "GameSessionCompletedEventType",
+      "type": "string",
+      "const": "game.session.completed",
+      "description": "Discriminant literal (= `EVENT_TYPES.GAME_SESSION_COMPLETED`)."
+    },
+    "GameSessionCompletedEnvelopeVersion": {
+      "title": "GameSessionCompletedEnvelopeVersion",
+      "type": "string",
+      "maxLength": 16,
+      "pattern": "^1\\.\\d+\\.\\d+$",
+      "description": "Envelope contract version — MAJOR must equal this contract's x-contract.version (1); a v1 producer stamps 1.0.0."
+    },
+    "GameSessionCompletedAggregateType": {
+      "title": "GameSessionCompletedAggregateType",
+      "type": "string",
+      "const": "game-session",
+      "description": "The aggregate kind: one game session."
+    },
+    "GameSessionCompletedMode": {
+      "title": "GameSessionCompletedMode",
+      "type": "string",
+      "enum": ["hizli-tur"],
+      "description": "The game mode of the session (the hand-written `GameMode`)."
+    },
+    "GameSessionCompletedPayload": {
+      "title": "GameSessionCompletedPayload",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Bounded, CLOSED payload: stable identifiers plus the server-computed result summary of the committed finalization (§C9.1). No answers, no answer key, no scope slugs.",
+      "properties": {
+        "sessionId": { "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid", "description": "The finalized game session." },
+        "userId": { "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid", "description": "The session owner (Supabase Auth `sub`); a plain value, not a foreign key." },
+        "mode": { "$ref": "#/$defs/GameSessionCompletedMode" },
+        "finalizationVersion": { "type": "integer", "minimum": 1, "maximum": 2147483647, "description": "The committed finalization version." },
+        "totalScore": { "type": "integer", "minimum": 0, "maximum": 2147483647, "description": "The server-computed total score." },
+        "correctCount": { "type": "integer", "minimum": 0, "maximum": 32767 },
+        "wrongCount": { "type": "integer", "minimum": 0, "maximum": 32767 },
+        "isPerfect": { "type": "boolean" },
+        "durationMs": { "type": "integer", "minimum": 0, "maximum": 2147483647, "description": "Sum of the answers' `elapsedMs`." },
+        "completedAt": { "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/IsoDateTime", "description": "The session's `completed_at` after the finalization commit." }
+      },
+      "required": ["sessionId", "userId", "mode", "finalizationVersion", "totalScore", "correctCount", "wrongCount", "isPerfect", "durationMs", "completedAt"]
+    }
+  }
+}

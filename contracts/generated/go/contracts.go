@@ -1403,6 +1403,121 @@ type QuestionBankPublishedOption struct {
 	Text string `json:"text"` // required
 }
 
+// EventEnvelope narrowed to the `game.session.completed` fact in the strict enriched new-producer shape (M9.2). The envelope MAJOR is pinned to this contract's x-contract.version (1). The envelope stays open (tolerant reader); the payload is closed.
+type GameSessionCompletedEvent struct {
+	EventID          string                            `json:"eventId"`                    // required
+	Type             GameSessionCompletedEventType     `json:"type"`                       // required
+	Version          string                            `json:"version"`                    // required
+	OccurredAt       string                            `json:"occurredAt"`                 // required
+	TraceID          string                            `json:"traceId"`                    // required
+	Producer         string                            `json:"producer"`                   // required
+	Payload          GameSessionCompletedPayload       `json:"payload"`                    // required
+	CorrelationID    string                            `json:"correlationId"`              // required
+	CausationID      *string                           `json:"causationId"`                // required, nullable
+	AggregateType    GameSessionCompletedAggregateType `json:"aggregateType"`              // required
+	AggregateID      string                            `json:"aggregateId"`                // required
+	AggregateVersion *int64                            `json:"aggregateVersion,omitempty"` // optional
+	Traceparent      *string                           `json:"traceparent,omitempty"`      // optional
+	Tracestate       *string                           `json:"tracestate,omitempty"`       // optional
+}
+
+// Discriminant literal (= `EVENT_TYPES.GAME_SESSION_COMPLETED`).
+type GameSessionCompletedEventType string
+
+const (
+	GameSessionCompletedEventTypeGameSessionCompleted GameSessionCompletedEventType = "game.session.completed"
+)
+
+// The aggregate kind: one game session.
+type GameSessionCompletedAggregateType string
+
+const (
+	GameSessionCompletedAggregateTypeGameSession GameSessionCompletedAggregateType = "game-session"
+)
+
+// The game mode of the session (the hand-written `GameMode`).
+type GameSessionCompletedMode string
+
+const (
+	GameSessionCompletedModeHizliTur GameSessionCompletedMode = "hizli-tur"
+)
+
+// Bounded, CLOSED payload: stable identifiers plus the server-computed result summary of the committed finalization (§C9.1). No answers, no answer key, no scope slugs.
+type GameSessionCompletedPayload struct {
+	SessionID           string                   `json:"sessionId"`           // required
+	UserID              string                   `json:"userId"`              // required
+	Mode                GameSessionCompletedMode `json:"mode"`                // required
+	FinalizationVersion int64                    `json:"finalizationVersion"` // required
+	TotalScore          int64                    `json:"totalScore"`          // required
+	CorrectCount        int64                    `json:"correctCount"`        // required
+	WrongCount          int64                    `json:"wrongCount"`          // required
+	IsPerfect           bool                     `json:"isPerfect"`           // required
+	DurationMs          int64                    `json:"durationMs"`          // required
+	CompletedAt         string                   `json:"completedAt"`         // required
+}
+
+// EventEnvelope narrowed to the `notification.created` fact in the strict enriched new-producer shape (M9.2). The envelope MAJOR is pinned to this contract's x-contract.version (1). The envelope stays open (tolerant reader); the payload is closed.
+type NotificationCreatedEvent struct {
+	EventID          string                           `json:"eventId"`                    // required
+	Type             NotificationCreatedEventType     `json:"type"`                       // required
+	Version          string                           `json:"version"`                    // required
+	OccurredAt       string                           `json:"occurredAt"`                 // required
+	TraceID          string                           `json:"traceId"`                    // required
+	Producer         string                           `json:"producer"`                   // required
+	Payload          NotificationCreatedPayload       `json:"payload"`                    // required
+	CorrelationID    string                           `json:"correlationId"`              // required
+	CausationID      *string                          `json:"causationId"`                // required, nullable
+	AggregateType    NotificationCreatedAggregateType `json:"aggregateType"`              // required
+	AggregateID      string                           `json:"aggregateId"`                // required
+	AggregateVersion *int64                           `json:"aggregateVersion,omitempty"` // optional
+	Traceparent      *string                          `json:"traceparent,omitempty"`      // optional
+	Tracestate       *string                          `json:"tracestate,omitempty"`       // optional
+}
+
+// Discriminant literal for this event contract.
+type NotificationCreatedEventType string
+
+const (
+	NotificationCreatedEventTypeNotificationCreated NotificationCreatedEventType = "notification.created"
+)
+
+// The aggregate kind: the producer-side fact that caused the notification, identified by `sourceKey`.
+type NotificationCreatedAggregateType string
+
+const (
+	NotificationCreatedAggregateTypeNotificationSource NotificationCreatedAggregateType = "notification-source"
+)
+
+// The producing context. v1: `social` only.
+type NotificationSourceContext string
+
+const (
+	NotificationSourceContextSocial NotificationSourceContext = "social"
+)
+
+// What happened (closed v1 vocabulary, D-W11-14). `mention` has no producer and is excluded.
+type NotificationKind string
+
+const (
+	NotificationKindSocialFollow  NotificationKind = "social.follow"
+	NotificationKindSocialComment NotificationKind = "social.comment"
+	NotificationKindSocialLike    NotificationKind = "social.like"
+)
+
+// Template parameters of the notification: at most 8 entries; each key a 1–32 character ASCII identifier (`^[A-Za-z][A-Za-z0-9_]{0,31}$`), each value a string of at most 128 characters. Never a secret, token, e-mail address or raw content body.
+type NotificationParams struct {
+}
+
+// Bounded, CLOSED payload (§C9.1).
+type NotificationCreatedPayload struct {
+	SourceContext   NotificationSourceContext `json:"sourceContext"`   // required
+	SourceKey       string                    `json:"sourceKey"`       // required
+	RecipientUserID string                    `json:"recipientUserId"` // required
+	Kind            NotificationKind          `json:"kind"`            // required
+	Params          NotificationParams        `json:"params"`          // required
+	OccurredAt      string                    `json:"occurredAt"`      // required
+}
+
 // The LEARNER-FACING view of one QuestionVersion (Content Delivery, Node). CLOSED at every level. Carries the question exactly as a learner may see it BEFORE answering: the stem, the options {id, text} in the stored order, the difficulty, the measured concept ids and the rationale only when its release policy is ALWAYS (decision T7). Never the answer key, rubric, unreleased rationale or any correctness marker.
 type LearnerQuestionArtifact struct {
 	QuestionVersionID string                        `json:"questionVersionId"` // required
@@ -1998,6 +2113,111 @@ type QuestionBankPublishQuestionResponse struct {
 	PublishSequence   int64              `json:"publishSequence"`   // required
 	ContentHash       string             `json:"contentHash"`       // required
 	Status            QuestionBankStatus `json:"status"`            // required
+}
+
+// The finalization command. On the wire the `{sessionId}` path segment must equal `sessionId`. CLOSED.
+type GameCoreFinalizeSessionRequest struct {
+	SessionID           string                        `json:"sessionId"`           // required
+	FinalizationVersion int64                         `json:"finalizationVersion"` // required
+	Source              GameCoreFinalizeSessionSource `json:"source"`              // required
+	Evidence            GameCoreFinalizeEvidence      `json:"evidence"`            // required
+	RequestedAt         string                        `json:"requestedAt"`         // required
+}
+
+// Where the finalization comes from. `user-finish` — the bearer-scoped user `/finish` route (evidence built by the server from the stored answers; today's scoring). `realtime-game` — a service caller of the internal route (the server re-scores the evidence in order from its stored items).
+type GameCoreFinalizeSessionSource string
+
+const (
+	GameCoreFinalizeSessionSourceUserFinish   GameCoreFinalizeSessionSource = "user-finish"
+	GameCoreFinalizeSessionSourceRealtimeGame GameCoreFinalizeSessionSource = "realtime-game"
+)
+
+// The evidence the finalization is computed from. Its canonical JSON (keys sorted recursively, array order preserved) is the input of `evidenceDigest`. CLOSED.
+type GameCoreFinalizeEvidence struct {
+	Answers []GameCoreFinalizeEvidenceAnswer `json:"answers"` // required
+}
+
+// One answer of the evidence. It carries the CHOICE only, never a correctness flag, points, combo or the answer key: correctness is recomputed by the server from its stored session items. CLOSED.
+type GameCoreFinalizeEvidenceAnswer struct {
+	ItemID        string `json:"itemId"`        // required
+	SelectedIndex *int64 `json:"selectedIndex"` // required, nullable
+	ElapsedMs     int64  `json:"elapsedMs"`     // required
+}
+
+// `COMMITTED` — this call committed the finalization. `ALREADY_COMMITTED` — an earlier call committed the same `(finalizationVersion, evidenceDigest)` (or, user path only, a result written before migration 0002 exists); the stored result is returned and nothing is written.
+type GameCoreFinalizeSessionStatus string
+
+const (
+	GameCoreFinalizeSessionStatusCOMMITTED        GameCoreFinalizeSessionStatus = "COMMITTED"
+	GameCoreFinalizeSessionStatusALREADYCOMMITTED GameCoreFinalizeSessionStatus = "ALREADY_COMMITTED"
+)
+
+// The command result: the stored finalization and its server-computed result. CLOSED.
+type GameCoreFinalizeSessionResponse struct {
+	SessionID           string                        `json:"sessionId"`           // required
+	FinalizationVersion int64                         `json:"finalizationVersion"` // required
+	Status              GameCoreFinalizeSessionStatus `json:"status"`              // required
+	EvidenceDigest      string                        `json:"evidenceDigest"`      // required
+	Result              GameCoreFinalizeResult        `json:"result"`              // required
+}
+
+// The game mode (the hand-written `GameMode` of @kpss/contracts game.ts).
+type GameCoreGameMode string
+
+const (
+	GameCoreGameModeHizliTur GameCoreGameMode = "hizli-tur"
+)
+
+// The session scope kind (the discriminant of the hand-written `GameScope`).
+type GameCoreScopeMode string
+
+const (
+	GameCoreScopeModeKarisik GameCoreScopeMode = "karisik"
+	GameCoreScopeModeDers    GameCoreScopeMode = "ders"
+	GameCoreScopeModeKonu    GameCoreScopeMode = "konu"
+)
+
+// The session scope, as stored on the session (`game_sessions.scope`): `karisik` carries no slug, `ders` carries `subjectSlug`, `konu` carries `subjectSlug` and `topicSlug` (the hand-written `GameScope` union). CLOSED.
+type GameCoreFinalizeScope struct {
+	Mode        GameCoreScopeMode `json:"mode"`                  // required
+	SubjectSlug *string           `json:"subjectSlug,omitempty"` // optional
+	TopicSlug   *string           `json:"topicSlug,omitempty"`   // optional
+}
+
+// The server-computed game result (the `game_results` row; field-for-field the hand-written `GameResultDto`). Never computed from client-supplied scores. CLOSED.
+type GameCoreFinalizeResult struct {
+	SessionID    string                `json:"sessionId"`    // required
+	UserID       string                `json:"userId"`       // required
+	Mode         GameCoreGameMode      `json:"mode"`         // required
+	Scope        GameCoreFinalizeScope `json:"scope"`        // required
+	CorrectCount int64                 `json:"correctCount"` // required
+	WrongCount   int64                 `json:"wrongCount"`   // required
+	Accuracy     int64                 `json:"accuracy"`     // required
+	BestCombo    int64                 `json:"bestCombo"`    // required
+	BasePoints   int64                 `json:"basePoints"`   // required
+	ComboPoints  int64                 `json:"comboPoints"`  // required
+	PerfectBonus int64                 `json:"perfectBonus"` // required
+	TotalScore   int64                 `json:"totalScore"`   // required
+	IsPerfect    bool                  `json:"isPerfect"`    // required
+	DurationMs   int64                 `json:"durationMs"`   // required
+	CreatedAt    string                `json:"createdAt"`    // required
+}
+
+// The typed failures. `FINALIZATION_CONFLICT` (409) — a different evidence digest under the stored version, any other version after a commit, or (service path) a pre-0002 stored result; carries `storedVersion`. `SESSION_NOT_FOUND` (404) — no such session for the caller. `SESSION_NOT_FINALIZABLE` (409) — the session is `abandoned` or `expired`. `EVIDENCE_INVALID` (400) — the evidence names an item outside the session, repeats an `itemId`, or violates this schema; nothing is written.
+type GameCoreFinalizeSessionFailureCode string
+
+const (
+	GameCoreFinalizeSessionFailureCodeFINALIZATIONCONFLICT  GameCoreFinalizeSessionFailureCode = "FINALIZATION_CONFLICT"
+	GameCoreFinalizeSessionFailureCodeSESSIONNOTFOUND       GameCoreFinalizeSessionFailureCode = "SESSION_NOT_FOUND"
+	GameCoreFinalizeSessionFailureCodeSESSIONNOTFINALIZABLE GameCoreFinalizeSessionFailureCode = "SESSION_NOT_FINALIZABLE"
+	GameCoreFinalizeSessionFailureCodeEVIDENCEINVALID       GameCoreFinalizeSessionFailureCode = "EVIDENCE_INVALID"
+)
+
+// The typed failure detail of the command. `storedVersion` is present exactly when `code` is `FINALIZATION_CONFLICT`: the stored finalization version, or `null` when the stored result predates migration 0002 (no finalization row). CLOSED.
+type GameCoreFinalizeSessionFailure struct {
+	Code          GameCoreFinalizeSessionFailureCode `json:"code"`                    // required
+	Message       string                             `json:"message"`                 // required
+	StoredVersion *int64                             `json:"storedVersion,omitempty"` // optional, nullable
 }
 
 // Query parameters. `today` defaults to the server's current date when omitted.

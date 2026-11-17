@@ -344,6 +344,45 @@ rebuilt published body hashes to `contentHash`). Tests:
 `packages/contracts/src/__tests__/{content-delivery-contracts,publication-read-contracts,answer-key-leak,neutral-contracts}.test.ts`
 and the compile-time locks in `neutral-parity.ts`.
 
+## Wave 11 W11-C — FinalizeGameSession, game.session.completed, notification.created
+
+`docs/architecture/WAVE11_EXECUTION_BRIEF.md` §4 "W11-C" (D-W11-2, D-W11-12, D-W11-13, D-W11-14).
+Three modules, one registration commit (the contract-registry holder of the W6 R2 window). All three
+are CONTRACT ONLY here: producers, relays and the consumer are W11-G / W11-S / W11-R and are off by
+default.
+
+| Module | Kind | What it pins |
+|---|---|---|
+| `commands/game-core.finalize-session.v1.json` | command | `gameCore.finalizeSession`: request `{sessionId, finalizationVersion >= 1, source: user-finish | realtime-game, evidence: {answers: [{itemId, selectedIndex, elapsedMs}] (<= 200, ORDERED, unique itemId)}, requestedAt}` → response `{sessionId, finalizationVersion, status: COMMITTED | ALREADY_COMMITTED, evidenceDigest, result}` (`result` = the hand-written `GameResultDto`); failure `{code, message, storedVersion?}` with codes `FINALIZATION_CONFLICT` (carries `storedVersion: int | null`) / `SESSION_NOT_FOUND` / `SESSION_NOT_FINALIZABLE` / `EVIDENCE_INVALID`. Transport: internal POST (W11-G), `GAME_SERVICE_AUTH_CALLERS_JSON` callers, registered only with `GAME_FINALIZE_COMMAND_ENABLED=1` |
+| `events/game-session-completed.v1.json` | event | `game.session.completed` v1 (= `EVENT_TYPES.GAME_SESSION_COMPLETED`), aggregate `game-session` / session id; closed payload `{sessionId, userId, mode, finalizationVersion, totalScore, correctCount, wrongCount, isPerfect, durationMs, completedAt}` |
+| `events/notification-created.v1.json` | event | `notification.created` v1, aggregate `notification-source` / `sourceKey`; closed payload `{sourceContext: social, sourceKey (<= 128), recipientUserId, kind: social.follow | social.comment | social.like, params (<= 8 entries, identifier key <= 32, value <= 128), occurredAt}` |
+
+**Evidence digest (D-W11-13).** `evidenceDigest` = lower-case hex sha256 of the canonical JSON of
+the evidence (keys sorted recursively, ARRAY ORDER PRESERVED — combo scoring depends on the order).
+The golden carries digest vectors, including the same answers reordered (a different digest).
+
+**Unique itemId.** JSON Schema cannot express uniqueness of one property across array items:
+`uniqueItems` rejects an exact duplicate answer, and the runtime predicate
+`isGameCoreFinalizeSessionRequest` (and the owner) reject any repeated `itemId`. The golden marks
+that single vector `predicateOnly`.
+
+**Size bounds.** Both events are written to outboxes with `CHECK (pg_column_size(envelope) <= 8192)`.
+Every free envelope string is bounded in these two contracts (`traceId` / `correlationId` /
+`causationId` LineageId <= 64, `producer` <= 64, `version` <= 16, `tracestate` <= 512); each event
+has a `*.max-size.golden.json` with every bounded string at its maximum (3-byte UTF-8 characters
+where the pattern allows) whose serialized size must stay <= 6 144 bytes. `platform_event_backbone`
+itself has no bound.
+
+**Answer-key ban.** None of the three schemas or their goldens contains `correctIndex`,
+`correctAnswer` or `explanation`; an evidence answer carries the choice only.
+
+**Golden vectors** (synthetic): `contracts/conformance/game-core.finalize-session.v1.golden.json`,
+`game-core.session-completed.v1.golden.json` (+ `.max-size`),
+`notifications.notification-created.v1.golden.json` (+ `.max-size`). TS mirrors:
+`packages/contracts/src/{game-finalize-session,game-session-completed-events,notification-created-events}.ts`.
+Tests: `packages/contracts/src/__tests__/{game-finalize-session-contract,game-session-completed-contract,notification-created-contract,answer-key-leak,neutral-contracts}.test.ts`
+and the compile-time locks in `neutral-parity.ts`.
+
 ## What is NOT in scope here
 
 The outbox relay (M9.3), the work queue (M9.4), workload identity (M9.5), and any
