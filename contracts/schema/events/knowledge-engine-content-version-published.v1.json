@@ -13,7 +13,7 @@
     "compatibility": "tolerant-reader",
     "envelopeMajor": 1,
     "milestone": "W5-C",
-    "source": "NOT YET IMPLEMENTED at W5-C (contract only). Producer: the Spring KE module's ContentVersion minting (W5-F baseline, W5-G1 shadow publish) via its platform_outbox + the foundation OutboxRelay. No consumer in Wave 5."
+    "source": "IMPLEMENTED (Spring KE, LOCAL / DEV only; Wave 5, contract fixed at W5-C). Producer: the Spring KE module's ContentVersion minting — `publication/BaselinePublicationService` (MIGRATION_BASELINE, W5-F) and `application/graph/ShadowPublisher` (LEGACY_SHADOW, W5-G1) — appended to the KE platform_outbox in the minting transaction (`publication/ContentVersionPublishedEvent`); relay: the foundation OutboxRelay bean `knowledgeEngineOutboxRelay` (`KnowledgeEngineModule`); relay execution in platform-app is Wave 6 W6-R (off by default). Consumer: the content-api materializer (W6-M, exact-type subscription, dedupe by `contentVersionId`), which fetches the body through knowledgeEngine.getContentVersionDelivery v1 (the event carries identity + `contentHash` only, C3). Spring KE stays non-authoritative (LEGACY_AUTHORITY, C13)."
   },
   "$ref": "#/$defs/KeContentVersionPublishedEvent",
   "$defs": {

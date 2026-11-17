@@ -12,7 +12,7 @@
     "producer": "kpss-account-lifecycle",
     "compatibility": "tolerant-reader",
     "envelopeMajor": 1,
-    "source": "NOT YET IMPLEMENTED. MIGRATION_ROADMAP §M12.1 ('account.status.changed domain events on the backbone') + §M12.3 (an admin SuspendAccount commits standing + audit + account.status.changed). W2-A wires no producer (§M12.4 Stage 1). The producer must assign `aggregateVersion` in the same local transaction as the standing write (§C9 / §C10); implementing that counter is Stage 2+ business work, but the contract already requires the field."
+    "source": "IMPLEMENTED (Spring, LOCAL / DEV only; Wave 2 gap S1, migration V013). Producer: the Account Lifecycle database primitive `apply_standing_transition` (V013), called by Spring platform-account (`PostgresAccountStandingRepository`), appends the `account.status.changed` outbox row to `account_lifecycle.outbox` in the same call as the standing mutation (there is no Java append path); relay: the unchanged foundation OutboxRelay over `account/events/AccountEventOutboxStore`, composed by `account/events/AccountEventRelays` (composition-absent: no bean and no schedule — tests drive `drainOnce`). Account Lifecycle stays LEGACY_AUTHORITY. Historical note: W2-A (§M12.4 Stage 1) wired no producer; MIGRATION_ROADMAP §M12.1 / §M12.3."
   },
   "$ref": "#/$defs/AccountStatusChangedEvent",
   "$defs": {

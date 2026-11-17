@@ -295,6 +295,55 @@ rejected blocks). Leak suite: `packages/contracts/src/__tests__/answer-key-leak.
 `QuestionBankArchTest` (`platform-question-bank`) and `AssessmentDeliveryProjectionTest`
 (`platform-knowledge-engine`).
 
+## Wave 6 W6-C — content delivery generation store and owner-fetch publication reads
+
+`docs/architecture/WAVE6_EXECUTION_BRIEF.md` §4 "W6-C" (corrections C3 / C6 / C7 / C8 / C9 / C20,
+decisions T1 / T2 / T3 / T5 / T9, owner decisions D-W6-2 / D-W6-6 / D-W6-13). Four modules, one
+registration commit (the only contract-registry holder in Wave 6):
+
+| Module | Kind | What it pins |
+|---|---|---|
+| `shared/knowledge-engine-delivery.v1.json` | shared | `KeDeliveryBody` (concept / fact_node verbatim, block `{type, body}`, page `{blocks}`), `KeDeliveryBlockBody`, `KeDeliveryPageBody`, `KeDeliveryResolvedBlock`, `KeDeliveryProjectionVersion` = `ke-delivery-v1` (T9, produced in Spring by W6-K) |
+| `shared/content-delivery.v1.json` | shared | the file generation store (T1): `DeliveryManifest` (+ entry, sources, backbone cursor), the Class-B pointer `DeliveryPointer` (`CURRENT.json`), and the artifact bodies `DeliveryCatalogArtifact`, `DeliveryTopicArtifact`, `DeliverySecureGamePoolArtifact` (server-only), `KeContentVersionDeliveryArtifact` (= the KE query response), `LearnerQuestionDeliveryArtifact` (= the QB query response, server-only in Wave 6) |
+| `queries/knowledge-engine.get-content-version-delivery.v1.json` | query | owner-fetch body read for one published KE ContentVersion: `{contentVersionId}` → `{contentVersionId, artifactKind, artifactId, publishSequence, contentHash, deliveryProjectionVersion, deliveryBody, deliveryHash, resolvedBlocks}`; failures `NOT_FOUND` / `NOT_DELIVERABLE` / `INTEGRITY_FAILURE` / `FORBIDDEN`. Transport: internal GET (W6-S), caller `content-api` only, off by default |
+| `queries/question-bank.get-learner-question-artifact.v1.json` | query | owner-fetch body read for one published QuestionVersion: `{questionVersionId}` → `{questionVersionId, questionId, publishSequence, rationaleReleasePolicy, contentHash, artifact: LearnerQuestionArtifact}`; failures `NOT_FOUND` / `FORBIDDEN`. Transport: internal GET (W6-T), caller `content-api` only, off by default |
+
+**Identity (T2, C8).** `artifactKey` = lowercase hex sha256 of the RFC 8785 (JCS) bytes of the
+artifact body; `manifestKey` = sha256(JCS(manifest)); `deliveryHash` = sha256(JCS(deliveryBody)).
+Source ids and content hashes are provenance fields of a manifest entry, never cache keys.
+
+**Schema-level rules (D-W6-13).** A manifest entry of kind `secure_game_pool` or `learner_question`
+is always `visibility: "secure"`, every other kind always `"public"`; per kind the logical key and
+provenance are fixed (`catalog` → `"catalog"`, `secure_game_pool` → `"secure_game_pool"`, `topic` →
+the slug, `ke_content_version` / `learner_question` → the owner version id with its publish
+sequence and source hash, `ke_content_version` → `projectionVersion: "ke-delivery-v1"`); `READY`
+entries carry an artifact key and no reason, `HELD` entries a reason and a key or `null` (an owner
+answer `NOT_DELIVERABLE` has no deliverable body). The runtime predicates
+(`packages/contracts/src/content-delivery-contracts.ts`) add the `logicalKey === sourceVersionId`
+equality and the sorted / unique entry order.
+
+**Answer-key ban (C16 scoping, extended).** `DeliveryCatalogArtifact`, `DeliveryTopicArtifact`,
+`knowledge-engine-delivery.v1`, `KeContentVersionDeliveryArtifact` and
+`LearnerQuestionDeliveryArtifact` carry no learner-banned property name at any depth (the open
+block `body` is guarded by the value-level scan in Spring, the materializer and the route tests);
+`DeliverySecureGamePoolArtifact` is exempt and marked `x-visibility: server-only`.
+
+**C20.** The `x-contract.source` text of six produced events (`account.status.changed`,
+`curriculum.curriculumVersionPublished`, `examCatalog.examVersionPublished`,
+`preparation.preparationCreated`, `knowledge_engine.content_version.published`,
+`knowledge_engine.legacy.mutation_recorded`) no longer says "NOT YET IMPLEMENTED"; payload shapes
+are byte-unchanged (pinned digests in the contract test).
+
+**Golden vectors** (synthetic): `contracts/conformance/content-delivery.manifest.v1.golden.json`
+(g0 / g1 manifests, pointers incl. a pinned rollback, rejected entries / manifests / pointers),
+`content-delivery.artifacts.v1.golden.json` (one artifact per kind with its key, rejected bodies),
+`knowledge-engine.get-content-version-delivery.v1.golden.json` (published bodies → responses,
+assessment projection with `edges: []`, secret sentinels, failures, rejections) and
+`question-bank.get-learner-question-artifact.v1.golden.json` (W5-M scenarios → responses whose
+rebuilt published body hashes to `contentHash`). Tests:
+`packages/contracts/src/__tests__/{content-delivery-contracts,publication-read-contracts,answer-key-leak,neutral-contracts}.test.ts`
+and the compile-time locks in `neutral-parity.ts`.
+
 ## What is NOT in scope here
 
 The outbox relay (M9.3), the work queue (M9.4), workload identity (M9.5), and any

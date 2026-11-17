@@ -1,0 +1,422 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.kpss-os.dev/schema/shared/content-delivery.v1.json",
+  "title": "Content delivery generation store: manifest, pointer and artifact bodies (v1)",
+  "description": "W6-C (WAVE6_EXECUTION_BRIEF §4 'W6-C'; §2 T1, T2, T5, T6, T8; §1 C8, C9, C11, C14; D-W6-1, D-W6-7, D-W6-13). The immutable file GENERATION STORE content-api serves from (T1): a generation `<root>/<generationSequence, 6 digits>/` (root = `services/content-api/generations/`, A's BAKED_GENERATIONS_DIR; pointer at `<root>/CURRENT.json`) holds one sealed `DeliveryManifest` (`manifest.json`) plus content-addressed artifacts — public ones under `artifacts/<artifactKey>.json`, server-only ones (`secure_game_pool` and every `learner_question`, D-W6-13) under `secure/<artifactKey>.json` — and the Class-B pointer `<root>/CURRENT.json` (`DeliveryPointer`) names the served generation (swapped by write-temp + atomic rename; rollback = repoint + hold, T8). IDENTITY (T2, C8): `artifactKey = lowercase hex sha256 of the UTF-8 RFC 8785 (JCS) canonical JSON of the artifact body` (packages/contracts/src/knowledge-engine-canonical-json.ts `keCanonicalJson`); `manifestKey = sha256 hex of JCS(manifest)`; source ids / hashes are PROVENANCE fields of a manifest entry, never cache keys, and the legacy study-content `revision` is never a key. KEY (C9): a manifest entry is keyed by `(artifactKind, logicalKey)`; the curriculum/topic binding of KE content is TBD (not a Wave 6 exit item). DELIVERY_READY (T5, D-W6-7): an entry with `status: \"READY\"` — there is no delivery_ready event. Artifact bodies: `DeliveryCatalogArtifact` and `DeliveryTopicArtifact` (the g0 study-content baseline; every legacy content-api route is derivable from them), `DeliverySecureGamePoolArtifact` (server-only, the internal-game pool in exact `getQuestionPool()` order, T7), `KeContentVersionDeliveryArtifact` (= the knowledgeEngine.getContentVersionDelivery response) and `LearnerQuestionDeliveryArtifact` (= the questionBank.getLearnerQuestionArtifact response; server-only in Wave 6). Every object is CLOSED (`additionalProperties: false`). Answer-key ban (brief C16 scoping, extended by W6-C): `DeliveryCatalogArtifact`, `DeliveryTopicArtifact`, `KeContentVersionDeliveryArtifact` (and knowledge-engine-delivery.v1) and `LearnerQuestionDeliveryArtifact` carry no property name matching the learner key ban at any depth; `DeliverySecureGamePoolArtifact` is EXEMPT (it holds the authoritative answers game-api grades with) and server-only (`x-visibility: server-only`).",
+  "x-contract": {
+    "kind": "shared",
+    "name": "contentDelivery.generation",
+    "version": 1,
+    "compatibility": "tolerant-reader",
+    "milestone": "W6-C",
+    "source": "content-api generation store (W6-A library + the baked g0 under services/content-api/generations/, written by scripts/content-delivery/build-generation-from-study-content.ts; MATERIALIZED generations written by the content-api materializer, W6-M) and served by content-api (W6-D legacy routes, W6-F delivery routes). Not an event; no backbone transport. Golden vectors: contracts/conformance/content-delivery.*.golden.json."
+  },
+  "$defs": {
+    "DeliverySha256Hex": {
+      "title": "DeliverySha256Hex",
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "A SHA-256 digest as 64 lowercase hex characters (artifact key, manifest key, provenance hash)."
+    },
+    "DeliveryManifestVersion": {
+      "title": "DeliveryManifestVersion",
+      "type": "string",
+      "const": "content-delivery.manifest.v1",
+      "description": "The manifest format discriminant."
+    },
+    "DeliveryPointerVersion": {
+      "title": "DeliveryPointerVersion",
+      "type": "string",
+      "const": "content-delivery.pointer.v1",
+      "description": "The pointer (`CURRENT.json`) format discriminant."
+    },
+    "DeliveryArtifactKind": {
+      "title": "DeliveryArtifactKind",
+      "type": "string",
+      "enum": ["catalog", "topic", "secure_game_pool", "ke_content_version", "learner_question"],
+      "description": "The artifact kinds of a generation. `catalog`, `topic`, `secure_game_pool` come from the study-content baseline (g0, carried forward by every later generation); `ke_content_version` and `learner_question` are materialized from the Spring publication stream (W6-M)."
+    },
+    "DeliveryVisibility": {
+      "title": "DeliveryVisibility",
+      "type": "string",
+      "enum": ["public", "secure"],
+      "description": "`public` — servable by the public delivery routes and stored under `artifacts/`; `secure` — server-only, stored under `secure/`, answered 404 by every public route (never 403, T6). Fixed per kind (see DeliveryManifestEntry): `secure_game_pool` and `learner_question` are always `secure` (D-W6-13); the other kinds always `public`."
+    },
+    "DeliveryManifestOrigin": {
+      "title": "DeliveryManifestOrigin",
+      "type": "string",
+      "enum": ["STUDY_CONTENT_BASELINE", "MATERIALIZED"],
+      "description": "`STUDY_CONTENT_BASELINE` — g0, built from @kpss/study-content (fixed `createdAt` 1970-01-01T00:00:00.000Z so it is reproducible); `MATERIALIZED` — sealed by the materializer from the publication stream (wall-clock `createdAt`)."
+    },
+    "DeliveryEntryStatus": {
+      "title": "DeliveryEntryStatus",
+      "type": "string",
+      "enum": ["READY", "HELD"],
+      "description": "`READY` — DELIVERY_READY (T5): fetched from the owner, hash-verified, leak-scan clean and (for a page) closed over its resolved blocks; only a READY public entry is ever served. `HELD` — recorded but never served (a per-artifact `publishSequence` gap, a page waiting for a block, or an owner answer NOT_DELIVERABLE), with `heldReason`."
+    },
+    "DeliveryManifest": {
+      "title": "DeliveryManifest",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The sealed manifest of ONE generation (`manifest.json`). Immutable once sealed; `manifestKey = sha256(JCS(this object))`. `entries` is sorted ascending by (`artifactKind`, `logicalKey`) as UTF-16 code units and holds at most one entry per (`artifactKind`, `logicalKey`); every `artifactKey` it names (READY, or HELD with a key) is present in the generation directory under the folder its `visibility` selects.",
+      "properties": {
+        "manifestVersion": { "$ref": "#/$defs/DeliveryManifestVersion" },
+        "generationSequence": { "type": "integer", "minimum": 0, "description": "The generation number (g0 = 0); the directory name is this number zero-padded to 6 digits." },
+        "parentManifestKey": {
+          "type": ["string", "null"],
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "The `manifestKey` of the generation this one was built on (`null` for g0)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T([01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(\\.\\d{1,9})?Z$",
+          "description": "Seal time, UTC (`Z`). g0 uses the fixed literal `1970-01-01T00:00:00.000Z`."
+        },
+        "origin": { "$ref": "#/$defs/DeliveryManifestOrigin" },
+        "sources": { "$ref": "#/$defs/DeliveryManifestSources" },
+        "entries": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/DeliveryManifestEntry" },
+          "tsType": "DeliveryManifestEntry[]",
+          "$comment": "tsType keeps the TypeScript target a plain array.",
+          "description": "Every artifact of the generation, sorted by (`artifactKind`, `logicalKey`)."
+        }
+      },
+      "required": ["manifestVersion", "generationSequence", "parentManifestKey", "createdAt", "origin", "sources", "entries"]
+    },
+    "DeliveryManifestSources": {
+      "title": "DeliveryManifestSources",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Where the generation's content came from. CLOSED; both fields required.",
+      "properties": {
+        "studyContentRevision": {
+          "type": ["string", "null"],
+          "minLength": 1,
+          "description": "The legacy study-content `revision` (`getContentVersion().revision`, e.g. `rev-c46701e1`) the baseline artifacts were built from; carried forward unchanged by MATERIALIZED generations. Provenance only — never a cache key (C8)."
+        },
+        "backbone": {
+          "oneOf": [{ "$ref": "#/$defs/DeliveryBackboneCursors" }, { "type": "null" }],
+          "description": "The materializer's backbone read cursor, sealed INSIDE the manifest (T4: a crash re-reads from the last sealed generation; no cursor table); `null` for g0 (nothing read yet)."
+        }
+      },
+      "required": ["studyContentRevision", "backbone"]
+    },
+    "DeliveryBackboneCursors": {
+      "title": "DeliveryBackboneCursors",
+      "type": "object",
+      "description": "The per-event-type keyset cursor of the materializer: event type → the last consumed `(appendXid, eventId)`. Keys are exactly the subscribed event types (C19 exact-type subscription); a type not consumed yet is absent.",
+      "propertyNames": { "enum": ["knowledge_engine.content_version.published", "question_bank.question_version.published"] },
+      "additionalProperties": { "$ref": "#/$defs/DeliveryBackboneCursor" }
+    },
+    "DeliveryBackboneCursor": {
+      "title": "DeliveryBackboneCursor",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One `platform_event_backbone` keyset position `(append_xid, event_id)` (the `KeBackboneReader` order). CLOSED.",
+      "properties": {
+        "appendXid": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]{0,19})$",
+          "description": "The `append_xid` of the last consumed row as a DECIMAL string (a PostgreSQL xid8 exceeds the JSON safe-integer range)."
+        },
+        "eventId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "The `event_id` of the last consumed row (same-xid continuation key)."
+        }
+      },
+      "required": ["appendXid", "eventId"]
+    },
+    "DeliveryManifestEntry": {
+      "title": "DeliveryManifestEntry",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One artifact of a generation. CLOSED; every field required. Schema-level rules (the `if`/`then`/`else` below and in `dependentSchemas`): VISIBILITY — `artifactKind` ∈ {`secure_game_pool`, `learner_question`} ⇒ `visibility: \"secure\"` (D-W6-13); `artifactKind` ∈ {`catalog`, `topic`, `ke_content_version`} ⇒ `visibility: \"public\"`. KEY + PROVENANCE per kind — `catalog`: `logicalKey: \"catalog\"`; `secure_game_pool`: `logicalKey: \"secure_game_pool\"`; `topic`: `logicalKey` = the topic slug (= the artifact's `slug`); these three baseline kinds carry `sourceVersionId`, `sourcePublishSequence`, `sourceContentHash` and `projectionVersion` = `null`. `ke_content_version`: `logicalKey` = `sourceVersionId` = the ContentVersion id, `sourcePublishSequence` / `sourceContentHash` = the event payload's `publishSequence` / `contentHash`, `projectionVersion: \"ke-delivery-v1\"`. `learner_question`: `logicalKey` = `sourceVersionId` = the QuestionVersion id, `sourcePublishSequence` / `sourceContentHash` from the event payload, `projectionVersion: null`. STATUS — `READY` ⇒ `artifactKey` is a key and `heldReason` is `null`; `HELD` ⇒ `heldReason` is a non-empty reason and `artifactKey` names the withheld verified bytes, or is `null` when nothing deliverable exists (an owner answer NOT_DELIVERABLE). The `logicalKey = sourceVersionId` equality and the entry sort order are enforced by the runtime predicates (packages/contracts/src/content-delivery-contracts.ts).",
+      "properties": {
+        "artifactKind": { "$ref": "#/$defs/DeliveryArtifactKind" },
+        "logicalKey": { "type": "string", "minLength": 1, "maxLength": 200, "description": "The entry's logical key within its kind (see the per-kind rule above)." },
+        "visibility": { "$ref": "#/$defs/DeliveryVisibility" },
+        "artifactKey": {
+          "type": ["string", "null"],
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "sha256(JCS(artifact body)) — the content address of the artifact file (`artifacts/<key>.json` or `secure/<key>.json`). Never `null` for a READY entry."
+        },
+        "sourceVersionId": {
+          "type": ["string", "null"],
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The owner version id the artifact was fetched for (KE ContentVersion / QB QuestionVersion id, lowercase), or `null` for a baseline kind."
+        },
+        "sourcePublishSequence": { "type": ["integer", "null"], "minimum": 1, "description": "The owner's per-artifact publish sequence, or `null` for a baseline kind." },
+        "sourceContentHash": {
+          "type": ["string", "null"],
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "The owner's SOURCE content hash from the published event (verified against the fetched artifact, T5), or `null` for a baseline kind."
+        },
+        "projectionVersion": { "type": ["string", "null"], "minLength": 1, "description": "`ke-delivery-v1` for `ke_content_version`; `null` otherwise." },
+        "status": { "$ref": "#/$defs/DeliveryEntryStatus" },
+        "heldReason": { "type": ["string", "null"], "maxLength": 500, "description": "Why a HELD entry is withheld (non-empty); `null` for READY." }
+      },
+      "required": [
+        "artifactKind",
+        "logicalKey",
+        "visibility",
+        "artifactKey",
+        "sourceVersionId",
+        "sourcePublishSequence",
+        "sourceContentHash",
+        "projectionVersion",
+        "status",
+        "heldReason"
+      ],
+      "if": { "properties": { "artifactKind": { "enum": ["secure_game_pool", "learner_question"] } } },
+      "then": { "properties": { "visibility": { "const": "secure" } } },
+      "else": { "properties": { "visibility": { "const": "public" } } },
+      "dependentSchemas": {
+        "artifactKind": {
+          "$comment": "Per-kind key + provenance rules (one if/then per kind).",
+          "allOf": [
+            {
+              "if": { "properties": { "artifactKind": { "const": "catalog" } } },
+              "then": { "properties": { "logicalKey": { "const": "catalog" }, "sourceVersionId": { "type": "null" }, "sourcePublishSequence": { "type": "null" }, "sourceContentHash": { "type": "null" }, "projectionVersion": { "type": "null" } } }
+            },
+            {
+              "if": { "properties": { "artifactKind": { "const": "secure_game_pool" } } },
+              "then": { "properties": { "logicalKey": { "const": "secure_game_pool" }, "sourceVersionId": { "type": "null" }, "sourcePublishSequence": { "type": "null" }, "sourceContentHash": { "type": "null" }, "projectionVersion": { "type": "null" } } }
+            },
+            {
+              "if": { "properties": { "artifactKind": { "const": "topic" } } },
+              "then": { "properties": { "sourceVersionId": { "type": "null" }, "sourcePublishSequence": { "type": "null" }, "sourceContentHash": { "type": "null" }, "projectionVersion": { "type": "null" } } }
+            },
+            {
+              "if": { "properties": { "artifactKind": { "const": "ke_content_version" } } },
+              "then": {
+                "properties": {
+                  "logicalKey": { "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$" },
+                  "sourceVersionId": { "type": "string" },
+                  "sourcePublishSequence": { "type": "integer" },
+                  "sourceContentHash": { "type": "string" },
+                  "projectionVersion": { "const": "ke-delivery-v1" }
+                }
+              }
+            },
+            {
+              "if": { "properties": { "artifactKind": { "const": "learner_question" } } },
+              "then": {
+                "properties": {
+                  "logicalKey": { "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$" },
+                  "sourceVersionId": { "type": "string" },
+                  "sourcePublishSequence": { "type": "integer" },
+                  "sourceContentHash": { "type": "string" },
+                  "projectionVersion": { "type": "null" }
+                }
+              }
+            }
+          ]
+        },
+        "status": {
+          "$comment": "READY / HELD consistency.",
+          "if": { "properties": { "status": { "const": "READY" } } },
+          "then": { "properties": { "artifactKey": { "type": "string" }, "heldReason": { "type": "null" } } },
+          "else": { "properties": { "heldReason": { "type": "string", "minLength": 1 } } }
+        }
+      }
+    },
+    "DeliveryPointer": {
+      "title": "DeliveryPointer",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The Class-B pointer `<root>/CURRENT.json`: which sealed generation content-api serves. Swapped by write-temp + atomic rename (W6-A writer); rollback re-points to a re-verified earlier generation and sets `pinned` (T8); the materializer refuses to seal while `pinned` until `unpin`. CLOSED; every field required.",
+      "properties": {
+        "pointerVersion": { "$ref": "#/$defs/DeliveryPointerVersion" },
+        "generationSequence": { "type": "integer", "minimum": 0, "description": "The served generation's `generationSequence`." },
+        "manifestKey": { "$ref": "#/$defs/DeliverySha256Hex", "description": "The served generation's `manifestKey`; a loader verifies the manifest hashes to it." },
+        "previousManifestKey": {
+          "type": ["string", "null"],
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "The `manifestKey` the pointer named before this switch (`null` for the first pointer)."
+        },
+        "pinned": { "type": "boolean", "description": "Rollback hold (T8): `true` after a rollback or `pin`, cleared by `unpin`." },
+        "switchedAt": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T([01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(\\.\\d{1,9})?Z$",
+          "description": "When the pointer was written, UTC (`Z`); g0's pointer uses `1970-01-01T00:00:00.000Z`."
+        },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 500, "description": "Why the pointer was written (e.g. baseline, materialized, rollback, pin, unpin) — operator text, no business ids required." }
+      },
+      "required": ["pointerVersion", "generationSequence", "manifestKey", "previousManifestKey", "pinned", "switchedAt", "reason"]
+    },
+    "DeliveryContentVersion": {
+      "title": "DeliveryContentVersion",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The legacy content version exactly as `/v1/content/version` answered it at HEAD (`getContentVersion()`); `revision` is kept unchanged (D-W6-8) and is never a cache key (C8). The additive `generationId` is NOT stored here: content-api adds it at serve time from the served generation. CLOSED.",
+      "properties": {
+        "version": { "type": "string", "minLength": 1, "description": "The content format version (`1.0.0` at HEAD)." },
+        "revision": { "type": "string", "minLength": 1, "description": "The legacy study-content revision (`rev-` + 32-bit FNV-1a hex)." },
+        "totalQuestions": { "type": "integer", "minimum": 0 },
+        "totalTopics": { "type": "integer", "minimum": 0 }
+      },
+      "required": ["version", "revision", "totalQuestions", "totalTopics"]
+    },
+    "DeliveryCatalogArtifact": {
+      "title": "DeliveryCatalogArtifact",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The public catalog artifact (`artifactKind: catalog`, one per generation): the study-content catalog (`getCatalog()`, subjects in curriculum order, topics in lesson order) plus the legacy content version. `/v1/content/version`, `/v1/content/catalog`, `/v1/subjects`, `/v1/subjects/:slug/topics`, `/v1/meta`'s `contentVersion` and the internal-game scope label are derived from it alone. Learner-safe: no answer, prompt or item text. CLOSED.",
+      "properties": {
+        "contentVersion": { "$ref": "#/$defs/DeliveryContentVersion" },
+        "totalItems": { "type": "integer", "minimum": 0, "description": "`getCatalog().totalItems` (= the pool size)." },
+        "totalTopics": { "type": "integer", "minimum": 0, "description": "`getCatalog().totalTopics`." },
+        "subjects": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/DeliveryCatalogSubject" },
+          "tsType": "DeliveryCatalogSubject[]",
+          "$comment": "tsType keeps the TypeScript target a plain array.",
+          "description": "Every catalog subject in `getCatalog()` order (a subject with no topic is kept, with `topics: []`)."
+        }
+      },
+      "required": ["contentVersion", "totalItems", "totalTopics", "subjects"]
+    },
+    "DeliveryCatalogSubject": {
+      "title": "DeliveryCatalogSubject",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One catalog subject. CLOSED.",
+      "properties": {
+        "slug": { "type": "string", "minLength": 1 },
+        "label": { "type": "string", "minLength": 1 },
+        "itemCount": { "type": "integer", "minimum": 0 },
+        "topics": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/DeliveryCatalogTopic" },
+          "tsType": "DeliveryCatalogTopic[]",
+          "$comment": "tsType keeps the TypeScript target a plain array.",
+          "description": "The subject's topics in catalog order."
+        }
+      },
+      "required": ["slug", "label", "itemCount", "topics"]
+    },
+    "DeliveryCatalogTopic": {
+      "title": "DeliveryCatalogTopic",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One catalog topic summary. CLOSED.",
+      "properties": {
+        "slug": { "type": "string", "minLength": 1 },
+        "title": { "type": "string", "minLength": 1 },
+        "itemCount": { "type": "integer", "minimum": 0 }
+      },
+      "required": ["slug", "title", "itemCount"]
+    },
+    "DeliveryTopicArtifact": {
+      "title": "DeliveryTopicArtifact",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The public topic-outline artifact (`artifactKind: topic`, one per playable lesson, `logicalKey` = `slug`): exactly the `/v1/topics/:slug` body. Sections pass through the explicit `{step, title, rule}` allow-list — never a challenge, an answer or a why-wrong text. CLOSED.",
+      "properties": {
+        "slug": { "type": "string", "minLength": 1 },
+        "title": { "type": "string", "minLength": 1 },
+        "subjectSlug": { "type": "string", "minLength": 1 },
+        "subjectLabel": { "type": "string", "minLength": 1 },
+        "itemCount": { "type": "integer", "minimum": 0 },
+        "sections": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/DeliveryTopicSection" },
+          "tsType": "DeliveryTopicSection[]",
+          "$comment": "tsType keeps the TypeScript target a plain array.",
+          "description": "The lesson sections in lesson order."
+        }
+      },
+      "required": ["slug", "title", "subjectSlug", "subjectLabel", "itemCount", "sections"]
+    },
+    "DeliveryTopicSection": {
+      "title": "DeliveryTopicSection",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One lesson section outline. CLOSED.",
+      "properties": {
+        "step": { "type": "integer" },
+        "title": { "type": "string" },
+        "rule": { "type": "string" }
+      },
+      "required": ["step", "title", "rule"]
+    },
+    "DeliverySecureGamePoolArtifact": {
+      "title": "DeliverySecureGamePoolArtifact",
+      "type": "object",
+      "additionalProperties": false,
+      "x-visibility": "server-only",
+      "description": "SERVER-ONLY (`artifactKind: secure_game_pool`, `logicalKey: secure_game_pool`, stored under `secure/`, answered 404 by every public route). The internal-game question pool in EXACT `getQuestionPool()` order, so `materializeRun` / `filterByScope` reproduce the legacy internal-game payload byte for byte (T7). EXEMPT from the learner key ban: it holds the authoritative answers game-api grades with. CLOSED.",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/DeliveryGamePoolItem" },
+          "tsType": "DeliveryGamePoolItem[]",
+          "$comment": "tsType keeps the TypeScript target a plain array.",
+          "description": "Every pool item (`ItemCandidate`) in `getQuestionPool()` order."
+        }
+      },
+      "required": ["items"]
+    },
+    "DeliveryGamePoolItem": {
+      "title": "DeliveryGamePoolItem",
+      "type": "object",
+      "additionalProperties": false,
+      "x-visibility": "server-only",
+      "description": "One study-content pool item (`@kpss/study-content` `ItemCandidate`), verbatim. SERVER-ONLY. CLOSED.",
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "subjectSlug": { "type": "string", "minLength": 1 },
+        "subjectLabel": { "type": "string", "minLength": 1 },
+        "topicSlug": { "type": "string", "minLength": 1 },
+        "topicTitle": { "type": "string", "minLength": 1 },
+        "sectionTitle": { "type": "string" },
+        "prompt": { "type": "string", "minLength": 1 },
+        "correct": { "type": "string", "minLength": 1 },
+        "distractors": { "type": "array", "items": { "type": "string" } },
+        "shape": { "$ref": "#/$defs/DeliveryGamePoolAnswerShape" },
+        "explanation": { "$ref": "#/$defs/DeliveryGamePoolExplanation" }
+      },
+      "required": ["id", "subjectSlug", "subjectLabel", "topicSlug", "topicTitle", "sectionTitle", "prompt", "correct", "distractors", "shape", "explanation"]
+    },
+    "DeliveryGamePoolAnswerShape": {
+      "title": "DeliveryGamePoolAnswerShape",
+      "type": "string",
+      "enum": ["metin", "sayi", "yil", "tarih"],
+      "description": "`AnswerShape` of a pool item."
+    },
+    "DeliveryGamePoolExplanation": {
+      "title": "DeliveryGamePoolExplanation",
+      "type": "object",
+      "additionalProperties": false,
+      "x-visibility": "server-only",
+      "description": "`ItemExplanation` of a pool item. SERVER-ONLY. CLOSED.",
+      "properties": {
+        "kind": { "$ref": "#/$defs/DeliveryGamePoolExplanationKind" },
+        "text": { "type": "string" }
+      },
+      "required": ["kind", "text"]
+    },
+    "DeliveryGamePoolExplanationKind": {
+      "title": "DeliveryGamePoolExplanationKind",
+      "type": "string",
+      "enum": ["kural", "hata"],
+      "description": "`ItemExplanation.kind`."
+    },
+    "KeContentVersionDeliveryArtifact": {
+      "title": "KeContentVersionDeliveryArtifact",
+      "type": "object",
+      "description": "The public `ke_content_version` artifact (`logicalKey` = the ContentVersion id): EXACTLY the knowledgeEngine.getContentVersionDelivery v1 response, stored verbatim (its artifact key = sha256(JCS(response))). Learner-safe by the ke-delivery-v1 projection.",
+      "allOf": [{ "$ref": "https://contracts.kpss-os.dev/schema/queries/knowledge-engine.get-content-version-delivery.v1.json#/$defs/KeGetContentVersionDeliveryResponse" }]
+    },
+    "LearnerQuestionDeliveryArtifact": {
+      "title": "LearnerQuestionDeliveryArtifact",
+      "type": "object",
+      "x-visibility": "server-only",
+      "description": "The `learner_question` artifact (`logicalKey` = the QuestionVersion id): EXACTLY the questionBank.getLearnerQuestionArtifact v1 response, stored verbatim. SERVER-ONLY in Wave 6 (D-W6-13): always `visibility: secure`, stored under `secure/`, no public route serves it. It still carries no answer key (learner key ban applies).",
+      "allOf": [{ "$ref": "https://contracts.kpss-os.dev/schema/queries/question-bank.get-learner-question-artifact.v1.json#/$defs/QuestionBankGetLearnerQuestionArtifactResponse" }]
+    }
+  }
+}

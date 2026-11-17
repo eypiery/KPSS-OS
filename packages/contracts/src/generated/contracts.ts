@@ -1380,6 +1380,148 @@ export type KeSemver4 = string;
  * The KE edge types a learner projection keeps — an allow-list of the ratified Core types (Content Spec §3.3). `misconception` is never kept (it encodes which option is a distractor); `contradicts` and `formulaOf` are not assessment learner edges.
  */
 export type KeAssessmentLearnerEdgeType = 'requires' | 'relatedTo' | 'elaborates' | 'exampleOf';
+/**
+ * The delivery projection version of every Wave 6 KE delivery body (T9). A different projection is a new version string, never a silent change.
+ */
+export type KeDeliveryProjectionVersion = 'ke-delivery-v1';
+/**
+ * The delivery body of ONE KE ContentVersion: EXACTLY ONE of the four closed kind bodies. The kind is the enclosing response's `artifactKind`; only the two verbatim bodies (concept, fact_node) carry their own `kind` discriminant, the block and page bodies are told apart by their closed key sets. The `properties` below are the union of the four shapes (so every language target renders one flat record whose fields are optional); the `oneOf` is the authoritative rule — a body missing a field of its shape, mixing shapes, or carrying any undeclared key is rejected.
+ */
+export type KeDeliveryBody = KeDeliveryBody1 & KeDeliveryBody2;
+export type KeDeliveryBody1 =
+  KePublishedConceptBody | KePublishedFactNodeBody | KeDeliveryBlockBody | KeDeliveryPageBody;
+/**
+ * The four publishable KE artifact kinds — exactly the kinds that receive an immutable ContentVersion (WAVE5_KE_QB_PLAN §2.2 `artifact_kind`).
+ */
+export type KeArtifactKind1 = 'concept' | 'fact_node' | 'block' | 'page';
+/**
+ * A UUID in its canonical LOWERCASE hyphenated text form (PostgreSQL `uuid::text`, Java `UUID.toString()`). Uppercase is rejected, never lower-cased into validity: KE ids are hashed and sorted as text, so exactly one spelling is allowed.
+ */
+export type KeLowerUuid14 = string;
+/**
+ * The five fixed KE subjects (Core `KE_SUBJECT_VALUES`, Content Spec §7.3 / §10.2), in order.
+ */
+export type KeSubject4 = 'matematik' | 'tarih' | 'cografya' | 'vatandaslik' | 'turkce';
+/**
+ * A UUID in its canonical LOWERCASE hyphenated text form (PostgreSQL `uuid::text`, Java `UUID.toString()`). Uppercase is rejected, never lower-cased into validity: KE ids are hashed and sorted as text, so exactly one spelling is allowed.
+ */
+export type KeLowerUuid15 = string;
+/**
+ * Fact Node volatility tier (Core `VOLATILITY_TIER_VALUES`, Content Spec §19.5).
+ */
+export type KeVolatilityTier3 = 'stable' | 'slow' | 'fast';
+/**
+ * fact_node only.
+ */
+export type KeSemver5 = string;
+/**
+ * A UUID in its canonical LOWERCASE hyphenated text form (PostgreSQL `uuid::text`, Java `UUID.toString()`). Uppercase is rejected, never lower-cased into validity: KE ids are hashed and sorted as text, so exactly one spelling is allowed.
+ */
+export type KeLowerUuid16 = string;
+/**
+ * The pinned `page_block.block_version` from the published page body (verbatim, also for a tracking pin).
+ */
+export type KeSemver6 = string;
+/**
+ * Version-pinning resolution mode (Core `RESOLUTION_MODE_VALUES`, Content Spec §9.4).
+ */
+export type KeResolutionMode3 = 'pinned' | 'tracking';
+/**
+ * A UUID in its canonical LOWERCASE hyphenated text form (PostgreSQL `uuid::text`, Java `UUID.toString()`). Uppercase is rejected, never lower-cased into validity: KE ids are hashed and sorted as text, so exactly one spelling is allowed.
+ */
+export type KeLowerUuid17 = string;
+/**
+ * A UUID in its canonical LOWERCASE hyphenated text form (PostgreSQL `uuid::text`, Java `UUID.toString()`). Uppercase is rejected, never lower-cased into validity: KE ids are hashed and sorted as text, so exactly one spelling is allowed.
+ */
+export type KeLowerUuid18 = string;
+/**
+ * A UUID in its canonical LOWERCASE hyphenated text form (PostgreSQL `uuid::text`, Java `UUID.toString()`). Uppercase is rejected, never lower-cased into validity: KE ids are hashed and sorted as text, so exactly one spelling is allowed.
+ */
+export type KeLowerUuid19 = string;
+/**
+ * The four publishable KE artifact kinds — exactly the kinds that receive an immutable ContentVersion (WAVE5_KE_QB_PLAN §2.2 `artifact_kind`).
+ */
+export type KeArtifactKind2 = 'concept' | 'fact_node' | 'block' | 'page';
+/**
+ * A UUID in its canonical LOWERCASE hyphenated text form (PostgreSQL `uuid::text`, Java `UUID.toString()`). Uppercase is rejected, never lower-cased into validity: KE ids are hashed and sorted as text, so exactly one spelling is allowed.
+ */
+export type KeLowerUuid20 = string;
+/**
+ * The SOURCE content hash: `content_version.content_hash` = sha256(JCS(published body)), re-verified by the owner before answering. A consumer checks it equals the event payload `contentHash` (T5). Provenance only — never a cache key (C8).
+ */
+export type KeSha256Hex2 = string;
+/**
+ * sha256 hex of the UTF-8 RFC 8785 (JCS) canonical JSON of `deliveryBody`; a consumer recomputes it (T5).
+ */
+export type KeSha256Hex3 = string;
+/**
+ * The typed failures, carried as the stable `code` of the repository's canonical error taxonomy. `NOT_FOUND` — no ContentVersion with that id. `NOT_DELIVERABLE` — the ContentVersion exists but the `ke-delivery-v1` projection refuses it (T9: `question_type`, `worked_example`, `common_mistake`, a plane mismatch, an unknown block type, a forbidden key/value scan hit, or a page whose pin cannot be resolved unambiguously); a consumer records a HELD entry and never serves it (T5) — not an incident. `INTEGRITY_FAILURE` — the stored body does not hash to `content_version.content_hash` (fail closed; never served). `FORBIDDEN` — the caller is not the allowlisted `content-api` workload (same answer for every other caller).
+ */
+export type KeContentVersionDeliveryFailureCode = 'NOT_FOUND' | 'NOT_DELIVERABLE' | 'INTEGRITY_FAILURE' | 'FORBIDDEN';
+/**
+ * A UUID in its canonical LOWERCASE hyphenated text form (PostgreSQL `uuid::text`, Java `UUID.toString()`). Uppercase is rejected, never lower-cased into validity: Question Bank ids are hashed and sorted as text.
+ */
+export type QuestionBankLowerUuid10 = string;
+/**
+ * A UUID in its canonical LOWERCASE hyphenated text form (PostgreSQL `uuid::text`, Java `UUID.toString()`). Uppercase is rejected, never lower-cased into validity: Question Bank ids are hashed and sorted as text.
+ */
+export type QuestionBankLowerUuid11 = string;
+/**
+ * A UUID in its canonical LOWERCASE hyphenated text form (PostgreSQL `uuid::text`, Java `UUID.toString()`). Uppercase is rejected, never lower-cased into validity: Question Bank ids are hashed and sorted as text.
+ */
+export type QuestionBankLowerUuid12 = string;
+/**
+ * A SHA-256 digest as 64 lowercase hex characters (V017 `chk_question_version_content_hash`).
+ */
+export type QuestionBankSha256Hex4 = string;
+/**
+ * The typed failures, carried as the stable `code` of the repository's canonical error taxonomy. `NOT_FOUND` — no published QuestionVersion with that id. `FORBIDDEN` — the caller is not the allowlisted `content-api` workload (same answer for every other caller). A stored row that fails its own verification is refused by the owner (fail closed, never served).
+ */
+export type QuestionBankLearnerQuestionArtifactFailureCode = 'NOT_FOUND' | 'FORBIDDEN';
+/**
+ * The manifest format discriminant.
+ */
+export type DeliveryManifestVersion = 'content-delivery.manifest.v1';
+/**
+ * The pointer (`CURRENT.json`) format discriminant.
+ */
+export type DeliveryPointerVersion = 'content-delivery.pointer.v1';
+/**
+ * The artifact kinds of a generation. `catalog`, `topic`, `secure_game_pool` come from the study-content baseline (g0, carried forward by every later generation); `ke_content_version` and `learner_question` are materialized from the Spring publication stream (W6-M).
+ */
+export type DeliveryArtifactKind = 'catalog' | 'topic' | 'secure_game_pool' | 'ke_content_version' | 'learner_question';
+/**
+ * `public` — servable by the public delivery routes and stored under `artifacts/`; `secure` — server-only, stored under `secure/`, answered 404 by every public route (never 403, T6). Fixed per kind (see DeliveryManifestEntry): `secure_game_pool` and `learner_question` are always `secure` (D-W6-13); the other kinds always `public`.
+ */
+export type DeliveryVisibility = 'public' | 'secure';
+/**
+ * `STUDY_CONTENT_BASELINE` — g0, built from @kpss/study-content (fixed `createdAt` 1970-01-01T00:00:00.000Z so it is reproducible); `MATERIALIZED` — sealed by the materializer from the publication stream (wall-clock `createdAt`).
+ */
+export type DeliveryManifestOrigin = 'STUDY_CONTENT_BASELINE' | 'MATERIALIZED';
+/**
+ * `READY` — DELIVERY_READY (T5): fetched from the owner, hash-verified, leak-scan clean and (for a page) closed over its resolved blocks; only a READY public entry is ever served. `HELD` — recorded but never served (a per-artifact `publishSequence` gap, a page waiting for a block, or an owner answer NOT_DELIVERABLE), with `heldReason`.
+ */
+export type DeliveryEntryStatus = 'READY' | 'HELD';
+/**
+ * The served generation's `manifestKey`; a loader verifies the manifest hashes to it.
+ */
+export type DeliverySha256Hex = string;
+/**
+ * `AnswerShape` of a pool item.
+ */
+export type DeliveryGamePoolAnswerShape = 'metin' | 'sayi' | 'yil' | 'tarih';
+/**
+ * `ItemExplanation.kind`.
+ */
+export type DeliveryGamePoolExplanationKind = 'kural' | 'hata';
+/**
+ * The public `ke_content_version` artifact (`logicalKey` = the ContentVersion id): EXACTLY the knowledgeEngine.getContentVersionDelivery v1 response, stored verbatim (its artifact key = sha256(JCS(response))). Learner-safe by the ke-delivery-v1 projection.
+ */
+export type KeContentVersionDeliveryArtifact = KeGetContentVersionDeliveryResponse;
+/**
+ * The `learner_question` artifact (`logicalKey` = the QuestionVersion id): EXACTLY the questionBank.getLearnerQuestionArtifact v1 response, stored verbatim. SERVER-ONLY in Wave 6 (D-W6-13): always `visibility: secure`, stored under `secure/`, no public route serves it. It still carries no answer key (learner key ban applies).
+ */
+export type LearnerQuestionDeliveryArtifact = QuestionBankGetLearnerQuestionArtifactResponse;
 
 /**
  * Aggregate root for the KPSS-OS language-neutral contract pipeline (M9.1 / M11 deliverable 1). Code generators (TypeScript / Java / Kotlin / Go) run against a resolved bundle of THIS document; every named contract type comes from the modular schema resources under shared/ events/ commands/ queries/, referenced by canonical absolute $id. This aggregate object is a generation + coverage vehicle only — it is never instantiated at runtime. Every canonical schema resource MUST be reachable from here (contracts/codegen/registry.mjs enforces exact coverage).
@@ -1516,6 +1658,42 @@ export interface KpssNeutralContracts {
   keAssessmentLearnerOption: KeAssessmentLearnerOption;
   keAssessmentLearnerEdge: KeAssessmentLearnerEdge;
   keAssessmentLearnerEdgeType: KeAssessmentLearnerEdgeType;
+  keDeliveryProjectionVersion: KeDeliveryProjectionVersion;
+  keDeliveryBody: KeDeliveryBody;
+  keDeliveryBlockBody: KeDeliveryBlockBody;
+  keDeliveryPageBody: KeDeliveryPageBody;
+  keDeliveryResolvedBlock: KeDeliveryResolvedBlock;
+  keGetContentVersionDeliveryRequest: KeGetContentVersionDeliveryRequest;
+  keGetContentVersionDeliveryResponse: KeGetContentVersionDeliveryResponse;
+  keContentVersionDeliveryFailureCode: KeContentVersionDeliveryFailureCode;
+  questionBankGetLearnerQuestionArtifactRequest: QuestionBankGetLearnerQuestionArtifactRequest;
+  questionBankGetLearnerQuestionArtifactResponse: QuestionBankGetLearnerQuestionArtifactResponse;
+  questionBankLearnerQuestionArtifactFailureCode: QuestionBankLearnerQuestionArtifactFailureCode;
+  deliveryManifestVersion: DeliveryManifestVersion;
+  deliveryPointerVersion: DeliveryPointerVersion;
+  deliveryArtifactKind: DeliveryArtifactKind;
+  deliveryVisibility: DeliveryVisibility;
+  deliveryManifestOrigin: DeliveryManifestOrigin;
+  deliveryEntryStatus: DeliveryEntryStatus;
+  deliveryManifest: DeliveryManifest;
+  deliveryManifestSources: DeliveryManifestSources;
+  deliveryBackboneCursors: DeliveryBackboneCursors;
+  deliveryBackboneCursor: DeliveryBackboneCursor;
+  deliveryManifestEntry: DeliveryManifestEntry;
+  deliveryPointer: DeliveryPointer;
+  deliveryContentVersion: DeliveryContentVersion;
+  deliveryCatalogArtifact: DeliveryCatalogArtifact;
+  deliveryCatalogSubject: DeliveryCatalogSubject;
+  deliveryCatalogTopic: DeliveryCatalogTopic;
+  deliveryTopicArtifact: DeliveryTopicArtifact;
+  deliveryTopicSection: DeliveryTopicSection;
+  deliverySecureGamePoolArtifact: DeliverySecureGamePoolArtifact;
+  deliveryGamePoolItem: DeliveryGamePoolItem;
+  deliveryGamePoolAnswerShape: DeliveryGamePoolAnswerShape;
+  deliveryGamePoolExplanation: DeliveryGamePoolExplanation;
+  deliveryGamePoolExplanationKind: DeliveryGamePoolExplanationKind;
+  keContentVersionDeliveryArtifact: KeContentVersionDeliveryArtifact;
+  learnerQuestionDeliveryArtifact: LearnerQuestionDeliveryArtifact;
 }
 /**
  * Tolerant-reader envelope shape. Accepts a legacy (pre-M9.2) 7-field envelope AND an enriched one. The generic `version` accepts any MAJOR.MINOR.PATCH; a concrete event contract pins its envelope MAJOR to its own x-contract.version (see events/*.json). Every M9.2 field is optional here; a new producer emits EnrichedEventEnvelope.
@@ -3844,4 +4022,351 @@ export interface KeAssessmentLearnerOption {
 export interface KeAssessmentLearnerEdge {
   edgeType: KeAssessmentLearnerEdgeType;
   toId: KeLowerUuid4;
+}
+/**
+ * The delivery body of a published block. CLOSED; every field required; no `kind` member (the enclosing response carries `artifactKind: block`). The block identity (`artifactId`), version and publish sequence are carried by the enclosing response / artifact (`KeGetContentVersionDeliveryResponse`), not repeated here.
+ */
+export interface KeDeliveryBlockBody {
+  /**
+   * `block.type` of the published block (one of the ratified types the projection delivers).
+   */
+  type: string;
+  /**
+   * The projected body (T9): `assessment` → the closed `KeAssessmentLearnerProjection` (question-delivery.v1) with `edges: []`; `quiz` → the allow-list projection `{quizAssessmentBlockIds, coverage}`; every other delivered type → the published `block_version.body` verbatim, which passed the forbidden key/value scan. Open slot by design (the ratified block bodies are open, Content Spec §1.4); its learner safety is the value-level scan, never this schema.
+   */
+  body: unknown;
+}
+/**
+ * The delivery body of a published page: its ordered RESOLVED block-CV set, frozen when the owner route answered (C7: a tracking pin resolves at fetch time). CLOSED; every field required; no `kind` member (the enclosing response carries `artifactKind: page`).
+ */
+export interface KeDeliveryPageBody {
+  /**
+   * One entry per `page_block` row of the published page body, in COMPOSITION order (`position` = 0, 1, 2, … = the index in the published `blocks` list); `[]` when the page composes nothing.
+   */
+  blocks: KeDeliveryResolvedBlock[];
+}
+export interface KeDeliveryBody2 {
+  kind?: KeArtifactKind1;
+  artifactId?: KeLowerUuid14;
+  /**
+   * concept only.
+   */
+  canonicalName?: string;
+  /**
+   * concept only.
+   */
+  shortDefinition?: string;
+  subject?: KeSubject4;
+  /**
+   * concept only.
+   */
+  aliases?: string[];
+  /**
+   * concept only.
+   */
+  redirectToConceptId?: string | null;
+  conceptId?: KeLowerUuid15;
+  volatilityTier?: KeVolatilityTier3;
+  version?: KeSemver5;
+  /**
+   * fact_node only.
+   */
+  canonicalValue?: string;
+  /**
+   * block only.
+   */
+  type?: string;
+  /**
+   * block only — the projected body (see KeDeliveryBlockBody.body).
+   */
+  body?: unknown;
+  /**
+   * page only.
+   */
+  blocks?: KeDeliveryResolvedBlock[];
+}
+/**
+ * One page composition pin resolved to the block ContentVersion it delivers (W6-K `PageBlockResolver`): pinned → the unique block CV whose `legacy_semver` equals `blockVersion` (ambiguity fails closed); tracking → the block CV with the max `publish_sequence` within the pin's MAJOR (Content_Specification §9.4), failing closed when that CV is older than the pin; missing → fails closed (no delivery body). CLOSED.
+ */
+export interface KeDeliveryResolvedBlock {
+  blockId: KeLowerUuid16;
+  blockVersion: KeSemver6;
+  resolutionMode: KeResolutionMode3;
+  contentVersionId: KeLowerUuid17;
+  /**
+   * 0-based composition position (the index of this pin in the published page `blocks` list).
+   */
+  position: number;
+}
+/**
+ * The ContentVersion to deliver (on the wire: the `{contentVersionId}` path segment).
+ */
+export interface KeGetContentVersionDeliveryRequest {
+  contentVersionId: KeLowerUuid18;
+}
+/**
+ * The learner-safe delivery of ONE published ContentVersion. CLOSED; every field required. This exact object is also the content-api `ke_content_version` artifact body (`KeContentVersionDeliveryArtifact`, content-delivery.v1), whose artifact key is sha256(JCS(this object)).
+ */
+export interface KeGetContentVersionDeliveryResponse {
+  contentVersionId: KeLowerUuid19;
+  artifactKind: KeArtifactKind2;
+  artifactId: KeLowerUuid20;
+  /**
+   * `content_version.publish_sequence` — the gapless per-artifact publish sequence (= the event payload `publishSequence`).
+   */
+  publishSequence: number;
+  contentHash: KeSha256Hex2;
+  deliveryProjectionVersion: KeDeliveryProjectionVersion;
+  deliveryBody: KeDeliveryBody;
+  deliveryHash: KeSha256Hex3;
+  /**
+   * For a page: exactly `deliveryBody.blocks` (the resolved block-CV set the materializer's closure rule checks, T5). For every other kind: `[]`.
+   */
+  resolvedBlocks: KeDeliveryResolvedBlock[];
+}
+/**
+ * The QuestionVersion to deliver (on the wire: the `{questionVersionId}` path segment).
+ */
+export interface QuestionBankGetLearnerQuestionArtifactRequest {
+  questionVersionId: QuestionBankLowerUuid10;
+}
+/**
+ * The learner artifact of ONE published QuestionVersion plus the metadata that lets a consumer verify it. CLOSED at every level; no answer key, correctness marker, rubric or unreleased rationale can exist here. This exact object is also the content-api `learner_question` artifact body (`LearnerQuestionDeliveryArtifact`, content-delivery.v1; server-only in Wave 6, D-W6-13).
+ */
+export interface QuestionBankGetLearnerQuestionArtifactResponse {
+  questionVersionId: QuestionBankLowerUuid11;
+  questionId: QuestionBankLowerUuid12;
+  /**
+   * The gapless per-question publish sequence (= the event payload `publishSequence`).
+   */
+  publishSequence: number;
+  rationaleReleasePolicy: QuestionBankRationaleReleasePolicy;
+  contentHash: QuestionBankSha256Hex4;
+  artifact: LearnerQuestionArtifact;
+}
+/**
+ * The sealed manifest of ONE generation (`manifest.json`). Immutable once sealed; `manifestKey = sha256(JCS(this object))`. `entries` is sorted ascending by (`artifactKind`, `logicalKey`) as UTF-16 code units and holds at most one entry per (`artifactKind`, `logicalKey`); every `artifactKey` it names (READY, or HELD with a key) is present in the generation directory under the folder its `visibility` selects.
+ */
+export interface DeliveryManifest {
+  manifestVersion: DeliveryManifestVersion;
+  /**
+   * The generation number (g0 = 0); the directory name is this number zero-padded to 6 digits.
+   */
+  generationSequence: number;
+  /**
+   * The `manifestKey` of the generation this one was built on (`null` for g0).
+   */
+  parentManifestKey: string | null;
+  /**
+   * Seal time, UTC (`Z`). g0 uses the fixed literal `1970-01-01T00:00:00.000Z`.
+   */
+  createdAt: string;
+  origin: DeliveryManifestOrigin;
+  sources: DeliveryManifestSources;
+  /**
+   * Every artifact of the generation, sorted by (`artifactKind`, `logicalKey`).
+   */
+  entries: DeliveryManifestEntry[];
+}
+/**
+ * Where the generation's content came from. CLOSED; both fields required.
+ */
+export interface DeliveryManifestSources {
+  /**
+   * The legacy study-content `revision` (`getContentVersion().revision`, e.g. `rev-c46701e1`) the baseline artifacts were built from; carried forward unchanged by MATERIALIZED generations. Provenance only — never a cache key (C8).
+   */
+  studyContentRevision: string | null;
+  /**
+   * The materializer's backbone read cursor, sealed INSIDE the manifest (T4: a crash re-reads from the last sealed generation; no cursor table); `null` for g0 (nothing read yet).
+   */
+  backbone: DeliveryBackboneCursors | null;
+}
+/**
+ * The per-event-type keyset cursor of the materializer: event type → the last consumed `(appendXid, eventId)`. Keys are exactly the subscribed event types (C19 exact-type subscription); a type not consumed yet is absent.
+ */
+export interface DeliveryBackboneCursors {
+  [k: string]: DeliveryBackboneCursor | undefined;
+}
+/**
+ * One `platform_event_backbone` keyset position `(append_xid, event_id)` (the `KeBackboneReader` order). CLOSED.
+ */
+export interface DeliveryBackboneCursor {
+  /**
+   * The `append_xid` of the last consumed row as a DECIMAL string (a PostgreSQL xid8 exceeds the JSON safe-integer range).
+   */
+  appendXid: string;
+  /**
+   * The `event_id` of the last consumed row (same-xid continuation key).
+   */
+  eventId: string;
+}
+/**
+ * One artifact of a generation. CLOSED; every field required. Schema-level rules (the `if`/`then`/`else` below and in `dependentSchemas`): VISIBILITY — `artifactKind` ∈ {`secure_game_pool`, `learner_question`} ⇒ `visibility: "secure"` (D-W6-13); `artifactKind` ∈ {`catalog`, `topic`, `ke_content_version`} ⇒ `visibility: "public"`. KEY + PROVENANCE per kind — `catalog`: `logicalKey: "catalog"`; `secure_game_pool`: `logicalKey: "secure_game_pool"`; `topic`: `logicalKey` = the topic slug (= the artifact's `slug`); these three baseline kinds carry `sourceVersionId`, `sourcePublishSequence`, `sourceContentHash` and `projectionVersion` = `null`. `ke_content_version`: `logicalKey` = `sourceVersionId` = the ContentVersion id, `sourcePublishSequence` / `sourceContentHash` = the event payload's `publishSequence` / `contentHash`, `projectionVersion: "ke-delivery-v1"`. `learner_question`: `logicalKey` = `sourceVersionId` = the QuestionVersion id, `sourcePublishSequence` / `sourceContentHash` from the event payload, `projectionVersion: null`. STATUS — `READY` ⇒ `artifactKey` is a key and `heldReason` is `null`; `HELD` ⇒ `heldReason` is a non-empty reason and `artifactKey` names the withheld verified bytes, or is `null` when nothing deliverable exists (an owner answer NOT_DELIVERABLE). The `logicalKey = sourceVersionId` equality and the entry sort order are enforced by the runtime predicates (packages/contracts/src/content-delivery-contracts.ts).
+ */
+export interface DeliveryManifestEntry {
+  artifactKind: DeliveryArtifactKind;
+  /**
+   * The entry's logical key within its kind (see the per-kind rule above).
+   */
+  logicalKey: string;
+  visibility: DeliveryVisibility;
+  /**
+   * sha256(JCS(artifact body)) — the content address of the artifact file (`artifacts/<key>.json` or `secure/<key>.json`). Never `null` for a READY entry.
+   */
+  artifactKey: string | null;
+  /**
+   * The owner version id the artifact was fetched for (KE ContentVersion / QB QuestionVersion id, lowercase), or `null` for a baseline kind.
+   */
+  sourceVersionId: string | null;
+  /**
+   * The owner's per-artifact publish sequence, or `null` for a baseline kind.
+   */
+  sourcePublishSequence: number | null;
+  /**
+   * The owner's SOURCE content hash from the published event (verified against the fetched artifact, T5), or `null` for a baseline kind.
+   */
+  sourceContentHash: string | null;
+  /**
+   * `ke-delivery-v1` for `ke_content_version`; `null` otherwise.
+   */
+  projectionVersion: string | null;
+  status: DeliveryEntryStatus;
+  /**
+   * Why a HELD entry is withheld (non-empty); `null` for READY.
+   */
+  heldReason: string | null;
+}
+/**
+ * The Class-B pointer `<root>/CURRENT.json`: which sealed generation content-api serves. Swapped by write-temp + atomic rename (W6-A writer); rollback re-points to a re-verified earlier generation and sets `pinned` (T8); the materializer refuses to seal while `pinned` until `unpin`. CLOSED; every field required.
+ */
+export interface DeliveryPointer {
+  pointerVersion: DeliveryPointerVersion;
+  /**
+   * The served generation's `generationSequence`.
+   */
+  generationSequence: number;
+  manifestKey: DeliverySha256Hex;
+  /**
+   * The `manifestKey` the pointer named before this switch (`null` for the first pointer).
+   */
+  previousManifestKey: string | null;
+  /**
+   * Rollback hold (T8): `true` after a rollback or `pin`, cleared by `unpin`.
+   */
+  pinned: boolean;
+  /**
+   * When the pointer was written, UTC (`Z`); g0's pointer uses `1970-01-01T00:00:00.000Z`.
+   */
+  switchedAt: string;
+  /**
+   * Why the pointer was written (e.g. baseline, materialized, rollback, pin, unpin) — operator text, no business ids required.
+   */
+  reason: string;
+}
+/**
+ * The legacy content version exactly as `/v1/content/version` answered it at HEAD (`getContentVersion()`); `revision` is kept unchanged (D-W6-8) and is never a cache key (C8). The additive `generationId` is NOT stored here: content-api adds it at serve time from the served generation. CLOSED.
+ */
+export interface DeliveryContentVersion {
+  /**
+   * The content format version (`1.0.0` at HEAD).
+   */
+  version: string;
+  /**
+   * The legacy study-content revision (`rev-` + 32-bit FNV-1a hex).
+   */
+  revision: string;
+  totalQuestions: number;
+  totalTopics: number;
+}
+/**
+ * The public catalog artifact (`artifactKind: catalog`, one per generation): the study-content catalog (`getCatalog()`, subjects in curriculum order, topics in lesson order) plus the legacy content version. `/v1/content/version`, `/v1/content/catalog`, `/v1/subjects`, `/v1/subjects/:slug/topics`, `/v1/meta`'s `contentVersion` and the internal-game scope label are derived from it alone. Learner-safe: no answer, prompt or item text. CLOSED.
+ */
+export interface DeliveryCatalogArtifact {
+  contentVersion: DeliveryContentVersion;
+  /**
+   * `getCatalog().totalItems` (= the pool size).
+   */
+  totalItems: number;
+  /**
+   * `getCatalog().totalTopics`.
+   */
+  totalTopics: number;
+  /**
+   * Every catalog subject in `getCatalog()` order (a subject with no topic is kept, with `topics: []`).
+   */
+  subjects: DeliveryCatalogSubject[];
+}
+/**
+ * One catalog subject. CLOSED.
+ */
+export interface DeliveryCatalogSubject {
+  slug: string;
+  label: string;
+  itemCount: number;
+  /**
+   * The subject's topics in catalog order.
+   */
+  topics: DeliveryCatalogTopic[];
+}
+/**
+ * One catalog topic summary. CLOSED.
+ */
+export interface DeliveryCatalogTopic {
+  slug: string;
+  title: string;
+  itemCount: number;
+}
+/**
+ * The public topic-outline artifact (`artifactKind: topic`, one per playable lesson, `logicalKey` = `slug`): exactly the `/v1/topics/:slug` body. Sections pass through the explicit `{step, title, rule}` allow-list — never a challenge, an answer or a why-wrong text. CLOSED.
+ */
+export interface DeliveryTopicArtifact {
+  slug: string;
+  title: string;
+  subjectSlug: string;
+  subjectLabel: string;
+  itemCount: number;
+  /**
+   * The lesson sections in lesson order.
+   */
+  sections: DeliveryTopicSection[];
+}
+/**
+ * One lesson section outline. CLOSED.
+ */
+export interface DeliveryTopicSection {
+  step: number;
+  title: string;
+  rule: string;
+}
+/**
+ * SERVER-ONLY (`artifactKind: secure_game_pool`, `logicalKey: secure_game_pool`, stored under `secure/`, answered 404 by every public route). The internal-game question pool in EXACT `getQuestionPool()` order, so `materializeRun` / `filterByScope` reproduce the legacy internal-game payload byte for byte (T7). EXEMPT from the learner key ban: it holds the authoritative answers game-api grades with. CLOSED.
+ */
+export interface DeliverySecureGamePoolArtifact {
+  /**
+   * Every pool item (`ItemCandidate`) in `getQuestionPool()` order.
+   */
+  items: DeliveryGamePoolItem[];
+}
+/**
+ * One study-content pool item (`@kpss/study-content` `ItemCandidate`), verbatim. SERVER-ONLY. CLOSED.
+ */
+export interface DeliveryGamePoolItem {
+  id: string;
+  subjectSlug: string;
+  subjectLabel: string;
+  topicSlug: string;
+  topicTitle: string;
+  sectionTitle: string;
+  prompt: string;
+  correct: string;
+  distractors: string[];
+  shape: DeliveryGamePoolAnswerShape;
+  explanation: DeliveryGamePoolExplanation;
+}
+/**
+ * `ItemExplanation` of a pool item. SERVER-ONLY. CLOSED.
+ */
+export interface DeliveryGamePoolExplanation {
+  kind: DeliveryGamePoolExplanationKind;
+  text: string;
 }

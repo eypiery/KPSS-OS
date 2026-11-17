@@ -12,7 +12,7 @@
     "producer": "platform-exam-catalog",
     "compatibility": "tolerant-reader",
     "envelopeMajor": 1,
-    "source": "NOT YET IMPLEMENTED. Would be emitted by the Spring Exam Catalog module (§M13.5), which does not exist yet — via the same transactional-outbox mechanism already proven in platform-account's OutboxRelay (Wave 1)."
+    "source": "IMPLEMENTED (Spring, LOCAL / DEV only; Wave 3). Producer: Spring platform-exam-catalog `ExamCatalogPublicationService` — appends `examCatalog.examVersionPublished` to the Exam Catalog outbox in the publish transaction (an identical re-publish is a no-op, no duplicate event); relay: the foundation OutboxRelay bean composed by `ExamCatalogModule` over that context's own outbox (§M9.3 / §M13.5). Exam Catalog stays LEGACY_AUTHORITY."
   },
   "$ref": "#/$defs/ExamVersionPublishedEvent",
   "$defs": {

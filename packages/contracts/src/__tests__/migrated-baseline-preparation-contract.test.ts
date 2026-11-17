@@ -339,7 +339,9 @@ describe("W4-C — existing Preparation contracts are untouched", () => {
     ["queries/preparation.get-selected-preparation.v1.json", "4d075ff9422d279fd27ac75358199a7755b3e06b8ba76a87b3866f5da95f50ec"],
     ["queries/preparation.get-preparation.v1.json", "287a93503ed69dc81c269b2df5ead688e8baa3a0b0f3cbd8f1db27dda6b7899d"],
     ["commands/preparation.create-preparation.v1.json", "b791a4467f7918f33e906ccb7ba2895ed0a1164e77931210c2230c2839135b05"],
-    ["events/preparation-created.v1.json", "9f03a68a41d5566b1aed6fbecf32b9edc8ac9130c2b99058687de904e07261bf"],
+    // W6-C (WAVE6_EXECUTION_BRIEF §1 C20): only `x-contract.source` text changed ("NOT YET IMPLEMENTED" -> the real producer);
+    // the payload shape is pinned unchanged by packages/contracts/src/__tests__/content-delivery-contracts.test.ts (f).
+    ["events/preparation-created.v1.json", "1d8698aa04761a7c4404ab17ce45b57dfe5863f73bbeb08d5ae80d3cbb9144b0"],
   ];
 
   it.each(ACCEPTED)("%s is byte-identical (modulo line endings) to the accepted state", async (relpath, hash) => {

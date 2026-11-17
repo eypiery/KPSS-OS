@@ -1,6 +1,6 @@
 {
   "pipeline": "kpss-neutral-contracts",
-  "contractCount": 54,
+  "contractCount": 58,
   "contracts": [
     {
       "module": "shared/event-envelope.v1.json",
@@ -609,6 +609,71 @@
       ]
     },
     {
+      "module": "shared/knowledge-engine-delivery.v1.json",
+      "schemaId": "https://contracts.kpss-os.dev/schema/shared/knowledge-engine-delivery.v1.json",
+      "kind": "shared",
+      "name": "knowledgeEngine.deliveryProjection",
+      "version": 1,
+      "compatibility": "tolerant-reader",
+      "milestone": "W6-C",
+      "eventType": null,
+      "envelopeMajor": null,
+      "enrichedType": null,
+      "transport": null,
+      "retrySafety": null,
+      "legacyTypes": [],
+      "defs": [
+        "KeDeliveryBlockBody",
+        "KeDeliveryBody",
+        "KeDeliveryPageBody",
+        "KeDeliveryProjectionVersion",
+        "KeDeliveryResolvedBlock"
+      ]
+    },
+    {
+      "module": "shared/content-delivery.v1.json",
+      "schemaId": "https://contracts.kpss-os.dev/schema/shared/content-delivery.v1.json",
+      "kind": "shared",
+      "name": "contentDelivery.generation",
+      "version": 1,
+      "compatibility": "tolerant-reader",
+      "milestone": "W6-C",
+      "eventType": null,
+      "envelopeMajor": null,
+      "enrichedType": null,
+      "transport": null,
+      "retrySafety": null,
+      "legacyTypes": [],
+      "defs": [
+        "DeliveryArtifactKind",
+        "DeliveryBackboneCursor",
+        "DeliveryBackboneCursors",
+        "DeliveryCatalogArtifact",
+        "DeliveryCatalogSubject",
+        "DeliveryCatalogTopic",
+        "DeliveryContentVersion",
+        "DeliveryEntryStatus",
+        "DeliveryGamePoolAnswerShape",
+        "DeliveryGamePoolExplanation",
+        "DeliveryGamePoolExplanationKind",
+        "DeliveryGamePoolItem",
+        "DeliveryManifest",
+        "DeliveryManifestEntry",
+        "DeliveryManifestOrigin",
+        "DeliveryManifestSources",
+        "DeliveryManifestVersion",
+        "DeliveryPointer",
+        "DeliveryPointerVersion",
+        "DeliverySecureGamePoolArtifact",
+        "DeliverySha256Hex",
+        "DeliveryTopicArtifact",
+        "DeliveryTopicSection",
+        "DeliveryVisibility",
+        "KeContentVersionDeliveryArtifact",
+        "LearnerQuestionDeliveryArtifact"
+      ]
+    },
+    {
       "module": "commands/progress.submit-sr-review.v1.json",
       "schemaId": "https://contracts.kpss-os.dev/schema/commands/progress.submit-sr-review.v1.json",
       "kind": "command",
@@ -1193,6 +1258,46 @@
         "KeConceptUsabilityVerdict",
         "KeGetConceptUsabilityRequest",
         "KeGetConceptUsabilityResponse"
+      ]
+    },
+    {
+      "module": "queries/knowledge-engine.get-content-version-delivery.v1.json",
+      "schemaId": "https://contracts.kpss-os.dev/schema/queries/knowledge-engine.get-content-version-delivery.v1.json",
+      "kind": "query",
+      "name": "knowledgeEngine.getContentVersionDelivery",
+      "version": 1,
+      "compatibility": "tolerant-reader",
+      "milestone": "W6-C",
+      "eventType": null,
+      "envelopeMajor": null,
+      "enrichedType": null,
+      "transport": "GET /v1/internal/knowledge-engine/content-versions/{contentVersionId}/delivery (platform-app, W6-S) — internal, workload-authenticated (M9.5 Stage-1 pair credential) and ONLY the allowlisted caller `content-api`; every other caller, including `stage0-legacy`, gets the same 403 FORBIDDEN, authorized before the path id is parsed; `Cache-Control: no-store`. OFF BY DEFAULT: registered only when `kpss.platform.knowledgeengine.delivery-route.enabled=true`. The neutral contract fixes the failure CODES; the adapter maps NOT_FOUND → 404, NOT_DELIVERABLE → 422, FORBIDDEN → 403 and INTEGRITY_FAILURE → a fail-closed 5xx server error. A malformed id is a VALIDATION failure, not a contract code.",
+      "retrySafety": null,
+      "legacyTypes": [],
+      "defs": [
+        "KeContentVersionDeliveryFailureCode",
+        "KeGetContentVersionDeliveryRequest",
+        "KeGetContentVersionDeliveryResponse"
+      ]
+    },
+    {
+      "module": "queries/question-bank.get-learner-question-artifact.v1.json",
+      "schemaId": "https://contracts.kpss-os.dev/schema/queries/question-bank.get-learner-question-artifact.v1.json",
+      "kind": "query",
+      "name": "questionBank.getLearnerQuestionArtifact",
+      "version": 1,
+      "compatibility": "tolerant-reader",
+      "milestone": "W6-C",
+      "eventType": null,
+      "envelopeMajor": null,
+      "enrichedType": null,
+      "transport": "GET /v1/internal/question-bank/question-versions/{questionVersionId}/learner-artifact (platform-app, W6-T) — internal, workload-authenticated (M9.5 Stage-1 pair credential) and ONLY the allowlisted caller `content-api`; every other caller, including `stage0-legacy`, gets the same 403 FORBIDDEN, authorized before the path id is parsed; `Cache-Control: no-store`. OFF BY DEFAULT: registered only when `kpss.platform.questionbank.learner-artifact-route.enabled=true`. Failure mapping: NOT_FOUND → 404, FORBIDDEN → 403. A malformed id is a VALIDATION failure, not a contract code.",
+      "retrySafety": null,
+      "legacyTypes": [],
+      "defs": [
+        "QuestionBankGetLearnerQuestionArtifactRequest",
+        "QuestionBankGetLearnerQuestionArtifactResponse",
+        "QuestionBankLearnerQuestionArtifactFailureCode"
       ]
     }
   ]

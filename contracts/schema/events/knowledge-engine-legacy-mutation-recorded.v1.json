@@ -13,7 +13,7 @@
     "compatibility": "tolerant-reader",
     "envelopeMajor": 1,
     "milestone": "W5-C",
-    "source": "NOT YET IMPLEMENTED at W5-C (contract only). Producer: the Core KE services inside one transaction per op (`runKeOp`, W5-D1a/D1/D2) writing Core `ke_authoring_fact`; relay: src/application/ke-authoring-relay.ts (W5-E) to platform_event_backbone; consumer: the Spring KE shadow consumer (W5-H)."
+    "source": "IMPLEMENTED (Core producer + Spring consumer, LOCAL / DEV only; Wave 5, contract fixed at W5-C). Producer: the Core KE services inside one transaction per op (`runKeOp`, W5-D1a/D1/D2) writing Core `ke_authoring_fact` (src/application/ke-authoring-facts.ts, migration 0054); relay: src/application/ke-authoring-relay.ts (W5-E, run by scripts/ke/run-authoring-relay.ts) to platform_event_backbone; consumer: the Spring KE shadow consumer (`shadow/KeShadowConsumer` reading through `shadow/KeBackboneReader`, W5-H). Core stays the KE authority (LEGACY_AUTHORITY, C13)."
   },
   "$ref": "#/$defs/KeLegacyMutationRecordedEvent",
   "$defs": {

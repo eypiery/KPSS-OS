@@ -1720,6 +1720,302 @@ enum class KeAssessmentLearnerEdgeType(val wireValue: String) {
     }
 }
 
+// The delivery projection version of every Wave 6 KE delivery body (T9). A different projection is a new version string, never a silent change.
+enum class KeDeliveryProjectionVersion(val wireValue: String) {
+    KeDeliveryV1("ke-delivery-v1");
+
+    companion object {
+        fun fromWire(value: String): KeDeliveryProjectionVersion =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown KeDeliveryProjectionVersion wire value: $value")
+    }
+}
+
+// The delivery body of ONE KE ContentVersion: EXACTLY ONE of the four closed kind bodies. The kind is the enclosing response's `artifactKind`; only the two verbatim bodies (concept, fact_node) carry their own `kind` discriminant, the block and page bodies are told apart by their closed key sets. The `properties` below are the union of the four shapes (so every language target renders one flat record whose fields are optional); the `oneOf` is the authoritative rule — a body missing a field of its shape, mixing shapes, or carrying any undeclared key is rejected.
+data class KeDeliveryBody(
+    val kind: KeArtifactKind? = null, // optional
+    val artifactId: String? = null, // optional
+    val canonicalName: String? = null, // optional
+    val shortDefinition: String? = null, // optional
+    val subject: KeSubject? = null, // optional
+    val aliases: List<String>? = null, // optional
+    val redirectToConceptId: String? = null, // optional, nullable
+    val conceptId: String? = null, // optional
+    val volatilityTier: KeVolatilityTier? = null, // optional
+    val version: String? = null, // optional
+    val canonicalValue: String? = null, // optional
+    val type: String? = null, // optional
+    val body: Any? = null, // optional
+    val blocks: List<KeDeliveryResolvedBlock>? = null // optional
+)
+
+// The delivery body of a published block. CLOSED; every field required; no `kind` member (the enclosing response carries `artifactKind: block`). The block identity (`artifactId`), version and publish sequence are carried by the enclosing response / artifact (`KeGetContentVersionDeliveryResponse`), not repeated here.
+data class KeDeliveryBlockBody(
+    val type: String, // required
+    val body: Any? // required
+)
+
+// The delivery body of a published page: its ordered RESOLVED block-CV set, frozen when the owner route answered (C7: a tracking pin resolves at fetch time). CLOSED; every field required; no `kind` member (the enclosing response carries `artifactKind: page`).
+data class KeDeliveryPageBody(
+    val blocks: List<KeDeliveryResolvedBlock> // required
+)
+
+// One page composition pin resolved to the block ContentVersion it delivers (W6-K `PageBlockResolver`): pinned → the unique block CV whose `legacy_semver` equals `blockVersion` (ambiguity fails closed); tracking → the block CV with the max `publish_sequence` within the pin's MAJOR (Content_Specification §9.4), failing closed when that CV is older than the pin; missing → fails closed (no delivery body). CLOSED.
+data class KeDeliveryResolvedBlock(
+    val blockId: String, // required
+    val blockVersion: String, // required
+    val resolutionMode: KeResolutionMode, // required
+    val contentVersionId: String, // required
+    val position: Long // required
+)
+
+// The manifest format discriminant.
+enum class DeliveryManifestVersion(val wireValue: String) {
+    ContentDeliveryManifestV1("content-delivery.manifest.v1");
+
+    companion object {
+        fun fromWire(value: String): DeliveryManifestVersion =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown DeliveryManifestVersion wire value: $value")
+    }
+}
+
+// The pointer (`CURRENT.json`) format discriminant.
+enum class DeliveryPointerVersion(val wireValue: String) {
+    ContentDeliveryPointerV1("content-delivery.pointer.v1");
+
+    companion object {
+        fun fromWire(value: String): DeliveryPointerVersion =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown DeliveryPointerVersion wire value: $value")
+    }
+}
+
+// The artifact kinds of a generation. `catalog`, `topic`, `secure_game_pool` come from the study-content baseline (g0, carried forward by every later generation); `ke_content_version` and `learner_question` are materialized from the Spring publication stream (W6-M).
+enum class DeliveryArtifactKind(val wireValue: String) {
+    Catalog("catalog"),
+    Topic("topic"),
+    SecureGamePool("secure_game_pool"),
+    KeContentVersion("ke_content_version"),
+    LearnerQuestion("learner_question");
+
+    companion object {
+        fun fromWire(value: String): DeliveryArtifactKind =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown DeliveryArtifactKind wire value: $value")
+    }
+}
+
+// `public` — servable by the public delivery routes and stored under `artifacts/`; `secure` — server-only, stored under `secure/`, answered 404 by every public route (never 403, T6). Fixed per kind (see DeliveryManifestEntry): `secure_game_pool` and `learner_question` are always `secure` (D-W6-13); the other kinds always `public`.
+enum class DeliveryVisibility(val wireValue: String) {
+    Public_("public"),
+    Secure("secure");
+
+    companion object {
+        fun fromWire(value: String): DeliveryVisibility =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown DeliveryVisibility wire value: $value")
+    }
+}
+
+// `STUDY_CONTENT_BASELINE` — g0, built from @kpss/study-content (fixed `createdAt` 1970-01-01T00:00:00.000Z so it is reproducible); `MATERIALIZED` — sealed by the materializer from the publication stream (wall-clock `createdAt`).
+enum class DeliveryManifestOrigin(val wireValue: String) {
+    STUDYCONTENTBASELINE("STUDY_CONTENT_BASELINE"),
+    MATERIALIZED("MATERIALIZED");
+
+    companion object {
+        fun fromWire(value: String): DeliveryManifestOrigin =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown DeliveryManifestOrigin wire value: $value")
+    }
+}
+
+// `READY` — DELIVERY_READY (T5): fetched from the owner, hash-verified, leak-scan clean and (for a page) closed over its resolved blocks; only a READY public entry is ever served. `HELD` — recorded but never served (a per-artifact `publishSequence` gap, a page waiting for a block, or an owner answer NOT_DELIVERABLE), with `heldReason`.
+enum class DeliveryEntryStatus(val wireValue: String) {
+    READY("READY"),
+    HELD("HELD");
+
+    companion object {
+        fun fromWire(value: String): DeliveryEntryStatus =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown DeliveryEntryStatus wire value: $value")
+    }
+}
+
+// The sealed manifest of ONE generation (`manifest.json`). Immutable once sealed; `manifestKey = sha256(JCS(this object))`. `entries` is sorted ascending by (`artifactKind`, `logicalKey`) as UTF-16 code units and holds at most one entry per (`artifactKind`, `logicalKey`); every `artifactKey` it names (READY, or HELD with a key) is present in the generation directory under the folder its `visibility` selects.
+data class DeliveryManifest(
+    val manifestVersion: DeliveryManifestVersion, // required
+    val generationSequence: Long, // required
+    val parentManifestKey: String?, // required, nullable
+    val createdAt: String, // required
+    val origin: DeliveryManifestOrigin, // required
+    val sources: DeliveryManifestSources, // required
+    val entries: List<DeliveryManifestEntry> // required
+)
+
+// Where the generation's content came from. CLOSED; both fields required.
+data class DeliveryManifestSources(
+    val studyContentRevision: String?, // required, nullable
+    val backbone: Any? // required
+)
+
+// The per-event-type keyset cursor of the materializer: event type → the last consumed `(appendXid, eventId)`. Keys are exactly the subscribed event types (C19 exact-type subscription); a type not consumed yet is absent.
+class DeliveryBackboneCursors
+
+// One `platform_event_backbone` keyset position `(append_xid, event_id)` (the `KeBackboneReader` order). CLOSED.
+data class DeliveryBackboneCursor(
+    val appendXid: String, // required
+    val eventId: String // required
+)
+
+// One artifact of a generation. CLOSED; every field required. Schema-level rules (the `if`/`then`/`else` below and in `dependentSchemas`): VISIBILITY — `artifactKind` ∈ {`secure_game_pool`, `learner_question`} ⇒ `visibility: "secure"` (D-W6-13); `artifactKind` ∈ {`catalog`, `topic`, `ke_content_version`} ⇒ `visibility: "public"`. KEY + PROVENANCE per kind — `catalog`: `logicalKey: "catalog"`; `secure_game_pool`: `logicalKey: "secure_game_pool"`; `topic`: `logicalKey` = the topic slug (= the artifact's `slug`); these three baseline kinds carry `sourceVersionId`, `sourcePublishSequence`, `sourceContentHash` and `projectionVersion` = `null`. `ke_content_version`: `logicalKey` = `sourceVersionId` = the ContentVersion id, `sourcePublishSequence` / `sourceContentHash` = the event payload's `publishSequence` / `contentHash`, `projectionVersion: "ke-delivery-v1"`. `learner_question`: `logicalKey` = `sourceVersionId` = the QuestionVersion id, `sourcePublishSequence` / `sourceContentHash` from the event payload, `projectionVersion: null`. STATUS — `READY` ⇒ `artifactKey` is a key and `heldReason` is `null`; `HELD` ⇒ `heldReason` is a non-empty reason and `artifactKey` names the withheld verified bytes, or is `null` when nothing deliverable exists (an owner answer NOT_DELIVERABLE). The `logicalKey = sourceVersionId` equality and the entry sort order are enforced by the runtime predicates (packages/contracts/src/content-delivery-contracts.ts).
+data class DeliveryManifestEntry(
+    val artifactKind: DeliveryArtifactKind, // required
+    val logicalKey: String, // required
+    val visibility: DeliveryVisibility, // required
+    val artifactKey: String?, // required, nullable
+    val sourceVersionId: String?, // required, nullable
+    val sourcePublishSequence: Long?, // required, nullable
+    val sourceContentHash: String?, // required, nullable
+    val projectionVersion: String?, // required, nullable
+    val status: DeliveryEntryStatus, // required
+    val heldReason: String? // required, nullable
+)
+
+// The Class-B pointer `<root>/CURRENT.json`: which sealed generation content-api serves. Swapped by write-temp + atomic rename (W6-A writer); rollback re-points to a re-verified earlier generation and sets `pinned` (T8); the materializer refuses to seal while `pinned` until `unpin`. CLOSED; every field required.
+data class DeliveryPointer(
+    val pointerVersion: DeliveryPointerVersion, // required
+    val generationSequence: Long, // required
+    val manifestKey: String, // required
+    val previousManifestKey: String?, // required, nullable
+    val pinned: Boolean, // required
+    val switchedAt: String, // required
+    val reason: String // required
+)
+
+// The legacy content version exactly as `/v1/content/version` answered it at HEAD (`getContentVersion()`); `revision` is kept unchanged (D-W6-8) and is never a cache key (C8). The additive `generationId` is NOT stored here: content-api adds it at serve time from the served generation. CLOSED.
+data class DeliveryContentVersion(
+    val version: String, // required
+    val revision: String, // required
+    val totalQuestions: Long, // required
+    val totalTopics: Long // required
+)
+
+// The public catalog artifact (`artifactKind: catalog`, one per generation): the study-content catalog (`getCatalog()`, subjects in curriculum order, topics in lesson order) plus the legacy content version. `/v1/content/version`, `/v1/content/catalog`, `/v1/subjects`, `/v1/subjects/:slug/topics`, `/v1/meta`'s `contentVersion` and the internal-game scope label are derived from it alone. Learner-safe: no answer, prompt or item text. CLOSED.
+data class DeliveryCatalogArtifact(
+    val contentVersion: DeliveryContentVersion, // required
+    val totalItems: Long, // required
+    val totalTopics: Long, // required
+    val subjects: List<DeliveryCatalogSubject> // required
+)
+
+// One catalog subject. CLOSED.
+data class DeliveryCatalogSubject(
+    val slug: String, // required
+    val label: String, // required
+    val itemCount: Long, // required
+    val topics: List<DeliveryCatalogTopic> // required
+)
+
+// One catalog topic summary. CLOSED.
+data class DeliveryCatalogTopic(
+    val slug: String, // required
+    val title: String, // required
+    val itemCount: Long // required
+)
+
+// The public topic-outline artifact (`artifactKind: topic`, one per playable lesson, `logicalKey` = `slug`): exactly the `/v1/topics/:slug` body. Sections pass through the explicit `{step, title, rule}` allow-list — never a challenge, an answer or a why-wrong text. CLOSED.
+data class DeliveryTopicArtifact(
+    val slug: String, // required
+    val title: String, // required
+    val subjectSlug: String, // required
+    val subjectLabel: String, // required
+    val itemCount: Long, // required
+    val sections: List<DeliveryTopicSection> // required
+)
+
+// One lesson section outline. CLOSED.
+data class DeliveryTopicSection(
+    val step: Long, // required
+    val title: String, // required
+    val rule: String // required
+)
+
+// SERVER-ONLY (`artifactKind: secure_game_pool`, `logicalKey: secure_game_pool`, stored under `secure/`, answered 404 by every public route). The internal-game question pool in EXACT `getQuestionPool()` order, so `materializeRun` / `filterByScope` reproduce the legacy internal-game payload byte for byte (T7). EXEMPT from the learner key ban: it holds the authoritative answers game-api grades with. CLOSED.
+data class DeliverySecureGamePoolArtifact(
+    val items: List<DeliveryGamePoolItem> // required
+)
+
+// One study-content pool item (`@kpss/study-content` `ItemCandidate`), verbatim. SERVER-ONLY. CLOSED.
+data class DeliveryGamePoolItem(
+    val id: String, // required
+    val subjectSlug: String, // required
+    val subjectLabel: String, // required
+    val topicSlug: String, // required
+    val topicTitle: String, // required
+    val sectionTitle: String, // required
+    val prompt: String, // required
+    val correct: String, // required
+    val distractors: List<String>, // required
+    val shape: DeliveryGamePoolAnswerShape, // required
+    val explanation: DeliveryGamePoolExplanation // required
+)
+
+// `AnswerShape` of a pool item.
+enum class DeliveryGamePoolAnswerShape(val wireValue: String) {
+    Metin("metin"),
+    Sayi("sayi"),
+    Yil("yil"),
+    Tarih("tarih");
+
+    companion object {
+        fun fromWire(value: String): DeliveryGamePoolAnswerShape =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown DeliveryGamePoolAnswerShape wire value: $value")
+    }
+}
+
+// `ItemExplanation` of a pool item. SERVER-ONLY. CLOSED.
+data class DeliveryGamePoolExplanation(
+    val kind: DeliveryGamePoolExplanationKind, // required
+    val text: String // required
+)
+
+// `ItemExplanation.kind`.
+enum class DeliveryGamePoolExplanationKind(val wireValue: String) {
+    Kural("kural"),
+    Hata("hata");
+
+    companion object {
+        fun fromWire(value: String): DeliveryGamePoolExplanationKind =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown DeliveryGamePoolExplanationKind wire value: $value")
+    }
+}
+
+// The public `ke_content_version` artifact (`logicalKey` = the ContentVersion id): EXACTLY the knowledgeEngine.getContentVersionDelivery v1 response, stored verbatim (its artifact key = sha256(JCS(response))). Learner-safe by the ke-delivery-v1 projection.
+data class KeContentVersionDeliveryArtifact(
+    val contentVersionId: String, // required
+    val artifactKind: KeArtifactKind, // required
+    val artifactId: String, // required
+    val publishSequence: Long, // required
+    val contentHash: String, // required
+    val deliveryProjectionVersion: KeDeliveryProjectionVersion, // required
+    val deliveryBody: KeDeliveryBody, // required
+    val deliveryHash: String, // required
+    val resolvedBlocks: List<KeDeliveryResolvedBlock> // required
+)
+
+// The `learner_question` artifact (`logicalKey` = the QuestionVersion id): EXACTLY the questionBank.getLearnerQuestionArtifact v1 response, stored verbatim. SERVER-ONLY in Wave 6 (D-W6-13): always `visibility: secure`, stored under `secure/`, no public route serves it. It still carries no answer key (learner key ban applies).
+data class LearnerQuestionDeliveryArtifact(
+    val questionVersionId: String, // required
+    val questionId: String, // required
+    val publishSequence: Long, // required
+    val rationaleReleasePolicy: QuestionBankRationaleReleasePolicy, // required
+    val contentHash: String, // required
+    val artifact: LearnerQuestionArtifact // required
+)
+
 data class SubmitSrReviewRequest(
     val srItemId: String, // required
     val result: SrReviewResult // required
@@ -2588,5 +2884,64 @@ enum class KeConceptUsabilityFailureCode(val wireValue: String) {
         fun fromWire(value: String): KeConceptUsabilityFailureCode =
             values().firstOrNull { it.wireValue == value }
                 ?: throw IllegalArgumentException("unknown KeConceptUsabilityFailureCode wire value: $value")
+    }
+}
+
+// The ContentVersion to deliver (on the wire: the `{contentVersionId}` path segment).
+data class KeGetContentVersionDeliveryRequest(
+    val contentVersionId: String // required
+)
+
+// The learner-safe delivery of ONE published ContentVersion. CLOSED; every field required. This exact object is also the content-api `ke_content_version` artifact body (`KeContentVersionDeliveryArtifact`, content-delivery.v1), whose artifact key is sha256(JCS(this object)).
+data class KeGetContentVersionDeliveryResponse(
+    val contentVersionId: String, // required
+    val artifactKind: KeArtifactKind, // required
+    val artifactId: String, // required
+    val publishSequence: Long, // required
+    val contentHash: String, // required
+    val deliveryProjectionVersion: KeDeliveryProjectionVersion, // required
+    val deliveryBody: KeDeliveryBody, // required
+    val deliveryHash: String, // required
+    val resolvedBlocks: List<KeDeliveryResolvedBlock> // required
+)
+
+// The typed failures, carried as the stable `code` of the repository's canonical error taxonomy. `NOT_FOUND` — no ContentVersion with that id. `NOT_DELIVERABLE` — the ContentVersion exists but the `ke-delivery-v1` projection refuses it (T9: `question_type`, `worked_example`, `common_mistake`, a plane mismatch, an unknown block type, a forbidden key/value scan hit, or a page whose pin cannot be resolved unambiguously); a consumer records a HELD entry and never serves it (T5) — not an incident. `INTEGRITY_FAILURE` — the stored body does not hash to `content_version.content_hash` (fail closed; never served). `FORBIDDEN` — the caller is not the allowlisted `content-api` workload (same answer for every other caller).
+enum class KeContentVersionDeliveryFailureCode(val wireValue: String) {
+    NOTFOUND("NOT_FOUND"),
+    NOTDELIVERABLE("NOT_DELIVERABLE"),
+    INTEGRITYFAILURE("INTEGRITY_FAILURE"),
+    FORBIDDEN("FORBIDDEN");
+
+    companion object {
+        fun fromWire(value: String): KeContentVersionDeliveryFailureCode =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown KeContentVersionDeliveryFailureCode wire value: $value")
+    }
+}
+
+// The QuestionVersion to deliver (on the wire: the `{questionVersionId}` path segment).
+data class QuestionBankGetLearnerQuestionArtifactRequest(
+    val questionVersionId: String // required
+)
+
+// The learner artifact of ONE published QuestionVersion plus the metadata that lets a consumer verify it. CLOSED at every level; no answer key, correctness marker, rubric or unreleased rationale can exist here. This exact object is also the content-api `learner_question` artifact body (`LearnerQuestionDeliveryArtifact`, content-delivery.v1; server-only in Wave 6, D-W6-13).
+data class QuestionBankGetLearnerQuestionArtifactResponse(
+    val questionVersionId: String, // required
+    val questionId: String, // required
+    val publishSequence: Long, // required
+    val rationaleReleasePolicy: QuestionBankRationaleReleasePolicy, // required
+    val contentHash: String, // required
+    val artifact: LearnerQuestionArtifact // required
+)
+
+// The typed failures, carried as the stable `code` of the repository's canonical error taxonomy. `NOT_FOUND` — no published QuestionVersion with that id. `FORBIDDEN` — the caller is not the allowlisted `content-api` workload (same answer for every other caller). A stored row that fails its own verification is refused by the owner (fail closed, never served).
+enum class QuestionBankLearnerQuestionArtifactFailureCode(val wireValue: String) {
+    NOTFOUND("NOT_FOUND"),
+    FORBIDDEN("FORBIDDEN");
+
+    companion object {
+        fun fromWire(value: String): QuestionBankLearnerQuestionArtifactFailureCode =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown QuestionBankLearnerQuestionArtifactFailureCode wire value: $value")
     }
 }

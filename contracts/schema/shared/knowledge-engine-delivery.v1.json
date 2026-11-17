@@ -1,0 +1,101 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.kpss-os.dev/schema/shared/knowledge-engine-delivery.v1.json",
+  "title": "Knowledge Engine delivery projection bodies (v1)",
+  "description": "W6-C (WAVE6_EXECUTION_BRIEF §4 'W6-C' / §2 T9 / §1 C6, C7; decisions D-W6-6). The LEARNER-SAFE delivery body of one published Knowledge Engine ContentVersion, produced in Spring by the pure `knowledgeengine.delivery.DeliveryProjection` (projection version `ke-delivery-v1`, W6-K) from the published CV body ONLY (plus, for a page, the resolved block-CV rows) — never from an `edge` row (C7 no-edge rule: a delivered `assessment` projection always carries `edges: []`). Per kind: `concept` and `fact_node` are the published bodies VERBATIM (`KePublishedConceptBody` / `KePublishedFactNodeBody`, fact_node keeps `canonicalValue`); `block` is `{type, body}` whose `body` is, by the T9 rules (plane rule first): for `assessment` the closed `KeAssessmentLearnerProjection` (question-delivery.v1) with `edges: []`; for `quiz` (plane `meta_content`) the allow-list projection `{quizAssessmentBlockIds, coverage}` (`scoring_policy` dropped); for the other ratified verbatim types the published `block_version.body` verbatim after a clean forbidden key/value scan. `question_type`, `worked_example`, `common_mistake`, a plane mismatch, an unknown type or a scan hit are NOT_DELIVERABLE and never produce a delivery body. `page` is `{blocks}`: the ordered RESOLVED block-CV set frozen at fetch time (C7 time dependence). `deliveryHash = lowercase hex sha256 of the UTF-8 RFC 8785 (JCS) canonical JSON of the delivery body` (same canonicalization as the KE content hash, packages/contracts/src/knowledge-engine-canonical-json.ts). Answer-key ban (brief C16 scoping, extended by W6-C): no property name of this module, at any depth, matches the learner key ban (`answer*`, `correct*`, `is_correct`, `rubric*`, `unreleased*`, `answer_rationale`, `solution*`, `grading*`, `explanation*`, `why_wrong`, `distractor(s)`, `misconception*`, `scoring*`, case-insensitive); the open block `body` slot is enforced by the value-level scan (`findForbiddenLearnerKeys` + the sentinel scan) in Spring (W6-K `DeliveryScan`), the materializer (W6-M) and the delivery route tests (W6-F/D).",
+  "x-contract": {
+    "kind": "shared",
+    "name": "knowledgeEngine.deliveryProjection",
+    "version": 1,
+    "compatibility": "tolerant-reader",
+    "milestone": "W6-C",
+    "source": "Spring KE `knowledgeengine.delivery.DeliveryProjection` (W6-K, pure) served by the KE content-version delivery route (W6-S, off by default) as the `deliveryBody` of knowledgeEngine.getContentVersionDelivery v1; materialized by the content-api materializer (W6-M) as `ke_content_version` artifacts. Golden vectors: contracts/conformance/knowledge-engine.get-content-version-delivery.v1.golden.json (contract) and knowledge-engine.delivery-projection.v1.golden.json (W6-K, per block type)."
+  },
+  "$defs": {
+    "KeDeliveryProjectionVersion": {
+      "title": "KeDeliveryProjectionVersion",
+      "type": "string",
+      "const": "ke-delivery-v1",
+      "description": "The delivery projection version of every Wave 6 KE delivery body (T9). A different projection is a new version string, never a silent change."
+    },
+    "KeDeliveryBody": {
+      "title": "KeDeliveryBody",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The delivery body of ONE KE ContentVersion: EXACTLY ONE of the four closed kind bodies. The kind is the enclosing response's `artifactKind`; only the two verbatim bodies (concept, fact_node) carry their own `kind` discriminant, the block and page bodies are told apart by their closed key sets. The `properties` below are the union of the four shapes (so every language target renders one flat record whose fields are optional); the `oneOf` is the authoritative rule — a body missing a field of its shape, mixing shapes, or carrying any undeclared key is rejected.",
+      "properties": {
+        "kind": { "$ref": "https://contracts.kpss-os.dev/schema/shared/knowledge-engine.v1.json#/$defs/KeArtifactKind", "description": "concept and fact_node only (`concept` / `fact_node`)." },
+        "artifactId": { "$ref": "https://contracts.kpss-os.dev/schema/shared/knowledge-engine.v1.json#/$defs/KeLowerUuid", "description": "concept and fact_node only (verbatim published body)." },
+        "canonicalName": { "type": "string", "description": "concept only." },
+        "shortDefinition": { "type": "string", "description": "concept only." },
+        "subject": { "$ref": "https://contracts.kpss-os.dev/schema/shared/knowledge-engine.v1.json#/$defs/KeSubject", "description": "concept only." },
+        "aliases": { "type": "array", "items": { "type": "string" }, "description": "concept only." },
+        "redirectToConceptId": { "type": ["string", "null"], "description": "concept only." },
+        "conceptId": { "$ref": "https://contracts.kpss-os.dev/schema/shared/knowledge-engine.v1.json#/$defs/KeLowerUuid", "description": "fact_node only." },
+        "volatilityTier": { "$ref": "https://contracts.kpss-os.dev/schema/shared/knowledge-engine.v1.json#/$defs/KeVolatilityTier", "description": "fact_node only." },
+        "version": { "$ref": "https://contracts.kpss-os.dev/schema/shared/knowledge-engine.v1.json#/$defs/KeSemver", "description": "fact_node only." },
+        "canonicalValue": { "type": "string", "description": "fact_node only." },
+        "type": { "type": "string", "description": "block only." },
+        "body": { "description": "block only — the projected body (see KeDeliveryBlockBody.body).", "tsType": "unknown" },
+        "blocks": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/KeDeliveryResolvedBlock" },
+          "tsType": "KeDeliveryResolvedBlock[]",
+          "$comment": "tsType keeps the TypeScript target a plain array.",
+          "description": "page only."
+        }
+      },
+      "oneOf": [
+        { "$ref": "https://contracts.kpss-os.dev/schema/shared/knowledge-engine.v1.json#/$defs/KePublishedConceptBody" },
+        { "$ref": "https://contracts.kpss-os.dev/schema/shared/knowledge-engine.v1.json#/$defs/KePublishedFactNodeBody" },
+        { "$ref": "#/$defs/KeDeliveryBlockBody" },
+        { "$ref": "#/$defs/KeDeliveryPageBody" }
+      ]
+    },
+    "KeDeliveryBlockBody": {
+      "title": "KeDeliveryBlockBody",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The delivery body of a published block. CLOSED; every field required; no `kind` member (the enclosing response carries `artifactKind: block`). The block identity (`artifactId`), version and publish sequence are carried by the enclosing response / artifact (`KeGetContentVersionDeliveryResponse`), not repeated here.",
+      "properties": {
+        "type": { "type": "string", "minLength": 1, "description": "`block.type` of the published block (one of the ratified types the projection delivers)." },
+        "body": {
+          "description": "The projected body (T9): `assessment` → the closed `KeAssessmentLearnerProjection` (question-delivery.v1) with `edges: []`; `quiz` → the allow-list projection `{quizAssessmentBlockIds, coverage}`; every other delivered type → the published `block_version.body` verbatim, which passed the forbidden key/value scan. Open slot by design (the ratified block bodies are open, Content Spec §1.4); its learner safety is the value-level scan, never this schema.",
+          "$comment": "Unconstrained by design. tsType pins the TS target to `unknown`; other targets render an open value.",
+          "tsType": "unknown"
+        }
+      },
+      "required": ["type", "body"]
+    },
+    "KeDeliveryPageBody": {
+      "title": "KeDeliveryPageBody",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The delivery body of a published page: its ordered RESOLVED block-CV set, frozen when the owner route answered (C7: a tracking pin resolves at fetch time). CLOSED; every field required; no `kind` member (the enclosing response carries `artifactKind: page`).",
+      "properties": {
+        "blocks": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/KeDeliveryResolvedBlock" },
+          "tsType": "KeDeliveryResolvedBlock[]",
+          "$comment": "tsType keeps the TypeScript target a plain array.",
+          "description": "One entry per `page_block` row of the published page body, in COMPOSITION order (`position` = 0, 1, 2, … = the index in the published `blocks` list); `[]` when the page composes nothing."
+        }
+      },
+      "required": ["blocks"]
+    },
+    "KeDeliveryResolvedBlock": {
+      "title": "KeDeliveryResolvedBlock",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One page composition pin resolved to the block ContentVersion it delivers (W6-K `PageBlockResolver`): pinned → the unique block CV whose `legacy_semver` equals `blockVersion` (ambiguity fails closed); tracking → the block CV with the max `publish_sequence` within the pin's MAJOR (Content_Specification §9.4), failing closed when that CV is older than the pin; missing → fails closed (no delivery body). CLOSED.",
+      "properties": {
+        "blockId": { "$ref": "https://contracts.kpss-os.dev/schema/shared/knowledge-engine.v1.json#/$defs/KeLowerUuid", "description": "`page_block.block_id`." },
+        "blockVersion": { "$ref": "https://contracts.kpss-os.dev/schema/shared/knowledge-engine.v1.json#/$defs/KeSemver", "description": "The pinned `page_block.block_version` from the published page body (verbatim, also for a tracking pin)." },
+        "resolutionMode": { "$ref": "https://contracts.kpss-os.dev/schema/shared/knowledge-engine.v1.json#/$defs/KeResolutionMode", "description": "`page_block.resolution_mode`." },
+        "contentVersionId": { "$ref": "https://contracts.kpss-os.dev/schema/shared/knowledge-engine.v1.json#/$defs/KeLowerUuid", "description": "The resolved block ContentVersion id (`knowledge_engine.content_version.id`)." },
+        "position": { "type": "integer", "minimum": 0, "description": "0-based composition position (the index of this pin in the published page `blocks` list)." }
+      },
+      "required": ["blockId", "blockVersion", "resolutionMode", "contentVersionId", "position"]
+    }
+  }
+}

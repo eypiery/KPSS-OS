@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.kpss-os.dev/schema/queries/knowledge-engine.get-content-version-delivery.v1.json",
+  "title": "knowledgeEngine.getContentVersionDelivery query (v1)",
+  "description": "W6-C (WAVE6_EXECUTION_BRIEF §4 'W6-C' / 'W6-S'; §1 C3, C6, C7; §2 T3, T5, T9; D-W6-2). The OWNER-FETCH body read for one published Knowledge Engine ContentVersion: the `knowledge_engine.content_version.published` v1 event carries identity + `contentHash` only (C3, 16 384-byte outbox cap), so the content-api materializer (W6-M) fetches the learner-safe delivery body through this query. The Spring owner reads `knowledge_engine.content_version` by id (plus, for a page, the block CVs it pins — never an `edge` row, C7), re-verifies `content_hash = KeContentHash(stored body)` (fail closed: INTEGRITY_FAILURE), runs the pure `ke-delivery-v1` projection (W6-K) and answers the projected body with its `deliveryHash`. No answer material crosses into the Node delivery plane: the projection runs in Spring (C6). AUTHORITY: Spring KE is LOCAL / DEV only in Wave 6 (all contexts stay LEGACY_AUTHORITY, C13). IDEMPOTENCY: a consumer dedupes by `contentVersionId`, never by an event id (C25). TIME DEPENDENCE (C7, accepted and recorded): a page's tracking pins resolve at THIS query's fetch time, so two answers for the same page CV are byte-identical only while no tracked block is re-published in between.",
+  "x-contract": {
+    "kind": "query",
+    "name": "knowledgeEngine.getContentVersionDelivery",
+    "version": 1,
+    "transport": "GET /v1/internal/knowledge-engine/content-versions/{contentVersionId}/delivery (platform-app, W6-S) — internal, workload-authenticated (M9.5 Stage-1 pair credential) and ONLY the allowlisted caller `content-api`; every other caller, including `stage0-legacy`, gets the same 403 FORBIDDEN, authorized before the path id is parsed; `Cache-Control: no-store`. OFF BY DEFAULT: registered only when `kpss.platform.knowledgeengine.delivery-route.enabled=true`. The neutral contract fixes the failure CODES; the adapter maps NOT_FOUND → 404, NOT_DELIVERABLE → 422, FORBIDDEN → 403 and INTEGRITY_FAILURE → a fail-closed 5xx server error. A malformed id is a VALIDATION failure, not a contract code.",
+    "compatibility": "tolerant-reader",
+    "milestone": "W6-C"
+  },
+  "$defs": {
+    "KeGetContentVersionDeliveryRequest": {
+      "title": "KeGetContentVersionDeliveryRequest",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The ContentVersion to deliver (on the wire: the `{contentVersionId}` path segment).",
+      "properties": {
+        "contentVersionId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/knowledge-engine.v1.json#/$defs/KeLowerUuid",
+          "description": "The immutable ContentVersion id (`content_version.id`, = the event payload `contentVersionId`)."
+        }
+      },
+      "required": ["contentVersionId"]
+    },
+    "KeGetContentVersionDeliveryResponse": {
+      "title": "KeGetContentVersionDeliveryResponse",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The learner-safe delivery of ONE published ContentVersion. CLOSED; every field required. This exact object is also the content-api `ke_content_version` artifact body (`KeContentVersionDeliveryArtifact`, content-delivery.v1), whose artifact key is sha256(JCS(this object)).",
+      "properties": {
+        "contentVersionId": { "$ref": "https://contracts.kpss-os.dev/schema/shared/knowledge-engine.v1.json#/$defs/KeLowerUuid", "description": "Echo of the request." },
+        "artifactKind": { "$ref": "https://contracts.kpss-os.dev/schema/shared/knowledge-engine.v1.json#/$defs/KeArtifactKind", "description": "`content_version.artifact_kind`; selects the `deliveryBody` shape (concept / fact_node verbatim bodies carry the same `kind`)." },
+        "artifactId": { "$ref": "https://contracts.kpss-os.dev/schema/shared/knowledge-engine.v1.json#/$defs/KeLowerUuid", "description": "`content_version.artifact_id` (the concept / fact node / block / page id)." },
+        "publishSequence": { "type": "integer", "minimum": 1, "description": "`content_version.publish_sequence` — the gapless per-artifact publish sequence (= the event payload `publishSequence`)." },
+        "contentHash": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/knowledge-engine.v1.json#/$defs/KeSha256Hex",
+          "description": "The SOURCE content hash: `content_version.content_hash` = sha256(JCS(published body)), re-verified by the owner before answering. A consumer checks it equals the event payload `contentHash` (T5). Provenance only — never a cache key (C8)."
+        },
+        "deliveryProjectionVersion": { "$ref": "https://contracts.kpss-os.dev/schema/shared/knowledge-engine-delivery.v1.json#/$defs/KeDeliveryProjectionVersion" },
+        "deliveryBody": { "$ref": "https://contracts.kpss-os.dev/schema/shared/knowledge-engine-delivery.v1.json#/$defs/KeDeliveryBody" },
+        "deliveryHash": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/knowledge-engine.v1.json#/$defs/KeSha256Hex",
+          "description": "sha256 hex of the UTF-8 RFC 8785 (JCS) canonical JSON of `deliveryBody`; a consumer recomputes it (T5)."
+        },
+        "resolvedBlocks": {
+          "type": "array",
+          "items": { "$ref": "https://contracts.kpss-os.dev/schema/shared/knowledge-engine-delivery.v1.json#/$defs/KeDeliveryResolvedBlock" },
+          "tsType": "KeDeliveryResolvedBlock[]",
+          "$comment": "tsType keeps the TypeScript target a plain array.",
+          "description": "For a page: exactly `deliveryBody.blocks` (the resolved block-CV set the materializer's closure rule checks, T5). For every other kind: `[]`."
+        }
+      },
+      "required": ["contentVersionId", "artifactKind", "artifactId", "publishSequence", "contentHash", "deliveryProjectionVersion", "deliveryBody", "deliveryHash", "resolvedBlocks"]
+    },
+    "KeContentVersionDeliveryFailureCode": {
+      "title": "KeContentVersionDeliveryFailureCode",
+      "type": "string",
+      "enum": ["NOT_FOUND", "NOT_DELIVERABLE", "INTEGRITY_FAILURE", "FORBIDDEN"],
+      "description": "The typed failures, carried as the stable `code` of the repository's canonical error taxonomy. `NOT_FOUND` — no ContentVersion with that id. `NOT_DELIVERABLE` — the ContentVersion exists but the `ke-delivery-v1` projection refuses it (T9: `question_type`, `worked_example`, `common_mistake`, a plane mismatch, an unknown block type, a forbidden key/value scan hit, or a page whose pin cannot be resolved unambiguously); a consumer records a HELD entry and never serves it (T5) — not an incident. `INTEGRITY_FAILURE` — the stored body does not hash to `content_version.content_hash` (fail closed; never served). `FORBIDDEN` — the caller is not the allowlisted `content-api` workload (same answer for every other caller)."
+    }
+  }
+}

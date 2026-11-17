@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.kpss-os.dev/schema/queries/question-bank.get-learner-question-artifact.v1.json",
+  "title": "questionBank.getLearnerQuestionArtifact query (v1)",
+  "description": "W6-C (WAVE6_EXECUTION_BRIEF §4 'W6-C' / 'W6-T'; §1 C3, C24, C25; §2 T3, T5; D-W6-2, D-W6-13). The OWNER-FETCH body read for one published Question Bank QuestionVersion: the `question_bank.question_version.published` v1 event carries identity + learner-safe ids + `contentHash` only (C3), so the content-api materializer (W6-M) fetches the learner artifact through this query. The Spring owner (platform-app, W6-T) reads the LEARNER-SAFE `question_version` row only (never `question_version_secret`, never the secure DataSource), verifies it, derives the `LearnerQuestionArtifact` (question-delivery.v1) with the static `QuestionArtifactDeriver.learner(row)` and answers it with the version metadata a consumer needs to verify it. VERIFICATION (C24): Node never derives question artifacts; it rebuilds `QuestionBankPublishedQuestionBody = {questionId, subject: artifact.subject, stem: artifact.stem, options: artifact.options, difficulty: artifact.difficulty, conceptIds: artifact.conceptIds, rationaleReleasePolicy, releasedRationale: artifact.releasedRationale}` and checks sha256(JCS(that body)) equals `contentHash` and the event payload `contentHash` (T5). SERVER-ONLY (D-W6-13): the artifact carries the stem and every option text, so in Wave 6 it is materialized under `secure/` with `visibility: \"secure\"` and served by NO public content-api route. IDEMPOTENCY: a consumer dedupes by `questionVersionId`, never by an event id (C25). Attempt snapshots and secure grading artifacts are NOT exposed (Wave 9).",
+  "x-contract": {
+    "kind": "query",
+    "name": "questionBank.getLearnerQuestionArtifact",
+    "version": 1,
+    "transport": "GET /v1/internal/question-bank/question-versions/{questionVersionId}/learner-artifact (platform-app, W6-T) — internal, workload-authenticated (M9.5 Stage-1 pair credential) and ONLY the allowlisted caller `content-api`; every other caller, including `stage0-legacy`, gets the same 403 FORBIDDEN, authorized before the path id is parsed; `Cache-Control: no-store`. OFF BY DEFAULT: registered only when `kpss.platform.questionbank.learner-artifact-route.enabled=true`. Failure mapping: NOT_FOUND → 404, FORBIDDEN → 403. A malformed id is a VALIDATION failure, not a contract code.",
+    "compatibility": "tolerant-reader",
+    "milestone": "W6-C"
+  },
+  "$defs": {
+    "QuestionBankGetLearnerQuestionArtifactRequest": {
+      "title": "QuestionBankGetLearnerQuestionArtifactRequest",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The QuestionVersion to deliver (on the wire: the `{questionVersionId}` path segment).",
+      "properties": {
+        "questionVersionId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/commands/question-bank.create-question.v1.json#/$defs/QuestionBankLowerUuid",
+          "description": "The immutable QuestionVersion id (= the event payload `questionVersionId`)."
+        }
+      },
+      "required": ["questionVersionId"]
+    },
+    "QuestionBankGetLearnerQuestionArtifactResponse": {
+      "title": "QuestionBankGetLearnerQuestionArtifactResponse",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The learner artifact of ONE published QuestionVersion plus the metadata that lets a consumer verify it. CLOSED at every level; no answer key, correctness marker, rubric or unreleased rationale can exist here. This exact object is also the content-api `learner_question` artifact body (`LearnerQuestionDeliveryArtifact`, content-delivery.v1; server-only in Wave 6, D-W6-13).",
+      "properties": {
+        "questionVersionId": { "$ref": "https://contracts.kpss-os.dev/schema/commands/question-bank.create-question.v1.json#/$defs/QuestionBankLowerUuid", "description": "Echo of the request; equals `artifact.questionVersionId`." },
+        "questionId": { "$ref": "https://contracts.kpss-os.dev/schema/commands/question-bank.create-question.v1.json#/$defs/QuestionBankLowerUuid", "description": "`question_version.question_id`." },
+        "publishSequence": { "type": "integer", "minimum": 1, "description": "The gapless per-question publish sequence (= the event payload `publishSequence`)." },
+        "rationaleReleasePolicy": { "$ref": "https://contracts.kpss-os.dev/schema/commands/question-bank.create-question.v1.json#/$defs/QuestionBankRationaleReleasePolicy" },
+        "contentHash": {
+          "$ref": "https://contracts.kpss-os.dev/schema/events/question-bank-question-version-published.v1.json#/$defs/QuestionBankSha256Hex",
+          "description": "`question_version.content_hash` = sha256(JCS(QuestionBankPublishedQuestionBody)); the rebuilt body (see the module description) must hash to it."
+        },
+        "artifact": { "$ref": "https://contracts.kpss-os.dev/schema/shared/question-delivery.v1.json#/$defs/LearnerQuestionArtifact" }
+      },
+      "required": ["questionVersionId", "questionId", "publishSequence", "rationaleReleasePolicy", "contentHash", "artifact"]
+    },
+    "QuestionBankLearnerQuestionArtifactFailureCode": {
+      "title": "QuestionBankLearnerQuestionArtifactFailureCode",
+      "type": "string",
+      "enum": ["NOT_FOUND", "FORBIDDEN"],
+      "description": "The typed failures, carried as the stable `code` of the repository's canonical error taxonomy. `NOT_FOUND` — no published QuestionVersion with that id. `FORBIDDEN` — the caller is not the allowlisted `content-api` workload (same answer for every other caller). A stored row that fails its own verification is refused by the owner (fail closed, never served)."
+    }
+  }
+}

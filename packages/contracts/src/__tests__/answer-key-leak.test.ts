@@ -454,3 +454,58 @@ describe("W5-M (d) — the KE assessment learner projection (decision D3)", () =
     expect(isKeAssessmentLearnerProjection({ ...ok, edges: [{ edgeType: "misconception", toId: ok.blockId }] })).toBe(false);
   });
 });
+
+// ---------------------------------------------------------------------------------------------------------------------
+// W6-C (WAVE6_EXECUTION_BRIEF §4 "W6-C"): the answer-key ban (C16 scoping) EXTENDS to the Wave 6 delivery schemas —
+// `DeliveryTopicArtifact`, `DeliveryCatalogArtifact`, knowledge-engine-delivery.v1, `KeContentVersionDeliveryArtifact`
+// (= the KE delivery query response) and `LearnerQuestionDeliveryArtifact` (= the QB learner-artifact query response).
+// `DeliverySecureGamePoolArtifact` is EXEMPT (server-only) and must trip the ban (bite).
+describe("W6-C — the Wave 6 delivery learner schemas are closed and carry no forbidden key", () => {
+  const CD = "shared/content-delivery.v1.json";
+  const KE_D = "shared/knowledge-engine-delivery.v1.json";
+  const KE_Q = "queries/knowledge-engine.get-content-version-delivery.v1.json";
+  const QB_Q = "queries/question-bank.get-learner-question-artifact.v1.json";
+  const ROOTS: Array<[string, string]> = [
+    [CD, "DeliveryCatalogArtifact"],
+    [CD, "DeliveryTopicArtifact"],
+    [CD, "KeContentVersionDeliveryArtifact"],
+    [CD, "LearnerQuestionDeliveryArtifact"],
+    [KE_D, "KeDeliveryBody"],
+    [KE_D, "KeDeliveryBlockBody"],
+    [KE_D, "KeDeliveryPageBody"],
+    [KE_Q, "KeGetContentVersionDeliveryResponse"],
+    [QB_Q, "QuestionBankGetLearnerQuestionArtifactResponse"],
+  ];
+
+  it("every learner delivery schema is closed at every level (the artifact wrappers delegate to closed responses) and bans every forbidden key", () => {
+    for (const [rel, name] of ROOTS) {
+      const root = docs.get(id(rel))!.$defs[name]!;
+      const { names, open } = walkSchema(root, id(rel));
+      // the two `allOf` artifact wrappers carry no own `additionalProperties`; their single branch is the closed response
+      const wrapper = Array.isArray(root.allOf);
+      expect(open, `${name} open objects`).toEqual(wrapper ? ["$"] : []);
+      expect(names.length, name).toBeGreaterThan(1);
+      for (const n of names) expect(leaf(n), `${name}${n}`).not.toMatch(QUESTION_DELIVERY_FORBIDDEN_LEARNER_KEY);
+    }
+  });
+
+  it("the ban BITES on the server-only secure game pool (EXEMPT, marked x-visibility: server-only)", () => {
+    const pool = docs.get(id(CD))!.$defs.DeliverySecureGamePoolArtifact!;
+    expect(pool["x-visibility"]).toBe("server-only");
+    const { names, open } = walkSchema(pool, id(CD));
+    expect(open).toEqual([]);
+    expect(names.map(leaf).filter((n) => QUESTION_DELIVERY_FORBIDDEN_LEARNER_KEY.test(n)).sort()).toEqual(["correct", "distractors", "explanation"]);
+  });
+
+  it("the KE and QB delivery goldens and the public content-delivery artifacts carry no forbidden key at runtime", async () => {
+    const keGolden = await golden("knowledge-engine.get-content-version-delivery.v1.golden.json");
+    const qbGolden = await golden("question-bank.get-learner-question-artifact.v1.golden.json");
+    const cdGolden = await golden("content-delivery.artifacts.v1.golden.json");
+    for (const vec of keGolden.vectors) expect(findForbiddenLearnerKeys(vec.response), vec.name).toEqual([]);
+    for (const vec of qbGolden.vectors) expect(findForbiddenLearnerKeys(vec.response), vec.name).toEqual([]);
+    for (const a of cdGolden.artifacts) {
+      if (a.artifactKind === "secure_game_pool") expect(findForbiddenLearnerKeys(a.body).length, a.name).toBeGreaterThan(0);
+      else expect(findForbiddenLearnerKeys(a.body), a.name).toEqual([]);
+    }
+  });
+});

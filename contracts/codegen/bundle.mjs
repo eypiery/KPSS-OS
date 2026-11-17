@@ -51,6 +51,9 @@ export const MODULE_ORDER = [
   "events/knowledge-engine-content-version-published.v1.json",
   "events/question-bank-question-version-published.v1.json",
   "shared/question-delivery.v1.json",
+  // W6-C (WAVE6_EXECUTION_BRIEF §4): the KE delivery projection bodies + the content-api generation store.
+  "shared/knowledge-engine-delivery.v1.json",
+  "shared/content-delivery.v1.json",
   "commands/progress.submit-sr-review.v1.json",
   "commands/account.request-deletion.v1.json",
   "commands/account.suspend.v1.json",
@@ -79,6 +82,9 @@ export const MODULE_ORDER = [
   "queries/migration.get-legacy-learner-state-evidence.v1.json",
   "queries/knowledge-engine.get-authoring-snapshot.v1.json",
   "queries/knowledge-engine.get-concept-usability.v1.json",
+  // W6-C: the two owner-fetch body reads (internal GET, off by default; W6-S / W6-T).
+  "queries/knowledge-engine.get-content-version-delivery.v1.json",
+  "queries/question-bank.get-learner-question-artifact.v1.json",
 ];
 
 /**

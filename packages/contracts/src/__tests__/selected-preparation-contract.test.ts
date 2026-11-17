@@ -320,6 +320,33 @@ describe("W3-F — the request is an EXACT-EMPTY request: no client-controlled i
         "shared/question-delivery.v1.json/$defs/KeAssessmentLearnerOption=false",
         "shared/question-delivery.v1.json/$defs/KeAssessmentLearnerEdge=false",
         `${QUERY}/$defs/GetSelectedPreparationRequest=false`,
+        // W6-C (WAVE6_EXECUTION_BRIEF §4 "W6-C", contracts/VERSIONING.md "closed content-delivery store"): the content-api
+        // generation store (manifest, entry, sources, cursor, pointer, artifact bodies — an extra key changes a content
+        // address; the cursor map is open only to the two subscribed event types), the ke-delivery-v1 bodies and the two
+        // owner-fetch requests / responses
+        "shared/knowledge-engine-delivery.v1.json/$defs/KeDeliveryBody=false",
+        "shared/knowledge-engine-delivery.v1.json/$defs/KeDeliveryBlockBody=false",
+        "shared/knowledge-engine-delivery.v1.json/$defs/KeDeliveryPageBody=false",
+        "shared/knowledge-engine-delivery.v1.json/$defs/KeDeliveryResolvedBlock=false",
+        "shared/content-delivery.v1.json/$defs/DeliveryManifest=false",
+        "shared/content-delivery.v1.json/$defs/DeliveryManifestSources=false",
+        'shared/content-delivery.v1.json/$defs/DeliveryBackboneCursors={"$ref":"#/$defs/DeliveryBackboneCursor"}',
+        "shared/content-delivery.v1.json/$defs/DeliveryBackboneCursor=false",
+        "shared/content-delivery.v1.json/$defs/DeliveryManifestEntry=false",
+        "shared/content-delivery.v1.json/$defs/DeliveryPointer=false",
+        "shared/content-delivery.v1.json/$defs/DeliveryContentVersion=false",
+        "shared/content-delivery.v1.json/$defs/DeliveryCatalogArtifact=false",
+        "shared/content-delivery.v1.json/$defs/DeliveryCatalogSubject=false",
+        "shared/content-delivery.v1.json/$defs/DeliveryCatalogTopic=false",
+        "shared/content-delivery.v1.json/$defs/DeliveryTopicArtifact=false",
+        "shared/content-delivery.v1.json/$defs/DeliveryTopicSection=false",
+        "shared/content-delivery.v1.json/$defs/DeliverySecureGamePoolArtifact=false",
+        "shared/content-delivery.v1.json/$defs/DeliveryGamePoolItem=false",
+        "shared/content-delivery.v1.json/$defs/DeliveryGamePoolExplanation=false",
+        "queries/knowledge-engine.get-content-version-delivery.v1.json/$defs/KeGetContentVersionDeliveryRequest=false",
+        "queries/knowledge-engine.get-content-version-delivery.v1.json/$defs/KeGetContentVersionDeliveryResponse=false",
+        "queries/question-bank.get-learner-question-artifact.v1.json/$defs/QuestionBankGetLearnerQuestionArtifactRequest=false",
+        "queries/question-bank.get-learner-question-artifact.v1.json/$defs/QuestionBankGetLearnerQuestionArtifactResponse=false",
       ].sort(),
     );
   });

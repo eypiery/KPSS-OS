@@ -1,0 +1,1308 @@
+{
+  "contract": "contentDelivery.generation",
+  "contractVersion": 1,
+  "note": "W6-C GOLDEN manifest / pointer vectors (WAVE6_EXECUTION_BRIEF §4 'W6-C' / T1 / T2 / T5 / T8 / D-W6-13). `manifestKey` of each manifest = sha256(JCS(manifest)); entries are sorted by (artifactKind, logicalKey); every READY / keyed entry names an artifact of contracts/conformance/content-delivery.artifacts.v1.golden.json. `g1` is a MATERIALIZED child of `g0` with a backbone cursor per subscribed event type, a READY public ke_content_version, a HELD (NOT_DELIVERABLE, no artifact) ke_content_version and a READY SECURE learner_question. `rejectedEntries` / `rejectedManifests` / `rejectedPointers` must be refused by the schema and by the runtime predicates.",
+  "manifests": [
+    {
+      "name": "g0-study-content-baseline",
+      "manifestKey": "b31ded065888be47b31274fce12128452f626086ebc7f6f1b9c6e8a30e305afe",
+      "manifest": {
+        "manifestVersion": "content-delivery.manifest.v1",
+        "generationSequence": 0,
+        "parentManifestKey": null,
+        "createdAt": "1970-01-01T00:00:00.000Z",
+        "origin": "STUDY_CONTENT_BASELINE",
+        "sources": {
+          "studyContentRevision": "rev-0000w6c0",
+          "backbone": null
+        },
+        "entries": [
+          {
+            "artifactKind": "catalog",
+            "logicalKey": "catalog",
+            "visibility": "public",
+            "artifactKey": "45b29e7d2f454404cdff0d9f86f1488875ec92b766b3a6b9cd98d6a88ff8394d",
+            "sourceVersionId": null,
+            "sourcePublishSequence": null,
+            "sourceContentHash": null,
+            "projectionVersion": null,
+            "status": "READY",
+            "heldReason": null
+          },
+          {
+            "artifactKind": "secure_game_pool",
+            "logicalKey": "secure_game_pool",
+            "visibility": "secure",
+            "artifactKey": "00fad31b3352cd7564a3a695958081df1486f36e4d4b3a75ecf4016be459041e",
+            "sourceVersionId": null,
+            "sourcePublishSequence": null,
+            "sourceContentHash": null,
+            "projectionVersion": null,
+            "status": "READY",
+            "heldReason": null
+          },
+          {
+            "artifactKind": "topic",
+            "logicalKey": "w6c-sentetik-bos",
+            "visibility": "public",
+            "artifactKey": "3de8d88152551174d1aec3b31b38009b658ca0f76acf85d9aa793e1658bdd77f",
+            "sourceVersionId": null,
+            "sourcePublishSequence": null,
+            "sourceContentHash": null,
+            "projectionVersion": null,
+            "status": "READY",
+            "heldReason": null
+          },
+          {
+            "artifactKind": "topic",
+            "logicalKey": "w6c-sentetik-ses-bilgisi",
+            "visibility": "public",
+            "artifactKey": "6504f3ba8600ea0c8e455e83ec27767f9224795fd83f1afea532c5844b633cdf",
+            "sourceVersionId": null,
+            "sourcePublishSequence": null,
+            "sourceContentHash": null,
+            "projectionVersion": null,
+            "status": "READY",
+            "heldReason": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "g1-materialized",
+      "manifestKey": "4dd5cfb631efb6050f12db09e699cedaab81dde6142ff42276eaeea15348fa82",
+      "manifest": {
+        "manifestVersion": "content-delivery.manifest.v1",
+        "generationSequence": 1,
+        "parentManifestKey": "b31ded065888be47b31274fce12128452f626086ebc7f6f1b9c6e8a30e305afe",
+        "createdAt": "2026-11-13T12:00:00.000Z",
+        "origin": "MATERIALIZED",
+        "sources": {
+          "studyContentRevision": "rev-0000w6c0",
+          "backbone": {
+            "knowledge_engine.content_version.published": {
+              "appendXid": "1048601",
+              "eventId": "00000000-0000-4000-8000-0000006e0001"
+            },
+            "question_bank.question_version.published": {
+              "appendXid": "18446744073709551615",
+              "eventId": "00000000-0000-4000-8000-0000006e0002"
+            }
+          }
+        },
+        "entries": [
+          {
+            "artifactKind": "catalog",
+            "logicalKey": "catalog",
+            "visibility": "public",
+            "artifactKey": "45b29e7d2f454404cdff0d9f86f1488875ec92b766b3a6b9cd98d6a88ff8394d",
+            "sourceVersionId": null,
+            "sourcePublishSequence": null,
+            "sourceContentHash": null,
+            "projectionVersion": null,
+            "status": "READY",
+            "heldReason": null
+          },
+          {
+            "artifactKind": "ke_content_version",
+            "logicalKey": "00000000-0000-4000-8000-000000600012",
+            "visibility": "public",
+            "artifactKey": "e5288491e5103938880d1bf45bb0775b8958d13b059c85f2efc87e6cc5927692",
+            "sourceVersionId": "00000000-0000-4000-8000-000000600012",
+            "sourcePublishSequence": 2,
+            "sourceContentHash": "2f527e53bee51afff3919b882197100bc61aa54e0e0dc5d35e44f165dd13c890",
+            "projectionVersion": "ke-delivery-v1",
+            "status": "READY",
+            "heldReason": null
+          },
+          {
+            "artifactKind": "ke_content_version",
+            "logicalKey": "00000000-0000-4000-8000-00000060ff02",
+            "visibility": "public",
+            "artifactKey": null,
+            "sourceVersionId": "00000000-0000-4000-8000-00000060ff02",
+            "sourcePublishSequence": 1,
+            "sourceContentHash": "237ea42fe04929ab12005d7c505e29bcb00ae42309336e5186272cba0549a357",
+            "projectionVersion": "ke-delivery-v1",
+            "status": "HELD",
+            "heldReason": "NOT_DELIVERABLE: owner answered NOT_DELIVERABLE (common_mistake held until an allow-list is ratified)"
+          },
+          {
+            "artifactKind": "learner_question",
+            "logicalKey": "6b3ffea9-043e-3d4f-8c4a-938d5ee933ab",
+            "visibility": "secure",
+            "artifactKey": "d622d670e75fee347b764edbe6a70be6d922df81ed4726f0d197facdb6a5c7b9",
+            "sourceVersionId": "6b3ffea9-043e-3d4f-8c4a-938d5ee933ab",
+            "sourcePublishSequence": 1,
+            "sourceContentHash": "148fd82f5a3b878020b8a11a25b31ce51b63696fd1814a1b3c265580b15e5684",
+            "projectionVersion": null,
+            "status": "READY",
+            "heldReason": null
+          },
+          {
+            "artifactKind": "secure_game_pool",
+            "logicalKey": "secure_game_pool",
+            "visibility": "secure",
+            "artifactKey": "00fad31b3352cd7564a3a695958081df1486f36e4d4b3a75ecf4016be459041e",
+            "sourceVersionId": null,
+            "sourcePublishSequence": null,
+            "sourceContentHash": null,
+            "projectionVersion": null,
+            "status": "READY",
+            "heldReason": null
+          },
+          {
+            "artifactKind": "topic",
+            "logicalKey": "w6c-sentetik-bos",
+            "visibility": "public",
+            "artifactKey": "3de8d88152551174d1aec3b31b38009b658ca0f76acf85d9aa793e1658bdd77f",
+            "sourceVersionId": null,
+            "sourcePublishSequence": null,
+            "sourceContentHash": null,
+            "projectionVersion": null,
+            "status": "READY",
+            "heldReason": null
+          },
+          {
+            "artifactKind": "topic",
+            "logicalKey": "w6c-sentetik-ses-bilgisi",
+            "visibility": "public",
+            "artifactKey": "6504f3ba8600ea0c8e455e83ec27767f9224795fd83f1afea532c5844b633cdf",
+            "sourceVersionId": null,
+            "sourcePublishSequence": null,
+            "sourceContentHash": null,
+            "projectionVersion": null,
+            "status": "READY",
+            "heldReason": null
+          }
+        ]
+      }
+    }
+  ],
+  "pointers": [
+    {
+      "name": "g0-pointer",
+      "pointer": {
+        "pointerVersion": "content-delivery.pointer.v1",
+        "generationSequence": 0,
+        "manifestKey": "b31ded065888be47b31274fce12128452f626086ebc7f6f1b9c6e8a30e305afe",
+        "previousManifestKey": null,
+        "pinned": false,
+        "switchedAt": "1970-01-01T00:00:00.000Z",
+        "reason": "baseline g0 from study-content"
+      }
+    },
+    {
+      "name": "g1-pointer",
+      "pointer": {
+        "pointerVersion": "content-delivery.pointer.v1",
+        "generationSequence": 1,
+        "manifestKey": "4dd5cfb631efb6050f12db09e699cedaab81dde6142ff42276eaeea15348fa82",
+        "previousManifestKey": "b31ded065888be47b31274fce12128452f626086ebc7f6f1b9c6e8a30e305afe",
+        "pinned": false,
+        "switchedAt": "2026-11-13T12:00:01.000Z",
+        "reason": "materialized"
+      }
+    },
+    {
+      "name": "rollback-to-g0-pinned",
+      "pointer": {
+        "pointerVersion": "content-delivery.pointer.v1",
+        "generationSequence": 0,
+        "manifestKey": "b31ded065888be47b31274fce12128452f626086ebc7f6f1b9c6e8a30e305afe",
+        "previousManifestKey": "4dd5cfb631efb6050f12db09e699cedaab81dde6142ff42276eaeea15348fa82",
+        "pinned": true,
+        "switchedAt": "2026-11-13T12:05:00.000Z",
+        "reason": "rollback to generation 0"
+      }
+    }
+  ],
+  "rejectedEntries": [
+    {
+      "name": "learner-question-public",
+      "entry": {
+        "artifactKind": "learner_question",
+        "logicalKey": "6b3ffea9-043e-3d4f-8c4a-938d5ee933ab",
+        "visibility": "public",
+        "artifactKey": "d622d670e75fee347b764edbe6a70be6d922df81ed4726f0d197facdb6a5c7b9",
+        "sourceVersionId": "6b3ffea9-043e-3d4f-8c4a-938d5ee933ab",
+        "sourcePublishSequence": 1,
+        "sourceContentHash": "148fd82f5a3b878020b8a11a25b31ce51b63696fd1814a1b3c265580b15e5684",
+        "projectionVersion": null,
+        "status": "READY",
+        "heldReason": null
+      }
+    },
+    {
+      "name": "secure-game-pool-public",
+      "entry": {
+        "artifactKind": "secure_game_pool",
+        "logicalKey": "secure_game_pool",
+        "visibility": "public",
+        "artifactKey": "00fad31b3352cd7564a3a695958081df1486f36e4d4b3a75ecf4016be459041e",
+        "sourceVersionId": null,
+        "sourcePublishSequence": null,
+        "sourceContentHash": null,
+        "projectionVersion": null,
+        "status": "READY",
+        "heldReason": null
+      }
+    },
+    {
+      "name": "catalog-secure",
+      "entry": {
+        "artifactKind": "catalog",
+        "logicalKey": "catalog",
+        "visibility": "secure",
+        "artifactKey": "45b29e7d2f454404cdff0d9f86f1488875ec92b766b3a6b9cd98d6a88ff8394d",
+        "sourceVersionId": null,
+        "sourcePublishSequence": null,
+        "sourceContentHash": null,
+        "projectionVersion": null,
+        "status": "READY",
+        "heldReason": null
+      }
+    },
+    {
+      "name": "ke-content-version-secure",
+      "entry": {
+        "artifactKind": "ke_content_version",
+        "logicalKey": "00000000-0000-4000-8000-000000600012",
+        "visibility": "secure",
+        "artifactKey": "e5288491e5103938880d1bf45bb0775b8958d13b059c85f2efc87e6cc5927692",
+        "sourceVersionId": "00000000-0000-4000-8000-000000600012",
+        "sourcePublishSequence": 2,
+        "sourceContentHash": "2f527e53bee51afff3919b882197100bc61aa54e0e0dc5d35e44f165dd13c890",
+        "projectionVersion": "ke-delivery-v1",
+        "status": "READY",
+        "heldReason": null
+      }
+    },
+    {
+      "name": "topic-secure",
+      "entry": {
+        "artifactKind": "topic",
+        "logicalKey": "w6c-sentetik-ses-bilgisi",
+        "visibility": "secure",
+        "artifactKey": "6504f3ba8600ea0c8e455e83ec27767f9224795fd83f1afea532c5844b633cdf",
+        "sourceVersionId": null,
+        "sourcePublishSequence": null,
+        "sourceContentHash": null,
+        "projectionVersion": null,
+        "status": "READY",
+        "heldReason": null
+      }
+    },
+    {
+      "name": "ready-without-artifact-key",
+      "entry": {
+        "artifactKind": "ke_content_version",
+        "logicalKey": "00000000-0000-4000-8000-000000600012",
+        "visibility": "public",
+        "artifactKey": null,
+        "sourceVersionId": "00000000-0000-4000-8000-000000600012",
+        "sourcePublishSequence": 2,
+        "sourceContentHash": "2f527e53bee51afff3919b882197100bc61aa54e0e0dc5d35e44f165dd13c890",
+        "projectionVersion": "ke-delivery-v1",
+        "status": "READY",
+        "heldReason": null
+      }
+    },
+    {
+      "name": "ready-with-held-reason",
+      "entry": {
+        "artifactKind": "ke_content_version",
+        "logicalKey": "00000000-0000-4000-8000-000000600012",
+        "visibility": "public",
+        "artifactKey": "e5288491e5103938880d1bf45bb0775b8958d13b059c85f2efc87e6cc5927692",
+        "sourceVersionId": "00000000-0000-4000-8000-000000600012",
+        "sourcePublishSequence": 2,
+        "sourceContentHash": "2f527e53bee51afff3919b882197100bc61aa54e0e0dc5d35e44f165dd13c890",
+        "projectionVersion": "ke-delivery-v1",
+        "status": "READY",
+        "heldReason": "why"
+      }
+    },
+    {
+      "name": "held-without-reason",
+      "entry": {
+        "artifactKind": "ke_content_version",
+        "logicalKey": "00000000-0000-4000-8000-00000060ff02",
+        "visibility": "public",
+        "artifactKey": null,
+        "sourceVersionId": "00000000-0000-4000-8000-00000060ff02",
+        "sourcePublishSequence": 1,
+        "sourceContentHash": "237ea42fe04929ab12005d7c505e29bcb00ae42309336e5186272cba0549a357",
+        "projectionVersion": "ke-delivery-v1",
+        "status": "HELD",
+        "heldReason": null
+      }
+    },
+    {
+      "name": "held-empty-reason",
+      "entry": {
+        "artifactKind": "ke_content_version",
+        "logicalKey": "00000000-0000-4000-8000-00000060ff02",
+        "visibility": "public",
+        "artifactKey": null,
+        "sourceVersionId": "00000000-0000-4000-8000-00000060ff02",
+        "sourcePublishSequence": 1,
+        "sourceContentHash": "237ea42fe04929ab12005d7c505e29bcb00ae42309336e5186272cba0549a357",
+        "projectionVersion": "ke-delivery-v1",
+        "status": "HELD",
+        "heldReason": ""
+      }
+    },
+    {
+      "name": "ke-without-projection-version",
+      "entry": {
+        "artifactKind": "ke_content_version",
+        "logicalKey": "00000000-0000-4000-8000-000000600012",
+        "visibility": "public",
+        "artifactKey": "e5288491e5103938880d1bf45bb0775b8958d13b059c85f2efc87e6cc5927692",
+        "sourceVersionId": "00000000-0000-4000-8000-000000600012",
+        "sourcePublishSequence": 2,
+        "sourceContentHash": "2f527e53bee51afff3919b882197100bc61aa54e0e0dc5d35e44f165dd13c890",
+        "projectionVersion": null,
+        "status": "READY",
+        "heldReason": null
+      }
+    },
+    {
+      "name": "ke-wrong-projection-version",
+      "entry": {
+        "artifactKind": "ke_content_version",
+        "logicalKey": "00000000-0000-4000-8000-000000600012",
+        "visibility": "public",
+        "artifactKey": "e5288491e5103938880d1bf45bb0775b8958d13b059c85f2efc87e6cc5927692",
+        "sourceVersionId": "00000000-0000-4000-8000-000000600012",
+        "sourcePublishSequence": 2,
+        "sourceContentHash": "2f527e53bee51afff3919b882197100bc61aa54e0e0dc5d35e44f165dd13c890",
+        "projectionVersion": "ke-delivery-v2",
+        "status": "READY",
+        "heldReason": null
+      }
+    },
+    {
+      "name": "ke-without-source-hash",
+      "entry": {
+        "artifactKind": "ke_content_version",
+        "logicalKey": "00000000-0000-4000-8000-000000600012",
+        "visibility": "public",
+        "artifactKey": "e5288491e5103938880d1bf45bb0775b8958d13b059c85f2efc87e6cc5927692",
+        "sourceVersionId": "00000000-0000-4000-8000-000000600012",
+        "sourcePublishSequence": 2,
+        "sourceContentHash": null,
+        "projectionVersion": "ke-delivery-v1",
+        "status": "READY",
+        "heldReason": null
+      }
+    },
+    {
+      "name": "ke-logical-key-not-uuid",
+      "entry": {
+        "artifactKind": "ke_content_version",
+        "logicalKey": "concept-1",
+        "visibility": "public",
+        "artifactKey": "e5288491e5103938880d1bf45bb0775b8958d13b059c85f2efc87e6cc5927692",
+        "sourceVersionId": "00000000-0000-4000-8000-000000600012",
+        "sourcePublishSequence": 2,
+        "sourceContentHash": "2f527e53bee51afff3919b882197100bc61aa54e0e0dc5d35e44f165dd13c890",
+        "projectionVersion": "ke-delivery-v1",
+        "status": "READY",
+        "heldReason": null
+      }
+    },
+    {
+      "name": "learner-question-with-projection-version",
+      "entry": {
+        "artifactKind": "learner_question",
+        "logicalKey": "6b3ffea9-043e-3d4f-8c4a-938d5ee933ab",
+        "visibility": "secure",
+        "artifactKey": "d622d670e75fee347b764edbe6a70be6d922df81ed4726f0d197facdb6a5c7b9",
+        "sourceVersionId": "6b3ffea9-043e-3d4f-8c4a-938d5ee933ab",
+        "sourcePublishSequence": 1,
+        "sourceContentHash": "148fd82f5a3b878020b8a11a25b31ce51b63696fd1814a1b3c265580b15e5684",
+        "projectionVersion": "ke-delivery-v1",
+        "status": "READY",
+        "heldReason": null
+      }
+    },
+    {
+      "name": "learner-question-without-source-id",
+      "entry": {
+        "artifactKind": "learner_question",
+        "logicalKey": "6b3ffea9-043e-3d4f-8c4a-938d5ee933ab",
+        "visibility": "secure",
+        "artifactKey": "d622d670e75fee347b764edbe6a70be6d922df81ed4726f0d197facdb6a5c7b9",
+        "sourceVersionId": null,
+        "sourcePublishSequence": 1,
+        "sourceContentHash": "148fd82f5a3b878020b8a11a25b31ce51b63696fd1814a1b3c265580b15e5684",
+        "projectionVersion": null,
+        "status": "READY",
+        "heldReason": null
+      }
+    },
+    {
+      "name": "catalog-wrong-logical-key",
+      "entry": {
+        "artifactKind": "catalog",
+        "logicalKey": "subjects",
+        "visibility": "public",
+        "artifactKey": "45b29e7d2f454404cdff0d9f86f1488875ec92b766b3a6b9cd98d6a88ff8394d",
+        "sourceVersionId": null,
+        "sourcePublishSequence": null,
+        "sourceContentHash": null,
+        "projectionVersion": null,
+        "status": "READY",
+        "heldReason": null
+      }
+    },
+    {
+      "name": "catalog-with-source-id",
+      "entry": {
+        "artifactKind": "catalog",
+        "logicalKey": "catalog",
+        "visibility": "public",
+        "artifactKey": "45b29e7d2f454404cdff0d9f86f1488875ec92b766b3a6b9cd98d6a88ff8394d",
+        "sourceVersionId": "00000000-0000-4000-8000-000000600001",
+        "sourcePublishSequence": null,
+        "sourceContentHash": null,
+        "projectionVersion": null,
+        "status": "READY",
+        "heldReason": null
+      }
+    },
+    {
+      "name": "pool-wrong-logical-key",
+      "entry": {
+        "artifactKind": "secure_game_pool",
+        "logicalKey": "pool",
+        "visibility": "secure",
+        "artifactKey": "00fad31b3352cd7564a3a695958081df1486f36e4d4b3a75ecf4016be459041e",
+        "sourceVersionId": null,
+        "sourcePublishSequence": null,
+        "sourceContentHash": null,
+        "projectionVersion": null,
+        "status": "READY",
+        "heldReason": null
+      }
+    },
+    {
+      "name": "topic-with-publish-sequence",
+      "entry": {
+        "artifactKind": "topic",
+        "logicalKey": "w6c-sentetik-ses-bilgisi",
+        "visibility": "public",
+        "artifactKey": "6504f3ba8600ea0c8e455e83ec27767f9224795fd83f1afea532c5844b633cdf",
+        "sourceVersionId": null,
+        "sourcePublishSequence": 1,
+        "sourceContentHash": null,
+        "projectionVersion": null,
+        "status": "READY",
+        "heldReason": null
+      }
+    },
+    {
+      "name": "extra-key",
+      "entry": {
+        "artifactKind": "ke_content_version",
+        "logicalKey": "00000000-0000-4000-8000-000000600012",
+        "visibility": "public",
+        "artifactKey": "e5288491e5103938880d1bf45bb0775b8958d13b059c85f2efc87e6cc5927692",
+        "sourceVersionId": "00000000-0000-4000-8000-000000600012",
+        "sourcePublishSequence": 2,
+        "sourceContentHash": "2f527e53bee51afff3919b882197100bc61aa54e0e0dc5d35e44f165dd13c890",
+        "projectionVersion": "ke-delivery-v1",
+        "status": "READY",
+        "heldReason": null,
+        "generationId": "g1"
+      }
+    },
+    {
+      "name": "uppercase-artifact-key",
+      "entry": {
+        "artifactKind": "ke_content_version",
+        "logicalKey": "00000000-0000-4000-8000-000000600012",
+        "visibility": "public",
+        "artifactKey": "E5288491E5103938880D1BF45BB0775B8958D13B059C85F2EFC87E6CC5927692",
+        "sourceVersionId": "00000000-0000-4000-8000-000000600012",
+        "sourcePublishSequence": 2,
+        "sourceContentHash": "2f527e53bee51afff3919b882197100bc61aa54e0e0dc5d35e44f165dd13c890",
+        "projectionVersion": "ke-delivery-v1",
+        "status": "READY",
+        "heldReason": null
+      }
+    },
+    {
+      "name": "unknown-kind",
+      "entry": {
+        "artifactKind": "page",
+        "logicalKey": "00000000-0000-4000-8000-000000600012",
+        "visibility": "public",
+        "artifactKey": "e5288491e5103938880d1bf45bb0775b8958d13b059c85f2efc87e6cc5927692",
+        "sourceVersionId": "00000000-0000-4000-8000-000000600012",
+        "sourcePublishSequence": 2,
+        "sourceContentHash": "2f527e53bee51afff3919b882197100bc61aa54e0e0dc5d35e44f165dd13c890",
+        "projectionVersion": "ke-delivery-v1",
+        "status": "READY",
+        "heldReason": null
+      }
+    }
+  ],
+  "rejectedManifests": [
+    {
+      "name": "unsorted-entries",
+      "schemaValid": true,
+      "manifest": {
+        "manifestVersion": "content-delivery.manifest.v1",
+        "generationSequence": 0,
+        "parentManifestKey": null,
+        "createdAt": "1970-01-01T00:00:00.000Z",
+        "origin": "STUDY_CONTENT_BASELINE",
+        "sources": {
+          "studyContentRevision": "rev-0000w6c0",
+          "backbone": null
+        },
+        "entries": [
+          {
+            "artifactKind": "topic",
+            "logicalKey": "w6c-sentetik-ses-bilgisi",
+            "visibility": "public",
+            "artifactKey": "6504f3ba8600ea0c8e455e83ec27767f9224795fd83f1afea532c5844b633cdf",
+            "sourceVersionId": null,
+            "sourcePublishSequence": null,
+            "sourceContentHash": null,
+            "projectionVersion": null,
+            "status": "READY",
+            "heldReason": null
+          },
+          {
+            "artifactKind": "topic",
+            "logicalKey": "w6c-sentetik-bos",
+            "visibility": "public",
+            "artifactKey": "3de8d88152551174d1aec3b31b38009b658ca0f76acf85d9aa793e1658bdd77f",
+            "sourceVersionId": null,
+            "sourcePublishSequence": null,
+            "sourceContentHash": null,
+            "projectionVersion": null,
+            "status": "READY",
+            "heldReason": null
+          },
+          {
+            "artifactKind": "secure_game_pool",
+            "logicalKey": "secure_game_pool",
+            "visibility": "secure",
+            "artifactKey": "00fad31b3352cd7564a3a695958081df1486f36e4d4b3a75ecf4016be459041e",
+            "sourceVersionId": null,
+            "sourcePublishSequence": null,
+            "sourceContentHash": null,
+            "projectionVersion": null,
+            "status": "READY",
+            "heldReason": null
+          },
+          {
+            "artifactKind": "catalog",
+            "logicalKey": "catalog",
+            "visibility": "public",
+            "artifactKey": "45b29e7d2f454404cdff0d9f86f1488875ec92b766b3a6b9cd98d6a88ff8394d",
+            "sourceVersionId": null,
+            "sourcePublishSequence": null,
+            "sourceContentHash": null,
+            "projectionVersion": null,
+            "status": "READY",
+            "heldReason": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "duplicate-entry-key",
+      "schemaValid": true,
+      "manifest": {
+        "manifestVersion": "content-delivery.manifest.v1",
+        "generationSequence": 0,
+        "parentManifestKey": null,
+        "createdAt": "1970-01-01T00:00:00.000Z",
+        "origin": "STUDY_CONTENT_BASELINE",
+        "sources": {
+          "studyContentRevision": "rev-0000w6c0",
+          "backbone": null
+        },
+        "entries": [
+          {
+            "artifactKind": "catalog",
+            "logicalKey": "catalog",
+            "visibility": "public",
+            "artifactKey": "45b29e7d2f454404cdff0d9f86f1488875ec92b766b3a6b9cd98d6a88ff8394d",
+            "sourceVersionId": null,
+            "sourcePublishSequence": null,
+            "sourceContentHash": null,
+            "projectionVersion": null,
+            "status": "READY",
+            "heldReason": null
+          },
+          {
+            "artifactKind": "secure_game_pool",
+            "logicalKey": "secure_game_pool",
+            "visibility": "secure",
+            "artifactKey": "00fad31b3352cd7564a3a695958081df1486f36e4d4b3a75ecf4016be459041e",
+            "sourceVersionId": null,
+            "sourcePublishSequence": null,
+            "sourceContentHash": null,
+            "projectionVersion": null,
+            "status": "READY",
+            "heldReason": null
+          },
+          {
+            "artifactKind": "topic",
+            "logicalKey": "w6c-sentetik-bos",
+            "visibility": "public",
+            "artifactKey": "3de8d88152551174d1aec3b31b38009b658ca0f76acf85d9aa793e1658bdd77f",
+            "sourceVersionId": null,
+            "sourcePublishSequence": null,
+            "sourceContentHash": null,
+            "projectionVersion": null,
+            "status": "READY",
+            "heldReason": null
+          },
+          {
+            "artifactKind": "topic",
+            "logicalKey": "w6c-sentetik-ses-bilgisi",
+            "visibility": "public",
+            "artifactKey": "6504f3ba8600ea0c8e455e83ec27767f9224795fd83f1afea532c5844b633cdf",
+            "sourceVersionId": null,
+            "sourcePublishSequence": null,
+            "sourceContentHash": null,
+            "projectionVersion": null,
+            "status": "READY",
+            "heldReason": null
+          },
+          {
+            "artifactKind": "topic",
+            "logicalKey": "w6c-sentetik-ses-bilgisi",
+            "visibility": "public",
+            "artifactKey": "6504f3ba8600ea0c8e455e83ec27767f9224795fd83f1afea532c5844b633cdf",
+            "sourceVersionId": null,
+            "sourcePublishSequence": null,
+            "sourceContentHash": null,
+            "projectionVersion": null,
+            "status": "READY",
+            "heldReason": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "backbone-unknown-event-type",
+      "schemaValid": false,
+      "manifest": {
+        "manifestVersion": "content-delivery.manifest.v1",
+        "generationSequence": 1,
+        "parentManifestKey": "b31ded065888be47b31274fce12128452f626086ebc7f6f1b9c6e8a30e305afe",
+        "createdAt": "2026-11-13T12:00:00.000Z",
+        "origin": "MATERIALIZED",
+        "sources": {
+          "studyContentRevision": "rev-0000w6c0",
+          "backbone": {
+            "curriculum.curriculumVersionPublished": {
+              "appendXid": "1",
+              "eventId": "00000000-0000-4000-8000-0000006e0003"
+            }
+          }
+        },
+        "entries": [
+          {
+            "artifactKind": "catalog",
+            "logicalKey": "catalog",
+            "visibility": "public",
+            "artifactKey": "45b29e7d2f454404cdff0d9f86f1488875ec92b766b3a6b9cd98d6a88ff8394d",
+            "sourceVersionId": null,
+            "sourcePublishSequence": null,
+            "sourceContentHash": null,
+            "projectionVersion": null,
+            "status": "READY",
+            "heldReason": null
+          },
+          {
+            "artifactKind": "ke_content_version",
+            "logicalKey": "00000000-0000-4000-8000-000000600012",
+            "visibility": "public",
+            "artifactKey": "e5288491e5103938880d1bf45bb0775b8958d13b059c85f2efc87e6cc5927692",
+            "sourceVersionId": "00000000-0000-4000-8000-000000600012",
+            "sourcePublishSequence": 2,
+            "sourceContentHash": "2f527e53bee51afff3919b882197100bc61aa54e0e0dc5d35e44f165dd13c890",
+            "projectionVersion": "ke-delivery-v1",
+            "status": "READY",
+            "heldReason": null
+          },
+          {
+            "artifactKind": "ke_content_version",
+            "logicalKey": "00000000-0000-4000-8000-00000060ff02",
+            "visibility": "public",
+            "artifactKey": null,
+            "sourceVersionId": "00000000-0000-4000-8000-00000060ff02",
+            "sourcePublishSequence": 1,
+            "sourceContentHash": "237ea42fe04929ab12005d7c505e29bcb00ae42309336e5186272cba0549a357",
+            "projectionVersion": "ke-delivery-v1",
+            "status": "HELD",
+            "heldReason": "NOT_DELIVERABLE: owner answered NOT_DELIVERABLE (common_mistake held until an allow-list is ratified)"
+          },
+          {
+            "artifactKind": "learner_question",
+            "logicalKey": "6b3ffea9-043e-3d4f-8c4a-938d5ee933ab",
+            "visibility": "secure",
+            "artifactKey": "d622d670e75fee347b764edbe6a70be6d922df81ed4726f0d197facdb6a5c7b9",
+            "sourceVersionId": "6b3ffea9-043e-3d4f-8c4a-938d5ee933ab",
+            "sourcePublishSequence": 1,
+            "sourceContentHash": "148fd82f5a3b878020b8a11a25b31ce51b63696fd1814a1b3c265580b15e5684",
+            "projectionVersion": null,
+            "status": "READY",
+            "heldReason": null
+          },
+          {
+            "artifactKind": "secure_game_pool",
+            "logicalKey": "secure_game_pool",
+            "visibility": "secure",
+            "artifactKey": "00fad31b3352cd7564a3a695958081df1486f36e4d4b3a75ecf4016be459041e",
+            "sourceVersionId": null,
+            "sourcePublishSequence": null,
+            "sourceContentHash": null,
+            "projectionVersion": null,
+            "status": "READY",
+            "heldReason": null
+          },
+          {
+            "artifactKind": "topic",
+            "logicalKey": "w6c-sentetik-bos",
+            "visibility": "public",
+            "artifactKey": "3de8d88152551174d1aec3b31b38009b658ca0f76acf85d9aa793e1658bdd77f",
+            "sourceVersionId": null,
+            "sourcePublishSequence": null,
+            "sourceContentHash": null,
+            "projectionVersion": null,
+            "status": "READY",
+            "heldReason": null
+          },
+          {
+            "artifactKind": "topic",
+            "logicalKey": "w6c-sentetik-ses-bilgisi",
+            "visibility": "public",
+            "artifactKey": "6504f3ba8600ea0c8e455e83ec27767f9224795fd83f1afea532c5844b633cdf",
+            "sourceVersionId": null,
+            "sourcePublishSequence": null,
+            "sourceContentHash": null,
+            "projectionVersion": null,
+            "status": "READY",
+            "heldReason": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "backbone-numeric-xid",
+      "schemaValid": false,
+      "manifest": {
+        "manifestVersion": "content-delivery.manifest.v1",
+        "generationSequence": 1,
+        "parentManifestKey": "b31ded065888be47b31274fce12128452f626086ebc7f6f1b9c6e8a30e305afe",
+        "createdAt": "2026-11-13T12:00:00.000Z",
+        "origin": "MATERIALIZED",
+        "sources": {
+          "studyContentRevision": "rev-0000w6c0",
+          "backbone": {
+            "knowledge_engine.content_version.published": {
+              "appendXid": 1048601,
+              "eventId": "00000000-0000-4000-8000-0000006e0001"
+            }
+          }
+        },
+        "entries": [
+          {
+            "artifactKind": "catalog",
+            "logicalKey": "catalog",
+            "visibility": "public",
+            "artifactKey": "45b29e7d2f454404cdff0d9f86f1488875ec92b766b3a6b9cd98d6a88ff8394d",
+            "sourceVersionId": null,
+            "sourcePublishSequence": null,
+            "sourceContentHash": null,
+            "projectionVersion": null,
+            "status": "READY",
+            "heldReason": null
+          },
+          {
+            "artifactKind": "ke_content_version",
+            "logicalKey": "00000000-0000-4000-8000-000000600012",
+            "visibility": "public",
+            "artifactKey": "e5288491e5103938880d1bf45bb0775b8958d13b059c85f2efc87e6cc5927692",
+            "sourceVersionId": "00000000-0000-4000-8000-000000600012",
+            "sourcePublishSequence": 2,
+            "sourceContentHash": "2f527e53bee51afff3919b882197100bc61aa54e0e0dc5d35e44f165dd13c890",
+            "projectionVersion": "ke-delivery-v1",
+            "status": "READY",
+            "heldReason": null
+          },
+          {
+            "artifactKind": "ke_content_version",
+            "logicalKey": "00000000-0000-4000-8000-00000060ff02",
+            "visibility": "public",
+            "artifactKey": null,
+            "sourceVersionId": "00000000-0000-4000-8000-00000060ff02",
+            "sourcePublishSequence": 1,
+            "sourceContentHash": "237ea42fe04929ab12005d7c505e29bcb00ae42309336e5186272cba0549a357",
+            "projectionVersion": "ke-delivery-v1",
+            "status": "HELD",
+            "heldReason": "NOT_DELIVERABLE: owner answered NOT_DELIVERABLE (common_mistake held until an allow-list is ratified)"
+          },
+          {
+            "artifactKind": "learner_question",
+            "logicalKey": "6b3ffea9-043e-3d4f-8c4a-938d5ee933ab",
+            "visibility": "secure",
+            "artifactKey": "d622d670e75fee347b764edbe6a70be6d922df81ed4726f0d197facdb6a5c7b9",
+            "sourceVersionId": "6b3ffea9-043e-3d4f-8c4a-938d5ee933ab",
+            "sourcePublishSequence": 1,
+            "sourceContentHash": "148fd82f5a3b878020b8a11a25b31ce51b63696fd1814a1b3c265580b15e5684",
+            "projectionVersion": null,
+            "status": "READY",
+            "heldReason": null
+          },
+          {
+            "artifactKind": "secure_game_pool",
+            "logicalKey": "secure_game_pool",
+            "visibility": "secure",
+            "artifactKey": "00fad31b3352cd7564a3a695958081df1486f36e4d4b3a75ecf4016be459041e",
+            "sourceVersionId": null,
+            "sourcePublishSequence": null,
+            "sourceContentHash": null,
+            "projectionVersion": null,
+            "status": "READY",
+            "heldReason": null
+          },
+          {
+            "artifactKind": "topic",
+            "logicalKey": "w6c-sentetik-bos",
+            "visibility": "public",
+            "artifactKey": "3de8d88152551174d1aec3b31b38009b658ca0f76acf85d9aa793e1658bdd77f",
+            "sourceVersionId": null,
+            "sourcePublishSequence": null,
+            "sourceContentHash": null,
+            "projectionVersion": null,
+            "status": "READY",
+            "heldReason": null
+          },
+          {
+            "artifactKind": "topic",
+            "logicalKey": "w6c-sentetik-ses-bilgisi",
+            "visibility": "public",
+            "artifactKey": "6504f3ba8600ea0c8e455e83ec27767f9224795fd83f1afea532c5844b633cdf",
+            "sourceVersionId": null,
+            "sourcePublishSequence": null,
+            "sourceContentHash": null,
+            "projectionVersion": null,
+            "status": "READY",
+            "heldReason": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "created-at-with-offset",
+      "schemaValid": false,
+      "manifest": {
+        "manifestVersion": "content-delivery.manifest.v1",
+        "generationSequence": 0,
+        "parentManifestKey": null,
+        "createdAt": "1970-01-01T03:00:00.000+03:00",
+        "origin": "STUDY_CONTENT_BASELINE",
+        "sources": {
+          "studyContentRevision": "rev-0000w6c0",
+          "backbone": null
+        },
+        "entries": [
+          {
+            "artifactKind": "catalog",
+            "logicalKey": "catalog",
+            "visibility": "public",
+            "artifactKey": "45b29e7d2f454404cdff0d9f86f1488875ec92b766b3a6b9cd98d6a88ff8394d",
+            "sourceVersionId": null,
+            "sourcePublishSequence": null,
+            "sourceContentHash": null,
+            "projectionVersion": null,
+            "status": "READY",
+            "heldReason": null
+          },
+          {
+            "artifactKind": "secure_game_pool",
+            "logicalKey": "secure_game_pool",
+            "visibility": "secure",
+            "artifactKey": "00fad31b3352cd7564a3a695958081df1486f36e4d4b3a75ecf4016be459041e",
+            "sourceVersionId": null,
+            "sourcePublishSequence": null,
+            "sourceContentHash": null,
+            "projectionVersion": null,
+            "status": "READY",
+            "heldReason": null
+          },
+          {
+            "artifactKind": "topic",
+            "logicalKey": "w6c-sentetik-bos",
+            "visibility": "public",
+            "artifactKey": "3de8d88152551174d1aec3b31b38009b658ca0f76acf85d9aa793e1658bdd77f",
+            "sourceVersionId": null,
+            "sourcePublishSequence": null,
+            "sourceContentHash": null,
+            "projectionVersion": null,
+            "status": "READY",
+            "heldReason": null
+          },
+          {
+            "artifactKind": "topic",
+            "logicalKey": "w6c-sentetik-ses-bilgisi",
+            "visibility": "public",
+            "artifactKey": "6504f3ba8600ea0c8e455e83ec27767f9224795fd83f1afea532c5844b633cdf",
+            "sourceVersionId": null,
+            "sourcePublishSequence": null,
+            "sourceContentHash": null,
+            "projectionVersion": null,
+            "status": "READY",
+            "heldReason": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "negative-generation-sequence",
+      "schemaValid": false,
+      "manifest": {
+        "manifestVersion": "content-delivery.manifest.v1",
+        "generationSequence": -1,
+        "parentManifestKey": null,
+        "createdAt": "1970-01-01T00:00:00.000Z",
+        "origin": "STUDY_CONTENT_BASELINE",
+        "sources": {
+          "studyContentRevision": "rev-0000w6c0",
+          "backbone": null
+        },
+        "entries": [
+          {
+            "artifactKind": "catalog",
+            "logicalKey": "catalog",
+            "visibility": "public",
+            "artifactKey": "45b29e7d2f454404cdff0d9f86f1488875ec92b766b3a6b9cd98d6a88ff8394d",
+            "sourceVersionId": null,
+            "sourcePublishSequence": null,
+            "sourceContentHash": null,
+            "projectionVersion": null,
+            "status": "READY",
+            "heldReason": null
+          },
+          {
+            "artifactKind": "secure_game_pool",
+            "logicalKey": "secure_game_pool",
+            "visibility": "secure",
+            "artifactKey": "00fad31b3352cd7564a3a695958081df1486f36e4d4b3a75ecf4016be459041e",
+            "sourceVersionId": null,
+            "sourcePublishSequence": null,
+            "sourceContentHash": null,
+            "projectionVersion": null,
+            "status": "READY",
+            "heldReason": null
+          },
+          {
+            "artifactKind": "topic",
+            "logicalKey": "w6c-sentetik-bos",
+            "visibility": "public",
+            "artifactKey": "3de8d88152551174d1aec3b31b38009b658ca0f76acf85d9aa793e1658bdd77f",
+            "sourceVersionId": null,
+            "sourcePublishSequence": null,
+            "sourceContentHash": null,
+            "projectionVersion": null,
+            "status": "READY",
+            "heldReason": null
+          },
+          {
+            "artifactKind": "topic",
+            "logicalKey": "w6c-sentetik-ses-bilgisi",
+            "visibility": "public",
+            "artifactKey": "6504f3ba8600ea0c8e455e83ec27767f9224795fd83f1afea532c5844b633cdf",
+            "sourceVersionId": null,
+            "sourcePublishSequence": null,
+            "sourceContentHash": null,
+            "projectionVersion": null,
+            "status": "READY",
+            "heldReason": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "wrong-manifest-version",
+      "schemaValid": false,
+      "manifest": {
+        "manifestVersion": "content-delivery.manifest.v2",
+        "generationSequence": 0,
+        "parentManifestKey": null,
+        "createdAt": "1970-01-01T00:00:00.000Z",
+        "origin": "STUDY_CONTENT_BASELINE",
+        "sources": {
+          "studyContentRevision": "rev-0000w6c0",
+          "backbone": null
+        },
+        "entries": [
+          {
+            "artifactKind": "catalog",
+            "logicalKey": "catalog",
+            "visibility": "public",
+            "artifactKey": "45b29e7d2f454404cdff0d9f86f1488875ec92b766b3a6b9cd98d6a88ff8394d",
+            "sourceVersionId": null,
+            "sourcePublishSequence": null,
+            "sourceContentHash": null,
+            "projectionVersion": null,
+            "status": "READY",
+            "heldReason": null
+          },
+          {
+            "artifactKind": "secure_game_pool",
+            "logicalKey": "secure_game_pool",
+            "visibility": "secure",
+            "artifactKey": "00fad31b3352cd7564a3a695958081df1486f36e4d4b3a75ecf4016be459041e",
+            "sourceVersionId": null,
+            "sourcePublishSequence": null,
+            "sourceContentHash": null,
+            "projectionVersion": null,
+            "status": "READY",
+            "heldReason": null
+          },
+          {
+            "artifactKind": "topic",
+            "logicalKey": "w6c-sentetik-bos",
+            "visibility": "public",
+            "artifactKey": "3de8d88152551174d1aec3b31b38009b658ca0f76acf85d9aa793e1658bdd77f",
+            "sourceVersionId": null,
+            "sourcePublishSequence": null,
+            "sourceContentHash": null,
+            "projectionVersion": null,
+            "status": "READY",
+            "heldReason": null
+          },
+          {
+            "artifactKind": "topic",
+            "logicalKey": "w6c-sentetik-ses-bilgisi",
+            "visibility": "public",
+            "artifactKey": "6504f3ba8600ea0c8e455e83ec27767f9224795fd83f1afea532c5844b633cdf",
+            "sourceVersionId": null,
+            "sourcePublishSequence": null,
+            "sourceContentHash": null,
+            "projectionVersion": null,
+            "status": "READY",
+            "heldReason": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "extra-key",
+      "schemaValid": false,
+      "manifest": {
+        "manifestVersion": "content-delivery.manifest.v1",
+        "generationSequence": 0,
+        "parentManifestKey": null,
+        "createdAt": "1970-01-01T00:00:00.000Z",
+        "origin": "STUDY_CONTENT_BASELINE",
+        "sources": {
+          "studyContentRevision": "rev-0000w6c0",
+          "backbone": null
+        },
+        "entries": [
+          {
+            "artifactKind": "catalog",
+            "logicalKey": "catalog",
+            "visibility": "public",
+            "artifactKey": "45b29e7d2f454404cdff0d9f86f1488875ec92b766b3a6b9cd98d6a88ff8394d",
+            "sourceVersionId": null,
+            "sourcePublishSequence": null,
+            "sourceContentHash": null,
+            "projectionVersion": null,
+            "status": "READY",
+            "heldReason": null
+          },
+          {
+            "artifactKind": "secure_game_pool",
+            "logicalKey": "secure_game_pool",
+            "visibility": "secure",
+            "artifactKey": "00fad31b3352cd7564a3a695958081df1486f36e4d4b3a75ecf4016be459041e",
+            "sourceVersionId": null,
+            "sourcePublishSequence": null,
+            "sourceContentHash": null,
+            "projectionVersion": null,
+            "status": "READY",
+            "heldReason": null
+          },
+          {
+            "artifactKind": "topic",
+            "logicalKey": "w6c-sentetik-bos",
+            "visibility": "public",
+            "artifactKey": "3de8d88152551174d1aec3b31b38009b658ca0f76acf85d9aa793e1658bdd77f",
+            "sourceVersionId": null,
+            "sourcePublishSequence": null,
+            "sourceContentHash": null,
+            "projectionVersion": null,
+            "status": "READY",
+            "heldReason": null
+          },
+          {
+            "artifactKind": "topic",
+            "logicalKey": "w6c-sentetik-ses-bilgisi",
+            "visibility": "public",
+            "artifactKey": "6504f3ba8600ea0c8e455e83ec27767f9224795fd83f1afea532c5844b633cdf",
+            "sourceVersionId": null,
+            "sourcePublishSequence": null,
+            "sourceContentHash": null,
+            "projectionVersion": null,
+            "status": "READY",
+            "heldReason": null
+          }
+        ],
+        "generationId": "g0-x"
+      }
+    },
+    {
+      "name": "sources-missing-backbone",
+      "schemaValid": false,
+      "manifest": {
+        "manifestVersion": "content-delivery.manifest.v1",
+        "generationSequence": 0,
+        "parentManifestKey": null,
+        "createdAt": "1970-01-01T00:00:00.000Z",
+        "origin": "STUDY_CONTENT_BASELINE",
+        "sources": {
+          "studyContentRevision": "rev-0000w6c0"
+        },
+        "entries": [
+          {
+            "artifactKind": "catalog",
+            "logicalKey": "catalog",
+            "visibility": "public",
+            "artifactKey": "45b29e7d2f454404cdff0d9f86f1488875ec92b766b3a6b9cd98d6a88ff8394d",
+            "sourceVersionId": null,
+            "sourcePublishSequence": null,
+            "sourceContentHash": null,
+            "projectionVersion": null,
+            "status": "READY",
+            "heldReason": null
+          },
+          {
+            "artifactKind": "secure_game_pool",
+            "logicalKey": "secure_game_pool",
+            "visibility": "secure",
+            "artifactKey": "00fad31b3352cd7564a3a695958081df1486f36e4d4b3a75ecf4016be459041e",
+            "sourceVersionId": null,
+            "sourcePublishSequence": null,
+            "sourceContentHash": null,
+            "projectionVersion": null,
+            "status": "READY",
+            "heldReason": null
+          },
+          {
+            "artifactKind": "topic",
+            "logicalKey": "w6c-sentetik-bos",
+            "visibility": "public",
+            "artifactKey": "3de8d88152551174d1aec3b31b38009b658ca0f76acf85d9aa793e1658bdd77f",
+            "sourceVersionId": null,
+            "sourcePublishSequence": null,
+            "sourceContentHash": null,
+            "projectionVersion": null,
+            "status": "READY",
+            "heldReason": null
+          },
+          {
+            "artifactKind": "topic",
+            "logicalKey": "w6c-sentetik-ses-bilgisi",
+            "visibility": "public",
+            "artifactKey": "6504f3ba8600ea0c8e455e83ec27767f9224795fd83f1afea532c5844b633cdf",
+            "sourceVersionId": null,
+            "sourcePublishSequence": null,
+            "sourceContentHash": null,
+            "projectionVersion": null,
+            "status": "READY",
+            "heldReason": null
+          }
+        ]
+      }
+    }
+  ],
+  "rejectedPointers": [
+    {
+      "name": "missing-pinned",
+      "pointer": {
+        "pointerVersion": "content-delivery.pointer.v1",
+        "generationSequence": 0,
+        "manifestKey": "b31ded065888be47b31274fce12128452f626086ebc7f6f1b9c6e8a30e305afe",
+        "previousManifestKey": null,
+        "switchedAt": "1970-01-01T00:00:00.000Z",
+        "reason": "baseline g0 from study-content"
+      }
+    },
+    {
+      "name": "string-pinned",
+      "pointer": {
+        "pointerVersion": "content-delivery.pointer.v1",
+        "generationSequence": 0,
+        "manifestKey": "b31ded065888be47b31274fce12128452f626086ebc7f6f1b9c6e8a30e305afe",
+        "previousManifestKey": null,
+        "pinned": "false",
+        "switchedAt": "1970-01-01T00:00:00.000Z",
+        "reason": "baseline g0 from study-content"
+      }
+    },
+    {
+      "name": "short-manifest-key",
+      "pointer": {
+        "pointerVersion": "content-delivery.pointer.v1",
+        "generationSequence": 0,
+        "manifestKey": "b31ded065888",
+        "previousManifestKey": null,
+        "pinned": false,
+        "switchedAt": "1970-01-01T00:00:00.000Z",
+        "reason": "baseline g0 from study-content"
+      }
+    },
+    {
+      "name": "empty-reason",
+      "pointer": {
+        "pointerVersion": "content-delivery.pointer.v1",
+        "generationSequence": 0,
+        "manifestKey": "b31ded065888be47b31274fce12128452f626086ebc7f6f1b9c6e8a30e305afe",
+        "previousManifestKey": null,
+        "pinned": false,
+        "switchedAt": "1970-01-01T00:00:00.000Z",
+        "reason": ""
+      }
+    },
+    {
+      "name": "extra-key",
+      "pointer": {
+        "pointerVersion": "content-delivery.pointer.v1",
+        "generationSequence": 0,
+        "manifestKey": "b31ded065888be47b31274fce12128452f626086ebc7f6f1b9c6e8a30e305afe",
+        "previousManifestKey": null,
+        "pinned": false,
+        "switchedAt": "1970-01-01T00:00:00.000Z",
+        "reason": "baseline g0 from study-content",
+        "generationId": "g0"
+      }
+    },
+    {
+      "name": "wrong-pointer-version",
+      "pointer": {
+        "pointerVersion": "content-delivery.pointer.v0",
+        "generationSequence": 0,
+        "manifestKey": "b31ded065888be47b31274fce12128452f626086ebc7f6f1b9c6e8a30e305afe",
+        "previousManifestKey": null,
+        "pinned": false,
+        "switchedAt": "1970-01-01T00:00:00.000Z",
+        "reason": "baseline g0 from study-content"
+      }
+    }
+  ]
+}

@@ -940,7 +940,9 @@ describe("neutral contract pipeline — version metadata + exposure", () => {
     // publishQuestion (commands, transport NOT BOUND) + question_bank.question_version.published (event).
     // W5-M (WAVE5_EXECUTION_BRIEF §4): + questionBank.questionDelivery (shared) — the derived learner / attempt / grading
     // artifacts and the KE assessment learner projection (no transport bound).
-    expect(generated.NEUTRAL_CONTRACT_MANIFEST.length).toBe(54);
+    // W6-C (WAVE6_EXECUTION_BRIEF §4): + knowledgeEngine.deliveryProjection / contentDelivery.generation (shared) +
+    // knowledgeEngine.getContentVersionDelivery / questionBank.getLearnerQuestionArtifact (queries, internal GET, off by default).
+    expect(generated.NEUTRAL_CONTRACT_MANIFEST.length).toBe(58);
     expect(NEUTRAL_CONTRACT_MANIFEST.map((e) => e.kind).sort()).toEqual([
       "command", // progress.submitSrReview
       "command", // account.requestAccountDeletion
@@ -989,6 +991,8 @@ describe("neutral contract pipeline — version metadata + exposure", () => {
       "query", // migration.getLegacyLearnerStateEvidence (W3-N1)
       "query", // knowledgeEngine.getAuthoringSnapshot (W5-C) — snapshot page format, transport NOT BOUND
       "query", // knowledgeEngine.getConceptUsability (W5-C) — transport NOT BOUND
+      "query", // knowledgeEngine.getContentVersionDelivery (W6-C) — owner-fetch internal GET, caller content-api only (W6-S)
+      "query", // questionBank.getLearnerQuestionArtifact (W6-C) — owner-fetch internal GET, caller content-api only (W6-T)
       "shared", // progress.srItem
       "shared", // account.standing
       "shared", // examCatalog.examVersion
@@ -996,6 +1000,8 @@ describe("neutral contract pipeline — version metadata + exposure", () => {
       "shared", // preparation.preparation
       "shared", // knowledgeEngine.publishedArtifact (W5-C)
       "shared", // questionBank.questionDelivery (W5-M) — derived learner / attempt / grading artifacts + KE learner projection
+      "shared", // knowledgeEngine.deliveryProjection (W6-C) — ke-delivery-v1 learner-safe bodies
+      "shared", // contentDelivery.generation (W6-C) — generation manifest, pointer and artifact bodies
     ]);
   });
 

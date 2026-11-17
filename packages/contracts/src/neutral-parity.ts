@@ -1201,3 +1201,77 @@ export type _NegW5mProjectionOptionCorrect = Expect<Equal<keyof neutral.KeAssess
 // prettier-ignore
 // @ts-expect-error — a misconception edge never survives the learner projection
 export type _NegW5mProjectionMisconception = Expect<Assignable<"misconception", neutral.KeAssessmentLearnerEdgeType>>;
+
+// --- W6-C: content-delivery generation store + owner-fetch publication reads (WAVE6_EXECUTION_BRIEF §4 "W6-C") --------
+// The predicates narrow to the generated shapes; the runtime vocabularies equal the generated unions; the learner-facing
+// delivery shapes carry no answer key at the type level (C16 scoping extended by W6-C). The secure game pool is the
+// server-only exemption: it DOES carry `correct`.
+import type {
+  DELIVERY_ARTIFACT_KINDS as W6cKinds,
+  DELIVERY_ENTRY_STATUSES as W6cStatuses,
+  DELIVERY_MANIFEST_ORIGINS as W6cOrigins,
+  DELIVERY_VISIBILITIES as W6cVisibilities,
+  isDeliveryCatalogArtifact as W6cCatalogGuard,
+  isDeliveryManifest as W6cManifestGuard,
+  isDeliveryManifestEntry as W6cEntryGuard,
+  isDeliveryPointer as W6cPointerGuard,
+  isDeliverySecureGamePoolArtifact as W6cPoolGuard,
+  isDeliveryTopicArtifact as W6cTopicGuard,
+} from "./content-delivery-contracts.js";
+import type {
+  KE_CONTENT_VERSION_DELIVERY_FAILURE_CODES as W6cKeFailures,
+  QUESTION_BANK_LEARNER_ARTIFACT_FAILURE_CODES as W6cQbFailures,
+  isKeGetContentVersionDeliveryResponse as W6cKeResponseGuard,
+  isQuestionBankGetLearnerQuestionArtifactResponse as W6cQbResponseGuard,
+  rebuildQuestionBankPublishedQuestionBody as W6cRebuild,
+} from "./publication-read-contracts.js";
+
+export type _W6cKinds = Expect<Equal<(typeof W6cKinds)[number], neutral.DeliveryArtifactKind>>;
+export type _W6cStatuses = Expect<Equal<(typeof W6cStatuses)[number], neutral.DeliveryEntryStatus>>;
+export type _W6cOrigins = Expect<Equal<(typeof W6cOrigins)[number], neutral.DeliveryManifestOrigin>>;
+export type _W6cVisibilities = Expect<Equal<(typeof W6cVisibilities)[number], neutral.DeliveryVisibility>>;
+export type _W6cKeFailures = Expect<Equal<(typeof W6cKeFailures)[number], neutral.KeContentVersionDeliveryFailureCode>>;
+export type _W6cQbFailures = Expect<Equal<(typeof W6cQbFailures)[number], neutral.QuestionBankLearnerQuestionArtifactFailureCode>>;
+export type _W6cManifestGuardNarrows = Expect<Equal<W5lGuarded<typeof W6cManifestGuard>, neutral.DeliveryManifest>>;
+export type _W6cEntryGuardNarrows = Expect<Equal<W5lGuarded<typeof W6cEntryGuard>, neutral.DeliveryManifestEntry>>;
+export type _W6cPointerGuardNarrows = Expect<Equal<W5lGuarded<typeof W6cPointerGuard>, neutral.DeliveryPointer>>;
+export type _W6cCatalogGuardNarrows = Expect<Equal<W5lGuarded<typeof W6cCatalogGuard>, neutral.DeliveryCatalogArtifact>>;
+export type _W6cTopicGuardNarrows = Expect<Equal<W5lGuarded<typeof W6cTopicGuard>, neutral.DeliveryTopicArtifact>>;
+export type _W6cPoolGuardNarrows = Expect<Equal<W5lGuarded<typeof W6cPoolGuard>, neutral.DeliverySecureGamePoolArtifact>>;
+export type _W6cKeResponseGuardNarrows = Expect<Equal<W5lGuarded<typeof W6cKeResponseGuard>, neutral.KeGetContentVersionDeliveryResponse>>;
+export type _W6cQbResponseGuardNarrows = Expect<Equal<W5lGuarded<typeof W6cQbResponseGuard>, neutral.QuestionBankGetLearnerQuestionArtifactResponse>>;
+export type _W6cRebuildReturns = Expect<Equal<ReturnType<typeof W6cRebuild>, neutral.QuestionBankPublishedQuestionBody>>;
+export type _W6cKeArtifactIsResponse = Expect<Equal<neutral.KeContentVersionDeliveryArtifact, neutral.KeGetContentVersionDeliveryResponse>>;
+export type _W6cQbArtifactIsResponse = Expect<Equal<neutral.LearnerQuestionDeliveryArtifact, neutral.QuestionBankGetLearnerQuestionArtifactResponse>>;
+export type _W6cEntryKeys = Expect<
+  Equal<
+    keyof neutral.DeliveryManifestEntry,
+    "artifactKind" | "logicalKey" | "visibility" | "artifactKey" | "sourceVersionId" | "sourcePublishSequence" | "sourceContentHash" | "projectionVersion" | "status" | "heldReason"
+  >
+>;
+export type _W6cKeResponseKeys = Expect<
+  Equal<
+    keyof neutral.KeGetContentVersionDeliveryResponse,
+    "contentVersionId" | "artifactKind" | "artifactId" | "publishSequence" | "contentHash" | "deliveryProjectionVersion" | "deliveryBody" | "deliveryHash" | "resolvedBlocks"
+  >
+>;
+export type _W6cQbResponseKeys = Expect<
+  Equal<keyof neutral.QuestionBankGetLearnerQuestionArtifactResponse, "questionVersionId" | "questionId" | "publishSequence" | "rationaleReleasePolicy" | "contentHash" | "artifact">
+>;
+export type _W6cTopicKeys = Expect<Equal<keyof neutral.DeliveryTopicArtifact, "slug" | "title" | "subjectSlug" | "subjectLabel" | "itemCount" | "sections">>;
+export type _W6cSectionKeys = Expect<Equal<keyof neutral.DeliveryTopicSection, "step" | "title" | "rule">>;
+export type _W6cResolvedBlockKeys = Expect<Equal<keyof neutral.KeDeliveryResolvedBlock, "blockId" | "blockVersion" | "resolutionMode" | "contentVersionId" | "position">>;
+export type _W6cBlockBodyKeys = Expect<Equal<keyof neutral.KeDeliveryBlockBody, "type" | "body">>;
+export type _W6cPoolHasAnswer = Expect<Assignable<"correct", keyof neutral.DeliveryGamePoolItem>>;
+// prettier-ignore
+// @ts-expect-error — a topic section carries NO challenge / answer (allow-list {step, title, rule})
+export type _NegW6cSectionChallenge = Expect<Equal<keyof neutral.DeliveryTopicSection, keyof neutral.DeliveryTopicSection | "challenge">>;
+// prettier-ignore
+// @ts-expect-error — the KE delivery response carries NO edge list of its own (C7 no-edge rule)
+export type _NegW6cKeResponseEdges = Expect<Equal<keyof neutral.KeGetContentVersionDeliveryResponse, keyof neutral.KeGetContentVersionDeliveryResponse | "edges">>;
+// prettier-ignore
+// @ts-expect-error — the QB learner-artifact response carries NO answer key (C16)
+export type _NegW6cQbResponseAnswerKey = Expect<Equal<keyof neutral.QuestionBankGetLearnerQuestionArtifactResponse, keyof neutral.QuestionBankGetLearnerQuestionArtifactResponse | "answerKey">>;
+// prettier-ignore
+// @ts-expect-error — the catalog carries NO question text
+export type _NegW6cCatalogItems = Expect<Equal<keyof neutral.DeliveryCatalogArtifact, keyof neutral.DeliveryCatalogArtifact | "items">>;

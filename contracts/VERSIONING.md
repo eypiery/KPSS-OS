@@ -216,6 +216,27 @@ never an additive one: a new learner field must pass the key ban and the canary 
 The conformance test (`selected-preparation-contract.test.ts`) pins the complete
 list of explicit `additionalProperties` by exact module + `$def`.
 
+### Explicit exception — the closed content-delivery store and the owner-fetch responses (W6-C)
+
+`docs/architecture/WAVE6_EXECUTION_BRIEF.md` §4 "W6-C" fixes these shapes CLOSED
+(`additionalProperties: false` everywhere) so that A, K, M, S, T and F code against one exact
+shape and an extra key changes an artifact's content address:
+
+- every object `$def` of `shared/content-delivery.v1.json` (manifest, entry, sources, cursor,
+  pointer, content version, catalog / subject / topic, topic artifact / section, secure game pool /
+  item / explanation) — the only open map is `DeliveryBackboneCursors`, whose keys are restricted to
+  the two subscribed event types; the two artifact wrappers delegate (`allOf`) to the closed query
+  responses;
+- every object `$def` of `shared/knowledge-engine-delivery.v1.json` (the block `body` slot is
+  open by design: ratified block bodies are open, their learner safety is the value-level scan);
+- the requests and responses of `queries/knowledge-engine.get-content-version-delivery.v1.json`
+  and `queries/question-bank.get-learner-question-artifact.v1.json`.
+
+A field added to any of these later is a **deliberate contract change** (a new versioned file;
+for the store, a new `manifestVersion` / `pointerVersion` literal), never an additive one. A new
+artifact kind or a visibility change of a kind is likewise a new version (D-W6-13 is
+schema-enforced).
+
 ## Breaking change — NEW versioned file
 
 - remove or rename a field, or make an optional field required;

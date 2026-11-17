@@ -12,7 +12,7 @@
     "producer": "platform-preparation",
     "compatibility": "tolerant-reader",
     "envelopeMajor": 1,
-    "source": "NOT YET IMPLEMENTED. Would be emitted by the Spring Preparation module (§M13.5), which does not exist yet — via the same transactional-outbox mechanism already proven in platform-account's OutboxRelay (Wave 1)."
+    "source": "IMPLEMENTED (Spring, LOCAL / DEV only; Wave 3). Producer: Spring platform-preparation — `PreparationEvents.created` builds the envelope, appended through the foundation OutboxStore in the same local transaction as the Preparation write (`PostgresPreparationRepository`, `BaselineMigrationService` for migrated baselines); relay: the foundation OutboxRelay bean `preparationOutboxRelay` (`PreparationModule`, §M9.3 / §M13.5). Preparation stays LEGACY_AUTHORITY."
   },
   "$ref": "#/$defs/PreparationCreatedEvent",
   "$defs": {

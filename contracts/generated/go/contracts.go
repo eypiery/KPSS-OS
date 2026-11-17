@@ -1477,6 +1477,267 @@ const (
 	KeAssessmentLearnerEdgeTypeExampleOf  KeAssessmentLearnerEdgeType = "exampleOf"
 )
 
+// The delivery projection version of every Wave 6 KE delivery body (T9). A different projection is a new version string, never a silent change.
+type KeDeliveryProjectionVersion string
+
+const (
+	KeDeliveryProjectionVersionKeDeliveryV1 KeDeliveryProjectionVersion = "ke-delivery-v1"
+)
+
+// The delivery body of ONE KE ContentVersion: EXACTLY ONE of the four closed kind bodies. The kind is the enclosing response's `artifactKind`; only the two verbatim bodies (concept, fact_node) carry their own `kind` discriminant, the block and page bodies are told apart by their closed key sets. The `properties` below are the union of the four shapes (so every language target renders one flat record whose fields are optional); the `oneOf` is the authoritative rule — a body missing a field of its shape, mixing shapes, or carrying any undeclared key is rejected.
+type KeDeliveryBody struct {
+	Kind                *KeArtifactKind            `json:"kind,omitempty"`                // optional
+	ArtifactID          *string                    `json:"artifactId,omitempty"`          // optional
+	CanonicalName       *string                    `json:"canonicalName,omitempty"`       // optional
+	ShortDefinition     *string                    `json:"shortDefinition,omitempty"`     // optional
+	Subject             *KeSubject                 `json:"subject,omitempty"`             // optional
+	Aliases             *[]string                  `json:"aliases,omitempty"`             // optional
+	RedirectToConceptID *string                    `json:"redirectToConceptId,omitempty"` // optional, nullable
+	ConceptID           *string                    `json:"conceptId,omitempty"`           // optional
+	VolatilityTier      *KeVolatilityTier          `json:"volatilityTier,omitempty"`      // optional
+	Version             *string                    `json:"version,omitempty"`             // optional
+	CanonicalValue      *string                    `json:"canonicalValue,omitempty"`      // optional
+	Type                *string                    `json:"type,omitempty"`                // optional
+	Body                interface{}                `json:"body,omitempty"`                // optional
+	Blocks              *[]KeDeliveryResolvedBlock `json:"blocks,omitempty"`              // optional
+}
+
+// The delivery body of a published block. CLOSED; every field required; no `kind` member (the enclosing response carries `artifactKind: block`). The block identity (`artifactId`), version and publish sequence are carried by the enclosing response / artifact (`KeGetContentVersionDeliveryResponse`), not repeated here.
+type KeDeliveryBlockBody struct {
+	Type string      `json:"type"` // required
+	Body interface{} `json:"body"` // required
+}
+
+// The delivery body of a published page: its ordered RESOLVED block-CV set, frozen when the owner route answered (C7: a tracking pin resolves at fetch time). CLOSED; every field required; no `kind` member (the enclosing response carries `artifactKind: page`).
+type KeDeliveryPageBody struct {
+	Blocks []KeDeliveryResolvedBlock `json:"blocks"` // required
+}
+
+// One page composition pin resolved to the block ContentVersion it delivers (W6-K `PageBlockResolver`): pinned → the unique block CV whose `legacy_semver` equals `blockVersion` (ambiguity fails closed); tracking → the block CV with the max `publish_sequence` within the pin's MAJOR (Content_Specification §9.4), failing closed when that CV is older than the pin; missing → fails closed (no delivery body). CLOSED.
+type KeDeliveryResolvedBlock struct {
+	BlockID          string           `json:"blockId"`          // required
+	BlockVersion     string           `json:"blockVersion"`     // required
+	ResolutionMode   KeResolutionMode `json:"resolutionMode"`   // required
+	ContentVersionID string           `json:"contentVersionId"` // required
+	Position         int64            `json:"position"`         // required
+}
+
+// The manifest format discriminant.
+type DeliveryManifestVersion string
+
+const (
+	DeliveryManifestVersionContentDeliveryManifestV1 DeliveryManifestVersion = "content-delivery.manifest.v1"
+)
+
+// The pointer (`CURRENT.json`) format discriminant.
+type DeliveryPointerVersion string
+
+const (
+	DeliveryPointerVersionContentDeliveryPointerV1 DeliveryPointerVersion = "content-delivery.pointer.v1"
+)
+
+// The artifact kinds of a generation. `catalog`, `topic`, `secure_game_pool` come from the study-content baseline (g0, carried forward by every later generation); `ke_content_version` and `learner_question` are materialized from the Spring publication stream (W6-M).
+type DeliveryArtifactKind string
+
+const (
+	DeliveryArtifactKindCatalog          DeliveryArtifactKind = "catalog"
+	DeliveryArtifactKindTopic            DeliveryArtifactKind = "topic"
+	DeliveryArtifactKindSecureGamePool   DeliveryArtifactKind = "secure_game_pool"
+	DeliveryArtifactKindKeContentVersion DeliveryArtifactKind = "ke_content_version"
+	DeliveryArtifactKindLearnerQuestion  DeliveryArtifactKind = "learner_question"
+)
+
+// `public` — servable by the public delivery routes and stored under `artifacts/`; `secure` — server-only, stored under `secure/`, answered 404 by every public route (never 403, T6). Fixed per kind (see DeliveryManifestEntry): `secure_game_pool` and `learner_question` are always `secure` (D-W6-13); the other kinds always `public`.
+type DeliveryVisibility string
+
+const (
+	DeliveryVisibilityPublic_ DeliveryVisibility = "public"
+	DeliveryVisibilitySecure  DeliveryVisibility = "secure"
+)
+
+// `STUDY_CONTENT_BASELINE` — g0, built from @kpss/study-content (fixed `createdAt` 1970-01-01T00:00:00.000Z so it is reproducible); `MATERIALIZED` — sealed by the materializer from the publication stream (wall-clock `createdAt`).
+type DeliveryManifestOrigin string
+
+const (
+	DeliveryManifestOriginSTUDYCONTENTBASELINE DeliveryManifestOrigin = "STUDY_CONTENT_BASELINE"
+	DeliveryManifestOriginMATERIALIZED         DeliveryManifestOrigin = "MATERIALIZED"
+)
+
+// `READY` — DELIVERY_READY (T5): fetched from the owner, hash-verified, leak-scan clean and (for a page) closed over its resolved blocks; only a READY public entry is ever served. `HELD` — recorded but never served (a per-artifact `publishSequence` gap, a page waiting for a block, or an owner answer NOT_DELIVERABLE), with `heldReason`.
+type DeliveryEntryStatus string
+
+const (
+	DeliveryEntryStatusREADY DeliveryEntryStatus = "READY"
+	DeliveryEntryStatusHELD  DeliveryEntryStatus = "HELD"
+)
+
+// The sealed manifest of ONE generation (`manifest.json`). Immutable once sealed; `manifestKey = sha256(JCS(this object))`. `entries` is sorted ascending by (`artifactKind`, `logicalKey`) as UTF-16 code units and holds at most one entry per (`artifactKind`, `logicalKey`); every `artifactKey` it names (READY, or HELD with a key) is present in the generation directory under the folder its `visibility` selects.
+type DeliveryManifest struct {
+	ManifestVersion    DeliveryManifestVersion `json:"manifestVersion"`    // required
+	GenerationSequence int64                   `json:"generationSequence"` // required
+	ParentManifestKey  *string                 `json:"parentManifestKey"`  // required, nullable
+	CreatedAt          string                  `json:"createdAt"`          // required
+	Origin             DeliveryManifestOrigin  `json:"origin"`             // required
+	Sources            DeliveryManifestSources `json:"sources"`            // required
+	Entries            []DeliveryManifestEntry `json:"entries"`            // required
+}
+
+// Where the generation's content came from. CLOSED; both fields required.
+type DeliveryManifestSources struct {
+	StudyContentRevision *string     `json:"studyContentRevision"` // required, nullable
+	Backbone             interface{} `json:"backbone"`             // required
+}
+
+// The per-event-type keyset cursor of the materializer: event type → the last consumed `(appendXid, eventId)`. Keys are exactly the subscribed event types (C19 exact-type subscription); a type not consumed yet is absent.
+type DeliveryBackboneCursors struct {
+}
+
+// One `platform_event_backbone` keyset position `(append_xid, event_id)` (the `KeBackboneReader` order). CLOSED.
+type DeliveryBackboneCursor struct {
+	AppendXid string `json:"appendXid"` // required
+	EventID   string `json:"eventId"`   // required
+}
+
+// One artifact of a generation. CLOSED; every field required. Schema-level rules (the `if`/`then`/`else` below and in `dependentSchemas`): VISIBILITY — `artifactKind` ∈ {`secure_game_pool`, `learner_question`} ⇒ `visibility: "secure"` (D-W6-13); `artifactKind` ∈ {`catalog`, `topic`, `ke_content_version`} ⇒ `visibility: "public"`. KEY + PROVENANCE per kind — `catalog`: `logicalKey: "catalog"`; `secure_game_pool`: `logicalKey: "secure_game_pool"`; `topic`: `logicalKey` = the topic slug (= the artifact's `slug`); these three baseline kinds carry `sourceVersionId`, `sourcePublishSequence`, `sourceContentHash` and `projectionVersion` = `null`. `ke_content_version`: `logicalKey` = `sourceVersionId` = the ContentVersion id, `sourcePublishSequence` / `sourceContentHash` = the event payload's `publishSequence` / `contentHash`, `projectionVersion: "ke-delivery-v1"`. `learner_question`: `logicalKey` = `sourceVersionId` = the QuestionVersion id, `sourcePublishSequence` / `sourceContentHash` from the event payload, `projectionVersion: null`. STATUS — `READY` ⇒ `artifactKey` is a key and `heldReason` is `null`; `HELD` ⇒ `heldReason` is a non-empty reason and `artifactKey` names the withheld verified bytes, or is `null` when nothing deliverable exists (an owner answer NOT_DELIVERABLE). The `logicalKey = sourceVersionId` equality and the entry sort order are enforced by the runtime predicates (packages/contracts/src/content-delivery-contracts.ts).
+type DeliveryManifestEntry struct {
+	ArtifactKind          DeliveryArtifactKind `json:"artifactKind"`          // required
+	LogicalKey            string               `json:"logicalKey"`            // required
+	Visibility            DeliveryVisibility   `json:"visibility"`            // required
+	ArtifactKey           *string              `json:"artifactKey"`           // required, nullable
+	SourceVersionID       *string              `json:"sourceVersionId"`       // required, nullable
+	SourcePublishSequence *int64               `json:"sourcePublishSequence"` // required, nullable
+	SourceContentHash     *string              `json:"sourceContentHash"`     // required, nullable
+	ProjectionVersion     *string              `json:"projectionVersion"`     // required, nullable
+	Status                DeliveryEntryStatus  `json:"status"`                // required
+	HeldReason            *string              `json:"heldReason"`            // required, nullable
+}
+
+// The Class-B pointer `<root>/CURRENT.json`: which sealed generation content-api serves. Swapped by write-temp + atomic rename (W6-A writer); rollback re-points to a re-verified earlier generation and sets `pinned` (T8); the materializer refuses to seal while `pinned` until `unpin`. CLOSED; every field required.
+type DeliveryPointer struct {
+	PointerVersion      DeliveryPointerVersion `json:"pointerVersion"`      // required
+	GenerationSequence  int64                  `json:"generationSequence"`  // required
+	ManifestKey         string                 `json:"manifestKey"`         // required
+	PreviousManifestKey *string                `json:"previousManifestKey"` // required, nullable
+	Pinned              bool                   `json:"pinned"`              // required
+	SwitchedAt          string                 `json:"switchedAt"`          // required
+	Reason              string                 `json:"reason"`              // required
+}
+
+// The legacy content version exactly as `/v1/content/version` answered it at HEAD (`getContentVersion()`); `revision` is kept unchanged (D-W6-8) and is never a cache key (C8). The additive `generationId` is NOT stored here: content-api adds it at serve time from the served generation. CLOSED.
+type DeliveryContentVersion struct {
+	Version        string `json:"version"`        // required
+	Revision       string `json:"revision"`       // required
+	TotalQuestions int64  `json:"totalQuestions"` // required
+	TotalTopics    int64  `json:"totalTopics"`    // required
+}
+
+// The public catalog artifact (`artifactKind: catalog`, one per generation): the study-content catalog (`getCatalog()`, subjects in curriculum order, topics in lesson order) plus the legacy content version. `/v1/content/version`, `/v1/content/catalog`, `/v1/subjects`, `/v1/subjects/:slug/topics`, `/v1/meta`'s `contentVersion` and the internal-game scope label are derived from it alone. Learner-safe: no answer, prompt or item text. CLOSED.
+type DeliveryCatalogArtifact struct {
+	ContentVersion DeliveryContentVersion   `json:"contentVersion"` // required
+	TotalItems     int64                    `json:"totalItems"`     // required
+	TotalTopics    int64                    `json:"totalTopics"`    // required
+	Subjects       []DeliveryCatalogSubject `json:"subjects"`       // required
+}
+
+// One catalog subject. CLOSED.
+type DeliveryCatalogSubject struct {
+	Slug      string                 `json:"slug"`      // required
+	Label     string                 `json:"label"`     // required
+	ItemCount int64                  `json:"itemCount"` // required
+	Topics    []DeliveryCatalogTopic `json:"topics"`    // required
+}
+
+// One catalog topic summary. CLOSED.
+type DeliveryCatalogTopic struct {
+	Slug      string `json:"slug"`      // required
+	Title     string `json:"title"`     // required
+	ItemCount int64  `json:"itemCount"` // required
+}
+
+// The public topic-outline artifact (`artifactKind: topic`, one per playable lesson, `logicalKey` = `slug`): exactly the `/v1/topics/:slug` body. Sections pass through the explicit `{step, title, rule}` allow-list — never a challenge, an answer or a why-wrong text. CLOSED.
+type DeliveryTopicArtifact struct {
+	Slug         string                 `json:"slug"`         // required
+	Title        string                 `json:"title"`        // required
+	SubjectSlug  string                 `json:"subjectSlug"`  // required
+	SubjectLabel string                 `json:"subjectLabel"` // required
+	ItemCount    int64                  `json:"itemCount"`    // required
+	Sections     []DeliveryTopicSection `json:"sections"`     // required
+}
+
+// One lesson section outline. CLOSED.
+type DeliveryTopicSection struct {
+	Step  int64  `json:"step"`  // required
+	Title string `json:"title"` // required
+	Rule  string `json:"rule"`  // required
+}
+
+// SERVER-ONLY (`artifactKind: secure_game_pool`, `logicalKey: secure_game_pool`, stored under `secure/`, answered 404 by every public route). The internal-game question pool in EXACT `getQuestionPool()` order, so `materializeRun` / `filterByScope` reproduce the legacy internal-game payload byte for byte (T7). EXEMPT from the learner key ban: it holds the authoritative answers game-api grades with. CLOSED.
+type DeliverySecureGamePoolArtifact struct {
+	Items []DeliveryGamePoolItem `json:"items"` // required
+}
+
+// One study-content pool item (`@kpss/study-content` `ItemCandidate`), verbatim. SERVER-ONLY. CLOSED.
+type DeliveryGamePoolItem struct {
+	ID           string                      `json:"id"`           // required
+	SubjectSlug  string                      `json:"subjectSlug"`  // required
+	SubjectLabel string                      `json:"subjectLabel"` // required
+	TopicSlug    string                      `json:"topicSlug"`    // required
+	TopicTitle   string                      `json:"topicTitle"`   // required
+	SectionTitle string                      `json:"sectionTitle"` // required
+	Prompt       string                      `json:"prompt"`       // required
+	Correct      string                      `json:"correct"`      // required
+	Distractors  []string                    `json:"distractors"`  // required
+	Shape        DeliveryGamePoolAnswerShape `json:"shape"`        // required
+	Explanation  DeliveryGamePoolExplanation `json:"explanation"`  // required
+}
+
+// `AnswerShape` of a pool item.
+type DeliveryGamePoolAnswerShape string
+
+const (
+	DeliveryGamePoolAnswerShapeMetin DeliveryGamePoolAnswerShape = "metin"
+	DeliveryGamePoolAnswerShapeSayi  DeliveryGamePoolAnswerShape = "sayi"
+	DeliveryGamePoolAnswerShapeYil   DeliveryGamePoolAnswerShape = "yil"
+	DeliveryGamePoolAnswerShapeTarih DeliveryGamePoolAnswerShape = "tarih"
+)
+
+// `ItemExplanation` of a pool item. SERVER-ONLY. CLOSED.
+type DeliveryGamePoolExplanation struct {
+	Kind DeliveryGamePoolExplanationKind `json:"kind"` // required
+	Text string                          `json:"text"` // required
+}
+
+// `ItemExplanation.kind`.
+type DeliveryGamePoolExplanationKind string
+
+const (
+	DeliveryGamePoolExplanationKindKural DeliveryGamePoolExplanationKind = "kural"
+	DeliveryGamePoolExplanationKindHata  DeliveryGamePoolExplanationKind = "hata"
+)
+
+// The public `ke_content_version` artifact (`logicalKey` = the ContentVersion id): EXACTLY the knowledgeEngine.getContentVersionDelivery v1 response, stored verbatim (its artifact key = sha256(JCS(response))). Learner-safe by the ke-delivery-v1 projection.
+type KeContentVersionDeliveryArtifact struct {
+	ContentVersionID          string                      `json:"contentVersionId"`          // required
+	ArtifactKind              KeArtifactKind              `json:"artifactKind"`              // required
+	ArtifactID                string                      `json:"artifactId"`                // required
+	PublishSequence           int64                       `json:"publishSequence"`           // required
+	ContentHash               string                      `json:"contentHash"`               // required
+	DeliveryProjectionVersion KeDeliveryProjectionVersion `json:"deliveryProjectionVersion"` // required
+	DeliveryBody              KeDeliveryBody              `json:"deliveryBody"`              // required
+	DeliveryHash              string                      `json:"deliveryHash"`              // required
+	ResolvedBlocks            []KeDeliveryResolvedBlock   `json:"resolvedBlocks"`            // required
+}
+
+// The `learner_question` artifact (`logicalKey` = the QuestionVersion id): EXACTLY the questionBank.getLearnerQuestionArtifact v1 response, stored verbatim. SERVER-ONLY in Wave 6 (D-W6-13): always `visibility: secure`, stored under `secure/`, no public route serves it. It still carries no answer key (learner key ban applies).
+type LearnerQuestionDeliveryArtifact struct {
+	QuestionVersionID      string                             `json:"questionVersionId"`      // required
+	QuestionID             string                             `json:"questionId"`             // required
+	PublishSequence        int64                              `json:"publishSequence"`        // required
+	RationaleReleasePolicy QuestionBankRationaleReleasePolicy `json:"rationaleReleasePolicy"` // required
+	ContentHash            string                             `json:"contentHash"`            // required
+	Artifact               LearnerQuestionArtifact            `json:"artifact"`               // required
+}
+
 type SubmitSrReviewRequest struct {
 	SrItemID string         `json:"srItemId"` // required
 	Result   SrReviewResult `json:"result"`   // required
@@ -2247,4 +2508,55 @@ type KeConceptUsabilityFailureCode string
 
 const (
 	KeConceptUsabilityFailureCodeSHADOWNOTREADY KeConceptUsabilityFailureCode = "SHADOW_NOT_READY"
+)
+
+// The ContentVersion to deliver (on the wire: the `{contentVersionId}` path segment).
+type KeGetContentVersionDeliveryRequest struct {
+	ContentVersionID string `json:"contentVersionId"` // required
+}
+
+// The learner-safe delivery of ONE published ContentVersion. CLOSED; every field required. This exact object is also the content-api `ke_content_version` artifact body (`KeContentVersionDeliveryArtifact`, content-delivery.v1), whose artifact key is sha256(JCS(this object)).
+type KeGetContentVersionDeliveryResponse struct {
+	ContentVersionID          string                      `json:"contentVersionId"`          // required
+	ArtifactKind              KeArtifactKind              `json:"artifactKind"`              // required
+	ArtifactID                string                      `json:"artifactId"`                // required
+	PublishSequence           int64                       `json:"publishSequence"`           // required
+	ContentHash               string                      `json:"contentHash"`               // required
+	DeliveryProjectionVersion KeDeliveryProjectionVersion `json:"deliveryProjectionVersion"` // required
+	DeliveryBody              KeDeliveryBody              `json:"deliveryBody"`              // required
+	DeliveryHash              string                      `json:"deliveryHash"`              // required
+	ResolvedBlocks            []KeDeliveryResolvedBlock   `json:"resolvedBlocks"`            // required
+}
+
+// The typed failures, carried as the stable `code` of the repository's canonical error taxonomy. `NOT_FOUND` — no ContentVersion with that id. `NOT_DELIVERABLE` — the ContentVersion exists but the `ke-delivery-v1` projection refuses it (T9: `question_type`, `worked_example`, `common_mistake`, a plane mismatch, an unknown block type, a forbidden key/value scan hit, or a page whose pin cannot be resolved unambiguously); a consumer records a HELD entry and never serves it (T5) — not an incident. `INTEGRITY_FAILURE` — the stored body does not hash to `content_version.content_hash` (fail closed; never served). `FORBIDDEN` — the caller is not the allowlisted `content-api` workload (same answer for every other caller).
+type KeContentVersionDeliveryFailureCode string
+
+const (
+	KeContentVersionDeliveryFailureCodeNOTFOUND         KeContentVersionDeliveryFailureCode = "NOT_FOUND"
+	KeContentVersionDeliveryFailureCodeNOTDELIVERABLE   KeContentVersionDeliveryFailureCode = "NOT_DELIVERABLE"
+	KeContentVersionDeliveryFailureCodeINTEGRITYFAILURE KeContentVersionDeliveryFailureCode = "INTEGRITY_FAILURE"
+	KeContentVersionDeliveryFailureCodeFORBIDDEN        KeContentVersionDeliveryFailureCode = "FORBIDDEN"
+)
+
+// The QuestionVersion to deliver (on the wire: the `{questionVersionId}` path segment).
+type QuestionBankGetLearnerQuestionArtifactRequest struct {
+	QuestionVersionID string `json:"questionVersionId"` // required
+}
+
+// The learner artifact of ONE published QuestionVersion plus the metadata that lets a consumer verify it. CLOSED at every level; no answer key, correctness marker, rubric or unreleased rationale can exist here. This exact object is also the content-api `learner_question` artifact body (`LearnerQuestionDeliveryArtifact`, content-delivery.v1; server-only in Wave 6, D-W6-13).
+type QuestionBankGetLearnerQuestionArtifactResponse struct {
+	QuestionVersionID      string                             `json:"questionVersionId"`      // required
+	QuestionID             string                             `json:"questionId"`             // required
+	PublishSequence        int64                              `json:"publishSequence"`        // required
+	RationaleReleasePolicy QuestionBankRationaleReleasePolicy `json:"rationaleReleasePolicy"` // required
+	ContentHash            string                             `json:"contentHash"`            // required
+	Artifact               LearnerQuestionArtifact            `json:"artifact"`               // required
+}
+
+// The typed failures, carried as the stable `code` of the repository's canonical error taxonomy. `NOT_FOUND` — no published QuestionVersion with that id. `FORBIDDEN` — the caller is not the allowlisted `content-api` workload (same answer for every other caller). A stored row that fails its own verification is refused by the owner (fail closed, never served).
+type QuestionBankLearnerQuestionArtifactFailureCode string
+
+const (
+	QuestionBankLearnerQuestionArtifactFailureCodeNOTFOUND  QuestionBankLearnerQuestionArtifactFailureCode = "NOT_FOUND"
+	QuestionBankLearnerQuestionArtifactFailureCodeFORBIDDEN QuestionBankLearnerQuestionArtifactFailureCode = "FORBIDDEN"
 )

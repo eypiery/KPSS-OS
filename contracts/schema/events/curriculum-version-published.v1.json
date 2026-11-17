@@ -12,7 +12,7 @@
     "producer": "platform-curriculum",
     "compatibility": "tolerant-reader",
     "envelopeMajor": 1,
-    "source": "NOT YET IMPLEMENTED. Would be emitted by the Spring Curriculum Registry module (§M13.5), which does not exist yet — via the same transactional-outbox mechanism already proven in platform-account's OutboxRelay (Wave 1)."
+    "source": "IMPLEMENTED (Spring, LOCAL / DEV only; Wave 3). Producer: Spring platform-curriculum `CurriculumPublicationService` — appends `curriculum.curriculumVersionPublished` to the Curriculum Registry outbox in the publish transaction (an identical re-publish is a no-op, no duplicate event); relay: the foundation OutboxRelay bean `curriculumOutboxRelay` (`CurriculumRegistryModule`) over that context's own outbox (§M9.3 / §M13.5). Curriculum stays LEGACY_AUTHORITY."
   },
   "$ref": "#/$defs/CurriculumVersionPublishedEvent",
   "$defs": {

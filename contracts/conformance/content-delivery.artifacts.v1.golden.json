@@ -1,0 +1,552 @@
+{
+  "contract": "contentDelivery.generation",
+  "contractVersion": 1,
+  "note": "W6-C GOLDEN artifact vectors (WAVE6_EXECUTION_BRIEF §4 'W6-C' / T1 / T2 / D-W6-13). `artifactKey` = lowercase hex sha256 of the UTF-8 RFC 8785 (JCS) canonical JSON of `body` (packages/contracts keCanonicalJson). `def` names the content-delivery.v1 $defs the body validates against. Public bodies (catalog, topic, ke_content_version) pass the learner key ban (findForbiddenLearnerKeys = []); the secure_game_pool body is EXEMPT and server-only; the learner_question body is server-only in Wave 6 but still answer-key free. `securePoolSentinels` must never appear in a public body. Synthetic data only (no real study-content item).",
+  "defs": {
+    "catalog": "DeliveryCatalogArtifact",
+    "topic": "DeliveryTopicArtifact",
+    "secure_game_pool": "DeliverySecureGamePoolArtifact",
+    "ke_content_version": "KeContentVersionDeliveryArtifact",
+    "learner_question": "LearnerQuestionDeliveryArtifact"
+  },
+  "securePoolSentinels": [
+    "W6C-SECURE-POOL-PROMPT-1",
+    "W6C-SECURE-POOL-CORRECT-1",
+    "W6C-SECURE-POOL-EXPLANATION-1",
+    "W6C-SECURE-POOL-PROMPT-2",
+    "W6C-SECURE-POOL-EXPLANATION-2"
+  ],
+  "artifacts": [
+    {
+      "name": "catalog",
+      "artifactKind": "catalog",
+      "visibility": "public",
+      "logicalKey": "catalog",
+      "artifactKey": "45b29e7d2f454404cdff0d9f86f1488875ec92b766b3a6b9cd98d6a88ff8394d",
+      "body": {
+        "contentVersion": {
+          "version": "1.0.0",
+          "revision": "rev-0000w6c0",
+          "totalQuestions": 5,
+          "totalTopics": 3
+        },
+        "totalItems": 5,
+        "totalTopics": 3,
+        "subjects": [
+          {
+            "slug": "turkce",
+            "label": "Türkçe",
+            "itemCount": 3,
+            "topics": [
+              {
+                "slug": "w6c-sentetik-ses-bilgisi",
+                "title": "Sentetik Ses Bilgisi",
+                "itemCount": 3
+              }
+            ]
+          },
+          {
+            "slug": "matematik",
+            "label": "Matematik",
+            "itemCount": 2,
+            "topics": [
+              {
+                "slug": "w6c-sentetik-kume",
+                "title": "Sentetik Kümeler",
+                "itemCount": 2
+              },
+              {
+                "slug": "w6c-sentetik-bos",
+                "title": "Sentetik Boş Konu",
+                "itemCount": 0
+              }
+            ]
+          },
+          {
+            "slug": "tarih",
+            "label": "Tarih",
+            "itemCount": 0,
+            "topics": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "topic-with-sections",
+      "artifactKind": "topic",
+      "visibility": "public",
+      "logicalKey": "w6c-sentetik-ses-bilgisi",
+      "artifactKey": "6504f3ba8600ea0c8e455e83ec27767f9224795fd83f1afea532c5844b633cdf",
+      "body": {
+        "slug": "w6c-sentetik-ses-bilgisi",
+        "title": "Sentetik Ses Bilgisi",
+        "subjectSlug": "turkce",
+        "subjectLabel": "Türkçe",
+        "itemCount": 3,
+        "sections": [
+          {
+            "step": 1,
+            "title": "Sentetik bölüm 1",
+            "rule": "Sentetik kural metni (yalnız çerçeve)."
+          },
+          {
+            "step": 2,
+            "title": "Sentetik bölüm 2",
+            "rule": "İkinci sentetik kural."
+          }
+        ]
+      }
+    },
+    {
+      "name": "topic-without-items",
+      "artifactKind": "topic",
+      "visibility": "public",
+      "logicalKey": "w6c-sentetik-bos",
+      "artifactKey": "3de8d88152551174d1aec3b31b38009b658ca0f76acf85d9aa793e1658bdd77f",
+      "body": {
+        "slug": "w6c-sentetik-bos",
+        "title": "Sentetik Boş Konu",
+        "subjectSlug": "matematik",
+        "subjectLabel": "Matematik",
+        "itemCount": 0,
+        "sections": []
+      }
+    },
+    {
+      "name": "secure-game-pool",
+      "artifactKind": "secure_game_pool",
+      "visibility": "secure",
+      "logicalKey": "secure_game_pool",
+      "artifactKey": "00fad31b3352cd7564a3a695958081df1486f36e4d4b3a75ecf4016be459041e",
+      "body": {
+        "items": [
+          {
+            "id": "w6c-pool-0001",
+            "subjectSlug": "turkce",
+            "subjectLabel": "Türkçe",
+            "topicSlug": "w6c-sentetik-ses-bilgisi",
+            "topicTitle": "Sentetik Ses Bilgisi",
+            "sectionTitle": "Sentetik bölüm 1",
+            "prompt": "W6C-SECURE-POOL-PROMPT-1 sentetik soru?",
+            "correct": "W6C-SECURE-POOL-CORRECT-1",
+            "distractors": [
+              "sentetik çeldirici a",
+              "sentetik çeldirici b",
+              "sentetik çeldirici c"
+            ],
+            "shape": "metin",
+            "explanation": {
+              "kind": "kural",
+              "text": "W6C-SECURE-POOL-EXPLANATION-1"
+            }
+          },
+          {
+            "id": "w6c-pool-0002",
+            "subjectSlug": "matematik",
+            "subjectLabel": "Matematik",
+            "topicSlug": "w6c-sentetik-kume",
+            "topicTitle": "Sentetik Kümeler",
+            "sectionTitle": "",
+            "prompt": "W6C-SECURE-POOL-PROMPT-2 sentetik soru?",
+            "correct": "1923",
+            "distractors": [
+              "1920",
+              "1919",
+              "1938"
+            ],
+            "shape": "yil",
+            "explanation": {
+              "kind": "hata",
+              "text": "W6C-SECURE-POOL-EXPLANATION-2"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "ke-content-version-assessment",
+      "artifactKind": "ke_content_version",
+      "visibility": "public",
+      "logicalKey": "00000000-0000-4000-8000-000000600012",
+      "artifactKey": "e5288491e5103938880d1bf45bb0775b8958d13b059c85f2efc87e6cc5927692",
+      "body": {
+        "contentVersionId": "00000000-0000-4000-8000-000000600012",
+        "artifactKind": "block",
+        "artifactId": "00000000-0000-4000-8000-0000000ab001",
+        "publishSequence": 2,
+        "contentHash": "2f527e53bee51afff3919b882197100bc61aa54e0e0dc5d35e44f165dd13c890",
+        "deliveryProjectionVersion": "ke-delivery-v1",
+        "deliveryBody": {
+          "type": "assessment",
+          "body": {
+            "blockId": "00000000-0000-4000-8000-0000000ab001",
+            "blockType": "assessment",
+            "version": "1.2.0",
+            "stem": "Ekvator'un enlem değeri kaçtır? (sentetik)",
+            "options": [
+              {
+                "text": "90°"
+              },
+              {
+                "text": "0°"
+              },
+              {
+                "text": "45°"
+              },
+              {
+                "text": "180°"
+              }
+            ],
+            "measuredLo": "lo-enlem-01",
+            "difficulty": "orta",
+            "edges": []
+          }
+        },
+        "deliveryHash": "315cd4c1456a58eb54b9be58ffeebc48de032d391fef4b1d26d0348ee77ab432",
+        "resolvedBlocks": []
+      }
+    },
+    {
+      "name": "learner-question-server-only",
+      "artifactKind": "learner_question",
+      "visibility": "secure",
+      "logicalKey": "6b3ffea9-043e-3d4f-8c4a-938d5ee933ab",
+      "artifactKey": "d622d670e75fee347b764edbe6a70be6d922df81ed4726f0d197facdb6a5c7b9",
+      "body": {
+        "questionVersionId": "6b3ffea9-043e-3d4f-8c4a-938d5ee933ab",
+        "questionId": "00000000-0000-4000-8000-00000f000001",
+        "publishSequence": 1,
+        "rationaleReleasePolicy": "ALWAYS",
+        "contentHash": "148fd82f5a3b878020b8a11a25b31ce51b63696fd1814a1b3c265580b15e5684",
+        "artifact": {
+          "questionVersionId": "6b3ffea9-043e-3d4f-8c4a-938d5ee933ab",
+          "subject": "tarih",
+          "stem": "Sentetik kök: Hangi seçenek doğrudur? (canary 1)",
+          "options": [
+            {
+              "id": "247de2af-d616-3966-ab4b-4d048293883b",
+              "text": "Seçenek alfa"
+            },
+            {
+              "id": "572beb64-c132-30be-87a8-276af5283a34",
+              "text": "Seçenek beta"
+            },
+            {
+              "id": "6bf69028-a3cb-319f-9b93-0d6c75b210fd",
+              "text": "Seçenek gama"
+            },
+            {
+              "id": "d6804898-a621-3778-ad17-3603de706190",
+              "text": "Seçenek delta"
+            }
+          ],
+          "difficulty": "orta",
+          "conceptIds": [
+            "00000000-0000-4000-8000-00000f0c0001",
+            "00000000-0000-4000-8000-00000f0c0002"
+          ],
+          "releasedRationale": "Sentetik açıklama, ALWAYS politikasıyla serbest (canary 1)."
+        }
+      }
+    }
+  ],
+  "rejected": [
+    {
+      "name": "catalog-extra-key",
+      "def": "DeliveryCatalogArtifact",
+      "body": {
+        "contentVersion": {
+          "version": "1.0.0",
+          "revision": "rev-0000w6c0",
+          "totalQuestions": 5,
+          "totalTopics": 3
+        },
+        "totalItems": 5,
+        "totalTopics": 3,
+        "subjects": [
+          {
+            "slug": "turkce",
+            "label": "Türkçe",
+            "itemCount": 3,
+            "topics": [
+              {
+                "slug": "w6c-sentetik-ses-bilgisi",
+                "title": "Sentetik Ses Bilgisi",
+                "itemCount": 3
+              }
+            ]
+          },
+          {
+            "slug": "matematik",
+            "label": "Matematik",
+            "itemCount": 2,
+            "topics": [
+              {
+                "slug": "w6c-sentetik-kume",
+                "title": "Sentetik Kümeler",
+                "itemCount": 2
+              },
+              {
+                "slug": "w6c-sentetik-bos",
+                "title": "Sentetik Boş Konu",
+                "itemCount": 0
+              }
+            ]
+          },
+          {
+            "slug": "tarih",
+            "label": "Tarih",
+            "itemCount": 0,
+            "topics": []
+          }
+        ],
+        "generationId": "g0-000000000000"
+      }
+    },
+    {
+      "name": "catalog-content-version-extra-key",
+      "def": "DeliveryCatalogArtifact",
+      "body": {
+        "contentVersion": {
+          "version": "1.0.0",
+          "revision": "rev-0000w6c0",
+          "totalQuestions": 5,
+          "totalTopics": 3,
+          "generationId": "g0"
+        },
+        "totalItems": 5,
+        "totalTopics": 3,
+        "subjects": [
+          {
+            "slug": "turkce",
+            "label": "Türkçe",
+            "itemCount": 3,
+            "topics": [
+              {
+                "slug": "w6c-sentetik-ses-bilgisi",
+                "title": "Sentetik Ses Bilgisi",
+                "itemCount": 3
+              }
+            ]
+          },
+          {
+            "slug": "matematik",
+            "label": "Matematik",
+            "itemCount": 2,
+            "topics": [
+              {
+                "slug": "w6c-sentetik-kume",
+                "title": "Sentetik Kümeler",
+                "itemCount": 2
+              },
+              {
+                "slug": "w6c-sentetik-bos",
+                "title": "Sentetik Boş Konu",
+                "itemCount": 0
+              }
+            ]
+          },
+          {
+            "slug": "tarih",
+            "label": "Tarih",
+            "itemCount": 0,
+            "topics": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "topic-section-with-challenge",
+      "def": "DeliveryTopicArtifact",
+      "body": {
+        "slug": "w6c-sentetik-ses-bilgisi",
+        "title": "Sentetik Ses Bilgisi",
+        "subjectSlug": "turkce",
+        "subjectLabel": "Türkçe",
+        "itemCount": 3,
+        "sections": [
+          {
+            "step": 1,
+            "title": "Sentetik bölüm 1",
+            "rule": "Sentetik kural metni (yalnız çerçeve).",
+            "challenge": {
+              "question": "q",
+              "answer": "a"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "topic-section-with-why-wrong",
+      "def": "DeliveryTopicArtifact",
+      "body": {
+        "slug": "w6c-sentetik-ses-bilgisi",
+        "title": "Sentetik Ses Bilgisi",
+        "subjectSlug": "turkce",
+        "subjectLabel": "Türkçe",
+        "itemCount": 3,
+        "sections": [
+          {
+            "step": 1,
+            "title": "Sentetik bölüm 1",
+            "rule": "Sentetik kural metni (yalnız çerçeve).",
+            "whyWrong": "x"
+          }
+        ]
+      }
+    },
+    {
+      "name": "topic-missing-sections",
+      "def": "DeliveryTopicArtifact",
+      "body": {
+        "slug": "w6c-sentetik-ses-bilgisi",
+        "title": "Sentetik Ses Bilgisi",
+        "subjectSlug": "turkce",
+        "subjectLabel": "Türkçe",
+        "itemCount": 3
+      }
+    },
+    {
+      "name": "pool-item-extra-key",
+      "def": "DeliverySecureGamePoolArtifact",
+      "body": {
+        "items": [
+          {
+            "id": "w6c-pool-0001",
+            "subjectSlug": "turkce",
+            "subjectLabel": "Türkçe",
+            "topicSlug": "w6c-sentetik-ses-bilgisi",
+            "topicTitle": "Sentetik Ses Bilgisi",
+            "sectionTitle": "Sentetik bölüm 1",
+            "prompt": "W6C-SECURE-POOL-PROMPT-1 sentetik soru?",
+            "correct": "W6C-SECURE-POOL-CORRECT-1",
+            "distractors": [
+              "sentetik çeldirici a",
+              "sentetik çeldirici b",
+              "sentetik çeldirici c"
+            ],
+            "shape": "metin",
+            "explanation": {
+              "kind": "kural",
+              "text": "W6C-SECURE-POOL-EXPLANATION-1"
+            },
+            "correctIndex": 0
+          }
+        ]
+      }
+    },
+    {
+      "name": "pool-item-bad-shape",
+      "def": "DeliverySecureGamePoolArtifact",
+      "body": {
+        "items": [
+          {
+            "id": "w6c-pool-0001",
+            "subjectSlug": "turkce",
+            "subjectLabel": "Türkçe",
+            "topicSlug": "w6c-sentetik-ses-bilgisi",
+            "topicTitle": "Sentetik Ses Bilgisi",
+            "sectionTitle": "Sentetik bölüm 1",
+            "prompt": "W6C-SECURE-POOL-PROMPT-1 sentetik soru?",
+            "correct": "W6C-SECURE-POOL-CORRECT-1",
+            "distractors": [
+              "sentetik çeldirici a",
+              "sentetik çeldirici b",
+              "sentetik çeldirici c"
+            ],
+            "shape": "renk",
+            "explanation": {
+              "kind": "kural",
+              "text": "W6C-SECURE-POOL-EXPLANATION-1"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "ke-artifact-extra-key",
+      "def": "KeContentVersionDeliveryArtifact",
+      "body": {
+        "contentVersionId": "00000000-0000-4000-8000-000000600012",
+        "artifactKind": "block",
+        "artifactId": "00000000-0000-4000-8000-0000000ab001",
+        "publishSequence": 2,
+        "contentHash": "2f527e53bee51afff3919b882197100bc61aa54e0e0dc5d35e44f165dd13c890",
+        "deliveryProjectionVersion": "ke-delivery-v1",
+        "deliveryBody": {
+          "type": "assessment",
+          "body": {
+            "blockId": "00000000-0000-4000-8000-0000000ab001",
+            "blockType": "assessment",
+            "version": "1.2.0",
+            "stem": "Ekvator'un enlem değeri kaçtır? (sentetik)",
+            "options": [
+              {
+                "text": "90°"
+              },
+              {
+                "text": "0°"
+              },
+              {
+                "text": "45°"
+              },
+              {
+                "text": "180°"
+              }
+            ],
+            "measuredLo": "lo-enlem-01",
+            "difficulty": "orta",
+            "edges": []
+          }
+        },
+        "deliveryHash": "315cd4c1456a58eb54b9be58ffeebc48de032d391fef4b1d26d0348ee77ab432",
+        "resolvedBlocks": [],
+        "edges": []
+      }
+    },
+    {
+      "name": "learner-question-artifact-answer-key",
+      "def": "LearnerQuestionDeliveryArtifact",
+      "body": {
+        "questionVersionId": "6b3ffea9-043e-3d4f-8c4a-938d5ee933ab",
+        "questionId": "00000000-0000-4000-8000-00000f000001",
+        "publishSequence": 1,
+        "rationaleReleasePolicy": "ALWAYS",
+        "contentHash": "148fd82f5a3b878020b8a11a25b31ce51b63696fd1814a1b3c265580b15e5684",
+        "artifact": {
+          "questionVersionId": "6b3ffea9-043e-3d4f-8c4a-938d5ee933ab",
+          "subject": "tarih",
+          "stem": "Sentetik kök: Hangi seçenek doğrudur? (canary 1)",
+          "options": [
+            {
+              "id": "247de2af-d616-3966-ab4b-4d048293883b",
+              "text": "Seçenek alfa"
+            },
+            {
+              "id": "572beb64-c132-30be-87a8-276af5283a34",
+              "text": "Seçenek beta"
+            },
+            {
+              "id": "6bf69028-a3cb-319f-9b93-0d6c75b210fd",
+              "text": "Seçenek gama"
+            },
+            {
+              "id": "d6804898-a621-3778-ad17-3603de706190",
+              "text": "Seçenek delta"
+            }
+          ],
+          "difficulty": "orta",
+          "conceptIds": [
+            "00000000-0000-4000-8000-00000f0c0001",
+            "00000000-0000-4000-8000-00000f0c0002"
+          ],
+          "releasedRationale": "Sentetik açıklama, ALWAYS politikasıyla serbest (canary 1)."
+        },
+        "answerKey": {
+          "correctOptionId": "247de2af-d616-3966-ab4b-4d048293883b"
+        }
+      }
+    }
+  ]
+}
