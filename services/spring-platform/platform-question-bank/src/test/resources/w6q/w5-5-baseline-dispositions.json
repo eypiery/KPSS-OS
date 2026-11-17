@@ -1,0 +1,15 @@
+{
+  "provenance": "W6-Q pin of WAVE5_EXECUTION_BRIEF §7 W5-5 (measured on rev-c46701e1): 487 = 116/157/105/109/0 pool items, 142 non-pool challenges, 0 true duplicates, 4 shared-stem pairs with different answers. Legacy ids only; no question content.",
+  "revision": "rev-c46701e1",
+  "poolItems": 487,
+  "bySubject": { "turkce": 116, "matematik": 157, "tarih": 105, "cografya": 109, "vatandaslik": 0 },
+  "nonPoolChallenges": 142,
+  "nonPoolReason": "not in getQuestionPool(): fewer than 3 compatible distractors in its lesson (buildLessonCandidates)",
+  "duplicates": 0,
+  "sharedStemPairs": [
+    ["COG-02-jeolojik-olusum-ic-kuvvetler#7", "COG-03-dis-kuvvetler-yer-sekilleri#1"],
+    ["COG-06-turkiyede-nufus#1", "COG-08-tarim-ve-hayvancilik#1"],
+    ["MAT-26-sayisal-mantik#10", "TRK-04-sozel-mantik#10"],
+    ["MAT-26-sayisal-mantik#2", "TRK-04-sozel-mantik#2"]
+  ]
+}
