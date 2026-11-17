@@ -12,6 +12,13 @@ export interface GameApiConfig {
   supabaseAnonKey?: string;
   contentApiBaseUrl?: string;
   contentApiServiceSecret?: string;
+  /**
+   * W11-G — the Stage-1 caller registry of the directed `game-core.finalize-session` command route
+   * (`GAME_SERVICE_AUTH_CALLERS_JSON`). Absent → the route (when enabled) refuses every caller.
+   */
+  serviceAuthCallersJson?: string;
+  /** W11-G — `GAME_FINALIZE_COMMAND_ENABLED=1` registers the internal finalize route. Off by default. */
+  finalizeCommandEnabled: boolean;
 }
 
 export function loadConfig(): GameApiConfig {
@@ -36,5 +43,8 @@ export function loadConfig(): GameApiConfig {
     supabaseAnonKey: process.env.SUPABASE_ANON_KEY ?? process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
     contentApiBaseUrl: process.env.CONTENT_API_BASE_URL,
     contentApiServiceSecret: process.env.CONTENT_SERVICE_SECRET,
+    serviceAuthCallersJson: process.env.GAME_SERVICE_AUTH_CALLERS_JSON,
+    // Exactly "1" enables; anything else (unset, "true", "0") keeps the command route unregistered.
+    finalizeCommandEnabled: process.env.GAME_FINALIZE_COMMAND_ENABLED === "1",
   };
 }

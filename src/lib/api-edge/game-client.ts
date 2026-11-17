@@ -37,6 +37,28 @@ export interface GameAuthSessionResult {
   error?: string;
 }
 
+/**
+ * W11-G — the typed outcome of {@link GameServiceClient.finishSessionOutcome}. A `pending_confirmation` finish is never
+ * a success: the caller must not report it as finished.
+ */
+export type FinishSessionOutcome =
+  | { status: "finished"; data: FinishGameSessionResponse }
+  | { status: "pending_confirmation"; retryable: true }
+  | { status: "rejected"; httpStatus: number; code?: string };
+
+/** Reads `error.failure.code` (finalization failure) or `error.code` from an error body; never throws. */
+async function readFailureCode(res: Response): Promise<string | undefined> {
+  try {
+    const body = (await res.json()) as { error?: { code?: unknown; failure?: { code?: unknown } } };
+    const failureCode = body?.error?.failure?.code;
+    if (typeof failureCode === "string" && failureCode.length > 0) return failureCode;
+    const code = body?.error?.code;
+    return typeof code === "string" && code.length > 0 ? code : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export class GameServiceClient {
   private readonly baseUrl: string;
   private readonly timeoutMs: number;
@@ -251,6 +273,67 @@ export class GameServiceClient {
       return (await res.json()) as FinishGameSessionResponse;
     } catch {
       return null;
+    }
+  }
+
+  /**
+   * W11-G (D-W11-13, §FTA41) — finishes a game session and reports a TYPED outcome instead of collapsing every
+   * failure to `null`:
+   *  - HTTP 200 → `{ status: "finished", data }`;
+   *  - timeout, connection error, unreadable 2xx body or HTTP 5xx → `{ status: "pending_confirmation", retryable: true }`
+   *    (the finish may or may not have committed; the user `/finish` is idempotent, so a retry is safe);
+   *  - HTTP 4xx (incl. 409) → `{ status: "rejected", httpStatus, code? }`, `code` being the finalization failure code
+   *    (`error.failure.code`) when the service sent one, else the generic `error.code`.
+   *
+   * Caller-less by design: `finishSession` and `src/app/(app)/oyun/actions.ts` are unchanged; wiring the action and UI
+   * to this method is `W11-OWN-9`.
+   */
+  public async finishSessionOutcome(
+    token: string,
+    sessionId: string,
+    correlation?: RequestCorrelationInput
+  ): Promise<FinishSessionOutcome> {
+    if (!token || !sessionId) {
+      return { status: "rejected", httpStatus: 401 };
+    }
+
+    let res: Response;
+    try {
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token.trim()}`,
+      };
+      Object.assign(headers, correlationHeadersFor(correlation ?? { lineage: await currentRequestLineage() }));
+
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+
+      res = await fetch(`${this.baseUrl}/v1/sessions/${encodeURIComponent(sessionId)}/finish`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({}),
+        signal: controller.signal,
+      }).finally(() => clearTimeout(timer));
+    } catch {
+      return { status: "pending_confirmation", retryable: true };
+    }
+
+    if (res.status >= 500) {
+      return { status: "pending_confirmation", retryable: true };
+    }
+    if (res.status >= 400) {
+      const code = await readFailureCode(res);
+      return code === undefined
+        ? { status: "rejected", httpStatus: res.status }
+        : { status: "rejected", httpStatus: res.status, code };
+    }
+    if (res.status !== 200) {
+      return { status: "pending_confirmation", retryable: true };
+    }
+    try {
+      return { status: "finished", data: (await res.json()) as FinishGameSessionResponse };
+    } catch {
+      return { status: "pending_confirmation", retryable: true };
     }
   }
 

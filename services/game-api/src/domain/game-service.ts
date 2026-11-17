@@ -6,6 +6,7 @@
 import { randomUUID } from "node:crypto";
 import {
   createBadRequestError,
+  createConflictError,
   createForbiddenError,
   createNotFoundError,
   type StartGameSessionRequest,
@@ -17,21 +18,109 @@ import {
   type GameSessionItemDto,
   type GameResultDto,
 } from "@kpss/contracts";
-import type { ServerGameSession, ServerGameAnswer, ServerGameResult } from "./types.js";
-import { calculatePoints, summarizeSession } from "./scoring.js";
+import type {
+  FinalizationRecord,
+  FinalizationSource,
+  ServerGameSession,
+  ServerGameAnswer,
+  ServerGameResult,
+} from "./types.js";
+import { calculatePoints } from "./scoring.js";
 import { assertCanAnswerSession } from "./state-machine.js";
 import type { QuestionProvider } from "./question-provider.js";
-import type { GameSessionRepository, GameResultRepository } from "./repository.js";
+import type {
+  CommitFinalizationOutcome,
+  FinalizationPlan,
+  GameSessionRepository,
+  GameResultRepository,
+} from "./repository.js";
+import {
+  FINALIZABLE_STATUSES,
+  USER_FINISH_FINALIZATION_VERSION,
+  buildResult,
+  computeEvidenceDigest,
+  decideAgainstExisting,
+  evidenceFromStoredAnswers,
+  finalizationConflict,
+  rescoreEvidence,
+  scoreStoredAnswers,
+  sessionNotFinalizable,
+  FinalizationError,
+  type FinalizeEvidence,
+  type FinalizeGameSessionRequest,
+  type FinalizeGameSessionResponse,
+  type ScoredEvidence,
+} from "./finalize.js";
+import { FinalizeMetrics } from "./finalize-metrics.js";
+import {
+  buildGameOutboxRow,
+  buildGameSessionCompletedEnvelope,
+  type GameEventLineage,
+} from "../events/game-outbox.js";
 
 const DEFAULT_SESSION_DURATION_MS = 30 * 60 * 1000; // 30 minutes
+
+/** The idempotent replay of an already stored answer (the stored record wins over the request). */
+function replayStoredAnswer(session: ServerGameSession, itemId: string): SubmitGameAnswerResponse {
+  const existingAnswer = session.answers.get(itemId)!;
+  const targetItem = session.items.find((i) => i.id === itemId)!;
+  const allAnswers = Array.from(session.answers.values());
+  const currentTotal = allAnswers.reduce((sum, a) => sum + a.points, 0);
+
+  return {
+    sessionId: session.id,
+    itemId,
+    isCorrect: existingAnswer.isCorrect,
+    correctIndex: targetItem.correctIndex,
+    explanation: targetItem.explanation,
+    pointsAwarded: existingAnswer.points,
+    comboAfter: existingAnswer.comboAfter,
+    currentTotalScore: currentTotal,
+    answeredCount: session.answers.size,
+    totalCount: session.items.length,
+    isSessionFinished: session.answers.size === session.items.length,
+  };
+}
 const DEFAULT_SESSION_ITEM_COUNT = 10;
 
+/** Optional 4th constructor argument (W11-G); the 3-argument constructor stays valid. */
+export interface GameDomainServiceOptions {
+  /** The game-api-local duplicate counter (default: a fresh one). */
+  finalizeMetrics?: FinalizeMetrics;
+  /** Commit clock (default `new Date()`). */
+  clock?: () => Date;
+}
+
+/** Inputs of one finalization, independent of the entry point. */
+interface FinalizeAttempt {
+  sessionId: string;
+  finalizationVersion: number;
+  source: FinalizationSource;
+  /** The digest the caller's evidence hashes to (compared against a committed finalization). */
+  evidenceDigest: string;
+  /** Scores the locked session state; may throw `EVIDENCE_INVALID`. Returns the evidence actually committed. */
+  score: (session: ServerGameSession, committedAt: Date) => { evidence: FinalizeEvidence; scored: ScoredEvidence };
+  lineage?: GameEventLineage;
+  requestId?: string;
+}
+
+type FinalizeOutcome =
+  | { status: "COMMITTED"; finalization: FinalizationRecord; result: ServerGameResult }
+  | { status: "ALREADY_COMMITTED"; finalizationVersion: number | null; evidenceDigest: string | null; result: ServerGameResult };
+
 export class GameDomainService {
+  public readonly finalizeMetrics: FinalizeMetrics;
+  private readonly clock: () => Date;
+
   constructor(
     private readonly sessionRepo: GameSessionRepository,
     private readonly resultRepo: GameResultRepository,
-    private readonly questionProvider: QuestionProvider
-  ) {}
+    private readonly questionProvider: QuestionProvider,
+    options?: GameDomainServiceOptions
+  ) {
+    this.finalizeMetrics = options?.finalizeMetrics ?? new FinalizeMetrics();
+    this.clock = options?.clock ?? (() => new Date());
+  }
 
   /**
    * Starts a new game session with a verified user identity.
@@ -142,24 +231,7 @@ export class GameDomainService {
 
     // Idempotency: If this item was already answered, return existing answer record
     if (session.answers.has(request.itemId)) {
-      const existingAnswer = session.answers.get(request.itemId)!;
-      const targetItem = session.items.find((i) => i.id === request.itemId)!;
-      const allAnswers = Array.from(session.answers.values());
-      const currentTotal = allAnswers.reduce((sum, a) => sum + a.points, 0);
-
-      return {
-        sessionId,
-        itemId: request.itemId,
-        isCorrect: existingAnswer.isCorrect,
-        correctIndex: targetItem.correctIndex,
-        explanation: targetItem.explanation,
-        pointsAwarded: existingAnswer.points,
-        comboAfter: existingAnswer.comboAfter,
-        currentTotalScore: currentTotal,
-        answeredCount: session.answers.size,
-        totalCount: session.items.length,
-        isSessionFinished: session.answers.size === session.items.length,
-      };
+      return replayStoredAnswer(session, request.itemId);
     }
 
     // Validate lifecycle and question existence
@@ -191,7 +263,20 @@ export class GameDomainService {
     const isAllAnswered = session.answers.size + 1 >= session.items.length;
     const nextStatus = isAllAnswered ? "completed" : "active";
 
-    await this.sessionRepo.saveAnswer(sessionId, answerRecord, nextStatus);
+    // W11-G: decided under the session lock. A finalization (or a concurrent final answer) that committed after the
+    // pre-read above closes the session: the late answer is refused and nothing is written (D-W11-13).
+    const saved = await this.sessionRepo.saveAnswer(sessionId, answerRecord, nextStatus);
+    if (saved === "closed") {
+      throw createConflictError("Cannot answer questions in a completed session", requestId);
+    }
+    if (saved === "duplicate") {
+      // A concurrent answer for the same item won: replay the stored one (first answer wins).
+      const current = await this.sessionRepo.findById(sessionId);
+      if (!current || !current.answers.has(request.itemId)) {
+        throw createConflictError(`Item '${request.itemId}' has already been answered in this session`, requestId);
+      }
+      return replayStoredAnswer(current, request.itemId);
+    }
 
     const updatedAnswers = [...existingAnswers, answerRecord];
     const currentTotalScore = updatedAnswers.reduce((sum, a) => sum + a.points, 0);
@@ -213,11 +298,17 @@ export class GameDomainService {
 
   /**
    * Concludes a game session and freezes authoritative result metrics.
+   *
+   * W11-G: user `/finish` is `FinalizeGameSession` with `source: "user-finish"`, version 1 and the evidence built from
+   * the stored answers (repository order). It is one transaction (finalization + result + session completion + outbox
+   * row) and idempotent: a replay returns the committed result unchanged. The response shape and the score are the
+   * pre-Wave-11 ones (`summarizeSession` over the stored, server-computed answers).
    */
   public async finishSession(
     userId: string,
     sessionId: string,
-    requestId?: string
+    requestId?: string,
+    lineage?: GameEventLineage
   ): Promise<FinishGameSessionResponse> {
     const session = await this.sessionRepo.findById(sessionId);
     if (!session) {
@@ -228,49 +319,127 @@ export class GameDomainService {
       throw createForbiddenError("Cannot finish another user's session", requestId);
     }
 
-    // Idempotent: If already finalized, return existing result
-    const existingResult = await this.resultRepo.findBySessionId(sessionId);
-    if (existingResult) {
-      return {
-        sessionId,
-        status: "completed",
-        result: existingResult,
-        completedAt: existingResult.createdAt,
-      };
-    }
-
-    const answers = Array.from(session.answers.values());
-    const totalDurationMs = answers.reduce((sum, a) => sum + a.elapsedMs, 0);
-    const summary = summarizeSession(answers, session.items.length);
-    const completedAt = new Date();
-
-    const result: ServerGameResult = {
+    const outcome = await this.finalize({
       sessionId,
-      userId,
-      mode: session.mode,
-      scope: session.scope,
-      correctCount: summary.correctCount,
-      wrongCount: summary.wrongCount,
-      accuracy: summary.accuracy,
-      bestCombo: summary.bestCombo,
-      basePoints: summary.basePoints,
-      comboPoints: summary.comboPoints,
-      perfectBonus: summary.perfectBonus,
-      totalScore: summary.totalScore,
-      isPerfect: summary.isPerfect,
-      durationMs: totalDurationMs,
-      createdAt: completedAt.toISOString(),
-    };
-
-    await this.resultRepo.saveResult(result);
-    await this.sessionRepo.finalizeSession(sessionId, result, completedAt);
+      finalizationVersion: USER_FINISH_FINALIZATION_VERSION,
+      source: "user-finish",
+      evidenceDigest: computeEvidenceDigest(evidenceFromStoredAnswers(session)),
+      score: (locked) => ({ evidence: evidenceFromStoredAnswers(locked), scored: scoreStoredAnswers(locked) }),
+      lineage,
+      requestId,
+      legacyResultIsReplay: true,
+    });
 
     return {
       sessionId,
       status: "completed",
-      result,
-      completedAt: completedAt.toISOString(),
+      result: outcome.result,
+      completedAt: outcome.result.createdAt,
     };
+  }
+
+  /**
+   * W11-G — the directed `game-core.finalize-session` v1 command (service path, `source: "realtime-game"`): the
+   * server re-scores the evidence in evidence order against the session's stored items.
+   */
+  public async finalizeSessionCommand(
+    request: FinalizeGameSessionRequest,
+    requestId?: string,
+    lineage?: GameEventLineage
+  ): Promise<FinalizeGameSessionResponse> {
+    const evidenceDigest = computeEvidenceDigest(request.evidence);
+    const outcome = await this.finalize({
+      sessionId: request.sessionId,
+      finalizationVersion: request.finalizationVersion,
+      source: request.source,
+      evidenceDigest,
+      score: (locked, committedAt) => ({
+        evidence: request.evidence,
+        scored: rescoreEvidence(locked, request.evidence, committedAt, requestId),
+      }),
+      lineage,
+      requestId,
+      legacyResultIsReplay: false,
+    });
+
+    if (outcome.status === "COMMITTED") {
+      return {
+        sessionId: request.sessionId,
+        finalizationVersion: outcome.finalization.finalizationVersion,
+        status: "COMMITTED",
+        evidenceDigest: outcome.finalization.evidenceDigest,
+        result: outcome.result,
+      };
+    }
+    return {
+      sessionId: request.sessionId,
+      finalizationVersion: outcome.finalizationVersion ?? request.finalizationVersion,
+      status: "ALREADY_COMMITTED",
+      evidenceDigest: outcome.evidenceDigest ?? evidenceDigest,
+      result: outcome.result,
+    };
+  }
+
+  /** The shared decision table of D-W11-13 around one `commitFinalization` transaction. */
+  private async finalize(attempt: FinalizeAttempt & { legacyResultIsReplay: boolean }): Promise<FinalizeOutcome> {
+    const plan = (session: ServerGameSession): FinalizationPlan => {
+      if (!FINALIZABLE_STATUSES.has(session.status)) {
+        throw sessionNotFinalizable(session.status, attempt.requestId);
+      }
+      const committedAt = this.clock();
+      const { evidence, scored } = attempt.score(session, committedAt);
+      const finalization: FinalizationRecord = {
+        sessionId: session.id,
+        finalizationVersion: attempt.finalizationVersion,
+        evidenceDigest: computeEvidenceDigest(evidence),
+        source: attempt.source,
+        committedAt,
+      };
+      const result = buildResult(session, scored, committedAt);
+      const envelope = buildGameSessionCompletedEnvelope({ finalization, result, lineage: attempt.lineage });
+      return { finalization, result, outbox: buildGameOutboxRow(envelope, committedAt) };
+    };
+
+    const outcome: CommitFinalizationOutcome = await this.sessionRepo.commitFinalization({
+      sessionId: attempt.sessionId,
+      resultRepo: this.resultRepo,
+      plan,
+    });
+
+    switch (outcome.kind) {
+      case "committed":
+        return { status: "COMMITTED", finalization: outcome.finalization, result: outcome.result };
+      case "existing": {
+        const decision = decideAgainstExisting(
+          outcome.finalization,
+          attempt.finalizationVersion,
+          attempt.evidenceDigest
+        );
+        if (decision.kind === "conflict" || !outcome.result) {
+          this.finalizeMetrics.increment("conflict");
+          throw finalizationConflict(outcome.finalization.finalizationVersion, attempt.requestId);
+        }
+        this.finalizeMetrics.increment("replay");
+        return {
+          status: "ALREADY_COMMITTED",
+          finalizationVersion: outcome.finalization.finalizationVersion,
+          evidenceDigest: outcome.finalization.evidenceDigest,
+          result: outcome.result,
+        };
+      }
+      case "legacy-result":
+        if (attempt.legacyResultIsReplay) {
+          return { status: "ALREADY_COMMITTED", finalizationVersion: null, evidenceDigest: null, result: outcome.result };
+        }
+        this.finalizeMetrics.increment("conflict");
+        throw finalizationConflict(null, attempt.requestId);
+      case "not-found":
+        throw new FinalizationError({
+          finalizeCode: "SESSION_NOT_FOUND",
+          message: `Game session '${attempt.sessionId}' not found`,
+          requestId: attempt.requestId,
+        });
+    }
   }
 
   /**

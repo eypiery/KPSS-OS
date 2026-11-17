@@ -32,6 +32,7 @@ import {
   PostgresGameSessionRepository,
   PostgresGameResultRepository,
 } from "./db/postgres-repository.js";
+import { FinalizeMetrics } from "./domain/finalize-metrics.js";
 
 export interface GameAppOptions {
   config?: Partial<GameApiConfig>;
@@ -57,6 +58,8 @@ export interface GameAppInstance {
   sessionRepo: GameSessionRepository;
   resultRepo: GameResultRepository;
   gameService: GameDomainService;
+  /** W11-G — the game-api-local `game_finalize_duplicates_total` counter (`snapshot()`). */
+  finalizeMetrics: FinalizeMetrics;
   close: () => Promise<void>;
 }
 
@@ -103,6 +106,23 @@ export function createGameApp(options?: GameAppOptions | Partial<GameApiConfig>)
     ...customConfig,
   };
 
+  // W11-G (D-W11-6) — fail closed in production: never fall back silently to in-memory persistence or mock questions.
+  // An injected client/repository/provider is an explicit choice, not a silent fallback.
+  if (config.environment === "production") {
+    const persistenceConfigured =
+      Boolean(config.databaseUrl) || Boolean(customSql) || Boolean(customSessionRepo && customResultRepo);
+    if (!persistenceConfigured) {
+      throw new Error(
+        "createGameApp: GAME_DATABASE_URL is required in production; the in-memory fallback is disabled."
+      );
+    }
+    if (!customQuestionProvider && !config.contentApiBaseUrl) {
+      throw new Error(
+        "createGameApp: CONTENT_API_BASE_URL is required in production; the mock question fallback is disabled."
+      );
+    }
+  }
+
   const startTime = Date.now();
   const logger = customLogger ?? createLogger(config.serviceName, { env: config.environment });
   const server = new HttpServer({ serviceName: config.serviceName, logger });
@@ -128,6 +148,7 @@ export function createGameApp(options?: GameAppOptions | Partial<GameApiConfig>)
     });
   }
 
+  const usesMockQuestions = !customQuestionProvider && !config.contentApiBaseUrl;
   const questionProvider =
     customQuestionProvider ??
     (config.contentApiBaseUrl
@@ -147,7 +168,7 @@ export function createGameApp(options?: GameAppOptions | Partial<GameApiConfig>)
 
   const gameService =
     customGameService ??
-    new GameDomainService(sessionRepo, resultRepo, questionProvider);
+    new GameDomainService(sessionRepo, resultRepo, questionProvider, { finalizeMetrics: new FinalizeMetrics() });
 
   // RED (Rate/Errors/Duration) instrumentation on the common HTTP request seam.
   // Registered BEFORE auth so auth-rejected requests are still observed. The
@@ -160,7 +181,7 @@ export function createGameApp(options?: GameAppOptions | Partial<GameApiConfig>)
   // Attach optional auth middleware: parses Authorization Bearer header if present
   server.use(createAuthMiddleware(verifier, { optional: true }));
 
-  registerRoutes(server, config, startTime, healthManager, gameService);
+  registerRoutes(server, config, startTime, healthManager, gameService, { mockQuestions: usesMockQuestions });
 
   const close = async (): Promise<void> => {
     await server.close();
@@ -181,6 +202,7 @@ export function createGameApp(options?: GameAppOptions | Partial<GameApiConfig>)
     sessionRepo,
     resultRepo,
     gameService,
+    finalizeMetrics: gameService.finalizeMetrics,
     close,
   };
 }

@@ -68,3 +68,19 @@ export interface ServerGameResultSummary {
 }
 
 export type ServerGameResult = GameResultDto;
+
+/** W11-G — the provenance of a finalization (`game-core.finalize-session` v1 `source`). */
+export type FinalizationSource = "user-finish" | "realtime-game";
+
+/**
+ * W11-G — one committed finalization (`game_session_finalizations` row). There is at most one per session: the first
+ * commit wins and every later command is compared against it (D-W11-13).
+ */
+export interface FinalizationRecord {
+  sessionId: string;
+  finalizationVersion: number;
+  /** sha256 hex over the order-preserving canonical JSON of the evidence. */
+  evidenceDigest: string;
+  source: FinalizationSource;
+  committedAt: Date;
+}

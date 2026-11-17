@@ -3,10 +3,11 @@
  */
 
 import { HealthCheckManager, type HttpServer } from "@kpss/service-core";
-import { registerHealthRoutes } from "./health.js";
+import { registerHealthRoutes, type GameFallbackReport } from "./health.js";
 import { registerMetaRoutes } from "./meta.js";
 import { registerSessionRoutes } from "./session.js";
 import { registerSessionApiRoutes } from "./sessions.js";
+import { registerInternalFinalizeRoutes } from "./internal-finalize.js";
 import type { GameApiConfig } from "../config.js";
 import type { GameDomainService } from "../domain/game-service.js";
 
@@ -15,10 +16,12 @@ export function registerRoutes(
   config: GameApiConfig,
   startTime: number,
   healthManager: HealthCheckManager,
-  gameService: GameDomainService
+  gameService: GameDomainService,
+  fallbacks: GameFallbackReport = { mockQuestions: false }
 ): void {
-  registerHealthRoutes(server, healthManager, config.serviceName, startTime);
+  registerHealthRoutes(server, healthManager, config.serviceName, startTime, fallbacks);
   registerMetaRoutes(server, config, startTime);
   registerSessionRoutes(server);
   registerSessionApiRoutes(server, gameService);
+  registerInternalFinalizeRoutes(server, config, gameService);
 }
