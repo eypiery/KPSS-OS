@@ -634,3 +634,6 @@ Never stash or revert another agent's files.
 | 22 | R2 Maven serialization | Accepted | §3.4a binding mitigation (one foundation install, T15 filters, module-local tests, one filtered app run per agent, gate binding). |
 | 23 | C's regeneration churns foundation for W6-X | Accepted in substance | Moot for W6 R3 (C moved). In R2 C commits first and its generated output is frozen (§3.2, §3.4a). |
 | 24 | Missed window merges | Partly adopted | (1) L leaves W6 R2, but for the W6 R3 free slot, not B's window (B moved to R2). (2) K paired with D (agent DK) and C with B (agent CB). X stays in R3 because it needs P and R, and R2's eighth slot is the reserve for a displaced L. (3) R3 spare slots are now fix-agent reserve, not offered to Wave 10/11. |
+
+### Early rider W9-L (ran in SW2a, 2026-11-18)
+- **L-1 (clock pin, accepted):** `W9_GOLDEN_CLOCK = 2026-11-18T00:00:00.000Z` pins argument-less `new Date()` during the capture; it reaches only `GET /v1/exams/export $.exportedAt` (proved by a second capture under another clock). Accepted instead of a normalization rule, because it keeps the golden byte-exact. G0-R1 item 1 (W6 R2 committed) was waived for L: it needs no W6 code (CROSS_WAVE_SCHEDULE early-rider deviation).
