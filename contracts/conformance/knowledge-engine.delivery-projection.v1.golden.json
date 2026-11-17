@@ -1,0 +1,3479 @@
+{
+  "$comment": "W6-K golden vectors for the fail-closed Knowledge Engine delivery projection ke-delivery-v1 (WAVE6_EXECUTION_BRIEF §2 T9, §4 W6-K; D-W6-6). `input.body` is a KePublishedArtifactBody (content_version.body); `input.blockCvRows` are the candidate block content-version rows of a page. `expected` is the outcome: DELIVERABLE with the exact `deliveryBody`, `deliveryHash` (sha256 hex of the RFC 8785 canonical JSON of deliveryBody) and `resolvedBlocks`, or NOT_DELIVERABLE with a stable `reason`. `typeTable` records, per ratified type (28 = 1 assessment projection + 1 quiz allow-list + 3 held + 23 verbatim), its ratified plane, its Block_Types.md 'Required Fields' line, the ratified required fields the fixture body carries, and the outcome. `sentinels` are leak canaries planted only in stripped / held material; they must never appear in a deliveryBody. Assessments are projected with no edge rows (edges: []). Expected outputs were computed by the TypeScript mirror projectKeForDelivery and are verified independently by the Spring DeliveryProjectionTest. Synthetic data only.",
+  "deliveryProjectionVersion": "ke-delivery-v1",
+  "sentinelMarker": "LEAK-CANARY",
+  "breakdown": {
+    "ratified": 28,
+    "assessmentProjection": 1,
+    "quizAllowList": 1,
+    "held": 3,
+    "verbatim": 23
+  },
+  "typeTable": [
+    {
+      "type": "definition",
+      "ratifiedPlane": "knowledge",
+      "treatment": "VERBATIM",
+      "blockTypesRequiredFieldsLine": 342,
+      "requiredFields": [
+        "term",
+        "canonical_definition",
+        "genus_differentia"
+      ],
+      "expectedOutcome": "DELIVERABLE",
+      "expectedReason": null,
+      "vector": "type-definition"
+    },
+    {
+      "type": "concept",
+      "ratifiedPlane": "knowledge",
+      "treatment": "VERBATIM",
+      "blockTypesRequiredFieldsLine": 384,
+      "requiredFields": [
+        "primary_concept",
+        "mental_model"
+      ],
+      "expectedOutcome": "DELIVERABLE",
+      "expectedReason": null,
+      "vector": "type-concept"
+    },
+    {
+      "type": "explanation",
+      "ratifiedPlane": "knowledge",
+      "treatment": "VERBATIM",
+      "blockTypesRequiredFieldsLine": 426,
+      "requiredFields": [
+        "explains",
+        "causal_chain"
+      ],
+      "expectedOutcome": "DELIVERABLE",
+      "expectedReason": null,
+      "vector": "type-explanation"
+    },
+    {
+      "type": "rule",
+      "ratifiedPlane": "knowledge",
+      "treatment": "VERBATIM",
+      "blockTypesRequiredFieldsLine": 468,
+      "requiredFields": [
+        "rule_statement",
+        "scope_conditions",
+        "exceptions"
+      ],
+      "expectedOutcome": "DELIVERABLE",
+      "expectedReason": null,
+      "vector": "type-rule"
+    },
+    {
+      "type": "formula",
+      "ratifiedPlane": "knowledge",
+      "treatment": "VERBATIM",
+      "blockTypesRequiredFieldsLine": 510,
+      "requiredFields": [
+        "formula_expression",
+        "variables",
+        "units"
+      ],
+      "expectedOutcome": "DELIVERABLE",
+      "expectedReason": null,
+      "vector": "type-formula"
+    },
+    {
+      "type": "comparison",
+      "ratifiedPlane": "knowledge",
+      "treatment": "VERBATIM",
+      "blockTypesRequiredFieldsLine": 552,
+      "requiredFields": [
+        "compared_items",
+        "dimensions"
+      ],
+      "expectedOutcome": "DELIVERABLE",
+      "expectedReason": null,
+      "vector": "type-comparison"
+    },
+    {
+      "type": "example",
+      "ratifiedPlane": "knowledge",
+      "treatment": "VERBATIM",
+      "blockTypesRequiredFieldsLine": 636,
+      "requiredFields": [
+        "illustrated_concept",
+        "instance",
+        "exampleOf_edge"
+      ],
+      "expectedOutcome": "DELIVERABLE",
+      "expectedReason": null,
+      "vector": "type-example"
+    },
+    {
+      "type": "timeline",
+      "ratifiedPlane": "knowledge",
+      "treatment": "VERBATIM",
+      "blockTypesRequiredFieldsLine": 724,
+      "requiredFields": [
+        "events",
+        "order"
+      ],
+      "expectedOutcome": "DELIVERABLE",
+      "expectedReason": null,
+      "vector": "type-timeline"
+    },
+    {
+      "type": "map_reference",
+      "ratifiedPlane": "knowledge",
+      "treatment": "VERBATIM",
+      "blockTypesRequiredFieldsLine": 964,
+      "requiredFields": [
+        "spatial_ref",
+        "located_elements",
+        "alt_text"
+      ],
+      "expectedOutcome": "DELIVERABLE",
+      "expectedReason": null,
+      "vector": "type-map_reference"
+    },
+    {
+      "type": "procedure",
+      "ratifiedPlane": "knowledge",
+      "treatment": "VERBATIM",
+      "blockTypesRequiredFieldsLine": 1052,
+      "requiredFields": [
+        "steps",
+        "preconditions",
+        "postcondition"
+      ],
+      "expectedOutcome": "DELIVERABLE",
+      "expectedReason": null,
+      "vector": "type-procedure"
+    },
+    {
+      "type": "assessment",
+      "ratifiedPlane": "knowledge",
+      "treatment": "ASSESSMENT_PROJECTION",
+      "blockTypesRequiredFieldsLine": 1216,
+      "requiredFields": [
+        "stem",
+        "measured_lo",
+        "correct_answer",
+        "answer_rationale"
+      ],
+      "expectedOutcome": "DELIVERABLE",
+      "expectedReason": null,
+      "vector": "type-assessment"
+    },
+    {
+      "type": "summary",
+      "ratifiedPlane": "knowledge",
+      "treatment": "VERBATIM",
+      "blockTypesRequiredFieldsLine": 1468,
+      "requiredFields": [
+        "summarized_refs",
+        "key_points"
+      ],
+      "expectedOutcome": "DELIVERABLE",
+      "expectedReason": null,
+      "vector": "type-summary"
+    },
+    {
+      "type": "reference",
+      "ratifiedPlane": "knowledge",
+      "treatment": "VERBATIM",
+      "blockTypesRequiredFieldsLine": 594,
+      "requiredFields": [
+        "source_identity",
+        "cited_fact_nodes"
+      ],
+      "expectedOutcome": "DELIVERABLE",
+      "expectedReason": null,
+      "vector": "type-reference"
+    },
+    {
+      "type": "table",
+      "ratifiedPlane": "knowledge",
+      "treatment": "VERBATIM",
+      "blockTypesRequiredFieldsLine": 682,
+      "requiredFields": [
+        "columns",
+        "rows",
+        "caption"
+      ],
+      "expectedOutcome": "DELIVERABLE",
+      "expectedReason": null,
+      "vector": "type-table"
+    },
+    {
+      "type": "diagram",
+      "ratifiedPlane": "knowledge",
+      "treatment": "VERBATIM",
+      "blockTypesRequiredFieldsLine": 764,
+      "requiredFields": [
+        "visual_ref",
+        "alt_text",
+        "described_elements"
+      ],
+      "expectedOutcome": "DELIVERABLE",
+      "expectedReason": null,
+      "vector": "type-diagram"
+    },
+    {
+      "type": "decision_tree",
+      "ratifiedPlane": "knowledge",
+      "treatment": "VERBATIM",
+      "blockTypesRequiredFieldsLine": 804,
+      "requiredFields": [
+        "root_question",
+        "branches",
+        "outcomes"
+      ],
+      "expectedOutcome": "DELIVERABLE",
+      "expectedReason": null,
+      "vector": "type-decision_tree"
+    },
+    {
+      "type": "flow",
+      "ratifiedPlane": "knowledge",
+      "treatment": "VERBATIM",
+      "blockTypesRequiredFieldsLine": 844,
+      "requiredFields": [
+        "stages",
+        "transitions",
+        "start",
+        "end"
+      ],
+      "expectedOutcome": "DELIVERABLE",
+      "expectedReason": null,
+      "vector": "type-flow"
+    },
+    {
+      "type": "visual_note",
+      "ratifiedPlane": "knowledge",
+      "treatment": "VERBATIM",
+      "blockTypesRequiredFieldsLine": 884,
+      "requiredFields": [
+        "anchor_visual_ref",
+        "note_text",
+        "alt_text"
+      ],
+      "expectedOutcome": "DELIVERABLE",
+      "expectedReason": null,
+      "vector": "type-visual_note"
+    },
+    {
+      "type": "checklist",
+      "ratifiedPlane": "knowledge",
+      "treatment": "VERBATIM",
+      "blockTypesRequiredFieldsLine": 924,
+      "requiredFields": [
+        "items",
+        "completion_criterion"
+      ],
+      "expectedOutcome": "DELIVERABLE",
+      "expectedReason": null,
+      "vector": "type-checklist"
+    },
+    {
+      "type": "worked_example",
+      "ratifiedPlane": "knowledge",
+      "treatment": "HELD",
+      "blockTypesRequiredFieldsLine": 1008,
+      "requiredFields": [
+        "problem_statement",
+        "solution_steps",
+        "applied_refs",
+        "variable_binding",
+        "final_answer"
+      ],
+      "expectedOutcome": "NOT_DELIVERABLE",
+      "expectedReason": "BLOCK_TYPE_HELD",
+      "vector": "type-worked_example"
+    },
+    {
+      "type": "strategy",
+      "ratifiedPlane": "knowledge",
+      "treatment": "VERBATIM",
+      "blockTypesRequiredFieldsLine": 1092,
+      "requiredFields": [
+        "problem_class",
+        "strategy_steps_or_heuristics",
+        "applicability_conditions"
+      ],
+      "expectedOutcome": "DELIVERABLE",
+      "expectedReason": null,
+      "vector": "type-strategy"
+    },
+    {
+      "type": "memory_technique",
+      "ratifiedPlane": "knowledge",
+      "treatment": "VERBATIM",
+      "blockTypesRequiredFieldsLine": 1132,
+      "requiredFields": [
+        "target_facts",
+        "technique",
+        "mapping"
+      ],
+      "expectedOutcome": "DELIVERABLE",
+      "expectedReason": null,
+      "vector": "type-memory_technique"
+    },
+    {
+      "type": "tip",
+      "ratifiedPlane": "knowledge",
+      "treatment": "VERBATIM",
+      "blockTypesRequiredFieldsLine": 1172,
+      "requiredFields": [
+        "tip_text",
+        "context_ref"
+      ],
+      "expectedOutcome": "DELIVERABLE",
+      "expectedReason": null,
+      "vector": "type-tip"
+    },
+    {
+      "type": "quiz",
+      "ratifiedPlane": "meta_content",
+      "treatment": "QUIZ_ALLOW_LIST",
+      "blockTypesRequiredFieldsLine": 1258,
+      "requiredFields": [
+        "assessment_refs",
+        "coverage",
+        "scoring_policy"
+      ],
+      "expectedOutcome": "DELIVERABLE",
+      "expectedReason": null,
+      "vector": "type-quiz"
+    },
+    {
+      "type": "question_type",
+      "ratifiedPlane": "meta_content",
+      "treatment": "HELD",
+      "blockTypesRequiredFieldsLine": 1300,
+      "requiredFields": [
+        "pattern_name",
+        "structure",
+        "measured_skill",
+        "authoring_rules"
+      ],
+      "expectedOutcome": "NOT_DELIVERABLE",
+      "expectedReason": "META_CONTENT_NOT_DELIVERABLE",
+      "vector": "type-question_type"
+    },
+    {
+      "type": "prerequisite",
+      "ratifiedPlane": "knowledge",
+      "treatment": "VERBATIM",
+      "blockTypesRequiredFieldsLine": 1346,
+      "requiredFields": [],
+      "expectedOutcome": "DELIVERABLE",
+      "expectedReason": null,
+      "vector": "type-prerequisite"
+    },
+    {
+      "type": "warning",
+      "ratifiedPlane": "knowledge",
+      "treatment": "VERBATIM",
+      "blockTypesRequiredFieldsLine": 1386,
+      "requiredFields": [
+        "warning_text",
+        "context_ref",
+        "risk"
+      ],
+      "expectedOutcome": "DELIVERABLE",
+      "expectedReason": null,
+      "vector": "type-warning"
+    },
+    {
+      "type": "common_mistake",
+      "ratifiedPlane": "knowledge",
+      "treatment": "HELD",
+      "blockTypesRequiredFieldsLine": 1426,
+      "requiredFields": [
+        "wrong_belief",
+        "why_wrong",
+        "correct_version",
+        "misconception_edge"
+      ],
+      "expectedOutcome": "NOT_DELIVERABLE",
+      "expectedReason": "BLOCK_TYPE_HELD",
+      "vector": "type-common_mistake"
+    }
+  ],
+  "vectors": [
+    {
+      "name": "type-definition",
+      "group": "ratified-type",
+      "input": {
+        "body": {
+          "kind": "block",
+          "artifactId": "00000000-0000-4000-8000-b00000000001",
+          "type": "definition",
+          "plane": "knowledge",
+          "subject": "tarih",
+          "scope": "KPSS/tr-TR",
+          "supportsRef": null,
+          "version": "1.0.0",
+          "body": {
+            "term": "Tanzimat Fermanı",
+            "canonical_definition": {
+              "factNodeId": "00000000-0000-4000-8000-0000000f0001"
+            },
+            "genus_differentia": "Bir ferman; 1839'da ilan edilen reform belgesi (sentetik)."
+          },
+          "learningObjectiveIds": [
+            "00000000-0000-4000-8000-0000000a0001"
+          ],
+          "conceptIds": [
+            "00000000-0000-4000-8000-0000000c0001"
+          ],
+          "factRefs": [
+            {
+              "factNodeId": "00000000-0000-4000-8000-0000000f0001",
+              "resolutionMode": "pinned"
+            }
+          ],
+          "quizAssessmentBlockIds": null
+        },
+        "blockCvRows": []
+      },
+      "sentinels": [],
+      "expected": {
+        "outcome": "DELIVERABLE",
+        "artifactKind": "block",
+        "deliveryBody": {
+          "type": "definition",
+          "body": {
+            "term": "Tanzimat Fermanı",
+            "canonical_definition": {
+              "factNodeId": "00000000-0000-4000-8000-0000000f0001"
+            },
+            "genus_differentia": "Bir ferman; 1839'da ilan edilen reform belgesi (sentetik)."
+          }
+        },
+        "deliveryHash": "54ab819ee3c65ce48d5f765bb5511caab103e985df0b1c6664facd80aa90937e",
+        "resolvedBlocks": []
+      }
+    },
+    {
+      "name": "type-concept",
+      "group": "ratified-type",
+      "input": {
+        "body": {
+          "kind": "block",
+          "artifactId": "00000000-0000-4000-8000-b00000000002",
+          "type": "concept",
+          "plane": "knowledge",
+          "subject": "tarih",
+          "scope": "KPSS/tr-TR",
+          "supportsRef": null,
+          "version": "1.0.0",
+          "body": {
+            "primary_concept": "00000000-0000-4000-8000-0000000c0001",
+            "mental_model": "Merkezileşme ile yerelleşme arasındaki gerilim (sentetik).",
+            "context": [
+              "Bağlam cümlesi (sentetik)."
+            ]
+          },
+          "learningObjectiveIds": [
+            "00000000-0000-4000-8000-0000000a0001"
+          ],
+          "conceptIds": [
+            "00000000-0000-4000-8000-0000000c0001"
+          ],
+          "factRefs": [
+            {
+              "factNodeId": "00000000-0000-4000-8000-0000000f0001",
+              "resolutionMode": "pinned"
+            }
+          ],
+          "quizAssessmentBlockIds": null
+        },
+        "blockCvRows": []
+      },
+      "sentinels": [],
+      "expected": {
+        "outcome": "DELIVERABLE",
+        "artifactKind": "block",
+        "deliveryBody": {
+          "type": "concept",
+          "body": {
+            "primary_concept": "00000000-0000-4000-8000-0000000c0001",
+            "mental_model": "Merkezileşme ile yerelleşme arasındaki gerilim (sentetik).",
+            "context": [
+              "Bağlam cümlesi (sentetik)."
+            ]
+          }
+        },
+        "deliveryHash": "bdbde01dc24c5743bef317680625cb62cd1213cadf56b2e91fb496c42a2b9f15",
+        "resolvedBlocks": []
+      }
+    },
+    {
+      "name": "type-explanation",
+      "group": "ratified-type",
+      "input": {
+        "body": {
+          "kind": "block",
+          "artifactId": "00000000-0000-4000-8000-b00000000003",
+          "type": "explanation",
+          "plane": "knowledge",
+          "subject": "tarih",
+          "scope": "KPSS/tr-TR",
+          "supportsRef": null,
+          "version": "1.0.0",
+          "body": {
+            "explains": "00000000-0000-4000-8000-0000000c0001",
+            "causal_chain": [
+              "Mali bunalım",
+              "Reform ihtiyacı",
+              "Ferman"
+            ]
+          },
+          "learningObjectiveIds": [
+            "00000000-0000-4000-8000-0000000a0001"
+          ],
+          "conceptIds": [
+            "00000000-0000-4000-8000-0000000c0001"
+          ],
+          "factRefs": [
+            {
+              "factNodeId": "00000000-0000-4000-8000-0000000f0001",
+              "resolutionMode": "pinned"
+            }
+          ],
+          "quizAssessmentBlockIds": null
+        },
+        "blockCvRows": []
+      },
+      "sentinels": [],
+      "expected": {
+        "outcome": "DELIVERABLE",
+        "artifactKind": "block",
+        "deliveryBody": {
+          "type": "explanation",
+          "body": {
+            "explains": "00000000-0000-4000-8000-0000000c0001",
+            "causal_chain": [
+              "Mali bunalım",
+              "Reform ihtiyacı",
+              "Ferman"
+            ]
+          }
+        },
+        "deliveryHash": "cccd4534f2339510fc21fa1344b2787a45db1ddb524dfea9a98d9e019a8a231e",
+        "resolvedBlocks": []
+      }
+    },
+    {
+      "name": "type-rule",
+      "group": "ratified-type",
+      "input": {
+        "body": {
+          "kind": "block",
+          "artifactId": "00000000-0000-4000-8000-b00000000004",
+          "type": "rule",
+          "plane": "knowledge",
+          "subject": "tarih",
+          "scope": "KPSS/tr-TR",
+          "supportsRef": null,
+          "version": "1.0.0",
+          "body": {
+            "rule_statement": {
+              "factNodeId": "00000000-0000-4000-8000-0000000f0001"
+            },
+            "scope_conditions": [
+              "Yalnızca KPSS kapsamı"
+            ],
+            "exceptions": "istisna yok"
+          },
+          "learningObjectiveIds": [
+            "00000000-0000-4000-8000-0000000a0001"
+          ],
+          "conceptIds": [
+            "00000000-0000-4000-8000-0000000c0001"
+          ],
+          "factRefs": [
+            {
+              "factNodeId": "00000000-0000-4000-8000-0000000f0001",
+              "resolutionMode": "pinned"
+            }
+          ],
+          "quizAssessmentBlockIds": null
+        },
+        "blockCvRows": []
+      },
+      "sentinels": [],
+      "expected": {
+        "outcome": "DELIVERABLE",
+        "artifactKind": "block",
+        "deliveryBody": {
+          "type": "rule",
+          "body": {
+            "rule_statement": {
+              "factNodeId": "00000000-0000-4000-8000-0000000f0001"
+            },
+            "scope_conditions": [
+              "Yalnızca KPSS kapsamı"
+            ],
+            "exceptions": "istisna yok"
+          }
+        },
+        "deliveryHash": "e08844e72a23d8a0bd07b80a2cc5bf68730313578f8dfea608bb550832494fc8",
+        "resolvedBlocks": []
+      }
+    },
+    {
+      "name": "type-formula",
+      "group": "ratified-type",
+      "input": {
+        "body": {
+          "kind": "block",
+          "artifactId": "00000000-0000-4000-8000-b00000000005",
+          "type": "formula",
+          "plane": "knowledge",
+          "subject": "tarih",
+          "scope": "KPSS/tr-TR",
+          "supportsRef": null,
+          "version": "1.0.0",
+          "body": {
+            "formula_expression": {
+              "factNodeId": "00000000-0000-4000-8000-0000000f0001"
+            },
+            "variables": [
+              {
+                "name": "v",
+                "meaning": "hız"
+              },
+              {
+                "name": "t",
+                "meaning": "zaman"
+              }
+            ],
+            "units": [
+              "m/s",
+              "s"
+            ]
+          },
+          "learningObjectiveIds": [
+            "00000000-0000-4000-8000-0000000a0001"
+          ],
+          "conceptIds": [
+            "00000000-0000-4000-8000-0000000c0001"
+          ],
+          "factRefs": [
+            {
+              "factNodeId": "00000000-0000-4000-8000-0000000f0001",
+              "resolutionMode": "pinned"
+            }
+          ],
+          "quizAssessmentBlockIds": null
+        },
+        "blockCvRows": []
+      },
+      "sentinels": [],
+      "expected": {
+        "outcome": "DELIVERABLE",
+        "artifactKind": "block",
+        "deliveryBody": {
+          "type": "formula",
+          "body": {
+            "formula_expression": {
+              "factNodeId": "00000000-0000-4000-8000-0000000f0001"
+            },
+            "variables": [
+              {
+                "name": "v",
+                "meaning": "hız"
+              },
+              {
+                "name": "t",
+                "meaning": "zaman"
+              }
+            ],
+            "units": [
+              "m/s",
+              "s"
+            ]
+          }
+        },
+        "deliveryHash": "b005125e1e61f05a8c564f4a869898c17d45390eb41c034763878a53b8e4aacf",
+        "resolvedBlocks": []
+      }
+    },
+    {
+      "name": "type-comparison",
+      "group": "ratified-type",
+      "input": {
+        "body": {
+          "kind": "block",
+          "artifactId": "00000000-0000-4000-8000-b00000000006",
+          "type": "comparison",
+          "plane": "knowledge",
+          "subject": "tarih",
+          "scope": "KPSS/tr-TR",
+          "supportsRef": null,
+          "version": "1.0.0",
+          "body": {
+            "compared_items": [
+              "00000000-0000-4000-8000-0000000c0001",
+              "00000000-0000-4000-8000-0000000c0002"
+            ],
+            "dimensions": [
+              "dönem",
+              "kapsam"
+            ],
+            "cells": [
+              [
+                "1839",
+                "1856"
+              ],
+              [
+                "genel",
+                "gayrimüslim"
+              ]
+            ]
+          },
+          "learningObjectiveIds": [
+            "00000000-0000-4000-8000-0000000a0001"
+          ],
+          "conceptIds": [
+            "00000000-0000-4000-8000-0000000c0001"
+          ],
+          "factRefs": [
+            {
+              "factNodeId": "00000000-0000-4000-8000-0000000f0001",
+              "resolutionMode": "pinned"
+            }
+          ],
+          "quizAssessmentBlockIds": null
+        },
+        "blockCvRows": []
+      },
+      "sentinels": [],
+      "expected": {
+        "outcome": "DELIVERABLE",
+        "artifactKind": "block",
+        "deliveryBody": {
+          "type": "comparison",
+          "body": {
+            "compared_items": [
+              "00000000-0000-4000-8000-0000000c0001",
+              "00000000-0000-4000-8000-0000000c0002"
+            ],
+            "dimensions": [
+              "dönem",
+              "kapsam"
+            ],
+            "cells": [
+              [
+                "1839",
+                "1856"
+              ],
+              [
+                "genel",
+                "gayrimüslim"
+              ]
+            ]
+          }
+        },
+        "deliveryHash": "f8588fe608e7cc7bd1c4fe108e685617f673a34185ac2750a864bb56d578d347",
+        "resolvedBlocks": []
+      }
+    },
+    {
+      "name": "type-example",
+      "group": "ratified-type",
+      "input": {
+        "body": {
+          "kind": "block",
+          "artifactId": "00000000-0000-4000-8000-b00000000007",
+          "type": "example",
+          "plane": "knowledge",
+          "subject": "tarih",
+          "scope": "KPSS/tr-TR",
+          "supportsRef": null,
+          "version": "1.0.0",
+          "body": {
+            "illustrated_concept": "00000000-0000-4000-8000-0000000c0001",
+            "instance": "1876 Kanun-i Esasi (sentetik örnek).",
+            "exampleOf_edge": "00000000-0000-4000-8000-0000000c0001"
+          },
+          "learningObjectiveIds": [
+            "00000000-0000-4000-8000-0000000a0001"
+          ],
+          "conceptIds": [
+            "00000000-0000-4000-8000-0000000c0001"
+          ],
+          "factRefs": [
+            {
+              "factNodeId": "00000000-0000-4000-8000-0000000f0001",
+              "resolutionMode": "pinned"
+            }
+          ],
+          "quizAssessmentBlockIds": null
+        },
+        "blockCvRows": []
+      },
+      "sentinels": [],
+      "expected": {
+        "outcome": "DELIVERABLE",
+        "artifactKind": "block",
+        "deliveryBody": {
+          "type": "example",
+          "body": {
+            "illustrated_concept": "00000000-0000-4000-8000-0000000c0001",
+            "instance": "1876 Kanun-i Esasi (sentetik örnek).",
+            "exampleOf_edge": "00000000-0000-4000-8000-0000000c0001"
+          }
+        },
+        "deliveryHash": "253852276786cf76c60dc6dcc3d5f6f10607f7bc579d0f119a8c941f68230f50",
+        "resolvedBlocks": []
+      }
+    },
+    {
+      "name": "type-timeline",
+      "group": "ratified-type",
+      "input": {
+        "body": {
+          "kind": "block",
+          "artifactId": "00000000-0000-4000-8000-b00000000008",
+          "type": "timeline",
+          "plane": "knowledge",
+          "subject": "tarih",
+          "scope": "KPSS/tr-TR",
+          "supportsRef": null,
+          "version": "1.0.0",
+          "body": {
+            "events": [
+              {
+                "date": "1839",
+                "event": "Tanzimat",
+                "factNodeId": "00000000-0000-4000-8000-0000000f0001"
+              },
+              {
+                "date": "1856",
+                "event": "Islahat",
+                "factNodeId": "00000000-0000-4000-8000-0000000f0001"
+              }
+            ],
+            "order": "ascending"
+          },
+          "learningObjectiveIds": [
+            "00000000-0000-4000-8000-0000000a0001"
+          ],
+          "conceptIds": [
+            "00000000-0000-4000-8000-0000000c0001"
+          ],
+          "factRefs": [
+            {
+              "factNodeId": "00000000-0000-4000-8000-0000000f0001",
+              "resolutionMode": "pinned"
+            }
+          ],
+          "quizAssessmentBlockIds": null
+        },
+        "blockCvRows": []
+      },
+      "sentinels": [],
+      "expected": {
+        "outcome": "DELIVERABLE",
+        "artifactKind": "block",
+        "deliveryBody": {
+          "type": "timeline",
+          "body": {
+            "events": [
+              {
+                "date": "1839",
+                "event": "Tanzimat",
+                "factNodeId": "00000000-0000-4000-8000-0000000f0001"
+              },
+              {
+                "date": "1856",
+                "event": "Islahat",
+                "factNodeId": "00000000-0000-4000-8000-0000000f0001"
+              }
+            ],
+            "order": "ascending"
+          }
+        },
+        "deliveryHash": "393bfd4b52225e7731c162ec4b6c61776778eea80efc3e00f3556858b48c7275",
+        "resolvedBlocks": []
+      }
+    },
+    {
+      "name": "type-map_reference",
+      "group": "ratified-type",
+      "input": {
+        "body": {
+          "kind": "block",
+          "artifactId": "00000000-0000-4000-8000-b00000000009",
+          "type": "map_reference",
+          "plane": "knowledge",
+          "subject": "tarih",
+          "scope": "KPSS/tr-TR",
+          "supportsRef": null,
+          "version": "1.0.0",
+          "body": {
+            "spatial_ref": "media:harita-0001",
+            "located_elements": [
+              "00000000-0000-4000-8000-0000000c0001"
+            ],
+            "alt_text": "Anadolu'nun batısında bir nokta (sentetik)."
+          },
+          "learningObjectiveIds": [
+            "00000000-0000-4000-8000-0000000a0001"
+          ],
+          "conceptIds": [
+            "00000000-0000-4000-8000-0000000c0001"
+          ],
+          "factRefs": [
+            {
+              "factNodeId": "00000000-0000-4000-8000-0000000f0001",
+              "resolutionMode": "pinned"
+            }
+          ],
+          "quizAssessmentBlockIds": null
+        },
+        "blockCvRows": []
+      },
+      "sentinels": [],
+      "expected": {
+        "outcome": "DELIVERABLE",
+        "artifactKind": "block",
+        "deliveryBody": {
+          "type": "map_reference",
+          "body": {
+            "spatial_ref": "media:harita-0001",
+            "located_elements": [
+              "00000000-0000-4000-8000-0000000c0001"
+            ],
+            "alt_text": "Anadolu'nun batısında bir nokta (sentetik)."
+          }
+        },
+        "deliveryHash": "f79836fc37844316854e64b2c2c165a18003d71ff7154fa8e30dcfbe4a60dad0",
+        "resolvedBlocks": []
+      }
+    },
+    {
+      "name": "type-procedure",
+      "group": "ratified-type",
+      "input": {
+        "body": {
+          "kind": "block",
+          "artifactId": "00000000-0000-4000-8000-b0000000000a",
+          "type": "procedure",
+          "plane": "knowledge",
+          "subject": "tarih",
+          "scope": "KPSS/tr-TR",
+          "supportsRef": null,
+          "version": "1.0.0",
+          "body": {
+            "steps": [
+              "Adım 1",
+              "Adım 2",
+              "Adım 3"
+            ],
+            "preconditions": [
+              "Veri hazır"
+            ],
+            "postcondition": "Sonuç elde edildi"
+          },
+          "learningObjectiveIds": [
+            "00000000-0000-4000-8000-0000000a0001"
+          ],
+          "conceptIds": [
+            "00000000-0000-4000-8000-0000000c0001"
+          ],
+          "factRefs": [
+            {
+              "factNodeId": "00000000-0000-4000-8000-0000000f0001",
+              "resolutionMode": "pinned"
+            }
+          ],
+          "quizAssessmentBlockIds": null
+        },
+        "blockCvRows": []
+      },
+      "sentinels": [],
+      "expected": {
+        "outcome": "DELIVERABLE",
+        "artifactKind": "block",
+        "deliveryBody": {
+          "type": "procedure",
+          "body": {
+            "steps": [
+              "Adım 1",
+              "Adım 2",
+              "Adım 3"
+            ],
+            "preconditions": [
+              "Veri hazır"
+            ],
+            "postcondition": "Sonuç elde edildi"
+          }
+        },
+        "deliveryHash": "43a1480c7e4c954ff71c8953a94e095795e4684e61bd6aa48d3f7c90a912516b",
+        "resolvedBlocks": []
+      }
+    },
+    {
+      "name": "type-assessment",
+      "group": "ratified-type",
+      "input": {
+        "body": {
+          "kind": "block",
+          "artifactId": "00000000-0000-4000-8000-b0000000000b",
+          "type": "assessment",
+          "plane": "knowledge",
+          "subject": "tarih",
+          "scope": "KPSS/tr-TR",
+          "supportsRef": null,
+          "version": "1.0.0",
+          "body": {
+            "stem": "Tanzimat Fermanı hangi yıl ilan edildi? (sentetik)",
+            "measured_lo": "lo-tanzimat-01",
+            "difficulty": "orta",
+            "correct_answer": "KE-LEAK-CANARY-CORRECT-ANSWER-w6k",
+            "answer_rationale": "KE-LEAK-CANARY-ANSWER-RATIONALE-w6k",
+            "options": [
+              "1839",
+              {
+                "text": "1856",
+                "is_correct": false,
+                "rationale": "KE-LEAK-CANARY-OPTION-RATIONALE-w6k"
+              },
+              "1876"
+            ]
+          },
+          "learningObjectiveIds": [
+            "00000000-0000-4000-8000-0000000a0001"
+          ],
+          "conceptIds": [
+            "00000000-0000-4000-8000-0000000c0001"
+          ],
+          "factRefs": [
+            {
+              "factNodeId": "00000000-0000-4000-8000-0000000f0001",
+              "resolutionMode": "pinned"
+            }
+          ],
+          "quizAssessmentBlockIds": null
+        },
+        "blockCvRows": []
+      },
+      "sentinels": [
+        "KE-LEAK-CANARY-CORRECT-ANSWER-w6k",
+        "KE-LEAK-CANARY-ANSWER-RATIONALE-w6k",
+        "KE-LEAK-CANARY-OPTION-RATIONALE-w6k"
+      ],
+      "expected": {
+        "outcome": "DELIVERABLE",
+        "artifactKind": "block",
+        "deliveryBody": {
+          "type": "assessment",
+          "body": {
+            "blockId": "00000000-0000-4000-8000-b0000000000b",
+            "blockType": "assessment",
+            "version": "1.0.0",
+            "stem": "Tanzimat Fermanı hangi yıl ilan edildi? (sentetik)",
+            "options": [
+              {
+                "text": "1839"
+              },
+              {
+                "text": "1856"
+              },
+              {
+                "text": "1876"
+              }
+            ],
+            "measuredLo": "lo-tanzimat-01",
+            "difficulty": "orta",
+            "edges": []
+          }
+        },
+        "deliveryHash": "373e59e3aca7893f081eb972ab63f292094f36488eb14d24d6e881b2b787c4a1",
+        "resolvedBlocks": []
+      }
+    },
+    {
+      "name": "type-summary",
+      "group": "ratified-type",
+      "input": {
+        "body": {
+          "kind": "block",
+          "artifactId": "00000000-0000-4000-8000-b0000000000c",
+          "type": "summary",
+          "plane": "knowledge",
+          "subject": "tarih",
+          "scope": "KPSS/tr-TR",
+          "supportsRef": null,
+          "version": "1.0.0",
+          "body": {
+            "summarized_refs": [
+              "00000000-0000-4000-8000-0000000c0001"
+            ],
+            "key_points": [
+              {
+                "text": "Reform dönemi başladı.",
+                "factNodeId": "00000000-0000-4000-8000-0000000f0001"
+              }
+            ]
+          },
+          "learningObjectiveIds": [
+            "00000000-0000-4000-8000-0000000a0001"
+          ],
+          "conceptIds": [
+            "00000000-0000-4000-8000-0000000c0001"
+          ],
+          "factRefs": [
+            {
+              "factNodeId": "00000000-0000-4000-8000-0000000f0001",
+              "resolutionMode": "pinned"
+            }
+          ],
+          "quizAssessmentBlockIds": null
+        },
+        "blockCvRows": []
+      },
+      "sentinels": [],
+      "expected": {
+        "outcome": "DELIVERABLE",
+        "artifactKind": "block",
+        "deliveryBody": {
+          "type": "summary",
+          "body": {
+            "summarized_refs": [
+              "00000000-0000-4000-8000-0000000c0001"
+            ],
+            "key_points": [
+              {
+                "text": "Reform dönemi başladı.",
+                "factNodeId": "00000000-0000-4000-8000-0000000f0001"
+              }
+            ]
+          }
+        },
+        "deliveryHash": "a04eadfa869d2c98874d41c51af23e57a401faf88d282c27d848b9089c6d1272",
+        "resolvedBlocks": []
+      }
+    },
+    {
+      "name": "type-reference",
+      "group": "ratified-type",
+      "input": {
+        "body": {
+          "kind": "block",
+          "artifactId": "00000000-0000-4000-8000-b0000000000d",
+          "type": "reference",
+          "plane": "knowledge",
+          "subject": "tarih",
+          "scope": "KPSS/tr-TR",
+          "supportsRef": null,
+          "version": "1.0.0",
+          "body": {
+            "source_identity": {
+              "name": "Sentetik Kaynak",
+              "authority": "Sentetik Yayınevi",
+              "date": "2020"
+            },
+            "cited_fact_nodes": [
+              "00000000-0000-4000-8000-0000000f0001"
+            ]
+          },
+          "learningObjectiveIds": [
+            "00000000-0000-4000-8000-0000000a0001"
+          ],
+          "conceptIds": [
+            "00000000-0000-4000-8000-0000000c0001"
+          ],
+          "factRefs": [
+            {
+              "factNodeId": "00000000-0000-4000-8000-0000000f0001",
+              "resolutionMode": "pinned"
+            }
+          ],
+          "quizAssessmentBlockIds": null
+        },
+        "blockCvRows": []
+      },
+      "sentinels": [],
+      "expected": {
+        "outcome": "DELIVERABLE",
+        "artifactKind": "block",
+        "deliveryBody": {
+          "type": "reference",
+          "body": {
+            "source_identity": {
+              "name": "Sentetik Kaynak",
+              "authority": "Sentetik Yayınevi",
+              "date": "2020"
+            },
+            "cited_fact_nodes": [
+              "00000000-0000-4000-8000-0000000f0001"
+            ]
+          }
+        },
+        "deliveryHash": "7d9630640de97fc53fa573a16c8fcaf55a3cb93d8ebcd0fb690b0ed72e8485df",
+        "resolvedBlocks": []
+      }
+    },
+    {
+      "name": "type-table",
+      "group": "ratified-type",
+      "input": {
+        "body": {
+          "kind": "block",
+          "artifactId": "00000000-0000-4000-8000-b0000000000e",
+          "type": "table",
+          "plane": "knowledge",
+          "subject": "tarih",
+          "scope": "KPSS/tr-TR",
+          "supportsRef": null,
+          "version": "1.0.0",
+          "body": {
+            "columns": [
+              "Ferman",
+              "Yıl"
+            ],
+            "rows": [
+              [
+                "Tanzimat",
+                "1839"
+              ],
+              [
+                "Islahat",
+                "1856"
+              ]
+            ],
+            "caption": "Fermanlar ve yılları (sentetik)."
+          },
+          "learningObjectiveIds": [
+            "00000000-0000-4000-8000-0000000a0001"
+          ],
+          "conceptIds": [
+            "00000000-0000-4000-8000-0000000c0001"
+          ],
+          "factRefs": [
+            {
+              "factNodeId": "00000000-0000-4000-8000-0000000f0001",
+              "resolutionMode": "pinned"
+            }
+          ],
+          "quizAssessmentBlockIds": null
+        },
+        "blockCvRows": []
+      },
+      "sentinels": [],
+      "expected": {
+        "outcome": "DELIVERABLE",
+        "artifactKind": "block",
+        "deliveryBody": {
+          "type": "table",
+          "body": {
+            "columns": [
+              "Ferman",
+              "Yıl"
+            ],
+            "rows": [
+              [
+                "Tanzimat",
+                "1839"
+              ],
+              [
+                "Islahat",
+                "1856"
+              ]
+            ],
+            "caption": "Fermanlar ve yılları (sentetik)."
+          }
+        },
+        "deliveryHash": "9fb335897ca0964241fb8bd56bee7d6056908906799176d28020401cdecf487c",
+        "resolvedBlocks": []
+      }
+    },
+    {
+      "name": "type-diagram",
+      "group": "ratified-type",
+      "input": {
+        "body": {
+          "kind": "block",
+          "artifactId": "00000000-0000-4000-8000-b0000000000f",
+          "type": "diagram",
+          "plane": "knowledge",
+          "subject": "tarih",
+          "scope": "KPSS/tr-TR",
+          "supportsRef": null,
+          "version": "1.0.0",
+          "body": {
+            "visual_ref": "media:diyagram-0001",
+            "alt_text": "Merkezden taşraya oklar (sentetik).",
+            "described_elements": [
+              "00000000-0000-4000-8000-0000000c0001"
+            ]
+          },
+          "learningObjectiveIds": [
+            "00000000-0000-4000-8000-0000000a0001"
+          ],
+          "conceptIds": [
+            "00000000-0000-4000-8000-0000000c0001"
+          ],
+          "factRefs": [
+            {
+              "factNodeId": "00000000-0000-4000-8000-0000000f0001",
+              "resolutionMode": "pinned"
+            }
+          ],
+          "quizAssessmentBlockIds": null
+        },
+        "blockCvRows": []
+      },
+      "sentinels": [],
+      "expected": {
+        "outcome": "DELIVERABLE",
+        "artifactKind": "block",
+        "deliveryBody": {
+          "type": "diagram",
+          "body": {
+            "visual_ref": "media:diyagram-0001",
+            "alt_text": "Merkezden taşraya oklar (sentetik).",
+            "described_elements": [
+              "00000000-0000-4000-8000-0000000c0001"
+            ]
+          }
+        },
+        "deliveryHash": "e5d1b0dd8936af66c3b60e7f91d164363f4eeb5bbd916b7db171f3f6b2ca992f",
+        "resolvedBlocks": []
+      }
+    },
+    {
+      "name": "type-decision_tree",
+      "group": "ratified-type",
+      "input": {
+        "body": {
+          "kind": "block",
+          "artifactId": "00000000-0000-4000-8000-b00000000010",
+          "type": "decision_tree",
+          "plane": "knowledge",
+          "subject": "tarih",
+          "scope": "KPSS/tr-TR",
+          "supportsRef": null,
+          "version": "1.0.0",
+          "body": {
+            "root_question": "Belge padişah iradesi mi?",
+            "branches": [
+              {
+                "condition": "evet",
+                "outcome": "ferman"
+              },
+              {
+                "condition": "hayır",
+                "outcome": "kanun"
+              }
+            ],
+            "outcomes": [
+              "ferman",
+              "kanun"
+            ]
+          },
+          "learningObjectiveIds": [
+            "00000000-0000-4000-8000-0000000a0001"
+          ],
+          "conceptIds": [
+            "00000000-0000-4000-8000-0000000c0001"
+          ],
+          "factRefs": [
+            {
+              "factNodeId": "00000000-0000-4000-8000-0000000f0001",
+              "resolutionMode": "pinned"
+            }
+          ],
+          "quizAssessmentBlockIds": null
+        },
+        "blockCvRows": []
+      },
+      "sentinels": [],
+      "expected": {
+        "outcome": "DELIVERABLE",
+        "artifactKind": "block",
+        "deliveryBody": {
+          "type": "decision_tree",
+          "body": {
+            "root_question": "Belge padişah iradesi mi?",
+            "branches": [
+              {
+                "condition": "evet",
+                "outcome": "ferman"
+              },
+              {
+                "condition": "hayır",
+                "outcome": "kanun"
+              }
+            ],
+            "outcomes": [
+              "ferman",
+              "kanun"
+            ]
+          }
+        },
+        "deliveryHash": "596097cb325a6fd62d5734058f0c7927d1f12bce574e9d05af13698cc9e55e9d",
+        "resolvedBlocks": []
+      }
+    },
+    {
+      "name": "type-flow",
+      "group": "ratified-type",
+      "input": {
+        "body": {
+          "kind": "block",
+          "artifactId": "00000000-0000-4000-8000-b00000000011",
+          "type": "flow",
+          "plane": "knowledge",
+          "subject": "tarih",
+          "scope": "KPSS/tr-TR",
+          "supportsRef": null,
+          "version": "1.0.0",
+          "body": {
+            "stages": [
+              "Taslak",
+              "Meclis",
+              "Onay"
+            ],
+            "transitions": [
+              [
+                "Taslak",
+                "Meclis"
+              ],
+              [
+                "Meclis",
+                "Onay"
+              ]
+            ],
+            "start": "Taslak",
+            "end": "Onay"
+          },
+          "learningObjectiveIds": [
+            "00000000-0000-4000-8000-0000000a0001"
+          ],
+          "conceptIds": [
+            "00000000-0000-4000-8000-0000000c0001"
+          ],
+          "factRefs": [
+            {
+              "factNodeId": "00000000-0000-4000-8000-0000000f0001",
+              "resolutionMode": "pinned"
+            }
+          ],
+          "quizAssessmentBlockIds": null
+        },
+        "blockCvRows": []
+      },
+      "sentinels": [],
+      "expected": {
+        "outcome": "DELIVERABLE",
+        "artifactKind": "block",
+        "deliveryBody": {
+          "type": "flow",
+          "body": {
+            "stages": [
+              "Taslak",
+              "Meclis",
+              "Onay"
+            ],
+            "transitions": [
+              [
+                "Taslak",
+                "Meclis"
+              ],
+              [
+                "Meclis",
+                "Onay"
+              ]
+            ],
+            "start": "Taslak",
+            "end": "Onay"
+          }
+        },
+        "deliveryHash": "496701f6cf8a47ad7fb264a729097cce55ea906c6ae603e29a8bf22481db295e",
+        "resolvedBlocks": []
+      }
+    },
+    {
+      "name": "type-visual_note",
+      "group": "ratified-type",
+      "input": {
+        "body": {
+          "kind": "block",
+          "artifactId": "00000000-0000-4000-8000-b00000000012",
+          "type": "visual_note",
+          "plane": "knowledge",
+          "subject": "tarih",
+          "scope": "KPSS/tr-TR",
+          "supportsRef": null,
+          "version": "1.0.0",
+          "body": {
+            "anchor_visual_ref": "media:gorsel-0001",
+            "note_text": "Ferman okunurken (sentetik).",
+            "alt_text": "Bir meydanda kalabalık (sentetik)."
+          },
+          "learningObjectiveIds": [
+            "00000000-0000-4000-8000-0000000a0001"
+          ],
+          "conceptIds": [
+            "00000000-0000-4000-8000-0000000c0001"
+          ],
+          "factRefs": [
+            {
+              "factNodeId": "00000000-0000-4000-8000-0000000f0001",
+              "resolutionMode": "pinned"
+            }
+          ],
+          "quizAssessmentBlockIds": null
+        },
+        "blockCvRows": []
+      },
+      "sentinels": [],
+      "expected": {
+        "outcome": "DELIVERABLE",
+        "artifactKind": "block",
+        "deliveryBody": {
+          "type": "visual_note",
+          "body": {
+            "anchor_visual_ref": "media:gorsel-0001",
+            "note_text": "Ferman okunurken (sentetik).",
+            "alt_text": "Bir meydanda kalabalık (sentetik)."
+          }
+        },
+        "deliveryHash": "48e7ed5590e78e1379678ccf9aa7eb7482a232549fdc0a9a2553f285ce48ca64",
+        "resolvedBlocks": []
+      }
+    },
+    {
+      "name": "type-checklist",
+      "group": "ratified-type",
+      "input": {
+        "body": {
+          "kind": "block",
+          "artifactId": "00000000-0000-4000-8000-b00000000013",
+          "type": "checklist",
+          "plane": "knowledge",
+          "subject": "tarih",
+          "scope": "KPSS/tr-TR",
+          "supportsRef": null,
+          "version": "1.0.0",
+          "body": {
+            "items": [
+              "Tarihi bil",
+              "Kapsamı bil"
+            ],
+            "completion_criterion": "all"
+          },
+          "learningObjectiveIds": [
+            "00000000-0000-4000-8000-0000000a0001"
+          ],
+          "conceptIds": [
+            "00000000-0000-4000-8000-0000000c0001"
+          ],
+          "factRefs": [
+            {
+              "factNodeId": "00000000-0000-4000-8000-0000000f0001",
+              "resolutionMode": "pinned"
+            }
+          ],
+          "quizAssessmentBlockIds": null
+        },
+        "blockCvRows": []
+      },
+      "sentinels": [],
+      "expected": {
+        "outcome": "DELIVERABLE",
+        "artifactKind": "block",
+        "deliveryBody": {
+          "type": "checklist",
+          "body": {
+            "items": [
+              "Tarihi bil",
+              "Kapsamı bil"
+            ],
+            "completion_criterion": "all"
+          }
+        },
+        "deliveryHash": "c3ad79f7b96616fa500646034743a7af117eec084b2f22013ede97acc8fd8540",
+        "resolvedBlocks": []
+      }
+    },
+    {
+      "name": "type-worked_example",
+      "group": "ratified-type",
+      "input": {
+        "body": {
+          "kind": "block",
+          "artifactId": "00000000-0000-4000-8000-b00000000014",
+          "type": "worked_example",
+          "plane": "knowledge",
+          "subject": "tarih",
+          "scope": "KPSS/tr-TR",
+          "supportsRef": null,
+          "version": "1.0.0",
+          "body": {
+            "problem_statement": "Bir aracın hızı 10 m/s, süre 5 s; yol kaç m? (sentetik)",
+            "solution_steps": [
+              "KE-LEAK-CANARY-SOLUTION-STEP-w6k"
+            ],
+            "applied_refs": [
+              "00000000-0000-4000-8000-0000000d0001"
+            ],
+            "variable_binding": {
+              "v": 10,
+              "t": 5
+            },
+            "final_answer": "KE-LEAK-CANARY-FINAL-ANSWER-w6k"
+          },
+          "learningObjectiveIds": [
+            "00000000-0000-4000-8000-0000000a0001"
+          ],
+          "conceptIds": [
+            "00000000-0000-4000-8000-0000000c0001"
+          ],
+          "factRefs": [
+            {
+              "factNodeId": "00000000-0000-4000-8000-0000000f0001",
+              "resolutionMode": "pinned"
+            }
+          ],
+          "quizAssessmentBlockIds": null
+        },
+        "blockCvRows": []
+      },
+      "sentinels": [
+        "KE-LEAK-CANARY-SOLUTION-STEP-w6k",
+        "KE-LEAK-CANARY-FINAL-ANSWER-w6k"
+      ],
+      "expected": {
+        "outcome": "NOT_DELIVERABLE",
+        "reason": "BLOCK_TYPE_HELD"
+      }
+    },
+    {
+      "name": "type-strategy",
+      "group": "ratified-type",
+      "input": {
+        "body": {
+          "kind": "block",
+          "artifactId": "00000000-0000-4000-8000-b00000000015",
+          "type": "strategy",
+          "plane": "knowledge",
+          "subject": "tarih",
+          "scope": "KPSS/tr-TR",
+          "supportsRef": null,
+          "version": "1.0.0",
+          "body": {
+            "problem_class": "Kronoloji soruları",
+            "strategy_steps_or_heuristics": [
+              "Önce yüzyılı belirle"
+            ],
+            "applicability_conditions": "Tarih aralığı verildiğinde"
+          },
+          "learningObjectiveIds": [
+            "00000000-0000-4000-8000-0000000a0001"
+          ],
+          "conceptIds": [
+            "00000000-0000-4000-8000-0000000c0001"
+          ],
+          "factRefs": [
+            {
+              "factNodeId": "00000000-0000-4000-8000-0000000f0001",
+              "resolutionMode": "pinned"
+            }
+          ],
+          "quizAssessmentBlockIds": null
+        },
+        "blockCvRows": []
+      },
+      "sentinels": [],
+      "expected": {
+        "outcome": "DELIVERABLE",
+        "artifactKind": "block",
+        "deliveryBody": {
+          "type": "strategy",
+          "body": {
+            "problem_class": "Kronoloji soruları",
+            "strategy_steps_or_heuristics": [
+              "Önce yüzyılı belirle"
+            ],
+            "applicability_conditions": "Tarih aralığı verildiğinde"
+          }
+        },
+        "deliveryHash": "bcd6ec2729b10ddc1151e0f125f6629bf812d8408bbd0186592fc8afcb1be0e0",
+        "resolvedBlocks": []
+      }
+    },
+    {
+      "name": "type-memory_technique",
+      "group": "ratified-type",
+      "input": {
+        "body": {
+          "kind": "block",
+          "artifactId": "00000000-0000-4000-8000-b00000000016",
+          "type": "memory_technique",
+          "plane": "knowledge",
+          "subject": "tarih",
+          "scope": "KPSS/tr-TR",
+          "supportsRef": null,
+          "version": "1.0.0",
+          "body": {
+            "target_facts": [
+              "00000000-0000-4000-8000-0000000f0001"
+            ],
+            "technique": "TIK: Tanzimat, Islahat, Kanun-i Esasi",
+            "mapping": {
+              "T": "Tanzimat",
+              "I": "Islahat",
+              "K": "Kanun-i Esasi"
+            }
+          },
+          "learningObjectiveIds": [
+            "00000000-0000-4000-8000-0000000a0001"
+          ],
+          "conceptIds": [
+            "00000000-0000-4000-8000-0000000c0001"
+          ],
+          "factRefs": [
+            {
+              "factNodeId": "00000000-0000-4000-8000-0000000f0001",
+              "resolutionMode": "pinned"
+            }
+          ],
+          "quizAssessmentBlockIds": null
+        },
+        "blockCvRows": []
+      },
+      "sentinels": [],
+      "expected": {
+        "outcome": "DELIVERABLE",
+        "artifactKind": "block",
+        "deliveryBody": {
+          "type": "memory_technique",
+          "body": {
+            "target_facts": [
+              "00000000-0000-4000-8000-0000000f0001"
+            ],
+            "technique": "TIK: Tanzimat, Islahat, Kanun-i Esasi",
+            "mapping": {
+              "T": "Tanzimat",
+              "I": "Islahat",
+              "K": "Kanun-i Esasi"
+            }
+          }
+        },
+        "deliveryHash": "053e829cbc1bc240e333753d78854a51e1693cf161df4f9123a27f877adcc773",
+        "resolvedBlocks": []
+      }
+    },
+    {
+      "name": "type-tip",
+      "group": "ratified-type",
+      "input": {
+        "body": {
+          "kind": "block",
+          "artifactId": "00000000-0000-4000-8000-b00000000017",
+          "type": "tip",
+          "plane": "knowledge",
+          "subject": "tarih",
+          "scope": "KPSS/tr-TR",
+          "supportsRef": null,
+          "version": "1.0.0",
+          "body": {
+            "tip_text": "Yılları sıralı ezberle.",
+            "context_ref": "00000000-0000-4000-8000-0000000c0001"
+          },
+          "learningObjectiveIds": [
+            "00000000-0000-4000-8000-0000000a0001"
+          ],
+          "conceptIds": [
+            "00000000-0000-4000-8000-0000000c0001"
+          ],
+          "factRefs": [
+            {
+              "factNodeId": "00000000-0000-4000-8000-0000000f0001",
+              "resolutionMode": "pinned"
+            }
+          ],
+          "quizAssessmentBlockIds": null
+        },
+        "blockCvRows": []
+      },
+      "sentinels": [],
+      "expected": {
+        "outcome": "DELIVERABLE",
+        "artifactKind": "block",
+        "deliveryBody": {
+          "type": "tip",
+          "body": {
+            "tip_text": "Yılları sıralı ezberle.",
+            "context_ref": "00000000-0000-4000-8000-0000000c0001"
+          }
+        },
+        "deliveryHash": "807da1a5d90d79fe719f924a486d33676ece0bbc1d10487a02e7804abec473ae",
+        "resolvedBlocks": []
+      }
+    },
+    {
+      "name": "type-quiz",
+      "group": "ratified-type",
+      "input": {
+        "body": {
+          "kind": "block",
+          "artifactId": "00000000-0000-4000-8000-b00000000018",
+          "type": "quiz",
+          "plane": "meta_content",
+          "subject": "tarih",
+          "scope": "KPSS/tr-TR",
+          "supportsRef": null,
+          "version": "1.0.0",
+          "body": {
+            "assessment_refs": [
+              "00000000-0000-4000-8000-0000000ab001",
+              "00000000-0000-4000-8000-0000000ab002"
+            ],
+            "coverage": [
+              "lo-tanzimat-01",
+              "lo-islahat-01"
+            ],
+            "scoring_policy": "KE-LEAK-CANARY-SCORING-POLICY-w6k"
+          },
+          "learningObjectiveIds": [
+            "00000000-0000-4000-8000-0000000a0001"
+          ],
+          "conceptIds": [
+            "00000000-0000-4000-8000-0000000c0001"
+          ],
+          "factRefs": [],
+          "quizAssessmentBlockIds": [
+            "00000000-0000-4000-8000-0000000ab001",
+            "00000000-0000-4000-8000-0000000ab002"
+          ]
+        },
+        "blockCvRows": []
+      },
+      "sentinels": [
+        "KE-LEAK-CANARY-SCORING-POLICY-w6k"
+      ],
+      "expected": {
+        "outcome": "DELIVERABLE",
+        "artifactKind": "block",
+        "deliveryBody": {
+          "type": "quiz",
+          "body": {
+            "quizAssessmentBlockIds": [
+              "00000000-0000-4000-8000-0000000ab001",
+              "00000000-0000-4000-8000-0000000ab002"
+            ],
+            "coverage": [
+              "lo-tanzimat-01",
+              "lo-islahat-01"
+            ]
+          }
+        },
+        "deliveryHash": "b81a4c19c921ca6b3fb514da7563715a30c709dbcdd7cef1eec75fe2dd7eb780",
+        "resolvedBlocks": []
+      }
+    },
+    {
+      "name": "type-question_type",
+      "group": "ratified-type",
+      "input": {
+        "body": {
+          "kind": "block",
+          "artifactId": "00000000-0000-4000-8000-b00000000019",
+          "type": "question_type",
+          "plane": "meta_content",
+          "subject": "tarih",
+          "scope": "KPSS/tr-TR",
+          "supportsRef": null,
+          "version": "1.0.0",
+          "body": {
+            "pattern_name": "Kronolojik sıralama",
+            "structure": "Dört olay, doğru sıra sorulur",
+            "measured_skill": "kronoloji",
+            "authoring_rules": [
+              "Yıllar farklı olmalı"
+            ]
+          },
+          "learningObjectiveIds": [
+            "00000000-0000-4000-8000-0000000a0001"
+          ],
+          "conceptIds": [
+            "00000000-0000-4000-8000-0000000c0001"
+          ],
+          "factRefs": [],
+          "quizAssessmentBlockIds": null
+        },
+        "blockCvRows": []
+      },
+      "sentinels": [],
+      "expected": {
+        "outcome": "NOT_DELIVERABLE",
+        "reason": "META_CONTENT_NOT_DELIVERABLE"
+      }
+    },
+    {
+      "name": "type-prerequisite",
+      "group": "ratified-type",
+      "input": {
+        "body": {
+          "kind": "block",
+          "artifactId": "00000000-0000-4000-8000-b0000000001a",
+          "type": "prerequisite",
+          "plane": "knowledge",
+          "subject": "tarih",
+          "scope": "KPSS/tr-TR",
+          "supportsRef": null,
+          "version": "1.0.0",
+          "body": {},
+          "learningObjectiveIds": [
+            "00000000-0000-4000-8000-0000000a0001"
+          ],
+          "conceptIds": [
+            "00000000-0000-4000-8000-0000000c0001"
+          ],
+          "factRefs": [
+            {
+              "factNodeId": "00000000-0000-4000-8000-0000000f0001",
+              "resolutionMode": "pinned"
+            }
+          ],
+          "quizAssessmentBlockIds": null
+        },
+        "blockCvRows": []
+      },
+      "sentinels": [],
+      "expected": {
+        "outcome": "DELIVERABLE",
+        "artifactKind": "block",
+        "deliveryBody": {
+          "type": "prerequisite",
+          "body": {}
+        },
+        "deliveryHash": "f403b4f937049422bc4d7cfadef3cc59d67ab4b097ece81c0faa43222f904b08",
+        "resolvedBlocks": []
+      }
+    },
+    {
+      "name": "type-warning",
+      "group": "ratified-type",
+      "input": {
+        "body": {
+          "kind": "block",
+          "artifactId": "00000000-0000-4000-8000-b0000000001b",
+          "type": "warning",
+          "plane": "knowledge",
+          "subject": "tarih",
+          "scope": "KPSS/tr-TR",
+          "supportsRef": null,
+          "version": "1.0.0",
+          "body": {
+            "warning_text": "1839 ile 1856 karıştırılır.",
+            "context_ref": "00000000-0000-4000-8000-0000000c0001",
+            "risk": "Yanlış dönem eşlemesi"
+          },
+          "learningObjectiveIds": [
+            "00000000-0000-4000-8000-0000000a0001"
+          ],
+          "conceptIds": [
+            "00000000-0000-4000-8000-0000000c0001"
+          ],
+          "factRefs": [
+            {
+              "factNodeId": "00000000-0000-4000-8000-0000000f0001",
+              "resolutionMode": "pinned"
+            }
+          ],
+          "quizAssessmentBlockIds": null
+        },
+        "blockCvRows": []
+      },
+      "sentinels": [],
+      "expected": {
+        "outcome": "DELIVERABLE",
+        "artifactKind": "block",
+        "deliveryBody": {
+          "type": "warning",
+          "body": {
+            "warning_text": "1839 ile 1856 karıştırılır.",
+            "context_ref": "00000000-0000-4000-8000-0000000c0001",
+            "risk": "Yanlış dönem eşlemesi"
+          }
+        },
+        "deliveryHash": "5c77eb1c134369baeed6b40401d62e2dc1d1e7de4de449066cd0e9e16f673bfe",
+        "resolvedBlocks": []
+      }
+    },
+    {
+      "name": "type-common_mistake",
+      "group": "ratified-type",
+      "input": {
+        "body": {
+          "kind": "block",
+          "artifactId": "00000000-0000-4000-8000-b0000000001c",
+          "type": "common_mistake",
+          "plane": "knowledge",
+          "subject": "tarih",
+          "scope": "KPSS/tr-TR",
+          "supportsRef": null,
+          "version": "1.0.0",
+          "body": {
+            "wrong_belief": "Islahat 1839'dadır (sentetik yanlış).",
+            "why_wrong": "KE-LEAK-CANARY-WHY-WRONG-w6k",
+            "correct_version": "KE-LEAK-CANARY-CORRECT-VERSION-w6k",
+            "misconception_edge": "00000000-0000-4000-8000-0000000c0001"
+          },
+          "learningObjectiveIds": [
+            "00000000-0000-4000-8000-0000000a0001"
+          ],
+          "conceptIds": [
+            "00000000-0000-4000-8000-0000000c0001"
+          ],
+          "factRefs": [
+            {
+              "factNodeId": "00000000-0000-4000-8000-0000000f0001",
+              "resolutionMode": "pinned"
+            }
+          ],
+          "quizAssessmentBlockIds": null
+        },
+        "blockCvRows": []
+      },
+      "sentinels": [
+        "KE-LEAK-CANARY-WHY-WRONG-w6k",
+        "KE-LEAK-CANARY-CORRECT-VERSION-w6k"
+      ],
+      "expected": {
+        "outcome": "NOT_DELIVERABLE",
+        "reason": "BLOCK_TYPE_HELD"
+      }
+    },
+    {
+      "name": "plane-definition-on-meta-content",
+      "group": "plane",
+      "input": {
+        "body": {
+          "kind": "block",
+          "artifactId": "00000000-0000-4000-8000-b0000000001d",
+          "type": "definition",
+          "plane": "meta_content",
+          "subject": "tarih",
+          "scope": "KPSS/tr-TR",
+          "supportsRef": null,
+          "version": "1.0.0",
+          "body": {
+            "term": "Tanzimat Fermanı",
+            "canonical_definition": {
+              "factNodeId": "00000000-0000-4000-8000-0000000f0001"
+            },
+            "genus_differentia": "Bir ferman; 1839'da ilan edilen reform belgesi (sentetik)."
+          },
+          "learningObjectiveIds": [
+            "00000000-0000-4000-8000-0000000a0001"
+          ],
+          "conceptIds": [
+            "00000000-0000-4000-8000-0000000c0001"
+          ],
+          "factRefs": [
+            {
+              "factNodeId": "00000000-0000-4000-8000-0000000f0001",
+              "resolutionMode": "pinned"
+            }
+          ],
+          "quizAssessmentBlockIds": null
+        },
+        "blockCvRows": []
+      },
+      "sentinels": [],
+      "expected": {
+        "outcome": "NOT_DELIVERABLE",
+        "reason": "PLANE_MISMATCH"
+      }
+    },
+    {
+      "name": "plane-quiz-on-knowledge",
+      "group": "plane",
+      "input": {
+        "body": {
+          "kind": "block",
+          "artifactId": "00000000-0000-4000-8000-b0000000001e",
+          "type": "quiz",
+          "plane": "knowledge",
+          "subject": "tarih",
+          "scope": "KPSS/tr-TR",
+          "supportsRef": null,
+          "version": "1.0.0",
+          "body": {
+            "assessment_refs": [
+              "00000000-0000-4000-8000-0000000ab001",
+              "00000000-0000-4000-8000-0000000ab002"
+            ],
+            "coverage": [
+              "lo-tanzimat-01",
+              "lo-islahat-01"
+            ],
+            "scoring_policy": "KE-LEAK-CANARY-SCORING-POLICY-w6k"
+          },
+          "learningObjectiveIds": [
+            "00000000-0000-4000-8000-0000000a0001"
+          ],
+          "conceptIds": [
+            "00000000-0000-4000-8000-0000000c0001"
+          ],
+          "factRefs": [],
+          "quizAssessmentBlockIds": [
+            "00000000-0000-4000-8000-0000000ab001",
+            "00000000-0000-4000-8000-0000000ab002"
+          ]
+        },
+        "blockCvRows": []
+      },
+      "sentinels": [
+        "KE-LEAK-CANARY-SCORING-POLICY-w6k"
+      ],
+      "expected": {
+        "outcome": "NOT_DELIVERABLE",
+        "reason": "PLANE_MISMATCH"
+      }
+    },
+    {
+      "name": "kind-concept",
+      "group": "kind",
+      "input": {
+        "body": {
+          "kind": "concept",
+          "artifactId": "00000000-0000-4000-8000-0000000c0001",
+          "canonicalName": "Tanzimat",
+          "shortDefinition": "1839 reform dönemi (sentetik).",
+          "subject": "tarih",
+          "aliases": [
+            "Tanzimat Dönemi",
+            "Tanzimat-ı Hayriye"
+          ],
+          "redirectToConceptId": null
+        },
+        "blockCvRows": []
+      },
+      "sentinels": [],
+      "expected": {
+        "outcome": "DELIVERABLE",
+        "artifactKind": "concept",
+        "deliveryBody": {
+          "kind": "concept",
+          "artifactId": "00000000-0000-4000-8000-0000000c0001",
+          "canonicalName": "Tanzimat",
+          "shortDefinition": "1839 reform dönemi (sentetik).",
+          "subject": "tarih",
+          "aliases": [
+            "Tanzimat Dönemi",
+            "Tanzimat-ı Hayriye"
+          ],
+          "redirectToConceptId": null
+        },
+        "deliveryHash": "69bf4341ee2cad2cf828e796b6de5055d0b1df6c5bfc4d7f8e6c268d5ad95c6d",
+        "resolvedBlocks": []
+      }
+    },
+    {
+      "name": "kind-fact-node",
+      "group": "kind",
+      "input": {
+        "body": {
+          "kind": "fact_node",
+          "artifactId": "00000000-0000-4000-8000-0000000f0001",
+          "conceptId": "00000000-0000-4000-8000-0000000c0001",
+          "volatilityTier": "stable",
+          "version": "1.0.0",
+          "canonicalValue": "1839"
+        },
+        "blockCvRows": []
+      },
+      "sentinels": [],
+      "expected": {
+        "outcome": "DELIVERABLE",
+        "artifactKind": "fact_node",
+        "deliveryBody": {
+          "kind": "fact_node",
+          "artifactId": "00000000-0000-4000-8000-0000000f0001",
+          "conceptId": "00000000-0000-4000-8000-0000000c0001",
+          "volatilityTier": "stable",
+          "version": "1.0.0",
+          "canonicalValue": "1839"
+        },
+        "deliveryHash": "74613a183d38be4b0dd33db8a26067c8a7f0b922e643b3d4b9b7c8bf488a2211",
+        "resolvedBlocks": []
+      }
+    },
+    {
+      "name": "page-pinned-and-tracking-resolved",
+      "group": "page",
+      "input": {
+        "body": {
+          "kind": "page",
+          "artifactId": "00000000-0000-4000-8000-00000000e001",
+          "scope": "KPSS/tr-TR",
+          "learningObjectiveIds": [
+            "00000000-0000-4000-8000-0000000a0001"
+          ],
+          "blocks": [
+            {
+              "blockId": "00000000-0000-4000-8000-0000000b1001",
+              "blockVersion": "1.0.0",
+              "resolutionMode": "pinned"
+            },
+            {
+              "blockId": "00000000-0000-4000-8000-0000000b2002",
+              "blockVersion": "2.0.0",
+              "resolutionMode": "tracking"
+            }
+          ]
+        },
+        "blockCvRows": [
+          {
+            "contentVersionId": "00000000-0000-4000-8000-00000c000001",
+            "blockId": "00000000-0000-4000-8000-0000000b1001",
+            "publishSequence": 1,
+            "legacySemver": "1.0.0"
+          },
+          {
+            "contentVersionId": "00000000-0000-4000-8000-00000c000002",
+            "blockId": "00000000-0000-4000-8000-0000000b1001",
+            "publishSequence": 2,
+            "legacySemver": "1.1.0"
+          },
+          {
+            "contentVersionId": "00000000-0000-4000-8000-00000c000003",
+            "blockId": "00000000-0000-4000-8000-0000000b2002",
+            "publishSequence": 1,
+            "legacySemver": "2.0.0"
+          },
+          {
+            "contentVersionId": "00000000-0000-4000-8000-00000c000004",
+            "blockId": "00000000-0000-4000-8000-0000000b2002",
+            "publishSequence": 2,
+            "legacySemver": "2.1.0"
+          },
+          {
+            "contentVersionId": "00000000-0000-4000-8000-00000c000005",
+            "blockId": "00000000-0000-4000-8000-0000000b2002",
+            "publishSequence": 3,
+            "legacySemver": "3.0.0"
+          }
+        ]
+      },
+      "sentinels": [],
+      "expected": {
+        "outcome": "DELIVERABLE",
+        "artifactKind": "page",
+        "deliveryBody": {
+          "blocks": [
+            {
+              "blockId": "00000000-0000-4000-8000-0000000b1001",
+              "blockVersion": "1.0.0",
+              "resolutionMode": "pinned",
+              "contentVersionId": "00000000-0000-4000-8000-00000c000001",
+              "position": 0
+            },
+            {
+              "blockId": "00000000-0000-4000-8000-0000000b2002",
+              "blockVersion": "2.0.0",
+              "resolutionMode": "tracking",
+              "contentVersionId": "00000000-0000-4000-8000-00000c000004",
+              "position": 1
+            }
+          ]
+        },
+        "deliveryHash": "eea58f7ea60f902d1c5c791959b9c2b7438a64525424b9cb6dc62969f16ddb58",
+        "resolvedBlocks": [
+          {
+            "blockId": "00000000-0000-4000-8000-0000000b1001",
+            "blockVersion": "1.0.0",
+            "resolutionMode": "pinned",
+            "contentVersionId": "00000000-0000-4000-8000-00000c000001",
+            "position": 0
+          },
+          {
+            "blockId": "00000000-0000-4000-8000-0000000b2002",
+            "blockVersion": "2.0.0",
+            "resolutionMode": "tracking",
+            "contentVersionId": "00000000-0000-4000-8000-00000c000004",
+            "position": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "page-empty",
+      "group": "page",
+      "input": {
+        "body": {
+          "kind": "page",
+          "artifactId": "00000000-0000-4000-8000-00000000e001",
+          "scope": "KPSS/tr-TR",
+          "learningObjectiveIds": [
+            "00000000-0000-4000-8000-0000000a0001"
+          ],
+          "blocks": []
+        },
+        "blockCvRows": []
+      },
+      "sentinels": [],
+      "expected": {
+        "outcome": "DELIVERABLE",
+        "artifactKind": "page",
+        "deliveryBody": {
+          "blocks": []
+        },
+        "deliveryHash": "6265055fb526dd105a7b3bb34ad42c83cbfe47d8a1ed82de234687ee92df4d2c",
+        "resolvedBlocks": []
+      }
+    },
+    {
+      "name": "page-pinned-missing",
+      "group": "page",
+      "input": {
+        "body": {
+          "kind": "page",
+          "artifactId": "00000000-0000-4000-8000-00000000e001",
+          "scope": "KPSS/tr-TR",
+          "learningObjectiveIds": [
+            "00000000-0000-4000-8000-0000000a0001"
+          ],
+          "blocks": [
+            {
+              "blockId": "00000000-0000-4000-8000-0000000b1001",
+              "blockVersion": "1.2.0",
+              "resolutionMode": "pinned"
+            }
+          ]
+        },
+        "blockCvRows": [
+          {
+            "contentVersionId": "00000000-0000-4000-8000-00000c000001",
+            "blockId": "00000000-0000-4000-8000-0000000b1001",
+            "publishSequence": 1,
+            "legacySemver": "1.0.0"
+          },
+          {
+            "contentVersionId": "00000000-0000-4000-8000-00000c000002",
+            "blockId": "00000000-0000-4000-8000-0000000b1001",
+            "publishSequence": 2,
+            "legacySemver": "1.1.0"
+          },
+          {
+            "contentVersionId": "00000000-0000-4000-8000-00000c000003",
+            "blockId": "00000000-0000-4000-8000-0000000b2002",
+            "publishSequence": 1,
+            "legacySemver": "2.0.0"
+          },
+          {
+            "contentVersionId": "00000000-0000-4000-8000-00000c000004",
+            "blockId": "00000000-0000-4000-8000-0000000b2002",
+            "publishSequence": 2,
+            "legacySemver": "2.1.0"
+          },
+          {
+            "contentVersionId": "00000000-0000-4000-8000-00000c000005",
+            "blockId": "00000000-0000-4000-8000-0000000b2002",
+            "publishSequence": 3,
+            "legacySemver": "3.0.0"
+          }
+        ]
+      },
+      "sentinels": [],
+      "expected": {
+        "outcome": "NOT_DELIVERABLE",
+        "reason": "PAGE_BLOCK_MISSING"
+      }
+    },
+    {
+      "name": "page-pinned-duplicate-semver-ambiguous",
+      "group": "page",
+      "input": {
+        "body": {
+          "kind": "page",
+          "artifactId": "00000000-0000-4000-8000-00000000e001",
+          "scope": "KPSS/tr-TR",
+          "learningObjectiveIds": [
+            "00000000-0000-4000-8000-0000000a0001"
+          ],
+          "blocks": [
+            {
+              "blockId": "00000000-0000-4000-8000-0000000b1001",
+              "blockVersion": "1.0.0",
+              "resolutionMode": "pinned"
+            }
+          ]
+        },
+        "blockCvRows": [
+          {
+            "contentVersionId": "00000000-0000-4000-8000-00000c000001",
+            "blockId": "00000000-0000-4000-8000-0000000b1001",
+            "publishSequence": 1,
+            "legacySemver": "1.0.0"
+          },
+          {
+            "contentVersionId": "00000000-0000-4000-8000-00000c000002",
+            "blockId": "00000000-0000-4000-8000-0000000b1001",
+            "publishSequence": 2,
+            "legacySemver": "1.1.0"
+          },
+          {
+            "contentVersionId": "00000000-0000-4000-8000-00000c000003",
+            "blockId": "00000000-0000-4000-8000-0000000b2002",
+            "publishSequence": 1,
+            "legacySemver": "2.0.0"
+          },
+          {
+            "contentVersionId": "00000000-0000-4000-8000-00000c000004",
+            "blockId": "00000000-0000-4000-8000-0000000b2002",
+            "publishSequence": 2,
+            "legacySemver": "2.1.0"
+          },
+          {
+            "contentVersionId": "00000000-0000-4000-8000-00000c000005",
+            "blockId": "00000000-0000-4000-8000-0000000b2002",
+            "publishSequence": 3,
+            "legacySemver": "3.0.0"
+          },
+          {
+            "contentVersionId": "00000000-0000-4000-8000-00000c000006",
+            "blockId": "00000000-0000-4000-8000-0000000b1001",
+            "publishSequence": 3,
+            "legacySemver": "1.0.0"
+          }
+        ]
+      },
+      "sentinels": [],
+      "expected": {
+        "outcome": "NOT_DELIVERABLE",
+        "reason": "PAGE_BLOCK_AMBIGUOUS"
+      }
+    },
+    {
+      "name": "page-tracking-sequence-tie-ambiguous",
+      "group": "page",
+      "input": {
+        "body": {
+          "kind": "page",
+          "artifactId": "00000000-0000-4000-8000-00000000e001",
+          "scope": "KPSS/tr-TR",
+          "learningObjectiveIds": [
+            "00000000-0000-4000-8000-0000000a0001"
+          ],
+          "blocks": [
+            {
+              "blockId": "00000000-0000-4000-8000-0000000b1001",
+              "blockVersion": "1.0.0",
+              "resolutionMode": "tracking"
+            }
+          ]
+        },
+        "blockCvRows": [
+          {
+            "contentVersionId": "00000000-0000-4000-8000-00000c000001",
+            "blockId": "00000000-0000-4000-8000-0000000b1001",
+            "publishSequence": 1,
+            "legacySemver": "1.0.0"
+          },
+          {
+            "contentVersionId": "00000000-0000-4000-8000-00000c000002",
+            "blockId": "00000000-0000-4000-8000-0000000b1001",
+            "publishSequence": 2,
+            "legacySemver": "1.1.0"
+          },
+          {
+            "contentVersionId": "00000000-0000-4000-8000-00000c000003",
+            "blockId": "00000000-0000-4000-8000-0000000b2002",
+            "publishSequence": 1,
+            "legacySemver": "2.0.0"
+          },
+          {
+            "contentVersionId": "00000000-0000-4000-8000-00000c000004",
+            "blockId": "00000000-0000-4000-8000-0000000b2002",
+            "publishSequence": 2,
+            "legacySemver": "2.1.0"
+          },
+          {
+            "contentVersionId": "00000000-0000-4000-8000-00000c000005",
+            "blockId": "00000000-0000-4000-8000-0000000b2002",
+            "publishSequence": 3,
+            "legacySemver": "3.0.0"
+          },
+          {
+            "contentVersionId": "00000000-0000-4000-8000-00000c000007",
+            "blockId": "00000000-0000-4000-8000-0000000b1001",
+            "publishSequence": 2,
+            "legacySemver": "1.2.0"
+          }
+        ]
+      },
+      "sentinels": [],
+      "expected": {
+        "outcome": "NOT_DELIVERABLE",
+        "reason": "PAGE_BLOCK_AMBIGUOUS"
+      }
+    },
+    {
+      "name": "page-tracking-no-cv-in-major",
+      "group": "page",
+      "input": {
+        "body": {
+          "kind": "page",
+          "artifactId": "00000000-0000-4000-8000-00000000e001",
+          "scope": "KPSS/tr-TR",
+          "learningObjectiveIds": [
+            "00000000-0000-4000-8000-0000000a0001"
+          ],
+          "blocks": [
+            {
+              "blockId": "00000000-0000-4000-8000-0000000b1001",
+              "blockVersion": "4.0.0",
+              "resolutionMode": "tracking"
+            }
+          ]
+        },
+        "blockCvRows": [
+          {
+            "contentVersionId": "00000000-0000-4000-8000-00000c000001",
+            "blockId": "00000000-0000-4000-8000-0000000b1001",
+            "publishSequence": 1,
+            "legacySemver": "1.0.0"
+          },
+          {
+            "contentVersionId": "00000000-0000-4000-8000-00000c000002",
+            "blockId": "00000000-0000-4000-8000-0000000b1001",
+            "publishSequence": 2,
+            "legacySemver": "1.1.0"
+          },
+          {
+            "contentVersionId": "00000000-0000-4000-8000-00000c000003",
+            "blockId": "00000000-0000-4000-8000-0000000b2002",
+            "publishSequence": 1,
+            "legacySemver": "2.0.0"
+          },
+          {
+            "contentVersionId": "00000000-0000-4000-8000-00000c000004",
+            "blockId": "00000000-0000-4000-8000-0000000b2002",
+            "publishSequence": 2,
+            "legacySemver": "2.1.0"
+          },
+          {
+            "contentVersionId": "00000000-0000-4000-8000-00000c000005",
+            "blockId": "00000000-0000-4000-8000-0000000b2002",
+            "publishSequence": 3,
+            "legacySemver": "3.0.0"
+          }
+        ]
+      },
+      "sentinels": [],
+      "expected": {
+        "outcome": "NOT_DELIVERABLE",
+        "reason": "PAGE_BLOCK_MISSING"
+      }
+    },
+    {
+      "name": "page-tracking-latest-older-than-pin",
+      "group": "page",
+      "input": {
+        "body": {
+          "kind": "page",
+          "artifactId": "00000000-0000-4000-8000-00000000e001",
+          "scope": "KPSS/tr-TR",
+          "learningObjectiveIds": [
+            "00000000-0000-4000-8000-0000000a0001"
+          ],
+          "blocks": [
+            {
+              "blockId": "00000000-0000-4000-8000-0000000b1001",
+              "blockVersion": "1.5.0",
+              "resolutionMode": "tracking"
+            }
+          ]
+        },
+        "blockCvRows": [
+          {
+            "contentVersionId": "00000000-0000-4000-8000-00000c000001",
+            "blockId": "00000000-0000-4000-8000-0000000b1001",
+            "publishSequence": 1,
+            "legacySemver": "1.0.0"
+          },
+          {
+            "contentVersionId": "00000000-0000-4000-8000-00000c000002",
+            "blockId": "00000000-0000-4000-8000-0000000b1001",
+            "publishSequence": 2,
+            "legacySemver": "1.1.0"
+          },
+          {
+            "contentVersionId": "00000000-0000-4000-8000-00000c000003",
+            "blockId": "00000000-0000-4000-8000-0000000b2002",
+            "publishSequence": 1,
+            "legacySemver": "2.0.0"
+          },
+          {
+            "contentVersionId": "00000000-0000-4000-8000-00000c000004",
+            "blockId": "00000000-0000-4000-8000-0000000b2002",
+            "publishSequence": 2,
+            "legacySemver": "2.1.0"
+          },
+          {
+            "contentVersionId": "00000000-0000-4000-8000-00000c000005",
+            "blockId": "00000000-0000-4000-8000-0000000b2002",
+            "publishSequence": 3,
+            "legacySemver": "3.0.0"
+          }
+        ]
+      },
+      "sentinels": [],
+      "expected": {
+        "outcome": "NOT_DELIVERABLE",
+        "reason": "PAGE_BLOCK_MISSING"
+      }
+    },
+    {
+      "name": "page-block-not-in-rows",
+      "group": "page",
+      "input": {
+        "body": {
+          "kind": "page",
+          "artifactId": "00000000-0000-4000-8000-00000000e001",
+          "scope": "KPSS/tr-TR",
+          "learningObjectiveIds": [
+            "00000000-0000-4000-8000-0000000a0001"
+          ],
+          "blocks": [
+            {
+              "blockId": "00000000-0000-4000-8000-0000000b9009",
+              "blockVersion": "1.0.0",
+              "resolutionMode": "tracking"
+            }
+          ]
+        },
+        "blockCvRows": [
+          {
+            "contentVersionId": "00000000-0000-4000-8000-00000c000001",
+            "blockId": "00000000-0000-4000-8000-0000000b1001",
+            "publishSequence": 1,
+            "legacySemver": "1.0.0"
+          },
+          {
+            "contentVersionId": "00000000-0000-4000-8000-00000c000002",
+            "blockId": "00000000-0000-4000-8000-0000000b1001",
+            "publishSequence": 2,
+            "legacySemver": "1.1.0"
+          },
+          {
+            "contentVersionId": "00000000-0000-4000-8000-00000c000003",
+            "blockId": "00000000-0000-4000-8000-0000000b2002",
+            "publishSequence": 1,
+            "legacySemver": "2.0.0"
+          },
+          {
+            "contentVersionId": "00000000-0000-4000-8000-00000c000004",
+            "blockId": "00000000-0000-4000-8000-0000000b2002",
+            "publishSequence": 2,
+            "legacySemver": "2.1.0"
+          },
+          {
+            "contentVersionId": "00000000-0000-4000-8000-00000c000005",
+            "blockId": "00000000-0000-4000-8000-0000000b2002",
+            "publishSequence": 3,
+            "legacySemver": "3.0.0"
+          }
+        ]
+      },
+      "sentinels": [],
+      "expected": {
+        "outcome": "NOT_DELIVERABLE",
+        "reason": "PAGE_BLOCK_MISSING"
+      }
+    },
+    {
+      "name": "page-row-without-semver-invalid",
+      "group": "page",
+      "input": {
+        "body": {
+          "kind": "page",
+          "artifactId": "00000000-0000-4000-8000-00000000e001",
+          "scope": "KPSS/tr-TR",
+          "learningObjectiveIds": [
+            "00000000-0000-4000-8000-0000000a0001"
+          ],
+          "blocks": [
+            {
+              "blockId": "00000000-0000-4000-8000-0000000b1001",
+              "blockVersion": "1.0.0",
+              "resolutionMode": "pinned"
+            }
+          ]
+        },
+        "blockCvRows": [
+          {
+            "contentVersionId": "00000000-0000-4000-8000-00000c000001",
+            "blockId": "00000000-0000-4000-8000-0000000b1001",
+            "publishSequence": 1,
+            "legacySemver": "1.0.0"
+          },
+          {
+            "contentVersionId": "00000000-0000-4000-8000-00000c000002",
+            "blockId": "00000000-0000-4000-8000-0000000b1001",
+            "publishSequence": 2,
+            "legacySemver": "1.1.0"
+          },
+          {
+            "contentVersionId": "00000000-0000-4000-8000-00000c000003",
+            "blockId": "00000000-0000-4000-8000-0000000b2002",
+            "publishSequence": 1,
+            "legacySemver": "2.0.0"
+          },
+          {
+            "contentVersionId": "00000000-0000-4000-8000-00000c000004",
+            "blockId": "00000000-0000-4000-8000-0000000b2002",
+            "publishSequence": 2,
+            "legacySemver": "2.1.0"
+          },
+          {
+            "contentVersionId": "00000000-0000-4000-8000-00000c000005",
+            "blockId": "00000000-0000-4000-8000-0000000b2002",
+            "publishSequence": 3,
+            "legacySemver": "3.0.0"
+          },
+          {
+            "contentVersionId": "00000000-0000-4000-8000-00000c000008",
+            "blockId": "00000000-0000-4000-8000-0000000b1001",
+            "publishSequence": 4,
+            "legacySemver": null
+          }
+        ]
+      },
+      "sentinels": [],
+      "expected": {
+        "outcome": "NOT_DELIVERABLE",
+        "reason": "PAGE_BLOCK_ROW_INVALID"
+      }
+    },
+    {
+      "name": "page-row-repeated-cv-id-invalid",
+      "group": "page",
+      "input": {
+        "body": {
+          "kind": "page",
+          "artifactId": "00000000-0000-4000-8000-00000000e001",
+          "scope": "KPSS/tr-TR",
+          "learningObjectiveIds": [
+            "00000000-0000-4000-8000-0000000a0001"
+          ],
+          "blocks": [
+            {
+              "blockId": "00000000-0000-4000-8000-0000000b1001",
+              "blockVersion": "1.0.0",
+              "resolutionMode": "pinned"
+            }
+          ]
+        },
+        "blockCvRows": [
+          {
+            "contentVersionId": "00000000-0000-4000-8000-00000c000001",
+            "blockId": "00000000-0000-4000-8000-0000000b1001",
+            "publishSequence": 1,
+            "legacySemver": "1.0.0"
+          },
+          {
+            "contentVersionId": "00000000-0000-4000-8000-00000c000002",
+            "blockId": "00000000-0000-4000-8000-0000000b1001",
+            "publishSequence": 2,
+            "legacySemver": "1.1.0"
+          },
+          {
+            "contentVersionId": "00000000-0000-4000-8000-00000c000003",
+            "blockId": "00000000-0000-4000-8000-0000000b2002",
+            "publishSequence": 1,
+            "legacySemver": "2.0.0"
+          },
+          {
+            "contentVersionId": "00000000-0000-4000-8000-00000c000004",
+            "blockId": "00000000-0000-4000-8000-0000000b2002",
+            "publishSequence": 2,
+            "legacySemver": "2.1.0"
+          },
+          {
+            "contentVersionId": "00000000-0000-4000-8000-00000c000005",
+            "blockId": "00000000-0000-4000-8000-0000000b2002",
+            "publishSequence": 3,
+            "legacySemver": "3.0.0"
+          },
+          {
+            "contentVersionId": "00000000-0000-4000-8000-00000c000001",
+            "blockId": "00000000-0000-4000-8000-0000000b1001",
+            "publishSequence": 1,
+            "legacySemver": "1.0.0"
+          }
+        ]
+      },
+      "sentinels": [],
+      "expected": {
+        "outcome": "NOT_DELIVERABLE",
+        "reason": "PAGE_BLOCK_ROW_INVALID"
+      }
+    },
+    {
+      "name": "rows-for-non-page-invalid-input",
+      "group": "rejected",
+      "input": {
+        "body": {
+          "kind": "block",
+          "artifactId": "00000000-0000-4000-8000-b0000000001f",
+          "type": "definition",
+          "plane": "knowledge",
+          "subject": "tarih",
+          "scope": "KPSS/tr-TR",
+          "supportsRef": null,
+          "version": "1.0.0",
+          "body": {
+            "term": "Tanzimat Fermanı",
+            "canonical_definition": {
+              "factNodeId": "00000000-0000-4000-8000-0000000f0001"
+            },
+            "genus_differentia": "Bir ferman; 1839'da ilan edilen reform belgesi (sentetik)."
+          },
+          "learningObjectiveIds": [
+            "00000000-0000-4000-8000-0000000a0001"
+          ],
+          "conceptIds": [
+            "00000000-0000-4000-8000-0000000c0001"
+          ],
+          "factRefs": [
+            {
+              "factNodeId": "00000000-0000-4000-8000-0000000f0001",
+              "resolutionMode": "pinned"
+            }
+          ],
+          "quizAssessmentBlockIds": null
+        },
+        "blockCvRows": [
+          {
+            "contentVersionId": "00000000-0000-4000-8000-00000c000001",
+            "blockId": "00000000-0000-4000-8000-0000000b1001",
+            "publishSequence": 1,
+            "legacySemver": "1.0.0"
+          }
+        ]
+      },
+      "sentinels": [],
+      "expected": {
+        "outcome": "NOT_DELIVERABLE",
+        "reason": "INVALID_INPUT"
+      }
+    },
+    {
+      "name": "sentinel-value-in-verbatim-definition",
+      "group": "sentinel",
+      "input": {
+        "body": {
+          "kind": "block",
+          "artifactId": "00000000-0000-4000-8000-b00000000020",
+          "type": "definition",
+          "plane": "knowledge",
+          "subject": "tarih",
+          "scope": "KPSS/tr-TR",
+          "supportsRef": null,
+          "version": "1.0.0",
+          "body": {
+            "term": "Tanzimat Fermanı",
+            "canonical_definition": {
+              "factNodeId": "00000000-0000-4000-8000-0000000f0001"
+            },
+            "genus_differentia": "Bir ferman; 1839'da ilan edilen reform belgesi (sentetik).",
+            "note": "KE-LEAK-CANARY-PLANTED-VALUE-w6k"
+          },
+          "learningObjectiveIds": [
+            "00000000-0000-4000-8000-0000000a0001"
+          ],
+          "conceptIds": [
+            "00000000-0000-4000-8000-0000000c0001"
+          ],
+          "factRefs": [
+            {
+              "factNodeId": "00000000-0000-4000-8000-0000000f0001",
+              "resolutionMode": "pinned"
+            }
+          ],
+          "quizAssessmentBlockIds": null
+        },
+        "blockCvRows": []
+      },
+      "sentinels": [
+        "KE-LEAK-CANARY-PLANTED-VALUE-w6k"
+      ],
+      "expected": {
+        "outcome": "NOT_DELIVERABLE",
+        "reason": "SENTINEL_VALUE"
+      }
+    },
+    {
+      "name": "sentinel-in-concept-short-definition",
+      "group": "sentinel",
+      "input": {
+        "body": {
+          "kind": "concept",
+          "artifactId": "00000000-0000-4000-8000-0000000c0009",
+          "canonicalName": "Islahat",
+          "shortDefinition": "KE-LEAK-CANARY-CONCEPT-DEFINITION-w6k",
+          "subject": "tarih",
+          "aliases": [],
+          "redirectToConceptId": null
+        },
+        "blockCvRows": []
+      },
+      "sentinels": [
+        "KE-LEAK-CANARY-CONCEPT-DEFINITION-w6k"
+      ],
+      "expected": {
+        "outcome": "NOT_DELIVERABLE",
+        "reason": "SENTINEL_VALUE"
+      }
+    },
+    {
+      "name": "forbidden-correct-answer-on-verbatim-rule",
+      "group": "sentinel",
+      "input": {
+        "body": {
+          "kind": "block",
+          "artifactId": "00000000-0000-4000-8000-b00000000021",
+          "type": "rule",
+          "plane": "knowledge",
+          "subject": "tarih",
+          "scope": "KPSS/tr-TR",
+          "supportsRef": null,
+          "version": "1.0.0",
+          "body": {
+            "rule_statement": {
+              "factNodeId": "00000000-0000-4000-8000-0000000f0001"
+            },
+            "scope_conditions": [
+              "Yalnızca KPSS kapsamı"
+            ],
+            "exceptions": "istisna yok",
+            "correct_answer": "KE-LEAK-CANARY-PLANTED-CORRECT-ANSWER-w6k"
+          },
+          "learningObjectiveIds": [
+            "00000000-0000-4000-8000-0000000a0001"
+          ],
+          "conceptIds": [
+            "00000000-0000-4000-8000-0000000c0001"
+          ],
+          "factRefs": [
+            {
+              "factNodeId": "00000000-0000-4000-8000-0000000f0001",
+              "resolutionMode": "pinned"
+            }
+          ],
+          "quizAssessmentBlockIds": null
+        },
+        "blockCvRows": []
+      },
+      "sentinels": [
+        "KE-LEAK-CANARY-PLANTED-CORRECT-ANSWER-w6k"
+      ],
+      "expected": {
+        "outcome": "NOT_DELIVERABLE",
+        "reason": "FORBIDDEN_KEY"
+      }
+    },
+    {
+      "name": "forbidden-answer-rationale-on-verbatim-summary",
+      "group": "sentinel",
+      "input": {
+        "body": {
+          "kind": "block",
+          "artifactId": "00000000-0000-4000-8000-b00000000022",
+          "type": "summary",
+          "plane": "knowledge",
+          "subject": "tarih",
+          "scope": "KPSS/tr-TR",
+          "supportsRef": null,
+          "version": "1.0.0",
+          "body": {
+            "summarized_refs": [
+              "00000000-0000-4000-8000-0000000c0001"
+            ],
+            "key_points": [
+              {
+                "text": "Reform dönemi başladı.",
+                "factNodeId": "00000000-0000-4000-8000-0000000f0001"
+              }
+            ],
+            "answer_rationale": "KE-LEAK-CANARY-PLANTED-RATIONALE-w6k"
+          },
+          "learningObjectiveIds": [
+            "00000000-0000-4000-8000-0000000a0001"
+          ],
+          "conceptIds": [
+            "00000000-0000-4000-8000-0000000c0001"
+          ],
+          "factRefs": [
+            {
+              "factNodeId": "00000000-0000-4000-8000-0000000f0001",
+              "resolutionMode": "pinned"
+            }
+          ],
+          "quizAssessmentBlockIds": null
+        },
+        "blockCvRows": []
+      },
+      "sentinels": [
+        "KE-LEAK-CANARY-PLANTED-RATIONALE-w6k"
+      ],
+      "expected": {
+        "outcome": "NOT_DELIVERABLE",
+        "reason": "FORBIDDEN_KEY"
+      }
+    },
+    {
+      "name": "forbidden-nested-is-correct-on-table",
+      "group": "sentinel",
+      "input": {
+        "body": {
+          "kind": "block",
+          "artifactId": "00000000-0000-4000-8000-b00000000023",
+          "type": "table",
+          "plane": "knowledge",
+          "subject": "tarih",
+          "scope": "KPSS/tr-TR",
+          "supportsRef": null,
+          "version": "1.0.0",
+          "body": {
+            "columns": [
+              "Ferman",
+              "Yıl"
+            ],
+            "rows": [
+              [
+                "Tanzimat",
+                "1839"
+              ],
+              {
+                "cells": [
+                  "Islahat",
+                  "1856"
+                ],
+                "IsCorrect": true
+              }
+            ],
+            "caption": "Fermanlar ve yılları (sentetik)."
+          },
+          "learningObjectiveIds": [
+            "00000000-0000-4000-8000-0000000a0001"
+          ],
+          "conceptIds": [
+            "00000000-0000-4000-8000-0000000c0001"
+          ],
+          "factRefs": [
+            {
+              "factNodeId": "00000000-0000-4000-8000-0000000f0001",
+              "resolutionMode": "pinned"
+            }
+          ],
+          "quizAssessmentBlockIds": null
+        },
+        "blockCvRows": []
+      },
+      "sentinels": [],
+      "expected": {
+        "outcome": "NOT_DELIVERABLE",
+        "reason": "FORBIDDEN_KEY"
+      }
+    },
+    {
+      "name": "forbidden-solution-key-on-procedure",
+      "group": "sentinel",
+      "input": {
+        "body": {
+          "kind": "block",
+          "artifactId": "00000000-0000-4000-8000-b00000000024",
+          "type": "procedure",
+          "plane": "knowledge",
+          "subject": "tarih",
+          "scope": "KPSS/tr-TR",
+          "supportsRef": null,
+          "version": "1.0.0",
+          "body": {
+            "steps": [
+              "Adım 1",
+              "Adım 2",
+              "Adım 3"
+            ],
+            "preconditions": [
+              "Veri hazır"
+            ],
+            "postcondition": "Sonuç elde edildi",
+            "solution": "KE-LEAK-CANARY-PLANTED-SOLUTION-w6k"
+          },
+          "learningObjectiveIds": [
+            "00000000-0000-4000-8000-0000000a0001"
+          ],
+          "conceptIds": [
+            "00000000-0000-4000-8000-0000000c0001"
+          ],
+          "factRefs": [
+            {
+              "factNodeId": "00000000-0000-4000-8000-0000000f0001",
+              "resolutionMode": "pinned"
+            }
+          ],
+          "quizAssessmentBlockIds": null
+        },
+        "blockCvRows": []
+      },
+      "sentinels": [
+        "KE-LEAK-CANARY-PLANTED-SOLUTION-w6k"
+      ],
+      "expected": {
+        "outcome": "NOT_DELIVERABLE",
+        "reason": "FORBIDDEN_KEY"
+      }
+    },
+    {
+      "name": "forbidden-explanation-key-on-tip",
+      "group": "sentinel",
+      "input": {
+        "body": {
+          "kind": "block",
+          "artifactId": "00000000-0000-4000-8000-b00000000025",
+          "type": "tip",
+          "plane": "knowledge",
+          "subject": "tarih",
+          "scope": "KPSS/tr-TR",
+          "supportsRef": null,
+          "version": "1.0.0",
+          "body": {
+            "tip_text": "Yılları sıralı ezberle.",
+            "context_ref": "00000000-0000-4000-8000-0000000c0001",
+            "Explanation": "bir açıklama"
+          },
+          "learningObjectiveIds": [
+            "00000000-0000-4000-8000-0000000a0001"
+          ],
+          "conceptIds": [
+            "00000000-0000-4000-8000-0000000c0001"
+          ],
+          "factRefs": [
+            {
+              "factNodeId": "00000000-0000-4000-8000-0000000f0001",
+              "resolutionMode": "pinned"
+            }
+          ],
+          "quizAssessmentBlockIds": null
+        },
+        "blockCvRows": []
+      },
+      "sentinels": [],
+      "expected": {
+        "outcome": "NOT_DELIVERABLE",
+        "reason": "FORBIDDEN_KEY"
+      }
+    },
+    {
+      "name": "unknown-type",
+      "group": "unknown",
+      "input": {
+        "body": {
+          "kind": "block",
+          "artifactId": "00000000-0000-4000-8000-b00000000026",
+          "type": "mystery_block",
+          "plane": "knowledge",
+          "subject": "tarih",
+          "scope": "KPSS/tr-TR",
+          "supportsRef": null,
+          "version": "1.0.0",
+          "body": {
+            "text": "?"
+          },
+          "learningObjectiveIds": [
+            "00000000-0000-4000-8000-0000000a0001"
+          ],
+          "conceptIds": [
+            "00000000-0000-4000-8000-0000000c0001"
+          ],
+          "factRefs": [
+            {
+              "factNodeId": "00000000-0000-4000-8000-0000000f0001",
+              "resolutionMode": "pinned"
+            }
+          ],
+          "quizAssessmentBlockIds": null
+        },
+        "blockCvRows": []
+      },
+      "sentinels": [],
+      "expected": {
+        "outcome": "NOT_DELIVERABLE",
+        "reason": "UNKNOWN_BLOCK_TYPE"
+      }
+    },
+    {
+      "name": "reserved-type-interactive-widget",
+      "group": "unknown",
+      "input": {
+        "body": {
+          "kind": "block",
+          "artifactId": "00000000-0000-4000-8000-b00000000027",
+          "type": "interactive_widget",
+          "plane": "knowledge",
+          "subject": "tarih",
+          "scope": "KPSS/tr-TR",
+          "supportsRef": null,
+          "version": "1.0.0",
+          "body": {
+            "widget": "x"
+          },
+          "learningObjectiveIds": [
+            "00000000-0000-4000-8000-0000000a0001"
+          ],
+          "conceptIds": [
+            "00000000-0000-4000-8000-0000000c0001"
+          ],
+          "factRefs": [
+            {
+              "factNodeId": "00000000-0000-4000-8000-0000000f0001",
+              "resolutionMode": "pinned"
+            }
+          ],
+          "quizAssessmentBlockIds": null
+        },
+        "blockCvRows": []
+      },
+      "sentinels": [],
+      "expected": {
+        "outcome": "NOT_DELIVERABLE",
+        "reason": "UNKNOWN_BLOCK_TYPE"
+      }
+    },
+    {
+      "name": "type-case-mismatch-is-unknown",
+      "group": "unknown",
+      "input": {
+        "body": {
+          "kind": "block",
+          "artifactId": "00000000-0000-4000-8000-b00000000028",
+          "type": "Definition",
+          "plane": "knowledge",
+          "subject": "tarih",
+          "scope": "KPSS/tr-TR",
+          "supportsRef": null,
+          "version": "1.0.0",
+          "body": {
+            "term": "Tanzimat Fermanı",
+            "canonical_definition": {
+              "factNodeId": "00000000-0000-4000-8000-0000000f0001"
+            },
+            "genus_differentia": "Bir ferman; 1839'da ilan edilen reform belgesi (sentetik)."
+          },
+          "learningObjectiveIds": [
+            "00000000-0000-4000-8000-0000000a0001"
+          ],
+          "conceptIds": [
+            "00000000-0000-4000-8000-0000000c0001"
+          ],
+          "factRefs": [
+            {
+              "factNodeId": "00000000-0000-4000-8000-0000000f0001",
+              "resolutionMode": "pinned"
+            }
+          ],
+          "quizAssessmentBlockIds": null
+        },
+        "blockCvRows": []
+      },
+      "sentinels": [],
+      "expected": {
+        "outcome": "NOT_DELIVERABLE",
+        "reason": "UNKNOWN_BLOCK_TYPE"
+      }
+    },
+    {
+      "name": "invalid-published-body-extra-key",
+      "group": "rejected",
+      "input": {
+        "body": {
+          "kind": "block",
+          "artifactId": "00000000-0000-4000-8000-b00000000029",
+          "type": "definition",
+          "plane": "knowledge",
+          "subject": "tarih",
+          "scope": "KPSS/tr-TR",
+          "supportsRef": null,
+          "version": "1.0.0",
+          "body": {
+            "term": "Tanzimat Fermanı",
+            "canonical_definition": {
+              "factNodeId": "00000000-0000-4000-8000-0000000f0001"
+            },
+            "genus_differentia": "Bir ferman; 1839'da ilan edilen reform belgesi (sentetik)."
+          },
+          "learningObjectiveIds": [
+            "00000000-0000-4000-8000-0000000a0001"
+          ],
+          "conceptIds": [
+            "00000000-0000-4000-8000-0000000c0001"
+          ],
+          "factRefs": [
+            {
+              "factNodeId": "00000000-0000-4000-8000-0000000f0001",
+              "resolutionMode": "pinned"
+            }
+          ],
+          "quizAssessmentBlockIds": null,
+          "extra": 1
+        },
+        "blockCvRows": []
+      },
+      "sentinels": [],
+      "expected": {
+        "outcome": "NOT_DELIVERABLE",
+        "reason": "INVALID_PUBLISHED_BODY"
+      }
+    },
+    {
+      "name": "invalid-published-body-not-object",
+      "group": "rejected",
+      "input": {
+        "body": "not a body",
+        "blockCvRows": []
+      },
+      "sentinels": [],
+      "expected": {
+        "outcome": "NOT_DELIVERABLE",
+        "reason": "INVALID_PUBLISHED_BODY"
+      }
+    },
+    {
+      "name": "assessment-without-stem-rejected",
+      "group": "rejected",
+      "input": {
+        "body": {
+          "kind": "block",
+          "artifactId": "00000000-0000-4000-8000-b0000000002a",
+          "type": "assessment",
+          "plane": "knowledge",
+          "subject": "tarih",
+          "scope": "KPSS/tr-TR",
+          "supportsRef": null,
+          "version": "1.0.0",
+          "body": {
+            "measured_lo": "lo-1",
+            "correct_answer": "KE-LEAK-CANARY-NO-STEM-CORRECT-w6k"
+          },
+          "learningObjectiveIds": [
+            "00000000-0000-4000-8000-0000000a0001"
+          ],
+          "conceptIds": [
+            "00000000-0000-4000-8000-0000000c0001"
+          ],
+          "factRefs": [
+            {
+              "factNodeId": "00000000-0000-4000-8000-0000000f0001",
+              "resolutionMode": "pinned"
+            }
+          ],
+          "quizAssessmentBlockIds": null
+        },
+        "blockCvRows": []
+      },
+      "sentinels": [
+        "KE-LEAK-CANARY-NO-STEM-CORRECT-w6k"
+      ],
+      "expected": {
+        "outcome": "NOT_DELIVERABLE",
+        "reason": "ASSESSMENT_PROJECTION_REJECTED"
+      }
+    },
+    {
+      "name": "quiz-without-coverage-rejected",
+      "group": "rejected",
+      "input": {
+        "body": {
+          "kind": "block",
+          "artifactId": "00000000-0000-4000-8000-b0000000002b",
+          "type": "quiz",
+          "plane": "meta_content",
+          "subject": "tarih",
+          "scope": "KPSS/tr-TR",
+          "supportsRef": null,
+          "version": "1.0.0",
+          "body": {
+            "assessment_refs": [
+              "00000000-0000-4000-8000-0000000ab001",
+              "00000000-0000-4000-8000-0000000ab002"
+            ],
+            "scoring_policy": "KE-LEAK-CANARY-NO-COVERAGE-SCORING-w6k"
+          },
+          "learningObjectiveIds": [
+            "00000000-0000-4000-8000-0000000a0001"
+          ],
+          "conceptIds": [
+            "00000000-0000-4000-8000-0000000c0001"
+          ],
+          "factRefs": [],
+          "quizAssessmentBlockIds": [
+            "00000000-0000-4000-8000-0000000ab001",
+            "00000000-0000-4000-8000-0000000ab002"
+          ]
+        },
+        "blockCvRows": []
+      },
+      "sentinels": [
+        "KE-LEAK-CANARY-NO-COVERAGE-SCORING-w6k"
+      ],
+      "expected": {
+        "outcome": "NOT_DELIVERABLE",
+        "reason": "QUIZ_PROJECTION_REJECTED"
+      }
+    },
+    {
+      "name": "verbatim-null-body",
+      "group": "kind",
+      "input": {
+        "body": {
+          "kind": "block",
+          "artifactId": "00000000-0000-4000-8000-b0000000002c",
+          "type": "tip",
+          "plane": "knowledge",
+          "subject": "tarih",
+          "scope": "KPSS/tr-TR",
+          "supportsRef": null,
+          "version": "1.0.0",
+          "body": null,
+          "learningObjectiveIds": [
+            "00000000-0000-4000-8000-0000000a0001"
+          ],
+          "conceptIds": [
+            "00000000-0000-4000-8000-0000000c0001"
+          ],
+          "factRefs": [
+            {
+              "factNodeId": "00000000-0000-4000-8000-0000000f0001",
+              "resolutionMode": "pinned"
+            }
+          ],
+          "quizAssessmentBlockIds": null
+        },
+        "blockCvRows": []
+      },
+      "sentinels": [],
+      "expected": {
+        "outcome": "DELIVERABLE",
+        "artifactKind": "block",
+        "deliveryBody": {
+          "type": "tip",
+          "body": null
+        },
+        "deliveryHash": "030e78f33e9fa90c84ac6a4326e3d9a42212ed81f3c28bc780016f646179ffee",
+        "resolvedBlocks": []
+      }
+    }
+  ]
+}
