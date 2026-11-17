@@ -1,0 +1,2515 @@
+{
+  "format": "kpss-w9-grading-fixtures/v1",
+  "pool": {
+    "revision": "rev-c46701e1",
+    "resource": "services/spring-platform/platform-question-bank/src/main/resources/baseline/study-content-pool.rev-c46701e1.json",
+    "sha256": "82a29834a7c2692fb0d9b39ef6e690d618fd324484759e5d6e677763aea465ae",
+    "importedItems": 487
+  },
+  "positions": "selectedPosition = 0-based position in the QB stored option order (BaselineQuestionMapper T8: [correct, ...distractors] Fisher-Yates-shuffled by java.util.Random seeded with the first 8 bytes, big-endian, of SHA-256(\"kpss-os:question-bank:v1:baseline-option-order:\" + legacyId)); null = blank",
+  "oracle": "independent TS oracle: the option order re-stated in TS, the selected option text compared with the pool `correct` text, per-subject counts, net = legacy services/exams-api/src/domain/net-calculator.ts calculateNet at scale 2",
+  "sectionOrder": "one section per QB subject wire value present in the attempt, sorted ordinally; net is a 2-fraction-digit string",
+  "gaps": [
+    {
+      "subject": "vatandaslik",
+      "poolItems": 0,
+      "note": "recorded gap: the pool has no item of this subject, so no attempt can cover it (carried in W9-OWN-1)"
+    }
+  ],
+  "attempts": [
+    {
+      "key": "a01-single-correct",
+      "description": "one item, answered correctly",
+      "questionCount": 1,
+      "items": [
+        {
+          "legacyItemId": "COG-01-turkiyenin-cografi-konumu#1",
+          "selectedPosition": 1
+        }
+      ],
+      "expected": {
+        "sections": [
+          {
+            "subject": "cografya",
+            "correct": 1,
+            "wrong": 0,
+            "blank": 0,
+            "net": "1.00"
+          }
+        ]
+      }
+    },
+    {
+      "key": "a02-single-wrong",
+      "description": "one item, answered wrongly",
+      "questionCount": 1,
+      "items": [
+        {
+          "legacyItemId": "TAR-01-islamiyet-oncesi-turk-tarihi#1",
+          "selectedPosition": 5
+        }
+      ],
+      "expected": {
+        "sections": [
+          {
+            "subject": "tarih",
+            "correct": 0,
+            "wrong": 1,
+            "blank": 0,
+            "net": "-0.25"
+          }
+        ]
+      }
+    },
+    {
+      "key": "a03-single-blank",
+      "description": "one item, left blank",
+      "questionCount": 1,
+      "items": [
+        {
+          "legacyItemId": "TRK-02-cumlede-anlam#1",
+          "selectedPosition": null
+        }
+      ],
+      "expected": {
+        "sections": [
+          {
+            "subject": "turkce",
+            "correct": 0,
+            "wrong": 0,
+            "blank": 1,
+            "net": "0.00"
+          }
+        ]
+      }
+    },
+    {
+      "key": "a04-wrong-only-1",
+      "description": "wrong only, 1 wrong (net -0.25)",
+      "questionCount": 1,
+      "items": [
+        {
+          "legacyItemId": "MAT-03-bolme-bolunebilme#1",
+          "selectedPosition": 0
+        }
+      ],
+      "expected": {
+        "sections": [
+          {
+            "subject": "matematik",
+            "correct": 0,
+            "wrong": 1,
+            "blank": 0,
+            "net": "-0.25"
+          }
+        ]
+      }
+    },
+    {
+      "key": "a05-wrong-only-2",
+      "description": "wrong only, 2 wrong (net -0.50)",
+      "questionCount": 2,
+      "items": [
+        {
+          "legacyItemId": "MAT-03-bolme-bolunebilme#3",
+          "selectedPosition": 4
+        },
+        {
+          "legacyItemId": "MAT-03-bolme-bolunebilme#4",
+          "selectedPosition": 3
+        }
+      ],
+      "expected": {
+        "sections": [
+          {
+            "subject": "matematik",
+            "correct": 0,
+            "wrong": 2,
+            "blank": 0,
+            "net": "-0.50"
+          }
+        ]
+      }
+    },
+    {
+      "key": "a06-wrong-only-3",
+      "description": "wrong only, 3 wrong (net -0.75)",
+      "questionCount": 3,
+      "items": [
+        {
+          "legacyItemId": "MAT-03-bolme-bolunebilme#5",
+          "selectedPosition": 5
+        },
+        {
+          "legacyItemId": "MAT-03-bolme-bolunebilme#6",
+          "selectedPosition": 0
+        },
+        {
+          "legacyItemId": "MAT-03-bolme-bolunebilme#7",
+          "selectedPosition": 2
+        }
+      ],
+      "expected": {
+        "sections": [
+          {
+            "subject": "matematik",
+            "correct": 0,
+            "wrong": 3,
+            "blank": 0,
+            "net": "-0.75"
+          }
+        ]
+      }
+    },
+    {
+      "key": "a07-wrong-only-4",
+      "description": "wrong only, 4 wrong (net -1.00)",
+      "questionCount": 4,
+      "items": [
+        {
+          "legacyItemId": "MAT-03-bolme-bolunebilme#8",
+          "selectedPosition": 3
+        },
+        {
+          "legacyItemId": "MAT-03-bolme-bolunebilme#9",
+          "selectedPosition": 6
+        },
+        {
+          "legacyItemId": "MAT-04-ebob-ekok#2",
+          "selectedPosition": 5
+        },
+        {
+          "legacyItemId": "MAT-04-ebob-ekok#3",
+          "selectedPosition": 3
+        }
+      ],
+      "expected": {
+        "sections": [
+          {
+            "subject": "matematik",
+            "correct": 0,
+            "wrong": 4,
+            "blank": 0,
+            "net": "-1.00"
+          }
+        ]
+      }
+    },
+    {
+      "key": "a08-wrong-only-5",
+      "description": "wrong only, 5 wrong (net -1.25)",
+      "questionCount": 5,
+      "items": [
+        {
+          "legacyItemId": "MAT-04-ebob-ekok#4",
+          "selectedPosition": 2
+        },
+        {
+          "legacyItemId": "MAT-04-ebob-ekok#5",
+          "selectedPosition": 1
+        },
+        {
+          "legacyItemId": "MAT-04-ebob-ekok#6",
+          "selectedPosition": 3
+        },
+        {
+          "legacyItemId": "MAT-04-ebob-ekok#8",
+          "selectedPosition": 4
+        },
+        {
+          "legacyItemId": "MAT-06-basit-esitsizlikler#1",
+          "selectedPosition": 3
+        }
+      ],
+      "expected": {
+        "sections": [
+          {
+            "subject": "matematik",
+            "correct": 0,
+            "wrong": 5,
+            "blank": 0,
+            "net": "-1.25"
+          }
+        ]
+      }
+    },
+    {
+      "key": "a09-all-correct-30",
+      "description": "30 matematik items, all correct",
+      "questionCount": 30,
+      "items": [
+        {
+          "legacyItemId": "MAT-06-basit-esitsizlikler#2",
+          "selectedPosition": 0
+        },
+        {
+          "legacyItemId": "MAT-06-basit-esitsizlikler#3",
+          "selectedPosition": 4
+        },
+        {
+          "legacyItemId": "MAT-06-basit-esitsizlikler#6",
+          "selectedPosition": 2
+        },
+        {
+          "legacyItemId": "MAT-07-mutlak-deger#1",
+          "selectedPosition": 2
+        },
+        {
+          "legacyItemId": "MAT-07-mutlak-deger#3",
+          "selectedPosition": 1
+        },
+        {
+          "legacyItemId": "MAT-07-mutlak-deger#4",
+          "selectedPosition": 3
+        },
+        {
+          "legacyItemId": "MAT-07-mutlak-deger#6",
+          "selectedPosition": 4
+        },
+        {
+          "legacyItemId": "MAT-07-mutlak-deger#7",
+          "selectedPosition": 0
+        },
+        {
+          "legacyItemId": "MAT-08-uslu-sayilar#1",
+          "selectedPosition": 2
+        },
+        {
+          "legacyItemId": "MAT-08-uslu-sayilar#10",
+          "selectedPosition": 2
+        },
+        {
+          "legacyItemId": "MAT-08-uslu-sayilar#2",
+          "selectedPosition": 0
+        },
+        {
+          "legacyItemId": "MAT-08-uslu-sayilar#3",
+          "selectedPosition": 1
+        },
+        {
+          "legacyItemId": "MAT-08-uslu-sayilar#4",
+          "selectedPosition": 3
+        },
+        {
+          "legacyItemId": "MAT-08-uslu-sayilar#5",
+          "selectedPosition": 1
+        },
+        {
+          "legacyItemId": "MAT-08-uslu-sayilar#7",
+          "selectedPosition": 0
+        },
+        {
+          "legacyItemId": "MAT-08-uslu-sayilar#8",
+          "selectedPosition": 1
+        },
+        {
+          "legacyItemId": "MAT-09-koklu-sayilar#2",
+          "selectedPosition": 4
+        },
+        {
+          "legacyItemId": "MAT-09-koklu-sayilar#3",
+          "selectedPosition": 2
+        },
+        {
+          "legacyItemId": "MAT-09-koklu-sayilar#4",
+          "selectedPosition": 0
+        },
+        {
+          "legacyItemId": "MAT-09-koklu-sayilar#5",
+          "selectedPosition": 0
+        },
+        {
+          "legacyItemId": "MAT-09-koklu-sayilar#6",
+          "selectedPosition": 0
+        },
+        {
+          "legacyItemId": "MAT-09-koklu-sayilar#7",
+          "selectedPosition": 0
+        },
+        {
+          "legacyItemId": "MAT-10-carpanlara-ayirma#1",
+          "selectedPosition": 5
+        },
+        {
+          "legacyItemId": "MAT-10-carpanlara-ayirma#3",
+          "selectedPosition": 0
+        },
+        {
+          "legacyItemId": "MAT-10-carpanlara-ayirma#4",
+          "selectedPosition": 1
+        },
+        {
+          "legacyItemId": "MAT-10-carpanlara-ayirma#5",
+          "selectedPosition": 5
+        },
+        {
+          "legacyItemId": "MAT-10-carpanlara-ayirma#6",
+          "selectedPosition": 1
+        },
+        {
+          "legacyItemId": "MAT-10-carpanlara-ayirma#7",
+          "selectedPosition": 1
+        },
+        {
+          "legacyItemId": "MAT-11-oran-oranti#1",
+          "selectedPosition": 3
+        },
+        {
+          "legacyItemId": "MAT-11-oran-oranti#2",
+          "selectedPosition": 0
+        }
+      ],
+      "expected": {
+        "sections": [
+          {
+            "subject": "matematik",
+            "correct": 30,
+            "wrong": 0,
+            "blank": 0,
+            "net": "30.00"
+          }
+        ]
+      }
+    },
+    {
+      "key": "a10-all-blank-27",
+      "description": "27 turkce items, all blank",
+      "questionCount": 27,
+      "items": [
+        {
+          "legacyItemId": "TRK-02-cumlede-anlam#6",
+          "selectedPosition": null
+        },
+        {
+          "legacyItemId": "TRK-02-cumlede-anlam#7",
+          "selectedPosition": null
+        },
+        {
+          "legacyItemId": "TRK-02-cumlede-anlam#8",
+          "selectedPosition": null
+        },
+        {
+          "legacyItemId": "TRK-02-cumlede-anlam#9",
+          "selectedPosition": null
+        },
+        {
+          "legacyItemId": "TRK-03-paragraf#1",
+          "selectedPosition": null
+        },
+        {
+          "legacyItemId": "TRK-03-paragraf#10",
+          "selectedPosition": null
+        },
+        {
+          "legacyItemId": "TRK-03-paragraf#11",
+          "selectedPosition": null
+        },
+        {
+          "legacyItemId": "TRK-03-paragraf#12",
+          "selectedPosition": null
+        },
+        {
+          "legacyItemId": "TRK-03-paragraf#2",
+          "selectedPosition": null
+        },
+        {
+          "legacyItemId": "TRK-03-paragraf#3",
+          "selectedPosition": null
+        },
+        {
+          "legacyItemId": "TRK-03-paragraf#4",
+          "selectedPosition": null
+        },
+        {
+          "legacyItemId": "TRK-03-paragraf#5",
+          "selectedPosition": null
+        },
+        {
+          "legacyItemId": "TRK-03-paragraf#6",
+          "selectedPosition": null
+        },
+        {
+          "legacyItemId": "TRK-03-paragraf#7",
+          "selectedPosition": null
+        },
+        {
+          "legacyItemId": "TRK-03-paragraf#8",
+          "selectedPosition": null
+        },
+        {
+          "legacyItemId": "TRK-03-paragraf#9",
+          "selectedPosition": null
+        },
+        {
+          "legacyItemId": "TRK-04-sozel-mantik#1",
+          "selectedPosition": null
+        },
+        {
+          "legacyItemId": "TRK-04-sozel-mantik#10",
+          "selectedPosition": null
+        },
+        {
+          "legacyItemId": "TRK-04-sozel-mantik#2",
+          "selectedPosition": null
+        },
+        {
+          "legacyItemId": "TRK-04-sozel-mantik#4",
+          "selectedPosition": null
+        },
+        {
+          "legacyItemId": "TRK-04-sozel-mantik#5",
+          "selectedPosition": null
+        },
+        {
+          "legacyItemId": "TRK-04-sozel-mantik#6",
+          "selectedPosition": null
+        },
+        {
+          "legacyItemId": "TRK-04-sozel-mantik#7",
+          "selectedPosition": null
+        },
+        {
+          "legacyItemId": "TRK-04-sozel-mantik#8",
+          "selectedPosition": null
+        },
+        {
+          "legacyItemId": "TRK-04-sozel-mantik#9",
+          "selectedPosition": null
+        },
+        {
+          "legacyItemId": "TRK-05-ses-bilgisi#10",
+          "selectedPosition": null
+        },
+        {
+          "legacyItemId": "TRK-05-ses-bilgisi#2",
+          "selectedPosition": null
+        }
+      ],
+      "expected": {
+        "sections": [
+          {
+            "subject": "turkce",
+            "correct": 0,
+            "wrong": 0,
+            "blank": 27,
+            "net": "0.00"
+          }
+        ]
+      }
+    },
+    {
+      "key": "a11-all-wrong-18",
+      "description": "18 tarih items, all wrong",
+      "questionCount": 18,
+      "items": [
+        {
+          "legacyItemId": "TAR-01-islamiyet-oncesi-turk-tarihi#3",
+          "selectedPosition": 5
+        },
+        {
+          "legacyItemId": "TAR-01-islamiyet-oncesi-turk-tarihi#4",
+          "selectedPosition": 0
+        },
+        {
+          "legacyItemId": "TAR-01-islamiyet-oncesi-turk-tarihi#5",
+          "selectedPosition": 0
+        },
+        {
+          "legacyItemId": "TAR-01-islamiyet-oncesi-turk-tarihi#6",
+          "selectedPosition": 3
+        },
+        {
+          "legacyItemId": "TAR-01-islamiyet-oncesi-turk-tarihi#7",
+          "selectedPosition": 1
+        },
+        {
+          "legacyItemId": "TAR-01-islamiyet-oncesi-turk-tarihi#8",
+          "selectedPosition": 1
+        },
+        {
+          "legacyItemId": "TAR-01-islamiyet-oncesi-turk-tarihi#9",
+          "selectedPosition": 0
+        },
+        {
+          "legacyItemId": "TAR-02-ilk-turk-islam-devletleri#10",
+          "selectedPosition": 0
+        },
+        {
+          "legacyItemId": "TAR-02-ilk-turk-islam-devletleri#3",
+          "selectedPosition": 4
+        },
+        {
+          "legacyItemId": "TAR-02-ilk-turk-islam-devletleri#4",
+          "selectedPosition": 6
+        },
+        {
+          "legacyItemId": "TAR-02-ilk-turk-islam-devletleri#5",
+          "selectedPosition": 1
+        },
+        {
+          "legacyItemId": "TAR-02-ilk-turk-islam-devletleri#6",
+          "selectedPosition": 1
+        },
+        {
+          "legacyItemId": "TAR-02-ilk-turk-islam-devletleri#8",
+          "selectedPosition": 4
+        },
+        {
+          "legacyItemId": "TAR-02-ilk-turk-islam-devletleri#9",
+          "selectedPosition": 0
+        },
+        {
+          "legacyItemId": "TAR-03-turkiye-selcuklu-beylikler#3",
+          "selectedPosition": 3
+        },
+        {
+          "legacyItemId": "TAR-03-turkiye-selcuklu-beylikler#4",
+          "selectedPosition": 2
+        },
+        {
+          "legacyItemId": "TAR-03-turkiye-selcuklu-beylikler#6",
+          "selectedPosition": 3
+        },
+        {
+          "legacyItemId": "TAR-03-turkiye-selcuklu-beylikler#8",
+          "selectedPosition": 3
+        }
+      ],
+      "expected": {
+        "sections": [
+          {
+            "subject": "tarih",
+            "correct": 0,
+            "wrong": 18,
+            "blank": 0,
+            "net": "-4.50"
+          }
+        ]
+      }
+    },
+    {
+      "key": "a12-cwb-four-subjects",
+      "description": "9 items per subject, correct/wrong/blank cycling",
+      "questionCount": 36,
+      "items": [
+        {
+          "legacyItemId": "COG-03-dis-kuvvetler-yer-sekilleri#2",
+          "selectedPosition": 5
+        },
+        {
+          "legacyItemId": "COG-03-dis-kuvvetler-yer-sekilleri#3",
+          "selectedPosition": 0
+        },
+        {
+          "legacyItemId": "COG-03-dis-kuvvetler-yer-sekilleri#4",
+          "selectedPosition": null
+        },
+        {
+          "legacyItemId": "COG-03-dis-kuvvetler-yer-sekilleri#6",
+          "selectedPosition": 6
+        },
+        {
+          "legacyItemId": "COG-03-dis-kuvvetler-yer-sekilleri#7",
+          "selectedPosition": 6
+        },
+        {
+          "legacyItemId": "COG-03-dis-kuvvetler-yer-sekilleri#8",
+          "selectedPosition": null
+        },
+        {
+          "legacyItemId": "COG-03-dis-kuvvetler-yer-sekilleri#9",
+          "selectedPosition": 0
+        },
+        {
+          "legacyItemId": "COG-04-turkiyenin-su-varligi#1",
+          "selectedPosition": 3
+        },
+        {
+          "legacyItemId": "COG-04-turkiyenin-su-varligi#2",
+          "selectedPosition": null
+        },
+        {
+          "legacyItemId": "MAT-07-mutlak-deger#4",
+          "selectedPosition": 3
+        },
+        {
+          "legacyItemId": "MAT-07-mutlak-deger#6",
+          "selectedPosition": 2
+        },
+        {
+          "legacyItemId": "MAT-07-mutlak-deger#7",
+          "selectedPosition": null
+        },
+        {
+          "legacyItemId": "MAT-08-uslu-sayilar#1",
+          "selectedPosition": 2
+        },
+        {
+          "legacyItemId": "MAT-08-uslu-sayilar#10",
+          "selectedPosition": 0
+        },
+        {
+          "legacyItemId": "MAT-08-uslu-sayilar#2",
+          "selectedPosition": null
+        },
+        {
+          "legacyItemId": "MAT-08-uslu-sayilar#3",
+          "selectedPosition": 1
+        },
+        {
+          "legacyItemId": "MAT-08-uslu-sayilar#4",
+          "selectedPosition": 1
+        },
+        {
+          "legacyItemId": "MAT-08-uslu-sayilar#5",
+          "selectedPosition": null
+        },
+        {
+          "legacyItemId": "TAR-03-turkiye-selcuklu-beylikler#8",
+          "selectedPosition": 0
+        },
+        {
+          "legacyItemId": "TAR-04-osmanli-kurulus-yukselme#1",
+          "selectedPosition": 1
+        },
+        {
+          "legacyItemId": "TAR-04-osmanli-kurulus-yukselme#11",
+          "selectedPosition": null
+        },
+        {
+          "legacyItemId": "TAR-04-osmanli-kurulus-yukselme#13",
+          "selectedPosition": 1
+        },
+        {
+          "legacyItemId": "TAR-04-osmanli-kurulus-yukselme#2",
+          "selectedPosition": 5
+        },
+        {
+          "legacyItemId": "TAR-04-osmanli-kurulus-yukselme#3",
+          "selectedPosition": null
+        },
+        {
+          "legacyItemId": "TAR-04-osmanli-kurulus-yukselme#5",
+          "selectedPosition": 3
+        },
+        {
+          "legacyItemId": "TAR-04-osmanli-kurulus-yukselme#8",
+          "selectedPosition": 1
+        },
+        {
+          "legacyItemId": "TAR-04-osmanli-kurulus-yukselme#9",
+          "selectedPosition": null
+        },
+        {
+          "legacyItemId": "TRK-03-paragraf#9",
+          "selectedPosition": 0
+        },
+        {
+          "legacyItemId": "TRK-04-sozel-mantik#1",
+          "selectedPosition": 5
+        },
+        {
+          "legacyItemId": "TRK-04-sozel-mantik#10",
+          "selectedPosition": null
+        },
+        {
+          "legacyItemId": "TRK-04-sozel-mantik#2",
+          "selectedPosition": 6
+        },
+        {
+          "legacyItemId": "TRK-04-sozel-mantik#4",
+          "selectedPosition": 0
+        },
+        {
+          "legacyItemId": "TRK-04-sozel-mantik#5",
+          "selectedPosition": null
+        },
+        {
+          "legacyItemId": "TRK-04-sozel-mantik#6",
+          "selectedPosition": 0
+        },
+        {
+          "legacyItemId": "TRK-04-sozel-mantik#7",
+          "selectedPosition": 7
+        },
+        {
+          "legacyItemId": "TRK-04-sozel-mantik#8",
+          "selectedPosition": null
+        }
+      ],
+      "expected": {
+        "sections": [
+          {
+            "subject": "cografya",
+            "correct": 3,
+            "wrong": 3,
+            "blank": 3,
+            "net": "2.25"
+          },
+          {
+            "subject": "matematik",
+            "correct": 3,
+            "wrong": 3,
+            "blank": 3,
+            "net": "2.25"
+          },
+          {
+            "subject": "tarih",
+            "correct": 3,
+            "wrong": 3,
+            "blank": 3,
+            "net": "2.25"
+          },
+          {
+            "subject": "turkce",
+            "correct": 3,
+            "wrong": 3,
+            "blank": 3,
+            "net": "2.25"
+          }
+        ]
+      }
+    },
+    {
+      "key": "a13-ccw-four-subjects",
+      "description": "12 items per subject, two correct then one wrong",
+      "questionCount": 48,
+      "items": [
+        {
+          "legacyItemId": "COG-04-turkiyenin-su-varligi#5",
+          "selectedPosition": 2
+        },
+        {
+          "legacyItemId": "COG-04-turkiyenin-su-varligi#6",
+          "selectedPosition": 4
+        },
+        {
+          "legacyItemId": "COG-04-turkiyenin-su-varligi#7",
+          "selectedPosition": 3
+        },
+        {
+          "legacyItemId": "COG-04-turkiyenin-su-varligi#8",
+          "selectedPosition": 4
+        },
+        {
+          "legacyItemId": "COG-04-turkiyenin-su-varligi#9",
+          "selectedPosition": 0
+        },
+        {
+          "legacyItemId": "COG-05-iklim-bitki-ortusu#2",
+          "selectedPosition": 4
+        },
+        {
+          "legacyItemId": "COG-05-iklim-bitki-ortusu#3",
+          "selectedPosition": 0
+        },
+        {
+          "legacyItemId": "COG-05-iklim-bitki-ortusu#4",
+          "selectedPosition": 3
+        },
+        {
+          "legacyItemId": "COG-05-iklim-bitki-ortusu#5",
+          "selectedPosition": 2
+        },
+        {
+          "legacyItemId": "COG-05-iklim-bitki-ortusu#6",
+          "selectedPosition": 3
+        },
+        {
+          "legacyItemId": "COG-05-iklim-bitki-ortusu#7",
+          "selectedPosition": 0
+        },
+        {
+          "legacyItemId": "COG-05-iklim-bitki-ortusu#8",
+          "selectedPosition": 3
+        },
+        {
+          "legacyItemId": "MAT-08-uslu-sayilar#8",
+          "selectedPosition": 1
+        },
+        {
+          "legacyItemId": "MAT-09-koklu-sayilar#2",
+          "selectedPosition": 4
+        },
+        {
+          "legacyItemId": "MAT-09-koklu-sayilar#3",
+          "selectedPosition": 1
+        },
+        {
+          "legacyItemId": "MAT-09-koklu-sayilar#4",
+          "selectedPosition": 0
+        },
+        {
+          "legacyItemId": "MAT-09-koklu-sayilar#5",
+          "selectedPosition": 0
+        },
+        {
+          "legacyItemId": "MAT-09-koklu-sayilar#6",
+          "selectedPosition": 3
+        },
+        {
+          "legacyItemId": "MAT-09-koklu-sayilar#7",
+          "selectedPosition": 0
+        },
+        {
+          "legacyItemId": "MAT-10-carpanlara-ayirma#1",
+          "selectedPosition": 5
+        },
+        {
+          "legacyItemId": "MAT-10-carpanlara-ayirma#3",
+          "selectedPosition": 1
+        },
+        {
+          "legacyItemId": "MAT-10-carpanlara-ayirma#4",
+          "selectedPosition": 1
+        },
+        {
+          "legacyItemId": "MAT-10-carpanlara-ayirma#5",
+          "selectedPosition": 5
+        },
+        {
+          "legacyItemId": "MAT-10-carpanlara-ayirma#6",
+          "selectedPosition": 0
+        },
+        {
+          "legacyItemId": "TAR-05-osmanli-kultur-uygarlik#10",
+          "selectedPosition": 5
+        },
+        {
+          "legacyItemId": "TAR-05-osmanli-kultur-uygarlik#11",
+          "selectedPosition": 2
+        },
+        {
+          "legacyItemId": "TAR-05-osmanli-kultur-uygarlik#12",
+          "selectedPosition": 3
+        },
+        {
+          "legacyItemId": "TAR-05-osmanli-kultur-uygarlik#2",
+          "selectedPosition": 2
+        },
+        {
+          "legacyItemId": "TAR-05-osmanli-kultur-uygarlik#3",
+          "selectedPosition": 0
+        },
+        {
+          "legacyItemId": "TAR-05-osmanli-kultur-uygarlik#5",
+          "selectedPosition": 1
+        },
+        {
+          "legacyItemId": "TAR-05-osmanli-kultur-uygarlik#7",
+          "selectedPosition": 5
+        },
+        {
+          "legacyItemId": "TAR-05-osmanli-kultur-uygarlik#8",
+          "selectedPosition": 5
+        },
+        {
+          "legacyItemId": "TAR-05-osmanli-kultur-uygarlik#9",
+          "selectedPosition": 1
+        },
+        {
+          "legacyItemId": "TAR-06-osmanli-duraklama-gerileme#10",
+          "selectedPosition": 2
+        },
+        {
+          "legacyItemId": "TAR-06-osmanli-duraklama-gerileme#2",
+          "selectedPosition": 5
+        },
+        {
+          "legacyItemId": "TAR-06-osmanli-duraklama-gerileme#3",
+          "selectedPosition": 4
+        },
+        {
+          "legacyItemId": "TRK-05-ses-bilgisi#10",
+          "selectedPosition": 0
+        },
+        {
+          "legacyItemId": "TRK-05-ses-bilgisi#2",
+          "selectedPosition": 8
+        },
+        {
+          "legacyItemId": "TRK-05-ses-bilgisi#3",
+          "selectedPosition": 3
+        },
+        {
+          "legacyItemId": "TRK-05-ses-bilgisi#4",
+          "selectedPosition": 1
+        },
+        {
+          "legacyItemId": "TRK-05-ses-bilgisi#5",
+          "selectedPosition": 2
+        },
+        {
+          "legacyItemId": "TRK-05-ses-bilgisi#6",
+          "selectedPosition": 0
+        },
+        {
+          "legacyItemId": "TRK-05-ses-bilgisi#7",
+          "selectedPosition": 5
+        },
+        {
+          "legacyItemId": "TRK-05-ses-bilgisi#8",
+          "selectedPosition": 5
+        },
+        {
+          "legacyItemId": "TRK-05-ses-bilgisi#9",
+          "selectedPosition": 1
+        },
+        {
+          "legacyItemId": "TRK-06-yazim-kurallari#1",
+          "selectedPosition": 8
+        },
+        {
+          "legacyItemId": "TRK-06-yazim-kurallari#10",
+          "selectedPosition": 6
+        },
+        {
+          "legacyItemId": "TRK-06-yazim-kurallari#2",
+          "selectedPosition": 2
+        }
+      ],
+      "expected": {
+        "sections": [
+          {
+            "subject": "cografya",
+            "correct": 8,
+            "wrong": 4,
+            "blank": 0,
+            "net": "7.00"
+          },
+          {
+            "subject": "matematik",
+            "correct": 8,
+            "wrong": 4,
+            "blank": 0,
+            "net": "7.00"
+          },
+          {
+            "subject": "tarih",
+            "correct": 8,
+            "wrong": 4,
+            "blank": 0,
+            "net": "7.00"
+          },
+          {
+            "subject": "turkce",
+            "correct": 8,
+            "wrong": 4,
+            "blank": 0,
+            "net": "7.00"
+          }
+        ]
+      }
+    },
+    {
+      "key": "a14-max-size-120",
+      "description": "the D-W9-6 maximum: 120 items, 30 per subject with items",
+      "questionCount": 120,
+      "items": [
+        {
+          "legacyItemId": "COG-05-iklim-bitki-ortusu#7",
+          "selectedPosition": 0
+        },
+        {
+          "legacyItemId": "COG-05-iklim-bitki-ortusu#8",
+          "selectedPosition": 4
+        },
+        {
+          "legacyItemId": "COG-05-iklim-bitki-ortusu#9",
+          "selectedPosition": 5
+        },
+        {
+          "legacyItemId": "COG-06-turkiyede-nufus#1",
+          "selectedPosition": 1
+        },
+        {
+          "legacyItemId": "COG-06-turkiyede-nufus#3",
+          "selectedPosition": null
+        },
+        {
+          "legacyItemId": "COG-06-turkiyede-nufus#4",
+          "selectedPosition": 2
+        },
+        {
+          "legacyItemId": "COG-06-turkiyede-nufus#5",
+          "selectedPosition": 1
+        },
+        {
+          "legacyItemId": "COG-06-turkiyede-nufus#6",
+          "selectedPosition": 4
+        },
+        {
+          "legacyItemId": "COG-06-turkiyede-nufus#7",
+          "selectedPosition": 2
+        },
+        {
+          "legacyItemId": "COG-06-turkiyede-nufus#8",
+          "selectedPosition": null
+        },
+        {
+          "legacyItemId": "COG-06-turkiyede-nufus#9",
+          "selectedPosition": 1
+        },
+        {
+          "legacyItemId": "COG-07-yerlesme-ve-goc#1",
+          "selectedPosition": 3
+        },
+        {
+          "legacyItemId": "COG-07-yerlesme-ve-goc#2",
+          "selectedPosition": 5
+        },
+        {
+          "legacyItemId": "COG-07-yerlesme-ve-goc#3",
+          "selectedPosition": 1
+        },
+        {
+          "legacyItemId": "COG-07-yerlesme-ve-goc#4",
+          "selectedPosition": null
+        },
+        {
+          "legacyItemId": "COG-07-yerlesme-ve-goc#5",
+          "selectedPosition": 6
+        },
+        {
+          "legacyItemId": "COG-07-yerlesme-ve-goc#6",
+          "selectedPosition": 3
+        },
+        {
+          "legacyItemId": "COG-07-yerlesme-ve-goc#7",
+          "selectedPosition": 1
+        },
+        {
+          "legacyItemId": "COG-07-yerlesme-ve-goc#8",
+          "selectedPosition": 1
+        },
+        {
+          "legacyItemId": "COG-07-yerlesme-ve-goc#9",
+          "selectedPosition": null
+        },
+        {
+          "legacyItemId": "COG-08-tarim-ve-hayvancilik#1",
+          "selectedPosition": 3
+        },
+        {
+          "legacyItemId": "COG-08-tarim-ve-hayvancilik#2",
+          "selectedPosition": 4
+        },
+        {
+          "legacyItemId": "COG-08-tarim-ve-hayvancilik#3",
+          "selectedPosition": 7
+        },
+        {
+          "legacyItemId": "COG-08-tarim-ve-hayvancilik#4",
+          "selectedPosition": 4
+        },
+        {
+          "legacyItemId": "COG-08-tarim-ve-hayvancilik#5",
+          "selectedPosition": null
+        },
+        {
+          "legacyItemId": "COG-08-tarim-ve-hayvancilik#6",
+          "selectedPosition": 3
+        },
+        {
+          "legacyItemId": "COG-08-tarim-ve-hayvancilik#7",
+          "selectedPosition": 0
+        },
+        {
+          "legacyItemId": "COG-08-tarim-ve-hayvancilik#8",
+          "selectedPosition": 2
+        },
+        {
+          "legacyItemId": "COG-08-tarim-ve-hayvancilik#9",
+          "selectedPosition": 3
+        },
+        {
+          "legacyItemId": "COG-09-madenler-enerji#1",
+          "selectedPosition": null
+        },
+        {
+          "legacyItemId": "MAT-10-carpanlara-ayirma#5",
+          "selectedPosition": 5
+        },
+        {
+          "legacyItemId": "MAT-10-carpanlara-ayirma#6",
+          "selectedPosition": 1
+        },
+        {
+          "legacyItemId": "MAT-10-carpanlara-ayirma#7",
+          "selectedPosition": 1
+        },
+        {
+          "legacyItemId": "MAT-11-oran-oranti#1",
+          "selectedPosition": 0
+        },
+        {
+          "legacyItemId": "MAT-11-oran-oranti#2",
+          "selectedPosition": null
+        },
+        {
+          "legacyItemId": "MAT-11-oran-oranti#3",
+          "selectedPosition": 2
+        },
+        {
+          "legacyItemId": "MAT-11-oran-oranti#4",
+          "selectedPosition": 2
+        },
+        {
+          "legacyItemId": "MAT-11-oran-oranti#5",
+          "selectedPosition": 0
+        },
+        {
+          "legacyItemId": "MAT-11-oran-oranti#6",
+          "selectedPosition": 1
+        },
+        {
+          "legacyItemId": "MAT-11-oran-oranti#7",
+          "selectedPosition": null
+        },
+        {
+          "legacyItemId": "MAT-11-oran-oranti#8",
+          "selectedPosition": 3
+        },
+        {
+          "legacyItemId": "MAT-11-oran-oranti#9",
+          "selectedPosition": 3
+        },
+        {
+          "legacyItemId": "MAT-12-birinci-dereceden-denklemler#3",
+          "selectedPosition": 5
+        },
+        {
+          "legacyItemId": "MAT-12-birinci-dereceden-denklemler#5",
+          "selectedPosition": 2
+        },
+        {
+          "legacyItemId": "MAT-12-birinci-dereceden-denklemler#6",
+          "selectedPosition": null
+        },
+        {
+          "legacyItemId": "MAT-12-birinci-dereceden-denklemler#7",
+          "selectedPosition": 3
+        },
+        {
+          "legacyItemId": "MAT-12-birinci-dereceden-denklemler#8",
+          "selectedPosition": 0
+        },
+        {
+          "legacyItemId": "MAT-12-birinci-dereceden-denklemler#9",
+          "selectedPosition": 4
+        },
+        {
+          "legacyItemId": "MAT-13-problemler#1",
+          "selectedPosition": 1
+        },
+        {
+          "legacyItemId": "MAT-13-problemler#10",
+          "selectedPosition": null
+        },
+        {
+          "legacyItemId": "MAT-13-problemler#11",
+          "selectedPosition": 1
+        },
+        {
+          "legacyItemId": "MAT-13-problemler#2",
+          "selectedPosition": 3
+        },
+        {
+          "legacyItemId": "MAT-13-problemler#3",
+          "selectedPosition": 3
+        },
+        {
+          "legacyItemId": "MAT-13-problemler#4",
+          "selectedPosition": 3
+        },
+        {
+          "legacyItemId": "MAT-13-problemler#5",
+          "selectedPosition": null
+        },
+        {
+          "legacyItemId": "MAT-13-problemler#6",
+          "selectedPosition": 5
+        },
+        {
+          "legacyItemId": "MAT-13-problemler#7",
+          "selectedPosition": 4
+        },
+        {
+          "legacyItemId": "MAT-13-problemler#8",
+          "selectedPosition": 2
+        },
+        {
+          "legacyItemId": "MAT-13-problemler#9",
+          "selectedPosition": 0
+        },
+        {
+          "legacyItemId": "MAT-14-kumeler#3",
+          "selectedPosition": null
+        },
+        {
+          "legacyItemId": "TAR-06-osmanli-duraklama-gerileme#2",
+          "selectedPosition": 5
+        },
+        {
+          "legacyItemId": "TAR-06-osmanli-duraklama-gerileme#3",
+          "selectedPosition": 3
+        },
+        {
+          "legacyItemId": "TAR-06-osmanli-duraklama-gerileme#4",
+          "selectedPosition": 3
+        },
+        {
+          "legacyItemId": "TAR-06-osmanli-duraklama-gerileme#7",
+          "selectedPosition": 2
+        },
+        {
+          "legacyItemId": "TAR-06-osmanli-duraklama-gerileme#8",
+          "selectedPosition": null
+        },
+        {
+          "legacyItemId": "TAR-07-osmanli-dagilma#1",
+          "selectedPosition": 2
+        },
+        {
+          "legacyItemId": "TAR-07-osmanli-dagilma#10",
+          "selectedPosition": 3
+        },
+        {
+          "legacyItemId": "TAR-07-osmanli-dagilma#12",
+          "selectedPosition": 2
+        },
+        {
+          "legacyItemId": "TAR-07-osmanli-dagilma#2",
+          "selectedPosition": 3
+        },
+        {
+          "legacyItemId": "TAR-07-osmanli-dagilma#3",
+          "selectedPosition": null
+        },
+        {
+          "legacyItemId": "TAR-07-osmanli-dagilma#4",
+          "selectedPosition": 1
+        },
+        {
+          "legacyItemId": "TAR-07-osmanli-dagilma#5",
+          "selectedPosition": 3
+        },
+        {
+          "legacyItemId": "TAR-07-osmanli-dagilma#6",
+          "selectedPosition": 2
+        },
+        {
+          "legacyItemId": "TAR-07-osmanli-dagilma#7",
+          "selectedPosition": 1
+        },
+        {
+          "legacyItemId": "TAR-07-osmanli-dagilma#8",
+          "selectedPosition": null
+        },
+        {
+          "legacyItemId": "TAR-07-osmanli-dagilma#9",
+          "selectedPosition": 6
+        },
+        {
+          "legacyItemId": "TAR-08-yirminci-yuzyil-basinda-osmanli#1",
+          "selectedPosition": 3
+        },
+        {
+          "legacyItemId": "TAR-08-yirminci-yuzyil-basinda-osmanli#11",
+          "selectedPosition": 3
+        },
+        {
+          "legacyItemId": "TAR-08-yirminci-yuzyil-basinda-osmanli#12",
+          "selectedPosition": 3
+        },
+        {
+          "legacyItemId": "TAR-08-yirminci-yuzyil-basinda-osmanli#13",
+          "selectedPosition": null
+        },
+        {
+          "legacyItemId": "TAR-08-yirminci-yuzyil-basinda-osmanli#2",
+          "selectedPosition": 5
+        },
+        {
+          "legacyItemId": "TAR-08-yirminci-yuzyil-basinda-osmanli#3",
+          "selectedPosition": 1
+        },
+        {
+          "legacyItemId": "TAR-08-yirminci-yuzyil-basinda-osmanli#4",
+          "selectedPosition": 3
+        },
+        {
+          "legacyItemId": "TAR-08-yirminci-yuzyil-basinda-osmanli#5",
+          "selectedPosition": 5
+        },
+        {
+          "legacyItemId": "TAR-08-yirminci-yuzyil-basinda-osmanli#6",
+          "selectedPosition": null
+        },
+        {
+          "legacyItemId": "TAR-08-yirminci-yuzyil-basinda-osmanli#7",
+          "selectedPosition": 2
+        },
+        {
+          "legacyItemId": "TAR-09-kurtulus-savasi-hazirlik#1",
+          "selectedPosition": 2
+        },
+        {
+          "legacyItemId": "TAR-09-kurtulus-savasi-hazirlik#10",
+          "selectedPosition": 0
+        },
+        {
+          "legacyItemId": "TAR-09-kurtulus-savasi-hazirlik#12",
+          "selectedPosition": 3
+        },
+        {
+          "legacyItemId": "TAR-09-kurtulus-savasi-hazirlik#2",
+          "selectedPosition": null
+        },
+        {
+          "legacyItemId": "TRK-06-yazim-kurallari#10",
+          "selectedPosition": 6
+        },
+        {
+          "legacyItemId": "TRK-06-yazim-kurallari#2",
+          "selectedPosition": 9
+        },
+        {
+          "legacyItemId": "TRK-06-yazim-kurallari#3",
+          "selectedPosition": 7
+        },
+        {
+          "legacyItemId": "TRK-06-yazim-kurallari#4",
+          "selectedPosition": 1
+        },
+        {
+          "legacyItemId": "TRK-06-yazim-kurallari#5",
+          "selectedPosition": null
+        },
+        {
+          "legacyItemId": "TRK-06-yazim-kurallari#6",
+          "selectedPosition": 9
+        },
+        {
+          "legacyItemId": "TRK-06-yazim-kurallari#7",
+          "selectedPosition": 6
+        },
+        {
+          "legacyItemId": "TRK-06-yazim-kurallari#8",
+          "selectedPosition": 7
+        },
+        {
+          "legacyItemId": "TRK-06-yazim-kurallari#9",
+          "selectedPosition": 5
+        },
+        {
+          "legacyItemId": "TRK-07-noktalama-isaretleri#1",
+          "selectedPosition": null
+        },
+        {
+          "legacyItemId": "TRK-07-noktalama-isaretleri#2",
+          "selectedPosition": 0
+        },
+        {
+          "legacyItemId": "TRK-07-noktalama-isaretleri#3",
+          "selectedPosition": 3
+        },
+        {
+          "legacyItemId": "TRK-07-noktalama-isaretleri#4",
+          "selectedPosition": 3
+        },
+        {
+          "legacyItemId": "TRK-07-noktalama-isaretleri#6",
+          "selectedPosition": 7
+        },
+        {
+          "legacyItemId": "TRK-07-noktalama-isaretleri#7",
+          "selectedPosition": null
+        },
+        {
+          "legacyItemId": "TRK-07-noktalama-isaretleri#8",
+          "selectedPosition": 6
+        },
+        {
+          "legacyItemId": "TRK-07-noktalama-isaretleri#9",
+          "selectedPosition": 7
+        },
+        {
+          "legacyItemId": "TRK-08-sozcukte-yapi#1",
+          "selectedPosition": 1
+        },
+        {
+          "legacyItemId": "TRK-08-sozcukte-yapi#2",
+          "selectedPosition": 1
+        },
+        {
+          "legacyItemId": "TRK-08-sozcukte-yapi#3",
+          "selectedPosition": null
+        },
+        {
+          "legacyItemId": "TRK-08-sozcukte-yapi#4",
+          "selectedPosition": 6
+        },
+        {
+          "legacyItemId": "TRK-08-sozcukte-yapi#5",
+          "selectedPosition": 1
+        },
+        {
+          "legacyItemId": "TRK-08-sozcukte-yapi#6",
+          "selectedPosition": 1
+        },
+        {
+          "legacyItemId": "TRK-08-sozcukte-yapi#7",
+          "selectedPosition": 7
+        },
+        {
+          "legacyItemId": "TRK-08-sozcukte-yapi#8",
+          "selectedPosition": null
+        },
+        {
+          "legacyItemId": "TRK-08-sozcukte-yapi#9",
+          "selectedPosition": 2
+        },
+        {
+          "legacyItemId": "TRK-09-sozcuk-turleri#1",
+          "selectedPosition": 1
+        },
+        {
+          "legacyItemId": "TRK-09-sozcuk-turleri#10",
+          "selectedPosition": 7
+        },
+        {
+          "legacyItemId": "TRK-09-sozcuk-turleri#11",
+          "selectedPosition": 6
+        },
+        {
+          "legacyItemId": "TRK-09-sozcuk-turleri#2",
+          "selectedPosition": null
+        }
+      ],
+      "expected": {
+        "sections": [
+          {
+            "subject": "cografya",
+            "correct": 18,
+            "wrong": 6,
+            "blank": 6,
+            "net": "16.50"
+          },
+          {
+            "subject": "matematik",
+            "correct": 18,
+            "wrong": 6,
+            "blank": 6,
+            "net": "16.50"
+          },
+          {
+            "subject": "tarih",
+            "correct": 18,
+            "wrong": 6,
+            "blank": 6,
+            "net": "16.50"
+          },
+          {
+            "subject": "turkce",
+            "correct": 18,
+            "wrong": 6,
+            "blank": 6,
+            "net": "16.50"
+          }
+        ]
+      }
+    },
+    {
+      "key": "a15-eleven-options-wrong",
+      "description": "every 11-option item answered wrongly (wrong position sweeps)",
+      "questionCount": 18,
+      "items": [
+        {
+          "legacyItemId": "COG-03-dis-kuvvetler-yer-sekilleri#7",
+          "selectedPosition": 2
+        },
+        {
+          "legacyItemId": "TRK-12-cumle-turleri#1",
+          "selectedPosition": 10
+        },
+        {
+          "legacyItemId": "TRK-12-cumle-turleri#10",
+          "selectedPosition": 6
+        },
+        {
+          "legacyItemId": "TRK-12-cumle-turleri#11",
+          "selectedPosition": 10
+        },
+        {
+          "legacyItemId": "TRK-12-cumle-turleri#2",
+          "selectedPosition": 8
+        },
+        {
+          "legacyItemId": "TRK-12-cumle-turleri#5",
+          "selectedPosition": 2
+        },
+        {
+          "legacyItemId": "TRK-12-cumle-turleri#6",
+          "selectedPosition": 4
+        },
+        {
+          "legacyItemId": "TRK-12-cumle-turleri#8",
+          "selectedPosition": 1
+        },
+        {
+          "legacyItemId": "TRK-12-cumle-turleri#9",
+          "selectedPosition": 0
+        },
+        {
+          "legacyItemId": "TRK-13-anlatim-bozukluklari#10",
+          "selectedPosition": 0
+        },
+        {
+          "legacyItemId": "TRK-13-anlatim-bozukluklari#11",
+          "selectedPosition": 2
+        },
+        {
+          "legacyItemId": "TRK-13-anlatim-bozukluklari#2",
+          "selectedPosition": 5
+        },
+        {
+          "legacyItemId": "TRK-13-anlatim-bozukluklari#4",
+          "selectedPosition": 10
+        },
+        {
+          "legacyItemId": "TRK-13-anlatim-bozukluklari#5",
+          "selectedPosition": 8
+        },
+        {
+          "legacyItemId": "TRK-13-anlatim-bozukluklari#6",
+          "selectedPosition": 6
+        },
+        {
+          "legacyItemId": "TRK-13-anlatim-bozukluklari#7",
+          "selectedPosition": 8
+        },
+        {
+          "legacyItemId": "TRK-13-anlatim-bozukluklari#8",
+          "selectedPosition": 1
+        },
+        {
+          "legacyItemId": "TRK-13-anlatim-bozukluklari#9",
+          "selectedPosition": 10
+        }
+      ],
+      "expected": {
+        "sections": [
+          {
+            "subject": "cografya",
+            "correct": 0,
+            "wrong": 1,
+            "blank": 0,
+            "net": "-0.25"
+          },
+          {
+            "subject": "turkce",
+            "correct": 0,
+            "wrong": 17,
+            "blank": 0,
+            "net": "-4.25"
+          }
+        ]
+      }
+    },
+    {
+      "key": "a16-four-options-mixed",
+      "description": "12 four-option items, correct/wrong/blank/wrong",
+      "questionCount": 12,
+      "items": [
+        {
+          "legacyItemId": "COG-02-jeolojik-olusum-ic-kuvvetler#4",
+          "selectedPosition": 3
+        },
+        {
+          "legacyItemId": "COG-02-jeolojik-olusum-ic-kuvvetler#9",
+          "selectedPosition": 0
+        },
+        {
+          "legacyItemId": "COG-05-iklim-bitki-ortusu#4",
+          "selectedPosition": null
+        },
+        {
+          "legacyItemId": "COG-06-turkiyede-nufus#4",
+          "selectedPosition": 3
+        },
+        {
+          "legacyItemId": "COG-07-yerlesme-ve-goc#8",
+          "selectedPosition": 1
+        },
+        {
+          "legacyItemId": "COG-08-tarim-ve-hayvancilik#7",
+          "selectedPosition": 0
+        },
+        {
+          "legacyItemId": "COG-10-turkiyede-sanayi#8",
+          "selectedPosition": null
+        },
+        {
+          "legacyItemId": "COG-10-turkiyede-sanayi#9",
+          "selectedPosition": 0
+        },
+        {
+          "legacyItemId": "COG-12-cografi-bolgeler#7",
+          "selectedPosition": 0
+        },
+        {
+          "legacyItemId": "COG-13-dogal-afetler-cevre#1",
+          "selectedPosition": 0
+        },
+        {
+          "legacyItemId": "COG-13-dogal-afetler-cevre#4",
+          "selectedPosition": null
+        },
+        {
+          "legacyItemId": "COG-13-dogal-afetler-cevre#5",
+          "selectedPosition": 0
+        }
+      ],
+      "expected": {
+        "sections": [
+          {
+            "subject": "cografya",
+            "correct": 3,
+            "wrong": 6,
+            "blank": 3,
+            "net": "1.50"
+          }
+        ]
+      }
+    },
+    {
+      "key": "a17-blank-heavy",
+      "description": "blank-heavy mix over two subjects",
+      "questionCount": 16,
+      "items": [
+        {
+          "legacyItemId": "COG-06-turkiyede-nufus#9",
+          "selectedPosition": null
+        },
+        {
+          "legacyItemId": "COG-07-yerlesme-ve-goc#1",
+          "selectedPosition": null
+        },
+        {
+          "legacyItemId": "COG-07-yerlesme-ve-goc#2",
+          "selectedPosition": null
+        },
+        {
+          "legacyItemId": "COG-07-yerlesme-ve-goc#3",
+          "selectedPosition": 6
+        },
+        {
+          "legacyItemId": "COG-07-yerlesme-ve-goc#4",
+          "selectedPosition": null
+        },
+        {
+          "legacyItemId": "COG-07-yerlesme-ve-goc#5",
+          "selectedPosition": null
+        },
+        {
+          "legacyItemId": "COG-07-yerlesme-ve-goc#6",
+          "selectedPosition": null
+        },
+        {
+          "legacyItemId": "COG-07-yerlesme-ve-goc#7",
+          "selectedPosition": 1
+        },
+        {
+          "legacyItemId": "TRK-07-noktalama-isaretleri#2",
+          "selectedPosition": null
+        },
+        {
+          "legacyItemId": "TRK-07-noktalama-isaretleri#3",
+          "selectedPosition": null
+        },
+        {
+          "legacyItemId": "TRK-07-noktalama-isaretleri#4",
+          "selectedPosition": null
+        },
+        {
+          "legacyItemId": "TRK-07-noktalama-isaretleri#6",
+          "selectedPosition": 1
+        },
+        {
+          "legacyItemId": "TRK-07-noktalama-isaretleri#7",
+          "selectedPosition": null
+        },
+        {
+          "legacyItemId": "TRK-07-noktalama-isaretleri#8",
+          "selectedPosition": null
+        },
+        {
+          "legacyItemId": "TRK-07-noktalama-isaretleri#9",
+          "selectedPosition": null
+        },
+        {
+          "legacyItemId": "TRK-08-sozcukte-yapi#1",
+          "selectedPosition": 1
+        }
+      ],
+      "expected": {
+        "sections": [
+          {
+            "subject": "cografya",
+            "correct": 2,
+            "wrong": 0,
+            "blank": 6,
+            "net": "2.00"
+          },
+          {
+            "subject": "turkce",
+            "correct": 2,
+            "wrong": 0,
+            "blank": 6,
+            "net": "2.00"
+          }
+        ]
+      }
+    },
+    {
+      "key": "a18-negative-net-mixed",
+      "description": "four wrong per correct, negative or zero section nets",
+      "questionCount": 40,
+      "items": [
+        {
+          "legacyItemId": "COG-08-tarim-ve-hayvancilik#1",
+          "selectedPosition": 4
+        },
+        {
+          "legacyItemId": "COG-08-tarim-ve-hayvancilik#2",
+          "selectedPosition": 6
+        },
+        {
+          "legacyItemId": "COG-08-tarim-ve-hayvancilik#3",
+          "selectedPosition": 2
+        },
+        {
+          "legacyItemId": "COG-08-tarim-ve-hayvancilik#4",
+          "selectedPosition": 4
+        },
+        {
+          "legacyItemId": "COG-08-tarim-ve-hayvancilik#5",
+          "selectedPosition": 6
+        },
+        {
+          "legacyItemId": "COG-08-tarim-ve-hayvancilik#6",
+          "selectedPosition": 2
+        },
+        {
+          "legacyItemId": "COG-08-tarim-ve-hayvancilik#7",
+          "selectedPosition": 2
+        },
+        {
+          "legacyItemId": "COG-08-tarim-ve-hayvancilik#8",
+          "selectedPosition": 3
+        },
+        {
+          "legacyItemId": "COG-08-tarim-ve-hayvancilik#9",
+          "selectedPosition": 1
+        },
+        {
+          "legacyItemId": "COG-09-madenler-enerji#1",
+          "selectedPosition": 7
+        },
+        {
+          "legacyItemId": "MAT-13-problemler#11",
+          "selectedPosition": 3
+        },
+        {
+          "legacyItemId": "MAT-13-problemler#2",
+          "selectedPosition": 2
+        },
+        {
+          "legacyItemId": "MAT-13-problemler#3",
+          "selectedPosition": 4
+        },
+        {
+          "legacyItemId": "MAT-13-problemler#4",
+          "selectedPosition": 2
+        },
+        {
+          "legacyItemId": "MAT-13-problemler#5",
+          "selectedPosition": 2
+        },
+        {
+          "legacyItemId": "MAT-13-problemler#6",
+          "selectedPosition": 0
+        },
+        {
+          "legacyItemId": "MAT-13-problemler#7",
+          "selectedPosition": 4
+        },
+        {
+          "legacyItemId": "MAT-13-problemler#8",
+          "selectedPosition": 4
+        },
+        {
+          "legacyItemId": "MAT-13-problemler#9",
+          "selectedPosition": 4
+        },
+        {
+          "legacyItemId": "MAT-14-kumeler#3",
+          "selectedPosition": 3
+        },
+        {
+          "legacyItemId": "TAR-08-yirminci-yuzyil-basinda-osmanli#2",
+          "selectedPosition": 4
+        },
+        {
+          "legacyItemId": "TAR-08-yirminci-yuzyil-basinda-osmanli#3",
+          "selectedPosition": 3
+        },
+        {
+          "legacyItemId": "TAR-08-yirminci-yuzyil-basinda-osmanli#4",
+          "selectedPosition": 1
+        },
+        {
+          "legacyItemId": "TAR-08-yirminci-yuzyil-basinda-osmanli#5",
+          "selectedPosition": 0
+        },
+        {
+          "legacyItemId": "TAR-08-yirminci-yuzyil-basinda-osmanli#6",
+          "selectedPosition": 2
+        },
+        {
+          "legacyItemId": "TAR-08-yirminci-yuzyil-basinda-osmanli#7",
+          "selectedPosition": 4
+        },
+        {
+          "legacyItemId": "TAR-09-kurtulus-savasi-hazirlik#1",
+          "selectedPosition": 2
+        },
+        {
+          "legacyItemId": "TAR-09-kurtulus-savasi-hazirlik#10",
+          "selectedPosition": 4
+        },
+        {
+          "legacyItemId": "TAR-09-kurtulus-savasi-hazirlik#12",
+          "selectedPosition": 1
+        },
+        {
+          "legacyItemId": "TAR-09-kurtulus-savasi-hazirlik#2",
+          "selectedPosition": 3
+        },
+        {
+          "legacyItemId": "TRK-08-sozcukte-yapi#4",
+          "selectedPosition": 0
+        },
+        {
+          "legacyItemId": "TRK-08-sozcukte-yapi#5",
+          "selectedPosition": 0
+        },
+        {
+          "legacyItemId": "TRK-08-sozcukte-yapi#6",
+          "selectedPosition": 4
+        },
+        {
+          "legacyItemId": "TRK-08-sozcukte-yapi#7",
+          "selectedPosition": 3
+        },
+        {
+          "legacyItemId": "TRK-08-sozcukte-yapi#8",
+          "selectedPosition": 2
+        },
+        {
+          "legacyItemId": "TRK-08-sozcukte-yapi#9",
+          "selectedPosition": 3
+        },
+        {
+          "legacyItemId": "TRK-09-sozcuk-turleri#1",
+          "selectedPosition": 1
+        },
+        {
+          "legacyItemId": "TRK-09-sozcuk-turleri#10",
+          "selectedPosition": 2
+        },
+        {
+          "legacyItemId": "TRK-09-sozcuk-turleri#11",
+          "selectedPosition": 2
+        },
+        {
+          "legacyItemId": "TRK-09-sozcuk-turleri#2",
+          "selectedPosition": 7
+        }
+      ],
+      "expected": {
+        "sections": [
+          {
+            "subject": "cografya",
+            "correct": 2,
+            "wrong": 8,
+            "blank": 0,
+            "net": "0.00"
+          },
+          {
+            "subject": "matematik",
+            "correct": 2,
+            "wrong": 8,
+            "blank": 0,
+            "net": "0.00"
+          },
+          {
+            "subject": "tarih",
+            "correct": 2,
+            "wrong": 8,
+            "blank": 0,
+            "net": "0.00"
+          },
+          {
+            "subject": "turkce",
+            "correct": 2,
+            "wrong": 8,
+            "blank": 0,
+            "net": "0.00"
+          }
+        ]
+      }
+    },
+    {
+      "key": "a19-one-of-each",
+      "description": "three cografya items: correct, wrong, blank",
+      "questionCount": 3,
+      "items": [
+        {
+          "legacyItemId": "COG-09-madenler-enerji#2",
+          "selectedPosition": 2
+        },
+        {
+          "legacyItemId": "COG-09-madenler-enerji#3",
+          "selectedPosition": 2
+        },
+        {
+          "legacyItemId": "COG-09-madenler-enerji#4",
+          "selectedPosition": null
+        }
+      ],
+      "expected": {
+        "sections": [
+          {
+            "subject": "cografya",
+            "correct": 1,
+            "wrong": 1,
+            "blank": 1,
+            "net": "0.75"
+          }
+        ]
+      }
+    },
+    {
+      "key": "a20-interleaved-subjects",
+      "description": "subjects interleaved item by item (position order must not matter)",
+      "questionCount": 24,
+      "items": [
+        {
+          "legacyItemId": "COG-09-madenler-enerji#7",
+          "selectedPosition": 0
+        },
+        {
+          "legacyItemId": "MAT-15-permutasyon-kombinasyon-olasilik#3",
+          "selectedPosition": 7
+        },
+        {
+          "legacyItemId": "TAR-10-kurtulus-savasi-muharebeler#1",
+          "selectedPosition": 0
+        },
+        {
+          "legacyItemId": "TRK-10-fiiller#1",
+          "selectedPosition": 6
+        },
+        {
+          "legacyItemId": "COG-09-madenler-enerji#8",
+          "selectedPosition": 5
+        },
+        {
+          "legacyItemId": "MAT-15-permutasyon-kombinasyon-olasilik#4",
+          "selectedPosition": 4
+        },
+        {
+          "legacyItemId": "TAR-10-kurtulus-savasi-muharebeler#10",
+          "selectedPosition": 1
+        },
+        {
+          "legacyItemId": "TRK-10-fiiller#10",
+          "selectedPosition": 0
+        },
+        {
+          "legacyItemId": "COG-10-turkiyede-sanayi#1",
+          "selectedPosition": 4
+        },
+        {
+          "legacyItemId": "MAT-15-permutasyon-kombinasyon-olasilik#5",
+          "selectedPosition": 7
+        },
+        {
+          "legacyItemId": "TAR-10-kurtulus-savasi-muharebeler#11",
+          "selectedPosition": 3
+        },
+        {
+          "legacyItemId": "TRK-10-fiiller#11",
+          "selectedPosition": 3
+        },
+        {
+          "legacyItemId": "COG-10-turkiyede-sanayi#2",
+          "selectedPosition": 5
+        },
+        {
+          "legacyItemId": "MAT-15-permutasyon-kombinasyon-olasilik#6",
+          "selectedPosition": 6
+        },
+        {
+          "legacyItemId": "TAR-10-kurtulus-savasi-muharebeler#12",
+          "selectedPosition": 2
+        },
+        {
+          "legacyItemId": "TRK-10-fiiller#3",
+          "selectedPosition": 0
+        },
+        {
+          "legacyItemId": "COG-10-turkiyede-sanayi#3",
+          "selectedPosition": 5
+        },
+        {
+          "legacyItemId": "MAT-15-permutasyon-kombinasyon-olasilik#8",
+          "selectedPosition": 0
+        },
+        {
+          "legacyItemId": "TAR-10-kurtulus-savasi-muharebeler#13",
+          "selectedPosition": 1
+        },
+        {
+          "legacyItemId": "TRK-10-fiiller#4",
+          "selectedPosition": 5
+        },
+        {
+          "legacyItemId": "COG-10-turkiyede-sanayi#4",
+          "selectedPosition": 5
+        },
+        {
+          "legacyItemId": "MAT-15-permutasyon-kombinasyon-olasilik#9",
+          "selectedPosition": 1
+        },
+        {
+          "legacyItemId": "TAR-10-kurtulus-savasi-muharebeler#3",
+          "selectedPosition": 3
+        },
+        {
+          "legacyItemId": "TRK-10-fiiller#5",
+          "selectedPosition": 5
+        }
+      ],
+      "expected": {
+        "sections": [
+          {
+            "subject": "cografya",
+            "correct": 6,
+            "wrong": 0,
+            "blank": 0,
+            "net": "6.00"
+          },
+          {
+            "subject": "matematik",
+            "correct": 0,
+            "wrong": 6,
+            "blank": 0,
+            "net": "-1.50"
+          },
+          {
+            "subject": "tarih",
+            "correct": 6,
+            "wrong": 0,
+            "blank": 0,
+            "net": "6.00"
+          },
+          {
+            "subject": "turkce",
+            "correct": 0,
+            "wrong": 6,
+            "blank": 0,
+            "net": "-1.50"
+          }
+        ]
+      }
+    },
+    {
+      "key": "a21-quarter-step",
+      "description": "1 correct, 3 wrong (net 0.25)",
+      "questionCount": 4,
+      "items": [
+        {
+          "legacyItemId": "TAR-10-kurtulus-savasi-muharebeler#3",
+          "selectedPosition": 3
+        },
+        {
+          "legacyItemId": "TAR-10-kurtulus-savasi-muharebeler#4",
+          "selectedPosition": 3
+        },
+        {
+          "legacyItemId": "TAR-10-kurtulus-savasi-muharebeler#5",
+          "selectedPosition": 3
+        },
+        {
+          "legacyItemId": "TAR-10-kurtulus-savasi-muharebeler#6",
+          "selectedPosition": 1
+        }
+      ],
+      "expected": {
+        "sections": [
+          {
+            "subject": "tarih",
+            "correct": 1,
+            "wrong": 3,
+            "blank": 0,
+            "net": "0.25"
+          }
+        ]
+      }
+    },
+    {
+      "key": "a22-wrap-around",
+      "description": "picks that wrap past the end of each subject's item list",
+      "questionCount": 40,
+      "items": [
+        {
+          "legacyItemId": "COG-13-dogal-afetler-cevre#5",
+          "selectedPosition": 1
+        },
+        {
+          "legacyItemId": "COG-13-dogal-afetler-cevre#6",
+          "selectedPosition": 3
+        },
+        {
+          "legacyItemId": "COG-13-dogal-afetler-cevre#7",
+          "selectedPosition": 3
+        },
+        {
+          "legacyItemId": "COG-13-dogal-afetler-cevre#8",
+          "selectedPosition": null
+        },
+        {
+          "legacyItemId": "COG-13-dogal-afetler-cevre#9",
+          "selectedPosition": 4
+        },
+        {
+          "legacyItemId": "COG-01-turkiyenin-cografi-konumu#1",
+          "selectedPosition": 2
+        },
+        {
+          "legacyItemId": "COG-01-turkiyenin-cografi-konumu#2",
+          "selectedPosition": 4
+        },
+        {
+          "legacyItemId": "COG-01-turkiyenin-cografi-konumu#3",
+          "selectedPosition": null
+        },
+        {
+          "legacyItemId": "COG-01-turkiyenin-cografi-konumu#5",
+          "selectedPosition": 4
+        },
+        {
+          "legacyItemId": "COG-01-turkiyenin-cografi-konumu#6",
+          "selectedPosition": 3
+        },
+        {
+          "legacyItemId": "MAT-27-sekil-yetenegi#5",
+          "selectedPosition": 7
+        },
+        {
+          "legacyItemId": "MAT-27-sekil-yetenegi#6",
+          "selectedPosition": null
+        },
+        {
+          "legacyItemId": "MAT-27-sekil-yetenegi#7",
+          "selectedPosition": 7
+        },
+        {
+          "legacyItemId": "MAT-27-sekil-yetenegi#8",
+          "selectedPosition": 4
+        },
+        {
+          "legacyItemId": "MAT-27-sekil-yetenegi#9",
+          "selectedPosition": 1
+        },
+        {
+          "legacyItemId": "MAT-03-bolme-bolunebilme#1",
+          "selectedPosition": null
+        },
+        {
+          "legacyItemId": "MAT-03-bolme-bolunebilme#3",
+          "selectedPosition": 3
+        },
+        {
+          "legacyItemId": "MAT-03-bolme-bolunebilme#4",
+          "selectedPosition": 5
+        },
+        {
+          "legacyItemId": "MAT-03-bolme-bolunebilme#5",
+          "selectedPosition": 4
+        },
+        {
+          "legacyItemId": "MAT-03-bolme-bolunebilme#6",
+          "selectedPosition": null
+        },
+        {
+          "legacyItemId": "TAR-13-ataturk-donemi-ic-dis-politika#4",
+          "selectedPosition": 2
+        },
+        {
+          "legacyItemId": "TAR-13-ataturk-donemi-ic-dis-politika#5",
+          "selectedPosition": 3
+        },
+        {
+          "legacyItemId": "TAR-13-ataturk-donemi-ic-dis-politika#6",
+          "selectedPosition": 1
+        },
+        {
+          "legacyItemId": "TAR-13-ataturk-donemi-ic-dis-politika#7",
+          "selectedPosition": null
+        },
+        {
+          "legacyItemId": "TAR-14-cagdas-turk-dunya-tarihi#3",
+          "selectedPosition": 3
+        },
+        {
+          "legacyItemId": "TAR-01-islamiyet-oncesi-turk-tarihi#1",
+          "selectedPosition": 6
+        },
+        {
+          "legacyItemId": "TAR-01-islamiyet-oncesi-turk-tarihi#10",
+          "selectedPosition": 5
+        },
+        {
+          "legacyItemId": "TAR-01-islamiyet-oncesi-turk-tarihi#2",
+          "selectedPosition": null
+        },
+        {
+          "legacyItemId": "TAR-01-islamiyet-oncesi-turk-tarihi#3",
+          "selectedPosition": 4
+        },
+        {
+          "legacyItemId": "TAR-01-islamiyet-oncesi-turk-tarihi#4",
+          "selectedPosition": 0
+        },
+        {
+          "legacyItemId": "TRK-13-anlatim-bozukluklari#5",
+          "selectedPosition": 4
+        },
+        {
+          "legacyItemId": "TRK-13-anlatim-bozukluklari#6",
+          "selectedPosition": null
+        },
+        {
+          "legacyItemId": "TRK-13-anlatim-bozukluklari#7",
+          "selectedPosition": 2
+        },
+        {
+          "legacyItemId": "TRK-13-anlatim-bozukluklari#8",
+          "selectedPosition": 9
+        },
+        {
+          "legacyItemId": "TRK-13-anlatim-bozukluklari#9",
+          "selectedPosition": 2
+        },
+        {
+          "legacyItemId": "TRK-02-cumlede-anlam#1",
+          "selectedPosition": null
+        },
+        {
+          "legacyItemId": "TRK-02-cumlede-anlam#2",
+          "selectedPosition": 1
+        },
+        {
+          "legacyItemId": "TRK-02-cumlede-anlam#3",
+          "selectedPosition": 6
+        },
+        {
+          "legacyItemId": "TRK-02-cumlede-anlam#4",
+          "selectedPosition": 2
+        },
+        {
+          "legacyItemId": "TRK-02-cumlede-anlam#5",
+          "selectedPosition": null
+        }
+      ],
+      "expected": {
+        "sections": [
+          {
+            "subject": "cografya",
+            "correct": 5,
+            "wrong": 3,
+            "blank": 2,
+            "net": "4.25"
+          },
+          {
+            "subject": "matematik",
+            "correct": 5,
+            "wrong": 2,
+            "blank": 3,
+            "net": "4.50"
+          },
+          {
+            "subject": "tarih",
+            "correct": 5,
+            "wrong": 3,
+            "blank": 2,
+            "net": "4.25"
+          },
+          {
+            "subject": "turkce",
+            "correct": 5,
+            "wrong": 2,
+            "blank": 3,
+            "net": "4.50"
+          }
+        ]
+      }
+    },
+    {
+      "key": "a23-two-subjects-uneven",
+      "description": "two subjects of different sizes under one pattern",
+      "questionCount": 13,
+      "items": [
+        {
+          "legacyItemId": "MAT-17-tablo-grafik-yorumlama#5",
+          "selectedPosition": 1
+        },
+        {
+          "legacyItemId": "MAT-17-tablo-grafik-yorumlama#6",
+          "selectedPosition": 2
+        },
+        {
+          "legacyItemId": "MAT-17-tablo-grafik-yorumlama#7",
+          "selectedPosition": 3
+        },
+        {
+          "legacyItemId": "MAT-17-tablo-grafik-yorumlama#8",
+          "selectedPosition": 1
+        },
+        {
+          "legacyItemId": "MAT-19-dogruda-acilar#5",
+          "selectedPosition": 1
+        },
+        {
+          "legacyItemId": "TRK-11-cumlenin-ogeleri#6",
+          "selectedPosition": 0
+        },
+        {
+          "legacyItemId": "TRK-11-cumlenin-ogeleri#7",
+          "selectedPosition": 1
+        },
+        {
+          "legacyItemId": "TRK-11-cumlenin-ogeleri#8",
+          "selectedPosition": 7
+        },
+        {
+          "legacyItemId": "TRK-11-cumlenin-ogeleri#9",
+          "selectedPosition": 2
+        },
+        {
+          "legacyItemId": "TRK-12-cumle-turleri#1",
+          "selectedPosition": 7
+        },
+        {
+          "legacyItemId": "TRK-12-cumle-turleri#10",
+          "selectedPosition": 3
+        },
+        {
+          "legacyItemId": "TRK-12-cumle-turleri#11",
+          "selectedPosition": 6
+        },
+        {
+          "legacyItemId": "TRK-12-cumle-turleri#2",
+          "selectedPosition": 3
+        }
+      ],
+      "expected": {
+        "sections": [
+          {
+            "subject": "matematik",
+            "correct": 4,
+            "wrong": 1,
+            "blank": 0,
+            "net": "3.75"
+          },
+          {
+            "subject": "turkce",
+            "correct": 7,
+            "wrong": 1,
+            "blank": 0,
+            "net": "6.75"
+          }
+        ]
+      }
+    },
+    {
+      "key": "a24-ten-options-mixed",
+      "description": "ten-option items, mixed outcomes",
+      "questionCount": 10,
+      "items": [
+        {
+          "legacyItemId": "COG-03-dis-kuvvetler-yer-sekilleri#1",
+          "selectedPosition": 7
+        },
+        {
+          "legacyItemId": "COG-03-dis-kuvvetler-yer-sekilleri#6",
+          "selectedPosition": 8
+        },
+        {
+          "legacyItemId": "MAT-27-sekil-yetenegi#2",
+          "selectedPosition": null
+        },
+        {
+          "legacyItemId": "MAT-27-sekil-yetenegi#3",
+          "selectedPosition": 6
+        },
+        {
+          "legacyItemId": "MAT-27-sekil-yetenegi#4",
+          "selectedPosition": 6
+        },
+        {
+          "legacyItemId": "MAT-27-sekil-yetenegi#5",
+          "selectedPosition": 7
+        },
+        {
+          "legacyItemId": "MAT-27-sekil-yetenegi#6",
+          "selectedPosition": 3
+        },
+        {
+          "legacyItemId": "MAT-27-sekil-yetenegi#7",
+          "selectedPosition": null
+        },
+        {
+          "legacyItemId": "MAT-27-sekil-yetenegi#8",
+          "selectedPosition": 8
+        },
+        {
+          "legacyItemId": "MAT-27-sekil-yetenegi#9",
+          "selectedPosition": 1
+        }
+      ],
+      "expected": {
+        "sections": [
+          {
+            "subject": "cografya",
+            "correct": 1,
+            "wrong": 1,
+            "blank": 0,
+            "net": "0.75"
+          },
+          {
+            "subject": "matematik",
+            "correct": 3,
+            "wrong": 3,
+            "blank": 2,
+            "net": "2.25"
+          }
+        ]
+      }
+    }
+  ]
+}

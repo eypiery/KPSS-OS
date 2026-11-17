@@ -1,0 +1,216 @@
+{
+  "format": "kpss-w9-net-fixtures/v1",
+  "formula": "net = correct - wrong / 4 (blank does not count)",
+  "copies": [
+    "services/exams-api/src/domain/net-calculator.ts",
+    "src/domain/net.ts"
+  ],
+  "scale": 2,
+  "netEncoding": "string with exactly two fraction digits (T7 / BigDecimal scale 2 toPlainString)",
+  "cases": [
+    {
+      "correct": 0,
+      "wrong": 0,
+      "blank": 0,
+      "net": "0.00"
+    },
+    {
+      "correct": 0,
+      "wrong": 0,
+      "blank": 120,
+      "net": "0.00"
+    },
+    {
+      "correct": 0,
+      "wrong": 1,
+      "blank": 0,
+      "net": "-0.25"
+    },
+    {
+      "correct": 0,
+      "wrong": 2,
+      "blank": 0,
+      "net": "-0.50"
+    },
+    {
+      "correct": 0,
+      "wrong": 3,
+      "blank": 0,
+      "net": "-0.75"
+    },
+    {
+      "correct": 0,
+      "wrong": 4,
+      "blank": 0,
+      "net": "-1.00"
+    },
+    {
+      "correct": 0,
+      "wrong": 5,
+      "blank": 0,
+      "net": "-1.25"
+    },
+    {
+      "correct": 0,
+      "wrong": 7,
+      "blank": 3,
+      "net": "-1.75"
+    },
+    {
+      "correct": 1,
+      "wrong": 0,
+      "blank": 0,
+      "net": "1.00"
+    },
+    {
+      "correct": 1,
+      "wrong": 1,
+      "blank": 0,
+      "net": "0.75"
+    },
+    {
+      "correct": 1,
+      "wrong": 2,
+      "blank": 0,
+      "net": "0.50"
+    },
+    {
+      "correct": 1,
+      "wrong": 3,
+      "blank": 0,
+      "net": "0.25"
+    },
+    {
+      "correct": 1,
+      "wrong": 4,
+      "blank": 0,
+      "net": "0.00"
+    },
+    {
+      "correct": 1,
+      "wrong": 5,
+      "blank": 0,
+      "net": "-0.25"
+    },
+    {
+      "correct": 2,
+      "wrong": 9,
+      "blank": 1,
+      "net": "-0.25"
+    },
+    {
+      "correct": 7,
+      "wrong": 1,
+      "blank": 2,
+      "net": "6.75"
+    },
+    {
+      "correct": 9,
+      "wrong": 7,
+      "blank": 4,
+      "net": "7.25"
+    },
+    {
+      "correct": 10,
+      "wrong": 4,
+      "blank": 6,
+      "net": "9.00"
+    },
+    {
+      "correct": 18,
+      "wrong": 4,
+      "blank": 5,
+      "net": "17.00"
+    },
+    {
+      "correct": 19,
+      "wrong": 3,
+      "blank": 5,
+      "net": "18.25"
+    },
+    {
+      "correct": 20,
+      "wrong": 6,
+      "blank": 4,
+      "net": "18.50"
+    },
+    {
+      "correct": 27,
+      "wrong": 3,
+      "blank": 0,
+      "net": "26.25"
+    },
+    {
+      "correct": 30,
+      "wrong": 0,
+      "blank": 0,
+      "net": "30.00"
+    },
+    {
+      "correct": 45,
+      "wrong": 12,
+      "blank": 3,
+      "net": "42.00"
+    },
+    {
+      "correct": 60,
+      "wrong": 0,
+      "blank": 0,
+      "net": "60.00"
+    },
+    {
+      "correct": 0,
+      "wrong": 120,
+      "blank": 0,
+      "net": "-30.00"
+    },
+    {
+      "correct": 120,
+      "wrong": 0,
+      "blank": 0,
+      "net": "120.00"
+    },
+    {
+      "correct": 119,
+      "wrong": 1,
+      "blank": 0,
+      "net": "118.75"
+    },
+    {
+      "correct": 100,
+      "wrong": 17,
+      "blank": 3,
+      "net": "95.75"
+    },
+    {
+      "correct": 999,
+      "wrong": 0,
+      "blank": 0,
+      "net": "999.00"
+    },
+    {
+      "correct": 999,
+      "wrong": 3,
+      "blank": 0,
+      "net": "998.25"
+    },
+    {
+      "correct": 1000,
+      "wrong": 1,
+      "blank": 0,
+      "net": "999.75"
+    },
+    {
+      "correct": 0,
+      "wrong": 3996,
+      "blank": 0,
+      "net": "-999.00"
+    },
+    {
+      "correct": 0,
+      "wrong": 3999,
+      "blank": 0,
+      "net": "-999.75"
+    }
+  ]
+}
