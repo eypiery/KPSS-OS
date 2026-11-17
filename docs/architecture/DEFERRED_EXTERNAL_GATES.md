@@ -719,6 +719,122 @@ close without it.
 
 ---
 
+## 4C. Current Wave-5 deferred external gates
+
+> Wave 5 (`MIGRATION_ROADMAP.md` §M15 — Knowledge Engine / Question Bank Authoring) is recorded **`DEV_READY` — PASS,
+> CLOSED (2026-11-13)** by the closure approval `W5-OWN-1` (decided 2026-11-13 by delegated owner authority; closure
+> record: `WAVE5_CLOSURE.md`). That closure is local, hermetic evidence only — **it is NOT `EXTERNAL_CERTIFIED(5)`**.
+> Its gate evidence is the W7 window gate (`WAVE5_EXECUTION_BRIEF.md` §7 W7-5, `970f06c`), in which the cross-runtime
+> W5-I e2e `src/test/w5-ke-shadow-e2e.test.ts` ran unskipped (5/5, operator parity report CLEAN over the synthetic
+> 28-op corpus) and again alone (5/5). Everything Wave 5 proves runs on Testcontainers / local PostgreSQL 17, local
+> Node and Spring processes and synthetic or fixture corpora: there is no live Knowledge Engine traffic and no Core
+> publish history. Knowledge Engine and Question Bank stay `LEGACY_AUTHORITY`; Core KE (schema `public`) stays the only
+> writer.
+>
+> The five gates below are **`blockingForDevelopment: NO`** under §M8.1 (Wave 6 *local* work may proceed) and
+> **`blockingForProductionCutover: YES`**: no Knowledge Engine / Question Bank authority cutover, no writer fencing of
+> Core KE and no claim of real-data parity may rest on the local closure. The production cutover itself is tracked as
+> `W6-EXT-KE-AUTHORITY-CUTOVER` (§4D, Wave 6), which depends on every gate below, on the Java port of the KE validation
+> engine and on `EXTERNAL_CERTIFIED(5)`. None may be marked `CERTIFIED` without real, attached, independently re-audited
+> external evidence.
+
+### 4C.1 `W5-EXT-REAL-CORE-SNAPSHOT` — Real Core snapshot / provider read adapter dry run
+
+| Field | Value |
+|---|---|
+| `gateId` | `W5-EXT-REAL-CORE-SNAPSHOT` |
+| `wave` | Wave 5 — Knowledge Engine / Question Bank Authoring (§M15.1, §M15.2, §M15.4) |
+| `requirement` | The KE snapshot exporter (`scripts/ke/export-authoring-snapshot.ts`) runs against the **real provider Core** Knowledge Engine tables (schema `public`) through an approved read-only path; the Spring backfill imports that snapshot at its watermark into a fresh Spring KE mirror (backfill role checked by `KnowledgeEngineBackfillPrivilegeGuard`), the baseline publication records one `MIGRATION_BASELINE` `ContentVersion` and one `legacy_ke_artifact_map` row per published artifact, and the operator parity report (`KeParityCli` via `scripts/ke/run-parity.ts`) over that real data is CLEAN apart from the recorded known differences (role mirror re-snapshot-only, `stale_dependency_queue` not mirrored). Includes a production-readonly observation of real Core KE row counts and publication states. |
+| `localStatus` | `PASS` — on synthetic / fixture data only: snapshot → backfill → baseline → shadow → CLEAN parity in the W5-I e2e (local Core database in the driver's Testcontainers PG17, 28-op corpus, 70 real Core facts), `AuthoringBackfillIT`, `KeParityReconcilerIT`. Both exporters refuse a non-local `DATABASE_URL`, so no real data has been read. |
+| `externalStatus` | `OPEN_EXTERNAL_INFRA_REQUIRED` |
+| `blockingForDevelopment` | `NO` (per §M8.1) |
+| `blockingForProductionCutover` | `YES` |
+| `requiredInfrastructure` | Approved read-only access to the provider Core database (a dedicated read-only role or a provider read replica); a scratch Spring platform PostgreSQL with `V016`–`V018` applied, off the developer machine for certification. |
+| `requiredSecretNames` | `DATABASE_URL` (Core, read-only role), `KPSS_PLATFORM_KNOWLEDGEENGINE_BACKFILL_DATASOURCE_JDBC_URL`, `KPSS_PLATFORM_KNOWLEDGEENGINE_BACKFILL_DATASOURCE_USERNAME`, `KPSS_PLATFORM_KNOWLEDGEENGINE_BACKFILL_DATASOURCE_PASSWORD`, `KPSS_PLATFORM_KNOWLEDGEENGINE_DATASOURCE_JDBC_URL` (names only). |
+| `requiredEvidence` | Snapshot export digest and watermark (no row data); backfill checkpoint log; baseline counts per artifact kind and map-row dispositions; the parity report JSON (counts and drift kinds only); the exporters' local-only guards widened only through a governance-approved, audited read path. |
+| `estimatedExecutionSteps` | 1. Governance approval of the read-only path (human). 2. Provision the read path and the scratch platform DB. 3. Export at a watermark. 4. Fresh-mirror backfill + baseline. 5. Run the parity CLI. 6. Attach evidence. 7. Independent re-audit. |
+| `dependencyGateIds` | *(none)* |
+| `status` | `DEFERRED` |
+| `lastVerifiedAt` | 2026-11-13 |
+
+### 4C.2 `W5-EXT-HOSTED-CI` — Wave 5 gates and the cross-runtime e2e in hosted CI
+
+| Field | Value |
+|---|---|
+| `gateId` | `W5-EXT-HOSTED-CI` |
+| `wave` | Wave 5 — Knowledge Engine / Question Bank Authoring (§M15) |
+| `requirement` | The Wave 5 gate set (typecheck, lint, contracts check, boundaries, curriculum check, the KE schema manifest and both KE corpora `--check`, the full unit suite, the KE integration files on a real PostgreSQL 17 lane, and `node scripts/spring.mjs test` over all Spring modules) runs green on a **hosted CI runner**, including `src/test/w5-ke-shadow-e2e.test.ts` **unskipped** (Docker available, the KE classpath record written by the KE Maven verify; a `[w5-ke-shadow-e2e] SKIPPED` line or `numPendingTests > 0` fails the gate). |
+| `localStatus` | `PASS` — W7 window gate (`WAVE5_EXECUTION_BRIEF.md` §7 W7-5): all static gates green, KE integration 340 passed (only the two Supabase-Auth suites failed, `W5-EXT-SUPABASE-TEST-PROJECT`), Spring 8 modules green (one load-only Hikari timeout green on re-run), vitest load-only failures green on re-run, W5-I e2e unskipped 5/5 in the gate and alone. |
+| `externalStatus` | `OPEN_BLOCKED_EXTERNAL_BILLING` |
+| `blockingForDevelopment` | `NO` (per §M8.1) |
+| `blockingForProductionCutover` | `YES` |
+| `requiredInfrastructure` | A usable GitHub Actions hosted runner (billing / spending limit unlocked) with Docker for Testcontainers and the cross-runtime e2e, plus a PostgreSQL 17 service for the KE integration lane. |
+| `requiredSecretNames` | *(none new — the suites run on Testcontainers / local PostgreSQL with synthetic credentials)* |
+| `requiredEvidence` | Hosted run URL, commit SHA, per-gate pass / fail with test counts, and the W5-I e2e vitest JSON report showing 5 passed, 0 skipped, 0 pending. |
+| `estimatedExecutionSteps` | 1. Unlock hosted-runner billing (human approval). 2. Add the KE integration lane and the KE verify-before-e2e ordering to the CI workflow. 3. Run on the closing commit. 4. Attach run URL + counts. 5. Independent re-audit. |
+| `dependencyGateIds` | `W0-EXT-E1` (same billing unlock) |
+| `status` | `DEFERRED` |
+| `lastVerifiedAt` | 2026-11-13 |
+
+### 4C.3 `W5-EXT-DEPLOYED-RELAY-CONSUMER` — Deployed Core relay and KE shadow consumer telemetry
+
+| Field | Value |
+|---|---|
+| `gateId` | `W5-EXT-DEPLOYED-RELAY-CONSUMER` |
+| `wave` | Wave 5 — Knowledge Engine / Question Bank Authoring (§M15.1 shadow) |
+| `requirement` | The Core authoring-fact relay (`scripts/ke/run-authoring-relay.ts`, `ke_authoring_fact` → `platform_event_backbone`) and the Spring KE shadow consumer run as **real deployed workloads** in a staging environment against real Core KE traffic: relay lag, consumer apply lag, halts and `parity_incident` counts observable over a defined window, one halt → fresh-mirror recovery drill executed (the only supported recovery, `WAVE5_EXECUTION_BRIEF.md` §7 W6-2), and the parity report CLEAN at the end of the window. The consumer is not wired in the Spring module today (W6-4); deploying it needs that wiring first, behind an off-by-default switch. |
+| `localStatus` | `PASS` — relay and consumer proven locally (W5-E ITs on private throwaway Core databases; `KeShadowConsumerIT`, `KeShadowCrashRetryIT`, `KeShadowGapHaltAndResumeIT`, `KeShadowCursorLateCommitIT`; the W5-I e2e drives Core op → fact → relay → backbone → consumer → parity). No deployment exists. |
+| `externalStatus` | `OPEN_DEPLOYED_ENV_REQUIRED` |
+| `blockingForDevelopment` | `NO` (per §M8.1) |
+| `blockingForProductionCutover` | `YES` |
+| `requiredInfrastructure` | A staging environment: Core (Next.js + Core DB with migration `0054`), the platform backbone database (`kpss_platform_backbone`), the Spring platform with the KE context wired, and a relay process. |
+| `requiredSecretNames` | `DATABASE_URL` (Core), `PLATFORM_EVENT_BACKBONE_DATABASE_URL`, `KPSS_PLATFORM_KNOWLEDGEENGINE_DATASOURCE_JDBC_URL`, `KPSS_PLATFORM_KNOWLEDGEENGINE_DATASOURCE_USERNAME`, `KPSS_PLATFORM_KNOWLEDGEENGINE_DATASOURCE_PASSWORD` (names only). |
+| `requiredEvidence` | Deployment manifest and commit SHA; relay and consumer lag series and incident counts over the window; the recovery drill log; the closing parity report (counts only). |
+| `estimatedExecutionSteps` | 1. Certify `W5-EXT-REAL-CORE-SNAPSHOT`. 2. Wire the consumer behind an off-by-default switch (code change, later wave). 3. Provision staging (human approval, cost). 4. Deploy relay + consumer. 5. Observe the window and run the recovery drill. 6. Attach evidence. 7. Independent re-audit. |
+| `dependencyGateIds` | `W5-EXT-REAL-CORE-SNAPSHOT`, `W5-EXT-HOSTED-CI` |
+| `status` | `DEFERRED` |
+| `lastVerifiedAt` | 2026-11-13 |
+
+### 4C.4 `W5-EXT-PROVIDER-BACKUP-RESTORE` — Provider backups and scratch restore for the Wave 5 data
+
+| Field | Value |
+|---|---|
+| `gateId` | `W5-EXT-PROVIDER-BACKUP-RESTORE` |
+| `wave` | Wave 5 — Knowledge Engine / Question Bank Authoring (§M15) |
+| `requirement` | Real, persistent provider backups exist for every database that holds Wave 5 state — the Core KE tables (schema `public`, including `ke_authoring_fact`), the Spring platform database (schemas `knowledge_engine` and `question_bank`, including `question_version_secret`) and the platform backbone database — and each restores into **safe external scratch** with schema / table / row-count parity, with the secret-table grants (`kpss_question_bank_app` INSERT-only, `kpss_question_bank_secure` SELECT-only) and the immutability triggers intact after restore. |
+| `localStatus` | `NOT_APPLICABLE` — no provider database exists for the Spring platform or the backbone; the local evidence is the Testcontainers grant / trigger ITs (`KnowledgeEnginePrivilegeIT`, `QuestionBankPrivilegeIT`, `KeShadowPrivilegeIT`) on fresh databases, not a restore. |
+| `externalStatus` | `OPEN_EXTERNAL_INFRA_REQUIRED` |
+| `blockingForDevelopment` | `NO` (per §M8.1) |
+| `blockingForProductionCutover` | `YES` |
+| `requiredInfrastructure` | Provider PostgreSQL for the Spring platform and the backbone; the existing Core backup path; safe external scratch PostgreSQL for the restores. |
+| `requiredSecretNames` | `KPSS_PLATFORM_DB_URL`, `KPSS_PLATFORM_MIGRATION_DB_URL`, `PLATFORM_EVENT_BACKBONE_DATABASE_URL`, `DATABASE_URL` (Core), `KPSS_SCRATCH_RESTORE_CONFIRM` (names only). |
+| `requiredEvidence` | Per database: backup artifact manifest (sha256, captured-at, run id, no connection string); restore result record with parity counts; a post-restore grant / trigger check output for the two QB roles and the immutable tables. |
+| `estimatedExecutionSteps` | 1. Certify `W0-EXT-G6-BACKUP` / `W0-EXT-G6-RESTORE` for the existing DBs. 2. Provision the platform and backbone databases. 3. Back up and restore each into scratch. 4. Run the parity and grant checks. 5. Attach evidence. 6. Independent re-audit. |
+| `dependencyGateIds` | `W0-EXT-G6-BACKUP`, `W0-EXT-G6-RESTORE` |
+| `status` | `DEFERRED` |
+| `lastVerifiedAt` | 2026-11-13 |
+
+### 4C.5 `W5-EXT-SUPABASE-TEST-PROJECT` — Restore a Supabase TEST project for the Supabase-Auth suites
+
+| Field | Value |
+|---|---|
+| `gateId` | `W5-EXT-SUPABASE-TEST-PROJECT` |
+| `wave` | Wave 5 — Knowledge Engine / Question Bank Authoring (§M15; local test environment) |
+| `requirement` | An isolated Supabase TEST project exists again (the one named in `.env.test.local` no longer exists, `WAVE5_EXECUTION_BRIEF.md` §7 W1-2), migrated with every Core migration, so the two Supabase-Auth integration suites run green: `src/actions/knowledge-engine/__tests__/authz.integration.test.ts` (KE Server Action authorization against real Supabase sessions) and the `governance_event — RLS` describe in `src/actions/knowledge-engine/__tests__/governance.integration.test.ts` (migration 0037 RLS). Without it those suites are **environment-blocked**, not passing: they fail in every KE integration gate run (W6-6, W7-5), and the other Core integration tests skip by default unless pointed at the local PG17 lane. |
+| `localStatus` | `BLOCKED` — the two suites need real Supabase Auth (JWT issuance, `auth.users`, RLS roles); a plain local PostgreSQL 17 cannot stand in for them, so no local analogue exists for these two suites. `status` `DEFERRED` here means postponed under zero-cost development (§M8.1) with the local analogue environment-blocked, not green. The rest of the KE integration lane runs on a local throwaway PG17 (340 passed in W7-5). |
+| `externalStatus` | `OPEN_EXTERNAL_INFRA_REQUIRED` |
+| `blockingForDevelopment` | `NO` (per §M8.1) |
+| `blockingForProductionCutover` | `YES` (KE authorization and governance RLS must be re-proven before any KE authority cutover) |
+| `requiredInfrastructure` | One isolated Supabase TEST project (never production), with every Core migration applied and test users created by the suites' own fixtures. |
+| `requiredSecretNames` | `KPSS_TEST_ENV` (must be `true`), `TEST_SUPABASE_URL`, `TEST_SUPABASE_ANON_KEY`, `TEST_SUPABASE_SERVICE_ROLE`, `TEST_DATABASE_URL` (names only; resolved by `src/db/__tests__/test-env.ts`, which deliberately uses `TEST_*` names that never clash with the production `NEXT_PUBLIC_SUPABASE_*` names; values live in `.env.test.local`, never in this document). |
+| `requiredEvidence` | The two suites' vitest JSON reports with every test passed and none skipped, the commit SHA, and the TEST project's migration list (names only). |
+| `estimatedExecutionSteps` | 1. Create the TEST project (human; owner decides whether a free-tier project is acceptable). 2. Apply the Core migrations. 3. Set the five `requiredSecretNames` (`KPSS_TEST_ENV=true` plus the four `TEST_*` values of the TEST project) in `.env.test.local` (outside this document); never reuse the production `NEXT_PUBLIC_SUPABASE_*` variables. 4. Run the two suites. 5. Attach evidence. 6. Independent re-audit. |
+| `dependencyGateIds` | *(none)* |
+| `status` | `DEFERRED` |
+| `lastVerifiedAt` | 2026-11-13 |
+
+---
+
 ## 5. Policy Decision Register — Account Lifecycle Stage 6
 
 The Stage-6 LOCAL PREP work identified unresolved runbook values.

@@ -98,19 +98,19 @@ compatibility adapters and migration credentials are retired.
 |---|---|
 | Backend runtimes present | **Node.js / TypeScript only.** Node 25, Vitest 4, Playwright 1.61. **Zero** `.java` / `.kt` / `.go` / `pom.xml` / `build.gradle` / `go.mod` in the tree **and in all Git history**. |
 | Frontend / Core | Next.js app (**Core**) — a Node modular monolith on Vercel, region `fra1`, one Vercel Cron (`/api/cron/nightly`, `maxDuration = 60`, `CRON_SECRET` bearer). |
-| Standalone services | 9 Node/TS services under `services/`, each with a Dockerfile, a dedicated `*_DATABASE_URL` (**zero fallback** to Core or siblings), its own `src/db/migrate.ts` runner, and a typed edge client in `src/lib/api-edge/`: `progress-api`, `planner-api`, `exams-api`, `settings-api`, `analytics-api`, `social-api`, `ai-api`, `content-api`, `game-api` (per-service ports are config, not architecture). `docker-compose.services.yml` for local composition. |
+| Standalone services | 9 Node/TS services under `services/`, each with a Dockerfile, a dedicated `*_DATABASE_URL` (**zero fallback** to Core or siblings), its own `src/db/migrate.ts` runner, and a typed edge client in `src/lib/api-edge/`: `progress-api`, `planner-api`, `exams-api`, `settings-api`, `analytics-api`, `social-api`, `ai-api`, `content-api`, `game-api` (per-service ports are config, not architecture). Exception: `content-api` has no database, no `*_DATABASE_URL` and no `migrate.ts` (it serves the compiled `@kpss/study-content`; fact corrected 2026-11-13, W5-O). `docker-compose.services.yml` for local composition. |
 
 ```mermaid
 flowchart TB
     C["Browser"] --> CORE["Next.js Core (Vercel · fra1) — modular monolith: BFF · Server Actions · KE authoring · AI orchestration (partial) · /api/cron/nightly"]
     CORE -->|"typed edge clients (x-service-auth + forwarded bearer)"| SVC
-    subgraph SVC["9 standalone Node/TS services (each: own DB, own migrate.ts, zero fallback)"]
+    subgraph SVC["9 standalone Node/TS services (each except content-api: own DB, own migrate.ts, zero fallback)"]
       P["progress-api — SEALED"]; PL["planner-api — SEALED"]; EX["exams-api — SEALED"]
       SE["settings-api — SEALED"]; AN["analytics-api — SEALED"]; SO["social-api — SEALED"]
       AI["ai-api — SEALED"]; CT["content-api"]; GM["game-api"]
     end
-    CORE --- CDB[("Core DB — ACTIVE_RESIDUAL: profiles(+ke_role) · subjects · topics · knowledge_engine · domain_outbox (producerless after 0051; M9.3 pilot is progress-api) · write_rate_limits")]
-    SVC --- SDBS[("9 isolated service DBs")]
+    CORE --- CDB[("Core DB — ACTIVE_RESIDUAL: profiles(+ke_role) · subjects · topics · Knowledge Engine tables (schema public) · domain_outbox (producerless after 0051; M9.3 pilot is progress-api) · write_rate_limits")]
+    SVC --- SDBS[("8 isolated service DBs (content-api has none)")]
     AUTH["Supabase Auth (JWKS)"] -. "verified sub" .-> CORE & SVC
     NOTE["ALL Node/TS · NO Java/Kotlin/Go anywhere · single-user KPSS (OWNER_USER_ID, no preparation_id) · learner state keyed user_id+topic_id · FK cascade → auth.users"]
 ```
@@ -128,7 +128,7 @@ flowchart TB
 | **Exams** | `SEALED` | `exams-api` | `EXAMS` | *practice-exam results (denemeler)*, `exam_subject_results`, `exam_topic_results`, net calculator |
 | **Progress** | `SEALED` | `progress-api` | `PROGRESS` | `user_topic_progress` (progress + mastery), `sr_items` / `sr_reviews` (step-ladder SR), `study_sessions`, `wrong_answers` |
 | **AI persistence** | `SEALED` | `ai-api` | `AI` | conversation / message / usage / rate-limit; **orchestration still partly in Core `src/application/ai/`** |
-| **Content** | *(service exists; not in the SEALED domain list)* | `content-api` | — | lesson-content delivery + an `internal-game` route |
+| **Content** | *(service exists; not in the SEALED domain list)* | `content-api` | — | lesson-content delivery + an `internal-game` route; no DB and no Core KE read: every route serves the compiled `@kpss/study-content` catalog + question pool baked into the image *(fact corrected 2026-11-13, W5-O; `WAVE6_EXECUTION_BRIEF.md` C1 / C2)* |
 | **Game** | *(service exists)* | `game-api` | — | game sessions |
 
 ### M2.3 Core `ACTIVE_RESIDUAL` state (still authoritative inside Next.js Core)
@@ -138,7 +138,7 @@ flowchart TB
 | `profiles` (`user_id` PK, **FK cascade → `auth.users`**, `ke_role`) | `ACTIVE_RESIDUAL` | the closest thing to account state — a KE role + timestamps | **Account Lifecycle** (Spring) — *rebuild, not migrate; `profiles.ke_role` becomes a Knowledge Engine grant (§FTA6)* |
 | `subjects` (`name`, `category`, **`exam_question_count`**, `color`, `sort_order`) | `ACTIVE_RESIDUAL` | KPSS subject taxonomy — exam-specific counts on the row | **Curriculum Registry** subject tree **+** Exam Catalog (`ExamVersion` carries per-section counts) |
 | `topics` (`subject_id`, `name`, `sort_order`) | `ACTIVE_RESIDUAL` | KPSS topic taxonomy | **Curriculum Registry** topic tree (version-scoped) |
-| `knowledge_engine` schema (`concept`, `block`, `page`, `edge`, `fact_node`, `glossary`, `governance`, `review`, `validation`, `learning_objective`, `derived`, `operational`) | `ACTIVE_RESIDUAL` | full Knowledge Engine authoring graph + governance + review workflow | **Knowledge Engine / Authoring** (Spring) |
+| Knowledge Engine tables in Core schema `public` (`concept`, `block`, `page`, `edge`, `fact_node`, `glossary`, `governance`, `review`, `validation`, `learning_objective`, `derived`, `operational`; there is no Core `knowledge_engine` schema *(fact corrected 2026-11-13, W5-O; `WAVE6_EXECUTION_BRIEF.md` C1 / C2)*) | `ACTIVE_RESIDUAL` | full Knowledge Engine authoring graph + governance + review workflow | **Knowledge Engine / Authoring** (Spring) |
 | `domain_outbox` (`event_type` enum, `aggregate_type`, `aggregate_id`, `actor_user_id`, `payload` jsonb, `processed_at`, `attempt_count`, `last_error`) | `ACTIVE_RESIDUAL` (physical) — **but producerless** | table physically present with a `FOR UPDATE SKIP LOCKED` claim query; **migration `0051` dropped every trigger source table**, so **no live producer, no relay, no consumer**. Not the M9.3 pilot source; must not be re-fed from Core (§M9.3). | outbox **pattern** stays; the first real relay + backbone is the **Progress-service pilot** (Wave 1, §M9.3). Retire the producerless Core table under M27 / Wave 13 legacy cleanup. |
 | `write_rate_limits` (migration 0052) | `ACTIVE_RESIDUAL` | durable per-identity write rate limiter | Security / rate-limit capability |
 | `workbook_cards` | `FUTURE_EXTRACTION_CANDIDATE` | workbook flashcards | Content Delivery / Knowledge Engine (per content model) |
@@ -298,7 +298,7 @@ only) · **SPLIT** (one current module → several target contexts) · **ADAPTER
 | `@kpss/service-core` | Node | `packages/service-core` | — | HTTP server, JWKS verify, logging, resilience, `x-service-auth` | all services | — | `x-service-auth` | — | Node shared lib | **KEEP** (Node); replace `service-auth` with workload identity (M30) | M |
 | `@kpss/curriculum` | Node | `packages/curriculum` | `CANONICAL_TOPICS` static data | KPSS subject/topic canonical data + lookups | Core, `progress-api`, seed | — | — | — | Curriculum Registry seed | **REBUILD** into `CurriculumVersion` (Wave 3); keep as import source | M |
 | `@kpss/planner-program` | Node | `packages/planner-program` | program templates | KPSS study-program generation | `planner-api` | `@kpss/curriculum` | — | — | Planner domain logic | **MOVE** to Spring Planner (Wave 8) | L |
-| Core KE (`src/services/knowledge-engine`, `src/repositories/knowledge-engine`) | Node | Core | `knowledge_engine` schema (concept / block / page / edge / fact-node / glossary / governance / review / validation) | full authoring graph + RACI governance + review workflow + validation gates + publication | Core Server Actions, `content-api` (reads) | `profiles.ke_role` | Supabase session + `ke_role` DB check | — | **Knowledge Engine / Authoring** (Spring) | **MOVE** (Wave 5) via strangler; **REBUILD** publication to emit immutable `ContentVersion` | XL |
+| Core KE (`src/services/knowledge-engine`, `src/repositories/knowledge-engine`) | Node | Core | KE tables in Core schema `public` (concept / block / page / edge / fact-node / glossary / governance / review / validation) *(fact corrected 2026-11-13, W5-O; `WAVE6_EXECUTION_BRIEF.md` C1 / C2)* | full authoring graph + RACI governance + review workflow + validation gates + publication | Core Server Actions only (no reader outside KE; `content-api` does not read it) *(fact corrected 2026-11-13, W5-O; `WAVE6_EXECUTION_BRIEF.md` C1 / C2)* | `profiles.ke_role` | Supabase session + `ke_role` DB check | — | **Knowledge Engine / Authoring** (Spring) | **MOVE** (Wave 5) via strangler; **REBUILD** publication to emit immutable `ContentVersion` | XL |
 | Core AI (`src/application/ai/`) | Node | Core | — | AI orchestration, model routing (NVIDIA NIM), prompts, context assembly, `getAiContext` fan-out | Core `AskTutor` route | `ai-api` (persistence), `progress-api` / `planner-api` (context) | forwarded bearer | — | **AI Platform** (Node) | **HARDEN** — consolidate into `ai-api`; replace context fan-out with AI Learner-Context projection; retrieval from published planes (Wave 10) | M |
 | `progress-api` | Node | `services/progress-api` | `user_topic_progress`, `sr_items`, `sr_reviews`, `study_sessions`, `wrong_answers` (own DB) | topic progress, mastery calc, step-ladder SR, study sessions, wrong answers, AI context slices, cron mastery/SR/insight inputs | Core edge client, cron | `@kpss/contracts`, `@kpss/service-core` | `x-service-auth` + forwarded bearer + `userId` param on internal | cron-driven mastery / SR maintenance | **Learning** (Spring, one §C5 context) | **MOVE** authority to Spring (Wave 7); `progress-api` → read-only adapter → RETIRE | **XL** |
 | `planner-api` | Node | `services/planner-api` | `program_days`, `tasks` (own DB) | study plans, program days, tasks, carryover, day sealing | Core edge client, cron | `@kpss/planner-program`, `@kpss/curriculum` | `x-service-auth` + bearer + `userId` | cron day-close, reconcile | **Planner** (Spring) | **MOVE** authority to Spring (Wave 8) → RETIRE | L |
@@ -307,7 +307,7 @@ only) · **SPLIT** (one current module → several target contexts) · **ADAPTER
 | `analytics-api` | Node | `services/analytics-api` | Insights / derived metrics (own DB) | derived reporting, insight computation | Core edge client, cron | `@kpss/contracts` | `x-service-auth` + bearer | cron insight computation | **Analytics / Read API & Operational Projections** (Node capability) + **Analytical Data Platform** (engine open) | **SPLIT** — operational projections (Wave 4) vs analytical platform (later); **HARDEN** to event-fed | M |
 | `social-api` | Node | `services/social-api` | profiles-as-social, posts, comments, messages, moderation (own DB) | social graph, feed, moderation relationships | Core edge client | `@kpss/contracts` | `x-service-auth` + bearer | fan-out / moderation | **Social** (Node) | **KEEP** + **HARDEN** — Social owns its own membership authz; no dependency on a central authz table (Wave 11) | S |
 | `ai-api` | Node | `services/ai-api` | conversation / message / usage / rate-limit (own DB) | AI persistence, provider rate-limit state | Core AI orchestration | `@kpss/contracts` | `x-service-auth` + bearer | — | **AI Platform** (Node) | **KEEP** + absorb orchestration from Core (Wave 10) | M |
-| `content-api` | Node | `services/content-api` | *(reads Core `knowledge_engine` / published content)* | lesson-content delivery to clients; `internal-game` content route | Core / clients, `game-api` | Core KE reads | `x-service-auth` + bearer | — | **Content Delivery** (Node) | **KEEP** + **HARDEN** — decouple from live KE authoring; serve immutable delivery-ready artifacts (Wave 6) | M |
+| `content-api` | Node | `services/content-api` | *(no DB, no DB-URL env: serves the compiled `@kpss/study-content` catalog + question pool — `lessons-data.ts`, 64 topics, 487 pool items with answer keys — baked into the image; no Core KE read)* *(fact corrected 2026-11-13, W5-O; `WAVE6_EXECUTION_BRIEF.md` C1 / C2)* | public catalog / subjects / topic-outline routes; service-authenticated `POST /v1/internal/game/question-sets` returning answer material to `game-api` | Next BFF (`src/app/(app)/oyun/catalog.ts`), `game-api` (server-side only) | `@kpss/study-content`, `@kpss/contracts`, `@kpss/service-core` | public routes unauthenticated; `x-service-auth` on the `internal-game` route only | — | **Content Delivery** (Node) | **KEEP** + **HARDEN** — no live KE authoring dependency exists today (keep it so); serve immutable delivery-ready artifacts (Wave 6) | M |
 | `game-api` | Node | `services/game-api` | game sessions (own DB) | turn-based game sessions, scoring, session lifecycle | Core / clients, `content-api` | `@kpss/contracts` | `x-service-auth` + bearer | — | **Game Core** (Node) | **KEEP** + **HARDEN** — add stable idempotent `FinalizeGameSession` contract (Wave 11, prerequisite for Wave 12 Go) | M |
 | `profiles` table + `ke_role` | Node | Core | `profiles` (`user_id` PK, cascade FK, `ke_role`) | KE role assignment, profile timestamps | Core KE governance | `auth.users` FK | RLS + `ke_role` check | — | **Account Lifecycle** (Spring) — *account standing*; **Knowledge Engine** — *`ke_role` grant* | **REBUILD** — Account Lifecycle greenfield; `ke_role` → KE-owned reviewer/publisher grant (Wave 2 + Wave 5) | M |
 | `subjects` / `topics` | Node | Core | KPSS taxonomy | curriculum reference data; `exam_question_count` on subject | everything learner-facing | — | RLS read | — | **Curriculum Registry** (subject/topic tree) + **Exam Catalog** (`exam_question_count` → `ExamVersion`) | **REBUILD** into versioned `CurriculumVersion` / `ExamVersion` (Wave 3); keep as import source | L |
@@ -332,7 +332,7 @@ secret/credential · **G** active ephemeral realtime state (M12).
 | `profiles` | Core | Core KE governance | **FK → `auth.users` cascade** | yes | Account Lifecycle (standing) + KE (`ke_role`) | Account Lifecycle DB / Authoring plane | A + C | **authorized Auth admin enumeration → baseline standing rows** (M12) | low (rebuild) | low |
 | `subjects` | Core seed / KE | all learner code | — | read | Curriculum Registry + Exam Catalog | Catalog DB | A + B | reference import | **medium** — `exam_question_count` semantics move to `ExamVersion` | medium |
 | `topics` | Core seed / KE | all learner code | FK → `subjects` | read | Curriculum Registry | Catalog DB | A + B | reference import + **`topic → concept` mapping generation** | **high** — mapping errors corrupt Learning keys | medium |
-| `knowledge_engine.*` (concept, block, page, edge, fact_node, glossary, governance, review, validation, learning_objective) | Core KE | Core KE, `content-api` | internal FKs | yes (stage 1) | Knowledge Engine / Authoring | Authoring plane | B | full authoring migration + **immutable `ContentVersion` generation** | **high** — silent mutation of question/content identity | high |
+| Core KE tables, schema `public` (concept, block, page, edge, fact_node, glossary, governance, review, validation, learning_objective) *(fact corrected 2026-11-13, W5-O; `WAVE6_EXECUTION_BRIEF.md` C1 / C2)* | Core KE | Core KE only (`content-api` does not read them) | internal FKs | yes (stage 1) | Knowledge Engine / Authoring | Authoring plane | B | full authoring migration + **immutable `ContentVersion` generation** | **high** — silent mutation of question/content identity | high |
 | `workbook_cards` | Core | Core / clients | — | read | Content Delivery / Knowledge Engine | Authoring plane / published | B | content migration | medium | low |
 | `user_topic_progress` | `progress-api` | `progress-api`, cron, Core, `social-api` (provenance) | FK → `auth.users` cascade, FK → `topics` | service DB | **Learning** (Spring) | Learning DB | C | **snapshot → `MIGRATION_BASELINE` GLK + PreparationProgress** | **high** — historical Preparation reports | **high** |
 | `study_sessions` | `progress-api` | `progress-api`, cron, analytics, Core, `social-api` | FK → `auth.users` cascade, FK → `subjects` / `topics` | service DB | **Learning** (Spring — Evidence) | Learning DB | D | **evidence stream backfill with provenance** | **medium** — becomes historical evidence; must not be re-emitted as new | high |
@@ -364,8 +364,9 @@ secret/credential · **G** active ephemeral realtime state (M12).
 - **`exams` = practice-result store, not an attempt engine** — Assessment is
   mostly greenfield; historical denemeler must be preserved as an explicit
   imported baseline, not reconstructed as fake attempts.
-- **`knowledge_engine.*` in Core** — moving authoring to Spring must not silently
-  change question/content identity or break `content-api` learner serving.
+- **The Core KE tables (schema `public`)** — moving authoring to Spring must not silently
+  change question/content identity or break `content-api` learner serving (which today
+  serves the compiled `@kpss/study-content`, not KE output; fact corrected 2026-11-13, W5-O).
 - **`service_role` used in Core migrations + cron** — the target removes
   `service_role` from all normal application / runtime paths and restricts it to
   explicitly authorized privileged server-side administrative / migration /
@@ -1084,14 +1085,14 @@ Delivery` is preserved throughout.**
 
 ```mermaid
 flowchart LR
-    L0["LEGACY AUTHORITY: Core KE (knowledge_engine schema) — authoring graph + governance + review + validation + publication"] --> BF["BACKFILL: Spring KE receives the authoring graph via snapshot; internal FKs preserved"]
+    L0["LEGACY AUTHORITY: Core KE (KE tables in Core schema public) — authoring graph + governance + review + validation + publication"] --> BF["BACKFILL: Spring KE receives the authoring graph via snapshot; internal FKs preserved"]
     BF --> SH["SHADOW: Core KE stays authoritative; every Core KE mutation → migration/outbox fact → Spring KE applies the equivalent domain op"]
     SH --> PAR["PARITY: publication output compared — same immutable version content, same governance state, same review transitions"]
     PAR --> GATE{"W6 serving-readiness gate passed? (immutable published-version contract · delivery-ready materialization · Content Delivery serves without a live authoring DB · Assessment secure-artifact path where required · already-ready content keeps serving during an authoring outage · publication output parity)"}
     GATE -->|"no — keep shadowing / bootstrapping"| SH
     GATE -->|"yes"| CUT["CUTOVER (authority): new authoring mutations route to Spring KE; Core KE → read-only"]
     CUT --> RO["Core KE read-only adapter serves any lingering reader; content-api reads the published plane, not Core KE"]
-    RO --> RET["Core knowledge_engine schema retired; profiles reduced to ke_role → moved to Spring KE grant"]
+    RO --> RET["Core KE tables (schema public) retired; profiles reduced to ke_role → moved to Spring KE grant"]
 ```
 
 ### M15.2 Immutable version migration
@@ -1109,9 +1110,12 @@ flowchart LR
 
 ### M15.3 Question Bank + question security
 
-- **Current:** there is no distinct Question Bank context. Practice questions
-  (if any) live in KE/content; `wrong_answers` are learner-authored;
-  `exams-api` stores user-entered results. **Question Bank authoring +
+- **Current:** there is no distinct Question Bank context. 487 practice
+  questions with answer keys live in `@kpss/study-content` (`lessons-data.ts`,
+  `correct` / `correctIndex` + explanations) and reach only `game-api`, through
+  `content-api`'s service-authenticated `internal-game` route; KE `assessment`
+  blocks also carry `correct_answer`; `wrong_answers` are learner-authored;
+  `exams-api` stores user-entered results *(fact corrected 2026-11-13, W5-O; `WAVE6_EXECUTION_BRIEF.md` C1 / C2)*. **Question Bank authoring +
   `QuestionVersion` + answer keys are largely greenfield.**
 - **Build (Spring Question Bank):** canonical questions, immutable
   `QuestionVersion` (stem, options, **answer key**, rubric, rationale,
@@ -1140,7 +1144,7 @@ authoritative) is BLOCKED until the Wave 6 serving-readiness gate passes** —
 
 | Context | Old authority | Target | Prerequisite for bootstrap/shadow | Prerequisite for authority cutover | Cutover risk |
 |---|---|---|---|---|---|
-| Knowledge Engine | Core `knowledge_engine` schema | Spring KE | Wave 3 concept model; Wave 1 relay | **+ Wave 6 serving-readiness gate** (immutable published-version contract · delivery-ready materialization · Content Delivery serves without a live authoring DB · already-ready content keeps serving during an authoring outage · publication output parity) | **high** — must not break `content-api` learner serving; parity of publication output required |
+| Knowledge Engine | Core KE tables (schema `public`) | Spring KE | Wave 3 concept model; Wave 1 relay | **+ Wave 6 serving-readiness gate** (immutable published-version contract · delivery-ready materialization · Content Delivery serves without a live authoring DB · already-ready content keeps serving during an authoring outage · publication output parity) | **high** — must not break `content-api` learner serving; parity of publication output required |
 | Question Bank | none | Spring Question Bank | Spring KE conventions; Wave 3 concept tags | **+ Wave 6 serving-readiness gate**; Assessment secure-artifact path exists where required | **medium** — greenfield; risk is answer-key leakage in the derived artifacts |
 
 **Wave 5 bootstrap/shadow exit (may complete before Wave 6):** Spring KE
@@ -1180,7 +1184,7 @@ flowchart LR
     DR --> CDA["Content Delivery materializes: delivery-ready content artifact + general/practice learner question artifact (Node)"]
     M --> CD["content-api serves by content_version_id (Class D, CDN/browser)"]
     CD -. "MIGRATION INVARIANT: already-delivery-ready content keeps serving even while KE is unavailable / migrating" .- CD
-    CDX["content-api CURRENT: reads Core knowledge_engine directly"] -. "REMOVE this live-authoring dependency in this wave" .-x A
+    CDX["content-api CURRENT: no DB, no Core KE read — serves the compiled @kpss/study-content catalog baked into its image (fact corrected 2026-11-13, W5-O)"] -. "no live-authoring dependency exists today; it must not be introduced" .-x A
 ```
 
 | Step | Detail | Exit gate |
@@ -1519,7 +1523,7 @@ user-entered practice-exam results (denemeler), not an attempt/grading engine.
 | Practice-exam results (`exams`, `exam_subject_results`, `exam_topic_results`) | user-entered totals + per-subject/topic breakdown | **MIGRATE** as historical `MIGRATION_BASELINE` Assessment results — **no fabricated attempts or per-question answers** |
 | Net / scoring calculator (`net-calculator.ts`) | in `exams-api` | scoring **config** → Exam Catalog (`ExamVersion`); the calculation → Spring Assessment |
 | Attempt engine (attempts, answers, submission, grading) | **does not exist** | **BUILD** greenfield in Spring Assessment |
-| Secure grading | **does not exist** (no answer keys stored) | **BUILD** — consumes the Wave 5 secure grading artifact |
+| Secure grading | **does not exist** (no grading engine; answer keys exist outside any grading path: the 487-item `@kpss/study-content` pool served to `game-api`, KE `assessment` blocks, `game_sessions.items` at rest, and — local only — the Wave 5 Question Bank secret table) *(fact corrected 2026-11-13, W5-O; `WAVE6_EXECUTION_BRIEF.md` C1 / C2)* | **BUILD** — consumes the Wave 5 secure grading artifact |
 | Trend inputs (cron) | `exams-api` → cron → insights | move to a Spring Assessment worker + events |
 
 ### M22.3 Active attempt cutover rule
@@ -1565,8 +1569,8 @@ flowchart LR
 
 | Question | Repo-verified answer / roadmap decision |
 |---|---|
-| Current question source | practice questions (if any) live in KE/`content-api`; **no distinct Question Bank**; `exams-api` stores results, not questions |
-| Current answer-key handling | **none** — no answer keys are stored anywhere today |
+| Current question source | 487 practice questions with answer keys live in `@kpss/study-content`, served by `content-api` to `game-api` only (service-authenticated `internal-game` route); **no distinct Question Bank** in production (the Wave 5 Spring Question Bank is local and non-authoritative); `exams-api` stores results, not questions *(fact corrected 2026-11-13, W5-O; `WAVE6_EXECUTION_BRIEF.md` C1 / C2)* |
+| Current answer-key handling | no grading path; answer keys are stored in `@kpss/study-content` (`correct` / `correctIndex`), in KE `assessment` blocks and in `game_sessions.items` at rest *(fact corrected 2026-11-13, W5-O; `WAVE6_EXECUTION_BRIEF.md` C1 / C2)* |
 | Current attempt storage | **none** — `exams` rows are user-entered totals + `exam_subject_results` / `exam_topic_results` breakdowns |
 | Target secure artifact | Wave 5 builds `QuestionVersion` → (Content Delivery) general/practice artifact · (Assessment) attempt-serving snapshot · (Assessment secure read plane) secure grading artifact |
 | Current active attempts | **none** — nothing to grandfather at cutover |
@@ -1633,7 +1637,7 @@ pseudo-domain.
 
 | Context | Current | Cleanup action | Physical deployment |
 |---|---|---|---|
-| **Content Delivery** (`content-api`) | serves content; reads Core KE | already decoupled in Wave 6; formalize the published-plane contract | stays a separate Node service |
+| **Content Delivery** (`content-api`) | serves the compiled `@kpss/study-content` catalog; no DB, no Core KE read *(fact corrected 2026-11-13, W5-O; `WAVE6_EXECUTION_BRIEF.md` C1 / C2)* | already decoupled in Wave 6; formalize the published-plane contract | stays a separate Node service |
 | **Social** (`social-api`) | own DB, own service | **Social owns its own membership/moderation authz** — no dependency on any central authz table; harden the contract | stays separate |
 | **Notifications** | **no dedicated service/module today** | **BUILD** a Notifications context (Node): durable notification record + per-channel delivery workers; producers publish `notification.created` events; **business transactions never synchronously depend on a delivery provider** | new Node service (may co-package initially) |
 | **Game Core** (`game-api`) | own DB, sessions | add the stable idempotent `FinalizeGameSession` contract (**Wave 12 prerequisite**); dedup on `session_id` + finalization version | stays separate |
@@ -1643,7 +1647,7 @@ pseudo-domain.
 ```mermaid
 flowchart TB
     subgraph BEFORE["CURRENT (Node)"]
-      CD0["content-api (reads Core KE)"]; SO0["social-api"]; N0["notifications: NONE"]
+      CD0["content-api (static @kpss/study-content, no DB)"]; SO0["social-api"]; N0["notifications: NONE"]
       GC0["game-api"]; SET0["settings-api"]; EI0["external integrations: thin/none"]
     end
     subgraph AFTER["TARGET (Node) — each: own domain model + contract + schema/role, no cross-context table access"]
@@ -2175,7 +2179,7 @@ Recovery are the operational levers.
 | R6 | Global SR merge errors (duplicated forgetting state) | M | high | > 1 active memory state per concept; SR-due-set divergence | merge requirements locked (M20.2); algorithm chosen by the domain owner and validated against frozen fixtures + a representative human sample **before** execution; per-concept merge-audit | recompute `GlobalSRState` for affected concepts from the merge-audit + `sr_reviews` | Learning owner |
 | R7 | Assessment answer-key leakage | L | **critical** | contract test: no answer-key fields in learner-facing artifacts | three single-owner artifacts (M15.3); server-side grading only; no `Assessment → live QBank DB` | rotate/regenerate affected `QuestionVersion`s; incident review | Question Bank + Assessment owners |
 | R8 | Active Assessment attempt split | L | high | an attempt referenced by both engines | grandfather-on-legacy / new-on-Spring; no cross-engine attempt | grandfather completes on legacy; investigate | Assessment owner |
-| R9 | Authoring/delivery coupling → learner serving breaks | M | high | outage test (KE down → `content-api` fails) | the W5 authoring-authority cutover is blocked until the W6 serving-readiness gate passes (Content Delivery serves without a live authoring DB); delivery-ready invariant | serve the previous delivery-ready generation (immutable) | Content Delivery + KE owners |
+| R9 | Authoring/delivery coupling → learner serving breaks | M | high | outage test: it fails if `content-api` stops serving delivery-ready content when KE is down | the W5 authoring-authority cutover is blocked until the W6 serving-readiness gate passes (Content Delivery serves without a live authoring DB); delivery-ready invariant | serve the previous delivery-ready generation (immutable) | Content Delivery + KE owners |
 | R10 | Stale shadow (target falls behind, comparison misses it) | M | medium | `migration.tail.lag` alert; watermark divergence | watermark discipline; lag gate before cutover | pause cutover; catch up; re-validate | Migration lead |
 | R11 | Lost event tail (gap between snapshot and tail) | L | high | stream-sequence gap detection | one watermark per stream; tail attaches from exactly that position | re-snapshot + re-attach the tail from the recorded watermark | Migration lead |
 | R12 | Duplicate events | H | low | duplicate-delivery test; consumer dedup counters | idempotent consumers/handlers; `event_id` dedup | no action needed (idempotent by design) | per-context owner |

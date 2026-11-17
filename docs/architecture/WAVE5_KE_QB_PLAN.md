@@ -1,6 +1,7 @@
 # Wave 5 — Knowledge Engine / Question Bank authoring: sliced plan to `DEV_READY(5)`
 
-Status: 2026-11-11, implementation plan. Implements `MIGRATION_ROADMAP.md` §M15 under §M8 / §M8.1, respecting the
+Status: 2026-11-11, implementation plan; executed — Wave 5 `DEV_READY` — PASS, CLOSED on 2026-11-13, a local
+qualification only, not `EXTERNAL_CERTIFIED(5)` (record: `WAVE5_CLOSURE.md`; corrections in `WAVE5_EXECUTION_BRIEF.md`). Implements `MIGRATION_ROADMAP.md` §M15 under §M8 / §M8.1, respecting the
 §M7 graph (W3 → W5; the W6 serving-readiness gate blocks only the W5 **authority cutover**, §M16). It adds no
 architectural rule; where the repo contradicts the roadmap the repo fact is stated and flagged (§1.6). Everything here
 is **local, zero-cost, non-authoritative** (§M8.1): Docker PostgreSQL 17 / Testcontainers, PGlite, local Node and
