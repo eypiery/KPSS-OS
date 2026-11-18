@@ -2089,6 +2089,150 @@ data class SrItemFactState(
     val updatedAt: String // required
 )
 
+// The strict enriched-producer shape for `planner.program-day.state.changed` v1: the tolerant `EventEnvelope` base plus the always-present lineage + aggregate identity of a new producer, PLUS a REQUIRED `aggregateVersion` (the learner's `planner_fact_stream` sequence, >= 1). The envelope MAJOR is pinned to this contract's x-contract.version (1).
+data class PlannerProgramDayStateChangedEvent(
+    val eventId: String, // required
+    val type: PlannerProgramDayStateChangedEventType, // required
+    val version: String, // required
+    val occurredAt: String, // required
+    val traceId: String, // required
+    val producer: String, // required
+    val payload: PlannerProgramDayStateChangedPayload, // required
+    val correlationId: String, // required
+    val causationId: String?, // required, nullable
+    val aggregateType: LearnerPlannerFactsAggregateType, // required
+    val aggregateId: String, // required
+    val aggregateVersion: Long, // required
+    val traceparent: String? = null, // optional
+    val tracestate: String? = null // optional
+)
+
+// Discriminant literal for this event contract (`planner.program-day.state.changed`).
+enum class PlannerProgramDayStateChangedEventType(val wireValue: String) {
+    PlannerProgramDayStateChanged("planner.program-day.state.changed");
+
+    companion object {
+        fun fromWire(value: String): PlannerProgramDayStateChangedEventType =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown PlannerProgramDayStateChangedEventType wire value: $value")
+    }
+}
+
+// Discriminant literal of the ONE Wave 8 per-learner Planner fact stream (T4): the learner's `program_days` and `tasks` row states. `aggregateId` = the learner's user id; `aggregateVersion` = `planner_fact_stream.last_sequence`, gapless per learner, allocated in the same local transaction as the legacy write. Distinct from `learner_planner_days` (`planner.day.changed` v1), which is untouched.
+enum class LearnerPlannerFactsAggregateType(val wireValue: String) {
+    LearnerPlannerFacts("learner_planner_facts");
+
+    companion object {
+        fun fromWire(value: String): LearnerPlannerFactsAggregateType =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown LearnerPlannerFactsAggregateType wire value: $value")
+    }
+}
+
+// The legacy Planner writer whose statement wrote the row (T4), shared by both Planner facts: `provisioned` = ensureProvisioned, `task_status_set` = setTaskStatus, `rest_day` = declareRestDay, `carryover` = carryOverPendingTasks, `sealed` = sealDay, `reconciled` = reconcileTasks, `appended` = appendTask, `imported` = importProgram. Producer-defined and CLOSED: a new value is a new version.
+enum class PlannerFactCause(val wireValue: String) {
+    Provisioned("provisioned"),
+    TaskStatusSet("task_status_set"),
+    RestDay("rest_day"),
+    Carryover("carryover"),
+    Sealed_("sealed"),
+    Reconciled("reconciled"),
+    Appended("appended"),
+    Imported("imported");
+
+    companion object {
+        fun fromWire(value: String): PlannerFactCause =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown PlannerFactCause wire value: $value")
+    }
+}
+
+// The `planner.program-day.state.changed` payload: the learner, the writer (`cause`) and the COMPLETE state of one `program_days` row after the write (every column; `note` / `editNote` = the T19 `TextDigestOrNull` of `program_days.note` / `edit_note`, `null` iff SQL NULL; dates as T22 tokens), plus its `rowSha256`. `cause` (`PlannerFactCause`) names the legacy writer whose statement wrote the row (T4). Legacy has no `program_days` delete writer, so there is no tombstone form.
+data class PlannerProgramDayStateChangedPayload(
+    val userId: String, // required
+    val programDayId: String, // required
+    val cause: PlannerFactCause, // required
+    val dayDate: String, // required
+    val dayNumber: Long, // required
+    val phase: String, // required
+    val isBuffer: Boolean, // required
+    val isExamDay: Boolean, // required
+    val isRestDay: Boolean, // required
+    val note: TextDigestOrNull, // required
+    val editNote: TextDigestOrNull, // required
+    val editedAt: String?, // required, nullable
+    val closedAt: String?, // required, nullable
+    val createdAt: String, // required
+    val updatedAt: String, // required
+    val rowSha256: String // required
+)
+
+// The strict enriched-producer shape for `planner.task.state.changed` v1: the tolerant `EventEnvelope` base plus the always-present lineage + aggregate identity of a new producer, PLUS a REQUIRED `aggregateVersion` (the learner's `planner_fact_stream` sequence, >= 1). The envelope MAJOR is pinned to this contract's x-contract.version (1).
+data class PlannerTaskStateChangedEvent(
+    val eventId: String, // required
+    val type: PlannerTaskStateChangedEventType, // required
+    val version: String, // required
+    val occurredAt: String, // required
+    val traceId: String, // required
+    val producer: String, // required
+    val payload: PlannerTaskStateChangedPayload, // required
+    val correlationId: String, // required
+    val causationId: String?, // required, nullable
+    val aggregateType: LearnerPlannerFactsAggregateType, // required
+    val aggregateId: String, // required
+    val aggregateVersion: Long, // required
+    val traceparent: String? = null, // optional
+    val tracestate: String? = null // optional
+)
+
+// Discriminant literal for this event contract (`planner.task.state.changed`).
+enum class PlannerTaskStateChangedEventType(val wireValue: String) {
+    PlannerTaskStateChanged("planner.task.state.changed");
+
+    companion object {
+        fun fromWire(value: String): PlannerTaskStateChangedEventType =
+            values().firstOrNull { it.wireValue == value }
+                ?: throw IllegalArgumentException("unknown PlannerTaskStateChangedEventType wire value: $value")
+    }
+}
+
+// The `planner.task.state.changed` payload: the learner, the writer (`cause`), the COMPLETE state of one `tasks` row after the write (every column; `title` / `cancel_note` as T19 digests; an oversize topic key as `topicKeyOversize`; dates as T22 tokens), its `rowSha256`, and the recorded inputs. `cause` (`PlannerFactCause`) names the legacy writer whose statement wrote the row (T4); `title` = the T19 `TextDigest` of `tasks.title`; `cancelNote` = the `TextDigestOrNull` of `tasks.cancel_note` (`null` iff SQL NULL); `topicKeyOversize` = the `TextDigestOrNull` of a `topic_key` longer than 128 code points (T2), else `null`; `carryInput` (`PlannerTaskCarryInput`) is non-null only on the SOURCE-task fact of a carry (the row legacy marked `devredildi`) and `null` on the inserted child and on every `rest_day` fact (C19); `reconcileInput` (`PlannerTaskReconcileInput`) is non-null exactly on a `reconciled` fact. Legacy has no `tasks` delete writer, so there is no tombstone form. Schema-level couplings (`dependentSchemas`; every property is required, so each applies to every payload): (1) `topicKey` non-null => `topicKeyOversize` null; (2) `cause` other than `carryover` => `carryInput` null; (3) `cause` `reconciled` <=> `reconcileInput` non-null. The rule that only the carry SOURCE (never the inserted child) carries `carryInput` is a producer rule JSON Schema cannot see.
+data class PlannerTaskStateChangedPayload(
+    val userId: String, // required
+    val taskId: String, // required
+    val programDayId: String, // required
+    val cause: PlannerFactCause, // required
+    val subjectKey: String?, // required, nullable
+    val topicKey: String?, // required, nullable
+    val topicKeyOversize: TextDigestOrNull, // required
+    val type: String, // required
+    val title: TextDigest, // required
+    val targetQuestions: Long?, // required, nullable
+    val status: String, // required
+    val carriedFromTaskId: String?, // required, nullable
+    val carryCount: Long, // required
+    val sortOrder: Long, // required
+    val completedAt: String?, // required, nullable
+    val cancelNote: TextDigestOrNull, // required
+    val createdAt: String, // required
+    val updatedAt: String, // required
+    val rowSha256: String, // required
+    val carryInput: PlannerTaskCarryInput, // required
+    val reconcileInput: PlannerTaskReconcileInput // required
+)
+
+// The inputs `decideTaskCarry` really used for the carried source task (T4, T10), so `LegacyCarryDecision` replays bit-exactly without a progress read: `completedQuestions` = the value legacy used (`questionCounts.get(id) ?? 0`; 0 when no progress read was made), `carryCountBefore` = the source's `carry_count` before the write, `targetQuestionsBefore` = its `target_questions` before the write. `null` on every fact that is not the source-task fact of a carry.
+data class PlannerTaskCarryInput(
+    val completedQuestions: Long, // required
+    val carryCountBefore: Long, // required
+    val targetQuestionsBefore: Long? // required, nullable
+)
+
+// The input the reconcile decision really used (T4, T10 `LegacyReconcileDecision`): `progressTotal` = `counts.get(id) ?? 0`. `null` on every fact that is not a `reconciled` fact.
+data class PlannerTaskReconcileInput(
+    val progressTotal: Long // required
+)
+
 // The LEARNER-FACING view of one QuestionVersion (Content Delivery, Node). CLOSED at every level. Carries the question exactly as a learner may see it BEFORE answering: the stem, the options {id, text} in the stored order, the difficulty, the measured concept ids and the rationale only when its release policy is ALWAYS (decision T7). Never the answer key, rubric, unreleased rationale or any correctness marker.
 data class LearnerQuestionArtifact(
     val questionVersionId: String, // required
@@ -2960,6 +3104,70 @@ enum class GetPlannerDaySnapshotFailureCode(val wireValue: String) {
                 ?: throw IllegalArgumentException("unknown GetPlannerDaySnapshotFailureCode wire value: $value")
     }
 }
+
+// One baseline page request: an ascending uuid keyset cursor and the page size. CLOSED: no learner selector other than the keyset, no Preparation key, no client identity.
+data class GetPlannerBaselineRequest(
+    val afterUserId: String? = null, // optional
+    val limit: Long // required
+)
+
+// One baseline page: learners in strictly ascending user id order (at most `limit`), each with its rows and stream positions, all read in ONE `REPEATABLE READ READ ONLY` transaction; `nextAfterUserId` is the cursor of the next page or `null` on the last page.
+data class GetPlannerBaselineResponse(
+    val learners: List<PlannerBaselineLearner>, // required
+    val nextAfterUserId: String? // required, nullable
+)
+
+// One learner's legacy Planner state: every `program_days` and `tasks` row RAW and both stream positions, read in the same snapshot. No Preparation key anywhere (T8).
+data class PlannerBaselineLearner(
+    val userId: String, // required
+    val plannerStreamPosition: Long, // required
+    val plannerFactStreamPosition: Long, // required
+    val days: List<PlannerBaselineProgramDay>, // required
+    val tasks: List<PlannerBaselineTask> // required
+)
+
+// One `program_days` row: every column in its T22 type, free text raw plus digest, and the row's `rowSha256`. `noteDigest` / `editNoteDigest` are the T19 digests (`TextDigestOrNull`) of `note` / `editNote`, `null` iff the raw value is `null`: exactly the values the facts carry as `note` / `editNote`.
+data class PlannerBaselineProgramDay(
+    val programDayId: String, // required
+    val dayDate: String, // required
+    val dayNumber: Long, // required
+    val phase: String, // required
+    val isBuffer: Boolean, // required
+    val isExamDay: Boolean, // required
+    val isRestDay: Boolean, // required
+    val note: String?, // required, nullable
+    val noteDigest: TextDigestOrNull, // required
+    val editNote: String?, // required, nullable
+    val editNoteDigest: TextDigestOrNull, // required
+    val editedAt: String?, // required, nullable
+    val closedAt: String?, // required, nullable
+    val createdAt: String, // required
+    val updatedAt: String, // required
+    val rowSha256: String // required
+)
+
+// One `tasks` row: every column in its T22 type, free text raw plus digest, the topic key in its T2 / T19 form, and the row's `rowSha256`. `titleDigest` (`TextDigest`) and `cancelNoteDigest` (`TextDigestOrNull`, `null` iff `cancelNote` is `null`) are the T19 digests of `title` / `cancelNote`: exactly the values the facts carry as `title` / `cancelNote`. `topicKeyOversize` (`TextDigestOrNull`) is the digest of a `topic_key` longer than 128 code points (then `topicKey` is `null`), else `null`.
+data class PlannerBaselineTask(
+    val taskId: String, // required
+    val programDayId: String, // required
+    val subjectKey: String?, // required, nullable
+    val topicKey: String?, // required, nullable
+    val topicKeyOversize: TextDigestOrNull, // required
+    val type: String, // required
+    val title: String, // required
+    val titleDigest: TextDigest, // required
+    val targetQuestions: Long?, // required, nullable
+    val status: String, // required
+    val carriedFromTaskId: String?, // required, nullable
+    val carryCount: Long, // required
+    val sortOrder: Long, // required
+    val completedAt: String?, // required, nullable
+    val cancelNote: String?, // required, nullable
+    val cancelNoteDigest: TextDigestOrNull, // required
+    val createdAt: String, // required
+    val updatedAt: String, // required
+    val rowSha256: String // required
+)
 
 // The learner whose exams source slice is requested, plus the continuation cursor and page size. `userId` is accepted only from an authenticated internal service caller. `cursor` is opaque, versioned and bound to the same `userId` and the same W it was issued for: a cursor presented for a different learner, a malformed cursor or an unsupported cursor version is rejected with INVALID_CURSOR.
 data class GetAssessmentExamSnapshotRequest(

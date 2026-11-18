@@ -61,6 +61,10 @@ export const MODULE_ORDER = [
   "events/sr-review-recorded.v1.json",
   "events/study-session-state-changed.v1.json",
   "events/sr-item-state-changed.v1.json",
+  // W8-C (WAVE8_EXECUTION_BRIEF §4): the two full-row Planner facts on the one per-learner `learner_planner_facts` stream
+  // (planner-api domain_outbox -> platform_event_backbone, relay off by default; W8-P producer, W8-F shadow consumer).
+  "events/planner-program-day-state-changed.v1.json",
+  "events/planner-task-state-changed.v1.json",
   "shared/question-delivery.v1.json",
   // W6-C (WAVE6_EXECUTION_BRIEF §4): the KE delivery projection bodies + the content-api generation store.
   "shared/knowledge-engine-delivery.v1.json",
@@ -82,6 +86,8 @@ export const MODULE_ORDER = [
   "queries/progress.get-due-reviews-summary.v1.json",
   "queries/progress.get-study-session-snapshot.v1.json",
   "queries/planner.get-day-snapshot.v1.json",
+  // W8-C: the combined Planner baseline page (internal GET, caller platform-planner only; W8-B).
+  "queries/planner.get-planner-baseline.v1.json",
   "queries/assessment.get-exam-snapshot.v1.json",
   "queries/progress.get-review-item-snapshot.v1.json",
   // W7-C: the combined Learning baseline page (internal GET, caller platform-learning only; W7-B).

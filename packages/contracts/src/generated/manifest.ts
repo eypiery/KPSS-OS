@@ -792,6 +792,52 @@ export const NEUTRAL_CONTRACT_MANIFEST: readonly NeutralContractManifestEntry[] 
     ]
   },
   {
+    "module": "events/planner-program-day-state-changed.v1.json",
+    "schemaId": "https://contracts.kpss-os.dev/schema/events/planner-program-day-state-changed.v1.json",
+    "kind": "event",
+    "name": "planner.program-day.state.changed",
+    "version": 1,
+    "compatibility": "tolerant-reader",
+    "milestone": "W8-C",
+    "eventType": "planner.program-day.state.changed",
+    "envelopeMajor": 1,
+    "enrichedType": null,
+    "transport": null,
+    "retrySafety": null,
+    "legacyTypes": [],
+    "defs": [
+      "LearnerPlannerFactsAggregateType",
+      "PlannerFactCause",
+      "PlannerProgramDayStateChangedEnvelopeVersion",
+      "PlannerProgramDayStateChangedEvent",
+      "PlannerProgramDayStateChangedEventType",
+      "PlannerProgramDayStateChangedPayload"
+    ]
+  },
+  {
+    "module": "events/planner-task-state-changed.v1.json",
+    "schemaId": "https://contracts.kpss-os.dev/schema/events/planner-task-state-changed.v1.json",
+    "kind": "event",
+    "name": "planner.task.state.changed",
+    "version": 1,
+    "compatibility": "tolerant-reader",
+    "milestone": "W8-C",
+    "eventType": "planner.task.state.changed",
+    "envelopeMajor": 1,
+    "enrichedType": null,
+    "transport": null,
+    "retrySafety": null,
+    "legacyTypes": [],
+    "defs": [
+      "PlannerTaskCarryInput",
+      "PlannerTaskReconcileInput",
+      "PlannerTaskStateChangedEnvelopeVersion",
+      "PlannerTaskStateChangedEvent",
+      "PlannerTaskStateChangedEventType",
+      "PlannerTaskStateChangedPayload"
+    ]
+  },
+  {
     "module": "shared/question-delivery.v1.json",
     "schemaId": "https://contracts.kpss-os.dev/schema/shared/question-delivery.v1.json",
     "kind": "shared",
@@ -1213,6 +1259,28 @@ export const NEUTRAL_CONTRACT_MANIFEST: readonly NeutralContractManifestEntry[] 
       "GetPlannerDaySnapshotFailureCode",
       "GetPlannerDaySnapshotRequest",
       "GetPlannerDaySnapshotResponse"
+    ]
+  },
+  {
+    "module": "queries/planner.get-planner-baseline.v1.json",
+    "schemaId": "https://contracts.kpss-os.dev/schema/queries/planner.get-planner-baseline.v1.json",
+    "kind": "query",
+    "name": "planner.getPlannerBaseline",
+    "version": 1,
+    "compatibility": "tolerant-reader",
+    "milestone": "W8-C",
+    "eventType": null,
+    "envelopeMajor": null,
+    "enrichedType": null,
+    "transport": "GET /v1/internal/planner/planner-baseline?afterUserId=&limit= — internal service-authenticated caller `platform-planner` only (central ceiling PLANNER_BASELINE_ONLY_CALLER_IDS in packages/service-core, authorized on the returned principal before any parsing; every other caller gets the same 403, even with an invalid `limit`); a malformed `afterUserId` or a `limit` outside 1..10 maps to 400. Never a browser, BFF or end-user route.",
+    "retrySafety": null,
+    "legacyTypes": [],
+    "defs": [
+      "GetPlannerBaselineRequest",
+      "GetPlannerBaselineResponse",
+      "PlannerBaselineLearner",
+      "PlannerBaselineProgramDay",
+      "PlannerBaselineTask"
     ]
   },
   {

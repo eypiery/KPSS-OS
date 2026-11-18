@@ -184,7 +184,11 @@
     "studySessionStateChangedEvent": { "$ref": "https://contracts.kpss-os.dev/schema/events/study-session-state-changed.v1.json#/$defs/StudySessionStateChangedEvent" },
     "srItemStateChangedEvent": { "$ref": "https://contracts.kpss-os.dev/schema/events/sr-item-state-changed.v1.json#/$defs/SrItemStateChangedEvent" },
     "getLearningBaselineRequest": { "$ref": "https://contracts.kpss-os.dev/schema/queries/progress.get-learning-baseline.v1.json#/$defs/GetLearningBaselineRequest" },
-    "getLearningBaselineResponse": { "$ref": "https://contracts.kpss-os.dev/schema/queries/progress.get-learning-baseline.v1.json#/$defs/GetLearningBaselineResponse" }
+    "getLearningBaselineResponse": { "$ref": "https://contracts.kpss-os.dev/schema/queries/progress.get-learning-baseline.v1.json#/$defs/GetLearningBaselineResponse" },
+    "plannerProgramDayStateChangedEvent": { "$ref": "https://contracts.kpss-os.dev/schema/events/planner-program-day-state-changed.v1.json#/$defs/PlannerProgramDayStateChangedEvent" },
+    "plannerTaskStateChangedEvent": { "$ref": "https://contracts.kpss-os.dev/schema/events/planner-task-state-changed.v1.json#/$defs/PlannerTaskStateChangedEvent" },
+    "getPlannerBaselineRequest": { "$ref": "https://contracts.kpss-os.dev/schema/queries/planner.get-planner-baseline.v1.json#/$defs/GetPlannerBaselineRequest" },
+    "getPlannerBaselineResponse": { "$ref": "https://contracts.kpss-os.dev/schema/queries/planner.get-planner-baseline.v1.json#/$defs/GetPlannerBaselineResponse" }
   },
   "required": [
     "eventEnvelope",
@@ -366,6 +370,10 @@
     "studySessionStateChangedEvent",
     "srItemStateChangedEvent",
     "getLearningBaselineRequest",
-    "getLearningBaselineResponse"
+    "getLearningBaselineResponse",
+    "plannerProgramDayStateChangedEvent",
+    "plannerTaskStateChangedEvent",
+    "getPlannerBaselineRequest",
+    "getPlannerBaselineResponse"
   ]
 }

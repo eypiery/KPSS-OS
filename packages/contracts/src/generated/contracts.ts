@@ -2058,6 +2058,123 @@ export type SrItemFactState = {
  * One element of a raw `wrong_answers.tags` value in the baseline response, exactly as PostgreSQL `to_jsonb(tags)` renders it: a text, a SQL NULL element (JSON `null`, distinct from the text 'NULL'), or a sub-array (a TEXT[] value may be multi-dimensional: rectangular, at most 6 dimensions, which PostgreSQL enforces). The common case is a flat array of strings.
  */
 export type LegacyTagsElement = string | null | LegacyTagsElement[];
+/**
+ * The strict enriched-producer shape for `planner.program-day.state.changed` v1: the tolerant `EventEnvelope` base plus the always-present lineage + aggregate identity of a new producer, PLUS a REQUIRED `aggregateVersion` (the learner's `planner_fact_stream` sequence, >= 1). The envelope MAJOR is pinned to this contract's x-contract.version (1).
+ */
+export type PlannerProgramDayStateChangedEvent = EventEnvelope & {
+  type: PlannerProgramDayStateChangedEventType;
+  version: PlannerProgramDayStateChangedEnvelopeVersion;
+  payload: PlannerProgramDayStateChangedPayload;
+  /**
+   * Legacy correlation seed, bounded for this new producer (planner-api stamps it equal to `correlationId`).
+   */
+  traceId: string;
+  /**
+   * The producing service identity ("kpss-planner-api"); bounded so the envelope size is bounded.
+   */
+  producer: string;
+  /**
+   * New producer — REQUIRED, strict bounded LineageId (§O10). Every fact of one Planner write shares one correlationId (the one of that write's `planner.day.changed` facts).
+   */
+  correlationId: string;
+  /**
+   * New producer — REQUIRED key; `null` only at a genuine root. NEVER equal to `eventId` or `correlationId` (§O10).
+   */
+  causationId: string | null;
+  aggregateType: LearnerPlannerFactsAggregateType;
+  /**
+   * New producer — REQUIRED (§C9 aggregate_id; the §C10 ordering / partition key). The learner's user id; it always equals `payload.userId` (a cross-field rule JSON Schema cannot express: the materializer and the consumer assert it).
+   */
+  aggregateId: string;
+  /**
+   * REQUIRED (§C9 aggregate_version / §C10 stream_sequence). The learner's `planner_fact_stream` sequence, allocated in the same local transaction as the legacy write (upsert-then-lock, always AFTER the `planner_stream` lock): a learner's first committed fact is 1, every further fact exactly the previous value + 1 across BOTH Planner fact types, and a rolled-back write consumes nothing. Ordering, idempotency (<= last applied is a duplicate) and gap detection (> last applied + 1 is a GAP) use it.
+   */
+  aggregateVersion: number;
+};
+/**
+ * Discriminant literal for this event contract (`planner.program-day.state.changed`).
+ */
+export type PlannerProgramDayStateChangedEventType = 'planner.program-day.state.changed';
+/**
+ * Envelope contract version — MAJOR must equal this contract's x-contract.version (1); a v1 producer stamps 1.0.0.
+ */
+export type PlannerProgramDayStateChangedEnvelopeVersion = string;
+/**
+ * The legacy Planner writer whose statement wrote the row (T4), shared by both Planner facts: `provisioned` = ensureProvisioned, `task_status_set` = setTaskStatus, `rest_day` = declareRestDay, `carryover` = carryOverPendingTasks, `sealed` = sealDay, `reconciled` = reconcileTasks, `appended` = appendTask, `imported` = importProgram. Producer-defined and CLOSED: a new value is a new version.
+ */
+export type PlannerFactCause =
+  'provisioned' | 'task_status_set' | 'rest_day' | 'carryover' | 'sealed' | 'reconciled' | 'appended' | 'imported';
+/**
+ * Discriminant literal of the ONE Wave 8 per-learner Planner fact stream (T4): the learner's `program_days` and `tasks` row states. `aggregateId` = the learner's user id; `aggregateVersion` = `planner_fact_stream.last_sequence`, gapless per learner, allocated in the same local transaction as the legacy write. Distinct from `learner_planner_days` (`planner.day.changed` v1), which is untouched.
+ */
+export type LearnerPlannerFactsAggregateType = 'learner_planner_facts';
+/**
+ * The strict enriched-producer shape for `planner.task.state.changed` v1: the tolerant `EventEnvelope` base plus the always-present lineage + aggregate identity of a new producer, PLUS a REQUIRED `aggregateVersion` (the learner's `planner_fact_stream` sequence, >= 1). The envelope MAJOR is pinned to this contract's x-contract.version (1).
+ */
+export type PlannerTaskStateChangedEvent = EventEnvelope & {
+  type: PlannerTaskStateChangedEventType;
+  version: PlannerTaskStateChangedEnvelopeVersion;
+  payload: PlannerTaskStateChangedPayload;
+  /**
+   * Legacy correlation seed, bounded for this new producer (planner-api stamps it equal to `correlationId`).
+   */
+  traceId: string;
+  /**
+   * The producing service identity ("kpss-planner-api"); bounded so the envelope size is bounded.
+   */
+  producer: string;
+  /**
+   * New producer — REQUIRED, strict bounded LineageId (§O10). Every fact of one Planner write shares one correlationId (the one of that write's `planner.day.changed` facts).
+   */
+  correlationId: string;
+  /**
+   * New producer — REQUIRED key; `null` only at a genuine root. NEVER equal to `eventId` or `correlationId` (§O10).
+   */
+  causationId: string | null;
+  aggregateType: LearnerPlannerFactsAggregateType;
+  /**
+   * New producer — REQUIRED (§C9 aggregate_id; the §C10 ordering / partition key). The learner's user id; it always equals `payload.userId` (a cross-field rule JSON Schema cannot express: the materializer and the consumer assert it).
+   */
+  aggregateId: string;
+  /**
+   * REQUIRED (§C9 aggregate_version / §C10 stream_sequence). The learner's `planner_fact_stream` sequence, allocated in the same local transaction as the legacy write (upsert-then-lock, always AFTER the `planner_stream` lock): a learner's first committed fact is 1, every further fact exactly the previous value + 1 across BOTH Planner fact types, and a rolled-back write consumes nothing. Ordering, idempotency (<= last applied is a duplicate) and gap detection (> last applied + 1 is a GAP) use it.
+   */
+  aggregateVersion: number;
+};
+/**
+ * Discriminant literal for this event contract (`planner.task.state.changed`).
+ */
+export type PlannerTaskStateChangedEventType = 'planner.task.state.changed';
+/**
+ * Envelope contract version — MAJOR must equal this contract's x-contract.version (1); a v1 producer stamps 1.0.0.
+ */
+export type PlannerTaskStateChangedEnvelopeVersion = string;
+/**
+ * The inputs `decideTaskCarry` really used for the carried source task (T4, T10), so `LegacyCarryDecision` replays bit-exactly without a progress read: `completedQuestions` = the value legacy used (`questionCounts.get(id) ?? 0`; 0 when no progress read was made), `carryCountBefore` = the source's `carry_count` before the write, `targetQuestionsBefore` = its `target_questions` before the write. `null` on every fact that is not the source-task fact of a carry.
+ */
+export type PlannerTaskCarryInput = {
+  /**
+   * The completed-question total legacy used for this task (`questionCounts.get(id) ?? 0`), exact: any integer legacy received (no range assumed beyond the IEEE-754 safe integers).
+   */
+  completedQuestions: number;
+  /**
+   * The source task's `carry_count` before the write (SMALLINT), exact.
+   */
+  carryCountBefore: number;
+  /**
+   * The source task's `target_questions` before the write (SMALLINT, nullable). An integer in -32768..32767 (LegacySmallint), or `null` when the column is SQL NULL.
+   */
+  targetQuestionsBefore: number | null;
+} | null;
+/**
+ * The input the reconcile decision really used (T4, T10 `LegacyReconcileDecision`): `progressTotal` = `counts.get(id) ?? 0`. `null` on every fact that is not a `reconciled` fact.
+ */
+export type PlannerTaskReconcileInput = {
+  /**
+   * The progress total legacy compared with `target_questions` (`counts.get(id) ?? 0`), exact: any integer legacy received (IEEE-754 safe integers).
+   */
+  progressTotal: number;
+} | null;
 
 /**
  * Aggregate root for the KPSS-OS language-neutral contract pipeline (M9.1 / M11 deliverable 1). Code generators (TypeScript / Java / Kotlin / Go) run against a resolved bundle of THIS document; every named contract type comes from the modular schema resources under shared/ events/ commands/ queries/, referenced by canonical absolute $id. This aggregate object is a generation + coverage vehicle only — it is never instantiated at runtime. Every canonical schema resource MUST be reachable from here (contracts/codegen/registry.mjs enforces exact coverage).
@@ -2243,6 +2360,10 @@ export interface KpssNeutralContracts {
   srItemStateChangedEvent: SrItemStateChangedEvent;
   getLearningBaselineRequest: GetLearningBaselineRequest;
   getLearningBaselineResponse: GetLearningBaselineResponse;
+  plannerProgramDayStateChangedEvent: PlannerProgramDayStateChangedEvent;
+  plannerTaskStateChangedEvent: PlannerTaskStateChangedEvent;
+  getPlannerBaselineRequest: GetPlannerBaselineRequest;
+  getPlannerBaselineResponse: GetPlannerBaselineResponse;
 }
 /**
  * Tolerant-reader envelope shape. Accepts a legacy (pre-M9.2) 7-field envelope AND an enriched one. The generic `version` accepts any MAJOR.MINOR.PATCH; a concrete event contract pins its envelope MAJOR to its own x-contract.version (see events/*.json). Every M9.2 field is optional here; a new producer emits EnrichedEventEnvelope.
@@ -5534,4 +5655,321 @@ export interface LearningBaselineTopicProgress {
    * `user_topic_progress.updated_at`.
    */
   updatedAt: string;
+}
+/**
+ * The `planner.program-day.state.changed` payload: the learner, the writer (`cause`) and the COMPLETE state of one `program_days` row after the write (every column; `note` / `editNote` = the T19 `TextDigestOrNull` of `program_days.note` / `edit_note`, `null` iff SQL NULL; dates as T22 tokens), plus its `rowSha256`. `cause` (`PlannerFactCause`) names the legacy writer whose statement wrote the row (T4). Legacy has no `program_days` delete writer, so there is no tombstone form.
+ */
+export interface PlannerProgramDayStateChangedPayload {
+  /**
+   * Owning learner (`program_days.user_id`). Equals the envelope `aggregateId`.
+   */
+  userId: string;
+  /**
+   * The `program_days` row id (`program_days.id`).
+   */
+  programDayId: string;
+  cause: PlannerFactCause;
+  /**
+   * `program_days.date` (DATE NOT NULL), as LegacyDate (`UNREPRESENTABLE` for BC, a five-digit year or +/-infinity).
+   */
+  dayDate: string;
+  /**
+   * `program_days.day_number` (SMALLINT), exact. The legacy 1..82 CHECK is NOT assumed (C4; the T2 mirror has no such CHECK).
+   */
+  dayNumber: number;
+  /**
+   * `program_days.phase` (VARCHAR(32)), RAW and OPEN: 0-32 code points. Documented values (description only, never enforced): `temel`, `gelisim`, `deneme`, `taper`, `sinav`.
+   */
+  phase: string;
+  /**
+   * `program_days.is_buffer`.
+   */
+  isBuffer: boolean;
+  /**
+   * `program_days.is_exam_day`.
+   */
+  isExamDay: boolean;
+  /**
+   * `program_days.is_rest_day` (no legacy writer ever resets it, T11).
+   */
+  isRestDay: boolean;
+  note: TextDigestOrNull;
+  editNote: TextDigestOrNull;
+  /**
+   * `program_days.edited_at` (TIMESTAMPTZ, nullable). A LegacyTimestamp (microsecond UTC text or `UNREPRESENTABLE`), or `null` when the column is SQL NULL.
+   */
+  editedAt: string | null;
+  /**
+   * `program_days.closed_at` (TIMESTAMPTZ, nullable): non-null iff the day is sealed (T7). A LegacyTimestamp (microsecond UTC text or `UNREPRESENTABLE`), or `null` when the column is SQL NULL.
+   */
+  closedAt: string | null;
+  /**
+   * `program_days.created_at` (TIMESTAMPTZ NOT NULL).
+   */
+  createdAt: string;
+  /**
+   * `program_days.updated_at` (TIMESTAMPTZ NOT NULL).
+   */
+  updatedAt: string;
+  /**
+   * `row_sha256` (T6): lowercase hex SHA-256 of the UTF-8 bytes of the canonical JSON (planner-api `events/canonical-json.ts` rules: object keys sorted recursively by UTF-16 code unit, arrays in order, ECMAScript `JSON.stringify` escaping, no whitespace) of this row's ROW STATE — every field of this payload except `cause`, `rowSha256`, with free text in its digest form. The same value is computed for the same legacy row from a baseline page (golden contracts/conformance/planner.row-digest.v1.golden.json; TS reference packages/contracts/src/planner-row-digest.ts; Java `PlannerRowDigest`, W8-D). The producer computes it; a consumer may recompute it.
+   */
+  rowSha256: string;
+}
+/**
+ * The `planner.task.state.changed` payload: the learner, the writer (`cause`), the COMPLETE state of one `tasks` row after the write (every column; `title` / `cancel_note` as T19 digests; an oversize topic key as `topicKeyOversize`; dates as T22 tokens), its `rowSha256`, and the recorded inputs. `cause` (`PlannerFactCause`) names the legacy writer whose statement wrote the row (T4); `title` = the T19 `TextDigest` of `tasks.title`; `cancelNote` = the `TextDigestOrNull` of `tasks.cancel_note` (`null` iff SQL NULL); `topicKeyOversize` = the `TextDigestOrNull` of a `topic_key` longer than 128 code points (T2), else `null`; `carryInput` (`PlannerTaskCarryInput`) is non-null only on the SOURCE-task fact of a carry (the row legacy marked `devredildi`) and `null` on the inserted child and on every `rest_day` fact (C19); `reconcileInput` (`PlannerTaskReconcileInput`) is non-null exactly on a `reconciled` fact. Legacy has no `tasks` delete writer, so there is no tombstone form. Schema-level couplings (`dependentSchemas`; every property is required, so each applies to every payload): (1) `topicKey` non-null => `topicKeyOversize` null; (2) `cause` other than `carryover` => `carryInput` null; (3) `cause` `reconciled` <=> `reconcileInput` non-null. The rule that only the carry SOURCE (never the inserted child) carries `carryInput` is a producer rule JSON Schema cannot see.
+ */
+export interface PlannerTaskStateChangedPayload {
+  /**
+   * Owning learner (`tasks.user_id`). Equals the envelope `aggregateId`.
+   */
+  userId: string;
+  /**
+   * The `tasks` row id (`tasks.id`).
+   */
+  taskId: string;
+  /**
+   * `tasks.program_day_id` (the task's day).
+   */
+  programDayId: string;
+  cause: PlannerFactCause;
+  /**
+   * `tasks.subject_key` (TEXT, nullable; the closed `@kpss/curriculum` subject set by CHECK), raw: a string of 0-128 code points, or `null` when SQL NULL.
+   */
+  subjectKey: string | null;
+  /**
+   * `tasks.topic_key` (TEXT, nullable), raw when it has at most 128 code points; `null` when the column is SQL NULL OR longer than 128 code points (then `topicKeyOversize` carries its digest). Exactly one of `topicKey` / `topicKeyOversize` is non-null when the column is non-null; both are `null` iff the column is SQL NULL.
+   */
+  topicKey: string | null;
+  topicKeyOversize: TextDigestOrNull;
+  /**
+   * `tasks.type` (VARCHAR(32)), RAW and OPEN: 0-32 code points. Documented values (description only): `konu_calisma`, `soru_cozumu`, `tekrar`, `deneme`, `deneme_analizi`, `yanlis_analizi`.
+   */
+  type: string;
+  title: TextDigest;
+  /**
+   * `tasks.target_questions` (SMALLINT, nullable). An integer in -32768..32767 (LegacySmallint), or `null` when the column is SQL NULL.
+   */
+  targetQuestions: number | null;
+  /**
+   * `tasks.status` (VARCHAR(32)), RAW and OPEN: 0-32 code points. Documented values (description only): `bekliyor`, `tamamlandi`, `devredildi`, `iptal`.
+   */
+  status: string;
+  /**
+   * `tasks.carried_from_task_id` (UUID, nullable): the carry / rest-day source task, or `null`.
+   */
+  carriedFromTaskId: string | null;
+  /**
+   * `tasks.carry_count` (SMALLINT NOT NULL), exact (a rest-day child has 0, C19).
+   */
+  carryCount: number;
+  /**
+   * `tasks.sort_order` (SMALLINT NOT NULL), exact.
+   */
+  sortOrder: number;
+  /**
+   * `tasks.completed_at` (TIMESTAMPTZ, nullable). A LegacyTimestamp (microsecond UTC text or `UNREPRESENTABLE`), or `null` when the column is SQL NULL.
+   */
+  completedAt: string | null;
+  cancelNote: TextDigestOrNull;
+  /**
+   * `tasks.created_at` (TIMESTAMPTZ NOT NULL).
+   */
+  createdAt: string;
+  /**
+   * `tasks.updated_at` (TIMESTAMPTZ NOT NULL).
+   */
+  updatedAt: string;
+  /**
+   * `row_sha256` (T6): lowercase hex SHA-256 of the UTF-8 bytes of the canonical JSON (planner-api `events/canonical-json.ts` rules: object keys sorted recursively by UTF-16 code unit, arrays in order, ECMAScript `JSON.stringify` escaping, no whitespace) of this row's ROW STATE — every field of this payload except `cause`, `rowSha256`, `carryInput`, `reconcileInput`, with free text in its digest form. The same value is computed for the same legacy row from a baseline page (golden contracts/conformance/planner.row-digest.v1.golden.json; TS reference packages/contracts/src/planner-row-digest.ts; Java `PlannerRowDigest`, W8-D). The producer computes it; a consumer may recompute it.
+   */
+  rowSha256: string;
+  carryInput: PlannerTaskCarryInput;
+  reconcileInput: PlannerTaskReconcileInput;
+}
+/**
+ * One baseline page request: an ascending uuid keyset cursor and the page size. CLOSED: no learner selector other than the keyset, no Preparation key, no client identity.
+ */
+export interface GetPlannerBaselineRequest {
+  /**
+   * The keyset cursor: return learners whose user id is strictly greater (PostgreSQL uuid order). Omit for the first page.
+   */
+  afterUserId?: string;
+  /**
+   * Learners per page, 1..10.
+   */
+  limit: number;
+}
+/**
+ * One baseline page: learners in strictly ascending user id order (at most `limit`), each with its rows and stream positions, all read in ONE `REPEATABLE READ READ ONLY` transaction; `nextAfterUserId` is the cursor of the next page or `null` on the last page.
+ */
+export interface GetPlannerBaselineResponse {
+  /**
+   * The page's learners, strictly ascending by user id, at most the request `limit` (<= 10). Both are cross-element / cross-message rules JSON Schema does not express here: the producer guarantees them and a consumer checks them (`hasPlannerBaselinePageOrder`).
+   */
+  learners: PlannerBaselineLearner[];
+  /**
+   * The keyset cursor for the next page (the last learner's user id), or `null` when this is the last page.
+   */
+  nextAfterUserId: string | null;
+}
+/**
+ * One learner's legacy Planner state: every `program_days` and `tasks` row RAW and both stream positions, read in the same snapshot. No Preparation key anywhere (T8).
+ */
+export interface PlannerBaselineLearner {
+  /**
+   * The learner (`user_id`).
+   */
+  userId: string;
+  /**
+   * `planner_stream.last_sequence` of the learner, read in the SAME snapshot as the rows (0 when absent): provenance of the `planner.day.changed` stream.
+   */
+  plannerStreamPosition: number;
+  /**
+   * `planner_fact_stream.last_sequence` of the learner, read in the SAME snapshot as the rows (0 when absent): the Spring shadow's cursor base (snapshot@W + the `learner_planner_facts` tail with `aggregateVersion` > W = the current legacy state).
+   */
+  plannerFactStreamPosition: number;
+  /**
+   * Every `program_days` row of the learner (producer order: `date`, then `id`; a consumer keys rows by id).
+   */
+  days: PlannerBaselineProgramDay[];
+  /**
+   * Every `tasks` row of the learner (producer order: the task's day `date`, `sort_order`, `id`, the T4 fact order; a consumer keys rows by id).
+   */
+  tasks: PlannerBaselineTask[];
+}
+/**
+ * One `program_days` row: every column in its T22 type, free text raw plus digest, and the row's `rowSha256`. `noteDigest` / `editNoteDigest` are the T19 digests (`TextDigestOrNull`) of `note` / `editNote`, `null` iff the raw value is `null`: exactly the values the facts carry as `note` / `editNote`.
+ */
+export interface PlannerBaselineProgramDay {
+  /**
+   * `program_days.id`.
+   */
+  programDayId: string;
+  /**
+   * `program_days.date`, as LegacyDate.
+   */
+  dayDate: string;
+  /**
+   * `program_days.day_number`, exact (no 1..82 assumption).
+   */
+  dayNumber: number;
+  /**
+   * `program_days.phase`, raw and open (0-32 code points).
+   */
+  phase: string;
+  /**
+   * `program_days.is_buffer`.
+   */
+  isBuffer: boolean;
+  /**
+   * `program_days.is_exam_day`.
+   */
+  isExamDay: boolean;
+  /**
+   * `program_days.is_rest_day`.
+   */
+  isRestDay: boolean;
+  /**
+   * `program_days.note`, RAW (the response is not an outbox envelope), or `null` when SQL NULL.
+   */
+  note: string | null;
+  noteDigest: TextDigestOrNull;
+  /**
+   * `program_days.edit_note`, RAW (the response is not an outbox envelope), or `null` when SQL NULL.
+   */
+  editNote: string | null;
+  editNoteDigest: TextDigestOrNull;
+  /**
+   * `program_days.edited_at`. A LegacyTimestamp (microsecond UTC text or `UNREPRESENTABLE`), or `null` when the column is SQL NULL.
+   */
+  editedAt: string | null;
+  /**
+   * `program_days.closed_at`. A LegacyTimestamp (microsecond UTC text or `UNREPRESENTABLE`), or `null` when the column is SQL NULL.
+   */
+  closedAt: string | null;
+  /**
+   * `program_days.created_at`.
+   */
+  createdAt: string;
+  /**
+   * `program_days.updated_at`.
+   */
+  updatedAt: string;
+  /**
+   * The row's `row_sha256` (T6): the SAME value a `planner.program-day.state.changed` fact of the same legacy row carries, computed over the row state `{userId: <the learner>, programDayId, dayDate, dayNumber, phase, isBuffer, isExamDay, isRestDay, note: noteDigest, editNote: editNoteDigest, editedAt, closedAt, createdAt, updatedAt}`.
+   */
+  rowSha256: string;
+}
+/**
+ * One `tasks` row: every column in its T22 type, free text raw plus digest, the topic key in its T2 / T19 form, and the row's `rowSha256`. `titleDigest` (`TextDigest`) and `cancelNoteDigest` (`TextDigestOrNull`, `null` iff `cancelNote` is `null`) are the T19 digests of `title` / `cancelNote`: exactly the values the facts carry as `title` / `cancelNote`. `topicKeyOversize` (`TextDigestOrNull`) is the digest of a `topic_key` longer than 128 code points (then `topicKey` is `null`), else `null`.
+ */
+export interface PlannerBaselineTask {
+  /**
+   * `tasks.id`.
+   */
+  taskId: string;
+  /**
+   * `tasks.program_day_id`.
+   */
+  programDayId: string;
+  /**
+   * `tasks.subject_key`, raw (0-128 code points), or `null`.
+   */
+  subjectKey: string | null;
+  /**
+   * `tasks.topic_key` raw when at most 128 code points; `null` when SQL NULL or longer (then `topicKeyOversize`). The same T2 / T19 form as the fact: the mirror never stores an oversize raw key.
+   */
+  topicKey: string | null;
+  topicKeyOversize: TextDigestOrNull;
+  /**
+   * `tasks.type`, raw and open (0-32 code points).
+   */
+  type: string;
+  /**
+   * `tasks.title` (TEXT NOT NULL), RAW.
+   */
+  title: string;
+  titleDigest: TextDigest;
+  /**
+   * `tasks.target_questions`. An integer in -32768..32767 (LegacySmallint), or `null` when the column is SQL NULL.
+   */
+  targetQuestions: number | null;
+  /**
+   * `tasks.status`, raw and open (0-32 code points).
+   */
+  status: string;
+  /**
+   * `tasks.carried_from_task_id`, or `null`.
+   */
+  carriedFromTaskId: string | null;
+  /**
+   * `tasks.carry_count`, exact.
+   */
+  carryCount: number;
+  /**
+   * `tasks.sort_order`, exact.
+   */
+  sortOrder: number;
+  /**
+   * `tasks.completed_at`. A LegacyTimestamp (microsecond UTC text or `UNREPRESENTABLE`), or `null` when the column is SQL NULL.
+   */
+  completedAt: string | null;
+  /**
+   * `tasks.cancel_note`, RAW (the response is not an outbox envelope), or `null` when SQL NULL.
+   */
+  cancelNote: string | null;
+  cancelNoteDigest: TextDigestOrNull;
+  /**
+   * `tasks.created_at`.
+   */
+  createdAt: string;
+  /**
+   * `tasks.updated_at`.
+   */
+  updatedAt: string;
+  /**
+   * The row's `row_sha256` (T6): the SAME value a `planner.task.state.changed` fact of the same legacy row carries, computed over the row state `{userId: <the learner>, taskId, programDayId, subjectKey, topicKey, topicKeyOversize, type, title: titleDigest, targetQuestions, status, carriedFromTaskId, carryCount, sortOrder, completedAt, cancelNote: cancelNoteDigest, createdAt, updatedAt}`.
+   */
+  rowSha256: string;
 }

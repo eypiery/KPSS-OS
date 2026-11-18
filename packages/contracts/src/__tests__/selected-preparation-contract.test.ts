@@ -386,6 +386,16 @@ describe("W3-F — the request is an EXACT-EMPTY request: no client-controlled i
         "queries/progress.get-learning-baseline.v1.json/$defs/LearningBaselineSrItem=false",
         "queries/progress.get-learning-baseline.v1.json/$defs/LearningBaselineSrReview=false",
         "queries/progress.get-learning-baseline.v1.json/$defs/LearningBaselineTopicProgress=false",
+        // W8-C (WAVE8_EXECUTION_BRIEF §3.5 "W8-C" row, §4 "W8-C", contracts/VERSIONING.md "closed Wave 8 Planner facts and baseline"): the two Planner fact payloads and their recorded inputs (free text only as digests, no Preparation key) and every object of the combined Planner baseline page
+        "events/planner-program-day-state-changed.v1.json/$defs/PlannerProgramDayStateChangedPayload=false",
+        "events/planner-task-state-changed.v1.json/$defs/PlannerTaskStateChangedPayload=false",
+        "events/planner-task-state-changed.v1.json/$defs/PlannerTaskCarryInput=false",
+        "events/planner-task-state-changed.v1.json/$defs/PlannerTaskReconcileInput=false",
+        "queries/planner.get-planner-baseline.v1.json/$defs/GetPlannerBaselineRequest=false",
+        "queries/planner.get-planner-baseline.v1.json/$defs/GetPlannerBaselineResponse=false",
+        "queries/planner.get-planner-baseline.v1.json/$defs/PlannerBaselineLearner=false",
+        "queries/planner.get-planner-baseline.v1.json/$defs/PlannerBaselineProgramDay=false",
+        "queries/planner.get-planner-baseline.v1.json/$defs/PlannerBaselineTask=false",
       ].sort(),
     );
   });

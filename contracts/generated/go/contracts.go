@@ -1791,6 +1791,134 @@ type SrItemFactState struct {
 	UpdatedAt      string  `json:"updatedAt"`      // required
 }
 
+// The strict enriched-producer shape for `planner.program-day.state.changed` v1: the tolerant `EventEnvelope` base plus the always-present lineage + aggregate identity of a new producer, PLUS a REQUIRED `aggregateVersion` (the learner's `planner_fact_stream` sequence, >= 1). The envelope MAJOR is pinned to this contract's x-contract.version (1).
+type PlannerProgramDayStateChangedEvent struct {
+	EventID          string                                 `json:"eventId"`               // required
+	Type             PlannerProgramDayStateChangedEventType `json:"type"`                  // required
+	Version          string                                 `json:"version"`               // required
+	OccurredAt       string                                 `json:"occurredAt"`            // required
+	TraceID          string                                 `json:"traceId"`               // required
+	Producer         string                                 `json:"producer"`              // required
+	Payload          PlannerProgramDayStateChangedPayload   `json:"payload"`               // required
+	CorrelationID    string                                 `json:"correlationId"`         // required
+	CausationID      *string                                `json:"causationId"`           // required, nullable
+	AggregateType    LearnerPlannerFactsAggregateType       `json:"aggregateType"`         // required
+	AggregateID      string                                 `json:"aggregateId"`           // required
+	AggregateVersion int64                                  `json:"aggregateVersion"`      // required
+	Traceparent      *string                                `json:"traceparent,omitempty"` // optional
+	Tracestate       *string                                `json:"tracestate,omitempty"`  // optional
+}
+
+// Discriminant literal for this event contract (`planner.program-day.state.changed`).
+type PlannerProgramDayStateChangedEventType string
+
+const (
+	PlannerProgramDayStateChangedEventTypePlannerProgramDayStateChanged PlannerProgramDayStateChangedEventType = "planner.program-day.state.changed"
+)
+
+// Discriminant literal of the ONE Wave 8 per-learner Planner fact stream (T4): the learner's `program_days` and `tasks` row states. `aggregateId` = the learner's user id; `aggregateVersion` = `planner_fact_stream.last_sequence`, gapless per learner, allocated in the same local transaction as the legacy write. Distinct from `learner_planner_days` (`planner.day.changed` v1), which is untouched.
+type LearnerPlannerFactsAggregateType string
+
+const (
+	LearnerPlannerFactsAggregateTypeLearnerPlannerFacts LearnerPlannerFactsAggregateType = "learner_planner_facts"
+)
+
+// The legacy Planner writer whose statement wrote the row (T4), shared by both Planner facts: `provisioned` = ensureProvisioned, `task_status_set` = setTaskStatus, `rest_day` = declareRestDay, `carryover` = carryOverPendingTasks, `sealed` = sealDay, `reconciled` = reconcileTasks, `appended` = appendTask, `imported` = importProgram. Producer-defined and CLOSED: a new value is a new version.
+type PlannerFactCause string
+
+const (
+	PlannerFactCauseProvisioned   PlannerFactCause = "provisioned"
+	PlannerFactCauseTaskStatusSet PlannerFactCause = "task_status_set"
+	PlannerFactCauseRestDay       PlannerFactCause = "rest_day"
+	PlannerFactCauseCarryover     PlannerFactCause = "carryover"
+	PlannerFactCauseSealed_       PlannerFactCause = "sealed"
+	PlannerFactCauseReconciled    PlannerFactCause = "reconciled"
+	PlannerFactCauseAppended      PlannerFactCause = "appended"
+	PlannerFactCauseImported      PlannerFactCause = "imported"
+)
+
+// The `planner.program-day.state.changed` payload: the learner, the writer (`cause`) and the COMPLETE state of one `program_days` row after the write (every column; `note` / `editNote` = the T19 `TextDigestOrNull` of `program_days.note` / `edit_note`, `null` iff SQL NULL; dates as T22 tokens), plus its `rowSha256`. `cause` (`PlannerFactCause`) names the legacy writer whose statement wrote the row (T4). Legacy has no `program_days` delete writer, so there is no tombstone form.
+type PlannerProgramDayStateChangedPayload struct {
+	UserID       string           `json:"userId"`       // required
+	ProgramDayID string           `json:"programDayId"` // required
+	Cause        PlannerFactCause `json:"cause"`        // required
+	DayDate      string           `json:"dayDate"`      // required
+	DayNumber    int64            `json:"dayNumber"`    // required
+	Phase        string           `json:"phase"`        // required
+	IsBuffer     bool             `json:"isBuffer"`     // required
+	IsExamDay    bool             `json:"isExamDay"`    // required
+	IsRestDay    bool             `json:"isRestDay"`    // required
+	Note         TextDigestOrNull `json:"note"`         // required
+	EditNote     TextDigestOrNull `json:"editNote"`     // required
+	EditedAt     *string          `json:"editedAt"`     // required, nullable
+	ClosedAt     *string          `json:"closedAt"`     // required, nullable
+	CreatedAt    string           `json:"createdAt"`    // required
+	UpdatedAt    string           `json:"updatedAt"`    // required
+	RowSha256    string           `json:"rowSha256"`    // required
+}
+
+// The strict enriched-producer shape for `planner.task.state.changed` v1: the tolerant `EventEnvelope` base plus the always-present lineage + aggregate identity of a new producer, PLUS a REQUIRED `aggregateVersion` (the learner's `planner_fact_stream` sequence, >= 1). The envelope MAJOR is pinned to this contract's x-contract.version (1).
+type PlannerTaskStateChangedEvent struct {
+	EventID          string                           `json:"eventId"`               // required
+	Type             PlannerTaskStateChangedEventType `json:"type"`                  // required
+	Version          string                           `json:"version"`               // required
+	OccurredAt       string                           `json:"occurredAt"`            // required
+	TraceID          string                           `json:"traceId"`               // required
+	Producer         string                           `json:"producer"`              // required
+	Payload          PlannerTaskStateChangedPayload   `json:"payload"`               // required
+	CorrelationID    string                           `json:"correlationId"`         // required
+	CausationID      *string                          `json:"causationId"`           // required, nullable
+	AggregateType    LearnerPlannerFactsAggregateType `json:"aggregateType"`         // required
+	AggregateID      string                           `json:"aggregateId"`           // required
+	AggregateVersion int64                            `json:"aggregateVersion"`      // required
+	Traceparent      *string                          `json:"traceparent,omitempty"` // optional
+	Tracestate       *string                          `json:"tracestate,omitempty"`  // optional
+}
+
+// Discriminant literal for this event contract (`planner.task.state.changed`).
+type PlannerTaskStateChangedEventType string
+
+const (
+	PlannerTaskStateChangedEventTypePlannerTaskStateChanged PlannerTaskStateChangedEventType = "planner.task.state.changed"
+)
+
+// The `planner.task.state.changed` payload: the learner, the writer (`cause`), the COMPLETE state of one `tasks` row after the write (every column; `title` / `cancel_note` as T19 digests; an oversize topic key as `topicKeyOversize`; dates as T22 tokens), its `rowSha256`, and the recorded inputs. `cause` (`PlannerFactCause`) names the legacy writer whose statement wrote the row (T4); `title` = the T19 `TextDigest` of `tasks.title`; `cancelNote` = the `TextDigestOrNull` of `tasks.cancel_note` (`null` iff SQL NULL); `topicKeyOversize` = the `TextDigestOrNull` of a `topic_key` longer than 128 code points (T2), else `null`; `carryInput` (`PlannerTaskCarryInput`) is non-null only on the SOURCE-task fact of a carry (the row legacy marked `devredildi`) and `null` on the inserted child and on every `rest_day` fact (C19); `reconcileInput` (`PlannerTaskReconcileInput`) is non-null exactly on a `reconciled` fact. Legacy has no `tasks` delete writer, so there is no tombstone form. Schema-level couplings (`dependentSchemas`; every property is required, so each applies to every payload): (1) `topicKey` non-null => `topicKeyOversize` null; (2) `cause` other than `carryover` => `carryInput` null; (3) `cause` `reconciled` <=> `reconcileInput` non-null. The rule that only the carry SOURCE (never the inserted child) carries `carryInput` is a producer rule JSON Schema cannot see.
+type PlannerTaskStateChangedPayload struct {
+	UserID            string                    `json:"userId"`            // required
+	TaskID            string                    `json:"taskId"`            // required
+	ProgramDayID      string                    `json:"programDayId"`      // required
+	Cause             PlannerFactCause          `json:"cause"`             // required
+	SubjectKey        *string                   `json:"subjectKey"`        // required, nullable
+	TopicKey          *string                   `json:"topicKey"`          // required, nullable
+	TopicKeyOversize  TextDigestOrNull          `json:"topicKeyOversize"`  // required
+	Type              string                    `json:"type"`              // required
+	Title             TextDigest                `json:"title"`             // required
+	TargetQuestions   *int64                    `json:"targetQuestions"`   // required, nullable
+	Status            string                    `json:"status"`            // required
+	CarriedFromTaskID *string                   `json:"carriedFromTaskId"` // required, nullable
+	CarryCount        int64                     `json:"carryCount"`        // required
+	SortOrder         int64                     `json:"sortOrder"`         // required
+	CompletedAt       *string                   `json:"completedAt"`       // required, nullable
+	CancelNote        TextDigestOrNull          `json:"cancelNote"`        // required
+	CreatedAt         string                    `json:"createdAt"`         // required
+	UpdatedAt         string                    `json:"updatedAt"`         // required
+	RowSha256         string                    `json:"rowSha256"`         // required
+	CarryInput        PlannerTaskCarryInput     `json:"carryInput"`        // required
+	ReconcileInput    PlannerTaskReconcileInput `json:"reconcileInput"`    // required
+}
+
+// The inputs `decideTaskCarry` really used for the carried source task (T4, T10), so `LegacyCarryDecision` replays bit-exactly without a progress read: `completedQuestions` = the value legacy used (`questionCounts.get(id) ?? 0`; 0 when no progress read was made), `carryCountBefore` = the source's `carry_count` before the write, `targetQuestionsBefore` = its `target_questions` before the write. `null` on every fact that is not the source-task fact of a carry.
+type PlannerTaskCarryInput struct {
+	CompletedQuestions    int64  `json:"completedQuestions"`    // required
+	CarryCountBefore      int64  `json:"carryCountBefore"`      // required
+	TargetQuestionsBefore *int64 `json:"targetQuestionsBefore"` // required, nullable
+}
+
+// The input the reconcile decision really used (T4, T10 `LegacyReconcileDecision`): `progressTotal` = `counts.get(id) ?? 0`. `null` on every fact that is not a `reconciled` fact.
+type PlannerTaskReconcileInput struct {
+	ProgressTotal int64 `json:"progressTotal"` // required
+}
+
 // The LEARNER-FACING view of one QuestionVersion (Content Delivery, Node). CLOSED at every level. Carries the question exactly as a learner may see it BEFORE answering: the stem, the options {id, text} in the stored order, the difficulty, the measured concept ids and the rationale only when its release policy is ALWAYS (decision T7). Never the answer key, rubric, unreleased rationale or any correctness marker.
 type LearnerQuestionArtifact struct {
 	QuestionVersionID string                        `json:"questionVersionId"` // required
@@ -2563,6 +2691,70 @@ const (
 	GetPlannerDaySnapshotFailureCodeSNAPSHOTSTALE GetPlannerDaySnapshotFailureCode = "SNAPSHOT_STALE"
 	GetPlannerDaySnapshotFailureCodeINVALIDCURSOR GetPlannerDaySnapshotFailureCode = "INVALID_CURSOR"
 )
+
+// One baseline page request: an ascending uuid keyset cursor and the page size. CLOSED: no learner selector other than the keyset, no Preparation key, no client identity.
+type GetPlannerBaselineRequest struct {
+	AfterUserID *string `json:"afterUserId,omitempty"` // optional
+	Limit       int64   `json:"limit"`                 // required
+}
+
+// One baseline page: learners in strictly ascending user id order (at most `limit`), each with its rows and stream positions, all read in ONE `REPEATABLE READ READ ONLY` transaction; `nextAfterUserId` is the cursor of the next page or `null` on the last page.
+type GetPlannerBaselineResponse struct {
+	Learners        []PlannerBaselineLearner `json:"learners"`        // required
+	NextAfterUserID *string                  `json:"nextAfterUserId"` // required, nullable
+}
+
+// One learner's legacy Planner state: every `program_days` and `tasks` row RAW and both stream positions, read in the same snapshot. No Preparation key anywhere (T8).
+type PlannerBaselineLearner struct {
+	UserID                    string                      `json:"userId"`                    // required
+	PlannerStreamPosition     int64                       `json:"plannerStreamPosition"`     // required
+	PlannerFactStreamPosition int64                       `json:"plannerFactStreamPosition"` // required
+	Days                      []PlannerBaselineProgramDay `json:"days"`                      // required
+	Tasks                     []PlannerBaselineTask       `json:"tasks"`                     // required
+}
+
+// One `program_days` row: every column in its T22 type, free text raw plus digest, and the row's `rowSha256`. `noteDigest` / `editNoteDigest` are the T19 digests (`TextDigestOrNull`) of `note` / `editNote`, `null` iff the raw value is `null`: exactly the values the facts carry as `note` / `editNote`.
+type PlannerBaselineProgramDay struct {
+	ProgramDayID   string           `json:"programDayId"`   // required
+	DayDate        string           `json:"dayDate"`        // required
+	DayNumber      int64            `json:"dayNumber"`      // required
+	Phase          string           `json:"phase"`          // required
+	IsBuffer       bool             `json:"isBuffer"`       // required
+	IsExamDay      bool             `json:"isExamDay"`      // required
+	IsRestDay      bool             `json:"isRestDay"`      // required
+	Note           *string          `json:"note"`           // required, nullable
+	NoteDigest     TextDigestOrNull `json:"noteDigest"`     // required
+	EditNote       *string          `json:"editNote"`       // required, nullable
+	EditNoteDigest TextDigestOrNull `json:"editNoteDigest"` // required
+	EditedAt       *string          `json:"editedAt"`       // required, nullable
+	ClosedAt       *string          `json:"closedAt"`       // required, nullable
+	CreatedAt      string           `json:"createdAt"`      // required
+	UpdatedAt      string           `json:"updatedAt"`      // required
+	RowSha256      string           `json:"rowSha256"`      // required
+}
+
+// One `tasks` row: every column in its T22 type, free text raw plus digest, the topic key in its T2 / T19 form, and the row's `rowSha256`. `titleDigest` (`TextDigest`) and `cancelNoteDigest` (`TextDigestOrNull`, `null` iff `cancelNote` is `null`) are the T19 digests of `title` / `cancelNote`: exactly the values the facts carry as `title` / `cancelNote`. `topicKeyOversize` (`TextDigestOrNull`) is the digest of a `topic_key` longer than 128 code points (then `topicKey` is `null`), else `null`.
+type PlannerBaselineTask struct {
+	TaskID            string           `json:"taskId"`            // required
+	ProgramDayID      string           `json:"programDayId"`      // required
+	SubjectKey        *string          `json:"subjectKey"`        // required, nullable
+	TopicKey          *string          `json:"topicKey"`          // required, nullable
+	TopicKeyOversize  TextDigestOrNull `json:"topicKeyOversize"`  // required
+	Type              string           `json:"type"`              // required
+	Title             string           `json:"title"`             // required
+	TitleDigest       TextDigest       `json:"titleDigest"`       // required
+	TargetQuestions   *int64           `json:"targetQuestions"`   // required, nullable
+	Status            string           `json:"status"`            // required
+	CarriedFromTaskID *string          `json:"carriedFromTaskId"` // required, nullable
+	CarryCount        int64            `json:"carryCount"`        // required
+	SortOrder         int64            `json:"sortOrder"`         // required
+	CompletedAt       *string          `json:"completedAt"`       // required, nullable
+	CancelNote        *string          `json:"cancelNote"`        // required, nullable
+	CancelNoteDigest  TextDigestOrNull `json:"cancelNoteDigest"`  // required
+	CreatedAt         string           `json:"createdAt"`         // required
+	UpdatedAt         string           `json:"updatedAt"`         // required
+	RowSha256         string           `json:"rowSha256"`         // required
+}
 
 // The learner whose exams source slice is requested, plus the continuation cursor and page size. `userId` is accepted only from an authenticated internal service caller. `cursor` is opaque, versioned and bound to the same `userId` and the same W it was issued for: a cursor presented for a different learner, a malformed cursor or an unsupported cursor version is rejected with INVALID_CURSOR.
 type GetAssessmentExamSnapshotRequest struct {

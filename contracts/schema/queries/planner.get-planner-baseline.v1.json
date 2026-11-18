@@ -1,0 +1,342 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.kpss-os.dev/schema/queries/planner.get-planner-baseline.v1.json",
+  "title": "planner.getPlannerBaseline query (v1)",
+  "description": "W8-C (WAVE8_EXECUTION_BRIEF §4 'W8-C', T6, T19, T22, D-W8-2). Query: one page of the COMBINED Planner baseline of the planner-api service — for each learner in ascending user id order, every `program_days` and `tasks` row RAW (free text raw PLUS its T19 digest, so a consumer stores the exact fact form without re-hashing) with each row's `rowSha256`, plus the two per-learner stream positions (`plannerStreamPosition`, `plannerFactStreamPosition`; 0 when absent), all read in ONE `REPEATABLE READ READ ONLY` transaction per page, so a writer committing mid-page is wholly in or wholly out of a learner's rows AND positions. It is the backfill and re-baseline source of the Spring Planner module: snapshot@W + the `learner_planner_facts` tail with `aggregateVersion` > W = the current legacy state. Every date / code / SMALLINT column uses the SAME T22 projection as the two facts (one projection file in planner-api, `src/domain/planner-legacy-values.ts`, W8-B). Read-only: served from a separate adapter, never from the write repository. No Preparation key anywhere (T8). INTERNAL ONLY: caller `platform-planner` only, behind the central ceiling `PLANNER_BASELINE_ONLY_CALLER_IDS`, authorized before parsing, with the same 403 for every other caller.",
+  "x-contract": {
+    "kind": "query",
+    "name": "planner.getPlannerBaseline",
+    "version": 1,
+    "transport": "GET /v1/internal/planner/planner-baseline?afterUserId=&limit= — internal service-authenticated caller `platform-planner` only (central ceiling PLANNER_BASELINE_ONLY_CALLER_IDS in packages/service-core, authorized on the returned principal before any parsing; every other caller gets the same 403, even with an invalid `limit`); a malformed `afterUserId` or a `limit` outside 1..10 maps to 400. Never a browser, BFF or end-user route.",
+    "compatibility": "tolerant-reader",
+    "milestone": "W8-C"
+  },
+  "$defs": {
+    "GetPlannerBaselineRequest": {
+      "title": "GetPlannerBaselineRequest",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One baseline page request: an ascending uuid keyset cursor and the page size. CLOSED: no learner selector other than the keyset, no Preparation key, no client identity.",
+      "properties": {
+        "afterUserId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "The keyset cursor: return learners whose user id is strictly greater (PostgreSQL uuid order). Omit for the first page."
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10,
+          "description": "Learners per page, 1..10."
+        }
+      },
+      "required": [
+        "limit"
+      ]
+    },
+    "GetPlannerBaselineResponse": {
+      "title": "GetPlannerBaselineResponse",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One baseline page: learners in strictly ascending user id order (at most `limit`), each with its rows and stream positions, all read in ONE `REPEATABLE READ READ ONLY` transaction; `nextAfterUserId` is the cursor of the next page or `null` on the last page.",
+      "properties": {
+        "learners": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PlannerBaselineLearner"
+          },
+          "description": "The page's learners, strictly ascending by user id, at most the request `limit` (<= 10). Both are cross-element / cross-message rules JSON Schema does not express here: the producer guarantees them and a consumer checks them (`hasPlannerBaselinePageOrder`)."
+        },
+        "nextAfterUserId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid",
+          "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+          "description": "The keyset cursor for the next page (the last learner's user id), or `null` when this is the last page."
+        }
+      },
+      "required": [
+        "learners",
+        "nextAfterUserId"
+      ]
+    },
+    "PlannerBaselineLearner": {
+      "title": "PlannerBaselineLearner",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One learner's legacy Planner state: every `program_days` and `tasks` row RAW and both stream positions, read in the same snapshot. No Preparation key anywhere (T8).",
+      "properties": {
+        "userId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "The learner (`user_id`)."
+        },
+        "plannerStreamPosition": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "`planner_stream.last_sequence` of the learner, read in the SAME snapshot as the rows (0 when absent): provenance of the `planner.day.changed` stream."
+        },
+        "plannerFactStreamPosition": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "`planner_fact_stream.last_sequence` of the learner, read in the SAME snapshot as the rows (0 when absent): the Spring shadow's cursor base (snapshot@W + the `learner_planner_facts` tail with `aggregateVersion` > W = the current legacy state)."
+        },
+        "days": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PlannerBaselineProgramDay"
+          },
+          "description": "Every `program_days` row of the learner (producer order: `date`, then `id`; a consumer keys rows by id)."
+        },
+        "tasks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PlannerBaselineTask"
+          },
+          "description": "Every `tasks` row of the learner (producer order: the task's day `date`, `sort_order`, `id`, the T4 fact order; a consumer keys rows by id)."
+        }
+      },
+      "required": [
+        "userId",
+        "plannerStreamPosition",
+        "plannerFactStreamPosition",
+        "days",
+        "tasks"
+      ]
+    },
+    "PlannerBaselineProgramDay": {
+      "title": "PlannerBaselineProgramDay",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One `program_days` row: every column in its T22 type, free text raw plus digest, and the row's `rowSha256`. `noteDigest` / `editNoteDigest` are the T19 digests (`TextDigestOrNull`) of `note` / `editNote`, `null` iff the raw value is `null`: exactly the values the facts carry as `note` / `editNote`.",
+      "properties": {
+        "programDayId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "`program_days.id`."
+        },
+        "dayDate": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/learning-legacy-values.v1.json#/$defs/LegacyDate",
+          "description": "`program_days.date`, as LegacyDate."
+        },
+        "dayNumber": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/learning-legacy-values.v1.json#/$defs/LegacySmallint",
+          "description": "`program_days.day_number`, exact (no 1..82 assumption)."
+        },
+        "phase": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "`program_days.phase`, raw and open (0-32 code points)."
+        },
+        "isBuffer": {
+          "type": "boolean",
+          "description": "`program_days.is_buffer`."
+        },
+        "isExamDay": {
+          "type": "boolean",
+          "description": "`program_days.is_exam_day`."
+        },
+        "isRestDay": {
+          "type": "boolean",
+          "description": "`program_days.is_rest_day`."
+        },
+        "note": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "`program_days.note`, RAW (the response is not an outbox envelope), or `null` when SQL NULL."
+        },
+        "noteDigest": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/learning-legacy-values.v1.json#/$defs/TextDigestOrNull"
+        },
+        "editNote": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "`program_days.edit_note`, RAW (the response is not an outbox envelope), or `null` when SQL NULL."
+        },
+        "editNoteDigest": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/learning-legacy-values.v1.json#/$defs/TextDigestOrNull"
+        },
+        "editedAt": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^(?:\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{6}Z|UNREPRESENTABLE)$",
+          "description": "`program_days.edited_at`. A LegacyTimestamp (microsecond UTC text or `UNREPRESENTABLE`), or `null` when the column is SQL NULL."
+        },
+        "closedAt": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^(?:\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{6}Z|UNREPRESENTABLE)$",
+          "description": "`program_days.closed_at`. A LegacyTimestamp (microsecond UTC text or `UNREPRESENTABLE`), or `null` when the column is SQL NULL."
+        },
+        "createdAt": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/learning-legacy-values.v1.json#/$defs/LegacyTimestamp",
+          "description": "`program_days.created_at`."
+        },
+        "updatedAt": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/learning-legacy-values.v1.json#/$defs/LegacyTimestamp",
+          "description": "`program_days.updated_at`."
+        },
+        "rowSha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "The row's `row_sha256` (T6): the SAME value a `planner.program-day.state.changed` fact of the same legacy row carries, computed over the row state `{userId: <the learner>, programDayId, dayDate, dayNumber, phase, isBuffer, isExamDay, isRestDay, note: noteDigest, editNote: editNoteDigest, editedAt, closedAt, createdAt, updatedAt}`."
+        }
+      },
+      "required": [
+        "programDayId",
+        "dayDate",
+        "dayNumber",
+        "phase",
+        "isBuffer",
+        "isExamDay",
+        "isRestDay",
+        "note",
+        "noteDigest",
+        "editNote",
+        "editNoteDigest",
+        "editedAt",
+        "closedAt",
+        "createdAt",
+        "updatedAt",
+        "rowSha256"
+      ]
+    },
+    "PlannerBaselineTask": {
+      "title": "PlannerBaselineTask",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One `tasks` row: every column in its T22 type, free text raw plus digest, the topic key in its T2 / T19 form, and the row's `rowSha256`. `titleDigest` (`TextDigest`) and `cancelNoteDigest` (`TextDigestOrNull`, `null` iff `cancelNote` is `null`) are the T19 digests of `title` / `cancelNote`: exactly the values the facts carry as `title` / `cancelNote`. `topicKeyOversize` (`TextDigestOrNull`) is the digest of a `topic_key` longer than 128 code points (then `topicKey` is `null`), else `null`.",
+      "properties": {
+        "taskId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "`tasks.id`."
+        },
+        "programDayId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "`tasks.program_day_id`."
+        },
+        "subjectKey": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 128,
+          "description": "`tasks.subject_key`, raw (0-128 code points), or `null`."
+        },
+        "topicKey": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 128,
+          "description": "`tasks.topic_key` raw when at most 128 code points; `null` when SQL NULL or longer (then `topicKeyOversize`). The same T2 / T19 form as the fact: the mirror never stores an oversize raw key."
+        },
+        "topicKeyOversize": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/learning-legacy-values.v1.json#/$defs/TextDigestOrNull"
+        },
+        "type": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "`tasks.type`, raw and open (0-32 code points)."
+        },
+        "title": {
+          "type": "string",
+          "description": "`tasks.title` (TEXT NOT NULL), RAW."
+        },
+        "titleDigest": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/learning-legacy-values.v1.json#/$defs/TextDigest"
+        },
+        "targetQuestions": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": -32768,
+          "maximum": 32767,
+          "description": "`tasks.target_questions`. An integer in -32768..32767 (LegacySmallint), or `null` when the column is SQL NULL."
+        },
+        "status": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "`tasks.status`, raw and open (0-32 code points)."
+        },
+        "carriedFromTaskId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid",
+          "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+          "description": "`tasks.carried_from_task_id`, or `null`."
+        },
+        "carryCount": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/learning-legacy-values.v1.json#/$defs/LegacySmallint",
+          "description": "`tasks.carry_count`, exact."
+        },
+        "sortOrder": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/learning-legacy-values.v1.json#/$defs/LegacySmallint",
+          "description": "`tasks.sort_order`, exact."
+        },
+        "completedAt": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^(?:\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{6}Z|UNREPRESENTABLE)$",
+          "description": "`tasks.completed_at`. A LegacyTimestamp (microsecond UTC text or `UNREPRESENTABLE`), or `null` when the column is SQL NULL."
+        },
+        "cancelNote": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "`tasks.cancel_note`, RAW (the response is not an outbox envelope), or `null` when SQL NULL."
+        },
+        "cancelNoteDigest": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/learning-legacy-values.v1.json#/$defs/TextDigestOrNull"
+        },
+        "createdAt": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/learning-legacy-values.v1.json#/$defs/LegacyTimestamp",
+          "description": "`tasks.created_at`."
+        },
+        "updatedAt": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/learning-legacy-values.v1.json#/$defs/LegacyTimestamp",
+          "description": "`tasks.updated_at`."
+        },
+        "rowSha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "The row's `row_sha256` (T6): the SAME value a `planner.task.state.changed` fact of the same legacy row carries, computed over the row state `{userId: <the learner>, taskId, programDayId, subjectKey, topicKey, topicKeyOversize, type, title: titleDigest, targetQuestions, status, carriedFromTaskId, carryCount, sortOrder, completedAt, cancelNote: cancelNoteDigest, createdAt, updatedAt}`."
+        }
+      },
+      "required": [
+        "taskId",
+        "programDayId",
+        "subjectKey",
+        "topicKey",
+        "topicKeyOversize",
+        "type",
+        "title",
+        "titleDigest",
+        "targetQuestions",
+        "status",
+        "carriedFromTaskId",
+        "carryCount",
+        "sortOrder",
+        "completedAt",
+        "cancelNote",
+        "cancelNoteDigest",
+        "createdAt",
+        "updatedAt",
+        "rowSha256"
+      ]
+    }
+  }
+}

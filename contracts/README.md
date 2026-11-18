@@ -434,6 +434,51 @@ outbox path instead of the stale "does NOT exist yet" claim (text only; shape un
 Tests: `packages/contracts/src/__tests__/{learning-text-digest,learning-baseline-snapshot,topic-progress-changed-contract,wrong-answer-changed-contract,sr-review-recorded-contract,study-session-state-changed-contract,sr-item-state-changed-contract,neutral-contracts}.test.ts`
 (shared harness `learning-fact-contract-harness.ts`) and the compile-time locks in `neutral-parity.ts`.
 
+## Wave 8 W8-C — the Planner facts, the row digest and the combined Planner baseline
+
+`docs/architecture/WAVE8_EXECUTION_BRIEF.md` §4 "W8-C" (T4, T6, T19, T22, C19; D-W8-2). Three
+modules and one shared golden, one registration commit (the contract registry holder, pre-work
+inside Wave 7 R2). CONTRACT ONLY here: the producer is W8-P, the platform relay W8-T (off by
+default), the baseline route W8-B and the Spring shadow W8-F (never wired in main).
+
+| Module | Kind | What it pins |
+|---|---|---|
+| `events/planner-program-day-state-changed.v1.json` | event | `planner.program-day.state.changed` v1: `{userId, programDayId, cause, dayDate, dayNumber (full SMALLINT, no 1..82), phase (open 0-32), isBuffer, isExamDay, isRestDay, note / editNote (digest or null), editedAt / closedAt (token or null), createdAt, updatedAt, rowSha256}`; also owns the shared `PlannerFactCause` (`provisioned` / `task_status_set` / `rest_day` / `carryover` / `sealed` / `reconciled` / `appended` / `imported`) and `LearnerPlannerFactsAggregateType` |
+| `events/planner-task-state-changed.v1.json` | event | `planner.task.state.changed` v1: the full `tasks` row (`subjectKey`, `topicKey` <= 128 or `topicKeyOversize` digest, open `type` / `status`, `title` digest, `cancelNote` digest or null, carry link and count, tokens) + `rowSha256` + the RECORDED inputs `carryInput {completedQuestions, carryCountBefore, targetQuestionsBefore}` (carry source only) and `reconcileInput {progressTotal}` (reconcile only) |
+| `queries/planner.get-planner-baseline.v1.json` | query | `planner.getPlannerBaseline` v1: request `{afterUserId?, limit 1..10}` -> `{learners: [{userId, plannerStreamPosition, plannerFactStreamPosition, days, tasks}], nextAfterUserId}`; rows RAW with free text raw PLUS its digest and each row's `rowSha256`; internal GET, caller `platform-planner` only |
+
+**One stream.** Both facts ride `aggregateType` `learner_planner_facts`, `aggregateId` = the learner,
+`aggregateVersion` = the gapless `planner_fact_stream.last_sequence`. `planner.day.changed` v1 and
+its `learner_planner_days` stream stay byte-unchanged for read-api. In one transaction all task facts
+precede all day facts (T4), so a sealed-day record sees every task of its transaction (T7).
+
+**Recorded inputs (T4, C19).** Schema-level couplings (`dependentSchemas`, every field required):
+`topicKey` non-null => `topicKeyOversize` null; `cause` other than `carryover` => `carryInput` null;
+`cause` `reconciled` <=> `reconcileInput` non-null. A `rest_day` fact carries no input at all (the
+rest-day move reads no progress total and resets the child's `carry_count` to 0).
+
+**Row digest (T6).** `rowSha256` = SHA-256 of the UTF-8 canonical JSON (planner-api
+`events/canonical-json.ts`: keys sorted recursively, `JSON.stringify`) of the row state = the fact
+payload minus `cause`, `rowSha256` and the inputs, free text as digests. A baseline row and a fact
+of the same legacy row carry the same digest. Shared golden: `contracts/conformance/planner.row-digest.v1.golden.json`
+(canonical JSON byte for byte, escapes and non-BMP text included, plus the T2 topic-key forms) for the
+TS reference `packages/contracts/src/planner-row-digest.ts`, planner-api (B, P) and Java (`PlannerRowDigest`, W8-D).
+
+**Lossless legacy values (T22) and digests (T19)** reuse `shared/learning-legacy-values.v1.json`
+(`LegacySmallint`, `LegacyDate` / `LegacyTimestamp` with `UNREPRESENTABLE`, `TextDigest`,
+`TextDigestOrNull`); the open Planner codes are 0-32 code points (`VARCHAR(32)`).
+
+**Size bounds.** Each fact has a `*.max-size.golden.json` with every bounded field at its widest
+in 4-byte UTF-8 code points; its serialized size stays <= 8 192 bytes (T4; measured at W8-C:
+2 055 bytes for the day fact, 3 433 for the task fact). The planner-api `domain_outbox` bound
+(262 144 B) is unchanged.
+
+**Golden vectors** (synthetic): `contracts/conformance/planner.{program-day-state-changed,task-state-changed}.v1.golden.json`
+(+ `.max-size`), `planner.get-planner-baseline.v1.golden.json`, `planner.row-digest.v1.golden.json`. TS mirrors:
+`packages/contracts/src/{planner-row-digest,planner-program-day-state-changed-events,planner-task-state-changed-events,planner-baseline-snapshot}.ts`.
+Tests: `packages/contracts/src/__tests__/{planner-program-day-state-changed-contract,planner-task-state-changed-contract,planner-row-digest,planner-baseline-snapshot,neutral-contracts}.test.ts`
+(shared harness `planner-fact-contract-harness.ts`) and the compile-time locks in `neutral-parity.ts`.
+
 ## What is NOT in scope here
 
 The outbox relay (M9.3), the work queue (M9.4), workload identity (M9.5), and any

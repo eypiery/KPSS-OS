@@ -1,0 +1,224 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.kpss-os.dev/schema/events/planner-program-day-state-changed.v1.json",
+  "title": "PlannerProgramDayStateChangedEvent contract (v1)",
+  "description": "W8-C (WAVE8_EXECUTION_BRIEF §4 'W8-C', T4, T6, T19, T22, D-W8-2). The authoritative full-row state of ONE `program_days` row of a learner after a legacy Planner write. The fact rides the ONE Wave 8 per-learner Planner fact stream (`aggregateType` `learner_planner_facts`, `aggregateId` = the learner's user id, `aggregateVersion` = the gapless `planner_fact_stream.last_sequence`), shared with `planner.task.state.changed` v1: one cursor per learner and one total order across the learner's days and tasks, so the Spring Planner shadow consumes only this stream. Emitted NEXT TO (never instead of) `planner.day.changed` v1, whose output stays byte-unchanged for read-api. Exactly ONE fact per row a statement really wrote (`RETURNING`); `ON CONFLICT DO NOTHING` emits nothing; a row written twice in one transaction yields one fact with its final state. ORDER inside one transaction: all task facts first (by the task's day `date`, `sort_order`, `id`), then all day facts (by `date`, `id`). It does NOT use the §R9 self-contained-replacement exception: a consumer whose last applied sequence is N and that receives N+2 MUST treat N+1 as MISSING. Legacy values are LOSSLESS (T22, shared/learning-legacy-values.v1.json): open 0-32 code-point codes, the full SMALLINT range, `UNREPRESENTABLE` date tokens; free text only as `TextDigest` (T19). No Preparation key (T8: attribution is in-process in Spring). The payload is CLOSED (`additionalProperties: false`, contracts/VERSIONING.md 'closed Wave 8 Planner facts and baseline'); the envelope stays open (tolerant reader) on top of `EventEnvelope`. SIZE: every string of the envelope is bounded and the max-size golden stays <= 8 192 bytes.",
+  "x-contract": {
+    "kind": "event",
+    "name": "planner.program-day.state.changed",
+    "version": 1,
+    "eventType": "planner.program-day.state.changed",
+    "aggregateType": "learner_planner_facts",
+    "producer": "kpss-planner-api",
+    "compatibility": "tolerant-reader",
+    "envelopeMajor": 1,
+    "milestone": "W8-C",
+    "source": "CONTRACT ONLY at W8-C (WAVE8_EXECUTION_BRIEF §4 'W8-C'). Producer (W8-P; LOCAL / DEV only): services/planner-api/src/events/materialize-planner-program-day-state-changed.ts builds and validates the envelope inside the legacy write transaction of every Planner writer (setTaskStatus, declareRestDay, ensureProvisioned, carryOverPendingTasks, sealDay, reconcileTasks, appendTask, importProgram); `emitPlannerFacts` runs AFTER `emitPlannerDayChanges` and writes it to the Planner-owned outbox `domain_outbox` in the SAME transaction as the write and the per-learner `planner_fact_stream` sequence allocation (lock order `planner_stream` -> `planner_fact_stream`, T4). Transport: the second planner-api relay into `platform_event_backbone` (W8-T, `PLANNER_PLATFORM_RELAY_ENABLED`, off by default). Consumer: the Spring Planner shadow (W8-F), which is never wired in platform-app main. Out-of-band writers (a database restore, a manual backfill) bypass the stream and require a re-baseline (`planner.getPlannerBaseline`)."
+  },
+  "$ref": "#/$defs/PlannerProgramDayStateChangedEvent",
+  "$defs": {
+    "PlannerProgramDayStateChangedEvent": {
+      "title": "PlannerProgramDayStateChangedEvent",
+      "type": "object",
+      "description": "The strict enriched-producer shape for `planner.program-day.state.changed` v1: the tolerant `EventEnvelope` base plus the always-present lineage + aggregate identity of a new producer, PLUS a REQUIRED `aggregateVersion` (the learner's `planner_fact_stream` sequence, >= 1). The envelope MAJOR is pinned to this contract's x-contract.version (1).",
+      "allOf": [
+        {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/event-envelope.v1.json#/$defs/EventEnvelope"
+        },
+        {
+          "properties": {
+            "type": {
+              "$ref": "#/$defs/PlannerProgramDayStateChangedEventType"
+            },
+            "version": {
+              "$ref": "#/$defs/PlannerProgramDayStateChangedEnvelopeVersion"
+            },
+            "payload": {
+              "$ref": "#/$defs/PlannerProgramDayStateChangedPayload"
+            },
+            "traceId": {
+              "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/LineageId",
+              "description": "Legacy correlation seed, bounded for this new producer (planner-api stamps it equal to `correlationId`)."
+            },
+            "producer": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[a-z][a-z0-9-]*$",
+              "description": "The producing service identity (\"kpss-planner-api\"); bounded so the envelope size is bounded."
+            },
+            "correlationId": {
+              "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/LineageId",
+              "description": "New producer — REQUIRED, strict bounded LineageId (§O10). Every fact of one Planner write shares one correlationId (the one of that write's `planner.day.changed` facts)."
+            },
+            "causationId": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "New producer — REQUIRED key; `null` only at a genuine root. NEVER equal to `eventId` or `correlationId` (§O10)."
+            },
+            "aggregateType": {
+              "$ref": "#/$defs/LearnerPlannerFactsAggregateType"
+            },
+            "aggregateId": {
+              "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+              "description": "New producer — REQUIRED (§C9 aggregate_id; the §C10 ordering / partition key). The learner's user id; it always equals `payload.userId` (a cross-field rule JSON Schema cannot express: the materializer and the consumer assert it)."
+            },
+            "aggregateVersion": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "REQUIRED (§C9 aggregate_version / §C10 stream_sequence). The learner's `planner_fact_stream` sequence, allocated in the same local transaction as the legacy write (upsert-then-lock, always AFTER the `planner_stream` lock): a learner's first committed fact is 1, every further fact exactly the previous value + 1 across BOTH Planner fact types, and a rolled-back write consumes nothing. Ordering, idempotency (<= last applied is a duplicate) and gap detection (> last applied + 1 is a GAP) use it."
+            }
+          },
+          "required": [
+            "type",
+            "version",
+            "payload",
+            "traceId",
+            "producer",
+            "correlationId",
+            "causationId",
+            "aggregateType",
+            "aggregateId",
+            "aggregateVersion"
+          ]
+        }
+      ]
+    },
+    "PlannerProgramDayStateChangedEventType": {
+      "title": "PlannerProgramDayStateChangedEventType",
+      "type": "string",
+      "const": "planner.program-day.state.changed",
+      "description": "Discriminant literal for this event contract (`planner.program-day.state.changed`)."
+    },
+    "PlannerProgramDayStateChangedEnvelopeVersion": {
+      "title": "PlannerProgramDayStateChangedEnvelopeVersion",
+      "type": "string",
+      "maxLength": 16,
+      "pattern": "^1\\.\\d+\\.\\d+$",
+      "description": "Envelope contract version — MAJOR must equal this contract's x-contract.version (1); a v1 producer stamps 1.0.0."
+    },
+    "LearnerPlannerFactsAggregateType": {
+      "title": "LearnerPlannerFactsAggregateType",
+      "type": "string",
+      "const": "learner_planner_facts",
+      "description": "Discriminant literal of the ONE Wave 8 per-learner Planner fact stream (T4): the learner's `program_days` and `tasks` row states. `aggregateId` = the learner's user id; `aggregateVersion` = `planner_fact_stream.last_sequence`, gapless per learner, allocated in the same local transaction as the legacy write. Distinct from `learner_planner_days` (`planner.day.changed` v1), which is untouched."
+    },
+    "PlannerFactCause": {
+      "title": "PlannerFactCause",
+      "type": "string",
+      "enum": [
+        "provisioned",
+        "task_status_set",
+        "rest_day",
+        "carryover",
+        "sealed",
+        "reconciled",
+        "appended",
+        "imported"
+      ],
+      "description": "The legacy Planner writer whose statement wrote the row (T4), shared by both Planner facts: `provisioned` = ensureProvisioned, `task_status_set` = setTaskStatus, `rest_day` = declareRestDay, `carryover` = carryOverPendingTasks, `sealed` = sealDay, `reconciled` = reconcileTasks, `appended` = appendTask, `imported` = importProgram. Producer-defined and CLOSED: a new value is a new version."
+    },
+    "PlannerProgramDayStateChangedPayload": {
+      "title": "PlannerProgramDayStateChangedPayload",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The `planner.program-day.state.changed` payload: the learner, the writer (`cause`) and the COMPLETE state of one `program_days` row after the write (every column; `note` / `editNote` = the T19 `TextDigestOrNull` of `program_days.note` / `edit_note`, `null` iff SQL NULL; dates as T22 tokens), plus its `rowSha256`. `cause` (`PlannerFactCause`) names the legacy writer whose statement wrote the row (T4). Legacy has no `program_days` delete writer, so there is no tombstone form.",
+      "properties": {
+        "userId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "Owning learner (`program_days.user_id`). Equals the envelope `aggregateId`."
+        },
+        "programDayId": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/scalars.v1.json#/$defs/Uuid",
+          "description": "The `program_days` row id (`program_days.id`)."
+        },
+        "cause": {
+          "$ref": "#/$defs/PlannerFactCause"
+        },
+        "dayDate": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/learning-legacy-values.v1.json#/$defs/LegacyDate",
+          "description": "`program_days.date` (DATE NOT NULL), as LegacyDate (`UNREPRESENTABLE` for BC, a five-digit year or +/-infinity)."
+        },
+        "dayNumber": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/learning-legacy-values.v1.json#/$defs/LegacySmallint",
+          "description": "`program_days.day_number` (SMALLINT), exact. The legacy 1..82 CHECK is NOT assumed (C4; the T2 mirror has no such CHECK)."
+        },
+        "phase": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "`program_days.phase` (VARCHAR(32)), RAW and OPEN: 0-32 code points. Documented values (description only, never enforced): `temel`, `gelisim`, `deneme`, `taper`, `sinav`."
+        },
+        "isBuffer": {
+          "type": "boolean",
+          "description": "`program_days.is_buffer`."
+        },
+        "isExamDay": {
+          "type": "boolean",
+          "description": "`program_days.is_exam_day`."
+        },
+        "isRestDay": {
+          "type": "boolean",
+          "description": "`program_days.is_rest_day` (no legacy writer ever resets it, T11)."
+        },
+        "note": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/learning-legacy-values.v1.json#/$defs/TextDigestOrNull"
+        },
+        "editNote": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/learning-legacy-values.v1.json#/$defs/TextDigestOrNull"
+        },
+        "editedAt": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^(?:\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{6}Z|UNREPRESENTABLE)$",
+          "description": "`program_days.edited_at` (TIMESTAMPTZ, nullable). A LegacyTimestamp (microsecond UTC text or `UNREPRESENTABLE`), or `null` when the column is SQL NULL."
+        },
+        "closedAt": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^(?:\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{6}Z|UNREPRESENTABLE)$",
+          "description": "`program_days.closed_at` (TIMESTAMPTZ, nullable): non-null iff the day is sealed (T7). A LegacyTimestamp (microsecond UTC text or `UNREPRESENTABLE`), or `null` when the column is SQL NULL."
+        },
+        "createdAt": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/learning-legacy-values.v1.json#/$defs/LegacyTimestamp",
+          "description": "`program_days.created_at` (TIMESTAMPTZ NOT NULL)."
+        },
+        "updatedAt": {
+          "$ref": "https://contracts.kpss-os.dev/schema/shared/learning-legacy-values.v1.json#/$defs/LegacyTimestamp",
+          "description": "`program_days.updated_at` (TIMESTAMPTZ NOT NULL)."
+        },
+        "rowSha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "`row_sha256` (T6): lowercase hex SHA-256 of the UTF-8 bytes of the canonical JSON (planner-api `events/canonical-json.ts` rules: object keys sorted recursively by UTF-16 code unit, arrays in order, ECMAScript `JSON.stringify` escaping, no whitespace) of this row's ROW STATE — every field of this payload except `cause`, `rowSha256`, with free text in its digest form. The same value is computed for the same legacy row from a baseline page (golden contracts/conformance/planner.row-digest.v1.golden.json; TS reference packages/contracts/src/planner-row-digest.ts; Java `PlannerRowDigest`, W8-D). The producer computes it; a consumer may recompute it."
+        }
+      },
+      "required": [
+        "userId",
+        "programDayId",
+        "cause",
+        "dayDate",
+        "dayNumber",
+        "phase",
+        "isBuffer",
+        "isExamDay",
+        "isRestDay",
+        "note",
+        "editNote",
+        "editedAt",
+        "closedAt",
+        "createdAt",
+        "updatedAt",
+        "rowSha256"
+      ]
+    }
+  }
+}

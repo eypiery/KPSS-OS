@@ -1464,3 +1464,70 @@ export type _NegW7cRawReasoning = Expect<Assignable<string, NonNullable<neutral.
 // prettier-ignore
 // @ts-expect-error — no fact payload carries a Preparation key (T8)
 export type _NegW7cPreparationKey = Expect<Equal<keyof neutral.TopicProgressChangedPayload, keyof neutral.TopicProgressChangedPayload | "preparationId">>;
+
+// --- W8-C (WAVE8_EXECUTION_BRIEF §4 "W8-C"): the Planner facts, the row digest and the combined Planner baseline page --------
+// The hand-written payloads, recorded inputs and baseline rows EQUAL the generated neutral types (the generated
+// `PlannerTaskCarryInput` / `PlannerTaskReconcileInput` include `null`, the "not recorded" form); the closed `cause`
+// vocabulary equals the generated union, the stream literal equals the generated const and every predicate narrows to
+// its mirror type.
+import type {
+  LEARNER_PLANNER_FACTS_AGGREGATE_TYPE as W8cAggregateType,
+  PLANNER_FACT_CAUSES as W8cCauses,
+  PlannerProgramDayStateChangedEvent as W8cDayEvent,
+  PlannerProgramDayStateChangedPayload as W8cDayPayload,
+  isPlannerProgramDayStateChangedPayload as W8cDayPayloadGuard,
+  validatePlannerProgramDayStateChangedEvent as W8cDayEventGuard,
+} from "./planner-program-day-state-changed-events.js";
+import type {
+  PlannerTaskCarryInput as W8cCarryInput,
+  PlannerTaskReconcileInput as W8cReconcileInput,
+  PlannerTaskStateChangedEvent as W8cTaskEvent,
+  PlannerTaskStateChangedPayload as W8cTaskPayload,
+  isPlannerTaskCarryInput as W8cCarryInputGuard,
+  isPlannerTaskStateChangedPayload as W8cTaskPayloadGuard,
+  validatePlannerTaskStateChangedEvent as W8cTaskEventGuard,
+} from "./planner-task-state-changed-events.js";
+import type { PlannerProgramDayRowState as W8cDayRowState, PlannerTaskRowState as W8cTaskRowState } from "./planner-row-digest.js";
+import type {
+  GetPlannerBaselineRequest as W8cBaselineRequest,
+  GetPlannerBaselineResponse as W8cBaselineResponse,
+  PlannerBaselineLearner as W8cBaselineLearner,
+  PlannerBaselineProgramDay as W8cBaselineDay,
+  PlannerBaselineTask as W8cBaselineTask,
+  isGetPlannerBaselineRequest as W8cBaselineRequestGuard,
+  isGetPlannerBaselineResponse as W8cBaselineResponseGuard,
+} from "./planner-baseline-snapshot.js";
+
+export type _W8cCauses = Expect<Equal<(typeof W8cCauses)[number], neutral.PlannerFactCause>>;
+export type _W8cAggregateType = Expect<Equal<typeof W8cAggregateType, neutral.LearnerPlannerFactsAggregateType>>;
+export type _W8cDayPayload = Expect<Equal<W8cDayPayload, neutral.PlannerProgramDayStateChangedPayload>>;
+export type _W8cTaskPayload = Expect<Equal<W8cTaskPayload, neutral.PlannerTaskStateChangedPayload>>;
+export type _W8cCarryInput = Expect<Equal<W8cCarryInput | null, neutral.PlannerTaskCarryInput>>;
+export type _W8cReconcileInput = Expect<Equal<W8cReconcileInput | null, neutral.PlannerTaskReconcileInput>>;
+export type _W8cDayRowStateKeys = Expect<Equal<keyof W8cDayRowState, Exclude<keyof neutral.PlannerProgramDayStateChangedPayload, "cause" | "rowSha256">>>;
+export type _W8cTaskRowStateKeys = Expect<
+  Equal<keyof W8cTaskRowState, Exclude<keyof neutral.PlannerTaskStateChangedPayload, "cause" | "rowSha256" | "carryInput" | "reconcileInput">>
+>;
+export type _W8cDayEvent = Expect<Assignable<W8cDayEvent, neutral.EventEnvelope>>;
+export type _W8cTaskEvent = Expect<Assignable<W8cTaskEvent, neutral.EventEnvelope>>;
+export type _W8cBaselineRequest = Expect<Equal<W8cBaselineRequest, neutral.GetPlannerBaselineRequest>>;
+export type _W8cBaselineResponse = Expect<Equal<W8cBaselineResponse, neutral.GetPlannerBaselineResponse>>;
+export type _W8cBaselineLearner = Expect<Equal<W8cBaselineLearner, neutral.PlannerBaselineLearner>>;
+export type _W8cBaselineDay = Expect<Equal<W8cBaselineDay, neutral.PlannerBaselineProgramDay>>;
+export type _W8cBaselineTask = Expect<Equal<W8cBaselineTask, neutral.PlannerBaselineTask>>;
+export type _W8cDayPayloadGuardNarrows = Expect<Equal<W5lGuarded<typeof W8cDayPayloadGuard>, W8cDayPayload>>;
+export type _W8cTaskPayloadGuardNarrows = Expect<Equal<W5lGuarded<typeof W8cTaskPayloadGuard>, W8cTaskPayload>>;
+export type _W8cCarryInputGuardNarrows = Expect<Equal<W5lGuarded<typeof W8cCarryInputGuard>, W8cCarryInput>>;
+export type _W8cDayEventGuardNarrows = Expect<Equal<W5lGuarded<typeof W8cDayEventGuard>, W8cDayEvent>>;
+export type _W8cTaskEventGuardNarrows = Expect<Equal<W5lGuarded<typeof W8cTaskEventGuard>, W8cTaskEvent>>;
+export type _W8cBaselineRequestGuardNarrows = Expect<Equal<W5lGuarded<typeof W8cBaselineRequestGuard>, W8cBaselineRequest>>;
+export type _W8cBaselineResponseGuardNarrows = Expect<Equal<W5lGuarded<typeof W8cBaselineResponseGuard>, W8cBaselineResponse>>;
+// prettier-ignore
+// @ts-expect-error — a Planner fact carries NO raw title text: the field is a digest, never a string
+export type _NegW8cRawTitle = Expect<Assignable<string, neutral.PlannerTaskStateChangedPayload["title"]>>;
+// prettier-ignore
+// @ts-expect-error — no Planner fact payload carries a Preparation key (T8)
+export type _NegW8cPreparationKey = Expect<Equal<keyof neutral.PlannerTaskStateChangedPayload, keyof neutral.PlannerTaskStateChangedPayload | "preparationId">>;
+// prettier-ignore
+// @ts-expect-error — `edited` is not a v1 Planner fact cause (closed vocabulary; a new cause is a new version)
+export type _NegW8cEditedCause = Expect<Assignable<"edited", neutral.PlannerFactCause>>;

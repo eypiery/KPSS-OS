@@ -950,7 +950,9 @@ describe("neutral contract pipeline — version metadata + exposure", () => {
     // W7-C (WAVE7_EXECUTION_BRIEF §4): + progress.learningLegacyValues (shared) + topic.progress.changed / wrong.answer.changed /
     // sr.review.recorded / study.session.state.changed / sr.item.state.changed (events, learner_learning_facts stream) +
     // progress.getLearningBaseline (query, internal GET, caller platform-learning only).
-    expect(generated.NEUTRAL_CONTRACT_MANIFEST.length).toBe(68);
+    // W8-C (WAVE8_EXECUTION_BRIEF §4): + planner.program-day.state.changed / planner.task.state.changed (events, learner_planner_facts
+    // stream) + planner.getPlannerBaseline (query, internal GET, caller platform-planner only).
+    expect(generated.NEUTRAL_CONTRACT_MANIFEST.length).toBe(71);
     expect(NEUTRAL_CONTRACT_MANIFEST.map((e) => e.kind).sort()).toEqual([
       "command", // progress.submitSrReview
       "command", // account.requestAccountDeletion
@@ -990,6 +992,8 @@ describe("neutral contract pipeline — version metadata + exposure", () => {
       "event", // sr.review.recorded v1 (W7-C) — learner_learning_facts stream, one sr_reviews row recorded / removed
       "event", // study.session.state.changed v1 (W7-C) — learner_learning_facts stream, full study_sessions row state
       "event", // sr.item.state.changed v1 (W7-C) — learner_learning_facts stream, full sr_items row state
+      "event", // planner.program-day.state.changed v1 (W8-C) — learner_planner_facts stream, full program_days row state
+      "event", // planner.task.state.changed v1 (W8-C) — learner_planner_facts stream, full tasks row state + recorded inputs
       "event-envelope",
       "query", // progress.getDueReviewsSummary
       "query", // examCatalog.getExamVersion
@@ -1010,6 +1014,7 @@ describe("neutral contract pipeline — version metadata + exposure", () => {
       "query", // knowledgeEngine.getContentVersionDelivery (W6-C) — owner-fetch internal GET, caller content-api only (W6-S)
       "query", // questionBank.getLearnerQuestionArtifact (W6-C) — owner-fetch internal GET, caller content-api only (W6-T)
       "query", // progress.getLearningBaseline (W7-C) — combined Learning baseline page, internal GET, caller platform-learning only
+      "query", // planner.getPlannerBaseline (W8-C) — combined Planner baseline page, internal GET, caller platform-planner only
       "shared", // progress.srItem
       "shared", // account.standing
       "shared", // examCatalog.examVersion

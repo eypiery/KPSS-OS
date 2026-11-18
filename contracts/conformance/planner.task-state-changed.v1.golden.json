@@ -1,0 +1,2244 @@
+{
+  "contract": "planner.task.state.changed",
+  "contractVersion": 1,
+  "note": "Language-neutral GOLDEN vectors (W8-C, WAVE8_EXECUTION_BRIEF §4 'W8-C', T4, T6, T10, T11, T19, T22, C19) for the `planner.task.state.changed` v1 envelope on the `learner_planner_facts` stream (producer W8-P; relay W8-T; consumer W8-F). `vectors` must validate against the resolved schema AND the hand-written predicate, carry the aggregate identity and a `rowSha256` equal to the recomputed row digest; `rejected` must fail both; `digestMismatch` vectors are schema- and predicate-valid and fail ONLY the row-digest rule. Recorded inputs: `carryInput` only on a `carryover` fact (the source; the child carries null), `reconcileInput` exactly on a `reconciled` fact, both null on `rest_day` facts (the rest-day child has carry_count 0, C19). T22 vectors (empty / unknown codes, SMALLINT extremes, UNREPRESENTABLE tokens) and an oversize topic key as `topicKeyOversize` are ACCEPTED. Synthetic identifiers only.",
+  "vectors": [
+    {
+      "name": "appended-live",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000008cf006",
+        "type": "planner.task.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-07-20T05:00:00.123Z",
+        "traceId": "w8c-planner-write-0006",
+        "producer": "kpss-planner-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000008c0001",
+          "taskId": "00000000-0000-4000-8000-0000008ce001",
+          "programDayId": "00000000-0000-4000-8000-0000008cd001",
+          "cause": "appended",
+          "subjectKey": "matematik",
+          "topicKey": "temel-kavramlar",
+          "topicKeyOversize": null,
+          "type": "konu_calisma",
+          "title": {
+            "sha256": "f0c5b3d5658d9a9ee8918652dfd97d21b48a04c0732552b708e8dc381af47d01",
+            "length": 38
+          },
+          "targetQuestions": null,
+          "status": "bekliyor",
+          "carriedFromTaskId": null,
+          "carryCount": 0,
+          "sortOrder": 1,
+          "completedAt": null,
+          "cancelNote": null,
+          "createdAt": "2026-07-15T06:00:00.000002Z",
+          "updatedAt": "2026-07-15T06:00:00.000002Z",
+          "rowSha256": "eb95e87b0436d858f9867e7dcb72f5dadb2ba54ebd8c92f8ea923e13e24c2748",
+          "carryInput": null,
+          "reconcileInput": null
+        },
+        "correlationId": "w8c-planner-write-0006",
+        "causationId": null,
+        "aggregateType": "learner_planner_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000008c0001",
+        "aggregateVersion": 2
+      }
+    },
+    {
+      "name": "carryover-source-with-carry-input",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000008cf007",
+        "type": "planner.task.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-07-20T05:00:00.123Z",
+        "traceId": "w8c-planner-write-0007",
+        "producer": "kpss-planner-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000008c0001",
+          "taskId": "00000000-0000-4000-8000-0000008ce002",
+          "programDayId": "00000000-0000-4000-8000-0000008cd001",
+          "cause": "carryover",
+          "subjectKey": "matematik",
+          "topicKey": "problemler",
+          "topicKeyOversize": null,
+          "type": "soru_cozumu",
+          "title": {
+            "sha256": "a8b55e2372bf64fb40de7a2bb49218de60c416441686010c4a7551cf9d7c4045",
+            "length": 22
+          },
+          "targetQuestions": 40,
+          "status": "devredildi",
+          "carriedFromTaskId": null,
+          "carryCount": 1,
+          "sortOrder": 2,
+          "completedAt": null,
+          "cancelNote": null,
+          "createdAt": "2026-07-15T06:00:00.000002Z",
+          "updatedAt": "2026-07-15T06:00:00.000002Z",
+          "rowSha256": "74caaddc1f0e30ae3e529658691bfd2b01abd8bf2a7739a41265549a5beb7a3b",
+          "carryInput": {
+            "completedQuestions": 12,
+            "carryCountBefore": 1,
+            "targetQuestionsBefore": 40
+          },
+          "reconcileInput": null
+        },
+        "correlationId": "w8c-planner-write-0007",
+        "causationId": null,
+        "aggregateType": "learner_planner_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000008c0001",
+        "aggregateVersion": 10
+      }
+    },
+    {
+      "name": "carryover-child-without-input",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000008cf008",
+        "type": "planner.task.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-07-20T05:00:00.123Z",
+        "traceId": "w8c-planner-write-0008",
+        "producer": "kpss-planner-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000008c0001",
+          "taskId": "00000000-0000-4000-8000-0000008ce003",
+          "programDayId": "00000000-0000-4000-8000-0000008cd005",
+          "cause": "carryover",
+          "subjectKey": "matematik",
+          "topicKey": "problemler",
+          "topicKeyOversize": null,
+          "type": "soru_cozumu",
+          "title": {
+            "sha256": "a8b55e2372bf64fb40de7a2bb49218de60c416441686010c4a7551cf9d7c4045",
+            "length": 22
+          },
+          "targetQuestions": 28,
+          "status": "bekliyor",
+          "carriedFromTaskId": "00000000-0000-4000-8000-0000008ce002",
+          "carryCount": 2,
+          "sortOrder": 2,
+          "completedAt": null,
+          "cancelNote": null,
+          "createdAt": "2026-07-15T06:00:00.000002Z",
+          "updatedAt": "2026-07-15T06:00:00.000002Z",
+          "rowSha256": "d02988a6783dc64dd47f6e17ed47bba7191dc38f63e8144fd60293d0681e923a",
+          "carryInput": null,
+          "reconcileInput": null
+        },
+        "correlationId": "w8c-planner-write-0008",
+        "causationId": null,
+        "aggregateType": "learner_planner_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000008c0001",
+        "aggregateVersion": 11
+      }
+    },
+    {
+      "name": "rest-day-child-count-reset",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000008cf009",
+        "type": "planner.task.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-07-20T05:00:00.123Z",
+        "traceId": "w8c-planner-write-0009",
+        "producer": "kpss-planner-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000008c0001",
+          "taskId": "00000000-0000-4000-8000-0000008ce004",
+          "programDayId": "00000000-0000-4000-8000-0000008cd005",
+          "cause": "rest_day",
+          "subjectKey": "matematik",
+          "topicKey": "temel-kavramlar",
+          "topicKeyOversize": null,
+          "type": "konu_calisma",
+          "title": {
+            "sha256": "f0c5b3d5658d9a9ee8918652dfd97d21b48a04c0732552b708e8dc381af47d01",
+            "length": 38
+          },
+          "targetQuestions": null,
+          "status": "bekliyor",
+          "carriedFromTaskId": "00000000-0000-4000-8000-0000008ce001",
+          "carryCount": 0,
+          "sortOrder": 1,
+          "completedAt": null,
+          "cancelNote": null,
+          "createdAt": "2026-07-15T06:00:00.000002Z",
+          "updatedAt": "2026-07-15T06:00:00.000002Z",
+          "rowSha256": "892a1e31caa88aea391c0fd3fbf5798356815cbb7ef283a0ac8d74ae293e9f2a",
+          "carryInput": null,
+          "reconcileInput": null
+        },
+        "correlationId": "w8c-planner-write-0009",
+        "causationId": null,
+        "aggregateType": "learner_planner_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000008c0001",
+        "aggregateVersion": 13
+      }
+    },
+    {
+      "name": "reconciled-with-progress-total",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000008cf010",
+        "type": "planner.task.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-07-20T05:00:00.123Z",
+        "traceId": "w8c-planner-write-0010",
+        "producer": "kpss-planner-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000008c0001",
+          "taskId": "00000000-0000-4000-8000-0000008ce005",
+          "programDayId": "00000000-0000-4000-8000-0000008cd001",
+          "cause": "reconciled",
+          "subjectKey": "matematik",
+          "topicKey": "sayilar",
+          "topicKeyOversize": null,
+          "type": "soru_cozumu",
+          "title": {
+            "sha256": "c4fbeab22d7e997fa75a5802e9df15a9d9f3f8b5694097172ebc8c7fafa001bc",
+            "length": 20
+          },
+          "targetQuestions": 30,
+          "status": "tamamlandi",
+          "carriedFromTaskId": null,
+          "carryCount": 0,
+          "sortOrder": 3,
+          "completedAt": "2026-07-20T11:00:00.250000Z",
+          "cancelNote": null,
+          "createdAt": "2026-07-15T06:00:00.000002Z",
+          "updatedAt": "2026-07-15T06:00:00.000002Z",
+          "rowSha256": "a16a37b369838a7cea15b404d3ea7d4d343b556f0ff86aa9f3502779c34dcf08",
+          "carryInput": null,
+          "reconcileInput": {
+            "progressTotal": 31
+          }
+        },
+        "correlationId": "w8c-planner-write-0010",
+        "causationId": null,
+        "aggregateType": "learner_planner_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000008c0001",
+        "aggregateVersion": 14
+      }
+    },
+    {
+      "name": "reconciled-progress-read-absent-zero",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000008cf011",
+        "type": "planner.task.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-07-20T05:00:00.123Z",
+        "traceId": "w8c-planner-write-0011",
+        "producer": "kpss-planner-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000008c0001",
+          "taskId": "00000000-0000-4000-8000-0000008ce005",
+          "programDayId": "00000000-0000-4000-8000-0000008cd001",
+          "cause": "reconciled",
+          "subjectKey": "matematik",
+          "topicKey": "sayilar",
+          "topicKeyOversize": null,
+          "type": "soru_cozumu",
+          "title": {
+            "sha256": "c4fbeab22d7e997fa75a5802e9df15a9d9f3f8b5694097172ebc8c7fafa001bc",
+            "length": 20
+          },
+          "targetQuestions": 30,
+          "status": "bekliyor",
+          "carriedFromTaskId": null,
+          "carryCount": 0,
+          "sortOrder": 3,
+          "completedAt": null,
+          "cancelNote": null,
+          "createdAt": "2026-07-15T06:00:00.000002Z",
+          "updatedAt": "2026-07-15T06:00:00.000002Z",
+          "rowSha256": "c7b2688987212163c50198dc0a8c6264f85152c58b9e4d088c7e476867ae9ad4",
+          "carryInput": null,
+          "reconcileInput": {
+            "progressTotal": 0
+          }
+        },
+        "correlationId": "w8c-planner-write-0011",
+        "causationId": null,
+        "aggregateType": "learner_planner_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000008c0001",
+        "aggregateVersion": 15
+      }
+    },
+    {
+      "name": "oversize-topic-key-as-digest",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000008cf012",
+        "type": "planner.task.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-07-20T05:00:00.123Z",
+        "traceId": "w8c-planner-write-0012",
+        "producer": "kpss-planner-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000008c0001",
+          "taskId": "00000000-0000-4000-8000-0000008ce006",
+          "programDayId": "00000000-0000-4000-8000-0000008cd001",
+          "cause": "imported",
+          "subjectKey": "matematik",
+          "topicKey": null,
+          "topicKeyOversize": {
+            "sha256": "7fc04680a1dda0dc100238cc5af19e9a55b0edb9026d26625ddcb2daf2964034",
+            "length": 258
+          },
+          "type": "konu_calisma",
+          "title": {
+            "sha256": "f0c5b3d5658d9a9ee8918652dfd97d21b48a04c0732552b708e8dc381af47d01",
+            "length": 38
+          },
+          "targetQuestions": null,
+          "status": "bekliyor",
+          "carriedFromTaskId": null,
+          "carryCount": 0,
+          "sortOrder": 4,
+          "completedAt": null,
+          "cancelNote": null,
+          "createdAt": "2026-07-15T06:00:00.000002Z",
+          "updatedAt": "2026-07-15T06:00:00.000002Z",
+          "rowSha256": "991c381da58c2a745776878ec07599af0b73a12b6c5493a6e698540bd3e20417",
+          "carryInput": null,
+          "reconcileInput": null
+        },
+        "correlationId": "w8c-planner-write-0012",
+        "causationId": null,
+        "aggregateType": "learner_planner_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000008c0001",
+        "aggregateVersion": 16
+      }
+    },
+    {
+      "name": "t22-unrepresentable-empty-codes-smallint-extremes",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000008cf013",
+        "type": "planner.task.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-07-20T05:00:00.123Z",
+        "traceId": "w8c-planner-write-0013",
+        "producer": "kpss-planner-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000008c0001",
+          "taskId": "00000000-0000-4000-8000-0000008ce007",
+          "programDayId": "00000000-0000-4000-8000-0000008cd001",
+          "cause": "imported",
+          "subjectKey": "",
+          "topicKey": "",
+          "topicKeyOversize": null,
+          "type": "",
+          "title": {
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "length": 0
+          },
+          "targetQuestions": -32768,
+          "status": "bilinmeyen-durum",
+          "carriedFromTaskId": null,
+          "carryCount": -32768,
+          "sortOrder": 32767,
+          "completedAt": "UNREPRESENTABLE",
+          "cancelNote": null,
+          "createdAt": "UNREPRESENTABLE",
+          "updatedAt": "UNREPRESENTABLE",
+          "rowSha256": "0b8206913f1205e4ea0f6c420323de78cfcee98bd494714ebe32c082ced44537",
+          "carryInput": null,
+          "reconcileInput": null
+        },
+        "correlationId": "w8c-planner-write-0013",
+        "causationId": null,
+        "aggregateType": "learner_planner_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000008c0001",
+        "aggregateVersion": 17
+      }
+    },
+    {
+      "name": "cancelled-with-note",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000008cf014",
+        "type": "planner.task.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-07-20T05:00:00.123Z",
+        "traceId": "w8c-planner-write-0014",
+        "producer": "kpss-planner-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000008c0001",
+          "taskId": "00000000-0000-4000-8000-0000008ce008",
+          "programDayId": "00000000-0000-4000-8000-0000008cd001",
+          "cause": "task_status_set",
+          "subjectKey": "matematik",
+          "topicKey": "temel-kavramlar",
+          "topicKeyOversize": null,
+          "type": "konu_calisma",
+          "title": {
+            "sha256": "f0c5b3d5658d9a9ee8918652dfd97d21b48a04c0732552b708e8dc381af47d01",
+            "length": 38
+          },
+          "targetQuestions": null,
+          "status": "iptal",
+          "carriedFromTaskId": null,
+          "carryCount": 0,
+          "sortOrder": 5,
+          "completedAt": null,
+          "cancelNote": {
+            "sha256": "66c75906abfe22f206923590a72381e345075b6c61cd24562dd634bc5a2f72dc",
+            "length": 28
+          },
+          "createdAt": "2026-07-15T06:00:00.000002Z",
+          "updatedAt": "2026-07-15T06:00:00.000002Z",
+          "rowSha256": "8838a974b39ac954ec844b534cf7b6e21abb70d5453f132852afce0a14aa3290",
+          "carryInput": null,
+          "reconcileInput": null
+        },
+        "correlationId": "w8c-planner-write-0014",
+        "causationId": null,
+        "aggregateType": "learner_planner_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000008c0001",
+        "aggregateVersion": 18
+      }
+    },
+    {
+      "name": "no-subject-no-topic",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000008cf015",
+        "type": "planner.task.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-07-20T05:00:00.123Z",
+        "traceId": "w8c-planner-write-0015",
+        "producer": "kpss-planner-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000008c0001",
+          "taskId": "00000000-0000-4000-8000-0000008ce009",
+          "programDayId": "00000000-0000-4000-8000-0000008cd001",
+          "cause": "provisioned",
+          "subjectKey": null,
+          "topicKey": null,
+          "topicKeyOversize": null,
+          "type": "deneme",
+          "title": {
+            "sha256": "cbb152ea609b3df2001d9c341c60d9cff16dab37709a393b12ce77b8a4a75687",
+            "length": 12
+          },
+          "targetQuestions": null,
+          "status": "bekliyor",
+          "carriedFromTaskId": null,
+          "carryCount": 0,
+          "sortOrder": 6,
+          "completedAt": null,
+          "cancelNote": null,
+          "createdAt": "2026-07-15T06:00:00.000002Z",
+          "updatedAt": "2026-07-15T06:00:00.000002Z",
+          "rowSha256": "3a73895a9487ab9944298fc636734c90884b5fffe1241bb934efb1e58ba36a8b",
+          "carryInput": null,
+          "reconcileInput": null
+        },
+        "correlationId": "w8c-planner-write-0015",
+        "causationId": null,
+        "aggregateType": "learner_planner_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000008c0001",
+        "aggregateVersion": 19
+      }
+    },
+    {
+      "name": "carryover-source-no-progress-read",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000008cf016",
+        "type": "planner.task.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-07-20T05:00:00.123Z",
+        "traceId": "w8c-planner-write-0016",
+        "producer": "kpss-planner-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000008c0001",
+          "taskId": "00000000-0000-4000-8000-0000008ce010",
+          "programDayId": "00000000-0000-4000-8000-0000008cd001",
+          "cause": "carryover",
+          "subjectKey": "matematik",
+          "topicKey": "temel-kavramlar",
+          "topicKeyOversize": null,
+          "type": "konu_calisma",
+          "title": {
+            "sha256": "f0c5b3d5658d9a9ee8918652dfd97d21b48a04c0732552b708e8dc381af47d01",
+            "length": 38
+          },
+          "targetQuestions": null,
+          "status": "devredildi",
+          "carriedFromTaskId": null,
+          "carryCount": 0,
+          "sortOrder": 7,
+          "completedAt": null,
+          "cancelNote": null,
+          "createdAt": "2026-07-15T06:00:00.000002Z",
+          "updatedAt": "2026-07-15T06:00:00.000002Z",
+          "rowSha256": "9d86212c39f4f839f356cea9e9ffc973a4934e01ef3d58bf37c28e4eccc6915a",
+          "carryInput": {
+            "completedQuestions": 0,
+            "carryCountBefore": 0,
+            "targetQuestionsBefore": null
+          },
+          "reconcileInput": null
+        },
+        "correlationId": "w8c-planner-write-0016",
+        "causationId": null,
+        "aggregateType": "learner_planner_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000008c0001",
+        "aggregateVersion": 20
+      }
+    }
+  ],
+  "rejected": [
+    {
+      "name": "wrong-type",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000008cf006",
+        "type": "planner.program-day.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-07-20T05:00:00.123Z",
+        "traceId": "w8c-planner-write-0006",
+        "producer": "kpss-planner-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000008c0001",
+          "taskId": "00000000-0000-4000-8000-0000008ce001",
+          "programDayId": "00000000-0000-4000-8000-0000008cd001",
+          "cause": "appended",
+          "subjectKey": "matematik",
+          "topicKey": "temel-kavramlar",
+          "topicKeyOversize": null,
+          "type": "konu_calisma",
+          "title": {
+            "sha256": "f0c5b3d5658d9a9ee8918652dfd97d21b48a04c0732552b708e8dc381af47d01",
+            "length": 38
+          },
+          "targetQuestions": null,
+          "status": "bekliyor",
+          "carriedFromTaskId": null,
+          "carryCount": 0,
+          "sortOrder": 1,
+          "completedAt": null,
+          "cancelNote": null,
+          "createdAt": "2026-07-15T06:00:00.000002Z",
+          "updatedAt": "2026-07-15T06:00:00.000002Z",
+          "rowSha256": "eb95e87b0436d858f9867e7dcb72f5dadb2ba54ebd8c92f8ea923e13e24c2748",
+          "carryInput": null,
+          "reconcileInput": null
+        },
+        "correlationId": "w8c-planner-write-0006",
+        "causationId": null,
+        "aggregateType": "learner_planner_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000008c0001",
+        "aggregateVersion": 2
+      }
+    },
+    {
+      "name": "wrong-aggregate-type",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000008cf006",
+        "type": "planner.task.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-07-20T05:00:00.123Z",
+        "traceId": "w8c-planner-write-0006",
+        "producer": "kpss-planner-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000008c0001",
+          "taskId": "00000000-0000-4000-8000-0000008ce001",
+          "programDayId": "00000000-0000-4000-8000-0000008cd001",
+          "cause": "appended",
+          "subjectKey": "matematik",
+          "topicKey": "temel-kavramlar",
+          "topicKeyOversize": null,
+          "type": "konu_calisma",
+          "title": {
+            "sha256": "f0c5b3d5658d9a9ee8918652dfd97d21b48a04c0732552b708e8dc381af47d01",
+            "length": 38
+          },
+          "targetQuestions": null,
+          "status": "bekliyor",
+          "carriedFromTaskId": null,
+          "carryCount": 0,
+          "sortOrder": 1,
+          "completedAt": null,
+          "cancelNote": null,
+          "createdAt": "2026-07-15T06:00:00.000002Z",
+          "updatedAt": "2026-07-15T06:00:00.000002Z",
+          "rowSha256": "eb95e87b0436d858f9867e7dcb72f5dadb2ba54ebd8c92f8ea923e13e24c2748",
+          "carryInput": null,
+          "reconcileInput": null
+        },
+        "correlationId": "w8c-planner-write-0006",
+        "causationId": null,
+        "aggregateType": "learner_learning_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000008c0001",
+        "aggregateVersion": 2
+      }
+    },
+    {
+      "name": "missing-aggregate-version",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000008cf006",
+        "type": "planner.task.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-07-20T05:00:00.123Z",
+        "traceId": "w8c-planner-write-0006",
+        "producer": "kpss-planner-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000008c0001",
+          "taskId": "00000000-0000-4000-8000-0000008ce001",
+          "programDayId": "00000000-0000-4000-8000-0000008cd001",
+          "cause": "appended",
+          "subjectKey": "matematik",
+          "topicKey": "temel-kavramlar",
+          "topicKeyOversize": null,
+          "type": "konu_calisma",
+          "title": {
+            "sha256": "f0c5b3d5658d9a9ee8918652dfd97d21b48a04c0732552b708e8dc381af47d01",
+            "length": 38
+          },
+          "targetQuestions": null,
+          "status": "bekliyor",
+          "carriedFromTaskId": null,
+          "carryCount": 0,
+          "sortOrder": 1,
+          "completedAt": null,
+          "cancelNote": null,
+          "createdAt": "2026-07-15T06:00:00.000002Z",
+          "updatedAt": "2026-07-15T06:00:00.000002Z",
+          "rowSha256": "eb95e87b0436d858f9867e7dcb72f5dadb2ba54ebd8c92f8ea923e13e24c2748",
+          "carryInput": null,
+          "reconcileInput": null
+        },
+        "correlationId": "w8c-planner-write-0006",
+        "causationId": null,
+        "aggregateType": "learner_planner_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000008c0001"
+      }
+    },
+    {
+      "name": "aggregate-version-zero",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000008cf006",
+        "type": "planner.task.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-07-20T05:00:00.123Z",
+        "traceId": "w8c-planner-write-0006",
+        "producer": "kpss-planner-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000008c0001",
+          "taskId": "00000000-0000-4000-8000-0000008ce001",
+          "programDayId": "00000000-0000-4000-8000-0000008cd001",
+          "cause": "appended",
+          "subjectKey": "matematik",
+          "topicKey": "temel-kavramlar",
+          "topicKeyOversize": null,
+          "type": "konu_calisma",
+          "title": {
+            "sha256": "f0c5b3d5658d9a9ee8918652dfd97d21b48a04c0732552b708e8dc381af47d01",
+            "length": 38
+          },
+          "targetQuestions": null,
+          "status": "bekliyor",
+          "carriedFromTaskId": null,
+          "carryCount": 0,
+          "sortOrder": 1,
+          "completedAt": null,
+          "cancelNote": null,
+          "createdAt": "2026-07-15T06:00:00.000002Z",
+          "updatedAt": "2026-07-15T06:00:00.000002Z",
+          "rowSha256": "eb95e87b0436d858f9867e7dcb72f5dadb2ba54ebd8c92f8ea923e13e24c2748",
+          "carryInput": null,
+          "reconcileInput": null
+        },
+        "correlationId": "w8c-planner-write-0006",
+        "causationId": null,
+        "aggregateType": "learner_planner_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000008c0001",
+        "aggregateVersion": 0
+      }
+    },
+    {
+      "name": "envelope-major-2",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000008cf006",
+        "type": "planner.task.state.changed",
+        "version": "2.0.0",
+        "occurredAt": "2026-07-20T05:00:00.123Z",
+        "traceId": "w8c-planner-write-0006",
+        "producer": "kpss-planner-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000008c0001",
+          "taskId": "00000000-0000-4000-8000-0000008ce001",
+          "programDayId": "00000000-0000-4000-8000-0000008cd001",
+          "cause": "appended",
+          "subjectKey": "matematik",
+          "topicKey": "temel-kavramlar",
+          "topicKeyOversize": null,
+          "type": "konu_calisma",
+          "title": {
+            "sha256": "f0c5b3d5658d9a9ee8918652dfd97d21b48a04c0732552b708e8dc381af47d01",
+            "length": 38
+          },
+          "targetQuestions": null,
+          "status": "bekliyor",
+          "carriedFromTaskId": null,
+          "carryCount": 0,
+          "sortOrder": 1,
+          "completedAt": null,
+          "cancelNote": null,
+          "createdAt": "2026-07-15T06:00:00.000002Z",
+          "updatedAt": "2026-07-15T06:00:00.000002Z",
+          "rowSha256": "eb95e87b0436d858f9867e7dcb72f5dadb2ba54ebd8c92f8ea923e13e24c2748",
+          "carryInput": null,
+          "reconcileInput": null
+        },
+        "correlationId": "w8c-planner-write-0006",
+        "causationId": null,
+        "aggregateType": "learner_planner_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000008c0001",
+        "aggregateVersion": 2
+      }
+    },
+    {
+      "name": "producer-too-long",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000008cf006",
+        "type": "planner.task.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-07-20T05:00:00.123Z",
+        "traceId": "w8c-planner-write-0006",
+        "producer": "kaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000008c0001",
+          "taskId": "00000000-0000-4000-8000-0000008ce001",
+          "programDayId": "00000000-0000-4000-8000-0000008cd001",
+          "cause": "appended",
+          "subjectKey": "matematik",
+          "topicKey": "temel-kavramlar",
+          "topicKeyOversize": null,
+          "type": "konu_calisma",
+          "title": {
+            "sha256": "f0c5b3d5658d9a9ee8918652dfd97d21b48a04c0732552b708e8dc381af47d01",
+            "length": 38
+          },
+          "targetQuestions": null,
+          "status": "bekliyor",
+          "carriedFromTaskId": null,
+          "carryCount": 0,
+          "sortOrder": 1,
+          "completedAt": null,
+          "cancelNote": null,
+          "createdAt": "2026-07-15T06:00:00.000002Z",
+          "updatedAt": "2026-07-15T06:00:00.000002Z",
+          "rowSha256": "eb95e87b0436d858f9867e7dcb72f5dadb2ba54ebd8c92f8ea923e13e24c2748",
+          "carryInput": null,
+          "reconcileInput": null
+        },
+        "correlationId": "w8c-planner-write-0006",
+        "causationId": null,
+        "aggregateType": "learner_planner_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000008c0001",
+        "aggregateVersion": 2
+      }
+    },
+    {
+      "name": "trace-id-not-lineage",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000008cf006",
+        "type": "planner.task.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-07-20T05:00:00.123Z",
+        "traceId": "trace id with spaces",
+        "producer": "kpss-planner-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000008c0001",
+          "taskId": "00000000-0000-4000-8000-0000008ce001",
+          "programDayId": "00000000-0000-4000-8000-0000008cd001",
+          "cause": "appended",
+          "subjectKey": "matematik",
+          "topicKey": "temel-kavramlar",
+          "topicKeyOversize": null,
+          "type": "konu_calisma",
+          "title": {
+            "sha256": "f0c5b3d5658d9a9ee8918652dfd97d21b48a04c0732552b708e8dc381af47d01",
+            "length": 38
+          },
+          "targetQuestions": null,
+          "status": "bekliyor",
+          "carriedFromTaskId": null,
+          "carryCount": 0,
+          "sortOrder": 1,
+          "completedAt": null,
+          "cancelNote": null,
+          "createdAt": "2026-07-15T06:00:00.000002Z",
+          "updatedAt": "2026-07-15T06:00:00.000002Z",
+          "rowSha256": "eb95e87b0436d858f9867e7dcb72f5dadb2ba54ebd8c92f8ea923e13e24c2748",
+          "carryInput": null,
+          "reconcileInput": null
+        },
+        "correlationId": "w8c-planner-write-0006",
+        "causationId": null,
+        "aggregateType": "learner_planner_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000008c0001",
+        "aggregateVersion": 2
+      }
+    },
+    {
+      "name": "missing-correlation-id",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000008cf006",
+        "type": "planner.task.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-07-20T05:00:00.123Z",
+        "traceId": "w8c-planner-write-0006",
+        "producer": "kpss-planner-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000008c0001",
+          "taskId": "00000000-0000-4000-8000-0000008ce001",
+          "programDayId": "00000000-0000-4000-8000-0000008cd001",
+          "cause": "appended",
+          "subjectKey": "matematik",
+          "topicKey": "temel-kavramlar",
+          "topicKeyOversize": null,
+          "type": "konu_calisma",
+          "title": {
+            "sha256": "f0c5b3d5658d9a9ee8918652dfd97d21b48a04c0732552b708e8dc381af47d01",
+            "length": 38
+          },
+          "targetQuestions": null,
+          "status": "bekliyor",
+          "carriedFromTaskId": null,
+          "carryCount": 0,
+          "sortOrder": 1,
+          "completedAt": null,
+          "cancelNote": null,
+          "createdAt": "2026-07-15T06:00:00.000002Z",
+          "updatedAt": "2026-07-15T06:00:00.000002Z",
+          "rowSha256": "eb95e87b0436d858f9867e7dcb72f5dadb2ba54ebd8c92f8ea923e13e24c2748",
+          "carryInput": null,
+          "reconcileInput": null
+        },
+        "causationId": null,
+        "aggregateType": "learner_planner_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000008c0001",
+        "aggregateVersion": 2
+      }
+    },
+    {
+      "name": "aggregate-id-not-uuid",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000008cf006",
+        "type": "planner.task.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-07-20T05:00:00.123Z",
+        "traceId": "w8c-planner-write-0006",
+        "producer": "kpss-planner-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000008c0001",
+          "taskId": "00000000-0000-4000-8000-0000008ce001",
+          "programDayId": "00000000-0000-4000-8000-0000008cd001",
+          "cause": "appended",
+          "subjectKey": "matematik",
+          "topicKey": "temel-kavramlar",
+          "topicKeyOversize": null,
+          "type": "konu_calisma",
+          "title": {
+            "sha256": "f0c5b3d5658d9a9ee8918652dfd97d21b48a04c0732552b708e8dc381af47d01",
+            "length": 38
+          },
+          "targetQuestions": null,
+          "status": "bekliyor",
+          "carriedFromTaskId": null,
+          "carryCount": 0,
+          "sortOrder": 1,
+          "completedAt": null,
+          "cancelNote": null,
+          "createdAt": "2026-07-15T06:00:00.000002Z",
+          "updatedAt": "2026-07-15T06:00:00.000002Z",
+          "rowSha256": "eb95e87b0436d858f9867e7dcb72f5dadb2ba54ebd8c92f8ea923e13e24c2748",
+          "carryInput": null,
+          "reconcileInput": null
+        },
+        "correlationId": "w8c-planner-write-0006",
+        "causationId": null,
+        "aggregateType": "learner_planner_facts",
+        "aggregateId": "learner-1",
+        "aggregateVersion": 2
+      }
+    },
+    {
+      "name": "payload-extra-property-preparation-id",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000008cf006",
+        "type": "planner.task.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-07-20T05:00:00.123Z",
+        "traceId": "w8c-planner-write-0006",
+        "producer": "kpss-planner-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000008c0001",
+          "taskId": "00000000-0000-4000-8000-0000008ce001",
+          "programDayId": "00000000-0000-4000-8000-0000008cd001",
+          "cause": "appended",
+          "subjectKey": "matematik",
+          "topicKey": "temel-kavramlar",
+          "topicKeyOversize": null,
+          "type": "konu_calisma",
+          "title": {
+            "sha256": "f0c5b3d5658d9a9ee8918652dfd97d21b48a04c0732552b708e8dc381af47d01",
+            "length": 38
+          },
+          "targetQuestions": null,
+          "status": "bekliyor",
+          "carriedFromTaskId": null,
+          "carryCount": 0,
+          "sortOrder": 1,
+          "completedAt": null,
+          "cancelNote": null,
+          "createdAt": "2026-07-15T06:00:00.000002Z",
+          "updatedAt": "2026-07-15T06:00:00.000002Z",
+          "rowSha256": "eb95e87b0436d858f9867e7dcb72f5dadb2ba54ebd8c92f8ea923e13e24c2748",
+          "carryInput": null,
+          "reconcileInput": null,
+          "preparationId": "00000000-0000-4000-8000-0000008c9001"
+        },
+        "correlationId": "w8c-planner-write-0006",
+        "causationId": null,
+        "aggregateType": "learner_planner_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000008c0001",
+        "aggregateVersion": 2
+      }
+    },
+    {
+      "name": "unknown-cause",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000008cf006",
+        "type": "planner.task.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-07-20T05:00:00.123Z",
+        "traceId": "w8c-planner-write-0006",
+        "producer": "kpss-planner-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000008c0001",
+          "taskId": "00000000-0000-4000-8000-0000008ce001",
+          "programDayId": "00000000-0000-4000-8000-0000008cd001",
+          "cause": "edited",
+          "subjectKey": "matematik",
+          "topicKey": "temel-kavramlar",
+          "topicKeyOversize": null,
+          "type": "konu_calisma",
+          "title": {
+            "sha256": "f0c5b3d5658d9a9ee8918652dfd97d21b48a04c0732552b708e8dc381af47d01",
+            "length": 38
+          },
+          "targetQuestions": null,
+          "status": "bekliyor",
+          "carriedFromTaskId": null,
+          "carryCount": 0,
+          "sortOrder": 1,
+          "completedAt": null,
+          "cancelNote": null,
+          "createdAt": "2026-07-15T06:00:00.000002Z",
+          "updatedAt": "2026-07-15T06:00:00.000002Z",
+          "rowSha256": "eb95e87b0436d858f9867e7dcb72f5dadb2ba54ebd8c92f8ea923e13e24c2748",
+          "carryInput": null,
+          "reconcileInput": null
+        },
+        "correlationId": "w8c-planner-write-0006",
+        "causationId": null,
+        "aggregateType": "learner_planner_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000008c0001",
+        "aggregateVersion": 2
+      }
+    },
+    {
+      "name": "raw-title-text",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000008cf006",
+        "type": "planner.task.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-07-20T05:00:00.123Z",
+        "traceId": "w8c-planner-write-0006",
+        "producer": "kpss-planner-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000008c0001",
+          "taskId": "00000000-0000-4000-8000-0000008ce001",
+          "programDayId": "00000000-0000-4000-8000-0000008cd001",
+          "cause": "appended",
+          "subjectKey": "matematik",
+          "topicKey": "temel-kavramlar",
+          "topicKeyOversize": null,
+          "type": "konu_calisma",
+          "title": "Temel Kavramlar — konu çalışması",
+          "targetQuestions": null,
+          "status": "bekliyor",
+          "carriedFromTaskId": null,
+          "carryCount": 0,
+          "sortOrder": 1,
+          "completedAt": null,
+          "cancelNote": null,
+          "createdAt": "2026-07-15T06:00:00.000002Z",
+          "updatedAt": "2026-07-15T06:00:00.000002Z",
+          "rowSha256": "eb95e87b0436d858f9867e7dcb72f5dadb2ba54ebd8c92f8ea923e13e24c2748",
+          "carryInput": null,
+          "reconcileInput": null
+        },
+        "correlationId": "w8c-planner-write-0006",
+        "causationId": null,
+        "aggregateType": "learner_planner_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000008c0001",
+        "aggregateVersion": 2
+      }
+    },
+    {
+      "name": "title-null",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000008cf006",
+        "type": "planner.task.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-07-20T05:00:00.123Z",
+        "traceId": "w8c-planner-write-0006",
+        "producer": "kpss-planner-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000008c0001",
+          "taskId": "00000000-0000-4000-8000-0000008ce001",
+          "programDayId": "00000000-0000-4000-8000-0000008cd001",
+          "cause": "appended",
+          "subjectKey": "matematik",
+          "topicKey": "temel-kavramlar",
+          "topicKeyOversize": null,
+          "type": "konu_calisma",
+          "title": null,
+          "targetQuestions": null,
+          "status": "bekliyor",
+          "carriedFromTaskId": null,
+          "carryCount": 0,
+          "sortOrder": 1,
+          "completedAt": null,
+          "cancelNote": null,
+          "createdAt": "2026-07-15T06:00:00.000002Z",
+          "updatedAt": "2026-07-15T06:00:00.000002Z",
+          "rowSha256": "eb95e87b0436d858f9867e7dcb72f5dadb2ba54ebd8c92f8ea923e13e24c2748",
+          "carryInput": null,
+          "reconcileInput": null
+        },
+        "correlationId": "w8c-planner-write-0006",
+        "causationId": null,
+        "aggregateType": "learner_planner_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000008c0001",
+        "aggregateVersion": 2
+      }
+    },
+    {
+      "name": "raw-cancel-note-text",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000008cf006",
+        "type": "planner.task.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-07-20T05:00:00.123Z",
+        "traceId": "w8c-planner-write-0006",
+        "producer": "kpss-planner-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000008c0001",
+          "taskId": "00000000-0000-4000-8000-0000008ce001",
+          "programDayId": "00000000-0000-4000-8000-0000008cd001",
+          "cause": "appended",
+          "subjectKey": "matematik",
+          "topicKey": "temel-kavramlar",
+          "topicKeyOversize": null,
+          "type": "konu_calisma",
+          "title": {
+            "sha256": "f0c5b3d5658d9a9ee8918652dfd97d21b48a04c0732552b708e8dc381af47d01",
+            "length": 38
+          },
+          "targetQuestions": null,
+          "status": "bekliyor",
+          "carriedFromTaskId": null,
+          "carryCount": 0,
+          "sortOrder": 1,
+          "completedAt": null,
+          "cancelNote": "Hastaydım",
+          "createdAt": "2026-07-15T06:00:00.000002Z",
+          "updatedAt": "2026-07-15T06:00:00.000002Z",
+          "rowSha256": "eb95e87b0436d858f9867e7dcb72f5dadb2ba54ebd8c92f8ea923e13e24c2748",
+          "carryInput": null,
+          "reconcileInput": null
+        },
+        "correlationId": "w8c-planner-write-0006",
+        "causationId": null,
+        "aggregateType": "learner_planner_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000008c0001",
+        "aggregateVersion": 2
+      }
+    },
+    {
+      "name": "title-digest-extra-property",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000008cf006",
+        "type": "planner.task.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-07-20T05:00:00.123Z",
+        "traceId": "w8c-planner-write-0006",
+        "producer": "kpss-planner-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000008c0001",
+          "taskId": "00000000-0000-4000-8000-0000008ce001",
+          "programDayId": "00000000-0000-4000-8000-0000008cd001",
+          "cause": "appended",
+          "subjectKey": "matematik",
+          "topicKey": "temel-kavramlar",
+          "topicKeyOversize": null,
+          "type": "konu_calisma",
+          "title": {
+            "sha256": "f0c5b3d5658d9a9ee8918652dfd97d21b48a04c0732552b708e8dc381af47d01",
+            "length": 38,
+            "raw": "x"
+          },
+          "targetQuestions": null,
+          "status": "bekliyor",
+          "carriedFromTaskId": null,
+          "carryCount": 0,
+          "sortOrder": 1,
+          "completedAt": null,
+          "cancelNote": null,
+          "createdAt": "2026-07-15T06:00:00.000002Z",
+          "updatedAt": "2026-07-15T06:00:00.000002Z",
+          "rowSha256": "eb95e87b0436d858f9867e7dcb72f5dadb2ba54ebd8c92f8ea923e13e24c2748",
+          "carryInput": null,
+          "reconcileInput": null
+        },
+        "correlationId": "w8c-planner-write-0006",
+        "causationId": null,
+        "aggregateType": "learner_planner_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000008c0001",
+        "aggregateVersion": 2
+      }
+    },
+    {
+      "name": "topic-key-and-oversize-both",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000008cf012",
+        "type": "planner.task.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-07-20T05:00:00.123Z",
+        "traceId": "w8c-planner-write-0012",
+        "producer": "kpss-planner-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000008c0001",
+          "taskId": "00000000-0000-4000-8000-0000008ce006",
+          "programDayId": "00000000-0000-4000-8000-0000008cd001",
+          "cause": "imported",
+          "subjectKey": "matematik",
+          "topicKey": "x",
+          "topicKeyOversize": {
+            "sha256": "7fc04680a1dda0dc100238cc5af19e9a55b0edb9026d26625ddcb2daf2964034",
+            "length": 258
+          },
+          "type": "konu_calisma",
+          "title": {
+            "sha256": "f0c5b3d5658d9a9ee8918652dfd97d21b48a04c0732552b708e8dc381af47d01",
+            "length": 38
+          },
+          "targetQuestions": null,
+          "status": "bekliyor",
+          "carriedFromTaskId": null,
+          "carryCount": 0,
+          "sortOrder": 4,
+          "completedAt": null,
+          "cancelNote": null,
+          "createdAt": "2026-07-15T06:00:00.000002Z",
+          "updatedAt": "2026-07-15T06:00:00.000002Z",
+          "rowSha256": "991c381da58c2a745776878ec07599af0b73a12b6c5493a6e698540bd3e20417",
+          "carryInput": null,
+          "reconcileInput": null
+        },
+        "correlationId": "w8c-planner-write-0012",
+        "causationId": null,
+        "aggregateType": "learner_planner_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000008c0001",
+        "aggregateVersion": 16
+      }
+    },
+    {
+      "name": "topic-key-129-code-points",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000008cf006",
+        "type": "planner.task.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-07-20T05:00:00.123Z",
+        "traceId": "w8c-planner-write-0006",
+        "producer": "kpss-planner-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000008c0001",
+          "taskId": "00000000-0000-4000-8000-0000008ce001",
+          "programDayId": "00000000-0000-4000-8000-0000008cd001",
+          "cause": "appended",
+          "subjectKey": "matematik",
+          "topicKey": "ççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççç",
+          "topicKeyOversize": null,
+          "type": "konu_calisma",
+          "title": {
+            "sha256": "f0c5b3d5658d9a9ee8918652dfd97d21b48a04c0732552b708e8dc381af47d01",
+            "length": 38
+          },
+          "targetQuestions": null,
+          "status": "bekliyor",
+          "carriedFromTaskId": null,
+          "carryCount": 0,
+          "sortOrder": 1,
+          "completedAt": null,
+          "cancelNote": null,
+          "createdAt": "2026-07-15T06:00:00.000002Z",
+          "updatedAt": "2026-07-15T06:00:00.000002Z",
+          "rowSha256": "eb95e87b0436d858f9867e7dcb72f5dadb2ba54ebd8c92f8ea923e13e24c2748",
+          "carryInput": null,
+          "reconcileInput": null
+        },
+        "correlationId": "w8c-planner-write-0006",
+        "causationId": null,
+        "aggregateType": "learner_planner_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000008c0001",
+        "aggregateVersion": 2
+      }
+    },
+    {
+      "name": "subject-key-129-code-points",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000008cf006",
+        "type": "planner.task.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-07-20T05:00:00.123Z",
+        "traceId": "w8c-planner-write-0006",
+        "producer": "kpss-planner-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000008c0001",
+          "taskId": "00000000-0000-4000-8000-0000008ce001",
+          "programDayId": "00000000-0000-4000-8000-0000008cd001",
+          "cause": "appended",
+          "subjectKey": "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "topicKey": "temel-kavramlar",
+          "topicKeyOversize": null,
+          "type": "konu_calisma",
+          "title": {
+            "sha256": "f0c5b3d5658d9a9ee8918652dfd97d21b48a04c0732552b708e8dc381af47d01",
+            "length": 38
+          },
+          "targetQuestions": null,
+          "status": "bekliyor",
+          "carriedFromTaskId": null,
+          "carryCount": 0,
+          "sortOrder": 1,
+          "completedAt": null,
+          "cancelNote": null,
+          "createdAt": "2026-07-15T06:00:00.000002Z",
+          "updatedAt": "2026-07-15T06:00:00.000002Z",
+          "rowSha256": "eb95e87b0436d858f9867e7dcb72f5dadb2ba54ebd8c92f8ea923e13e24c2748",
+          "carryInput": null,
+          "reconcileInput": null
+        },
+        "correlationId": "w8c-planner-write-0006",
+        "causationId": null,
+        "aggregateType": "learner_planner_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000008c0001",
+        "aggregateVersion": 2
+      }
+    },
+    {
+      "name": "carry-input-on-task-status-set",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000008cf007",
+        "type": "planner.task.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-07-20T05:00:00.123Z",
+        "traceId": "w8c-planner-write-0007",
+        "producer": "kpss-planner-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000008c0001",
+          "taskId": "00000000-0000-4000-8000-0000008ce002",
+          "programDayId": "00000000-0000-4000-8000-0000008cd001",
+          "cause": "task_status_set",
+          "subjectKey": "matematik",
+          "topicKey": "problemler",
+          "topicKeyOversize": null,
+          "type": "soru_cozumu",
+          "title": {
+            "sha256": "a8b55e2372bf64fb40de7a2bb49218de60c416441686010c4a7551cf9d7c4045",
+            "length": 22
+          },
+          "targetQuestions": 40,
+          "status": "devredildi",
+          "carriedFromTaskId": null,
+          "carryCount": 1,
+          "sortOrder": 2,
+          "completedAt": null,
+          "cancelNote": null,
+          "createdAt": "2026-07-15T06:00:00.000002Z",
+          "updatedAt": "2026-07-15T06:00:00.000002Z",
+          "rowSha256": "74caaddc1f0e30ae3e529658691bfd2b01abd8bf2a7739a41265549a5beb7a3b",
+          "carryInput": {
+            "completedQuestions": 12,
+            "carryCountBefore": 1,
+            "targetQuestionsBefore": 40
+          },
+          "reconcileInput": null
+        },
+        "correlationId": "w8c-planner-write-0007",
+        "causationId": null,
+        "aggregateType": "learner_planner_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000008c0001",
+        "aggregateVersion": 10
+      }
+    },
+    {
+      "name": "carry-input-on-rest-day",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000008cf007",
+        "type": "planner.task.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-07-20T05:00:00.123Z",
+        "traceId": "w8c-planner-write-0007",
+        "producer": "kpss-planner-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000008c0001",
+          "taskId": "00000000-0000-4000-8000-0000008ce002",
+          "programDayId": "00000000-0000-4000-8000-0000008cd001",
+          "cause": "rest_day",
+          "subjectKey": "matematik",
+          "topicKey": "problemler",
+          "topicKeyOversize": null,
+          "type": "soru_cozumu",
+          "title": {
+            "sha256": "a8b55e2372bf64fb40de7a2bb49218de60c416441686010c4a7551cf9d7c4045",
+            "length": 22
+          },
+          "targetQuestions": 40,
+          "status": "devredildi",
+          "carriedFromTaskId": null,
+          "carryCount": 1,
+          "sortOrder": 2,
+          "completedAt": null,
+          "cancelNote": null,
+          "createdAt": "2026-07-15T06:00:00.000002Z",
+          "updatedAt": "2026-07-15T06:00:00.000002Z",
+          "rowSha256": "74caaddc1f0e30ae3e529658691bfd2b01abd8bf2a7739a41265549a5beb7a3b",
+          "carryInput": {
+            "completedQuestions": 12,
+            "carryCountBefore": 1,
+            "targetQuestionsBefore": 40
+          },
+          "reconcileInput": null
+        },
+        "correlationId": "w8c-planner-write-0007",
+        "causationId": null,
+        "aggregateType": "learner_planner_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000008c0001",
+        "aggregateVersion": 10
+      }
+    },
+    {
+      "name": "carry-input-on-reconciled",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000008cf007",
+        "type": "planner.task.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-07-20T05:00:00.123Z",
+        "traceId": "w8c-planner-write-0007",
+        "producer": "kpss-planner-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000008c0001",
+          "taskId": "00000000-0000-4000-8000-0000008ce002",
+          "programDayId": "00000000-0000-4000-8000-0000008cd001",
+          "cause": "reconciled",
+          "subjectKey": "matematik",
+          "topicKey": "problemler",
+          "topicKeyOversize": null,
+          "type": "soru_cozumu",
+          "title": {
+            "sha256": "a8b55e2372bf64fb40de7a2bb49218de60c416441686010c4a7551cf9d7c4045",
+            "length": 22
+          },
+          "targetQuestions": 40,
+          "status": "devredildi",
+          "carriedFromTaskId": null,
+          "carryCount": 1,
+          "sortOrder": 2,
+          "completedAt": null,
+          "cancelNote": null,
+          "createdAt": "2026-07-15T06:00:00.000002Z",
+          "updatedAt": "2026-07-15T06:00:00.000002Z",
+          "rowSha256": "74caaddc1f0e30ae3e529658691bfd2b01abd8bf2a7739a41265549a5beb7a3b",
+          "carryInput": {
+            "completedQuestions": 12,
+            "carryCountBefore": 1,
+            "targetQuestionsBefore": 40
+          },
+          "reconcileInput": {
+            "progressTotal": 1
+          }
+        },
+        "correlationId": "w8c-planner-write-0007",
+        "causationId": null,
+        "aggregateType": "learner_planner_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000008c0001",
+        "aggregateVersion": 10
+      }
+    },
+    {
+      "name": "reconciled-without-input",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000008cf010",
+        "type": "planner.task.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-07-20T05:00:00.123Z",
+        "traceId": "w8c-planner-write-0010",
+        "producer": "kpss-planner-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000008c0001",
+          "taskId": "00000000-0000-4000-8000-0000008ce005",
+          "programDayId": "00000000-0000-4000-8000-0000008cd001",
+          "cause": "reconciled",
+          "subjectKey": "matematik",
+          "topicKey": "sayilar",
+          "topicKeyOversize": null,
+          "type": "soru_cozumu",
+          "title": {
+            "sha256": "c4fbeab22d7e997fa75a5802e9df15a9d9f3f8b5694097172ebc8c7fafa001bc",
+            "length": 20
+          },
+          "targetQuestions": 30,
+          "status": "tamamlandi",
+          "carriedFromTaskId": null,
+          "carryCount": 0,
+          "sortOrder": 3,
+          "completedAt": "2026-07-20T11:00:00.250000Z",
+          "cancelNote": null,
+          "createdAt": "2026-07-15T06:00:00.000002Z",
+          "updatedAt": "2026-07-15T06:00:00.000002Z",
+          "rowSha256": "a16a37b369838a7cea15b404d3ea7d4d343b556f0ff86aa9f3502779c34dcf08",
+          "carryInput": null,
+          "reconcileInput": null
+        },
+        "correlationId": "w8c-planner-write-0010",
+        "causationId": null,
+        "aggregateType": "learner_planner_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000008c0001",
+        "aggregateVersion": 14
+      }
+    },
+    {
+      "name": "reconcile-input-on-appended",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000008cf006",
+        "type": "planner.task.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-07-20T05:00:00.123Z",
+        "traceId": "w8c-planner-write-0006",
+        "producer": "kpss-planner-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000008c0001",
+          "taskId": "00000000-0000-4000-8000-0000008ce001",
+          "programDayId": "00000000-0000-4000-8000-0000008cd001",
+          "cause": "appended",
+          "subjectKey": "matematik",
+          "topicKey": "temel-kavramlar",
+          "topicKeyOversize": null,
+          "type": "konu_calisma",
+          "title": {
+            "sha256": "f0c5b3d5658d9a9ee8918652dfd97d21b48a04c0732552b708e8dc381af47d01",
+            "length": 38
+          },
+          "targetQuestions": null,
+          "status": "bekliyor",
+          "carriedFromTaskId": null,
+          "carryCount": 0,
+          "sortOrder": 1,
+          "completedAt": null,
+          "cancelNote": null,
+          "createdAt": "2026-07-15T06:00:00.000002Z",
+          "updatedAt": "2026-07-15T06:00:00.000002Z",
+          "rowSha256": "eb95e87b0436d858f9867e7dcb72f5dadb2ba54ebd8c92f8ea923e13e24c2748",
+          "carryInput": null,
+          "reconcileInput": {
+            "progressTotal": 3
+          }
+        },
+        "correlationId": "w8c-planner-write-0006",
+        "causationId": null,
+        "aggregateType": "learner_planner_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000008c0001",
+        "aggregateVersion": 2
+      }
+    },
+    {
+      "name": "reconcile-input-on-rest-day",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000008cf006",
+        "type": "planner.task.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-07-20T05:00:00.123Z",
+        "traceId": "w8c-planner-write-0006",
+        "producer": "kpss-planner-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000008c0001",
+          "taskId": "00000000-0000-4000-8000-0000008ce001",
+          "programDayId": "00000000-0000-4000-8000-0000008cd001",
+          "cause": "rest_day",
+          "subjectKey": "matematik",
+          "topicKey": "temel-kavramlar",
+          "topicKeyOversize": null,
+          "type": "konu_calisma",
+          "title": {
+            "sha256": "f0c5b3d5658d9a9ee8918652dfd97d21b48a04c0732552b708e8dc381af47d01",
+            "length": 38
+          },
+          "targetQuestions": null,
+          "status": "bekliyor",
+          "carriedFromTaskId": null,
+          "carryCount": 0,
+          "sortOrder": 1,
+          "completedAt": null,
+          "cancelNote": null,
+          "createdAt": "2026-07-15T06:00:00.000002Z",
+          "updatedAt": "2026-07-15T06:00:00.000002Z",
+          "rowSha256": "eb95e87b0436d858f9867e7dcb72f5dadb2ba54ebd8c92f8ea923e13e24c2748",
+          "carryInput": null,
+          "reconcileInput": {
+            "progressTotal": 3
+          }
+        },
+        "correlationId": "w8c-planner-write-0006",
+        "causationId": null,
+        "aggregateType": "learner_planner_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000008c0001",
+        "aggregateVersion": 2
+      }
+    },
+    {
+      "name": "carry-input-extra-property",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000008cf007",
+        "type": "planner.task.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-07-20T05:00:00.123Z",
+        "traceId": "w8c-planner-write-0007",
+        "producer": "kpss-planner-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000008c0001",
+          "taskId": "00000000-0000-4000-8000-0000008ce002",
+          "programDayId": "00000000-0000-4000-8000-0000008cd001",
+          "cause": "carryover",
+          "subjectKey": "matematik",
+          "topicKey": "problemler",
+          "topicKeyOversize": null,
+          "type": "soru_cozumu",
+          "title": {
+            "sha256": "a8b55e2372bf64fb40de7a2bb49218de60c416441686010c4a7551cf9d7c4045",
+            "length": 22
+          },
+          "targetQuestions": 40,
+          "status": "devredildi",
+          "carriedFromTaskId": null,
+          "carryCount": 1,
+          "sortOrder": 2,
+          "completedAt": null,
+          "cancelNote": null,
+          "createdAt": "2026-07-15T06:00:00.000002Z",
+          "updatedAt": "2026-07-15T06:00:00.000002Z",
+          "rowSha256": "74caaddc1f0e30ae3e529658691bfd2b01abd8bf2a7739a41265549a5beb7a3b",
+          "carryInput": {
+            "completedQuestions": 12,
+            "carryCountBefore": 1,
+            "targetQuestionsBefore": 40,
+            "decision": "carry"
+          },
+          "reconcileInput": null
+        },
+        "correlationId": "w8c-planner-write-0007",
+        "causationId": null,
+        "aggregateType": "learner_planner_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000008c0001",
+        "aggregateVersion": 10
+      }
+    },
+    {
+      "name": "carry-input-missing-field",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000008cf007",
+        "type": "planner.task.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-07-20T05:00:00.123Z",
+        "traceId": "w8c-planner-write-0007",
+        "producer": "kpss-planner-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000008c0001",
+          "taskId": "00000000-0000-4000-8000-0000008ce002",
+          "programDayId": "00000000-0000-4000-8000-0000008cd001",
+          "cause": "carryover",
+          "subjectKey": "matematik",
+          "topicKey": "problemler",
+          "topicKeyOversize": null,
+          "type": "soru_cozumu",
+          "title": {
+            "sha256": "a8b55e2372bf64fb40de7a2bb49218de60c416441686010c4a7551cf9d7c4045",
+            "length": 22
+          },
+          "targetQuestions": 40,
+          "status": "devredildi",
+          "carriedFromTaskId": null,
+          "carryCount": 1,
+          "sortOrder": 2,
+          "completedAt": null,
+          "cancelNote": null,
+          "createdAt": "2026-07-15T06:00:00.000002Z",
+          "updatedAt": "2026-07-15T06:00:00.000002Z",
+          "rowSha256": "74caaddc1f0e30ae3e529658691bfd2b01abd8bf2a7739a41265549a5beb7a3b",
+          "carryInput": {
+            "completedQuestions": 12,
+            "carryCountBefore": 1
+          },
+          "reconcileInput": null
+        },
+        "correlationId": "w8c-planner-write-0007",
+        "causationId": null,
+        "aggregateType": "learner_planner_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000008c0001",
+        "aggregateVersion": 10
+      }
+    },
+    {
+      "name": "carry-input-completed-fraction",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000008cf007",
+        "type": "planner.task.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-07-20T05:00:00.123Z",
+        "traceId": "w8c-planner-write-0007",
+        "producer": "kpss-planner-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000008c0001",
+          "taskId": "00000000-0000-4000-8000-0000008ce002",
+          "programDayId": "00000000-0000-4000-8000-0000008cd001",
+          "cause": "carryover",
+          "subjectKey": "matematik",
+          "topicKey": "problemler",
+          "topicKeyOversize": null,
+          "type": "soru_cozumu",
+          "title": {
+            "sha256": "a8b55e2372bf64fb40de7a2bb49218de60c416441686010c4a7551cf9d7c4045",
+            "length": 22
+          },
+          "targetQuestions": 40,
+          "status": "devredildi",
+          "carriedFromTaskId": null,
+          "carryCount": 1,
+          "sortOrder": 2,
+          "completedAt": null,
+          "cancelNote": null,
+          "createdAt": "2026-07-15T06:00:00.000002Z",
+          "updatedAt": "2026-07-15T06:00:00.000002Z",
+          "rowSha256": "74caaddc1f0e30ae3e529658691bfd2b01abd8bf2a7739a41265549a5beb7a3b",
+          "carryInput": {
+            "completedQuestions": 1.5,
+            "carryCountBefore": 1,
+            "targetQuestionsBefore": 40
+          },
+          "reconcileInput": null
+        },
+        "correlationId": "w8c-planner-write-0007",
+        "causationId": null,
+        "aggregateType": "learner_planner_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000008c0001",
+        "aggregateVersion": 10
+      }
+    },
+    {
+      "name": "carry-input-completed-unsafe",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000008cf007",
+        "type": "planner.task.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-07-20T05:00:00.123Z",
+        "traceId": "w8c-planner-write-0007",
+        "producer": "kpss-planner-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000008c0001",
+          "taskId": "00000000-0000-4000-8000-0000008ce002",
+          "programDayId": "00000000-0000-4000-8000-0000008cd001",
+          "cause": "carryover",
+          "subjectKey": "matematik",
+          "topicKey": "problemler",
+          "topicKeyOversize": null,
+          "type": "soru_cozumu",
+          "title": {
+            "sha256": "a8b55e2372bf64fb40de7a2bb49218de60c416441686010c4a7551cf9d7c4045",
+            "length": 22
+          },
+          "targetQuestions": 40,
+          "status": "devredildi",
+          "carriedFromTaskId": null,
+          "carryCount": 1,
+          "sortOrder": 2,
+          "completedAt": null,
+          "cancelNote": null,
+          "createdAt": "2026-07-15T06:00:00.000002Z",
+          "updatedAt": "2026-07-15T06:00:00.000002Z",
+          "rowSha256": "74caaddc1f0e30ae3e529658691bfd2b01abd8bf2a7739a41265549a5beb7a3b",
+          "carryInput": {
+            "completedQuestions": 9007199254740992,
+            "carryCountBefore": 1,
+            "targetQuestionsBefore": 40
+          },
+          "reconcileInput": null
+        },
+        "correlationId": "w8c-planner-write-0007",
+        "causationId": null,
+        "aggregateType": "learner_planner_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000008c0001",
+        "aggregateVersion": 10
+      }
+    },
+    {
+      "name": "reconcile-input-total-string",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000008cf010",
+        "type": "planner.task.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-07-20T05:00:00.123Z",
+        "traceId": "w8c-planner-write-0010",
+        "producer": "kpss-planner-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000008c0001",
+          "taskId": "00000000-0000-4000-8000-0000008ce005",
+          "programDayId": "00000000-0000-4000-8000-0000008cd001",
+          "cause": "reconciled",
+          "subjectKey": "matematik",
+          "topicKey": "sayilar",
+          "topicKeyOversize": null,
+          "type": "soru_cozumu",
+          "title": {
+            "sha256": "c4fbeab22d7e997fa75a5802e9df15a9d9f3f8b5694097172ebc8c7fafa001bc",
+            "length": 20
+          },
+          "targetQuestions": 30,
+          "status": "tamamlandi",
+          "carriedFromTaskId": null,
+          "carryCount": 0,
+          "sortOrder": 3,
+          "completedAt": "2026-07-20T11:00:00.250000Z",
+          "cancelNote": null,
+          "createdAt": "2026-07-15T06:00:00.000002Z",
+          "updatedAt": "2026-07-15T06:00:00.000002Z",
+          "rowSha256": "a16a37b369838a7cea15b404d3ea7d4d343b556f0ff86aa9f3502779c34dcf08",
+          "carryInput": null,
+          "reconcileInput": {
+            "progressTotal": "31"
+          }
+        },
+        "correlationId": "w8c-planner-write-0010",
+        "causationId": null,
+        "aggregateType": "learner_planner_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000008c0001",
+        "aggregateVersion": 14
+      }
+    },
+    {
+      "name": "missing-carry-input-key",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000008cf006",
+        "type": "planner.task.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-07-20T05:00:00.123Z",
+        "traceId": "w8c-planner-write-0006",
+        "producer": "kpss-planner-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000008c0001",
+          "taskId": "00000000-0000-4000-8000-0000008ce001",
+          "programDayId": "00000000-0000-4000-8000-0000008cd001",
+          "cause": "appended",
+          "subjectKey": "matematik",
+          "topicKey": "temel-kavramlar",
+          "topicKeyOversize": null,
+          "type": "konu_calisma",
+          "title": {
+            "sha256": "f0c5b3d5658d9a9ee8918652dfd97d21b48a04c0732552b708e8dc381af47d01",
+            "length": 38
+          },
+          "targetQuestions": null,
+          "status": "bekliyor",
+          "carriedFromTaskId": null,
+          "carryCount": 0,
+          "sortOrder": 1,
+          "completedAt": null,
+          "cancelNote": null,
+          "createdAt": "2026-07-15T06:00:00.000002Z",
+          "updatedAt": "2026-07-15T06:00:00.000002Z",
+          "rowSha256": "eb95e87b0436d858f9867e7dcb72f5dadb2ba54ebd8c92f8ea923e13e24c2748",
+          "reconcileInput": null
+        },
+        "correlationId": "w8c-planner-write-0006",
+        "causationId": null,
+        "aggregateType": "learner_planner_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000008c0001",
+        "aggregateVersion": 2
+      }
+    },
+    {
+      "name": "type-33-code-points",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000008cf006",
+        "type": "planner.task.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-07-20T05:00:00.123Z",
+        "traceId": "w8c-planner-write-0006",
+        "producer": "kpss-planner-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000008c0001",
+          "taskId": "00000000-0000-4000-8000-0000008ce001",
+          "programDayId": "00000000-0000-4000-8000-0000008cd001",
+          "cause": "appended",
+          "subjectKey": "matematik",
+          "topicKey": "temel-kavramlar",
+          "topicKeyOversize": null,
+          "type": "ççççççççççççççççççççççççççççççççç",
+          "title": {
+            "sha256": "f0c5b3d5658d9a9ee8918652dfd97d21b48a04c0732552b708e8dc381af47d01",
+            "length": 38
+          },
+          "targetQuestions": null,
+          "status": "bekliyor",
+          "carriedFromTaskId": null,
+          "carryCount": 0,
+          "sortOrder": 1,
+          "completedAt": null,
+          "cancelNote": null,
+          "createdAt": "2026-07-15T06:00:00.000002Z",
+          "updatedAt": "2026-07-15T06:00:00.000002Z",
+          "rowSha256": "eb95e87b0436d858f9867e7dcb72f5dadb2ba54ebd8c92f8ea923e13e24c2748",
+          "carryInput": null,
+          "reconcileInput": null
+        },
+        "correlationId": "w8c-planner-write-0006",
+        "causationId": null,
+        "aggregateType": "learner_planner_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000008c0001",
+        "aggregateVersion": 2
+      }
+    },
+    {
+      "name": "status-null",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000008cf006",
+        "type": "planner.task.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-07-20T05:00:00.123Z",
+        "traceId": "w8c-planner-write-0006",
+        "producer": "kpss-planner-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000008c0001",
+          "taskId": "00000000-0000-4000-8000-0000008ce001",
+          "programDayId": "00000000-0000-4000-8000-0000008cd001",
+          "cause": "appended",
+          "subjectKey": "matematik",
+          "topicKey": "temel-kavramlar",
+          "topicKeyOversize": null,
+          "type": "konu_calisma",
+          "title": {
+            "sha256": "f0c5b3d5658d9a9ee8918652dfd97d21b48a04c0732552b708e8dc381af47d01",
+            "length": 38
+          },
+          "targetQuestions": null,
+          "status": null,
+          "carriedFromTaskId": null,
+          "carryCount": 0,
+          "sortOrder": 1,
+          "completedAt": null,
+          "cancelNote": null,
+          "createdAt": "2026-07-15T06:00:00.000002Z",
+          "updatedAt": "2026-07-15T06:00:00.000002Z",
+          "rowSha256": "eb95e87b0436d858f9867e7dcb72f5dadb2ba54ebd8c92f8ea923e13e24c2748",
+          "carryInput": null,
+          "reconcileInput": null
+        },
+        "correlationId": "w8c-planner-write-0006",
+        "causationId": null,
+        "aggregateType": "learner_planner_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000008c0001",
+        "aggregateVersion": 2
+      }
+    },
+    {
+      "name": "carry-count-32768",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000008cf006",
+        "type": "planner.task.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-07-20T05:00:00.123Z",
+        "traceId": "w8c-planner-write-0006",
+        "producer": "kpss-planner-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000008c0001",
+          "taskId": "00000000-0000-4000-8000-0000008ce001",
+          "programDayId": "00000000-0000-4000-8000-0000008cd001",
+          "cause": "appended",
+          "subjectKey": "matematik",
+          "topicKey": "temel-kavramlar",
+          "topicKeyOversize": null,
+          "type": "konu_calisma",
+          "title": {
+            "sha256": "f0c5b3d5658d9a9ee8918652dfd97d21b48a04c0732552b708e8dc381af47d01",
+            "length": 38
+          },
+          "targetQuestions": null,
+          "status": "bekliyor",
+          "carriedFromTaskId": null,
+          "carryCount": 32768,
+          "sortOrder": 1,
+          "completedAt": null,
+          "cancelNote": null,
+          "createdAt": "2026-07-15T06:00:00.000002Z",
+          "updatedAt": "2026-07-15T06:00:00.000002Z",
+          "rowSha256": "eb95e87b0436d858f9867e7dcb72f5dadb2ba54ebd8c92f8ea923e13e24c2748",
+          "carryInput": null,
+          "reconcileInput": null
+        },
+        "correlationId": "w8c-planner-write-0006",
+        "causationId": null,
+        "aggregateType": "learner_planner_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000008c0001",
+        "aggregateVersion": 2
+      }
+    },
+    {
+      "name": "target-questions-fraction",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000008cf006",
+        "type": "planner.task.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-07-20T05:00:00.123Z",
+        "traceId": "w8c-planner-write-0006",
+        "producer": "kpss-planner-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000008c0001",
+          "taskId": "00000000-0000-4000-8000-0000008ce001",
+          "programDayId": "00000000-0000-4000-8000-0000008cd001",
+          "cause": "appended",
+          "subjectKey": "matematik",
+          "topicKey": "temel-kavramlar",
+          "topicKeyOversize": null,
+          "type": "konu_calisma",
+          "title": {
+            "sha256": "f0c5b3d5658d9a9ee8918652dfd97d21b48a04c0732552b708e8dc381af47d01",
+            "length": 38
+          },
+          "targetQuestions": 1.5,
+          "status": "bekliyor",
+          "carriedFromTaskId": null,
+          "carryCount": 0,
+          "sortOrder": 1,
+          "completedAt": null,
+          "cancelNote": null,
+          "createdAt": "2026-07-15T06:00:00.000002Z",
+          "updatedAt": "2026-07-15T06:00:00.000002Z",
+          "rowSha256": "eb95e87b0436d858f9867e7dcb72f5dadb2ba54ebd8c92f8ea923e13e24c2748",
+          "carryInput": null,
+          "reconcileInput": null
+        },
+        "correlationId": "w8c-planner-write-0006",
+        "causationId": null,
+        "aggregateType": "learner_planner_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000008c0001",
+        "aggregateVersion": 2
+      }
+    },
+    {
+      "name": "completed-at-milliseconds-only",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000008cf006",
+        "type": "planner.task.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-07-20T05:00:00.123Z",
+        "traceId": "w8c-planner-write-0006",
+        "producer": "kpss-planner-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000008c0001",
+          "taskId": "00000000-0000-4000-8000-0000008ce001",
+          "programDayId": "00000000-0000-4000-8000-0000008cd001",
+          "cause": "appended",
+          "subjectKey": "matematik",
+          "topicKey": "temel-kavramlar",
+          "topicKeyOversize": null,
+          "type": "konu_calisma",
+          "title": {
+            "sha256": "f0c5b3d5658d9a9ee8918652dfd97d21b48a04c0732552b708e8dc381af47d01",
+            "length": 38
+          },
+          "targetQuestions": null,
+          "status": "bekliyor",
+          "carriedFromTaskId": null,
+          "carryCount": 0,
+          "sortOrder": 1,
+          "completedAt": "2026-07-20T11:00:00.250Z",
+          "cancelNote": null,
+          "createdAt": "2026-07-15T06:00:00.000002Z",
+          "updatedAt": "2026-07-15T06:00:00.000002Z",
+          "rowSha256": "eb95e87b0436d858f9867e7dcb72f5dadb2ba54ebd8c92f8ea923e13e24c2748",
+          "carryInput": null,
+          "reconcileInput": null
+        },
+        "correlationId": "w8c-planner-write-0006",
+        "causationId": null,
+        "aggregateType": "learner_planner_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000008c0001",
+        "aggregateVersion": 2
+      }
+    },
+    {
+      "name": "created-at-null",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000008cf006",
+        "type": "planner.task.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-07-20T05:00:00.123Z",
+        "traceId": "w8c-planner-write-0006",
+        "producer": "kpss-planner-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000008c0001",
+          "taskId": "00000000-0000-4000-8000-0000008ce001",
+          "programDayId": "00000000-0000-4000-8000-0000008cd001",
+          "cause": "appended",
+          "subjectKey": "matematik",
+          "topicKey": "temel-kavramlar",
+          "topicKeyOversize": null,
+          "type": "konu_calisma",
+          "title": {
+            "sha256": "f0c5b3d5658d9a9ee8918652dfd97d21b48a04c0732552b708e8dc381af47d01",
+            "length": 38
+          },
+          "targetQuestions": null,
+          "status": "bekliyor",
+          "carriedFromTaskId": null,
+          "carryCount": 0,
+          "sortOrder": 1,
+          "completedAt": null,
+          "cancelNote": null,
+          "createdAt": null,
+          "updatedAt": "2026-07-15T06:00:00.000002Z",
+          "rowSha256": "eb95e87b0436d858f9867e7dcb72f5dadb2ba54ebd8c92f8ea923e13e24c2748",
+          "carryInput": null,
+          "reconcileInput": null
+        },
+        "correlationId": "w8c-planner-write-0006",
+        "causationId": null,
+        "aggregateType": "learner_planner_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000008c0001",
+        "aggregateVersion": 2
+      }
+    },
+    {
+      "name": "carried-from-not-uuid",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000008cf006",
+        "type": "planner.task.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-07-20T05:00:00.123Z",
+        "traceId": "w8c-planner-write-0006",
+        "producer": "kpss-planner-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000008c0001",
+          "taskId": "00000000-0000-4000-8000-0000008ce001",
+          "programDayId": "00000000-0000-4000-8000-0000008cd001",
+          "cause": "appended",
+          "subjectKey": "matematik",
+          "topicKey": "temel-kavramlar",
+          "topicKeyOversize": null,
+          "type": "konu_calisma",
+          "title": {
+            "sha256": "f0c5b3d5658d9a9ee8918652dfd97d21b48a04c0732552b708e8dc381af47d01",
+            "length": 38
+          },
+          "targetQuestions": null,
+          "status": "bekliyor",
+          "carriedFromTaskId": "task-1",
+          "carryCount": 0,
+          "sortOrder": 1,
+          "completedAt": null,
+          "cancelNote": null,
+          "createdAt": "2026-07-15T06:00:00.000002Z",
+          "updatedAt": "2026-07-15T06:00:00.000002Z",
+          "rowSha256": "eb95e87b0436d858f9867e7dcb72f5dadb2ba54ebd8c92f8ea923e13e24c2748",
+          "carryInput": null,
+          "reconcileInput": null
+        },
+        "correlationId": "w8c-planner-write-0006",
+        "causationId": null,
+        "aggregateType": "learner_planner_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000008c0001",
+        "aggregateVersion": 2
+      }
+    },
+    {
+      "name": "row-sha-missing",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000008cf006",
+        "type": "planner.task.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-07-20T05:00:00.123Z",
+        "traceId": "w8c-planner-write-0006",
+        "producer": "kpss-planner-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000008c0001",
+          "taskId": "00000000-0000-4000-8000-0000008ce001",
+          "programDayId": "00000000-0000-4000-8000-0000008cd001",
+          "cause": "appended",
+          "subjectKey": "matematik",
+          "topicKey": "temel-kavramlar",
+          "topicKeyOversize": null,
+          "type": "konu_calisma",
+          "title": {
+            "sha256": "f0c5b3d5658d9a9ee8918652dfd97d21b48a04c0732552b708e8dc381af47d01",
+            "length": 38
+          },
+          "targetQuestions": null,
+          "status": "bekliyor",
+          "carriedFromTaskId": null,
+          "carryCount": 0,
+          "sortOrder": 1,
+          "completedAt": null,
+          "cancelNote": null,
+          "createdAt": "2026-07-15T06:00:00.000002Z",
+          "updatedAt": "2026-07-15T06:00:00.000002Z",
+          "carryInput": null,
+          "reconcileInput": null
+        },
+        "correlationId": "w8c-planner-write-0006",
+        "causationId": null,
+        "aggregateType": "learner_planner_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000008c0001",
+        "aggregateVersion": 2
+      }
+    },
+    {
+      "name": "row-sha-uppercase",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000008cf006",
+        "type": "planner.task.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-07-20T05:00:00.123Z",
+        "traceId": "w8c-planner-write-0006",
+        "producer": "kpss-planner-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000008c0001",
+          "taskId": "00000000-0000-4000-8000-0000008ce001",
+          "programDayId": "00000000-0000-4000-8000-0000008cd001",
+          "cause": "appended",
+          "subjectKey": "matematik",
+          "topicKey": "temel-kavramlar",
+          "topicKeyOversize": null,
+          "type": "konu_calisma",
+          "title": {
+            "sha256": "f0c5b3d5658d9a9ee8918652dfd97d21b48a04c0732552b708e8dc381af47d01",
+            "length": 38
+          },
+          "targetQuestions": null,
+          "status": "bekliyor",
+          "carriedFromTaskId": null,
+          "carryCount": 0,
+          "sortOrder": 1,
+          "completedAt": null,
+          "cancelNote": null,
+          "createdAt": "2026-07-15T06:00:00.000002Z",
+          "updatedAt": "2026-07-15T06:00:00.000002Z",
+          "rowSha256": "EB95E87B0436D858F9867E7DCB72F5DADB2BA54EBD8C92F8EA923E13E24C2748",
+          "carryInput": null,
+          "reconcileInput": null
+        },
+        "correlationId": "w8c-planner-write-0006",
+        "causationId": null,
+        "aggregateType": "learner_planner_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000008c0001",
+        "aggregateVersion": 2
+      }
+    }
+  ],
+  "digestMismatch": [
+    {
+      "name": "row-sha-of-another-row",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000008cf006",
+        "type": "planner.task.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-07-20T05:00:00.123Z",
+        "traceId": "w8c-planner-write-0006",
+        "producer": "kpss-planner-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000008c0001",
+          "taskId": "00000000-0000-4000-8000-0000008ce001",
+          "programDayId": "00000000-0000-4000-8000-0000008cd001",
+          "cause": "appended",
+          "subjectKey": "matematik",
+          "topicKey": "temel-kavramlar",
+          "topicKeyOversize": null,
+          "type": "konu_calisma",
+          "title": {
+            "sha256": "f0c5b3d5658d9a9ee8918652dfd97d21b48a04c0732552b708e8dc381af47d01",
+            "length": 38
+          },
+          "targetQuestions": null,
+          "status": "bekliyor",
+          "carriedFromTaskId": null,
+          "carryCount": 0,
+          "sortOrder": 1,
+          "completedAt": null,
+          "cancelNote": null,
+          "createdAt": "2026-07-15T06:00:00.000002Z",
+          "updatedAt": "2026-07-15T06:00:00.000002Z",
+          "rowSha256": "74caaddc1f0e30ae3e529658691bfd2b01abd8bf2a7739a41265549a5beb7a3b",
+          "carryInput": null,
+          "reconcileInput": null
+        },
+        "correlationId": "w8c-planner-write-0006",
+        "causationId": null,
+        "aggregateType": "learner_planner_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000008c0001",
+        "aggregateVersion": 2
+      }
+    },
+    {
+      "name": "status-changed-without-new-digest",
+      "envelope": {
+        "eventId": "00000000-0000-4000-8000-0000008cf006",
+        "type": "planner.task.state.changed",
+        "version": "1.0.0",
+        "occurredAt": "2026-07-20T05:00:00.123Z",
+        "traceId": "w8c-planner-write-0006",
+        "producer": "kpss-planner-api",
+        "payload": {
+          "userId": "00000000-0000-4000-8000-0000008c0001",
+          "taskId": "00000000-0000-4000-8000-0000008ce001",
+          "programDayId": "00000000-0000-4000-8000-0000008cd001",
+          "cause": "appended",
+          "subjectKey": "matematik",
+          "topicKey": "temel-kavramlar",
+          "topicKeyOversize": null,
+          "type": "konu_calisma",
+          "title": {
+            "sha256": "f0c5b3d5658d9a9ee8918652dfd97d21b48a04c0732552b708e8dc381af47d01",
+            "length": 38
+          },
+          "targetQuestions": null,
+          "status": "tamamlandi",
+          "carriedFromTaskId": null,
+          "carryCount": 0,
+          "sortOrder": 1,
+          "completedAt": null,
+          "cancelNote": null,
+          "createdAt": "2026-07-15T06:00:00.000002Z",
+          "updatedAt": "2026-07-15T06:00:00.000002Z",
+          "rowSha256": "eb95e87b0436d858f9867e7dcb72f5dadb2ba54ebd8c92f8ea923e13e24c2748",
+          "carryInput": null,
+          "reconcileInput": null
+        },
+        "correlationId": "w8c-planner-write-0006",
+        "causationId": null,
+        "aggregateType": "learner_planner_facts",
+        "aggregateId": "00000000-0000-4000-8000-0000008c0001",
+        "aggregateVersion": 2
+      }
+    }
+  ]
+}

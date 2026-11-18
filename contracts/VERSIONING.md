@@ -280,6 +280,29 @@ fails a legacy write. Closing one of them (an enum, a CHECK range, a placeholder
 change and is rejected (D-W7-26). `cause` (`topic.progress.changed`) and `change`
 (`sr.review.recorded`) are producer-defined and closed; a new value is a new version.
 
+### Explicit exception — the closed Wave 8 Planner facts and baseline (W8-C)
+
+`docs/architecture/WAVE8_EXECUTION_BRIEF.md` §4 "W8-C" (T4, T6, T19, T22, D-W8-2) fixes these shapes
+CLOSED (`additionalProperties: false`), so that no raw free text (`title`, `cancel_note`, `note`,
+`edit_note`), no raw oversize topic key and no extra legacy column can ride the Planner outbox (every
+fact stays <= 8 192 bytes), and so that the baseline page carries exactly the legacy columns and no
+Preparation key:
+
+- the two fact payloads `PlannerProgramDayStateChangedPayload`, `PlannerTaskStateChangedPayload` and
+  the recorded inputs `PlannerTaskCarryInput`, `PlannerTaskReconcileInput` (each `null` when not
+  recorded; the couplings are `dependentSchemas` on the task payload). The two envelopes stay open
+  (tolerant reader) on top of `EventEnvelope`;
+- every object `$def` of `queries/planner.get-planner-baseline.v1.json` (request, response,
+  learner, day row, task row).
+
+A field added to any of these later is a **deliberate contract change** (a new versioned file), never
+an additive one; so is a change of the row-state field set or the canonical JSON rules behind
+`rowSha256` (`planner.row-digest.v1`). The OPPOSITE holds for the legacy VALUE domains (T22): `phase` /
+`type` / `status` are OPEN 0-32 code-point strings, SMALLINT columns the full -32768..32767 range (no
+1..82 day-number range) and dates fixed-width text or `UNREPRESENTABLE`, so a new legacy value is never
+a contract change and never fails a legacy write. `cause` (`PlannerFactCause`) is producer-defined and
+closed; a new value is a new version.
+
 ## Breaking change — NEW versioned file
 
 - remove or rename a field, or make an optional field required;

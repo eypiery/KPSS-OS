@@ -92,14 +92,16 @@ beforeAll(async () => {
 
 // ---------------------------------------------------------------------------------------------------------------------
 describe("W6-C (a) — the four Wave 6 modules are registered, indexed, generated and in the manifest", () => {
-  it("every module is registered and covered, MODULE_ORDER holds 69 modules (59 at W6-C) ending with the W6-C queries", async () => {
+  it("every module is registered and covered, MODULE_ORDER holds 72 modules (59 at W6-C) ending with the W6-C queries", async () => {
     const reg = await loadRegistry();
     for (const rel of W6C_MODULES) expect(reg.byId.has(id(rel)), rel).toBe(true);
     expect(() => assertRegistryCoverage(reg)).not.toThrow();
     // 59 at W6-C; W11-C (WAVE11_EXECUTION_BRIEF §4) added two events and one command (no query), so the W6-C queries stay last.
     // W7-C (WAVE7_EXECUTION_BRIEF §4) added one shared module, five events and one query, the query placed next to the other
     // progress snapshot queries, so the W6-C queries still stay last: 62 -> 69.
-    expect(MODULE_ORDER).toHaveLength(69);
+    // W8-C (WAVE8_EXECUTION_BRIEF §4) added two events and one query, the query placed next to the planner day snapshot
+    // query, so the W6-C queries still stay last: 69 -> 72.
+    expect(MODULE_ORDER).toHaveLength(72);
     for (const rel of W6C_MODULES) expect(MODULE_ORDER, rel).toContain(rel);
     expect(MODULE_ORDER.slice(-2)).toEqual(W6C_MODULES.slice(2));
   });

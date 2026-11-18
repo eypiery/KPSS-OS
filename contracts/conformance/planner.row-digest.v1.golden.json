@@ -1,0 +1,432 @@
+{
+  "contract": "planner.row-digest",
+  "contractVersion": 1,
+  "note": "Shared GOLDEN of the Planner `row_sha256` (W8-C, WAVE8_EXECUTION_BRIEF §2 T6) for the TS reference (packages/contracts/src/planner-row-digest.ts), planner-api (W8-B baseline rows, W8-P facts) and Java (W8-D `PlannerRowDigest`). Each vector gives the ROW STATE, its exact canonical JSON and the digest; every implementation must reproduce `canonicalJson` byte for byte and `rowSha256` exactly. `topicKeyForms` pins the T2 / T19 topic-key mapping (inline at <= 128 Unicode code points, else null + TextDigest of the raw UTF-8 bytes). Synthetic identifiers only.",
+  "rules": {
+    "digest": "rowSha256 = lowercase hex SHA-256 of the UTF-8 bytes of canonicalJson(rowState)",
+    "canonicalJson": "planner-api services/planner-api/src/events/canonical-json.ts: object keys sorted recursively with Array.prototype.sort() (UTF-16 code unit order; all keys are ASCII), arrays in order, ECMAScript JSON.stringify without whitespace: '\"' -> '\\\"', '\\\\' -> '\\\\\\\\', U+0008 '\\\\b', U+0009 '\\\\t', U+000A '\\\\n', U+000C '\\\\f', U+000D '\\\\r', any other code point below U+0020 -> '\\\\u00xx' (lowercase hex), every other code point (U+007F, U+2028, U+2029, non-BMP) literal UTF-8; integers in plain decimal, booleans and null as literals",
+    "programDayRowState": [
+      "userId",
+      "programDayId",
+      "dayDate",
+      "dayNumber",
+      "phase",
+      "isBuffer",
+      "isExamDay",
+      "isRestDay",
+      "note",
+      "editNote",
+      "editedAt",
+      "closedAt",
+      "createdAt",
+      "updatedAt"
+    ],
+    "taskRowState": [
+      "userId",
+      "taskId",
+      "programDayId",
+      "subjectKey",
+      "topicKey",
+      "topicKeyOversize",
+      "type",
+      "title",
+      "targetQuestions",
+      "status",
+      "carriedFromTaskId",
+      "carryCount",
+      "sortOrder",
+      "completedAt",
+      "cancelNote",
+      "createdAt",
+      "updatedAt"
+    ],
+    "textDigest": "free text (note, editNote, title, cancelNote) and an oversize topic key enter as TextDigest {sha256: lowercase hex SHA-256 of the UTF-8 bytes, length: UTF-8 byte count}; null iff SQL NULL",
+    "fromFact": "row state = the fact payload without cause, rowSha256 (task: also carryInput, reconcileInput)",
+    "fromBaseline": "row state = {userId: the learner's userId, ...the row's columns}, with note/editNote/title/cancelNote replaced by noteDigest/editNoteDigest/titleDigest/cancelNoteDigest"
+  },
+  "vectors": [
+    {
+      "name": "day-live",
+      "kind": "programDay",
+      "rowState": {
+        "userId": "00000000-0000-4000-8000-0000008c0001",
+        "programDayId": "00000000-0000-4000-8000-0000008cd001",
+        "dayDate": "2026-07-20",
+        "dayNumber": 6,
+        "phase": "temel",
+        "isBuffer": false,
+        "isExamDay": false,
+        "isRestDay": false,
+        "note": null,
+        "editNote": null,
+        "editedAt": null,
+        "closedAt": null,
+        "createdAt": "2026-07-15T06:00:00.000001Z",
+        "updatedAt": "2026-07-15T06:00:00.000001Z"
+      },
+      "canonicalJson": "{\"closedAt\":null,\"createdAt\":\"2026-07-15T06:00:00.000001Z\",\"dayDate\":\"2026-07-20\",\"dayNumber\":6,\"editNote\":null,\"editedAt\":null,\"isBuffer\":false,\"isExamDay\":false,\"isRestDay\":false,\"note\":null,\"phase\":\"temel\",\"programDayId\":\"00000000-0000-4000-8000-0000008cd001\",\"updatedAt\":\"2026-07-15T06:00:00.000001Z\",\"userId\":\"00000000-0000-4000-8000-0000008c0001\"}",
+      "canonicalJsonUtf8Bytes": 353,
+      "rowSha256": "d9ae78c9fb40a045d8ac3ea1a3036b8437c111b1784e6b1fe7b1211b02a5ca4d"
+    },
+    {
+      "name": "day-sealed-with-notes",
+      "kind": "programDay",
+      "rowState": {
+        "userId": "00000000-0000-4000-8000-0000008c0001",
+        "programDayId": "00000000-0000-4000-8000-0000008cd002",
+        "dayDate": "2026-07-19",
+        "dayNumber": 5,
+        "phase": "temel",
+        "isBuffer": false,
+        "isExamDay": false,
+        "isRestDay": false,
+        "note": {
+          "sha256": "6f054126536f5c58ae6789b2d4dac673a1a6c0cb98f2b69f3b4d39680c283b87",
+          "length": 38
+        },
+        "editNote": {
+          "sha256": "392a3c7fc1485e1b1b84eed875dc4b083c5100c82b85556bfad9820e8f0b7cf4",
+          "length": 15
+        },
+        "editedAt": "2026-07-19T18:10:00.500000Z",
+        "closedAt": "2026-07-20T00:05:00.000000Z",
+        "createdAt": "2026-07-15T06:00:00.000001Z",
+        "updatedAt": "2026-07-20T00:05:00.000000Z"
+      },
+      "canonicalJson": "{\"closedAt\":\"2026-07-20T00:05:00.000000Z\",\"createdAt\":\"2026-07-15T06:00:00.000001Z\",\"dayDate\":\"2026-07-19\",\"dayNumber\":5,\"editNote\":{\"length\":15,\"sha256\":\"392a3c7fc1485e1b1b84eed875dc4b083c5100c82b85556bfad9820e8f0b7cf4\"},\"editedAt\":\"2026-07-19T18:10:00.500000Z\",\"isBuffer\":false,\"isExamDay\":false,\"isRestDay\":false,\"note\":{\"length\":38,\"sha256\":\"6f054126536f5c58ae6789b2d4dac673a1a6c0cb98f2b69f3b4d39680c283b87\"},\"phase\":\"temel\",\"programDayId\":\"00000000-0000-4000-8000-0000008cd002\",\"updatedAt\":\"2026-07-20T00:05:00.000000Z\",\"userId\":\"00000000-0000-4000-8000-0000008c0001\"}",
+      "canonicalJsonUtf8Bytes": 573,
+      "rowSha256": "3cf9a175fc48ec623f2c4858091dec003f2db8e1840ef5ed772841c78d27b77a"
+    },
+    {
+      "name": "day-t22-unrepresentable",
+      "kind": "programDay",
+      "rowState": {
+        "userId": "00000000-0000-4000-8000-0000008c0001",
+        "programDayId": "00000000-0000-4000-8000-0000008cd003",
+        "dayDate": "UNREPRESENTABLE",
+        "dayNumber": 83,
+        "phase": "",
+        "isBuffer": false,
+        "isExamDay": false,
+        "isRestDay": false,
+        "note": {
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "length": 0
+        },
+        "editNote": null,
+        "editedAt": "UNREPRESENTABLE",
+        "closedAt": "UNREPRESENTABLE",
+        "createdAt": "UNREPRESENTABLE",
+        "updatedAt": "UNREPRESENTABLE"
+      },
+      "canonicalJson": "{\"closedAt\":\"UNREPRESENTABLE\",\"createdAt\":\"UNREPRESENTABLE\",\"dayDate\":\"UNREPRESENTABLE\",\"dayNumber\":83,\"editNote\":null,\"editedAt\":\"UNREPRESENTABLE\",\"isBuffer\":false,\"isExamDay\":false,\"isRestDay\":false,\"note\":{\"length\":0,\"sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\"},\"phase\":\"\",\"programDayId\":\"00000000-0000-4000-8000-0000008cd003\",\"updatedAt\":\"UNREPRESENTABLE\",\"userId\":\"00000000-0000-4000-8000-0000008c0001\"}",
+      "canonicalJsonUtf8Bytes": 440,
+      "rowSha256": "fb151e45088205923cce579eb2b17f3a2462aeb61d4fe1f681e74064a5b781b4"
+    },
+    {
+      "name": "day-imported-smallint-min",
+      "kind": "programDay",
+      "rowState": {
+        "userId": "00000000-0000-4000-8000-0000008c0001",
+        "programDayId": "00000000-0000-4000-8000-0000008cd004",
+        "dayDate": "0001-01-01",
+        "dayNumber": -32768,
+        "phase": "bilinmeyen-faz",
+        "isBuffer": true,
+        "isExamDay": true,
+        "isRestDay": false,
+        "note": null,
+        "editNote": null,
+        "editedAt": null,
+        "closedAt": "2026-07-18T23:59:59.999999Z",
+        "createdAt": "2026-07-15T06:00:00.000001Z",
+        "updatedAt": "2026-07-15T06:00:00.000001Z"
+      },
+      "canonicalJson": "{\"closedAt\":\"2026-07-18T23:59:59.999999Z\",\"createdAt\":\"2026-07-15T06:00:00.000001Z\",\"dayDate\":\"0001-01-01\",\"dayNumber\":-32768,\"editNote\":null,\"editedAt\":null,\"isBuffer\":true,\"isExamDay\":true,\"isRestDay\":false,\"note\":null,\"phase\":\"bilinmeyen-faz\",\"programDayId\":\"00000000-0000-4000-8000-0000008cd004\",\"updatedAt\":\"2026-07-15T06:00:00.000001Z\",\"userId\":\"00000000-0000-4000-8000-0000008c0001\"}",
+      "canonicalJsonUtf8Bytes": 390,
+      "rowSha256": "657ef9e78847d305e25cf02474c6c188f265841ddc33a24e7b2b01e8db0b7401"
+    },
+    {
+      "name": "day-json-escapes-and-non-bmp",
+      "kind": "programDay",
+      "rowState": {
+        "userId": "00000000-0000-4000-8000-0000008c0001",
+        "programDayId": "00000000-0000-4000-8000-0000008cd020",
+        "dayDate": "2026-07-20",
+        "dayNumber": 6,
+        "phase": "q\"b\\s\u0001\n\t\u001f 😀çğış",
+        "isBuffer": false,
+        "isExamDay": false,
+        "isRestDay": false,
+        "note": {
+          "sha256": "824c31d49e7b4d2afd89418d14999262733c9886706709ba2efe21195fc5c8d9",
+          "length": 16
+        },
+        "editNote": {
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "length": 0
+        },
+        "editedAt": null,
+        "closedAt": null,
+        "createdAt": "2026-07-15T06:00:00.000001Z",
+        "updatedAt": "2026-07-15T06:00:00.000001Z"
+      },
+      "canonicalJson": "{\"closedAt\":null,\"createdAt\":\"2026-07-15T06:00:00.000001Z\",\"dayDate\":\"2026-07-20\",\"dayNumber\":6,\"editNote\":{\"length\":0,\"sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\"},\"editedAt\":null,\"isBuffer\":false,\"isExamDay\":false,\"isRestDay\":false,\"note\":{\"length\":16,\"sha256\":\"824c31d49e7b4d2afd89418d14999262733c9886706709ba2efe21195fc5c8d9\"},\"phase\":\"q\\\"b\\\\s\\u0001\\n\\t\\u001f 😀çğış\",\"programDayId\":\"00000000-0000-4000-8000-0000008cd020\",\"updatedAt\":\"2026-07-15T06:00:00.000001Z\",\"userId\":\"00000000-0000-4000-8000-0000008c0001\"}",
+      "canonicalJsonUtf8Bytes": 556,
+      "rowSha256": "1281ff09dfcd91e41b86f329848a85275cb532fb0f07e6ee65a5094f524c2cf8"
+    },
+    {
+      "name": "task-live",
+      "kind": "task",
+      "rowState": {
+        "userId": "00000000-0000-4000-8000-0000008c0001",
+        "taskId": "00000000-0000-4000-8000-0000008ce001",
+        "programDayId": "00000000-0000-4000-8000-0000008cd001",
+        "subjectKey": "matematik",
+        "topicKey": "temel-kavramlar",
+        "topicKeyOversize": null,
+        "type": "konu_calisma",
+        "title": {
+          "sha256": "f0c5b3d5658d9a9ee8918652dfd97d21b48a04c0732552b708e8dc381af47d01",
+          "length": 38
+        },
+        "targetQuestions": null,
+        "status": "bekliyor",
+        "carriedFromTaskId": null,
+        "carryCount": 0,
+        "sortOrder": 1,
+        "completedAt": null,
+        "cancelNote": null,
+        "createdAt": "2026-07-15T06:00:00.000002Z",
+        "updatedAt": "2026-07-15T06:00:00.000002Z"
+      },
+      "canonicalJson": "{\"cancelNote\":null,\"carriedFromTaskId\":null,\"carryCount\":0,\"completedAt\":null,\"createdAt\":\"2026-07-15T06:00:00.000002Z\",\"programDayId\":\"00000000-0000-4000-8000-0000008cd001\",\"sortOrder\":1,\"status\":\"bekliyor\",\"subjectKey\":\"matematik\",\"targetQuestions\":null,\"taskId\":\"00000000-0000-4000-8000-0000008ce001\",\"title\":{\"length\":38,\"sha256\":\"f0c5b3d5658d9a9ee8918652dfd97d21b48a04c0732552b708e8dc381af47d01\"},\"topicKey\":\"temel-kavramlar\",\"topicKeyOversize\":null,\"type\":\"konu_calisma\",\"updatedAt\":\"2026-07-15T06:00:00.000002Z\",\"userId\":\"00000000-0000-4000-8000-0000008c0001\"}",
+      "canonicalJsonUtf8Bytes": 567,
+      "rowSha256": "eb95e87b0436d858f9867e7dcb72f5dadb2ba54ebd8c92f8ea923e13e24c2748"
+    },
+    {
+      "name": "task-carry-source",
+      "kind": "task",
+      "rowState": {
+        "userId": "00000000-0000-4000-8000-0000008c0001",
+        "taskId": "00000000-0000-4000-8000-0000008ce002",
+        "programDayId": "00000000-0000-4000-8000-0000008cd001",
+        "subjectKey": "matematik",
+        "topicKey": "problemler",
+        "topicKeyOversize": null,
+        "type": "soru_cozumu",
+        "title": {
+          "sha256": "a8b55e2372bf64fb40de7a2bb49218de60c416441686010c4a7551cf9d7c4045",
+          "length": 22
+        },
+        "targetQuestions": 40,
+        "status": "devredildi",
+        "carriedFromTaskId": null,
+        "carryCount": 1,
+        "sortOrder": 2,
+        "completedAt": null,
+        "cancelNote": null,
+        "createdAt": "2026-07-15T06:00:00.000002Z",
+        "updatedAt": "2026-07-15T06:00:00.000002Z"
+      },
+      "canonicalJson": "{\"cancelNote\":null,\"carriedFromTaskId\":null,\"carryCount\":1,\"completedAt\":null,\"createdAt\":\"2026-07-15T06:00:00.000002Z\",\"programDayId\":\"00000000-0000-4000-8000-0000008cd001\",\"sortOrder\":2,\"status\":\"devredildi\",\"subjectKey\":\"matematik\",\"targetQuestions\":40,\"taskId\":\"00000000-0000-4000-8000-0000008ce002\",\"title\":{\"length\":22,\"sha256\":\"a8b55e2372bf64fb40de7a2bb49218de60c416441686010c4a7551cf9d7c4045\"},\"topicKey\":\"problemler\",\"topicKeyOversize\":null,\"type\":\"soru_cozumu\",\"updatedAt\":\"2026-07-15T06:00:00.000002Z\",\"userId\":\"00000000-0000-4000-8000-0000008c0001\"}",
+      "canonicalJsonUtf8Bytes": 561,
+      "rowSha256": "74caaddc1f0e30ae3e529658691bfd2b01abd8bf2a7739a41265549a5beb7a3b"
+    },
+    {
+      "name": "task-rest-day-child",
+      "kind": "task",
+      "rowState": {
+        "userId": "00000000-0000-4000-8000-0000008c0001",
+        "taskId": "00000000-0000-4000-8000-0000008ce004",
+        "programDayId": "00000000-0000-4000-8000-0000008cd005",
+        "subjectKey": "matematik",
+        "topicKey": "temel-kavramlar",
+        "topicKeyOversize": null,
+        "type": "konu_calisma",
+        "title": {
+          "sha256": "f0c5b3d5658d9a9ee8918652dfd97d21b48a04c0732552b708e8dc381af47d01",
+          "length": 38
+        },
+        "targetQuestions": null,
+        "status": "bekliyor",
+        "carriedFromTaskId": "00000000-0000-4000-8000-0000008ce001",
+        "carryCount": 0,
+        "sortOrder": 1,
+        "completedAt": null,
+        "cancelNote": null,
+        "createdAt": "2026-07-15T06:00:00.000002Z",
+        "updatedAt": "2026-07-15T06:00:00.000002Z"
+      },
+      "canonicalJson": "{\"cancelNote\":null,\"carriedFromTaskId\":\"00000000-0000-4000-8000-0000008ce001\",\"carryCount\":0,\"completedAt\":null,\"createdAt\":\"2026-07-15T06:00:00.000002Z\",\"programDayId\":\"00000000-0000-4000-8000-0000008cd005\",\"sortOrder\":1,\"status\":\"bekliyor\",\"subjectKey\":\"matematik\",\"targetQuestions\":null,\"taskId\":\"00000000-0000-4000-8000-0000008ce004\",\"title\":{\"length\":38,\"sha256\":\"f0c5b3d5658d9a9ee8918652dfd97d21b48a04c0732552b708e8dc381af47d01\"},\"topicKey\":\"temel-kavramlar\",\"topicKeyOversize\":null,\"type\":\"konu_calisma\",\"updatedAt\":\"2026-07-15T06:00:00.000002Z\",\"userId\":\"00000000-0000-4000-8000-0000008c0001\"}",
+      "canonicalJsonUtf8Bytes": 601,
+      "rowSha256": "892a1e31caa88aea391c0fd3fbf5798356815cbb7ef283a0ac8d74ae293e9f2a"
+    },
+    {
+      "name": "task-oversize-topic-key",
+      "kind": "task",
+      "rowState": {
+        "userId": "00000000-0000-4000-8000-0000008c0001",
+        "taskId": "00000000-0000-4000-8000-0000008ce006",
+        "programDayId": "00000000-0000-4000-8000-0000008cd001",
+        "subjectKey": "matematik",
+        "topicKey": null,
+        "topicKeyOversize": {
+          "sha256": "7fc04680a1dda0dc100238cc5af19e9a55b0edb9026d26625ddcb2daf2964034",
+          "length": 258
+        },
+        "type": "konu_calisma",
+        "title": {
+          "sha256": "f0c5b3d5658d9a9ee8918652dfd97d21b48a04c0732552b708e8dc381af47d01",
+          "length": 38
+        },
+        "targetQuestions": null,
+        "status": "bekliyor",
+        "carriedFromTaskId": null,
+        "carryCount": 0,
+        "sortOrder": 4,
+        "completedAt": null,
+        "cancelNote": null,
+        "createdAt": "2026-07-15T06:00:00.000002Z",
+        "updatedAt": "2026-07-15T06:00:00.000002Z"
+      },
+      "canonicalJson": "{\"cancelNote\":null,\"carriedFromTaskId\":null,\"carryCount\":0,\"completedAt\":null,\"createdAt\":\"2026-07-15T06:00:00.000002Z\",\"programDayId\":\"00000000-0000-4000-8000-0000008cd001\",\"sortOrder\":4,\"status\":\"bekliyor\",\"subjectKey\":\"matematik\",\"targetQuestions\":null,\"taskId\":\"00000000-0000-4000-8000-0000008ce006\",\"title\":{\"length\":38,\"sha256\":\"f0c5b3d5658d9a9ee8918652dfd97d21b48a04c0732552b708e8dc381af47d01\"},\"topicKey\":null,\"topicKeyOversize\":{\"length\":258,\"sha256\":\"7fc04680a1dda0dc100238cc5af19e9a55b0edb9026d26625ddcb2daf2964034\"},\"type\":\"konu_calisma\",\"updatedAt\":\"2026-07-15T06:00:00.000002Z\",\"userId\":\"00000000-0000-4000-8000-0000008c0001\"}",
+      "canonicalJsonUtf8Bytes": 640,
+      "rowSha256": "991c381da58c2a745776878ec07599af0b73a12b6c5493a6e698540bd3e20417"
+    },
+    {
+      "name": "task-t22-empty-codes",
+      "kind": "task",
+      "rowState": {
+        "userId": "00000000-0000-4000-8000-0000008c0001",
+        "taskId": "00000000-0000-4000-8000-0000008ce007",
+        "programDayId": "00000000-0000-4000-8000-0000008cd001",
+        "subjectKey": "",
+        "topicKey": "",
+        "topicKeyOversize": null,
+        "type": "",
+        "title": {
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "length": 0
+        },
+        "targetQuestions": -32768,
+        "status": "bilinmeyen-durum",
+        "carriedFromTaskId": null,
+        "carryCount": -32768,
+        "sortOrder": 32767,
+        "completedAt": "UNREPRESENTABLE",
+        "cancelNote": null,
+        "createdAt": "UNREPRESENTABLE",
+        "updatedAt": "UNREPRESENTABLE"
+      },
+      "canonicalJson": "{\"cancelNote\":null,\"carriedFromTaskId\":null,\"carryCount\":-32768,\"completedAt\":\"UNREPRESENTABLE\",\"createdAt\":\"UNREPRESENTABLE\",\"programDayId\":\"00000000-0000-4000-8000-0000008cd001\",\"sortOrder\":32767,\"status\":\"bilinmeyen-durum\",\"subjectKey\":\"\",\"targetQuestions\":-32768,\"taskId\":\"00000000-0000-4000-8000-0000008ce007\",\"title\":{\"length\":0,\"sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\"},\"topicKey\":\"\",\"topicKeyOversize\":null,\"type\":\"\",\"updatedAt\":\"UNREPRESENTABLE\",\"userId\":\"00000000-0000-4000-8000-0000008c0001\"}",
+      "canonicalJsonUtf8Bytes": 538,
+      "rowSha256": "0b8206913f1205e4ea0f6c420323de78cfcee98bd494714ebe32c082ced44537"
+    },
+    {
+      "name": "task-no-keys",
+      "kind": "task",
+      "rowState": {
+        "userId": "00000000-0000-4000-8000-0000008c0001",
+        "taskId": "00000000-0000-4000-8000-0000008ce009",
+        "programDayId": "00000000-0000-4000-8000-0000008cd001",
+        "subjectKey": null,
+        "topicKey": null,
+        "topicKeyOversize": null,
+        "type": "deneme",
+        "title": {
+          "sha256": "cbb152ea609b3df2001d9c341c60d9cff16dab37709a393b12ce77b8a4a75687",
+          "length": 12
+        },
+        "targetQuestions": null,
+        "status": "bekliyor",
+        "carriedFromTaskId": null,
+        "carryCount": 0,
+        "sortOrder": 6,
+        "completedAt": null,
+        "cancelNote": null,
+        "createdAt": "2026-07-15T06:00:00.000002Z",
+        "updatedAt": "2026-07-15T06:00:00.000002Z"
+      },
+      "canonicalJson": "{\"cancelNote\":null,\"carriedFromTaskId\":null,\"carryCount\":0,\"completedAt\":null,\"createdAt\":\"2026-07-15T06:00:00.000002Z\",\"programDayId\":\"00000000-0000-4000-8000-0000008cd001\",\"sortOrder\":6,\"status\":\"bekliyor\",\"subjectKey\":null,\"targetQuestions\":null,\"taskId\":\"00000000-0000-4000-8000-0000008ce009\",\"title\":{\"length\":12,\"sha256\":\"cbb152ea609b3df2001d9c341c60d9cff16dab37709a393b12ce77b8a4a75687\"},\"topicKey\":null,\"topicKeyOversize\":null,\"type\":\"deneme\",\"updatedAt\":\"2026-07-15T06:00:00.000002Z\",\"userId\":\"00000000-0000-4000-8000-0000008c0001\"}",
+      "canonicalJsonUtf8Bytes": 541,
+      "rowSha256": "3a73895a9487ab9944298fc636734c90884b5fffe1241bb934efb1e58ba36a8b"
+    },
+    {
+      "name": "task-json-escapes-and-non-bmp",
+      "kind": "task",
+      "rowState": {
+        "userId": "00000000-0000-4000-8000-0000008c0001",
+        "taskId": "00000000-0000-4000-8000-0000008ce020",
+        "programDayId": "00000000-0000-4000-8000-0000008cd020",
+        "subjectKey": "ders/\"tırnak\"",
+        "topicKey": "konu\\ters\b\f",
+        "topicKeyOversize": null,
+        "type": "</script>",
+        "title": {
+          "sha256": "ab4ad31ce1105ffed81efc82192f3ce1be102d0302d7c2f1883fe3a21cf4080c",
+          "length": 21
+        },
+        "targetQuestions": null,
+        "status": "é́",
+        "carriedFromTaskId": null,
+        "carryCount": 0,
+        "sortOrder": 1,
+        "completedAt": null,
+        "cancelNote": {
+          "sha256": "6e340b9cffb37a989ca544e6bb780a2c78901d3fb33738768511a30617afa01d",
+          "length": 1
+        },
+        "createdAt": "2026-07-15T06:00:00.000002Z",
+        "updatedAt": "2026-07-15T06:00:00.000002Z"
+      },
+      "canonicalJson": "{\"cancelNote\":{\"length\":1,\"sha256\":\"6e340b9cffb37a989ca544e6bb780a2c78901d3fb33738768511a30617afa01d\"},\"carriedFromTaskId\":null,\"carryCount\":0,\"completedAt\":null,\"createdAt\":\"2026-07-15T06:00:00.000002Z\",\"programDayId\":\"00000000-0000-4000-8000-0000008cd020\",\"sortOrder\":1,\"status\":\"é́\",\"subjectKey\":\"ders/\\\"tırnak\\\"\",\"targetQuestions\":null,\"taskId\":\"00000000-0000-4000-8000-0000008ce020\",\"title\":{\"length\":21,\"sha256\":\"ab4ad31ce1105ffed81efc82192f3ce1be102d0302d7c2f1883fe3a21cf4080c\"},\"topicKey\":\"konu\\\\ters\\b\\f\",\"topicKeyOversize\":null,\"type\":\"</script>\",\"updatedAt\":\"2026-07-15T06:00:00.000002Z\",\"userId\":\"00000000-0000-4000-8000-0000008c0001\"}",
+      "canonicalJsonUtf8Bytes": 650,
+      "rowSha256": "f66a7964c977037bc0c4dabe7122f2ed35a4d91e8b701932774a2f3b5b227486"
+    }
+  ],
+  "topicKeyForms": [
+    {
+      "name": "null",
+      "raw": null,
+      "topicKey": null,
+      "topicKeyOversize": null
+    },
+    {
+      "name": "empty",
+      "raw": "",
+      "topicKey": "",
+      "topicKeyOversize": null
+    },
+    {
+      "name": "canonical",
+      "raw": "temel-kavramlar",
+      "topicKey": "temel-kavramlar",
+      "topicKeyOversize": null
+    },
+    {
+      "name": "128-code-points-4-byte",
+      "raw": "𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏",
+      "topicKey": "𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏",
+      "topicKeyOversize": null
+    },
+    {
+      "name": "129-code-points",
+      "raw": "ççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççççç",
+      "topicKey": null,
+      "topicKeyOversize": {
+        "sha256": "7fc04680a1dda0dc100238cc5af19e9a55b0edb9026d26625ddcb2daf2964034",
+        "length": 258
+      }
+    },
+    {
+      "name": "129-code-points-4-byte",
+      "raw": "𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏",
+      "topicKey": null,
+      "topicKeyOversize": {
+        "sha256": "600e2b966605f25385ccd5fb0e15073fc3f463dd75f7220dadff7b1aec822c17",
+        "length": 516
+      }
+    }
+  ]
+}

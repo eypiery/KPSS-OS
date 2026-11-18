@@ -1,0 +1,46 @@
+{
+  "contract": "planner.program-day.state.changed",
+  "contractVersion": 1,
+  "maxSerializedBytes": 8192,
+  "measuredSerializedBytes": 2055,
+  "note": "MAX-SIZE golden (W8-C, WAVE8_EXECUTION_BRIEF §2 T4 'each envelope <= 8 192 B', §4 'W8-C'): every bounded field at its maximum width — each open code (phase / type / status) at 32 and each key (subjectKey / topicKey) at 128 FOUR-byte UTF-8 code points (U+1D54F), every digest present with the longest integer, every SMALLINT at -32768 (its longest JSON form), every nullable timestamp present at microsecond width, the longest cause the coupling rules allow, every bounded envelope string at its maximum (traceId / correlationId / causationId 64, producer 64, version 16, tracestate 512, traceparent version 00), aggregateVersion 2^53-1. Fields left null on purpose: none. Its serialized UTF-8 size (`JSON.stringify`) must stay <= 8192 bytes; `measuredSerializedBytes` records the size at W8-C.",
+  "envelope": {
+    "eventId": "00000000-0000-4000-8000-0000008cf999",
+    "type": "planner.program-day.state.changed",
+    "version": "1.00000000.00000",
+    "occurredAt": "2026-07-20T05:00:00.123Z",
+    "traceId": "txxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "producer": "kpss-planner-api-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "payload": {
+      "userId": "00000000-0000-4000-8000-0000008c0001",
+      "programDayId": "00000000-0000-4000-8000-0000008cd900",
+      "cause": "task_status_set",
+      "dayDate": "2026-07-20",
+      "dayNumber": -32768,
+      "phase": "𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏𝕏",
+      "isBuffer": false,
+      "isExamDay": false,
+      "isRestDay": false,
+      "note": {
+        "sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+        "length": 9007199254740991
+      },
+      "editNote": {
+        "sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+        "length": 9007199254740991
+      },
+      "editedAt": "2026-07-20T05:00:00.123456Z",
+      "closedAt": "2026-07-20T05:00:00.123456Z",
+      "createdAt": "2026-07-20T05:00:00.123456Z",
+      "updatedAt": "2026-07-20T05:00:00.123456Z",
+      "rowSha256": "6db62b4e990c6e67bf329d1f789d36e5ce9a2d917d5ca3f33a24dc44d19a4f96"
+    },
+    "correlationId": "cxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "causationId": "zxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "aggregateType": "learner_planner_facts",
+    "aggregateId": "00000000-0000-4000-8000-0000008c0001",
+    "aggregateVersion": 9007199254740991,
+    "traceparent": "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01",
+    "tracestate": "vendor=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  }
+}
