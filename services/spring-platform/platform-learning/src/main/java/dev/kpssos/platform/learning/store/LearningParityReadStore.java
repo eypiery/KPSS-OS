@@ -44,6 +44,37 @@ public interface LearningParityReadStore {
     }
   }
 
+  /**
+   * One per-learner incident ({@code learning_parity_incident}), as the reconciliation reports it: ids and codes only.
+   *
+   * @param detailCode the leading code of the stored detail ({@code INVALID_ENVELOPE} for an invalid envelope filed as
+   *     {@code INVALID_FACT}), or null when the detail does not start with a {@code CODE:} token; never the detail text
+   */
+  record IncidentView(UUID id, ShadowCursorStore.IncidentKind kind, Long streamPosition, UUID eventId, String eventType, String detailCode) {
+    public IncidentView {
+      Objects.requireNonNull(id, "id");
+      Objects.requireNonNull(kind, "kind");
+    }
+  }
+
+  /**
+   * One consumer-level incident ({@code learning_consumer_incident}, D-W7-F-incident-2): an invalid envelope that names
+   * no learner, keyed by its backbone row. Ids, codes and digests only (never the detail text).
+   */
+  record ConsumerIncidentView(
+      UUID id,
+      ShadowCursorStore.ConsumerIncidentKind kind,
+      UUID backboneEventId,
+      long backboneAppendXid,
+      String eventType,
+      String payloadDigest) {
+    public ConsumerIncidentView {
+      Objects.requireNonNull(id, "id");
+      Objects.requireNonNull(kind, "kind");
+      Objects.requireNonNull(backboneEventId, "backboneEventId");
+    }
+  }
+
   /** Per dataset: legacy ref -> canonical mirror {@code row_sha256} of the learner's mirrored rows. */
   Map<LearningDataset, Map<String, String>> mirrorChecksums(UUID userId);
 
@@ -55,6 +86,18 @@ public interface LearningParityReadStore {
 
   /** The learner's cursor ({@code applied_sequence}, {@code status}), if open. */
   Optional<ShadowCursorStore.CursorRow> learnerCursor(String consumerName, UUID userId);
+
+  /** One per-learner incident by id (the cursor's {@code halted_incident_id}), if it exists. */
+  Optional<IncidentView> incident(UUID incidentId);
+
+  /** How many consumer-level incidents the consumer has recorded (D-W7-F-incident-2). */
+  long consumerIncidentCount(String consumerName);
+
+  /**
+   * The consumer's consumer-level incidents in backbone order ({@code backbone_append_xid}, then {@code
+   * backbone_event_id}), at most {@code limit} (1..1000).
+   */
+  List<ConsumerIncidentView> consumerIncidents(String consumerName, int limit);
 
   /** The learner's most recent checkpoint of any status (with its rejection reason), if any. */
   Optional<BackfillCheckpointStore.CheckpointRow> latestCheckpoint(UUID userId);

@@ -68,6 +68,8 @@ class LearningSchemaIT {
     m.put("learning_shadow_receipt", List.of("consumer_name", "event_id", "stream_key", "stream_position", "event_type", "payload_digest",
         "affected_topic_keys"));
     m.put("learning_parity_report", List.of("id", "verdict", "summary"));
+    m.put("learning_consumer_incident", List.of("id", "consumer_name", "kind", "backbone_event_id", "backbone_append_xid", "event_type", "detail",
+        "payload_digest", "recorded_at"));
     return m;
   }
 
@@ -299,6 +301,12 @@ class LearningSchemaIT {
     cases.add(c("learning_parity_report", Map.of("compared_count", "0"), "never CLEAN over zero compared learners"));
     cases.add(c("learning_parity_report", Map.of("verdict", "'DRIFT'"), "DRIFT needs a drift"));
     cases.add(c("learning_parity_report", Map.of("drift_count", "2"), "CLEAN has no drift"));
+    cases.add(c("learning_consumer_incident", Map.of("kind", "'INVALID_FACT'"), "a consumer incident is an INVALID_ENVELOPE"));
+    cases.add(c("learning_consumer_incident", Map.of("event_type", "'study.session.changed'"), "consumer incident event type is a learning fact type"));
+    cases.add(c("learning_consumer_incident", Map.of("backbone_append_xid", "0"), "consumer incident names a real backbone transaction"));
+    cases.add(c("learning_consumer_incident", Map.of("detail", "''"), "consumer incident detail is never empty"));
+    cases.add(c("learning_consumer_incident", Map.of("payload_digest", "'xyz'"), "consumer incident digest is a sha256"));
+    cases.add(c("learning_consumer_incident", Map.of("consumer_name", "'X'"), "consumer incident consumer name shape"));
     return cases;
   }
 
@@ -463,6 +471,47 @@ class LearningSchemaIT {
       assertThat(state(jdbc, applied, c, user, 10L)).isEqualTo("LS001");
       assertThat(state(jdbc, "SELECT learning.learning_shadow_claim_cursor(?, ?::uuid)", "unknown-consumer", user)).isEqualTo("LS003");
       assertThat(state(jdbc, open, "X", user)).as("invalid consumer name").isEqualTo("LS009");
+    }
+  }
+
+  /**
+   * D-W7-F-incident-2: an invalid envelope that names no learner is stored durably, keyed by its backbone row, without a
+   * learner stream or cursor; a re-read of the same row records nothing new.
+   */
+  @Test
+  void theConsumerIncidentWritePathRecordsAnInvalidEnvelopeNamingNoLearnerOncePerBackboneRow() {
+    try (LearningProvisioning p = LearningProvisioning.migratedWithoutContextRoles()) {
+      JdbcClient jdbc = p.owner();
+      String sql = "SELECT learning.learning_shadow_record_consumer_incident(?, 'INVALID_ENVELOPE', ?::uuid, ?, 'study.session.state.changed',"
+          + " 'INVALID_ENVELOPE: no learner', repeat('d', 64))";
+      String row = "11111111-2222-4333-8444-555555555555";
+      String first = jdbc.sql(sql).params(Fixtures.CONSUMER, row, 77L).query(String.class).single();
+      String again = jdbc.sql(sql).params(Fixtures.CONSUMER, row, 77L).query(String.class).single();
+      assertThat(again).as("a re-read of the same backbone row returns the first incident").isEqualTo(first);
+      assertThat(jdbc.sql("SELECT count(*)::int FROM learning.learning_consumer_incident").query(Integer.class).single()).isEqualTo(1);
+      assertThat(jdbc.sql("SELECT kind || '|' || backbone_append_xid || '|' || event_type FROM learning.learning_consumer_incident WHERE id = ?::uuid")
+              .param(first)
+              .query(String.class)
+              .single())
+          .isEqualTo("INVALID_ENVELOPE|77|study.session.state.changed");
+      // another backbone row, and the same row seen by another consumer, are separate incidents
+      assertThat(jdbc.sql(sql).params(Fixtures.CONSUMER, "11111111-2222-4333-8444-666666666666", 78L).query(String.class).single()).isNotEqualTo(first);
+      assertThat(jdbc.sql(sql).params("other-consumer", row, 77L).query(String.class).single()).isNotEqualTo(first);
+      assertThat(jdbc.sql("SELECT count(*)::int FROM learning.learning_consumer_incident").query(Integer.class).single()).isEqualTo(3);
+      // no learner stream is needed, opened or halted
+      assertThat(jdbc.sql("SELECT count(*)::int FROM learning.learning_apply_cursor").query(Integer.class).single()).isZero();
+      assertThat(state(jdbc, "SELECT learning.learning_shadow_record_consumer_incident(?, 'INVALID_ENVELOPE', NULL, 1, NULL, 'x', NULL)",
+              Fixtures.CONSUMER))
+          .as("keyed by its backbone event id")
+          .isEqualTo("LS009");
+      assertThat(state(jdbc, "SELECT learning.learning_shadow_record_consumer_incident(?, 'INVALID_FACT', gen_random_uuid(), 1, NULL, 'x', NULL)",
+              Fixtures.CONSUMER))
+          .isEqualTo(CHECK_VIOLATION);
+      assertRejected(jdbc, Fixtures.insertSql("learning_consumer_incident", Map.of("backbone_event_id", "'" + row + "'::uuid")), UNIQUE_VIOLATION,
+          "one incident per (consumer, backbone row)");
+      assertThatThrownBy(() -> jdbc.sql("UPDATE learning.learning_consumer_incident SET detail = 'rewritten'").update())
+          .as("append-only even for the owner")
+          .satisfies(e -> assertThat(LearningProvisioning.sqlState(e)).isEqualTo("LS000"));
     }
   }
 

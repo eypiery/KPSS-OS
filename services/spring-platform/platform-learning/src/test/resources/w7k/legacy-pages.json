@@ -1,0 +1,416 @@
+{
+  "learners": [
+    {
+      "userId": "11111111-1111-4111-8111-111111111111",
+      "watermark": {
+        "studySessionStream": 3,
+        "reviewItemStream": 4,
+        "learningFactStream": 10
+      },
+      "studySessions": [
+        {
+          "studySessionId": "08697f19-9c47-5a34-9564-6f4cc94ba246",
+          "date": "2026-11-01",
+          "subjectId": "vatandaslik",
+          "topicId": "anayasa-hukuku-giris",
+          "taskId": null,
+          "questionCount": 20,
+          "correct": 15,
+          "wrong": 4,
+          "blank": 1,
+          "durationMin": 30,
+          "source": "manual",
+          "createdAt": "2026-11-01T08:00:01.123456Z"
+        },
+        {
+          "studySessionId": "b3563eea-1a9c-58b0-a630-d30c56bf8a55",
+          "date": "2026-10-30",
+          "subjectId": "tarih",
+          "topicId": "ataturk-donemi-dis-politika",
+          "taskId": "e811af3c-7abd-5d15-8281-9765ca046090",
+          "questionCount": 10,
+          "correct": 6,
+          "wrong": 3,
+          "blank": 1,
+          "durationMin": null,
+          "source": null,
+          "createdAt": "2026-10-30T08:00:02.123456Z"
+        }
+      ],
+      "wrongAnswers": [
+        {
+          "wrongAnswerId": "125cd20c-4e7c-59af-a5c7-bb359345e553",
+          "subjectId": "vatandaslik",
+          "topicId": "anayasa-hukuku-giris",
+          "hasPhoto": true,
+          "source": "deneme",
+          "difficulty": "orta",
+          "mistakeReason": "dikkat",
+          "correctReasoning": "Çünkü anayasa \"üstün\"dür.\n\u0001 😀",
+          "tags": [
+            "a",
+            null,
+            "ç"
+          ],
+          "status": "acik",
+          "consecutiveCorrect": 1,
+          "examId": null,
+          "createdAt": "2026-11-01T08:00:03.123456Z",
+          "updatedAt": "2026-11-01T08:00:04.123456Z"
+        }
+      ],
+      "srItems": [
+        {
+          "reviewItemId": "8fb858a8-75a0-5754-ab47-1a59832fe6eb",
+          "refType": "konu",
+          "topicId": "anayasa-hukuku-giris",
+          "wrongAnswerId": null,
+          "currentStep": 3,
+          "nextReviewDate": "2026-11-01",
+          "status": "aktif",
+          "lapseCount": 0,
+          "createdAt": "2026-10-01T08:00:11.123456Z",
+          "updatedAt": "2026-10-29T08:00:12.123456Z"
+        },
+        {
+          "reviewItemId": "da9515e9-7d2e-5219-a831-291c9a9e2adf",
+          "refType": "yanlis",
+          "topicId": null,
+          "wrongAnswerId": "125cd20c-4e7c-59af-a5c7-bb359345e553",
+          "currentStep": 1,
+          "nextReviewDate": "2026-11-03",
+          "status": "aktif",
+          "lapseCount": 1,
+          "createdAt": "2026-10-01T08:00:11.123456Z",
+          "updatedAt": "2026-10-29T08:00:13.123456Z"
+        },
+        {
+          "reviewItemId": "51888809-0831-54cf-a955-a8b1de56c1d8",
+          "refType": "konu",
+          "topicId": "ataturk-donemi-dis-politika",
+          "wrongAnswerId": null,
+          "currentStep": 7,
+          "nextReviewDate": "2026-11-06",
+          "status": "aktif",
+          "lapseCount": 0,
+          "createdAt": "2026-10-01T08:00:11.123456Z",
+          "updatedAt": "2026-10-29T08:00:14.123456Z"
+        },
+        {
+          "reviewItemId": "7dc3f8c8-a529-50fb-bfd4-28330ec68868",
+          "refType": "konu",
+          "topicId": "ataturk-donemi-ic-politika",
+          "wrongAnswerId": null,
+          "currentStep": 30,
+          "nextReviewDate": "2026-11-01",
+          "status": "kalici",
+          "lapseCount": 2,
+          "createdAt": "2026-10-01T08:00:11.123456Z",
+          "updatedAt": "2026-10-29T08:00:15.123456Z"
+        },
+        {
+          "reviewItemId": "c12ea90b-8dfe-5132-83e1-93142573c136",
+          "refType": "konu",
+          "topicId": "sozcukte-anlam",
+          "wrongAnswerId": null,
+          "currentStep": 1,
+          "nextReviewDate": "2026-11-02",
+          "status": "aktif",
+          "lapseCount": 0,
+          "createdAt": "2026-10-01T08:00:11.123456Z",
+          "updatedAt": "2026-10-29T08:00:16.123456Z"
+        },
+        {
+          "reviewItemId": "8dbf1dbb-3800-5530-86af-265dad091204",
+          "refType": "konu",
+          "topicId": "temel-kavramlar",
+          "wrongAnswerId": null,
+          "currentStep": 14,
+          "nextReviewDate": "2026-11-20",
+          "status": "aktif",
+          "lapseCount": 3,
+          "createdAt": "2026-10-01T08:00:11.123456Z",
+          "updatedAt": "2026-10-29T08:00:17.123456Z"
+        },
+        {
+          "reviewItemId": "7ae9ca9d-049a-5bdd-a0ba-a90d028464e5",
+          "refType": "konu",
+          "topicId": "sayi-basamaklari",
+          "wrongAnswerId": null,
+          "currentStep": 30,
+          "nextReviewDate": "2026-10-01",
+          "status": "donduruldu",
+          "lapseCount": 0,
+          "createdAt": "2026-10-01T08:00:11.123456Z",
+          "updatedAt": "2026-10-29T08:00:18.123456Z"
+        }
+      ],
+      "srReviews": [
+        {
+          "srReviewId": "646384e4-7434-5428-8b07-ce637a20b333",
+          "reviewItemId": "8fb858a8-75a0-5754-ab47-1a59832fe6eb",
+          "result": "hatirladim",
+          "stepBefore": 1,
+          "stepAfter": 3,
+          "reviewedAt": "2026-10-20T08:00:05.123456Z"
+        },
+        {
+          "srReviewId": "472cc02f-5bb6-523e-a26f-d710afe5a094",
+          "reviewItemId": "8fb858a8-75a0-5754-ab47-1a59832fe6eb",
+          "result": "kismen",
+          "stepBefore": 3,
+          "stepAfter": 3,
+          "reviewedAt": "2026-10-25T08:00:06.123456Z"
+        },
+        {
+          "srReviewId": "44e20871-65bb-5423-9bcc-f2b9fbf66779",
+          "reviewItemId": "51888809-0831-54cf-a955-a8b1de56c1d8",
+          "result": "hatirladim",
+          "stepBefore": 3,
+          "stepAfter": 7,
+          "reviewedAt": "2026-10-25T08:00:06.000001Z"
+        },
+        {
+          "srReviewId": "76dd67ea-e9c3-5f4f-b372-3f6b25a02517",
+          "reviewItemId": "51888809-0831-54cf-a955-a8b1de56c1d8",
+          "result": "unuttum",
+          "stepBefore": 7,
+          "stepAfter": 1,
+          "reviewedAt": "2026-10-25T08:00:06.000001Z"
+        }
+      ],
+      "topicProgress": [
+        {
+          "progressId": "800ea218-16ea-5f34-a86c-016ebf54b3ce",
+          "topicKey": "anayasa-hukuku-giris",
+          "isCompleted": true,
+          "masteryScore": 60,
+          "masteryComponentsText": "{\"accuracy\": 75, \"srLevel\": 40}",
+          "masteryCalculatedAt": "2026-10-31T08:00:07.123456Z",
+          "masteryInputVersion": "7",
+          "createdAt": "2026-10-01T08:00:07.123456Z",
+          "updatedAt": "2026-10-31T08:00:07.123456Z"
+        },
+        {
+          "progressId": "c761ab47-1899-54fe-8ab9-e1b61cd2345e",
+          "topicKey": "ataturk-donemi-dis-politika",
+          "isCompleted": true,
+          "masteryScore": 40,
+          "masteryComponentsText": "{\"accuracy\": 60}",
+          "masteryCalculatedAt": "2026-10-31T08:00:08.123456Z",
+          "masteryInputVersion": "3",
+          "createdAt": "2026-10-01T08:00:08.123456Z",
+          "updatedAt": "2026-10-31T08:00:08.123456Z"
+        },
+        {
+          "progressId": "e80cb764-de74-53e8-8308-75b68b38149c",
+          "topicKey": "ataturk-donemi-ic-politika",
+          "isCompleted": true,
+          "masteryScore": 0,
+          "masteryComponentsText": null,
+          "masteryCalculatedAt": null,
+          "masteryInputVersion": "0",
+          "createdAt": "2026-10-01T08:00:09.123456Z",
+          "updatedAt": "2026-10-01T08:00:09.123456Z"
+        },
+        {
+          "progressId": "4c67afb7-5a58-53b7-90ae-cc0f63f4d91a",
+          "topicKey": "sozcukte-anlam",
+          "isCompleted": true,
+          "masteryScore": 70,
+          "masteryComponentsText": "{}",
+          "masteryCalculatedAt": "2026-10-31T08:00:10.123456Z",
+          "masteryInputVersion": "2",
+          "createdAt": "2026-10-01T08:00:10.123456Z",
+          "updatedAt": "2026-10-31T08:00:10.123456Z"
+        },
+        {
+          "progressId": "c70ac2db-9050-5c28-b3b8-5f7c9fc42e38",
+          "topicKey": "temel-kavramlar",
+          "isCompleted": false,
+          "masteryScore": 55,
+          "masteryComponentsText": "{\"a\": [1, 2]}",
+          "masteryCalculatedAt": "2026-10-31T08:00:11.123456Z",
+          "masteryInputVersion": "9",
+          "createdAt": "2026-10-01T08:00:11.123456Z",
+          "updatedAt": "2026-10-31T08:00:11.123456Z"
+        },
+        {
+          "progressId": "0e1e9557-d467-5516-ba0e-e3411f6352ee",
+          "topicKey": "sayi-basamaklari",
+          "isCompleted": true,
+          "masteryScore": 81,
+          "masteryComponentsText": "{\"b\": null}",
+          "masteryCalculatedAt": "2026-10-31T08:00:12.123456Z",
+          "masteryInputVersion": "9",
+          "createdAt": "2026-10-01T08:00:12.123456Z",
+          "updatedAt": "2026-10-31T08:00:12.123456Z"
+        }
+      ]
+    },
+    {
+      "userId": "22222222-2222-4222-8222-222222222222",
+      "watermark": {
+        "studySessionStream": 0,
+        "reviewItemStream": 0,
+        "learningFactStream": 0
+      },
+      "studySessions": [
+        {
+          "studySessionId": "4d3af09c-9bce-56d1-81c4-03ac961e2bc2",
+          "date": "UNREPRESENTABLE",
+          "subjectId": "",
+          "topicId": "",
+          "taskId": null,
+          "questionCount": -5,
+          "correct": 32767,
+          "wrong": -32768,
+          "blank": 0,
+          "durationMin": null,
+          "source": "",
+          "createdAt": "2026-09-01T08:00:01.123456Z"
+        }
+      ],
+      "wrongAnswers": [
+        {
+          "wrongAnswerId": "47047cfb-6f13-5fe8-aed7-8d415cdceb91",
+          "subjectId": "matematik",
+          "topicId": "0f3c9b54-1111-4111-8111-000000000000",
+          "hasPhoto": false,
+          "source": null,
+          "difficulty": "",
+          "mistakeReason": "",
+          "correctReasoning": "",
+          "tags": [],
+          "status": "garip",
+          "consecutiveCorrect": -2,
+          "examId": "2f31402c-96c3-5b51-9dfa-0f2ee08d681d",
+          "createdAt": "UNREPRESENTABLE",
+          "updatedAt": "2026-09-02T08:00:02.123456Z"
+        }
+      ],
+      "srItems": [
+        {
+          "reviewItemId": "c637fd7f-0d81-5163-b49f-c9f4f92b8f13",
+          "refType": "",
+          "topicId": "anayasa-hukuku-giris",
+          "wrongAnswerId": null,
+          "currentStep": 1,
+          "nextReviewDate": "2026-11-01",
+          "status": "",
+          "lapseCount": 0,
+          "createdAt": "2026-09-01T08:00:03.123456Z",
+          "updatedAt": "2026-09-01T08:00:03.123456Z"
+        },
+        {
+          "reviewItemId": "4dd66b30-539e-56b7-b933-e366b25dd8c3",
+          "refType": "konu",
+          "topicId": "anayasa-hukuku-giris",
+          "wrongAnswerId": null,
+          "currentStep": 2,
+          "nextReviewDate": "2026-11-01",
+          "status": "aktif",
+          "lapseCount": -5,
+          "createdAt": "2026-09-01T08:00:03.123456Z",
+          "updatedAt": "2026-09-01T08:00:04.123456Z"
+        },
+        {
+          "reviewItemId": "207c5a97-38d3-52bb-aed1-80779b4497cb",
+          "refType": "konu",
+          "topicId": "anayasa-hukuku-giris",
+          "wrongAnswerId": null,
+          "currentStep": 3,
+          "nextReviewDate": "UNREPRESENTABLE",
+          "status": "aktif",
+          "lapseCount": 0,
+          "createdAt": "2026-09-01T08:00:03.123456Z",
+          "updatedAt": "2026-09-01T08:00:05.123456Z"
+        },
+        {
+          "reviewItemId": "9269ac92-d67c-583f-8bcf-55cd7c68f931",
+          "refType": "yanlis",
+          "topicId": null,
+          "wrongAnswerId": "47047cfb-6f13-5fe8-aed7-8d415cdceb91",
+          "currentStep": 1,
+          "nextReviewDate": "2026-11-01",
+          "status": "aktif",
+          "lapseCount": 0,
+          "createdAt": "2026-09-01T08:00:03.123456Z",
+          "updatedAt": "UNREPRESENTABLE"
+        },
+        {
+          "reviewItemId": "234be0eb-f849-5394-b148-74a03a7febc6",
+          "refType": "konu",
+          "topicId": "anayasa-hukuku-giris",
+          "wrongAnswerId": null,
+          "currentStep": 7,
+          "nextReviewDate": "2026-11-08",
+          "status": "gizemli",
+          "lapseCount": 0,
+          "createdAt": "2026-09-01T08:00:03.123456Z",
+          "updatedAt": "2026-09-01T08:00:06.123456Z"
+        },
+        {
+          "reviewItemId": "29fc5f00-e17a-5347-bcc1-b624b244e87e",
+          "refType": "konu",
+          "topicId": "devlet-ve-hukumet-sistemleri",
+          "wrongAnswerId": null,
+          "currentStep": 30,
+          "nextReviewDate": "2026-10-15",
+          "status": "kalici",
+          "lapseCount": 4,
+          "createdAt": "2026-09-01T08:00:03.123456Z",
+          "updatedAt": "2026-10-15T08:00:09.123456Z"
+        }
+      ],
+      "srReviews": [
+        {
+          "srReviewId": "e69edaa8-04b5-5e2e-82f0-1ac02ecce10f",
+          "reviewItemId": "4dd66b30-539e-56b7-b933-e366b25dd8c3",
+          "result": "bilinmeyen",
+          "stepBefore": -1,
+          "stepAfter": 40,
+          "reviewedAt": "UNREPRESENTABLE"
+        }
+      ],
+      "topicProgress": [
+        {
+          "progressId": "3851abd6-d92a-56c6-a956-d46d50f4afe4",
+          "topicKey": "0f3c9b54-1111-4111-8111-000000000000",
+          "isCompleted": true,
+          "masteryScore": 10,
+          "masteryComponentsText": null,
+          "masteryCalculatedAt": null,
+          "masteryInputVersion": "0",
+          "createdAt": "2026-09-01T08:00:07.123456Z",
+          "updatedAt": "2026-09-01T08:00:07.123456Z"
+        },
+        {
+          "progressId": "c171f915-24ee-5c3c-b4da-4c5fbcd70de5",
+          "topicKey": "anayasa-hukuku-giris",
+          "isCompleted": false,
+          "masteryScore": -3,
+          "masteryComponentsText": "\"text\"",
+          "masteryCalculatedAt": "2026-09-01T08:00:08.123456Z",
+          "masteryInputVersion": "1",
+          "createdAt": "2026-09-01T08:00:08.123456Z",
+          "updatedAt": "2026-09-01T08:00:08.123456Z"
+        }
+      ]
+    },
+    {
+      "userId": "33333333-3333-4333-8333-333333333333",
+      "watermark": {
+        "studySessionStream": 1,
+        "reviewItemStream": 0,
+        "learningFactStream": 1
+      },
+      "studySessions": [],
+      "wrongAnswers": [],
+      "srItems": [],
+      "srReviews": [],
+      "topicProgress": []
+    }
+  ],
+  "nextAfterUserId": null
+}

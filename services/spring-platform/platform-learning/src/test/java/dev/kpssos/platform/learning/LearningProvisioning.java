@@ -253,6 +253,10 @@ public final class LearningProvisioning implements AutoCloseable {
         case "learning_parity_report" ->
             row = m("id", NEW, "verdict", "'CLEAN'", "compared_count", "1", "not_compared_count", "0", "drift_count", "0", "summary",
                 "'{}'::jsonb", "artifact_sha256", "NULL", "recorded_at", "now()");
+        case "learning_consumer_incident" ->
+            row = m("id", NEW, "consumer_name", "'" + CONSUMER + "'", "kind", "'INVALID_ENVELOPE'", "backbone_event_id", NEW,
+                "backbone_append_xid", "1000", "event_type", "NULL", "detail", "'synthetic'", "payload_digest", "NULL", "recorded_at",
+                "now()");
         default -> throw new IllegalArgumentException("not a V019 table: " + table);
       }
       return row;

@@ -1,8 +1,7 @@
 package dev.kpssos.platform.learning.store;
 
+import dev.kpssos.platform.learning.port.LegacyTags;
 import java.time.Instant;
-import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -45,12 +44,13 @@ public interface LegacyMirrorStore {
   }
 
   /**
-   * {@code wrong_answers.tags} in canonical form: the digest of the canonical JSON array and the element count always,
-   * the raw array (null elements allowed) only when a baseline / re-baseline wrote it.
+   * {@code wrong_answers.tags} in canonical form: the digest of the canonical JSON array and the leaf count ({@code
+   * cardinality}) always, the raw value in its lossless {@link LegacyTags} form (NULL elements and the sub-arrays of a
+   * multi-dimensional TEXT[] kept) only when a baseline / re-baseline wrote it ({@code null} after a tail update).
    */
-  record DigestedTags(List<String> raw, String sha256, int count) {
+  record DigestedTags(List<Object> raw, String sha256, int count) {
     public DigestedTags {
-      raw = raw == null ? null : Collections.unmodifiableList(new ArrayList<>(raw));
+      raw = raw == null ? null : LegacyTags.copyOf(raw);
       StoreValues.sha256(sha256, "sha256");
       if (count < 0) {
         throw new IllegalArgumentException("count is never negative");

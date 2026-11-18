@@ -20,8 +20,10 @@
 --   5. preparation_progress (topic level) + preparation_concept_progress (concept level);
 --   6. learning_unmapped           — the quarantine (append-only: counted, never dropped);
 --   7. learning_backfill_run / learning_backfill_checkpoint (per learner, with its stream watermark vector);
---   8. learning_parity_incident, learning_apply_cursor, learning_shadow_receipt, learning_parity_report —
---      the shadow consumer's state, written ONLY through the SECURITY DEFINER functions of section 9.
+--   8. learning_parity_incident, learning_apply_cursor, learning_shadow_receipt, learning_parity_report,
+--      learning_consumer_incident — the shadow consumer's state, written ONLY through the SECURITY DEFINER functions of
+--      section 9 (learning_consumer_incident: an invalid fact envelope that names NO learner, keyed by its backbone row;
+--      D-W7-F-incident-2).
 -- No platform_outbox: the shadow never emits (added at the authority wave). No aggregate_version column on
 -- global_learner_knowledge / global_sr_state: Spring Learning has no own event stream in Wave 7 (C36).
 --
@@ -626,6 +628,37 @@ CREATE TABLE IF NOT EXISTS learning.learning_parity_report (
         CHECK (artifact_sha256 IS NULL OR artifact_sha256 ~ '^[0-9a-f]{64}$')
 );
 
+-- Consumer-level incidents (D-W7-F-incident-2): an invalid learning-fact envelope that names NO learner (neither
+-- envelope.aggregateId nor payload.userId is a UUID) has no learner stream, so it cannot be a learning_parity_incident
+-- (user_id / stream_key NOT NULL, the write path needs that learner's cursor). It is stored here, keyed by its backbone
+-- row (event_id; append_xid is the backbone transaction of that row), at most once per (consumer, backbone row): a
+-- re-scan that re-reads the row records nothing new. Never applied, never dropped; the reconciliation (W7-K) reports
+-- every row as a global finding, so the run is never CLEAN while one exists. Append-only.
+CREATE TABLE IF NOT EXISTS learning.learning_consumer_incident (
+    id                    UUID PRIMARY KEY,
+    consumer_name         TEXT NOT NULL,
+    kind                  TEXT NOT NULL,
+    backbone_event_id     UUID NOT NULL,
+    backbone_append_xid   BIGINT NOT NULL,
+    event_type            TEXT,
+    detail                TEXT NOT NULL,
+    payload_digest        TEXT,
+    recorded_at           TIMESTAMPTZ NOT NULL,
+    CONSTRAINT uq_learning_consumer_incident_backbone_row UNIQUE (consumer_name, backbone_event_id),
+    CONSTRAINT chk_learning_consumer_incident_consumer_name
+        CHECK (char_length(consumer_name) BETWEEN 3 AND 64 AND consumer_name ~ '^[a-z0-9][a-z0-9._-]*$'),
+    CONSTRAINT chk_learning_consumer_incident_kind CHECK (kind IN ('INVALID_ENVELOPE')),
+    CONSTRAINT chk_learning_consumer_incident_append_xid CHECK (backbone_append_xid >= 1),
+    CONSTRAINT chk_learning_consumer_incident_event_type CHECK (event_type IS NULL OR event_type IN (
+        'topic.progress.changed', 'wrong.answer.changed', 'sr.review.recorded', 'study.session.state.changed',
+        'sr.item.state.changed')),
+    CONSTRAINT chk_learning_consumer_incident_detail CHECK (char_length(detail) BETWEEN 1 AND 2000),
+    CONSTRAINT chk_learning_consumer_incident_payload_digest
+        CHECK (payload_digest IS NULL OR payload_digest ~ '^[0-9a-f]{64}$')
+);
+CREATE INDEX IF NOT EXISTS idx_learning_consumer_incident_recorded
+    ON learning.learning_consumer_incident (consumer_name, recorded_at);
+
 -- ===========================================================================================
 -- Append-only enforcement — even for the schema owner
 -- ===========================================================================================
@@ -646,7 +679,7 @@ DECLARE
 BEGIN
     FOREACH t IN ARRAY ARRAY[
         'learning_evidence', 'glk_contributor', 'sr_merge_audit', 'sr_merge_contributor', 'learning_unmapped',
-        'learning_parity_incident', 'learning_shadow_receipt', 'learning_parity_report']
+        'learning_parity_incident', 'learning_shadow_receipt', 'learning_parity_report', 'learning_consumer_incident']
     LOOP
         EXECUTE format('DROP TRIGGER IF EXISTS %I ON learning.%I', 'trg_' || t || '_append_only', t);
         EXECUTE format(
@@ -939,6 +972,43 @@ BEGIN
 END;
 $$;
 
+-- Persist one consumer-level incident: an invalid envelope that names no learner (D-W7-F-incident-2). Idempotent per
+-- (consumer, backbone row): a second call for the same backbone event id inserts nothing and returns the first row's id.
+-- Halts no learner stream (there is none to halt).
+CREATE OR REPLACE FUNCTION learning.learning_shadow_record_consumer_incident(
+    p_consumer_name        text,
+    p_kind                 text,
+    p_backbone_event_id    uuid,
+    p_backbone_append_xid  bigint,
+    p_event_type           text,
+    p_detail               text,
+    p_payload_digest       text)
+RETURNS uuid
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+    v_id uuid;
+BEGIN
+    IF p_backbone_event_id IS NULL THEN
+        RAISE EXCEPTION 'a consumer incident is keyed by its backbone event id' USING ERRCODE = 'LS009';
+    END IF;
+    INSERT INTO learning.learning_consumer_incident (
+        id, consumer_name, kind, backbone_event_id, backbone_append_xid, event_type, detail, payload_digest, recorded_at)
+    VALUES (gen_random_uuid(), p_consumer_name, p_kind, p_backbone_event_id, p_backbone_append_xid, p_event_type,
+            p_detail, p_payload_digest, now())
+    ON CONFLICT ON CONSTRAINT uq_learning_consumer_incident_backbone_row DO NOTHING
+    RETURNING id INTO v_id;
+    IF v_id IS NULL THEN
+        SELECT i.id INTO v_id
+          FROM learning.learning_consumer_incident i
+         WHERE i.consumer_name = p_consumer_name AND i.backbone_event_id = p_backbone_event_id;
+    END IF;
+    RETURN v_id;
+END;
+$$;
+
 -- Append one reconciliation report (W7-K).
 CREATE OR REPLACE FUNCTION learning.learning_record_parity_report(
     p_verdict             text,
@@ -971,6 +1041,8 @@ REVOKE ALL ON FUNCTION learning.learning_shadow_record_applied(
 REVOKE ALL ON FUNCTION learning.learning_shadow_record_hold(text, uuid) FROM PUBLIC;
 REVOKE ALL ON FUNCTION learning.learning_shadow_record_incident(
     text, uuid, text, bigint, uuid, text, text, text[], text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION learning.learning_shadow_record_consumer_incident(
+    text, text, uuid, bigint, text, text, text) FROM PUBLIC;
 REVOKE ALL ON FUNCTION learning.learning_record_parity_report(text, integer, integer, integer, jsonb, text) FROM PUBLIC;
 
 -- ===========================================================================================
@@ -982,7 +1054,7 @@ REVOKE ALL ON FUNCTION learning.learning_record_parity_report(text, integer, int
 --   * the five mirrors, global_learner_knowledge, global_sr_state, preparation_progress,
 --     preparation_concept_progress: SELECT + INSERT + UPDATE + DELETE (mirrors follow legacy edits and deletions);
 --   * learning_backfill_run, learning_backfill_checkpoint: SELECT only (written by the backfill role);
---   * the four shadow tables: SELECT only — written through EXECUTE on the six write paths above.
+--   * the five shadow tables: SELECT only — written through EXECUTE on the seven write paths above.
 -- kpss_learning_backfill (import + per-user re-baseline, W7-E; never the shadow):
 --   * learning_evidence, glk_contributor, sr_merge_audit, sr_merge_contributor, learning_unmapped: SELECT + INSERT
 --     (append-only for this role too: a re-baseline appends retract / record revisions, T7);
@@ -990,7 +1062,7 @@ REVOKE ALL ON FUNCTION learning.learning_record_parity_report(text, integer, int
 --     preparation_concept_progress: SELECT + INSERT + UPDATE + DELETE (the backfill upserts mirrors and rewrites a
 --     changed derivation; rebaselineUser replaces the learner's mirrors and follows legacy deletions, C24);
 --   * learning_backfill_run, learning_backfill_checkpoint: SELECT + INSERT + UPDATE (the checkpoint advances);
---   * NOTHING on the four shadow tables and no EXECUTE on any function: the learner cursor is opened and rebased
+--   * NOTHING on the five shadow tables and no EXECUTE on any function: the learner cursor is opened and rebased
 --     onto the newest completed checkpoint by the shadow consumer (runtime role, learning_shadow_open_cursor).
 -- Neither role gets TRUNCATE, REFERENCES, TRIGGER, DDL, or any grant outside this schema.
 DO $$
@@ -1002,7 +1074,8 @@ DECLARE
         'global_learner_knowledge', 'global_sr_state', 'preparation_progress', 'preparation_concept_progress'];
     backfill_state TEXT[] := ARRAY['learning_backfill_run', 'learning_backfill_checkpoint'];
     shadow_state TEXT[] := ARRAY[
-        'learning_parity_incident', 'learning_apply_cursor', 'learning_shadow_receipt', 'learning_parity_report'];
+        'learning_parity_incident', 'learning_apply_cursor', 'learning_shadow_receipt', 'learning_parity_report',
+        'learning_consumer_incident'];
     t TEXT;
 BEGIN
     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'kpss_learning_app') THEN
@@ -1022,6 +1095,7 @@ BEGIN
             learning.learning_shadow_record_applied(text, uuid, bigint, uuid, text, text, text[], timestamptz),
             learning.learning_shadow_record_hold(text, uuid),
             learning.learning_shadow_record_incident(text, uuid, text, bigint, uuid, text, text, text[], text),
+            learning.learning_shadow_record_consumer_incident(text, text, uuid, bigint, text, text, text),
             learning.learning_record_parity_report(text, integer, integer, integer, jsonb, text)
             TO kpss_learning_app;
     END IF;

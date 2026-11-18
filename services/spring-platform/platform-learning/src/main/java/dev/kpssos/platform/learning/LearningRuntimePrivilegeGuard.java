@@ -25,12 +25,12 @@ import org.springframework.jdbc.core.JdbcTemplate;
  *       the foundation migration gate at startup: schema USAGE without CREATE; SELECT + INSERT on the append-only
  *       evidence / audit / contributor / quarantine tables (never UPDATE or DELETE); SELECT + INSERT + UPDATE + DELETE
  *       on the mirrors and the knowledge / SR / progress state; SELECT only on the backfill and shadow tables;
- *       EXECUTE on exactly the six SECURITY DEFINER write paths and on no other function of the schema.
+ *       EXECUTE on exactly the seven SECURITY DEFINER write paths and on no other function of the schema.
  *   <li>{@link Boundary#BACKFILL} ({@code kpss_learning_backfill}) — called by the operator backfill runner (W7-H) on
  *       its own backfill pool immediately BEFORE it imports anything: schema USAGE without CREATE; SELECT + INSERT on
  *       the append-only evidence / audit / contributor / quarantine tables (never UPDATE or DELETE); SELECT + INSERT +
  *       UPDATE + DELETE on the mirrors and the knowledge / SR / progress state (upsert and per-user re-baseline);
- *       SELECT + INSERT + UPDATE on the run / checkpoint tables; NOTHING on the four shadow tables; EXECUTE on exactly
+ *       SELECT + INSERT + UPDATE on the run / checkpoint tables; NOTHING on the five shadow tables; EXECUTE on exactly
  *       {@link LearningSchema#BACKFILL_FUNCTIONS} (none) and on no other function of the schema.
  * </ul>
  *
@@ -188,7 +188,7 @@ public final class LearningRuntimePrivilegeGuard implements ApplicationRunner, O
               ? "the Learning runtime role does not match its canonical least-privilege boundary (expected: schema USAGE"
                   + " without CREATE + SELECT and INSERT on the append-only evidence / audit / contributor / quarantine"
                   + " tables + SELECT, INSERT, UPDATE and DELETE on the mirrors and the knowledge / SR / progress state +"
-                  + " SELECT only on the backfill and shadow tables + EXECUTE on exactly the six shadow / parity write"
+                  + " SELECT only on the backfill and shadow tables + EXECUTE on exactly the seven shadow / parity write"
                   + " paths + NO TRUNCATE / REFERENCES / TRIGGER + no privilege on any other relation, function or"
                   + " sibling schema). Provision the role BEFORE running the platform migrations, or run the migrations"
                   + " again after the role exists, remove any extra grant or role membership, and restart."

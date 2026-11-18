@@ -121,7 +121,10 @@ class LearningPrivilegeIT {
           owner.sql("SELECT p.oid::regprocedure::text FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'learning' ORDER BY 1")
               .query(String.class)
               .list();
-      assertThat(LearningSchema.RUNTIME_FUNCTIONS).hasSize(6);
+      assertThat(LearningSchema.RUNTIME_FUNCTIONS).hasSize(7);
+      assertThat(LearningSchema.RUNTIME_FUNCTIONS)
+          .as("D-W7-F-incident-2: the consumer-level incident write path")
+          .contains("learning.learning_shadow_record_consumer_incident(text, text, uuid, bigint, text, text, text)");
       assertThat(LearningSchema.BACKFILL_FUNCTIONS)
           .as("the backfill never claims a cursor nor records a receipt, hold, incident or parity report")
           .noneMatch(f -> f.contains("record_") || f.contains("claim_cursor") || f.contains("require_settled") || f.contains("reject_mutation"));
@@ -209,7 +212,7 @@ class LearningPrivilegeIT {
         forbidden.add("DELETE FROM learning." + table);
       }
       for (String table : List.of("learning_apply_cursor", "learning_shadow_receipt", "learning_parity_incident", "learning_parity_report",
-          "learning_backfill_run", "learning_backfill_checkpoint")) {
+          "learning_consumer_incident", "learning_backfill_run", "learning_backfill_checkpoint")) {
         forbidden.add(Fixtures.insertSql(table, table.equals("learning_apply_cursor") ? Map.of("consumer_name", "'other-consumer'") : Map.of()));
         String column = Fixtures.defaults(table).keySet().iterator().next();
         forbidden.add("UPDATE learning." + table + " SET " + column + " = " + column);
@@ -260,6 +263,12 @@ class LearningPrivilegeIT {
           .doesNotThrowAnyException();
       assertThat(app.sql("SELECT status FROM learning.learning_apply_cursor").query(String.class).single()).isEqualTo("HALTED");
       assertThat(app.sql("SELECT count(*)::int FROM learning.learning_shadow_receipt").query(Integer.class).single()).isEqualTo(1);
+      // D-W7-F-incident-2: an invalid envelope naming no learner, through its own write path (no cursor involved)
+      String consumerIncident = "SELECT learning.learning_shadow_record_consumer_incident(?, 'INVALID_ENVELOPE', ?::uuid, 5, NULL, 'no learner', NULL)";
+      String backboneRow = "99999999-0000-4000-8000-000000000001";
+      String id = app.sql(consumerIncident).params(Fixtures.CONSUMER, backboneRow).query(String.class).single();
+      assertThat(app.sql(consumerIncident).params(Fixtures.CONSUMER, backboneRow).query(String.class).single()).isEqualTo(id);
+      assertThat(app.sql("SELECT count(*)::int FROM learning.learning_consumer_incident").query(Integer.class).single()).isEqualTo(1);
     }
   }
 
@@ -307,6 +316,8 @@ class LearningPrivilegeIT {
         forbidden.add("SELECT * FROM learning.learning_shadow_open_cursor('" + Fixtures.CONSUMER + "', '" + Fixtures.USER + "'::uuid)");
       }
       forbidden.add("SELECT learning.learning_record_parity_report('CLEAN', 1, 0, 0, '{}'::jsonb, NULL)");
+      forbidden.add("SELECT learning.learning_shadow_record_consumer_incident('" + Fixtures.CONSUMER
+          + "', 'INVALID_ENVELOPE', gen_random_uuid(), 1, NULL, 'x', NULL)");
       forbidden.add("SELECT learning.learning_shadow_record_hold('" + Fixtures.CONSUMER + "', '" + Fixtures.USER + "'::uuid)");
       forbidden.add("SELECT learning.learning_shadow_require_settled('" + Fixtures.USER + "'::uuid, 'x')");
       forbidden.add("TRUNCATE learning.legacy_sr_item");
@@ -349,6 +360,7 @@ class LearningPrivilegeIT {
             "GRANT DELETE ON learning.glk_contributor TO %s",
             "GRANT UPDATE (detail) ON learning.learning_parity_incident TO %s",
             "GRANT INSERT ON learning.learning_shadow_receipt TO %s",
+            "GRANT INSERT ON learning.learning_consumer_incident TO %s",
             "GRANT TRUNCATE ON learning.legacy_sr_item TO %s",
             "GRANT EXECUTE ON FUNCTION learning.learning_shadow_require_settled(uuid, text) TO %s",
             "GRANT CREATE ON SCHEMA learning TO %s",

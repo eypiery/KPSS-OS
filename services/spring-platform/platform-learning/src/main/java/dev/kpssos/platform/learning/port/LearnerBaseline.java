@@ -1,7 +1,5 @@
 package dev.kpssos.platform.learning.port;
 
-import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -120,7 +118,12 @@ public record LearnerBaseline(
     }
   }
 
-  /** One {@code wrong_answers} row ({@code photo_path} reduced to {@code hasPhoto}; tags may hold null elements). */
+  /**
+   * One {@code wrong_answers} row ({@code photo_path} reduced to {@code hasPhoto}). {@code tags} is the raw TEXT[] in
+   * its lossless {@link LegacyTags} form: strings, NULL elements and nested sub-arrays of a multi-dimensional value
+   * (schema {@code LegacyTagsElement}, W7-C D8 / D9), deep-copied and unmodifiable; a shape no TEXT[] can have is
+   * refused.
+   */
   public record WrongAnswerRow(
       UUID id,
       String subjectId,
@@ -130,7 +133,7 @@ public record LearnerBaseline(
       String difficulty,
       String mistakeReason,
       String correctReasoning,
-      List<String> tags,
+      List<Object> tags,
       String status,
       int consecutiveCorrect,
       UUID examId,
@@ -144,8 +147,8 @@ public record LearnerBaseline(
       requireCode(difficulty, 24, "difficulty");
       requireCode(mistakeReason, 128, "mistakeReason");
       Objects.requireNonNull(correctReasoning, "correctReasoning");
-      // TEXT[] may legally hold NULL elements: copied as-is (List.copyOf would reject them), never dropped
-      tags = Collections.unmodifiableList(new ArrayList<>(Objects.requireNonNull(tags, "tags")));
+      // TEXT[] may legally hold NULL elements and be multi-dimensional: copied deeply as-is, never flattened or dropped
+      tags = LegacyTags.copyOf(tags);
       requireCode(status, 24, "status");
       requireSmallint(consecutiveCorrect, "consecutiveCorrect");
       requireTimestamp(createdAt, "createdAt");

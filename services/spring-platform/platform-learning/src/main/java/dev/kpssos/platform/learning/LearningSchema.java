@@ -23,7 +23,9 @@ import java.util.Set;
  *   <li>append-only tables ({@link #APPEND_ONLY_TABLES}) reject UPDATE / DELETE / TRUNCATE with a trigger
  *       (SQLSTATE {@code LS000}) even for the schema owner, and neither role holds UPDATE / DELETE on them;
  *   <li>the shadow tables ({@link #SHADOW_TABLES}) are readable by the runtime role and written ONLY through the
- *       six SECURITY DEFINER functions ({@link #RUNTIME_FUNCTIONS}); the backfill role reaches none of them;
+ *       seven SECURITY DEFINER functions ({@link #RUNTIME_FUNCTIONS}); the backfill role reaches none of them;
+ *   <li>{@code learning_consumer_incident} (D-W7-F-incident-2) holds the invalid fact envelopes that name NO learner,
+ *       keyed by their backbone row; the per-learner incidents stay in {@code learning_parity_incident};
  *   <li>the mirrors keep the legacy column names; a DATE / TIMESTAMPTZ legacy column holds the T22 token text and
  *       each mirror's own write time is {@code mirrored_at};
  *   <li>{@code global_learner_knowledge} / {@code global_sr_state} carry no Preparation key and no
@@ -51,7 +53,8 @@ public final class LearningSchema {
 
   /** The shadow consumer's state: written only through {@link #RUNTIME_FUNCTIONS}. */
   public static final List<String> SHADOW_TABLES =
-      List.of("learning_parity_incident", "learning_apply_cursor", "learning_shadow_receipt", "learning_parity_report");
+      List.of(
+          "learning_parity_incident", "learning_apply_cursor", "learning_shadow_receipt", "learning_parity_report", "learning_consumer_incident");
 
   /** The backfill run / checkpoint tables (written by the backfill role, read by the runtime role). */
   public static final List<String> BACKFILL_TABLES = List.of("learning_backfill_run", "learning_backfill_checkpoint");
@@ -78,7 +81,8 @@ public final class LearningSchema {
           "learning_parity_incident",
           "learning_apply_cursor",
           "learning_shadow_receipt",
-          "learning_parity_report");
+          "learning_parity_report",
+          "learning_consumer_incident");
 
   /** Evidence, audit, contributor, quarantine and shadow-evidence tables guarded by {@code learning_reject_mutation()}. */
   public static final List<String> APPEND_ONLY_TABLES =
@@ -90,7 +94,8 @@ public final class LearningSchema {
           "learning_unmapped",
           "learning_parity_incident",
           "learning_shadow_receipt",
-          "learning_parity_report");
+          "learning_parity_report",
+          "learning_consumer_incident");
 
   /** Mutable state the runtime role may INSERT, UPDATE and DELETE (mirrors follow legacy edits and deletions). */
   public static final List<String> RUNTIME_MUTABLE_TABLES =
@@ -121,7 +126,7 @@ public final class LearningSchema {
           "preparation_progress",
           "preparation_concept_progress");
 
-  /** The six SECURITY DEFINER write paths the runtime role may EXECUTE (exact {@code regprocedure} signatures). */
+  /** The seven SECURITY DEFINER write paths the runtime role may EXECUTE (exact {@code regprocedure} signatures). */
   public static final List<String> RUNTIME_FUNCTIONS =
       List.of(
           "learning.learning_shadow_open_cursor(text, uuid)",
@@ -129,6 +134,7 @@ public final class LearningSchema {
           "learning.learning_shadow_record_applied(text, uuid, bigint, uuid, text, text, text[], timestamp with time zone)",
           "learning.learning_shadow_record_hold(text, uuid)",
           "learning.learning_shadow_record_incident(text, uuid, text, bigint, uuid, text, text, text[], text)",
+          "learning.learning_shadow_record_consumer_incident(text, text, uuid, bigint, text, text, text)",
           "learning.learning_record_parity_report(text, integer, integer, integer, jsonb, text)");
 
   /** Table privileges of the runtime role, per V019 table (anything absent is never granted). */

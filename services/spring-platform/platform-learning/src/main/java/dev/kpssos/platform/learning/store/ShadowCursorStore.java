@@ -9,7 +9,8 @@ import java.util.UUID;
 /**
  * The shadow consumer's per-learner cursor, receipts, incidents and the parity report write path, all through the V019
  * SECURITY DEFINER functions only ({@code learning_shadow_open_cursor}, {@code _claim_cursor}, {@code _record_applied},
- * {@code _record_hold}, {@code _record_incident}, {@code learning_record_parity_report}; WAVE7_EXECUTION_BRIEF §2 T2
+ * {@code _record_hold}, {@code _record_incident}, {@code _record_consumer_incident}, {@code
+ * learning_record_parity_report}; WAVE7_EXECUTION_BRIEF §2 T2
  * item 8, T5). The runtime role has no raw INSERT / UPDATE on those tables. One cursor per {@code (consumer, learner)}:
  * the stream key is the learner id. Implemented by W7-E; used by the shadow (W7-F) and the reconciliation (W7-K).
  *
@@ -115,6 +116,36 @@ public interface ShadowCursorStore {
     }
   }
 
+  /** The kinds of a consumer-level incident ({@code learning_consumer_incident.kind}). */
+  enum ConsumerIncidentKind {
+    /** An invalid learning-fact envelope that names NO learner (D-W7-F-incident-2). */
+    INVALID_ENVELOPE
+  }
+
+  /**
+   * One consumer-level incident (D-W7-F-incident-2): an invalid learning-fact envelope from which NO learner can be
+   * derived (neither {@code envelope.aggregateId} nor {@code payload.userId} is a UUID), so it has no learner stream to
+   * file a {@link Incident} on. Keyed by its backbone row: {@code backboneEventId} (the row's {@code event_id}) and
+   * {@code backboneAppendXid} (its backbone transaction). Keys, codes and digests only.
+   */
+  record ConsumerIncident(
+      ConsumerIncidentKind kind, UUID backboneEventId, long backboneAppendXid, String eventType, String detail, String payloadDigest) {
+    public ConsumerIncident {
+      Objects.requireNonNull(kind, "kind");
+      Objects.requireNonNull(backboneEventId, "backboneEventId");
+      if (backboneAppendXid < 1) {
+        throw new IllegalArgumentException("backboneAppendXid is a real backbone transaction id (>= 1)");
+      }
+      if (eventType != null && !EVENT_TYPES.contains(eventType)) {
+        throw new IllegalArgumentException("not a learning_fact_stream event type: " + eventType);
+      }
+      StoreValues.token(detail, 2000, "detail");
+      if (payloadDigest != null) {
+        StoreValues.sha256(payloadDigest, "payloadDigest");
+      }
+    }
+  }
+
   /** One reconciliation report (W7-K); never CLEAN over zero compared learners. */
   record ParityReport(ParityVerdict verdict, int comparedCount, int notComparedCount, int driftCount, String summaryJson, String artifactSha256) {
     public ParityReport {
@@ -155,6 +186,13 @@ public interface ShadowCursorStore {
 
   /** {@code learning_shadow_record_incident}: persist an incident and halt the learner's stream. */
   UUID recordIncident(String consumerName, UUID userId, Incident incident);
+
+  /**
+   * {@code learning_shadow_record_consumer_incident}: persist one consumer-level incident (D-W7-F-incident-2). Idempotent
+   * per {@code (consumer, backboneEventId)}: a second call for the same backbone row inserts nothing and returns the
+   * first row's id. Halts no learner stream.
+   */
+  UUID recordConsumerIncident(String consumerName, ConsumerIncident incident);
 
   /** {@code learning_record_parity_report}: append one reconciliation report. */
   UUID recordParityReport(ParityReport report);
